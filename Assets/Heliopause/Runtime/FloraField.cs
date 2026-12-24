@@ -96,7 +96,7 @@ namespace Heliopause
         readonly FloraWind windResponse=new();
         readonly FloraPress pressure=new();
 
-        internal void Step(Vector3 sole) => pressure.Step(game,sole);
+        internal void Step(Vector3 sole,Vector3 forward) => pressure.Step(game,sole,forward);
         Texture2D canopy;
         byte[] crowns;
         bool changed;

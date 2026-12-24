@@ -50,6 +50,9 @@ Shader "Heliopause/Flora"
 
         float4 _FloraContact, _FloraWalker, _FloraRamp, _FloraHinge;
         float4 _FloraPrints[8], _FloraSupports[8], _FloraRampAxis;
+        float4 _FloraSoleL, _FloraSoleR, _FloraKneeL, _FloraKneeR;
+        float4 _FloraSweepL, _FloraSweepR, _FloraToeL, _FloraToeR;
+        float4 _FloraAxes[8], _FloraTrail, _FloraSpan;
 
         // The ship stays at the render origin. This section follows the
         // pressure hull, low side strakes, nozzles and aft shoulders in metres.
@@ -124,6 +127,40 @@ Shader "Heliopause/Flora"
             return normal*(max(0,dot(halfSize,face)+.045-dot(p,normal))*reach);
         }
 
+        // The suit sole runs from 104 mm behind the ankle to 249 mm
+        // ahead of it. Rounded ends keep the contact narrow between boots.
+        float SolePressure(float3 samplePoint,float3 up,float3 toe)
+        {
+            float h = dot(samplePoint,up);
+            float3 across = samplePoint-up*h-toe*clamp(dot(samplePoint,toe),-.024,.169);
+            return (1-smoothstep(.055,.118,length(across)))*(1-smoothstep(.04,.15,abs(h)));
+        }
+
+        float3 BrushLeg(float3 p,float3 foot,float3 up,float4 sole,float4 knee,float3 sweep,
+                        float3 toe,float soft,inout float crush)
+        {
+            float3 delta = p-sole.xyz;
+            float h = dot(delta,up);
+            float3 leg = knee.xyz-sole.xyz;
+            float height = max(.18,dot(leg,up));
+            float t = saturate((h-.14)/(height-.14));
+            float3 radial = delta-leg*t;
+            radial -= up*dot(radial,up);
+            radial -= toe*clamp(dot(radial,toe),-.024,.169)*(1-smoothstep(.075,.17,h));
+            // Nearest point on the short, time-filtered sweep. A passing
+            // shin parts blades sideways, only a weighted boot presses down.
+            sweep *= 1-.58*t;
+            float behind = saturate(-dot(radial,sweep)/max(.0001,dot(sweep,sweep)));
+            radial += behind*sweep;
+            float d = length(radial);
+            float reach = lerp(sole.w,knee.w,t)+.038;
+            float contact = smoothstep(-.025,.055,h)*(1-smoothstep(height+.06,height+.23,h));
+            float push = max(0,reach-d)*contact*(1-.76*behind);
+            float3 away = radial+.23*sweep+toe*.006;
+            crush = max(crush,soft*SolePressure(foot-sole.xyz,up,toe));
+            return away*rsqrt(.00012+dot(away,away))*push;
+        }
+
         float3 PartFoliage(float3 p, float3 root, float3 up, float soft)
         {
             float crush = 0;
@@ -155,28 +192,33 @@ Shader "Heliopause/Flora"
                 p += push*(1-crush);
             }
             float3 delta = p-_FloraWalker.xyz;
-            if(_FloraWalker.w>0 && dot(delta,delta)<6.25)
+            float3 foot = lerp(root,p,.15);
+            [branch] if(_FloraWalker.w>0 && dot(delta,delta)<5)
             {
-                float radius = _FloraContact.z+.094;
-                float3 radial = float3(delta.x,0,delta.z);
+                float h = dot(delta,up);
+                float3 radial = delta-up*h;
                 float d = length(radial);
-                float contact = smoothstep(-.065,.065,delta.y)*(1-smoothstep(_FloraWalker.w-.04,_FloraWalker.w+.13,delta.y));
-                crush = max(crush,(1-smoothstep(.11,radius+.09,d))*contact*soft);
-                float push = max(0,radius+.09-d)*contact*(1-crush);
-                float3 away = d>.001 ? radial/d : float3(1,0,0);
-                p += away*push;
+                // Keep the suit volume above the knees. A stationary stance
+                // leaves an undisturbed strip of grass between the boots.
+                float contact = smoothstep(.31,.45,h/_FloraWalker.w)*
+                                (1-smoothstep(_FloraWalker.w-.04,_FloraWalker.w+.08,h));
+                float3 push = radial*(max(0,_FloraContact.z-d)*contact/max(.02,d));
+                [branch] if(_FloraContact.w>0 && h<.97 && d<.98)
+                {
+                    push += BrushLeg(p,foot,up,_FloraSoleL,_FloraKneeL,_FloraSweepL.xyz,_FloraToeL.xyz,soft,crush);
+                    push += BrushLeg(p,foot,up,_FloraSoleR,_FloraKneeR,_FloraSweepR.xyz,_FloraToeR.xyz,soft,crush);
+                }
+                p += push*(1-crush);
             }
-            // Heel strikes persist after the moving capsule has passed. The
-            // strongest pressure wins so repeated steps never add.
-            if(soft>0 && _FloraContact.y>0 && dot(root-_FloraWalker.xyz,root-_FloraWalker.xyz)<144)
+            // Each strike retains its own orientation as the player turns.
+            // Skip the entire trail outside the recent footfall bounds.
+            [branch] if(soft>0 && _FloraContact.y>0 && all(abs(root-_FloraTrail.xyz)<_FloraSpan.xyz))
             {
                 [loop] for(int i=0;i<(int)_FloraContact.y;i++)
                 {
-                    float3 offset = lerp(root,p,.32)-_FloraPrints[i].xyz;
-                    float h = dot(offset,up);
-                    float radius = length(offset-up*h);
-                    float stamp = (1-smoothstep(.10,.32,radius))*(1-smoothstep(.23,.45,abs(h)));
-                    crush = max(crush,stamp*_FloraPrints[i].w*soft);
+                    float4 mark = _FloraPrints[i];
+                    float stamp = SolePressure(foot-mark.xyz,up,_FloraAxes[i].xyz);
+                    crush = max(crush,stamp*mark.w*soft);
                 }
             }
             float3 stem = p-root;

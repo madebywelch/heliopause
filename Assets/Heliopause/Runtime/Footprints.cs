@@ -106,7 +106,7 @@ namespace Heliopause
             Tide();
             float dry = Clearance(hit.point);
             if (dry <= .006f) return;
-            if (field) field.Step(hit.point);
+            if (field) field.Step(hit.point,forward);
             if (!rubber) return;
             var normal = hit.normal;
             var toe = Vector3.ProjectOnPlane(forward,normal).normalized;

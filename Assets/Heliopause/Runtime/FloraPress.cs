@@ -7,9 +7,11 @@ namespace Heliopause
     sealed class FloraPress
     {
         const int Capacity=8;
-        readonly (double east,double north,float level,float time)[] marks=
-            new (double,double,float,float)[Capacity];
-        readonly Vector4[] prints=new Vector4[Capacity];
+        readonly (double east,double north,float level,float time,Vector3 axis)[] marks=
+            new (double,double,float,float,Vector3)[Capacity];
+        readonly Vector4[] prints=new Vector4[Capacity], axes=new Vector4[Capacity];
+        Vector3 leftTrail,rightTrail;
+        float lastPose=float.NegativeInfinity;
         int next,count;
         CharacterController motor;
         Transform ramp;
@@ -66,40 +68,98 @@ namespace Heliopause
             Shader.SetGlobalVectorArray("_FloraSupports",supports);
         }
 
-        public void Step(Expedition game,Vector3 sole)
+        public void Step(Expedition game,Vector3 sole,Vector3 forward)
         {
             var offset=game.Rotation*sole;
             marks[next]=(game.Latitude*OceanWorld.Radius+offset.x,
-                game.SurfaceAngle*OceanWorld.Radius+offset.z,game.Local.Position.y+offset.y,Time.time);
+                game.SurfaceAngle*OceanWorld.Radius+offset.z,game.Local.Position.y+offset.y,Time.time,
+                game.Rotation*forward);
             next=(next+1)%Capacity;
             count=Mathf.Min(count+1,Capacity);
+        }
+
+        // Let a brushing leaf trail the advancing shin briefly. Reject camera
+        // cuts and teleports so the trail never sweeps across unrelated plants.
+        static Vector3 Sweep(ref Vector3 lag,Vector3 sole,Vector3 up,float dt)
+        {
+            if(dt<0 || dt>.20f || (sole-lag).sqrMagnitude>1) lag=sole;
+            else lag=Vector3.Lerp(lag,sole,1-Mathf.Exp(-14*dt));
+            return Vector3.ClampMagnitude(Vector3.ProjectOnPlane(sole-lag,up),.27f);
+        }
+
+        static Vector4 Joint(Vector3 p,float radius) => new(p.x,p.y,p.z,radius);
+
+        bool Legs(Expedition game,bool walking,Vector3 up)
+        {
+            if(walking && game.Feet!=null &&
+                game.Feet.TryLeg(true,out var lk,out var ls) && game.Feet.TryLeg(false,out var rk,out var rs))
+            {
+                float dt=Time.time-lastPose;
+                lastPose=Time.time;
+                Shader.SetGlobalVector("_FloraSoleL",Joint(ls,.080f));
+                Shader.SetGlobalVector("_FloraSoleR",Joint(rs,.080f));
+                Shader.SetGlobalVector("_FloraKneeL",Joint(lk,.096f));
+                Shader.SetGlobalVector("_FloraKneeR",Joint(rk,.096f));
+                Shader.SetGlobalVector("_FloraSweepL",Sweep(ref leftTrail,ls,up,dt));
+                Shader.SetGlobalVector("_FloraSweepR",Sweep(ref rightTrail,rs,up,dt));
+                Shader.SetGlobalVector("_FloraToeL",Vector3.ProjectOnPlane(game.Feet.Toe(true),up).normalized);
+                Shader.SetGlobalVector("_FloraToeR",Vector3.ProjectOnPlane(game.Feet.Toe(false),up).normalized);
+                return true;
+            }
+            if(!float.IsNegativeInfinity(lastPose)) ClearLegs();
+            return false;
+        }
+
+        void ClearLegs()
+        {
+            lastPose=float.NegativeInfinity;
+            Shader.SetGlobalVector("_FloraSoleL",Vector4.zero);
+            Shader.SetGlobalVector("_FloraSoleR",Vector4.zero);
+            Shader.SetGlobalVector("_FloraKneeL",Vector4.zero);
+            Shader.SetGlobalVector("_FloraKneeR",Vector4.zero);
         }
 
         public void Apply(Expedition game,Quaternion inverse,double east,double north,float height)
         {
             int live=0;
+            var up=inverse*Vector3.up;
+            var trail=new Bounds();
             while(live<count)
             {
                 var mark=marks[(next+Capacity-1-live)%Capacity];
                 float age=Time.time-mark.time;
                 if(age<0 || age>=2) break;
                 var p=inverse*new Vector3((float)(mark.east-east),mark.level-height,(float)(mark.north-north));
+                // Critically damped recovery, with a smooth zero at expiry.
                 float t=4*age;
-                prints[live++]=new Vector4(p.x,p.y,p.z,(1+t)*Mathf.Exp(-t));
+                float release=(1+t)*Mathf.Exp(-t)*Mathf.SmoothStep(0,1,(2-age)*2);
+                if(live==0) trail.center=p;
+                else trail.Encapsulate(p);
+                axes[live]=Vector3.ProjectOnPlane(inverse*mark.axis,up).normalized;
+                prints[live++]=new Vector4(p.x,p.y,p.z,release);
             }
             count=live;
-            if(live>0) Shader.SetGlobalVectorArray("_FloraPrints",prints);
+            if(live>0)
+            {
+                Shader.SetGlobalVectorArray("_FloraPrints",prints);
+                Shader.SetGlobalVectorArray("_FloraAxes",axes);
+                Shader.SetGlobalVector("_FloraTrail",trail.center);
+                Shader.SetGlobalVector("_FloraSpan",trail.extents+Vector3.one*.95f);
+            }
             if(!motor) motor=game.GetComponent<CharacterController>();
             var feet=game.transform.position;
             bool walking=game.Outside && motor && (motor.enabled || game.Feet?.GravityWalk==true);
             Shader.SetGlobalVector("_FloraWalker",new Vector4(feet.x,feet.y,feet.z,walking?motor.height:0));
+            bool legsActive=Legs(game,walking,up);
             Ship(game.steps);
-            Shader.SetGlobalVector("_FloraContact",new Vector4(1,live,walking?motor.radius:0,0));
+            Shader.SetGlobalVector("_FloraContact",new Vector4(1,live,walking?motor.radius:0,legsActive?1:0));
         }
 
         public void Reset()
         {
             count=next=0;
+            ClearLegs();
+            Shader.SetGlobalVector("_FloraWalker",Vector4.zero);
             Shader.SetGlobalVector("_FloraContact",Vector4.zero);
         }
     }

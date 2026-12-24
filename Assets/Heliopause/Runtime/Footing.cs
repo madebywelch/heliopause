@@ -20,7 +20,7 @@ namespace Heliopause
         const float CrouchDrop = .56f, RampReach = 1.65f;
         Vector3 direction, landing;
         float stance;
-        float phase = .5f, gait, airborne, compression, airTime;
+        float phase = .5f, gait, stride, airborne, compression, airTime;
 
         public float StandingHeight { get; }
         public bool Crouched => stance > .5f;
@@ -29,6 +29,21 @@ namespace Heliopause
         public float VerticalSpeed { get; private set; }
         public int Contacts { get; private set; }
         public int Jumps { get; private set; }
+
+        public Vector3 Toe(bool leftFoot) => suit ? (leftFoot ? left : right).Forward : body.forward;
+
+        public bool TryLeg(bool leftFoot, out Vector3 knee, out Vector3 sole)
+        {
+            if (!suit || !suit.gameObject.activeInHierarchy)
+            {
+                knee = sole = default;
+                return false;
+            }
+            var leg = leftFoot ? left : right;
+            knee = leg.Knee;
+            sole = leg.Sole;
+            return true;
+        }
 
         public bool GravityWalk => game.steps.Overturned || game.Outside && !game.Hovering &&
             !game.InOrbit && !game.WaterSite && (game.Rotation*Vector3.up).y<.9999f;
@@ -82,7 +97,7 @@ namespace Heliopause
         {
             Grounded = Climbing = false;
             Resize(0);
-            VerticalSpeed = gait = airborne = compression = airTime = 0;
+            VerticalSpeed = gait = stride = airborne = compression = airTime = 0;
             direction = Vector3.zero;
             phase = .5f;
             boots.Stop();
@@ -250,7 +265,7 @@ namespace Heliopause
                 Climbing = false;
             }
             Grounded = (flags & CollisionFlags.Below) != 0 && VerticalSpeed <= 0;
-            int previousContacts=Contacts;
+            float impact = 0;
             var travel = body.InverseTransformDirection(body.position - before);
             travel.y = 0;
             float distance = Mathf.Min(travel.magnitude, step.magnitude);
@@ -268,45 +283,59 @@ namespace Heliopause
                 {
                     compression = Mathf.Clamp01(-VerticalSpeed / 2);
                     phase = phase < 1 ? 1 : 0;
-                    Contact(.43f + .17f * compression);
+                    impact = .43f + .17f * compression;
                 }
                 else if (actual > .05f)
                 {
-                    // An integer crossing is heel strike on alternating feet.
-                    float next = phase + distance / (.58f + .165f * actual);
-                    bool strike = (int)next != (int)phase;
-                    phase = Mathf.Repeat(next, 2);
-                    if (strike) Contact(Mathf.Lerp(.31f, .47f, actual / 4.6f));
+                    // The first sideways step opens the stance on the leading
+                    // side. Thereafter each integer marks a change of support.
+                    var heading = travel.normalized;
+                    if (gait == 0)
+                    {
+                        phase = heading.x < -.35f ? 1.5f : .5f;
+                        direction = heading;
+                    }
+                    direction = Vector3.Lerp(direction, heading, 1 - Mathf.Exp(-13 * dt));
+                    float sideways = Mathf.Abs(direction.x);
+                    float backward = Mathf.Max(0,-direction.z);
+                    float length = (.42f + .159f * actual) * (1 - .16f * sideways - .11f * backward);
+                    stride = gait == 0 ? length : Mathf.Lerp(stride,length,1 - Mathf.Exp(-12 * dt));
+                    float next = phase + distance / stride;
+                    if ((int)next != (int)phase) impact = Mathf.Lerp(.31f,.47f,actual / 4.6f);
+                    phase = Mathf.Repeat(next,2);
                 }
                 VerticalSpeed = airTime = 0;
             }
-            float drive = Grounded ? Mathf.Clamp01(actual / 1.6f) : 0;
-            gait = Mathf.Lerp(gait, drive, 1 - Mathf.Exp(-(drive > gait ? 16 : 10) * dt));
+            float drive = Grounded && actual > .05f ? Mathf.Clamp01(actual / 1.12f) : 0;
+            gait = Mathf.MoveTowards(gait,drive,dt / (drive > gait ? .155f : .265f));
+            float weight = Mathf.SmoothStep(0,1,gait);
             airborne = Grounded ? 0 : Mathf.Lerp(airborne, 1, 1 - Mathf.Exp(-15 * dt));
             // Extend the legs on approach so heel strike and landing sound
             // coincide even when stepping off a ledge onto a lower surface.
             if (VerticalSpeed < 0 && Physics.Raycast(body.position + up * .1f, -up,
                 out var ground, .31f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 airborne = Mathf.Min(airborne, Mathf.SmoothStep(0, 1, (ground.distance - .11f) / .20f));
-            if (actual > .05f) direction = Vector3.Lerp(direction, travel.normalized, 1 - Mathf.Exp(-17 * dt));
             float wave = Mathf.Cos(phase * Mathf.PI);
-            float sway = .011f * Mathf.Sin(phase * Mathf.PI) * gait;
-            if (suit) Pose(wave, sway);
-            if (outside && Grounded && suit && Contacts!=previousContacts)
+            float sway = -(.014f + .009f * Mathf.Abs(direction.x)) * Mathf.Sin(phase * Mathf.PI) * weight;
+            if (suit) Pose(weight, sway);
+            if (impact > 0)
             {
-                bool leftFoot=phase<1;
-                Footprints.Stamp(game,(leftFoot?left:right).Sole,body.forward,leftFoot);
+                bool leftFoot = phase < 1;
+                var leg = leftFoot ? left : right;
+                Vector3 sole = suit ? leg.Sole : body.position;
+                Contact(impact,sole);
+                if (outside && suit) Footprints.Stamp(game,sole,leg.Forward,leftFoot);
             }
             if (control) game.eyes.transform.localPosition = new Vector3(sway * .42f,
-                1.62f - (StandingHeight - motor.height) + .006f * (1 - 2 * wave * wave) * gait
+                1.62f - (StandingHeight - motor.height) + .006f * (1 - 2 * wave * wave) * weight
                 - .023f * compression, .11f + stance * .065f);
         }
 
-        void Contact(float volume)
+        void Contact(float volume, Vector3 sole)
         {
             Contacts++;
             bool leftFoot = phase < 1;
-            bool support = Physics.Raycast(body.position + body.up * .2f, -body.up,
+            bool support = Physics.Raycast(sole + body.up * .2f, -body.up,
                 out var hit, .65f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             if (support && hit.collider.name is "Berth" or "Berth pillow") return;
             bool stone = game.Outside && support && !hit.transform.IsChildOf(game.weather.transform);
@@ -342,25 +371,32 @@ namespace Heliopause
             return surface.y + game.Local.Position.y >= line - OpenOcean.Draft - .2f;
         }
 
-        void Pose(float wave, float sway)
+        void Pose(float weight, float sway)
         {
             float crouch = Mathf.SmoothStep(0, 1, stance);
-            float reach = .235f * direction.z * gait * wave * (1 - .4f * crouch);
-            float sink = .008f * gait + reach * reach / 1.30f + .043f * compression + .405f * crouch;
-            torso.rotation = body.rotation * Quaternion.Euler(27 * crouch, 0, 0);
-            // The suit sleeves extend past the walking capsule. Shift away
-            // from a bulkhead without changing the controller or camera path.
-            Vector3 chest = body.position + body.up * (1.12f - sink);
-            float width = .37f + .02f * gait + .035f * airborne;
+            float wave = Mathf.Cos(phase * Mathf.PI);
+            float forward = direction.z * weight;
+            float side = direction.x * weight;
+            // Keep sleeve clearance at the bulkheads while the hips transfer
+            // weight onto the supporting leg. The eye follows only a fraction.
+            Vector3 chest = body.position + body.up * (1.12f - .405f * crouch);
+            float width = .37f + .045f * weight + .035f * airborne;
             float Room(Vector3 axis) => Physics.SphereCast(chest, .16f, axis, out var hit, width - .16f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? width - .16f - hit.distance : 0;
             float shift = Mathf.Clamp(Room(-body.right) - Room(body.right), -.1f, .1f);
             Vector3 origin = rest + Vector3.right * shift;
-            suit.localPosition = origin + new Vector3(sway, -sink, -.095f * crouch);
+            var hips = origin + new Vector3(sway,-.405f*crouch-.043f*compression-.007f*weight,-.095f*crouch);
+            left.Place(body,origin,phase,direction,stride,weight,airborne,Grounded);
+            right.Place(body,origin,Mathf.Repeat(phase+1,2),direction,stride,weight,airborne,Grounded);
+            // Both legs constrain the pelvis. Lower it just far enough for
+            // the more extended leg to reach its sampled support on a grade.
+            hips.y -= Mathf.Min(.19f,Mathf.Max(left.Drop(hips),right.Drop(hips)));
+            suit.localPosition = hips;
+            torso.rotation = body.rotation * Quaternion.Euler(27*crouch + 3*forward,
+                7*side - 5*wave*forward, -3*side + 58*sway);
             if (helmet) helmet.SetPositionAndRotation(torso.TransformPoint(helmetBind), torso.rotation * helmetRotation);
-            float side = .042f * direction.x * gait * wave;
-            left.Pose(body, origin, phase, reach, side, gait, airborne, Grounded, crouch);
-            right.Pose(body, origin, Mathf.Repeat(phase + 1, 2), -reach, -side, gait, airborne, Grounded, crouch);
+            left.Pose(body, origin, wave, forward, side, weight, airborne, crouch);
+            right.Pose(body, origin, -wave, forward, side, weight, airborne, crouch);
         }
 
         sealed class Limb
@@ -368,6 +404,10 @@ namespace Heliopause
             readonly Transform arm, elbow, thigh, knee, ankle;
             readonly Vector3 upper, lower;
             readonly float side;
+            Vector3 foot;
+            Quaternion boot;
+            public Vector3 Knee => knee.position;
+            public Vector3 Forward => ankle.forward;
             public Vector3 Sole => ankle.position-ankle.up*.171f;
 
             public Limb(Transform suit, Transform torso, int side)
@@ -403,44 +443,103 @@ namespace Heliopause
                 elbow.localRotation = Quaternion.Euler(23 + side, 0, 0);
             }
 
-            public void Pose(Transform body, Vector3 rest, float phase, float reach, float lateral,
-                float gait, float airborne, bool grounded, float crouch)
+            // A supporting foot travels against the body's measured displacement.
+            // As it reaches the limit of the stance, ease into toe-off instead
+            // of allowing a sideways stride to cross through the other boot.
+            static float Stroke(float phase, float distance, float limit)
+            {
+                float half = Mathf.Abs(distance) * .5f;
+                float reach = Mathf.Min(half,limit);
+                float ratio = Mathf.Max(1,half/limit);
+                float travel = phase < 1
+                    ? 1 - 2*phase*ratio/(1 + phase*(ratio-1))
+                    : 2*Mathf.SmoothStep(0,1,phase-1)-1;
+                return Mathf.Sign(distance)*reach*travel;
+            }
+
+            void ClearBoot(Transform body, Vector3 end)
+            {
+                var edge = foot + end;
+                edge.y = 0;
+                float reach = edge.magnitude;
+                if (reach < .16f || !Physics.SphereCast(body.position + body.up*.118f,.088f,
+                    body.TransformDirection(edge/reach),out var wall,reach,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return;
+                var normal = body.InverseTransformDirection(wall.normal);
+                if (Mathf.Abs(normal.y) > .32f) return;
+                // Preserve tangential travel along a bulkhead.
+                normal.y = 0;
+                normal.Normalize();
+                foot -= normal * (Vector3.Dot(edge,normal) * (reach-wall.distance)/reach);
+            }
+
+            public void Place(Transform body, Vector3 rest, float phase, Vector3 travel, float stride,
+                float weight, float airborne, bool grounded)
+            {
+                float lateral = Mathf.Abs(travel.x);
+                float width = .156f + .083f * lateral * weight;
+                float dx = Stroke(phase,travel.x*stride,.129f*lateral+.001f);
+                float dz = Stroke(phase,travel.z*stride,travel.z<0 ? .27f : .315f);
+                float twist = (12*travel.x + side*(3+9*lateral))*weight;
+                var toe = Quaternion.Euler(0,twist,0);
+                foot = rest + new Vector3(side*width + dx*weight, 0, .012f + dz*weight + airborne*side*.072f);
+
+                // Even in a backward step the outside toe can turn into a
+                // side wall. Test both ends of the last independently.
+                Vector3 axis = toe * Vector3.forward;
+                ClearBoot(body,axis * -.04f);
+                ClearBoot(body,axis * .176f);
+
+                var normal = Vector3.up;
+                if (grounded && Physics.Raycast(body.TransformPoint(foot) + body.up*.25f, -body.up,
+                    out var floor, .48f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    && Vector3.Dot(floor.normal,body.up) > .72f)
+                {
+                    foot.y += Mathf.Clamp(.25f-floor.distance,-.12f,.13f);
+                    normal = body.InverseTransformDirection(floor.normal);
+                }
+                // A running step releases sooner. Backpedalling reverses the
+                // ankle roll and raises the heel less than a forward stride.
+                float start = Mathf.Lerp(.96f,.66f,Mathf.InverseLerp(.68f,1.1f,stride));
+                float swing = Mathf.InverseLerp(start,2,phase);
+                float arc = Mathf.Sin(Mathf.PI*swing);
+                float lift = arc*arc*weight;
+                float roll = 15*travel.z*Mathf.Sin(2*Mathf.PI*swing)*lift;
+                boot = Quaternion.FromToRotation(Vector3.up,normal)*toe*Quaternion.Euler(roll,0,0);
+                float height = .116f + .035f*Mathf.InverseLerp(.72f,1.12f,stride) - .029f*lateral;
+                foot += .171f*(boot*Vector3.up) + Vector3.up*(height*lift + airborne*(.086f+side*.025f));
+            }
+
+            public float Drop(Vector3 hips)
+            {
+                var delta = foot - hips - new Vector3(.114f*side,.875f,0);
+                float reach = upper.magnitude + lower.magnitude - .002f;
+                float vertical = Mathf.Sqrt(Mathf.Max(0,reach*reach-delta.x*delta.x-delta.z*delta.z));
+                return Mathf.Max(0,-delta.y-vertical);
+            }
+
+            public void Pose(Transform body, Vector3 rest, float wave, float forward, float lateral,
+                float weight, float airborne, float crouch)
             {
                 var facing = body.rotation;
-                float breath = .7f * Mathf.Sin(Time.time * 1.52f) * (1 - gait);
-                // Shorten only the forward reach as the hand approaches a panel.
+                float breath = .7f * Mathf.Sin(Time.time * 1.52f) * (1 - weight);
                 var palm = body.TransformPoint(new Vector3(rest.x + side * .25f, 1 - .405f * crouch, 0));
                 float free = Physics.SphereCast(palm, .08f, body.forward, out var obstacle, .38f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                     ? Mathf.InverseLerp(.18f, .38f, obstacle.distance) : 1;
-                float swingAngle = 78 * reach - 6 * airborne + 9 * crouch;
-                arm.rotation = facing * Quaternion.Euler(Mathf.Max(swingAngle, swingAngle * free) + breath,
-                    0, side * (3 * gait + 7 * airborne));
-                elbow.localRotation = Quaternion.Euler((-12 * gait - 19 * airborne - 30 * crouch) * free, 0, 0);
-                float swing = Mathf.Clamp01(phase - 1);
-                float lift = Mathf.Sin(Mathf.PI * swing) * gait;
-                float roll = 12 * Mathf.Sin(2 * Mathf.PI * swing) * lift;
-                var foot = rest + new Vector3(side * .156f + lateral, 0, .012f + reach + airborne * side * .072f);
-                var normal = Vector3.up;
-                if (grounded && Physics.Raycast(body.TransformPoint(foot) + body.up * .25f, -body.up,
-                    out var floor, .48f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    && Vector3.Dot(floor.normal,body.up) > .72f)
-                {
-                    foot.y += Mathf.Clamp(.25f - floor.distance, -.12f, .13f);
-                    normal = body.InverseTransformDirection(floor.normal);
-                }
-                foot += .171f * normal + Vector3.up * (.11f * lift + airborne * (.086f + side * .025f));
-                // Solve the two rigid segments for the requested ankle position.
-                // Bend the knee towards the toes and keep the planted sole level.
+                float swing = wave*(18*forward+4*Mathf.Abs(lateral)) - 6*airborne + 9*crouch;
+                arm.rotation = facing * Quaternion.Euler(Mathf.Max(swing,swing*free)+breath,
+                    5*lateral,side*(3*weight+7*airborne) - 4*lateral*wave);
+                elbow.localRotation = Quaternion.Euler((-11*weight - 19*airborne - 30*crouch)*free,0,0);
                 var target = foot - body.InverseTransformPoint(thigh.position);
                 float length = Mathf.Clamp(target.magnitude, .55f - .37f * crouch, upper.magnitude + lower.magnitude);
                 Vector3 axis = target.normalized;
                 float along = (upper.sqrMagnitude - lower.sqrMagnitude + length * length) / (2 * length);
-                Vector3 bend = Vector3.ProjectOnPlane(Vector3.forward, axis).normalized;
+                Vector3 bend = Vector3.ProjectOnPlane(boot*Vector3.forward,axis).normalized;
                 Vector3 joint = axis * along + bend * Mathf.Sqrt(Mathf.Max(0, upper.sqrMagnitude - along * along));
                 thigh.rotation = facing * Quaternion.FromToRotation(upper, joint);
                 knee.rotation = facing * Quaternion.FromToRotation(lower, axis * length - joint);
-                ankle.rotation = facing * Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(roll, 0, 0);
+                ankle.rotation = facing * boot;
             }
         }
     }
