@@ -54,10 +54,13 @@ namespace Heliopause
         readonly RegionalTerrain region;
         bool atlasDirty;
 
-        public IslandStream(Material material)
+        public IslandStream(Material material, Transform shelf, Vector3 surface)
         {
-            basalt = material;
-            region = new RegionalTerrain(material);
+            // A stock lit depth prepass would draw the unmodified mesh past
+            // the regional handover. The contact pass writes its own depth.
+            basalt = new Material(material) { name = "Streamed basalt" };
+            basalt.SetShaderPassEnabled("DepthOnly", false);
+            region = new RegionalTerrain(material, shelf, surface);
             fractures = new ShoreBuilder.Geometry(Ground, streamed: true);
             floor = new Texture2D(AtlasSize, AtlasSize, GraphicsFormat.R32_SFloat, TextureCreationFlags.None)
             {
@@ -206,10 +209,11 @@ namespace Heliopause
             var lead = active ? viewer + Vector2.ClampMagnitude(new Vector2(velocity.x, velocity.z) * .8f, Side * 1.5f)
                 : Vector2.zero;
             RetainHull(east, north, x, z, active && viewer != Vector2.zero);
-            int remaining = active || altitude < 2500 ? 2 : 1;
-            float radius = RadiusInCells * Side;
+            // Warm the contact corridor first. A changing course at high
+            // altitude should not keep cooking complete 49-tile coastlines.
+            int warm = altitude > 2500 ? 1 : altitude > 1500 ? 2 : RadiusInCells;
+            bool urgent = false;
             var first = (cell: (Cell)null, i: 0, j: 0, distance: float.MaxValue);
-            var second = first;
             for (int dz = -RadiusInCells; dz <= RadiusInCells; dz++)
             for (int dx = -RadiusInCells; dx <= RadiusInCells; dx++)
             {
@@ -230,38 +234,41 @@ namespace Heliopause
                     cell.Retire();
                     if (altitude > 180 || !(Underfoot(delta) || Underfoot(delta - viewer)))
                     {
-                        // Keep the regional mesh visible up to the nearest
-                        // pending edge. Count this frame's two deferred builds
-                        // conservatively until they have both been published.
+                        if (Mathf.Abs(dx) > warm || Mathf.Abs(dz) > warm) continue;
                         var centreDelta = delta + Vector2.one * (Side * .5f);
-                        var gap = centreDelta - viewer;
-                        radius = Mathf.Min(radius, Mathf.Max(Mathf.Abs(gap.x), Mathf.Abs(gap.y)) - Side * .5f);
                         float d = (centreDelta - lead).sqrMagnitude;
-                        if (d < first.distance)
-                        {
-                            second = first;
-                            first = (cell, i, j, d);
-                        }
-                        else if (d < second.distance) second = (cell, i, j, d);
+                        if (d < first.distance) first = (cell, i, j, d);
                         continue;
                     }
                     Build(cell, i, j);
-                    remaining--;
+                    urgent = true;
                 }
                 if (cell.land) cell.collider.transform.localPosition = new Vector3(delta.x, 0, delta.y);
             }
 
-            void Prepare(Cell cell, int i, int j)
+            // One upload and collider cook per update except when contact is
+            // already imminent. Never defer a tile directly under the hull.
+            if (!urgent && first.cell != null)
             {
-                if (cell == null || remaining <= 0) return;
-                Build(cell, i, j);
-                remaining--;
-                if (cell.land) cell.collider.transform.localPosition =
-                    new Vector3((i - x) * Side - offset.x, 0, (j - z) * Side - offset.y);
+                Build(first.cell, first.i, first.j);
+                if (first.cell.land) first.cell.collider.transform.localPosition =
+                    new Vector3((first.i-x)*Side-offset.x, 0, (first.j-z)*Side-offset.y);
             }
-            Prepare(first.cell, first.i, first.j);
-            Prepare(second.cell, second.i, second.j);
             if (!active) return;
+            // Suppress regional triangles only where the physical ring has
+            // actually published the replacement. A leading grid can leave
+            // less than three tiles behind the observer even when full.
+            var focus = offset + viewer;
+            float radius = Mathf.Min(RadiusInCells*Side,
+                Width*Side*.5f-Mathf.Max(Mathf.Abs(focus.x-Side*.5f),Mathf.Abs(focus.y-Side*.5f)));
+            for (int dz = -RadiusInCells; dz <= RadiusInCells; dz++)
+            for (int dx = -RadiusInCells; dx <= RadiusInCells; dx++)
+            {
+                if (cells[Slot(z+dz)*Width+Slot(x+dx)].Matches(x+dx,z+dz)) continue;
+                float gapX = Mathf.Abs((dx+.5f)*Side-focus.x)-Side*.5f;
+                float gapZ = Mathf.Abs((dz+.5f)*Side-focus.y)-Side*.5f;
+                radius = Mathf.Min(radius,Mathf.Max(gapX,gapZ));
+            }
             Shader.SetGlobalFloat(Coverage, Mathf.Max(0, radius));
             if (atlasDirty)
             {
@@ -468,6 +475,7 @@ namespace Heliopause
             Shader.SetGlobalVector(FloorOrigin, Vector4.zero);
             Shader.SetGlobalFloat(Coverage, 0);
             Object.Destroy(floor);
+            Object.Destroy(basalt);
             foreach (var group in new[] { cells, parked })
             foreach (var cell in group)
             {

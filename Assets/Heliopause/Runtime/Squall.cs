@@ -65,18 +65,27 @@ namespace Heliopause
 
         // The same advected volume is sampled under the ship, at a requested
         // approach point, from orbit and on the destination disc during warp.
-        static Vector3 DomainOffset(int world, float seconds)
+        static Vector3 DomainOffset(int world, Vector3 flow, float seconds)
         {
             var origin = new Vector3(Channel(world, 0, 1), Channel(world, 1, 1), Channel(world, 2, 1));
-            return origin * 674000 - Flow(world) * seconds;
+            return origin * 674000 - flow * seconds;
         }
 
         internal Vector4 Domain(int world)
         {
-            var p = DomainOffset(world, (float)elapsed);
+            var p = DomainOffset(world, Flow(world), Seconds);
             return new Vector4(p.x, p.y, p.z, Humidity(world));
         }
 
+        // Convective cells cross the parent front under wind shear. Send the
+        // same displacement in the fine noise's rotated coordinates to the GPU.
+        static Vector3 BankShift(Vector3 flow, float seconds)
+        {
+            Vector3 shear = .11f * flow + .13f * Vector3.Cross(Vector3.up, flow);
+            return RotateBand(RotateBand(shear)) * (-.00185f * seconds);
+        }
+
+        internal Vector3 BankShift(int world) => BankShift(Flow(world), Seconds);
         internal float Seconds => (float)elapsed;
 
         // A pair of migrating pressure centres on opposite hemispheres bends
@@ -94,19 +103,19 @@ namespace Heliopause
             Forecast(double latitude, double longitude, float secondsAhead = 0) =>
             Sample(Point(latitude, longitude), (float)(elapsed + secondsAhead), out _);
 
-        public float CoverageAt(Vector3 surfacePoint)
+        public float CoverageAt(Vector3 surfacePoint, float secondsAhead = 0)
         {
-            Sample(surfacePoint, Seconds, out float coverage);
+            Sample(surfacePoint, (float)(elapsed + secondsAhead), out float coverage);
             return coverage;
         }
 
         // BankCover in CloudBanks.hlsl samples this same advected column.
         // The storm sets the regional humidity. Passing cells can leave
         // breaks in a front and carry showers across otherwise dry ground.
-        static float BankCover(Vector3 layer, float storm)
+        static float BankCover(Vector3 layer, float storm, Vector3 shift)
         {
             Vector3 p = RotateBand(layer);
-            float mass = .65f * Noise(p * .00066f) + .35f * Noise(RotateBand(p) * .00185f);
+            float mass = .65f * Noise(p * .00066f) + .35f * Noise(RotateBand(p) * .00185f + shift);
             return Fade(.36f, .66f, mass + .46f * (storm - .5f));
         }
 
@@ -120,7 +129,8 @@ namespace Heliopause
             var up = location / (float)Radius + Vector3.up;
             Vector3 pole = gyre;
             var plane = up - pole * Vector3.Dot(pole, up);
-            var undisturbed = location + DomainOffset(World, seconds);
+            var prevailing = Flow(World);
+            var undisturbed = location + DomainOffset(World, prevailing, seconds);
             float shear = Noise(undisturbed * .0000052f) - .5f;
             float radius = plane.magnitude / gyre.w * (1 + .32f * shear);
             float spin = 1 - Fade(0, 1, radius);
@@ -137,7 +147,7 @@ namespace Heliopause
             float moisture = .52f * pressure + .29f * band + .19f * cell + .24f * humidity;
             float eyewall = .31f * (1 - Fade(.08f, .36f, radius)) - .74f * (1 - Fade(.012f, .052f, radius));
             float storm = Fade(.51f, .86f, moisture + eyewall);
-            coverage = BankCover(undisturbed, storm);
+            coverage = BankCover(undisturbed, storm, BankShift(prevailing, seconds));
             float bottom = 2040 - 660 * humidity - 845 * storm;
             float top = bottom + 860 + storm * (710 + 970 * humidity);
             float gust = Noise(RotateBand(undisturbed) * .0038f + Vector3.up * (.16f * seconds));
@@ -145,16 +155,34 @@ namespace Heliopause
             float angle = (veer - .5f) * 1.84f + (band - .5f) * .86f;
             // Resolve the planetary wind along the ship's tangent axes. Storm
             // winds circulate around the eye rather than crossing straight through.
-            var air = Flow(World) - tangent.normalized * (spin * 23 * Fade(0, .08f, radius));
+            var air = prevailing - tangent.normalized * (spin * 23 * Fade(0, .08f, radius));
             var north = new Vector3(0, -up.z, up.y);
             north = north.sqrMagnitude > 1e-10f ? north.normalized : Vector3.forward;
             var flow = new Vector3(Vector3.Dot(air, Vector3.Cross(up, north)), 0, Vector3.Dot(air, north));
             float sin = Mathf.Sin(angle), cos = Mathf.Cos(angle);
             var wind = new Vector3(flow.x * cos + flow.z * sin, 0, flow.z * cos - flow.x * sin);
             wind *= .25f + .54f * storm + .48f * gust;
-            float rain = Fade(.50f, .84f, coverage) * Fade(.20f, .80f, storm + .38f * (veer - .5f))
+            float rain = Fade(.60f, .84f, coverage) * Fade(.20f, .80f, storm + .38f * (veer - .5f))
                        * (.56f + .44f * gust);
             return (wind, storm, rain, bottom, top);
+        }
+
+        // Match Horizon's PlanetVector at the walking eye. A separate sample
+        // lets the listener cross a shower without changing forces on the hull.
+        internal Vector3 Observe(Squall ship, Vector3 origin, double longitude, float altitude, Vector3 offset)
+        {
+            var up = origin / (float)Radius + Vector3.up;
+            var north = new Vector3(0, (float)-System.Math.Sin(longitude), (float)System.Math.Cos(longitude));
+            var tangent = Vector3.Cross(up, north) * offset.x + north * offset.z;
+            var column = origin + tangent - up * (tangent.sqrMagnitude / (2 * (float)Radius));
+            elapsed = ship.elapsed;
+            Tick(0, altitude, column);
+            // Boarding must not jump the foliage phase or replay old thunder.
+            Drift = ship.Drift;
+            Lightning = ship.Lightning;
+            Discharge = ship.Discharge - offset;
+            DischargeStrength = ship.DischargeStrength;
+            return column;
         }
 
         public void Tick(float dt, float altitude, Vector3 location)

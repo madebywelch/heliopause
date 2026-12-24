@@ -139,7 +139,7 @@ namespace Heliopause
             if (Count == 0 || !game) return;
             Tide();
             float dt = game.Paused ? 0 : Time.deltaTime;
-            float rain = game.weather.Airflow.Rain;
+            float rain = game.weather.LocalAir.Rain;
             int live = 0;
             for (int p = 0; p < Capacity; p++)
             {

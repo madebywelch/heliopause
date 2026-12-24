@@ -40,6 +40,14 @@ float3 GroundLight()
     return _SunObserver.w>0 ? _GroundLight.rgb : float3(1,1,1);
 }
 
+// Use precisely the same ambient and direct terms on approach terrain
+// and the resolved planet wherever their projected footprints overlap.
+float3 TerrainLight(float facing)
+{
+    float3 diffuse = GroundLight()*(.59-.12*saturate(-facing));
+    return diffuse+.47*_MainLightColor.rgb*saturate(facing);
+}
+
 // Finite angular source. A foreground companion creates a moving penumbra
 // in the same place in the navigation disc and the orbital ground image.
 float Insolation(float3 normal, float world)

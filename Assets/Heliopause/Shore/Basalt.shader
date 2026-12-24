@@ -4,6 +4,7 @@ Shader "Heliopause/Wet Basalt"
     {
         [HideInInspector] _RockSource ("Source blend", Float) = 1
         [HideInInspector] _RockDest ("Destination blend", Float) = 0
+        [HideInInspector] _ShelfProxy ("Distant escarpment", Float) = 0
         _BaseMap ("Rock", 2D) = "gray" {}
         _Micro ("Rock normals (linear)", 2D) = "gray" {}
         _Height ("Fractures (linear)", 2D) = "gray" {}
@@ -37,7 +38,7 @@ Shader "Heliopause/Wet Basalt"
             #include "../Shaders/AerialPerspective.hlsl"
             #include "../Shaders/SurfaceBRDF.hlsl"
             #include "Regional.hlsl"
-            float _RainAmount;
+            float _RainAmount, _ShelfProxy;
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_Micro); SAMPLER(sampler_Micro);
             TEXTURE2D(_Height); SAMPLER(sampler_Height);
@@ -56,13 +57,27 @@ Shader "Heliopause/Wet Basalt"
             {
                 Vertex o;
                 o.cover = cover;
-                if (spacing.x > 4)
+                if (_ShelfProxy>.5)
                 {
-                    float2 offset = position.xz-fmod(_TerrainFocus.xy,spacing);
+                    o.pos = TransformObjectToWorld(position.xyz);
+                    o.positionCS = TransformWorldToHClip(o.pos);
+                    o.normal = float3(TransformWorldToObjectDir(o.pos,false).xz,position.y);
+                    o.weather = -1;
+                    return o;
+                }
+                if (spacing.x >= 4)
+                {
+                    float2 offset = RegionalOffset(position.xz,spacing);
                     float2 xz = offset+_GroundObserver.xz;
-                    float h = RegionalElevation(RegionalPoint(xz),max(spacing.x,spacing.y)*.47);
+                    float extent = max(abs(offset.x),abs(offset.y));
+                    // Use the same terrain data through the overlap. Filter
+                    // finer noise continuously beyond the contact lattice.
+                    float h;
+                    if (_FloorOrigin.z>.5 && extent<min(373,_GroundCoverage-5))
+                        h = SeaBed(xz).x;
+                    else h = RegionalElevation(RegionalPoint(xz),max(0,(extent-320)/78));
                     // Hold the coarse grid just beneath the collidable coverage.
-                    float range = length(float3(offset,h-_TerrainFocus.z-_GroundObserver.y));
+                    float range = ContactRange(offset,h);
                     float under = 4*(1-RegionalBlend(range));
                     float y = h-dot(offset,offset)/3400000-under;
                     o.pos = TransformObjectToWorld(float3(offset.x,y,offset.y));
@@ -72,16 +87,26 @@ Shader "Heliopause/Wet Basalt"
                     return o;
                 }
                 float3 world = TransformObjectToWorld(position.xyz);
-                // Taper the distant edge into the planetary relief. Screen-space
-                // dithering here produces a crawling grid across the horizon.
-                if (weather.b > .5)
+                // Blend the contact surface onto the next triangle size.
+                // Keep ridges above sea level throughout the handover.
+                if (weather.b>.5)
                 {
-                    // Both rings follow the walker. Measuring this fade from
-                    // the parked ship would lower the ground under their feet.
                     float3 delta = TransformWorldToObjectDir(world,false)-_GroundObserver.xyz;
-                    float fade = max(smoothstep(286,371,length(delta.xz)),smoothstep(336,463,length(delta)));
-                    position.y = lerp(position.y,min(position.y,-2.5),fade);
-                    world = TransformObjectToWorld(position.xyz);
+                    float range = ContactRange(delta.xz,position.y);
+                    float edge = min(_GroundCoverage,363);
+                    if (range>edge-146 && range<edge && edge>54)
+                    {
+                        float2 xz = delta.xz+_GroundObserver.xz;
+                        float morph = smoothstep(edge-146,edge-39,range);
+                        float parent = ParentBed(xz,8);
+                        float extent = max(abs(delta.x),abs(delta.z));
+                        if (extent>180) parent = lerp(parent,ParentBed(xz,16),smoothstep(180,254,extent));
+                        if (parent>-96)
+                        {
+                            position.y = lerp(position.y,parent-.12,morph);
+                            world = TransformObjectToWorld(position.xyz);
+                        }
+                    }
                 }
                 o.positionCS = TransformWorldToHClip(world);
                 o.pos = world;
@@ -106,7 +131,7 @@ Shader "Heliopause/Wet Basalt"
             half4 Frag(Vertex i) : SV_Target
             {
                 if (i.weather.a < .5)
-                    return RegionalColor(i.pos,i.normal.z,i.normal.xy);
+                    return RegionalColor(i.pos,i.normal.z,i.normal.xy,i.weather.a<-.5);
                 float3 p = i.pos;
                 float3 n = normalize(i.normal);
                 float3 view = GetWorldSpaceNormalizeViewDir(p);
@@ -126,7 +151,7 @@ Shader "Heliopause/Wet Basalt"
                 {
                     // The deep portions of a streamed cell extend under the waves.
                     // Never show their rectangular skirts through the far sea.
-                    clip(local.y + lerp(1.75,.09,smoothstep(58,109,dist)));
+                    clip(min(local.y + lerp(1.75,.09,smoothstep(58,109,dist)),min(_GroundCoverage,363)-ContactRange(seaUV-_GroundObserver.xz,local.y)));
                     local.xz = seaUV + _WaveOffset.zw;
                 }
                 else
@@ -308,7 +333,10 @@ Shader "Heliopause/Wet Basalt"
                 float blend = island > .5 ? smoothstep(9,297,dist) : smoothstep(175,518,dist);
                 if (blend > 0)
                 {
-                    float3 regional = RegionalRock(RegionalPoint(seaUV),local.y,dist/max(1,_ScreenParams.y),seaUV,float3(i.normal.x,abs(i.normal.y),i.normal.z));
+                    float3 slope = float3(i.normal.x,abs(i.normal.y),i.normal.z);
+                    float3 regional = RegionalRock(RegionalPoint(seaUV),local.y,dist/max(1,_ScreenParams.y),seaUV,
+                        ground>.5 ? slope : float3(1,0,0));
+                    if (island<.5 && ground<.5) regional*=.54;
                     float extinction = dist*_MarineFog.w;
                     float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);
                     regional = RegionalLighting(regional,facing);

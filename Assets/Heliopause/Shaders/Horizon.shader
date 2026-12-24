@@ -83,6 +83,21 @@ Shader "Heliopause/Horizon"
                 float3 east = ddx(p), north = ddy(p);
                 float span = sqrt(max(dot(east,east),dot(north,north)));
                 footprint = clamp(span,.74*footprint,2.5*footprint);
+                // The regional mesh displaces vertices along the local normal.
+                // A sea-level projection instead moves a 100 m ridge sideways
+                // by 173 m at a 30 degree approach. Trace back up the sightline
+                // to its broad relief, then resolve fine erosion at the new site.
+                // Filter the first sample to keep scree from folding the image.
+                float reliefWeight = smoothstep(.08,.35,incidence)
+                    * smoothstep(280,1150,distanceToSea)*(1-smoothstep(23000,64000,distanceToSea));
+                [branch] if (reliefWeight>0)
+                {
+                    float broadHeight = Ground(q,mass,world,max(48,footprint))+.13;
+                    float offset = max(0,broadHeight)*reliefWeight/max(.23,incidence);
+                    float3 shift = (view-normal*incidence)*offset;
+                    p += shift;
+                    q = Domain(p,world);
+                }
                 float ridge = Field(q*.0151);
                 float ground = Ground(q,mass,world,footprint)+.13;
                 if (world < .5 && dot(p,p) < .25*_ShelfWidth*_ShelfWidth)
@@ -127,20 +142,36 @@ Shader "Heliopause/Horizon"
                       * saturate(illumination);
                 float skyReflection = pow(1-incidence,4)*nearSea;
                 water = lerp(water,_MarineFog.rgb,.49*skyReflection);
-                float outcrop = .52 + .35*detail + .29*abs(ridge-.5)*nearSea;
+                // Retain the same material, surface normal and irradiance as
+                // the outer mesh. Only unresolved slopes use relief shading.
+                float distant = smoothstep(5150,17200,distanceToSea);
+                float outcrop = .52+.35*detail+.29*abs(ridge-.5)*lerp(1,nearSea,distant);
                 float3 rock = RegionalPalette(q,TerrainPalette(mass,ground,detail,world),ground);
                 rock = ShelfTint(p,world)*Bedrock(q,rock,ground,footprint)*outcrop;
                 float rift = Field(RotateBand(basinPoint)*.00051+detail*.41);
-                rock *= .88+.23*rift+.13*abs(rift*2-1);
                 float relief = lerp(Field(RotateBand(q)*.00097),strata,smoothstep(6000,54000,distanceToSea))-.5;
-                // Reconstruct slopes from adjacent samples of the same elevation
-                // field. Large-scale folds retain relief after distant LOD filtering.
-                float grade = ddx(ground)*dot(east,axis)/max(.01,dot(east,east))
-                            + ddy(ground)*dot(north,axis)/max(.01,dot(north,north));
-                float hills = clamp(grade*(1.5+smoothstep(26,225,footprint)*5),-.37,.38);
-                rock *= .94 + relief * (.32+.56*nearSea) - hills;
+                float2 rise = float2(ddx(ground),ddy(ground));
+                float3 dX = ddx(p)+normal*rise.x;
+                float3 dY = ddy(p)+normal*rise.y;
+                float3 raised = SafeNormalize(cross(dX,dY));
+                raised = dot(raised,normal)<0 ? -raised : raised;
+                float slope = saturate(dot(normal,raised));
+                float facing = dot(raised,axis);
+                float hills = clamp((facing-elevation)*(1.5+smoothstep(26,225,footprint)*5),-.37,.38);
+                rock *= lerp(1,(.88+.23*rift+.13*abs(rift*2-1))*(.94+relief*(.32+.56*nearSea)+hills),distant);
+                // An unresolved stand still colours the low, sheltered soil.
+                // Integrate the same crown density used at the mesh boundary.
+                float habitat = smoothstep(.40,.60,ground)*(1-smoothstep(44,49,ground))
+                    *smoothstep(.92,.95,slope)*(1-smoothstep(11,120,footprint));
+                float wet = .45*WeatherDomain(world).w+.31*shelfTone+.24*plume-.28*abs(normal.x);
+                float grove = smoothstep(.29,.63,wet)*(1-smoothstep(.59,.83,rift));
+                float3 leaves = lerp(float3(.053,.122,.084),float3(.43,.094,.032),world);
+                rock = lerp(rock,leaves,.26*habitat*grove);
                 rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,abs(normal.x)+relief*.11)*(1-world));
                 float shoreWidth = lerp(.28,1.6,smoothstep(.9,12,footprint));
+                // A pixel straddling a steep coastal ridge sees both land and
+                // water. Integrate that coverage before the ridge disappears.
+                shoreWidth = max(shoreWidth,min(28,.72*length(rise))*smoothstep(8,54,footprint));
                 float land = smoothstep(-shoreWidth,shoreWidth,ground);
                 float3 color = lerp(water,rock,land);
                 color += float3(.014,.026,.034)*surf*(.32+.44*plume)*nearSea;
@@ -153,18 +184,20 @@ Shader "Heliopause/Horizon"
                 {
                     float localBase = lerp(_CloudLayer.x,_CloudLayer.y,.26);
                     float layer = lerp(localBase,2030,smoothstep(2400,12000,distanceToSea));
-                    float3 projected = p+(axis-elevation*normal)*(layer/max(.085,elevation));
+                    float above = max(0,layer-max(0,ground));
+                    float3 projected = p+(axis-elevation*normal)*(above/max(.14,elevation));
                     float4 weather = WeatherDomain(world);
                     float3 column = projected+weather.xyz;
                     float4 front = Front(column,weather.w,Circulation(normal,column,world),footprint);
-                    shade = lerp(BankCover(column,front.w),front.w,smoothstep(75,660,footprint))
-                            *(1-smoothstep(580,2600,footprint));
+                    shade = CloudShade(column,front,footprint,world);
                 }
                 float direct = smoothstep(-.02,.13,elevation)*saturate(.32+1.20*elevation);
                 float3 bounce = SkyIllumination(elevation)*(.36+.21*saturate(elevation));
                 float3 incident = bounce+tint*direct*illumination*(.70-.55*shade);
                 incident += float3(.013,.018,.032);
-                color *= lerp(GroundLight(),incident,smoothstep(260,1350,distanceToSea));
+                float3 lighting = lerp(GroundLight(),incident,smoothstep(260,1350,distanceToSea));
+                float3 local = TerrainLight(facing);
+                color *= lerp(lighting,local,land*(1-distant));
                 // Weather keeps the spectrum available to 6.5 km. The
                 // independent slant cutoff also covers grazing surface views.
                 float weight = (1-smoothstep(2700,6400,height))*(1-smoothstep(4900,15700,distanceToSea));
