@@ -30,7 +30,7 @@ Navigation reports light at the surface. You can see the star from the cockpit w
 1. Return to real time. Aim the nose straight down and increase to full throttle. The ship carries its orbital velocity into the dive, so expect to travel downrange. You can also hold **C** to thrust toward the ground without pitching over.
 2. From 145 km, a full-power nose-down dive takes about **54 seconds to reach 80 m above the surface**. The air glows around the hull at high speed. The glow fades as you slow. Scorch marks remain on the nose and flanks for the session.
 3. Check the flight display for vertical speed and estimated stopping distance. **Brake early with H** and allow room for rising terrain. **R** levels the ship. Check the area for obstacles and deploy the gear with **L** over land. Use small translation inputs to position the ship.
-4. With the throttle at 20%, hold **C** to lower the ship. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can destroy the ship.
+4. With the throttle at 20%, hold **C** to lower the ship. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can disable the drive and rupture the pressure hull.
 5. The steps unfold over 1.5 seconds on land. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship. The hatch stays locked in flight and afloat. A hard splashdown can submerge the cabin before buoyancy brings it back up.
 
 ## Read the helm
@@ -51,7 +51,7 @@ The weather vane at the Vesper landing site turns with the wind. Use the live we
 
 ## Engineering
 
-Walk aft past the hatch into the pressurized workshop. The display shows delivered thrust, turbine speed, battery charge, total power draw, hull integrity, thermal load and seal condition.
+Walk aft past the hatch into the workshop. Aim at the engineering door or its frame and press **E** from either side. The two panels retract into the bulkhead. The doorway must be clear to close it. The display shows delivered thrust, turbine speed, battery charge, total power draw, hull integrity, thermal load and seal condition.
 
 Aim at the drive isolator and press **E** to cut propulsion and zero the throttle. Cabin power and diagnostics stay on. **Isolating the drive also cuts powered lift and hold.** The lever locks during a warp crossing. Press **E** at the lever again to reset it, then return to the helm and press **I** to restart.
 
@@ -88,7 +88,9 @@ The frame rate appears by default and updates every half second. Look sensitivit
 
 The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Cabin lamps draw 2 W each. The Landing circuit draws 560 W, Porch draws 40 W and engineering diagnostics draw 16 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. There is no recharge or saved flight progress yet.
 
-Sustained throttle above 55% while parked can launch the ship. Watch for seal warnings after a rock strike. Aim at the hatch and press **F** to repair damage including lost landing legs. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. Ventilation then restores pressure. A hard splashdown stresses the frame without cutting an opening. Press **Enter** to restart after a lost hull or depleted oxygen.
+Sustained throttle above 55% while parked can launch the ship. Watch for seal warnings after a rock strike. Aim at the hatch and press **F** to repair damage including lost landing legs. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
+
+The suit supplies **10 minutes** of oxygen outside, with the hatch open or when cabin air runs low. Opening a breach vents cabin air but leaves the suit reserve intact. Seal the hatch, repair any breach and turn on ventilation. When the cabin reaches 80% oxygen, the suit refills automatically. A full refill takes **60 seconds**. Press **Enter** to restart if you exhaust the suit while relying on it or lose the ship to the star.
 
 ## Simulation scope
 
@@ -98,11 +100,11 @@ A seed controls each world’s geological provinces, atmospheric depth, cloud fi
 
 On approach the game prepares terrain along the projected flight path. On foot, the 7 × 7 grid of local terrain tiles, nearby water and vegetation follow the observer. Up to four extra collision tiles keep the parked ship supported. The wake, spray and engine wash stay with the hull. A protected starting area reserves a landing footprint and a path to the weather station.
 
-Moisture, soil and the world seed shape vegetation. Vesper grows trailing tidewillows, rainferns, lantern mats and ribbon sedges. Ochre grows upright crown spires, shield corals, amber cushions and spear reeds. Leaves respond to gusts before branches and trunks. Engine wash bends nearby plants. Solid trunks obstruct movement and can fall under sustained landing loads or a hard hull strike. Felled trees stay down for the session and disappear from the surrounding canopy while the area is loaded. More distant forests use approximate coverage. Leaves and grasses have no solid collision.
+Moisture, soil and the world seed shape vegetation. Vesper grows trailing tidewillows, rainferns, lantern mats and ribbon sedges. Ochre grows upright crown spires, shield corals, amber cushions and spear reeds. Each species has three habitat varieties with two regional populations each. Neighbors share branching, leaf shape and flexibility. These traits persist across changes in viewing distance and when revisiting a site. Gusts travel with local airflow. Leaves turn first, followed by branches and trunks. Engine wash bends nearby plants. Solid trunks obstruct movement and can fall under sustained landing loads or a hard hull strike. Felled trees stay down for the session and disappear from the surrounding canopy while the area is loaded. More distant forests use approximate coverage. Leaves and grasses have no solid collision.
 
 Distant terrain and transfer views are approximations. The ship provides a stable walking frame. Foot contact triggers steps. The thrusters respond to lift, braking, translation and rotation commands. Engine audio blends cabin vibration with airborne exhaust as the atmosphere thins.
 
-Collision sweeps and sampled support points approximate the hull. A missing leg changes the resting angle. Severe impacts can open glazing, rupture the hull, detach hardware and break up the ship. Fragments omit the cabin liner and screen graphics.
+Collision sweeps and sampled support points approximate the hull. A missing leg changes the resting angle. A rock can dent or puncture the hull and tear a leg off. Only a direct impact on glass can crack a pane. The center, port, starboard and observation panes fail independently. If a collision disables the ship, the cabin stays together and the hatch repair point remains usable.
 
 ## Build and verify
 
@@ -118,6 +120,12 @@ unity cmd build status
 ```
 
 Run `Tools/Tests/flight-tests.sh` to import a clean temporary copy. The checks cover hatch rain, ramp operation, crouching, the berth, drive isolation, audio cues, FPS, storm hold, high-speed traversal and transfers between worlds. They also check terrain under the player and parked hull, gear overload, sunlight, vegetation and cloud exposure, and compare rock and water impacts. Set `UNITY_EDITOR` to the Unity executable for a custom install. The runner leaves the log on failure. It does not enter play mode in the open project.
+
+## Visual and audio checks
+
+The desktop profile uses linear URP Forward+ with real-time lights, probe lighting for the cabin, metered exposure, ACES tone mapping and a live reflection probe. Run `Tools/Tests/Lighting/render.sh "$PWD" /tmp/heliopause-views` with an empty output directory for four fixed 1080p views and raw frame times. Compare two captures with `python3 Tools/Tests/Lighting/compare.py /tmp/comparison Before=/tmp/first After=/tmp/second`. Shared-machine timings reflect other workloads.
+
+The [Flora study](Tools/Tests/Flora/README.md) reproduces the plant families, sibling portraits and matched wind replays. The [storm walk](Tools/Tests/Storm/README.md) captures weather through the Unity listener. The [Heliosphere guide](Tools/Review/README.md) covers publishing the studies and receiving optional feedback.
 
 ## Compare world seeds
 
@@ -139,7 +147,7 @@ Tools/Tests/world-survey.sh "$HOME/Desktop/Heliopause-pair" 0:1214609885 1:18696
 
 The ship, suit, pilot, interior and weather station are modeled in Blender. Terrain, weather, waves, plants, instrument graphics, wet glass and the sky are procedural. Rock and interior materials use the texture sources below.
 
-Generated effects supply the cabin, drive, weather, footsteps, pressure leak and impact tracks. ElevenLabs supplied the mechanical switch, release, atmospheric transition, broken glazing and water impact sounds. The Sound plugin supplied the chair, berth, helm panel, hatch, ignition, liftoff, shower and warp cues and the instrumental pieces *Solitude* and *Periapsis*.
+The local mix includes cabin, drive, footstep, pressure leak and impact tracks. ElevenLabs supplied rain, wind, hull patter, thunder, mechanical switch, release, atmospheric transition, broken glazing and water impact sounds. The storm mix follows hatch travel, the listener’s position and damage to the pressure shell. Thunder follows the flash with a delay based on distance. The Sound plugin supplied the chair, berth, helm panel, hatch, ignition, liftoff, shower and warp cues and the instrumental pieces *Solitude* and *Periapsis*.
 
 Music starts after five seconds of play and alternates between the two pieces with 35 seconds of quiet between them. New tracks wait until warp ends. Adjust music independently in the pause menu. Muting music or master volume preserves your place. All audio is local. No service connection or credentials are needed to run the game.
 
