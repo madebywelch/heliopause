@@ -43,6 +43,13 @@ namespace Heliopause
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
             float w=Screen.width/scale, h=Screen.height/scale;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+            if (game.Lost)
+            {
+                Fill(0,0,w,h,new Color(.07f,.016f,.012f,.89f));
+                Text(0,h/2-60,"PRESSURE HULL LOST",32,amber,w,true);
+                Text(0,h/2+4,"Enter    Restart survey",18,frost,w,true);
+                return;
+            }
             if (game.Paused)
             {
                 Fill(0,0,w,h,new Color(.015f,.03f,.045f,.84f));
@@ -52,12 +59,12 @@ namespace Heliopause
                 Text(x,y+110,game.Logged ? "Recording archived. Free exploration." : game.HasData ?
                     "Return to the chart table and analyze the recording with F." :
                     "Retrieve the green recorder on the shore and analyze it on board.",18,frost,710);
-                string[] keys={"W A S D   /   Shift","Mouse","E","L","F","R","W   /   S   at helm","T   at helm","Esc   /   Tab"};
-                string[] actions={"Walk   /   Run outside","Look around","Hatch, recorder, sit or stand","Switch the reading light","Analyze the recorder at the table","Launch or land from the pilot seat","Prograde or retrograde thrust","Toggle 30× orbital time","Resume"};
+                string[] keys={"W A S D   /   Shift","Mouse   /   Click","E   /   F","I   /   Up   /   Down","H","Space   /   Ctrl","R   /   O","W   /   S   /   T","Esc   /   Tab"};
+                string[] actions={"Walk or fly   /   Run outside","Look   /   Operate a nearby control","Use or stand   /   Analyze at desk or repair at hatch","Ignition   /   Throttle ±10%   (50% ground limit)","Hover or return to pad   (30% minimum to lift)","Rise or descend in hover","Orbit or shore   /   Water landing from orbit","Orbital thrust forward or back   /   Time warp","Resume"};
                 for(int i=0;i<keys.Length;i++)
                 {
                     Text(x,y+172+i*39,keys[i],17,amber);
-                    Text(x+205,y+172+i*39,actions[i],17,frost);
+                    Text(x+195,y+172+i*39,actions[i],17,frost);
                 }
                 if (GUI.Button(new Rect(x,y+555,146,41),"Resume")) game.SetPaused(false);
                 if (GUI.Button(new Rect(x+165,y+555,146,41),"Quit"))
@@ -82,29 +89,26 @@ namespace Heliopause
             }
             if (game.Seat==Expedition.Station.Helm)
             {
-                float x=w/2-328;
-                Fill(x,h-152,656,98,panel);
-                Fill(x,h-152,3,98,amber);
-                string state = game.InTransit ? (game.Departing?"ASCENT":"DESCENT") :
-                    game.InOrbit ? $"ORBIT   /   {game.Warp}×" : "LANDED   /   BASALT SHELF";
-                Text(x+21,h-143,state,15,amber);
-                if (game.InOrbit)
-                {
-                    var (low,high) = game.Path.Apsides();
-                    Text(x+178,h-143,$"{game.Path.Altitude/1000:0.0} km      {game.Path.Speed:0.0} m/s      Pe {low/1000:0}     Ap {high/1000:0} km",16,frost);
-                }
-                else
-                {
-                    var air=game.weather.Airflow;
-                    Text(x+302,h-143,$"Wind {air.Wind.magnitude:0.0} m/s      Drift {air.Velocity.x:0.0} m/s",16,frost);
-                }
-                Text(x+21,h-105,game.InTransit ? "Automatic guidance engaged" : game.InOrbit ?
-                      "W / S   Burn        T   Time warp        R   Land        E   Stand" :
-                      "R   Launch to orbit         E   Stand",18,frost);
+                string setting=game.EngineOn ? $"{game.Throttle*100:0}%" : "OFF";
+                string operation=game.InTransit ? "Automatic flight" : game.Hovering ? "WASD   Thrust     H   Land" :
+                    game.InOrbit ? $"Orbit   {game.Warp}×     R   Shore     O   Ocean" :
+                    "I   Ignition     ↑ ↓   Throttle     R   Orbit     H   Hover     E   Stand";
+                Strip($"ENGINE   {setting}      /      {operation}",h-59,w);
             }
             else if (!string.IsNullOrEmpty(game.Prompt) && (!game.Quiet || game.HasData && !game.Logged))
-                Strip(game.Prompt,h-87,w);
-            if (game.Message.Length>0) Strip(game.Message,37,w);
+                Strip(game.Prompt,h-66,w);
+            if (game.Target!=null)
+            {
+                Fill(w*.5f-3,h*.5f-3,6,6,amber);
+                Strip(game.Target,h-117,w);
+            }
+            else if (!game.Quiet && !game.InTransit)
+                Fill(w*.5f-1.6f,h*.5f-1.6f,3.2f,3.2f,new Color(1,1,1,.59f));
+            if (!game.damage.CanSeal)
+                Strip($"{game.damage.Fault}    /    O2 {game.Air:0}%    /    Repair at the hatch",32,w);
+            else if (game.Message.Length>0) Strip(game.Message,37,w);
+            else if (!game.systems.IsOn("Ventilation"))
+                Strip($"Ventilation offline    /    O2 {game.Air:0}%",32,w);
         }
     }
 }

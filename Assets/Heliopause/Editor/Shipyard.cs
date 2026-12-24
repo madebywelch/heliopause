@@ -137,7 +137,7 @@ namespace Heliopause
             Block("Port",new(-1.8f,1,-.35f),new(.38f,3,8.4f));
             Block("Starboard",new(1.81f,1,.57f),new(.37f,3,6.66f));
             Block("Aft jamb",new(1.81f,1,-4.18f),new(.37f,3,.60f));
-            game.seal = Block("Hatch interlock",new(1.845f,1,-3.32f),new(.29f,2.1f,1.12f));
+            game.seal = Block("Hatch interlock",new(2.19f,1,-3.32f),new(1.38f,2.1f,1.12f));
             Block("Threshold",new(1.9f,-.08f,-3.32f),new(.72f,.16f,1.14f));
             Block("Steps",new(3.215f,-.61f,-3.32f),new(2.45f,.16f,1.13f)).transform.localRotation=
                 Quaternion.Euler(0,0,-27.646f);
@@ -279,7 +279,7 @@ namespace Heliopause
 
         void Rain(Weather w)
         {
-            var rain=At("Squall",w.landscape,new(0,10,1)).gameObject.AddComponent<ParticleSystem>();
+            var rain=At("Squall",null,new(0,10,1)).gameObject.AddComponent<ParticleSystem>();
             rain.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             var main=rain.main;
             main.loop=true;
@@ -332,6 +332,12 @@ namespace Heliopause
         void Generate()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            var hullImporter=(ModelImporter)AssetImporter.GetAtPath(Root+"Models/Hull.fbx");
+            if (!hullImporter.isReadable)
+            {
+                hullImporter.isReadable=true;
+                hullImporter.SaveAndReimport();
+            }
             Paintwork();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             ship=At("Survey vessel",null);
@@ -375,6 +381,28 @@ namespace Heliopause
             Sound(w);
             Rain(w);
             Recorder(e);
+            e.damage=ship.gameObject.AddComponent<HullDamage>();
+            e.damage.skin=hull.gameObject.AddComponent<DentableHull>();
+            e.foley=player.gameObject.AddComponent<AudioSource>();
+            e.damage.impact=ship.gameObject.AddComponent<AudioSource>();
+            e.damage.impact.clip=Asset<AudioClip>("Audio/Impact.wav");
+            e.damage.impact.playOnAwake=false;
+            e.engines=ship.gameObject.AddComponent<AudioSource>();
+            e.engines.clip=Asset<AudioClip>("Audio/Coast.wav");
+            e.engines.loop=true;
+            e.engines.volume=0;
+            e.boot=Asset<AudioClip>("Audio/Deck.wav");
+            e.gravel=Asset<AudioClip>("Audio/Shingle.wav");
+            e.burn=Asset<AudioClip>("Audio/Drive.wav");
+            e.startup=Asset<AudioClip>("Audio/Hatch.wav");
+            w.sea=ShoreBuilder.BuildOcean(null);
+            w.sea.gameObject.SetActive(false);
+            w.exhaust=ship.gameObject.AddComponent<EngineWash>();
+            w.exhaust.Initialize(hull,w.shower);
+            e.systems=ship.gameObject.AddComponent<CabinSystems>();
+            e.systems.Initialize(e,Paint["Trim"],Paint["Phosphor"],Paint["Rubber"],Paint["Steel"]);
+            e.avionics=cabin.gameObject.AddComponent<Avionics>();
+            e.avionics.Initialize(e);
             Collision(e);
             EditorSceneManager.SaveScene(scene,ScenePath);
             AssetDatabase.SaveAssets();

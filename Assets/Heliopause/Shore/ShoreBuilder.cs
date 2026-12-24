@@ -15,6 +15,39 @@ public static class ShoreBuilder
     static readonly Vector2 Stair = new(4f, -3.32f);
     static readonly Vector2 Probe = new(15f, 9f);
 
+    public static OpenOcean BuildOcean(Transform parent)
+    {
+        var water = new Geometry();
+        // A fine grid at the hull falls off to a coarse horizon in every direction.
+        float Distance(float t) => 21 * t + 475 * Pow(t, 5);
+        water.Grid(256, 256, (u, v) => new Vector3(Distance(2 * u - 1), 0, Distance(2 * v - 1)), false);
+        var ocean = water.Bake("Open ocean", parent, Surface("Breakers", false, true), false);
+        ocean.transform.localPosition = Vector3.down * OpenOcean.Draft;
+        var controller = ocean.AddComponent<OpenOcean>();
+        var spray = new GameObject("Spindrift");
+        spray.transform.SetParent(ocean.transform, false);
+        var particles = controller.spray = spray.AddComponent<ParticleSystem>();
+        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = particles.main;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.gravityModifier = .85f;
+        main.maxParticles = 300;
+        var emission = particles.emission;
+        emission.enabled = false;
+        var shape = particles.shape;
+        shape.enabled = false;
+        var fade = new Gradient();
+        fade.alphaKeys = new[] { new GradientAlphaKey(1, .20f), new GradientAlphaKey(0, 1) };
+        var tint = particles.colorOverLifetime;
+        tint.enabled = true;
+        tint.color = fade;
+        var renderer = particles.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = MaterialAsset("Spray", "Spray");
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        return controller;
+    }
+
     public static void Build(Transform parent)
     {
         var coast = new GameObject("Basalt shelf").transform;
@@ -34,6 +67,7 @@ public static class ShoreBuilder
 
         var formations = new Geometry();
         var ledges = new Geometry();
+        var gravel = new Geometry();
         var random = new System.Random(6918);
         float Range(float low, float high) => Lerp(low, high, (float)random.NextDouble());
         // Low lava plates eroded into elongated, split blocks, with tidal channels in between.
@@ -46,7 +80,7 @@ public static class ShoreBuilder
             float h = r * Range(.11f, .41f);
             if (x > 0 && Abs(z) < 14) h *= .62f;
             var position = new Vector3(x, Ground(x, z) - .05f, z);
-            var mesh = h > .15f ? ledges : formations;
+            var mesh = h > .15f ? ledges : gravel;
             mesh.Rock(random, position, r, r * Range(.48f, 1.18f), h, Range(-.65f, .28f), 10);
         }
 
@@ -79,7 +113,7 @@ public static class ShoreBuilder
                 float z = centerZ + Range(-.53f, .53f);
                 if (Clearance(x, z) < .41f) continue;
                 float r = Range(.045f, .23f);
-                formations.Rock(random, new(x, Ground(x, z) - .009f, z), r, r * .53f, r * .38f,
+                gravel.Rock(random, new(x, Ground(x, z) - .009f, z), r, r * .53f, r * .38f,
                     Range(-.75f, .75f), 6);
             }
         }
@@ -96,8 +130,14 @@ public static class ShoreBuilder
                     radius, radius * .79f, high * Range(.69f, 1.07f), Range(-.55f, .48f), 13);
             }
         }
+        // The centre pinnacle is on the outbound heading. The starboard channel
+        // stays open along x = 7, clear of the landing gear and instrument trail.
+        ledges.Pinnacle(new(0, -1.70f, 22), 2.20f, 9.8f, 931);
+        ledges.Pinnacle(new(-14, -1.58f, 19), 1.92f, 6.45f, 101);
+        ledges.Pinnacle(new(-22, -1.24f, 27), 2.57f, 10.4f, 307);
         ledges.Bake("Lava benches", coast, stone, true);
-        formations.Bake("Fractured basalt", coast, stone, false);
+        formations.Bake("Fractured basalt", coast, stone, true);
+        gravel.Bake("Scree", coast, stone, false);
 
         var ocean = new Geometry();
         ocean.Grid(246, 312, (u, v) =>
@@ -174,10 +214,10 @@ public static class ShoreBuilder
         return DeckGround + stone + weight * (relief + elevation - depth);
     }
 
-    static Material Surface(string name, bool rock)
+    public static Material MaterialAsset(string name, string shaderName)
     {
-        var shader = AssetDatabase.LoadAssetAtPath<Shader>(Root + name + ".shader");
-        if (!shader) throw new InvalidOperationException("Import " + name + ".shader before building the shore.");
+        var shader = AssetDatabase.LoadAssetAtPath<Shader>(Root + shaderName + ".shader");
+        if (!shader) throw new InvalidOperationException("Import " + shaderName + ".shader before building the shore.");
         string path = Root + name + ".mat";
         var material = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (!material)
@@ -185,6 +225,12 @@ public static class ShoreBuilder
             material = new Material(shader);
             AssetDatabase.CreateAsset(material, path);
         }
+        return material;
+    }
+
+    static Material Surface(string name, bool rock, bool afloat = false)
+    {
+        var material = MaterialAsset(afloat ? "Open ocean" : name, name);
         void Map(string field, string file, bool srgb)
         {
             string asset = Root + file + ".jpg";
@@ -198,6 +244,7 @@ public static class ShoreBuilder
             }
             material.SetTexture(field, AssetDatabase.LoadAssetAtPath<Texture2D>(asset));
         }
+        if (afloat) OpenOcean.Configure(material);
         if (rock) material.SetVector("_Porch", new Vector4(Stair.x - .76f, .32f, Stair.y, 0));
         material.SetTexture("_Squall", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Heliopause/Art/Squall.png"));
         if (rock) Map("_BaseMap", "seaside_rock_diff_2k", true);
@@ -242,6 +289,28 @@ public static class ShoreBuilder
                 }
         }
 
+        public void Pinnacle(Vector3 origin, float radius, float height, int seed)
+        {
+            // Split columnar basalt around a solid core. The same faces are used
+            // for rendering, walking and hull contact, including the eroded crown.
+            var random = new System.Random(seed);
+            float Sample() => (float)random.NextDouble();
+            Rock(random, origin, radius * .77f, radius * .68f, height, .33f, 18);
+            for (int ring = 1; ring <= 2; ring++)
+            {
+                int count = 10 * ring;
+                for (int i = 0; i < count; i++)
+                {
+                    float a = (i + Sample() * .52f) * 2 * PI / count;
+                    float r = radius * (ring * .50f + .14f * Sample());
+                    var point = origin + new Vector3(Cos(a) * r, 0, Sin(a) * r * .78f);
+                    float width = radius * Lerp(.15f, .37f, Sample());
+                    float crown = (ring == 1 ? .77f : .29f) + .12f * Sin(a) - Sample() * .15f;
+                    Rock(random, point, width, width * .90f, height * crown, .34f, 8);
+                }
+            }
+        }
+
         public void Rock(System.Random random, Vector3 origin, float rx, float rz, float h, float yaw, int count)
         {
             float Range(float low, float high) => Lerp(low, high, (float)random.NextDouble());
@@ -273,7 +342,7 @@ public static class ShoreBuilder
             }
         }
 
-        public void Bake(string name, Transform parent, Material material, bool solid)
+        public GameObject Bake(string name, Transform parent, Material material, bool solid)
         {
             string path = Root + name + ".asset";
             var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
@@ -290,7 +359,7 @@ public static class ShoreBuilder
             mesh.RecalculateNormals();
             // Allow the ocean's vertex displacement to cross the original flat bounding plane.
             var bounds = mesh.bounds;
-            bounds.Expand(new Vector3(0, 3, 0));
+            bounds.Expand(new Vector3(0, 4, 0));
             mesh.bounds = bounds;
             EditorUtility.SetDirty(mesh);
             AssetDatabase.SaveAssetIfDirty(mesh);
@@ -300,6 +369,7 @@ public static class ShoreBuilder
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = material;
             if (solid) go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            return go;
         }
     }
 }

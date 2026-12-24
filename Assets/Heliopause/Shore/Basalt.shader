@@ -84,8 +84,8 @@ Shader "Heliopause/Wet Basalt"
                 w *= w;
                 w /= dot(w, float3(1,1,1));
 
-                float cliff = smoothstep(29,40,-p.x);
                 float3 local = TransformWorldToObject(p);
+                float cliff = smoothstep(29,40,-local.x);
                 float3 q = local * lerp(.52,.13,cliff);
                 float3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.zy).rgb * w.x
                               + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.xz).rgb * w.y
@@ -94,14 +94,17 @@ Shader "Heliopause/Wet Basalt"
                 float2 dy = SAMPLE_TEXTURE2D(_Micro, sampler_Micro, q.xz).rg * 2 - 1;
                 float2 dz = SAMPLE_TEXTURE2D(_Micro, sampler_Micro, q.xy).rg * 2 - 1;
                 float3 perturb = float3(0, dx.y, dx.x) * w.x + float3(dy.x,0,dy.y) * w.y + float3(dz.x,dz.y,0) * w.z;
-                float cavities = SAMPLE_TEXTURE2D(_Height,sampler_Height,p.xz * .62).r;
-                float strata = SAMPLE_TEXTURE2D(_Height,sampler_Height,p.xz * .078 + local.y * .14).r;
+                float cavities = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.xz * .62).r;
+                float strata = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.xz * .078 + local.y * .14).r;
                 // Red holds baked self-occlusion, green marks low points in the tidal shelf.
                 float pool = smoothstep(.42,.58,i.weather.g + (.46-cavities)*.32 + (.46-strata)*.45);
-                float2 wave = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,p.xz*.43 - _WindDrift.xz*.012).rg - .5;
-                float2 splash = Rings(p.xz*4) + Rings(p.zx*5 + 12.3);
+                float2 wave = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,local.xz*.43 - _WindDrift.xz*.012).rg - .5;
+                float2 splash = Rings(local.xz*4) + Rings(local.zx*5 + 12.3);
                 float2 water = wave*lerp(.065,.18,WindStrength()) + splash * .95 * (1 - smoothstep(3,13,dist));
-                float2 grit = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,p.xz*2.7).rg-.5;
+                float across;
+                float wake = WakePressure(p,across);
+                water += wake*(wave*.66 + float2(across*.13,sin(8*p.z + _Time.y*29)*.12));
+                float2 grit = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,local.xz*2.7).rg-.5;
                 perturb.xz += grit*.35*w.y;
                 n = normalize(lerp(n + perturb*.74,float3(water.x,1,water.y),pool));
 
@@ -111,7 +114,7 @@ Shader "Heliopause/Wet Basalt"
                 float gloss = lerp(.18*max(n.y,0),1,pool);
                 // Broad fractures remain visible beyond the reach of the close normal maps.
                 float veins = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.zy*float2(.086,.029)).r;
-                float bedding = SAMPLE_TEXTURE2D(_Height,sampler_Height,float2(p.z*.018,(local.y+p.z*.075)*.18)).r;
+                float bedding = SAMPLE_TEXTURE2D(_Height,sampler_Height,float2(local.z*.018,(local.y+p.z*.075)*.18)).r;
                 float seam = smoothstep(.16,.81,veins*.72 + bedding*.46);
                 albedo *= lerp(1, .30 + 2.3*seam, cliff);
                 float3 reflection = reflect(-v,n);
@@ -119,12 +122,13 @@ Shader "Heliopause/Wet Basalt"
                 float fresnel = .032 + .968 * pow(1-saturate(dot(n,v)),5);
                 float3 skyColor = lerp(float3(.017,.026,.043), StormReflection(reflection,1-gloss), sky);
                 // Sheltering under the fuselage removes most of the reflected skylight.
-                float covered = (1-smoothstep(1.4,2.8,abs(p.x))) * (1-smoothstep(5,7,abs(p.z)));
+                float covered = (1-smoothstep(1.4,2.8,abs(p.x))) * (1-smoothstep(5,7,abs(p.z))) * smoothstep(-5,-1,p.y);
                 // Light scatters off suspended salt spray at grazing angles.
                 float sheen = smoothstep(.05,.20,reflection.y) * (1-smoothstep(.35,.80,reflection.y));
                 skyColor += float3(.18,.24,.31)*sheen*(.32+.76*cavities);
                 float3 color = (skyColor*fresnel*(.48+.44*gloss) + albedo*float3(.36,.46,.62))
                              * (.38 + shade*.62) * (1-.88*covered);
+                color += wake*float3(.065,.14,.31)*(.34+.66*pool)*(cavities+.23);
                 float4 shadow = TransformWorldToShadowCoord(p, false);
                 Light sun = GetMainLight(shadow, p, half4(1,1,1,1), true, false);
                 color += ShadeLight(sun,n,v,albedo,gloss);
@@ -153,7 +157,7 @@ Shader "Heliopause/Wet Basalt"
                 // Wind-driven spray collects at the foot of the escarpments.
                 float streak = pow(saturate(veins + .28*seam),4);
                 color += cliff * streak * float3(.036,.049,.066) * saturate(n.x);
-                float ridge = cliff * smoothstep(.3,10,p.y + 3.5*seam);
+                float ridge = cliff * smoothstep(.3,10,local.y + 3.5*seam);
                 float haze = lerp(1,.35 + .25*(1-seam),ridge);
                 return half4(BlendDistanceFogColorFromEyeDepth(color,dist*haze,unity_FogColor.rgb),1);
             }

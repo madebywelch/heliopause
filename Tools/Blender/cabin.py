@@ -384,7 +384,7 @@ def deck():
                     box((sx * 0.75, 2.28, z + (j - 6.5) * 0.013), (0.19, 0.006, 0.006), "DarkSteel", 0.002)
     for z in [-3.3, -1.2, 0.86, 2.94]:
         light(0, 2.28, z, 0.102)
-    for z in [-4.36, -2.24, 1.76, 3.77]:
+    for z in [-4.36, -2.24, 1.76, 3.52]:
         box((0, 2.258, z), (2.78, 0.094, 0.13), "Bone", 0.04, 3)
         for sx in [-1, 1]:
             box((sx * 1.279, 2.103, z), (0.17, 0.56, 0.13), "Bone", 0.047, 2, rz(sx * 44))
@@ -531,7 +531,9 @@ def berth():
     vent((1.534, 1.626, 0.607), 0.229, 0.129, -1)
     box((1.537, 1.378, 0.607), (0.044, 0.268, 0.264), "Rubber", 0.018, 3)
     box((1.513, 1.378, 0.607), (0.009, 0.247, 0.236), "Black", 0.003)
+    group("ScaleMarks")
     scale_marks(V((1.506, 1.378, 0.607)), 0.104, -X, Z, Y, 40)
+    group("Berth")
     for yy in [0.915, 1.028, 1.141]:
         cubby(1.525, yy, 0.607, 0.109, 0.241, -1, "DarkSteel", False)
     box((1.595, 1.784, 0.865), (0.111, 0.146, 0.168), "DarkSteel", 0.027, 3)
@@ -874,8 +876,16 @@ def instruments():
     group("FlightDeck")
     # Landing controls and angled banks
     box((0, 0.427, 3.714), (3.119, 0.823, 0.343), "DarkSteel", 0.053, 3)
-    box((0, 0.71, 3.446), (3.22, 0.183, 0.885), "Rubber", 0.072, 3)
-    box((0, 0.718, 3.419), (3.21, 0.092, 0.878), "Trim", 0.045, 2)
+    # Wrap the padded glare shield and the lower rail around the pilot.
+    pivot = V((0, 0, 1.747))
+    for h, radius, minor, material in [
+        (0.689, 1.425, 0.074, "Rubber"),
+        (1.083, 1.592, 0.033, "Rubber"),
+        (1.098, 1.562, 0.009, "Trim"),
+    ]:
+        pipe([pivot + ry(i) @ V((0, h, radius)) for i in range(-62, 63, 2)], minor, material, 12)
+    for angle in range(-60, 61, 5):
+        box(pivot + ry(angle) @ V((0, 0.703, 1.60)), (0.169, 0.149, 0.441), "DarkSteel", 0.023, 2, ry(angle))
     for sx in [-1, 1]:
         xx = sx * 1.229
         box((xx, 0.361, 2.721), (0.661, 0.676, 1.926), "Bone", 0.048, 3)
@@ -885,59 +895,30 @@ def instruments():
             box((sx * 0.873, 0.089, z), (0.021, 0.067, 0.178), "DarkSteel", 0.01)
             box((sx * 0.858, 0.089, z), (0.014, 0.039, 0.146), "Lamp", 0.006)
         for i in range(3):
-            z = 2.046 + i * 0.626
-            box((sx * 1.552, 1.369, z), (0.172, 1.277, 0.616), "Trim", 0.043, 3)
-            cubby(sx * 1.462, 1.541, z, 0.782, 0.566, -sx, "Bone")
-            vent((sx * 1.455, 1.011, z), 0.419, 0.201, -sx)
-        box((sx * 1.209, 0.761, 2.38), (0.498, 0.083, 1.021), "Rubber", 0.038, 2)
-        for k in range(3):
-            x = sx * (1.121 + 0.091 * k)
-            box((x, 0.805, 2.422), (0.04, 0.011, 0.52), "Black", 0.005)
-            z = 2.48 + k * 0.041
-            pipe([(x, 0.806, z), (x, 0.894, z - 0.061), (x, 0.947, z - 0.145)], 0.011, "Steel")
-            box(
-                (x, 0.949, z - 0.146),
-                (0.075, 0.076, 0.053),
-                "Orange" if (sx < 0 and k == 1) else "DarkSteel",
-                0.025,
-                3,
-                rx(20),
-            )
-            for j in range(8):
-                box((x + 0.029, 0.811, 2.17 + 0.069 * j), (0.009, 0.003, 0.004), "Ivory", 0)
-        for k in range(5):
-            x = sx * (1.047 + 0.082 * k)
-            for j in range(3):
-                z = 1.934 + 0.068 * j
-                cyl((x, 0.811, z), 0.027, 0.026, "DarkSteel", Y, 12)
-                cyl(
-                    (x, 0.829, z),
-                    0.016,
-                    0.012,
-                    "Steel" if j == 0 else "Black",
-                    Y,
-                    12,
-                )
-    # helm plinth and pedals
+            z = 2.038 + i * 0.54
+            box((sx * 1.552, 1.369, z), (0.172, 1.277, 0.529), "Trim", 0.043, 3)
+            cubby(sx * 1.462, 1.541, z, 0.782, 0.479, -sx, "Bone")
+            vent((sx * 1.455, 1.011, z), 0.376, 0.201, -sx)
+        box((sx * 1.208, 0.758, 2.085), (0.504, 0.067, 0.566), "Rubber", 0.029, 2)
+        for z in (1.892, 2.242):
+            cyl((sx * 1.102, 0.84, z), 0.032, 0.117, "DarkSteel", Y, 12)
+            screw((sx * 1.102, 0.906, z), Y, 0.015)
+        bar((sx * 1.102, 0.895, 1.892), (sx * 1.102, 0.895, 2.242), 0.023, "Steel")
+        bar((sx * 1.102, 0.895, 1.952), (sx * 1.102, 0.895, 2.182), 0.03, "Rubber")
+        box((sx * 1.335, 0.797, 2.078), (0.188, 0.021, 0.48), "Navy", 0.009, 2)
     box((0, 0.121, 3.169), (1.251, 0.174, 1.063), "DarkSteel", 0.034, 3)
-    for sx in [-1, 1]:
-        box((sx * 0.196, 0.287, 2.966), (0.215, 0.338, 0.081), "Steel", 0.027, 2, rx(28))
-        for j in range(6):
-            box(
-                (sx * 0.196, 0.154 + 0.052 * j, 2.848 + 0.02755 * j),
-                (0.189, 0.029, 0.031),
-                "Black",
-                0.011,
-                1,
-                rx(28),
-            )
+    for j in range(8):
+        box((0, 0.217, 2.71 + j * 0.059), (0.877, 0.02, 0.019), "Black", 0.008, 2)
     # analog and digital multi-function equipment
     slope = rx(21)
     u = X
     v = slope @ Y
     n = slope @ (-Z)
     for k in range(7):
-        p = V(((k - 3) * 0.427, 0.932, 3.297))
+        # Pose the entire station together with its legends and aperture.
+        starts = {name: len(scene[name][0]) for name in ["ScaleMarks", "FlightDeck"]}
+        p = V((0, 0.932, 3.297))
+        box(p, (0.513, 0.336, 0.189), "Rubber", 0.028, 3, slope)
         box(p, (0.423, 0.339, 0.243), "DarkSteel", 0.032, 3, slope)
         f = p + n * 0.124
         box(f, (0.407, 0.321, 0.022), "Trim", 0.01, 2, slope)
@@ -949,22 +930,24 @@ def instruments():
             g = f + n * 0.037 + v * 0.02
             cyl(g, 0.126, 0.041, "Steel", n, 44, 0.006)
             cyl(g + n * 0.023, 0.115, 0.017, "Black", n, 44, 0.004)
+            group("ScaleMarks")
             scale_marks(g + n * 0.034, 0.104, n, u, v, 60)
-            for dx in [-0.152, 0.152]:
-                for i in range(4):
-                    c = f + n * 0.038 + u * dx + v * (i - 1.5) * 0.052
-                    cyl(c, 0.019, 0.028, "DarkSteel", n, 12)
-                    box(c + n * 0.015, (0.004, 0.021, 0.004), "Ivory", 0.001, 1, slope)
+            group("FlightDeck")
+            for side in (-1, 1):
+                for y in (-0.085, 0.121):
+                    screw(f + n * 0.024 + u * 0.147 * side + v * y, n, 0.009)
         elif k == 2 or k == 4:
             c = f + n * 0.03
             box(c, (0.361, 0.248, 0.02), "Black", 0.009, 2, slope)
             if k == 2:
+                group("ScaleMarks")
                 # Polar plot centred 72 mm left of the screen's centre.
                 centre = c + n * 0.012 - u * 0.072
                 for radius in [0.047, 0.094]:
                     ring(centre, radius, 0.0012, "Phosphor", n, 48, 5)
                 for direction in [u, v]:
                     bar(centre - direction * 0.099, centre + direction * 0.099, 0.0009, "Phosphor", 6)
+                group("FlightDeck")
             else:
                 for h in [-0.041, 0.041]:
                     bar(
@@ -975,38 +958,73 @@ def instruments():
                         5,
                     )
         else:
-            for i in range(6):
-                for j in range(3):
-                    g = f + n * 0.032 + u * (i - 2.5) * 0.055 + v * (j - 1) * 0.083
-                    box(g, (0.048, 0.076, 0.015), "DarkSteel", 0.006, 1, slope)
-                    box(
-                        g + n * 0.009 + v * 0.022,
-                        (0.032, 0.009, 0.006),
-                        "Black",
-                        0.001,
-                        1,
-                        slope,
-                    )
-                    cyl(g + n * 0.009 - v * 0.008, 0.015, 0.019, "Steel", n, 12)
-                    bar(
-                        g + n * 0.015 - v * 0.008,
-                        g + n * 0.041 - v * (0.025 if (i + j) % 2 else -0.011),
-                        0.0064,
-                        "Ivory",
-                        8,
-                    )
-        box(f + n * 0.112 - v * 0.207, (0.418, 0.052, 0.244), "DarkSteel", 0.019, 2, slope)
-        for i in range(7):
-            c = f + n * 0.115 - v * 0.179 + u * (i - 3) * 0.052
+            # Port and starboard circuit breakers. Positions match Avionics.Initialize.
+            captions = ["CABIN", "READ", "GALLEY", "DECK"] if k == 0 else ["HEAT", "FANS", "LAND", "PORCH"]
+            for i, word in enumerate(captions):
+                c = p + n * 0.157 + u * (0.088 if i % 2 else -0.088) + v * (0.065 if i < 2 else -0.065)
+                box(c, (0.163, 0.115, 0.023), "Black", 0.011, 2, slope)
+                box(c + n * 0.017, (0.147, 0.103, 0.028), "DarkSteel", 0.013, 3, slope)
+                label(c + n * 0.032 - v * 0.014, word, u, v, 0.023, "Ivory")
+                box(c + n * 0.031 + v * 0.022, (0.086, 0.016, 0.003), "Black", 0.001, 1, slope)
+        if 1 <= k <= 5:
+            # Recessed pushbuttons on the pilot's sloped lower shelf.
+            panel = rx(48)
+            normal = panel @ (-Z)
+            up = panel @ Y
+            if 2 <= k <= 4:
+                engine = V((0, 0.685, 2.933))
+                box(engine, (0.343, 0.137, 0.11), "DarkSteel", 0.018, 3, panel)
+                box(engine + normal * 0.058, (0.294, 0.108, 0.021), "Black", 0.009, 2, panel)
+                box(
+                    engine + normal * 0.073,
+                    (0.275, 0.094, 0.031),
+                    "Orange" if k == 3 else "Rubber",
+                    0.013,
+                    2,
+                    panel,
+                )
+                label(
+                    engine + normal * 0.09 - u * 0.022,
+                    ["THR -", "ENGINE", "THR +"][k - 2],
+                    u,
+                    up,
+                    0.031,
+                    "Ivory",
+                )
+                box(engine + normal * 0.089 + u * 0.109, (0.034, 0.019, 0.003), "Black", 0.001, 1, panel)
+            base = V((0, 0.785, 3.043))
+            box(base, (0.383, 0.142, 0.115), "DarkSteel", 0.024, 3, panel)
+            box(base + normal * 0.058, (0.333, 0.106, 0.022), "Black", 0.01, 2, panel)
             box(
-                c,
-                (0.038, 0.019, 0.076),
-                ["Rubber", "Trim", "DarkSteel", "Black", "Orange" if i == 3 else "Rubber"][(k + i) % 5],
-                0.007,
-                1,
-                slope,
+                base + normal * 0.073,
+                (0.316, 0.094, 0.031),
+                "Orange" if k == 2 else "Rubber",
+                0.014,
+                3,
+                panel,
             )
-            box(c + v * 0.012, (0.023, 0.006, 0.005), "Steel", 0.001, 1, slope)
+            label(
+                base + normal * 0.09 - u * 0.031,
+                ["OCEAN", "HOVER", "INSTR", "ORBIT", "WARP"][k - 1],
+                u,
+                up,
+                0.032,
+                "Ivory",
+            )
+            box(base + normal * 0.089 + u * 0.109, (0.042, 0.019, 0.003), "Black", 0.001, 1, panel)
+            for side in [-1, 1]:
+                screw(base + normal * 0.058 + u * 0.179 * side, normal, 0.008)
+
+        turn = ry((k - 3) * 18)
+        for name, start in starts.items():
+            vertices, normals, *_ = scene[name]
+            for i in range(start, len(vertices)):
+                x, z, y = vertices[i]
+                point = pivot + turn @ (V((x, y, z)) - pivot)
+                vertices[i] = (point.x, point.z, point.y)
+                x, z, y = normals[i]
+                normal = turn @ V((x, y, z))
+                normals[i] = (normal.x, normal.z, normal.y)
 
 
 def pilot_seat():

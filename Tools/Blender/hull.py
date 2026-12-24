@@ -57,13 +57,6 @@ def cabin_shell():
         (0.35, 3.92, 0, 2.35),
     ]:
         block("Trim", 1.65, 1.71, a, b, lo, hi, 0.002)
-    for a, b, lo, hi in [
-        (-1.67, -1.41, 0, 2.35),
-        (-1.41, 1.41, 0, 1.1),
-        (-1.41, 1.41, 2.1, 2.35),
-        (1.41, 1.67, 0, 2.35),
-    ]:
-        block("Trim", a, b, 3.9, 4.0, lo, hi, 0.002)
 
     def viewport(name, base, w, h, r, far, basis):
         rim(
@@ -150,12 +143,86 @@ def cabin_shell():
         select("Hull")
 
     viewport("WindowSide", (1.65, -0.825, 1.425), 2.35, 1.13, 0.16, 0.34, (Y, Z, X))
-    viewport("WindowFront", (0, 3.9, 1.60), 2.82, 1, 0.17, 0.28, (X, Z, Y))
+    windscreen_reveal()
     plate("Alloy", (0, -0.825, 0.796), 0.46, 0.105, 0.018, 1.531, 1.559)
     plate("Black", (0, -0.825, 0.796), 0.269, 0.072, 0.016, 1.519, 1.534)
     plate("Orange", (0, -0.825, 0.796), 0.244, 0.063, 0.015, 1.486, 1.521, bev=0.006)
     for y in [-1.019, -0.631]:
         screw((1.53, y, 0.796), -X, 0.014)
+
+
+def windscreen_reveal():
+    # A tapered aperture keeps the rim clear of the piloting instruments. The
+    # long spans use the same curve as the weather seal rather than flat chords.
+    def contour(w, h, r):
+        corners = rr(w, h, r, 10)
+        points = []
+        for i, a in enumerate(corners):
+            b = corners[(i + 1) % len(corners)]
+            steps = 24 if i in (10, 32) else 1
+            for k in range(steps):
+                points.append((a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps))
+        return points
+
+    def position(x, z, d):
+        lateral = (x / 1.5) ** 2
+        x = x * (1 - 0.039 * z)
+        return V(
+            (
+                x,
+                3.924 + d - 0.253 * lateral - 0.092 * z,
+                1.6 + z + 0.085 - 0.12 * lateral + z * (0.085 - 0.160 * lateral),
+            )
+        )
+
+    def loop(d, margin):
+        return [position(x, z, d) for x, z in contour(2.90 + 2 * margin, 1.024 + 2 * margin, 0.304 + margin)]
+
+    def shell(z):
+        return [V((x, 3.91 + z - 0.15 * (x / 1.67) ** 2, 1.166 + h)) for x, h in contour(3.35, 2.401, 0.021)]
+
+    loft("Trim", [loop(0.028, 0.089), shell(0.026), shell(0.088), loop(0.102, 0.087)], False)
+    for mat, profile in [
+        (
+            "Trim",
+            [
+                (0.051, 0.118),
+                (-0.060, 0.118),
+                (-0.091, 0.102),
+                (-0.107, 0.080),
+                (-0.107, 0.028),
+                (-0.091, 0.012),
+                (-0.032, -0.003),
+                (0.062, -0.003),
+            ],
+        ),
+        ("Alloy", [(-0.104, 0.029), (-0.112, 0.026), (-0.103, 0.016), (-0.085, 0.021)]),
+        (
+            "Black",
+            [
+                (-0.071, 0.014),
+                (-0.057, -0.022),
+                (0.162, -0.031),
+                (0.251, -0.021),
+                (0.298, 0.013),
+                (0.303, 0.04),
+                (0.088, 0.041),
+            ],
+        ),
+        ("Dark", [(0.051, -0.027), (0.067, -0.045), (0.104, -0.045), (0.123, -0.025)]),
+        (
+            "Iron",
+            [(0.219, -0.02), (0.245, -0.036), (0.296, -0.013), (0.312, 0.023), (0.306, 0.045), (0.249, 0.047)],
+        ),
+    ]:
+        loft(mat, [loop(d, m) for d, m in profile], False)
+
+    for side in (-1, 1):
+        for z in [-0.166, 0.166]:
+            screw(position(1.516 * side, z, -0.107), -Y, 0.012)
+        for x in [0.354, 1.071]:
+            for z in (-0.582, 0.582):
+                screw(position(x * side, z, -0.107), -Y, 0.012)
 
 
 # Rounded skin. Cross sections are in XZ, sampled and inset into the exposed expansion joints.
@@ -208,7 +275,11 @@ def shell(a, b, sc1=(1, 1, 1.1), sc2=(1, 1, 1.1), orange=False, part=False):
             and ((a in [-5.43, 2.74] and i in [1, 20]) or (a in [-3.88, -0.825, 1.53] and i in [2, 12]))
         ):
             mat = "Bone"
-        seg("Orange" if orange and mat != "Dark" else mat, (body + [body[0]])[i : j + 1], stations)
+        section = (body + [body[0]])[i : j + 1]
+        # At the boarding sill the outer heat shield ends below the door sweep.
+        if a == -3.88 and i == 32:
+            section = section[:-2] + [(1.966, -0.056)]
+        seg("Orange" if orange and mat != "Dark" else mat, section, stations)
 
 
 def hull_skin():
@@ -465,35 +536,105 @@ def canopy():
 
 
 def drive():
-    # Heat shield and engine bell
-    for y, d, r, rt, mat in [
-        (-6.87, -6.99, 1.34, 1.34, "Alloy"),
-        (-6.99, -7.60, 1.27, 1.19, "Dark"),
-        (-7.60, -7.76, 1.21, 1.21, "Iron"),
-        (-7.76, -8.18, 1.08, 1.11, "Dark"),
-        (-8.18, -8.26, 1.129, 1.129, "Alloy"),
-        (-8.26, -8.27, 0.985, 0.984, "Black"),
+    # The four isolated thrust bells mount to a common load-bearing aft frame.
+    # Keep the throat surfaces in one separate renderer for the engine light.
+    nose_piece(
+        "Dark",
+        [
+            (-6.834, 3.105, -0.156, 2.600, 0.505),
+            (-6.932, 3.165, -0.191, 2.639, 0.480),
+            (-7.282, 3.080, -0.162, 2.590, 0.395),
+            (-7.528, 2.998, -0.114, 2.501, 0.370),
+        ],
+    )
+    for y, w, h, r, mat in [
+        (6.952, 3.184, 2.662, 0.487, "Iron"),
+        (7.08, 3.161, 2.654, 0.465, "Alloy"),
+        (7.339, 3.095, 2.613, 0.430, "Iron"),
+        (7.441, 3.068, 2.569, 0.402, "Alloy"),
     ]:
-        cyl(mat, (0, y, 1.134), (0, d, 1.134), r, 64, rt, 0.008)
-    nose_piece("Dark", [(-6.879, 3.125, -0.164, 2.62, 0.69), (-6.85, 3.11, -0.16, 2.6, 0.69)])
-    for i in range(36):
-        t = i * tau / 36
-        n = V((cos(t), 0, sin(t)))
-        a = V((0, -7, 1.134)) + 1.277 * n
-        b = V((0, -7.62, 1.134)) + 1.206 * n
-        strut("Iron", a, b, 0.057, 0.06, 0.009)
-        cyl("Iron", V((0, -8.01, 1.134)) + 1.088 * n, V((0, -8.145, 1.134)) + 1.105 * n, 0.016, 8)
-        screw(V((0, -8.26, 1.134)) + 1.047 * n, -Y, 0.020)
-    for i in range(5):
-        r = 0.82 - i * 0.133
-        rimpts = [
-            [
-                ((r + offset) * cos(t * tau / 64), -8.271 - d, 1.134 + (r + offset) * sin(t * tau / 64))
-                for t in range(64)
-            ]
-            for offset, d in [(0.022, 0), (0.022, 0.036), (0, 0.046), (-0.012, 0)]
-        ]
-        loft("Dark", rimpts, False)
+        nose_piece(
+            mat, [(-y, w, 1.135 - h * 0.5, h, r), (-y - 0.036, w - 0.009, 1.136 - h * 0.5, h - 0.002, r)]
+        )
+    plate("Iron", (0, 0, 1.135), 2.94, 2.463, 0.363, -7.511, -7.586, (X, Z, Y), 0.012)
+    for side in (-1, 1):
+        for y, z in [(-7.33, 0.443), (-7.33, 1.822)]:
+            strut("Dark", (side * 1.54, y + 0.267, z), (side * 1.486, y - 0.17, z), 0.132, 0.115, 0.022)
+            strut("Alloy", (side * 1.604, y + 0.235, z), (side * 1.549, y - 0.148, z), 0.057, 0.069, 0.013)
+        for i in range(7):
+            z = 0.799 + i * 0.109
+            strut("Iron", (side * 1.571, -7.074, z), (side * 1.49, -7.496, z), 0.069, 0.063, 0.009)
+        # Recessed center web, access ports and heat shield latches.
+        for x, z in [(1.368, 1.135), (0.105, 1.135), (0.071, 2.202), (0.071, 0.068)]:
+            p = V((side * x, -7.586, z))
+            cyl("Dark", p, p - 0.029 * Y, 0.054, 12)
+            screw(p - 0.029 * Y, -Y, 0.026)
+        for h in (0.535, 1.735):
+            origin = V((0.675 * side, 0, h))
+            nozzle(origin)
+        for h in [2.387, -0.113]:
+            for x in (0.293, 0.594, 0.892):
+                box("Alloy", (x * side, -7.509, h), (0.119, 0.162, 0.068), 0.009)
+
+
+def nozzle(origin):
+    def bell(mat, profile):
+        loops = []
+        for axial, r in profile:
+            loops.append(
+                [origin + V((r * cos(i * tau / 48), -axial, r * sin(i * tau / 48))) for i in range(48)]
+            )
+        loft(mat, loops, False, smooth=True)
+
+    cyl("Black", origin - 7.58 * Y, origin - 7.652 * Y, 0.587, 48, 0.581, 0.006)
+    bell("Alloy", [(7.637, 0.564), (7.679, 0.561), (7.711, 0.541), (7.711, 0.505), (7.637, 0.499)])
+    bell("Dark", [(7.64, 0.514), (7.801, 0.487), (7.876, 0.414), (7.84, 0.314), (7.644, 0.307)])
+    bell(
+        "Iron",
+        [
+            (7.647, 0.423),
+            (7.706, 0.436),
+            (7.827, 0.382),
+            (7.942, 0.367),
+            (8.208, 0.497),
+            (8.224, 0.49),
+            (8.224, 0.448),
+            (7.947, 0.302),
+            (7.86, 0.273),
+            (7.637, 0.264),
+        ],
+    )
+    bell(
+        "Black",
+        [
+            (7.852, 0.305),
+            (7.915, 0.304),
+            (8.210, 0.453),
+            (8.217, 0.459),
+            (8.217, 0.439),
+            (7.922, 0.284),
+            (7.852, 0.265),
+        ],
+    )
+    bell("Steel", [(7.866, 0.377), (7.903, 0.385), (7.942, 0.375), (7.942, 0.364), (7.866, 0.357)])
+    bell(
+        "Alloy",
+        [(8.173, 0.492), (8.223, 0.514), (8.250, 0.501), (8.250, 0.461), (8.220, 0.449), (8.173, 0.449)],
+    )
+    for i in range(20):
+        theta = i * tau / 20
+        ray = V((cos(theta), 0, sin(theta)))
+        strut("Iron", origin - 7.716 * Y + ray * 0.507, origin - 7.796 * Y + ray * 0.486, 0.052, 0.042, 0.007)
+        strut("Dark", origin - 7.931 * Y + ray * 0.368, origin - 8.199 * Y + ray * 0.494, 0.024, 0.027, 0.004)
+        if i % 2 == 0:
+            screw(origin - 7.683 * Y + ray * 0.538, -Y, 0.016)
+    # Segmented seal around the hot throat and center pintle.
+    bell("Dark", [(7.848, 0.257), (7.881, 0.263), (7.894, 0.255), (7.891, 0.239), (7.851, 0.23)])
+    cyl("Black", origin - 7.856 * Y, origin - 7.957 * Y, 0.071, 24, 0.053, 0.003)
+    cyl("Alloy", origin - 7.956 * Y, origin - 7.98 * Y, 0.047, 20, 0.031, 0.002)
+    select("Nozzles")
+    cyl("Light", origin - 7.847 * Y, origin - 7.866 * Y, 0.284, 48, bev=0.001)
+    select("Hull")
 
 
 def hatch():
@@ -541,7 +682,7 @@ def hatch():
         1.12,
         2.06,
         0.133,
-        [(1.926, 0.014), (1.926, -0.01), (1.962, -0.013), (1.981, 0), (1.98, 0.016)],
+        [(1.926, 0.014), (1.926, 0.001), (1.962, 0.001), (1.981, 0.002), (1.98, 0.016)],
     )
     for y in [-3.958, -2.682]:
         for z in [0.183, 0.539, 0.991, 1.40, 1.886]:
@@ -555,7 +696,30 @@ def hatch():
     block("Dark", 1.91, 2.274, -4.116, -2.524, 2.19, 2.318, 0.043)
     plate("Steel", (2.129, -3.32, 0), 0.40, 0.157, 0.064, 2.171, 2.22, (Y, X, Z))
     plate("Light", (2.129, -3.32, 0), 0.295, 0.119, 0.055, 2.147, 2.175, (Y, X, Z))
+    # On opening the door rolls out 590 mm along two parallel ways. The
+    # wheels then transfer to the fore-aft track for 1.29 m of travel.
+    outer = 2.692
+    bearing_z = 2.086
+    race_z = bearing_z + 0.038
+    for y in [-5.042, -3.624, -3.016]:
+        block("Iron", 1.95, 2.769, y - 0.067, y + 0.067, race_z + 0.019, 2.231, 0.012)
+        block("Alloy", 2.046, outer + 0.057, y - 0.041, y + 0.041, race_z, race_z + 0.022, 0.004)
+        block("Dark", 2.745, 2.795, y - 0.073, y + 0.073, race_z + 0.013, 2.245, 0.007)
+        screw((2.795, y, 2.186), X, 0.019)
+    block("Dark", 2.621, 2.761, -5.045, -3.022, 2.158, 2.206, 0.012)
+    block("Alloy", outer - 0.044, outer + 0.044, -5.044, -3.022, race_z + 0.001, 2.171, 0.007)
+    block("Steel", outer + 0.044, outer + 0.050, -4.969, -3.087, 2.132, 2.148, 0.002)
+    # The race is rigidly mounted above the boat. Only the yokes and rollers
+    # belong to the plug, keeping movement on a single animation transform.
     select("Hatch")
+    for y in [-3.624, -3.016]:
+        block("Dark", 1.922, 2.128, y - 0.046, y + 0.046, 1.913, 1.993, 0.012)
+        block("Iron", 2.081, 2.123, y - 0.038, y + 0.038, 1.941, bearing_z, 0.009)
+        cyl("Steel", (2.054, y, bearing_z), (2.154, y, bearing_z), 0.014, 16)
+        for x in [2.073, 2.131]:
+            cyl("Dark", (x - 0.007, y, bearing_z), (x + 0.007, y, bearing_z), 0.0355, 24, bev=0.002)
+        screw((2.154, y, bearing_z), X, 0.010)
+        screw((2.128, y, 1.949), X, 0.013)
     plate("Iron", bay, 1.111, 2.052, 0.13, 1.781, 1.914, bev=0.013)
     for s in (1, -1):
         p = 1.914 if s > 0 else 1.781
@@ -596,13 +760,13 @@ def boarding_steps():
         y = -3.32 + s * 0.588
         strut("Iron", (2.15, y, -0.05), (4.31, y, -1.193), 0.147, 0.075, 0.015)
         for i in [0, 1]:
-            x = 2.22 + i * 1.792
-            z = -0.095 - i * 0.939
+            x = 2.805 + i * 1.207
+            z = -0.401 - i * 0.633
             rail("Steel", (x, y, z), (x, y, z + 0.802), 0.019)
             cyl("Dark", (x, y, z - 0.045), (x, y, z + 0.114), 0.035, 12)
-        rail("Steel", (2.22, y, 0.707), (4.012, y, -0.232), 0.025)
-        rail("Orange", (2.414, y, 0.6053), (2.982, y, 0.3077), 0.027)
-        rail("Alloy", (2.22, y, 0.309), (4.012, y, -0.63), 0.012)
+        rail("Steel", (2.805, y, 0.401), (4.012, y, -0.232), 0.025)
+        rail("Orange", (2.87, y, 0.367), (3.42, y, 0.078), 0.027)
+        rail("Alloy", (2.805, y, 0.003), (4.012, y, -0.63), 0.012)
 
 
 def landing_gear():
@@ -686,6 +850,8 @@ def equipment():
                     lo = 1.99
                 block("Iron", s * 1.985, s * 2.0025, y - 0.011, y + 0.011, lo, hi, 0)
             for i in (0, 1):
+                if s > 0 and i and y in (-3.88, -2.76):
+                    continue
                 pts = body[2:11] if not i else list(body[32:]) + [body[0]]
                 for (x, z), (x2, z2) in itertools.pairwise(pts):
                     strut("Iron", (x * s, y, z), (x2 * s, y, z2), 0.022, 0.022, 0)
@@ -753,6 +919,7 @@ def stencils():
     stencil("AIRLOCK", (1.589, -3.32, 2.131), -Y, Z, 0.048, "Iron")
     stencil("01   /   AIRLOCK", (2.052, -3.32, 2.135), Y, Z, 0.059, "Ivory")
     select("Hatch")
+
     for s in (-1, 1):
         x = 1.968 if s > 0 else 1.727
         stencil("P R E S S U R E    S E A L", (x, -3.32, 1.27), Y * s, Z, 0.036, "Iron")
@@ -981,6 +1148,7 @@ def weathering():
             block("Alloy", 1.996, 2.018, y - 0.047, y + 0.047, z - 0.021, z + 0.021, 0.003)
             screw((2.018, y, z), X, 0.011)
     select("Hatch")
+
     for i in range(45):
         y = rng.uniform(-3.698, -2.944)
         z = rng.choice([0.22, 0.244, 0.299, 1.852]) + rng.uniform(-0.019, 0.019)

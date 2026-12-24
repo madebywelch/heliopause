@@ -12,7 +12,8 @@ namespace Heliopause
         public Light[] cabin;
         public ParticleSystem shower;
         public Squall Airflow { get; } = new();
-        public bool LampOn => readingLight.enabled;
+        public EngineWash exhaust;
+        public OpenOcean sea;
         float time, shelter, nextFlash = 8;
         float[] intensities;
         Vector3 surface;
@@ -25,14 +26,11 @@ namespace Heliopause
             shower.Play();
         }
 
-        public void ToggleLamp()
+        public void Simulate(Expedition game, float dt)
         {
-            readingLight.enabled = !readingLight.enabled;
-            if (readingBulb) readingBulb.enabled = LampOn;
-        }
-
-        public void Simulate(float flight, bool sheltered, double angle, float dt)
-        {
+            float flight = game.Progress;
+            bool sheltered = !game.Outside && !game.DoorOpen && game.damage.CanSeal;
+            double angle = game.Path.Angle;
             if (dt <= 0) return;
             time += dt;
             Airflow.Tick(dt,flight);
@@ -55,11 +53,17 @@ namespace Heliopause
             float cloud = Mathf.SmoothStep(0,1, Mathf.InverseLerp(.25f,.52f,flight))
                        * Mathf.SmoothStep(0,1, Mathf.InverseLerp(.93f,.75f,flight));
             Shader.SetGlobalFloat("_Mist",cloud);
-            landscape.gameObject.SetActive(flight < .55f);
-            landscape.position = surface - Airflow.Offset + Vector3.up * (Airflow.Compression - flight*flight*480f);
-            landscape.rotation = Quaternion.Euler(0,0,-Airflow.Bank);
-            foreach (var gear in landingGear) gear.SetActive(flight < .18f);
-            foreach (var item in looseObjects) item.SetActive(flight == 0);
+            bool offshore = game.WaterSite && flight<.55f;
+            sea.gameObject.SetActive(offshore);
+            if (offshore) sea.Simulate(game.Altitude,Airflow.Drift,wind,dt);
+            Shader.SetGlobalVector("_OceanTilt",offshore ? new Vector4(sea.Tilt.x,sea.Tilt.y,1,0):Vector4.zero);
+            exhaust.Simulate(game.Output,1-space,wind);
+            shower.gameObject.SetActive(flight<.54f);
+            landscape.gameObject.SetActive(!game.WaterSite && flight < .55f);
+            landscape.position = surface - game.Local.Position - Airflow.Offset + Vector3.up * (Airflow.Compression - flight*flight*480f);
+            landscape.rotation = Quaternion.Euler(0,0,-Airflow.Bank*Mathf.SmoothStep(0,1,flight/.15f));
+            foreach (var gear in landingGear) gear.SetActive(!game.WaterSite && flight < .18f && game.Local.Position.y<1.4f);
+            foreach (var item in looseObjects) item.SetActive(flight == 0 && !game.Hovering);
             RenderSettings.fog = flight < .60f;
             RenderSettings.fogDensity = .018f + .045f*cloud;
             daylight.intensity = 1.1f + flash*3 + .45f*space;
@@ -68,12 +72,13 @@ namespace Heliopause
             shelter = Mathf.MoveTowards(shelter,sheltered?1:0,dt*1.45f);
             rain.volume = (.32f+wind.magnitude*.035f)*shelter*(1-space);
             outside.volume = (.48f+wind.magnitude*.033f)*(1-shelter);
-            fans.volume = shelter * (.12f+.48f*space+.25f*Mathf.Sin(flight*Mathf.PI));
+            fans.volume = (game.systems.IsOn("Ventilation")?1:0) * shelter * (.12f+.48f*space+.25f*Mathf.Sin(flight*Mathf.PI));
         }
 
         void OnDisable()
         {
             Shader.SetGlobalFloat("_Flight",0);
+            Shader.SetGlobalVector("_OceanTilt",Vector4.zero);
             Shader.SetGlobalVector("_Gust",Vector4.zero);
             Shader.SetGlobalVector("_WindDrift",Vector4.zero);
             Shader.SetGlobalFloat("_Mist",0);
