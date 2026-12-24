@@ -341,6 +341,85 @@ namespace Heliopause
             }
         }
 
+        static IEnumerator CheckWeatherMix(Expedition e)
+        {
+            var mix=e.weather.StormSound;
+            var loops=new[]{mix.Wind,mix.Rain,mix.Roof,mix.Hull};
+            static AudioClip Load(string name) => Resources.Load<AudioClip>("Storm/"+name);
+            var wind=Load("Wind");
+            var rain=Load("Rain");
+            var roof=Load("Roof");
+            var gust=Load("Gust");
+            var thunder=Array.ConvertAll(new[]{"ThunderNear","ThunderRoll","ThunderFar"},Load);
+            static bool Loaded(AudioClip clip) => clip && clip.samples>0 && clip.loadState!=AudioDataLoadState.Failed;
+            Check(Loaded(wind) && Loaded(rain) && Loaded(roof) && Loaded(gust) && Array.TrueForAll(thunder,Loaded) &&
+                thunder[0]!=thunder[1] && thunder[0]!=thunder[2] && thunder[1]!=thunder[2],
+                "wind, rain, roof, gust and three distinct thunder recordings load");
+            Check(mix.Wind==e.weather.outside && mix.Rain==e.weather.rain &&
+                mix.Wind.clip==wind && mix.Hull.clip==wind && mix.Rain.clip==rain && mix.Roof.clip==roof &&
+                Array.TrueForAll(loops,s=>s.isActiveAndEnabled && s.loop) && !mix.Thunder.loop && !mix.Gust.loop && mix.Gust.clip==gust,
+                "weather routes continuous layers separately from gusts and thunder");
+            float ambience=e.Settings.ambience;
+            try
+            {
+                e.Settings.ambience=0;
+                yield return null;
+                Check(Array.TrueForAll(loops,s=>s.volume==0) && mix.Thunder.volume==0 && mix.Gust.volume==0,
+                    "muting ambience silences every storm voice");
+            }
+            finally { e.Settings.ambience=ambience; }
+            yield return null;
+            var filter=mix.Hull.GetComponent<AudioLowPassFilter>();
+            Check(mix.Exposure==0 && mix.Roof.volume>mix.Rain.volume && mix.Rain.volume>0 &&
+                mix.Wind.volume==0 && mix.Hull.volume>0 && filter && filter.enabled && filter.cutoffFrequency<5000,
+                $"sealed cabin hears roof {mix.Roof.volume:F3} over rain {mix.Rain.volume:F3}, wind through hull {mix.Hull.volume:F3}");
+            // Advance a single storm separately so a delayed roll is checked
+            // against its own discharge, independent of the scene clock.
+            var rig=new GameObject("Lightning test");
+            var probe=new StormAudio(rig.AddComponent<AudioSource>(),rig.AddComponent<AudioSource>());
+            try
+            {
+                const float dt=1f/60;
+                var air=new Squall();
+                void Tick(float altitude=0)
+                {
+                    air.Tick(dt,altitude,Vector3.zero);
+                    probe.Tick(air,air.Wind,Vector3.right,1,1,dt);
+                }
+                for(int i=0;i<30;i++) Tick();
+                probe.Tick(air,Vector3.right*4,Vector3.right,1,1,dt);
+                float breeze=probe.Wind.volume, pan=probe.Wind.panStereo;
+                probe.Tick(air,Vector3.left*20,Vector3.right,1,1,dt);
+                Check(probe.Wind.volume>breeze*2 && pan<0 && probe.Wind.panStereo>0,
+                    "a strong wind from the other side increases gain and reverses stereo direction");
+                for(int i=0;i<60*90 && probe.ThunderDelay<=0;i++) Tick();
+                float delay=probe.ThunderDelay;
+                int strike=air.Lightning;
+                Check(strike>0 && delay>dt && Mathf.Abs(delay-air.Discharge.magnitude/343)<2*dt && probe.ThunderCount==0,
+                    $"lightning {strike} precedes thunder by {delay:F2}s");
+                int frames=0;
+                while(probe.ThunderCount==0 && frames*dt<delay+.1f)
+                {
+                    Tick();
+                    frames++;
+                }
+                Check(probe.ThunderCount==1 && Array.IndexOf(thunder,probe.Thunder.clip)>=0 &&
+                    probe.Thunder.volume>0 && Mathf.Abs(frames*dt-delay)<.05f,
+                    $"one audible roll reaches the listener after {frames*dt:F2}s");
+                for(int i=0;i<30;i++) Tick();
+                Check(probe.ThunderCount==1,"the double flash does not retrigger thunder");
+                Tick(145000);
+                Check(probe.Wind.volume==0 && probe.Rain.volume==0 && probe.Roof.volume==0 &&
+                    probe.Hull.volume==0 && probe.Gust.volume==0 && probe.Thunder.volume==0,
+                    "entering vacuum cuts wind, rainfall and thunder");
+            }
+            finally
+            {
+                probe.Stop();
+                Object.Destroy(rig);
+            }
+        }
+
         static IEnumerator CheckWash(Expedition e)
         {
             yield return Tap(Key.I);
@@ -982,6 +1061,7 @@ namespace Heliopause
             e.Settings=new FlightSettings();
             yield return CheckFrameRate(e);
             yield return CheckLighting(e);
+            yield return CheckWeatherMix(e);
             CheckShipDetail(e);
             Check(e.Settings.look>.23f && e.Settings.steer,"trackpad sensitivity and mouse steering defaults");
             var cabin=e.systems;
@@ -1153,6 +1233,9 @@ namespace Heliopause
             yield return new WaitForSeconds(1.4f);
             Check(e.DoorOpen && !e.seal.enabled && e.Prompt.Contains("Close hatch"),"aimed hatch opens and leaves its aperture usable");
             Check(Routed(audio.hatchOpen),"opening the hatch routes the opening cue");
+            var storm=e.weather.StormSound;
+            Check(storm.Exposure is >0 and <1 && storm.Wind.volume>0 && storm.Hull.volume>0,
+                $"open hatch partially exposes the aisle to wind at {storm.Exposure:P1}");
             yield return Tap(Key.B);
             yield return new WaitForSeconds(1.5f);
             Check(e.steps.Requested && e.steps.Deployment==1 && e.DoorOpen,"open hatch interlocks ramp retraction");
@@ -1171,6 +1254,8 @@ namespace Heliopause
             yield return Tap(Key.E);
             yield return new WaitForSeconds(1.4f);
             Check(!e.DoorOpen && e.seal.enabled,"aimed hatch seals");
+            Check(storm.Exposure==0 && storm.Wind.volume==0 && storm.Hull.volume>0,
+                "sealing the hatch restores filtered wind in the aisle");
             Check(Routed(audio.hatchClose),"closing the hatch routes its own latch cue");
             yield return new WaitForSeconds(1.3f);
             sill=rain.SillDrips;
@@ -1196,6 +1281,9 @@ namespace Heliopause
                 $"walked down both boarding panels to {e.transform.position} with {unsupported} frames airborne");
             yield return new WaitForSeconds(.65f);
             Check(!e.DoorOpen && e.seal.enabled,"hatch reseals once the occupant clears the ramp");
+            Check(storm.Exposure==1 && storm.Wind.volume>0 && storm.Rain.volume>0 &&
+                storm.Roof.volume==0 && storm.Hull.volume==0,
+                $"listener outside hears wind {storm.Wind.volume:F3} and direct rainfall {storm.Rain.volume:F3} without cabin layers");
             yield return Tap(Key.B);
             Check(e.steps.Requested && e.steps.CanOpen,"a person outside cannot retract their route aboard");
             yield return LookFrom(aisle,hatchCenter);

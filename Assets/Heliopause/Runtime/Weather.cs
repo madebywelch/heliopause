@@ -14,7 +14,8 @@ namespace Heliopause
         public Squall Airflow { get; } = new();
         public EngineWash exhaust;
         public OpenOcean sea;
-        float shelter;
+        public StormAudio StormSound { get; private set; }
+        Expedition listener;
         float[] intensities;
         Vector3 surface;
         IslandStream islands;
@@ -33,7 +34,7 @@ namespace Heliopause
             ground=RenderSettings.ambientGroundColor;
             reflection=RenderSettings.reflectionIntensity;
             intensities = System.Array.ConvertAll(cabin, l => l.intensity);
-            shelter = 1;
+            StormSound = new StormAudio(outside,rain);
             var shelf = landscape.Find("Basalt shelf");
             islands = new IslandStream(shelf.Find("Tide pools").GetComponent<Renderer>().sharedMaterial);
             shower.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -143,11 +144,20 @@ namespace Heliopause
             lighting ??= new VesselLighting(game);
             lighting.Update(game,dt);
 
-            bool sheltered = !game.Outside && !game.DoorOpen && game.damage.CanSeal;
-            shelter = Mathf.MoveTowards(shelter, sheltered ? 1 : 0, dt * 1.45f);
-            rain.volume = Mathf.Min(.82f, .32f+wind.magnitude*.035f) * shelter * Airflow.Rain;
-            outside.volume = Mathf.Min(.96f, .48f+wind.magnitude*.033f) * (1-shelter) * atmosphere;
-            fans.volume = (game.systems.IsOn("Ventilation")?1:0) * shelter * (.12f+.48f*space+.25f*Mathf.Sin(flight*Mathf.PI));
+            listener = game;
+            if(game.Route.Active || game.Lost) StormSound.Stop();
+            else StormSound.Tick(Airflow,relativeWind,rotation*game.eyes.transform.right,
+                StormAudio.Aperture(game),game.Settings.ambience,dt);
+            fans.volume = (game.systems.IsOn("Ventilation")?1:0) * (1-StormSound.Exposure)
+                * (.12f+.48f*space+.25f*Mathf.Sin(flight*Mathf.PI));
+        }
+
+        // A lost expedition stops calling Simulate on subsequent frames.
+        void LateUpdate()
+        {
+            if (!listener || !listener.Lost) return;
+            StormSound.Stop();
+            fans.volume = 0;
         }
 
         void LightSky(Expedition game, Vector3 origin, Quaternion inverse, float altitude, float space, float dust)
@@ -213,6 +223,7 @@ namespace Heliopause
 
         void OnDisable()
         {
+            StormSound?.Stop();
             lighting?.Dispose();
             lighting=null;
             Shader.SetGlobalFloat("_Flight",0);

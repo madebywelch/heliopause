@@ -15,6 +15,9 @@ namespace Heliopause
         public float CloudBase { get; private set; }
         public float CloudTop { get; private set; }
         public float Flash { get; private set; }
+        public int Lightning { get; private set; }
+        public Vector3 Discharge { get; private set; }
+        public float DischargeStrength { get; private set; }
         double elapsed;
 
         // Reserve separate hash channels for atmospheric composition, prevailing
@@ -161,7 +164,18 @@ namespace Heliopause
             int slot = (int)(elapsed / 13);
             float age = (float)(elapsed - slot * 13d) - 1 - 10 * Channel(World, slot, -5);
             float pulse = age < 0 ? 0 : Mathf.Exp(-age * 8) + .55f * Mathf.Exp(-Mathf.Abs(age - .22f) * 22);
-            Flash = pulse * Coverage * Fade(.49f, .88f, Storm) * (1 - Fade(CloudTop - 650, CloudTop + 1350, altitude));
+            float strength = Coverage * Fade(.49f, .88f, Storm) * (1 - Fade(CloudTop - 650, CloudTop + 1350, altitude));
+            Flash = pulse * strength;
+            // Both pulses illuminate the same cloud. Cross its discharge time
+            // once, even if a frame spans the first pulse.
+            if (age >= 0 && age < dt && strength > .035f)
+            {
+                float range = 325 + 2250 * Channel(World, slot, -6);
+                float azimuth = 2 * Mathf.PI * Channel(World, slot, -7);
+                Discharge = new(range * Mathf.Sin(azimuth), CloudBase - altitude, range * Mathf.Cos(azimuth));
+                DischargeStrength = strength;
+                Lightning++;
+            }
         }
     }
 }

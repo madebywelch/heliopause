@@ -1,0 +1,192 @@
+using UnityEngine;
+
+namespace Heliopause
+{
+    public sealed class StormAudio
+    {
+        public AudioSource Wind {get;}
+        public AudioSource Rain {get;}
+        public AudioSource Roof {get;}
+        public AudioSource Hull {get;}
+        public AudioSource Gust {get;}
+        public AudioSource Thunder {get; private set;}
+        public int ThunderCount {get; private set;}
+        public float ThunderDelay => rolls[0].delay > 0 && rolls[1].delay > 0
+            ? Mathf.Min(rolls[0].delay,rolls[1].delay) : Mathf.Max(rolls[0].delay,rolls[1].delay);
+        public float Exposure {get; private set;}
+
+        // Consecutive discharges can arrive out of order. Even at the far
+        // edge of the cloud bank only two can be in transit at once.
+        sealed class Roll
+        {
+            public AudioSource source;
+            public AudioLowPassFilter filter;
+            public Vector3 direction;
+            public float delay, strength, range;
+            public AudioClip take;
+        }
+
+        readonly Roll[] rolls = new Roll[2];
+        readonly AudioClip near, middle, far;
+        readonly AudioLowPassFilter gustFilter;
+        int lightning;
+        bool running;
+        float level, mean, cooldown, gustGain;
+        static readonly Vector3 Door = new(1.83f,1.15f,-3.32f);
+
+        public StormAudio(AudioSource wind, AudioSource rain)
+        {
+            AudioClip Load(string name) => Resources.Load<AudioClip>("Storm/"+name);
+            AudioSource Voice(string name, AudioClip clip, bool loop=false)
+            {
+                var child = new GameObject(name);
+                child.transform.SetParent(wind.transform,false);
+                var voice = child.AddComponent<AudioSource>();
+                voice.playOnAwake = false;
+                voice.volume = 0;
+                voice.loop = loop;
+                voice.clip = clip;
+                return voice;
+            }
+
+            Wind = wind;
+            Rain = rain;
+            Wind.volume = Rain.volume = 0;
+            Wind.Stop();
+            Rain.Stop();
+            Wind.loop = Rain.loop = true;
+            Wind.clip = Load("Wind") ?? wind.clip;
+            Rain.clip = Load("Rain") ?? rain.clip;
+            Roof = Voice("Rain on hull",Load("Roof"),true);
+            Hull = Voice("Wind through hull",Wind.clip,true);
+            Hull.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency = 730;
+            Gust = Voice("Wind gust",Load("Gust"));
+            gustFilter = Gust.gameObject.AddComponent<AudioLowPassFilter>();
+            near = Load("ThunderNear");
+            middle = Load("ThunderRoll");
+            far = Load("ThunderFar");
+            for (int i=0;i<rolls.Length;i++)
+            {
+                var voice = Voice("Thunder",null);
+                rolls[i] = new Roll {source=voice, filter=voice.gameObject.AddComponent<AudioLowPassFilter>()};
+            }
+            Thunder = rolls[0].source;
+        }
+
+        public static float Aperture(Expedition game)
+        {
+            if(game.Outside || game.Exterior) return 1;
+            float distance = (game.eyes.transform.position-Door).sqrMagnitude;
+            float opening = game.HatchAperture*(.20f+.80f/(1+.32f*distance));
+            return game.damage.CanSeal ? opening : Mathf.Lerp(.34f,1,opening);
+        }
+
+        public void Stop()
+        {
+            if(!running) return;
+            running = false;
+            level = cooldown = 0;
+            Wind.volume = Rain.volume = Roof.volume = Hull.volume = Gust.volume = 0;
+            Wind.Stop();
+            Rain.Stop();
+            Roof.Stop();
+            Hull.Stop();
+            Gust.Stop();
+            foreach(var roll in rolls)
+            {
+                roll.delay = 0;
+                roll.source.volume = 0;
+                roll.source.Stop();
+            }
+        }
+
+        public void Tick(Squall air,Vector3 relativeWind,Vector3 listenerRight,float exposure,float ambience,float dt)
+        {
+            if(dt<=0 || AudioListener.pause) return;
+            Exposure = Mathf.MoveTowards(Exposure,exposure,dt*5);
+            if(air.Density<=0)
+            {
+                Stop();
+                lightning = air.Lightning;
+                return;
+            }
+            float speed = relativeWind.magnitude;
+            float breeze = Mathf.Clamp01(speed/22);
+            float pan = -Vector3.Dot(relativeWind.normalized,listenerRight);
+            if(!running)
+            {
+                running = true;
+                mean = air.Wind.magnitude;
+                if(Wind.clip) Wind.Play();
+                if(Rain.clip) Rain.Play();
+                if(Roof.clip) Roof.Play();
+                if(Hull.clip) Hull.Play();
+            }
+            level = Mathf.MoveTowards(level,1,dt*3);
+            float gain = ambience*level*Mathf.Sqrt(air.Density);
+            float wet = Mathf.Sqrt(air.Rain);
+            float inside = 1-Exposure;
+            Wind.volume = gain*Exposure*.56f*breeze;
+            Wind.panStereo = pan*.52f;
+            Wind.pitch = .84f+.27f*breeze;
+            Rain.volume = gain*wet*Mathf.Lerp(Roof.clip ? .038f : .31f,.72f,Exposure);
+            Rain.panStereo = pan*breeze*.29f;
+            Rain.pitch = .86f+.14f*Exposure+.045f*breeze;
+
+            Roof.volume = gain*wet*inside*.26f;
+            Roof.panStereo = pan*breeze*.23f;
+            Roof.pitch = .92f+.13f*breeze;
+            Hull.volume = gain*inside*.18f*breeze;
+            Hull.pitch = .71f+.16f*breeze;
+            Hull.panStereo = pan*.34f;
+
+            // Measure gusts against prevailing air, not a pilot accelerating.
+            float flow = air.Wind.magnitude;
+            mean = Mathf.Lerp(mean,flow,1-Mathf.Exp(-dt/4));
+            cooldown -= dt;
+            if(flow-mean>1.35f && cooldown<=0 && Gust.clip && !Gust.isPlaying)
+            {
+                cooldown = Mathf.Max(9,Gust.clip.length);
+                gustGain = Mathf.Clamp01((flow-mean)*.55f);
+                Gust.Play();
+            }
+            Gust.panStereo = pan*.65f;
+            Gust.volume = gain*gustGain*Mathf.Lerp(.10f,.34f,Exposure);
+            gustFilter.cutoffFrequency = Mathf.Lerp(960,16500,Exposure*Exposure);
+            Thunderstorm(air,listenerRight,gain,dt);
+        }
+
+        void Thunderstorm(Squall air,Vector3 right,float gain,float dt)
+        {
+            if(air.Lightning!=lightning)
+            {
+                lightning = air.Lightning;
+                var roll = rolls[lightning%2];
+                float metres = air.Discharge.magnitude;
+                roll.delay = metres/343;
+                roll.range = Mathf.InverseLerp(600,2850,metres);
+                roll.direction = air.Discharge.normalized;
+                roll.strength = Mathf.Sqrt(air.DischargeStrength)*Mathf.Lerp(.65f,.32f,roll.range);
+                roll.take = metres<1320 ? near : metres<1830 ? middle : far;
+            }
+            foreach(var roll in rolls)
+            {
+                if(roll.delay>0)
+                {
+                    roll.delay = Mathf.Max(0,roll.delay-dt);
+                    if(roll.delay==0 && roll.take)
+                    {
+                        Thunder = roll.source;
+                        Thunder.clip = roll.take;
+                        Thunder.Play();
+                        ThunderCount++;
+                    }
+                }
+                if(!roll.source.clip) continue;
+                roll.source.volume = gain*roll.strength*Mathf.Lerp(.58f,1,Exposure);
+                roll.source.panStereo = .58f*Vector3.Dot(roll.direction,right);
+                roll.filter.cutoffFrequency = Mathf.Lerp(1400,13500,Exposure*Exposure)*(1-.47f*roll.range);
+            }
+        }
+    }
+}

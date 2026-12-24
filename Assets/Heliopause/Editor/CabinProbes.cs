@@ -145,7 +145,7 @@ namespace Heliopause
             PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
             PrefabUtility.RecordPrefabInstancePropertyModifications(renderer.gameObject);
             foreach(var m in renderer.sharedMaterials)
-                if(m && (m.globalIlluminationFlags & MaterialGlobalIlluminationFlags.BakedEmissive)!=0 &&
+                if(m && (m.globalIlluminationFlags & MaterialGlobalIlluminationFlags.BakedEmission)!=0 &&
                     (m.globalIlluminationFlags & MaterialGlobalIlluminationFlags.EmissiveIsBlack)==0)
                     throw new InvalidOperationException("Baked emitter on "+renderer.name+"/"+m.name);
         }

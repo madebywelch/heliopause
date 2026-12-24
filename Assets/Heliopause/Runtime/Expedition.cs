@@ -94,6 +94,7 @@ namespace Heliopause
         public bool Outside => Engineering.Outside(transform.position);
         public bool InOrbit {get;private set;}
         public bool DoorOpen => open || slide > 0;
+        public float HatchAperture => Mathf.SmoothStep(0,1,slide);
         public string Prompt { get; private set; }
         public string Message => Time.time < until ? notice : "";
         public Orbit Path { get; private set; } = new();
@@ -311,8 +312,6 @@ namespace Heliopause
             weather.Simulate(this,dt);
             UpdateView(dt);
             Bay.Tick(dt);
-            weather.rain.volume*=Settings.ambience;
-            weather.outside.volume*=Settings.ambience;
             if(standing>0)
             {
                 standing=Mathf.Max(0,standing-dt);

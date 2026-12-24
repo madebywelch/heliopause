@@ -95,6 +95,12 @@ namespace Heliopause
             var clips=new System.Collections.Generic.HashSet<AudioClip>();
             foreach(var clip in cues)
                 Check(clip && clip.length>0 && clips.Add(clip),"Missing, empty or duplicate cabin or flight cue");
+            foreach(var name in new[]{"Wind","Roof","Rain","Gust","ThunderNear","ThunderRoll","ThunderFar"})
+            {
+                var clip=Resources.Load<AudioClip>("Storm/"+name);
+                Check(clip && clip.channels==2 && clip.frequency>=44100 && clip.samples>0 && clips.Add(clip),
+                    "Missing, duplicated or degraded storm recording: "+name);
+            }
             Check(audio.score!=null && audio.score.Length>=2,"Missing flight music");
             foreach(var clip in audio.score)
                 Check(clip && clip.length>0 && clips.Add(clip),"Missing, empty or repeated flight track");
