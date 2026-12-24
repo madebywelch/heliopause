@@ -104,14 +104,20 @@ public sealed class OpenOcean : MonoBehaviour
     {
         float Sample() => (float)dice.NextDouble();
         var exhaust = Shader.GetGlobalVector("_Exhaust");
+        Vector3 axis = Shader.GetGlobalVector("_JetAxis");
         float thrust = exhaust.x * exhaust.y;
         carry += Mathf.Min(.1f, dt) * (54 + 22 * wind.magnitude + 195 * thrust);
         for (; carry >= 1; carry--)
         {
             float side = Sample() < .5f ? -1 : 1;
             bool wake = Sample() < thrust * .49f;
-            float x = side * (wake ? .45f + 2.12f * Sample() : 2.5f + Sample() * .84f);
-            float z = wake ? exhaust.w - 1.2f - Sample() * 6 : (Sample() * 2 - 1) * HalfLength;
+            float radius = Sample() < .5f ? DriveLayout.Inner : DriveLayout.Outer;
+            float travel = 1.2f + Sample()*6;
+            float angle = 2*Mathf.PI*Sample();
+            var radial = new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle)*-axis.y);
+            float width = .36f+.18f*travel*-axis.z;
+            float x = wake ? side*radius+radial.x*width : side*(2.5f+Sample()*.84f);
+            float z = wake ? exhaust.w+axis.z*travel+radial.z*width : (Sample()*2-1)*HalfLength;
             var q = attitude * new Vector3(x, 0, z);
             q.y = Surface(q) + level;
             var p = transform.TransformPoint(q);
@@ -120,7 +126,7 @@ public sealed class OpenOcean : MonoBehaviour
             {
                 position = p,
                 velocity = wind * .14f + new Vector3(side * 1.23f, .83f + Sample() * 1.92f, Sample() - .5f)
-                         + (wake ? new Vector3(side * 2, 1.6f, -10) * thrust : Vector3.zero),
+                         + (wake ? (radial*(2-6*axis.y)+new Vector3(0,1.6f,10*axis.z))*thrust : Vector3.zero),
                 startSize = Sample() < .77f ? .017f + Sample() * .044f : .12f + Sample() * .32f,
                 startLifetime = .26f + Sample() * .39f,
                 startColor = new Color(1, 1, 1, .15f + Sample() * .37f)

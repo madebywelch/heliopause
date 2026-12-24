@@ -228,7 +228,11 @@ namespace Heliopause
                 float limit = (window ? .19f : 1.9f) / frame.MultiplyVector(Vector3.right).sqrMagnitude;
                 int Region(Vector3 p)
                 {
-                    if (drive) return (p.x > 0 ? 1 : 0) + (p.y > 1.135f ? 2 : 0);
+                    if (drive)
+                    {
+                        const float split = (DriveLayout.Inner + DriveLayout.Outer) * .5f;
+                        return (p.x > 0 ? 1 : 0) + (Mathf.Abs(p.x) > split ? 2 : 0);
+                    }
                     if (window)
                     {
                         float u = id == "WindowSide" ? p.z + .8f : p.x;

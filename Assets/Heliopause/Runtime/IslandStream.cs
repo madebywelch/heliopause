@@ -11,7 +11,7 @@ namespace Heliopause
         const int Quads = 32, Stride = Quads + 1, Side = Quads * Spacing;
         sealed class Cell
         {
-            public int x = int.MinValue, z;
+            public int x = int.MinValue, z, world;
             public Mesh mesh;
             public MeshCollider collider;
             public bool land;
@@ -62,7 +62,7 @@ namespace Heliopause
                 if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != ring) continue;
                 int i = x + dx, j = z + dz;
                 var cell = cells[Slot(j) * Width + Slot(i)];
-                if (cell.x != i || cell.z != j)
+                if (cell.world != World || cell.x != i || cell.z != j)
                 {
                     if (cell.land) cell.collider.gameObject.SetActive(false);
                     cell.land = false;
@@ -80,6 +80,7 @@ namespace Heliopause
         {
             cell.x = x;
             cell.z = z;
+            cell.world = World;
             const int padded = Stride + 2;
             float highest = float.MinValue;
             for (int j = 0; j < padded; j++)

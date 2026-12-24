@@ -8,6 +8,7 @@ Shader "Heliopause/Recirculating water"
         {
             Cull Off ZWrite Off Blend SrcAlpha OneMinusSrcAlpha
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -24,36 +25,93 @@ Shader "Heliopause/Recirculating water"
                 float4 uv : TEXCOORD0;
             };
 
+            // One pair per nozzle. The time coordinate is zero on a clear path.
+            float4 _Hit[36], _Normal[36];
+
+            float Rush()
+            {
+                return smoothstep(.01,.12,_Cycle.z)*(1-smoothstep(.60,.96,_Cycle.z))*_Cycle.w;
+            }
+
             float Drain()
             {
-                return smoothstep(.13,.52,_Cycle.z)*(1-smoothstep(.55,.96,_Cycle.z))*_Cycle.w;
+                return smoothstep(.14,.52,_Cycle.z)*(1-smoothstep(.59,.97,_Cycle.z))*_Cycle.w;
             }
 
             Varyings Vert(float3 p : POSITION,float4 uv : TEXCOORD0)
             {
                 Varyings o;
-                if(uv.z<1.5)
+                float time=_Time.y;
+                if(uv.z<1.5 || uv.z>3.5)
                 {
-                    float fall=uv.z<.5 ? uv.x : 1;
-                    float phase=uv.w;
-                    float age=_Time.y-.51*fall;
-                    float2 drift=sin(float2(13,19)*age+phase*float2(66,95))
-                               +.38*sin(float2(41,33)*age+phase*float2(157,119));
-                    p.xz+=drift*(fall*fall*.0065);
-                    if(uv.z<.5)
+                    int id=clamp(int(uv.w),0,35);
+                    float4 hit=_Hit[id];
+                    float phase=frac((id+1)*.618034);
+                    uv.w=phase;
+                    if(uv.z>3.5)
                     {
-                        float3 eye=TransformWorldToObject(GetCameraPositionWS())-p;
-                        float2 across=float2(eye.z,-eye.x);
-                        float width=(.0011+.0012*fall)*(.84+.39*phase);
-                        p.xz+=across*rsqrt(max(.0001,dot(across,across)))*width*uv.y;
+                        // Beads fan out from the first surface, never the hidden floor.
+                        if(hit.w>0 && hit.w<=_Cycle.x && hit.w>=_Cycle.y)
+                        {
+                            float seed=frac(phase+uv.z*.38196);
+                            float life=frac(time*(5+seed*3)+phase*87+uv.z*.27);
+                            float t=life*.144;
+                            float3 n=_Normal[id].xyz;
+                            float3 fan=float3(cos(seed*71),.16,sin(seed*71));
+                            float3 v=fan*.67+n*(.89-dot(n,fan)*.65);
+                            p=hit.xyz+n*.004+v*t;
+                            p.y-=4.905*t*t;
+                            float3 eye=normalize(TransformWorldToObject(GetCameraPositionWS())-p);
+                            float3 across=normalize(cross(eye,float3(.001,1,.001)));
+                            float size=.0011+.001*seed;
+                            p+=(across*uv.x+cross(across,eye)*uv.y*1.75)*size*(1-life*.68);
+                            uv.w=life;
+                        }
+                    }
+                    else
+                    {
+                        float fall=uv.z<.5 ? uv.x : 1;
+                        float age=time-.51*fall;
+                        float2 drift=sin(float2(13,19)*age+phase*float2(66,95))
+                                   +.38*sin(float2(41,33)*age+phase*float2(157,119));
+                        float motion=hit.w>0 ? saturate((hit.w-fall)*7) : 1;
+                        p.xz+=drift*(fall*fall*.0065*motion);
+                        if(hit.w>0 && fall>=hit.w)
+                        {
+                            p=hit.xyz;
+                            uv.x=hit.w;
+                        }
+                        if(uv.z<.5)
+                        {
+                            float3 eye=TransformWorldToObject(GetCameraPositionWS())-p;
+                            float2 across=float2(eye.z,-eye.x);
+                            float width=(.0011+.0012*uv.x)*(.84+.39*phase);
+                            p.xz+=across*rsqrt(max(.0001,dot(across,across)))*width*uv.y;
+                        }
                     }
                 }
                 else
                 {
-                    float drop=Drain()*(uv.z<2.5 ? 1 : 1-uv.y);
-                    float2 centre=float2(-1.248,-3.894);
-                    p.xz=centre+(p.xz-centre)*(1-.32*drop);
-                    p.y-=.029*drop;
+                    float2 center=float2(-1.248,-3.894);
+                    float rush=Rush();
+                    float drain=Drain();
+                    float level=.353+.009*rush-.033*drain;
+                    float radius=.100+(level-.3275)*.724;
+                    // The low edge of the rinse film and the free surface meet
+                    // at the changing waterline on the elliptical porcelain.
+                    if(uv.z<2.5)
+                    {
+                        float r=length(uv.xy);
+                        float dimple=.009*drain*exp(-r*r*10);
+                        float wave=sin(uv.x*9+time*6)*cos(uv.y*11-time*5);
+                        p.xz=center+uv.xy*float2(.853,1)*(radius+.001);
+                        p.y=level-dimple+wave*(.00043+rush*.0022)*(1-r);
+                    }
+                    else if(uv.y<.1)
+                    {
+                        p.xz=center+(p.xz-center)*(radius/.103);
+                        p.y=level;
+                    }
                 }
                 o.position=TransformObjectToHClip(p);
                 o.uv=uv;
@@ -93,22 +151,49 @@ Shader "Heliopause/Recirculating water"
                     float hit=saturate(1-dist*3.4)*saturate(1-t*2);
                     return half4(.48,.52,.54,(hit*.19+crest*.12)*(1-t));
                 }
-                float rush=smoothstep(0,.12,_Cycle.z)*(1-smoothstep(.49,.87,_Cycle.z))*_Cycle.w;
+                if(mode>3.5)
+                {
+                    float bead=saturate(1-dot(p,p));
+                    return half4(.84,.85,.79,bead*(1-phase)*.72);
+                }
+                float rush=Rush();
                 if(mode>2.5)
                 {
-                    float wave=.5+.5*cos(6.28319*(p.x*13+p.y*2-time*3.2));
-                    float foam=.5+.5*sin(6.28319*(p.x*31+p.y*4-time*4.5));
-                    return half4(half3(.61,.85,.94)+foam*.32,rush*(.16+wave*.29+foam*.19));
+                    float u=p.x*6.28319;
+                    float spiral=u+p.y*.85-time*4;
+                    float lobe=.5+.5*cos(spiral*5+sin(u*7+time*3));
+                    float streak=sin(spiral*29+p.y*4+sin(spiral*13));
+                    float eddy=cos(spiral*73+time*8+sin(p.y*23+time*9));
+                    float edge=smoothstep(.0,.04,p.y)*(1-smoothstep(.94,1,p.y));
+                    float wash=(.07+.16*lobe+.11*streak*eddy+.06*eddy)*rush;
+                    return half4(.38,.39,.36,saturate(wash)*edge);
                 }
+                // Small travelling waves while idle. During a flush, the
+                // tangential inlet twists their normals into a draining vortex.
                 float r=length(p);
-                clip(1-r);
                 float a=atan2(p.y,p.x+.00001);
-                float ripple=sin(a*6+24*r-20*time)*rush;
-                float2 uv=GetNormalizedScreenSpaceUV(i.position);
-                float3 refracted=SampleSceneColor(saturate(uv+p*(.004+ripple*.006)));
-                float3 tint=lerp(refracted,float3(.15,.35,.42),.40);
-                float luster=pow(.5+.5*sin(26*r+2*cos(a*5)+ripple),8);
-                return half4(tint+luster*(.13+.49*rush)+.54*pow(r,13),.77);
+                float spin=smoothstep(0,1,_Cycle.z)*6.28319;
+                float theta=a+rush*r*1.77-time*.16-spin;
+                float2 q=float2(cos(theta),sin(theta))*r;
+                float2 slope=cos(q*float2(8,13)+time*float2(1.63,-1.14));
+                slope+=.52*sin(q.yx*float2(17,25)+q*13+time*float2(-1.56,2.17));
+                slope+=.39*sin(p*34+p.yx*23-time*3.31);
+                slope*=.012+.078*rush;
+                slope+=p*(Drain()*.18*exp(-r*r*4)-.069*smoothstep(.91,1,r));
+                float2 screen=GetNormalizedScreenSpaceUV(i.position);
+                float3 beneath=SampleSceneColor(saturate(screen+slope*.066+p*.0025));
+                float3 color=beneath*float3(.84,.91,.90)+float3(.007,.012,.013);
+                // A moving reflection of the warm diffuser on the far side
+                // of the pool, with only a thin meniscus against the bowl.
+                float2 light=p+float2(.26,-.47)+slope*4;
+                float glow=exp(-dot(light,light)*6);
+                float sheen=exp(-dot(light*float2(1,4),light*float2(1,4))*14);
+                float eddy=sin(q.x*26+q.y*7+sin(q.y*31))*cos(q.y*33-time*2);
+                float bubbles=sin(q.x*127+q.y*73+eddy*5)*sin(q.y*137-q.x*87);
+                float lace=smoothstep(.34,1.15,eddy+bubbles*.7)*smoothstep(.29,.94,r);
+                color+=float3(.94,.79,.57)*(.048*glow+.21*sheen);
+                color+=(.036+.16*lace)*rush+.025*smoothstep(.95,1,r);
+                return half4(color,.84);
             }
             ENDHLSL
         }

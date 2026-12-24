@@ -23,7 +23,7 @@ namespace Heliopause
         void Text(float x,float y,string message,int size,Color color,float width=610,bool center=false)
         {
             face.fontSize=size;
-            face.normal.textColor=color;
+            face.normal.textColor=face.hover.textColor=face.active.textColor=face.focused.textColor=color;
             face.alignment=center ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
             GUI.Label(new Rect(x,y,width,size+14),message,face);
         }
@@ -36,16 +36,19 @@ namespace Heliopause
             Text(0,y+3,text,15,frost,w,true);
         }
 
-        readonly Color ink=new(.049f,.084f,.108f,.97f), muted=new(.59f,.70f,.76f),
-            line=new(.19f,.27f,.31f), water=new(.46f,.86f,.88f), dim=new(.07f,.125f,.151f);
+        readonly Color ink=new(.008f,.014f,.022f,1), muted=new(.64f,.74f,.79f),
+            line=new(.075f,.12f,.145f), water=new(.46f,.86f,.88f), dim=new(.017f,.033f,.047f);
         bool confirmQuit;
 
         bool Button(Rect r,string label,bool primary=false,bool warn=false)
         {
             bool hover=r.Contains(Event.current.mousePosition);
             Color accent=warn?amber:water;
-            Fill(r.x,r.y,r.width,r.height,hover?accent:primary?new Color(.62f,.91f,.9f):dim);
-            Text(r.x,r.y+(r.height-30)/2,label,16,hover || primary?ink:warn?amber:frost,r.width,true);
+            Fill(r.x,r.y,r.width,r.height,hover?accent:primary?new Color(.1f,.36f,.38f):line);
+            var background=warn?new Color(.081f,.034f,.016f):new Color(.018f,.075f,.092f);
+            Fill(r.x+1,r.y+1,r.width-2,r.height-2,hover || primary?background:dim);
+            if(hover) Fill(r.x,r.y,4,r.height,accent);
+            Text(r.x,r.y+(r.height-30)/2,label,16,warn?amber:frost,r.width,true);
             return GUI.Button(r,GUIContent.none,GUIStyle.none);
         }
 
@@ -88,20 +91,22 @@ namespace Heliopause
             ("Right click","Hold to look around and inspect"),("Q    /    E","Roll left or right"),
             ("I    /    Shift    Ctrl","Ignition    /    Throttle up or down"),("Space    /    C","Climb    /    Descend"),
             ("H    /    L","Lift or brake    /    Landing gear"),("R    /    O","Orbit or shore    /    Land or sea"),
-            ("V    /    T","Exterior view    /    Time warp"),("Esc    /    Tab","Resume")
+            ("V    /    T","Exterior view    /    Time warp"),("J","Warp to target or reverse course"),("Esc    /    Tab","Resume")
         };
 
         void PauseMenu(float width,float height)
         {
-            Fill(0,0,width,height,new Color(.009f,.022f,.034f,.69f));
+            Fill(0,0,width,height,new Color(.002f,.005f,.009f,.79f));
             GUI.BeginGroup(new Rect((width-1040)/2,(height-688)/2,1040,688));
             Fill(0,0,1040,688,ink);
             Fill(0,0,1040,2,line);
             Fill(0,0,128,2,water);
             Text(40,21,"H E L I O P A U S E",22,frost);
-            string status=game.InOrbit?"Orbit":game.Afloat?"Afloat":game.Hovering?"In flight":"Landed";
+            string status=game.Route.Active?"In warp":game.InOrbit?"Orbit":game.Afloat?"Afloat":game.Hovering?"In flight":"Landed";
             Text(777,26,status+"     /     Paused",15,water,218,true);
-            Text(40,63,game.Logged?"Recording archived. Explore the coast or fly to orbit.":game.HasData?
+            Text(40,63,game.Route.Active?"Warp in progress. Press J to reverse course.":game.InOrbit?
+                $"Aim at {game.Route.Destination} and press J for warp. Press C to enter the atmosphere here.":OceanWorld.World==1?
+                "Ochre  /  Press R at the helm to return to orbit.":game.Logged?"Recording archived. Explore the coast or fly to orbit.":game.HasData?
                 "Return to the chart table and press F to analyze the recording.":"Retrieve the shore beacon recording and analyze it at the chart table.",16,muted,940);
             Fill(40,110,958,1,line);
             Fill(589,135,1,448,line);
@@ -110,7 +115,7 @@ namespace Heliopause
             var s=game.Settings;
             for(int i=0;i<Bindings.Length;i++)
             {
-                float y=171+i*34;
+                float y=166+i*32;
                 var b=Bindings[i];
                 Text(40,y,b.keys,15,water);
                 Text(223,y,i==3 && !s.steer?"Look around    /    Steer":b.action,15,frost);
@@ -181,7 +186,10 @@ namespace Heliopause
             }
             else if (game.Seat==Expedition.Station.Walking && game.Prompt.Length>0 ||
                      game.Seat==Expedition.Station.Window && game.HasData && !game.Logged)
+            {
+                Fill(w*.5f-2,h*.5f-2,4,4,amber);
                 Strip(game.Prompt,h-57,w);
+            }
             if (!game.Power.Live) Strip($"Power depleted    /    O2 {game.Air:0}%",30,w);
             else if (!game.damage.CanSeal && !helm)
                 Strip($"{game.damage.Fault}    /    O2 {game.Air:0}%    /    F at hatch",30,w);

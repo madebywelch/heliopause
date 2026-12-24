@@ -100,9 +100,10 @@ namespace Heliopause
             focus=-1;
             if(nook==null || game.PowerPercent<=0) { dragging=false; return null; }
             bool power=game.systems.IsOn("Instruments");
-            if(!held || click || !power || !game.EngineOn) dragging=false;
+            bool throttle=power && game.EngineOn && !game.Route.Active;
+            if(!held || click || !throttle) dragging=false;
 
-            if(power && game.EngineOn && screens[1].Hit(origin,direction,out var cursor))
+            if(throttle && screens[1].Hit(origin,direction,out var cursor))
             {
                 var delta=cursor-Dial;
                 float angle=Mathf.Atan2(delta.x,delta.y)*Mathf.Rad2Deg;
@@ -142,7 +143,15 @@ namespace Heliopause
             }
             if(previous!=focus) next=0;
             if(focus<0) return null;
-            string command=focus<18 ? Action[focus] : Circuits[focus-18];
+            string command=focus switch
+            {
+                0 when game.InOrbit => "Jump",
+                1 when game.InOrbit => "Entry",
+                3 when !game.InOrbit => "Return",
+                <18 => Action[focus],
+                _ => Circuits[focus-18]
+            };
+            bool jumping=command=="Jump" && !game.Route.Active;
             if(click)
             {
                 if(command=="Zoom") wide=!wide;
@@ -150,17 +159,20 @@ namespace Heliopause
                 else game.systems.Toggle(command);
                 bool enabled=focus switch
                 {
-                    0=>wide,4=>game.Warp>1,6=>game.EngineOn,7=>false,9=>game.GearDown,
+                    0=>game.InOrbit?game.Route.Active:wide,4=>game.Warp>1,6=>game.EngineOn,7=>false,9=>game.GearDown,
                     1 or 2 or 3 or 8=>true,_=>game.systems.IsOn(command)
                 };
-                game.SwitchSound(enabled);
+                if(!jumping) game.SwitchSound(enabled);
                 next=0;
             }
             return focus switch
             {
+                0 when command=="Jump" => jumping ? "Jump to "+game.Route.Destination : "Reverse course",
                 0 => wide ? "Zoom in" : "Zoom out",
+                1 when command=="Entry" => "Enter atmosphere here",
                 1 => game.Local.Active ? "Brake to hover" : "Lift off",
-                2 => game.InOrbit ? "Deorbit to shore" : "Guide to orbit",
+                2 => game.InOrbit ? "Guide to landing site" : "Guide to orbit",
+                3 when !game.InOrbit => "Land here",
                 3 => "Approach ocean",
                 4 => "Time warp",
                 6 => game.EngineOn ? "Cut engine" : "Start engine",
@@ -173,16 +185,33 @@ namespace Heliopause
             };
         }
 
-        bool Enabled(int index,bool power) => index switch
+        bool Ready => game.EngineOn && game.Throttle>=.2f;
+
+        bool Enabled(int index,bool power)
         {
-            0 => power && !game.InOrbit && !game.Afloat,
-            1 => game.EngineOn && !game.InOrbit,
-            2 => game.EngineOn && game.Local.Guidance<=0,
-            3 => game.EngineOn && game.InOrbit,
-            4 => game.InOrbit,
-            7 => game.EngineOn && game.Throttle>0,
-            8 => game.EngineOn && game.Throttle<1,
-            _ => true
+            if(game.Route.Active && index<10) return index is 0 or 5;
+            if(game.InOrbit && index is 1 or 2 or 3) return Ready;
+            return index switch
+            {
+                0 when game.InOrbit => Ready && game.Route.Clear && game.Route.Aligned && game.PowerPercent>=Transfer.WarpReserve,
+                0 => power && !game.Afloat,
+                1 => game.EngineOn,
+                2 => game.EngineOn && game.Local.Guidance<=0,
+                3 => Ready && game.Local.Active && game.Local.Guidance==0,
+                4 => game.InOrbit,
+                7 => game.EngineOn && game.Throttle>0,
+                8 => game.EngineOn && game.Throttle<1,
+                _ => true
+            };
+        }
+
+        string KeyLabel(int index) => index switch
+        {
+            0 when game.InOrbit => game.Route.Active ? "TURN":"JUMP",
+            1 when game.InOrbit => "ENTRY",
+            2 when game.InOrbit => "LAND",
+            3 when !game.InOrbit => "LAND",
+            _ => Labels[index]
         };
 
         void LateUpdate()
@@ -217,11 +246,14 @@ namespace Heliopause
                 Environment(screens[2]);
                 var wind=game.weather.Airflow.Wind;
                 nook.Circle(Vector2.zero,66,1.7f,Muted);
-                float bearing=game.InOrbit?Mathf.PI*.5f-(float)game.Path.Angle:Mathf.Atan2(-wind.x,-wind.z);
+                float progress=game.Route.Returning?1-game.Route.Progress:game.Route.Progress;
+                float bearing=game.Route.Active?progress*Mathf.PI*2:
+                    game.InOrbit?Mathf.PI*.5f-(float)game.Path.Angle:Mathf.Atan2(-wind.x,-wind.z);
                 var tip=new Vector2(Mathf.Sin(bearing),Mathf.Cos(bearing));
                 nook.Line(tip*46,tip*69,6,Gold);
-                nook.Text(0,10,game.InOrbit?"ALT KM":"M/S",12,Muted,true);
-                nook.Text(0,-22,game.InOrbit?$"{game.Altitude/1000:0}":$"{wind.magnitude:0.0}",25,Cyan,true);
+                nook.Text(0,10,game.Route.Active?(game.Route.Returning?game.Route.Origin:game.Route.Destination):game.InOrbit?"ALT KM":"M/S",12,Muted,true);
+                nook.Text(0,-22,game.Route.Active?$"{progress*100:0}%":
+                    game.InOrbit?$"{game.Altitude/1000:0}":$"{wind.magnitude:0.0}",25,Cyan,true);
             }
             nook.Present();
             for(int i=0;i<3;i++)
@@ -234,12 +266,13 @@ namespace Heliopause
                     float x=(j-2.5f)*64;
                     bool lit=n switch
                     {
-                        0=>wide,1=>game.Local.Active,2=>game.Local.Guidance>0,3=>game.WaterSite,4=>game.Warp>1,
+                        0=>game.InOrbit?game.Route.Active:wide,1=>game.Holding,2=>game.Local.Guidance>0,
+                        3=>game.Local.Guidance<0,4=>game.Warp>1,
                         6=>game.EngineOn,7 or 8=>false,9=>game.GearDown,_=>game.systems.IsOn(Action[n])
                     };
                     bool active=Enabled(n,power);
-                    panel.Text(x,-5,Labels[n],13,active ? focus==n?Gold:White : Muted,true);
-                    if(lit && active) panel.Bar(x-8,12,16,2.5f,Cyan);
+                    panel.Text(x,-5,KeyLabel(n),13,active ? focus==n?Gold:White : Muted,true);
+                    if(lit) panel.Bar(x-8,12,16,2.5f,Cyan);
                 }
                 panel.Present();
             }
@@ -259,30 +292,129 @@ namespace Heliopause
             p.Text(14,y-14,value,24,color);
         }
 
+        void Orbital(Panel p,Vector2 c)
+        {
+            var route=game.Route;
+            bool locked=route.Clear && route.Aligned;
+            var color=locked ? Cyan : Gold;
+            Header(p,"NAVIGATION",!route.Clear?"BLOCKED":locked?"ALIGNED":"ALIGN",!route.Clear);
+            p.Text(-18,118,route.Origin,14,White,true);
+
+            // Signed yaw and elevation map directly to the fine steering keys.
+            // The inner ring spans the capture cone. Larger errors ride the rim.
+            p.Circle(c,91,2,Grid);
+            p.Circle(c,48,1.5f,Grid);
+            p.Circle(c,24,2,locked?Cyan:Muted);
+            for(int i=0;i<24;i++)
+            {
+                var d=Direction(i*15);
+                p.Line(c+d*91,c+d*(i%6==0?78:86),2,Muted);
+                if(i%6==0) p.Line(c+d*8,c+d*75,1.5f,Grid);
+            }
+            p.Bar(c.x-6,c.y,12,2,White);
+            p.Bar(c.x,c.y,2,12,White);
+            var error=route.Error;
+            float angle=Vector3.Angle(game.Rotation*Vector3.forward,route.Target);
+            var aim=c+error.normalized*Mathf.Min(81,angle*4);
+            if(angle>6)
+                p.Line(c+error.normalized*12,aim-error.normalized*10,2,color);
+            for(int i=0;i<4;i++)
+                p.Line(aim+Direction(i*90)*9,aim+Direction((i+1)*90)*9,3,color);
+
+            Readout(p,55,"TARGET   "+route.Destination,$"{route.DistanceKm:0} KM",color);
+            p.Text(14,6,"YAW",14,Muted);
+            p.Text(125,6,"PITCH",14,Muted);
+            p.Text(14,-20,$"{error.x:R 0.0;L 0.0;0}°",19,color);
+            p.Text(125,-20,$"{error.y:UP 0.0;DN 0.0;0}°",19,color);
+            var latitude=game.Latitude*Mathf.Rad2Deg;
+            var longitude=Mathf.DeltaAngle(0,(float)game.SurfaceAngle*Mathf.Rad2Deg);
+            p.Text(14,-54,"ENTRY POINT",14,Muted);
+            p.Text(14,-81,$"{latitude:0.0°N;0.0°S;0.0°N}   {longitude:0.0°E;0.0°W;0.0°E}",19,White);
+            var (low,high)=game.Path.Apsides();
+            p.Bar(-235,-111,470,1.5f,Grid);
+            p.Text(0,-135,$"PE  {low*.001:0.0} KM     AP  {high*.001:0.0} KM     TIME  {game.Warp}X",16,White,true);
+        }
+
+        void Passage(Panel p)
+        {
+            var route=game.Route;
+            bool reverse=route.Returning;
+            Header(p,"NAVIGATION",reverse?"RETURN":"OUTBOUND");
+            const float y=29;
+            for(int i=0;i<2;i++)
+            {
+                float x=i==0?-186:186;
+                var color=(i==0)==reverse?Cyan:Muted;
+                p.Circle(new(x,y),24,2,Grid);
+                p.Circle(new(x,y),15,3,color);
+                p.Text(x,69,i==0?route.Origin:route.Destination,16,color,true);
+            }
+            const float span=146;
+            float nose=Mathf.Lerp(-span,span,route.Progress);
+            float origin=reverse?span:-span;
+            float tail=reverse?10:-10;
+            p.Bar(-span,y,span*2,3,Grid);
+            p.Bar(origin,y,nose-origin,3,Cyan);
+            for(int i=1;i<20;i++)
+                p.Bar(Mathf.Lerp(-span,span,.05f*i),y,1.8f,i%5==0?18:9,Muted);
+            p.Line(new(nose+tail,y+9),new(nose-tail,y),4,White);
+            p.Line(new(nose+tail,y-9),new(nose-tail,y),4,White);
+            float progress=reverse?1-route.Progress:route.Progress;
+            p.Text(-164,-27,"TO",14,Muted,true);
+            p.Text(-164,-59,reverse?route.Origin:route.Destination,22,Cyan,true);
+            p.Text(0,-27,"PASSAGE",14,Muted,true);
+            p.Text(0,-59,$"{progress*100:0.0}%",22,White,true);
+            p.Text(164,-27,"ARRIVAL IN",14,Muted,true);
+            int seconds=Mathf.CeilToInt(route.SecondsLeft);
+            p.Text(164,-59,$"{seconds/60:00}:{seconds%60:00}",22,White,true);
+            p.Bar(-235,-92,470,1.5f,Grid);
+            p.Text(0,-127,"J   REVERSE COURSE",16,Cyan,true);
+        }
+
+        // Project the great-circle course to this world's landing site into
+        // the current east/north frame, including beyond the date line.
+        Vector3 LandingSite()
+        {
+            double lat=game.Latitude, lon=game.SurfaceAngle;
+            var bearing=new Vector3((float)(-System.Math.Sin(lat)*System.Math.Cos(lon)),0,(float)-System.Math.Sin(lon));
+            double angle=System.Math.Atan2(bearing.magnitude,System.Math.Cos(lat)*System.Math.Cos(lon));
+            if(bearing.sqrMagnitude<1e-24f) return Vector3.forward*(float)(angle*OceanWorld.Radius);
+            return bearing*(float)(angle*OceanWorld.Radius/bearing.magnitude);
+        }
+
+        // A radial scan shows the first shoreline and the first rising
+        // obstacle along each bearing. Nothing is painted over open water.
+        void ScanSurface(Panel p,Vector2 center,float range)
+        {
+            double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
+            bool ashore=OceanWorld.TryLand(east,north,out _,out _);
+            float height=game.Altitude+1;
+            for(int i=0;i<48;i++)
+            {
+                var bearing=Direction(i*7.5f);
+                for(int j=1;j<=12;j++)
+                {
+                    var delta=bearing*(range*j/12);
+                    bool land=OceanWorld.TryLand(east+delta.x,north+delta.y,out float deck,out _);
+                    bool hazard=land && deck>height;
+                    if(land==ashore && !hazard) continue;
+                    var q=center+bearing*(90f*j/12);
+                    var tick=Vector2.Perpendicular(bearing)*3;
+                    p.Line(q-tick,q+tick,3,hazard?Gold:Muted);
+                    break;
+                }
+            }
+        }
+
         void Navigation(Panel p)
         {
+            if(game.Route.Active) { Passage(p); return; }
             var c=new Vector2(-119,-12);
-            bool sea=game.WaterSite;
-            bool scanning=game.damage.DishIntact && terrain && terrain.gameObject.activeInHierarchy && !sea;
-            if(game.InOrbit)
-            {
-                Header(p,"NAVIGATION","ORBITAL");
-                var (low,high)=game.Path.Apsides();
-                p.Circle(c,94,2,Grid);
-                p.Circle(c,58,3,Muted);
-                float phase=(float)game.Path.Angle;
-                var craft=c+94*new Vector2(Mathf.Cos(phase),Mathf.Sin(phase));
-                p.Line(c,craft,2,Muted);
-                p.Circle(craft,6,6,Gold);
-                p.Text(c.x,c.y-6,$"{Mathf.Repeat(phase*Mathf.Rad2Deg,360):000}°",20,White,true);
-                Readout(p,55,"PERIAPSIS",$"{low*.001:0.0} KM",White);
-                Readout(p,-8,"APOAPSIS",$"{high*.001:0.0} KM",White);
-                Readout(p,-71,"TIME WARP",$"{game.Warp}X",Cyan);
-                p.Text(0,-134,$"YAW  {game.Attitude.x:0}°      /      PITCH  {game.Attitude.y:0}°",16,White,true);
-                return;
-            }
+            if(game.InOrbit) { Orbital(p,c); return; }
+            bool scanning=game.damage.DishIntact && terrain && terrain.gameObject.activeInHierarchy && !game.WaterSite;
             bool failed=!game.damage.DishIntact || !terrain;
-            Header(p,"NAVIGATION",failed?"SCAN FAILED":game.Afloat?"SWELL":scanning?"LOCAL RADAR":"INERTIAL",failed);
+            Header(p,"NAVIGATION",failed?"SCAN FAILED":game.Afloat?"SWELL":scanning?"LOCAL RADAR":"TERRAIN",failed);
+            p.Text(-18,118,game.Route.Origin,14,White,true);
             p.Circle(c,95,1.7f,Grid);
             for(int i=0;i<36;i++)
             {
@@ -303,7 +435,7 @@ namespace Heliopause
             }
             else
             {
-                float range=wide?50:25;
+                float range=(wide?2:1)*Mathf.Max(scanning?25:180,game.Altitude*.55f);
                 Vector2 Plot(Vector3 v)=>new Vector2(v.x,v.z)*92/range;
                 for(int i=1;i<=2;i++) p.Circle(c,i*31,1.5f,Grid);
                 p.Line(c+Vector2.up*84,c-Vector2.up*84,1.5f,Grid);
@@ -316,8 +448,9 @@ namespace Heliopause
                         if(q.sqrMagnitude<92*92) p.Bar(c.x+q.x-2,c.y+q.y,4,5,Muted);
                     }
                 }
+                else if(!failed) ScanSurface(p,c,range);
                 bool probe=scanning && game.probe && !game.HasData;
-                var offset=probe?game.Rotation*game.probe.position:-game.Local.Position;
+                var offset=probe?game.Rotation*game.probe.position:LandingSite();
                 var flat=new Vector2(offset.x,offset.z);
                 var marker=c+Vector2.ClampMagnitude(Plot(offset),92);
                 p.Circle(marker,7,3,Gold);
@@ -327,9 +460,10 @@ namespace Heliopause
                 p.Line(c+wing-nose*5,c+nose*8,3,Cyan);
                 p.Line(c-wing-nose*5,c+nose*8,3,Cyan);
                 float bearing=Mathf.Repeat(Mathf.Atan2(offset.x,offset.z)*Mathf.Rad2Deg,360);
-                Readout(p,55,probe?"RECORDER":"LANDING SITE",$"{flat.magnitude:0.0} M",Gold);
+                string Distance(float m)=>m<1000?$"{m:0.0} M":$"{m*.001f:0.0} KM";
+                Readout(p,55,probe?"RECORDER":"LANDING SITE",Distance(flat.magnitude),Gold);
                 Readout(p,-8,"BEARING",flat.magnitude<.1f?"CENTERED":$"{bearing:000}°",White);
-                Readout(p,-71,scanning?"RADAR RANGE":"MAP RANGE",$"{range:0} M",Cyan);
+                Readout(p,-71,failed?"MAP RANGE":"RADAR RANGE",Distance(range),Cyan);
             }
             var wind=game.weather.Airflow.Wind;
             var from=Mathf.Repeat(Mathf.Atan2(-wind.x,-wind.z)*Mathf.Rad2Deg,360);
@@ -351,7 +485,10 @@ namespace Heliopause
             bool approach=flying && game.Local.Clearance<40 && game.VerticalSpeed<0;
             float contact=game.Local.ContactSpeed;
             var rate=game.VerticalSpeed;
-            var state=orbit?"ORBIT":game.Local.Guidance!=0?game.Local.Phase:flying?rate>1?"CLIMB":rate< -1?"DESCENT":"HOVER":game.Afloat?"AFLOAT":"LANDED";
+            bool warp=game.Route.Active;
+            var state=warp?"TRANSFER":orbit?"ORBIT":game.Local.Guidance!=0?game.Local.Phase:
+                flying?rate>1?"CLIMB":rate< -1?"DESCENT":game.Holding?"HOLD":game.PilotSpeed>1?"CRUISE":"HOVER":
+                game.Afloat?"AFLOAT":"LANDED";
             Header(p,"PROPULSION",state);
             string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
             p.Text(-16,118,gear,14,game.damage.LegsIntact<4 || !game.GearDown && approach?Gold:White,true);
@@ -377,12 +514,21 @@ namespace Heliopause
                 p.Circle(thumb,3,6,tint);
                 p.Text(Dial.x,Dial.y+18,"THROTTLE",14,Muted,true);
                 p.Text(Dial.x,Dial.y-26,$"{throttle*100:0}%",40,White,true);
-                p.Text(Dial.x,Dial.y-66,dragging?"SETTING":"DRAG",13,tint,true);
+                p.Text(Dial.x,Dial.y-66,warp?"LOCKED":dragging?"SETTING":"DRAG",13,tint,true);
             }
             else
             {
                 p.Text(Dial.x,Dial.y+10,"ENGINE",16,Muted,true);
                 p.Text(Dial.x,Dial.y-29,"OFF",37,Gold,true);
+            }
+            if(warp)
+            {
+                Readout(p,55,"SPEED",$"{game.Route.SpeedKm:0.0} KM/S",White);
+                Readout(p,-8,"RANGE LEFT",$"{game.Route.DistanceKm:0.0} KM",White);
+                Readout(p,-71,"POWER DRAW",$"{game.PowerDraw*.001f:0.00} MW",Cyan);
+                p.Bar(-235,-107,470,1.5f,Grid);
+                p.Text(0,-135,"COURSE LOCKED   /   AUTO CAPTURE",16,White,true);
+                return;
             }
             Readout(p,55,orbit?"ORBITAL SPEED":"SPEED",$"{game.PilotSpeed:0.0} M/S",White);
             if(flying && game.Local.Clearance<1000)
@@ -395,8 +541,11 @@ namespace Heliopause
             if(!engine) { cue="IGN   /   START ENGINE"; color=Gold; }
             else if(game.DoorOpen) { cue="CLOSE HATCH"; color=Gold; }
             else if(!game.damage.CanSeal) { cue="REPAIR PRESSURE SEAL"; color=Gold; }
-            else if(orbit && throttle<.2f) cue="20% FOR REENTRY   /   T   WARP";
-            else if(orbit) cue="R   SHORE      /      O   OCEAN      /      T   WARP";
+            else if(orbit && throttle<.2f) cue="20% FOR ENTRY OR JUMP    /    T   TIME";
+            else if(orbit && game.PowerPercent<Transfer.WarpReserve) { cue="LOW WARP RESERVE    /    R   LAND"; color=Gold; }
+            else if(orbit && !game.Route.Clear) cue="T   ADVANCE ORBIT     /     C   ENTER HERE";
+            else if(orbit && !game.Route.Aligned) cue="CENTER THE DIAMOND    /    C   ENTER HERE";
+            else if(orbit) { cue="J   JUMP     /     C   ENTRY     /     R   LAND     /     O   SEA"; color=Cyan; }
             else if(throttle<.20f) { cue="RAISE THROTTLE TO 20% FOR LIFT"; color=Gold; }
             else if(!flying && throttle>.55f) { cue="ABOVE 55%   /   LAUNCH RISK"; color=Gold; }
             else if(!flying) cue="H   LIFT      /      R   ASCENT";
@@ -408,8 +557,10 @@ namespace Heliopause
             else if(approach && !game.GearDown && !game.WaterSite) { cue="L   DEPLOY LANDING GEAR"; color=Gold; }
             else if(approach && game.damage.LegsIntact<3 && !game.WaterSite) { cue="GEAR DAMAGED"; color=Gold; }
             else if(approach) { cue="TOUCHDOWN RATE SAFE"; color=Cyan; }
+            else if(game.ManualEntry) cue="H   BRAKE     /     SPACE   TAKE CONTROL";
             else if(game.Local.Guidance!=0) cue="H   CANCEL GUIDANCE AND HOVER";
-            else cue="SPACE / C   ALTITUDE     O   LAND";
+            else if(game.Holding) cue="HOLD    /    MOVE THROTTLE TO RESUME";
+            else cue="H   BRAKE     /     O   LAND HERE";
             string message=game.Message;
             if(!string.IsNullOrEmpty(message) && message.Length<=20)
             {

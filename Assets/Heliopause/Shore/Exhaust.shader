@@ -59,7 +59,10 @@ Shader "Heliopause/Exhaust"
                 float seed = frac(52.982 * frac(dot(i.screen.xy,float2(.06711056,.00583715))));
                 float3 color = 0;
                 float haze = 0;
-                float time = _Time.y;
+                // A gimbal turns about X, keeping each outlet's lateral offset
+                // constant. Phase the turbulence by that offset in ship space.
+                float phase = frac(TransformObjectToWorld(float3(0,0,0)).x*.357)*6.283185;
+                float time = _Time.y + phase;
                 float2 wind = TransformWorldToObjectDir(_Gust.xyz,false).xy*dimensions.xy/length(localRay)*density;
 
                 // Integrate the luminous core and cooler expansion layer inside each bell's volume.
@@ -70,11 +73,13 @@ Shader "Heliopause/Exhaust"
                     float d = 4.7-p.z;
                     float t = saturate((d+.30)/(jetLength+.30));
                     float edge = (1-smoothstep(.34,1,t)) * power;
-                    float2 axis = p.xy - (wind*.022 + float2(0,.15)) * t*t;
+                    float2 eddy = sin(float2(5.1,3.8)*d-float2(21,29)*time);
+                    float2 axis = p.xy - (wind*.023 + density*(.14*eddy+float2(0,.10))) * t*t;
                     float jitter = sin(36*axis.x + 9*d - time*41)*sin(27*axis.y - time*35);
-                    float shocks = .5+.5*cos(d*7.3 / (.6+power*.4) + .18*sin(time*19));
-                    float radius = .23 + .14*smoothstep(-.30,0,d) + t*(.34-.23*density)
-                                 + (.14*jitter*t - .12*shocks)*density;
+                    // Expansion cells weaken as turbulence mixes in cooler air.
+                    float shocks = .48+.43*(1-t)*cos((d*7.3+.39*d*d)/(.6+power*.4)+.24*sin(time*19)+phase*.19);
+                    float radius = .23 + .14*smoothstep(-.30,0,d) + t*(.34-.16*density)
+                                 + (.15*jitter*t - .14*shocks)*density;
                     float r2 = dot(axis,axis) / max(.03,radius*radius);
                     float core = exp2(-3.2*r2);
                     float shell = exp2(-1.5*abs(r2-.84));
@@ -82,7 +87,7 @@ Shader "Heliopause/Exhaust"
                     hot = lerp(hot + _Exhaust.z * float3(2.9,.74,.12),float3(.36,.73,1.25),trim);
                     float3 flame = lerp(float3(.09,.2,.85),float3(1.4,.33,.055),density*smoothstep(.04,.77,t));
                     flame = lerp(flame,float3(.14,.42,1.1),trim);
-                    color += edge*stepSize * (core*hot*4 + shell*flame*(.46+.22*jitter));
+                    color += edge*stepSize * (core*hot*(4-2.45*density*t) + shell*flame*(.46+.22*jitter));
                     haze += exp2(-.95*r2) * stepSize * edge * density;
                 }
                 float2 bend = sin(i.pos.yz*18 + i.pos.z*8 - time*33) * .006*saturate(haze);

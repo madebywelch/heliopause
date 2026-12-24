@@ -10,8 +10,8 @@ namespace Heliopause
         const float LoadedStop = -.18f;
         const float PreloadTravel = .16f;
         const float UnloadedTravel = .21f;
-        // Outer cleats on the swept skid, measured from the pin in Hull.fbx.
-        const float TreadX = .205f, TreadZ = .606f;
+        // Contact samples lie on the replaceable tread ring of the pressure ball.
+        const float TreadX = .095f, TreadZ = .055f;
         [SerializeField] Transform landscape;
 
         // Ship coordinates, also used by the flight sweep and damage system.
@@ -25,7 +25,7 @@ namespace Heliopause
         Quaternion bindRotation;
         Leg[] legs;
         float folded;
-        bool settled, wasProbing;
+        bool settled, wasProbing, wasHovering;
         Vector3 lastPosition;
         Quaternion lastRotation;
 
@@ -148,13 +148,20 @@ namespace Heliopause
             bool probe = folded == 0 && !game.WaterSite && !game.InOrbit && game.Local.Clearance < 3;
             // Weather moves the site after the physics step, including the rebound
             // after flight has stopped. Sample the current pose before drawing.
-            bool moved = probe && (game.Hovering || !lastPosition.Equals(landscape.position) || !lastRotation.Equals(landscape.rotation));
+            // Off the home shelf the island streamer replaces the static terrain.
+            // Sample one last time as flight hands over to the grounded pose.
+            bool home = landscape.gameObject.activeInHierarchy;
+            var position = home ? landscape.position : game.Local.Position;
+            var rotation = home ? landscape.rotation : game.Rotation;
+            bool moved = probe && (game.Hovering || wasHovering ||
+                !lastPosition.Equals(position) || !lastRotation.Equals(rotation));
+            wasHovering = game.Hovering;
             bool pose = !settled || moving || probe != wasProbing || moved;
             if (moved || (probe && !wasProbing))
             {
                 Physics.SyncTransforms();
-                lastPosition = landscape.position;
-                lastRotation = landscape.rotation;
+                lastPosition = position;
+                lastRotation = rotation;
             }
             wasProbing = probe;
             settled = folded == goal;
@@ -218,7 +225,7 @@ namespace Heliopause
             // Start the swing from full extension, independent of the last ground
             // normal. This is the path exercised in hull.py --check-clearance.
             leg.Compress(limit, fold > 0 ? 0 : dt);
-            // The shoe doubles as the closing plate. Retract sideways first
+            // The pressure ball seats in the circular recess. Retract inboard first
             // to clear the chine, then finish the stroke vertically in the bay.
             float inward = .43f * fold * (2-fold);
             var ankle = leg.ankle + new Vector3(-Mathf.Sign(leg.ankle.x)*inward, .761f*fold-leg.travel, 0);

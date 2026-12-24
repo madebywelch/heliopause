@@ -11,10 +11,31 @@ namespace Heliopause
         static readonly int East = Shader.PropertyToID("_SphereEast");
         static readonly int North = Shader.PropertyToID("_SphereNorth");
 
+        static readonly int WorldId = Shader.PropertyToID("_WorldVariant");
+        static readonly int Destination = Shader.PropertyToID("_PlanetTarget");
+        static readonly int Primary = Shader.PropertyToID("_PlanetDeparture");
+
+        static Vector4 Disc(Vector3 direction, float radius)
+        {
+            if (radius <= 0 || !float.IsFinite(radius) || !float.IsFinite(direction.sqrMagnitude)
+                || direction.sqrMagnitude < 1e-10f) return Vector4.zero;
+            direction.Normalize();
+            return new Vector4(direction.x, direction.y, direction.z,
+                Mathf.Sin(Mathf.Min(89.97f, radius) * Mathf.Deg2Rad));
+        }
+
+        public static void Target(Vector3 tangentDirection, float angularRadiusDegrees) =>
+            Shader.SetGlobalVector(Destination, Disc(tangentDirection, angularRadiusDegrees));
+
+        public static void Departure(Vector3 tangentDirection, float angularRadiusDegrees) =>
+            Shader.SetGlobalVector(Primary, Disc(tangentDirection, angularRadiusDegrees));
+
         // Build the tangent frame in double precision. Camera-relative vertices
         // and wave phases stay small even on the opposite side of the planet.
         public static void Apply(double latitude, double longitude, float height, Quaternion attitude)
         {
+            CloudVolume.Bind();
+            Shader.SetGlobalFloat(WorldId, OceanWorld.World);
             var origin = OceanWorld.Point(latitude, longitude);
             double c = Math.Cos(longitude), s = Math.Sin(longitude);
             double a = Math.Cos(latitude), b = Math.Sin(latitude);
@@ -26,6 +47,15 @@ namespace Heliopause
             Shader.SetGlobalVector(Rotation, new Vector4(attitude.x, attitude.y, attitude.z, attitude.w));
         }
 
-        public static void Reset() => Apply(0, 0, 0, Quaternion.identity);
+        public static void Reset()
+        {
+            CloudVolume.Release();
+            Shader.SetGlobalVector(Position, Vector4.zero);
+            Shader.SetGlobalVector(Rotation, new Vector4(0, 0, 0, 1));
+            Shader.SetGlobalVector(Sphere, Vector4.zero);
+            Shader.SetGlobalVector(Destination, Vector4.zero);
+            Shader.SetGlobalVector(Primary, Vector4.zero);
+            Shader.SetGlobalFloat(WorldId, 0);
+        }
     }
 }

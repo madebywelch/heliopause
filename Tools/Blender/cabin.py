@@ -68,6 +68,7 @@ def rz(a):
 
 IDENTITY = M.Identity(3)
 scene = {}
+hinge_origins = {}
 
 
 def group(name):
@@ -361,10 +362,8 @@ def scale_marks(p, r, axis, u, v, count):
         bar(p + direction * r * 0.99, p + direction * r * inner, 0.0012, "Phosphor", 5)
 
 
-# Separate named parts retain the common hull origin. Joinery.cs moves the
-# panels and payloads as rigid groups, using their finished bounding boxes.
 def recess(x, y, z, h, w, depth, sign, frame="Bone"):
-    """Open-front carcass behind a 29 mm door. The rear wall is recessed."""
+    """Open carcass with a lined back and a continuous shadow reveal."""
     inner = x - sign * (depth / 2 + 0.016)
     box((x - sign * (depth + 0.016), y, z), (0.013, h, w), "DarkSteel", 0.004)
     for s in (-1, 1):
@@ -372,129 +371,89 @@ def recess(x, y, z, h, w, depth, sign, frame="Bone"):
         box((inner, y, z + s * (w / 2 - 0.008)), (depth, h - 0.032, 0.016), frame, 0.005)
 
 
-def drawer(name, x, y, z, h, w, sign, depth, kind):
+def hinges(door, frame, edge, normal, outside, axis, span, thickness=0.029):
+    """Two captive pins. Export the moving leaf with its origin on their common axis."""
+    face = thickness / 2
+    origin = edge + normal * (face + 0.009)
+    hinge_origins[door] = (origin.x, origin.z, origin.y)
+
+    def leaf(center, depth, width, length, material, bevel=0.001):
+        size = normal * depth + outside * width + axis * length
+        box(center, tuple(abs(v) for v in size), material, bevel, 1)
+
+    # The fixed extrusion returns behind the door and joins the cabinet side.
+    group(frame)
+    leaf(edge - normal * 0.033, 0.016, 0.029, span - 0.004, "DarkSteel", 0.002)
+    leaf(edge + outside * 0.011 - normal * 0.011, 0.052, 0.019, span - 0.006, "Trim", 0.002)
+    for side in (-1, 1):
+        p = origin + side * axis * (span * 0.5 - min(0.083, span * 0.208))
+        group(frame)
+        cyl(p, 0.0035, 0.083, "Steel", axis, 14)
+        for end in (-1, 1):
+            q = p + axis * (0.0295 * end)
+            cyl(q, 0.009, 0.021, "DarkSteel", axis, 20)
+            cyl(q + axis * (0.011 * end), 0.007, 0.002, "Steel", axis, 16)
+            leaf(q + outside * 0.011 - normal * 0.008, 0.019, 0.017, 0.017, "DarkSteel", 0.0015)
+            screw(q + outside * 0.014 + normal * 0.0015, normal, 0.004)
+
+        group(door)
+        # Through-bolted backplate on the reverse of the moving panel.
+        rear = edge + axis * (side * (span * 0.5 - min(0.083, span * 0.208))) - normal * (face + 0.001)
+        leaf(rear - outside * 0.031, 0.0025, 0.031, 0.054, "Trim")
+        for end in (-1, 1):
+            screw(rear - outside * 0.024 + axis * (end * 0.010) - normal * 0.0015, -normal, 0.005)
+        # Hollow rotating knuckle between the fixed bearings. The pin is
+        # 7 mm across, and the bore has 0.4 mm of diametral clearance.
+        lathe(
+            p,
+            [
+                (0.0037, -0.018),
+                (0.008, -0.018),
+                (0.009, -0.017),
+                (0.009, 0.017),
+                (0.008, 0.018),
+                (0.0037, 0.018),
+                (0.0037, -0.018),
+            ],
+            "Steel",
+            20,
+            axis,
+        )
+        leaf(p - outside * 0.019 - normal * 0.007, 0.005, 0.027, 0.034, "DarkSteel", 0.0018)
+        leaf(p - outside * 0.007 - normal * 0.003, 0.007, 0.005, 0.033, "Steel", 0.001)
+        for end in (-1, 1):
+            screw(p - outside * 0.024 - normal * 0.004 + axis * (end * 0.010), normal, 0.005)
+    group(frame)
+
+
+def drawer(name, x, y, z, h, w, sign, depth):
+    """An empty runner-mounted tray, with fixed channels inside each bay."""
     recess(x, y, z, h, w, depth + 0.017, sign)
-    group(name)
-    cubby(x, y, z, h, w, sign)
     floor = y - h * 0.5 + 0.037
     cx = x - sign * (depth * 0.5 + 0.016)
-    box((cx, floor - 0.007, z), (depth, 0.014, w - 0.054), "Trim", 0.005)
-    lip = min(0.129, h * 0.51)
+    lip = min(0.37, h * 0.51)
+    # The channels stay captive at full extension. Their mating runners
+    # travel with the tray and sit 0.5 mm inboard of each channel.
     for side in (-1, 1):
-        box(
-            (cx, floor + lip * 0.5, z + (w * 0.5 - 0.034) * side), (depth, 0.014 + lip, 0.012), "Steel", 0.004
-        )
-    box((x - sign * (depth + 0.009), floor + lip * 0.5, z), (0.014, lip, w - 0.06), "Steel", 0.004)
-    if kind == 0:
-        # Dry goods tins with nested lids
-        radius = min(0.059, (w - 0.10) / 8, (depth - 0.035) / 6)
-        for i in range(3):
-            for j in range(4):
-                position = V(
-                    (x - sign * (0.032 + radius * (1 + 2.1 * i)), floor, z + (j - 1.5) * radius * 2.13)
-                )
-                height = min(h * 0.54, 0.143)
-                cyl(
-                    position + Y * height * 0.5,
-                    radius,
-                    height,
-                    ["Navy", "Wool", "Ivory", "DarkSteel"][j],
-                    Y,
-                    14,
-                )
-                cyl(position + Y * (height + 0.003), radius, 0.006, "Steel", Y, 14)
-                bar(
-                    position + Y * (height + 0.008) - X * 0.011,
-                    position + Y * (height + 0.008) + X * 0.011,
-                    0.003,
-                    "DarkSteel",
-                    6,
-                )
-    elif kind == 1:
-        # A first aid case with a white cross, and a second strapped pouch.
-        for side, color in [(-1, "Orange"), (1, "Navy")]:
-            pos = V((cx, floor, z + side * w * 0.207))
-            box(pos + Y * 0.049, (depth * 0.72, 0.098, w * 0.32), color, 0.033, 2)
-            if side < 0:
-                for dx, dz in [(0.089, 0.025), (0.025, 0.089)]:
-                    box(pos + Y * 0.099, (dx, 0.002, dz), "Ivory", 0)
-            else:
-                for delta in [-0.086, 0.086]:
-                    box(pos + V((delta, 0.05, 0)), (0.021, 0.104, w * 0.33), "Black", 0.006)
-    elif kind == 2:
-        # Galley cutlery dividers, utensils and serving bowls.
-        for i in range(3):
-            sz = z - 0.195 + i * 0.067
-            box((cx, floor + 0.025, sz - 0.031), (depth - 0.02, 0.05, 0.01), "Wood", 0.003)
-            for j in range(3):
-                p = V((cx + 0.069, floor + 0.011 + j * 0.009, sz))
-                bar(p - X * 0.123, p + X * 0.114, 0.006, "Steel", 8)
-                cyl(p - X * 0.118, 0.025, 0.004, "Steel", Y, 14)
-        for i in range(3):
-            pos = V((cx, floor + 0.017 * i, z + 0.103))
-            lathe(
-                pos,
-                [(0, 0), (0.061, 0), (0.103, 0.046), (0.097, 0.048), (0.059, 0.007), (0, 0.007)],
-                "Ivory",
-                24,
-            )
-    elif kind == 3:
-        # Field batteries
-        for i in range(4):
-            p = V((cx, floor, z + (i - 1.5) * (w - 0.08) * 0.237))
-            box(p + Y * 0.050, (depth * 0.686, 0.10, w * 0.176), "DarkSteel", 0.022, 2)
-            box(p + Y * 0.102, (depth * 0.612, 0.009, w * 0.132), "Orange" if i == 0 else "Trim", 0.003)
-            for s in [-1, 1]:
-                cyl(p + V((s * depth * 0.211, 0.111, 0)), 0.016, 0.013, "Steel", Y, 12)
-    else:
-        for i in range(3):
-            p = V((cx, floor + 0.04 + 0.067 * i, z))
-            box(p, (depth * 0.847, 0.08, w * 0.694), ["Navy", "Ivory", "Wool"][i], 0.037, 3)
-            for side in [-1, 1]:
-                box(p + Z * side * w * 0.225, (depth * 0.852, 0.082, 0.021), "Trim", 0.007)
-
-
-def pantry(name, x, y, z, h, w, sign, kind):
-    recess(x, y, z, h, w, 0.435, sign)
-    base = y - h * 0.5 + 0.018
-    if h > 0.255 and sign > 0:
-        for j in range(4):
-            p = V((x - sign * 0.156, base, z + (j - 1.5) * 0.162))
-            radius = 0.061
-            height = 0.177 + 0.012 * ((j + kind) % 3)
-            cyl(
-                p + Y * height * 0.5,
-                radius,
-                height,
-                ["Navy", "Leather", "Ivory", "DarkSteel"][(j + kind) % 4],
-                Y,
-                20,
-                0.006,
-            )
-            cyl(p + Y * height, radius * 0.89, 0.016, "Steel", Y, 18)
-            cyl(p + Y * (height * 0.54), radius + 0.002, 0.047, "Trim", Y, 20)
-            label(
-                p + Y * (height * 0.54) + X * 0.065,
-                ["OATS", "TEA", "SOUP", "SALT"][(j + kind) % 4],
-                Z,
-                Y,
-                0.016,
-                "Black",
-            )
-    else:
-        for j in range(3):
-            pos = V((x - sign * 0.207, base + h * 0.273, z + (j - 1) * w * 0.291))
-            box(pos, (0.31, h * 0.534, w * 0.25), ["Wool", "Navy", "Trim"][(j + kind) % 3], 0.022, 2)
-            box(pos - X * sign * 0.009, (0.32, h * 0.541, 0.022), "Rubber", 0.007)
-    bar(
-        (x - sign * 0.063, base + 0.046, z - w * 0.46),
-        (x - sign * 0.063, base + 0.046, z + w * 0.46),
-        0.008,
-        "Steel",
-    )
+        box((cx, floor + 0.034, z + side * (w / 2 - 0.019)), (depth, 0.041, 0.007), "DarkSteel", 0.002)
     group(name)
     cubby(x, y, z, h, w, sign)
-    group("Stowage")
+    box((cx + sign * 0.002, floor - 0.007, z), (depth + 0.004, 0.014, w - 0.054), "Trim", 0.005)
+    box((cx, floor + 0.001, z), (depth - 0.038, 0.003, w - 0.087), "DarkSteel", 0.001)
+    for side in (-1, 1):
+        wall = z + (w / 2 - 0.034) * side
+        box((cx + sign * 0.002, floor + lip * 0.5, wall), (depth + 0.004, 0.014 + lip, 0.012), "Steel", 0.004)
+        box((cx, floor + 0.034, z + side * (w / 2 - 0.026)), (depth - 0.012, 0.024, 0.006), "Steel", 0.001)
+        for i in (-1, 1):
+            screw((cx + i * depth * 0.399, floor + 0.034, wall - 0.006 * side), -Z * side, 0.005)
+    box((x - sign * (depth + 0.009), floor + lip * 0.5, z), (0.014, lip, w - 0.06), "Steel", 0.004)
+
+
+def pantry(name, x, y, z, h, w, sign):
+    recess(x, y, z, h, w, 0.435, sign)
+    group(name)
+    cubby(x, y, z, h, w, sign)
+    hinges(name, "Stowage", V((x, y + h / 2, z)), X * sign, Y, Z, w)
 
 
 def deck():
@@ -638,9 +597,13 @@ def berth():
     group("Berth")
     box((1.177, 0.439, 0.54), (0.933, 0.033, 2.204), "Bone", 0.014, 3)
     box((1.18, 0.076, 0.54), (0.887, 0.074, 2.159), "DarkSteel", 0.026)
+    for z in [0.189, 0.893]:
+        box((0.751, 0.272, z), (0.049, 0.306, 0.021), "DarkSteel", 0.003)
+    for y in [0.118, 0.421]:
+        box((0.766, y, 0.541), (0.08, 0.015, 2.115), "DarkSteel", 0.003)
     for i in range(3):
         group("Berth")
-        drawer(f"BunkDrawer{i}", 0.707, 0.272, -0.163 + i * 0.704, 0.297, 0.691, -1, 0.561, [4, 1, 3][i])
+        drawer(f"BunkDrawer{i}", 0.707, 0.272, -0.163 + i * 0.704, 0.297, 0.691, -1, 0.561)
     group("Berth")
     for z in [-0.315, 1.42]:
         box((0.724, 0.079, z), (0.028, 0.058, 0.139), "Black", 0.013)
@@ -731,19 +694,24 @@ def galley():
         )
     counter_layer(-1.647, -0.827, -2.208, 1.65, 0.899, 0.909, "Wood")
     box((-1.591, 0.992, -0.321), (0.098, 0.183, 3.74), "Wood", 0.022, 2)
+    # Recessed cross rails close the gaps between the drawer carcasses.
+    for i in range(5):
+        box((-0.914, 0.486, -1.54 + i * 0.622), (0.039, 0.694, 0.021), "DarkSteel", 0.004)
+    for y in [0.338, 0.654]:
+        box((-0.914, y, 0.015), (0.039, 0.020, 3.10), "DarkSteel", 0.004)
     # The towel rail is attached to the tall aft pull-out. The sink bay
     # has a fixed splash panel where a top drawer would hit the bowl.
     for iz in range(6):
         z = -1.851 + iz * 0.622
         if iz == 0:
-            drawer("GalleyRack", -0.874, 0.486, z, 0.703, 0.605, 1, 0.49, 0)
+            drawer("GalleyRack", -0.874, 0.486, z, 0.703, 0.605, 1, 0.49)
             continue
         for row, (y, h) in enumerate([(0.234, 0.198), (0.494, 0.303), (0.749, 0.172)]):
             group("Galley")
             if row == 2 and iz == 1:
                 cubby(-0.874, y, z, h, 0.605, 1, "Bone", False)
                 continue
-            drawer(f"GalleyDrawer{iz}{row}", -0.874, y, z, h, 0.605, 1, 0.49, (iz + row) % 4)
+            drawer(f"GalleyDrawer{iz}{row}", -0.874, y, z, h, 0.605, 1, 0.49)
     group("Galley")
     for z in [-1.918, -0.315, 1.389]:
         box((-0.917, 0.068, z), (0.023, 0.069, 0.179), "Rubber", 0.011)
@@ -891,32 +859,30 @@ def galley():
 def overhead_storage():
     group("Stowage")
 
-    def bag(p, w, h, m):
-        x, y, z = p
-        box((x, y, z), (0.427, h, w), m, 0.073, 4)
-        for i in [-1, 1]:
-            t = z + i * w * 0.291
-            box((x, y, t), (0.432, h + 0.01, 0.042), "Black", 0.016, 2)
-            box((x, y, t), (0.437, h + 0.012, 0.016), "DarkSteel", 0.007, 1)
-            xx = x + 0.221 * (-1 if x > 0 else 1)
-            box((xx, y, t), (0.012, 0.053, 0.059), "Steel", 0.005, 2)
-            box((xx + (-0.006 if x > 0 else 0.006), y, t), (0.006, 0.032, 0.045), "Black", 0.002)
-        f = 0.213 * (-1 if x > 0 else 1)
-        box((x + f, y - 0.008, z), (0.009, 0.011, w * 0.777), "Black", 0.003)
-        box((x + f, y + 0.027, z + 0.036), (0.017, 0.041, 0.087), "Trim", 0.007, 1)
-        for j in range(3):
-            box((x + f * 1.04, y + 0.038 - 0.01 * j, z + 0.036), (0.003, 0.004, 0.068), "Black", 0)
-
+    # Continuous cabinet liners at the deckhead and door reveals.
+    box((-1.392, 2.145, -0.314), (0.464, 0.245, 3.762), "Trim", 0.026, 3)
+    box((-1.153, 2.145, -0.314), (0.021, 0.205, 3.706), "Bone", 0.009, 2)
+    box((-1.309, 2.003, -0.314), (0.337, 0.034, 3.76), "DarkSteel", 0.006)
+    box((1.376, 2.240, 1.048), (0.457, 0.172, 1.217), "Trim", 0.013, 2)
+    box((1.139, 2.244, 1.048), (0.026, 0.117, 1.181), "Bone", 0.01, 2)
+    for x, cy, cz, step, count, h in [
+        (-1.162, 1.842, -1.834, 0.76, 5, 0.302),
+        (1.17, 2.015, 0.64, 0.408, 3, 0.277),
+        (1.17, 2.181, -1.702, 0.839, 3, 0.136),
+    ]:
+        if x > 0 and h > 0.2:
+            box((1.379, 1.871, cz + step), (0.481, 0.01, 1.208), "Trim", 0.004)
+        for i in range(count - 1):
+            box((x, cy, cz + step * (i + 0.5)), (0.039, h, 0.03), "DarkSteel", 0.003)
     for i in range(5):
         z = -1.834 + i * 0.76
-        pantry(f"FoodLocker{i}", -1.124, 1.842, z, 0.302, 0.735, 1, i)
-        bag((-1.382, 2.143, z), 0.738, 0.217, ["Navy", "DarkSteel", "Wool", "Navy", "DarkSteel"][i])
+        pantry(f"FoodLocker{i}", -1.124, 1.842, z, 0.302, 0.735, 1)
     for i in range(3):
         z = 0.64 + i * 0.408
-        pantry(f"LinenLocker{i}", 1.132, 2.015, z, 0.277, 0.387, -1, i)
+        pantry(f"LinenLocker{i}", 1.132, 2.015, z, 0.277, 0.387, -1)
     for i in range(3):
         z = -1.702 + i * 0.839
-        pantry(f"ChartLocker{i}", 1.132, 2.181, z, 0.136, 0.817, -1, i)
+        pantry(f"ChartLocker{i}", 1.132, 2.181, z, 0.136, 0.817, -1)
     for z in [-1.54, 0.25, 1.10]:
         light(-1.28, 1.65, z, 0.063)
     # battery pack / provisions
@@ -1377,6 +1343,11 @@ def marine_toilet():
 
 
 def aft_lockers():
+    group("AftLockers")
+    for y in [0.534, 1.747]:
+        box((0.476, y, -4.274), (2.002, 0.029, 0.075), "DarkSteel", 0.003)
+    for x in [0.142, 0.810]:
+        box((x, 1.121, -4.274), (0.025, 2.097, 0.075), "DarkSteel", 0.003)
     for i in range(3):
         x = -0.192 + i * 0.668
         for j, (y, h) in enumerate([(0.297, 0.447), (1.143, 1.194), (1.962, 0.415)]):
@@ -1386,45 +1357,13 @@ def aft_lockers():
             for side in (-1, 1):
                 box((x + 0.321 * side, y, -4.347), (0.021, h, 0.228), "Trim", 0.006)
                 box((x, y + side * (h / 2 - 0.012), -4.347), (0.625, 0.024, 0.228), "Trim", 0.006)
-            for k in range(3 if j == 1 else 1):
-                shelf = low + 0.027 + k * 0.37
-                if k:
-                    box((x, shelf - 0.011, -4.344), (0.623, 0.022, 0.218), "Bone", 0.004)
-                color = ["Orange", "Navy", "Leather"][(i + j + k) % 3]
-                if (i + j + k) % 3 == 0:
-                    for m in range(4):
-                        p = V((x + (m - 1.5) * 0.144, shelf, -4.34))
-                        lathe(
-                            p,
-                            [
-                                (0, 0),
-                                (0.063, 0),
-                                (0.065, 0.02),
-                                (0.065, 0.237),
-                                (0.048, 0.26),
-                                (0.021, 0.273),
-                                (0.021, 0.282),
-                                (0, 0.282),
-                            ],
-                            "Steel",
-                            18,
-                        )
-                        cyl(p + Y * 0.287, 0.029, 0.027, "Orange", Y, 12)
-                        cyl(p + Y * 0.154, 0.067, 0.076, "Navy", Y, 20)
-                        label(p + V((0, 0.154, 0.069)), "O2", -X, Y, 0.028, "Ivory")
-                elif (i + j + k) % 3 == 1:
-                    box((x, shelf + 0.14, -4.342), (0.536, 0.28, 0.179), color, 0.027, 3)
-                    for s in (-1, 1):
-                        box((x + s * 0.156, shelf + 0.142, -4.342), (0.037, 0.285, 0.187), "Rubber", 0.009)
-                        box((x + s * 0.156, shelf + 0.154, -4.246), (0.059, 0.047, 0.016), "Steel", 0.006)
-                    label((x, shelf + 0.145, -4.249), "RESCUE", -X, Y, 0.037, "Ivory")
-                else:
-                    for s in range(3):
-                        p = V((x, shelf + s * 0.092 + 0.049, -4.349))
-                        box(p, (0.492, 0.098, 0.17), ["Ivory", "Wool", "Navy"][s], 0.045, 3)
-                        box(p + X * 0.129, (0.032, 0.10, 0.173), "Trim", 0.014)
-                bar((x - 0.31, shelf + 0.064, -4.244), (x + 0.31, shelf + 0.064, -4.244), 0.008, "DarkSteel")
-            group(f"SternLocker{i}{j}")
+            if j == 1:
+                for k in (1, 2):
+                    shelf = low + 0.016 + k * 0.37
+                    box((x, shelf, -4.344), (0.623, 0.022, 0.218), "Bone", 0.004)
+                    box((x, shelf, -4.235), (0.619, 0.014, 0.007), "DarkSteel", 0.002)
+            door = f"SternLocker{i}{j}"
+            group(door)
             box((x, y, -4.21), (0.644, h, 0.042), "Bone", 0.02, 3)
             box((x - 0.208, y, -4.183), (0.079, 0.152, 0.021), "DarkSteel", 0.008)
             box((x - 0.208, y, -4.17), (0.061, 0.094, 0.018), "Black", 0.007)
@@ -1432,13 +1371,12 @@ def aft_lockers():
             for sx in [-1, 1]:
                 for sy in [-1, 1]:
                     screw((x + sx * 0.282, y + sy * (h / 2 - 0.037), -4.189), Z)
-                    if sx == 1:
-                        cyl((x + 0.308, y + sy * (h / 2 - 0.084), -4.184), 0.013, 0.09, "DarkSteel", Y, 12)
             if j == 1:
                 for k in range(5):
                     box((x, 1.507 + k * 0.024, -4.185), (0.374, 0.012, 0.011), "DarkSteel", 0.004)
                 box((x, 1.317, -4.183), (0.294, 0.062, 0.016), "DarkSteel", 0.005)
                 label((x, 1.317, -4.174), ["SUPPLY", "FIELD KIT", "EVA"][i], -X, Y, 0.031, "Bone")
+            hinges(door, "AftLockers", V((x + 0.322, y, -4.21)), Z, X, Y, h, 0.042)
 
 
 def instruments():
@@ -1471,7 +1409,6 @@ def instruments():
                     0.58,
                     -sx,
                     0.489,
-                    1 if sx < 0 else 3,
                 )
                 group("FlightDeck")
             else:
@@ -1479,18 +1416,21 @@ def instruments():
                 cubby(sx * 0.897, 0.369, z, 0.483, 0.58, -sx, "Bone", False)
             box((sx * 0.873, 0.089, z), (0.021, 0.067, 0.178), "DarkSteel", 0.01)
             box((sx * 0.858, 0.089, z), (0.014, 0.039, 0.146), "Lamp", 0.006)
+        for z in (2.334, 2.858):
+            box((sx * 1.524, 1.548, z), (0.075, 0.758, 0.051), "DarkSteel", 0.005)
+        for y in [1.156, 1.944]:
+            box((sx * 1.538, y, 2.596), (0.118, 0.043, 1.541), "Trim", 0.008)
         for i in range(3):
             z = 2.072 + i * 0.524
             box((sx * 1.552, 0.967, z), (0.172, 0.349, 0.529), "Trim", 0.043, 3)
             recess(sx * 1.462, 1.548, z, 0.753, 0.479, 0.116, -sx)
-            for j in range(3):
-                height = 1.274 + j * 0.237
-                box((sx * 1.53, height, z), (0.065, 0.13, 0.349), ["Wool", "Trim", "Navy"][j], 0.022, 2)
-                box((sx * 1.53, height - 0.074, z), (0.092, 0.012, 0.44), "Steel", 0.005)
-                bar((sx * 1.488, height, z - 0.219), (sx * 1.488, height, z + 0.219), 0.008, "Steel")
-            group(("PortLocker" if sx < 0 else "StarboardLocker") + str(i))
+            for j in (1, 2):
+                height = 1.20 + j * 0.237
+                box((sx * 1.535, height, z), (0.108, 0.012, 0.45), "Trim", 0.004)
+            door = ("PortLocker" if sx < 0 else "StarboardLocker") + str(i)
+            group(door)
             cubby(sx * 1.462, 1.548, z, 0.753, 0.479, -sx, "Bone")
-            group("FlightDeck")
+            hinges(door, "FlightDeck", V((sx * 1.462, 1.548, z + 0.2395)), -sx * X, Z, Y, 0.753)
             vent((sx * 1.455, 1.011, z), 0.376, 0.201, -sx)
         box((sx * 1.208, 0.758, 2.085), (0.504, 0.067, 0.566), "Rubber", 0.029, 2)
         for z in (1.892, 2.242):
@@ -1670,6 +1610,9 @@ def export(path):
     mats = create_materials()
     for name, (verts, norms, faces, idx, mnames, uvs) in scene.items():
         mesh = bpy.data.meshes.new(name)
+        origin = hinge_origins.get(name)
+        if origin:
+            verts = [(x - origin[0], z - origin[1], y - origin[2]) for x, z, y in verts]
         mesh.from_pydata(verts, [], faces)
         for key in mnames:
             mesh.materials.append(mats[key])
@@ -1680,6 +1623,8 @@ def export(path):
         mesh.normals_split_custom_set_from_vertices(norms)
         mesh.update()
         obj = bpy.data.objects.new(name, mesh)
+        if origin:
+            obj.location = origin
         bpy.context.collection.objects.link(obj)
         print(name, len(verts), "verts", sum(len(f) - 2 for f in faces), "tris", len(mnames), "materials")
 

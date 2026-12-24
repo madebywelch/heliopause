@@ -6,25 +6,142 @@ namespace Heliopause
     // end of the ship during a turn. The site moves only after this query.
     public sealed class HullSweep
     {
-        readonly RaycastHit[] hits=new RaycastHit[64];
-        readonly Collider[] contacts=new Collider[32];
+        // Stations in hull metres. The outboard sections are also the walking
+        // colliders so the same gap stays open beside the boarding stair.
+        static Bounds Section(float left,float right,float keel,float crown,float aft,float fore)
+        {
+            var b=new Bounds();
+            b.SetMinMax(new(left,keel,aft),new(right,crown,fore));
+            return b;
+        }
+
+        static readonly Bounds[] hull={
+            Section(-2.24f,2.24f,-.63f,2.95f,-5.46f,3.94f),
+            Section(-1.60f,1.60f,2.70f,3.12f,-4.80f,3.34f),
+            Section(-2.16f,2.16f,-.48f,2.96f,-6.65f,-5.4f),
+            Section(-1.38f,1.38f,-.15f,2.71f,-7.50f,-6.5f),
+            Section(-2.03f,2.03f,-.49f,2.76f,3.83f,4.49f),
+            Section(-1.98f,1.98f,-.36f,2.46f,4.48f,5.18f),
+            Section(-1.98f,1.98f,-.27f,1.96f,5.17f,5.79f),
+            Section(-1.77f,1.77f,.06f,1.36f,5.78f,6.47f),
+            Section(-1.31f,1.31f,.26f,1.24f,6.41f,7.15f)
+        };
+
+        static Bounds[] Mirrored(params Bounds[] half)
+        {
+            int count=half.Length;
+            System.Array.Resize(ref half,count*2);
+            for(int i=0;i<count;i++)
+            {
+                var b=half[i];
+                b.center=Vector3.Reflect(b.center,Vector3.right);
+                half[count+i]=b;
+            }
+            return half;
+        }
+
+        static readonly Bounds[] fairings=Mirrored(
+            // Taper the chines into the canopy. Leave the opening between
+            // these and the rear shoulders clear for the hatch and its rails.
+            Section(1.97f,3.36f,-.20f,.71f,-2.44f,.40f),
+            Section(1.93f,3.19f,-.20f,1.07f,.39f,1.84f),
+            Section(1.88f,2.99f,-.17f,1.15f,1.83f,3.06f),
+            Section(1.78f,2.65f,.02f,1.13f,3.05f,3.97f),
+            Section(1.66f,2.34f,.14f,1.10f,3.96f,4.95f),
+            Section(1.97f,2.24f,.42f,2.16f,1.59f,2.76f),
+            Section(1.88f,3.14f,-.02f,2.59f,-4.76f,-4.33f),
+            Section(1.90f,3.49f,-.18f,2.60f,-5.62f,-4.75f),
+            Section(1.30f,3.75f,-.20f,2.70f,-6.97f,-5.61f),
+            Section(.75f,3.80f,.38f,2.53f,-7.92f,-6.95f),
+            Section(1.18f,3.62f,1.61f,2.08f,-8.07f,-7.91f),
+            Section(1.59f,2.81f,2.06f,3.01f,-5.62f,-4.24f),
+            Section(2.18f,3.52f,2.12f,3.29f,-7.57f,-5.49f),
+            // Keep the gap between the independently swivelling bells clear.
+            Section(DriveLayout.Inner-.49f,DriveLayout.Inner+.49f,.24f,1.62f,-8.39f,-6.99f),
+            Section(DriveLayout.Outer-.49f,DriveLayout.Outer+.49f,.24f,1.62f,-8.39f,-6.99f)
+        );
+        public static System.ReadOnlySpan<Bounds> Fairings => fairings;
+
+        // One small triangle under the centre can slope steeply between
+        // otherwise level stones. Fit the support plane at the four ankles.
+        public static void FitLandingPlane(Expedition game,Quaternion prior,MeshCollider shelf,
+            ref float elevation,ref Vector3 normal)
+        {
+            if(game.damage.LegsIntact<3 || (prior*Vector3.up).y<.74f) return;
+            var feet=LandingGear.Feet;
+            var heading=Quaternion.Euler(0,game.Attitude.x,0);
+            var inverse=Quaternion.Inverse(prior);
+            var flight=game.Local;
+            bool authored=OceanWorld.World==0 && shelf && shelf.gameObject.activeInHierarchy;
+            System.Span<float> pad=stackalloc float[4];
+            int missing=-1;
+            for(int i=0;i<4;i++)
+            {
+                if(!game.damage.LegIntact(i)) { missing=i; continue; }
+                var offset=heading*new Vector3(feet[i].x,0,feet[i].z);
+                var ray=new Ray(inverse*(offset+Vector3.up*12),inverse*Vector3.down);
+                if(authored && shelf.Raycast(ray,out var hit,40))
+                    pad[i]=flight.Position.y+12-feet[i].y-hit.distance;
+                else if(!OceanWorld.TryLand(flight.Latitude*OceanWorld.Radius+offset.x,
+                    flight.Longitude*OceanWorld.Radius+offset.z,out pad[i],out _)) return;
+            }
+            // The other three points define the missing corner of the plane.
+            if(missing>=0) pad[missing]=pad[missing^1]+pad[missing^2]-pad[missing^3];
+            float across=(pad[1]+pad[3]-pad[0]-pad[2])*.5f/(feet[1].x-feet[0].x);
+            float along=(pad[0]+pad[1]-pad[2]-pad[3])*.5f/(feet[0].z-feet[2].z);
+            float center=(pad[0]+pad[1]+pad[2]+pad[3])*.25f-along*(feet[0].z+feet[2].z)*.5f;
+            float twist=Mathf.Abs(pad[0]+pad[3]-pad[1]-pad[2])*.25f;
+            normal=heading*new Vector3(-across,1,-along).normalized;
+            // Keep the keel clear of a crest and protect the compression stops.
+            elevation=Mathf.Max(elevation-.40f,center+Mathf.Max(0,twist-.16f));
+        }
+
+        // Support of each box against the terrain plane, in the ship frame.
+        // A level deck on deployed feet is the zero-altitude reference.
+        public static float GroundOffset(Vector3 normal,bool onGear)
+        {
+            var n=new Vector3(Mathf.Abs(normal.x),Mathf.Abs(normal.y),Mathf.Abs(normal.z));
+            float support=0;
+            float Depth(Bounds b) => Vector3.Dot(n,b.extents)-Vector3.Dot(normal,b.center);
+            foreach(var b in hull) support=Mathf.Max(support,Depth(b));
+            foreach(var b in fairings) support=Mathf.Max(support,Depth(b));
+            if(onGear)
+            {
+                // The legs take up local slope before lifting the cabin. Keep
+                // 2 cm in reserve before LandingGear's 18 cm compression stop.
+                float heel=.17f*Mathf.Sqrt(n.x*n.x+n.z*n.z);
+                support=Mathf.Max(support,-LandingGear.Feet[0].y);
+                foreach(var foot in LandingGear.Feet) support=Mathf.Max(support,heel-.16f-Vector3.Dot(normal,foot));
+            }
+            return support+LandingGear.Feet[0].y;
+        }
+
+        RaycastHit[] hits=new RaycastHit[64];
+        Collider[] contacts=new Collider[64];
         BoxCollider probe;
+        readonly Renderer[][] suspension=new Renderer[4][];
         float nextImpact;
 
         public float Resolve(Expedition game,Quaternion prior,ref Vector3 velocity,ref Vector3 move,float dt)
         {
+            if(!(dt>0) || !float.IsFinite(dt)) return 0;
             var inverse=Quaternion.Inverse(prior);
             var turn=inverse*game.Rotation;
             var translation=inverse*move;
             float angle=Quaternion.Angle(Quaternion.identity,turn);
             if(angle<.001f && translation.sqrMagnitude<1e-12f) return 0;
             int steps=Mathf.Max(1,Mathf.CeilToInt(angle/1.25f));
+            float halfStep=angle*Mathf.Deg2Rad/(2*steps);
+            float swing=2*Mathf.Sin(halfStep*.5f), sag=1-Mathf.Cos(halfStep);
             float limit=1,closing=0;
             int part=-1;
             Vector3 point=default,normal=default;
             float hardness=1;
             if(!probe)
             {
+                var legs=game.damage.skin.GetComponent<LandingGear>();
+                for(int i=0;i<suspension.Length;i++)
+                    suspension[i]=System.Array.ConvertAll(legs.Parts(i),part=>part.GetComponent<Renderer>());
                 probe=new GameObject("Hull clearance probe").AddComponent<BoxCollider>();
                 probe.enabled=false;
                 probe.transform.SetParent(game.damage.transform,false);
@@ -33,6 +150,10 @@ namespace Heliopause
             void Check(Vector3 center,Vector3 size,int id)
             {
                 Vector3 half=size*.5f;
+                // A box cast only translates. The furthest corner turns by at
+                // most half a step from the midpoint orientation. Pad that arc
+                // and the deviation of the centre from its straight chord.
+                var swept=half+Vector3.one*(swing*half.magnitude+sag*center.magnitude);
                 for(int i=0;i<steps && i/(float)steps<=limit;i++)
                 {
                     float t=i/(float)steps;
@@ -41,7 +162,6 @@ namespace Heliopause
                     var start=translation*t+from*center;
                     var delta=translation/steps+to*center-from*center;
                     float travel=delta.magnitude;
-                    var way=delta.normalized;
                     bool Grade(Collider c,Vector3 n) => (c.name=="Tide pools" || c.name=="Ocean island")
                         && Vector3.Dot(prior*n,Vector3.up)>.74f;
                     void Hit(Collider c,float when,Vector3 p,Vector3 n,float speed)
@@ -56,18 +176,31 @@ namespace Heliopause
                     }
                     if(travel>.000001f)
                     {
-                        int n=Physics.BoxCastNonAlloc(start,half,way,hits,from,travel+.018f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                        var way=delta/travel;
+                        var mid=angle<.001f?from:Quaternion.Slerp(from,to,.5f);
+                        int n;
+                        // A full buffer may omit the closest hit. Retry before
+                        // filtering out cabin colliders inside the vessel.
+                        while((n=Physics.BoxCastNonAlloc(start,swept,way,hits,mid,travel+.018f,
+                            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==hits.Length)
+                            System.Array.Resize(ref hits,2*n);
                         for(int j=0;j<n;j++)
                         {
                             var hit=hits[j];
                             if(hit.collider is not MeshCollider || hit.distance<=0) continue;
                             float fraction=Mathf.Clamp01((hit.distance-.018f)/travel);
-                            Hit(hit.collider,t+fraction/steps,hit.point,hit.normal,-Vector3.Dot(delta,hit.normal)*steps/dt);
+                            float when=t+fraction/steps;
+                            var arm=Quaternion.Inverse(mid)*(hit.point-translation*when);
+                            var motion=translation+(to*arm-from*arm)*steps;
+                            Hit(hit.collider,when,hit.point,hit.normal,-Vector3.Dot(motion,hit.normal)/dt);
                         }
                     }
                     // Casts ignore initial overlaps and do not rotate the box.
                     // Test the end pose explicitly so even a pure roll is bounded.
-                    int count=Physics.OverlapBoxNonAlloc(start+delta,half,contacts,to,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                    int count;
+                    while((count=Physics.OverlapBoxNonAlloc(start+delta,half,contacts,to,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==contacts.Length)
+                        System.Array.Resize(ref contacts,2*count);
                     for(int j=0;j<count;j++)
                     {
                         if(contacts[j] is not MeshCollider mesh) continue;
@@ -85,16 +218,19 @@ namespace Heliopause
                 }
             }
 
-            Check(new(0,1.12f,-.8f),new(4.1f,3.48f,9.28f),0);
-            Check(new(0,1.12f,-5.86f),new(4.04f,3.38f,2.86f),0);
-            Check(new(0,1.05f,-7.62f),new(2.76f,2.34f,2.26f),0);
-            Check(new(0,1.09f,4.61f),new(3.83f,3.12f,1.71f),0);
-            Check(new(0,.77f,5.91f),new(3.36f,2.04f,1.12f),0);
-            Check(new(0,.71f,6.68f),new(2.64f,1.43f,.86f),0);
+            foreach(var b in hull) Check(b.center,b.size,0);
+            foreach(var b in fairings) Check(b.center,b.size,0);
             if(game.damage.DishIntact) Check(new(0,3.43f,-2.73f),new(1.4f,1,1.12f),1);
-            if(game.GearDown)
-                for(int i=0;i<4;i++)
-                    if(game.damage.LegIntact(i)) Check(LandingGear.Feet[i]+Vector3.up*.24f,new(.55f,.52f,1.24f),i+2);
+            // GearDown is the command, not the current suspension pose.
+            for(int i=0;i<4;i++)
+            {
+                if(!game.damage.LegIntact(i)) continue;
+                foreach(var member in suspension[i])
+                {
+                    var b=member.bounds;
+                    if(b.min.y<-.63f) Check(b.center,b.size,i+2);
+                }
+            }
             if(part<0) return 0;
 
             var pose=Quaternion.Slerp(Quaternion.identity,turn,limit);

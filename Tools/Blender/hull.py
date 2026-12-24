@@ -215,7 +215,14 @@ def windscreen_reveal():
         ("Dark", [(0.051, -0.027), (0.067, -0.045), (0.104, -0.045), (0.123, -0.025)]),
         (
             "Iron",
-            [(0.219, -0.02), (0.245, -0.036), (0.296, -0.013), (0.312, 0.023), (0.306, 0.045), (0.249, 0.047)],
+            [
+                (0.219, -0.02),
+                (0.245, -0.036),
+                (0.296, -0.013),
+                (0.312, 0.023),
+                (0.306, 0.045),
+                (0.249, 0.047),
+            ],
         ),
     ]:
         loft(mat, [loop(d, m) for d, m in profile], False)
@@ -291,7 +298,8 @@ def hull_skin():
     shell(-6.32, -5.43, (0.91, 0.92, 1.11), (1, 1, 1.1), True)
     shell(-5.43, -4.45)
     for a, b in zip(
-        [-4.45, -3.88, -2.76, -2, -0.825, 0.35, 1.53, 2.74], [-3.88, -2.76, -2, -0.825, 0.35, 1.53, 2.74, 3.93]
+        [-4.45, -3.88, -2.76, -2, -0.825, 0.35, 1.53, 2.74],
+        [-3.88, -2.76, -2, -0.825, 0.35, 1.53, 2.74, 3.93],
     ):
         shell(a, b, part=True)
         for lo, hi, mat in [(0.1, 0.60, "Dark"), (0.60, 2.19, "Ivory")]:
@@ -344,8 +352,8 @@ def bow_section(data, s):
         p(0.937, top - 0.684 * rad * (top - side)),
         p(0.985, top - 1.118 * rad * (top - side)),
         p(1, side),
-        p(0.995, chine),
-        p(0.976, bottom + 0.598 * (chine - bottom)),
+        p(0.995 + 0.077 * max(0, 1 - abs(y - 5.52) / 1.56), chine),
+        p(0.976 + 0.067 * max(0, 1 - abs(y - 5.52) / 1.56), bottom + 0.598 * (chine - bottom)),
         p(0.937, bottom + 0.304 * (chine - bottom)),
         p(0.867, bottom + 0.141 * (chine - bottom)),
         p(0.701, bottom + 0.035 * (chine - bottom)),
@@ -443,7 +451,9 @@ def canopy():
         slot = stations[6][6]
         cyl("Iron", slot + V((-0.036 * side, 0, 0)), slot + V((0.06 * side, 0, 0)), 0.065, 16, bev=0.006)
         # Recessed reveal from the cabin frame to the outermost wraparound corner.
-        ledge = [V((x * side, 4.02, z)) for x, z in [(0, 1.078), (1.004, 1.078), (1.32, 1.078), (1.546, 1.074)]]
+        ledge = [
+            V((x * side, 4.02, z)) for x, z in [(0, 1.078), (1.004, 1.078), (1.32, 1.078), (1.546, 1.074)]
+        ]
         patch("Dark", [ledge, [stations[6][j] for j in (0, 2, 4, 6)]], side < 0)
         inner = [
             V((x * side, 4.01, z))
@@ -480,7 +490,7 @@ def canopy():
         # Recessed landing lamps set into angled cheek shields.
         d = V((side * 0.697, 0.717, 0)).normalized()
         u = V((0.717 * side, -0.697, 0.0)).normalized()
-        p = V((1.099 * side, 6.449, 0.714))
+        p = V((1.138 * side, 6.449, 0.714))
         for mat, w, h, r, a, b in [
             ("Bone", 0.70, 0.267, 0.103, -0.151, 0.055),
             ("Iron", 0.627, 0.222, 0.088, 0.041, 0.066),
@@ -490,9 +500,9 @@ def canopy():
         for x in [-0.196, -0.06, 0.108]:
             lens(p + d * 0.079 + u * x, d, 0.044 if x < 0 else 0.061)
         # Flush vents and forward RCS clusters.
-        d = V((side * 0.912, 0.410, 0)).normalized()
+        d = V((side * 0.911, 0.412, 0)).normalized()
         u = V((side * 0.410, -0.912, 0)).normalized()
-        p = V((side * 1.539, 5.581, 0.703))
+        p = V((side * 1.690, 5.629, 0.703))
         plate("Alloy", p, 0.574, 0.234, 0.058, -0.087, 0.053, (u, Z, d))
         plate("Black", p, 0.542, 0.209, 0.048, 0.052, 0.064, (u, Z, d))
         for x in [-0.172, 0, 0.172]:
@@ -500,15 +510,6 @@ def canopy():
             cyl("Iron", c, c + d * 0.043, 0.067, 20, 0.073, 0.002)
             cyl("Steel", c + d * 0.043, c + d * 0.054, 0.073, 20, 0.073, 0.002)
             cyl("Black", c + d * 0.054, c + d * 0.058, 0.06, 20)
-        # Side docking strip.
-        d = V((side * 0.987, 0.158, 0)).normalized()
-        u = V((side * 0.158, -0.987, 0)).normalized()
-        p = V((side * 1.876, 4.56, 0.79))
-        plate("Bone", p, 0.60, 0.344, 0.052, -0.086, 0.04, (u, Z, d))
-        plate("Alloy", p, 0.483, 0.213, 0.032, 0.036, 0.051, (u, Z, d))
-        plate("Dark", p, 0.463, 0.189, 0.026, 0.051, 0.058, (u, Z, d))
-        for j in range(8):
-            box("Iron", p + d * 0.062 + u * (-0.176 + 0.051 * j), (0.024, 0.157, 0.018), 0.005, (u, Z, d))
         for idx in (1, 3, 5, 7, 8):
             screw(stations[idx][6].lerp(stations[idx][7], 0.39), V((side, 0.22, 0)).normalized(), 0.018)
         for idx in [1, 2, 3, 4]:
@@ -536,114 +537,242 @@ DRIVE_PIVOT = V((0, -7.50, 1.135))
 DRIVE_EXIT = 8.285
 
 
-def drive():
-    # Fixed pressure bulkhead and twin cheeks carry a single transverse shaft.
-    # The rotating drum clears the aft face even at full downward deflection.
-    axis = (X, Z, Y)
-    deck = (0, 0, 1.11)
-    plate("Iron", deck, 3.661, 2.918, 0.606, -6.254, -6.351, axis, 0.032)
-    plate("Dark", deck, 3.587, 2.859, 0.582, -6.34, -6.388, axis, 0.019)
-    plate("Black", deck, 2.494, 2.118, 0.471, -6.381, -6.414, axis, 0.012)
-    for sign in (-1, 1):
-        # Swept members taper towards the gearbox bearings.
-        web = [
-            (-6.245, 0.068),
-            (-6.561, 0.102),
-            (-7.681, 0.583),
-            (-7.940, 0.833),
-            (-8.011, 1.08),
-            (-7.973, 1.381),
-            (-7.761, 1.655),
-            (-6.497, 2.181),
-            (-6.236, 2.228),
+def fairing(mat, s, sections, radius=0.012):
+    """A chine at each shoulder and a flat gasket land along the crown."""
+    loops = []
+    for y, a, b, lo, hi in sections:
+        profile = [
+            (0, 0.26),
+            (0.03, 0.10),
+            (0.105, 0),
+            (0.79, 0),
+            (0.94, 0.078),
+            (1, 0.24),
+            (1, 0.63),
+            (0.952, 0.804),
+            (0.804, 0.963),
+            (0.67, 1),
+            (0.167, 1),
+            (0.064, 0.90),
+            (0, 0.67),
         ]
-        loft("Iron", [[(sign * x, y, z) for y, z in web] for x in (1.227, 1.579)], bevel=0.046)
-        inset = [(y, 0.97 * (z - 1.135) + 1.135) for y, z in web]
-        loft("Dark", [[(sign * x, y, z) for y, z in inset] for x in (1.572, 1.609)], bevel=0.012)
-        for j in range(7):
-            y = -6.49 - 0.067 * j
-            z = 0.505 + 0.039 * j
-            block("Alloy", 1.605 * sign, 1.635 * sign, y - 0.020, y + 0.020, z, 2.27 - z, 0.006)
-        for a, b, r, mat in [
-            (1.205, 1.251, 0.324, "Black"),
-            (1.600, 1.647, 0.522, "Iron"),
-            (1.638, 1.678, 0.488, "Black"),
-            (1.673, 1.701, 0.447, "Alloy"),
-            (1.698, 1.72, 0.422, "Dark"),
-            (1.716, 1.756, 0.233, "Iron"),
-            (1.750, 1.766, 0.164, "Black"),
-            (1.764, 1.781, 0.125, "Alloy"),
-        ]:
-            cyl(mat, DRIVE_PIVOT + sign * X * a, DRIVE_PIVOT + sign * X * b, r, 36, bev=0.006)
-        for i in range(12):
-            a = tau * i / 12
-            n = Y * cos(a) + Z * sin(a)
-            screw(DRIVE_PIVOT + sign * X * 1.72 + n * 0.38, sign * X, 0.019)
-        for z in [0.163, 2.05]:
-            for x in (0.318, 0.685, 0.996):
-                screw((sign * x, -6.388, z), -Y, 0.023)
+        loops.append([V((s * (a + u * (b - a)), y, lo + v * (hi - lo))) for u, v in profile])
+    loft(mat, loops, bevel=radius)
 
+
+def gimbal(s, x):
+    # Each chamber and bell pivots in its own fork. A stainless hollow
+    # trunnion passes through the two relieved socket faces, concentric with X.
+    center = DRIVE_PIVOT + X * x * s
     select("VectorDrive")
-    # Armoured cylindrical backing shroud, cut flat at the nozzle manifold.
-    outline = [(sin(t) * 0.976, cos(t) * 0.976) for t in [-0.324 + j * (pi + 0.648) / 40 for j in range(41)]]
-    loft(
-        "Iron",
+
+    def parallel(a):
+        return [
+            center + 0.474 * V((sin(a), cos(a) * cos(t * tau / 40), cos(a) * sin(t * tau / 40)))
+            for t in range(40)
+        ]
+
+    loops = [parallel(a * 1.24 / 13) for a in range(-13, 14)]
+    for sign, at in [(1, len(loops)), (-1, 0)]:
+        loops.insert(
+            at,
+            [
+                center + X * sign * 0.4485 + 0.103 * (Y * cos(t * tau / 40) + Z * sin(t * tau / 40))
+                for t in range(40)
+            ],
+        )
+    loft("Iron", loops, False, smooth=True)
+    for sign in (-1, 1):
+        direction = sign * X
+        sleeve("Steel", center + direction * 0.447, center + direction * 0.482, 0.149, 0.103)
+        sleeve("Dark", center + direction * 0.469, center + direction * 0.482, 0.169, 0.133)
+        for pos, radius in ((0.288, 0.377), (0.321, 0.349)):
+            sleeve(
+                "Dark",
+                center + direction * (pos - 0.008),
+                center + direction * (pos + 0.008),
+                radius + 0.009,
+                radius - 0.009,
+            )
+        select("Hull")
+        cyl("Steel", center + direction * 0.413, center + direction * 0.548, 0.094, 28)
+        cyl("Black", center + direction * 0.487, center + direction * 0.532, 0.181, 32, bev=0.003)
+        cyl("Alloy", center + direction * 0.504, center + direction * 0.552, 0.237, 36, bev=0.004)
+        select("VectorDrive")
+    nozzle(V((s * x, 0, DRIVE_PIVOT.z)))
+    select("Hull")
+
+
+def engine_mount(s):
+    # Service hatches follow the rake of the nacelle beside the airlock.
+    n = V((s * 0.365, 0.931, 0)).normalized()
+    u = V((-s * 0.931, 0.365, 0)).normalized()
+    panel = V((s * 2.634, -4.511, 1.43))
+    basis = (u, Z, n)
+    for mat, w, h, r, a, b in [
+        ("Alloy", 0.716, 0.823, 0.097, -0.066, 0.018),
+        ("Dark", 0.672, 0.789, 0.068, 0.014, 0.031),
+        ("Bone", 0.629, 0.726, 0.056, 0.028, 0.038),
+        ("Ivory", 0.596, 0.697, 0.046, 0.037, 0.043),
+    ]:
+        plate(mat, panel, w, h, r, a, b, basis, 0.004)
+    for sign in (-1, 1):
+        for height in (-0.277, 0.277):
+            screw(panel + n * 0.043 + u * sign * 0.249 + Z * height, n, 0.013)
+        offset = u * 0.205 * sign
+        box("Alloy", panel + offset + n * 0.049 - Z * 0.019, (0.025, 0.079, 0.012), 0.003, basis)
+    plate("Iron", panel + Z * 0.113, 0.372, 0.109, 0.021, 0.042, 0.051, basis)
+    plate("Black", panel + Z * 0.113, 0.328, 0.068, 0.013, 0.051, 0.056, basis)
+    stencil("COOLANT", panel + Z * 0.112 + n * 0.057, u * s, Z, 0.051, "Ivory")
+    for k in range(3):
+        box("Iron", panel + n * 0.048 - Z * (0.059 + k * 0.042), (0.284, 0.017, 0.011), 0.003, basis)
+    for sign in (-1, 1):
+        p = panel + u * 0.415 * sign
+        strut("Iron", p - Z * 0.59 - n * 0.016, p + Z * 0.416 - n * 0.005, 0.029, 0.041, 0.004)
+    plate("Dark", panel - Z * 0.851, 0.567, 0.200, 0.033, -0.182, 0.032, basis)
+    for z in [0.801, 0.851, 0.901]:
+        box("Orange", panel - Z * z - n * 0.045, (0.471, 0.024, 0.181), 0.003, basis)
+    for j in range(2):
+        plate("Iron", (0, -5.18, 0.843 + j * 0.969), 0.368, 0.049, 0.018, s * 3.288, s * 3.343)
+        for k in [-1, 1]:
+            screw((3.344 * s, -5.18 + k * 0.134, 0.843 + j * 0.969), s * X, 0.012)
+    # The box spar passes from the pressure vessel to the two stationary
+    # cheeks. Only the exhaust necks and their ball joints are articulated.
+    core = [
+        (-4.362, 1.946, 2.091, 0.394, 1.627),
+        (-4.451, 1.946, 2.287, 0.256, 1.825),
+        (-4.685, 1.946, 2.927, 0.014, 1.997),
+        (-4.943, 1.946, 3.314, -0.041, 2.045),
+        (-5.437, 1.927, 3.33, -0.131, 2.132),
+        (-5.922, 0.849, 3.540, -0.154, 2.14),
+        (-6.303, 0.79, 3.607, -0.042, 2.058),
+        (-6.620, 0.83, 3.612, 0.189, 2.028),
+        (-6.842, 0.885, 3.615, 0.435, 1.969),
+        (-6.941, 0.985, 3.612, 0.692, 1.969),
+    ]
+    fairing("Iron", s, [(y, a, max(a + 0.012, b - 0.128), lo, hi - 0.222) for y, a, b, lo, hi in core], 0.011)
+    # Sloping heat-resistant armour flows back into the individual nozzle forks.
+    lower = [(y, a, b - 0.028, lo - 0.025, lo + 0.407 * (hi - lo)) for y, a, b, lo, hi in core]
+    fairing("Dark", s, lower)
+    outer = [
+        (-4.351, 1.961, 2.096, 0.901, 1.887),
+        (-4.46, 1.947, 2.424, 0.789, 2.111),
+        (-4.75, 1.938, 3.113, 0.680, 2.085),
+        (-4.969, 1.926, 3.333, 0.608, 2.094),
+        (-5.405, 1.926, 3.346, 0.541, 2.011),
+        (-5.601, 1.913, 3.471, 0.562, 2.012),
+    ]
+    fairing("Ivory", s, outer)
+    fairing(
+        "Bone",
+        s,
         [
-            [DRIVE_PIVOT + V((x, y * r, z * r)) for y, z in outline]
-            for x, r in [(-1.163, 0.926), (-1.091, 1), (1.091, 1), (1.163, 0.926)]
+            (-5.608, 1.912, 3.476, 0.565, 2.015),
+            (-5.973, 1.87, 3.62, 0.592, 2.054),
+            (-6.297, 1.844, 3.668, 0.724, 2.229),
         ],
     )
-    for sign in (-1, 1):
-        cyl("Steel", DRIVE_PIVOT + sign * X * 1.153, DRIVE_PIVOT + sign * X * 1.201, 0.313, 40, bev=0.009)
-        for j in range(7):
-            x = sign * (0.142 + j * 0.142)
-            pipe("Dark", [DRIVE_PIVOT + V((x, y, z)) for y, z in outline], 0.012, 8)
-        for i in range(10):
-            a = 0.017 + pi * i / 9
-            n = Y * sin(a) + Z * cos(a)
-            screw(DRIVE_PIVOT + X * sign * 1.076 + n * 0.976, n, 0.016)
-    plate("Dark", (0, 0, 1.135), 2.318, 1.963, 0.416, -7.751, -7.842, axis, 0.019)
-    for mat, profile in [
-        (
-            "Iron",
-            [
-                (-7.750, 0.068),
-                (-7.796, 0.106),
-                (-7.970, 0.099),
-                (-8.207, 0.069),
-                (-8.232, 0.035),
-                (-8.232, 0),
-                (-7.746, 0),
-            ],
-        ),
-        (
-            "Black",
-            [
-                (-8.156, 0.069),
-                (-8.165, 0.084),
-                (-8.226, 0.079),
-                (-8.259, 0.042),
-                (-8.259, -0.012),
-                (-8.216, -0.021),
-                (-8.160, 0.001),
-            ],
-        ),
-        ("Alloy", [(-7.848, 0.087), (-7.859, 0.111), (-7.897, 0.111), (-7.905, 0.082)]),
+    fairing(
+        "Orange",
+        s,
+        [
+            (-6.304, 1.8, 3.677, 0.739, 2.229),
+            (-6.597, 1.227, 3.698, 0.837, 2.148),
+            (-6.66, 1.211, 3.702, 0.893, 2.133),
+        ],
+    )
+    # Dorsal cooling shroud flows over both bells, entirely outside
+    # the swept envelope. The rear edge is stepped for exhaust heat.
+    roof = [
+        (-4.324, 1.311, 1.982, 2.132, 2.43),
+        (-4.593, 1.147, 2.378, 2.121, 2.561),
+        (-5.183, 0.984, 2.98, 2.111, 2.58),
+        (-5.82, 0.745, 3.345, 1.758, 2.54),
+        (-6.61, 0.803, 3.566, 1.678, 2.376),
+        (-7.224, 1.070, 3.615, 1.673, 2.223),
+        (-7.899, 1.235, 3.561, 1.692, 1.986),
+        (-8.024, 1.491, 3.436, 1.724, 1.856),
+    ]
+    fairing("Dark", s, [(y, a - 0.018, b + 0.017, lo - 0.012, lo + 0.141) for y, a, b, lo, hi in roof])
+    # Structural web and machined bearing caps bracket each pair of engines.
+    web = [
+        (-6.548, 0.431),
+        (-7.426, 0.731),
+        (-7.668, 0.785),
+        (-7.854, 0.999),
+        (-7.884, 1.218),
+        (-7.856, 1.403),
+        (-7.704, 1.732),
+        (-7.435, 1.931),
+        (-6.627, 2.084),
+    ]
+    for a, b in [(0.893, 1.322), (2.376, 2.484), (3.538, 3.708)]:
+        loft("Iron", [[(x * s, y, z) for y, z in web] for x in (a, b)], bevel=0.024)
+    for x in (1.86, 3.0):
+        gimbal(s, x)
+    for x, width in [(3.715, 0.37), (0.907, 0.31)]:
+        axis = X * s * (1 if x > 2 else -1)
+        pivot = DRIVE_PIVOT + X * s * x
+        for mat, a, b, r in [
+            ("Black", -0.053, 0.013, 1),
+            ("Alloy", 0.012, 0.026, 0.94),
+            ("Ivory", 0.022, 0.039, 0.839),
+            ("Iron", 0.035, 0.048, 0.579),
+            ("Dark", 0.047, 0.062, 0.453),
+            ("Steel", 0.061, 0.072, 0.267),
+        ]:
+            cyl(mat, pivot + axis * a, pivot + axis * b, r * width, 48, bev=0.005)
+        for i in range(12):
+            u = tau * i / 12
+            screw(pivot + axis * 0.039 + (Z * sin(u) + Y * cos(u)) * width * 0.714, axis, 0.013)
+    # Cooling manifolds and pressure relief doors on the protected side.
+    axis = X * s
+    for y, w, z in [(-5.982, 0.498, 1.502), (-6.472, 0.267, 1.458)]:
+        x = 3.673 if y > -6.2 else 3.707
+        plate("Iron", (0, y, z), w, 0.597, 0.065, s * (x - 0.145), s * x, bev=0.008)
+        plate("Black", (0, y, z), w - 0.04, 0.55, 0.044, s * x, s * (x + 0.008))
+        for i in range(8):
+            box("Alloy", (s * (x + 0.014), y, z + 0.207 - i * 0.059), (0.026, w - 0.09, 0.024), 0.006)
+    for j in range(4):
+        a = -6.173 - j * 0.133
+        block("Black", s * 3.552, s * 3.64, a - 0.03, a + 0.035, 0.465, 0.817, 0.008)
+    plate("Dark", (0, -5.1825, 1.425), 0.411, 0.246, 0.073, s * 3.305, s * 3.376)
+    for delta in (-0.0875, 0.0875):
+        jet(V((s * 3.395, -5.1825 + delta, 1.425)), s * X, 0.054)
+
+
+def drive():
+    # Closing pressure bulkhead behind the airlock cassette. A narrowing
+    # central boat tail leaves a thermal break between the two power units.
+    axis = (X, Z, Y)
+    rings = [
+        (-6.272, 3.656, 2.952, 1.11, 0.629),
+        (-6.40, 3.543, 2.870, 1.118, 0.667),
+        (-6.613, 3.077, 2.693, 1.175, 0.717),
+        (-6.917, 2.340, 2.436, 1.25, 0.634),
+        (-7.167, 1.867, 2.064, 1.286, 0.472),
+        (-7.336, 1.424, 1.638, 1.34, 0.348),
+        (-7.389, 1.326, 1.515, 1.34, 0.321),
+    ]
+    loft("Dark", [[(x, y, z + h) for x, z in rr(w, d, r)] for y, w, d, h, r in rings], bevel=0.012)
+    for mat, w, d, r, a, b in [
+        ("Bone", 1.331, 1.519, 0.321, -7.349, -7.412),
+        ("Iron", 1.265, 1.452, 0.292, -7.410, -7.435),
+        ("Black", 1.179, 1.358, 0.262, -7.434, -7.447),
     ]:
-        rim(mat, (0, 0, 1.135), 2.128, 1.82, 0.434, profile, axis)
-    for sign in (-1, 1):
-        for h in (0.685, 1.585):
-            nozzle(V((0.54 * sign, 0, h)))
-    select("Hull")
-    # Low-thrust bipropellant jet pairs. These exit positions are shared with the flight effects.
-    for side in (-1, 1):
-        for y in (-5.1825, 3.5325):
-            plate("Dark", (0, y, 1.425), 0.402, 0.205, 0.086, 1.994 * side, 2.037 * side)
-            for delta in [-0.0875, 0.0875]:
-                jet(V((side * 2.065, y + delta, 1.425)), X * side, 0.054)
-        plate("Iron", (side * 0.594, 5.0625, 0), 0.263, 0.443, 0.089, -0.065, -0.229, (X, Y, Z))
+        plate(mat, (0, 0, 1.341), w, d, r, a, b, axis, 0.01)
+    for s in (-1, 1):
+        engine_mount(s)
+        for j in range(12):
+            z = 0.883 + j * 0.080
+            box("Iron", (s * 0.269, -7.467, z), (0.461, 0.044, 0.047), 0.009)
+        lens(V((s * 0.287, -7.448, 1.868)), -Y, 0.051)
+        plate("Dark", (0, 3.5325, 1.425), 0.402, 0.205, 0.086, 1.994 * s, 2.037 * s)
+        for delta in (-0.0875, 0.0875):
+            jet(V((s * 2.065, 3.5325 + delta, 1.425)), X * s, 0.054)
+        plate("Iron", (s * 0.594, 5.0625, 0), 0.263, 0.443, 0.089, -0.065, -0.229, (X, Y, Z))
         for y in (4.975, 5.150):
-            jet(V((side * 0.594, y, -0.26)), -Z, 0.064)
+            jet(V((s * 0.594, y, -0.26)), -Z, 0.064)
 
 
 def jet(p, n, r):
@@ -939,7 +1068,14 @@ def boarding_steps():
         block("Orange", x + 0.268, x + 0.30, -3.872, -2.768, z, z + 0.005, 0.002)
         for j in range(5):
             block(
-                "Iron", x + 0.037 + j * 0.042, x + 0.055 + j * 0.042, -3.82, -2.82, z + 0.006, z + 0.011, 0.002
+                "Iron",
+                x + 0.037 + j * 0.042,
+                x + 0.055 + j * 0.042,
+                -3.82,
+                -2.82,
+                z + 0.006,
+                z + 0.011,
+                0.002,
             )
     for s in (-1, 1):
         y = -3.32 + s * 0.588
@@ -978,8 +1114,7 @@ def sleeve(material, a, b, radius, bore):
     )
 
 
-# The flat pressure shoes double as the gear well covers. Both ends of the
-# telescopic links have ball joints so the two shoes can swing in independently.
+# The pressure pads articulate on ball joints at the ends of the telescoping links.
 GEAR_STATIONS = ((-1, -4.5), (1, 1.58))
 
 
@@ -995,87 +1130,108 @@ def ball_joint(p, r):
     loft(
         "Iron",
         [
-            [p + r * (X * sin(a) + (Y * cos(i * tau / 24) + Z * sin(i * tau / 24)) * cos(a)) for i in range(24)]
+            [
+                p + r * (X * sin(a) + (Y * cos(i * tau / 24) + Z * sin(i * tau / 24)) * cos(a))
+                for i in range(24)
+            ]
             for a in [j * pi / 16 for j in range(-7, 8)]
         ],
         smooth=True,
     )
 
 
-def pressure_shoe(ankle, side, end):
-    # The bevel fits just inside the rim of the bay in the stowed pose.
-    up = X * side
-    aft = Y * end
+def pressure_ball(p):
+    # A shallow spherical housing cups the gimballed ankle. The replaceable
+    # lower shoe has a small flat land so it can exert pressure on rock.
+    def sector(r, h, a):
+        return p + X * (cos(a) * r) + Y * (sin(a) * r) + Z * h
 
-    def point(u, v, depth):
-        return ankle + up * u + aft * v - Z * depth
+    def rings(mat, profile):
+        loft(mat, [[sector(r, h, i * tau / 48) for i in range(48)] for r, h in profile], False, smooth=True)
 
-    def layer(material, outline, depths, edge):
-        loft(
-            material,
-            [[point(u * scale, v * scale, depth) for u, v in outline] for scale, depth in depths],
-            bevel=edge,
-        )
+    rings(
+        "Iron",
+        [
+            (0.076, -0.058),
+            (0.102, -0.054),
+            (0.194, -0.070),
+            (0.220, -0.088),
+            (0.216, -0.112),
+            (0.064, -0.112),
+        ],
+    )
+    rings("Alloy", [(0.087, -0.069), (0.109, -0.051), (0.151, -0.057), (0.162, -0.069), (0.155, -0.086)])
+    rings(
+        "Dark",
+        [
+            (0.098, -0.088),
+            (0.192, -0.072),
+            (0.229, -0.077),
+            (0.250, -0.098),
+            (0.245, -0.122),
+            (0.228, -0.158),
+            (0.205, -0.185),
+            (0.170, -0.212),
+            (0.144, -0.219),
+            (0.091, -0.219),
+        ],
+    )
+    rings("Steel", [(0.240, -0.110), (0.248, -0.110), (0.242, -0.131), (0.228, -0.150), (0.226, -0.148)])
+    rings("Orange", [(0.233, -0.076), (0.246, -0.087), (0.251, -0.096), (0.250, -0.102), (0.231, -0.098)])
+    cyl("Iron", p - Z * 0.209, p - Z * 0.226, 0.150, 40, 0.138, 0.004)
+    cyl("Dark", p - Z * 0.218, p - Z * 0.235, 0.060, 32, bev=0.002)
+    for j in range(12):
+        a = j * tau / 12
+        # Curved steel heel plates and relieved rubber tread blocks.
+        for mat, profile in [
+            (
+                "Alloy" if j % 3 else "Iron",
+                [
+                    (0.235, -0.149),
+                    (0.224, -0.169),
+                    (0.205, -0.190),
+                    (0.180, -0.208),
+                    (0.150, -0.220),
+                    (0.147, -0.212),
+                    (0.222, -0.146),
+                ],
+            ),
+            ("Dark", [(0.139, -0.222), (0.144, -0.230), (0.137, -0.235), (0.071, -0.235), (0.071, -0.222)]),
+        ]:
+            loft(mat, [[sector(r, h, a + i * 0.073) for r, h in profile] for i in range(-3, 4)], bevel=0.001)
+        screw(sector(0.19, -0.070, a), Z, 0.009)
+    for sign in (-1, 1):
+        for mat, r, a, b in [
+            ("Dark", 0.086, 0.091, 0.139),
+            ("Alloy", 0.074, 0.132, 0.156),
+            ("Iron", 0.062, 0.155, 0.170),
+            ("Black", 0.05, 0.167, 0.177),
+            ("Steel", 0.027, 0.176, 0.182),
+        ]:
+            cyl(mat, p + X * sign * a, p + X * sign * b, r, 24, bev=0.002)
 
-    outline = [
-        (-0.41, -0.72),
-        (-0.325, -0.84),
-        (0.33, -0.84),
-        (0.41, -0.72),
-        (0.41, 0.52),
-        (0.19, 0.84),
-        (-0.28, 0.84),
-        (-0.41, 0.571),
-    ]
-    layer("Dark", outline, [(0.82, 0.11), (0.98, 0.139), (1, 0.176), (0.99, 0.200)], 0.005)
-    layer("Alloy", outline, [(0.992, 0.183), (0.995, 0.197), (0.977, 0.206)], 0.002)
-    layer("Iron", outline, [(0.963, 0.203), (0.958, 0.218)], 0.002)
-    # Raised lugs stop at ankle minus 235 mm. Trailing grooves shed water.
-    for u0, u1 in [(-0.329, -0.055), (0.055, 0.329)]:
-        for j in range(5):
-            v = -0.712 + j * 0.281
-            top = v + 0.250
-            u2 = 0.195 if j == 4 and u1 > 0 else u1
-            u3 = -0.251 if j == 4 and u0 < -0.1 else u0
-            lug = [
-                (u0, v + 0.022),
-                (u0 + 0.022, v),
-                (u1 - 0.026, v),
-                (u1, v + 0.028),
-                (u2, top - 0.019),
-                (u2 - 0.026, top),
-                (u3 + 0.019, top),
-                (u3, top - 0.024),
+
+def bay_lips(s, y):
+    select("Hull")
+    # Partially close the rectangular equipment recess around the ball and
+    # leave slots for the diagonally folding suspension cylinders.
+    for t in (-1, 1):
+        for outer, inner, tip in [(0.414, 0.578, 0.527), (1.289, 1.171, 1.206)]:
+            points = [
+                (outer, 0.004),
+                (tip, 0.004),
+                (tip, 0.121),
+                (inner, 0.327),
+                (inner, 0.866),
+                (outer, 0.866),
             ]
-            layer("Dark", lug, [(1, 0.217), (1, 0.235)], 0.003)
-    spine = [(-0.037, -0.713), (0.037, -0.713), (0.037, 0.668), (0.004, 0.716), (-0.037, 0.716)]
-    layer("Alloy", spine, [(1, 0.218), (1, 0.225)], 0.002)
-    for v in (-0.621, -0.338, -0.057, 0.224, 0.505):
-        screw(point(0, v, 0.225), -Z, 0.013)
-    for u in (-0.304, 0.305):
-        layer(
-            "Orange",
-            [(u - 0.04, -0.756), (u + 0.04, -0.756), (u + 0.04, -0.723), (u - 0.04, -0.723)],
-            [(1, 0.218), (1, 0.220)],
-            0.0005,
-        )
-    # A fabricated saddle and gussets carry the load into the two ankle pins.
-    layer("Iron", outline, [(0.38, 0.065), (0.82, 0.126)], 0.007)
-    for side_sign in (-1, 1):
-        for end_sign in (-1, 1):
-            p = point(0.115 * side_sign, 0.098 * end_sign, 0.068)
-            q = point(0.252 * side_sign, 0.604 * end_sign, 0.129)
-            strut("Alloy", p, q, 0.063, 0.061, 0.009)
-            box("Alloy", point(0.242 * side_sign, 0.55 * end_sign, 0.094), (0.085, 0.108, 0.046), 0.008)
-            screw(point(0.242 * side_sign, 0.55 * end_sign, 0.071), Z, 0.019)
-        strut(
-            "Dark",
-            point(0.299 * side_sign, -0.579, 0.116),
-            point(0.299 * side_sign, 0.46, 0.116),
-            0.069,
-            0.044,
-            0.008,
-        )
+            loft(
+                "Dark", [[(x * s, y + dy * t, z) for x, dy in points] for z in (-0.445, -0.476)], bevel=0.004
+            )
+            for i in (0.41, 0.76):
+                screw((s * (outer + inner) / 2, y + t * i, -0.476), -Z, 0.012)
+            for a, b in itertools.pairwise(points[1:-1]):
+                pipe("Alloy", [V((s * x, y + t * dy, -0.477)) for x, dy in (a, b)], 0.006)
 
 
 def gear_bays():
@@ -1111,6 +1267,7 @@ def landing_gear():
     gear_bays()
     for s in (-1, 1):
         for t, c in GEAR_STATIONS:
+            bay_lips(s, c)
             prefix, a, b, h = gear_points(s, t, c)
             for anchor, barrel, rod in [(a, "Upper", "Piston"), (h, "Brace", "Rod")]:
                 axis = (b - anchor).normalized()
@@ -1148,8 +1305,276 @@ def landing_gear():
             cyl("Dark", b - X * 0.124, b + X * 0.124, 0.107, 24, bev=0.011)
             cyl("Steel", b - X * 0.151, b + X * 0.151, 0.078, 20, bev=0.004)
             cyl("Iron", b - X * 0.174, b + X * 0.174, 0.047, 6)
-            pressure_shoe(b, s, t)
+            pressure_ball(b)
     select("Hull")
+
+
+def chine(s):
+    # A continuous lifting surface descends away from the observation port.
+    # Its swept root stays below the canopy sill and clears the boarding rail.
+    #    station, root beam, tip, root face, tip face, rib depth, tip depth
+    ribs = [
+        (-2.423, 1.947, 2.197, 0.472, 0.151, 0.427, 0.186),
+        (-2.267, 1.931, 2.876, 0.537, 0.200, 0.497, 0.209),
+        (-2.047, 1.891, 3.186, 0.548, 0.195, 0.568, 0.223),
+        (-1.583, 1.864, 3.312, 0.578, 0.224, 0.677, 0.257),
+        (-0.351, 1.817, 3.266, 0.573, 0.232, 0.770, 0.328),
+        (0.396, 1.781, 3.171, 0.691, 0.263, 0.843, 0.371),
+        (1.432, 1.768, 3.015, 1.001, 0.364, 1.173, 0.465),
+        (2.514, 1.783, 2.795, 1.134, 0.489, 1.215, 0.499),
+        (3.516, 1.807, 2.471, 1.107, 0.582, 1.046, 0.421),
+        (4.263, 1.774, 2.222, 1.019, 0.659, 0.852, 0.348),
+        (4.918, 1.657, 2.037, 0.967, 0.733, 0.473, 0.291),
+        (5.396, 1.564, 1.831, 0.864, 0.762, 0.264, 0.227),
+        (5.947, 1.416, 1.581, 0.831, 0.747, 0.209, 0.157),
+        (6.329, 1.163, 1.312, 0.761, 0.708, 0.147, 0.088),
+    ]
+
+    def point(rib, u, level, extra=0):
+        y, x, b, h, t, d, k = rib
+        width = b - x
+        # The upper and lower skins share every longitudinal edge.
+        return V((s * (x + u * width), y, h + (t - h) * u - (d + (k - d) * u) * level + extra))
+
+    thermal = [
+        (0.0, 0.22),
+        (0.57, 0.21),
+        (0.887, 0.27),
+        (0.982, 0.35),
+        (1, 0.48),
+        (0.992, 0.72),
+        (0.947, 0.91),
+        (0.819, 1),
+        (0.30, 1),
+        (0.098, 0.843),
+        (0.0, 0.712),
+    ]
+    loft("Dark", [[point(r, u, v) for u, v in thermal] for r in ribs], bevel=0.018)
+    # The leading ceramic lip has its own saddle and a replaceable lower keel.
+    for i, (r0, r1) in enumerate(itertools.pairwise(ribs)):
+        gap = 0.004 / (r1[0] - r0[0])
+
+        def inset(r, b, gap=gap):
+            return [a + (v - a) * gap for a, v in zip(r, b)]
+
+        panel = (inset(r0, r1), inset(r1, r0))
+        for j, (u, v) in enumerate(((0.0, 0.573), (0.584, 0.825), (0.842, 1))):
+            mat = "Ivory"
+            if (i in (0, 4, 7, 10) and j == 0) or (i in (2, 7) and j == 1):
+                mat = "Bone"
+            if j == 2:
+                mat = "Alloy"
+            if (i in (1, 2) and j == 2) or (i == 4 and j <= 1) or (i == 5 and j == 0):
+                mat = "Orange"
+            if j < 2:
+                section = [(u, 0.332), (u, 0.052), (u + 0.015, 0.0), (v - 0.015, 0.0), (v, 0.04), (v, 0.32)]
+            else:
+                section = [
+                    (u, 0.384),
+                    (u, 0.09),
+                    (0.865, 0.043),
+                    (0.934, 0.048),
+                    (0.976, 0.133),
+                    (1, 0.253),
+                    (1, 0.437),
+                ]
+            loft(mat, [[point(r, a, b) for a, b in section] for r in panel], bevel=0.0028)
+        if i <= 8:
+            for u in (0.611, 0.808):
+                p = point(panel[0], u, 0, 0.006).lerp(point(panel[1], u, 0, 0.006), 0.17)
+                normal = (point(panel[0], 1, 0) - point(panel[0], 0, 0)).cross(Y * s).normalized()
+                screw(p, normal, 0.012)
+        if i in (3, 6):
+            for j in range(9):
+                f = 0.16 + 0.078 * j
+                r = [a + (b - a) * f for a, b in zip(r0, r1)]
+                a, b = point(r, 0.604, 0), point(r, 0.806, 0)
+                strut("Iron", a, b, 0.043, 0.02, 0.003)
+                strut("Black", a.lerp(b, 0.05) + Z * 0.007, b.lerp(a, 0.05) + Z * 0.007, 0.034, 0.011, 0.003)
+        # Dark line between tip and upper spars.
+        pipe("Black", [point(r, 0.834, 0.09) for r in panel], 0.007)
+    # Armoured wingtip skates with separate inspection and position lights.
+    p = V((s * 3.30, -1.48, 0.115))
+    n = V((s, 0.038, 0)).normalized()
+    axis = (V((-0.038, s, 0)).normalized(), Z, n)
+    for mat, w, h, r, a, b in [
+        ("Dark", 1.044, 0.138, 0.055, -0.147, 0.019),
+        ("Steel", 0.773, 0.090, 0.035, 0.018, 0.025),
+        ("Black", 0.711, 0.074, 0.027, 0.023, 0.032),
+        ("Light", 0.350, 0.022, 0.009, 0.032, 0.036),
+    ]:
+        plate(mat, p + Y * 0.268, w, h, r, a, b, axis)
+    for j in range(4):
+        x = 2.283 + j * 0.103
+        strut("Iron", (s * x, -2.292, 0.077), (s * (x + 0.106), -2.366, 0.026), 0.047, 0.117, 0.004)
+    # Caps above the side tanks tie the upper pressure hull to the strakes.
+    fin = [
+        (2.743, 2.006),
+        (2.71, 1.495),
+        (2.585, 0.769),
+        (2.491, 0.523),
+        (1.725, 0.461),
+        (1.627, 0.669),
+        (1.601, 1.341),
+        (1.709, 1.916),
+        (1.883, 2.112),
+        (2.482, 2.146),
+    ]
+    loft("Dark", [[(s * x, y, z) for y, z in fin] for x in (1.988, 2.086)], bevel=0.026)
+    for x, mat in [(2.126, "Bone"), (2.151, "Ivory")]:
+        outline = [
+            (2.31 + (y - 2.31) * (0.96 if mat == "Bone" else 0.926), 1.34 + (z - 1.34) * 0.935)
+            for y, z in fin
+        ]
+        loft(mat, [[(s * p, y, z) for y, z in outline] for p in (x - 0.052, x)], bevel=0.014)
+    p = V((2.15 * s, 2.156, 1.648))
+    plate("Iron", p, 0.624, 0.372, 0.081, -0.02, 0.028, (Y, Z, s * X), 0.006)
+    plate("Black", p, 0.556, 0.325, 0.062, 0.028, 0.036, (Y, Z, s * X), 0.003)
+    for j in range(-1, 2):
+        c = p + Y * j * 0.16
+        cyl("Alloy", c + X * s * 0.033, c + X * s * 0.060, 0.072, 16)
+        cyl("Dark", c + X * s * 0.060, c + X * s * 0.069, 0.057, 16)
+        cyl("Orange" if j == 0 else "Steel", c + X * s * 0.065, c + X * s * 0.079, 0.037, 8)
+    for y in [1.838, 2.527]:
+        for z in [1.199, 1.876]:
+            screw((s * 2.151, y, z), s * X, 0.017)
+    stencil("S E R V I C E", (2.153 * s, 2.153, 1.336), Y * s, Z, 0.059, "Iron")
+
+
+def crown(s):
+    # Compound shoulders sweep aft, separated by a sunken spine which
+    # carries the antenna and two banks of replaceable cooler cassettes.
+    # Station, inner and outer edges, high and low edge height.
+    stations = [
+        (4.031, 0.154, 1.342, 2.716, 2.484),
+        (3.616, 0.155, 1.712, 2.781, 2.406),
+        (2.439, 0.208, 1.857, 2.862, 2.374),
+        (0.669, 0.249, 1.982, 3.016, 2.259),
+        (-0.866, 0.321, 2.098, 3.067, 2.231),
+        (-1.997, 0.59, 2.139, 3.063, 2.221),
+        (-3.339, 0.644, 2.166, 2.982, 2.274),
+        (-4.301, 0.522, 2.214, 2.923, 2.189),
+        (-4.755, 0.416, 2.844, 2.932, 2.196),
+        (-5.734, 0.234, 3.481, 2.923, 2.051),
+        (-6.516, 0.078, 3.624, 2.726, 2.078),
+        (-7.184, 0.192, 3.671, 2.490, 2.062),
+        (-8.057, 1.343, 3.491, 2.051, 1.918),
+    ]
+
+    def pt(r, u, delta=0):
+        y, a, b, h, edge = r
+        x = a + (b - a) * u
+        height = h + (edge - h) * u**3.20
+        if y >= -5.432:
+            radial = max(0, min(1, (x - 1.345) / 0.664))
+            height = max(height, 2.204 + 0.521 * (1 - radial**2) ** 0.5)
+        return V((s * x, y, height + delta))
+
+    def strip(mat, data, u, v, depth, offset):
+        us = [u + (v - u) * i / 6 for i in range(7)]
+        loops = []
+        for r in data:
+            path = [pt(r, k, offset) for k in us] + [pt(r, k, offset - depth) for k in reversed(us)]
+            loops.append(path)
+        loft(mat, loops, bevel=0.005)
+
+    strip("Dark", stations, 0, 1, 0.099, -0.019)
+    loft(
+        "Iron",
+        [
+            [pt(r, u, -0.043) for u in (0, 0.38, 0.72, 1)]
+            + [
+                V(
+                    (
+                        s * (r[1] + (r[2] - r[1]) * u),
+                        r[0],
+                        max(2.13, r[4] - 0.179) if r[0] > -5.85 else r[4] - 0.179,
+                    )
+                )
+                for u in (1, 0.72, 0.38, 0)
+            ]
+            for r in stations[7:]
+        ],
+        bevel=0.008,
+    )
+    for i, (a, b) in enumerate(itertools.pairwise(stations)):
+        t = 0.005 / (a[0] - b[0])
+        a0 = [v + (w - v) * t for v, w in zip(a, b)]
+        a1 = [w + (v - w) * t for v, w in zip(a, b)]
+        for j, (u, v) in enumerate(((0.005, 0.274), (0.282, 0.764), (0.772, 0.989))):
+            mat = "Ivory"
+            if j == 0:
+                mat = "Bone" if i in (0, 1, 2, 3, 4, 5, 9, 10) else "Alloy"
+            if (i == 4 and j in (1, 2)) or (i == 9 and j in (1, 2)):
+                mat = "Orange"
+            if i == 11:
+                mat = "Iron"
+            strip(mat, [a0, a1], u, v, 0.049, 0.009)
+        if i in (1, 3, 7, 10):
+            for n in range(6):
+                k = 0.29 + n * 0.086
+                st = [v + (w - v) * k for v, w in zip(a, b)]
+                strut("Iron", pt(st, 0.048, 0.009), pt(st, 0.226, 0.009), 0.032, 0.028, 0.004)
+        if i < 11:
+            for u in [0.31, 0.729, 0.823]:
+                p = pt(a, u, 0.010).lerp(pt(b, u, 0.010), 0.12)
+                axis = (pt(a, u - 0.01) - pt(a, u + 0.01)).cross(pt(b, u) - pt(a, u)) * s
+                screw(p, axis.normalized(), 0.012)
+    # Segmented return wall at the recessed central thermal channel.
+    inner = [(y, 0.016, a + 0.051, min(h - 0.064, 2.652), h - 0.026) for y, a, b, h, d in stations[:-3]]
+    fairing("Dark", s, inner, 0.005)
+
+
+def radiator(s):
+    # Swept, canted heat exchangers mounted directly on both power nacelles.
+    # Their foil edges follow the flow into the fixed aft fairings.
+    sections = [
+        (-4.19, 1.645, 2.42, 2.591, 0.225),
+        (-4.78, 1.963, 2.36, 2.772, 0.256),
+        (-5.524, 2.284, 2.29, 2.991, 0.299),
+        (-6.796, 2.743, 1.977, 3.221, 0.251),
+        (-7.388, 2.944, 1.919, 3.121, 0.194),
+        (-7.539, 2.964, 1.852, 2.373, 0.179),
+    ]
+
+    def pt(row, f, w):
+        y, x, z, h, d = row
+        return V((s * (x + w * d + (h - z) * f * 0.375), y, z + (h - z) * f))
+
+    def blade(mat, data, floor, top, width, bev):
+        profile = [
+            (-0.86, floor),
+            (0.86, floor),
+            (1, floor + 0.031),
+            (0.51, top - 0.039),
+            (0.38, top),
+            (-0.158, top),
+            (-0.302, top - 0.037),
+            (-0.944, floor + 0.034),
+        ]
+        loft(mat, [[pt(st, u, v * width) for v, u in profile] for st in data], bevel=bev)
+
+    blade("Dark", sections, 0, 1, 1, 0.009)
+    blade("Ivory", sections[1:], 0.187, 0.877, 1.242, 0.007)
+    blade("Orange", sections[2:-1], 0.801, 1.015, 0.691, 0.007)
+    for i in range(10):
+        f = 0.07 + 0.086 * i
+        r = [v + (w - v) * f for v, w in zip(sections[2], sections[3])]
+        strut("Iron", pt(r, 0.309, 1.141), pt(r, 0.75, 0.802), 0.079, 0.072, 0.007)
+    lens(pt(sections[-2], 0.879, 0.056), V((0, -1, 0)), 0.036)
+
+
+def lifting_body():
+    for s in (-1, 1):
+        chine(s)
+        crown(s)
+        radiator(s)
+    for y in [-1.21, 0.64, 2.431]:
+        w = 0.326 if y > 2 else 0.402
+        plate("Iron", (0, y, 0), w, 1.383, 0.057, 2.685, 2.749, (X, Y, Z), 0.011)
+        for i in range(-6, 7):
+            box("Black", (0, y + 0.091 * i, 2.753), (w - 0.097, 0.066, 0.032), 0.009)
+            box("Alloy", (0, y + 0.091 * i, 2.774), (w - 0.113, 0.038, 0.016), 0.005)
 
 
 def equipment():
@@ -1173,12 +1598,11 @@ def equipment():
     cyl("Alloy", o + 0.221 * n, o + 0.243 * n, 0.055)
     select("Hull")
     for s in (1, -1):
-        for y in [-5.0, 2.41]:
+        for y in [-5.0]:
             box("Iron", (1.22 * s, y, 2.702), (0.28, 0.73, 0.057), 0.022)
             for i in range(8):
                 box("Dark", (1.22 * s, y - 0.278 + i * 0.078, 2.737), (0.23, 0.043, 0.028), 0.012)
         for y, z, w, h in [
-            (-4.625, 1.37, 0.65, 0.734),
             (-2.331, 0.952, 0.324, 0.354),
             (1.073, 1.18, 0.743, 0.464),
             (3.3, 0.91, 0.616, 0.345),
@@ -1213,7 +1637,7 @@ def equipment():
                 if h < 0 and y in (-4.45, -3.88, 1.53):
                     continue
                 block("Iron", 0, 1.35 * s, y - 0.009, y + 0.009, h - 0.011, h + 0.011, 0)
-        for y in [-2.35, 0.751, 2.294]:
+        for y in [-2.35]:
             plate("Iron", (0, y, 0.259), 0.553, 0.308, 0.038, 1.971 * s, 2.002 * s)
             plate("Black", (0, y, 0.259), 0.515, 0.276, 0.034, 1.993 * s, 2.009 * s)
             for i in range(5):
@@ -1364,7 +1788,20 @@ def weathering():
                         0.02,
                     )
             # Additional lapped panel on the belly of the vessel.
-            for y in [-4.21, -3.39, -2.956, -1.748, -1.272, -0.494, -0.034, 0.361, 1.341, 1.872, 2.786, 3.838]:
+            for y in [
+                -4.21,
+                -3.39,
+                -2.956,
+                -1.748,
+                -1.272,
+                -0.494,
+                -0.034,
+                0.361,
+                1.341,
+                1.872,
+                2.786,
+                3.838,
+            ]:
                 if y < a or y > b:
                     continue
                 block("Black", 1.986 * s, 2.004 * s, y - 0.012, y + 0.012, 0.113, 0.579, 0)
@@ -1380,7 +1817,7 @@ def weathering():
                         "Iron",
                         0.024,
                     )
-        for y, z in [(-4.625, 1.37), (1.073, 1.18)]:
+        for y, z in [(1.073, 1.18)]:
             plate("Iron", (0, y, z), 0.219, 0.092, 0.02, 2.032 * s, 2.039 * s)
             plate("Alloy", (0, y, z), 0.191, 0.065, 0.016, 2.039 * s, 2.047 * s)
             block("Black", 2.042 * s, 2.053 * s, y - 0.064, y + 0.064, z - 0.003, z + 0.018, 0.001)
@@ -1398,39 +1835,6 @@ def weathering():
                         0.05,
                     )
             grime(s, y - 0.282, y + 0.282, z - (0.379 if y < 0 else 0.238), 0.17, 0.41)
-        # Dedicated replaceable tiles for docking harness and feed lines.
-        y = 2.14
-        for w, h, x, mat in [
-            (0.901, 1.17, 2.008, "Alloy"),
-            (0.864, 1.135, 2.019, "Bone"),
-            (0.786, 1.051, 2.029, "Ivory"),
-        ]:
-            plate(mat, (0, y, 1.382), w, h, 0.058, (x - 0.023) * s, x * s)
-        for d in (-0.349, 0.349):
-            for z in (0.908, 1.382, 1.852):
-                screw((2.029 * s, y + d, z), X * s, 0.016)
-            block("Bone", s * 2.029, s * 2.044, y + d - 0.023, y + d + 0.023, 1.022, 1.28, 0.004)
-        plate("Iron", (0, y, 1.524), 0.582, 0.348, 0.038, 2.024 * s, 2.039 * s)
-        plate("Dark", (0, y, 1.524), 0.537, 0.299, 0.023, 2.039 * s, 2.049 * s)
-        for i in [-1, 0, 1]:
-            pos = V((s * 2.049, y + 0.166 * i, 1.524))
-            cyl("Alloy", pos, pos + X * s * 0.038, 0.072, 12, bev=0.003)
-            cyl("Black", pos + X * s * 0.038, pos + X * s * 0.048, 0.055, 16, bev=0.002)
-            cyl("Iron" if i else "Orange", pos + X * s * 0.048, pos + X * s * 0.061, 0.034, 8)
-        stencil("S E R V I C E", (2.035 * s, 2.14, 1.779), Y * s, Z, 0.064, "Dark")
-        for z in [1.129, 1.187, 1.245]:
-            block("Alloy", s * 2.029, s * 2.034, 1.916, 2.364, z, z + 0.01, 0)
-        for i in range(16):
-            chip(
-                s,
-                2.031 + rng.random() * 0.001,
-                rng.uniform(1.812, 2.434),
-                rng.uniform(0.892, 1.025),
-                0.038,
-                0.065,
-                "Bone",
-                0.012,
-            )
         for y in [-4.446, 1.531, 2.74, 3.894]:
             for j in range(13):
                 width = rng.uniform(0.014, 0.043)
@@ -1595,7 +1999,9 @@ def check_clearance(path):
             for target, label in poses:
                 trees = {}
                 for part, pivot, anchor, vs, fs in pieces:
-                    rotation = (ankle - anchor).rotation_difference(target - anchor) if anchor else Quaternion()
+                    rotation = (
+                        (ankle - anchor).rotation_difference(target - anchor) if anchor else Quaternion()
+                    )
                     origin = target if pivot == ankle else pivot
                     pts = [rotation @ (v - pivot) + origin for v in vs]
                     trees[part] = clear(prefix + part, label, pts, fs)
@@ -1607,6 +2013,15 @@ def check_clearance(path):
                             raise RuntimeError(f"{prefix}{barrel} fouls {other} at {label}")
             print(f"{prefix} clear in 43 suspension poses and 101 folding poses")
             vs, fs = geometry(prefix + "Foot")
+            # Contact samples in LandingGear.GroundLimit must hit the same
+            # replaceable tread as the centre pad, including over the grooves.
+            shoe = BVHTree.FromPolygons(vs, fs, all_triangles=True)
+            lowest = min(v.z for v in vs)
+            for dx, dy in [(0, 0), *itertools.product((-0.095, 0.095), (-0.055, 0.055))]:
+                sample = ankle + V((dx, dy, -0.5))
+                hit = shoe.ray_cast(sample, Z, 1)[0]
+                if hit is None or abs(hit.z - lowest) > 0.0001 or abs(lowest - ankle.z + 0.235) > 0.0001:
+                    raise RuntimeError(f"{prefix} tread misses the gear contact sample at {sample}")
             for cm in (-18, -10, -5, 0, 5, 16, 21):
                 for tilt in (5, 10):
                     for i in range(12):
@@ -1637,6 +2052,7 @@ def main():
     boarding_steps()
     landing_gear()
     equipment()
+    lifting_body()
     stencils()
     weathering()
     export(path)

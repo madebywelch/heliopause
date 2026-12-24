@@ -1,13 +1,18 @@
 using System;
+using Heliopause;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 public sealed class EngineWash : MonoBehaviour
 {
-    const float Exit = -8.285f;
-    const float MainSpacing = .54f;
-    const float MainLow = .685f;
-    const float MainHigh = 1.585f;
+    [Serializable]
+    sealed class Bell
+    {
+        public Transform exit;
+        public Light glow;
+        public ParticleSystemForceField momentum;
+    }
+
     [Serializable]
     sealed class Bank
     {
@@ -20,20 +25,20 @@ public sealed class EngineWash : MonoBehaviour
     [SerializeField] Bank[] controls = Array.Empty<Bank>();
     [SerializeField] Renderer nozzles;
     [SerializeField] int lightSlot = -1;
-    [SerializeField] ParticleSystemForceField field;
+    [SerializeField] Bell[] bells = Array.Empty<Bell>();
     [SerializeField] ParticleSystem plume;
     [SerializeField] Transform jets;
-    [SerializeField] Light scatter;
     readonly System.Random random = new(9231);
     readonly RaycastHit[] ground = new RaycastHit[12];
     MaterialPropertyBlock emission, pulse;
     float power, start, carry, lift;
+    Vector2 fore;
     public float VectorAngle { get; private set; }
     public float PortDrive { get; private set; }
     public float StarboardDrive { get; private set; }
     [SerializeField] Transform vectorDrive;
     Quaternion structureBind,nozzleBind;
-    readonly Vector3 pivot=new(0,1.135f,-7.5f);
+    static readonly Vector3 pivot=DriveLayout.Pivot;
     Quaternion vectorRotation=Quaternion.identity;
     void Awake()
     {
@@ -56,12 +61,13 @@ public sealed class EngineWash : MonoBehaviour
             lightSlot = slot;
             break;
         }
-        Transform Child(string title, Vector3 position)
+        if (!vectorDrive || !nozzles)
+            throw new InvalidOperationException("Missing drive hinge mesh or emissive nozzle throats on " + hull.name);
+        Transform Child(string title, Vector3 position, Transform parent=null)
         {
             var child = new GameObject(title).transform;
-            child.SetParent(transform, false);
-            child.position = position;
-            child.rotation = Quaternion.identity;
+            child.SetParent(parent ? parent : transform, false);
+            child.localPosition = position;
             return child;
         }
         jets = Child("Exhaust cones", Vector3.zero);
@@ -83,9 +89,33 @@ public sealed class EngineWash : MonoBehaviour
             r.receiveShadows = false;
             return r;
         }
-        foreach (float side in new[] { -MainSpacing, MainSpacing })
-        foreach (float y in new[] { MainLow, MainHigh })
-            Outlet(jets,new(side,y,Exit),Vector3.back,.321f);
+        // Four bearings share one hinge axis. Parenting all effects to the
+        // actual mouth keeps their offsets fixed throughout the gimbal sweep.
+        var forces = rain.externalForces;
+        forces.enabled = true;
+        forces.influenceFilter = ParticleSystemGameObjectFilter.List;
+        Bell Attach(string name, float x)
+        {
+            var exit=Child(name,new(x,DriveLayout.Height,DriveLayout.Exit),jets);
+            Outlet(exit,Vector3.zero,Vector3.back,.321f);
+            var glow=Child("Exhaust light",Vector3.back*.47f,exit).gameObject.AddComponent<Light>();
+            glow.type=LightType.Point;
+            glow.range=4.8f;
+            glow.intensity=0;
+            var field=Child("Plume momentum",Vector3.back*1.85f,exit).gameObject.AddComponent<ParticleSystemForceField>();
+            field.shape=ParticleSystemForceFieldShape.Sphere;
+            field.endRange=1.85f;
+            field.enabled=false;
+            forces.AddInfluence(field);
+            return new Bell { exit=exit, glow=glow, momentum=field };
+        }
+        bells=new[]
+        {
+            Attach("Port outer",-DriveLayout.Outer), Attach("Port inner",-DriveLayout.Inner),
+            Attach("Starboard inner",DriveLayout.Inner), Attach("Starboard outer",DriveLayout.Outer)
+        };
+
+        ValidateMounts();
 
         var banks = new System.Collections.Generic.List<Bank>();
         void Mount(string name, Vector3 center, Vector3 axis, float radius, bool paired, float translation = 1)
@@ -122,29 +152,14 @@ public sealed class EngineWash : MonoBehaviour
 
         foreach (float s in new[] { -1f, 1f })
         {
-            Mount("Aft lateral",new(2.065f*s,1.425f,-sideAft),Vector3.right*s,.054f,true,sideBow/sideAft);
+            Mount("Aft lateral",new(DriveLayout.AftRcs*s,1.425f,-sideAft),Vector3.right*s,.054f,true,sideBow/sideAft);
             Mount("Bow lateral",new(2.065f*s,1.425f,sideBow),Vector3.right*s,.054f,true);
             Mount("Bow trim",new(.594f*s,-.260f,trimArm),Vector3.down,trimRadius,true);
 
             Mount("Forward lift",new(1.151f*s,-.622f,liftBow),Vector3.down,liftRadius,false);
         }
         controls = banks.ToArray();
-        scatter = Child("Exhaust light", new(0, 1.10f, Exit - .55f)).gameObject.AddComponent<Light>();
-        scatter.type = LightType.Point;
-        scatter.range = 8;
-        scatter.intensity = 0;
-        field = Child("Plume momentum", new(0, 1.1f, Exit - 3.4f)).gameObject.AddComponent<ParticleSystemForceField>();
-        field.shape = ParticleSystemForceFieldShape.Sphere;
-        field.endRange = 4.12f;
-        field.directionZ = -310;
-        field.gravity = -92;
-        field.enabled = false;
-        var forces = rain.externalForces;
-        forces.enabled = true;
-        forces.influenceFilter = ParticleSystemGameObjectFilter.List;
-        forces.AddInfluence(field);
-
-        plume = Child("Entrained spray", new(0, 0, Exit)).gameObject.AddComponent<ParticleSystem>();
+        plume = Child("Entrained spray", pivot).gameObject.AddComponent<ParticleSystem>();
         plume.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = plume.main;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -166,19 +181,48 @@ public sealed class EngineWash : MonoBehaviour
         particles.shadowCastingMode = ShadowCastingMode.Off;
         jets.gameObject.SetActive(false);
     }
+
+    // The FBX and jet layout are built by different tools. Measure the imported
+    // throat centres in ship coordinates before saving a newly assembled scene.
+    void ValidateMounts()
+    {
+        var vertices=nozzles.GetComponent<MeshFilter>().sharedMesh.vertices;
+        foreach(var bell in bells)
+        {
+            var exit=bell.exit.position;
+            Bounds throat=default;
+            bool found=false;
+            foreach(var vertex in vertices)
+            {
+                var p=nozzles.transform.TransformPoint(vertex);
+                if (Mathf.Abs(p.x-exit.x)>.5f*(DriveLayout.Outer-DriveLayout.Inner)) continue;
+                if (found) throat.Encapsulate(p);
+                else throat=new Bounds(p,Vector3.zero);
+                found=true;
+            }
+            var delta=throat.center-exit;
+            if (!found || new Vector2(delta.x,delta.y).magnitude>.002f || delta.z<0 || delta.z>.48f)
+                throw new InvalidOperationException($"{bell.exit.name} exhaust at {exit:F4} does not align with the imported throat at {throat.center:F4}. Check Hull.fbx and DriveLayout.");
+        }
+    }
 #endif
 
     void OnDisable()
     {
         Shader.SetGlobalVector("_Exhaust",Vector4.zero);
         Shader.SetGlobalVector("_LiftWash",Vector4.zero);
-        if (field) field.enabled = false;
+        Shader.SetGlobalVector("_JetAxis",Vector4.zero);
+        if (jets) jets.gameObject.SetActive(false);
     }
 
     public void Maneuver(Vector3 thrust, float yaw, float pitch,float roll)
     {
-        lift=Mathf.Clamp01(thrust.y*1.95f-Mathf.Max(0,thrust.z)*.47f+pitch*.19f);
-        float fore=0,port=0,starboard=0;
+        // Each bearing can swing from aft to vertical. Pitch authority is
+        // differential lift between the bow jets and the rear mounts.
+        float angle=Mathf.Atan2(Mathf.Max(0,thrust.y),Mathf.Max(0,thrust.z));
+        lift=Mathf.Clamp01(angle*(2/Mathf.PI)+pitch*.19f);
+        fore=Vector2.zero;
+        float port=0,starboard=0;
         foreach (var bank in controls)
         {
             // The impulse is opposite the exhaust. Its moment about the centre
@@ -187,7 +231,7 @@ public sealed class EngineWash : MonoBehaviour
             float previous = bank.drive;
             bank.drive = Mathf.MoveTowards(previous, Mathf.Clamp01(command), Time.deltaTime * 14);
             bool liftJet=bank.outlets.Length==1;
-            if(liftJet) fore=Mathf.Max(fore,bank.drive);
+            if(liftJet) fore[bank.torque.z<0?0:1]=bank.drive;
             if(bank.torque.z<0) port=Mathf.Max(port,bank.drive);
             if(bank.torque.z>0) starboard=Mathf.Max(starboard,bank.drive);
             if (previous == bank.drive) continue;
@@ -204,7 +248,6 @@ public sealed class EngineWash : MonoBehaviour
         }
         PortDrive=port;
         StarboardDrive=starboard;
-        Shader.SetGlobalVector("_LiftWash",new Vector4(fore,power*Mathf.Sin(VectorAngle*Mathf.Deg2Rad),0,0));
     }
 
     public void Simulate(float throttle, float atmosphericDensity, Vector3 wind)
@@ -224,14 +267,16 @@ public sealed class EngineWash : MonoBehaviour
             vectorDrive.SetLocalPositionAndRotation(offset,local*structureBind);
             nozzles.transform.SetLocalPositionAndRotation(offset,local*nozzleBind);
         }
-        scatter.transform.position=Port(new(0,1.10f,Exit-.55f));
-        field.transform.SetPositionAndRotation(Port(new(0,1.1f,Exit-3.4f)),vectorRotation);
         if (throttle > 0 && power == 0 && dt > 0) start = 1;
         start = Mathf.Max(0,start - 1.8f*dt);
         power = Mathf.MoveTowards(power,Mathf.Clamp01(throttle),dt * (throttle > power ? 3 : 1.75f));
         float hot = power * (1 + .038f*Mathf.Sin(Time.time*47));
         bool active = hot > .003f;
-        Shader.SetGlobalVector("_Exhaust",new Vector4(hot,density,start,Exit));
+        var mouth=Port(new(0,DriveLayout.Height,DriveLayout.Exit));
+        Shader.SetGlobalVector("_Exhaust",new Vector4(hot,density,start,mouth.z));
+        var axis=vectorRotation*Vector3.back;
+        Shader.SetGlobalVector("_LiftWash",new Vector4(fore.x,DriveLayout.Inner,DriveLayout.Outer,mouth.y));
+        Shader.SetGlobalVector("_JetAxis",new Vector4(axis.x,axis.y,axis.z,fore.y));
         if (jets.gameObject.activeSelf != active) jets.gameObject.SetActive(active);
         if (nozzles)
         {
@@ -240,35 +285,56 @@ public sealed class EngineWash : MonoBehaviour
             emission.SetColor("_EmissionColor",glow + new Color(7.2f,2,.36f) * start);
             nozzles.SetPropertyBlock(emission,lightSlot);
         }
-        scatter.color = Color.Lerp(new Color(1,.37f,.10f),new Color(.43f,.72f,1),hot);
-        scatter.intensity = 13*hot;
         bool blowing = active && density > .04f;
-        if (field.enabled != blowing) field.enabled = blowing;
-        if (!active || density <= .04f) return;
-        field.directionZ = -310*hot*density;
-        field.gravity = -92*hot*density;
-        if (dt > 0) Scatter(dt,wind,density);
+        var color = Color.Lerp(new Color(1,.37f,.10f),new Color(.43f,.72f,1),hot);
+        foreach(var bell in bells)
+        {
+            bell.glow.color=color;
+            bell.glow.intensity=4*hot;
+            var field=bell.momentum;
+            if (field.enabled != blowing) field.enabled=blowing;
+            if (!blowing) continue;
+            field.directionZ=-225*hot*density;
+            field.gravity=-51*hot*density;
+        }
+        if (blowing && dt>0 && bells.Length>0) Scatter(dt,wind,density);
     }
 
     void Scatter(float dt, Vector3 wind, float density)
     {
-        // A ground jet entrains dust and surface water only when it can reach the ground.
-        int count = Physics.RaycastNonAlloc(Port(new(0,1.1f,Exit)),Vector3.down,ground,4.5f);
-        float surface = float.NegativeInfinity;
-        for (int i=0;i<count;i++)
-            if (ground[i].collider is MeshCollider) surface = Mathf.Max(surface,ground[i].point.y);
         float Sample() => (float)random.NextDouble();
         carry += dt*density*(122*power + 260*start);
         for (;carry>=1;carry--)
         {
-            float side = Sample()<.5f ? -1 : 1;
-            bool spray = surface > -4 && Sample() > .31f;
-            float radius = spray ? .94f + Sample()*1.74f : MainSpacing;
-            float y = spray ? surface+.12f : (Sample()<.5f ? MainLow : MainHigh);
+            var exit=bells[random.Next(bells.Length)].exit;
+            float phase=Sample()*2*Mathf.PI;
+            var radial=vectorRotation*new Vector3(Mathf.Cos(phase),Mathf.Sin(phase),0);
+            var axis=-exit.forward;
+            var origin=exit.position;
+            Vector3 position=origin+axis*.12f+radial*(.18f*Sample());
+            Vector3 velocity=axis*(4+power*8)+radial*(Sample()*1.5f);
+            bool spray=false;
+            if (Sample()>.31f)
+            {
+                // Constrain entrainment to the first surface inside this bell's cone.
+                var direction=(axis+radial*(.37f*Sample())).normalized;
+                float range=4+power*6;
+                int count=Physics.RaycastNonAlloc(origin,direction,ground,range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                for(int i=0;i<count;i++)
+                {
+                    ref var hit=ref ground[i];
+                    if (hit.collider is not MeshCollider || hit.distance>=range) continue;
+                    range=hit.distance;
+                    spray=true;
+                    position=hit.point+hit.normal*.08f;
+                    var tangent=Vector3.ProjectOnPlane(direction+radial*.31f,hit.normal);
+                    velocity=tangent.normalized*(2+power*5)+hit.normal*1.1f;
+                }
+            }
             plume.Emit(new ParticleSystem.EmitParams
             {
-                position = spray?new(side*radius,y,Mathf.Lerp(Exit-2-Sample()*2,pivot.z,lift)):Port(new(side*radius,y,Exit-.2f)),
-                velocity = wind*.35f + (spray?Quaternion.identity:vectorRotation)*new Vector3(side*(1.5f+Sample()*3),Sample()*2.9f,-4-power*8),
+                position = position,
+                velocity = wind*.35f + velocity,
                 startLifetime = .46f+Sample()*.65f,
                 startSize = spray ? .22f+Sample()*.89f : .56f+Sample()*1.43f,
                 startColor = spray ? new Color(.81f,.89f,1,.42f)

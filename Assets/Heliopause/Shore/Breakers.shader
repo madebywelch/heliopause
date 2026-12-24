@@ -67,6 +67,7 @@ Shader "Heliopause/Breakers"
                     + Swell(p.xz,_Train4,_WaveScale.x));
                 float2 coast = abs(p.xz+_FlightPosition.xz+float2(29,0))-float2(51,82);
                 float shelf = (1-smoothstep(0,42,length(max(coast,0))))*(1-step(.999,_FlightPosition.w));
+                shelf *= 1-_WorldVariant;
                 float shoal = 1-shelf*(1-smoothstep(17,30,p.x+_FlightPosition.x));
                 wave *= lerp(.29,1,shoal);
                 p.y += wave.x - 1.52*shelf*_Afloat;
@@ -89,7 +90,8 @@ Shader "Heliopause/Breakers"
                 // before either the geometry boundary or the camera's far plane.
                 float dist = distance(_WorldSpaceCameraPos,i.pos);
                 float noise = frac(52.982*frac(dot(floor(i.positionCS.xy),float2(.06711,.00584))));
-                clip(1-smoothstep(138,279,dist)-noise);
+                float range = lerp(265,163,smoothstep(30,161,_FlightPosition.y));
+                clip(1-smoothstep(.49*range,range,dist)-noise-.00001);
                 float shell = HullDistance(i.pos);
                 clip(shell);
                 float2 p = i.seaUV + _WaveOffset.xy;
@@ -105,7 +107,8 @@ Shader "Heliopause/Breakers"
                 float3 r = reflect(-v,n);
                 float fresnel = .05 + .95*pow(1-saturate(dot(n,v)),4);
                 float3 sky = lerp(float3(.021,.051,.082),StormReflection(r,.4),smoothstep(-.18,.25,r.y));
-                float3 water = lerp(float3(.008,.024,.041),sky,fresnel);
+                float3 deep = lerp(float3(.008,.024,.041),float3(.005,.066,.053),_WorldVariant);
+                float3 water = lerp(deep,sky,fresnel);
                 float turbulence = SAMPLE_TEXTURE2D(_Height,sampler_Height,(p+drift)*float2(.40,.25)+warp*.085).r;
                 float froth = SAMPLE_TEXTURE2D(_Height,sampler_Height,(q.yx+drift.yx*2.4)*float2(.053,.28)).r;
                 float foam = smoothstep(.48,.82,i.crest * lerp(1,.67,_Afloat) + (turbulence+froth-.86)*.84);
@@ -113,7 +116,7 @@ Shader "Heliopause/Breakers"
                 foam = max(foam,smoothstep(.36,.95,i.wash+contact+turbulence*.41+froth*.20-.29));
                 float downwind = saturate(dot(n.xz,TransformWorldToObjectDir(_Gust.xyz,false).xz)*.14);
                 float mist = smoothstep(.22,.69,i.crest) * (.48 + turbulence) * (.73+downwind);
-                water += float3(.048,.078,.10) * mist;
+                water += lerp(float3(.048,.078,.10),float3(.028,.145,.122),_WorldVariant) * mist;
                 water += foam * float3(.35,.46,.56) * (.30 + turbulence) * (1 + 1.45*_SheetFlash);
                 // Looking up from under a crest gives transmitted light rather than white foam.
                 float3 submerged = float3(.006,.052,.081)*(.37+.85*saturate(-dot(n,v))+.4*froth);

@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // All moving meshes share Cabin.fbx's origin. Cache the closed transform and
-    // rotate around the actual hinge, keeping the door and its collider together.
+    // Locker origins are on the two physical pins exported by cabin.py.
+    // Translation is reserved for drawer runners and the telescoping door.
     public sealed class Joinery : MonoBehaviour
     {
         [SerializeField] Expedition game;
@@ -21,7 +21,7 @@ namespace Heliopause
         {
             public BoxCollider shape;
             public Bounds closed;
-            public Vector3 origin, pivot, slide, axis;
+            public Vector3 origin, slide, axis;
             public Quaternion orientation;
             public float angle, progress;
             public bool open, bathroom;
@@ -31,7 +31,7 @@ namespace Heliopause
             {
                 float t = Mathf.SmoothStep(0,1,progress);
                 rotation = angle==0 ? Quaternion.identity : Quaternion.AngleAxis(angle*t,axis);
-                position = pivot + rotation*(origin-pivot) + slide*t;
+                position = origin + slide*t;
             }
         }
 
@@ -46,6 +46,8 @@ namespace Heliopause
                 if (!name.Contains("Drawer") && !name.Contains("Locker") && name!="GalleyRack" &&
                     !name.StartsWith("WetPanel",StringComparison.Ordinal)) continue;
                 if (name=="AftLockers") continue;
+                if (name.Contains("Locker") && mesh.transform.localPosition.sqrMagnitude<.01f)
+                    throw new InvalidOperationException($"Missing hinge origin on {name}. Re-export Cabin.fbx.");
                 var shape = mesh.gameObject.AddComponent<BoxCollider>();
                 shape.center = mesh.localBounds.center;
                 shape.size = mesh.localBounds.size;
@@ -90,7 +92,6 @@ namespace Heliopause
             }
             else if (name.StartsWith("Stern",StringComparison.Ordinal))
             {
-                part.pivot=new Vector3(b.max.x-.014f,b.center.y,-4.184f);
                 part.axis=Vector3.up;
                 part.angle=83;
                 part.title="aft locker";
@@ -104,14 +105,12 @@ namespace Heliopause
             else if (name.StartsWith("Port",StringComparison.Ordinal) || name.StartsWith("Starboard",StringComparison.Ordinal))
             {
                 part.axis=Vector3.up;
-                part.pivot=new Vector3(side*1.448f,b.center.y,b.max.z-.009f);
                 part.angle=side*82;
                 part.title="bridge locker";
             }
             else
             {
                 part.axis=Vector3.forward;
-                part.pivot=new Vector3(b.center.x-side*.002f,b.max.y-.006f,b.center.z);
                 part.angle=-side*83;
                 part.title=side<0 ? "pantry" : "overhead locker";
             }
@@ -165,7 +164,8 @@ namespace Heliopause
                 if (part.bathroom && part!=panels[0]) continue;
                 float desired=part.open ? 1 : 0;
                 if (part.progress==desired) continue;
-                float next=Mathf.MoveTowards(part.progress,desired,Time.deltaTime/(part.bathroom?.72f:.43f));
+                float duration=part.bathroom ? .72f : part.angle!=0 ? .57f : .43f;
+                float next=Mathf.MoveTowards(part.progress,desired,Time.deltaTime/duration);
                 bool blocked=false;
                 if (game.Seat==Expedition.Station.Walking)
                 {

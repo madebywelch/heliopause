@@ -131,7 +131,7 @@ namespace Heliopause
         void Collision(Expedition game)
         {
             Block("Pressure deck",new(0,-.2f,-.3f),new(3.53f,.4f,8.6f));
-            Block("Stern",new(0,.68f,-6.2f),new(3.9f,3.15f,4.06f));
+            Block("Stern",new(0,.68f,-5.835f),new(3.9f,3.15f,3.33f));
             Block("Bow",new(0,.68f,4.775f),new(3.75f,3.15f,2.65f));
             Block("Console",new(0,.55f,3.225f),new(3.75f,1.1f,.45f));
             Block("Radome",new(0,.68f,6.52f),new(2.74f,2.57f,.85f));
@@ -148,7 +148,8 @@ namespace Heliopause
 
                 Block("Instruments",new(1.26f*side,.55f,2.49f),new(.86f,1.1f,1.46f));
             }
-            foreach(var foot in LandingGear.Feet) Block("Landing leg",foot+Vector3.up*.34f,new(.55f,.69f,1.24f));
+            foreach(var b in HullSweep.Fairings) Block("Hull fairing",b.center,b.size);
+            foreach(var foot in LandingGear.Feet) Block("Landing leg",foot+Vector3.up*.34f,new(.51f,.69f,.51f));
             Block("Washroom deck",new(-1.116f,.047f,-3.368f),new(.919f,.094f,2.12f));
             Block("Wet room partition",new(-.61f,1.1f,-2.61f),new(.12f,2.2f,.58f));
             Block("Shower jamb",new(-.61f,1.1f,-4.19f),new(.12f,2.2f,.32f));

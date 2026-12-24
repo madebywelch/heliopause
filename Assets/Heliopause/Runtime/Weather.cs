@@ -11,6 +11,7 @@ namespace Heliopause
         public AudioSource rain, outside, fans, latch;
         public Light[] cabin;
         public ParticleSystem shower;
+        public RainContact Contact {get;private set;}
         public Squall Airflow { get; } = new();
         public EngineWash exhaust;
         public OpenOcean sea;
@@ -18,10 +19,14 @@ namespace Heliopause
         float[] intensities;
         Vector3 surface;
         IslandStream islands;
+        Color fog, sun, ambient;
 
         void Awake()
         {
             surface = landscape.position;
+            fog=RenderSettings.fogColor;
+            sun=daylight.color;
+            ambient=RenderSettings.ambientSkyColor;
             intensities = System.Array.ConvertAll(cabin, l => l.intensity);
             shelter = 1;
             var shelf = landscape.Find("Basalt shelf");
@@ -34,7 +39,8 @@ namespace Heliopause
             var speed = shower.velocityOverLifetime;
             speed.space = ParticleSystemSimulationSpace.World;
             shower.GetComponent<ParticleSystemRenderer>().minParticleSize = .00155f;
-            shower.Play();
+            Contact=shower.gameObject.AddComponent<RainContact>();
+            Contact.Initialize(GetComponent<HullDamage>().skin.transform);
         }
 
         void Rain(Vector3 relativeWind, Quaternion inverse)
@@ -52,6 +58,7 @@ namespace Heliopause
             speed.z = velocity.z;
             var emission = shower.emission;
             emission.rateOverTime = Mathf.Min(39300, 1650 * velocity.magnitude) * Airflow.Rain;
+            Contact.SetFlow(inverse*Vector3.down,velocity);
         }
 
         public void Simulate(Expedition game, float dt)
@@ -101,12 +108,14 @@ namespace Heliopause
             }
             float apparentHeight = height + (nearby ? sea.Heave : 0);
             FlightScenery.Apply(latitude, angle, apparentHeight, rotation);
+            FlightScenery.Target(game.Route.Target,altitude>2400?game.Route.TargetRadius:0);
+            FlightScenery.Departure(game.Route.Departure,game.Route.Active?game.Route.HomeRadius:0);
             var up = inverse * Vector3.up;
             float seaDistance = apparentHeight + OpenOcean.Draft - OceanWorld.Waterline(east, north);
             Shader.SetGlobalVector("_WaterPlane", new Vector4(up.x, up.y, up.z, seaDistance));
             islands.Update(east, north, apparentHeight, inverse);
 
-            bool home = nearby && origin.sqrMagnitude < 640*640;
+            bool home = OceanWorld.World==0 && nearby && origin.sqrMagnitude < 640*640;
             if (landscape.gameObject.activeSelf != home) landscape.gameObject.SetActive(home);
             if (home)
             {
@@ -116,9 +125,13 @@ namespace Heliopause
                 landscape.SetPositionAndRotation(inverse * (surface - local), inverse);
             }
             foreach (var gear in landingGear)
-                gear.SetActive(!game.WaterSite && !game.InOrbit && game.GearDown && game.Local.Clearance < 1.4f);
+                gear.SetActive(!game.Hovering && !game.WaterSite && !game.InOrbit && game.GearDown && game.Local.Clearance < 1.4f);
+            bool ochre=OceanWorld.World==1;
+            RenderSettings.fogColor=ochre?new Color32(125,105,82,255):fog;
+            RenderSettings.ambientSkyColor=ochre?new Color32(143,120,95,255):ambient;
+            daylight.color=ochre?new Color32(255,211,154,255):sun;
             RenderSettings.fog = nearby;
-            RenderSettings.fogDensity = Mathf.Lerp(.007f, .017f, storm);
+            RenderSettings.fogDensity = Mathf.Lerp(.007f,.017f,storm)/(1+altitude/24);
             daylight.intensity = 1.1f + flash * 3 + .45f * space;
             daylight.transform.rotation = inverse * Quaternion.Euler(33, -113 + (float)angle * Mathf.Rad2Deg, 0);
             for (int i=0; i<cabin.Length; ++i) cabin[i].intensity = intensities[i] * (1-.5f*space);

@@ -22,7 +22,11 @@ namespace Heliopause
         public FlightSettings Settings {get;set;}=new();
         public AudioSource switches;
         public AudioClip release, envelope, splash;
-        public double Latitude => Local.Latitude;
+        public double Latitude => InOrbit?Path.Latitude:Local.Latitude;
+        public Transfer Route {get;}=new();
+        public bool Holding {get;private set;}
+        bool manualEntry;
+        public bool ManualEntry => manualEntry;
         public double SurfaceAngle => InOrbit?Path.Angle:Local.Longitude;
         public bool ChangingSeat => standing>0;
         public void SwitchSound(bool engaged)
@@ -98,11 +102,12 @@ namespace Heliopause
         float hatchTimer;
         string notice;
         Transform leftArm,rightArm,leftLeg,rightLeg,leftForearm,rightForearm,leftShin,rightShin,suitHelmet;
-        enum Use { None, Hatch, Desk, Chair, Probe, Rise }
+        enum Use { None, Hatch, Desk, Chair, Probe, Rise, Analyze }
         Use focus;
 
         void Start()
         {
+            OceanWorld.World=0;
             Settings=FlightSettings.Read();
             AudioListener.volume=Settings.volume;
             motor = GetComponent<CharacterController>();
@@ -246,7 +251,8 @@ namespace Heliopause
             transform.rotation = Quaternion.Euler(0,yaw,0);
             eyes.transform.localRotation = Quaternion.Euler(pitch,0,0);
             Focus();
-            bool click=Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame;
+            bool click=Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame ||
+                Seat==Station.Walking && k.eKey.wasPressedThisFrame;
             Target=null;
             if (Seat==Station.Helm)
             {
@@ -254,7 +260,6 @@ namespace Heliopause
             }
             else if (!Outside && !Exterior && !ChangingSeat)
             {
-                click |= Seat==Station.Walking && k.eKey.wasPressedThisFrame;
                 Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
                 var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward) : null;
                 if (localSwitch!=null)
@@ -274,14 +279,16 @@ namespace Heliopause
                 if (k.oKey.wasPressedThisFrame) HelmAction(InOrbit?"Ocean":"Return");
                 if (k.hKey.wasPressedThisFrame) HelmAction("Hover");
                 if (k.tKey.wasPressedThisFrame) HelmAction("Warp");
+                if (k.jKey.wasPressedThisFrame) HelmAction("Jump");
             }
-            if (!Exterior && focus==Use.Hatch && damage.Integrity<100 && k.fKey.wasPressedThisFrame)
+            if (!Exterior && Target==null && focus==Use.Hatch && damage.Integrity<100 && k.fKey.wasPressedThisFrame)
             {
                 damage.Service();
                 Notify("HULL RESTORED");
             }
-            if (!Exterior && !ChangingSeat && k.eKey.wasPressedThisFrame && Seat!=Station.Helm && (Seat!=Station.Walking || Target==null)) Interact();
-            if (!Exterior && k.fKey.wasPressedThisFrame && Seat == Station.Window && HasData && !Logged)
+            if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
+                Seat==Station.Window && k.eKey.wasPressedThisFrame)) Interact();
+            if (!Exterior && k.fKey.wasPressedThisFrame && focus==Use.Analyze && Target==null)
             {
                 Logged = true;
                 Notify("Survey archived    /    A second pulse repeats beneath the storm.",6);
@@ -350,35 +357,49 @@ namespace Heliopause
 
         void Focus()
         {
-            var p = transform.position;
             focus = Use.None;
             Prompt = "";
             if (ChangingSeat || Exterior) return;
             if (Seat != Station.Walking)
             {
                 focus = Use.Rise;
-                Prompt = Seat == Station.Window && HasData && !Logged ? "F   Analyze recording     E   Stand" : "E   Stand";
+                if(Seat==Station.Window && HasData && !Logged &&
+                    Physics.Raycast(eyes.transform.position,eyes.transform.forward,out var desk,1.6f,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && desk.collider.name=="Chart desk")
+                    focus=Use.Analyze;
+                Prompt=focus==Use.Analyze?"F   Analyze recording     E   Stand":"E   Stand";
             }
-            else if (Mathf.Abs(p.z+3.32f)<1.04f && p.x > -.34f && p.x < 4.75f && (!InOrbit && !Afloat && !Hovering || damage.Integrity<100))
+            else
             {
-                focus = Use.Hatch;
-                Prompt = InOrbit || Afloat ? "" : DoorOpen ? "E   Close hatch" : "E   Open hatch";
-                if (damage.Integrity<100) Prompt+=(Prompt.Length>0?"      ":"")+"F   Repair hull";
-            }
-            else if (!Outside && p.z > .56f)
-            {
-                focus = Use.Chair;
-                Prompt = "E   Take the helm";
-            }
-            else if (!Outside && p.z > -2.27f)
-            {
-                focus = Use.Desk;
-                Prompt = "E   Sit by the window";
-            }
-            else if (Outside && !HasData && Vector3.Distance(p,probe.position)<2.15f)
-            {
-                focus = Use.Probe;
-                Prompt = "E   Retrieve weather recording";
+                var ray=new Ray(eyes.transform.position,eyes.transform.forward);
+                bool hit=Physics.Raycast(ray,out var surface,2.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                // Once retracted the door is inside its pocket. Keep the aperture
+                // addressable, but never let the use ray pass through a partition.
+                bool aperture=open && Mathf.Abs(ray.direction.x)>.35f &&
+                    new Bounds(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f)).IntersectRay(ray,out float d)
+                    && d>0 && d<2.45f && (!hit || surface.distance>d);
+                bool grounded=!InOrbit && !WaterSite && !Hovering;
+                if((aperture || hit && surface.collider==seal) && (grounded || damage.Integrity<100))
+                {
+                    focus=Use.Hatch;
+                    if(grounded) Prompt=DoorOpen?"E   Close hatch":"E   Open hatch";
+                    if(damage.Integrity<100) Prompt+=(Prompt.Length>0?"      ":"")+"F   Repair hull";
+                }
+                else if(hit && !Outside && surface.collider.name=="Helm")
+                {
+                    focus=Use.Chair;
+                    Prompt="E   Take the helm";
+                }
+                else if(hit && !Outside && (surface.collider.name is "Chart desk" or "Folding seat"))
+                {
+                    focus=Use.Desk;
+                    Prompt="E   Sit by the window";
+                }
+                else if(hit && Outside && !HasData && surface.collider.transform.IsChildOf(probe))
+                {
+                    focus=Use.Probe;
+                    Prompt="E   Retrieve weather recording";
+                }
             }
         }
 
@@ -389,6 +410,7 @@ namespace Heliopause
                 case Use.Hatch: ToggleHatch(); break;
                 case Use.Desk: SetStation(Station.Window); break;
                 case Use.Chair: SetStation(Station.Helm); break;
+                case Use.Analyze:
                 case Use.Rise: SetStation(Station.Walking); break;
                 case Use.Probe:
                     HasData = true;
@@ -447,14 +469,23 @@ namespace Heliopause
 
         public void SetThrottle(float value)
         {
-            if (EngineOn && Seat==Station.Helm && float.IsFinite(value)) Throttle=Mathf.Clamp01(value);
+            if(!EngineOn || Seat!=Station.Helm || !float.IsFinite(value) || Route.Active) return;
+            float next=Mathf.Clamp01(value);
+            if(next!=Throttle) Holding=false;
+            Throttle=next;
         }
 
         public void HelmAction(string action)
         {
             if (Seat!=Station.Helm || Lost || !Power.Live) return;
+            if(Route.Active)
+            {
+                if(action=="Jump") { Route.Reverse(); SwitchSound(!Route.Returning); }
+                return;
+            }
             if (action=="Engine")
             {
+                Holding=false;
                 EngineOn=!EngineOn;
                 Throttle=0;
                 if (EngineOn)
@@ -482,17 +513,55 @@ namespace Heliopause
                 SetThrottle(Throttle+(action=="Increase"?.01f:-.01f));
                 return;
             }
-            if (action=="Hover" && Hovering) { Local.Lift(0); return; }
-            if(action=="Return" && Hovering && Throttle>=.2f) { Local.Approach(); return; }
+            if(action=="Hover" && InOrbit) { Throttle=.20f; Warp=1; return; }
+            if(action=="Hover" && Hovering)
+            {
+                Local.Lift(0);
+                manualEntry=false;
+                Holding=true;
+                Throttle=.20f;
+                return;
+            }
+            if(action=="Return" && Hovering && Throttle>=.2f) { Holding=false; Local.Approach(); return; }
             if (DoorOpen || !damage.CanSeal && !Hovering && !InOrbit) { Notify("SEAL REQUIRED"); return; }
             if (Throttle<.2f) { Notify("MINIMUM 20%"); return; }
+            if(action=="Jump" && InOrbit)
+            {
+                Route.Observe(Path,Attitude);
+                if(!Route.Clear) { Notify("ROUTE OCCLUDED"); return; }
+                if(!Route.Aligned) { Notify("ALIGN WITH TARGET"); return; }
+                if(PowerPercent<Transfer.WarpReserve) { Notify("LOW WARP RESERVE"); return; }
+                if(Route.Begin(Path,Rotation,Throttle))
+                {
+                    Warp=1;
+                    GearDown=false;
+                    StopTurn(Rotation);
+                    SwitchSound(true);
+                }
+                return;
+            }
+            if(action=="Entry" && InOrbit)
+            {
+                Local.ManualEntry(Path);
+                manualEntry=true;
+                InOrbit=false;
+                Warp=1;
+                Holding=false;
+                return;
+            }
+            Holding=false;
+            manualEntry=false;
             if (InOrbit && action is ("Orbit" or "Ocean"))
             {
                 Local.Descend(Altitude,action=="Ocean");
                 InOrbit=false;
                 Warp=1;
             }
-            else if(!InOrbit && action is ("Hover" or "Orbit")) Local.Lift(action=="Orbit"?1:0);
+            else if(!InOrbit && action is ("Hover" or "Orbit"))
+            {
+                Holding=false;
+                Local.Lift(action=="Orbit"?1:0);
+            }
         }
 
         public void StopTurn(Quaternion safe)
@@ -514,7 +583,7 @@ namespace Heliopause
                 if((lift>0 && Throttle>=.2f) || strain>1) Local.Lift(0);
             }
             else strain=0;
-            bool control=pilot && EngineOn && (InOrbit || Hovering);
+            bool control=pilot && EngineOn && !Route.Active && (InOrbit || Hovering);
             var before=Rotation;
             float oldHeight=Altitude;
             var stick=control?new Vector2((k.rightArrowKey.isPressed?1:0)-(k.leftArrowKey.isPressed?1:0),
@@ -522,6 +591,7 @@ namespace Heliopause
             float roll=control?(k.qKey.isPressed?1:0)-(k.eKey.isPressed?1:0):0;
             float axis=control?(k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0):0;
             float side=control?(k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0):0;
+            if(axis!=0) Holding=false;
             if(InTransit && (stick.sqrMagnitude>0 || roll!=0 || axis!=0 || side!=0 || lift!=0)) Local.Lift(0);
             if(!control || InTransit || pointer.Free || Exterior) mouseAim=Vector2.zero;
             float response=Settings.steering;
@@ -549,25 +619,49 @@ namespace Heliopause
             Attitude=new(Mathf.DeltaAngle(0,a.x),Mathf.Clamp(a.y,-85,85));
             Bank=Mathf.DeltaAngle(0,Bank+rollRate*dt);
             Translation=Vector3.zero;
+            // The lever sets persistent drive. W and S are momentary overrides.
+            // An explicit hover holds station until the pilot moves the lever.
+            float drive=EngineOn?Mathf.InverseLerp(.2f,1,Throttle):0;
+            float forward=axis!=0?axis:Holding?0:drive;
             if(InOrbit)
             {
-                if(lift<0 && EngineOn && Throttle>=.2f)
+                if(Route.Active)
                 {
-                    Local.ManualEntry(Altitude,SurfaceAngle,(float)Path.Speed);
-                    InOrbit=false;
-                    Warp=1;
+                    var prior=Path;
+                    Path=Route.Advance(Path,dt);
+                    StopTurn(Route.Active || Path==prior?Route.Orientation:Quaternion.identity);
+                    if(!Route.Active)
+                    {
+                        Throttle=.2f;
+                        SwitchSound(false);
+                    }
                 }
+                else if(lift<0 && EngineOn && Throttle>=.2f) HelmAction("Entry");
                 else
                 {
-                    if(axis!=0 && !Path.Burn(axis*dt*24*Throttle*Mathf.Cos(Attitude.x*Mathf.Deg2Rad),Attitude.y*Mathf.Deg2Rad))
+                    Translation=new(side,Mathf.Max(0,lift),forward);
+                    var thrust=Rotation*Translation;
+                    if(thrust.sqrMagnitude>.00001f && !Path.Thrust(thrust*(24*Throttle*dt*Warp)))
+                    {
+                        Throttle=.2f;
+                        Warp=1;
                         Notify("BURN INHIBITED",1);
+                    }
                     Path.Advance(dt*Warp);
                 }
             }
             if(!InOrbit)
             {
-                var input=new Vector3(side,lift,axis);
-                if(Hovering && EngineOn) Translation=new(side,Mathf.Clamp01(.5f+.38f*lift)*(1-Mathf.InverseLerp(550,9800,Altitude)),axis);
+                if(InTransit || !Hovering) manualEntry=false;
+                if(manualEntry)
+                {
+                    if(lift>0 || Altitude<1250 || !EngineOn) manualEntry=false;
+                    else lift=-1;
+                }
+                if(InTransit) forward=Mathf.InverseLerp(0,90,Local.Velocity.z);
+                else if(axis==0 && Local.Lifting) forward=0;
+                var input=new Vector3(side,lift,forward);
+                if(Hovering && EngineOn) Translation=new(side,Mathf.Clamp01(.5f+.38f*lift)*(1-Mathf.InverseLerp(550,9800,Altitude)),forward);
                 if(InTransit)
                 {
                     if(Local.Guidance>0 && Local.Clearance>35) GearDown=false;
@@ -575,14 +669,22 @@ namespace Heliopause
                 }
                 bool active=Hovering;
                 Local.Tick(this,input,dt,before);
-                if(active && !Hovering) Throttle=Mathf.Min(Throttle,.18f);
+                if(active && !Hovering)
+                {
+                    Holding=false;
+                    Throttle=Mathf.Min(Throttle,.18f);
+                }
                 if(Hovering && Local.Velocity.y>0 && Local.Position.y>=ProximityFlight.OrbitHeight)
                 {
-                    Path=new Orbit(SurfaceAngle);
+                    Path=new Orbit(SurfaceAngle,Latitude);
+                    Holding=false;
+                    Throttle=EngineOn?.2f:0;
                     InOrbit=true;
                     Local.Insert();
                 }
             }
+            if(InOrbit) Route.Observe(Path,Attitude);
+            else if(Altitude>2400) Route.Track(Latitude,SurfaceAngle,Altitude);
             if((oldHeight<72000)!=(Altitude<72000) && envelope) switches.PlayOneShot(envelope,Settings.ambience*.56f);
             Output=Mathf.MoveTowards(Output,EngineOn?.045f+.955f*Throttle:0,dt*1.2f);
             engines.volume=Output>0?(.12f+.75f*Mathf.Sqrt(Output))*Settings.engine:0;
@@ -590,7 +692,7 @@ namespace Heliopause
             if(!EngineOn && Output==0 && engines.isPlaying) engines.Stop();
             if(Power.Live)
             {
-                Power.Tick(dt*Warp,systems.LoadKW,EngineOn,Output,Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
+                Power.Tick(dt*Warp,systems.LoadKW+(Route.Active?6400:0),EngineOn,Output,Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
                 if(!Power.Live)
                 {
                     EngineOn=false;

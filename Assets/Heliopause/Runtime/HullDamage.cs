@@ -87,13 +87,22 @@ namespace Heliopause
 
         public void Touchdown(float speed,Vector3 normal,bool gearDown,bool water)
         {
-            if(water) speed*=.58f;
-            else if(!gearDown || LegsIntact<3) speed+=5;
+            if(!float.IsFinite(speed) || speed<0 || !float.IsFinite(normal.sqrMagnitude) || Integrity<=0) return;
+            if(water)
+            {
+                // Distributed slamming loads fatigue the frame. They cannot cut
+                // an opening, fracture a pane or unseat an attachment like rock.
+                float overload=Mathf.Max(0,speed-7);
+                float fatigue=13*overload*overload/(overload*overload+225);
+                Integrity-=Mathf.Min(Mathf.Max(0,Integrity-1),fatigue);
+                return;
+            }
+            if(!gearDown || LegsIntact<3) speed+=5;
             if(speed<=3) return;
             int first=0;
             for(int i=1;i<4;i++)
                 if(Vector3.Dot(normal,LandingGear.Feet[i])<Vector3.Dot(normal,LandingGear.Feet[first])) first=i;
-            if(!water && gearDown && speed>8)
+            if(gearDown && speed>8)
             {
                 BreakLeg(first,normal);
                 if(speed>12) BreakLeg(first^1,normal);

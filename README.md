@@ -1,53 +1,74 @@
 # Heliopause
 
-Shelter inside a small survey ship while a squall crosses a basalt shelf. Watch the weather from the chart table, collect the recording on shore, or fly above the cloud layer. This is a single-player, first-person Unity prototype for macOS.
+Shelter in a survey ship on Vesper’s basalt coast. The same ship can lift through the storm, enter orbit and cross to Ochre, an iron-rich world with green seas.
 
-## First watch
+## First flight
 
-1. Follow the center aisle forward. Press **E** near the pilot's chair. Hold **Left Option** to move the cockpit pointer. Click **IGN** and drag the throttle arc to 35%. On other keyboards use Left Alt.
-2. Press **H** to lift. The drive cradle angles down and the forward jets fire. **Space** climbs, **C** descends. Use the mouse to steer in flight. Hold right click to look around. Press **V** for an exterior view. Climb above the pinnacle ahead before flying forward.
-3. For a guided flight, set thrust above 20% and press **R**. The ship climbs clear of the shelf, retracts its gear, pitches over and accelerates downrange into a 145 km orbit. At 83% thrust this takes about 3½ minutes. In orbit, **R** selects a guided return to the shelf and **O** selects open water.
-4. If you get stuck climbing, press **H** to cancel guidance and brake. Leave the drives on above 20%. Press **O** in the atmosphere to start a local approach or use **C** to descend manually. **L** deploys the skids. Keep touchdown speed below 3 m/s and minimize bank and sideways drift. A hard water entry can submerge the cabin before buoyancy brings it back.
-5. Press **F** to leave the helm at any time, including during guided flight. The hatch stays locked in flight and afloat. Once landed on the shelf, walk aft. Press **E** by the window to sit and watch the storm. On land, open the starboard hatch, follow the blinking beacon, use **E** to recover the recorder and return to the chart table. Press **F** there to analyze it.
+1. Walk forward and aim at the pilot chair. Press **E** or click when the prompt appears. Hold **Left Option** to operate the panel with the pointer. Release it to steer.
+2. Press **I** to start the engines. Hold **Shift** until the throttle reads 20%. Press **H** to rise clear of the ground. The rear drives pivot down independently while the nose jets balance the ship.
+3. **20% holds altitude. More throttle drives forward.** Keep the pinnacle ahead in sight. Climb with **Space** before you accelerate. Releasing **W** or leaving the seat keeps the selected throttle. **H** brakes to a powered hold. **Ctrl** lowers the throttle. Dropping below 20% removes powered lift.
+4. For guided ascent, press **R** at 20% or more, then raise thrust. At 83%, the ship clears the terrain, stows its gear and pitches over into a 145 km orbit in about 3½ minutes. Guidance returns the lever to 20% to coast. Steering keys disengage ascent guidance.
+5. Press **F** to stand, even during flight. Aim at the chair to sit again. **V** toggles the exterior camera from anywhere inside. Press **Esc** for settings and the control list.
 
-## Adjusting the controls
+## Fly to the other world
 
-Open **Esc** or **Tab**. The key guide stays visible alongside look sensitivity, steering response, mouse steering, inverted pitch, master volume, engines, weather and switch feedback. Resuming saves settings locally. **Reset settings** restores defaults. The default look speed is 2.8 times the previous version.
+In orbit the left screen shows the destination and a diamond. Turn the ship with the mouse or arrows until the diamond is inside the center ring. The yaw and pitch readouts tell you which way to steer. If the planet blocks the route, press **T** for 30× orbital time and press it again when the route clears. Accelerated time also drains the battery faster.
+
+When the screen reads **ALIGNED**, press **J** or click **JUMP**. The drive needs at least 20% throttle and 6% battery reserve. Throttle locks during the crossing. Press **J** again to reverse course. You can leave the chair while the ship is underway.
+
+On arrival, the ship enters orbit. The left display now targets the world you left.
+
+## Choose an entry point
+
+- To choose your own approach, follow the coordinates on Navigation as you orbit. Use **T** to advance time. Turn it off at the desired position and press **C** to enter there. Orbital momentum carries you downrange. The ship brakes as it approaches the low clouds. **H** cancels the descent, and **Space** takes over the climb. Fly to a clear spot and press **O** to land locally.
+- For a guided return from orbit, **R** starts the approach to Vesper’s shelf or Ochre’s mesa. **O** from orbit starts the open-water approach. Both use a preset approach corridor.
+- For a manual landing, deploy the gear with **L** and reduce vertical speed below 3 m/s. Minimize bank and sideways drift. A fast water landing can submerge the cabin before buoyancy brings it back. The hatch stays locked in flight and afloat.
+
+## Inside and on shore
+
+Aim directly at a fixture, chair, door or drawer until its prompt appears. Click or press **E**. An open hatch can be closed by aiming through its opening. Step clear of the threshold. Crossing the steps and moving clear closes it automatically.
+
+The shower has a temperature dial and a separate flow valve. The lid and flush work independently. Shower heat and pumps draw power. The lockers and drawers are empty.
+
+On Vesper, follow the blinking beacon. Aim at the recorder and use **E**. Return to the cabin, aim at the chart table and sit. Look down at the table and press **F** to analyze the recording. Use **E** to stand.
 
 ## Controls
 
-| Input | In the cabin | At the helm |
+| Input | On foot | At the helm |
 | --- | --- | --- |
-| Mouse | Look, or orbit the ship in exterior view | Steer in powered manual flight, look when parked. Hold Left Option to work the panels |
-| Left click | Use a nearby fixture, door, locker or drawer | Operate the highlighted key, drag the throttle or switch a Habitat circuit |
-| Hold right click | Inspect | Free look and inspect |
-| V | Toggle exterior view while inside | Toggle exterior view and keep flying |
-| W A S D | Walk, hold Left Shift to run outside | Translate in atmosphere. W and S apply orbital burns |
-| E | Use, sit, stand, open the hatch or collect the recorder | Roll right. Q rolls left |
-| F | Repair at the hatch or analyze a recording at the table | Leave the helm, including during flight |
+| Mouse | Look | Steer in powered manual flight, orbit the camera in exterior view |
+| Left click | Use the aimed object | Operate a key, drag the throttle or switch a Habitat circuit |
+| Left Option or Alt | | Hold for the panel pointer |
+| Hold right click | Inspect | Look around and inspect |
+| W A S D | Walk, hold Shift to run outside | W and S override thrust while held. A and D apply lateral thrust |
+| E | Use or sit | Roll right. Q rolls left |
+| F | Repair at the hatch or analyze at the chart table | Leave the chair |
 | I | | Ignition or cutoff |
-| Left Shift / Left Ctrl | | Continuously increase / decrease throttle |
-| H | | Lift off or disengage guidance to hover |
-| Space / C | | Rise / descend. C also begins manual return from orbit |
-| Arrow keys | | Yaw and pitch |
-| L | | Fold or deploy the skids when clear of the surface |
-| R / O | | Guided ascent or shore return / local landing or ocean descent from orbit |
-| T | | Toggle 30x orbital time. Power drains in simulation time |
-| Tab or Esc | Pause, settings, controls, quit | Pause, settings, controls, quit |
+| Left Shift / Left Ctrl | | Increase or decrease throttle continuously |
+| H | | Lift off, cancel guidance or brake. Stop a burn in orbit |
+| Space / C | | Climb or descend. C also begins local reentry |
+| Arrow keys | | Fine yaw and pitch |
+| L | | Stow or deploy gear when clear of the surface |
+| R | | Ascend to orbit or start the guided approach to land |
+| O | | Land below the ship, or approach open sea from orbit |
+| J | | Engage interplanetary warp or reverse course |
+| T | | Toggle 30× orbital time |
+| V | Exterior view from inside the ship | Toggle exterior view and keep flying |
+| Esc or Tab | Pause, settings and controls | Pause, settings and controls |
+
+Look sensitivity, steering response, mouse steering, inverted pitch and four audio levels save locally when you resume.
 
 ## Power and survival
 
-The Habitat screen shows remaining charge, live load and time left at that load. The estimate uses simulation time and turns red below five minutes. Watch it change as you move the throttle, even while parked. The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Each active light draws 2 W. At zero charge the drives, lights, instruments and ventilation shut down. There is no recharge or saved progress yet.
+The Habitat screen shows remaining charge, current load and estimated time left. The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Each light draws 2 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. There is no recharge or saved flight progress yet.
 
-Powered lift requires 20% throttle. Sustained throttle above 55% on the ground can cause an unintended launch. Cutting power while airborne removes lift. The hatch stays locked over water and in flight. If a seal fails, protect the remaining oxygen and get to the hatch for repairs. Restoring a seal gives the ventilation pump time to rebuild pressure. Enter restarts after a lost hull or depleted oxygen.
-
-The wet room has a separate shower valve and temperature mixer, a hinged toilet lid and a flush button. The water heater and pumps draw from the same pack as the drives. Aim at each fixture and click or use **E**.
+Sustained throttle above 55% while parked can launch the ship. Watch for seal warnings after a rock strike. Aim at the hatch and press **F** to repair the hull. Ventilation then restores pressure. A hard splashdown stresses the frame without cutting an opening. Press **Enter** to restart after a lost hull or depleted oxygen.
 
 ## Simulation scope
 
-The cabin is the reference frame. The landscape, sky, weather and sea respond to ship motion. A velocity controller assists atmospheric flight. The current world has a 1,700 km radius. The sea, atmosphere and distant terrain are rendered from a spherical reference frame. A moving grid streams nearby volcanic islands with collision meshes. The authored shore and open ocean remain the two flight computer destinations. The gallery includes staged Unity camera views of these systems.
+The ship is the stable walking frame. Both worlds have a radius of 1,700 km. Nearby terrain and collision meshes stream around the vessel. The ocean, weather and distant terrain render against a spherical horizon. Orbital motion uses three-dimensional two-body integration. The worlds have fixed centers. Warp follows a powered route between them with automatic orbital capture. Guided returns start at planned approach coordinates. Manual entry preserves the current latitude, longitude and velocity.
 
-Guidance joins a powered atmospheric trajectory to a two-body orbit. Selecting a guided return starts a preplanned approach up-range of the target. Manual entry begins at the current orbital angle. Distant scenery is an approximation. No interplanetary transfer or heliosphere is simulated. Compound swept hull volumes approximate contacts during translation and rotation. Severe hits can tear the hull, break glazing, shear appendages and split the ship into physical sections. The cockpit display graphics and continuous cabin liner are omitted from terminal debris. The drawers hold visible supplies with no inventory system.
+This prototype covers two worlds in one system. Distant terrain and transfer views are approximations. The flight computer limits unsafe orbital burns. Collisions use swept hull sections. Severe solid impacts can open the glazing, rupture the hull, detach hardware and split the ship into physical pieces. The cabin liner and screen graphics are omitted from the debris.
 
 ## Build and verify
 
@@ -62,7 +83,7 @@ unity cmd build run --target StandaloneOSX --output-path "$PWD/Build/Heliopause.
 unity cmd build status
 ```
 
-Run `Tools/Tests/flight-tests.sh` to import a clean temporary copy, simulate input, operate the helm, fly both landing routes and strike the basalt outcrop. Set `UNITY_EDITOR` to the Unity executable for a custom install. The runner leaves the log on failure. It does not enter play mode in the open project.
+Run `Tools/Tests/flight-tests.sh` to import a clean temporary copy, exercise aimed use, shower contact, rain collision and helm controls, transfer between both worlds, verify tread contact, render cloud exposure checks and compare rock and water impacts. Set `UNITY_EDITOR` to the Unity executable for a custom install. The runner leaves the log on failure. It does not enter play mode in the open project.
 
 ## Art and sound
 

@@ -36,6 +36,7 @@ namespace Heliopause
         MeshCollider shelf;
         public Vector3 GroundNormal => Offshore?Vector3.up:groundNormal;
         bool lifting,waterTarget,settling;
+        public bool Lifting => lifting;
         Vector3 destination;
         Vector3 groundNormal=Vector3.up;
 
@@ -70,9 +71,18 @@ namespace Heliopause
             lifting=settling=false;
         }
 
+        public void ManualEntry(Orbit path)
+        {
+            ManualEntry((float)path.Altitude,path.Angle,0);
+            east=path.Latitude*OceanWorld.Radius;
+            var v=path.LocalVelocity;
+            Velocity=new(v.x,Mathf.Min(-6,v.y),v.z);
+        }
+
         public void ManualEntry(float altitude,double angle,float speed)
         {
             altitudeMetres=altitude;
+            east=0;
             north=angle*OceanWorld.Radius;
             Velocity=new(0,-6,speed);
             Guidance=0;
@@ -116,7 +126,7 @@ namespace Heliopause
         {
             if(Position.y>180) { elevation=0; return; }
             var p=OceanWorld.Point(Latitude,Longitude);
-            bool home=p.x>=-80 && p.x<=22 && Mathf.Abs(p.z)<82;
+            bool home=OceanWorld.World==0 && p.x>=-80 && p.x<=22 && Mathf.Abs(p.z)<82;
             groundNormal=Vector3.up;
             if(home && game.weather.landscape.gameObject.activeInHierarchy)
             {
@@ -169,7 +179,7 @@ namespace Heliopause
                 if(!Offshore && !game.InOrbit)
                 {
                     var pos=Position;
-                    float rest=elevation-(game.GearDown && game.damage.LegsIntact>=3?0:.42f);
+                    float rest=elevation+HullSweep.GroundOffset(Quaternion.Inverse(game.Rotation)*groundNormal,game.GearDown && game.damage.LegsIntact>=3);
                     pos.y=Mathf.Lerp(pos.y,rest,1-Mathf.Exp(-5*dt));
                     altitudeMetres=pos.y;
                 }
@@ -178,6 +188,8 @@ namespace Heliopause
             if(settling) { Float(dt); return; }
             if(altitudeMetres<=180) Physics.SyncTransforms();
             Surface(game,prior);
+            if(!Offshore && game.GearDown && Position.y-elevation<8)
+                HullSweep.FitLandingPlane(game,prior,shelf,ref elevation,ref groundNormal);
             float height=Position.y;
             float power=game.EngineOn?game.Throttle:0;
             bool support=power>=.2f;
@@ -189,13 +201,32 @@ namespace Heliopause
             Vector3 target=game.Rotation*new Vector3(input.x,0,input.z)*(power*Mathf.Min(1450,19+h*.065f));
             target.y+=lever>0?power*Mathf.Min(1200,9+.42f*h) :
                 lever<0?-Mathf.Min(1180,2.25f+power*14+.27f*h):0;
+            if(game.ManualEntry)
+            {
+                // Bleed orbital speed while retaining pilot steering. Reserve
+                // enough braking distance to level out for a local approach.
+                float down=Mathf.Sqrt(34*Mathf.Max(0,h-1200));
+                target.y=Mathf.Max(-down,target.y);
+            }
             if(Guidance!=0) target=Guided(h,power);
             float accel=Guidance!=0?Mathf.Lerp(19,34,power):Mathf.Min(34,10+h*.22f)*(.7f+power);
             float air=Mathf.Clamp01(1-height/5500);
             for(float left=dt;left>0;left-=1f/90)
             {
                 float step=Mathf.Min(left,1f/90);
-                if(support) v+=Vector3.ClampMagnitude((target-v)*3.1f,accel)*step;
+                if(support)
+                {
+                    var correction=(target-v)*3.1f;
+                    if(Guidance!=0) v+=Vector3.ClampMagnitude(correction,accel)*step;
+                    else
+                    {
+                        // Lift jets must still arrest a climb when main thrust
+                        // is also accelerating the craft downrange.
+                        float vertical=Mathf.Clamp(correction.y,-accel,accel);
+                        correction.y=0;
+                        v+=(Vector3.up*vertical+Vector3.ClampMagnitude(correction,accel))*step;
+                    }
+                }
                 else v.y-=9.81f*step*(1-power*3);
                 var relative=game.weather.Airflow.Wind-v;
                 float drag=Mathf.Min(.09f,relative.magnitude*.009f)*air;
@@ -212,14 +243,13 @@ namespace Heliopause
             altitudeMetres+=move.y;
             var normal=Quaternion.Inverse(game.Rotation)*groundNormal;
             float bank=Vector3.Angle(normal,Vector3.up);
-            float floor=elevation-(game.GearDown && game.damage.LegsIntact>=3 || Offshore?0:.42f);
-            if(!Offshore) floor+=Mathf.Abs(normal.z)*5.8f+Mathf.Abs(normal.x)*1.6f+Mathf.Max(0,-normal.y)*1.8f;
+            float floor=elevation+(Offshore?0:HullSweep.GroundOffset(normal,game.GearDown && game.damage.LegsIntact>=3));
             float rate=Mathf.Max(0,-v.y);
             float skid=new Vector2(v.x,v.z).magnitude;
             ContactSpeed=Mathf.Sqrt(rate*rate+skid*skid*.36f)+(bank>20?Mathf.Min(11,bank*.14f):0);
             if(altitudeMetres<=floor && v.y<=0)
             {
-                game.damage.Touchdown(ContactSpeed,normal,game.GearDown,Offshore);
+                game.damage.Touchdown(Offshore?rate:ContactSpeed,normal,game.GearDown,Offshore);
                 Impact=Mathf.Clamp01(rate/9);
                 altitudeMetres=floor;
                 Guidance=0;

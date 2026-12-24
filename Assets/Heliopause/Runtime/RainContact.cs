@@ -1,0 +1,277 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Heliopause
+{
+    // Rain sweeps the same exterior triangles as the renderer. Keep those
+    // queries out of the walking, flight, camera and interaction raycasts.
+    [RequireComponent(typeof(ParticleSystem))]
+    public sealed class RainContact : MonoBehaviour
+    {
+        const int RainLayer = 2; // Ignore Raycast
+        const int Capacity = 512;
+        readonly List<(MeshFilter source, MeshCollider surface, Mesh pristine)> skin = new();
+        readonly List<ParticleCollisionEvent> hits = new(128);
+        readonly RaycastHit[] contacts = new RaycastHit[8];
+        readonly System.Random random = new(597);
+        ParticleSystem rain, runoff;
+        ParticleSystemRenderer streaks;
+        Transform surfaces;
+        BoxCollider liner;
+        Renderer shell;
+        HullDamage damage;
+        float integrity;
+        Material water;
+        Vector3 down = Vector3.down, wind;
+        public int Impacts { get; private set; }
+        public int RunoffCount { get; private set; }
+        public int DripCount { get; private set; }
+
+        struct Drop
+        {
+            public Vector3 point, normal, velocity;
+            public float seconds, size;
+        }
+        readonly Drop[] drops = new Drop[Capacity];
+        readonly ParticleSystem.Particle[] view = new ParticleSystem.Particle[Capacity];
+        int count;
+
+        public void Initialize(Transform hull)
+        {
+            rain = GetComponent<ParticleSystem>();
+            surfaces = new GameObject("Rain catchment").transform;
+            // Fast crosswind can pass through a hairline panel gap. The
+            // pressure liner absorbs it without producing an interior splash.
+            liner = new GameObject("Pressure liner") { layer = RainLayer }.AddComponent<BoxCollider>();
+            liner.transform.SetParent(surfaces,false);
+            liner.excludeLayers = ~0;
+            liner.center = new(0,1.16f,-.23f);
+            liner.size = new(3.53f,2.68f,8.62f);
+            shell = hull.Find("Hull").GetComponent<Renderer>();
+            damage = hull.GetComponentInParent<HullDamage>();
+            foreach(var source in hull.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if(!source.sharedMesh) continue;
+                // Never attach static mesh colliders directly to hull pieces.
+                // They would be copied onto the dynamic debris on a hard strike.
+                var node = new GameObject("Catch "+source.name) { layer = RainLayer };
+                node.transform.SetParent(surfaces,false);
+                var shape = node.AddComponent<MeshCollider>();
+                shape.excludeLayers = ~0;
+                skin.Add((source,shape,source.sharedMesh));
+            }
+            SyncSkin();
+
+            // The emitter moves upwind relative to the camera. Its bounds
+            // can leave the frustum while drops are still crossing the hull.
+            var weather = rain.main;
+            weather.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+            weather.playOnAwake = false;
+            streaks = rain.GetComponent<ParticleSystemRenderer>();
+            // Unity can retain a killed particle at the contact position
+            // until the following simulation step. Never draw its last streak.
+            var fade = new Gradient();
+            fade.SetKeys(new[]{new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},
+                new[]{new GradientAlphaKey(1,0),new GradientAlphaKey(1,.98f),new GradientAlphaKey(0,1)});
+            var lifetime = rain.colorOverLifetime;
+            lifetime.enabled = true;
+            lifetime.color = fade;
+            var collision = rain.collision;
+            collision.enabled = true;
+            collision.type = ParticleSystemCollisionType.World;
+            collision.mode = ParticleSystemCollisionMode.Collision3D;
+            collision.quality = ParticleSystemCollisionQuality.High;
+            collision.collidesWith = 1 << RainLayer;
+            collision.lifetimeLoss = 1;
+            collision.bounce = 0;
+            collision.radiusScale = .3f;
+            collision.sendCollisionMessages = true;
+
+            // A second, paused renderer takes its positions exclusively from
+            // the surface solver. It never emits or simulates extra particles.
+            var beads = new GameObject("Spray and runoff");
+            beads.transform.SetParent(surfaces,false);
+            runoff = beads.AddComponent<ParticleSystem>();
+            runoff.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = runoff.main;
+            main.maxParticles = Capacity;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var emission = runoff.emission;
+            emission.enabled = false;
+            var renderer = beads.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Stretch;
+            renderer.velocityScale = .064f;
+            renderer.lengthScale = 1;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            water = new Material(streaks.sharedMaterial);
+            water.SetFloat("_Runoff",1);
+            renderer.sharedMaterial = water;
+            runoff.Play();
+            runoff.Pause();
+        }
+
+        void SyncSkin()
+        {
+            // Later impacts can change an already dented mesh in place.
+            // Only refresh the modified meshes, never recook the intact hull.
+            bool struck = damage && damage.Integrity != integrity;
+            if(struck) integrity = damage.Integrity;
+            foreach(var (source,shape,pristine) in skin)
+            {
+                bool active = source && source.gameObject.activeInHierarchy;
+                if(shape.enabled != active) shape.enabled = active;
+                if(!active) continue;
+                var parent = source.transform;
+                var proxy = shape.transform;
+                if(proxy.position != parent.position || proxy.rotation != parent.rotation)
+                    proxy.SetPositionAndRotation(parent.position,parent.rotation);
+                if(proxy.localScale != parent.lossyScale) proxy.localScale = parent.lossyScale;
+                var mesh = source.sharedMesh;
+                if(shape.sharedMesh != mesh || struck && mesh != pristine) shape.sharedMesh = mesh;
+            }
+        }
+
+        public void SetFlow(Vector3 gravityDirection,Vector3 rainVelocity)
+        {
+            down = gravityDirection;
+            wind = rainVelocity - down*15;
+            streaks.velocityScale = Mathf.Min(.024f,.61f/Mathf.Max(1,rainVelocity.magnitude));
+            SyncSkin();
+            // Prewarm only after the rain catchment is active and in position.
+            if(!rain.isPlaying)
+            {
+                Physics.SyncTransforms();
+                rain.Play();
+            }
+        }
+
+        // The player also ignores interaction rays. Keep only our wet surfaces.
+        public bool Trace(Vector3 from,Vector3 to,out RaycastHit hit)
+        {
+            var delta = to-from;
+            float length = delta.magnitude;
+            hit = default;
+            if(length < .00001f) return false;
+            int n = Physics.RaycastNonAlloc(from,delta/length,contacts,length,1 << RainLayer,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<n;i++)
+            {
+                var candidate = contacts[i];
+                if(candidate.distance > length || candidate.transform.parent != surfaces) continue;
+                hit = candidate;
+                length = hit.distance;
+            }
+            return hit.collider;
+        }
+
+        float Sample() => (float)random.NextDouble();
+
+        void OnParticleCollision(GameObject other)
+        {
+            if(!surfaces || other==liner.gameObject || other.transform.parent != surfaces) return;
+            int n = rain.GetCollisionEvents(other,hits);
+            Impacts += n;
+            for(int i=0;i<n && count<Capacity;i++)
+            {
+                var hit = hits[i];
+                var normal = hit.normal;
+                bool flow = Sample()<.19f;
+                var tangent = Vector3.ProjectOnPlane(hit.velocity,normal);
+                var v = flow ? tangent*.021f : normal*(.32f+Sample()*.81f)+tangent*.05f;
+                drops[count++] = new Drop {
+                    point = hit.intersection + normal*.006f,
+                    normal = flow ? normal : Vector3.zero,
+                    velocity = v,
+                    seconds = flow ? 1.2f+2*Sample() : .05f+Sample()*.08f,
+                    size = flow ? .007f+.007f*Sample() : .009f+.01f*Sample()
+                };
+                if(flow) RunoffCount++;
+            }
+        }
+
+        void LateUpdate()
+        {
+            if(!runoff || Time.deltaTime<=0) return;
+            if(!shell || shell.forceRenderingOff)
+            {
+                // Terminal breakup hides the assembled hull permanently.
+                var collision = rain.collision;
+                collision.enabled = false;
+                enabled = false;
+                return;
+            }
+            float dt = Mathf.Min(.08f,Time.deltaTime);
+            var bounds = liner.bounds;
+            for(int i=0;i<count;i++)
+            {
+                ref var drop = ref drops[i];
+                drop.seconds -= dt;
+                if(drop.seconds<=0 || !Step(ref drop,dt) || bounds.Contains(drop.point))
+                {
+                    drops[i--] = drops[--count];
+                    continue;
+                }
+                view[i] = new ParticleSystem.Particle {
+                    position = drop.point,
+                    velocity = drop.velocity,
+                    startLifetime = 4,
+                    remainingLifetime = drop.seconds,
+                    startColor = new Color(1,1,1,Mathf.Min(1,drop.seconds*21)),
+                    startSize = drop.size
+                };
+            }
+            runoff.SetParticles(view,count);
+        }
+
+        bool Step(ref Drop drop,float dt)
+        {
+            if(drop.normal == Vector3.zero)
+            {
+                drop.velocity += (9.81f*down + .11f*wind)*dt;
+                var next = drop.point + drop.velocity*dt;
+                if(Trace(drop.point,next,out _)) return false;
+                drop.point = next;
+                return true;
+            }
+
+            // Gravity projected onto the wetted triangle drives the film.
+            // Follow the next face at a panel seam or detach at a free edge.
+            var drive = Vector3.ProjectOnPlane(1.35f*down+.038f*wind,drop.normal);
+            drop.velocity = Vector3.Lerp(drop.velocity,drive,1-Mathf.Exp(-5*dt));
+            var p = drop.point+drop.velocity*dt;
+            if(Vector3.Dot(down,drop.normal)<.62f &&
+               Trace(p+drop.normal*.046f,p-drop.normal*.055f,out var hit))
+            {
+                drop.normal = hit.normal;
+                drop.point = hit.point + drop.normal*.006f;
+                drop.velocity = Vector3.ProjectOnPlane(drop.velocity,drop.normal);
+            }
+            else
+            {
+                drop.normal = Vector3.zero;
+                drop.seconds = Mathf.Min(drop.seconds,.81f);
+                DripCount++;
+            }
+            return true;
+        }
+
+        void OnEnable()
+        {
+            if(surfaces) surfaces.gameObject.SetActive(true);
+        }
+
+        void OnDisable()
+        {
+            count = 0;
+            if(runoff) runoff.Clear();
+            if(surfaces) surfaces.gameObject.SetActive(false);
+        }
+
+        void OnDestroy()
+        {
+            if(surfaces) Destroy(surfaces.gameObject);
+            if(water) Destroy(water);
+        }
+    }
+}

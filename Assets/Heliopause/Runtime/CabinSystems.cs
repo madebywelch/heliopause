@@ -14,6 +14,8 @@ namespace Heliopause
         public Expedition game;
         [SerializeField] Shader galley, wetShader;
         WetRoom wet;
+        public int DeflectedJets => wet?.DeflectedJets ?? 0;
+        public float FlushProgress => wet?.FlushProgress ?? 0;
         [SerializeField] Renderer jet, splash;
         [SerializeField] Renderer[] rings;
         Material effects;
@@ -127,7 +129,7 @@ namespace Heliopause
             Bind(splash,1);
             foreach(var ring in rings) Bind(ring,2);
             if(wetShader && game.weather.readingBulb.transform.parent.Find("ShowerValve"))
-                wet=new WetRoom(transform,game.weather.readingBulb.transform.parent,wetShader);
+                wet=new WetRoom(transform,game.weather.readingBulb.transform.parent,wetShader,game.suit);
             else Debug.LogError("Missing washroom fixtures. Rebuild the scene with Shipyard.",this);
             RegisterFixtures();
             Apply();
@@ -179,13 +181,17 @@ namespace Heliopause
         void Update()
         {
             if(game.Paused || game.Lost) return;
-            wet?.Tick(Time.deltaTime);
             bool exposed=game.DoorOpen || !game.damage.CanSeal;
             float loss=exposed?.07f:IsOn("Ventilation")?.014f:.009f;
             float heatKW=heating ? HeaterKW : 0;
             foreach(var hob in hotplates) if(hob.enabled) heatKW+=.22f*HobKW;
             celsius+=Time.deltaTime*(.27f*heatKW+loss*((exposed?-2:11)-celsius));
             Thermostat();
+        }
+
+        void LateUpdate()
+        {
+            if(!game.Paused && !game.Lost) wet?.Tick(Time.deltaTime);
         }
 
         void RegisterFixtures()

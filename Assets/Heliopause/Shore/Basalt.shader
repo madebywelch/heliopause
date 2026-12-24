@@ -28,7 +28,8 @@ Shader "Heliopause/Wet Basalt"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
             #include "ShoreReflection.hlsl"
 
-            float4 _WaveOffset;
+            float4 _WaveOffset, _FlightPosition;
+            TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
             float _RainAmount;
             CBUFFER_START(UnityPerMaterial)
                 float4 _Porch;
@@ -92,8 +93,26 @@ Shader "Heliopause/Wet Basalt"
                 float cliff = lerp(smoothstep(29,40,-local.x),1-smoothstep(.52,.87,n.y),island);
                 // The floating origin moves. Neighbouring cells sample one continuous
                 // texture domain, independent of their pooled object transforms.
-                if (island>.5) local.xz = TransformWorldToObjectDir(p,false).xz + _WaveOffset.zw;
+                if (island>.5)
+                {
+                    // The deep portions of a streamed cell extend under the waves.
+                    // Never show their rectangular skirts through the far sea.
+                    clip(local.y + lerp(1.75,.09,smoothstep(58,109,dist)));
+                    float range = lerp(218,366,smoothstep(11,104,_FlightPosition.y));
+                    float dither = frac(52.982*frac(dot(floor(i.positionCS.xy),float2(.06711,.00584))));
+                    clip(1-smoothstep(.72*range,range,dist)-dither-.00001);
+                    local.xz = TransformWorldToObjectDir(p,false).xz + _WaveOffset.zw;
+                }
                 float3 q = local * lerp(lerp(.52,.13,cliff),.34,island);
+                // Continuous mineral bands at metre to headland scale break up the
+                // repeating fine grain. Integer periods match the 4 km origin wrap.
+                float3 veinUV = float3(3*local.x-4*local.z,4*local.x+3*local.z,local.y*16)/4000;
+                float4 mineral = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,veinUV);
+                float4 gritBand = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,
+                    veinUV.zxy*5+.052*mineral.arg);
+                float distant = smoothstep(21,96,dist);
+                float rockTone = .43*mineral.r+.31*gritBand.a+.26*gritBand.g;
+                q += (.12+.29*distant)*(gritBand.arg-.5);
                 float3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.zy).rgb * w.x
                               + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.xz).rgb * w.y
                               + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.xy).rgb * w.z;
@@ -103,6 +122,8 @@ Shader "Heliopause/Wet Basalt"
                 float3 perturb = float3(0, dx.y, dx.x) * w.x + float3(dy.x,0,dy.y) * w.y + float3(dz.x,dz.y,0) * w.z;
                 float cavities = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.xz * .62).r;
                 float strata = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.xz * .078 + local.y * .14).r;
+                strata = lerp(strata,rockTone,.35+.55*distant);
+                cavities = lerp(cavities,.52+.55*(gritBand.r-.5),.78*distant);
                 // Red holds baked self-occlusion, green marks low points in the tidal shelf.
                 float pool = smoothstep(.42,.58,i.weather.g + (.46-cavities)*.32 + (.46-strata)*.45);
                 float2 wave = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,local.xz*.43 - _WindDrift.xz*.012).rg - .5;
@@ -113,11 +134,20 @@ Shader "Heliopause/Wet Basalt"
                 water += wake*(wave*.66 + float2(across*.13,sin(8*p.z + _Time.y*29)*.12));
                 float2 grit = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,local.xz*2.7).rg-.5;
                 perturb.xz += grit*.35*w.y;
-                n = normalize(lerp(n + perturb*.74,float3(water.x,1,water.y),pool));
+                n = normalize(lerp(n + perturb*(.74-.54*distant),float3(water.x,1,water.y),pool));
 
                 float shade = i.weather.r * lerp(.5,1.2,strata);
                 albedo = dot(albedo,float3(.30,.59,.11)) * float3(.51,.58,.66)
                        * shade * lerp(.50,1.34,cavities) * lerp(1,.23,pool);
+                if (_WorldVariant>.5)
+                {
+                    float chalk = smoothstep(.39,.86,n.y)*smoothstep(.25,.67,rockTone);
+                    chalk *= .53+.47*mineral.g;
+                    float3 stone = lerp(float3(.34,.107,.038),float3(.67,.52,.31),chalk);
+                    float washLine = smoothstep(-.32,1.78,local.y);
+                    albedo = lerp(albedo*float3(1.42,1.19,.75),stone*(.32+.67*cavities)*shade,washLine);
+                }
+                albedo *= .71+.65*rockTone;
                 float gloss = lerp(.18*max(n.y,0),1,pool);
                 // Broad fractures remain visible beyond the reach of the close normal maps.
                 float veins = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.zy*float2(.086,.029)).r;
