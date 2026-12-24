@@ -49,6 +49,9 @@ public sealed class EngineWash : MonoBehaviour
         strength = outlets[index].w;
         return strength > .001f;
     }
+    // Submerged lift jets force gas back to the surface around the keel.
+    // Pass the same venting depth to the spray and displacement solvers.
+    internal float VentDepth(int index) => directions[index].w;
     public float MainDrive { get; private set; }
     public float LiftDrive { get; private set; }
     public float PortDrive { get; private set; }
@@ -245,7 +248,7 @@ public sealed class EngineWash : MonoBehaviour
             command+=inverse*Vector3.up*radial;
         }
         else command.z=game.Output;
-        if(game.Local.Lifting) command.y=Mathf.Max(.78f,command.y);
+        if(game.Local.Lifting) command.y=Mathf.Max(.78f,command.y)*game.Local.LiftPressure;
         var loads=new Loads(command,game.Torque.x,game.Torque.y,game.RollTorque,game.RollCommand);
         float main=loads.forward*spool;
         if(active && !firing) start=1;
@@ -297,6 +300,7 @@ public sealed class EngineWash : MonoBehaviour
             float pressure=bell.drive*density;
             outlets[i]=new Vector4(p.x,p.y,p.z,pressure);
             directions[i]=bell.axis;
+            if(i>=4 && game.WaterSite) directions[i].w=1.35f;
             sum+=bell.drive;
             var field=bell.momentum;
             bool blowing=on && density>.04f;
@@ -320,13 +324,22 @@ public sealed class EngineWash : MonoBehaviour
             emission.SetColor("_EmissionColor",glow+new Color(7.2f,2,.36f)*start);
             nozzles.SetPropertyBlock(emission,lightSlot);
         }
-        if(sum>0 && density>.04f) Scatter(dt,wind,density,sum);
+        if(sum>0 && density>.04f)
+        {
+            float ground=game.Local.Lifting && !game.WaterSite ?
+                Mathf.SmoothStep(1,0,game.Local.Clearance/2.5f) : 0;
+            // World-space particles live in the ship frame. A surface impact
+            // travels with the receding ground, even when hovering into wind.
+            var groundFlow=Quaternion.Inverse(game.Rotation)*Vector3.ClampMagnitude(
+                game.weather.Airflow.Wind*.28f-game.Local.Velocity,36);
+            Scatter(dt,wind,groundFlow,density,sum,ground);
+        }
     }
 
-    void Scatter(float dt,Vector3 wind,float density,float sum)
+    void Scatter(float dt,Vector3 wind,Vector3 groundFlow,float density,float sum,float groundEffect)
     {
         float Sample() => (float)random.NextDouble();
-        carry+=dt*density*(30.5f*sum+260*start);
+        carry+=dt*density*((30.5f+64*groundEffect)*sum+260*start);
         for(;carry>=1;carry--)
         {
             float ticket=Sample()*sum;
@@ -341,7 +354,7 @@ public sealed class EngineWash : MonoBehaviour
             Vector3 position=origin+axis*.12f+radial*(.18f*Sample());
             Vector3 velocity=axis*(4+power*8)+radial*(Sample()*1.5f);
             bool spray=false;
-            if (Sample()>.31f)
+            if (Sample()>.31f*(1-groundEffect))
             {
                 // Constrain entrainment to the first surface inside this bell's cone.
                 var direction=(axis+radial*(.37f*Sample())).normalized;
@@ -355,16 +368,16 @@ public sealed class EngineWash : MonoBehaviour
                     spray=true;
                     position=hit.point+hit.normal*.08f;
                     var tangent=Vector3.ProjectOnPlane(direction+radial*.31f,hit.normal);
-                    velocity=tangent.normalized*(2+power*5)+hit.normal*1.1f;
+                    velocity=tangent.normalized*(2+power*(5+4*groundEffect))+hit.normal*(1.1f-.5f*groundEffect);
                 }
             }
             plume.Emit(new ParticleSystem.EmitParams
             {
                 position = position,
-                velocity = wind*.35f + velocity,
-                startLifetime = .46f+Sample()*.65f,
-                startSize = spray ? .22f+Sample()*.89f : .56f+Sample()*1.43f,
-                startColor = spray ? new Color(.81f,.89f,1,.42f)
+                velocity = (spray ? groundFlow : wind*.35f) + velocity,
+                startLifetime = spray ? .25f+Sample()*.29f : .46f+Sample()*.65f,
+                startSize = spray ? .36f+Sample()*1.09f : .56f+Sample()*1.43f,
+                startColor = spray ? new Color(.81f,.86f,.88f,.105f)
                     : Color.Lerp(new Color(.69f,.78f,.89f,.09f), new Color(1,.59f,.23f,.57f),start)
             },1);
         }

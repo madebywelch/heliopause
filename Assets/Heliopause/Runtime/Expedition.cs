@@ -59,6 +59,8 @@ namespace Heliopause
         public readonly HelmPointer pointer=new();
         public bool Exterior {get;private set;}
         float azimuth, elevation, seaCameraOffset;
+        Quaternion observerFrame=Quaternion.identity;
+        bool followImpact;
         RaycastHit[] viewHits=new RaycastHit[24];
         Transform helmet;
         Quaternion helmetBase;
@@ -69,7 +71,9 @@ namespace Heliopause
         public float Output { get; private set; }
         public bool WaterSite => Local.Offshore;
         public string Target { get; private set; }
-        public bool Lost => damage.Integrity<=0 || Air<=0;
+        // Structural failure cuts propulsion and vents the pressure vessel.
+        // The crew can still watch the wreck settle and attempt a repair.
+        public bool Lost => damage.Debris || Air<=0;
         float strain;
 
         public Weather weather;
@@ -500,6 +504,11 @@ namespace Heliopause
                     IsolateDrive();
                     return;
                 }
+                if(damage.Integrity<=0)
+                {
+                    Notify("Drive locked    /    Repair hull at hatch");
+                    return;
+                }
                 if(Bay.Isolated)
                 {
                     Notify("Reset the drive isolator in engineering");
@@ -589,11 +598,16 @@ namespace Heliopause
 
         public void StopTurn(Quaternion safe)
         {
-            var euler=safe.eulerAngles;
-            Bank=Mathf.DeltaAngle(0,euler.z);
-            Attitude=new(Mathf.DeltaAngle(0,euler.y),Mathf.DeltaAngle(0,euler.x));
+            Orient(safe);
             turnRate=mouseAim=Vector2.zero;
             RollCommand=rollRate=0;
+        }
+
+        void Orient(Quaternion pose)
+        {
+            var euler=pose.eulerAngles;
+            Bank=Mathf.DeltaAngle(0,euler.z);
+            Attitude=new(Mathf.DeltaAngle(0,euler.y),Mathf.DeltaAngle(0,euler.x));
         }
 
         void FollowCourse(float change)
@@ -641,7 +655,8 @@ namespace Heliopause
             float bankDemand=roll*39*response;
             bool resting=!InOrbit && !Hovering;
             bool trim=Holding && !InOrbit && !steering && mouseAim.sqrMagnitude<.001f;
-            if(resting || Leveling || trim)
+            if(Local.Tumbling) Leveling=Holding=false;
+            if(!Local.Tumbling && ((resting && !Local.HullRest) || Leveling || trim))
             {
                 var normal=resting ? Local.GroundNormal : Leveling ? Vector3.up : Local.HoldNormal;
                 var rest=(Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.Euler(0,Attitude.x,0)).eulerAngles;
@@ -662,6 +677,13 @@ namespace Heliopause
             var a=Attitude+turnRate*dt;
             Attitude=new(Mathf.DeltaAngle(0,a.x),Mathf.Clamp(a.y,-90,90));
             Bank=Mathf.DeltaAngle(0,Bank+rollRate*dt);
+            if(!InOrbit && Local.Tumbling)
+            {
+                // Do not feed impact angular momentum through the stick response.
+                // Preserve pilot input and let contact friction arrest the spin.
+                var hull=Quaternion.Euler(Attitude.y,Attitude.x,Bank);
+                Orient(Local.ContactTurn(dt)*hull);
+            }
             Translation=Vector3.zero;
             float power=EngineOn ? Throttle : 0;
             float drive=Mathf.InverseLerp(.2f,1,power);
@@ -725,6 +747,7 @@ namespace Heliopause
             BinarySystem.Advance(elapsed);
             Sun=SolarSystem.Observe(this);
             damage.SolarExposure(Sun,elapsed);
+            if(damage.Integrity<=0 && EngineOn) IsolateDrive();
             var relative=InOrbit?Vector3.zero:Quaternion.Inverse(Rotation)*(Local.Velocity-weather.Airflow.Wind);
             damage.AirLoad(InOrbit?0:Squall.DensityAt(Altitude),relative,dt);
             if(InOrbit) Route.Observe(Path,Attitude);
@@ -783,6 +806,25 @@ namespace Heliopause
                 // Let the hull roll beneath the external observer. The camera
                 // follows its long-term height without riding every crest.
                 var level=Quaternion.Inverse(Local.SeaRotation);
+                // Hold a world horizon while a ground strike rolls the ship.
+                // Rejoin the chase view gradually as the pilot regains control.
+                if(Local.Tumbling || Local.HullRest)
+                {
+                    if(!followImpact)
+                    {
+                        var nose=Vector3.ProjectOnPlane(Rotation*Vector3.forward,Vector3.up);
+                        observerFrame=nose.sqrMagnitude>.001f ? Quaternion.LookRotation(nose) : Quaternion.Euler(0,Attitude.x,0);
+                        followImpact=true;
+                    }
+                    level=Quaternion.Inverse(Rotation)*observerFrame;
+                }
+                else if(followImpact)
+                {
+                    var target=Rotation*level;
+                    observerFrame=Quaternion.RotateTowards(observerFrame,target,dt*95);
+                    followImpact=Quaternion.Angle(observerFrame,target)>.1f;
+                    level=Quaternion.Inverse(Rotation)*observerFrame;
+                }
                 float heave=Afloat ? Local.Position.y-OceanWorld.Waterline(Latitude*OceanWorld.Radius,SurfaceAngle*OceanWorld.Radius) : 0;
                 seaCameraOffset=Mathf.Lerp(seaCameraOffset,heave*.8f,1-Mathf.Exp(-6*dt));
                 var center=level*(Vector3.up*(1-seaCameraOffset));

@@ -108,12 +108,15 @@ public sealed class OpenOcean : MonoBehaviour
         AdvanceWake(east,north,velocity,dt);
         if (!spray) return;
         Vector3 wind = Vector3.ClampMagnitude(air.Wind-velocity,36);
+        // Droplets inherit only some of the wind, but all of the motion
+        // between the receding surface and the fixed ship frame.
+        Vector3 drift = Vector3.ClampMagnitude(air.Wind*.18f-velocity,36);
         if (Mathf.Abs(clearance) < 6)
-            HullSpray(attitude,wind,velocity,dt);
+            HullSpray(attitude,wind.magnitude,velocity.magnitude,drift,dt);
         for (int j = 0; j < EngineWash.OutletCount; j++)
         {
             if (!exhaust.GetOutlet(j,out var mouth,out var direction,out float drive)) continue;
-            JetSpray(j,attitude*mouth + Vector3.up*(Draft + height),attitude*direction,drive,wind,dt);
+            JetSpray(j,attitude*mouth + Vector3.up*(Draft + height),attitude*direction,drive,exhaust.VentDepth(j),wind,drift,dt);
         }
     }
 
@@ -174,10 +177,10 @@ public sealed class OpenOcean : MonoBehaviour
         return false;
     }
 
-    void HullSpray(Quaternion attitude, Vector3 wind, Vector3 velocity, float dt)
+    void HullSpray(Quaternion attitude, float wind, float speed, Vector3 drift, float dt)
     {
-        float speed = Mathf.Min(18,velocity.magnitude);
-        hullCarry += dt*(80+wind.magnitude*11+32*speed);
+        speed = Mathf.Min(18,speed);
+        hullCarry += dt*(80+wind*11+32*speed);
         for (; hullCarry >= 1; hullCarry--)
         {
             float side = Sample() < .5f ? -1 : 1;
@@ -193,15 +196,28 @@ public sealed class OpenOcean : MonoBehaviour
             if (ship.y < -.45f || ship.y > 1.8f || Sheltered(ship)) continue;
             float surge = .75f + speed*.31f + Mathf.Clamp01(ship.y+.45f);
             var outward = attitude*new Vector3(side,0,Sample()-.5f);
-            Emit(ship,wind*.14f + outward*surge + Vector3.up*(.7f + Sample()*surge),surge);
+            Emit(ship,drift + outward*surge + Vector3.up*(.7f + Sample()*surge),surge);
         }
     }
 
-    void JetSpray(int jet, Vector3 origin, Vector3 axis, float thrust, Vector3 wind, float dt)
+    void JetSpray(int jet, Vector3 origin, Vector3 axis, float thrust, float ventDepth, Vector3 wind, Vector3 drift, float dt)
     {
         // Integrate the overlap with the expanding cone. A skimming jet can
         // shear the tops of waves even when its centreline misses the ocean.
         float pressure = 0, total = 0, moment = 0;
+        // While a mouth is submerged the downwash cannot intersect the
+        // free surface. Gas escapes back around the hull in a wider ring.
+        float vent = 0;
+        if (ventDepth > 0 && axis.y < -.25f)
+        {
+            float head = (origin.y-state.Surface(origin,out float depth)) / -axis.y;
+            if (depth > 0 && head < .32f)
+            {
+                vent = Mathf.SmoothStep(1,0,-head/ventDepth)*Mathf.SmoothStep(1,0,head/.32f);
+                pressure = total = vent;
+                moment = head*vent;
+            }
+        }
         Vector3 bend = Vector3.ProjectOnPlane(wind,axis)*.0015f;
         for (float d = .35f; d < 17; d += .6f)
         {
@@ -218,7 +234,7 @@ public sealed class OpenOcean : MonoBehaviour
         pressure *= thrust;
         if (pressure < .004f) return;
         float travel = moment/total;
-        float radius = .45f + .24f*travel;
+        float radius = .45f + .24f*Mathf.Max(0,travel) + 1.3f*vent;
         Vector3 center = origin + axis*travel + bend*(travel*travel);
         float strength = Mathf.Sqrt(pressure);
         jetCarry[jet] += dt*380*strength;
@@ -232,7 +248,7 @@ public sealed class OpenOcean : MonoBehaviour
             var ship = transform.TransformPoint(p);
             if (Sheltered(ship)) continue;
             var jetFlow = new Vector3(axis.x,0,axis.z)*8;
-            var velocity = wind*.2f + strength*(outward*(3+Sample()*5) + jetFlow + Vector3.up*(2+Sample()*6));
+            var velocity = drift + strength*(outward*(3+Sample()*5) + jetFlow + Vector3.up*(2+Sample()*6));
             Emit(ship,velocity,2+strength*5);
             JetSprayCount++;
         }

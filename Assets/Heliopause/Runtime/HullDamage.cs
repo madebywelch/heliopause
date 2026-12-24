@@ -21,7 +21,7 @@ namespace Heliopause
         public bool LegIntact(int i) => !broken[i];
         float gasket, forwardStress, sideStress, leak, overloadTime;
         public float GearLoad { get; private set; }
-        internal const float WaterLimit=7, GearLimit=3;
+        internal const float WaterLimit=7, GearLimit=3, ShearSpeed=6;
         public const float SolarLimit=5*SolarSystem.ReferenceFlux;
         public static float SolarHeat(float flux) =>
             Mathf.InverseLerp(3*SolarSystem.ReferenceFlux,7*SolarSystem.ReferenceFlux,flux);
@@ -34,7 +34,7 @@ namespace Heliopause
         public void AirCycle(float dt,bool ventilate,bool open,float altitude)
         {
             float ambient=94*Mathf.Exp(-Mathf.Max(0,altitude)/7700);
-            float pump=ventilate && !open && Pressure<101.3f ? 4.2f : 0;
+            float pump=Integrity>0 && ventilate && !open && Pressure<101.3f ? 4.2f : 0;
             float loss=(open?70:leak)*Mathf.Sqrt(Mathf.Max(.01f,Pressure/101.3f));
             // Contaminated exterior air cannot replenish breathable pressure.
             Pressure=Mathf.Clamp(Pressure+(pump-loss)*dt,0,101.3f);
@@ -44,7 +44,7 @@ namespace Heliopause
 
         public void SolarExposure(SolarLight sun,float dt)
         {
-            if(Integrity<=0 || !(dt>0) || !float.IsFinite(dt)) return;
+            if(Debris || Integrity<=0 && !sun.Fatal || !(dt>0) || !float.IsFinite(dt)) return;
             if(!sun.Fatal && (!(sun.Flux>SolarLimit) || !float.IsFinite(sun.Flux))) return;
             // Thermal protection rejects the rated incident power. Integrate
             // only excess flux, already attenuated by any intervening planet.
@@ -52,7 +52,11 @@ namespace Heliopause
             if(Integrity>0) return;
             var game=FindAnyObjectByType<Expedition>();
             var toward=game ? Quaternion.Inverse(game.Rotation)*sun.Direction : sun.Direction;
-            LoseHull(game,"Stellar heat destroyed the hull",new Vector3(0,1,-1.46f)+toward,-toward,0);
+            Fault="Stellar heat destroyed the hull";
+            LossTime=Time.time;
+            LossPoint=new Vector3(0,1,-1.46f)+toward;
+            Debris=gameObject.AddComponent<Wreckage>();
+            Debris.Disintegrate(game,LossPoint,-toward);
         }
 
         // Dynamic pressure relative to a 60 kPa mounting limit. The link
@@ -88,10 +92,17 @@ namespace Heliopause
 
         public void Contact(Vector3 point,Vector3 normal,float speed,int section)
         {
-            if(!float.IsFinite(speed) || speed<2 || Integrity<=0 || section<0 || section==1 || section>5 ||
+            if(!float.IsFinite(speed) || speed<=2 || Debris || section<0 || section==1 || section>5 ||
                 !float.IsFinite(point.sqrMagnitude) || !float.IsFinite(normal.sqrMagnitude) || normal.sqrMagnitude<.0001f) return;
-            if(section>=2 && speed>6) BreakLeg(section-2,normal);
-            Strike(point,normal,section==0?speed:speed*.58f);
+            normal.Normalize();
+            if(section==0) Strike(point,normal,speed);
+            // The strut shears before its shoe can load the pressure liner.
+            // Remaining velocity drives a separate contact if the keel hits.
+            else if(speed>ShearSpeed && LegIntact(section-2))
+            {
+                BreakLeg(section-2,normal);
+                impact.PlayOneShot(impact.clip,.72f);
+            }
         }
         void BreakLeg(int i,Vector3 normal)
         {
@@ -129,13 +140,14 @@ namespace Heliopause
             {
                 // Distributed slamming loads fatigue the frame. They cannot cut
                 // an opening, fracture a pane or unseat an attachment like rock.
-                float overload=Mathf.Max(0,speed-WaterLimit);
-                float fatigue=13*overload*overload/(overload*overload+225);
+                if(speed<=WaterLimit) return;
+                float ratio=15/(speed-WaterLimit);
+                float fatigue=13/(1+ratio*ratio);
                 Integrity-=Mathf.Min(Mathf.Max(0,Integrity-1),fatigue);
                 return;
             }
-            if(!gearDown || LegsIntact<3) speed+=5;
-            if(speed<=GearLimit) return;
+            if(speed<=GearLimit || normal.sqrMagnitude<.0001f) return;
+            normal.Normalize();
             int first=-1,second=-1;
             if(gearDown && normal.y>0)
             {
@@ -150,29 +162,39 @@ namespace Heliopause
                     }
                     else if(second<0 || depth<Vector3.Dot(normal,LandingGear.Feet[second])) second=i;
                 }
-                if(speed>8 && first>=0) BreakLeg(first,normal);
-                if(speed>12 && second>=0) BreakLeg(second,normal);
+                if(first>=0)
+                {
+                    if(speed>8) Contact(LandingGear.Feet[first],normal,speed,first+2);
+                    if(speed>12 && second>=0) Contact(LandingGear.Feet[second],normal,speed,second+2);
+                    return;
+                }
             }
-            var point=normal.y<0 ? new Vector3(0,2.74f,-2.73f) :
-                first>=0 ? LandingGear.Feet[first]*.72f : new Vector3(0,-.56f,-1.46f);
-            Strike(point,normal,speed*.86f);
+            var point=normal.y<0 ? new Vector3(0,2.74f,-2.73f) : new Vector3(0,-.56f,-1.46f);
+            Strike(point,normal,speed);
         }
 
-        public void Strike(Vector3 point,Vector3 normal,float speed)
+        void Strike(Vector3 point,Vector3 normal,float speed)
         {
-            if(!float.IsFinite(speed) || speed<2 || Integrity<=0) return;
-            float energy=(speed*speed-4)/96;
-            float force=Mathf.Clamp01(energy);
-            Integrity=Mathf.Max(0,Integrity-45*Mathf.Min(2.3f,force+Mathf.Max(0,energy-1)*.35f));
+            if(Integrity<=0) return;
+            // Normal kinetic energy above the 2 m/s elastic limit. Local
+            // crumpling saturates at 10 m/s. The whole frame has a much
+            // larger reserve, exhausted by a 50 m/s normal strike.
+            float energy=speed*speed-4;
+            float force=Mathf.Clamp01(energy/(10*10-4));
+            float loss=100*Mathf.Clamp01(energy/(50*50-4));
+            Integrity=Mathf.Max(0,Integrity-loss);
             impact.PlayOneShot(impact.clip,.25f+.69f*force);
-            skin.Dent(point,normal,force,energy>=1.12f);
-            vent.transform.position=point;
-            bool front=point.z>4.55f && point.y>.46f;
-            bool side=point.x>1.4f && point.z> -2.27f && point.z<.65f && point.y>.57f;
-            if(point.x>1.4f && Mathf.Abs(point.z+3.32f)<.94f)
+            // The outboard fairings and engine bells are outside the pressure vessel.
+            bool shell=Mathf.Abs(point.x)<=2.25f && point.z>=-6.65f;
+            bool front=shell && point.z>4.55f && point.y>.46f && point.y<2.45f;
+            bool side=shell && point.x>1.4f && point.z> -2.27f && point.z<.65f && point.y>.57f && point.y<2.19f;
+            bool hatch=shell && point.x>1.4f && Mathf.Abs(point.z+3.32f)<.94f && point.y>=0 && point.y<2.2f;
+            bool puncture=shell && !front && !side && !hatch && speed>=10.6f;
+            skin.Dent(point,normal,force,puncture);
+            if(hatch)
             {
                 gasket+=force;
-                if(gasket>.48f) Breach("Hatch gasket ruptured",7);
+                if(gasket>.48f) Breach(point,"Hatch gasket ruptured",7);
             }
             else if(front || side)
             {
@@ -180,26 +202,26 @@ namespace Heliopause
                 float glazing=front?(forwardStress+=force):(sideStress+=force);
                 pane.Fracture(point,glazing);
                 if(buckle && force>.11f) impact.PlayOneShot(buckle,.3f+.4f*force);
-                if(glazing>.45f) Breach(front?"Windscreen seal failed":"Observation seal failed",9+glazing*3);
+                if(glazing>.45f) Breach(point,front?"Windscreen seal failed":"Observation seal failed",9+glazing*3);
                 if(pane.Punctured) leak=Mathf.Max(leak,21);
             }
-            else if(energy>=1.12f) Breach("Hull punctured",17);
+            else if(puncture) Breach(point,"Hull punctured",17);
             if(Integrity<=0)
-                LoseHull(FindAnyObjectByType<Expedition>(),"Pressure hull lost",point,normal,speed);
+            {
+                // The damaged frame stays in one piece, with its cabin,
+                // gear, collision surfaces and external repair point intact.
+                LossTime=Time.time;
+                LossPoint=point;
+                Breach(point,front?"Windscreen frame collapsed":side?"Observation frame collapsed":
+                    hatch?"Hatch frame collapsed":point.z>3?"Forward hull ruptured":
+                    point.z< -3?"Aft hull ruptured":"Pressure hull ruptured",45);
+            }
         }
 
-        void LoseHull(Expedition game,string reason,Vector3 point,Vector3 normal,float speed)
-        {
-            Fault=reason;
-            LossTime=Time.time;
-            LossPoint=point;
-            Debris=gameObject.AddComponent<Wreckage>();
-            Debris.Break(game,point,normal,speed);
-        }
-
-        void Breach(string fault,float loss)
+        void Breach(Vector3 point,string fault,float loss)
         {
             Fault=fault;
+            vent.transform.position=point;
             if(!vent.isPlaying) vent.Play();
             leak=Mathf.Min(55,leak+loss);
         }
@@ -210,6 +232,8 @@ namespace Heliopause
             vent.Stop();
             skin.RestoreHull();
             Integrity=100;
+            LossPoint=Vector3.zero;
+            LossTime=0;
             Fault="";
             gasket=forwardStress=sideStress=leak=overloadTime=GearLoad=0;
             LegsIntact=4;

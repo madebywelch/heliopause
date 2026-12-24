@@ -5,8 +5,8 @@ using UnityEngine.Rendering;
 
 namespace Heliopause
 {
-    // The ship is the stationary frame. The site, gravity and residual impact
-    // velocity are all rotated into that frame before the first physics step.
+    // Reserved for stellar destruction. A mechanical failure leaves the
+    // vessel, its damaged panels and cabin colliders in the ship frame.
     public sealed class Wreckage : MonoBehaviour
     {
         readonly List<(Rigidbody body, float buoyancy, float draft)> bodies = new();
@@ -16,14 +16,13 @@ namespace Heliopause
         bool broken, offshore;
         public int Count => bodies.Count;
 
-        public void Break(Expedition game, Vector3 point, Vector3 normal, float speed)
+        internal void Disintegrate(Expedition game, Vector3 point, Vector3 normal)
         {
             if (broken || !game || !game.damage || !game.damage.skin || !Application.isPlaying) return;
             broken = true;
             if (!float.IsFinite(point.sqrMagnitude)) point = Vector3.zero;
             if (!float.IsFinite(normal.sqrMagnitude) || normal.sqrMagnitude < .0001f) normal = Vector3.up;
             normal.Normalize();
-            speed = float.IsFinite(speed) ? Mathf.Clamp(speed, 0, 60) : 0;
             var inverse = Quaternion.Inverse(game.Rotation);
             offshore = !game.InOrbit && game.WaterSite;
             gravity = game.InOrbit ? Vector3.zero : inverse * Physics.gravity;
@@ -138,7 +137,7 @@ namespace Heliopause
                 bodies.Add((body, Mathf.Min(2.2f, displacement / body.mass), Mathf.Max(.11f, .46f * box.size.y)));
                 var offset = bounds.center - point;
                 float exposure = 1 / (1 + .14f * offset.magnitude);
-                float impulse = (3.8f + speed * .19f) * exposure * Mathf.Clamp(Mathf.Sqrt(95 / body.mass), .68f, 2);
+                float impulse = 3.8f * exposure * Mathf.Clamp(Mathf.Sqrt(95 / body.mass), .68f, 2);
                 var spray = new Vector3(Noise(), Noise(), Noise());
                 var radial = bounds.center - new Vector3(0, 1.15f, -.7f);
                 radial.z *= .35f;
@@ -169,7 +168,7 @@ namespace Heliopause
         void FixedUpdate()
         {
             if (!broken || elapsed >= 4) return;
-            // The impact frame can still run Weather.Simulate after Break.
+            // Weather.Simulate can still run on the final flight frame.
             // Clear the thrust field after that final flight update.
             if (elapsed == 0 && TryGetComponent<EngineWash>(out var exhaust)) exhaust.enabled = false;
             elapsed += Time.fixedDeltaTime;

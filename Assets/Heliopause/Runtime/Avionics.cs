@@ -178,7 +178,7 @@ namespace Heliopause
                 2 => game.EngineOn && (game.Hovering || game.InOrbit),
                 3 => power,
                 4 => game.InOrbit && game.Path.OrbitSafe && (game.Warp>1 || !game.Holding && game.Throttle<=.2f),
-                6 => game.Bay?.Isolated!=true,
+                6 => game.damage.Integrity>0 && game.Bay?.Isolated!=true,
                 7 => game.EngineOn && game.Throttle>0,
                 8 => game.EngineOn && game.Throttle<1,
                 9 => !game.GearBlocked,
@@ -723,7 +723,12 @@ namespace Heliopause
             string cue;
             Color color=White;
             string message=game.Message;
-            if(game.Bay?.Isolated==true)
+            if(game.damage.Integrity<=0)
+            {
+                cue="DRIVE LOCKED    /    REPAIR HULL AT HATCH";
+                color=Red;
+            }
+            else if(game.Bay?.Isolated==true)
             {
                 cue="RESET DRIVE ISOLATOR IN ENGINEERING";
                 color=urgent?Red:Gold;

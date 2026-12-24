@@ -352,16 +352,19 @@ namespace Heliopause
             yield return new WaitForSeconds(1.8f);
             e.SetThrottle(.36f);
             yield return Tap(Key.H);
-            float pressure=0,height=0;
+            float pressure=0,height=0,earlyPressure=0;
             for(int i=0;i<4;i++)
             {
                 yield return new WaitForSeconds(.3f);
                 var wake=ReadWake();
+                if(i<2) earlyPressure=Mathf.Min(earlyPressure,wake.pressure);
                 pressure=Mathf.Min(pressure,wake.pressure);
                 height=Mathf.Min(height,wake.height);
             }
             int spray=e.weather.sea.JetSprayCount-before;
-            Check(e.Hovering && pressure<-.05f && height<-.01f && spray>0,
+            Check(earlyPressure<-.01f && e.Hovering && e.Local.Velocity.y>0 && !e.Afloat,
+                $"sea lift loads the surface at {earlyPressure:F2} before rising at {e.Local.Velocity.y:F2} m/s");
+            Check(pressure<-.05f && height<-.01f && spray>0,
                 $"jet pressure {pressure:F2}, GPU sea depression {height:F2} m, {spray} jet spray particles during liftoff");
         }
 
@@ -635,7 +638,7 @@ namespace Heliopause
                 var corner=LandingGear.Feet[i];
                 damage.Contact(corner,Vector3.up,11,i+2);
                 var pieces=gear.Parts(i);
-                Check(!damage.LegIntact(i) && damage.LegsIntact==3 &&
+                Check(!damage.LegIntact(i) && damage.LegsIntact==3 && damage.Integrity==100 && damage.CanSeal &&
                     Array.TrueForAll(pieces,t=>!t.gameObject.activeSelf),$"leg {i} detached independently");
                 yield return new WaitForSeconds(4);
                 corner.y=0;
@@ -1536,11 +1539,15 @@ namespace Heliopause
             Check(Mathf.Abs(e.Throttle-.83f)<.01f,"continuous throttle");
             e.SetThrottle(.36f);
             yield return Tap(Key.H);
-            yield return new WaitForSeconds(.65f);
+            yield return new WaitForSeconds(.25f);
+            Check(e.Local.Clearance is >=0 and <.1f && e.weather.exhaust.LiftDrive>.04f,
+                $"vertical jets load before strut release, clearance {e.Local.Clearance:F3} m, lift {e.weather.exhaust.LiftDrive:P1}");
+            yield return new WaitForSeconds(.4f);
             Check(!e.steps.Ready && e.steps.Deployment>0 && e.steps.Deployment<1 && e.seal.enabled && !e.DoorOpen,
                 $"ramp stowing behind sealed hatch at {e.steps.Deployment:P1}");
             yield return new WaitForSeconds(1.1f);
-            Check(e.Hovering && e.Altitude>1 && e.steps.Stowed,"lift and stow ramp");
+            Check(e.Hovering && e.Local.Clearance>1.3f && e.steps.Stowed,
+                $"ground launch gains {e.Local.Clearance:F2} m of clearance and stows the ramp");
             Check(Routed(audio.lift),"leaving the ground routes the lift cue");
             yield return Tap(Key.B);
             Check(e.steps.Stowed && !e.steps.Requested && !e.steps.CanOpen,"flight interlocks ramp extension");
@@ -1679,7 +1686,17 @@ namespace Heliopause
             e.StopTurn(Quaternion.Euler(30,37,-24));
             yield return Tap(Key.R);
             Check(e.Leveling && !e.Holding,"R levels the nose and bank independently of the throttle");
-            yield return Cruise("wings level",()=>!e.Leveling,6);
+            // Keep the attitude controller at gameplay speed during this short maneuver.
+            float levelingStart=Time.time, longestStep=0;
+            int frames=0;
+            while(e.Leveling && !e.Lost && Time.time-levelingStart<6)
+            {
+                yield return null;
+                longestStep=Mathf.Max(longestStep,Time.deltaTime);
+                frames++;
+            }
+            Check(!e.Leveling && !e.Lost,
+                $"wings level in {Time.time-levelingStart:F2}s across {frames} frames, longest {longestStep:F3}s, pitch {e.Attitude.y:F2}, bank {e.Bank:F2}");
             Check(Mathf.Abs(e.Attitude.y)<.5f && Mathf.Abs(e.Bank)<.5f && Mathf.Abs(e.Attitude.x-37)<1,
                 $"R preserved heading {e.Attitude.x:F1} with pitch {e.Attitude.y:F1} and bank {e.Bank:F1}");
             mouse=InputSystem.AddDevice<Mouse>();
@@ -1933,6 +1950,154 @@ namespace Heliopause
             game.StartCoroutine(Collision(game));
         }
 
+        static void CheckImpactSupport(Expedition e)
+        {
+            var sweep=new HullSweep();
+            var pad=e.weather.landscape.Find("Basalt shelf/Tide pools").GetComponent<MeshCollider>();
+            e.Local.ManualEntry(0,0,4,Vector3.zero);
+            foreach(int roll in new[]{0,90,180})
+            {
+                e.StopTurn(Quaternion.Euler(0,0,roll));
+                e.weather.Simulate(e,1f/60);
+                Physics.SyncTransforms();
+                Vector3 normal=Vector3.up;
+                sweep.FitLandingPlane(e,e.Rotation,pad,0,ref normal);
+                float contact=sweep.GroundContact(e,normal,0,out var point,out var surface,out int section);
+                float depth=-(e.Rotation*point).y;
+                float expected=roll==0 ? 0 : roll==90 ? 2.70f : 2.154f;
+                Check(Mathf.Abs(contact-expected)<.06f && Mathf.Abs(depth-contact-1.096f)<.08f &&
+                    surface.y>.99f && (roll==0 ? section is >=2 and <=5 : section==0),
+                    $"roll {roll}° contacts pad at {point}, section {section}, floor {contact:F3} m, normal {surface}");
+            }
+        }
+
+        static IEnumerator CheckBallisticContact(Expedition e)
+        {
+            // Offset the start so an angled impact hits the flat central pad.
+            // One foot must load before the belly and impart angular momentum.
+            e.Local.ManualEntry(-5.35/OceanWorld.Radius,-1.8/OceanWorld.Radius,10,new Vector3(12,-22,4));
+            e.StopTurn(Quaternion.Euler(0,0,12));
+            e.weather.Simulate(e,1f/60);
+            Physics.SyncTransforms();
+            if(!e.EngineOn) e.HelmAction("Engine");
+            e.SetThrottle(.4f);
+            Check(e.EngineOn && e.GearDown && e.Hovering,"powered approach with extended landing gear");
+            yield return Tap(Key.I);
+            Check(!e.EngineOn && e.Throttle==0 && e.VerticalSpeed< -15,"cutting ignition leaves downward momentum");
+            float start=Time.time;
+            while(e.Local.ImpactCount==0 && !e.Lost && Time.time-start<1) yield return null;
+            var velocity=e.Local.Velocity;
+            var spin=e.Local.AngularVelocity;
+            var pose=e.Rotation;
+            Check(e.Local.ImpactCount>0 && e.Local.Active && e.damage.LegsIntact<4 && !e.Lost && !e.damage.Debris &&
+                new Vector2(velocity.x,velocity.z).magnitude>3 && spin.magnitude>.01f,
+                $"unpowered strike on {4-e.damage.LegsIntact} legs retains velocity {velocity} m/s and spin {spin} rad/s");
+            yield return new WaitForSeconds(.3f);
+            float turn=Quaternion.Angle(pose,e.Rotation);
+            Check(!e.EngineOn && !e.Lost && !e.damage.Debris && turn>1 && float.IsFinite(e.Local.Position.sqrMagnitude),
+                $"crash rotates hull {turn:F1}° across {e.Local.ImpactCount} contacts with {e.damage.Integrity:F1}% integrity");
+            e.damage.Service();
+            e.StopTurn(Quaternion.identity);
+        }
+
+        static IEnumerator CheckStructuralFailure(Expedition e)
+        {
+            var damage=e.damage;
+            var skin=damage.skin.transform.Find("Hull").GetComponent<MeshFilter>();
+            var original=ShipDetail.PhysicalMesh(skin);
+            var shell=skin.GetComponent<Renderer>();
+            var cabin=e.avionics.transform.Find("FlightDeck").GetComponent<Renderer>();
+            bool Intact() => !damage.Debris && !e.Lost && shell.enabled && !shell.forceRenderingOff &&
+                cabin.enabled && !cabin.forceRenderingOff;
+            damage.Contact(new(3,1,-7.3f),Vector3.left,16,0);
+            Check(damage.CanSeal && damage.Integrity<100 && Intact(),"a hit on the drive fairing spares the pressure liner");
+            damage.Service();
+            // A repair closes the leak, but the previous crash may have
+            // already vented the cabin. Run the pump before the next hit.
+            damage.AirCycle(25,true,false,0);
+            Check(damage.Pressure>100,"repaired pressure liner holds a full atmosphere");
+            var point=new Vector3(-1,1,4);
+            damage.Contact(point,Vector3.back,34,0);
+            Check(damage.Integrity is >50 and <60 && !damage.CanSeal && Intact() &&
+                Vector3.Distance(damage.vent.transform.position,point)<.01f,
+                $"34 m/s puncture vents at the point of impact with {damage.Integrity:F1}% of the hull intact");
+            // The dent refines triangles locally. The authored vertices retain
+            // their indices so a global collapse cannot pass as a local breach.
+            var rest=original.vertices;
+            var struck=ShipDetail.PhysicalMesh(skin).vertices;
+            float radius=0,depth=0;
+            var toShip=skin.transform.localToWorldMatrix;
+            for(int i=0;i<rest.Length;i++)
+            {
+                if(rest[i]==struck[i]) continue;
+                radius=Mathf.Max(radius,Vector3.Distance(point,toShip.MultiplyPoint3x4(rest[i])));
+                depth=Mathf.Max(depth,toShip.MultiplyVector(struck[i]-rest[i]).magnitude);
+            }
+            Check(depth is >.005f and <.5f && radius<1.5f,
+                $"puncture moves metal {depth:F3} m deep within {radius:F3} m of the contact");
+            yield return Tap(Key.I);
+            e.SetThrottle(.2f);
+            Check(e.EngineOn && e.Throttle>.1f,"drive remains available after a local puncture");
+            float pressure=damage.Pressure;
+            damage.Contact(point,Vector3.back,110,0);
+            yield return new WaitForSeconds(.5f);
+            Check(damage.Integrity==0 && damage.LossPoint==point && !damage.CanSeal &&
+                pressure-damage.Pressure>10 && e.Air>0 && Intact(),
+                $"structural failure vents {pressure-damage.Pressure:F1} kPa while crew and damaged vessel remain present");
+            Check(!e.EngineOn && e.Throttle==0,"structural failure cuts propulsion");
+            yield return Tap(Key.I);
+            Check(!e.EngineOn && Intact(),"ruptured frame inhibits restart without killing the crew");
+            damage.Service();
+            Check(damage.CanSeal && damage.Integrity==100 && ShipDetail.PhysicalMesh(skin)==original &&
+                Intact(),"service restores the failed frame and original shell");
+            yield return Tap(Key.I);
+            Check(e.EngineOn,"repair restores drive availability");
+            yield return Tap(Key.I);
+        }
+
+        static IEnumerator CheckMountainCrash(Expedition e)
+        {
+            // A generated Vesper ridge, about twenty degrees uphill. Start
+            // behind the crest and cut ignition before the first tree or rock.
+            const int east=19916,north=-3812;
+            Check(OceanWorld.TryLand(east,north,out float deck,out var slope) && slope.y is >.89f and <.96f,
+                $"mountainside at ({east}, {north}) rises {Vector3.Angle(slope,Vector3.up):F1}°");
+            var uphill=new Vector3(-slope.x,0,-slope.z).normalized;
+            var across=new Vector3(-slope.z,0,slope.x).normalized;
+            var course=(uphill+.4f*across).normalized;
+            e.Local.ManualEntry((east-course.x*10)/OceanWorld.Radius,(north-course.z*10)/OceanWorld.Radius,
+                deck+17,course*15+Vector3.down*23);
+            e.StopTurn(Quaternion.LookRotation(course)*Quaternion.Euler(9,0,14));
+            for(int i=0;i<30;i++) e.weather.Simulate(e,1f/60);
+            Physics.SyncTransforms();
+            e.HelmAction("Engine");
+            e.SetThrottle(.25f);
+            yield return Tap(Key.I);
+            Check(!e.EngineOn && e.VerticalSpeed< -15 && e.Local.ImpactCount==0,
+                $"unpowered descent at {e.VerticalSpeed:F1} m/s before reaching the ridge");
+            float limit=Time.time+1.5f;
+            while(e.Local.ImpactCount==0 && Time.time<limit && !e.Lost) yield return null;
+            var hit=e.Local.Position;
+            var pose=e.Rotation;
+            float start=Time.time;
+            float angle=0;
+            for(int i=0;i<120 && !e.Lost;i++)
+            {
+                yield return null;
+                angle=Mathf.Max(angle,Quaternion.Angle(pose,e.Rotation));
+            }
+            float skid=Vector3.ProjectOnPlane(e.Local.Position-hit,Vector3.up).magnitude;
+            Check(!e.EngineOn && !e.Lost && !e.damage.Debris && e.Local.ImpactCount>0 &&
+                angle>5 && skid>.5f && e.damage.Integrity is >0 and <100,
+                $"mountain crash after cutoff rotates {angle:F1}°, slides {skid:F2} m over {e.Local.ImpactCount} hits, {e.damage.Integrity:F1}% hull");
+            while(e.Local.Active && !e.Lost && Time.time-start<28) yield return null;
+            Check(!e.Local.Active && !e.Lost && !e.damage.Debris && e.Local.Velocity.magnitude<.1f &&
+                e.Local.AngularVelocity.magnitude<.01f && e.Local.ImpactCount>1,
+                $"wreck settles in {Time.time-start:F2}s at {e.Local.Position}, velocity {e.Local.Velocity}, spin {e.Local.AngularVelocity} after {e.Local.ImpactCount} contacts");
+            e.damage.Service();
+            e.StopTurn(Quaternion.identity);
+        }
+
         static IEnumerator Collision(Expedition e)
         {
             Time.captureDeltaTime = 1f / 60;
@@ -2004,6 +2169,9 @@ namespace Heliopause
             Check(Mathf.Abs(e.Attitude.x)>1 && !e.Lost,$"rotating bow stopped at {e.Attitude.x:F1} degrees");
             e.damage.Service();
 
+            CheckImpactSupport(e);
+            yield return CheckBallisticContact(e);
+            yield return CheckMountainCrash(e);
             e.Local.ManualEntry(144998,1.7,0);
             for(int i=0;i<30;i++) e.Local.Tick(e,Vector3.zero,.001f,e.Rotation);
             Check(e.Local.Position.y<144997.9f,"high-altitude sub-centimetre steps accumulate");
@@ -2011,6 +2179,9 @@ namespace Heliopause
             CheckGroundObserver(e);
             CheckCloudLayers(e);
             e.weather.Simulate(e,1f/60);
+            // These teleports ran in one frame, before LateUpdate could
+            // retire the mountainside trees from the crash test.
+            e.weather.GetComponent<FloraField>().Refresh(true);
             // Inject a narrow, invisible rock beside the aft drive bank in an isolated pose.
             // The old central box misses a wing contact by over a metre.
             var block=GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -2100,8 +2271,9 @@ namespace Heliopause
             Check(e.damage.Integrity<99 && !e.Lost && e.damage.CanSeal,
                 $"high stellar flux {close.Flux:F0} W/m² heats the intact hull, {e.damage.Integrity:F1} integrity");
             e.damage.Service();
-            e.damage.Contact(new Vector3(-1,1,4),Vector3.back,34,0);
-            Check(e.Lost && e.damage.Debris && e.damage.Debris.Count>10,"pressure hull fragments on catastrophic impact");
+            yield return CheckStructuralFailure(e);
+            e.damage.SolarExposure(SolarSystem.At(star,0),1);
+            Check(e.Lost && e.damage.Debris && e.damage.Debris.Count>10,"entering the photosphere destroys the vessel");
             yield return new WaitForFixedUpdate();
             Check(skin.GetComponent<Renderer>().forceRenderingOff,"intact hull removed after breakup");
             InputSystem.RemoveDevice(keyboard);
