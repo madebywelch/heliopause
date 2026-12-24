@@ -364,6 +364,8 @@ namespace Heliopause
                 e.suit=Model("Suit",player);
                 e.suit.localPosition=Vector3.back*.117f;
             }
+            e.pilot=Model("Pilot",ship);
+            e.pilot.gameObject.SetActive(false);
             e.eyes=At("First person",player,new(0,1.62f,.11f)).gameObject.AddComponent<Camera>();
             e.eyes.transform.localRotation=Quaternion.Euler(5,0,0);
             e.eyes.tag="MainCamera";

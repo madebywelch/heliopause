@@ -874,6 +874,83 @@ def ball_joint(p, r):
     )
 
 
+def pressure_shoe(ankle, side, end):
+    # On retraction the skid's underside rolls out and its long axis follows
+    # the chine. The extended face supports the same area as a 1.29 m disk.
+    up = X * side
+    aft = Y * end
+
+    def point(u, v, depth):
+        return ankle + up * u + aft * v - Z * depth
+
+    def layer(material, outline, depths, edge):
+        loft(
+            material,
+            [[point(u * scale, v * scale, depth) for u, v in outline] for scale, depth in depths],
+            bevel=edge,
+        )
+
+    outline = [
+        (-0.41, -0.72),
+        (-0.325, -0.84),
+        (0.33, -0.84),
+        (0.41, -0.72),
+        (0.41, 0.52),
+        (0.19, 0.84),
+        (-0.28, 0.84),
+        (-0.41, 0.571),
+    ]
+    layer("Dark", outline, [(0.82, 0.11), (0.98, 0.139), (1, 0.176), (0.99, 0.200)], 0.005)
+    layer("Alloy", outline, [(0.992, 0.183), (0.995, 0.197), (0.977, 0.206)], 0.002)
+    layer("Iron", outline, [(0.963, 0.203), (0.958, 0.218)], 0.002)
+    # Raised lugs stop at ankle minus 235 mm. Trailing grooves shed water.
+    for u0, u1 in [(-0.329, -0.055), (0.055, 0.329)]:
+        for j in range(5):
+            v = -0.712 + j * 0.281
+            top = v + 0.250
+            u2 = 0.195 if j == 4 and u1 > 0 else u1
+            u3 = -0.251 if j == 4 and u0 < -0.1 else u0
+            lug = [
+                (u0, v + 0.022),
+                (u0 + 0.022, v),
+                (u1 - 0.026, v),
+                (u1, v + 0.028),
+                (u2, top - 0.019),
+                (u2 - 0.026, top),
+                (u3 + 0.019, top),
+                (u3, top - 0.024),
+            ]
+            layer("Dark", lug, [(1, 0.217), (1, 0.235)], 0.003)
+    spine = [(-0.037, -0.713), (0.037, -0.713), (0.037, 0.668), (0.004, 0.716), (-0.037, 0.716)]
+    layer("Alloy", spine, [(1, 0.218), (1, 0.225)], 0.002)
+    for v in (-0.621, -0.338, -0.057, 0.224, 0.505):
+        screw(point(0, v, 0.225), -Z, 0.013)
+    for u in (-0.304, 0.305):
+        layer(
+            "Orange",
+            [(u - 0.04, -0.756), (u + 0.04, -0.756), (u + 0.04, -0.723), (u - 0.04, -0.723)],
+            [(1, 0.218), (1, 0.220)],
+            0.0005,
+        )
+    # A fabricated saddle and gussets carry the load into the two ankle pins.
+    layer("Iron", outline, [(0.38, 0.036), (0.82, 0.126)], 0.007)
+    for side_sign in (-1, 1):
+        for end_sign in (-1, 1):
+            p = point(0.115 * side_sign, 0.098 * end_sign, 0.04)
+            q = point(0.252 * side_sign, 0.604 * end_sign, 0.129)
+            strut("Alloy", p, q, 0.063, 0.061, 0.009)
+            box("Alloy", point(0.242 * side_sign, 0.55 * end_sign, 0.094), (0.085, 0.108, 0.046), 0.008)
+            screw(point(0.242 * side_sign, 0.55 * end_sign, 0.071), Z, 0.019)
+        strut(
+            "Dark",
+            point(0.299 * side_sign, -0.579, 0.116),
+            point(0.299 * side_sign, 0.46, 0.116),
+            0.069,
+            0.044,
+            0.008,
+        )
+
+
 def landing_gear():
     for s in (-1, 1):
         for t, c in [(-1, -5.95), (1, 4.08)]:
@@ -941,34 +1018,7 @@ def landing_gear():
             cyl("Dark", b - X * 0.142, b + X * 0.142, 0.139, 24, bev=0.01)
             cyl("Steel", b - X * 0.167, b + X * 0.167, 0.098, 20)
             cyl("Iron", b - X * 0.19, b + X * 0.19, 0.059, 6)
-            cyl("Dark", b - 0.219 * Z, b - 0.137 * Z, 0.644, 40, 0.617, 0.013)
-            # Replaceable cleats keep the ground contact at ankle minus 235 mm.
-            # Their underside faces outboard in the fully stowed pose.
-            cyl("Iron", b - 0.223 * Z, b - 0.215 * Z, 0.583, 40)
-            cyl("Black", b - 0.227 * Z, b - 0.221 * Z, 0.286, 32)
-            cyl("Alloy", b - 0.229 * Z, b - 0.225 * Z, 0.217, 32)
-            cyl("Iron", b - 0.231 * Z, b - 0.228 * Z, 0.171, 24)
-            cyl("Dark", b - 0.233 * Z, b - 0.229 * Z, 0.122, 8)
-            for i in range(16):
-                angle = i * tau / 16
-                n = X * cos(angle) + Y * sin(angle)
-                tangent = Z.cross(n)
-                for ri, ro in ((0.298, 0.431), (0.445, 0.585)):
-                    # Alternate the split between cleats so there is no full-depth radial slot.
-                    angle_offset = 0.061 if ri > 0.40 else -0.061
-                    arc = [
-                        n * cos(theta) + tangent * sin(theta)
-                        for theta in [angle_offset + 0.346 * (j / 4 - 0.5) for j in range(5)]
-                    ]
-                    section = [d * ri for d in arc] + [d * ro for d in reversed(arc)]
-                    loft("Black", [[b + v - Z * h for v in section] for h in (0.221, 0.235)], bevel=0.002)
-                if i % 2 == 0:
-                    screw(b + n * 0.193 - Z * 0.229, -Z, 0.013)
-            cyl("Iron", b - 0.145 * Z, b - 0.052 * Z, 0.529, 16, 0.478, 0.011)
-            for i in range(12):
-                n = V((sin(i * tau / 12), cos(i * tau / 12), 0))
-                strut("Alloy", b + n * 0.55 - 0.15 * Z, b + n * 0.25 - 0.036 * Z, 0.071, 0.042, 0.007)
-                screw(b + n * 0.411 - Z * 0.052, Z, 0.023)
+            pressure_shoe(b, s, t)
     select("Hull")
 
 

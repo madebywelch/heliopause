@@ -31,7 +31,7 @@ Shader "Heliopause/Galley"
                 o.local=p;
                 // The cylinder spans y=1 at the nozzle to y=-1 at the basin.
                 // As the jet accelerates it narrows to conserve volume.
-                if(_Mode<.5) p.xz*=pow(1+7.2*(1-p.y),-.25);
+                if(_Mode<.5) p.xz*=pow(max(1,1+7.2*(1-p.y)),-.25);
                 o.world=TransformObjectToWorld(p);
                 o.clip=TransformWorldToHClip(o.world);
                 o.normal=TransformObjectToWorldNormal(n);

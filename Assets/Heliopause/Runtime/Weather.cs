@@ -36,12 +36,15 @@ namespace Heliopause
             if (dt <= 0) return;
             time += dt;
             Airflow.Tick(dt,flight);
-            var wind = inverse*Airflow.Wind;
+            var relativeWind=Airflow.Wind-game.Local.Velocity;
+            var wind=inverse*Vector3.ClampMagnitude(relativeWind,36);
+            var fall=inverse*Vector3.down*15;
             Shader.SetGlobalVector("_Gust",new Vector4(wind.x,wind.y,wind.z,wind.magnitude));
             Shader.SetGlobalVector("_WindDrift",Airflow.Drift);
             var velocity = shower.velocityOverLifetime;
-            velocity.x = wind.x*.79f;
-            velocity.z = wind.z*.79f;
+            velocity.x = wind.x*.79f+fall.x;
+            velocity.y = fall.y+wind.y;
+            velocity.z = wind.z*.79f+fall.z;
             var emission = shower.emission;
             emission.rateOverTime = 18000+wind.magnitude*1640;
             if (time > nextFlash + .7f) nextFlash += 13.5f + 5f * Mathf.Sin(time);
@@ -79,8 +82,8 @@ namespace Heliopause
             daylight.transform.rotation = Quaternion.Euler(33, -113+(float)angle*57.3f,0);
             for (int i=0; i<cabin.Length; ++i) cabin[i].intensity = intensities[i] * (1-.5f*space);
             shelter = Mathf.MoveTowards(shelter,sheltered?1:0,dt*1.45f);
-            rain.volume = (.32f+wind.magnitude*.035f)*shelter*(1-Mathf.InverseLerp(700,1400,altitude));
-            outside.volume = (.48f+wind.magnitude*.033f)*(1-shelter)*(1-space);
+            rain.volume = Mathf.Min(.82f,.32f+wind.magnitude*.035f)*shelter*(1-Mathf.InverseLerp(700,1400,altitude));
+            outside.volume = Mathf.Min(.96f,.48f+wind.magnitude*.033f)*(1-shelter)*(1-space);
             fans.volume = (game.systems.IsOn("Ventilation")?1:0) * shelter * (.12f+.48f*space+.25f*Mathf.Sin(flight*Mathf.PI));
         }
 

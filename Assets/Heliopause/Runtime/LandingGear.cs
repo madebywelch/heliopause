@@ -10,7 +10,8 @@ namespace Heliopause
         const float LoadedStop = -.18f;
         const float PreloadTravel = .16f;
         const float UnloadedTravel = .21f;
-        const float TreadRadius = .585f;
+        // Outer cleats on the swept skid, measured from the pin in Hull.fbx.
+        const float TreadX = .205f, TreadZ = .606f;
         [SerializeField] Transform landscape;
 
         // Ship coordinates, also used by the flight sweep and damage system.
@@ -190,19 +191,24 @@ namespace Heliopause
 
         float GroundLimit(Vector3 ankle, out Vector3 normal)
         {
-            // Sample the contact ring as well as its centre so a shoe straddling
-            // two ledges rests on the high edge. Limit articulation to ten degrees.
-            Vector3 x = Vector3.right*TreadRadius, z = Vector3.forward*TreadRadius;
+            // Fit a plane through the four corner lugs. Raise it to the highest
+            // sampled point so the shoe clears the centre of a convex ledge.
+            Vector3 x = Vector3.right*TreadX, z = Vector3.forward*TreadZ;
             float center = Height(ankle);
-            float left = Height(ankle-x), right = Height(ankle+x);
-            float back = Height(ankle-z), front = Height(ankle+z);
-            float dx = float.IsFinite(left) && float.IsFinite(right) ? left-right : 0;
-            float dz = float.IsFinite(back) && float.IsFinite(front) ? back-front : 0;
-            var slope = Vector3.ClampMagnitude(new Vector3(dx, 0, dz)/(2*TreadRadius), Mathf.Tan(10*Mathf.Deg2Rad));
+            float lb = Height(ankle-x-z), rb = Height(ankle+x-z);
+            float lf = Height(ankle-x+z), rf = Height(ankle+x+z);
+            var slope = Vector3.zero;
+            if (float.IsFinite(lb) && float.IsFinite(rb) && float.IsFinite(lf) && float.IsFinite(rf))
+            {
+                slope.x = ((lb-rb)+(lf-rf))/(4*TreadX);
+                slope.z = ((lb-lf)+(rb-rf))/(4*TreadZ);
+                slope = Vector3.ClampMagnitude(slope, Mathf.Tan(10*Mathf.Deg2Rad));
+            }
             normal = (Vector3.up+slope).normalized;
-            float edgeX = Mathf.Max(left-slope.x*TreadRadius, right+slope.x*TreadRadius);
-            float edgeZ = Mathf.Max(back-slope.z*TreadRadius, front+slope.z*TreadRadius);
-            float support = Mathf.Max(center, Mathf.Max(edgeX, edgeZ));
+            float dx = slope.x*TreadX, dz = slope.z*TreadZ;
+            float back = Mathf.Max(lb-dx,rb+dx)-dz;
+            float front = Mathf.Max(lf-dx,rf+dx)+dz;
+            float support = Mathf.Max(center, Mathf.Max(back, front));
             return ankle.y - support - AnkleHeight/normal.y;
         }
 

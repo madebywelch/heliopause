@@ -32,6 +32,7 @@ namespace Heliopause
         public readonly HelmPointer pointer=new();
         public bool Exterior {get;private set;}
         float azimuth, elevation;
+        readonly RaycastHit[] viewHits=new RaycastHit[24];
         Transform helmet;
         Quaternion helmetBase;
         Vector2 spring, springRate;
@@ -45,7 +46,7 @@ namespace Heliopause
         float footstep, strain;
 
         public Weather weather;
-        public Transform hatch, suit, probe;
+        public Transform hatch, suit, probe, pilot;
         public Collider seal;
         public Light beacon;
         public GameObject sample;
@@ -146,12 +147,18 @@ namespace Heliopause
                 return;
             }
             float dt = Time.deltaTime;
-            if(Seat==Station.Helm && k.vKey.wasPressedThisFrame)
+            if(!Outside && k.vKey.wasPressedThisFrame)
             {
                 pointer.Release();
                 Exterior=!Exterior;
                 azimuth=-27; elevation=14;
-                if(!Exterior) eyes.transform.localPosition=new(0,1.32f,0);
+                if(!Exterior)
+                    eyes.transform.localPosition=Seat switch
+                    {
+                        Station.Helm=>new(0,1.32f,0),
+                        Station.Window=>new(0,1.21f,0),
+                        _=>new(0,Height,.11f)
+                    };
             }
             if (Mouse.current is Mouse mouse && (Seat!=Station.Helm || Exterior || !k.leftAltKey.isPressed && !pointer.Free))
             {
@@ -170,10 +177,13 @@ namespace Heliopause
                     pitch = Mathf.Clamp(pitch-look.y,-84,85);
                 }
             }
-            if (Afloat && Seat!=Station.Walking &&
+            if (!Exterior && Afloat && Seat!=Station.Walking &&
                 (k.wKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame))
                 SetStation(Station.Walking);
-            if (Seat == Station.Walking) Walk(k,dt);
+            if (Seat == Station.Walking)
+            {
+                if (!Exterior) Walk(k,dt);
+            }
             else
             {
                 var home = Seat == Station.Window ? 69 : 0;
@@ -188,7 +198,7 @@ namespace Heliopause
             {
                 if(!Exterior) Target=pointer.Use(this,Mouse.current,k);
             }
-            else if (!Outside)
+            else if (!Outside && !Exterior)
             {
                 click |= Seat==Station.Walking && k.eKey.wasPressedThisFrame;
                 Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
@@ -211,13 +221,13 @@ namespace Heliopause
                 if (k.hKey.wasPressedThisFrame) HelmAction("Hover");
                 if (k.tKey.wasPressedThisFrame) HelmAction("Warp");
             }
-            if ((focus==Use.Hatch || Afloat && Seat==Station.Walking && transform.position.z<0) && damage.Integrity<100 && k.fKey.wasPressedThisFrame)
+            if (!Exterior && focus==Use.Hatch && damage.Integrity<100 && k.fKey.wasPressedThisFrame)
             {
                 damage.Service();
                 Notify("HULL RESTORED");
             }
-            if (k.eKey.wasPressedThisFrame && Seat!=Station.Helm && !InTransit && (Seat!=Station.Walking || Target==null)) Interact();
-            if (k.fKey.wasPressedThisFrame && Seat == Station.Window && HasData && !Logged)
+            if (!Exterior && k.eKey.wasPressedThisFrame && Seat!=Station.Helm && !InTransit && (Seat!=Station.Walking || Target==null)) Interact();
+            if (!Exterior && k.fKey.wasPressedThisFrame && Seat == Station.Window && HasData && !Logged)
             {
                 Logged = true;
                 Notify("Survey 01 archived    /    A second pulse repeats beneath the storm.",6);
@@ -268,17 +278,17 @@ namespace Heliopause
             var p = transform.position;
             focus = Use.None;
             Prompt = "";
-            if (InTransit || Hovering) return;
+            if (InTransit || Hovering || Exterior) return;
             if (Seat != Station.Walking)
             {
                 focus = Use.Rise;
                 Prompt = Seat == Station.Window && HasData && !Logged ? "F   Analyze recording     E   Stand" : "E   Stand";
             }
-            else if (Mathf.Abs(p.z+3.32f)<1.04f && p.x > -.34f && p.x < 4.75f && !InOrbit && !Afloat)
+            else if (Mathf.Abs(p.z+3.32f)<1.04f && p.x > -.34f && p.x < 4.75f && (!InOrbit && !Afloat || damage.Integrity<100))
             {
                 focus = Use.Hatch;
-                Prompt = DoorOpen ? "E   Close hatch" : "E   Open hatch";
-                if (damage.Integrity<100) Prompt+="      F   Repair hull";
+                Prompt = InOrbit || Afloat ? "" : DoorOpen ? "E   Close hatch" : "E   Open hatch";
+                if (damage.Integrity<100) Prompt+=(Prompt.Length>0?"      ":"")+"F   Repair hull";
             }
             else if (!Outside && p.z > .56f)
             {
@@ -472,14 +482,21 @@ namespace Heliopause
 
         void UpdateView(float dt)
         {
+            bool visible=Exterior && Seat==Station.Helm;
+            if(pilot && pilot.gameObject.activeSelf!=visible) pilot.gameObject.SetActive(visible);
             if(Exterior)
             {
                 Vector3 center=Vector3.up;
                 var view=Quaternion.Euler(elevation,azimuth,0);
                 Vector3 direction=view*Vector3.back;
                 float distance=16;
-                foreach(var hit in Physics.RaycastAll(center,direction,distance))
+                int count=Physics.RaycastNonAlloc(center,direction,viewHits,distance);
+                for(int i=0;i<count;i++)
+                {
+                    var hit=viewHits[i];
                     if(hit.collider is MeshCollider) distance=Mathf.Min(distance,hit.distance-.18f);
+                }
+                distance=Mathf.Max(1.1f,distance);
                 eyes.transform.SetPositionAndRotation(center+direction*distance,view);
             }
             if(!helmet) return;

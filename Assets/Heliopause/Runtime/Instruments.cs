@@ -79,6 +79,7 @@ namespace Heliopause
             }
             if (game.Recovery>0) Fill(0,0,w,h,new Color(0,0,0,game.Recovery));
             bool helm=game.Seat==Expedition.Station.Helm;
+            if (game.Exterior) return;
             if (game.Outside)
             {
                 var c=game.Air<25?amber:frost;
@@ -97,7 +98,7 @@ namespace Heliopause
                 Strip(game.Prompt,h-57,w);
             if (!game.Power.Live) Strip("Power depleted",30,w);
             else if (!game.damage.CanSeal && !helm)
-                Strip($"{game.damage.Fault}    /    O2 {game.Air:0}%    /    "+(game.Afloat?"F   Repair":"F at hatch"),30,w);
+                Strip($"{game.damage.Fault}    /    O2 {game.Air:0}%    /    F at hatch",30,w);
             else if (!helm && game.Message.Length>0) Strip(game.Message,30,w);
             else if (!game.systems.IsOn("Ventilation") && game.Air<30)
                 Strip($"Ventilation offline    /    O2 {game.Air:0}%",30,w);
