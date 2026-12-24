@@ -22,6 +22,35 @@ float3 FilteredSwell(float2 p, float pixel, float column, float exposure)
     return wave*exposure*sin(clamp(column,0,_SurfDomain.w)*_SurfDomain.y);
 }
 
+float3 SeaPackets(float2 p, float pixel, float depth, float exposure,
+                  float distanceToSea, float3 position)
+{
+    // A tangent spectrum can be extrapolated only a few wavelengths.
+    // Beyond the wake its long, parallel trains refract through
+    // two oblique current fields anchored to the spherical ocean.
+    float offshore = smoothstep(28,97,distanceToSea);
+    float3 flow = RotateBand(position-PlanetVector(_WindDrift.xyz)*.038);
+    float4 packet = SAMPLE_TEXTURE3D_LOD(_CloudTexture,sampler_CloudTexture,
+        flow/float3(720,1130,567),log2(max(1,pixel/12)));
+    float4 current = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+        flow/float3(1139,729,1417)+.39*packet.arg,log2(max(1,pixel/14)));
+    float4 streak = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+        RotateBand(flow)/float3(237,692,347)+.13*current.gar,log2(max(1,pixel/5)));
+    float2 bend = 107*(packet.ra-.5)+17*(current.ar-.5)+3.1*(streak.ra-.5);
+    // Blend wave energy, never sampling coordinates. Moving the
+    // observer changes the detail level without dragging a crest.
+    float3 wave = FilteredSwell(p+bend,pixel,depth,exposure);
+    float energy = smoothstep(.32,.69,.38*packet.g+.37*current.g+.25*streak.r);
+    float2 patchSlope = .25*(current.ra-.5)+.34*(streak.ar-.5);
+    float unresolved = smoothstep(.76,5.9,pixel);
+    float variance = lerp(.52,.89,unresolved);
+    wave = lerp(wave,float3(.8*(energy-.46),patchSlope),variance);
+    wave *= .53+.81*energy;
+    [branch] if (offshore<1)
+        wave = lerp(FilteredSwell(p,pixel,depth,exposure),wave,offshore);
+    return wave;
+}
+
 struct SeaSkin
 {
     float3 n;

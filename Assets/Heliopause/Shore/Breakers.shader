@@ -29,6 +29,8 @@ Shader "Heliopause/Breakers"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../Shaders/AerialPerspective.hlsl"
+            #include "../Shaders/TerrainNoise.hlsl"
+            TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
             #include "SeaOptics.hlsl"
             float _HorizonBand;
             float4 _FlightPosition, _SeaMinerals, _GroundObserver;
@@ -114,9 +116,13 @@ Shader "Heliopause/Breakers"
                 float3 wave = float3(elevation,i.gradient);
                 // Close to the hull preserve the simulation, including its wake.
                 // Farther out replace the coarse grid's interpolated slopes.
-                float analytic = smoothstep(31,96,dist)*smoothstep(.4,3,column);
+                float analytic = smoothstep(26,64,dist)*smoothstep(.4,3,column);
                 [branch] if (analytic>0)
-                    wave = lerp(wave,FilteredSwell(i.seaUV,pixel,column,exposure.x),analytic);
+                {
+                    float3 position = _SphereOrigin.xyz + PlanetVector(float3(i.seaUV.x,0,i.seaUV.y));
+                    float3 packets = SeaPackets(i.seaUV,pixel,column,exposure.x,dist,position);
+                    wave = lerp(wave,packets,analytic);
+                }
                 SeaSkin skin = WaterFacet(i.seaUV,wave,pixel,churn);
                 float3 v = TransformWorldToObjectDir(GetWorldSpaceNormalizeViewDir(i.pos));
                 float3 r = reflect(-v,skin.n);

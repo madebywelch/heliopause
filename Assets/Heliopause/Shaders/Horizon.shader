@@ -56,28 +56,7 @@ Shader "Heliopause/Horizon"
                 float2 p = AirTangent(_WorldSpaceCameraPos).xz-v.xz*distanceToSea;
                 float3 exposure;
                 Tide(p,exposure);
-                // A tangent spectrum can be extrapolated only a few wavelengths.
-                // Beyond the grid its long, parallel trains refract through
-                // two oblique current fields anchored to the spherical ocean.
-                float offshore = smoothstep(95,355,distanceToSea);
-                float3 flow = RotateBand(position-PlanetVector(_WindDrift.xyz)*.038);
-                float4 packet = CloudNoise(flow/float3(720,1130,567),log2(max(1,pixel/12)));
-                float4 current = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
-                    flow/float3(1139,729,1417)+.39*packet.arg,log2(max(1,pixel/14)));
-                float4 streak = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
-                    RotateBand(flow)/float3(237,692,347)+.13*current.gar,log2(max(1,pixel/5)));
-                float2 bend = 107*(packet.ra-.5)+17*(current.ar-.5)+3.1*(streak.ra-.5);
-                // Blend wave energy, never sampling coordinates. Moving the
-                // observer changes the detail level without dragging a crest.
-                float3 wave = FilteredSwell(p+bend,pixel,depth,exposure.x);
-                float energy = smoothstep(.32,.69,.38*packet.g+.37*current.g+.25*streak.r);
-                float2 patchSlope = .25*(current.ra-.5)+.34*(streak.ar-.5);
-                float unresolved = smoothstep(.76,5.9,pixel);
-                float variance = lerp(.52,.89,unresolved);
-                wave = lerp(wave,float3(.8*(energy-.46),patchSlope),variance);
-                wave *= .53+.81*energy;
-                [branch] if (offshore<1)
-                    wave = lerp(FilteredSwell(p,pixel,depth,exposure.x),wave,offshore);
+                float3 wave = SeaPackets(p,pixel,depth,exposure.x,distanceToSea,position);
                 SeaSkin skin = WaterFacet(p,wave,pixel,0);
                 float broad = smoothstep(360,2900,distanceToSea);
                 float3 ambient = lerp(GroundLight(),illumination,broad);
