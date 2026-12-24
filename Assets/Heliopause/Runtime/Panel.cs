@@ -48,6 +48,47 @@ namespace Heliopause
             tris.Add(i);tris.Add(i+1);tris.Add(i+2);tris.Add(i);tris.Add(i+2);tris.Add(i+3);
         }
 
+        // Adjacent points share vertices. The chart can scroll over a fixed
+        // lattice without building a new mesh or texture at each grid crossing.
+        public void ChartPoint(float x,float y,Color tint,int stride,int column,int row)
+        {
+            int i=vertices.Count;
+            vertices.Add(new Vector3(x*.001f,y*.001f,0));
+            colors.Add(tint);
+            uvs.Add(Vector2.left);
+            if(column==0 || row==0) return;
+            tris.Add(i-stride-1);tris.Add(i-1);tris.Add(i-stride);
+            tris.Add(i-stride);tris.Add(i-1);tris.Add(i);
+        }
+
+        // The upper part of the round attitude indicator, cut along a
+        // horizon chord. The winding stays front-facing through a full roll.
+        public void Cap(Vector2 center,float radius,Vector2 up,float offset,Color tint)
+        {
+            if(offset>=radius) return;
+            if(offset<=-radius)
+            {
+                Circle(center,radius*.5f,radius,tint);
+                return;
+            }
+            float angle=Mathf.Acos(offset/radius);
+            int count=Mathf.Max(4,Mathf.CeilToInt(angle*20));
+            int first=vertices.Count;
+            vertices.Add((center+up*offset)*.001f);
+            colors.Add(tint);
+            uvs.Add(Vector2.left);
+            Vector2 right=new(up.y,-up.x);
+            for(int i=0;i<=count;i++)
+            {
+                float a=(2f*i/count-1)*angle;
+                vertices.Add((center+(right*Mathf.Sin(a)+up*Mathf.Cos(a))*radius)*.001f);
+                colors.Add(tint);
+                uvs.Add(Vector2.left);
+                if(i==0) continue;
+                tris.Add(first);tris.Add(first+i);tris.Add(first+i+1);
+            }
+        }
+
         public void Line(Vector2 a,Vector2 b,float size,Color tint)
         {
             var h=Vector2.Perpendicular(b-a).normalized*(size*.5f);
@@ -80,11 +121,17 @@ namespace Heliopause
             }
         }
 
-        public void Text(float x,float y,string text,float size,Color c,bool center=false)
+        public void Text(float x,float y,string text,float size,Color c,bool center=false,float width=0)
         {
             float scale=size/64;
-            if(center) foreach(var ch in text)
-                if(font.GetCharacterInfo(ch,out var g,64)) x-=(g.advance+2)*scale*.5f;
+            if(center || width>0)
+            {
+                float advance=0;
+                foreach(var ch in text)
+                    if(font.GetCharacterInfo(ch,out var g,64)) advance+=g.advance+2;
+                if(width>0 && advance>0) scale=Mathf.Min(scale,width/advance);
+                if(center) x-=advance*scale*.5f;
+            }
             foreach(var ch in text)
             {
                 if(!font.GetCharacterInfo(ch,out var g,64)) continue;

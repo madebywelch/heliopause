@@ -7,13 +7,15 @@ Shader "Heliopause/Pressure glass"
         Pass
         {
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
+            #include "../Shore/WaterContact.hlsl"
             struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; };
             float _Flight, _Mist;
-            float4 _Gust, _WaterPlane, _Faults[6];
+            float4 _Gust, _Faults[6];
             float _FaultCount, _RainAmount;
             Varyings Vert(float3 p : POSITION, float3 n : NORMAL)
             {
@@ -108,10 +110,12 @@ Shader "Heliopause/Pressure glass"
                     glass+=craze*(.23+.38*id.x);
                     fracture=max(fracture,alpha);
                 }
-                float depth=-dot(_WaterPlane,float4(i.world,1));
-                float wet=smoothstep(-.11,.13,depth);
+                float2 contact = WaterContact(i.world);
+                float depth = contact.x, bubbles = contact.y;
+                float wet = smoothstep(-.035,.05,depth)*saturate(dot(_WaterPlane.xyz,_WaterPlane.xyz));
                 float3 water=sky*float3(.19,.46,.58)+float3(.006,.042,.06);
                 water*=exp(-max(0,depth)*.27);
+                water+=float3(.18,.24,.29)*bubbles*exp(-abs(depth)*5);
                 float alpha=lerp(saturate(.046+.44*f+n.z*.84+fracture),1,_Mist);
                 return half4(lerp(lerp(glass,mist,_Mist),water,wet),max(alpha,wet*.85));
             }

@@ -38,9 +38,9 @@ namespace Heliopause
 
             var a=new Squall();
             var b=new Squall();
-            for (var i=0;i<600;i++) { a.Tick(1f/60,.19f); b.Tick(1f/60,.19f); }
-            Check(a.Wind==b.Wind && a.Drift==b.Drift && a.Drift.x<0,"Wind and drift diverged");
-            a.Tick(.25f,1);
+            for (var i=0;i<600;i++) { a.Tick(1f/60,390,Vector3.zero); b.Tick(1f/60,390,Vector3.zero); }
+            Check(a.Wind==b.Wind && a.Drift==b.Drift && a.Drift.sqrMagnitude>1,"Wind and drift diverged");
+            a.Tick(.25f,Squall.AtmosphereTop,Vector3.zero);
             Check(a.Wind==Vector3.zero,"Wind reached orbit");
 
             float previous=0;

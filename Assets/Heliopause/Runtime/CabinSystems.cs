@@ -201,6 +201,7 @@ namespace Heliopause
             void Add(string circuit,Vector3 center,Vector3 size) => fixtures.Add((new Bounds(center,size),circuit));
             Add("Reading",new(1.311f,1.66f,.84f),new(.26f,.205f,.26f));
             Add("Instruments",new(1.507f,1.378f,.607f),new(.038f,.26f,.254f));
+            Add("Ventilation",new(-1.512f,1.482f,.182f),new(.06f,.247f,.893f));
             Add("Ventilation",new(1.519f,1.626f,.607f),new(.05f,.144f,.245f));
             Add("Chart",new(1.30f,2.10f,-1.18f),new(.164f,.05f,.164f));
             Add("Washroom",new(-1.08f,2.23f,-3.34f),new(.19f,.05f,.19f));

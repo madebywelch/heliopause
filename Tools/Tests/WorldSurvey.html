@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heliopause · World survey</title>
+<style>
+:root{color-scheme:dark;--bg:#080e12;--card:#0f181e;--line:#29373e;--pale:#9aaeb8;--text:#eff4f4;--cyan:#91e6dd;--gold:#f2b081;--mono:ui-monospace,"SFMono-Regular",Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1820px;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}
+h1,h2,p{margin:0}h1{font-weight:480;font-size:clamp(30px,3vw,51px);letter-spacing:-.045em}h2{font-weight:520;letter-spacing:-.035em;font-size:23px}
+button,textarea,a{font:inherit;color:inherit}button,a{cursor:pointer;text-decoration:none}button{background:none;border:1px solid var(--line);border-radius:6px;padding:8px 13px}button:hover,a:hover{color:var(--cyan);border-color:var(--cyan)}:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}button[aria-pressed=true]{background:#1a3839;color:var(--cyan);border-color:#47716e}
+button:disabled{opacity:.48;cursor:default}
+header,main,footer{padding:0 clamp(16px,4vw,78px)}header{padding-top:36px}p,footer{color:var(--pale)}
+.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}.eyebrow,.mono{font:12px/1.5 var(--mono);color:var(--pale);font-variant-numeric:tabular-nums}
+.eyebrow{letter-spacing:.24em;text-transform:uppercase;color:var(--cyan);font-weight:600}
+.mark{display:inline-block;width:19px;height:19px;vertical-align:middle;border:1.5px solid var(--cyan);border-radius:100%;position:relative;margin-right:12px}
+.mark:after{position:absolute;content:"";border:1px solid currentColor;border-radius:100%;height:4px;width:26px;left:-6px;top:6px;transform:rotate(-28deg);background:var(--bg)}
+#tools{margin:27px 0 20px;padding-top:19px;border-top:1px solid var(--line)}.toggle{gap:2px;background:#111b21;border-radius:7px;padding:3px;display:inline-flex;flex-wrap:wrap}.toggle button{border-color:transparent;color:var(--pale);padding:6px 15px}.toggle button[aria-pressed=true]{background:#2b4145;color:#e7fffc}.toggle button:hover{color:white}
+#grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 16px}
+article{position:relative;border-radius:9px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+article:hover{border-color:#4b656e}
+.picture{width:100%;padding:0;background:#02060b;display:block;border:none;border-radius:0;overflow:hidden}
+.picture:focus-visible{outline-offset:-3px}.picture img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain}.wide .picture img{aspect-ratio:16/9}
+.details{padding:13px 16px 17px}.details h2{font-size:20px}.details .mono{margin-top:5px}
+.star{height:34px;width:36px;padding:0;line-height:1;background:#09141ccc;font-size:21px;border-color:#485960;position:absolute;right:12px;top:12px}
+.star[aria-pressed=true]{background:#2a251f;color:var(--gold);border-color:var(--gold)}
+.playable{letter-spacing:.08em;text-transform:uppercase;font:10px var(--mono);color:var(--cyan)}.note{overflow:hidden;color:var(--gold);text-overflow:ellipsis;white-space:nowrap;margin-top:5px}
+dialog{color:inherit;background:var(--bg);border:1px solid var(--line);padding:22px;border-radius:12px;width:min(1540px,97vw);max-width:97vw;max-height:96dvh}
+dialog::backdrop{background:#010507ed}body:has(dialog[open]){overflow:hidden}
+#layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,22%);gap:22px;margin-top:20px}
+#hero{display:block;border-radius:6px;width:100%;height:clamp(400px,72vh,1000px);object-fit:contain;background:#03080b}
+#side{display:flex;flex-direction:column;gap:14px;align-self:center}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px;margin:0;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:14px}
+dd{margin:0;text-align:right;font:13px/1.6 var(--mono)}dt{color:var(--pale)}
+textarea{background:var(--card);width:100%;resize:vertical;border:1px solid var(--line);border-radius:6px;padding:10px;font-size:15px}
+#export{width:550px}#copy{background:var(--cyan);color:#071616;font-weight:570}#notes{margin:18px 0}
+footer{padding-block:28px 44px;font-size:13px}.empty{grid-column:1/-1;padding:54px 0;text-align:center}
+@media(max-width:1120px){#grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:850px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}#layout{display:block}#hero{height:auto;max-height:56vh}#side{margin-top:18px}dialog{padding:14px}}
+@media(max-width:600px){#grid{grid-template-columns:1fr}.row{gap:8px}.toggle button{padding:6px 10px}header{padding-top:20px}.keyboard{display:none}button{padding:7px 10px}}
+</style>
+<header>
+<div class="row between"><span class="eyebrow"><i class="mark"></i>Heliopause</span><button id="share">Review feedback</button></div>
+<h1>World survey</h1>
+<p>Open a world to inspect it, star a favorite or leave a note. Only Vesper and Ochre are playable.</p>
+<div id="tools" class="row between"><div class="toggle"></div><div class="row"><span id="count" class="mono"></span><button id="filter" aria-pressed="false">Starred only</button></div></div>
+</header>
+<main><div id="grid"></div></main>
+<footer>Captured in Unity. Land cover is estimated across the whole planet. Weather readings are local to the selected coast. Feedback stays in this browser until you copy it.</footer>
+<dialog id="viewer">
+<div class="row between"><div class="toggle"></div><div class="row"><button id="prev" aria-label="Previous world">←</button><button id="next" aria-label="Next world">→</button><button data-close>Close</button></div></div>
+<div id="layout"><a id="full" target="_blank" rel="noopener" title="Open full resolution"><img id="hero" alt=""></a><section id="side">
+<div><h2 id="name"></h2><p id="seed" class="mono"></p></div>
+<dl id="data"></dl>
+<button id="favorite"></button>
+<label>Field notes<textarea id="memo" rows="3" placeholder="What should stay or change?"></textarea></label>
+<p class="mono keyboard">← → worlds · 1 2 3 views · S star<br>Click the image for full resolution</p>
+</section></div>
+</dialog>
+<dialog id="export"><div class="row between"><h2>Survey feedback</h2><button data-close>Close</button></div><textarea readonly id="notes" rows="10" aria-label="Notes for sharing"></textarea>
+<div class="row between"><span id="status" role="status" class="mono"></span><button id="copy">Copy feedback</button></div></dialog>
+<script>
+const catalog = __SURVEY_DATA__;
+const worlds=catalog.worlds, views={globe:"Globe",region:"Orbit",surface:"Coast"};
+const $=id=>document.getElementById(id), viewer=$("viewer");
+const key=w=>w.world+":"+w.seed;
+const label=w=>w.id==="vesper"?"Vesper":w.id==="ochre"?"Ochre":"Seed "+(w.seed>>>0).toString(16).padStart(8,"0").toUpperCase();
+const field=w=>"heliopause.survey."+key(w);
+const prefs=new Map();
+for(const w of worlds){
+  let value;
+  try{value=JSON.parse(localStorage.getItem(field(w)))}catch{}
+  prefs.set(w,{star:value?.star===true,memo:typeof value?.memo==="string"?value.memo:""});
+}
+function save(w){try{localStorage.setItem(field(w),JSON.stringify(prefs.get(w)))}catch{$("status").textContent="Notes saved for this tab only"}}
+let mode="globe",filtered=false,current=worlds[0];
+const subset=()=>worlds.filter(w=>!filtered||prefs.get(w).star);
+const pct=v=>Math.round(v*100)+"%";
+function tab(key){
+  mode=key;
+  document.querySelectorAll("[data-mode]").forEach(el=>el.setAttribute("aria-pressed",mode===el.dataset.mode));
+  draw();
+  if(viewer.open)inspect(current);
+}
+for(const bar of document.querySelectorAll(".toggle")){
+  for(const [key,l] of Object.entries(views)){
+    const b=document.createElement("button");b.textContent=l;b.dataset.mode=key;b.onclick=()=>tab(key);bar.append(b);
+  }
+}
+function star(w){
+  prefs.get(w).star=!prefs.get(w).star;
+  save(w);draw();if(viewer.open)starLabel();
+}
+function starLabel(){
+  const enabled=prefs.get(current).star;
+  $("favorite").textContent=enabled?"★  Starred":"☆  Star world";
+  $("favorite").setAttribute("aria-pressed",enabled);
+}
+function draw(){
+  const list=subset();
+  $("grid").classList.toggle("wide",mode!=="globe");
+  $("count").textContent=list.length+" of "+worlds.length+(worlds.length===1?" world":" worlds");
+  $("grid").replaceChildren();
+  if(!list.length){$("grid").innerHTML='<p class="empty">Star a world to add it here.</p>';return}
+  for(const w of list){
+    const el=document.createElement("article"), f=prefs.get(w);
+    el.innerHTML='<button class="picture"><img alt=""></button><button class="star"></button><div class="details"><div class="row between"><h2></h2><span class="playable"></span></div><div class="mono"></div></div>';
+    const picture=el.querySelector(".picture"),b=el.querySelector(".star");
+    picture.onclick=()=>inspect(w);
+    picture.setAttribute("aria-label","Inspect "+label(w));
+    picture.firstChild.src=w[mode];
+    b.textContent=f.star?"★":"☆";b.onclick=()=>star(w);b.setAttribute("aria-pressed",f.star);b.setAttribute("aria-label","Star "+label(w));
+    el.querySelector("h2").textContent=label(w);
+    if(["vesper","ochre"].includes(w.id))el.querySelector(".playable").textContent="Playable";
+    el.querySelector(".mono").textContent=pct(w.landFraction)+" land  ·  "+w.windSpeed.toFixed(1)+" m/s wind";
+    if(f.memo.trim()){const n=document.createElement("div");n.className="note";n.textContent=f.memo;el.querySelector(".details").append(n)}
+    $("grid").append(el);
+  }
+}
+function inspect(w){
+  current=w;
+  $("prev").disabled=$("next").disabled=subset().length<2;
+  $("name").textContent=label(w);
+  $("seed").textContent="Generator "+key(w);
+  $("full").href=$("hero").src=w[mode];
+  $("hero").alt=label(w)+" · "+views[mode];
+  $("memo").value=prefs.get(w).memo;
+  $("data").replaceChildren();
+  const rows={"Land cover":pct(w.landFraction),"Atmosphere":(w.atmosphereHeightM/1000).toFixed(1)+" km","Cloud base":Math.round(w.cloudBaseM)+" m","Local wind":w.windSpeed.toFixed(1)+" m/s","Rain intensity":pct(w.precipitation),"Strata spacing":w.strataStepM.toFixed(1)+" m","Latitude":w.latitude.toFixed(3)+"°","Longitude":w.longitude.toFixed(3)+"°"};
+  for(const [name,value] of Object.entries(rows)){
+    const a=document.createElement("dt"),b=document.createElement("dd");
+    a.textContent=name;b.textContent=value;$("data").append(a,b);
+  }
+  starLabel();
+  if(!viewer.open)viewer.showModal();
+}
+function move(by){const list=subset();if(!list.length){viewer.close();return}const i=list.indexOf(current);inspect(list[i<0?0:(i+by+list.length)%list.length]);}
+$("favorite").onclick=()=>star(current);
+$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);
+$("memo").oninput=e=>{prefs.get(current).memo=e.target.value;save(current)};
+viewer.onclose=()=>{draw();if(current){const index=subset().indexOf(current);$("grid").children[index]?.querySelector(".picture")?.focus({preventScroll:true})}};
+$("filter").onclick=()=>{filtered=!filtered;$("filter").setAttribute("aria-pressed",filtered);draw()};
+document.addEventListener("keydown",e=>{
+  if(e.target.tagName==="TEXTAREA"||$("export").open||e.metaKey||e.ctrlKey)return;
+  if(["1","2","3"].includes(e.key))tab(Object.keys(views)[Number(e.key)-1]);
+  if(!viewer.open)return;
+  if(e.key==="ArrowLeft")move(-1);if(e.key==="ArrowRight")move(1);if(e.key.toLowerCase()==="s")star(current);
+});
+for(const b of document.querySelectorAll("[data-close]"))b.onclick=()=>b.closest("dialog").close();
+$("share").onclick=()=>{
+  const lines=[];
+  for(const w of worlds){const p=prefs.get(w);if(p.star||p.memo.trim())lines.push((p.star?"Keep ":"")+label(w)+" ("+key(w)+") "+p.memo.trim())}
+  $("notes").value=lines.length?lines.join("\n\n"):"Star a world or add a field note to start your review.";
+  $("copy").disabled=!lines.length;$("status").textContent=lines.length+" reviewed";$("export").showModal();
+};
+$("copy").onclick=async()=>{
+  $("notes").select();
+  try{await navigator.clipboard.writeText($("notes").value);$("status").textContent="Copied"}
+  catch{$("status").textContent="Press Command + C to copy"}
+};
+tab(mode);
+</script>
+</html>

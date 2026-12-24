@@ -15,7 +15,7 @@ namespace Heliopause
         public Squall Airflow { get; } = new();
         public EngineWash exhaust;
         public OpenOcean sea;
-        float time, shelter, nextFlash = 8;
+        float shelter;
         float[] intensities;
         Vector3 surface;
         IslandStream islands;
@@ -31,8 +31,6 @@ namespace Heliopause
             shelter = 1;
             var shelf = landscape.Find("Basalt shelf");
             islands = new IslandStream(shelf.Find("Tide pools").GetComponent<Renderer>().sharedMaterial);
-            // The travelling water surface also covers the baked shore at runtime.
-            shelf.Find("Undertow").GetComponent<Renderer>().enabled = false;
             shower.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = shower.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -64,17 +62,22 @@ namespace Heliopause
         public void Simulate(Expedition game, float dt)
         {
             if (dt <= 0) return;
-            time += dt;
             double latitude = game.Latitude, angle = game.SurfaceAngle;
             double east = latitude * OceanWorld.Radius, north = angle * OceanWorld.Radius;
             float height = game.InOrbit ? game.Altitude : game.Local.Position.y;
             float altitude = Mathf.Max(0, height);
             float flight = Mathf.Clamp01(altitude / 2050);
             var origin = OceanWorld.Point(latitude, angle);
-            Airflow.Tick(dt, flight, origin);
+            Airflow.Tick(dt * game.Warp, altitude, origin);
             float storm = Airflow.Storm;
-            float space = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2400, 48500, altitude));
-            float atmosphere = Mathf.Exp(-altitude / 12200) * (1-Mathf.InverseLerp(44000, 75000, altitude));
+            float space = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2400, Squall.AtmosphereTop * .65f, altitude));
+            float atmosphere = Airflow.Density;
+            float dust = Squall.Aerosol(OceanWorld.World);
+            Shader.SetGlobalVector("_WeatherA", Airflow.Domain(0));
+            Shader.SetGlobalVector("_WeatherB", Airflow.Domain(1));
+            Shader.SetGlobalVector("_GyreA", Squall.Gyre(0, Airflow.Seconds));
+            Shader.SetGlobalVector("_GyreB", Squall.Gyre(1, Airflow.Seconds));
+            Shader.SetGlobalVector("_AirMass", new Vector4(Squall.Aerosol(0), Squall.Aerosol(1), Airflow.Seconds, atmosphere));
             var inverse = Quaternion.Inverse(game.Rotation);
             var relativeWind = Airflow.Wind - game.Local.Velocity;
             var wind = inverse * Vector3.ClampMagnitude(relativeWind, 36);
@@ -83,11 +86,8 @@ namespace Heliopause
             Shader.SetGlobalFloat("_RainAmount", Airflow.Rain);
             Rain(relativeWind, inverse);
 
-            if (time > nextFlash + .7f) nextFlash += 13.5f + 5 * Mathf.Sin(time);
-            float age = time - nextFlash;
-            float flash = age < 0 ? 0 : Mathf.Exp(-age*8) + .55f*Mathf.Exp(-Mathf.Abs(age-.22f)*22);
-            flash *= storm * (1 - Mathf.InverseLerp(1200, 3400, altitude));
-            float bottom = Airflow.CloudBase, top = bottom + 580 + storm * 900;
+            float flash = Airflow.Flash;
+            float bottom = Airflow.CloudBase, top = Airflow.CloudTop;
             float mist = Mathf.SmoothStep(0,1,Mathf.InverseLerp(bottom-210,bottom+190,altitude)) *
                          Mathf.SmoothStep(0,1,Mathf.InverseLerp(top+120,top-270,altitude));
             Shader.SetGlobalFloat("_SheetFlash", flash);
@@ -101,19 +101,17 @@ namespace Heliopause
             bool nearby = altitude < 640;
             if (sea.gameObject.activeSelf != nearby) sea.gameObject.SetActive(nearby);
             if (nearby)
-            {
-                sea.Simulate(east, north, height, rotation, game.WaterSite, Airflow, dt);
-                inverse = sea.transform.rotation;
-                rotation = Quaternion.Inverse(inverse);
-            }
-            float apparentHeight = height + (nearby ? sea.Heave : 0);
-            FlightScenery.Apply(latitude, angle, apparentHeight, rotation);
+                sea.Simulate(east, north, height, rotation, game.Local.Velocity, exhaust, Airflow, dt);
+            FlightScenery.Apply(latitude, angle, height, rotation);
             FlightScenery.Target(game.Route.Target,altitude>2400?game.Route.TargetRadius:0);
             FlightScenery.Departure(game.Route.Departure,game.Route.Active?game.Route.HomeRadius:0);
             var up = inverse * Vector3.up;
-            float seaDistance = apparentHeight + OpenOcean.Draft - OceanWorld.Waterline(east, north);
+            // Use the hull's sampled waterplane, so the glass and rain do not
+            // submerge at mean sea level as the ship drops into a trough.
+            float surfaceLevel = game.WaterSite && height < 9 ? game.Local.WaveHeight : OceanWorld.Waterline(east, north);
+            float seaDistance = height + OpenOcean.Draft - surfaceLevel;
             Shader.SetGlobalVector("_WaterPlane", new Vector4(up.x, up.y, up.z, seaDistance));
-            islands.Update(east, north, apparentHeight, inverse);
+            islands.Update(east, north, height, inverse, game.Local.Velocity);
 
             bool home = OceanWorld.World==0 && nearby && origin.sqrMagnitude < 640*640;
             if (landscape.gameObject.activeSelf != home) landscape.gameObject.SetActive(home);
@@ -121,18 +119,21 @@ namespace Heliopause
             {
                 float shock = game.Local.Impact;
                 float rebound = shock * .052f * Mathf.Sin((1-shock)*9);
-                var local = new Vector3(origin.x, apparentHeight - rebound, origin.z);
+                var local = new Vector3(origin.x, height - rebound, origin.z);
                 landscape.SetPositionAndRotation(inverse * (surface - local), inverse);
             }
             foreach (var gear in landingGear)
                 gear.SetActive(!game.Hovering && !game.WaterSite && !game.InOrbit && game.GearDown && game.Local.Clearance < 1.4f);
-            bool ochre=OceanWorld.World==1;
-            RenderSettings.fogColor=ochre?new Color32(125,105,82,255):fog;
-            RenderSettings.ambientSkyColor=ochre?new Color32(143,120,95,255):ambient;
-            daylight.color=ochre?new Color32(255,211,154,255):sun;
+            Color haze = Color.Lerp(fog, new Color32(125,105,82,255), dust);
+            RenderSettings.fogColor = haze;
+            RenderSettings.ambientSkyColor = Color.Lerp(ambient, new Color32(143,120,95,255), dust);
+            daylight.color = Color.Lerp(sun, new Color32(255,211,154,255), dust);
             RenderSettings.fog = nearby;
-            RenderSettings.fogDensity = Mathf.Lerp(.007f,.017f,storm)/(1+altitude/24);
-            daylight.intensity = 1.1f + flash * 3 + .45f * space;
+            RenderSettings.fogDensity = (.0035f + .004f * dust + .006f * storm + .008f * Airflow.Rain)
+                * atmosphere / (1 + altitude / 24);
+            var scatter = haze.linear;
+            Shader.SetGlobalVector("_MarineFog", new Vector4(scatter.r, scatter.g, scatter.b, RenderSettings.fogDensity));
+            daylight.intensity = Mathf.Lerp(1.63f - .58f * storm, 1.55f, space) + flash * 3;
             daylight.transform.rotation = inverse * Quaternion.Euler(33, -113 + (float)angle * Mathf.Rad2Deg, 0);
             for (int i=0; i<cabin.Length; ++i) cabin[i].intensity = intensities[i] * (1-.5f*space);
 
@@ -151,6 +152,12 @@ namespace Heliopause
             FlightScenery.Reset();
             Shader.SetGlobalVector("_Gust",Vector4.zero);
             Shader.SetGlobalVector("_WindDrift",Vector4.zero);
+            Shader.SetGlobalVector("_WeatherA",Vector4.zero);
+            Shader.SetGlobalVector("_WeatherB",Vector4.zero);
+            Shader.SetGlobalVector("_GyreA",Vector4.zero);
+            Shader.SetGlobalVector("_GyreB",Vector4.zero);
+            Shader.SetGlobalVector("_AirMass",Vector4.zero);
+            Shader.SetGlobalVector("_MarineFog",Vector4.zero);
             Shader.SetGlobalVector("_CloudLayer",Vector4.zero);
             Shader.SetGlobalVector("_WaterPlane",Vector4.zero);
             Shader.SetGlobalVector("_WaveScale",Vector4.zero);

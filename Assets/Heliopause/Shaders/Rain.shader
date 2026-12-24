@@ -8,13 +8,14 @@ Shader "Heliopause/Rain"
         Pass
         {
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "../Shore/ShipVolume.hlsl"
-            float4 _WaterPlane;
+            #include "../Shore/WaterContact.hlsl"
             float _Runoff;
-            struct Varyings { float4 position : SV_POSITION; float2 uv : TEXCOORD0; float3 world : TEXCOORD1; half alpha : COLOR; };
+            struct Varyings { float4 position : SV_POSITION; float2 uv : TEXCOORD0; float3 world : TEXCOORD1; half alpha : COLOR; float2 clearance : TEXCOORD2; };
             Varyings Vert(float3 p:POSITION,float2 uv:TEXCOORD0,half4 tint:COLOR)
             {
                 Varyings o;
@@ -22,13 +23,13 @@ Shader "Heliopause/Rain"
                 o.world = TransformObjectToWorld(p);
                 o.uv = uv;
                 o.alpha = tint.a;
+                o.clearance = -float2(WaterContact(o.world).x, WaterContact(_WorldSpaceCameraPos).x);
                 return o;
             }
             half4 Frag(Varyings i) : SV_Target
             {
                 float3 p = i.world;
-                clip(dot(_WaterPlane,float4(p,1)));
-                clip(dot(_WaterPlane,float4(_WorldSpaceCameraPos,1)));
+                clip(i.clearance);
                 float2 f = 1-abs(i.uv*2-1);
                 float range = distance(p,_WorldSpaceCameraPos);
                 if (_Runoff > .5)

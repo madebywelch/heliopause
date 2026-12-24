@@ -94,9 +94,7 @@ namespace Heliopause
             Coat("Status","FFB550",0,.4f,1.6f);
             Surface("HullGlass","Heliopause/Pressure glass");
             Surface("Rain","Heliopause/Rain");
-            var sky = Surface("Horizon","Heliopause/Horizon");
-            sky.SetTexture("_Surface",Asset<Texture2D>("Art/Squall.png"));
-            sky.SetTexture("_Space",Asset<Texture2D>("Art/Terminator.png"));
+            Surface("Horizon","Heliopause/Horizon");
         }
 
         Transform At(string name,Transform parent,Vector3 p=default)
@@ -313,24 +311,19 @@ namespace Heliopause
 
         void Recorder(Expedition e)
         {
-            var pole=e.probe=At("Weather station",e.weather.landscape,new(15,-1.1f,9));
-            void Part(string name,float y,float length,float radius,string material)
-            {
-                var t=GameObject.CreatePrimitive(PrimitiveType.Cylinder).transform;
-                t.name=name;
-                t.SetParent(pole,false);
-                t.localPosition=Vector3.up*y;
-                t.localScale=new(radius,length*.5f,radius);
-                t.GetComponent<Renderer>().sharedMaterial=Paint[material];
-                if (name=="Cartridge") e.sample=t.gameObject;
-            }
-            Part("Anchor",.065f,.13f,.75f,"HullIron");
-            Part("Base",.24f,.28f,.48f,"HullOrange");
-            Part("Mast",.83f,1.25f,.12f,"Steel");
-            Part("Receiver",1.1f,.47f,.41f,"HullDark");
-            Part("Cartridge",1.38f,.16f,.36f,"Phosphor");
-            Part("Beacon",1.59f,.22f,.13f,"Lamp");
-            e.beacon=Lamp(pole,"Pulse",Vector3.up*1.76f,3,1,"89FFC6");
+            var pole=e.probe=At("Weather station",e.weather.landscape);
+            var station=pole.gameObject.AddComponent<WeatherStation>();
+            station.weather=e.weather;
+            station.Place();
+            var model=Model("Station",pole);
+            station.vane=model.Find("Wind vane");
+            var cartridge=model.Find("Cartridge");
+            cartridge.position=pole.TransformPoint(0,1.31f,-.129f);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(cartridge);
+            e.sample=cartridge.gameObject;
+            e.sample.AddComponent<MeshCollider>();
+            model.Find("Weather recorder").gameObject.AddComponent<MeshCollider>();
+            e.beacon=Lamp(pole,"Pulse",new(0,1.361f,-.234f),3,1,"89FFC6");
         }
 
         [MenuItem("Heliopause/Rebuild landing scene")]
@@ -405,7 +398,9 @@ namespace Heliopause
             leak.dopplerLevel=0;
             e.damage.impact.clip=Asset<AudioClip>("Audio/Impact.wav");
             e.damage.impact.playOnAwake=false;
-            e.engines=ship.gameObject.AddComponent<AudioSource>();
+            var drive=At("Propulsion audio",ship).gameObject;
+            e.engines=drive.AddComponent<AudioSource>();
+            drive.AddComponent<AudioLowPassFilter>().cutoffFrequency=12500;
             e.engines.clip=Asset<AudioClip>("Audio/Turbine.wav");
             e.engines.playOnAwake=false;
             e.engines.loop=true;

@@ -19,6 +19,7 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix as M
 from mathutils import Vector as V
+from mathutils import geometry
 
 palette = {
     "Bone": "D7CCB8",
@@ -202,25 +203,94 @@ def screw(p, normal=Y, r=0.007):
     cyl(p + normal * 0.0014, r * 0.48, 0.0006, "Black", normal, 6, 0)
 
 
+def contours(rows, material, ends=True):
+    """Sweep closed profiles, keeping UVs in metres and normals continuous across the seam."""
+    count = len(rows[0])
+    start = len(verts)
+    length = 0.0
+    for i, row in enumerate(rows):
+        prev = rows[max(i - 1, 0)]
+        nxt = rows[min(i + 1, len(rows) - 1)]
+        length += (row[0] - prev[0]).length
+        across = 0.0
+        for j in range(count + 1):
+            k = j % count
+            p = row[k]
+            if j:
+                across += (p - row[k - 1]).length
+            along = (p - prev[k]).normalized() + (nxt[k] - p).normalized()
+            side = (p - row[k - 1]).normalized() + (row[(k + 1) % count] - p).normalized()
+            vert(p, along.cross(side).normalized(), (length, across))
+            if i and j:
+                a = start + (i - 1) * (count + 1) + j - 1
+                mat = material if isinstance(material, str) else material[i - 1]
+                face(mat, a, a + count + 1, a + count + 2, a + 1)
+    if ends:
+        for index, row in [(0, rows[0]), (-1, rows[-1][::-1])]:
+            base = len(verts)
+            centre = sum(row, V()) / count
+            normal = geometry.normal(row)
+            u = (row[0] - centre).normalized()
+            v = normal.cross(u)
+            for p in row:
+                vert(p, normal, (u.dot(p - centre), v.dot(p - centre)))
+            mat = material if isinstance(material, str) else material[index]
+            # Concave shell and textile hems need constrained end caps.
+            for a, b, c in geometry.tessellate_polygon([row]):
+                face(mat, base + a, base + b, base + c)
+
+
+def rim(p, u, v, w, h, radius, segments=5):
+    """Closed rectangular profile, with straight tangents between radius corners."""
+    points = []
+    for corner, (a, b) in enumerate([(1, 1), (-1, 1), (-1, -1), (1, -1)]):
+        centre = p + u * (a * (w / 2 - radius)) + v * (b * (h / 2 - radius))
+        for i in range(segments + 1):
+            t = pi / 2 * (corner + i / segments)
+            points.append(centre + (u * cos(t) + v * sin(t)) * radius)
+    return points
+
+
+def pull_panel(p, normal, width, height, thickness=0.029, offset=0.0):
+    """Form a real recessed finger cup in the door skin, then span it with a rolled pull."""
+    u = Y.cross(normal)
+    half = thickness / 2
+    centre = p + u * offset
+    lip = centre + normal * half
+    pocket = [
+        (0.100, 0.052, 0.017, -0.022, "Black"),
+        (0.106, 0.058, 0.020, -0.022, "Black"),
+        (0.112, 0.064, 0.023, -0.019, "Rubber"),
+        (0.114, 0.066, 0.024, -0.015, "Rubber"),
+        (0.114, 0.066, 0.024, 0.001, "Rubber"),
+        (0.118, 0.070, 0.026, 0.003, "Steel"),
+        (0.129, 0.081, 0.0315, 0.003, "DarkSteel"),
+        (0.133, 0.085, 0.0335, 0.001, "DarkSteel"),
+        (0.133, 0.085, 0.0335, 0.000, "Black"),
+        (0.142, 0.094, 0.035, 0.000, "Bone"),
+    ]
+    rows = [rim(lip + normal * dz, u, Y, w, h, r) for w, h, r, dz, _ in pocket]
+    # Each edge is rolled into the back. Leave flat tangencies under the hinge leaves.
+    for inset, z in [(0.013, half), (0.006, half), (0.002, half - 0.002), (0, half - 0.006),
+                     (0, -half + 0.004), (0.002, -half + 0.001), (0.005, -half)]:
+        rows.append(rim(p + normal * z, u, Y, width - 2 * inset, height - 2 * inset, 0.021 - inset))
+    contours(rows, [m for *_, m in pocket[1:]] + ["Bone"] * (len(rows) - len(pocket)))
+    # Pull clear of the cup floor with rolled edges. Ends land inside the metal escutcheon.
+    grip = lip + Y * 0.012
+    contours([rim(grip + u * x + normal * z, Y, -normal, h, d, 0.003, 3)
+              for x, z, h, d in [(-0.059, 0, 0.019, 0.008), (-0.051, 0.004, 0.020, 0.010),
+                                  (-0.034, 0.007, 0.016, 0.010), (0.034, 0.007, 0.016, 0.010),
+                                  (0.051, 0.004, 0.020, 0.010), (0.059, 0, 0.019, 0.008)]], "Steel")
+
+
 def cubby(x, y, z, h, w, sign=1, mat="Bone", handle=True):
-    box((x, y, z), (0.029, h, w), mat, 0.011, 2)
     if handle:
-        x += 0.016 * sign
-        box((x, y, z), (0.01, 0.083, 0.052), "DarkSteel", 0.005)
-        box((x + 0.005 * sign, y, z), (0.005, 0.068, 0.043), "Black", 0.002)
-        box((x + 0.009 * sign, y + 0.012, z), (0.014, 0.035, 0.036), "Steel", 0.004)
-        screw((x + 0.017 * sign, y + 0.013, z), X * sign, 0.008)
-    for s1 in [-1, 1]:
-        for s2 in [-1, 1]:
-            screw(
-                (
-                    x + (0.015 if not handle else -0.001) * sign,
-                    y + (h / 2 - 0.024) * s1,
-                    z + (w / 2 - 0.026) * s2,
-                ),
-                X * sign,
-                0.005,
-            )
+        pull_panel(V((x, y, z)), X * sign, w, h)
+    else:
+        box((x, y, z), (0.029, h, w), mat, 0.011, 2)
+    for sy in [-1, 1]:
+        for sz in [-1, 1]:
+            screw((x + 0.015 * sign, y + (h / 2 - 0.024) * sy, z + (w / 2 - 0.026) * sz), X * sign, 0.005)
 
 
 def light(x, y, z, rad=0.084):
@@ -437,7 +507,8 @@ def drawer(name, x, y, z, h, w, sign, depth):
     for side in (-1, 1):
         box((cx, floor + 0.034, z + side * (w / 2 - 0.019)), (depth, 0.041, 0.007), "DarkSteel", 0.002)
     group(name)
-    cubby(x, y, z, h, w, sign)
+    # The towel rail doubles as the pull on the tall galley drawer.
+    cubby(x, y, z, h, w, sign, handle=name != "GalleyRack")
     box((cx + sign * 0.002, floor - 0.007, z), (depth + 0.004, 0.014, w - 0.054), "Trim", 0.005)
     box((cx, floor + 0.001, z), (depth - 0.038, 0.003, w - 0.087), "DarkSteel", 0.001)
     for side in (-1, 1):
@@ -484,12 +555,21 @@ def deck():
     for z in [-3.3, -1.2, 0.86, 2.94]:
         light(0, 2.28, z, 0.102)
     for z in [-4.36, -2.24, 1.76, 3.52]:
-        box((0, 2.258, z), (2.78, 0.094, 0.13), "Bone", 0.04, 3)
-        for sx in [-1, 1]:
-            box((sx * 1.279, 2.103, z), (0.17, 0.56, 0.13), "Bone", 0.047, 2, rz(sx * 44))
-            box((sx * 1.50, 1.12, z), (0.14, 1.86, 0.13), "Bone", 0.04, 2)
-            for yy in [0.23, 1.67]:
-                screw((sx * 1.43, yy, z), -X * sx, 0.009)
+        # One bent extrusion from sill to sill. A recessed web wraps both haunches.
+        centre, radius, spring = 1.155, 0.345, 1.913
+        path = [(V((-1.50, 0.010, z)), -X)]
+        for side in [-1, 1]:
+            for step in range(17):
+                t = pi / 2 * (step / 16 if side < 0 else 1 - step / 16)
+                radial = side * X * cos(t) + Y * sin(t)
+                path.append((V((side * centre, spring, z)) + radius * radial, radial))
+        path.append((V((1.50, 0.010, z)), X))
+        contours([rim(p, axis, -Z, 0.095, 0.129, 0.021, 5) for p, axis in path], "Bone")
+        for side in (-1, 1):
+            contours([rim(p + side * Z * 0.064, axis, -Z, 0.034, 0.004, 0.0015, 2)
+                      for p, axis in path], "Trim")
+            for y in [0.23, 1.67]:
+                screw((side * 1.452, y, z), -X * side, 0.009)
 
 
 def chart_table():
@@ -507,7 +587,7 @@ def chart_table():
         bar((1.578, 0.414, z), (1.32, 0.545, z), 0.029, "Steel")
         for x, y in [(1.578, 0.414), (0.963, 0.729)]:
             cyl((x, y, z), 0.038, 0.084, "Steel", Z)
-    box((1.603, 0.389, -1.224), (0.09, 0.674, 1.217), "Trim", 0.026, 2)
+    box((1.603, 0.389, -1.224), (0.094, 0.674, 1.217), "Trim", 0.026, 2)
     for z in [-1.739, -0.699]:
         box((1.51, 0.747, z), (0.187, 0.038, 0.047), "DarkSteel", 0.016, 2)
         cyl((1.481, 0.712, z), 0.024, 0.066, "Steel", Z)
@@ -516,12 +596,28 @@ def chart_table():
     cyl((1.1, 0.771, -0.88), 0.098, 0.006, "Steel", Y, 52)
     cyl((1.1, 0.775, -0.88), 0.083, 0.006, "Black", Y, 52)
     ring((1.1, 0.778, -0.88), 0.084, 0.003, "Steel")
-    # writing stool
-    cyl((0.651, 0.044, -1.229), 0.155, 0.043, "DarkSteel")
-    cyl((0.651, 0.227, -1.229), 0.044, 0.34, "Steel")
-    cyl((0.651, 0.32, -1.229), 0.062, 0.178, "Rubber")
-    box((0.651, 0.411, -1.229), (0.38, 0.06, 0.421), "DarkSteel", 0.024, 3)
-    box((0.651, 0.484, -1.229), (0.404, 0.091, 0.448), "Navy", 0.042, 4)
+    # Captive chart stool bolted through the deck alongside the centre tread.
+    base = V((0.651, 0, -1.229))
+    lathe(base, [(0, 0.012), (0.157, 0.012), (0.16, 0.016), (0.16, 0.029),
+                 (0.155, 0.034), (0.111, 0.034), (0.095, 0.039), (0.079, 0.051),
+                 (0.062, 0.077), (0.061, 0.143), (0.057, 0.148), (0, 0.148)], "DarkSteel", 48)
+    for i in range(6):
+        a = pi * i / 3
+        screw(base + V((cos(a) * 0.133, 0.034, sin(a) * 0.133)), Y, 0.009)
+    lathe(base, [(0, 0.148), (0.055, 0.148), (0.055, 0.156), (0.044, 0.158),
+                 (0.044, 0.304), (0, 0.304)], "Steel", 40)
+    lathe(base, [(0, 0.259), (0.058, 0.259), (0.061, 0.266), (0.061, 0.346),
+                 (0.073, 0.366), (0.109, 0.382), (0.122, 0.396), (0, 0.396)], "DarkSteel", 40)
+    contours([rim(base + Y * y, X, Z, w, d, r, 8)
+              for y, w, d, r in [(0.387, 0.24, 0.25, 0.11), (0.402, 0.324, 0.367, 0.119),
+                                 (0.420, 0.377, 0.416, 0.116), (0.430, 0.384, 0.422, 0.116),
+                                 (0.437, 0.382, 0.420, 0.115), (0.443, 0.393, 0.433, 0.120),
+                                 (0.466, 0.405, 0.446, 0.128), (0.501, 0.395, 0.439, 0.139),
+                                 (0.515, 0.366, 0.414, 0.142), (0.522, 0.329, 0.375, 0.151),
+                                 (0.525, 0.268, 0.294, 0.131)]],
+             ["DarkSteel", "DarkSteel", "Trim", "Rubber"] + ["Navy"] * 6)
+    seam = rim(base + Y * 0.49, X, Z, 0.402, 0.445, 0.135, 9)
+    pipe(seam + [seam[0]], 0.0022, "Black", 8)
 
 
 def loose_items():
@@ -593,10 +689,64 @@ def loose_items():
     )
 
 
+def linen(centre, width, depth, loft, cover=False):
+    """A curved woven surface. The turned hem shares the edge of the resting underside."""
+    rows, strips = [], []
+    steps = 84 if cover else 38
+    for i in range(steps + 1):
+        u = i / steps
+        end = min(1, min(u, 1 - u) * 11)
+        fullness = 0.10 + 0.90 * math.sqrt(1 - (1 - end) ** 2)
+        half = width * 0.5 - 0.046 * (1 - fullness)
+        edge = loft * 0.05
+        base = centre + Z * (depth * (u - 0.5))
+        row = []
+        for j in range(49):
+            t = j / 24 - 1
+            # Width of the sewn channels stays constant through the folds.
+            wave = 0.055 * sin(29 * t + 2.3 * sin(12 * u)) + 0.045 * sin(41 * u - 11 * t)
+            if cover:
+                crown = 0.85 - 0.12 * cos(10 * pi * t) - 0.17 * abs(t) ** 6
+            else:
+                crown = (1 - 0.60 * t**4) * (0.51 + 0.43 * sin(pi * u))
+                wave *= 0.12 + 1.5 * abs(t)**4 + 0.7 * (1 - end)
+            y = edge + (loft - edge) * (crown + wave) * fullness
+            row.append(base + X * (half * t) + Y * y)
+        row.extend([base + X * (half + 0.003) + Y * edge, base + X * half,
+                    base - X * half, base - X * (half + 0.003) + Y * edge])
+        rows.append(row)
+        if i:
+            border = i in [steps - 9, steps - 8, steps - 6, steps - 5]
+            strips.append("Ivory" if not cover or border else "Wool")
+    contours(rows, strips)
+    for j in (49, 52):
+        pipe([row[j] for row in rows], 0.0022, "Leather" if cover else "Trim", 8)
+
+
+def draped_towel(centre, width, drop, radius):
+    """Both faces of a single cloth curving over the rail and falling into soft folds."""
+    layers = []
+    path = [(-1, -drop * u) for u in (0.69, 0.50, 0.32, 0.15, 0.05)]
+    path.extend([(cos(t), radius * sin(t)) for t in (i * pi / 16 for i in range(16, -1, -1))])
+    path.extend([(1, -drop * u) for u in (0.05, 0.15, 0.32, 0.50, 0.69, 0.85, 0.95, 1)])
+    for i in range(53):
+        u = i / 52
+        row = []
+        for layer in [0.0018, -0.0018]:
+            for x, y in (path if layer > 0 else reversed(path)):
+                t = max(0, -y / drop)
+                drift = sin(32 * u + t * 1.3) + 0.35 * sin(58 * u - 2 * t)
+                dx = x * (radius + layer + 0.012 * t) + drift * (0.001 + 0.014 * t)
+                dy = y + (layer * y / radius if y > 0 else 0) + 0.006 * t * sin(17 * u - 0.7)
+                row.append(centre + V((dx, dy, width * (u - 0.5))))
+        layers.append(row)
+    contours(layers, ["Wool" if i in [3, 4, 46, 47] else "Ivory" for i in range(52)])
+
+
 def berth():
     group("Berth")
     box((1.177, 0.439, 0.54), (0.933, 0.033, 2.204), "Bone", 0.014, 3)
-    box((1.18, 0.076, 0.54), (0.887, 0.074, 2.159), "DarkSteel", 0.026)
+    box((1.18, 0.062, 0.54), (0.887, 0.102, 2.159), "DarkSteel", 0.026)
     for z in [0.189, 0.893]:
         box((0.751, 0.272, z), (0.049, 0.306, 0.021), "DarkSteel", 0.003)
     for y in [0.118, 0.421]:
@@ -608,66 +758,67 @@ def berth():
     for z in [-0.315, 1.42]:
         box((0.724, 0.079, z), (0.028, 0.058, 0.139), "Black", 0.013)
         box((0.708, 0.079, z), (0.017, 0.035, 0.111), "Lamp", 0.007)
-    for i in range(2):
-        box((1.159, 0.514 + i * 0.124, 0.54), (0.925, 0.132, 2.141), "Navy", 0.064, 4)
-        box((0.697, 0.51 + i * 0.125, 0.54), (0.008, 0.007, 2.003), "Black", 0.003)
-    box((1.158, 0.642, 1.324), (0.73, 0.154, 0.461), "Ivory", 0.074, 5)
-    for i in range(3):
-        r = ry(3.4 * i - 7)
-        p = V((1.163 - i * 0.008, 0.743 + i * 0.072, 0.781))
-        box(p, (0.683, 0.092, 0.505), "Wool", 0.043, 4, r)
-        for a in [-0.202, -0.173, 0.169, 0.198]:
-            outline = []
-            for jy, jz in [(1, 1), (-1, 1), (-1, -1), (1, -1)]:
-                base = 0 if jy == 1 and jz == 1 else pi * 0.5 if jz > 0 else pi if jy < 0 else 1.5 * pi
-                for t in range(7):
-                    b = base + t * pi / 12
-                    outline.append(p + r @ V((a, jy * 0.003 + 0.044 * cos(b), jz * 0.2095 + 0.044 * sin(b))))
-            for j, pt in enumerate(outline):
-                prev = outline[j - 1]
-                o = len(verts)
-                vec = r @ X
-                normal = (pt - prev).cross(vec).normalized()
-                for q in [prev - vec * 0.008, pt - vec * 0.008, pt + vec * 0.008, prev + vec * 0.008]:
-                    vert(q, normal, (q.y + q.z, q.x))
-                face("Ivory", o, o + 1, o + 2, o + 3)
-    # weather wall
-    box((1.594, 1.307, 0.607), (0.105, 1.081, 0.294), "Trim", 0.032, 3)
-    vent((1.534, 1.626, 0.607), 0.229, 0.129, -1)
-    box((1.537, 1.378, 0.607), (0.044, 0.268, 0.264), "Rubber", 0.018, 3)
-    box((1.513, 1.378, 0.607), (0.009, 0.247, 0.236), "Black", 0.003)
+    # One upholstered mattress, bound seam and a single quilt pulled up to the pillow.
+    mattress = V((1.159, 0.455, 0.54))
+    contours([rim(mattress + y * Y, X, Z, 0.924 - d, 2.141 - d, 0.085 - d * 0.5, 8)
+              for y, d in [(0, 0.072), (0.006, 0.033), (0.018, 0.011), (0.040, 0.002),
+                           (0.108, 0), (0.128, 0.007), (0.138, 0.019), (0.145, 0.045),
+                           (0.147, 0.063)]], "Navy")
+    seam = rim(mattress + Y * 0.111, X, Z, 0.923, 2.14, 0.085, 8)
+    pipe(seam + [seam[0]], 0.0026, "Black", 8)
+    linen(V((1.159, 0.602, 0.268)), 0.855, 1.581, 0.042, True)
+    linen(V((1.159, 0.602, 1.330)), 0.711, 0.482, 0.159)
+    # An instrument pod moulded against the cabin lining. The forward bore
+    # carries the anemometer and its graticule, the upper opening returns air.
+    centre = V((1.65, 1.455, 0.607))
+    contours([rim(centre - X * x, Z, -Y, w, h, r, 8)
+              for x, w, h, r in [(0, 0.288, 0.698, 0.085), (0.024, 0.288, 0.698, 0.085),
+                                 (0.074, 0.286, 0.689, 0.087), (0.104, 0.278, 0.669, 0.092),
+                                 (0.113, 0.273, 0.66, 0.095), (0.116, 0.266, 0.652, 0.1)]], "Trim")
+    vent((1.525, 1.626, 0.607), 0.229, 0.129, -1)
+    for sy in (-1, 1):
+        for sz in (-1, 1):
+            screw((1.534, 1.455 + sy * 0.274, 0.607 + sz * 0.094), -X, 0.006)
+    dial = V((1.534, 1.378, 0.607))
+    lathe(dial, [(0, 0), (0.126, 0), (0.129, 0.003), (0.127, 0.014),
+                 (0.122, 0.022), (0.121, 0.026), (0.116, 0.030),
+                 (0.112, 0.030), (0.109, 0.025), (0, 0.025)], "DarkSteel", 64, -X)
+    cyl(dial - X * 0.025, 0.108, 0.002, "Black", -X, 64)
+    ring(dial - X * 0.030, 0.114, 0.0015, "Steel", -X, 64)
     group("ScaleMarks")
     scale_marks(V((1.506, 1.378, 0.607)), 0.104, -X, Z, Y, 40)
     group("Berth")
-    for yy in [0.915, 1.028, 1.141]:
-        cubby(1.525, yy, 0.607, 0.109, 0.241, -1, "DarkSteel", False)
-    box((1.595, 1.784, 0.865), (0.111, 0.146, 0.168), "DarkSteel", 0.027, 3)
-    bar((1.595, 1.78, 0.844), (1.331, 1.78, 0.844), 0.025, "Steel")
-    cyl((1.311, 1.759, 0.84), 0.041, 0.085, "DarkSteel")
-    lathe(
-        (1.311, 1.584, 0.84),
-        [
-            (0.126, 0),
-            (0.121, 0.062),
-            (0.102, 0.099),
-            (0.054, 0.135),
-            (0.035, 0.139),
-            (0.031, 0.132),
-            (0.055, 0.126),
-            (0.095, 0.092),
-            (0.116, 0.059),
-            (0.12, 0.001),
-            (0.126, 0),
-        ],
-        "DarkSteel",
-        44,
-    )
-    ring((1.311, 1.584, 0.84), 0.122, 0.004, "Steel")
+    # Swan neck with two compression collars on a flange seated against the hull.
+    root = V((1.629, 1.787, 0.84))
+    lathe(root, [(0, -0.021), (0.069, -0.021), (0.073, 0.005), (0.073, 0.043), (0.069, 0.049),
+                 (0.045, 0.049), (0.042, 0.053), (0.034, 0.061), (0.032, 0.077),
+                 (0.030, 0.079), (0, 0.079)], "DarkSteel", 48, -X)
+    for i in range(4):
+        a = (i + 0.5) * pi / 2
+        screw(root - X * 0.049 + (Y * cos(a) + Z * sin(a)) * 0.057, -X, 0.005)
+    lathe(root, [(0.018, 0.079), (0.027, 0.079), (0.027, 0.084), (0.024, 0.088),
+                 (0.022, 0.105), (0.018, 0.107)], "Steel", 36, -X)
+    pipe([root - X * 0.078, root - X * 0.248] +
+         [V((1.367 - 0.056 * sin(t), 1.731 + 0.056 * cos(t), 0.84))
+          for t in [i * pi / 32 for i in range(17)]] + [V((1.311, 1.708, 0.84))], 0.018, "DarkSteel", 24)
+    lamp = V((1.311, 1.584, 0.84))
+    lathe(lamp, [(0.018, 0.122), (0.029, 0.122), (0.027, 0.141), (0.025, 0.144),
+                 (0.020, 0.150), (0.018, 0.150)], "Steel", 36)
+    # Rolled lip, double-walled spun shade and flush diffuser retaining ring.
+    profile = [(0.126, 0.002), (0.126, 0.011), (0.122, 0.030), (0.113, 0.051),
+               (0.099, 0.073), (0.082, 0.092), (0.065, 0.104), (0.045, 0.113),
+               (0.036, 0.118), (0.033, 0.125), (0.030, 0.130)]
+    circle = [X * cos(i * pi / 32) + Z * sin(i * pi / 32) for i in range(64)]
+    shell = profile + [(r - 0.005, h) for r, h in reversed(profile)] + [profile[0]]
+    contours([[lamp + Y * h + direction * r for direction in circle] for r, h in shell],
+             "DarkSteel", ends=False)
+    ring(lamp + Y * 0.002, 0.123, 0.003, "Steel", Y, 56, 8)
+    ring(lamp + Y * 0.109, 0.055, 0.002, "Trim", Y, 48, 8)
 
 
 def reading_bulb():
     group("ReadingBulb")
-    cyl((1.311, 1.586, 0.84), 0.119, 0.007, "Lamp", Y, 36)
+    cyl((1.311, 1.586, 0.84), 0.121, 0.007, "Lamp", Y, 56)
     lathe(
         (1.311, 1.588, 0.84),
         [(0.041 * cos(a * pi / 24), -0.027 * sin(a * pi / 24)) for a in range(12, -1, -1)],
@@ -763,27 +914,17 @@ def galley():
     bar(p + V((0, 0.094, 0)), p + V((0, 0.105, 0.092)), 0.013, "Steel")
     bar(p + V((0, 0.105, 0.092)), p + V((0.061, 0.196, 0.092)), 0.01, "Steel")
     group("GalleyRack")
-    # towel rail and rippled textile panel
-    pipe(
-        [
-            (-0.867, 0.812, -2.11),
-            (-0.787, 0.812, -2.11),
-            (-0.775, 0.812, -2.09),
-            (-0.775, 0.812, -1.634),
-            (-0.787, 0.812, -1.614),
-            (-0.867, 0.812, -1.614),
-        ],
-        0.012,
-        "Steel",
-        12,
-    )
-    for i in range(29):
-        z = -2.023 + i * 0.0102
-        k = -0.758 + 0.011 * sin(i * 0.72) + 0.003 * sin(i * 1.9)
-        h = 0.439 + sin(i * 0.61) * 0.004
-        box((k, 0.824 - h * 0.5, z), (0.016, h, 0.014), "Ivory", 0.006)
-        for y in [0.452, 0.48]:
-            box((k + 0.003, y, z), (0.016, 0.013, 0.014), "Wool", 0.005)
+    # The rail returns to real deck fittings. The towel travels with the pull-out.
+    for z in (-2.110, -1.614):
+        cyl((-0.852, 0.793, z), 0.025, 0.015, "DarkSteel", X, 32)
+        cyl((-0.843, 0.793, z), 0.019, 0.010, "Steel", X, 24)
+    path = [V((-0.848, 0.793, -2.110))]
+    for side, pivot in [(-1, -2.080), (1, -1.644)]:
+        for turn in range(13):
+            t = pi / 2 * (turn / 12 if side < 0 else 1 - turn / 12)
+            path.append(V((-0.805 + 0.030 * sin(t), 0.793, pivot + side * 0.030 * cos(t))))
+    pipe(path + [V((-0.848, 0.793, -1.614))], 0.012, "Steel", 16)
+    draped_towel(V((-0.775, 0.793, -1.862)), 0.309, 0.407, 0.015)
     group("Galley")
     # induction cooktop
     box((-1.207, 0.918, 0.175), (0.595, 0.016, 1.109), "Steel", 0.007, 3)
@@ -799,66 +940,14 @@ def galley():
                 0,
             )
 
-    # brushed flasks
-    def bottle(p, r, h, m="DarkSteel"):
-        lathe(
-            p,
-            [
-                (0, 0),
-                (r - 0.004, 0.002),
-                (r, 0.012),
-                (r, h * 0.76),
-                (r * 0.96, h * 0.814),
-                (r * 0.762, h * 0.871),
-                (r * 0.76, h * 0.881),
-                (0, h * 0.881),
-            ],
-            m,
-            30,
-        )
-        cyl(V(p) + Y * (h * 0.95), r * 0.785, h * 0.143, "Steel", Y, 28, 0.006)
-        cyl(V(p) + Y * (h * 0.886), r * 0.76, 0.012, "Rubber", Y, 28, 0.001)
-        cyl(V(p) + Y * 0.04, r + 0.001, 0.012, "Trim", Y, 28, 0.001)
-
-    bottle((-1.372, 0.91, 0.916), 0.073, 0.354, "Steel")
-    bottle((-1.447, 0.91, 1.244), 0.109, 0.431, "DarkSteel")
-    cyl((-1.447, 1.201, 1.244), 0.111, 0.028, "Wool", Y, 32)
-    # spice rack
-    for y in [1.194, 1.327]:
-        pipe(
-            [
-                (-1.645, y, -1.846),
-                (-1.487, y, -1.846),
-                (-1.473, y, -1.821),
-                (-1.473, y, -0.854),
-                (-1.487, y, -0.832),
-                (-1.645, y, -0.832),
-            ],
-            0.011,
-            "Steel",
-        )
-    box((-1.563, 1.193, -1.342), (0.161, 0.018, 1.008), "DarkSteel", 0.008, 2)
-    for i in range(6):
-        z = -1.745 + i * 0.157
-        cyl(
-            (-1.565, 1.289, z),
-            0.064,
-            0.168,
-            ["Leather", "DarkSteel", "Trim", "Ivory", "DarkSteel", "Leather"][i],
-            Y,
-            24,
-            0.005,
-        )
-        cyl((-1.565, 1.371, z), 0.056, 0.017, "Rubber", Y, 24)
-        cyl((-1.565, 1.401, z), 0.066, 0.051, "Steel", Y, 24, 0.004)
-        box((-1.501, 1.281, z), (0.005, 0.052, 0.058), "Ivory", 0.002)
-        for j in range(3):
-            box((-1.497, 1.287 - 0.009 * j, z), (0.002, 0.003, 0.034 if j < 2 else 0.02), "Rubber", 0)
-
 
 def overhead_storage():
     group("Stowage")
 
+    # Galley and starboard carcasses land on continuous wall cleats.
+    for side, z, y, length in [(-1, -0.314, 1.842, 3.766), (1, 1.046, 2.019, 1.201),
+                              (1, -0.863, 2.181, 2.482)]:
+        box((side * 1.61, y, z), (0.08, 0.095, length), "Trim", 0.007)
     # Continuous cabinet liners at the deckhead and door reveals.
     box((-1.392, 2.145, -0.314), (0.464, 0.245, 3.762), "Trim", 0.026, 3)
     box((-1.153, 2.145, -0.314), (0.021, 0.205, 3.706), "Bone", 0.009, 2)
@@ -885,20 +974,15 @@ def overhead_storage():
         pantry(f"ChartLocker{i}", 1.132, 2.181, z, 0.136, 0.817, -1)
     for z in [-1.54, 0.25, 1.10]:
         light(-1.28, 1.65, z, 0.063)
-    # battery pack / provisions
-    for z in [-0.322, 0.566, 1.263]:
-        box((-1.623, 1.347, z), (0.034, 0.378, 0.426), "Bone", 0.016)
-        box((-1.59, 1.334, z), (0.075, 0.268, 0.322), "Rubber", 0.034, 3)
-        for k in range(9):
-            zz = z - 0.152 + k * 0.038
-            pipe(
-                [(-1.607, 1.562, zz), (-1.539, 1.397, zz), (-1.538, 1.218, zz), (-1.6, 1.152, zz)],
-                0.003,
-                "Steel",
-                5,
-            )
-        for y in [1.206, 1.275, 1.344, 1.413]:
-            bar((-1.534, y, z - 0.17), (-1.534, y, z + 0.17), 0.003, "Steel", 5)
+    # Steam extraction over the two active hobs, with a return into the overhead chase.
+    duct = V((-1.625, 1.489, 0.182))
+    contours([rim(duct + X * x, -Z, -Y, w, h, 0.043, 6)
+              for x, w, h in [(-0.025, 1.027, 0.400), (0.028, 1.027, 0.400), (0.055, 1.020, 0.393),
+                              (0.084, 1.00, 0.376), (0.094, 0.986, 0.360)]], "Bone")
+    vent((-1.522, 1.482, 0.182), 0.893, 0.247, 1)
+    for side in (-1, 1):
+        for y in (1.368, 1.599):
+            screw((-1.531, y, 0.182 + side * 0.466), X, 0.006)
 
 
 def wet_room():
@@ -1143,28 +1227,12 @@ def shower_tray():
     # A captive towel on the fixed rail before the toilet.
     for z in [-3.648, -3.159]:
         p = V((-1.545, 1.651, z))
-        cyl(p - X * 0.07, 0.037, 0.015, "DarkSteel", X, 24)
+        cyl(p - X * 0.087, 0.037, 0.036, "DarkSteel", X, 28, 0.004)
         bar(p - X * 0.071, p, 0.014, "Steel")
         cyl(p, 0.024, 0.042, "Steel", Y, 20, 0.004)
         screw(p + X * 0.024, X, 0.008)
     bar((-1.545, 1.651, -3.159), (-1.545, 1.651, -3.648), 0.014, "Steel")
-    for i in range(20):
-        x = -1.505 + 0.009 * sin(i * 0.79)
-        p = V((x, 1.384, -3.59 + i * 0.019))
-        box(p, (0.032, 0.554, 0.026), "Ivory", 0.011, 2)
-        box(p + V((0.012, -0.226, 0)), (0.017, 0.016, 0.025), "Wool", 0.006)
-        pipe(
-            [
-                p + V((0, 0.255, 0)),
-                p + V((-0.021, 0.296, 0)),
-                p + V((-0.058, 0.296, 0)),
-                p + V((-0.076, 0.27, 0)),
-                p + V((-0.077, 0.034, 0)),
-            ],
-            0.013,
-            "Ivory",
-            8,
-        )
+    draped_towel(V((-1.545, 1.651, -3.407)), 0.378, 0.534, 0.017)
 
 
 def marine_toilet():
@@ -1364,10 +1432,7 @@ def aft_lockers():
                     box((x, shelf, -4.235), (0.619, 0.014, 0.007), "DarkSteel", 0.002)
             door = f"SternLocker{i}{j}"
             group(door)
-            box((x, y, -4.21), (0.644, h, 0.042), "Bone", 0.02, 3)
-            box((x - 0.208, y, -4.183), (0.079, 0.152, 0.021), "DarkSteel", 0.008)
-            box((x - 0.208, y, -4.17), (0.061, 0.094, 0.018), "Black", 0.007)
-            box((x - 0.208, y + 0.011, -4.155), (0.045, 0.046, 0.024), "Steel", 0.008)
+            pull_panel(V((x, y, -4.21)), Z, 0.644, h, 0.042, -0.208)
             for sx in [-1, 1]:
                 for sy in [-1, 1]:
                     screw((x + sx * 0.282, y + sy * (h / 2 - 0.037), -4.189), Z)
@@ -1379,20 +1444,136 @@ def aft_lockers():
             hinges(door, "AftLockers", V((x + 0.322, y, -4.21)), Z, X, Y, h, 0.042)
 
 
+def bridge_carrier(pivot):
+    # The sightline runs just above the lip. One continuous casting bridges
+    # the cabinets, with rolled shoulders and a padded brow over the glass.
+    section = [
+        (1.218, 1.378), (1.117, 1.344), (1.022, 1.314), (0.980, 1.285),
+        (0.954, 1.253), (0.943, 1.234), (0.943, 1.218), (0.940, 1.206),
+        (0.934, 1.199), (0.923, 1.194), (0.914, 1.194), (0.902, 1.198),
+        (0.895, 1.209), (0.840, 1.353), (0.807, 1.481), (0.781, 1.555),
+        (0.759, 1.597), (0.735, 1.619), (0.718, 1.625), (0.704, 1.627),
+        (0.704, 1.707), (0.721, 1.751), (0.920, 1.751), (1.047, 1.720),
+        (1.082, 1.688), (1.134, 1.609), (1.178, 1.519), (1.209, 1.442),
+        (1.218, 1.403),
+    ]
+    lip = [
+        (1.239, 1.433), (1.239, 1.328), (1.238, 1.315), (1.237, 1.310),
+        (1.235, 1.306), (1.232, 1.306), (1.230, 1.310), (1.229, 1.322),
+        (1.229, 1.365), (1.213, 1.389), (1.195, 1.421), (1.184, 1.478),
+        (1.183, 1.505), (1.186, 1.505), (1.207, 1.492), (1.229, 1.464),
+    ]
+
+    def point(angle, height, radius):
+        weight = min(1, max(0, (abs(angle) - 25) / 23))
+        c = weight**2 * (3 - 2 * weight)
+        # Turn the end of each brow down into the two side cabinets. Keep
+        # the housing clear of the locker above as its door swings inward.
+        end = min(1, max(0, (abs(angle) - 44) / 9))
+        fall = 1 - 0.97 * (1 - cos(end * pi / 2))
+        h = 0.735 + (height - 0.735) * (1 - c * 0.43) * fall
+        p = pivot + ry(angle) @ V((0, h, radius))
+        p.z += c * (radius - 1.27) * 0.57
+        return p
+
+    angles = list(range(-53, 54))
+    for profile, mat in [(section, "DarkSteel"), (lip, "Rubber")]:
+        contours([[point(a, h, r) for h, r in profile] for a in angles], mat)
+    for height, radius, size, material in [
+        (1.233, 1.306, 0.0015, "Leather"), (0.913, 1.194, 0.002, "Steel")
+    ]:
+        pipe([point(a, height, radius) for a in range(-52, 53)], size, material, 8)
+
+    # Flush, removable demister grilles, carried just outside the MFD bays.
+    for side in [-1, 1]:
+        angle = side * 29
+        turn = ry(angle) @ rz(-side * 11) @ rx(18)
+        u, v, n = turn @ X, turn @ Y, turn @ -Z
+        pos = point(angle, 1.104, 1.340)
+        contours([rim(pos + n * z, -u, v, w, h, r)
+                  for z, w, h, r in [
+                      (0.009, 0.111, 0.111, 0.019), (0.018, 0.111, 0.111, 0.019),
+                      (0.020, 0.118, 0.118, 0.022), (0.019, 0.132, 0.132, 0.028),
+                      (0.014, 0.140, 0.140, 0.030), (-0.038, 0.140, 0.140, 0.030),
+                  ]], ["Black", "Steel", "DarkSteel", "DarkSteel", "Rubber"])
+        for i in range(-3, 4):
+            p = pos + v * (0.014 * i) + n * 0.014
+            width = 0.112 - max(0, abs(i) - 2) * 0.002
+            box(p, (width, 0.003, 0.009), "DarkSteel", 0.001, 2, turn @ rx(-24))
+        for dx, dy in itertools.product((-1, 1), repeat=2):
+            screw(pos + n * 0.020 + u * 0.052 * dx + v * 0.056 * dy, n, 0.0032)
+
+
+def flight_display(pivot, column):
+    """The three front faces and switch rails share the Avionics mount axes."""
+    turn = ry(column * 16.5)
+    u = turn @ X
+    face = turn @ rx(18)
+    n, v = face @ -Z, face @ Y
+    pos = pivot + turn @ V((0, 1.114, 1.307))
+
+    # Form the glass, inner seal, bevelled retainer and return lip from a
+    # single profile. The lit surface sits 1.2 mm above the glass floor.
+    def casting(p, up, normal, profile):
+        contours([rim(p + normal * d, -u, up, w, h, r, 6) for d, w, h, r, _ in profile],
+                 [material for *_, material in profile[1:]])
+
+    casting(pos, v, n, [
+        (-0.0012, 0.327, 0.200, 0.005, "Black"),
+        (-0.0012, 0.332, 0.205, 0.007, "Black"),
+        (0.0002, 0.334, 0.207, 0.008, "Rubber"),
+        (0.0017, 0.335, 0.208, 0.008, "Rubber"),
+        (0.0026, 0.337, 0.210, 0.009, "Steel"),
+        (0.0030, 0.340, 0.213, 0.011, "DarkSteel"),
+        (0.0030, 0.355, 0.229, 0.016, "DarkSteel"),
+        (0.0024, 0.358, 0.232, 0.017, "DarkSteel"),
+        (0.0000, 0.361, 0.235, 0.018, "DarkSteel"),
+        (-0.005, 0.361, 0.235, 0.018, "Rubber"),
+        (-0.007, 0.363, 0.237, 0.019, "Black"),
+        (-0.057, 0.363, 0.237, 0.019, "Rubber"),
+    ])
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            screw(pos + n * 0.003 + u * sx * 0.172 + v * sy * 0.108, n, 0.0038)
+
+    # A shared silicone boot carries six concave, individually edged caps.
+    rail = turn @ rx(40)
+    n, v = rail @ -Z, rail @ Y
+    base = pivot + turn @ V((0, 0.976, 1.242))
+    casting(base, v, n, [
+        (-0.010, 0.249, 0.030, 0.006, "Black"),
+        (-0.010, 0.257, 0.036, 0.009, "Black"),
+        (-0.008, 0.262, 0.039, 0.011, "Rubber"),
+        (-0.005, 0.264, 0.041, 0.012, "Rubber"),
+        (-0.004, 0.267, 0.044, 0.013, "Rubber"),
+        (-0.004, 0.292, 0.051, 0.015, "DarkSteel"),
+        (-0.006, 0.299, 0.056, 0.016, "DarkSteel"),
+        (-0.009, 0.301, 0.058, 0.017, "DarkSteel"),
+        (-0.057, 0.301, 0.058, 0.017, "Rubber"),
+    ])
+    for side in (-1, 1):
+        screw(base + u * side * 0.139 + n * -0.004, n, 0.004)
+    for key in range(6):
+        centre = base + u * (key - 2.5) * (0.064 * 0.66)
+        casting(centre, v, n, [
+            (-0.0016, 0.031, 0.021, 0.0015, "DarkSteel"),
+            (-0.0016, 0.035, 0.024, 0.0025, "DarkSteel"),
+            (-0.0009, 0.037, 0.026, 0.0035, "DarkSteel"),
+            (-0.0011, 0.038, 0.027, 0.0040, "DarkSteel"),
+            (-0.0025, 0.039, 0.028, 0.0045, "DarkSteel"),
+            (-0.0090, 0.040, 0.029, 0.0050, "Black"),
+            (-0.0110, 0.040, 0.029, 0.0050, "Black"),
+        ])
+
+
 def instruments():
     group("FlightDeck")
-    # Landing controls and angled banks
-    box((0, 0.427, 3.714), (3.119, 0.823, 0.343), "DarkSteel", 0.053, 3)
-    # Wrap the padded glare shield and the lower rail around the pilot.
-    pivot = V((0, 0, 1.747))
-    for h, radius, minor, material in [
-        (0.689, 1.425, 0.074, "Rubber"),
-        (1.083, 1.592, 0.033, "Rubber"),
-        (1.098, 1.562, 0.009, "Trim"),
-    ]:
-        pipe([pivot + ry(i) @ V((0, h, radius)) for i in range(-56, 57, 2)], minor, material, 12)
-    for angle in range(-55, 56, 5):
-        box(pivot + ry(angle) @ V((0, 0.703, 1.60)), (0.169, 0.149, 0.441), "DarkSteel", 0.023, 2, ry(angle))
+    pivot = V((0, 0, 2.05))
+    # An insulated lower bulkhead closes the void below the carrier.
+    box((0, 0.398, 3.714), (1.806, 0.765, 0.343), "DarkSteel", 0.053, 4)
+    bridge_carrier(pivot)
+    for column in (-1, 0, 1):
+        flight_display(pivot, column)
     for sx in [-1, 1]:
         xx = sx * 1.229
         box((xx, 0.076, 2.721), (0.661, 0.094, 1.926), "Bone", 0.025, 2)
@@ -1433,60 +1614,28 @@ def instruments():
             hinges(door, "FlightDeck", V((sx * 1.462, 1.548, z + 0.2395)), -sx * X, Z, Y, 0.753)
             vent((sx * 1.455, 1.011, z), 0.376, 0.201, -sx)
         box((sx * 1.208, 0.758, 2.085), (0.504, 0.067, 0.566), "Rubber", 0.029, 2)
-        for z in (1.892, 2.242):
-            cyl((sx * 1.102, 0.84, z), 0.032, 0.117, "DarkSteel", Y, 12)
-            screw((sx * 1.102, 0.906, z), Y, 0.015)
-        bar((sx * 1.102, 0.895, 1.892), (sx * 1.102, 0.895, 2.242), 0.023, "Steel")
-        bar((sx * 1.102, 0.895, 1.952), (sx * 1.102, 0.895, 2.182), 0.03, "Rubber")
+        # Grab rail bent from one tube, seated in swaged sockets at both ends.
+        x = sx * 1.102
+        rail = [V((x, 0.808, 1.892))]
+        for side in (-1, 1):
+            foot = V((x, 0.791, 2.067 + side * 0.175))
+            lathe(foot, [(0, 0), (0.036, 0), (0.036, 0.006), (0.033, 0.011),
+                         (0.025, 0.015), (0.023, 0.026), (0.019, 0.028)], "DarkSteel", 32)
+            for i in range(13):
+                t = pi / 2 * (i / 12 if side < 0 else 1 - i / 12)
+                rail.append(foot + Y * (0.059 + 0.045 * sin(t)) - side * Z * (0.045 * (1 - cos(t))))
+        pipe(rail + [V((x, 0.808, 2.242))], 0.019, "Steel", 20)
+        lathe((x, 0.895, 2.067), [(0.019, -0.116), (0.023, -0.116), (0.025, -0.111),
+                                  (0.025, 0.111), (0.023, 0.116), (0.019, 0.116)], "Rubber", 28, Z)
         box((sx * 1.335, 0.797, 2.078), (0.188, 0.021, 0.48), "Navy", 0.009, 2)
     box((0, 0.121, 3.169), (1.251, 0.174, 1.063), "DarkSteel", 0.034, 3)
     for j in range(8):
         box((0, 0.217, 2.71 + j * 0.059), (0.877, 0.02, 0.019), "Black", 0.008, 2)
-    # Five machined stations, including two removable blanking plates.
-    # The three glass recesses and six-key rails match Avionics.Initialize.
-    normal = rx(21) @ (-Z)
-    up = rx(21) @ Y
-    for column in range(-2, 3):
-        turn = ry(column * 23)
-        face = turn @ rx(21)
-        n = turn @ normal
-        u = turn @ X
-        v = turn @ up
-        pos = pivot + turn @ V((0, 0.94, 1.55))
-        box(pos, (0.586, 0.375, 0.24), "Rubber", 0.031, 3, face)
-        box(pos + n * 0.113, (0.556, 0.366, 0.049), "DarkSteel", 0.018, 3, face)
-        if abs(column) == 2:
-            box(pos + n * 0.142, (0.524, 0.335, 0.027), "Trim", 0.012, 3, face)
-            box(pos + n * 0.154, (0.495, 0.306, 0.014), "DarkSteel", 0.006, 3, face)
-            for dx in (-0.225, 0.225):
-                for dy in (-0.129, 0.129):
-                    screw(pos + n * 0.162 + u * dx + v * dy, n, 0.009)
-            continue
-        # Recess the dark glass 6 mm below the metal guard.
-        box(pos + n * 0.153, (0.513, 0.321, 0.026), "Black", 0.009, 3, face)
-        for side in (-1, 1):
-            box(pos + n * 0.149 + v * side * 0.166, (0.544, 0.024, 0.047), "DarkSteel", 0.008, 3, face)
-            box(pos + n * 0.149 + u * side * 0.264, (0.026, 0.322, 0.047), "DarkSteel", 0.008, 3, face)
-            for x in (-0.251, 0.251):
-                screw(pos + n * 0.173 + u * x + v * 0.166 * side, n, 0.006)
-            for y in (-0.109, 0.109):
-                screw(pos + n * 0.173 + u * 0.264 * side + v * y, n, 0.005)
-        panel = turn @ rx(48)
-        outward = panel @ (-Z)
-        base = pivot + turn @ V((0, 0.756, 1.299))
-        box(base, (0.469, 0.106, 0.117), "DarkSteel", 0.019, 3, panel)
-        box(base + outward * 0.055, (0.413, 0.071, 0.032), "Rubber", 0.009, 2, panel)
-        for side in (-1, 1):
-            screw(base + outward * 0.059 + u * side * 0.219, outward, 0.007)
-        for key in range(6):
-            center = base + u * (key - 2.5) * 0.064
-            box(center + outward * 0.069, (0.063, 0.047, 0.014), "Black", 0.006, 2, panel)
-            box(center + outward * 0.081, (0.059, 0.039, 0.018), "DarkSteel", 0.005, 3, panel)
 
 
 def keepsake():
     """A little ceramic EVA pilot on a sprung base. BobbleHelmet pivots at the neck."""
-    base = V((0.168, 1.158, 3.294))
+    base = V((0.349, 1.256, 3.397))
     neck = base + Y * 0.062
 
     def dome(point, r, h, m):
@@ -1569,41 +1718,108 @@ def keepsake():
 
 def pilot_seat():
     group("PilotSeat")
-    box((0, 0.053, 2.246), (0.717, 0.056, 0.754), "DarkSteel", 0.022, 2)
-    for sx in [-1, 1]:
-        for sz in [-1, 1]:
-            screw((0.303 * sx, 0.083, 2.246 + sz * 0.311), Y, 0.019)
-    cyl((0, 0.151, 2.246), 0.242, 0.172, "Rubber", Y, 32, 0.014)
-    cyl((0, 0.233, 2.246), 0.138, 0.204, "Steel", Y, 28)
+    # Circular shock-isolating pedestal on the centre deck plate.
+    origin = V((0, 0, 2.246))
+    lathe(origin, [(0, 0.024), (0.311, 0.024), (0.315, 0.028), (0.315, 0.047), (0.311, 0.051),
+                   (0.253, 0.051), (0.244, 0.055), (0.234, 0.062), (0.222, 0.080), (0.220, 0.094),
+                   (0.216, 0.098), (0, 0.098)], "DarkSteel", 64)
+    for i in range(10):
+        a = i * pi / 5
+        screw(origin + V((0.28 * cos(a), 0.051, 0.28 * sin(a))), Y, 0.013)
+    folds = [(0.169, 0.098)]
     for i in range(5):
-        cyl((0, 0.121 + i * 0.025, 2.246), 0.246, 0.009, "DarkSteel", Y, 28)
-    box((0, 0.353, 2.269), (0.633, 0.111, 0.674), "DarkSteel", 0.037, 3)
-    box((0, 0.453, 2.274), (0.588, 0.141, 0.596), "Navy", 0.065, 4)
-    for sx in [-1, 1]:
-        box((0.272 * sx, 0.485, 2.272), (0.113, 0.146, 0.556), "Rubber", 0.051, 4)
-        box((0.319 * sx, 0.512, 2.063), (0.058, 0.374, 0.127), "DarkSteel", 0.021, 2)
-        box((0.323 * sx, 0.692, 2.228), (0.107, 0.072, 0.477), "Rubber", 0.034, 3)
-        box((0.317 * sx, 0.731, 2.222), (0.109, 0.036, 0.454), "Navy", 0.017, 3)
-        cyl((0.346 * sx, 0.466, 2.042), 0.087, 0.041, "Steel", X, 24)
-        cyl((0.367 * sx, 0.466, 2.042), 0.061, 0.036, "Black", X, 20)
-        for i in range(8):
-            a = i * pi / 4
-            screw((sx * 0.361, 0.466 + 0.074 * sin(a), 2.042 + 0.074 * cos(a)), sx * X, 0.006)
-        bar((0.317 * sx, 0.36, 2.04), (0.317 * sx, 0.189, 2.22), 0.028, "Steel")
-    box((0, 0.823, 1.974), (0.622, 0.781, 0.147), "Rubber", 0.067, 5, rx(-7))
-    box((0, 0.826, 2.057), (0.528, 0.723, 0.115), "Navy", 0.052, 4, rx(-7))
-    for sx in [-1, 1]:
-        box((0.263 * sx, 0.822, 2.06), (0.119, 0.741, 0.186), "Rubber", 0.057, 4, rx(-7))
-        box((sx * 0.192, 0.834, 2.123), (0.057, 0.662, 0.017), "Black", 0.007, 1, rx(-7))
-        box((sx * 0.192, 0.69, 2.144), (0.072, 0.083, 0.026), "Steel", 0.009, 2, rx(-7))
-        bar((sx * 0.142, 1.159, 1.931), (sx * 0.142, 1.283, 1.92), 0.016, "Steel")
-        for y in [0.541, 1.098]:
-            screw((sx * 0.201, y, 1.899 - (y - 0.823) * 0.1228), -Z, 0.011)
-    box((0, 1.326, 1.923), (0.439, 0.227, 0.173), "Rubber", 0.073, 5, rx(-6))
-    box((0, 1.331, 2.004), (0.374, 0.203, 0.075), "Navy", 0.035, 3)
-    box((0, 0.806, 1.877), (0.532, 0.638, 0.039), "DarkSteel", 0.017, 2, rx(-7))
-    for i in range(5):
-        box((0, 0.95 + i * 0.019, 1.879 - (0.146 + i * 0.019) * 0.1228), (0.294, 0.01, 0.014), "Black", 0.004)
+        folds.extend([(0.186, 0.103 + i * 0.027), (0.196, 0.107 + i * 0.027),
+                      (0.196, 0.113 + i * 0.027), (0.169, 0.125 + i * 0.027)])
+    lathe(origin, folds, "Rubber", 48)
+    lathe(origin, [(0, 0.233), (0.196, 0.233), (0.198, 0.236), (0.198, 0.247), (0.192, 0.251),
+                   (0.145, 0.251), (0.145, 0.294), (0.169, 0.301), (0.172, 0.316), (0, 0.316)], "Steel", 48)
+    contours([rim(origin + y * Y, X, Z, w, d, r, 8)
+              for y, w, d, r in [(0.308, 0.411, 0.421, 0.125), (0.324, 0.496, 0.495, 0.128),
+                                 (0.353, 0.579, 0.608, 0.111), (0.393, 0.642, 0.662, 0.092),
+                                 (0.412, 0.654, 0.675, 0.089), (0.423, 0.643, 0.662, 0.085)]],
+             ["DarkSteel", "DarkSteel", "DarkSteel", "Trim", "Black"])
+    # Curved single-piece seat pan with rolled wings under the hips. Keep the
+    # pilot's knees clear above the forward edge where the liner rolls down.
+    cushion = []
+    for z, w, top in [(2.047, 0.201, 0.466), (2.070, 0.264, 0.500), (2.102, 0.297, 0.521),
+                      (2.177, 0.306, 0.523), (2.359, 0.303, 0.523), (2.48, 0.296, 0.522),
+                      (2.51, 0.288, 0.512), (2.544, 0.263, 0.49), (2.561, 0.221, 0.455)]:
+        row = []
+        for j in range(33):
+            u = j / 16 - 1
+            raised = math.exp(-((abs(u) - 0.866) / 0.122) ** 2)
+            row.append(V((u * w, top + raised * 0.03 - 0.006 * abs(u)**6, z)))
+        for side in (1, -1):
+            edge = [(w + 0.01, 0.445), (w - 0.001, 0.426), (w - 0.018, 0.422)]
+            row.extend([V((side * x, y, z)) for x, y in (edge if side > 0 else reversed(edge))])
+        cushion.append(row)
+    contours(cushion, "Navy")
+    for j in [4, 28]:
+        pipe([row[j] for row in cushion], 0.002, "Black", 8)
+
+    # The two load ribs, shoulder supports and head restraint are part of the
+    # same moulding. A recessed channel follows the spine between them.
+    stations = [
+        (0.385, 0.180, 1.983, 0.059), (0.397, 0.247, 1.949, 0.082),
+        (0.438, 0.289, 1.924, 0.126), (0.492, 0.303, 1.911, 0.146),
+        (0.574, 0.301, 1.902, 0.157), (0.663, 0.280, 1.893, 0.150),
+        (0.752, 0.258, 1.882, 0.133), (0.814, 0.254, 1.876, 0.134),
+        (0.877, 0.267, 1.869, 0.141), (0.957, 0.297, 1.86, 0.154),
+        (1.014, 0.309, 1.851, 0.153), (1.057, 0.303, 1.846, 0.151),
+        (1.111, 0.267, 1.841, 0.144), (1.168, 0.199, 1.838, 0.140),
+        (1.209, 0.180, 1.834, 0.129), (1.254, 0.193, 1.831, 0.136),
+        (1.313, 0.207, 1.827, 0.139), (1.378, 0.203, 1.825, 0.137),
+        (1.412, 0.185, 1.828, 0.126), (1.436, 0.149, 1.846, 0.093),
+        (1.445, 0.088, 1.869, 0.049), (1.448, 0.038, 1.888, 0.014)]
+    profile = [(0, 0.18), (0.22, 0.18), (0.36, 0.148), (0.417, 0.116),
+               (0.48, 0.051), (0.52, 0.018), (0.585, 0), (0.646, 0.013),
+               (0.704, 0.054), (0.808, 0.153), (0.91, 0.337), (0.957, 0.510),
+               (0.985, 0.704), (1, 0.867), (0.985, 1.007), (0.947, 1.08),
+               (0.878, 1.084), (0.815, 0.995), (0.742, 0.851), (0.652, 0.761),
+               (0.510, 0.735), (0.25, 0.751), (0, 0.771)]
+    shell = []
+    for y, width, back, depth in stations:
+        path = [V((x * width, y, back + depth * z)) for x, z in profile]
+        shell.append(path + [V((-p.x, p.y, p.z)) for p in path[-2:0:-1]])
+    contours(shell, "DarkSteel")
+    for side in (-1, 1):
+        # The seam is inserted in the crest, out of contact with the suit.
+        pipe([row[side * 6] for row in shell[2:-2]], 0.0035, "Trim", 10)
+        for row in (4, 10, 16):
+            screw(shell[row][side * 6], -Z, 0.008)
+    for subset in (stations[3:14], stations[14:-2]):
+        padding = []
+        for i, (y, width, back, depth) in enumerate(subset):
+            # Join each pad to its seat before turning the edges over the support wings.
+            outer = min(i, len(subset) - 1 - i)
+            shape = [0.54, 0.90, 1][min(outer, 2)]
+            w = width * 0.763 * shape
+            z = back + depth * 0.68
+            d = min(0.097, 2.209 - y * 0.12 - z) * shape
+            padding.append(rim(V((0, y, z + d / 2)), X, Z, 2 * w, d, 0.43 * d))
+        contours(padding, "Navy")
+
+    for side in [-1, 1]:
+        # A swept aluminium cantilever rises directly from each recline bearing.
+        pivot = V((side * 0.287, 0.466, 2.042))
+        shaft = X * side
+        lathe(pivot, [(0, 0), (0.069, 0), (0.081, 0.014), (0.081, 0.065), (0.078, 0.070),
+                      (0.061, 0.070), (0.056, 0.066), (0.055, 0.064), (0, 0.064)], "Steel", 48, shaft)
+        cyl(pivot + shaft * 0.066, 0.055, 0.004, "Black", shaft, 40)
+        lathe(pivot, [(0, 0.068), (0.042, 0.068), (0.039, 0.070), (0.027, 0.073),
+                      (0, 0.074)], "DarkSteel", 36, shaft)
+        for i in range(6):
+            a = i * pi / 3
+            screw(pivot + shaft * 0.070 + (Y * sin(a) + Z * cos(a)) * 0.069, shaft, 0.0055)
+        contours([rim(V((side * 0.333, y, z)), X, Z, w, d, 0.016)
+                  for y, z, w, d in [(0.471, 2.042, 0.053, 0.114), (0.546, 2.048, 0.055, 0.12),
+                                     (0.595, 2.079, 0.047, 0.113), (0.627, 2.111, 0.043, 0.134),
+                                     (0.644, 2.161, 0.048, 0.218), (0.658, 2.209, 0.070, 0.348),
+                                     (0.68, 2.252, 0.097, 0.435), (0.698, 2.259, 0.106, 0.449)]], "DarkSteel")
+        contours([rim(V((side * 0.333, y, 2.259)), X, Z, w, d, 0.45 * w)
+                  for y, w, d in [(0.698, 0.106, 0.449), (0.703, 0.108, 0.452), (0.718, 0.108, 0.454),
+                                  (0.734, 0.108, 0.442), (0.743, 0.085, 0.420), (0.746, 0.049, 0.391)]],
+                 ["Black", "Rubber", "Navy", "Navy", "Navy"])
 
 
 def export(path):

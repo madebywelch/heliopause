@@ -32,7 +32,18 @@ public sealed class EngineWash : MonoBehaviour
     readonly RaycastHit[] ground = new RaycastHit[12];
     MaterialPropertyBlock emission, pulse;
     float power, start, carry, lift;
-    Vector2 fore;
+    // Four movable stern outlets, two fixed bow lifts. The surface solver
+    // and spray both receive the very transforms used to draw the jets.
+    public const int OutletCount = 6;
+    readonly Vector4[] outlets = new Vector4[OutletCount];
+    readonly Vector4[] directions = new Vector4[OutletCount];
+    public bool GetOutlet(int index, out Vector3 origin, out Vector3 axis, out float strength)
+    {
+        origin = outlets[index];
+        axis = directions[index];
+        strength = outlets[index].w;
+        return strength > .001f;
+    }
     public float VectorAngle { get; private set; }
     public float PortDrive { get; private set; }
     public float StarboardDrive { get; private set; }
@@ -210,8 +221,8 @@ public sealed class EngineWash : MonoBehaviour
     void OnDisable()
     {
         Shader.SetGlobalVector("_Exhaust",Vector4.zero);
-        Shader.SetGlobalVector("_LiftWash",Vector4.zero);
-        Shader.SetGlobalVector("_JetAxis",Vector4.zero);
+        Array.Clear(outlets,0,outlets.Length);
+        Shader.SetGlobalVectorArray("_JetMouth",outlets);
         if (jets) jets.gameObject.SetActive(false);
     }
 
@@ -221,17 +232,16 @@ public sealed class EngineWash : MonoBehaviour
         // differential lift between the bow jets and the rear mounts.
         float angle=Mathf.Atan2(Mathf.Max(0,thrust.y),Mathf.Max(0,thrust.z));
         lift=Mathf.Clamp01(angle*(2/Mathf.PI)+pitch*.19f);
-        fore=Vector2.zero;
         float port=0,starboard=0;
         foreach (var bank in controls)
         {
             // The impulse is opposite the exhaust. Its moment about the centre
             // of mass selects opposing pairs for yaw, or one lift bank for pitch.
             float command=Vector3.Dot(thrust,bank.force)+bank.torque.x*yaw+bank.torque.y*pitch+bank.torque.z*roll;
+            if (power <= 0) command = 0;
             float previous = bank.drive;
             bank.drive = Mathf.MoveTowards(previous, Mathf.Clamp01(command), Time.deltaTime * 14);
             bool liftJet=bank.outlets.Length==1;
-            if(liftJet) fore[bank.torque.z<0?0:1]=bank.drive;
             if(bank.torque.z<0) port=Mathf.Max(port,bank.drive);
             if(bank.torque.z>0) starboard=Mathf.Max(starboard,bank.drive);
             if (previous == bank.drive) continue;
@@ -272,11 +282,18 @@ public sealed class EngineWash : MonoBehaviour
         power = Mathf.MoveTowards(power,Mathf.Clamp01(throttle),dt * (throttle > power ? 3 : 1.75f));
         float hot = power * (1 + .038f*Mathf.Sin(Time.time*47));
         bool active = hot > .003f;
-        var mouth=Port(new(0,DriveLayout.Height,DriveLayout.Exit));
-        Shader.SetGlobalVector("_Exhaust",new Vector4(hot,density,start,mouth.z));
-        var axis=vectorRotation*Vector3.back;
-        Shader.SetGlobalVector("_LiftWash",new Vector4(fore.x,DriveLayout.Inner,DriveLayout.Outer,mouth.y));
-        Shader.SetGlobalVector("_JetAxis",new Vector4(axis.x,axis.y,axis.z,fore.y));
+        int outlet=0;
+        void Publish(Vector3 p, Vector3 axis, float drive)
+        {
+            outlets[outlet]=new Vector4(p.x,p.y,p.z,drive*density);
+            directions[outlet++]=axis;
+        }
+        foreach(var bell in bells) Publish(bell.exit.position,-bell.exit.forward,hot);
+        foreach(var bank in controls)
+            if(bank.outlets.Length==1) Publish(bank.lamp.transform.parent.position,-bank.force,bank.drive);
+        Shader.SetGlobalVector("_Exhaust",new Vector4(hot,density,start,0));
+        Shader.SetGlobalVectorArray("_JetMouth",outlets);
+        Shader.SetGlobalVectorArray("_JetDirection",directions);
         if (jets.gameObject.activeSelf != active) jets.gameObject.SetActive(active);
         if (nozzles)
         {

@@ -21,20 +21,21 @@ namespace Heliopause
                 (float)(r * Math.Cos(longitude) - Radius), (float)(r * Math.Sin(longitude)));
         }
 
-        static float Hash(uint h)
+        static uint Scramble(uint h)
         {
             unchecked
             {
                 h = (h ^ (h >> 16)) * 0x7feb352du;
                 h = (h ^ (h >> 15)) * 0x846ca68bu;
-                return (h ^ (h >> 16)) * (1f / 4294967296f);
+                return h ^ (h >> 16);
             }
         }
 
+        static float Hash(uint h) => Scramble(h) * (1f / 4294967296f);
         static float Smooth(float v) => v * v * (3 - 2 * v);
         static float Mix(float a, float b, float t) => a + (b - a) * t;
 
-        static float Noise(Vector3 p)
+        internal static float Noise(Vector3 p)
         {
             const uint X = 1597334677u, Y = 3812015801u, Z = 2798796415u;
             int x = (int)Math.Floor(p.x), y = (int)Math.Floor(p.y), z = (int)Math.Floor(p.z);
@@ -48,65 +49,116 @@ namespace Heliopause
             }
         }
 
-        static Vector3 RotateBand(Vector3 p) => new Vector3(.36f*p.x+.48f*p.y-.80f*p.z,
+        internal static Vector3 RotateBand(Vector3 p) => new Vector3(.36f*p.x+.48f*p.y-.80f*p.z,
             -.80f*p.x+.60f*p.y, .48f*p.x+.64f*p.y+.60f*p.z);
 
-        // Signed height relative to the approach coordinate system, in metres.
-        // Keep water clear around the authored coast and the guided splashdown.
-        internal static float Sample(double east, double north)
+        public const float ShelfRadius = 160, ShelfInner = 83, ShelfOuter = 167, ShelfDepth = 1.52f;
+
+        // Survey seeds selected by sampling for a deep natural bay on Vesper,
+        // a level bed on Ochre and safe offshore approaches on both worlds.
+        public static uint DefaultSeed(int world) => world == 0 ? 0x486579ddu : 0x6f71593eu;
+        public static uint Seed(int world) => Profiles[world].seed;
+        public static uint SiteSeed(int world, int x, int z) =>
+            Scramble(unchecked(Seed(world) + 1597334677u * (uint)x + 2798796415u * (uint)z));
+
+        // One immutable description per world. The sampler and both visible
+        // planet discs read these same values, even during a transfer.
+        sealed class Crust
         {
-            var p = Point(east / Radius, north / Radius);
-            float home = p.magnitude, landing = (p - new Vector3(0, 0, 1000)).magnitude;
-            if (landing < 240 || (World == 0 && home < 255)) return -18;
-            // A level 25 m deck datum on the second world's natural mesa.
-            if (World == 1 && home < 25) return 23.904f;
-            var q = World == 1 ? p * .74f + new Vector3(326112, -66402, 15144) : p;
-            // Retain the major basins from orbit under the progressively finer ridges.
-            var r = RotateBand(q);
-            float bend = Noise(RotateBand(r) * .000029f) - .5f;
-            float land = .62f * Noise(r * .000014f + new Vector3(81 + bend, 102, 47 + bend * .61f))
-                + .24f * Noise(q * .000046f + new Vector3(11, 27, 38)) + .14f * Noise(r * .00018f);
-            float chain = Noise(r * .00115f + new Vector3(19, 37, 61));
-            float basin = Noise(RotateBand(r) * .0042f);
-            float ridge = Noise(q * .0151f);
-            float field = .33f * chain + .20f * basin + .47f * land;
-            float roughness = 21 * (ridge - .49f) + 4 * (Noise(q * .048f) - .5f);
-            if (World == 1)
+            public readonly uint seed;
+            public readonly Vector4 domain, geology, sea, rock;
+
+            public Crust(int world, uint seed)
             {
-                float height = 292 * (field - .505f) + 1.35f * roughness;
-                if (home < 280)
-                {
-                    float edge = Smooth(Math.Clamp((home - 25) / 19, 0, 1));
-                    float cliff = new Vector2(.79f*p.x + .34f*p.z, 1.37f*p.z).magnitude
-                        + (72*(basin - .5f) + 47*(ridge - .5f) + roughness*.65f)*edge;
-                    float lip = 23.904f + roughness*.69f*edge;
-                    float mesa = Mix(lip, -18, Smooth(Math.Clamp((cliff - 81)/38, 0, 1)));
-                    // Buttresses on opposite shoulders leave a level approach between them.
-                    float fracture = 9 * (Noise(RotateBand(p)*.111f)-.5f) + roughness*.43f;
-                    float northRidge = new Vector2(.83f*(p.x+58)+.57f*(p.z-31), 1.46f*(p.z-31)).magnitude;
-                    float southRidge = new Vector2(1.57f*(p.x-44), .83f*(p.z+24)-.71f*(p.x-44)).magnitude;
-                    float spire = Math.Max(Math.Min(45, 58-1.82f*northRidge),
-                        Math.Min(40, 52-2.20f*southRidge));
-                    spire = Math.Max(spire, 37 - 1.29f*(p - new Vector3(57, 0, -16)).magnitude);
-                    mesa = Math.Max(mesa, Mix(lip, spire + fracture, edge));
-                    height = Mix(mesa, height, Smooth(Math.Clamp((home-146)/134, 0, 1)));
-                }
-                return Mix(-18, height, Smooth(Math.Min(1, (landing-240)/67)));
+                this.seed = seed;
+                float Offset(uint axis) => (int)(Scramble(unchecked(seed + 1597334677u * axis)) >> 12) - 524288;
+                uint delta = seed ^ DefaultSeed(world);
+                float Vary(uint band) => unchecked((int)Scramble(delta * band)) / 2147483648f;
+                domain = new Vector4(Offset(1), Offset(2), Offset(3), (world == 0 ? 1 : .74f) + .30f * Vary(3));
+                // Sea threshold, relief, degree of terracing, sediment bed thickness.
+                geology = new Vector4((world == 0 ? .555f : .49f) + .09f * Vary(5),
+                    1 + .24f * Vary(7), Math.Abs(world - Vary(11) * Vary(11)), 11 + 5 * Vary(13));
+                sea = new Vector4(1 + .65f * Vary(17), 1 + .56f * Vary(19), 1 + .64f * Vary(23), 1);
+                rock = new Vector4(1 + .66f * Vary(29), 1 + .49f * Vary(31), 1 + .62f * Vary(37), 1);
             }
-            // A navigable headland on the first passage out from the shelf.
-            float shelf = Math.Max(190 * (field - .582f), 31 - .30f * (p - new Vector3(392, 0, 205)).magnitude);
-            float coast = Math.Min(home - 255, landing - 240);
-            return Mix(-18, shelf + roughness, Smooth(Math.Min(1, coast / 67)));
         }
 
-        // Deck at rest beside the raised volcanic shelf. See Breakers.shader.
-        public static float Waterline(double east, double north)
+        [NoAutoStaticsCleanup] // Only editor preview overrides mutate this array. ClearPreview restores both seeds.
+        static readonly Crust[] Profiles = { new(0, DefaultSeed(0)), new(1, DefaultSeed(1)) };
+        internal static Vector4 Domain(int world) => Profiles[world].domain;
+        public static Vector4 Geology(int world) => Profiles[world].geology;
+        internal static Vector4 SeaMinerals(int world) => Profiles[world].sea;
+        internal static Vector4 RockMinerals(int world) => Profiles[world].rock;
+
+#if UNITY_EDITOR
+        public static void SetPreviewSeed(int world, uint? seed)
         {
-            if (World == 1) return 0;
-            double x = Math.Max(0, Math.Abs(east + 29) - 51);
-            double z = Math.Max(0, Math.Abs(north) - 82);
-            return 1.52f * (Smooth((float)Math.Min(1, Math.Sqrt(x*x + z*z) / 42)) - 1);
+            uint selected = seed ?? DefaultSeed(world);
+            if (selected != Seed(world)) Profiles[world] = new Crust(world, selected);
         }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ClearPreview()
+        {
+            SetPreviewSeed(0, null);
+            SetPreviewSeed(1, null);
+        }
+#endif
+
+        static float Fade(float lo, float hi, float x) => Smooth(Math.Clamp((x - lo) / (hi - lo), 0, 1));
+
+        // Common spherical field for streamed cells, navigation, orbital imagery
+        // and the distant planet. Filter only wavelengths below the map pixel.
+        public static float Height(double east, double north, float footprint = 0)
+        {
+            var d = Domain(World);
+            var g = Geology(World);
+            var q = Point(east / Radius, north / Radius) * d.w + (Vector3)d;
+            var r = RotateBand(q);
+            var s = RotateBand(r);
+            float bend = Noise(s * .000029f) - .5f;
+            float continent = .62f * Noise(r * .000014f + new Vector3(81 + bend, 102, 47 + bend * .61f))
+                + .24f * Noise(q * .000046f + new Vector3(11, 27, 38)) + .14f * Noise(r * .00018f);
+            float pixel = footprint * d.w;
+            float elevation = (continent - g.x) * 244;
+            if (pixel >= 1080) return elevation * g.y;
+            float bay = Noise(s * .00047f) - .5f;
+            float chain = Noise(r * .00115f + new Vector3(19, 37, 61) + Vector3.one * (.5f * bay)) - .5f;
+            elevation += 48 * bay * (1 - Fade(320, 1080, pixel)) + 67 * chain * (1 - Fade(115, 430, pixel));
+            if (pixel >= 140) return elevation * g.y;
+            float basin = Noise(s * .0042f) - .5f;
+            elevation += 39 * basin * (1 - Fade(35, 140, pixel));
+            if (pixel >= 42) return elevation * g.y;
+            float ridge = Noise(q * .0151f) - .5f;
+            float scree = Noise(q * .048f) - .5f;
+            // Fractured ribs on Vesper. Resistant beds on Ochre retreat in
+            // steps. The strata dip with long-period changes in the basin.
+            float fine = 1 - Fade(4, 15, pixel);
+            float top = elevation + 15 * ridge + fine * 3 * scree;
+            float ribs = top + 12 * (.19f - Math.Abs(ridge + basin * .33f));
+            float bed = top / g.w;
+            float low = (float)Math.Floor(bed);
+            float terrace = (low + Fade(.28f, .72f, bed - low)) * g.w + basin * 1.35f + fine * .38f * scree;
+            return Mix(Mix(ribs, terrace, g.z), elevation, Fade(10, 42, pixel)) * g.y;
+        }
+
+        // The dense survey island has its own mesh and collider. Keep its
+        // footprint on the chart even after the near geometry has unloaded.
+        public static float ChartHeight(double east, double north, float footprint = 0)
+        {
+            if (World == 0 && footprint < 2 * ShelfRadius)
+            {
+                var p = Point(east / Radius, north / Radius);
+                if (p.sqrMagnitude < ShelfRadius * ShelfRadius)
+                    return ShoreBuilder.SurfaceHeight(p.x, p.z);
+            }
+            return Height(east, north, footprint);
+        }
+
+        // Deck height at rest, with the waterline below the raised home shelf.
+        public static float Waterline(double east, double north) => World == 0
+            ? ShelfDepth * (Fade(ShelfInner, ShelfOuter, Point(east / Radius, north / Radius).magnitude) - 1)
+            : 0;
 
         public static bool TryLand(double east, double north, out float deck, out Vector3 normal)
         {
@@ -116,19 +168,19 @@ namespace Heliopause
             double x = Math.Floor(east / Spacing) * Spacing;
             double z = Math.Floor(north / Spacing) * Spacing;
             float u = (float)((east - x) / Spacing), v = (float)((north - z) / Spacing);
-            float right = Sample(x + Spacing, z), top = Sample(x, z + Spacing);
+            float right = Height(x + Spacing, z), top = Height(x, z + Spacing);
             float dx, dz, y;
             // Match the triangle split used by IslandStream, including contact normals.
             if (u + v < 1)
             {
-                float origin = Sample(x, z);
+                float origin = Height(x, z);
                 dx = right - origin;
                 dz = top - origin;
                 y = origin + u * dx + v * dz;
             }
             else
             {
-                float end = Sample(x + Spacing, z + Spacing);
+                float end = Height(x + Spacing, z + Spacing);
                 dx = end - top;
                 dz = end - right;
                 y = end + (u - 1) * dx + (v - 1) * dz;

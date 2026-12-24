@@ -22,27 +22,9 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs:
-    - _Height:
-        m_Texture: {fileID: 2800000, guid: 3ec23e662222445a8a33ca04f7b0dac2, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _Micro:
-        m_Texture: {fileID: 2800000, guid: d120e5727425340ada84b386c3c42b26, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _Squall:
-        m_Texture: {fileID: 2800000, guid: 37632aeda7ef247588b1e2a337696ede, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
+    m_TexEnvs: []
     m_Ints: []
-    m_Floats:
-    - _Afloat: 1
-    m_Colors:
-    - _Train0: {r: 0.17, g: 0.06, b: 1.33, a: 0.62}
-    - _Train1: {r: 0.285, g: -0.13, b: 1.75, a: 0.37}
-    - _Train2: {r: 0.54, g: 0.26, b: 2.42, a: 0.25}
-    - _Train3: {r: 1.52, g: -0.59, b: 4, a: 0.134}
-    - _Train4: {r: 3.45, g: 1.31, b: 6.02, a: 0.076}
+    m_Floats: []
+    m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

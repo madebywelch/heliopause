@@ -35,13 +35,8 @@ Material:
         m_Texture: {fileID: 2800000, guid: d120e5727425340ada84b386c3c42b26, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
-    - _Squall:
-        m_Texture: {fileID: 2800000, guid: 37632aeda7ef247588b1e2a337696ede, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats: []
-    m_Colors:
-    - _Porch: {r: 3.24, g: 0.32, b: -3.32, a: 0}
+    m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

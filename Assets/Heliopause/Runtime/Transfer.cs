@@ -18,6 +18,9 @@ namespace Heliopause
         public string Origin => OceanWorld.World==0?"VESPER":"OCHRE";
         public string Destination => OceanWorld.World==0?"OCHRE":"VESPER";
         public bool Active {get; private set;}
+        public bool Assisting {get; private set;}
+        public bool Waiting {get; private set;}
+        public bool WaitRequired {get; private set;}
         public bool Returning {get; private set;}
         public Vector2 Error {get; private set;}
         public bool Clear {get; private set;}
@@ -45,6 +48,8 @@ namespace Heliopause
                 -d.y*Mathf.Sin(b)+d.z*Mathf.Cos(b));
             Target=local.normalized;
             TargetRadius=RadiusAt(local.magnitude);
+            DistanceKm=local.magnitude-CaptureKm;
+            Clear=Unobstructed(altitude,Target.y);
         }
 
         public void Observe(Orbit path,Vector2 attitude)
@@ -57,13 +62,86 @@ namespace Heliopause
             HomeRadius=0;
             DistanceKm=travel=start.magnitude-CaptureKm;
             float yaw=Mathf.Atan2(Target.x,Target.z)*Mathf.Rad2Deg;
-            float elevation=Mathf.Asin(Target.y)*Mathf.Rad2Deg;
+            float elevation=Mathf.Asin(Mathf.Clamp(Target.y,-1,1))*Mathf.Rad2Deg;
             Error=new(Mathf.DeltaAngle(attitude.x,yaw),attitude.y+elevation);
             var forward=Quaternion.Euler(attitude.y,attitude.x,0)*Vector3.forward;
             Aligned=Vector3.Dot(forward,Target)>=Mathf.Cos(6*Mathf.Deg2Rad);
-            // Keep the entire departing path clear of the atmosphere.
-            float angularHorizon=Mathf.Acos((RadiusKm+60)/(RadiusKm+(float)path.Altitude*.001f));
-            Clear=elevation> -angularHorizon*Mathf.Rad2Deg;
+            float altitude=(float)path.Altitude;
+            Clear=Unobstructed(altitude,Target.y);
+            // A full yaw and pitch reversal at 36 degrees/s plus settling
+            // takes up to nine seconds. Forecast the closing edge so the
+            // pilot can choose a wait before the lane disappears mid-turn.
+            const float turn=9;
+            var step=(path.LocalVelocity-Vector3.up*(.5f*turn*Orbit.GravityAt(altitude)))*(turn*.001f);
+            var future=Vector3.up*(RadiusKm+altitude*.001f)+step;
+            float sine=Vector3.Dot(future.normalized,(start-step).normalized);
+            WaitRequired=!Clear || !Aligned && !Unobstructed((future.magnitude-RadiusKm)*1000,sine);
+        }
+
+        static bool Unobstructed(float altitude,float sine)
+        {
+            // The ray's closest approach must be outside the atmosphere.
+            float atmosphere=RadiusKm+Squall.AtmosphereTop*.001f;
+            float radius=RadiusKm+altitude*.001f;
+            if(radius<atmosphere) return false;
+            return sine>=0 || radius*radius*(1-sine*sine)>atmosphere*atmosphere;
+        }
+
+        public bool RequestAssist(Expedition game)
+        {
+            if(Active || Assisting || game.Seat!=Expedition.Station.Helm || !CanAssist(game)) return false;
+            Observe(game.Path,game.Attitude);
+            if(Clear && Aligned)
+            {
+                game.HelmAction("Jump");
+                return Active;
+            }
+            Waiting=WaitRequired;
+            game.SetFastOrbit(Waiting);
+            Assisting=true;
+            return true;
+        }
+
+        static bool CanAssist(Expedition game) =>
+            game.InOrbit && !game.DoorOpen && game.EngineOn && game.Throttle>=.2f &&
+            game.PowerPercent>=WarpReserve && game.systems.IsOn("Instruments");
+
+        public void CancelAssist(Expedition game)
+        {
+            Assisting=Waiting=false;
+            game.SetFastOrbit(false);
+        }
+
+        // Fly through the same rate controller and interlocks as manual flight.
+        // Waiting is explicitly selected. Never accelerate time on an ordinary turn.
+        public void Guide(Expedition game,float dt,bool pilotOverride,ref Vector2 demand,ref float bankDemand)
+        {
+            if(!Assisting || dt<=0) return;
+            if(pilotOverride || !CanAssist(game) || !Waiting && !Clear)
+            {
+                CancelAssist(game);
+                return;
+            }
+            demand=Vector2.zero;
+            bankDemand=0;
+            if(Waiting)
+            {
+                if(WaitRequired) return;
+                Waiting=false;
+                game.SetFastOrbit(false);
+            }
+            // Within the manual lock cone, finish pointing at the centre. The
+            // controller has an 85 degree pitch stop near the orbital zenith.
+            float pitch=Mathf.Clamp(game.Attitude.y-Error.y,-85,85)-game.Attitude.y;
+            var correction=new Vector2(Error.x,pitch);
+            if(Aligned && (correction.sqrMagnitude<1 || Target.y>Mathf.Sin(85*Mathf.Deg2Rad)))
+            {
+                Assisting=false;
+                game.HelmAction("Jump");
+                return;
+            }
+            demand=Vector2.ClampMagnitude(correction*Mathf.Min(2.65f,1/dt),36);
+            bankDemand=Mathf.Clamp(-game.Bank*2,-42,42);
         }
 
         public bool Begin(Orbit path,Quaternion orientation,float throttle)

@@ -1,42 +1,146 @@
 using UnityEngine;
+using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
     public sealed class Squall
     {
         public Vector3 Wind { get; private set; }
+        public Vector3 SurfaceWind { get; private set; }
         public Vector3 Drift { get; private set; }
+        public float Density { get; private set; }
         public float Rain { get; private set; }
         public float Storm { get; private set; }
         public float CloudBase { get; private set; }
-        float elapsed;
+        public float CloudTop { get; private set; }
+        public float Flash { get; private set; }
+        double elapsed;
 
-        public void Tick(float dt, float flight) => Tick(dt, flight, Vector3.zero);
+        // Reserve separate hash channels for atmospheric composition, prevailing
+        // circulation and pressure. Changing a world's seed changes its climate.
+        static float Channel(int world, int x, int z) => SiteSeed(world, x, z) * (1f / 4294967296f);
+        static float Fade(float from, float to, float v)
+        {
+            float t = Mathf.InverseLerp(from, to, v);
+            return t * t * (3 - 2 * t);
+        }
+        public static float Humidity(int world) => Channel(world, 0, -1);
+        public static float Aerosol(int world) => Fade(.08f, .96f, Channel(world, 7, 2));
+        static float Column => Mathf.Lerp(.72f, 1, Fade(.06f, .84f, Channel(World, 2, -2)));
+        public static float AtmosphereTop => 75000 * Column;
 
-        // Density fronts travel more slowly than individual gusts. Position
-        // comes from the planetary sphere, so returning to a region retraces it.
-        public void Tick(float dt, float flight, Vector3 location)
+        // Normalized to Vesper's sea-level density. The last two scale heights
+        // taper into vacuum, where air resistance and exterior sound must vanish.
+        public static float DensityAt(float altitude)
+        {
+            float column = Column;
+            float h = Mathf.Max(0, altitude) / column;
+            if (h >= 75000) return 0;
+            return column * Mathf.Exp(-h / 9600) * (1 - Fade(54500, 75000, h));
+        }
+
+        static Vector3 Flow(int world)
+        {
+            float bearing = Channel(world, 3, 0) * (2 * Mathf.PI);
+            return new Vector3(-Mathf.Cos(bearing), 0, Mathf.Sin(bearing)) * (9 + 9 * Humidity(world));
+        }
+
+        // The same advected volume is sampled under the ship, at a requested
+        // approach point, from orbit and on the destination disc during warp.
+        static Vector3 DomainOffset(int world, float seconds)
+        {
+            var origin = new Vector3(Channel(world, 0, 1), Channel(world, 1, 1), Channel(world, 2, 1));
+            return origin * 674000 - Flow(world) * seconds;
+        }
+
+        internal Vector4 Domain(int world)
+        {
+            var p = DomainOffset(world, (float)elapsed);
+            return new Vector4(p.x, p.y, p.z, Humidity(world));
+        }
+
+        internal float Seconds => (float)elapsed;
+
+        // A pair of migrating pressure centres on opposite hemispheres bends
+        // the fronts into spiral bands. Their bearing and extent are seeded.
+        internal static Vector4 Gyre(int world, float seconds)
+        {
+            float latitude = .24f + .35f * Channel(world, 0, 2);
+            float longitude = 2 * Mathf.PI * Channel(world, 8, 2) + seconds * .000006f;
+            float c = Mathf.Cos(latitude);
+            return new Vector4(Mathf.Sin(latitude), c * Mathf.Cos(longitude), c * Mathf.Sin(longitude),
+                .23f + .11f * Humidity(world));
+        }
+
+        public (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
+            Forecast(double latitude, double longitude, float secondsAhead = 0) =>
+            Sample(Point(latitude, longitude), (float)(elapsed + secondsAhead));
+
+        // Keep the regional front and cloud boundaries in sync with Horizon.shader.
+        // Sampling the sphere rather than flat latitude/longitude prevents a seam.
+        static (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
+            Sample(Vector3 location, float seconds)
+        {
+            float humidity = Humidity(World);
+            var gyre = Gyre(World, seconds);
+            var up = location / (float)Radius + Vector3.up;
+            Vector3 pole = gyre;
+            var plane = up - pole * Vector3.Dot(pole, up);
+            var undisturbed = location + DomainOffset(World, seconds);
+            float shear = Noise(undisturbed * .0000052f) - .5f;
+            float radius = plane.magnitude / gyre.w * (1 + .32f * shear);
+            float spin = 1 - Fade(0, 1, radius);
+            var tangent = Vector3.Cross(pole, plane);
+            float twist = 4.35f * spin * spin;
+            Vector3 shift = (plane * (Mathf.Cos(twist) - 1) + tangent * Mathf.Sin(twist)) * (float)Radius;
+            Vector3 p = undisturbed + shift;
+            Vector3 sector = RotateBand(p);
+            float pressure = Noise(Vector3.Scale(sector, new Vector3(.0000014f,.0000042f,.0000018f)) + Vector3.right * 2);
+            float band = Noise(RotateBand(sector) * .000011f + Vector3.one * (pressure * 1.62f));
+            // Small cells form locally instead of stretching into rings at
+            // the boundary between the moving storm and the prevailing flow.
+            float cell = Noise(undisturbed * .00022f + Vector3.one * (band * .81f));
+            float moisture = .52f * pressure + .29f * band + .19f * cell + .24f * humidity;
+            float eyewall = .31f * (1 - Fade(.08f, .36f, radius)) - .74f * (1 - Fade(.012f, .052f, radius));
+            float storm = Fade(.51f, .86f, moisture + eyewall);
+            float bottom = 2040 - 660 * humidity - 845 * storm;
+            float top = bottom + 410 + storm * (840 + 730 * humidity);
+            float gust = Noise(RotateBand(undisturbed) * .0038f + Vector3.up * (.16f * seconds));
+            float veer = Noise(undisturbed * .0011f + Vector3.right * (.045f * seconds));
+            float angle = (veer - .5f) * 1.84f + (band - .5f) * .86f;
+            // Resolve the planetary wind along the ship's tangent axes. Storm
+            // winds circulate around the eye rather than crossing straight through.
+            var air = Flow(World) - tangent.normalized * (spin * 23 * Fade(0, .08f, radius));
+            var north = new Vector3(0, -up.z, up.y);
+            north = north.sqrMagnitude > 1e-10f ? north.normalized : Vector3.forward;
+            var flow = new Vector3(Vector3.Dot(air, Vector3.Cross(up, north)), 0, Vector3.Dot(air, north));
+            float sin = Mathf.Sin(angle), cos = Mathf.Cos(angle);
+            var wind = new Vector3(flow.x * cos + flow.z * sin, 0, flow.z * cos - flow.x * sin);
+            wind *= .25f + .54f * storm + .48f * gust;
+            float rain = Fade(.20f, .80f, storm + .38f * (veer - .5f)) * (.56f + .44f * gust);
+            return (wind, storm, rain, bottom, top);
+        }
+
+        public void Tick(float dt, float altitude, Vector3 location)
         {
             elapsed += dt;
-            bool ochre=OceanWorld.World==1;
-            float x = location.x + location.y * .73f + (ochre?1759:0);
-            float z = location.z - location.y * .38f + (ochre?2809:0);
-            float front = Mathf.PerlinNoise((x + elapsed * 6) * .00069f + 4.62f, z * .00069f + 8.33f);
-            float band = Mathf.PerlinNoise(x * .003f + elapsed * .042f, z * .003f + 15.19f);
-            float home = 1 - Mathf.SmoothStep(0, 1, location.magnitude / 390);
-            Storm = Mathf.Clamp01((front - .22f) * 1.62f + .46f * band + (ochre?.12f:.45f)*home);
-            CloudBase = Mathf.Lerp(1260, 610, Storm) + (band - .5f) * 205;
-            float height = 2050 * flight;
-            float lower = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(CloudBase, CloudBase + 560, height));
-            float gust = Mathf.PerlinNoise(elapsed * .28f + x * .0042f, 4.3f + z * .0042f);
-            float veer = Mathf.PerlinNoise(1.38f + z * .0031f, elapsed * .19f + x * .0031f);
-            float bearing=(veer-.5f)*105+35*Mathf.Sin(elapsed*.063f)+(ochre?133:0);
-            Wind = Quaternion.AngleAxis(bearing,Vector3.up)*Vector3.left*(4+11*gust) *
-                   ((.48f + .62f * Storm) * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.58f, .99f, flight))));
-            // The observer can be above the weather. Cloud advection must
-            // continue after the local air thins out.
-            Drift += Quaternion.AngleAxis(bearing,Vector3.up)*Vector3.left*(4+11*gust)*(.48f+.62f*Storm)*dt;
-            Rain = Mathf.Clamp01(.05f + Storm * (.4f + .75f * band + .33f * gust)) * lower;
+            var local = Sample(location, Seconds);
+            SurfaceWind = local.Wind;
+            Storm = local.Storm;
+            CloudBase = local.CloudBase;
+            CloudTop = local.CloudTop;
+            Density = DensityAt(altitude);
+            float shear = Fade(CloudBase, CloudTop, altitude);
+            Wind = SurfaceWind * ((1 + .45f * shear) * Density / Column);
+            Drift += SurfaceWind * dt;
+            Rain = local.Rain * (1 - Fade(CloudBase, CloudBase + 540, altitude));
+
+            // Each time interval gets a different discharge instant. Clear
+            // columns skip it and the sheet flash fades above the cloud top.
+            int slot = (int)(elapsed / 13);
+            float age = (float)(elapsed - slot * 13d) - 1 - 10 * Channel(World, slot, -5);
+            float pulse = age < 0 ? 0 : Mathf.Exp(-age * 8) + .55f * Mathf.Exp(-Mathf.Abs(age - .22f) * 22);
+            Flash = pulse * Fade(.49f, .88f, Storm) * (1 - Fade(CloudTop - 650, CloudTop + 1350, altitude));
         }
     }
 }
