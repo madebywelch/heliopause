@@ -21,12 +21,17 @@ namespace Heliopause
             if (panel == null)
             {
                 var hull = transform.Find("Hull");
-                if (!hull || !hull.TryGetComponent(out skin) || !skin.sharedMesh || !skin.sharedMesh.isReadable)
+                if (!hull || !hull.TryGetComponent(out skin) || !skin.sharedMesh)
                 {
                     Debug.LogError("Hull.fbx requires a readable Hull mesh. Rebuild the scene with Shipyard.", this);
                     return;
                 }
-                original = skin.sharedMesh;
+                original = ShipDetail.PhysicalMesh(skin);
+                if (!original.isReadable)
+                {
+                    Debug.LogError("Enable Read/Write on Hull.fbx in Shipyard.", this);
+                    return;
+                }
                 panel = new Panel(skin, original);
             }
 

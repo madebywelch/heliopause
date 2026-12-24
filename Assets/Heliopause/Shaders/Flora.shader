@@ -136,9 +136,15 @@ Shader "Heliopause/Flora"
             #pragma instancing_options assumeuniformscaling
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
+
+            #include "AerialPerspective.hlsl"
+            #include "SurfaceBRDF.hlsl"
 
             struct Plant
             {
@@ -163,17 +169,6 @@ Shader "Heliopause/Flora"
                 o.local = v.pos;
                 o.tint = half4(SRGBToLinear(v.color.rgb) * (1+hue*half3(1.4,.5,-.4)),v.color.a);
                 return o;
-            }
-
-            float3 LightLeaf(Light l, float3 n, float3 view, float3 albedo, float leaf)
-            {
-                float nl = dot(n,l.direction);
-                float transmission = saturate(-nl) * leaf;
-                float forward = saturate(dot(-view,l.direction));
-                float3 diffuse = albedo * (saturate(nl) + transmission*(.58+.46*pow(forward,4))*float3(1,.91,.65));
-                float3 h = SafeNormalize(view+l.direction);
-                float wax = pow(saturate(dot(n,h)),42+98*_RainAmount) * (.032+.078*leaf+.24*_RainAmount);
-                return l.color*l.distanceAttenuation*l.shadowAttenuation*(diffuse+wax*saturate(nl*6));
             }
 
             // Perturb in screen derivatives so the relief follows each twisted
@@ -231,20 +226,29 @@ Shader "Heliopause/Flora"
                 albedo *= 1-.16*_RainAmount;
                 float sky = .68+.32*dot(n,_FloraUp.xyz);
                 float3 color = albedo * GroundLight() * (.21+.40*sky) * float3(.76,.88,1);
+                float wet = saturate(_RainAmount);
+                float smoothness = lerp(.21,.47,leaf)+wet*lerp(.19,.115,leaf);
+                DielectricSurface surface = Dielectric(n,v,smoothness,lerp(.039,.021,wet));
+                float2 screenUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screenUV,false);
+                color *= ao.indirectAmbientOcclusion;
                 float4 shadow = TransformWorldToShadowCoord(i.p,false);
                 Light sun = GetMainLight(shadow,i.p,half4(1,1,1,1),true,false);
-                color += LightLeaf(sun,n,v,albedo,leaf);
+                color += SurfaceLight(sun,surface,n,v,albedo,leaf)*ao.directAmbientOcclusion;
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
                     InputData inputData = (InputData)0;
                     inputData.positionWS = i.p;
-                    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                    inputData.normalizedScreenSpaceUV = screenUV;
                     uint lightCount = GetAdditionalLightsCount();
                     LIGHT_LOOP_BEGIN(lightCount)
-                        color += LightLeaf(GetAdditionalLight(lightIndex,i.p),n,v,albedo,leaf);
+                        Light lamp = GetAdditionalLight(lightIndex,i.p,half4(1,1,1,1),true);
+                        color += SurfaceLight(lamp,surface,n,v,albedo,leaf)*ao.directAmbientOcclusion;
                     LIGHT_LOOP_END
                 #endif
                 float d = distance(_WorldSpaceCameraPos,i.p);
-                return half4(BlendDistanceFogColorFromEyeDepth(color,d*.71,unity_FogColor.rgb),1);
+                float3 lit = BlendDistanceFogColorFromEyeDepth(color,d*.71,unity_FogColor.rgb);
+                float extinction = d*_MarineFog.w*.71;
+                return half4(ExteriorAir(lit,i.p,d,1-exp(-min(36,extinction*extinction))),1);
             }
             ENDHLSL
         }

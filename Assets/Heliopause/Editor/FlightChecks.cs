@@ -102,6 +102,18 @@ namespace Heliopause
             Check(!GameObject.Find("Thermostat") && !e.joinery.GetComponentInChildren<TextMesh>(),"Legacy wall controls or text present");
             Check(new SerializedObject(e.joinery).FindProperty("leaves").arraySize==30,"Missing movable cabin panels");
             Check(new SerializedObject(e.avionics).FindProperty("typeface").objectReferenceValue,"Missing instrument font");
+            Check(QualitySettings.activeColorSpace==ColorSpace.Linear,"Linear lighting required for exposure and sky occlusion");
+            foreach(var guid in AssetDatabase.FindAssets("t:Material",new[]{"Assets/Heliopause/Materials","Assets/Heliopause/Shore"}))
+            {
+                var path=AssetDatabase.GUIDToAssetPath(guid);
+                var surface=AssetDatabase.LoadAssetAtPath<Material>(path);
+                Check(surface && surface.shader && surface.shader.isSupported,"Unsupported surface at "+path);
+                if(surface.shader.name!="Universal Render Pipeline/Lit") continue;
+                float smoothness=surface.GetFloat("_Smoothness"), metallic=surface.GetFloat("_Metallic");
+                Check(smoothness>=0 && smoothness<=1 && metallic>=0 && metallic<=1,"Invalid physical material at "+path);
+                Check(!surface.name.StartsWith("Hull") || metallic==0 || metallic==1 || surface.GetTexture("_MetallicGlossMap"),
+                    "Mixed bare and painted hull surfaces need a metallic mask at "+path);
+            }
             foreach (var guid in AssetDatabase.FindAssets("t:Shader",new[]{"Assets/Heliopause"}))
             {
                 var file=AssetDatabase.GUIDToAssetPath(guid);

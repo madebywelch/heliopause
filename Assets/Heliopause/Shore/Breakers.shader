@@ -39,6 +39,7 @@ Shader "Heliopause/Breakers"
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "../Shaders/AerialPerspective.hlsl"
             float _HorizonBand;
             float4 _FlightPosition, _SeaMinerals, _GroundObserver;
             TEXTURE2D(_SeaWake); SAMPLER(sampler_SeaWake);
@@ -205,7 +206,7 @@ Shader "Heliopause/Breakers"
                 float extinction = dist*_MarineFog.w;
                 float haze = 1-exp(-min(36,extinction*extinction));
                 haze *= 1-.89*smoothstep(32,278,_FlightPosition.y);
-                return half4(lerp(water,_MarineFog.rgb,haze),1-fade);
+                return half4(ExteriorAir(lerp(water,_MarineFog.rgb,haze),i.pos,dist,haze),1-fade);
             }
             ENDHLSL
         }

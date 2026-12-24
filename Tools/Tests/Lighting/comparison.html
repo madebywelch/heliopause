@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heliopause | Lighting comparison</title>
+<style>
+:root{color-scheme:dark;background:#0b1215;color:#f3f5ef;font:15px/1.4 -apple-system,system-ui,sans-serif}
+body{max-width:1330px;padding:14px 3vw;margin:auto}header,section,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+h1{font-size:22px;letter-spacing:-.6px;font-weight:560;margin:0 auto 0 0}
+nav{margin:12px 0}header{padding-bottom:14px;border-bottom:1px solid #294048}nav select{margin-left:auto}
+button,select{background:#152328;color:inherit;font:inherit;padding:6px 11px;border:1px solid #385057;border-radius:6px;cursor:pointer}
+button[aria-pressed=true],a,summary{color:#87e1ce}button[aria-pressed=true]{border-color:currentColor}
+figure{position:relative;margin:0;line-height:0;aspect-ratio:16/9;overflow:hidden;background:#020709;border-radius:8px}
+img{width:100%;position:absolute;inset:0}#edge{height:100%;width:2px;background:#efffffba;position:absolute;left:50%}
+figure span{position:absolute;top:8px;line-height:1.4;font-size:12px;padding:5px 8px;background:#071318dd;border-radius:4px}
+#left{left:8px}#right{right:8px}input{position:absolute;inset:0;cursor:ew-resize;width:100%;height:100%;opacity:0;margin:0}
+figure:focus-within{outline:2px solid #87e1ce}
+section{margin:9px 0;justify-content:space-between}p{color:#b5c5c9;font-size:14px;margin:6px 0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}
+td,th{padding:8px 5px;text-align:right;border-bottom:1px solid #23353c}th{color:#c2d6db;font-weight:540}
+td:first-child,th:first-child{text-align:left}tr.current{background:#15312e;color:#a1f4dc}
+details{margin:12px 0}summary{cursor:pointer}pre{overflow:auto;font-size:11px}
+@media(max-width:680px){body{padding:10px}button,select{padding:5px 8px;font-size:13px}nav select{margin-left:0}h1{font-size:18px}td,th{font-size:12px;padding:6px 3px}figure span{font-size:11px}table{table-layout:fixed}th:first-child{width:31%}p{font-size:13px}}
+</style>
+<header><h1>Heliopause · Lighting study</h1><select id="camera" aria-label="Camera"></select></header>
+<nav><select id="from" aria-label="Left pass"></select><span>against</span><select id="to" aria-label="Right pass"></select></nav>
+<figure>
+  <img id="after" alt="Later render"><img id="before" alt="Earlier render">
+  <div id="edge"></div><span id="left"></span><span id="right"></span>
+  <input type="range" aria-label="Reveal left view" min="0" max="100" value="50">
+</figure>
+<section><button id="soloA">Left</button><button id="split">Split</button><button id="soloB">Right</button><a href="frame-times.csv">All timings</a></section>
+<p>Drag across the picture to compare. Select a pass below to put it on the right.</p>
+<table><thead><tr><th>Pass</th><th>Frame<br>median</th><th>Frame<br>95th</th><th>GPU<br>median</th><th>GPU<br>95th</th></tr></thead><tbody></tbody></table>
+<p id="condition"></p>
+<details><summary>How to read these measurements</summary>
+<p>The 95th percentile is the time that 95% of sampled frames met or beat. Lower is faster. Frame intervals include CPU scheduling and waiting. GPU times come from Unity’s asynchronous FrameTimingManager and can span different frames. Do not add the two columns.</p>
+<p>All captures use the same weather and pose within each camera. The editor warms up before measuring the frozen view. Shared machine load varies. These are development measurements of rendering and exclude the cost of a full flight.</p>
+<pre><!--POSES--></pre>
+</details>
+<script>
+const stages=/*CAPTURES*/;
+const el=id=>document.getElementById(id),slider=document.querySelector("input"),body=document.querySelector("tbody");
+for(const [index,stage] of stages.entries()){
+  for(const id of ["from","to"])el(id).add(new Option(stage[0],index));
+}
+for(const [index,row] of stages[0][1].entries())el("camera").add(new Option(row.view,index));
+el("to").selectedIndex=stages.length-1;
+function wipe(percent){
+  slider.value=percent;
+  el("before").style.clipPath="inset(0 "+(100-percent)+"% 0 0)";
+  el("edge").style.left=percent+"%";
+  el("left").hidden=percent<25;
+  el("right").hidden=percent>75;
+  for(const [button,value] of [["soloA",100],["split",50],["soloB",0]])el(button).setAttribute("aria-pressed",Number(percent)===value);
+}
+function draw(){
+  const a=+el("from").value,b=+el("to").value,k=+el("camera").value,row=stages[b][1][k];
+  const prefix=i=>"media/pass"+i+"-"+row.view;
+  el("before").src=prefix(a)+".png";el("after").src=prefix(b)+".png";
+  el("left").textContent=stages[a][0];el("right").textContent=stages[b][0];
+  body.replaceChildren();
+  for(const [index,[label,rows]] of stages.entries()){
+    const tr=body.insertRow(),link=document.createElement("button");
+    link.textContent=label;link.setAttribute("aria-pressed",index===b);
+    link.onclick=()=>{el("to").selectedIndex=index;draw()};
+    tr.insertCell().append(link);
+    if(index===b)tr.className="current";
+    for(const key of ["wall_p50_ms","wall_p95_ms","gpu_p50_ms","gpu_p95_ms"])
+      tr.insertCell().textContent=key.startsWith("gpu")&&!Number(rows[k].gpu_samples)?"n/a":Number(rows[k][key]).toFixed(2);
+  }
+  const raw=document.createElement("a");raw.href=prefix(b)+".csv";raw.textContent="Raw frame samples";
+  el("condition").replaceChildren("Milliseconds · "+row.frames+" frames per view · 1920 × 1080 · Unity Editor · shared Mac · ",raw);
+  wipe(slider.value);
+}
+for(const s of document.querySelectorAll("select"))s.onchange=draw;
+slider.oninput=()=>wipe(slider.value);
+el("soloA").onclick=()=>wipe(100);el("split").onclick=()=>wipe(50);el("soloB").onclick=()=>wipe(0);
+draw();
+</script></html>

@@ -200,6 +200,6 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
     rock = RegionalLighting(rock,facing);
     float extinction = distanceToEye*_MarineFog.w;
     float fog = 1-exp(-min(36,extinction*extinction));
-    return half4(lerp(rock,_MarineFog.rgb,fog),coverage);
+    return half4(ExteriorAir(lerp(rock,_MarineFog.rgb,fog),pos,distanceToEye,fog),coverage);
 }
 #endif

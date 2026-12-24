@@ -84,18 +84,20 @@ namespace Heliopause
                 m.mainTextureScale=Vector2.one*(suitFabric?4.5f:texture=="rough_linen"?2:.72f);
             }
             const string metal = "galvanized_sheet_metal";
-            Coat("HullIvory","F6F5EF",.10f,.57f);
-            Coat("HullBone","E7E6E0",.12f,.53f);
-            Coat("HullOrange","E9773B",.11f,.48f);
-            Coat("HullDark","393F47",.29f,.47f);
-            Coat("HullAlloy","969AA0",.48f,.53f,0,metal);
-            Coat("HullIron","616973",.43f,.41f,0,metal);
-            Coat("HullBlack","16191D",.22f);
-            Coat("HullSteel","A6A9AA",.56f,.64f);
+            // Only exposed metal conducts at the surface. Enamel, fabric
+            // and powder coat have dielectric highlights even over steel.
+            Coat("HullIvory","F6F5EF",0,.57f);
+            Coat("HullBone","E7E6E0",0,.53f);
+            Coat("HullOrange","E9773B",0,.48f);
+            Coat("HullDark","393F47",0,.47f);
+            Coat("HullAlloy","969AA0",1,.53f,0,metal);
+            Coat("HullIron","616973",1,.41f,0,metal);
+            Coat("HullBlack","16191D",0);
+            Coat("HullSteel","A6A9AA",1,.64f);
             Coat("HullTrim","DFD9C8");
             Coat("HullLight","FFBE72",0,.4f,4);
-            Coat("Bone","D7CCB8"); Coat("Trim","8E8575",.14f);
-            Coat("DarkSteel","4A4742",.45f); Coat("Steel","A5A6A7",.61f,.66f);
+            Coat("Bone","D7CCB8"); Coat("Trim","8E8575",0);
+            Coat("DarkSteel","4A4742",1); Coat("Steel","A5A6A7",1,.66f);
             Coat("Black","191C20"); Coat("Rubber","28292B",0,.19f);
             Coat("Navy","667B94",0,.12f,0,"rough_linen");
             Coat("SuitShell","D6D1BC",0,.25f,0,"rough_linen");
@@ -103,7 +105,7 @@ namespace Heliopause
             Coat("Wool","FF9645",0,.12f,0,"rough_linen");
             Coat("Wood","FFF2D4",0,.47f,0,"plywood");
             Coat("Leather","795035"); Coat("Coffee","33190C",0,.82f);
-            Coat("Orange","D6541F"); Coat("Ivory","E7DAC1",.08f,.54f);
+            Coat("Orange","D6541F"); Coat("Ivory","E7DAC1",0,.54f);
             Coat("Lamp","FFC47A",0,.4f,4); Coat("Phosphor","A5F5AE",0,.4f,1.2f);
             Coat("Status","FFB550",0,.4f,1.6f);
             Surface("HullGlass","Heliopause/Pressure glass");
@@ -294,13 +296,18 @@ namespace Heliopause
             Effect<Tonemapping>().mode.Override(TonemappingMode.ACES);
             var grade=Effect<ColorAdjustments>();
             grade.postExposure.Override(.13f);
-            grade.contrast.Override(5);
-            grade.saturation.Override(-6);
+            grade.contrast.Override(4);
+            grade.saturation.Override(-4);
             var bloom=Effect<Bloom>();
-            bloom.threshold.Override(.88f);
-            bloom.intensity.Override(.28f);
-            bloom.scatter.Override(.64f);
-            Effect<Vignette>().intensity.Override(.24f);
+            bloom.threshold.Override(.96f);
+            bloom.intensity.Override(.23f);
+            bloom.scatter.Override(.58f);
+            Effect<Vignette>().intensity.Override(.19f);
+            var blur=Effect<MotionBlur>();
+            blur.mode.Override(MotionBlurMode.CameraOnly);
+            blur.quality.Override(MotionBlurQuality.Low);
+            blur.clamp.Override(.012f);
+            blur.intensity.Override(.14f);
             var volume=At("Exposure",null).gameObject.AddComponent<Volume>();
             volume.isGlobal=true;
             volume.sharedProfile=profile;
@@ -495,6 +502,7 @@ namespace Heliopause
             Collision(e);
             e.steps=hull.gameObject.AddComponent<BoardingSteps>();
             e.steps.Initialize(e);
+            CabinProbes.Restore(e);
             EditorSceneManager.SaveScene(scene,ScenePath);
             AssetDatabase.SaveAssets();
             if (SceneView.lastActiveSceneView)

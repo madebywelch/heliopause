@@ -13,7 +13,8 @@ Shader "Heliopause/Horizon"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "MarineSky.hlsl"
             float4 _PlanetTarget, _PlanetDeparture;
-            float4 _FlightPosition, _FlightRotation, _WaterPlane;
+            #include "AerialPerspective.hlsl"
+            float4 _FlightPosition;
             float _Flight;
             static const float Radius = 1700000;
 
@@ -24,12 +25,6 @@ Shader "Heliopause/Horizon"
                 o.pos = TransformObjectToHClip(v);
                 o.dir = v;
                 return o;
-            }
-
-            float3 Tangent(float3 v)
-            {
-                float3 q = _FlightRotation.xyz;
-                return v + 2 * cross(q, cross(q, v) + _FlightRotation.w * v);
             }
 
             // Signed height above a shell, positive on the outside. The rationalized
@@ -267,9 +262,9 @@ Shader "Heliopause/Horizon"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                float3 ray = normalize(Tangent(input.dir));
+                float3 ray = normalize(AirTangent(input.dir));
                 float3 direction = PlanetVector(ray);
-                float3 eye = Tangent(_WorldSpaceCameraPos);
+                float3 eye = AirTangent(_WorldSpaceCameraPos);
                 float seaDepth = dot(_WaterPlane,float4(_WorldSpaceCameraPos,1));
                 float height = max(.03,dot(_WaterPlane.xyz,_WaterPlane.xyz)>.5 ?
                     seaDepth : _FlightPosition.y+eye.y+.13);
@@ -344,12 +339,10 @@ Shader "Heliopause/Horizon"
                 else color = Atmosphere(direction,max(0,horizon),world,solarY);
 
                 float clear = smoothstep(360,2120,height);
-                if (clear<1)
-                {
-                    float weight = (1-clear)*smoothstep(-.028,.001,horizon);
-                    float3 marine = lerp(_MarineFog.rgb,MarineSky(ray,0),smoothstep(0,.13,horizon));
-                    color = lerp(color,marine,weight);
-                }
+                float marineWeight = (1-clear)*smoothstep(-.028,0,horizon);
+                float3 marine = _MarineFog.rgb;
+                if (marineWeight>0 && horizon>0)
+                    marine = lerp(marine,MarineSky(ray,0),smoothstep(0,.13,horizon));
 
                 // Scatter at the distant limb first. Nearby clouds should pass
                 // continuously across it, including while the camera is inside one.
@@ -362,7 +355,11 @@ Shader "Heliopause/Horizon"
                 float3 rim = Limb(world)*SkyIllumination(terminator);
                 rim += float3(1,.23,.039)*twilight*(.33+.55*_Flight);
                 haze = lerp(haze*SkyIllumination(terminator),rim*.78,_Flight);
-                color = lerp(color,haze,clear*exp2(-abs(horizon)*lerp(10,30,_Flight)));
+                // At the tangent point the two weights sum to one. A second
+                // independent lerp would expose the hard edge of the planet
+                // through the mist halfway up to the cloud base.
+                float rimWeight = clear*exp2(-abs(horizon)*lerp(10,30,_Flight));
+                color = color*(1-marineWeight-rimWeight)+marine*marineWeight+haze*rimWeight;
                 if (d<=0)
                 {
                     float openSky = smoothstep(.02,.39,rayY)*(1-.70*_LocalSun.w);
@@ -382,6 +379,10 @@ Shader "Heliopause/Horizon"
                 float above = smoothstep(_CloudLayer.y+120,_CloudLayer.y+3300,height);
                 color = lerp(color,background,above*(1-smoothstep(.002,.061,-horizon)));
                 color += rim*.84*exp2(-abs(horizon)*189)*_Flight;
+                float depth = d>0 ? d : 1600;
+                float extinction = depth*_MarineFog.w;
+                float fog = (1-exp(-min(36,extinction*extinction)))*smoothstep(0,.13,-horizon);
+                color = AirColumn(color,origin,direction,rayY,height,depth,fog);
                 float immersion = smoothstep(.02,.68,-seaDepth);
                 float3 brine = float3(.003,.039,.071)*(.28+.72*saturate(ray.y+.42));
                 return half4(lerp(distant,lerp(color,brine,immersion),detail),1);

@@ -22,6 +22,9 @@ Shader "Heliopause/Wet Basalt"
             #pragma target 4.5
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -31,6 +34,8 @@ Shader "Heliopause/Wet Basalt"
 
             #include "SeaState.hlsl"
 
+            #include "../Shaders/AerialPerspective.hlsl"
+            #include "../Shaders/SurfaceBRDF.hlsl"
             #include "Regional.hlsl"
             float _RainAmount;
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
@@ -93,20 +98,6 @@ Shader "Heliopause/Wet Basalt"
                 v -= _Gust.xz * (.003 * age);
                 float d = length(v) - .34 * age;
                 return v * sin(110*d) * exp2(-1300*d*d) * (1-age);
-            }
-
-            float3 ShadeLight(Light light, float3 n, float3 v, float3 albedo, float gloss)
-            {
-                float3 h = SafeNormalize(light.direction + v);
-                // A wet top layer combines a tight highlight with the broader
-                // scattering of the rock beneath it. Both follow actual lamps.
-                float facing = saturate(dot(n,light.direction));
-                float nh = saturate(dot(n,h));
-                float edge = pow(1-saturate(dot(v,h)),5);
-                float shine = pow(nh,lerp(44,200,gloss)) * (.10 + .68*gloss + .32*edge);
-                float scatter = pow(nh,19)*(.05+.08*gloss);
-                return light.color * light.distanceAttenuation * light.shadowAttenuation *
-                    (albedo * facing + (shine + scatter) * saturate(6*facing));
             }
 
             half4 Frag(Vertex i) : SV_Target
@@ -227,7 +218,9 @@ Shader "Heliopause/Wet Basalt"
                 }
                 float3 reflection = reflect(-v,n);
                 float sky = smoothstep(-.10,.13,reflection.y);
-                float fresnel = .032 + .968 * pow(1-saturate(dot(n,v)),5);
+                float film = saturate(max(gloss,_RainAmount*.57));
+                float f0 = lerp(.041,.021,film);
+                float fresnel = F_Schlick(f0,saturate(dot(n,v)));
                 float3 daylight = GroundLight();
                 float3 skyColor = lerp(daylight*float3(.017,.026,.043), StormReflection(reflection,1-gloss), sky);
                 // Sheltering under the fuselage removes most of the reflected skylight.
@@ -239,18 +232,23 @@ Shader "Heliopause/Wet Basalt"
                              * (.38 + shade*.62) * (1-.88*covered);
                 color += wake*float3(.065,.14,.31)*(.34+.66*pool)*(cavities+.23);
                 float3 worldNormal = TransformObjectToWorldNormal(n);
+                float smoothness = lerp(.18,.66,film);
+                DielectricSurface surface = Dielectric(worldNormal,view,smoothness,f0);
+                float2 screenUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screenUV,false);
+                color *= ao.indirectAmbientOcclusion;
                 float4 shadow = TransformWorldToShadowCoord(p, false);
                 Light sun = GetMainLight(shadow, p, half4(1,1,1,1), true, false);
-                color += ShadeLight(sun,worldNormal,view,albedo,gloss);
+                color += SurfaceLight(sun,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
 
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
                     InputData inputData = (InputData)0;
                     inputData.positionWS = p;
-                    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                    inputData.normalizedScreenSpaceUV = screenUV;
                     uint lightCount = GetAdditionalLightsCount();
                     LIGHT_LOOP_BEGIN(lightCount)
-                        Light lamp = GetAdditionalLight(lightIndex,p);
-                        color += ShadeLight(lamp,worldNormal,view,albedo,gloss);
+                        Light lamp = GetAdditionalLight(lightIndex,p,half4(1,1,1,1),true);
+                        color += SurfaceLight(lamp,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
                     LIGHT_LOOP_END
                 #endif
 
@@ -271,7 +269,9 @@ Shader "Heliopause/Wet Basalt"
                     regional = lerp(regional,_MarineFog.rgb,1-exp(-min(36,extinction*extinction)));
                     lit = lerp(lit,regional,blend);
                 }
-                return half4(lit,1);
+                float seaFog = dist*_MarineFog.w;
+                float fog = 1-exp(-min(36,seaFog*seaFog*lerp(.5041,1,blend)));
+                return half4(ExteriorAir(lit,p,dist,fog),1);
             }
             ENDHLSL
         }

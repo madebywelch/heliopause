@@ -21,6 +21,7 @@ namespace Heliopause
         public Vector2 GroundObserver { get; private set; }
         Color fog, sun, ambient, equator, ground;
         float reflection;
+        VesselLighting lighting;
 
         void Awake()
         {
@@ -139,6 +140,9 @@ namespace Heliopause
             LightSky(game,origin,inverse,altitude,space,dust);
             for (int i=0; i<cabin.Length; ++i) cabin[i].intensity = intensities[i] * (1-.5f*space);
 
+            lighting ??= new VesselLighting(game);
+            lighting.Update(game,dt);
+
             bool sheltered = !game.Outside && !game.DoorOpen && game.damage.CanSeal;
             shelter = Mathf.MoveTowards(shelter, sheltered ? 1 : 0, dt * 1.45f);
             rain.volume = Mathf.Min(.82f, .32f+wind.magnitude*.035f) * shelter * Airflow.Rain;
@@ -180,9 +184,10 @@ namespace Heliopause
             RenderSettings.fogColor = haze;
             Color ambientDay = Color.Lerp(ambient,new Color32(143,120,95,255),dust);
             Color sky = Color.Lerp(new Color32(39,50,73,255),ambientDay,skylight);
-            RenderSettings.ambientSkyColor = Color.Lerp(sky,new Color32(141,87,74,255),twilight*.63f);
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color32(23,29,44,255),equator,skylight);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color32(11,13,20,255),ground,skylight);
+            VesselLighting.Ambient(inverse*Vector3.up,
+                Color.Lerp(sky,new Color32(141,87,74,255),twilight*.63f),
+                Color.Lerp(new Color32(23,29,44,255),equator,skylight),
+                Color.Lerp(new Color32(11,13,20,255),ground,skylight),space);
             RenderSettings.reflectionIntensity = reflection*Mathf.Lerp(.16f,1,skylight);
             Color clearSun = Color.Lerp(Color.Lerp(sun,new Color32(255,211,154,255),dust),
                 new Color32(255,248,225,255),space);
@@ -208,6 +213,8 @@ namespace Heliopause
 
         void OnDisable()
         {
+            lighting?.Dispose();
+            lighting=null;
             Shader.SetGlobalFloat("_Flight",0);
             FlightScenery.Reset();
             GroundObserver = Vector2.zero;

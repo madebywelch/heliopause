@@ -12,7 +12,11 @@ Shader "Heliopause/Pressure glass"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "MarineSky.hlsl"
             #include "../Shore/WaterContact.hlsl"
+            TEXTURECUBE(_CabinRadiance); SAMPLER(sampler_CabinRadiance);
+            float4 _CabinMin, _CabinMax, _CabinProbe;
             struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; };
             float _Flight, _Mist;
             float4 _Gust, _Faults[6];
@@ -46,6 +50,23 @@ Shader "Heliopause/Pressure glass"
                 float k = dot(v,v);
                 return float3(v,1) * (1 - smoothstep(.62,1,k)) * smoothstep(.22,.49,h.x);
             }
+            half3 Reflection(float3 p, float3 reflected, float film)
+            {
+                // The inner laminate faces the cabin. The outer face sees
+                // the same banked sky and cloud column as the water below.
+                if(all(abs(_WorldSpaceCameraPos-float3(0,1.13,-1.1)) < float3(1.9,1.2,5.0)))
+                {
+                    if(_CabinProbe.w<=0) return 0;
+                    float3 lookup=BoxProjectedCubemapDirection(reflected,clamp(p,_CabinMin.xyz,_CabinMax.xyz),
+                                                              _CabinProbe,_CabinMin,_CabinMax);
+                    return SAMPLE_TEXTURECUBE_LOD(_CabinRadiance,sampler_CabinRadiance,lookup,.65+film*1.5).rgb;
+                }
+                float3 q = _FlightRotation.xyz;
+                float3 r = reflected+2*cross(q,cross(q,reflected)+_FlightRotation.w*reflected);
+                half3 sky=MarineSky(r,.08+film*.17)*smoothstep(-.22,.16,r.y);
+                return sky*(1-_Flight);
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 float side = step(.5,abs(i.normal.x));
@@ -57,7 +78,11 @@ Shader "Heliopause/Pressure glass"
                 n *= _RainAmount;
                 float2 screen = GetNormalizedScreenSpaceUV(i.pos);
                 float3 ray = normalize(i.world - _WorldSpaceCameraPos);
-                float f = pow(1-saturate(abs(dot(ray,i.normal))), 4);
+                float3 normal=normalize(i.normal);
+                float3 gradient=float3(n.x*(1-side),n.y,n.x*side);
+                float3 reflected=reflect(ray,normalize(normal+gradient*.13));
+                float f = pow(1-saturate(abs(dot(ray,normal))),5);
+                half3 specular=Reflection(i.world,reflected,saturate(n.z));
                 half3 sky = SampleSceneColor(saturate(screen + n.xy*.015));
                 half3 shine = pow(saturate(dot(n.xy,float2(-.45,.90))), 5) * half3(.6,.75,.9);
                 half3 glass = lerp(half3(.09,.15,.22),sky*.84+shine,saturate(n.z));
@@ -116,8 +141,13 @@ Shader "Heliopause/Pressure glass"
                 float3 water=sky*float3(.19,.46,.58)+float3(.006,.042,.06);
                 water*=exp(-max(0,depth)*.27);
                 water+=float3(.18,.24,.29)*bubbles*exp(-abs(depth)*5);
-                float alpha=lerp(saturate(.046+.44*f+n.z*.84+fracture),1,_Mist);
-                return half4(lerp(lerp(glass,mist,_Mist),water,wet),max(alpha,wet*.85));
+                float alpha=lerp(saturate(.018+n.z*.84+fracture),1,_Mist);
+                // Schlick reflectance for laminated glass (n ~ 1.5).
+                float fresnel=(.04+.96*f)*(1-wet)*(1-fracture);
+                float transmitted=alpha*(1-fresnel);
+                float opacity=transmitted+fresnel;
+                half3 pane=(lerp(glass,mist,_Mist)*transmitted+specular*fresnel)/opacity;
+                return half4(lerp(pane,water,wet),max(opacity,wet*.85));
             }
             ENDHLSL
         }

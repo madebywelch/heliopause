@@ -124,6 +124,8 @@ namespace Heliopause
             Feet=new Footing(this,motor);
             Bunk=new Berth(this,motor);
             Bay=new Engineering(this);
+            CameraResponse.Install(this);
+            ShipDetail.Install(this);
             suitHelmet=suit ? suit.Find("SuitHelmet") : null;
             SetPaused(false);
         }

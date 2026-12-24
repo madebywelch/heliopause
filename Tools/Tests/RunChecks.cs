@@ -3,8 +3,11 @@ using System.Collections;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Object=UnityEngine.Object;
 
@@ -569,7 +572,7 @@ namespace Heliopause
                 var shoe=gear.Parts(i)[4];
                 var sole=new Vector3(0,float.PositiveInfinity,0);
                 var matrix=shoe.localToWorldMatrix;
-                foreach(var vertex in shoe.GetComponent<MeshFilter>().sharedMesh.vertices)
+                foreach(var vertex in ShipDetail.PhysicalMesh(shoe.GetComponent<MeshFilter>()).vertices)
                 {
                     var p=matrix.MultiplyPoint3x4(vertex);
                     if(p.y<sole.y) sole=p;
@@ -730,6 +733,182 @@ namespace Heliopause
             Check(plants.Felled==fallen+2,"trunk buckles under sustained vertical landing load");
         }
 
+        static void CheckShipDetail(Expedition e)
+        {
+            var detail=e.damage.GetComponent<ShipDetail>();
+            Check(detail && detail.isActiveAndEnabled,"ship selects geometry for the player camera");
+            var eye=e.eyes.transform;
+            var saved=eye.position;
+            static long Indices(Mesh mesh)
+            {
+                long count=0;
+                for(int i=0;i<mesh.subMeshCount;i++) count+=mesh.GetIndexCount(i);
+                return count;
+            }
+            void Inspect(Transform model,string resource,string required)
+            {
+                var asset=Resources.Load<GameObject>(resource);
+                Check(asset && asset.transform.Find(required),resource+" includes "+required);
+                long full=0,reduced=0;
+                foreach(var proxy in asset.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    var part=model.Find(proxy.name);
+                    var source=part.GetComponent<MeshFilter>();
+                    eye.position=part.GetComponent<Renderer>().bounds.center;
+                    detail.Refresh();
+                    var near=source.sharedMesh;
+                    eye.position=Vector3.up*80;
+                    detail.Refresh();
+                    var far=source.sharedMesh;
+                    long before=Indices(near),after=Indices(far);
+                    Check(far==proxy.sharedMesh && ShipDetail.PhysicalMesh(source)==near &&
+                        near.subMeshCount==far.subMeshCount && after>0 && after<=before*.65 &&
+                        part.TransformVector(far.bounds.min-near.bounds.min).magnitude<.03f &&
+                        part.TransformVector(far.bounds.max-near.bounds.max).magnitude<.03f,
+                        $"{resource}/{proxy.name} draws {after/3} of {before/3} triangles with original collision mesh");
+                    full+=before;
+                    reduced+=after;
+                }
+                Check(full>0 && reduced<full,$"{resource} triangle count {full/3} near, {reduced/3} far");
+            }
+            try
+            {
+                Inspect(e.damage.skin.transform,"HullLOD","Hull");
+                Inspect(e.avionics.transform,"CabinLOD","FlightDeck");
+            }
+            finally
+            {
+                eye.position=saved;
+                detail.Refresh();
+            }
+        }
+
+        static IEnumerator CheckLighting(Expedition e)
+        {
+            var pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            Check(pipeline && e.eyes.GetUniversalAdditionalCameraData().renderPostProcessing,
+                "player camera renders through the active URP post-processing path");
+            int pc=Array.IndexOf(QualitySettings.names,"PC");
+            var desktop=pc<0 ? null : QualitySettings.GetRenderPipelineAssetAt(pc) as UniversalRenderPipelineAsset;
+            Check(desktop && desktop.useSRPBatcher && desktop.gpuResidentDrawerMode==GPUResidentDrawerMode.InstancedDrawing,
+                "PC quality enables SRP batching and GPU resident instanced drawing");
+            bool compatible=desktop.IsGPUResidentDrawerSupportedBySRP(out string reason,out _);
+            Check(compatible,"PC renderer supports GPU resident drawing "+reason);
+            var probes=ProbeReferenceVolume.instance;
+            if(!probes.isInitialized || !probes.DataHasBeenLoaded())
+            {
+                static bool Lit(Color c) => float.IsFinite(c.r+c.g+c.b) && c.maxColorComponent>0;
+                var local=Quaternion.Inverse(e.Rotation);
+                var light=new Color[3];
+                RenderSettings.ambientProbe.Evaluate(new[]{local*Vector3.up,local*Vector3.right,local*Vector3.down},light);
+                Check(RenderSettings.ambientMode==AmbientMode.Custom && Array.TrueForAll(light,Lit) &&
+                    light[0].grayscale>light[2].grayscale,"daylight lights sky, horizon and ground without baked probes");
+            }
+            if(!QualitySettings.realtimeReflectionProbes)
+            {
+                Check(Shader.GetGlobalVector("_CabinProbe").w==0,"disabled reflections leave no live cabin probe");
+                yield break;
+            }
+            var probe=e.weather.GetComponentInChildren<ReflectionProbe>();
+            Check(probe && probe.isActiveAndEnabled && probe.mode==ReflectionProbeMode.Realtime &&
+                probe.refreshMode==ReflectionProbeRefreshMode.ViaScripting &&
+                probe.timeSlicingMode==ReflectionProbeTimeSlicingMode.IndividualFaces && probe.hdr &&
+                probe.boxProjection && probe.bounds.Contains(e.eyes.transform.position),
+                "box-projected cabin reflection covers the player and updates in slices");
+            for(int i=0;i<90 && Shader.GetGlobalVector("_CabinProbe").w==0;i++) yield return null;
+            var cube=Shader.GetGlobalTexture("_CabinRadiance");
+            Check(cube && cube==probe.texture && cube.dimension==TextureDimension.Cube && cube.width==probe.resolution &&
+                Shader.GetGlobalVector("_CabinProbe").w==1,"completed cabin cubemap reaches the ship shaders");
+        }
+
+        static IEnumerator CheckCameraResponse(Expedition e,Mouse gaze)
+        {
+            var camera=e.eyes;
+            var lens=camera.GetComponent<CameraResponse>();
+            Check(lens && lens.isActiveAndEnabled,"camera response is attached to the active player view");
+            const GraphicsFormat format=GraphicsFormat.R32G32B32A32_SFloat;
+            bool metering=SystemInfo.supportsAsyncGPUReadback &&
+                SystemInfo.IsFormatSupported(format,GraphicsFormatUsage.Render) &&
+                SystemInfo.IsFormatSupported(format,GraphicsFormatUsage.ReadPixels);
+            if(metering)
+            {
+                // Meter two uniform fields before grading. Await actual readback
+                // across frames without synchronously stalling the GPU.
+                var saved=(camera.targetTexture,camera.clearFlags,camera.backgroundColor,camera.cullingMask,RenderTexture.active);
+                var target=RenderTexture.GetTemporary(160,90,24,RenderTextureFormat.ARGB32);
+                try
+                {
+                    camera.targetTexture=target;
+                    camera.cullingMask=0;
+                    camera.clearFlags=CameraClearFlags.SolidColor;
+                    foreach(bool dark in new[]{true,false})
+                    {
+                        camera.backgroundColor=dark ? Color.black : Color.white;
+                        bool Adapted() => dark ? lens.MeteredLuminance is >=.0039f and <.01f && lens.ExposureEV>.14f :
+                            lens.MeteredLuminance is >.5f and <=4.01f && lens.ExposureEV<.12f;
+                        for(int i=0;i<16 && (i==0 || !Adapted());i++)
+                            yield return new WaitForSecondsRealtime(.18f);
+                        Check(Adapted() && lens.ExposureEV is >=-.451f and <=.611f,
+                            $"meter on {camera.backgroundColor} reads {lens.MeteredLuminance:F4}, exposure {lens.ExposureEV:F3} EV");
+                    }
+                }
+                finally
+                {
+                    camera.targetTexture=saved.targetTexture;
+                    camera.clearFlags=saved.clearFlags;
+                    camera.backgroundColor=saved.backgroundColor;
+                    camera.cullingMask=saved.cullingMask;
+                    RenderTexture.active=saved.active;
+                    RenderTexture.ReleaseTemporary(target);
+                }
+            }
+            else Check(lens.MeteredLuminance==0 && Mathf.Approximately(lens.ExposureEV,.13f),
+                "unsupported meter keeps the base film exposure");
+
+            bool lights=e.systems.IsOn("Cabin");
+            try
+            {
+                e.systems.Toggle("Cabin");
+                yield return new WaitForSecondsRealtime(.4f);
+                Check(e.systems.IsOn("Cabin")!=lights && lens.ExposureEV is >=-.451f and <=.611f &&
+                    (!metering || lens.MeteredLuminance is >=.0039f and <=4.01f),
+                    "switching cabin lights leaves the camera within its exposure limits");
+            }
+            finally { if(e.systems.IsOn("Cabin")!=lights) e.systems.Toggle("Cabin"); }
+            float peak=0;
+            for(int i=0;i<4;i++)
+            {
+                InputSystem.QueueStateEvent(gaze,new MouseState{delta=Vector2.right*((i%2==0?18:-18)/e.Settings.look)});
+                InputSystem.Update();
+                yield return null;
+                peak=Mathf.Max(peak,lens.BlurIntensity);
+            }
+            InputSystem.QueueStateEvent(gaze,new MouseState());
+            InputSystem.Update();
+            Check(peak is >0 and <=.141f,$"fast head turn engages bounded motion blur at {peak:F3}");
+
+            // Resuming via Escape saves preferences. Leave the user's copy untouched.
+            const string key="Heliopause.preferences";
+            string preferences=PlayerPrefs.HasKey(key) ? PlayerPrefs.GetString(key) : null;
+            try
+            {
+                yield return Tap(Key.Escape);
+                float held=lens.ExposureEV;
+                yield return new WaitForSecondsRealtime(.25f);
+                Check(e.Paused && lens.BlurIntensity==0 && lens.ExposureEV==held,
+                    "pause clears motion blur and holds exposure");
+                yield return Tap(Key.Escape);
+                Check(!e.Paused && lens.BlurIntensity==0,"resuming does not smear the view");
+            }
+            finally
+            {
+                if(e.Paused) e.SetPaused(false);
+                if(preferences==null) PlayerPrefs.DeleteKey(key);
+                else PlayerPrefs.SetString(key,preferences);
+                PlayerPrefs.Save();
+            }
+        }
+
         static IEnumerator CheckFrameRate(Expedition e)
         {
             var dial=e.GetComponent<Instruments>();
@@ -799,6 +978,8 @@ namespace Heliopause
                 FlightSettings.Parse("{\"music\":-1}").music==0,"settings restore clamps look, master and music levels independently");
             e.Settings=new FlightSettings();
             yield return CheckFrameRate(e);
+            yield return CheckLighting(e);
+            CheckShipDetail(e);
             Check(e.Settings.look>.23f && e.Settings.steer,"trackpad sensitivity and mouse steering defaults");
             var cabin=e.systems;
             var lamps=cabin.GetComponentsInChildren<Light>(true);
@@ -837,6 +1018,7 @@ namespace Heliopause
             // Change the starting location only. Drive sight lines and actions
             // through the same mouse and E events used during a normal walk.
             var gaze=InputSystem.AddDevice<Mouse>();
+            yield return CheckCameraResponse(e,gaze);
             var motor=e.GetComponent<CharacterController>();
             IEnumerator LookFrom(Vector3 feet,Vector3 point)
             {
@@ -934,7 +1116,12 @@ namespace Heliopause
             Check(!e.DoorOpen && e.seal.enabled && e.Prompt=="","facing away beside hatch leaves it sealed and hides prompt");
             yield return Tap(Key.V);
             Check(e.Exterior && !e.pilot.gameObject.activeSelf,"cabin observation has no duplicate pilot");
+            var response=e.eyes.GetComponent<CameraResponse>();
+            Check(response.BlurIntensity==0 && response.ExposureEV is >=-.451f and <=.611f,
+                "switching to the exterior camera clears motion blur without overexposure");
             yield return Tap(Key.V);
+            Check(!e.Exterior && response.BlurIntensity==0 && response.ExposureEV is >=-.451f and <=.611f,
+                "returning to first person starts with a sharp image");
             // The line to the edge of the hatch passes through the outside
             // starboard wall. The old proximity check let this open the hatch.
             yield return LookFrom(new(2.4f,-1.06f,-2.31f),new(1.71f,1.23f,-2.92f));
@@ -1013,7 +1200,7 @@ namespace Heliopause
             Check(rain.Impacts>0 && rain.RunoffCount>0 && rain.DripCount>0,"rain strikes hull, drains over skin and drips at edges");
             bool Catches(Vector3 from,Vector3 to,string name) =>
                 rain.Trace(from,to,out var hit) && hit.collider is MeshCollider skinCollider &&
-                skinCollider.sharedMesh==e.damage.skin.transform.Find(name).GetComponent<MeshFilter>().sharedMesh;
+                skinCollider.sharedMesh==ShipDetail.PhysicalMesh(e.damage.skin.transform.Find(name).GetComponent<MeshFilter>());
             Check(Catches(new(0,6,0),Vector3.zero,"Hull") &&
                 Catches(new(6,1.45f,-1),new(.6f,1.45f,-1),"WindowSide") &&
                 Catches(new(6,1.2f,-3.32f),new(.6f,1.1f,-3.32f),"Hatch") &&
@@ -1271,7 +1458,7 @@ namespace Heliopause
             var mouse=InputSystem.AddDevice<Mouse>();
             Press(Key.LeftAlt);
             yield return null;
-            Check(e.pointer.Free,"Option engages the free pointer");
+            Check(e.pointer.Free && response.BlurIntensity==0,"Option engages the free pointer with motion blur off");
             var aim=e.eyes.transform.rotation;
             var screen=e.avionics.transform.Find("MFD 2");
             var screenPoint=(Vector2)e.eyes.WorldToScreenPoint(screen.TransformPoint(-.115f,.010f,0));
@@ -1531,18 +1718,18 @@ namespace Heliopause
 
             var damage=e.damage;
             var skin=damage.skin.transform.Find("Hull").GetComponent<MeshFilter>();
-            var original=skin.sharedMesh;
+            var original=ShipDetail.PhysicalMesh(skin);
             float pressure=damage.Pressure;
             damage.Contact(Vector3.zero,Vector3.up,float.NaN,1);
             damage.Contact(Vector3.zero,Vector3.up,1.9f,2);
-            Check(damage.LegsIntact==4 && damage.CanSeal && skin.sharedMesh==original,"invalid and low speed contacts ignored");
+            Check(damage.LegsIntact==4 && damage.CanSeal && ShipDetail.PhysicalMesh(skin)==original,"invalid and low speed contacts ignored");
             damage.Contact(new Vector3(0,.74f,6.8f),Vector3.back,11,0);
-            Check(!damage.CanSeal && damage.Integrity<100 && skin.sharedMesh!=original,"windscreen impact dents hull and fails seal");
+            Check(!damage.CanSeal && damage.Integrity<100 && ShipDetail.PhysicalMesh(skin)!=original,"windscreen impact dents hull and fails seal");
             Check(damage.GlassOpen,"windshield has a real opening");
             yield return new WaitForSeconds(.8f);
             Check(pressure>80 && damage.Pressure<pressure,$"breach vents cabin from {pressure:F2} to {damage.Pressure:F2} kPa");
             damage.Service();
-            Check(damage.Integrity==100 && damage.CanSeal && !damage.GlassOpen && skin.sharedMesh==original,"repair pressure hull");
+            Check(damage.Integrity==100 && damage.CanSeal && !damage.GlassOpen && ShipDetail.PhysicalMesh(skin)==original,"repair pressure hull");
             damage.Contact(new Vector3(1.8f,1,-3.32f),Vector3.left,11,0);
             Check(!damage.CanSeal && damage.Fault.ToLowerInvariant().Contains("gasket"),"hatch gasket failure");
             damage.Service();
@@ -1778,7 +1965,7 @@ namespace Heliopause
             Check(z > 18 && z < 24, $"basalt obstacle ahead at z={z:F1}");
 
             var skin = e.damage.skin.transform.Find("Hull").GetComponent<MeshFilter>();
-            var original = skin.sharedMesh;
+            var original = ShipDetail.PhysicalMesh(skin);
             Check(e.damage.Integrity == 100 && e.Hovering, "undamaged hull before impact");
             yield return new WaitForSeconds(.25f);
             Check(e.Local.Velocity.z>1 && e.weather.exhaust.MainDrive>.1f,"full throttle powers fixed rear engines and accelerates without W");
@@ -1796,7 +1983,8 @@ namespace Heliopause
             Press();
             Check(peak > 10 && e.damage.Integrity < 100 && e.Local.Impact > 0,
                 $"basalt collision at {peak:F1} m/s, {e.damage.Integrity:F1} hull remaining");
-            Check(skin.sharedMesh != original && skin.sharedMesh.vertexCount > original.vertexCount &&
+            var deformed=ShipDetail.PhysicalMesh(skin);
+            Check(deformed != original && deformed.vertexCount > original.vertexCount &&
                 skin.GetComponent<Renderer>().enabled, "impact visibly deformed the hull mesh");
             e.damage.Service();
             // Put the same pinnacle just off the beam. Turning in place through

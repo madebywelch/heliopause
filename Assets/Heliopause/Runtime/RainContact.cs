@@ -74,7 +74,7 @@ namespace Heliopause
                 node.transform.SetParent(surfaces,false);
                 var shape = node.AddComponent<MeshCollider>();
                 shape.excludeLayers = ~0;
-                skin.Add((source,shape,source.sharedMesh));
+                skin.Add((source,shape,ShipDetail.PhysicalMesh(source)));
             }
             SyncSkin();
 
@@ -152,7 +152,7 @@ namespace Heliopause
                 if(proxy.position != parent.position || proxy.rotation != parent.rotation)
                     proxy.SetPositionAndRotation(parent.position,parent.rotation);
                 if(proxy.localScale != parent.lossyScale) proxy.localScale = parent.lossyScale;
-                var mesh = source.sharedMesh;
+                var mesh = source.sharedMesh == pristine ? pristine : ShipDetail.PhysicalMesh(source);
                 if(shape.sharedMesh != mesh || struck && mesh != pristine) shape.sharedMesh = mesh;
             }
         }

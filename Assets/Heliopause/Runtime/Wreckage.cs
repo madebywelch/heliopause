@@ -56,7 +56,7 @@ namespace Heliopause
             foreach (var source in hull.GetComponentsInChildren<MeshRenderer>())
             {
                 if (!source.enabled || !source.TryGetComponent<MeshFilter>(out var filter)) continue;
-                var mesh = filter.sharedMesh;
+                var mesh = ShipDetail.PhysicalMesh(filter);
                 if (!mesh) continue;
                 string id = source.name;
                 bool drive = id is "VectorDrive" or "Nozzles";
@@ -89,7 +89,7 @@ namespace Heliopause
                 {
                     if (!source.enabled || !source.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
                     string id = Furniture(source.name);
-                    if (id != null) Carry(id, source, filter.sharedMesh, source.sharedMaterials);
+                    if (id != null) Carry(id, source, ShipDetail.PhysicalMesh(filter), source.sharedMaterials);
                 }
 
             // Weather may toggle the original accessories again later this frame.
