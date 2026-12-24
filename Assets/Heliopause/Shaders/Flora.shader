@@ -37,6 +37,17 @@ Shader "Heliopause/Flora"
             return SafeNormalize(n+tilt*dot(n,up)-up*dot(n,tilt));
         }
 
+        // CloudVolume stores independent pressure samples in R and A. Ease
+        // between voxel centres to avoid a sudden change in bending speed.
+        float2 Pressure(float2 uv)
+        {
+            const float cells = 48;
+            float2 grid = uv*cells;
+            float2 eased = floor(grid)+smoothstep(0,1,frac(grid));
+            return SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+                float3(eased+.5,.5)/cells,0).ra - .5;
+        }
+
         float3 Bend(Bud v, out float fade, out float hue, out float3 tilt)
         {
             float3 root = TransformObjectToWorld(float3(0,0,0));
@@ -45,18 +56,13 @@ Shader "Heliopause/Flora"
                                    dot(root,_FloraNorth.xyz) + _FloraNorth.w);
             float2 phase = ground * (TWO_PI / 2048);
             hue = sin(dot(phase,float2(31,89))) * .11 + sin(dot(phase,float2(333,473))) * .07;
-            // The field travels with accumulated air displacement. Integer tile
-            // counts close the spatial wrap at 2048 m and the clock at 128 s.
+            // Both bands move with the same surface air parcel. Their 43 m and
+            // 21 m cells close exactly across the 2048 m floating-origin wrap.
             float2 parcel = (ground-_FloraDrift.xy)/2048;
-            float clock = _FloraDrift.z;
-            float4 bank = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
-                float3(2*parcel,clock),0);
-            float4 eddy = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
-                float3(7*parcel,3*clock),0);
-            float gust = .60+.79*bank.g+.26*(bank.r-.5);
-            float stem = dot(phase,float2(173,131));
-            float shoot = stem + TWO_PI*v.joint.z;
-            float pulse = sin(shoot+TWO_PI*183*clock+2.8*eddy.g);
+            float bank = Pressure(parcel).x;
+            float2 detail = Pressure(2*parcel+float2(.33,.61));
+            float wet = _FloraDrift.w;
+            float eddy = lerp(detail.x,detail.y,.32*v.joint.z)*(1-.41*wet);
             float3 up = _FloraUp.xyz;
             float3 jet = 0;
             if (dot(p,p)<576)
@@ -80,23 +86,18 @@ Shader "Heliopause/Flora"
             // Keep the trunk response common to every vertex at a given height.
             float tree = 1-step(.5,v.joint.w);
             float grass = step(2.5,v.joint.w);
-            float3 trunk = Deflection(_TrunkWind.xyz*(.038*gust)+.42*jet);
-            float3 bough = Deflection(_BoughWind.xyz*(.051*(gust+.29*(eddy.g-.5)))+.79*jet);
-            float3 twig = Deflection(_FloraWind.xyz*(.064*(gust+.38*(eddy.r-.5)))+jet);
+            // Gusts can only scale pressure along the filtered wind direction.
+            // The canopy absorbs the short band before it reaches the trunk.
+            float3 trunk = Deflection(_TrunkWind.xyz*(.038*(1+.43*bank))+.42*jet);
+            float3 bough = Deflection(_BoughWind.xyz*(.051*(1+.54*bank+.22*detail.x))+.79*jet);
+            float3 twig = Deflection(_FloraWind.xyz*(.064*(1+.62*bank+.51*eddy))+jet);
             float3 trunkFlow = lerp(lerp(bough,twig,grass),trunk,tree);
             float lift = max(0,v.pos.y);
             float stiffness = lerp(.043,.0051,tree);
             float3 body = trunkFlow*(stiffness*lift*lift);
-            float3 sway = bough + cross(up,bough)*(.19*pulse+.18*(bank.a-.5));
-            body += sway*(v.joint.x*lerp(.061,.143,tree));
-            body += (twig+cross(up,twig)*(.31*pulse))*(.081*v.joint.y);
-
-            // Flutter follows the tip, leaving the petiole fixed to its shoot.
-            // Water on a blade damps the fast motion and adds a little droop.
-            float ripple = sin(shoot+TWO_PI*453*clock+dot(v.pos,float3(3,2,4))+3*eddy.a);
-            float wet = _FloraDrift.w;
-            float flutter = (.32*ripple+.25*pulse+.34*(eddy.g-.5))*(1-.41*wet);
-            float3 leaf = (twig*(1+.27*flutter)+cross(up,twig)*flutter)*v.blade.z;
+            body += bough*(v.joint.x*lerp(.061,.143,tree));
+            body += twig*(.081*v.joint.y);
+            float3 leaf = twig*v.blade.z;
             float3 bend = body+leaf;
             bend -= up*(.27*dot(bend,bend)/max(.18,lift)+v.blade.z*.12*wet);
             tilt = body*(2/max(.35,lift))+leaf*lerp(1.7,3.1,grass);

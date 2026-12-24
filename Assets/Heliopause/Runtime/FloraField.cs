@@ -15,12 +15,23 @@ namespace Heliopause
         public int Count(int species) => layers[species].visible;
         public int Felled => fallen.Count;
 
+        public FloraLineage Lineage(FloraTrunk tree)
+        {
+            if(tree && tree.field==this && tree.isActiveAndEnabled && tree.shape)
+            {
+                var mesh=tree.shape.sharedMesh;
+                for(int i=0;i<stems.Length;i++)
+                    if(stems[i] && stems[i]==mesh) return lines[i];
+            }
+            throw new ArgumentException("Expected an active trunk from this field.",nameof(tree));
+        }
+
         struct Specimen
         {
             public Vector3 root;
             public Quaternion rotation;
             public float scale;
-            public int variant, site;
+            public int line, site;
             public FloraTrunk solid;
         }
 
@@ -55,7 +66,8 @@ namespace Heliopause
         {
             public Mesh mesh;
             public int count;
-            public readonly Matrix4x4[] poses=new Matrix4x4[500];
+            public readonly Matrix4x4[] poses;
+            public Batch(int species) => poses=new Matrix4x4[species==3?500:species==2?256:128];
             public void Flush(RenderParams parameters)
             {
                 if(count==0) return;
@@ -67,8 +79,12 @@ namespace Heliopause
         readonly Layer[] layers={
             new(0,64,11,35,100),new(1,32,11,18,50),new(2,16,15,12,30),new(3,8,22,8,17)
         };
-        readonly Batch[] batches=new Batch[36];
-        readonly Mesh[] stems=new Mesh[3];
+        const int LinesPerSpecies=FloraLineage.Varieties*FloraLineage.Populations;
+        const int LineCount=FloraLineage.SpeciesCount*LinesPerSpecies;
+        readonly FloraLineage[] lines=new FloraLineage[LineCount];
+        readonly Vector3[] basins=new Vector3[LineCount/FloraLineage.Populations];
+        readonly Batch[] batches=new Batch[LineCount*3];
+        readonly Mesh[] stems=new Mesh[LinesPerSpecies];
         readonly Stack<FloraTrunk> unused=new();
         readonly Dictionary<(int world,uint seed,int x,int z),(Vector3 axis,float angle,float time)> fallen=new();
         readonly RaycastHit[] groundHits=new RaycastHit[16];
@@ -115,7 +131,7 @@ namespace Heliopause
                 lightProbeUsage=LightProbeUsage.Off};
             farParams=nearParams;
             farParams.shadowCastingMode=ShadowCastingMode.Off;
-            for(int i=0;i<batches.Length;i++) batches[i]=new Batch();
+            for(int i=0;i<batches.Length;i++) batches[i]=new Batch(i/(3*LinesPerSpecies));
         }
 
         void ResetWorld()
@@ -133,6 +149,14 @@ namespace Heliopause
             Array.Clear(stems,0,stems.Length);
             world=World;
             seed=Seed(world);
+            for(int i=0;i<lines.Length;i++)
+                lines[i]=FloraLineage.FromSeed(world,seed,i/LinesPerSpecies,
+                    i%LinesPerSpecies/FloraLineage.Populations,i%FloraLineage.Populations);
+            for(int i=0;i<basins.Length;i++)
+            {
+                uint h=lines[i*FloraLineage.Populations].VarietySeed;
+                basins[i]=new Vector3(h&1023,(h>>10)&1023,h>>20);
+            }
             var dock=ShoreBuilder.RecorderPosition;
             path=new Vector2(dock.x,dock.z)-ShoreBuilder.Stair;
         }
@@ -169,6 +193,15 @@ namespace Heliopause
             return moisture<.42f?1:moisture>.60f?2:0;
         }
 
+        // Related stands span patch seams. Only their borders mix freely.
+        int Line(int species,int variant,Vector3 point,float individual)
+        {
+            int family=species*FloraLineage.Varieties+variant;
+            float basin=Noise(RotateBand(point)*.009f+basins[family]);
+            int population=basin+.16f*(individual-.5f)<.5f?0:1;
+            return family*FloraLineage.Populations+population;
+        }
+
         int Slot(int value) => (value%span+span)%span;
 
         // One byte per candidate in the same ring as the tree patches. Zero
@@ -186,7 +219,7 @@ namespace Heliopause
                     ref var tree=ref patch.plants[i];
                     int col=tree.site%n,row=tree.site/n;
                     if(!fallen.ContainsKey((world,seed,x+col,z+row)))
-                        crowns[origin+col+row*span]=(byte)(2+tree.variant);
+                        crowns[origin+col+row*span]=(byte)(2+lines[tree.line].Variant);
                 }
             changed=true;
         }
@@ -270,11 +303,13 @@ namespace Heliopause
                 if(!Ground(e,b,species,out var y,out var normal)) continue;
                 float scale=(.62f+.72f*Draw(ref state))*(.83f+.35f*clump)*(.59f+.41f*growth);
                 var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,species==0?.12f:.78f));
+                int variant=Variant(point,offset,wet,soil,Draw(ref state));
+                float yaw=360*Draw(ref state);
                 patch.plants??=new Specimen[n*n];
                 patch.plants[patch.count++]=new Specimen {
-                    site=a, variant=Variant(point,offset,wet,soil,Draw(ref state)), scale=scale,
+                    site=a, line=Line(species,variant,point,Draw(ref state)), scale=scale,
                     root=new Vector3(u,y-(species==0?.17f:species==1?.068f:.032f)*scale,v),
-                    rotation=tilt*Quaternion.AngleAxis(360*Draw(ref state),Vector3.up)
+                    rotation=tilt*Quaternion.AngleAxis(yaw,Vector3.up)
                 };
             }
         }
@@ -329,8 +364,8 @@ namespace Heliopause
                 var solid=plant.solid;
                 solid.x=x;
                 solid.z=z;
-                if(!stems[plant.variant]) stems[plant.variant]=FloraGeometry.Trunk(world,plant.variant);
-                solid.shape.sharedMesh=stems[plant.variant];
+                if(!stems[plant.line]) stems[plant.line]=FloraGeometry.Trunk(lines[plant.line]);
+                solid.shape.sharedMesh=stems[plant.line];
                 solid.transform.localScale=Vector3.one*plant.scale;
                 solid.gameObject.SetActive(true);
             }
@@ -358,8 +393,8 @@ namespace Heliopause
                 float projection=Vector3.Dot(delta,cone)+margin;
                 if(projection<0 || projection*projection<distance) continue;
                 int lod=distance<layer.near*layer.near?0:distance<layer.mid*layer.mid?1:2;
-                var batch=batches[species*9+plant.variant*3+lod];
-                if(!batch.mesh) batch.mesh=FloraGeometry.Build(world,species,plant.variant,lod);
+                var batch=batches[plant.line*3+lod];
+                if(!batch.mesh) batch.mesh=FloraGeometry.Build(lines[plant.line],lod);
                 batch.poses[batch.count++]=Matrix4x4.TRS(inverse*p,inverse*turn,Vector3.one*plant.scale);
                 if(batch.count==batch.poses.Length) batch.Flush(lod==2?farParams:nearParams);
                 layer.visible++;

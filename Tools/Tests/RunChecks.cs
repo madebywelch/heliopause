@@ -788,6 +788,12 @@ namespace Heliopause
             Check(trunks.Length>0 && Array.TrueForAll(trunks,t=>t.GetComponent<MeshCollider>() &&
                 new Vector2(t.transform.position.x,t.transform.position.z).sqrMagnitude>=100),
                 $"{trunks.Length} solid trunks outside the landing area");
+            Check(Array.TrueForAll(trunks,t=>{
+                var family=plants.Lineage(t);
+                var expected=FloraLineage.For(OceanWorld.World,0,family.Variant,family.Population);
+                return family.Species==0 && family.ParentSeed==expected.ParentSeed &&
+                    family.VarietySeed==expected.VarietySeed && family.Seed==expected.Seed;
+            }),"every solid tree resolves to its local population and parent variety");
             int fallen=plants.Felled;
             var sites=Shader.GetGlobalTexture("_TreeSites") as Texture2D;
             Check(sites && sites.format==TextureFormat.R8 && sites.isReadable,"orbital canopy publishes individual tree sites");
