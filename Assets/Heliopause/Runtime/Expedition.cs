@@ -35,6 +35,7 @@ namespace Heliopause
         public bool Holding {get;private set;}
         public bool Leveling {get; private set;}
         public Footing Feet {get; private set;}
+        public FaunaField Fauna {get; private set;}
         public BoardingSteps steps;
         public double SurfaceAngle => InOrbit?Path.Angle:Local.Longitude;
         public bool ChangingSeat => standing>0 || Bunk?.Moving==true;
@@ -140,6 +141,7 @@ namespace Heliopause
             Bunk=new Berth(this,motor);
             Bay=new Engineering(this);
             Warning=new TerrainWarning(this);
+            Fauna=new FaunaField(this);
             CameraResponse.Install(this);
             ShipDetail.Install(this);
             suitHelmet=suit ? suit.Find("SuitHelmet") : null;
@@ -234,6 +236,7 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            Fauna?.Dispose();
             Bay?.Dispose();
             Debris.Dispose();
         }
@@ -260,7 +263,12 @@ namespace Heliopause
             }
             if (k == null) return;
             if (!Lost && (k.escapeKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame)) SetPaused(!Paused);
-            if (Paused) return;
+            if (Paused)
+            {
+                // Instance submissions last one frame, even when time is frozen.
+                Fauna.Tick(0);
+                return;
+            }
             if (Lost)
             {
                 if(engines.isPlaying) engines.Stop();
@@ -429,6 +437,7 @@ namespace Heliopause
                 eyes.transform.SetPositionAndRotation(eye,Quaternion.Slerp(seatedLook,transform.rotation*Quaternion.Euler(pitch,0,0),t));
                 if(!ChangingSeat && suit) suit.gameObject.SetActive(true);
             }
+            Fauna.Tick(dt);
         }
 
         public static Vector3 HatchTravel(float t) => Vector3.back * (1.146f * Mathf.SmoothStep(0,1,t));
@@ -884,7 +893,8 @@ namespace Heliopause
             MixEngine(dt);
             if(Power.Live)
             {
-                Power.Tick(elapsed,systems.LoadKW+(Route.Active?6400:0),EngineOn,Output,Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
+                float services=systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active?6400:0);
+                Power.Tick(elapsed,services,EngineOn,Output,Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
                 if(!Power.Live)
                 {
                     EngineOn=false;

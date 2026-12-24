@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    public sealed class Avionics : MonoBehaviour
+    public sealed partial class Avionics : MonoBehaviour
     {
         [SerializeField] Expedition game;
         [SerializeField] Font typeface;
@@ -18,8 +18,8 @@ namespace Heliopause
         public bool WorldSurvey {get;private set;}
         TerrainChart chart;
         public float ChartRange => chart?.Range ?? 0;
-        const int ThrottleFocus=28, WorldFocus=29;
-        static readonly Rect WorldTab=new(-72,104,112,38);
+        const int ThrottleFocus=28, WorldFocus=29, LifeFocus=30;
+        static readonly Rect WorldTab=new(-86,104,102,38), LifeTab=new(24,104,80,38);
         const float Sweep=132, Refresh=.10f;
         internal const float GearCaution=.8f;
         static readonly Vector2 Dial=new(-121,-6);
@@ -123,10 +123,15 @@ namespace Heliopause
                 int row=Mathf.FloorToInt((26-p.y)/32);
                 if(x>=0 && x<212 && row>=0 && row<5) focus=18+col*5+row;
             }
-            if(focus<0 && power && CanSurvey && screens[0].Hit(origin,direction,out var nav) && WorldTab.Contains(nav))
-                focus=WorldFocus;
+            if(focus<0 && power && CanSurvey && screens[0].Hit(origin,direction,out var nav))
+            {
+                if(WorldTab.Contains(nav)) focus=WorldFocus;
+                else if(LifeTab.Contains(nav)) focus=LifeFocus;
+                else if(LifeMap) focus=ContactAt(nav);
+            }
             if(previous!=focus) next=0;
             if(focus<0) return null;
+            if(focus>=LifeFocus || focus==WorldFocus && LifeMap) return LifeAction(click);
             if(focus==WorldFocus)
             {
                 string hint=!WorldSurvey?"World survey":WeatherChart?"Show surface weather":"Show navigation";
@@ -148,13 +153,14 @@ namespace Heliopause
             bool cancelling=game.Route.Assisting;
             if(click)
             {
-                if(command=="Zoom") { WorldSurvey=false; wide=!wide; }
-                else if(command=="Weather") { WorldSurvey=false; WeatherChart=!WeatherChart; }
+                if(command=="Zoom" && LifeMap) fullScope=!fullScope;
+                else if(command=="Zoom") { WorldSurvey=false; wide=!wide; }
+                else if(command=="Weather") { LifeMap=WorldSurvey=false; WeatherChart=!WeatherChart; }
                 else if(focus<5 || focus>=6 && focus<=9) game.HelmAction(command);
                 else game.systems.Toggle(command);
                 bool enabled=focus switch
                 {
-                    0=>game.InOrbit?game.Route.Active || game.Route.Assisting:wide,4=>game.Warp>1,6=>game.EngineOn,7=>false,9=>game.GearDown,
+                    0=>RangeActive,4=>game.Warp>1,6=>game.EngineOn,7=>false,9=>game.GearDown,
                     1=>game.Holding || game.Local.Lifting,2=>game.Leveling,3=>WeatherChart,8=>true,
                     _=>game.systems.IsOn(command)
                 };
@@ -164,6 +170,7 @@ namespace Heliopause
             return focus switch
             {
                 0 when command=="Jump" => cancelling?"Cancel assisted warp":jumping ? "Jump to "+game.Route.Destination : "Reverse course",
+                0 when LifeMap => fullScope?"Auto range on contact":"Show full scan range",
                 0 => wide ? "Zoom in" : "Zoom out",
                 1 => game.Holding?"Release hold":game.Hovering || game.InOrbit?"Brake and hold":"Lift off",
                 2 => game.Leveling?"Stop leveling":"Level pitch and bank",
@@ -181,6 +188,7 @@ namespace Heliopause
 
         bool Ready => game.EngineOn && game.Throttle>=.2f;
         bool CanSurvey => !game.Route.Active && !game.Route.Assisting;
+        bool RangeActive => game.InOrbit?game.Route.Active || game.Route.Assisting:LifeMap?fullScope:wide;
 
         bool Enabled(int index,bool power)
         {
@@ -189,6 +197,7 @@ namespace Heliopause
             {
                 0 when game.InOrbit => power && Ready && !game.DoorOpen && game.PowerPercent>=Transfer.WarpReserve &&
                     (!game.Route.WaitRequired || game.Route.CanWait && game.Throttle<=.2f),
+                0 when LifeMap => power && Detector?.Count>0,
                 0 => power && !game.Afloat,
                 1 => game.EngineOn,
                 2 => game.EngineOn && (game.Hovering || game.InOrbit),
@@ -205,6 +214,7 @@ namespace Heliopause
         string KeyLabel(int index) => index switch
         {
             0 when game.InOrbit => game.Route.Assisting?"CANCEL":game.Route.Active ? "TURN":"JUMP",
+            0 when LifeMap => fullScope?"AUTO":"FULL",
             4 when game.InOrbit => game.Warp>1?"1X":"30X",
             1 when !game.Hovering && !game.InOrbit => "LIFT",
             1 when !game.Holding => "BRAKE",
@@ -230,6 +240,11 @@ namespace Heliopause
                 game.systems.IsOn("Instruments") && Time.time>=nextAttitude)
             {
                 nextAttitude=Time.time+1f/30;
+                if(LifeMap)
+                {
+                    Navigation(screens[0]);
+                    screens[0].Present();
+                }
                 Flight(screens[1]);
                 screens[1].Present();
             }
@@ -256,7 +271,7 @@ namespace Heliopause
                     float x=(j-2.5f)*64;
                     bool lit=n switch
                     {
-                        0=>game.InOrbit?game.Route.Active || game.Route.Assisting:wide,1=>game.Holding,2=>game.Leveling,
+                        0=>RangeActive,1=>game.Holding,2=>game.Leveling,
                         3=>WeatherChart,4=>game.Warp>1,
                         6=>game.EngineOn,7 or 8=>false,9=>game.GearDown,_=>game.systems.IsOn(Action[n])
                     };
@@ -452,19 +467,34 @@ namespace Heliopause
             return ($"DAYLIGHT   SUN +{light.elevation:0}°",Cyan);
         }
 
+        void Tab(Panel p,Rect area,int index,string label,bool lit=true)
+        {
+            var tint=focus==index?Gold:lit?Cyan:White;
+            p.Bar(area.x,area.center.y,area.width,area.height-4,Grid);
+            p.Text(area.center.x,area.center.y-7,label,20,tint,true,area.width-8);
+            p.Bar(area.x,area.y,area.width,2.5f,lit || focus==index?tint:Muted);
+        }
+
         void NavigationHeader(Panel p,string state,bool warn=false)
         {
-            string mode=WeatherChart?"WX":"NAV";
+            string mode=LifeMap?"LIFE":WeatherChart?"WX":"NAV";
             p.Bar(-235,124,4,19,Cyan);
-            p.Text(-221,117,WorldSurvey?game.Route.Origin:mode+" / "+game.Route.Origin,20,White,false,143);
-            p.Text(146,118,state,18,warn?Gold:Cyan,true,178);
+            p.Text(-221,117,WorldSurvey && !LifeMap?game.Route.Origin:mode+" / "+game.Route.Origin,20,White,false,128);
+            p.Text(173,118,state,18,warn?Gold:Cyan,true,124);
             p.Bar(-237,100,474,1.5f,Grid);
             if(!CanSurvey) return;
-            var tint=focus==WorldFocus?Gold:Cyan;
-            string tab=!WorldSurvey?"WORLD >":WeatherChart?"< WX":"< NAV";
-            p.Bar(WorldTab.x,WorldTab.center.y,WorldTab.width,WorldTab.height-4,Grid);
-            p.Text(WorldTab.center.x,116,tab,20,tint,true,WorldTab.width-8);
-            p.Bar(WorldTab.x,WorldTab.y,WorldTab.width,2.5f,tint);
+            bool scanning=Detector?.Enabled==true;
+            string back=WeatherChart?"< WX":"< NAV";
+            if(LifeMap)
+            {
+                Tab(p,WorldTab,WorldFocus,scanning?"SCAN ON":"SCAN OFF",scanning);
+                Tab(p,LifeTab,LifeFocus,WorldSurvey?"< WORLD":back);
+            }
+            else
+            {
+                Tab(p,WorldTab,WorldFocus,WorldSurvey?back:"WORLD");
+                Tab(p,LifeTab,LifeFocus,"LIFE",scanning);
+            }
         }
 
         // Compare the exterior sensor to this column's sea-level atmosphere.
@@ -473,7 +503,7 @@ namespace Heliopause
         {
             var wx=game.weather.Airflow;
             var air=WorldAtmosphere.Sample(OceanWorld.World,game.Altitude,wx.Storm);
-            NavigationHeader(p,$"AIR MIX  {air.OxygenPercent:0.0}% O2");
+            NavigationHeader(p,$"AIR {air.OxygenPercent:0.0}% O2");
             p.Text(-1,74,air.Vacuum?"VACUUM":"AT SHIP",18,air.Vacuum?Gold:Cyan,true);
             p.Text(164,74,"SEA LEVEL",18,Cyan,true);
 
@@ -503,7 +533,7 @@ namespace Heliopause
             p.Text(-230,-93,$"SFC WIND FROM {Bearing(-wind.x,-wind.z):000}°   {wind.magnitude:0.0} M/S",18,White,false,278);
             p.Text(62,-93,$"STORM  {wx.Storm*100:0}%",19,wx.Storm>.75f?Gold:Cyan);
             p.Bar(-235,-108,470,1.5f,Grid);
-            p.Text(-230,-135,"FAUNA UNASSESSED",17,White,false,212);
+            p.Text(-230,-135,"LIFE   "+LifeStatus(),17,Detector?.Operating==true?Cyan:White,false,212);
             var light=SurfaceLight();
             p.Text(12,-135,light.label,17,light.tint,false,221);
         }
@@ -543,8 +573,9 @@ namespace Heliopause
 
         void Navigation(Panel p)
         {
-            if(!CanSurvey) WeatherChart=WorldSurvey=false;
+            if(!CanSurvey) WeatherChart=WorldSurvey=LifeMap=false;
             if(game.Route.Active) { Passage(p); return; }
+            if(LifeMap) { LifeDisplay(p); return; }
             if(WorldSurvey) { Survey(p); return; }
             if(WeatherChart) { WeatherMap(p); return; }
             if(game.InOrbit) { Orbital(p,new Vector2(-119,-8)); return; }

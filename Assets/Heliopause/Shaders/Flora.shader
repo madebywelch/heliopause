@@ -14,6 +14,11 @@ Shader "Heliopause/Flora"
         float4 _JetMouth8[8], _JetDirection8[8];
         float _RainAmount;
 
+        UNITY_INSTANCING_BUFFER_START(PlantDraw)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _PlantCoverage)
+        UNITY_INSTANCING_BUFFER_END(PlantDraw)
+        float4 _PlantGrazers[24]; // Eight detailed poses, centre/forward/up.
+
         struct Bud
         {
             float3 pos : POSITION;
@@ -228,6 +233,34 @@ Shader "Heliopause/Flora"
             return p+(lay*rsqrt(.012+dot(lay,lay))*.54-up)*lift*crush;
         }
 
+        // Fronds reaching across the flank must fold even when their stem
+        // stands outside the body. Keep each root fixed on the slope.
+        float3 Browse(float3 p,float3 root,int index)
+        {
+            int k=3*(index-1);
+            float4 body=_PlantGrazers[k], heading=_PlantGrazers[k+1], bed=_PlantGrazers[k+2];
+            float3 up=bed.xyz, forward=heading.xyz;
+            float3 side=cross(up,forward);
+            float3 delta=(p-body.xyz)/body.w;
+            float3 baseDelta=(root-body.xyz)/body.w;
+            float along=dot(delta,forward), lateral=dot(delta,side);
+            float nose=lerp(1.27,1.06,bed.w)+.11*heading.w;
+            float span=lerp(.51,.38,bed.w)-.12*smoothstep(.56,1.1,along);
+            float radius=length(float2(lateral,along-clamp(along,-.71,nose)));
+            float baseAlong=dot(baseDelta,forward);
+            float anchor=length(float2(dot(baseDelta,side),baseAlong-clamp(baseAlong,-.67,nose)));
+            float pressure=1-smoothstep(span,span+.41,min(radius,anchor+.08));
+            pressure*=1-smoothstep(42,54,distance(_WorldSpaceCameraPos,body.xyz));
+            float h=max(0,dot(p-root,up));
+            float graze=heading.w*smoothstep(.56,1.05,along);
+            // Let food meet the posed muzzle. The sailback feeds higher.
+            float rest=body.w*lerp(.29-.055*bed.w,lerp(.117,.351,bed.w),graze);
+            float excess=h-rest;
+            float lost=.5*(excess+sqrt(excess*excess+.0025))*smoothstep(0,.1,h)*pressure;
+            float3 fold=.64*side*clamp(lateral*4,-1,1)-.41*forward;
+            return p+(fold-up)*lost;
+        }
+
         float3 Bend(Bud v, out float fade, out float hue, out float3 tilt)
         {
             float3 root = TransformObjectToWorld(float3(0,0,0));
@@ -282,16 +315,21 @@ Shader "Heliopause/Flora"
             bend -= up*(.27*dot(bend,bend)/max(.18,lift)+v.blade.z*.12*wet);
             tilt = body*(2/max(.35,lift))+leaf*lerp(1.7,3.1,grass);
             float scale = length(TransformObjectToWorldDir(float3(0,1,0),false));
-            fade = 1-smoothstep(.75,1,distance(root,_WorldSpaceCameraPos)/v.blade.w);
+            float2 contact = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantCoverage).xy;
+            fade = contact.x;
+            // Standalone specimens have no streaming data.
+            if (fade==0) fade = 1-smoothstep(.75,1,distance(root,_WorldSpaceCameraPos)/v.blade.w);
             p += bend*scale;
             // Standing timber follows its physical collider. Only the mobile
             // crown, undergrowth and grass may fold around a passing body.
             float mobile = lerp(smoothstep(0,.065,lift+v.blade.z),
                 saturate(3*v.joint.x+v.joint.y+12*v.blade.z),tree);
-            if(_FloraContact.x>0 && mobile>0)
+            if((_FloraContact.x>0 || contact.y>0) && mobile>0)
             {
                 float soft = saturate(v.joint.w-.74);
-                float3 change = (PartFoliage(p,root,up,soft)-p)*mobile;
+                float3 pressed = _FloraContact.x>0 ? PartFoliage(p,root,up,soft) : p;
+                [branch] if(contact.y>0) pressed = Browse(pressed,root,(int)contact.y);
+                float3 change = (pressed-p)*mobile;
                 p += change;
                 tilt += (change-up*dot(change,up))/max(.15,lift*scale);
             }
@@ -304,10 +342,18 @@ Shader "Heliopause/Flora"
             return (uv.y-.17*u-.046*u*u)*13 + .071*sin(uv.y*62);
         }
 
+        void Coverage(float2 pixel, float weight)
+        {
+            // Both meshes see the same threshold in each pass. Intermediate
+            // detail owns the upper part of the interval, its neighbours the lower.
+            if (abs(weight)>=1) return;
+            float threshold = frac(52.982 * frac(dot(floor(pixel),float2(.06711,.00584))));
+            clip(abs(weight) - (weight<0 ? 1-threshold : threshold) - .0001);
+        }
+
         void Margin(float2 pixel, float3 uv, float leaf)
         {
-            if (uv.z < 1)
-                clip(uv.z - frac(52.982 * frac(dot(floor(pixel),float2(.06711,.00584)))) - .0001);
+            Coverage(pixel,uv.z);
             // Notches follow the spaces between lateral veins in all passes.
             float phase = Vein(uv.xy);
             float serration = 1-smoothstep(.22,.49,abs(frac(phase)-.5));
@@ -440,6 +486,7 @@ Shader "Heliopause/Flora"
                 ClearVessel(i.p);
                 if (i.tint.a < 0)
                 {
+                    Coverage(i.positionCS.xy,i.uv.z);
                     float r = dot(i.uv.xy,i.uv.xy);
                     clip(1-r);
                     float2 highlight = i.uv.xy-float2(-.24,.36);

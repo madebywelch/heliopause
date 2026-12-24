@@ -1,0 +1,209 @@
+using UnityEngine;
+
+namespace Heliopause
+{
+    public sealed partial class Avionics
+    {
+        const int NextFocus=31, PlotFocus=32;
+        const float ScopeRadius=84;
+        static readonly Vector2 Scope=new(-125,-5);
+        static readonly Rect NextTrack=new(137,-146,98,36);
+        LifeDetector Detector => game.Fauna?.Detector;
+        public bool LifeMap {get;private set;}
+        public float LifeRange {get;private set;}=LifeDetector.Range;
+        bool fullScope;
+        uint? selected;
+
+        // The beam reports horizontal range and clockwise bearing from the bow.
+        // A previous fix can now lie outside the display as the ship moves.
+        Vector2 Plot(float bearing,float range) =>
+            Scope+Direction(bearing)*(ScopeRadius*Mathf.Clamp01(range/LifeRange));
+
+        // A herd at 15 m collapses into a single mark at 200 m. Keep a
+        // little hysteresis when changing scales so a pacing animal doesn't
+        // flash the map between adjacent ranges.
+        void RangeScope(LifeDetector sensor,int index)
+        {
+            if(fullScope || !sensor.Operating || sensor.Count==0)
+            {
+                LifeRange=LifeDetector.Range;
+                return;
+            }
+            float range=sensor[index].Range;
+            while(range>LifeRange && LifeRange<LifeDetector.Range) LifeRange*=2;
+            while(range<LifeRange*.45f && LifeRange>LifeDetector.Range/8) LifeRange*=.5f;
+        }
+
+        int ContactAt(Vector2 cursor)
+        {
+            var sensor=Detector;
+            if(sensor?.Operating!=true) return -1;
+            if(sensor.Count>1 && NextTrack.Contains(cursor)) return NextFocus;
+            int hit=-1;
+            float best=12*12;
+            for(int i=0;i<sensor.Count;i++)
+            {
+                var track=sensor[i];
+                float distance=(Plot(track.Bearing,track.Range)-cursor).sqrMagnitude;
+                if(distance>=best) continue;
+                best=distance;
+                hit=PlotFocus+i;
+            }
+            return hit;
+        }
+
+        // Range sorting can change on every frame. Keep the chosen animal
+        // until it leaves the scan, then acquire the nearest remaining fix.
+        int SelectedTrack(LifeDetector sensor)
+        {
+            if(selected.HasValue)
+                for(int i=0;i<sensor.Count;i++)
+                    if(sensor[i].Id==selected.Value) return i;
+            return 0;
+        }
+
+        string LifeAction(bool click)
+        {
+            var sensor=Detector;
+            if(sensor==null) return null;
+            string hint;
+            if(focus==LifeFocus)
+            {
+                hint=!LifeMap?"Life detector":WorldSurvey?"World survey":WeatherChart?"Show surface weather":"Show navigation";
+                if(click)
+                {
+                    LifeMap=!LifeMap;
+                    if(LifeMap) sensor.Enabled=true;
+                    game.SwitchSound(LifeMap);
+                }
+            }
+            else if(focus==WorldFocus)
+            {
+                hint=sensor.Enabled?"Stop life scan":"Start life scan";
+                if(click)
+                {
+                    sensor.Enabled=!sensor.Enabled;
+                    selected=null;
+                    game.SwitchSound(sensor.Enabled);
+                }
+            }
+            else
+            {
+                int index=focus==NextFocus?(SelectedTrack(sensor)+1)%sensor.Count:focus-PlotFocus;
+                hint=focus==NextFocus?"Next life contact":"Select life contact";
+                if(click)
+                {
+                    selected=sensor[index].Id;
+                    game.SwitchSound(true);
+                }
+            }
+            if(click) next=0;
+            return hint;
+        }
+
+        string LifeStatus()
+        {
+            var sensor=Detector;
+            if(sensor?.Enabled!=true) return "OFF";
+            if(!sensor.Operating)
+                return game.InOrbit || game.Local.Clearance>LifeDetector.Range?"OUT OF RANGE":"STARTING";
+            return sensor.Count switch { 0=>"NO CONTACTS", 1=>"1 CONTACT", _=>$"{sensor.Count} CONTACTS" };
+        }
+
+        void LifeDisplay(Panel p)
+        {
+            var sensor=Detector;
+            NavigationHeader(p,sensor.Enabled?LifeStatus():$"LOAD {sensor.LoadKW*1000:0} W",
+                sensor.Enabled && !sensor.Operating);
+            float heading=game.Attitude.x;
+            int index=SelectedTrack(sensor);
+            RangeScope(sensor,index);
+            // Heading up. Register cardinal ticks to the planet, not the ship.
+            for(int i=1;i<=4;i++)
+                p.Circle(Scope,ScopeRadius*i*.25f,i==4?2:1.5f,i==4?Muted:Grid);
+            for(int i=0;i<36;i++)
+            {
+                var d=Direction(i*10-heading);
+                p.Line(Scope+d*(i%9==0?8:i%3==0?74:79),Scope+d*ScopeRadius,1.6f,i%9==0?Grid:Muted);
+                if(i%9!=0) continue;
+                var label=Scope+d*95;
+                p.Text(label.x,label.y-6,i switch {0=>"N",9=>"E",18=>"S",_=>"W"},17,i==0?Cyan:White,true);
+            }
+            if(sensor.Operating)
+            {
+                for(int i=16;i>=0;i--)
+                {
+                    var d=Direction(sensor.Bearing-i);
+                    float gain=1-i/16f;
+                    p.Line(Scope+d*8,Scope+d*ScopeRadius,1.8f,Color.Lerp(Grid,Cyan,gain*gain*gain));
+                }
+            }
+            p.Line(Scope+new Vector2(-6,-5),Scope+Vector2.up*7,3,White);
+            p.Line(Scope+new Vector2(6,-5),Scope+Vector2.up*7,3,White);
+            p.Bar(-235,-108,470,1.5f,Grid);
+            p.Text(-230,-135,$"HDG {Bearing(Direction(heading)):000}°    {LifeRange:0} M",17,White,false,220);
+            if(!sensor.Operating || sensor.Count==0)
+            {
+                selected=null;
+                Readout(p,55,"SCAN REACH",$"{LifeDetector.Range:0} M",White);
+                Readout(p,-8,"IDENTIFY WITHIN",$"{LifeDetector.IdentificationRange:0} M",White);
+                bool near=!game.InOrbit && game.Local.Clearance<=LifeDetector.Range;
+                Readout(p,-71,near?"GROUND CLEARANCE":"ALTITUDE",
+                    SpaceRange((near?game.Local.Clearance:game.Altitude)*.001),White);
+                if(sensor.Operating) p.Text(8,-135,$"SWEEP   {LifeDetector.SweepSeconds:0.0} S",17,Cyan);
+                return;
+            }
+
+            var fix=sensor[index];
+            selected=fix.Id;
+            for(int i=0;i<sensor.Count;i++)
+            {
+                var track=sensor[i];
+                var pos=Plot(track.Bearing,track.Range);
+                var tint=focus==PlotFocus+i?Gold:Color.Lerp(Cyan,Muted,.55f*track.Age/LifeDetector.SweepSeconds);
+                if(track.Range>LifeRange)
+                {
+                    // A rim chevron is a direction only, never a false range.
+                    var radial=Direction(track.Bearing);
+                    var side=Vector2.Perpendicular(radial)*4;
+                    p.Line(pos-radial*6+side,pos,2.5f,tint);
+                    p.Line(pos-radial*6-side,pos,2.5f,tint);
+                    continue;
+                }
+                if(track.HasPrevious)
+                    p.Line(Plot(track.PreviousBearing,track.PreviousRange),pos,2,Muted);
+                if(track.Speed>.05f)
+                {
+                    var d=Direction(track.Heading-heading);
+                    var wing=Vector2.Perpendicular(d)*4;
+                    var tail=pos+d*(i==index?11:6);
+                    p.Line(tail-wing,tail+d*5,2.5f,tint);
+                    p.Line(tail+wing,tail+d*5,2.5f,tint);
+                }
+                // A diagonal square-ended stroke makes one diamond per fix.
+                p.Line(pos-Vector2.one*2,pos+Vector2.one*2,5.66f,tint);
+            }
+            p.Circle(Plot(fix.Bearing,fix.Range),8,2.5f,White);
+            // Activity and position are observations from the same pass.
+            // Never reveal what an unidentified return is doing.
+            bool identified=!string.IsNullOrEmpty(fix.Name);
+            bool observed=identified && !string.IsNullOrEmpty(fix.Activity);
+            p.Text(0,observed?74:68,identified?fix.Name:"UNIDENTIFIED",22,Cyan,false,232);
+            if(observed) p.Text(0,46,fix.Activity,18,White,false,232);
+            p.Bar(0,observed?34:53,232,1.5f,Grid);
+            void Row(int row,string key,string value)
+            {
+                float y=observed?6-row*30:24-row*35;
+                p.Text(0,y,key,17,Muted,false,97);
+                p.Text(106,y-1,value,21,White,false,129);
+            }
+            float angle=Mathf.DeltaAngle(0,fix.Bearing);
+            Row(0,"REL BRG",$"{angle:R 000;L 000;000}°");
+            Row(1,"RANGE",$"{fix.Range:0.0} M");
+            Row(2,"FACING",$"{Bearing(Direction(fix.Heading)):000}° T");
+            Row(3,"SPEED",$"{fix.Speed:0.0} M/S");
+            p.Text(0,-135,$"FIX {fix.Age:0.0} S",17,White);
+            if(sensor.Count>1) Tab(p,NextTrack,NextFocus,"NEXT >");
+        }
+    }
+}
