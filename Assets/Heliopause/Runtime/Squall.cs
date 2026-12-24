@@ -47,9 +47,11 @@ namespace Heliopause
 
         // Normalized to Vesper's sea-level density. The last two scale heights
         // taper into vacuum, where air resistance and exterior sound must vanish.
-        public static float DensityAt(float altitude)
+        public static float DensityAt(float altitude) => DensityFor(World, altitude);
+
+        internal static float DensityFor(int world, float altitude)
         {
-            float column = Column(World);
+            float column = Column(world);
             float h = Mathf.Max(0, altitude) / column;
             if (h >= 75000) return 0;
             return column * Mathf.Exp(-h / 9600) * (1 - Fade(54500, 75000, h));

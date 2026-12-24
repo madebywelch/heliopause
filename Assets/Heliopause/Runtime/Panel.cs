@@ -9,7 +9,7 @@ namespace Heliopause
         readonly Font font;
         readonly Mesh mesh;
         readonly List<Vector3> vertices=new(2400);
-        readonly List<Vector2> uvs=new(2400);
+        readonly List<Vector4> uvs=new(2400);
         readonly List<int> tris=new(3600);
         readonly List<Color> colors=new(2400);
         public Transform Mount {get;}
@@ -138,7 +138,13 @@ namespace Heliopause
                 float x0=x+g.minX*scale, x1=x+g.maxX*scale;
                 float y0=y+g.minY*scale, y1=y+g.maxY*scale;
                 Quad(new(x0,y1),new(x1,y1),new(x1,y0),new(x0,y0),c);
-                uvs.Add(g.uvTopLeft);uvs.Add(g.uvTopRight);uvs.Add(g.uvBottomRight);uvs.Add(g.uvBottomLeft);
+                // Carry the opposite corner too. The shader can then confine its
+                // filter to this glyph even when Unity rotates it in the atlas.
+                static Vector4 Corners(Vector2 a,Vector2 b) => new(a.x,a.y,b.x,b.y);
+                uvs.Add(Corners(g.uvTopLeft,g.uvBottomRight));
+                uvs.Add(Corners(g.uvTopRight,g.uvBottomLeft));
+                uvs.Add(Corners(g.uvBottomRight,g.uvTopLeft));
+                uvs.Add(Corners(g.uvBottomLeft,g.uvTopRight));
                 x+=(g.advance+2)*scale;
             }
         }
