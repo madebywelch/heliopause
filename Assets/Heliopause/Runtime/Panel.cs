@@ -60,13 +60,24 @@ namespace Heliopause
 
         public void Circle(Vector2 center,float r,float thick,Color c,float degrees=360,float start=0)
         {
-            int count=Mathf.Max(2,(int)(degrees/5));
-            Vector2 At(float t)
+            if(degrees<=0) return;
+            int count=Mathf.Max(8,Mathf.CeilToInt(degrees/6));
+            float inner=Mathf.Max(0,r-thick*.5f);
+            float outer=r+thick*.5f;
+            Vector2 Unit(int i)
             {
-                float a=(start+degrees*t)*Mathf.Deg2Rad;
-                return center+r*new Vector2(Mathf.Sin(a),Mathf.Cos(a));
+                float angle=(start+degrees*i/count)*Mathf.Deg2Rad;
+                return new Vector2(Mathf.Sin(angle),Mathf.Cos(angle));
             }
-            for(int i=0;i<count;i++) Line(At((float)i/count),At((i+1f)/count),thick,c);
+            // Share exact radial edges to keep the throttle rail continuous.
+            var previous=Unit(0);
+            for(int i=1;i<=count;i++)
+            {
+                var next=Unit(i);
+                Quad(center+previous*outer,center+next*outer,center+next*inner,center+previous*inner,c);
+                for(int v=0;v<4;v++) uvs.Add(Vector2.left);
+                previous=next;
+            }
         }
 
         public void Text(float x,float y,string text,float size,Color c,bool center=false)

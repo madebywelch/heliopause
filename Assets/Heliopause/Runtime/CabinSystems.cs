@@ -5,134 +5,265 @@ namespace Heliopause
 {
     public sealed class CabinSystems : MonoBehaviour
     {
-        float celsius = 19;
-        public float Fahrenheit => celsius * 1.8f + 32;
+        const float Setpoint=23, HeaterKW=1.6f, HobKW=1.4f;
+        float celsius=19;
+        bool heating;
+        public float Fahrenheit => celsius*1.8f+32;
         public GameObject stream;
         public Light[] hotplates;
         public Expedition game;
-        public bool IsOn(string circuit) => !disabled.Contains(circuit);
-        readonly HashSet<string> disabled = new() {"Heater","Tap","Forward hob","Aft hob"};
-        readonly Dictionary<Light,string> lights = new();
-        readonly List<(Renderer mesh,int slot,string circuit)> bulbs = new();
+        [SerializeField] Shader galley;
+        [SerializeField] Renderer jet, splash;
+        [SerializeField] Renderer[] rings;
+        Material effects;
+        readonly HashSet<string> disabled=new() { "Heater","Tap","Forward hob","Aft hob" };
+        readonly Dictionary<Light,string> lights=new();
+        readonly List<(Renderer mesh,int slot,string circuit)> bulbs=new();
+        readonly List<(Bounds bounds,string circuit)> fixtures=new();
+        static readonly float[] HobZ={-.063f,.429f};
         MaterialPropertyBlock block;
+
+        public bool IsOn(string circuit) => game.Power.Live && !disabled.Contains(circuit);
+
+        public float LoadKW
+        {
+            get
+            {
+                if(!game.Power.Live) return 0;
+                float total=heating ? HeaterKW : 0;
+                foreach(var lamp in lights) if(lamp.Key.enabled) total+=.002f;
+                if(IsOn("Ventilation")) total+=.12f;
+                if(IsOn("Instruments")) total+=.064f;
+                if(IsOn("Tap")) total+=.09f;
+                foreach(var hob in hotplates) if(hob.enabled) total+=HobKW;
+                return total;
+            }
+        }
 
         void Start()
         {
-            foreach (var l in GetComponentsInChildren<Light>())
+            block=new MaterialPropertyBlock();
+            foreach(var lamp in GetComponentsInChildren<Light>(true))
             {
-                string circuit = l.name switch
+                string circuit=lamp.name switch
                 {
-                    "Reading lamp" => "Reading",
-                    "Work light" => "Galley",
-                    "Overhead" => "Cabin",
-                    "Wet room" => "Washroom",
-                    "Chart light" => "Chart",
-                    "Instrument glow" => "Instruments",
-                    "Porch" or "Step lights" => "Porch",
-                    "Landing light" => "Landing",
-                    "Floor wash" => "Deck",
-                    _ => null
+                    "Reading lamp"=>"Reading",
+                    "Work light"=>"Galley",
+                    "Overhead"=>"Cabin",
+                    "Wet room"=>"Washroom",
+                    "Chart light"=>"Chart",
+                    "Instrument glow"=>"Instruments",
+                    "Porch" or "Step lights"=>"Porch",
+                    "Landing light"=>"Landing",
+                    "Floor wash"=>"Deck",
+                    _=>null
                 };
-                if (circuit!=null) lights.Add(l,circuit);
+                if(circuit!=null) lights.Add(lamp,circuit);
             }
-            foreach (var r in GetComponentsInChildren<Renderer>())
+            foreach(var r in GetComponentsInChildren<MeshRenderer>(true))
             {
                 var materials=r.sharedMaterials;
                 for(int i=0;i<materials.Length;i++)
                 {
                     var m=materials[i];
-                    if (!m) continue;
-                    if (m.name=="Lamp") bulbs.Add((r,i,r.name switch
+                    if(!m) continue;
+                    string circuit=m.name switch
                     {
-                        "Deck"=>"Cabin", "ReadingBulb"=>"Reading", "Stowage"=>"Galley",
-                        "Head"=>"Washroom", _=>"Deck"
-                    }));
-                    if (m.name=="Phosphor" && r.name=="FlightDeck") bulbs.Add((r,i,"Instruments"));
-                    if (m.name=="HullLight" && r.name!="Nozzles") bulbs.Add((r,i,r.name=="Hatch"?"Porch":"Landing"));
+                        "Lamp"=>r.name switch
+                        {
+                            "Deck"=>"Cabin",
+                            "ReadingBulb"=>"Reading",
+                            "Stowage"=>"Galley",
+                            "Head"=>"Washroom",
+                            "Chart diffuser"=>"Chart",
+                            "FlightDeck" or "Berth" or "Galley"=>"Deck",
+                            _=>null
+                        },
+                        "Phosphor" when r.name is "ScaleMarks" or "FlightDeck"=>"Instruments",
+                        "HullLight" when r.name is "Hatch" or "Gear"=>"Porch",
+                        "HullLight" when r.name!="Nozzles"=>"Landing",
+                        _=>null
+                    };
+                    if(circuit!=null) bulbs.Add((r,i,circuit));
                 }
             }
+            effects=new Material(galley);
+            void Bind(Renderer renderer,float mode)
+            {
+                renderer.sharedMaterial=effects;
+                block.Clear();
+                block.SetFloat("_Mode",mode);
+                renderer.SetPropertyBlock(block);
+            }
+            Bind(jet,0);
+            Bind(splash,1);
+            foreach(var ring in rings) Bind(ring,2);
+            RegisterFixtures();
             Apply();
         }
 
-        void Apply()
+        void OnDestroy()
         {
-            block ??= new MaterialPropertyBlock();
-            foreach (var entry in lights) entry.Key.enabled=IsOn(entry.Value);
-            foreach (var (r,i,circuit) in bulbs)
+            if(effects) Destroy(effects);
+        }
+
+        public void Apply()
+        {
+            foreach(var entry in lights) entry.Key.enabled=IsOn(entry.Value);
+            foreach(var (r,i,circuit) in bulbs)
             {
-                if (IsOn(circuit)) r.SetPropertyBlock(null,i);
+                if(IsOn(circuit)) r.SetPropertyBlock(null,i);
                 else
                 {
+                    block.Clear();
                     block.SetColor("_EmissionColor",Color.black);
+                    block.SetColor("_BaseColor",new Color(.24f,.24f,.23f));
                     r.SetPropertyBlock(block,i);
                 }
             }
             stream.SetActive(IsOn("Tap"));
-            hotplates[0].enabled=IsOn("Aft hob");
-            hotplates[1].enabled=IsOn("Forward hob");
+            for(int i=0;i<hotplates.Length;i++)
+            {
+                bool active=IsOn(i==0?"Aft hob":"Forward hob");
+                hotplates[i].enabled=active;
+                rings[i].gameObject.SetActive(active);
+            }
+            Thermostat();
         }
 
         public void Toggle(string circuit)
         {
-            if (!disabled.Add(circuit)) disabled.Remove(circuit);
+            if(!game.Power.Live) return;
+            if(!disabled.Add(circuit)) disabled.Remove(circuit);
             Apply();
         }
 
+        // A half-degree deadband prevents heater chatter. The same relay
+        // drives pack draw and cabin heating, including losses at an open hatch.
+        void Thermostat() => heating=IsOn("Heater") && celsius<(heating?Setpoint:Setpoint-.5f);
+
         void Update()
         {
-            bool ventilate=IsOn("Ventilation");
-            float target=IsOn("Heater") ? 23 : 11;
-            if (hotplates[0].enabled || hotplates[1].enabled) target+=3;
-            if (game.DoorOpen || !game.damage.CanSeal) target=-2;
-            celsius=Mathf.MoveTowards(celsius,target,Time.deltaTime*(game.DoorOpen?.92f:ventilate?.28f:.15f));
+            if(game.Paused || game.Lost) return;
+            bool exposed=game.DoorOpen || !game.damage.CanSeal;
+            float loss=exposed?.07f:IsOn("Ventilation")?.014f:.009f;
+            float heatKW=heating ? HeaterKW : 0;
+            foreach(var hob in hotplates) if(hob.enabled) heatKW+=.22f*HobKW;
+            celsius+=Time.deltaTime*(.27f*heatKW+loss*((exposed?-2:11)-celsius));
+            Thermostat();
         }
 
-        public string Target(Vector3 eye, Vector3 direction)
+        void RegisterFixtures()
         {
-            bool Aim(Vector3 p,float radius)
+            // Match the physical diffusers and controls, not the offset Unity
+            // light sources used to cast illumination clear of their housings.
+            void Add(string circuit,Vector3 center,Vector3 size) => fixtures.Add((new Bounds(center,size),circuit));
+            Add("Reading",new(1.311f,1.66f,.84f),new(.26f,.205f,.26f));
+            Add("Instruments",new(1.507f,1.378f,.607f),new(.038f,.26f,.254f));
+            Add("Ventilation",new(1.519f,1.626f,.607f),new(.05f,.144f,.245f));
+            Add("Chart",new(1.30f,2.10f,-1.18f),new(.164f,.05f,.164f));
+            Add("Washroom",new(-1.08f,2.23f,-3.34f),new(.19f,.05f,.19f));
+            foreach(float z in new[]{-3.3f,-1.2f,.86f,2.94f})
+                Add("Cabin",new(0,2.267f,z),new(.233f,.055f,.233f));
+            foreach(float z in new[]{-1.54f,.25f,1.10f})
+                Add("Galley",new(-1.28f,1.641f,z),new(.15f,.047f,.15f));
+            foreach(float z in new[]{-1.918f,-.315f,1.389f})
+                Add("Deck",new(-.902f,.068f,z),new(.043f,.068f,.167f));
+            foreach(float z in new[]{-.315f,1.42f})
+                Add("Deck",new(.708f,.079f,z),new(.037f,.063f,.136f));
+            foreach(float z in new[]{2.069f,2.74f,3.395f})
+                foreach(int side in new[]{-1,1})
+                    Add("Deck",new(side*.858f,.089f,z),new(.038f,.069f,.166f));
+            // Tap pedestal, lever, high arch and aerator.
+            Add("Tap",new(-1.45f,1.032f,-1.17f),new(.093f,.251f,.096f));
+            Add("Tap",new(-1.42f,1.051f,-1.094f),new(.11f,.14f,.084f));
+            Add("Tap",new(-1.328f,1.19f,-1.17f),new(.29f,.065f,.073f));
+            Add("Tap",new(-1.205f,1.158f,-1.17f),new(.068f,.081f,.073f));
+        }
+
+        public string Target(Vector3 eye,Vector3 direction)
+        {
+            if(!game.Power.Live) return null;
+            var ray=new Ray(eye,direction);
+            string choice=null;
+            float distance=2.05f;
+            foreach(var (bounds,circuit) in fixtures)
             {
-                Vector3 delta=p-eye;
-                float t=Vector3.Dot(delta,direction);
-                return t>0 && t<2.05f && (delta-t*direction).sqrMagnitude<radius*radius
-                    && !Physics.Raycast(eye,direction,t-radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                if(!bounds.IntersectRay(ray,out float d) || d<0 || d>=distance) continue;
+                distance=d;
+                choice=circuit;
             }
-            if (Aim(new(1.31f,1.58f,.84f),.21f)) return "Reading";
-            if (Aim(new(1.50f,1.38f,.61f),.14f)) return "Instruments";
-            if (Aim(new(1.51f,.862f,-.95f),.15f)) return "Chart";
-            if (Aim(new(1.51f,1.62f,.59f),.13f)) return "Ventilation";
-            if (Aim(new(-1.30f,1.13f,-1.17f),.21f)) return "Tap";
-            if (Aim(new(-1.21f,.94f,-.063f),.238f)) return "Aft hob";
-            if (Aim(new(-1.21f,.94f,.429f),.238f)) return "Forward hob";
-            if (Aim(new(-1.08f,2.22f,-3.34f),.22f)) return "Washroom";
-            foreach (var pair in lights)
+            // The printed power strip and either cooking disk switch the same zone.
+            if(ray.direction.y<-.001f)
             {
-                if (pair.Key.name is not ("Overhead" or "Work light" or "Floor wash")) continue;
-                if (Aim(pair.Key.transform.position,.20f)) return pair.Value;
+                float d=(.936f-eye.y)/ray.direction.y;
+                if(d>0 && d<distance)
+                {
+                    var hit=ray.GetPoint(d);
+                    for(int i=0;i<HobZ.Length;i++)
+                    {
+                        float x=hit.x+1.232f, z=hit.z-HobZ[i];
+                        if(x*x+z*z>.205f*.205f && (Mathf.Abs(x-.259f)>.034f || Mathf.Abs(z)>.094f)) continue;
+                        choice=i==0?"Aft hob":"Forward hob";
+                        distance=d;
+                    }
+                }
             }
+            if(choice==null) return null;
+            if(!Physics.Raycast(ray,out var obstacle,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                return choice;
+            // Kick lights sit slightly inside the broad walking colliders.
+            if(choice=="Deck" && obstacle.collider.name is "Galley" or "Berth" or "Instruments" &&
+                distance-obstacle.distance<.27f) return choice;
             return null;
         }
 
 #if UNITY_EDITOR
-        public void Initialize(Expedition expedition, Material steel)
+        public void Initialize(Expedition expedition,Material steel)
         {
             game=expedition;
-            stream=GameObject.CreatePrimitive(PrimitiveType.Cube);
-            stream.name="Fresh water";
+            galley=UnityEditor.AssetDatabase.LoadAssetAtPath<Shader>("Assets/Heliopause/Shaders/Galley.shader");
+            Renderer Fixture(string name,PrimitiveType type,Transform parent,Vector3 position,Vector3 scale,Material material=null)
+            {
+                var go=GameObject.CreatePrimitive(type);
+                go.name=name;
+                go.transform.SetParent(parent,false);
+                go.transform.localPosition=position;
+                go.transform.localScale=scale;
+                if(type==PrimitiveType.Quad) go.transform.localRotation=Quaternion.Euler(90,0,0);
+                DestroyImmediate(go.GetComponent<Collider>());
+                var renderer=go.GetComponent<Renderer>();
+                renderer.sharedMaterial=material;
+                renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                return renderer;
+            }
+
+            var lamp=game.weather.readingBulb.sharedMaterial;
+            Fixture("Chart housing",PrimitiveType.Cylinder,transform,new(1.30f,2.102f,-1.18f),new(.157f,.012f,.157f),steel);
+            Fixture("Chart diffuser",PrimitiveType.Cylinder,transform,new(1.30f,2.088f,-1.18f),new(.137f,.003f,.137f),lamp);
+            const float nozzle=1.133f, basin=.765f;
+            stream=new GameObject("Fresh water");
             stream.transform.SetParent(transform,false);
-            stream.transform.position=new(-1.205f,.967f,-1.17f);
-            stream.transform.localScale=new(.009f,.34f,.009f);
-            DestroyImmediate(stream.GetComponent<Collider>());
-            stream.GetComponent<Renderer>().sharedMaterial=steel;
+            stream.transform.localPosition=new(-1.205f,basin,-1.17f);
+            float half=(nozzle-basin)*.5f;
+            jet=Fixture("Jet",PrimitiveType.Cylinder,stream.transform,new(0,half,0),new(.016f,half,.016f));
+            splash=Fixture("Ripples",PrimitiveType.Quad,stream.transform,new(0,.004f,0),new(.113f,.113f,1));
             stream.SetActive(false);
             hotplates=new Light[2];
+            rings=new Renderer[2];
             for(int i=0;i<2;i++)
             {
                 var t=new GameObject("Induction ring").transform;
                 t.SetParent(transform,false);
-                t.position=new(-1.232f,1.063f,-.063f+i*.492f);
-                var l=hotplates[i]=t.gameObject.AddComponent<Light>();
-                l.type=LightType.Point; l.intensity=.38f; l.color=new Color(1,.19f,.04f); l.range=.48f;
-                l.enabled=false;
+                t.localPosition=new(-1.232f,1.063f,HobZ[i]);
+                var light=hotplates[i]=t.gameObject.AddComponent<Light>();
+                light.type=LightType.Point;
+                light.intensity=.38f;
+                light.color=new Color(1,.19f,.04f);
+                light.range=.48f;
+                light.enabled=false;
+                rings[i]=Fixture("Heating zone",PrimitiveType.Quad,t,new(0,-.126f,0),new(.6f,.6f,1));
+                rings[i].gameObject.SetActive(false);
             }
         }
 #endif

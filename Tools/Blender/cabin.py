@@ -941,17 +941,36 @@ def wet_room():
         box((-0.61, 1.054, z), (0.104, 2.086, 0.042), "Trim", 0.012, 2)
     for i in range(3):
         group(f"WetPanel{i}")
-        x = -0.689 - i * 0.05
+        x = -0.689 - i * 0.056
         z = -3.842 + i * 0.377
         box((x, 1.091, z), (0.029, 1.962, 0.399), "Bone", 0.013, 2)
         for side in [-1, 1]:
             box((x, 1.091, z + side * 0.194), (0.033, 1.961, 0.011), "DarkSteel", 0.004)
-        if i == 0:
-            for side in [-1, 1]:
-                box((x + side * 0.018, 1.187, z - 0.138), (0.012, 0.349, 0.063), "DarkSteel", 0.006)
-                box((x + side * 0.025, 1.187, z - 0.138), (0.006, 0.302, 0.041), "Black", 0.002)
-            for yy in [0.236, 1.904]:
-                box((x + 0.017, yy, z - 0.138), (0.008, 0.083, 0.025), "Orange", 0.003)
+        for side in [-1, 1]:
+            # Soft seal, brushed aluminium trim and an opaque ribbed privacy pane.
+            face = x + side * 0.014
+            box((face, 1.526, z), (0.005, 0.645, 0.329), "Trim", 0.002, 2)
+            box((face + side * 0.002, 1.526, z), (0.005, 0.625, 0.31), "DarkSteel", 0.002, 2)
+            box((face + side * 0.004, 1.526, z), (0.004, 0.606, 0.293), "Bone", 0.0016, 2)
+            for stripe in range(18):
+                box((face + side * 0.006, 1.256 + 0.031 * stripe, z), (0.001, 0.002, 0.286), "Ivory", 0)
+            for h in [0.224, 1.901]:
+                for edge in [-1, 1]:
+                    screw((face + side * 0.001, h, z + edge * 0.154), X * side, 0.005)
+            box((face, 0.766, z), (0.003, 0.684, 0.322), "Trim", 0.001)
+            box((face + side * 0.001, 0.766, z), (0.004, 0.671, 0.311), "Bone", 0.001)
+            for h in [0.316, 0.341, 0.366]:
+                box((face + side * 0.002, h, z), (0.005, 0.007, 0.26), "DarkSteel", 0.002)
+            if i == 0:
+                # Flush vertical grip with a padded insert and two keyed end stops.
+                p = V((x + side * 0.017, 1.101, z - 0.127))
+                box(p, (0.007, 0.382, 0.074), "Steel", 0.003, 2)
+                box(p + X * side * 0.003, (0.008, 0.368, 0.061), "Black", 0.003, 2)
+                bar(p + X * side * 0.009 - Y * 0.135, p + X * side * 0.009 + Y * 0.135, 0.0055, "Rubber", 12)
+                for s in [-1, 1]:
+                    box(p + X * side * 0.008 + Y * s * 0.135, (0.012, 0.025, 0.036), "Steel", 0.005, 2)
+                    screw(p + Y * s * 0.165 + X * side * 0.008, X * side, 0.0045)
+                box((x + side * 0.019, 0.858, z - 0.147), (0.009, 0.011, 0.088), "Orange", 0.004)
     group("Head")
     box((-0.737, 0.095, -3.359), (0.168, 0.027, 1.462), "Steel", 0.009)
     box((-0.737, 2.111, -3.359), (0.168, 0.071, 1.462), "Trim", 0.011)
@@ -964,6 +983,25 @@ def wet_room():
     light(-1.08, 2.24, -3.34, 0.078)
     label((-0.548, 1.528, -2.665), "WET ROOM", Z, Y, 0.039, "DarkSteel")
     box((-0.558, 1.533, -2.665), (0.018, 0.092, 0.319), "Bone", 0.008, 2)
+    # The bright witness stripe lines up across the jamb only when fully closed.
+    box((-0.576, 0.858, -4.074), (0.05, 0.084, 0.096), "DarkSteel", 0.019, 3)
+    box((-0.549, 0.858, -4.066), (0.008, 0.011, 0.062), "Orange", 0.002)
+    box((-0.603, 0.858, -4.029), (0.109, 0.036, 0.019), "DarkSteel", 0.007, 2)
+    box((-0.603, 0.858, -4.021), (0.108, 0.011, 0.008), "Orange", 0.003)
+    for yy in [0.835, 0.881]:
+        screw((-0.549, yy, -4.095), X, 0.005)
+    for y in [0.174, 2.025]:
+        box((-0.607, y, -3.455), (0.074, 0.022, 1.132), "DarkSteel", 0.007)
+    for z in [-4.032, -2.9]:
+        box((-0.611, 1.10, z), (0.075, 1.861, 0.011), "Rubber", 0.005)
+    for yy in [0.346, 1.776]:
+        box((-0.543, yy, -4.154), (0.036, 0.111, 0.096), "Steel", 0.014, 3)
+        box((-0.525, yy, -4.154), (0.007, 0.059, 0.052), "DarkSteel", 0.003)
+        screw((-0.52, yy, -4.154), X, 0.011)
+    # Return flanges close the side of the pocket, leaving the grip exposed from both sides.
+    box((-0.849, 1.092, -2.653), (0.036, 1.979, 0.622), "Trim", 0.015, 2)
+    box((-0.849, 1.092, -2.953), (0.042, 1.983, 0.021), "Rubber", 0.009, 2)
+    box((-0.715, 1.093, -2.339), (0.276, 1.969, 0.027), "Trim", 0.012)
     # compact marine toilet
     p = V((-1.241, 0.084, -3.893))
     lathe(
@@ -1181,6 +1219,89 @@ def instruments():
             box(center + outward * 0.081, (0.059, 0.039, 0.018), "DarkSteel", 0.005, 3, panel)
 
 
+def keepsake():
+    """A little ceramic EVA pilot on a sprung base. BobbleHelmet pivots at the neck."""
+    base = V((0.168, 1.158, 3.294))
+    neck = base + Y * 0.062
+
+    def dome(point, r, h, m):
+        profile = [(r * cos(i * pi / 16), h * sin(i * pi / 16)) for i in range(-7, 8)]
+        start = len(verts)
+        lathe(point, [(0, -h), *profile, (0, h)], m, 28)
+        # Analytic normals avoid horizontal seams on the painted globes.
+        for i in range(start, len(verts)):
+            x, z, y = verts[i]
+            delta = V((x, y, z)) - point
+            normal = V((delta.x / (r * r), delta.z / (r * r), delta.y / (h * h))).normalized()
+            norms[i] = tuple(normal)
+
+    def turn_to_pilot():
+        turn = ry(10)
+        for i, (x, z, y) in enumerate(verts):
+            point = base + turn @ (V((x, y, z)) - base)
+            n = turn @ V((norms[i][0], norms[i][2], norms[i][1]))
+            verts[i] = (point.x, point.z, point.y)
+            norms[i] = (n.x, n.z, n.y)
+
+    group("BobbleSuit")
+    cyl(base - Y * 0.007, 0.031, 0.020, "Rubber", Y, 32)
+    cyl(base + Y * 0.003, 0.030, 0.004, "Steel", Y, 32)
+    cyl(base + Y * 0.005, 0.026, 0.003, "Leather", Y, 32)
+    # Ribbed boots, backpack and belt.
+    for s in [-1, 1]:
+        boot = base + X * s * 0.010 + Y * 0.012 - Z * 0.004
+        box(boot, (0.017, 0.014, 0.026), "Ivory", 0.005, 3)
+        box(boot - Y * 0.004, (0.018, 0.005, 0.027), "DarkSteel", 0.002)
+        cyl(boot + Y * 0.01 + Z * 0.004, 0.008, 0.013, "Bone")
+        ring(boot + Y * 0.008 + Z * 0.004, 0.0075, 0.0015, "Orange", Y, 16)
+    box(base + Y * 0.039 + Z * 0.013, (0.031, 0.035, 0.016), "Steel", 0.005, 2)
+    box(base + Y * 0.037, (0.038, 0.035, 0.026), "Ivory", 0.012, 4)
+    box(base + Y * 0.03, (0.0385, 0.006, 0.027), "DarkSteel", 0.003, 2)
+    box(base + Y * 0.040 - Z * 0.014, (0.023, 0.015, 0.006), "Navy", 0.002, 2)
+    for i, m in enumerate(["Orange", "Steel", "Ivory"]):
+        cyl(base + Y * 0.04 - Z * 0.017 + X * (i - 1) * 0.006, 0.0018, 0.002, m, Z, 10)
+    for s in [-1, 1]:
+        shoulder = base + X * 0.017 * s + Y * 0.045
+        elbow = base + X * 0.026 * s + Y * 0.033
+        wrist = base + X * 0.026 * s + Y * 0.026 - Z * 0.008
+        if s == -1:
+            elbow = base - X * 0.032 + Y * 0.041 - Z * 0.003
+            wrist = base - X * 0.039 + Y * 0.053 - Z * 0.006
+        dome(shoulder, 0.008, 0.008, "Ivory")
+        bar(shoulder, elbow, 0.007, "Ivory")
+        bar(shoulder.lerp(elbow, 0.35), shoulder.lerp(elbow, 0.56), 0.0073, "Orange")
+        dome(elbow, 0.007, 0.007, "Bone")
+        bar(elbow, wrist, 0.006, "Ivory")
+        bar(elbow.lerp(wrist, 0.69), wrist, 0.0062, "DarkSteel")
+        hand = wrist + (wrist - elbow).normalized() * 0.004
+        dome(hand, 0.0055, 0.0065, "Ivory")
+        dome(hand + X * 0.004 - Z * 0.003, 0.0026, 0.0036, "Ivory")
+    ring(base + Y * 0.054, 0.011, 0.0025, "Steel", Y, 22)
+    pipe(
+        [base + V((0.005 * cos(0.4 * i), 0.055 + i * 0.00019, 0.005 * sin(0.4 * i))) for i in range(42)],
+        0.0011,
+        "DarkSteel",
+        6,
+    )
+    turn_to_pilot()
+    group("BobbleHelmet")
+    helmet = neck + Y * 0.024
+    cyl(neck + Y * 0.002, 0.013, 0.005, "Rubber")
+    dome(helmet, 0.028, 0.024, "Ivory")
+    # Dark, amber-edged visor with two enamel highlights and side receivers.
+    ring(helmet - Z * 0.019, 0.019, 0.002, "Orange", Z, 32)
+    dome(helmet - Z * 0.011, 0.023, 0.020, "DarkSteel")
+    dome(helmet - Z * 0.013, 0.022, 0.0188, "Coffee")
+    dome(helmet + V((-0.009, 0.008, -0.031)), 0.0021, 0.003, "Bone")
+    dome(helmet + V((-0.004, 0.010, -0.031)), 0.0011, 0.0011, "Ivory")
+    for side in [-1, 1]:
+        p = helmet + X * 0.027 * side
+        cyl(p, 0.010, 0.005, "Steel", X, 20)
+        cyl(p + X * 0.003 * side, 0.007, 0.002, "Ivory", X, 20)
+        cyl(p + X * 0.004 * side, 0.004, 0.001, "Orange", X, 20)
+    turn_to_pilot()
+
+
 def pilot_seat():
     group("PilotSeat")
     box((0, 0.053, 2.246), (0.717, 0.056, 0.754), "DarkSteel", 0.022, 2)
@@ -1274,6 +1395,7 @@ def main():
     aft_lockers()
     instruments()
     pilot_seat()
+    keepsake()
 
     export(path)
 

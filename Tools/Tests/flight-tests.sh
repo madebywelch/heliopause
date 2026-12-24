@@ -1,0 +1,50 @@
+#!/bin/bash
+# Run in a fresh copy, even if the working project is open in the editor.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+version=$(awk '$1 == "m_EditorVersion:" { print $2 }' ProjectSettings/ProjectVersion.txt)
+editor=${UNITY_EDITOR:-"/Applications/Unity/Hub/Editor/$version/Unity.app/Contents/MacOS/Unity"}
+limit=${UNITY_TIMEOUT:-600}
+[[ -x "$editor" ]] || { echo "Set UNITY_EDITOR to the Unity $version executable." >&2; exit 2; }
+[[ "$limit" =~ ^[1-9][0-9]*$ ]] || { echo "UNITY_TIMEOUT must be a positive integer in seconds." >&2; exit 2; }
+
+project=$(mktemp -d "${TMPDIR:-/tmp}/Heliopause.XXXXXXXX")
+log="$project.log"
+pid=
+cleanup() {
+    if [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null; then
+        sleep 3
+        kill -KILL "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    fi
+    rm -rf "$project"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+
+echo "Unity $version flight tests, log at $log"
+cp -R Assets Packages ProjectSettings "$project/"
+cp Tools/Tests/RunChecks.cs "$project/Assets/Heliopause/Editor/"
+# Play mode controls the exit status. Passing -quit would skip the coroutine.
+"$editor" -batchmode -projectPath "$project" -logFile "$log" -executeMethod Heliopause.RunChecks.Start &
+pid=$!
+deadline=$((SECONDS + limit))
+while kill -0 "$pid" 2>/dev/null; do
+    if (( SECONDS >= deadline )); then
+        echo "Unity exceeded ${limit}s. See $log" >&2
+        tail -n 20 "$log" >&2 || true
+        exit 124
+    fi
+    sleep 1
+done
+status=0
+wait "$pid" || status=$?
+pid=
+grep -E '^(PASS |FAIL |.*error CS[0-9]+:|Shader error)' "$log" || true
+if (( status != 0 )) || ! grep -q '^PASS completed$' "$log"; then
+    echo "Flight tests failed (Unity exit $status). See $log" >&2
+    tail -n 20 "$log" >&2 || true
+    exit 1
+fi
+rm -f "$log"

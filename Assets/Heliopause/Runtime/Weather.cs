@@ -28,13 +28,15 @@ namespace Heliopause
 
         public void Simulate(Expedition game, float dt)
         {
-            float flight = game.Progress;
+            float altitude=game.Altitude;
+            float flight=Mathf.Clamp01(altitude/2050);
+            var inverse=Quaternion.Inverse(game.Rotation);
             bool sheltered = !game.Outside && !game.DoorOpen && game.damage.CanSeal;
             double angle = game.Path.Angle;
             if (dt <= 0) return;
             time += dt;
             Airflow.Tick(dt,flight);
-            var wind = Airflow.Wind;
+            var wind = inverse*Airflow.Wind;
             Shader.SetGlobalVector("_Gust",new Vector4(wind.x,wind.y,wind.z,wind.magnitude));
             Shader.SetGlobalVector("_WindDrift",Airflow.Drift);
             var velocity = shower.velocityOverLifetime;
@@ -45,42 +47,47 @@ namespace Heliopause
             if (time > nextFlash + .7f) nextFlash += 13.5f + 5f * Mathf.Sin(time);
             float age = time - nextFlash;
             float flash = age < 0 ? 0 : Mathf.Exp(-age*8) + .55f*Mathf.Exp(-Mathf.Abs(age-.22f)*22);
-            float space = Mathf.SmoothStep(0,1, Mathf.InverseLerp(.48f,.76f,flight));
-            flash *= 1 - space;
+            float space = Mathf.SmoothStep(0,1, Mathf.InverseLerp(2400,45000,altitude));
+            flash *= 1-Mathf.InverseLerp(700,1400,altitude);
             Shader.SetGlobalFloat("_SheetFlash",flash);
             Shader.SetGlobalFloat("_Flight",space);
             Shader.SetGlobalFloat("_Bearing",(float)angle / (2*Mathf.PI));
-            float cloud = Mathf.SmoothStep(0,1, Mathf.InverseLerp(.25f,.52f,flight))
-                       * Mathf.SmoothStep(0,1, Mathf.InverseLerp(.93f,.75f,flight));
+            float cloud = Mathf.SmoothStep(0,1, Mathf.InverseLerp(600,950,altitude))
+                       * Mathf.SmoothStep(0,1, Mathf.InverseLerp(2200,1400,altitude));
             Shader.SetGlobalFloat("_Mist",cloud);
-            bool offshore = game.WaterSite && flight<.55f;
+            bool offshore = game.WaterSite && altitude<500;
             sea.gameObject.SetActive(offshore);
-            if (offshore) sea.Simulate(game.Altitude,Airflow.Drift,wind,dt);
+            if(offshore)
+            {
+                sea.Simulate(altitude,Airflow.Drift,wind,dt);
+                sea.transform.SetPositionAndRotation(inverse*sea.transform.position,inverse*sea.transform.rotation);
+            }
             Shader.SetGlobalVector("_OceanTilt",offshore ? new Vector4(sea.Tilt.x,sea.Tilt.y,1,0):Vector4.zero);
             exhaust.Simulate(game.Output,1-space,wind);
             exhaust.Maneuver(game.Translation,game.Torque.x,game.Torque.y);
-            Shader.SetGlobalVector("_Attitude",new Vector4(game.Attitude.x,game.Attitude.y,0,0)*Mathf.Deg2Rad);
-            shower.gameObject.SetActive(flight<.54f);
-            landscape.gameObject.SetActive(!game.WaterSite && flight < .55f);
-            landscape.position = surface - game.Local.Position - Airflow.Offset + Vector3.up * (Airflow.Compression - flight*flight*480f);
-            landscape.rotation = Quaternion.Euler(0,0,-Airflow.Bank*Mathf.SmoothStep(0,1,flight/.15f));
-            foreach (var gear in landingGear) gear.SetActive(!game.WaterSite && flight < .18f && game.Local.Position.y<1.4f);
-            foreach (var item in looseObjects) item.SetActive(flight == 0 && !game.Hovering);
-            RenderSettings.fog = flight < .60f;
-            RenderSettings.fogDensity = .018f + .045f*cloud;
+            FlightScenery.Apply(game.InOrbit ? Vector3.up*altitude : game.Local.Position,game.Rotation,game.WaterSite);
+            shower.gameObject.SetActive(altitude<1400);
+            landscape.gameObject.SetActive(!game.WaterSite && altitude<500);
+            float shock=game.Local.Impact;
+            float rebound=shock*.052f*Mathf.Sin((1-shock)*9);
+            landscape.SetPositionAndRotation(inverse*(surface-game.Local.Position+Vector3.up*rebound),inverse);
+            foreach (var gear in landingGear) gear.SetActive(!game.WaterSite && !game.InOrbit && game.GearDown && altitude<1.4f);
+            foreach (var item in looseObjects) item.SetActive(!game.InOrbit && !game.Hovering);
+            RenderSettings.fog = altitude<500;
+            RenderSettings.fogDensity = .018f;
             daylight.intensity = 1.1f + flash*3 + .45f*space;
             daylight.transform.rotation = Quaternion.Euler(33, -113+(float)angle*57.3f,0);
             for (int i=0; i<cabin.Length; ++i) cabin[i].intensity = intensities[i] * (1-.5f*space);
             shelter = Mathf.MoveTowards(shelter,sheltered?1:0,dt*1.45f);
-            rain.volume = (.32f+wind.magnitude*.035f)*shelter*(1-space);
-            outside.volume = (.48f+wind.magnitude*.033f)*(1-shelter);
+            rain.volume = (.32f+wind.magnitude*.035f)*shelter*(1-Mathf.InverseLerp(700,1400,altitude));
+            outside.volume = (.48f+wind.magnitude*.033f)*(1-shelter)*(1-space);
             fans.volume = (game.systems.IsOn("Ventilation")?1:0) * shelter * (.12f+.48f*space+.25f*Mathf.Sin(flight*Mathf.PI));
         }
 
         void OnDisable()
         {
             Shader.SetGlobalFloat("_Flight",0);
-            Shader.SetGlobalVector("_Attitude",Vector4.zero);
+            FlightScenery.Reset();
             Shader.SetGlobalVector("_OceanTilt",Vector4.zero);
             Shader.SetGlobalVector("_Gust",Vector4.zero);
             Shader.SetGlobalVector("_WindDrift",Vector4.zero);

@@ -59,13 +59,36 @@ Shader "Heliopause/Pressure glass"
                 half3 shine = pow(saturate(dot(n.xy,float2(-.45,.90))), 5) * half3(.6,.75,.9);
                 half3 glass = lerp(half3(.09,.15,.22),sky*.84+shine,saturate(n.z));
                 half3 mist = lerp(half3(.32,.43,.56),half3(.65,.74,.82),saturate(ray.y+.43));
-                float2 hit = lerp(float2(clamp(_Fracture.x,-1,1),max(1.25,_Fracture.y)),_Fracture.zy,side);
-                float2 d = float2(lerp(i.world.x,i.world.z,side),i.world.y)-hit;
+                // Stress from the nose propagates up to the lower edge of the windscreen.
+                // Project each crack network onto its pane independently of the refraction normal.
+                float pane=step(i.world.z,1);
+                float2 hit=lerp(float2(clamp(_Fracture.x,-1.1,1.1),clamp(_Fracture.y,1.58,2.08)),
+                                float2(clamp(_Fracture.z,-1.79,.11),clamp(_Fracture.y,1.13,1.78)),pane);
+                float2 d=float2(lerp(i.world.x,i.world.z,pane),i.world.y)-hit;
+                d.y*=lerp(1.38,1,pane);
                 float rad=length(d);
-                float a=atan2(d.y,d.x)+.08*sin(rad*74)+.025*sin(rad*187);
-                float fracture = (1-smoothstep(.014,.044,abs(sin(a*6.5))))*(1-smoothstep(.025,.75*_Fracture.w+.03,rad));
-                fracture *= step(.09,_Fracture.w)*(1-abs(side-step(_Fracture.z,1)));
-                glass+=.7*fracture;
+                float strength=_Fracture.w*(1-abs(pane-step(_Fracture.z,1)));
+                float fracture=0;
+                if(strength>.08 && rad<1.35)
+                {
+                    float angle=atan2(d.y,d.x);
+                    float a=angle + .024*sin(rad*36+angle*4) + .013*sin(rad*91-angle*7);
+                    float spoke=(a+PI)*2.54648;
+                    float id=floor(spoke+.5);
+                    float2 flaw=Hash(float2(id,17));
+                    float edgeDistance=abs(frac(spoke+.5)-.5)*max(.07,rad)*.38;
+                    float span=(.36+.68*flaw.x)*min(1,strength+.3);
+                    float width=.0016+.0026*flaw.y;
+                    float split=(1-smoothstep(.0005,width,edgeDistance))*(1-smoothstep(span*.56,span,rad));
+                    float r=rad*(1+.12*sin(angle*5)+.042*sin(angle*17));
+                    float web=abs(frac(r*13+flaw.y*.7)-.5);
+                    float ring=(1-smoothstep(.006,.039,web))*(1-smoothstep(.08,.42*strength+.09,r));
+                    float edge=rad-(.096+.012*sin(9*a)+.007*cos(17*a))*strength;
+                    if(strength>.62) clip(edge);
+                    float rim=1-smoothstep(.001,.014,abs(edge));
+                    fracture=saturate(max(split,.72*ring)+rim+.32*(1-smoothstep(.02,.17,rad)));
+                    glass=lerp(glass,half3(.7,.85,.99),fracture);
+                }
                 return half4(lerp(glass,mist,_Mist),lerp(saturate(.046+.44*f+n.z*.84+fracture),1,_Mist));
             }
             ENDHLSL

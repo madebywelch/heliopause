@@ -3,24 +3,44 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // Shipyard keeps the ship in a fixed frame. Weather translates the whole site
-    // vertically, so a hit in site coordinates stays valid throughout the flight.
+    // Gear kinematics run in the cabin frame. The terrain moves under the ship.
     public sealed class LandingGear : MonoBehaviour
     {
         const float AnkleHeight = .235f;
+        const float LoadedStop = -.18f;
         const float PreloadTravel = .16f;
         const float UnloadedTravel = .21f;
+        const float TreadRadius = .585f;
         [SerializeField] Transform landscape;
 
-        GameObject stairs;
+        // Ship coordinates, also used by the flight sweep and damage system.
+        public static readonly Vector3[] Feet = {
+            new(-2.26f,-1.096f,4.08f), new(2.26f,-1.096f,4.08f),
+            new(-2.26f,-1.096f,-5.95f), new(2.26f,-1.096f,-5.95f)
+        };
+
+        Expedition game;
+        MeshCollider[] ground;
+        Quaternion bindRotation;
         Leg[] legs;
-        bool deployed;
-        float lastAltitude;
+        float folded;
+        bool settled, wasProbing;
+        Vector3 lastPosition;
+        Quaternion lastRotation;
+
+        public Transform[] Parts(int i)
+        {
+            var leg = legs[i];
+            return new[] { leg.upper, leg.piston, leg.brace, leg.rod, leg.foot };
+        }
+
+        public void Refresh() => settled = false;
 
         sealed class Leg
         {
             public Transform upper, piston, brace, rod, foot;
-            public Vector3 mount, hinge, ankle, contact, normal;
+            public Collider solid;
+            public Vector3 mount, hinge, ankle;
             public float travel, velocity;
 
             public void Deploy(bool active)
@@ -31,10 +51,37 @@ namespace Heliopause
                 rod.gameObject.SetActive(active);
                 foot.gameObject.SetActive(active);
             }
+
+            public void Compress(float limit, float dt)
+            {
+                // The shoe cannot move through the ground. Keep contact during the
+                // hull's rebound, then let the unloaded strut extend under damping.
+                limit = Mathf.Clamp(limit, LoadedStop, UnloadedTravel);
+                if (dt == 0 || limit <= PreloadTravel || travel >= limit)
+                {
+                    travel = limit;
+                    velocity = 0;
+                    return;
+                }
+
+                // Exact critical spring step for a constant free length, in metres.
+                const float rate = 31;
+                float extension = UnloadedTravel - travel;
+                float delta = (rate * extension - velocity) * dt;
+                float decay = Mathf.Exp(-rate * dt);
+                travel = UnloadedTravel - (extension + delta) * decay;
+                velocity = (velocity + rate * delta) * decay;
+                if (travel >= limit - .00001f)
+                {
+                    travel = limit;
+                    velocity = 0;
+                }
+            }
         }
 
         void Awake()
         {
+            game = FindAnyObjectByType<Expedition>();
             if (landscape) Initialize(landscape);
         }
 
@@ -42,21 +89,24 @@ namespace Heliopause
         {
             if (!site) throw new ArgumentNullException(nameof(site));
             landscape = site;
-            stairs = Part("Gear").gameObject;
-            Physics.SyncTransforms();
-            var terrain = site.GetComponentsInChildren<MeshCollider>();
-            legs = new[]
+            ground = site.GetComponentsInChildren<MeshCollider>(true);
+            if (ground.Length == 0)
+                throw new InvalidOperationException("Landing site is missing its ground meshes.");
+            bindRotation = Part("Gear").localRotation;
+            legs = new[] { Bind("GearFL",0), Bind("GearFR",1), Bind("GearRL",2), Bind("GearRR",3) };
+            if (game && transform.parent)
             {
-                Bind("GearFL", -1, 1, terrain), Bind("GearFR", 1, 1, terrain),
-                Bind("GearRL", -1, -1, terrain), Bind("GearRR", 1, -1, terrain)
-            };
-            deployed = stairs.activeSelf;
-            lastAltitude = landscape.position.y;
-            foreach (var leg in legs)
-            {
-                leg.Deploy(deployed);
-                Pose(leg, 0);
+                foreach (var c in transform.parent.GetComponentsInChildren<BoxCollider>(true))
+                {
+                    if (c.name != "Landing leg") continue;
+                    var center = transform.InverseTransformPoint(c.transform.TransformPoint(c.center));
+                    foreach (var leg in legs)
+                        if ((center - leg.ankle).sqrMagnitude < 1) leg.solid = c;
+                }
             }
+            settled = false;
+            Physics.SyncTransforms();
+            foreach (var leg in legs) Pose(leg, 0, 0, site.gameObject.activeInHierarchy);
 #if UNITY_EDITOR
             if (!Application.isPlaying)
                 foreach (var part in GetComponentsInChildren<Transform>(true))
@@ -72,92 +122,114 @@ namespace Heliopause
             return part;
         }
 
-        Leg Bind(string prefix, int side, int end, MeshCollider[] terrain)
+        Leg Bind(string prefix, int i)
         {
-            // Hull.fbx is turned 180 degrees around Y. Its pieces share the hull origin.
-            float z = end > 0 ? -4.08f : 5.95f;
-            var leg = new Leg
+            // Hull.fbx is turned 180 degrees around Y. All parts share its origin.
+            var foot = Feet[i];
+            var ankle = new Vector3(-foot.x, foot.y+AnkleHeight, -foot.z);
+            float side = Mathf.Sign(ankle.x), end = Mathf.Sign(ankle.z);
+            return new Leg
             {
                 upper = Part(prefix+"Upper"), piston = Part(prefix+"Piston"),
                 brace = Part(prefix+"Brace"), rod = Part(prefix+"Rod"), foot = Part(prefix+"Foot"),
-                mount = new(-2.146f*side, -.124f, z+.94f*end),
-                hinge = new(-1.677f*side, -.539f, z+1.57f*end),
-                ankle = new(-2.26f*side, -.861f, z)
+                mount = new(2.146f*side, -.124f, ankle.z-.94f*end),
+                hinge = new(1.677f*side, -.539f, ankle.z-1.57f*end),
+                ankle = ankle
             };
-            var ray = new Ray(transform.TransformPoint(leg.ankle)+Vector3.up, Vector3.down);
-            float nearest = 3;
-            foreach (var collider in terrain)
-            {
-                if (!collider.Raycast(ray, out var hit, nearest)) continue;
-                nearest = hit.distance;
-                leg.contact = landscape.InverseTransformPoint(hit.point);
-                leg.normal = transform.InverseTransformDirection(hit.normal);
-            }
-            if (leg.normal.y <= 0)
-                throw new InvalidOperationException($"No terrain below {prefix}. Check the landing site colliders.");
-            return leg;
         }
 
         void LateUpdate()
         {
-            if (legs == null || Time.deltaTime <= 0) return;
-            if (deployed != stairs.activeSelf)
+            if (legs == null || !game || Time.deltaTime <= 0) return;
+            float goal = game.GearDown ? 0 : 1;
+            bool moving = folded != goal;
+            folded = Mathf.MoveTowards(folded, goal, Time.deltaTime * .72f);
+            float fold = Mathf.SmoothStep(0, 1, folded);
+            bool probe = folded == 0 && !game.WaterSite && landscape.gameObject.activeInHierarchy &&
+                         game.Local.Clearance < 3;
+            // Weather moves the site after the physics step, including the rebound
+            // after flight has stopped. Sample the current pose before drawing.
+            bool moved = probe && (!lastPosition.Equals(landscape.position) || !lastRotation.Equals(landscape.rotation));
+            bool pose = !settled || moving || probe != wasProbing || moved;
+            if (moved || (probe && !wasProbing))
             {
-                deployed = stairs.activeSelf;
-                foreach (var leg in legs) leg.Deploy(deployed);
+                Physics.SyncTransforms();
+                lastPosition = landscape.position;
+                lastRotation = landscape.rotation;
             }
-            if (!deployed) return;
-            float altitude = landscape.position.y;
-            if (altitude == lastAltitude)
+            wasProbing = probe;
+            settled = folded == goal;
+            for (int i = 0; i < legs.Length; i++)
             {
-                bool settled = true;
-                foreach (var leg in legs) settled &= leg.velocity == 0;
-                if (settled) return;
+                var leg = legs[i];
+                bool intact = game.damage.LegIntact(i);
+                bool changed = leg.foot.gameObject.activeSelf != intact;
+                if (changed) leg.Deploy(intact);
+                bool solid = intact && folded < .1f;
+                if (leg.solid && leg.solid.enabled != solid) leg.solid.enabled = solid;
+                if (!intact || (!changed && !pose)) continue;
+                Pose(leg, Time.deltaTime, fold, probe);
+                if (leg.velocity != 0) settled = false;
             }
-            lastAltitude = altitude;
-            foreach (var leg in legs) Pose(leg, Time.deltaTime);
         }
 
-        void Pose(Leg leg, float dt)
+        float Height(Vector3 point)
         {
-            var surface = transform.InverseTransformPoint(landscape.TransformPoint(leg.contact));
-            var planted = surface + leg.normal*AnkleHeight;
-            float limit = leg.ankle.y - planted.y;
-            // A preloaded spring extends on liftoff. Ground contact is a hard
-            // constraint, so the shoe stays planted through the hull's rebound.
-            if (dt == 0 || limit <= PreloadTravel)
+            var ray = new Ray(transform.TransformPoint(point) + Vector3.up * 1.25f, Vector3.down);
+            float nearest = 3;
+            float height = float.NegativeInfinity;
+            foreach (var mesh in ground)
             {
-                leg.travel = Mathf.Min(limit, UnloadedTravel);
-                leg.velocity = 0;
+                if (!mesh || !mesh.enabled || !mesh.gameObject.activeInHierarchy) continue;
+                if (!mesh.Raycast(ray, out var hit, nearest)) continue;
+                nearest = hit.distance;
+                height = transform.InverseTransformPoint(hit.point).y;
             }
-            else
-            {
-                leg.travel = Mathf.SmoothDamp(leg.travel, UnloadedTravel, ref leg.velocity, .065f, Mathf.Infinity, dt);
-                if (leg.travel >= limit || UnloadedTravel - leg.travel < .00001f)
-                {
-                    leg.travel = Mathf.Min(limit, UnloadedTravel);
-                    leg.velocity = 0;
-                }
-            }
-            float gap = limit - leg.travel;
-            var normal = Vector3.Slerp(leg.normal, Vector3.up, Mathf.SmoothStep(0, 1, gap/.22f));
-            var ankle = leg.ankle - Vector3.up * leg.travel;
-            ankle.x += normal.x * AnkleHeight;
-            ankle.z += normal.z * AnkleHeight;
+            return height;
+        }
 
+        float GroundLimit(Vector3 ankle, out Vector3 normal)
+        {
+            // Sample the contact ring as well as its centre so a shoe straddling
+            // two ledges rests on the high edge. Limit articulation to ten degrees.
+            Vector3 x = Vector3.right*TreadRadius, z = Vector3.forward*TreadRadius;
+            float center = Height(ankle);
+            float left = Height(ankle-x), right = Height(ankle+x);
+            float back = Height(ankle-z), front = Height(ankle+z);
+            float dx = float.IsFinite(left) && float.IsFinite(right) ? left-right : 0;
+            float dz = float.IsFinite(back) && float.IsFinite(front) ? back-front : 0;
+            var slope = Vector3.ClampMagnitude(new Vector3(dx, 0, dz)/(2*TreadRadius), Mathf.Tan(10*Mathf.Deg2Rad));
+            normal = (Vector3.up+slope).normalized;
+            float edgeX = Mathf.Max(left-slope.x*TreadRadius, right+slope.x*TreadRadius);
+            float edgeZ = Mathf.Max(back-slope.z*TreadRadius, front+slope.z*TreadRadius);
+            float support = Mathf.Max(center, Mathf.Max(edgeX, edgeZ));
+            return ankle.y - support - AnkleHeight/normal.y;
+        }
+
+        void Pose(Leg leg, float dt, float fold, bool probe)
+        {
+            var normal = Vector3.up;
+            float limit = probe ? GroundLimit(leg.ankle, out normal) : float.PositiveInfinity;
+            // Start the swing from full extension, independent of the last ground
+            // normal. This is the path exercised in hull.py --check-clearance.
+            leg.Compress(limit, fold > 0 ? 0 : dt);
+            var ankle = leg.ankle + new Vector3(0, 1.132f*fold-leg.travel, .104f*Mathf.Sign(leg.ankle.z)*fold);
             var strut = Quaternion.FromToRotation(leg.ankle-leg.mount, ankle-leg.mount);
             var brace = Quaternion.FromToRotation(leg.ankle-leg.hinge, ankle-leg.hinge);
+            var shoe = fold > 0
+                ? Quaternion.AngleAxis(90*fold*Mathf.Sign(leg.ankle.x), Vector3.forward)
+                : Quaternion.FromToRotation(Vector3.up,
+                    Vector3.Slerp(normal, Vector3.up, Mathf.SmoothStep(0, 1, (limit-leg.travel)/.22f)));
             Pivot(leg.upper, leg.mount, leg.mount, strut);
             Pivot(leg.piston, leg.ankle, ankle, strut);
             Pivot(leg.brace, leg.hinge, leg.hinge, brace);
             Pivot(leg.rod, leg.ankle, ankle, brace);
-            Pivot(leg.foot, leg.ankle, ankle, Quaternion.FromToRotation(Vector3.up, normal));
+            Pivot(leg.foot, leg.ankle, ankle, shoe);
         }
 
         void Pivot(Transform mesh, Vector3 from, Vector3 to, Quaternion turn)
         {
-            // Retain the FBX axis conversion while rotating about the actual pin.
-            mesh.SetLocalPositionAndRotation(to - turn*from, turn * stairs.transform.localRotation);
+            mesh.SetLocalPositionAndRotation(to - turn*from, turn * bindRotation);
         }
     }
 }

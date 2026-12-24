@@ -15,6 +15,13 @@ namespace Heliopause
         [MenuItem("Heliopause/Validate vessel")]
         public static void Validate()
         {
+            var battery=new PowerSupply();
+            battery.Tick(3600,.04f,false,0,0);
+            Check(battery.Percent>99.99f && battery.Percent<100,"Light load was lost or excessive");
+            battery.Tick(900,0,true,1,0);
+            Check(Mathf.Abs(battery.Percent-50)<.01f,"Full thrust drain is incorrect");
+            battery.Tick(3600,0,true,1,0);
+            Check(!battery.Live && battery.Draw==0 && battery.Percent==0,"Empty supply kept delivering power");
             var path=new Orbit();
             double speed=path.Speed;
             Check(!path.Burn(-1000) && !path.Burn(1000) && !path.Burn(double.NaN),"Unsafe burn accepted");
@@ -28,7 +35,7 @@ namespace Heliopause
             var a=new Squall();
             var b=new Squall();
             for (var i=0;i<600;i++) { a.Tick(1f/60,.19f); b.Tick(1f/60,.19f); }
-            Check(a.Wind==b.Wind && a.Offset==b.Offset && a.Offset.x<0,"Wind and drift diverged");
+            Check(a.Wind==b.Wind && a.Drift==b.Drift && a.Drift.x<0,"Wind and drift diverged");
             a.Tick(.25f,1);
             Check(a.Wind==Vector3.zero,"Wind reached orbit");
 
@@ -39,7 +46,7 @@ namespace Heliopause
                 Check(travel.x==0 && travel.y==0 && travel.z<=previous,"Hatch left its pocket");
                 previous=travel.z;
             }
-            Check(Mathf.Approximately(previous,-1.29f),"Incorrect hatch travel");
+            Check(Mathf.Approximately(previous,-1.146f),"Incorrect hatch travel");
 
             var e=Object.FindAnyObjectByType<Expedition>();
             Check(e && e.systems && e.avionics && e.joinery && e.weather && e.damage,"Missing vessel systems");
@@ -47,7 +54,12 @@ namespace Heliopause
             Check(!GameObject.Find("Thermostat") && !e.joinery.GetComponentInChildren<TextMesh>(),"Legacy wall controls or text present");
             Check(new SerializedObject(e.joinery).FindProperty("leaves").arraySize==49,"Missing movable cabin panels");
             Check(new SerializedObject(e.avionics).FindProperty("typeface").objectReferenceValue,"Missing instrument font");
-            Check(!ShaderUtil.ShaderHasError(Shader.Find("Heliopause/Instrument")),"Instrument shader failed");
+            foreach (var guid in AssetDatabase.FindAssets("t:Shader",new[]{"Assets/Heliopause"}))
+            {
+                var file=AssetDatabase.GUIDToAssetPath(guid);
+                var shader=AssetDatabase.LoadAssetAtPath<Shader>(file);
+                Check(shader && !ShaderUtil.ShaderHasError(shader),"Shader failed to import at "+file);
+            }
             if (!Application.isPlaying)
                 Check(Mathf.Approximately(e.systems.Fahrenheit,66.2f),"Unexpected initial cabin temperature");
             var deck=GameObject.Find("Tide pools").GetComponent<MeshCollider>();
@@ -68,13 +80,13 @@ namespace Heliopause
                 "Instrument lighting blocks the helm seat");
             Vector3 eye=e.eyes.transform.position;
             var screen=e.avionics.transform.Find("MFD 2");
-            string Hit(Transform face,float x,float y,bool click) =>
-                e.avionics.PointAt(eye,(face.TransformPoint(x,y,0)-eye).normalized,click);
+            string Hit(Transform face,float x,float y,bool click,bool held=false) =>
+                e.avionics.PointAt(eye,(face.TransformPoint(x,y,0)-eye).normalized,click,held);
             string[] names={"Cabin","Galley","Reading","Chart","Heater","Ventilation","Deck","Washroom","Porch","Landing"};
             for(int i=0;i<names.Length;i++)
             {
                 string circuit=names[i];
-                float x=i<5?-.115f:.115f, y=.038f-i%5*.039f;
+                float x=i<5?-.115f:.115f, y=.010f-i%5*.032f;
                 bool before=e.systems.IsOn(circuit);
                 Check(Hit(screen,x,y,false)==circuit,"Wrong target on "+circuit);
                 try
@@ -94,11 +106,48 @@ namespace Heliopause
                 for(int j=0;j<6;j++)
                 {
                     string action=Hit(rail,(j-2.5f)*.064f,0,false);
-                    Check(action!=null && seen.Add(action),"Unbound or duplicated key on rail "+i);
+                    bool enabled=(i*6+j) switch
+                    {
+                        0=>!e.InOrbit && !e.Afloat,
+                        1=>e.EngineOn && !e.InOrbit,
+                        2=>e.EngineOn && e.Local.Guidance<=0,
+                        3=>e.EngineOn && e.InOrbit,
+                        4=>e.InOrbit,
+                        7=>e.EngineOn && e.Throttle>0,
+                        8=>e.EngineOn && e.Throttle<1,
+                        _=>true
+                    };
+                    Check(enabled ? action!=null && seen.Add(action) : action==null,"Invalid key on rail "+i+", position "+j);
                 }
             }
+            var throttle=e.avionics.transform.Find("MFD 1");
+            bool engine=e.EngineOn;
+            float previous=e.Throttle;
+            try
+            {
+                if(!engine)
+                {
+                    Check(Hit(throttle,-.121f,.081f,true,true)==null,"Throttle accepted input before ignition");
+                    e.HelmAction("Engine");
+                }
+                float[] positions={.21f,.343f,.49f};
+                foreach(float target in positions)
+                {
+                    float angle=(target*2-1)*132*Mathf.Deg2Rad;
+                    Hit(throttle,-.121f+.087f*Mathf.Sin(angle),-.006f+.087f*Mathf.Cos(angle),target==positions[0],true);
+                    Check(Mathf.Abs(e.Throttle-target)<.001f,"Throttle failed to follow pointer");
+                }
+                Hit(throttle,-.121f,.081f,false);
+                Check(Mathf.Abs(e.Throttle-.49f)<.001f,"Throttle moved after release");
+            }
+            finally
+            {
+                Hit(throttle,-.121f,.081f,false);
+                e.SetThrottle(previous);
+                if(e.EngineOn!=engine) e.HelmAction("Engine");
+            }
             e.systems.Toggle("Instruments");
-            try { Check(Hit(screen,-.115f,.038f,false)==null,"Unpowered display accepted input"); }
+            try { Check(Hit(screen,-.115f,.010f,false)==null,"Unpowered display accepted input"); }
             finally { e.systems.Toggle("Instruments"); }
         }
     }

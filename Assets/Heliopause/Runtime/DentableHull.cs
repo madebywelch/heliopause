@@ -12,7 +12,7 @@ namespace Heliopause
         Mesh original, damaged;
         Panel panel;
 
-        public void Dent(Vector3 worldPoint, Vector3 inwardNormal, float severity)
+        public void Dent(Vector3 worldPoint, Vector3 inwardNormal, float severity, bool rupture=false)
         {
             if (!Application.isPlaying || !float.IsFinite(severity) || severity <= 0 ||
                 !float.IsFinite(worldPoint.sqrMagnitude) || !float.IsFinite(inwardNormal.sqrMagnitude) ||
@@ -32,7 +32,7 @@ namespace Heliopause
 
             var hit = skin.transform.InverseTransformPoint(worldPoint);
             var inward = skin.transform.InverseTransformDirection(inwardNormal).normalized;
-            if (!panel.Strike(hit, inward, Mathf.Clamp01(severity))) return;
+            if (!panel.Strike(hit, inward, Mathf.Clamp01(severity),rupture)) return;
 
             if (!damaged)
             {
@@ -90,13 +90,13 @@ namespace Heliopause
                 }
             }
 
-            public bool Strike(Vector3 hit, Vector3 inward, float severity)
+            public bool Strike(Vector3 hit, Vector3 inward, float severity,bool rupture)
             {
                 center = hit;
                 direction = inward;
-                radius = (.31f + .90f * severity) * units;
-                depth = (.022f + .21f * severity) * units;
-                float spacing = Mathf.Max(.07f * units, radius / 7);
+                radius = (.36f + 1.02f * severity) * units;
+                depth = (.024f + .32f * severity) * units;
+                float spacing = Mathf.Max(.038f * units, radius / 14);
                 edgeSquared = spacing * spacing;
                 midpoints.Clear();
                 for (int i = 0; i < indices.Length; i++)
@@ -132,7 +132,7 @@ namespace Heliopause
                     var tangent = Vector3.ProjectOnPlane(t, normal).normalized;
                     tangents[i] = new Vector4(tangent.x, tangent.y, tangent.z, t.w);
                 }
-                if (moved && alloy >= 0) ExposeMetal();
+                if (moved && alloy >= 0) ExposeMetal(rupture);
                 return moved;
             }
 
@@ -159,9 +159,13 @@ namespace Heliopause
                 if (weight <= 0) return Vector3.zero;
                 float bowl = 1 - Mathf.SmoothStep(0, 1, r / .79f);
                 float lip = Mathf.Max(0, 1 - Mathf.Abs(r - .79f) / .21f);
-                float amount = depth * weight * (bowl - .095f * lip * lip);
+                // Fold paint at the compression ring and keep the impact cavity continuous.
+                var local = offset / units;
+                float ridge = Mathf.Abs(Mathf.Sin(local.x*14+local.y*8-local.z*9));
+                float crease = ridge * ridge * Mathf.Sin(local.y*21-local.x*6+local.z*11);
+                float amount = depth * weight * (bowl*(1+.19f*crease) - .145f*lip*lip);
                 var sum = previous + direction * amount;
-                return Vector3.ClampMagnitude(sum, .235f * units * weight) - previous;
+                return Vector3.ClampMagnitude(sum, .36f * units * weight) - previous;
             }
 
             // Most large panels are just two triangles. Bisect their longest edge
@@ -205,7 +209,7 @@ namespace Heliopause
                 return m;
             }
 
-            void ExposeMetal()
+            void ExposeMetal(bool rupture)
             {
                 for (int i = 0; i < indices.Length; i++)
                 {
@@ -215,11 +219,11 @@ namespace Heliopause
                     {
                         int a = tris[j], b = tris[j + 1], c = tris[j + 2];
                         var scar = (rest[a] + rest[b] + rest[c]) / 3 - center;
-                        if (scar.sqrMagnitude > .058f * radius * radius ||
-                            (rest[a] - vertices[a]).sqrMagnitude < depth * depth * .1f) continue;
+                        if (scar.sqrMagnitude > .115f * radius * radius ||
+                            (rest[a] - vertices[a]).sqrMagnitude < depth * depth * .055f) continue;
                         for (int k = 0; k < 3; k++)
                         {
-                            indices[alloy].Add(tris[j + k]);
+                            if(!rupture || scar.sqrMagnitude>.023f*radius*radius) indices[alloy].Add(tris[j + k]);
                             tris[j + k] = tris[tris.Count - 3 + k];
                         }
                         tris.RemoveRange(tris.Count - 3, 3);

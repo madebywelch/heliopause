@@ -5,41 +5,142 @@ namespace Heliopause
     public sealed class HullDamage : MonoBehaviour
     {
         public DentableHull skin;
-        public AudioSource impact;
+        public AudioSource impact,vent;
         public float Integrity { get; private set; } = 100;
-        public bool CanSeal => Integrity>0 && Fault.Length==0;
+        public float Pressure { get; private set; } = 101.3f;
+        public bool CanSeal => Integrity>0 && leak==0;
         public string Fault { get; private set; } = "";
-        float gasket, glazing;
-
-        public void Strike(Vector3 point, Vector3 normal, float speed)
+        public bool DishIntact { get; private set; } = true;
+        public int LegsIntact { get; private set; } = 4;
+        readonly bool[] broken=new bool[4];
+        public bool LegIntact(int i) => !broken[i];
+        float gasket, glazing, leak;
+        LandingGear gear;
+        Transform dish;
+        void Awake()
         {
-            if (!float.IsFinite(speed) || speed<2 || Integrity<=0) return;
-            float force = Mathf.Clamp01((speed*speed-4)/96);
-            Integrity=Mathf.Max(0,Integrity-45*force);
-            impact.PlayOneShot(impact.clip,.28f+.68f*force);
-            skin.Dent(point,normal,force);
+            dish=skin.transform.Find("Dish");
+            gear=skin.GetComponent<LandingGear>();
+        }
+
+        public void AirCycle(float dt,bool ventilate,bool open,float altitude)
+        {
+            float ambient=94*Mathf.Exp(-Mathf.Max(0,altitude)/7700);
+            float pump=ventilate && !open && Pressure<101.3f ? 4.2f : 0;
+            float loss=(open?70:leak)*Mathf.Sqrt(Mathf.Max(.01f,Pressure/101.3f));
+            // Contaminated exterior air cannot replenish breathable pressure.
+            Pressure=Mathf.Clamp(Pressure+(pump-loss)*dt,0,101.3f);
+            if(open) Pressure=Mathf.MoveTowards(Pressure,ambient,90*dt);
+            if(leak>0) vent.volume=Mathf.Sqrt(Pressure/101.3f)*Mathf.Clamp01(leak*.09f);
+        }
+
+        public void Contact(Vector3 point,Vector3 normal,float speed,int section)
+        {
+            if(!float.IsFinite(speed) || speed<2 || Integrity<=0) return;
+            if(section==1 && speed>5) BreakDish(normal);
+            if(section>=2 && speed>6) BreakLeg(section-2,normal);
+            Strike(point,normal,section==0?speed:speed*.58f);
+        }
+        void BreakDish(Vector3 normal)
+        {
+            if(!DishIntact) return;
+            DishIntact=false;
+            if(!dish) return;
+            Shed(new[]{dish},new(0,3.54f,-2.73f),normal);
+            dish.gameObject.SetActive(false);
+        }
+        void BreakLeg(int i,Vector3 normal)
+        {
+            if(broken[i]) return;
+            broken[i]=true;
+            LegsIntact--;
+            var parts=gear.Parts(i);
+            Shed(parts,LandingGear.Feet[i]+Vector3.up*.25f,normal);
+            foreach(var part in parts) part.gameObject.SetActive(false);
+        }
+
+        void Shed(Transform[] parts,Vector3 center,Vector3 impulse)
+        {
+            var wreck=new GameObject("Sheared "+parts[0].name);
+            wreck.transform.position=center;
+            foreach(var part in parts)
+            {
+                var copy=Instantiate(part,part.position,part.rotation,wreck.transform);
+                copy.localScale=part.lossyScale;
+            }
+            var collider=wreck.AddComponent<BoxCollider>();
+            collider.size=parts.Length==1 ? new(1.3f,.83f,.9f) : new(.95f,.72f,1.2f);
+            var body=wreck.AddComponent<Rigidbody>();
+            body.mass=43;
+            body.linearVelocity=impulse*2.4f+Vector3.right*Mathf.Sign(center.x)*3.5f;
+            body.angularVelocity=new(2.4f,-1,3);
+            foreach(var c in GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(c,collider);
+            Destroy(wreck,12);
+        }
+
+        public void Touchdown(float speed,Vector3 normal,bool gearDown,bool water)
+        {
+            if(water) speed*=.58f;
+            else if(!gearDown || LegsIntact<3) speed+=5;
+            if(speed<=3) return;
+            int first=0;
+            for(int i=1;i<4;i++)
+                if(Vector3.Dot(normal,LandingGear.Feet[i])<Vector3.Dot(normal,LandingGear.Feet[first])) first=i;
+            if(!water && gearDown && speed>8)
+            {
+                BreakLeg(first,normal);
+                if(speed>12) BreakLeg(first^1,normal);
+            }
+            var point=normal.y<0?new Vector3(0,2.74f,-2.73f):LandingGear.Feet[first]*.72f;
+            if(normal.y<0 && speed>4) BreakDish(normal);
+            Strike(point,normal,speed*.86f);
+        }
+
+        public void Strike(Vector3 point,Vector3 normal,float speed)
+        {
+            if(!float.IsFinite(speed) || speed<2 || Integrity<=0) return;
+            float energy=(speed*speed-4)/96;
+            float force=Mathf.Clamp01(energy);
+            Integrity=Mathf.Max(0,Integrity-45*Mathf.Min(2.3f,force+Mathf.Max(0,energy-1)*.35f));
+            impact.PlayOneShot(impact.clip,.25f+.69f*force);
+            skin.Dent(point,normal,force,energy>=1.12f);
+            vent.transform.position=point;
             bool front=point.z>4.55f && point.y>.46f;
-            bool side=point.x>1.4f && point.z> -2.27f && point.z<.65f;
-            if (point.x>1.4f && Mathf.Abs(point.z+3.32f)<.94f)
+            bool side=point.x>1.4f && point.z> -2.27f && point.z<.65f && point.y>.57f;
+            if(point.x>1.4f && Mathf.Abs(point.z+3.32f)<.94f)
             {
                 gasket+=force;
-                if (gasket>.48f) Fault="Hatch gasket ruptured";
+                if(gasket>.48f) Breach("Hatch gasket ruptured",7);
             }
-            if (front || side)
+            else if(front || side)
             {
                 glazing+=force*(front && point.z>6.4f?.7f:1);
-                if (glazing>.45f) Fault=front ? "Windscreen seal failed" : "Observation seal failed";
-                Shader.SetGlobalVector("_Fracture",new Vector4(point.x,point.y,point.z,Mathf.Clamp01(glazing)));
+                if(glazing>.45f) Breach(front?"Windscreen seal failed":"Observation seal failed",9+glazing*3);
+                Shader.SetGlobalVector("_Fracture",new Vector4(point.x,point.y,point.z,Mathf.Min(1.5f,glazing)));
             }
-            if (Integrity<=0) Fault="Pressure hull lost";
+            else if(energy>=1.12f) Breach("Hull punctured",17);
+            if(speed>=14.5f) BreakDish(normal);
+            if(Integrity<=0) Fault="Pressure hull lost";
+        }
+        void Breach(string fault,float loss)
+        {
+            Fault=fault;
+            if(!vent.isPlaying) vent.Play();
+            leak=Mathf.Min(55,leak+loss);
         }
 
         public void Service()
         {
+            vent.Stop();
             skin.RestoreHull();
             Integrity=100;
             Fault="";
-            gasket=glazing=0;
+            gasket=glazing=leak=0;
+            DishIntact=true;
+            if(dish) dish.gameObject.SetActive(true);
+            LegsIntact=4;
+            System.Array.Clear(broken,0,4);
+            gear.Refresh();
             Shader.SetGlobalVector("_Fracture",Vector4.zero);
         }
 
