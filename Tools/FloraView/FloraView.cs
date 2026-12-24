@@ -19,11 +19,15 @@ namespace Heliopause
         float speed=7, bearing=90, rain;
         bool hidden, paused;
         float copiedUntil;
-        string nameplate, habitat, traits, dimensions;
+        string nameplate, habitat, traits, dimensions, forage;
         readonly string[] speciesNames=new string[5];
         readonly string[] varieties=new string[3];
         const float Side=328;
-        bool Vessel => species==5;
+        internal const int ShipSlot=5, FaunaSlot=6;
+        bool Vessel => species==ShipSlot;
+        bool Animal => species==FaunaSlot;
+        static readonly string[] Motions=Enum.GetNames(typeof(FaunaPose));
+        int motion;
         float Scale => Mathf.Min(Screen.height/800f,Screen.width/1120f);
         float Sidebar => hidden?0:Side*Scale;
         static readonly Color Background=new(.007f,.014f,.021f);
@@ -67,7 +71,7 @@ namespace Heliopause
             species=s;
             variant=v;
             population=s<4?p:0;
-            if(!Vessel) plant=s;
+            if(!Vessel && !Animal) plant=s;
             for(int i=0;i<4;i++) speciesNames[i]=FloraLineage.For(w,i,0).SpeciesName;
             speciesNames[4]=w==0?"Rain Cup":"Amber Bell";
             if(Vessel)
@@ -75,6 +79,13 @@ namespace Heliopause
                 nameplate="Survey ship";
                 habitat="Exterior";
                 traits="Landing gear down  /  Hatch sealed";
+            }
+            else if(Animal)
+            {
+                nameplate=w==0?"Reedhart":"Sailback";
+                forage=speciesNames[Forage.Favorite(w)];
+                habitat=w==0?"Vesper lowlands":"Ochre stone flats";
+                traits=w==0?"Six-legged grazer   /   Swept ear fans":"Four-legged runner   /   Dorsal sail";
             }
             else if(s==4)
             {
@@ -108,8 +119,15 @@ namespace Heliopause
                 if(k.hKey.wasPressedThisFrame) hidden=!hidden;
                 if(k.spaceKey.wasPressedThisFrame) paused=!paused;
                 if(k.rKey.wasPressedThisFrame) ResetView();
-                if(k.tabKey.wasPressedThisFrame) Select(world,Vessel?plant:5,variant,population);
-                if(!Vessel)
+                if(k.tabKey.wasPressedThisFrame)
+                    Select(world,Vessel?FaunaSlot:Animal?plant:ShipSlot,variant,population);
+                if(Animal)
+                {
+                    if(k.wKey.wasPressedThisFrame) Select(1-world,species,variant,0);
+                    if(k.rightArrowKey.wasPressedThisFrame) SetMotion((motion+1)%Motions.Length);
+                    if(k.leftArrowKey.wasPressedThisFrame) SetMotion((motion+Motions.Length-1)%Motions.Length);
+                }
+                else if(!Vessel)
                 {
                     int step=(k.downArrowKey.wasPressedThisFrame?1:0)-(k.upArrowKey.wasPressedThisFrame?1:0);
                     int next=(k.rightArrowKey.wasPressedThisFrame?1:0)-(k.leftArrowKey.wasPressedThisFrame?1:0);
@@ -121,7 +139,7 @@ namespace Heliopause
             float dt=Mathf.Min(.05f,Time.unscaledDeltaTime);
             var wind=Quaternion.Euler(0,bearing,0)*Vector3.forward*speed;
             stage.Frame(yaw,pitch,zoom,rise,new Rect(0,0,1-Sidebar/Screen.width,1));
-            stage.Tick(dt,wind,rain,!paused);
+            stage.Tick(dt,wind,rain,!paused,(FaunaPose)motion);
             showers.Ground=stage.Ground;
             showers.Ship=Vessel;
             showers.Tick(dt,stage.Center,stage.Span,wind,rain,!paused);
@@ -213,10 +231,17 @@ namespace Heliopause
             Fill(x+extent-3,y+26,6,15,White);
         }
 
+        void SetMotion(int index)
+        {
+            motion=index;
+            paused=false;
+            copiedUntil=0;
+        }
+
         void CopyView()
         {
             string item=Vessel?nameplate:$"{(world==0?"Vesper":"Ochre")} / {nameplate} / "+
-                (species==4?varieties[variant]:$"Population {(population==0?"A":"B")}");
+                (Animal?Motions[motion]:species==4?varieties[variant]:$"Population {(population==0?"A":"B")}");
             GUIUtility.systemCopyBuffer=FormattableString.Invariant(
                 $"Heliopause {Instruments.BuildNumber} / {item} / wind {speed:0.0} m/s toward {bearing:0} deg / rain {rain:P0} / orbit {yaw:0}, elevation {pitch:0}, zoom {zoom:0.00}, rise {rise:0.00}");
             copiedUntil=Time.unscaledTime+1.6f;
@@ -229,12 +254,27 @@ namespace Heliopause
             Fill(0,0,1,height,Edge);
             Label(x,18,w,"H E L I O P A U S E",15,White);
             Label(x,18,w,"Build "+Instruments.BuildNumber,13,Dim,TextAnchor.MiddleRight);
-            if(Button(x,56,138,"Flora",!Vessel) && Vessel) Select(world,plant,variant,0);
-            if(Button(x+142,56,138,"Ship",Vessel) && !Vessel) Select(world,5,variant,0);
+            if(Button(x,56,90,"Flora",!Vessel && !Animal) && (Vessel || Animal)) Select(world,plant,variant,0);
+            if(Button(x+95,56,90,"Ship",Vessel) && !Vessel) Select(world,ShipSlot,variant,0);
+            if(Button(x+190,56,90,"Fauna",Animal) && !Animal) Select(world,FaunaSlot,variant,0);
             if(!Vessel)
             {
                 if(Button(x,111,138,"Vesper",world==0) && world!=0) Select(0,species,variant,population);
                 if(Button(x+142,111,138,"Ochre",world==1) && world!=1) Select(1,species,variant,population);
+            }
+            if(Animal)
+            {
+                Label(x,165,w,"BEHAVIOR",12,Cyan);
+                for(int i=0;i<Motions.Length;i++)
+                    if(Button(x+i%2*142,194+i/2*41,138,Motions[i],motion==i)) SetMotion(i);
+                Label(x,278,w,"Left and right arrows change behavior.",14,Dim);
+                Label(x,320,w,"FAVORITE PLANT",12,Cyan);
+                if(Button(x,349,w,"View "+forage,false))
+                    Select(world,Forage.Favorite(world),0,0);
+                Label(x,397,w,"Press W to switch worlds.",14,Dim);
+            }
+            else if(!Vessel)
+            {
                 for(int i=0;i<5;i++)
                     if(Button(x,159+i*34,w,speciesNames[i],i==species,true) && species!=i) Select(world,i,variant,0);
                 Label(x,344,w,species==4?"COLONY":"VARIETY",12,Cyan);
@@ -252,7 +292,7 @@ namespace Heliopause
                 Label(x,162,w,traits,15,White);
                 Label(x,206,w,"Drag to orbit. Scroll to inspect the hull.",14,Dim);
             }
-            float top=Vessel?266:475;
+            float top=Vessel?266:Animal?444:475;
             Fill(x,top,w,1,Edge);
             Label(x,top+14,w,"WEATHER",12,Cyan);
             Meter(top+48,"Wind speed",$"{speed:0.0} m/s",ref speed,25);

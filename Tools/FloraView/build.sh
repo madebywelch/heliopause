@@ -40,10 +40,12 @@ mkdir -p "$project"
 if [[ -z "$(ls -A "$project")" ]]; then touch "$project/.flora-build"; fi
 [[ -f "$project/.flora-build" && ! -e "$project/Temp/UnityLockfile" ]] || fail "Choose an empty or idle viewer cache."
 
-# Resources would otherwise pack the flight soundtrack and spare ship LODs
-# even though the viewer only uses its serialized materials and model.
+# Exclude the flight soundtrack and spare ship LODs. The studio shares
+# only the live fauna renderer's resource shader and instanced material.
 for dir in Assets Packages ProjectSettings; do
-    rsync -a --delete --exclude='Resources/' --exclude='Resources.meta' \
+    rsync -a --delete --include='/Heliopause/Shore/Resources.meta' --include='/Heliopause/Shore/Resources/' \
+        --include='/Heliopause/Shore/Resources/Fauna.shader*' --include='/Heliopause/Shore/Resources/FaunaSkin.mat*' \
+        --exclude='/Heliopause/Shore/Resources/*' --exclude='Resources/' --exclude='Resources.meta' \
         --exclude='FloraView*.meta' --exclude='BuildFloraView.cs.meta' \
         "$root/$dir/" "$project/$dir/"
 done

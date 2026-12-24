@@ -72,12 +72,29 @@ namespace Heliopause
                 CheckSelection(w,s,v,p);
                 plants++;
             }
-            Select(0,5,0,0);
+            Select(0,ShipSlot,0,0);
             yield return null;
-            CheckSelection(0,5,0,0);
-            Debug.Log($"FLORA CHECK surveyed {plants} plants and the ship");
+            CheckSelection(0,ShipSlot,0,0);
+            for (int w=0;w<2;w++)
+            {
+                Select(w,FaunaSlot,0,0);
+                int favorite=Forage.Favorite(w);
+                if(favorite<0 || favorite>=4 || string.IsNullOrEmpty(forage))
+                    throw new InvalidOperationException($"Invalid forage for {w}");
+                for(int m=0;m<Motions.Length;m++)
+                {
+                    SetMotion(m);
+                    yield return null;
+                    CheckSelection(w,FaunaSlot,0,0);
+                    if(motion!=m || paused) throw new InvalidOperationException($"Pose {m} unavailable");
+                }
+                Select(w,favorite,0,0);
+                yield return null;
+                CheckSelection(w,favorite,0,0);
+            }
+            Debug.Log($"FLORA CHECK surveyed {plants} plants, the ship and two animals in {Motions.Length} poses with favorite plants");
 
-            // All seven stills include the native Player composition. In
+            // All stills include the native Player composition. In
             // particular, rendering the stage camera alone would skip IMGUI.
             var shots=new[]
             {
@@ -85,7 +102,12 @@ namespace Heliopause
                 ("amber-cushion",1,2,2,1),
                 ("crown-spire",1,0,0,1),
                 ("vesper-fungi",0,4,2,0),
-                ("ship",0,5,0,0),
+                ("ship",0,ShipSlot,0,0),
+                ("reedhart",0,FaunaSlot,0,0),
+                ("reedhart-watch",0,FaunaSlot,0,0),
+                ("reedhart-graze",0,FaunaSlot,0,0),
+                ("sailback",1,FaunaSlot,0,0),
+                ("sailback-graze",1,FaunaSlot,0,0),
                 ("storm",0,0,2,0),
                 ("hidden",0,0,2,0)
             };
@@ -97,6 +119,13 @@ namespace Heliopause
                 {
                     paused=false;
                     Select(w,s,v,p);
+                    if (Animal)
+                    {
+                        SetMotion((int)(name=="reedhart-watch" ? FaunaPose.Watch : name.EndsWith("-graze",StringComparison.Ordinal) ?
+                            FaunaPose.Graze : w==0 ? FaunaPose.Walk : FaunaPose.Flee));
+                        float settle=Time.unscaledTime+.5f;
+                        while(Time.unscaledTime<settle) yield return null;
+                    }
                     if (name=="storm")
                     {
                         speed=22;

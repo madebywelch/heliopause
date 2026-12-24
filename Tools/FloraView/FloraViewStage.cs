@@ -5,6 +5,8 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
+    internal enum FaunaPose { Graze, Watch, Walk, Flee }
+
     // The scene contains only the serialized ship. Build the rest at physical
     // scale so the game's flex, runoff, lighting and rain stay in metres.
     internal sealed class FloraViewStage
@@ -22,7 +24,13 @@ namespace Heliopause
         readonly FloraWind response = new();
         Vector3 pivot, drift;
         float radius, baseRadius, elapsed;
-        bool tree;
+        bool tree, animal;
+        readonly MaterialPropertyBlock browse = new();
+        readonly Vector4[] muzzle = new Vector4[3];
+        readonly Renderer leavesRenderer;
+        FaunaModels animals;
+        FaunaContact subject;
+        float Facing => Ship ? -126 : animal ? -104 : 0;
 
         public Camera Camera { get; }
         public bool Ship { get; private set; }
@@ -94,6 +102,7 @@ namespace Heliopause
             backdrop.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
             backdrop.transform.SetParent(Camera.transform,false);
 
+            leavesRenderer = plant.GetComponent<Renderer>();
             CloudVolume.Bind();
             Shader.SetGlobalVector("_FloraUp",Vector3.up);
             Shader.SetGlobalVector("_FloraEast",Vector3.right);
@@ -127,10 +136,13 @@ namespace Heliopause
             Shader.SetGlobalFloat("_WorldVariant",world);
             if (growth) Object.Destroy(growth);
             plant.sharedMesh = growth = null;
-            Ship = species == 5;
+            plant.transform.localPosition = Vector3.zero;
+            leavesRenderer.SetPropertyBlock(null);
+            Ship = species == FloraView.ShipSlot;
+            animal = species == FloraView.FaunaSlot;
             tree = species == 0;
             vessel.SetActive(Ship);
-            plant.gameObject.SetActive(!Ship);
+            plant.gameObject.SetActive(!Ship && !animal);
             Triangles = 0;
             if (Ship)
             {
@@ -150,28 +162,48 @@ namespace Heliopause
             }
             else
             {
-                growth = species == 4 ? FloraFungi.Build(world,variant,0)
-                    : FloraGeometry.Build(FloraLineage.For(world,species,variant,population),0);
-                plant.sharedMesh = growth;
-                Triangles = (int)growth.GetIndexCount(0)/3;
-                // Mesh bounds include the full storm envelope and buried roots.
-                // Measure the rest pose above the soil for the scale readout.
-                var points = growth.vertices;
-                var bounds = new Bounds(Vector3.zero,Vector3.zero);
-                foreach (var p in points) bounds.Encapsulate(p);
+                Bounds bounds;
+                if (animal)
+                {
+                    animals ??= new FaunaModels();
+                    subject = new FaunaContact {
+                        Id = (uint)(world+1), Species = world, Scale = 1,
+                        Normal = Vector3.up, Forward = Vector3.forward
+                    };
+                    Triangles = (int)animals.MeshFor(world,true).GetIndexCount(0)/3;
+                    // Use the same food and deformation as the feeding simulation.
+                    growth = FloraGeometry.Build(FloraLineage.For(world,Forage.Favorite(world),0),0);
+                    plant.sharedMesh = growth;
+                    plant.transform.localPosition = Vector3.forward*Forage.Reach(world);
+                    muzzle[0] = new Vector4(0,0,0,1);
+                    muzzle[2] = new Vector4(0,1,0,world);
+                    bounds = animals.RestBounds(world);
+                    radius = new Vector2(bounds.extents.x,bounds.extents.z).magnitude;
+                }
+                else
+                {
+                    growth = species == 4 ? FloraFungi.Build(world,variant,0)
+                        : FloraGeometry.Build(FloraLineage.For(world,species,variant,population),0);
+                    plant.sharedMesh = growth;
+                    Triangles = (int)growth.GetIndexCount(0)/3;
+                    // Plant bounds include the full storm envelope and buried roots.
+                    var points = growth.vertices;
+                    bounds = new Bounds(Vector3.zero,Vector3.zero);
+                    foreach (var p in points) bounds.Encapsulate(p);
+                    radius = 0;
+                    foreach (var p in points)
+                        radius = Max(radius,new Vector2(p.x-bounds.center.x,p.z-bounds.center.z).sqrMagnitude);
+                    radius = Sqrt(radius);
+                }
                 Ground = 0;
                 Height = bounds.max.y;
                 pivot = new Vector3(bounds.center.x,Height*.5f,bounds.center.z);
-                radius = 0;
-                foreach (var p in points)
-                    radius = Max(radius,new Vector2(p.x-pivot.x,p.z-pivot.z).sqrMagnitude);
-                radius = Sqrt(radius);
             }
 
             baseRadius = Ship ? radius*.85f : Max(Height*.29f,radius*1.06f);
             plinth.transform.position = new Vector3(pivot.x,Ground,pivot.z);
             plinth.transform.localScale = Vector3.one*baseRadius;
-            var facing = Quaternion.Euler(0,Ship ? -126 : 0,0);
+            var facing = Quaternion.Euler(0,Facing,0);
             key.transform.rotation = facing*Quaternion.LookRotation(Ship
                 ? new Vector3(-.53f,-.99f,.95f) : new Vector3(.77f,-.93f,.59f));
             float size = Max(Height,2*radius);
@@ -185,7 +217,7 @@ namespace Heliopause
             Camera.rect = viewport;
             float aspect = Camera.pixelWidth/(float)Max(1,Camera.pixelHeight);
             Camera.aspect = aspect;
-            var look = Quaternion.Euler(pitch,yaw+(Ship ? -126 : 0),0);
+            var look = Quaternion.Euler(pitch,yaw+Facing,0);
             // Bound the orbit by a cylinder. Its projected span is independent
             // of yaw, so a slow turn never pulses the camera's focal length.
             float r = Max(radius,baseRadius);
@@ -212,12 +244,36 @@ namespace Heliopause
             backdrop.transform.localScale = new Vector3(aspect,1,1)*(Span*.91f);
         }
 
-        public void Tick(float dt, Vector3 wind, float rain, bool animate)
+        public void Tick(float dt, Vector3 wind, float rain, bool animate, FaunaPose motion)
         {
             if (animate)
             {
                 elapsed += dt;
                 drift += wind*dt;
+            }
+            if (animal)
+            {
+                if (animate)
+                {
+                    float speed = motion==FaunaPose.Flee ? 4.2f : motion==FaunaPose.Walk ? 1.15f : 0;
+                    subject.Graze = MoveTowards(subject.Graze,motion==FaunaPose.Graze ? 1 : 0,dt*3);
+                    subject.Alarm = MoveTowards(subject.Alarm,motion==FaunaPose.Flee ? 1 : 0,dt*4);
+                    subject.Vigilance = MoveTowards(subject.Vigilance,motion==FaunaPose.Watch ? 1 : 0,dt*3);
+                    subject.Attention = subject.Vigilance*Sin(elapsed*1.1f)*.8f;
+                    subject.Speed = MoveTowards(subject.Speed,speed,dt*10);
+                    subject.Phase = (subject.Phase + dt*subject.Speed*2*PI/subject.Stride)%(2*PI);
+                }
+                bool grazing = motion==FaunaPose.Graze;
+                if (plant.gameObject.activeSelf!=grazing) plant.gameObject.SetActive(grazing);
+                if (grazing)
+                {
+                    muzzle[1] = new Vector4(0,0,1,subject.Graze);
+                    browse.SetVector("_PlantCoverage",new Vector4(1,1,0,0));
+                    browse.SetVectorArray("_PlantGrazers",muzzle);
+                    leavesRenderer.SetPropertyBlock(browse);
+                }
+                animals.Draw(subject,true,elapsed);
+                animals.Flush();
             }
             response.Apply(elapsed,wind,drift,rain,Quaternion.identity);
             Shader.SetGlobalVector("_AirMass",new Vector4(Squall.Aerosol(0),Squall.Aerosol(1),elapsed,1));
@@ -308,6 +364,7 @@ namespace Heliopause
         {
             if (vessel) vessel.SetActive(false);
             // Scene unload can remove the mesh filters before the viewer.
+            animals?.Dispose();
             Object.Destroy(growth);
             Object.Destroy(platform);
             Object.Destroy(horizon);
