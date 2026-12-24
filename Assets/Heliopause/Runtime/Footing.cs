@@ -14,7 +14,7 @@ namespace Heliopause
         readonly Vector3 rest, helmetBind;
         readonly Quaternion helmetRotation;
         readonly Limb left, right;
-        readonly AudioSource boots;
+        readonly Footfalls boots;
         readonly float stepOffset;
         readonly Vector3 standingCenter;
         const float CrouchDrop = .56f, RampReach = 1.65f;
@@ -28,6 +28,7 @@ namespace Heliopause
         public bool Grounded { get; private set; }
         public float VerticalSpeed { get; private set; }
         public int Contacts { get; private set; }
+        public AudioClip LastFootfall { get; private set; }
         public int Jumps { get; private set; }
 
         public Vector3 Toe(bool leftFoot) => suit ? (leftFoot ? left : right).Forward : body.forward;
@@ -86,11 +87,7 @@ namespace Heliopause
                 right = new Limb(suit, torso, 1);
             }
 
-            // Pitch and stopping a contact must never affect the engine starter.
-            boots = body.gameObject.AddComponent<AudioSource>();
-            boots.playOnAwake = false;
-            if (game.boot) game.boot.LoadAudioData();
-            if (game.gravel) game.gravel.LoadAudioData();
+            boots = new Footfalls(game);
         }
 
         public void Reset()
@@ -100,7 +97,8 @@ namespace Heliopause
             VerticalSpeed = gait = stride = airborne = compression = airTime = 0;
             direction = Vector3.zero;
             phase = .5f;
-            boots.Stop();
+            LastFootfall = null;
+            boots.Reset();
             motor.stepOffset = stepOffset;
             if (suit) Pose(0, 0);
         }
@@ -271,11 +269,7 @@ namespace Heliopause
             float distance = Mathf.Min(travel.magnitude, step.magnitude);
             float actual = distance / dt;
             compression *= Mathf.Exp(-14 * dt);
-            if (!Grounded)
-            {
-                airTime += dt;
-                if (boots.isPlaying) boots.Stop();
-            }
+            if (!Grounded) airTime += dt;
             else
             {
                 Climbing = false;
@@ -322,32 +316,19 @@ namespace Heliopause
             {
                 bool leftFoot = phase < 1;
                 var leg = leftFoot ? left : right;
-                Vector3 sole = suit ? leg.Sole : body.position;
-                Contact(impact,sole);
-                if (outside && suit) Footprints.Stamp(game,sole,leg.Forward,leftFoot);
+                // The stance solver already found the triangle under this boot.
+                // A suitless player still has a supported controller at the feet.
+                RaycastHit floor;
+                if (suit) floor = leg.Floor;
+                else Physics.Raycast(body.position + up*.2f, -up, out floor, .4f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                Contacts++;
+                LastFootfall = boots.Play(floor, leftFoot, impact * (1 - .48f * stance));
+                if (outside && suit) Footprints.Stamp(game,leg.Sole,leg.Forward,leftFoot);
             }
             if (control) game.eyes.transform.localPosition = new Vector3(sway * .42f,
                 1.62f - (StandingHeight - motor.height) + .006f * (1 - 2 * wave * wave) * weight
                 - .023f * compression, .11f + stance * .065f);
-        }
-
-        void Contact(float volume, Vector3 sole)
-        {
-            Contacts++;
-            bool leftFoot = phase < 1;
-            bool support = Physics.Raycast(sole + body.up * .2f, -body.up,
-                out var hit, .65f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            if (support && hit.collider.name is "Berth" or "Berth pillow") return;
-            bool stone = game.Outside && support && !hit.transform.IsChildOf(game.weather.transform);
-            var clip = stone ? game.gravel : game.boot;
-            if (!clip) return;
-            boots.clip = clip;
-            // Deck.wav and Shingle.wav have different amounts of leading silence.
-            boots.timeSamples = (int)(clip.frequency * (stone ? .06f : .04f));
-            boots.pitch = (leftFoot ? .965f : 1.015f) + .025f * Mathf.Sin(Contacts * 2.37f);
-            boots.panStereo = leftFoot ? -.12f : .12f;
-            boots.volume = volume * (stone ? 1 : .74f) * game.Settings.cues * (1 - .48f * stance);
-            boots.Play();
         }
 
         bool CanStepOntoShore(Vector3 step)
@@ -406,6 +387,7 @@ namespace Heliopause
             readonly float side;
             Vector3 foot;
             Quaternion boot;
+            public RaycastHit Floor { get; private set; }
             public Vector3 Knee => knee.position;
             public Vector3 Forward => ankle.forward;
             public Vector3 Sole => ankle.position-ankle.up*.171f;
@@ -491,10 +473,12 @@ namespace Heliopause
                 ClearBoot(body,axis * .176f);
 
                 var normal = Vector3.up;
+                Floor = default;
                 if (grounded && Physics.Raycast(body.TransformPoint(foot) + body.up*.25f, -body.up,
                     out var floor, .48f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                     && Vector3.Dot(floor.normal,body.up) > .72f)
                 {
+                    Floor = floor;
                     foot.y += Mathf.Clamp(.25f-floor.distance,-.12f,.13f);
                     normal = body.InverseTransformDirection(floor.normal);
                 }
