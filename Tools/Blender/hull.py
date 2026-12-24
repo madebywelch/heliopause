@@ -1544,6 +1544,13 @@ def chine(s):
     stencil("S E R V I C E", (2.153 * s, 2.153, 1.336), Y * s, Z, 0.059, "Iron")
 
 
+def inset_stern(sections):
+    # Leave the dark end cap exposed. A flush insert shares its depth
+    # across the aft face, even after beveling the edges.
+    y, *profile = sections[-1]
+    return [*sections[:-1], (y + 0.016, *profile)]
+
+
 def crown(s):
     # Compound shoulders sweep aft, separated by a sunken spine which
     # carries a flush sensor face and replaceable cooler cassettes.
@@ -1596,7 +1603,7 @@ def crown(s):
                 )
                 for u in (1, 0.72, 0.38, 0)
             ]
-            for r in stations[7:]
+            for r in inset_stern(stations[7:])
         ],
         bevel=0.008,
     )
@@ -1657,7 +1664,7 @@ def radiator(s):
 
     # The leading section has only 5.3 mm of rise at its bottom corner.
     blade("Dark", sections, 0, 1, 1, 0.003)
-    blade("Ivory", sections[1:], 0.187, 0.877, 1.242, 0.007)
+    blade("Ivory", inset_stern(sections[1:]), 0.187, 0.877, 1.242, 0.007)
     blade("Iron", sections[2:-1], 0.801, 1.015, 0.691, 0.007)
     for i in range(10):
         f = 0.07 + 0.086 * i
