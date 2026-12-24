@@ -3,6 +3,14 @@ const $ = id => document.getElementById(id);
 const catalog = window.REVIEW;
 const items = catalog.filter(i => !i.archived);
 const byId = new Map(catalog.map(i => [i.id, i]));
+// The filmstrip stays at species level. Each relative has its own deep
+// link, pin coordinates and replies, even if two share a common ancestor.
+for (const species of items) {
+  for (const relative of species.relatives || []) {
+    byId.set(relative.id, {...species, ...relative, parent:species.id});
+  }
+}
+const parentOf = view => byId.get(view.parent) || view;
 const groups = [...new Set(items.map(i => i.group))];
 const labels = {keep:"Keep", change:"Refine", drop:"Cut", "":"Note"};
 const hosted = location.protocol !== "file:";
@@ -141,7 +149,7 @@ async function sync() {
   finally { saving = false; state(); }
 }
 function save(id, text, point = {}) {
-  const item = {id, title:active.name, team:active.team, status:"", text, x:null, y:null, time:null, ...point};
+  const item = {id, title:active.parent ? active.name + " · " + active.population : active.name, team:active.team, status:"", text, x:null, y:null, time:null, ...point};
   apply(item);
   if (hosted) pending.set(id,item);
   remember();
@@ -157,7 +165,7 @@ function indicators() {
   }
 }
 function newMenu() {
-  $("snippets").replaceChildren(...Object.entries(tips[active.id] || {}).map(([key,text]) => {
+  $("snippets").replaceChildren(...Object.entries(tips[parentOf(active).id] || {}).map(([key,text]) => {
     const id = active.id + "--tip--" + key;
     const b = button(text, () => {
       const undo = !!notes[id];
@@ -227,7 +235,9 @@ function figure(view, primary, enlarged) {
   if (other) {
     const top = create("div");
     top.className = "pair";
-    if (primary || enlarged || view.group === "Lighting") top.textContent = (primary ? "A · " : "B · ") + view.name;
+    if (active.parent && other.parent === active.parent)
+      top.textContent = (primary ? "A · " : "B · ") + view.population;
+    else if (primary || enlarged || view.group === "Lighting") top.textContent = (primary ? "A · " : "B · ") + view.name;
     else {
       const select = create("select");
       select.setAttribute("aria-label","Compare with");
@@ -292,17 +302,42 @@ function stage(enlarged = false) {
   container.classList.toggle("plans",active.group === "Layout");
   updateDraft();
 }
+function lineage(view) {
+  const parent = parentOf(view);
+  const rail = $("family");
+  rail.hidden = !parent.relatives;
+  rail.replaceChildren();
+  if (!parent.relatives) return;
+  for (const option of [parent,...parent.relatives.filter(v=>!v.sibling)]) {
+    const b = button(option === parent ? "Family" : option.short,()=>{
+      other = null;
+      select(byId.get(option.id));
+    });
+    b.title = option.name;
+    b.setAttribute("aria-pressed",view.id === option.id || !!view.sibling && view.pair === option.id);
+    rail.append(b);
+  }
+  if (view.parent) {
+    const partner = byId.get(view.pair);
+    const sibling = button("Swap sibling",()=>{ other=null; select(partner); });
+    sibling.title = "View the other population of this variety";
+    rail.append(sibling);
+  }
+}
 function select(view, annotation = null) {
   $("note").blur();
   preview = annotation;
-  if (other === view) other = active;
+  if (other?.parent) other = null;
+  else if (other === view) other = active;
   active = view;
   showFeedback(false);
   if (location.hash !== "#" + active.id) location.replace("#" + active.id);
   $("category").value = active.group;
   $("passes").hidden = active.group !== "Lighting";
-  $("caption").textContent = captions[active.id] || active.caption || active.description;
+  lineage(view);
+  $("caption").textContent = active.line || captions[active.id] || active.caption || active.description;
   $("compare").hidden = !byId.has(active.pair);
+  $("compare").textContent = active.parent ? "Compare siblings" : "Compare";
   $("learn").textContent = active.group === "Flora" ? "Terms" : "Details";
   const row = list();
   $("groups").replaceChildren(...groups.map(g => {
@@ -314,14 +349,14 @@ function select(view, annotation = null) {
   $("title").textContent = $("termTitle").textContent = active.name;
   $("title").title = active.name;
   $("source").textContent = active.source;
-  $("detail").textContent = captions[active.id] || active.caption || active.description;
+  $("detail").textContent = active.line || captions[active.id] || active.caption || active.description;
   $("terms").replaceChildren(...active.terms.flatMap(([key, value]) => [create("dt",key),create("dd",value)]));
   $("strip").replaceChildren(...row.map(i => {
     const b = button("", () => { other = null; select(i); }), img = create("img");
     img.src = i.thumb;
     img.alt = "";
     b.title = i.name;
-    b.setAttribute("aria-current",i === view);
+    b.setAttribute("aria-current",i === parentOf(view));
     b.append(img,create("span",i.short || i.name));
     return b;
   }));
@@ -339,7 +374,8 @@ function group(name) {
 function step(dir) {
   const row = list();
   if (!row.length) return;
-  select(row[(row.indexOf(active)+dir+row.length)%row.length]);
+  if (active.parent) other = null;
+  select(row[(row.indexOf(parentOf(active))+dir+row.length)%row.length]);
 }
 function line(n) {
   const where = n.x != null ? " · " + Math.round(100*n.x) + "% across, " + Math.round(100*n.y) + "% down" :

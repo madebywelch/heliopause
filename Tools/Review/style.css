@@ -138,3 +138,12 @@ dd,#instructions {color:var(--soft);margin:3px 0 12px}
 .plans .pair {text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 #strip img {width:100%;aspect-ratio:2;object-fit:cover;display:block;border-radius:4px}
 #passes {white-space:nowrap;color:var(--accent)}
+#family {display:flex;align-items:center;gap:6px;overflow-x:auto;margin:0 0 8px;flex:none}
+#family button {font-size:13px;min-height:30px;padding:4px 10px;white-space:nowrap}
+#family button:not([aria-pressed]) {margin-left:auto;color:var(--accent);background:transparent;border-color:transparent}
+@media(max-width:580px){
+  #family {gap:4px;flex-wrap:wrap}
+  #family button {font-size:12px;padding:3px 7px}
+  #toolbar .actions {gap:4px}
+  #toolbar .actions button {font-size:12px}
+}

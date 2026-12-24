@@ -47,3 +47,13 @@ A question has a stable ID, a team, a short question and one or more options. Pu
 Use `close stern --revision N` with the current revision to withdraw an item while retaining its answer. Republishing with `--revision N` replaces it and clears the prior answer. A stale revision is rejected so an old browser tab cannot overwrite a newer decision.
 
 Run `python3 -B -m unittest discover -s Tools/Review` to exercise persistence, live notifications, concurrent votes, uploads, media seeking and error handling in temporary directories.
+
+## Flora families
+
+Use the paired [Unity capture commands](../Tests/Flora/README.md) to record the portraits and canopy footage. Run the following against the exported gallery. It checks the lineages, replaces media atomically and updates the catalog last. Existing feedback stays keyed to the same species, variety and population.
+
+```sh
+python3 -B Tools/Review/lineages.py /tmp/heliopause-flora "$HOME/Heliosphere/gallery" --trees /tmp/heliopause-canopies
+```
+
+Open [Tidewillow](http://127.0.0.1:18765/gallery.html#tidewillow), choose a named variety and use **Compare siblings** to see both populations side by side. [Ribbon Sedge](http://127.0.0.1:18765/gallery.html#grass) shows the old wind response on the left and the new one on the right. Use **Feedback** to mark a detail or tap a suggestion.
