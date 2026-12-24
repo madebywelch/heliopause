@@ -60,7 +60,7 @@ namespace Heliopause
                 m.SetColor("_BaseColor",tint);
                 if (glow>0)
                 {
-                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeIndirectEmission;
+                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeDirectEmission;
                     m.EnableKeyword("_EMISSION");
                     m.SetColor("_EmissionColor",tint.linear*glow);
                 }
@@ -132,12 +132,13 @@ namespace Heliopause
         {
             Block("Pressure deck",new(0,-.2f,-.3f),new(3.53f,.4f,8.6f));
             Block("Stern",new(0,.68f,-6.2f),new(3.9f,3.15f,4.06f));
-            Block("Bow",new(0,.68f,4.55f),new(3.75f,3.15f,3.1f));
+            Block("Bow",new(0,.68f,4.775f),new(3.75f,3.15f,2.65f));
+            Block("Console",new(0,.55f,3.225f),new(3.75f,1.1f,.45f));
             Block("Radome",new(0,.68f,6.52f),new(2.74f,2.57f,.85f));
             Block("Port",new(-1.8f,1,-.35f),new(.38f,3,8.4f));
             Block("Starboard",new(1.81f,1,.57f),new(.37f,3,6.66f));
             Block("Aft jamb",new(1.81f,1,-4.18f),new(.37f,3,.60f));
-            game.seal = Block("Hatch interlock",new(2.19f,1,-3.32f),new(1.38f,2.1f,1.12f));
+            game.seal = Block("Hatch interlock",new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f));
             Block("Threshold",new(1.9f,-.08f,-3.32f),new(.72f,.16f,1.14f));
             Block("Steps",new(3.215f,-.61f,-3.32f),new(2.45f,.16f,1.13f)).transform.localRotation=
                 Quaternion.Euler(0,0,-27.646f);
@@ -148,7 +149,11 @@ namespace Heliopause
                     Block("Landing leg",new(2.26f*side,-.4f,z),new(.83f,1.5f,1.03f));
                 Block("Instruments",new(1.26f*side,.55f,2.49f),new(.86f,1.1f,1.46f));
             }
-            Block("Wet room",new(-1.12f,1,-3.37f),new(1.1f,2.1f,2.22f));
+            Block("Wet room partition",new(-.61f,1.1f,-2.61f),new(.12f,2.2f,.58f));
+            Block("Shower jamb",new(-.61f,1.1f,-4.19f),new(.12f,2.2f,.32f));
+            Block("Shower wall",new(-1.13f,1.10f,-2.284f),new(1.04f,2.2f,.082f));
+            Block("Toilet",new(-1.28f,.27f,-3.907f),new(.50f,.54f,.47f));
+            Block("Riser",new(-1.555f,1.04f,-2.71f),new(.14f,2,.33f));
             Block("Galley",new(-1.25f,.46f,-.28f),new(.86f,.93f,3.84f));
             Block("Berth",new(1.17f,.32f,.54f),new(.96f,.64f,2.17f));
             Block("Chart desk",new(1.20f,.39f,-1.24f),new(.84f,.78f,1.23f));
@@ -344,6 +349,8 @@ namespace Heliopause
             var hull=Model("Hull",ship);
             var cabin=Model("Cabin",ship);
             var player=At("Surveyor",null,new(.13f,.035f,-3.49f));
+            // Near the shoulder the controller can be the first hit along a use ray.
+            player.gameObject.layer=LayerMask.NameToLayer("Ignore Raycast");
             var cc=player.gameObject.AddComponent<CharacterController>();
             cc.center=Vector3.up*.89f;
             cc.radius=.285f;
@@ -400,9 +407,11 @@ namespace Heliopause
             w.exhaust=ship.gameObject.AddComponent<EngineWash>();
             w.exhaust.Initialize(hull,w.shower);
             e.systems=ship.gameObject.AddComponent<CabinSystems>();
-            e.systems.Initialize(e,Paint["Trim"],Paint["Phosphor"],Paint["Rubber"],Paint["Steel"]);
+            e.systems.Initialize(e,Paint["Steel"]);
             e.avionics=cabin.gameObject.AddComponent<Avionics>();
-            e.avionics.Initialize(e);
+            e.avionics.Initialize(e,Surface("Instrument","Heliopause/Instrument"));
+            e.joinery=cabin.gameObject.AddComponent<Joinery>();
+            e.joinery.Initialize(e);
             Collision(e);
             EditorSceneManager.SaveScene(scene,ScenePath);
             AssetDatabase.SaveAssets();

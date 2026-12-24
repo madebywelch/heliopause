@@ -66,15 +66,15 @@ public sealed class OpenOcean : MonoBehaviour
         float pitch = Mathf.Atan((stern - bow) / (2 * HalfLength)) * Mathf.Rad2Deg;
         float roll = Mathf.Atan((starboard - port) / (2 * HalfBeam)) * Mathf.Rad2Deg;
         float contact = Mathf.SmoothStep(1, 0, height / 1.5f);
-        var target = new Vector3(Mathf.Clamp(pitch * .7f, -4, 4), rise,
-            Mathf.Clamp(roll * .46f, -6, 6)) * contact;
+        var target = new Vector3(Mathf.Clamp(pitch * .45f, -2.4f, 2.4f), rise,
+            Mathf.Clamp(roll * .27f, -3.4f, 3.4f)) * contact;
 
         // A damped spring gives the heavy hull inertia as buoyancy takes over from thrust.
         // Bound the integration step to keep the response stable across frame stalls.
         for (float left = Mathf.Min(dt, .25f); left > 0; left -= 1f / 90)
         {
             float step = Mathf.Min(left, 1f / 90);
-            velocity += ((target - motion) * 24 - velocity * 7.3f) * step;
+            velocity += ((target - motion) * 24 - velocity * 8.8f) * step;
             motion += velocity * step;
         }
 

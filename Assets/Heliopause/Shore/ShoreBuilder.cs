@@ -361,6 +361,11 @@ public static class ShoreBuilder
             var bounds = mesh.bounds;
             bounds.Expand(new Vector3(0, 4, 0));
             mesh.bounds = bounds;
+            using (var asset = new SerializedObject(mesh))
+            {
+                asset.FindProperty("m_PreBakeTriangleCollisionMesh").boolValue = solid;
+                asset.ApplyModifiedPropertiesWithoutUndo();
+            }
             EditorUtility.SetDirty(mesh);
             AssetDatabase.SaveAssetIfDirty(mesh);
 

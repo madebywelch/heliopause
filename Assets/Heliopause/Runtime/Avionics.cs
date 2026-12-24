@@ -1,409 +1,268 @@
-using System;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace Heliopause
 {
     public sealed class Avionics : MonoBehaviour
     {
-        static readonly Color32 Green = new(166,255,189,255);
-        static readonly Color32 Amber = new(255,184,86,255);
-        const float PlotRadius = .094f;
-        const float RadarRange = 25;
-
-        [Serializable]
-        sealed class Dial
-        {
-            public Transform pointer;
-            public TextMesh title, reading, unit;
-
-            public void Set(string name, string value, string units, float bearing)
-            {
-                Write(title,name);
-                Write(reading,value);
-                Write(unit,units);
-                pointer.localRotation = Quaternion.Euler(0,0,-bearing);
-            }
-        }
-
         [SerializeField] Expedition game;
-        [SerializeField] Dial port, center, starboard, berth;
-        [SerializeField] TextMesh plotMode, plotValue, plotUnit, air, hull, hatch;
-        [SerializeField] Transform target, walker, terrain;
-        float nextSample;
-
-        // Rows run left to right, then top to bottom within each side bank.
-        static readonly string[] Commands =
-        {
-            "Cabin","Reading","Galley","Deck","Heater","Ventilation","Landing","Porch",
-            "Ocean","Hover","Instruments","Orbit","Warp","Decrease","Engine","Increase"
-        };
-        static readonly string[] ScreenNames =
-        {
-            "Change port readout","Change navigation scale","Change primary readout",
-            "Change systems page","Change starboard readout"
-        };
-
-        [SerializeField] Transform[] keys, indicators, screens;
-        [SerializeField] GameObject displays, scaleMarks;
-        readonly bool[] alternate = new bool[5];
-        bool Powered => !game.systems || game.systems.IsOn("Instruments");
-
-        // Test the control faces in their own planes. Only the helm calls this
-        // method, so keys don't need gameplay colliders in the narrow cockpit.
-        public string PointAt(Vector3 origin, Vector3 direction, bool activate)
-        {
-            if (keys == null || direction.sqrMagnitude < .0001f) return null;
-            direction.Normalize();
-            int selected = -1;
-            float nearest = 2.4f;
-            for (int i=0; i<keys.Length+screens.Length; ++i)
-            {
-                int screen = i-keys.Length;
-                bool round = screen>=0 && screen%2==0;
-                var t = screen>=0 ? screens[screen] : keys[i];
-                float forward = Vector3.Dot(direction,t.forward);
-                if (forward < .01f) continue;
-                float distance = Vector3.Dot(t.position-origin,t.forward)/forward;
-                if (distance<=0 || distance>=nearest) continue;
-                Vector3 p = t.InverseTransformPoint(origin+direction*distance);
-                if (round)
-                {
-                    if (p.sqrMagnitude > .126f*.126f) continue;
-                }
-                else
-                {
-                    float halfWidth = screen>=0 ? .185f : i<8 ? .082f : i<13 ? .172f : .151f;
-                    float halfHeight = screen>=0 ? .127f : .058f;
-                    if (Mathf.Abs(p.x)>halfWidth || Mathf.Abs(p.y)>halfHeight) continue;
-                }
-                nearest = distance;
-                selected = i;
-            }
-            if (selected<0) return null;
-            int page = selected-keys.Length;
-            if (page>=0 && Powered)
-            {
-                if (activate)
-                {
-                    alternate[page] = !alternate[page];
-                    Sample();
-                }
-                if (page==1 && game.InOrbit) return "Change orbit readout";
-                if (page==1 && game.Afloat) return "Select pitch or roll";
-                if (page==1 && game.InTransit) return "Select drift or bank";
-                return ScreenNames[page];
-            }
-            string action = page>=0 ? "Instruments" : Commands[selected];
-            if (selected>=8 && selected<keys.Length && selected!=10)
-            {
-                if (activate)
-                {
-                    game.HelmAction(action);
-                    Sample();
-                }
-                return action switch
-                {
-                    "Orbit" => game.InOrbit ? "Return to shore" : "Launch to orbit",
-                    "Ocean" => game.InOrbit ? "Descend over ocean" : "Ocean transfer",
-                    "Hover" => game.Hovering ? "Set down" : "Engage hover",
-                    "Engine" => game.EngineOn ? "Shut down engine" : "Start engine",
-                    "Increase" => "Increase throttle",
-                    "Decrease" => "Reduce throttle",
-                    _ => "Toggle orbital time warp"
-                };
-            }
-            if (activate)
-            {
-                game.systems.Toggle(action);
-                Sample();
-            }
-            return (game.systems.IsOn(action) ? "Switch off " : "Switch on ")+action;
-        }
-
-        bool ControlLit(int index) => Commands[index] switch
-        {
-            "Ocean" => game.Afloat,
-            "Hover" => game.Hovering,
-            "Orbit" => game.InOrbit,
-            "Warp" => game.Warp>1,
-            "Engine" => game.EngineOn,
-            "Increase" => game.EngineOn && game.Throttle<1,
-            "Decrease" => game.EngineOn && game.Throttle>0,
-            _ => game.systems && game.systems.IsOn(Commands[index])
-        };
+        [SerializeField] Font typeface;
+        [SerializeField] Material graphics;
+        readonly Panel[] screens=new Panel[3], keys=new Panel[3];
+        Panel nook;
+        Material ink;
+        float next;
+        int focus=-1;
+        bool wide;
+        readonly Vector3[] returns=new Vector3[96];
+        int echoes;
+        const string Glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-+°:%/ >";
+        static readonly Color Cyan=new(.23f,.88f,.93f);
+        static readonly Color White=new(.81f,.93f,.98f);
+        static readonly Color Muted=new(.29f,.47f,.55f);
+        static readonly Color Grid=new(.035f,.107f,.143f);
+        static readonly Color Gold=new(1,.50f,.15f);
+        static readonly string[] Labels={"ZOOM","HOV","ORB","SEA","TIME","INST","IGN","-10","+10","LAND","MAP","EXT","CAB","TASK","READ","HEAT","FAN","DECK"};
+        static readonly string[] Action={"Zoom","Hover","Orbit","Ocean","Warp","Instruments","Engine","Decrease","Increase","Landing","Chart","Porch","Cabin","Galley","Reading","Heater","Ventilation","Deck"};
+        static readonly string[] Circuits={"Cabin","Galley","Reading","Chart","Heater","Ventilation","Deck","Washroom","Porch","Landing"};
 
 #if UNITY_EDITOR
-        // Shipyard bakes the display hierarchy into the scene. Only telemetry changes in play mode.
-        public void Initialize(Expedition expedition)
+        public void Initialize(Expedition owner,Material shader)
         {
-            game = expedition;
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var material = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Heliopause/Materials/Status.mat");
-            var panel = Mount(transform,"Instruments",Vector3.zero,Quaternion.Euler(0,180,0));
-            var tilt = Quaternion.Euler(21,0,0);
-            Vector3 pivot = new(0,0,1.747f);
-            Transform Station(Transform parent, string name, int column, Vector3 center, Quaternion slope)
-            {
-                var turn = Quaternion.Euler(0,column*18,0);
-                return Mount(parent,name,pivot+turn*(center-pivot),turn*slope);
-            }
-
-            Transform Screen(int column, bool round)
-            {
-                // Match the machined recesses in Tools/Blender/cabin.py.
-                Vector3 p = new(0,.932f,3.297f);
-                p += tilt * (round ? new Vector3(0,.02f,-.196f) : new Vector3(0,0,-.168f));
-                return Station(panel,"Station "+column,column,p,tilt);
-            }
-
-            TextMesh Text(Transform face, string name, float x, float y, float height)
-            {
-                var mount = Mount(face,name,new Vector3(x,y,-.001f),Quaternion.identity);
-                var label = mount.gameObject.AddComponent<TextMesh>();
-                label.font = font;
-                label.anchor = TextAnchor.MiddleCenter;
-                label.alignment = TextAlignment.Center;
-                label.fontSize = 72;
-                label.characterSize = height * 10 / 51;
-                label.color = Green;
-                var renderer = mount.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = font.material;
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                return label;
-            }
-
-            Transform Mark(Transform face, string name, float width, float length)
-            {
-                var t = Mount(face,name,new Vector3(0,0,-.002f),Quaternion.identity);
-                t.localScale = new Vector3(width,length,.001f);
-                t.gameObject.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-                var renderer = t.gameObject.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = material;
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                return t;
-            }
-
-            Dial Gauge(Transform face)
-            {
-                var spindle = Mount(face,"Bearing",Vector3.zero,Quaternion.identity);
-                Mark(spindle,"Index",.009f,.023f).localPosition = new Vector3(0,.093f,-.003f);
-                return new Dial
-                {
-                    pointer = spindle,
-                    title = Text(face,"Channel",0,.043f,.016f),
-                    reading = Text(face,"Reading",0,0,.033f),
-                    unit = Text(face,"Units",0,-.043f,.016f)
-                };
-            }
-
-            port = Gauge(Screen(-2,true));
-            center = Gauge(Screen(0,true));
-            starboard = Gauge(Screen(2,true));
-            berth = Gauge(Mount(panel,"Nook",new Vector3(1.503f,1.378f,.607f),Quaternion.Euler(0,90,0)));
-
-            var systems = Screen(1,false);
-            air = Text(systems,"Suit",0,.08f,.029f);
-            hull = Text(systems,"Integrity",0,0,.029f);
-            hatch = Text(systems,"Airlock",0,-.08f,.029f);
-            var navigation = Screen(-1,false);
-            plotMode = Text(navigation,"Target",.098f,.055f,.019f);
-            plotValue = Text(navigation,"Range",.098f,0,.031f);
-            plotUnit = Text(navigation,"Units",.098f,-.056f,.019f);
-            var map = Mount(navigation,"Plot",new Vector3(-.072f,0,0),Quaternion.identity);
-            target = Mark(map,"Station",.013f,.013f);
-            walker = Mark(map,"Suit",.008f,.008f);
-            terrain = Mount(map,"Outcrops",Vector3.zero,Quaternion.identity);
-
-            screens = new[] {port.pointer.parent,navigation,center.pointer.parent,systems,starboard.pointer.parent};
-            displays = panel.gameObject;
-            scaleMarks = transform.Find("ScaleMarks").gameObject;
-            var controls = Mount(transform,"Helm controls",Vector3.zero,Quaternion.Euler(0,180,0));
-            keys = new Transform[Commands.Length];
-            indicators = new Transform[keys.Length];
-            for (int i=0; i<keys.Length; i++)
-            {
-                bool side = i<8;
-                var angle = side ? tilt : Quaternion.Euler(48,0,0);
-                int column = side ? (i<4 ? -3 : 3) : (i<13 ? i-10 : i-14);
-                Vector3 p = side
-                    ? new Vector3(0,.932f,3.297f) +
-                      angle * new Vector3(i%2==0 ? -.088f : .088f,i%4<2 ? .065f : -.065f,-.189f)
-                    : (i<13 ? new Vector3(0,.785f,3.043f) : new Vector3(0,.685f,2.933f)) + angle*new Vector3(0,0,-.09f);
-                keys[i] = Station(controls,Commands[i],column,p,angle);
-                var led = Mark(keys[i],"Power",side?.065f:.033f,.011f);
-                led.localPosition = side ? new Vector3(0,.022f,-.002f) : new Vector3(.109f,0,-.002f);
-                indicators[i] = led;
-            }
-
-            // Plot the nearest protruding lava bench on each radial transect.
-            // These rocks are immobile relative to the landed ship.
-            var benches = game.weather.landscape.Find("Basalt shelf/Lava benches");
-            if (benches && benches.TryGetComponent<MeshCollider>(out var rocks))
-            {
-                Physics.SyncTransforms();
-                for (int i=0; i<24; ++i)
-                {
-                    var direction = Quaternion.Euler(0,i*15,0) * Vector3.forward;
-                    for (float r=5; r<RadarRange; r+=.5f)
-                    {
-                        var ray = new Ray(direction*r + Vector3.up*5,Vector3.down);
-                        if (!rocks.Raycast(ray,out var hit,6.1f)) continue;
-                        var mark = Mark(terrain,"Return",.003f,.006f);
-                        mark.localPosition = Plot(hit.point);
-                        break;
-                    }
-                }
-            }
-            Sample();
-        }
-
-        static Transform Mount(Transform parent, string name, Vector3 position, Quaternion rotation)
-        {
-            var t = new GameObject(name).transform;
-            t.SetParent(parent,false);
-            t.SetLocalPositionAndRotation(position,rotation);
-            return t;
+            game=owner;
+            graphics=shader;
+            typeface=UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/TextMesh Pro/Fonts/LiberationSans.ttf");
         }
 #endif
-
-        Vector3 Plot(Vector3 p)
+        Panel Mount(string id,Vector3 p,Quaternion q)
         {
-            float range = alternate[1] ? RadarRange*2 : RadarRange;
-            Vector2 offset = Vector2.ClampMagnitude(new Vector2(p.x,p.z)/range,1)*PlotRadius;
-            return new Vector3(offset.x,offset.y,-.003f);
+            var t=new GameObject(id).transform;
+            t.SetParent(transform,false);
+            t.SetPositionAndRotation(p,q);
+            return new Panel(t,typeface,ink);
         }
 
-        static void Write(TextMesh label,string value,bool warn=false)
+        void Start()
         {
-            if (label.text != value) label.text = value;
-            Color tint = warn ? Amber : Green;
-            if (label.color != tint) label.color = tint;
+            ink=new Material(graphics);
+            Vector3 pivot=new(0,0,1.747f);
+            for(int i=0;i<3;i++)
+            {
+                var turn=Quaternion.Euler(0,(i-1)*23,0);
+                var screen=Quaternion.Euler(21,0,0);
+                var rail=Quaternion.Euler(48,0,0);
+                screens[i]=Mount("MFD "+i,pivot+turn*(new Vector3(0,.94f,3.297f)-pivot+screen*Vector3.back*.168f),turn*screen);
+                keys[i]=Mount("Controls "+i,pivot+turn*(new Vector3(0,.756f,3.046f)-pivot+rail*Vector3.back*.092f),turn*rail);
+            }
+            nook=Mount("Weather dial",new(1.501f,1.378f,.607f),Quaternion.Euler(0,90,0));
+            Scan();
+            Draw();
+        }
+
+        void OnDestroy()
+        {
+            foreach(var p in screens) p?.Dispose();
+            foreach(var p in keys) p?.Dispose();
+            nook?.Dispose();
+            if(ink) Destroy(ink);
+        }
+
+        void Scan()
+        {
+            var terrain=game.weather.landscape.Find("Basalt shelf/Lava benches").GetComponent<MeshCollider>();
+            for(int i=0;i<96;i++)
+            {
+                float a=i*3.75f;
+                Vector3 direction=Quaternion.Euler(0,a,0)*Vector3.forward;
+                for(float r=5;r<37;r+=.5f)
+                {
+                    if(!terrain.Raycast(new Ray(direction*r+Vector3.up*15,Vector3.down),out var hit,15.95f)) continue;
+                    returns[echoes++]=terrain.transform.InverseTransformPoint(hit.point);
+                    break;
+                }
+            }
+        }
+
+        public string PointAt(Vector3 origin,Vector3 direction,bool activate)
+        {
+            focus=-1;
+            if(nook==null) return null;
+            for(int i=0;i<3;i++)
+            {
+                if(!keys[i].Hit(origin,direction,out var k) || Mathf.Abs(k.y)>24 || Mathf.Abs(k.x)>192) continue;
+                focus=i*6+Mathf.Clamp((int)((k.x+192)/64),0,5);
+                break;
+            }
+            if (focus<0 && game.systems.IsOn("Instruments") && screens[2].Hit(origin,direction,out var p) && Mathf.Abs(p.x)<234 && p.y<58 && p.y> -136)
+                focus=18+Mathf.Clamp((int)((58-p.y)/39),0,4)+(p.x>0?5:0);
+            if (focus<0) return null;
+            string command=focus<18?Action[focus]:Circuits[focus-18];
+            if(activate)
+            {
+                if(command=="Zoom") wide=!wide;
+                else if(focus<5 || focus>=6 && focus<=8) game.HelmAction(command);
+                else game.systems.Toggle(command);
+                Draw();
+            }
+            return command;
         }
 
         void LateUpdate()
         {
-            if (!game || game.Paused || Time.time < nextSample) return;
-            nextSample = Time.time + .1f;
-            Sample();
+            if(Time.time<next || game.Paused) return;
+            next=Time.time+.10f;
+            Draw();
         }
 
-        void Sample()
+        void Draw()
         {
-            for (int i=0; i<keys.Length; ++i)
+            typeface.RequestCharactersInTexture(Glyphs,64);
+            ink.mainTexture=typeface.material.mainTexture;
+            bool power=game.systems.IsOn("Instruments");
+            if(power)
             {
-                var led = indicators[i].gameObject;
-                bool lit = ControlLit(i);
-                if (lit != led.activeSelf) led.SetActive(lit);
+                Navigation(screens[0]);
+                Flight(screens[1]);
+                Environment(screens[2]);
+                var wind=game.weather.Airflow.Wind;
+                nook.Circle(Vector2.zero,66,1.7f,Muted);
+                float bearing=game.InOrbit?(float)game.Path.Angle:Mathf.Atan2(-wind.x,-wind.z);
+                var tip=new Vector2(Mathf.Sin(bearing),Mathf.Cos(bearing));
+                nook.Line(tip*46,tip*69,6,Gold);
+                nook.Text(0,10,game.InOrbit?"ALT KM":"M/S",12,Muted,true);
+                nook.Text(0,-22,game.InOrbit?$"{game.Altitude/1000:0}":$"{wind.magnitude:0.0}",25,Cyan,true);
             }
-            bool powered = Powered;
-            if (displays.activeSelf != powered) displays.SetActive(powered);
-            if (scaleMarks.activeSelf != powered) scaleMarks.SetActive(powered);
-            if (!powered) return;
-            var wind = game.weather.Airflow.Wind;
-            float from = Mathf.Repeat(Mathf.Atan2(-wind.x,-wind.z)*Mathf.Rad2Deg,360);
-            float integrity = game.damage ? game.damage.Integrity : 100;
-            bool fault = game.damage && !game.damage.CanSeal;
-            if (alternate[3] && game.systems)
+            nook.Present();
+            for(int i=0;i<3;i++)
             {
-                Write(air,$"CABIN    {game.systems.Temperature:0.0} C");
-                Write(hull,game.systems.IsOn("Heater") ? "HEAT ON" : "HEAT OFF");
-                Write(hatch,game.systems.IsOn("Ventilation") ? "FAN ON" : "FAN OFF");
+                screens[i].Present();
+                var panel=keys[i];
+                for(int j=0;j<6;j++)
+                {
+                    int n=i*6+j;
+                    float x=(j-2.5f)*64;
+                    bool lit=n switch
+                    {
+                        0=>wide,1=>game.Hovering,2=>game.InOrbit,3=>game.Afloat,4=>game.Warp>1,
+                        6=>game.EngineOn,7 or 8=>false,_=>game.systems.IsOn(Action[n])
+                    };
+                    panel.Text(x,-5,Labels[n],12,focus==n?Gold:White,true);
+                    if(lit) panel.Bar(x-8,12,16,2.5f,Cyan);
+                }
+                panel.Present();
+            }
+        }
+
+        static void Header(Panel p,string name,string state)
+        {
+            p.Bar(-237,124,4,19,Cyan);
+            p.Text(-221,118,name,15,White);
+            p.Text(161,119,state,13,Cyan,true);
+            p.Bar(-237,100,474,1.5f,Grid);
+        }
+
+        void Navigation(Panel p)
+        {
+            Header(p,"01   /   NAVIGATION",game.InOrbit?"INERTIAL":game.Afloat?"SWELL":"LOCAL");
+            Vector2 c=new(-108,-22);
+            for(int r=1;r<=3;r++) p.Circle(c,36*r,1.16f,Grid);
+            for(int i=0;i<36;i++)
+            {
+                var d=new Vector2(Mathf.Sin(i*.174533f),Mathf.Cos(i*.174533f));
+                p.Line(c+d*108,c+d*(i%3==0?98:104),1.7f,Muted);
+            }
+            p.Line(c+Vector2.up*92,c-Vector2.up*92,1,Grid);
+            p.Line(c+Vector2.left*92,c-Vector2.left*92,1,Grid);
+            p.Circle(c,6,3,White);
+            if(game.InOrbit)
+            {
+                var (low,high)=game.Path.Apsides();
+                p.Circle(c,68,2,Cyan);
+                float phase=(float)game.Path.Angle;
+                p.Circle(c+68*new Vector2(Mathf.Cos(phase),Mathf.Sin(phase)),5,5,Gold);
+                Readout(p,38,55,"PERIAPSIS",$"{low*.001:0.0} KM");
+                Readout(p,38,-19,"APOAPSIS",$"{high*.001:0.0} KM");
+                Readout(p,38,-93,"CLOCK",$"{game.Warp}X");
+            }
+            else if(game.Afloat)
+            {
+                Vector2 t=game.weather.sea.Tilt;
+                var horizon=Quaternion.Euler(0,0,-t.y)*Vector3.right*91;
+                c.y-=t.x*4;
+                p.Line(c-(Vector2)horizon,c+(Vector2)horizon,3,Cyan);
+                Readout(p,38,55,"PITCH",$"{t.x:0.0} DEG");
+                Readout(p,38,-19,"ROLL",$"{t.y:0.0} DEG");
+                Readout(p,38,-93,"HEAVE",$"{-game.weather.sea.transform.position.y-OpenOcean.Draft:0.00} M");
             }
             else
             {
-                Write(air,$"SUIT O2    {game.Air:0}%",game.Air < 25);
-                Write(hull,$"HULL    {integrity:0}%",integrity < 70);
-                Write(hatch,fault ? "SEAL FAULT" : game.DoorOpen ? "HATCH OPEN" : "SEALED",fault || game.DoorOpen);
+                float range=wide?50:25;
+                Vector2 Plot(Vector3 v)=>new Vector2(v.x,v.z)*106/range;
+                for(int i=0;i<echoes;i++)
+                {
+                    var q=Plot(game.weather.landscape.TransformPoint(returns[i]));
+                    if(q.magnitude<106) p.Bar(c.x+q.x-2,c.y+q.y,4,5,Muted);
+                }
+                var marker=game.probe.position;
+                Vector2 blip=c+Vector2.ClampMagnitude(Plot(marker),104);
+                p.Circle(blip,6,3,Gold);
+                if(game.Outside) p.Circle(c+Plot(game.transform.position),3,3,Cyan);
+                float bearing=Mathf.Repeat(Mathf.Atan2(marker.x,marker.z)*Mathf.Rad2Deg,360);
+                Readout(p,38,55,"AZIMUTH",$"{bearing:000} DEG");
+                Readout(p,38,-19,game.HasData?"STATION":"RECORDER",$"{new Vector2(marker.x,marker.z).magnitude:0.0} M");
+                Readout(p,38,-93,"SCALE",$"{range} M");
             }
-            terrain.localScale = alternate[1] ? new Vector3(.5f,.5f,1) : Vector3.one;
-            bool local = !game.InOrbit && (!game.InTransit || game.Hovering || game.Afloat);
-            terrain.gameObject.SetActive(local && !game.Hovering && !game.Afloat);
-            walker.gameObject.SetActive(local && game.Outside);
-            walker.localPosition = Plot(game.transform.position);
-            if (game.InOrbit)
+        }
+
+        static void Readout(Panel p,float x,float y,string key,string value)
+        {
+            p.Text(x,y+14,key,12,Muted);
+            p.Text(x,y-16,value,25,White);
+        }
+
+        void Flight(Panel p)
+        {
+            var state=game.InTransit?game.Departing?"ASCENT":"DESCENT":game.Hovering?"HOVER":game.Afloat?"AFLOAT":game.InOrbit?"ORBIT":"LANDED";
+            if (game.Message.Length>0 && game.Message.Length<=18) state=game.Message;
+            Header(p,"02   /   PROPULSION",state);
+            var c=new Vector2(-125,-19);
+            p.Circle(c,91,5,Grid,266,-133);
+            if(game.Throttle>0) p.Circle(c,91,5,Cyan,266*game.Throttle,-133);
+            for(int i=0;i<=20;i++)
             {
-                var path = game.Path;
-                var (low,high) = path.Apsides();
-                float phase = Mathf.Repeat((float)path.Angle*Mathf.Rad2Deg,360);
-                port.Set("PERI",$"{low/1000:0.0}","KM",Mathf.Lerp(-135,135,(float)low/600000));
-                center.Set("ALT",$"{path.Altitude/1000:0.0}","KM",phase);
-                starboard.Set("APO",$"{high/1000:0.0}","KM",Mathf.Lerp(-135,135,(float)high/600000));
-                berth.Set("ORBIT",$"{phase:0.0}","DEG",phase);
-                target.localPosition = Quaternion.Euler(0,0,-phase) * new Vector3(0,PlotRadius,-.004f);
-                Write(plotMode,alternate[1] ? "WARP" : "SPEED");
-                Write(plotValue,alternate[1] ? game.Warp.ToString() : $"{path.Speed:0}");
-                Write(plotUnit,alternate[1] ? "X" : "M/S");
-                AlternateChannels(integrity);
+                float a=(i-10)*13.3f*Mathf.Deg2Rad;
+                Vector2 d=new(Mathf.Sin(a),Mathf.Cos(a));
+                p.Line(c+d*100,c+d*(i%2==0?108:104),2,i>10&&!game.InOrbit?Gold:Muted);
+            }
+            p.Text(-125,6,"THROTTLE",13,Muted,true);
+            p.Text(-125,-45,game.EngineOn?$"{game.Throttle*100:0}%":"OFF",49,White,true);
+            p.Text(-125,-104,game.EngineOn?"RUNNING":"STANDBY",14,game.EngineOn?Cyan:Muted,true);
+            Readout(p,12,55,game.InOrbit?"ORBITAL SPEED":"VELOCITY",$"{game.PilotSpeed:0.0} M/S");
+            Readout(p,12,-16,game.InOrbit?"ALTITUDE":"CLEARANCE",game.InOrbit?$"{game.Altitude*.001:0.0} KM":$"{game.Altitude:0.0} M");
+            if(game.InOrbit)
+            {
+                Readout(p,12,-93,"YAW / PITCH",$"{game.Attitude.x:0}° / {game.Attitude.y:0}°");
                 return;
             }
-
-            var relative = game.probe.position-transform.position;
-            float bearing = Mathf.Repeat(Mathf.Atan2(relative.x,relative.z)*Mathf.Rad2Deg,360);
-            string speed = wind.magnitude.ToString("0.0");
-            if (!game.Hovering && !game.Afloat) port.Set("WIND",speed,"M/S",from);
-            berth.Set("WIND",speed,"M/S",from);
-            if (game.Afloat)
-            {
-                Vector2 tilt = game.weather.sea.Tilt;
-                port.Set("WIND",speed,"M/S",from);
-                center.Set("FROM",$"{from:000}","DEG",from);
-                target.localPosition = new Vector3(tilt.y,-tilt.x,0)*(PlotRadius/8) + Vector3.back*.004f;
-                Write(plotMode,alternate[1] ? "PITCH" : "ROLL");
-                Write(plotValue,(alternate[1] ? tilt.x : tilt.y).ToString("0.0"));
-                Write(plotUnit,"DEG");
-            }
-            else if (local)
-            {
-                if (game.Hovering)
-                {
-                    port.Set("SPEED",$"{game.PilotSpeed:0.0}","M/S",Mathf.Lerp(-135,135,game.PilotSpeed/30));
-                    center.Set("HEIGHT",$"{game.Altitude:0.0}","M",Mathf.Lerp(-135,135,game.Altitude/100));
-                }
-                else
-                {
-                    center.Set("PROBE",$"{bearing:000}","DEG",bearing);
-                }
-                target.localPosition = Plot(relative);
-                Write(plotMode,game.HasData ? "SITE" : "PROBE");
-                Write(plotValue,$"{new Vector2(relative.x,relative.z).magnitude:0.0}");
-                Write(plotUnit,alternate[1] ? "M / 50" : "M / 25");
-            }
-            else
-            {
-                float progress = game.Progress;
-                float bank = game.weather.Airflow.Bank;
-                center.Set(game.Departing ? "ASCENT" : "DESCENT",$"{progress*100:0}","PCT",progress*360);
-                starboard.Set("BANK",$"{bank:0.0}","DEG",bank);
-                target.localPosition = new Vector3(0,PlotRadius*(progress*2-1),-.004f);
-                Write(plotMode,alternate[1] ? "BANK" : "DRIFT");
-                Write(plotValue,alternate[1] ? $"{bank:0.0}" : $"{game.weather.Airflow.Velocity.magnitude:0.0}");
-                Write(plotUnit,alternate[1] ? "DEG" : "M/S");
-            }
-            AlternateChannels(integrity);
+            p.Text(12,-82,"WIND",12,Muted);
+            p.Text(12,-111,$"{game.weather.Airflow.Wind.magnitude:0.0} M/S",23,White);
+            float value=game.weather.Airflow.Wind.magnitude/16;
+            for(int j=0;j<18;j++) p.Bar(12+j*11,-129,8,5,j<value*18?Cyan:Grid);
         }
 
-        void AlternateChannels(float integrity)
+        void Environment(Panel p)
         {
-            if (alternate[0] && game.systems)
+            Header(p,"03   /   HABITAT",!game.damage.CanSeal?"LEAK":game.DoorOpen?"OPEN":"SEALED");
+            p.Text(-224,69,$"{game.systems.Fahrenheit:0.0} °F",23,White);
+            p.Text(-64,69,$"O2  {game.Air:0}%",19,White);
+            p.Text(82,69,$"HULL  {game.damage.Integrity:0}%",19,game.damage.CanSeal?White:Gold);
+            for(int i=0;i<Circuits.Length;i++)
             {
-                float degrees = game.systems.Temperature;
-                port.Set("CABIN",$"{degrees:0.0}","C",Mathf.Lerp(-135,135,(degrees+20)/60));
-            }
-            if (alternate[2])
-                center.Set("SUIT",$"{game.Air:0}","O2 %",Mathf.Lerp(-135,135,game.Air*.01f));
-            if (!alternate[4] && !game.InOrbit && !game.InTransit)
-                starboard.Set("ENGINE",game.EngineOn ? $"{game.Throttle*100:0}" : "OFF",game.EngineOn ? "PCT" : "IGN",Mathf.Lerp(-135,135,game.Throttle));
-            if (alternate[4])
-            {
-                if (game.InOrbit || !game.InTransit)
-                    starboard.Set("HULL",$"{integrity:0}","PCT",Mathf.Lerp(-135,135,integrity*.01f));
-                else
-                {
-                    starboard.Set("THR",$"{game.Throttle*100:0}","PCT",Mathf.Lerp(-135,135,game.Throttle));
-                }
+                float x=i<5?-224:12, y=38-(i%5)*39;
+                bool power=game.systems.IsOn(Circuits[i]);
+                p.Bar(x,y-18,204,1.4f,Grid);
+                p.Bar(x,y,4,14,power?Cyan:Grid);
+                p.Text(x+16,y-5,Circuits[i].ToUpperInvariant(),14,focus==18+i?Gold:White);
+                p.Text(x+178,y-5,power?"ON":"OFF",13,power?Cyan:Muted,true);
             }
         }
     }

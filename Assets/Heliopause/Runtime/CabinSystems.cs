@@ -5,20 +5,16 @@ namespace Heliopause
 {
     public sealed class CabinSystems : MonoBehaviour
     {
-        public float Temperature { get; private set; } = 19;
-        public Transform[] switches;
-        public TextMesh climate;
+        float celsius = 19;
+        public float Fahrenheit => celsius * 1.8f + 32;
         public GameObject stream;
         public Light[] hotplates;
-        public Material on, off;
         public Expedition game;
         public bool IsOn(string circuit) => !disabled.Contains(circuit);
         readonly HashSet<string> disabled = new() {"Heater","Tap","Forward hob","Aft hob"};
-        readonly string[] names = { "Heater","Ventilation","Cabin","Deck","Galley","Porch","Landing","Instruments" };
         readonly Dictionary<Light,string> lights = new();
         readonly List<(Renderer mesh,int slot,string circuit)> bulbs = new();
         MaterialPropertyBlock block;
-        float nextSample;
 
         void Start()
         {
@@ -71,13 +67,6 @@ namespace Heliopause
                     r.SetPropertyBlock(block,i);
                 }
             }
-            for (int i=0;i<switches.Length;i++)
-            {
-                var t=switches[i];
-                bool enabledCircuit=IsOn(names[i]);
-                t.localRotation=Quaternion.Euler(0,0,enabledCircuit?-18:18);
-                t.GetComponent<Renderer>().sharedMaterial=enabledCircuit?on:off;
-            }
             stream.SetActive(IsOn("Tap"));
             hotplates[0].enabled=IsOn("Aft hob");
             hotplates[1].enabled=IsOn("Forward hob");
@@ -95,12 +84,7 @@ namespace Heliopause
             float target=IsOn("Heater") ? 23 : 11;
             if (hotplates[0].enabled || hotplates[1].enabled) target+=3;
             if (game.DoorOpen || !game.damage.CanSeal) target=-2;
-            Temperature=Mathf.MoveTowards(Temperature,target,Time.deltaTime*(game.DoorOpen?.92f:ventilate?.28f:.15f));
-            if (Time.time>=nextSample)
-            {
-                climate.text=$"{Temperature:0.0} C     "+(ventilate?"AIR ON":"AIR OFF");
-                nextSample=Time.time+.33f;
-            }
+            celsius=Mathf.MoveTowards(celsius,target,Time.deltaTime*(game.DoorOpen?.92f:ventilate?.28f:.15f));
         }
 
         public string Target(Vector3 eye, Vector3 direction)
@@ -109,10 +93,9 @@ namespace Heliopause
             {
                 Vector3 delta=p-eye;
                 float t=Vector3.Dot(delta,direction);
-                return t>0 && t<2.05f && (delta-t*direction).sqrMagnitude<radius*radius;
+                return t>0 && t<2.05f && (delta-t*direction).sqrMagnitude<radius*radius
+                    && !Physics.Raycast(eye,direction,t-radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             }
-            for (int i=0;i<switches.Length;i++)
-                if(Aim(switches[i].position,.042f)) return names[i];
             if (Aim(new(1.31f,1.58f,.84f),.21f)) return "Reading";
             if (Aim(new(1.50f,1.38f,.61f),.14f)) return "Instruments";
             if (Aim(new(1.51f,.862f,-.95f),.15f)) return "Chart";
@@ -123,47 +106,23 @@ namespace Heliopause
             if (Aim(new(-1.08f,2.22f,-3.34f),.22f)) return "Washroom";
             foreach (var pair in lights)
             {
-                if (pair.Key.name is "Porch" or "Landing light" or "Step lights") continue;
+                if (pair.Key.name is not ("Overhead" or "Work light" or "Floor wash")) continue;
                 if (Aim(pair.Key.transform.position,.20f)) return pair.Value;
             }
             return null;
         }
 
 #if UNITY_EDITOR
-        public void Initialize(Expedition expedition, Material trim, Material active, Material dark, Material steel)
+        public void Initialize(Expedition expedition, Material steel)
         {
-            game=expedition; on=active; off=dark;
-            Transform Box(string id,Vector3 pos,Vector3 scale, Material material)
-            {
-                var t=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
-                t.name=id; t.SetParent(transform,false); t.position=pos; t.localScale=scale;
-                DestroyImmediate(t.GetComponent<Collider>());
-                t.GetComponent<Renderer>().sharedMaterial=material;
-                return t;
-            }
-            TextMesh Label(Vector3 p,string content,float size)
-            {
-                var t=new GameObject(content).transform;
-                t.SetParent(transform,false); t.position=p; t.rotation=Quaternion.Euler(0,-90,0);
-                var label=t.gameObject.AddComponent<TextMesh>();
-                label.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                label.GetComponent<Renderer>().sharedMaterial=label.font.material;
-                label.anchor=TextAnchor.MiddleCenter;
-                label.fontSize=64; label.characterSize=size;
-                label.text=content;
-                return label;
-            }
-            Box("Thermostat",new(-.536f,1.241f,-2.60f),new(.049f,.448f,.40f),dark);
-            climate=Label(new(-.508f,1.415f,-2.60f),"19.0 C     AIR ON",.0048f);
-            switches=new Transform[names.Length];
-            for (int i=0;i<names.Length;i++)
-            {
-                var p=new Vector3(-.50f,1.333f-i/2*.082f,-2.751f+i%2*.193f);
-                Box("Bezel",p,new(.022f,.059f,.038f),trim);
-                switches[i]=Box(names[i],p+Vector3.right*.014f,new(.023f,.044f,.024f),active);
-                Label(p+new Vector3(-.007f,0,.093f),names[i].ToUpperInvariant(),.0034f);
-            }
-            stream=Box("Fresh water",new(-1.205f,.967f,-1.17f),new(.009f,.34f,.009f),steel).gameObject;
+            game=expedition;
+            stream=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            stream.name="Fresh water";
+            stream.transform.SetParent(transform,false);
+            stream.transform.position=new(-1.205f,.967f,-1.17f);
+            stream.transform.localScale=new(.009f,.34f,.009f);
+            DestroyImmediate(stream.GetComponent<Collider>());
+            stream.GetComponent<Renderer>().sharedMaterial=steel;
             stream.SetActive(false);
             hotplates=new Light[2];
             for(int i=0;i<2;i++)

@@ -9,6 +9,7 @@ float _SheetFlash;
 float4 _Gust;
 float4 _WindDrift;
 float4 _Exhaust;
+float4 _LiftWash;
 float WindStrength()
 {
     return saturate(_Gust.w / 15);
@@ -22,7 +23,12 @@ float WakePressure(float3 p, out float across)
     float width = 1.1 + .24*d;
     across = (p.x-_Gust.x*.006*d*d)/width;
     float reach = smoothstep(0,2.3,d)*(1-smoothstep(5,17,d));
-    return reach*_Exhaust.x*_Exhaust.y*exp2(-.48*abs(p.y-.35)-.84*across*across);
+    float jet = reach*_Exhaust.x*exp2(-.48*abs(p.y-.35)-.84*across*across);
+    float2 dz = p.z - float2(3.045,-4.72);
+    float dx = abs(p.x)-1.151;
+    float lift = dot(_LiftWash.xy,exp2(-.29*(dz*dz+dx*dx))) * exp2(-.44*abs(p.y+.62));
+    across = lerp(across,dx,lift > jet ? 1 : 0);
+    return (jet+lift)*_Exhaust.y;
 }
 
 // Match the surface panorama's horizon and bearing in Horizon.shader.

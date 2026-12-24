@@ -30,10 +30,10 @@ namespace Heliopause
 
         void Strip(string text,float y, float w)
         {
-            face.fontSize=17;
+            face.fontSize=15;
             float width=face.CalcSize(new GUIContent(text)).x+38;
-            Fill((w-width)/2,y,width,41,panel);
-            Text(0,y+5,text,17,frost,w,true);
+            Fill((w-width)/2,y,width,35,panel);
+            Text(0,y+3,text,15,frost,w,true);
         }
 
         void OnGUI()
@@ -59,8 +59,8 @@ namespace Heliopause
                 Text(x,y+110,game.Logged ? "Recording archived. Free exploration." : game.HasData ?
                     "Return to the chart table and analyze the recording with F." :
                     "Retrieve the green recorder on the shore and analyze it on board.",18,frost,710);
-                string[] keys={"W A S D   /   Shift","Mouse   /   Click","E   /   F","I   /   Up   /   Down","H","Space   /   Ctrl","R   /   O","W   /   S   /   T","Esc   /   Tab"};
-                string[] actions={"Walk or fly   /   Run outside","Look   /   Operate a nearby control","Use or stand   /   Analyze at desk or repair at hatch","Ignition   /   Throttle ±10%   (50% ground limit)","Hover or return to pad   (30% minimum to lift)","Rise or descend in hover","Orbit or shore   /   Water landing from orbit","Orbital thrust forward or back   /   Time warp","Resume"};
+                string[] keys={"W A S D   /   Shift","Mouse   /   LMB   /   RMB","E   /   F","I   /   Up   /   Down","H","Space   /   Ctrl","R   /   O","W   /   S   /   T","A D   /   Q Z","Esc   /   Tab"};
+                string[] actions={"Walk or fly   /   Run outside","Look   /   Operate   /   Hold to inspect","Use or stand   /   Analyze at desk or repair at hatch","Ignition   /   Throttle ±10%   (50% ground limit)","Hover or return to pad   (30% minimum to lift)","Rise or descend in hover","Orbit or shore   /   Water landing from orbit","Orbital thrust forward or back   /   Time warp","Yaw and pitch in orbit","Resume"};
                 for(int i=0;i<keys.Length;i++)
                 {
                     Text(x,y+172+i*39,keys[i],17,amber);
@@ -78,37 +78,27 @@ namespace Heliopause
                 return;
             }
             if (game.Recovery>0) Fill(0,0,w,h,new Color(0,0,0,game.Recovery));
+            bool helm=game.Seat==Expedition.Station.Helm;
             if (game.Outside)
             {
                 var c=game.Air<25?amber:frost;
-                Fill(32,32,266,78,panel);
-                Text(48,39,$"SUIT O2     {Mathf.CeilToInt(game.Air)}%     /     {Vector3.Distance(transform.position,new Vector3(2,0,-3.32f)):0} m to hatch",15,c);
-                Fill(49,72,229,2,new Color(1,1,1,.22f));
-                Fill(49,72,2.29f*game.Air,2,c);
-                Text(48,75,game.HasData?"Return to the cabin":$"Recorder     {Vector3.Distance(transform.position,game.probe.position):0} m",14,frost);
+                Fill(24,28,120,34,panel);
+                Text(37,30,$"O2    {game.Air:0}%",15,c);
+                Fill(37,56,.92f*game.Air,2,c);
             }
-            if (game.Seat==Expedition.Station.Helm)
-            {
-                string setting=game.EngineOn ? $"{game.Throttle*100:0}%" : "OFF";
-                string operation=game.InTransit ? "Automatic flight" : game.Hovering ? "WASD   Thrust     H   Land" :
-                    game.InOrbit ? $"Orbit   {game.Warp}×     R   Shore     O   Ocean" :
-                    "I   Ignition     ↑ ↓   Throttle     R   Orbit     H   Hover     E   Stand";
-                Strip($"ENGINE   {setting}      /      {operation}",h-59,w);
-            }
-            else if (!string.IsNullOrEmpty(game.Prompt) && (!game.Quiet || game.HasData && !game.Logged))
-                Strip(game.Prompt,h-66,w);
             if (game.Target!=null)
             {
-                Fill(w*.5f-3,h*.5f-3,6,6,amber);
-                Strip(game.Target,h-117,w);
+                Fill(w*.5f-2,h*.5f-2,4,4,amber);
+                if (!helm) Strip(game.Target,h-57,w);
             }
-            else if (!game.Quiet && !game.InTransit)
-                Fill(w*.5f-1.6f,h*.5f-1.6f,3.2f,3.2f,new Color(1,1,1,.59f));
+            else if (game.Seat==Expedition.Station.Walking && game.Prompt.Length>0 ||
+                     game.Seat==Expedition.Station.Window && game.HasData && !game.Logged)
+                Strip(game.Prompt,h-57,w);
             if (!game.damage.CanSeal)
-                Strip($"{game.damage.Fault}    /    O2 {game.Air:0}%    /    Repair at the hatch",32,w);
-            else if (game.Message.Length>0) Strip(game.Message,37,w);
-            else if (!game.systems.IsOn("Ventilation"))
-                Strip($"Ventilation offline    /    O2 {game.Air:0}%",32,w);
+                Strip($"{game.damage.Fault}    /    O2 {game.Air:0}%    /    "+(game.Afloat?"F at helm":"F at hatch"),30,w);
+            else if (!helm && game.Message.Length>0) Strip(game.Message,30,w);
+            else if (!game.systems.IsOn("Ventilation") && game.Air<30)
+                Strip($"Ventilation offline    /    O2 {game.Air:0}%",30,w);
         }
     }
 }

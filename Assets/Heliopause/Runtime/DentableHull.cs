@@ -148,10 +148,9 @@ namespace Heliopause
                     Mathf.Max(Mathf.Abs(ship.y - 1.17f) - 1.30f, Mathf.Abs(ship.z + .25f) - 4.42f));
                 if (ship.x > 1.35f)
                 {
-                    float hatch = Mathf.Abs(ship.z + 3.32f) - .68f;
+                    float hatch = Mathf.Abs(ship.z + 3.965f) - 1.335f;
                     float port = Mathf.Max(Mathf.Abs(ship.z + .825f) - 1.26f, Mathf.Abs(ship.y - 1.425f) - .66f);
-                    float rail = Mathf.Max(Mathf.Abs(ship.z + 4.04f) - 1.09f, Mathf.Abs(ship.y - 2.17f) - .09f);
-                    clearance = Mathf.Min(clearance, Mathf.Min(rail, Mathf.Min(hatch, port)));
+                    clearance = Mathf.Min(clearance, Mathf.Min(hatch, port));
                 }
                 // The forward canopy and four engine throats have separate renderers.
                 float canopy = Mathf.Max(Mathf.Abs(ship.z - 4.89f) - 1.1f, .94f - ship.y);

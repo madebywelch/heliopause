@@ -10,6 +10,11 @@ namespace Heliopause
         public HullDamage damage;
         public CabinSystems systems;
         public Avionics avionics;
+        public Joinery joinery;
+        public Vector3 Translation { get; private set; }
+        public Vector2 Attitude { get; private set; }
+        public Vector2 Torque { get; private set; }
+        Vector2 turnRate;
         public AudioClip boot, gravel, burn, startup;
         public AudioSource foley, engines;
         public ProximityFlight Local { get; } = new();
@@ -25,7 +30,6 @@ namespace Heliopause
         public bool Lost => damage.Integrity<=0;
         bool ocean;
         float footstep, strain;
-        string localSwitch;
 
         public Weather weather;
         public Transform hatch, suit, probe;
@@ -49,7 +53,6 @@ namespace Heliopause
         public int Warp { get; private set; } = 1;
         public float Progress => flight;
         public bool Departing => ascending;
-        public bool Quiet => Seat == Station.Window && Time.time > until;
         public float Recovery { get; private set; }
         const float Height = 1.62f;
         CharacterController motor;
@@ -76,7 +79,6 @@ namespace Heliopause
                 rightLeg = Joint("RightLeg",.114f,.875f);
             }
             SetPaused(false);
-            Notify("W A S D   Move       Mouse   Look       Tab   Controls",7);
         }
 
         Transform Joint(string part, float x, float y)
@@ -130,10 +132,15 @@ namespace Heliopause
             if (Mouse.current is Mouse mouse)
             {
                 if (mouse.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
-                var look = mouse.delta.ReadValue() * .092f;
+                float normal = Seat==Station.Helm ? 62 : Seat==Station.Window ? 66 : 64;
+                eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,mouse.rightButton.isPressed?28:normal,1-Mathf.Exp(-16*dt));
+                var look = mouse.delta.ReadValue() * (.092f * eyes.fieldOfView/normal);
                 yaw += look.x;
                 pitch = Mathf.Clamp(pitch-look.y,-84,85);
             }
+            if (Afloat && Seat!=Station.Walking &&
+                (k.wKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame))
+                SetStation(Station.Walking);
             if (Seat == Station.Walking) Walk(k,dt);
             else
             {
@@ -141,15 +148,16 @@ namespace Heliopause
                 yaw = home + Mathf.Clamp(Mathf.DeltaAngle(home,yaw),-102,102);
             }
             transform.rotation = Quaternion.Euler(0,yaw,0);
-            float vibration = Outside ? 0 : Output*(.11f + (Hovering?.2f:0)) + 2.5f*damage.Shock;
-            eyes.transform.localRotation = Quaternion.Euler(pitch+Mathf.Sin(Time.time*51)*vibration,0,Mathf.Sin(Time.time*73)*vibration);
+            eyes.transform.localRotation = Quaternion.Euler(pitch,0,0);
             Focus();
             bool click=Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame;
             Target=null;
             if (Seat==Station.Helm) Target=avionics.PointAt(eyes.transform.position,eyes.transform.forward,click);
             else if (!Outside)
             {
-                localSwitch=systems.Target(eyes.transform.position,eyes.transform.forward);
+                click |= Seat==Station.Walking && k.eKey.wasPressedThisFrame;
+                Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
+                var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward) : null;
                 if (localSwitch!=null)
                 {
                     if (click) systems.Toggle(localSwitch);
@@ -166,12 +174,12 @@ namespace Heliopause
                 if (k.hKey.wasPressedThisFrame) HelmAction("Hover");
                 if (k.tKey.wasPressedThisFrame) HelmAction("Warp");
             }
-            if (focus==Use.Hatch && damage.Integrity<100 && k.fKey.wasPressedThisFrame)
+            if ((focus==Use.Hatch || Seat==Station.Helm && Afloat) && damage.Integrity<100 && k.fKey.wasPressedThisFrame)
             {
                 damage.Service();
-                Notify("Pressure test passed. Hull restored.");
+                Notify("HULL RESTORED");
             }
-            if (k.eKey.wasPressedThisFrame && !InTransit) Interact();
+            if (k.eKey.wasPressedThisFrame && !InTransit && (Seat!=Station.Walking || Target==null)) Interact();
             if (k.fKey.wasPressedThisFrame && Seat == Station.Window && HasData && !Logged)
             {
                 Logged = true;
@@ -181,8 +189,8 @@ namespace Heliopause
             {
                 hatchTimer += dt;
                 float x = transform.position.x;
-                bool crossed = boarding ? x < 1.1f : x > 3.21f;
-                if (crossed || (hatchTimer>7 && (x<1.1f || x>3.21f))) ToggleHatch();
+                bool crossed = boarding ? x < 1.1f : x > 2.65f;
+                if (crossed || (hatchTimer>7 && (x<1.1f || x>2.65f))) ToggleHatch();
             }
             slide = Mathf.MoveTowards(slide,open ? 1 : 0,dt*.85f);
             hatch.position = closed + HatchTravel(slide);
@@ -192,13 +200,7 @@ namespace Heliopause
             weather.Simulate(this,dt);
         }
 
-        public static Vector3 HatchTravel(float t)
-        {
-            // The inboard latch has to clear the surround before the carriage runs aft.
-            float lift = Mathf.SmoothStep(0,.59f,Mathf.InverseLerp(0,.37f,t));
-            float aft = Mathf.SmoothStep(0,1.29f,Mathf.InverseLerp(.37f,1,t));
-            return new Vector3(lift,0,-aft);
-        }
+        public static Vector3 HatchTravel(float t) => Vector3.back * (1.29f * Mathf.SmoothStep(0,1,t));
 
         void Walk(Keyboard k, float dt)
         {
@@ -209,7 +211,7 @@ namespace Heliopause
             motor.Move((transform.TransformDirection(motion)*speed + Vector3.up*vertical)*dt);
             var moving = Mathf.Clamp01(new Vector2(motor.velocity.x,motor.velocity.z).magnitude / 1.6f);
             stride += dt * 4.2f * Mathf.Min(speed,3) * moving;
-            eyes.transform.localPosition = new Vector3(0, Height + .014f*Mathf.Sin(2*stride)*moving,.11f);
+            eyes.transform.localPosition = new Vector3(0, Height + .003f*Mathf.Sin(2*stride)*moving,.11f);
             if (moving>.22f && motor.isGrounded && Time.time>=footstep)
             {
                 footstep = Time.time + (speed>3?.315f:.48f);
@@ -277,7 +279,7 @@ namespace Heliopause
         void ToggleHatch()
         {
             if (flight > 0 || ascending || ocean || Hovering) return;
-            if (transform.position.x>1.24f && transform.position.x<3.02f)
+            if (open && transform.position.x>1.28f && transform.position.x<2.36f)
             {
                 Notify("Step clear of the hatch.");
                 return;
@@ -306,7 +308,7 @@ namespace Heliopause
             if (suit) suit.gameObject.SetActive(walking);
             vertical = 0;
             Seat = next;
-            Notify(next == Station.Window ? "E   Stand       Click a fixture to operate it" : "",2);
+            until=0;
             Focus();
         }
 
@@ -318,37 +320,37 @@ namespace Heliopause
                 EngineOn=!EngineOn;
                 Throttle=0;
                 if (EngineOn) foley.PlayOneShot(startup,.85f);
-                Notify(EngineOn?"Ignition    /    Throttle at idle":"Engine cutoff",1.5f);
+                Notify(EngineOn?"IGNITION":"CUTOFF",1.5f);
                 return;
             }
             if (action=="Warp" && InOrbit) { Warp=Warp==1?30:1; return; }
-            if (!EngineOn) { Notify("I   Start engines"); return; }
+            if (!EngineOn) { Notify("IGNITION REQUIRED"); return; }
             if (action=="Increase" || action=="Decrease")
             {
                 Throttle=Mathf.Clamp(Mathf.Round(Throttle*10)+(action=="Increase"?1:-1),0,10)/10;
                 if (!InOrbit && !Hovering && !InTransit && Throttle>=.5f)
-                    Notify("Ground limit 50%    /    Excess thrust will lift the ship",2);
+                    Notify("LIFT ABOVE 50%",2);
                 return;
             }
             if (InTransit) return;
             if (action=="Hover" && Hovering) { Local.Toggle(); return; }
-            if (Hovering) { Notify("H   Return to the landing site first"); return; }
-            if (DoorOpen || !damage.CanSeal) { Notify("Secure the hatch and repair seal faults before flight."); return; }
-            if (Throttle<.3f) { Notify("Increase throttle to at least 30% for departure."); return; }
+            if (Hovering) { Notify("LAND FIRST"); return; }
+            if (DoorOpen || !damage.CanSeal) { Notify("SEAL REQUIRED"); return; }
+            if (Throttle<.3f) { Notify("MINIMUM 30%"); return; }
             if (action=="Hover")
             {
-                if (InOrbit || ocean) { Notify("Low flight is available at the basalt shelf."); return; }
+                if (InOrbit || ocean) { Notify("SHORE ONLY"); return; }
                 Local.Toggle();
                 return;
             }
             if (action!="Ocean" && action!="Orbit") return;
             if (InOrbit) ocean = action=="Ocean";
-            else if (action=="Ocean" && !ocean) { Notify("R   Enter orbit before selecting the ocean landing site."); return; }
+            else if (action=="Ocean" && !ocean) { Notify("ORBIT FIRST"); return; }
             ascending=!InOrbit;
             Warp=1;
             if (ascending) Path=new Orbit();
             foley.PlayOneShot(burn,.76f);
-            Notify(ascending?"Ascent sequence engaged":ocean?"Descending to open water":"Descending to the basalt shelf");
+            Notify(ascending?"ASCENT":ocean?"DESCENT / SEA":"DESCENT / SHORE");
         }
 
         void Flight(Keyboard k, float dt)
@@ -362,15 +364,18 @@ namespace Heliopause
                 if (strain>1 && damage.CanSeal && Seat==Station.Helm)
                 {
                     Local.Toggle();
-                    Notify("Uncommanded liftoff    /    H   Return to pad");
+                    Notify("EXCESS THRUST");
                 }
             }
             else strain=0;
+            Translation=Vector3.zero;
+            Torque=Vector2.zero;
             if (Hovering)
             {
                 Vector3 input=new((k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0),
                     (k.spaceKey.isPressed?1:0)-(k.leftCtrlKey.isPressed?1:0),
                     (k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0));
+                Translation=EngineOn ? new Vector3(input.x,Mathf.Clamp01(.5f+input.y*.35f),input.z) : Vector3.zero;
                 Local.Tick(input,weather.Airflow.Wind,damage,dt,Throttle);
                 if (!Hovering) Throttle=Mathf.Min(Throttle,.3f);
                 return;
@@ -383,11 +388,23 @@ namespace Heliopause
                 if (!EngineOn) damage.Strike(new(0,-.34f,4.4f),Vector3.up,9);
                 Throttle=Mathf.Min(Throttle,.3f);
             }
-            if (!InOrbit) return;
+            if (!InOrbit)
+            {
+                if(InTransit && EngineOn) Translation=Vector3.up*(ascending?.8f:.48f);
+                turnRate=Attitude=Vector2.zero;
+                return;
+            }
+            Vector2 stick=Seat==Station.Helm && EngineOn ? new Vector2(
+                (k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0),
+                (k.zKey.isPressed?1:0)-(k.qKey.isPressed?1:0)) : Vector2.zero;
+            Torque=Vector2.ClampMagnitude(stick-turnRate/36,1);
+            turnRate+=Torque*Mathf.Min(36,78*dt);
+            var a=Attitude+turnRate*dt;
+            Attitude=new(Mathf.DeltaAngle(0,a.x),Mathf.Clamp(a.y,-85,85));
             if (Seat==Station.Helm && EngineOn)
             {
                 float burnAxis=(k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0);
-                if (burnAxis!=0 && !Path.Burn(burnAxis*dt*24*Throttle)) Notify("Burn inhibited    /    Outside safe orbit",1);
+                if (burnAxis!=0 && !Path.Burn(burnAxis*dt*24*Throttle*Mathf.Cos(Attitude.x*Mathf.Deg2Rad),Attitude.y*Mathf.Deg2Rad)) Notify("BURN INHIBITED",1);
             }
             Path.Advance(dt*Warp);
         }

@@ -9,7 +9,6 @@ namespace Heliopause
         public float Integrity { get; private set; } = 100;
         public bool CanSeal => Integrity>0 && Fault.Length==0;
         public string Fault { get; private set; } = "";
-        public float Shock { get; private set; }
         float gasket, glazing;
 
         public void Strike(Vector3 point, Vector3 normal, float speed)
@@ -17,7 +16,6 @@ namespace Heliopause
             if (!float.IsFinite(speed) || speed<2 || Integrity<=0) return;
             float force = Mathf.Clamp01((speed*speed-4)/96);
             Integrity=Mathf.Max(0,Integrity-45*force);
-            Shock=force;
             impact.PlayOneShot(impact.clip,.28f+.68f*force);
             skin.Dent(point,normal,force);
             bool front=point.z>4.55f && point.y>.46f;
@@ -41,11 +39,10 @@ namespace Heliopause
             skin.RestoreHull();
             Integrity=100;
             Fault="";
-            gasket=glazing=Shock=0;
+            gasket=glazing=0;
             Shader.SetGlobalVector("_Fracture",Vector4.zero);
         }
 
-        void Update() => Shock=Mathf.MoveTowards(Shock,0,Time.deltaTime*1.8f);
         void OnDisable() => Shader.SetGlobalVector("_Fracture",Vector4.zero);
     }
 }

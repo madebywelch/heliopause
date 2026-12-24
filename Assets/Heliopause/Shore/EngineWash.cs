@@ -4,7 +4,20 @@ using UnityEngine.Rendering;
 
 public sealed class EngineWash : MonoBehaviour
 {
-    const float Exit = -8.25f;
+    const float Exit = -7.865f;
+    const float MainSpacing = .54f;
+    const float MainLow = .685f;
+    const float MainHigh = 1.585f;
+    [Serializable]
+    sealed class Bank
+    {
+        public Renderer[] outlets;
+        public Light lamp;
+        public Vector3 force;
+        public Vector2 torque;
+        [NonSerialized] public float drive;
+    }
+    [SerializeField] Bank[] controls = Array.Empty<Bank>();
     [SerializeField] Renderer nozzles;
     [SerializeField] int lightSlot = -1;
     [SerializeField] ParticleSystemForceField field;
@@ -13,7 +26,7 @@ public sealed class EngineWash : MonoBehaviour
     [SerializeField] Light scatter;
     readonly System.Random random = new(9231);
     readonly RaycastHit[] ground = new RaycastHit[12];
-    MaterialPropertyBlock emission;
+    MaterialPropertyBlock emission, pulse;
     float power, start, carry;
 
 #if UNITY_EDITOR
@@ -38,20 +51,70 @@ public sealed class EngineWash : MonoBehaviour
         }
         jets = Child("Exhaust cones", Vector3.zero);
         var shader = ShoreBuilder.MaterialAsset("Exhaust", "Exhaust");
-        foreach (float side in new[] { -.675f, .675f })
-        foreach (float y in new[] { .535f, 1.735f })
+        Renderer Outlet(Transform group, Vector3 port, Vector3 exhaust, float radius)
         {
+            // The shader integrates a canonical jet with a .46 radius and -Z axis.
+            float scale = radius / .46f;
             var volume = GameObject.CreatePrimitive(PrimitiveType.Cube);
             volume.name = "Plasma";
             DestroyImmediate(volume.GetComponent<Collider>());
-            volume.transform.SetParent(jets,false);
-            volume.transform.localPosition = new Vector3(side, y, Exit - 4.7f);
-            volume.transform.localScale = new Vector3(2.6f, 2.6f, 10);
+            volume.transform.SetParent(group,false);
+            volume.transform.localPosition = port + exhaust * (4.7f * scale);
+            volume.transform.localRotation = Quaternion.FromToRotation(Vector3.back,exhaust);
+            volume.transform.localScale = new Vector3(2.6f, 2.6f, 10) * scale;
             var r = volume.GetComponent<Renderer>();
             r.sharedMaterial = shader;
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = false;
+            return r;
         }
+        foreach (float side in new[] { -MainSpacing, MainSpacing })
+        foreach (float y in new[] { MainLow, MainHigh })
+            Outlet(jets,new(side,y,Exit),Vector3.back,.321f);
+
+        var banks = new System.Collections.Generic.List<Bank>();
+        void Mount(string name, Vector3 center, Vector3 axis, float radius, bool paired, float translation = 1)
+        {
+            var root = Child(name,center);
+            var force = -axis;
+            var moment = Vector3.Cross(center,force);
+            var bank = new Bank
+            {
+                force = force * translation,
+                torque = new Vector2(moment.y,moment.x) / Mathf.Abs(center.z),
+                outlets = new Renderer[paired ? 2 : 1]
+            };
+            for (int i = 0; i < bank.outlets.Length; i++)
+            {
+                var offset = paired ? Vector3.forward * (.175f * (i - .5f)) : Vector3.zero;
+                bank.outlets[i] = Outlet(root,offset,axis,radius);
+                bank.outlets[i].enabled = false;
+            }
+            bank.lamp = new GameObject("Jet glow").AddComponent<Light>();
+            bank.lamp.transform.SetParent(root,false);
+            bank.lamp.transform.localPosition = axis * (1.6f * radius);
+            bank.lamp.type = LightType.Point;
+            bank.lamp.color = new Color(.52f,.78f,1);
+            bank.lamp.range = radius * 6;
+            bank.lamp.enabled = false;
+            banks.Add(bank);
+        }
+        // Equal chamber pressure gives thrust proportional to exit area. Throttle
+        // the longer lever arm back for translation so it does not induce a turn.
+        const float sideAft = 5.1825f, sideBow = 3.5325f;
+        const float trimArm = 5.0625f, liftAft = 4.72f, liftBow = 3.045f;
+        const float trimRadius = .064f, liftRadius = .345f;
+        const float trimRatio = 2 * trimRadius * trimRadius / (liftRadius * liftRadius);
+        foreach (float s in new[] { -1f, 1f })
+        {
+            Mount("Aft lateral",new(2.065f*s,1.425f,-sideAft),Vector3.right*s,.054f,true,sideBow/sideAft);
+            Mount("Bow lateral",new(2.065f*s,1.425f,sideBow),Vector3.right*s,.054f,true);
+            Mount("Bow trim",new(.594f*s,-.260f,trimArm),Vector3.down,trimRadius,true);
+            Mount("Aft lift",new(1.151f*s,-.622f,-liftAft),Vector3.down,liftRadius,false,
+                (liftBow+trimArm*trimRatio)/liftAft);
+            Mount("Forward lift",new(1.151f*s,-.622f,liftBow),Vector3.down,liftRadius,false);
+        }
+        controls = banks.ToArray();
         scatter = Child("Exhaust light", new(0, 1.10f, Exit - .55f)).gameObject.AddComponent<Light>();
         scatter.type = LightType.Point;
         scatter.range = 8;
@@ -94,14 +157,46 @@ public sealed class EngineWash : MonoBehaviour
     void OnDisable()
     {
         Shader.SetGlobalVector("_Exhaust",Vector4.zero);
+        Shader.SetGlobalVector("_LiftWash",Vector4.zero);
         if (field) field.enabled = false;
+    }
+
+    public void Maneuver(Vector3 thrust, float yaw, float pitch)
+    {
+        float fore = 0, aft = 0;
+        foreach (var bank in controls)
+        {
+            // The impulse is opposite the exhaust. Its moment about the centre
+            // of mass selects opposing pairs for yaw, or one lift bank for pitch.
+            float command = Vector3.Dot(thrust,bank.force) + bank.torque.x * yaw + bank.torque.y * pitch;
+            float previous = bank.drive;
+            bank.drive = Mathf.MoveTowards(previous, Mathf.Clamp01(command), Time.deltaTime * 14);
+            bool lift = bank.outlets.Length == 1;
+            if (lift)
+            {
+                if (bank.torque.y > 0) aft = bank.drive;
+                else fore = bank.drive;
+            }
+            if (previous == bank.drive) continue;
+            bool on = bank.drive > .012f;
+            bank.lamp.enabled = on;
+            bank.lamp.intensity = bank.drive * (lift ? .66f : .043f);
+            pulse ??= new MaterialPropertyBlock();
+            pulse.SetFloat("_JetDrive", bank.drive * (lift ? .50f : .84f));
+            foreach (var outlet in bank.outlets)
+            {
+                outlet.enabled = on;
+                if (on) outlet.SetPropertyBlock(pulse);
+            }
+        }
+        Shader.SetGlobalVector("_LiftWash", new Vector4(fore,aft,0,0));
     }
 
     public void Simulate(float throttle, float atmosphericDensity, Vector3 wind)
     {
         float dt = Mathf.Min(.1f,Time.deltaTime);
         float density = Mathf.Clamp01(atmosphericDensity);
-        if (throttle > .08f && power < .005f && dt > 0) start = 1;
+        if (throttle > 0 && power == 0 && dt > 0) start = 1;
         start = Mathf.Max(0,start - 1.8f*dt);
         power = Mathf.MoveTowards(power,Mathf.Clamp01(throttle),dt * (throttle > power ? 3 : 1.75f));
         float hot = power * (1 + .038f*Mathf.Sin(Time.time*47));
@@ -138,8 +233,8 @@ public sealed class EngineWash : MonoBehaviour
         {
             float side = Sample()<.5f ? -1 : 1;
             bool spray = surface > -4 && Sample() > .31f;
-            float radius = spray ? .94f + Sample()*1.74f : .675f;
-            float y = spray ? surface+.12f : (Sample()<.5f ? .53f : 1.73f);
+            float radius = spray ? .94f + Sample()*1.74f : MainSpacing;
+            float y = spray ? surface+.12f : (Sample()<.5f ? MainLow : MainHigh);
             plume.Emit(new ParticleSystem.EmitParams
             {
                 position = new(side*radius,y,Exit - (spray ? 2+Sample()*2 : .2f)),

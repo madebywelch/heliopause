@@ -58,6 +58,8 @@ namespace Heliopause
             if (offshore) sea.Simulate(game.Altitude,Airflow.Drift,wind,dt);
             Shader.SetGlobalVector("_OceanTilt",offshore ? new Vector4(sea.Tilt.x,sea.Tilt.y,1,0):Vector4.zero);
             exhaust.Simulate(game.Output,1-space,wind);
+            exhaust.Maneuver(game.Translation,game.Torque.x,game.Torque.y);
+            Shader.SetGlobalVector("_Attitude",new Vector4(game.Attitude.x,game.Attitude.y,0,0)*Mathf.Deg2Rad);
             shower.gameObject.SetActive(flight<.54f);
             landscape.gameObject.SetActive(!game.WaterSite && flight < .55f);
             landscape.position = surface - game.Local.Position - Airflow.Offset + Vector3.up * (Airflow.Compression - flight*flight*480f);
@@ -78,6 +80,7 @@ namespace Heliopause
         void OnDisable()
         {
             Shader.SetGlobalFloat("_Flight",0);
+            Shader.SetGlobalVector("_Attitude",Vector4.zero);
             Shader.SetGlobalVector("_OceanTilt",Vector4.zero);
             Shader.SetGlobalVector("_Gust",Vector4.zero);
             Shader.SetGlobalVector("_WindDrift",Vector4.zero);

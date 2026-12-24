@@ -23,12 +23,14 @@ namespace Heliopause
             return (a * (1 - eccentricity) - Radius, a * (1 + eccentricity) - Radius);
         }
 
-        public bool Burn(double deltaV)
+        public bool Burn(double deltaV, double pitch = 0)
         {
-            double scale = 1 + deltaV / Speed;
+            // Project the burn onto the prograde and radial axes of the orbital plane.
+            double along = deltaV * Math.Cos(pitch) / Speed;
+            double radial = deltaV * Math.Sin(pitch) / (Altitude + Radius);
             var before = (vx, vy);
-            vx *= scale;
-            vy *= scale;
+            vx += vx * along - x * radial;
+            vy += vy * along - y * radial;
             var (low, high) = Apsides();
             if (low >= 60000 && high <= 600000 && high >= low) return true;
             (vx, vy) = before;

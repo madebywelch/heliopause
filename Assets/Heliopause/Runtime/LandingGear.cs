@@ -80,8 +80,8 @@ namespace Heliopause
             {
                 upper = Part(prefix+"Upper"), piston = Part(prefix+"Piston"),
                 brace = Part(prefix+"Brace"), rod = Part(prefix+"Rod"), foot = Part(prefix+"Foot"),
-                mount = new(-1.84f*side, .37f, z+.94f*end),
-                hinge = new(-1.46f*side, -.257f, z+1.57f*end),
+                mount = new(-2.146f*side, -.124f, z+.94f*end),
+                hinge = new(-1.677f*side, -.539f, z+1.57f*end),
                 ankle = new(-2.26f*side, -.861f, z)
             };
             var ray = new Ray(transform.TransformPoint(leg.ankle)+Vector3.up, Vector3.down);

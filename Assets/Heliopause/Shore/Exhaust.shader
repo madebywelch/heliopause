@@ -1,5 +1,9 @@
 Shader "Heliopause/Exhaust"
 {
+    Properties
+    {
+        [HideInInspector] _JetDrive ("Reaction control", Float) = 0
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-30" "RenderType"="Transparent" "DisableBatching"="True" }
@@ -14,8 +18,10 @@ Shader "Heliopause/Exhaust"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
             float4 _Exhaust, _Gust;
+            float _JetDrive;
             struct Vertex
             {
                 float4 screen : SV_POSITION;
@@ -33,18 +39,28 @@ Shader "Heliopause/Exhaust"
 
             half4 Frag(Vertex i) : SV_Target
             {
-                float3 ray = normalize(i.pos - _WorldSpaceCameraPos);
+                float3 view = normalize(i.pos - _WorldSpaceCameraPos);
+                float3 dimensions = float3(2.6,2.6,10);
+                float3 localRay = TransformWorldToObjectDir(view,false)*dimensions;
+                float3 ray = normalize(localRay);
                 float3 box = float3(1.30,1.30,5);
                 float3 travel = (box - sign(ray)*i.jet) / max(abs(ray),.0001);
-                float stepSize = max(.001,min(travel.x,min(travel.y,travel.z))) / 16;
-                float power = _Exhaust.x;
+                float2 uv = GetNormalizedScreenSpaceUV(i.screen);
+                float depth = LinearEyeDepth(SampleSceneDepth(uv),_ZBufferParams);
+                float toSurface = (depth + TransformWorldToView(i.pos).z) * length(localRay)
+                    / max(.10,-TransformWorldToViewDir(view).z);
+                float path = min(travel.x,min(travel.y,travel.z));
+                if (toSurface>0) path = min(path,toSurface);
+                float stepSize = max(.001,path) / 16;
+                float trim = step(.001,_JetDrive);
+                float power = lerp(_Exhaust.x,_JetDrive,trim);
                 float density = _Exhaust.y;
-                float jetLength = lerp(.58,8.4,power) * (1-.20*density);
-                float seed = frac(dot(i.screen.xy,float2(.75487,.56984)));
+                float jetLength = lerp(.58,8.4,power) * (1-.20*density) * (1-.29*trim);
+                float seed = frac(52.982 * frac(dot(i.screen.xy,float2(.06711056,.00583715))));
                 float3 color = 0;
                 float haze = 0;
                 float time = _Time.y;
-                float wind = _Gust.x * density;
+                float2 wind = TransformWorldToObjectDir(_Gust.xyz,false).xy*dimensions.xy/length(localRay)*density;
 
                 // Integrate the luminous core and cooler expansion layer inside each bell's volume.
                 [unroll(16)]
@@ -54,7 +70,7 @@ Shader "Heliopause/Exhaust"
                     float d = 4.7-p.z;
                     float t = saturate((d+.30)/(jetLength+.30));
                     float edge = (1-smoothstep(.34,1,t)) * power;
-                    float2 axis = p.xy - float2(wind*.022,.15) * t*t;
+                    float2 axis = p.xy - (wind*.022 + float2(0,.15)) * t*t;
                     float jitter = sin(36*axis.x + 9*d - time*41)*sin(27*axis.y - time*35);
                     float shocks = .5+.5*cos(d*7.3 / (.6+power*.4) + .18*sin(time*19));
                     float radius = .23 + .14*smoothstep(-.30,0,d) + t*(.34-.23*density)
@@ -63,16 +79,16 @@ Shader "Heliopause/Exhaust"
                     float core = exp2(-3.2*r2);
                     float shell = exp2(-1.5*abs(r2-.84));
                     float3 hot = lerp(float3(.13,.35,1.4),float3(1.52,2.36,3.10),shocks*density);
-                    hot += _Exhaust.z * float3(2.9,.74,.12);
+                    hot = lerp(hot + _Exhaust.z * float3(2.9,.74,.12),float3(.36,.73,1.25),trim);
                     float3 flame = lerp(float3(.09,.2,.85),float3(1.4,.33,.055),density*smoothstep(.04,.77,t));
+                    flame = lerp(flame,float3(.14,.42,1.1),trim);
                     color += edge*stepSize * (core*hot*4 + shell*flame*(.46+.22*jitter));
                     haze += exp2(-.95*r2) * stepSize * edge * density;
                 }
-                float2 uv = GetNormalizedScreenSpaceUV(i.screen);
                 float2 bend = sin(i.pos.yz*18 + i.pos.z*8 - time*33) * .006*saturate(haze);
-                float weight = saturate(.42*haze);
+                float weight = saturate(.42*haze)*(1-.8*trim);
                 float3 refracted = SampleSceneColor(uv + bend);
-                return half4(color + refracted*weight,weight);
+                return half4(color*(1-.42*trim) + refracted*weight,weight);
             }
             ENDHLSL
         }
