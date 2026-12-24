@@ -89,10 +89,28 @@ namespace Heliopause
             ("W  A  S  D","Move    /    Hold Shift to run"),("E    /    F","Use or sit    /    Stand or repair"),
             ("Click    /    Option","Use    /    Unlock helm pointer"),("Mouse    /    Arrows","Steer    /    Fine steering"),
             ("Right click","Hold to look around and inspect"),("Q    /    E","Roll left or right"),
-            ("I    /    Shift    Ctrl","Ignition    /    Throttle up or down"),("Space    /    C","Climb    /    Descend"),
-            ("H    /    L","Lift or brake    /    Landing gear"),("R    /    O","Orbit or shore    /    Land or sea"),
-            ("V    /    T","Exterior view    /    30× orbit time"),("J","Warp, cancel guidance or reverse"),("Esc    /    Tab","Resume")
+            ("I    /    Shift    Ctrl","Ignition    /    Throttle up or down"),("Space    /    C","Thrust up or down    /    Space to jump on foot"),
+            ("H    /    L","Lift, brake or hold    /    Landing gear"),("R","Level pitch and bank"),
+            ("V    /    T","Exterior view    /    30× in stable orbit"),("J","Align and warp, cancel or reverse"),("Esc    /    Tab","Resume")
         };
+
+        string FlightHint()
+        {
+            if(game.Route.Active) return "Press J at the helm to reverse course.";
+            if(game.Route.Assisting) return "Press J or steer to cancel the warp sequence.";
+            if(game.InOrbit)
+            {
+                if(game.Warp>1) return "Time is running at 30×. Press T to restore real time.";
+                if(!game.Path.OrbitSafe && game.VerticalSpeed<0)
+                    return "Descending in vacuum. H brakes and holds position. R only levels the ship.";
+                return $"Press J to align and warp to {game.Route.Destination}, or click the planet. Hold Option to aim the pointer.";
+            }
+            if(game.Hovering) return "Watch vertical speed and ground clearance. H brakes and holds position. L toggles the gear.";
+            if(game.Seat==Expedition.Station.Helm || game.Afloat || OceanWorld.World==1 || game.Logged)
+                return "Start the engines with I. Raise throttle to 20% with Shift, then use Space to climb.";
+            return game.HasData?"Look down at the chart table and press F to analyze the recording.":
+                "Retrieve the shore beacon recording and analyze it at the chart table.";
+        }
 
         void PauseMenu(float width,float height)
         {
@@ -102,13 +120,10 @@ namespace Heliopause
             Fill(0,0,1040,2,line);
             Fill(0,0,128,2,water);
             Text(40,21,"H E L I O P A U S E",22,frost);
-            string status=game.Route.Active?"In warp":game.InOrbit?"Orbit":game.Afloat?"Afloat":game.Hovering?"In flight":"Landed";
+            string status=game.Route.Active?"In warp":game.InOrbit?game.Path.OrbitSafe?"In orbit":"In space":
+                game.Afloat?"Afloat":game.Hovering?"In flight":"Landed";
             Text(777,26,status+"     /     Paused",15,water,218,true);
-            Text(40,63,game.Route.Active?"Warp in progress. Press J to reverse course.":
-                game.Route.Assisting?"Guidance engaged. Press J or steer with the arrows to cancel.":game.InOrbit?
-                $"Hold Option and click {game.Route.Destination} to plan a jump. T advances orbital time. C enters the atmosphere here.":OceanWorld.World==1?
-                "Ochre  /  Press R at the helm to return to orbit.":game.Logged?"Recording archived. Explore the coast or fly to orbit.":game.HasData?
-                "Return to the chart table and press F to analyze the recording.":"Retrieve the shore beacon recording and analyze it at the chart table.",16,muted,940);
+            Text(40,63,FlightHint(),16,muted,940);
             Fill(40,110,958,1,line);
             Fill(589,135,1,448,line);
             Text(40,128,"Controls",19,frost);
@@ -185,15 +200,7 @@ namespace Heliopause
                 GUI.matrix=matrix;
             }
             string name=route.Active && route.Returning ? route.Origin : route.Destination;
-            string hint;
-            if(route.Active) hint=$"Warp    /    {route.SecondsLeft:0.0} s";
-            else if(!game.InOrbit) hint=game.Departing ? $"Ascent    /    {game.Altitude*.001f:0.0} km" : "R    Guide to orbit";
-            else if(game.PowerPercent<Transfer.WarpReserve) hint="Need 6% battery";
-            else if(route.Assisting && !route.Waiting) hint="Aligning    /    J cancel";
-            else if(route.Waiting) hint=$"Waiting 30×    {game.SurfaceAngle*Mathf.Rad2Deg:0.0}°";
-            else if(game.Warp>1) hint=$"Orbit 30×    {game.SurfaceAngle*Mathf.Rad2Deg:0.0}°";
-            else if(route.WaitRequired) hint=route.Clear ? "Lane closing" : "Blocked    /    Opt + click";
-            else hint=ptr.Free ? (ptr.Selected ? "Destination selected" : "Click to select") : "Option + click";
+            string hint=ptr.Hint(game);
             Fill(x,y,width,44,panel);
             Fill(x,y,2,44,accent);
             Text(x+10,y-2,name,14,frost,69);

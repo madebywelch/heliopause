@@ -1059,37 +1059,88 @@ def hatch():
         plate("Light", (0, -3.32, 1.44), 0.091, 0.013, 0.004, face + s * 0.003, face + s * 0.004, bev=0.0003)
 
 
+# The pivot stays attached to the sill. The two ramp stages and handrails
+# share its frame and are driven by BoardingSteps in the running ship.
+STEP_HINGE = V((2.218, -3.32, -0.064))
+STEP_STROKE = 0.989
+STEP_POSTS = (0.17, 1.465)
+
+
 def boarding_steps():
     select("Gear")
-    block("Dark", 1.885, 2.23, -3.915, -2.725, -0.112, 0)
-    for i in range(7):
-        x = 2.20 + i * 0.3
-        z = -1.10 * (i + 1) / 7
-        block("Alloy", x, x + 0.30, -3.883, -2.757, z - 0.053, z, 0.009)
-        block("Dark", x + 0.012, x + 0.262, -3.875, -2.765, z, z + 0.006, 0.002)
-        block("Orange", x + 0.268, x + 0.30, -3.872, -2.768, z, z + 0.005, 0.002)
-        for j in range(5):
-            block(
-                "Iron",
-                x + 0.037 + j * 0.042,
-                x + 0.055 + j * 0.042,
-                -3.82,
-                -2.82,
-                z + 0.006,
-                z + 0.011,
-                0.002,
-            )
+    block("Dark", 1.885, 2.151, -3.915, -2.725, -0.112, 0)
+    axis = STEP_HINGE
+    cyl("Steel", axis - Y * 0.529, axis + Y * 0.529, 0.022, 32)
     for s in (-1, 1):
-        y = -3.32 + s * 0.588
-        strut("Iron", (2.15, y, -0.05), (4.31, y, -1.193), 0.147, 0.075, 0.015)
-        for i in [0, 1]:
-            x = 2.805 + i * 1.207
-            z = -0.401 - i * 0.633
-            rail("Steel", (x, y, z), (x, y, z + 0.802), 0.019)
-            cyl("Dark", (x, y, z - 0.045), (x, y, z + 0.114), 0.035, 12)
-        rail("Steel", (2.805, y, 0.401), (4.012, y, -0.232), 0.025)
-        rail("Orange", (2.87, y, 0.367), (3.42, y, 0.078), 0.027)
-        rail("Alloy", (2.805, y, 0.003), (4.012, y, -0.63), 0.012)
+        y = axis.y + s * 0.312
+        plate("Alloy", (axis.x - 0.059, y, axis.z), 0.208, 0.101, 0.044, -0.05, 0.05, (X, Z, Y))
+        cyl("Iron", axis + Y * (s * 0.525), axis + Y * (s * 0.538), 0.035, 24)
+        screw(axis + Y * (s * 0.538), s * Y, 0.016)
+        block("Black", 2.031, 2.118, y - 0.106, y + 0.106, -0.001, 0.004, 0.002)
+        block("Light", 2.056, 2.093, y - 0.092, y + 0.092, 0.004, 0.006, 0.001)
+
+    # Form the outer spar around an open-sided slot, with 4 mm clearance
+    # above and below the inner section's raised traction strips.
+    select("Boarding ramp")
+    block("Alloy", 0.058, 1.328, -0.513, 0.513, 0.006, 0.024)
+    block("Iron", 0.058, 1.328, -0.513, 0.513, -0.068, -0.048)
+    block("Dark", 0.058, 0.11, -0.513, 0.513, -0.048, 0.006)
+    for s in (-1, 1):
+        sleeve("Alloy", Y * (0.391*s), Y * (0.518*s), 0.046, 0.025)
+        block("Alloy", 0.031, 0.113, s * 0.395, s * 0.51, -0.03, 0.03)
+        block("Dark", 0.065, 1.328, s * 0.477, s * 0.514, -0.057, 0.016)
+        # Weather-facing heat shield on the back when stowed.
+        plate("Bone", (0.69, s*0.246, 0), 1.23, 0.463, 0.047, -0.083, -0.068, (X,Y,Z))
+        for x in [0.113, 0.39, 0.99, 1.266]:
+            screw(V((x,s*0.448,-0.083)), -Z, 0.009)
+        block("Orange", 0.77, 0.87, s*0.019, s*0.477, -0.085, -0.083, 0.0007)
+        block("Orange", 0.89, 0.91, s*0.019, s*0.477, -0.085, -0.083, 0.0007)
+    select("Boarding tongue")
+    block("Steel", 0.16, 1.519, -0.472, 0.472, -0.044, -0.014)
+    block("Dark", 1.366, 1.552, -0.52, 0.52, -0.062, -0.013, 0.008)
+    for i, name in enumerate(("Boarding ramp", "Boarding tongue")):
+        select(name)
+        h = -0.012 if i else 0.024
+        extent = 0.428 if i else 0.467
+        start = 0.187 if i else 0.104
+        end = 1.516 if i else 1.29
+        plate("Black", ((start + end) / 2, 0, 0), end-start, extent*2, 0.027, h-0.002, h+0.003, (X,Y,Z))
+        for j in range(16):
+            x = start+0.03+(end-start-0.06)*j/15
+            block("Alloy", x-0.012, x+0.012, -extent+0.026, extent-0.026, h+0.003, h+0.008, 0.002)
+        for s in (-1, 1):
+            block("Orange", start+0.03, end-0.03, s*(extent-0.017), s*(extent-0.003), h+0.003, h+0.006, 0.001)
+
+    # Each pivot has a captured pin, a hollow upright and a sliding riser.
+    # The grip is telescopic too, so it follows the moving toe of the ramp.
+    for s, side in [(-1, "Aft"), (1, "Fore")]:
+        for i, end in enumerate(("In", "Out")):
+            x = STEP_POSTS[i]
+            a = V((x, 0.565*s, 0.084))
+            select("Boarding tongue" if i else "Boarding ramp")
+            block("Iron", x-0.072, x+0.072, 0.494*s, 0.602*s, -0.048, 0.024, 0.01)
+            for direction in (-1,1):
+                plate("Alloy", a-0.036*Z, 0.062, 0.136, 0.026, direction*0.039, direction*0.053)
+                screw(a + direction*0.053*X, direction*X, 0.014)
+            cyl("Steel", a-0.053*X, a+0.053*X, 0.011, 20)
+            key = f"Boarding {side} {end}"
+            select(key + " post")
+            sleeve("Iron", a-0.035*X, a+0.035*X, 0.031, 0.014)
+            sleeve("Dark", a+0.023*Z, a+0.416*Z, 0.028, 0.018)
+            sleeve("Alloy", a+0.396*Z, a+0.424*Z, 0.031, 0.018)
+            select(key + " grip")
+            u = X * (-1 if i else 1)
+            pts = [a+0.046*Z, a+0.436*Z]
+            for j in range(13):
+                q = j*pi/24
+                pts.append(a + (0.44+0.066*sin(q))*Z + 0.066*(1-cos(q))*u)
+            line = a+0.506*Z
+            pts.append(line + u*(1.18 if i else 0.09))
+            pipe("Steel", pts, 0.016, 16)
+            if not i:
+                sleeve("Orange", line+0.078*X, line+1.167*X, 0.027, 0.019)
+                for d in (0.082, 1.135):
+                    sleeve("Iron", line+d*X, line+(d+0.028)*X, 0.03, 0.022)
 
 
 def sleeve(material, a, b, radius, bore):
@@ -1351,7 +1402,8 @@ def chine(s):
         (0.098, 0.843),
         (0.0, 0.712),
     ]
-    loft("Dark", [[point(r, u, v) for u, v in thermal] for r in ribs], bevel=0.018)
+    # At the narrow end, a wider fillet collapses the corner on the cap.
+    loft("Dark", [[point(r, u, v) for u, v in thermal] for r in ribs], bevel=0.006)
     # The leading ceramic lip has its own saddle and a replaceable lower keel.
     for i, (r0, r1) in enumerate(itertools.pairwise(ribs)):
         gap = 0.004 / (r1[0] - r0[0])
@@ -1556,7 +1608,8 @@ def radiator(s):
         ]
         loft(mat, [[pt(st, u, v * width) for v, u in profile] for st in data], bevel=bev)
 
-    blade("Dark", sections, 0, 1, 1, 0.009)
+    # The leading section has only 5.3 mm of rise at its bottom corner.
+    blade("Dark", sections, 0, 1, 1, 0.003)
     blade("Ivory", sections[1:], 0.187, 0.877, 1.242, 0.007)
     blade("Orange", sections[2:-1], 0.801, 1.015, 0.691, 0.007)
     for i in range(10):
@@ -1944,6 +1997,7 @@ def weathering():
 def check_clearance(path):
     """Reimport the finished FBX and test the same displacements as the flight scripts."""
     import bpy
+    from math import asin, atan2, hypot, radians
     from mathutils import Quaternion
     from mathutils.bvhtree import BVHTree
 
@@ -1971,6 +2025,57 @@ def check_clearance(path):
         travel = 1.146 * i / 300
         clear("Hatch", f"{travel:.4f} m aft", [v - travel * Y for v in door], triangles)
     print("Hatch clear in 301 poses over 1.146 m aft")
+
+    # Match BoardingSteps.Pose. The hinges and hollow telescopic sections
+    # must clear one another, the pressure door and the hull over the stroke.
+    ramp = {name: geometry(name) for name in bpy.data.objects.keys() if name.startswith("Boarding ")}
+    if len(ramp) != 10:
+        raise RuntimeError("Incomplete boarding ramp")
+    closed = BVHTree.FromPolygons(door,triangles,all_triangles=True)
+
+    def ease(value):
+        t = max(0, min(1, value))
+        return t*t*(3-2*t)
+
+    length = 1.552 + STEP_STROKE
+    home = asin((1.096+STEP_HINGE.z)/hypot(length, .062)) - atan2(.062, length)
+    poses = [(i, home) for i in range(101)]
+    poses += [(i, radians(angle)) for angle in (6, 39) for i in range(10,101,10)]
+    for i, pitch in poses:
+        travel = i / 100
+        hinge = Quaternion(Y, (pi/2 + pitch)*ease(travel/.84) - pi/2)
+        level = STEP_HINGE.z - length*sin(pitch) - .062*cos(pitch)
+        reach = STEP_STROKE*ease((travel-.27)/.61)*X
+        fold = (1-ease((travel-.48)/.27))*pi/2
+        rise = .314*ease((travel-.75)/.25)*Z
+        trees = {}
+        for name, (vs, fs) in ramp.items():
+            offset = V()
+            turn = Quaternion()
+            if name == "Boarding tongue":
+                offset = reach
+            elif name != "Boarding ramp":
+                _, side, end, part = name.split()
+                sign, index = (-1 if side == "Aft" else 1), int(end == "Out")
+                pivot = V((STEP_POSTS[index], 0.565*sign, 0.084))
+                turn = Quaternion(X, fold*sign)
+                offset = reach*index + pivot - turn@pivot
+                if part == "grip":
+                    offset += turn@rise
+            pts = [STEP_HINGE + hinge@(offset + turn@v) for v in vs]
+            lowest = min(v.z for v in pts)
+            if lowest < level - .001:
+                raise RuntimeError(f"{name} cuts into the ground at {i}%")
+            if i == 100 and name == "Boarding tongue" and lowest > level + .005:
+                raise RuntimeError("Ramp toe misses the ground")
+            current = clear(name, f"{i}% deployment", pts, fs)
+            for other, tree in {"closed hatch": closed, **trees}.items():
+                contacts = tree.overlap(current)
+                if contacts:
+                    v = pts[fs[contacts[0][1]][0]]
+                    raise RuntimeError(f"{name} fouls {other} at {i}% near {v}")
+            trees[name] = current
+    print(f"Boarding ramp, toe and handrails clear in {len(poses)} poses at three ground levels")
 
     for name in ("VectorDrive", "Nozzles"):
         vs, fs = geometry(name)

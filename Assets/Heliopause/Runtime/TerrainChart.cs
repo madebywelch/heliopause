@@ -12,13 +12,13 @@ namespace Heliopause
         struct Sample
         {
             public int x,z;
-            public float elevation;
+            public float value;
             public bool known;
         }
         readonly Sample[] field=new Sample[Cache*Cache];
         readonly MeshCollider[] coast=new MeshCollider[3];
         readonly Transform shelf;
-        int world=-1;
+        int world=-1,weatherScan=-1;
         uint seed;
         bool local;
         float autoRange;
@@ -52,17 +52,16 @@ namespace Heliopause
             return OceanWorld.ChartHeight(east,north,footprint)-tide;
         }
 
-        // Predict a centreline conflict at constant velocity, not a commanded
-        // approach. Guidance and slow gear-down touchdowns have their own cues.
+        // Predict a centreline conflict at constant velocity. Slow gear-down
+        // touchdowns have their own cues.
         public float TerrainWarning(Expedition game,float seconds)
         {
             var v=game.Local.Velocity;
             float y=game.Local.Position.y;
-            if(game.InTransit || game.Local.ContactSpeed<3 && game.GearDown ||
+            if(game.Local.ContactSpeed<3 && game.GearDown && game.damage.LegsIntact>=3 ||
                 Mathf.Min(y,y+seconds*v.y)>180) return 0;
             double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
-            float depth=HullSweep.GroundOffset(Quaternion.Inverse(game.Rotation)*Vector3.up,
-                game.GearDown && game.damage.LegsIntact>=3)-LandingGear.Feet[0].y;
+            float depth=HullSweep.Depth(Quaternion.Inverse(game.Rotation)*Vector3.up,game);
             for(int i=1;i<=24;i++)
             {
                 float t=seconds*i/24;
@@ -82,19 +81,32 @@ namespace Heliopause
             return Color.Lerp(new(.038f,.16f,.115f),new(.36f,.43f,.32f),Mathf.Sqrt(height/85));
         }
 
-        public void Draw(Panel p,Vector2 center,Expedition game,bool wide)
+        internal static Color WeatherTint(float storm)
+        {
+            if(storm<.5f) return Color.Lerp(new(.007f,.024f,.048f),new(.012f,.17f,.18f),storm*2);
+            if(storm<.75f) return Color.Lerp(new(.012f,.17f,.18f),new(.43f,.18f,.026f),(storm-.5f)*4);
+            return Color.Lerp(new(.43f,.18f,.026f),new(.66f,.025f,.013f),(storm-.75f)*4);
+        }
+
+        public void Draw(Panel p,Vector2 center,Expedition game,bool wide,bool weather=false)
         {
             double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
             bool home=OceanWorld.World==0 && shelf && shelf.gameObject.activeInHierarchy;
             // Hysteresis avoids oscillating between ranges near a threshold.
             float needed=Mathf.Max(home?28:112,Mathf.Max(game.Altitude,game.PilotSpeed*8));
-            if(autoRange==0) autoRange=28;
+            // Weather fronts span kilometres, including when parked. Limit
+            // the map to one surface patch on an escaping trajectory.
+            if(weather) needed=Mathf.Clamp(needed,10000,200000);
+            if(autoRange==0 || weather!=(weatherScan>=0)) autoRange=28;
             while(autoRange<needed) autoRange*=2;
             while(autoRange>28 && needed<autoRange*.38f) autoRange*=.5f;
             float range=autoRange*(wide?2:1);
-            if(Range!=range || world!=OceanWorld.World || local!=home || seed!=OceanWorld.Seed(world))
+            var air=game.weather.Airflow;
+            int scan=weather?(int)(air.Seconds*.5f):-1;
+            if(Range!=range || world!=OceanWorld.World || local!=home || seed!=OceanWorld.Seed(world) || scan!=weatherScan)
             {
                 Range=range;
+                weatherScan=scan;
                 world=OceanWorld.World;
                 seed=OceanWorld.Seed(world);
                 local=home;
@@ -110,11 +122,14 @@ namespace Heliopause
                 ref var cell=ref field[(z&(Cache-1))*Cache+(x&(Cache-1))];
                 if(!cell.known || cell.x!=x || cell.z!=z)
                 {
-                    cell=new Sample {known=true,x=x,z=z,elevation=Elevation(x*step,z*step,(float)step)};
+                    float value=weather?air.Forecast(x*step/OceanWorld.Radius,z*step/OceanWorld.Radius).Storm:
+                        Elevation(x*step,z*step,(float)step);
+                    cell=new Sample {known=true,x=x,z=z,value=value};
                 }
                 float u=Mathf.Clamp((float)((x*step-east)/range),-1,1);
                 float v=Mathf.Clamp((float)((z*step-north)/range),-1,1);
-                p.ChartPoint(center.x+Radius*u,center.y+Radius*v,Relief(cell.elevation,datum),Stride,i,j);
+                Color tint=weather?WeatherTint(cell.value):Relief(cell.value,datum);
+                p.ChartPoint(center.x+Radius*u,center.y+Radius*v,tint,Stride,i,j);
             }
         }
     }

@@ -18,7 +18,8 @@ public sealed class OpenOcean : MonoBehaviour
     readonly System.Random dice = new(4503);
     readonly RaycastHit[] hits = new RaycastHit[12];
     readonly float[] jetCarry = new float[EngineWash.OutletCount];
-    Material water;
+    Material water, horizon;
+    MeshRenderer surface, band;
     RenderTexture current, next;
     double oldEast, oldNorth;
     int oldWorld = -1;
@@ -27,7 +28,25 @@ public sealed class OpenOcean : MonoBehaviour
 
     void OnEnable()
     {
-        water = GetComponent<Renderer>().sharedMaterial;
+        surface = GetComponent<MeshRenderer>();
+        water = surface.sharedMaterial;
+        // Skybox water is rendered after opaque objects. Blend the outer
+        // band over it while keeping the near sea in the opaque capture.
+        if (!band)
+        {
+            var edge = new GameObject("Ocean horizon");
+            edge.transform.SetParent(transform,false);
+            edge.AddComponent<MeshFilter>().sharedMesh = GetComponent<MeshFilter>().sharedMesh;
+            horizon = new Material(water)
+            {
+                name = "Ocean horizon", hideFlags = HideFlags.HideAndDontSave,
+                renderQueue = (int)RenderQueue.Transparent-100
+            };
+            horizon.SetFloat("_HorizonBand",1);
+            band = edge.AddComponent<MeshRenderer>();
+            band.sharedMaterial = horizon;
+            band.shadowCastingMode = ShadowCastingMode.Off;
+        }
         Shader.SetGlobalTexture(Wake,Texture2D.blackTexture);
         if (spray)
         {
@@ -39,6 +58,11 @@ public sealed class OpenOcean : MonoBehaviour
             drops.velocityScale = .016f;
             spray.Play();
         }
+    }
+
+    void OnDestroy()
+    {
+        if (horizon) Destroy(horizon);
     }
 
     void OnDisable()
@@ -61,6 +85,8 @@ public sealed class OpenOcean : MonoBehaviour
         Shader.SetGlobalVector("_SeaGrid",new Vector4(1f/Width,Width/Resolution,1f/Resolution,height+Draft));
         var inverse = Quaternion.Inverse(attitude);
         transform.SetPositionAndRotation(inverse * (Vector3.down * (Draft + height)),inverse);
+        surface.enabled = height < 134;
+        band.enabled = height < 200;
         if (dt <= 0) return;
         dt = Mathf.Min(dt,.1f);
         float clearance = height - state.Mean;
@@ -153,7 +179,8 @@ public sealed class OpenOcean : MonoBehaviour
                 if (z >= part.min.z && z <= part.max.z && part.min.y < .3f)
                     beam = Mathf.Max(beam,part.max.x);
             var point = attitude*new Vector3(side*beam,0,z);
-            point.y = state.Surface(point);
+            point.y = state.Surface(point,out float depth);
+            if (depth <= 0) continue;
             var ship = transform.TransformPoint(point);
             if (ship.y < -.45f || ship.y > 1.8f || Sheltered(ship)) continue;
             float surge = .75f + speed*.31f + Mathf.Clamp01(ship.y+.45f);
@@ -171,7 +198,9 @@ public sealed class OpenOcean : MonoBehaviour
         for (float d = .35f; d < 17; d += .6f)
         {
             Vector3 p = origin + axis*d + bend*(d*d);
-            float distance = (p.y-state.Surface(p))/(.45f+.24f*d);
+            float level = state.Surface(p,out float depth);
+            if (depth <= 0) continue;
+            float distance = (p.y-level)/(.45f+.24f*d);
             float taper = Mathf.SmoothStep(1,0,Mathf.InverseLerp(6,17,d));
             float weight = Mathf.Exp(-.936f*distance*distance)*taper/(1+.019f*d*d);
             pressure = Mathf.Max(pressure,weight);
@@ -190,7 +219,8 @@ public sealed class OpenOcean : MonoBehaviour
             float angle = Sample()*2*Mathf.PI;
             var outward = new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
             Vector3 p = center + outward*(radius*(.58f + Sample()*.74f));
-            p.y = state.Surface(p);
+            p.y = state.Surface(p,out float depth);
+            if (depth <= 0) continue;
             var ship = transform.TransformPoint(p);
             if (Sheltered(ship)) continue;
             var jetFlow = new Vector3(axis.x,0,axis.z)*8;

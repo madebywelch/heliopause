@@ -2,6 +2,8 @@ Shader "Heliopause/Wet Basalt"
 {
     Properties
     {
+        [HideInInspector] _RockSource ("Source blend", Float) = 1
+        [HideInInspector] _RockDest ("Destination blend", Float) = 0
         _BaseMap ("Rock", 2D) = "gray" {}
         _Micro ("Rock normals (linear)", 2D) = "gray" {}
         _Height ("Fractures (linear)", 2D) = "gray" {}
@@ -13,6 +15,7 @@ Shader "Heliopause/Wet Basalt"
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }
+            Blend [_RockSource] [_RockDest]
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
@@ -28,7 +31,7 @@ Shader "Heliopause/Wet Basalt"
 
             #include "SeaState.hlsl"
 
-            float4 _RockMinerals;
+            #include "Regional.hlsl"
             float _RainAmount;
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_Micro); SAMPLER(sampler_Micro);
@@ -42,16 +45,30 @@ Shader "Heliopause/Wet Basalt"
                 float4 weather : TEXCOORD2;
             };
 
-            Vertex Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR)
+            Vertex Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR, float2 spacing : TEXCOORD0)
             {
                 Vertex o;
+                if (spacing.x > 4)
+                {
+                    float2 xz = position.xz-fmod(_TerrainFocus.xy,spacing);
+                    float h = RegionalElevation(RegionalPoint(xz),max(spacing.x,spacing.y)*.47);
+                    // Hold the coarse grid just beneath the collidable coverage.
+                    float under = 4*(1-smoothstep(257,366,length(float3(xz,_TerrainFocus.z))));
+                    float y = h-dot(xz,xz)/3400000-under;
+                    o.pos = TransformObjectToWorld(float3(xz.x,y,xz.y));
+                    o.positionCS = TransformWorldToHClip(o.pos);
+                    o.normal = float3(xz,h);
+                    o.weather = 0;
+                    return o;
+                }
                 float3 world = TransformObjectToWorld(position.xyz);
                 // Taper the distant edge into the planetary relief. Screen-space
                 // dithering here produces a crawling grid across the horizon.
                 if (weather.b > .5)
                 {
                     float range = length(TransformWorldToObjectDir(world, false).xz);
-                    position.y = lerp(position.y,min(position.y,-2.5),smoothstep(274,371,range));
+                    float fade = max(smoothstep(286,371,range),smoothstep(336,463,length(world)));
+                    position.y = lerp(position.y,min(position.y,-2.5),fade);
                     world = TransformObjectToWorld(position.xyz);
                 }
                 o.positionCS = TransformWorldToHClip(world);
@@ -90,6 +107,8 @@ Shader "Heliopause/Wet Basalt"
 
             half4 Frag(Vertex i) : SV_Target
             {
+                if (i.weather.a < .5)
+                    return RegionalColor(i.pos,i.normal.z,i.normal.xy);
                 float3 p = i.pos;
                 float3 n = normalize(i.normal);
                 float3 view = GetWorldSpaceNormalizeViewDir(p);
@@ -112,6 +131,12 @@ Shader "Heliopause/Wet Basalt"
                     clip(local.y + lerp(1.75,.09,smoothstep(58,109,dist)));
                     local.xz = seaUV + _WaveOffset.zw;
                 }
+                else
+                {
+                    float mean = RegionalDatum(float3(local.x,0,local.z));
+                    clip(local.y-mean+lerp(1.65,0,smoothstep(58,109,dist)));
+                    clip(580-dist);
+                }
                 float3 q = local * lerp(lerp(.52,.13,cliff),.34,island);
                 // Continuous mineral bands at metre to headland scale break up the
                 // repeating fine grain. Integer periods match the 4 km origin wrap.
@@ -123,17 +148,17 @@ Shader "Heliopause/Wet Basalt"
                 // boundary channel for irregular crack networks at two scales.
                 float3 axis = float3(veinUV.xy*4000,local.y*8);
                 float4 block = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,
-                    axis*.0065 + .047*gritBand.grr);
+                    axis*.0065 + .124*gritBand.arr);
                 float4 split = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,
-                    axis.zxy*.027 + .045*block.aar);
+                    axis.zxy*.027 + .081*block.aar);
                 float width = fwidth(block.b);
                 float joint = 1-smoothstep(.014,.072+width,block.b);
                 float fine = 1-smoothstep(.012,.075+fwidth(split.b),split.b);
                 joint *= (1-saturate(width*4))*(.29+.71*split.r);
                 fine *= 1-smoothstep(9,42,dist);
                 float distant = smoothstep(21,96,dist);
-                float rockTone = .43*mineral.r+.31*gritBand.a+.26*gritBand.g;
-                q += (.12+.29*distant)*(gritBand.arg-.5);
+                float rockTone = .42*mineral.r+.31*gritBand.a+.27*gritBand.r;
+                q += (.12+.29*distant)*(gritBand.ara-.5);
                 float3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.zy).rgb * w.x
                               + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.xz).rgb * w.y
                               + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.xy).rgb * w.z;
@@ -144,10 +169,10 @@ Shader "Heliopause/Wet Basalt"
                 float cavities = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.xz * .62).r;
                 float strata = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.xz * .078 + local.y * .14).r;
                 strata = lerp(strata,rockTone,.35+.55*distant);
-                cavities = lerp(cavities,.52+.55*(gritBand.r-.5),.78*distant);
+                cavities = lerp(cavities,.52+.51*(gritBand.r-.5),.78*distant);
                 // Vertex red marks shaded fissures. Only flat pockets retain rainwater.
                 float catchment = i.weather.g + (.46-cavities)*.32 + (.46-strata)*.45;
-                float pool = smoothstep(.42,.58,catchment + (gritBand.g-.5)*.31)
+                float pool = smoothstep(.42,.58,catchment + (gritBand.a-.5)*.31)
                            * smoothstep(.86,.99,n.y) * lerp(.34,1,_RainAmount);
                 float2 wave = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,local.xz*.43 - _WindDrift.xz*.012).rg - .5;
                 float2 splash = Rings(local.xz*4) + Rings(local.zx*5 + 12.3);
@@ -166,7 +191,7 @@ Shader "Heliopause/Wet Basalt"
                 if (_WorldVariant>.5)
                 {
                     float chalk = smoothstep(.39,.86,n.y)*smoothstep(.25,.67,rockTone);
-                    chalk *= .53+.47*mineral.g;
+                    chalk *= .61+.39*mineral.a;
                     float3 stone = lerp(float3(.34,.107,.038),float3(.67,.52,.31),chalk);
                     float washLine = smoothstep(-.32,1.78,local.y);
                     albedo = lerp(albedo*float3(1.42,1.19,.75),stone*(.32+.67*cavities)*shade,washLine);
@@ -179,11 +204,11 @@ Shader "Heliopause/Wet Basalt"
                 float bedding = SAMPLE_TEXTURE2D(_Height,sampler_Height,float2(local.z*.018,(local.y+local.z*.075)*.18)).r;
                 float seam = smoothstep(.16,.81,veins*.72 + bedding*.46);
                 float tilt = dot(local.xz,float2(.03225,-.021)) + local.y*.76;
-                float cuts = tilt+.19*veins+.26*gritBand.r+.14*block.g;
+                float cuts = tilt+.19*veins+.26*gritBand.r+.13*block.r;
                 float bed = (1-smoothstep(.014,.099,abs(frac(cuts)-.5))) * (1-saturate(fwidth(cuts)*3));
-                float strataMask = smoothstep(.29,.79,block.g+.17*bedding);
+                float strataMask = smoothstep(.20,.81,.56*block.r+.31*split.a+.13*bedding);
                 albedo *= lerp(1,.55+1.43*seam,cliff);
-                albedo *= (.52+.81*strataMask)*(1-.54*joint-.31*fine)*(1-bed*(.23+.26*cliff));
+                albedo *= (.71+.58*strataMask)*(1-.26*joint-.23*fine)*(1-bed*(.23+.26*cliff));
                 // Match the moving sea height on the rock itself. A dark wet
                 // band above it is broken by a narrow rim of aerated seawater.
                 float foam = 0;
@@ -231,8 +256,17 @@ Shader "Heliopause/Wet Basalt"
                 // Normal-dependent fog made dark ridges look suspended in haze.
                 color = lerp(color, float3(.37,.46,.52)*(.64+.46*block.r),foam*.83);
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,dist*.71,unity_FogColor.rgb);
-                float3 marine = lerp(float3(.084,.13,.198),float3(.201,.157,.106),Aerosol(_WorldVariant));
-                return half4(lerp(lit,marine,smoothstep(235,367,length(seaUV))*.72*island),1);
+                float blend = island > .5 ? smoothstep(9,297,dist) : smoothstep(175,518,dist);
+                if (blend > 0)
+                {
+                    float3 regional = RegionalRock(RegionalPoint(seaUV),local.y,dist/max(1,_ScreenParams.y));
+                    float extinction = dist*_MarineFog.w;
+                    regional = lerp(regional,_MarineFog.rgb,1-exp(-min(36,extinction*extinction)));
+                    float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);
+                    regional *= clamp(.73+.53*facing,.39,1.43);
+                    lit = lerp(lit,regional,blend);
+                }
+                return half4(lit,1);
             }
             ENDHLSL
         }

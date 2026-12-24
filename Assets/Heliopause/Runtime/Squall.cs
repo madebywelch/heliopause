@@ -26,14 +26,15 @@ namespace Heliopause
         }
         public static float Humidity(int world) => Channel(world, 0, -1);
         public static float Aerosol(int world) => Fade(.08f, .96f, Channel(world, 7, 2));
-        static float Column => Mathf.Lerp(.72f, 1, Fade(.06f, .84f, Channel(World, 2, -2)));
-        public static float AtmosphereTop => 75000 * Column;
+        static float Column(int world) => Mathf.Lerp(.72f, 1, Fade(.06f, .84f, Channel(world, 2, -2)));
+        public static float TopFor(int world) => 75000 * Column(world);
+        public static float AtmosphereTop => TopFor(World);
 
         // Normalized to Vesper's sea-level density. The last two scale heights
         // taper into vacuum, where air resistance and exterior sound must vanish.
         public static float DensityAt(float altitude)
         {
-            float column = Column;
+            float column = Column(World);
             float h = Mathf.Max(0, altitude) / column;
             if (h >= 75000) return 0;
             return column * Mathf.Exp(-h / 9600) * (1 - Fade(54500, 75000, h));
@@ -104,7 +105,7 @@ namespace Heliopause
             float eyewall = .31f * (1 - Fade(.08f, .36f, radius)) - .74f * (1 - Fade(.012f, .052f, radius));
             float storm = Fade(.51f, .86f, moisture + eyewall);
             float bottom = 2040 - 660 * humidity - 845 * storm;
-            float top = bottom + 410 + storm * (840 + 730 * humidity);
+            float top = bottom + 860 + storm * (710 + 970 * humidity);
             float gust = Noise(RotateBand(undisturbed) * .0038f + Vector3.up * (.16f * seconds));
             float veer = Noise(undisturbed * .0011f + Vector3.right * (.045f * seconds));
             float angle = (veer - .5f) * 1.84f + (band - .5f) * .86f;
@@ -131,7 +132,7 @@ namespace Heliopause
             CloudTop = local.CloudTop;
             Density = DensityAt(altitude);
             float shear = Fade(CloudBase, CloudTop, altitude);
-            Wind = SurfaceWind * ((1 + .45f * shear) * Density / Column);
+            Wind = SurfaceWind * ((1 + .45f * shear) * Density / Column(World));
             Drift += SurfaceWind * dt;
             Rain = local.Rain * (1 - Fade(CloudBase, CloudBase + 540, altitude));
 

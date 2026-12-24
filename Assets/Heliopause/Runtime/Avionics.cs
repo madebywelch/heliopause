@@ -8,25 +8,25 @@ namespace Heliopause
         [SerializeField] Font typeface;
         [SerializeField] Material graphics;
         readonly Panel[] screens=new Panel[3], keys=new Panel[3];
-        Panel nook;
         Material ink;
         float next,nextAttitude;
         int focus=-1;
         bool wide,dragging;
+        public bool WeatherChart {get;private set;}
         TerrainChart chart;
         public float ChartRange => chart?.Range ?? 0;
         const int ThrottleFocus=28;
         const float Sweep=132, Refresh=.10f;
         static readonly Vector2 Dial=new(-121,-6);
         static readonly Color Red=new(1,.13f,.10f);
-        const string Glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ak.,-+°:%/ >";
+        const string Glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ak.,-+°:%/ >×";
         static readonly Color Cyan=new(.23f,.88f,.93f);
         static readonly Color White=new(.81f,.93f,.98f);
         static readonly Color Muted=new(.29f,.47f,.55f);
         static readonly Color Grid=new(.035f,.107f,.143f);
         static readonly Color Gold=new(1,.50f,.15f);
-        static readonly string[] Labels={"ZOOM","HOV","ORB","SEA","TIME","INST","IGN","-1%","+1%","GEAR","MAP","EXT","CAB","TASK","READ","HEAT","FAN","DECK"};
-        static readonly string[] Action={"Zoom","Hover","Orbit","Ocean","Warp","Instruments","Engine","Decrease","Increase","Gear","Chart","Porch","Cabin","Galley","Reading","Heater","Ventilation","Deck"};
+        static readonly string[] Labels={"ZOOM","HOLD","LEVEL","WX","TIME","INST","IGN","-1%","+1%","GEAR","MAP","EXT","CAB","TASK","READ","HEAT","FAN","DECK"};
+        static readonly string[] Action={"Zoom","Hover","Level","Weather","Warp","Instruments","Engine","Decrease","Increase","Gear","Chart","Porch","Cabin","Galley","Reading","Heater","Ventilation","Deck"};
         static readonly string[] Circuits={"Cabin","Galley","Reading","Chart","Heater","Ventilation","Deck","Washroom","Porch","Landing"};
 
         static readonly string[] CircuitTitles=System.Array.ConvertAll(Circuits,s=>s.ToUpperInvariant());
@@ -60,7 +60,6 @@ namespace Heliopause
                 keys[i]=Mount("Controls "+i,pivot+turn*new Vector3(0,.976f,1.242f),turn*rail);
                 screens[i].Mount.localScale=keys[i].Mount.localScale=Vector3.one*.66f;
             }
-            nook=Mount("Weather dial",new(1.501f,1.378f,.607f),Quaternion.Euler(0,90,0));
             chart=new TerrainChart(game.weather.landscape);
             Draw();
         }
@@ -69,7 +68,6 @@ namespace Heliopause
         {
             foreach(var p in screens) p?.Dispose();
             foreach(var p in keys) p?.Dispose();
-            nook?.Dispose();
             if(ink) Destroy(ink);
         }
 
@@ -77,7 +75,7 @@ namespace Heliopause
         {
             int previous=focus;
             focus=-1;
-            if(nook==null || game.PowerPercent<=0) { dragging=false; return null; }
+            if(chart==null || game.PowerPercent<=0) { dragging=false; return null; }
             bool power=game.systems.IsOn("Instruments");
             bool throttle=power && game.EngineOn && !game.Route.Active && !game.Route.Assisting;
             if(!held || click || !throttle) dragging=false;
@@ -125,8 +123,6 @@ namespace Heliopause
             string command=focus switch
             {
                 0 when game.InOrbit => "Jump",
-                1 when game.InOrbit => "Entry",
-                3 when !game.InOrbit => "Return",
                 <18 => Action[focus],
                 _ => Circuits[focus-18]
             };
@@ -135,12 +131,14 @@ namespace Heliopause
             if(click)
             {
                 if(command=="Zoom") wide=!wide;
+                else if(command=="Weather") WeatherChart=!WeatherChart;
                 else if(focus<5 || focus>=6 && focus<=9) game.HelmAction(command);
                 else game.systems.Toggle(command);
                 bool enabled=focus switch
                 {
                     0=>game.InOrbit?game.Route.Active || game.Route.Assisting:wide,4=>game.Warp>1,6=>game.EngineOn,7=>false,9=>game.GearDown,
-                    1 or 2 or 3 or 8=>true,_=>game.systems.IsOn(command)
+                    1=>game.Holding || game.Local.Lifting,2=>game.Leveling,3=>WeatherChart,8=>true,
+                    _=>game.systems.IsOn(command)
                 };
                 if(!jumping) game.SwitchSound(enabled);
                 next=0;
@@ -149,11 +147,9 @@ namespace Heliopause
             {
                 0 when command=="Jump" => cancelling?"Cancel assisted warp":jumping ? "Jump to "+game.Route.Destination : "Reverse course",
                 0 => wide ? "Zoom in" : "Zoom out",
-                1 when command=="Entry" => "Enter atmosphere here",
-                1 => game.Local.Active ? "Brake to hover" : "Lift off",
-                2 => game.InOrbit ? "Guide to landing site" : "Guide to orbit",
-                3 when !game.InOrbit => "Land here",
-                3 => "Approach ocean",
+                1 => game.Holding?"Release hold":game.Hovering || game.InOrbit?"Brake and hold":"Lift off",
+                2 => game.Leveling?"Stop leveling":"Level pitch and bank",
+                3 => WeatherChart?"Show navigation":"Show surface weather",
                 4 => game.Warp>1?"Restore real time":"Advance orbital time 30x",
                 6 => game.EngineOn ? "Cut engine" : "Start engine",
                 7 => "Throttle -1%",
@@ -170,15 +166,15 @@ namespace Heliopause
         bool Enabled(int index,bool power)
         {
             if((game.Route.Active || game.Route.Assisting) && index<10) return index is 0 or 5;
-            if(game.InOrbit && index is 1 or 2 or 3) return Ready;
             return index switch
             {
-                0 when game.InOrbit => Ready && game.Route.Clear && game.Route.Aligned && game.PowerPercent>=Transfer.WarpReserve,
-                0 => power && !game.Afloat,
+                0 when game.InOrbit => power && Ready && !game.DoorOpen && game.PowerPercent>=Transfer.WarpReserve &&
+                    (!game.Route.WaitRequired || game.Route.CanWait && game.Throttle<=.2f),
+                0 => power && game.damage.DishIntact && !game.Afloat,
                 1 => game.EngineOn,
-                2 => game.EngineOn && game.Local.Guidance<=0,
-                3 => Ready && game.Local.Active && game.Local.Guidance==0,
-                4 => game.InOrbit,
+                2 => game.EngineOn && (game.Hovering || game.InOrbit),
+                3 => power && game.damage.DishIntact,
+                4 => game.InOrbit && game.Path.OrbitSafe && (game.Warp>1 || !game.Holding && game.Throttle<=.2f),
                 7 => game.EngineOn && game.Throttle>0,
                 8 => game.EngineOn && game.Throttle<1,
                 _ => true
@@ -189,9 +185,10 @@ namespace Heliopause
         {
             0 when game.InOrbit => game.Route.Assisting?"CANCEL":game.Route.Active ? "TURN":"JUMP",
             4 when game.InOrbit => game.Warp>1?"1X":"30X",
-            1 when game.InOrbit => "ENTRY",
-            2 when game.InOrbit => "LAND",
-            3 when !game.InOrbit => "LAND",
+            1 when !game.Hovering && !game.InOrbit => "LIFT",
+            1 when !game.Holding => "BRAKE",
+            1 => "FREE",
+            3 when WeatherChart => "NAV",
             _ => Labels[index]
         };
 
@@ -227,18 +224,7 @@ namespace Heliopause
                 Navigation(screens[0]);
                 Flight(screens[1]);
                 Environment(screens[2]);
-                var wind=game.weather.Airflow.Wind;
-                nook.Circle(Vector2.zero,66,1.7f,Muted);
-                float progress=game.Route.Returning?1-game.Route.Progress:game.Route.Progress;
-                float bearing=game.Route.Active?progress*Mathf.PI*2:
-                    game.InOrbit?Mathf.PI*.5f-(float)game.Path.Angle:Mathf.Atan2(-wind.x,-wind.z);
-                var tip=new Vector2(Mathf.Sin(bearing),Mathf.Cos(bearing));
-                nook.Line(tip*46,tip*69,6,Gold);
-                nook.Text(0,10,game.Route.Active?(game.Route.Returning?game.Route.Origin:game.Route.Destination):game.InOrbit?"ALT KM":"M/S",12,Muted,true);
-                nook.Text(0,-22,game.Route.Active?$"{progress*100:0}%":
-                    game.InOrbit?$"{game.Altitude/1000:0}":$"{wind.magnitude:0.0}",25,Cyan,true);
             }
-            nook.Present();
             for(int i=0;i<3;i++)
             {
                 screens[i].Present();
@@ -249,8 +235,8 @@ namespace Heliopause
                     float x=(j-2.5f)*64;
                     bool lit=n switch
                     {
-                        0=>game.InOrbit?game.Route.Active || game.Route.Assisting:wide,1=>game.Holding,2=>game.Local.Guidance>0,
-                        3=>game.Local.Guidance<0,4=>game.Warp>1,
+                        0=>game.InOrbit?game.Route.Active || game.Route.Assisting:wide,1=>game.Holding,2=>game.Leveling,
+                        3=>WeatherChart,4=>game.Warp>1,
                         6=>game.EngineOn,7 or 8=>false,9=>game.GearDown,_=>game.systems.IsOn(Action[n])
                     };
                     bool active=Enabled(n,power);
@@ -280,7 +266,7 @@ namespace Heliopause
             var route=game.Route;
             bool locked=route.Clear && route.Aligned;
             var color=locked ? Cyan : Gold;
-            string state=route.Waiting?"WAIT 30X":route.Assisting?"AUTO ALIGN":!route.Clear?"OCCLUDED":locked?"ALIGNED":"ALIGN";
+            string state=route.Waiting?"WAIT 30X":route.Assisting?"ALIGNING":!route.Clear?"OCCLUDED":locked?"ALIGNED":route.WaitRequired?"CLOSING":"CLEAR";
             Header(p,"NAVIGATION",state,!route.Clear);
             p.Text(-18,118,route.Origin,17,White,true);
 
@@ -325,8 +311,11 @@ namespace Heliopause
                     air.Storm>.7f?Gold:Cyan,false,226);
             var (low,high)=game.Path.Apsides();
             p.Bar(-235,-111,470,1.5f,Grid);
-            p.Text(0,-135,$"PE  {low*.001:0.0} KM     AP  {high*.001:0.0} KM     TIME  {game.Warp}X",18,
-                game.Warp>1?Gold:White,true,466);
+            string near=low<0?"BELOW SURFACE":$"{low*.001:0.0} KM";
+            string far=double.IsFinite(high)?$"AP  {high*.001:0.0} KM":"ESCAPE";
+            string time=game.Path.OrbitSafe?$"TIME  {game.Warp}X":"";
+            p.Text(0,-135,$"PE  {near}     {far}     {time}".TrimEnd(),18,
+                game.Warp>1 || low<Squall.AtmosphereTop?Gold:White,true,466);
         }
 
         void Passage(Panel p)
@@ -379,9 +368,45 @@ namespace Heliopause
         static string Distance(float m) => m<1000?$"{m:0.#} M":$"{m*.001f:0.#} KM";
         static int Bearing(float x,float z) => Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(x,z)*Mathf.Rad2Deg,360))%360;
 
+        void WeatherMap(Panel p)
+        {
+            Header(p,"NAVIGATION","SURFACE WX");
+            p.Text(-18,118,game.Route.Origin,17,White,true);
+            var c=new Vector2(-125,-6);
+            chart.Draw(p,c,game,wide,true);
+            var air=game.weather.Airflow;
+            double spacing=chart.Range*.68/OceanWorld.Radius;
+            for(int row=-1;row<=1;row++)
+            for(int col=-1;col<=1;col++)
+            {
+                var wx=air.Forecast(game.Latitude+col*spacing,game.SurfaceAngle+row*spacing);
+                var flow=new Vector2(wx.Wind.x,wx.Wind.z);
+                if(flow.magnitude<.2f) continue;
+                var tip=flow.normalized;
+                var side=Vector2.Perpendicular(tip);
+                float length=Mathf.Clamp(flow.magnitude,6,20);
+                var point=c+new Vector2(col,row)*(96*.68f);
+                var head=point+tip*length;
+                p.Line(point-tip*length,head,2.5f,White);
+                p.Line(head,head-tip*7+side*5,2.5f,White);
+                p.Line(head,head-tip*7-side*5,2.5f,White);
+            }
+            var wind=air.SurfaceWind;
+            Readout(p,55,$"WIND FROM {Bearing(-wind.x,-wind.z):000}°",$"{wind.magnitude:0.0} M/S",White);
+            Readout(p,-8,"CLOUD LAYER",$"{air.CloudBase:0} - {air.CloudTop:0} M",White);
+            Readout(p,-71,"STORM BELOW",$"{air.Storm*100:0}%",air.Storm>.75f?Gold:Cyan);
+            p.Bar(-235,-111,470,1.5f,Grid);
+            p.Text(-223,-135,$"RANGE  {Distance(chart.Range)}",17,White,false,174);
+            p.Text(-28,-135,"0%",16,White);
+            for(int i=0;i<32;i++) p.Bar(8+i*5,-129,5,11,TerrainChart.WeatherTint(i/31f));
+            p.Text(179,-135,"100%",16,White);
+        }
+
         void Navigation(Panel p)
         {
+            if(game.Route.Active || game.Route.Assisting || !game.damage.DishIntact) WeatherChart=false;
             if(game.Route.Active) { Passage(p); return; }
+            if(WeatherChart) { WeatherMap(p); return; }
             if(game.InOrbit) { Orbital(p,new Vector2(-119,-8)); return; }
             bool scan=game.damage.DishIntact;
             bool home=OceanWorld.World==0 && game.weather.landscape.gameObject.activeInHierarchy;
@@ -390,7 +415,8 @@ namespace Heliopause
 
             var c=new Vector2(-125,-6);
             var forward=game.Rotation*Vector3.forward;
-            var nose=new Vector2(forward.x,forward.z).normalized;
+            var nose=new Vector2(forward.x,forward.z);
+            nose=nose.sqrMagnitude<1e-8f?Direction(game.Attitude.x):nose.normalized;
             var v=game.Local.Velocity;
             const int lookAhead=8;
             var track=new Vector2(v.x,v.z)*lookAhead;
@@ -449,7 +475,7 @@ namespace Heliopause
             }
             string scale=scan?"RANGE "+Distance(chart.Range):"";
             p.Bar(-235,-111,470,1.5f,Grid);
-            p.Text(0,-135,$"HDG {Bearing(forward.x,forward.z):000}°    {scale}    CLOUD BASE {air.CloudBase:0} M",18,White,true,466);
+            p.Text(0,-135,$"HDG {Bearing(nose.x,nose.y):000}°    {scale}    CLOUD BASE {air.CloudBase:0} M",18,White,true,466);
         }
 
         static Vector2 Direction(float degrees)
@@ -460,11 +486,14 @@ namespace Heliopause
 
         // Aviation convention is positive nose up and right wing down.
         // Use the rendered pose, including the water response and ground slope.
-        public static Vector2 AttitudeDegrees(Quaternion rotation)
+        public static Vector2 AttitudeDegrees(Quaternion rotation,float axialBank=0)
         {
             var vertical=Quaternion.Inverse(rotation)*Vector3.up;
-            return new(Mathf.Asin(Mathf.Clamp(vertical.z,-1,1))*Mathf.Rad2Deg,
-                Mathf.Atan2(-vertical.x,vertical.y)*Mathf.Rad2Deg);
+            // Nose vertical has no projected horizon. Retain the commanded
+            // bank instead of taking atan2 of two floating-point residuals.
+            float bank=vertical.x*vertical.x+vertical.y*vertical.y<1e-8f ? -axialBank:
+                Mathf.Atan2(-vertical.x,vertical.y)*Mathf.Rad2Deg;
+            return new(Mathf.Asin(Mathf.Clamp(vertical.z,-1,1))*Mathf.Rad2Deg,bank);
         }
 
         static void Horizon(Panel p,Vector2 attitude)
@@ -518,17 +547,25 @@ namespace Heliopause
             }
         }
 
+        // H brakes along the velocity vector. Resolve the stopping range
+        // vertically so a fast, shallow approach is not reported as a dive.
+        public static float VerticalBrakeDistance(float speed,float verticalSpeed)
+        {
+            if(speed<=0 || verticalSpeed>=0) return 0;
+            return ProximityFlight.BrakeDistance(speed)*Mathf.Clamp01(-verticalSpeed/speed);
+        }
+
         void Flight(Panel p)
         {
             bool flying=game.Local.Active;
-            bool orbit=game.InOrbit;
-            bool approach=flying && game.Local.Clearance<40 && game.VerticalSpeed<0;
+            bool space=game.InOrbit;
+            float rate=game.VerticalSpeed;
+            bool approach=flying && game.Local.Clearance<40 && rate<0;
             float contact=game.Local.ContactSpeed;
-            var rate=game.VerticalSpeed;
             bool warp=game.Route.Active;
-            bool ballistic=!orbit && game.Local.Guidance==0 && game.Altitude>=Squall.AtmosphereTop;
-            var state=warp?"TRANSFER":orbit?"ORBIT":game.Local.Guidance!=0?game.Local.Phase:ballistic?"SUBORBITAL":
-                flying?rate>1?"CLIMB":rate< -1?"DESCENT":game.Holding?"HOLD":game.PilotSpeed>1?"CRUISE":"HOVER":
+            var state=warp?"TRANSFER":game.Holding?game.PilotSpeed>1?"BRAKING":"HOLD":
+                space?!game.Path.IsBound?"ESCAPE":game.Path.OrbitSafe?"ORBIT":"BALLISTIC":
+                flying?rate>1?"CLIMB":rate< -1?"DESCENT":game.PilotSpeed>1?"CRUISE":"HOVER":
                 game.Afloat?"AFLOAT":"LANDED";
             Header(p,"FLIGHT",state);
             string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
@@ -539,7 +576,7 @@ namespace Heliopause
             p.Circle(Dial,87,8,Grid,2*Sweep,-Sweep);
             if(engine)
             {
-                if(!orbit)
+                if(!space)
                 {
                     p.Circle(Dial,96,2.5f,Cyan,2*Sweep*.35f,-Sweep*.6f);
                     if(!flying) p.Circle(Dial,96,2.5f,Gold,2*Sweep*.45f,Sweep*.1f);
@@ -561,7 +598,7 @@ namespace Heliopause
                 p.Text(0,-135,"COURSE LOCKED   /   AUTO CAPTURE",18,White,true);
                 return;
             }
-            var attitude=AttitudeDegrees(game.Rotation);
+            var attitude=AttitudeDegrees(game.Rotation,game.Bank);
             Horizon(p,attitude);
             p.Text(Dial.x,-99,engine?$"THR  {throttle*100:0}%":"ENGINE OFF",19,engine?tint:Gold,true,118);
 
@@ -577,38 +614,51 @@ namespace Heliopause
                 p.Text(65,y,value,23,color,false,170);
             }
             Metric(-8,"SPD",$"{game.PilotSpeed:0.0} M/S",White);
-            if(flying && game.Local.Clearance<1000) Metric(-47,"AGL",$"{game.Local.Clearance:0.0} M",White);
+            if(flying && game.Local.Clearance<200) Metric(-47,"AGL",$"{game.Local.Clearance:0.0} M",White);
             else Metric(-47,"ALT",game.Altitude>=1000?$"{game.Altitude*.001f:0.00} KM":$"{game.Altitude:0.0} M",White);
             Metric(-86,"V/S",$"{rate:+0.0;-0.0;0.0} M/S",approach && contact>3 ? contact>8?Red:Gold:Cyan);
+            float drop=VerticalBrakeDistance(game.PilotSpeed,rate);
+            float clearance=space?game.Altitude:game.Local.Clearance;
+            bool urgent=(space || flying) && rate< -3 && clearance<=drop-rate*3;
             string cue;
             Color color=White;
-            if(!engine) { cue="IGN   /   START ENGINE"; color=Gold; }
+            if(!engine) { cue=urgent?"I   IGNITION     /     H   BRAKE":"I   START ENGINE"; color=urgent?Red:Gold; }
             else if(game.DoorOpen) { cue="CLOSE HATCH"; color=Gold; }
             else if(!game.damage.CanSeal) { cue="REPAIR PRESSURE SEAL"; color=Gold; }
-            else if(game.Route.Assisting) cue=game.Route.Waiting?"ORBIT 30X   /   J  CANCEL WAIT":"ALIGNING FOR WARP   /   J  CANCEL";
-            else if(orbit && throttle<.2f) cue="20% FOR ENTRY OR WARP    /    T   TIME";
-            else if(orbit && game.PowerPercent<Transfer.WarpReserve) { cue="LOW WARP RESERVE    /    R   LAND"; color=Gold; }
-            else if(orbit && game.Warp>1) { cue="TIME 30X    /    T   RESTORE REAL TIME"; color=Gold; }
-            else if(orbit && (!game.Route.Clear || !game.Route.Aligned)) cue="OPTION + CLICK TARGET    /    C   ENTRY";
-            else if(orbit) { cue="J   WARP    /    C   ENTRY    /    R   LAND    /    O   SEA"; color=Cyan; }
+            else if(game.Route.Assisting)
+            {
+                cue=game.Route.Waiting && game.Route.CanWait?
+                    $"LANE IN {game.Route.WaitSeconds/game.Warp:0} S    /    J   CANCEL":"ALIGNING FOR WARP   /   J  CANCEL";
+            }
+            else if(urgent || flying && rate< -3)
+            {
+                string action=game.Holding?"BRAKING":urgent?"H   BRAKE NOW":"H   BRAKE";
+                cue=$"{action}    /    EST DROP  {Distance(drop)}";
+                color=urgent?Red:Gold;
+            }
+            else if(game.Leveling) cue="LEVELING PITCH AND BANK";
+            else if(space && game.Warp>1) { cue="TIME 30X    /    T   RESTORE REAL TIME"; color=Gold; }
+            else if(space && throttle<.2f) cue="20% THROTTLE FOR WARP";
+            else if(space && game.PowerPercent<Transfer.WarpReserve) { cue="LOW WARP RESERVE"; color=Gold; }
+            else if(space && game.Route.WaitRequired && !game.Route.CanWait) { cue="WARP PATH BLOCKED"; color=Gold; }
+            else if(space && game.Route.WaitRequired && throttle>.2f) cue="SET 20% TO WAIT FOR WARP";
+            else if(space && game.Holding) cue="H   RELEASE HOLD     /     J   WARP";
+            else if(space) { cue="J   WARP    /    R   LEVEL    /    H   BRAKE"; color=Cyan; }
             else if(throttle<.20f) { cue="RAISE THROTTLE TO 20% FOR LIFT"; color=Gold; }
             else if(!flying && throttle>.55f) { cue="ABOVE 55%   /   LAUNCH RISK"; color=Gold; }
-            else if(!flying) cue="H   LIFT      /      R   ASCENT";
+            else if(!flying) cue="SPACE   LIFT    /    H   HOVER";
             else if(approach && contact>3)
             {
-                cue=Mathf.Abs(game.Bank)>20?"LEVEL WINGS":rate< -3?"SPACE   BRAKE   /   LAND AT 3 M/S OR LESS":"BRAKE LATERAL DRIFT";
+                cue=Mathf.Abs(game.Bank)>20?"R   LEVEL WINGS":"H   BRAKE LATERAL DRIFT";
                 color=contact>8?Red:Gold;
             }
             else if(approach && !game.GearDown && !game.WaterSite) { cue="L   DEPLOY LANDING GEAR"; color=Gold; }
             else if(approach && game.damage.LegsIntact<3 && !game.WaterSite) { cue="GEAR DAMAGED"; color=Gold; }
             else if(approach) { cue="TOUCHDOWN RATE SAFE"; color=Cyan; }
-            else if(ballistic && !game.ManualEntry) cue="R   INSERT INTO ORBIT";
-            else if(game.ManualEntry) cue="H   BRAKE     /     SPACE   TAKE CONTROL";
-            else if(game.Local.Guidance!=0) cue="H   CANCEL GUIDANCE AND HOVER";
-            else if(game.Holding) cue="HOLD    /    MOVE THROTTLE TO RESUME";
-            else cue="H   BRAKE     /     O   LAND HERE";
+            else if(game.Holding) cue="H   RELEASE HOLD";
+            else cue="H   BRAKE     /     R   LEVEL";
             string message=game.Message;
-            if(!string.IsNullOrEmpty(message) && message.Length<=20)
+            if(!urgent && !string.IsNullOrEmpty(message) && message.Length<=35)
             {
                 cue=message.ToUpperInvariant();
                 color=Gold;

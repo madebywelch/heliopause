@@ -7,7 +7,6 @@ namespace Heliopause
         public Transform landscape;
         public Light daylight, readingLight;
         public Renderer readingBulb;
-        public GameObject[] landingGear;
         public AudioSource rain, outside, fans, latch;
         public Light[] cabin;
         public ParticleSystem shower;
@@ -98,11 +97,12 @@ namespace Heliopause
             exhaust.Simulate(game.Output, atmosphere, wind);
 
             var rotation = game.Rotation;
+            FlightScenery.Apply(latitude, angle, height, rotation);
+            islands.Update(east, north, height, inverse, game.Local.Velocity);
             bool nearby = altitude < 640;
             if (sea.gameObject.activeSelf != nearby) sea.gameObject.SetActive(nearby);
             if (nearby)
                 sea.Simulate(east, north, height, rotation, game.Local.Velocity, exhaust, Airflow, dt);
-            FlightScenery.Apply(latitude, angle, height, rotation);
             FlightScenery.Target(game.Route.Target,altitude>2400?game.Route.TargetRadius:0);
             FlightScenery.Departure(game.Route.Departure,game.Route.Active?game.Route.HomeRadius:0);
             var up = inverse * Vector3.up;
@@ -111,9 +111,9 @@ namespace Heliopause
             float surfaceLevel = game.WaterSite && height < 9 ? game.Local.WaveHeight : OceanWorld.Waterline(east, north);
             float seaDistance = height + OpenOcean.Draft - surfaceLevel;
             Shader.SetGlobalVector("_WaterPlane", new Vector4(up.x, up.y, up.z, seaDistance));
-            islands.Update(east, north, height, inverse, game.Local.Velocity);
 
-            bool home = OceanWorld.World==0 && nearby && origin.sqrMagnitude < 640*640;
+            const float shelfRange = 640 + OceanWorld.ShelfRadius;
+            bool home = OceanWorld.World==0 && nearby && origin.sqrMagnitude < shelfRange*shelfRange;
             if (landscape.gameObject.activeSelf != home) landscape.gameObject.SetActive(home);
             if (home)
             {
@@ -122,15 +122,17 @@ namespace Heliopause
                 var local = new Vector3(origin.x, height - rebound, origin.z);
                 landscape.SetPositionAndRotation(inverse * (surface - local), inverse);
             }
-            foreach (var gear in landingGear)
-                gear.SetActive(!game.Hovering && !game.WaterSite && !game.InOrbit && game.GearDown && game.Local.Clearance < 1.4f);
             Color haze = Color.Lerp(fog, new Color32(125,105,82,255), dust);
             RenderSettings.fogColor = haze;
             RenderSettings.ambientSkyColor = Color.Lerp(ambient, new Color32(143,120,95,255), dust);
             daylight.color = Color.Lerp(sun, new Color32(255,211,154,255), dust);
-            RenderSettings.fog = nearby;
-            RenderSettings.fogDensity = (.0035f + .004f * dust + .006f * storm + .008f * Airflow.Rain)
-                * atmosphere / (1 + altitude / 24);
+            // Salt spray is confined to the boundary layer. The remaining
+            // aerosol thins gradually, independent of terrain streaming ranges.
+            float spray = .0035f + .004f * dust + .006f * storm + .008f * Airflow.Rain;
+            float aerosol = .000023f * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(3500, 12000, altitude)));
+            RenderSettings.fog = altitude < 12000;
+            RenderSettings.fogDensity = atmosphere *
+                (aerosol + spray / (1 + altitude / 26 + altitude * altitude / 2600));
             var scatter = haze.linear;
             Shader.SetGlobalVector("_MarineFog", new Vector4(scatter.r, scatter.g, scatter.b, RenderSettings.fogDensity));
             daylight.intensity = Mathf.Lerp(1.63f - .58f * storm, 1.55f, space) + flash * 3;

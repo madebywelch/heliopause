@@ -130,8 +130,13 @@ namespace Heliopause
                 if (headland < 2 || channel > 0) continue;
                 float cliff = H(44, 17 * side);
                 float bay = H(48, -21 * side);
-                float score = headland + cliff + .35f * H(130, 47 * side) - .3f * channel
-                    - .65f * bay - Math.Abs(H(62, 0)) - 2 * Math.Max(0, H(32, 0));
+                // Prefer a visible cove and a second promontory over a single
+                // sheer face filling the frame. Terraced beds can rise higher.
+                float height = 10 + 12 * site.terraceMix;
+                float score = -Math.Abs(headland - height) - Math.Abs(cliff - 3)
+                    - .35f * Math.Abs(H(145, 34 * side) - height * 1.5f)
+                    - .45f * Math.Abs(channel + 6) - .65f * Math.Abs(bay + 3)
+                    - Math.Abs(H(62, 0) + 1) - Math.Abs(H(32, 0) + 2);
                 if (score <= best) continue;
                 best = score;
                 site.eastM = x;
@@ -147,9 +152,7 @@ namespace Heliopause
         static void Place(Expedition game, double east, double north, float altitude, int ticks = 1)
         {
             // Freeze flight while Weather performs its normal streaming work.
-            game.Local.Insert();
-            typeof(ProximityFlight).GetProperty(nameof(ProximityFlight.Position))
-                .SetValue(game.Local, new Vector3((float)east, altitude, (float)north));
+            game.Local.ManualEntry(east / Radius, north / Radius, altitude, Vector3.zero);
             // Zero skips simulation entirely. Advance by less than one microsecond
             // while the local mesh queue fills, independent of the host frame rate.
             for (int i = 0; i < ticks; i++) game.weather.Simulate(game, 1e-8f);

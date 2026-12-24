@@ -5,16 +5,50 @@ using UnityEngine.Experimental.Rendering;
 
 namespace Heliopause
 {
-    // One seamless volume per session. Precompute cellular distances once
+    // Seamless volumes shared across worlds. Precompute cellular distances once
     // instead of searching 27 neighbours per ray step in the atmosphere.
     [AutoStaticsCleanup]
     static partial class CloudVolume
     {
         const int Size = 48, Cells = 8;
         static readonly int Volume = Shader.PropertyToID("_WeatherVolume");
-        static Texture3D volume;
+        static readonly int Clouds = Shader.PropertyToID("_CloudTexture");
+        static Texture3D volume, clouds;
 
         static int Cell(int x, int y, int z) => (x & 7) + Cells * ((y & 7) + Cells * (z & 7));
+
+        // Trilinear interpolation of independent coarse lattices gives the
+        // clouds coherent shapes without changing the noise used by the sea.
+        static float Smooth(float t) => t * t * (3 - 2 * t);
+        static float Mix(float a, float b, float t) => a + t * (b - a);
+        static float Band(Color32[] field, int period, int x, int y, int z)
+        {
+            int i = x / period, j = y / period, k = z / period;
+            int cells = Size / period;
+            float u = Smooth((x % period + .5f) / period);
+            float v = Smooth((y % period + .5f) / period);
+            float w = Smooth((z % period + .5f) / period);
+            int offset = cells * cells * Size;
+            float Row(int b, int c)
+            {
+                int start = offset + cells * (b % cells + cells * (c % cells));
+                return Mix(field[start + i].r, field[start + (i + 1) % cells].r, u);
+            }
+            return Mix(Mix(Row(j,k), Row(j+1,k), v), Mix(Row(j,k+1), Row(j+1,k+1), v), w) / 255f;
+        }
+
+        static Texture3D Upload(int id, string name, Color32[] data)
+        {
+            var texture = new Texture3D(Size, Size, Size, GraphicsFormat.R8G8B8A8_UNorm, TextureCreationFlags.MipChain)
+            {
+                name = name, hideFlags = HideFlags.HideAndDontSave,
+                wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear
+            };
+            texture.SetPixels32(data);
+            texture.Apply(true, true);
+            Shader.SetGlobalTexture(id, texture);
+            return texture;
+        }
 
         public static void Bind()
         {
@@ -48,23 +82,37 @@ namespace Heliopause
                 float core = MathF.Sqrt(first);
                 voxels[k++] = new Color(Unit(), 1 - .88f * core, MathF.Sqrt(second) - core, Unit());
             }
-            volume = new Texture3D(Size, Size, Size, GraphicsFormat.R8G8B8A8_UNorm, TextureCreationFlags.MipChain)
+            volume = Upload(Volume, "Storm cells", voxels);
+            var cloudData = new Color32[voxels.Length];
+            k = 0;
+            for (int z = 0; z < Size; ++z)
+            for (int y = 0; y < Size; ++y)
+            for (int x = 0; x < Size; ++x)
             {
-                name = "Storm cells", hideFlags = HideFlags.HideAndDontSave,
-                wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear
-            };
-            volume.SetPixels32(voxels);
-            volume.Apply(true, true);
-            Shader.SetGlobalTexture(Volume, volume);
+                // Smooth broad masses, cellular lobes, fine erosion and a
+                // decorrelated warp. All four frequencies divide the tile.
+                var cell = voxels[k];
+                float mass = .47f * Band(voxels,12,x,y,z) + .32f * Band(voxels,6,x,y,z)
+                           + .14f * Band(voxels,3,x,y,z) + .07f * Band(voxels,2,x,y,z);
+                float warp = .70f * Band(voxels,8,z,x,y) + .30f * Band(voxels,4,z,x,y);
+                cloudData[k++] = new Color(mass,cell.g / 255f,cell.b / 255f,warp);
+            }
+            clouds = Upload(Clouds, "Cloud banks", cloudData);
+        }
+
+        static void Free(int id, ref Texture3D texture)
+        {
+            if (!texture) return;
+            Shader.SetGlobalTexture(id, null);
+            if (Application.isPlaying) UnityEngine.Object.Destroy(texture);
+            else UnityEngine.Object.DestroyImmediate(texture);
+            texture = null;
         }
 
         public static void Release()
         {
-            if (!volume) return;
-            Shader.SetGlobalTexture(Volume, null);
-            if (Application.isPlaying) UnityEngine.Object.Destroy(volume);
-            else UnityEngine.Object.DestroyImmediate(volume);
-            volume = null;
+            Free(Volume, ref volume);
+            Free(Clouds, ref clouds);
         }
     }
 }

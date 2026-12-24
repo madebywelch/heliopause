@@ -4,65 +4,56 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // Position and velocity are planet-centred in metres and seconds. The
-    // local flight frame is the same east/up/north basis as FlightScenery.
+    // State is relative to the current primary in a shared, nonrotating basis.
+    // Conversion to Unity's east/up/north frame happens at the pilot interface.
     public sealed class Orbit
     {
-        const double Mu=5.2e12;
-        internal const float Ceiling=600000;
-        double3 position, velocity;
+        double3 position,velocity;
         double3 Up => math.normalize(position);
         double3 North => new(0,-Math.Sin(Angle),Math.Cos(Angle));
         double3 East => math.cross(Up,North);
+        double Mu => BinarySystem.Mu(World);
+        double3 Companion => BinarySystem.Separation(World,Epoch);
 
-        public static float GravityAt(double altitude)
-        {
-            double radius=OceanWorld.Radius+altitude;
-            return (float)(Mu/(radius*radius));
-        }
-
-        internal static float CircularSpeed(double altitude) =>
-            (float)Math.Sqrt(Mu/(OceanWorld.Radius+altitude));
-
-        public Orbit(double angle=0,double latitude=0) : this(angle,latitude,ProximityFlight.OrbitHeight)
-        {
-            velocity=North*Math.Sqrt(Mu/(OceanWorld.Radius+ProximityFlight.OrbitHeight));
-        }
-
-        Orbit(double angle,double latitude,double altitude)
-        {
-            double r=OceanWorld.Radius+altitude;
-            position=r*new double3(Math.Sin(latitude),Math.Cos(latitude)*Math.Cos(angle),Math.Cos(latitude)*Math.Sin(angle));
-        }
-
-        internal Orbit(ProximityFlight flight) : this(flight.Longitude,flight.Latitude,flight.Position.y)
-        {
-            velocity=Inertial(flight.Velocity);
-        }
-
-        // Altitude alone cannot turn a vertical climb into an orbit. Test the
-        // predicted periapsis before changing frames and keep the actual velocity.
-        public static bool TryCapture(ProximityFlight flight,out Orbit path)
-        {
-            path=null;
-            double altitude=flight.Position.y;
-            if(!flight.Active || flight.Guidance<0 || altitude<ProximityFlight.OrbitHeight) return false;
-            var v=flight.Velocity;
-            if(flight.Guidance>0 && (v-Vector3.forward*CircularSpeed(altitude)).sqrMagnitude>.0001f) return false;
-            double radius=OceanWorld.Radius+altitude;
-            double tangent=(double)v.x*v.x+(double)v.z*v.z;
-            if(!Safe(Apsides(radius,tangent+(double)v.y*v.y,radius*radius*tangent))) return false;
-            path=new Orbit(flight);
-            return true;
-        }
-
+        public int World {get;private set;}
+        public double Epoch {get;private set;}
+        public Quaternion FrameChange {get;private set;}=Quaternion.identity;
+        public double3 BarycentricPosition => BinarySystem.Centre(World,Epoch)+position;
+        public double3 BarycentricVelocity => BinarySystem.Velocity(World,Epoch)+velocity;
+        internal double3 RelativePosition => position;
         public double Angle => Math.Atan2(position.z,position.y);
         public double Latitude => Math.Asin(math.clamp(Up.x,-1,1));
         public double Altitude => math.length(position)-OceanWorld.Radius;
         public double Speed => math.length(velocity);
         public Vector3 LocalVelocity => Local(velocity);
+        public Vector3 LocalGravity => Local(BinarySystem.Acceleration(World,position,Companion));
 
-        Vector3 Local(double3 v) => new((float)math.dot(East,v),(float)math.dot(Up,v),(float)math.dot(North,v));
+        public static float GravityAt(double altitude)
+        {
+            double radius=OceanWorld.Radius+altitude;
+            return (float)(BinarySystem.Mu(OceanWorld.World)/(radius*radius));
+        }
+
+        public Orbit(double angle=0,double latitude=0,int world=-1)
+            : this(angle,latitude,ProximityFlight.OrbitHeight,world)
+        {
+            velocity=North*Math.Sqrt(Mu/math.length(position));
+        }
+
+        Orbit(double angle,double latitude,double altitude,int world)
+        {
+            World=world<0?OceanWorld.World:world;
+            Epoch=BinarySystem.Time;
+            double r=OceanWorld.Radius+altitude;
+            position=r*new double3(Math.Sin(latitude),Math.Cos(latitude)*Math.Cos(angle),Math.Cos(latitude)*Math.Sin(angle));
+        }
+
+        public Orbit(ProximityFlight flight) : this(flight.Longitude,flight.Latitude,flight.Position.y,OceanWorld.World)
+        {
+            velocity=Inertial(flight.Velocity);
+        }
+
+        internal Vector3 Local(double3 v) => new((float)math.dot(East,v),(float)math.dot(Up,v),(float)math.dot(North,v));
         public Vector3 Local(Vector3 v) => Local(new double3(v.x,v.y,v.z));
         double3 Inertial(Vector3 v) => East*v.x+Up*v.y+North*v.z;
         public Vector3 PlanetFrame(Vector3 v)
@@ -71,65 +62,89 @@ namespace Heliopause
             return new((float)w.x,(float)w.y,(float)w.z);
         }
 
-        public (double low, double high) Apsides() =>
-            Apsides(math.length(position),math.lengthsq(velocity),math.lengthsq(math.cross(position,velocity)));
-
-        static (double low, double high) Apsides(double radius,double speedSquared,double angularMomentumSquared)
+        // Instantaneous two-body elements are useful for navigation. The third
+        // body's tides perturb them, so use the Jacobi constant to check drift.
+        public double Jacobi
         {
-            var a=1/(2/radius-speedSquared/Mu);
-            var eccentricity=Math.Sqrt(Math.Max(0,1-angularMomentumSquared/(a*Mu)));
-            return (a*(1-eccentricity)-OceanWorld.Radius,a*(1+eccentricity)-OceanWorld.Radius);
-        }
-
-        static bool Safe((double low,double high) apsides) =>
-            apsides.low>=Squall.AtmosphereTop && apsides.high<=Ceiling && apsides.high>=apsides.low;
-
-        public bool Burn(double deltaV,double pitch=0) =>
-            TryBurn((math.normalize(velocity)*Math.Cos(pitch)-Up*Math.Sin(pitch))*deltaV);
-
-        public bool Thrust(Vector3 localDeltaV) => TryBurn(Inertial(localDeltaV));
-
-        // Suborbital burns may intersect the ground. Only inhibit acceleration
-        // beyond the upper transfer limit. Drag and gravity act independently.
-        internal bool Impulse(Vector3 drive,Vector3 drag)
-        {
-            if(drag.sqrMagnitude>0) velocity+=Inertial(drag);
-            if(drive.sqrMagnitude==0) return true;
-            var before=velocity;
-            velocity+=Inertial(drive);
-            if(math.lengthsq(velocity)<=math.lengthsq(before)) return true;
-            var (low,high)=Apsides();
-            if(high>=low && high<=Ceiling) return true;
-            velocity=before;
-            return false;
-        }
-
-        bool TryBurn(double3 change)
-        {
-            var before=velocity;
-            velocity+=change;
-            if(Safe(Apsides())) return true;
-            velocity=before;
-            return false;
-        }
-
-        public void Advance(double seconds)
-        {
-            if(!double.IsFinite(seconds)) return;
-            while(seconds>0)
+            get
             {
-                var dt=Math.Min(1,seconds);
-                Kick(dt*.5);
-                position+=velocity*dt;
-                Kick(dt*.5);
-                seconds-=dt;
+                var r=BarycentricPosition;
+                var v=BarycentricVelocity;
+                return 2*(Mu/math.length(position)+BinarySystem.Mu(1-World)/math.length(Companion-position)
+                    +math.dot(BinarySystem.Spin,math.cross(r,v)))-math.lengthsq(v);
             }
         }
 
-        void Kick(double dt)
+        double InverseAxis => 2/math.length(position)-math.lengthsq(velocity)/Mu;
+        public bool IsBound => InverseAxis>0;
+        public (double low,double high) Apsides()
         {
-            var r=math.length(position);
-            velocity-=position*(Mu*dt/(r*r*r));
+            double inv=InverseAxis;
+            double p=math.lengthsq(math.cross(position,velocity))/Mu;
+            double e=Math.Sqrt(Math.Max(0,1-p*inv));
+            // p/(1+e) remains finite on a parabolic or hyperbolic trajectory.
+            double periapsis=p/(1+e);
+            return (periapsis-OceanWorld.Radius,inv>0?2/inv-periapsis-OceanWorld.Radius:double.PositiveInfinity);
+        }
+
+        public bool OrbitSafe
+        {
+            get
+            {
+                var (low,high)=Apsides();
+                // Keep accelerated coasting well inside this primary's lobe.
+                double lobe=BinarySystem.Distance/(1+Math.Sqrt(BinarySystem.Mu(1-World)/Mu));
+                return low>Squall.TopFor(World) && high+OceanWorld.Radius<.8*lobe;
+            }
+        }
+
+        public bool Burn(double deltaV,double pitch=0) =>
+            TryBurn((math.normalizesafe(velocity,North)*Math.Cos(pitch)-Up*Math.Sin(pitch))*deltaV);
+
+        public bool Thrust(Vector3 localDeltaV) => TryBurn(Inertial(localDeltaV));
+        internal bool Impulse(Vector3 drive,Vector3 drag) => Thrust(drive+drag);
+
+        bool TryBurn(double3 change)
+        {
+            if(!double.IsFinite(math.lengthsq(velocity+change))) return false;
+            velocity+=change;
+            return true;
+        }
+
+        internal Orbit Preview() => (Orbit)MemberwiseClone();
+        internal void Arrive(double epoch) => Epoch=epoch;
+        public void Advance(double seconds) => Propagate(seconds,.5);
+
+        internal void Propagate(double seconds,double maxStep)
+        {
+            if(!(seconds>0) || !(maxStep>0) || seconds-maxStep==seconds || !double.IsFinite(Epoch+seconds)) return;
+            FrameChange=Quaternion.identity;
+            var companion=Companion;
+            var acceleration=BinarySystem.Acceleration(World,position,companion);
+            while(seconds>0)
+            {
+                double dt=Math.Min(maxStep,seconds);
+                velocity+=acceleration*(.5*dt);
+                position+=velocity*dt;
+                Epoch+=dt;
+                seconds-=dt;
+                companion=Companion;
+                acceleration=BinarySystem.Acceleration(World,position,companion);
+                velocity+=acceleration*(.5*dt);
+                // Switch frames only when the other planet pulls 10% harder.
+                // Subtract its relative position AND velocity at the same epoch.
+                if(BinarySystem.Mu(1-World)*math.lengthsq(position)>1.1*Mu*math.lengthsq(companion-position))
+                {
+                    var forward=North;
+                    var up=Up;
+                    position-=companion;
+                    velocity-=math.cross(BinarySystem.Spin,companion);
+                    World=1-World;
+                    companion=-companion;
+                    acceleration=BinarySystem.Acceleration(World,position,companion);
+                    FrameChange=Quaternion.LookRotation(Local(forward),Local(up))*FrameChange;
+                }
+            }
         }
     }
 }

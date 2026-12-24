@@ -7,9 +7,9 @@ namespace Heliopause
     public sealed class LandingGear : MonoBehaviour
     {
         const float AnkleHeight = .235f;
-        const float LoadedStop = -.18f;
+        internal const float LoadedStop = -.18f;
         const float PreloadTravel = .16f;
-        const float UnloadedTravel = .21f;
+        internal const float UnloadedTravel = .21f;
         // Contact samples lie on the replaceable tread ring of the pressure ball.
         const float TreadX = .095f, TreadZ = .055f;
         [SerializeField] Transform landscape;
@@ -40,7 +40,7 @@ namespace Heliopause
         sealed class Leg
         {
             public Transform upper, piston, brace, rod, foot;
-            public Collider solid;
+            public BoxCollider solid;
             public Vector3 mount, hinge, ankle;
             public float travel, velocity;
 
@@ -240,6 +240,22 @@ namespace Heliopause
             Pivot(leg.brace, leg.hinge, leg.hinge, brace);
             Pivot(leg.rod, leg.ankle, ankle, brace);
             Pivot(leg.foot, leg.ankle, ankle, shoe);
+
+            // The walking collider shares the fixed upper mount. Move its
+            // lower face with the shoe instead of leaving an invisible stub.
+            if (leg.solid && leg.solid.enabled && Application.isPlaying)
+            {
+                var box = leg.solid;
+                var sole = transform.TransformPoint(ankle - Vector3.up*AnkleHeight);
+                float bottom = box.transform.InverseTransformPoint(sole).y;
+                var center = box.center;
+                var size = box.size;
+                float top = center.y + size.y*.5f;
+                center.y = (top + bottom)*.5f;
+                size.y = top - bottom;
+                box.center = center;
+                box.size = size;
+            }
         }
 
         void Pivot(Transform mesh, Vector3 from, Vector3 to, Quaternion turn)

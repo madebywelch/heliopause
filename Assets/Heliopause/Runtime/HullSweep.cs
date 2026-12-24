@@ -15,6 +15,7 @@ namespace Heliopause
             return b;
         }
 
+        static readonly Bounds dish=new(new(0,3.43f,-2.73f),new(1.4f,1,1.12f));
         static readonly Bounds[] hull={
             Section(-2.24f,2.24f,-.63f,2.95f,-5.46f,3.94f),
             Section(-1.60f,1.60f,2.70f,3.12f,-4.80f,3.34f),
@@ -62,57 +63,92 @@ namespace Heliopause
         );
         public static System.ReadOnlySpan<Bounds> Fairings => fairings;
 
-        // One small triangle under the centre can slope steeply between
-        // otherwise level stones. Fit the support plane at the four ankles.
-        public static void FitLandingPlane(Expedition game,Quaternion prior,MeshCollider shelf,
-            ref float elevation,ref Vector3 normal)
+        readonly LandingSupport support=new();
+        int sampledMask=-1;
+        bool fitted;
+        Quaternion sampledPose;
+        Vector3 sampledPosition;
+
+        static int Supports(Expedition game)
         {
-            if(game.damage.LegsIntact<3 || (prior*Vector3.up).y<.74f) return;
-            var feet=LandingGear.Feet;
-            var heading=Quaternion.Euler(0,game.Attitude.x,0);
-            var inverse=Quaternion.Inverse(prior);
-            var flight=game.Local;
-            bool authored=OceanWorld.World==0 && shelf && shelf.gameObject.activeInHierarchy;
-            System.Span<float> pad=stackalloc float[4];
-            int missing=-1;
+            if(!game.GearDown) return 0;
+            int mask=0;
             for(int i=0;i<4;i++)
-            {
-                if(!game.damage.LegIntact(i)) { missing=i; continue; }
-                var offset=heading*new Vector3(feet[i].x,0,feet[i].z);
-                var ray=new Ray(inverse*(offset+Vector3.up*12),inverse*Vector3.down);
-                if(authored && shelf.Raycast(ray,out var hit,40))
-                    pad[i]=flight.Position.y+12-feet[i].y-hit.distance;
-                else if(!OceanWorld.TryLand(flight.Latitude*OceanWorld.Radius+offset.x,
-                    flight.Longitude*OceanWorld.Radius+offset.z,out pad[i],out _)) return;
-            }
-            // The other three points define the missing corner of the plane.
-            if(missing>=0) pad[missing]=pad[missing^1]+pad[missing^2]-pad[missing^3];
-            float across=(pad[1]+pad[3]-pad[0]-pad[2])*.5f/(feet[1].x-feet[0].x);
-            float along=(pad[0]+pad[1]-pad[2]-pad[3])*.5f/(feet[0].z-feet[2].z);
-            float center=(pad[0]+pad[1]+pad[2]+pad[3])*.25f-along*(feet[0].z+feet[2].z)*.5f;
-            float twist=Mathf.Abs(pad[0]+pad[3]-pad[1]-pad[2])*.25f;
-            normal=heading*new Vector3(-across,1,-along).normalized;
-            // Keep the keel clear of a crest and protect the compression stops.
-            elevation=Mathf.Max(elevation-.40f,center+Mathf.Max(0,twist-.16f));
+                if(game.damage.LegIntact(i)) mask|=1<<i;
+            return mask;
         }
 
-        // Support of each box against the terrain plane, in the ship frame.
-        // A level deck on deployed feet is the zero-altitude reference.
-        public static float GroundOffset(Vector3 normal,bool onGear)
+        public bool SupportChanged(Expedition game)
         {
+            if(sampledMask!=Supports(game)) return true;
+            if(!fitted) return (game.Rotation*Vector3.up).y>=.74f;
+            var shift=sampledPosition-game.Local.Position;
+            return shift.x*shift.x+shift.z*shift.z>.0001f ||
+                Quaternion.Angle(sampledPose,game.Rotation)>.4f;
+        }
+
+        // Sample the actual footprints including the horizontal displacement
+        // of each strut and low point as the hull rolls onto a damaged side.
+        public void FitLandingPlane(Expedition game,Quaternion prior,MeshCollider shelf,
+            float elevation,ref Vector3 normal)
+        {
+            var flight=game.Local;
+            sampledMask=Supports(game);
+            sampledPosition=flight.Position;
+            sampledPose=prior;
+            fitted=sampledPosition.y-elevation<11 && (prior*Vector3.up).y>=.74f;
+            if(!fitted) return;
+
+            bool home=OceanWorld.World==0 && shelf && shelf.gameObject.activeInHierarchy;
+            var inverse=Quaternion.Inverse(prior);
+            double east=flight.Latitude*OceanWorld.Radius,north=flight.Longitude*OceanWorld.Radius;
+            float Sample(Vector3 point)
+            {
+                var offset=prior*point;
+                offset.y=12;
+                if(home && shelf.Raycast(new Ray(inverse*offset,inverse*Vector3.down),out var hit,40))
+                    return sampledPosition.y+12-hit.distance-LandingGear.Feet[0].y-elevation;
+                double x=east+offset.x,z=north+offset.z;
+                if(OceanWorld.TryFloor(x,z,out float ground))
+                    return ground>=-OpenOcean.Draft ? ground-LandingGear.Feet[0].y-elevation : float.NegativeInfinity;
+                return OceanWorld.TryLand(x,z,out float deck,out _) ? deck-elevation : float.NegativeInfinity;
+            }
+            for(int i=0;i<4;i++)
+                support.pad[i]=(sampledMask&(1<<i))==0 ? float.NegativeInfinity : Sample(LandingGear.Feet[i]);
+            support.grade[0]=0;
+            for(int i=1;i<LandingSupport.Belly.Length;i++)
+                support.grade[i]=Sample(LandingSupport.Belly[i]);
+
+            var up=support.Rest(sampledMask);
+            normal=Quaternion.Euler(0,game.Attitude.x,0)*new Vector3(-up.x,up.y,-up.z);
+        }
+
+        public float Floor(Expedition game,float elevation,Vector3 normal)
+        {
+            var inverse=Quaternion.Inverse(game.Rotation);
+            var up=inverse*Vector3.up;
+            int mask=Supports(game);
+            // Use the current angle during settling, not the target angle.
+            // Steep impacts and inverted hulls still use the full sweep envelope.
+            if(fitted && up.y>=.74f) return elevation+support.Height(up,mask,out _);
+            return elevation+GroundOffset(inverse*normal,mask,game.damage.DishIntact);
+        }
+
+        // The look-ahead chart has a terrain plane rather than a footprint.
+        // Project the same remaining contacts onto that plane.
+        public static float Depth(Vector3 normal,Expedition game) =>
+            GroundOffset(normal,Supports(game),game.damage.DishIntact)-LandingGear.Feet[0].y;
+        public static float GroundOffset(Vector3 normal,bool onGear) => GroundOffset(normal,onGear?15:0,true);
+
+        static float GroundOffset(Vector3 normal,int mask,bool antenna)
+        {
+            if(normal.y>=.74f) return LandingSupport.FlatHeight(normal,mask);
             var n=new Vector3(Mathf.Abs(normal.x),Mathf.Abs(normal.y),Mathf.Abs(normal.z));
             float support=0;
             float Depth(Bounds b) => Vector3.Dot(n,b.extents)-Vector3.Dot(normal,b.center);
             foreach(var b in hull) support=Mathf.Max(support,Depth(b));
             foreach(var b in fairings) support=Mathf.Max(support,Depth(b));
-            if(onGear)
-            {
-                // The legs take up local slope before lifting the cabin. Keep
-                // 2 cm in reserve before LandingGear's 18 cm compression stop.
-                float heel=.17f*Mathf.Sqrt(n.x*n.x+n.z*n.z);
-                support=Mathf.Max(support,-LandingGear.Feet[0].y);
-                foreach(var foot in LandingGear.Feet) support=Mathf.Max(support,heel-.16f-Vector3.Dot(normal,foot));
-            }
+            if(antenna) support=Mathf.Max(support,Depth(dish));
             return support+LandingGear.Feet[0].y;
         }
 
@@ -126,7 +162,9 @@ namespace Heliopause
         {
             if(!(dt>0) || !float.IsFinite(dt)) return 0;
             var inverse=Quaternion.Inverse(prior);
+            var startPose=Quaternion.identity;
             var turn=inverse*game.Rotation;
+            var offset=Vector3.zero;
             var translation=inverse*move;
             float angle=Quaternion.Angle(Quaternion.identity,turn);
             if(angle<.001f && translation.sqrMagnitude<1e-12f) return 0;
@@ -157,9 +195,9 @@ namespace Heliopause
                 for(int i=0;i<steps && i/(float)steps<=limit;i++)
                 {
                     float t=i/(float)steps;
-                    var from=Quaternion.Slerp(Quaternion.identity,turn,t);
-                    var to=Quaternion.Slerp(Quaternion.identity,turn,t+1f/steps);
-                    var start=translation*t+from*center;
+                    var from=Quaternion.Slerp(startPose,turn,t);
+                    var to=Quaternion.Slerp(startPose,turn,t+1f/steps);
+                    var start=offset+translation*t+from*center;
                     var delta=translation/steps+to*center-from*center;
                     float travel=delta.magnitude;
                     bool Grade(Collider c,Vector3 n) => (c.name=="Tide pools" || c.name=="Ocean island")
@@ -190,7 +228,7 @@ namespace Heliopause
                             if(hit.collider is not MeshCollider || hit.distance<=0) continue;
                             float fraction=Mathf.Clamp01((hit.distance-.018f)/travel);
                             float when=t+fraction/steps;
-                            var arm=Quaternion.Inverse(mid)*(hit.point-translation*when);
+                            var arm=Quaternion.Inverse(mid)*(hit.point-offset-translation*when);
                             var motion=translation+(to*arm-from*arm)*steps;
                             Hit(hit.collider,when,hit.point,hit.normal,-Vector3.Dot(motion,hit.normal)/dt);
                         }
@@ -218,33 +256,57 @@ namespace Heliopause
                 }
             }
 
-            foreach(var b in hull) Check(b.center,b.size,0);
-            foreach(var b in fairings) Check(b.center,b.size,0);
-            if(game.damage.DishIntact) Check(new(0,3.43f,-2.73f),new(1.4f,1,1.12f),1);
-            // GearDown is the command, not the current suspension pose.
-            for(int i=0;i<4;i++)
+            // Spend at most one extra sweep on a glancing impact. Project
+            // only the unused translation onto the surface and retest every
+            // section from contact, so a second obstacle can block the slide.
+            float impact=0;
+            for(int pass=0;pass<2;pass++)
             {
-                if(!game.damage.LegIntact(i)) continue;
-                foreach(var member in suspension[i])
+                foreach(var b in hull) Check(b.center,b.size,0);
+                foreach(var b in fairings) Check(b.center,b.size,0);
+                if(game.damage.DishIntact) Check(dish.center,dish.size,1);
+                // GearDown is the command, not the current suspension pose.
+                for(int i=0;i<4;i++)
                 {
-                    var b=member.bounds;
-                    if(b.min.y<-.63f) Check(b.center,b.size,i+2);
+                    if(!game.damage.LegIntact(i)) continue;
+                    foreach(var member in suspension[i])
+                    {
+                        var b=member.bounds;
+                        if(b.min.y<-.63f) Check(b.center,b.size,i+2);
+                    }
                 }
-            }
-            if(part<0) return 0;
+                offset+=translation*limit;
+                if(part<0)
+                {
+                    if(pass==0) return 0;
+                    break;
+                }
 
-            var pose=Quaternion.Slerp(Quaternion.identity,turn,limit);
-            if(closing>1.8f && (Time.time>=nextImpact || part>0))
-            {
-                var local=Quaternion.Inverse(pose);
-                game.damage.Contact(local*(point-translation*limit),local*normal,closing*hardness,part);
-                nextImpact=Time.time+.3f;
+                var pose=Quaternion.Slerp(startPose,turn,limit);
+                if(closing>1.8f && (Time.time>=nextImpact || part>0))
+                {
+                    var local=Quaternion.Inverse(pose);
+                    game.damage.Contact(local*(point-offset),local*normal,closing*hardness,part);
+                    nextImpact=Time.time+.3f;
+                }
+                if(angle>.001f) game.StopTurn(prior*pose);
+                var world=prior*normal;
+                velocity-=world*(1.18f*Mathf.Min(0,Vector3.Dot(velocity,world)));
+                impact=Mathf.Max(impact,Mathf.Clamp01(closing/12));
+
+                if(pass==1 || limit>=1) break;
+                translation-=normal*Mathf.Min(0,Vector3.Dot(translation,normal));
+                translation*=1-limit;
+                if(translation.sqrMagnitude<1e-8f) break;
+                dt*=1-limit;
+                startPose=turn=pose;
+                steps=1;
+                angle=swing=sag=0;
+                limit=1;
+                part=-1;
             }
-            if(angle>.001f) game.StopTurn(prior*pose);
-            move*=limit;
-            var world=prior*normal;
-            velocity-=world*(1.18f*Mathf.Min(0,Vector3.Dot(velocity,world)));
-            return Mathf.Clamp01(closing/12);
+            move=prior*offset;
+            return impact;
         }
     }
 }

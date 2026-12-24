@@ -45,13 +45,13 @@ namespace Heliopause
         public static void Departure(Vector3 tangentDirection, float angularRadiusDegrees) =>
             Shader.SetGlobalVector(Primary, Disc(tangentDirection, angularRadiusDegrees));
 
-        // Preserve the local coast beyond the collider streaming radius. At
-        // this distance each texel covers roughly three metres of shoreline.
+        // Preserve the survey island after its physical mesh leaves range.
+        // Keep sufficient resolution for the shore break at the mesh handover.
         static void BindShelf()
         {
             uint seed = OceanWorld.Seed(0);
             if (shelf && shelfSeed == seed) return;
-            const int size = 96;
+            const int size = 192;
             const float width = 2 * OceanWorld.ShelfRadius;
             if (!shelf)
                 shelf = new Texture2D(size, size, GraphicsFormat.R32_SFloat, TextureCreationFlags.MipChain)

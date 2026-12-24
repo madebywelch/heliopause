@@ -9,7 +9,8 @@ namespace Heliopause
     {
         public bool Free { get; private set; }
         Vector2 cursor;
-        bool hot;
+        bool hot, centeredSelection;
+        const float GlassBottom=.45f;
         Renderer windscreen;
         public bool Selected { get; private set; }
         public Rect DestinationTag { get; private set; }
@@ -26,10 +27,11 @@ namespace Heliopause
         {
             var route=game.Route;
             if(!game.Power.Live || !game.systems.IsOn("Instruments") ||
-                !game.InOrbit && game.Altitude<42000 || route.TargetRadius<=0)
+                !game.InOrbit && game.Altitude<Squall.AtmosphereTop*.65f || route.TargetRadius<=0)
             {
                 DestinationTag=WarpButton=default;
-                Selected=false;
+                DiscRadius=0;
+                Selected=centeredSelection=false;
                 return;
             }
             var camera=game.eyes;
@@ -40,7 +42,7 @@ namespace Heliopause
             Vector3 eye=camera.transform.InverseTransformDirection(direction);
             float focal=.5f*view.height/Mathf.Tan(camera.fieldOfView*Mathf.Deg2Rad*.5f);
             float radius=route.Active && route.Returning ? route.HomeRadius : route.TargetRadius;
-            float lower=view.yMin+view.height*.45f;
+            float lower=view.yMin+view.height*GlassBottom;
             float upper=view.yMin+view.height*.92f;
             var center=view.center;
             var aim=new Vector2(eye.x,eye.y);
@@ -51,7 +53,11 @@ namespace Heliopause
             // edge. Test the closest visible ray, independently of label margins.
             var nearest=camera.ScreenPointToRay(new Vector2(Mathf.Clamp(projected.x,view.xMin,view.xMax),
                 Mathf.Clamp(projected.y,lower,view.yMax)));
-            bool inView=eye.z>0 && (route.Clear || route.Active)
+            // An unobstructed view of the planet is possible before the ship
+            // leaves the atmosphere. Use the same limb as the sky renderer.
+            float h=game.Altitude, r=(float)OceanWorld.Radius;
+            bool visible=route.Active || route.Target.y>=-Mathf.Sqrt(h*(h+2*r))/(r+h);
+            bool inView=eye.z>0 && visible
                 && Vector3.Dot(nearest.direction,direction)>=Mathf.Cos(radius*Mathf.Deg2Rad)
                 && windscreen.bounds.IntersectRay(nearest);
             float size=168*unit;
@@ -79,9 +85,44 @@ namespace Heliopause
             if(x+size>right) x=Marker.x-offset-size;
             float y=Mathf.Clamp(Marker.y-22*unit,lower+36*unit,upper-44*unit);
             DestinationTag=new Rect(Mathf.Clamp(x,left,right-size),y,size,44*unit);
-            bool available=route.Active || route.Assisting || (game.InOrbit ?
-                game.PowerPercent>=Transfer.WarpReserve : !game.Departing);
-            WarpButton=Selected && available ? new Rect(DestinationTag.x,y-34*unit,size,32*unit) : default;
+            WarpButton=Selected && Available(game) ? new Rect(DestinationTag.x,y-34*unit,size,32*unit) : default;
+        }
+
+        static bool Available(Expedition game)
+        {
+            var route=game.Route;
+            return route.Active || route.Assisting || game.InOrbit && !game.DoorOpen &&
+                game.PowerPercent>=Transfer.WarpReserve && (!route.WaitRequired || route.CanWait);
+        }
+
+        public string Hint(Expedition game)
+        {
+            var route=game.Route;
+            if(route.Active) return $"Warp {route.SecondsLeft:0.0} s   J reverse";
+            if(route.Waiting && route.CanWait) return $"Wait 30×  {route.WaitSeconds/game.Warp:0} s  J cancel";
+            if(route.Assisting) return "Aligning    J cancel";
+            if(!game.InOrbit)
+            {
+                float climb=Mathf.Max(0,Squall.AtmosphereTop-game.Altitude);
+                return climb<1000 ? $"Climb {climb:0} m to warp" : $"Climb {climb*.001f:0.0} km to warp";
+            }
+            if(game.DoorOpen) return "Close the hatch";
+            if(game.PowerPercent<Transfer.WarpReserve) return $"Warp needs {Transfer.WarpReserve:0}% battery";
+            if(route.WaitRequired && !route.CanWait)
+                return route.Clear ? "Climb to clear path" : $"Blocked by {route.Origin}";
+            if(Selected)
+            {
+                if(!game.EngineOn) return "Ignition required";
+                if(NeedCoast(game)) return game.Throttle<.2f ? "More thrust needed" : "Coast while waiting";
+                if(route.WaitRequired) return $"Clear in {route.WaitSeconds/30:0} s at 30×";
+                return route.Aligned ? "Aligned" : "Auto alignment";
+            }
+            if(game.Warp>1) return $"Time 30×    {game.SurfaceAngle*Mathf.Rad2Deg:0.0}°";
+            if(OverTag) return "Click to select";
+            if(!game.EngineOn) return "I ignite   /   Opt + click";
+            if(game.Throttle<.2f) return "Shift to 20% throttle";
+            if(route.WaitRequired) return NeedCoast(game) ? "Ctrl to 20% to wait" : "Blocked   J to wait";
+            return Free ? "Select destination" : "J warp   /   Opt + click";
         }
 
         public string Command(Expedition game)
@@ -91,7 +132,6 @@ namespace Heliopause
             if(route.Assisting) return "Cancel guidance";
             if(!game.EngineOn) return "Start engines";
             if(NeedCoast(game)) return "Set 20% throttle";
-            if(!game.InOrbit) return "Guide to orbit";
             return route.WaitRequired ? "Wait 30× + warp" : route.Aligned ? "Warp" : "Align + warp";
         }
 
@@ -103,25 +143,30 @@ namespace Heliopause
         void Activate(Expedition game)
         {
             var route=game.Route;
-            if(route.Active) game.HelmAction("Jump");
-            else if(route.Assisting) route.CancelAssist(game);
-            else if(!game.EngineOn) { game.HelmAction("Engine"); return; }
-            else if(NeedCoast(game)) { game.SetThrottle(.2f); return; }
-            else if(!game.InOrbit) game.HelmAction("Orbit");
-            else if(!route.RequestAssist(game)) return;
+            if(!route.Active && !route.Assisting)
+            {
+                if(!game.EngineOn) { game.HelmAction("Engine"); return; }
+                if(NeedCoast(game)) { game.SetThrottle(.2f); return; }
+            }
+            game.HelmAction("Jump");
             Selected=false;
         }
 
         public void Release()
         {
-            Free=Selected=OverTag=OverWarp=hot=false;
+            Free=Selected=centeredSelection=OverTag=OverWarp=hot=false;
             DestinationTag=WarpButton=default;
+            DiscRadius=0;
         }
 
         public string Use(Expedition game,Mouse mouse,Keyboard keyboard)
         {
             var camera=game.eyes;
-            bool free=keyboard!=null && keyboard.leftAltKey.isPressed && mouse!=null;
+            bool option=keyboard!=null && keyboard.leftAltKey.isPressed && mouse!=null;
+            bool dismiss=mouse==null || keyboard==null || keyboard.jKey.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame;
+            if(dismiss) Selected=false;
+            if(option || dismiss) centeredSelection=false;
+            bool free=option || centeredSelection;
             bool changed=free!=Free;
             Free=free;
             var bounds=camera.pixelRect;
@@ -135,21 +180,27 @@ namespace Heliopause
             var ray=camera.ScreenPointToRay(cursor);
             if(!free) Selected=false;
             Project(game);
-            bool click=mouse!=null && mouse.leftButton.wasPressedThisFrame;
+            bool click=!dismiss && mouse.leftButton.wasPressedThisFrame;
             OverWarp=free && WarpButton.Contains(cursor);
-            bool planet=DiscRadius>0 && cursor.y>=bounds.yMin+bounds.height*.45f
-                && (Marker-cursor).sqrMagnitude<DiscRadius*DiscRadius;
-            OverTag=free && DestinationTag.width>0 && !OverWarp && (DestinationTag.Contains(cursor) || planet);
-            bool menu=OverTag || OverWarp;
-            if(click && free)
+            bool planet=DiscRadius>0 && cursor.y>=bounds.yMin+bounds.height*GlassBottom &&
+                (Marker-cursor).sqrMagnitude<DiscRadius*DiscRadius;
+            // A deliberate click on the world under the reticle opens the same
+            // menu as Option. A second click confirms. Dismissal never fires a
+            // cockpit switch behind the pointer.
+            OverTag=!OverWarp && (free && DestinationTag.Contains(cursor) || planet && (free || Available(game)));
+            bool menu=OverTag || OverWarp || centeredSelection;
+            var target=game.avionics.PointAt(camera.transform.position,ray.direction,
+                click && !menu,mouse!=null && mouse.leftButton.isPressed && !changed && !menu);
+            if(OverWarp) target=Command(game);
+            else if(OverTag) target=game.Route.Returning ? game.Route.Origin : game.Route.Destination;
+            if(click && (free || OverTag))
             {
                 if(OverWarp) Activate(game);
                 else Selected=OverTag && !Selected;
                 Project(game);
             }
-            var target=game.avionics.PointAt(camera.transform.position,ray.direction,
-                click && !menu,mouse!=null && mouse.leftButton.isPressed && !changed && !menu);
-            if(menu) target=OverWarp ? Command(game) : game.Route.Returning ? game.Route.Origin : game.Route.Destination;
+            centeredSelection=Selected && !option;
+            Free=option || centeredSelection;
             hot=target!=null;
             return target;
         }

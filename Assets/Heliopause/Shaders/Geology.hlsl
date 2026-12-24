@@ -1,0 +1,171 @@
+#ifndef HELIOPAUSE_GEOLOGY
+#define HELIOPAUSE_GEOLOGY
+float4 _TerrainDomainA, _TerrainDomainB, _GeologyA, _GeologyB;
+float4 _SeaMinerals, _FarSeaMinerals, _RockMinerals, _FarRockMinerals;
+
+float3 Domain(float3 p, float world)
+{
+    float4 d = world > .5 ? _TerrainDomainB : _TerrainDomainA;
+    return p*d.w+d.xyz;
+}
+
+float Continent(float3 q)
+{
+    float3 r = RotateBand(q);
+    float bend = Field(RotateBand(r)*.000029)-.5;
+    return .62*Field(r*.000014+float3(81+bend,102,47+bend*.61)) +
+           .24*Field(q*.000046+float3(11,27,38)) + .14*Field(r*.00018);
+}
+
+float3 District(float3 q, float3 r, float3 s)
+{
+    return float3(Field(s*.000028+float3(24,2,21)), Field(r*.000014+float3(12,10,18)),
+        Field(q*.000035+float3(17,15,10)))-.5;
+}
+
+float Crater(float3 r, float bend, bool volcano)
+{
+    float3 p = r*(volcano ? .00054 : .00032);
+    uint3 index = (uint3)(int3)floor(p)*uint3(1597334677u,3812015801u,2798796415u);
+    float4 cell = HashCell(index.x+index.y+index.z+uint4(0u,1u,2u,3u));
+    if (cell.x < .31) return 0;
+    float3 delta = frac(p)-.5+.32*(cell.yzw-.5);
+    float a = length(delta)/(.13+.19*cell.x)*(1+bend*.11);
+    if (volcano) return 144*(1-smoothstep(.09,1,a))-94*(1-smoothstep(.10,.26,a));
+    float rim = 1-smoothstep(.03,.19,abs(a-.72));
+    return 31*rim-65*(1-smoothstep(.32,.72,a))+28*(1-smoothstep(.04,.19,a));
+}
+
+// See OceanWorld.Relief for the matching analytical contact surface.
+float Relief(float3 q, float3 r, float3 s, float h, float pixel, float relief)
+{
+    float3 d = District(q,r,s);
+    float local = 1-smoothstep(28,245,pixel);
+    float bend = Field(s*.00043)-.5;
+    if (abs(d.x) > .09 && local > 0)
+        h += local*smoothstep(.09,.27,abs(d.x))*Crater(r,bend,d.x<0);
+    if (abs(d.y) > .08)
+    {
+        float shear = Field(r*.00071+bend)-.5;
+        float strain = abs(shear+.11*bend);
+        float ridge = 1-smoothstep(.007,d.y<0 ? .095 : .179,strain);
+        float motion = d.y<0 ? 6-local*70*ridge : 9+local*(107*ridge*ridge-24);
+        h += smoothstep(.08,.265,abs(d.y))*motion;
+    }
+    if (d.z < -.067)
+    {
+        float salt = .73*bend+.12*h+3;
+        h = lerp(h,salt,smoothstep(.067,.25,-d.z)*(1-smoothstep(21,54,abs(h))));
+    }
+    if (d.z > .075)
+    {
+        float phase = frac(r.x*.0062-r.y*.0038+.59*bend+.84*Field(s*.0019));
+        float dune = smoothstep(0,.78,phase)-smoothstep(.78,1,phase);
+        float slip = (dune-.5)*(1-smoothstep(15,78,pixel));
+        h = lerp(h,h*.66+9+19*slip,smoothstep(.075,.27,d.z));
+    }
+    h *= relief;
+    return h <= 106 ? h : 106+44*(h-106)/max(44,h-62);
+}
+
+// Match OceanWorld.Height. Suppress each noise band as its
+// features become smaller than the footprint of a display pixel.
+float Ground(float3 q, float land, float world, float footprint)
+{
+    float4 g = world > .5 ? _GeologyB : _GeologyA;
+    float pixel = footprint*(world > .5 ? _TerrainDomainB.w : _TerrainDomainA.w);
+    float elevation = (land-g.x)*244;
+    float3 r = RotateBand(q);
+    float3 s = RotateBand(r);
+    // Apply the regional processes once, after resolving visible detail.
+    // Multiple returns duplicate their full branch tree in the Metal shader.
+    if (pixel < 1080)
+    {
+        float bay = Field(s*.00047)-.5;
+        float chain = Field(r*.00115+float3(19,37,61)+.5*bay)-.5;
+        elevation += 48*bay*(1-smoothstep(320,1080,pixel)) + 67*chain*(1-smoothstep(115,430,pixel));
+    }
+    if (pixel < 140)
+    {
+        float basin = Field(s*.0042)-.5;
+        elevation += 39*basin*(1-smoothstep(35,140,pixel));
+        if (pixel < 42)
+        {
+            float ridge = Field(q*.0151)-.5;
+            float scree = Field(q*.048)-.5;
+            float fine = 1-smoothstep(4,15,pixel);
+            float top = elevation+15*ridge+3*fine*scree;
+            float ribs = top+12*(.19-abs(ridge+.33*basin));
+            float bed = top/max(1,g.w);
+            float terrace = (floor(bed)+smoothstep(.28,.72,frac(bed)))*g.w+1.35*basin+.38*fine*scree;
+            elevation = lerp(lerp(ribs,terrace,g.z),elevation,smoothstep(10,42,pixel));
+        }
+    }
+    return Relief(q,r,s,elevation,pixel,g.y);
+}
+
+float3 TerrainPalette(float land, float height, float detail, float world)
+{
+    float3 rock = lerp(float3(.085,.104,.116),float3(.26,.248,.198),land);
+    float chalk = smoothstep(.15,.80,.50*detail+.56*land+.084*smoothstep(12,81,height));
+    float3 minerals = (world == _WorldVariant) ? _RockMinerals.rgb : _FarRockMinerals.rgb;
+    float3 albedo = lerp(rock,lerp(float3(.34,.094,.025),float3(.71,.51,.29),chalk),world);
+    float strata = .86 + .22*detail + .17*smoothstep(8,62,height);
+    return albedo*max(minerals,.58)*strata + float3(.025,.022,.018);
+}
+
+float3 ShelfTint(float3 p, float world)
+{
+    if (world > .5) return 1;
+    return lerp(float3(.25,.32,.39),1,smoothstep(134,160,length(p)));
+}
+
+float3 RegionalPalette(float3 q, float3 rock, float height)
+{
+    float3 r = RotateBand(q);
+    float3 s = RotateBand(r);
+    float3 d = District(q,r,s);
+    float veins = Field(s*.00046);
+    float3 basalt = rock*float3(.45,.54,.67)+float3(.018,.017,.024);
+    float3 oxides = rock*float3(1.22,.72,.45)+float3(.079,.026,.01);
+    float3 brine = lerp(float3(.32,.39,.40),float3(.76,.77,.68),veins);
+    float3 quartz = lerp(float3(.33,.164,.065),float3(.70,.46,.24),veins);
+    // Keep the local mineral spectrum through transitions in deposition.
+    quartz = lerp(2.1*rock*float3(1.26,1.10,.86),quartz,smoothstep(.13,.28,rock.r-rock.b));
+    rock = lerp(rock,basalt,smoothstep(.06,.32,-d.x));
+    rock = lerp(rock,oxides,smoothstep(.08,.32,-d.y)*.86);
+    rock = lerp(rock,brine,smoothstep(.10,.30,-d.z)*(1-smoothstep(5,22,abs(height)))*.88);
+    rock = lerp(rock,float3(.59,.60,.64),smoothstep(.07,.25,d.y)*smoothstep(53,124,height));
+    rock = lerp(rock,quartz,smoothstep(.09,.32,d.z)*.86);
+    rock = lerp(rock,rock.bgr*float3(.74,.87,.90),smoothstep(.09,.30,d.x)*.63);
+    return rock*(.78+.4*veins);
+}
+
+// Filter metre-scale texture at the same footprint on both sides of the
+// mesh-to-planet handover. Coordinates are stable in the planet frame.
+float3 Bedrock(float3 q, float3 rock, float height, float footprint)
+{
+    if (footprint > 280) return rock;
+    float3 p = RotateBand(q);
+    // Irregular erosion cuts through several differently oriented layers.
+    // Random channels carry grit. Cellular distance alone reads as paving.
+    float mip = clamp(log2(max(.125,footprint)*.26),0,5);
+    float4 vein = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,p/547,mip);
+    float3 r = RotateBand(p);
+    float4 strata = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+        r/152 + .089*vein.arg,min(mip+.21,5));
+    float4 grit = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+        q.zxy/69 + .064*strata.rag,clamp(log2(max(.5,footprint)*.66),0,5));
+    float4 sand = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+        r.zxy/25 + .073*grit.rar,clamp(log2(max(.25,footprint)*1.73),0,5));
+    float wave = .51*vein.r+.26*strata.a+.23*grit.r;
+    float faults = (1-smoothstep(.019,.081,abs(.5-wave)))*smoothstep(.42,.66,strata.r);
+    float slip = .058*height+1.23*vein.a+.31*strata.r+.17*grit.a;
+    float bedding = (1-smoothstep(.012,.121,abs(frac(slip)-.5)))*(1-smoothstep(2,24,footprint));
+    float material = .92+.42*(vein.a-.5)+.53*(strata.r-.5)+.72*(grit.a-.5)+.75*(sand.r-.5);
+    float scale = max(.31,material-.16*faults-.079*bedding);
+    float3 stain = lerp(float3(.76,.66,.58),float3(1.12,1.14,1.18),smoothstep(.25,.72,wave));
+    return rock*lerp(scale*stain,1,smoothstep(13,189,footprint));
+}
+
+#endif

@@ -99,15 +99,25 @@ namespace Heliopause
             }
             if(!gearDown || LegsIntact<3) speed+=5;
             if(speed<=3) return;
-            int first=0;
-            for(int i=1;i<4;i++)
-                if(Vector3.Dot(normal,LandingGear.Feet[i])<Vector3.Dot(normal,LandingGear.Feet[first])) first=i;
-            if(gearDown && speed>8)
+            int first=-1,second=-1;
+            if(gearDown && normal.y>0)
             {
-                BreakLeg(first,normal);
-                if(speed>12) BreakLeg(first^1,normal);
+                for(int i=0;i<LandingGear.Feet.Length;i++)
+                {
+                    if(broken[i]) continue;
+                    float depth=Vector3.Dot(normal,LandingGear.Feet[i]);
+                    if(first<0 || depth<Vector3.Dot(normal,LandingGear.Feet[first]))
+                    {
+                        second=first;
+                        first=i;
+                    }
+                    else if(second<0 || depth<Vector3.Dot(normal,LandingGear.Feet[second])) second=i;
+                }
+                if(speed>8 && first>=0) BreakLeg(first,normal);
+                if(speed>12 && second>=0) BreakLeg(second,normal);
             }
-            var point=normal.y<0?new Vector3(0,2.74f,-2.73f):LandingGear.Feet[first]*.72f;
+            var point=normal.y<0 ? new Vector3(0,2.74f,-2.73f) :
+                first>=0 ? LandingGear.Feet[first]*.72f : new Vector3(0,-.56f,-1.46f);
             if(normal.y<0 && speed>4) BreakDish(normal);
             Strike(point,normal,speed*.86f);
         }

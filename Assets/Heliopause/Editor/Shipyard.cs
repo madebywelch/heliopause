@@ -68,8 +68,9 @@ namespace Heliopause
                 m.SetTexture("_BaseMap",Asset<Texture2D>("Art/"+texture+"_diff.jpg"));
                 m.EnableKeyword("_NORMALMAP");
                 m.SetTexture("_BumpMap",Asset<Texture2D>("Art/"+texture+"_nor_gl.jpg"));
-                m.SetFloat("_BumpScale",texture=="rough_linen"?.74f:.26f);
-                m.mainTextureScale=Vector2.one*(texture=="rough_linen"?2:.72f);
+                bool suitFabric=name is "SuitShell" or "SuitFlex";
+                m.SetFloat("_BumpScale",suitFabric?.32f:texture=="rough_linen"?.74f:.26f);
+                m.mainTextureScale=Vector2.one*(suitFabric?4.5f:texture=="rough_linen"?2:.72f);
             }
             const string metal = "galvanized_sheet_metal";
             Coat("HullIvory","FFFCED",.14f,.50f,0,metal);
@@ -86,6 +87,8 @@ namespace Heliopause
             Coat("DarkSteel","4A4742",.45f); Coat("Steel","A5A6A7",.61f,.66f);
             Coat("Black","191C20"); Coat("Rubber","28292B",0,.19f);
             Coat("Navy","667B94",0,.12f,0,"rough_linen");
+            Coat("SuitShell","D6D1BC",0,.25f,0,"rough_linen");
+            Coat("SuitFlex","414E5A",0,.17f,0,"rough_linen");
             Coat("Wool","FF9645",0,.12f,0,"rough_linen");
             Coat("Wood","FFF2D4",0,.47f,0,"plywood");
             Coat("Leather","795035"); Coat("Coffee","33190C",0,.82f);
@@ -128,7 +131,9 @@ namespace Heliopause
 
         void Collision(Expedition game)
         {
-            Block("Pressure deck",new(0,-.2f,-.3f),new(3.53f,.4f,8.6f));
+            // Match the rubber walking surfaces on the deck and its raised centre strip.
+            Block("Pressure deck",new(0,-.194f,-.3f),new(3.53f,.412f,8.6f));
+            Block("Aisle tread",new(0,.018f,-.30f),new(1.006f,.012f,8.394f));
             Block("Stern",new(0,.68f,-5.835f),new(3.9f,3.15f,3.33f));
             Block("Bow",new(0,.68f,4.775f),new(3.75f,3.15f,2.65f));
             Block("Console",new(0,.55f,3.225f),new(3.75f,1.1f,.45f));
@@ -138,14 +143,10 @@ namespace Heliopause
             Block("Aft jamb",new(1.81f,1,-4.18f),new(.37f,3,.60f));
             game.seal = Block("Hatch interlock",new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f));
             Block("Threshold",new(1.9f,-.08f,-3.32f),new(.72f,.16f,1.14f));
-            Block("Steps",new(3.215f,-.61f,-3.32f),new(2.45f,.16f,1.13f)).transform.localRotation=
-                Quaternion.Euler(0,0,-27.646f);
+            Block("Cabin overhead",new(0,2.38f,-.35f),new(3.53f,.24f,8.4f));
+            Block("Hatch lintel",new(1.84f,2.18f,-3.32f),new(.72f,.30f,1.14f));
             foreach (float side in new[]{-1f,1f})
-            {
-                Block("Rail",new(3.21f,-.34f,-3.32f+side*.58f),new(2.36f,1.02f,.07f)).transform.localRotation=Quaternion.Euler(0,0,-27.646f);
-
                 Block("Instruments",new(1.26f*side,.55f,2.49f),new(.86f,1.1f,1.46f));
-            }
             foreach(var b in HullSweep.Fairings) Block("Hull fairing",b.center,b.size);
             foreach(var foot in LandingGear.Feet) Block("Landing leg",foot+Vector3.up*.34f,new(.51f,.69f,.51f));
             Block("Washroom deck",new(-1.116f,.047f,-3.368f),new(.919f,.094f,2.12f));
@@ -192,7 +193,7 @@ namespace Heliopause
             RenderSettings.sun=w.daylight=key;
             var lights = At("Cabin lighting",ship);
             foreach (float z in new[]{-3.3f,-1.2f,.86f,2.94f})
-                Lamp(lights,"Overhead",new(0,2.13f,z),3.1f,.96f,"FFC18B");
+                Lamp(lights,"Overhead",new(0,2.13f,z),3.3f,z< -3 ? 2.45f : 1.12f,"FFCD9F");
             foreach (float z in new[]{-1.54f,.25f,1.10f})
                 Lamp(lights,"Work light",new(-1.28f,1.56f,z),1.27f,.56f,"FFB052");
             Lamp(lights,"Wet room",new(-1.08f,2.13f,-3.34f),2.34f,.62f,"FFD299");
@@ -228,7 +229,7 @@ namespace Heliopause
             Lamp(ship,"Instrument glow",new(0,1.38f,3.09f),1.5f,.36f,"8BCDDD");
             foreach (float z in new[]{-1.75f,.5f,2.18f})
                 Lamp(ship,"Floor wash",new(-.54f,.25f,z),1.36f,.09f,"FFCA8A");
-            Lamp(ship,"Step lights",new(3.25f,-.05f,-3.32f),3.3f,1.16f,"FFAE50");
+            Lamp(ship,"Step lights",new(2.38f,.08f,-3.32f),3.3f,1.16f,"FFAE50");
         }
 
         void Grade()
@@ -365,7 +366,7 @@ namespace Heliopause
             e.eyes.transform.localRotation=Quaternion.Euler(5,0,0);
             e.eyes.tag="MainCamera";
             e.eyes.nearClipPlane=.035f;
-            e.eyes.farClipPlane=500;
+            e.eyes.farClipPlane=7300;
             e.eyes.fieldOfView=64;
             var data=e.eyes.GetUniversalAdditionalCameraData();
             data.renderPostProcessing=true;
@@ -375,7 +376,6 @@ namespace Heliopause
             player.gameObject.AddComponent<Instruments>();
             e.hatch=hull.Find("Hatch");
             w.readingBulb=cabin.Find("ReadingBulb").GetComponent<Renderer>();
-            w.landingGear=new[]{hull.Find("Gear").gameObject};
             w.landscape=At("Landing site",null);
             ShoreBuilder.Build(w.landscape);
             hull.gameObject.AddComponent<LandingGear>().Initialize(w.landscape);
@@ -386,6 +386,10 @@ namespace Heliopause
             Recorder(e);
             e.damage=ship.gameObject.AddComponent<HullDamage>();
             e.damage.skin=hull.gameObject.AddComponent<DentableHull>();
+            var heat=ship.gameObject.AddComponent<EntryHeat>();
+            heat.game=e;
+            heat.plasma=Asset<Shader>("Shaders/EntrySheath.shader");
+            heat.finish=Asset<Shader>("Shaders/ThermalFinish.shader");
             e.foley=player.gameObject.AddComponent<AudioSource>();
             e.damage.impact=ship.gameObject.AddComponent<AudioSource>();
             var leak=e.damage.vent=At("Pressure leak",ship).gameObject.AddComponent<AudioSource>();
@@ -414,7 +418,10 @@ namespace Heliopause
             e.damage.buckle=Asset<AudioClip>("Audio/Buckle.wav");
             e.boot=Asset<AudioClip>("Audio/Deck.wav");
             e.gravel=Asset<AudioClip>("Audio/Shingle.wav");
-            e.startup=Asset<AudioClip>("Audio/Drive.wav");
+            e.starter=drive.AddComponent<AudioSource>();
+            e.starter.playOnAwake=false;
+            e.starter.volume=0;
+            e.starter.clip=Asset<AudioClip>("Audio/Drive.wav");
             w.sea=ShoreBuilder.BuildOcean(null);
             w.sea.gameObject.SetActive(false);
             w.exhaust=ship.gameObject.AddComponent<EngineWash>();
@@ -426,6 +433,8 @@ namespace Heliopause
             e.joinery=cabin.gameObject.AddComponent<Joinery>();
             e.joinery.Initialize(e);
             Collision(e);
+            e.steps=hull.gameObject.AddComponent<BoardingSteps>();
+            e.steps.Initialize(e);
             EditorSceneManager.SaveScene(scene,ScenePath);
             AssetDatabase.SaveAssets();
             if (SceneView.lastActiveSceneView)

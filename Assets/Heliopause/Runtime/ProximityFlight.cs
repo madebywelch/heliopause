@@ -7,32 +7,20 @@ namespace Heliopause
     public sealed class ProximityFlight
     {
         public const float OrbitHeight=145000;
-        static readonly float CircularSpeed=Orbit.CircularSpeed(OrbitHeight);
+        const float ContactBand=420;
         Orbit coast;
-        public bool BurnInhibited { get; private set; }
         public bool Active { get; private set; }
-        public int Guidance { get; private set; }
         // Keep sub-frame travel at orbital distances. Only convert to floats
         // when crossing into Unity's camera-relative transform or physics APIs.
         double east,altitudeMetres,north;
         public double Latitude => east/OceanWorld.Radius;
         public double Longitude => north/OceanWorld.Radius;
-        public Vector3 Position
-        {
-            get => new((float)east,(float)altitudeMetres,(float)north);
-            private set => (east,altitudeMetres,north)=(value.x,value.y,value.z);
-        }
+        public Vector3 Position => new((float)east,(float)altitudeMetres,(float)north);
         public Vector3 Velocity { get; private set; }
         public float Clearance { get; private set; }
         public float ContactSpeed { get; private set; }
         public float Impact { get; private set; }
         public bool Offshore { get; private set; }
-        public float GuideHeading => 0;
-        public float GuidePitch => Guidance>0?
-            -57*Mathf.SmoothStep(0,1,Mathf.InverseLerp(15,210,Position.y))*(1-Mathf.SmoothStep(0,1,Position.y/OrbitHeight)):
-            -17*Mathf.SmoothStep(0,1,Mathf.InverseLerp(90,4300,Position.y));
-        public string Phase => Guidance<0 ? Clearance>30000?"ENTRY":Clearance>150?"BRAKING":waterTarget?"SPLASHDOWN":"FINAL" :
-            Position.y<80?"LIFTOFF":Position.y<57000?"PITCHOVER":"INSERTION";
         readonly HullSweep hull=new();
         readonly SeaState sea=new();
         Vector2 heel,heelRate,incline;
@@ -41,107 +29,55 @@ namespace Heliopause
         float elevation;
         MeshCollider shelf;
         public Vector3 GroundNormal => Offshore?Vector3.up:groundNormal;
-        bool lifting,waterTarget,settling;
+        bool lifting,settling;
         public bool Lifting => lifting;
-        Vector3 destination;
         Vector3 groundNormal=Vector3.up;
 
-        public void Lift(int guidance)
+        public void Lift()
         {
             if(settling) return;
             lifting=!Active;
             Active=true;
-            Guidance=guidance;
-        }
-
-        public void Approach()
-        {
-            if(settling) return;
-            Guidance=-1;
-            lifting=false;
-            waterTarget=Offshore;
-            destination=new(Position.x,0,Position.z);
-        }
-
-        public void Descend(float altitude,bool water)
-        {
-            coast=null;
-            // Begin the terminal guidance leg up-range of the selected site.
-            // This is a planned transfer, distinct from a manual deorbit.
-            destination=water?Vector3.forward*1000:Vector3.zero;
-            Position=destination+new Vector3(0,altitude,-Range(altitude));
-            Velocity=Vector3.forward*CircularSpeed;
-            Guidance=-1;
-            waterTarget=Offshore=water;
-            Clearance=altitude;
-            Active=true;
-            lifting=settling=false;
         }
 
         public void ManualEntry(Orbit path)
         {
-            ManualEntry((float)path.Altitude,path.Angle,0);
-            east=path.Latitude*OceanWorld.Radius;
-            altitudeMetres=path.Altitude;
-            Velocity=path.LocalVelocity;
+            ManualEntry(path.Latitude,path.Angle,path.Altitude,path.LocalVelocity);
+            coast=path;
         }
 
-        public void ManualEntry(float altitude,double angle,float speed)
+        public void ManualEntry(float altitude,double angle,float speed) =>
+            ManualEntry(0,angle,altitude,new Vector3(0,-6,speed));
+
+        public void ManualEntry(double latitude,double longitude,double altitude,Vector3 velocity)
         {
             coast=null;
             altitudeMetres=altitude;
-            east=0;
-            north=angle*OceanWorld.Radius;
-            Velocity=new(0,-6,speed);
-            Guidance=0;
-            Clearance=altitude;
+            east=latitude*OceanWorld.Radius;
+            north=longitude*OceanWorld.Radius;
+            Velocity=velocity;
+            Clearance=(float)altitude;
+            Offshore=false;
+            WaveHeight=0;
+            heel=heelRate=incline=Vector2.zero;
             Active=true;
             lifting=settling=false;
         }
 
-        public void Insert()
+        // Transfer ownership of the propagated orbit. Reconstructing it at
+        // the previous frame time would lose the last step at the boundary.
+        public Orbit Exit()
         {
+            var path=coast ?? new Orbit(this);
             coast=null;
-            Active=false;
-            Guidance=0;
+            Active=lifting=settling=Offshore=false;
             Velocity=Vector3.zero;
-            Offshore=false;
-        }
-
-        static float Range(float h) => h*.91f*Mathf.Sqrt(h/OrbitHeight);
-
-        Vector3 Guided(float h,float power)
-        {
-            if(Guidance>0)
-            {
-                if(h>=OrbitHeight)
-                {
-                    // Insert at the actual altitude. If already beyond the
-                    // flight envelope, return just inside it under thrust.
-                    float excess=Mathf.Max(0,h-(Orbit.Ceiling-5000));
-                    return new(0,-Mathf.Min(1160,Mathf.Sqrt(31*excess)),Orbit.CircularSpeed(h));
-                }
-                float climb=Mathf.Min(1160,8+Mathf.Sqrt(34*h));
-                float remaining=OrbitHeight-h;
-                climb=Mathf.Min(climb,Mathf.Min(1+remaining,8+Mathf.Sqrt(31*remaining)));
-                float prograde=CircularSpeed*Mathf.SmoothStep(0,1,Mathf.Sqrt(Mathf.InverseLerp(90,122000,h)));
-                return new(0,climb*Mathf.Lerp(.61f,1,power),prograde);
-            }
-            float down=Mathf.Min(1180,Mathf.Sqrt(31*h)+1.55f);
-            down=Mathf.Min(down,1.55f+.235f*h);
-            var track=destination-Position;
-            track.y=0;
-            // The derivative of the range curve gives the horizontal velocity
-            // needed to flare out on the chosen pad. Correct cross-track drift.
-            track.z-=Range(h);
-            var along=Vector3.forward*(1.365f*Mathf.Sqrt(h/OrbitHeight)*down);
-            var correction=Vector3.ClampMagnitude(track*(h>500?.077f:.92f),Mathf.Min(450,10+h*.3f));
-            return along+correction+Vector3.down*down;
+            return path;
         }
 
         void Surface(Expedition game,Quaternion prior)
         {
-            if(Position.y>180) { elevation=0; return; }
+            if(Position.y>ContactBand) { elevation=0; return; }
             var p=OceanWorld.Point(Latitude,Longitude);
             bool home=OceanWorld.World==0 && p.sqrMagnitude<OceanWorld.ShelfRadius*OceanWorld.ShelfRadius;
             groundNormal=Vector3.up;
@@ -149,7 +85,7 @@ namespace Heliopause
             {
                 if(!shelf) shelf=game.weather.landscape.Find("Basalt shelf/Tide pools").GetComponent<MeshCollider>();
                 var up=Quaternion.Inverse(prior)*Vector3.up;
-                if(shelf.Raycast(new Ray(up*12,-up),out var hit,210))
+                if(shelf.Raycast(new Ray(up*12,-up),out var hit,ContactBand+20))
                 {
                     float ground=Position.y+12-hit.distance;
                     if(ground>=OceanWorld.Waterline(east,north)-OpenOcean.Draft)
@@ -228,37 +164,85 @@ namespace Heliopause
         static Vector3 Drag(Vector3 relative,float density) =>
             relative*(Mathf.Min(.09f,relative.magnitude*.009f)*density);
 
-        static Vector3 Assist(Vector3 target,Vector3 velocity,float accel)
+        // The drive offers fine control near the surface. Above the lower
+        // atmosphere the speed curve follows v² = v0² + 2aΔh, leaving thrust
+        // in reserve to brake or turn. Even at zero clearance a full command
+        // is fast enough to break the gear. Only the pilot can stop the dive.
+        const float Cruise=4900, NearSpeed=19, Slope=.24f, Transition=900;
+        static float SpeedLimit(float height)
         {
-            // Lift jets and forward drive have independent acceleration limits.
-            var correction=(target-velocity)*3.1f;
-            float vertical=Mathf.Clamp(correction.y,-accel,accel);
-            correction.y=0;
-            return Vector3.up*vertical+Vector3.ClampMagnitude(correction,accel);
+            float low=NearSpeed+Slope*height;
+            return low<=Transition ? low :
+                Mathf.Min(Cruise,Mathf.Sqrt(Transition*(2*low-Transition)));
         }
 
-        // Keep a double-precision planet-frame trajectory while coasting. The
-        // local tangent basis itself rotates as the ship flies around the world.
-        void FreeFlight(float dt,Vector3 thrust,Vector3 airControl,float density,Vector3 wind)
+        const float Response=3.1f, Maneuver=17, Gain=.79f, MaxAcceleration=430;
+
+        // Integrate v/a(v) over the same three ranges as the H controller.
+        // The cockpit shows the still-air estimate. Drag normally shortens it.
+        public static float BrakeDistance(float speed)
         {
-            coast??=new Orbit(this);
-            var v=Velocity;
-            // Fade speed control with air density. In vacuum neutral thrust has
-            // no effect on momentum. H, entry braking and R are explicit guidance.
-            float blend=Mathf.SmoothStep(0,1,density/.1f);
-            var force=Vector3.Lerp(thrust,airControl,blend);
-            BurnInhibited=!coast.Impulse(force*dt,Drag(wind-v,density)*dt);
-            coast.Advance(dt);
-            east=coast.Latitude*OceanWorld.Radius;
-            north=coast.Angle*OceanWorld.Radius;
-            altitudeMetres=coast.Altitude;
-            Clearance=(float)altitudeMetres;
-            Velocity=coast.LocalVelocity;
+            const float trim=Maneuver/(Response-Gain), limit=(MaxAcceleration-Maneuver)/Gain;
+            if(!(speed>0)) return 0;
+            if(speed<=trim) return speed/Response;
+            float v=Mathf.Min(speed,limit);
+            float distance=trim/Response+(v-trim)/Gain-
+                Maneuver/(Gain*Gain)*Mathf.Log((Maneuver+Gain*v)/(Maneuver+Gain*trim));
+            return distance+(speed-v)*(speed+v)/(2*MaxAcceleration);
+        }
+
+        static Vector3 Thrust(Quaternion rotation,Vector3 input,float power,bool holding,
+            Vector3 velocity,Vector3 gravity,float height,float air,float dt)
+        {
+            if(power<.2f) return Vector3.zero;
+            // At neutral in vacuum the pilot gets an unforced trajectory.
+            // Only an explicit brake command cancels momentum there.
+            float assist=holding || input.sqrMagnitude>0 ? 1 : Mathf.SmoothStep(0,1,air/.1f);
+            if(assist<=0) return Vector3.zero;
+
+            float speed=SpeedLimit(height);
+            var target=rotation*Vector3.ClampMagnitude(new Vector3(input.x,0,input.z),1)*(speed*power);
+            if(input.y!=0)
+            {
+                // Gravity-relative vertical jets take priority over the lever.
+                // Low power gives centimetre-scale corrections on final descent.
+                float slow=Mathf.Min(speed*.2f,(input.y>0?1.85f:1.35f)+.085f*height);
+                float lever=Mathf.InverseLerp(.2f,1,power);
+                float rate=input.y*Mathf.Lerp(slow,speed,lever*lever);
+                target.y=0;
+                target=Vector3.ClampMagnitude(target,Mathf.Sqrt(Mathf.Max(0,speed*speed-rate*rate)));
+                target.y=rate;
+            }
+            float acceleration=Mathf.Min(MaxAcceleration,Maneuver+Gain*velocity.magnitude);
+            var force=Vector3.ClampMagnitude((target-velocity)*Mathf.Min(Response,1/dt),acceleration);
+            return (force-gravity)*assist;
+        }
+
+        // One drive law on both sides of the atmosphere boundary. Inertial
+        // propagation carries the full velocity vector between tangent frames.
+        public static void Fly(Orbit path,Quaternion rotation,Vector3 input,float power,bool holding,
+            float dt,Vector3 wind=default)
+        {
+            if(!(dt>0) || !float.IsFinite(dt)) return;
+            // Centre the two impulses around the gravitational step. A single
+            // kick would shift the landing point by half a frame of travel.
+            void Kick()
+            {
+                float height=Mathf.Max(0,(float)path.Altitude);
+                float air=Squall.DensityAt(height);
+                var v=path.LocalVelocity;
+                var thrust=Thrust(rotation,input,power,holding,v,path.LocalGravity,height,air,dt);
+                path.Impulse(thrust*(dt*.5f),Drag(wind-v,air)*(dt*.5f));
+            }
+            int origin=path.World;
+            Kick();
+            path.Advance(dt);
+            if(path.World!=origin) rotation=path.FrameChange*rotation;
+            Kick();
         }
 
         public void Tick(Expedition game,Vector3 input,float dt,Quaternion prior)
         {
-            BurnInhibited=false;
             Impact=Mathf.MoveTowards(Impact,0,dt*2);
             if(dt<=0) return;
             if(settling || !Active && Offshore)
@@ -276,61 +260,53 @@ namespace Heliopause
             {
                 if(!game.InOrbit)
                 {
-                    var pos=Position;
-                    float rest=elevation+HullSweep.GroundOffset(Quaternion.Inverse(game.Rotation)*groundNormal,game.GearDown && game.damage.LegsIntact>=3);
-                    pos.y=Mathf.Lerp(pos.y,rest,1-Mathf.Exp(-5*dt));
-                    altitudeMetres=pos.y;
+                    if(hull.SupportChanged(game))
+                    {
+                        Physics.SyncTransforms();
+                        Surface(game,prior);
+                        hull.FitLandingPlane(game,prior,shelf,elevation,ref groundNormal);
+                    }
+                    float rest=hull.Floor(game,elevation,groundNormal);
+                    altitudeMetres=Mathf.Max(rest,Mathf.Lerp(Position.y,rest,1-Mathf.Exp(-5*dt)));
                 }
                 return;
             }
-            if(altitudeMetres<=180) Physics.SyncTransforms();
-            Surface(game,prior);
-            if(!Offshore && game.GearDown && Position.y-elevation<8)
-                HullSweep.FitLandingPlane(game,prior,shelf,ref elevation,ref groundNormal);
             float height=Position.y;
             float power=game.EngineOn?game.Throttle:0;
-            bool support=power>=.2f;
-            if(input.y!=0 || !support) Guidance=0;
-            // A low trough alone must not terminate liftoff before the next crest.
-            if(!support || input.y<0 || Clearance>=2.5f && (!Offshore || height-elevation>=2.5f))
-                lifting=false;
-            float lever=lifting && input.y==0 ? 1:input.y;
-            float h=Mathf.Max(0,height-elevation);
-            var v=Velocity;
-            var drive=game.Rotation*new Vector3(input.x,0,input.z);
-            Vector3 target=drive*(power*Mathf.Min(1450,19+h*.065f));
-            target.y+=lever>0?power*Mathf.Min(1200,9+.42f*h) :
-                lever<0?-Mathf.Min(1180,2.25f+power*14+.27f*h):0;
-            if(game.ManualEntry)
-            {
-                // Bleed orbital speed while retaining pilot steering. Reserve
-                // enough braking distance to level out for a local approach.
-                float down=Mathf.Sqrt(34*Mathf.Max(0,h-1200));
-                target.y=Mathf.Max(-down,target.y);
-            }
-            if(Guidance!=0) target=Guided(h,power);
-            float accel=Guidance!=0?Mathf.Lerp(19,34,power):Mathf.Min(34,10+h*.22f)*(.7f+power);
-            float air=Squall.DensityAt(height);
             var wind=game.weather.Airflow.Wind;
-            bool free=!support || (air<.1f && Guidance==0 && !game.ManualEntry && !game.Holding);
-            if(free && height>180+(v.magnitude+100)*dt)
+            if(height>ContactBand+(Velocity.magnitude+MaxAcceleration*dt)*dt)
             {
-                var thrust=Vector3.ClampMagnitude(drive+Vector3.up*lever,1)*(24*power);
-                var control=support?Assist(target,v,accel)+Vector3.up*Orbit.GravityAt(height):Vector3.zero;
-                FreeFlight(dt,thrust,control,air,wind);
+                coast??=new Orbit(this);
+                Fly(coast,game.Rotation,input,power,game.Holding,dt,wind);
+                east=coast.Latitude*OceanWorld.Radius;
+                north=coast.Angle*OceanWorld.Radius;
+                altitudeMetres=coast.Altitude;
+                Clearance=(float)altitudeMetres;
+                Velocity=coast.LocalVelocity;
                 return;
             }
+
             coast=null;
+            Physics.SyncTransforms();
+            Surface(game,prior);
+            if(!Offshore) hull.FitLandingPlane(game,prior,shelf,elevation,ref groundNormal);
+            // A low trough alone must not terminate liftoff before the next crest.
+            if(power<.2f || input.y<0 || Clearance>=2.5f && (!Offshore || height-elevation>=2.5f))
+                lifting=false;
+            if(lifting && input.y==0) input.y=1;
+            float relief=elevation*(1-Mathf.InverseLerp(ContactBand*.6f,ContactBand,height));
+            float h=Mathf.Max(0,height-relief);
+            float air=Squall.DensityAt(height);
+            var gravity=Vector3.down*Orbit.GravityAt(height);
+            var v=Velocity;
             for(float left=dt;left>0;left-=1f/90)
             {
                 float step=Mathf.Min(left,1f/90);
-                if(Guidance!=0) v+=Vector3.ClampMagnitude((target-v)*3.1f,accel)*step;
-                else if(support) v+=Assist(target,v,accel)*step;
-                else v.y-=Orbit.GravityAt(height)*step*(1-power*3);
-                v+=Drag(wind-v,air)*step;
+                var thrust=Thrust(game.Rotation,input,power,game.Holding,v,gravity,h,air,step);
+                v+=(gravity+thrust+Drag(wind-v,air))*step;
             }
             var move=(v+Velocity)*(.5f*dt);
-            if(height<180 || height+move.y<180)
+            if(height<ContactBand || height+move.y<ContactBand)
             {
                 float force=hull.Resolve(game,prior,ref v,ref move,dt);
                 Impact=Mathf.Max(force,Impact);
@@ -345,7 +321,7 @@ namespace Heliopause
                 Waterplane(game);
                 elevation=WaveHeight;
             }
-            float floor=elevation+(Offshore?0:HullSweep.GroundOffset(normal,game.GearDown && game.damage.LegsIntact>=3));
+            float floor=Offshore?elevation:hull.Floor(game,elevation,groundNormal);
             float rate=Mathf.Max(0,-v.y);
             float skid=new Vector2(v.x,v.z).magnitude;
             ContactSpeed=Mathf.Sqrt(rate*rate+skid*skid*.36f)+(bank>20?Mathf.Min(11,bank*.14f):0);
@@ -354,7 +330,6 @@ namespace Heliopause
                 game.damage.Touchdown(Offshore?rate:ContactSpeed,normal,game.GearDown,Offshore);
                 Impact=Mathf.Clamp01(rate/9);
                 altitudeMetres=floor;
-                Guidance=0;
                 lifting=false;
                 if(Offshore)
                 {

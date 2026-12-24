@@ -107,6 +107,82 @@ namespace Heliopause
 
         static float Fade(float lo, float hi, float x) => Smooth(Math.Clamp((x - lo) / (hi - lo), 0, 1));
 
+        public enum Landform { Calderas, Rifts, SaltFlats, Shield, Folds, Dunes, ImpactBasins }
+
+        // The three fields describe volcanism, compression and sediment supply.
+        // Separate fields let one process overprint another without producing
+        // concentric rings of every province around a noise-cell centre.
+        static Vector3 District(Vector3 q, Vector3 r, Vector3 s) => new(
+            Noise(s * .000028f + new Vector3(24, 2, 21)) - .5f,
+            Noise(r * .000014f + new Vector3(12, 10, 18)) - .5f,
+            Noise(q * .000035f + new Vector3(17, 15, 10)) - .5f);
+
+        public static Landform Province(double east, double north)
+        {
+            var domain = Domain(World);
+            var q = Point(east / Radius, north / Radius) * domain.w + (Vector3)domain;
+            var r = RotateBand(q);
+            var d = District(q, r, RotateBand(r));
+            float x = Math.Abs(d.x), y = Math.Abs(d.y), z = Math.Abs(d.z);
+            if (Math.Max(x, Math.Max(y,z)) < .125f) return Landform.Shield;
+            if (x >= y && x >= z) return d.x < 0 ? Landform.Calderas : Landform.ImpactBasins;
+            if (y >= z) return d.y < 0 ? Landform.Rifts : Landform.Folds;
+            return d.z < 0 ? Landform.SaltFlats : Landform.Dunes;
+        }
+
+        // Each volcanic edifice or impact basin has a bounded footprint. The
+        // random centre and radius leave an untouched margin at every cell edge.
+        static float Crater(Vector3 r, float bend, bool volcano)
+        {
+            var p = r * (volcano ? .00054f : .00032f);
+            int i = (int)Math.Floor(p.x), j = (int)Math.Floor(p.y), k = (int)Math.Floor(p.z);
+            uint id = unchecked((uint)i * 1597334677u + (uint)j * 3812015801u + (uint)k * 2798796415u);
+            float size = Hash(id);
+            if (size < .31f) return 0;
+            float x = p.x - i - .5f + .32f*(Hash(unchecked(id+1))-.5f);
+            float y = p.y - j - .5f + .32f*(Hash(unchecked(id+2))-.5f);
+            float z = p.z - k - .5f + .32f*(Hash(unchecked(id+3))-.5f);
+            float a = (float)Math.Sqrt(x*x + y*y + z*z) / (.13f + .19f * size) * (1 + bend*.11f);
+            if (volcano) return 144 * (1 - Fade(.09f, 1, a)) - 94 * (1 - Fade(.10f, .26f, a));
+            float rim = 1 - Fade(.03f, .19f, Math.Abs(a - .72f));
+            return 31 * rim - 65 * (1 - Fade(.32f, .72f, a)) + 28 * (1 - Fade(.04f, .19f, a));
+        }
+
+        // Keep the contact field and Geology.hlsl in lockstep. Each octave
+        // disappears continuously as it falls below the projected pixel size.
+        static float Relief(Vector3 q, Vector3 r, Vector3 s, float h, float pixel, float relief)
+        {
+            var d = District(q, r, s);
+            float local = 1 - Fade(28, 245, pixel);
+            float bend = Noise(s * .00043f) - .5f;
+            if (Math.Abs(d.x) > .09f && local > 0)
+                h += local * Fade(.09f, .27f, Math.Abs(d.x)) * Crater(r, bend, d.x < 0);
+            if (Math.Abs(d.y) > .08f)
+            {
+                float shear = Noise(r * .00071f + Vector3.one * bend) - .5f;
+                float strain = Math.Abs(shear + .11f * bend);
+                float ridge = 1 - Fade(.007f, d.y < 0 ? .095f : .179f, strain);
+                float motion = d.y < 0 ? 6 - local * 70 * ridge : 9 + local * (107 * ridge * ridge - 24);
+                h += Fade(.08f, .265f, Math.Abs(d.y)) * motion;
+            }
+            if (d.z < -.067f)
+            {
+                float salt = .73f * bend + .12f * h + 3;
+                h = Mix(h, salt, Fade(.067f, .25f, -d.z) * (1 - Fade(21, 54, Math.Abs(h))));
+            }
+            if (d.z > .075f)
+            {
+                float phase = r.x * .0062f - r.y * .0038f + .59f * bend + .84f * Noise(s * .0019f);
+                phase -= (float)Math.Floor(phase);
+                float dune = Fade(0, .78f, phase) - Fade(.78f, 1, phase);
+                float slip = (dune - .5f) * (1 - Fade(15, 78, pixel));
+                h = Mix(h, h * .66f + 9 + 19 * slip, Fade(.075f, .27f, d.z));
+            }
+            h *= relief;
+            // Leave headroom for rocks and a full sweep before first contact.
+            return h <= 106 ? h : 106 + 44 * (h - 106) / (h - 62);
+        }
+
         // Common spherical field for streamed cells, navigation, orbital imagery
         // and the distant planet. Filter only wavelengths below the map pixel.
         public static float Height(double east, double north, float footprint = 0)
@@ -121,14 +197,14 @@ namespace Heliopause
                 + .24f * Noise(q * .000046f + new Vector3(11, 27, 38)) + .14f * Noise(r * .00018f);
             float pixel = footprint * d.w;
             float elevation = (continent - g.x) * 244;
-            if (pixel >= 1080) return elevation * g.y;
+            if (pixel >= 1080) return Relief(q, r, s, elevation, pixel, g.y);
             float bay = Noise(s * .00047f) - .5f;
             float chain = Noise(r * .00115f + new Vector3(19, 37, 61) + Vector3.one * (.5f * bay)) - .5f;
             elevation += 48 * bay * (1 - Fade(320, 1080, pixel)) + 67 * chain * (1 - Fade(115, 430, pixel));
-            if (pixel >= 140) return elevation * g.y;
+            if (pixel >= 140) return Relief(q, r, s, elevation, pixel, g.y);
             float basin = Noise(s * .0042f) - .5f;
             elevation += 39 * basin * (1 - Fade(35, 140, pixel));
-            if (pixel >= 42) return elevation * g.y;
+            if (pixel >= 42) return Relief(q, r, s, elevation, pixel, g.y);
             float ridge = Noise(q * .0151f) - .5f;
             float scree = Noise(q * .048f) - .5f;
             // Fractured ribs on Vesper. Resistant beds on Ochre retreat in
@@ -139,7 +215,7 @@ namespace Heliopause
             float bed = top / g.w;
             float low = (float)Math.Floor(bed);
             float terrace = (low + Fade(.28f, .72f, bed - low)) * g.w + basin * 1.35f + fine * .38f * scree;
-            return Mix(Mix(ribs, terrace, g.z), elevation, Fade(10, 42, pixel)) * g.y;
+            return Relief(q, r, s, Mix(Mix(ribs, terrace, g.z), elevation, Fade(10, 42, pixel)), pixel, g.y);
         }
 
         // The dense survey island has its own mesh and collider. Keep its
@@ -159,6 +235,15 @@ namespace Heliopause
         public static float Waterline(double east, double north) => World == 0
             ? ShelfDepth * (Fade(ShelfInner, ShelfOuter, Point(east / Radius, north / Radius).magnitude) - 1)
             : 0;
+
+        internal delegate bool HeightProbe(double east, double north, out float ground);
+        internal static HeightProbe FloorProbe;
+
+        public static bool TryFloor(double east, double north, out float ground)
+        {
+            ground = 0;
+            return FloorProbe != null && FloorProbe(east, north, out ground);
+        }
 
         public static bool TryLand(double east, double north, out float deck, out Vector3 normal)
         {

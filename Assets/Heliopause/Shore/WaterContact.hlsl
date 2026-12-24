@@ -12,7 +12,10 @@ float2 WaterContact(float3 ship)
     if (abs(depth) >= 12 || _SeaGrid.x <= 0) return float2(depth,0);
     float3 q = _FlightRotation.xyz;
     float3 p = ship + 2*cross(q,cross(q,ship)+_FlightRotation.w*ship);
+    float column;
+    float level = SeaSurface(p.xz,column).x;
+    if (column <= 0) return float2(-100,0);
     float4 wake = SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_SeaWake,p.xz*_SeaGrid.x+.5,0);
-    return float2(SeaSurface(p.xz).x + wake.x - p.y - _SeaGrid.w,wake.z);
+    return float2(level + wake.x*saturate(column*.65) - p.y - _SeaGrid.w,wake.z);
 }
 #endif

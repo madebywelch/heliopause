@@ -36,7 +36,6 @@ palette = {
     "Orange": "D6541F",
     "Coffee": "33190C",
     "Lamp": "FFC47A",
-    "Phosphor": "A5F5AE",
 }
 
 
@@ -422,16 +421,6 @@ def counter_layer(xa, xb, za, zb, y0, y1, m):
         face(m, o, o + 1, o + 2, o + 3)
 
 
-def scale_marks(p, r, axis, u, v, count):
-    """Engraved graticule. Avionics places the live readout and pointer inside it."""
-    ring(p, r, 0.0015, "Phosphor", axis, count, 5)
-    for i in range(count):
-        a = 2 * pi * i / count
-        direction = u * cos(a) + v * sin(a)
-        inner = 0.87 if i % 5 == 0 else 0.94
-        bar(p + direction * r * 0.99, p + direction * r * inner, 0.0012, "Phosphor", 5)
-
-
 def recess(x, y, z, h, w, depth, sign, frame="Bone"):
     """Open carcass with a lined back and a continuous shadow reveal."""
     inner = x - sign * (depth / 2 + 0.016)
@@ -768,26 +757,21 @@ def berth():
     pipe(seam + [seam[0]], 0.0026, "Black", 8)
     linen(V((1.159, 0.602, 0.268)), 0.855, 1.581, 0.042, True)
     linen(V((1.159, 0.602, 1.330)), 0.711, 0.482, 0.159)
-    # An instrument pod moulded against the cabin lining. The forward bore
-    # carries the anemometer and its graticule, the upper opening returns air.
-    centre = V((1.65, 1.455, 0.607))
-    contours([rim(centre - X * x, Z, -Y, w, h, r, 8)
-              for x, w, h, r in [(0, 0.288, 0.698, 0.085), (0.024, 0.288, 0.698, 0.085),
-                                 (0.074, 0.286, 0.689, 0.087), (0.104, 0.278, 0.669, 0.092),
-                                 (0.113, 0.273, 0.66, 0.095), (0.116, 0.266, 0.652, 0.1)]], "Trim")
-    vent((1.525, 1.626, 0.607), 0.229, 0.129, -1)
-    for sy in (-1, 1):
-        for sz in (-1, 1):
-            screw((1.534, 1.455 + sy * 0.274, 0.607 + sz * 0.094), -X, 0.006)
-    dial = V((1.534, 1.378, 0.607))
-    lathe(dial, [(0, 0), (0.126, 0), (0.129, 0.003), (0.127, 0.014),
-                 (0.122, 0.022), (0.121, 0.026), (0.116, 0.030),
-                 (0.112, 0.030), (0.109, 0.025), (0, 0.025)], "DarkSteel", 64, -X)
-    cyl(dial - X * 0.025, 0.108, 0.002, "Black", -X, 64)
-    ring(dial - X * 0.030, 0.114, 0.0015, "Steel", -X, 64)
-    group("ScaleMarks")
-    scale_marks(V((1.506, 1.378, 0.607)), 0.104, -X, Z, Y, 40)
-    group("Berth")
+    # The bunk air return sits against the pressure lining. The blades extend
+    # into the side walls of a single recessed casting.
+    duct = V((1.650, 1.626, 0.607))
+    contours([rim(duct - X * depth, Z, Y, width, height, radius, 7)
+              for depth, width, height, radius in [
+                  (0.003, 0.184, 0.090, 0.012), (0.003, 0.192, 0.098, 0.016),
+                  (0.006, 0.196, 0.102, 0.018), (0.020, 0.196, 0.102, 0.018),
+                  (0.023, 0.200, 0.106, 0.020), (0.024, 0.204, 0.110, 0.022),
+                  (0.024, 0.220, 0.126, 0.030), (0.022, 0.228, 0.134, 0.034),
+                  (0.018, 0.232, 0.138, 0.036), (0, 0.232, 0.138, 0.036)]],
+             ["Black", "Black", "DarkSteel", "DarkSteel", "Steel", "Trim", "Trim", "Trim", "Trim"])
+    for i in range(-3, 4):
+        box(duct - X * 0.013 + Y * (i * 0.013), (0.014, 0.003, 0.197), "DarkSteel", 0.0013, 2, rz(28))
+    for side in (-1, 1):
+        screw(duct - X * 0.024 + Z * (0.106 * side), -X, 0.005)
     # Swan neck with two compression collars on a flange seated against the hull.
     root = V((1.629, 1.787, 0.84))
     lathe(root, [(0, -0.021), (0.069, -0.021), (0.073, 0.005), (0.073, 0.043), (0.069, 0.049),

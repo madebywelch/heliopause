@@ -33,10 +33,12 @@ namespace Heliopause
         readonly int[] indices = new int[6 * Quads * Quads];
         readonly Material basalt;
         readonly Transform root;
+        readonly RegionalTerrain region;
 
         public IslandStream(Material material)
         {
             basalt = material;
+            region = new RegionalTerrain(material);
             fractures = new ShoreBuilder.Geometry(Ground, streamed: true);
             floor = new Texture2D(AtlasSize, AtlasSize, GraphicsFormat.R32_SFloat, TextureCreationFlags.None)
             {
@@ -46,6 +48,7 @@ namespace Heliopause
             System.Array.Fill(atlas, -100f);
             Shader.SetGlobalTexture(FloorAtlas, floor);
             root = new GameObject("Volcanic islands").transform;
+            FloorProbe = Probe;
             for (int i = 0; i < cells.Length; i++) cells[i] = new Cell();
             int k = 0;
             for (int j = 0; j < Quads; j++)
@@ -64,12 +67,38 @@ namespace Heliopause
         static int Slot(int i) => (i % Width + Width) % Width;
         static int AtlasSlot(int x, int z) => Slot(x) * Stride + Slot(z) * Stride * AtlasSize;
 
+        // Query only published data from the current world. A gap during
+        // prefetch or a world handover falls back to the analytical sampler.
+        bool Probe(double east, double north, out float ground)
+        {
+            ground = 0;
+            if (!double.IsFinite(east) || !double.IsFinite(north)) return false;
+            int x = (int)System.Math.Floor(east / Side), z = (int)System.Math.Floor(north / Side);
+            var cell = cells[Slot(z) * Width + Slot(x)];
+            if (cell.x != x || cell.z != z || cell.world != World || cell.seed != Seed(World)) return false;
+            float u = (float)((east - x * (double)Side) / Spacing);
+            float v = (float)((north - z * (double)Side) / Spacing);
+            int i = Mathf.Min((int)u, Quads - 1), j = Mathf.Min((int)v, Quads - 1);
+            int n = AtlasSlot(x, z) + j * AtlasSize + i;
+            ground = Triangle(atlas, n, AtlasSize, u - i, v - j);
+            return true;
+        }
+
+        static float Triangle(float[] field, int n, int stride, float u, float v)
+        {
+            float right = field[n + 1], top = field[n + stride];
+            return u + v <= 1
+                ? field[n] * (1 - u - v) + u * right + v * top
+                : field[n + stride + 1] * (u + v - 1) + (1 - u) * top + (1 - v) * right;
+        }
+
         public void Update(double east, double north, float altitude, Quaternion inverse, Vector3 velocity)
         {
+            region.Update(east, north, altitude, inverse);
             bool active = altitude < 640;
             if (root.gameObject.activeSelf != active) root.gameObject.SetActive(active);
             // Start the approach before the surface emerges from the cloud.
-            if (!active && (altitude >= 920 || velocity.y >= 0)) return;
+            if (!active && (altitude >= 2500 || velocity.y >= 0)) return;
             root.SetPositionAndRotation(inverse * (Vector3.down * altitude), inverse);
             int x = (int)System.Math.Floor(east / Side), z = (int)System.Math.Floor(north / Side);
             var offset = new Vector2((float)(east - x * (double)Side), (float)(north - z * (double)Side));
@@ -201,12 +230,7 @@ namespace Heliopause
             float u = Mathf.Clamp(x / Spacing + 1, 0, Padded - 1);
             float v = Mathf.Clamp(z / Spacing + 1, 0, Padded - 1);
             int i = Mathf.Min((int)u, Padded - 2), j = Mathf.Min((int)v, Padded - 2);
-            int n = j * Padded + i;
-            u -= i;
-            v -= j;
-            float right = heights[n + 1], top = heights[n + Padded];
-            if (u + v <= 1) return heights[n] * (1 - u - v) + u * right + v * top;
-            return heights[n + Padded + 1] * (u + v - 1) + (1 - u) * top + (1 - v) * right;
+            return Triangle(heights, j * Padded + i, Padded, u - i, v - j);
         }
 
         void Outcrops(Cell cell)
@@ -215,6 +239,13 @@ namespace Heliopause
             var random = new System.Random(unchecked((int)SiteSeed(World, cell.x, cell.z)));
             float Unit() => (float)random.NextDouble();
             var geology = Geology(World);
+            var province = Province((cell.x + .5) * Side, (cell.z + .5) * Side);
+            // Wind and brine bury all but the most exposed fragments. The
+            // walls of volcanic valleys reveal resistant vertical joints.
+            bool sediment = province is Landform.SaltFlats or Landform.Dunes;
+            bool columns = province is Landform.Calderas or Landform.Rifts;
+            bool bedding = province == Landform.Folds;
+            bool ejecta = province == Landform.ImpactBasins;
             // Waves undermine shallow slopes. Exposed ledges shed fragments
             // along the regional bedding. Leave smooth terraces clear to land.
             const int vertexBudget = 4500;
@@ -230,13 +261,15 @@ namespace Heliopause
                 if (grade > .3f || (grade < .06f && shore < .1f)) continue;
                 var p = Point((cell.x * Side + x) / Radius, (cell.z * Side + z) / Radius);
                 float joint = Noise(RotateBand(p) * .023f);
-                if (joint + .32f * shore + .45f * grade < .64f) continue;
-                float yaw = Mathf.Atan2(-dx, dz) + .35f * (Unit() - .5f);
+                if (joint + .32f * shore + .45f * grade < (sediment ? .98f : .64f)) continue;
+                float yaw = Mathf.Atan2(-dx, dz) + (ejecta ? 3.1f : .35f) * (Unit() - .5f);
                 float size = .8f + (joint + .21f * shore) * (.85f + 1.66f * Unit());
+                if (sediment) size *= .47f;
                 float edge = Mathf.Min(Mathf.Min(x, Side - x), Mathf.Min(z, Side - z));
                 size = Mathf.Min(size, .66f * (Spacing + edge));
                 float rise = size * (1.07f - .57f * geology.z) * (.6f + Unit());
-                if (joint > .76f && Unit() < .23f)
+                rise *= columns ? 1.35f : bedding || sediment ? .43f : 1;
+                if (!bedding && !sediment && joint > .76f && Unit() < (columns ? .48f : .18f))
                 {
                     var centre = new Vector3(x, h - rise * .24f, z);
                     fractures.Stack(random, centre, size * .63f, rise * 1.8f, yaw);
@@ -255,7 +288,8 @@ namespace Heliopause
                     float radius = k == 0 ? size : size * (.17f + .41f * Unit());
                     float height = rise * (k == 0 ? 1 : .2f + .34f * Unit());
                     var basePoint = new Vector3(px, Ground(px, pz) - height * .21f, pz);
-                    fractures.Rock(random, basePoint, radius, radius * (.34f + .33f * Unit()), height,
+                    float breadth = (bedding ? .19f : ejecta ? .65f : .34f) + .33f * Unit();
+                    fractures.Rock(random, basePoint, radius, radius * breadth, height,
                         yaw + .38f * (Unit() - .5f), k == 0 ? 10 : 7);
                 }
             }
@@ -281,6 +315,8 @@ namespace Heliopause
 
         public void Dispose()
         {
+            region.Dispose();
+            if (FloorProbe == Probe) FloorProbe = null;
             Shader.SetGlobalTexture(FloorAtlas, null);
             Shader.SetGlobalVector(FloorOrigin, Vector4.zero);
             Object.Destroy(floor);

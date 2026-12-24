@@ -26,15 +26,25 @@ namespace Heliopause
             Check(Math.Abs(battery.HoursLeft*3600-900)<.1,"Endurance did not follow engine load");
             battery.Tick(3600,0,true,1,0);
             Check(!battery.Live && battery.Draw==0 && battery.Percent==0 && battery.HoursLeft==0,"Empty supply kept delivering power");
-            var path=new Orbit();
-            double speed=path.Speed;
-            Check(!path.Burn(-1000) && !path.Burn(1000) && !path.Burn(double.NaN),"Unsafe burn accepted");
-            Check(path.Speed==speed,"Rejected burn changed velocity");
-            path.Advance(10000);
-            Check(Math.Abs(path.Altitude-145000)<1,"Circular orbit drifted by over one metre");
-            Check(path.Burn(12,.12),"Safe burn rejected");
-            var (low,high)=path.Apsides();
-            Check(low<path.Altitude && high>path.Altitude,"Burn did not change the orbit");
+            foreach(int world in new[]{0,1})
+            {
+                var path=new Orbit(0,.15,world);
+                double speed=path.Speed;
+                Check(path.OrbitSafe && path.World==world,"Invalid circular arrival");
+                Check(!path.Burn(double.NaN) && path.Speed==speed,"Invalid burn changed velocity");
+                Check(path.Burn(12,.12),"Finite burn rejected");
+                var (low,high)=path.Apsides();
+                Check(low<path.Altitude && high>path.Altitude,"Burn did not change the orbit");
+                double jacobi=path.Jacobi;
+                path.Advance(10000);
+                Check(Math.Abs(path.Jacobi-jacobi)<1,"Eccentric orbit violated the Jacobi integral");
+                var fall=new Orbit(0,0,world);
+                Check(fall.Burn(-1000) && fall.IsBound && !fall.OrbitSafe && fall.Apsides().low<0,
+                    "Retrograde burn did not create a surface-crossing trajectory");
+                var escape=new Orbit(0,0,world);
+                Check(escape.Burn(1000) && !escape.IsBound && !escape.OrbitSafe &&
+                    double.IsPositiveInfinity(escape.Apsides().high),"Escape burn was inhibited or retained a false apoapsis");
+            }
 
             var a=new Squall();
             var b=new Squall();
@@ -113,10 +123,10 @@ namespace Heliopause
                     bool enabled=(i*6+j) switch
                     {
                         0=>!e.InOrbit && !e.Afloat,
-                        1=>e.EngineOn && !e.InOrbit,
-                        2=>e.EngineOn && e.Local.Guidance<=0,
-                        3=>e.EngineOn && e.InOrbit,
-                        4=>e.InOrbit,
+                        1=>e.EngineOn,
+                        2=>e.EngineOn && (e.Hovering || e.InOrbit),
+                        3=>e.damage.DishIntact,
+                        4=>e.InOrbit && e.Path.OrbitSafe,
                         7=>e.EngineOn && e.Throttle>0,
                         8=>e.EngineOn && e.Throttle<1,
                         _=>true

@@ -1,39 +1,39 @@
 # Heliopause
 
-Shelter in a survey ship on Vesper’s basalt coast. The same ship can lift through the storm, enter orbit and cross to Ochre, an iron-rich world with green seas.
+Launch from Vesper’s basalt coast, cross to Ochre and choose your own landing site. Flying through the top of the atmosphere takes you into space. A vertical climb gets you there even if your trajectory will eventually bring you back down.
 
 ## First flight
 
-1. Walk forward and aim at the pilot chair. Press **E** or click when the prompt appears. Hold **Left Option** to operate the panel with the pointer. Release it to steer.
-2. Press **I** to start the engines. Hold **Shift** until the throttle reads 20%. Press **H** to rise clear of the ground. The rear drives pivot down independently while the nose jets balance the ship.
-3. **20% holds altitude. More throttle drives forward.** Keep the pinnacle ahead in sight. Climb with **Space** before you accelerate. Releasing **W** or leaving the seat keeps the selected throttle. **H** brakes to a powered hold. **Ctrl** lowers the throttle. Dropping below 20% removes powered lift.
-4. For guided ascent, press **R** at 20% or more, then raise thrust. At 83% throttle, the ship clears the terrain, stows its gear and pitches over into a 145 km orbit in about 3½ minutes. Guidance returns the lever to 20% to coast. A manual vertical climb alone cannot establish orbit. Press **R** to build the required horizontal speed. Steering keys disengage ascent guidance.
-5. Press **F** to stand, even during flight. Aim at the chair to sit again. **V** toggles the exterior camera from anywhere inside. Press **Esc** for settings and the control list.
+1. Aim at the pilot chair and press **E**. Press **I** to start the engines. Let the turbines spool up. Hold **Left Shift** until the throttle reaches 20%.
+2. Hold **Space** to lift off. Once clear, press **L** to stow the gear. Keep holding **Space** and increase throttle to climb faster.
+3. Release **Space** to fly where the nose points. The throttle stays where you set it, even when you leave the chair. **Left Ctrl** reduces power. Below 20% you lose powered lift.
+4. Use the mouse or arrow keys to steer. **Q** and **E** roll the ship. **R** levels the nose and wings. **H** brakes and holds position under power. Press **H** again to release, or use a translation control.
+5. Press **V** for an exterior view. Press **F** to stand up. **Esc** opens settings and the control list.
+
+## Warp between worlds
+
+1. Climb above **75 km on Vesper** or **54 km on Ochre**. The destination marker appears during the climb. Steer until the other planet clears the horizon.
+2. Press **J** for the ship to align and warp. You can also center the planet in the windscreen, click it and confirm. Hold **Left Option** or **Left Alt** to click an off-center planet, its label or the helm panels.
+3. Warp requires a clear path, instruments, ignition, at least 20% throttle and 6% battery reserve. Steering cancels alignment. **J** cancels a pending alignment or wait. During a crossing, **J** reverses course.
+4. Warp delivers you into a circular orbit 145 km above the other world. At 20% throttle you coast. **T** toggles 30× time in a stable coasting orbit. Use the ground track to pick a region. If the planet blocks the route home, the warp control offers a timed wait at 20% throttle when your orbit is safe.
+
+## Reentry and landing
+
+1. Return to real time. Aim the nose straight down and increase to full throttle. The ship carries its orbital velocity into the dive, so expect to travel downrange. You can also hold **C** to thrust toward the ground without pitching over.
+2. From 145 km, a full-power nose-down dive takes about **54 seconds to reach 80 m above the surface**. The air glows around the hull at high speed. The glow fades as you slow. Scorch marks remain for the session.
+3. Check the flight display for vertical speed and estimated stopping distance. **Brake early with H** and allow room for rising terrain. **R** levels the ship. Check the area for obstacles and deploy the gear with **L** over land. Use small translation inputs to position the ship.
+4. With the throttle at 20%, hold **C** to lower the ship. Keep the descent below 3 m/s at contact and minimize sideways drift. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can destroy the ship.
+5. The steps unfold over 1.5 seconds when the gear supports the hull and the ground is clear. The hatch stays locked in flight, afloat and when the steps cannot deploy safely. A hard splashdown can submerge the cabin before buoyancy brings it back up.
 
 ## Read the helm
 
-- **Flight** shows the local horizon, speed, altitude and vertical rate. Keep the fixed gold aircraft symbol on the sky and ground boundary to fly level. Each pitch mark spans 5°. Read pitch and bank in degrees alongside the instrument. The horizon follows wave motion too.
-- **Navigation** shows terrain relative to your deck. Orange ground rises above the deck. A gold ring marks the recorder or landing site. In flight, the cyan line projects eight seconds ahead at the current velocity. A red line and countdown warn that the track intersects terrain. Wind is reported from its source bearing. The storm reading samples the projected position. Afloat, the screen shows heave.
-- **Habitat** shows power, temperature, air and circuit states. Hold **Left Option** and click individual circuits.
-
-## Fly to the other world
-
-1. At the helm in first person, watch for the destination marker above 42 km. Hold **Left Option** and click the planet, its label or the label by the edge arrow. Keep holding Option to use the action below the label. The controls offer ignition, 20% throttle and guided ascent when needed.
-2. In orbit choose **Align + warp**. If the route is obstructed, choose **Wait 30× + warp**. The ship will advance along its orbit until the route clears, return to real time and turn toward the target. A wait may take over a minute of real time. Press **J** to cancel guidance. Steering also cancels alignment.
-3. The drive requires at least 20% throttle and 6% battery reserve. An already aligned ship offers **Warp**. You can also center the diamond on Navigation with the mouse or arrow keys and press **J**. You may leave the seat during the crossing. Press **J** again at the helm to reverse course.
-4. The ship enters orbit at the destination. Navigation now targets the planet you left.
-
-**T** toggles 30× orbital time. Longitude, ground cover, local weather and battery state advance. Use it to move over a different entry point. **J** engages interplanetary travel.
-
-## Choose an entry point
-
-- To choose your own approach, follow the coordinates on Navigation as you orbit. Use **T** to advance time. Turn it off at the desired position and press **C** to enter there. Orbital momentum carries you downrange. The ship brakes as it approaches the low clouds. **H** cancels the descent, and **Space** takes over the climb. Fly to a clear spot and press **O** to land locally.
-- For a guided return from orbit, **R** starts the approach to Vesper’s shelf or Ochre’s mesa. **O** from orbit starts the open-water approach. Both use a preset approach corridor.
-- For a manual landing, deploy the gear with **L** and reduce vertical speed below 3 m/s. Minimize bank and sideways drift. A fast water landing can submerge the cabin before buoyancy brings it back. The hatch stays locked in flight and afloat.
+- **Flight** shows local horizon, pitch, bank, speed, altitude and vertical speed. Each pitch mark spans 5°. The gold wings meet the horizon in level flight.
+- **Navigation** shows terrain relative to your deck. Orange ground rises above it. A gold ring locates the recorder or landing site. The cyan track projects eight seconds ahead. A red track warns of a terrain strike. Use **WX** to inspect the storm field and **NAV** to return. In space the display tracks your trajectory and route to the other world.
+- **Habitat** shows remaining power, temperature in Fahrenheit, pressure and circuit states. Hold **Left Option** and click individual circuits. The instrument switch is on the helm.
 
 ## Inside and on shore
 
-Aim directly at a fixture, chair, door or drawer until its prompt appears. Click or press **E**. An open hatch can be closed by aiming through its opening. Step clear of the threshold. Crossing the steps and moving clear closes it automatically.
+Aim at a fixture, chair, door or drawer until its prompt appears. Click or press **E**. An open hatch can be closed by aiming through its opening. Step clear of the threshold. Crossing the steps and moving clear closes it automatically.
 
 The shower has a temperature dial and a separate flow valve. The lid and flush work independently. Shower heat and pumps draw power. The lockers and drawers are empty.
 
@@ -43,22 +43,22 @@ On Vesper, follow the blinking beacon. Aim at the recorder and use **E**. Return
 
 | Input | On foot | At the helm |
 | --- | --- | --- |
-| Mouse | Look | Steer in powered manual flight, orbit the camera in exterior view |
-| Left click | Use the aimed object | Operate a key, drag the throttle or switch a Habitat circuit |
-| Left Option or Alt | | Hold to click a world or use the panels |
+| Mouse | Look | Steer in powered flight or orbit the exterior camera |
+| Left click | Use the aimed object | Select a centered planet or operate a panel |
+| Left Option or Alt | | Hold to use the pointer |
 | Hold right click | Inspect | Look around and inspect |
-| W A S D | Walk, hold either Shift to move faster inside or outside | W and S override thrust while held. A and D apply lateral thrust |
+| W A S D | Walk, either Shift to move faster | Override forward thrust, reverse or strafe |
+| Space | Jump when grounded | Climb |
+| C | | Descend |
 | E | Use or sit | Roll right. Q rolls left |
 | F | Repair at the hatch or analyze at the chart table | Leave the chair |
 | I | | Ignition or cutoff |
 | Left Shift / Left Ctrl | | Increase or decrease throttle continuously |
-| H | | Lift off, cancel guidance or brake. Stop a burn in orbit |
-| Space / C | | Climb or descend. C also begins local reentry |
+| H | | Lift off or toggle braking and hold |
 | Arrow keys | | Fine yaw and pitch |
 | L | | Stow or deploy gear when clear of the surface |
-| R | | Ascend to orbit or start the guided approach to land |
-| O | | Land below the ship, or approach open sea from orbit |
-| J | | Jump, cancel alignment or reverse course |
+| R | | Level pitch and bank |
+| J | | Align and warp, cancel alignment or reverse course |
 | T | | Toggle 30× orbital time |
 | V | Exterior view from inside the ship | Toggle exterior view and keep flying |
 | Esc or Tab | Pause, settings and controls | Pause, settings and controls |
@@ -67,15 +67,17 @@ Look sensitivity, steering response, mouse steering, inverted pitch and four aud
 
 ## Power and survival
 
-The Habitat screen shows remaining charge, current load and estimated time left. The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Each light draws 2 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. There is no recharge or saved flight progress yet.
+The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Each light draws 2 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. There is no recharge or saved flight progress yet.
 
 Sustained throttle above 55% while parked can launch the ship. Watch for seal warnings after a rock strike. Aim at the hatch and press **F** to repair the hull. Ventilation then restores pressure. A hard splashdown stresses the frame without cutting an opening. Press **Enter** to restart after a lost hull or depleted oxygen.
 
 ## Simulation scope
 
-The ship is the stable walking frame. Both worlds have a radius of 1,700 km. A seed controls each world’s geology, atmospheric depth, cloud fields, rainfall and directional wave spectrum. Terrain and collision meshes stream around the vessel. The protected starting area reserves a landing footprint and a walking route to a wind vane and removable weather recorder. The ocean, weather and distant terrain render against a spherical horizon. Orbital motion uses three-dimensional two-body integration. The worlds have fixed centers. Warp follows a powered route between them with automatic orbital capture. Guided returns start at planned approach coordinates. Manual entry preserves the current latitude, longitude and velocity.
+The two playable worlds have a radius of 1,700 km and orbit a shared center of mass along circular paths about 24,890 km apart. Surface gravity is about 1.80 m/s² on Vesper and 1.35 m/s² on Ochre. In space both bodies pull on the ship. An unpowered ship can coast, fall back, or escape. Warp uses a powered path with automatic capture. Near the surface the flight model blends atmospheric drag, local gravity and powered maneuvering. Reentry heat is cosmetic.
 
-This prototype covers two worlds in one system. Distant terrain and transfer views are approximations. With the engines off in vacuum, the ship coasts under gravity. Speed stays nearly constant on a circular orbit and varies as the ship climbs and falls on an eccentric orbit. The flight computer inhibits burns beyond a 600 km apoapsis and prevents direct orbital burns into the atmosphere. Use **C** for entry. Hull-transmitted engine sound remains in the cabin in vacuum. The airborne exhaust channel falls silent outside. Collisions use swept hull sections. Severe solid impacts can open the glazing, rupture the hull, detach hardware and split the ship into physical pieces. The cabin liner and screen graphics are omitted from the debris.
+A seed controls each world’s geological provinces, atmospheric depth, cloud fields, rainfall and waves. Terrain and collision meshes stream around the vessel. A protected starting area reserves a landing footprint and a path to the weather recorder. Distant terrain and transfer views are approximations. The ship provides a stable walking frame. Foot contact triggers steps. Engine audio blends cabin vibration with airborne exhaust as the atmosphere thins.
+
+Collision sweeps and sampled support points approximate the hull. A missing leg changes the resting angle. Severe impacts can open glazing, rupture the hull, detach hardware and break up the ship. Fragments omit the cabin liner and screen graphics.
 
 ## Build and verify
 
