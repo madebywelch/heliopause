@@ -31,7 +31,7 @@ namespace Heliopause
             float phase=Mathf.Min(age,route.SecondsLeft);
             float fade=Mathf.SmoothStep(0,1,phase/.85f);
             Intensity=fade*Mathf.Abs(sense)*(.62f+.38f*speed);
-            var lane=Quaternion.Inverse(game.Rotation)*route.Target;
+            var lane=Quaternion.Inverse(game.Rotation)*route.Course;
             Axis=lane*Mathf.Sign(sense);
             if(Intensity<=0) return;
             if(!tracks)

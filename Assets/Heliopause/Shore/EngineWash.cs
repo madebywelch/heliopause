@@ -35,8 +35,7 @@ public sealed class EngineWash : MonoBehaviour
     readonly System.Random random = new(9231);
     readonly RaycastHit[] ground = new RaycastHit[12];
     MaterialPropertyBlock emission, pulse;
-    float start, carry;
-    bool firing;
+    float start, carry, transfer;
     // Four fixed main outlets followed by two pairs of vertical lift jets.
     // ShoreReflection, Flora and the CPU water solver consume this layout.
     public const int OutletCount = 8;
@@ -57,6 +56,7 @@ public sealed class EngineWash : MonoBehaviour
     // Pass the same venting depth to the spray and displacement solvers.
     internal float VentDepth(int index) => directions[index].w;
     public float MainDrive { get; private set; }
+    public float ChamberDrive { get; private set; }
     public float LiftDrive { get; private set; }
     public float PortDrive { get; private set; }
     public float StarboardDrive { get; private set; }
@@ -216,12 +216,32 @@ public sealed class EngineWash : MonoBehaviour
     public int DustCount => dust.Count;
     public int DustEmitted => dust.Emitted;
 
-    void Awake() => dust.Initialize(transform);
+    void Awake()
+    {
+        dust.Initialize(transform);
+        SetThroats(0);
+    }
     void OnDestroy() => dust.Dispose();
+
+    void SetThroats(float heat)
+    {
+        if(!nozzles) return;
+        emission??=new MaterialPropertyBlock();
+        // The shared running-light material is emissive by default. Keep the
+        // unlit chamber dark, including the first frame before flight ticks.
+        emission.SetColor("_BaseColor",new Color(.13f,.11f,.10f));
+        Vector3 color=Vector3.Lerp(new Vector3(1,.41f,.13f),new Vector3(.42f,.74f,1),
+            Mathf.SmoothStep(0,1,heat*1.85f));
+        emission.SetVector("_EmissionColor",color*(4.6f*Mathf.Sqrt(heat)));
+        nozzles.SetPropertyBlock(emission,lightSlot);
+    }
 
     void OnDisable()
     {
         dust.Clear();
+        MainDrive=ChamberDrive=LiftDrive=PortDrive=StarboardDrive=transfer=0;
+        foreach(var bell in bells) bell.drive=0;
+        SetThroats(0);
         Shader.SetGlobalVector("_Exhaust",Vector4.zero);
         Array.Clear(outlets,0,outlets.Length);
         Shader.SetGlobalVectorArray(JetMouth,outlets);
@@ -263,9 +283,14 @@ public sealed class EngineWash : MonoBehaviour
         if(game.Local.Lifting) command.y=Mathf.Max(.78f,command.y)*game.Local.LiftPressure;
         var loads=new Loads(command,game.Torque.x,game.Torque.y,game.RollTorque,game.RollCommand);
         float main=loads.forward*spool;
-        if(active && !firing) start=1;
-        firing=active;
-        start=Mathf.Max(0,start-1.8f*dt);
+        // At the 20% detent the power plant is loaded even though forward
+        // translation is zero. A transfer draws additional field power.
+        // Neither draws propulsive pressure from a coasting main bell.
+        float fieldLoad=game.Route.Active ? .36f+.22f*Mathf.Clamp01(game.Route.SpeedKm/1350) : 0;
+        transfer=active ? Mathf.MoveTowards(transfer,fieldLoad*spool,dt*2.8f) : 0;
+        float charged=active ? Mathf.Lerp(game.Output,1,transfer) : 0;
+        float ignition=Mathf.Clamp01(3*spool);
+        start=3*ignition*(1-ignition);
         bool visible=false;
         float sum=0;
         pulse??=new MaterialPropertyBlock();
@@ -275,7 +300,7 @@ public sealed class EngineWash : MonoBehaviour
         {
             float target=spool*loads.Demand(bank.circuit,bank.side);
             float previous=bank.drive;
-            bank.drive=Mathf.MoveTowards(previous,target,dt*14);
+            bank.drive=active ? Mathf.MoveTowards(previous,target,dt*14) : 0;
             if(bank.circuit==Circuit.RollUp) differential+=bank.side*bank.drive;
             if(bank.circuit==Circuit.RollDown) differential-=bank.side*bank.drive;
             bool on=bank.drive>.012f;
@@ -297,8 +322,9 @@ public sealed class EngineWash : MonoBehaviour
         {
             var bell=bells[i];
             float demand=i<4?main:spool*(i<6?loads.foreLift:loads.aftLift);
-            bell.drive=Mathf.MoveTowards(bell.drive,demand,dt*(demand>bell.drive?4:6));
-            bool on=bell.drive>.003f;
+            bell.drive=active ? Mathf.MoveTowards(bell.drive,demand,dt*(demand>bell.drive?4:6)) : 0;
+            float heat=i<4 ? Mathf.Max(bell.drive,charged) : bell.drive;
+            bool on=heat>.003f;
             visible|=on;
             bell.flame.enabled=bell.glow.enabled=on;
             if(i>=4 && on)
@@ -306,8 +332,8 @@ public sealed class EngineWash : MonoBehaviour
                 pulse.SetFloat("_JetDrive",bell.drive);
                 bell.flame.SetPropertyBlock(pulse);
             }
-            bell.glow.color=Color.Lerp(new Color(1,.37f,.10f),new Color(.43f,.72f,1),bell.drive);
-            bell.glow.intensity=bell.drive*(i<4?4:1.2f);
+            bell.glow.color=Color.Lerp(new Color(1,.48f,.18f),new Color(.43f,.72f,1),Mathf.Clamp01(heat*1.8f));
+            bell.glow.intensity=heat*(i<4?3.2f:1.2f);
             var p=bell.exit.position;
             float pressure=bell.drive*density;
             outlets[i]=new Vector4(p.x,p.y,p.z,pressure);
@@ -315,7 +341,7 @@ public sealed class EngineWash : MonoBehaviour
             if(i>=4 && game.WaterSite) directions[i].w=1.35f;
             sum+=bell.drive;
             var field=bell.momentum;
-            bool blowing=on && density>.04f;
+            bool blowing=bell.drive>.003f && density>.04f;
             if(field.enabled!=blowing) field.enabled=blowing;
             if(!blowing) continue;
             field.directionZ=bell.axis.z*225*pressure;
@@ -323,19 +349,13 @@ public sealed class EngineWash : MonoBehaviour
             field.gravity=-51*pressure;
         }
         MainDrive=bells[0].drive;
+        ChamberDrive=Mathf.Max(MainDrive,charged);
         LiftDrive=bells[4].drive;
-        float hot=MainDrive*(1+.038f*Mathf.Sin(Time.time*47));
-        Shader.SetGlobalVector("_Exhaust",new Vector4(hot,density,start,0));
+        Shader.SetGlobalVector("_Exhaust",new Vector4(MainDrive,density,transfer,ChamberDrive));
         Shader.SetGlobalVectorArray(JetMouth,outlets);
         Shader.SetGlobalVectorArray(JetDirection,directions);
         if(jets.gameObject.activeSelf!=visible) jets.gameObject.SetActive(visible);
-        if(nozzles)
-        {
-            emission??=new MaterialPropertyBlock();
-            var glow=Color.Lerp(new Color(.05f,.012f,.003f),new Color(4.6f,8,12),hot);
-            emission.SetColor("_EmissionColor",glow+new Color(7.2f,2,.36f)*start);
-            nozzles.SetPropertyBlock(emission,lightSlot);
-        }
+        SetThroats(ChamberDrive);
         dust.Advance(game,dt);
         if(sum>0 && density>.04f)
         {

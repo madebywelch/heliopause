@@ -21,7 +21,8 @@ Shader "Heliopause/Exhaust"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
-            float4 _Exhaust, _Gust;
+            float4 _Exhaust; // propulsive load, density, field load, chamber power
+            float4 _Gust;
             float _JetDrive, _Control;
             struct Vertex
             {
@@ -50,13 +51,26 @@ Shader "Heliopause/Exhaust"
                 float depth = LinearEyeDepth(SampleSceneDepth(uv),_ZBufferParams);
                 float toSurface = (depth + TransformWorldToView(i.pos).z) * length(localRay)
                     / max(.10,-TransformWorldToViewDir(view).z);
-                float path = min(travel.x,min(travel.y,travel.z));
-                if (toSurface>0) path = min(path,toSurface);
-                float stepSize = max(.001,path) / 16;
+                float path = min(toSurface,min(travel.x,min(travel.y,travel.z)));
                 float trim = step(.001,_JetDrive);
-                float power = lerp(_Exhaust.x,_JetDrive,trim);
+                float power = lerp(_Exhaust.w,_JetDrive,trim);
                 float density = _Exhaust.y;
-                float jetLength = lerp(.58,8.4,power) * (1-.20*density) * (1-.29*trim+.21*_Control);
+                // A charged throat radiates locally at idle. Only a driven
+                // nozzle or energized transfer field extends that luminous core.
+                float reach = max(_Exhaust.x,_Exhaust.z);
+                float jetLength = lerp(.17+.83*power+7.4*reach,.58+7.82*power,trim)
+                                * (1-.20*density) * (1-.29*trim+.21*_Control);
+                // Restrict all samples to the lit section, including for
+                // head-on views where the full proxy spans nearly ten metres.
+                float entry = 0;
+                if (abs(ray.z)>.0001)
+                {
+                    float2 ends = (4.7-i.jet.z-float2(-.30,jetLength))/ray.z;
+                    entry = max(0,min(ends.x,ends.y));
+                    path = min(path,max(ends.x,ends.y));
+                }
+                clip(path-entry-.0001);
+                float stepSize = (path-entry)/16;
                 float seed = frac(52.982 * frac(dot(i.screen.xy,float2(.06711056,.00583715))));
                 float3 color = 0;
                 float haze = 0;
@@ -73,7 +87,7 @@ Shader "Heliopause/Exhaust"
                 [unroll(16)]
                 for (int j=0;j<16;j++)
                 {
-                    float3 p = i.jet + (j+seed) * ray * stepSize;
+                    float3 p = i.jet + (entry+(j+seed)*stepSize) * ray;
                     float d = 4.7-p.z;
                     float t = saturate((d+.30)/(jetLength+.30));
                     float edge = (1-smoothstep(.34,1,t)) * power;
@@ -87,8 +101,9 @@ Shader "Heliopause/Exhaust"
                     float r2 = dot(axis,axis) / max(.03,radius*radius);
                     float core = exp2(-3.2*r2);
                     float shell = exp2(-1.5*abs(r2-.84));
-                    float3 hot = lerp(float3(.13,.35,1.4),float3(1.52,2.36,3.10),shocks*density);
-                    hot = lerp(hot + _Exhaust.z * float3(2.9,.74,.12),float3(.36,.73,1.25),trim);
+                    float3 hot = lerp(float3(.20,.46,1.22),float3(1.52,2.36,3.10),shocks*density);
+                    hot += _Exhaust.z * float3(.20,.61,.79)*(1-.59*t);
+                    hot = lerp(hot,float3(.36,.73,1.25),trim);
                     hot += _Control*float3(.41,.68,.86);
                     float3 flame = lerp(float3(.09,.2,.85),float3(1.4,.33,.055),density*smoothstep(.04,.77,t));
                     flame = lerp(flame,float3(.14,.42,1.1),trim);
@@ -98,6 +113,9 @@ Shader "Heliopause/Exhaust"
                 float2 bend = sin(i.pos.yz*18 + i.pos.z*8 - time*33) * .006*saturate(haze);
                 float weight = saturate(.42*haze)*(1-.8*trim);
                 float3 refracted = SampleSceneColor(uv + bend);
+                // Compress only very bright end-on paths, keeping the hot
+                // centre blue-white while preserving the darker nozzle rims.
+                color /= 1+.12*max(color.r,max(color.g,color.b));
                 return half4(color*(1-.42*trim+.32*_Control) + refracted*weight,weight);
             }
             ENDHLSL

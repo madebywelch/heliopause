@@ -400,6 +400,63 @@ namespace Heliopause
             return straight+.5f*radius*(Mathf.Asin(load-gravity)+Mathf.Asin(gravity)-load);
         }
 
+        // At docking speeds the controller can arrest drift on all axes.
+        // In a fast pass the pilot turns the hull first. The same transverse
+        // impulse changes the flight path less as momentum increases.
+        static Vector3 Steer(Vector3 target,Vector3 velocity,float acceleration,float response)
+        {
+            var request=(target-velocity)*response;
+            if(target.sqrMagnitude<.0001f) return request;
+            float speed=velocity.magnitude;
+            var heading=target.normalized;
+            // Keep the main-drive retroburn on a deliberate nose-down dive.
+            float turn=Mathf.SmoothStep(0,1,Mathf.InverseLerp(30,210,speed))*
+                Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.98f,-.45f,heading.y));
+            if(turn<=0) return request;
+            var course=velocity/speed;
+            float alignment=Vector3.Dot(course,heading);
+            float drive=alignment>=0 ? Mathf.Clamp((target.magnitude-speed)*response,-acceleration,acceleration) : acceleration;
+            var side=(heading-course*alignment)*(speed*response);
+            var steering=course*(drive*alignment)+Vector3.ClampMagnitude(side,84);
+            return Vector3.Lerp(Vector3.ClampMagnitude(request,acceleration),steering,turn);
+        }
+
+        static Vector3 Command(Quaternion rotation,Vector3 target,Vector3 velocity,Vector3 input,float acceleration,float dt)
+        {
+            float response=Mathf.Min(Response,1/dt);
+            Vector3 request;
+            if(input.y==0) request=Steer(target,velocity,acceleration,response);
+            else
+            {
+                // Keep the lift valves independent of main and lateral demand.
+                // Sharing a speed target disables the other axes at full lift.
+                var level=new Vector3(velocity.x,0,velocity.z);
+                var horizontal=new Vector3(target.x,0,target.z);
+                float fast=Mathf.SmoothStep(0,1,Mathf.InverseLerp(20,180,level.magnitude));
+                float rate=Mathf.Max(0,velocity.y*input.y);
+                float lift=5.1f+.26f*rate+fast*(16+.18f*rate);
+
+                // A short vertical strafe carries the existing ground track.
+                // A sustained plunge needs retrothrust before reaching dense
+                // air. Keep explicit W/A/S/D authority throughout the burn.
+                float dive=input.y<0 ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(35,180,rate)) : 0;
+                float trim=Mathf.Lerp(Maneuver*(1-fast),acceleration*.6f,dive);
+                request=horizontal.sqrMagnitude>0
+                    ? Vector3.ClampMagnitude(Steer(horizontal,level,acceleration,response),acceleration)
+                    : -Vector3.ClampMagnitude(level*response,trim);
+                float vertical=(target.y-velocity.y)*response;
+                request.y=input.y>0 ? Mathf.Min(vertical,lift) : Mathf.Max(vertical,-Mathf.Lerp(lift,acceleration,dive));
+            }
+            if(input.x!=0)
+            {
+                var axis=rotation*Vector3.right;
+                float lateral=Vector3.Dot(axis,request);
+                float limit=Mathf.Min(84,4.4f+.18f*velocity.magnitude);
+                request+=axis*(Mathf.Clamp(lateral,-limit,limit)-lateral);
+            }
+            return request;
+        }
+
         internal static Vector3 Thrust(Quaternion rotation,Vector3 input,float power,bool holding,
             Vector3 velocity,Vector3 gravity,float height,float air,float dt,Vector3 correction)
         {
@@ -411,7 +468,7 @@ namespace Heliopause
 
             float speed=SpeedLimit(height);
             var target=rotation*Vector3.ClampMagnitude(new Vector3(input.x,0,input.z),1)*(speed*power);
-            if(input.z>0 && input.x==0 && input.y==0 && power>.9f && speed<TraverseSpeed)
+            if(input.z>0 && input.x==0 && power>.9f && speed<TraverseSpeed)
                 target=Traverse(target,power,height);
             if(input.y!=0)
             {
@@ -420,15 +477,13 @@ namespace Heliopause
                 float slow=Mathf.Min(speed*.2f,(input.y>0?1.85f:1.35f)+.085f*height);
                 float lever=Mathf.InverseLerp(.2f,1,power);
                 float rate=input.y*Mathf.Lerp(slow,speed,lever*lever);
-                target.y=0;
-                target=Vector3.ClampMagnitude(target,Mathf.Sqrt(Mathf.Max(0,speed*speed-rate*rate)));
                 target.y=rate;
             }
             float acceleration=Mathf.Min(MaxAcceleration,Maneuver+Gain*velocity.magnitude);
             float horizontal=new Vector2(velocity.x,velocity.z).magnitude;
             float lateral=new Vector2(target.x,target.z).magnitude;
             if(height>ContactBand && speed<=TraverseSpeed &&
-                (horizontal>Cruise || lateral>Cruise || target.y==0 && horizontal>Mathf.Abs(velocity.y)))
+                (horizontal>Cruise || lateral>Cruise || input.y!=0 || target.y==0 && horizontal>Mathf.Abs(velocity.y)))
             {
                 // Respond to a dive immediately, but spend at most a fifth of
                 // current clearance per nominal braking time until slowed.
@@ -438,7 +493,7 @@ namespace Heliopause
                     target.y=Mathf.Lerp(target.y,Mathf.Max(target.y,approach),
                         Mathf.InverseLerp(0,Cruise,horizontal-lateral));
                 }
-                var demand=(target-velocity)*Mathf.Min(Response,1/dt)+correction-gravity;
+                var demand=Command(rotation,target,velocity,input,acceleration,dt)+correction-gravity;
                 // Reserve the inward thrust needed to follow the sphere first.
                 // Steering and braking share the rest of the acceleration budget.
                 float radial=Mathf.Clamp(demand.y-MaxAcceleration*TurnLoad(velocity,height),
@@ -450,7 +505,8 @@ namespace Heliopause
             }
             // Counter the load at rest. Relative drag still damps a moving
             // hull and wind correction shares the available braking thrust.
-            var force=Vector3.ClampMagnitude((target-velocity)*Mathf.Min(Response,1/dt)+correction,acceleration);
+            var request=Command(rotation,target,velocity,input,acceleration,dt);
+            var force=Vector3.ClampMagnitude(request+correction,acceleration);
             return (force-gravity)*assist;
         }
 
