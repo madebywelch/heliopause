@@ -1,0 +1,385 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using Object = UnityEngine.Object;
+
+namespace Heliopause
+{
+    public sealed class Shipyard
+    {
+        const string Root = "Assets/Heliopause/";
+        const string ScenePath = "Assets/Scenes/Heliopause.unity";
+        readonly Dictionary<string,Material> Paint = new();
+        Transform ship;
+
+        T Asset<T>(string file) where T : Object =>
+            AssetDatabase.LoadAssetAtPath<T>(Root+file);
+
+        Color Hex(string value) => ColorUtility.TryParseHtmlString("#"+value, out var c) ? c :
+            throw new ArgumentException(value);
+
+        Material Surface(string name, string shader)
+        {
+            string file = Root+"Materials/"+name+".mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(file);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find(shader));
+                AssetDatabase.CreateAsset(mat,file);
+            }
+            EditorUtility.SetDirty(mat);
+            Paint[name] = mat;
+            return mat;
+        }
+
+        void Paintwork()
+        {
+            if (!AssetDatabase.IsValidFolder(Root+"Materials"))
+                AssetDatabase.CreateFolder("Assets/Heliopause","Materials");
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D",new[]{Root+"Art"}))
+            {
+                var ti = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(guid));
+                var type = ti.assetPath.Contains("nor_gl") ? TextureImporterType.NormalMap : TextureImporterType.Default;
+                if (ti.textureType == type && ti.npotScale==TextureImporterNPOTScale.None) continue;
+                ti.textureType=type;
+                ti.npotScale=TextureImporterNPOTScale.None;
+                ti.SaveAndReimport();
+            }
+            Paint.Clear();
+            void Coat(string name,string color,float metal=0,float polish=.36f,float glow=0,string texture=null)
+            {
+                var m = Surface(name,"Universal Render Pipeline/Lit");
+                var tint = Hex(color);
+                m.SetFloat("_Metallic",metal);
+                m.SetFloat("_Smoothness",polish);
+                m.SetColor("_BaseColor",tint);
+                if (glow>0)
+                {
+                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeIndirectEmission;
+                    m.EnableKeyword("_EMISSION");
+                    m.SetColor("_EmissionColor",tint.linear*glow);
+                }
+                if (texture == null) return;
+                m.SetTexture("_BaseMap",Asset<Texture2D>("Art/"+texture+"_diff.jpg"));
+                m.EnableKeyword("_NORMALMAP");
+                m.SetTexture("_BumpMap",Asset<Texture2D>("Art/"+texture+"_nor_gl.jpg"));
+                m.SetFloat("_BumpScale",texture=="rough_linen"?.74f:.26f);
+                m.mainTextureScale=Vector2.one*(texture=="rough_linen"?2:.72f);
+            }
+            const string metal = "galvanized_sheet_metal";
+            Coat("HullIvory","FFFCED",.14f,.50f,0,metal);
+            Coat("HullBone","DCD9C8",.12f,.47f,0,metal);
+            Coat("HullOrange","F97838",.11f,.46f,0,metal);
+            Coat("HullDark","444851",.29f,.43f,0,metal);
+            Coat("HullAlloy","969AA0",.48f,.53f,0,metal);
+            Coat("HullIron","616973",.43f,.41f,0,metal);
+            Coat("HullBlack","16191D",.22f);
+            Coat("HullSteel","A6A9AA",.56f,.64f);
+            Coat("HullTrim","DFD9C8");
+            Coat("HullLight","FFBE72",0,.4f,4);
+            Coat("Bone","D7CCB8"); Coat("Trim","8E8575",.14f);
+            Coat("DarkSteel","4A4742",.45f); Coat("Steel","A5A6A7",.61f,.66f);
+            Coat("Black","191C20"); Coat("Rubber","28292B",0,.19f);
+            Coat("Navy","667B94",0,.12f,0,"rough_linen");
+            Coat("Wool","FF9645",0,.12f,0,"rough_linen");
+            Coat("Wood","FFF2D4",0,.47f,0,"plywood");
+            Coat("Leather","795035"); Coat("Coffee","33190C",0,.82f);
+            Coat("Orange","D6541F"); Coat("Ivory","E7DAC1",.08f,.54f);
+            Coat("Lamp","FFC47A",0,.4f,4); Coat("Phosphor","A5F5AE",0,.4f,1.2f);
+            Coat("Status","FFB550",0,.4f,1.6f);
+            Surface("HullGlass","Heliopause/Pressure glass");
+            Surface("Rain","Heliopause/Rain");
+            var sky = Surface("Horizon","Heliopause/Horizon");
+            sky.SetTexture("_Surface",Asset<Texture2D>("Art/Squall.png"));
+            sky.SetTexture("_Space",Asset<Texture2D>("Art/Terminator.png"));
+        }
+
+        Transform At(string name,Transform parent,Vector3 p=default)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(parent,false);
+            t.localPosition = p;
+            return t;
+        }
+
+        Transform Model(string name, Transform parent)
+        {
+            var model = Asset<GameObject>("Models/"+name+".fbx");
+            var t = ((GameObject)PrefabUtility.InstantiatePrefab(model,parent)).transform;
+            t.localRotation=Quaternion.Euler(0,180,0);
+            foreach (var r in t.GetComponentsInChildren<Renderer>())
+            {
+                r.sharedMaterials = r.sharedMaterials.Select(m=>Paint[m.name]).ToArray();
+                if (r.name.StartsWith("Window") && r.name!="WindowDesk")
+                    r.shadowCastingMode=ShadowCastingMode.Off;
+            }
+            return t;
+        }
+
+        BoxCollider Block(string name,Vector3 position,Vector3 size)
+        {
+            var c=At(name,ship,position).gameObject.AddComponent<BoxCollider>();
+            c.size=size;
+            return c;
+        }
+
+        void Collision(Expedition game)
+        {
+            Block("Pressure deck",new(0,-.2f,-.3f),new(3.53f,.4f,8.6f));
+            Block("Stern",new(0,.68f,-6.2f),new(3.9f,3.15f,4.06f));
+            Block("Bow",new(0,.68f,4.55f),new(3.75f,3.15f,3.1f));
+            Block("Radome",new(0,.68f,6.52f),new(2.74f,2.57f,.85f));
+            Block("Port",new(-1.8f,1,-.35f),new(.38f,3,8.4f));
+            Block("Starboard",new(1.81f,1,.57f),new(.37f,3,6.66f));
+            Block("Aft jamb",new(1.81f,1,-4.18f),new(.37f,3,.60f));
+            game.seal = Block("Hatch interlock",new(1.845f,1,-3.32f),new(.29f,2.1f,1.12f));
+            Block("Threshold",new(1.9f,-.08f,-3.32f),new(.72f,.16f,1.14f));
+            Block("Steps",new(3.215f,-.61f,-3.32f),new(2.45f,.16f,1.13f)).transform.localRotation=
+                Quaternion.Euler(0,0,-27.646f);
+            foreach (float side in new[]{-1f,1f})
+            {
+                Block("Rail",new(3.21f,-.34f,-3.32f+side*.58f),new(2.36f,1.02f,.07f)).transform.localRotation=Quaternion.Euler(0,0,-27.646f);
+                foreach (float z in new[]{-5.95f,4.08f})
+                    Block("Landing leg",new(2.26f*side,-.4f,z),new(.83f,1.5f,1.03f));
+                Block("Instruments",new(1.26f*side,.55f,2.49f),new(.86f,1.1f,1.46f));
+            }
+            Block("Wet room",new(-1.12f,1,-3.37f),new(1.1f,2.1f,2.22f));
+            Block("Galley",new(-1.25f,.46f,-.28f),new(.86f,.93f,3.84f));
+            Block("Berth",new(1.17f,.32f,.54f),new(.96f,.64f,2.17f));
+            Block("Chart desk",new(1.20f,.39f,-1.24f),new(.84f,.78f,1.23f));
+            Block("Folding seat",new(.67f,.24f,-1.21f),new(.4f,.48f,.48f));
+            Block("Helm",new(0,.73f,2.22f),new(.78f,1.46f,.83f));
+        }
+
+        Light Lamp(Transform root,string name,Vector3 p,float range,float intensity,string hex)
+        {
+            var l=At(name,root,p).gameObject.AddComponent<Light>();
+            l.type=LightType.Point;
+            l.range=range;
+            l.color=Hex(hex);
+            l.intensity=intensity;
+            return l;
+        }
+
+        void Lighting(Weather w)
+        {
+            RenderSettings.skybox = Paint["Horizon"];
+            RenderSettings.fog=true;
+            RenderSettings.fogMode=FogMode.ExponentialSquared;
+            RenderSettings.fogDensity=.018f;
+            RenderSettings.fogColor=Hex("52657B");
+            RenderSettings.ambientMode=AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor=Hex("63718B");
+            RenderSettings.ambientEquatorColor=Hex("3E4353");
+            RenderSettings.ambientGroundColor=Hex("1B1B23");
+            RenderSettings.reflectionIntensity=.58f;
+            var key = Lamp(null,"Cold front",Vector3.up*8,1,1.1f,"BCD4EF");
+            key.type = LightType.Directional;
+            key.transform.rotation=Quaternion.Euler(33,-113,0);
+            key.shadows=LightShadows.Soft;
+            key.shadowBias=.12f;
+            key.shadowNormalBias=.3f;
+            RenderSettings.sun=w.daylight=key;
+            var lights = At("Cabin lighting",ship);
+            foreach (float z in new[]{-3.3f,-1.2f,.86f,2.94f})
+                Lamp(lights,"Overhead",new(0,2.13f,z),3.1f,.96f,"FFC18B");
+            foreach (float z in new[]{-1.54f,.25f,1.10f})
+                Lamp(lights,"Work light",new(-1.16f,1.49f,z),1.27f,.56f,"FFB052");
+            Lamp(lights,"Wet room",new(-1.03f,1.87f,-3.34f),1.76f,.62f,"FFD299");
+            w.cabin=lights.GetComponentsInChildren<Light>();
+            foreach (var light in w.cabin)
+            {
+                if (light.name=="Overhead") continue;
+                light.type=LightType.Spot;
+                light.transform.rotation=Quaternion.Euler(90,0,0);
+                light.spotAngle=139;
+                light.innerSpotAngle=88;
+                light.shadows=LightShadows.Soft;
+                light.shadowBias=.12f;
+                light.shadowNormalBias=.16f;
+                light.intensity*=1.85f;
+            }
+            w.readingLight=Lamp(ship,"Reading lamp",new(1.24f,1.46f,.84f),1.56f,.86f,"FF9739");
+            var porch=Lamp(ship,"Porch",new(2.39f,2.09f,-3.32f),6.6f,12f,"FFB158");
+            porch.type=LightType.Spot;
+            porch.transform.rotation=Quaternion.Euler(76,90,0);
+            porch.spotAngle=125;
+            porch.innerSpotAngle=73;
+            porch.shadows=LightShadows.Soft;
+            Lamp(ship,"Chart light",new(.94f,1.81f,-1.39f),1.5f,.54f,"FFD095");
+            foreach (int side in new[]{-1,1})
+            {
+                var beam=Lamp(ship,"Landing light",new(1.18f*side,.70f,6.64f),11,12,"FFF1D5");
+                beam.type=LightType.Spot;
+                beam.spotAngle=69;
+                beam.innerSpotAngle=26;
+                beam.transform.rotation=Quaternion.Euler(22,side*26,0);
+            }
+            Lamp(ship,"Instrument glow",new(0,1.38f,3.09f),1.5f,.36f,"8BCDDD");
+            foreach (float z in new[]{-1.75f,.5f,2.18f})
+                Lamp(ship,"Floor wash",new(-.54f,.25f,z),1.36f,.09f,"FFCA8A");
+            Lamp(ship,"Step lights",new(3.25f,-.05f,-3.32f),3.3f,1.16f,"FFAE50");
+        }
+
+        void Grade()
+        {
+            const string path = Root+"Materials/Film.asset";
+            var profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+            if (profile == null)
+            {
+                profile=ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile,path);
+            }
+            T Effect<T>() where T:VolumeComponent
+            {
+                if (!profile.TryGet<T>(out var fx))
+                {
+                    fx=profile.Add<T>();
+                    AssetDatabase.AddObjectToAsset(fx,profile);
+                }
+                EditorUtility.SetDirty(fx);
+                return fx;
+            }
+            Effect<Tonemapping>().mode.Override(TonemappingMode.ACES);
+            var grade=Effect<ColorAdjustments>();
+            grade.postExposure.Override(.13f);
+            grade.contrast.Override(5);
+            grade.saturation.Override(-6);
+            var bloom=Effect<Bloom>();
+            bloom.threshold.Override(.88f);
+            bloom.intensity.Override(.28f);
+            bloom.scatter.Override(.64f);
+            Effect<Vignette>().intensity.Override(.24f);
+            var volume=At("Exposure",null).gameObject.AddComponent<Volume>();
+            volume.isGlobal=true;
+            volume.sharedProfile=profile;
+            EditorUtility.SetDirty(profile);
+        }
+
+        void Sound(Weather w)
+        {
+            AudioSource Track(string name, bool loop=true)
+            {
+                var a = w.gameObject.AddComponent<AudioSource>();
+                a.clip=Asset<AudioClip>("Audio/"+name+".wav");
+                a.loop=a.playOnAwake=loop;
+                a.volume=loop?0:.73f;
+                return a;
+            }
+            w.rain=Track("Cabin");
+            w.outside=Track("Storm");
+            w.fans=Track("Coast");
+            w.latch=Track("Hatch",false);
+        }
+
+        void Rain(Weather w)
+        {
+            var rain=At("Squall",w.landscape,new(0,10,1)).gameObject.AddComponent<ParticleSystem>();
+            rain.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main=rain.main;
+            main.loop=true;
+            main.prewarm=true;
+            main.startSize=new ParticleSystem.MinMaxCurve(.012f,.025f);
+            main.startLifetime=.94f;
+            main.startSpeed=0;
+            main.maxParticles=38000;
+            var shape=rain.shape;
+            shape.shapeType=ParticleSystemShapeType.Box;
+            shape.scale=new(56,1,56);
+            var velocity=rain.velocityOverLifetime;
+            velocity.enabled=true;
+            velocity.x=-4; velocity.y=-15; velocity.z=3.36f;
+            var emission=rain.emission;
+            emission.rateOverTime=35000;
+            var r=rain.GetComponent<ParticleSystemRenderer>();
+            r.renderMode=ParticleSystemRenderMode.Stretch;
+            r.velocityScale=.032f;
+            r.lengthScale=1;
+            r.sharedMaterial=Paint["Rain"];
+            w.shower=rain;
+        }
+
+        void Recorder(Expedition e)
+        {
+            var pole=e.probe=At("Weather station 01",e.weather.landscape,new(15,-1.1f,9));
+            void Part(string name,float y,float length,float radius,string material)
+            {
+                var t=GameObject.CreatePrimitive(PrimitiveType.Cylinder).transform;
+                t.name=name;
+                t.SetParent(pole,false);
+                t.localPosition=Vector3.up*y;
+                t.localScale=new(radius,length*.5f,radius);
+                t.GetComponent<Renderer>().sharedMaterial=Paint[material];
+                if (name=="Cartridge") e.sample=t.gameObject;
+            }
+            Part("Anchor",.065f,.13f,.75f,"HullIron");
+            Part("Base",.24f,.28f,.48f,"HullOrange");
+            Part("Mast",.83f,1.25f,.12f,"Steel");
+            Part("Receiver",1.1f,.47f,.41f,"HullDark");
+            Part("Cartridge",1.38f,.16f,.36f,"Phosphor");
+            Part("Beacon",1.59f,.22f,.13f,"Lamp");
+            e.beacon=Lamp(pole,"Pulse",Vector3.up*1.76f,3,1,"89FFC6");
+        }
+
+        [MenuItem("Heliopause/Rebuild landing scene")]
+        public static void Assemble() => new Shipyard().Generate();
+
+        void Generate()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            Paintwork();
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            ship=At("Survey vessel",null);
+            var hull=Model("Hull",ship);
+            var cabin=Model("Cabin",ship);
+            var player=At("Surveyor",null,new(.13f,.035f,-3.49f));
+            var cc=player.gameObject.AddComponent<CharacterController>();
+            cc.center=Vector3.up*.89f;
+            cc.radius=.285f;
+            cc.height=1.76f;
+            cc.skinWidth=.022f;
+            cc.stepOffset=.25f;
+            cc.minMoveDistance=0;
+            var e=player.gameObject.AddComponent<Expedition>();
+            var w=e.weather=ship.gameObject.AddComponent<Weather>();
+            if (Asset<GameObject>("Models/Suit.fbx")) {
+                e.suit=Model("Suit",player);
+                e.suit.localPosition=Vector3.back*.117f;
+            }
+            e.eyes=At("First person",player,new(0,1.62f,.11f)).gameObject.AddComponent<Camera>();
+            e.eyes.transform.localRotation=Quaternion.Euler(5,0,0);
+            e.eyes.tag="MainCamera";
+            e.eyes.nearClipPlane=.035f;
+            e.eyes.farClipPlane=500;
+            e.eyes.fieldOfView=64;
+            var data=e.eyes.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing=true;
+            data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            data.requiresColorTexture=true;
+            e.eyes.gameObject.AddComponent<AudioListener>();
+            player.gameObject.AddComponent<Instruments>();
+            e.hatch=hull.Find("Hatch");
+            w.readingBulb=cabin.Find("ReadingBulb").GetComponent<Renderer>();
+            w.landingGear=new[]{hull.Find("Gear").gameObject};
+            w.looseObjects=new[]{cabin.Find("Stow").gameObject};
+            w.landscape=At("Landing site",null);
+            ShoreBuilder.Build(w.landscape);
+            hull.gameObject.AddComponent<LandingGear>().Initialize(w.landscape);
+            Lighting(w);
+            Grade();
+            Sound(w);
+            Rain(w);
+            Recorder(e);
+            Collision(e);
+            EditorSceneManager.SaveScene(scene,ScenePath);
+            AssetDatabase.SaveAssets();
+            if (SceneView.lastActiveSceneView)
+                SceneView.lastActiveSceneView.LookAtDirect(new(0,1,0),Quaternion.Euler(13,-85,0),12);
+        }
+    }
+}
