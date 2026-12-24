@@ -150,8 +150,11 @@ namespace Heliopause
                     const double lat=.18,lon=-.26;
                     var now=air.Forecast(lat,lon);
                     var later=air.Forecast(lat,lon,150);
+                    float forecastCover=air.CoverageAt(OceanWorld.Point(lat,lon),150);
                     var distant=air.Forecast(-lat,-lon);
                     air.Tick(150,0,OceanWorld.Point(lat,lon));
+                    Check(Mathf.Abs(air.Coverage-forecastCover)<.001f && Mathf.Abs(air.Rain-later.Rain)<.001f,
+                        $"world {world} forecast matches advancing cloud and rain coverage after 150 s");
                     if(replay)
                     {
                         Check(air.Wind==winds[world],$"world {world} weather replays at the same position and time");
@@ -175,7 +178,7 @@ namespace Heliopause
                         if(Mathf.Abs(column.Coverage-column.CoverageAt(point))>.001f ||
                             !(column.Coverage>=0 && column.Coverage<=1))
                             throw new InvalidOperationException($"World {world} cloud mismatch at {point}");
-                        if(column.Coverage<=.5f)
+                        if(column.Coverage<=.6f)
                         {
                             clear++;
                             if(column.Rain!=0) throw new InvalidOperationException($"Rain in clear air at {point}");
@@ -223,6 +226,15 @@ namespace Heliopause
                 weather.Tick(585,0,Vector3.zero);
                 Check(startRain>.05f && gap<.005f && weather.Rain>.05f,
                     $"passing Vesper storm changes rain {startRain:P0} to {gap:P0} to {weather.Rain:P0}");
+                var fair=new Squall();
+                fair.Tick(62440,0,Vector3.zero);
+                float wettest=fair.Rain;
+                for(int i=0;i<36;i++)
+                {
+                    fair.Tick(5,0,Vector3.zero);
+                    wettest=Mathf.Max(wettest,fair.Rain);
+                }
+                Check(wettest<.01f,$"Fair departure stays dry through the first three minutes, peak rain {wettest:P1}");
                 uint seed=OceanWorld.Seed(0);
                 float moisture=FloraField.Moisture(3600,920);
                 Vector4 soil=OceanWorld.Substrate(0,3600,920,12,Vector3.up);
@@ -546,7 +558,20 @@ namespace Heliopause
             e.SelectDeparture(false);
             e.BeginSession();
             Check(!e.StormDeparture && e.weather.Airflow.Rain<.01f,"switching back to Fair starts a dry flight");
+            // On this seed a shower is passing west of the dry landing pad.
+            // Move only the observer across the front, leaving the ship on site.
+            Station(e,Expedition.Station.Walking);
+            e.GetComponent<CharacterController>().enabled=false;
+            e.transform.position=new(-1450,0,0);
+            e.weather.Simulate(e,1f/60);
+            var shower=e.weather.shower;
+            float localRain=Shader.GetGlobalFloat("_RainAmount");
+            Check(e.Outside && e.weather.Airflow.Rain<.01f && localRain>.1f && shower.gameObject.activeSelf &&
+                Mathf.Abs(Vector3.Distance(shower.transform.position,e.eyes.transform.position)-10)<.1f,
+                $"walker encounters {localRain:P0} rain 1.45 km west while the ship stays dry");
             Station(e,Expedition.Station.Helm);
+            e.weather.Simulate(e,1f/60);
+            Check(Shader.GetGlobalFloat("_RainAmount")<.01f,"returning to the helm restores local weather");
             yield return Tap(Key.I);
             e.SetThrottle(.2f);
             if(!e.Holding) yield return Tap(Key.H);
@@ -735,15 +760,74 @@ namespace Heliopause
                 $"navigation stays lit and all {vertices.Length} vertices stay on the display during {phase}");
         }
 
+        static void CheckSweep(Expedition e)
+        {
+            // Freeze the herd while the beam completes two revolutions, so
+            // each measured contact can be matched to its exact source.
+            var field=e.Fauna;
+            var detector=field.Detector;
+            const float dt=LifeDetector.SweepSeconds/60;
+            detector.Tick(e,field,dt);
+            float start=detector.Bearing;
+            for(int i=0;i<15;i++) detector.Tick(e,field,dt);
+            Check(detector.Operating && Mathf.Abs(Mathf.DeltaAngle(start,detector.Bearing)-90)<.1f,
+                "the life detector covers a quarter turn in 0.6 seconds");
+            for(int i=0;i<110;i++) detector.Tick(e,field,dt);
+            var seen=new System.Collections.Generic.HashSet<uint>();
+            int named=0;
+            for(int i=0;i<detector.Count;i++)
+            {
+                var hit=detector[i];
+                int j=0;
+                while(j<field.Count && field[j].Id!=hit.Id) j++;
+                if(j==field.Count || !seen.Add(hit.Id))
+                    throw new InvalidOperationException($"Unknown or duplicate LIFE contact {hit.Id}");
+                var animal=field[j];
+                Vector3 delta=e.Rotation*animal.Position;
+                float range=new Vector2(delta.x,delta.z).magnitude;
+                float bearing=Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg-e.Attitude.x;
+                bool identify=delta.magnitude<=LifeDetector.IdentificationRange;
+                if(identify)
+                {
+                    named++;
+                    var forward=e.Rotation*animal.Forward;
+                    float heading=Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg;
+                    if(Mathf.Abs(Mathf.DeltaAngle(hit.Heading,heading))>.1f || string.IsNullOrEmpty(hit.Activity) ||
+                        (animal.Speed>=2.5f && hit.Activity!="RUNNING") ||
+                        (animal.Speed is >.05f and <2.5f && hit.Activity!="WALKING") ||
+                        (hit.Activity.StartsWith("EATING ",StringComparison.Ordinal) &&
+                            (!animal.Feeding || animal.Graze<=.75f || hit.Activity!="EATING "+animal.FeedingOn?.ToUpperInvariant())))
+                        throw new InvalidOperationException($"Invalid observed activity for {animal.Name}: {hit.Activity}, speed {animal.Speed:F2}, food {animal.FeedingOn}");
+                }
+                if(delta.magnitude>LifeDetector.Range || Vector3.Distance(hit.Position,animal.Position)>.02f ||
+                    Mathf.Abs(hit.Range-range)>.02f || Mathf.Abs(Mathf.DeltaAngle(bearing,hit.Bearing))>.1f ||
+                    Mathf.Abs(hit.Speed-animal.Speed)>.01f || hit.Age>LifeDetector.SweepSeconds+.01f ||
+                    !hit.HasPrevious || (identify?hit.Name!=animal.Name:hit.Name!=null || hit.Activity!=null))
+                    throw new InvalidOperationException($"Invalid LIFE return {hit.Id} at {hit.Range:F1} m, {hit.Bearing:F1}° vs {range:F1} m, {bearing:F1}°");
+            }
+            Check(named>0 && seen.Count<=field.Count,
+                $"life detector tracks {seen.Count} visible animals out of {field.Count}, {named} close enough to identify");
+        }
+
         static bool StreamedFloor(Vector3 point)
         {
-            foreach(var hit in Physics.RaycastAll(point+5*Vector3.up,Vector3.down,10))
+            var hits=Physics.RaycastAll(point+5*Vector3.up,Vector3.down,10);
+            foreach(var hit in hits)
             {
                 if(hit.collider is not MeshCollider tile || tile.name!="Ocean island" ||
                     Mathf.Abs(hit.point.y-point.y)>.015f) continue;
                 var surface=tile.GetComponent<MeshRenderer>();
                 if(surface && surface.enabled && surface.sharedMaterial && surface.sharedMaterial.shader.isSupported &&
                     tile.sharedMesh==tile.GetComponent<MeshFilter>().sharedMesh) return true;
+            }
+            Debug.Log($"Expected terrain at {point:F4}, contacts {hits.Length}");
+            foreach(var hit in hits)
+            {
+                var c=hit.collider;
+                var filter=c.GetComponent<MeshFilter>();
+                var renderer=c.GetComponent<MeshRenderer>();
+                Debug.Log($"{c.name} hit {hit.point:F4}, rendered {renderer && renderer.enabled}, " +
+                    $"same surface {filter && c is MeshCollider tile && filter.sharedMesh==tile.sharedMesh}");
             }
             return false;
         }
@@ -785,6 +869,340 @@ namespace Heliopause
                 OceanWorld.World=origin;
                 Station(e,Expedition.Station.Helm);
             }
+        }
+
+        static void CheckHerd(Expedition e,FloraField plants)
+        {
+            var animals=e.Fauna;
+            var lookout=new System.Collections.Generic.Dictionary<uint,uint>();
+            bool handedOff=false;
+            string favourite=OceanWorld.World==0?"Ribbon Sedge":"Amber Cushion";
+            int meals=0,preferred=0;
+            float gap=0;
+            for(int tick=0;tick<1200;tick++)
+            {
+                animals.Tick(1f/30,false);
+                for(int i=0;i<animals.Count;i++)
+                {
+                    var a=animals[i];
+                    if(a.Sentinel && a.Watching && !a.Running)
+                    {
+                        if(lookout.TryGetValue(a.Herd,out uint previous)) handedOff|=previous!=a.Id;
+                        lookout[a.Herd]=a.Id;
+                    }
+                    if(!a.Feeding || a.Graze<.75f) continue;
+                    var muzzle=a.Direction*(a.Scale*(a.Species==0?1.30f:1.04f));
+                    float reach=Vector2.Distance(muzzle,a.Plant);
+                    if(string.IsNullOrEmpty(a.FeedingOn) || !plants.HasForage(in a) || !(reach<.30f) || a.Running)
+                        throw new InvalidOperationException($"{a.Name} {a.Id} grazing on {a.FeedingOn} at {a.Position}, muzzle gap {reach:F2} m");
+                    gap=Mathf.Max(gap,reach);
+                    meals++;
+                    if(a.FeedingOn==favourite) preferred++;
+                }
+                if(handedOff && preferred>0) break;
+            }
+            Check(handedOff,$"{e.Route.Origin} lookouts rotate within a herd across {lookout.Count} observed family groups");
+            Check(preferred>0,$"{e.Route.Origin} grazing on live {favourite} verified in {preferred} of {meals} feeding samples, maximum reach error {gap:F2} m");
+        }
+
+        static void CheckAlarmRelay(Expedition e)
+        {
+            var animals=e.Fauna;
+            // Approach a lookout from beyond its companions' direct detection
+            // radius. A second runner with no direct sighting proves the relay.
+            Station(e,Expedition.Station.Walking);
+            e.GetComponent<CharacterController>().enabled=false;
+            bool relayed=false;
+            for(int i=0;i<animals.Count && !relayed;i++)
+            {
+                var watcher=animals[i];
+                if(!watcher.Sentinel || watcher.Running || watcher.Position.magnitude>45) continue;
+                for(int angle=0;angle<360;angle+=30)
+                {
+                    var site=watcher.Position+Quaternion.Euler(0,angle,0)*Vector3.forward*16;
+                    if(site.sqrMagnitude<100 || !Physics.Raycast(site+Vector3.up*8,Vector3.down,out var floor,12,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || floor.normal.y<.8f) continue;
+                    int mate=-1;
+                    for(int j=0;j<animals.Count;j++)
+                    {
+                        var other=animals[j];
+                        if(other.Herd==watcher.Herd && !other.Sentinel && !other.Running &&
+                            Vector3.Distance(other.Position,watcher.Position)<16 &&
+                            Vector3.Distance(other.Position,floor.point)>17) { mate=j; break; }
+                    }
+                    if(mate<0) continue;
+                    e.transform.position=floor.point;
+                    bool direct=false;
+                    for(int frame=0;frame<18 && !relayed;frame++)
+                    {
+                        animals.Tick(1f/30,false);
+                        var runner=animals[mate];
+                        if(runner.Alert.sqrMagnitude>0) break;
+                        relayed=direct && runner.Running;
+                        direct|=animals[i].Alert.sqrMagnitude>.5f;
+                    }
+                    break;
+                }
+            }
+            Station(e,Expedition.Station.Helm);
+            Check(relayed,"a nearby lookout alerts a herd mate beyond direct detection range");
+        }
+
+        static void CheckHerdRecovery(Expedition e,FloraField plants)
+        {
+            const float dt=1f/60;
+            var animals=e.Fauna;
+            // Arrive has already run 30 of the startup ticks. Keep the same
+            // family and its accumulated food and watch history through flight.
+            plants.Refresh(true);
+            Physics.SyncTransforms();
+            for(int i=30;i<63;i++) animals.Tick(dt,false);
+            uint herd=animals[0].Herd;
+            var family=new System.Collections.Generic.Dictionary<uint,(Vector3 anchor,int still)>();
+            for(int i=0;i<animals.Count;i++)
+                if(animals[i].Herd==herd) family.Add(animals[i].Id,(animals[i].Position,0));
+            var runners=new System.Collections.Generic.HashSet<uint>();
+            bool calm=false;
+            int longest=0,settled=0,first=-1;
+            uint stalled=0;
+            // On this Vesper shelf a brief approach from the eastern shore
+            // used to leave two animals trying to regroup in place for 20 s.
+            for(int frame=-1500;frame<2100;frame++)
+            {
+                if(frame==0)
+                {
+                    Station(e,Expedition.Station.Walking);
+                    e.GetComponent<CharacterController>().enabled=false;
+                    e.transform.position=new(23.143f,-1.327f,2.782f);
+                    e.weather.Simulate(e,dt);
+                }
+                if(frame==72)
+                {
+                    Station(e,Expedition.Station.Helm);
+                    e.weather.Simulate(e,dt);
+                }
+                animals.Tick(dt,false);
+                bool watching=false,grazing=false,busy=false;
+                int present=0;
+                for(int i=0;i<animals.Count;i++)
+                {
+                    var a=animals[i];
+                    if(!family.TryGetValue(a.Id,out var state)) continue;
+                    present++;
+                    if(a.Running && frame>=0 && a.Speed>1) runners.Add(a.Id);
+                    busy|=a.Running || a.Regrouping;
+                    watching|=a.Sentinel && a.Watching;
+                    grazing|=a.Feeding && a.Graze>.75f && plants.HasForage(in a);
+                    if(!a.Regrouping || (a.Position-state.anchor).sqrMagnitude>.25f*.25f)
+                        state=(a.Position,0);
+                    else if(++state.still>longest) { longest=state.still; stalled=a.Id; }
+                    family[a.Id]=state;
+                }
+                if(present!=family.Count) throw new InvalidOperationException($"Vesper family changed at tick {frame}");
+                if(frame<0) calm|=watching && grazing;
+                if(frame<=72) continue;
+                settled=watching && grazing && !busy?settled+1:0;
+                if(settled==30 && first<0) first=frame-29;
+            }
+            Check(calm && runners.Count>=2 && longest<300 && first>72,
+                $"Vesper family {herd} calm {calm}, {runners.Count}/{family.Count} fled, watch and feeding resumed " +
+                $"after {(first-72)*dt:F2} s, longest stalled regroup {longest*dt:F2} s for {stalled}");
+        }
+
+        static void CheckFauna(Expedition e)
+        {
+            var shader=Resources.Load<Shader>("Fauna");
+            Check(shader && shader.isSupported && !ShaderUtil.ShaderHasError(shader),"native fauna shader is available");
+            int origin=OceanWorld.World;
+            var animals=e.Fauna;
+            var radar=animals.Detector;
+            var plants=e.weather.GetComponent<FloraField>();
+            bool enabled=radar.Enabled;
+            var motor=e.GetComponent<CharacterController>();
+            var shelf=e.weather.landscape.Find("Basalt shelf/Tide pools").GetComponent<MeshCollider>();
+            void Arrive(int north,float altitude)
+            {
+                e.Local.ManualEntry(0,north/OceanWorld.Radius,altitude,Vector3.zero);
+                for(int i=0;i<55;i++)
+                {
+                    e.weather.Simulate(e,1f/60);
+                    plants.Refresh(false);
+                }
+                Physics.SyncTransforms();
+                for(int i=0;i<30;i++) animals.Tick(1f/60,false);
+            }
+            try
+            {
+                e.StopTurn(Quaternion.identity);
+                foreach(int world in new[]{0,1})
+                {
+                    OceanWorld.World=world;
+                    radar.Enabled=true;
+                    Arrive(world==0?1000:50000,2);
+                    Check(animals.Count==0 && radar.Count==0,$"world {world} open water has no land animals or stale contacts");
+                    int north=world==0?0:8016;
+                    float altitude=world==0?0:OceanWorld.Height(0,north)+1.096f;
+                    Arrive(north,altitude);
+                    var ids=new System.Collections.Generic.HashSet<uint>();
+                    int suitable=0;
+                    for(int i=0;i<animals.Count;i++)
+                    {
+                        var a=animals[i];
+                        float ground=a.Position.y+altitude;
+                        bool supported=world==0 && a.East*a.East+a.North*a.North<OceanWorld.ShelfRadius*OceanWorld.ShelfRadius
+                            ? shelf.Raycast(new Ray(a.Position+Vector3.up,Vector3.down),out var hit,2) && Mathf.Abs(hit.distance-1)<.02f
+                            : OceanWorld.TryFloor(a.East,a.North,out float bed) && Mathf.Abs(bed-ground)<.02f;
+                        if(!ids.Add(a.Id) || a.Species!=world || !supported || !float.IsFinite(a.Phase) ||
+                            !(a.Normal.y>.9f && a.Scale>0 && a.Forward.sqrMagnitude>.99f) ||
+                            ground+OpenOcean.Draft<=OceanWorld.Waterline(a.East,a.North) ||
+                            OceanWorld.OverlapsRock(a.East,a.North,1.1f))
+                            throw new InvalidOperationException($"Invalid {a.Name} pose or support at {a.Position} on world {world}");
+                        var site=Habitat.Sample(a.East,a.North,ground,a.Normal);
+                        if(world==0?site.Grass>=.19f && site.Moisture>=.44f:site.Soil>=.22f || site.Cracks>=.46f) suitable++;
+                    }
+                    Check(suitable>0,$"world {world} has {ids.Count} grounded animals with {suitable} on local forage");
+                    if(world==1)
+                    {
+                        // The landing corridor is a distant survey. The nearest
+                        // herd is beyond the fine vegetation patches. Require
+                        // physical grazing only once close enough to see roots.
+                        float nearest=float.MaxValue;
+                        for(int i=0;i<animals.Count;i++)
+                        {
+                            var a=animals[i];
+                            nearest=Mathf.Min(nearest,Vector3.Distance(a.Position,e.eyes.transform.position));
+                            if(a.Feeding && !plants.HasForage(in a))
+                                throw new InvalidOperationException($"Distant {a.Name} feeding without a plant");
+                        }
+                        Check(nearest>LifeDetector.IdentificationRange,$"remote survey finds the nearest Ochre herd at {nearest:F1} m");
+                        north=0;
+                        altitude=OceanWorld.Height(0,0)+1.096f;
+                        Arrive(north,altitude);
+                        Check(animals.Count>0 && plants.Population(2)>0,"Sailbacks and live ground cover overlap at the Ochre landing basin");
+                    }
+                    void Repopulate()
+                    {
+                        // Leave and re-enter the stream to start from the same
+                        // animals without lingering alarms from the last trial.
+                        e.Local.ManualEntry(0,north/OceanWorld.Radius,500,Vector3.zero);
+                        animals.Tick(.05f,false);
+                        e.Local.ManualEntry(0,north/OceanWorld.Radius,altitude,Vector3.zero);
+                        for(int i=0;i<30;i++) animals.Tick(1f/60,false);
+                    }
+                    if(world==0)
+                    {
+                        animals.Tick(0);
+                        Check(animals.Rendered>0 && animals.Rendered<=animals.Count,"Vesper animals in view reach the renderer");
+                        var target=animals[0];
+                        Station(e,Expedition.Station.Walking);
+                        motor.enabled=false;
+                        var behind=target.Position-Vector3.ProjectOnPlane(target.Forward,Vector3.up).normalized*5;
+                        if(!Physics.Raycast(behind+Vector3.up*8,Vector3.down,out var floor,12,
+                            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                            throw new InvalidOperationException($"No support behind {target.Name} at {behind}");
+                        e.transform.position=floor.point;
+                        float initial=Vector3.Distance(e.transform.position,target.Position);
+                        float peak=0;
+                        for(int i=0;i<60;i++)
+                        {
+                            animals.Tick(1f/60,false);
+                            peak=Mathf.Max(peak,animals[0].Speed);
+                        }
+                        var fleeing=animals[0];
+                        float distance=Vector3.Distance(fleeing.Position,e.transform.position);
+                        Check(e.Outside && target.Id==fleeing.Id && target.Alarm<.5f && fleeing.Alarm>.65f &&
+                            fleeing.Phase!=target.Phase && distance>initial+.1f,
+                            $"{target.Name} {target.Id} at {target.Position} facing {target.Forward} flees to {fleeing.Position} " +
+                            $"at up to {peak:F2} m/s with {fleeing.Alarm:P0} alarm, distance {initial:F2} to {distance:F2} m " +
+                            $"from walker on {floor.collider.name} at {floor.point}");
+                        Station(e,Expedition.Station.Helm);
+                        Repopulate();
+                        CheckAlarmRelay(e);
+                        Repopulate();
+                        // Approach from the ship, pushing the lead animal
+                        // towards the dyke. It must steer around the rock.
+                        target=animals[0];
+                        Station(e,Expedition.Station.Walking);
+                        motor.enabled=false;
+                        var site=target.Position-Vector3.forward*5;
+                        if(!shelf.Raycast(new Ray(site+Vector3.up*5,Vector3.down),out var support,10))
+                            throw new InvalidOperationException($"No ground on the approach to {target.Name}");
+                        e.transform.position=support.point;
+                        int prior=animals.Detours;
+                        var last=target.Position;
+                        float path=0;
+                        var obstacles=new Collider[12];
+                        for(int i=0;i<120;i++)
+                        {
+                            animals.Tick(1f/60,false);
+                            var a=animals[0];
+                            path+=Vector3.Distance(a.Position,last);
+                            last=a.Position;
+                            int count=Physics.OverlapSphereNonAlloc(a.Position+Vector3.up*.77f,.62f*a.Scale,obstacles,
+                                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                            for(int j=0;j<count;j++)
+                                if(obstacles[j].name is "Lava benches" or "Fractured basalt" || obstacles[j].TryGetComponent<FloraTrunk>(out _))
+                                    throw new InvalidOperationException($"{a.Name} intersected {obstacles[j].name} at {a.Position}");
+                            if(OceanWorld.OverlapsRock(a.East,a.North,1.1f))
+                                throw new InvalidOperationException($"Animal {a.Id} entered rock at {a.Position}");
+                        }
+                        float moved=Vector3.Distance(target.Position,animals[0].Position);
+                        Check(animals.Detours>prior && moved>.5f,$"herd makes {animals.Detours-prior} detours near the dyke, " +
+                            $"leader moves {moved:F2} m on a {path:F2} m path from {target.Position} to {last}, speed {animals[0].Speed:F2} m/s");
+                        Station(e,Expedition.Station.Helm);
+                        Repopulate();
+                    }
+                    CheckHerd(e,plants);
+                    e.Local.ManualEntry(0,north/OceanWorld.Radius,300,Vector3.zero);
+                    animals.Tick(.1f,false);
+                    Check(!radar.Operating && radar.Count==0 && radar.LoadKW==0,
+                        $"world {world} scanner drops returns above its 200 m range");
+                }
+                OceanWorld.World=0;
+                radar.Enabled=false;
+                Arrive(0,0);
+                CheckHerdRecovery(e,plants);
+            }
+            finally
+            {
+                OceanWorld.World=origin;
+                radar.Enabled=enabled;
+                Station(e,Expedition.Station.Helm);
+            }
+        }
+
+        static void CheckApproach(Expedition e)
+        {
+            e.StopTurn(Quaternion.identity);
+            // Reuse the same streaming slots for a wet approach and a dry one.
+            // The predicted contact must survive the switch to visible tiles.
+            bool dry=OceanWorld.World==1;
+            const int east=0;
+            int north=dry?8016:1000;
+            float height=OceanWorld.Height(east,north);
+            var plants=e.weather.GetComponent<FloraField>();
+            int peak=0;
+            for(int altitude=3000;altitude>=300;altitude-=15)
+            {
+                e.Local.ManualEntry(0,north/OceanWorld.Radius,altitude,Vector3.down*900);
+                e.weather.Simulate(e,1f/60);
+                plants.Refresh(altitude==420);
+                peak=Math.Max(peak,plants.GrownPatches);
+                if(dry && altitude==420)
+                    Check(plants.Count(0)>0,$"descending over Ochre retains {plants.Count(0)} 3D trees at 420 m");
+                if(altitude>2100 || altitude%150!=0) continue;
+                if(!OceanWorld.TryFloor(east,north,out float bed) || Mathf.Abs(bed-height)>.001f)
+                    throw new InvalidOperationException($"{e.Route.Origin} lost approach floor at altitude {altitude}: expected {height}, got {bed}");
+                if(!dry || altitude>=OceanWorld.LocalRange) continue;
+                Physics.SyncTransforms();
+                if(!OceanWorld.TryLand(5,north+1,out float deck,out _))
+                    throw new InvalidOperationException($"Missing dry landing site on Ochre at (5, {north+1})");
+                if(!StreamedFloor(new(5,deck-1.096f-altitude,1)))
+                    throw new InvalidOperationException($"Ochre approach mesh and collider diverged at altitude {altitude}, " +
+                        $"pose {e.Rotation.eulerAngles} at {e.Local.Position:F3}, observer {e.weather.GroundObserver}");
+            }
+            Check(peak<=32,$"{e.Route.Origin} terrain stream grew at most {peak} vegetation patches per update");
+            Check(dry?height>0:height<0,$"{e.Route.Origin} keeps the {(dry?"landing site":"seabed")} at {height:F2} m throughout a 900 m/s approach");
         }
 
         // Offscreen readback catches blown-out cloud layers and the magenta
@@ -833,6 +1251,7 @@ namespace Heliopause
                     Check(x>3000 && z>2000 && OceanWorld.TryFloor(x,z,out float ground) &&
                         Mathf.Abs(ground-OceanWorld.Height(x,z))<.001f,
                         $"{e.Route.Origin} preloaded floor at projected entry point ({x:F0}, {z:F0}) m");
+                    CheckApproach(e);
                     foreach(int altitude in new[]{390,639,641,870,1150,1500,1850,2200,2600,4550})
                     {
                         e.Local.ManualEntry(altitude,.017,0);
@@ -1020,15 +1439,73 @@ namespace Heliopause
                 $"foliage clears the {span.z:F2} m ramp and {hinge.w:F2} m rails at {e.steps.Deployment:P0} deployment, overturned {e.steps.Overturned}");
         }
 
+        static void CheckBootClips()
+        {
+            var bank=new System.Collections.Generic.HashSet<AudioClip>();
+            foreach(string surface in new[]{"Cabin","Ramp","Gravel","Grass"})
+            for(int variation=1;variation<=4;variation++)
+            {
+                string name=surface+variation;
+                var clip=Resources.Load<AudioClip>("Footsteps/"+name);
+                if(!clip || !bank.Add(clip) || clip.channels!=1 || clip.samples==0 || clip.loadState==AudioDataLoadState.Failed)
+                    throw new InvalidOperationException($"Missing or unusable boot recording {name}");
+            }
+            Check(bank.Count==16,"four distinct boot samples loaded for each walking surface");
+        }
+
+        static AudioClip Footstep(Expedition e,string surface,AudioClip previous)
+        {
+            var clip=e.Feet.LastFootfall;
+            if(!clip || clip==previous || !clip.name.StartsWith(surface,StringComparison.Ordinal) ||
+                clip!=Resources.Load<AudioClip>("Footsteps/"+clip.name) ||
+                !Array.Exists(e.GetComponents<AudioSource>(),voice=>voice.clip==clip && !voice.loop && voice.volume>0))
+                throw new InvalidOperationException($"Expected a fresh {surface} step at {e.transform.position}, got {clip} after {previous}");
+            return clip;
+        }
+
+        // Check the newly planted foot independently of the sound selector.
+        // A step can cross a material boundary before the body reaches it.
+        static string LeadingSurface(Expedition e)
+        {
+            if(!e.Feet.TryLeg(true,out _,out var l) || !e.Feet.TryLeg(false,out _,out var r))
+                throw new InvalidOperationException("Missing sole pose during footfall");
+            var sole=Vector3.Dot(l-r,e.transform.forward)>0?l:r;
+            if(!Physics.Raycast(sole+Vector3.up*.17f,Vector3.down,out var hit,.34f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                throw new InvalidOperationException($"Unsupported step at {sole}");
+            if(hit.collider.name is "Threshold" or "Steps" or "Toe board") return "Ramp";
+            if(hit.collider.name=="Tide pools") return hit.textureCoord2.x>.19f?"Grass":"Gravel";
+            return "Cabin";
+        }
+
+        static IEnumerator WalkSurface(Expedition e,string destination,float seconds)
+        {
+            int start=e.Feet.Contacts,heard=start;
+            AudioClip last=null;
+            string first=null,surface=null;
+            float until=Time.time+seconds;
+            Press(Key.W);
+            while(Time.time<until)
+            {
+                yield return null;
+                if(e.Feet.Contacts==heard) continue;
+                heard=e.Feet.Contacts;
+                surface=LeadingSurface(e);
+                first??=surface;
+                last=Footstep(e,surface,last);
+            }
+            Press();
+            yield return null;
+            Check(heard-start>=2 && first=="Gravel" && surface==destination,
+                $"{heard-start} steps from {first} to {surface} use the surface under each boot");
+        }
+
         static IEnumerator CheckShoreTracks(Expedition e)
         {
             var field=e.weather.GetComponent<FloraField>();
             var track=e.GetComponent<Footprints>();
             int left=track?track.Left:0, right=track?track.Right:0;
-            Press(Key.W);
-            yield return new WaitForSeconds(1.65f);
-            Press();
-            yield return null;
+            yield return WalkSurface(e,"Gravel",1.65f);
             field.Refresh(true);
             track=e.GetComponent<Footprints>();
             Check(track && track.Count>0 && track.Left>left && track.Right>right,
@@ -1067,6 +1544,9 @@ namespace Heliopause
                 !ShaderUtil.ShaderHasError(plants.leaves.shader),
                 "surface vegetation has a working leaf shader");
             for(int i=0;i<4;i++) Check(plants.Count(i)>0,$"flora group {i} has {plants.Count(i)} live instances");
+            plants.Refresh(true);
+            Check(plants.Crossing(3)>0 && plants.GrownPatches<=24,
+                $"grass blends across detail levels at {plants.Crossing(3)} roots while settled growth stays within budget");
             int colonies=plants.Population(4);
             Check(colonies>0,$"{colonies} fungal colonies grow in the loaded terrain");
             // Three observed cracks on the Vesper coast originally all grew
@@ -1556,6 +2036,7 @@ namespace Heliopause
             }
 
             var aisle=new Vector3(.13f,.035f,-3.49f);
+            CheckBootClips();
             Check(e.steps.Ready && e.steps.Deployment==1 && Mathf.Abs(e.steps.RampTip.y+1.096f)<.02f,
                 $"boarding steps are deployed and grounded at {e.steps.RampTip.y:F3} m");
             // Rotate the walker so each input follows the same unobstructed
@@ -1601,10 +2082,17 @@ namespace Heliopause
             int contacts=e.Feet.Contacts;
             float leftLift=0,rightLift=0;
             float walkEnd=Time.time+1.25f;
+            int heard=contacts;
+            AudioClip lastStep=null;
             Press(Key.W);
             while(Time.time<walkEnd)
             {
                 yield return null;
+                if(e.Feet.Contacts>heard)
+                {
+                    heard=e.Feet.Contacts;
+                    lastStep=Footstep(e,"Cabin",lastStep);
+                }
                 leftLift=Mathf.Max(leftLift,leftBoot.bounds.min.y-sole);
                 rightLift=Mathf.Max(rightLift,rightBoot.bounds.min.y-sole);
             }
@@ -1737,14 +2225,23 @@ namespace Heliopause
             yield return new WaitForSeconds(.2f);
             float stop=Time.time+4;
             int unsupported=0;
+            heard=e.Feet.Contacts;
+            int rampSteps=0;
+            lastStep=null;
             Press(Key.W);
-            while(e.transform.position.x<4.85f && Time.time<stop)
+            while(e.transform.position.x<5.45f && Time.time<stop)
             {
                 yield return null;
                 if(!e.Feet.Grounded) unsupported++;
+                if(e.Feet.Contacts==heard) continue;
+                heard=e.Feet.Contacts;
+                string underfoot=LeadingSurface(e);
+                lastStep=Footstep(e,underfoot,lastStep);
+                if(underfoot=="Ramp") rampSteps++;
             }
             Press();
-            Check(e.Outside && e.transform.position.x>=4.85f && unsupported==0,
+            Check(rampSteps>0,$"heard {rampSteps} contacts on the boarding ramp");
+            Check(e.Outside && e.transform.position.x>=5.45f && unsupported==0,
                 $"walked down both boarding panels to {e.transform.position} with {unsupported} frames airborne");
             yield return new WaitForSeconds(.65f);
             Check(!e.DoorOpen && e.seal.enabled,"hatch reseals once the occupant clears the ramp");
@@ -1754,6 +2251,9 @@ namespace Heliopause
             yield return Tap(Key.B);
             Check(e.steps.Requested && e.steps.CanOpen,"a person outside cannot retract their route aboard");
             yield return CheckShoreTracks(e);
+            yield return LookFrom(new(5.25f,-1.06f,-3.32f),new(5.25f,.56f,2));
+            yield return new WaitForSeconds(.2f);
+            yield return WalkSurface(e,"Grass",2.1f);
             yield return LookFrom(aisle,hatchCenter);
             e.weather.GetComponent<FloraField>().Refresh(true);
             Check(Shader.GetGlobalVector("_FloraWalker").w==0 && Shader.GetGlobalVector("_FloraContact").w==0 &&
@@ -2085,17 +2585,51 @@ namespace Heliopause
             InputSystem.RemoveDevice(mouse);
             var rail=e.avionics.transform.Find("Controls 0");
             var weatherButton=(rail.TransformPoint(.032f,0,0)-e.eyes.transform.position).normalized;
-            string Survey()
+            string NavTab(float x,float y=.123f)
             {
-                var tab=e.avionics.transform.Find("MFD 0").TransformPoint(-.018f,.123f,0);
+                var tab=e.avionics.transform.Find("MFD 0").TransformPoint(x,y,0);
                 var eye=e.eyes.transform.position;
                 return e.avionics.PointAt(eye,(tab-eye).normalized,true,false);
             }
+            string Survey() => NavTab(-.018f);
+            string Life() => NavTab(.064f);
+            var detector=e.Fauna.Detector;
+            Check(!detector.Enabled && !detector.Operating && detector.LoadKW==0,
+                "life detector starts switched off");
+            Check(Life()=="Life detector" && e.avionics.LifeMap && detector.Enabled,
+                "opening LIFE from navigation powers the detector");
+            yield return new WaitForSeconds(.3f);
+            CheckPanel(e,"life scan");
+            Check(Mathf.Abs(detector.LoadKW-.28f)<.001f && Mathf.Abs(e.PowerDraw-e.systems.LoadKW-detector.LoadKW)<.001f,
+                "the powered scan draws its own 280 W on the ship's bus");
+            CheckSweep(e);
+            var nearest=detector[0];
+            float azimuth=nearest.Bearing*Mathf.Deg2Rad;
+            float plot=.084f*Mathf.Clamp01(nearest.Range/e.avionics.LifeRange);
+            Check(NavTab(-.125f+Mathf.Sin(azimuth)*plot,-.005f+Mathf.Cos(azimuth)*plot)=="Select life contact",
+                "LIFE accepts a click on an animal at its measured bearing and range");
+            if(detector.Count>1) Check(NavTab(.186f,-.128f)=="Next life contact","LIFE cycles through real returns");
+            Check(Life()=="Show navigation" && !e.avionics.LifeMap && detector.Operating && detector.LoadKW>0,
+                "leaving LIFE restores the previous chart and keeps scanning");
+            e.systems.Toggle("Instruments");
+            yield return null;
+            Check(Life()==null && !detector.Operating && detector.Count==0 && detector.LoadKW==0,
+                "loss of instrument power clears returns, disables scanning and removes its load");
+            e.systems.Toggle("Instruments");
+            yield return null;
+            Check(Life()=="Life detector" && e.avionics.LifeMap && detector.Enabled,
+                "returning to the powered LIFE display enables scanning");
+            Check(NavTab(-.033f)=="Stop life scan" && !detector.Enabled && detector.LoadKW==0,
+                "scan control stops the detector independently of instrument power");
+            Check(NavTab(-.033f)=="Start life scan" && detector.Enabled,"scan control restarts the detector");
+            Check(Life()=="Show navigation" && !e.avionics.LifeMap,"LIFE returns to navigation");
             IEnumerator RoundTrip(bool weather)
             {
                 Check(Survey()=="World survey" && e.avionics.WorldSurvey,"WORLD tab opens the planetary survey");
                 yield return new WaitForSeconds(.3f);
                 CheckPanel(e,"world survey");
+                Check(Life()=="Life detector" && Life()=="World survey" && e.avionics.WorldSurvey,
+                    "LIFE returns to the planetary survey");
                 Check(Survey()==(weather?"Show surface weather":"Show navigation") &&
                     !e.avionics.WorldSurvey && e.avionics.WeatherChart==weather,
                     weather?"survey restores the weather chart":"survey restores navigation");
@@ -2107,7 +2641,11 @@ namespace Heliopause
             e.avionics.PointAt(e.eyes.transform.position,weatherButton,true,false);
             yield return new WaitForSeconds(.3f);
             Check(e.avionics.WeatherChart && e.avionics.ChartRange>5000,"WX switches the local radar to a regional weather chart");
+            Check(Life()=="Life detector" && NavTab(-.033f)=="Stop life scan" && Life()=="Show surface weather" &&
+                e.avionics.WeatherChart && !detector.Enabled,"LIFE returns to the surface weather chart with scanning off");
             yield return RoundTrip(true);
+            Check(Life()=="Life detector" && NavTab(-.033f)=="Stop life scan" && Life()=="Show surface weather",
+                "detector can be switched off without changing the selected navigation mode");
             e.avionics.PointAt(e.eyes.transform.position,weatherButton,true,false);
             yield return new WaitForSeconds(.3f);
             Check(!e.avionics.WeatherChart && e.avionics.ChartRange<5000,"WX returns to local terrain");
@@ -2481,7 +3019,8 @@ namespace Heliopause
             Check(Routed(audio.warpStart) && Routed(audio.warpLoop,true),"warp entry and sustained drive have independent voices");
             yield return new WaitForSeconds(.55f);
             Check(exhaust.ChamberDrive>idleGlow+.08f && Shader.GetGlobalVector("_Exhaust").w>idleGlow+.08f &&
-                !e.avionics.WorldSurvey && Survey()==null,"warp brightens the engine chambers and locks the survey tab");
+                !e.avionics.WorldSurvey && Survey()==null && Life()==null && !detector.Operating,
+                "warp brightens the engine chambers and locks both survey tabs");
             CheckPanel(e,"warp");
             yield return Tap(Key.F);
             yield return Cruise("warp to Ochre",()=>!e.Route.Active,70);
@@ -3220,6 +3759,7 @@ namespace Heliopause
             Check(e.Local.Position.y<144997.9f,"high-altitude sub-centimetre steps accumulate");
 
             CheckGroundObserver(e);
+            CheckFauna(e);
             CheckCloudLayers(e);
             e.weather.Simulate(e,1f/60);
             // These teleports ran in one frame, before LateUpdate could
