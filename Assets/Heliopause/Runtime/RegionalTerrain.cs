@@ -73,15 +73,17 @@ namespace Heliopause
             root.gameObject.SetActive(false);
         }
 
-        public void Update(double east, double north, float height, Quaternion inverse)
+        public void Update(double east, double north, float height, Quaternion inverse, Vector3 observer = default)
         {
             bool visible = height < 4200;
             if (root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible) return;
             static float Phase(double d) => (float)(d - Math.Floor(d / Coarsest) * Coarsest);
-            Shader.SetGlobalVector(Focus, new Vector4(Phase(east), Phase(north), height,
+            // Move the grid and its culling bounds together. Snapping each
+            // ring in planet coordinates keeps rock stationary as we walk.
+            Shader.SetGlobalVector(Focus, new Vector4(Phase(east + observer.x), Phase(north + observer.z), height,
                 (float)Math.Cos(east / OceanWorld.Radius)));
-            root.SetPositionAndRotation(inverse * (Vector3.down * height), inverse);
+            root.SetPositionAndRotation(inverse * new Vector3(observer.x, -height, observer.z), inverse);
         }
 
         public void Dispose()

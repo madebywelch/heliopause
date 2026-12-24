@@ -56,6 +56,20 @@ namespace Heliopause
         internal Vector3 Local(double3 v) => new((float)math.dot(East,v),(float)math.dot(Up,v),(float)math.dot(North,v));
         public Vector3 Local(Vector3 v) => Local(new double3(v.x,v.y,v.z));
         double3 Inertial(Vector3 v) => East*v.x+Up*v.y+North*v.z;
+
+        // Carry the heading along the great circle between successive tangent
+        // planes. A fixed compass heading would spiral toward a geographic pole.
+        internal float CourseChange(double3 previous)
+        {
+            var from=math.normalize(previous);
+            var north=math.normalizesafe(new double3(0,-from.z,from.y),new double3(0,0,1));
+            var up=Up;
+            double denominator=1+math.dot(from,up);
+            if(denominator<1e-12) return 0;
+            var transported=north-(from+up)*(math.dot(north,up)/denominator);
+            return (float)(Math.Atan2(math.dot(transported,East),math.dot(transported,North))*Mathf.Rad2Deg);
+        }
+
         public Vector3 PlanetFrame(Vector3 v)
         {
             double3 w=Inertial(v);

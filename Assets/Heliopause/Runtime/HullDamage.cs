@@ -16,20 +16,18 @@ namespace Heliopause
         public float Pressure { get; private set; } = 101.3f;
         public bool CanSeal => Integrity>0 && leak==0;
         public string Fault { get; private set; } = "";
-        public bool DishIntact { get; private set; } = true;
         public int LegsIntact { get; private set; } = 4;
         readonly bool[] broken=new bool[4];
         public bool LegIntact(int i) => !broken[i];
         float gasket, forwardStress, sideStress, leak, overloadTime;
         public float GearLoad { get; private set; }
+        internal const float WaterLimit=7, GearLimit=3;
         public const float SolarLimit=5*SolarSystem.ReferenceFlux;
         public static float SolarHeat(float flux) =>
             Mathf.InverseLerp(3*SolarSystem.ReferenceFlux,7*SolarSystem.ReferenceFlux,flux);
         LandingGear gear;
-        Transform dish;
         void Awake()
         {
-            dish=skin.transform.Find("Dish");
             gear=skin.GetComponent<LandingGear>();
         }
 
@@ -90,19 +88,10 @@ namespace Heliopause
 
         public void Contact(Vector3 point,Vector3 normal,float speed,int section)
         {
-            if(!float.IsFinite(speed) || speed<2 || Integrity<=0 || section<0 || section>5 ||
+            if(!float.IsFinite(speed) || speed<2 || Integrity<=0 || section<0 || section==1 || section>5 ||
                 !float.IsFinite(point.sqrMagnitude) || !float.IsFinite(normal.sqrMagnitude) || normal.sqrMagnitude<.0001f) return;
-            if(section==1 && speed>5) BreakDish(normal);
             if(section>=2 && speed>6) BreakLeg(section-2,normal);
             Strike(point,normal,section==0?speed:speed*.58f);
-        }
-        void BreakDish(Vector3 normal)
-        {
-            if(!DishIntact) return;
-            DishIntact=false;
-            if(!dish) return;
-            Shed(new[]{dish},new(0,3.54f,-2.73f),normal);
-            dish.gameObject.SetActive(false);
         }
         void BreakLeg(int i,Vector3 normal)
         {
@@ -124,7 +113,7 @@ namespace Heliopause
                 copy.localScale=part.lossyScale;
             }
             var collider=wreck.AddComponent<BoxCollider>();
-            collider.size=parts.Length==1 ? new(1.3f,.83f,.9f) : new(.95f,.72f,1.2f);
+            collider.size=new(.95f,.72f,1.2f);
             var body=wreck.AddComponent<Rigidbody>();
             body.mass=43;
             body.linearVelocity=impulse*2.4f+Vector3.right*Mathf.Sign(center.x)*3.5f;
@@ -140,13 +129,13 @@ namespace Heliopause
             {
                 // Distributed slamming loads fatigue the frame. They cannot cut
                 // an opening, fracture a pane or unseat an attachment like rock.
-                float overload=Mathf.Max(0,speed-7);
+                float overload=Mathf.Max(0,speed-WaterLimit);
                 float fatigue=13*overload*overload/(overload*overload+225);
                 Integrity-=Mathf.Min(Mathf.Max(0,Integrity-1),fatigue);
                 return;
             }
             if(!gearDown || LegsIntact<3) speed+=5;
-            if(speed<=3) return;
+            if(speed<=GearLimit) return;
             int first=-1,second=-1;
             if(gearDown && normal.y>0)
             {
@@ -166,7 +155,6 @@ namespace Heliopause
             }
             var point=normal.y<0 ? new Vector3(0,2.74f,-2.73f) :
                 first>=0 ? LandingGear.Feet[first]*.72f : new Vector3(0,-.56f,-1.46f);
-            if(normal.y<0 && speed>4) BreakDish(normal);
             Strike(point,normal,speed*.86f);
         }
 
@@ -196,7 +184,6 @@ namespace Heliopause
                 if(pane.Punctured) leak=Mathf.Max(leak,21);
             }
             else if(energy>=1.12f) Breach("Hull punctured",17);
-            if(speed>=14.5f) BreakDish(normal);
             if(Integrity<=0)
                 LoseHull(FindAnyObjectByType<Expedition>(),"Pressure hull lost",point,normal,speed);
         }
@@ -225,8 +212,6 @@ namespace Heliopause
             Integrity=100;
             Fault="";
             gasket=forwardStress=sideStress=leak=overloadTime=GearLoad=0;
-            DishIntact=true;
-            if(dish) dish.gameObject.SetActive(true);
             LegsIntact=4;
             System.Array.Clear(broken,0,4);
             gear.Refresh();

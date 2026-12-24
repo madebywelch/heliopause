@@ -2,7 +2,8 @@ Shader "Heliopause/Exhaust"
 {
     Properties
     {
-        [HideInInspector] _JetDrive ("Reaction control", Float) = 0
+        [HideInInspector] _JetDrive ("Jet drive", Float) = 0
+        [HideInInspector] _Control ("Attitude nozzle", Float) = 0
     }
     SubShader
     {
@@ -21,7 +22,7 @@ Shader "Heliopause/Exhaust"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
             float4 _Exhaust, _Gust;
-            float _JetDrive;
+            float _JetDrive, _Control;
             struct Vertex
             {
                 float4 screen : SV_POSITION;
@@ -55,15 +56,18 @@ Shader "Heliopause/Exhaust"
                 float trim = step(.001,_JetDrive);
                 float power = lerp(_Exhaust.x,_JetDrive,trim);
                 float density = _Exhaust.y;
-                float jetLength = lerp(.58,8.4,power) * (1-.20*density) * (1-.29*trim);
+                float jetLength = lerp(.58,8.4,power) * (1-.20*density) * (1-.29*trim+.21*_Control);
                 float seed = frac(52.982 * frac(dot(i.screen.xy,float2(.06711056,.00583715))));
                 float3 color = 0;
                 float haze = 0;
-                // A gimbal turns about X, keeping each outlet's lateral offset
-                // constant. Phase the turbulence by that offset in ship space.
-                float phase = frac(TransformObjectToWorld(float3(0,0,0)).x*.357)*6.283185;
+                // Separate the shock cells of adjacent nozzles on each bank.
+                float3 center = TransformObjectToWorld(float3(0,0,0));
+                float phase = frac(dot(center,float3(.357,.721,.131)))*6.283185;
                 float time = _Time.y + phase;
-                float2 wind = TransformWorldToObjectDir(_Gust.xyz,false).xy*dimensions.xy/length(localRay)*density;
+                // Control volumes are elongated along Z. Crosswind bends the
+                // plume in nozzle space independent of the viewing angle.
+                float across = length(TransformObjectToWorldDir(float3(1,0,0),false));
+                float2 wind = TransformWorldToObjectDir(_Gust.xyz,false).xy*across*density;
 
                 // Integrate the luminous core and cooler expansion layer inside each bell's volume.
                 [unroll(16)]
@@ -85,6 +89,7 @@ Shader "Heliopause/Exhaust"
                     float shell = exp2(-1.5*abs(r2-.84));
                     float3 hot = lerp(float3(.13,.35,1.4),float3(1.52,2.36,3.10),shocks*density);
                     hot = lerp(hot + _Exhaust.z * float3(2.9,.74,.12),float3(.36,.73,1.25),trim);
+                    hot += _Control*float3(.41,.68,.86);
                     float3 flame = lerp(float3(.09,.2,.85),float3(1.4,.33,.055),density*smoothstep(.04,.77,t));
                     flame = lerp(flame,float3(.14,.42,1.1),trim);
                     color += edge*stepSize * (core*hot*(4-2.45*density*t) + shell*flame*(.46+.22*jitter));
@@ -93,7 +98,7 @@ Shader "Heliopause/Exhaust"
                 float2 bend = sin(i.pos.yz*18 + i.pos.z*8 - time*33) * .006*saturate(haze);
                 float weight = saturate(.42*haze)*(1-.8*trim);
                 float3 refracted = SampleSceneColor(uv + bend);
-                return half4(color*(1-.42*trim) + refracted*weight,weight);
+                return half4(color*(1-.42*trim+.32*_Control) + refracted*weight,weight);
             }
             ENDHLSL
         }

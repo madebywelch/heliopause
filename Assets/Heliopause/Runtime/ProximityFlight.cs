@@ -17,6 +17,7 @@ namespace Heliopause
         public double Longitude => north/OceanWorld.Radius;
         public Vector3 Position => new((float)east,(float)altitudeMetres,(float)north);
         public Vector3 Velocity { get; private set; }
+        public float CourseChange { get; private set; }
         public float Clearance { get; private set; }
         public float ContactSpeed { get; private set; }
         public float Impact { get; private set; }
@@ -194,6 +195,7 @@ namespace Heliopause
         // in reserve to brake or turn. Even at zero clearance a full command
         // is fast enough to break the gear. Only the pilot can stop the dive.
         const float Cruise=4900, NearSpeed=19, Slope=.24f, Transition=900;
+        public const float TraverseSpeed=20000;
         internal const float DeepAltitude=500000;
         static float SpeedLimit(float height)
         {
@@ -209,6 +211,24 @@ namespace Heliopause
 
         const float Response=3.1f, Maneuver=17, Gain=.79f, MaxAcceleration=430;
 
+        // The curvature load depends on actual tangential speed, including
+        // while braking, and vanishes in a vertical climb or dive.
+        public static float TurnLoad(Vector3 velocity,float height) =>
+            Mathf.Clamp01((velocity.x*velocity.x+velocity.z*velocity.z)/
+                (((float)OceanWorld.Radius+height)*MaxAcceleration));
+
+        static Vector3 Traverse(Vector3 target,float power,float height)
+        {
+            // The top of the lever progressively opens the horizontal drive
+            // above the cloud deck. Vertical control keeps the descent curve.
+            float level=Mathf.InverseLerp(.5f,.05234f,Mathf.Abs(target.normalized.y)); // 30° to 3°
+            float thin=Mathf.InverseLerp(.06f,1,height/Squall.AtmosphereTop);
+            float drive=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.9f,1,power))*Mathf.SmoothStep(0,1,thin);
+            float boost=drive*Mathf.SmoothStep(0,1,level);
+            var flat=new Vector3(target.x,0,target.z);
+            return Vector3.Lerp(target,flat.normalized*TraverseSpeed,boost);
+        }
+
         // Integrate v/a(v) over the same three ranges as the H controller.
         // The cockpit shows the still-air estimate. Drag normally shortens it.
         public static float BrakeDistance(float speed)
@@ -222,6 +242,19 @@ namespace Heliopause
             return distance+(speed-v)*(speed+v)/(2*MaxAcceleration);
         }
 
+        public static float LevelBrakeDistance(float speed,float height)
+        {
+            float straight=BrakeDistance(speed);
+            if(speed<=0 || height<=ContactBand || SpeedLimit(height)>TraverseSpeed) return straight;
+            // During level braking the tangential share of thrust is
+            // sqrt(a² - (v²/r - g)²). Integrating v dv over it gives an
+            // arcsine correction to the straight-line estimate.
+            float radius=(float)OceanWorld.Radius+height;
+            float gravity=Orbit.GravityAt(height)/MaxAcceleration;
+            float load=Mathf.Min(.8f,speed*speed/(radius*MaxAcceleration));
+            return straight+.5f*radius*(Mathf.Asin(load-gravity)+Mathf.Asin(gravity)-load);
+        }
+
         static Vector3 Thrust(Quaternion rotation,Vector3 input,float power,bool holding,
             Vector3 velocity,Vector3 gravity,float height,float air,float dt,Vector3 correction)
         {
@@ -233,6 +266,8 @@ namespace Heliopause
 
             float speed=SpeedLimit(height);
             var target=rotation*Vector3.ClampMagnitude(new Vector3(input.x,0,input.z),1)*(speed*power);
+            if(input.z>0 && input.x==0 && input.y==0 && power>.9f && speed<TraverseSpeed)
+                target=Traverse(target,power,height);
             if(input.y!=0)
             {
                 // Gravity-relative vertical jets take priority over the lever.
@@ -245,6 +280,29 @@ namespace Heliopause
                 target.y=rate;
             }
             float acceleration=Mathf.Min(MaxAcceleration,Maneuver+Gain*velocity.magnitude);
+            float horizontal=new Vector2(velocity.x,velocity.z).magnitude;
+            float lateral=new Vector2(target.x,target.z).magnitude;
+            if(height>ContactBand && speed<=TraverseSpeed &&
+                (horizontal>Cruise || lateral>Cruise || target.y==0 && horizontal>Mathf.Abs(velocity.y)))
+            {
+                // Respond to a dive immediately, but spend at most a fifth of
+                // current clearance per nominal braking time until slowed.
+                if(target.y<0)
+                {
+                    float approach=-.2f*height*MaxAcceleration/TraverseSpeed;
+                    target.y=Mathf.Lerp(target.y,Mathf.Max(target.y,approach),
+                        Mathf.InverseLerp(0,Cruise,horizontal-lateral));
+                }
+                var demand=(target-velocity)*Mathf.Min(Response,1/dt)+correction-gravity;
+                // Reserve the inward thrust needed to follow the sphere first.
+                // Steering and braking share the rest of the acceleration budget.
+                float radial=Mathf.Clamp(demand.y-MaxAcceleration*TurnLoad(velocity,height),
+                    -.8f*acceleration,.8f*acceleration);
+                demand.y=0;
+                demand=Vector3.ClampMagnitude(demand,Mathf.Sqrt(acceleration*acceleration-radial*radial));
+                demand.y=radial;
+                return demand*assist;
+            }
             // Counter the load at rest. Relative drag still damps a moving
             // hull and wind correction shares the available braking thrust.
             var force=Vector3.ClampMagnitude((target-velocity)*Mathf.Min(Response,1/dt)+correction,acceleration);
@@ -253,10 +311,10 @@ namespace Heliopause
 
         // One drive law on both sides of the atmosphere boundary. Inertial
         // propagation carries the full velocity vector between tangent frames.
-        public static void Fly(Orbit path,Quaternion rotation,Vector3 input,float power,bool holding,
+        public static float Fly(Orbit path,Quaternion rotation,Vector3 input,float power,bool holding,
             float dt,Vector3 wind=default)
         {
-            if(!(dt>0) || !float.IsFinite(dt)) return;
+            if(!(dt>0) || !float.IsFinite(dt)) return 0;
             // Centre the two impulses around the gravitational step. A single
             // kick would shift the landing point by half a frame of travel.
             void Kick(bool closing)
@@ -268,20 +326,26 @@ namespace Heliopause
                 // At the second sample the integrator has applied a full
                 // step of gravity but only half of the support impulse.
                 // Do not mistake the pending half for actual descent.
-                if(closing && holding && power>=.2f) v-=gravity*(dt*.5f);
+                if(closing && power>=.2f && (holding || input.sqrMagnitude>0))
+                    v-=(gravity+Vector3.up*(MaxAcceleration*TurnLoad(v,height)))*(dt*.5f);
                 var correction=holding ? -Drag(wind,air) : Vector3.zero;
                 var thrust=Thrust(rotation,input,power,holding,v,gravity,height,air,dt,correction);
                 path.Impulse(thrust*(dt*.5f),Drag(wind-v,air)*(dt*.5f));
             }
             int origin=path.World;
+            var previous=path.RelativePosition;
             Kick(false);
             path.Advance(dt);
+            float turn=path.World==origin ? path.CourseChange(previous) : 0;
             if(path.World!=origin) rotation=path.FrameChange*rotation;
+            else if(turn!=0) rotation=Quaternion.AngleAxis(turn,Vector3.up)*rotation;
             Kick(true);
+            return turn;
         }
 
         public void Tick(Expedition game,Vector3 input,float dt,Quaternion prior)
         {
+            CourseChange=0;
             Impact=Mathf.MoveTowards(Impact,0,dt*2);
             if(dt<=0) return;
             ResetTrim();
@@ -324,7 +388,7 @@ namespace Heliopause
             if(height>ContactBand+(Velocity.magnitude+MaxAcceleration*dt)*dt)
             {
                 coast??=new Orbit(this);
-                Fly(coast,game.Rotation,input,power,game.Holding,dt,wind);
+                CourseChange=Fly(coast,game.Rotation,input,power,game.Holding,dt,wind);
                 east=coast.Latitude*OceanWorld.Radius;
                 north=coast.Angle*OceanWorld.Radius;
                 altitudeMetres=coast.Altitude;

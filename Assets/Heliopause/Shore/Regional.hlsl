@@ -4,13 +4,23 @@
 #include "../Shaders/Geology.hlsl"
 TEXTURE2D(_ShelfRelief); SAMPLER(sampler_ShelfRelief);
 float4 _TerrainFocus;
+float4 _GroundObserver; // Eye in ship-centred tangent metres when walking outside
+float _GroundCoverage;
 float _ShelfWidth;
+
+// Only suppress the approach grid inside a fully resident circle of cells.
+// The ring can still be filling after a jump or abrupt change of course.
+float RegionalBlend(float distanceToEye)
+{
+    float end = clamp(_GroundCoverage,1,363);
+    return smoothstep(max(0,end-105),end,distanceToEye);
+}
 
 float3 RegionalPoint(float2 xz)
 {
     // Match the contact grid's arc coordinates in the overlap. At distance
     // converge on the sphere seen by the sky shader, including its curvature.
-    float z = xz.y*lerp(_TerrainFocus.w,1,smoothstep(380,3200,length(xz)));
+    float z = xz.y*lerp(_TerrainFocus.w,1,smoothstep(380,3200,length(xz-_GroundObserver.xz)));
     float sag = (xz.x*xz.x+z*z)/3400000;
     return _SphereOrigin.xyz+PlanetVector(float3(xz.x,-sag,z));
 }
@@ -39,6 +49,19 @@ float RegionalElevation(float3 p, float sampleWidth)
 // metre-scale coordinates even when the planetary origin is millions away.
 uint _CanopySeed;
 float4 _CanopyPatch;
+float _CanopySpan;
+float4 _TreeWindow;
+TEXTURE2D(_TreeSites); SAMPLER(sampler_TreeSites);
+
+float TreeSite(int2 cell)
+{
+    // _TreeWindow.xy is the ring offset and zw its lower inclusive cell.
+    // Reject cells outside the window before wrapping the texture lookup.
+    float2 offset = cell-_TreeWindow.zw;
+    if (any(offset<0) || any(offset>=_CanopySpan)) return 0;
+    float2 uv = (cell+_TreeWindow.xy+.5)/_CanopySpan;
+    return round(SAMPLE_TEXTURE2D_LOD(_TreeSites,sampler_TreeSites,uv,0).r*255);
+}
 
 float4 CanopyDraw(inout uint4 state)
 {
@@ -48,7 +71,7 @@ float4 CanopyDraw(inout uint4 state)
     return (state >> 8) * (1.0/16777216.0);
 }
 
-float2 CanopyRoot(float2 local, out float3 values)
+float2 CanopyRoot(float2 local, float fidelity, out float3 values, out float record)
 {
     float2 uv = local*_CanopyPatch.z;
     int2 cell = (int2)floor(uv);
@@ -63,12 +86,21 @@ float2 CanopyRoot(float2 local, out float3 values)
     float4 dx = x+.1+.8*CanopyDraw(h)-f.x;
     float4 dz = z+.1+.8*CanopyDraw(h)-f.y;
     float4 d = dx*dx+dz*dz;
+    float4 sites = 0;
+    if (fidelity>0)
+    {
+        sites = float4(TreeSite(cell),TreeSite(cell+int2(side.x,0)),
+                       TreeSite(cell+int2(0,side.y)),TreeSite(cell+side));
+        // A rejected root must not cut a straight edge off its neighbour.
+        d += (1-step(.5,abs(sites-1)))*fidelity;
+    }
     int a = d.x<d.y ? 0 : 1, b = d.z<d.w ? 2 : 3;
     int i = d[a]<d[b] ? a : b;
     float4 threshold = CanopyDraw(h);
     float4 scale = CanopyDraw(h);
     float4 variant = CanopyDraw(h);
     values = float3(threshold[i],scale[i],variant[i]);
+    record = sites[i];
     return float2(dx[i],dz[i])/_CanopyPatch.z;
 }
 
@@ -83,7 +115,9 @@ float3 Canopy(float3 rock, float3 p, float3 q, float h, float2 xz, float slope, 
     float2 delta = 0;
     float3 site = 0;
     float detail = 1-smoothstep(580,1180,distanceToEye);
-    if (detail>0) delta = CanopyRoot(local,site);
+    float fidelity = _CanopySpan>0 ? 1-smoothstep(_CanopyPatch.w,_CanopyPatch.w+62,distanceToEye) : 0;
+    float record = 0;
+    if (detail>0) delta = CanopyRoot(local,fidelity,site,record);
     float2 centre = (floor((local+delta)/64)+.5)*64-local;
     float3 mid = p+PlanetVector(float3(centre.x,0,centre.y*_TerrainFocus.w))*detail;
     float3 domain = _WorldVariant>.5 ? _TerrainDomainB.xyz : _TerrainDomainA.xyz;
@@ -111,10 +145,19 @@ float3 Canopy(float3 rock, float3 p, float3 q, float h, float2 xz, float slope, 
         float4 lobes = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
             float3(uv*.34+site.xy,site.z),mip);
         float radial = length(uv)+.87*(.52-lobes.g)+.55*(.47-lobes.r);
-        float crown = (1-smoothstep(.59,1.05,radial))*step(site.x,density);
-        float3 green = lerp(float3(.065,.22,.092),float3(.079,.17,.196),step(.66667,site.z));
-        float3 amber = site.z<.33333 ? float3(.72,.117,.031) :
-            (site.z<.66667 ? float3(.53,.061,.088) : float3(.83,.303,.051));
+        // Match FloraField.Variant beyond the streamed sites. Through the
+        // mesh handover use the actual occupancy and phenotype, even on rock.
+        float water = Field(root*.019+domain*.00091)+.34*(moisture-.57)+.23*(soil-1)+.18*(site.z-.5);
+        float variant = water<.42 ? 1 : water>.60 ? 2 : 0;
+        float resolved = step(.5,record)*fidelity;
+        float standing = lerp(step(site.x,density),step(2,record),resolved);
+        float crown = (1-smoothstep(.59,1.05,radial))*standing;
+        float3 weights = lerp(1-saturate(abs(variant-float3(0,1,2))),
+                              1-saturate(abs(record-float3(2,3,4))),resolved);
+        float3 green = weights.x*float3(.081,.22,.112)+weights.y*float3(.14,.21,.064)
+            +weights.z*float3(.079,.17,.196);
+        float3 amber = weights.x*float3(.72,.117,.031)+weights.y*float3(.53,.061,.088)
+            +weights.z*float3(.83,.303,.051);
         float3 leaves = lerp(green,amber,_WorldVariant);
         float shade = saturate(.72-.42*radial+1.75*(lobes.a-.5)+.86*(lobes.b-.16)+.21*uv.x);
         float3 tree = lerp(undergrowth,leaves*(.13+1.45*shade),crown);
@@ -141,9 +184,9 @@ float3 RegionalLighting(float3 rock, float facing)
 
 half4 RegionalColor(float3 pos, float h, float2 xz)
 {
-    float range = length(xz);
+    float range = length(xz-_GroundObserver.xz);
     float distanceToEye = distance(_WorldSpaceCameraPos,pos);
-    float coverage = smoothstep(258,363,distanceToEye)*(1-smoothstep(4450,5950,range))
+    float coverage = RegionalBlend(distanceToEye)*(1-smoothstep(4450,5950,range))
         *(1-smoothstep(2050,4180,_TerrainFocus.z));
     // Let the sky's volumetric layer occlude distant terrain during entry.
     float overhead = smoothstep(_CloudLayer.x-100,_CloudLayer.y,_TerrainFocus.z);

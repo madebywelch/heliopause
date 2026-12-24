@@ -8,8 +8,8 @@ namespace Heliopause
     public sealed class Berth
     {
         const float ViewYaw = 163, ViewPitch = -3;
-        static readonly Vector3 Pillow = new(1.086f, 1.167f, 1.05f);
-        static readonly Vector3 Reclined = new(1.159f, .851f, -.327f);
+        static readonly Vector3 Pillow = new(1.086f, 1.167f, .428f);
+        static readonly Vector3 Reclined = new(1.159f, .851f, -.949f);
         static readonly Quaternion Supine = Quaternion.Euler(-82.5f, 180, 0);
         readonly Expedition game;
         readonly CharacterController motor;
@@ -44,7 +44,7 @@ namespace Heliopause
             if (Free(exit)) return true;
             for (int i = 0; i < 4; i++)
             {
-                var next = new Vector3(-.13f, .036f, .03f + i * .33f);
+                var next = new Vector3(-.13f, .036f, -.592f + i * .33f);
                 if (!Free(next)) continue;
                 exit = next;
                 return true;
@@ -55,7 +55,7 @@ namespace Heliopause
         public bool LieDown()
         {
             if (Moving || !game.Feet.Grounded || game.Outside) return false;
-            exit = new Vector3(.115f, .036f, Mathf.Clamp(game.transform.position.z, .03f, 1.06f));
+            exit = new Vector3(.115f, .036f, Mathf.Clamp(game.transform.position.z, -.592f, .438f));
             if (!FindExit()) return false;
             Begin(false);
             motor.enabled = false;
@@ -102,7 +102,7 @@ namespace Heliopause
             var end = rising ? exit + new Vector3(-.11f, 1.62f, 0) : Pillow;
             // Sit at the open edge before rolling onto the pillow. The arch
             // stays below the linen lockers and inboard of the reading light.
-            var edge = new Vector3(.64f, 1.56f, .48f);
+            var edge = new Vector3(.64f, 1.56f, -.142f);
             var p = Vector3.Lerp(Vector3.Lerp(start, edge, t), Vector3.Lerp(edge, end, t), t);
             eye.SetPositionAndRotation(p, Quaternion.Slerp(startLook, Quaternion.Euler(pitch, yaw, 0), t));
             if (t < 1) return false;

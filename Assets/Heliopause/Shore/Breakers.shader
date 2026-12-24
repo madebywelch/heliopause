@@ -40,7 +40,7 @@ Shader "Heliopause/Breakers"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             float _HorizonBand;
-            float4 _FlightPosition, _SeaMinerals;
+            float4 _FlightPosition, _SeaMinerals, _GroundObserver;
             TEXTURE2D(_SeaWake); SAMPLER(sampler_SeaWake);
 
             struct Vertex
@@ -59,13 +59,14 @@ Shader "Heliopause/Breakers"
 
             float SeaRange()
             {
-                return lerp(265,163,smoothstep(30,161,_FlightPosition.y));
+                return lerp(265,163,smoothstep(30,161,_FlightPosition.y+_GroundObserver.y));
             }
 
             Vertex Vert(float4 position : POSITION)
             {
                 Vertex o;
                 float3 p = position.xyz;
+                p.xz += _GroundObserver.xz;
                 o.seaUV = p.xz;
                 // Both bands share one grid. Keep a triangle of overlap for
                 // the same displaced seam and skip the spectrum elsewhere.

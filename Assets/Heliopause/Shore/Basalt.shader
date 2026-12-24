@@ -50,12 +50,14 @@ Shader "Heliopause/Wet Basalt"
                 Vertex o;
                 if (spacing.x > 4)
                 {
-                    float2 xz = position.xz-fmod(_TerrainFocus.xy,spacing);
+                    float2 offset = position.xz-fmod(_TerrainFocus.xy,spacing);
+                    float2 xz = offset+_GroundObserver.xz;
                     float h = RegionalElevation(RegionalPoint(xz),max(spacing.x,spacing.y)*.47);
                     // Hold the coarse grid just beneath the collidable coverage.
-                    float under = 4*(1-smoothstep(257,366,length(float3(xz,_TerrainFocus.z))));
-                    float y = h-dot(xz,xz)/3400000-under;
-                    o.pos = TransformObjectToWorld(float3(xz.x,y,xz.y));
+                    float range = length(float3(offset,h-_TerrainFocus.z-_GroundObserver.y));
+                    float under = 4*(1-RegionalBlend(range));
+                    float y = h-dot(offset,offset)/3400000-under;
+                    o.pos = TransformObjectToWorld(float3(offset.x,y,offset.y));
                     o.positionCS = TransformWorldToHClip(o.pos);
                     o.normal = float3(xz,h);
                     o.weather = 0;
@@ -66,8 +68,10 @@ Shader "Heliopause/Wet Basalt"
                 // dithering here produces a crawling grid across the horizon.
                 if (weather.b > .5)
                 {
-                    float range = length(TransformWorldToObjectDir(world, false).xz);
-                    float fade = max(smoothstep(286,371,range),smoothstep(336,463,length(world)));
+                    // Both rings follow the walker. Measuring this fade from
+                    // the parked ship would lower the ground under their feet.
+                    float3 delta = TransformWorldToObjectDir(world,false)-_GroundObserver.xyz;
+                    float fade = max(smoothstep(286,371,length(delta.xz)),smoothstep(336,463,length(delta)));
                     position.y = lerp(position.y,min(position.y,-2.5),fade);
                     world = TransformObjectToWorld(position.xyz);
                 }

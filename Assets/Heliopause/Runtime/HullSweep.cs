@@ -15,7 +15,6 @@ namespace Heliopause
             return b;
         }
 
-        static readonly Bounds dish=new(new(0,3.43f,-2.73f),new(1.4f,1,1.12f));
         static readonly Bounds[] hull={
             Section(-2.24f,2.24f,-.63f,2.95f,-5.46f,3.94f),
             Section(-1.60f,1.60f,2.70f,3.12f,-4.80f,3.34f),
@@ -51,15 +50,15 @@ namespace Heliopause
             Section(1.66f,2.34f,.14f,1.10f,3.96f,4.95f),
             Section(1.97f,2.24f,.42f,2.16f,1.59f,2.76f),
             Section(1.88f,3.14f,-.02f,2.59f,-4.76f,-4.33f),
-            Section(1.90f,3.49f,-.18f,2.60f,-5.62f,-4.75f),
-            Section(1.30f,3.75f,-.20f,2.70f,-6.97f,-5.61f),
+            Section(1.90f,3.49f,-.27f,2.60f,-5.62f,-4.75f),
+            Section(1.30f,3.77f,-.24f,2.70f,-6.97f,-5.61f),
             Section(.75f,3.80f,.38f,2.53f,-7.92f,-6.95f),
             Section(1.18f,3.62f,1.61f,2.08f,-8.07f,-7.91f),
-            Section(1.59f,2.81f,2.06f,3.01f,-5.62f,-4.24f),
-            Section(2.18f,3.52f,2.12f,3.29f,-7.57f,-5.49f),
-            // Keep the gap between the independently swivelling bells clear.
-            Section(DriveLayout.Inner-.49f,DriveLayout.Inner+.49f,.24f,1.62f,-8.39f,-6.99f),
-            Section(DriveLayout.Outer-.49f,DriveLayout.Outer+.49f,.24f,1.62f,-8.39f,-6.99f)
+            Section(1.52f,2.27f,2.06f,3.01f,-5.62f,-4.24f),
+            Section(1.64f,2.61f,2.12f,3.25f,-7.57f,-5.49f),
+            // The four fixed exhaust bells project past the swept shoulders.
+            Section(DriveLayout.Inner-.49f,DriveLayout.Inner+.49f,.65f,1.62f,-8.30f,-6.99f),
+            Section(DriveLayout.Outer-.49f,DriveLayout.Outer+.49f,.65f,1.62f,-8.30f,-6.99f)
         );
         public static System.ReadOnlySpan<Bounds> Fairings => fairings;
 
@@ -150,16 +149,16 @@ namespace Heliopause
                 float stop=timberLevel-Vector3.Dot(up,timberPoint);
                 return stop-ground<=LandingGear.UnloadedTravel ? Mathf.Max(ground,stop) : ground;
             }
-            return elevation+GroundOffset(inverse*normal,mask,game.damage.DishIntact);
+            return elevation+GroundOffset(inverse*normal,mask);
         }
 
         // The look-ahead chart has a terrain plane rather than a footprint.
         // Project the same remaining contacts onto that plane.
         public static float Depth(Vector3 normal,Expedition game) =>
-            GroundOffset(normal,Supports(game),game.damage.DishIntact)-LandingGear.Feet[0].y;
-        public static float GroundOffset(Vector3 normal,bool onGear) => GroundOffset(normal,onGear?15:0,true);
+            GroundOffset(normal,Supports(game))-LandingGear.Feet[0].y;
+        public static float GroundOffset(Vector3 normal,bool onGear) => GroundOffset(normal,onGear?15:0);
 
-        static float GroundOffset(Vector3 normal,int mask,bool antenna)
+        static float GroundOffset(Vector3 normal,int mask)
         {
             if(normal.y>=.74f) return LandingSupport.FlatHeight(normal,mask);
             var n=new Vector3(Mathf.Abs(normal.x),Mathf.Abs(normal.y),Mathf.Abs(normal.z));
@@ -167,7 +166,6 @@ namespace Heliopause
             float Depth(Bounds b) => Vector3.Dot(n,b.extents)-Vector3.Dot(normal,b.center);
             foreach(var b in hull) support=Mathf.Max(support,Depth(b));
             foreach(var b in fairings) support=Mathf.Max(support,Depth(b));
-            if(antenna) support=Mathf.Max(support,Depth(dish));
             return support+LandingGear.Feet[0].y;
         }
 
@@ -284,7 +282,6 @@ namespace Heliopause
             {
                 foreach(var b in hull) Check(b.center,b.size,0);
                 foreach(var b in fairings) Check(b.center,b.size,0);
-                if(game.damage.DishIntact) Check(dish.center,dish.size,1);
                 // GearDown is the command, not the current suspension pose.
                 for(int i=0;i<4;i++)
                 {

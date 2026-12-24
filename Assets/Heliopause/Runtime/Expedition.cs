@@ -19,11 +19,13 @@ namespace Heliopause
         Vector3 seatedEye;
         Quaternion seatedLook;
         public float RollTorque {get; private set;}
+        public float RollCommand {get; private set;}
         public FlightSettings Settings {get;set;}=new();
         public AudioSource switches;
         public AudioClip envelope, splash;
         public VesselAudio sounds;
         public Berth Bunk {get;private set;}
+        public Engineering Bay {get; private set;}
         public SolarLight Sun {get;private set;}
         public double Latitude => InOrbit?Path.Latitude:Local.Latitude;
         public Transfer Route {get;}=new();
@@ -35,7 +37,7 @@ namespace Heliopause
         public bool ChangingSeat => standing>0 || Bunk?.Moving==true;
         public void SwitchSound(bool engaged)
         {
-            if(sounds) sounds.Panel(engaged);
+            if(sounds) sounds.Panel(engaged,Seat!=Station.Helm);
         }
         public AudioClip boot, gravel;
         public AudioSource foley, engines, starter;
@@ -57,7 +59,7 @@ namespace Heliopause
         public readonly HelmPointer pointer=new();
         public bool Exterior {get;private set;}
         float azimuth, elevation, seaCameraOffset;
-        readonly RaycastHit[] viewHits=new RaycastHit[24];
+        RaycastHit[] viewHits=new RaycastHit[24];
         Transform helmet;
         Quaternion helmetBase;
         Vector2 spring, springRate;
@@ -85,8 +87,7 @@ namespace Heliopause
         };
         public float Air { get; private set; } = 100;
         public bool Paused { get; private set; }
-        public bool Outside => transform.position.x > 1.78f || Mathf.Abs(transform.position.x)>1.9f ||
-                               transform.position.z < -4.6f || transform.position.z > 4 || transform.position.y < -.3f;
+        public bool Outside => Engineering.Outside(transform.position);
         public bool InOrbit {get;private set;}
         public bool DoorOpen => open || slide > 0;
         public string Prompt { get; private set; }
@@ -103,7 +104,7 @@ namespace Heliopause
         float hatchTimer;
         string notice;
         Transform suitHelmet;
-        enum Use { None, Hatch, Desk, Chair, Berth, Rise }
+        enum Use { None, Hatch, Desk, Chair, Berth, Rise, Isolator }
         Use focus;
 
         void Start()
@@ -122,6 +123,7 @@ namespace Heliopause
             pitch = 5;
             Feet=new Footing(this,motor);
             Bunk=new Berth(this,motor);
+            Bay=new Engineering(this);
             suitHelmet=suit ? suit.Find("SuitHelmet") : null;
             SetPaused(false);
         }
@@ -143,6 +145,8 @@ namespace Heliopause
             Cursor.lockState = value ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = value;
         }
+
+        void OnDestroy() => Bay?.Dispose();
 
         void OnDisable()
         {
@@ -195,7 +199,7 @@ namespace Heliopause
                         _=>new(0,Height,.11f)
                     };
             }
-            if (Mouse.current is Mouse mouse && (Seat!=Station.Helm || Exterior || !k.leftAltKey.isPressed && !pointer.Free))
+            if (Mouse.current is Mouse mouse && (Seat!=Station.Helm || Exterior || !k.leftAltKey.isPressed && !k.rightAltKey.isPressed && !pointer.Free))
             {
                 if (mouse.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
                 float normal = ViewAngle;
@@ -269,7 +273,12 @@ namespace Heliopause
                 if (k.rKey.wasPressedThisFrame) HelmAction("Level");
                 if (k.hKey.wasPressedThisFrame) HelmAction("Hover");
                 if (k.tKey.wasPressedThisFrame) HelmAction("Warp");
-                if (k.jKey.wasPressedThisFrame) HelmAction("Jump");
+                if (k.jKey.wasPressedThisFrame)
+                {
+                    bool reversing=Route.Active;
+                    HelmAction("Jump");
+                    if(reversing) SwitchSound(!Route.Returning);
+                }
             }
             if (!Exterior && Target==null && focus==Use.Hatch && NeedsService && k.fKey.wasPressedThisFrame)
             {
@@ -292,9 +301,10 @@ namespace Heliopause
             seal.enabled = slide < .98f;
             Flight(k,dt);
             LifeSupport(dt);
-            UpdateView(dt);
             if(Seat==Station.Berth && Bunk.Tick(dt,ref yaw,ref pitch)) Seat=Station.Walking;
             weather.Simulate(this,dt);
+            UpdateView(dt);
+            Bay.Tick(dt);
             weather.rain.volume*=Settings.ambience;
             weather.outside.volume*=Settings.ambience;
             if(standing>0)
@@ -310,7 +320,7 @@ namespace Heliopause
 
         public static Vector3 HatchTravel(float t) => Vector3.back * (1.146f * Mathf.SmoothStep(0,1,t));
 
-        bool NeedsService => damage.Integrity<100 || damage.LegsIntact<4 || !damage.DishIntact;
+        bool NeedsService => damage.Integrity<100 || damage.LegsIntact<4;
         bool InThreshold => Mathf.Abs(transform.position.x-1.83f)<.55f && Mathf.Abs(transform.position.z+3.32f)<.85f;
 
         void Focus()
@@ -350,6 +360,11 @@ namespace Heliopause
                     focus=Use.Desk;
                     Prompt="E   Sit by the window";
                 }
+                else if(hit && Bay.CanUse(surface))
+                {
+                    focus=Use.Isolator;
+                    Prompt=Bay.Prompt;
+                }
                 else if(hit && Bunk.CanUse(surface))
                 {
                     focus=Use.Berth;
@@ -363,6 +378,7 @@ namespace Heliopause
             switch (focus)
             {
                 case Use.Hatch: ToggleHatch(); break;
+                case Use.Isolator: Bay.Toggle(); break;
                 case Use.Desk: SetStation(Station.Window); break;
                 case Use.Chair: SetStation(Station.Helm); break;
                 case Use.Rise: SetStation(Station.Walking); break;
@@ -399,6 +415,13 @@ namespace Heliopause
 
         void SetStation(Station next)
         {
+            Vector3 helmExit=default;
+            if(next==Station.Walking && Seat==Station.Helm &&
+                !Bay.TryExit(Keyboard.current?.aKey.isPressed!=true,out helmExit))
+            {
+                Notify("Clear a path beside the helm");
+                return;
+            }
             standing=0;
             if(next==Station.Walking && Seat==Station.Helm && !Exterior)
             {
@@ -412,8 +435,8 @@ namespace Heliopause
             Exterior=false;
             bool helm = next == Station.Helm;
             bool walking = next == Station.Walking;
-            var feet = walking ? (Seat == Station.Helm ? new Vector3(0,.035f,1.19f) : new Vector3(0,.035f,-1.35f))
-                               : (helm ? new Vector3(0,0,2.32f) : new Vector3(.37f,0,-1.59f));
+            var feet = walking ? (Seat == Station.Helm ? helmExit : new Vector3(0,.035f,-1.82f))
+                               : (helm ? new Vector3(0,0,2.32f) : new Vector3(.37f,0,-2.06f));
             yaw = walking ? 180 : helm ? 0 : 63;
             pitch = walking ? 6 : helm ? HelmPitch : 0;
             motor.enabled = false;
@@ -444,12 +467,23 @@ namespace Heliopause
 
         internal void SetFastOrbit(bool fast) => Warp=fast && InOrbit && Path.OrbitSafe && !Route.Active ? 30 : 1;
 
+        public void IsolateDrive()
+        {
+            if(Route.Active) return;
+            if(Route.Assisting) Route.CancelAssist(this);
+            Leveling=Holding=false;
+            Warp=1;
+            if(EngineOn) sounds.Ignition(false);
+            EngineOn=false;
+            Throttle=0;
+        }
+
         public void HelmAction(string action)
         {
             if (Seat!=Station.Helm || Lost || !Power.Live) return;
             if(Route.Active)
             {
-                if(action=="Jump") { Route.Reverse(); SwitchSound(!Route.Returning); }
+                if(action=="Jump") Route.Reverse();
                 return;
             }
             if(Route.Assisting && action is ("Jump" or "Hover" or "Warp" or "Engine" or "Level"))
@@ -459,16 +493,23 @@ namespace Heliopause
             }
             if (action=="Engine")
             {
-                Leveling=Holding=false;
-                Warp=1;
-                EngineOn=!EngineOn;
-                sounds.Ignition(EngineOn);
-                Throttle=0;
                 if(EngineOn)
                 {
-                    if(!engines.isPlaying) engines.Play();
-                    if(!sounds.ignition && !starter.isPlaying && EngineSpool<.5f) starter.Play();
+                    IsolateDrive();
+                    return;
                 }
+                if(Bay.Isolated)
+                {
+                    Notify("Reset the drive isolator in engineering");
+                    return;
+                }
+                Leveling=Holding=false;
+                Warp=1;
+                EngineOn=true;
+                sounds.Ignition(true);
+                Throttle=0;
+                if(!engines.isPlaying) engines.Play();
+                if(!sounds.ignition && !starter.isPlaying && EngineSpool<.5f) starter.Play();
                 return;
             }
             if(action=="Gear")
@@ -550,7 +591,13 @@ namespace Heliopause
             Bank=Mathf.DeltaAngle(0,euler.z);
             Attitude=new(Mathf.DeltaAngle(0,euler.y),Mathf.DeltaAngle(0,euler.x));
             turnRate=mouseAim=Vector2.zero;
-            rollRate=0;
+            RollCommand=rollRate=0;
+        }
+
+        void FollowCourse(float change)
+        {
+            if(!Route.Assisting && change!=0)
+                Attitude=new(Mathf.DeltaAngle(0,Attitude.x+change),Attitude.y);
         }
 
         void Lift()
@@ -575,6 +622,7 @@ namespace Heliopause
             var stick=control?new Vector2((k.rightArrowKey.isPressed?1:0)-(k.leftArrowKey.isPressed?1:0),
                 (k.downArrowKey.isPressed?1:0)-(k.upArrowKey.isPressed?1:0)):Vector2.zero;
             float roll=control?(k.qKey.isPressed?1:0)-(k.eKey.isPressed?1:0):0;
+            RollCommand=roll;
             float axis=control?(k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0):0;
             float side=control?(k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0):0;
             if(!control) lift=0;
@@ -633,7 +681,8 @@ namespace Heliopause
             else if(InOrbit)
             {
                 Translation=input;
-                ProximityFlight.Fly(Path,Rotation,input,power,Holding,elapsed);
+                float course=ProximityFlight.Fly(Path,Rotation,input,power,Holding,elapsed);
+                if(Path.World==OceanWorld.World) FollowCourse(course);
                 if(Path.World!=OceanWorld.World)
                 {
                     StopTurn(Path.FrameChange*Rotation);
@@ -651,11 +700,12 @@ namespace Heliopause
             {
                 if(Hovering && EngineOn)
                 {
-                    float liftJets=lift>0 ? .88f : Mathf.Clamp01(.5f+.38f*lift)*(1-Mathf.InverseLerp(550,9800,Altitude));
+                    float liftJets=lift!=0 ? .88f*lift : .5f*(1-Mathf.InverseLerp(550,9800,Altitude));
                     Translation=new(side,liftJets,forward);
                 }
                 bool active=Hovering;
                 Local.Tick(this,input,dt,before);
+                if(Hovering) FollowCourse(Local.CourseChange);
                 if(Hovering && Holding) Translation+=Local.HoldJets;
                 if(active && !Hovering)
                 {
@@ -737,13 +787,23 @@ namespace Heliopause
                 var view=level*Quaternion.Euler(elevation,azimuth,0);
                 Vector3 direction=view*Vector3.back;
                 float distance=16;
-                int count=Physics.RaycastNonAlloc(center,direction,viewHits,distance);
-                for(int i=0;i<count;i++)
+                if(!InOrbit && Altitude<OceanWorld.LocalRange)
                 {
-                    var hit=viewHits[i];
-                    if(hit.collider is MeshCollider) distance=Mathf.Min(distance,hit.distance-.18f);
+                    // The terrain moves around the ship each tick. Test the whole
+                    // near plane against the newly published pose before rendering.
+                    Physics.SyncTransforms();
+                    float half=eyes.nearClipPlane*Mathf.Tan(eyes.fieldOfView*Mathf.Deg2Rad*.5f);
+                    float radius=Mathf.Max(.18f,half*Mathf.Sqrt(1+eyes.aspect*eyes.aspect)+eyes.nearClipPlane);
+                    int count;
+                    while((count=Physics.SphereCastNonAlloc(center,radius,direction,viewHits,distance,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==viewHits.Length)
+                        System.Array.Resize(ref viewHits,viewHits.Length*2);
+                    for(int i=0;i<count;i++)
+                    {
+                        var hit=viewHits[i];
+                        if(hit.collider is MeshCollider) distance=Mathf.Min(distance,hit.distance);
+                    }
                 }
-                distance=Mathf.Max(1.1f,distance);
                 eyes.transform.SetPositionAndRotation(center+direction*distance,view);
             }
             else seaCameraOffset=0;

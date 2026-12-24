@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -11,7 +12,40 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
+        public bool ShowFps { get; private set; } = true;
+        public double FramesPerSecond { get; private set; }
+        public double SampleTime { get; private set; }
+        int sampleFrame;
+        string fpsLabel;
+
         void Awake() => game = GetComponent<Expedition>();
+
+        void OnEnable() => sampleFrame = -1;
+        void OnApplicationFocus(bool focused)
+        {
+            if(focused) sampleFrame = -1;
+        }
+
+        void Update()
+        {
+            if(Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ShowFps=!ShowFps;
+
+            // IMGUI can repaint repeatedly in one frame. Count player frames
+            // against wall time, even during a pause or fixed-time capture.
+            double now=Time.realtimeSinceStartupAsDouble;
+            if(sampleFrame<0)
+            {
+                SampleTime=now;
+                sampleFrame=Time.frameCount;
+                return;
+            }
+            double elapsed=now-SampleTime;
+            if(elapsed<.5) return;
+            FramesPerSecond=(Time.frameCount-sampleFrame)/elapsed;
+            fpsLabel=$"{FramesPerSecond:0.0} FPS";
+            SampleTime=now;
+            sampleFrame=Time.frameCount;
+        }
 
         void Fill(float x,float y,float w,float h,Color color)
         {
@@ -102,6 +136,7 @@ namespace Heliopause
             ("R","Level pitch and bank"),
             ("V    /    T","Exterior view    /    30× in stable orbit"),
             ("J","Align and warp, cancel or reverse"),
+            ("P","Show or hide frame rate"),
             ("Esc    /    Tab","Resume")
         };
 
@@ -120,17 +155,25 @@ namespace Heliopause
             if(!game.damage.CanSeal) return "The cabin is losing pressure. Aim at the hatch on foot and press F to repair the hull.";
             if(game.Seat is Expedition.Station.Window or Expedition.Station.Berth)
                 return "Move the mouse to look around. Hold right click to zoom. Press E or F to stand.";
+            if(game.Bay?.Isolated==true)
+                return game.Seat==Expedition.Station.Helm ?
+                    "Propulsion is isolated. Press F to leave the helm, walk aft and press E at the drive isolator." :
+                    "Propulsion is isolated. Aim at the drive isolator in engineering and press E to reset it.";
             if(game.Seat==Expedition.Station.Walking)
             {
                 if(game.DoorOpen) return "Aim at the hatch and press E to close it before retracting the steps with B.";
                 if(game.steps.CanOpen && game.steps.Fallback) return "The steps end above uneven ground. Check the drop before stepping off.";
                 if(!game.Hovering && !game.InOrbit && !game.Afloat && !game.steps.Requested)
                     return "Press B to deploy the boarding steps. Aim at the hatch and press E to open it.";
-                return "Aim at the chair to fly, the chart table to sit or the berth to lie down. Press E to interact.";
+                return "Press E at the chair, chart table or berth. The drive isolator is in engineering, aft of the hatch.";
             }
             if(game.Route.Active) return "Press J to reverse course.";
             if(game.Route.Assisting) return "Press J or steer to cancel the warp sequence.";
             if(game.Warp>1) return "Time is running at 30×. Press T to restore real time.";
+            if(game.InOrbit && game.Path.OrbitSafe && !game.EngineOn)
+                return "Coasting in stable orbit. Press T for 30× time or I to restart the engines.";
+            if(!game.InOrbit && game.Sun.Direction.y<0 && !game.DoorOpen && !game.Hovering)
+                return "Hold Option at the helm to switch the porch and cabin lights. Navigation shows the bearing to daylight.";
             if(!game.EngineOn) return "Press I to start the engines. Shift increases throttle and Ctrl reduces it.";
             if(game.InOrbit)
             {
@@ -140,10 +183,18 @@ namespace Heliopause
                 if(game.PowerPercent<Transfer.WarpReserve) return $"Warp requires {Transfer.WarpReserve:0}% battery. Check power on the habitat display.";
                 if(game.Route.WaitRequired && !game.Route.CanWait) return "The planet obstructs the route. Climb until the path clears.";
                 if(game.Route.WaitRequired) return "Set throttle to 20% and press J to wait in orbit until the route clears.";
+                if(game.Path.OrbitSafe && game.Throttle<=.2f && !game.Holding)
+                    return "Stable orbit. Press T for 30× time. Set throttle to 20% and press J to align for warp.";
                 if(game.Throttle<.2f) return "Set at least 20% throttle to warp. Hold Option and click the planet to select it.";
                 return $"Press J to align and warp to {game.Route.Destination}, or hold Option and click the planet.";
             }
-            if(game.Hovering) return "Watch vertical speed and ground clearance. H brakes and holds position. L toggles the gear.";
+            if(game.Hovering)
+            {
+                if(game.GearDown) return "Watch ground clearance. Press L to retract the gear when clear. H brakes and holds position.";
+                if(game.Sun.Direction.y<0)
+                    return "Follow TO DAY on navigation for daylight. Hold Option to adjust cabin and porch lights at the helm.";
+                return "Release Space and press R to level. Hold Shift to reach 100% for fast forward flight. H brakes and holds.";
+            }
             if(game.DoorOpen) return "Close the hatch before takeoff.";
             return game.Throttle<.2f ? "Raise throttle to 20% with Shift, then use Space to climb." :
                 "Use Space to climb. Press L to retract the landing gear once clear of the surface.";
@@ -168,7 +219,7 @@ namespace Heliopause
             var s=game.Settings;
             for(int i=0;i<Bindings.Length;i++)
             {
-                float y=163+i*26.5f;
+                float y=163+i*24.8f;
                 var b=Bindings[i];
                 Text(40,y,b.keys,15,water);
                 Text(223,y,b.keys==SteeringKeys && !s.steer?"Look around    /    Steer":b.action,15,frost);
@@ -221,6 +272,7 @@ namespace Heliopause
                 // Corner marks leave the actual body and its limb unobstructed.
                 for(int i=0;i<4;i++)
                 {
+                    if((ptr.VisibleCorners & (1<<i))==0) continue;
                     float dx=i%2==0 ? -1 : 1, dy=i<2 ? -1 : 1;
                     float px=cx+dx*r, py=cy+dy*r;
                     Fill(px-(dx>0?9:0),py,10,1.5f,accent);
@@ -257,8 +309,19 @@ namespace Heliopause
             if (Event.current.type!=EventType.Repaint && !game.Paused) return;
             face ??= new GUIStyle(GUI.skin.label);
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+            if(scale<=0) return;
             float w=Screen.width/scale, h=Screen.height/scale;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+            DrawHud(w,h,scale);
+            if(ShowFps && fpsLabel!=null && Event.current.type==EventType.Repaint)
+            {
+                Fill(w-114,4,96,24,panel);
+                Text(w-114,2.5f,fpsLabel,13,frost,96,true);
+            }
+        }
+
+        void DrawHud(float w,float h,float scale)
+        {
             if (game.Lost)
             {
                 if(game.damage.Debris && Time.time-game.damage.LossTime<4) return;

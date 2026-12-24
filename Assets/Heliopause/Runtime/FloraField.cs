@@ -72,6 +72,11 @@ namespace Heliopause
         readonly Stack<FloraTrunk> unused=new();
         readonly Dictionary<(int world,uint seed,int x,int z),(Vector3 axis,float angle,float time)> fallen=new();
         readonly RaycastHit[] groundHits=new RaycastHit[16];
+        readonly FloraWind windResponse=new();
+        Texture2D canopy;
+        byte[] crowns;
+        bool changed;
+        int span;
         Transform forest;
         MeshCollider shelf,ledges,cliffs;
         Vector2 path;
@@ -96,6 +101,12 @@ namespace Heliopause
         void Initialise()
         {
             forest=new GameObject("Vegetation contacts").transform;
+            span=layers[0].width*layers[0].rows;
+            crowns=new byte[span*span];
+            canopy=new Texture2D(span,span,TextureFormat.R8,false,true) {
+                name="Tree sites",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Repeat
+            };
+            changed=true;
             var home=game.weather.landscape.Find("Basalt shelf");
             shelf=home.Find("Tide pools").GetComponent<MeshCollider>();
             ledges=home.Find("Lava benches").GetComponent<MeshCollider>();
@@ -109,6 +120,8 @@ namespace Heliopause
 
         void ResetWorld()
         {
+            Array.Clear(crowns,0,crowns.Length);
+            changed=true;
             foreach(var layer in layers)
                 foreach(var patch in layer.patches) Release(patch);
             foreach(var batch in batches)
@@ -145,6 +158,37 @@ namespace Heliopause
             state^=state>>17;
             state^=state<<5;
             return (state>>8)*(1f/16777216);
+        }
+
+        // Neighbouring plants share a drainage basin, with enough individual
+        // variation for mixed borders. Preserve the placement and yaw draws.
+        static int Variant(Vector3 p,Vector3 offset,float wet,float soil,float individual)
+        {
+            float drainage=Noise(p*.019f+offset);
+            float moisture=drainage+.34f*(wet-.57f)+.23f*(soil-1)+.18f*(individual-.5f);
+            return moisture<.42f?1:moisture>.60f?2:0;
+        }
+
+        int Slot(int value) => (value%span+span)%span;
+
+        // One byte per candidate in the same ring as the tree patches. Zero
+        // requests the analytic fallback, one marks an empty or felled site,
+        // two to four identify standing trees. Upload only when the ring changes.
+        void Record(Patch patch,bool loaded)
+        {
+            int n=layers[0].rows;
+            int x=patch.x*n,z=patch.z*n;
+            int origin=Slot(z)*span+Slot(x);
+            for(int row=0;row<n;row++) Array.Fill(crowns,(byte)(loaded?1:0),origin+row*span,n);
+            if(loaded)
+                for(int i=0;i<patch.count;i++)
+                {
+                    ref var tree=ref patch.plants[i];
+                    int col=tree.site%n,row=tree.site/n;
+                    if(!fallen.ContainsKey((world,seed,x+col,z+row)))
+                        crowns[origin+col+row*span]=(byte)(2+tree.variant);
+                }
+            changed=true;
         }
 
         float Regrowth(float x,float z,int species)
@@ -217,7 +261,8 @@ namespace Heliopause
                 float v=spacing*(row+.1f+.8f*Draw(ref state));
                 float chance=Draw(ref state);
                 double e=x+u,b=z+v;
-                var q=Point(e/Radius,b/Radius)*.047f+offset;
+                var point=Point(e/Radius,b/Radius);
+                var q=point*.047f+offset;
                 float clump=Noise(q)*.63f+Noise(q*(species+.95f))*.37f;
                 float density=coverage*Mathf.SmoothStep(.12f,1.47f,Mathf.InverseLerp(.28f,.68f,clump));
                 float growth=world==0 && e*e+b*b<40*40?Regrowth((float)e,(float)b,species):1;
@@ -227,7 +272,7 @@ namespace Heliopause
                 var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,species==0?.12f:.78f));
                 patch.plants??=new Specimen[n*n];
                 patch.plants[patch.count++]=new Specimen {
-                    site=a, variant=(int)(Draw(ref state)*3), scale=scale,
+                    site=a, variant=Variant(point,offset,wet,soil,Draw(ref state)), scale=scale,
                     root=new Vector3(u,y-(species==0?.17f:species==1?.068f:.032f)*scale,v),
                     rotation=tilt*Quaternion.AngleAxis(360*Draw(ref state),Vector3.up)
                 };
@@ -254,7 +299,10 @@ namespace Heliopause
                     angle=Mathf.Min(angle,Mathf.Atan2(i*scale,rise)*Mathf.Rad2Deg);
                 }
             }
-            if(fallen.TryAdd((world,seed,tree.x,tree.z),(axis,angle,Time.time))) tree.shape.enabled=false;
+            if(!fallen.TryAdd((world,seed,tree.x,tree.z),(axis,angle,Time.time))) return;
+            tree.shape.enabled=false;
+            crowns[Slot(tree.z)*span+Slot(tree.x)]=1;
+            changed=true;
         }
 
         void Tree(ref Specimen plant,Patch patch,int n,Vector3 root,float separation,ref Quaternion turn)
@@ -337,6 +385,7 @@ namespace Heliopause
                 var patch=layer.At(i,j);
                 if(patch.x!=i || patch.z!=j)
                 {
+                    if(species==0 && patch.x!=int.MinValue) Record(patch,false);
                     Release(patch);
                     var delta=new Vector2((dx+.5f)*side-fx,(dz+.5f)*side-fz);
                     if(budget<=0 && !(species==0 && delta.sqrMagnitude<side*side)) continue;
@@ -350,6 +399,7 @@ namespace Heliopause
                         || !TryFloor(e-r,b+r,out _) || !TryFloor(e+r,b+r,out _)) continue;
                     if(world==0 && e*e+b*b<Mathf.Pow(ShelfRadius+side,2) && !shelf.gameObject.activeInHierarchy) continue;
                     Grow(patch,i,j,species,layer);
+                    if(species==0) Record(patch,true);
                     budget--;
                 }
                 if(draw) DrawPatch(patch,layer,species,camera);
@@ -365,7 +415,7 @@ namespace Heliopause
 
         // Fold the integer origin into SiteSeed before sending the local
         // patch coordinates. A float longitude loses whole crowns in flight.
-        void Canopy()
+        void Canopy(double targetX,double targetZ,bool loaded)
         {
             var tree=layers[0];
             int x=(int)Math.Floor(east/tree.side),z=(int)Math.Floor(north/tree.side);
@@ -373,6 +423,20 @@ namespace Heliopause
             Shader.SetGlobalInteger("_CanopySeed",unchecked((int)baseSeed));
             Shader.SetGlobalVector("_CanopyPatch",new Vector4((float)(east-x*(double)tree.side),
                 (float)(north-z*(double)tree.side),tree.rows/(float)tree.side,tree.far));
+            Shader.SetGlobalFloat("_CanopySpan",loaded?span:0);
+            if(!loaded) return;
+            if(changed)
+            {
+                canopy.SetPixelData(crowns,0);
+                canopy.Apply(false);
+                changed=false;
+            }
+            Shader.SetGlobalTexture("_TreeSites",canopy);
+            // The physical observer may be walking far from the ship origin.
+            int left=(int)Math.Floor(targetX/tree.side)-tree.width/2;
+            int bottom=(int)Math.Floor(targetZ/tree.side)-tree.width/2;
+            Shader.SetGlobalVector("_TreeWindow",new Vector4(Slot(x*tree.rows),Slot(z*tree.rows),
+                (left-x)*tree.rows,(bottom-z)*tree.rows));
         }
 
         void Refresh(bool draw,Camera viewer)
@@ -383,16 +447,18 @@ namespace Heliopause
             var velocity=game.Local.Velocity;
             east=game.Latitude*Radius;
             north=game.SurfaceAngle*Radius;
-            if(height<4200) Canopy();
             draw&=height<LocalRange;
             if(forest.gameObject.activeSelf!=draw) forest.gameObject.SetActive(draw);
-            if(!NearApproach(height,velocity)) return;
+            if(!NearApproach(height,velocity))
+            {
+                if(height<4200) Canopy(east,north,false);
+                return;
+            }
             if(world!=World || seed!=Seed(World)) ResetWorld();
             synced=false;
             var inv=Quaternion.Inverse(game.Rotation);
             forest.rotation=inv;
-            var wind=inv*game.weather.Airflow.SurfaceWind;
-            Shader.SetGlobalVector("_FloraWind",Axis(wind,wind.magnitude));
+            windResponse.Apply(game.weather.Airflow,inv);
             Shader.SetGlobalVector("_FloraEast",Axis(inv*Vector3.right,east));
             Shader.SetGlobalVector("_FloraNorth",Axis(inv*Vector3.forward,north));
             Shader.SetGlobalVector("_FloraUp",new Vector4((inv*Vector3.up).x,(inv*Vector3.up).y,(inv*Vector3.up).z,height));
@@ -404,18 +470,18 @@ namespace Heliopause
                 cone=game.Rotation*viewer.transform.forward*Mathf.Sqrt(1+tangent*tangent*(1+viewer.aspect*viewer.aspect));
             }
             var target=Approach(east,north,height,velocity);
-            if(game.Outside)
-            {
-                target.east+=camera.x;
-                target.north+=camera.z;
-            }
+            var observer=game.weather.GroundObserver;
+            target.east+=observer.x;
+            target.north+=observer.y;
             for(int i=0;i<layers.Length;i++) Stream(i,camera,velocity,target.east,target.north,draw);
+            if(height<4200) Canopy(target.east,target.north,draw);
             if(draw)
                 for(int i=0;i<batches.Length;i++) batches[i].Flush(i%3==2?farParams:nearParams);
         }
 
         void OnDisable()
         {
+            Shader.SetGlobalFloat("_CanopySpan",0);
             if(forest) forest.gameObject.SetActive(false);
         }
 
@@ -423,6 +489,7 @@ namespace Heliopause
         {
             foreach(var batch in batches) if(batch!=null && batch.mesh) Destroy(batch.mesh);
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
+            if(canopy) Destroy(canopy);
             if(forest) Destroy(forest.gameObject);
         }
     }

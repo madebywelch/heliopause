@@ -12,6 +12,7 @@ float3 SeaBed(float2 p)
 {
     if (_FloorOrigin.z < .5) return float3(-100,0,0);
     float2 cell = (_FloorOrigin.xy+p)/(32*_SurfDomain.z);
+    if (any(abs(floor(cell)) > 3)) return float3(-100,0,0);
     float2 slot = frac((_FloorOrigin.zw-1+floor(cell))/7)*7;
     float2 grid = frac(cell)*32;
     int2 texel = int2(round(slot))*33+int2(floor(grid));

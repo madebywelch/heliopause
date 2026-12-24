@@ -39,9 +39,14 @@ namespace Heliopause
                 if(!game.Power.Live) return 0;
                 float total=heating ? HeaterKW : 0;
                 if(wet!=null) total+=wet.LoadKW;
-                foreach(var lamp in lights) if(lamp.Key.enabled) total+=.002f;
+                // Both landing banks include their drivers and position lights.
+                if(IsOn("Landing")) total+=.56f;
+                if(IsOn("Porch")) total+=.04f;
+                foreach(var lamp in lights)
+                    if(lamp.Key.enabled && lamp.Value is not ("Landing" or "Porch")) total+=.002f;
                 if(IsOn("Ventilation")) total+=.12f;
                 if(IsOn("Instruments")) total+=.064f;
+                total+=.016f; // Engineering diagnostics stay live with the helm dark.
                 if(IsOn("Tap")) total+=.09f;
                 foreach(var hob in hotplates) if(hob.enabled) total+=HobKW;
                 return total;
@@ -63,7 +68,7 @@ namespace Heliopause
                     "Chart light"=>"Chart",
                     "Instrument glow"=>"Instruments",
                     "Porch" or "Step lights"=>"Porch",
-                    "Landing light"=>"Landing",
+                    "Landing light" or "Ground flood"=>"Landing",
                     "Floor wash"=>"Deck",
                     _=>null
                 };
@@ -73,7 +78,7 @@ namespace Heliopause
                 // Keep pools of task light under their shades and off the glass.
                 if(circuit is "Chart" or "Reading")
                 {
-                    var target=circuit=="Reading" ? new Vector3(1.11f,.73f,1.13f) : new Vector3(1.159f,.78f,-1.225f);
+                    var target=circuit=="Reading" ? new Vector3(1.11f,.73f,.508f) : new Vector3(1.159f,.78f,-1.695f);
                     lamp.type=LightType.Spot;
                     lamp.transform.rotation=Quaternion.LookRotation(target-lamp.transform.position,Vector3.forward);
                     lamp.innerSpotAngle=73;
@@ -91,7 +96,7 @@ namespace Heliopause
                     {
                         "Lamp"=>r.name switch
                         {
-                            "Deck"=>"Cabin",
+                            "Deck" or "Engineering"=>"Cabin",
                             "ReadingBulb"=>"Reading",
                             "Stowage"=>"Galley",
                             "Head"=>"Washroom",
@@ -113,7 +118,19 @@ namespace Heliopause
                         };
                         glow=color*brightness;
                     }
-                    bulbs.Add((r,i,circuit,m.GetColor("_BaseColor"),glow));
+                    var tint=m.GetColor("_BaseColor");
+                    if(circuit=="Landing")
+                    {
+                        tint=r.name switch
+                        {
+                            "PortNav"=>new Color(1,.01f,.006f),
+                            "StarboardNav"=>new Color(.012f,1,.22f),
+                            "SternNav"=>Color.white,
+                            _=>new Color(1,.90f,.73f)
+                        };
+                        glow=tint*8;
+                    }
+                    bulbs.Add((r,i,circuit,tint,glow));
                 }
             }
             effects=new Material(galley);
@@ -199,22 +216,23 @@ namespace Heliopause
             // Match the physical diffusers and controls, not the offset Unity
             // light sources used to cast illumination clear of their housings.
             void Add(string circuit,Vector3 center,Vector3 size) => fixtures.Add((new Bounds(center,size),circuit));
-            Add("Reading",new(1.311f,1.66f,.84f),new(.26f,.205f,.26f));
+            Add("Reading",new(1.311f,1.66f,.218f),new(.26f,.205f,.26f));
             Add("Ventilation",new(-1.512f,1.482f,.182f),new(.06f,.247f,.893f));
             Add("Ventilation",new(1.635f,1.626f,.607f),new(.030f,.138f,.232f));
-            Add("Chart",new(1.30f,2.10f,-1.18f),new(.164f,.05f,.164f));
+            Add("Chart",new(1.30f,2.10f,-1.70f),new(.164f,.05f,.164f));
             Add("Washroom",new(-1.08f,2.23f,-3.34f),new(.19f,.05f,.19f));
             foreach(float z in new[]{-3.3f,-1.2f,.86f,2.94f})
                 Add("Cabin",new(0,2.267f,z),new(.233f,.055f,.233f));
-            foreach(float z in new[]{-1.54f,.25f,1.10f})
+            Add("Cabin",new(0,2.00f,-5.29f),new(.233f,.055f,.233f));
+            foreach(float z in new[]{-1.54f,.25f,.74f})
                 Add("Galley",new(-1.28f,1.641f,z),new(.15f,.047f,.15f));
-            foreach(float z in new[]{-1.918f,-.315f,1.389f})
+            foreach(float z in new[]{-1.918f,-.315f,.767f})
                 Add("Deck",new(-.902f,.068f,z),new(.043f,.068f,.167f));
-            foreach(float z in new[]{-.315f,1.42f})
+            foreach(float z in new[]{-.937f,.798f})
                 Add("Deck",new(.708f,.079f,z),new(.037f,.063f,.136f));
-            foreach(float z in new[]{2.069f,2.74f,3.395f})
+            foreach(float z in new[]{2.12f,2.60f})
                 foreach(int side in new[]{-1,1})
-                    Add("Deck",new(side*.858f,.089f,z),new(.038f,.069f,.166f));
+                    Add("Deck",new(side*1.39f,.089f,z),new(.038f,.069f,.166f));
             // Tap pedestal, lever, high arch and aerator.
             Add("Tap",new(-1.45f,1.032f,-1.17f),new(.093f,.251f,.096f));
             Add("Tap",new(-1.42f,1.051f,-1.094f),new(.11f,.14f,.084f));
@@ -288,8 +306,8 @@ namespace Heliopause
             }
 
             var lamp=game.weather.readingBulb.sharedMaterial;
-            Fixture("Chart housing",PrimitiveType.Cylinder,transform,new(1.30f,2.102f,-1.18f),new(.157f,.012f,.157f),steel);
-            Fixture("Chart diffuser",PrimitiveType.Cylinder,transform,new(1.30f,2.088f,-1.18f),new(.137f,.003f,.137f),lamp);
+            Fixture("Chart housing",PrimitiveType.Cylinder,transform,new(1.30f,2.102f,-1.70f),new(.157f,.012f,.157f),steel);
+            Fixture("Chart diffuser",PrimitiveType.Cylinder,transform,new(1.30f,2.088f,-1.70f),new(.137f,.003f,.137f),lamp);
             const float nozzle=1.133f, basin=.765f;
             stream=new GameObject("Fresh water");
             stream.transform.SetParent(transform,false);

@@ -49,16 +49,35 @@ namespace Heliopause
                     if(mesh && mesh.Raycast(ray,out var hit,nearest)) nearest=hit.distance;
                 if(nearest<220) return start.y-nearest-tide;
             }
+            // For pad checks and imminent impacts, prefer the streamed
+            // collision triangle over the continuous source height field.
+            if(footprint==0 && OceanWorld.TryFloor(east,north,out float floor)) return floor-tide;
             return OceanWorld.ChartHeight(east,north,footprint)-tide;
+        }
+
+        // Compare the footprint of each surviving strut with the shoreline.
+        // Dry ground is not an assertion that a pad is already carrying load.
+        public int DryPads(Expedition game)
+        {
+            double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
+            int count=0;
+            for(int i=0;i<LandingGear.Feet.Length;i++)
+            {
+                if(!game.damage.LegIntact(i)) continue;
+                var offset=game.Rotation*LandingGear.Feet[i];
+                if(Elevation(east+offset.x,north+offset.z,0)>=0) count++;
+            }
+            return count;
         }
 
         // Predict a centreline conflict at constant velocity. Slow gear-down
         // touchdowns have their own cues.
-        public float TerrainWarning(Expedition game,float seconds)
+        public float TerrainWarning(Expedition game,float seconds,out bool water)
         {
+            water=false;
             var v=game.Local.Velocity;
             float y=game.Local.Position.y;
-            if(game.Local.ContactSpeed<3 && game.GearDown && game.damage.LegsIntact>=3 ||
+            if(Mathf.Max(game.Local.ContactSpeed,-v.y)<=HullDamage.GearLimit && game.GearDown && game.damage.LegsIntact>=3 ||
                 Mathf.Min(y,y+seconds*v.y)>180) return 0;
             double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
             float depth=HullSweep.Depth(Quaternion.Inverse(game.Rotation)*Vector3.up,game);
@@ -67,8 +86,16 @@ namespace Heliopause
                 float t=seconds*i/24;
                 double x=east+v.x*t,z=north+v.z*t;
                 float height=Elevation(x,z,0);
-                if(height>=0 && y+v.y*t-depth<=height+OceanWorld.Waterline(x,z)-OpenOcean.Draft)
+                float tide=OceanWorld.Waterline(x,z);
+                if(height>=0)
+                {
+                    if(y+v.y*t-depth<=height+tide-OpenOcean.Draft) return t;
+                }
+                else if(v.y< -HullDamage.WaterLimit && y+v.y*t<=tide)
+                {
+                    water=true;
                     return t;
+                }
             }
             return 0;
         }

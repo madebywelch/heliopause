@@ -20,6 +20,7 @@ public sealed class OpenOcean : MonoBehaviour
     readonly float[] jetCarry = new float[EngineWash.OutletCount];
     Material water, horizon;
     MeshRenderer surface, band;
+    Bounds gridBounds;
     RenderTexture current, next;
     double oldEast, oldNorth;
     int oldWorld = -1;
@@ -29,6 +30,7 @@ public sealed class OpenOcean : MonoBehaviour
     void OnEnable()
     {
         surface = GetComponent<MeshRenderer>();
+        gridBounds = GetComponent<MeshFilter>().sharedMesh.bounds;
         water = surface.sharedMaterial;
         // Skybox water is rendered after opaque objects. Blend the outer
         // band over it while keeping the near sea in the opaque capture.
@@ -78,15 +80,21 @@ public sealed class OpenOcean : MonoBehaviour
     }
 
     public void Simulate(double east, double north, float height, Quaternion attitude,
-        Vector3 velocity, EngineWash exhaust, Squall air, float dt)
+        Vector3 velocity, EngineWash exhaust, Squall air, float dt, Vector3 observer = default)
     {
         state.Sample(east,north,air,Time.timeAsDouble);
         state.Upload();
         Shader.SetGlobalVector("_SeaGrid",new Vector4(1f/Width,Width/Resolution,1f/Resolution,height+Draft));
         var inverse = Quaternion.Inverse(attitude);
         transform.SetPositionAndRotation(inverse * (Vector3.down * (Draft + height)),inverse);
-        surface.enabled = height < 134;
-        band.enabled = height < 200;
+        // Breakers shifts the mesh under the walking camera, but its wave
+        // phases, wake texture and spray all stay in the ship's local frame.
+        var bounds = gridBounds;
+        bounds.center += new Vector3(observer.x,0,observer.z);
+        if (surface.localBounds.center != bounds.center)
+            surface.localBounds = band.localBounds = bounds;
+        surface.enabled = height + observer.y < 134;
+        band.enabled = height + observer.y < 200;
         if (dt <= 0) return;
         dt = Mathf.Min(dt,.1f);
         float clearance = height - state.Mean;

@@ -3,8 +3,8 @@
 
 #include "../Shaders/MarineSky.hlsl"
 float4 _Gust;
-float4 _JetMouth[6]; // ship-space origin, thrust after atmospheric attenuation
-float4 _JetDirection[6];
+float4 _JetMouth[8]; // ship-space origin, thrust after atmospheric attenuation
+float4 _JetDirection[8];
 
 float WindStrength()
 {
@@ -19,7 +19,7 @@ float WakePressure(float3 p, out float across)
     if (dot(p,p) > 729) return 0;
     float total = 0;
     [unroll]
-    for (int j = 0; j < 6; ++j)
+    for (int j = 0; j < 8; ++j)
     {
         float3 offset = p - _JetMouth[j].xyz;
         float3 axis = _JetDirection[j].xyz;

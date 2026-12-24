@@ -15,6 +15,7 @@ Shader "Heliopause/Rain"
             #include "../Shore/ShipVolume.hlsl"
             #include "../Shore/WaterContact.hlsl"
             float _Runoff;
+            float3 _BayMin, _BayMax;
             struct Varyings { float4 position : SV_POSITION; float2 uv : TEXCOORD0; float3 world : TEXCOORD1; half alpha : COLOR; float2 clearance : TEXCOORD2; };
             Varyings Vert(float3 p:POSITION,float2 uv:TEXCOORD0,half4 tint:COLOR)
             {
@@ -47,6 +48,10 @@ Shader "Heliopause/Rain"
                 float range = distance(p,_WorldSpaceCameraPos);
                 if (_Runoff > .5)
                 {
+                    // The trailing end of a stretched bead can reach past
+                    // its collision point. Trim it to the engineering liner.
+                    float3 clear = max(_BayMin-p,p-_BayMax);
+                    clip(max(clear.x,max(clear.y,clear.z)));
                     // Thin specular rim over the darker core of a moving bead.
                     float rim = smoothstep(.04,.38,f.y)*(1-smoothstep(.38,.84,f.y));
                     float glint = pow(saturate(1-i.uv.x),5);

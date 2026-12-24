@@ -242,6 +242,44 @@ namespace Heliopause
             double separation=Unity.Mathematics.math.distance(independent.BarycentricPosition,inclined.BarycentricPosition);
             Check(separation<5 && (independent.LocalVelocity-inclined.LocalVelocity).magnitude<.002f,
                 $"inclined orbital handoff stays within {separation:F2} m after a revolution");
+            int origin=OceanWorld.World;
+            try
+            {
+                foreach(int world in new[]{0,1})
+                {
+                    OceanWorld.World=world;
+                    var route=new Orbit(0,0,world);
+                    var coast=new Orbit(0,0,world);
+                    const float dt=1f/30;
+                    for(int i=0;i<600;i++)
+                    {
+                        ProximityFlight.Fly(route,Quaternion.identity,Vector3.zero,.2f,false,dt);
+                        ProximityFlight.Fly(coast,Quaternion.identity,Vector3.zero,0,false,dt);
+                    }
+                    Check((route.LocalVelocity-coast.LocalVelocity).magnitude<.001f && Math.Abs(route.Altitude-coast.Altitude)<.01,
+                        $"world {world} neutral throttle and ignition cutoff coast identically");
+                    route=new Orbit(0,0,world);
+                    double altitude=route.Altitude,peak=0;
+                    int ticks=0;
+                    while(route.Angle>=0 && ticks<330*30)
+                    {
+                        ProximityFlight.Fly(route,Quaternion.identity,Vector3.forward,1,false,dt);
+                        peak=Math.Max(peak,Math.Abs(route.Altitude-altitude));
+                        ticks++;
+                    }
+                    Check(route.Angle< -3.13 && peak<1000 && route.Speed>ProximityFlight.TraverseSpeed*.95,
+                        $"world {world} half circuit in {ticks*dt:F1}s at {route.Speed:F0} m/s, altitude drift {peak:F1} m");
+                    for(int i=0;i<1800 && route.Speed>1;i++)
+                    {
+                        ProximityFlight.Fly(route,Quaternion.identity,Vector3.zero,.2f,true,dt);
+                        peak=Math.Max(peak,Math.Abs(route.Altitude-altitude));
+                    }
+                    Check(route.Speed<=1 && peak<1000,$"world {world} H brakes traversal to {route.Speed:F2} m/s with {peak:F1} m drift");
+                    for(int i=0;i<15;i++) ProximityFlight.Fly(route,Quaternion.Euler(30,0,0),Vector3.forward,1,false,dt);
+                    Check(route.LocalVelocity.y< -1,$"world {world} pitch down leaves level traversal");
+                }
+            }
+            finally { OceanWorld.World=origin; }
             Check(BinarySystem.Time==time,"forecast trajectories do not advance the simulation clock");
         }
 
@@ -324,6 +362,31 @@ namespace Heliopause
                 $"jet pressure {pressure:F2}, GPU sea depression {height:F2} m, {spray} jet spray particles during liftoff");
         }
 
+        static IEnumerator AimPointer(Expedition e,Mouse mouse,Vector2 point)
+        {
+            var bounds=e.eyes.pixelRect;
+            for(int frame=0;frame<12;frame++)
+            {
+                var remaining=point-e.pointer.Cursor;
+                float pixels=remaining.magnitude;
+                if(pixels<=1) break;
+                // Invert this frame's monotone acceleration curve. Read the
+                // actual cursor again because the next frame can take longer.
+                float low=0,high=pixels;
+                for(int i=0;i<16;i++)
+                {
+                    float raw=(low+high)*.5f;
+                    float speed=raw/Mathf.Max(Time.unscaledDeltaTime,.001f);
+                    if(raw*HelmPointer.Gain(speed,bounds.width,bounds.height)>pixels) high=raw;
+                    else low=raw;
+                }
+                InputSystem.QueueStateEvent(mouse,new MouseState{delta=remaining.normalized*high});
+                InputSystem.Update();
+                yield return null;
+            }
+            Check(Vector2.Distance(e.pointer.Cursor,point)<=2,$"pointer reaches {point} at {e.pointer.Cursor}");
+        }
+
         static IEnumerator ClickWarp(Expedition e,bool blocked=false)
         {
             // Put a visible world in the windscreen but outside the manual
@@ -332,13 +395,12 @@ namespace Heliopause
             Press(Key.LeftAlt);
             yield return null;
             var camera=e.eyes;
-            var cursor=camera.pixelRect.center;
             IEnumerator Click(Vector2 point)
             {
-                var state=new MouseState{delta=point-cursor}.WithButton(MouseButton.Left);
+                yield return AimPointer(e,mouse,point);
+                var state=new MouseState().WithButton(MouseButton.Left);
                 InputSystem.QueueStateEvent(mouse,state);
                 InputSystem.Update();
-                cursor=point;
                 yield return null;
                 InputSystem.QueueStateEvent(mouse,new MouseState());
                 InputSystem.Update();
@@ -374,6 +436,58 @@ namespace Heliopause
             Check(vertices.Length>100 && Array.TrueForAll(vertices,p=>Mathf.Abs(p.x)<.26f &&
                 Mathf.Abs(p.y)<.16f && Mathf.Abs(p.z)<.001f),
                 $"navigation stays lit and all {vertices.Length} vertices stay on the display during {phase}");
+        }
+
+        static bool StreamedFloor(Vector3 point)
+        {
+            foreach(var hit in Physics.RaycastAll(point+5*Vector3.up,Vector3.down,10))
+            {
+                if(hit.collider is not MeshCollider tile || tile.name!="Ocean island" ||
+                    Mathf.Abs(hit.point.y-point.y)>.015f) continue;
+                var surface=tile.GetComponent<MeshRenderer>();
+                if(surface && surface.enabled && surface.sharedMaterial && surface.sharedMaterial.shader.isSupported &&
+                    tile.sharedMesh==tile.GetComponent<MeshFilter>().sharedMesh) return true;
+            }
+            return false;
+        }
+
+        static void CheckGroundObserver(Expedition e)
+        {
+            int origin=OceanWorld.World;
+            var motor=e.GetComponent<CharacterController>();
+            e.StopTurn(Quaternion.identity);
+            Station(e,Expedition.Station.Walking);
+            motor.enabled=false;
+            void Walk(int world,int east,int north,params int[] samples)
+            {
+                OceanWorld.World=world;
+                Check(OceanWorld.TryLand(east,north,out float deck,out _),$"{e.Route.Origin} land at ({east}, {north})");
+                e.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,deck,Vector3.zero);
+                foreach(int x in samples)
+                {
+                    OceanWorld.TryLand(east+x,north,out float current,out _);
+                    float y=current-deck-1.096f;
+                    e.transform.position=x>0 ? new Vector3(x,y,0) : Vector3.zero;
+                    for(int frame=0;frame<(x==0?25:7);frame++) e.weather.Simulate(e,1f/60);
+                    Physics.SyncTransforms();
+                    Check(Mathf.Abs(e.weather.GroundObserver.x-x)<.2f &&
+                        OceanWorld.TryFloor(east+x,north,out float floor) && Mathf.Abs(floor-y-deck)<.002f &&
+                        OceanWorld.TryFloor(east,north,out float parked) && Mathf.Abs(parked-deck+1.096f)<.002f &&
+                        StreamedFloor(new(x,y,0)) && StreamedFloor(new(0,-1.096f,0)),
+                        $"{e.Route.Origin} ground and collision under observer at {x} m and parked hull");
+                }
+            }
+            try
+            {
+                foreach(int world in new[]{0,1}) Walk(world,0,5248,0,560,0);
+                // Cross a recycled collider slot at 486 m, then double back.
+                Walk(1,-4032,-122816,0,6,130,252,302,330,428,486,525,392,130,18,330,525);
+            }
+            finally
+            {
+                OceanWorld.World=origin;
+                Station(e,Expedition.Station.Helm);
+            }
         }
 
         // Offscreen readback catches blown-out cloud layers and the magenta
@@ -465,6 +579,8 @@ namespace Heliopause
                     if(hit.collider.name is "Tide pools" or "Ocean island")
                         gap=Mathf.Min(gap,hit.distance-1);
                 Check(Mathf.Abs(gap)<.01f,$"{e.Route.Origin} {shoe.name} signed ground gap {gap*1000:F2} mm");
+                if(e.Exterior && !e.weather.landscape.gameObject.activeInHierarchy)
+                    Check(StreamedFloor(sole),$"external camera keeps rendered ground beneath {shoe.name}");
             }
         }
 
@@ -502,11 +618,7 @@ namespace Heliopause
         {
             var damage=e.damage;
             var gear=damage.skin.GetComponent<LandingGear>();
-            var dish=damage.skin.transform.Find("Dish");
-            damage.Contact(new Vector3(0,3.54f,-2.73f),Vector3.down,11,1);
-            Check(!damage.DishIntact && damage.LegsIntact==4 && dish && !dish.gameObject.activeSelf,"dish detached independently");
-            damage.Service();
-            Check(damage.DishIntact && dish.gameObject.activeSelf,"dish restored");
+            Check(!damage.skin.transform.Find("Dish"),"no retired dish remains on the hull");
             damage.Touchdown(8.1f,Vector3.up,true,false);
             damage.Touchdown(8.1f,Vector3.up,true,false);
             Check(damage.LegsIntact==2,"successive hard landings load different intact legs");
@@ -520,7 +632,7 @@ namespace Heliopause
                 var corner=LandingGear.Feet[i];
                 damage.Contact(corner,Vector3.up,11,i+2);
                 var pieces=gear.Parts(i);
-                Check(!damage.LegIntact(i) && damage.LegsIntact==3 && damage.DishIntact &&
+                Check(!damage.LegIntact(i) && damage.LegsIntact==3 &&
                     Array.TrueForAll(pieces,t=>!t.gameObject.activeSelf),$"leg {i} detached independently");
                 yield return new WaitForSeconds(4);
                 corner.y=0;
@@ -575,8 +687,8 @@ namespace Heliopause
             for(int t=0;t<12;t++) damage.AirLoad(1,wind,.05f);
             Check(damage.LegsIntact==3 && !damage.LegIntact(1),"windward forward strut fails first under sustained pressure");
             for(int t=0;t<70;t++) damage.AirLoad(1,wind,.05f);
-            Check(damage.LegsIntact==0 && damage.CanSeal && damage.DishIntact && damage.Integrity==100,
-                "sustained aerodynamic load strips exposed gear independently of hull and antenna");
+            Check(damage.LegsIntact==0 && damage.CanSeal && damage.Integrity==100,
+                "sustained aerodynamic load strips exposed gear independently of the hull");
         }
 
         static IEnumerator CheckFlora(Expedition e)
@@ -591,10 +703,18 @@ namespace Heliopause
                 new Vector2(t.transform.position.x,t.transform.position.z).sqrMagnitude>=100),
                 $"{trunks.Length} solid trunks outside the landing area");
             int fallen=plants.Felled;
+            var sites=Shader.GetGlobalTexture("_TreeSites") as Texture2D;
+            Check(sites && sites.format==TextureFormat.R8 && sites.isReadable,"orbital canopy publishes individual tree sites");
+            var prior=sites.GetPixelData<byte>(0).ToArray();
             trunks[0].Strike(Vector3.right,1);
             Check(plants.Felled==fallen,"gentle contact leaves a tree rooted");
             trunks[0].Strike(Vector3.right,9);
             Check(plants.Felled==fallen+1,"heavy contact fells the struck tree");
+            plants.Refresh(true);
+            int removed=0;
+            var current=sites.GetPixelData<byte>(0);
+            for(int i=0;i<prior.Length;i++) if(prior[i]>=2 && current[i]==1) removed++;
+            Check(removed==1,$"felling one trunk removes {removed} matching tree from distant canopy");
             Check(trunks.Length>1,"second live trunk for landing load");
             var stem=trunks[1];
             stem.Strike(stem.transform.parent.up,.10f);
@@ -608,6 +728,44 @@ namespace Heliopause
                 yield return null;
             } while(Time.timeAsDouble-begin<.75);
             Check(plants.Felled==fallen+2,"trunk buckles under sustained vertical landing load");
+        }
+
+        static IEnumerator CheckFrameRate(Expedition e)
+        {
+            var dial=e.GetComponent<Instruments>();
+            Check(dial && dial.ShowFps,"FPS is visible on startup");
+            yield return Tap(Key.P);
+            var prior=dial.SampleTime;
+            var limit=Time.realtimeSinceStartupAsDouble+3;
+            while(dial.SampleTime==prior && Time.realtimeSinceStartupAsDouble<limit) yield return null;
+            int frame=Time.frameCount;
+            double start=dial.SampleTime;
+            float scale=Time.timeScale;
+            Time.timeScale=.3f;
+            limit=Time.realtimeSinceStartupAsDouble+3;
+            while(dial.SampleTime==start && Time.realtimeSinceStartupAsDouble<limit) yield return null;
+            Time.timeScale=scale;
+            double rate=(Time.frameCount-frame)/(dial.SampleTime-start);
+            Check(!dial.ShowFps && start>prior && rate>0 && Math.Abs(rate-dial.FramesPerSecond)<rate*.05,
+                $"hidden counter tracks wall time at 0.3 speed, actual {rate:F1}, shown {dial.FramesPerSecond:F1} FPS");
+            yield return Tap(Key.P);
+            Check(dial.ShowFps,"P restores frame rate display");
+        }
+
+        static IEnumerator RoundSeat(Expedition e)
+        {
+            float side=Mathf.Sign(e.transform.position.x);
+            Press(Key.W);
+            float limit=Time.time+1.2f;
+            while(e.transform.position.z>1.42f && Time.time<limit) yield return null;
+            Press(side>0?Key.D:Key.A);
+            limit=Time.time+1.2f;
+            while(side*e.transform.position.x>.05f && Time.time<limit) yield return null;
+            Press();
+            yield return null;
+            Vector3 p=e.transform.position;
+            Check(Mathf.Abs(p.x)<.19f && p.z<1.45f && e.Feet.Grounded && !e.Outside,
+                $"walk around helm into central aisle at {p}");
         }
 
         static IEnumerator Test(Expedition e)
@@ -640,8 +798,26 @@ namespace Heliopause
             Check(prefs.look==.65f && prefs.inverted && prefs.volume==0 && prefs.music==1 &&
                 FlightSettings.Parse("{\"music\":-1}").music==0,"settings restore clamps look, master and music levels independently");
             e.Settings=new FlightSettings();
+            yield return CheckFrameRate(e);
             Check(e.Settings.look>.23f && e.Settings.steer,"trackpad sensitivity and mouse steering defaults");
             var cabin=e.systems;
+            var lamps=cabin.GetComponentsInChildren<Light>(true);
+            foreach(string circuit in new[]{"Landing","Porch"})
+            {
+                bool landing=circuit=="Landing";
+                var bank=Array.FindAll(lamps,l=>landing?l.name is "Landing light" or "Ground flood":l.name is "Porch" or "Step lights");
+                bool restore=cabin.IsOn(circuit);
+                if(restore) cabin.Toggle(circuit);
+                float off=cabin.LoadKW;
+                Check(Array.TrueForAll(bank,l=>!l.enabled),$"{circuit} circuit switches off all fixtures");
+                cabin.Toggle(circuit);
+                Check(Array.TrueForAll(bank,l=>l.isActiveAndEnabled && (!landing || l.intensity>6)) &&
+                    (landing?Array.FindAll(bank,l=>l.name=="Landing light").Length==2 &&
+                        Array.FindAll(bank,l=>l.name=="Ground flood").Length==2:bank.Length>=2) &&
+                    Mathf.Abs(cabin.LoadKW-off-(landing?.56f:.04f))<.0001f,
+                    $"{circuit} circuit powers {bank.Length} exterior lights drawing {cabin.LoadKW-off:F2} kW");
+                if(!restore) cabin.Toggle(circuit);
+            }
             var audio=e.sounds;
             var voices=audio.GetComponents<AudioSource>();
             bool Routed(AudioClip clip,bool loop=false) =>
@@ -844,18 +1020,22 @@ namespace Heliopause
                 Catches(new(0,1.5f,9),new(0,1.11f,0),"WindowFront"),"roof, glazing and shut hatch catch rain on visible meshes");
             static bool CabinDry(ParticleSystem shower)
             {
+                var bay=new Bounds(new(0,1.03f,-5.28f),new(2.52f,2.06f,1.64f));
                 var drops=new ParticleSystem.Particle[shower.main.maxParticles];
                 int count=shower.GetParticles(drops);
                 for(int i=0;i<count;i++)
                 {
                     // Unity keeps expired collision particles until its next step.
+                    if(drops[i].remainingLifetime<=0) continue;
                     var p=drops[i].position;
-                    if(drops[i].remainingLifetime>0 && Mathf.Abs(p.x)<1.52f && Mathf.Abs(p.z)<3.95f &&
+                    if(bay.Contains(p) || Mathf.Abs(p.x)<1.52f && Mathf.Abs(p.z)<3.95f &&
                         p.y>.05f && p.y<2.17f) return false;
                 }
                 return count>0;
             }
             Check(CabinDry(e.weather.shower),"live rain stays outside the cabin");
+            var runoff=GameObject.Find("Spray and runoff").GetComponent<ParticleSystem>();
+            Check(CabinDry(runoff),"spray and runoff stay outside cabin and engineering bay");
             int priorHits=rain.Impacts;
             e.weather.shower.gameObject.SetActive(false);
             yield return new WaitForSeconds(.25f);
@@ -925,14 +1105,14 @@ namespace Heliopause
                 yield return new WaitForSeconds(.7f);
                 Check(Quaternion.Angle(rest,locker.transform.rotation)<.1f,door+" returns flush");
             }
-            yield return Hinge("SternLocker11",new(.13f,.035f,-2.84f));
+            yield return Hinge("SternLocker21",new(1.0f,.024f,-3.1f));
             yield return Hinge("LinenLocker1",new(-.15f,.035f,1.048f));
             Check(!cabin.IsOn("Flush") && cabin.FlushProgress==0,"flush cycle ended");
 
             var drawer=e.joinery.transform.Find("BunkDrawer1").GetComponent<BoxCollider>();
             float shut=drawer.bounds.min.x;
             Vector3 Pull()=>new(drawer.bounds.min.x+.018f,drawer.bounds.center.y,drawer.bounds.center.z);
-            var bunk=new Vector3(-.24f,.035f,.54f);
+            var bunk=new Vector3(-.24f,.035f,-.082f);
             yield return LookFrom(bunk,Pull());
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.6f);
@@ -941,7 +1121,7 @@ namespace Heliopause
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.6f);
             Check(Mathf.Abs(drawer.bounds.min.x-shut)<.001f,"berth drawer closes on its runners");
-            yield return LookFrom(new(.28f,.036f,0),new(1.5f,1.62f,0));
+            yield return LookFrom(new(.28f,.036f,-.622f),new(1.5f,1.62f,-.622f));
             Press(Key.LeftCtrl);
             yield return new WaitForSeconds(.35f);
             Press(Key.LeftCtrl,Key.W,Key.Space);
@@ -958,14 +1138,16 @@ namespace Heliopause
                 "stepping down from the mattress restores standing clearance");
             foreach(var key in new[]{Key.E,Key.F})
             {
-                yield return LookFrom(new(0,.035f,0),new(.99f,.64f,0));
+                yield return LookFrom(new(0,.035f,-.622f),new(.99f,.64f,-.622f));
                 yield return Tap(Key.E);
                 Check(e.Seat==Expedition.Station.Berth && e.Bunk.Moving,"aiming at mattress starts lying down");
                 Check(Routed(audio.bunk),"moving onto the berth triggers the fabric cue");
                 yield return new WaitForSeconds(.85f);
                 var pillow=e.eyes.transform.position;
                 var facing=e.eyes.transform.forward;
-                Check(!e.Bunk.Moving && pillow.x>.8f && pillow.y>.8f && pillow.y<1.35f && pillow.z>.7f &&
+                var pillowOffset=pillow-GameObject.Find("Berth pillow").transform.position;
+                Check(!e.Bunk.Moving && Mathf.Abs(pillowOffset.x)<.3f && pillowOffset.y is >.2f and <.6f &&
+                    pillowOffset.z is >-.4f and <.1f &&
                     facing.z<0 && facing.x>0,$"resting eye at {pillow} looks out from the berth along {facing}");
                 yield return Tap(key);
                 yield return new WaitForSeconds(.85f);
@@ -986,12 +1168,17 @@ namespace Heliopause
             Check(!cabin.IsOn("Ventilation"),"flush reading nook grille controls ventilation");
             yield return Tap(Key.E);
             Check(cabin.IsOn("Ventilation"),"ventilation resumes at the grille");
+            yield return LookFrom(new(0,.035f,.218f),new(1.311f,1.66f,.218f));
+            yield return Tap(Key.E);
+            Check(!cabin.IsOn("Reading") && !e.weather.readingLight.enabled,"aimed reading lamp switches off");
+            yield return Tap(Key.E);
+            Check(cabin.IsOn("Reading") && e.weather.readingLight.enabled,"reading lamp switch restores light");
 
-            var chart=new Vector3(0,.035f,-1.24f);
+            var chart=new Vector3(0,.035f,-1.71f);
             yield return LookFrom(chart,new(0,1.6f,.6f));
             yield return Tap(Key.E);
             Check(e.Seat==Expedition.Station.Walking && e.Prompt=="","proximity to chart table does not seat player");
-            yield return LookFrom(chart,new(1.18f,.74f,-1.24f));
+            yield return LookFrom(chart,new(1.18f,.74f,-1.71f));
             yield return Tap(Key.E);
             Check(e.Seat==Expedition.Station.Window,"looking at desk seats player");
             yield return Tap(Key.E);
@@ -1004,6 +1191,52 @@ namespace Heliopause
             yield return Tap(Key.E);
             Check(e.Seat==Expedition.Station.Helm,"looking at the pilot chair engages helm");
             Check(Routed(audio.chair),"pilot chair routes the seat cue");
+            yield return Tap(Key.I);
+            yield return new WaitForSeconds(1.8f);
+            e.SetThrottle(.25f);
+            foreach(var side in new[]{Key.A,Key.D})
+            {
+                Press(side,Key.F);
+                yield return null;
+                Press();
+                yield return new WaitForSeconds(.55f);
+                var exit=e.transform.position;
+                Check(e.Seat==Expedition.Station.Walking && exit.x*(side==Key.A?-1:1)>.7f &&
+                    exit.z>1.9f && !e.ChangingSeat,$"{side} and F step out beside the chair at {exit}");
+                yield return RoundSeat(e);
+                if(side==Key.A)
+                {
+                    Station(e,Expedition.Station.Helm);
+                    yield return null;
+                }
+            }
+            Press(Key.W);
+            float aftLimit=Time.time+5;
+            while(e.transform.position.z> -5 && Time.time<aftLimit) yield return null;
+            Press();
+            yield return null;
+            Check(!e.Outside && e.transform.position.z<=-5 && e.Feet.Grounded && e.EngineOn && e.Throttle>.2f,
+                $"walk from helm into pressurized engineering bay at {e.transform.position}");
+            var display=e.weather.transform.Find("Engineering diagnostics");
+            Check(display && display.GetComponent<MeshRenderer>().enabled &&
+                display.GetComponent<MeshFilter>().sharedMesh.vertexCount>100,"engineering display renders instruments");
+            var bay=new Vector3(0,.036f,-5.03f);
+            yield return LookFrom(bay,new(.365f,1.225f,-5.76f));
+            yield return Tap(Key.E);
+            yield return new WaitForSeconds(.35f);
+            Check(e.Bay.Isolated && !e.EngineOn && e.Throttle==0 && cabin.IsOn("Instruments"),
+                "drive isolation cuts live propulsion and leaves instruments powered");
+            Station(e,Expedition.Station.Helm);
+            yield return Tap(Key.I);
+            Check(!e.EngineOn && e.Bay.Isolated,"open isolator prevents remote startup");
+            Station(e,Expedition.Station.Walking);
+            yield return new WaitForSeconds(.55f);
+            yield return LookFrom(bay,new(.365f,1.06f,-5.76f));
+            yield return Tap(Key.E);
+            yield return new WaitForSeconds(.35f);
+            Check(!e.Bay.Isolated && !e.EngineOn,"resetting drive isolation leaves ignition off");
+            Station(e,Expedition.Station.Helm);
+            yield return null;
             InputSystem.RemoveDevice(gaze);
             FlightChecks.ValidateHelm(e);
             Debug.Log("PASS controls");
@@ -1043,7 +1276,11 @@ namespace Heliopause
             var screen=e.avionics.transform.Find("MFD 2");
             var screenPoint=(Vector2)e.eyes.WorldToScreenPoint(screen.TransformPoint(-.115f,.010f,0));
             var priorCabin=e.systems.IsOn("Cabin");
-            InputSystem.QueueStateEvent(mouse,new MouseState {delta=screenPoint-e.eyes.pixelRect.center}.WithButton(MouseButton.Left));
+            Check(HelmPointer.Gain(60,3840,2160)==1 &&
+                HelmPointer.Gain(1000,3840,2160)>=1.95f*HelmPointer.Gain(1000,1920,1080),
+                "fast pointer travel scales with resolution while fine movement stays precise");
+            yield return AimPointer(e,mouse,screenPoint);
+            InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
             InputSystem.Update();
             yield return null;
             Check(e.systems.IsOn("Cabin")!=priorCabin && Quaternion.Angle(aim,e.eyes.transform.rotation)<.01f,"free pointer operates habitat without rotating the camera");
@@ -1136,13 +1373,19 @@ namespace Heliopause
             yield return new WaitForSeconds(.75f);
             Check(!e.Holding && e.Local.HoldJets==Vector3.zero && e.PilotSpeed>.02f,
                 $"releasing H restores wind drift at {e.PilotSpeed:F2} m/s");
-            Check(e.weather.exhaust.VectorAngle>82,"rear drives vector down to support hover");
+            var exhaust=e.weather.exhaust;
+            Check(EngineWash.OutletCount==8 && exhaust.LiftDrive>.12f && exhaust.MainDrive<.1f,
+                $"neutral hover uses belly jets at {exhaust.LiftDrive:P0} with fixed main engines at {exhaust.MainDrive:P0}");
             yield return Tap(Key.H);
             yield return new WaitForSeconds(1.2f);
+            // Observe touchdown at normal speed. Accelerated cruise can
+            // advance through the deployment before the next sample.
+            Check(e.Hovering && e.steps.Stowed,"ramp remains stowed on approach");
             Press(Key.C);
-            yield return Cruise("manual descent to launch pad",()=>!e.Hovering,20);
+            float landBy=Time.time+20;
+            while(e.Hovering && !e.Lost && Time.time<landBy) yield return null;
             Press();
-            Check(!e.Afloat && e.GearDown && e.damage.Integrity==100 && e.damage.LegsIntact==4,
+            Check(!e.Hovering && !e.Lost && !e.Afloat && e.GearDown && e.damage.Integrity==100 && e.damage.LegsIntact==4,
                 $"landed on the pad with gear intact at {e.Local.Position}");
             yield return new WaitForSeconds(.5f);
             Check(e.steps.Deployment>0 && e.steps.Deployment<1 && !e.steps.Ready && e.seal.enabled && !e.DoorOpen,
@@ -1268,17 +1511,23 @@ namespace Heliopause
             yield return new WaitForSeconds(.45f);
             Press();
             Check(Mathf.DeltaAngle(yaw,e.Attitude.x)>0,"right arrow yaws right");
-            float level=e.Bank;
-            Press(Key.E);
-            yield return new WaitForSeconds(.10f);
-            Check(e.RollTorque<0 && e.weather.exhaust.PortDrive>e.weather.exhaust.StarboardDrive,"roll fires port bank");
-            yield return new WaitForSeconds(.08f);
-            Press();
-            Check(e.Seat==Expedition.Station.Helm && Mathf.Abs(Mathf.DeltaAngle(level,e.Bank))>.05f,"E maneuvers without leaving helm");
-            Press(Key.Q);
-            yield return new WaitForSeconds(.18f);
-            Press();
-            yield return new WaitForSeconds(.45f);
+            foreach(var key in new[]{Key.E,Key.Q})
+            {
+                float level=e.Bank;
+                float sign=key==Key.E?-1:1;
+                float Firing() => sign*(exhaust.StarboardDrive-exhaust.PortDrive);
+                Press(key);
+                yield return new WaitForSeconds(.10f);
+                Check(sign*e.RollTorque>0 && Firing()>0,$"{key} fires the correct roll bank");
+                yield return new WaitForSeconds(1.55f);
+                float roll=sign*Mathf.DeltaAngle(level,e.Bank);
+                Check(e.Seat==Expedition.Station.Helm && Firing()>0 && roll>25,
+                    $"held {key} rolls {roll:F1} degrees with sustained thrust");
+                Press();
+                yield return new WaitForSeconds(.12f);
+                Check(Firing()<0 && sign*e.RollTorque<0,$"releasing {key} fires the opposite bank to arrest the roll");
+                yield return new WaitForSeconds(.95f);
+            }
 
             var damage=e.damage;
             var skin=damage.skin.transform.Find("Hull").GetComponent<MeshFilter>();
@@ -1286,7 +1535,7 @@ namespace Heliopause
             float pressure=damage.Pressure;
             damage.Contact(Vector3.zero,Vector3.up,float.NaN,1);
             damage.Contact(Vector3.zero,Vector3.up,1.9f,2);
-            Check(damage.DishIntact && damage.LegsIntact==4 && damage.CanSeal && skin.sharedMesh==original,"invalid and low speed contacts ignored");
+            Check(damage.LegsIntact==4 && damage.CanSeal && skin.sharedMesh==original,"invalid and low speed contacts ignored");
             damage.Contact(new Vector3(0,.74f,6.8f),Vector3.back,11,0);
             Check(!damage.CanSeal && damage.Integrity<100 && skin.sharedMesh!=original,"windscreen impact dents hull and fails seal");
             Check(damage.GlassOpen,"windshield has a real opening");
@@ -1304,12 +1553,19 @@ namespace Heliopause
             yield return Tap(Key.J);
             Check(e.Route.Assisting && !e.Route.Aligned && !e.Route.Active,"J acquires a target off the nose");
             yield return Cruise("J aligns and begins warp",()=>e.Route.Active,12);
-            yield return new WaitForSeconds(.7f);
+            yield return new WaitForSeconds(2.5f);
+            var tunnel=e.weather.GetComponent<WarpField>();
+            Check(tunnel && tunnel.Intensity>.25f && Mathf.Abs(tunnel.Axis.magnitude-1)<.01f,
+                "powered warp produces a directional field");
             float outbound=e.Route.Progress;
+            var axis=tunnel.Axis;
             yield return Tap(Key.J);
-            Check(e.Route.Returning && e.Route.Progress<outbound,"turnaround reverses course in transit");
-            yield return new WaitForSeconds(1.2f);
-            Check(!e.Route.Active && OceanWorld.World==0 && orbitBefore==e.Path,"reversing recovers the same trajectory");
+            yield return new WaitForSeconds(.85f);
+            Check(e.Route.Returning && e.Route.Progress<outbound && Vector3.Dot(axis,tunnel.Axis)<-.95f,
+                "turnaround reverses travel and the visible field in transit");
+            yield return Cruise("return after automatic reversal",()=>!e.Route.Active,8);
+            Check(tunnel.Intensity<.01f && OceanWorld.World==0 && orbitBefore==e.Path,
+                "reversing recovers the same trajectory and clears the warp field");
 
             e.StopTurn(Quaternion.LookRotation(e.Route.Target));
             yield return null;
@@ -1410,7 +1666,10 @@ namespace Heliopause
             Check(!e.Afloat && e.GearDown && e.damage.CanSeal && e.damage.LegsIntact==4 &&
                 !e.weather.landscape.gameObject.activeInHierarchy && e.Altitude>0,
                 $"Ochre landing on streamed terrain without Vesper scenery at {e.Local.Position}");
+            yield return Tap(Key.V);
+            Check(e.Exterior,"V observes the parked vessel on Ochre");
             yield return CheckLandingFeet(e);
+            yield return Tap(Key.V);
             CheckSeaFloor(e);
             e.SetThrottle(.2f);
             Press(Key.Space);
@@ -1449,6 +1708,8 @@ namespace Heliopause
             Check(e.Seat==Expedition.Station.Walking && e.ChangingSeat,"F starts standing animation");
             yield return new WaitForSeconds(.45f);
             Check(!e.ChangingSeat && e.suit.gameObject.activeSelf,"stand completes and walking body returns");
+            Check(e.transform.position.x>.7f,"F alone takes the starboard exit");
+            yield return RoundSeat(e);
             Press(Key.W);
             yield return new WaitForSeconds(1.55f);
             Press();
@@ -1520,7 +1781,7 @@ namespace Heliopause
             var original = skin.sharedMesh;
             Check(e.damage.Integrity == 100 && e.Hovering, "undamaged hull before impact");
             yield return new WaitForSeconds(.25f);
-            Check(e.Local.Velocity.z>1,"full throttle accelerates without W");
+            Check(e.Local.Velocity.z>1 && e.weather.exhaust.MainDrive>.1f,"full throttle powers fixed rear engines and accelerates without W");
             yield return Tap(Key.F);
             float moving=e.Local.Velocity.z;
             yield return new WaitForSeconds(.48f);
@@ -1559,6 +1820,7 @@ namespace Heliopause
             for(int i=0;i<30;i++) e.Local.Tick(e,Vector3.zero,.001f,e.Rotation);
             Check(e.Local.Position.y<144997.9f,"high-altitude sub-centimetre steps accumulate");
 
+            CheckGroundObserver(e);
             CheckCloudLayers(e);
             e.weather.Simulate(e,1f/60);
             // Inject a narrow, invisible rock beside the aft drive bank in an isolated pose.
@@ -1620,6 +1882,8 @@ namespace Heliopause
             Check(Mathf.Abs(swept.Floor(e,0,up)-baseHeight)<.001f,"departure releases the log contact");
             Check(Mathf.Abs(HullSweep.GroundOffset(Vector3.up,true))<.001f &&
                 HullSweep.GroundOffset(Vector3.right,true)>2.25f,"ground contact follows deployed feet and wide shoulders");
+            float dorsal=HullSweep.GroundOffset(Vector3.down,false)-LandingGear.Feet[0].y;
+            Check(dorsal is >=3.24f and <3.28f,$"inverted collision reaches dorsal heat exchanger at {dorsal:F3} m");
 
             // Ballistic impact from 18 m, well clear of the landing shelf.
             e.StopTurn(Quaternion.identity);
@@ -1633,11 +1897,11 @@ namespace Heliopause
             }
             Check(depth< -1 && !e.Lost && e.damage.Integrity<100,$"hard ocean entry immerses hull {depth:F2} m");
             Check(e.Afloat && Mathf.Abs(e.Local.Position.y-e.Local.WaveHeight)<.25f,"buoyancy recovers to the moving waterline");
-            Check(e.damage.CanSeal && !e.damage.GlassOpen && e.damage.DishIntact && e.damage.LegsIntact==4,
+            Check(e.damage.CanSeal && !e.damage.GlassOpen && e.damage.LegsIntact==4,
                 "splashdown preserves pressure and attachments");
             e.damage.Service();
             e.damage.Touchdown(86,Vector3.down,true,true);
-            Check(e.damage.CanSeal && e.damage.Integrity>=87 && e.damage.DishIntact && !e.damage.Debris &&
+            Check(e.damage.CanSeal && e.damage.Integrity>=87 && !e.damage.Debris &&
                 !e.damage.GlassOpen,"high-speed inverted water slap cannot puncture hull");
             e.damage.Service();
             e.damage.SolarExposure(SolarSystem.Surface(0,0,0,0,0),60);

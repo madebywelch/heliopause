@@ -21,8 +21,11 @@ namespace Heliopause
             new(-1.45f,-.49f,-5.44f),new(1.45f,-.49f,-5.44f),
             new(-.49f,-.49f,-5.4f),new(.49f,-.49f,-5.4f),
             new(-1.32f,-.37f,-6.34f),new(1.32f,-.37f,-6.34f),
-            new(-2.95f,-.19f,-5.92f),new(2.95f,-.19f,-5.92f),
-            new(-3.36f,-.12f,-5.94f),new(3.36f,-.12f,-5.94f),
+            // Lift nozzle lips and the outer edges of their forward floodlights.
+            new(-2.95f,-.24f,-5.92f),new(2.95f,-.24f,-5.92f),
+            new(-2.81f,-.24f,-6.17f),new(2.81f,-.24f,-6.17f),
+            new(-2.72f,-.27f,-5.19f),new(2.72f,-.27f,-5.19f),
+            new(-3.40f,-.12f,-5.94f),new(3.40f,-.12f,-5.94f),
             new(-3.20f,-.10f,-.35f),new(3.20f,-.10f,-.35f),
             // The bow and drive shoulders carry the load during steep impacts.
             new(-2.96f,-.08f,1.44f),new(2.96f,-.08f,1.44f),
@@ -31,7 +34,9 @@ namespace Heliopause
             new(-.76f,.41f,6.84f),new(.76f,.41f,6.84f),
             new(-.39f,.49f,7.10f),new(.39f,.49f,7.10f),
             new(-3.43f,-.02f,-6.32f),new(3.43f,-.02f,-6.32f),
-            new(-3.74f,.78f,-7.73f),new(3.74f,.78f,-7.73f),
+            new(-3.69f,.50f,-7.33f),new(3.69f,.50f,-7.33f),
+            new(-3.55f,.54f,-7.54f),new(3.55f,.54f,-7.54f),
+            new(-3.04f,.74f,-8.29f),new(3.04f,.74f,-8.29f),
             new(-.54f,.21f,-7.20f),new(.54f,.21f,-7.20f)
         };
         internal readonly float[] grade=new float[Belly.Length];

@@ -18,7 +18,7 @@ namespace Heliopause
         ParticleSystem rain, runoff;
         ParticleSystemRenderer streaks;
         Transform surfaces;
-        BoxCollider liner;
+        BoxCollider liner, aft;
         Renderer shell;
         HullDamage damage;
         float integrity;
@@ -50,11 +50,19 @@ namespace Heliopause
             surfaces = new GameObject("Rain catchment").transform;
             // Fast crosswind can pass through a hairline panel gap. The
             // pressure liner absorbs it without producing an interior splash.
-            liner = new GameObject("Pressure liner") { layer = RainLayer }.AddComponent<BoxCollider>();
-            liner.transform.SetParent(surfaces,false);
-            liner.excludeLayers = ~0;
-            liner.center = new(0,1.16f,-.23f);
-            liner.size = new(3.53f,2.68f,8.62f);
+            BoxCollider Liner(string name,Vector3 center,Vector3 size)
+            {
+                var box = new GameObject(name) { layer = RainLayer }.AddComponent<BoxCollider>();
+                box.transform.SetParent(surfaces,false);
+                box.excludeLayers = ~0;
+                box.center = center;
+                box.size = size;
+                return box;
+            }
+            liner = Liner("Pressure liner",new(0,1.16f,-.23f),new(3.53f,2.68f,8.62f));
+            // The engineering compartment narrows aft. Overlap the two
+            // liners at its lintel without covering the outside shoulders.
+            aft = Liner("Engineering liner",new(0,1.06f,-5.30f),new(2.64f,2.40f,1.80f));
             shell = hull.Find("Hull").GetComponent<Renderer>();
             damage = hull.GetComponentInParent<HullDamage>();
             foreach(var source in hull.GetComponentsInChildren<MeshFilter>(true))
@@ -97,6 +105,8 @@ namespace Heliopause
 
             water = new Material(streaks.sharedMaterial);
             water.SetFloat("_Runoff",1);
+            water.SetVector("_BayMin",aft.center-aft.size*.5f);
+            water.SetVector("_BayMax",aft.center+aft.size*.5f);
             runoff = Droplets(surfaces,"Spray and runoff",water,Capacity,.064f);
             hatch = new HatchRain(game,liner,water);
         }
@@ -185,7 +195,7 @@ namespace Heliopause
 
         void OnParticleCollision(GameObject other)
         {
-            if(!surfaces || other.transform.parent != surfaces) return;
+            if(!surfaces || other.transform.parent != surfaces || other==aft.gameObject) return;
             int n = rain.GetCollisionEvents(other,hits);
             if(other==liner.gameObject)
             {
@@ -225,11 +235,12 @@ namespace Heliopause
             float dt = Mathf.Min(.08f,Time.deltaTime);
             hatch.Tick(dt,down,wind + down*15,rainAmount);
             var bounds = liner.bounds;
+            var workshop = aft.bounds;
             for(int i=0;i<count;i++)
             {
                 ref var drop = ref drops[i];
                 drop.seconds -= dt;
-                if(drop.seconds<=0 || !Step(ref drop,dt) || bounds.Contains(drop.point))
+                if(drop.seconds<=0 || !Step(ref drop,dt) || bounds.Contains(drop.point) || workshop.Contains(drop.point))
                 {
                     drops[i--] = drops[--count];
                     continue;

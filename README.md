@@ -8,13 +8,21 @@ Launch from Vesper’s basalt coast, cross to Ochre and choose your own landing 
 2. Hold **Space** to lift off. Once clear, press **L** to stow the gear. Keep holding **Space** and increase throttle to climb faster. Extended legs can tear away under sustained airflow. Watch for the gear warning as you accelerate.
 3. Release **Space** to fly where the nose points. The throttle stays where you set it, even when you leave the chair. **Left Ctrl** reduces power. Below 20% you lose powered lift.
 4. Use the mouse or arrow keys to steer. **Q** and **E** roll the ship. **R** levels the nose and wings. **H** brakes and holds position at 20% power. The ship leans into crosswinds and steers its jets to oppose drift. Press **H** again to release, change throttle or use a translation control. You can also start a hover from the ground with **H** at 20% or more.
-5. Press **V** for an exterior view. Press **F** to stand up. **Esc** opens settings and the control list.
+5. Press **V** for an exterior view. Press **F** to stand up. Hold **A** or **D** while pressing **F** to choose the left or right side of the chair if clear. **Esc** opens settings and the control list.
+
+## Fly to daylight
+
+1. Once airborne on the night side, read **TO DAY** on Navigation. It gives the bearing and surface distance to sunrise. Turn until **HDG** matches that bearing. If the weather chart is open, click **NAV** first.
+2. With the gear stowed, hold **Space** to climb above 75 km on Vesper or 54 km on Ochre. Release **Space**, press **R** to level and bring the throttle to 100% with **Left Shift**. Leave the movement keys released.
+3. Flight shows **TRAVERSE** as the ship accelerates toward 20 km/s along the planet’s curve. Check **TO DAY** as you fly. When it changes to **DAYLIGHT**, press **H** to brake over the sunlit side. **EST STOP** shows how much farther you’ll travel over the ground. Allow hundreds of kilometers at full speed.
+
+Navigation reports light at the surface. You can see the star from the cockpit while the ground below is still dark. **ECLIPSE** means the other world is blocking the sun.
 
 ## Warp between worlds
 
 1. Climb above **75 km on Vesper** or **54 km on Ochre**. The destination marker appears during the climb. Steer until the other planet clears the horizon.
-2. Press **J** for the ship to align and warp. You can also center the planet in the windscreen, click it and confirm. Hold **Left Option** or **Left Alt** to click an off-center planet, its label or the helm panels.
-3. Warp requires a clear path, instruments, ignition, at least 20% throttle and 6% battery reserve. Steering cancels alignment. **J** cancels a pending alignment or wait. During a crossing, **J** reverses course.
+2. Press **J** for the ship to align and warp. You can also center the planet in the windscreen, click it and confirm. Hold either **Option** or **Alt** key to click an off-center planet, its label or the helm panels.
+3. Warp requires a clear path, instruments, ignition, at least 20% throttle and 6% battery reserve. Steering cancels alignment. **J** cancels a pending alignment or wait. During a crossing, **J** or **TURN** reverses course. The light trails follow the transfer direction in both cockpit and exterior views.
 4. Warp delivers you into a circular orbit 145 km above the other world. At 20% throttle you coast. **T** toggles 30× time in a stable coasting orbit. Use the ground track to pick a region. If the planet blocks the route home, the warp control offers a timed wait at 20% throttle when your orbit is safe.
 
 ## Reentry and landing
@@ -22,14 +30,14 @@ Launch from Vesper’s basalt coast, cross to Ochre and choose your own landing 
 1. Return to real time. Aim the nose straight down and increase to full throttle. The ship carries its orbital velocity into the dive, so expect to travel downrange. You can also hold **C** to thrust toward the ground without pitching over.
 2. From 145 km, a full-power nose-down dive takes about **54 seconds to reach 80 m above the surface**. The air glows around the hull at high speed. The glow fades as you slow. Scorch marks remain on the nose and flanks for the session.
 3. Check the flight display for vertical speed and estimated stopping distance. **Brake early with H** and allow room for rising terrain. **R** levels the ship. Check the area for obstacles and deploy the gear with **L** over land. Use small translation inputs to position the ship.
-4. With the throttle at 20%, hold **C** to lower the ship. Keep the descent below 3 m/s at contact and minimize sideways drift. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can destroy the ship.
+4. With the throttle at 20%, hold **C** to lower the ship. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can destroy the ship.
 5. The steps unfold over 1.5 seconds on land. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship. The hatch stays locked in flight and afloat. A hard splashdown can submerge the cabin before buoyancy brings it back up.
 
 ## Read the helm
 
 - **Flight** shows local horizon, pitch, bank, speed, altitude and vertical speed. Each pitch mark spans 5°. The gold wings meet the horizon in level flight.
-- **Navigation** shows terrain relative to your deck. Orange ground rises above it. A gold ring marks the landing site. The cyan track projects eight seconds ahead. A red track warns of a terrain strike. Use **WX** to inspect the storm field and **NAV** to return. In space the display tracks your trajectory and route to the other world. Above 500 km it also gives the star’s bearing, distance to its surface and incident solar flux.
-- **Habitat** shows remaining power, temperature in Fahrenheit, pressure and circuit states. Hold **Left Option** and click individual circuits. The instrument switch is on the helm.
+- **Navigation** shows terrain relative to your deck. Orange ground rises above it. A gold ring marks the landing site. The cyan track projects eight seconds ahead. A red track warns of a terrain or water strike. Use **WX** to inspect surface wind and storm intensity and **NAV** to return. In space, compare **HDG** (where the nose points) with **TRACK** (where you’re moving over the ground). Above 500 km the star’s bearing, distance to its surface and incident solar flux replace the ground readings.
+- **Habitat** shows remaining power, temperature in Fahrenheit, pressure and circuit states. Hold **Option** or **Alt** and click a circuit. **LANDING** controls the forward beams and ground floods. **PORCH** controls the hatch and step lights. **EXT** also toggles Porch. The instrument switch is on the helm.
 
 ## Inside and on shore
 
@@ -41,13 +49,19 @@ Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or 
 
 The weather vane at the Vesper landing site turns with the wind. Use the live weather chart at the helm to plan a route through a gap in the storm.
 
+## Engineering
+
+Walk aft past the hatch into the pressurized workshop. The display shows delivered thrust, turbine speed, battery charge, total power draw, hull integrity, thermal load and seal condition.
+
+Aim at the drive isolator and press **E** to cut propulsion and zero the throttle. Cabin power and diagnostics stay on. **Isolating the drive also cuts powered lift and hold.** The lever locks during a warp crossing. Press **E** at the lever again to reset it, then return to the helm and press **I** to restart.
+
 ## Controls
 
 | Input | On foot | At the helm |
 | --- | --- | --- |
 | Mouse | Look | Steer in powered flight or orbit the exterior camera |
 | Left click | Use the aimed object | Select a centered planet or operate a panel |
-| Left Option or Alt | | Hold to use the pointer |
+| Either Option or Alt | | Hold to use the pointer |
 | Hold right click | Inspect | Look around and inspect |
 | W A S D | Walk, either Shift to move faster | Override forward thrust, reverse or strafe |
 | Space | Jump or climb onto the berth | Climb |
@@ -65,13 +79,14 @@ The weather vane at the Vesper landing site turns with the wind. Use the live we
 | J | | Align and warp, cancel alignment or reverse course |
 | T | | Toggle 30× orbital time |
 | V | Exterior view from inside the ship | Toggle exterior view and keep flying |
+| P | Show or hide FPS | Show or hide FPS |
 | Esc or Tab | Pause, settings and controls | Pause, settings and controls |
 
-Look sensitivity, steering response, mouse steering, inverted pitch and five audio levels including music save locally when you resume.
+The frame rate appears by default and updates every half second. Look sensitivity, steering response, mouse steering, inverted pitch and five audio levels including music save locally when you resume.
 
 ## Power and survival
 
-The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Each light draws 2 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. There is no recharge or saved flight progress yet.
+The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Cabin lamps draw 2 W each. The Landing circuit draws 560 W, Porch draws 40 W and engineering diagnostics draw 16 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. There is no recharge or saved flight progress yet.
 
 Sustained throttle above 55% while parked can launch the ship. Watch for seal warnings after a rock strike. Aim at the hatch and press **F** to repair damage including lost landing legs. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. Ventilation then restores pressure. A hard splashdown stresses the frame without cutting an opening. Press **Enter** to restart after a lost hull or depleted oxygen.
 
@@ -79,11 +94,13 @@ Sustained throttle above 55% while parked can launch the ship. Watch for seal wa
 
 The two playable worlds have a radius of 1,700 km and orbit a shared center of mass along circular paths about 24,890 km apart. Surface gravity is about 1.80 m/s² on Vesper and 1.35 m/s² on Ochre. The pair orbits a star about 200,000 km from its shared center. All three bodies contribute to the ship’s motion. The planets have fixed axes. The location of daylight and eclipses follows the bodies’ positions in simulation time. An unpowered ship can coast, fall back, or escape. Warp uses a powered path with automatic capture. Near the surface the flight model blends atmospheric drag, local gravity and powered maneuvering. Reentry leaves cosmetic wear. In deep space, powered cruise reaches up to 220 km/s. The star is reachable under manual thrust. Above five times the reference solar flux of 1,361 W/m² the hull loses integrity. Touching the photosphere destroys the ship. Warp only targets planets.
 
-A seed controls each world’s geological provinces, atmospheric depth, cloud fields, rainfall and waves. Clouds, rain and the weather map sample the same moving storm field. On approach the terrain streamer projects the ship’s path to prepare the ground before touchdown. It keeps up to 49 local terrain tiles. A protected starting area reserves a landing footprint and a path to the weather station.
+A seed controls each world’s geological provinces, atmospheric depth, cloud fields, rainfall and waves. Clouds, rain and the weather map sample the same moving storm field. Passing cells can open dry gaps in a front. Wind and ship motion set the direction of rain against the hull. Navigation forecasts storm intensity eight seconds ahead along the current ground track.
 
-Vegetation depends on local moisture, terrain and seed. Vesper grows trailing blue-green fronds. Ochre grows upright red and amber foliage. Plants bend in the wind and engine wash. At a distance the relief shows patches of canopy. Close up, solid trunks obstruct movement and can fall under sustained landing loads or a hard hull strike. Felled trees persist for the session. Leaves and grasses have no solid collision.
+On approach the game prepares terrain along the projected flight path. On foot, the 7 × 7 grid of local terrain tiles, nearby water and vegetation follow the observer. Up to four extra collision tiles keep the parked ship supported. The wake, spray and engine wash stay with the hull. A protected starting area reserves a landing footprint and a path to the weather station.
 
-Distant terrain and transfer views are approximations. The ship provides a stable walking frame. Foot contact triggers steps. Engine audio blends cabin vibration with airborne exhaust as the atmosphere thins.
+Moisture, soil and the world seed shape vegetation. Vesper grows trailing tidewillows, rainferns, lantern mats and ribbon sedges. Ochre grows upright crown spires, shield corals, amber cushions and spear reeds. Leaves respond to gusts before branches and trunks. Engine wash bends nearby plants. Solid trunks obstruct movement and can fall under sustained landing loads or a hard hull strike. Felled trees stay down for the session and disappear from the surrounding canopy while the area is loaded. More distant forests use approximate coverage. Leaves and grasses have no solid collision.
+
+Distant terrain and transfer views are approximations. The ship provides a stable walking frame. Foot contact triggers steps. The thrusters respond to lift, braking, translation and rotation commands. Engine audio blends cabin vibration with airborne exhaust as the atmosphere thins.
 
 Collision sweeps and sampled support points approximate the hull. A missing leg changes the resting angle. Severe impacts can open glazing, rupture the hull, detach hardware and break up the ship. Fragments omit the cabin liner and screen graphics.
 
@@ -100,7 +117,7 @@ unity cmd build run --target StandaloneOSX --output-path "$PWD/Build/Heliopause.
 unity cmd build status
 ```
 
-Run `Tools/Tests/flight-tests.sh` to import a clean temporary copy, exercise hatch rain, ramp operation, crouching, the berth, audio cues and storm hold, transfer between both worlds, check terrain support, gear overload, sunlight and vegetation, render cloud exposure checks and compare rock and water impacts. Set `UNITY_EDITOR` to the Unity executable for a custom install. The runner leaves the log on failure. It does not enter play mode in the open project.
+Run `Tools/Tests/flight-tests.sh` to import a clean temporary copy. The checks cover hatch rain, ramp operation, crouching, the berth, drive isolation, audio cues, FPS, storm hold, high-speed traversal and transfers between worlds. They also check terrain under the player and parked hull, gear overload, sunlight, vegetation and cloud exposure, and compare rock and water impacts. Set `UNITY_EDITOR` to the Unity executable for a custom install. The runner leaves the log on failure. It does not enter play mode in the open project.
 
 ## Compare world seeds
 
@@ -120,6 +137,10 @@ Tools/Tests/world-survey.sh "$HOME/Desktop/Heliopause-pair" 0:1214609885 1:18696
 
 ## Art and sound
 
-The ship, suit, pilot, interior and weather station are modeled in Blender. Terrain, weather, waves, instrument graphics, wet glass and the sky are procedural. Rock and interior materials use the texture sources below. Generated nonmusical sound effects supply the cabin, drive, weather, footsteps, pressure leak and impact tracks. ElevenLabs supplied the switch, atmospheric transition, broken glazing and water impact effects. The Sound plugin supplied the chair, berth, panel, hatch, ignition, liftoff, shower and warp cues and the instrumental pieces *Solitude* and *Periapsis*. Each piece plays once per scene, with a quiet interval between them. Adjust music independently in the pause menu. All audio is local. No service connection or credentials are needed to run the game.
+The ship, suit, pilot, interior and weather station are modeled in Blender. Terrain, weather, waves, plants, instrument graphics, wet glass and the sky are procedural. Rock and interior materials use the texture sources below.
+
+Generated effects supply the cabin, drive, weather, footsteps, pressure leak and impact tracks. ElevenLabs supplied the mechanical switch, release, atmospheric transition, broken glazing and water impact sounds. The Sound plugin supplied the chair, berth, helm panel, hatch, ignition, liftoff, shower and warp cues and the instrumental pieces *Solitude* and *Periapsis*.
+
+Music starts after five seconds of play and alternates between the two pieces with 35 seconds of quiet between them. New tracks wait until warp ends. Adjust music independently in the pause menu. Muting music or master volume preserves your place. All audio is local. No service connection or credentials are needed to run the game.
 
 [Poly Haven CC0 materials](https://polyhaven.com/license) include [Galvanized Sheet Metal](https://polyhaven.com/a/galvanized_sheet_metal), [Rough Linen](https://polyhaven.com/a/rough_linen) and [Plywood](https://polyhaven.com/a/plywood). See [shore texture credits](Assets/Heliopause/Shore/ShoreAssets.md) and the [Liberation Sans license](Assets/TextMesh%20Pro/Fonts/LiberationSans%20-%20OFL.txt).

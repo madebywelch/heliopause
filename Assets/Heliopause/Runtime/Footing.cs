@@ -116,7 +116,7 @@ namespace Heliopause
             // Board at the foot of the mattress, clear of the lamp and pillow.
             var bounds = hit.collider.bounds;
             landing = new Vector3(bounds.min.x + motor.radius + .045f, bounds.max.y,
-                Mathf.Clamp(hit.point.z, -.18f, .13f));
+                Mathf.Clamp(hit.point.z, -.802f, -.492f));
             if ((landing - body.position).sqrMagnitude > 1.55f * 1.55f) return false;
             var lower = landing + Vector3.up * (motor.radius + .035f);
             var upper = landing + Vector3.up * (StandingHeight - CrouchDrop - motor.radius + .2f);

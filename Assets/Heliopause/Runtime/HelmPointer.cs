@@ -9,9 +9,10 @@ namespace Heliopause
     {
         public bool Free { get; private set; }
         Vector2 cursor;
+        public Vector2 Cursor => cursor;
         bool hot, centeredSelection;
-        const float GlassBottom=.45f;
-        Renderer windscreen;
+        Aperture glass;
+        public int VisibleCorners { get; private set; }
         public bool Selected { get; private set; }
         public Rect DestinationTag { get; private set; }
         public Rect WarpButton { get; private set; }
@@ -21,16 +22,92 @@ namespace Heliopause
         public bool OverTag { get; private set; }
         public bool OverWarp { get; private set; }
 
-        // Use the same tangent-space direction as the sky shader. Keep the
-        // selector above the panel rails, including when the world is aft.
+        // The pilot's eye is fixed in the cabin. In ray slopes from that
+        // eye, the centre pane is a convex trapezoid between the uprights.
+        // Inset the sill and cut the starboard corner for the sprung mascot.
+        // Check the whole graphic, including the expanded action under a tag.
+        readonly struct Aperture
+        {
+            readonly Rect view;
+            readonly Vector2 anchor;
+            readonly Vector3 origin, across, up;
+
+            public Aperture(Camera camera,float focal)
+            {
+                view=camera.pixelRect;
+                var eye=camera.transform;
+                across=eye.right*(camera.aspect*view.height/(focal*view.width));
+                up=eye.up/focal;
+                origin=eye.forward-across*view.center.x-up*view.center.y;
+                anchor=camera.WorldToScreenPoint(eye.position+new Vector3(0,.18f,1));
+            }
+
+            public bool Clear(Vector2 pixel)
+            {
+                var d=origin+across*pixel.x+up*pixel.y;
+                return d.z>0 && d.y>-.04f*d.z && d.y<.35f*d.z &&
+                    Mathf.Abs(d.x)<.41f*d.z+.5f*d.y && d.y>.35f*d.x-.06f*d.z;
+            }
+
+            public bool Fits(Vector2 p,Vector2 half) =>
+                p.x>=view.xMin+half.x && p.x<=view.xMax-half.x &&
+                p.y>=view.yMin+half.y && p.y<=view.yMax-half.y &&
+                Clear(p-half) && Clear(p+half) &&
+                Clear(new(p.x-half.x,p.y+half.y)) && Clear(new(p.x+half.x,p.y-half.y));
+
+            Vector2 Clamp(Vector2 p,Vector2 half) => new(
+                Mathf.Clamp(p.x,view.xMin+half.x,view.xMax-half.x),
+                Mathf.Clamp(p.y,view.yMin+half.y,view.yMax-half.y));
+
+            public bool Place(Vector2 desired,Vector2 half,out Vector2 position)
+            {
+                position=Clamp(desired,half);
+                if(Fits(position,half)) return true;
+                var outside=position;
+                position=Clamp(anchor,half);
+                if(!Fits(position,half)) return false;
+                // Keep the tag near its target, even when only a sliver of
+                // the window remains in view under free look or inspection.
+                for(int i=0;i<10;i++)
+                {
+                    var mid=(position+outside)*.5f;
+                    if(Fits(mid,half)) position=mid;
+                    else outside=mid;
+                }
+                return true;
+            }
+
+            // Keep the centre available for a direct click even if the
+            // nearest side of the disc lies behind a frame or off screen.
+            public bool Label(Vector2 marker,float radius,float unit,out Vector2 tag)
+            {
+                var half=new Vector2(88,43)*unit;
+                float span=(radius+99*unit)*(marker.x>view.center.x+view.width*.08f?-1:1);
+                float best=float.NegativeInfinity;
+                tag=default;
+                for(int i=0;i<4;i++)
+                {
+                    var offset=i<2 ? new Vector2(i==0?span:-span,radius*.7f-17*unit) :
+                        Vector2.up*((radius+58*unit)*(i==2?1:-1));
+                    if(!Place(marker+offset,half,out var point)) continue;
+                    float gap=Mathf.Max(Mathf.Abs(point.x-marker.x)-half.x,Mathf.Abs(point.y-marker.y)-half.y);
+                    if(gap>best) { tag=point; best=gap; }
+                    if(best>=radius+8*unit) return true;
+                }
+                return best>=4*unit;
+            }
+        }
+
         public void Project(Expedition game)
         {
+            DestinationTag=WarpButton=default;
+            DiscRadius=0;
+            VisibleCorners=0;
+            Cue=Vector2.zero;
             var route=game.Route;
             if(!game.Power.Live || !game.systems.IsOn("Instruments") ||
                 !game.InOrbit && game.Altitude<Squall.AtmosphereTop*.65f || route.TargetRadius<=0)
             {
-                DestinationTag=WarpButton=default;
-                DiscRadius=0;
                 Selected=centeredSelection=false;
                 return;
             }
@@ -41,57 +118,54 @@ namespace Heliopause
             Vector3 direction=Quaternion.Inverse(game.Rotation)*(route.Active && route.Returning ? route.Departure : route.Target);
             Vector3 eye=camera.transform.InverseTransformDirection(direction);
             float focal=.5f*view.height/Mathf.Tan(camera.fieldOfView*Mathf.Deg2Rad*.5f);
+            glass=new Aperture(camera,focal);
             float radius=route.Active && route.Returning ? route.HomeRadius : route.TargetRadius;
-            float lower=view.yMin+view.height*GlassBottom;
-            float upper=view.yMin+view.height*.92f;
             var center=view.center;
-            var aim=new Vector2(eye.x,eye.y);
-            var origin=camera.transform.position;
-            Vector2 projected=camera.WorldToScreenPoint(origin+direction*100);
-            if(!windscreen) windscreen=game.damage.skin.transform.Find("WindowFront").GetComponent<Renderer>();
-            // The viewport may crop a disc even when its centre is beyond an
-            // edge. Test the closest visible ray, independently of label margins.
-            var nearest=camera.ScreenPointToRay(new Vector2(Mathf.Clamp(projected.x,view.xMin,view.xMax),
-                Mathf.Clamp(projected.y,lower,view.yMax)));
-            // An unobstructed view of the planet is possible before the ship
-            // leaves the atmosphere. Use the same limb as the sky renderer.
+            Vector2 projected=camera.WorldToScreenPoint(camera.transform.position+direction*100);
             float h=game.Altitude, r=(float)OceanWorld.Radius;
             bool visible=route.Active || route.Target.y>=-Mathf.Sqrt(h*(h+2*r))/(r+h);
-            bool inView=eye.z>0 && visible
-                && Vector3.Dot(nearest.direction,direction)>=Mathf.Cos(radius*Mathf.Deg2Rad)
-                && windscreen.bounds.IntersectRay(nearest);
-            float size=168*unit;
-            float left=view.xMin+32*unit, right=view.xMax-32*unit;
-            DiscRadius=0;
-            Cue=Vector2.zero;
-            if(inView && radius<12)
+            if(eye.z>0 && visible && radius<12 && view.Contains(projected) && glass.Clear(projected))
             {
                 Marker=projected;
-                // Perspective magnifies the radial axis towards the screen edge.
                 DiscRadius=focal*Mathf.Tan(radius*Mathf.Deg2Rad)/(eye.z*eye.z)+6*unit;
+                for(int i=0;i<4;i++)
+                {
+                    var corner=new Vector2(i%2==0?-1:1,i<2?1:-1);
+                    var middle=Marker+corner*(DiscRadius-4*unit);
+                    if(glass.Fits(middle,Vector2.one*(7*unit))) VisibleCorners|=1<<i;
+                }
             }
             else
             {
-                // A clamped chevron always points towards the hidden world.
-                // During close approach let the expanding planet fill the view.
+                var aim=new Vector2(eye.x,eye.y);
                 Cue=aim.sqrMagnitude<.0001f ? Vector2.right : aim.normalized;
-                float edge=Cue.y>0 ? upper-center.y : center.y-lower;
-                float t=Mathf.Min((right-left)*.5f/Mathf.Max(.001f,Mathf.Abs(Cue.x)),
-                    edge/Mathf.Max(.001f,Mathf.Abs(Cue.y)));
-                Marker=route.Active ? new Vector2(left,upper) : center+Cue*t;
+                var edge=route.Active ? center+Vector2.up*view.height : center+Cue*view.width;
+                if(!glass.Place(edge,Vector2.one*(18*unit),out var marker))
+                {
+                    Selected=centeredSelection=false;
+                    return;
+                }
+                Marker=marker;
             }
-            float offset=DiscRadius+15*unit;
-            float x=Marker.x+offset;
-            if(x+size>right) x=Marker.x-offset-size;
-            float y=Mathf.Clamp(Marker.y-22*unit,lower+36*unit,upper-44*unit);
-            DestinationTag=new Rect(Mathf.Clamp(x,left,right-size),y,size,44*unit);
-            WarpButton=Selected && Available(game) ? new Rect(DestinationTag.x,y-34*unit,size,32*unit) : default;
+
+            // Reserve the button height before selection so the hit target
+            // never jumps out from under the cursor when the menu opens.
+            if(!glass.Label(Marker,DiscRadius,unit,out var tag))
+            {
+                DiscRadius=0;
+                VisibleCorners=0;
+                Selected=centeredSelection=false;
+                return;
+            }
+            DestinationTag=new Rect(tag.x-84*unit,tag.y-5*unit,168*unit,44*unit);
+            if(Selected && Available(game))
+                WarpButton=new Rect(DestinationTag.x,tag.y-39*unit,DestinationTag.width,32*unit);
         }
 
         static bool Available(Expedition game)
         {
             var route=game.Route;
-            return route.Active || route.Assisting || game.InOrbit && !game.DoorOpen &&
+            return route.Active || route.Assisting || game.InOrbit && game.Bay?.Isolated!=true && !game.DoorOpen &&
                 game.PowerPercent>=Transfer.WarpReserve && (!route.WaitRequired || route.CanWait);
         }
 
@@ -101,6 +175,7 @@ namespace Heliopause
             if(route.Active) return $"Warp {Avionics.TimeLeft(route.SecondsLeft)}   J reverse";
             if(route.Waiting && route.CanWait) return $"Wait 30×  {route.WaitSeconds/game.Warp:0} s  J cancel";
             if(route.Assisting) return "Aligning    J cancel";
+            if(game.Bay?.Isolated==true) return "Reset drive isolator";
             if(!game.InOrbit)
             {
                 float climb=Mathf.Max(0,Squall.AtmosphereTop-game.Altitude);
@@ -157,12 +232,21 @@ namespace Heliopause
             Free=Selected=centeredSelection=OverTag=OverWarp=hot=false;
             DestinationTag=WarpButton=default;
             DiscRadius=0;
+            VisibleCorners=0;
+        }
+
+        // Preserve single-pixel adjustments over a switch. A quick sweep
+        // crosses the same fraction of a Retina or 1080p instrument panel.
+        public static float Gain(float speed,float width,float height)
+        {
+            float scale=Mathf.Max(1,Mathf.Max(width/1920,height/1080));
+            return Mathf.SmoothStep(1,2.5f*scale,Mathf.InverseLerp(95,850,speed));
         }
 
         public string Use(Expedition game,Mouse mouse,Keyboard keyboard)
         {
             var camera=game.eyes;
-            bool option=keyboard!=null && keyboard.leftAltKey.isPressed && mouse!=null;
+            bool option=keyboard!=null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed) && mouse!=null;
             bool dismiss=mouse==null || keyboard==null || keyboard.jKey.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame;
             if(dismiss) Selected=false;
             if(option || dismiss) centeredSelection=false;
@@ -173,7 +257,9 @@ namespace Heliopause
             if(!free || changed) cursor=bounds.center;
             else
             {
-                cursor+=mouse.delta.ReadValue();
+                var delta=mouse.delta.ReadValue();
+                float speed=delta.magnitude/Mathf.Max(Time.unscaledDeltaTime,.001f);
+                if(float.IsFinite(speed)) cursor+=delta*Gain(speed,bounds.width,bounds.height);
                 cursor.x=Mathf.Clamp(cursor.x,bounds.xMin,bounds.xMax-1);
                 cursor.y=Mathf.Clamp(cursor.y,bounds.yMin,bounds.yMax-1);
             }
@@ -182,7 +268,7 @@ namespace Heliopause
             Project(game);
             bool click=!dismiss && mouse.leftButton.wasPressedThisFrame;
             OverWarp=free && WarpButton.Contains(cursor);
-            bool planet=DiscRadius>0 && cursor.y>=bounds.yMin+bounds.height*GlassBottom &&
+            bool planet=DiscRadius>0 && glass.Clear(cursor) &&
                 (Marker-cursor).sqrMagnitude<DiscRadius*DiscRadius;
             // A deliberate click on the world under the reticle opens the same
             // menu as Option. A second click confirms. Dismissal never fires a

@@ -18,6 +18,7 @@ namespace Heliopause
         float[] intensities;
         Vector3 surface;
         IslandStream islands;
+        public Vector2 GroundObserver { get; private set; }
         Color fog, sun, ambient, equator, ground;
         float reflection;
 
@@ -100,16 +101,20 @@ namespace Heliopause
             Shader.SetGlobalFloat("_Flight", space);
             Shader.SetGlobalFloat("_Mist", mist * (.08f + .18f * storm));
             Shader.SetGlobalVector("_CloudLayer", new Vector4(bottom, top, storm, mist));
-            exhaust.Maneuver(game.Translation, game.Torque.x, game.Torque.y, game.RollTorque);
-            exhaust.Simulate(game.Output, atmosphere, wind);
+            exhaust.Simulate(game,atmosphere,wind,dt);
 
             var rotation = game.Rotation;
             FlightScenery.Apply(latitude, angle, height, rotation);
-            islands.Update(east, north, height, inverse, game.Local.Velocity);
-            bool nearby = altitude < 640;
+            // All visible grids follow a walking observer. Leave the deck as
+            // the physical origin for landing gear, spray and engine wash.
+            var observer = game.Outside ? rotation * game.eyes.transform.position : Vector3.zero;
+            GroundObserver = new Vector2(observer.x, observer.z);
+            Shader.SetGlobalVector("_GroundObserver", observer);
+            islands.Update(east, north, height, inverse, game.Local.Velocity, observer);
+            bool nearby = altitude < OceanWorld.LocalRange;
             if (sea.gameObject.activeSelf != nearby) sea.gameObject.SetActive(nearby);
             if (nearby)
-                sea.Simulate(east, north, height, rotation, game.Local.Velocity, exhaust, Airflow, dt);
+                sea.Simulate(east, north, height, rotation, game.Local.Velocity, exhaust, Airflow, dt, observer);
             FlightScenery.Target(game.Route.Target,altitude>2400?game.Route.TargetRadius:0);
             FlightScenery.Departure(game.Route.Departure,game.Route.Active?game.Route.HomeRadius:0);
             var up = inverse * Vector3.up;
@@ -119,8 +124,10 @@ namespace Heliopause
             float seaDistance = height + OpenOcean.Draft - surfaceLevel;
             Shader.SetGlobalVector("_WaterPlane", new Vector4(up.x, up.y, up.z, seaDistance));
 
-            const float shelfRange = 640 + OceanWorld.ShelfRadius;
-            bool home = OceanWorld.World==0 && nearby && origin.sqrMagnitude < shelfRange*shelfRange;
+            const float shelfRange = OceanWorld.LocalRange + OceanWorld.ShelfRadius;
+            var walking = origin + new Vector3(observer.x,0,observer.z);
+            bool home = OceanWorld.World==0 && nearby &&
+                Mathf.Min(origin.sqrMagnitude, walking.sqrMagnitude) < shelfRange*shelfRange;
             if (landscape.gameObject.activeSelf != home) landscape.gameObject.SetActive(home);
             if (home)
             {
@@ -203,6 +210,8 @@ namespace Heliopause
         {
             Shader.SetGlobalFloat("_Flight",0);
             FlightScenery.Reset();
+            GroundObserver = Vector2.zero;
+            Shader.SetGlobalVector("_GroundObserver",Vector4.zero);
             Shader.SetGlobalVector("_Gust",Vector4.zero);
             Shader.SetGlobalVector("_WindDrift",Vector4.zero);
             Shader.SetGlobalVector("_WeatherA",Vector4.zero);

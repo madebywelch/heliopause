@@ -13,17 +13,33 @@ namespace Heliopause
         const int Padded = Stride + 2, AtlasSize = Stride * Width;
         static readonly int FloorAtlas = Shader.PropertyToID("_FloorAtlas");
         static readonly int FloorOrigin = Shader.PropertyToID("_FloorOrigin");
+        static readonly int Coverage = Shader.PropertyToID("_GroundCoverage");
 
         sealed class Cell
         {
             public int x = int.MinValue, z, world;
             public uint seed;
-            public Mesh mesh, outcrops;
+            public Mesh mesh, outcrops, spare, spareRock;
             public MeshCollider collider, rock;
             public readonly System.Collections.Generic.List<Vector3> footprint = new();
-            public bool land;
+            public bool land, ready;
+            public float[] parkedHeights;
+
+            public bool Matches(int i, int j) =>
+                ready && x == i && z == j && world == World && seed == Seed(World);
+
+            public void Retire()
+            {
+                if (land) collider.gameObject.SetActive(false);
+                land = ready = false;
+                x = int.MinValue;
+            }
         }
         readonly Cell[] cells = new Cell[Width * Width];
+        // A ship can straddle at most four cells. Keep only those colliders
+        // when a walking observer has carried the visible grid beyond them.
+        readonly Cell[] parked = new Cell[4];
+        const int ContactMargin = 18;
         readonly Vector3[] points = new Vector3[Stride * Stride];
         readonly Vector3[] normals = new Vector3[Stride * Stride];
         readonly Color32[] colors = new Color32[Stride * Stride];
@@ -78,12 +94,17 @@ namespace Heliopause
             if (!double.IsFinite(east) || !double.IsFinite(north)) return false;
             int x = (int)System.Math.Floor(east / Side), z = (int)System.Math.Floor(north / Side);
             var cell = cells[Slot(z) * Width + Slot(x)];
-            if (cell.x != x || cell.z != z || cell.world != World || cell.seed != Seed(World)) return false;
+            if (!cell.Matches(x, z))
+            {
+                cell = parked[FootSlot(x, z)];
+                if (cell == null || !cell.Matches(x, z)) return false;
+            }
             float u = (float)((east - x * (double)Side) / Spacing);
             float v = (float)((north - z * (double)Side) / Spacing);
             int i = Mathf.Min((int)u, Quads - 1), j = Mathf.Min((int)v, Quads - 1);
-            int n = AtlasSlot(x, z) + j * AtlasSize + i;
-            ground = Triangle(atlas, n, AtlasSize, u - i, v - j);
+            ground = cell.parkedHeights != null
+                ? Triangle(cell.parkedHeights, j * Stride + i, Stride, u - i, v - j)
+                : Triangle(atlas, AtlasSlot(x, z) + j * AtlasSize + i, AtlasSize, u - i, v - j);
             return true;
         }
 
@@ -114,14 +135,50 @@ namespace Heliopause
                 : field[n + stride + 1] * (u + v - 1) + (1 - u) * top + (1 - v) * right;
         }
 
-        public void Update(double east, double north, float altitude, Quaternion inverse, Vector3 velocity)
+        static int FootSlot(int x, int z) => (x & 1) + 2 * (z & 1);
+
+        static bool Underfoot(Vector2 delta) => delta.x <= ContactMargin && delta.y <= ContactMargin
+            && delta.x >= -Side - ContactMargin && delta.y >= -Side - ContactMargin;
+
+        void RetainHull(double east, double north, int x, int z, bool walking)
         {
-            region.Update(east, north, altitude, inverse);
+            int retained = 0;
+            if (walking)
+            {
+                int minX = (int)System.Math.Floor((east - ContactMargin) / Side);
+                int minZ = (int)System.Math.Floor((north - ContactMargin) / Side);
+                int maxX = (int)System.Math.Floor((east + ContactMargin) / Side);
+                int maxZ = (int)System.Math.Floor((north + ContactMargin) / Side);
+                for (int j = minZ; j <= maxZ; j++)
+                for (int i = minX; i <= maxX; i++)
+                {
+                    if (System.Math.Abs(i - x) <= RadiusInCells && System.Math.Abs(j - z) <= RadiusInCells) continue;
+                    int slot = FootSlot(i, j);
+                    retained |= 1 << slot;
+                    var cell = parked[slot] ??= new Cell { parkedHeights = new float[Stride * Stride] };
+                    if (!cell.Matches(i, j))
+                    {
+                        cell.Retire();
+                        Build(cell, i, j);
+                    }
+                    if (cell.land) cell.collider.transform.localPosition =
+                        new Vector3((float)(i * (double)Side - east), 0, (float)(j * (double)Side - north));
+                }
+            }
+            for (int i = 0; i < parked.Length; i++)
+                if ((retained & (1 << i)) == 0 && parked[i] != null && parked[i].ready) parked[i].Retire();
+        }
+
+        public void Update(double east, double north, float altitude, Quaternion inverse, Vector3 velocity,
+            Vector3 observer = default)
+        {
+            region.Update(east, north, altitude, inverse, observer);
             bool active = altitude < LocalRange;
             if (!active && root.gameObject.activeSelf)
             {
                 root.gameObject.SetActive(false);
                 Shader.SetGlobalVector(FloorOrigin, Vector4.zero);
+                Shader.SetGlobalFloat(Coverage, 0);
             }
             if (!NearApproach(altitude, velocity)) return;
 
@@ -129,6 +186,9 @@ namespace Heliopause
             // Hidden geometry is prepared in that local frame. Once visible,
             // retain the ship as the origin even if the ring still leads it.
             var target = Approach(east, north, altitude, velocity);
+            var viewer = new Vector2(observer.x, observer.z);
+            target.east += viewer.x;
+            target.north += viewer.y;
             int x = (int)System.Math.Floor(target.east / Side), z = (int)System.Math.Floor(target.north / Side);
             var centre = new Vector2((float)(target.east - x * (double)Side), (float)(target.north - z * (double)Side));
             var offset = active
@@ -142,10 +202,11 @@ namespace Heliopause
 
             // Keep landing contact immediate, even on an intersection of four
             // cells. Spend the remaining budget nearest the projected track.
-            var lead = active ? Vector2.ClampMagnitude(new Vector2(velocity.x, velocity.z) * .8f, Side * 1.5f)
+            var lead = active ? viewer + Vector2.ClampMagnitude(new Vector2(velocity.x, velocity.z) * .8f, Side * 1.5f)
                 : Vector2.zero;
-            uint seed = Seed(World);
+            RetainHull(east, north, x, z, active && viewer != Vector2.zero);
             int remaining = active || altitude < 2500 ? 2 : 1;
+            float radius = RadiusInCells * Side;
             var first = (cell: (Cell)null, i: 0, j: 0, distance: float.MaxValue);
             var second = first;
             for (int dz = -RadiusInCells; dz <= RadiusInCells; dz++)
@@ -154,9 +215,8 @@ namespace Heliopause
                 int i = x + dx, j = z + dz;
                 var cell = cells[Slot(j) * Width + Slot(i)];
                 var delta = new Vector2(dx * Side, dz * Side) - offset;
-                if (cell.world != World || cell.seed != seed || cell.x != i || cell.z != j)
+                if (!cell.Matches(i, j))
                 {
-                    if (cell.land) cell.collider.gameObject.SetActive(false);
                     if (cell.x != int.MinValue)
                     {
                         // Do not draw the previous coast in a reused slot while
@@ -166,13 +226,16 @@ namespace Heliopause
                         for (int row = 0; row < Stride; row++)
                             System.Array.Fill(atlas, -100f, start + row * AtlasSize, Stride);
                     }
-                    cell.x = int.MinValue;
-                    cell.land = false;
-                    const int margin = 18;
-                    if (altitude > 180 || delta.x > margin || delta.y > margin
-                        || delta.x < -Side - margin || delta.y < -Side - margin)
+                    cell.Retire();
+                    if (altitude > 180 || !(Underfoot(delta) || Underfoot(delta - viewer)))
                     {
-                        float d = (delta + Vector2.one * (Side * .5f) - lead).sqrMagnitude;
+                        // Keep the regional mesh visible up to the nearest
+                        // pending edge. Count this frame's two deferred builds
+                        // conservatively until they have both been published.
+                        var centreDelta = delta + Vector2.one * (Side * .5f);
+                        var gap = centreDelta - viewer;
+                        radius = Mathf.Min(radius, Mathf.Max(Mathf.Abs(gap.x), Mathf.Abs(gap.y)) - Side * .5f);
+                        float d = (centreDelta - lead).sqrMagnitude;
                         if (d < first.distance)
                         {
                             second = first;
@@ -198,6 +261,7 @@ namespace Heliopause
             Prepare(first.cell, first.i, first.j);
             Prepare(second.cell, second.i, second.j);
             if (!active) return;
+            Shader.SetGlobalFloat(Coverage, Mathf.Max(0, radius));
             if (atlasDirty)
             {
                 floor.SetPixelData(atlas, 0);
@@ -211,19 +275,24 @@ namespace Heliopause
         // whole ring becomes visible. Keep CPU data for the next reuse.
         static void PrepareCollider(Mesh mesh, MeshCollider collider)
         {
+            collider.GetComponent<MeshFilter>().sharedMesh = mesh;
             mesh.UploadMeshData(false);
             Physics.BakeMesh(mesh.GetEntityId(), false, collider.cookingOptions);
             collider.sharedMesh = mesh;
+            collider.gameObject.SetActive(true);
         }
 
         void Build(Cell cell, int x, int z)
         {
-            atlasDirty = true;
+            bool reserve = cell.parkedHeights != null;
+            atlasDirty |= !reserve;
             cell.x = x;
             cell.z = z;
             cell.world = World;
             cell.seed = Seed(World);
-            int slot = AtlasSlot(x, z);
+            var floorHeights = cell.parkedHeights ?? atlas;
+            int slot = reserve ? 0 : AtlasSlot(x, z);
+            int rowWidth = reserve ? Stride : AtlasSize;
             float highest = float.MinValue;
             for (int j = 0; j < Padded; j++)
             for (int i = 0; i < Padded; i++)
@@ -238,10 +307,14 @@ namespace Heliopause
                 // Include the survey island in the depth map, without spawning a
                 // second copy of its separately generated collision geometry.
                 bool shelf = World == 0 && east * east + north * north < ShelfRadius * ShelfRadius;
-                atlas[slot + (j - 1) * AtlasSize + i - 1] = shelf
+                floorHeights[slot + (j - 1) * rowWidth + i - 1] = shelf
                     ? ShoreBuilder.SurfaceHeight((float)east, (float)north) : y;
             }
-            if (highest < -2) return;
+            if (highest < -2)
+            {
+                cell.ready = true;
+                return;
+            }
             if (!cell.mesh)
             {
                 var island = new GameObject("Ocean island");
@@ -263,15 +336,24 @@ namespace Heliopause
                 normals[k] = normal;
                 colors[k] = new Color(.57f + normal.y * .35f, .20f + .38f * Mathf.Clamp01(.6f - y), 1);
             }
-            cell.collider.sharedMesh = null;
+            // Unity can coalesce null and same-mesh assignments when a
+            // pooled collider returns. Swap distinct meshes without clearing
+            // the active physics shape until its replacement is ready.
+            if (cell.collider.sharedMesh == cell.mesh)
+            {
+                cell.spare ??= new Mesh { name = "Island surface" };
+                (cell.mesh, cell.spare) = (cell.spare, cell.mesh);
+            }
+            cell.mesh.Clear();
             cell.mesh.vertices = points;
             cell.mesh.normals = normals;
             cell.mesh.colors32 = colors;
             cell.mesh.triangles = indices;
             PrepareCollider(cell.mesh, cell.collider);
             Outcrops(cell);
-            cell.collider.gameObject.SetActive(true);
-            cell.land = true;
+            // Publish only after the renderer, collider and outcrops are
+            // ready. A failed build remains ineligible for flora and retries.
+            cell.land = cell.ready = true;
         }
 
         // Use the exact diagonal of the just-built collider for every rock
@@ -362,10 +444,13 @@ namespace Heliopause
                 rocks.AddComponent<MeshRenderer>().sharedMaterial = basalt;
                 cell.rock = rocks.AddComponent<MeshCollider>();
             }
-            cell.rock.sharedMesh = null;
+            if (cell.rock.sharedMesh == cell.outcrops)
+            {
+                cell.spareRock ??= new Mesh { name = "Exposed beds" };
+                (cell.outcrops, cell.spareRock) = (cell.spareRock, cell.outcrops);
+            }
             fractures.Fill(cell.outcrops);
             PrepareCollider(cell.outcrops, cell.rock);
-            cell.rock.gameObject.SetActive(true);
         }
 
         public void Dispose()
@@ -375,11 +460,16 @@ namespace Heliopause
             if (RockProbe == Overlaps) RockProbe = null;
             Shader.SetGlobalTexture(FloorAtlas, null);
             Shader.SetGlobalVector(FloorOrigin, Vector4.zero);
+            Shader.SetGlobalFloat(Coverage, 0);
             Object.Destroy(floor);
-            foreach (var cell in cells)
+            foreach (var group in new[] { cells, parked })
+            foreach (var cell in group)
             {
+                if (cell == null) continue;
                 if (cell.mesh) Object.Destroy(cell.mesh);
                 if (cell.outcrops) Object.Destroy(cell.outcrops);
+                if (cell.spare) Object.Destroy(cell.spare);
+                if (cell.spareRock) Object.Destroy(cell.spareRock);
             }
             if (root) Object.Destroy(root.gameObject);
         }

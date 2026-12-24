@@ -159,6 +159,7 @@ namespace Heliopause
             {
                 "FlightDeck" or "PilotSeat" or "AftLockers" or "Galley" or "Berth" or "WindowDesk" or
                     "Head" or "GalleyRack" or "Stow" => name,
+                "Engineering" or "DriveIsolator" => "Engineering",
                 "BobbleHelmet" or "BobbleSuit" => "Mascot",
                 "ShowerValve" or "ShowerHeat" or "ToiletLid" or "FlushButton" => "Head",
                 _ => null
