@@ -6,6 +6,12 @@ namespace Heliopause
     {
         public DentableHull skin;
         public AudioSource impact,vent;
+        public AudioClip buckle;
+        public Wreckage Debris { get; private set; }
+        public float LossTime { get; private set; }
+        public Vector3 LossPoint {get;private set;}
+        PressurePane forward,port;
+        public bool GlassOpen => (forward?.Punctured??false) || (port?.Punctured??false);
         public float Integrity { get; private set; } = 100;
         public float Pressure { get; private set; } = 101.3f;
         public bool CanSeal => Integrity>0 && leak==0;
@@ -14,7 +20,7 @@ namespace Heliopause
         public int LegsIntact { get; private set; } = 4;
         readonly bool[] broken=new bool[4];
         public bool LegIntact(int i) => !broken[i];
-        float gasket, glazing, leak;
+        float gasket, forwardStress, sideStress, leak;
         LandingGear gear;
         Transform dish;
         void Awake()
@@ -36,7 +42,8 @@ namespace Heliopause
 
         public void Contact(Vector3 point,Vector3 normal,float speed,int section)
         {
-            if(!float.IsFinite(speed) || speed<2 || Integrity<=0) return;
+            if(!float.IsFinite(speed) || speed<2 || Integrity<=0 || section<0 || section>5 ||
+                !float.IsFinite(point.sqrMagnitude) || !float.IsFinite(normal.sqrMagnitude) || normal.sqrMagnitude<.0001f) return;
             if(section==1 && speed>5) BreakDish(normal);
             if(section>=2 && speed>6) BreakLeg(section-2,normal);
             Strike(point,normal,section==0?speed:speed*.58f);
@@ -114,13 +121,23 @@ namespace Heliopause
             }
             else if(front || side)
             {
-                glazing+=force*(front && point.z>6.4f?.7f:1);
+                var pane=front?(forward??=new PressurePane(skin.transform,false)):(port??=new PressurePane(skin.transform,true));
+                float glazing=front?(forwardStress+=force):(sideStress+=force);
+                pane.Fracture(point,glazing);
+                if(buckle && force>.11f) impact.PlayOneShot(buckle,.3f+.4f*force);
                 if(glazing>.45f) Breach(front?"Windscreen seal failed":"Observation seal failed",9+glazing*3);
-                Shader.SetGlobalVector("_Fracture",new Vector4(point.x,point.y,point.z,Mathf.Min(1.5f,glazing)));
+                if(pane.Punctured) leak=Mathf.Max(leak,21);
             }
             else if(energy>=1.12f) Breach("Hull punctured",17);
             if(speed>=14.5f) BreakDish(normal);
-            if(Integrity<=0) Fault="Pressure hull lost";
+            if(Integrity<=0)
+            {
+                Fault="Pressure hull lost";
+                LossTime=Time.time;
+                LossPoint=point;
+                Debris=gameObject.AddComponent<Wreckage>();
+                Debris.Break(FindAnyObjectByType<Expedition>(),point,normal,speed);
+            }
         }
         void Breach(string fault,float loss)
         {
@@ -131,19 +148,25 @@ namespace Heliopause
 
         public void Service()
         {
+            if(Debris) return;
             vent.Stop();
             skin.RestoreHull();
             Integrity=100;
             Fault="";
-            gasket=glazing=leak=0;
+            gasket=forwardStress=sideStress=leak=0;
             DishIntact=true;
             if(dish) dish.gameObject.SetActive(true);
             LegsIntact=4;
             System.Array.Clear(broken,0,4);
             gear.Refresh();
-            Shader.SetGlobalVector("_Fracture",Vector4.zero);
+            forward?.Repair();
+            port?.Repair();
         }
 
-        void OnDisable() => Shader.SetGlobalVector("_Fracture",Vector4.zero);
+        void OnDestroy()
+        {
+            forward?.Repair();
+            port?.Repair();
+        }
     }
 }

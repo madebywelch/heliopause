@@ -270,6 +270,8 @@ def shell(a, b, sc1=(1, 1, 1.1), sc2=(1, 1, 1.1), orange=False, part=False):
         (30, 32, "Dark"),
         (32, 40, "Dark"),
     ]:
+        if i == 30 and a in (-5.43, -4.45, -3.88, 0.35, 1.53):
+            continue
         if part and i < 2:
             continue
         if (
@@ -286,8 +288,7 @@ def shell(a, b, sc1=(1, 1, 1.1), sc2=(1, 1, 1.1), orange=False, part=False):
 
 
 def hull_skin():
-    shell(-6.87, -6.42, (0.78, 0.82, 1.14), (0.90, 0.92, 1.11), True)
-    shell(-6.42, -5.43, (0.90, 0.92, 1.11), (1, 1, 1.1), True)
+    shell(-6.32, -5.43, (0.91, 0.92, 1.11), (1, 1, 1.1), True)
     shell(-5.43, -4.45)
     for a, b in zip(
         [-4.45, -3.88, -2.76, -2, -0.825, 0.35, 1.53, 2.74], [-3.88, -2.76, -2, -0.825, 0.35, 1.53, 2.74, 3.93]
@@ -531,64 +532,109 @@ def canopy():
         cyl("Light", (0.32 * s, 7.127, 0.692), (0.32 * s, 7.129, 0.692), 0.010, 12)
 
 
-def drive():
-    # The flared lip wraps around the four bells. The liner stays open until the
-    # thrust bulkhead, a full 45 cm ahead of the exits.
-    def skirt(mat, rings):
-        loft(mat, [[(x, -y, 1.135 + z) for x, z in rr(w, h, r)] for y, w, h, r in rings], False, smooth=True)
+DRIVE_PIVOT = V((0, -7.50, 1.135))
+DRIVE_EXIT = 8.285
 
-    skirt(
+
+def drive():
+    # Fixed pressure bulkhead and twin cheeks carry a single transverse shaft.
+    # The rotating drum clears the aft face even at full downward deflection.
+    axis = (X, Z, Y)
+    deck = (0, 0, 1.11)
+    plate("Iron", deck, 3.661, 2.918, 0.606, -6.254, -6.351, axis, 0.032)
+    plate("Dark", deck, 3.587, 2.859, 0.582, -6.34, -6.388, axis, 0.019)
+    plate("Black", deck, 2.494, 2.118, 0.471, -6.381, -6.414, axis, 0.012)
+    for sign in (-1, 1):
+        # Swept members taper towards the gearbox bearings.
+        web = [
+            (-6.245, 0.068),
+            (-6.561, 0.102),
+            (-7.681, 0.583),
+            (-7.940, 0.833),
+            (-8.011, 1.08),
+            (-7.973, 1.381),
+            (-7.761, 1.655),
+            (-6.497, 2.181),
+            (-6.236, 2.228),
+        ]
+        loft("Iron", [[(sign * x, y, z) for y, z in web] for x in (1.227, 1.579)], bevel=0.046)
+        inset = [(y, 0.97 * (z - 1.135) + 1.135) for y, z in web]
+        loft("Dark", [[(sign * x, y, z) for y, z in inset] for x in (1.572, 1.609)], bevel=0.012)
+        for j in range(7):
+            y = -6.49 - 0.067 * j
+            z = 0.505 + 0.039 * j
+            block("Alloy", 1.605 * sign, 1.635 * sign, y - 0.020, y + 0.020, z, 2.27 - z, 0.006)
+        for a, b, r, mat in [
+            (1.205, 1.251, 0.324, "Black"),
+            (1.600, 1.647, 0.522, "Iron"),
+            (1.638, 1.678, 0.488, "Black"),
+            (1.673, 1.701, 0.447, "Alloy"),
+            (1.698, 1.72, 0.422, "Dark"),
+            (1.716, 1.756, 0.233, "Iron"),
+            (1.750, 1.766, 0.164, "Black"),
+            (1.764, 1.781, 0.125, "Alloy"),
+        ]:
+            cyl(mat, DRIVE_PIVOT + sign * X * a, DRIVE_PIVOT + sign * X * b, r, 36, bev=0.006)
+        for i in range(12):
+            a = tau * i / 12
+            n = Y * cos(a) + Z * sin(a)
+            screw(DRIVE_PIVOT + sign * X * 1.72 + n * 0.38, sign * X, 0.019)
+        for z in [0.163, 2.05]:
+            for x in (0.318, 0.685, 0.996):
+                screw((sign * x, -6.388, z), -Y, 0.023)
+
+    select("VectorDrive")
+    # Armoured cylindrical backing shroud, cut flat at the nozzle manifold.
+    outline = [(sin(t) * 0.976, cos(t) * 0.976) for t in [-0.324 + j * (pi + 0.648) / 40 for j in range(41)]]
+    loft(
         "Iron",
         [
-            (6.846, 3.117, 2.605, 0.624),
-            (6.935, 3.10, 2.596, 0.630),
-            (7.204, 2.926, 2.431, 0.657),
-            (7.497, 2.681, 2.284, 0.645),
-            (7.726, 2.482, 2.142, 0.612),
-            (7.816, 2.338, 2.031, 0.553),
-            (7.816, 2.185, 1.883, 0.489),
-            (7.635, 2.252, 1.921, 0.474),
-            (7.393, 2.308, 1.969, 0.462),
-            (7.214, 2.762, 2.241, 0.613),
-            (6.846, 2.904, 2.427, 0.590),
+            [DRIVE_PIVOT + V((x, y * r, z * r)) for y, z in outline]
+            for x, r in [(-1.163, 0.926), (-1.091, 1), (1.091, 1), (1.163, 0.926)]
         ],
     )
-    skirt(
-        "Dark",
-        [
-            (6.862, 3.138, 2.634, 0.634),
-            (6.945, 3.126, 2.617, 0.631),
-            (7.012, 3.083, 2.57, 0.642),
-            (7.008, 3.016, 2.502, 0.631),
-            (6.862, 3.046, 2.515, 0.63),
-        ],
-    )
-    skirt(
-        "Alloy",
-        [
-            (7.252, 2.914, 2.427, 0.655),
-            (7.286, 2.891, 2.406, 0.652),
-            (7.286, 2.846, 2.351, 0.646),
-            (7.252, 2.858, 2.378, 0.648),
-        ],
-    )
-    skirt(
-        "Black",
-        [
-            (7.740, 2.475, 2.142, 0.617),
-            (7.817, 2.35, 2.06, 0.569),
-            (7.84, 2.265, 1.972, 0.521),
-            (7.827, 2.16, 1.882, 0.471),
-            (7.74, 2.236, 1.915, 0.482),
-        ],
-    )
-    plate("Dark", (0, 0, 1.135), 2.453, 2.056, 0.528, -7.268, -7.407, (X, Z, Y), 0.009)
-    for side in (-1, 1):
-        for i in range(6):
-            z = 0.889 + i * 0.101
-            strut("Dark", (side * 1.53, -7.002, z), (side * 1.34, -7.516, z), 0.038, 0.039, 0.005)
+    for sign in (-1, 1):
+        cyl("Steel", DRIVE_PIVOT + sign * X * 1.153, DRIVE_PIVOT + sign * X * 1.201, 0.313, 40, bev=0.009)
+        for j in range(7):
+            x = sign * (0.142 + j * 0.142)
+            pipe("Dark", [DRIVE_PIVOT + V((x, y, z)) for y, z in outline], 0.012, 8)
+        for i in range(10):
+            a = 0.017 + pi * i / 9
+            n = Y * sin(a) + Z * cos(a)
+            screw(DRIVE_PIVOT + X * sign * 1.076 + n * 0.976, n, 0.016)
+    plate("Dark", (0, 0, 1.135), 2.318, 1.963, 0.416, -7.751, -7.842, axis, 0.019)
+    for mat, profile in [
+        (
+            "Iron",
+            [
+                (-7.750, 0.068),
+                (-7.796, 0.106),
+                (-7.970, 0.099),
+                (-8.207, 0.069),
+                (-8.232, 0.035),
+                (-8.232, 0),
+                (-7.746, 0),
+            ],
+        ),
+        (
+            "Black",
+            [
+                (-8.156, 0.069),
+                (-8.165, 0.084),
+                (-8.226, 0.079),
+                (-8.259, 0.042),
+                (-8.259, -0.012),
+                (-8.216, -0.021),
+                (-8.160, 0.001),
+            ],
+        ),
+        ("Alloy", [(-7.848, 0.087), (-7.859, 0.111), (-7.897, 0.111), (-7.905, 0.082)]),
+    ]:
+        rim(mat, (0, 0, 1.135), 2.128, 1.82, 0.434, profile, axis)
+    for sign in (-1, 1):
         for h in (0.685, 1.585):
-            nozzle(V((0.54 * side, 0, h)))
+            nozzle(V((0.54 * sign, 0, h)))
+    select("Hull")
     # Low-thrust bipropellant jet pairs. These exit positions are shared with the flight effects.
     for side in (-1, 1):
         for y in (-5.1825, 3.5325):
@@ -606,7 +652,7 @@ def jet(p, n, r):
 
 
 def nozzle(origin):
-    start_hull = len(groups["Hull"])
+    start_hull = len(groups["VectorDrive"])
     start_light = len(groups["Nozzles"])
 
     def bell(mat, profile):
@@ -665,13 +711,110 @@ def nozzle(origin):
     cyl("Alloy", origin - 7.956 * Y, origin - 7.98 * Y, 0.047, 20, 0.031, 0.002)
     select("Nozzles")
     cyl("Light", origin - 7.847 * Y, origin - 7.866 * Y, 0.284, 48, bev=0.001)
-    select("Hull")
+    select("VectorDrive")
     old_lip = origin - 8.25 * Y
-    new_lip = origin - 7.865 * Y
-    for name, start in [("Hull", start_hull), ("Nozzles", start_light)]:
+    new_lip = origin - DRIVE_EXIT * Y
+    for name, start in [("VectorDrive", start_hull), ("Nozzles", start_light)]:
         for _, verts, _, _, _ in groups[name][start:]:
             for i, p in enumerate(verts):
                 verts[i] = tuple(new_lip + 0.696 * (V(p) - old_lip))
+
+
+def bent_grip(material, center, span, normal, half_width, depth, radius, tube):
+    """A continuous U-shaped tube with round, tangent elbows and an open finger space."""
+    pts = []
+    for side in (-1, 1):
+        post = center + span * side * half_width
+        bend = post + normal * (depth - radius) - span * side * radius
+        elbow = [
+            bend + radius * (cos(i * pi / 24) * span * side + sin(i * pi / 24) * normal) for i in range(13)
+        ]
+        arm = [post] + elbow
+        pts.extend(arm if side < 0 else reversed(arm))
+    pipe(material, pts, tube, 18)
+
+
+def door_skin(mat, width, height, r, a, b, bevel):
+    # Both grip wells are holes, including through the inner structural plate.
+    from mathutils.geometry import tessellate_polygon
+
+    loops = [[V((u - 3.32, v + 1.03)) for u, v in rr(width, height, r)]]
+    for side in (-1, 1):
+        loops.append([V((u - 3.32 + side * 0.274, v + 1.04)) for u, v in reversed(rr(0.296, 0.177, 0.073))])
+    pattern = tessellate_polygon(loops)
+    points = [(x, u, v) for x in (a, b) for loop in loops for u, v in loop]
+    count = len(points) // 2
+    faces = list(pattern) + [(i + count, k + count, j + count) for i, j, k in pattern]
+    start = 0
+    for loop in loops:
+        for i in range(len(loop)):
+            j = start + (i + 1) % len(loop)
+            k = start + i
+            faces.append((k, j, j + count, k + count))
+        start += len(loop)
+    add(mat, points, faces, bevel)
+
+
+def recessed_grip(side, y):
+    center = V((1.8175, y, 1.04))
+    axis = (Y, Z, X * side)
+    plate("Dark", center, 0.290, 0.173, 0.072, -0.001, 0.003, axis, 0.0006)
+    rim(
+        "Iron",
+        center,
+        0.296,
+        0.177,
+        0.073,
+        [(0.054, 0.009), (0.057, 0.007), (0.057, -0.002), (0.052, -0.004), (0.045, -0.003), (0.046, 0.009)],
+        axis,
+    )
+    rim(
+        "Black",
+        center,
+        0.296,
+        0.177,
+        0.073,
+        [
+            (0.054, -0.003),
+            (0.051, -0.007),
+            (0.011, -0.015),
+            (0.004, -0.022),
+            (0.001, -0.021),
+            (0.001, 0.001),
+            (0.047, 0.001),
+        ],
+        axis,
+    )
+    n = side * X
+    for direction in (-1, 1):
+        pt = center + Y * direction * 0.094
+        cyl("Alloy", pt + n * 0.0028, pt + n * 0.010, 0.022, 24, bev=0.001)
+        cyl("Steel", pt + n * 0.009, pt + n * 0.017, 0.014, 24, bev=0.001)
+    bent_grip("Orange", center + n * 0.012, Y, n, 0.094, 0.035, 0.022, 0.011)
+    for direction in (-1, 1):
+        pt = center + n * 0.047 + Y * direction * 0.061
+        cyl("Dark", pt - Y * 0.003, pt + Y * 0.003, 0.0118, 20, bev=0.0004)
+
+
+def boarding_rails():
+    # Each rail has two flanged end fittings, recessed mounting bolts and
+    # continuous bent tube. The fittings stay outside the sliding door cassette.
+    for side in (-1, 1):
+        y = -3.32 + side * 0.768
+        for sign, x in [(-1, 1.65), (1, 1.998)]:
+            n = sign * X
+            center = V((x, y, 1.21))
+            for direction in (-1, 1):
+                p = center + Z * direction * 0.268
+                plate("Iron", p, 0.086, 0.123, 0.036, -0.005, 0.012, (Y, Z, n), 0.004)
+                for dz in (-0.043, 0.043):
+                    screw(p + Z * dz + n * 0.012, n, 0.008)
+                cyl("Alloy", p + n * 0.008, p + n * 0.037, 0.031, 24, 0.027, 0.002)
+                cyl("Dark", p + n * 0.034, p + n * 0.043, 0.025, 24, bev=0.002)
+            bent_grip("Orange", center + n * 0.027, Z, n, 0.268, 0.110, 0.063, 0.021)
+            for dz in (-0.141, 0.141):
+                p = center + n * 0.137 + Z * dz
+                cyl("Iron", p - Z * 0.007, p + Z * 0.007, 0.022, 20, bev=0.001)
 
 
 def hatch():
@@ -725,15 +868,11 @@ def hatch():
         for z in [0.183, 0.539, 0.991, 1.40, 1.886]:
             screw((2.045, y, z), X, 0.017)
             screw((1.59, y, z), -X, 0.015)
-    for side in [1, -1]:
-        y = -3.32 + side * 0.771
-        for z in [0.96, 1.48]:
-            cyl("Alloy", (1.65, y, z), (1.514, y, z), 0.032)
-        rail("Orange", (1.514, y, 0.936), (1.514, y, 1.504), 0.026)
+    boarding_rails()
     # The inner and outer skins enclose the pressure leaf on all six sides.
     # Both bearing rails run past the jambs. Each has a replaceable wiper.
     block("Dark", 1.709, 1.935, -5.139, -5.090, -0.017, 2.078, 0.008)
-    for lo, hi in [(1.693, 1.762), (1.873, 1.937)]:
+    for lo, hi in [(1.693, 1.748), (1.887, 1.937)]:
         block("Iron", lo, hi, -5.103, -3.913, -0.016, 2.067, 0.006)
     for z in (-0.014, 2.074):
         block("Iron", 1.698, 1.939, -5.122, -2.692, z - 0.014, z + 0.014, 0.004)
@@ -744,7 +883,7 @@ def hatch():
     for s in (-1, 1):
 
         def x(mm, s=s):
-            return 1.8175 + s * mm * 0.001
+            return 1.8175 + s * (mm + 14) * 0.001
 
         def moulding(mat, profile):
             rim(mat, bay, 1.12, 2.06, 0.133, [(x(d), offset * 0.001) for d, offset in profile])
@@ -764,40 +903,24 @@ def hatch():
 
     select("Hatch")
     # The forward edge becomes the flush cover of the aft slot when open.
-    block("Iron", 1.786, 1.849, -3.896, -2.744, 0.004, 2.056, 0.006)
-    block("Dark", 1.773, 1.862, -2.760, -2.742, 0.007, 2.053, 0.003)
+    door_skin("Iron", 1.152, 2.052, 0.006, 1.773, 1.862, 0.003)
+    block("Dark", 1.758, 1.877, -2.760, -2.742, 0.007, 2.053, 0.003)
     block("Steel", 1.786, 1.849, -2.745, -2.740, 0.013, 2.047, 0.0015)
     for z in (0.188, 0.594, 0.986, 1.474, 1.884):
         cyl("Black", (1.8175, -2.742, z), (1.8175, -2.7395, z), 0.008, 8, bev=0.0005)
     for s in (1, -1):
         mat = "Ivory" if s > 0 else "Trim"
-        p = 1.849 if s > 0 else 1.786
-        plate("Black", bay, 1.12, 2.045, 0.142, p, p + s * 0.002, bev=0.0006)
-        plate(mat, bay, 1.073, 1.998, 0.115, p + s * 0.002, p + s * 0.005, bev=0.001)
-        plate("Bone" if s > 0 else "Alloy", bay, 0.951, 1.775, 0.102, p + s * 0.005, p + s * 0.006, bev=0.0003)
-        plate(mat, bay, 0.909, 1.726, 0.087, p + s * 0.006, p + s * 0.008, bev=0.0006)
+        p = 1.862 if s > 0 else 1.773
+        door_skin("Black", 1.12, 2.045, 0.142, p, p + s * 0.002, 0.0006)
+        door_skin(mat, 1.073, 1.998, 0.115, p + s * 0.002, p + s * 0.005, 0.001)
+        door_skin("Bone" if s > 0 else "Alloy", 0.951, 1.775, 0.102, p + s * 0.005, p + s * 0.006, 0.0003)
+        door_skin(mat, 0.909, 1.726, 0.087, p + s * 0.006, p + s * 0.008, 0.0006)
         face = p + s * 0.008
         for l in (1, -1):
             y = -3.32 + l * 0.35
             for z in [0.26, 0.5, 1.52, 1.8]:
                 screw((face, y, z), X * s, 0.011)
-            # Low-profile toggle in a dark oval recess.
-            hub = (0, y - l * 0.049, 1.04)
-            plate("Dark", hub, 0.315, 0.193, 0.096, face, face + s * 0.001, bev=0.00035)
-            plate("Black", hub, 0.298, 0.179, 0.089, face + s * 0.001, face + s * 0.0018, bev=0.0002)
-            cyl("Alloy", (face + s * 0.0018, y, 1.04), (face + s * 0.0035, y, 1.04), 0.079, 32)
-            cyl("Iron", (face + s * 0.0035, y, 1.04), (face + s * 0.004, y, 1.04), 0.064, 24)
-            plate(
-                "Orange",
-                (0, y - l * 0.067, 1.04),
-                0.207,
-                0.045,
-                0.014,
-                face + s * 0.004,
-                face + s * 0.006,
-                bev=0.0008,
-            )
-            cyl("Steel", (face + s * 0.006, y, 1.04), (face + s * 0.007, y, 1.04), 0.014, 12)
+            recessed_grip(s, -3.32 + l * 0.274)
             for z in (0.345, 1.705):
                 block("Alloy", face, face + s * 0.002, y - 0.057, y + 0.057, z - 0.028, z + 0.028, 0.0008)
                 screw((face + s * 0.002, y, z), s * X, 0.014)
@@ -855,11 +978,16 @@ def sleeve(material, a, b, radius, bore):
     )
 
 
+# The flat pressure shoes double as the gear well covers. Both ends of the
+# telescopic links have ball joints so the two shoes can swing in independently.
+GEAR_STATIONS = ((-1, -4.5), (1, 1.58))
+
+
 def gear_points(s, t, c):
     prefix = "Gear" + ("F" if t > 0 else "R") + ("L" if s < 0 else "R")
-    a = V((s * 2.146, c - 0.94 * t, -0.124))
-    b = V((s * 2.26, c, -0.861))
-    h = V((s * 1.677, c - 1.57 * t, -0.539))
+    a = V((s * 0.689, c - 0.755 * t, -0.236))
+    b = V((s * 1.28, c, -0.861))
+    h = V((s * 0.689, c + 0.755 * t, -0.236))
     return prefix, a, b, h
 
 
@@ -875,8 +1003,7 @@ def ball_joint(p, r):
 
 
 def pressure_shoe(ankle, side, end):
-    # On retraction the skid's underside rolls out and its long axis follows
-    # the chine. The extended face supports the same area as a 1.29 m disk.
+    # The bevel fits just inside the rim of the bay in the stowed pose.
     up = X * side
     aft = Y * end
 
@@ -933,10 +1060,10 @@ def pressure_shoe(ankle, side, end):
             0.0005,
         )
     # A fabricated saddle and gussets carry the load into the two ankle pins.
-    layer("Iron", outline, [(0.38, 0.036), (0.82, 0.126)], 0.007)
+    layer("Iron", outline, [(0.38, 0.065), (0.82, 0.126)], 0.007)
     for side_sign in (-1, 1):
         for end_sign in (-1, 1):
-            p = point(0.115 * side_sign, 0.098 * end_sign, 0.04)
+            p = point(0.115 * side_sign, 0.098 * end_sign, 0.068)
             q = point(0.252 * side_sign, 0.604 * end_sign, 0.129)
             strut("Alloy", p, q, 0.063, 0.061, 0.009)
             box("Alloy", point(0.242 * side_sign, 0.55 * end_sign, 0.094), (0.085, 0.108, 0.046), 0.008)
@@ -951,73 +1078,76 @@ def pressure_shoe(ankle, side, end):
         )
 
 
+def gear_bays():
+    # The centre keel, shear web, stringers and inner pressure ceiling replace
+    # the removed belly panels. The lid is open below until each shoe comes up.
+    for lower, upper in [(-5.43, -5.4), (-3.6, -2.76), (0.35, 0.68), (2.48, 2.74)]:
+        block("Dark", -1.335, 1.335, lower, upper, -0.475, -0.419, 0.004)
+    for _, c in GEAR_STATIONS:
+        block("Black", -1.34, 1.34, c - 0.91, c + 0.91, -0.141, -0.109, 0.006)
+        block("Dark", -0.397, 0.397, c - 0.91, c + 0.91, -0.476, -0.14, 0.009)
+        for s in (-1, 1):
+            block("Iron", s * 1.293, s * 1.345, c - 0.90, c + 0.90, -0.476, -0.125, 0.005)
+            block("Iron", s * 0.381, s * 0.409, c - 0.89, c + 0.89, -0.478, -0.135, 0.004)
+            for dy in (-0.890, 0.890):
+                block("Iron", s * 0.38, s * 1.315, c + dy - 0.019, c + dy + 0.019, -0.475, -0.131, 0.004)
+                block("Alloy", s * 0.431, s * 1.285, c + dy - 0.017, c + dy + 0.017, -0.482, -0.469, 0.003)
+                for x in (0.487, 1.239):
+                    screw((s * x, c + dy, -0.482), -Z, 0.011)
+            for j in range(5):
+                y = c + (j - 2) * 0.242
+                block("Iron", s * 0.445, s * 1.274, y - 0.016, y + 0.016, -0.155, -0.131, 0.004)
+                screw((s * 1.19, y, -0.155), -Z, 0.012)
+            for x in (0.434, 1.275):
+                block("Black", s * (x - 0.006), s * (x + 0.006), c - 0.74, c + 0.74, -0.167, -0.137, 0.002)
+            for v in (-0.787, 0.787):
+                block("Iron", s * 0.424, s * 1.276, c + v - 0.052, c + v + 0.052, -0.153, -0.13, 0.003)
+            for y in [c - 0.71, c - 0.33, c + 0.33, c + 0.71]:
+                screw((s * 0.325, y, -0.476), -Z, 0.014)
+
+
 def landing_gear():
+    select("Hull")
+    gear_bays()
     for s in (-1, 1):
-        for t, c in [(-1, -5.95), (1, 4.08)]:
+        for t, c in GEAR_STATIONS:
             prefix, a, b, h = gear_points(s, t, c)
-            d = b - a
-            select("Hull")
-            # Through-bolted saddle on the chine. Both cheeks support the pin,
-            # leaving the whole oleo travel envelope outside the fairing.
-            plate("Iron", (0, a.y, 0.305), 0.723, 0.536, 0.107, s * 1.971, s * 2.027)
-            plate("Dark", (0, a.y, 0.305), 0.67, 0.481, 0.088, s * 2.026, s * 2.042)
-            plate("Black", (0, a.y, 0.295), 0.49, 0.312, 0.054, s * 2.041, s * 2.056)
-            block("Iron", 1.925 * s, 2.024 * s, a.y - 0.295, a.y + 0.295, -0.044, 0.187, 0.03)
-            for sign in (-1, 1):
-                y = a.y + sign * 0.292
-                for z in [0.119, 0.461]:
-                    screw((s * 2.042, y, z), s * X, 0.022)
-            for u in [-0.14, 0.14]:
-                strut("Alloy", (s * 2.04, a.y + u, 0.411), (s * 2.049, a.y + u, 0.022), 0.042, 0.048, 0.009)
-            for j in range(4):
-                block(
-                    "Iron",
-                    2.047 * s,
-                    2.069 * s,
-                    a.y - 0.10,
-                    a.y + 0.10,
-                    0.212 + 0.04 * j,
-                    0.227 + 0.04 * j,
-                    0.003,
-                )
-            y = a.y - t * 0.202
-            block("Dark", s * 1.91, s * 2.313, y - 0.061, y + 0.061, -0.20, -0.026, 0.017)
-            for dx in [-0.132, 0.132]:
-                pin = a + s * X * dx
-                sleeve("Alloy", pin - X * 0.031, pin + X * 0.031, 0.091, 0.042)
-                strut("Iron", pin - Y * t * 0.067, pin - Y * t * 0.208, 0.094, 0.061, 0.009)
-            # Knuckle for the secondary tie. Its bearings are mounted to the keel.
-            block("Iron", 1.475 * s, 1.871 * s, h.y - 0.101, h.y + 0.101, -0.416, -0.188, 0.028)
-            for dx in [-0.126, 0.126]:
-                pin = h + s * X * dx
-                block("Dark", pin.x - 0.022, pin.x + 0.022, h.y - 0.039, h.y + 0.039, -0.495, -0.392, 0.009)
-                sleeve("Alloy", pin - X * 0.023, pin + X * 0.023, 0.063, 0.037)
-            # The transverse trunnions stay in their bearings. Spherical rod
-            # ends allow the secondary tie to swivel while the shoe rolls up.
-            for side in (-1, 1):
-                cyl("Steel", a + X * side * 0.092, a + X * side * 0.173, 0.032, 20)
-                cyl("Steel", h + X * side * 0.068, h + X * side * 0.16, 0.023, 16)
-            cyl("Dark", a + X * s * 0.169, a + X * s * 0.189, 0.058, 20)
-            screw(a + X * s * 0.189, X * s, 0.037)
-            select(prefix + "Upper")
-            ball_joint(a, 0.089)
-            sleeve("Alloy", a + 0.055 * d, a + 0.552 * d, 0.087, 0.058)
-            for pos in [0.102, 0.436, 0.531]:
-                sleeve("Dark", a + d * (pos - 0.022), a + d * (pos + 0.022), 0.096, 0.083)
-            sleeve("Orange", a + 0.384 * d, a + 0.403 * d, 0.089, 0.083)
-            select(prefix + "Piston")
-            cyl("Steel", a + d * 0.283, a + d * 0.902, 0.051, 24)
-            sleeve("Iron", a + d * 0.792, a + d * 0.944, 0.068, 0.053)
-            select(prefix + "Brace")
-            ball_joint(h, 0.065)
-            sleeve("Dark", h.lerp(b, 0.024), h.lerp(b, 0.638), 0.052, 0.040)
-            sleeve("Alloy", h.lerp(b, 0.581), h.lerp(b, 0.65), 0.064, 0.042)
-            select(prefix + "Rod")
-            cyl("Steel", h.lerp(b, 0.398), h.lerp(b, 0.946), 0.033, 20)
+            for anchor, barrel, rod in [(a, "Upper", "Piston"), (h, "Brace", "Rod")]:
+                axis = (b - anchor).normalized()
+                select("Hull")
+                # Paired trunnions in the roof of the well. The cheeks are
+                # entirely outside the path of the telescoping actuator.
+                # Align each trunnion across the actuator's mid-stroke plane.
+                shaft = V((1, -0.46 * s * (1 if c > anchor.y else -1), 0)).normalized()
+                for hand in (-1, 1):
+                    pin = anchor + shaft * hand * 0.126
+                    block(
+                        "Iron",
+                        pin.x - 0.024,
+                        pin.x + 0.024,
+                        pin.y - 0.044,
+                        pin.y + 0.044,
+                        -0.233,
+                        -0.127,
+                        0.009,
+                    )
+                    cyl("Dark", pin - shaft * 0.028, pin + shaft * 0.028, 0.059, 24, bev=0.004)
+                    cyl("Steel", anchor + shaft * hand * 0.080, anchor + shaft * hand * 0.161, 0.022, 20)
+                    screw(anchor + shaft * hand * 0.161, shaft * hand, 0.014)
+                select(prefix + barrel)
+                ball_joint(anchor, 0.074)
+                sleeve("Iron", anchor + axis * 0.055, anchor + axis * 0.634, 0.055, 0.040)
+                sleeve("Alloy", anchor + axis * 0.083, anchor + axis * 0.587, 0.060, 0.052)
+                sleeve("Orange", anchor + axis * 0.494, anchor + axis * 0.526, 0.063, 0.057)
+                for pos in (0.117, 0.584):
+                    sleeve("Dark", anchor + axis * (pos - 0.024), anchor + axis * (pos + 0.024), 0.067, 0.053)
+                select(prefix + rod)
+                cyl("Steel", b - axis * 0.687, b - axis * 0.064, 0.033, 24)
+                sleeve("Dark", b - axis * 0.129, b - axis * 0.073, 0.043, 0.032)
             select(prefix + "Foot")
-            cyl("Dark", b - X * 0.142, b + X * 0.142, 0.139, 24, bev=0.01)
-            cyl("Steel", b - X * 0.167, b + X * 0.167, 0.098, 20)
-            cyl("Iron", b - X * 0.19, b + X * 0.19, 0.059, 6)
+            cyl("Dark", b - X * 0.124, b + X * 0.124, 0.107, 24, bev=0.011)
+            cyl("Steel", b - X * 0.151, b + X * 0.151, 0.078, 20, bev=0.004)
+            cyl("Iron", b - X * 0.174, b + X * 0.174, 0.047, 6)
             pressure_shoe(b, s, t)
     select("Hull")
 
@@ -1049,7 +1179,7 @@ def equipment():
                 box("Dark", (1.22 * s, y - 0.278 + i * 0.078, 2.737), (0.23, 0.043, 0.028), 0.012)
         for y, z, w, h in [
             (-4.625, 1.37, 0.65, 0.734),
-            (-2.385, 0.952, 0.509, 0.354),
+            (-2.331, 0.952, 0.324, 0.354),
             (1.073, 1.18, 0.743, 0.464),
             (3.3, 0.91, 0.616, 0.345),
         ]:
@@ -1080,6 +1210,8 @@ def equipment():
                 for (x, z), (x2, z2) in itertools.pairwise(pts):
                     strut("Iron", (x * s, y, z), (x2 * s, y, z2), 0.022, 0.022, 0)
             for h in (-0.47, 2.70):
+                if h < 0 and y in (-4.45, -3.88, 1.53):
+                    continue
                 block("Iron", 0, 1.35 * s, y - 0.009, y + 0.009, h - 0.011, h + 0.011, 0)
         for y in [-2.35, 0.751, 2.294]:
             plate("Iron", (0, y, 0.259), 0.553, 0.308, 0.038, 1.971 * s, 2.002 * s)
@@ -1106,10 +1238,10 @@ def equipment():
                 block(
                     "Iron", 1.996 * s, 2.003 * s, y - 0.104, y + 0.104, 1.792 - i * 0.024, 1.80 - i * 0.024, 0
                 )
-        for y in [-4.72, 3.045]:
-            cyl("Dark", (s * 1.151, y, -0.271), (s * 1.151, y, -0.496), 0.433, 32, 0.429)
-            cyl("Iron", (s * 1.151, y, -0.473), (s * 1.151, y, -0.602), 0.347, 32, 0.390)
-            cyl("Black", (s * 1.151, y, -0.603), (s * 1.151, y, -0.622), 0.345, 32)
+        y = 3.045
+        cyl("Dark", (s * 1.151, y, -0.271), (s * 1.151, y, -0.496), 0.433, 32, 0.429)
+        cyl("Iron", (s * 1.151, y, -0.473), (s * 1.151, y, -0.602), 0.347, 32, 0.390)
+        cyl("Black", (s * 1.151, y, -0.603), (s * 1.151, y, -0.622), 0.345, 32)
         for y in [-4.223, 0.634, 1.222, 1.879, 2.573, 3.702]:
             for h in (1.93, 0.692):
                 for i in (0, 1):
@@ -1135,16 +1267,16 @@ def stencils():
         add(rng.choice(["Bone", "Bone", "Alloy", "Iron"]), tri, [(0, 1, 2)] if s > 0 else [(0, 2, 1)])
     # Inset industrial stencils as outlines; no projected labels on glass.
     for s in (1, -1):
-        stencil("H P   /   0 1", (2.005 * s, 1.011, 1.836), Y * s, Z, 0.203, "Iron")
+        stencil("HELIOPAUSE", (2.005 * s, 1.011, 1.836), Y * s, Z, 0.131, "Iron")
         stencil("D E E P    S U R V E Y", (2.005 * s, 1.011, 1.693), Y * s, Z, 0.062, "Alloy")
     stencil("AIRLOCK", (1.589, -3.32, 2.131), -Y, Z, 0.048, "Iron")
-    stencil("01   /   AIRLOCK", (2.052, -3.32, 2.135), Y, Z, 0.059, "Ivory")
+    stencil("AIRLOCK", (2.052, -3.32, 2.135), Y, Z, 0.059, "Ivory")
     select("Hatch")
 
     for s in (-1, 1):
-        x = 1.8585 if s > 0 else 1.7765
+        x = 1.8715 if s > 0 else 1.7635
         stencil("P R E S S U R E    S E A L", (x, -3.32, 1.27), Y * s, Z, 0.036, "Iron")
-        stencil("PULL   /   TURN", (x, -3.32, 0.812), Y * s, Z, 0.034, "Iron")
+        stencil("SLIDE   TO   OPEN", (x, -3.32, 0.812), Y * s, Z, 0.034, "Iron")
     select("Hull")
 
 
@@ -1329,19 +1461,19 @@ def weathering():
             return 2.001 + (y + 5.43) * 0.201
 
         for z in [0.652, 1.516, 2.044]:
-            strut("Iron", (s * taper(-6.391), -6.391, z), (s * taper(-5.436), -5.436, z), 0.014, 0.014, 0)
-        for y in [-6.323, -6.142, -5.71, -5.492]:
+            strut("Iron", (s * taper(-6.307), -6.307, z), (s * taper(-5.436), -5.436, z), 0.014, 0.014, 0)
+        for y in [-6.283, -6.142, -5.71, -5.492]:
             for z in [0.739, 1.457, 1.582, 1.993]:
                 screw((s * taper(y), y, z), V((s, -0.196, 0)), 0.018)
         for i in range(38):
-            y = rng.uniform(-6.34, -5.49)
+            y = rng.uniform(-6.295, -5.49)
             z = rng.choice([0.677, 1.53, 2.035]) + rng.uniform(-0.044, 0.043)
             l = rng.uniform(0.008, 0.053)
             tri = [
                 (s * (taper(y + t) + 0.0013), y + t, z + w) for t, w in [(0, 0), (l, 0), (0.13 * l, l * 0.78)]
             ]
             add(rng.choice(["Alloy", "Bone", "Iron"]), tri, [(0, 1, 2)] if s > 0 else [(0, 2, 1)])
-        for y in (-4.151, -2.406):
+        for y in (-4.217, -2.331):
             for z in (1.269, 1.38, 1.491):
                 block("Bone", 1.996 * s, 2.022 * s, y - 0.068, y + 0.068, z - 0.047, z + 0.047, 0.009)
                 block("Alloy", s * 2.022, s * 2.026, y - 0.034, y + 0.034, z - 0.024, z + 0.024, 0.001)
@@ -1375,7 +1507,7 @@ def weathering():
         z = rng.choice([0.22, 0.244, 0.299, 1.852]) + rng.uniform(-0.019, 0.019)
         chip(
             1,
-            1.858 + rng.random() * 0.0009,
+            1.871 + rng.random() * 0.0009,
             y,
             z,
             rng.uniform(0.009, 0.057),
@@ -1387,7 +1519,7 @@ def weathering():
         for j in range(12):
             chip(
                 1,
-                1.858 + rng.random() * 0.001,
+                1.871 + rng.random() * 0.001,
                 y + rng.uniform(-0.04, 0.04),
                 rng.uniform(0.44, 0.862),
                 0.031,
@@ -1397,9 +1529,9 @@ def weathering():
             )
     for y in [-3.716, -2.924]:
         for z in (0.624, 1.386):
-            block("Alloy", 1.856, 1.860, y - 0.018, y + 0.018, z - 0.084, z + 0.084, 0.003)
+            block("Alloy", 1.869, 1.873, y - 0.018, y + 0.018, z - 0.084, z + 0.084, 0.003)
             for i in (-1, 1):
-                screw((1.860, y, z + i * 0.061), X, 0.008)
+                screw((1.873, y, z + i * 0.061), X, 0.008)
     select("Hull")
 
 
@@ -1420,47 +1552,71 @@ def check_clearance(path):
     faces.extend(tuple(i + len(vertices) for i in face) for face in steps)
     static = BVHTree.FromPolygons(vertices + stairs, faces, all_triangles=True)
 
-    def clear(name, travel, points, triangles):
+    def clear(name, pose, points, triangles):
         moving = BVHTree.FromPolygons(points, triangles, all_triangles=True)
         hits = static.overlap(moving)
         if hits:
             contact = points[triangles[hits[0][1]][0]]
-            raise RuntimeError(f"{name} intersects the hull or stairs at travel {travel:.4f} m near {contact}")
+            raise RuntimeError(f"{name} intersects the hull or stairs at {pose} near {contact}")
+        return moving
 
     door, triangles = geometry("Hatch")
     for i in range(301):
         travel = 1.146 * i / 300
-        offset = travel * Y
-        clear("Hatch", travel, [v - offset for v in door], triangles)
+        clear("Hatch", f"{travel:.4f} m aft", [v - travel * Y for v in door], triangles)
     print("Hatch clear in 301 poses over 1.146 m aft")
+
+    for name in ("VectorDrive", "Nozzles"):
+        vs, fs = geometry(name)
+        for degree in range(91):
+            rotation = Quaternion(X, degree * pi / 180)
+            pts = [DRIVE_PIVOT + rotation @ (v - DRIVE_PIVOT) for v in vs]
+            clear(name, f"{degree} degrees", pts, fs)
+        print(f"{name} clear over 90 degrees of thrust vectoring")
+
     for s in (-1, 1):
-        for t, c in [(-1, -5.95), (1, 4.08)]:
+        for t, c in GEAR_STATIONS:
             prefix, mount, ankle, hinge = gear_points(s, t, c)
-            for part, pivot, anchor in [
-                ("Upper", mount, mount),
-                ("Piston", ankle, mount),
-                ("Brace", hinge, hinge),
-                ("Rod", ankle, hinge),
-                ("Foot", ankle, None),
-            ]:
-                name = prefix + part
-                vs, fs = geometry(name)
-                # Mirror the suspension stroke and then roll the pad outboard as
-                # the ankle swings up to its stowed position beside the chine.
-                poses = [(ankle - Z * cm / 100, 0.0) for cm in range(-18, 25)]
-                for i in range(101):
-                    f = i / 100
-                    target = ankle + Y * (0.104 * t * f) + Z * (-0.21 + 1.132 * f)
-                    poses.append((target, f))
-                for target, fold in poses:
-                    if anchor is None:
-                        rotation = Quaternion(Y, -s * fold * pi / 2)
-                    else:
-                        rotation = (ankle - anchor).rotation_difference(target - anchor)
+            pieces = [
+                (part, pivot, anchor, *geometry(prefix + part))
+                for part, pivot, anchor in [
+                    ("Upper", mount, mount),
+                    ("Piston", ankle, mount),
+                    ("Brace", hinge, hinge),
+                    ("Rod", ankle, hinge),
+                    ("Foot", ankle, None),
+                ]
+            ]
+            poses = [(ankle - Z * cm / 100, f"{cm} cm extension") for cm in range(-18, 25)]
+            for i in range(101):
+                f = i / 100
+                pos = ankle - X * (0.43 * s * f * (2 - f)) + Z * (-0.21 + 0.761 * f)
+                poses.append((pos, f"{i}% stowed"))
+            for target, label in poses:
+                trees = {}
+                for part, pivot, anchor, vs, fs in pieces:
+                    rotation = (ankle - anchor).rotation_difference(target - anchor) if anchor else Quaternion()
                     origin = target if pivot == ankle else pivot
-                    points = [rotation @ (v - pivot) + origin for v in vs]
-                    clear(name, ankle.z - target.z, points, fs)
+                    pts = [rotation @ (v - pivot) + origin for v in vs]
+                    trees[part] = clear(prefix + part, label, pts, fs)
+                # Piston ends seat inside the foot. The cylinders must stay
+                # clear of both the shoe and the polished rod in their bore.
+                for barrel, rod in [("Upper", "Piston"), ("Brace", "Rod")]:
+                    for other in (rod, "Foot"):
+                        if trees[barrel].overlap(trees[other]):
+                            raise RuntimeError(f"{prefix}{barrel} fouls {other} at {label}")
             print(f"{prefix} clear in 43 suspension poses and 101 folding poses")
+            vs, fs = geometry(prefix + "Foot")
+            for cm in (-18, -10, -5, 0, 5, 16, 21):
+                for tilt in (5, 10):
+                    for i in range(12):
+                        a = i * tau / 12
+                        rotation = Quaternion((cos(a), sin(a), 0), tilt * pi / 180)
+                        target = ankle - Z * cm / 100
+                        pts = [rotation @ (v - ankle) + target for v in vs]
+                        label = f"{cm} cm extension, {tilt} degrees tilt around azimuth {30 * i}"
+                        clear(prefix + "Foot", label, pts, fs)
+            print(f"{prefix} clear in 168 terrain contact poses")
 
 
 def main():

@@ -36,6 +36,116 @@ namespace Heliopause
             Text(0,y+3,text,15,frost,w,true);
         }
 
+        readonly Color ink=new(.049f,.084f,.108f,.97f), muted=new(.59f,.70f,.76f),
+            line=new(.19f,.27f,.31f), water=new(.46f,.86f,.88f), dim=new(.07f,.125f,.151f);
+        bool confirmQuit;
+
+        bool Button(Rect r,string label,bool primary=false,bool warn=false)
+        {
+            bool hover=r.Contains(Event.current.mousePosition);
+            Color accent=warn?amber:water;
+            Fill(r.x,r.y,r.width,r.height,hover?accent:primary?new Color(.62f,.91f,.9f):dim);
+            Text(r.x,r.y+(r.height-30)/2,label,16,hover || primary?ink:warn?amber:frost,r.width,true);
+            return GUI.Button(r,GUIContent.none,GUIStyle.none);
+        }
+
+        void Slider(string name,ref float value,float min,float max,float y,string display)
+        {
+            Text(636,y,name,15,frost);
+            Text(932,y,display,14,water,66,true);
+            var r=new Rect(635,y+24,362,19);
+            int id=GUIUtility.GetControlID(FocusType.Passive,r);
+            var evt=Event.current;
+            if(evt.type==EventType.MouseDown && r.Contains(evt.mousePosition))
+            {
+                GUIUtility.hotControl=id;
+                evt.Use();
+            }
+            if(id==GUIUtility.hotControl)
+            {
+                if(evt.type==EventType.MouseUp) { GUIUtility.hotControl=0; evt.Use(); }
+                else value=Mathf.Lerp(min,max,Mathf.InverseLerp(r.x,r.xMax,evt.mousePosition.x));
+            }
+            float amount=362*Mathf.InverseLerp(min,max,value);
+            Fill(636,y+32,362,3,line);
+            Fill(636,y+32,amount,3,water);
+            Fill(633+amount,y+26,6,15,r.Contains(evt.mousePosition)?Color.white:water);
+        }
+
+        void Switch(string name,ref bool enabled,float y)
+        {
+            var r=new Rect(636,y,362,33);
+            Text(636,y+1,name,15,frost);
+            Text(883,y+1,enabled?"On":"Off",14,enabled?water:muted,44,true);
+            Fill(946,y+6,52,20,enabled?water:line);
+            Fill(946+(enabled?29:3),y+9,20,14,ink);
+            if(GUI.Button(r,GUIContent.none,GUIStyle.none)) enabled=!enabled;
+        }
+
+        readonly (string keys,string action)[] Bindings={
+            ("W  A  S  D","Walk or translate"),("E    /    F","Use or sit    /    Stand or repair"),
+            ("Click    /    Option","Operate    /    Free pointer"),("Mouse    /    Arrows","Steer    /    Fine steering"),
+            ("Right click","Hold to look around and inspect"),("Q    /    E","Roll left or right"),
+            ("I    /    Shift    Ctrl","Ignition    /    Throttle up or down"),("Space    /    C","Climb    /    Descend"),
+            ("H    /    L","Lift or brake    /    Landing gear"),("R    /    O","Orbit or shore    /    Land or sea"),
+            ("V    /    T","Exterior view    /    Time warp"),("Esc    /    Tab","Resume")
+        };
+
+        void PauseMenu(float width,float height)
+        {
+            Fill(0,0,width,height,new Color(.009f,.022f,.034f,.69f));
+            GUI.BeginGroup(new Rect((width-1040)/2,(height-688)/2,1040,688));
+            Fill(0,0,1040,688,ink);
+            Fill(0,0,1040,2,line);
+            Fill(0,0,128,2,water);
+            Text(40,21,"H E L I O P A U S E",22,frost);
+            string status=game.InOrbit?"Orbit":game.Afloat?"Afloat":game.Hovering?"In flight":"Landed";
+            Text(777,26,status+"     /     Paused",15,water,218,true);
+            Text(40,63,game.Logged?"Recording archived. Explore the coast or fly to orbit.":game.HasData?
+                "Return to the chart table and press F to analyze the recording.":"Retrieve the shore beacon recording and analyze it at the chart table.",16,muted,940);
+            Fill(40,110,958,1,line);
+            Fill(589,135,1,448,line);
+            Text(40,128,"Controls",19,frost);
+            Text(636,128,"Settings",19,frost);
+            var s=game.Settings;
+            for(int i=0;i<Bindings.Length;i++)
+            {
+                float y=171+i*34;
+                var b=Bindings[i];
+                Text(40,y,b.keys,15,water);
+                Text(223,y,i==3 && !s.steer?"Look around    /    Steer":b.action,15,frost);
+            }
+            Slider("Look sensitivity",ref s.look,.05f,.65f,165,$"{s.look/.26f:0.00}×");
+            Slider("Steering response",ref s.steering,.35f,1.8f,216,$"{s.steering:0.00}×");
+            Switch("Steer with mouse",ref s.steer,272);
+            Switch("Invert flight pitch",ref s.inverted,311);
+            Fill(636,358,362,1,line);
+            Slider("Master volume",ref s.volume,0,1,372,$"{s.volume*100:0}%");
+            Slider("Engines",ref s.engine,0,1,424,$"{s.engine*100:0}%");
+            Slider("Weather",ref s.ambience,0,1,476,$"{s.ambience*100:0}%");
+            Slider("Switch feedback",ref s.cues,0,1,528,$"{s.cues*100:0}%");
+            AudioListener.volume=s.volume;
+            Fill(40,602,958,1,line);
+            if(Button(new Rect(40,622,160,44),"Resume",true)) game.SetPaused(false);
+            if(Button(new Rect(216,622,154,44),"Reset settings")) game.Settings=new FlightSettings();
+            if(confirmQuit) Text(440,629,"This flight will be lost.",15,amber,312,true);
+            if(Button(new Rect(807,622,191,44),confirmQuit?"End flight and quit":"Quit",false,confirmQuit))
+            {
+                if(confirmQuit)
+                {
+                    game.Settings.Save();
+                    #if UNITY_EDITOR
+                    UnityEditor.EditorApplication.isPlaying=false;
+                    #else
+                    Application.Quit();
+                    #endif
+                }
+                confirmQuit=true;
+            }
+            if(confirmQuit && Button(new Rect(708,622,84,44),"Cancel")) confirmQuit=false;
+            GUI.EndGroup();
+        }
+
         void OnGUI()
         {
             if (Event.current.type!=EventType.Repaint && !game.Paused) return;
@@ -45,38 +155,14 @@ namespace Heliopause
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
             if (game.Lost)
             {
-                Fill(0,0,w,h,new Color(.07f,.016f,.012f,.89f));
+                if(game.damage.Debris && Time.time-game.damage.LossTime<4) return;
+                Fill(0,0,w,h,new Color(.043f,.019f,.015f,.58f));
                 Text(0,h/2-60,game.Air<=0?"OXYGEN DEPLETED":"PRESSURE HULL LOST",32,amber,w,true);
                 Text(0,h/2+4,"Enter    Restart survey",18,frost,w,true);
                 return;
             }
-            if (game.Paused)
-            {
-                Fill(0,0,w,h,new Color(.015f,.03f,.045f,.84f));
-                float x=w/2-295, y=h/2-304;
-                Text(x,y,"H E L I O P A U S E",34,frost);
-                Text(x,y+62,"SURVEY   01      /      BASALT SHELF",15,amber);
-                Text(x,y+110,game.Logged ? "Recording archived. Free exploration." : game.HasData ?
-                    "Return to the chart table and analyze the recording with F." :
-                    "Retrieve the green recorder on the shore and analyze it on board.",18,frost,710);
-                string[] keys={"W A S D","Mouse   /   Click   /   RMB","E   /   F","I   /   Shift   /   Ctrl","Space   /   C   /   H","Arrows   /   Q E","L   /   V   /   Option","R   /   O   /   T","Esc   /   Tab"};
-                string[] actions={"Walk, translate or burn forward and back in orbit","Look   /   Operate   /   Hold to inspect","Use   /   Leave helm, analyze at table or repair at hatch","Engine   /   Increase power   /   Decrease power","Climb   /   Descend   /   Lift or hover (20% minimum)","Yaw and pitch   /   Roll","Gear   /   Exterior camera   /   Hold for cockpit cursor","Orbit or shore guidance   /   Sea entry   /   Warp","Resume"};
-                for(int i=0;i<keys.Length;i++)
-                {
-                    Text(x,y+172+i*39,keys[i],17,amber);
-                    Text(x+195,y+172+i*39,actions[i],17,frost);
-                }
-                if (GUI.Button(new Rect(x,y+555,146,41),"Resume")) game.SetPaused(false);
-                if (GUI.Button(new Rect(x+165,y+555,146,41),"Quit"))
-                {
-                    #if UNITY_EDITOR
-                    UnityEditor.EditorApplication.isPlaying=false;
-                    #else
-                    Application.Quit();
-                    #endif
-                }
-                return;
-            }
+            if (game.Paused) { PauseMenu(w,h); return; }
+            confirmQuit=false;
             if (game.Recovery>0) Fill(0,0,w,h,new Color(0,0,0,game.Recovery));
             bool helm=game.Seat==Expedition.Station.Helm;
             if (game.Exterior) return;

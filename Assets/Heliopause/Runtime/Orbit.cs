@@ -9,7 +9,14 @@ namespace Heliopause
         const double Mu = 5.2e12;
         double x = Radius + 145000, y, vx, vy;
 
-        public Orbit() => vy = Math.Sqrt(Mu / x);
+        public Orbit(double angle=0)
+        {
+            double r=x,speed=Math.Sqrt(Mu/r);
+            x=r*Math.Cos(angle);
+            y=r*Math.Sin(angle);
+            vx=-speed*Math.Sin(angle);
+            vy=speed*Math.Cos(angle);
+        }
 
         public double Angle => Math.Atan2(y, x);
         public double Altitude => Math.Sqrt(x*x + y*y) - Radius;

@@ -12,18 +12,23 @@ namespace Heliopause
         public GameObject stream;
         public Light[] hotplates;
         public Expedition game;
-        [SerializeField] Shader galley;
+        [SerializeField] Shader galley, wetShader;
+        WetRoom wet;
         [SerializeField] Renderer jet, splash;
         [SerializeField] Renderer[] rings;
         Material effects;
         readonly HashSet<string> disabled=new() { "Heater","Tap","Forward hob","Aft hob" };
         readonly Dictionary<Light,string> lights=new();
-        readonly List<(Renderer mesh,int slot,string circuit)> bulbs=new();
+        readonly List<(Renderer mesh,int slot,string circuit,Color tint,Color glow)> bulbs=new();
         readonly List<(Bounds bounds,string circuit)> fixtures=new();
         static readonly float[] HobZ={-.063f,.429f};
         MaterialPropertyBlock block;
 
-        public bool IsOn(string circuit) => game.Power.Live && !disabled.Contains(circuit);
+        public bool IsOn(string circuit) =>
+            wet?.State(circuit) ?? (game.Power.Live && !disabled.Contains(circuit));
+
+        public string Describe(string circuit) =>
+            wet?.Describe(circuit) ?? circuit+"    "+(IsOn(circuit)?"ON":"OFF");
 
         public float LoadKW
         {
@@ -31,6 +36,7 @@ namespace Heliopause
             {
                 if(!game.Power.Live) return 0;
                 float total=heating ? HeaterKW : 0;
+                if(wet!=null) total+=wet.LoadKW;
                 foreach(var lamp in lights) if(lamp.Key.enabled) total+=.002f;
                 if(IsOn("Ventilation")) total+=.12f;
                 if(IsOn("Instruments")) total+=.064f;
@@ -43,6 +49,7 @@ namespace Heliopause
         void Start()
         {
             block=new MaterialPropertyBlock();
+            var colors=new Dictionary<string,Color>();
             foreach(var lamp in GetComponentsInChildren<Light>(true))
             {
                 string circuit=lamp.name switch
@@ -58,7 +65,18 @@ namespace Heliopause
                     "Floor wash"=>"Deck",
                     _=>null
                 };
-                if(circuit!=null) lights.Add(lamp,circuit);
+                if(circuit==null) continue;
+                lights.Add(lamp,circuit);
+                colors[circuit]=lamp.color.linear;
+                // Keep pools of task light under their shades and off the glass.
+                if(circuit is "Chart" or "Reading")
+                {
+                    var target=circuit=="Reading" ? new Vector3(1.11f,.73f,1.13f) : new Vector3(1.159f,.78f,-1.225f);
+                    lamp.type=LightType.Spot;
+                    lamp.transform.rotation=Quaternion.LookRotation(target-lamp.transform.position,Vector3.forward);
+                    lamp.innerSpotAngle=73;
+                    lamp.spotAngle=128;
+                }
             }
             foreach(var r in GetComponentsInChildren<MeshRenderer>(true))
             {
@@ -84,7 +102,17 @@ namespace Heliopause
                         "HullLight" when r.name!="Nozzles"=>"Landing",
                         _=>null
                     };
-                    if(circuit!=null) bulbs.Add((r,i,circuit));
+                    if(circuit==null) continue;
+                    var glow=m.GetColor("_EmissionColor");
+                    if(m.name=="Lamp" && colors.TryGetValue(circuit,out var color))
+                    {
+                        float brightness=circuit switch
+                        {
+                            "Deck"=>1.5f, "Reading"=>2.4f, "Chart"=>2.5f, "Galley"=>2.8f, _=>3.2f
+                        };
+                        glow=color*brightness;
+                    }
+                    bulbs.Add((r,i,circuit,m.GetColor("_BaseColor"),glow));
                 }
             }
             effects=new Material(galley);
@@ -98,29 +126,31 @@ namespace Heliopause
             Bind(jet,0);
             Bind(splash,1);
             foreach(var ring in rings) Bind(ring,2);
+            if(wetShader && game.weather.readingBulb.transform.parent.Find("ShowerValve"))
+                wet=new WetRoom(transform,game.weather.readingBulb.transform.parent,wetShader);
+            else Debug.LogError("Missing washroom fixtures. Rebuild the scene with Shipyard.",this);
             RegisterFixtures();
             Apply();
         }
 
         void OnDestroy()
         {
+            wet?.Dispose();
             if(effects) Destroy(effects);
         }
 
         public void Apply()
         {
             foreach(var entry in lights) entry.Key.enabled=IsOn(entry.Value);
-            foreach(var (r,i,circuit) in bulbs)
+            foreach(var (r,i,circuit,tint,glow) in bulbs)
             {
-                if(IsOn(circuit)) r.SetPropertyBlock(null,i);
-                else
-                {
-                    block.Clear();
-                    block.SetColor("_EmissionColor",Color.black);
-                    block.SetColor("_BaseColor",new Color(.24f,.24f,.23f));
-                    r.SetPropertyBlock(block,i);
-                }
+                bool on=IsOn(circuit);
+                r.GetPropertyBlock(block,i);
+                block.SetColor("_EmissionColor",on ? glow : Color.black);
+                block.SetColor("_BaseColor",on ? tint : new Color(.24f,.24f,.23f));
+                r.SetPropertyBlock(block,i);
             }
+            if(!game.Power.Live) wet?.Stop();
             stream.SetActive(IsOn("Tap"));
             for(int i=0;i<hotplates.Length;i++)
             {
@@ -133,9 +163,13 @@ namespace Heliopause
 
         public void Toggle(string circuit)
         {
-            if(!game.Power.Live) return;
-            if(!disabled.Add(circuit)) disabled.Remove(circuit);
-            Apply();
+            if(!game.Power.Live && circuit!="Toilet lid") return;
+            if(wet==null || !wet.Toggle(circuit))
+            {
+                if(!disabled.Add(circuit)) disabled.Remove(circuit);
+                Apply();
+            }
+            if(game.Seat!=Expedition.Station.Helm) game.SwitchSound(IsOn(circuit));
         }
 
         // A half-degree deadband prevents heater chatter. The same relay
@@ -145,6 +179,7 @@ namespace Heliopause
         void Update()
         {
             if(game.Paused || game.Lost) return;
+            wet?.Tick(Time.deltaTime);
             bool exposed=game.DoorOpen || !game.damage.CanSeal;
             float loss=exposed?.07f:IsOn("Ventilation")?.014f:.009f;
             float heatKW=heating ? HeaterKW : 0;
@@ -183,18 +218,20 @@ namespace Heliopause
 
         public string Target(Vector3 eye,Vector3 direction)
         {
-            if(!game.Power.Live) return null;
+            bool live=game.Power.Live;
             var ray=new Ray(eye,direction);
             string choice=null;
             float distance=2.05f;
+            wet?.Test(ray,live,ref choice,ref distance);
+            if(!live && choice==null) return null;
             foreach(var (bounds,circuit) in fixtures)
             {
-                if(!bounds.IntersectRay(ray,out float d) || d<0 || d>=distance) continue;
+                if(!live || !bounds.IntersectRay(ray,out float d) || d<0 || d>=distance) continue;
                 distance=d;
                 choice=circuit;
             }
             // The printed power strip and either cooking disk switch the same zone.
-            if(ray.direction.y<-.001f)
+            if(live && ray.direction.y<-.001f)
             {
                 float d=(.936f-eye.y)/ray.direction.y;
                 if(d>0 && d<distance)
@@ -212,6 +249,11 @@ namespace Heliopause
             if(choice==null) return null;
             if(!Physics.Raycast(ray,out var obstacle,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                 return choice;
+            // The walking envelope extends just past the closed lid.
+            if(choice=="Toilet lid" && obstacle.collider.name=="Toilet" && distance-obstacle.distance<.12f)
+                return choice;
+            if(choice is "Shower" or "Shower temperature" && obstacle.collider.name=="Riser" &&
+                distance-obstacle.distance<.08f) return choice;
             // Kick lights sit slightly inside the broad walking colliders.
             if(choice=="Deck" && obstacle.collider.name is "Galley" or "Berth" or "Instruments" &&
                 distance-obstacle.distance<.27f) return choice;
@@ -222,6 +264,7 @@ namespace Heliopause
         public void Initialize(Expedition expedition,Material steel)
         {
             game=expedition;
+            wetShader=UnityEditor.AssetDatabase.LoadAssetAtPath<Shader>("Assets/Heliopause/Shaders/WetRoom.shader");
             galley=UnityEditor.AssetDatabase.LoadAssetAtPath<Shader>("Assets/Heliopause/Shaders/Galley.shader");
             Renderer Fixture(string name,PrimitiveType type,Transform parent,Vector3 position,Vector3 scale,Material material=null)
             {

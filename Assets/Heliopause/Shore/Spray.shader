@@ -12,6 +12,7 @@ Shader "Heliopause/Spindrift"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "ShipVolume.hlsl"
             float _SheetFlash;
             struct Vertex
             {
@@ -35,7 +36,7 @@ Shader "Heliopause/Spindrift"
             {
                 float cover = saturate(1-dot(i.uv,i.uv));
                 // Wind can carry spray onto the hull, never through the pressure wall.
-                float distanceToHull = max(abs(i.p.x)-1.98,abs(i.p.z+.7)-7.18);
+                float distanceToHull = HullDistance(i.p);
                 float opacity = cover*cover*i.tint.a*smoothstep(0,.31,distanceToHull);
                 return half4(float3(.56,.70,.81)*i.tint.rgb*(1+_SheetFlash),opacity);
             }

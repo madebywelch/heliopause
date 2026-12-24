@@ -97,6 +97,10 @@ namespace Heliopause
                 yield return null;
             }
 
+            var prefs=FlightSettings.Parse("{\"look\":5,\"inverted\":true,\"volume\":-12}");
+            Check(prefs.look==.65f && prefs.inverted && prefs.volume==0,"settings restore clamps invalid values");
+            e.Settings=new FlightSettings();
+            Check(e.Settings.look>.23f && e.Settings.steer,"trackpad sensitivity and mouse steering defaults");
             var cabin=e.systems;
             float baseline=cabin.LoadKW;
             cabin.Toggle("Reading");
@@ -110,6 +114,14 @@ namespace Heliopause
             Check(cabin.stream.activeInHierarchy && cabin.hotplates[0].enabled && cabin.LoadKW>baseline+1,"galley water and hob under load");
             cabin.Toggle("Aft hob");
             cabin.Toggle("Tap");
+            cabin.Toggle("Shower");
+            Check(cabin.IsOn("Shower") && cabin.LoadKW>baseline+1,"integrated shower heater draws power");
+            cabin.Toggle("Shower");
+            cabin.Toggle("Toilet lid");
+            Check(cabin.IsOn("Toilet lid"),"operable toilet lid");
+            cabin.Toggle("Toilet lid");
+            cabin.Toggle("Flush");
+            Check(cabin.IsOn("Flush"),"flush cycle started");
             yield return Tap(Key.V);
             Check(e.Exterior && !e.pilot.gameObject.activeSelf,"cabin observation has no duplicate pilot");
             yield return Tap(Key.V);
@@ -128,6 +140,7 @@ namespace Heliopause
             Press();
             yield return new WaitForSeconds(1.4f);
             Check(!e.DoorOpen && e.seal.enabled,"hatch sealed");
+            Check(!cabin.IsOn("Flush"),"flush cycle ended");
             Station(e, Expedition.Station.Helm);
             yield return null;
             FlightChecks.ValidateHelm(e);
@@ -195,6 +208,7 @@ namespace Heliopause
             yield return Tap(Key.H);
             yield return new WaitForSeconds(1.2f);
             Check(e.Hovering && e.Altitude>1,"lift and hold");
+            Check(e.weather.exhaust.VectorAngle>74,"rear drives vector down to support hover");
             Press(Key.LeftShift);
             yield return new WaitForSeconds(.25f);
             Press();
@@ -215,7 +229,7 @@ namespace Heliopause
             Press(Key.C);
             yield return new WaitForSeconds(.27f);
             Press();
-            Check(e.Local.Velocity.y<0 && e.Altitude<high,"manual descent");
+            Check(e.Local.Velocity.y<0 && e.Altitude<high,$"manual descent {e.Local.Velocity.y:F2} m/s at {e.Altitude:F2} m, prior {high:F2} m");
             yield return new WaitForSeconds(.4f);
             var gear=e.damage.skin.GetComponent<LandingGear>();
             Check(gear!=null,"landing gear connected to pressure hull");
@@ -241,11 +255,27 @@ namespace Heliopause
             Check(e.Local.Guidance==1 && e.Hovering,"ascent guidance engaged");
             yield return Tap(Key.H);
             Check(e.Hovering && e.Local.Guidance==0,"H returns guidance to manual control");
+            yield return Tap(Key.O);
+            Check(e.Local.Guidance<0,"O can start landing without entering orbit");
+            yield return Tap(Key.H);
             yield return Tap(Key.R);
             Check(e.Local.Guidance==1,"guidance resumes");
             yield return Cruise("orbital insertion",()=>e.InOrbit,350);
             Check(Mathf.Abs(e.Altitude-ProximityFlight.OrbitHeight)<10,"orbital altitude");
+            Check(e.Local.Position.z>60000 && Mathf.Abs(e.Attitude.y)<3,"guided turn builds a downrange orbit");
             Check(e.PowerPercent<pack && e.PowerDraw>0,"thrust consumes stored power");
+            Check(!e.GearDown,"ascent guidance stows skids");
+            mouse=InputSystem.AddDevice<Mouse>();
+            float heading=e.Attitude.x;
+            InputSystem.QueueStateEvent(mouse,new MouseState{delta=new Vector2(45,0)});
+            InputSystem.Update();
+            yield return null;
+            float step=Mathf.Abs(Mathf.DeltaAngle(heading,e.Attitude.x));
+            InputSystem.QueueStateEvent(mouse,new MouseState());
+            InputSystem.Update();
+            yield return new WaitForSeconds(.65f);
+            Check(Mathf.DeltaAngle(heading,e.Attitude.x)>step+.05f,"mouse input builds turn rate without an instant turn");
+            InputSystem.RemoveDevice(mouse);
             float yaw=e.Attitude.x;
             Press(Key.RightArrow);
             yield return new WaitForSeconds(.45f);
@@ -253,7 +283,9 @@ namespace Heliopause
             Check(Mathf.DeltaAngle(yaw,e.Attitude.x)>0,"right arrow yaws right");
             float level=e.Bank;
             Press(Key.E);
-            yield return new WaitForSeconds(.18f);
+            yield return new WaitForSeconds(.10f);
+            Check(e.RollTorque<0 && e.weather.exhaust.PortDrive>e.weather.exhaust.StarboardDrive,"roll fires port bank");
+            yield return new WaitForSeconds(.08f);
             Press();
             Check(e.Seat==Expedition.Station.Helm && Mathf.Abs(Mathf.DeltaAngle(level,e.Bank))>.05f,"E maneuvers without leaving helm");
             Press(Key.Q);
@@ -270,10 +302,11 @@ namespace Heliopause
             Check(damage.DishIntact && damage.LegsIntact==4 && damage.CanSeal && skin.sharedMesh==original,"invalid and low speed contacts ignored");
             damage.Contact(new Vector3(0,.74f,6.8f),Vector3.back,11,0);
             Check(!damage.CanSeal && damage.Integrity<100 && skin.sharedMesh!=original,"windscreen impact dents hull and fails seal");
+            Check(damage.GlassOpen,"windshield has a real opening");
             yield return new WaitForSeconds(.8f);
             Check(pressure>80 && damage.Pressure<pressure,$"breach vents cabin from {pressure:F2} to {damage.Pressure:F2} kPa");
             damage.Service();
-            Check(damage.Integrity==100 && damage.CanSeal && skin.sharedMesh==original,"repair pressure hull");
+            Check(damage.Integrity==100 && damage.CanSeal && !damage.GlassOpen && skin.sharedMesh==original,"repair pressure hull");
             damage.Contact(new Vector3(1.8f,1,-3.32f),Vector3.left,11,0);
             Check(!damage.CanSeal && damage.Fault.ToLowerInvariant().Contains("gasket"),"hatch gasket failure");
             damage.Service();
@@ -306,9 +339,15 @@ namespace Heliopause
             yield return Tap(Key.O);
             Check(!e.InOrbit && e.WaterSite && e.Local.Guidance==-1,"O begins descent to sea");
             yield return Cruise("splashdown",()=>e.Afloat && !e.Hovering,300);
-            Check(e.weather.sea.gameObject.activeInHierarchy && !e.InOrbit,"afloat on open water");
+            Check(e.weather.sea.gameObject.activeInHierarchy && !e.InOrbit && !e.GearDown,"afloat with skids stowed");
+            Check(OceanWorld.TryLand(392,205,out float deck,out var norm) && deck>20 && Mathf.Abs(norm.sqrMagnitude-1)<.001f
+                && !OceanWorld.TryLand(0,1000,out _,out _),"streamed headland and deep water share the surface sampler");
+            var seam=OceanWorld.Point(.14,System.Math.PI)-OceanWorld.Point(.14,-System.Math.PI);
+            Check(seam.magnitude<.001f,"sphere joins across the antimeridian");
             yield return Tap(Key.F);
-            Check(e.Seat==Expedition.Station.Walking,"F leaves helm");
+            Check(e.Seat==Expedition.Station.Walking && e.ChangingSeat,"F starts standing animation");
+            yield return new WaitForSeconds(.45f);
+            Check(!e.ChangingSeat && e.suit.gameObject.activeSelf,"stand completes and walking body returns");
             Press(Key.W);
             yield return new WaitForSeconds(1.55f);
             Press();
@@ -380,6 +419,43 @@ namespace Heliopause
                 $"basalt collision at {peak:F1} m/s, {e.damage.Integrity:F1} hull remaining");
             Check(skin.sharedMesh != original && skin.sharedMesh.vertexCount > original.vertexCount &&
                 skin.GetComponent<Renderer>().enabled, "impact visibly deformed the hull mesh");
+            e.damage.Service();
+            // Put the same pinnacle just off the beam. Turning in place through
+            // its flank must stop the bow even without a translation vector.
+            if(e.EngineOn) e.HelmAction("Engine");
+            e.Local.ManualEntry(3,16.4/OceanWorld.Radius,0);
+            var beam=Quaternion.Euler(0,90,0);
+            e.StopTurn(beam);
+            e.weather.Simulate(e,1f/60);
+            Physics.SyncTransforms();
+            e.StopTurn(Quaternion.identity);
+            var velocity=Vector3.zero;
+            var travel=Vector3.zero;
+            new HullSweep().Resolve(e,beam,ref velocity,ref travel,1);
+            Check(Mathf.Abs(e.Attitude.x)>1 && !e.Lost,$"rotating bow stopped at {e.Attitude.x:F1} degrees");
+            e.damage.Service();
+
+            e.Local.ManualEntry(144998,1.7,0);
+            for(int i=0;i<30;i++) e.Local.Tick(e,Vector3.zero,.001f,e.Rotation);
+            Check(e.Local.Position.y<144997.9f,"high-altitude sub-centimetre steps accumulate");
+
+            // Ballistic impact from 12 m, well clear of the landing shelf.
+            e.StopTurn(Quaternion.identity);
+            e.Local.ManualEntry(12,1000/OceanWorld.Radius,0);
+            e.weather.Simulate(e,1f/60);
+            float depth=0;
+            for(int i=0;i<480 && e.Hovering;i++)
+            {
+                e.Local.Tick(e,Vector3.zero,1f/60,e.Rotation);
+                depth=Mathf.Min(e.Local.Position.y,depth);
+            }
+            Check(depth< -1 && !e.Lost && e.damage.Integrity<100,$"hard ocean entry immerses hull {depth:F2} m");
+            Check(e.Afloat && Mathf.Abs(e.Local.Position.y)<.03f,"buoyancy settles to waterline");
+            e.damage.Service();
+            e.damage.Contact(new Vector3(-1,1,4),Vector3.back,34,0);
+            Check(e.Lost && e.damage.Debris && e.damage.Debris.Count>10,"pressure hull fragments on catastrophic impact");
+            yield return new WaitForFixedUpdate();
+            Check(skin.GetComponent<Renderer>().forceRenderingOff,"intact hull removed after breakup");
             InputSystem.RemoveDevice(keyboard);
             SessionState.SetBool(Running, false);
             Debug.Log("PASS completed");

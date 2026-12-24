@@ -145,10 +145,11 @@ namespace Heliopause
             foreach (float side in new[]{-1f,1f})
             {
                 Block("Rail",new(3.21f,-.34f,-3.32f+side*.58f),new(2.36f,1.02f,.07f)).transform.localRotation=Quaternion.Euler(0,0,-27.646f);
-                foreach (float z in new[]{-5.95f,4.08f})
-                    Block("Landing leg",new(2.26f*side,-.4f,z),new(.83f,1.5f,1.03f));
+
                 Block("Instruments",new(1.26f*side,.55f,2.49f),new(.86f,1.1f,1.46f));
             }
+            foreach(var foot in LandingGear.Feet) Block("Landing leg",foot+Vector3.up*.34f,new(.55f,.69f,1.24f));
+            Block("Washroom deck",new(-1.116f,.047f,-3.368f),new(.919f,.094f,2.12f));
             Block("Wet room partition",new(-.61f,1.1f,-2.61f),new(.12f,2.2f,.58f));
             Block("Shower jamb",new(-.61f,1.1f,-4.19f),new(.12f,2.2f,.32f));
             Block("Shower wall",new(-1.13f,1.10f,-2.284f),new(1.04f,2.2f,.082f));
@@ -194,8 +195,8 @@ namespace Heliopause
             foreach (float z in new[]{-3.3f,-1.2f,.86f,2.94f})
                 Lamp(lights,"Overhead",new(0,2.13f,z),3.1f,.96f,"FFC18B");
             foreach (float z in new[]{-1.54f,.25f,1.10f})
-                Lamp(lights,"Work light",new(-1.16f,1.49f,z),1.27f,.56f,"FFB052");
-            Lamp(lights,"Wet room",new(-1.03f,1.87f,-3.34f),1.76f,.62f,"FFD299");
+                Lamp(lights,"Work light",new(-1.28f,1.56f,z),1.27f,.56f,"FFB052");
+            Lamp(lights,"Wet room",new(-1.08f,2.13f,-3.34f),2.34f,.62f,"FFD299");
             w.cabin=lights.GetComponentsInChildren<Light>();
             foreach (var light in w.cabin)
             {
@@ -209,14 +210,14 @@ namespace Heliopause
                 light.shadowNormalBias=.16f;
                 light.intensity*=1.85f;
             }
-            w.readingLight=Lamp(ship,"Reading lamp",new(1.24f,1.46f,.84f),1.56f,.86f,"FF9739");
+            w.readingLight=Lamp(ship,"Reading lamp",new(1.311f,1.508f,.84f),1.56f,.86f,"FF9739");
             var porch=Lamp(ship,"Porch",new(2.39f,2.09f,-3.32f),6.6f,12f,"FFB158");
             porch.type=LightType.Spot;
             porch.transform.rotation=Quaternion.Euler(76,90,0);
             porch.spotAngle=125;
             porch.innerSpotAngle=73;
             porch.shadows=LightShadows.Soft;
-            Lamp(ship,"Chart light",new(.94f,1.81f,-1.39f),1.5f,.54f,"FFD095");
+            Lamp(ship,"Chart light",new(1.30f,2.00f,-1.18f),1.83f,.54f,"FFD095");
             foreach (int side in new[]{-1,1})
             {
                 var beam=Lamp(ship,"Landing light",new(1.18f*side,.70f,6.64f),11,12,"FFF1D5");
@@ -311,7 +312,7 @@ namespace Heliopause
 
         void Recorder(Expedition e)
         {
-            var pole=e.probe=At("Weather station 01",e.weather.landscape,new(15,-1.1f,9));
+            var pole=e.probe=At("Weather station",e.weather.landscape,new(15,-1.1f,9));
             void Part(string name,float y,float length,float radius,string material)
             {
                 var t=GameObject.CreatePrimitive(PrimitiveType.Cylinder).transform;
@@ -381,7 +382,6 @@ namespace Heliopause
             e.hatch=hull.Find("Hatch");
             w.readingBulb=cabin.Find("ReadingBulb").GetComponent<Renderer>();
             w.landingGear=new[]{hull.Find("Gear").gameObject};
-            w.looseObjects=new[]{cabin.Find("Stow").gameObject};
             w.landscape=At("Landing site",null);
             ShoreBuilder.Build(w.landscape);
             hull.gameObject.AddComponent<LandingGear>().Initialize(w.landscape);
@@ -409,6 +409,13 @@ namespace Heliopause
             e.engines.playOnAwake=false;
             e.engines.loop=true;
             e.engines.volume=0;
+            e.switches=player.gameObject.AddComponent<AudioSource>();
+            e.switches.playOnAwake=false;
+            e.switches.clip=Asset<AudioClip>("Audio/Relay.wav");
+            e.release=Asset<AudioClip>("Audio/Release.wav");
+            e.envelope=Asset<AudioClip>("Audio/Envelope.wav");
+            e.splash=Asset<AudioClip>("Audio/Splash.wav");
+            e.damage.buckle=Asset<AudioClip>("Audio/Buckle.wav");
             e.boot=Asset<AudioClip>("Audio/Deck.wav");
             e.gravel=Asset<AudioClip>("Audio/Shingle.wav");
             e.startup=Asset<AudioClip>("Audio/Drive.wav");

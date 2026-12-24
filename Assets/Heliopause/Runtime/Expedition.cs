@@ -14,7 +14,21 @@ namespace Heliopause
         public Vector3 Translation { get; private set; }
         public Vector2 Attitude { get; private set; }
         public Vector2 Torque { get; private set; }
-        Vector2 turnRate;
+        Vector2 turnRate,mouseAim;
+        float rollRate, gait, standing;
+        Vector3 seatedEye;
+        Quaternion seatedLook;
+        public float RollTorque {get; private set;}
+        public FlightSettings Settings {get;set;}=new();
+        public AudioSource switches;
+        public AudioClip release, envelope, splash;
+        public double Latitude => Local.Latitude;
+        public double SurfaceAngle => InOrbit?Path.Angle:Local.Longitude;
+        public bool ChangingSeat => standing>0;
+        public void SwitchSound(bool engaged)
+        {
+            if(switches) switches.PlayOneShot(engaged?switches.clip:release,.66f*Settings.cues);
+        }
         public AudioClip boot, gravel, startup;
         public AudioSource foley, engines;
         public ProximityFlight Local { get; } = new();
@@ -83,12 +97,14 @@ namespace Heliopause
         bool open, boarding;
         float hatchTimer;
         string notice;
-        Transform leftArm,rightArm,leftLeg,rightLeg;
+        Transform leftArm,rightArm,leftLeg,rightLeg,leftForearm,rightForearm,leftShin,rightShin,suitHelmet;
         enum Use { None, Hatch, Desk, Chair, Probe, Rise }
         Use focus;
 
         void Start()
         {
+            Settings=FlightSettings.Read();
+            AudioListener.volume=Settings.volume;
             motor = GetComponent<CharacterController>();
             closed = hatch.position;
             helmet=avionics.transform.Find("BobbleHelmet");
@@ -97,22 +113,31 @@ namespace Heliopause
             pitch = 5;
             if (suit)
             {
-                leftArm = Joint("LeftArm",-.224f,1.343f);
-                rightArm = Joint("RightArm",.224f,1.343f);
-                leftLeg = Joint("LeftLeg",-.114f,.875f);
-                rightLeg = Joint("RightLeg",.114f,.875f);
+                suitHelmet=suit.Find("SuitHelmet");
+                foreach(int side in new[]{-1,1})
+                {
+                    string name=side<0?"Left":"Right";
+                    var arm=Joint(name+"Arm",side*.224f,1.343f,-.008f,suit);
+                    var fore=Joint(name+"Forearm",side*.290f,1.063f,.042f,arm);
+                    Joint(name+"Glove",side*.272f,.893f,.256f,fore);
+                    var leg=Joint(name+"Leg",side*.114f,.875f,0,suit);
+                    var shin=Joint(name+"Shin",side*.139f,.486f,.031f,leg);
+                    if(side<0) (leftArm,leftForearm,leftLeg,leftShin)=(arm,fore,leg,shin);
+                    else (rightArm,rightForearm,rightLeg,rightShin)=(arm,fore,leg,shin);
+                }
             }
             SetPaused(false);
         }
 
-        Transform Joint(string part, float x, float y)
+        Transform Joint(string part, float x, float y,float z,Transform parent)
         {
             foreach (var mesh in suit.GetComponentsInChildren<MeshRenderer>())
             {
                 if (!mesh.name.StartsWith(part)) continue;
                 var pivot = new GameObject(part + " pivot").transform;
                 pivot.SetParent(suit,false);
-                pivot.localPosition = new Vector3(x,y,0);
+                pivot.localPosition = new Vector3(-x,y,-z);
+                if(parent && parent!=suit) pivot.SetParent(parent,true);
                 mesh.transform.SetParent(pivot,true);
                 return pivot;
             }
@@ -128,6 +153,9 @@ namespace Heliopause
         public void SetPaused(bool value)
         {
             pointer.Release();
+            if(Paused && !value) Settings.Save();
+            AudioListener.pause=value;
+            mouseAim=Vector2.zero;
             Paused = value;
             Time.timeScale = value ? 0 : 1;
             Cursor.lockState = value ? CursorLockMode.None : CursorLockMode.Locked;
@@ -136,6 +164,7 @@ namespace Heliopause
 
         void OnDisable()
         {
+            AudioListener.pause=false;
             Time.timeScale = 1;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -145,17 +174,27 @@ namespace Heliopause
         {
             var k = Keyboard.current;
             if (k == null) return;
-            if (k.escapeKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame) SetPaused(!Paused);
+            if (!Lost && (k.escapeKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame)) SetPaused(!Paused);
             if (Paused) return;
             if (Lost)
             {
                 if(engines.isPlaying) engines.Stop();
+                if(damage.Debris)
+                {
+                    if(suit && suit.gameObject.activeSelf) suit.gameObject.SetActive(false);
+                    float t=Mathf.SmoothStep(0,1,(Time.time-damage.LossTime)/4);
+                    var side=damage.LossPoint.x<0?-1:1;
+                    var direction=new Vector3(side*(13+t*6),4+t*4,damage.LossPoint.z*.74f-5);
+                    var here=Quaternion.Inverse(Rotation)*new Vector3(0,1,0)+direction;
+                    eyes.fieldOfView=61;
+                    eyes.transform.SetPositionAndRotation(here,Quaternion.LookRotation(Vector3.up-here));
+                }
                 if (k.enterKey.wasPressedThisFrame)
                     UnityEngine.SceneManagement.SceneManager.LoadScene(gameObject.scene.buildIndex);
                 return;
             }
             float dt = Time.deltaTime;
-            if(!Outside && k.vKey.wasPressedThisFrame)
+            if(!Outside && !ChangingSeat && k.vKey.wasPressedThisFrame)
             {
                 pointer.Release();
                 Exterior=!Exterior;
@@ -173,24 +212,31 @@ namespace Heliopause
                 if (mouse.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
                 float normal = ViewAngle;
                 eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,mouse.rightButton.isPressed?28:normal,1-Mathf.Exp(-16*dt));
-                var look = mouse.delta.ReadValue() * (.092f * eyes.fieldOfView/normal);
+                var look = mouse.delta.ReadValue() * (Settings.look * eyes.fieldOfView/normal);
                 if(Exterior)
                 {
                     azimuth+=look.x;
                     elevation=Mathf.Clamp(elevation-look.y,-75,80);
                 }
-                else
+                else if(Seat==Station.Helm && Settings.steer && (Hovering || InOrbit)
+                    && EngineOn && !mouse.rightButton.isPressed && !InTransit)
+                {
+                    mouseAim=Vector2.ClampMagnitude(mouseAim+new Vector2(look.x,look.y*(Settings.inverted?1:-1)),36);
+                    yaw=Mathf.LerpAngle(yaw,0,1-Mathf.Exp(-8*dt));
+                    pitch=Mathf.Lerp(pitch,14,1-Mathf.Exp(-8*dt));
+                }
+                else if(!ChangingSeat)
                 {
                     yaw += look.x;
                     pitch = Mathf.Clamp(pitch-look.y,-84,85);
                 }
             }
-            if (!Exterior && Afloat && Seat!=Station.Walking &&
+            if (!Exterior && Afloat && Seat==Station.Window &&
                 (k.wKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame))
                 SetStation(Station.Walking);
             if (Seat == Station.Walking)
             {
-                if (!Exterior) Walk(k,dt);
+                if (!Exterior && !ChangingSeat) Walk(k,dt);
             }
             else
             {
@@ -206,7 +252,7 @@ namespace Heliopause
             {
                 if(!Exterior) Target=pointer.Use(this,Mouse.current,k);
             }
-            else if (!Outside && !Exterior)
+            else if (!Outside && !Exterior && !ChangingSeat)
             {
                 click |= Seat==Station.Walking && k.eKey.wasPressedThisFrame;
                 Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
@@ -214,7 +260,7 @@ namespace Heliopause
                 if (localSwitch!=null)
                 {
                     if (click) systems.Toggle(localSwitch);
-                    Target=localSwitch+"    "+(systems.IsOn(localSwitch)?"ON":"OFF");
+                    Target=systems.Describe(localSwitch);
                 }
             }
             if (Seat==Station.Helm)
@@ -223,9 +269,9 @@ namespace Heliopause
                 float rate=(k.leftShiftKey.isPressed?1:0)-(k.leftCtrlKey.isPressed?1:0);
                 if(EngineOn && rate!=0) SetThrottle(Throttle+rate*dt*.36f);
                 if(k.lKey.wasPressedThisFrame) HelmAction("Gear");
-                if(k.fKey.wasPressedThisFrame && !Hovering) SetStation(Station.Walking);
+                if (k.fKey.wasPressedThisFrame) SetStation(Station.Walking);
                 if (k.rKey.wasPressedThisFrame) HelmAction("Orbit");
-                if (k.oKey.wasPressedThisFrame) HelmAction("Ocean");
+                if (k.oKey.wasPressedThisFrame) HelmAction(InOrbit?"Ocean":"Return");
                 if (k.hKey.wasPressedThisFrame) HelmAction("Hover");
                 if (k.tKey.wasPressedThisFrame) HelmAction("Warp");
             }
@@ -234,11 +280,11 @@ namespace Heliopause
                 damage.Service();
                 Notify("HULL RESTORED");
             }
-            if (!Exterior && k.eKey.wasPressedThisFrame && Seat!=Station.Helm && !InTransit && (Seat!=Station.Walking || Target==null)) Interact();
+            if (!Exterior && !ChangingSeat && k.eKey.wasPressedThisFrame && Seat!=Station.Helm && (Seat!=Station.Walking || Target==null)) Interact();
             if (!Exterior && k.fKey.wasPressedThisFrame && Seat == Station.Window && HasData && !Logged)
             {
                 Logged = true;
-                Notify("Survey 01 archived    /    A second pulse repeats beneath the storm.",6);
+                Notify("Survey archived    /    A second pulse repeats beneath the storm.",6);
             }
             if (open)
             {
@@ -254,6 +300,17 @@ namespace Heliopause
             LifeSupport(dt);
             UpdateView(dt);
             weather.Simulate(this,dt);
+            weather.rain.volume*=Settings.ambience;
+            weather.outside.volume*=Settings.ambience;
+            if(ChangingSeat)
+            {
+                standing=Mathf.Max(0,standing-dt);
+                float t=Mathf.SmoothStep(0,1,1-standing/.42f);
+                var end=transform.TransformPoint(new Vector3(0,Height,.11f));
+                var eye=Vector3.Lerp(seatedEye,end,t)+Vector3.up*(.39f*Mathf.Sin(Mathf.PI*t));
+                eyes.transform.SetPositionAndRotation(eye,Quaternion.Slerp(seatedLook,Quaternion.Euler(pitch,yaw,0),t));
+                if(!ChangingSeat && suit) suit.gameObject.SetActive(true);
+            }
         }
 
         public static Vector3 HatchTravel(float t) => Vector3.back * (1.146f * Mathf.SmoothStep(0,1,t));
@@ -265,10 +322,12 @@ namespace Heliopause
             var speed = Outside ? (k.leftShiftKey.isPressed ? 4.6f : 2.65f) : 1.76f;
             vertical = motor.isGrounded ? -3.5f : Mathf.Max(vertical-14*dt,-14);
             motor.Move((transform.TransformDirection(motion)*speed + Vector3.up*vertical)*dt);
-            var moving = Mathf.Clamp01(new Vector2(motor.velocity.x,motor.velocity.z).magnitude / 1.6f);
+            float desired=Mathf.Clamp01(new Vector2(motor.velocity.x,motor.velocity.z).magnitude / 1.6f);
+            gait=Mathf.Lerp(gait,desired,1-Mathf.Exp(-(desired>gait?11:8)*dt));
+            float moving=gait;
             stride += dt * 4.2f * Mathf.Min(speed,3) * moving;
             eyes.transform.localPosition = new Vector3(0, Height + .003f*Mathf.Sin(2*stride)*moving,.11f);
-            if (moving>.22f && motor.isGrounded && Time.time>=footstep)
+            if (desired>.22f && moving>.22f && motor.isGrounded && Time.time>=footstep)
             {
                 footstep = Time.time + (speed>3?.315f:.48f);
                 foley.PlayOneShot(Outside ? gravel : boot,.63f);
@@ -276,8 +335,16 @@ namespace Heliopause
             float swing = Mathf.Sin(stride)*moving;
             if (leftArm && rightArm && leftLeg && rightLeg)
             {
-                leftArm.localRotation = rightLeg.localRotation = Quaternion.Euler(swing*15,0,0);
-                rightArm.localRotation = leftLeg.localRotation = Quaternion.Euler(-swing*15,0,0);
+                float breath=Mathf.Sin(Time.time*1.52f)*.8f;
+                leftArm.localRotation=Quaternion.Euler(swing*12+breath,0,moving*1.5f);
+                rightArm.localRotation=Quaternion.Euler(-swing*12+breath,0,-moving*1.5f);
+                leftLeg.localRotation=Quaternion.Euler(-swing*19,0,0);
+                rightLeg.localRotation=Quaternion.Euler(swing*19,0,0);
+                float bend=Mathf.Sin(stride+1.05f)*moving;
+                if(leftForearm) leftForearm.localRotation=Quaternion.Euler(4*moving+3*bend,0,0);
+                if(rightForearm) rightForearm.localRotation=Quaternion.Euler(4*moving-3*bend,0,0);
+                if(leftShin) leftShin.localRotation=Quaternion.Euler(-23*Mathf.Max(0,bend),0,0);
+                if(rightShin) rightShin.localRotation=Quaternion.Euler(-23*Mathf.Max(0,-bend),0,0);
             }
         }
 
@@ -286,13 +353,13 @@ namespace Heliopause
             var p = transform.position;
             focus = Use.None;
             Prompt = "";
-            if (InTransit || Hovering || Exterior) return;
+            if (ChangingSeat || Exterior) return;
             if (Seat != Station.Walking)
             {
                 focus = Use.Rise;
                 Prompt = Seat == Station.Window && HasData && !Logged ? "F   Analyze recording     E   Stand" : "E   Stand";
             }
-            else if (Mathf.Abs(p.z+3.32f)<1.04f && p.x > -.34f && p.x < 4.75f && (!InOrbit && !Afloat || damage.Integrity<100))
+            else if (Mathf.Abs(p.z+3.32f)<1.04f && p.x > -.34f && p.x < 4.75f && (!InOrbit && !Afloat && !Hovering || damage.Integrity<100))
             {
                 focus = Use.Hatch;
                 Prompt = InOrbit || Afloat ? "" : DoorOpen ? "E   Close hatch" : "E   Open hatch";
@@ -348,7 +415,15 @@ namespace Heliopause
 
         void SetStation(Station next)
         {
-            if (InTransit) return;
+            standing=0;
+            if(next==Station.Walking && Seat==Station.Helm && !Exterior)
+            {
+                seatedEye=eyes.transform.position;
+                seatedLook=eyes.transform.rotation;
+                standing=.42f;
+            }
+            gait=0;
+            mouseAim=Vector2.zero;
             pointer.Release();
             Exterior=false;
             bool helm = next == Station.Helm;
@@ -364,7 +439,7 @@ namespace Heliopause
             Seat = next;
             eyes.fieldOfView = ViewAngle;
             motor.enabled = walking;
-            if (suit) suit.gameObject.SetActive(walking);
+            if (suit) suit.gameObject.SetActive(walking && !ChangingSeat);
             vertical = 0;
             until=0;
             Focus();
@@ -408,6 +483,7 @@ namespace Heliopause
                 return;
             }
             if (action=="Hover" && Hovering) { Local.Lift(0); return; }
+            if(action=="Return" && Hovering && Throttle>=.2f) { Local.Approach(); return; }
             if (DoorOpen || !damage.CanSeal && !Hovering && !InOrbit) { Notify("SEAL REQUIRED"); return; }
             if (Throttle<.2f) { Notify("MINIMUM 20%"); return; }
             if (InOrbit && action is ("Orbit" or "Ocean"))
@@ -417,6 +493,15 @@ namespace Heliopause
                 Warp=1;
             }
             else if(!InOrbit && action is ("Hover" or "Orbit")) Local.Lift(action=="Orbit"?1:0);
+        }
+
+        public void StopTurn(Quaternion safe)
+        {
+            var euler=safe.eulerAngles;
+            Bank=Mathf.DeltaAngle(0,euler.z);
+            Attitude=new(Mathf.DeltaAngle(0,euler.y),Mathf.DeltaAngle(0,euler.x));
+            turnRate=mouseAim=Vector2.zero;
+            rollRate=0;
         }
 
         void Flight(Keyboard k, float dt)
@@ -430,24 +515,48 @@ namespace Heliopause
             }
             else strain=0;
             bool control=pilot && EngineOn && (InOrbit || Hovering);
-            var stick=control ? new Vector2((k.rightArrowKey.isPressed?1:0)-(k.leftArrowKey.isPressed?1:0),
-                    (k.downArrowKey.isPressed?1:0)-(k.upArrowKey.isPressed?1:0)) : Vector2.zero;
+            var before=Rotation;
+            float oldHeight=Altitude;
+            var stick=control?new Vector2((k.rightArrowKey.isPressed?1:0)-(k.leftArrowKey.isPressed?1:0),
+                (k.downArrowKey.isPressed?1:0)-(k.upArrowKey.isPressed?1:0)):Vector2.zero;
             float roll=control?(k.qKey.isPressed?1:0)-(k.eKey.isPressed?1:0):0;
-            Torque=Vector2.ClampMagnitude(stick-turnRate/36,1);
-            turnRate+=Torque*Mathf.Min(36,78*dt);
-            var a=Attitude+turnRate*dt;
-            if(!InOrbit && (Local.Guidance!=0 || !Hovering || Local.Clearance<3) && stick==Vector2.zero && roll==0)
-            {
-                a.y=Mathf.MoveTowards(a.y,0,38*dt);
-                Bank=Mathf.MoveTowards(Bank,0,45*dt);
-            }
-            else Bank=Mathf.DeltaAngle(0,Bank+roll*dt*45);
-            Attitude=new(Mathf.DeltaAngle(0,a.x),Mathf.Clamp(a.y,-85,85));
-            Translation=Vector3.zero;
             float axis=control?(k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0):0;
+            float side=control?(k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0):0;
+            if(InTransit && (stick.sqrMagnitude>0 || roll!=0 || axis!=0 || side!=0 || lift!=0)) Local.Lift(0);
+            if(!control || InTransit || pointer.Free || Exterior) mouseAim=Vector2.zero;
+            float response=Settings.steering;
+            var demand=Vector2.ClampMagnitude(stick*25+mouseAim*3.2f,34)*response;
+            float bankDemand=roll*39*response;
+            if(InTransit)
+            {
+                float yawError=Mathf.DeltaAngle(Attitude.x,Local.GuideHeading);
+                demand=new(Mathf.Clamp(yawError*1.6f,-32,32),Mathf.Clamp((Local.GuidePitch-Attitude.y)*1.3f,-14,14));
+            }
+            if(!InOrbit && (InTransit || !Hovering || Local.Clearance<3) && stick==Vector2.zero && roll==0)
+            {
+                var plane=Local.Clearance<3?Local.GroundNormal:Vector3.up;
+                var rest=(Quaternion.FromToRotation(Vector3.up,plane)*Quaternion.Euler(0,Attitude.x,0)).eulerAngles;
+                if(!InTransit) demand.y=Mathf.Clamp(Mathf.DeltaAngle(Attitude.y,rest.x)*3,-36,36);
+                bankDemand=Mathf.Clamp(Mathf.DeltaAngle(Bank,rest.z)*3,-48,48);
+            }
+            Torque=Vector2.ClampMagnitude((demand-turnRate)/23,1);
+            RollTorque=Mathf.Clamp((bankDemand-rollRate)/31,-1,1);
+            float alpha=1-Mathf.Exp(-dt*4.8f);
+            turnRate=Vector2.Lerp(turnRate,demand,alpha);
+            rollRate=Mathf.Lerp(rollRate,bankDemand,alpha);
+            if(mouseAim.sqrMagnitude>0) mouseAim=Vector2.MoveTowards(mouseAim,Vector2.zero,turnRate.magnitude*dt);
+            var a=Attitude+turnRate*dt;
+            Attitude=new(Mathf.DeltaAngle(0,a.x),Mathf.Clamp(a.y,-85,85));
+            Bank=Mathf.DeltaAngle(0,Bank+rollRate*dt);
+            Translation=Vector3.zero;
             if(InOrbit)
             {
-                if(lift<0 && EngineOn && Throttle>=.2f) HelmAction("Orbit");
+                if(lift<0 && EngineOn && Throttle>=.2f)
+                {
+                    Local.ManualEntry(Altitude,SurfaceAngle,(float)Path.Speed);
+                    InOrbit=false;
+                    Warp=1;
+                }
                 else
                 {
                     if(axis!=0 && !Path.Burn(axis*dt*24*Throttle*Mathf.Cos(Attitude.x*Mathf.Deg2Rad),Attitude.y*Mathf.Deg2Rad))
@@ -457,21 +566,26 @@ namespace Heliopause
             }
             if(!InOrbit)
             {
-                float side=control?(k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0):0;
                 var input=new Vector3(side,lift,axis);
-                if(Hovering && EngineOn) Translation=new(side,Mathf.Clamp01(.5f+.38f*lift),axis);
+                if(Hovering && EngineOn) Translation=new(side,Mathf.Clamp01(.5f+.38f*lift)*(1-Mathf.InverseLerp(550,9800,Altitude)),axis);
+                if(InTransit)
+                {
+                    if(Local.Guidance>0 && Local.Clearance>35) GearDown=false;
+                    if(Local.Guidance<0 && Local.Clearance<85) GearDown=!Local.Offshore;
+                }
                 bool active=Hovering;
-                Local.Tick(this,input,dt);
+                Local.Tick(this,input,dt,before);
                 if(active && !Hovering) Throttle=Mathf.Min(Throttle,.18f);
                 if(Hovering && Local.Velocity.y>0 && Local.Position.y>=ProximityFlight.OrbitHeight)
                 {
-                    Local.Insert();
+                    Path=new Orbit(SurfaceAngle);
                     InOrbit=true;
-                    Path=new Orbit();
+                    Local.Insert();
                 }
             }
+            if((oldHeight<72000)!=(Altitude<72000) && envelope) switches.PlayOneShot(envelope,Settings.ambience*.56f);
             Output=Mathf.MoveTowards(Output,EngineOn?.045f+.955f*Throttle:0,dt*1.2f);
-            engines.volume=Output>0?.12f+.75f*Mathf.Sqrt(Output):0;
+            engines.volume=Output>0?(.12f+.75f*Mathf.Sqrt(Output))*Settings.engine:0;
             engines.pitch=.65f+Output*.78f;
             if(!EngineOn && Output==0 && engines.isPlaying) engines.Stop();
             if(Power.Live)
@@ -490,6 +604,7 @@ namespace Heliopause
 
         void UpdateView(float dt)
         {
+            if(suitHelmet && suitHelmet.gameObject.activeSelf!=Exterior) suitHelmet.gameObject.SetActive(Exterior);
             bool visible=Exterior && Seat==Station.Helm;
             if(pilot && pilot.gameObject.activeSelf!=visible) pilot.gameObject.SetActive(visible);
             if(Exterior)

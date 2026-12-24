@@ -1,0 +1,40 @@
+using System;
+using UnityEngine;
+
+namespace Heliopause
+{
+    [Serializable]
+    public sealed class FlightSettings
+    {
+        const string Key="Heliopause.preferences";
+        public float look=.26f, steering=1, volume=.86f, engine=.8f, ambience=.85f, cues=.85f;
+        public bool steer=true, inverted;
+
+        public static FlightSettings Read() => Parse(PlayerPrefs.GetString(Key,""));
+
+        public static FlightSettings Parse(string saved)
+        {
+            var options=new FlightSettings();
+            if(!string.IsNullOrEmpty(saved))
+            {
+                try { JsonUtility.FromJsonOverwrite(saved,options); }
+                catch(ArgumentException) { Debug.LogWarning("Unreadable flight preferences. Using defaults."); return new(); }
+            }
+            float Bounded(float value,float fallback,float min=0,float max=1) =>
+                float.IsFinite(value)?Mathf.Clamp(value,min,max):fallback;
+            options.look=Bounded(options.look,.26f,.05f,.65f);
+            options.steering=Bounded(options.steering,1,.35f,1.8f);
+            options.volume=Bounded(options.volume,.86f);
+            options.engine=Bounded(options.engine,.8f);
+            options.ambience=Bounded(options.ambience,.85f);
+            options.cues=Bounded(options.cues,.85f);
+            return options;
+        }
+
+        public void Save()
+        {
+            PlayerPrefs.SetString(Key,JsonUtility.ToJson(this));
+            PlayerPrefs.Save();
+        }
+    }
+}

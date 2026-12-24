@@ -16,12 +16,12 @@ namespace Heliopause
 
         // Ship coordinates, also used by the flight sweep and damage system.
         public static readonly Vector3[] Feet = {
-            new(-2.26f,-1.096f,4.08f), new(2.26f,-1.096f,4.08f),
-            new(-2.26f,-1.096f,-5.95f), new(2.26f,-1.096f,-5.95f)
+            new(-1.28f,-1.096f,1.58f), new(1.28f,-1.096f,1.58f),
+            new(-1.28f,-1.096f,-4.5f), new(1.28f,-1.096f,-4.5f)
         };
 
         Expedition game;
-        MeshCollider[] ground;
+        readonly RaycastHit[] hits=new RaycastHit[24];
         Quaternion bindRotation;
         Leg[] legs;
         float folded;
@@ -90,8 +90,7 @@ namespace Heliopause
         {
             if (!site) throw new ArgumentNullException(nameof(site));
             landscape = site;
-            ground = site.GetComponentsInChildren<MeshCollider>(true);
-            if (ground.Length == 0)
+            if (!site.GetComponentInChildren<MeshCollider>(true))
                 throw new InvalidOperationException("Landing site is missing its ground meshes.");
             bindRotation = Part("Gear").localRotation;
             legs = new[] { Bind("GearFL",0), Bind("GearFR",1), Bind("GearRL",2), Bind("GearRR",3) };
@@ -133,8 +132,8 @@ namespace Heliopause
             {
                 upper = Part(prefix+"Upper"), piston = Part(prefix+"Piston"),
                 brace = Part(prefix+"Brace"), rod = Part(prefix+"Rod"), foot = Part(prefix+"Foot"),
-                mount = new(2.146f*side, -.124f, ankle.z-.94f*end),
-                hinge = new(1.677f*side, -.539f, ankle.z-1.57f*end),
+                mount = new(.689f*side, -.236f, ankle.z-.755f*end),
+                hinge = new(.689f*side, -.236f, ankle.z+.755f*end),
                 ankle = ankle
             };
         }
@@ -146,11 +145,10 @@ namespace Heliopause
             bool moving = folded != goal;
             folded = Mathf.MoveTowards(folded, goal, Time.deltaTime * .72f);
             float fold = Mathf.SmoothStep(0, 1, folded);
-            bool probe = folded == 0 && !game.WaterSite && landscape.gameObject.activeInHierarchy &&
-                         game.Local.Clearance < 3;
+            bool probe = folded == 0 && !game.WaterSite && !game.InOrbit && game.Local.Clearance < 3;
             // Weather moves the site after the physics step, including the rebound
             // after flight has stopped. Sample the current pose before drawing.
-            bool moved = probe && (!lastPosition.Equals(landscape.position) || !lastRotation.Equals(landscape.rotation));
+            bool moved = probe && (game.Hovering || !lastPosition.Equals(landscape.position) || !lastRotation.Equals(landscape.rotation));
             bool pose = !settled || moving || probe != wasProbing || moved;
             if (moved || (probe && !wasProbing))
             {
@@ -179,10 +177,11 @@ namespace Heliopause
             var ray = new Ray(transform.TransformPoint(point) + Vector3.up * 1.25f, Vector3.down);
             float nearest = 3;
             float height = float.NegativeInfinity;
-            foreach (var mesh in ground)
+            int count=Physics.RaycastNonAlloc(ray,hits,nearest);
+            for(int i=0;i<count;i++)
             {
-                if (!mesh || !mesh.enabled || !mesh.gameObject.activeInHierarchy) continue;
-                if (!mesh.Raycast(ray, out var hit, nearest)) continue;
+                var hit=hits[i];
+                if(hit.collider is not MeshCollider || hit.distance>=nearest) continue;
                 nearest = hit.distance;
                 height = transform.InverseTransformPoint(hit.point).y;
             }
@@ -219,11 +218,14 @@ namespace Heliopause
             // Start the swing from full extension, independent of the last ground
             // normal. This is the path exercised in hull.py --check-clearance.
             leg.Compress(limit, fold > 0 ? 0 : dt);
-            var ankle = leg.ankle + new Vector3(0, 1.132f*fold-leg.travel, .104f*Mathf.Sign(leg.ankle.z)*fold);
+            // The shoe doubles as the closing plate. Retract sideways first
+            // to clear the chine, then finish the stroke vertically in the bay.
+            float inward = .43f * fold * (2-fold);
+            var ankle = leg.ankle + new Vector3(-Mathf.Sign(leg.ankle.x)*inward, .761f*fold-leg.travel, 0);
             var strut = Quaternion.FromToRotation(leg.ankle-leg.mount, ankle-leg.mount);
             var brace = Quaternion.FromToRotation(leg.ankle-leg.hinge, ankle-leg.hinge);
             var shoe = fold > 0
-                ? Quaternion.AngleAxis(90*fold*Mathf.Sign(leg.ankle.x), Vector3.forward)
+                ? Quaternion.identity
                 : Quaternion.FromToRotation(Vector3.up,
                     Vector3.Slerp(normal, Vector3.up, Mathf.SmoothStep(0, 1, (limit-leg.travel)/.22f)));
             Pivot(leg.upper, leg.mount, leg.mount, strut);

@@ -140,7 +140,9 @@ namespace Heliopause
             {
                 SetOpen(choice,!choice.open);
                 obstructionUntil=0;
-                if (game.foley && game.weather.latch) game.foley.PlayOneShot(game.weather.latch.clip,.28f);
+                if (choice.bathroom && game.foley && game.weather.latch)
+                    game.foley.PlayOneShot(game.weather.latch.clip,.28f*game.Settings.cues);
+                else game.SwitchSound(!choice.open);
             }
             if (Time.time<obstructionUntil && (choice==obstruction || choice.bathroom && obstruction.bathroom))
                 return "Step clear";

@@ -28,6 +28,8 @@ Shader "Heliopause/Wet Basalt"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
             #include "ShoreReflection.hlsl"
 
+            float4 _WaveOffset;
+            float _RainAmount;
             CBUFFER_START(UnityPerMaterial)
                 float4 _Porch;
             CBUFFER_END
@@ -48,7 +50,7 @@ Shader "Heliopause/Wet Basalt"
                 Vertex o;
                 o.positionCS = TransformObjectToHClip(position.xyz);
                 o.pos = TransformObjectToWorld(position.xyz);
-                o.normal = TransformObjectToWorldNormal(normal);
+                o.normal = normal;
                 o.weather = weather;
                 return o;
             }
@@ -78,15 +80,20 @@ Shader "Heliopause/Wet Basalt"
             {
                 float3 p = i.pos;
                 float3 n = normalize(i.normal);
-                float3 v = GetWorldSpaceNormalizeViewDir(p);
+                float3 view = GetWorldSpaceNormalizeViewDir(p);
+                float3 v = TransformWorldToObjectDir(view);
                 float dist = distance(_WorldSpaceCameraPos, p);
                 float3 w = n*n;
                 w *= w;
                 w /= dot(w, float3(1,1,1));
 
                 float3 local = TransformWorldToObject(p);
-                float cliff = smoothstep(29,40,-local.x);
-                float3 q = local * lerp(.52,.13,cliff);
+                float island = step(.5,i.weather.b);
+                float cliff = lerp(smoothstep(29,40,-local.x),1-smoothstep(.52,.87,n.y),island);
+                // The floating origin moves. Neighbouring cells sample one continuous
+                // texture domain, independent of their pooled object transforms.
+                if (island>.5) local.xz = TransformWorldToObjectDir(p,false).xz + _WaveOffset.zw;
+                float3 q = local * lerp(lerp(.52,.13,cliff),.34,island);
                 float3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.zy).rgb * w.x
                               + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.xz).rgb * w.y
                               + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.xy).rgb * w.z;
@@ -100,7 +107,7 @@ Shader "Heliopause/Wet Basalt"
                 float pool = smoothstep(.42,.58,i.weather.g + (.46-cavities)*.32 + (.46-strata)*.45);
                 float2 wave = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,local.xz*.43 - _WindDrift.xz*.012).rg - .5;
                 float2 splash = Rings(local.xz*4) + Rings(local.zx*5 + 12.3);
-                float2 water = wave*lerp(.065,.18,WindStrength()) + splash * .95 * (1 - smoothstep(3,13,dist));
+                float2 water = wave*lerp(.065,.18,WindStrength()) + splash * .95 * _RainAmount * (1 - smoothstep(3,13,dist));
                 float across;
                 float wake = WakePressure(p,across);
                 water += wake*(wave*.66 + float2(across*.13,sin(8*p.z + _Time.y*29)*.12));
@@ -114,7 +121,7 @@ Shader "Heliopause/Wet Basalt"
                 float gloss = lerp(.18*max(n.y,0),1,pool);
                 // Broad fractures remain visible beyond the reach of the close normal maps.
                 float veins = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.zy*float2(.086,.029)).r;
-                float bedding = SAMPLE_TEXTURE2D(_Height,sampler_Height,float2(local.z*.018,(local.y+p.z*.075)*.18)).r;
+                float bedding = SAMPLE_TEXTURE2D(_Height,sampler_Height,float2(local.z*.018,(local.y+local.z*.075)*.18)).r;
                 float seam = smoothstep(.16,.81,veins*.72 + bedding*.46);
                 albedo *= lerp(1, .30 + 2.3*seam, cliff);
                 float3 reflection = reflect(-v,n);
@@ -129,9 +136,10 @@ Shader "Heliopause/Wet Basalt"
                 float3 color = (skyColor*fresnel*(.48+.44*gloss) + albedo*float3(.36,.46,.62))
                              * (.38 + shade*.62) * (1-.88*covered);
                 color += wake*float3(.065,.14,.31)*(.34+.66*pool)*(cavities+.23);
+                float3 worldNormal = TransformObjectToWorldNormal(n);
                 float4 shadow = TransformWorldToShadowCoord(p, false);
                 Light sun = GetMainLight(shadow, p, half4(1,1,1,1), true, false);
-                color += ShadeLight(sun,n,v,albedo,gloss);
+                color += ShadeLight(sun,worldNormal,view,albedo,gloss);
 
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
                     InputData inputData = (InputData)0;
@@ -140,12 +148,13 @@ Shader "Heliopause/Wet Basalt"
                     uint lightCount = GetAdditionalLightsCount();
                     LIGHT_LOOP_BEGIN(lightCount)
                         Light lamp = GetAdditionalLight(lightIndex,p);
-                        color += ShadeLight(lamp,n,v,albedo,gloss);
+                        color += ShadeLight(lamp,worldNormal,view,albedo,gloss);
                     LIGHT_LOOP_END
                 #endif
 
                 // Extend the reflected lantern below the horizon at glancing angles.
                 // A direct-light cutoff otherwise clips the streak at the light's range.
+                reflection = TransformObjectToWorldDir(reflection);
                 float3 lantern = _Porch.xyz - p;
                 float2 aim = lantern.xz / max(length(lantern.xz),.01);
                 float2 projected = reflection.xz / max(length(reflection.xz),.01);

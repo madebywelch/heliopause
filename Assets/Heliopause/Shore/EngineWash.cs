@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 public sealed class EngineWash : MonoBehaviour
 {
-    const float Exit = -7.865f;
+    const float Exit = -8.285f;
     const float MainSpacing = .54f;
     const float MainLow = .685f;
     const float MainHigh = 1.585f;
@@ -14,7 +14,7 @@ public sealed class EngineWash : MonoBehaviour
         public Renderer[] outlets;
         public Light lamp;
         public Vector3 force;
-        public Vector2 torque;
+        public Vector3 torque;
         [NonSerialized] public float drive;
     }
     [SerializeField] Bank[] controls = Array.Empty<Bank>();
@@ -27,11 +27,26 @@ public sealed class EngineWash : MonoBehaviour
     readonly System.Random random = new(9231);
     readonly RaycastHit[] ground = new RaycastHit[12];
     MaterialPropertyBlock emission, pulse;
-    float power, start, carry;
+    float power, start, carry, lift;
+    public float VectorAngle { get; private set; }
+    public float PortDrive { get; private set; }
+    public float StarboardDrive { get; private set; }
+    [SerializeField] Transform vectorDrive;
+    Quaternion structureBind,nozzleBind;
+    readonly Vector3 pivot=new(0,1.135f,-7.5f);
+    Quaternion vectorRotation=Quaternion.identity;
+    void Awake()
+    {
+        if(vectorDrive) structureBind=vectorDrive.localRotation;
+        if(nozzles) nozzleBind=nozzles.transform.localRotation;
+    }
+
+    Vector3 Port(Vector3 point) => pivot+vectorRotation*(point-pivot);
 
 #if UNITY_EDITOR
     public void Initialize(Transform hull, ParticleSystem rain)
     {
+        vectorDrive=hull.Find("VectorDrive");
         foreach (var part in hull.GetComponentsInChildren<Renderer>(true))
         {
             if (!part.name.StartsWith("Nozzles", StringComparison.Ordinal)) continue;
@@ -81,7 +96,7 @@ public sealed class EngineWash : MonoBehaviour
             var bank = new Bank
             {
                 force = force * translation,
-                torque = new Vector2(moment.y,moment.x) / Mathf.Abs(center.z),
+                torque = new Vector3(moment.y/Mathf.Abs(center.z),moment.x/Mathf.Abs(center.z),Mathf.Clamp(moment.z,-1,1)),
                 outlets = new Renderer[paired ? 2 : 1]
             };
             for (int i = 0; i < bank.outlets.Length; i++)
@@ -102,16 +117,15 @@ public sealed class EngineWash : MonoBehaviour
         // Equal chamber pressure gives thrust proportional to exit area. Throttle
         // the longer lever arm back for translation so it does not induce a turn.
         const float sideAft = 5.1825f, sideBow = 3.5325f;
-        const float trimArm = 5.0625f, liftAft = 4.72f, liftBow = 3.045f;
+        const float trimArm = 5.0625f, liftBow = 3.045f;
         const float trimRadius = .064f, liftRadius = .345f;
-        const float trimRatio = 2 * trimRadius * trimRadius / (liftRadius * liftRadius);
+
         foreach (float s in new[] { -1f, 1f })
         {
             Mount("Aft lateral",new(2.065f*s,1.425f,-sideAft),Vector3.right*s,.054f,true,sideBow/sideAft);
             Mount("Bow lateral",new(2.065f*s,1.425f,sideBow),Vector3.right*s,.054f,true);
             Mount("Bow trim",new(.594f*s,-.260f,trimArm),Vector3.down,trimRadius,true);
-            Mount("Aft lift",new(1.151f*s,-.622f,-liftAft),Vector3.down,liftRadius,false,
-                (liftBow+trimArm*trimRatio)/liftAft);
+
             Mount("Forward lift",new(1.151f*s,-.622f,liftBow),Vector3.down,liftRadius,false);
         }
         controls = banks.ToArray();
@@ -161,41 +175,57 @@ public sealed class EngineWash : MonoBehaviour
         if (field) field.enabled = false;
     }
 
-    public void Maneuver(Vector3 thrust, float yaw, float pitch)
+    public void Maneuver(Vector3 thrust, float yaw, float pitch,float roll)
     {
-        float fore = 0, aft = 0;
+        lift=Mathf.Clamp01(thrust.y*1.95f-Mathf.Max(0,thrust.z)*.47f+pitch*.19f);
+        float fore=0,port=0,starboard=0;
         foreach (var bank in controls)
         {
             // The impulse is opposite the exhaust. Its moment about the centre
             // of mass selects opposing pairs for yaw, or one lift bank for pitch.
-            float command = Vector3.Dot(thrust,bank.force) + bank.torque.x * yaw + bank.torque.y * pitch;
+            float command=Vector3.Dot(thrust,bank.force)+bank.torque.x*yaw+bank.torque.y*pitch+bank.torque.z*roll;
             float previous = bank.drive;
             bank.drive = Mathf.MoveTowards(previous, Mathf.Clamp01(command), Time.deltaTime * 14);
-            bool lift = bank.outlets.Length == 1;
-            if (lift)
-            {
-                if (bank.torque.y > 0) aft = bank.drive;
-                else fore = bank.drive;
-            }
+            bool liftJet=bank.outlets.Length==1;
+            if(liftJet) fore=Mathf.Max(fore,bank.drive);
+            if(bank.torque.z<0) port=Mathf.Max(port,bank.drive);
+            if(bank.torque.z>0) starboard=Mathf.Max(starboard,bank.drive);
             if (previous == bank.drive) continue;
             bool on = bank.drive > .012f;
             bank.lamp.enabled = on;
-            bank.lamp.intensity = bank.drive * (lift ? .66f : .043f);
+            bank.lamp.intensity = bank.drive * (liftJet ? .74f : .12f);
             pulse ??= new MaterialPropertyBlock();
-            pulse.SetFloat("_JetDrive", bank.drive * (lift ? .50f : .84f));
+            pulse.SetFloat("_JetDrive", bank.drive * (liftJet ? .71f : .98f));
             foreach (var outlet in bank.outlets)
             {
                 outlet.enabled = on;
                 if (on) outlet.SetPropertyBlock(pulse);
             }
         }
-        Shader.SetGlobalVector("_LiftWash", new Vector4(fore,aft,0,0));
+        PortDrive=port;
+        StarboardDrive=starboard;
+        Shader.SetGlobalVector("_LiftWash",new Vector4(fore,power*Mathf.Sin(VectorAngle*Mathf.Deg2Rad),0,0));
     }
 
     public void Simulate(float throttle, float atmosphericDensity, Vector3 wind)
     {
         float dt = Mathf.Min(.1f,Time.deltaTime);
         float density = Mathf.Clamp01(atmosphericDensity);
+        VectorAngle=Mathf.MoveTowards(VectorAngle,throttle>0?lift*90:0,dt*93);
+        vectorRotation=Quaternion.AngleAxis(-VectorAngle,Vector3.right);
+        jets.SetPositionAndRotation(Port(Vector3.zero),vectorRotation);
+        if(vectorDrive && nozzles)
+        {
+            // The FBX has a half-turn about the up axis. Both moving meshes
+            // share the drive cradle origin. The exhaust uses ship coordinates.
+            var local=Quaternion.Inverse(vectorRotation);
+            var localPivot=new Vector3(0,pivot.y,-pivot.z);
+            var offset=localPivot-local*localPivot;
+            vectorDrive.SetLocalPositionAndRotation(offset,local*structureBind);
+            nozzles.transform.SetLocalPositionAndRotation(offset,local*nozzleBind);
+        }
+        scatter.transform.position=Port(new(0,1.10f,Exit-.55f));
+        field.transform.SetPositionAndRotation(Port(new(0,1.1f,Exit-3.4f)),vectorRotation);
         if (throttle > 0 && power == 0 && dt > 0) start = 1;
         start = Mathf.Max(0,start - 1.8f*dt);
         power = Mathf.MoveTowards(power,Mathf.Clamp01(throttle),dt * (throttle > power ? 3 : 1.75f));
@@ -223,7 +253,7 @@ public sealed class EngineWash : MonoBehaviour
     void Scatter(float dt, Vector3 wind, float density)
     {
         // A ground jet entrains dust and surface water only when it can reach the ground.
-        int count = Physics.RaycastNonAlloc(new(0,.30f,Exit - 3),Vector3.down,ground,4.5f);
+        int count = Physics.RaycastNonAlloc(Port(new(0,1.1f,Exit)),Vector3.down,ground,4.5f);
         float surface = float.NegativeInfinity;
         for (int i=0;i<count;i++)
             if (ground[i].collider is MeshCollider) surface = Mathf.Max(surface,ground[i].point.y);
@@ -237,8 +267,8 @@ public sealed class EngineWash : MonoBehaviour
             float y = spray ? surface+.12f : (Sample()<.5f ? MainLow : MainHigh);
             plume.Emit(new ParticleSystem.EmitParams
             {
-                position = new(side*radius,y,Exit - (spray ? 2+Sample()*2 : .2f)),
-                velocity = wind*.35f + new Vector3(side*(1.5f+Sample()*3),Sample()*2.9f,-4-power*8),
+                position = spray?new(side*radius,y,Mathf.Lerp(Exit-2-Sample()*2,pivot.z,lift)):Port(new(side*radius,y,Exit-.2f)),
+                velocity = wind*.35f + (spray?Quaternion.identity:vectorRotation)*new Vector3(side*(1.5f+Sample()*3),Sample()*2.9f,-4-power*8),
                 startLifetime = .46f+Sample()*.65f,
                 startSize = spray ? .22f+Sample()*.89f : .56f+Sample()*1.43f,
                 startColor = spray ? new Color(.81f,.89f,1,.42f)

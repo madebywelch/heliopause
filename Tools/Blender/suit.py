@@ -174,7 +174,10 @@ def torso():
     plate("Black", (0, 0.17, 1.251), 0.167, 0.102, 0.017, 0, 0.011, (X, Z, Y))
     for j in range(6):
         box(
-            "Phosphor" if j < 4 else "DarkSteel", (-0.047, 0.184, 1.217 + j * 0.01), (0.04, 0.005, 0.006), 0.001
+            "Phosphor" if j < 4 else "DarkSteel",
+            (-0.047, 0.184, 1.217 + j * 0.01),
+            (0.04, 0.005, 0.006),
+            0.001,
         )
     for j in range(3):
         cyl("DarkSteel", (0.002 + 0.028 * j, 0.181, 1.23), (0.002 + 0.028 * j, 0.187, 1.23), 0.009, 12)
@@ -195,28 +198,67 @@ def torso():
             box("DarkSteel", (0.064 * side, -0.261, 1.233 + 0.011 * i), (0.098, 0.008, 0.007), 0.001)
 
 
-def limbs():
+def padded_finger(rows, side):
+    # Cross sections stay perpendicular to the centreline as the fingertip
+    # curls back under the palm. Rounded end caps avoid a pointed silhouette.
+    path = [V((side * x, y, z)) for x, y, z, a, b in rows[:-1]]
+    rings = []
+    for i, p in enumerate(path):
+        tangent = (path[min(i + 1, len(path) - 1)] - path[max(0, i - 1)]).normalized()
+        u = tangent.cross(Y).normalized()
+        v = tangent.cross(u).normalized()
+        radius = rows[i][3] if i < len(path) - 1 else 0.010
+        rings.append([p + radius * (u * cos(t * tau / 14) + v * sin(t * tau / 14)) for t in range(14)])
+    for angle in [0.42, 0.84, 1.21, 1.47]:
+        rings.append([p + tangent * 0.010 * sin(angle) + cos(angle) * (q - p) for q in rings[len(path) - 1]])
+    loft("Black", rings, smooth=True)
+
+
+def limbs(articulated=False):
     for side, name in [(-1, "Left"), (1, "Right")]:
         select(name + "Leg")
-        # Straight seams and shallow wrinkles in the pressure liner.
-        textile(
-            "Navy",
-            [
-                (0.11, 0.003, 0.928, 0.083, 0.103),
-                (0.111, 0.001, 0.847, 0.107, 0.131),
-                (0.125, 0.007, 0.744, 0.109, 0.118),
-                (0.128, 0.023, 0.616, 0.092, 0.097),
-                (0.137, 0.037, 0.507, 0.081, 0.091),
-                (0.141, 0.032, 0.436, 0.081, 0.082),
-                (0.149, -0.011, 0.365, 0.077, 0.091),
-                (0.151, -0.009, 0.30, 0.075, 0.073),
-                (0.155, 0.012, 0.146, 0.067, 0.067),
-            ],
-            side,
-        )
+        thigh = [
+            (0.11, 0.003, 0.928, 0.083, 0.103),
+            (0.111, 0.001, 0.847, 0.107, 0.131),
+            (0.125, 0.007, 0.744, 0.109, 0.118),
+            (0.128, 0.023, 0.616, 0.092, 0.097),
+            (0.137, 0.037, 0.507, 0.081, 0.091),
+        ]
+        shin = [
+            (0.141, 0.032, 0.436, 0.081, 0.082),
+            (0.149, -0.011, 0.365, 0.077, 0.091),
+            (0.151, -0.009, 0.30, 0.075, 0.073),
+            (0.155, 0.012, 0.146, 0.067, 0.067),
+        ]
+        if articulated:
+            # A flexible gasket covers the kneecap throughout the stride.
+            textile("Navy", thigh + [(0.139, 0.031, 0.464, 0.077, 0.071)], side)
+            select(name + "Shin")
+            textile("Navy", [(0.139, 0.031, 0.512, 0.078, 0.077)] + shin, side)
+            shaped(
+                "Rubber",
+                [
+                    (
+                        0.139,
+                        0.031,
+                        0.486 + 0.076 * sin(t * tau / 32),
+                        0.082 * cos(t * tau / 32),
+                        0.082 * cos(t * tau / 32),
+                    )
+                    for t in range(-7, 8)
+                ],
+                side,
+            )
+        else:
+            textile("Navy", thigh + shin, side)
         for z in [0.455, 0.48, 0.51, 0.54]:
+            if articulated:
+                select(name + ("Leg" if z > 0.49 else "Shin"))
             band("Rubber", 0.14, 0.025, z, 0.084, 0.101, 0.018, side)
+        if articulated:
+            select(name + "Shin")
         band("DarkSteel", 0.147, 0.005, 0.392, 0.082, 0.108, 0.025, side)
+        select(name + "Leg")
         band("Rubber", 0.127, 0.023, 0.595, 0.104, 0.11, 0.038, side)
         band("Orange", 0.127, 0.023, 0.596, 0.105, 0.111, 0.011, side)
         band("Rubber", 0.123, 0.007, 0.742, 0.116, 0.124, 0.032, side)
@@ -225,6 +267,8 @@ def limbs():
         box("Wool", (side * 0.236, 0.011, 0.68), (0.061, 0.134, 0.145), 0.023)
         box("Rubber", (side * 0.261, 0.013, 0.722), (0.018, 0.131, 0.058), 0.007)
         box("Orange", (side * 0.271, 0.013, 0.699), (0.013, 0.032, 0.048), 0.004)
+        if articulated:
+            select(name + "Shin")
         for mat, y, w, h, r, d in [
             ("Black", 0.097, 0.167, 0.173, 0.058, 0.060),
             ("Bone", 0.140, 0.151, 0.139, 0.050, 0.028),
@@ -315,6 +359,23 @@ def limbs():
         band("Orange", 0.255, 0.012, 1.233, 0.092, 0.100, 0.014, side)
         for j in range(4):
             band("Rubber", 0.284, 0.036, 1.043 + j * 0.023, 0.074, 0.071, 0.019, side)
+        if articulated:
+            # The upper cuff overlaps a separate rotating forearm.
+            shaped(
+                "Rubber",
+                [
+                    (
+                        0.289,
+                        0.042,
+                        1.063 + 0.061 * sin(i * tau / 32),
+                        0.069 * cos(i * tau / 32),
+                        0.069 * cos(i * tau / 32),
+                    )
+                    for i in range(-7, 8)
+                ],
+                side,
+            )
+            select(name + "Forearm")
         # Angled arm tubes use an orthonormal frame attached to the forearm.
         a = V((side * 0.29, 0.042, 1.063))
         b = V((side * 0.272, 0.195, 0.837))
@@ -364,6 +425,8 @@ def limbs():
         for i in (-1, 1):
             for j in (-1, 1):
                 screw(at + r * 0.034 * i + axisD * 0.055 * j + n * 0.023, n, 0.003)
+        if articulated:
+            select(name + "Glove")
         # The thumb is opposed and each finger curls toward the palm.
         shaped(
             "Rubber",
@@ -404,7 +467,10 @@ def limbs():
                 (x - 0.041, y + 0.024 * k, z - 0.076 * k, 0.008, 0.008),
                 (x - 0.043, y + 0.023 * k, z - 0.0765 * k, 0.004, 0.004),
             ]
-            shaped("Black", finger, side, 13, 0.97)
+            if articulated:
+                padded_finger(finger, side)
+            else:
+                shaped("Black", finger, side, 13, 0.97)
             shaped(
                 "DarkSteel",
                 [
@@ -453,19 +519,149 @@ def limbs():
         )
 
 
+def thread(mat, a, b, r):
+    # Stitching and piping do not need bevelled caps.
+    cyl(mat, a, b, r, 6, bev=0)
+
+
+def details():
+    # Reinforced bindings, stitched panel edges and quarter-turn catches are
+    # mounted to the same rigid part as the corresponding fabric underneath.
+    select("Chest")
+    for i, (mat, pts, faces, bev, smooth) in enumerate(groups["Chest"]):
+        if mat == "Phosphor" and min(p[2] for p in pts) > 1.26:
+            groups["Chest"][i] = (mat, [(-x, y, 2 * 1.281 - z) for x, y, z in pts], faces, bev, smooth)
+    for side, name in [(-1, "Left"), (1, "Right")]:
+        select("Chest")
+        # Seatbelt webbing with doubled edge seams and a metal latch release.
+        for dx in [-0.013, 0.013]:
+            a = V((side * (0.113 + dx), 0.126, 1.018))
+            b = V((side * (0.153 + dx), 0.114, 1.367))
+            thread("DarkSteel", a, b, 0.0015)
+            for j in range(21):
+                thread(
+                    "Bone",
+                    a.lerp(b, 0.038 + j * 0.043) + Y * 0.001,
+                    a.lerp(b, 0.052 + j * 0.043) + Y * 0.001,
+                    0.00085,
+                )
+        for dx in [side * 0.086]:
+            for h in [1.184, 1.289]:
+                screw((dx, 0.176, h), Y, 0.004)
+        for z in [1.066, 1.106]:
+            # Locking belt keepers behind the breathing circuit.
+            box("Steel", (side * 0.075, 0.116, z), (0.023, 0.009, 0.021), 0.003)
+            box("Black", (side * 0.075, 0.122, z), (0.012, 0.004, 0.016), 0.001)
+        for t in range(10):
+            x = 0.052 + t * 0.009
+            box("DarkSteel", (side * x, 0.179, 0.955), (0.003, 0.003, 0.015), 0.001)
+        box("DarkSteel", (side * 0.173, 0.090, 0.97), (0.037, 0.007, 0.043), 0.005)
+        box("Steel", (side * 0.173, 0.095, 0.971), (0.025, 0.006, 0.022), 0.003)
+        # Air-line reinforcing braid around the receiver.
+        for j in range(12):
+            phi = j * tau / 12
+            anchor = V((side * 0.132 + 0.037 * cos(phi), 0.153, 1.172 + 0.037 * sin(phi)))
+            thread("Steel", anchor - Y * 0.014, anchor, 0.0021)
+
+        select(name + "Leg")
+        # Visible piping along the instep and front reinforced textile.
+        for dx in [-0.047, 0.05]:
+            line = [
+                V((side * (x + dx), y, z))
+                for x, y, z in [
+                    (0.110, 0.114, 0.856),
+                    (0.116, 0.117, 0.80),
+                    (0.124, 0.120, 0.739),
+                    (0.129, 0.119, 0.681),
+                    (0.133, 0.112, 0.616),
+                    (0.137, 0.113, 0.556),
+                ]
+            ]
+            for a, b in itertools.pairwise(line):
+                thread("Rubber", a, b, 0.0031)
+                thread("DarkSteel", a + Y * 0.0025, b + Y * 0.0025, 0.0011)
+        # Zipped thigh pouch, retained pull, double webbing and strap buckle.
+        for z in [0.630, 0.72]:
+            box("Black", (side * 0.225, 0.083, z), (0.065, 0.012, 0.019), 0.004)
+            box("Steel", (side * 0.235, 0.091, z), (0.022, 0.009, 0.023), 0.003)
+            box("Rubber", (side * 0.235, 0.096, z), (0.009, 0.003, 0.013), 0.001)
+        thread("Rubber", (side * 0.262, 0.032, 0.643), (side * 0.262, 0.032, 0.719), 0.004)
+        box("Steel", (side * 0.267, 0.037, 0.687), (0.009, 0.012, 0.033), 0.003)
+        for t in range(8):
+            box("DarkSteel", (side * 0.225, 0.081, 0.651 + t * 0.006), (0.031, 0.004, 0.003), 0.001)
+        select(name + "Shin")
+        for t in [-1, 1]:
+            # Knee protection pivots and locked shin guards.
+            knee = V((side * 0.139 + t * 0.079, 0.031, 0.486))
+            cyl("DarkSteel", knee - X * t * 0.014, knee + X * t * 0.012, 0.038, 18, bev=0.003)
+            cyl("Steel", knee + X * t * 0.011, knee + X * t * 0.016, 0.027, 18)
+            screw(knee + X * t * 0.016, X * t, 0.012)
+            for z in [0.28, 0.38]:
+                screw((side * 0.147 + t * 0.046, 0.098, z), Y, 0.0045)
+        for j in range(6):
+            y = 0.167 + j * 0.011
+            box("Rubber", (side * 0.157, y, 0.123 - j * 0.002), (0.084, 0.005, 0.007), 0.002)
+        for j in range(4):
+            for t in [-1, 1]:
+                p = V((side * 0.157 + t * 0.05, 0.109 + j * 0.017, 0.167 - j * 0.008))
+                cyl("Steel", p - Z * 0.006, p + Z * 0.003, 0.009, 12)
+                cyl("Black", p + Z * 0.002, p + Z * 0.005, 0.004, 12)
+
+        select(name + "Arm")
+        for z in [1.225, 1.282]:
+            band("Black", 0.254, 0.012, z, 0.092, 0.101, 0.005, side, 0.001)
+        # Service patch apiece with a high-contrast rescue tab.
+        p = V((side * 0.325, 0.012, 1.323))
+        box("Rubber", p, (0.017, 0.102, 0.080), 0.008)
+        box("Ivory", p + X * side * 0.010, (0.011, 0.090, 0.068), 0.005)
+        for j in [-1, 0, 1]:
+            box("Orange", p + X * side * 0.016 + Y * 0.021 * j, (0.004, 0.010, 0.043), 0.001)
+        select(name + "Forearm")
+        a = V((side * 0.29, 0.042, 1.063))
+        b = V((side * 0.272, 0.195, 0.837))
+        d = (b - a).normalized()
+        radial = d.cross(X).normalized()
+        lateral = radial.cross(d)
+        for t in range(20):
+            angle = t * tau / 20
+            q = cos(angle) * radial + sin(angle) * lateral
+            thread("Steel", a.lerp(b, 0.944) + q * 0.062, a.lerp(b, 0.982) + q * 0.062, 0.0014)
+        # Fine sleeve piping, attached to the bracer rather than the elbow.
+        for angle in [-0.68, 0.07, 0.77]:
+            q = cos(angle) * radial + sin(angle) * lateral
+            thread("Rubber", a.lerp(b, 0.32) + q * 0.072, a.lerp(b, 0.64) + q * 0.064, 0.0026)
+        select(name + "Glove")
+        # Supple pressure seal between the cuff and glove.
+        for j in range(3):
+            band("Black", 0.268, 0.198, 0.821 - j * 0.008, 0.046, 0.054, 0.005, side, 0.001)
+        for j in range(4):
+            p = V((0.305 * side, 0.247 - j * 0.021, 0.777))
+            strut("Steel", p + Y * 0.005 + Z * 0.017, p - Z * 0.019, 0.008, 0.005, 0.001)
+        box("Orange", (0.304 * side, 0.209, 0.798), (0.009, 0.048, 0.009), 0.003)
+
+
 def pose():
-    # Lower-angle pose. Forward flex is concentrated in the elbows, with shoulders retained.
-    for part in ("LeftArm", "RightArm"):
-        for i, (mat, pts, faces, bev, smooth) in enumerate(groups[part]):
-            new = []
-            for x, y, z in pts:
-                p = V((x, y, z))
-                pivot = V((0.285, 0.036, 1.068))
-                if z < 1.135:
-                    delta = max(0, min((1.14 - z) / 0.107, 1.0)) ** 2
-                    p = pivot + Matrix.Rotation(0.305 * delta, 3, "X") @ (p - pivot)
-                new.append(tuple(p))
-            groups[part][i] = (mat, new, faces, bev, smooth)
+    # Rotate both components as a rigid chain. The walking animation adds
+    # elbow and wrist flex around the same authored joint centres.
+    for side, name in [(-1, "Left"), (1, "Right")]:
+        elbow = V((side * 0.290, 0.042, 1.063))
+        flex = Matrix.Rotation(0.305, 3, "X")
+        for part in [name + "Forearm", name + "Glove"]:
+            for i, (mat, pts, faces, bev, smooth) in enumerate(groups[part]):
+                moved = [tuple(elbow + flex @ (V(p) - elbow)) for p in pts]
+                groups[part][i] = (mat, moved, faces, bev, smooth)
+
+
+def walking_helmet():
+    # Use the same outer helmet shell as the seated pilot. The player camera
+    # suppresses this individual mesh while looking out through the visor.
+    from pilot import helmet
+
+    helmet()
+    groups["SuitHelmet"] = [
+        (mat, [(x, y - 2.283, z + 0.28) for x, y, z in pts], faces, bev, smooth)
+        for mat, pts, faces, bev, smooth in groups.pop("PilotHelmet")
+    ]
 
 
 def main():
@@ -473,8 +669,10 @@ def main():
     hull_materials()
     suit_materials()
     torso()
-    limbs()
+    limbs(articulated=True)
+    details()
     pose()
+    walking_helmet()
     export(path, segments=2)
 
 

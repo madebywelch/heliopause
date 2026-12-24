@@ -13,7 +13,8 @@ Shader "Heliopause/Pressure glass"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; };
             float _Flight, _Mist;
-            float4 _Gust, _Fracture;
+            float4 _Gust, _WaterPlane, _Faults[6];
+            float _FaultCount, _RainAmount;
             Varyings Vert(float3 p : POSITION, float3 n : NORMAL)
             {
                 Varyings o;
@@ -51,7 +52,7 @@ Shader "Heliopause/Pressure glass"
                 // The lateral component of wind shears the running film. Pinned beads stay fixed.
                 float2 stream = uv + float2(uv.y*across*.021,0);
                 float3 n = Beads(uv,26,0) + Beads(uv,65,.15) + Beads(stream,15,1.6+_Gust.w*.12);
-                n *= 1 - _Flight;
+                n *= _RainAmount;
                 float2 screen = GetNormalizedScreenSpaceUV(i.pos);
                 float3 ray = normalize(i.world - _WorldSpaceCameraPos);
                 float f = pow(1-saturate(abs(dot(ray,i.normal))), 4);
@@ -59,37 +60,60 @@ Shader "Heliopause/Pressure glass"
                 half3 shine = pow(saturate(dot(n.xy,float2(-.45,.90))), 5) * half3(.6,.75,.9);
                 half3 glass = lerp(half3(.09,.15,.22),sky*.84+shine,saturate(n.z));
                 half3 mist = lerp(half3(.32,.43,.56),half3(.65,.74,.82),saturate(ray.y+.43));
-                // Stress from the nose propagates up to the lower edge of the windscreen.
-                // Project each crack network onto its pane independently of the refraction normal.
-                float pane=step(i.world.z,1);
-                float2 hit=lerp(float2(clamp(_Fracture.x,-1.1,1.1),clamp(_Fracture.y,1.58,2.08)),
-                                float2(clamp(_Fracture.z,-1.79,.11),clamp(_Fracture.y,1.13,1.78)),pane);
-                float2 d=float2(lerp(i.world.x,i.world.z,pane),i.world.y)-hit;
-                d.y*=lerp(1.38,1,pane);
-                float rad=length(d);
-                float strength=_Fracture.w*(1-abs(pane-step(_Fracture.z,1)));
+                // Irregular laminated crazing follows the actual perforations.
+                float2 coord=float2(i.world.z<1 ? i.world.z:i.world.x,i.world.y);
                 float fracture=0;
-                if(strength>.08 && rad<1.35)
+                [loop] for(int k=0;k<(int)_FaultCount;k++)
                 {
-                    float angle=atan2(d.y,d.x);
-                    float a=angle + .024*sin(rad*36+angle*4) + .013*sin(rad*91-angle*7);
-                    float spoke=(a+PI)*2.54648;
-                    float id=floor(spoke+.5);
-                    float2 flaw=Hash(float2(id,17));
-                    float edgeDistance=abs(frac(spoke+.5)-.5)*max(.07,rad)*.38;
-                    float span=(.36+.68*flaw.x)*min(1,strength+.3);
-                    float width=.0016+.0026*flaw.y;
-                    float split=(1-smoothstep(.0005,width,edgeDistance))*(1-smoothstep(span*.56,span,rad));
-                    float r=rad*(1+.12*sin(angle*5)+.042*sin(angle*17));
-                    float web=abs(frac(r*13+flaw.y*.7)-.5);
-                    float ring=(1-smoothstep(.006,.039,web))*(1-smoothstep(.08,.42*strength+.09,r));
-                    float edge=rad-(.096+.012*sin(9*a)+.007*cos(17*a))*strength;
-                    if(strength>.62) clip(edge);
-                    float rim=1-smoothstep(.001,.014,abs(edge));
-                    fracture=saturate(max(split,.72*ring)+rim+.32*(1-smoothstep(.02,.17,rad)));
-                    glass=lerp(glass,half3(.7,.85,.99),fracture);
+                    float4 fault=_Faults[k];
+                    float2 d=coord-fault.xy;
+                    float r=length(d);
+                    if(r>1.68) continue;
+                    float damage=saturate(fault.w);
+                    float2 q=d+float2(sin(d.y*43+d.x*13),sin(d.x*67-d.y*21))*.0028;
+                    float angle=atan2(q.y,q.x);
+                    float2 edges=float2(8,8);
+                    float2 id=0;
+                    float2 p=q*(11+3*damage)+k*13;
+                    [unroll] for(int y=-1;y<=1;y++)
+                    [unroll] for(int x=-1;x<=1;x++)
+                    {
+                        float2 cell=floor(p)+float2(x,y);
+                        float2 jitter=Hash(cell);
+                        float e=length(cell+jitter-p);
+                        if(e<edges.x) { edges.y=edges.x; edges.x=e; id=jitter; }
+                        else edges.y=min(edges.y,e);
+                    }
+                    float ring=1-smoothstep(.003,.037,edges.y-edges.x);
+                    float reach=fault.z+.08+damage*.22;
+                    float ice=ring*(1-smoothstep(reach*.74,reach+.19,r));
+                    float traces=0;
+                    [unroll] for(int j=0;j<13;j++)
+                    {
+                        float2 seed=Hash(float2(j,17.4+k));
+                        float a=angle+6.283185*(j+seed.x)/13
+                               +.11*sin(8*r+seed.y*17)+.018*sin(r*65+seed.x*6);
+                        float edge=abs(sin(a))*max(.08,r);
+                        float w=.001+seed.x*.0022;
+                        float span=.23+damage*seed.y*1.2;
+                        traces=max(traces,(1-smoothstep(0,w,edge))*step(0,cos(a))*(1-smoothstep(.4*span,span,r)));
+                    }
+                    float spall=(1-smoothstep(fault.z*.85,fault.z+.08,r))*(.22+id.y*.58);
+                    float craze=max(ice*.88,traces)*saturate(5*damage);
+                    float alpha=saturate(spall+craze);
+                    float2 uvGlint=UnityStereoTransformScreenSpaceTex(saturate(screen+(id-.5)*.09));
+                    uvGlint=ClampAndScaleUVForBilinear(uvGlint,_CameraOpaqueTexture_TexelSize.xy);
+                    float3 glint=SAMPLE_TEXTURE2D_X_LOD(_CameraOpaqueTexture,sampler_CameraOpaqueTexture,uvGlint,0).rgb;
+                    glass=lerp(glass,glint*.83+half3(.12,.155,.18),alpha);
+                    glass+=craze*(.23+.38*id.x);
+                    fracture=max(fracture,alpha);
                 }
-                return half4(lerp(glass,mist,_Mist),lerp(saturate(.046+.44*f+n.z*.84+fracture),1,_Mist));
+                float depth=-dot(_WaterPlane,float4(i.world,1));
+                float wet=smoothstep(-.11,.13,depth);
+                float3 water=sky*float3(.19,.46,.58)+float3(.006,.042,.06);
+                water*=exp(-max(0,depth)*.27);
+                float alpha=lerp(saturate(.046+.44*f+n.z*.84+fracture),1,_Mist);
+                return half4(lerp(lerp(glass,mist,_Mist),water,wet),max(alpha,wet*.85));
             }
             ENDHLSL
         }

@@ -1,8 +1,10 @@
+using System;
 using UnityEngine;
+using Heliopause;
 
 public sealed class OpenOcean : MonoBehaviour
 {
-    // The material and the contact solver share wave numbers (x,z), frequency and amplitude.
+    // The contact solver and the water shader share wave numbers (x,z), frequency and amplitude.
     static readonly Vector4[] Trains =
     {
         new(.17f, .06f, 1.33f, .62f),
@@ -13,15 +15,14 @@ public sealed class OpenOcean : MonoBehaviour
     };
 
     public const float Draft = .13f;
-    const float HalfBeam = 1.7f;
-    const float HalfLength = 5.4f;
+    const float HalfBeam = 1.7f, HalfLength = 5.4f;
     Vector3 motion, velocity;
     public ParticleSystem spray;
     readonly System.Random dice = new(4503);
-    float carry;
-
-    // Rotation of the deck in the outside world, in degrees about X and Z.
+    readonly float[] phase = new float[Trains.Length];
+    float carry, chop, swell;
     public Vector2 Tilt => new(motion.x, motion.z);
+    public float Heave => motion.y;
 
 #if UNITY_EDITOR
     public static void Configure(Material material)
@@ -36,57 +37,71 @@ public sealed class OpenOcean : MonoBehaviour
     {
         motion = velocity = Vector3.zero;
         carry = 0;
-        transform.SetLocalPositionAndRotation(Vector3.down * Draft, Quaternion.identity);
         if (spray) spray.Play();
     }
 
-    // Match Breakers.shader in the sea's unrotated coordinate system.
-    static float Surface(float x, float z, float time, Vector3 drift, float chop)
+    float Surface(Vector3 point)
     {
         float height = 0;
         for (int i = 0; i < Trains.Length; i++)
         {
             var k = Trains[i];
-            float current = i < 3 ? .029f : .075f;
-            float phase = k.x * (x - current * drift.x) + k.y * (z - current * drift.z) + k.z * time;
-            float s = Mathf.Sin(phase);
-            height += k.w * (s + .18f * (s * s - .5f)) * (i < 3 ? 1 : chop);
+            float s = Mathf.Sin(k.x * point.x + k.y * point.z + phase[i]);
+            height += k.w * (s + .18f * (s * s - .5f)) * (i < 3 ? swell : chop);
         }
         return height;
     }
 
-    public void Simulate(float height, Vector3 windDrift, Vector3 wind, float dt)
+    public void Simulate(double east, double north, float height, Quaternion attitude, bool floating,
+        Squall air, float dt)
     {
-        float time = Time.time;
-        float chop = Mathf.Lerp(.70f, 1.37f, wind.magnitude / 15);
-        float At(float x, float z) => Surface(x, z, time, windDrift, chop);
-        float bow = At(0, HalfLength), stern = At(0, -HalfLength);
-        float port = At(-HalfBeam, 0), starboard = At(HalfBeam, 0);
-        float rise = (bow + stern + port + starboard + At(0, 0) * 2) / 6;
+        // Advance phases in the planetary frame, never with camera translation.
+        // Reduce them before uploading to retain millimetre-scale motion at large distances.
+        double time = Time.timeAsDouble;
+        for (int i = 0; i < phase.Length; i++)
+        {
+            var k = Trains[i];
+            double drift = i < 3 ? .029 : .075;
+            phase[i] = (float)Math.IEEERemainder(k.x * (east - air.Drift.x * drift)
+                + k.y * (north - air.Drift.z * drift) + k.z * time, 2 * Math.PI);
+        }
+        float level = OceanWorld.Waterline(east, north);
+        float clearance = height - level;
+        float strength = Mathf.Clamp01(air.Wind.magnitude / 15);
+        chop = Mathf.Lerp(.53f, 1.4f, strength);
+        swell = .62f + .38f * air.Storm;
+        Shader.SetGlobalVector("_WavePhase", new Vector4(phase[0], phase[1], phase[2], phase[3]));
+        Shader.SetGlobalVector("_WaveScale", new Vector4(phase[4], swell, chop, level));
+        Shader.SetGlobalVector("_WaveOffset", new Vector4((float)(east % 100), (float)(north % 100),
+            (float)(east % 4000), (float)(north % 4000)));
+
+        Vector3 forward = attitude * (Vector3.forward * HalfLength);
+        Vector3 right = attitude * (Vector3.right * HalfBeam);
+        float bow = Surface(forward), stern = Surface(-forward);
+        float port = Surface(-right), starboard = Surface(right);
+        float rise = (bow + stern + port + starboard + 2 * Surface(Vector3.zero)) / 6;
         float pitch = Mathf.Atan((stern - bow) / (2 * HalfLength)) * Mathf.Rad2Deg;
         float roll = Mathf.Atan((starboard - port) / (2 * HalfBeam)) * Mathf.Rad2Deg;
-        float contact = Mathf.SmoothStep(1, 0, height / 1.5f);
-        var target = new Vector3(Mathf.Clamp(pitch * .45f, -2.4f, 2.4f), rise,
-            Mathf.Clamp(roll * .27f, -3.4f, 3.4f)) * contact;
+        float contact = floating ? Mathf.SmoothStep(1, 0, Mathf.Abs(clearance) / 1.7f) : 0;
+        var target = new Vector3(Mathf.Clamp(pitch * .54f, -4.5f, 4.5f), rise,
+            Mathf.Clamp(roll * .36f, -5.5f, 5.5f)) * contact;
 
-        // A damped spring gives the heavy hull inertia as buoyancy takes over from thrust.
-        // Bound the integration step to keep the response stable across frame stalls.
+        // Damped spring for the deadweight of the hull as buoyancy takes over.
         for (float left = Mathf.Min(dt, .25f); left > 0; left -= 1f / 90)
         {
             float step = Mathf.Min(left, 1f / 90);
             velocity += ((target - motion) * 24 - velocity * 8.8f) * step;
             motion += velocity * step;
         }
-
-        var inverse = Quaternion.Inverse(Quaternion.Euler(motion.x, 0, motion.z));
-        transform.SetLocalPositionAndRotation(inverse * (Vector3.down * (Draft + height + motion.y)), inverse);
-        if (spray && height < 1.5f)
-            Spray(time, dt, windDrift, wind, chop);
+        var rotation = attitude * Quaternion.Euler(motion.x, 0, motion.z);
+        var inverse = Quaternion.Inverse(rotation);
+        transform.SetPositionAndRotation(inverse * (Vector3.down * (Draft + height + motion.y)), inverse);
+        if (spray && floating && Mathf.Abs(clearance) < 1.9f)
+            Spray(rotation, dt, inverse * air.Wind, level);
     }
 
-    void Spray(float time, float dt, Vector3 drift, Vector3 wind, float chop)
+    void Spray(Quaternion attitude, float dt, Vector3 wind, float level)
     {
-        // Sample wave crests next to the gunwales, then let the wind take the droplets.
         float Sample() => (float)dice.NextDouble();
         var exhaust = Shader.GetGlobalVector("_Exhaust");
         float thrust = exhaust.x * exhaust.y;
@@ -97,9 +112,10 @@ public sealed class OpenOcean : MonoBehaviour
             bool wake = Sample() < thrust * .49f;
             float x = side * (wake ? .45f + 2.12f * Sample() : 2.5f + Sample() * .84f);
             float z = wake ? exhaust.w - 1.2f - Sample() * 6 : (Sample() * 2 - 1) * HalfLength;
-            float y = Surface(x, z, time, drift, chop);
-            var p = transform.TransformPoint(x, y, z);
-            if (p.y < (wake ? -1.2f : -.22f)) continue;
+            var q = attitude * new Vector3(x, 0, z);
+            q.y = Surface(q) + level;
+            var p = transform.TransformPoint(q);
+            if (p.y < (wake ? -1.2f : -.22f) || p.y > 1.2f) continue;
             var drop = new ParticleSystem.EmitParams
             {
                 position = p,

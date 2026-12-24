@@ -110,7 +110,7 @@ namespace Heliopause
                 if(over || dragging)
                 {
                     focus=ThrottleFocus;
-                    if(click) dragging=true;
+                    if(click) { dragging=true; game.SwitchSound(true); }
                     if(dragging && delta.sqrMagnitude>24*24)
                     {
                         // Keep the captured thumb on its own end stop when crossing
@@ -148,6 +148,12 @@ namespace Heliopause
                 if(command=="Zoom") wide=!wide;
                 else if(focus<5 || focus>=6 && focus<=9) game.HelmAction(command);
                 else game.systems.Toggle(command);
+                bool enabled=focus switch
+                {
+                    0=>wide,4=>game.Warp>1,6=>game.EngineOn,7=>false,9=>game.GearDown,
+                    1 or 2 or 3 or 8=>true,_=>game.systems.IsOn(command)
+                };
+                game.SwitchSound(enabled);
                 next=0;
             }
             return focus switch
@@ -345,8 +351,7 @@ namespace Heliopause
             bool approach=flying && game.Local.Clearance<40 && game.VerticalSpeed<0;
             float contact=game.Local.ContactSpeed;
             var rate=game.VerticalSpeed;
-            var state=orbit?"ORBIT":game.Local.Guidance>0?"ASCENT":game.Local.Guidance<0?
-                game.WaterSite?"OCEAN ENTRY":"SHORE ENTRY":flying?rate>1?"CLIMB":rate< -1?"DESCENT":"HOVER":game.Afloat?"AFLOAT":"LANDED";
+            var state=orbit?"ORBIT":game.Local.Guidance!=0?game.Local.Phase:flying?rate>1?"CLIMB":rate< -1?"DESCENT":"HOVER":game.Afloat?"AFLOAT":"LANDED";
             Header(p,"PROPULSION",state);
             string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
             p.Text(-16,118,gear,14,game.damage.LegsIntact<4 || !game.GearDown && approach?Gold:White,true);
@@ -404,7 +409,7 @@ namespace Heliopause
             else if(approach && game.damage.LegsIntact<3 && !game.WaterSite) { cue="GEAR DAMAGED"; color=Gold; }
             else if(approach) { cue="TOUCHDOWN RATE SAFE"; color=Cyan; }
             else if(game.Local.Guidance!=0) cue="H   CANCEL GUIDANCE AND HOVER";
-            else cue="SPACE   RISE      /      C   DESCEND";
+            else cue="SPACE / C   ALTITUDE     O   LAND";
             string message=game.Message;
             if(!string.IsNullOrEmpty(message) && message.Length<=20)
             {

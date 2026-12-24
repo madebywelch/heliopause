@@ -206,8 +206,9 @@ public static class ShoreBuilder
         float weight = SmoothStep(0, 1, Clearance(x, z) * .56f);
         // Each foot lands on a different broad stone. Leave a level contact patch
         // around the pad and blend back to grade before the bottom stair.
-        float padX = Abs(x) - 2.26f;
-        float padZ = z > 0 ? z - 4.08f : z + 5.95f;
+        var foot = Heliopause.LandingGear.Feet[(z > 0 ? 0 : 2) + (x > 0 ? 1 : 0)];
+        float padX = x - foot.x;
+        float padZ = z - foot.z;
         float offset = z > 0 ? (x > 0 ? .057f : -.046f) : (x > 0 ? -.031f : .028f);
         float radius = Sqrt(padX * padX + padZ * padZ);
         float stone = SmoothStep(offset, 0, InverseLerp(1.05f, z > 0 ? 2.60f : 2.02f, radius));
