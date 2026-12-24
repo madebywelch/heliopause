@@ -10,6 +10,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Object=UnityEngine.Object;
+using Pane=Heliopause.HullDamage.Pane;
 
 namespace Heliopause
 {
@@ -1513,6 +1514,32 @@ namespace Heliopause
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.35f);
             Check(!e.Bay.Isolated && !e.EngineOn,"resetting drive isolation leaves ignition off");
+            var door=e.Bay.Door;
+            var forwardLatch=new Vector3(.445f,1.2f,-4.443f);
+            var bayApproach=new Vector3(0,.035f,-3.37f);
+            yield return LookFrom(bayApproach,forwardLatch);
+            Check(door.Open && door.Aperture==1,"engineering passage starts fully open");
+            yield return Tap(Key.E);
+            yield return new WaitForSeconds(.24f);
+            Check(!door.Open && door.Aperture is >0 and <1,"cabin latch starts closing both engineering leaves");
+            yield return new WaitForSeconds(.7f);
+            Physics.SyncTransforms();
+            bool Blocked(float x) => Physics.Raycast(new Vector3(x,1.2f,-4.3f),Vector3.back,out var hit,.5f) &&
+                Mathf.Abs(hit.point.z+4.64f)<.04f;
+            Check(door.Aperture==0 && Blocked(-.2f) && Blocked(.2f),"closed engineering door blocks both sides of the opening");
+            yield return LookFrom(bayApproach,new(.12f,1.2f,-4.64f));
+            yield return Tap(Key.E);
+            yield return new WaitForSeconds(.9f);
+            Check(door.Open && door.Aperture==1 && !Blocked(-.2f) && !Blocked(.2f),
+                "aiming at the closed leaf reopens the passage");
+            yield return LookFrom(new(0,.035f,-5.36f),new(.546f,1.2f,-4.702f));
+            yield return Tap(Key.E);
+            Check(!door.Open,"the machinery-side latch also closes the engineering door");
+            yield return LookFrom(new(0,.035f,-4.64f),forwardLatch);
+            yield return new WaitForSeconds(.9f);
+            Check(door.Open && door.Aperture==1,"entering the closing doorway reverses both leaves");
+            door.Toggle();
+            Check(door.Open,"the door refuses to close on an occupant");
             Station(e,Expedition.Station.Helm);
             yield return null;
             InputSystem.RemoveDevice(gaze);
@@ -1828,13 +1855,23 @@ namespace Heliopause
             damage.Contact(Vector3.zero,Vector3.up,float.NaN,1);
             damage.Contact(Vector3.zero,Vector3.up,1.9f,2);
             Check(damage.LegsIntact==4 && damage.CanSeal && ShipDetail.PhysicalMesh(skin)==original,"invalid and low speed contacts ignored");
+            CheckGlazing(damage);
             damage.Contact(new Vector3(0,.74f,6.8f),Vector3.back,11,0);
-            Check(!damage.CanSeal && damage.Integrity<100 && ShipDetail.PhysicalMesh(skin)!=original,"windscreen impact dents hull and fails seal");
-            Check(damage.GlassOpen,"windshield has a real opening");
+            Check(!damage.CanSeal && damage.Integrity<100 && ShipDetail.PhysicalMesh(skin)!=original && GlassMatches(damage),
+                "a lower nose strike dents metal and breaches the hull without opening a window");
             yield return new WaitForSeconds(.8f);
             Check(pressure>80 && damage.Pressure<pressure,$"breach vents cabin from {pressure:F2} to {damage.Pressure:F2} kPa");
-            damage.Service();
+            CheckSuitSupply(e);
+            yield return Tap(Key.F);
+            yield return new WaitForSeconds(.65f);
+            gaze=InputSystem.AddDevice<Mouse>();
+            yield return LookFrom(aisle,hatchCenter);
+            Check(e.OnSuit && e.Prompt.Contains("Repair"),"crew on suit oxygen can reach the repair control in orbit");
+            yield return Tap(Key.F);
+            InputSystem.RemoveDevice(gaze);
             Check(damage.Integrity==100 && damage.CanSeal && !damage.GlassOpen && ShipDetail.PhysicalMesh(skin)==original,"repair pressure hull");
+            CheckSuitRefill(e);
+            Station(e,Expedition.Station.Helm);
             damage.Contact(new Vector3(1.8f,1,-3.32f),Vector3.left,11,0);
             Check(!damage.CanSeal && damage.Fault.ToLowerInvariant().Contains("gasket"),"hatch gasket failure");
             damage.Service();
@@ -2019,12 +2056,29 @@ namespace Heliopause
             // Leave the last fraction of a second to the real flight loop so
             // the same frame that empties the pack must cut the systems out.
             Check(e.EngineOn && e.Power.Live && e.systems.IsOn("Ventilation"),"powered before depletion");
+            float reserve=e.SuitSeconds;
             e.Power.Tick(e.Power.HoursLeft*3600-.001,e.PowerDraw,false,0,0);
             yield return new WaitForSeconds(.25f);
             Check(!e.Power.Live && !e.EngineOn && e.Throttle==0 && e.PowerDraw==0 && !e.systems.IsOn("Ventilation")
-                && !e.weather.readingLight.enabled && e.Air<100,"depletion cuts engines, lights and ventilation");
+                && !e.weather.readingLight.enabled,"depletion cuts engines, lights and ventilation");
+            Check(e.CabinOxygen<100 && !e.OnSuit && e.SuitSeconds==reserve,
+                "a sealed, unpowered cabin spends its own oxygen before drawing from the suit");
             yield return Tap(Key.I);
             Check(!e.EngineOn && !e.Power.Live,"empty pack blocks restart");
+            int cabinSeconds=0;
+            while(!e.OnSuit && cabinSeconds<610)
+            {
+                e.LifeSupport(1);
+                cabinSeconds++;
+            }
+            Check(e.OnSuit && !e.Lost && cabinSeconds is >=590 and <=601 && e.SuitSeconds>598,
+                $"unpowered cabin lasts {cabinSeconds}s before switching to the independent suit bottle");
+            for(int i=0;i<590;i++) e.LifeSupport(1);
+            Check(!e.Lost && e.OnSuit && e.SuitSeconds is >7 and <=10,
+                $"crew alive with {e.SuitSeconds:F1}s of emergency oxygen left");
+            e.LifeSupport(11);
+            Check(e.Lost && e.SuitSeconds==0 && !e.damage.Debris,
+                "exhausting both oxygen supplies ends the flight with the vessel intact");
 
             // Reset the actual scene so prior attitude, wind and repairs cannot bias impact.
             SceneManager.sceneLoaded += OnReload;
@@ -2088,6 +2142,143 @@ namespace Heliopause
             e.StopTurn(Quaternion.identity);
         }
 
+        static bool GlassMatches(HullDamage damage,Pane struck=Pane.None,bool open=false)
+        {
+            foreach(Pane pane in Enum.GetValues(typeof(Pane)))
+            {
+                if(pane==Pane.None) continue;
+                if(damage.GlassCracked(pane)!=(pane==struck) ||
+                    damage.GlassPunctured(pane)!=(open && pane==struck)) return false;
+            }
+            return damage.GlassOpen==open;
+        }
+
+        static void CheckGlazing(HullDamage damage)
+        {
+            var glazing=new (Pane id,Vector3 point,Vector3 inward)[]{
+                (Pane.Windscreen,new(0,1.877f,5.04f),new(0,-.7f,-.7f)),
+                (Pane.Port,new(-1.8065f,1.3245f,4.7664f),new(.92f,-.24f,-.3f)),
+                (Pane.Starboard,new(1.8065f,1.3245f,4.7664f),new(-.92f,-.24f,-.3f)),
+                (Pane.Observation,new(1.949f,1.425f,-.825f),Vector3.left)
+            };
+            var front=damage.skin.transform.Find("WindowFront").GetComponent<MeshFilter>();
+            var side=damage.skin.transform.Find("WindowSide").GetComponent<MeshFilter>();
+            // Cast through each actual sheet. Three independent panes share one
+            // renderer, so a changed mesh alone cannot identify the broken one.
+            var test=new GameObject("Pane probe"){layer=2}.AddComponent<MeshCollider>();
+            bool GeometryMatches()
+            {
+                foreach(var (id,point,inward) in glazing)
+                {
+                    var glass=id==Pane.Observation ? side : front;
+                    test.transform.SetParent(glass.transform,false);
+                    test.sharedMesh=ShipDetail.PhysicalMesh(glass);
+                    Physics.SyncTransforms();
+                    var d=inward.normalized;
+                    bool blocked=test.Raycast(new Ray(point-d*.09f,d),out _,.18f) ||
+                        test.Raycast(new Ray(point+d*.09f,-d),out _,.18f);
+                    bool intact=!damage.GlassPunctured(id);
+                    if(blocked!=intact) return false;
+                }
+                return true;
+            }
+            try
+            {
+                Check(GlassMatches(damage) && GeometryMatches(),"all four glass surfaces cover their sightlines");
+                foreach(var (id,point,inward) in glazing)
+                {
+                    damage.Contact(point,inward,4.9f,0);
+                    Check(damage.CanSeal && GlassMatches(damage),$"{id} withstands a subthreshold 4.9 m/s strike");
+                    damage.Contact(point,inward,5.5f,0);
+                    Check(damage.CanSeal && GlassMatches(damage,id) && GeometryMatches(),
+                        $"{id} cracks alone without opening the pressure vessel");
+                    damage.Service();
+                    damage.Contact(point,inward,11,0);
+                    Check(!damage.CanSeal && GlassMatches(damage,id,true) && GeometryMatches(),
+                        $"only {id} has a physical opening at the impact");
+                    damage.Service();
+                    Check(GlassMatches(damage) && damage.CanSeal && GeometryMatches(),
+                        $"repair closes {id} and clears its cracks");
+                }
+                foreach(var (_,point,inward) in glazing) damage.Contact(point,inward,11,0);
+                Check(Array.TrueForAll(glazing,g=>damage.GlassPunctured(g.id)) && GeometryMatches(),
+                    "successive impacts preserve physical holes in all four windows");
+                damage.Service();
+                Check(GlassMatches(damage) && GeometryMatches(),"service restores every pane after multiple breaches");
+                foreach(var frame in new[]{new Vector3(1.5186f,1.7465f,4.8467f),new(0,2.525f,4.377f),new(1.949f,.86f,-.825f)})
+                {
+                    damage.Contact(frame,frame.z<0?Vector3.left:Vector3.back,11,0);
+                    Check(damage.Integrity<100 && GlassMatches(damage),$"striking solid frame at {frame} spares the glazing");
+                    damage.Service();
+                }
+            }
+            finally
+            {
+                test.enabled=false;
+                Object.Destroy(test.gameObject);
+            }
+        }
+
+        static void CheckGlazingSweeps(Expedition e,HullSweep sweep,Transform rock)
+        {
+            var damage=e.damage;
+            var skin=damage.skin.transform.Find("Hull").GetComponent<MeshFilter>();
+            var original=ShipDetail.PhysicalMesh(skin);
+            var size=rock.localScale;
+            rock.localScale=Vector3.one*.2f;
+            void Strike(Vector3 center,Vector3 motion,Pane pane)
+            {
+                // A separate approach resets angular velocity and the cooldown
+                // that prevents one crumpling panel taking repeated blows.
+                e.Local.ManualEntry(0,0,4550,Vector3.zero);
+                rock.position=center;
+                Physics.SyncTransforms();
+                var v=motion*6;
+                var travel=motion;
+                sweep.Resolve(e,Quaternion.identity,ref v,ref travel,1f/6);
+                Check(e.Local.ImpactCount==1 && travel.magnitude is >.4f and <1.8f && damage.Integrity<100,
+                    $"narrow obstacle at {center} intercepts {motion} after {travel}");
+                if(pane==Pane.None)
+                    Check(GlassMatches(damage) && ShipDetail.PhysicalMesh(skin)!=original && travel.x>.3f,
+                        "oblique nose collision dents the metal and slides without glazing damage");
+                else
+                    Check(GlassMatches(damage,pane,true),
+                        $"swept rock breaks only the {pane} glass");
+                damage.Service();
+            }
+            Strike(new(0,.76f,8.15f),new(.4f,0,2),Pane.None);
+            Strike(new(0,1.78f,6.52f),Vector3.forward*2,Pane.Windscreen);
+            Strike(new(3.25f,1.52f,-.82f),Vector3.right*2,Pane.Observation);
+            rock.localScale=size;
+        }
+
+        static void CheckSuitSupply(Expedition e)
+        {
+            // Advance breathing only, so an extended leak does not change
+            // the ship's trajectory or the time of an orbital intercept.
+            for(int i=0;i<150 && !e.OnSuit;i++) e.LifeSupport(.1f);
+            float bottle=e.SuitSeconds;
+            Check(e.OnSuit && !e.Lost && e.CabinOxygen<75 && bottle>580,
+                $"automatic suit supply takes over with {bottle:F1}s left at {e.CabinOxygen:F1}% cabin oxygen");
+            for(int i=0;i<600;i++) e.LifeSupport(.1f);
+            Check(e.OnSuit && !e.Lost && e.CabinOxygen<50 && e.Air is >80 and <95 &&
+                Mathf.Abs(bottle-e.SuitSeconds-60)<.01f,
+                $"one minute in the vented cabin consumes {bottle-e.SuitSeconds:F1} seconds of suit oxygen");
+        }
+
+        static void CheckSuitRefill(Expedition e)
+        {
+            float reserve=e.SuitSeconds;
+            e.LifeSupport(.1f);
+            Check(e.OnSuit && e.SuitSeconds<reserve,"repair does not refill the bottle before the cabin is breathable");
+            for(int i=0;i<600 && e.SuitSeconds<=reserve;i++) e.LifeSupport(.1f);
+            Check(!e.OnSuit && e.CabinOxygen>=80 && e.SuitSeconds>reserve && e.SuitSeconds<600,
+                $"breathable cabin starts refilling the suit at {e.CabinOxygen:F1}% oxygen");
+            for(int i=0;i<600;i++) e.LifeSupport(.1f);
+            Check(e.SuitSeconds==600 && e.Air==100 && e.CabinOxygen==100 && !e.OnSuit && !e.Lost,
+                "powered cabin replenishes both oxygen reserves without overfilling the suit");
+        }
+
         static IEnumerator CheckStructuralFailure(Expedition e)
         {
             var damage=e.damage;
@@ -2102,8 +2293,9 @@ namespace Heliopause
             damage.Service();
             // A repair closes the leak, but the previous crash may have
             // already vented the cabin. Run the pump before the next hit.
-            damage.AirCycle(25,true,false,0);
-            Check(damage.Pressure>100,"repaired pressure liner holds a full atmosphere");
+            for(int i=0;i<400;i++) e.LifeSupport(.1f);
+            Check(damage.Pressure>100 && e.CabinOxygen>99 && !e.OnSuit,
+                "repaired pressure liner holds a breathable atmosphere");
             var point=new Vector3(-1,1,4);
             damage.Contact(point,Vector3.back,34,0);
             Check(damage.Integrity is >50 and <60 && !damage.CanSeal && Intact() &&
@@ -2135,9 +2327,11 @@ namespace Heliopause
             Check(!e.EngineOn && e.Throttle==0,"structural failure cuts propulsion");
             yield return Tap(Key.I);
             Check(!e.EngineOn && Intact(),"ruptured frame inhibits restart without killing the crew");
+            CheckSuitSupply(e);
             damage.Service();
             Check(damage.CanSeal && damage.Integrity==100 && ShipDetail.PhysicalMesh(skin)==original &&
                 Intact(),"service restores the failed frame and original shell");
+            CheckSuitRefill(e);
             yield return Tap(Key.I);
             Check(e.EngineOn,"repair restores drive availability");
             yield return Tap(Key.I);
@@ -2239,6 +2433,7 @@ namespace Heliopause
             var deformed=ShipDetail.PhysicalMesh(skin);
             Check(deformed != original && deformed.vertexCount > original.vertexCount &&
                 skin.GetComponent<Renderer>().enabled, "impact visibly deformed the hull mesh");
+            Check(GlassMatches(e.damage),"low basalt ledge dents the bow without cracking a window");
             e.damage.Service();
             // Put the same pinnacle just off the beam. Turning in place through
             // its flank must stop the bow even without a translation vector.
@@ -2306,9 +2501,10 @@ namespace Heliopause
             var zero=Vector3.zero;
             swept.Resolve(e,Quaternion.identity,ref still,ref zero,3);
             Check(e.Attitude.x> -14 && e.Attitude.x< -1,$"aft bank bounds rotation at {e.Attitude.x:F1} degrees");
+            e.StopTurn(Quaternion.identity);
+            CheckGlazingSweeps(e,swept,block.transform);
             // The same swept fixture now represents a log across the keel.
             // A slow landing used to stay airborne 67 mm above spring equilibrium.
-            e.StopTurn(Quaternion.identity);
             e.Local.ManualEntry(0,1000/OceanWorld.Radius,0,Vector3.zero);
             block.AddComponent<FloraTrunk>();
             block.transform.SetPositionAndRotation(new Vector3(0,-.75f,0),Quaternion.Euler(0,0,90));

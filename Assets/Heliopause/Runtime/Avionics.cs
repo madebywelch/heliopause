@@ -751,10 +751,11 @@ namespace Heliopause
                     $"GEAR LOAD {game.damage.GearLoad*100:0}%   /   L   RETRACT";
                 color=gearColor;
             }
+            else if(!game.damage.CanSeal) { cue="CABIN LEAK    /    F AT HATCH TO REPAIR"; color=Gold; }
+            else if(game.OnSuit && !game.systems.IsOn("Ventilation")) { cue="TURN ON VENTILATION"; color=Gold; }
             else if(!string.IsNullOrEmpty(message) && message.Length<=35) { cue=message.ToUpperInvariant(); color=Gold; }
             else if(!engine) { cue="I   START ENGINE"; color=Gold; }
             else if(game.DoorOpen) { cue="CLOSE HATCH"; color=Gold; }
-            else if(!game.damage.CanSeal) { cue="REPAIR PRESSURE SEAL"; color=Gold; }
             else if(game.Route.Assisting)
             {
                 cue=game.Route.Waiting && game.Route.CanWait?
@@ -807,9 +808,13 @@ namespace Heliopause
         void Environment(Panel p)
         {
             var damage=game.damage;
-            string state=damage.CanSeal?game.DoorOpen?"HATCH OPEN":"SEALED":
-                damage.Fault.StartsWith("Wind")?"SCREEN LEAK":damage.Fault.StartsWith("Obs")?"WINDOW LEAK":damage.Fault.StartsWith("Hatch")?"HATCH LEAK":"HULL LEAK";
-            Header(p,"HABITAT",state,!damage.CanSeal || game.DoorOpen);
+            string state="SEALED";
+            if(!damage.CanSeal)
+                state=damage.Fault.StartsWith("Wind")?"SCREEN LEAK":damage.Fault.StartsWith("Obs")?"WINDOW LEAK":
+                    damage.Fault.StartsWith("Hatch")?"HATCH LEAK":"HULL LEAK";
+            else if(game.DoorOpen) state="HATCH OPEN";
+            else if(game.CabinOxygen<85) state=damage.Pressure<80?"LOW PRESSURE":"LOW CABIN O2";
+            Header(p,"HABITAT",state,state!="SEALED");
             float charge=game.PowerPercent;
             float draw=game.PowerDraw;
             Color fuel=charge<10 ? Red : charge<25 ? Gold : Cyan;
@@ -829,7 +834,10 @@ namespace Heliopause
             p.Text(128,68,draw>=1000?$"{draw*.001f:0.00} MW":draw<10?$"{draw:0.000} kW":$"{draw:0.0} kW",18,White);
             p.Text(-224,37,$"{game.systems.Fahrenheit:0} °F",20,White);
             p.Text(-132,37,$"{damage.Pressure:0} kPa",20,damage.Pressure<80?Gold:White);
-            p.Text(-6,37,$"O2  {game.Air:0}%",18,game.Air<25?Gold:White);
+            string air=game.OnSuit ? $"SUIT {TimeLeft(game.SuitSeconds)}" :
+                game.RefillingSuit ? $"SUIT {game.Air:0}%" : $"AIR {game.CabinOxygen:0}%";
+            Color oxygen=game.OnSuit ? game.Air<25?Red:Gold : game.RefillingSuit?Cyan:game.CabinOxygen<85?Gold:White;
+            p.Text(-6,37,air,18,oxygen,false,109);
             p.Text(113,37,$"HULL  {damage.Integrity:0}%",17,damage.CanSeal?White:Gold);
             for(int i=0;i<Circuits.Length;i++)
             {

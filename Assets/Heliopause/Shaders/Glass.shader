@@ -17,13 +17,14 @@ Shader "Heliopause/Pressure glass"
             #include "../Shore/WaterContact.hlsl"
             TEXTURECUBE(_CabinRadiance); SAMPLER(sampler_CabinRadiance);
             float4 _CabinMin, _CabinMax, _CabinProbe;
-            struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; };
+            struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; float3 pane : TEXCOORD2; };
             float _Flight, _Mist;
-            float4 _Gust, _Faults[6];
+            float4 _Gust, _Faults[12];
             float _FaultCount, _RainAmount;
-            Varyings Vert(float3 p : POSITION, float3 n : NORMAL)
+            Varyings Vert(float3 p : POSITION, float3 n : NORMAL, float3 pane : TEXCOORD0)
             {
                 Varyings o;
+                o.pane = pane;
                 o.world = TransformObjectToWorld(p);
                 o.pos = TransformWorldToHClip(o.world);
                 o.normal = TransformObjectToWorldNormal(n);
@@ -88,12 +89,14 @@ Shader "Heliopause/Pressure glass"
                 half3 glass = lerp(half3(.09,.15,.22),sky*.84+shine,saturate(n.z));
                 half3 mist = lerp(half3(.32,.43,.56),half3(.65,.74,.82),saturate(ray.y+.43));
                 // Irregular laminated crazing follows the actual perforations.
-                float2 coord=float2(i.world.z<1 ? i.world.z:i.world.x,i.world.y);
+                // The mesh tags each triangle with its own projection and mark
+                // offset so fractures stop at the frame, including curved cheeks.
                 float fracture=0;
                 [loop] for(int k=0;k<(int)_FaultCount;k++)
                 {
-                    float4 fault=_Faults[k];
-                    float2 d=coord-fault.xy;
+                    float4 fault=_Faults[(int)round(i.pane.z)+k];
+                    if(fault.w<=0) continue;
+                    float2 d=i.pane.xy-fault.xy;
                     float r=length(d);
                     if(r>1.68) continue;
                     float damage=saturate(fault.w);

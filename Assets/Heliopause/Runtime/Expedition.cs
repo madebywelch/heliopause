@@ -73,7 +73,7 @@ namespace Heliopause
         public string Target { get; private set; }
         // Structural failure cuts propulsion and vents the pressure vessel.
         // The crew can still watch the wreck settle and attempt a repair.
-        public bool Lost => damage.Debris || Air<=0;
+        public bool Lost => damage.Debris || OnSuit && suitSeconds<=0;
         float strain;
 
         public Weather weather;
@@ -89,7 +89,14 @@ namespace Heliopause
             Station.Window => 66,
             _ => 64
         };
-        public float Air { get; private set; } = 100;
+        const double SuitCapacity=600, RefillTime=60, CabinEndurance=600;
+        const float MinimumAir=75;
+        double suitSeconds=SuitCapacity, cabinOxygen=100;
+        public float Air => (float)(100*suitSeconds/SuitCapacity);
+        public float SuitSeconds => (float)suitSeconds;
+        public float CabinOxygen => (float)cabinOxygen;
+        public bool OnSuit { get; private set; }
+        internal bool RefillingSuit { get; private set; }
         public bool Paused { get; private set; }
         public bool Outside => Engineering.Outside(transform.position);
         public bool InOrbit {get;private set;}
@@ -109,7 +116,7 @@ namespace Heliopause
         float hatchTimer;
         string notice;
         Transform suitHelmet;
-        enum Use { None, Hatch, Desk, Chair, Berth, Rise, Isolator }
+        enum Use { None, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor }
         Use focus;
 
         void Start()
@@ -370,6 +377,11 @@ namespace Heliopause
                     focus=Use.Isolator;
                     Prompt=Bay.Prompt;
                 }
+                else if(hit && Bay.Door.CanUse(surface))
+                {
+                    focus=Use.BayDoor;
+                    Prompt=Bay.Door.Prompt;
+                }
                 else if(hit && Bunk.CanUse(surface))
                 {
                     focus=Use.Berth;
@@ -384,6 +396,7 @@ namespace Heliopause
             {
                 case Use.Hatch: ToggleHatch(); break;
                 case Use.Isolator: Bay.Toggle(); break;
+                case Use.BayDoor: Bay.Door.Toggle(); break;
                 case Use.Desk: SetStation(Station.Window); break;
                 case Use.Chair: SetStation(Station.Helm); break;
                 case Use.Rise: SetStation(Station.Walking); break;
@@ -866,18 +879,34 @@ namespace Heliopause
             helmet.SetPositionAndRotation(pivot-turn*pivot,turn*helmet.parent.rotation*helmetBase);
         }
 
-        void LifeSupport(float dt)
+        public void LifeSupport(float dt)
         {
-            damage.AirCycle(dt,systems.IsOn("Ventilation"),DoorOpen,Altitude);
-            bool supply = damage.Pressure>62 && systems.IsOn("Ventilation");
-            Air = Mathf.Clamp(Air+dt*(Outside ? -.82f : supply ? 8 : damage.Pressure<32 ? -2.4f : -.54f),0,100);
+            if(!(dt>0) || !float.IsFinite(dt) || Paused || Lost) return;
+            bool outside=Outside, ventilation=systems.IsOn("Ventilation");
+            damage.AirCycle(dt,ventilation,DoorOpen,Altitude);
+            bool pumping=ventilation && damage.CanSeal && !DoorOpen;
+
+            // Percent of a full cabin's oxygen supply. Pressure limits the
+            // supply, but outside gas entering the hatch cannot replenish it.
+            if(DoorOpen) cabinOxygen-=70*dt;
+            else if(pumping) cabinOxygen+=8*dt;
+            else if(!outside && !OnSuit) cabinOxygen-=(100-MinimumAir)*dt/CabinEndurance;
+            cabinOxygen=System.Math.Clamp(cabinOxygen,0,100d*damage.Pressure/101.3f);
+
+            // A breach vents the cabin, never the bottle. Crew time stays
+            // real-time even when orbital motion is accelerated.
+            OnSuit=outside || DoorOpen || CabinOxygen<MinimumAir;
+            RefillingSuit=!OnSuit && pumping && CabinOxygen>=80 && suitSeconds<SuitCapacity;
+            if(OnSuit) suitSeconds=System.Math.Max(0,suitSeconds-dt);
+            else if(RefillingSuit)
+                suitSeconds=System.Math.Min(SuitCapacity,suitSeconds+dt*SuitCapacity/RefillTime);
+
             Recovery = Mathf.MoveTowards(Recovery,0,dt*.85f);
-            if (!Outside || Air>0 && transform.position.y > -6) return;
+            if (!outside || transform.position.y > -6 || Lost) return;
             open = false;
             Recovery = 1;
-            Air = 100;
             SetStation(Station.Walking);
-            Notify("Emergency return    /    Suit reserves restored",5);
+            Notify("Emergency return to cabin");
         }
     }
 }

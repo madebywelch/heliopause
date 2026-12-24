@@ -4,8 +4,7 @@ using UnityEngine.Rendering;
 
 namespace Heliopause
 {
-    // Rain sweeps the same exterior triangles as the renderer. Keep those
-    // queries out of the walking, flight, camera and interaction raycasts.
+    // Keep weather queries out of walking, flight and interaction raycasts.
     [RequireComponent(typeof(ParticleSystem))]
     public sealed class RainContact : MonoBehaviour
     {
@@ -20,6 +19,7 @@ namespace Heliopause
         Transform surfaces;
         BoxCollider liner, aft;
         Renderer shell;
+        MeshCollider hullSurface;
         HullDamage damage;
         float integrity;
         Material water;
@@ -38,6 +38,7 @@ namespace Heliopause
         {
             public Vector3 point, normal, velocity;
             public float seconds, size;
+            public bool onHull;
         }
         readonly Drop[] drops = new Drop[Capacity];
         readonly ParticleSystem.Particle[] view = new ParticleSystem.Particle[Capacity];
@@ -74,6 +75,7 @@ namespace Heliopause
                 node.transform.SetParent(surfaces,false);
                 var shape = node.AddComponent<MeshCollider>();
                 shape.excludeLayers = ~0;
+                if(source.transform==shell.transform) hullSurface=shape;
                 skin.Add((source,shape,ShipDetail.PhysicalMesh(source)));
             }
             SyncSkin();
@@ -138,8 +140,9 @@ namespace Heliopause
 
         void SyncSkin()
         {
-            // Later impacts can change an already dented mesh in place.
-            // Only refresh the modified meshes, never recook the intact hull.
+            // Keep the full-detail hull as a stable catchment. Binding its
+            // mutable render mesh makes PhysX recook half a million triangles
+            // on every strike. Smaller fractured panes still update in place.
             bool struck = damage && damage.Integrity != integrity;
             if(struck) integrity = damage.Integrity;
             foreach(var (source,shape,pristine) in skin)
@@ -152,7 +155,7 @@ namespace Heliopause
                 if(proxy.position != parent.position || proxy.rotation != parent.rotation)
                     proxy.SetPositionAndRotation(parent.position,parent.rotation);
                 if(proxy.localScale != parent.lossyScale) proxy.localScale = parent.lossyScale;
-                var mesh = source.sharedMesh == pristine ? pristine : ShipDetail.PhysicalMesh(source);
+                var mesh = shape==hullSurface || source.sharedMesh == pristine ? pristine : ShipDetail.PhysicalMesh(source);
                 if(shape.sharedMesh != mesh || struck && mesh != pristine) shape.sharedMesh = mesh;
             }
         }
@@ -203,6 +206,7 @@ namespace Heliopause
                 return;
             }
             Impacts += n;
+            bool onHull = other==hullSurface.gameObject;
             for(int i=0;i<n && count<Capacity;i++)
             {
                 var hit = hits[i];
@@ -212,6 +216,7 @@ namespace Heliopause
                 var v = flow ? tangent*.021f : normal*(.32f+Sample()*.81f)+tangent*.05f;
                 drops[count++] = new Drop {
                     point = hit.intersection + normal*.006f,
+                    onHull = onHull,
                     normal = flow ? normal : Vector3.zero,
                     velocity = v,
                     seconds = flow ? 1.2f+2*Sample() : .05f+Sample()*.08f,
@@ -245,8 +250,15 @@ namespace Heliopause
                     drops[i--] = drops[--count];
                     continue;
                 }
+                var point = drop.onHull ? damage.skin.WetSurface(drop.point) : drop.point;
+                if(drop.onHull && drop.normal == Vector3.zero)
+                {
+                    // Once airborne, a bead leaves the displaced surface.
+                    drop.point = point;
+                    drop.onHull = false;
+                }
                 view[i] = new ParticleSystem.Particle {
-                    position = drop.point,
+                    position = point,
                     velocity = drop.velocity,
                     startLifetime = 4,
                     remainingLifetime = drop.seconds,
@@ -277,6 +289,7 @@ namespace Heliopause
                Trace(p+drop.normal*.046f,p-drop.normal*.055f,out var hit))
             {
                 drop.normal = hit.normal;
+                drop.onHull = hit.collider==hullSurface;
                 drop.point = hit.point + drop.normal*.006f;
                 drop.velocity = Vector3.ProjectOnPlane(drop.velocity,drop.normal);
             }

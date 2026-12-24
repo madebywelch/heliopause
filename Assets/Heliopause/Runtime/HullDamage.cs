@@ -10,8 +10,13 @@ namespace Heliopause
         public Wreckage Debris { get; private set; }
         public float LossTime { get; private set; }
         public Vector3 LossPoint {get;private set;}
-        PressurePane forward,port;
-        public bool GlassOpen => (forward?.Punctured??false) || (port?.Punctured??false);
+        public enum Pane { None, Windscreen, Port, Starboard, Observation }
+        PressurePane forward,observation;
+        PressurePane Glazing(Pane zone) => zone==Pane.Observation?observation:forward;
+        public bool GlassCracked(Pane zone) => zone is >=Pane.Windscreen and <=Pane.Observation && Glazing(zone)?.Damaged(zone,false)==true;
+        public bool GlassPunctured(Pane zone) => zone is >=Pane.Windscreen and <=Pane.Observation && Glazing(zone)?.Damaged(zone,true)==true;
+        public bool GlassOpen => GlassPunctured(Pane.Windscreen) || GlassPunctured(Pane.Port) ||
+            GlassPunctured(Pane.Starboard) || GlassPunctured(Pane.Observation);
         public float Integrity { get; private set; } = 100;
         public float Pressure { get; private set; } = 101.3f;
         public bool CanSeal => Integrity>0 && leak==0;
@@ -19,7 +24,7 @@ namespace Heliopause
         public int LegsIntact { get; private set; } = 4;
         readonly bool[] broken=new bool[4];
         public bool LegIntact(int i) => !broken[i];
-        float gasket, forwardStress, sideStress, leak, overloadTime;
+        float gasket, leak, overloadTime;
         public float GearLoad { get; private set; }
         internal const float WaterLimit=7, GearLimit=3, ShearSpeed=6;
         public const float SolarLimit=5*SolarSystem.ReferenceFlux;
@@ -29,6 +34,23 @@ namespace Heliopause
         void Awake()
         {
             gear=skin.GetComponent<LandingGear>();
+            forward=new PressurePane(skin.transform,false);
+            observation=new PressurePane(skin.transform,true);
+        }
+
+        Pane Window(Vector3 point,Vector3 inward,float reach,out Vector3 contact)
+        {
+            var zone=forward.Trace(point,inward,reach,out contact);
+            return zone!=Pane.None?zone:observation.Trace(point,inward,reach,out contact);
+        }
+
+        // Used only by the sweep's glazing proxies. Damage requires a second
+        // surface test at the actual point where the obstacle reached the pane.
+        public bool ProjectPane(Vector3 point,Vector3 normal,out Vector3 panePoint)
+        {
+            panePoint=point;
+            return float.IsFinite(point.sqrMagnitude) && float.IsFinite(normal.sqrMagnitude) &&
+                normal.sqrMagnitude>.0001f && Window(point,normal.normalized,.85f,out panePoint)!=Pane.None;
         }
 
         public void AirCycle(float dt,bool ventilate,bool open,float altitude)
@@ -186,24 +208,28 @@ namespace Heliopause
             impact.PlayOneShot(impact.clip,.25f+.69f*force);
             // The outboard fairings and engine bells are outside the pressure vessel.
             bool shell=Mathf.Abs(point.x)<=2.25f && point.z>=-6.65f;
-            bool front=shell && point.z>4.55f && point.y>.46f && point.y<2.45f;
-            bool side=shell && point.x>1.4f && point.z> -2.27f && point.z<.65f && point.y>.57f && point.y<2.19f;
+            var zone=Window(point,normal,.025f,out var contact);
+            bool glass=zone!=Pane.None;
             bool hatch=shell && point.x>1.4f && Mathf.Abs(point.z+3.32f)<.94f && point.y>=0 && point.y<2.2f;
-            bool puncture=shell && !front && !side && !hatch && speed>=10.6f;
-            skin.Dent(point,normal,force,puncture);
+            bool puncture=shell && !glass && !hatch && speed>=10.6f;
+            if(!glass) skin.Dent(point,normal,force,puncture);
             if(hatch)
             {
                 gasket+=force;
                 if(gasket>.48f) Breach(point,"Hatch gasket ruptured",7);
             }
-            else if(front || side)
+            else if(glass && speed>=5)
             {
-                var pane=front?(forward??=new PressurePane(skin.transform,false)):(port??=new PressurePane(skin.transform,true));
-                float glazing=front?(forwardStress+=force):(sideStress+=force);
-                pane.Fracture(point,glazing);
-                if(buckle && force>.11f) impact.PlayOneShot(buckle,.3f+.4f*force);
-                if(glazing>.45f) Breach(point,front?"Windscreen seal failed":"Observation seal failed",9+glazing*3);
-                if(pane.Punctured) leak=Mathf.Max(leak,21);
+                bool opened=Glazing(zone).Fracture(zone,contact,force);
+                if(buckle) impact.PlayOneShot(buckle,.3f+.4f*force);
+                if(opened)
+                    Breach(contact,zone switch
+                    {
+                        Pane.Observation=>"Observation pane breached",
+                        Pane.Port=>"Windscreen port breach",
+                        Pane.Starboard=>"Windscreen starboard breach",
+                        _=>"Windscreen centre breach"
+                    },21);
             }
             else if(puncture) Breach(point,"Hull punctured",17);
             if(Integrity<=0)
@@ -212,7 +238,7 @@ namespace Heliopause
                 // gear, collision surfaces and external repair point intact.
                 LossTime=Time.time;
                 LossPoint=point;
-                Breach(point,front?"Windscreen frame collapsed":side?"Observation frame collapsed":
+                Breach(point,zone==Pane.Observation?"Observation frame collapsed":glass?"Windscreen frame collapsed":
                     hatch?"Hatch frame collapsed":point.z>3?"Forward hull ruptured":
                     point.z< -3?"Aft hull ruptured":"Pressure hull ruptured",45);
             }
@@ -235,18 +261,18 @@ namespace Heliopause
             LossPoint=Vector3.zero;
             LossTime=0;
             Fault="";
-            gasket=forwardStress=sideStress=leak=overloadTime=GearLoad=0;
+            gasket=leak=overloadTime=GearLoad=0;
             LegsIntact=4;
             System.Array.Clear(broken,0,4);
             gear.Refresh();
             forward?.Repair();
-            port?.Repair();
+            observation?.Repair();
         }
 
         void OnDestroy()
         {
             forward?.Repair();
-            port?.Repair();
+            observation?.Repair();
         }
     }
 }

@@ -16,16 +16,23 @@ namespace Heliopause
         }
 
         static readonly Bounds[] hull={
-            Section(-2.24f,2.24f,-.63f,2.95f,-5.46f,3.94f),
+            // Recess the starboard observation bay to the glass surface. Its
+            // surrounding ribs, upper rail and lower sill still intercept rocks.
+            Section(-2.24f,2.24f,-.63f,2.95f,-5.46f,-2.0f),
+            Section(-2.24f,2.24f,-.63f,2.95f,.35f,3.94f),
+            Section(-2.24f,2.05f,-.63f,.86f,-2.0f,.35f),
+            Section(-2.24f,2.05f,1.99f,2.95f,-2.0f,.35f),
             Section(-1.60f,1.60f,2.70f,3.12f,-4.80f,3.34f),
             Section(-2.16f,2.16f,-.48f,2.96f,-6.65f,-5.4f),
             Section(-1.38f,1.38f,-.15f,2.71f,-7.50f,-6.5f),
-            Section(-2.03f,2.03f,-.49f,2.76f,3.83f,4.49f),
-            Section(-1.98f,1.98f,-.36f,2.46f,4.48f,5.18f),
-            Section(-1.98f,1.98f,-.27f,1.96f,5.17f,5.79f),
-            Section(-1.77f,1.77f,.06f,1.36f,5.78f,6.47f),
-            Section(-1.31f,1.31f,.26f,1.24f,6.41f,7.15f)
+            Section(-2.03f,2.03f,-.49f,2.76f,3.83f,4.37f),
+            Section(-1.98f,1.98f,-.36f,1.08f,4.36f,5.18f),
+            Section(-1.98f,1.98f,-.27f,1.04f,5.17f,5.79f),
+            Section(-1.77f,1.77f,.06f,1.08f,5.78f,6.47f),
+            Section(-1.31f,1.31f,.26f,.99f,6.41f,7.15f)
         };
+
+        static readonly Bounds observation=Section(-2.24f,1.949f,.86f,1.99f,-2f,.35f);
 
         static Bounds[] Mirrored(params Bounds[] half)
         {
@@ -222,6 +229,40 @@ namespace Heliopause
         readonly Renderer[][] suspension=new Renderer[4][];
         Vector3 timberNormal;
 
+        // The central windscreen rakes 45 degrees. Its lateral sheets
+        // narrow toward the prow. Each strip spans a measured section of
+        // the glazing, expressed at z-y=3.2 as (half beam, y+z).
+        readonly struct PaneSweep
+        {
+            public readonly Vector3 center,size;
+            public readonly Quaternion orientation;
+
+            public PaneSweep(int side,float x0,float sum0,float x1,float sum1)
+            {
+                var along=new Vector3(-side*.115f,-.5f,.5f);
+                var across=new Vector3(side*(x1-x0),.5f*(sum1-sum0),.5f*(sum1-sum0));
+                var outward=Vector3.Cross(along,across).normalized*side;
+                orientation=Quaternion.LookRotation(along,outward);
+                float mid=.25f*(sum0+sum1);
+                center=new Vector3(side*.5f*(x0+x1),mid-1.6f,mid+1.6f)-outward*.23f;
+                size=new Vector3(Mathf.Abs(Vector3.Dot(orientation*Vector3.right,across))+.006f,.46f,
+                    3.05f*along.magnitude+Mathf.Abs(Vector3.Dot(along.normalized,across)));
+            }
+        }
+
+        PaneSweep[] cheeks;
+
+        bool NearMesh(Vector3 center,Vector3 half,Quaternion orientation)
+        {
+            int count;
+            while((count=Physics.OverlapBoxNonAlloc(center,half,contacts,orientation,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==contacts.Length)
+                System.Array.Resize(ref contacts,2*count);
+            for(int i=0;i<count;i++)
+                if(contacts[i] is MeshCollider) return true;
+            return false;
+        }
+
         public float Resolve(Expedition game,Quaternion prior,ref Vector3 velocity,ref Vector3 move,float dt)
         {
             timberLevel=float.NegativeInfinity;
@@ -233,15 +274,41 @@ namespace Heliopause
             var translation=inverse*move;
             float angle=Quaternion.Angle(Quaternion.identity,turn);
             if(angle<.001f && translation.sqrMagnitude<1e-12f) return 0;
+            // The farthest swept corner is 9.2 m from the reference point.
+            // A clear path needs just one overlap, even during a rapid tumble.
+            var pathHalf=new Vector3(Mathf.Abs(translation.x),Mathf.Abs(translation.y),Mathf.Abs(translation.z))*.5f;
+            if(!NearMesh(translation*.5f,pathHalf+Vector3.one*9.5f,Quaternion.identity)) return 0;
             int steps=Mathf.Max(1,Mathf.CeilToInt(angle/1.25f));
             float halfStep=angle*Mathf.Deg2Rad/(2*steps);
             float swing=2*Mathf.Sin(halfStep*.5f), sag=1-Mathf.Cos(halfStep);
             float limit=1,closing=0;
             int part=-1;
             Vector3 point=default,normal=default;
-            Collider obstacle=null;
+            Collider obstacle=null,lastCollider=null;
+            bool terrainFace=false,glazing=false;
+            var rake=Quaternion.AngleAxis(45,Vector3.right);
+            bool Grade(Collider c,Vector3 n)
+            {
+                if((prior*n).y<=.74f) return false;
+                if(c!=lastCollider)
+                {
+                    terrainFace=c.name is "Tide pools" or "Ocean island";
+                    lastCollider=c;
+                }
+                return terrainFace;
+            }
             if(!probe)
             {
+                cheeks=new PaneSweep[10];
+                for(int i=0;i<2;i++)
+                {
+                    int side=2*i-1;
+                    cheeks[i*5]=new(side,.45f,6.925f,1.1f,6.82f);
+                    cheeks[i*5+1]=new(side,1.1f,6.82f,1.45f,6.665f);
+                    cheeks[i*5+2]=new(side,1.45f,6.665f,1.66f,6.48f);
+                    cheeks[i*5+3]=new(side,1.66f,6.48f,1.805f,6.24f);
+                    cheeks[i*5+4]=new(side,1.805f,6.24f,1.966f,5.395f);
+                }
                 var legs=game.damage.skin.GetComponent<LandingGear>();
                 for(int i=0;i<suspension.Length;i++)
                     suspension[i]=System.Array.ConvertAll(legs.Parts(i),part=>part.GetComponent<Renderer>());
@@ -250,8 +317,9 @@ namespace Heliopause
                 probe.transform.SetParent(game.damage.transform,false);
             }
 
-            void Check(Vector3 center,Vector3 size,int id)
+            void Check(Vector3 center,Vector3 size,int id,bool glass=false,Quaternion alignment=default)
             {
+                bool rotated=alignment.w!=0;
                 Vector3 half=size*.5f;
                 // A box cast only translates. The furthest corner turns by at
                 // most half a step from the midpoint orientation. Pad that arc
@@ -260,13 +328,31 @@ namespace Heliopause
                 for(int i=0;i<steps && i/(float)steps<=limit;i++)
                 {
                     float t=i/(float)steps;
+                    // Reject whole arcs in empty space. All intermediate
+                    // corners stay inside the midpoint box expanded by their
+                    // maximum angular displacement and linear travel.
+                    const int batch=8;
+                    if(steps>=4 && i%batch==0)
+                    {
+                        int length=Mathf.Min(batch,steps-i);
+                        float halfTime=.5f*length/steps;
+                        var middle=Quaternion.Slerp(startPose,turn,t+halfTime);
+                        var orientation=rotated ? middle*alignment : middle;
+                        var at=offset+translation*(t+halfTime)+middle*center;
+                        var extent=Quaternion.Inverse(orientation)*(translation*halfTime);
+                        extent=new Vector3(Mathf.Abs(extent.x),Mathf.Abs(extent.y),Mathf.Abs(extent.z));
+                        float padding=length*swing*(half.magnitude+center.magnitude)+.02f;
+                        if(!NearMesh(at,extent+swept+Vector3.one*padding,orientation))
+                        {
+                            i+=length-1;
+                            continue;
+                        }
+                    }
                     var from=Quaternion.Slerp(startPose,turn,t);
                     var to=Quaternion.Slerp(startPose,turn,t+1f/steps);
                     var start=offset+translation*t+from*center;
                     var delta=translation/steps+to*center-from*center;
                     float travel=delta.magnitude;
-                    bool Grade(Collider c,Vector3 n) => (c.name=="Tide pools" || c.name=="Ocean island")
-                        && Vector3.Dot(prior*n,Vector3.up)>.74f;
                     void Hit(Collider c,float when,Vector3 p,Vector3 n,float speed)
                     {
                         if(when>limit || speed<=0 || Grade(c,n)) return;
@@ -276,6 +362,7 @@ namespace Heliopause
                         point=p;
                         closing=speed;
                         obstacle=c;
+                        glazing=glass;
                     }
                     if(travel>.000001f)
                     {
@@ -284,7 +371,7 @@ namespace Heliopause
                         int n;
                         // A full buffer may omit the closest hit. Retry before
                         // filtering out cabin colliders inside the vessel.
-                        while((n=Physics.BoxCastNonAlloc(start,swept,way,hits,mid,travel+.018f,
+                        while((n=Physics.BoxCastNonAlloc(start,swept,way,hits,rotated ? mid*alignment : mid,travel+.018f,
                             Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==hits.Length)
                             System.Array.Resize(ref hits,2*n);
                         for(int j=0;j<n;j++)
@@ -300,22 +387,37 @@ namespace Heliopause
                     }
                     // Casts ignore initial overlaps and do not rotate the box.
                     // Test the end pose explicitly so even a pure roll is bounded.
+                    var endPose=rotated ? to*alignment : to;
                     int count;
-                    while((count=Physics.OverlapBoxNonAlloc(start+delta,half,contacts,to,
+                    while((count=Physics.OverlapBoxNonAlloc(start+delta,half,contacts,endPose,
                         Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==contacts.Length)
                         System.Array.Resize(ref contacts,2*count);
                     for(int j=0;j<count;j++)
                     {
                         if(contacts[j] is not MeshCollider mesh) continue;
                         probe.size=size;
-                        if(!Physics.ComputePenetration(probe,start+delta,to,mesh,mesh.transform.position,mesh.transform.rotation,
+                        if(!Physics.ComputePenetration(probe,start+delta,endPose,mesh,mesh.transform.position,mesh.transform.rotation,
                             out var outwards,out float depth) || depth<.0001f || Grade(mesh,outwards)) continue;
-                        bool wasTouching=Physics.ComputePenetration(probe,start,from,mesh,mesh.transform.position,mesh.transform.rotation,
+                        bool wasTouching=Physics.ComputePenetration(probe,start,rotated ? from*alignment : from,mesh,mesh.transform.position,mesh.transform.rotation,
                             out _,out float previous);
                         float extra=depth-(wasTouching?previous:0);
                         if(extra<=.00001f) continue;
-                        var n=Quaternion.Inverse(to)*outwards;
-                        var p=start+delta-to*Vector3.Scale(half,new Vector3(Mathf.Sign(n.x),Mathf.Sign(n.y),Mathf.Sign(n.z)));
+                        // A minimum translation vector gives a support plane,
+                        // not a hit point. Recast from the separated position
+                        // to recover the actual rock contact instead of
+                        // choosing an arbitrary corner of that plane.
+                        var origin=start+delta+outwards*(depth+.025f);
+                        int recovered;
+                        while((recovered=Physics.BoxCastNonAlloc(origin,half,-outwards,hits,endPose,.05f,
+                            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==hits.Length)
+                            System.Array.Resize(ref hits,2*recovered);
+                        var p=start+delta;
+                        for(int k=0;k<recovered;k++)
+                            if(hits[k].collider==mesh && hits[k].distance>0)
+                            {
+                                p=hits[k].point;
+                                break;
+                            }
                         if(part<0 || limit>t+1f/steps) Hit(mesh,t,p,outwards,extra*steps/dt);
                     }
                 }
@@ -328,6 +430,12 @@ namespace Heliopause
             for(int pass=0;pass<2;pass++)
             {
                 foreach(var b in hull) Check(b.center,b.size,0);
+                Check(observation.center,observation.size,0,true);
+                Check(new(0,1.34f,4.66f),new(3.16f,.76f,.61f),0);
+                Check(new(0,1.16f,5.065f),new(3.08f,.52f,.38f),0);
+                Check(new(0,1.625f,4.975f),new(1.28f,.46f,2.085f),0,true,rake);
+                foreach(var cheek in cheeks)
+                    Check(cheek.center,cheek.size,0,true,cheek.orientation);
                 foreach(var b in fairings) Check(b.center,b.size,0);
                 // GearDown is the command, not the current suspension pose.
                 for(int i=0;i<4;i++)
@@ -362,7 +470,11 @@ namespace Heliopause
                 if(angle>.001f) game.StopTurn(prior*pose);
                 float hardness=timber ? .37f : obstacle.name=="Fractured basalt" ? 1.16f :
                     obstacle.name=="Tide pools" ? .74f : 1;
-                var localPoint=Quaternion.Inverse(pose)*(point-offset);
+                var toHull=Quaternion.Inverse(pose);
+                var localPoint=toHull*(point-offset);
+                if(glazing && closing>2 && game.damage.ProjectPane(localPoint,toHull*normal,out var panePoint) &&
+                    (panePoint-localPoint).sqrMagnitude<.11f*.11f)
+                    localPoint=panePoint;
                 float force=game.Local.Hit(game,localPoint,prior*normal,part,hardness,ref velocity,dt,closing);
                 impact=Mathf.Max(impact,force);
 

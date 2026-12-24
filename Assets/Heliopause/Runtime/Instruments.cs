@@ -152,7 +152,9 @@ namespace Heliopause
                 return game.GearBlocked ? "Landing gear under load. Slow down and climb clear of the ground." :
                     "Airflow is straining the landing gear. Press L at the helm to retract it.";
             if(game.Exterior) return "Move the mouse to orbit the ship. Press V to return to first person.";
-            if(!game.damage.CanSeal) return "The cabin is losing pressure. Aim at the hatch on foot and press F to repair the hull.";
+            if(!game.damage.CanSeal) return "Cabin leak. Aim at the hatch on foot and press F to repair the hull.";
+            if(game.OnSuit && game.Power.Live && !game.systems.IsOn("Ventilation"))
+                return "Running on suit oxygen. Turn on ventilation at the helm or at a cabin vent.";
             if(game.Seat is Expedition.Station.Window or Expedition.Station.Berth)
                 return "Move the mouse to look around. Hold right click to zoom. Press E or F to stand.";
             if(game.Bay?.Isolated==true)
@@ -326,7 +328,7 @@ namespace Heliopause
             {
                 if(game.damage.Debris && Time.time-game.damage.LossTime<4) return;
                 Fill(0,0,w,h,new Color(.043f,.019f,.015f,.58f));
-                string cause=game.Air<=0?"OXYGEN DEPLETED":string.IsNullOrEmpty(game.damage.Fault)?
+                string cause=game.Air<=0?"SUIT OXYGEN DEPLETED":string.IsNullOrEmpty(game.damage.Fault)?
                     "PRESSURE HULL LOST":game.damage.Fault.ToUpperInvariant();
                 Text(0,h/2-60,cause,32,amber,w,true);
                 Text(0,h/2+4,"Enter    Restart flight",18,frost,w,true);
@@ -336,14 +338,15 @@ namespace Heliopause
             confirmQuit=false;
             if (game.Recovery>0) Fill(0,0,w,h,new Color(0,0,0,game.Recovery));
             bool helm=game.Seat==Expedition.Station.Helm;
-            if (game.Exterior) return;
-            if (game.Outside)
+            bool panels=helm && !game.Exterior && game.systems.IsOn("Instruments");
+            if (game.OnSuit && !panels)
             {
                 var c=game.Air<25?amber:frost;
-                Fill(24,28,120,34,panel);
-                Text(37,30,$"O2    {game.Air:0}%",15,c);
-                Fill(37,56,.92f*game.Air,2,c);
+                Fill(24,28,140,34,panel);
+                Text(37,30,$"Suit O2   {Avionics.TimeLeft(game.SuitSeconds)}",15,c);
+                Fill(37,56,1.14f*game.Air,2,c);
             }
+            if (game.Exterior) return;
             if (helm) NavMarker(scale);
             if (helm && game.pointer.Free) game.pointer.Draw(scale);
             else if (game.Target!=null)
@@ -356,14 +359,14 @@ namespace Heliopause
                 Fill(w*.5f-2,h*.5f-2,4,4,amber);
                 Strip(game.Prompt,h-57,w);
             }
-            if (!game.Power.Live) Strip($"Power depleted    /    O2 {game.Air:0}%",30,w);
-            else if (!helm && game.Sun.Flux>HullDamage.SolarLimit)
+            if (!helm && game.Sun.Flux>HullDamage.SolarLimit)
                 Strip("Stellar heat is damaging the hull. Return to the helm.",30,w);
-            else if (!game.damage.CanSeal && !helm)
-                Strip($"{game.damage.Fault}    /    O2 {game.Air:0}%    /    F at hatch",30,w);
+            else if (!game.damage.CanSeal && !panels)
+                Strip($"{game.damage.Fault}    /    F at hatch to repair",30,w);
+            else if (!game.Power.Live) Strip("Power depleted",30,w);
             else if (!helm && game.Message.Length>0) Strip(game.Message,30,w);
-            else if (!game.systems.IsOn("Ventilation") && game.Air<30)
-                Strip($"Ventilation offline    /    O2 {game.Air:0}%",30,w);
+            else if (!panels && !game.Outside && !game.systems.IsOn("Ventilation") && game.CabinOxygen<85)
+                Strip("Cabin oxygen low    /    Turn on ventilation",30,w);
         }
     }
 }

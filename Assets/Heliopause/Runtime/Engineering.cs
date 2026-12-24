@@ -21,6 +21,7 @@ namespace Heliopause
         readonly Material ink;
         float stroke, redraw;
 
+        public EngineeringDoor Door { get; }
         public bool Isolated { get; private set; }
         public string Prompt => game.Route.Active ? "Drive locked during transfer" :
             Isolated ? "E   Reset drive isolator" : "E   Isolate propulsion";
@@ -29,6 +30,7 @@ namespace Heliopause
         {
             this.game=game;
             motor=game.GetComponent<CharacterController>();
+            Door=new EngineeringDoor(game,motor);
             var ship=game.weather.transform;
             lever=game.avionics.transform.Find("DriveIsolator");
             target=ship.Find("Drive isolator")?.GetComponent<Collider>();
@@ -51,6 +53,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            Door.Dispose();
             display?.Dispose();
             if (ink) Object.Destroy(ink);
         }
@@ -106,6 +109,7 @@ namespace Heliopause
 
         public void Tick(float dt)
         {
+            Door.Tick(dt);
             if(display==null) return;
             float next=Mathf.MoveTowards(stroke,Isolated?1:0,dt/.23f);
             if(stroke!=next)
