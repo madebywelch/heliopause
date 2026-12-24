@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Heliosphere · Heliopause</title>
+  <link rel="stylesheet" href="inbox.css">
+  <script src="live.js" defer></script>
+  <script src="inbox.js" defer></script>
+</head>
+<body>
+<header>
+  <svg width="32" height="32" viewBox="-21 -21 42 42" fill="none" aria-hidden="true">
+    <circle r="14" stroke="currentColor" stroke-width="1.5"/><circle r="4" fill="currentColor"/>
+    <path d="M-13 3C-31 18 6 8 17 -3Q23 -10 13 -9" stroke="currentColor" stroke-width="1.6"/>
+  </svg>
+  <strong>HELIOSPHERE</strong>
+  <span id="connection" role="status">Connecting</span>
+</header>
+<nav aria-label="Workspace">
+  <a id="decisions" href="#inbox">Decisions<span id="badge"></span></a>
+  <a id="lighting" href="#lighting">Lighting</a>
+  <a href="gallery.html#tidewillow">Flora</a>
+  <a id="sound" href="#sound" hidden>Sound</a>
+  <a id="history" href="#history">History</a>
+</nav>
+<main>
+  <div id="banner" role="status" hidden></div>
+  <div id="cameras" aria-label="Camera angle" hidden></div>
+  <section id="focus"></section>
+  <section id="listening" hidden>
+    <p class="kicker">Unity audio · Preview only</p>
+    <h1>Inside the storm</h1>
+    <p class="context">Switch mixes as you listen. Both follow the same walk through the hatch, with music off.</p>
+    <div class="buttons" id="mixes" aria-label="Recording">
+      <button aria-pressed="false">Before</button>
+      <button aria-pressed="true">New mix</button>
+    </div>
+    <audio controls preload="none" hidden aria-label="Original storm"></audio>
+    <audio controls preload="none" aria-label="Updated storm"></audio>
+    <div class="buttons" id="cues" aria-label="Jump to a moment">
+      <button data-time="0">Cabin</button>
+      <button data-time="11">Hatch opens</button>
+      <button data-time="14">Outside</button>
+      <button data-time="28">Return</button>
+      <button data-time="36">Distant thunder</button>
+    </div>
+  </section>
+  <div id="notice" role="status"></div>
+  <form id="comment" hidden>
+    <textarea maxlength="2000" rows="2" placeholder="What would you change?" aria-label="Optional comment"></textarea>
+    <div class="buttons"><button id="cancel" type="button">Cancel</button><button type="submit">Save note ↵</button></div>
+  </form>
+  <div id="links" hidden>
+    <button id="annotate">Add a note</button>
+    <a id="metrics" href="lighting.html">Detailed timings ↗</a>
+    <a id="plans" href="gallery.html?compare#compact">Full plans ↗</a>
+  </div>
+</main>
+<dialog>
+  <div class="buttons"><h2 id="bigTitle"></h2><button id="close">Close</button></div>
+  <img id="big" alt="">
+</dialog>
+</body>
+</html>

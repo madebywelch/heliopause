@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Heliopause | Design studio</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="catalog.js" defer></script>
+  <script src="live.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <svg viewBox="-21 -21 42 42" width="36" height="36" fill="none" aria-hidden="true">
+    <circle r="14" stroke="currentColor" stroke-width="1.5"/><circle r="4" fill="currentColor"/>
+    <path d="M-13 3C-31 18 6 8 17 -3Q23 -10 13 -9" stroke="currentColor" stroke-width="1.6"/>
+  </svg>
+  <a id="inbox" href="./">Inbox<span id="pending" aria-live="polite" hidden></span></a>
+  <nav id="groups" aria-label="Collections"></nav>
+  <select id="category" aria-label="Collection"></select>
+  <button id="review">Notes</button>
+</header>
+<main>
+  <section id="toolbar">
+    <div class="name"><p class="label" id="context"></p><h1 id="title"></h1></div>
+    <div class="actions">
+      <button id="learn">Terms</button>
+      <button id="compare" aria-pressed="false">Compare</button>
+      <button id="expand" title="Enlarge view (F)" aria-label="Enlarge view">
+        <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 7V2H7M11 2H16V7M16 11V16H11M7 16H2V11"/></svg>
+      </button>
+    </div>
+  </section>
+  <div id="stage"></div>
+  <div id="controls">
+    <button id="prev" aria-label="Previous view" title="Previous (Left arrow)">&#8592;</button>
+    <p id="caption"></p>
+    <button id="next" aria-label="Next view" title="Next (Right arrow)">&#8594;</button>
+  </div>
+  <div id="meta">
+    <button id="feedback" aria-expanded="false" aria-controls="tools">Feedback</button>
+    <a hidden href="lighting.html" id="passes">Lighting stages</a>
+    <span id="hint" role="status"></span>
+    <button id="status" hidden></button>
+  </div>
+  <section id="tools" aria-label="Optional feedback" hidden>
+    <div id="snippets"></div>
+    <button id="write" aria-expanded="false" aria-controls="composer">Write a note</button>
+    <div id="composer" hidden>
+      <div class="annotation">
+        <button id="arm" aria-pressed="false">Pin on image</button>
+        <button id="frame" hidden>Mark frame</button>
+        <button id="pin" hidden></button>
+      </div>
+      <textarea id="note" aria-label="Your note" rows="1" maxlength="4000" placeholder="Your note"></textarea>
+      <button id="send" title="Save note (Enter)" disabled>Save note</button>
+    </div>
+  </section>
+  <div id="strip" aria-label="Views"></div>
+</main>
+<dialog id="glossary">
+  <form method="dialog"><h2 id="termTitle"></h2><button>Close</button></form>
+  <p class="label" id="source"></p>
+  <p id="detail"></p>
+  <dl id="terms"></dl>
+</dialog>
+<dialog id="summary">
+  <form method="dialog"><h2>Your notes</h2><button>Close</button></form>
+  <p id="instructions"></p>
+  <div id="entries"></div>
+  <div class="under"><button id="copy">Copy brief</button><button id="download">Save text file</button></div>
+</dialog>
+<dialog id="large">
+  <form method="dialog"><h2 id="largeTitle"></h2><button>Close</button></form>
+  <div id="full"></div>
+</dialog>
+</body>
+</html>
