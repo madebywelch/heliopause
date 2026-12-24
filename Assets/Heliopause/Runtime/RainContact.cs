@@ -20,6 +20,20 @@ namespace Heliopause
         BoxCollider liner, aft;
         Renderer shell;
         MeshCollider hullSurface;
+        GameObject frontGlass,sideGlass;
+        // One optical sample per 10 cm tile, with the centre encoded at
+        // sub-millimetre precision. Only real strikes on glazing seed beads.
+        const int Columns=128,Rows=32;
+        static readonly int GlassMap=Shader.PropertyToID("_PaneRain");
+        readonly Color32[] map=new Color32[Columns*Rows];
+        Texture2D glass;
+        struct Bead
+        {
+            public Vector3 point,normal,velocity;
+            public float wait,life,radius;
+        }
+        readonly Bead[] beads=new Bead[256];
+        int beadCount;
         HullDamage damage;
         float integrity;
         Material water;
@@ -76,6 +90,8 @@ namespace Heliopause
                 var shape = node.AddComponent<MeshCollider>();
                 shape.excludeLayers = ~0;
                 if(source.transform==shell.transform) hullSurface=shape;
+                if(source.name=="WindowFront") frontGlass=node;
+                if(source.name=="WindowSide") sideGlass=node;
                 skin.Add((source,shape,ShipDetail.PhysicalMesh(source)));
             }
             SyncSkin();
@@ -85,7 +101,12 @@ namespace Heliopause
             var weather = rain.main;
             weather.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
             weather.playOnAwake = false;
+            weather.startSize = new ParticleSystem.MinMaxCurve(.0045f,.013f);
+            glass = new Texture2D(Columns,Rows,TextureFormat.RGBA32,false,true)
+                { name="Rain on pressure glass",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp };
+            Publish();
             streaks = rain.GetComponent<ParticleSystemRenderer>();
+            streaks.minParticleSize = .00105f;
             // Unity can retain a killed particle at the contact position
             // until the following simulation step. Never draw its last streak.
             var fade = new Gradient();
@@ -165,7 +186,7 @@ namespace Heliopause
             rainAmount = amount;
             down = gravityDirection;
             wind = rainVelocity - down*15;
-            streaks.velocityScale = Mathf.Min(.024f,.61f/Mathf.Max(1,rainVelocity.magnitude));
+            streaks.velocityScale = Mathf.Min(.016f,.42f/Mathf.Max(1,rainVelocity.magnitude));
             SyncSkin();
             // Prewarm only after the rain catchment is active and in position.
             if(!rain.isPlaying)
@@ -196,6 +217,21 @@ namespace Heliopause
 
         float Sample() => (float)random.NextDouble();
 
+        // Only the outer ply of the observation window can collect rain.
+        // The curved front canopy is a single sheet with two-sided rendering.
+        bool ExposedGlass(GameObject surface,Vector3 normal) =>
+            surface==frontGlass || surface==sideGlass && normal.x>.5f;
+
+        void LandOnGlass(Vector3 point,Vector3 normal,bool draining)
+        {
+            if(beadCount==beads.Length) return;
+            float r=draining ? .76f+.24f*Sample() : Sample();
+            beads[beadCount++]=new Bead {
+                point=point, normal=normal, radius=.00085f+.0029f*r*r,
+                life=3+7*Sample(), wait=draining ? 0 : r>.68f ? .18f+2*Sample() : 12
+            };
+        }
+
         void OnParticleCollision(GameObject other)
         {
             if(!surfaces || other.transform.parent != surfaces || other==aft.gameObject) return;
@@ -206,6 +242,12 @@ namespace Heliopause
                 return;
             }
             Impacts += n;
+            if(other==frontGlass || other==sideGlass)
+            {
+                for(int i=0;i<n && beadCount<beads.Length;i++)
+                    if(ExposedGlass(other,hits[i].normal)) LandOnGlass(hits[i].intersection,hits[i].normal,false);
+                return;
+            }
             bool onHull = other==hullSurface.gameObject;
             for(int i=0;i<n && count<Capacity;i++)
             {
@@ -226,6 +268,70 @@ namespace Heliopause
             }
         }
 
+        // Shared with Glass.shader. Spread the curved cheeks across the
+        // atlas, leaving a gap before the separate observation window.
+        static Vector2 Tile(Vector3 p) =>
+            new(10*(p.z<2 ? p.z+11 : 4+p.x*(1+.3f*Mathf.Abs(p.x))),10*p.y);
+
+        void Publish()
+        {
+            glass.SetPixelData(map,0);
+            glass.Apply(false,false);
+            Shader.SetGlobalTexture(GlassMap,glass);
+        }
+
+        void WetGlass(float dt)
+        {
+            if(beadCount==0) return;
+            System.Array.Clear(map,0,map.Length);
+            for(int i=0;i<beadCount;i++)
+            {
+                ref var b=ref beads[i];
+                b.life-=dt;
+                b.wait-=dt;
+                var tile=Tile(b.point);
+                float track=0;
+                if(b.wait<=0)
+                {
+                    // Surface tension pins the smallest beads. Heavier water
+                    // releases into the tangent plane and follows a bank.
+                    var drive=Vector3.ProjectOnPlane(.42f*down+.009f*wind,b.normal);
+                    b.velocity=Vector3.Lerp(b.velocity,drive,1-Mathf.Exp(-4*dt));
+                    var next=b.point+b.velocity*dt;
+                    if(Trace(next+b.normal*.022f,next-b.normal*.032f,out var hit) &&
+                        ExposedGlass(hit.collider.gameObject,hit.normal))
+                    {
+                        var to=Tile(hit.point);
+                        var change=to-tile;
+                        if(change.sqrMagnitude>.000001f)
+                            track=.01f+.98f*(.5f+Mathf.Atan2(change.y,change.x)/(2*Mathf.PI));
+                        tile=to;
+                        b.point=hit.point;
+                        b.normal=hit.normal;
+                    }
+                    else b.life=0;
+                }
+                if(b.life<=0)
+                {
+                    beads[i--]=beads[--beadCount];
+                    continue;
+                }
+                float size=b.radius*Mathf.Clamp01(b.life*2)/.004f;
+                // Duplicate the centre across an edge when the tail spans
+                // two cells, so motion never clips to the atlas grid.
+                float margin=track>0 ? .20f : .05f;
+                for(int y=(int)(tile.y-margin);y<=(int)(tile.y+margin);y++)
+                for(int x=(int)(tile.x-margin);x<=(int)(tile.x+margin);x++)
+                {
+                    if((uint)x>=Columns || (uint)y>=Rows) continue;
+                    ref var pixel=ref map[y*Columns+x];
+                    if(pixel.b>=size*255) continue;
+                    pixel=new Color(.5f+.5f*(tile.x-x-.5f),.5f+.5f*(tile.y-y-.5f),size,track);
+                }
+            }
+            Publish();
+        }
+
         void LateUpdate()
         {
             if(!runoff || Time.deltaTime<=0) return;
@@ -238,6 +344,7 @@ namespace Heliopause
                 return;
             }
             float dt = Mathf.Min(.08f,Time.deltaTime);
+            WetGlass(dt);
             hatch.Tick(dt,down,wind + down*15,rainAmount);
             var bounds = liner.bounds;
             var workshop = aft.bounds;
@@ -288,6 +395,13 @@ namespace Heliopause
             if(Vector3.Dot(down,drop.normal)<.62f &&
                Trace(p+drop.normal*.046f,p-drop.normal*.055f,out var hit))
             {
+                // Rain collected on the metal brow can drain onto a
+                // sheltered pane even when the wind is blowing away from it.
+                if(ExposedGlass(hit.collider.gameObject,hit.normal))
+                {
+                    LandOnGlass(hit.point,hit.normal,true);
+                    return false;
+                }
                 drop.normal = hit.normal;
                 drop.onHull = hit.collider==hullSurface;
                 drop.point = hit.point + drop.normal*.006f;
@@ -309,7 +423,12 @@ namespace Heliopause
 
         void OnDisable()
         {
-            count = 0;
+            count = beadCount = 0;
+            if(glass)
+            {
+                System.Array.Clear(map,0,map.Length);
+                Publish();
+            }
             hatch?.Clear();
             if(runoff) runoff.Clear();
             if(surfaces) surfaces.gameObject.SetActive(false);
@@ -320,6 +439,7 @@ namespace Heliopause
             if(surfaces) Destroy(surfaces.gameObject);
             hatch?.Dispose();
             if(water) Destroy(water);
+            if(glass) Destroy(glass);
         }
     }
 }

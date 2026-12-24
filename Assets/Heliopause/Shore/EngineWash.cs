@@ -40,6 +40,10 @@ public sealed class EngineWash : MonoBehaviour
     // Four fixed main outlets followed by two pairs of vertical lift jets.
     // ShoreReflection, Flora and the CPU water solver consume this layout.
     public const int OutletCount = 8;
+    // Unity fixes a global array's capacity on its first upload, even across
+    // script reloads. Keep the eight-jet layout distinct from six-jet sessions.
+    public static readonly int JetMouth = Shader.PropertyToID("_JetMouth8");
+    public static readonly int JetDirection = Shader.PropertyToID("_JetDirection8");
     readonly Vector4[] outlets = new Vector4[OutletCount];
     readonly Vector4[] directions = new Vector4[OutletCount];
     public bool GetOutlet(int index, out Vector3 origin, out Vector3 axis, out float strength)
@@ -208,11 +212,19 @@ public sealed class EngineWash : MonoBehaviour
     }
 #endif
 
+    readonly JetDust dust = new();
+    public int DustCount => dust.Count;
+    public int DustEmitted => dust.Emitted;
+
+    void Awake() => dust.Initialize(transform);
+    void OnDestroy() => dust.Dispose();
+
     void OnDisable()
     {
+        dust.Clear();
         Shader.SetGlobalVector("_Exhaust",Vector4.zero);
         Array.Clear(outlets,0,outlets.Length);
-        Shader.SetGlobalVectorArray("_JetMouth",outlets);
+        Shader.SetGlobalVectorArray(JetMouth,outlets);
         if (jets) jets.gameObject.SetActive(false);
     }
 
@@ -314,8 +326,8 @@ public sealed class EngineWash : MonoBehaviour
         LiftDrive=bells[4].drive;
         float hot=MainDrive*(1+.038f*Mathf.Sin(Time.time*47));
         Shader.SetGlobalVector("_Exhaust",new Vector4(hot,density,start,0));
-        Shader.SetGlobalVectorArray("_JetMouth",outlets);
-        Shader.SetGlobalVectorArray("_JetDirection",directions);
+        Shader.SetGlobalVectorArray(JetMouth,outlets);
+        Shader.SetGlobalVectorArray(JetDirection,directions);
         if(jets.gameObject.activeSelf!=visible) jets.gameObject.SetActive(visible);
         if(nozzles)
         {
@@ -324,6 +336,7 @@ public sealed class EngineWash : MonoBehaviour
             emission.SetColor("_EmissionColor",glow+new Color(7.2f,2,.36f)*start);
             nozzles.SetPropertyBlock(emission,lightSlot);
         }
+        dust.Advance(game,dt);
         if(sum>0 && density>.04f)
         {
             float ground=game.Local.Lifting && !game.WaterSite ?
@@ -332,11 +345,12 @@ public sealed class EngineWash : MonoBehaviour
             // travels with the receding ground, even when hovering into wind.
             var groundFlow=Quaternion.Inverse(game.Rotation)*Vector3.ClampMagnitude(
                 game.weather.Airflow.Wind*.28f-game.Local.Velocity,36);
-            Scatter(dt,wind,groundFlow,density,sum,ground);
+            Scatter(game,dt,wind,groundFlow,density,sum,ground);
         }
+        dust.Submit(game.Rotation);
     }
 
-    void Scatter(float dt,Vector3 wind,Vector3 groundFlow,float density,float sum,float groundEffect)
+    void Scatter(Expedition game,float dt,Vector3 wind,Vector3 groundFlow,float density,float sum,float groundEffect)
     {
         float Sample() => (float)random.NextDouble();
         carry+=dt*density*((30.5f+64*groundEffect)*sum+260*start);
@@ -357,18 +371,34 @@ public sealed class EngineWash : MonoBehaviour
             if (Sample()>.31f*(1-groundEffect))
             {
                 // Constrain entrainment to the first surface inside this bell's cone.
-                var direction=(axis+radial*(.37f*Sample())).normalized;
+                var direction=axis+radial*(.37f*Sample());
                 float range=4+power*6;
+                // Resolve the lower edge of a grazing exhaust cone rather
+                // than missing almost all ground contacts along a level axis.
+                if(index<4 && game.weather.Airflow.Rain<.10f && !game.WaterSite)
+                {
+                    var down=Quaternion.Inverse(game.Rotation)*Vector3.down;
+                    direction+=Vector3.ProjectOnPlane(down,axis)*(.27f*power);
+                    range+=4*power;
+                }
+                direction.Normalize();
+                int closest=-1;
                 int count=Physics.RaycastNonAlloc(origin,direction,ground,range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 for(int i=0;i<count;i++)
                 {
                     ref var hit=ref ground[i];
                     if (hit.collider is not MeshCollider || hit.distance>=range) continue;
                     range=hit.distance;
+                    closest=i;
+                }
+                if(closest>=0)
+                {
+                    ref var hit=ref ground[closest];
+                    var tangent=Vector3.ProjectOnPlane(direction+radial*.31f,hit.normal).normalized;
+                    if(dust.Raise(game,hit,tangent,power*density)) continue;
                     spray=true;
                     position=hit.point+hit.normal*.08f;
-                    var tangent=Vector3.ProjectOnPlane(direction+radial*.31f,hit.normal);
-                    velocity=tangent.normalized*(2+power*(5+4*groundEffect))+hit.normal*(1.1f-.5f*groundEffect);
+                    velocity=tangent*(2+power*(5+4*groundEffect))+hit.normal*(1.1f-.5f*groundEffect);
                 }
             }
             plume.Emit(new ParticleSystem.EmitParams

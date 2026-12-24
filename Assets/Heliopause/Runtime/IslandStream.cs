@@ -43,6 +43,7 @@ namespace Heliopause
         readonly Vector3[] points = new Vector3[Stride * Stride];
         readonly Vector3[] normals = new Vector3[Stride * Stride];
         readonly Color32[] colors = new Color32[Stride * Stride];
+        readonly Vector4[] cover = new Vector4[Stride * Stride];
         readonly float[] heights = new float[Padded * Padded];
         readonly ShoreBuilder.Geometry fractures;
         readonly Texture2D floor;
@@ -334,6 +335,10 @@ namespace Heliopause
                     heights[n - Padded] - heights[n + Padded]).normalized;
                 points[k] = new Vector3(i * Spacing, y, j * Spacing);
                 normals[k] = normal;
+                // Evaluate both sides of a tile edge at the same planetary coordinates.
+                if (!reserve)
+                    cover[k] = Habitat.Sample(x * (double)Side + i * Spacing,
+                        z * (double)Side + j * Spacing, y, normal).Cover;
                 colors[k] = new Color(.57f + normal.y * .35f, .20f + .38f * Mathf.Clamp01(.6f - y), 1);
             }
             // Unity can coalesce null and same-mesh assignments when a
@@ -348,6 +353,7 @@ namespace Heliopause
             cell.mesh.vertices = points;
             cell.mesh.normals = normals;
             cell.mesh.colors32 = colors;
+            if (!reserve) cell.mesh.SetUVs(1, cover);
             cell.mesh.triangles = indices;
             PrepareCollider(cell.mesh, cell.collider);
             Outcrops(cell);

@@ -8,12 +8,14 @@ namespace Heliopause
 {
     // Each layer has its own bounded, reusable grid. Sites are addressed by
     // integer cell coordinates rather than by generation order or camera pose.
+    [DefaultExecutionOrder(100)]
     public sealed class FloraField : MonoBehaviour
     {
         public Expedition game;
         public Material leaves;
         public int Count(int species) => layers[species].visible;
         public int Felled => fallen.Count;
+        public int PrewarmedMeshes { get; private set; }
 
         public FloraLineage Lineage(FloraTrunk tree)
         {
@@ -53,7 +55,7 @@ namespace Heliopause
                 this.rows=rows;
                 this.near=near;
                 this.mid=mid;
-                far=FloraGeometry.Range(species);
+                far=species==4?FloraFungi.Range:FloraGeometry.Range(species);
                 width=2*Mathf.CeilToInt(far/side)+3;
                 patches=new Patch[width*width];
                 for(int i=0;i<patches.Length;i++) patches[i]=new Patch();
@@ -77,25 +79,30 @@ namespace Heliopause
         }
 
         readonly Layer[] layers={
-            new(0,64,11,35,100),new(1,32,11,18,50),new(2,16,15,12,30),new(3,8,22,8,17)
+            new(0,64,7,35,100),new(1,32,8,18,50),new(2,16,11,12,30),new(3,8,22,8,17),
+            new(4,8,4,6,14)
         };
         const int LinesPerSpecies=FloraLineage.Varieties*FloraLineage.Populations;
         const int LineCount=FloraLineage.SpeciesCount*LinesPerSpecies;
         readonly FloraLineage[] lines=new FloraLineage[LineCount];
         readonly Vector3[] basins=new Vector3[LineCount/FloraLineage.Populations];
-        readonly Batch[] batches=new Batch[LineCount*3];
+        const int Models=LineCount+3;
+        readonly Batch[] batches=new Batch[Models*3];
+        readonly bool[] approaching=new bool[Models];
         readonly Mesh[] stems=new Mesh[LinesPerSpecies];
         readonly Stack<FloraTrunk> unused=new();
-        readonly Dictionary<(int world,uint seed,int x,int z),(Vector3 axis,float angle,float time)> fallen=new();
+        readonly Dictionary<(int world,uint seed,int x,int z),(Vector3 axis,float angle,float time,float rate)> fallen=new();
         readonly RaycastHit[] groundHits=new RaycastHit[16];
         readonly FloraWind windResponse=new();
+        readonly FloraPress pressure=new();
+
+        internal void Step(Vector3 sole) => pressure.Step(game,sole);
         Texture2D canopy;
         byte[] crowns;
         bool changed;
         int span;
         Transform forest;
         MeshCollider shelf,ledges,cliffs;
-        Vector2 path;
         int world=-1;
         uint seed;
         RenderParams nearParams,farParams;
@@ -104,14 +111,31 @@ namespace Heliopause
         bool synced;
         Vector3 cone;
 
-        // Use long-term moisture rather than current rain. Stable in a storm
-        // and continuous at the seam of the spherical weather domain.
-        public static float Moisture(double east,double north)
+        public static float Moisture(double east,double north) =>
+            Habitat.Rainfall(Point(east/Radius,north/Radius));
+
+        public int Population(int species)
         {
-            var p=Point(east/Radius,north/Radius);
-            var q=RotateBand(p*.00054f+(Vector3)Domain(World)*.013f);
-            float water=.45f*Squall.Humidity(World)+.31f*Noise(q)+.24f*Noise(q*5.73f);
-            return Mathf.Clamp01(water-.28f*Mathf.Abs(p.x)/(float)Radius);
+            int total=0;
+            foreach(var patch in layers[species].patches) total+=patch.count;
+            return total;
+        }
+
+        public Habitat At(FloraTrunk tree)
+        {
+            if(!tree || tree.field!=this || !tree.isActiveAndEnabled)
+                throw new ArgumentException("Expected an active trunk from this field.",nameof(tree));
+            var layer=layers[0];
+            int i=(int)Math.Floor(tree.x/(double)layer.rows),j=(int)Math.Floor(tree.z/(double)layer.rows);
+            var patch=layer.At(i,j);
+            for(int k=0;k<patch.count;k++)
+            {
+                ref var stem=ref patch.plants[k];
+                if(stem.solid!=tree) continue;
+                double e=i*(double)layer.side+stem.root.x,b=j*(double)layer.side+stem.root.z;
+                if(Ground(e,b,0,out var y,out var normal)) return Habitat.Sample(e,b,y,normal);
+            }
+            throw new InvalidOperationException("The trunk has no loaded support.");
         }
 
         void Initialise()
@@ -136,7 +160,10 @@ namespace Heliopause
 
         void ResetWorld()
         {
+            pressure.Reset();
             Array.Clear(crowns,0,crowns.Length);
+            Array.Clear(approaching,0,approaching.Length);
+            PrewarmedMeshes=0;
             changed=true;
             foreach(var layer in layers)
                 foreach(var patch in layer.patches) Release(patch);
@@ -157,8 +184,6 @@ namespace Heliopause
                 uint h=lines[i*FloraLineage.Populations].VarietySeed;
                 basins[i]=new Vector3(h&1023,(h>>10)&1023,h>>20);
             }
-            var dock=ShoreBuilder.RecorderPosition;
-            path=new Vector2(dock.x,dock.z)-ShoreBuilder.Stair;
         }
 
         void Release(Patch patch)
@@ -182,15 +207,6 @@ namespace Heliopause
             state^=state>>17;
             state^=state<<5;
             return (state>>8)*(1f/16777216);
-        }
-
-        // Neighbouring plants share a drainage basin, with enough individual
-        // variation for mixed borders. Preserve the placement and yaw draws.
-        static int Variant(Vector3 p,Vector3 offset,float wet,float soil,float individual)
-        {
-            float drainage=Noise(p*.019f+offset);
-            float moisture=drainage+.34f*(wet-.57f)+.23f*(soil-1)+.18f*(individual-.5f);
-            return moisture<.42f?1:moisture>.60f?2:0;
         }
 
         // Related stands span patch seams. Only their borders mix freely.
@@ -224,18 +240,6 @@ namespace Heliopause
             changed=true;
         }
 
-        float Regrowth(float x,float z,int species)
-        {
-            if(species==0 && (x*x+z*z<121 || Mathf.Abs(x)<5 && z>0 && z<36)) return 0;
-            float room=species==0?4.7f:species==1?1.8f:0;
-            float pad=new Vector2(x,(z+.55f)*.56f).magnitude-3.53f;
-            var delta=new Vector2(x,z)-ShoreBuilder.Stair;
-            delta-=path*Mathf.Clamp01(Vector2.Dot(path,delta)/path.sqrMagnitude);
-            float distance=Mathf.Min(pad,delta.magnitude-.78f)-room;
-            if(distance<=0 || distance>=3) return Mathf.Clamp01(distance);
-            return Mathf.SmoothStep(0,1,distance/(.9f+2*Noise(new Vector3(x*.36f,z*.36f,0))));
-        }
-
         // The survey island uses finer, irregular triangles. Its collider
         // also tells us where a lava bench has buried an otherwise good root.
         bool Ground(double x,double z,int species,out float y,out Vector3 normal)
@@ -255,21 +259,77 @@ namespace Heliopause
                 var ray=new Ray(t.TransformPoint((float)x,70,(float)z),-t.up);
                 if(!shelf.Raycast(ray,out var bed,72)) return false;
                 y=70-bed.distance;
-                if(y<Waterline(x,z)-OpenOcean.Draft+.18f) return false;
+                if(y<Waterline(x,z)-OpenOcean.Draft+.10f) return false;
                 if(ledges.Raycast(ray,out _,bed.distance) || cliffs.Raycast(ray,out _,bed.distance)) return false;
                 normal=t.InverseTransformDirection(bed.normal);
             }
             else
             {
-                if(!TryFloor(x,z,out y) || y<.33f || OverlapsRock(x,z,species==0?.54f:.16f)) return false;
-                // One-sided samples stay inside the same published terrain
-                // cell, even if its neighbour has not finished streaming.
-                float X=x/Spacing-Math.Floor(x/Spacing)<.5?.2f:-.2f;
-                float Z=z/Spacing-Math.Floor(z/Spacing)<.5?.2f:-.2f;
-                if(!TryFloor(x+X,z,out float along) || !TryFloor(x,z+Z,out float across)) return false;
-                normal=new Vector3((y-along)/X,1,(y-across)/Z).normalized;
+                if(!CachedFloor(x,z,out y,out normal) || y<-.03f ||
+                    OverlapsRock(x,z,species==0?.54f:.16f)) return false;
             }
-            return normal.y>(species==0?.87f:.77f);
+            return normal.y>(species==0?.92f:species==4?.53f:.73f);
+        }
+
+        static bool CachedFloor(double x,double z,out float y,out Vector3 normal)
+        {
+            // One-sided samples stay inside the same published terrain
+            // cell, even if its neighbour has not finished streaming.
+            normal=Vector3.up;
+            float X=x/Spacing-Math.Floor(x/Spacing)<.5?.2f:-.2f;
+            float Z=z/Spacing-Math.Floor(z/Spacing)<.5?.2f:-.2f;
+            if(!TryFloor(x,z,out y) || !TryFloor(x+X,z,out float along) ||
+                !TryFloor(x,z+Z,out float across)) return false;
+            normal=new Vector3((y-along)/X,1,(y-across)/Z).normalized;
+            return true;
+        }
+
+        // A flat cap between cliff faces cannot support a mature tree.
+        // Probe across the drip line once when the patch grows. The streamed
+        // height atlas also contains the actual shelf's sampled elevations.
+        static bool RootZone(double east,double north,float bed,float scale)
+        {
+            float reach=Mathf.Clamp(3.4f*scale,2.8f,4);
+            int deep=0;
+            for(int i=-1;i<=1;i++)
+            for(int j=-1;j<=1;j++)
+            {
+                if(i==0 && j==0) continue;
+                float step=i*j==0?reach:reach*.70710678f;
+                double x=east+i*step,z=north+j*step;
+                if(!CachedFloor(x,z,out float y,out var normal) ||
+                    Mathf.Abs(y-bed)>.28f*reach || normal.y<.90f) return false;
+                var pocket=Habitat.Sample(x,z,y,normal);
+                if(!pocket.Suitable(3) || pocket.Rock>.60f) return false;
+                if(pocket.Suitable(0)) deep++;
+            }
+            return deep>=6;
+        }
+
+        // Match the rendered 4 m triangle as well as the exact planting
+        // point. A thin soil pocket can disappear between coarse vertices.
+        // The stream waits for an 8 m margin, including the normal samples.
+        static bool VertexCover(double x,double z,out Vector4 cover)
+        {
+            cover=default;
+            if(!TryFloor(x,z,out var y) || !TryFloor(x-Spacing,z,out var left) ||
+                !TryFloor(x+Spacing,z,out var right) || !TryFloor(x,z-Spacing,out var back) ||
+                !TryFloor(x,z+Spacing,out var front)) return false;
+            var normal=new Vector3(left-right,2*Spacing,back-front).normalized;
+            cover=Habitat.Sample(x,z,y,normal).Cover;
+            return true;
+        }
+
+        static bool VisibleRoot(double east,double north)
+        {
+            double x=Math.Floor(east/Spacing)*Spacing,z=Math.Floor(north/Spacing)*Spacing;
+            float u=(float)((east-x)/Spacing),v=(float)((north-z)/Spacing);
+            bool upper=u+v>1;
+            int corner=upper?Spacing:0;
+            if(!VertexCover(x+corner,z+corner,out var a) ||
+               !VertexCover(x+Spacing,z,out var b) || !VertexCover(x,z+Spacing,out var c)) return false;
+            var cover=upper ? a*(u+v-1)+b*(1-v)+c*(1-u) : a*(1-u-v)+b*u+c*v;
+            return Habitat.Rootable(cover);
         }
 
         void Grow(Patch patch,int i,int j,int species,Layer layer)
@@ -277,11 +337,6 @@ namespace Heliopause
             int n=layer.rows;
             float spacing=layer.side/(float)n;
             double x=i*(double)layer.side,z=j*(double)layer.side;
-            float wet=Moisture(x+layer.side*.5,z+layer.side*.5);
-            var province=Province(x,z);
-            float soil=province is Landform.SaltFlats or Landform.Dunes?.62f:1;
-            float coverage=soil*Mathf.Lerp(.13f,.85f,wet);
-            var offset=(Vector3)Domain(world)*.00091f;
             patch.x=i;
             patch.z=j;
             patch.count=0;
@@ -292,25 +347,53 @@ namespace Heliopause
                 if(state==0) state=1;
                 float u=spacing*(col+.1f+.8f*Draw(ref state));
                 float v=spacing*(row+.1f+.8f*Draw(ref state));
-                float chance=Draw(ref state);
                 double e=x+u,b=z+v;
+                float growth=Habitat.Regrowth(e,b,species);
+                if(growth<=.09f || !Ground(e,b,species,out var y,out var normal)) continue;
+                // A seed jitters the sample location, never the decision to
+                // grow. The same substrate vector paints the ground below.
+                var habitat=Habitat.Sample(e,b,y,normal);
+                int variant=species==4?habitat.ColonySize-1:habitat.Variety;
+                if(species==4 ? variant<0 : !habitat.Suitable(species)) continue;
+                if(species==0 && (world!=0 || e*e+b*b>=ShelfRadius*ShelfRadius) &&
+                    !VisibleRoot(e,b)) continue;
                 var point=Point(e/Radius,b/Radius);
-                var q=point*.047f+offset;
-                float clump=Noise(q)*.63f+Noise(q*(species+.95f))*.37f;
-                float density=coverage*Mathf.SmoothStep(.12f,1.47f,Mathf.InverseLerp(.28f,.68f,clump));
-                float growth=world==0 && e*e+b*b<40*40?Regrowth((float)e,(float)b,species):1;
-                if(chance>=density*growth*(species==0?.55f:species==3?1.45f:.94f)) continue;
-                if(!Ground(e,b,species,out var y,out var normal)) continue;
-                float scale=(.62f+.72f*Draw(ref state))*(.83f+.35f*clump)*(.59f+.41f*growth);
-                var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,species==0?.12f:.78f));
-                int variant=Variant(point,offset,wet,soil,Draw(ref state));
+                float vigour=species==4?habitat.Cracks:habitat.Soil;
+                float scale=(.62f+.72f*Draw(ref state))*(.76f+.38f*vigour)*(.59f+.41f*growth);
+                if(species==0 && !RootZone(e,b,y,scale)) continue;
+                float lean=species==0?.12f:species==4?1:.78f;
+                var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,lean));
                 float yaw=360*Draw(ref state);
+                int line=species==4?LineCount+variant:Line(species,variant,point,Draw(ref state));
+                if(height>=LocalRange) approaching[line]=true;
                 patch.plants??=new Specimen[n*n];
                 patch.plants[patch.count++]=new Specimen {
-                    site=a, line=Line(species,variant,point,Draw(ref state)), scale=scale,
-                    root=new Vector3(u,y-(species==0?.17f:species==1?.068f:.032f)*scale,v),
+                    site=a, line=line, scale=scale,
+                    root=new Vector3(u,y-(species==0?.17f:species==1?.068f:species==4?.020f:.032f)*scale,v),
                     rotation=tilt*Quaternion.AngleAxis(yaw,Vector3.up)
                 };
+            }
+        }
+
+        Mesh Build(int line,int lod) => line<LineCount
+            ? FloraGeometry.Build(lines[line],lod)
+            : FloraFungi.Build(world,line-LineCount,lod);
+
+        // Grow already knows which populations occur along the predicted
+        // descent. Upload one mesh per hidden update, distant silhouettes
+        // first. DrawPatch still builds immediately after an unexpected turn.
+        void WarmApproach()
+        {
+            for(int lod=2;lod>=0;lod--)
+            for(int line=0;line<approaching.Length;line++)
+            {
+                if(!approaching[line]) continue;
+                var batch=batches[line*3+lod];
+                if(batch.mesh) continue;
+                batch.mesh=Build(line,lod);
+                batch.mesh.UploadMeshData(false);
+                PrewarmedMeshes++;
+                return;
             }
         }
 
@@ -334,7 +417,7 @@ namespace Heliopause
                     angle=Mathf.Min(angle,Mathf.Atan2(i*scale,rise)*Mathf.Rad2Deg);
                 }
             }
-            if(!fallen.TryAdd((world,seed,tree.x,tree.z),(axis,angle,Time.time))) return;
+            if(!fallen.TryAdd((world,seed,tree.x,tree.z),(axis,angle,Time.time,tree.DropRate))) return;
             tree.shape.enabled=false;
             crowns[Slot(tree.z)*span+Slot(tree.x)]=1;
             changed=true;
@@ -343,11 +426,13 @@ namespace Heliopause
         void Tree(ref Specimen plant,Patch patch,int n,Vector3 root,float separation,ref Quaternion turn)
         {
             int x=patch.x*n+plant.site%n,z=patch.z*n+plant.site/n;
-            bool falling=false;
+            bool falling=false,upright=true;
             if(fallen.Count!=0 && fallen.TryGetValue((world,seed,x,z),out var fall))
             {
-                float t=Mathf.Clamp01((Time.time-fall.time)*.88f);
-                turn=Quaternion.AngleAxis(fall.angle*t*t,fall.axis)*turn;
+                upright=false;
+                float t=Mathf.Clamp01((Time.time-fall.time)*fall.rate);
+                float progress=Mathf.Lerp(t*t,t*(2-t),Mathf.InverseLerp(.88f,4,fall.rate));
+                turn=Quaternion.AngleAxis(fall.angle*progress,fall.axis)*turn;
                 falling=t<1;
             }
             if(separation>52*52) { Retire(ref plant); return; }
@@ -370,6 +455,7 @@ namespace Heliopause
                 solid.gameObject.SetActive(true);
             }
             plant.solid.shape.enabled=!falling;
+            if(upright) turn=plant.solid.Flex*turn;
             plant.solid.transform.SetLocalPositionAndRotation(root,turn);
         }
 
@@ -394,7 +480,7 @@ namespace Heliopause
                 if(projection<0 || projection*projection<distance) continue;
                 int lod=distance<layer.near*layer.near?0:distance<layer.mid*layer.mid?1:2;
                 var batch=batches[plant.line*3+lod];
-                if(!batch.mesh) batch.mesh=FloraGeometry.Build(lines[plant.line],lod);
+                if(!batch.mesh) batch.mesh=Build(plant.line,lod);
                 batch.poses[batch.count++]=Matrix4x4.TRS(inverse*p,inverse*turn,Vector3.one*plant.scale);
                 if(batch.count==batch.poses.Length) batch.Flush(lod==2?farParams:nearParams);
                 layer.visible++;
@@ -494,6 +580,7 @@ namespace Heliopause
             var inv=Quaternion.Inverse(game.Rotation);
             forest.rotation=inv;
             windResponse.Apply(game.weather.Airflow,inv);
+            if(draw) pressure.Apply(game,inv,east,north,height);
             Shader.SetGlobalVector("_FloraEast",Axis(inv*Vector3.right,east));
             Shader.SetGlobalVector("_FloraNorth",Axis(inv*Vector3.forward,north));
             Shader.SetGlobalVector("_FloraUp",new Vector4((inv*Vector3.up).x,(inv*Vector3.up).y,(inv*Vector3.up).z,height));
@@ -509,6 +596,7 @@ namespace Heliopause
             target.east+=observer.x;
             target.north+=observer.y;
             for(int i=0;i<layers.Length;i++) Stream(i,camera,velocity,target.east,target.north,draw);
+            if(height>=LocalRange && !game.Paused) WarmApproach();
             if(height<4200) Canopy(target.east,target.north,draw);
             if(draw)
                 for(int i=0;i<batches.Length;i++) batches[i].Flush(i%3==2?farParams:nearParams);
@@ -516,6 +604,7 @@ namespace Heliopause
 
         void OnDisable()
         {
+            pressure.Reset();
             Shader.SetGlobalFloat("_CanopySpan",0);
             if(forest) forest.gameObject.SetActive(false);
         }

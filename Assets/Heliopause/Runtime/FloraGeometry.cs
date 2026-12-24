@@ -264,6 +264,16 @@ namespace Heliopause
                 {
                     Vertex(center,tone,0,1,bend,joint);
                     for (int i = row-columns; i < row-1; i++) Tri(i,i+1,row);
+                    // Sparse near tips carry a drop. Coincident corners follow
+                    // the blade and stay collapsed in depth and shadow passes.
+                    if (lod == 0 && width > .028f && Sample(lineage.Seed,row) < .12f)
+                    {
+                        int first = points.Count;
+                        for (int c = 0; c < 4; c++)
+                            Vertex(center,tone,(c&1)*2-1,(c&2)-4,bend,joint);
+                        Tri(first,first+1,first+2);
+                        Tri(first+2,first+1,first+3);
+                    }
                     break;
                 }
                 Vector3 axis = path.Axis(t), normal = Cross(side,axis).normalized;

@@ -20,6 +20,17 @@ namespace Heliopause
         public float DischargeStrength { get; private set; }
         double elapsed;
 
+        // Start on the same advected weather field as the chart and orbit view.
+        // Jumping the weather clock must not integrate hours of local gusts.
+        internal void StartAt(bool storm)
+        {
+            elapsed=storm ? 0 : 62440;
+            Drift=Vector3.zero;
+            Lightning=0;
+            DischargeStrength=0;
+            Tick(0,0,Vector3.zero);
+        }
+
         // Reserve separate hash channels for atmospheric composition, prevailing
         // circulation and pressure. Changing a world's seed changes its climate.
         static float Channel(int world, int x, int z) => SiteSeed(world, x, z) * (1f / 4294967296f);
@@ -44,7 +55,7 @@ namespace Heliopause
             return column * Mathf.Exp(-h / 9600) * (1 - Fade(54500, 75000, h));
         }
 
-        static Vector3 Flow(int world)
+        internal static Vector3 Flow(int world)
         {
             float bearing = Channel(world, 3, 0) * (2 * Mathf.PI);
             return new Vector3(-Mathf.Cos(bearing), 0, Mathf.Sin(bearing)) * (9 + 9 * Humidity(world));

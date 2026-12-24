@@ -71,7 +71,7 @@ float4 CanopyDraw(inout uint4 state)
     return (state >> 8) * (1.0/16777216.0);
 }
 
-float2 CanopyRoot(float2 local, float fidelity, out float3 values, out float record)
+float2 CanopyRoot(float2 local, float fidelity, out float2 values, out float record)
 {
     float2 uv = local*_CanopyPatch.z;
     int2 cell = (int2)floor(uv);
@@ -96,42 +96,76 @@ float2 CanopyRoot(float2 local, float fidelity, out float3 values, out float rec
     }
     int a = d.x<d.y ? 0 : 1, b = d.z<d.w ? 2 : 3;
     int i = d[a]<d[b] ? a : b;
-    float4 threshold = CanopyDraw(h);
     float4 scale = CanopyDraw(h);
-    float4 variant = CanopyDraw(h);
-    values = float3(threshold[i],scale[i],variant[i]);
+    float4 yaw = CanopyDraw(h);
+    values = float2(scale[i],yaw[i]);
     record = sites[i];
     return float2(dx[i],dz[i])/_CanopyPatch.z;
 }
 
-float3 Canopy(float3 rock, float3 p, float3 q, float h, float2 xz, float slope, float distanceToEye)
+// Mirror OceanWorld.Substrate and Habitat.Sample at the closest root. Use
+// the regional triangle for height and aspect instead of resampling relief.
+float CanopyHabitat(float3 root, float h, float3 normal, out float soil, out float stress)
+{
+    bool arid = _WorldVariant > .5;
+    float4 domain = arid ? _TerrainDomainB : _TerrainDomainA;
+    float4 geology = arid ? _GeologyB : _GeologyA;
+    float humid = WeatherDomain(_WorldVariant).w;
+    float3 q = root*domain.w+domain.xyz;
+    float grade = smoothstep(.025,.31,1-normal.y);
+    float drainage = Field(RotateBand(q)*.0175);
+    float seam = 1-smoothstep(.024,.22,abs(frac(h/geology.w+.47*drainage)-.5));
+    float high = smoothstep(17,93,h);
+    float exposed = smoothstep(.17,.89,.86*grade+.53*drainage+.21*high+.18*seam);
+    float cracks = saturate(.18+.47*seam+.36*exposed+.27*grade-.13*drainage);
+    float sediment = saturate(.98-.77*exposed-.39*grade-.24*high+.26*(.5-drainage));
+    float retention = saturate(.38+.45*(1-drainage)+.24*cracks-.34*grade-.29*high
+        -.17*geology.z+.23*(1-smoothstep(0,12,h)));
+
+    // Domain.z holds the upper 20 bits of the same site hash as Squall.Flow.
+    // Recover the prevailing bearing without binding changing gust uniforms.
+    float sn,cs;
+    sincos((domain.z+524288)*(6.2831853/1048576),sn,cs);
+    float facing = dot(normal.xz,float2(cs,-sn))*(.5+.5*humid);
+    high = smoothstep(14,83,h);
+    float wind = saturate(.12+.62*high+.40*exposed+.64*facing);
+    float fines = Field(root*.133+domain.xyz*.00091);
+    float scoured = 1-smoothstep(.18,.43,fines-.09*wind);
+    soil = saturate(sediment*(1-.83*scoured)-.15*wind);
+    cracks = max(cracks,scoured*(1-smoothstep(.015,.08,abs(fines-.265))));
+    float3 m = RotateBand(root*.00054+domain.xyz*.013);
+    float rain = saturate(.45*humid+.31*Field(m)+.24*Field(m*5.73)-.28*abs(root.x)/1700000);
+    float water = saturate(.48*rain+.46*retention+.12*cracks+.10*(1-wind)-.12*high);
+    stress = water-((arid?.51:.58)+.22*humid)+.14*(soil-.68)-.26*(wind-.23);
+    float grass = smoothstep(.16,.74,soil)*smoothstep(arid?.17:.30,arid?.54:.65,water)
+        *(1-max(exposed,scoured))*smoothstep(.78,.96,normal.y)*(1-high);
+    // Grass above .52 already requires soil above .36 and less than .65 rock.
+    return smoothstep(.52,.61,grass)*(1-smoothstep(.42,.47,wind))
+        *smoothstep(arid?.40:.53,arid?.44:.57,water);
+}
+
+float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float distanceToEye)
 {
     float fade = smoothstep(.75*_CanopyPatch.w,_CanopyPatch.w,distanceToEye);
-    fade *= (1-smoothstep(1640,3040,distanceToEye))*smoothstep(.84,.90,slope);
-    fade *= smoothstep(.32,.65,h-RegionalDatum(p));
+    fade *= (1-smoothstep(1640,3040,distanceToEye))*smoothstep(.92,.95,normal.y);
+    fade *= smoothstep(.40,.60,h-RegionalDatum(p))*(1-smoothstep(44,49,h));
     if (fade<=0 || _CanopyPatch.z<=0) return rock;
 
     float2 local = xz+_CanopyPatch.xy;
-    float2 delta = 0;
-    float3 site = 0;
+    float2 delta = 0, site = 0;
     float detail = 1-smoothstep(580,1180,distanceToEye);
     float fidelity = _CanopySpan>0 ? 1-smoothstep(_CanopyPatch.w,_CanopyPatch.w+62,distanceToEye) : 0;
     float record = 0;
     if (detail>0) delta = CanopyRoot(local,fidelity,site,record);
-    float2 centre = (floor((local+delta)/64)+.5)*64-local;
-    float3 mid = p+PlanetVector(float3(centre.x,0,centre.y*_TerrainFocus.w))*detail;
-    float3 domain = _WorldVariant>.5 ? _TerrainDomainB.xyz : _TerrainDomainA.xyz;
-    float3 m = RotateBand(mid*.00054+domain*.013);
-    float moisture = saturate(.45*WeatherDomain(_WorldVariant).w+.31*Field(m)+.24*Field(m*5.73)
-        -.28*abs(mid.x)/1700000);
-    float3 r = RotateBand(q);
-    float3 district = abs(District(q,r,RotateBand(r)));
-    float soil = district.z>=.125 && district.z>max(district.x,district.y) ? .62 : 1;
-    float coverage = soil*lerp(.13,.85,moisture);
-    float3 root = p+PlanetVector(float3(delta.x,0,delta.y*_TerrainFocus.w));
-    float3 g = root*.047+domain*.00091;
-    float clump = .63*Field(g)+.37*Field(g*.95);
-    float density = coverage*lerp(.12,1.47,smoothstep(.28,.68,clump))*.55;
+    float3 root = p+PlanetVector(float3(delta.x,0,delta.y*_TerrainFocus.w))*detail;
+    float soil, stress;
+    float suitable = CanopyHabitat(root,h,normal,soil,stress);
+    float resolved = step(.5,record)*fidelity;
+    float standing = lerp(suitable,step(2,record),resolved);
+    // Integrate unresolved crown area over the candidate cell as detail fades.
+    float growth = .76+.38*soil;
+    float coverage = 2.64*growth*_CanopyPatch.z;
+    float density = standing*saturate(3.141593*coverage*coverage);
     float3 stand = lerp(float3(.053,.122,.084),float3(.43,.094,.032),_WorldVariant);
     float3 undergrowth = lerp(rock,stand,.55*density);
     float3 color = lerp(undergrowth,stand,.66*density);
@@ -139,18 +173,14 @@ float3 Canopy(float3 rock, float3 p, float3 q, float h, float2 xz, float slope, 
     {
         // Filter the edge of each spreading crown before the footprint
         // outgrows it. A common understorey holds the colour at distance.
-        float radius = (1.67+1.93*site.y)*(.83+.35*clump);
+        float radius = 2.69*(.62+.72*site.x)*growth;
         float2 uv = delta/radius;
         float mip = clamp(log2(max(1,distanceToEye*6/_ScreenParams.y)),0,2);
         float4 lobes = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
-            float3(uv*.34+site.xy,site.z),mip);
+            float3(uv*.34+site,site.y),mip);
         float radial = length(uv)+.87*(.52-lobes.g)+.55*(.47-lobes.r);
-        // Match FloraField.Variant beyond the streamed sites. Through the
-        // mesh handover use the actual occupancy and phenotype, even on rock.
-        float water = Field(root*.019+domain*.00091)+.34*(moisture-.57)+.23*(soil-1)+.18*(site.z-.5);
-        float variant = water<.42 ? 1 : water>.60 ? 2 : 0;
-        float resolved = step(.5,record)*fidelity;
-        float standing = lerp(step(site.x,density),step(2,record),resolved);
+        // Streamed occupancy and variety override the distant estimate.
+        float variant = stress<-.06 ? 1 : stress>.07 ? 2 : 0;
         float crown = (1-smoothstep(.59,1.05,radial))*standing;
         float3 weights = lerp(1-saturate(abs(variant-float3(0,1,2))),
                               1-saturate(abs(record-float3(2,3,4))),resolved);
@@ -166,14 +196,14 @@ float3 Canopy(float3 rock, float3 p, float3 q, float h, float2 xz, float slope, 
     return lerp(rock,color,fade);
 }
 
-float3 RegionalRock(float3 p, float h, float footprint, float2 xz, float slope)
+float3 RegionalRock(float3 p, float h, float footprint, float2 xz, float3 normal)
 {
     float3 q = Domain(p,_WorldVariant);
     float mass = Continent(q);
     float detail = Field(RotateBand(q)*.00027);
     float3 rock = RegionalPalette(q,TerrainPalette(mass,h,detail,_WorldVariant),h);
     rock = ShelfTint(p,_WorldVariant)*Bedrock(q,rock,h,footprint)*(.52+.35*detail+.29*abs(Field(q*.0151)-.5));
-    return Canopy(rock,p,q,h,xz,slope,footprint*max(1,_ScreenParams.y));
+    return Canopy(rock,p,h,xz,normal,footprint*max(1,_ScreenParams.y));
 }
 
 float3 RegionalLighting(float3 rock, float facing)
@@ -195,7 +225,8 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
     clip(min(coverage-.002,h-RegionalDatum(p)));
     float footprint = distanceToEye/max(1,_ScreenParams.y);
     float3 normal = SafeNormalize(cross(ddy(pos),ddx(pos)));
-    float3 rock = RegionalRock(p,h,footprint,xz,abs(TransformWorldToObjectDir(normal).y));
+    float3 up = TransformWorldToObjectDir(normal);
+    float3 rock = RegionalRock(p,h,footprint,xz,up.y<0 ? -up : up);
     float facing = dot(normal,_MainLightPosition.xyz);
     rock = RegionalLighting(rock,facing);
     float extinction = distanceToEye*_MarineFog.w;

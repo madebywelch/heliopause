@@ -9,6 +9,7 @@ namespace Heliopause
     {
         readonly Expedition game;
         readonly CharacterController motor;
+        readonly GravityMotor gravityMotor;
         readonly Transform body, suit, torso, helmet;
         readonly Vector3 rest, helmetBind;
         readonly Quaternion helmetRotation;
@@ -29,10 +30,21 @@ namespace Heliopause
         public int Contacts { get; private set; }
         public int Jumps { get; private set; }
 
+        public bool GravityWalk => game.steps.Overturned || game.Outside && !game.Hovering &&
+            !game.InOrbit && !game.WaterSite && (game.Rotation*Vector3.up).y<.9999f;
+        Vector3 LocalUp => Quaternion.Inverse(game.Rotation)*Vector3.up;
+        public Quaternion Facing(float yaw) => (GravityWalk ? GravityMotor.Level(LocalUp) : Quaternion.identity)
+            * Quaternion.Euler(0,yaw,0);
+
+        public bool TryExit(bool starboard,out Vector3 feet) => game.steps.Overturned
+            ? gravityMotor.CeilingExit(LocalUp,starboard,out feet)
+            : game.Bay.TryExit(starboard,out feet);
+
         public Footing(Expedition game, CharacterController motor)
         {
             this.game = game;
             this.motor = motor;
+            gravityMotor=new GravityMotor(motor);
             stepOffset = motor.stepOffset;
             StandingHeight = motor.height;
             standingCenter = motor.center;
@@ -90,9 +102,9 @@ namespace Heliopause
         // Test the full rounded top of the capsule, including the skin margin.
         float Headroom(float height)
         {
-            Vector3 top = body.TransformPoint(motor.center) + Vector3.up * (motor.height * .5f - motor.radius);
+            Vector3 top = body.TransformPoint(motor.center) + body.up * (motor.height * .5f - motor.radius);
             float margin = motor.skinWidth + .025f;
-            if (Physics.SphereCast(top, motor.radius, Vector3.up, out var hit, height + margin,
+            if (Physics.SphereCast(top, motor.radius, body.up, out var hit, height + margin,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 return Mathf.Max(0, hit.distance - margin);
             return height;
@@ -126,6 +138,18 @@ namespace Heliopause
 
         bool ClimbRamp(Vector3 travel)
         {
+            if (game.steps.Overturned)
+            {
+                float approach=travel.sqrMagnitude>0 ? travel.x : body.forward.x;
+                if (game.seal.enabled || approach>-.4f || body.position.x<2.18f ||
+                    body.position.x>3.42f || Mathf.Abs(body.position.z+3.32f)>.54f) return false;
+                if (!Physics.Raycast(new Vector3(1.92f,1.65f,-3.32f),Vector3.up,out var lintel,.55f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                    lintel.collider.name!="Hatch lintel") return false;
+                landing=lintel.point;
+                float rise=Vector3.Dot(landing-body.position,body.up);
+                return rise>.04f && rise<RampReach+.35f;
+            }
             if (!game.steps.Fallback || !game.steps.Ready || travel.x > -.4f) return false;
             var tip = game.steps.RampTip;
             var delta = body.position - tip;
@@ -142,7 +166,11 @@ namespace Heliopause
 
         public void Walk(Keyboard k, float dt, bool control)
         {
-            if (!motor.enabled || dt <= 0) return;
+            if (dt <= 0) return;
+            bool gravityWalk=GravityWalk;
+            if (gravityWalk && motor.enabled) motor.enabled=false;
+            else if (!gravityWalk && !motor.enabled) motor.enabled=true;
+            var up=body.up;
             bool outside = game.Outside;
             bool fast = k.leftShiftKey.isPressed || k.rightShiftKey.isPressed;
             float speed = outside ? (fast ? 4.6f : 2.65f) : (fast ? 3.12f : 1.76f);
@@ -150,11 +178,12 @@ namespace Heliopause
                 (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0)).normalized : Vector3.zero;
             Vector3 travelDirection = body.TransformDirection(input);
             if (!Grounded && airTime == 0 && VerticalSpeed == 0)
-                Grounded = (motor.Move(Vector3.down * .04f) & CollisionFlags.Below) != 0;
-            bool supported = Grounded && motor.isGrounded;
+                Grounded = ((gravityWalk ? gravityMotor.Move(Vector3.zero,-.04f,0) : motor.Move(-up*.04f))
+                    & CollisionFlags.Below) != 0;
+            bool supported = Grounded && (gravityWalk || motor.isGrounded);
             bool jump = supported && control && k.spaceKey.wasPressedThisFrame;
             if (jump && Headroom(.18f) >= .18f)
-                Climbing = outside ? ClimbRamp(travelDirection) : ClimbBerth(travelDirection);
+                Climbing = outside ? ClimbRamp(travelDirection) : !gravityWalk && ClimbBerth(travelDirection);
             bool low = Climbing || control && (k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed);
             float needed = StandingHeight - motor.height;
             if (!low && needed > 0 && Headroom(needed) < needed) low = true;
@@ -163,9 +192,14 @@ namespace Heliopause
             Vector3 step = travelDirection * (speed * dt);
             if (Climbing)
             {
-                Vector3 toward = landing - body.position;
-                toward.y = 0;
-                if (outside)
+                Vector3 toward = Vector3.ProjectOnPlane(landing-body.position,up);
+                if (game.steps.Overturned)
+                {
+                    // Pull vertically until the boots clear the far side of
+                    // the rim. Moving earlier catches the suit on the lintel.
+                    if(Vector3.Dot(landing-body.position,up)>-.04f) toward=Vector3.zero;
+                }
+                else if (outside)
                 {
                     // Pull up beside a suspended tread before moving over it.
                     // Otherwise the crouched capsule can slip underneath.
@@ -184,8 +218,10 @@ namespace Heliopause
                 float rise;
                 if (Climbing)
                 {
-                    float edge = outside ? Mathf.Max(landing.y, game.steps.RampTip.y + .08f) : landing.y;
-                    rise = edge - body.position.y + .15f;
+                    float edge = outside && !game.steps.Overturned ?
+                        Mathf.Max(landing.y, game.steps.RampTip.y + .08f) : landing.y;
+                    rise = game.steps.Overturned ? Vector3.Dot(landing-body.position,up)+.14f :
+                        edge-body.position.y+.15f;
                 }
                 else rise = Headroom(outside ? .56f : .21f);
                 if (rise > .045f)
@@ -199,14 +235,14 @@ namespace Heliopause
             if (motor.stepOffset != offset) motor.stepOffset = offset;
             float dy = supported ? -Mathf.Max(.025f, step.magnitude * .7f) : (VerticalSpeed - .5f * gravity * dt) * dt;
             var before = body.position;
-            var flags = motor.Move(step + Vector3.up * dy);
+            var flags = gravityWalk ? gravityMotor.Move(step,dy,offset) : motor.Move(step+up*dy);
             // CharacterController climbs steps automatically but can launch
             // off the descending sill in low gravity. Follow walkable drops
             // only within its step height, leaving genuine falls ballistic.
             if (supported && (flags & CollisionFlags.Below) == 0 && step.sqrMagnitude > 0 &&
-                Physics.Raycast(body.position + Vector3.up * .04f, Vector3.down, out var surface, stepOffset + .04f,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && surface.normal.y > .71f)
-                flags |= motor.Move(Vector3.down * stepOffset);
+                Physics.Raycast(body.position + up * .04f, -up, out var surface, stepOffset + .04f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && Vector3.Dot(surface.normal,up) > .71f)
+                flags |= gravityWalk ? gravityMotor.Move(Vector3.zero,-stepOffset,0) : motor.Move(-up*stepOffset);
             VerticalSpeed = supported ? 0 : Mathf.Max(-42, VerticalSpeed - gravity * dt);
             if ((flags & CollisionFlags.Above) != 0)
             {
@@ -214,6 +250,7 @@ namespace Heliopause
                 Climbing = false;
             }
             Grounded = (flags & CollisionFlags.Below) != 0 && VerticalSpeed <= 0;
+            int previousContacts=Contacts;
             var travel = body.InverseTransformDirection(body.position - before);
             travel.y = 0;
             float distance = Mathf.Min(travel.magnitude, step.magnitude);
@@ -248,13 +285,18 @@ namespace Heliopause
             airborne = Grounded ? 0 : Mathf.Lerp(airborne, 1, 1 - Mathf.Exp(-15 * dt));
             // Extend the legs on approach so heel strike and landing sound
             // coincide even when stepping off a ledge onto a lower surface.
-            if (VerticalSpeed < 0 && Physics.Raycast(body.position + Vector3.up * .1f, Vector3.down,
+            if (VerticalSpeed < 0 && Physics.Raycast(body.position + up * .1f, -up,
                 out var ground, .31f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 airborne = Mathf.Min(airborne, Mathf.SmoothStep(0, 1, (ground.distance - .11f) / .20f));
             if (actual > .05f) direction = Vector3.Lerp(direction, travel.normalized, 1 - Mathf.Exp(-17 * dt));
             float wave = Mathf.Cos(phase * Mathf.PI);
             float sway = .011f * Mathf.Sin(phase * Mathf.PI) * gait;
             if (suit) Pose(wave, sway);
+            if (outside && Grounded && suit && Contacts!=previousContacts)
+            {
+                bool leftFoot=phase<1;
+                Footprints.Stamp(game,(leftFoot?left:right).Sole,body.forward,leftFoot);
+            }
             if (control) game.eyes.transform.localPosition = new Vector3(sway * .42f,
                 1.62f - (StandingHeight - motor.height) + .006f * (1 - 2 * wave * wave) * gait
                 - .023f * compression, .11f + stance * .065f);
@@ -264,7 +306,7 @@ namespace Heliopause
         {
             Contacts++;
             bool leftFoot = phase < 1;
-            bool support = Physics.Raycast(body.position + Vector3.up * .2f, Vector3.down,
+            bool support = Physics.Raycast(body.position + body.up * .2f, -body.up,
                 out var hit, .65f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             if (support && hit.collider.name is "Berth" or "Berth pillow") return;
             bool stone = game.Outside && support && !hit.transform.IsChildOf(game.weather.transform);
@@ -283,13 +325,15 @@ namespace Heliopause
         {
             var to = body.position + step + step.normalized * .12f;
             float depth = Grounded ? 1.12f : 1.8f;
+            if (game.steps.Overturned && !game.seal.enabled && body.position.x<3.2f &&
+                Mathf.Abs(body.position.z+3.32f)<.7f) depth=2.7f;
             if (game.steps.Fallback && game.steps.Ready && step.x > 0)
             {
                 var delta = to - game.steps.RampTip;
                 if (Mathf.Abs(delta.z) < .56f && delta.x > -.12f && delta.x < 1.5f)
                     depth = Mathf.Max(depth, .52f + delta.y + RampReach);
             }
-            if (!Physics.Raycast(to + Vector3.up * .52f, Vector3.down, out var hit, depth,
+            if (!Physics.Raycast(to + body.up * .52f, -body.up, out var hit, depth,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
             if (hit.transform.IsChildOf(game.weather.transform)) return true;
             var surface = game.Rotation * hit.point;
@@ -306,7 +350,7 @@ namespace Heliopause
             torso.rotation = body.rotation * Quaternion.Euler(27 * crouch, 0, 0);
             // The suit sleeves extend past the walking capsule. Shift away
             // from a bulkhead without changing the controller or camera path.
-            Vector3 chest = body.position + Vector3.up * (1.12f - sink);
+            Vector3 chest = body.position + body.up * (1.12f - sink);
             float width = .37f + .02f * gait + .035f * airborne;
             float Room(Vector3 axis) => Physics.SphereCast(chest, .16f, axis, out var hit, width - .16f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? width - .16f - hit.distance : 0;
@@ -324,6 +368,7 @@ namespace Heliopause
             readonly Transform arm, elbow, thigh, knee, ankle;
             readonly Vector3 upper, lower;
             readonly float side;
+            public Vector3 Sole => ankle.position-ankle.up*.171f;
 
             public Limb(Transform suit, Transform torso, int side)
             {
@@ -377,9 +422,9 @@ namespace Heliopause
                 float roll = 12 * Mathf.Sin(2 * Mathf.PI * swing) * lift;
                 var foot = rest + new Vector3(side * .156f + lateral, 0, .012f + reach + airborne * side * .072f);
                 var normal = Vector3.up;
-                if (grounded && Physics.Raycast(body.TransformPoint(foot) + Vector3.up * .25f, Vector3.down,
+                if (grounded && Physics.Raycast(body.TransformPoint(foot) + body.up * .25f, -body.up,
                     out var floor, .48f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    && floor.normal.y > .72f)
+                    && Vector3.Dot(floor.normal,body.up) > .72f)
                 {
                     foot.y += Mathf.Clamp(.25f - floor.distance, -.12f, .13f);
                     normal = body.InverseTransformDirection(floor.normal);

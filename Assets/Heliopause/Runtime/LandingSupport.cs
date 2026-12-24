@@ -75,6 +75,11 @@ namespace Heliopause
         };
         internal readonly float[] grade=new float[Stations.Length];
         internal readonly float[] pad=new float[4];
+        // The highest inter-station contact is a rigid bearing, including
+        // when comparing alternative roll and pitch angles at rest.
+        internal Vector3 crestPoint;
+        internal float crestLevel=float.NegativeInfinity;
+        internal float CrestFloor(Vector3 up) => crestLevel-Vector3.Dot(up,crestPoint);
 
         // Force units are one strut's spring rate. Loaded height on four feet
         // is the deck datum, so their combined preload balances the weight.
@@ -83,16 +88,15 @@ namespace Heliopause
         const float Stop=LandingGear.LoadedStop+.02f;
 
         internal float Height(Vector3 up,int mask,out float energy) =>
-            Height(up,mask,grade,pad,out energy);
+            Height(up,mask,grade,pad,CrestFloor(up),out energy);
 
-        internal static float FlatHeight(Vector3 up,int mask) => Height(up,mask,null,null,out _);
+        internal static float FlatHeight(Vector3 up,int mask) => Height(up,mask,null,null,float.NegativeInfinity,out _);
 
-        static float Height(Vector3 up,int mask,float[] grade,float[] pad,out float energy)
+        static float Height(Vector3 up,int mask,float[] grade,float[] pad,float floor,out float energy)
         {
             if(up.y<=0) mask=0;
             var feet=LandingGear.Feet;
             float baseY=feet[0].y;
-            float floor=float.NegativeInfinity;
             for(int i=0;i<Stations.Length;i++)
                 floor=Mathf.Max(floor,(grade==null?0:grade[i])+baseY-Vector3.Dot(up,Stations[i]));
 

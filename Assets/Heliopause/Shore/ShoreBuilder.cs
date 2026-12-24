@@ -17,16 +17,22 @@ public static partial class ShoreBuilder
     static Shelf sampled;
     static uint sampledSeed;
 
-    internal static float SurfaceHeight(float x, float z)
+    static Shelf LandingShelf
     {
-        uint seed = OceanWorld.Seed(0);
-        if (sampled == null || sampledSeed != seed)
+        get
         {
-            sampled = new Shelf(seed);
-            sampledSeed = seed;
+            uint seed = OceanWorld.Seed(0);
+            if (sampled == null || sampledSeed != seed)
+            {
+                sampled = new Shelf(seed);
+                sampledSeed = seed;
+            }
+            return sampled;
         }
-        return sampled.Ground(x, z);
     }
+
+    internal static float SurfaceHeight(float x, float z) => LandingShelf.Ground(x, z);
+    internal static Vector2 LandingPath => LandingShelf.route;
 
     public static Vector3 RecorderPosition => Recorder(OceanWorld.Seed(0));
 
@@ -158,7 +164,7 @@ public static partial class ShoreBuilder
     // in the same rotating tangent frame as the far terrain and the sea.
     sealed class Shelf
     {
-        readonly Vector2 route;
+        public readonly Vector2 route;
         readonly float offsetX, offsetZ, coastAngle, shore, grade;
         readonly System.Random random;
         float Range(float low, float high) => Lerp(low, high, (float)random.NextDouble());
@@ -320,7 +326,7 @@ public static partial class ShoreBuilder
         {
             var layer = coast.Find(name);
             var mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave };
-            geometry.Fill(mesh);
+            geometry.Fill(mesh, geometry == terrain);
             layer.GetComponent<MeshFilter>().sharedMesh = mesh;
             if (layer.TryGetComponent<MeshCollider>(out var collider))
                 collider.sharedMesh = mesh;
@@ -485,7 +491,7 @@ public static partial class ShoreBuilder
             }
         }
 
-        public void Fill(Mesh mesh)
+        public void Fill(Mesh mesh, bool terrain = false)
         {
             mesh.Clear();
             if (vertices.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
@@ -493,6 +499,17 @@ public static partial class ShoreBuilder
             mesh.SetColors(weather);
             mesh.SetTriangles(indices, 0);
             mesh.RecalculateNormals();
+            // Only the continuous shelf can carry soil. Talus, dykes and the
+            // water mesh deliberately omit the habitat channel.
+            if (!terrain) return;
+            var normals = mesh.normals;
+            var cover = new Vector4[vertices.Count];
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                var p = vertices[i];
+                cover[i] = Habitat.Sample(p.x, p.z, p.y, normals[i]).Cover;
+            }
+            mesh.SetUVs(1, cover);
         }
     }
 }

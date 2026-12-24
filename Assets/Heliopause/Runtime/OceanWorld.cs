@@ -169,6 +169,26 @@ namespace Heliopause
             return d.z < 0 ? Landform.SaltFlats : Landform.Dunes;
         }
 
+        // Shared by terrain paint and the habitat sampler. These are separate
+        // capacities, since fractured rock can retain water beneath thin soil.
+        public static Vector4 Substrate(int world,double east,double north,float height,Vector3 normal)
+        {
+            var domain = Domain(world);
+            var q = Point(east / Radius, north / Radius) * domain.w + (Vector3)domain;
+            var geology = Geology(world);
+            float grade = Fade(.025f, .31f, 1 - normal.y);
+            float drainage = Noise(RotateBand(q) * .0175f);
+            float bed = height / geology.w + .47f * drainage;
+            float seam = 1 - Fade(.024f, .22f, Math.Abs(bed - (float)Math.Floor(bed) - .5f));
+            float high = Fade(17, 93, height);
+            float exposure = Fade(.17f, .89f, .86f * grade + .53f * drainage + .21f * high + .18f * seam);
+            float cracks = Math.Clamp(.18f + .47f * seam + .36f * exposure + .27f * grade - .13f * drainage, 0, 1);
+            float soil = Math.Clamp(.98f - .77f * exposure - .39f * grade - .24f * high + .26f * (.5f - drainage), 0, 1);
+            float water = Math.Clamp(.38f + .45f * (1 - drainage) + .24f * cracks - .34f * grade
+                - .29f * high - .17f * geology.z + .23f * (1 - Fade(0, 12, height)), 0, 1);
+            return new Vector4(soil,exposure,cracks,water);
+        }
+
         // Each volcanic edifice or impact basin has a bounded footprint. The
         // random centre and radius leave an untouched margin at every cell edge.
         static float Crater(Vector3 r, float bend, bool volcano)
@@ -187,9 +207,42 @@ namespace Heliopause
             return 31 * rim - 65 * (1 - Fade(.32f, .72f, a)) + 28 * (1 - Fade(.04f, .19f, a));
         }
 
+        // Broad catchments collect alluvium. Resistant, faulted beds keep
+        // narrow divides and cut gullies into their flanks. Ease into the
+        // surveyed landing site in planet space, including across the seam.
+        static float Erode(Vector3 q, Vector3 r, Vector3 d, Vector4 g, float h, float bend,
+            float basin, float ridge, float pixel, float distance2)
+        {
+            float fade = Fade(180*180, 590*590, distance2) * (1 - Fade(33, 140, pixel));
+            if (fade <= 0) return h;
+            float faulting = Fade(.06f, .31f, Math.Abs(d.y) + .48f * Math.Abs(d.x));
+            float deposit = Fade(.07f, .27f, Math.Abs(d.z));
+            float rock = (.34f + .66f * faulting) * (1 - .83f * deposit);
+            float outwash = Noise(q * .0028f + Vector3.one * bend) - .5f;
+            float incision = basin + .57f * outwash;
+            float high = Fade(3, 51, h);
+            float ridgeLine = 1 - Fade(.008f, .26f, Math.Abs(incision));
+            float raised = rock * (11 + 28 * high) * (ridgeLine * ridgeLine - .19f);
+            float floor = 1 - Fade(.05f, .27f, outwash + .32f);
+            float fill = (.24f + .58f * deposit) * floor * (1 - Fade(7, 34, Math.Abs(h)));
+            float surface = Mix(h + raised, 2.5f + 4 * outwash + h * .18f, fill);
+            if (pixel < 42)
+            {
+                float fine = 1 - Fade(9, 42, pixel);
+                float shear = Noise(r * .0098f + Vector3.one * (.47f * incision)) - .5f;
+                float gully = 1 - Fade(.007f, .124f, Math.Abs(shear + .23f * ridge));
+                float ledge = surface / g.w + .78f * outwash + .42f * shear;
+                float phase = ledge - (float)Math.Floor(ledge);
+                float beds = (Fade(.23f, .66f, phase) - phase) * g.w;
+                float cuts = (1 + 12 * high) * gully * gully + 4 * Math.Abs(ridge + shear);
+                surface += fine * rock * (.25f + .75f * ridgeLine) * (1 - fill) * (beds * (.51f + .63f * g.z) + 1.9f - cuts);
+            }
+            return Mix(h, surface, fade);
+        }
+
         // Keep the contact field and Geology.hlsl in lockstep. Each octave
         // disappears continuously as it falls below the projected pixel size.
-        static float Relief(Vector3 q, Vector3 r, Vector3 s, float h, float pixel, float relief)
+        static float Relief(Vector3 q, Vector3 r, Vector3 s, float h, float pixel, Vector4 g, float distance2 = 0, float basin = 0, float ridgeNoise = 0)
         {
             var d = District(q, r, s);
             float local = 1 - Fade(28, 245, pixel);
@@ -228,7 +281,8 @@ namespace Heliopause
                 }
                 h = Mix(h, bed, Fade(.075f, .27f, d.z));
             }
-            h *= relief;
+            if (pixel < 140) h = Erode(q, r, d, g, h, bend, basin, ridgeNoise, pixel, distance2);
+            h *= g.y;
             // Leave headroom for rocks and a full sweep before first contact.
             return h <= 106 ? h : 106 + 44 * (h - 106) / (h - 62);
         }
@@ -239,7 +293,8 @@ namespace Heliopause
         {
             var d = Domain(World);
             var g = Geology(World);
-            var q = Point(east / Radius, north / Radius) * d.w + (Vector3)d;
+            var position = Point(east / Radius, north / Radius);
+            var q = position * d.w + (Vector3)d;
             var r = RotateBand(q);
             var s = RotateBand(r);
             float bend = Noise(s * .000029f) - .5f;
@@ -247,14 +302,14 @@ namespace Heliopause
                 + .24f * Noise(q * .000046f + new Vector3(11, 27, 38)) + .14f * Noise(r * .00018f);
             float pixel = footprint * d.w;
             float elevation = (continent - g.x) * 244;
-            if (pixel >= 1080) return Relief(q, r, s, elevation, pixel, g.y);
+            if (pixel >= 1080) return Relief(q, r, s, elevation, pixel, g);
             float bay = Noise(s * .00047f) - .5f;
             float chain = Noise(r * .00115f + new Vector3(19, 37, 61) + Vector3.one * (.5f * bay)) - .5f;
             elevation += 48 * bay * (1 - Fade(320, 1080, pixel)) + 67 * chain * (1 - Fade(115, 430, pixel));
-            if (pixel >= 140) return Relief(q, r, s, elevation, pixel, g.y);
+            if (pixel >= 140) return Relief(q, r, s, elevation, pixel, g);
             float basin = Noise(s * .0042f) - .5f;
             elevation += 39 * basin * (1 - Fade(35, 140, pixel));
-            if (pixel >= 42) return Relief(q, r, s, elevation, pixel, g.y);
+            if (pixel >= 42) return Relief(q, r, s, elevation, pixel, g, position.sqrMagnitude, basin);
             float ridge = Noise(q * .0151f) - .5f;
             float scree = Noise(q * .048f) - .5f;
             // Fractured ribs on Vesper. Resistant beds on Ochre retreat in
@@ -265,7 +320,7 @@ namespace Heliopause
             float bed = top / g.w;
             float low = (float)Math.Floor(bed);
             float terrace = (low + Fade(.28f, .72f, bed - low)) * g.w + basin * 1.35f + fine * .38f * scree;
-            return Relief(q, r, s, Mix(Mix(ribs, terrace, g.z), elevation, Fade(10, 42, pixel)), pixel, g.y);
+            return Relief(q, r, s, Mix(Mix(ribs, terrace, g.z), elevation, Fade(10, 42, pixel)), pixel, g, position.sqrMagnitude, basin, ridge);
         }
 
         // The dense survey island has its own mesh and collider. Keep its

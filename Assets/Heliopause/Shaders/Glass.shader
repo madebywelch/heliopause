@@ -19,7 +19,8 @@ Shader "Heliopause/Pressure glass"
             float4 _CabinMin, _CabinMax, _CabinProbe;
             struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; float3 pane : TEXCOORD2; };
             float _Flight, _Mist;
-            float4 _Gust, _Faults[12];
+            TEXTURE2D(_PaneRain); SAMPLER(sampler_PaneRain);
+            float4 _Faults[12];
             float _FaultCount, _RainAmount;
             Varyings Vert(float3 p : POSITION, float3 n : NORMAL, float3 pane : TEXCOORD0)
             {
@@ -37,19 +38,29 @@ Shader "Heliopause/Pressure glass"
                 q += dot(q, q.yzx + 33.33);
                 return frac((q.xx+q.yz)*q.zy);
             }
-            // xy surface gradient, z coverage. Droplets run in little bursts down slanted tracks.
-            float3 Beads(float2 uv, float density, float speed)
+            // The contact atlas stores local centres, radius and direction of
+            // travel. Distortion follows physical beads on the outer pane.
+            float3 Beads(float3 world)
             {
-                float2 p = uv * density;
-                float r = Hash(float2(floor(p.x),density)).x;
-                float t = _Time.y * speed * (.25 + r);
-                p.y += t + r * 12 + .09*sin(t * 5);
-                float2 h = Hash(floor(p));
-                float2 v = frac(p) - .5 - (h-.5)*.54;
-                v.y *= .70;
-                v /= .035 + .12 * h.y * h.y;
-                float k = dot(v,v);
-                return float3(v,1) * (1 - smoothstep(.62,1,k)) * smoothstep(.22,.49,h.x);
+                float2 p=10*float2(world.z<2 ? world.z+11 : 4+world.x*(1+.3*abs(world.x)),world.y);
+                float aa=max(.001,.46*length(fwidth(p)));
+                float2 uv=(floor(p)+.5)/float2(128,32);
+                float4 bead=SAMPLE_TEXTURE2D_LOD(_PaneRain,sampler_PaneRain,uv,0);
+                if(bead.z<.002 || _RainAmount<.005) return 0;
+                float2 d=frac(p)-.5-(bead.xy-.5)*2;
+                float r=.04*bead.z;
+                float2 q=d;
+                if(bead.w>.005)
+                {
+                    float a=((bead.w-.01)/.98-.5)*6.283185;
+                    float2 axis=float2(cos(a),sin(a));
+                    float wake=saturate(-dot(d,axis)/(4*r));
+                    q+=axis*(3.8*r*wake);
+                    r*=1-.84*smoothstep(0,.9,wake);
+                }
+                float edge=1-smoothstep(r-aa,r+aa,length(q));
+                float coverage=edge*saturate(r*r/(aa*aa));
+                return float3(q/max(r,aa),1)*coverage;
             }
             half3 Reflection(float3 p, float3 reflected, float film)
             {
@@ -71,12 +82,10 @@ Shader "Heliopause/Pressure glass"
             half4 Frag(Varyings i) : SV_Target
             {
                 float side = step(.5,abs(i.normal.x));
-                float2 uv = float2(lerp(i.world.x,i.world.z,side),i.world.y);
-                float across = lerp(_Gust.x,_Gust.z,side);
-                // The lateral component of wind shears the running film. Pinned beads stay fixed.
-                float2 stream = uv + float2(uv.y*across*.021,0);
-                float3 n = Beads(uv,26,0) + Beads(uv,65,.15) + Beads(stream,15,1.6+_Gust.w*.12);
-                n *= _RainAmount;
+                // WindowSide has inner and outer plies a centimetre apart.
+                // Keep both reflections, but refract each real impact once.
+                float outsideFilm = i.world.z>=2 || i.normal.x>.5 ? 1 : 0;
+                float3 n=Beads(i.world)*outsideFilm;
                 float2 screen = GetNormalizedScreenSpaceUV(i.pos);
                 float3 ray = normalize(i.world - _WorldSpaceCameraPos);
                 float3 normal=normalize(i.normal);
@@ -84,9 +93,15 @@ Shader "Heliopause/Pressure glass"
                 float3 reflected=reflect(ray,normalize(normal+gradient*.13));
                 float f = pow(1-saturate(abs(dot(ray,normal))),5);
                 half3 specular=Reflection(i.world,reflected,saturate(n.z));
-                half3 sky = SampleSceneColor(saturate(screen + n.xy*.015));
-                half3 shine = pow(saturate(dot(n.xy,float2(-.45,.90))), 5) * half3(.6,.75,.9);
-                half3 glass = lerp(half3(.09,.15,.22),sky*.84+shine,saturate(n.z));
+                half3 sky = SampleSceneColor(saturate(screen + n.xy*.0065));
+                // A small sky highlight stays inside the curved lens. Shift
+                // it with the eye and tame it when the surroundings go dark.
+                float2 lens = n.xy/max(.12,n.z);
+                float2 spot = lens-float2(-.22,.58)+.15*float2(lerp(ray.x,ray.z,side),ray.y);
+                float rim = smoothstep(.42,.92,dot(lens,lens));
+                float light = saturate(.12+dot(max(sky,specular),half3(.6,1.7,.25)));
+                half3 shine = half3(.72,.87,1)*light*(.64*exp2(-31*dot(spot,spot))+.085*rim);
+                half3 glass = lerp(half3(.09,.15,.22),sky*(.89-.24*rim)+shine,saturate(n.z));
                 half3 mist = lerp(half3(.32,.43,.56),half3(.65,.74,.82),saturate(ray.y+.43));
                 // Irregular laminated crazing follows the actual perforations.
                 // The mesh tags each triangle with its own projection and mark
@@ -144,7 +159,7 @@ Shader "Heliopause/Pressure glass"
                 float3 water=sky*float3(.19,.46,.58)+float3(.006,.042,.06);
                 water*=exp(-max(0,depth)*.27);
                 water+=float3(.18,.24,.29)*bubbles*exp(-abs(depth)*5);
-                float alpha=lerp(saturate(.018+n.z*.84+fracture),1,_Mist);
+                float alpha=lerp(saturate(.018+n.z*.63+fracture),1,_Mist);
                 // Schlick reflectance for laminated glass (n ~ 1.5).
                 float fresnel=(.04+.96*f)*(1-wet)*(1-fracture);
                 float transmitted=alpha*(1-fresnel);

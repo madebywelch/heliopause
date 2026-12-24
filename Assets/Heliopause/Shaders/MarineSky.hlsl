@@ -96,6 +96,10 @@ float3 MarineSky(float3 ray, float roughness)
     float twilight = exp2(-15*abs(elevationSun+.023));
     float scatter = .16+.84*pow(cosine,4);
     float3 dusk = lerp(float3(.81,.19,.035),float3(1,.28,.062),dust);
+    float clearing = (1-smoothstep(.12,.76,storm))*smoothstep(.05,.45,elevationSun)*
+                     (1-.86*_LocalSun.w)*_LocalSun.z;
+    float3 bright = lerp(float3(.028,.19,.52),float3(.87,.81,.68),pow(horizon,.92));
+    sky = lerp(sky,bright+float3(1,.78,.52)*(.15+.51*pow(cosine,6))*horizon,clearing*(1-.52*dust));
     sky *= GroundLight();
     sky += twilight*dusk*horizon*scatter*(.61-.41*cover);
     float light = .25*pow(cosine,14) + .54*pow(cosine,lerp(710,32,roughness));

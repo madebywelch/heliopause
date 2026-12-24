@@ -58,7 +58,8 @@ float4 CloudNoise(float3 p, float mip)
 
 // A pressure front organizes broad cloud streets. Short-lived billows
 // advect across them, with fine rivulets in the drier upper air.
-float2 CloudSheet(float3 layer, float4 front, float humidity, float footprint)
+float2 CloudSheet(float3 layer, float4 front, float humidity, float footprint,
+                  float3 normal, float3 sun)
 {
     float mip = log2(max(1,footprint/2400));
     float3 p = RotateBand(layer);
@@ -69,24 +70,57 @@ float2 CloudSheet(float3 layer, float4 front, float humidity, float footprint)
     float4 swell = CloudNoise(uv+eddy,mip);
     float3 drift = _AirMass.z*float3(.6,.32,-.85);
     float3 q = RotateBand(p+drift)/24500 + .22*(swell.gar-.5);
-    float4 cells = CloudNoise(q,log2(max(1,footprint/460)));
-    float4 whorls = CloudNoise(RotateBand(q)*4.77+.085*cells.gar,log2(max(1,footprint/122)));
+    float cellMip = log2(max(1,footprint/460));
+    float fineMip = log2(max(1,footprint/122));
+    float4 cells = CloudNoise(q,cellMip);
+    float3 curl = RotateBand(q)*4.77+.085*cells.gar;
+    float4 whorls = CloudNoise(curl,fineMip);
     float body = .34*bank.r+.21*swell.r+.11*swell.g+.12*cells.r+.09*cells.g+.13*whorls.r;
     float cover = smoothstep(.403,.691,body+.36*(front.w-.47)+.136*(front.x-.5)+.087*(whorls.g-.5));
-    if (footprint < 1050)
-        cover = lerp(BankCover(layer,front.w),cover,smoothstep(90,1050,footprint));
-    float light = .31+.32*cells.g+.18*swell.a+.23*bank.g+.22*whorls.g+.10*whorls.r;
-    return float2(light,cover);
+    // Keep rain over its surface catchment as the volume thins to a
+    // distant layer. Above that, broad pressure fronts replace small cells.
+    if (footprint < 660)
+        cover = lerp(BankCover(layer,front.w),cover,smoothstep(70,660,footprint));
+
+    // Probe the sun-facing slope at two depths in the advected volume.
+    // The same cells light their windward rims and occlude their lee sides.
+    float3 tangent = sun-normal*dot(sun,normal);
+    float3 toward = RotateBand(RotateBand(tangent));
+    float4 upper = CloudNoise(q+toward*.046,cellMip);
+    float4 tuft = CloudNoise(curl+RotateBand(toward)*.061,fineMip);
+    float slope = (cells.g-upper.g)*1.18 + (cells.r-upper.r)*1.94
+                 +(whorls.g-tuft.g)*.77 + (whorls.r-tuft.r)*.81;
+    float textureWeight = 1-smoothstep(370,3100,footprint);
+    float crest = .55*cells.g+.33*whorls.g+.12*whorls.r;
+    float light = .84+.20*(swell.a-.5)+textureWeight*(.46*(crest-.5)+.48*clamp(slope,-1,1));
+    cover = saturate(cover+textureWeight*cover*(1-cover)*(1.6*(crest-.49)-.27*whorls.b));
+    return float2(max(.24,light),cover);
 }
 
-float3 OrbitClouds(float3 globe, float3 n, float3 p, float world, float footprint)
+// Use the same radiance for the planetary disc and the resolved orbital
+// cloud shell. Sunlit towers sit above the cooler light within each bank.
+float3 CloudTops(float3 sky, float2 cloud, float3 normal, float3 direction, float world)
+{
+    float3 sun = SolarDirection(world);
+    float solarY = dot(normal,sun);
+    float light = smoothstep(-.13,.104,solarY)*saturate(Insolation(normal,world));
+    float dust = Aerosol(world);
+    float3 sunlight = lerp(float3(1,.925,.835),float3(1,.804,.60),dust)*SolarTint(solarY,dust);
+    float3 ambient = lerp(float3(.049,.078,.116),float3(.124,.093,.074),dust);
+    float forward = pow(saturate(dot(direction,sun)),9);
+    float direct = .19+.95*sqrt(saturate(solarY))+.34*forward*(1-cloud.y);
+    float3 diffuse = ambient*(.58+.46*cloud.x);
+    float3 lit = lerp(float3(.005,.009,.019)*cloud.x,diffuse+sunlight*direct*cloud.x,light);
+    return lerp(sky,lit,cloud.y*.96);
+}
+
+float3 OrbitClouds(float3 globe, float3 n, float3 p, float3 direction, float world, float footprint)
 {
     float4 weather = WeatherDomain(world);
     float3 layer = p + weather.xyz;
     float4 front = Front(layer,weather.w,Circulation(n,layer,world),footprint);
-    float2 cloud = CloudSheet(layer,front,weather.w,footprint);
-    float3 tint = lerp(float3(.72,.81,.94),float3(.94,.858,.757),Aerosol(world));
-    return lerp(globe,tint*cloud.x,.94*cloud.y);
+    float2 cloud = CloudSheet(layer,front,weather.w,footprint,n,SolarDirection(world));
+    return CloudTops(globe,cloud,n,direction,world);
 }
 // Clip the view ray against both boundaries of a finite spherical
 // cloud volume. This also handles looking out from inside a cloud.
@@ -137,9 +171,13 @@ float3 CloudVolume(float3 sky, float3 origin, float3 direction, float rayY, floa
     float3 farSky = sky;
     if (fadeToSheet>0)
     {
-        float2 cloud = CloudSheet(layer,front,weather.w,path.x/max(1,_ScreenParams.y));
-        float3 lit = lerp(night,sunlight*(.059+.84*saturate(solarAltitude)),illumination)*cloud.x;
-        farSky = lerp(sky,lit,cloud.y*.93);
+        // Evaluate the illuminated crown closer to the observer than the
+        // ground track. Clamp the displacement on long, nearly tangent rays.
+        float slant = saturate(-dot(normal,direction));
+        float3 crown = layer-(direction+normal*slant)*min(path.y*.24,3400);
+        float footprint = path.x/max(1,_ScreenParams.y)*rsqrt(max(.18,slant));
+        float2 cloud = CloudSheet(crown,front,weather.w,footprint,normal,sun);
+        farSky = CloudTops(sky,cloud,normal,direction,world);
     }
 
     // A grazing ray can reach the first cloud tens of kilometres out.
@@ -219,6 +257,9 @@ float3 CloudVolume(float3 sky, float3 origin, float3 direction, float rayY, floa
         // skylight while optically thin rims still scatter it.
         float skylight = (.26+.76*z)*(2.28-1.19*density-.68*smoothstep(.35,.62,body));
         source = lerp(night*skylight,source*(.29+.71*shade),illumination);
+        float fair = (1-smoothstep(.12,.76,_CloudLayer.z))*smoothstep(.05,.45,_LocalSun.x)*
+                     _LocalSun.z*(1-.86*_LocalSun.w)*(1-_Flight);
+        source = lerp(source,source*float3(1.85,1.75,1.65)+float3(.25,.268,.284),fair);
         source += min(1,_SheetFlash)*float3(.11,.16,.22)*(.55+billow.a);
         // Aerosols wash out far banks before the cloud layer meets the limb.
         float haze = 1-exp2(-max(0,distanceAlong-5200)*.000041);

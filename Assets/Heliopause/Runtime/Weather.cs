@@ -117,6 +117,7 @@ namespace Heliopause
             if (sea.gameObject.activeSelf != nearby) sea.gameObject.SetActive(nearby);
             if (nearby)
                 sea.Simulate(east, north, height, rotation, game.Local.Velocity, exhaust, Airflow, dt, observer);
+            else if (altitude < 6500) sea.Sample(east, north, Airflow);
             FlightScenery.Target(game.Route.Target,altitude>2400?game.Route.TargetRadius:0);
             FlightScenery.Departure(game.Route.Departure,game.Route.Active?game.Route.HomeRadius:0);
             var up = inverse * Vector3.up;
@@ -184,27 +185,34 @@ namespace Heliopause
             // sunlight can still reach the ship above the night-side horizon.
             float eclipse = Mathf.Lerp(1,star.Visibility,clearBeam);
             float skylight = sunset * Mathf.Lerp(.24f,1,eclipse);
+            float fair=clearBeam*star.Visibility*(1-space)*(1-.86f*beamCoverage)*
+                (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.12f,.76f,Airflow.Storm)));
             Color shade = Color.Lerp(new Color(.046f,.070f,.126f),Color.white,skylight);
             shade = Color.Lerp(shade,new Color(.92f,.49f,.32f),twilight*.82f);
             shade *= 1-.19f*Airflow.Coverage*overhead;
+            // Open sky on the plateau reflects warm light into the shade.
+            shade *= Color.Lerp(Color.white,new Color(1.42f,1.34f,1.14f),fair);
             FlightScenery.Illuminate(star,beamCoverage,shade);
             Color daylightFog = Color.Lerp(fog,new Color32(125,105,82,255),dust);
             Color haze = Color.Lerp(new Color32(19,27,45,255),daylightFog,skylight);
             haze = Color.Lerp(haze,new Color32(195,102,66,255),twilight*.71f);
+            haze=Color.Lerp(haze,Color.Lerp(new Color(.87f,.88f,.89f),new Color(1,.81f,.62f),dust),fair*.85f);
             RenderSettings.fogColor = haze;
             Color ambientDay = Color.Lerp(ambient,new Color32(143,120,95,255),dust);
             Color sky = Color.Lerp(new Color32(39,50,73,255),ambientDay,skylight);
+            sky=Color.Lerp(sky,new Color(.72f,.80f,.93f),fair*.85f);
             VesselLighting.Ambient(inverse*Vector3.up,
                 Color.Lerp(sky,new Color32(141,87,74,255),twilight*.63f),
-                Color.Lerp(new Color32(23,29,44,255),equator,skylight),
-                Color.Lerp(new Color32(11,13,20,255),ground,skylight),space);
+                Color.Lerp(new Color32(23,29,44,255),Color.Lerp(equator,new Color(.59f,.62f,.69f),fair),skylight),
+                Color.Lerp(new Color32(11,13,20,255),Color.Lerp(ground,new Color(.37f,.31f,.24f),fair),skylight),space);
             RenderSettings.reflectionIntensity = reflection*Mathf.Lerp(.16f,1,skylight);
             Color clearSun = Color.Lerp(Color.Lerp(sun,new Color32(255,211,154,255),dust),
                 new Color32(255,248,225,255),space);
+            clearSun=Color.Lerp(clearSun,new Color(1,.878f,.72f),fair*.9f);
             daylight.color = Color.Lerp(clearSun,new Color32(255,134,68,255),warmth);
             float sunlight = star.Irradiance*star.Visibility*(1-.68f*beamCoverage);
             float strength = Mathf.Lerp(.73f,1.66f,Mathf.Lerp(clearBeam,1,space));
-            daylight.intensity = Mathf.Min(10,strength*sunlight) + Airflow.Flash*3;
+            daylight.intensity = Mathf.Min(10,strength*sunlight*(1+1.19f*fair)) + Airflow.Flash*3;
             // Express the incoming light in ship space, including bank and pitch.
             var upAxis = Mathf.Abs(elevation)>.998f ? Vector3.forward : Vector3.up;
             daylight.transform.rotation = inverse*Quaternion.LookRotation(-star.Direction,upAxis);

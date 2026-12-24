@@ -9,7 +9,7 @@ namespace Heliopause
         const string Key="Heliopause.preferences";
         public float look=.26f, steering=1, volume=.86f, engine=.8f, ambience=.85f, cues=.85f;
         public float music=.65f;
-        public bool steer=true, inverted;
+        public bool steer=true, inverted, ctrlDescends;
 
         public static FlightSettings Read() => Parse(PlayerPrefs.GetString(Key,""));
 

@@ -119,6 +119,8 @@ namespace Heliopause
         public bool Burn(double deltaV,double pitch=0) =>
             TryBurn((math.normalizesafe(velocity,North)*Math.Cos(pitch)-Up*Math.Sin(pitch))*deltaV);
 
+        internal void Separate(Vector3 displacement) => position+=Inertial(displacement);
+
         public bool Thrust(Vector3 localDeltaV) => TryBurn(Inertial(localDeltaV));
         internal bool Impulse(Vector3 drive,Vector3 drag) => Thrust(drive+drag);
 

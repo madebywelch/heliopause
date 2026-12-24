@@ -63,9 +63,12 @@ Shader "Heliopause/Rain"
                 // Subpixel streaks alias to rows of dots. Reduce their contrast
                 // and let distance haze carry the far rain instead.
                 float2 width = fwidth(i.uv);
-                float coverage = 1-smoothstep(.56,1.34,max(width.x,width.y));
+                float coverage = 1-smoothstep(.72,1.6,max(width.x,width.y));
+                // The head catches more light than the blurred, thinning tail.
+                float head = .42+.58*smoothstep(.05,.81,i.uv.x);
+                float streak = smoothstep(.0,.24,f.x)*f.y*f.y*head;
                 float fade = 1-smoothstep(6,19,range);
-                return half4(.55,.71,.86,.23*f.x*f.y*coverage*fade*i.alpha);
+                return half4(.59,.70,.82,.27*streak*coverage*fade*i.alpha);
             }
             ENDHLSL
         }

@@ -43,6 +43,52 @@ Shader "Heliopause/Horizon"
             #include "TerrainNoise.hlsl"
             #include "Geology.hlsl"
             #include "CloudBanks.hlsl"
+            #include "../Shore/SeaOptics.hlsl"
+
+            // Work in the same tangent metres as the displaced patch. Derive
+            // position from the local ray to retain precision on the far side
+            // of the planet, where geocentric floats can be 25 cm apart.
+            float3 TangentSea(float3 view, float distanceToSea, float pixel, float depth,
+                              float3 minerals, float3 illumination, float shade, float3 position)
+            {
+                float3 up = cross(_SphereNorth.xyz,_SphereEast.xyz);
+                float3 v = float3(dot(view,_SphereEast.xyz),dot(view,up),dot(view,_SphereNorth.xyz));
+                float2 p = AirTangent(_WorldSpaceCameraPos).xz-v.xz*distanceToSea;
+                float3 exposure;
+                Tide(p,exposure);
+                // A tangent spectrum can be extrapolated only a few wavelengths.
+                // Beyond the grid its long, parallel trains refract through
+                // two oblique current fields anchored to the spherical ocean.
+                float offshore = smoothstep(95,355,distanceToSea);
+                float3 flow = RotateBand(position-PlanetVector(_WindDrift.xyz)*.038);
+                float4 packet = CloudNoise(flow/float3(720,1130,567),log2(max(1,pixel/12)));
+                float4 current = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+                    flow/float3(1139,729,1417)+.39*packet.arg,log2(max(1,pixel/14)));
+                float4 streak = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+                    RotateBand(flow)/float3(237,692,347)+.13*current.gar,log2(max(1,pixel/5)));
+                float2 bend = 107*(packet.ra-.5)+17*(current.ar-.5)+3.1*(streak.ra-.5);
+                // Blend wave energy, never sampling coordinates. Moving the
+                // observer changes the detail level without dragging a crest.
+                float3 wave = FilteredSwell(p+bend,pixel,depth,exposure.x);
+                float energy = smoothstep(.32,.69,.38*packet.g+.37*current.g+.25*streak.r);
+                float2 patchSlope = .25*(current.ra-.5)+.34*(streak.ar-.5);
+                float unresolved = smoothstep(.76,5.9,pixel);
+                float variance = lerp(.52,.89,unresolved);
+                wave = lerp(wave,float3(.8*(energy-.46),patchSlope),variance);
+                wave *= .53+.81*energy;
+                [branch] if (offshore<1)
+                    wave = lerp(FilteredSwell(p,pixel,depth,exposure.x),wave,offshore);
+                SeaSkin skin = WaterFacet(p,wave,pixel,0);
+                float broad = smoothstep(360,2900,distanceToSea);
+                float3 ambient = lerp(GroundLight(),illumination,broad);
+                float3 sky = WaterSky(skin,reflect(-v,skin.n),ambient);
+                float3 sun = float3(dot(_SunObserver.xyz,_SphereEast.xyz),dot(_SunObserver.xyz,up),
+                                    dot(_SunObserver.xyz,_SphereNorth.xyz));
+                float3 light = SolarTint(sun.y,Aerosol(_WorldVariant))*_LocalSun.y*_LocalSun.z
+                             *(1-.68*lerp(_LocalSun.w,shade,broad))*lerp(.73,1.66,smoothstep(-.03,.36,sun.y));
+                float surf = (1-smoothstep(.02,1.45,depth+wave.x))*(.33+.25*skin.cells);
+                return WaterRadiance(skin,v,sun,light,ambient,minerals,sky,depth+wave.x,surf);
+            }
 
             TEXTURE2D(_ShelfRelief); SAMPLER(sampler_ShelfRelief);
             float _ShelfWidth;
@@ -83,41 +129,23 @@ Shader "Heliopause/Horizon"
                 water = lerp(water,lerp(float3(.004,.055,.050),float3(.024,.199,.147),shallow),world);
                 float3 minerals = world == _WorldVariant ? _SeaMinerals.rgb : _FarSeaMinerals.rgb;
                 float shelfTone = Field(RotateBand(basinPoint)*.00061+.33*strata);
+                shelfTone = lerp(shelfTone,.5,smoothstep(350,1400,footprint));
                 water *= (.75+.31*detail+.31*shelfTone)*minerals;
-                // Currents are anchored to ocean basins. Shallow plumes remain
-                // visible after the individual capillary waves disappear.
+                // Once individual crests are unresolved only broad variations
+                // in surface roughness and sediment colour remain visible.
                 float plume = Field(basinPoint*.0026+.69*shelfTone);
+                plume = lerp(plume,.5,smoothstep(65,345,footprint));
                 float silt = saturate(.44+plume-.47*shelfTone);
                 water += shallow*nearSea*silt*lerp(float3(.004,.022,.027),float3(.016,.047,.024),world);
-                // Resolve the shallower bands of the open sea from above. Broad
-                // wind rows persist after individual wave trains become subpixel.
-                if (distanceToSea < 4200)
-                {
-                    float3 wavePoint = p-PlanetVector(_WindDrift.xyz)*.093;
-                    float streak = Field(RotateBand(wavePoint)*.053+detail);
-                    float ripple = Field(RotateBand(basinPoint)*.203+streak);
-                    float3 drift = RotateBand(wavePoint);
-                    float4 chop = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
-                        drift/124+.021*float3(ripple,streak,ridge),smoothstep(500,2600,distanceToSea)*2.5);
-                    float crest = .5+.5*sin(dot(wavePoint,float3(.72,.013,.197))+4.8*streak+2.2*ridge);
-                    float crossSea = .5+.5*sin(dot(drift,float3(.24,.115,.94))+5.7*ripple+3.3*chop.g);
-                    float breaker = .28*streak+.30*ripple+.19*crest+.13*crossSea+.10*chop.a;
-                    float whitecap = smoothstep(.697,.91,breaker)*(.22+.78*chop.r);
-                    float glimmer = smoothstep(.22,.88,.34*ripple+.26*ridge+.19*streak+.21*chop.a);
-                    float3 froth = float3(.102,.141,.18)*whitecap+float3(.024,.049,.066)*glimmer;
-                    float shore = (1-smoothstep(.13,2.9,-ground))*smoothstep(.12,1.4,-ground);
-                    froth = froth*(.41+streak)+shore*(.12+.69*breaker)*float3(.27,.35,.37);
-                    water += froth*(1-smoothstep(1100,4200,distanceToSea));
-                }
                 float3 axis = SolarDirection(world);
                 float elevation = dot(normal,axis);
                 float illumination = Insolation(normal,world);
                 float3 tint = SolarTint(elevation,Aerosol(world));
-                float3 glint = reflect(-view,normal);
-                float specular = saturate(dot(glint,axis));
-                float sparkle = .27*pow(specular,62)+.60*pow(specular,715);
-                water += tint*sparkle*(.28+.37*lerp(detail,ridge,nearSea)+.30*plume)*
-                    smoothstep(-.008,.061,elevation);
+                float alignment = saturate(dot(reflect(-view,normal),axis));
+                float width = .021+.037*shelfTone+.017*plume;
+                float glint = width/(width+1-alignment);
+                water += tint*glint*glint*(.009/width)*smoothstep(.008,.13,elevation)
+                      * saturate(illumination);
                 float skyReflection = pow(1-incidence,4)*nearSea;
                 water = lerp(water,_MarineFog.rgb,.49*skyReflection);
                 float outcrop = .52 + .35*detail + .29*abs(ridge-.5)*nearSea;
@@ -134,25 +162,38 @@ Shader "Heliopause/Horizon"
                 rock *= .94 + relief * (.32+.56*nearSea) - hills;
                 rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,abs(normal.x)+relief*.11)*(1-world));
                 float shoreWidth = lerp(.28,1.6,smoothstep(.9,12,footprint));
-                float3 color = lerp(water,rock,smoothstep(-shoreWidth,shoreWidth,ground));
-                color += float3(.028,.052,.071)*surf*ridge*nearSea;
+                float land = smoothstep(-shoreWidth,shoreWidth,ground);
+                float3 color = lerp(water,rock,land);
+                color += float3(.014,.026,.034)*surf*(.32+.44*plume)*nearSea;
                 float extinction = distanceToSea * _MarineFog.w;
                 float marineHaze = 1-exp(-min(36,extinction*extinction));
                 // Trace the light towards the base of the cloud layer. Shadows
                 // move across islands rather than staying under the observer.
                 float shade = 0;
-                if (footprint<690 && elevation>.016)
+                if (footprint<2600 && elevation>.016)
                 {
                     float localBase = lerp(_CloudLayer.x,_CloudLayer.y,.26);
-                    float layer = lerp(localBase,1540,smoothstep(2400,12000,distanceToSea));
-                    float3 projected = p+(axis-elevation*normal)*(layer/max(.14,elevation));
-                    shade = CloudCoverage(projected,world)*(1-smoothstep(145,690,footprint));
+                    float layer = lerp(localBase,2030,smoothstep(2400,12000,distanceToSea));
+                    float3 projected = p+(axis-elevation*normal)*(layer/max(.085,elevation));
+                    float4 weather = WeatherDomain(world);
+                    float3 column = projected+weather.xyz;
+                    float4 front = Front(column,weather.w,Circulation(normal,column,world),footprint);
+                    shade = lerp(BankCover(column,front.w),front.w,smoothstep(75,660,footprint))
+                            *(1-smoothstep(580,2600,footprint));
                 }
                 float direct = smoothstep(-.02,.13,elevation)*saturate(.32+1.20*elevation);
                 float3 bounce = SkyIllumination(elevation)*(.36+.21*saturate(elevation));
                 float3 incident = bounce+tint*direct*illumination*(.70-.55*shade);
                 incident += float3(.013,.018,.032);
                 color *= lerp(GroundLight(),incident,smoothstep(260,1350,distanceToSea));
+                // Weather keeps the spectrum available to 6.5 km. The
+                // independent slant cutoff also covers grazing surface views.
+                float weight = (1-smoothstep(2700,6400,height))*(1-smoothstep(4900,15700,distanceToSea));
+                float3 ray = view*distanceToSea;
+                float pixel = max(length(ddx(ray)),length(ddy(ray)));
+                weight *= (1-smoothstep(5,16,pixel))*(1-land);
+                [branch] if (weight>0 && _Swell[0].w>0 && world==_WorldVariant)
+                    color = lerp(color,TangentSea(view,distanceToSea,pixel,-ground,minerals,incident,shade,p),weight);
                 return lerp(color,_MarineFog.rgb,marineHaze);
             }
 
@@ -210,6 +251,33 @@ Shader "Heliopause/Horizon"
                 return lerp(float3(.15,.42,.82),float3(.94,.48,.17),Aerosol(world));
             }
 
+            // A grazing column through an exponential atmosphere. At the
+            // tangent the two sides meet at unit optical weight. Above it
+            // molecules persist beyond the much thinner warm aerosol layer.
+            float3 OrbitalAir(float3 behind, float3 ray, float3 normal, float cosine,
+                              float altitude, float world)
+            {
+                float dust = Aerosol(world);
+                float3 axis = SolarDirection(world);
+                float sunY = dot(normal,axis);
+                float power = saturate(Insolation(normal,world));
+                float sunward = saturate(dot(ray,axis));
+                float forward = .045/(.045+1-sunward);
+                float air = exp2(-altitude/lerp(5500,4350,dust));
+                float slant = rsqrt(1+175*cosine*cosine);
+                float low = exp2(-altitude/1720)*slant;
+                float high = saturate(altitude/40000);
+                float day = smoothstep(-.14,.12,sunY+.09*high);
+                float dusk = exp2(-abs(sunY+.038+.09*high)*21);
+                float3 blue = lerp(float3(.056,.238,.72),float3(.57,.223,.092),dust);
+                float3 pearl = lerp(float3(.59,.86,.99),float3(.98,.69,.43),dust);
+                float3 scatter = lerp(blue,pearl,low)*day*(.65+.27*slant);
+                scatter += float3(1,.315,.084)*dusk*(.34+.51*low);
+                scatter += SolarTint(sunY,dust)*day*(forward*forward)*(.17+.85*low);
+                scatter *= .09+.91*power;
+                return lerp(behind,scatter+float3(.001,.002,.005),air*slant);
+            }
+
             // Intersect the actual sphere at the same tangent bearing as the
             // navigation reticle. Its angular radius is sin(radius)/unit distance.
             float4 Planet(float3 ray, float4 disc, float world)
@@ -235,29 +303,29 @@ Shader "Heliopause/Horizon"
                 ocean *= .83+.39*relief+.41*smoothstep(-31,2,ground);
                 float3 terrain = RegionalPalette(q,TerrainPalette(mass,ground,relief,world),ground)*(.52+.42*relief);
                 float3 globe = lerp(ocean,terrain*ShelfTint(p,world),smoothstep(-2,2,ground));
-                globe = OrbitClouds(globe,n,p,world,footprint);
                 float light = dot(n,SolarDirection(world));
                 float direct = smoothstep(-.03,.083,light)*max(light,0)*Insolation(n,world);
                 float3 lit = globe*(.017+1.35*direct*SolarTint(light,Aerosol(world)));
-                float glow = .042+.958*smoothstep(-.26,.23,light);
-                float3 sunset = float3(1,.26,.055)*exp2(-abs(light+.015)*20);
-                lit += (Limb(world)*glow+sunset*.66)*(.046+.51*pow(saturate(1-z),3));
+                float3 direction = PlanetVector(ray);
+                lit = OrbitClouds(lit,n,p,direction,world,footprint);
                 float mask = 1-smoothstep(1-edge,1+edge,radial);
-                return float4(lit*mask + Limb(world)*.32*glow*exp2(-abs(radial-1)*81),mask);
+                float altitude = max(0,radial-1)*Radius;
+                float3 atmosphere = OrbitalAir(lit*mask,direction,n,z,altitude,world);
+                return float4(atmosphere,max(mask,exp2(-altitude/4700)));
             }
 
-            float3 Atmosphere(float3 direction, float horizon, float world, float solarY)
+            float3 Atmosphere(float3 direction, float horizon, float world, float solarY, float vacuum)
             {
                 float dust = Aerosol(world);
                 float3 upper = lerp(float3(.023,.087,.23),float3(.156,.142,.104),dust);
                 upper *= SkyIllumination(solarY);
-                if (_Flight>0) upper = lerp(upper,Stars(direction),_Flight);
+                if (vacuum>0) upper = lerp(upper,Stars(direction),vacuum);
                 float3 haze = lerp(float3(.34,.49,.71),float3(.51,.34,.22),dust);
-                haze = lerp(haze,Limb(world)*.78,_Flight)*SkyIllumination(solarY);
+                haze = lerp(haze,Limb(world)*.78,vacuum)*SkyIllumination(solarY);
                 float cosine = saturate(dot(direction,_SunObserver.xyz));
                 float aureole = pow(cosine,40)*smoothstep(-.178,.05,solarY);
-                return lerp(upper,haze,exp2(-horizon*lerp(4,58,_Flight))) +
-                    SolarTint(solarY,dust)*aureole*(1-_Flight)*.48;
+                return lerp(upper,haze,exp2(-horizon*lerp(4,58,vacuum))*(1-vacuum)) +
+                    SolarTint(solarY,dust)*aureole*(1-vacuum)*.48;
             }
 
             half4 Frag(Varyings input) : SV_Target
@@ -329,14 +397,17 @@ Shader "Heliopause/Horizon"
                 float3 eyeNormal = normalize(origin+float3(0,Radius,0));
                 float3 axis = SolarDirection(world);
                 float solarY = dot(eyeNormal,axis);
+                float orbital = smoothstep(10500,39000,height);
+                float vacuum = max(_Flight,orbital);
+                float3 surfaceNormal = eyeNormal;
                 float3 color;
                 if (d>0)
                 {
                     float3 p = origin+direction*d;
-                    float3 normal = (p+float3(0,Radius,0))/Radius;
-                    color = SurfaceColor(p,normal,-direction,d,height,world);
+                    surfaceNormal = (p+float3(0,Radius,0))/Radius;
+                    color = SurfaceColor(p,surfaceNormal,-direction,d,height,world);
                 }
-                else color = Atmosphere(direction,max(0,horizon),world,solarY);
+                else color = Atmosphere(direction,max(0,horizon),world,solarY,vacuum);
 
                 float clear = smoothstep(360,2120,height);
                 float marineWeight = (1-clear)*smoothstep(-.028,0,horizon);
@@ -358,27 +429,35 @@ Shader "Heliopause/Horizon"
                 // At the tangent point the two weights sum to one. A second
                 // independent lerp would expose the hard edge of the planet
                 // through the mist halfway up to the cloud base.
-                float rimWeight = clear*exp2(-abs(horizon)*lerp(10,30,_Flight));
+                float rimWeight = clear*exp2(-abs(horizon)*(lerp(10,30,vacuum)+310*orbital));
                 color = color*(1-marineWeight-rimWeight)+marine*marineWeight+haze*rimWeight;
                 if (d<=0)
                 {
                     float openSky = smoothstep(.02,.39,rayY)*(1-.70*_LocalSun.w);
                     float dark = smoothstep(.061,.31,-solarY);
                     float obscured = smoothstep(.09,.24,solarY)*(1-_LocalSun.z);
-                    color *= 1-(1-_Flight)*.77*obscured;
-                    color += Stars(direction)*openSky*dark*(1-_Flight)*.62;
+                    color *= 1-(1-vacuum)*.77*obscured;
+                    color += Stars(direction)*openSky*dark*(1-vacuum)*.62;
                     float3 sky = color;
-                    color += Starlight(direction,1-_Flight,Aerosol(world));
-                    float visibility = lerp(openSky*(.31+.41*max(dark,obscured)),1,_Flight);
+                    color += Starlight(direction,1-vacuum,Aerosol(world));
+                    float visibility = lerp(openSky*(.31+.41*max(dark,obscured)),1,vacuum);
                     float3 foreground = companion.rgb + color*(1-companion.a);
-                    float occultation = (1-_Flight)*companion.a;
+                    float occultation = (1-vacuum)*companion.a;
                     color = lerp(lerp(color,sky,occultation),foreground,visibility);
                 }
                 float3 background = color;
                 color = CloudVolume(color,origin,direction,rayY,height,d,world,input.pos.xy);
                 float above = smoothstep(_CloudLayer.y+120,_CloudLayer.y+3300,height);
-                color = lerp(color,background,above*(1-smoothstep(.002,.061,-horizon)));
-                color += rim*.84*exp2(-abs(horizon)*189)*_Flight;
+                float layerEdge = lerp(.061,.010,orbital);
+                color = lerp(color,background,above*(1-smoothstep(0,layerEdge,-horizon)));
+                if (orbital>0 && rayY<0)
+                {
+                    float altitude = d>0 ? 0 : max(0,(Radius+height)*length(cross(eyeNormal,direction))-Radius);
+                    float incidence = d>0 ? saturate(-dot(surfaceNormal,direction)) : 0;
+                    float3 local = d>0 ? surfaceNormal : tangentNormal;
+                    float3 scattered = OrbitalAir(color,direction,local,incidence,altitude,world);
+                    color = lerp(color,scattered,orbital);
+                }
                 float depth = d>0 ? d : 1600;
                 float extinction = depth*_MarineFog.w;
                 float fog = (1-exp(-min(36,extinction*extinction)))*smoothstep(0,.13,-horizon);

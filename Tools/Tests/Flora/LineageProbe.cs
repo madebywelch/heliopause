@@ -214,8 +214,9 @@ namespace Heliopause
             Shader.SetGlobalVector("_FloraUp",Vector3.up);
             Shader.SetGlobalVector("_FloraEast",Vector3.right);
             Shader.SetGlobalVector("_FloraNorth",Vector3.forward);
-            Shader.SetGlobalVectorArray("_JetMouth",new Vector4[8]);
-            Shader.SetGlobalVectorArray("_JetDirection",new Vector4[8]);
+            var calm=new Vector4[EngineWash.OutletCount];
+            Shader.SetGlobalVectorArray(EngineWash.JetMouth,calm);
+            Shader.SetGlobalVectorArray(EngineWash.JetDirection,calm);
 
             Shader.SetGlobalVector("_GroundLight",Vector4.one);
             camera.aspect=1;
@@ -271,6 +272,12 @@ namespace Heliopause
             go.AddComponent<MeshRenderer>().sharedMaterial=bed;
         }
 
+        static void SetAtmosphere(float seconds,float density,float rain)
+        {
+            Shader.SetGlobalVector("_AirMass",new Vector4(Squall.Aerosol(0),Squall.Aerosol(1),seconds,density));
+            Shader.SetGlobalFloat("_RainAmount",rain);
+        }
+
         static void Study(int w,int s,bool treesOnly)
         {
             OceanWorld.World=w;
@@ -288,8 +295,10 @@ namespace Heliopause
             RenderSettings.skybox.SetFloat("_AtmosphereThickness",dry?1.12f:.84f);
             RenderSettings.skybox.SetColor("_SkyTint",dry?new Color(.6f,.47f,.32f):new Color(.32f,.48f,.52f));
             RenderSettings.skybox.SetFloat("_Exposure",.91f);
-            Shader.SetGlobalFloat("_RainAmount",dry?0:.57f);
-            Shader.SetGlobalVector("_FloraDrift",new Vector4(0,0,.44f,dry?0:.53f));
+            // Still portraits use the settled canopy moisture at this rainfall.
+            float rain=dry?0:.53f;
+            SetAtmosphere(0,Squall.DensityAt(0),rain);
+            Shader.SetGlobalVector("_FloraDrift",new Vector4(0,0,Mathf.Sqrt(rain),rain));
             Shader.SetGlobalVector("_TrunkWind",new Vector4(2.4f,0,.29f,2.5f));
             Shader.SetGlobalVector("_BoughWind",new Vector4(2.4f,0,.29f,2.5f));
             Shader.SetGlobalVector("_FloraWind",new Vector4(2.4f,0,.29f,2.5f));

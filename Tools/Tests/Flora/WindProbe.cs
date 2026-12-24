@@ -57,9 +57,12 @@ namespace Heliopause
             var trunk=Shader.GetGlobalVector("_TrunkWind");
             var fork=Shader.GetGlobalVector("_BoughWind");
             var leaf=Shader.GetGlobalVector("_FloraWind");
+            var moisture=Shader.GetGlobalVector("_FloraDrift");
+            Check(moisture.z>=0 && moisture.z<=1 && moisture.w==air.Rain,"canopy wetness outside rain range");
             Check(trunk.x>fork.x && fork.x>leaf.x && leaf.x> -18 && leaf.x<10,"reversal inertia");
             response.Apply(air,Quaternion.identity);
             Check(trunk.Equals(Shader.GetGlobalVector("_TrunkWind")),"advanced on pause");
+            Check(moisture.Equals(Shader.GetGlobalVector("_FloraDrift")),"canopy advanced on pause");
             var turn=Quaternion.Euler(25,137,56);
             response.Apply(air,turn);
             Check((turn*(Vector3)trunk-(Vector3)Shader.GetGlobalVector("_TrunkWind")).sqrMagnitude<1e-8,"ship frame consistency");
@@ -71,6 +74,7 @@ namespace Heliopause
             OceanWorld.World=1-OceanWorld.World;
             Set(.016f,-2);
             Check(Shader.GetGlobalVector("_TrunkWind").x==-2,"other world retained wind");
+            Check(Shader.GetGlobalVector("_FloraDrift").z==air.Rain,"other world retained moisture");
             Debug.Log($"REVERSAL after 120ms trunk={trunk.x:F3} fork={fork.x:F3} blade={leaf.x:F3}");
         }
         // Use the flight rain material and emitter settings from Shipyard and Weather.
@@ -162,7 +166,7 @@ namespace Heliopause
                 min=Mathf.Min(min,air.SurfaceWind.magnitude);
                 max=Mathf.Max(max,air.SurfaceWind.magnitude);
                 motion.Apply(air,Quaternion.identity);
-                Shader.SetGlobalFloat("_RainAmount",air.Rain);
+                SetAtmosphere(air.Seconds,air.Density,air.Rain);
                 if(rain)RainStep(rain,air,centre,frame==0);
                 var trace=Trace(current);
                 var leaf=new Vector3(trace[4].r,trace[4].g,trace[4].b);
@@ -259,7 +263,7 @@ namespace Heliopause
                 {
                     air.Tick(frame==0?0:1f/fps,0,zero);
                     if(mode==0)prior.Apply(air,Quaternion.identity);else motion.Apply(air,Quaternion.identity);
-                    Shader.SetGlobalFloat("_RainAmount",air.Rain);
+                    SetAtmosphere(air.Seconds,air.Density,air.Rain);
                     var tip=Trace(mode==0?before:current)[5];
                     var location=new Vector3(tip.r,tip.g,tip.b);
                     if(frame>0)travel[mode]+=Vector3.Distance(last[mode],location);

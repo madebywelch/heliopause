@@ -25,14 +25,16 @@ namespace Heliopause
 
         public float Deployment { get; private set; } = 1;
         public bool Stowed => Deployment == 0;
-        public bool Requested => Grounded && !manualStow;
+        public bool Overturned => Grounded && (game.Rotation*Vector3.up).y < -.70f;
+        public bool Requested => Grounded && (Overturned || !manualStow);
         public bool Fallback { get; private set; }
         public bool CanOpen => Deployment==1 && Requested && !pathBlocked;
-        public bool Ready => CanOpen;
+        public bool Ready => CanOpen && !Overturned;
         public float Incline => pitch;
         public Vector3 RampTip { get; private set; }
         bool Grounded => !game.Hovering && !game.InOrbit && !game.WaterSite;
         public string HatchHint => !Grounded ? "Land before deploying ramp" :
+            Overturned ? CanOpen ? "Hatch clear above the lintel" : "Clearing the hatch" :
             game.DoorOpen ? "Seal hatch before moving ramp" : pathBlocked ? "Ramp path obstructed" :
             Occupied && Ready ? "Stand clear of ramp" :
             !Requested ? Stowed ? "E   Deploy ramp" : "Retracting ramp" :
@@ -87,7 +89,7 @@ namespace Heliopause
 
         public bool Toggle()
         {
-            if(!Grounded || game.Lost || game.DoorOpen || game.Outside || pathBlocked ||
+            if(!Grounded || Overturned || game.Lost || game.DoorOpen || game.Outside || pathBlocked ||
                 !manualStow && Occupied) return false;
             manualStow=!manualStow;
             return true;
@@ -181,7 +183,15 @@ namespace Heliopause
             {
                 lastPosition=position;
                 lastRotation=game.Rotation;
-                FitToGround();
+                if(Overturned)
+                {
+                    // The folded deck covers the door. Park it beyond the
+                    // sill toward the keel, clear of the opening and terrain.
+                    pitch=-68;
+                    extension=0;
+                    Fallback=pathBlocked=false;
+                }
+                else FitToGround();
                 // Terrain colliders can still be streaming at touchdown.
                 retry=Time.time+.5f;
             }
@@ -201,8 +211,8 @@ namespace Heliopause
             float Phase(float start,float span) => Mathf.SmoothStep(0,1,(Deployment-start)/span);
             var tilt=Quaternion.AngleAxis(Mathf.Lerp(90,pitch,Phase(0,.84f)),Vector3.forward);
             float reach=extension*Phase(.27f,.61f);
-            float fold=90*(1-Phase(.48f,.27f));
-            float rise=.314f*Phase(.75f,.25f);
+            float fold=Overturned ? 90 : 90*(1-Phase(.48f,.27f));
+            float rise=Overturned ? 0 : .314f*Phase(.75f,.25f);
             var slide=Vector3.right*reach;
             var root=tilt*bind;
             ramp.SetPositionAndRotation(Hinge,root);

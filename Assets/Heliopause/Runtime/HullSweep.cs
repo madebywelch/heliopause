@@ -69,9 +69,27 @@ namespace Heliopause
         );
         public static System.ReadOnlySpan<Bounds> Fairings => fairings;
 
+        // A sharp crest can sit wholly between the landing stations. Sweep
+        // the underside at its actual depths, leaving the stair opening clear.
+        static readonly Bounds[] underside={
+            Section(-1.43f,1.43f,-.49f,-.45f,-5.40f,3.94f),
+            Section(-1.98f,1.98f,-.26f,-.22f,-6.31f,4.37f),
+            Section(-3.21f,-1.97f,-.10f,-.06f,-2.44f,1.84f),
+            Section(1.97f,3.21f,-.10f,-.06f,-2.44f,1.84f),
+            Section(1.97f,2.31f,-.18f,-.14f,-3.94f,-2.7f),
+            // The lift bells hang lower than the outer drive shoulders.
+            // A single box here props up a ship with a sheared aft strut.
+            Section(-2.81f,-1.97f,-.24f,-.20f,-6.17f,-5.19f),
+            Section(1.97f,2.81f,-.24f,-.20f,-6.17f,-5.19f),
+            Section(-3.40f,-1.97f,-.12f,-.08f,-5.94f,-4.76f),
+            Section(1.97f,3.40f,-.12f,-.08f,-5.94f,-4.76f)
+        };
+
         readonly LandingSupport support=new();
         int sampledMask=-1;
         bool fitted;
+        Vector3 crestNormal;
+        MeshCollider lastIsland;
         float timberLevel=float.NegativeInfinity;
         Vector3 timberPoint;
         Quaternion sampledPose;
@@ -118,6 +136,40 @@ namespace Heliopause
             return OceanWorld.TryLand(east,north,out float deck,out normal) ? deck : float.NegativeInfinity;
         }
 
+        void FindCrest(double east,double north,float elevation)
+        {
+            // Translate the trial footprint into the still-live collider frame.
+            // Use the terrain datum, independent of how far the ship descended.
+            const float lift=16;
+            var inverse=Quaternion.Inverse(terrainPose);
+            var start=inverse*new Vector3((float)(east-terrainEast),elevation+lift-terrainHeight,(float)(north-terrainNorth));
+            var down=inverse*Vector3.down;
+            var turn=inverse*sampledPose;
+            float nearest=float.PositiveInfinity;
+            foreach(var strip in underside)
+            {
+                int count;
+                while((count=Physics.BoxCastNonAlloc(start+turn*strip.center,strip.extents,down,hits,turn,lift+2,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==hits.Length)
+                    System.Array.Resize(ref hits,2*count);
+                for(int i=0;i<count;i++)
+                {
+                    var hit=hits[i];
+                    if(hit.distance<=0 || hit.distance>=nearest || hit.collider is not MeshCollider mesh) continue;
+                    // Rocks and timber already have their own impulse response.
+                    if(mesh!=terrain && mesh!=lastIsland)
+                    {
+                        if(mesh.name!="Ocean island") continue;
+                        lastIsland=mesh;
+                    }
+                    nearest=hit.distance;
+                    support.crestPoint=Quaternion.Inverse(turn)*(hit.point-start-down*hit.distance);
+                    support.crestLevel=lift-hit.distance+(sampledPose*support.crestPoint).y;
+                    crestNormal=terrainPose*hit.normal;
+                }
+            }
+        }
+
         void Sample(Expedition game,Quaternion pose,float elevation,bool shoes)
         {
             var flight=game.Local;
@@ -147,6 +199,8 @@ namespace Heliopause
             for(int i=0;i<LandingSupport.Stations.Length;i++)
                 support.grade[i]=Level(LandingSupport.Stations[i]);
             if(!float.IsFinite(support.grade[0])) support.grade[0]=0;
+            support.crestLevel=float.NegativeInfinity;
+            if(vertical.y>.74f) FindCrest(east,north,elevation);
         }
 
         public void FitLandingPlane(Expedition game,Quaternion prior,MeshCollider shelf,
@@ -194,6 +248,12 @@ namespace Heliopause
             if(!fitted) return floor;
 
             var up=Quaternion.Inverse(pose)*Vector3.up;
+            if(float.IsFinite(support.crestLevel) && floor==elevation+support.CrestFloor(up))
+            {
+                localPoint=support.crestPoint;
+                contactNormal=crestNormal;
+                return floor;
+            }
             localPoint=support.Contact(up,sampledMask,floor-elevation,out section,out var bearing);
             if(float.IsFinite(timberLevel) && Mathf.Abs(timberLevel-Vector3.Dot(up,timberPoint)-floor)<.001f)
             {
@@ -423,11 +483,12 @@ namespace Heliopause
                 }
             }
 
-            // Spend at most one extra sweep on a glancing impact. Project
-            // only the unused translation onto the surface and retest every
-            // section from contact, so a second obstacle can block the slide.
+            // Each broken trunk disables its collider. Sweep again from the
+            // fracture to catch the next tree or a rock behind it. A rigid
+            // impact can spend one additional sweep sliding along the face.
             float impact=0;
-            for(int pass=0;pass<2;pass++)
+            bool sliding=false;
+            while(true)
             {
                 foreach(var b in hull) Check(b.center,b.size,0);
                 Check(observation.center,observation.size,0,true);
@@ -448,13 +509,10 @@ namespace Heliopause
                     }
                 }
                 offset+=translation*limit;
-                if(part<0)
-                {
-                    if(pass==0) return 0;
-                    break;
-                }
+                if(part<0) break;
 
                 var pose=Quaternion.Slerp(startPose,turn,limit);
+                float stemMass=0;
                 bool timber=obstacle.TryGetComponent<FloraTrunk>(out var trunk);
                 if(timber)
                 {
@@ -465,9 +523,10 @@ namespace Heliopause
                         // The contact pose is single precision, the flight altitude is double.
                         timberLevel=game.Local.Position.y+(prior*point).y+.0001f;
                     }
-                    else trunk.Strike(normal,closing);
+                    else if(trunk.Strike(normal,closing) && !obstacle.enabled)
+                        stemMass=trunk.MassRatio;
                 }
-                if(angle>.001f) game.StopTurn(prior*pose);
+                if(angle>.001f && stemMass==0) game.StopTurn(prior*pose);
                 float hardness=timber ? .37f : obstacle.name=="Fractured basalt" ? 1.16f :
                     obstacle.name=="Tide pools" ? .74f : 1;
                 var toHull=Quaternion.Inverse(pose);
@@ -475,17 +534,36 @@ namespace Heliopause
                 if(glazing && closing>2 && game.damage.ProjectPane(localPoint,toHull*normal,out var panePoint) &&
                     (panePoint-localPoint).sqrMagnitude<.11f*.11f)
                     localPoint=panePoint;
-                float force=game.Local.Hit(game,localPoint,prior*normal,part,hardness,ref velocity,dt,closing);
+                var before=velocity;
+                float force=game.Local.Hit(game,localPoint,prior*normal,part,hardness,ref velocity,dt,
+                    closing,stemMass,prior*pose);
                 impact=Mathf.Max(impact,force);
 
-                if(pass==1 || limit>=1) break;
-                translation-=normal*Mathf.Min(0,Vector3.Dot(translation,normal));
+                if(limit>=1) break;
+                if(stemMass>0)
+                {
+                    // Apply the instantaneous velocity change only to the
+                    // remaining time. The original flight arc continues.
+                    translation+=inverse*(velocity-before)*dt;
+                    angle*=1-limit;
+                    steps=Mathf.Max(1,Mathf.CeilToInt(angle/1.25f));
+                    halfStep=angle*Mathf.Deg2Rad/(2*steps);
+                    swing=2*Mathf.Sin(halfStep*.5f);
+                    sag=1-Mathf.Cos(halfStep);
+                }
+                else
+                {
+                    if(sliding) break;
+                    sliding=true;
+                    translation-=normal*Mathf.Min(0,Vector3.Dot(translation,normal));
+                    turn=pose;
+                    steps=1;
+                    angle=swing=sag=0;
+                }
                 translation*=1-limit;
-                if(translation.sqrMagnitude<1e-8f) break;
+                if(angle<.001f && translation.sqrMagnitude<1e-8f) break;
                 dt*=1-limit;
-                startPose=turn=pose;
-                steps=1;
-                angle=swing=sag=0;
+                startPose=pose;
                 limit=1;
                 part=-1;
             }

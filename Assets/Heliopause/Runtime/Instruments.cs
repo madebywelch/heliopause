@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 namespace Heliopause
 {
     [RequireComponent(typeof(Expedition))]
-    public sealed class Instruments : MonoBehaviour
+    public sealed partial class Instruments : MonoBehaviour
     {
         Expedition game;
         GUIStyle face;
@@ -12,13 +12,19 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
+        public const string BuildNumber="0001";
+        const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
         public double SampleTime { get; private set; }
         int sampleFrame;
         string fpsLabel;
 
-        void Awake() => game = GetComponent<Expedition>();
+        void Awake()
+        {
+            game=GetComponent<Expedition>();
+            Debug.Log("Heliopause "+BuildLabel);
+        }
 
         void OnEnable() => sampleFrame = -1;
         void OnApplicationFocus(bool focused)
@@ -28,7 +34,13 @@ namespace Heliopause
 
         void Update()
         {
-            if(Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ShowFps=!ShowFps;
+            if(game.Seat!=lastStation || game.Throttle!=lastThrottle)
+            {
+                lastStation=game.Seat;
+                lastThrottle=game.Throttle;
+                revealDriveUntil=Time.unscaledTime+4;
+            }
+            if(!game.AtTitle && Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ShowFps=!ShowFps;
 
             // IMGUI can repaint repeatedly in one frame. Count player frames
             // against wall time, even during a pause or fixed-time capture.
@@ -142,6 +154,9 @@ namespace Heliopause
 
         string FlightHint()
         {
+            if(game.AtTitle) return "Use Space to rise and C to descend. Throttle sets engine power. Press H to brake and hover.";
+            if(game.steps.Overturned) return game.Outside?"Face the open hatch and press Space to climb back inside.":
+                "Overturned. Use the hatch to escape or take the helm to recover the ship.";
             if(game.Outside) return game.Air<25 ? "Suit oxygen is low. Return to the hatch now." :
                 "Aim at the hatch and press E to board. Hold Shift to run or Ctrl to crouch.";
             if(game.Route.Active && HullDamage.SolarHeat(game.Sun.Flux)>0)
@@ -176,7 +191,9 @@ namespace Heliopause
                 return "Coasting in stable orbit. Press T for 30× time or I to restart the engines.";
             if(!game.InOrbit && game.Sun.Direction.y<0 && !game.DoorOpen && !game.Hovering)
                 return "Hold Option at the helm to switch the porch and cabin lights. Navigation shows the bearing to daylight.";
-            if(!game.EngineOn) return "Press I to start the engines. Shift increases throttle and Ctrl reduces it.";
+            if(!game.EngineOn) return game.Settings.ctrlDescends ?
+                "Press I to start the engines. Shift increases throttle and Z reduces it." :
+                "Press I to start the engines. Shift increases throttle and Ctrl reduces it.";
             if(game.InOrbit)
             {
                 if(!game.Path.OrbitSafe && game.VerticalSpeed<0)
@@ -192,7 +209,7 @@ namespace Heliopause
             }
             if(game.Hovering)
             {
-                if(game.GearDown) return "Watch ground clearance. Press L to retract the gear when clear. H brakes and holds position.";
+                if(game.GearDown) return "Hold C to descend under power. H brakes and holds position. Keep throttle at 20% or higher for lift.";
                 if(game.Sun.Direction.y<0)
                     return "Follow TO DAY on navigation for daylight. Hold Option to adjust cabin and porch lights at the helm.";
                 return "Release Space and press R to level. Hold Shift to reach 100% for fast forward flight. H brakes and holds.";
@@ -210,9 +227,10 @@ namespace Heliopause
             Fill(0,0,1040,2,line);
             Fill(0,0,128,2,water);
             Text(40,21,"H E L I O P A U S E",22,frost);
+            Text(277,26,BuildLabel,15,muted,144);
             string status=game.Route.Active?"In warp":game.InOrbit?game.Path.OrbitSafe?"In orbit":"In space":
                 game.Afloat?"Afloat":game.Hovering?"In flight":"Landed";
-            Text(777,26,status+"     /     Paused",15,water,218,true);
+            Text(777,26,game.AtTitle?"Preflight":status+"     /     Paused",15,water,218,true);
             Text(40,63,FlightHint(),16,muted,940);
             Fill(40,110,958,1,line);
             Fill(589,135,1,448,line);
@@ -223,6 +241,9 @@ namespace Heliopause
             {
                 float y=163+i*24.8f;
                 var b=Bindings[i];
+                if(s.ctrlDescends && b.keys=="I    /    Shift    Ctrl") b=("I    /    Shift    Z",b.action);
+                if(s.ctrlDescends && b.keys=="Space    /    C") b=("Space    /    Ctrl or C",b.action);
+                if(game.AtTitle && b.keys=="Esc    /    Tab") b=(b.keys,"Back to title");
                 Text(40,y,b.keys,15,water);
                 Text(223,y,b.keys==SteeringKeys && !s.steer?"Look around    /    Steer":b.action,15,frost);
             }
@@ -230,28 +251,25 @@ namespace Heliopause
             Slider("Steering response",ref s.steering,.35f,1.8f,210,$"{s.steering:0.00}×");
             Switch("Steer with mouse",ref s.steer,259);
             Switch("Invert flight pitch",ref s.inverted,293);
-            Fill(636,336,362,1,line);
-            Slider("Master volume",ref s.volume,0,1,345,$"{s.volume*100:0}%");
-            Slider("Music",ref s.music,0,1,393,$"{s.music*100:0}%");
-            Slider("Engines",ref s.engine,0,1,441,$"{s.engine*100:0}%");
-            Slider("Weather",ref s.ambience,0,1,489,$"{s.ambience*100:0}%");
-            Slider("Switch feedback",ref s.cues,0,1,537,$"{s.cues*100:0}%");
+            Switch("Ctrl descends, Z reduces throttle",ref s.ctrlDescends,327);
+            Slider("Master volume",ref s.volume,0,1,364,$"{s.volume*100:0}%");
+            Slider("Music",ref s.music,0,1,410,$"{s.music*100:0}%");
+            Slider("Engines",ref s.engine,0,1,456,$"{s.engine*100:0}%");
+            Slider("Weather",ref s.ambience,0,1,502,$"{s.ambience*100:0}%");
+            Slider("Switches and warnings",ref s.cues,0,1,548,$"{s.cues*100:0}%");
             AudioListener.volume=s.volume;
             Fill(40,602,958,1,line);
-            if(Button(new Rect(40,622,160,44),"Resume",true)) game.SetPaused(false);
+            if(Button(new Rect(40,622,160,44),game.AtTitle?"Back":"Resume",true))
+            {
+                if(game.AtTitle) game.TitleSettings=false;
+                else game.SetPaused(false);
+                confirmQuit=false;
+            }
             if(Button(new Rect(216,622,154,44),"Reset settings")) game.Settings=new FlightSettings();
-            if(confirmQuit) Text(440,629,"This flight will be lost.",15,amber,312,true);
+            if(confirmQuit && !game.AtTitle) Text(440,629,"This flight will be lost.",15,amber,312,true);
             if(Button(new Rect(807,622,191,44),confirmQuit?"End flight and quit":"Quit",false,confirmQuit))
             {
-                if(confirmQuit)
-                {
-                    game.Settings.Save();
-                    #if UNITY_EDITOR
-                    UnityEditor.EditorApplication.isPlaying=false;
-                    #else
-                    Application.Quit();
-                    #endif
-                }
+                if(confirmQuit || game.AtTitle) Quit();
                 confirmQuit=true;
             }
             if(confirmQuit && Button(new Rect(708,622,84,44),"Cancel")) confirmQuit=false;
@@ -314,11 +332,24 @@ namespace Heliopause
             if(scale<=0) return;
             float w=Screen.width/scale, h=Screen.height/scale;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
-            DrawHud(w,h,scale);
-            if(ShowFps && fpsLabel!=null && Event.current.type==EventType.Repaint)
+            if(game.AtTitle)
             {
-                Fill(w-114,4,96,24,panel);
-                Text(w-114,2.5f,fpsLabel,13,frost,96,true);
+                if(game.TitleSettings) PauseMenu(w,h);
+                else Title(w,h);
+            }
+            else DrawHud(w,h,scale);
+
+            if(Event.current.type!=EventType.Repaint || game.TitleSettings) return;
+            if(!game.AtTitle && (game.Paused || !ShowFps)) return;
+            // The release identifier is legible even before the first FPS sample.
+            bool rate=!game.AtTitle && fpsLabel!=null;
+            float left=w-(rate?208:114);
+            Fill(left,6,w-left-18,26,panel);
+            Text(left,5,BuildLabel,14,frost,96,true);
+            if(rate)
+            {
+                Fill(left+96,12,1,14,muted);
+                Text(left+97,5,fpsLabel,14,frost,93,true);
             }
         }
 
@@ -339,13 +370,9 @@ namespace Heliopause
             if (game.Recovery>0) Fill(0,0,w,h,new Color(0,0,0,game.Recovery));
             bool helm=game.Seat==Expedition.Station.Helm;
             bool panels=helm && !game.Exterior && game.systems.IsOn("Instruments");
-            if (game.OnSuit && !panels)
-            {
-                var c=game.Air<25?amber:frost;
-                Fill(24,28,140,34,panel);
-                Text(37,30,$"Suit O2   {Avionics.TimeLeft(game.SuitSeconds)}",15,c);
-                Fill(37,56,1.14f*game.Air,2,c);
-            }
+            LifeDisplay(h);
+            if(helm) DriveDisplay(w,h);
+            FlightAlert(w);
             if (game.Exterior) return;
             if (helm) NavMarker(scale);
             if (helm && game.pointer.Free) game.pointer.Draw(scale);

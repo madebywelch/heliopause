@@ -13,20 +13,9 @@ Shader "Heliopause/Breakers"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "ShoreReflection.hlsl"
-        #include "ShipVolume.hlsl"
+        #include "HullWater.hlsl"
         #include "SeaState.hlsl"
         float4 _SeaGrid; // inverse width, metres per cell, UV step, deck height above sea datum
-
-        // The pressure shell excludes water from the cabin. Chines and
-        // nacelles also push water aside but leave their exterior gaps open.
-        float WaterContact(float3 p, float hull)
-        {
-            float3 mirrored = float3(abs(p.x),p.yz);
-            float3 aft = abs(mirrored-float3(2.54,1.20,-5.94))-float3(.82,.98,1.25);
-            float3 bow = abs(mirrored-float3(2.44,.49,.63))-float3(.70,.43,2.85);
-            bow.x += .20*max(0,p.z);
-            return min(hull,min(length(max(aft,0))-.39,length(max(bow,0))-.22));
-        }
         ENDHLSL
 
         Pass
@@ -40,6 +29,7 @@ Shader "Heliopause/Breakers"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../Shaders/AerialPerspective.hlsl"
+            #include "SeaOptics.hlsl"
             float _HorizonBand;
             float4 _FlightPosition, _SeaMinerals, _GroundObserver;
             TEXTURE2D(_SeaWake); SAMPLER(sampler_SeaWake);
@@ -106,9 +96,8 @@ Shader "Heliopause/Breakers"
                 float fade = smoothstep(.48*range,range,dist);
                 clip(.5-abs(_HorizonBand-step(.48*range,dist)));
                 clip(.99999-fade);
-                float shell = HullDistance(i.pos);
-                clip(shell);
-                float contactDistance = WaterContact(i.pos,shell);
+                float contactDistance = WaterHullDistance(i.pos);
+                clip(contactDistance);
                 float3 bed = SeaBed(i.seaUV);
                 float3 exposure;
                 float mean = Tide(i.seaUV,exposure).x;
@@ -121,44 +110,21 @@ Shader "Heliopause/Breakers"
                 float4 wake = SAMPLE_TEXTURE2D(_SeaWake,sampler_SeaWake,i.seaUV*_SeaGrid.x+.5);
                 float jets = saturate(-wake.w*2.3);
                 float churn = saturate(.24*abs(wake.y)+wake.z);
-                float wind = WindStrength();
-                // Periodic 3D cells deform with the wind. Frequencies are integral
-                // over the 4 km floating origin wrap, including the rotated bands.
-                float2 p = i.seaUV + _WaveOffset.zw;
-                float2 q = p - _WindDrift.xz*.065;
-                float3 uv = float3(q*.046,_Time.y*.037);
-                float4 ribbons = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,uv);
-                float2 eddy = (ribbons.ra-.5)*(.08+.18*churn);
-                float2 crossSea = float2(3*q.x+4*q.y,4*q.x-3*q.y)*.043;
-                float4 chop = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,
-                    float3(crossSea+eddy,_Time.y*.09));
-                float4 ripple = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,
-                    float3((p-_WindDrift.xz*.029)*.83+chop.ra*.18,_Time.y*.17));
-                float2 fine = (ribbons.ar-.5)*.22 + (chop.ra-.5)*.36 + (ripple.ar-.5)*.26;
-                float2 slope = i.gradient+fine*(.57+.80*wind+churn);
-                float3 n = normalize(float3(-slope.x,1,-slope.y));
+                float pixel = max(length(ddx(i.seaUV)),length(ddy(i.seaUV)));
+                float3 wave = float3(elevation,i.gradient);
+                // Close to the hull preserve the simulation, including its wake.
+                // Farther out replace the coarse grid's interpolated slopes.
+                float analytic = smoothstep(31,96,dist)*smoothstep(.4,3,column);
+                [branch] if (analytic>0)
+                    wave = lerp(wave,FilteredSwell(i.seaUV,pixel,column,exposure.x),analytic);
+                SeaSkin skin = WaterFacet(i.seaUV,wave,pixel,churn);
                 float3 v = TransformWorldToObjectDir(GetWorldSpaceNormalizeViewDir(i.pos));
-                float3 r = reflect(-v,n);
+                float3 r = reflect(-v,skin.n);
                 float3 sun = TransformWorldToObjectDir(_MainLightPosition.xyz);
                 float4 shadowCoord = TransformWorldToShadowCoord(i.pos,false);
                 Light beam = GetMainLight(shadowCoord,i.pos,half4(1,1,1,1),true,false);
-                float light = saturate(dot(n,sun))*beam.shadowAttenuation;
                 float3 illumination = GroundLight()*(.64+.36*beam.shadowAttenuation);
-                float fresnel = .023+.977*pow(1-saturate(dot(n,v)),5);
-                float3 sky = lerp(illumination*float3(.021,.051,.082),StormReflection(r,.28+.28*wind),smoothstep(-.18,.25,r.y));
-                float3 deep = lerp(float3(.005,.023,.036),float3(.004,.058,.042),_WorldVariant);
-                float3 scatter = lerp(float3(.023,.126,.154),float3(.026,.176,.117),_WorldVariant);
-                float rise = smoothstep(.05,1.85,i.crest*(1+.62*_WorldVariant)+.46*length(i.gradient));
-                float rim = pow(saturate(dot(-v,sun)),3);
-                float shallows = (1-smoothstep(.1,8,depth))*(1-smoothstep(130,260,dist));
-                float3 transmission = deep*(.66+.8*light)+scatter*(rise*(.21+.72*rim+.22*light)+.62*shallows);
-                // A thin column transmits more of the bed. Extinction
-                // removes the warm end first over a longer path.
-                float path = max(0,depth)*(1 + rcp(max(.33,abs(v.y))));
-                float3 bedLight = lerp(float3(.052,.074,.085),float3(.39,.23,.11),_WorldVariant);
-                float3 bottom = bedLight*(.63+.38*light)*(.26+.82*chop.g+.47*ribbons.g);
-                float3 attenuation = exp2(-path*float3(.84,.51,.35));
-                transmission = lerp(transmission,bottom,attenuation*shallows);
+                float3 sky = WaterSky(skin,r,illumination);
                 float3 minerals = _SeaMinerals.w > 0 ? _SeaMinerals.rgb : float3(1,1,1);
                 // Rough reflection of the nearest hull station. Its footprint
                 // changes with the actual view and the local facet normal.
@@ -166,46 +132,27 @@ Shader "Heliopause/Breakers"
                 float3 station = float3(0,1.2,clamp(i.pos.z,-5.7,4.8));
                 float along = clamp(dot(station-i.pos,reflected),0,15);
                 float3 hit = i.pos+reflected*along;
-                float shade = (1-smoothstep(-.1,.84,WaterContact(hit,HullDistance(hit))))*smoothstep(0,.91,along);
+                float shade = (1-smoothstep(-.1,.84,WaterHullDistance(hit)))*smoothstep(0,.91,along);
                 sky = lerp(sky,float3(.007,.012,.019),shade);
-                float3 water = lerp(transmission*minerals*illumination,sky,fresnel);
-                float sparkle = pow(saturate(dot(r,sun)),lerp(370,88,wind));
-                water += _MainLightColor.rgb*sparkle*light*(.35+fresnel);
+                // Incoming crests break on the shoal. Turbulence adds new air
+                // where the hull and thrusters actually displaced water.
+                float bank = saturate(length(bed.yz));
+                float breaker = smoothstep(.055,.33,elevation/max(.26,column)+.18*length(i.gradient));
+                float runup = (.18+.39*bank)+breaker*(.42+.85*bank);
+                float surf = (1-smoothstep(.015,runup,abs(depth)))*(.28+.35*breaker+.27*skin.cells);
+                surf = max(surf,breaker*(1-smoothstep(.3,3.5,depth))*(.42+.42*bank));
+                float contact = (1-smoothstep(.028,.84,contactDistance))*(.21+.49*churn);
+                float foam = max(max(wake.z*(1-.77*jets),contact),surf);
+                float3 incident = _MainLightColor.rgb*beam.shadowAttenuation;
+                float3 water = WaterRadiance(skin,v,sun,incident,illumination,minerals,sky,depth,foam);
                 float occlusion = (1-smoothstep(.03,2.3,contactDistance))*smoothstep(-4,0,i.pos.y);
                 water *= 1-.57*occlusion;
-                water += jets*float3(.017,.055,.18)*(.48+ripple.g);
-
-                // The foam lace follows crests and persists in the wake. Its
-                // high frequency break-up is independent of the geometric mesh.
-                float steep = length(i.gradient);
-                float contact = (1-smoothstep(.04,1.15,contactDistance))*(.48+.52*churn);
-                float collapse = smoothstep(.60,1.14,rise*.55 + steep*.88 + ribbons.g*.33);
-                // A steep bank breaks a wave farther offshore. The incoming
-                // face raises a tongue of foam on the shallows.
-                float bank = saturate(length(bed.yz));
-                float breaker = smoothstep(-.095,.24,elevation/max(.26,column)+.25*steep);
-                float runup = (.3+.97*bank)*(.29+.62*chop.g)+breaker*(.47+1.45*bank);
-                float surf = (1-smoothstep(.02,runup,abs(depth)))*(.28+.57*chop.g+.29*breaker);
-                float bore = smoothstep(.29,.88,breaker)*(.49+.47*wind+.34*bank);
-                float cells = .54*chop.g+.62*ribbons.g+.23*ripple.r;
-                surf = shallows*max(surf,bore*smoothstep(.31,.92,cells));
-                // A fresh jet pushes bubbles outwards. Old trails lose air.
-                float foam = max(max(wake.z*(1-.77*jets),contact),surf) + collapse*(.29+.51*wind);
-                float4 bubbles = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,
-                    float3(crossSea*3+chop.rg*.15+eddy,_Time.y*.24));
-                float flecks = .54*(chop.g-.52) + .48*(ripple.a-.5) + .32*(bubbles.r-.5);
-                float lace = .34*chop.b + .38*ripple.b + .28*bubbles.b;
-                float veil = smoothstep(.09,.65,foam*(1+flecks)-1.12*lace);
-                float sheen = 1-smoothstep(.01,.21,bubbles.b);
-                float3 white = float3(.44,.56,.65)*(.30+.41*light+.19*ripple.g+.37*sheen);
-                white *= illumination+1.28*_SheetFlash;
-                float spume = saturate(.34*collapse+.49*surf)*(1-smoothstep(.07,.27,lace));
-                water = lerp(water,white,saturate(veil*.85+spume*.58));
-                float3 submerged = illumination*float3(.006,.052,.081)*(.37+.85*saturate(-dot(n,v))+.4*chop.g);
+                water += jets*float3(.017,.055,.18)*(.48+skin.cells);
+                float3 submerged = illumination*float3(.006,.052,.081)*
+                    (.37+.85*saturate(-dot(skin.n,v))+.4*skin.cells);
                 water = lerp(submerged,water,smoothstep(-.07,.04,v.y));
                 float extinction = dist*_MarineFog.w;
                 float haze = 1-exp(-min(36,extinction*extinction));
-                haze *= 1-.89*smoothstep(32,278,_FlightPosition.y);
                 return half4(ExteriorAir(lerp(water,_MarineFog.rgb,haze),i.pos,dist,haze),1-fade);
             }
             ENDHLSL
@@ -250,7 +197,7 @@ Shader "Heliopause/Breakers"
                 float3 ship = mul(_SeaToShip,float4(tangent.x,surface.x,tangent.y,1)).xyz;
                 float across;
                 float jet = WakePressure(ship,across);
-                float shell = WaterContact(ship,HullDistance(ship));
+                float shell = WaterHullDistance(ship);
                 float immersion = 1-smoothstep(-.15,1.05,shell);
                 float impact = saturate((length(_SeaVelocity.xz)*.52+abs(_SeaVelocity.y))/9);
                 float displacement = immersion*(.13+.48*impact)-.78*jet;

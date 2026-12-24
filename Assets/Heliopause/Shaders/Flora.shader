@@ -11,7 +11,7 @@ Shader "Heliopause/Flora"
         #include "MarineSky.hlsl"
         float4 _TrunkWind, _BoughWind, _FloraDrift;
         float4 _FloraWind, _FloraUp, _FloraEast, _FloraNorth;
-        float4 _JetMouth[8], _JetDirection[8];
+        float4 _JetMouth8[8], _JetDirection8[8];
         float _RainAmount;
 
         struct Bud
@@ -48,6 +48,144 @@ Shader "Heliopause/Flora"
                 float3(eased+.5,.5)/cells,0).ra - .5;
         }
 
+        float4 _FloraContact, _FloraWalker, _FloraRamp, _FloraHinge;
+        float4 _FloraPrints[8], _FloraSupports[8], _FloraRampAxis;
+
+        // The ship stays at the render origin. This section follows the
+        // pressure hull, low side strakes, nozzles and aft shoulders in metres.
+        void HullSection(float3 p,out float3 center,out float3 extent)
+        {
+            float x = abs(p.x), z = p.z;
+            float stern = saturate((-4.17-z)*6);
+            float chine = saturate(min((z+2.63)*7,(4.39-z)*3));
+            float nose = max(z-4,0);
+            float beam = max(2.29-.15*nose-.49*max(z-5.76,0),
+                max(stern*(3.85-.50*saturate(z+5.62)),chine*(3.44-.162*max(0,z+1))));
+            float keel = -.54+.225*saturate((x-2.1)*7)-.135*saturate(min(z-2.3,3.8-z)*3)
+                +.203*nose+.42*max(0,-z-6.59);
+            float roof = 3.15+.16*stern-min(1.97,.9*nose);
+            roof = lerp(roof,1,saturate((x-2.25)*6)*chine);
+            center = float3(0,(roof+keel)*.5,-.575);
+            extent = float3(beam,(roof-keel)*.5,7.775);
+        }
+
+        float3 DeckFrame(float3 p)
+        {
+            float2 axis = _FloraRampAxis.xy;
+            return float3(dot(p.xy,axis),dot(p.xy,float2(-axis.y,axis.x)),p.z);
+        }
+
+        void RampSection(out float3 center,out float3 extent)
+        {
+            float run = _FloraRampAxis.z;
+            center = float3(run*.5-.02,(_FloraHinge.w-.12)*.5,0);
+            extent = float3(run*.5+.06,center.y+.12,_FloraRampAxis.w);
+        }
+
+        float BoxClearance(float3 p,float3 extent)
+        {
+            float3 d=abs(p)-extent;
+            return max(d.x,max(d.y,d.z));
+        }
+
+        // Even a triangle whose vertices lie outside can cross the floor.
+        // Test the interpolated, fully displaced position in every pass.
+        void ClearVessel(float3 p)
+        {
+            [branch] if(_FloraContact.x>0 && dot(p,p)<100)
+            {
+                float3 center,extent;
+                HullSection(p,center,extent);
+                clip(BoxClearance(p-center,extent));
+                if(_FloraRamp.w>0 && abs(p.z-_FloraHinge.z)<.66)
+                {
+                    RampSection(center,extent);
+                    clip(BoxClearance(DeckFrame(p-_FloraHinge.xyz)-center,extent));
+                }
+                if(p.y<0 && abs(p.x)<2.2)
+                {
+                    [unroll] for(int j=0;j<8;j+=2)
+                        if(_FloraSupports[j].w>0)
+                            clip(BoxClearance(p-_FloraSupports[j].xyz,_FloraSupports[j+1].xyz));
+                }
+            }
+        }
+
+        // Choose the supporting face from the root so one blade cannot split
+        // between two faces as its tip crosses the middle of a tread.
+        float3 ClearBox(float3 p, float3 root, float3 halfSize)
+        {
+            float3 room = halfSize-abs(p);
+            float reach = smoothstep(-.16,.025,min(room.x,min(room.y,room.z)));
+            float3 outside = abs(root)-halfSize;
+            float3 face = outside.y>=max(outside.x,outside.z) ? float3(0,1,0) :
+                outside.x>=outside.z ? float3(1,0,0) : float3(0,0,1);
+            float3 normal = face*(2*step(0,root)-1);
+            return normal*(max(0,dot(halfSize,face)+.045-dot(p,normal))*reach);
+        }
+
+        float3 PartFoliage(float3 p, float3 root, float3 up, float soft)
+        {
+            float crush = 0;
+            if(dot(p,p)<110)
+            {
+                float3 center,extent;
+                HullSection(p,center,extent);
+                float3 push = ClearBox(p-center,root-center,extent);
+                if(_FloraRamp.w>0 && abs(p.z-_FloraHinge.z)<.85)
+                {
+                    RampSection(center,extent);
+                    float3 offset = ClearBox(DeckFrame(p+push-_FloraHinge.xyz)-center,
+                        DeckFrame(root-_FloraHinge.xyz)-center,extent);
+                    float2 axis = _FloraRampAxis.xy;
+                    push += float3(axis*offset.x+float2(-axis.y,axis.x)*offset.y,offset.z);
+                }
+                if(p.y<.1 && abs(p.x)<2.3)
+                {
+                    [unroll] for(int j=0;j<8;j+=2)
+                    {
+                        float4 leg = _FloraSupports[j];
+                        if(leg.w>0)
+                            push += ClearBox(p+push-leg.xyz,root-leg.xyz,_FloraSupports[j+1].xyz);
+                    }
+                }
+                // Flatten the stem toward its root only under a bearing
+                // surface. A glancing strike still sweeps leaves sideways.
+                crush = smoothstep(.012,.18,-dot(push,up))*soft;
+                p += push*(1-crush);
+            }
+            float3 delta = p-_FloraWalker.xyz;
+            if(_FloraWalker.w>0 && dot(delta,delta)<6.25)
+            {
+                float radius = _FloraContact.z+.094;
+                float3 radial = float3(delta.x,0,delta.z);
+                float d = length(radial);
+                float contact = smoothstep(-.065,.065,delta.y)*(1-smoothstep(_FloraWalker.w-.04,_FloraWalker.w+.13,delta.y));
+                crush = max(crush,(1-smoothstep(.11,radius+.09,d))*contact*soft);
+                float push = max(0,radius+.09-d)*contact*(1-crush);
+                float3 away = d>.001 ? radial/d : float3(1,0,0);
+                p += away*push;
+            }
+            // Heel strikes persist after the moving capsule has passed. The
+            // strongest pressure wins so repeated steps never add.
+            if(soft>0 && _FloraContact.y>0 && dot(root-_FloraWalker.xyz,root-_FloraWalker.xyz)<144)
+            {
+                [loop] for(int i=0;i<(int)_FloraContact.y;i++)
+                {
+                    float3 offset = lerp(root,p,.32)-_FloraPrints[i].xyz;
+                    float h = dot(offset,up);
+                    float radius = length(offset-up*h);
+                    float stamp = (1-smoothstep(.10,.32,radius))*(1-smoothstep(.23,.45,abs(h)));
+                    crush = max(crush,stamp*_FloraPrints[i].w*soft);
+                }
+            }
+            float3 stem = p-root;
+            float lift = max(0,dot(stem,up)-.055);
+            // Release along the bent stem. Preserve a short mat above the soil.
+            float3 lay = stem-dot(stem,up)*up;
+            return p+(lay*rsqrt(.012+dot(lay,lay))*.54-up)*lift*crush;
+        }
+
         float3 Bend(Bud v, out float fade, out float hue, out float3 tilt)
         {
             float3 root = TransformObjectToWorld(float3(0,0,0));
@@ -70,12 +208,12 @@ Shader "Heliopause/Flora"
                 // Downwash becomes radial outflow where each plume meets land.
                 [unroll] for (int i=0;i<8;i++)
                 {
-                    float3 offset = p - _JetMouth[i].xyz;
-                    float3 axis = _JetDirection[i].xyz;
+                    float3 offset = p - _JetMouth8[i].xyz;
+                    float3 axis = _JetDirection8[i].xyz;
                     float along = dot(offset,axis);
                     float3 radial = offset - axis*along;
                     float width = .50 + max(0,along)*.42;
-                    float push = _JetMouth[i].w * smoothstep(0,.62,along) * (1-smoothstep(4,12,along));
+                    float push = _JetMouth8[i].w * smoothstep(0,.62,along) * (1-smoothstep(4,12,along));
                     push *= saturate(1-dot(radial,radial)/(width*width));
                     jet += push * (axis + 2*radial/width);
                 }
@@ -103,7 +241,19 @@ Shader "Heliopause/Flora"
             tilt = body*(2/max(.35,lift))+leaf*lerp(1.7,3.1,grass);
             float scale = length(TransformObjectToWorldDir(float3(0,1,0),false));
             fade = 1-smoothstep(.75,1,distance(root,_WorldSpaceCameraPos)/v.blade.w);
-            return p+bend*scale;
+            p += bend*scale;
+            // Standing timber follows its physical collider. Only the mobile
+            // crown, undergrowth and grass may fold around a passing body.
+            float mobile = lerp(smoothstep(0,.065,lift+v.blade.z),
+                saturate(3*v.joint.x+v.joint.y+12*v.blade.z),tree);
+            if(_FloraContact.x>0 && mobile>0)
+            {
+                float soft = saturate(v.joint.w-.74);
+                float3 change = (PartFoliage(p,root,up,soft)-p)*mobile;
+                p += change;
+                tilt += (change-up*dot(change,up))/max(.15,lift*scale);
+            }
+            return p;
         }
 
         float Vein(float2 uv)
@@ -154,21 +304,41 @@ Shader "Heliopause/Flora"
                 float3 normal : TEXCOORD1;
                 float3 uv : TEXCOORD2;
                 float3 local : TEXCOORD3;
+                float seed : TEXCOORD4;
                 half4 tint : COLOR;
             };
+
+            // Only the colour pass expands the four coincident tip vertices.
+            // The first part of each cycle is spent collecting a hanging bead.
+            void TipDrop(inout Plant o)
+            {
+                float load = _FloraDrift.z;
+                float distanceToEye = distance(_WorldSpaceCameraPos,o.p);
+                float phase = frac(_AirMass.z*.24 + o.seed + dot(o.local,float3(7.13,3.61,4.25)));
+                float age = max(0,phase-.947)/.24;
+                float radius = .0047*smoothstep(.08,.86,phase)*(1-smoothstep(.16,.22,age));
+                radius *= smoothstep(.06,.66,load)*(1-smoothstep(4,10,distanceToEye));
+                o.p += _FloraWind.xyz*(.19*age*age) - _FloraUp.xyz*(.74*radius+4.9*age*age);
+                o.uv.y += 3;
+                float2 corner = o.uv.xy*float2(1,1.18+age*1.28);
+                o.p += (UNITY_MATRIX_V[0].xyz*corner.x + UNITY_MATRIX_V[1].xyz*corner.y)*radius;
+                o.tint.a = -1;
+            }
 
             Plant Vert(Bud v)
             {
                 UNITY_SETUP_INSTANCE_ID(v);
-                Plant o;
+                Plant o = (Plant)0;
                 float hue;
                 float3 tilt;
                 o.p = Bend(v,o.uv.z,hue,tilt);
-                o.positionCS = TransformWorldToHClip(o.p);
                 o.normal = BentNormal(v.normal,tilt);
                 o.uv.xy = v.blade.xy;
                 o.local = v.pos;
+                o.seed = hue*23.87+v.joint.z*3.73;
                 o.tint = half4(SRGBToLinear(v.color.rgb) * (1+hue*half3(1.4,.5,-.4)),v.color.a);
+                if (v.blade.y < 0) TipDrop(o);
+                o.positionCS = TransformWorldToHClip(o.p);
                 return o;
             }
 
@@ -183,13 +353,65 @@ Shader "Heliopause/Flora"
                 return SafeNormalize(n - slope*rsqrt(1 + 3*dot(slope,slope)));
             }
 
+            // Recover the live blade metric from its deformed triangle.
+            // Gravity projected into this basis changes direction as a frond
+            // twists. The seed and catchment stay bound to the material UV.
+            float2 Runoff(Plant i,float wet,float2 u,float2 v,float3 dx,float3 dy)
+            {
+                float det = u.x*v.y-u.y*v.x;
+                float inv = sign(det)/max(1e-12,abs(det));
+                float3 across = (dx*v.y-dy*u.y)*inv;
+                float3 along = (dy*u.x-dx*v.x)*inv;
+                float3 face = cross(across,along);
+                float3 gravity = -_FloraUp.xyz;
+                float2 flow = float2(dot(gravity,cross(along,face)),dot(gravity,cross(face,across)))
+                            /max(1e-12,dot(face,face));
+                float slope = saturate(length(across*flow.x+along*flow.y));
+                float2 cells = float2(5,12);
+                float2 grid = i.uv.xy*cells+i.seed;
+                float3 random = frac(float3(floor(grid),i.seed)*float3(.1031,.1030,.0973));
+                random += dot(random,random.yzx+33.33);
+                random = frac((random.xxy+random.yzz)*random.zyx);
+                float age = frac(_AirMass.z*(.19+.25*random.z)+random.y);
+                float release = smoothstep(.13,.67,wet*slope+.15*_RainAmount);
+                float slide = smoothstep(.47,.96,age)*release;
+                float2 path = flow*cells;
+                path /= max(.001,max(abs(path.x),abs(path.y)));
+                float2 offset = frac(grid)-.5-.22*(random.xy-.5)-path*(slide*slide-.45*release)*.64;
+                float3 delta = across*(offset.x/cells.x)+along*(offset.y/cells.y);
+                float pixel = max(length(dx),length(dy));
+                float size = (.0013+.0035*random.x)*sqrt(wet*smoothstep(.01,.52,age));
+                size *= 1-smoothstep(.93,1,age);
+                float3 downhill = SafeNormalize(across*flow.x+along*flow.y);
+                float3 tail = delta-downhill*clamp(dot(delta,downhill),-.014*slide,0);
+                float radius = length(delta);
+                float aa = max(.00008,.49*pixel);
+                float edge = 1-smoothstep(size-aa,size+aa,radius);
+                float trail = (1-smoothstep(.0005,.0012+aa,length(tail)))*slide;
+                float fade = smoothstep(.0006,.002,size)*(1-smoothstep(.0015,.005,pixel));
+                float dome = sqrt(saturate(size*size-radius*radius));
+                return float2(.84*dome+.00023*trail,edge+.35*trail)*fade;
+            }
+
             half4 Frag(Plant i, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
             {
+                ClearVessel(i.p);
+                if (i.tint.a < 0)
+                {
+                    float r = dot(i.uv.xy,i.uv.xy);
+                    clip(1-r);
+                    float2 highlight = i.uv.xy-float2(-.24,.36);
+                    float gleam = exp2(-17*dot(highlight,highlight));
+                    return half4(GroundLight()*float3(.60,.75,.86)*(.12+.34*r*r+gleam),1);
+                }
                 Margin(i.positionCS.xy,i.uv,i.tint.a);
                 float3 n = SafeNormalize(i.normal) * IS_FRONT_VFACE(front,1,-1);
                 float3 v = GetWorldSpaceNormalizeViewDir(i.p);
                 float3 albedo = i.tint.rgb;
                 float leaf = i.tint.a;
+                float d = distance(_WorldSpaceCameraPos,i.p);
+                float wet = saturate(_FloraDrift.z);
+                float bead = 0;
                 float relief;
                 if (leaf > .5)
                 {
@@ -209,6 +431,14 @@ Shader "Heliopause/Flora"
                     albedo += (marrow+.42*rim)*(albedo+.051)*float3(.92,.99,.55);
                     albedo = lerp(albedo,float3(.29,.16,.05),.77*freckles);
                     relief = .00048*(marrow+cells.a*.73+spots.a*.21) + .0007*spine;
+                    float2 du = ddx(i.uv.xy), dv = ddy(i.uv.xy);
+                    float3 dx = ddx(i.p), dy = ddy(i.p);
+                    [branch] if (d<8 && wet>.02)
+                    {
+                        float2 drop = Runoff(i,wet,du,dv,dx,dy)*(1-smoothstep(3,8,d));
+                        relief += drop.x;
+                        bead = saturate(drop.y);
+                    }
                 }
                 else
                 {
@@ -224,11 +454,13 @@ Shader "Heliopause/Flora"
                     relief = .006*(ridges-.60*split+.54*scales.g+.21*rough.r);
                 }
                 n = Relief(i.p,n,relief);
-                albedo *= 1-.16*_RainAmount;
+                albedo *= 1-.16*wet-.21*bead;
                 float sky = .68+.32*dot(n,_FloraUp.xyz);
                 float3 color = albedo * GroundLight() * (.21+.40*sky) * float3(.76,.88,1);
-                float wet = saturate(_RainAmount);
                 float smoothness = lerp(.21,.47,leaf)+wet*lerp(.19,.115,leaf);
+                smoothness = lerp(smoothness,.91,bead);
+                float glint = saturate(dot(reflect(-v,n),_FloraUp.xyz));
+                color += GroundLight()*float3(.17,.25,.34)*bead*glint*glint;
                 DielectricSurface surface = Dielectric(n,v,smoothness,lerp(.039,.021,wet));
                 float2 screenUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screenUV,false);
@@ -246,7 +478,6 @@ Shader "Heliopause/Flora"
                         color += SurfaceLight(lamp,surface,n,v,albedo,leaf)*ao.directAmbientOcclusion;
                     LIGHT_LOOP_END
                 #endif
-                float d = distance(_WorldSpaceCameraPos,i.p);
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,d*.71,unity_FogColor.rgb);
                 float extinction = d*_MarineFog.w*.71;
                 return half4(ExteriorAir(lit,i.p,d,1-exp(-min(36,extinction*extinction))),1);
@@ -260,10 +491,12 @@ Shader "Heliopause/Flora"
             float4 positionCS : SV_POSITION;
             float4 uv : TEXCOORD0;
             float3 normal : TEXCOORD1;
+            float3 p : TEXCOORD2;
         };
 
         half4 DepthFrag(Depth i) : SV_Target
         {
+            ClearVessel(i.p);
             Margin(i.positionCS.xy,i.uv.xyz,i.uv.w);
             return i.positionCS.z;
         }
@@ -275,7 +508,8 @@ Shader "Heliopause/Flora"
             float hue;
             float3 tilt;
             o.uv = float4(v.blade.xy,0,v.color.a);
-            o.positionCS = TransformWorldToHClip(Bend(v,o.uv.z,hue,tilt));
+            o.p = Bend(v,o.uv.z,hue,tilt);
+            o.positionCS = TransformWorldToHClip(o.p);
             o.normal = BentNormal(v.normal,tilt);
             return o;
         }
@@ -303,6 +537,7 @@ Shader "Heliopause/Flora"
                 float3 tilt;
                 o.uv = float4(v.blade.xy,0,v.color.a);
                 float3 p = Bend(v,o.uv.z,hue,tilt);
+                o.p = p;
                 float3 n = BentNormal(v.normal,tilt);
                 o.normal = n;
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
@@ -347,6 +582,7 @@ Shader "Heliopause/Flora"
 
             half4 NormalFrag(Depth i, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
             {
+                ClearVessel(i.p);
                 Margin(i.positionCS.xy,i.uv.xyz,i.uv.w);
                 float3 n = SafeNormalize(i.normal) * IS_FRONT_VFACE(front,1,-1);
                 return half4(PackNormalWSToTexture(n),0);
