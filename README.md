@@ -33,7 +33,7 @@ Shelter inside a small survey ship while a squall crosses a basalt shelf. Watch 
 
 ## Power and survival
 
-The Habitat screen reports cabin temperature in °F, breathable pressure, oxygen, hull integrity, remaining energy and live load. The usable energy budget is 2,400 kWh. Full main thrust draws 4,800 kW before maneuvering and service loads. Each active light draws 2 W. There is no recharge or saved progress yet.
+The Habitat screen shows remaining charge, live load and time left at that load. The estimate uses simulation time and turns red below five minutes. Watch it change as you move the throttle, even while parked. The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Each active light draws 2 W. At zero charge the drives, lights, instruments and ventilation shut down. There is no recharge or saved progress yet.
 
 Powered lift requires 20% throttle. Sustained throttle above 55% on the ground can cause an unintended launch. Cutting power while airborne removes lift. The hatch stays locked over water and in flight. If a seal fails, protect the remaining oxygen and get to the hatch for repairs. Restoring a seal gives the ventilation pump time to rebuild pressure. Enter restarts after a lost hull or depleted oxygen.
 

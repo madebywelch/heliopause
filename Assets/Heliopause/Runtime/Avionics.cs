@@ -20,7 +20,7 @@ namespace Heliopause
         static readonly Color Red=new(1,.13f,.10f);
         readonly Vector3[] returns=new Vector3[96];
         int echoes;
-        const string Glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-+°:%/ >";
+        const string Glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ak.-+°:%/ >";
         static readonly Color Cyan=new(.23f,.88f,.93f);
         static readonly Color White=new(.81f,.93f,.98f);
         static readonly Color Muted=new(.29f,.47f,.55f);
@@ -424,14 +424,22 @@ namespace Heliopause
             float charge=game.PowerPercent;
             float draw=game.PowerDraw;
             Color fuel=charge<10 ? Red : charge<25 ? Gold : Cyan;
+            double hours=game.Power.HoursLeft;
+            if(double.IsFinite(hours))
+            {
+                var left=System.TimeSpan.FromHours(hours);
+                string estimate=hours>=48 ? $"{left.Days} D" : hours>=1
+                    ? $"{(int)hours}H {left.Minutes:00}M" : $"{left.Minutes}M {left.Seconds:00}S";
+                p.Text(-15,118,"TIME LEFT  "+estimate,14,hours<5.0/60 ? Red : White,true);
+            }
             p.Text(-224,69,"POWER",15,Muted);
             p.Text(-155,68,$"{charge:0.0}%",20,fuel);
             p.Bar(-73,75,125,9,Grid);
             p.Bar(-73,75,125*charge*.01f,9,fuel);
             p.Text(70,69,"LOAD",15,Muted);
-            p.Text(128,68,draw>=1000?$"{draw*.001f:0.00} MW":draw<10?$"{draw:0.000} KW":$"{draw:0.0} KW",18,White);
+            p.Text(128,68,draw>=1000?$"{draw*.001f:0.00} MW":draw<10?$"{draw:0.000} kW":$"{draw:0.0} kW",18,White);
             p.Text(-224,37,$"{game.systems.Fahrenheit:0} °F",20,White);
-            p.Text(-132,37,$"{damage.Pressure:0} KPA",20,damage.Pressure<80?Gold:White);
+            p.Text(-132,37,$"{damage.Pressure:0} kPa",20,damage.Pressure<80?Gold:White);
             p.Text(-6,37,$"O2  {game.Air:0}%",18,game.Air<25?Gold:White);
             p.Text(113,37,$"HULL  {damage.Integrity:0}%",17,damage.CanSeal?White:Gold);
             for(int i=0;i<Circuits.Length;i++)

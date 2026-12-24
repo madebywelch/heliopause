@@ -100,7 +100,7 @@ namespace Heliopause
             var cabin=e.systems;
             float baseline=cabin.LoadKW;
             cabin.Toggle("Reading");
-            Check(!e.weather.readingLight.enabled && cabin.LoadKW<baseline,"reading lamp cuts its electrical draw");
+            Check(!e.weather.readingLight.enabled && Mathf.Abs(baseline-cabin.LoadKW-.002f)<.00001f,"reading lamp cuts its 2 W draw");
             cabin.Toggle("Reading");
             var eye=new Vector3(-.16f,1.59f,-.96f);
             var direction=(new Vector3(-1.205f,1.16f,-1.17f)-eye).normalized;
@@ -132,6 +132,22 @@ namespace Heliopause
             yield return null;
             FlightChecks.ValidateHelm(e);
             Debug.Log("PASS controls");
+            var lens=e.eyes;
+            foreach(float aspect in new[]{4f/3,16f/10,16f/9,21f/9})
+            {
+                lens.aspect=aspect;
+                Station(e, Expedition.Station.Helm);
+                bool Visible(string face,float x,float y)
+                {
+                    var p=lens.WorldToViewportPoint(e.avionics.transform.Find(face).TransformPoint(x,y,0));
+                    return p.z>0 && p.x>0 && p.x<1 && p.y>0 && p.y<1;
+                }
+                Check(Visible("MFD 0",-.235f,.125f) && Visible("MFD 2",.235f,.125f)
+                    && Visible("Controls 0",-.192f,-.022f) && Visible("Controls 2",.192f,-.022f),
+                    $"outboard readouts and switches in view at aspect {aspect:F2}");
+            }
+            lens.ResetAspect();
+            Station(e, Expedition.Station.Helm);
             var mouse=InputSystem.AddDevice<Mouse>();
             Press(Key.LeftAlt);
             yield return null;
@@ -165,6 +181,15 @@ namespace Heliopause
             Check(!e.Hovering && !e.InOrbit,"cold engines block departure");
             yield return Tap(Key.I);
             Check(e.EngineOn,"ignition");
+            float parked=e.PowerPercent;
+            e.SetThrottle(.37f);
+            yield return new WaitForSeconds(1.2f);
+            Check(!e.Hovering && e.PowerPercent<parked && e.PowerDraw>780 && e.PowerDraw<800,
+                $"parked at 37% throttle draws {e.PowerDraw:F1} kW");
+            double remaining=e.Power.HoursLeft;
+            yield return Tap(Key.I);
+            Check(!e.EngineOn && e.PowerDraw<1 && e.Power.HoursLeft>remaining*500,"cutoff extends endurance on cabin loads");
+            yield return Tap(Key.I);
             e.SetThrottle(.83f);
             Check(Mathf.Abs(e.Throttle-.83f)<.01f,"continuous throttle");
             yield return Tap(Key.H);
@@ -295,6 +320,19 @@ namespace Heliopause
             Station(e, Expedition.Station.Window);
             yield return Tap(Key.S);
             Check(e.Seat==Expedition.Station.Walking,"movement releases seat on water");
+
+            // Leave the last fraction of a second to the real flight loop so
+            // the same frame that empties the pack must cut the systems out.
+            Station(e, Expedition.Station.Helm);
+            e.SetThrottle(.36f);
+            yield return new WaitForSeconds(.6f);
+            Check(e.EngineOn && e.Power.Live && e.systems.IsOn("Ventilation"),"powered before depletion");
+            e.Power.Tick(e.Power.HoursLeft*3600-.001,e.PowerDraw,false,0,0);
+            yield return new WaitForSeconds(.25f);
+            Check(!e.Power.Live && !e.EngineOn && e.Throttle==0 && e.PowerDraw==0 && !e.systems.IsOn("Ventilation")
+                && !e.weather.readingLight.enabled && e.Air<100,"depletion cuts engines, lights and ventilation");
+            yield return Tap(Key.I);
+            Check(!e.EngineOn && !e.Power.Live,"empty pack blocks restart");
 
             // Reset the actual scene so prior attitude, wind and repairs cannot bias impact.
             SceneManager.sceneLoaded += OnReload;

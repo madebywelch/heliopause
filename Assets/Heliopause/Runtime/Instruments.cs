@@ -96,7 +96,7 @@ namespace Heliopause
             else if (game.Seat==Expedition.Station.Walking && game.Prompt.Length>0 ||
                      game.Seat==Expedition.Station.Window && game.HasData && !game.Logged)
                 Strip(game.Prompt,h-57,w);
-            if (!game.Power.Live) Strip("Power depleted",30,w);
+            if (!game.Power.Live) Strip($"Power depleted    /    O2 {game.Air:0}%",30,w);
             else if (!game.damage.CanSeal && !helm)
                 Strip($"{game.damage.Fault}    /    O2 {game.Air:0}%    /    F at hatch",30,w);
             else if (!helm && game.Message.Length>0) Strip(game.Message,30,w);

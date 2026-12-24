@@ -16,12 +16,16 @@ namespace Heliopause
         public static void Validate()
         {
             var battery=new PowerSupply();
+            battery.Tick(1,float.NaN,true,1,0);
+            Check(double.IsPositiveInfinity(battery.HoursLeft) && battery.Percent==100,"Invalid load corrupted pack");
             battery.Tick(3600,.04f,false,0,0);
             Check(battery.Percent>99.99f && battery.Percent<100,"Light load was lost or excessive");
+            Check(Math.Abs(battery.HoursLeft-59999)<.01,"Light-load endurance is incorrect");
             battery.Tick(900,0,true,1,0);
             Check(Mathf.Abs(battery.Percent-50)<.01f,"Full thrust drain is incorrect");
+            Check(Math.Abs(battery.HoursLeft*3600-900)<.1,"Endurance did not follow engine load");
             battery.Tick(3600,0,true,1,0);
-            Check(!battery.Live && battery.Draw==0 && battery.Percent==0,"Empty supply kept delivering power");
+            Check(!battery.Live && battery.Draw==0 && battery.Percent==0 && battery.HoursLeft==0,"Empty supply kept delivering power");
             var path=new Orbit();
             double speed=path.Speed;
             Check(!path.Burn(-1000) && !path.Burn(1000) && !path.Burn(double.NaN),"Unsafe burn accepted");

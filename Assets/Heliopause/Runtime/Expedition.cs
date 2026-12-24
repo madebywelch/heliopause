@@ -52,6 +52,14 @@ namespace Heliopause
         public GameObject sample;
         public enum Station { Walking, Window, Helm }
         public Station Seat { get; private set; }
+        // Keep the two outboard displays within the pilot's view on 4:3
+        // through ultrawide screens without losing the lower switch rails.
+        float ViewAngle => Seat switch
+        {
+            Station.Helm => Mathf.Clamp(Camera.HorizontalToVerticalFieldOfView(104,eyes.aspect),71.5f,88),
+            Station.Window => 66,
+            _ => 64
+        };
         public float Air { get; private set; } = 100;
         public bool Paused { get; private set; }
         public bool Outside => transform.position.x > 1.78f || Mathf.Abs(transform.position.x)>1.9f ||
@@ -163,7 +171,7 @@ namespace Heliopause
             if (Mouse.current is Mouse mouse && (Seat!=Station.Helm || Exterior || !k.leftAltKey.isPressed && !pointer.Free))
             {
                 if (mouse.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
-                float normal = Seat==Station.Helm ? 62 : Seat==Station.Window ? 66 : 64;
+                float normal = ViewAngle;
                 eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,mouse.rightButton.isPressed?28:normal,1-Mathf.Exp(-16*dt));
                 var look = mouse.delta.ReadValue() * (.092f * eyes.fieldOfView/normal);
                 if(Exterior)
@@ -353,11 +361,11 @@ namespace Heliopause
             transform.SetPositionAndRotation(feet, Quaternion.Euler(0,yaw,0));
             eyes.transform.localPosition = new Vector3(0,walking ? Height : helm ? 1.32f : 1.21f,walking?.11f:0);
             eyes.transform.localRotation = Quaternion.Euler(pitch,0,0);
-            eyes.fieldOfView = walking ? 64 : helm ? 62 : 66;
+            Seat = next;
+            eyes.fieldOfView = ViewAngle;
             motor.enabled = walking;
             if (suit) suit.gameObject.SetActive(walking);
             vertical = 0;
-            Seat = next;
             until=0;
             Focus();
         }
