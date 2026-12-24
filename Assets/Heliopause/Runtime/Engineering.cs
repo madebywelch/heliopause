@@ -13,7 +13,7 @@ namespace Heliopause
         readonly Expedition game;
         readonly CharacterController motor;
         readonly Transform lever;
-        readonly Collider target;
+        readonly Collider target, cabinet;
         readonly Vector3 origin;
         readonly Quaternion bind;
         readonly EntryHeat heat;
@@ -34,6 +34,7 @@ namespace Heliopause
             var ship=game.weather.transform;
             lever=game.avionics.transform.Find("DriveIsolator");
             target=ship.Find("Drive isolator")?.GetComponent<Collider>();
+            cabinet=ship.Find("Drive cabinet")?.GetComponent<Collider>();
             if (!lever || !target)
             {
                 Debug.LogError("Drive isolator is unbound. Rebuild the cabin and scene with Shipyard.",game);
@@ -88,8 +89,24 @@ namespace Heliopause
             return false;
         }
 
-        public bool CanUse(RaycastHit hit) => display!=null && target && hit.collider==target && hit.distance<=1.36f &&
-            !game.Outside && game.Feet.Grounded && stroke==(Isolated?1:0);
+        public bool CanUse(RaycastHit hit)
+        {
+            const float reach=1.36f;
+            if(display==null || !target || game.Outside || !game.Feet.Grounded || stroke!=(Isolated?1:0)) return false;
+            if(hit.collider==target) return hit.distance<=reach;
+            if(!cabinet || hit.collider!=cabinet) return false;
+
+            // The orange crossbar is 150 mm along the rotating arm. Accept a
+            // near miss on its backing only if the grip itself is in sight.
+            var eye=game.eyes.transform;
+            Vector3 toGrip=target.transform.TransformPoint(0,0,.15f)-eye.position;
+            float depth=Vector3.Dot(toGrip,eye.forward);
+            if(depth<=0 || toGrip.sqrMagnitude>reach*reach) return false;
+            float radius=Mathf.Min(.115f,depth*.18f);
+            if((toGrip-eye.forward*depth).sqrMagnitude>radius*radius) return false;
+            return Physics.Raycast(eye.position,toGrip,out var direct,toGrip.magnitude,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && direct.collider==target;
+        }
 
         public void Toggle()
         {

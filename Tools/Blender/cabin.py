@@ -202,7 +202,7 @@ def screw(p, normal=Y, r=0.007):
     cyl(p + normal * 0.0014, r * 0.48, 0.0006, "Black", normal, 6, 0)
 
 
-def contours(rows, material, ends=True):
+def contours(rows, material, ends=True, bands=None):
     """Sweep closed profiles, keeping UVs in metres and normals continuous across the seam."""
     count = len(rows[0])
     start = len(verts)
@@ -223,6 +223,8 @@ def contours(rows, material, ends=True):
             if i and j:
                 a = start + (i - 1) * (count + 1) + j - 1
                 mat = material if isinstance(material, str) else material[i - 1]
+                if bands:
+                    mat = bands.get(j - 1, mat)
                 face(mat, a, a + count + 1, a + count + 2, a + 1)
     if ends:
         for index, row in [(0, rows[0]), (-1, rows[-1][::-1])]:
@@ -980,31 +982,37 @@ def wet_room():
     # Three telescoping panels stack inside the fixed thermostat pocket.
     box((-1.128, 1.148, -2.284), (1.044, 2.287, 0.082), "Bone", 0.039, 3)
     box((-0.609, 1.103, -2.611), (0.079, 2.172, 0.582), "Bone", 0.028, 3)
-    box((-0.612, 1.103, -4.227), (0.105, 2.17, 0.404), "Bone", 0.029, 3)
+    box((-0.612, 1.105, -4.227), (0.105, 2.166, 0.404), "Bone", 0.029, 3)
     for z in (-4.055, -2.88):
         box((-0.61, 1.054, z), (0.104, 2.086, 0.042), "Trim", 0.012, 2)
     for i in range(3):
         group(f"WetPanel{i}")
         x = -0.689 - i * 0.056
         z = -3.842 + i * 0.377
-        box((x, 1.091, z), (0.029, 1.962, 0.399), "Bone", 0.013, 2)
+        # Separate edge extrusions cap the skin. Running the skin through
+        # both profiles put two coplanar faces on every full-height seam.
+        box((x, 1.091, z), (0.029, 1.962, 0.379), "Bone", 0.003, 2)
         for side in [-1, 1]:
-            box((x, 1.091, z + side * 0.194), (0.033, 1.961, 0.011), "DarkSteel", 0.004)
+            box((x, 1.091, z + side * 0.194), (0.033, 1.961, 0.011), "DarkSteel", 0.003, 2)
+        # Reserve a continuous stile for the pull instead of embedding its
+        # backplate in the two raised panes and the ribs on their surface.
+        stile = 0.096 if i == 0 else 0
+        centre = z + stile / 2
         for side in [-1, 1]:
-            # Soft seal, brushed aluminium trim and an opaque ribbed privacy pane.
             face = x + side * 0.014
-            box((face, 1.526, z), (0.005, 0.645, 0.329), "Trim", 0.002, 2)
-            box((face + side * 0.002, 1.526, z), (0.005, 0.625, 0.31), "DarkSteel", 0.002, 2)
-            box((face + side * 0.004, 1.526, z), (0.004, 0.606, 0.293), "Bone", 0.0016, 2)
+            box((face, 1.526, centre), (0.005, 0.645, 0.329 - stile), "Trim", 0.002, 2)
+            box((face + side * 0.002, 1.526, centre), (0.005, 0.625, 0.31 - stile), "DarkSteel", 0.002, 2)
+            box((face + side * 0.004, 1.526, centre), (0.004, 0.606, 0.293 - stile), "Bone", 0.0016, 2)
             for stripe in range(18):
-                box((face + side * 0.006, 1.256 + 0.031 * stripe, z), (0.001, 0.002, 0.286), "Ivory", 0)
+                box((face + side * 0.0065, 1.256 + 0.031 * stripe, centre),
+                    (0.002, 0.003, 0.286 - stile), "Ivory", 0)
             for h in [0.224, 1.901]:
                 for edge in [-1, 1]:
                     screw((face + side * 0.001, h, z + edge * 0.154), X * side, 0.005)
-            box((face, 0.766, z), (0.003, 0.684, 0.322), "Trim", 0.001)
-            box((face + side * 0.001, 0.766, z), (0.004, 0.671, 0.311), "Bone", 0.001)
+            box((face, 0.766, centre), (0.003, 0.684, 0.322 - stile), "Trim", 0.001)
+            box((face + side * 0.001, 0.766, centre), (0.004, 0.671, 0.311 - stile), "Bone", 0.001)
             for h in [0.316, 0.341, 0.366]:
-                box((face + side * 0.002, h, z), (0.005, 0.007, 0.26), "DarkSteel", 0.002)
+                box((face + side * 0.002, h, centre), (0.005, 0.007, 0.26 - stile), "DarkSteel", 0.002)
             if i == 0:
                 # Flush vertical grip with a padded insert and two keyed end stops.
                 p = V((x + side * 0.017, 1.101, z - 0.127))
@@ -1089,58 +1097,52 @@ def shower():
 
     box(mixer - X * 0.024, (0.095, 0.265, 0.478), "Steel", 0.038, 4)
     box(mixer + X * 0.023, (0.016, 0.253, 0.461), "Rubber", 0.007, 3)
-    box(mixer + X * 0.031, (0.008, 0.240, 0.447), "DarkSteel", 0.004, 3)
+    box(mixer + X * 0.031, (0.008, 0.240, 0.447), "Bone", 0.004, 3)
     for dx in [-1, 1]:
         for dy in [-1, 1]:
             screw(mixer + V((0.036, dy * 0.097, dx * 0.198)), X, 0.006)
+    # Detents mirror WetRoom.Tick. Only the temperature selector has a
+    # centre position. Keep all legends outside the moving hand grip.
     for offset, name, legend in [(-0.116, "ShowerHeat", "TEMP"), (0.116, "ShowerValve", "FLOW")]:
         c = mixer + Z * offset
-        label(c + V((0.036, -0.086, 0)), legend, Z, Y, 0.018)
-        cyl(c + X * 0.036, 0.079, 0.008, "Rubber", X, 48)
-        ring(c + X * 0.041, 0.076, 0.002, "Steel", X)
-        for j in range(-10, 11):
-            angle = radians(j * 7)
-            direction = Y * cos(angle) + Z * sin(angle)
-            mark = c + X * 0.042
-            colour = "Ivory" if j % 5 == 0 else "Trim"
-            bar(
-                mark + direction * (0.058 if j % 5 == 0 else 0.064),
-                mark + direction * 0.072,
-                0.0014,
-                colour,
-                7,
-            )
         is_temp = name == "ShowerHeat"
-        for j, word in [(-1, "C" if is_temp else "OFF"), (1, "H" if is_temp else "ON")]:
-            colour = "Orange" if j > 0 else "Ivory"
-            label(c + V((0.036, 0.027, j * 0.088)), word, Z, Y, 0.014, colour)
+        label(c + V((0.036, -0.089, 0)), legend, Z, Y, 0.024, "Black")
+        stops = [(-70, "64"), (0, "91"), (70, "102")] if is_temp else [(-70, "OFF"), (70, "ON")]
         if is_temp:
-            for side, paint in [(-1, "Navy"), (1, "Orange")]:
-                pipe(
-                    [
-                        c + X * 0.044 + (Y * cos(a) + Z * sin(a)) * 0.075
-                        for a in [radians((k * 3 + 33) * side) for k in range(13)]
-                    ],
-                    0.0025,
-                    paint,
-                    6,
-                )
-        # The axial spindle stays fixed as the rubber and machined shell turn.
-        cyl(c + X * 0.043, 0.038, 0.0105, "Steel", X, 32)
+            label(c + V((0.036, -0.089, 0.057)), "°F", Z, Y, 0.019, "Black")
+        for angle, word in stops:
+            direction = rx(angle) @ Y
+            label(c + X * 0.036 + direction * 0.090, word, Z, Y, 0.020, "Black")
+            box(c + X * 0.036 + direction * 0.063, (0.003, 0.013, 0.005),
+                "Black", 0.0014, 2, rx(angle))
+        for side in (-1, 1):
+            colour = ("Navy" if side < 0 else "Orange") if is_temp else "Black"
+            start = 5 if is_temp else 0
+            arc = [c + X * 0.035 + (rx(side * (start + j * (64 - start) / 20)) @ Y) * 0.064
+                   for j in range(21)]
+            pipe(arc, 0.0022 if is_temp else 0.0013, colour, 8)
+        # Static spindle, rotary seal and a knurled sleeve. The tapered
+        # paddle gives a clear direction even when the index is in shadow.
+        cyl(c + X * 0.039, 0.052, 0.010, "Rubber", X, 48, 0.002)
+        cyl(c + X * 0.045, 0.039, 0.009, "Steel", X, 40)
         group(name)
-        cyl(c + X * 0.053, 0.042, 0.009, "Black", X, 36)
-        cyl(c + X * 0.064, 0.046, 0.021, "Steel", X, 40, 0.004)
+        cyl(c + X * 0.052, 0.042, 0.009, "Black", X, 40)
+        cyl(c + X * 0.063, 0.046, 0.021, "Steel", X, 48, 0.003)
         for j in range(32):
             angle = j * pi / 16
-            tooth = c + X * 0.066 + (Y * cos(angle) + Z * sin(angle)) * 0.045
-            bar(tooth - X * 0.007, tooth + X * 0.008, 0.0018, "DarkSteel", 6)
-        cyl(c + X * 0.076, 0.040, 0.008, "Rubber", X, 40)
-        ring(c + X * 0.080, 0.031, 0.0015, "Trim", X, 32)
-        cyl(c + X * 0.081, 0.028, 0.005, "DarkSteel", X, 32)
-        pointer = 0 if is_temp else -70
-        box(c + X * 0.085, (0.009, 0.076, 0.016), "Steel", 0.004, 2, rx(pointer))
-        box(c + X * 0.089 + (rx(pointer) @ Y) * 0.033, (0.006, 0.011, 0.011), "Orange", 0.002, 2, rx(pointer))
-        screw(c + X * 0.091, X, 0.006)
+            tooth = c + X * 0.063 + (Y * cos(angle) + Z * sin(angle)) * 0.045
+            bar(tooth - X * 0.007, tooth + X * 0.007, 0.0018, "DarkSteel", 6)
+        cyl(c + X * 0.074, 0.042, 0.007, "Rubber", X, 48, 0.001)
+        lathe(c, [(0.041, 0.076), (0.041, 0.079), (0.040, 0.081),
+                  (0.037, 0.082), (0, 0.082)], "Trim", 48, X)
+        pointer = rx(0 if is_temp else -70)
+        paddle = [rim(c + pointer @ (Y * y + X * x), pointer @ Z, X, w, d, 0.003)
+                  for y, x, w, d in [(-0.033, 0.084, 0.018, 0.009), (-0.027, 0.087, 0.023, 0.016),
+                                     (0.020, 0.088, 0.022, 0.017), (0.036, 0.087, 0.016, 0.016),
+                                     (0.042, 0.086, 0.009, 0.012)]]
+        contours([row[::-1] for row in paddle], "Rubber")
+        box(c + X * 0.096 + (pointer @ Y) * 0.024, (0.003, 0.024, 0.005),
+            "Orange", 0.0014, 2, pointer)
         group("Head")
 
     # Separate upper union, twin saddles and a housed swivel support the arm.
@@ -1214,15 +1216,66 @@ def shower_tray():
     for s in [-1, 1]:
         screw(tray + V((0, 0.021, s * 0.393)), Y, 0.006)
     box((-1.594, 0.126, -3.349), (0.068, 0.088, 1.958), "Trim", 0.024, 3)
-    # A captive towel on the fixed rail before the toilet.
-    for z in [-3.648, -3.159]:
-        p = V((-1.545, 1.651, z))
-        cyl(p - X * 0.087, 0.037, 0.036, "DarkSteel", X, 28, 0.004)
-        bar(p - X * 0.071, p, 0.014, "Steel")
-        cyl(p, 0.024, 0.042, "Steel", Y, 20, 0.004)
-        screw(p + X * 0.024, X, 0.008)
-    bar((-1.545, 1.651, -3.159), (-1.545, 1.651, -3.648), 0.014, "Steel")
-    draped_towel(V((-1.545, 1.651, -3.407)), 0.378, 0.534, 0.017)
+    bath_linen()
+
+
+def bath_linen():
+    """A continuous folded bath sheet on a bent tube with gasketed wall sockets."""
+    origin = V((-1.538, 1.651, -3.407))
+    path = []
+    for side in (-1, 1):
+        mount = origin + side * Z * 0.245
+        cyl(mount - X * 0.079, 0.039, 0.006, "Rubber", X, 32)
+        lathe(mount, [(0.038, -0.076), (0.038, -0.071), (0.036, -0.069),
+                      (0.023, -0.069), (0.020, -0.066), (0.018, -0.054),
+                      (0.016, -0.052), (0.012, -0.052)], "Steel", 32, X)
+        ring(mount - X * 0.056, 0.0185, 0.0011, "DarkSteel", X, 32)
+        for dy in (-0.029, 0.029):
+            screw(mount + dy * Y - X * 0.069, X, 0.004)
+        elbow = [mount - X * 0.061]
+        for step in range(13):
+            a = step * pi / 24
+            elbow.append(mount - 0.032 * (X * (1 - sin(a)) + side * Z * (1 - cos(a))))
+        path.extend(elbow if side < 0 else reversed(elbow))
+    pipe(path, 0.012, "Steel", 20)
+
+    # Sample along the warp, over the bar and down to the longer front hem.
+    # Offset both surfaces radially through the bend to keep the loft intact.
+    fall = [0, 0.025, 0.064, 0.107, 0.162, 0.224, 0.282, 0.335, 0.367]
+    back = fall + [0.388, 0.396]
+    front = fall + [0.412, 0.447, 0.464, 0.468, 0.478, 0.480, 0.486, 0.497, 0.522, 0.527, 0.534]
+    path = [(-1, 0, d) for d in reversed(back)]
+    path += [(-cos(i * pi / 16), sin(i * pi / 16), 0) for i in range(1, 16)]
+    path += [(1, 0, d) for d in front]
+    rows = []
+    for j in range(57):
+        u = j / 56
+        row = []
+        for face in (1, -1):
+            for sign, rise, d in (path if face == 1 else reversed(path)):
+                t = d / 0.534
+                curl = 2 * u - 1
+                # Broad slack at one corner and a diagonal tension crease
+                # beneath the opposite selvage. Gravity straightens the centre.
+                pleat = (0.014 * sin(12 * u - 1.2 * t) + 0.006 * sin(23 * u + 2 * t)
+                         - 0.017 * math.exp(-((u - 0.29 + 0.12 * t) / 0.067)**2)
+                         + 0.018 * curl**6 + 0.0025 * sin(40 * u + 4 * t) * curl**2)
+                hem = d >= (0.527 if sign > 0 else 0.388)
+                loft = 0.0026 + (0.0011 if hem else 0) + 0.0007 * curl**16
+                if 0.464 <= d <= 0.497:
+                    loft -= 0.0008
+                r = 0.01468 + 0.0007 * curl**16 + face * loft
+                x = sign * (r + 0.007 * t) + pleat * (1 - math.exp(-6 * t))
+                y = rise * r - d + t * (0.013 * curl + 0.007 * sin(8 * u + 0.8) + 0.017 * curl**8)
+                z = 0.194 * curl * (1 - 0.065 * t) + 0.008 * t * sin(4 * u + 2 * t)
+                row.append(origin + V((x, y, z)))
+        rows.append(row)
+    # Follow the hem on both sides, sharing vertices at each colour change.
+    bands = {}
+    for i, (_, _, d) in enumerate(path):
+        if d in (0.464, 0.478, 0.486):
+            bands[i] = bands[2 * len(path) - 2 - i] = "Wool"
+    contours(rows, "Navy", bands=bands)
 
 
 def marine_toilet():

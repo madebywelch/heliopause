@@ -8,15 +8,15 @@ namespace Heliopause
     // hinges forward and the coolant connections on the machinery side.
     public sealed class EngineeringDoor
     {
-        const float Plane = -4.640f, Travel = .513f, Duration = .78f;
+        const float Plane = -4.640f, Travel = .509f, Duration = .78f;
         readonly Expedition game;
         readonly Transform root;
         readonly BoxCollider[] leaves = new BoxCollider[2];
         readonly CharacterController player;
         readonly Mesh casing, leaf;
         readonly AudioSource slide;
-        float progress = 1;
-        public bool Open { get; private set; } = true;
+        float progress;
+        public bool Open { get; private set; }
         public float Aperture => Mathf.SmoothStep(0, 1, progress);
         public string Prompt => Open ? Occupied ? "Stand clear of the doorway" : "E   Close engineering door"
             : "E   Open engineering door";
@@ -121,14 +121,13 @@ namespace Heliopause
                 foreach (float y in new[] { .19f, 1.846f })
                     foreach (int edge in new[] { -1, 1 })
                         metal.Plate("Steel", x + edge * .17f, y, .016f, .016f, .0079f, -.051f, -.049f);
-                // Cabin-side pads sit on the original frame. Bay-side pads
-                // bolt to the pocket, outside the moving channel.
+                // Each cassette shields the retracted panel from use rays.
                 var housing = new GameObject("Door pocket").transform;
                 housing.SetParent(root, false);
                 housing.localPosition = new(x, 1.018f, .004f);
                 housing.gameObject.AddComponent<BoxCollider>().size = new(.536f, 1.956f, .106f);
-                Pad(metal, side * .448f, .164f, 1);
-                Pad(metal, side * .546f, -.042f, -1);
+                Pad(metal, side, .445f, .164f, 1);
+                Pad(metal, side, .546f, -.049f, -1);
             }
             foreach (int face in new[] { -1, 1 })
             {
@@ -139,27 +138,43 @@ namespace Heliopause
             metal.Plate("DarkSteel", 0, 2.018f, 2.082f, .040f, .009f, -.028f, .028f);
         }
 
-        void Pad(Press metal, float x, float z, int face)
+        void Pad(Press metal, int side, float center, float z, int face)
         {
+            // Clamp the cabin switch to the turned jamb, with a return along
+            // the inner reveal. The aft pair bolts through the pocket covers.
             const float y = 1.20f;
-            metal.Plate("DarkSteel", x, y, .084f, .194f, .034f, z - face * .005f, z + face * .013f);
-            metal.Plate("Steel", x, y, .069f, .159f, .031f, z + face * .013f, z + face * .016f);
-            metal.Plate("Rubber", x, y, .059f, .149f, .027f, z + face * .016f, z + face * .021f);
-            metal.Plate("Orange", x, y, .045f, .123f, .021f, z + face * .021f, z + face * .031f);
+            float x = side * center;
+            if (face > 0)
+                metal.Plate("DarkSteel", side * .448f, y, .038f, .175f, .012f, .090f, z);
+            metal.Plate("DarkSteel", side * (center + .023f), y, .131f, .204f, .025f, z, z + face * .013f);
+            foreach (int end in new[] { -1, 1 })
+            {
+                float bolt = side * (center + .067f), height = y + end * .073f;
+                metal.Plate("Steel", bolt, height, .015f, .015f, .0074f, z + face * .013f, z + face * .016f);
+                metal.Plate("Trim", bolt, height, .007f, .007f, .0034f, z + face * .016f, z + face * .017f);
+            }
+            metal.Plate("Steel", x, y, .069f, .159f, .026f, z + face * .013f, z + face * .016f);
+            metal.Plate("Rubber", x, y, .059f, .149f, .022f, z + face * .016f, z + face * .021f);
+            metal.Plate("Orange", x, y, .045f, .123f, .016f, z + face * .021f, z + face * .031f);
             for (int j = -1; j <= 1; j++)
                 metal.Plate("Rubber", x, y + j * .013f, .028f, .004f, .0018f, z + face * .031f, z + face * .032f);
             var pad = root.gameObject.AddComponent<BoxCollider>();
-            pad.center = new(x, y, z + face * .014f);
-            pad.size = new(.084f, .194f, .038f);
+            pad.center = new(x, y, z + face * .016f);
+            pad.size = new(.084f, .194f, .032f);
         }
 
         static void BuildLeaf(Press metal)
         {
-            metal.Plate("Rubber", 0, 1.018f, .500f, 1.948f, .014f, -.011f, .011f);
+            // Leave 6 mm between meeting stiles. Opposed flexible lips pass
+            // one another on separate faces, blocking light without sharing
+            // a plane at the centre of the closed door.
+            metal.Plate("Rubber", 0, 1.018f, .494f, 1.948f, .007f, -.011f, .011f);
             foreach (int face in new[] { -1, 1 })
             {
-                metal.Face("DarkSteel", 0, 1.018f, .491f, 1.939f, .017f, .011f, .014f, face);
-                metal.Face("Bone", 0, 1.018f, .482f, 1.927f, .030f, .014f, .018f, face);
+                metal.Face("Rubber", face * .242f, 1.018f, .007f, 1.944f, .002f, .011f, .012f, face);
+                metal.Face("Rubber", face * .247f, 1.018f, .018f, 1.946f, .003f, .012f, .018f, face);
+                metal.Face("DarkSteel", 0, 1.018f, .472f, 1.939f, .017f, .011f, .014f, face);
+                metal.Face("Bone", 0, 1.018f, .461f, 1.927f, .030f, .014f, .018f, face);
                 metal.Face("Trim", 0, 1.075f, .410f, 1.665f, .088f, .018f, .019f, face);
                 metal.Face("Bone", 0, 1.075f, .397f, 1.652f, .082f, .019f, .021f, face);
                 metal.Face("Orange", 0, 1.20f, .397f, .016f, .004f, .021f, .022f, face);
