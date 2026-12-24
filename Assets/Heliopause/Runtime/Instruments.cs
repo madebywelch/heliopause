@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0001";
+        public const string BuildNumber="0002";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -168,6 +168,7 @@ namespace Heliopause
                     "Airflow is straining the landing gear. Press L at the helm to retract it.";
             if(game.Exterior) return "Move the mouse to orbit the ship. Press V to return to first person.";
             if(!game.damage.CanSeal) return "Cabin leak. Aim at the hatch on foot and press F to repair the hull.";
+            if(game.damage.Integrity<=0) return "Hull failure. Aim at the hatch on foot and press F to restore the drive.";
             if(game.OnSuit && game.Power.Live && !game.systems.IsOn("Ventilation"))
                 return "Running on suit oxygen. Turn on ventilation at the helm or at a cabin vent.";
             if(game.Seat is Expedition.Station.Window or Expedition.Station.Berth)
@@ -200,6 +201,7 @@ namespace Heliopause
                     return "Descending in vacuum. H brakes and holds position. R levels pitch and bank.";
                 if(!game.systems.IsOn("Instruments")) return "Switch on INST at the helm to enable warp navigation.";
                 if(game.PowerPercent<Transfer.WarpReserve) return $"Warp requires {Transfer.WarpReserve:0}% battery. Check power on the habitat display.";
+                if(game.Route.Eclipsed && !game.Route.CanWait) return "Destination in eclipse. Hold a stable orbit until sunlight returns.";
                 if(game.Route.WaitRequired && !game.Route.CanWait) return "The planet obstructs the route. Climb until the path clears.";
                 if(game.Route.WaitRequired) return "Set throttle to 20% and press J to wait in orbit until the route clears.";
                 if(game.Path.OrbitSafe && game.Throttle<=.2f && !game.Holding)
@@ -390,6 +392,8 @@ namespace Heliopause
                 Strip("Stellar heat is damaging the hull. Return to the helm.",30,w);
             else if (!game.damage.CanSeal && !panels)
                 Strip($"{game.damage.Fault}    /    F at hatch to repair",30,w);
+            else if (game.damage.Integrity<=0 && !panels)
+                Strip("Hull failure    /    F at hatch to repair",30,w);
             else if (!game.Power.Live) Strip("Power depleted",30,w);
             else if (!helm && game.Message.Length>0) Strip(game.Message,30,w);
             else if (!panels && !game.Outside && !game.systems.IsOn("Ventilation") && game.CabinOxygen<85)

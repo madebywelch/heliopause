@@ -17,6 +17,7 @@ namespace Heliopause
         readonly Bounds bounds;
         readonly List<(Vector3 a,Vector3 b)> trim=new();
         readonly Vector4[] faults=new Vector4[4*Marks];
+        readonly Vector3[] centers=new Vector3[4*Marks];
         readonly MaterialPropertyBlock properties=new();
         readonly List<Vector3> points=new(), directions=new(), coordinates=new();
         readonly List<int> indices=new();
@@ -137,10 +138,11 @@ namespace Heliopause
 
         // Report only new openings. A strike elsewhere on an already leaking
         // window must not move the old leak or enlarge an unrelated fracture.
-        public bool Fracture(Pane zone,Vector3 location,float force)
+        public bool Fracture(Pane zone,Vector3 location,float force,bool penetrate,out Vector3 breachPoint)
         {
+            breachPoint=location;
             var center=Project(location,zone);
-            int start=Start(zone), slot=-1;
+            int start=Start(zone), slot=-1, faintest=-1;
             for(int i=start;i<start+Marks;i++)
             {
                 if(faults[i].w==0 || (center-(Vector2)faults[i]).sqrMagnitude<.0064f)
@@ -148,13 +150,24 @@ namespace Heliopause
                     slot=i;
                     break;
                 }
+                if(faults[i].z==0 && (faintest<0 || faults[i].w<faults[faintest].w)) faintest=i;
             }
-            if(slot<0) return false;
+            // The glass shader has a finite mark budget. A saturated set of
+            // hairline cracks must never make a new impact impenetrable.
+            if(slot<0)
+            {
+                if(!penetrate || faintest<0) return false;
+                slot=faintest;
+                faults[slot]=default;
+            }
             var old=faults[slot];
-            if(old.w>=1) return false;
+            if(old.z>0 || old.w>=1 && !penetrate) return false;
             if(old.w>0) center=old;
+            else centers[slot]=location;
+            breachPoint=centers[slot];
             float severity=Mathf.Clamp01(old.w+force);
-            float radius=severity>.5f?.05f+(severity-.5f)*.27f:0;
+            // Crazing can saturate without punching through the laminate.
+            float radius=penetrate?.05f+Mathf.Max(0,severity-.5f)*.27f:0;
             faults[slot]=new(center.x,center.y,radius,severity);
             properties.SetVectorArray("_Faults",faults);
             properties.SetFloat("_FaultCount",Marks);
@@ -232,6 +245,7 @@ namespace Heliopause
             if(pane) pane.sharedMesh=pristine;
             if(renderer) renderer.SetPropertyBlock(null,0);
             System.Array.Clear(faults,0,faults.Length);
+            System.Array.Clear(centers,0,centers.Length);
             Object.Destroy(broken);
             broken=null;
         }

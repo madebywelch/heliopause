@@ -197,6 +197,19 @@ namespace Heliopause
                         air.Density==0 && air.Wind==Vector3.zero && air.Rain==0,
                         $"world {world} air thins and stops above {Squall.AtmosphereTop:F0} m");
                     Check(!OceanWorld.TryLand(0,1000,out _,out _),$"world {world} splashdown targets deep water");
+                    var clearAir=WorldAtmosphere.Sample(world,0,0);
+                    var storm=WorldAtmosphere.Sample(world,0,1);
+                    var high=WorldAtmosphere.Sample(world,5000,1);
+                    var space=WorldAtmosphere.Sample(world,Squall.TopFor(world),1);
+                    Check(clearAir.PressureKPa>storm.PressureKPa && storm.PressureKPa>high.PressureKPa &&
+                        high.PressureKPa>0 && high.OxygenKPa>0 && high.OxygenKPa<storm.OxygenKPa &&
+                        Mathf.Abs(high.OxygenKPa-high.OxygenPercent*.01f*high.PressureKPa)<.001f &&
+                        Mathf.Abs(high.Gravity-Orbit.GravityAt(5000))<.0001f,
+                        $"world {world} clear pressure {clearAir.PressureKPa:F2} kPa, oxygen {clearAir.OxygenPercent:F2}%, gravity {clearAir.Gravity:F2} m/s²");
+                    Check(space.Vacuum && space.PressureKPa==0 && space.OxygenKPa==0 && space.DensityKgM3==0 &&
+                        space.GroundGravity==storm.Gravity && space.GroundPressureKPa==storm.PressureKPa &&
+                        space.GroundOxygenKPa==storm.OxygenKPa && space.OxygenPercent==clearAir.OxygenPercent,
+                        $"world {world} orbital survey retains surface readings in vacuum");
                 }
                 Check((currents[0]-currents[1]).magnitude>.1f,"ocean circulation differs between worlds");
                 Check(OceanWorld.Seed(0)!=OceanWorld.Seed(1) && different>100 && (winds[0]-winds[1]).magnitude>.5f,
@@ -234,6 +247,53 @@ namespace Heliopause
                     "restoring the seed restores the vegetation climate and substrate");
             }
             finally { OceanWorld.World=origin; }
+        }
+
+        static void CheckTransfers()
+        {
+            int origin=OceanWorld.World;
+            double clock=BinarySystem.Time;
+            try
+            {
+                for(int world=0;world<2;world++)
+                for(int season=0;season<4;season++)
+                {
+                    OceanWorld.World=world;
+                    double epoch=SolarSystem.Period*season/4;
+                    BinarySystem.Reset(epoch);
+                    var centre=BinarySystem.Centre(1-world,epoch)-BinarySystem.Centre(world,epoch);
+                    var radial=Unity.Mathematics.math.normalize(centre);
+                    var path=new Orbit(Math.Atan2(radial.z,radial.y),Math.Asin(radial.x),world);
+                    var route=new Transfer();
+                    route.Observe(path,Vector2.zero);
+                    var toward=route.Target;
+                    var angles=new Vector2(Mathf.Atan2(toward.x,toward.z)*Mathf.Rad2Deg,
+                        -Mathf.Asin(Mathf.Clamp(toward.y,-1,1))*Mathf.Rad2Deg);
+                    route.Observe(path,angles);
+                    if(!route.Begin(path,Quaternion.Euler(angles.y,angles.x,0),.2f))
+                        throw new InvalidOperationException($"Clear departure rejected, world {world}, season {season}");
+                    double margin=double.PositiveInfinity;
+                    for(int i=0;i<700 && route.Active;i++)
+                    {
+                        path=route.Advance(path,.1f);
+                        BinarySystem.Advance(.1f);
+                        for(int body=0;body<2;body++)
+                        {
+                            var offset=route.BarycentricPosition-BinarySystem.Centre(body,path.Epoch);
+                            margin=Math.Min(margin,Unity.Mathematics.math.length(offset)-OceanWorld.Radius-Squall.TopFor(body));
+                        }
+                    }
+                    var sun=SolarSystem.Surface(path.World,path.Latitude,path.Angle,0,path.Epoch);
+                    Check(!route.Active && path.World==1-world && path.OrbitSafe && margin>=-2 &&
+                        sun.Visibility>.95f && sun.Direction.y>.4f,
+                        $"world {world} season {season} transfer clears atmosphere by {margin:F0} m, arrival sun {sun.Direction.y:F2} with {sun.Visibility:P0} visibility");
+                }
+            }
+            finally
+            {
+                OceanWorld.World=origin;
+                BinarySystem.Reset(clock);
+            }
         }
 
         static void CheckTrajectories()
@@ -299,6 +359,22 @@ namespace Heliopause
                     }
                     Check((route.LocalVelocity-coast.LocalVelocity).magnitude<.001f && Math.Abs(route.Altitude-coast.Altitude)<.01,
                         $"world {world} neutral throttle and ignition cutoff coast identically");
+                    var turn=new Orbit(0,0,world);
+                    var climb=new Orbit(0,0,world);
+                    var strafe=new Orbit(0,0,world);
+                    double initialSpeed=turn.Speed;
+                    for(int i=0;i<30;i++)
+                    {
+                        ProximityFlight.Fly(turn,Quaternion.Euler(0,90,0),Vector3.forward,1,false,dt);
+                        ProximityFlight.Fly(climb,Quaternion.identity,Vector3.up,1,false,dt);
+                        ProximityFlight.Fly(strafe,Quaternion.identity,new(1,1,0),1,false,dt);
+                    }
+                    float bend=Mathf.Atan2(turn.LocalVelocity.x,turn.LocalVelocity.z)*Mathf.Rad2Deg;
+                    Check(Math.Abs(turn.LocalVelocity.z-initialSpeed)<initialSpeed*.1 && bend is >1 and <5 &&
+                        climb.LocalVelocity.z>initialSpeed*.99 && climb.LocalVelocity.y is >1 and <40,
+                        $"world {world} full thrust preserves orbital momentum after turning {turn.LocalVelocity} and lifting {climb.LocalVelocity}");
+                    Check(strafe.LocalVelocity.x>5 && strafe.LocalVelocity.y>1 && strafe.LocalVelocity.z>initialSpeed*.9,
+                        $"world {world} simultaneous strafe and lift retain both thrust axes at full throttle {strafe.LocalVelocity}");
                     route=new Orbit(0,0,world);
                     double altitude=route.Altitude,peak=0;
                     int ticks=0;
@@ -322,6 +398,7 @@ namespace Heliopause
             }
             finally { OceanWorld.World=origin; }
             Check(BinarySystem.Time==time,"forecast trajectories do not advance the simulation clock");
+            CheckTransfers();
         }
 
         static IEnumerator CheckSwell(Expedition e)
@@ -535,6 +612,22 @@ namespace Heliopause
                 (Flat(e.Local.Velocity)-speed).magnitude<.25f,"sea launch carries drift into the initial lift stroke");
             e.HelmAction("Engine");
             e.Local.Tick(e,Vector3.zero,1f/60,e.Rotation);
+        }
+
+        static IEnumerator CheckFullLift(Expedition e,bool water)
+        {
+            Check(e.EngineOn && e.EngineSpool>.95f && !e.Hovering && e.Afloat==water,
+                $"warmed for Space liftoff from {(water?"water":"land")}");
+            e.SetThrottle(1);
+            Press(Key.Space);
+            yield return new WaitForSeconds(.25f);
+            float release=e.Local.Clearance;
+            yield return new WaitForSeconds(1.5f);
+            Press();
+            float clearance=e.Local.Clearance;
+            Check(e.Hovering && !e.Afloat && e.Throttle>.99f && e.Local.Velocity.y>0 &&
+                (water?release<1 && clearance is >.5f and <8:release<.15f && clearance is >1 and <7),
+                $"full throttle lift clears {(water?"swell":"ground")} by {release:F2} m at 0.25 s and {clearance:F2} m at 1.75 s");
         }
 
         static IEnumerator CheckWash(Expedition e)
@@ -946,6 +1039,15 @@ namespace Heliopause
             Check(walker.w>1 && Vector3.Distance(walker,e.transform.position)<.05f &&
                 ramp.w==1 && Vector3.Distance(ramp,e.steps.RampTip)<.05f,
                 "foliage tracks the moving walker and the deployed ramp");
+            bool TracksLeg(bool isLeft,string side)
+            {
+                var bend=Shader.GetGlobalVector("_FloraKnee"+side);
+                var tread=Shader.GetGlobalVector("_FloraSole"+side);
+                return e.Feet.TryLeg(isLeft,out var knee,out var sole) && bend.w>0 && tread.w>0 &&
+                    Vector3.Distance(bend,knee)<.01f && Vector3.Distance(tread,sole)<.01f;
+            }
+            Check(Shader.GetGlobalVector("_FloraContact").w==1 && TracksLeg(true,"L") && TracksLeg(false,"R"),
+                "foliage receives both posed boots and knees at the footfall");
             Check(Shader.GetGlobalVector("_FloraContact").y>0 && marks.Length>0 &&
                 marks[0].w>0 && Vector3.Distance(marks[0],e.transform.position)<1.5f,
                 "the most recent footfall bends vegetation at the boot position");
@@ -1456,6 +1558,36 @@ namespace Heliopause
             var aisle=new Vector3(.13f,.035f,-3.49f);
             Check(e.steps.Ready && e.steps.Deployment==1 && Mathf.Abs(e.steps.RampTip.y+1.096f)<.02f,
                 $"boarding steps are deployed and grounded at {e.steps.RampTip.y:F3} m");
+            // Rotate the walker so each input follows the same unobstructed
+            // strip of deck. Measure each sole in the moving body's frame.
+            foreach(var (keys,bearing) in new[]{(new[]{Key.A},90),(new[]{Key.D},-90),(new[]{Key.S},180),
+                (new[]{Key.W,Key.A},45),(new[]{Key.S,Key.D},-135)})
+            {
+                var facing=Quaternion.Euler(0,bearing,0);
+                yield return LookFrom(aisle,aisle+Vector3.up*1.6f+facing*Vector3.forward*3);
+                yield return new WaitForSeconds(.2f);
+                int startCount=e.Feet.Contacts;
+                float until=Time.time+1.2f,lo=float.MaxValue,hi=float.MinValue,gap=float.MaxValue;
+                Press(keys);
+                while(Time.time<until)
+                {
+                    yield return null;
+                    if(!e.Feet.TryLeg(true,out _,out var l) || !e.Feet.TryLeg(false,out _,out var r))
+                        throw new InvalidOperationException("Missing walking leg pose");
+                    l=e.transform.InverseTransformPoint(l);
+                    r=e.transform.InverseTransformPoint(r);
+                    gap=Mathf.Min(gap,r.x-l.x);
+                    float travel=(facing*l).z;
+                    lo=Mathf.Min(lo,travel);
+                    hi=Mathf.Max(hi,travel);
+                }
+                Press();
+                int steps=e.Feet.Contacts;
+                yield return new WaitForSeconds(.4f);
+                Check(steps-startCount>=2 && e.Feet.Contacts==steps && e.Feet.Grounded &&
+                    gap>.15f && hi-lo>(Math.Abs(bearing)==90?.13f:.29f),
+                    $"{string.Join("+",keys)} walking makes {steps-startCount} contacts, stride {hi-lo:F2} m, minimum boot spacing {gap:F2} m");
+            }
             yield return LookFrom(aisle,new(.13f,1.62f,-2));
             yield return new WaitForSeconds(.25f);
             var clothes=e.suit.GetComponentsInChildren<Renderer>();
@@ -1564,6 +1696,8 @@ namespace Heliopause
             yield return Tap(Key.E);
             yield return new WaitForSeconds(1.4f);
             Check(e.DoorOpen && !e.seal.enabled && e.Prompt.Contains("Close hatch"),"aimed hatch opens and leaves its aperture usable");
+            Check(Mathf.Abs(e.damage.Pressure-WorldAtmosphere.Pressure(OceanWorld.World,e.Altitude,e.weather.Airflow.Storm))<.1f,
+                $"open hatch equalizes at local atmospheric pressure {e.damage.Pressure:F2} kPa");
             Check(Routed(audio.hatchOpen),"opening the hatch routes the opening cue");
             var storm=e.weather.StormSound;
             Check(storm.Exposure is >0 and <1 && storm.Wind.volume>0 && storm.Hull.volume>0,
@@ -1622,7 +1756,9 @@ namespace Heliopause
             yield return CheckShoreTracks(e);
             yield return LookFrom(aisle,hatchCenter);
             e.weather.GetComponent<FloraField>().Refresh(true);
-            Check(Shader.GetGlobalVector("_FloraWalker").w==0,"walking inside leaves vegetation undisturbed");
+            Check(Shader.GetGlobalVector("_FloraWalker").w==0 && Shader.GetGlobalVector("_FloraContact").w==0 &&
+                Shader.GetGlobalVector("_FloraSoleL").w==0 && Shader.GetGlobalVector("_FloraKneeR").w==0,
+                "walking inside leaves vegetation undisturbed");
 
             Check(rain.Impacts>0 && rain.RunoffCount>0 && rain.DripCount>0,"rain strikes hull, drains over skin and drips at edges");
             bool Catches(Vector3 from,Vector3 to,string name) =>
@@ -1949,9 +2085,29 @@ namespace Heliopause
             InputSystem.RemoveDevice(mouse);
             var rail=e.avionics.transform.Find("Controls 0");
             var weatherButton=(rail.TransformPoint(.032f,0,0)-e.eyes.transform.position).normalized;
+            string Survey()
+            {
+                var tab=e.avionics.transform.Find("MFD 0").TransformPoint(-.018f,.123f,0);
+                var eye=e.eyes.transform.position;
+                return e.avionics.PointAt(eye,(tab-eye).normalized,true,false);
+            }
+            IEnumerator RoundTrip(bool weather)
+            {
+                Check(Survey()=="World survey" && e.avionics.WorldSurvey,"WORLD tab opens the planetary survey");
+                yield return new WaitForSeconds(.3f);
+                CheckPanel(e,"world survey");
+                Check(Survey()==(weather?"Show surface weather":"Show navigation") &&
+                    !e.avionics.WorldSurvey && e.avionics.WeatherChart==weather,
+                    weather?"survey restores the weather chart":"survey restores navigation");
+            }
+            yield return RoundTrip(false);
+            e.systems.Toggle("Instruments");
+            Check(Survey()==null && !e.avionics.WorldSurvey,"the unpowered WORLD tab ignores clicks");
+            e.systems.Toggle("Instruments");
             e.avionics.PointAt(e.eyes.transform.position,weatherButton,true,false);
             yield return new WaitForSeconds(.3f);
             Check(e.avionics.WeatherChart && e.avionics.ChartRange>5000,"WX switches the local radar to a regional weather chart");
+            yield return RoundTrip(true);
             e.avionics.PointAt(e.eyes.transform.position,weatherButton,true,false);
             yield return new WaitForSeconds(.3f);
             Check(!e.avionics.WeatherChart && e.avionics.ChartRange<5000,"WX returns to local terrain");
@@ -2003,6 +2159,8 @@ namespace Heliopause
             Check(e.EngineSpool>0 && e.EngineSpool<1 && e.engines.volume>0,$"shutdown spooling at {e.EngineSpool:P1}");
             yield return new WaitForSeconds(1.9f);
             Check(e.EngineSpool==0 && e.engines.volume<.001f,"engines silent after rundown");
+            Check(e.weather.exhaust.ChamberDrive==0 && e.weather.exhaust.MainDrive==0 &&
+                Shader.GetGlobalVector("_Exhaust").w==0,"cutoff extinguishes the engine chambers and exhaust");
             yield return Tap(Key.I);
             yield return new WaitForSeconds(1.8f);
             e.SetThrottle(.83f);
@@ -2041,6 +2199,9 @@ namespace Heliopause
             var exhaust=e.weather.exhaust;
             Check(EngineWash.OutletCount==8 && exhaust.LiftDrive>.12f && exhaust.MainDrive<.1f,
                 $"neutral hover uses belly jets at {exhaust.LiftDrive:P0} with fixed main engines at {exhaust.MainDrive:P0}");
+            float idleGlow=exhaust.ChamberDrive;
+            Check(idleGlow>.1f && Mathf.Abs(Shader.GetGlobalVector("_Exhaust").w-idleGlow)<.001f,
+                "powered idle keeps the chambers lit without sustained main thrust");
             yield return Tap(Key.H);
             yield return new WaitForSeconds(1.2f);
             // Observe touchdown at normal speed. Accelerated cruise can
@@ -2244,10 +2405,19 @@ namespace Heliopause
             Check(damage.LegsIntact==4 && damage.CanSeal && ShipDetail.PhysicalMesh(skin)==original,"invalid and low speed contacts ignored");
             CheckGlazing(damage);
             damage.Contact(new Vector3(0,.74f,6.8f),Vector3.back,11,0);
-            Check(!damage.CanSeal && damage.Integrity<100 && ShipDetail.PhysicalMesh(skin)!=original && GlassMatches(damage),
-                "a lower nose strike dents metal and breaches the hull without opening a window");
+            Check(damage.CanSeal && damage.Integrity<100 && ShipDetail.PhysicalMesh(skin)!=original && GlassMatches(damage),
+                "a lower nose strike leaves a dent without opening metal or glass");
+            yield return new WaitForSeconds(.5f);
+            Check(damage.Pressure>=pressure-.01f,"a closed dent retains cabin pressure");
+            damage.Contact(new Vector3(1.949f,1.425f,-.825f),Vector3.left,14,0);
+            Check(!damage.CanSeal && GlassMatches(damage,Pane.Observation,true),
+                "a direct strike opens the observation pane without rupturing the windscreen");
             yield return new WaitForSeconds(.8f);
             Check(pressure>80 && damage.Pressure<pressure,$"breach vents cabin from {pressure:F2} to {damage.Pressure:F2} kPa");
+            Check(damage.LeakCount==1 && damage.Leaks[0].Pane==Pane.Observation && damage.LeakGain>.1f &&
+                damage.vent.spatialBlend==1 && Vector3.Distance(damage.vent.transform.position,damage.LeakPoint)<.01f &&
+                Mathf.Abs(damage.vent.volume-damage.LeakGain*e.Settings.ambience)<.05f,
+                "vent audio follows the open pane and pressure differential in vacuum");
             CheckSuitSupply(e);
             yield return Tap(Key.F);
             yield return new WaitForSeconds(.65f);
@@ -2260,7 +2430,11 @@ namespace Heliopause
             CheckSuitRefill(e);
             Station(e,Expedition.Station.Helm);
             damage.Contact(new Vector3(1.8f,1,-3.32f),Vector3.left,11,0);
-            Check(!damage.CanSeal && damage.Fault.ToLowerInvariant().Contains("gasket"),"hatch gasket failure");
+            Check(damage.CanSeal,"a dent in the middle of the hatch spares its gasket");
+            damage.Contact(new Vector3(1.98f,1,-2.76f),Vector3.left,17,0);
+            damage.Contact(new Vector3(1.98f,1,-2.76f),Vector3.left,17,0);
+            Check(!damage.CanSeal && damage.LeakCount==1 && damage.Leaks[0].Hatch &&
+                damage.Fault.ToLowerInvariant().Contains("gasket"),"repeated impacts on the hatch gasket leave a single leak");
             damage.Service();
 
             Check(e.Route.Clear && OceanWorld.World==0,"Ochre is in sight after a vertical departure");
@@ -2305,6 +2479,9 @@ namespace Heliopause
             yield return Tap(Key.T);
             Check(e.Route.Active && e.EngineOn && e.Throttle==drive && e.Warp==1,"warp locks cutoff, time acceleration and descent");
             Check(Routed(audio.warpStart) && Routed(audio.warpLoop,true),"warp entry and sustained drive have independent voices");
+            yield return new WaitForSeconds(.55f);
+            Check(exhaust.ChamberDrive>idleGlow+.08f && Shader.GetGlobalVector("_Exhaust").w>idleGlow+.08f &&
+                !e.avionics.WorldSurvey && Survey()==null,"warp brightens the engine chambers and locks the survey tab");
             CheckPanel(e,"warp");
             yield return Tap(Key.F);
             yield return Cruise("warp to Ochre",()=>!e.Route.Active,70);
@@ -2365,6 +2542,8 @@ namespace Heliopause
                     $"{e.Route.Origin} full throttle nose-down from 145 km to {e.Local.Clearance:F1} m clearance in {elapsed:F2} s");
                 Check(flux>.1f && glow>.1f && heat.Wear>0,
                     $"entry peak flux {flux:P0}, glow {glow:P0}, lasting heat shield wear {heat.Wear:P0}");
+                var entry=Resources.Load<AudioClip>("Flight/Entry");
+                Check(entry && Array.Exists(voices,v=>v.clip==entry && !v.loop),"atmospheric entry routes a dedicated one-shot");
                 yield return Tap(Key.H);
                 yield return Tap(Key.R);
                 yield return Cruise("brake and level before landing",()=>e.PilotSpeed<1 && !e.Leveling,12);
@@ -2387,10 +2566,7 @@ namespace Heliopause
             yield return CheckLandingFeet(e);
             yield return Tap(Key.V);
             CheckSeaFloor(e);
-            e.SetThrottle(.2f);
-            Press(Key.Space);
-            yield return new WaitForSeconds(2);
-            Press();
+            yield return CheckFullLift(e,false);
             yield return Tap(Key.L);
             e.SetThrottle(1);
             Press(Key.Space);
@@ -2692,14 +2868,18 @@ namespace Heliopause
                         $"{id} cracks alone without opening the pressure vessel");
                     damage.Service();
                     damage.Contact(point,inward,11,0);
+                    Check(damage.CanSeal && GlassMatches(damage,id) && GeometryMatches(),
+                        $"{id} holds pressure under an 11 m/s impact");
+                    damage.Service();
+                    damage.Contact(point,inward,14,0);
                     Check(!damage.CanSeal && GlassMatches(damage,id,true) && GeometryMatches(),
                         $"only {id} has a physical opening at the impact");
                     damage.Service();
                     Check(GlassMatches(damage) && damage.CanSeal && GeometryMatches(),
                         $"repair closes {id} and clears its cracks");
                 }
-                foreach(var (_,point,inward) in glazing) damage.Contact(point,inward,11,0);
-                Check(Array.TrueForAll(glazing,g=>damage.GlassPunctured(g.id)) && GeometryMatches(),
+                foreach(var (_,point,inward) in glazing) damage.Contact(point,inward,14,0);
+                Check(damage.LeakCount==glazing.Length && Array.TrueForAll(glazing,g=>damage.GlassPunctured(g.id)) && GeometryMatches(),
                     "successive impacts preserve physical holes in all four windows");
                 damage.Service();
                 Check(GlassMatches(damage) && GeometryMatches(),"service restores every pane after multiple breaches");
@@ -2731,13 +2911,14 @@ namespace Heliopause
                 e.Local.ManualEntry(0,0,4550,Vector3.zero);
                 rock.position=center;
                 Physics.SyncTransforms();
-                var v=motion*6;
+                float rate=pane==Pane.None?6:12;
+                var v=motion*rate;
                 var travel=motion;
-                sweep.Resolve(e,Quaternion.identity,ref v,ref travel,1f/6);
+                sweep.Resolve(e,Quaternion.identity,ref v,ref travel,1/rate);
                 Check(e.Local.ImpactCount==1 && travel.magnitude is >.4f and <1.8f && damage.Integrity<100,
                     $"narrow obstacle at {center} intercepts {motion} after {travel}");
                 if(pane==Pane.None)
-                    Check(GlassMatches(damage) && ShipDetail.PhysicalMesh(skin)!=original && travel.x>.3f,
+                    Check(damage.CanSeal && GlassMatches(damage) && ShipDetail.PhysicalMesh(skin)!=original && travel.x>.3f,
                         "oblique nose collision dents the metal and slides without glazing damage");
                 else
                     Check(GlassMatches(damage,pane,true),
@@ -2768,15 +2949,23 @@ namespace Heliopause
 
         static void CheckSuitRefill(Expedition e)
         {
+            var voices=e.sounds.GetComponents<AudioSource>();
+            var compressor=Resources.Load<AudioClip>("Flight/Compressor");
+            var seated=Resources.Load<AudioClip>("Flight/Sealed");
             float reserve=e.SuitSeconds;
             e.LifeSupport(.1f);
             Check(e.OnSuit && e.SuitSeconds<reserve,"repair does not refill the bottle before the cabin is breathable");
+            Check(compressor && Array.Exists(voices,v=>v.clip==compressor && v.loop && v.volume>0),
+                "repressurizing an unbreathable cabin starts the compressor loop");
             for(int i=0;i<600 && e.SuitSeconds<=reserve;i++) e.LifeSupport(.1f);
             Check(!e.OnSuit && e.CabinOxygen>=80 && e.SuitSeconds>reserve && e.SuitSeconds<600,
                 $"breathable cabin starts refilling the suit at {e.CabinOxygen:F1}% oxygen");
             for(int i=0;i<600;i++) e.LifeSupport(.1f);
             Check(e.SuitSeconds==600 && e.Air==100 && e.CabinOxygen==100 && !e.OnSuit && !e.Lost,
                 "powered cabin replenishes both oxygen reserves without overfilling the suit");
+            Check(seated && Array.Exists(voices,v=>v.clip==seated && !v.loop && v.volume>0) &&
+                !Array.Exists(voices,v=>v.clip==compressor && v.volume>0),
+                "return to breathable air fades out the compressor and seats the valve");
         }
 
         static IEnumerator CheckStructuralFailure(Expedition e)
@@ -2796,10 +2985,17 @@ namespace Heliopause
             for(int i=0;i<400;i++) e.LifeSupport(.1f);
             Check(damage.Pressure>100 && e.CabinOxygen>99 && !e.OnSuit,
                 "repaired pressure liner holds a breathable atmosphere");
-            var point=new Vector3(-1,1,4);
+            for(int i=0;i<3;i++) damage.Contact(new(-1,1,4),Vector3.back,29,0);
+            Check(damage.Integrity==0 && damage.CanSeal && damage.LeakRate==0 && Intact(),
+                "cumulative frame damage cannot vent a liner without a physical opening");
+            damage.Service();
+            var point=new Vector3(0,.74f,6.8f);
+            damage.Contact(point,Vector3.forward,34,0);
+            Check(damage.CanSeal,"a strike directed away from the pressure liner cannot make an opening");
+            damage.Service();
             damage.Contact(point,Vector3.back,34,0);
-            Check(damage.Integrity is >50 and <60 && !damage.CanSeal && Intact() &&
-                Vector3.Distance(damage.vent.transform.position,point)<.01f,
+            Check(damage.Integrity is >50 and <60 && !damage.CanSeal && Intact() && damage.LeakCount==1 &&
+                Vector3.Distance(damage.LeakPoint,point)<.65f && Vector3.Distance(damage.vent.transform.position,damage.LeakPoint)<.01f,
                 $"34 m/s puncture vents at the point of impact with {damage.Integrity:F1}% of the hull intact");
             // The dent refines triangles locally. The authored vertices retain
             // their indices so a global collapse cannot pass as a local breach.
@@ -2821,12 +3017,18 @@ namespace Heliopause
             float pressure=damage.Pressure;
             damage.Contact(point,Vector3.back,110,0);
             yield return new WaitForSeconds(.5f);
+            float ambient=WorldAtmosphere.Pressure(OceanWorld.World,e.Altitude,e.weather.Airflow.Storm);
             Check(damage.Integrity==0 && damage.LossPoint==point && !damage.CanSeal &&
-                pressure-damage.Pressure>10 && e.Air>0 && Intact(),
+                damage.Pressure<pressure && damage.Pressure>=ambient-.1f && e.Air>0 && Intact(),
                 $"structural failure vents {pressure-damage.Pressure:F1} kPa while crew and damaged vessel remain present");
             Check(!e.EngineOn && e.Throttle==0,"structural failure cuts propulsion");
             yield return Tap(Key.I);
             Check(!e.EngineOn && Intact(),"ruptured frame inhibits restart without killing the crew");
+            for(int i=0;i<80 && Mathf.Abs(damage.PressureDelta)>.001f;i++) e.LifeSupport(.1f);
+            float oxygen=e.CabinOxygen;
+            for(int i=0;i<5;i++) e.LifeSupport(.1f);
+            Check(damage.LeakRate>0 && damage.LeakGain<.01f && Mathf.Abs(damage.Pressure-ambient)<.1f && e.CabinOxygen<oxygen,
+                $"vent falls silent at {ambient:F2} kPa while gas exchange lowers oxygen {oxygen:F1} to {e.CabinOxygen:F1}%");
             CheckSuitSupply(e);
             damage.Service();
             Check(damage.CanSeal && damage.Integrity==100 && ShipDetail.PhysicalMesh(skin)==original &&
@@ -2834,6 +3036,8 @@ namespace Heliopause
             CheckSuitRefill(e);
             yield return Tap(Key.I);
             Check(e.EngineOn,"repair restores drive availability");
+            yield return new WaitForSeconds(1.8f);
+            yield return CheckFullLift(e,true);
             yield return Tap(Key.I);
         }
 

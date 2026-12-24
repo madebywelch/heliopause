@@ -74,7 +74,7 @@ namespace Heliopause
         public float Output { get; private set; }
         public bool WaterSite => Local.Offshore;
         public string Target { get; private set; }
-        // Structural failure cuts propulsion and vents the pressure vessel.
+        // Structural failure cuts propulsion. Only an opening vents the cabin.
         // The crew can still watch the wreck settle and attempt a repair.
         public bool Lost => damage.Debris || OnSuit && suitSeconds<=0;
         float strain;
@@ -694,7 +694,11 @@ namespace Heliopause
             if(PowerPercent<Transfer.WarpReserve) { Notify("LOW WARP RESERVE"); return; }
             if(!systems.IsOn("Instruments")) { Notify("ENABLE INSTRUMENTS"); return; }
             Route.Observe(Path,Attitude);
-            if(Route.WaitRequired && !Route.CanWait) { Notify("ROUTE BLOCKED"); return; }
+            if(Route.WaitRequired && !Route.CanWait)
+            {
+                Notify(Route.Eclipsed?"DESTINATION IN ECLIPSE":"ROUTE BLOCKED");
+                return;
+            }
             if(Route.WaitRequired && Throttle>.2f) { Notify("SET 20% TO WAIT"); return; }
             Holding=Leveling=false;
             Warp=1;
@@ -834,6 +838,7 @@ namespace Heliopause
                 if(Path.Altitude<Squall.AtmosphereTop)
                 {
                     Local.ManualEntry(Path);
+                    sounds.AtmosphereEntry();
                     InOrbit=false;
                     Route.CancelAssist(this);
                 }
@@ -990,12 +995,14 @@ namespace Heliopause
         {
             if(!(dt>0) || !float.IsFinite(dt) || Paused || Lost) return;
             bool outside=Outside, ventilation=systems.IsOn("Ventilation");
-            damage.AirCycle(dt,ventilation,DoorOpen,Altitude);
-            bool pumping=ventilation && damage.CanSeal && !DoorOpen;
+            damage.AirCycle(dt,ventilation,DoorOpen,Altitude,weather.Airflow.Storm);
+            bool pumping=ventilation && damage.Integrity>0 && damage.CanSeal && !DoorOpen;
 
             // Percent of a full cabin's oxygen supply. Pressure limits the
-            // supply, but outside gas entering the hatch cannot replenish it.
+            // supply. Even after pressures equalize, outside gas mixing
+            // through a hole displaces the remaining filtered air.
             if(DoorOpen) cabinOxygen-=70*dt;
+            else if(!damage.CanSeal) cabinOxygen-=damage.LeakRate*dt*(100/101.3);
             else if(pumping) cabinOxygen+=8*dt;
             else if(!outside && !OnSuit) cabinOxygen-=(100-MinimumAir)*dt/CabinEndurance;
             cabinOxygen=System.Math.Clamp(cabinOxygen,0,100d*damage.Pressure/101.3f);
@@ -1003,6 +1010,7 @@ namespace Heliopause
             // A breach vents the cabin, never the bottle. Crew time stays
             // real-time even when orbital motion is accelerated.
             OnSuit=outside || DoorOpen || CabinOxygen<MinimumAir;
+            sounds.CabinCycle(pumping,CabinOxygen>=MinimumAir);
             RefillingSuit=!OnSuit && pumping && CabinOxygen>=80 && suitSeconds<SuitCapacity;
             if(OnSuit) suitSeconds=System.Math.Max(0,suitSeconds-dt);
             else if(RefillingSuit)

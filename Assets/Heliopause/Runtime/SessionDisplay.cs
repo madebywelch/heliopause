@@ -116,7 +116,7 @@ namespace Heliopause
             bool sealedCabin=!game.DoorOpen && game.damage.CanSeal;
             bool pumping=sealedCabin && game.systems.IsOn("Ventilation");
             string reason=outside?"Outside":game.DoorOpen?"Hatch open":!sealedCabin?"Pressure leak":
-                !pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";
+                game.damage.Integrity<=0?"Hull failure":!pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";
             var color=suit?game.Air<25?new Color(1,.43f,.27f):amber:water;
             float x=31,y=game.Seat==Expedition.Station.Helm && !game.Exterior?51:h-117;
             Fill(x,y,263,87,panel);

@@ -184,7 +184,7 @@ namespace Heliopause
             Meter(66,"PACK CHARGE",$"{game.PowerPercent:0.0} %",game.PowerPercent*.01f,
                 game.PowerPercent<15?Amber:Cyan);
             Meter(8,"HULL INTEGRITY",$"{game.damage.Integrity:0} %",game.damage.Integrity*.01f,
-                game.damage.CanSeal?Cyan:Amber);
+                game.damage.Integrity>0 && game.damage.CanSeal?Cyan:Amber);
             Meter(-50,"THERMAL LOAD",$"{100*heat.Flux:0} %",heat.Flux,heat.Flux>.65f?Amber:Cyan);
             display.Bar(-263,-91,526,1.7f,Rule);
             display.Text(-263,-128,$"TOTAL DRAW  {game.PowerDraw:0.00} kW",17,Ink,false,248);

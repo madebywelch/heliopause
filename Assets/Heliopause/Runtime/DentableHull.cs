@@ -12,10 +12,12 @@ namespace Heliopause
         MeshFilter skin;
         Mesh original, damaged;
         Panel panel;
+        PressureVent vent;
 
         void Start()
         {
             if (panel == null) Prepare();
+            vent = new PressureVent(GetComponentInParent<HullDamage>());
         }
 
         // Cache the readable, full-detail surface before flight. Keep the
@@ -43,18 +45,25 @@ namespace Heliopause
             return true;
         }
 
-        public void Dent(Vector3 worldPoint, Vector3 inwardNormal, float severity, bool rupture=false)
+        public void Dent(Vector3 worldPoint, Vector3 inwardNormal, float severity, bool rupture=false) =>
+            Dent(worldPoint,inwardNormal,severity,rupture,out _);
+
+        public bool Dent(Vector3 worldPoint, Vector3 inwardNormal, float severity, bool rupture, out Vector3 breachPoint)
         {
+            breachPoint=worldPoint;
             if (!Application.isPlaying || !float.IsFinite(severity) || severity <= 0 ||
                 !float.IsFinite(worldPoint.sqrMagnitude) || !float.IsFinite(inwardNormal.sqrMagnitude) ||
-                inwardNormal.sqrMagnitude < .000001f || (panel == null && !Prepare())) return;
+                inwardNormal.sqrMagnitude < .000001f || (panel == null && !Prepare())) return false;
 
             var hit = skin.transform.InverseTransformPoint(worldPoint);
             var inward = skin.transform.InverseTransformDirection(inwardNormal).normalized;
-            if (!panel.Strike(hit, inward, Mathf.Clamp01(severity),rupture)) return;
+            if (!panel.Strike(hit, inward, Mathf.Clamp01(severity),rupture,out var hole)) return false;
 
             panel.Upload(damaged);
             skin.sharedMesh = damaged;
+            if (!hole.HasValue) return false;
+            breachPoint = skin.transform.TransformPoint(hole.Value);
+            return true;
         }
 
         // Runoff travels over the original triangle chart. Move the visible
@@ -82,7 +91,13 @@ namespace Heliopause
             panel = null;
         }
 
-        void OnDestroy() => Release();
+        void LateUpdate() => vent?.Draw();
+
+        void OnDestroy()
+        {
+            vent?.Dispose();
+            Release();
+        }
 
         sealed class Panel
         {
@@ -96,7 +111,10 @@ namespace Heliopause
             public float Units => units;
             const int Reserve = 32768;
             readonly bool[] painted;
-            readonly int alloy;
+            readonly int alloy, black;
+            readonly List<int> lining = new();
+            readonly Dictionary<int,int> recess = new();
+            readonly HashSet<(int a,int b)> rim = new();
             Vector3 center, direction;
             float radius, depth, edgeSquared;
             readonly List<(Vector3 center, Vector3 direction, float radius, float depth)> dents = new();
@@ -143,6 +161,7 @@ namespace Heliopause
                 painted = new bool[indices.Length];
                 var materials = skin.GetComponent<MeshRenderer>().sharedMaterials;
                 alloy = Array.FindIndex(materials, m => m && m.name == "HullAlloy");
+                black = Array.FindIndex(materials, m => m && m.name == "HullBlack");
                 for (int i = 0; i < indices.Length; i++)
                 {
                     indices[i] = new List<int>((int)mesh.GetIndexCount(i) + Reserve);
@@ -179,8 +198,9 @@ namespace Heliopause
                 }
             }
 
-            public bool Strike(Vector3 hit, Vector3 inward, float severity,bool rupture)
+            public bool Strike(Vector3 hit, Vector3 inward, float severity,bool rupture,out Vector3? hole)
             {
+                hole = null;
                 center = hit;
                 direction = inward;
                 radius = (.36f + 1.02f * severity) * units;
@@ -191,6 +211,7 @@ namespace Heliopause
                 edgeSquared = spacing * spacing;
                 midpoints.Clear();
                 int before = rest.Count;
+                float surface = float.PositiveInfinity;
                 for (int i = 0; i < indices.Length; i++)
                 {
                     var tris = indices[i];
@@ -199,7 +220,12 @@ namespace Heliopause
                     {
                         if (!faces[i][n].Overlaps(hit,radius)) continue;
                         int limit = Math.Min(count,(n+1)*TriBatch);
-                        for (int j = n*TriBatch; j < limit; j += 3) Refine(tris,j);
+                        bool probe = rupture && (painted[i] || i==alloy) && faces[i][n].Overlaps(hit,.36f*units);
+                        for (int j = n*TriBatch; j < limit; j += 3)
+                        {
+                            if (probe) Trace(tris[j],tris[j+1],tris[j+2],ref surface);
+                            Refine(tris,j);
+                        }
                     }
                     if (tris.Count == count) continue;
                     dirty[i] = true;
@@ -238,9 +264,22 @@ namespace Heliopause
                     var tangent = Vector3.ProjectOnPlane(t, normal).normalized;
                     tangents[i] = new Vector4(tangent.x, tangent.y, tangent.z, t.w);
                 }
-                if (moved && alloy >= 0) ExposeMetal(rupture);
+                if ((moved || rupture) && alloy >= 0) hole = ExposeMetal(surface);
+                if (recess.Count > 0)
+                {
+                    foreach (var (a,b) in rim)
+                    {
+                        lining.Add(a); lining.Add(b); lining.Add(recess[b]);
+                        lining.Add(a); lining.Add(recess[b]); lining.Add(recess[a]);
+                    }
+                    Extend(points,null,rest.Count-recess.Count);
+                    lastChange = rest.Count;
+                    dirty[black] = true;
+                    recess.Clear();
+                    rim.Clear();
+                }
                 if (moved) dents.Add((center,direction,radius,depth));
-                return moved;
+                return moved || hole.HasValue;
             }
 
             public Vector3 Displacement(Vector3 p)
@@ -338,12 +377,40 @@ namespace Heliopause
                 return m;
             }
 
-            void ExposeMetal(bool rupture)
+            // The swept proxy can sit behind the outer plating, especially at
+            // the bow. A tangential scrape cannot tear a nearby unrelated panel.
+            void Trace(int a,int b,int c,ref float distance)
             {
+                var ab = rest[b]-rest[a];
+                var ac = rest[c]-rest[a];
+                var h = Vector3.Cross(direction,ac);
+                float det = Vector3.Dot(ab,h);
+                if (Mathf.Abs(det) < 1e-9f*units*units) return;
+                var offset = center-rest[a];
+                float u = Vector3.Dot(offset,h)/det;
+                if (u < -.0001f || u > 1.0001f) return;
+                var q = Vector3.Cross(offset,ab);
+                float v = Vector3.Dot(direction,q)/det;
+                if (v < -.0001f || u+v > 1.0001f) return;
+                float t = Vector3.Dot(ac,q)/det;
+                if (t >= distance || Mathf.Abs(t) > .36f*units) return;
+                var outward = (normals[a]+normals[b]+normals[c]).normalized;
+                if (Vector3.Dot(outward,direction) < -.34f) distance = t;
+            }
+
+            Vector3? ExposeMetal(float surface)
+            {
+                bool rupture = float.IsFinite(surface);
+                Vector3 aperture = rupture ? direction*surface : Vector3.zero;
+                Vector3? hole = null;
+                float nearest = float.PositiveInfinity;
+                // Check bare metal first. Painted slots can append new faces
+                // to the alloy buffer, which is indexed only after this pass.
                 int previous = indices[alloy].Count;
-                for (int i = 0; i < indices.Length; i++)
+                for (int pass = rupture ? -1 : 0; pass < indices.Length; pass++)
                 {
-                    if (!painted[i]) continue;
+                    if (pass >= 0 && (pass == alloy || (!rupture && !painted[pass]))) continue;
+                    int i = pass < 0 ? alloy : pass;
                     var tris = indices[i];
                     for (int j = tris.Count - 3; j >= 0; j -= 3)
                     {
@@ -357,23 +424,70 @@ namespace Heliopause
                         var scar = (rest[a] + rest[b] + rest[c]) / 3 - center;
                         if (scar.sqrMagnitude > .115f * radius * radius ||
                             (rest[a] - vertices[a]).sqrMagnitude < depth * depth * .055f) continue;
+                        // Remove the pierced layers together, including any trim
+                        // in front of the skin. Only shell material can vent.
+                        float distance = (scar-aperture).sqrMagnitude;
+                        bool cut = rupture && distance <= .023f*radius*radius;
+                        if (!cut && !painted[i]) continue;
+                        if (cut && (painted[i] || i==alloy) && distance < nearest)
+                        {
+                            // Place the vent on a removed face in its deformed
+                            // position, rather than at the swept box boundary.
+                            nearest = distance;
+                            hole = (vertices[a]+vertices[b]+vertices[c])/3;
+                        }
+                        if (cut && black >= 0)
+                        {
+                            lining.Add(Recess(a));
+                            lining.Add(Recess(b));
+                            lining.Add(Recess(c));
+                            Edge(a,b);
+                            Edge(b,c);
+                            Edge(c,a);
+                        }
                         dirty[i] = true;
                         var region = faces[i][n];
                         for (int k = 0; k < 3; k++)
                         {
-                            if(!rupture || scar.sqrMagnitude>.023f*radius*radius) indices[alloy].Add(tris[j + k]);
+                            if (!cut) indices[alloy].Add(tris[j + k]);
                             tris[j + k] = tris[tris.Count - 3 + k];
                             region.Include(rest[tris[j+k]]);
                         }
                         faces[i][n] = region;
                         tris.RemoveRange(tris.Count - 3, 3);
                     }
+                    if (i == alloy) previous = tris.Count;
                 }
                 if (indices[alloy].Count > previous)
                 {
                     dirty[alloy] = true;
                     Extend(faces[alloy],indices[alloy],previous);
                 }
+                return hole;
+            }
+
+            // Extrude the missing portion into its own recess. Only boundary
+            // edges need turned lips, even when several cut panels overlap.
+            void Edge(int a,int b)
+            {
+                if (!rim.Remove((b,a))) rim.Add((a,b));
+            }
+
+            int Recess(int index)
+            {
+                if (recess.TryGetValue(index,out int next)) return next;
+                next = rest.Count;
+                recess.Add(index,next);
+                var ship = toShip.MultiplyPoint3x4(vertices[index]);
+                float space = Mathf.Max(Mathf.Abs(ship.x)-1.65f,
+                    Mathf.Max(Mathf.Abs(ship.y-1.17f)-1.17f,Mathf.Abs(ship.z+1.24f)-4.8f));
+                var shift = direction * (Mathf.Clamp(space,.008f,.16f)*units);
+                rest.Add(rest[index]+shift);
+                vertices.Add(vertices[index]+shift);
+                normals.Add(-direction);
+                if (uv.Count > 0) uv.Add(uv[index]);
+                if (tangents.Count > 0) tangents.Add(tangents[index]);
+                return next;
             }
 
             public void Upload(Mesh mesh)
@@ -403,9 +517,14 @@ namespace Heliopause
                     lastChange = rest.Count;
                 }
                 int start = firstChange, count = lastChange - start;
-                mesh.SetVertexBufferData(vertices,start,start,count,0);
-                mesh.SetVertexBufferData(normals,start,start,count,1);
-                if (tangents.Count > 0) mesh.SetVertexBufferData(tangents,start,start,count,2);
+                // A fully compressed panel can lose faces without moving any
+                // more vertices. Such a strike only changes the index buffers.
+                if (count > 0)
+                {
+                    mesh.SetVertexBufferData(vertices,start,start,count,0);
+                    mesh.SetVertexBufferData(normals,start,start,count,1);
+                    if (tangents.Count > 0) mesh.SetVertexBufferData(tangents,start,start,count,2);
+                }
                 if (uv.Count > 0 && priorVertexCount != rest.Count)
                     mesh.SetVertexBufferData(uv,priorVertexCount,priorVertexCount,rest.Count-priorVertexCount,uvStream);
                 if (grow)
@@ -416,7 +535,11 @@ namespace Heliopause
                 for (int i = 0; i < indices.Length; i++)
                 {
                     if (!dirty[i]) continue;
-                    mesh.SetTriangles(indices[i], i, false);
+                    var triangles = indices[i];
+                    int countBefore = triangles.Count;
+                    if (i==black) triangles.AddRange(lining);
+                    mesh.SetTriangles(triangles, i, false);
+                    if (i==black) triangles.RemoveRange(countBefore,lining.Count);
                     dirty[i] = false;
                 }
                 priorVertexCount = rest.Count;
