@@ -23,13 +23,26 @@ Shader "Heliopause/Rain"
                 o.world = TransformObjectToWorld(p);
                 o.uv = uv;
                 o.alpha = tint.a;
-                o.clearance = -float2(WaterContact(o.world).x, WaterContact(_WorldSpaceCameraPos).x);
+                o.clearance = _Runoff > 1.5 ? 1 : -float2(WaterContact(o.world).x, WaterContact(_WorldSpaceCameraPos).x);
                 return o;
             }
             half4 Frag(Varyings i) : SV_Target
             {
                 float3 p = i.world;
                 clip(i.clearance);
+                if (_Runoff > 1.5)
+                {
+                    // Each impression starts at the measured impact point.
+                    // A ripple runs to the edge, then the film slowly dries.
+                    float2 q = i.uv*2-1;
+                    float radius = length(q*float2(.93,1.21))+.069*sin(13*q.x+4*q.y)*sin(11*q.y)+.075*sin(6*q.x-7*q.y);
+                    float age = 1-i.alpha;
+                    float rim = (1-smoothstep(.015,.14,abs(radius-age*27)))*(1-smoothstep(.01,.04,age));
+                    float wet = 1-smoothstep(.49,.91,radius);
+                    float glint = (1-smoothstep(.01,.12,abs(radius-.64)))*pow(saturate(q.x-.41*q.y),2);
+                    return half4(half3(.01,.014,.018)+half3(.51,.66,.82)*(.68*rim+.19*glint),
+                        (.42*wet+.21*rim)*i.alpha);
+                }
                 float2 f = 1-abs(i.uv*2-1);
                 float range = distance(p,_WorldSpaceCameraPos);
                 if (_Runoff > .5)

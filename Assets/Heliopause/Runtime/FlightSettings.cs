@@ -8,6 +8,7 @@ namespace Heliopause
     {
         const string Key="Heliopause.preferences";
         public float look=.26f, steering=1, volume=.86f, engine=.8f, ambience=.85f, cues=.85f;
+        public float music=.65f;
         public bool steer=true, inverted;
 
         public static FlightSettings Read() => Parse(PlayerPrefs.GetString(Key,""));
@@ -26,6 +27,7 @@ namespace Heliopause
             options.steering=Bounded(options.steering,1,.35f,1.8f);
             options.volume=Bounded(options.volume,.86f);
             options.engine=Bounded(options.engine,.8f);
+            options.music=Bounded(options.music,.65f);
             options.ambience=Bounded(options.ambience,.85f);
             options.cues=Bounded(options.cues,.85f);
             return options;

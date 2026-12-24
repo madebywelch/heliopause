@@ -20,7 +20,11 @@ namespace Heliopause
         public int LegsIntact { get; private set; } = 4;
         readonly bool[] broken=new bool[4];
         public bool LegIntact(int i) => !broken[i];
-        float gasket, forwardStress, sideStress, leak;
+        float gasket, forwardStress, sideStress, leak, overloadTime;
+        public float GearLoad { get; private set; }
+        public const float SolarLimit=5*SolarSystem.ReferenceFlux;
+        public static float SolarHeat(float flux) =>
+            Mathf.InverseLerp(3*SolarSystem.ReferenceFlux,7*SolarSystem.ReferenceFlux,flux);
         LandingGear gear;
         Transform dish;
         void Awake()
@@ -38,6 +42,50 @@ namespace Heliopause
             Pressure=Mathf.Clamp(Pressure+(pump-loss)*dt,0,101.3f);
             if(open) Pressure=Mathf.MoveTowards(Pressure,ambient,90*dt);
             if(leak>0) vent.volume=Mathf.Sqrt(Pressure/101.3f)*Mathf.Clamp01(leak*.09f);
+        }
+
+        public void SolarExposure(SolarLight sun,float dt)
+        {
+            if(Integrity<=0 || !(dt>0) || !float.IsFinite(dt)) return;
+            if(!sun.Fatal && (!(sun.Flux>SolarLimit) || !float.IsFinite(sun.Flux))) return;
+            // Thermal protection rejects the rated incident power. Integrate
+            // only excess flux, already attenuated by any intervening planet.
+            Integrity=sun.Fatal ? 0 : Mathf.Max(0,Integrity-2*(sun.Flux/SolarLimit-1)*dt);
+            if(Integrity>0) return;
+            var game=FindAnyObjectByType<Expedition>();
+            var toward=game ? Quaternion.Inverse(game.Rotation)*sun.Direction : sun.Direction;
+            LoseHull(game,"Stellar heat destroyed the hull",new Vector3(0,1,-1.46f)+toward,-toward,0);
+        }
+
+        // Dynamic pressure relative to a 60 kPa mounting limit. The link
+        // presents less area and a shorter moment arm as it folds inboard.
+        public void AirLoad(float density,Vector3 relativeVelocity,float dt)
+        {
+            if(!(dt>0) || !float.IsFinite(dt) || Integrity<=0) return;
+            float speed2=relativeVelocity.sqrMagnitude;
+            float extension=gear.Extension;
+            GearLoad=LegsIntact>0 && density>0 && float.IsFinite(density) && float.IsFinite(speed2)
+                ? .5f*1.225f*Mathf.Clamp01(density)*speed2*extension*extension/60000 : 0;
+            if(GearLoad<=1)
+            {
+                overloadTime=Mathf.Max(0,overloadTime-dt);
+                return;
+            }
+
+            // A transient spike strains the mounts. Under sustained loading
+            // the windward strut goes first, then the next exposed attachment.
+            overloadTime+=dt*Mathf.Min(2,GearLoad-1);
+            while(overloadTime>=1 && LegsIntact>0)
+            {
+                overloadTime-=1;
+                int first=-1;
+                for(int i=0;i<broken.Length;i++)
+                    if(!broken[i] && (first<0 || Vector3.Dot(relativeVelocity,LandingGear.Feet[i]-LandingGear.Feet[first])>0))
+                        first=i;
+                BreakLeg(first,Vector3.down-relativeVelocity.normalized*3);
+                impact.PlayOneShot(impact.clip,.72f);
+            }
+            if(LegsIntact==0) GearLoad=overloadTime=0;
         }
 
         public void Contact(Vector3 point,Vector3 normal,float speed,int section)
@@ -150,14 +198,18 @@ namespace Heliopause
             else if(energy>=1.12f) Breach("Hull punctured",17);
             if(speed>=14.5f) BreakDish(normal);
             if(Integrity<=0)
-            {
-                Fault="Pressure hull lost";
-                LossTime=Time.time;
-                LossPoint=point;
-                Debris=gameObject.AddComponent<Wreckage>();
-                Debris.Break(FindAnyObjectByType<Expedition>(),point,normal,speed);
-            }
+                LoseHull(FindAnyObjectByType<Expedition>(),"Pressure hull lost",point,normal,speed);
         }
+
+        void LoseHull(Expedition game,string reason,Vector3 point,Vector3 normal,float speed)
+        {
+            Fault=reason;
+            LossTime=Time.time;
+            LossPoint=point;
+            Debris=gameObject.AddComponent<Wreckage>();
+            Debris.Break(game,point,normal,speed);
+        }
+
         void Breach(string fault,float loss)
         {
             Fault=fault;
@@ -172,7 +224,7 @@ namespace Heliopause
             skin.RestoreHull();
             Integrity=100;
             Fault="";
-            gasket=forwardStress=sideStress=leak=0;
+            gasket=forwardStress=sideStress=leak=overloadTime=GearLoad=0;
             DishIntact=true;
             if(dish) dish.gameObject.SetActive(true);
             LegsIntact=4;

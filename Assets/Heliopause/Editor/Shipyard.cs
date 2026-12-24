@@ -143,6 +143,8 @@ namespace Heliopause
             Block("Aft jamb",new(1.81f,1,-4.18f),new(.37f,3,.60f));
             game.seal = Block("Hatch interlock",new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f));
             Block("Threshold",new(1.9f,-.08f,-3.32f),new(.72f,.16f,1.14f));
+            foreach(float side in new[]{-1f,1f})
+                Block("Ramp housing",new(2.146f,.686f,-3.32f+side*.658f),new(.306f,1.59f,.09f));
             Block("Cabin overhead",new(0,2.38f,-.35f),new(3.53f,.24f,8.4f));
             Block("Hatch lintel",new(1.84f,2.18f,-3.32f),new(.72f,.30f,1.14f));
             foreach (float side in new[]{-1f,1f})
@@ -157,6 +159,9 @@ namespace Heliopause
             Block("Riser",new(-1.555f,1.04f,-2.71f),new(.14f,2,.33f));
             Block("Galley",new(-1.25f,.46f,-.28f),new(.86f,.93f,3.84f));
             Block("Berth",new(1.17f,.32f,.54f),new(.96f,.64f,2.17f));
+            Block("Berth pillow",new(1.159f,.690f,1.33f),new(.66f,.140f,.435f));
+            Block("Berth overhead",new(1.405f,2.06f,1.048f),new(.425f,.385f,1.20f));
+            Block("Reading shade",new(1.311f,1.668f,.84f),new(.24f,.17f,.24f));
             Block("Chart desk",new(1.20f,.39f,-1.24f),new(.84f,.78f,1.23f));
             Block("Folding seat",new(.67f,.24f,-1.21f),new(.4f,.48f,.48f));
             Block("Helm",new(0,.73f,2.22f),new(.78f,1.46f,.83f));
@@ -310,9 +315,9 @@ namespace Heliopause
             w.shower=rain;
         }
 
-        void Recorder(Expedition e)
+        void WindVane(Expedition e)
         {
-            var pole=e.probe=At("Weather station",e.weather.landscape);
+            var pole=At("Weather station",e.weather.landscape);
             var station=pole.gameObject.AddComponent<WeatherStation>();
             station.weather=e.weather;
             station.Place();
@@ -321,10 +326,9 @@ namespace Heliopause
             var cartridge=model.Find("Cartridge");
             cartridge.position=pole.TransformPoint(0,1.31f,-.129f);
             PrefabUtility.RecordPrefabInstancePropertyModifications(cartridge);
-            e.sample=cartridge.gameObject;
-            e.sample.AddComponent<MeshCollider>();
+            cartridge.gameObject.AddComponent<MeshCollider>();
             model.Find("Weather recorder").gameObject.AddComponent<MeshCollider>();
-            e.beacon=Lamp(pole,"Pulse",new(0,1.361f,-.234f),3,1,"89FFC6");
+            Lamp(pole,"Mast light",new(0,1.361f,-.234f),3,.5f,"89FFC6");
         }
 
         [MenuItem("Heliopause/Rebuild landing scene")]
@@ -383,7 +387,11 @@ namespace Heliopause
             Grade();
             Sound(w);
             Rain(w);
-            Recorder(e);
+            WindVane(e);
+            var flora=ship.gameObject.AddComponent<FloraField>();
+            flora.game=e;
+            flora.leaves=Surface("Flora","Heliopause/Flora");
+            flora.leaves.enableInstancing=true;
             e.damage=ship.gameObject.AddComponent<HullDamage>();
             e.damage.skin=hull.gameObject.AddComponent<DentableHull>();
             var heat=ship.gameObject.AddComponent<EntryHeat>();
@@ -411,8 +419,21 @@ namespace Heliopause
             e.engines.volume=0;
             e.switches=player.gameObject.AddComponent<AudioSource>();
             e.switches.playOnAwake=false;
-            e.switches.clip=Asset<AudioClip>("Audio/Relay.wav");
-            e.release=Asset<AudioClip>("Audio/Release.wav");
+            AudioClip Clip(string name) => Asset<AudioClip>("Audio/"+name+".wav");
+            var sounds=e.sounds=player.gameObject.AddComponent<VesselAudio>();
+            sounds.chair=Clip("Chair");
+            sounds.bunk=Clip("Bunk");
+            sounds.panelOn=Clip("Panel") ?? Clip("Relay");
+            sounds.panelOff=Clip("Release");
+            sounds.ignition=Clip("Ignition");
+            sounds.lift=Clip("Lift");
+            sounds.shower=Clip("Shower");
+            sounds.hatchOpen=Clip("HatchOpen") ?? w.latch.clip;
+            sounds.hatchClose=Clip("HatchClose") ?? w.latch.clip;
+            sounds.warpStart=Clip("WarpStart");
+            sounds.warpLoop=Clip("WarpLoop");
+            sounds.warpEnd=Clip("WarpEnd");
+            sounds.score=new[] {Clip("Solitude"),Clip("Periapsis")};
             e.envelope=Asset<AudioClip>("Audio/Envelope.wav");
             e.splash=Asset<AudioClip>("Audio/Splash.wav");
             e.damage.buckle=Asset<AudioClip>("Audio/Buckle.wav");

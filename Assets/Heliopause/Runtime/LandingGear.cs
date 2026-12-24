@@ -6,7 +6,7 @@ namespace Heliopause
     // Gear kinematics run in the cabin frame. The terrain moves under the ship.
     public sealed class LandingGear : MonoBehaviour
     {
-        const float AnkleHeight = .235f;
+        internal const float AnkleHeight = .235f;
         internal const float LoadedStop = -.18f;
         const float PreloadTravel = .16f;
         internal const float UnloadedTravel = .21f;
@@ -21,10 +21,11 @@ namespace Heliopause
         };
 
         Expedition game;
-        readonly RaycastHit[] hits=new RaycastHit[24];
+        RaycastHit[] hits=new RaycastHit[24];
         Quaternion bindRotation;
         Leg[] legs;
         float folded;
+        internal float Extension => 1 - Mathf.SmoothStep(0, 1, folded);
         bool settled, wasProbing, wasHovering;
         Vector3 lastPosition;
         Quaternion lastRotation;
@@ -144,8 +145,8 @@ namespace Heliopause
             float goal = game.GearDown ? 0 : 1;
             bool moving = folded != goal;
             folded = Mathf.MoveTowards(folded, goal, Time.deltaTime * .72f);
-            float fold = Mathf.SmoothStep(0, 1, folded);
-            bool probe = folded == 0 && !game.WaterSite && !game.InOrbit && game.Local.Clearance < 3;
+            float fold = 1 - Extension;
+            bool probe = fold < .5f && !game.WaterSite && !game.InOrbit && game.Local.Clearance < 3;
             // Weather moves the site after the physics step, including the rebound
             // after flight has stopped. Sample the current pose before drawing.
             // Off the home shelf the island streamer replaces the static terrain.
@@ -179,30 +180,47 @@ namespace Heliopause
             }
         }
 
-        float Height(Vector3 point)
+        // Work in the stationary ship frame for both the suspension solver
+        // and the render pose. The moving ground is the only mesh in contact.
+        const float ProbeLift = 1.25f, Reach = ProbeLift + UnloadedTravel + .22f;
+
+        static float Nearest(RaycastHit[] hits, int count)
         {
-            var ray = new Ray(transform.TransformPoint(point) + Vector3.up * 1.25f, Vector3.down);
-            float nearest = 3;
-            float height = float.NegativeInfinity;
-            int count=Physics.RaycastNonAlloc(ray,hits,nearest);
-            for(int i=0;i<count;i++)
+            float distance = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
             {
-                var hit=hits[i];
-                if(hit.collider is not MeshCollider || hit.distance>=nearest) continue;
-                nearest = hit.distance;
-                height = transform.InverseTransformPoint(hit.point).y;
+                var hit = hits[i];
+                if (hit.distance < distance && hit.collider is MeshCollider)
+                    distance = hit.distance;
             }
-            return height;
+            return distance;
         }
 
-        float GroundLimit(Vector3 ankle, out Vector3 normal)
+        static float Height(Vector3 point, ref RaycastHit[] hits)
         {
-            // Fit a plane through the four corner lugs. Raise it to the highest
-            // sampled point so the shoe clears the centre of a convex ledge.
+            var ray = new Ray(point + Vector3.up*ProbeLift, Vector3.down);
+            int count;
+            while ((count = Physics.RaycastNonAlloc(ray, hits, Reach + AnkleHeight,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == hits.Length)
+                Array.Resize(ref hits, count*2);
+            return ProbeLift - Nearest(hits, count);
+        }
+
+        static float Sweep(Vector3 center, Vector3 axis, float radius, ref RaycastHit[] hits)
+        {
+            int count;
+            while ((count = Physics.CapsuleCastNonAlloc(center-axis, center+axis, radius,
+                Vector3.down, hits, Reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == hits.Length)
+                Array.Resize(ref hits, count*2);
+            return Nearest(hits, count) - ProbeLift;
+        }
+
+        internal static float GroundLimit(Vector3 ankle, ref RaycastHit[] hits, out Vector3 normal, float fold = 0)
+        {
+            // Fit the ball joint to the tread lugs, within its mechanical stop.
             Vector3 x = Vector3.right*TreadX, z = Vector3.forward*TreadZ;
-            float center = Height(ankle);
-            float lb = Height(ankle-x-z), rb = Height(ankle+x-z);
-            float lf = Height(ankle-x+z), rf = Height(ankle+x+z);
+            float lb = Height(ankle-x-z,ref hits), rb = Height(ankle+x-z,ref hits);
+            float lf = Height(ankle-x+z,ref hits), rf = Height(ankle+x+z,ref hits);
             var slope = Vector3.zero;
             if (float.IsFinite(lb) && float.IsFinite(rb) && float.IsFinite(lf) && float.IsFinite(rf))
             {
@@ -210,28 +228,46 @@ namespace Heliopause
                 slope.z = ((lb-lf)+(rb-rf))/(4*TreadZ);
                 slope = Vector3.ClampMagnitude(slope, Mathf.Tan(10*Mathf.Deg2Rad));
             }
-            normal = (Vector3.up+slope).normalized;
-            float dx = slope.x*TreadX, dz = slope.z*TreadZ;
-            float back = Mathf.Max(lb-dx,rb+dx)-dz;
-            float front = Mathf.Max(lf-dx,rf+dx)+dz;
-            float support = Mathf.Max(center, Mathf.Max(back, front));
-            return ankle.y - support - AnkleHeight/normal.y;
+            // Let the joint align as the shoe clears the bay on deployment.
+            normal = (Vector3.up+slope*(1-Mathf.SmoothStep(0,1,fold/.1f))).normalized;
+
+            // A plane fit alone misses a ledge between lugs and buries the rim
+            // above 10 degrees. Three concentric profiles enclose the tread,
+            // heel and shoulder of the pressure ball defined in hull.py.
+            var tilt = Quaternion.FromToRotation(Vector3.up,normal);
+            var start = ankle + Vector3.up*ProbeLift;
+            var tread = start - normal*(AnkleHeight-.029f);
+            var heel = start - normal*.115f;
+            var shoulder = start - normal*.09f;
+            float limit = float.PositiveInfinity;
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i*Mathf.PI/8;
+                var axis = tilt*new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
+                limit = Mathf.Min(limit, Sweep(tread, axis*.14f, .029f, ref hits));
+                limit = Mathf.Min(limit, Sweep(heel, axis*.134f, .108f, ref hits));
+                limit = Mathf.Min(limit, Sweep(shoulder, axis*.144f, .11f, ref hits));
+            }
+            // Reserve less than a millimetre for PhysX sweep tolerance
+            // and the bevels around the replaceable tread blocks.
+            return limit - .00075f;
         }
 
         void Pose(Leg leg, float dt, float fold, bool probe)
         {
-            var normal = Vector3.up;
-            float limit = probe ? GroundLimit(leg.ankle, out normal) : float.PositiveInfinity;
-            // Start the swing from full extension, independent of the last ground
-            // normal. This is the path exercised in hull.py --check-clearance.
-            leg.Compress(limit, fold > 0 ? 0 : dt);
-            // The pressure ball seats in the circular recess. Retract inboard first
-            // to clear the chine, then finish the stroke vertically in the bay.
+            // Retract inboard first to clear the chine, then finish vertically.
+            // Probe the moving shoe too, in case a fast descent reaches terrain
+            // before deployment completes.
             float inward = .43f * fold * (2-fold);
-            var ankle = leg.ankle + new Vector3(-Mathf.Sign(leg.ankle.x)*inward, .761f*fold-leg.travel, 0);
+            var ankle = leg.ankle + new Vector3(-Mathf.Sign(leg.ankle.x)*inward, .761f*fold, 0);
+            var normal = Vector3.up;
+            float limit = probe ? GroundLimit(transform.TransformPoint(ankle),ref hits,out normal,fold) : float.PositiveInfinity;
+            if (probe) normal = transform.InverseTransformDirection(normal);
+            leg.Compress(limit, fold > 0 ? 0 : dt);
+            ankle.y -= leg.travel;
             var strut = Quaternion.FromToRotation(leg.ankle-leg.mount, ankle-leg.mount);
             var brace = Quaternion.FromToRotation(leg.ankle-leg.hinge, ankle-leg.hinge);
-            var shoe = fold > 0
+            var shoe = !probe
                 ? Quaternion.identity
                 : Quaternion.FromToRotation(Vector3.up,
                     Vector3.Slerp(normal, Vector3.up, Mathf.SmoothStep(0, 1, (limit-leg.travel)/.22f)));

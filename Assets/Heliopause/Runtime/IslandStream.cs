@@ -20,6 +20,7 @@ namespace Heliopause
             public uint seed;
             public Mesh mesh, outcrops;
             public MeshCollider collider, rock;
+            public readonly System.Collections.Generic.List<Vector3> footprint = new();
             public bool land;
         }
         readonly Cell[] cells = new Cell[Width * Width];
@@ -34,6 +35,7 @@ namespace Heliopause
         readonly Material basalt;
         readonly Transform root;
         readonly RegionalTerrain region;
+        bool atlasDirty;
 
         public IslandStream(Material material)
         {
@@ -49,6 +51,7 @@ namespace Heliopause
             Shader.SetGlobalTexture(FloorAtlas, floor);
             root = new GameObject("Volcanic islands").transform;
             FloorProbe = Probe;
+            RockProbe = Overlaps;
             for (int i = 0; i < cells.Length; i++) cells[i] = new Cell();
             int k = 0;
             for (int j = 0; j < Quads; j++)
@@ -84,6 +87,25 @@ namespace Heliopause
             return true;
         }
 
+        // Footprints are available before the colliders enter the scene.
+        // Include neighbouring beds whose shoulders overhang the tile edge.
+        bool Overlaps(double east, double north, float radius)
+        {
+            float margin = radius + 7;
+            foreach (var cell in cells)
+            {
+                if (!cell.land || cell.world != World || cell.seed != Seed(World)) continue;
+                double x = east - cell.x * (double)Side, z = north - cell.z * (double)Side;
+                if (x < -margin || z < -margin || x > Side + margin || z > Side + margin) continue;
+                foreach (var rock in cell.footprint)
+                {
+                    double dx = x - rock.x, dz = z - rock.z, r = rock.y + radius;
+                    if (dx * dx + dz * dz <= r * r) return true;
+                }
+            }
+            return false;
+        }
+
         static float Triangle(float[] field, int n, int stride, float u, float v)
         {
             float right = field[n + 1], top = field[n + stride];
@@ -95,20 +117,35 @@ namespace Heliopause
         public void Update(double east, double north, float altitude, Quaternion inverse, Vector3 velocity)
         {
             region.Update(east, north, altitude, inverse);
-            bool active = altitude < 640;
-            if (root.gameObject.activeSelf != active) root.gameObject.SetActive(active);
-            // Start the approach before the surface emerges from the cloud.
-            if (!active && (altitude >= 2500 || velocity.y >= 0)) return;
-            root.SetPositionAndRotation(inverse * (Vector3.down * altitude), inverse);
-            int x = (int)System.Math.Floor(east / Side), z = (int)System.Math.Floor(north / Side);
-            var offset = new Vector2((float)(east - x * (double)Side), (float)(north - z * (double)Side));
-            Shader.SetGlobalVector(FloorOrigin, new Vector4(offset.x, offset.y, 1 + Slot(x), 1 + Slot(z)));
+            bool active = altitude < LocalRange;
+            if (!active && root.gameObject.activeSelf)
+            {
+                root.gameObject.SetActive(false);
+                Shader.SetGlobalVector(FloorOrigin, Vector4.zero);
+            }
+            if (!NearApproach(altitude, velocity)) return;
+
+            // Move the same 49 slots to the estimated interception point.
+            // Hidden geometry is prepared in that local frame. Once visible,
+            // retain the ship as the origin even if the ring still leads it.
+            var target = Approach(east, north, altitude, velocity);
+            int x = (int)System.Math.Floor(target.east / Side), z = (int)System.Math.Floor(target.north / Side);
+            var centre = new Vector2((float)(target.east - x * (double)Side), (float)(target.north - z * (double)Side));
+            var offset = active
+                ? new Vector2((float)(east - x * (double)Side),
+                    (float)System.Math.IEEERemainder(north - z * (double)Side, 2 * System.Math.PI * Radius)) : centre;
+            if (active)
+            {
+                root.SetPositionAndRotation(inverse * (Vector3.down * altitude), inverse);
+                Shader.SetGlobalVector(FloorOrigin, new Vector4(offset.x, offset.y, 1 + Slot(x), 1 + Slot(z)));
+            }
 
             // Keep landing contact immediate, even on an intersection of four
             // cells. Spend the remaining budget nearest the projected track.
-            var lead = Vector2.ClampMagnitude(new Vector2(velocity.x, velocity.z) * .8f, Side * 1.5f);
+            var lead = active ? Vector2.ClampMagnitude(new Vector2(velocity.x, velocity.z) * .8f, Side * 1.5f)
+                : Vector2.zero;
             uint seed = Seed(World);
-            int remaining = 2;
+            int remaining = active || altitude < 2500 ? 2 : 1;
             var first = (cell: (Cell)null, i: 0, j: 0, distance: float.MaxValue);
             var second = first;
             for (int dz = -RadiusInCells; dz <= RadiusInCells; dz++)
@@ -124,6 +161,7 @@ namespace Heliopause
                     {
                         // Do not draw the previous coast in a reused slot while
                         // a newly visible tile waits for its streaming budget.
+                        atlasDirty = true;
                         int start = AtlasSlot(i, j);
                         for (int row = 0; row < Stride; row++)
                             System.Array.Fill(atlas, -100f, start + row * AtlasSize, Stride);
@@ -159,15 +197,28 @@ namespace Heliopause
             }
             Prepare(first.cell, first.i, first.j);
             Prepare(second.cell, second.i, second.j);
-            if (remaining < 2)
+            if (!active) return;
+            if (atlasDirty)
             {
                 floor.SetPixelData(atlas, 0);
                 floor.Apply(false);
+                atlasDirty = false;
             }
+            if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
+        }
+
+        // Upload and cook as part of each tile's bounded build, before the
+        // whole ring becomes visible. Keep CPU data for the next reuse.
+        static void PrepareCollider(Mesh mesh, MeshCollider collider)
+        {
+            mesh.UploadMeshData(false);
+            Physics.BakeMesh(mesh.GetEntityId(), false, collider.cookingOptions);
+            collider.sharedMesh = mesh;
         }
 
         void Build(Cell cell, int x, int z)
         {
+            atlasDirty = true;
             cell.x = x;
             cell.z = z;
             cell.world = World;
@@ -217,7 +268,7 @@ namespace Heliopause
             cell.mesh.normals = normals;
             cell.mesh.colors32 = colors;
             cell.mesh.triangles = indices;
-            cell.collider.sharedMesh = cell.mesh;
+            PrepareCollider(cell.mesh, cell.collider);
             Outcrops(cell);
             cell.collider.gameObject.SetActive(true);
             cell.land = true;
@@ -236,6 +287,7 @@ namespace Heliopause
         void Outcrops(Cell cell)
         {
             fractures.Clear();
+            cell.footprint.Clear();
             var random = new System.Random(unchecked((int)SiteSeed(World, cell.x, cell.z)));
             float Unit() => (float)random.NextDouble();
             var geology = Geology(World);
@@ -272,6 +324,8 @@ namespace Heliopause
                 if (!bedding && !sediment && joint > .76f && Unit() < (columns ? .48f : .18f))
                 {
                     var centre = new Vector3(x, h - rise * .24f, z);
+                    // The outer ring plus its basal flare spans 1.91 radii.
+                    cell.footprint.Add(new Vector3(x, size * 1.23f, z));
                     fractures.Stack(random, centre, size * .63f, rise * 1.8f, yaw);
                     continue;
                 }
@@ -289,6 +343,7 @@ namespace Heliopause
                     float height = rise * (k == 0 ? 1 : .2f + .34f * Unit());
                     var basePoint = new Vector3(px, Ground(px, pz) - height * .21f, pz);
                     float breadth = (bedding ? .19f : ejecta ? .65f : .34f) + .33f * Unit();
+                    cell.footprint.Add(new Vector3(px, radius * 1.72f, pz));
                     fractures.Rock(random, basePoint, radius, radius * breadth, height,
                         yaw + .38f * (Unit() - .5f), k == 0 ? 10 : 7);
                 }
@@ -309,7 +364,7 @@ namespace Heliopause
             }
             cell.rock.sharedMesh = null;
             fractures.Fill(cell.outcrops);
-            cell.rock.sharedMesh = cell.outcrops;
+            PrepareCollider(cell.outcrops, cell.rock);
             cell.rock.gameObject.SetActive(true);
         }
 
@@ -317,6 +372,7 @@ namespace Heliopause
         {
             region.Dispose();
             if (FloorProbe == Probe) FloorProbe = null;
+            if (RockProbe == Overlaps) RockProbe = null;
             Shader.SetGlobalTexture(FloorAtlas, null);
             Shader.SetGlobalVector(FloorOrigin, Vector4.zero);
             Object.Destroy(floor);

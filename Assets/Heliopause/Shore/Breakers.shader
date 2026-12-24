@@ -37,6 +37,8 @@ Shader "Heliopause/Breakers"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             float _HorizonBand;
             float4 _FlightPosition, _SeaMinerals;
             TEXTURE2D(_SeaWake); SAMPLER(sampler_SeaWake);
@@ -136,9 +138,12 @@ Shader "Heliopause/Breakers"
                 float3 v = TransformWorldToObjectDir(GetWorldSpaceNormalizeViewDir(i.pos));
                 float3 r = reflect(-v,n);
                 float3 sun = TransformWorldToObjectDir(_MainLightPosition.xyz);
-                float light = saturate(dot(n,sun));
+                float4 shadowCoord = TransformWorldToShadowCoord(i.pos,false);
+                Light beam = GetMainLight(shadowCoord,i.pos,half4(1,1,1,1),true,false);
+                float light = saturate(dot(n,sun))*beam.shadowAttenuation;
+                float3 illumination = GroundLight()*(.64+.36*beam.shadowAttenuation);
                 float fresnel = .023+.977*pow(1-saturate(dot(n,v)),5);
-                float3 sky = lerp(float3(.021,.051,.082),StormReflection(r,.28+.28*wind),smoothstep(-.18,.25,r.y));
+                float3 sky = lerp(illumination*float3(.021,.051,.082),StormReflection(r,.28+.28*wind),smoothstep(-.18,.25,r.y));
                 float3 deep = lerp(float3(.005,.023,.036),float3(.004,.058,.042),_WorldVariant);
                 float3 scatter = lerp(float3(.023,.126,.154),float3(.026,.176,.117),_WorldVariant);
                 float rise = smoothstep(.05,1.85,i.crest*(1+.62*_WorldVariant)+.46*length(i.gradient));
@@ -161,7 +166,7 @@ Shader "Heliopause/Breakers"
                 float3 hit = i.pos+reflected*along;
                 float shade = (1-smoothstep(-.1,.84,WaterContact(hit,HullDistance(hit))))*smoothstep(0,.91,along);
                 sky = lerp(sky,float3(.007,.012,.019),shade);
-                float3 water = lerp(transmission*minerals,sky,fresnel);
+                float3 water = lerp(transmission*minerals*illumination,sky,fresnel);
                 float sparkle = pow(saturate(dot(r,sun)),lerp(370,88,wind));
                 water += _MainLightColor.rgb*sparkle*light*(.35+fresnel);
                 float occlusion = (1-smoothstep(.03,2.3,contactDistance))*smoothstep(-4,0,i.pos.y);
@@ -191,10 +196,10 @@ Shader "Heliopause/Breakers"
                 float veil = smoothstep(.09,.65,foam*(1+flecks)-1.12*lace);
                 float sheen = 1-smoothstep(.01,.21,bubbles.b);
                 float3 white = float3(.44,.56,.65)*(.30+.41*light+.19*ripple.g+.37*sheen);
-                white *= 1+1.28*_SheetFlash;
+                white *= illumination+1.28*_SheetFlash;
                 float spume = saturate(.34*collapse+.49*surf)*(1-smoothstep(.07,.27,lace));
                 water = lerp(water,white,saturate(veil*.85+spume*.58));
-                float3 submerged = float3(.006,.052,.081)*(.37+.85*saturate(-dot(n,v))+.4*chop.g);
+                float3 submerged = illumination*float3(.006,.052,.081)*(.37+.85*saturate(-dot(n,v))+.4*chop.g);
                 water = lerp(submerged,water,smoothstep(-.07,.04,v.y));
                 float extinction = dist*_MarineFog.w;
                 float haze = 1-exp(-min(36,extinction*extinction));

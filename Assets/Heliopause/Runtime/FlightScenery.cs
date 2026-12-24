@@ -30,6 +30,33 @@ namespace Heliopause
         static readonly int Destination = Shader.PropertyToID("_PlanetTarget");
         static readonly int Primary = Shader.PropertyToID("_PlanetDeparture");
 
+        static readonly int SunObserver = Shader.PropertyToID("_SunObserver");
+        static readonly int SunA = Shader.PropertyToID("_SunA");
+        static readonly int SunB = Shader.PropertyToID("_SunB");
+        static readonly int TransitA = Shader.PropertyToID("_TransitA");
+        static readonly int TransitB = Shader.PropertyToID("_TransitB");
+        static readonly int LocalSun = Shader.PropertyToID("_LocalSun");
+        static readonly int GroundLight = Shader.PropertyToID("_GroundLight");
+
+        // The two centres and the eye differ enough for the solar disc to
+        // shift relative to a planet's limb during flight. Keep all three.
+        public static void Illuminate(SolarLight observer, float coverage, Color ground)
+        {
+            static Vector4 Vector(Vector3 axis, float w) => new(axis.x,axis.y,axis.z,w);
+            double epoch = BinarySystem.Time;
+            var a = SolarSystem.AtWorld(0,epoch);
+            var b = SolarSystem.AtWorld(1,epoch);
+            var delta = BinarySystem.Separation(0,epoch) / OceanWorld.Radius;
+            var companion = new Vector3((float)delta.x,(float)delta.y,(float)delta.z);
+            Shader.SetGlobalVector(SunA,Vector(a.PlanetDirection,a.Irradiance));
+            Shader.SetGlobalVector(SunB,Vector(b.PlanetDirection,b.Irradiance));
+            Shader.SetGlobalVector(TransitA,Vector(companion,Mathf.Sin(a.AngularRadius)));
+            Shader.SetGlobalVector(TransitB,Vector(-companion,Mathf.Sin(b.AngularRadius)));
+            Shader.SetGlobalVector(SunObserver,Vector(observer.PlanetDirection,Mathf.Sin(observer.AngularRadius)));
+            Shader.SetGlobalVector(LocalSun,new Vector4(observer.Direction.y,observer.Irradiance,observer.Visibility,coverage));
+            Shader.SetGlobalVector(GroundLight,ground);
+        }
+
         static Vector4 Disc(Vector3 direction, float radius)
         {
             if (radius <= 0 || !float.IsFinite(radius) || !float.IsFinite(direction.sqrMagnitude)
@@ -111,6 +138,13 @@ namespace Heliopause
                 else UnityEngine.Object.DestroyImmediate(shelf);
                 shelf = null;
             }
+            Shader.SetGlobalVector(SunObserver, Vector4.zero);
+            Shader.SetGlobalVector(SunA, Vector4.zero);
+            Shader.SetGlobalVector(SunB, Vector4.zero);
+            Shader.SetGlobalVector(TransitA, Vector4.zero);
+            Shader.SetGlobalVector(TransitB, Vector4.zero);
+            Shader.SetGlobalVector(LocalSun, Vector4.zero);
+            Shader.SetGlobalVector(GroundLight, Vector4.one);
             Shader.SetGlobalVector(Position, Vector4.zero);
             Shader.SetGlobalVector(Rotation, new Vector4(0, 0, 0, 1));
             Shader.SetGlobalVector(Sphere, Vector4.zero);

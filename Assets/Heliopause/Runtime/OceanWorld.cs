@@ -21,6 +21,45 @@ namespace Heliopause
                 (float)(r * Math.Cos(longitude) - Radius), (float)(r * Math.Sin(longitude)));
         }
 
+        public const float LocalRange = 640;
+        const float EntryHeight = 420, ForecastSeconds = 12;
+
+        // A shallow orbital pass can cross thousands of cells without ever
+        // touching the local mesh. Only warm during an actual approach.
+        public static bool NearApproach(float altitude, Vector3 velocity)
+        {
+            if (altitude < LocalRange) return true;
+            float descent = -velocity.y;
+            if (descent <= 0 || altitude > 32000) return false;
+            return altitude < 2500 || altitude <= EntryHeight + ForecastSeconds * descent;
+        }
+
+        // Project local velocity onto the sphere at the start of contact
+        // simulation. The project's east index follows latitude, north follows
+        // longitude, so adding metres to both would drift at high latitudes.
+        public static (double east, double north) Approach(double east, double north,
+            float altitude, Vector3 velocity)
+        {
+            if (altitude <= EntryHeight || velocity.y >= 0) return (east, north);
+            double seconds = Math.Min(ForecastSeconds, (altitude - EntryHeight) / -velocity.y);
+            double dx = velocity.x * seconds, dz = velocity.z * seconds;
+            double horizontal = Math.Sqrt(dx * dx + dz * dz);
+            if (!(horizontal > .001) || !double.IsFinite(horizontal)) return (east, north);
+            double latitude = east / Radius;
+            double angle = Math.Atan2(horizontal, Radius + altitude + velocity.y * seconds);
+            double a = Math.Cos(angle), b = Math.Sin(angle) / horizontal;
+            double c = Math.Cos(latitude), s = Math.Sin(latitude);
+            double x = Radius * Math.Asin(Math.Clamp(a * s + b * dx * c, -1, 1));
+            double z = north + Radius * Math.Atan2(b * dz, a * c - b * dx * s);
+            // Give the ship back its complete ring before touchdown, even
+            // after a shallow turn. Keep the target in the same longitude
+            // interval as Orbit.Angle while approaching the antimeridian.
+            double limit = altitude - EntryHeight + 7 * Math.Max(0, altitude - LocalRange);
+            double scale = Math.Min(1, limit / Math.Max(Math.Abs(x-east), Math.Abs(z-north)));
+            double target = north + (z - north) * scale;
+            return (east + (x - east) * scale, Math.IEEERemainder(target, 2 * Math.PI * Radius));
+        }
+
         static uint Scramble(uint h)
         {
             unchecked
@@ -172,11 +211,22 @@ namespace Heliopause
             }
             if (d.z > .075f)
             {
-                float phase = r.x * .0062f - r.y * .0038f + .59f * bend + .84f * Noise(s * .0019f);
-                phase -= (float)Math.Floor(phase);
-                float dune = Fade(0, .78f, phase) - Fade(.78f, 1, phase);
-                float slip = (dune - .5f) * (1 - Fade(15, 78, pixel));
-                h = Mix(h, h * .66f + 9 + 19 * slip, Fade(.075f, .27f, d.z));
+                // Slip faces follow the local wind. Wave action erases them
+                // below the strandline and leaves an unbroken tidal flat.
+                float bed = h * .66f + 9;
+                float dry = Fade(1, 18, bed) * (1 - Fade(4, 44, pixel));
+                if (dry > 0)
+                {
+                    float eddy = Noise(s * .0023f);
+                    float gust = Noise(q * .0051f + Vector3.one * eddy);
+                    float phase = r.x * .0056f - r.y * .0034f + 1.9f * bend + 1.54f * eddy + .86f * gust;
+                    phase -= (float)Math.Floor(phase);
+                    // A thin leeward face aliases into dots at orbital scale.
+                    float crest = .78f - .25f * Fade(3, 18, pixel);
+                    float dune = Fade(0, crest, phase) - Fade(crest, 1, phase);
+                    bed += 21 * dry * (dune - .5f) * (.34f + .80f * gust);
+                }
+                h = Mix(h, bed, Fade(.075f, .27f, d.z));
             }
             h *= relief;
             // Leave headroom for rocks and a full sweep before first contact.
@@ -238,6 +288,10 @@ namespace Heliopause
 
         internal delegate bool HeightProbe(double east, double north, out float ground);
         internal static HeightProbe FloorProbe;
+        internal static Func<double, double, float, bool> RockProbe;
+
+        public static bool OverlapsRock(double east, double north, float radius) =>
+            RockProbe != null && RockProbe(east, north, radius);
 
         public static bool TryFloor(double east, double north, out float ground)
         {

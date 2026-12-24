@@ -13,6 +13,7 @@ Shader "Heliopause/Entry sheath"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
+            TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
             float _Flux, _Advection;
             float3 _InverseRadii;
             struct Vertex
@@ -41,7 +42,7 @@ Shader "Heliopause/Entry sheath"
                 // power superellipsoid there, including along the wake.
                 float3 n=TransformObjectToWorldDir(shape,false)*_InverseRadii;
                 float3 downstream=TransformObjectToWorldDir(float3(0,0,-1));
-                float rear=smoothstep(0,.50,-n.z-distance*downstream.z*_InverseRadii.z);
+                float rear=smoothstep(0,.50,-n.z-.46*distance*downstream.z*_InverseRadii.z);
                 float3 n2=n*n;
                 radius*=lerp(1,1.23*rsqrt(sqrt(dot(n2,n2))),rear);
                 float3 displaced=shape*radius;
@@ -50,7 +51,7 @@ Shader "Heliopause/Entry sheath"
                 o.world=TransformObjectToWorld(displaced);
                 o.pos=TransformWorldToHClip(o.world);
                 o.normal=normalize(lerp(n,n*n2,rear)*_InverseRadii);
-                o.flow=float4(spoke*smoothstep(0,.40,p.z),p.z,uv.x);
+                o.flow=float4(spoke*smoothstep(0,.58,p.z),p.z,uv.x);
                 return o;
             }
 
@@ -63,32 +64,38 @@ Shader "Heliopause/Entry sheath"
                 float tail=saturate(arc-1);
                 float layer=i.flow.w;
                 float t=_Advection;
-                float2 across=i.flow.xy;
-                // Long streamlines leave the shock and shear into separate
-                // filaments. Sample the seamless volume in flow coordinates.
-                float phase=arc*.49-t*(.49+.09*layer);
-                float4 eddy=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,float3(across*.39,phase));
-                float3 cells=float3(across*.71,phase*1.48+.15*layer);
-                float4 knots=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,cells+.07*eddy.bga);
-                float2 curl=across+.12*(eddy.ga-.45)*(.32+tail)+.056*(knots.gb-.37);
-                float4 threads=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,float3(curl*1.37,phase*.73+layer));
-                float4 fine=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,float3(curl*4.23,phase*1.68));
-                float streak=saturate(.38*eddy.g+.49*threads.r+.38*fine.b+.23*knots.g-.14);
-                float density=smoothstep(.22,.81,streak);
-                float decay=1-smoothstep(.28+streak*.52,1,tail);
-                float hot=pow(1-saturate(arc*.92),2);
-                float core=lerp(.15+.75*density,.01+density*density,layer);
-                core=lerp(core,core*pow(density,2)*1.7,smoothstep(.56,1.42,arc));
-                float strength=_Flux*core*(1-.77*layer)*decay;
-                float3 tint=lerp(float3(1,.036,.006),float3(1.3,.26,.037),saturate(streak*.76+hot-.6*tail));
-                tint+=float3(.7,.96,.61)*hot*_Flux;
-                float grazing=.105+1.53*edge*(1-.72*smoothstep(.62,1.44,arc))+.31*hot;
-                // The transparent gas radiates most intensely along grazing
-                // lines of sight. Looking into the flow retains a sightline.
+                // Meridians on an ellipsoid diverge rapidly at the bow,
+                // then run parallel downstream. Roll the incoming flow into
+                // cross-stream eddies before breaking it into filaments.
+                float3 flow=float3(i.flow.xy,arc+2.73*tail-t*(1.11+.27*layer));
+                float4 rolls=SAMPLE_TEXTURE3D(_CloudTexture,sampler_CloudTexture,
+                    flow*.55+float3(-.06*t,.19*layer,.12));
+                float3 curl=float3(rolls.a,rolls.r,rolls.g)-.5;
+                float3 q=flow+curl*float3(.37,.26,.24);
+                float4 eddy=SAMPLE_TEXTURE3D(_CloudTexture,sampler_CloudTexture,q*1.1+.09*layer);
+                float3 wisps=q+float3(eddy.a-.5,eddy.g-.5,eddy.r-.5)*.14;
+                float4 cells=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,wisps*.72);
+                float4 fine=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,wisps*1.88+.031*cells.gbr);
+                float mass=.36*rolls.r+.25*eddy.a+.23*cells.g+.10*cells.r+.06*fine.r;
+                float density=smoothstep(.39,.69,mass);
+                float decay=1-smoothstep(.11+density*.48,.59+density*.41,tail);
+                float core=pow(1-saturate(arc*.92),2);
+                float sheet=lerp(.012+1.06*density*density,.023+.35*density,layer);
+                float strike=lerp(.65,.085,layer)*(core+.03);
+                float strength=_Flux*decay*(sheet+strike);
+                float3 tint=lerp(float3(1,.019,.004),float3(1.42,.149,.019),density);
+                tint+=float3(.82,.78,.43)*core*_Flux+float3(.53,.27,.081)*pow(density,4)*_Flux;
+                // Close to stagnation the compressed gas brightens at a
+                // grazing angle. Farther aft it separates into porous knots.
+                // Feather both surfaces at tangency to avoid a rigid rim.
+                float wake=smoothstep(.71,1.16,arc);
+                float grazing=lerp(.19+.53*edge+.18*core,.22,wake);
+                float rim=smoothstep(.04,.36,incidence);
+                grazing*=lerp(.12+.88*rim,rim*smoothstep(.08,.54,density),wake);
                 if (dot(view,i.normal)<0)
                 {
-                    grazing*=.23+.60*smoothstep(.1,.65,arc);
-                    tint+=float3(.04,.07,.19)*(1-density);
+                    grazing*=.47+.69*smoothstep(.1,.7,arc);
+                    tint+=float3(.051,.023,.104)*(1-density);
                 }
                 return half4(tint*strength*grazing,0);
             }

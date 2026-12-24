@@ -18,7 +18,8 @@ namespace Heliopause
         float[] intensities;
         Vector3 surface;
         IslandStream islands;
-        Color fog, sun, ambient;
+        Color fog, sun, ambient, equator, ground;
+        float reflection;
 
         void Awake()
         {
@@ -26,6 +27,9 @@ namespace Heliopause
             fog=RenderSettings.fogColor;
             sun=daylight.color;
             ambient=RenderSettings.ambientSkyColor;
+            equator=RenderSettings.ambientEquatorColor;
+            ground=RenderSettings.ambientGroundColor;
+            reflection=RenderSettings.reflectionIntensity;
             intensities = System.Array.ConvertAll(cabin, l => l.intensity);
             shelter = 1;
             var shelf = landscape.Find("Basalt shelf");
@@ -36,12 +40,15 @@ namespace Heliopause
             var speed = shower.velocityOverLifetime;
             speed.space = ParticleSystemSimulationSpace.World;
             shower.GetComponent<ParticleSystemRenderer>().minParticleSize = .00155f;
-            Contact=shower.gameObject.AddComponent<RainContact>();
-            Contact.Initialize(GetComponent<HullDamage>().skin.transform);
         }
 
-        void Rain(Vector3 relativeWind, Quaternion inverse)
+        void Rain(Expedition game, Vector3 relativeWind, Quaternion inverse)
         {
+            if(!Contact)
+            {
+                Contact=shower.gameObject.AddComponent<RainContact>();
+                Contact.Initialize(game);
+            }
             bool wet = Airflow.Rain > .005f;
             if (shower.gameObject.activeSelf != wet) shower.gameObject.SetActive(wet);
             if (!wet) return;
@@ -55,7 +62,7 @@ namespace Heliopause
             speed.z = velocity.z;
             var emission = shower.emission;
             emission.rateOverTime = Mathf.Min(39300, 1650 * velocity.magnitude) * Airflow.Rain;
-            Contact.SetFlow(inverse*Vector3.down,velocity);
+            Contact.SetFlow(inverse*Vector3.down,velocity,Airflow.Rain);
         }
 
         public void Simulate(Expedition game, float dt)
@@ -83,7 +90,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_Gust", new Vector4(wind.x, wind.y, wind.z, wind.magnitude));
             Shader.SetGlobalVector("_WindDrift", Airflow.Drift);
             Shader.SetGlobalFloat("_RainAmount", Airflow.Rain);
-            Rain(relativeWind, inverse);
+            Rain(game, relativeWind, inverse);
 
             float flash = Airflow.Flash;
             float bottom = Airflow.CloudBase, top = Airflow.CloudTop;
@@ -122,21 +129,7 @@ namespace Heliopause
                 var local = new Vector3(origin.x, height - rebound, origin.z);
                 landscape.SetPositionAndRotation(inverse * (surface - local), inverse);
             }
-            Color haze = Color.Lerp(fog, new Color32(125,105,82,255), dust);
-            RenderSettings.fogColor = haze;
-            RenderSettings.ambientSkyColor = Color.Lerp(ambient, new Color32(143,120,95,255), dust);
-            daylight.color = Color.Lerp(sun, new Color32(255,211,154,255), dust);
-            // Salt spray is confined to the boundary layer. The remaining
-            // aerosol thins gradually, independent of terrain streaming ranges.
-            float spray = .0035f + .004f * dust + .006f * storm + .008f * Airflow.Rain;
-            float aerosol = .000023f * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(3500, 12000, altitude)));
-            RenderSettings.fog = altitude < 12000;
-            RenderSettings.fogDensity = atmosphere *
-                (aerosol + spray / (1 + altitude / 26 + altitude * altitude / 2600));
-            var scatter = haze.linear;
-            Shader.SetGlobalVector("_MarineFog", new Vector4(scatter.r, scatter.g, scatter.b, RenderSettings.fogDensity));
-            daylight.intensity = Mathf.Lerp(1.63f - .58f * storm, 1.55f, space) + flash * 3;
-            daylight.transform.rotation = inverse * Quaternion.Euler(33, -113 + (float)angle * Mathf.Rad2Deg, 0);
+            LightSky(game,origin,inverse,altitude,space,dust);
             for (int i=0; i<cabin.Length; ++i) cabin[i].intensity = intensities[i] * (1-.5f*space);
 
             bool sheltered = !game.Outside && !game.DoorOpen && game.damage.CanSeal;
@@ -144,6 +137,64 @@ namespace Heliopause
             rain.volume = Mathf.Min(.82f, .32f+wind.magnitude*.035f) * shelter * Airflow.Rain;
             outside.volume = Mathf.Min(.96f, .48f+wind.magnitude*.033f) * (1-shelter) * atmosphere;
             fans.volume = (game.systems.IsOn("Ventilation")?1:0) * shelter * (.12f+.48f*space+.25f*Mathf.Sin(flight*Mathf.PI));
+        }
+
+        void LightSky(Expedition game, Vector3 origin, Quaternion inverse, float altitude, float space, float dust)
+        {
+            var star = SolarSystem.Observe(game);
+            float elevation = star.Direction.y;
+            float bottom = Airflow.CloudBase, top = Airflow.CloudTop;
+            float overhead = 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(bottom,top,altitude));
+            // A low sun illuminates the hull through a different cloud column
+            // from the zenith. Project to the same layer as Horizon.shader.
+            float beamCoverage = 0;
+            if (overhead>0 && star.Visibility>0)
+            {
+                Vector3 normal = origin/(float)OceanWorld.Radius+Vector3.up;
+                float path = Mathf.Max(0,Mathf.Lerp(bottom,top,.26f)-altitude)/Mathf.Max(.14f,elevation);
+                Vector3 column = origin+(star.PlanetDirection-elevation*normal)*path;
+                beamCoverage = Airflow.CoverageAt(column)*overhead;
+            }
+            float sunset = Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.18f,.13f,elevation));
+            float clearBeam = Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.03f,.36f,elevation));
+            float warmth = (1-clearBeam)*(1-space);
+            float twilight = sunset * warmth;
+            // Reflected light belongs to the surface below the ship. Direct
+            // sunlight can still reach the ship above the night-side horizon.
+            float eclipse = Mathf.Lerp(1,star.Visibility,clearBeam);
+            float skylight = sunset * Mathf.Lerp(.24f,1,eclipse);
+            Color shade = Color.Lerp(new Color(.046f,.070f,.126f),Color.white,skylight);
+            shade = Color.Lerp(shade,new Color(.92f,.49f,.32f),twilight*.82f);
+            shade *= 1-.19f*Airflow.Coverage*overhead;
+            FlightScenery.Illuminate(star,beamCoverage,shade);
+            Color daylightFog = Color.Lerp(fog,new Color32(125,105,82,255),dust);
+            Color haze = Color.Lerp(new Color32(19,27,45,255),daylightFog,skylight);
+            haze = Color.Lerp(haze,new Color32(195,102,66,255),twilight*.71f);
+            RenderSettings.fogColor = haze;
+            Color ambientDay = Color.Lerp(ambient,new Color32(143,120,95,255),dust);
+            Color sky = Color.Lerp(new Color32(39,50,73,255),ambientDay,skylight);
+            RenderSettings.ambientSkyColor = Color.Lerp(sky,new Color32(141,87,74,255),twilight*.63f);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color32(23,29,44,255),equator,skylight);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color32(11,13,20,255),ground,skylight);
+            RenderSettings.reflectionIntensity = reflection*Mathf.Lerp(.16f,1,skylight);
+            Color clearSun = Color.Lerp(Color.Lerp(sun,new Color32(255,211,154,255),dust),
+                new Color32(255,248,225,255),space);
+            daylight.color = Color.Lerp(clearSun,new Color32(255,134,68,255),warmth);
+            float sunlight = star.Irradiance*star.Visibility*(1-.68f*beamCoverage);
+            float strength = Mathf.Lerp(.73f,1.66f,Mathf.Lerp(clearBeam,1,space));
+            daylight.intensity = Mathf.Min(10,strength*sunlight) + Airflow.Flash*3;
+            // Express the incoming light in ship space, including bank and pitch.
+            var upAxis = Mathf.Abs(elevation)>.998f ? Vector3.forward : Vector3.up;
+            daylight.transform.rotation = inverse*Quaternion.LookRotation(-star.Direction,upAxis);
+            // Salt spray is confined to the boundary layer. The remaining
+            // aerosol thins gradually, independent of terrain streaming ranges.
+            float spray = .0035f + .004f * dust + .006f * Airflow.Storm + .008f * Airflow.Rain;
+            float aerosol = .000023f * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(3500, 12000, altitude)));
+            RenderSettings.fog = altitude < 12000;
+            RenderSettings.fogDensity = Airflow.Density *
+                (aerosol + spray / (1 + altitude / 26 + altitude * altitude / 2600));
+            var scatter = haze.linear;
+            Shader.SetGlobalVector("_MarineFog", new Vector4(scatter.r, scatter.g, scatter.b, RenderSettings.fogDensity));
         }
 
         void OnDestroy() => islands?.Dispose();

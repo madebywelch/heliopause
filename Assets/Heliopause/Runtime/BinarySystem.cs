@@ -46,10 +46,11 @@ namespace Heliopause
 
         // In a translating, nonrotating primary frame subtract the attraction
         // the companion exerts on the origin itself. The remainder is tidal.
-        internal static double3 Acceleration(int world,double3 position,double3 companion)
+        internal static double3 Acceleration(int world,double3 position,double3 companion,double epoch,out double3 tide)
         {
             double mu=Mu(1-world);
-            return Attraction(-position,Mu(world))+Attraction(companion-position,mu)
+            tide=SolarSystem.Tide(position-companion*(mu/Total),epoch);
+            return tide+Attraction(-position,Mu(world))+Attraction(companion-position,mu)
                 -companion*(mu/(Distance*Distance*Distance));
         }
     }

@@ -59,10 +59,18 @@ float Relief(float3 q, float3 r, float3 s, float h, float pixel, float relief)
     }
     if (d.z > .075)
     {
-        float phase = frac(r.x*.0062-r.y*.0038+.59*bend+.84*Field(s*.0019));
-        float dune = smoothstep(0,.78,phase)-smoothstep(.78,1,phase);
-        float slip = (dune-.5)*(1-smoothstep(15,78,pixel));
-        h = lerp(h,h*.66+9+19*slip,smoothstep(.075,.27,d.z));
+        float bed = h*.66+9;
+        float dry = smoothstep(1,18,bed)*(1-smoothstep(4,44,pixel));
+        if (dry > 0)
+        {
+            float eddy = Field(s*.0023);
+            float gust = Field(q*.0051+eddy);
+            float phase = frac(r.x*.0056-r.y*.0034+1.9*bend+1.54*eddy+.86*gust);
+            float crest = .78-.25*smoothstep(3,18,pixel);
+            float dune = smoothstep(0,crest,phase)-smoothstep(crest,1,phase);
+            bed += 21*dry*(dune-.5)*(.34+.80*gust);
+        }
+        h = lerp(h,bed,smoothstep(.075,.27,d.z));
     }
     h *= relief;
     return h <= 106 ? h : 106+44*(h-106)/max(44,h-62);

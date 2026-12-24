@@ -170,7 +170,8 @@ namespace Heliopause
                 if(!disabled.Add(circuit)) disabled.Remove(circuit);
                 Apply();
             }
-            if(game.Seat!=Expedition.Station.Helm) game.SwitchSound(IsOn(circuit));
+            if(circuit=="Shower") game.sounds.Shower(IsOn(circuit));
+            else if(game.Seat!=Expedition.Station.Helm) game.SwitchSound(IsOn(circuit));
         }
 
         // A half-degree deadband prevents heater chatter. The same relay

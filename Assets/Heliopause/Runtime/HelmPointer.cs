@@ -98,7 +98,7 @@ namespace Heliopause
         public string Hint(Expedition game)
         {
             var route=game.Route;
-            if(route.Active) return $"Warp {route.SecondsLeft:0.0} s   J reverse";
+            if(route.Active) return $"Warp {Avionics.TimeLeft(route.SecondsLeft)}   J reverse";
             if(route.Waiting && route.CanWait) return $"Wait 30×  {route.WaitSeconds/game.Warp:0} s  J cancel";
             if(route.Assisting) return "Aligning    J cancel";
             if(!game.InOrbit)
@@ -117,7 +117,7 @@ namespace Heliopause
                 if(route.WaitRequired) return $"Clear in {route.WaitSeconds/30:0} s at 30×";
                 return route.Aligned ? "Aligned" : "Auto alignment";
             }
-            if(game.Warp>1) return $"Time 30×    {game.SurfaceAngle*Mathf.Rad2Deg:0.0}°";
+            if(game.Warp>1) return "Time 30×    T resume";
             if(OverTag) return "Click to select";
             if(!game.EngineOn) return "I ignite   /   Opt + click";
             if(game.Throttle<.2f) return "Shift to 20% throttle";

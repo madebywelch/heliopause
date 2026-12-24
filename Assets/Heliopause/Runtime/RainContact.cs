@@ -23,7 +23,13 @@ namespace Heliopause
         HullDamage damage;
         float integrity;
         Material water;
+        HatchRain hatch;
+        float rainAmount;
         Vector3 down = Vector3.down, wind;
+        public int IngressCount => hatch?.IngressCount ?? 0;
+        public int SillDrips => hatch?.SillDrips ?? 0;
+        public int DeckHits => hatch?.DeckHits ?? 0;
+        public int BodyHits => hatch?.BodyHits ?? 0;
         public int Impacts { get; private set; }
         public int RunoffCount { get; private set; }
         public int DripCount { get; private set; }
@@ -37,8 +43,9 @@ namespace Heliopause
         readonly ParticleSystem.Particle[] view = new ParticleSystem.Particle[Capacity];
         int count;
 
-        public void Initialize(Transform hull)
+        public void Initialize(Expedition game)
         {
+            var hull = game.damage.skin.transform;
             rain = GetComponent<ParticleSystem>();
             surfaces = new GameObject("Rain catchment").transform;
             // Fast crosswind can pass through a hairline panel gap. The
@@ -88,28 +95,35 @@ namespace Heliopause
             collision.radiusScale = .3f;
             collision.sendCollisionMessages = true;
 
-            // A second, paused renderer takes its positions exclusively from
-            // the surface solver. It never emits or simulates extra particles.
-            var beads = new GameObject("Spray and runoff");
-            beads.transform.SetParent(surfaces,false);
-            runoff = beads.AddComponent<ParticleSystem>();
-            runoff.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
-            var main = runoff.main;
-            main.maxParticles = Capacity;
-            main.playOnAwake = false;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            var emission = runoff.emission;
-            emission.enabled = false;
-            var renderer = beads.GetComponent<ParticleSystemRenderer>();
-            renderer.renderMode = ParticleSystemRenderMode.Stretch;
-            renderer.velocityScale = .064f;
-            renderer.lengthScale = 1;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
             water = new Material(streaks.sharedMaterial);
             water.SetFloat("_Runoff",1);
-            renderer.sharedMaterial = water;
-            runoff.Play();
-            runoff.Pause();
+            runoff = Droplets(surfaces,"Spray and runoff",water,Capacity,.064f);
+            hatch = new HatchRain(game,liner,water);
+        }
+
+        internal static ParticleSystem Droplets(Transform parent,string name,Material material,int capacity,float stretch)
+        {
+            var node = new GameObject(name);
+            node.transform.SetParent(parent,false);
+            var system = node.AddComponent<ParticleSystem>();
+            system.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = system.main;
+            main.maxParticles = capacity;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var emission = system.emission;
+            emission.enabled = false;
+            var renderer = node.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = stretch>0 ? ParticleSystemRenderMode.Stretch : ParticleSystemRenderMode.HorizontalBillboard;
+            renderer.velocityScale = stretch;
+            renderer.lengthScale = 1;
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            // Streaks are driven by the collision solver. Only stationary
+            // impressions on the deck age through the particle system.
+            system.Play();
+            if(stretch>0) system.Pause();
+            return system;
         }
 
         void SyncSkin()
@@ -133,8 +147,9 @@ namespace Heliopause
             }
         }
 
-        public void SetFlow(Vector3 gravityDirection,Vector3 rainVelocity)
+        public void SetFlow(Vector3 gravityDirection,Vector3 rainVelocity,float amount=1)
         {
+            rainAmount = amount;
             down = gravityDirection;
             wind = rainVelocity - down*15;
             streaks.velocityScale = Mathf.Min(.024f,.61f/Mathf.Max(1,rainVelocity.magnitude));
@@ -159,6 +174,7 @@ namespace Heliopause
             {
                 var candidate = contacts[i];
                 if(candidate.distance > length || candidate.transform.parent != surfaces) continue;
+                if(candidate.collider==liner && hatch.Aperture(candidate.point)) continue;
                 hit = candidate;
                 length = hit.distance;
             }
@@ -169,8 +185,13 @@ namespace Heliopause
 
         void OnParticleCollision(GameObject other)
         {
-            if(!surfaces || other==liner.gameObject || other.transform.parent != surfaces) return;
+            if(!surfaces || other.transform.parent != surfaces) return;
             int n = rain.GetCollisionEvents(other,hits);
+            if(other==liner.gameObject)
+            {
+                for(int i=0;i<n;i++) hatch.Admit(hits[i].intersection,hits[i].velocity);
+                return;
+            }
             Impacts += n;
             for(int i=0;i<n && count<Capacity;i++)
             {
@@ -202,6 +223,7 @@ namespace Heliopause
                 return;
             }
             float dt = Mathf.Min(.08f,Time.deltaTime);
+            hatch.Tick(dt,down,wind + down*15,rainAmount);
             var bounds = liner.bounds;
             for(int i=0;i<count;i++)
             {
@@ -264,6 +286,7 @@ namespace Heliopause
         void OnDisable()
         {
             count = 0;
+            hatch?.Clear();
             if(runoff) runoff.Clear();
             if(surfaces) surfaces.gameObject.SetActive(false);
         }
@@ -271,6 +294,7 @@ namespace Heliopause
         void OnDestroy()
         {
             if(surfaces) Destroy(surfaces.gameObject);
+            hatch?.Dispose();
             if(water) Destroy(water);
         }
     }

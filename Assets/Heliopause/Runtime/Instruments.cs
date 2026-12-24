@@ -85,31 +85,68 @@ namespace Heliopause
             if(GUI.Button(r,GUIContent.none,GUIStyle.none)) enabled=!enabled;
         }
 
+        const string SteeringKeys="Mouse    /    Arrows";
         readonly (string keys,string action)[] Bindings={
-            ("W  A  S  D","Move    /    Hold Shift to run"),("E    /    F","Use or sit    /    Stand or repair"),
-            ("Click    /    Option","Use    /    Unlock helm pointer"),("Mouse    /    Arrows","Steer    /    Fine steering"),
-            ("Right click","Hold to look around and inspect"),("Q    /    E","Roll left or right"),
-            ("I    /    Shift    Ctrl","Ignition    /    Throttle up or down"),("Space    /    C","Thrust up or down    /    Space to jump on foot"),
-            ("H    /    L","Lift, brake or hold    /    Landing gear"),("R","Level pitch and bank"),
-            ("V    /    T","Exterior view    /    30× in stable orbit"),("J","Align and warp, cancel or reverse"),("Esc    /    Tab","Resume")
+            ("W  A  S  D    /    Shift","Move    /    Hold to run"),
+            ("Ctrl    /    Space","Hold to crouch    /    Jump"),
+            ("E    /    Click","Use, sit or lie down"),
+            ("E or F","Stand from the berth or chart table"),
+            ("F","Leave the helm or repair at the hatch"),
+            ("B","Retract or deploy boarding steps"),
+            ("Option    /    Right click","Helm pointer    /    Hold to look around"),
+            (SteeringKeys,"Steer    /    Fine steering"),
+            ("Q    /    E","Roll left or right"),
+            ("I    /    Shift    Ctrl","Ignition    /    Throttle up or down"),
+            ("Space    /    C","Thrust up or down"),
+            ("H    /    L","Lift, brake or hold    /    Landing gear"),
+            ("R","Level pitch and bank"),
+            ("V    /    T","Exterior view    /    30× in stable orbit"),
+            ("J","Align and warp, cancel or reverse"),
+            ("Esc    /    Tab","Resume")
         };
 
         string FlightHint()
         {
-            if(game.Route.Active) return "Press J at the helm to reverse course.";
+            if(game.Outside) return game.Air<25 ? "Suit oxygen is low. Return to the hatch now." :
+                "Aim at the hatch and press E to board. Hold Shift to run or Ctrl to crouch.";
+            if(game.Route.Active && HullDamage.SolarHeat(game.Sun.Flux)>0)
+                return "High solar flux along the route. Press J at the helm to reverse course.";
+            if(game.Sun.Flux>HullDamage.SolarLimit) return "Stellar heat is damaging the hull. Fly away from the star now.";
+            if(HullDamage.SolarHeat(game.Sun.Flux)>0) return "High solar flux. Steer away from the star before the hull overheats.";
+            if(game.GearDown && game.damage.GearLoad>=Avionics.GearCaution)
+                return game.GearBlocked ? "Landing gear under load. Slow down and climb clear of the ground." :
+                    "Airflow is straining the landing gear. Press L at the helm to retract it.";
+            if(game.Exterior) return "Move the mouse to orbit the ship. Press V to return to first person.";
+            if(!game.damage.CanSeal) return "The cabin is losing pressure. Aim at the hatch on foot and press F to repair the hull.";
+            if(game.Seat is Expedition.Station.Window or Expedition.Station.Berth)
+                return "Move the mouse to look around. Hold right click to zoom. Press E or F to stand.";
+            if(game.Seat==Expedition.Station.Walking)
+            {
+                if(game.DoorOpen) return "Aim at the hatch and press E to close it before retracting the steps with B.";
+                if(game.steps.CanOpen && game.steps.Fallback) return "The steps end above uneven ground. Check the drop before stepping off.";
+                if(!game.Hovering && !game.InOrbit && !game.Afloat && !game.steps.Requested)
+                    return "Press B to deploy the boarding steps. Aim at the hatch and press E to open it.";
+                return "Aim at the chair to fly, the chart table to sit or the berth to lie down. Press E to interact.";
+            }
+            if(game.Route.Active) return "Press J to reverse course.";
             if(game.Route.Assisting) return "Press J or steer to cancel the warp sequence.";
+            if(game.Warp>1) return "Time is running at 30×. Press T to restore real time.";
+            if(!game.EngineOn) return "Press I to start the engines. Shift increases throttle and Ctrl reduces it.";
             if(game.InOrbit)
             {
-                if(game.Warp>1) return "Time is running at 30×. Press T to restore real time.";
                 if(!game.Path.OrbitSafe && game.VerticalSpeed<0)
-                    return "Descending in vacuum. H brakes and holds position. R only levels the ship.";
-                return $"Press J to align and warp to {game.Route.Destination}, or click the planet. Hold Option to aim the pointer.";
+                    return "Descending in vacuum. H brakes and holds position. R levels pitch and bank.";
+                if(!game.systems.IsOn("Instruments")) return "Switch on INST at the helm to enable warp navigation.";
+                if(game.PowerPercent<Transfer.WarpReserve) return $"Warp requires {Transfer.WarpReserve:0}% battery. Check power on the habitat display.";
+                if(game.Route.WaitRequired && !game.Route.CanWait) return "The planet obstructs the route. Climb until the path clears.";
+                if(game.Route.WaitRequired) return "Set throttle to 20% and press J to wait in orbit until the route clears.";
+                if(game.Throttle<.2f) return "Set at least 20% throttle to warp. Hold Option and click the planet to select it.";
+                return $"Press J to align and warp to {game.Route.Destination}, or hold Option and click the planet.";
             }
             if(game.Hovering) return "Watch vertical speed and ground clearance. H brakes and holds position. L toggles the gear.";
-            if(game.Seat==Expedition.Station.Helm || game.Afloat || OceanWorld.World==1 || game.Logged)
-                return "Start the engines with I. Raise throttle to 20% with Shift, then use Space to climb.";
-            return game.HasData?"Look down at the chart table and press F to analyze the recording.":
-                "Retrieve the shore beacon recording and analyze it at the chart table.";
+            if(game.DoorOpen) return "Close the hatch before takeoff.";
+            return game.Throttle<.2f ? "Raise throttle to 20% with Shift, then use Space to climb." :
+                "Use Space to climb. Press L to retract the landing gear once clear of the surface.";
         }
 
         void PauseMenu(float width,float height)
@@ -131,20 +168,21 @@ namespace Heliopause
             var s=game.Settings;
             for(int i=0;i<Bindings.Length;i++)
             {
-                float y=166+i*32;
+                float y=163+i*26.5f;
                 var b=Bindings[i];
                 Text(40,y,b.keys,15,water);
-                Text(223,y,i==3 && !s.steer?"Look around    /    Steer":b.action,15,frost);
+                Text(223,y,b.keys==SteeringKeys && !s.steer?"Look around    /    Steer":b.action,15,frost);
             }
-            Slider("Look sensitivity",ref s.look,.05f,.65f,165,$"{s.look/.26f:0.00}×");
-            Slider("Steering response",ref s.steering,.35f,1.8f,216,$"{s.steering:0.00}×");
-            Switch("Steer with mouse",ref s.steer,272);
-            Switch("Invert flight pitch",ref s.inverted,311);
-            Fill(636,358,362,1,line);
-            Slider("Master volume",ref s.volume,0,1,372,$"{s.volume*100:0}%");
-            Slider("Engines",ref s.engine,0,1,424,$"{s.engine*100:0}%");
-            Slider("Weather",ref s.ambience,0,1,476,$"{s.ambience*100:0}%");
-            Slider("Switch feedback",ref s.cues,0,1,528,$"{s.cues*100:0}%");
+            Slider("Look sensitivity",ref s.look,.05f,.65f,163,$"{s.look/.26f:0.00}×");
+            Slider("Steering response",ref s.steering,.35f,1.8f,210,$"{s.steering:0.00}×");
+            Switch("Steer with mouse",ref s.steer,259);
+            Switch("Invert flight pitch",ref s.inverted,293);
+            Fill(636,336,362,1,line);
+            Slider("Master volume",ref s.volume,0,1,345,$"{s.volume*100:0}%");
+            Slider("Music",ref s.music,0,1,393,$"{s.music*100:0}%");
+            Slider("Engines",ref s.engine,0,1,441,$"{s.engine*100:0}%");
+            Slider("Weather",ref s.ambience,0,1,489,$"{s.ambience*100:0}%");
+            Slider("Switch feedback",ref s.cues,0,1,537,$"{s.cues*100:0}%");
             AudioListener.volume=s.volume;
             Fill(40,602,958,1,line);
             if(Button(new Rect(40,622,160,44),"Resume",true)) game.SetPaused(false);
@@ -204,7 +242,7 @@ namespace Heliopause
             Fill(x,y,width,44,panel);
             Fill(x,y,2,44,accent);
             Text(x+10,y-2,name,14,frost,69);
-            Text(x+79,y-2,$"{route.DistanceKm:N0} km",13,accent,width-79);
+            Text(x+79,y-2,Avionics.SpaceRange(route.DistanceKm),13,accent,width-79);
             Text(x+10,y+17,hint,13,ptr.OverTag ? frost : muted,width-10);
             var action=ptr.WarpButton;
             if(action.width<=0) return;
@@ -225,8 +263,10 @@ namespace Heliopause
             {
                 if(game.damage.Debris && Time.time-game.damage.LossTime<4) return;
                 Fill(0,0,w,h,new Color(.043f,.019f,.015f,.58f));
-                Text(0,h/2-60,game.Air<=0?"OXYGEN DEPLETED":"PRESSURE HULL LOST",32,amber,w,true);
-                Text(0,h/2+4,"Enter    Restart survey",18,frost,w,true);
+                string cause=game.Air<=0?"OXYGEN DEPLETED":string.IsNullOrEmpty(game.damage.Fault)?
+                    "PRESSURE HULL LOST":game.damage.Fault.ToUpperInvariant();
+                Text(0,h/2-60,cause,32,amber,w,true);
+                Text(0,h/2+4,"Enter    Restart flight",18,frost,w,true);
                 return;
             }
             if (game.Paused) { PauseMenu(w,h); return; }
@@ -248,13 +288,14 @@ namespace Heliopause
                 Fill(w*.5f-2,h*.5f-2,4,4,amber);
                 if (!helm) Strip(game.Target,h-57,w);
             }
-            else if (game.Seat==Expedition.Station.Walking && game.Prompt.Length>0 ||
-                     game.Seat==Expedition.Station.Window && game.HasData && !game.Logged)
+            else if (game.Seat==Expedition.Station.Walking && game.Prompt.Length>0)
             {
                 Fill(w*.5f-2,h*.5f-2,4,4,amber);
                 Strip(game.Prompt,h-57,w);
             }
             if (!game.Power.Live) Strip($"Power depleted    /    O2 {game.Air:0}%",30,w);
+            else if (!helm && game.Sun.Flux>HullDamage.SolarLimit)
+                Strip("Stellar heat is damaging the hull. Return to the helm.",30,w);
             else if (!game.damage.CanSeal && !helm)
                 Strip($"{game.damage.Fault}    /    O2 {game.Air:0}%    /    F at hatch",30,w);
             else if (!helm && game.Message.Length>0) Strip(game.Message,30,w);

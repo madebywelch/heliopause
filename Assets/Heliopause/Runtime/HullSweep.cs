@@ -66,6 +66,8 @@ namespace Heliopause
         readonly LandingSupport support=new();
         int sampledMask=-1;
         bool fitted;
+        float timberLevel=float.NegativeInfinity;
+        Vector3 timberPoint;
         Quaternion sampledPose;
         Vector3 sampledPosition;
 
@@ -83,8 +85,7 @@ namespace Heliopause
             if(sampledMask!=Supports(game)) return true;
             if(!fitted) return (game.Rotation*Vector3.up).y>=.74f;
             var shift=sampledPosition-game.Local.Position;
-            return shift.x*shift.x+shift.z*shift.z>.0001f ||
-                Quaternion.Angle(sampledPose,game.Rotation)>.4f;
+            return shift.sqrMagnitude>.000025f || Quaternion.Angle(sampledPose,game.Rotation)>.15f;
         }
 
         // Sample the actual footprints including the horizontal displacement
@@ -113,8 +114,19 @@ namespace Heliopause
                     return ground>=-OpenOcean.Draft ? ground-LandingGear.Feet[0].y-elevation : float.NegativeInfinity;
                 return OceanWorld.TryLand(x,z,out float deck,out _) ? deck-elevation : float.NegativeInfinity;
             }
+            var vertical=inverse*Vector3.up;
             for(int i=0;i<4;i++)
-                support.pad[i]=(sampledMask&(1<<i))==0 ? float.NegativeInfinity : Sample(LandingGear.Feet[i]);
+            {
+                if((sampledMask&(1<<i))==0) continue;
+                var foot=LandingGear.Feet[i];
+                support.pad[i]=Sample(foot);
+                if(sampledPosition.y-elevation>3) continue;
+                // Feed the same shoe clearance back into the load solve. If
+                // the strut reaches its stop the whole ship must lift with it.
+                float travel=LandingGear.GroundLimit(foot+Vector3.up*LandingGear.AnkleHeight,ref hits,out _);
+                float contact=sampledPosition.y-elevation+Vector3.Dot(vertical,foot)-foot.y-travel*vertical.y;
+                support.pad[i]=Mathf.Max(support.pad[i],contact);
+            }
             support.grade[0]=0;
             for(int i=1;i<LandingSupport.Belly.Length;i++)
                 support.grade[i]=Sample(LandingSupport.Belly[i]);
@@ -130,7 +142,14 @@ namespace Heliopause
             int mask=Supports(game);
             // Use the current angle during settling, not the target angle.
             // Steep impacts and inverted hulls still use the full sweep envelope.
-            if(fitted && up.y>=.74f) return elevation+support.Height(up,mask,out _);
+            if(fitted && up.y>=.74f)
+            {
+                float ground=elevation+support.Height(up,mask,out _);
+                // A fallen trunk can stop the keel just before the springs reach
+                // equilibrium. Count it as a hard stop only within strut travel.
+                float stop=timberLevel-Vector3.Dot(up,timberPoint);
+                return stop-ground<=LandingGear.UnloadedTravel ? Mathf.Max(ground,stop) : ground;
+            }
             return elevation+GroundOffset(inverse*normal,mask,game.damage.DishIntact);
         }
 
@@ -160,6 +179,7 @@ namespace Heliopause
 
         public float Resolve(Expedition game,Quaternion prior,ref Vector3 velocity,ref Vector3 move,float dt)
         {
+            timberLevel=float.NegativeInfinity;
             if(!(dt>0) || !float.IsFinite(dt)) return 0;
             var inverse=Quaternion.Inverse(prior);
             var startPose=Quaternion.identity;
@@ -174,7 +194,7 @@ namespace Heliopause
             float limit=1,closing=0;
             int part=-1;
             Vector3 point=default,normal=default;
-            float hardness=1;
+            Collider obstacle=null;
             if(!probe)
             {
                 var legs=game.damage.skin.GetComponent<LandingGear>();
@@ -210,7 +230,7 @@ namespace Heliopause
                         normal=n;
                         point=p;
                         closing=speed;
-                        hardness=c.name=="Fractured basalt"?1.16f:c.name=="Tide pools"?.74f:1;
+                        obstacle=c;
                     }
                     if(travel>.000001f)
                     {
@@ -283,8 +303,21 @@ namespace Heliopause
                 }
 
                 var pose=Quaternion.Slerp(startPose,turn,limit);
+                bool timber=obstacle.TryGetComponent<FloraTrunk>(out var trunk);
+                if(timber)
+                {
+                    if(part==0 && (prior*normal).y>.55f && (prior*trunk.transform.up).y<.7f)
+                    {
+                        timberPoint=Quaternion.Inverse(pose)*(point-offset);
+                        // The contact pose is single precision, the flight altitude is double.
+                        timberLevel=game.Local.Position.y+(prior*point).y+.0001f;
+                    }
+                    else trunk.Strike(normal,closing);
+                }
                 if(closing>1.8f && (Time.time>=nextImpact || part>0))
                 {
+                    float hardness=timber ? .37f : obstacle.name=="Fractured basalt" ? 1.16f :
+                        obstacle.name=="Tide pools" ? .74f : 1;
                     var local=Quaternion.Inverse(pose);
                     game.damage.Contact(local*(point-offset),local*normal,closing*hardness,part);
                     nextImpact=Time.time+.3f;

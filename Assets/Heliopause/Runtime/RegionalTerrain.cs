@@ -75,7 +75,7 @@ namespace Heliopause
 
         public void Update(double east, double north, float height, Quaternion inverse)
         {
-            bool visible = height < 2450;
+            bool visible = height < 4200;
             if (root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible) return;
             static float Phase(double d) => (float)(d - Math.Floor(d / Coarsest) * Coarsest);

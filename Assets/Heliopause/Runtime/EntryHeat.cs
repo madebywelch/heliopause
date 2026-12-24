@@ -17,12 +17,11 @@ namespace Heliopause
         static readonly Vector3 Radii = new(3.95f, 2.54f, 8.42f);
         static readonly Vector3 Centre = new(0, 1, -.38f);
         Vector3 positive, negative, leading, tangent;
-        float advection;
+        float advection, sweep, sideHeat;
         Material sheath, coating;
         Mesh envelope;
-        MeshFilter hull;
         Light spill;
-        readonly List<int> skins = new();
+        readonly List<(MeshFilter mesh, int slot, MaterialPropertyBlock plate)> skins = new();
 
         // Convective stagnation heating scales with sqrt(density) * speed^3
         // at a fixed nose radius. Normalize to visible incandescence rather
@@ -41,10 +40,12 @@ namespace Heliopause
                 if (spill) spill.enabled = false;
                 return;
             }
-            float dt = Time.deltaTime;
+            float dt = Time.deltaTime * (game.InOrbit ? game.Warp : 1);
             var air = game.weather.Airflow;
-            var velocity = Quaternion.Inverse(game.Rotation) * (game.Local.Velocity - air.Wind);
-            Flux = game.InOrbit ? 0 : Heating(velocity.magnitude, air.Density);
+            var incoming = Quaternion.Inverse(game.Rotation) *
+                (game.InOrbit ? game.Sun.Direction : game.Local.Velocity - air.Wind);
+            Flux = game.InOrbit ? HullDamage.SolarHeat(game.Sun.Flux) : Heating(incoming.magnitude, air.Density);
+            if (!float.IsFinite(Flux)) Flux = 0;
             if (!envelope)
             {
                 if (Flux < .002f) return;
@@ -54,42 +55,71 @@ namespace Heliopause
             Glow = Mathf.Lerp(Glow, Flux, 1 - Mathf.Exp(-dt * (Flux > Glow ? 2.8f : .36f)));
             if (Flux > .001f)
             {
-                leading = velocity.normalized;
+                leading = incoming.normalized;
                 // Integrate six independent faces. A subsequent tail-first pass
                 // leaves the previous bow discoloration in place.
                 float dose = dt * Flux * Flux * .22f;
                 positive = Vector3.Min(Vector3.one, positive + Vector3.Max(leading, Vector3.zero) * dose);
                 negative = Vector3.Min(Vector3.one, negative + Vector3.Max(-leading, Vector3.zero) * dose);
                 Wear = Mathf.Clamp01((positive + negative).magnitude);
-                advection += dt * velocity.magnitude / 4000;
-                DrawSheath();
+                // Direct radiation heats the sunward plate. Only a flow
+                // of gas sweeps around the hull and forms a visible shock.
+                sideHeat = 0;
+                if (!game.InOrbit)
+                {
+                    sideHeat = Mathf.Sqrt(leading.y * leading.y + leading.z * leading.z);
+                    sweep = Mathf.Min(1, sweep + sideHeat * dose);
+                    advection += dt * incoming.magnitude / 4000;
+                    DrawSheath();
+                }
             }
             spill.enabled = Glow > .008f;
             if (spill.enabled)
             {
-                spill.intensity = (4 * Glow + 10 * Flux) * (.72f + .28f * leading.z) *
-                    (1 + .06f * Mathf.Sin(advection * 39));
-                spill.transform.localPosition = new Vector3(leading.x * 1.37f, 1.72f + leading.y * .51f, 3.95f);
+                spill.intensity = (4 * Glow + 13 * Flux) * (.88f + .12f * leading.z) *
+                    (.89f + .17f * Mathf.PerlinNoise(advection * 9, leading.y));
+                spill.transform.localPosition = new Vector3(leading.x * 1.37f, 1.72f + leading.y * .29f, 3.95f);
             }
 
-            if (!hull || !hull.gameObject.activeInHierarchy) return;
+            coating.SetVector("_Sweep", new Vector4(sweep, sideHeat, 0, 0));
             coating.SetVector("_Positive", positive);
             coating.SetVector("_Negative", negative);
             coating.SetVector("_Ram", new Vector4(leading.x, leading.y, leading.z, Glow));
             var draw = new RenderParams(coating) { shadowCastingMode = ShadowCastingMode.Off };
             // Reference the live submeshes so dents, punctures and repairs are
             // followed exactly. No extra collision or breakable geometry.
-            foreach (int slot in skins)
-                Graphics.RenderMesh(draw, hull.sharedMesh, slot, hull.transform.localToWorldMatrix);
+            foreach (var (mesh, slot, plate) in skins)
+            {
+                if (!mesh || !mesh.gameObject.activeInHierarchy) continue;
+                draw.matProps = plate;
+                Graphics.RenderMesh(draw, mesh.sharedMesh, slot, mesh.transform.localToWorldMatrix);
+            }
         }
 
         void Initialize()
         {
-            hull = game.damage.skin.transform.Find("Hull").GetComponent<MeshFilter>();
-            var materials = hull.GetComponent<Renderer>().sharedMaterials;
-            for (int i = 0; i < materials.Length; i++)
-                if (materials[i].name is "HullIvory" or "HullBone" or "HullOrange" or "HullDark" or "HullAlloy" or "HullIron")
-                    skins.Add(i);
+            // Only ivory and bone belong exclusively to the exterior of
+            // the sliding door. Leave its inner trim and hardware clean.
+            void Skin(Transform part, bool plate)
+            {
+                var mesh = part.GetComponent<MeshFilter>();
+                var materials = part.GetComponent<Renderer>().sharedMaterials;
+                var bind = new MaterialPropertyBlock();
+                bind.SetMatrix("_SkinToShip", part.localToWorldMatrix);
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    var name = materials[i].name;
+                    if (name is "HullIvory" or "HullBone" ||
+                        !plate && name is ("HullOrange" or "HullDark" or "HullAlloy" or "HullIron"))
+                        skins.Add((mesh, i, bind));
+                }
+            }
+            var skin = game.damage.skin.transform;
+            Skin(skin.Find("Hull"), false);
+            Skin(game.hatch, true);
+            Skin(skin.Find("Boarding ramp"), true);
+            Skin(skin.Find("Boarding tongue"), true);
+            Skin(skin.Find("Gear"), true);
             sheath = new Material(plasma);
             sheath.SetVector("_InverseRadii", new Vector3(1 / Radii.x, 1 / Radii.y, 1 / Radii.z));
             coating = new Material(finish);

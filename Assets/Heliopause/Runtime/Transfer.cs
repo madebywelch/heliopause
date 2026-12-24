@@ -36,6 +36,7 @@ namespace Heliopause
         public float TargetRadius {get; private set;}
         public Vector3 Departure {get; private set;}
         public float HomeRadius {get; private set;}
+        public double3 BarycentricPosition {get; private set;}
         public Quaternion Orientation => Quaternion.Slerp(launch,capture,
             Mathf.SmoothStep(0,1,Mathf.InverseLerp(.69f,1,clock/duration)));
 
@@ -58,6 +59,13 @@ namespace Heliopause
             Clear=Unobstructed(altitude,Target.y,local.magnitude);
         }
 
+        internal static Vector2 SteeringError(Vector3 target,Vector2 attitude)
+        {
+            float yaw=Mathf.Atan2(target.x,target.z)*Mathf.Rad2Deg;
+            float elevation=Mathf.Asin(Mathf.Clamp(target.y,-1,1))*Mathf.Rad2Deg;
+            return new(Mathf.DeltaAngle(attitude.x,yaw),attitude.y+elevation);
+        }
+
         public void Observe(Orbit path,Vector2 attitude)
         {
             if(Active) return;
@@ -66,9 +74,7 @@ namespace Heliopause
             TargetRadius=RadiusAt(start.magnitude);
             HomeRadius=0;
             DistanceKm=travel=start.magnitude-CaptureKm;
-            float yaw=Mathf.Atan2(Target.x,Target.z)*Mathf.Rad2Deg;
-            float elevation=Mathf.Asin(Mathf.Clamp(Target.y,-1,1))*Mathf.Rad2Deg;
-            Error=new(Mathf.DeltaAngle(attitude.x,yaw),attitude.y+elevation);
+            Error=SteeringError(Target,attitude);
             var forward=Quaternion.Euler(attitude.y,attitude.x,0)*Vector3.forward;
             Aligned=Vector3.Dot(forward,Target)>=Mathf.Cos(6*Mathf.Deg2Rad);
             float altitude=(float)path.Altitude;
@@ -204,6 +210,7 @@ namespace Heliopause
             var companion=BinarySystem.Separation(path.World,path.Epoch);
             var lane=companion+arrival.RelativePosition-path.RelativePosition;
             var ship=path.RelativePosition+lane*Progress;
+            BarycentricPosition=BinarySystem.Centre(path.World,path.Epoch)+ship;
             var home=path.Local(-ship)*.001f;
             var target=path.Local(companion-ship)*.001f;
             Departure=home.normalized;

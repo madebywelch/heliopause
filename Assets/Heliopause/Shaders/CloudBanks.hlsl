@@ -31,6 +31,24 @@ float4 Front(float3 p, float humidity, float4 spiral, float footprint)
     return float4(cell,band,pressure,smoothstep(.51,.86,moisture+spiral.w));
 }
 
+// Match Squall.BankCover, including rotation before scaling. The weather
+// field follows the spherical ground track through the entire cloud depth.
+float BankCover(float3 layer, float storm)
+{
+    float3 p = RotateBand(layer);
+    float mass = .65*Field(p*.00066) + .35*Field(RotateBand(p)*.00185);
+    return smoothstep(.36,.66,mass+.46*(storm-.5));
+}
+
+float CloudCoverage(float3 surfacePoint, float world)
+{
+    float4 weather = WeatherDomain(world);
+    float3 layer = surfacePoint+weather.xyz;
+    float3 normal = surfacePoint/Radius+float3(0,1,0);
+    float4 front = Front(layer,weather.w,Circulation(normal,layer,world),0);
+    return BankCover(layer,front.w);
+}
+
 TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
 
 float4 CloudNoise(float3 p, float mip)
@@ -55,6 +73,8 @@ float2 CloudSheet(float3 layer, float4 front, float humidity, float footprint)
     float4 whorls = CloudNoise(RotateBand(q)*4.77+.085*cells.gar,log2(max(1,footprint/122)));
     float body = .34*bank.r+.21*swell.r+.11*swell.g+.12*cells.r+.09*cells.g+.13*whorls.r;
     float cover = smoothstep(.403,.691,body+.36*(front.w-.47)+.136*(front.x-.5)+.087*(whorls.g-.5));
+    if (footprint < 1050)
+        cover = lerp(BankCover(layer,front.w),cover,smoothstep(90,1050,footprint));
     float light = .31+.32*cells.g+.18*swell.a+.23*bank.g+.22*whorls.g+.10*whorls.r;
     return float2(light,cover);
 }
@@ -100,9 +120,12 @@ float3 CloudVolume(float3 sky, float3 origin, float3 direction, float rayY, floa
     float3 normal = normalize(centre+float3(0,Radius,0));
     float3 layer = (normal-float3(0,1,0))*Radius+weather.xyz;
     float4 front = Front(layer,weather.w,Circulation(normal,layer,world),path.x/max(1,_ScreenParams.y));
-    float illumination = smoothstep(-.19,.33,dot(normal,Sun));
+    float3 sun = SolarDirection(world);
+    float solarAltitude = dot(normal,sun);
+    float illumination = smoothstep(-.18,.13,solarAltitude)*saturate(Insolation(normal,world));
+    float3 night = float3(.005,.009,.019);
     float dust = Aerosol(world);
-    float3 sunlight = lerp(float3(.97,.99,1),float3(1,.853,.679),dust);
+    float3 sunlight = lerp(float3(.97,.99,1),float3(1,.853,.679),dust)*SolarTint(solarAltitude,dust);
     float3 ambient = lerp(float3(.049,.078,.116),float3(.124,.093,.074),dust);
 
     float storm = lerp(_CloudLayer.z,front.w,smoothstep(1200,12000,path.x));
@@ -115,7 +138,7 @@ float3 CloudVolume(float3 sky, float3 origin, float3 direction, float rayY, floa
     if (fadeToSheet>0)
     {
         float2 cloud = CloudSheet(layer,front,weather.w,path.x/max(1,_ScreenParams.y));
-        float3 lit = sunlight*cloud.x*(.059+.84*saturate(dot(normal,Sun)));
+        float3 lit = lerp(night,sunlight*(.059+.84*saturate(solarAltitude)),illumination)*cloud.x;
         farSky = lerp(sky,lit,cloud.y*.93);
     }
 
@@ -132,8 +155,8 @@ float3 CloudVolume(float3 sky, float3 origin, float3 direction, float rayY, floa
 
     float3 warp = float3(1.45,.64,-.88)*_AirMass.z;
     float3 reference = origin+weather.xyz;
-    float3 sunRay = RotateBand(Sun)*.046;
-    float phase = pow(saturate(.5+.5*dot(direction,Sun)),11);
+    float3 sunRay = RotateBand(sun)*.046;
+    float phase = pow(saturate(.5+.5*dot(direction,sun)),11);
     float shade = smoothstep(bottom*.66,bottom+thickness+530,height);
     float trans = 1;
     float3 scatter = 0;
@@ -157,22 +180,32 @@ float3 CloudVolume(float3 sky, float3 origin, float3 direction, float rayY, floa
         float y = height+radial/(sqrt(max(0,radius*radius+radial))+radius);
         float z = (y-bottom)/thickness;
         if (z<=0 || z>=1) continue;
-        float3 p = RotateBand(reference+direction*distanceAlong);
+        float3 samplePoint = reference+direction*distanceAlong;
+        float3 vertical = (samplePoint-weather.xyz+float3(0,Radius,0))/(Radius+y);
+        float3 p = RotateBand(samplePoint);
         float4 broad = CloudNoise(p/59800,0);
         float3 uv = p/14800 + .21*(broad.arg-.5);
         float4 shape = CloudNoise(uv,mip*.47);
+        // Keep the lifting base over the wet ground track, then let
+        // turbulent air roll the crown over its edges at higher levels.
+        float3 curl = (shape.gar-.50)*1310*smoothstep(.25,.84,z);
+        float coverage = BankCover(samplePoint-vertical*y+curl,storm);
+        if (coverage<.015) continue;
+        float core = smoothstep(.37,.94,coverage);
         float3 fine = RotateBand(p+warp)/3590 + .15*(shape.arg-.5);
         float4 billow = CloudNoise(fine,mip);
         float body = .30*shape.r+.17*shape.g+.30*broad.a+.15*billow.g+.08*billow.r;
-        float crown = saturate(.06+.62*shape.r+.30*billow.g+.51*broad.g);
-        float floor = max(.003,.21*(billow.a-.30)+.18*(broad.g-.5));
+        float crown = max(.40+.19*core,saturate(.06+.62*shape.r+.30*billow.g+.51*broad.g));
+        float floor = clamp(.21*(billow.a-.30)+.18*(broad.g-.5),.003,.14);
         float envelope = smoothstep(floor,floor+.12,z)*(1-smoothstep(crown*.66,crown,z));
-        float density = body-.511+.152*(storm-.50)+.21*(envelope-.80);
-        if (density<-.085) continue;
+        float density = body-.511+.11*(storm-.50)+.21*(envelope-.80)+.072*(coverage-.5);
+        if (density<-.085 && core==0) continue;
 
         float4 wisps = CloudNoise(RotateBand(fine)*4.16-.001*warp,mip);
         density += .168*(wisps.r-.51)+.112*(.23-wisps.b)+.07*(.25-billow.b);
-        density = saturate(density*6.4)*envelope;
+        // The solid moisture core feeds rain. Erosion can scallop a bank's
+        // edge, but must never cut a clear shaft over a falling shower.
+        density = max(.33*core*(1-smoothstep(.38,.74,z)),saturate(density*6.4)*smoothstep(.015,.78,coverage))*envelope;
         if (density<.003) continue;
         float4 lit = CloudNoise(uv+sunRay,mip*.47);
         float4 closeLight = CloudNoise(fine+RotateBand(sunRay)*2.37,mip);
@@ -182,7 +215,10 @@ float3 CloudVolume(float3 sky, float3 origin, float3 direction, float rayY, floa
         float exposure = exp2(-occlusion);
         float3 source = ambient*(.55+.64*z) +
             sunlight*(exposure*(.51+.80*z+phase*.71)+.047*z);
-        source *= (.32+.68*illumination)*(.29+.71*shade);
+        // With the star below the horizon, dense cores occlude diffuse
+        // skylight while optically thin rims still scatter it.
+        float skylight = (.26+.76*z)*(2.28-1.19*density-.68*smoothstep(.35,.62,body));
+        source = lerp(night*skylight,source*(.29+.71*shade),illumination);
         source += min(1,_SheetFlash)*float3(.11,.16,.22)*(.55+billow.a);
         // Aerosols wash out far banks before the cloud layer meets the limb.
         float haze = 1-exp2(-max(0,distanceAlong-5200)*.000041);

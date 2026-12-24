@@ -17,9 +17,10 @@ namespace Heliopause
         public float ChartRange => chart?.Range ?? 0;
         const int ThrottleFocus=28;
         const float Sweep=132, Refresh=.10f;
+        internal const float GearCaution=.8f;
         static readonly Vector2 Dial=new(-121,-6);
         static readonly Color Red=new(1,.13f,.10f);
-        const string Glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ak.,-+°:%/ >×";
+        const string Glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789akm.,-+°:%/ >×²";
         static readonly Color Cyan=new(.23f,.88f,.93f);
         static readonly Color White=new(.81f,.93f,.98f);
         static readonly Color Muted=new(.29f,.47f,.55f);
@@ -177,6 +178,7 @@ namespace Heliopause
                 4 => game.InOrbit && game.Path.OrbitSafe && (game.Warp>1 || !game.Holding && game.Throttle<=.2f),
                 7 => game.EngineOn && game.Throttle>0,
                 8 => game.EngineOn && game.Throttle<1,
+                9 => !game.GearBlocked,
                 _ => true
             };
         }
@@ -261,6 +263,23 @@ namespace Heliopause
             p.Text(8,y-14,value,25,color,false,226);
         }
 
+        internal static string SpaceRange(double km) => km>=1e10?$"{km:0.0E+0} km":
+            km>=1e7?$"{km*1e-6:0.00} Gm":km>=1e6?$"{km*1e-6:0.0000} Gm":
+            km>=1?$"{km:N0} km":$"{km*1000:0} m";
+
+        internal static string TimeLeft(float seconds)
+        {
+            if(seconds>=86400) return $"{seconds/86400:0.0} D";
+            int t=Mathf.CeilToInt(seconds);
+            return t>=3600?$"{t/3600}H {t/60%60:00}M":$"{t/60:00}:{t%60:00}";
+        }
+
+        static void Steering(Panel p,float y,Vector2 error,Color tint)
+        {
+            p.Text(8,y,$"{error.x:R 0.0;L 0.0;0}°",19,tint,false,102);
+            p.Text(116,y,$"{error.y:UP 0.0;DN 0.0;0}°",19,tint,false,120);
+        }
+
         void Orbital(Panel p,Vector2 c)
         {
             var route=game.Route;
@@ -292,27 +311,44 @@ namespace Heliopause
                 p.Line(aim+Direction(i*90)*9,aim+Direction((i+1)*90)*9,3,color);
 
             p.Text(8,69,route.Destination,18,Muted);
-            p.Text(110,69,$"{route.DistanceKm:0} KM",22,color,false,125);
-            p.Text(8,33,$"{error.x:R 0.0;L 0.0;0}°",19,color,false,102);
-            p.Text(116,33,$"{error.y:UP 0.0;DN 0.0;0}°",19,color,false,120);
+            p.Text(110,69,SpaceRange(route.DistanceKm),22,color,false,125);
+            Steering(p,33,error,color);
             p.Bar(8,15,224,1.5f,Grid);
-            var latitude=game.Latitude*Mathf.Rad2Deg;
-            var longitude=Mathf.DeltaAngle(0,(float)game.SurfaceAngle*Mathf.Rad2Deg);
-            var air=game.weather.Airflow;
-            // Filter terrain to the ground swept between display updates,
-            // especially during accelerated orbit, to avoid aliasing ridges.
-            float terrain=chart.Elevation(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,
-                game.PilotSpeed*game.Warp*Refresh);
-            string ground=!game.damage.DishIntact?"NO SCAN":terrain<0?"OCEAN":$"LAND +{terrain:0} M";
-            p.Text(8,-15,"BELOW    "+ground,18,Muted,false,226);
-            p.Text(8,-49,$"{latitude:0.0°N;0.0°S;0.0°N}   {longitude:0.0°E;0.0°W;0.0°E}",20,White,false,226);
-            if(game.damage.DishIntact)
-                p.Text(8,-83,$"WIND {air.SurfaceWind.magnitude:0} M/S   STORM {air.Storm*100:0}%",17,
-                    air.Storm>.7f?Gold:Cyan,false,226);
+            if(game.Altitude>ProximityFlight.DeepAltitude)
+            {
+                // The star has a bearing and range, but no warp action. Show
+                // distance to its visible surface, not the inaccessible centre.
+                var sun=game.Sun;
+                float flux=sun.Flux;
+                var solar=flux>HullDamage.SolarLimit?Red:HullDamage.SolarHeat(flux)>0?Gold:White;
+                p.Text(8,-15,"STAR",18,Muted);
+                p.Text(110,-15,SpaceRange(System.Math.Max(0,sun.Distance-SolarSystem.Radius)*.001),22,solar,false,125);
+                Steering(p,-49,Transfer.SteeringError(sun.Direction,game.Attitude),solar);
+                p.Text(8,-83,"SOLAR FLUX",17,Muted);
+                string value=flux>=1e6?$"{flux*.000001f:0.0} MW/m²":flux>=1e4?$"{flux*.001f:0.0} kW/m²":$"{flux:0} W/m²";
+                p.Text(130,-83,value,17,solar,false,104);
+            }
+            else
+            {
+                var latitude=game.Latitude*Mathf.Rad2Deg;
+                var longitude=Mathf.DeltaAngle(0,(float)game.SurfaceAngle*Mathf.Rad2Deg);
+                var air=game.weather.Airflow;
+                // Filter terrain to the ground swept between display updates,
+                // especially during accelerated orbit, to avoid aliasing ridges.
+                float terrain=chart.Elevation(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,
+                    game.PilotSpeed*game.Warp*Refresh);
+                string ground=!game.damage.DishIntact?"NO SCAN":terrain<0?"OCEAN":$"LAND +{terrain:0} M";
+                p.Text(8,-15,"BELOW    "+ground,18,Muted,false,226);
+                p.Text(8,-49,$"{latitude:0.0°N;0.0°S;0.0°N}   {longitude:0.0°E;0.0°W;0.0°E}",20,White,false,226);
+                if(game.damage.DishIntact)
+                    p.Text(8,-83,$"WIND {air.SurfaceWind.magnitude:0} M/S   STORM {air.Storm*100:0}%",17,
+                        air.Storm>.7f?Gold:Cyan,false,226);
+            }
             var (low,high)=game.Path.Apsides();
             p.Bar(-235,-111,470,1.5f,Grid);
-            string near=low<0?"BELOW SURFACE":$"{low*.001:0.0} KM";
-            string far=double.IsFinite(high)?$"AP  {high*.001:0.0} KM":"ESCAPE";
+            string Apsis(double metres) => metres>=1e9?SpaceRange(metres*.001):$"{metres*.001:0.0} KM";
+            string near=low<0?"BELOW SURFACE":Apsis(low);
+            string far=double.IsFinite(high)?"AP  "+Apsis(high):"ESCAPE";
             string time=game.Path.OrbitSafe?$"TIME  {game.Warp}X":"";
             p.Text(0,-135,$"PE  {near}     {far}     {time}".TrimEnd(),18,
                 game.Warp>1 || low<Squall.AtmosphereTop?Gold:White,true,466);
@@ -348,8 +384,7 @@ namespace Heliopause
             p.Text(0,-27,"PASSAGE",14,Muted,true);
             p.Text(0,-59,$"{progress*100:0.0}%",22,White,true);
             p.Text(164,-27,"ARRIVAL IN",14,Muted,true);
-            int seconds=Mathf.CeilToInt(route.SecondsLeft);
-            p.Text(164,-59,$"{seconds/60:00}:{seconds%60:00}",22,White,true);
+            p.Text(164,-59,TimeLeft(route.SecondsLeft),22,White,true,136);
             p.Bar(-235,-92,470,1.5f,Grid);
             p.Text(0,-127,"J   REVERSE COURSE",16,Cyan,true);
         }
@@ -422,8 +457,7 @@ namespace Heliopause
             var track=new Vector2(v.x,v.z)*lookAhead;
             bool moving=game.Hovering && track.sqrMagnitude>4 && scan;
             float conflict=moving?chart.TerrainWarning(game,lookAhead):0;
-            bool probe=home && game.probe && !game.HasData;
-            var offset=probe?game.Rotation*game.probe.position:LandingSite();
+            var offset=LandingSite();
             var flat=new Vector2(offset.x,offset.z);
             if(scan)
             {
@@ -456,7 +490,7 @@ namespace Heliopause
             var air=game.weather.Airflow;
             var wind=air.SurfaceWind;
             string bearing=flat.magnitude<.1f?"HERE":$"{Bearing(offset.x,offset.z):000}°";
-            Readout(p,55,(probe?"RECORDER":"SITE")+"   /   "+bearing,Distance(flat.magnitude),Gold);
+            Readout(p,55,"SITE   /   "+bearing,Distance(flat.magnitude),Gold);
             Readout(p,-8,"SURFACE WIND",$"{wind.magnitude:0} M/S   {Bearing(-wind.x,-wind.z):000}°",White);
             if(game.Afloat)
             {
@@ -569,7 +603,10 @@ namespace Heliopause
                 game.Afloat?"AFLOAT":"LANDED";
             Header(p,"FLIGHT",state);
             string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
-            p.Text(-16,118,gear,17,game.damage.LegsIntact<4 || !game.GearDown && approach?Gold:White,true);
+            bool gearRisk=game.GearDown && game.damage.GearLoad>=GearCaution;
+            var gearColor=gearRisk && game.damage.GearLoad>1?Red:
+                gearRisk || game.damage.LegsIntact<4 || !game.GearDown && approach?Gold:White;
+            p.Text(-16,118,gear,17,gearColor,true);
             float throttle=game.Throttle;
             bool engine=game.EngineOn;
             Color tint=focus==ThrottleFocus?Gold:Cyan;
@@ -592,10 +629,12 @@ namespace Heliopause
                 p.Text(Dial.x,Dial.y-30,$"{throttle*100:0}%",36,White,true);
                 p.Text(Dial.x,Dial.y-63,"LOCKED",16,tint,true);
                 Readout(p,55,"SPEED",$"{game.Route.SpeedKm:0.0} KM/S",White);
-                Readout(p,-8,"RANGE LEFT",$"{game.Route.DistanceKm:0.0} KM",White);
+                Readout(p,-8,"RANGE LEFT",SpaceRange(game.Route.DistanceKm),White);
                 Readout(p,-71,"POWER DRAW",$"{game.PowerDraw*.001f:0.00} MW",Cyan);
                 p.Bar(-235,-107,470,1.5f,Grid);
-                p.Text(0,-135,"COURSE LOCKED   /   AUTO CAPTURE",18,White,true);
+                if(HullDamage.SolarHeat(game.Sun.Flux)>0)
+                    p.Text(0,-135,"SOLAR HEAT   /   J REVERSES COURSE",18,game.Sun.Flux>HullDamage.SolarLimit?Red:Gold,true,465);
+                else p.Text(0,-135,"COURSE LOCKED   /   AUTO CAPTURE",18,White,true);
                 return;
             }
             var attitude=AttitudeDegrees(game.Rotation,game.Bank);
@@ -613,16 +652,38 @@ namespace Heliopause
                 p.Text(3,y,name,17,Muted);
                 p.Text(65,y,value,23,color,false,170);
             }
-            Metric(-8,"SPD",$"{game.PilotSpeed:0.0} M/S",White);
+            Metric(-8,"SPD",game.PilotSpeed>=10000?$"{game.PilotSpeed*.001f:0.00} KM/S":$"{game.PilotSpeed:0.0} M/S",White);
             if(flying && game.Local.Clearance<200) Metric(-47,"AGL",$"{game.Local.Clearance:0.0} M",White);
+            else if(game.Altitude>ProximityFlight.DeepAltitude) Metric(-47,"ALT",SpaceRange(game.Altitude*.001),White);
             else Metric(-47,"ALT",game.Altitude>=1000?$"{game.Altitude*.001f:0.00} KM":$"{game.Altitude:0.0} M",White);
-            Metric(-86,"V/S",$"{rate:+0.0;-0.0;0.0} M/S",approach && contact>3 ? contact>8?Red:Gold:Cyan);
+            Metric(-86,"V/S",Mathf.Abs(rate)>=10000?$"{rate*.001f:+0.00;-0.00;0.00} KM/S":$"{rate:+0.0;-0.0;0.0} M/S",
+                approach && contact>3 ? contact>8?Red:Gold:Cyan);
             float drop=VerticalBrakeDistance(game.PilotSpeed,rate);
             float clearance=space?game.Altitude:game.Local.Clearance;
             bool urgent=(space || flying) && rate< -3 && clearance<=drop-rate*3;
             string cue;
             Color color=White;
-            if(!engine) { cue=urgent?"I   IGNITION     /     H   BRAKE":"I   START ENGINE"; color=urgent?Red:Gold; }
+            string message=game.Message;
+            if(urgent)
+            {
+                string action=game.Holding?"BRAKING":"H   BRAKE NOW";
+                cue=engine?$"{action}    /    EST DROP  {Distance(drop)}":"I   IGNITION     /     H   BRAKE";
+                color=Red;
+            }
+            else if(HullDamage.SolarHeat(game.Sun.Flux)>0)
+            {
+                bool burning=game.Sun.Flux>HullDamage.SolarLimit;
+                cue=burning?"HULL OVERHEAT   /   FLY AWAY FROM STAR":"SOLAR HEAT   /   TURN AWAY FROM STAR";
+                color=burning?Red:Gold;
+            }
+            else if(gearRisk)
+            {
+                cue=game.GearBlocked ? "GEAR LOAD   /   REDUCE SPEED" :
+                    $"GEAR LOAD {game.damage.GearLoad*100:0}%   /   L   RETRACT";
+                color=gearColor;
+            }
+            else if(!string.IsNullOrEmpty(message) && message.Length<=35) { cue=message.ToUpperInvariant(); color=Gold; }
+            else if(!engine) { cue="I   START ENGINE"; color=Gold; }
             else if(game.DoorOpen) { cue="CLOSE HATCH"; color=Gold; }
             else if(!game.damage.CanSeal) { cue="REPAIR PRESSURE SEAL"; color=Gold; }
             else if(game.Route.Assisting)
@@ -630,11 +691,11 @@ namespace Heliopause
                 cue=game.Route.Waiting && game.Route.CanWait?
                     $"LANE IN {game.Route.WaitSeconds/game.Warp:0} S    /    J   CANCEL":"ALIGNING FOR WARP   /   J  CANCEL";
             }
-            else if(urgent || flying && rate< -3)
+            else if(flying && rate< -3)
             {
-                string action=game.Holding?"BRAKING":urgent?"H   BRAKE NOW":"H   BRAKE";
+                string action=game.Holding?"BRAKING":"H   BRAKE";
                 cue=$"{action}    /    EST DROP  {Distance(drop)}";
-                color=urgent?Red:Gold;
+                color=Gold;
             }
             else if(game.Leveling) cue="LEVELING PITCH AND BANK";
             else if(space && game.Warp>1) { cue="TIME 30X    /    T   RESTORE REAL TIME"; color=Gold; }
@@ -657,12 +718,6 @@ namespace Heliopause
             else if(approach) { cue="TOUCHDOWN RATE SAFE"; color=Cyan; }
             else if(game.Holding) cue="H   RELEASE HOLD";
             else cue="H   BRAKE     /     R   LEVEL";
-            string message=game.Message;
-            if(!urgent && !string.IsNullOrEmpty(message) && message.Length<=35)
-            {
-                cue=message.ToUpperInvariant();
-                color=Gold;
-            }
             p.Bar(-235,-107,470,1.5f,Grid);
             p.Text(0,-135,cue,18,color,true,465);
         }

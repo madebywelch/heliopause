@@ -11,6 +11,7 @@ namespace Heliopause
         public float Density { get; private set; }
         public float Rain { get; private set; }
         public float Storm { get; private set; }
+        public float Coverage { get; private set; }
         public float CloudBase { get; private set; }
         public float CloudTop { get; private set; }
         public float Flash { get; private set; }
@@ -75,12 +76,28 @@ namespace Heliopause
 
         public (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
             Forecast(double latitude, double longitude, float secondsAhead = 0) =>
-            Sample(Point(latitude, longitude), (float)(elapsed + secondsAhead));
+            Sample(Point(latitude, longitude), (float)(elapsed + secondsAhead), out _);
+
+        public float CoverageAt(Vector3 surfacePoint)
+        {
+            Sample(surfacePoint, Seconds, out float coverage);
+            return coverage;
+        }
+
+        // BankCover in CloudBanks.hlsl samples this same advected column.
+        // The storm sets the regional humidity. Passing cells can leave
+        // breaks in a front and carry showers across otherwise dry ground.
+        static float BankCover(Vector3 layer, float storm)
+        {
+            Vector3 p = RotateBand(layer);
+            float mass = .65f * Noise(p * .00066f) + .35f * Noise(RotateBand(p) * .00185f);
+            return Fade(.36f, .66f, mass + .46f * (storm - .5f));
+        }
 
         // Keep the regional front and cloud boundaries in sync with Horizon.shader.
         // Sampling the sphere rather than flat latitude/longitude prevents a seam.
         static (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
-            Sample(Vector3 location, float seconds)
+            Sample(Vector3 location, float seconds, out float coverage)
         {
             float humidity = Humidity(World);
             var gyre = Gyre(World, seconds);
@@ -104,6 +121,7 @@ namespace Heliopause
             float moisture = .52f * pressure + .29f * band + .19f * cell + .24f * humidity;
             float eyewall = .31f * (1 - Fade(.08f, .36f, radius)) - .74f * (1 - Fade(.012f, .052f, radius));
             float storm = Fade(.51f, .86f, moisture + eyewall);
+            coverage = BankCover(undisturbed, storm);
             float bottom = 2040 - 660 * humidity - 845 * storm;
             float top = bottom + 860 + storm * (710 + 970 * humidity);
             float gust = Noise(RotateBand(undisturbed) * .0038f + Vector3.up * (.16f * seconds));
@@ -118,14 +136,16 @@ namespace Heliopause
             float sin = Mathf.Sin(angle), cos = Mathf.Cos(angle);
             var wind = new Vector3(flow.x * cos + flow.z * sin, 0, flow.z * cos - flow.x * sin);
             wind *= .25f + .54f * storm + .48f * gust;
-            float rain = Fade(.20f, .80f, storm + .38f * (veer - .5f)) * (.56f + .44f * gust);
+            float rain = Fade(.50f, .84f, coverage) * Fade(.20f, .80f, storm + .38f * (veer - .5f))
+                       * (.56f + .44f * gust);
             return (wind, storm, rain, bottom, top);
         }
 
         public void Tick(float dt, float altitude, Vector3 location)
         {
             elapsed += dt;
-            var local = Sample(location, Seconds);
+            var local = Sample(location, Seconds, out float coverage);
+            Coverage = coverage;
             SurfaceWind = local.Wind;
             Storm = local.Storm;
             CloudBase = local.CloudBase;
@@ -141,7 +161,7 @@ namespace Heliopause
             int slot = (int)(elapsed / 13);
             float age = (float)(elapsed - slot * 13d) - 1 - 10 * Channel(World, slot, -5);
             float pulse = age < 0 ? 0 : Mathf.Exp(-age * 8) + .55f * Mathf.Exp(-Mathf.Abs(age - .22f) * 22);
-            Flash = pulse * Fade(.49f, .88f, Storm) * (1 - Fade(CloudTop - 650, CloudTop + 1350, altitude));
+            Flash = pulse * Coverage * Fade(.49f, .88f, Storm) * (1 - Fade(CloudTop - 650, CloudTop + 1350, altitude));
         }
     }
 }

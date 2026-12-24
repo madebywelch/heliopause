@@ -224,13 +224,14 @@ Shader "Heliopause/Wet Basalt"
                 float3 reflection = reflect(-v,n);
                 float sky = smoothstep(-.10,.13,reflection.y);
                 float fresnel = .032 + .968 * pow(1-saturate(dot(n,v)),5);
-                float3 skyColor = lerp(float3(.017,.026,.043), StormReflection(reflection,1-gloss), sky);
+                float3 daylight = GroundLight();
+                float3 skyColor = lerp(daylight*float3(.017,.026,.043), StormReflection(reflection,1-gloss), sky);
                 // Sheltering under the fuselage removes most of the reflected skylight.
                 float covered = (1-smoothstep(1.4,2.8,abs(p.x))) * (1-smoothstep(5,7,abs(p.z))) * smoothstep(-5,-1,p.y);
                 // Light scatters off suspended salt spray at grazing angles.
                 float sheen = smoothstep(.05,.20,reflection.y) * (1-smoothstep(.35,.80,reflection.y));
-                skyColor += float3(.18,.24,.31)*sheen*(.32+.76*cavities);
-                float3 color = (skyColor*fresnel*(.48+.44*gloss) + albedo*float3(.36,.46,.62))
+                skyColor += daylight*float3(.18,.24,.31)*sheen*(.32+.76*cavities);
+                float3 color = (skyColor*fresnel*(.48+.44*gloss) + albedo*daylight*float3(.36,.46,.62))
                              * (.38 + shade*.62) * (1-.88*covered);
                 color += wake*float3(.065,.14,.31)*(.34+.66*pool)*(cavities+.23);
                 float3 worldNormal = TransformObjectToWorldNormal(n);
@@ -251,19 +252,19 @@ Shader "Heliopause/Wet Basalt"
 
                 // Wind-driven spray collects at the foot of the escarpments.
                 float streak = pow(saturate(veins + .28*seam),4);
-                color += cliff * streak * float3(.036,.049,.066) * saturate(n.x);
+                color += daylight * cliff * streak * float3(.036,.049,.066) * saturate(n.x);
                 // Erosion faces and the ground beneath share one air column.
                 // Normal-dependent fog made dark ridges look suspended in haze.
-                color = lerp(color, float3(.37,.46,.52)*(.64+.46*block.r),foam*.83);
+                color = lerp(color, daylight*float3(.37,.46,.52)*(.64+.46*block.r),foam*.83);
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,dist*.71,unity_FogColor.rgb);
                 float blend = island > .5 ? smoothstep(9,297,dist) : smoothstep(175,518,dist);
                 if (blend > 0)
                 {
-                    float3 regional = RegionalRock(RegionalPoint(seaUV),local.y,dist/max(1,_ScreenParams.y));
+                    float3 regional = RegionalRock(RegionalPoint(seaUV),local.y,dist/max(1,_ScreenParams.y),seaUV,abs(i.normal.y));
                     float extinction = dist*_MarineFog.w;
-                    regional = lerp(regional,_MarineFog.rgb,1-exp(-min(36,extinction*extinction)));
                     float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);
-                    regional *= clamp(.73+.53*facing,.39,1.43);
+                    regional = RegionalLighting(regional,facing);
+                    regional = lerp(regional,_MarineFog.rgb,1-exp(-min(36,extinction*extinction)));
                     lit = lerp(lit,regional,blend);
                 }
                 return half4(lit,1);

@@ -14,8 +14,11 @@ Shader "Heliopause/Thermal finish"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
+            TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
             float3 _Positive, _Negative;
             float4 _Ram;
+            float2 _Sweep;
+            float4x4 _SkinToShip;
             struct Vertex
             {
                 float4 pos : SV_POSITION;
@@ -26,9 +29,11 @@ Shader "Heliopause/Thermal finish"
             Vertex Vert(float3 p : POSITION, float3 n : NORMAL)
             {
                 Vertex o;
-                o.world=TransformObjectToWorld(p);
-                o.pos=TransformWorldToHClip(o.world);
-                o.normal=TransformObjectToWorldNormal(n);
+                // Evaluate exposure in the stowed pose so the patterns move
+                // with the hatch and ramp when they deploy after landing.
+                o.world=mul(_SkinToShip,float4(p,1)).xyz;
+                o.pos=TransformObjectToHClip(p);
+                o.normal=mul((float3x3)_SkinToShip,n);
                 return o;
             }
 
@@ -42,15 +47,21 @@ Shader "Heliopause/Thermal finish"
                 // lighter band of streaking beyond the stagnation face.
                 float3 exposure=max(contact+.33,0)*_Positive+max(.33-contact,0)*_Negative;
                 float dose=dot(exposure,float3(.78,.78,.78));
-                float windward=saturate(dot(contact,_Ram.xyz));
+                // Gas sweeping the keel, roof and bow rolls over the
+                // chines and across both side plates before it separates.
+                float side=smoothstep(.26,.54,abs(radius.x))*(.40+.60*abs(n.x));
+                dose=max(dose,.72*_Sweep.x*side);
+                float windward=max(saturate(dot(contact,_Ram.xyz)),.46*side*_Sweep.y);
                 // Overlapping heat cycles tint the windward ceramic, preserving
                 // streak direction in the protection layer after the air cools.
-                float3 axis=normalize(exposure+float3(.0001,0,0)) * (step(_Negative,_Positive)*2-1);
-                float3 stream=p-axis*dot(p,axis)*.955;
+                float3 sweepAxis=exposure+side*float3(0,_Positive.yz+_Negative.yz);
+                float3 axis=normalize(sweepAxis+float3(.0001,0,0)) * (step(_Negative,_Positive)*2-1);
+                float3 stream=p-axis*dot(p,axis)*.92;
+                float mottling=SAMPLE_TEXTURE3D(_CloudTexture,sampler_CloudTexture,stream*.29+p*.07).a;
                 float4 grain=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,stream*.64);
                 float4 brush=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,stream*2.6+grain.b*.023);
                 float brushing=.22*grain.r+.48*grain.g+.30*brush.a;
-                float tint=smoothstep(.12,.86,dose*(.37+1.32*brushing));
+                float tint=smoothstep(.12,.88,dose*(.37+1.36*brushing+.94*(mottling-.5)));
                 float3 bronze=lerp(float3(.052,.017,.004),float3(.003,.005,.013),smoothstep(.14,.81,tint));
                 float heat=_Ram.w*_Ram.w*smoothstep(.05,1,windward)*(.44+brushing);
                 half3 light=heat*float3(1.06,.057,.007)+heat*heat*float3(1.05,.43,.08);

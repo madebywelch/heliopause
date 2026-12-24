@@ -8,27 +8,35 @@ namespace Heliopause
     public sealed class BoardingSteps : MonoBehaviour
     {
         static readonly Vector3 Hinge = new(2.218f,-.064f,-3.32f);
-        const float Stroke = .989f, Length = 1.552f+Stroke, Sole = .062f;
+        const float Stroke = .989f, BaseLength = 1.552f, Length = BaseLength+Stroke, Sole = .083f;
         const float Duration = 1.5f;
         [SerializeField] Expedition game;
         [SerializeField] BoxCollider deck, toe;
         [SerializeField] BoxCollider[] guards;
+        readonly Collider[] contacts = new Collider[32];
         readonly RaycastHit[] hits = new RaycastHit[16];
         readonly Transform[] posts = new Transform[4], grips = new Transform[4];
         Transform ramp, tongue;
         Quaternion bind, lastRotation;
         Vector3 lastPosition;
-        float pitch;
-        bool sampled;
+        float pitch, extension=Stroke;
+        bool sampled, manualStow, pathBlocked;
         float retry;
 
         public float Deployment { get; private set; } = 1;
         public bool Stowed => Deployment == 0;
-        public bool Blocked { get; private set; }
-        public bool Ready => Deployment == 1 && !Blocked && Landed;
+        public bool Requested => Grounded && !manualStow;
+        public bool Fallback { get; private set; }
+        public bool CanOpen => Deployment==1 && Requested && !pathBlocked;
+        public bool Ready => CanOpen;
+        public float Incline => pitch;
         public Vector3 RampTip { get; private set; }
         bool Grounded => !game.Hovering && !game.InOrbit && !game.WaterSite;
-        bool Landed => Grounded && game.GearDown && game.damage.LegsIntact >= 3;
+        public string HatchHint => !Grounded ? "Land before deploying ramp" :
+            game.DoorOpen ? "Seal hatch before moving ramp" : pathBlocked ? "Ramp path obstructed" :
+            Occupied && Ready ? "Stand clear of ramp" :
+            !Requested ? Stowed ? "E   Deploy ramp" : "Retracting ramp" :
+            !Ready ? "Deploying ramp" : Fallback ? "Check drop at ramp" : "Ramp deployed";
 
         public void Initialize(Expedition owner)
         {
@@ -71,72 +79,116 @@ namespace Heliopause
         }
 
         static float AngleFor(float floor) =>
-            (Mathf.Atan2(Sole,Length)-Mathf.Asin(Mathf.Clamp((Hinge.y-floor) /
-                Mathf.Sqrt(Length*Length+Sole*Sole),-1,1)))*Mathf.Rad2Deg;
+            (Mathf.Atan2(Sole,Length)-Mathf.Asin((Hinge.y-floor) /
+                Mathf.Sqrt(Length*Length+Sole*Sole)))*Mathf.Rad2Deg;
 
-        float Height(float x,float z)
+        bool Occupied => game.Outside || game.transform.position.x>1.47f &&
+            Mathf.Abs(game.transform.position.z-Hinge.z)<.84f;
+
+        public bool Toggle()
         {
-            int count=Physics.RaycastNonAlloc(new Vector3(x,2.45f,z),Vector3.down,hits,4.85f,
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            float y=float.NegativeInfinity;
-            for(int i=0;i<count;i++)
-                if(hits[i].collider is MeshCollider)
-                    y=Mathf.Max(y,hits[i].point.y);
-            return y;
+            if(!Grounded || game.Lost || game.DoorOpen || game.Outside || pathBlocked ||
+                !manualStow && Occupied) return false;
+            manualStow=!manualStow;
+            return true;
         }
 
-        bool FitToGround()
+        public void Deploy()
+        {
+            if(Grounded && !game.Lost && !game.DoorOpen && !game.Outside) manualStow=false;
+        }
+
+        // Query the whole panel and handrail envelope. A sparse line of rays
+        // can miss a boulder between the hinge and the toe. Keep ship colliders
+        // out of this query, including the isolated rain catchment layer.
+        bool Obstructed(float angle,float length)
+        {
+            var turn=Quaternion.AngleAxis(angle,Vector3.forward);
+            const float halfHeight=(.935f+Sole)*.5f;
+            var center=Hinge+turn*new Vector3(length*.5f,halfHeight-Sole,0);
+            int count=Physics.OverlapBoxNonAlloc(center,new Vector3(length*.5f,halfHeight,.603f),
+                contacts,turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+                if(contacts[i] is MeshCollider) return true;
+            return count==contacts.Length;
+        }
+
+        // Test the boot path just beyond the last tread. A high corner may
+        // carry the toe even on cross slopes, provided the centre is walkable.
+        float Drop(Vector3 tip)
+        {
+            float ground=float.NegativeInfinity;
+            int count=Physics.RaycastNonAlloc(tip+new Vector3(.08f,.26f,0),Vector3.down,hits,3,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+                if(hits[i].collider is MeshCollider)
+                    ground=Mathf.Max(ground,hits[i].point.y);
+            return Mathf.Abs(tip.y-ground);
+        }
+
+        void FitToGround()
         {
             Physics.SyncTransforms();
-            // Tilting the ramp changes its horizontal reach. Re-sample the toe
-            // at the corrected reach, with the high corner as the hard stop.
-            float angle=pitch;
-            for(int pass=0;pass<4;pass++)
+            // Try full reach first. Sweep the actual walking surface down to
+            // first contact, then shorten the extension if it bridges a ledge.
+            // If there is no reachable ground, leave the hatch accessible from
+            // a cantilevered landing and warn the occupant before they step off.
+            Fallback=true;
+            float best=float.PositiveInfinity;
+            for(int i=0;i<=7;i++)
             {
-                var end=Hinge+Quaternion.AngleAxis(angle,Vector3.forward)*new Vector3(Length,-Sole,0);
-                float high=float.NegativeInfinity, low=float.PositiveInfinity;
-                for(int side=-2;side<=2;side++)
+                float stroke=Stroke*(1-i/7f);
+                float length=BaseLength+stroke;
+                float low=-39, high=14;
+                if(Obstructed(high,length)) continue;
+                bool supported=Obstructed(low,length);
+                if(supported)
                 {
-                    float y=Height(end.x,end.z+side*.254f);
-                    high=Mathf.Max(high,y);
-                    low=Mathf.Min(low,y);
+                    for(int j=0;j<12;j++)
+                    {
+                        float middle=(low+high)*.5f;
+                        if(Obstructed(middle,length)) low=middle;
+                        else high=middle;
+                    }
                 }
-                if(high-low>.18f || !float.IsFinite(high)) return false;
-                if(Mathf.Abs(end.y-high)<.004f) break;
-                angle=AngleFor(high);
-                if(angle is < -39 or > -6 || pass==3) return false;
+                else high=low;
+                var end=Hinge+Quaternion.AngleAxis(high,Vector3.forward)*new Vector3(length,-Sole,0);
+                float drop=Drop(end);
+                bool walkable=supported && drop<.2f;
+                float score=Mathf.Min(4,drop) + (walkable ? 0 : 1);
+                if(score>=best) continue;
+                best=score;
+                pitch=high;
+                extension=stroke;
+                Fallback=!walkable;
+                if(walkable) break;
             }
-            // Check under both panels for rocks between the hinge and the toe.
-            var slope=Quaternion.AngleAxis(angle,Vector3.forward);
-            for(int i=1;i<12;i++)
-            {
-                var under=Hinge+slope*new Vector3(i*Length/12,i<=6?-.09f:-.063f,0);
-                for(int side=-1;side<=1;side++)
-                    if(Height(under.x,under.z+side*.5f)>under.y) return false;
-            }
-            pitch=angle;
-            return true;
+            // No length clears even in the raised position. This is a solid
+            // obstruction across the hinge path, distinct from a steep drop.
+            pathBlocked=float.IsPositiveInfinity(best);
         }
 
         void LateUpdate()
         {
             if(Time.deltaTime<=0 || game.Lost || game.DoorOpen || game.Outside) return;
-            bool landed=Landed;
+            bool landed=Grounded;
+            if(!landed) manualStow=false;
             var site=game.weather.landscape;
             var position=site.gameObject.activeInHierarchy ? site.position : game.Local.Position;
             bool moved=landed && (!sampled || (lastPosition-position).sqrMagnitude>.000004f
-                || Quaternion.Angle(lastRotation,game.Rotation)>.05f || Blocked && Time.time>=retry);
+                || Quaternion.Angle(lastRotation,game.Rotation)>.05f || Fallback && Time.time>=retry);
             if(moved)
             {
                 lastPosition=position;
                 lastRotation=game.Rotation;
-                Blocked=!FitToGround();
+                FitToGround();
                 // Terrain colliders can still be streaming at touchdown.
                 retry=Time.time+.5f;
             }
             sampled=landed;
-            if(!landed) Blocked=Grounded;
-            float goal=landed && !Blocked ? 1 : 0;
+            if(!landed) Fallback=pathBlocked=false;
+            float goal=Requested && !pathBlocked ? 1 : 0;
+            if(goal==0 && Occupied) return;
             if(Deployment==goal && !moved) return;
             Deployment=Mathf.MoveTowards(Deployment,goal,Time.deltaTime/Duration);
             Pose();
@@ -148,7 +200,7 @@ namespace Heliopause
             // then extend the risers. Reverse the same path on departure.
             float Phase(float start,float span) => Mathf.SmoothStep(0,1,(Deployment-start)/span);
             var tilt=Quaternion.AngleAxis(Mathf.Lerp(90,pitch,Phase(0,.84f)),Vector3.forward);
-            float reach=Stroke*Phase(.27f,.61f);
+            float reach=extension*Phase(.27f,.61f);
             float fold=90*(1-Phase(.48f,.27f));
             float rise=.314f*Phase(.75f,.25f);
             var slide=Vector3.right*reach;
@@ -157,7 +209,7 @@ namespace Heliopause
             tongue.SetPositionAndRotation(Hinge+tilt*slide,root);
             deck.transform.SetPositionAndRotation(Hinge+tilt*new Vector3(.672f,-.018f,0),tilt);
             toe.transform.SetPositionAndRotation(Hinge+tilt*new Vector3(.856f+reach,-.033f,0),tilt);
-            RampTip=Hinge+tilt*new Vector3(1.552f+reach,-Sole,0);
+            RampTip=Hinge+tilt*new Vector3(BaseLength+reach,-Sole,0);
             for(int i=0;i<4;i++)
             {
                 int side=i<2 ? -1 : 1;

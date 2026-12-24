@@ -1074,8 +1074,26 @@ def boarding_steps():
     for s in (-1, 1):
         y = axis.y + s * 0.312
         plate("Alloy", (axis.x - 0.059, y, axis.z), 0.208, 0.101, 0.044, -0.05, 0.05, (X, Z, Y))
-        cyl("Iron", axis + Y * (s * 0.525), axis + Y * (s * 0.538), 0.035, 24)
-        screw(axis + Y * (s * 0.538), s * Y, 0.016)
+        # The bearing is captured by the jamb. Follow the closed panel's
+        # contour, tapering back into the pressure surround at both ends.
+        ribs = []
+        for z, nose in [(-.182, 2.11), (-.162, 2.23), (-.125, 2.286),
+                        (-.067, 2.301), (1.373, 2.301), (1.438, 2.29),
+                        (1.493, 2.257), (1.565, 2.122), (1.591, 2.036)]:
+            ribs.append([V((x, axis.y+s*d, z)) for x,d in [
+                (2.009,.615), (nose-.015,.615), (nose,.624), (nose,.653),
+                (nose-.012,.671), (2.021+(nose-2.036)*.59,.689), (2.009,.706)]])
+        loft("Bone", ribs, bevel=.004)
+        block("Black", 2.092,2.293, axis.y+s*.607,axis.y+s*.616, .028,1.399,.003)
+        for z in (.104,.473,1.061,1.354):
+            screw((2.301,axis.y+s*.639,z), X,.009)
+        u = Y * s
+        cyl("Steel", axis+u*.525, axis+u*.701, .022, 24)
+        sleeve("Iron", axis+u*.526, axis+u*.633, .048, .023)
+        sleeve("Alloy", axis+u*.542, axis+u*.591, .052, .043)
+        cyl("Dark", axis+u*.681, axis+u*.71, .047, 40)
+        cyl("Steel", axis+u*.71, axis+u*.715, .033, 32)
+        screw(axis+u*.715, u, .016)
         block("Black", 2.031, 2.118, y - 0.106, y + 0.106, -0.001, 0.004, 0.002)
         block("Light", 2.056, 2.093, y - 0.092, y + 0.092, 0.004, 0.006, 0.001)
 
@@ -1089,27 +1107,54 @@ def boarding_steps():
         sleeve("Alloy", Y * (0.391*s), Y * (0.518*s), 0.046, 0.025)
         block("Alloy", 0.031, 0.113, s * 0.395, s * 0.51, -0.03, 0.03)
         block("Dark", 0.065, 1.328, s * 0.477, s * 0.514, -0.057, 0.016)
-        # Weather-facing heat shield on the back when stowed.
-        plate("Bone", (0.69, s*0.246, 0), 1.23, 0.463, 0.047, -0.083, -0.068, (X,Y,Z))
-        for x in [0.113, 0.39, 0.99, 1.266]:
-            screw(V((x,s*0.448,-0.083)), -Z, 0.009)
-        block("Orange", 0.77, 0.87, s*0.019, s*0.477, -0.085, -0.083, 0.0007)
-        block("Orange", 0.89, 0.91, s*0.019, s*0.477, -0.085, -0.083, 0.0007)
+    # The underside closes the bay flush with the bearing cheeks. Return
+    # the skin round the spar, keeping the slot clear for the lower board.
+    flat = (X,Y,Z)
+    panel = (.695,0,0)
+    rim("Iron",panel,1.274,1.197,.052,[(-.055,-.009),(-.064,0),(-.076,0)],
+        flat,True,bevel=.002)
+    rim("Bone",panel,1.262,1.188,.049,[(-.076,0),(-.08,-.002),(-.083,-.009)],
+        flat,True,bevel=.001)
+    for s in (-1,1):
+        for x in (.122,.49,1.06,1.268):
+            screw((x,s*.545,-.083),-Z,.009)
+    stencil("KEEP   CLEAR", (1.106,0,-.084), Y, X, .06, "Iron")
+    stencil("B O A R D I N G    R A M P", (1.043,0,-.084), Y, X, .032, "Iron")
+    # High visibility identification stripe continues onto the two fixed
+    # cheeks with the ramp latched. It doubles as a stow alignment witness.
+    for x0,x1 in ((.687,.755),(.779,.794)):
+        block("Orange",x0,x1,-.585,.585,-.0836,-.083,.0002)
+        select("Gear")
+        for s in (-1,1):
+            block("Orange",2.301,2.3016,axis.y+s*.625,axis.y+s*.652,axis.z+x0,axis.z+x1,.0002)
+        select("Boarding ramp")
+
     select("Boarding tongue")
     block("Steel", 0.16, 1.519, -0.472, 0.472, -0.044, -0.014)
-    block("Dark", 1.366, 1.552, -0.52, 0.52, -0.062, -0.013, 0.008)
+    plate("Dark",(1.454,0,0),.196,1.037,.033,-.065,-.013,flat,.005)
+    plate("Iron",(1.434,0,0),.175,1.197,.052,-.076,-.054,flat,.005)
+    plate("Bone",(1.432,0,0),.166,1.185,.049,-.083,-.075,flat,.003)
+    for s in (-1,1):
+        for d in (.222,.543):
+            screw((1.419,s*d,-.083),-Z,.009)
+    # Full-width rubber shoe, relieved at both corners so it cannot dig in.
+    plate("Black",(1.535,0,0),.034,1.02,.016,-.083,-.063,flat,.002)
     for i, name in enumerate(("Boarding ramp", "Boarding tongue")):
         select(name)
         h = -0.012 if i else 0.024
         extent = 0.428 if i else 0.467
         start = 0.187 if i else 0.104
         end = 1.516 if i else 1.29
-        plate("Black", ((start + end) / 2, 0, 0), end-start, extent*2, 0.027, h-0.002, h+0.003, (X,Y,Z))
-        for j in range(16):
-            x = start+0.03+(end-start-0.06)*j/15
-            block("Alloy", x-0.012, x+0.012, -extent+0.026, extent-0.026, h+0.003, h+0.008, 0.002)
-        for s in (-1, 1):
-            block("Orange", start+0.03, end-0.03, s*(extent-0.017), s*(extent-0.003), h+0.003, h+0.006, 0.001)
+        stride = (end - start) / 6
+        for j in range(6):
+            x = start + (j+.5)*stride
+            plate("Dark",(x,0,0),stride-.006,extent*2,.023,h-.002,h+.002,flat,.001)
+            plate("Black",(x-.006,0,0),stride-.031,extent*2-.052,.017,h+.002,h+.006,flat,.001)
+            for rib in (-.044,0,.044):
+                block("Dark",x+rib-.011,x+rib+.001,-extent+.042,extent-.042,h+.006,h+.008,.0008)
+            block("Alloy",x+stride*.5-.018,x+stride*.5-.005,-extent+.026,extent-.026,h+.002,h+.008,.002)
+            for s in (-1,1):
+                block("Orange",x-stride*.5+.019,x+stride*.5-.019,s*(extent-.019),s*(extent-.006),h+.002,h+.006,.001)
 
     # Each pivot has a captured pin, a hollow upright and a sliding riser.
     # The grip is telescopic too, so it follows the moving toe of the ramp.
@@ -2038,14 +2083,16 @@ def check_clearance(path):
         return t*t*(3-2*t)
 
     length = 1.552 + STEP_STROKE
-    home = asin((1.096+STEP_HINGE.z)/hypot(length, .062)) - atan2(.062, length)
-    poses = [(i, home) for i in range(101)]
-    poses += [(i, radians(angle)) for angle in (6, 39) for i in range(10,101,10)]
-    for i, pitch in poses:
+    sole = .083
+    home = asin((1.096+STEP_HINGE.z)/hypot(length, sole)) - atan2(sole, length)
+    poses = [(i, home, STEP_STROKE) for i in range(101)]
+    poses += [(i, radians(angle), stroke) for angle in (-14,6,39)
+              for stroke in (0,.5*STEP_STROKE,STEP_STROKE) for i in range(10,101,10)]
+    for i, pitch, stroke in poses:
         travel = i / 100
         hinge = Quaternion(Y, (pi/2 + pitch)*ease(travel/.84) - pi/2)
-        level = STEP_HINGE.z - length*sin(pitch) - .062*cos(pitch)
-        reach = STEP_STROKE*ease((travel-.27)/.61)*X
+        level = STEP_HINGE.z - (1.552+stroke)*sin(pitch) - sole*cos(pitch)
+        reach = stroke*ease((travel-.27)/.61)*X
         fold = (1-ease((travel-.48)/.27))*pi/2
         rise = .314*ease((travel-.75)/.25)*Z
         trees = {}
@@ -2064,9 +2111,9 @@ def check_clearance(path):
                     offset += turn@rise
             pts = [STEP_HINGE + hinge@(offset + turn@v) for v in vs]
             lowest = min(v.z for v in pts)
-            if lowest < level - .001:
+            if pitch>=0 and lowest < level - .001:
                 raise RuntimeError(f"{name} cuts into the ground at {i}%")
-            if i == 100 and name == "Boarding tongue" and lowest > level + .005:
+            if pitch>=0 and i == 100 and name == "Boarding tongue" and lowest > level + .005:
                 raise RuntimeError("Ramp toe misses the ground")
             current = clear(name, f"{i}% deployment", pts, fs)
             for other, tree in {"closed hatch": closed, **trees}.items():
@@ -2075,7 +2122,7 @@ def check_clearance(path):
                     v = pts[fs[contacts[0][1]][0]]
                     raise RuntimeError(f"{name} fouls {other} at {i}% near {v}")
             trees[name] = current
-    print(f"Boarding ramp, toe and handrails clear in {len(poses)} poses at three ground levels")
+    print(f"Boarding ramp, toe and handrails clear in {len(poses)} poses at four inclines and three lengths")
 
     for name in ("VectorDrive", "Nozzles"):
         vs, fs = geometry(name)

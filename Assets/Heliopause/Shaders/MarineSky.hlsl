@@ -6,7 +6,58 @@ float4 _MarineFog;           // matching streamed terrain extinction and color
 float4 _AirMass;             // aerosol fractions, simulation seconds, local air density
 float4 _SphereOrigin, _SphereEast, _SphereNorth, _CloudLayer, _WindDrift;
 TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
-static const float3 Sun = float3(.774,.53,.346);
+// Direction to the emitter in the shared planet frame. The eye sees a
+// different angular diameter as it moves away from the binary.
+float4 _SunObserver; // unit direction, sine of angular radius
+float4 _SunA, _SunB; // direction and relative irradiance at each centre
+float4 _TransitA, _TransitB; // companion vector in planet radii, solar angular sine
+float4 _LocalSun; // elevation sine, relative irradiance, visible disc fraction, cloud cover
+float4 _GroundLight; // linear colour multiplier, diffuse fraction
+
+float3 SolarDirection(float world)
+{
+    float3 axis = world > .5 ? _SunB.xyz : _SunA.xyz;
+    return dot(axis,axis) > .5 ? axis : float3(.774,.53,.346);
+}
+
+// The moonless side retains a small amount of blue skylight so that
+// industrial lamps, lightning and running lights can define the silhouette.
+float3 SkyIllumination(float elevation)
+{
+    float day = smoothstep(-.18,.13,elevation);
+    return lerp(float3(.016,.023,.041),float3(1,1,1),day);
+}
+
+float3 SolarTint(float elevation, float dust)
+{
+    float mass = 1-smoothstep(-.086,.34,elevation);
+    float3 extinction = lerp(float3(.29,1.53,3.68),float3(.44,2.16,5.08),dust);
+    return exp2(-mass*extinction);
+}
+
+float3 GroundLight()
+{
+    return _SunObserver.w>0 ? _GroundLight.rgb : float3(1,1,1);
+}
+
+// Finite angular source. A foreground companion creates a moving penumbra
+// in the same place in the navigation disc and the orbital ground image.
+float Insolation(float3 normal, float world)
+{
+    float4 body = world>.5 ? _TransitB : _TransitA;
+    float power = world>.5 ? _SunB.w : _SunA.w;
+    if (body.w<=0) return 1;
+    float3 blocker = body.xyz-normal;
+    float3 axis = SolarDirection(world);
+    float range = length(blocker);
+    float eclipse = 0;
+    if (dot(blocker,axis)>0)
+    {
+        float width = max(.0001,range*body.w);
+        eclipse = 1-smoothstep(1-width,1+width,length(cross(blocker,axis)));
+    }
+    return power*(1-eclipse);
+}
 
 float4 WeatherDomain(float world) { return lerp(_WeatherA,_WeatherB,world); }
 float Aerosol(float world) { return lerp(_AirMass.x,_AirMass.y,world); }
@@ -40,9 +91,15 @@ float3 MarineSky(float3 ray, float roughness)
     float cover = smoothstep(.26,.94,.64*storm+.56*veil);
     float3 overcast = rain*(.55+veil) + horizonLight*(.13+.31*horizon)*(1.21-veil);
     sky = lerp(sky,overcast,cover);
-    float cosine = saturate(dot(direction,Sun));
-    float light = pow(cosine,10) * .31 + pow(cosine,lerp(380,24,roughness)) * .69;
-    sky += float3(1,.76,.47) * light * (1-.93*cover) * (.58+.42*veil);
+    float cosine = saturate(dot(direction,_SunObserver.xyz));
+    float elevationSun = _LocalSun.x;
+    float twilight = exp2(-15*abs(elevationSun+.023));
+    float scatter = .16+.84*pow(cosine,4);
+    float3 dusk = lerp(float3(.81,.19,.035),float3(1,.28,.062),dust);
+    sky *= GroundLight();
+    sky += twilight*dusk*horizon*scatter*(.61-.41*cover);
+    float light = .25*pow(cosine,14) + .54*pow(cosine,lerp(710,32,roughness));
+    sky += SolarTint(elevationSun,dust)*light*(1-.91*cover)*_LocalSun.z;
     return sky + _SheetFlash*float3(.24,.33,.51)*(.49+veil);
 }
 #endif

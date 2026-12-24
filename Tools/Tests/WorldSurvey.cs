@@ -19,7 +19,7 @@ namespace Heliopause
     {
         const string Running = "Heliopause.WorldSurvey";
         const double Radius = OceanWorld.Radius;
-        static readonly Vector3 Sun = new Vector3(.774f, .53f, .346f).normalized;
+        static Vector3 Sun => SolarSystem.AtWorld(OceanWorld.World,BinarySystem.Time).PlanetDirection;
         static string Folder => Environment.GetEnvironmentVariable("SURVEY_OUT");
 
         [Serializable]
@@ -31,7 +31,7 @@ namespace Heliopause
         [Serializable]
         sealed class Sample
         {
-            public string id, globe, region, surface;
+            public string id, globe, region, surface, flora;
             public int world;
             public uint seed;
             public double latitude, longitude, eastM, northM;
@@ -112,12 +112,13 @@ namespace Heliopause
         {
             var random = new System.Random(unchecked((int)site.seed));
             float best = float.NegativeInfinity, yaw = 0;
+            Vector3 sunlight = Sun;
             for (int i = 0; i < 131072; i++)
             {
                 double x = Math.Round((random.NextDouble() * .94 - .18) * Radius);
                 double z = Math.Round((random.NextDouble() * 3.7 - 1.3) * Radius);
                 var up = OceanWorld.Point(x / Radius, z / Radius) / (float)Radius + Vector3.up;
-                float sun = Vector3.Dot(up, Sun);
+                float sun = Vector3.Dot(up, sunlight);
                 if (sun < .39f || sun > .73f || OceanWorld.Height(x, z) is < -26 or > -1) continue;
                 // Look along a shoreline. One side of the frame should show
                 // exposed rock rising from the sea, the other an open channel.
@@ -158,9 +159,9 @@ namespace Heliopause
             for (int i = 0; i < ticks; i++) game.weather.Simulate(game, 1e-8f);
         }
 
-        static void Render(Camera camera, string name, Quaternion view, float fov, int width = 1920, int height = 1080)
+        static void Render(Camera camera, string name, Quaternion view, float fov, int width = 1920, int height = 1080, Vector3? eye = null)
         {
-            camera.transform.SetPositionAndRotation(Vector3.up * 6, view);
+            camera.transform.SetPositionAndRotation(eye ?? Vector3.up * 6, view);
             camera.fieldOfView = fov;
             camera.aspect = (float)width / height;
             var rt = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
@@ -242,7 +243,46 @@ namespace Heliopause
                 rain.randomSeed = site.seed | 1u;
                 rain.Simulate(.85f, true, true, false);
             }
+            var field = game.weather.GetComponent<FloraField>();
+            game.eyes.transform.position = Vector3.up * 6;
+            for (int i = 0; i < 40; i++) field.Refresh(false);
+            field.Refresh(true);
+            Physics.SyncTransforms();
             Render(game.eyes, site.surface, Quaternion.Euler(4, yaw, 0), 43);
+            PhotographShore(game, site, yaw);
+        }
+
+        // Walk in from the sea on the generated ground. Prefer a clear
+        // sightline beside a tree, without planting anything for the camera.
+        static void PhotographShore(Expedition game, Sample site, float yaw)
+        {
+            const float deck = 4;
+            Vector3 eye = new(0, 6, 0), target = eye + Quaternion.Euler(8, yaw, 0) * Vector3.forward;
+            float best = float.NegativeInfinity;
+            var trunks = Object.FindObjectsByType<FloraTrunk>();
+            foreach (var trunk in trunks)
+            {
+                Vector3 root = trunk.transform.position;
+                if (root.sqrMagnitude > 50 * 50) continue;
+                for (int i = 0; i < 12; i++)
+                {
+                    var facing = Quaternion.Euler(0, i * 30, 0) * Vector3.forward;
+                    var from = root - facing * 9;
+                    if (!OceanWorld.TryFloor(site.eastM + from.x, site.northM + from.z, out float y) || y < .7f) continue;
+                    from.y = y - deck + 1.48f;
+                    if (Physics.CheckSphere(from, .45f)) continue;
+                    var aim = root + Vector3.up * 2.4f + Vector3.Cross(Vector3.up,facing) * 2.7f;
+                    if (Physics.Linecast(from,aim)) continue;
+                    float score = 2 * trunk.transform.localScale.x - Mathf.Abs(from.y - root.y - 1.9f)
+                        - .055f * from.magnitude - Mathf.Abs(Vector3.Dot(facing, game.weather.daylight.transform.forward) - .5f);
+                    if (score <= best) continue;
+                    best = score;
+                    eye = from;
+                    target = aim;
+                }
+            }
+            Render(game.eyes, site.flora, Quaternion.LookRotation(target - eye), 54, eye: eye);
+
         }
 
         static IEnumerator Survey(Expedition game)
@@ -253,6 +293,8 @@ namespace Heliopause
             // Compare every seed at the same wave phase and weather instant.
             Time.timeScale = 0;
             game.enabled = false;
+            // Only the surface views should submit instanced vegetation.
+            game.weather.GetComponent<FloraField>().enabled = false;
             game.eyes.enabled = false;
             game.GetComponent<Instruments>().enabled = false;
             game.StopTurn(Quaternion.identity);
@@ -272,7 +314,7 @@ namespace Heliopause
                 string id = seed == OceanWorld.DefaultSeed(world) ? (world == 0 ? "vesper" : "ochre") : $"s{catalog.worlds.Count:D2}";
                 var site = new Sample {
                     world = world, seed = OceanWorld.Seed(world), id = id,
-                    globe = id + "-globe.png", region = id + "-region.png", surface = id + "-surface.png",
+                    globe = id + "-globe.png", region = id + "-region.png", surface = id + "-surface.png", flora = id + "-flora.png",
                     landFraction = LandFraction(), atmosphereHeightM = Squall.AtmosphereTop,
                     seaThreshold = geology.x, heightScale = geology.y, terraceMix = geology.z, strataStepM = geology.w
                 };

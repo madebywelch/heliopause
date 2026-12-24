@@ -26,7 +26,7 @@ namespace Heliopause
         public double Altitude => math.length(position)-OceanWorld.Radius;
         public double Speed => math.length(velocity);
         public Vector3 LocalVelocity => Local(velocity);
-        public Vector3 LocalGravity => Local(BinarySystem.Acceleration(World,position,Companion));
+        public Vector3 LocalGravity => Local(BinarySystem.Acceleration(World,position,Companion,Epoch,out _));
 
         public static float GravityAt(double altitude)
         {
@@ -62,8 +62,12 @@ namespace Heliopause
             return new((float)w.x,(float)w.y,(float)w.z);
         }
 
-        // Instantaneous two-body elements are useful for navigation. The third
-        // body's tides perturb them, so use the Jacobi constant to check drift.
+        // In the binary's rotating frame an external force changes the Jacobi
+        // integral by minus twice its specific work. Integrate that separately
+        // from the trajectory to distinguish stellar perturbation from drift.
+        public double StellarWork { get; private set; }
+        double TidalPower(double3 tide) => math.dot(velocity-math.cross(BinarySystem.Spin,position),tide);
+
         public double Jacobi
         {
             get
@@ -120,7 +124,8 @@ namespace Heliopause
             if(!(seconds>0) || !(maxStep>0) || seconds-maxStep==seconds || !double.IsFinite(Epoch+seconds)) return;
             FrameChange=Quaternion.identity;
             var companion=Companion;
-            var acceleration=BinarySystem.Acceleration(World,position,companion);
+            var acceleration=BinarySystem.Acceleration(World,position,companion,Epoch,out var tide);
+            double power=TidalPower(tide);
             while(seconds>0)
             {
                 double dt=Math.Min(maxStep,seconds);
@@ -129,8 +134,11 @@ namespace Heliopause
                 Epoch+=dt;
                 seconds-=dt;
                 companion=Companion;
-                acceleration=BinarySystem.Acceleration(World,position,companion);
+                acceleration=BinarySystem.Acceleration(World,position,companion,Epoch,out tide);
                 velocity+=acceleration*(.5*dt);
+                double previous=power;
+                power=TidalPower(tide);
+                StellarWork+=(previous+power)*(.5*dt);
                 // Switch frames only when the other planet pulls 10% harder.
                 // Subtract its relative position AND velocity at the same epoch.
                 if(BinarySystem.Mu(1-World)*math.lengthsq(position)>1.1*Mu*math.lengthsq(companion-position))
@@ -141,7 +149,7 @@ namespace Heliopause
                     velocity-=math.cross(BinarySystem.Spin,companion);
                     World=1-World;
                     companion=-companion;
-                    acceleration=BinarySystem.Acceleration(World,position,companion);
+                    acceleration=BinarySystem.Acceleration(World,position,companion,Epoch,out _);
                     FrameChange=Quaternion.LookRotation(Local(forward),Local(up))*FrameChange;
                 }
             }

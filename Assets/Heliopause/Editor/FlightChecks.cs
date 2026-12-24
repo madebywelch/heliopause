@@ -35,16 +35,28 @@ namespace Heliopause
                 Check(path.Burn(12,.12),"Finite burn rejected");
                 var (low,high)=path.Apsides();
                 Check(low<path.Altitude && high>path.Altitude,"Burn did not change the orbit");
-                double jacobi=path.Jacobi;
+                // Stellar tides do external work on the binary orbit. Account
+                // for it in the rotating-frame integral at both endpoints.
+                double jacobi=path.Jacobi+2*path.StellarWork;
                 path.Advance(10000);
-                Check(Math.Abs(path.Jacobi-jacobi)<1,"Eccentric orbit violated the Jacobi integral");
+                Check(Math.Abs(path.Jacobi+2*path.StellarWork-jacobi)<1,"Unexpected energy change under stellar tides");
                 var fall=new Orbit(0,0,world);
                 Check(fall.Burn(-1000) && fall.IsBound && !fall.OrbitSafe && fall.Apsides().low<0,
                     "Retrograde burn did not create a surface-crossing trajectory");
                 var escape=new Orbit(0,0,world);
                 Check(escape.Burn(1000) && !escape.IsBound && !escape.OrbitSafe &&
                     double.IsPositiveInfinity(escape.Apsides().high),"Escape burn was inhibited or retained a false apoapsis");
+                var dawn=SolarSystem.Surface(world,0,0,0,0);
+                var dusk=SolarSystem.Surface(world,0,0,0,.5*SolarSystem.Period);
+                Check(dawn.Direction.y*dusk.Direction.y<0 && Mathf.Min(dawn.Visibility,dusk.Visibility)<.001f &&
+                    Mathf.Max(dawn.Visibility,dusk.Visibility)>.99f,"Surface daylight did not follow the solar orbit");
             }
+            var star=SolarSystem.Centre(0);
+            var distance=new Unity.Mathematics.double3(.1*SolarSystem.Distance,0,0);
+            var near=SolarSystem.At(star+distance,0);
+            var far=SolarSystem.At(star+2*distance,0);
+            Check(far.Flux>0 && Mathf.Abs(near.Flux/far.Flux-4)<.001f && !near.Fatal &&
+                SolarSystem.At(star,0).Fatal,"Solar exposure violates inverse square falloff or photosphere boundary");
 
             var a=new Squall();
             var b=new Squall();
@@ -64,6 +76,16 @@ namespace Heliopause
 
             var e=Object.FindAnyObjectByType<Expedition>();
             Check(e && e.systems && e.avionics && e.joinery && e.weather && e.damage,"Missing vessel systems");
+            var audio=e.sounds;
+            Check(audio && audio.enabled,"Missing cabin audio routing");
+            var cues=new[]{audio.chair,audio.bunk,audio.panelOn,audio.panelOff,audio.ignition,audio.lift,
+                audio.hatchOpen,audio.hatchClose,audio.shower,audio.warpStart,audio.warpEnd,audio.warpLoop};
+            var clips=new System.Collections.Generic.HashSet<AudioClip>();
+            foreach(var clip in cues)
+                Check(clip && clip.length>0 && clips.Add(clip),"Missing, empty or duplicate cabin or flight cue");
+            Check(audio.score!=null && audio.score.Length>=2,"Missing flight music");
+            foreach(var clip in audio.score)
+                Check(clip && clip.length>0 && clips.Add(clip),"Missing, empty or repeated flight track");
             Check((Physics.DefaultRaycastLayers & (1 << e.gameObject.layer))==0,"Player blocks interaction rays");
             Check(!GameObject.Find("Thermostat") && !e.joinery.GetComponentInChildren<TextMesh>(),"Legacy wall controls or text present");
             Check(new SerializedObject(e.joinery).FindProperty("leaves").arraySize==49,"Missing movable cabin panels");
@@ -129,6 +151,7 @@ namespace Heliopause
                         4=>e.InOrbit && e.Path.OrbitSafe,
                         7=>e.EngineOn && e.Throttle>0,
                         8=>e.EngineOn && e.Throttle<1,
+                        9=>!e.GearBlocked,
                         _=>true
                     };
                     Check(enabled ? action!=null && seen.Add(action) : action==null,"Invalid key on rail "+i+", position "+j);
