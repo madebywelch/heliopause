@@ -64,7 +64,18 @@ namespace Heliopause
                     m.EnableKeyword("_EMISSION");
                     m.SetColor("_EmissionColor",tint.linear*glow);
                 }
-                if (texture == null) return;
+                if (texture == null)
+                {
+                    // Drop stale grain when a textured panel is repainted as enamel.
+                    if(m.GetTexture("_BaseMap") || m.GetTexture("_BumpMap") || m.IsKeywordEnabled("_NORMALMAP"))
+                    {
+                        m.SetTexture("_BaseMap",null);
+                        m.SetTexture("_BumpMap",null);
+                        m.DisableKeyword("_NORMALMAP");
+                        m.mainTextureScale=Vector2.one;
+                    }
+                    return;
+                }
                 m.SetTexture("_BaseMap",Asset<Texture2D>("Art/"+texture+"_diff.jpg"));
                 m.EnableKeyword("_NORMALMAP");
                 m.SetTexture("_BumpMap",Asset<Texture2D>("Art/"+texture+"_nor_gl.jpg"));
@@ -73,18 +84,20 @@ namespace Heliopause
                 m.mainTextureScale=Vector2.one*(suitFabric?4.5f:texture=="rough_linen"?2:.72f);
             }
             const string metal = "galvanized_sheet_metal";
-            Coat("HullIvory","FFFCED",.14f,.50f,0,metal);
-            Coat("HullBone","DCD9C8",.12f,.47f,0,metal);
-            Coat("HullOrange","F97838",.11f,.46f,0,metal);
-            Coat("HullDark","444851",.29f,.43f,0,metal);
-            Coat("HullAlloy","969AA0",.48f,.53f,0,metal);
-            Coat("HullIron","616973",.43f,.41f,0,metal);
-            Coat("HullBlack","16191D",.22f);
-            Coat("HullSteel","A6A9AA",.56f,.64f);
+            // Only exposed metal conducts at the surface. Enamel, fabric
+            // and powder coat have dielectric highlights even over steel.
+            Coat("HullIvory","F6F5EF",0,.57f);
+            Coat("HullBone","E7E6E0",0,.53f);
+            Coat("HullOrange","E9773B",0,.48f);
+            Coat("HullDark","393F47",0,.47f);
+            Coat("HullAlloy","969AA0",1,.53f,0,metal);
+            Coat("HullIron","616973",1,.41f,0,metal);
+            Coat("HullBlack","16191D",0);
+            Coat("HullSteel","A6A9AA",1,.64f);
             Coat("HullTrim","DFD9C8");
             Coat("HullLight","FFBE72",0,.4f,4);
-            Coat("Bone","D7CCB8"); Coat("Trim","8E8575",.14f);
-            Coat("DarkSteel","4A4742",.45f); Coat("Steel","A5A6A7",.61f,.66f);
+            Coat("Bone","D7CCB8"); Coat("Trim","8E8575",0);
+            Coat("DarkSteel","4A4742",1); Coat("Steel","A5A6A7",1,.66f);
             Coat("Black","191C20"); Coat("Rubber","28292B",0,.19f);
             Coat("Navy","667B94",0,.12f,0,"rough_linen");
             Coat("SuitShell","D6D1BC",0,.25f,0,"rough_linen");
@@ -92,7 +105,7 @@ namespace Heliopause
             Coat("Wool","FF9645",0,.12f,0,"rough_linen");
             Coat("Wood","FFF2D4",0,.47f,0,"plywood");
             Coat("Leather","795035"); Coat("Coffee","33190C",0,.82f);
-            Coat("Orange","D6541F"); Coat("Ivory","E7DAC1",.08f,.54f);
+            Coat("Orange","D6541F"); Coat("Ivory","E7DAC1",0,.54f);
             Coat("Lamp","FFC47A",0,.4f,4); Coat("Phosphor","A5F5AE",0,.4f,1.2f);
             Coat("Status","FFB550",0,.4f,1.6f);
             Surface("HullGlass","Heliopause/Pressure glass");
@@ -134,7 +147,20 @@ namespace Heliopause
             // Match the rubber walking surfaces on the deck and its raised centre strip.
             Block("Pressure deck",new(0,-.194f,-.3f),new(3.53f,.412f,8.6f));
             Block("Aisle tread",new(0,.018f,-.30f),new(1.006f,.012f,8.394f));
-            Block("Stern",new(0,.68f,-5.835f),new(3.9f,3.15f,3.33f));
+            // Central access through the old locker wall. The drive bay is
+            // inside the pressure vessel and shares the tread height.
+            Block("Engineering deck",new(0,-.1845f,-5.29f),new(1.90f,.424f,1.38f));
+            Block("Engineering overhead",new(0,2.18f,-5.29f),new(1.90f,.36f,1.38f));
+            Block("Engineering lintel",new(0,2.19f,-4.40f),new(.93f,.32f,.40f));
+            foreach(float side in new[]{-1f,1f})
+            {
+                Block("Aft partition",new(side*1.2075f,.68f,-4.40f),new(1.485f,3.15f,.40f));
+                Block("Service grate",new(side*.744f,.0305f,-5.29f),new(.382f,.006f,1.37f));
+                Block("Machinery",new(side*1.45f,.68f,-5.29f),new(1,3.15f,1.38f));
+            }
+            Block("Stern",new(0,.68f,-6.74f),new(3.9f,3.15f,1.52f));
+            Block("Drive cabinet",new(0,1,-5.90f),new(1.22f,2,.16f));
+            Block("Drive isolator",Engineering.Pivot,new(.176f,.066f,.12f)).center=new(0,0,.11f);
             Block("Bow",new(0,.68f,4.775f),new(3.75f,3.15f,2.65f));
             Block("Console",new(0,.55f,3.225f),new(3.75f,1.1f,.45f));
             Block("Radome",new(0,.68f,6.52f),new(2.74f,2.57f,.85f));
@@ -148,7 +174,10 @@ namespace Heliopause
             Block("Cabin overhead",new(0,2.38f,-.35f),new(3.53f,.24f,8.4f));
             Block("Hatch lintel",new(1.84f,2.18f,-3.32f),new(.72f,.30f,1.14f));
             foreach (float side in new[]{-1f,1f})
-                Block("Instruments",new(1.26f*side,.55f,2.49f),new(.86f,1.1f,1.46f));
+            {
+                Block("Instruments",new(1.465f*side,.55f,2.23f),new(.29f,1.1f,1.06f));
+                Block("Console return",new(1.21f*side,.55f,2.90f),new(.82f,1.1f,.20f));
+            }
             foreach(var b in HullSweep.Fairings) Block("Hull fairing",b.center,b.size);
             foreach(var foot in LandingGear.Feet) Block("Landing leg",foot+Vector3.up*.34f,new(.51f,.69f,.51f));
             Block("Washroom deck",new(-1.116f,.047f,-3.368f),new(.919f,.094f,2.12f));
@@ -157,13 +186,13 @@ namespace Heliopause
             Block("Shower wall",new(-1.13f,1.10f,-2.284f),new(1.04f,2.2f,.082f));
             Block("Toilet",new(-1.28f,.27f,-3.907f),new(.50f,.54f,.47f));
             Block("Riser",new(-1.555f,1.04f,-2.71f),new(.14f,2,.33f));
-            Block("Galley",new(-1.25f,.46f,-.28f),new(.86f,.93f,3.84f));
-            Block("Berth",new(1.17f,.32f,.54f),new(.96f,.64f,2.17f));
-            Block("Berth pillow",new(1.159f,.690f,1.33f),new(.66f,.140f,.435f));
-            Block("Berth overhead",new(1.405f,2.06f,1.048f),new(.425f,.385f,1.20f));
-            Block("Reading shade",new(1.311f,1.668f,.84f),new(.24f,.17f,.24f));
-            Block("Chart desk",new(1.20f,.39f,-1.24f),new(.84f,.78f,1.23f));
-            Block("Folding seat",new(.67f,.24f,-1.21f),new(.4f,.48f,.48f));
+            Block("Galley",new(-1.25f,.46f,-.586f),new(.86f,.93f,3.228f));
+            Block("Berth",new(1.17f,.32f,-.082f),new(.96f,.64f,2.17f));
+            Block("Berth pillow",new(1.159f,.690f,.708f),new(.66f,.140f,.435f));
+            Block("Berth overhead",new(1.405f,2.06f,.426f),new(.425f,.385f,1.20f));
+            Block("Reading shade",new(1.311f,1.668f,.218f),new(.24f,.17f,.24f));
+            Block("Chart desk",new(1.20f,.39f,-1.71f),new(.84f,.78f,.87f));
+            Block("Folding seat",new(.67f,.24f,-1.70f),new(.4f,.48f,.48f));
             Block("Helm",new(0,.73f,2.22f),new(.78f,1.46f,.83f));
         }
 
@@ -199,9 +228,10 @@ namespace Heliopause
             var lights = At("Cabin lighting",ship);
             foreach (float z in new[]{-3.3f,-1.2f,.86f,2.94f})
                 Lamp(lights,"Overhead",new(0,2.13f,z),3.3f,z< -3 ? 2.45f : 1.12f,"FFCD9F");
-            foreach (float z in new[]{-1.54f,.25f,1.10f})
+            foreach (float z in new[]{-1.54f,.25f,.74f})
                 Lamp(lights,"Work light",new(-1.28f,1.56f,z),1.27f,.56f,"FFB052");
             Lamp(lights,"Wet room",new(-1.08f,2.13f,-3.34f),2.34f,.62f,"FFD299");
+            Lamp(lights,"Overhead",new(0,1.91f,-5.29f),1.84f,1.18f,"FFE2B2");
             w.cabin=lights.GetComponentsInChildren<Light>();
             foreach (var light in w.cabin)
             {
@@ -215,21 +245,28 @@ namespace Heliopause
                 light.shadowNormalBias=.16f;
                 light.intensity*=1.85f;
             }
-            w.readingLight=Lamp(ship,"Reading lamp",new(1.311f,1.508f,.84f),1.56f,.86f,"FF9739");
+            w.readingLight=Lamp(ship,"Reading lamp",new(1.311f,1.508f,.218f),1.56f,.86f,"FF9739");
             var porch=Lamp(ship,"Porch",new(2.39f,2.09f,-3.32f),6.6f,12f,"FFB158");
             porch.type=LightType.Spot;
             porch.transform.rotation=Quaternion.Euler(76,90,0);
             porch.spotAngle=125;
             porch.innerSpotAngle=73;
             porch.shadows=LightShadows.Soft;
-            Lamp(ship,"Chart light",new(1.30f,2.00f,-1.18f),1.83f,.54f,"FFD095");
+            Lamp(ship,"Chart light",new(1.30f,2.00f,-1.70f),1.83f,.54f,"FFD095");
+            // The forward lamps overlap beyond the bow. The two ventral
+            // floods cover the gear footprint and approach from the sides.
+            void Spot(string name,Vector3 lens,Vector3 aim,float reach,float power,float cone)
+            {
+                var beam=Lamp(ship,name,lens,reach,power,"FFF2D9");
+                beam.type=LightType.Spot;
+                beam.spotAngle=cone;
+                beam.innerSpotAngle=cone*.48f;
+                beam.transform.rotation=Quaternion.LookRotation(aim);
+            }
             foreach (int side in new[]{-1,1})
             {
-                var beam=Lamp(ship,"Landing light",new(1.18f*side,.70f,6.64f),11,12,"FFF1D5");
-                beam.type=LightType.Spot;
-                beam.spotAngle=69;
-                beam.innerSpotAngle=26;
-                beam.transform.rotation=Quaternion.Euler(22,side*26,0);
+                Spot("Landing light",new(1.238f*side,.714f,6.567f),new(.23f*side,-.21f,1),76,285,72);
+                Spot("Ground flood",new(2.80f*side,-.259f,-5.19f),new(.407f*side,-.914f,0),39,32,118);
             }
             Lamp(ship,"Instrument glow",new(0,1.38f,3.09f),1.5f,.36f,"8BCDDD");
             foreach (float z in new[]{-1.75f,.5f,2.18f})
@@ -259,13 +296,18 @@ namespace Heliopause
             Effect<Tonemapping>().mode.Override(TonemappingMode.ACES);
             var grade=Effect<ColorAdjustments>();
             grade.postExposure.Override(.13f);
-            grade.contrast.Override(5);
-            grade.saturation.Override(-6);
+            grade.contrast.Override(4);
+            grade.saturation.Override(-4);
             var bloom=Effect<Bloom>();
-            bloom.threshold.Override(.88f);
-            bloom.intensity.Override(.28f);
-            bloom.scatter.Override(.64f);
-            Effect<Vignette>().intensity.Override(.24f);
+            bloom.threshold.Override(.96f);
+            bloom.intensity.Override(.23f);
+            bloom.scatter.Override(.58f);
+            Effect<Vignette>().intensity.Override(.19f);
+            var blur=Effect<MotionBlur>();
+            blur.mode.Override(MotionBlurMode.CameraOnly);
+            blur.quality.Override(MotionBlurQuality.Low);
+            blur.clamp.Override(.012f);
+            blur.intensity.Override(.14f);
             var volume=At("Exposure",null).gameObject.AddComponent<Volume>();
             volume.isGlobal=true;
             volume.sharedProfile=profile;
@@ -394,6 +436,9 @@ namespace Heliopause
             flora.leaves.enableInstancing=true;
             e.damage=ship.gameObject.AddComponent<HullDamage>();
             e.damage.skin=hull.gameObject.AddComponent<DentableHull>();
+            var passage=ship.gameObject.AddComponent<WarpField>();
+            passage.game=e;
+            passage.shader=Asset<Shader>("Shaders/WarpField.shader");
             var heat=ship.gameObject.AddComponent<EntryHeat>();
             heat.game=e;
             heat.plasma=Asset<Shader>("Shaders/EntrySheath.shader");
@@ -425,6 +470,7 @@ namespace Heliopause
             sounds.bunk=Clip("Bunk");
             sounds.panelOn=Clip("Panel") ?? Clip("Relay");
             sounds.panelOff=Clip("Release");
+            sounds.relayOn=Clip("Relay");
             sounds.ignition=Clip("Ignition");
             sounds.lift=Clip("Lift");
             sounds.shower=Clip("Shower");
@@ -456,6 +502,7 @@ namespace Heliopause
             Collision(e);
             e.steps=hull.gameObject.AddComponent<BoardingSteps>();
             e.steps.Initialize(e);
+            CabinProbes.Restore(e);
             EditorSceneManager.SaveScene(scene,ScenePath);
             AssetDatabase.SaveAssets();
             if (SceneView.lastActiveSceneView)

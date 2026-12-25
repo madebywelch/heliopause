@@ -1,0 +1,5 @@
+Walk around the helm to the bow windows. Inspect the cabin edges, galley and pressure doors.
+In engineering, try reactor overdrive. Watch your battery, heat and automatic cooldown.
+Press M for the 3D map. Locate Kestrel, set a waypoint, then use Align + warp above the atmosphere.
+Press F4 under the FPS counter for local weather. Try a tornado on Ochre. Choose Live to reset.
+Check cockpit terrain warnings, animal sounds from altitude and how hard ground impacts slow the ship.

@@ -1,0 +1,78 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Heliopause
+{
+    // A through-hole has two mouths. The outer one follows the contact on
+    // the crushed skin. Inside, gas crosses the liner at the same station.
+    sealed class PressureVent
+    {
+        readonly HullDamage damage;
+        readonly Mesh volume;
+        readonly Material mist;
+        readonly RenderParams draw;
+        static readonly int Vent = Shader.PropertyToID("_Vent");
+
+        public PressureVent(HullDamage hull)
+        {
+            damage = hull;
+            var shader = Resources.Load<Shader>("PressureVent");
+            if (!shader)
+            {
+                Debug.LogError("Missing pressure vent shader", hull);
+                return;
+            }
+            mist = new Material(shader);
+            volume = CoreUtils.CreateCubeMesh(new Vector3(-1,-1,-.24f),Vector3.one);
+            draw = new RenderParams(mist) { matProps = new MaterialPropertyBlock(),
+                shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, lightProbeUsage = LightProbeUsage.Off };
+        }
+
+        public void Draw()
+        {
+            if (!mist || !damage || damage.Debris || damage.LeakCount == 0) return;
+            float flow = Mathf.Sign(damage.PressureDelta);
+            float gain = Mathf.Sqrt(damage.LeakGain);
+            for (int i=0; i<damage.LeakCount; i++)
+            {
+                var leak = damage.Leaks[i];
+                bool glass = leak.Pane != HullDamage.Pane.None;
+                if (glass && gain < .001f) continue;
+                float strength = gain * Mathf.Clamp01(leak.Rate/18);
+                Mouth(leak.Point,-leak.Normal,1.17f,strength,flow,leak.Hatch);
+                var inside = glass ? leak.Point : Liner(leak.Point,leak.Hatch);
+                var axis = glass ? leak.Normal : (inside-leak.Point).normalized;
+                if (axis.sqrMagnitude < .001f) axis = leak.Normal;
+                Mouth(inside,axis,.86f,strength,-flow,!glass);
+            }
+        }
+
+        // Dimensions match the pressure deck, engineering bay and console
+        // surfaces in Shipyard.Collision. Never project onto the windscreen.
+        static Vector3 Liner(Vector3 point,bool hatch)
+        {
+            if(Kestrel.Active) return KestrelLiner.Inside(point,hatch);
+            if (hatch) return new Vector3(1.76f,point.y,point.z);
+            bool bay = point.z < -4.5f;
+            float width = bay ? .95f : 1.62f;
+            float y = Mathf.Clamp(point.y,bay ? .028f : .012f,bay ? 2 : 2.26f);
+            float z = Mathf.Clamp(point.z,bay ? -5.82f : -4.2f,bay ? -4.6f : 3.45f);
+            if (point.z > 3.45f && point.y < 1.1f) z = 3;
+            return new Vector3(Mathf.Clamp(point.x,-width,width),y,z);
+        }
+
+        void Mouth(Vector3 point,Vector3 axis,float length,float strength,float flow,bool frost)
+        {
+            var up = Mathf.Abs(axis.y) > .93f ? Vector3.forward : Vector3.up;
+            var pose = Matrix4x4.TRS(point,Quaternion.LookRotation(axis,up),new Vector3(.23f,.23f,length));
+            draw.matProps.SetVector(Vent,new Vector4(strength,flow,frost ? 1 : 0,0));
+            Graphics.RenderMesh(draw,volume,0,pose);
+        }
+
+        public void Dispose()
+        {
+            if (volume) Object.Destroy(volume);
+            if (mist) Object.Destroy(mist);
+        }
+    }
+}

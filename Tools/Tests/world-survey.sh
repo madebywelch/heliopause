@@ -1,7 +1,7 @@
 #!/bin/bash
 # Render a local comparison gallery without opening the working project.
-# Usage: Tools/Tests/world-survey.sh <empty-directory> [0:seed 1:seed ...]
-# Omit the list to survey both playable worlds and ten additional profiles.
+# Usage: Tools/Tests/world-survey.sh <empty-directory> [0:seed 1:seed 2:seed 3:seed ...]
+# Omit the list to survey all playable worlds and ten additional profiles.
 set -euo pipefail
 
 fail() { echo "$*" >&2; exit 2; }
@@ -10,15 +10,17 @@ out=$1
 shift
 seen=" "
 for pair in "$@"; do
-    [[ "$pair" =~ ^[01]:[0-9]{1,10}$ ]] && (( 10#${pair#*:} <= 4294967295 )) ||
-        fail "Expected 0:seed or 1:seed with decimal seed 0 to 4294967295, got '$pair'."
+    if [[ ! "$pair" =~ ^[0-3]:[0-9]{1,10}$ ]] || (( 10#${pair#*:} > 4294967295 )); then
+        fail "Expected world:seed with world 0 to 3 and decimal seed 0 to 4294967295, got '$pair'."
+    fi
     key="${pair%%:*}:$((10#${pair#*:}))"
     [[ "$seen" != *" $key "* ]] || fail "Duplicate world and seed $key."
     seen+="$key "
 done
 export SURVEY_SEEDS="$*"
 mkdir -p "$out"
-export SURVEY_OUT="$(cd "$out" && pwd -P)"
+SURVEY_OUT="$(cd "$out" && pwd -P)"
+export SURVEY_OUT
 [[ -z "$(ls -A "$SURVEY_OUT")" ]] || fail "Choose an empty output directory to avoid mixing surveys."
 cd "$(dirname "$0")/../.."
 export SURVEY_TEMPLATE="$PWD/Tools/Tests/WorldSurvey.html"
@@ -62,7 +64,7 @@ status=0
 wait "$pid" || status=$?
 pid=
 grep -E '^(SURVEY |PASS |FAIL |.*error CS[0-9]+:|Shader error)' "$log" || true
-if (( status != 0 )) || ! grep -q '^PASS world survey$' "$log" || [[ ! -s "$SURVEY_OUT/index.html" ]]; then
+if (( status != 0 )) || ! grep -q '^PASS world survey$' "$log" || [[ ! -s "$SURVEY_OUT/index.html" || ! -s "$SURVEY_OUT/survey.json" ]]; then
     echo "Survey failed (Unity exit $status). See $log" >&2
     tail -n 20 "$log" >&2 || true
     exit 1

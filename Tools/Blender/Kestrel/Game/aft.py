@@ -1,0 +1,345 @@
+"""Prepare movable modules in the imported Kestrel, leaving the design file intact."""
+from collections import defaultdict
+from math import sin,cos,pi
+import bpy
+from mathutils import Vector
+
+D=2.25
+MOVING="Kestrel moving "
+STATIC="Kestrel joinery"
+parts={}
+
+
+def obj(prefix):
+    return next(o for o in bpy.data.objects if o.name.startswith(prefix))
+
+
+class Piece:
+    def __init__(self,name,collection):
+        self.name=name
+        self.collection=collection
+        self.v=[]
+        self.f=[]
+        self.m=[]
+        self.slots=[]
+        self.smooth=[]
+
+    def face(self,indices,mat,smooth):
+        self.f.append(indices)
+        if mat not in self.slots:self.slots.append(mat)
+        self.m.append(self.slots.index(mat))
+        self.smooth.append(smooth)
+
+    def finish(self,target=None):
+        m=bpy.data.meshes.new(self.name)
+        m.from_pydata(self.v,[],self.f)
+        for mat in self.slots:m.materials.append(mat)
+        m.polygons.foreach_set("material_index",self.m)
+        m.polygons.foreach_set("use_smooth",self.smooth)
+        m.update()
+        if target is None:
+            target=bpy.data.objects.new(self.name,m)
+            target.location.z=D
+            self.collection.objects.link(target)
+        else:target.data=m
+        return target
+
+
+def group(label):
+    key=MOVING+label if label else STATIC
+    if key not in parts:parts[key]=Piece(key,obj("Engine room   /").users_collection[0])
+    return parts[key]
+
+
+def split(name,classify):
+    """Each manufactured item is a disconnected surface in a single design mesh."""
+    original=obj(name)
+    mesh=original.data
+    p=[v.co.copy() for v in mesh.vertices]
+    roots=list(range(len(p)))
+
+    def root(i):
+        while roots[i]!=i:
+            roots[i]=roots[roots[i]]
+            i=roots[i]
+        return i
+
+    for edge in mesh.edges:
+        i,j=edge.vertices
+        roots[root(i)]=root(j)
+    islands=defaultdict(list)
+    for i in range(len(p)):islands[root(i)].append(i)
+    keep=Piece(name,original.users_collection[0])
+    labels={}
+    for key,indices in islands.items():
+        coords=list(zip(*(p[i] for i in indices)))
+        lo=Vector([min(c) for c in coords])
+        hi=Vector([max(c) for c in coords])
+        labels[key]=classify(*(lo+hi)*.5,*(hi-lo))
+    offsets={}
+    for i,co in enumerate(p):
+        label=labels[root(i)]
+        if label is False:continue
+        target=keep if label is None else group(label)
+        offsets[i]=len(target.v)
+        target.v.append(co)
+    for f in mesh.polygons:
+        label=labels[root(f.vertices[0])]
+        if label is False:continue
+        target=keep if label is None else group(label)
+        target.face(tuple(offsets[i] for i in f.vertices),mesh.materials[f.material_index],f.use_smooth)
+    keep.finish(original)
+
+
+def slab(name,center,size,mat,axis=2,r=.019,n=4):
+    """Dimensioned radiused plate with a narrow rolled lip."""
+    p=group(name)
+    a,b=(axis+1)%3,(axis+2)%3
+    w,h,t=size[a]*.5,size[b]*.5,size[axis]*.5
+    r=min(w*.99,h*.99,r)
+    v=min(t*.46,.0024,r*.39)
+    count=(n+1)*4
+    first=len(p.v)
+    for k,(hgt,inset) in enumerate(((-t,v),(-t+v,0),(t-v,0),(t,v))):
+        for corner,(u,s) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+            for j in range(n+1):
+                th=(corner+j/n)*pi/2
+                q=list(center)
+                q[a]+=u*(w-r)+(r-inset)*cos(th)
+                q[b]+=s*(h-r)+(r-inset)*sin(th)
+                q[axis]+=hgt
+                p.v.append(q)
+        if k==0:continue
+        for i in range(count):
+            m=first+(k-1)*count+i
+            j=first+(k-1)*count+(i+1)%count
+            p.face((m,j,j+count,m+count),mat,True)
+    p.face(tuple(reversed(range(first,first+count))),mat,False)
+    p.face(tuple(range(first+3*count,first+4*count)),mat,False)
+
+
+def mechanisms():
+    def mixer(x,y,z,w,d,h):
+        if 3.38<y<3.466 and 1.091<z<1.15 and .08<abs(x-2.296)<.18:
+            return 'Flow' if x<2.296 else 'Heat'
+
+    def toilet(x,y,z,w,d,h):
+        if abs(y-3.33)<.003 and .421<z<.435:return False
+        if x<4.8 and z>.447 and y<3.3:return 'Lid'
+        if y>3.448 and .92<z<.98 and w<.15:return 'Flush'
+
+    def vanity(x,y,z,w,d,h):
+        if y<3.04 and w<.76 and .295<z<.725:return 'Vanity'+str(int(z>.54))
+        if .51<z<.52 and w>.9:return False
+        if 1.088<z<1.116 and 3.42<y<3.50 and abs(x-3.552)>.14:
+            return 'WashTap' if x<3.552 else 'WashTemp'
+
+    def entry(x,y,z,w,d,h):
+        if .22<z<.236 and d>.92:return False
+        slot=round((x-1.711)/.455)
+        if slot<0 or slot>2 or w>.45:return
+        if 1<z<1.95 and -2.89<y<-2.728:return 'Locker'+str(slot)
+        if .06<z<.409 and -2.64<y<-2.58:return 'Boot'+str(slot)
+        if z>1 and d>.62:return False
+
+    def galley(x,y,z,w,d,h):
+        if z<.80 and d>.644 and w>1:return False
+        if .848<z<.85 and w>.53:return False
+        if z<.86 and 2.52<y<2.59 and w<.70 and d<.048:
+            i=round((x+5.039)/.687)
+            if 0<=i<8:
+                if 3<=i<=6:return 'Pan'+str(i)+str(0 if z<.45 else 1 if z<.674 else 2)
+                return 'Galley'+str(i)
+        if -4.09<x<-4 and 1<z<1.08 and y>3:return 'Tap'
+        if .93<z<.96 and 2.61<y<2.66 and w<.075:
+            return 'Forward' if x<-1.77 else 'Aft'
+
+    def pantry(x,y,z,w,d,h):
+        # Remove solid proxies behind all faces. New carcasses have usable shelves.
+        if y< -1.25 and .5<x<1.01:
+            if w>.4 and d>.6:return False
+            if 1.50<z<1.52 and d>2:return False
+            if x<.74 and w<.07:
+                i=round((y+3.054)/.701)
+                if 0<=i<=2:return ('Side' if z<1 else 'Upper')+str(i)
+        if y>1 and x>0:
+            if w>.9 and h>2:return False
+            if x<.37 and y<3.2 and h<2:return False
+        if -1.88<x<.04 and 2.76<y<2.849 and z>1.51:
+            return 'Tall'+str(round((x+1.507)/.697))
+        if -.83<x<-.80 and 3.034<y<3.05 and w>2:return False
+
+    split("Washroom   /   rain rose",mixer)
+    split("Washroom   /   vacuum head",toilet)
+    split("Washroom   /   floating vanity",vanity)
+    split("Main access   /   perimeter",entry)
+    split("Galley | Lower",galley)
+    split("Salon | Aft arch",pantry)
+    split("Engine room   /",lambda x,y,z,w,d,h:False if x>5.53 and h>1.15 else None)
+    split("Washroom   /   watertight",lambda x,y,z,w,d,h:False if abs(abs(x-3.31)-.64)<.055 and w<.051 else None)
+    split("Aft pressure casing",lambda x,y,z,w,d,h:False if x<9.299 and abs(y)<.24 else None)
+
+
+def cabinetry(steel,liner,trim,shadow):
+    # All arrays below are in a local frame: centre, face width, face height,
+    # worktop depth, first and last module centres, and direction into the locker.
+    def carcass(x,y,base,top,step,count,depth,along=1,sign=1):
+        def plate(u,v,z,w,d,h,mat):
+            pos=[x,y,z];size=[0,0,h]
+            pos[along]+=v*sign
+            pos[1-along]+=u
+            size[along]=d;size[1-along]=w
+            slab(None,pos,size,mat,along,.006,2)
+        centre=step*(count-1)*.5
+        span=step*count
+        plate(centre,depth,(base+top)/2,span,.018,top-base,shadow)
+        for z in (base,top):
+            if count==8 and z==top:
+                plate(.329,depth*.5,z,1.21,depth,.014,liner)
+                plate(3.281,depth*.5,z,3.71,depth,.014,liner)
+            else:plate(centre,depth*.5,z,span,depth,.014,liner)
+        for i in range(count+1):
+            end=.718 if i==2 and count==8 else top
+            plate((i-.5)*step,depth*.5,(base+end)/2,.017,depth,end-base,liner)
+        for i in range(count):
+            if count==8 and 3<=i<=6 or step==.749 or step in (.701,.455) and top<1:continue
+            # Housings carry the load back to the carcase, with the bearing
+            # itself just outside the rolled edge of each door.
+            side=-1
+            u=(i+side*.5)*step
+            reach={.455:.067,.687:.051,.697:.04,.701:.058,.589:.053}.get(step)
+            if reach is None:continue
+            for z in (base+(top-base)*.17,top-(top-base)*.17):
+                plate(u,-reach*.5,z,.006,reach+.01,.064,steel)
+                pin=[x,y,z]
+                pin[1-along]+=u
+                pin[along]-=reach*sign
+                slab(None,pin,(.008,.008,.072),trim,2,.004,4)
+
+    def drawer(key,x,y,z,w,h,direction=1):
+        depth=.394 if direction==1 else .471
+        def board(u,v,t,a,b,c,material):
+            pos=[x,y,z+t];size=[0,0,c]
+            pos[direction]+=v
+            pos[1-direction]+=u
+            size[direction]=b;size[1-direction]=a
+            slab(key,pos,size,material,2,.006,2)
+        # Inboard box narrower than the reveal to clear both runners.
+        board(0,depth/2,0,w,depth,.011,liner)
+        for s in (-1,1):
+            board(s*(w/2-.007),depth/2,h/2,.013,depth,h,steel)
+            board(s*(w/2+.002),depth*.52,h*.37,.006,depth*.91,.014,trim)
+        board(0,depth-.006,h/2,w-.028,.012,h,liner)
+
+    carcass(-5.039,2.592,.168,.854,.687,8,.602)
+    carcass(3.552,3.022,.268,.758,.749,1,.49)
+    carcass(1.711,-2.885,.559,2.057,.455,3,.677,1,-1)
+    carcass(1.711,-2.638,.05,.423,.455,3,.91,1,-1)
+    carcass(.578,-3.054,.039,.893,.701,3,.655,0)
+    carcass(.713,-3.054,1.090,1.490,.701,3,.509,0)
+    carcass(.362,1.5895,.037,1.934,.589,2,.848,0)
+    carcass(-1.507,2.847,1.53,1.876,.697,3,.348)
+    for i in range(3,7):
+        for j,(z,h) in enumerate(((.221,.192),(.505,.133),(.701,.099))):
+            drawer('Pan'+str(i)+str(j),-5.039+.687*i,2.588,z,.606,h)
+    for i in range(2):drawer('Vanity'+str(i),3.552,3.019,.34+.22*i,.698,.137)
+    for i in range(3):
+        drawer('Side'+str(i),.575,-3.054+.701*i,.16,.601,.491,0)
+        x=1.711+.455*i
+        key='Boot'+str(i)
+        slab(key,(x,-2.92,.111),(.373,.571,.014),liner)
+        for s in (-1,1):slab(key,(x+s*.182,-2.92,.193),(.01,.571,.151),steel)
+        slab(key,(x,-3.196,.193),(.37,.017,.151),liner)
+    # The rear corner of the full-height store is behind the galley return.
+    # Close it with a solid end panel. Both doors now open into the clear aisle.
+    slab(None,(.363,2.934,.813),(.032,.9,1.578),liner,0,.04)
+    for i in range(2):
+        label='Cold'+str(i)
+        y=1.5895+.589*i
+        for z in (.491,.919,1.526):
+            slab(None,(.796,y,z),(.767,.566,.024),liner)
+        slab(label,(.334,y,.986),(.049,.576,1.86),liner,0,.033)
+        slab(label,(.308,y,.986),(.004,.509,1.766),steel,0,.079)
+        slab(label,(.305,y,.986),(.004,.499,1.756),liner,0,.075)
+        handle=y+.212
+        for z in (.832,1.283):
+            slab(label,(.276,handle,z),(.054,.024,.024),trim,0,.011)
+        slab(label,(.249,handle,1.0575),(.024,.024,.473),trim,2,.012)
+    # Set hinges behind the porcelain arc so the rear lip clears the seat.
+    for x in (4.598,4.696):
+        for side in (-1,1):
+            slab(None,(x+side*.026,3.398,.455),(.014,.024,.024),trim,0,.012)
+            slab(None,(x+side*.026,3.418,.425),(.011,.042,.062),steel,0,.009)
+        slab('Lid',(x,3.398,.455),(.037,.024,.024),trim,0,.012)
+        slab('Lid',(x,3.371,.46),(.03,.054,.013),trim,0,.005)
+    # Sink cut-out must remain open where the basin drops below the counter.
+    for x in (-5.446,.13):
+        slab(None,(x,2.898,.497),(.108,.584,.639),liner)
+
+
+def doors(steel,enamel,trim,shadow,teal):
+    for wet in (True,False):
+        # Leave the engine leaves clear of the 41 mm deck tread and the
+        # 2.0195 m overhead cassette, including the recessed meeting lips.
+        width,base,top,normal=(.684,.036,2.044,1.314) if wet else (.839,.049,2.016,5.573)
+        axis=int(wet)
+        def plate(label,u,d,z,w,t,h,mat,r=.032):
+            pos=(3.31+u,normal+d,z) if wet else (normal+d,u,z)
+            dims=(w,t,h) if wet else (t,w,h)
+            slab(label,pos,dims,mat,axis,r)
+        for i,side in enumerate((-1,1)):
+            key=('Privacy' if wet else 'Bay')+str(i)
+            half=(top-base)/2
+            z=base+half
+            u=side*width/2
+            plate(key,u,0,z,width-.012,.031,top-base,teal,.015)
+            plate(key,side*.003,0,z,.006,.033,top-base,shadow,.002)
+            for s in (-1,1):
+                plate(key,u,s*.018,z,width-.073,.006,top-base-.082,enamel,.083)
+                plate(key,u,s*.022,z-.018,width-.111,.004,top-base-.132,steel if not wet else teal,.074)
+                plate(key,u,s*.024,z-.018,width-.127,.004,top-base-.148,enamel,.067)
+                # Surface grips remain clear of the door cassette throughout travel.
+                plate(key,side*.098,s*.027,1.062,.083,.006,.387,shadow,.039)
+                plate(key,side*.098,s*.031,1.062,.029,.008,.263,trim,.014)
+                for sign in (-1,1):
+                    plate(key,side*.098,s*.029,1.062+sign*.127,.047,.01,.027,steel,.012)
+            rear=side*(1.478*width)
+            plate(None,rear,.052,z,width*1.004,.021,top-base,teal,.025)
+            plate(None,rear,.068,z,width*.889,.011,top-base-.101,enamel,.062)
+            plate(None,side*1.982*width,.019,z,.016,.098,top-base,shadow,.006)
+        for h in (base-.008,top+.008):
+            plate(None,0,0,h,4*width,.015,.015,steel,.006)
+
+    # Power breaker and live engineering display on the axial pressure case.
+    for x,w,d,h,mat in [(9.303,.754,.076,.381,shadow),(9.261,.722,.025,.356,steel),
+                        (9.24,.704,.024,.337,teal)]:
+        slab(None,(x,0,1.048),(d,w,h),mat,0,.064)
+    slab(None,(9.224,.091,1.048),(.013,.492,.268),shadow,0,.019)
+    slab(None,(9.216,-.239,1.048),(.046,.151,.238),steel,0,.034)
+    slab(None,(9.201,-.239,1.048),(.018,.109,.203),shadow,0,.028)
+    slab(None,(9.172,-.239,1.048),(.036,.074,.036),steel,1,.018)
+    for s in (-1,1):
+        slab(None,(9.172,-.239+s*.061,1.048),(.036,.016,.036),steel,1,.018)
+        slab("Isolator",(9.172,-.239+s*.045,1.048),(.036,.014,.036),trim,1,.018)
+        slab("Isolator",(9.105,-.239+s*.045,1.048),(.117,.014,.019),steel,1,.009)
+    slab("Isolator",(9.048,-.239,1.048),(.036,.132,.036),trim,1,.017)
+    slab("Isolator",(9.048,-.239,1.048),(.04,.085,.04),teal,1,.018)
+
+
+def prepare():
+    parts.clear()
+    mechanisms()
+    def finish(name):return bpy.data.materials["Kestrel  /  "+name]
+    steel=finish("Satin titanium");enamel=finish("Bone porcelain")
+    liner=finish("Warm enamel");trim=finish("Brushed warm alloy")
+    shadow=finish("Nitrile");teal=finish("Deep marine lacquer")
+    cabinetry(steel,liner,trim,shadow)
+    doors(steel,enamel,trim,shadow,teal)
+    # Fit the overhead cupboards to the actual curve of the headliner.
+    for label,part in parts.items():
+        if label.startswith(MOVING+'Upper'):
+            for v in part.v:v.z=1.29+(v.z-1.784)*.71
+        if label.startswith(MOVING+'Tall'):
+            for v in part.v:v.z=1.704+(v.z-1.809)*.63
+        part.finish()
+    parts.clear()

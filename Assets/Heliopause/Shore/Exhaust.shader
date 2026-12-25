@@ -2,7 +2,8 @@ Shader "Heliopause/Exhaust"
 {
     Properties
     {
-        [HideInInspector] _JetDrive ("Reaction control", Float) = 0
+        [HideInInspector] _JetDrive ("Jet drive", Float) = 0
+        [HideInInspector] _Control ("Attitude nozzle", Float) = 0
     }
     SubShader
     {
@@ -10,7 +11,10 @@ Shader "Heliopause/Exhaust"
         Pass
         {
             ZWrite Off
-            Cull Back
+            // Draw the exit face, even when the chase camera enters a cone.
+            // Opaque scene depth clips the ray before any light is integrated.
+            Cull Front
+            ZTest Always
             Blend One OneMinusSrcAlpha
             HLSLPROGRAM
             #pragma target 4.5
@@ -20,80 +24,131 @@ Shader "Heliopause/Exhaust"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
-            float4 _Exhaust, _Gust;
-            float _JetDrive;
+            float4 _Exhaust; // propulsive load, density, field load, chamber power
+            TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
+            float4 _Gust;
+            float _JetDrive, _Control;
             struct Vertex
             {
                 float4 screen : SV_POSITION;
-                float3 pos : TEXCOORD0;
+                float3 eye : TEXCOORD0;
                 float3 jet : TEXCOORD1;
+                float eyeDepth : TEXCOORD2;
             };
             Vertex Vert(float3 pos : POSITION)
             {
                 Vertex o;
-                o.pos = TransformObjectToWorld(pos);
-                o.screen = TransformWorldToHClip(o.pos);
+                o.eye = TransformWorldToObject(_WorldSpaceCameraPos) * float3(2.6,2.6,10);
+                o.screen = TransformObjectToHClip(pos);
+                o.eyeDepth = o.screen.w;
                 o.jet = pos * float3(2.6,2.6,10);
                 return o;
             }
 
             half4 Frag(Vertex i) : SV_Target
             {
-                float3 view = normalize(i.pos - _WorldSpaceCameraPos);
-                float3 dimensions = float3(2.6,2.6,10);
-                float3 localRay = TransformWorldToObjectDir(view,false)*dimensions;
-                float3 ray = normalize(localRay);
-                float3 box = float3(1.30,1.30,5);
-                float3 travel = (box - sign(ray)*i.jet) / max(abs(ray),.0001);
+                float3 span = i.jet-i.eye;
+                float distanceToBack = length(span);
+                float3 ray = span / max(.0001,distanceToBack);
                 float2 uv = GetNormalizedScreenSpaceUV(i.screen);
                 float depth = LinearEyeDepth(SampleSceneDepth(uv),_ZBufferParams);
-                float toSurface = (depth + TransformWorldToView(i.pos).z) * length(localRay)
-                    / max(.10,-TransformWorldToViewDir(view).z);
-                float path = min(travel.x,min(travel.y,travel.z));
-                if (toSurface>0) path = min(path,toSurface);
-                float stepSize = max(.001,path) / 16;
+                // Interpolate clip w explicitly so the eye-to-jet scale is independent
+                // of the fragment SV_Position.w convention on each graphics API.
+                float units = distanceToBack / i.eyeDepth;
+                float entry = units*_ProjectionParams.y;
+                float exit = min(distanceToBack,units*depth);
                 float trim = step(.001,_JetDrive);
-                float power = lerp(_Exhaust.x,_JetDrive,trim);
+                float power = lerp(_Exhaust.w,_JetDrive,trim);
                 float density = _Exhaust.y;
-                float jetLength = lerp(.58,8.4,power) * (1-.20*density) * (1-.29*trim);
-                float seed = frac(52.982 * frac(dot(i.screen.xy,float2(.06711056,.00583715))));
-                float3 color = 0;
-                float haze = 0;
-                // A gimbal turns about X, keeping each outlet's lateral offset
-                // constant. Phase the turbulence by that offset in ship space.
-                float phase = frac(TransformObjectToWorld(float3(0,0,0)).x*.357)*6.283185;
-                float time = _Time.y + phase;
-                float2 wind = TransformWorldToObjectDir(_Gust.xyz,false).xy*dimensions.xy/length(localRay)*density;
-
-                // Integrate the luminous core and cooler expansion layer inside each bell's volume.
-                [unroll(16)]
-                for (int j=0;j<16;j++)
+                // A charged throat radiates locally at idle. Only a driven
+                // nozzle or energized transfer field extends that luminous core.
+                float reach = max(_Exhaust.x,_Exhaust.z);
+                float jetLength = lerp(.17+.83*power+7.4*reach,.58+7.82*power,trim)
+                                * (1-.20*density) * (1-.29*trim+.21*_Control);
+                // Intersect the finite cylinder inside the proxy. A round
+                // boundary keeps the silhouette independent of box orientation.
+                float axial = 4.7-i.eye.z;
+                if (abs(ray.z)>.00001)
                 {
-                    float3 p = i.jet + (j+seed) * ray * stepSize;
+                    float2 ends = (axial-float2(-.30,jetLength))/ray.z;
+                    entry = max(entry,min(ends.x,ends.y));
+                    exit = min(exit,max(ends.x,ends.y));
+                }
+                else clip(min(axial+.30,jetLength-axial));
+
+                float radial = max(.0000001,dot(ray.xy,ray.xy));
+                float nearest = -dot(i.eye.xy,ray.xy)/radial;
+                float2 offset = i.eye.xy + nearest*ray.xy;
+                float chord = 1.22*1.22-dot(offset,offset);
+                clip(chord);
+                float halfPath = sqrt(max(0,chord)/radial);
+                entry = max(entry,nearest-halfPath);
+                exit = min(exit,nearest+halfPath);
+                clip(exit-entry-.0001);
+
+                float3 center = TransformObjectToWorld(float3(0,0,0));
+                float phase = frac(dot(center,float3(.357,.721,.131)));
+                float time = _Time.y;
+                float across = length(TransformObjectToWorldDir(float3(1,0,0),false));
+                float2 wind = TransformWorldToObjectDir(_Gust.xyz,false).xy*across*density;
+                float2 drift = .014*wind+float2(0,.055*density);
+                float3 scroll = float3(phase,.61*phase,phase-time*(.19+.12*power));
+                float compression = density*(1-.5*trim);
+                float3 ion = lerp(float3(.025,.19,.86),float3(.018,.69,1.36),_Exhaust.z);
+                float3 hot = lerp(float3(.86,1.37,1.93),float3(.36,.81,1.66),trim);
+                float3 edgeTint = lerp(float3(.06,.21,.66),float3(.97,.20,.105),compression);
+
+                // Midpoint integration in nozzle space. Filter the advected
+                // turbulence across each step, including long end-on paths.
+                const int count = 16;
+                float stepSize = (exit-entry)/count;
+                float3 frequency = float3(.15,.15,.048);
+                float mip = max(0,log2(48*stepSize*length(ray*frequency)));
+                float cellRate = 4.52/(.75+.25*power);
+                float flutter = .11*sin(time*14+phase*TWO_PI);
+                float3 light = 0;
+                float haze = 0;
+                float2 gradient = 0;
+                [loop]
+                for (int j=0; j<count; ++j)
+                {
+                    float3 p = i.eye + (entry+(j+.5)*stepSize)*ray;
                     float d = 4.7-p.z;
                     float t = saturate((d+.30)/(jetLength+.30));
-                    float edge = (1-smoothstep(.34,1,t)) * power;
-                    float2 eddy = sin(float2(5.1,3.8)*d-float2(21,29)*time);
-                    float2 axis = p.xy - (wind*.023 + density*(.14*eddy+float2(0,.10))) * t*t;
-                    float jitter = sin(36*axis.x + 9*d - time*41)*sin(27*axis.y - time*35);
-                    // Expansion cells weaken as turbulence mixes in cooler air.
-                    float shocks = .48+.43*(1-t)*cos((d*7.3+.39*d*d)/(.6+power*.4)+.24*sin(time*19)+phase*.19);
-                    float radius = .23 + .14*smoothstep(-.30,0,d) + t*(.34-.16*density)
-                                 + (.15*jitter*t - .14*shocks)*density;
-                    float r2 = dot(axis,axis) / max(.03,radius*radius);
-                    float core = exp2(-3.2*r2);
-                    float shell = exp2(-1.5*abs(r2-.84));
-                    float3 hot = lerp(float3(.13,.35,1.4),float3(1.52,2.36,3.10),shocks*density);
-                    hot = lerp(hot + _Exhaust.z * float3(2.9,.74,.12),float3(.36,.73,1.25),trim);
-                    float3 flame = lerp(float3(.09,.2,.85),float3(1.4,.33,.055),density*smoothstep(.04,.77,t));
-                    flame = lerp(flame,float3(.14,.42,1.1),trim);
-                    color += edge*stepSize * (core*hot*(4-2.45*density*t) + shell*flame*(.46+.22*jitter));
-                    haze += exp2(-.95*r2) * stepSize * edge * density;
+                    float3 flow = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+                        float3(p.xy,d)*frequency+scroll,mip).rag-.5;
+                    float2 axis = p.xy-drift*t*t-(.011+.34*t*t)*flow.xy*density;
+                    // Compression narrows and brightens the core. In thinner
+                    // air the plume expands freely and the shock train fades.
+                    float wave = cos(d*(cellRate+.125*d)-1.93+flutter+.32*phase+.62*t*flow.y);
+                    float cell = compression*(.5+.5*wave)*(1-.82*t);
+                    float throat = smoothstep(-.30,.08,d);
+                    float radius = .23+.087*throat + t*(.20-.16*density) - .078*cell;
+                    radius *= 1+density*(.09+.40*t)*flow.x;
+                    float r2 = dot(axis,axis)/(radius*radius);
+                    float core = exp2(-4.05*r2);
+                    float sheath = exp2(-1.45*r2);
+                    float veil = exp2(-.45*r2);
+                    // Paired conical shock fronts converge on the hot axis.
+                    // Their radius decreases with local pressure.
+                    float cone = exp2(-5.2*abs(r2-.45*(1-wave)));
+                    float fade = (1-smoothstep(.19,1,t))*(1-smoothstep(.92,1.22*1.22,dot(p.xy,p.xy)));
+                    float weight = fade*power*stepSize;
+                    float heat = 1.32*exp2(-6*t) + 1.64*cell;
+                    float mixing = 1+(.54*flow.x+.68*flow.y+.61*flow.z)*t*density;
+                    float3 mantle = .50*sheath*ion + .105*veil*edgeTint
+                        + .38*cone*compression*lerp(ion,edgeTint,t);
+                    light += weight*(core*(ion+hot*heat)*2.0+mixing*mantle);
+                    float vapor = veil*weight*density;
+                    haze += vapor;
+                    gradient += vapor*flow.xy;
                 }
-                float2 bend = sin(i.pos.yz*18 + i.pos.z*8 - time*33) * .006*saturate(haze);
-                float weight = saturate(.42*haze)*(1-.8*trim);
-                float3 refracted = SampleSceneColor(uv + bend);
-                return half4(color*(1-.42*trim) + refracted*weight,weight);
+
+                float alpha = saturate(.27*haze)*(1-.77*trim);
+                float2 bend = gradient*.015/(1+haze);
+                float3 refracted = SampleSceneColor(saturate(uv+bend));
+                light /= 1+.275*max(light.r,max(light.g,light.b));
+                return half4(light*(1-.30*trim+.56*_Control) + refracted*alpha,alpha);
             }
             ENDHLSL
         }

@@ -5,7 +5,7 @@ namespace Heliopause
 {
     // The fixed sill is also the FBX bind reference for landing gear and debris.
     // The moving pieces use a common frame at the hinge, in ship metres.
-    public sealed class BoardingSteps : MonoBehaviour
+    public sealed partial class BoardingSteps : MonoBehaviour
     {
         static readonly Vector3 Hinge = new(2.218f,-.064f,-3.32f);
         const float Stroke = .989f, BaseLength = 1.552f, Length = BaseLength+Stroke, Sole = .083f;
@@ -25,15 +25,18 @@ namespace Heliopause
 
         public float Deployment { get; private set; } = 1;
         public bool Stowed => Deployment == 0;
-        public bool Requested => Grounded && !manualStow;
+        public bool Overturned => Grounded && (game.Rotation*Vector3.up).y < -.70f;
+        public bool Requested => Grounded && (Overturned || !manualStow);
         public bool Fallback { get; private set; }
         public bool CanOpen => Deployment==1 && Requested && !pathBlocked;
-        public bool Ready => CanOpen;
+        public bool Ready => CanOpen && !Overturned;
         public float Incline => pitch;
         public Vector3 RampTip { get; private set; }
         bool Grounded => !game.Hovering && !game.InOrbit && !game.WaterSite;
         public string HatchHint => !Grounded ? "Land before deploying ramp" :
+            Overturned ? CanOpen ? "Hatch clear above the lintel" : "Clearing the hatch" :
             game.DoorOpen ? "Seal hatch before moving ramp" : pathBlocked ? "Ramp path obstructed" :
+            Kestrel && game.Outside && !CanOpen && InStairSweep ? "Stand clear of stairs" :
             Occupied && Ready ? "Stand clear of ramp" :
             !Requested ? Stowed ? "E   Deploy ramp" : "Retracting ramp" :
             !Ready ? "Deploying ramp" : Fallback ? "Check drop at ramp" : "Ramp deployed";
@@ -60,7 +63,10 @@ namespace Heliopause
 #endif
         }
 
-        void Awake() => Bind();
+        void Awake()
+        {
+            if(!Kestrel) Bind();
+        }
 
         void Bind()
         {
@@ -82,12 +88,12 @@ namespace Heliopause
             (Mathf.Atan2(Sole,Length)-Mathf.Asin((Hinge.y-floor) /
                 Mathf.Sqrt(Length*Length+Sole*Sole)))*Mathf.Rad2Deg;
 
-        bool Occupied => game.Outside || game.transform.position.x>1.47f &&
-            Mathf.Abs(game.transform.position.z-Hinge.z)<.84f;
+        bool Occupied => game.Outside || game.transform.position.x>(Kestrel ? 2.14f : 1.47f) &&
+            Mathf.Abs(game.transform.position.z-RampStart.z)<(Kestrel ? 1.12f : .84f);
 
         public bool Toggle()
         {
-            if(!Grounded || game.Lost || game.DoorOpen || game.Outside || pathBlocked ||
+            if(!Grounded || Overturned || game.Lost || game.DoorOpen || game.Outside || pathBlocked ||
                 !manualStow && Occupied) return false;
             manualStow=!manualStow;
             return true;
@@ -95,7 +101,8 @@ namespace Heliopause
 
         public void Deploy()
         {
-            if(Grounded && !game.Lost && !game.DoorOpen && !game.Outside) manualStow=false;
+            if(!Grounded || game.Lost || game.DoorOpen || game.Outside && (!Kestrel || InStairSweep)) return;
+            manualStow=false;
         }
 
         // Query the whole panel and handrail envelope. A sparse line of rays
@@ -170,7 +177,8 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(Time.deltaTime<=0 || game.Lost || game.DoorOpen || game.Outside) return;
+            if(Time.deltaTime<=0 || game.Lost || game.DoorOpen) return;
+            if(game.Outside && (!Kestrel || !Requested || Deployment==1 || InStairSweep)) return;
             bool landed=Grounded;
             if(!landed) manualStow=false;
             var site=game.weather.landscape;
@@ -181,7 +189,18 @@ namespace Heliopause
             {
                 lastPosition=position;
                 lastRotation=game.Rotation;
-                FitToGround();
+                if(Overturned)
+                {
+                    // The folded deck covers the door. Park it beyond the
+                    // sill toward the keel, clear of the opening and terrain.
+                    // Kestrel's lift cowl stops the shaft at -45 degrees.
+                    // Reserve -44 for inverted egress, past the walking limit.
+                    pitch=Kestrel ? -44 : -68;
+                    extension=0;
+                    Fallback=pathBlocked=false;
+                }
+                else if(Kestrel) FitKestrel();
+                else FitToGround();
                 // Terrain colliders can still be streaming at touchdown.
                 retry=Time.time+.5f;
             }
@@ -190,19 +209,20 @@ namespace Heliopause
             float goal=Requested && !pathBlocked ? 1 : 0;
             if(goal==0 && Occupied) return;
             if(Deployment==goal && !moved) return;
-            Deployment=Mathf.MoveTowards(Deployment,goal,Time.deltaTime/Duration);
+            Deployment=Mathf.MoveTowards(Deployment,goal,Time.deltaTime/(Kestrel ? 3.2f : Duration));
             Pose();
         }
 
         void Pose()
         {
+            if(Kestrel) { PoseKestrel(); return; }
             // Unfold the nested deck, slide the tongue, swing the rails upright,
             // then extend the risers. Reverse the same path on departure.
             float Phase(float start,float span) => Mathf.SmoothStep(0,1,(Deployment-start)/span);
             var tilt=Quaternion.AngleAxis(Mathf.Lerp(90,pitch,Phase(0,.84f)),Vector3.forward);
             float reach=extension*Phase(.27f,.61f);
-            float fold=90*(1-Phase(.48f,.27f));
-            float rise=.314f*Phase(.75f,.25f);
+            float fold=Overturned ? 90 : 90*(1-Phase(.48f,.27f));
+            float rise=Overturned ? 0 : .314f*Phase(.75f,.25f);
             var slide=Vector3.right*reach;
             var root=tilt*bind;
             ramp.SetPositionAndRotation(Hinge,root);

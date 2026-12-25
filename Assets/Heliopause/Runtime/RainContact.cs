@@ -4,8 +4,7 @@ using UnityEngine.Rendering;
 
 namespace Heliopause
 {
-    // Rain sweeps the same exterior triangles as the renderer. Keep those
-    // queries out of the walking, flight, camera and interaction raycasts.
+    // Keep weather queries out of walking, flight and interaction raycasts.
     [RequireComponent(typeof(ParticleSystem))]
     public sealed class RainContact : MonoBehaviour
     {
@@ -18,10 +17,26 @@ namespace Heliopause
         ParticleSystem rain, runoff;
         ParticleSystemRenderer streaks;
         Transform surfaces;
-        BoxCollider liner;
+        BoxCollider liner, aft;
         Renderer shell;
+        readonly HashSet<GameObject> plating = new(), glazing = new(), liners = new();
+        GameObject sideGlass;
+        bool kestrel;
+        // One optical sample per 10 cm tile, with the centre encoded at
+        // sub-millimetre precision. Only real strikes on glazing seed beads.
+        const int Columns=320,Rows=32;
+        static readonly int GlassMap=Shader.PropertyToID("_PaneRain");
+        readonly Color32[] map=new Color32[Columns*Rows];
+        Texture2D glass;
+        struct Bead
+        {
+            public Vector3 point,normal,velocity;
+            public float wait,life,radius;
+        }
+        readonly Bead[] beads=new Bead[256];
+        int beadCount;
         HullDamage damage;
-        float integrity;
+        int openings;
         Material water;
         HatchRain hatch;
         float rainAmount;
@@ -38,6 +53,7 @@ namespace Heliopause
         {
             public Vector3 point, normal, velocity;
             public float seconds, size;
+            public bool onHull;
         }
         readonly Drop[] drops = new Drop[Capacity];
         readonly ParticleSystem.Particle[] view = new ParticleSystem.Particle[Capacity];
@@ -45,28 +61,62 @@ namespace Heliopause
 
         public void Initialize(Expedition game)
         {
-            var hull = game.damage.skin.transform;
+            damage = game.damage;
+            kestrel = game.Model;
             rain = GetComponent<ParticleSystem>();
             surfaces = new GameObject("Rain catchment").transform;
             // Fast crosswind can pass through a hairline panel gap. The
             // pressure liner absorbs it without producing an interior splash.
-            liner = new GameObject("Pressure liner") { layer = RainLayer }.AddComponent<BoxCollider>();
-            liner.transform.SetParent(surfaces,false);
-            liner.excludeLayers = ~0;
-            liner.center = new(0,1.16f,-.23f);
-            liner.size = new(3.53f,2.68f,8.62f);
-            shell = hull.Find("Hull").GetComponent<Renderer>();
-            damage = hull.GetComponentInParent<HullDamage>();
-            foreach(var source in hull.GetComponentsInChildren<MeshFilter>(true))
+            BoxCollider Liner(string name,Vector3 center,Vector3 size)
             {
-                if(!source.sharedMesh) continue;
-                // Never attach static mesh colliders directly to hull pieces.
-                // They would be copied onto the dynamic debris on a hard strike.
+                var box = new GameObject(name) { layer = RainLayer }.AddComponent<BoxCollider>();
+                box.transform.SetParent(surfaces,false);
+                box.excludeLayers = ~0;
+                box.center = center;
+                box.size = size;
+                liners.Add(box.gameObject);
+                return box;
+            }
+            void Catch(MeshFilter source, Mesh pristine, bool plate, bool pane)
+            {
+                if(!pristine) return;
+                // Keep catchment colliders out of collision and debris meshes.
                 var node = new GameObject("Catch "+source.name) { layer = RainLayer };
                 node.transform.SetParent(surfaces,false);
                 var shape = node.AddComponent<MeshCollider>();
                 shape.excludeLayers = ~0;
-                skin.Add((source,shape,source.sharedMesh));
+                if(plate) plating.Add(node);
+                if(pane) glazing.Add(node);
+                if(!kestrel && source.name=="WindowSide") sideGlass=node;
+                skin.Add((source,shape,pristine));
+            }
+            if(kestrel)
+            {
+                // Stop at the inboard face of the two sliding leaves. A
+                // single rectangular liner would occlude the boarding well.
+                liner=Liner("Pressure liner",new(-.52f,1.03f,-1.97f),new(6.26f,2.32f,6.9f));
+                aft=Liner("Engineering liner",new(0,1,-7.50f),new(4.1f,2.12f,4.34f));
+                Liner("Lounge liner",new(0,1,2.61f),new(7.06f,2.20f,7.92f));
+                Liner("Bridge liner",new(0,1,7.56f),new(5.62f,2.12f,3.63f));
+                Liner("Bow liner",new(0,.92f,10.21f),new(3.92f,1.95f,3.14f));
+                foreach(var part in game.Model.Parts)
+                {
+                    bool plate=WeatherShell.Pressure(part);
+                    if(!plate && !part.Path.StartsWith("Kestrel/Boarding",System.StringComparison.Ordinal)) continue;
+                    bool pane=part.Material=="K / silica laminate";
+                    if(plate && !pane && !shell) shell=part.Renderer;
+                    Catch(part.Transform.GetComponent<MeshFilter>(),part.Mesh,plate && !pane,pane);
+                }
+            }
+            else
+            {
+                var hull = damage.skin.transform;
+                liner = Liner("Pressure liner",new(0,1.16f,-.23f),new(3.53f,2.68f,8.62f));
+                aft = Liner("Engineering liner",new(0,1.06f,-5.30f),new(2.64f,2.40f,1.80f));
+                shell = hull.Find("Hull").GetComponent<Renderer>();
+                foreach(var source in hull.GetComponentsInChildren<MeshFilter>(true))
+                    Catch(source,ShipDetail.PhysicalMesh(source),source.transform==shell.transform,
+                        source.name=="WindowFront" || source.name=="WindowSide");
             }
             SyncSkin();
 
@@ -75,7 +125,12 @@ namespace Heliopause
             var weather = rain.main;
             weather.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
             weather.playOnAwake = false;
+            weather.startSize = new ParticleSystem.MinMaxCurve(.0045f,.013f);
+            glass = new Texture2D(Columns,Rows,TextureFormat.RGBA32,false,true)
+                { name="Rain on pressure glass",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp };
+            Publish();
             streaks = rain.GetComponent<ParticleSystemRenderer>();
+            streaks.minParticleSize = .00105f;
             // Unity can retain a killed particle at the contact position
             // until the following simulation step. Never draw its last streak.
             var fade = new Gradient();
@@ -90,6 +145,7 @@ namespace Heliopause
             collision.mode = ParticleSystemCollisionMode.Collision3D;
             collision.quality = ParticleSystemCollisionQuality.High;
             collision.collidesWith = 1 << RainLayer;
+            collision.maxCollisionShapes = Mathf.Max(256,skin.Count+liners.Count+16);
             collision.lifetimeLoss = 1;
             collision.bounce = 0;
             collision.radiusScale = .3f;
@@ -97,6 +153,8 @@ namespace Heliopause
 
             water = new Material(streaks.sharedMaterial);
             water.SetFloat("_Runoff",1);
+            water.SetVector("_BayMin",aft.center-aft.size*.5f);
+            water.SetVector("_BayMax",aft.center+aft.size*.5f);
             runoff = Droplets(surfaces,"Spray and runoff",water,Capacity,.064f);
             hatch = new HatchRain(game,liner,water);
         }
@@ -128,10 +186,13 @@ namespace Heliopause
 
         void SyncSkin()
         {
-            // Later impacts can change an already dented mesh in place.
-            // Only refresh the modified meshes, never recook the intact hull.
-            bool struck = damage && damage.Integrity != integrity;
-            if(struck) integrity = damage.Integrity;
+            // Keep the full-detail hull as a stable catchment. Binding its
+            // mutable render mesh makes PhysX recook half a million triangles
+            // on every strike. Smaller fractured panes still update in place.
+            // Corrosion changes integrity every frame. Re-cook an existing
+            // broken pane only when a new opening actually cuts its mesh.
+            bool struck = damage && damage.LeakCount != openings;
+            if(struck) openings = damage.LeakCount;
             foreach(var (source,shape,pristine) in skin)
             {
                 bool active = source && source.gameObject.activeInHierarchy;
@@ -142,7 +203,8 @@ namespace Heliopause
                 if(proxy.position != parent.position || proxy.rotation != parent.rotation)
                     proxy.SetPositionAndRotation(parent.position,parent.rotation);
                 if(proxy.localScale != parent.lossyScale) proxy.localScale = parent.lossyScale;
-                var mesh = source.sharedMesh;
+                var mesh = source.sharedMesh == pristine || plating.Contains(shape.gameObject)
+                    ? pristine : ShipDetail.PhysicalMesh(source);
                 if(shape.sharedMesh != mesh || struck && mesh != pristine) shape.sharedMesh = mesh;
             }
         }
@@ -152,7 +214,7 @@ namespace Heliopause
             rainAmount = amount;
             down = gravityDirection;
             wind = rainVelocity - down*15;
-            streaks.velocityScale = Mathf.Min(.024f,.61f/Mathf.Max(1,rainVelocity.magnitude));
+            streaks.velocityScale = Mathf.Min(.016f,.42f/Mathf.Max(1,rainVelocity.magnitude));
             SyncSkin();
             // Prewarm only after the rain catchment is active and in position.
             if(!rain.isPlaying)
@@ -183,9 +245,24 @@ namespace Heliopause
 
         float Sample() => (float)random.NextDouble();
 
+        // Only the outer ply of the observation window can collect rain.
+        // The curved front canopy is a single sheet with two-sided rendering.
+        bool ExposedGlass(GameObject surface,Vector3 normal) =>
+            glazing.Contains(surface) && (surface!=sideGlass || normal.x>.5f);
+
+        void LandOnGlass(Vector3 point,Vector3 normal,bool draining)
+        {
+            if(beadCount==beads.Length) return;
+            float r=draining ? .76f+.24f*Sample() : Sample();
+            beads[beadCount++]=new Bead {
+                point=point, normal=normal, radius=.00085f+.0029f*r*r,
+                life=3+7*Sample(), wait=draining ? 0 : r>.68f ? .18f+2*Sample() : 12
+            };
+        }
+
         void OnParticleCollision(GameObject other)
         {
-            if(!surfaces || other.transform.parent != surfaces) return;
+            if(!surfaces || other.transform.parent != surfaces || liners.Contains(other) && other!=liner.gameObject) return;
             int n = rain.GetCollisionEvents(other,hits);
             if(other==liner.gameObject)
             {
@@ -193,6 +270,13 @@ namespace Heliopause
                 return;
             }
             Impacts += n;
+            if(glazing.Contains(other))
+            {
+                for(int i=0;i<n && beadCount<beads.Length;i++)
+                    if(ExposedGlass(other,hits[i].normal)) LandOnGlass(hits[i].intersection,hits[i].normal,false);
+                return;
+            }
+            bool onHull = plating.Contains(other);
             for(int i=0;i<n && count<Capacity;i++)
             {
                 var hit = hits[i];
@@ -202,6 +286,7 @@ namespace Heliopause
                 var v = flow ? tangent*.021f : normal*(.32f+Sample()*.81f)+tangent*.05f;
                 drops[count++] = new Drop {
                     point = hit.intersection + normal*.006f,
+                    onHull = onHull,
                     normal = flow ? normal : Vector3.zero,
                     velocity = v,
                     seconds = flow ? 1.2f+2*Sample() : .05f+Sample()*.08f,
@@ -211,31 +296,108 @@ namespace Heliopause
             }
         }
 
+        // Shared with Glass.shader. Spread the curved cheeks across the
+        // atlas, leaving a gap before the separate observation window.
+        Vector2 Tile(Vector3 p)
+        {
+            float u=kestrel ? 16+Mathf.Sign(p.x)*(Mathf.Abs(p.x)+.82f*(13.5f-p.z))
+                : p.z<2 ? p.z+11 : 4+p.x*(1+.3f*Mathf.Abs(p.x));
+            return new Vector2(10*u,10*p.y);
+        }
+
+        void Publish()
+        {
+            glass.SetPixelData(map,0);
+            glass.Apply(false,false);
+            Shader.SetGlobalTexture(GlassMap,glass);
+        }
+
+        void WetGlass(float dt)
+        {
+            if(beadCount==0) return;
+            System.Array.Clear(map,0,map.Length);
+            for(int i=0;i<beadCount;i++)
+            {
+                ref var b=ref beads[i];
+                b.life-=dt;
+                b.wait-=dt;
+                var tile=Tile(b.point);
+                float track=0;
+                if(b.wait<=0)
+                {
+                    // Surface tension pins the smallest beads. Heavier water
+                    // releases into the tangent plane and follows a bank.
+                    var drive=Vector3.ProjectOnPlane(.42f*down+.009f*wind,b.normal);
+                    b.velocity=Vector3.Lerp(b.velocity,drive,1-Mathf.Exp(-4*dt));
+                    var next=b.point+b.velocity*dt;
+                    if(Trace(next+b.normal*.022f,next-b.normal*.032f,out var hit) &&
+                        ExposedGlass(hit.collider.gameObject,hit.normal))
+                    {
+                        var to=Tile(hit.point);
+                        var change=to-tile;
+                        if(change.sqrMagnitude>.000001f)
+                            track=.01f+.98f*(.5f+Mathf.Atan2(change.y,change.x)/(2*Mathf.PI));
+                        tile=to;
+                        b.point=hit.point;
+                        b.normal=hit.normal;
+                    }
+                    else b.life=0;
+                }
+                if(b.life<=0)
+                {
+                    beads[i--]=beads[--beadCount];
+                    continue;
+                }
+                float size=b.radius*Mathf.Clamp01(b.life*2)/.004f;
+                // Duplicate the centre across an edge when the tail spans
+                // two cells, so motion never clips to the atlas grid.
+                float margin=track>0 ? .20f : .05f;
+                for(int y=(int)(tile.y-margin);y<=(int)(tile.y+margin);y++)
+                for(int x=(int)(tile.x-margin);x<=(int)(tile.x+margin);x++)
+                {
+                    if((uint)x>=Columns || (uint)y>=Rows) continue;
+                    ref var pixel=ref map[y*Columns+x];
+                    if(pixel.b>=size*255) continue;
+                    pixel=new Color(.5f+.5f*(tile.x-x-.5f),.5f+.5f*(tile.y-y-.5f),size,track);
+                }
+            }
+            Publish();
+        }
+
         void LateUpdate()
         {
             if(!runoff || Time.deltaTime<=0) return;
-            if(!shell || shell.forceRenderingOff)
+            if(!shell || !damage || damage.Debris)
             {
-                // Terminal breakup hides the assembled hull permanently.
+                // Survey mode also hides the renderer, but the hull stays intact.
                 var collision = rain.collision;
                 collision.enabled = false;
                 enabled = false;
                 return;
             }
             float dt = Mathf.Min(.08f,Time.deltaTime);
+            WetGlass(dt);
             hatch.Tick(dt,down,wind + down*15,rainAmount);
             var bounds = liner.bounds;
+            var workshop = aft.bounds;
             for(int i=0;i<count;i++)
             {
                 ref var drop = ref drops[i];
                 drop.seconds -= dt;
-                if(drop.seconds<=0 || !Step(ref drop,dt) || bounds.Contains(drop.point))
+                if(drop.seconds<=0 || !Step(ref drop,dt) || bounds.Contains(drop.point) || workshop.Contains(drop.point))
                 {
                     drops[i--] = drops[--count];
                     continue;
                 }
+                var point = drop.onHull ? damage.skin.WetSurface(drop.point) : drop.point;
+                if(drop.onHull && drop.normal == Vector3.zero)
+                {
+                    // Once airborne, a bead leaves the displaced surface.
+                    drop.point = point;
+                    drop.onHull = false;
+                }
                 view[i] = new ParticleSystem.Particle {
-                    position = drop.point,
+                    position = point,
                     velocity = drop.velocity,
                     startLifetime = 4,
                     remainingLifetime = drop.seconds,
@@ -265,7 +427,15 @@ namespace Heliopause
             if(Vector3.Dot(down,drop.normal)<.62f &&
                Trace(p+drop.normal*.046f,p-drop.normal*.055f,out var hit))
             {
+                // Rain collected on the metal brow can drain onto a
+                // sheltered pane even when the wind is blowing away from it.
+                if(ExposedGlass(hit.collider.gameObject,hit.normal))
+                {
+                    LandOnGlass(hit.point,hit.normal,true);
+                    return false;
+                }
                 drop.normal = hit.normal;
+                drop.onHull = plating.Contains(hit.collider.gameObject);
                 drop.point = hit.point + drop.normal*.006f;
                 drop.velocity = Vector3.ProjectOnPlane(drop.velocity,drop.normal);
             }
@@ -285,7 +455,12 @@ namespace Heliopause
 
         void OnDisable()
         {
-            count = 0;
+            count = beadCount = 0;
+            if(glass)
+            {
+                System.Array.Clear(map,0,map.Length);
+                Publish();
+            }
             hatch?.Clear();
             if(runoff) runoff.Clear();
             if(surfaces) surfaces.gameObject.SetActive(false);
@@ -296,6 +471,7 @@ namespace Heliopause
             if(surfaces) Destroy(surfaces.gameObject);
             hatch?.Dispose();
             if(water) Destroy(water);
+            if(glass) Destroy(glass);
         }
     }
 }

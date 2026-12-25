@@ -1,0 +1,270 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Text;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Heliopause
+{
+    // One shared material per Blender finish. Every mesh starts in deck space,
+    // including moving parts, so rigs can reparent without losing the rest pose.
+    public sealed class KestrelModel : MonoBehaviour
+    {
+        public sealed class Part
+        {
+            public readonly string Name, Path, Parent, Material;
+            public readonly Vector3 Pivot;
+            public readonly Mesh Mesh;
+            public readonly MeshRenderer Renderer;
+            public Transform Transform => Renderer.transform;
+            public Bounds Bounds => Mesh.bounds;
+
+            internal Part(Transform root,string path,string name,string parent,Vector3 pivot,Mesh mesh,Material material)
+            {
+                Name=name;
+                Path=path;
+                Parent=parent;
+                Pivot=pivot;
+                Material=material.name;
+                Mesh=mesh;
+                var child=new GameObject(name);
+                child.transform.SetParent(root,false);
+                child.AddComponent<MeshFilter>().sharedMesh=mesh;
+                Renderer=child.AddComponent<MeshRenderer>();
+                Renderer.sharedMaterial=material;
+                Renderer.shadowCastingMode=material.renderQueue>=2900 ? ShadowCastingMode.Off : ShadowCastingMode.TwoSided;
+            }
+        }
+
+        readonly List<Part> parts=new();
+        readonly Dictionary<string,(Material material,Vector3 grain)> finishes=new();
+        readonly List<Texture2D> maps=new();
+        public IReadOnlyList<Part> Parts => parts;
+
+        public static Vector3 Point(float x,float y,float z) => new(-y,z-2.25f,-x);
+        public static Vector3 Direction(float x,float y,float z) => new(-y,z,-x);
+
+        public static KestrelModel Load(Transform parent)
+        {
+            var resource=Resources.Load<TextAsset>("Kestrel");
+            if(!resource) throw new FileNotFoundException("Missing playable ship Resources/Kestrel.bytes");
+            var root=new GameObject("Kestrel");
+            root.transform.SetParent(parent,false);
+            var model=root.AddComponent<KestrelModel>();
+            try
+            {
+                using var packed=new MemoryStream(resource.bytes,false);
+                using var stream=new GZipStream(packed,CompressionMode.Decompress);
+                using var reader=new BinaryReader(stream);
+                model.Read(reader);
+                return model;
+            }
+            catch
+            {
+                root.SetActive(false);
+                Destroy(root);
+                throw;
+            }
+            finally { Resources.UnloadAsset(resource); }
+        }
+
+        static int Count(BinaryReader file,int max)
+        {
+            int n=file.ReadInt32();
+            if(n<=0 || n>max) throw new InvalidDataException($"Invalid Kestrel geometry count {n}");
+            return n;
+        }
+
+        static string Tag(BinaryReader file)
+        {
+            int size=file.ReadInt32();
+            if(size<0 || size>4096) throw new InvalidDataException("Invalid Kestrel part name");
+            return Encoding.UTF8.GetString(file.ReadBytes(size));
+        }
+
+        const int Tile=128;
+
+        // A periodic, mip-filtered pigment and roughness field. Use a local
+        // generator so loading a ship cannot perturb weather or terrain seeds.
+        Color GrainMap(Material material,Color low,Color high,bool timber)
+        {
+            int width=timber ? Tile*4 : Tile;
+            var texture=new Texture2D(width,Tile,TextureFormat.RGBA32,true,true)
+                {name=material.name,anisoLevel=4,filterMode=FilterMode.Trilinear};
+            maps.Add(texture);
+            Color top=Vector4.Max(low,high);
+            top.r=Mathf.Max(.001f,top.r)*1.04f;
+            top.g=Mathf.Max(.001f,top.g)*1.04f;
+            top.b=Mathf.Max(.001f,top.b)*1.04f;
+            var noise=new byte[width*Tile];
+            new System.Random(593).NextBytes(noise);
+            var pixels=new Color32[noise.Length];
+            for(int i=0;i<noise.Length;i++)
+            {
+                int west=i%width==0 ? i+width-1 : i-1;
+                int north=(i+noise.Length-width)%noise.Length;
+                float q=(4*noise[i]+noise[west]+noise[north])/(6*255f);
+                if(timber)
+                {
+                    // Fine annual rings follow the long axis of each veneer.
+                    // Integer periods keep the grain continuous at tile edges.
+                    float u=(i%width)*(2*Mathf.PI/width),v=(i/width)*(2*Mathf.PI/Tile);
+                    float bend=1.7f*Mathf.Sin(7*u+4*v)+.7f*Mathf.Sin(17*u-6*v);
+                    float ring=Mathf.Sin(93*u+5*Mathf.Sin(11*u)+bend);
+                    q=.5f+.34f*(q-.5f)+.055f*ring+.043f*Mathf.Sin(23*u+.6f*bend);
+                }
+                var c=Color.Lerp(low,high,(q-.5f)*1.5f+.5f)*(1+.08f*(q-.5f));
+                pixels[i]=new Color(c.r/top.r,c.g/top.g,c.b/top.b,1-.16f*q);
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply(true,true);
+            material.SetTexture("_BaseMap",texture);
+            material.SetFloat("_SmoothnessTextureChannel",1);
+            material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            return top;
+        }
+
+        // Preserve the Blender noise scale along all three deck axes. A 60°
+        // projection gives equal density on the floor, bulkheads and ceiling.
+        // Bake once in rest space so the grain follows rigging and hull dents.
+        static void MapUV(Vector3 grain,byte[] buffer,Vector2[] uv,int count)
+        {
+            var data=MemoryMarshal.Cast<byte,Vector3>(buffer.AsSpan(0,count*24));
+            grain/=Tile;
+            for(int i=0;i<count;i++)
+            {
+                var p=Vector3.Scale(data[i*2],grain);
+                uv[i]=new Vector2(p.x+.5f*(p.y-p.z),.8660254f*(p.y+p.z));
+            }
+        }
+
+        // Keep one export format. Narrow the 32-bit file indices in place
+        // whenever the mesh fits, saving both CPU and GPU buffer space.
+        static void SetIndices(Mesh mesh,byte[] scratch,int count)
+        {
+            bool small=mesh.vertexCount<=ushort.MaxValue;
+            if(small)
+            {
+                var bytes=scratch.AsSpan(0,count*4);
+                var wide=MemoryMarshal.Cast<byte,uint>(bytes);
+                var narrow=MemoryMarshal.Cast<byte,ushort>(bytes);
+                for(int i=0;i<count;i++) narrow[i]=checked((ushort)wide[i]);
+            }
+            mesh.SetIndexBufferParams(count,small ? IndexFormat.UInt16 : IndexFormat.UInt32);
+            mesh.SetIndexBufferData(scratch,0,0,count*(small ? 2 : 4));
+        }
+
+        (Material,Vector3) Finish(BinaryReader file,Shader lit,Shader pane)
+        {
+            string name=Tag(file);
+            float F()=>file.ReadSingle();
+            Color RGB()=>new(F(),F(),F());
+            var baseColor=RGB();
+            var tint=RGB();
+            float metal=F(), roughness=F(), coat=F(), glow=F();
+            var grain=new Vector3(F(),F(),F());
+            bool glass=F()>.5f;
+            if(glass && name=="K / silica laminate") return (new Material(pane){name=name},Vector3.zero);
+            var m=new Material(lit){name=name,doubleSidedGI=true};
+            m.SetFloat("_Cull",(float)CullMode.Off);
+            m.SetFloat("_Metallic",metal);
+            bool textured=grain.sqrMagnitude>0;
+            float smoothness=1-roughness*(1-.18f*coat);
+            m.SetFloat("_Smoothness",Mathf.Clamp01(smoothness/(textured ? .92f : 1)));
+            bool timber=name is "Kestrel cabin | Walnut" or "Kestrel cabin | Floor"
+                or "Kestrel cabin | Ash" or "Kestrel  /  Smoked teak";
+            var tone=textured ? GrainMap(m,baseColor,tint,timber) : baseColor;
+            if(glass)
+            {
+                m.SetOverrideTag("RenderType","Transparent");
+                m.SetFloat("_Surface",1);
+                m.SetInt("_SrcBlend",(int)BlendMode.SrcAlpha);
+                m.SetInt("_DstBlend",(int)BlendMode.OneMinusSrcAlpha);
+                m.SetInt("_ZWrite",0);
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                m.renderQueue=(int)RenderQueue.Transparent;
+                tone.a=.14f;
+            }
+            m.SetColor("_BaseColor",tone.gamma);
+            m.EnableKeyword("_EMISSION");
+            m.SetColor("_EmissionColor",baseColor*glow);
+            return (m,grain);
+        }
+
+        void Read(BinaryReader file)
+        {
+            if(file.ReadUInt32()!=0x3154534b) throw new InvalidDataException("Expected KST1 Kestrel geometry");
+            var lit=Shader.Find("Universal Render Pipeline/Lit");
+            var pane=Shader.Find("Heliopause/Pressure glass");
+            if(!lit || !pane) throw new InvalidOperationException("Kestrel requires URP Lit and Pressure glass");
+            int paintCount=Count(file,1024);
+            for(int i=0;i<paintCount;i++)
+            {
+                var (material,grain)=Finish(file,lit,pane);
+                finishes.Add(material.name,(material,grain));
+            }
+            var layout=new[]{new VertexAttributeDescriptor(VertexAttribute.Position),new VertexAttributeDescriptor(VertexAttribute.Normal)};
+            var mapped=new[]{layout[0],layout[1],new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2,1)};
+            var uv=Array.Empty<Vector2>();
+            int count=Count(file,4096);
+            parts.Capacity=count;
+            // Transfer whole interleaved buffers. No vertex-by-vertex marshalling.
+            byte[] scratch=Array.Empty<byte>();
+            void Fill(int bytes)
+            {
+                if(scratch.Length<bytes) scratch=new byte[Mathf.NextPowerOfTwo(bytes)];
+                int offset=0;
+                while(offset<bytes)
+                {
+                    int read=file.Read(scratch,offset,bytes-offset);
+                    if(read==0) throw new EndOfStreamException("Truncated Kestrel mesh buffer");
+                    offset+=read;
+                }
+            }
+            for(int i=0;i<count;i++)
+            {
+                string path=Tag(file),name=Tag(file),parent=Tag(file);
+                var (material,grain)=finishes[Tag(file)];
+                var pivot=new Vector3(file.ReadSingle(),file.ReadSingle(),file.ReadSingle());
+                int vertices=Count(file,1000000),indices=Count(file,6000000);
+                if(indices%3!=0) throw new InvalidDataException($"Incomplete triangles for {name}");
+                var mesh=new Mesh{name=name};
+                try
+                {
+                    bool textured=grain.sqrMagnitude>0;
+                    mesh.SetVertexBufferParams(vertices,textured?mapped:layout);
+                    Fill(vertices*24);
+                    mesh.SetVertexBufferData(scratch,0,0,vertices*24);
+                    if(textured)
+                    {
+                        if(uv.Length<vertices) uv=new Vector2[Mathf.NextPowerOfTwo(vertices)];
+                        MapUV(grain,scratch,uv,vertices);
+                        mesh.SetVertexBufferData(uv,0,0,vertices,1);
+                    }
+                    Fill(indices*4);
+                    SetIndices(mesh,scratch,indices);
+                    mesh.subMeshCount=1;
+                    mesh.SetSubMesh(0,new SubMeshDescriptor(0,indices));
+                    mesh.RecalculateBounds();
+                    parts.Add(new Part(transform,path,name,parent,pivot,mesh,material));
+                }
+                catch
+                {
+                    Destroy(mesh);
+                    throw;
+                }
+            }
+            if(file.BaseStream.ReadByte()!=-1) throw new InvalidDataException("Unexpected trailing Kestrel data");
+        }
+
+        void OnDestroy()
+        {
+            foreach(var part in parts) if(part.Mesh) Destroy(part.Mesh);
+            foreach(var finish in finishes.Values) if(finish.material) Destroy(finish.material);
+            foreach(var map in maps) if(map) Destroy(map);
+        }
+    }
+}

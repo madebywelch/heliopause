@@ -17,7 +17,7 @@ namespace Heliopause
         readonly Vector4[] waves = new Vector4[Bands];
         int world = -1;
         uint seed;
-        Vector4 coast, offset;
+        Vector4 offset;
         public float Mean { get; private set; }
 
         void Generate(int body)
@@ -46,13 +46,10 @@ namespace Heliopause
             double c = Math.Cos(lat), s = Math.Sin(lat), u = Math.Cos(lon), v = Math.Sin(lon);
             double x = OceanWorld.Radius*s, y = OceanWorld.Radius*(c*u-1), z = OceanWorld.Radius*c*v;
             Mean = OceanWorld.Waterline(east,north);
-            coast = world == 0 && y > -100
-                ? new Vector4((float)x,(float)z,OceanWorld.ShelfInner,OceanWorld.ShelfOuter)
-                : new Vector4(0,0,0,0);
             offset = new Vector4((float)(east % 100),(float)(north % 100),
                 (float)(east % 4000),(float)(north % 4000));
             float wind = Mathf.Clamp01(air.Wind.magnitude / 18);
-            float swell = world == 0 ? .80f + .25f*air.Storm : .41f + .20f*air.Storm;
+            float swell = OceanWorld.Swell(world,air.Storm);
             float gravity = Orbit.GravityAt(0), k = .178f, amplitude = 1.02f*swell;
             for (int i = 0; i < Bands; i++)
             {
@@ -74,35 +71,25 @@ namespace Heliopause
 
         public float Surface(Vector3 point, out float depth)
         {
-            float level = 0, exposure = 1;
-            if (coast.w > 0)
-            {
-                float x = point.x+coast.x, z = point.z+coast.y;
-                float radius = Mathf.Sqrt(x*x+z*z);
-                exposure = Mathf.SmoothStep(.13f,1,Mathf.InverseLerp(21,90,radius));
-                level = -OceanWorld.ShelfDepth * Mathf.SmoothStep(1,0,Mathf.InverseLerp(coast.z,coast.w,radius));
-            }
             double east = eastM+point.x, north = northM+point.z;
             if (!OceanWorld.TryFloor(east,north,out float ground))
                 ground = OceanWorld.ChartHeight(east,north);
-            depth = level - OpenOcean.Draft - ground;
-            if (depth <= 0) return level;
-            if (depth < BreakingDepth) exposure *= Mathf.Sin(depth*(Mathf.PI*.5f/BreakingDepth));
+            depth = Mean - OpenOcean.Draft - ground;
+            if (depth <= 0) return Mean;
+            float exposure = depth < BreakingDepth ? Mathf.Sin(depth*(Mathf.PI*.5f/BreakingDepth)) : 1;
             float height = 0;
             foreach (var w in waves)
             {
                 float s = Mathf.Sin(point.x*w.x + point.z*w.y + w.z);
                 height += w.w * (s + .24f*(s*s-.5f));
             }
-            return level + height*exposure;
+            return Mean + height*exposure;
         }
 
         public void Upload()
         {
             Shader.SetGlobalVectorArray("_Swell",waves);
             Shader.SetGlobalVector("_SurfDomain",new Vector4(OpenOcean.Draft,Mathf.PI*.5f/BreakingDepth,OceanWorld.Spacing,BreakingDepth));
-            Shader.SetGlobalVector("_Shoal",coast);
-            Shader.SetGlobalVector("_WaveScale",new Vector4(21,90,OceanWorld.ShelfDepth,Mean));
             Shader.SetGlobalVector("_WaveOffset",offset);
         }
     }

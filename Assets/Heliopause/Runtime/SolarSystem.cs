@@ -32,8 +32,9 @@ namespace Heliopause
         }
     }
 
-    // The close binary follows a circular outer orbit. The rendering, stellar
-    // tide and heat reservoir share this ephemeris and the same simulation time.
+    // At the scale of the stellar orbit the two pairs act as point masses.
+    // Their centres and the star form a rotating equilateral triangle. The
+    // coordinates are relative to the Vesper/Ochre centre throughout.
     [AutoStaticsCleanup]
     public static partial class SolarSystem
     {
@@ -44,18 +45,24 @@ namespace Heliopause
         static readonly double3 Start=new(Math.Cos(Elevation)*Math.Sin(Azimuth),
             Math.Sin(Elevation),Math.Cos(Elevation)*Math.Cos(Azimuth));
         static readonly double3 Tangent=math.normalize(math.cross(new double3(1,0,0),Start));
-        static readonly double Rate=Math.Sqrt((Mu+BinarySystem.Mu(0)+BinarySystem.Mu(1))/(Distance*Distance*Distance));
+        static readonly double Rate=Math.Sqrt((Mu+BinarySystem.Mu(0)+BinarySystem.Mu(1)+
+            BinarySystem.Mu(2)+BinarySystem.Mu(3))/(Distance*Distance*Distance));
+        static readonly double3 Spin=math.cross(Start,Tangent)*Rate;
         public static double Period => 2*Math.PI/Rate;
 
-        public static double3 Centre(double epoch)
+        static double3 OrbitPoint(double epoch,double phase)
         {
-            double angle=Rate*(epoch%Period);
+            double angle=Rate*(epoch%Period)+phase;
             return Distance*(Start*Math.Cos(angle)+Tangent*Math.Sin(angle));
         }
 
-        internal static double3 Tide(double3 position,double epoch)
+        public static double3 Centre(double epoch) => OrbitPoint(epoch,0);
+        internal static double3 Secondary(double epoch) => OrbitPoint(epoch,Math.PI/3);
+        internal static double3 SecondaryVelocity(double epoch) => math.cross(Spin,Secondary(epoch));
+
+        internal static double3 Tide(double3 position,double epoch,double3 centre)
         {
-            var star=Centre(epoch);
+            var star=Centre(epoch)-centre;
             var offset=star-position;
             // The binary origin is accelerating too. Inside the photosphere
             // bound the force so a final damage tick cannot create NaNs.
@@ -88,7 +95,7 @@ namespace Heliopause
             var ray=distance>0?offset/distance:Start;
             double disc=Math.Asin(Radius/Math.Max(Radius,distance));
             double visible=1;
-            for(int world=0;world<2 && visible>0;world++)
+            for(int world=0;world<OceanWorld.WorldCount && visible>0;world++)
             {
                 var body=BinarySystem.Centre(world,epoch)-position;
                 double range=math.length(body);

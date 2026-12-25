@@ -1,11 +1,11 @@
 #ifndef HELIOPAUSE_GEOLOGY
 #define HELIOPAUSE_GEOLOGY
-float4 _TerrainDomainA, _TerrainDomainB, _GeologyA, _GeologyB;
-float4 _SeaMinerals, _FarSeaMinerals, _RockMinerals, _FarRockMinerals;
+float4 _TerrainDomain[4], _Geology[4];
+float4 _SeaMinerals, _RockMinerals, _SeaMineral[4], _RockMineral[4];
 
 float3 Domain(float3 p, float world)
 {
-    float4 d = world > .5 ? _TerrainDomainB : _TerrainDomainA;
+    float4 d = _TerrainDomain[(int)world];
     return p*d.w+d.xyz;
 }
 
@@ -36,8 +36,40 @@ float Crater(float3 r, float bend, bool volcano)
     return 31*rim-65*(1-smoothstep(.32,.72,a))+28*(1-smoothstep(.04,.19,a));
 }
 
+// Erosion bands mirror OceanWorld.Erode.
+float Erode(float3 q, float3 r, float3 d, float4 g, float h, float bend,
+    float basin, float ridge, float pixel)
+{
+    float fade = 1 - smoothstep(33, 140, pixel);
+    if (fade <= 0) return h;
+    float faulting = smoothstep(.06, .31, abs(d.y) + .48 * abs(d.x));
+    float deposit = smoothstep(.07, .27, abs(d.z));
+    float rock = (.34 + .66 * faulting) * (1 - .83 * deposit);
+    float outwash = Field(q * .0028 + bend) - .5;
+    float incision = basin + .57 * outwash;
+    float high = smoothstep(3, 51, h);
+    float ridgeLine = 1 - smoothstep(.008, .26, abs(incision));
+    float raised = rock * (11 + 28 * high) * (ridgeLine * ridgeLine - .19);
+    float valley = 1 - smoothstep(.05, .27, outwash + .32);
+    float fill = (.24 + .58 * deposit) * valley * (1 - smoothstep(7, 34, abs(h)));
+    float surface = lerp(h + raised, 2.5 + 4 * outwash + h * .18, fill);
+    if (pixel < 42)
+    {
+        float fine = 1 - smoothstep(9, 42, pixel);
+        float shear = Field(r * .0098 + (.47 * incision)) - .5;
+        float gully = 1 - smoothstep(.007, .124, abs(shear + .23 * ridge));
+        float ledge = surface / g.w + .78 * outwash + .42 * shear;
+        float phase = ledge - floor(ledge);
+        float beds = (smoothstep(.23, .66, phase) - phase) * g.w;
+        float cuts = (1 + 12 * high) * gully * gully + 4 * abs(ridge + shear);
+        surface += fine * rock * (.25 + .75 * ridgeLine) * (1 - fill) * (beds * (.51 + .63 * g.z) + 1.9 - cuts);
+    }
+    return lerp(h, surface, fade);
+}
+
+
 // See OceanWorld.Relief for the matching analytical contact surface.
-float Relief(float3 q, float3 r, float3 s, float h, float pixel, float relief)
+float Relief(float3 q, float3 r, float3 s, float h, float pixel, float4 g, float basin, float ridgeNoise)
 {
     float3 d = District(q,r,s);
     float local = 1-smoothstep(28,245,pixel);
@@ -72,7 +104,8 @@ float Relief(float3 q, float3 r, float3 s, float h, float pixel, float relief)
         }
         h = lerp(h,bed,smoothstep(.075,.27,d.z));
     }
-    h *= relief;
+    if (pixel < 140) h = Erode(q,r,d,g,h,bend,basin,ridgeNoise,pixel);
+    h *= g.y;
     return h <= 106 ? h : 106+44*(h-106)/max(44,h-62);
 }
 
@@ -80,8 +113,10 @@ float Relief(float3 q, float3 r, float3 s, float h, float pixel, float relief)
 // features become smaller than the footprint of a display pixel.
 float Ground(float3 q, float land, float world, float footprint)
 {
-    float4 g = world > .5 ? _GeologyB : _GeologyA;
-    float pixel = footprint*(world > .5 ? _TerrainDomainB.w : _TerrainDomainA.w);
+    float4 g = _Geology[(int)world];
+    float4 domain = _TerrainDomain[(int)world];
+    float pixel = footprint*domain.w;
+    float basin=0, ridge=0;
     float elevation = (land-g.x)*244;
     float3 r = RotateBand(q);
     float3 s = RotateBand(r);
@@ -95,11 +130,11 @@ float Ground(float3 q, float land, float world, float footprint)
     }
     if (pixel < 140)
     {
-        float basin = Field(s*.0042)-.5;
+        basin = Field(s*.0042)-.5;
         elevation += 39*basin*(1-smoothstep(35,140,pixel));
         if (pixel < 42)
         {
-            float ridge = Field(q*.0151)-.5;
+            ridge = Field(q*.0151)-.5;
             float scree = Field(q*.048)-.5;
             float fine = 1-smoothstep(4,15,pixel);
             float top = elevation+15*ridge+3*fine*scree;
@@ -109,26 +144,30 @@ float Ground(float3 q, float land, float world, float footprint)
             elevation = lerp(lerp(ribs,terrace,g.z),elevation,smoothstep(10,42,pixel));
         }
     }
-    return Relief(q,r,s,elevation,pixel,g.y);
+    return Relief(q,r,s,elevation,pixel,g,basin,ridge);
 }
 
 float3 TerrainPalette(float land, float height, float detail, float world)
 {
     float3 rock = lerp(float3(.085,.104,.116),float3(.26,.248,.198),land);
     float chalk = smoothstep(.15,.80,.50*detail+.56*land+.084*smoothstep(12,81,height));
-    float3 minerals = (world == _WorldVariant) ? _RockMinerals.rgb : _FarRockMinerals.rgb;
-    float3 albedo = lerp(rock,lerp(float3(.34,.094,.025),float3(.71,.51,.29),chalk),world);
+    float3 minerals = _RockMineral[(int)world].rgb;
+    float3 albedo = lerp(rock,lerp(float3(.34,.094,.025),float3(.71,.51,.29),chalk),Biome(world));
     float strata = .86 + .22*detail + .17*smoothstep(8,62,height);
     return albedo*max(minerals,.58)*strata + float3(.025,.022,.018);
 }
 
-float3 ShelfTint(float3 p, float world)
+// Wind strips the rime from exposed faces. Fine deposits on the flats
+// scatter a broader spectrum than the blue-grey slate underneath.
+float3 FrostedStone(float3 rock, float deposit)
 {
-    if (world > .5) return 1;
-    return lerp(float3(.25,.32,.39),1,smoothstep(134,160,length(p)));
+    float value = dot(rock,float3(.31,.57,.12));
+    float3 slate = float3(.54,.71,.81)*value;
+    float3 powder = float3(.61,.76,.83)*(.29+.73*value);
+    return lerp(slate,powder,deposit);
 }
 
-float3 RegionalPalette(float3 q, float3 rock, float height)
+float3 RegionalPalette(float3 q, float3 rock, float height, float world)
 {
     float3 r = RotateBand(q);
     float3 s = RotateBand(r);
@@ -146,6 +185,8 @@ float3 RegionalPalette(float3 q, float3 rock, float height)
     rock = lerp(rock,float3(.59,.60,.64),smoothstep(.07,.25,d.y)*smoothstep(53,124,height));
     rock = lerp(rock,quartz,smoothstep(.09,.32,d.z)*.86);
     rock = lerp(rock,rock.bgr*float3(.74,.87,.90),smoothstep(.09,.30,d.x)*.63);
+    if (world>2.5)
+        rock = FrostedStone(rock,saturate(.32+.51*veins+.18*smoothstep(1,28,height)));
     return rock*(.78+.4*veins);
 }
 

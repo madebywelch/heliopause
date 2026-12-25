@@ -5,17 +5,87 @@ namespace Heliopause
 {
     public sealed class Squall
     {
-        public Vector3 Wind { get; private set; }
-        public Vector3 SurfaceWind { get; private set; }
+        public FrontReading Conditions { get; private set; }
+        public Vector3 Wind => Conditions.Wind;
+        public Vector3 SurfaceWind => Conditions.SurfaceWind;
         public Vector3 Drift { get; private set; }
-        public float Density { get; private set; }
-        public float Rain { get; private set; }
-        public float Storm { get; private set; }
-        public float Coverage { get; private set; }
-        public float CloudBase { get; private set; }
-        public float CloudTop { get; private set; }
+        public float Density => Conditions.Density;
+        public float Rain => Conditions.Rain;
+        public float Storm => Conditions.Storm;
+        public OchreStorms.Reading Hazard => Conditions.Hazard;
+        public float PressureSeverity => Hazard.Severity(Storm);
+        public float Coverage => Conditions.Coverage;
+        public float CloudBase => Conditions.CloudBase;
+        public float CloudTop => Conditions.CloudTop;
+        public float Visibility => Conditions.Visibility;
+        public float Severity => Conditions.Severity;
         public float Flash { get; private set; }
+        public int Lightning { get; private set; }
+        public Vector3 Discharge { get; private set; }
+        public float DischargeStrength { get; private set; }
         double elapsed;
+
+        // Start on the same advected weather field as the chart and orbit view.
+        // Jumping the weather clock must not integrate hours of local gusts.
+        internal void StartAt(bool storm, double latitude = 0, double longitude = 0)
+        {
+            var point = Point(latitude, longitude);
+            Seek(Departure(storm, point, SolarSystem.Surface(World, latitude, longitude, 0, BinarySystem.Time)), 0, point);
+        }
+
+        public void Seek(float seconds, float altitude, Vector3 location)
+        {
+            elapsed = float.IsFinite(seconds) ? Mathf.Max(0, seconds) : 0;
+            Drift=Vector3.zero;
+            Lightning=0;
+            DischargeStrength=0;
+            Tick(0,altitude,location);
+        }
+
+        internal static Vector3 LightColumn(Vector3 origin, SolarLight star, float altitude, float bottom, float top)
+        {
+            var normal = origin / (float)Radius + Vector3.up;
+            float elevation = star.Direction.y;
+            float path = Mathf.Max(0, Mathf.Lerp(bottom, top, .26f) - altitude) / Mathf.Max(.14f, elevation);
+            return origin + (star.PlanetDirection - elevation * normal) * path;
+        }
+
+        // Pick a real passing front or sunlit gap at this landing site. Jump
+        // between distant weather systems before searching neighbouring cells.
+        // Retain the longest match if a very dry seed cannot sustain a storm.
+        static int Departure(bool storm, Vector3 point, SolarLight sun)
+        {
+            int preferred = storm ? 0 : 62440;
+            int duration = storm ? 60 : 180;
+            int best = preferred, longest = 0;
+            // A golden-ratio stride across the day avoids testing nearly
+            // identical weather repeatedly when a pressure front stalls.
+            const int day = 86400, stride = 53399;
+            for (int i = 0; i < 2048; i++)
+            {
+                int start = (preferred + i * stride) % day;
+                int t = 0;
+                for (; t <= duration; t += 2)
+                {
+                    var air = Sample(point, start + t, out float cover);
+                    if (storm)
+                    {
+                        if (air.Rain < .34f || (t == 0 && air.Rain < .56f)) break;
+                    }
+                    else
+                    {
+                        if (cover > .42f || air.Storm > .42f) break;
+                        if (t % 30 != 0) continue;
+                        var beam = LightColumn(point, sun, 0, air.CloudBase, air.CloudTop);
+                        Sample(beam, start + t, out float shade);
+                        if (shade > .45f) break;
+                    }
+                }
+                if (t > duration) return start;
+                if (t > longest) { best = start; longest = t; }
+            }
+            return best;
+        }
 
         // Reserve separate hash channels for atmospheric composition, prevailing
         // circulation and pressure. Changing a world's seed changes its climate.
@@ -33,15 +103,17 @@ namespace Heliopause
 
         // Normalized to Vesper's sea-level density. The last two scale heights
         // taper into vacuum, where air resistance and exterior sound must vanish.
-        public static float DensityAt(float altitude)
+        public static float DensityAt(float altitude) => DensityFor(World, altitude);
+
+        internal static float DensityFor(int world, float altitude)
         {
-            float column = Column(World);
+            float column = Column(world);
             float h = Mathf.Max(0, altitude) / column;
             if (h >= 75000) return 0;
             return column * Mathf.Exp(-h / 9600) * (1 - Fade(54500, 75000, h));
         }
 
-        static Vector3 Flow(int world)
+        internal static Vector3 Flow(int world)
         {
             float bearing = Channel(world, 3, 0) * (2 * Mathf.PI);
             return new Vector3(-Mathf.Cos(bearing), 0, Mathf.Sin(bearing)) * (9 + 9 * Humidity(world));
@@ -49,19 +121,28 @@ namespace Heliopause
 
         // The same advected volume is sampled under the ship, at a requested
         // approach point, from orbit and on the destination disc during warp.
-        static Vector3 DomainOffset(int world, float seconds)
+        static Vector3 DomainOffset(int world, Vector3 flow, float seconds)
         {
             var origin = new Vector3(Channel(world, 0, 1), Channel(world, 1, 1), Channel(world, 2, 1));
-            return origin * 674000 - Flow(world) * seconds;
+            return origin * 674000 - flow * seconds;
         }
 
         internal Vector4 Domain(int world)
         {
-            var p = DomainOffset(world, (float)elapsed);
+            var p = DomainOffset(world, Flow(world), Seconds);
             return new Vector4(p.x, p.y, p.z, Humidity(world));
         }
 
-        internal float Seconds => (float)elapsed;
+        // Convective cells cross the parent front under wind shear. Send the
+        // same displacement in the fine noise's rotated coordinates to the GPU.
+        static Vector3 BankShift(Vector3 flow, float seconds)
+        {
+            Vector3 shear = .11f * flow + .13f * Vector3.Cross(Vector3.up, flow);
+            return RotateBand(RotateBand(shear)) * (-.00185f * seconds);
+        }
+
+        internal Vector3 BankShift(int world) => BankShift(Flow(world), Seconds);
+        public float Seconds => (float)elapsed;
 
         // A pair of migrating pressure centres on opposite hemispheres bends
         // the fronts into spiral bands. Their bearing and extent are seeded.
@@ -78,33 +159,106 @@ namespace Heliopause
             Forecast(double latitude, double longitude, float secondsAhead = 0) =>
             Sample(Point(latitude, longitude), (float)(elapsed + secondsAhead), out _);
 
-        public float CoverageAt(Vector3 surfacePoint)
+        // A point forecast samples the same clock, wind shear and optical
+        // depth as a live observer, without switching the active terrain.
+        public FrontReading Front(double latitude, double longitude, float secondsAhead = 0, float altitude = 0) =>
+            FrontOn(World, latitude, longitude, secondsAhead, altitude);
+
+        public FrontReading FrontOn(int world, double latitude, double longitude, float secondsAhead = 0, float altitude = 0) =>
+            new(world, Point(latitude, longitude), (float)(elapsed + secondsAhead), altitude);
+
+        public readonly struct FrontReading
         {
-            Sample(surfacePoint, Seconds, out float coverage);
+            public readonly Vector3 Wind, SurfaceWind;
+            public readonly float Rain, Storm, Coverage, CloudBase, CloudTop, Density;
+            public readonly float Severity, Visibility, Downburst;
+            public readonly OchreStorms.Reading Hazard;
+            internal readonly float extinction;
+
+            public string Warning => Hazard.Tornado >= .18f ? "TORNADO" :
+                Hazard.Hurricane >= .38f ? "HURRICANE" : Hazard.Eye > .5f ? "CYCLONE EYE" :
+                Hazard.Acid > .02f ? "ACID RAIN" : Downburst >= .68f ? "DOWNBURST" :
+                Severity >= .35f ? "SQUALL" : Visibility < 150 ? "LOW VISIBILITY" : "";
+
+            internal FrontReading(int world, Vector3 point, float seconds, float altitude)
+            {
+                altitude = Mathf.Max(0, altitude);
+                var surface = Sample(world, point, seconds, out float coverage, out var field, out float burst);
+                Storm = surface.Storm;
+                Coverage = coverage;
+                SurfaceWind = surface.Wind;
+                CloudBase = surface.CloudBase;
+                CloudTop = surface.CloudTop;
+                Density = DensityFor(world, altitude);
+                Rain = surface.Rain * (1 - Fade(CloudBase, CloudBase + 540, altitude));
+                Hazard = world == OchreStorms.World
+                    ? field.AtHeight(altitude, CloudBase, CloudTop, Rain, Storm) : default;
+                float shear = Fade(CloudBase, CloudTop, altitude);
+                var flow = field.reach > 0 && altitude > .65f * CloudBase
+                    ? SurfaceWind - field.Wind + Hazard.Wind : SurfaceWind;
+                // A downburst spreads horizontally at the ground. Keep the
+                // downdraft clear of liftoff and diminish it above the bank.
+                Downburst = burst * (1 - shear);
+                flow.y -= 12 * Downburst * Fade(8, 85, altitude);
+                Wind = flow * ((1 + .45f * shear) * Density / Column(world));
+                float gale = Fade(18, 42, Wind.magnitude);
+                Severity = Mathf.Max(Mathf.Max(Downburst, gale), Mathf.Max(Hazard.Tornado, Hazard.Hurricane));
+
+                // The marine shaders use exp(-(distance * extinction)^2).
+                // Report the distance where a dark silhouette has 2% contrast.
+                float spray = .00016f + .00019f * Aerosol(world) + .0014f * Storm * Storm + .011f * Rain;
+                float aerosol = .000023f * (1 - Fade(3500, 12000, altitude));
+                // A chilled rain shaft becomes briefly opaque as the cold
+                // pool arrives. Between shafts distant coastlines reappear.
+                float veil = Rain * (.049f * Severity + .065f * Fade(.80f,.99f,Downburst))
+                    + .072f * Hazard.Tornado;
+                float cloud = Coverage * Fade(CloudBase - 180, CloudBase + 60, altitude) *
+                    (1 - Fade(CloudTop - 220, CloudTop + 100, altitude));
+                extinction = Density * (aerosol + spray / (1 + altitude / 26 + altitude * altitude / 2600)
+                    + veil + cloud * (.003f + .012f * Storm));
+                Visibility = extinction > 0 ? 1.9778835f / extinction : float.PositiveInfinity;
+            }
+        }
+
+        public float CoverageAt(Vector3 surfacePoint, float secondsAhead = 0)
+        {
+            Sample(surfacePoint, (float)(elapsed + secondsAhead), out float coverage);
             return coverage;
+        }
+
+        internal static OchreStorms.Reading SurfaceHazard(Vector3 location, float seconds)
+        {
+            var local = Sample(World, location, seconds, out _, out var field, out _);
+            return field.AtHeight(0, local.CloudBase, local.CloudTop, local.Rain, local.Storm);
         }
 
         // BankCover in CloudBanks.hlsl samples this same advected column.
         // The storm sets the regional humidity. Passing cells can leave
         // breaks in a front and carry showers across otherwise dry ground.
-        static float BankCover(Vector3 layer, float storm)
+        static float BankCover(Vector3 layer, float storm, Vector3 shift)
         {
             Vector3 p = RotateBand(layer);
-            float mass = .65f * Noise(p * .00066f) + .35f * Noise(RotateBand(p) * .00185f);
+            float mass = .65f * Noise(p * .00066f) + .35f * Noise(RotateBand(p) * .00185f + shift);
             return Fade(.36f, .66f, mass + .46f * (storm - .5f));
         }
 
         // Keep the regional front and cloud boundaries in sync with Horizon.shader.
         // Sampling the sphere rather than flat latitude/longitude prevents a seam.
         static (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
-            Sample(Vector3 location, float seconds, out float coverage)
+            Sample(Vector3 location, float seconds, out float coverage) =>
+            Sample(World, location, seconds, out coverage, out _, out _);
+
+        static (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
+            Sample(int world, Vector3 location, float seconds, out float coverage,
+                out OchreStorms.Reading field, out float burst)
         {
-            float humidity = Humidity(World);
-            var gyre = Gyre(World, seconds);
+            float humidity = Humidity(world);
+            var gyre = Gyre(world, seconds);
             var up = location / (float)Radius + Vector3.up;
             Vector3 pole = gyre;
             var plane = up - pole * Vector3.Dot(pole, up);
-            var undisturbed = location + DomainOffset(World, seconds);
+            var prevailing = Flow(world);
+            var undisturbed = location + DomainOffset(world, prevailing, seconds);
             float shear = Noise(undisturbed * .0000052f) - .5f;
             float radius = plane.magnitude / gyre.w * (1 + .32f * shear);
             float spin = 1 - Fade(0, 1, radius);
@@ -121,7 +275,16 @@ namespace Heliopause
             float moisture = .52f * pressure + .29f * band + .19f * cell + .24f * humidity;
             float eyewall = .31f * (1 - Fade(.08f, .36f, radius)) - .74f * (1 - Fade(.012f, .052f, radius));
             float storm = Fade(.51f, .86f, moisture + eyewall);
-            coverage = BankCover(undisturbed, storm);
+            var north = new Vector3(0, -up.z, up.y);
+            north = north.sqrMagnitude > 1e-10f ? north.normalized : Vector3.forward;
+            field = world == OchreStorms.World ? OchreStorms.Field(up, north, seconds) : default;
+            if (field.reach > 0)
+                storm = Mathf.Lerp(Mathf.Max(storm,field.band), .025f, field.Eye);
+            var test=WeatherDebug.On(world);
+            float blend=test?.Blend(location,ref storm)??0;
+            coverage = BankCover(undisturbed, storm, BankShift(prevailing, seconds));
+            if (field.reach > 0)
+                coverage = (1 - field.Eye) * Mathf.Max(coverage, .98f * Fade(.16f, .71f, field.band));
             float bottom = 2040 - 660 * humidity - 845 * storm;
             float top = bottom + 860 + storm * (710 + 970 * humidity);
             float gust = Noise(RotateBand(undisturbed) * .0038f + Vector3.up * (.16f * seconds));
@@ -129,39 +292,70 @@ namespace Heliopause
             float angle = (veer - .5f) * 1.84f + (band - .5f) * .86f;
             // Resolve the planetary wind along the ship's tangent axes. Storm
             // winds circulate around the eye rather than crossing straight through.
-            var air = Flow(World) - tangent.normalized * (spin * 23 * Fade(0, .08f, radius));
-            var north = new Vector3(0, -up.z, up.y);
-            north = north.sqrMagnitude > 1e-10f ? north.normalized : Vector3.forward;
+            var air = prevailing - tangent.normalized * (spin * 23 * Fade(0, .08f, radius));
             var flow = new Vector3(Vector3.Dot(air, Vector3.Cross(up, north)), 0, Vector3.Dot(air, north));
             float sin = Mathf.Sin(angle), cos = Mathf.Cos(angle);
             var wind = new Vector3(flow.x * cos + flow.z * sin, 0, flow.z * cos - flow.x * sin);
             wind *= .25f + .54f * storm + .48f * gust;
-            float rain = Fade(.50f, .84f, coverage) * Fade(.20f, .80f, storm + .38f * (veer - .5f))
+            if (field.reach > 0) wind = wind * (1 - .96f * field.reach) + field.Wind;
+            test?.Apply(blend,ref coverage,ref gust,ref wind);
+            float rain = Fade(.60f, .84f, coverage) * Fade(.20f, .80f, storm + .38f * (veer - .5f))
                        * (.56f + .44f * gust);
+            // Wet cells carry a descending cold pool. The advancing edge
+            // accelerates outflow and veers across the prevailing wind. Leave
+            // the eye and vortex winds to their resolved circulation model.
+            burst = Fade(.45f, .86f, storm) * Fade(.55f, .94f, coverage)
+                * (.48f + .52f * Fade(.24f, .78f, gust)) * (1 - field.reach);
+            if (burst > 0)
+            {
+                var heading = wind.normalized;
+                var flank = new Vector3(-heading.z, 0, heading.x);
+                wind += burst * ((10 + 10 * gust) * heading + 22 * (veer - .5f) * flank);
+            }
             return (wind, storm, rain, bottom, top);
+        }
+
+        // Match Horizon's PlanetVector at the walking eye. A separate sample
+        // lets the listener cross a shower without changing forces on the hull.
+        internal Vector3 Observe(Squall ship, Vector3 origin, double longitude, float altitude, Vector3 offset)
+        {
+            var up = origin / (float)Radius + Vector3.up;
+            var north = new Vector3(0, (float)-System.Math.Sin(longitude), (float)System.Math.Cos(longitude));
+            var tangent = Vector3.Cross(up, north) * offset.x + north * offset.z;
+            var column = origin + tangent - up * (tangent.sqrMagnitude / (2 * (float)Radius));
+            elapsed = ship.elapsed;
+            Tick(0, altitude, column);
+            // Boarding must not jump the foliage phase or replay old thunder.
+            Drift = ship.Drift;
+            Lightning = ship.Lightning;
+            Discharge = ship.Discharge - offset;
+            DischargeStrength = ship.DischargeStrength;
+            return column;
         }
 
         public void Tick(float dt, float altitude, Vector3 location)
         {
             elapsed += dt;
-            var local = Sample(location, Seconds, out float coverage);
-            Coverage = coverage;
-            SurfaceWind = local.Wind;
-            Storm = local.Storm;
-            CloudBase = local.CloudBase;
-            CloudTop = local.CloudTop;
-            Density = DensityAt(altitude);
-            float shear = Fade(CloudBase, CloudTop, altitude);
-            Wind = SurfaceWind * ((1 + .45f * shear) * Density / Column(World));
+            Conditions = new FrontReading(World, location, Seconds, altitude);
             Drift += SurfaceWind * dt;
-            Rain = local.Rain * (1 - Fade(CloudBase, CloudBase + 540, altitude));
 
             // Each time interval gets a different discharge instant. Clear
             // columns skip it and the sheet flash fades above the cloud top.
             int slot = (int)(elapsed / 13);
             float age = (float)(elapsed - slot * 13d) - 1 - 10 * Channel(World, slot, -5);
             float pulse = age < 0 ? 0 : Mathf.Exp(-age * 8) + .55f * Mathf.Exp(-Mathf.Abs(age - .22f) * 22);
-            Flash = pulse * Coverage * Fade(.49f, .88f, Storm) * (1 - Fade(CloudTop - 650, CloudTop + 1350, altitude));
+            float strength = Coverage * Fade(.49f, .88f, Storm) * (1 - Fade(CloudTop - 650, CloudTop + 1350, altitude));
+            Flash = pulse * strength;
+            // Both pulses illuminate the same cloud. Cross its discharge time
+            // once, even if a frame spans the first pulse.
+            if (age >= 0 && age < dt && strength > .035f)
+            {
+                float range = 325 + 2250 * Channel(World, slot, -6);
+                float azimuth = 2 * Mathf.PI * Channel(World, slot, -7);
+                Discharge = new(range * Mathf.Sin(azimuth), CloudBase - altitude, range * Mathf.Cos(azimuth));
+                DischargeStrength = strength;
+                Lightning++;
+            }
         }
     }
 }

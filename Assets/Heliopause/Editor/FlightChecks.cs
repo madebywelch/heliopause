@@ -50,7 +50,19 @@ namespace Heliopause
                 var dusk=SolarSystem.Surface(world,0,0,0,.5*SolarSystem.Period);
                 Check(dawn.Direction.y*dusk.Direction.y<0 && Mathf.Min(dawn.Visibility,dusk.Visibility)<.001f &&
                     Mathf.Max(dawn.Visibility,dusk.Visibility)>.99f,"Surface daylight did not follow the solar orbit");
+                var light=Avionics.Daylight(world,0,0,0);
+                var dark=Avionics.Daylight(world,0,0,.5*SolarSystem.Period);
+                Check(light.metres==0 && light.elevation>0 && dark.metres>0 && dark.elevation<0,
+                    "Daylight guidance disagrees with surface illumination");
+                // Follow the indicated great-circle arc from the night side.
+                double arc=dark.metres/OceanWorld.Radius, heading=dark.heading*Math.PI/180;
+                double lat=Math.Asin(Math.Sin(arc)*Math.Sin(heading));
+                double lon=Math.Atan2(Math.Sin(arc)*Math.Cos(heading),Math.Cos(arc));
+                var horizon=SolarSystem.Surface(world,lat,lon,0,.5*SolarSystem.Period);
+                Check(Math.Abs(horizon.Direction.y)<.01,"Indicated day boundary misses the solar horizon");
             }
+            var drift=Avionics.Drift(new Vector3(3,17,4),Vector2.right);
+            Check(drift==new Vector2(-4,3),"Landing drift does not follow ship heading");
             var star=SolarSystem.Centre(0);
             var distance=new Unity.Mathematics.double3(.1*SolarSystem.Distance,0,0);
             var near=SolarSystem.At(star+distance,0);
@@ -78,18 +90,36 @@ namespace Heliopause
             Check(e && e.systems && e.avionics && e.joinery && e.weather && e.damage,"Missing vessel systems");
             var audio=e.sounds;
             Check(audio && audio.enabled,"Missing cabin audio routing");
-            var cues=new[]{audio.chair,audio.bunk,audio.panelOn,audio.panelOff,audio.ignition,audio.lift,
+            var cues=new[]{audio.chair,audio.bunk,audio.panelOn,audio.panelOff,audio.relayOn,audio.ignition,audio.lift,
                 audio.hatchOpen,audio.hatchClose,audio.shower,audio.warpStart,audio.warpEnd,audio.warpLoop};
             var clips=new System.Collections.Generic.HashSet<AudioClip>();
             foreach(var clip in cues)
                 Check(clip && clip.length>0 && clips.Add(clip),"Missing, empty or duplicate cabin or flight cue");
+            foreach(var name in new[]{"Wind","Roof","Rain","Gust","ThunderNear","ThunderRoll","ThunderFar"})
+            {
+                var clip=Resources.Load<AudioClip>("Storm/"+name);
+                Check(clip && clip.channels==2 && clip.frequency>=44100 && clip.samples>0 && clips.Add(clip),
+                    "Missing, duplicated or degraded storm recording: "+name);
+            }
             Check(audio.score!=null && audio.score.Length>=2,"Missing flight music");
             foreach(var clip in audio.score)
                 Check(clip && clip.length>0 && clips.Add(clip),"Missing, empty or repeated flight track");
             Check((Physics.DefaultRaycastLayers & (1 << e.gameObject.layer))==0,"Player blocks interaction rays");
             Check(!GameObject.Find("Thermostat") && !e.joinery.GetComponentInChildren<TextMesh>(),"Legacy wall controls or text present");
-            Check(new SerializedObject(e.joinery).FindProperty("leaves").arraySize==49,"Missing movable cabin panels");
+            Check(new SerializedObject(e.joinery).FindProperty("leaves").arraySize==30,"Missing movable cabin panels");
             Check(new SerializedObject(e.avionics).FindProperty("typeface").objectReferenceValue,"Missing instrument font");
+            Check(QualitySettings.activeColorSpace==ColorSpace.Linear,"Linear lighting required for exposure and sky occlusion");
+            foreach(var guid in AssetDatabase.FindAssets("t:Material",new[]{"Assets/Heliopause/Materials","Assets/Heliopause/Shore"}))
+            {
+                var path=AssetDatabase.GUIDToAssetPath(guid);
+                var surface=AssetDatabase.LoadAssetAtPath<Material>(path);
+                Check(surface && surface.shader && surface.shader.isSupported,"Unsupported surface at "+path);
+                if(surface.shader.name!="Universal Render Pipeline/Lit") continue;
+                float smoothness=surface.GetFloat("_Smoothness"), metallic=surface.GetFloat("_Metallic");
+                Check(smoothness>=0 && smoothness<=1 && metallic>=0 && metallic<=1,"Invalid physical material at "+path);
+                Check(!surface.name.StartsWith("Hull") || metallic==0 || metallic==1 || surface.GetTexture("_MetallicGlossMap"),
+                    "Mixed bare and painted hull surfaces need a metallic mask at "+path);
+            }
             foreach (var guid in AssetDatabase.FindAssets("t:Shader",new[]{"Assets/Heliopause"}))
             {
                 var file=AssetDatabase.GUIDToAssetPath(guid);
@@ -147,7 +177,6 @@ namespace Heliopause
                         0=>!e.InOrbit && !e.Afloat,
                         1=>e.EngineOn,
                         2=>e.EngineOn && (e.Hovering || e.InOrbit),
-                        3=>e.damage.DishIntact,
                         4=>e.InOrbit && e.Path.OrbitSafe,
                         7=>e.EngineOn && e.Throttle>0,
                         8=>e.EngineOn && e.Throttle<1,

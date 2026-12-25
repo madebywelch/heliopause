@@ -2,6 +2,7 @@ using System;
 using Heliopause;
 using UnityEngine;
 using UnityEngine.Rendering;
+using static Heliopause.DriveLayout;
 
 public sealed class EngineWash : MonoBehaviour
 {
@@ -10,6 +11,9 @@ public sealed class EngineWash : MonoBehaviour
     {
         public Transform exit;
         public Light glow;
+        public Renderer flame;
+        public Vector3 axis;
+        [NonSerialized] public float drive;
         public ParticleSystemForceField momentum;
     }
 
@@ -18,8 +22,8 @@ public sealed class EngineWash : MonoBehaviour
     {
         public Renderer[] outlets;
         public Light lamp;
-        public Vector3 force;
-        public Vector3 torque;
+        public Circuit circuit;
+        public float side;
         [NonSerialized] public float drive;
     }
     [SerializeField] Bank[] controls = Array.Empty<Bank>();
@@ -31,10 +35,14 @@ public sealed class EngineWash : MonoBehaviour
     readonly System.Random random = new(9231);
     readonly RaycastHit[] ground = new RaycastHit[12];
     MaterialPropertyBlock emission, pulse;
-    float power, start, carry, lift;
-    // Four movable stern outlets, two fixed bow lifts. The surface solver
-    // and spray both receive the very transforms used to draw the jets.
-    public const int OutletCount = 6;
+    float start, carry, transfer;
+    // Four fixed main outlets followed by two pairs of vertical lift jets.
+    // ShoreReflection, Flora and the CPU water solver consume this layout.
+    public const int OutletCount = 8;
+    // Unity fixes a global array's capacity on its first upload, even across
+    // script reloads. Keep the eight-jet layout distinct from six-jet sessions.
+    public static readonly int JetMouth = Shader.PropertyToID("_JetMouth8");
+    public static readonly int JetDirection = Shader.PropertyToID("_JetDirection8");
     readonly Vector4[] outlets = new Vector4[OutletCount];
     readonly Vector4[] directions = new Vector4[OutletCount];
     public bool GetOutlet(int index, out Vector3 origin, out Vector3 axis, out float strength)
@@ -44,25 +52,18 @@ public sealed class EngineWash : MonoBehaviour
         strength = outlets[index].w;
         return strength > .001f;
     }
-    public float VectorAngle { get; private set; }
+    // Submerged lift jets force gas back to the surface around the keel.
+    // Pass the same venting depth to the spray and displacement solvers.
+    internal float VentDepth(int index) => directions[index].w;
+    public float MainDrive { get; private set; }
+    public float ChamberDrive { get; private set; }
+    public float LiftDrive { get; private set; }
     public float PortDrive { get; private set; }
     public float StarboardDrive { get; private set; }
-    [SerializeField] Transform vectorDrive;
-    Quaternion structureBind,nozzleBind;
-    static readonly Vector3 pivot=DriveLayout.Pivot;
-    Quaternion vectorRotation=Quaternion.identity;
-    void Awake()
-    {
-        if(vectorDrive) structureBind=vectorDrive.localRotation;
-        if(nozzles) nozzleBind=nozzles.transform.localRotation;
-    }
-
-    Vector3 Port(Vector3 point) => pivot+vectorRotation*(point-pivot);
 
 #if UNITY_EDITOR
     public void Initialize(Transform hull, ParticleSystem rain)
     {
-        vectorDrive=hull.Find("VectorDrive");
         foreach (var part in hull.GetComponentsInChildren<Renderer>(true))
         {
             if (!part.name.StartsWith("Nozzles", StringComparison.Ordinal)) continue;
@@ -72,8 +73,8 @@ public sealed class EngineWash : MonoBehaviour
             lightSlot = slot;
             break;
         }
-        if (!vectorDrive || !nozzles)
-            throw new InvalidOperationException("Missing drive hinge mesh or emissive nozzle throats on " + hull.name);
+        if (!nozzles)
+            throw new InvalidOperationException("Missing emissive nozzle throats on " + hull.name);
         Transform Child(string title, Vector3 position, Transform parent=null)
         {
             var child = new GameObject(title).transform;
@@ -83,7 +84,7 @@ public sealed class EngineWash : MonoBehaviour
         }
         jets = Child("Exhaust cones", Vector3.zero);
         var shader = ShoreBuilder.MaterialAsset("Exhaust", "Exhaust");
-        Renderer Outlet(Transform group, Vector3 port, Vector3 exhaust, float radius)
+        Renderer Outlet(Transform group, Vector3 port, Vector3 exhaust, float radius, float reach=1)
         {
             // The shader integrates a canonical jet with a .46 radius and -Z axis.
             float scale = radius / .46f;
@@ -91,86 +92,78 @@ public sealed class EngineWash : MonoBehaviour
             volume.name = "Plasma";
             DestroyImmediate(volume.GetComponent<Collider>());
             volume.transform.SetParent(group,false);
-            volume.transform.localPosition = port + exhaust * (4.7f * scale);
+            volume.transform.localPosition = port + exhaust * (4.7f * scale * reach);
             volume.transform.localRotation = Quaternion.FromToRotation(Vector3.back,exhaust);
-            volume.transform.localScale = new Vector3(2.6f, 2.6f, 10) * scale;
+            volume.transform.localScale = new Vector3(2.6f, 2.6f, 10*reach) * scale;
             var r = volume.GetComponent<Renderer>();
             r.sharedMaterial = shader;
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = false;
             return r;
         }
-        // Four bearings share one hinge axis. Parenting all effects to the
-        // actual mouth keeps their offsets fixed throughout the gimbal sweep.
         var forces = rain.externalForces;
         forces.enabled = true;
         forces.influenceFilter = ParticleSystemGameObjectFilter.List;
-        Bell Attach(string name, float x)
+        Bell Attach(string name, Vector3 position, Vector3 axis, float radius)
         {
-            var exit=Child(name,new(x,DriveLayout.Height,DriveLayout.Exit),jets);
-            Outlet(exit,Vector3.zero,Vector3.back,.321f);
-            var glow=Child("Exhaust light",Vector3.back*.47f,exit).gameObject.AddComponent<Light>();
+            var exit=Child(name,position,jets);
+            var flame=Outlet(exit,Vector3.zero,axis,radius);
+            var glow=Child("Exhaust light",axis*.47f,exit).gameObject.AddComponent<Light>();
             glow.type=LightType.Point;
             glow.range=4.8f;
             glow.intensity=0;
-            var field=Child("Plume momentum",Vector3.back*1.85f,exit).gameObject.AddComponent<ParticleSystemForceField>();
+            var field=Child("Plume momentum",axis*1.85f,exit).gameObject.AddComponent<ParticleSystemForceField>();
             field.shape=ParticleSystemForceFieldShape.Sphere;
             field.endRange=1.85f;
             field.enabled=false;
             forces.AddInfluence(field);
-            return new Bell { exit=exit, glow=glow, momentum=field };
+            return new Bell { exit=exit, axis=axis, flame=flame, glow=glow, momentum=field };
         }
+        Bell Main(string name,float x) => Attach(name,new Vector3(x,Height,Exit),Vector3.back,.321f);
         bells=new[]
         {
-            Attach("Port outer",-DriveLayout.Outer), Attach("Port inner",-DriveLayout.Inner),
-            Attach("Starboard inner",DriveLayout.Inner), Attach("Starboard outer",DriveLayout.Outer)
+            Main("Port outer",-Outer), Main("Port inner",-Inner),
+            Main("Starboard inner",Inner), Main("Starboard outer",Outer),
+            Attach("Port fore lift",new(-1.151f,-.622f,ForeArm),Vector3.down,Lift),
+            Attach("Starboard fore lift",new(1.151f,-.622f,ForeArm),Vector3.down,Lift),
+            Attach("Port aft lift",new(-2.62f,-.235f,-AftArm),Vector3.down,Lift),
+            Attach("Starboard aft lift",new(2.62f,-.235f,-AftArm),Vector3.down,Lift)
         };
-
         ValidateMounts();
 
         var banks = new System.Collections.Generic.List<Bank>();
-        void Mount(string name, Vector3 center, Vector3 axis, float radius, bool paired, float translation = 1)
+        void Mount(Circuit circuit,float side,Vector3 center,Vector3 axis,float radius,int count=1,Vector3 step=default)
         {
-            var root = Child(name,center);
-            var force = -axis;
-            var moment = Vector3.Cross(center,force);
-            var bank = new Bank
+            var root=Child((side<0?"Port ":"Starboard ")+circuit,center,jets);
+            var bank=new Bank { circuit=circuit, side=side, outlets=new Renderer[count] };
+            for(int i=0;i<count;i++)
             {
-                force = force * translation,
-                torque = new Vector3(moment.y/Mathf.Abs(center.z),moment.x/Mathf.Abs(center.z),Mathf.Clamp(moment.z,-1,1)),
-                outlets = new Renderer[paired ? 2 : 1]
-            };
-            for (int i = 0; i < bank.outlets.Length; i++)
-            {
-                var offset = paired ? Vector3.forward * (.175f * (i - .5f)) : Vector3.zero;
-                bank.outlets[i] = Outlet(root,offset,axis,radius);
-                bank.outlets[i].enabled = false;
+                bank.outlets[i]=Outlet(root,step*(i-(count-1)*.5f),axis,radius,1.65f);
+                bank.outlets[i].enabled=false;
             }
-            bank.lamp = new GameObject("Jet glow").AddComponent<Light>();
-            bank.lamp.transform.SetParent(root,false);
-            bank.lamp.transform.localPosition = axis * (1.6f * radius);
-            bank.lamp.type = LightType.Point;
-            bank.lamp.color = new Color(.52f,.78f,1);
-            bank.lamp.range = radius * 6;
-            bank.lamp.enabled = false;
+            bank.lamp=Child("Jet glow",axis*(1.6f*radius),root).gameObject.AddComponent<Light>();
+            bank.lamp.type=LightType.Point;
+            bank.lamp.color=new Color(.52f,.78f,1);
+            bank.lamp.range=radius*8;
+            bank.lamp.enabled=false;
             banks.Add(bank);
         }
-        // Equal chamber pressure gives thrust proportional to exit area. Throttle
-        // the longer lever arm back for translation so it does not induce a turn.
-        const float sideAft = 5.1825f, sideBow = 3.5325f;
-        const float trimArm = 5.0625f, liftBow = 3.045f;
-        const float trimRadius = .064f, liftRadius = .345f;
-
-        foreach (float s in new[] { -1f, 1f })
+        foreach(float s in new[]{-1f,1f})
         {
-            Mount("Aft lateral",new(DriveLayout.AftRcs*s,1.425f,-sideAft),Vector3.right*s,.054f,true,sideBow/sideAft);
-            Mount("Bow lateral",new(2.065f*s,1.425f,sideBow),Vector3.right*s,.054f,true);
-            Mount("Bow trim",new(.594f*s,-.260f,trimArm),Vector3.down,trimRadius,true);
-
-            Mount("Forward lift",new(1.151f*s,-.622f,liftBow),Vector3.down,liftRadius,false);
+            var pair=Vector3.forward*.175f;
+            Mount(Circuit.LateralAft,s,new(AftRcs*s,1.425f,-SideAft),Vector3.right*s,.054f,2,pair);
+            Mount(Circuit.LateralFore,s,new(2.065f*s,1.425f,SideFore),Vector3.right*s,.054f,2,pair);
+            Mount(Circuit.Trim,s,new(.594f*s,-.260f,5.0625f),Vector3.down,Trim,2,pair);
+            Mount(Circuit.RollUp,s,new(RollArm*s,-.18f,ChineFore),Vector3.down,Chine);
+            Mount(Circuit.RollDown,s,new(RollArm*s,.81f,ChineFore),Vector3.up,Chine);
+            Mount(Circuit.Dorsal,s,new(2.62f*s,2.70f,-AftArm),Vector3.up,Dorsal);
+            Mount(Circuit.Reverse,s,new(3.125f*s,1.32f,-4.575f),Vector3.forward,Reverse);
+            var axis=new Vector3(s*.911f,0,.412f).normalized;
+            Mount(Circuit.Brake,s,new Vector3(s*1.690f,.703f,5.629f)+axis*.118f,axis,Brake,3,
+                new Vector3(s*.410f,0,-.912f).normalized*.172f);
         }
-        controls = banks.ToArray();
-        plume = Child("Entrained spray", pivot).gameObject.AddComponent<ParticleSystem>();
+        controls=banks.ToArray();
+        plume=Child("Entrained spray",Vector3.zero).gameObject.AddComponent<ParticleSystem>();
         plume.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = plume.main;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -200,6 +193,7 @@ public sealed class EngineWash : MonoBehaviour
         var vertices=nozzles.GetComponent<MeshFilter>().sharedMesh.vertices;
         foreach(var bell in bells)
         {
+            if(bell.axis!=Vector3.back) continue;
             var exit=bell.exit.position;
             Bounds throat=default;
             bool found=false;
@@ -218,143 +212,262 @@ public sealed class EngineWash : MonoBehaviour
     }
 #endif
 
+    KestrelDrives kestrel;
+
+    // Reuse the scene's plasma volumes and rain force fields. The eight
+    // outlets are the same ones consumed by sea, dust, vegetation and spray.
+    internal void UseKestrel(KestrelModel model)
+    {
+        if (kestrel!=null) return;
+        kestrel=new KestrelDrives(model,transform);
+        nozzles=null;
+        plume.GetComponent<ParticleSystemRenderer>().enabled=true;
+        for(int i=0;i<bells.Length;i++)
+        {
+            var bell=bells[i];
+            var mount=KestrelDrives.Outlet(i);
+            bell.exit.localPosition=mount;
+            KestrelDrives.Volume(bell.flame,bell.axis,i<4?.415f:.465f,false);
+        }
+        foreach(var bank in controls)
+        {
+            var socket=kestrel.Mount(bank.circuit,bank.side);
+            bank.lamp.transform.parent.localPosition=socket.mouth;
+            bank.lamp.transform.localPosition=socket.axis*.13f;
+            bank.lamp.range=socket.radius*9;
+            // Each Kestrel circuit has one full-bore exit per side.
+            for(int i=1;i<bank.outlets.Length;i++) bank.outlets[i].enabled=false;
+            Array.Resize(ref bank.outlets,1);
+            KestrelDrives.Volume(bank.outlets[0],socket.axis,socket.radius,true);
+        }
+        kestrel.Finish();
+    }
+
+    readonly JetDust dust = new();
+    public int DustCount => dust.Count;
+    public int DustEmitted => dust.Emitted;
+
+    void Awake()
+    {
+        dust.Initialize(transform);
+        SetThroats(0);
+    }
+    void OnDestroy()
+    {
+        dust.Dispose();
+        kestrel?.Dispose();
+    }
+
+    void SetThroats(float heat)
+    {
+        if(kestrel!=null)
+        {
+            kestrel.Heat(heat,bells[4].drive,bells[6].drive);
+            return;
+        }
+        if(!nozzles) return;
+        emission??=new MaterialPropertyBlock();
+        // The shared running-light material is emissive by default. Keep the
+        // unlit chamber dark, including the first frame before flight ticks.
+        emission.SetColor("_BaseColor",new Color(.13f,.11f,.10f));
+        Vector3 color=Vector3.Lerp(new Vector3(1,.41f,.13f),new Vector3(.42f,.74f,1),
+            Mathf.SmoothStep(0,1,heat*1.85f));
+        emission.SetVector("_EmissionColor",color*(4.6f*Mathf.Sqrt(heat)));
+        nozzles.SetPropertyBlock(emission,lightSlot);
+    }
+
     void OnDisable()
     {
+        dust.Clear();
+        MainDrive=ChamberDrive=LiftDrive=PortDrive=StarboardDrive=transfer=0;
+        foreach(var bell in bells) bell.drive=0;
+        SetThroats(0);
         Shader.SetGlobalVector("_Exhaust",Vector4.zero);
         Array.Clear(outlets,0,outlets.Length);
-        Shader.SetGlobalVectorArray("_JetMouth",outlets);
+        Shader.SetGlobalVectorArray(JetMouth,outlets);
         if (jets) jets.gameObject.SetActive(false);
     }
 
-    public void Maneuver(Vector3 thrust, float yaw, float pitch,float roll)
+    public void Simulate(Expedition game,float density,Vector3 wind,float dt)
     {
-        // Each bearing can swing from aft to vertical. Pitch authority is
-        // differential lift between the bow jets and the rear mounts.
-        float angle=Mathf.Atan2(Mathf.Max(0,thrust.y),Mathf.Max(0,thrust.z));
-        lift=Mathf.Clamp01(angle*(2/Mathf.PI)+pitch*.19f);
-        float port=0,starboard=0;
-        foreach (var bank in controls)
+        if(!isActiveAndEnabled || dt<=0) return;
+        dt=Mathf.Min(dt,.1f);
+        density=Mathf.Clamp01(density);
+        bool active=game.EngineOn && !game.Lost;
+        float spool=active ? game.EngineSpool : 0;
+        var command=game.Translation;
+        // The lift keys are gravity-relative. Resolve them into nozzle axes
+        // on the hull. HoldJets already contains the body-frame trim.
+        if(game.Hovering || game.InOrbit)
         {
-            // The impulse is opposite the exhaust. Its moment about the centre
-            // of mass selects opposing pairs for yaw, or one lift bank for pitch.
-            float command=Vector3.Dot(thrust,bank.force)+bank.torque.x*yaw+bank.torque.y*pitch+bank.torque.z*roll;
-            if (power <= 0) command = 0;
-            float previous = bank.drive;
-            bank.drive = Mathf.MoveTowards(previous, Mathf.Clamp01(command), Time.deltaTime * 14);
-            bool liftJet=bank.outlets.Length==1;
-            if(bank.torque.z<0) port=Mathf.Max(port,bank.drive);
-            if(bank.torque.z>0) starboard=Mathf.Max(starboard,bank.drive);
-            if (previous == bank.drive) continue;
-            bool on = bank.drive > .012f;
-            bank.lamp.enabled = on;
-            bank.lamp.intensity = bank.drive * (liftJet ? .74f : .12f);
-            pulse ??= new MaterialPropertyBlock();
-            pulse.SetFloat("_JetDrive", bank.drive * (liftJet ? .71f : .98f));
-            foreach (var outlet in bank.outlets)
+            var inverse=Quaternion.Inverse(game.Rotation);
+            var velocity=game.InOrbit?game.Path.LocalVelocity:game.Local.Velocity;
+            float radial=0;
+            if(game.Throttle>=.2f && game.Altitude<=ProximityFlight.DeepAltitude &&
+                (game.Holding || command.sqrMagnitude>0))
+                radial=-ProximityFlight.TurnLoad(velocity,game.Altitude);
+            if(game.Holding)
             {
-                outlet.enabled = on;
-                if (on) outlet.SetPropertyBlock(pulse);
+                // Brake opposite the current motion. Avoid lighting the
+                // retrorockets at a stationary hover or during liftoff.
+                if(!game.Local.Lifting) command-=inverse*Vector3.ClampMagnitude(velocity/17,1);
+            }
+            else
+            {
+                radial+=command.y;
+                command.y=0;
+            }
+            command+=inverse*Vector3.up*radial;
+        }
+        else command.z=game.Output;
+        if(game.Local.Lifting) command.y=Mathf.Max(.78f,command.y)*game.Local.LiftPressure;
+        var loads=new Loads(command,game.Torque.x,game.Torque.y,game.RollTorque,game.RollCommand,kestrel!=null);
+        float main=loads.forward*spool;
+        // At the 20% detent the power plant is loaded even though forward
+        // translation is zero. A transfer draws additional field power.
+        // Neither draws propulsive pressure from a coasting main bell.
+        float fieldLoad=game.Route.Active ? .36f+.22f*Mathf.Clamp01(game.Route.SpeedKm/1350) : 0;
+        transfer=active ? Mathf.MoveTowards(transfer,fieldLoad*spool,dt*2.8f) : 0;
+        float charged=active ? Mathf.Lerp(game.Output,1,transfer) : 0;
+        float ignition=Mathf.Clamp01(3*spool);
+        start=3*ignition*(1-ignition);
+        bool visible=false;
+        float sum=0;
+        pulse??=new MaterialPropertyBlock();
+        pulse.SetFloat("_Control",1);
+        float differential=0;
+        foreach(var bank in controls)
+        {
+            float target=spool*loads.Demand(bank.circuit,bank.side);
+            float previous=bank.drive;
+            bank.drive=active ? Mathf.MoveTowards(previous,target,dt*14) : 0;
+            if(bank.circuit==Circuit.RollUp) differential+=bank.side*bank.drive;
+            if(bank.circuit==Circuit.RollDown) differential-=bank.side*bank.drive;
+            bool on=bank.drive>.012f;
+            visible|=on;
+            if(previous==bank.drive) continue;
+            bank.lamp.enabled=on;
+            bank.lamp.intensity=bank.drive*.39f;
+            pulse.SetFloat("_JetDrive",bank.drive);
+            foreach(var outlet in bank.outlets)
+            {
+                outlet.enabled=on;
+                if(on) outlet.SetPropertyBlock(pulse);
             }
         }
-        PortDrive=port;
-        StarboardDrive=starboard;
-    }
-
-    public void Simulate(float throttle, float atmosphericDensity, Vector3 wind)
-    {
-        float dt = Mathf.Min(.1f,Time.deltaTime);
-        float density = Mathf.Clamp01(atmosphericDensity);
-        VectorAngle=Mathf.MoveTowards(VectorAngle,throttle>0?lift*90:0,dt*93);
-        vectorRotation=Quaternion.AngleAxis(-VectorAngle,Vector3.right);
-        jets.SetPositionAndRotation(Port(Vector3.zero),vectorRotation);
-        if(vectorDrive && nozzles)
+        PortDrive=Mathf.Clamp01(-.5f*differential);
+        StarboardDrive=Mathf.Clamp01(.5f*differential);
+        pulse.SetFloat("_Control",0);
+        for(int i=0;i<bells.Length;i++)
         {
-            // The FBX has a half-turn about the up axis. Both moving meshes
-            // share the drive cradle origin. The exhaust uses ship coordinates.
-            var local=Quaternion.Inverse(vectorRotation);
-            var localPivot=new Vector3(0,pivot.y,-pivot.z);
-            var offset=localPivot-local*localPivot;
-            vectorDrive.SetLocalPositionAndRotation(offset,local*structureBind);
-            nozzles.transform.SetLocalPositionAndRotation(offset,local*nozzleBind);
-        }
-        if (throttle > 0 && power == 0 && dt > 0) start = 1;
-        start = Mathf.Max(0,start - 1.8f*dt);
-        power = Mathf.MoveTowards(power,Mathf.Clamp01(throttle),dt * (throttle > power ? 3 : 1.75f));
-        float hot = power * (1 + .038f*Mathf.Sin(Time.time*47));
-        bool active = hot > .003f;
-        int outlet=0;
-        void Publish(Vector3 p, Vector3 axis, float drive)
-        {
-            outlets[outlet]=new Vector4(p.x,p.y,p.z,drive*density);
-            directions[outlet++]=axis;
-        }
-        foreach(var bell in bells) Publish(bell.exit.position,-bell.exit.forward,hot);
-        foreach(var bank in controls)
-            if(bank.outlets.Length==1) Publish(bank.lamp.transform.parent.position,-bank.force,bank.drive);
-        Shader.SetGlobalVector("_Exhaust",new Vector4(hot,density,start,0));
-        Shader.SetGlobalVectorArray("_JetMouth",outlets);
-        Shader.SetGlobalVectorArray("_JetDirection",directions);
-        if (jets.gameObject.activeSelf != active) jets.gameObject.SetActive(active);
-        if (nozzles)
-        {
-            emission ??= new MaterialPropertyBlock();
-            var glow = Color.Lerp(new Color(.05f,.012f,.003f),new Color(4.6f,8,12),hot);
-            emission.SetColor("_EmissionColor",glow + new Color(7.2f,2,.36f) * start);
-            nozzles.SetPropertyBlock(emission,lightSlot);
-        }
-        bool blowing = active && density > .04f;
-        var color = Color.Lerp(new Color(1,.37f,.10f),new Color(.43f,.72f,1),hot);
-        foreach(var bell in bells)
-        {
-            bell.glow.color=color;
-            bell.glow.intensity=4*hot;
+            var bell=bells[i];
+            float demand=i<4?main:spool*(i<6?loads.foreLift:loads.aftLift);
+            bell.drive=active ? Mathf.MoveTowards(bell.drive,demand,dt*(demand>bell.drive?4:6)) : 0;
+            float heat=i<4 ? Mathf.Max(bell.drive,charged) : bell.drive;
+            bool on=heat>.003f;
+            visible|=on;
+            bell.flame.enabled=bell.glow.enabled=on;
+            if(i>=4 && on)
+            {
+                pulse.SetFloat("_JetDrive",bell.drive);
+                bell.flame.SetPropertyBlock(pulse);
+            }
+            bell.glow.color=Color.Lerp(new Color(1,.48f,.18f),new Color(.43f,.72f,1),Mathf.Clamp01(heat*1.8f));
+            bell.glow.intensity=heat*(i<4?3.2f:1.2f);
+            var p=bell.exit.position;
+            float pressure=bell.drive*density;
+            outlets[i]=new Vector4(p.x,p.y,p.z,pressure);
+            directions[i]=bell.axis;
+            if(i>=4 && game.WaterSite) directions[i].w=1.35f;
+            sum+=bell.drive;
             var field=bell.momentum;
-            if (field.enabled != blowing) field.enabled=blowing;
-            if (!blowing) continue;
-            field.directionZ=-225*hot*density;
-            field.gravity=-51*hot*density;
+            bool blowing=bell.drive>.003f && density>.04f;
+            if(field.enabled!=blowing) field.enabled=blowing;
+            if(!blowing) continue;
+            field.directionZ=bell.axis.z*225*pressure;
+            field.directionY=bell.axis.y*225*pressure;
+            field.gravity=-51*pressure;
         }
-        if (blowing && dt>0 && bells.Length>0) Scatter(dt,wind,density);
+        MainDrive=bells[0].drive;
+        ChamberDrive=Mathf.Max(MainDrive,charged);
+        LiftDrive=bells[4].drive;
+        Shader.SetGlobalVector("_Exhaust",new Vector4(MainDrive,density,transfer,ChamberDrive));
+        Shader.SetGlobalVectorArray(JetMouth,outlets);
+        Shader.SetGlobalVectorArray(JetDirection,directions);
+        if(jets.gameObject.activeSelf!=visible) jets.gameObject.SetActive(visible);
+        SetThroats(ChamberDrive);
+        dust.Advance(game,dt);
+        if(sum>0 && density>.04f)
+        {
+            float ground=game.Local.Lifting && !game.WaterSite ?
+                Mathf.SmoothStep(1,0,game.Local.Clearance/2.5f) : 0;
+            // World-space particles live in the ship frame. A surface impact
+            // travels with the receding ground, even when hovering into wind.
+            var groundFlow=Quaternion.Inverse(game.Rotation)*Vector3.ClampMagnitude(
+                game.weather.Airflow.Wind*.28f-game.Local.Velocity,36);
+            Scatter(game,dt,wind,groundFlow,density,sum,ground);
+        }
+        dust.Submit(game.Rotation);
     }
 
-    void Scatter(float dt, Vector3 wind, float density)
+    void Scatter(Expedition game,float dt,Vector3 wind,Vector3 groundFlow,float density,float sum,float groundEffect)
     {
         float Sample() => (float)random.NextDouble();
-        carry += dt*density*(122*power + 260*start);
-        for (;carry>=1;carry--)
+        carry+=dt*density*((30.5f+64*groundEffect)*sum+260*start);
+        for(;carry>=1;carry--)
         {
-            var exit=bells[random.Next(bells.Length)].exit;
+            float ticket=Sample()*sum;
+            int index=0;
+            while(index<bells.Length-1 && (ticket-=bells[index].drive)>=0) index++;
+            var bell=bells[index];
+            float power=bell.drive;
             float phase=Sample()*2*Mathf.PI;
-            var radial=vectorRotation*new Vector3(Mathf.Cos(phase),Mathf.Sin(phase),0);
-            var axis=-exit.forward;
-            var origin=exit.position;
+            var axis=bell.axis;
+            var radial=Vector3.right*Mathf.Cos(phase)+Vector3.Cross(axis,Vector3.right)*Mathf.Sin(phase);
+            var origin=bell.exit.position;
             Vector3 position=origin+axis*.12f+radial*(.18f*Sample());
             Vector3 velocity=axis*(4+power*8)+radial*(Sample()*1.5f);
             bool spray=false;
-            if (Sample()>.31f)
+            if (Sample()>.31f*(1-groundEffect))
             {
                 // Constrain entrainment to the first surface inside this bell's cone.
-                var direction=(axis+radial*(.37f*Sample())).normalized;
+                var direction=axis+radial*(.37f*Sample());
                 float range=4+power*6;
+                // Resolve the lower edge of a grazing exhaust cone rather
+                // than missing almost all ground contacts along a level axis.
+                if(index<4 && game.weather.Airflow.Rain<.10f && !game.WaterSite)
+                {
+                    var down=Quaternion.Inverse(game.Rotation)*Vector3.down;
+                    direction+=Vector3.ProjectOnPlane(down,axis)*(.27f*power);
+                    range+=4*power;
+                }
+                direction.Normalize();
+                int closest=-1;
                 int count=Physics.RaycastNonAlloc(origin,direction,ground,range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 for(int i=0;i<count;i++)
                 {
                     ref var hit=ref ground[i];
                     if (hit.collider is not MeshCollider || hit.distance>=range) continue;
                     range=hit.distance;
+                    closest=i;
+                }
+                if(closest>=0)
+                {
+                    ref var hit=ref ground[closest];
+                    var tangent=Vector3.ProjectOnPlane(direction+radial*.31f,hit.normal).normalized;
+                    if(dust.Raise(game,hit,tangent,power*density)) continue;
                     spray=true;
                     position=hit.point+hit.normal*.08f;
-                    var tangent=Vector3.ProjectOnPlane(direction+radial*.31f,hit.normal);
-                    velocity=tangent.normalized*(2+power*5)+hit.normal*1.1f;
+                    velocity=tangent*(2+power*(5+4*groundEffect))+hit.normal*(1.1f-.5f*groundEffect);
                 }
             }
             plume.Emit(new ParticleSystem.EmitParams
             {
                 position = position,
-                velocity = wind*.35f + velocity,
-                startLifetime = .46f+Sample()*.65f,
-                startSize = spray ? .22f+Sample()*.89f : .56f+Sample()*1.43f,
-                startColor = spray ? new Color(.81f,.89f,1,.42f)
+                velocity = (spray ? groundFlow : wind*.35f) + velocity,
+                startLifetime = spray ? .25f+Sample()*.29f : .46f+Sample()*.65f,
+                startSize = spray ? .36f+Sample()*1.09f : .56f+Sample()*1.43f,
+                startColor = spray ? new Color(.81f,.86f,.88f,.105f)
                     : Color.Lerp(new Color(.69f,.78f,.89f,.09f), new Color(1,.59f,.23f,.57f),start)
             },1);
         }

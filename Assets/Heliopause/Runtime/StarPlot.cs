@@ -1,0 +1,371 @@
+using System;
+using Unity.Mathematics;
+using UnityEngine;
+using Object=UnityEngine.Object;
+
+namespace Heliopause
+{
+    // A perspective camera in chart units. Binary separations and radii are
+    // enlarged for legibility. Flight distances still use the real ephemeris.
+    sealed class StarPlot : IDisposable
+    {
+        const int Count=OceanWorld.WorldCount;
+        const float Eye=835, Separation=470, Radius=56, BinaryScale=9.5e-6f;
+        readonly Vector4[] bodies=new Vector4[Count], limits=new Vector4[Count+1];
+        readonly Vector4[] rowX=new Vector4[Count+1],rowY=new Vector4[Count+1],rowW=new Vector4[Count+1];
+        readonly Rect[] tags=new Rect[Count];
+        readonly int[] side=new int[Count];
+        public readonly Rect Area=new(28,100,852,566);
+        public float Zoom {get; private set;}=1;
+        public int Hover {get; private set;}=-1;
+        public Vector2 Centre(int world)=>Project(bodies[world]);
+        public Rect Tag(int world)=>tags[world];
+        Vector3 right,up,toward;
+        Vector2 angles,pan,start,last;
+        Vector4 sun;
+        Vector2 OpticalAxis=>Area.center+pan;
+        float Focal=>Zoom*Eye;
+        int picked=-1,pivot=-1;
+        int beaconSide;
+        bool dragging;
+        Material material;
+        RenderTexture frame;
+        GUIStyle label;
+
+        public void ReleaseFrame()
+        {
+            if(frame) { frame.Release(); Object.Destroy(frame); }
+            frame=null;
+        }
+
+        public void Dispose()
+        {
+            ReleaseFrame();
+            if(material) Object.Destroy(material);
+            material=null;
+        }
+
+        public void Reset()
+        {
+            angles=new(41,6);
+            pan=Vector2.zero;
+            Zoom=1;
+            dragging=false;
+            picked=Hover=pivot=-1;
+            beaconSide=0;
+            Array.Clear(side,0,side.Length);
+        }
+
+        // Positive z points away from the eye. Use the same camera rays for
+        // picking, planet shading, orbit traces and the position beacon.
+        Vector3 Axis(Vector3 p)=>new(Vector3.Dot(right,p),-Vector3.Dot(up,p),-Vector3.Dot(toward,p));
+        Vector2 Project(Vector3 p)=>OpticalAxis+(Vector2)p*(Focal/p.z);
+        static Vector3 V(double3 v)=>new((float)v.x,(float)v.y,(float)v.z);
+
+        public void Calculate()
+        {
+            double epoch=BinarySystem.Time;
+            var other=SolarSystem.Secondary(epoch);
+            var star=SolarSystem.Centre(epoch);
+            var x=V(math.normalize(other));
+            var y=V(math.normalize(other*.5-star));
+            var z=Vector3.Cross(x,y);
+            var rotation=Quaternion.Euler(angles.x,angles.y,0);
+            Vector3 Basis(Vector3 axis)=>x*axis.x+y*axis.y+z*axis.z;
+            right=Basis(rotation*Vector3.right);
+            up=Basis(rotation*Vector3.up);
+            toward=Basis(rotation*Vector3.forward);
+
+            var origin=other*.5-math.normalize(other*.5-star)*(SolarSystem.Distance*.38);
+            Vector3 Locate(double3 centre)=>Vector3.forward*Eye+Axis(V((centre-origin)/SolarSystem.Distance))*Separation;
+            var starCentre=Locate(star);
+            sun=new(starCentre.x,starCentre.y,starCentre.z,39);
+            Ring(Count,starCentre,Axis(x)*Separation,Axis(y)*Separation);
+            for(int i=0;i<Count;i++)
+            {
+                var root=Locate(i<2?default:other);
+                var radial=V(BinarySystem.PairOffset(i,epoch)*BinaryScale);
+                var tangent=Vector3.Cross(V(math.normalize(BinarySystem.Spin(i))),radial);
+                var a=Axis(radial);
+                var centre=root+a;
+                bodies[i]=new(centre.x,centre.y,centre.z,Radius);
+                Ring(i,root,a,Axis(tangent));
+            }
+            PlaceTags();
+        }
+
+        // Inverse homography of the orbital plane. Its three rows turn a
+        // camera ray back into (cos phase, sin phase, 1) up to a common scale.
+        void Ring(int i,Vector3 root,Vector3 a,Vector3 b)
+        {
+            var u=Vector3.Cross(b,root);
+            var v=Vector3.Cross(root,a);
+            var w=Vector3.Cross(a,b);
+            limits[i]=new(root.x,root.y,root.z,a.magnitude);
+            var norm=1/(Eye*limits[i].w);
+            rowX[i]=new(u.x*norm,u.y*norm,u.z*norm,a.z);
+            rowY[i]=new(v.x*norm,v.y*norm,v.z*norm,b.z);
+            rowW[i]=new(w.x*norm,w.y*norm,w.z*norm,root.z);
+        }
+
+        float Extent(Vector4 body)
+        {
+            float slope=((Vector2)body).magnitude/body.z;
+            return Focal*body.w/body.z*Mathf.Sqrt(1+slope*slope);
+        }
+
+        static float Gap(Rect r,Vector2 p)
+        {
+            var delta=p-r.center;
+            float dx=Mathf.Max(Mathf.Abs(delta.x)-r.width*.5f,0);
+            float dy=Mathf.Max(Mathf.Abs(delta.y)-r.height*.5f,0);
+            return Mathf.Sqrt(dx*dx+dy*dy);
+        }
+
+        bool Fits(Rect box,int prior,float gap,int omit)
+        {
+            if(!Area.Contains(box.min) || !Area.Contains(box.max) || Gap(box,Project(sun))<Extent(sun)+gap) return false;
+            for(int j=0;j<Count;j++)
+            {
+                if(j<prior && tags[j].Overlaps(box)) return false;
+                if(j!=omit && Gap(box,Centre(j))<Extent(bodies[j])+gap) return false;
+            }
+            return true;
+        }
+
+        void PlaceTags()
+        {
+            // Keep the last good anchor. Comparing the label against its own
+            // tangent circle used to invert the side on sub-pixel motion.
+            for(int i=0;i<Count;i++)
+            {
+                var p=Centre(i);
+                float reach=Extent(bodies[i])+14;
+                tags[i]=default;
+                if(!Area.Contains(p)) continue;
+                for(int trial=0;trial<4;trial++)
+                {
+                    int anchor=(side[i]+trial)%4;
+                    var center=p+(anchor switch
+                    {
+                        0=>Vector2.up*(reach+14),
+                        1=>Vector2.down*(reach+14),
+                        2=>Vector2.right*(reach+48),
+                        _=>Vector2.left*(reach+48)
+                    });
+                    var rect=new Rect(Mathf.Round(center.x)-48,Mathf.Round(center.y)-14,96,28);
+                    if(!Fits(rect,i,trial==0?6:12,i)) continue;
+                    tags[i]=rect;
+                    side[i]=anchor;
+                    break;
+                }
+            }
+        }
+
+        static float Entry(Vector3 ray,Vector4 sphere)
+        {
+            float d=sphere.w*sphere.w-Vector3.Cross(ray,sphere).sqrMagnitude;
+            return d<0?float.PositiveInfinity:Vector3.Dot(ray,sphere)-Mathf.Sqrt(d);
+        }
+
+        int Hit(Vector2 cursor)
+        {
+            if(!Area.Contains(cursor)) return -1;
+            for(int i=0;i<Count;i++) if(tags[i].Contains(cursor)) return i;
+
+            var uv=(cursor-OpticalAxis)/Focal;
+            var ray=new Vector3(uv.x,uv.y,1).normalized;
+            int hit=-1;
+            float depth=float.PositiveInfinity;
+            for(int i=0;i<=Count;i++)
+            {
+                float entry=Entry(ray,i==Count?sun:bodies[i]);
+                if(entry>=depth) continue;
+                depth=entry;
+                hit=i==Count?-1:i;
+            }
+            return hit;
+        }
+
+        public int Input(Vector2 pointer,bool press,bool held,bool released,float wheel)
+        {
+            if(Area.Contains(pointer) && wheel!=0)
+            {
+                // Track the old lens first. Reading the focus through a new
+                // focal length makes the surface drift away on each tick.
+                float old=Zoom;
+                int hit=Hit(pointer);
+                if(hit>=0 && wheel>0) pivot=hit;
+                var focus=pivot>=0?Centre(pivot):pointer;
+                Zoom=Mathf.Clamp(Zoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.17f),1,6);
+                if(Zoom==1)
+                {
+                    pivot=-1;
+                    pan=Vector2.zero;
+                }
+                else if(Zoom<old) pan*=(Zoom-1)/(old-1);
+                else if(pivot>=0)
+                {
+                    float weight=1-Mathf.Pow(old/Zoom,1.6f);
+                    pan+=Vector2.Lerp(focus,Area.center,weight)-Centre(pivot);
+                }
+                else
+                {
+                    var anchor=pointer-Area.center;
+                    pan=anchor+(pan-anchor)*(Zoom/old);
+                }
+                PlaceTags();
+            }
+            Hover=Hit(pointer);
+            if(press)
+            {
+                dragging=Area.Contains(pointer);
+                start=last=pointer;
+                picked=Hover;
+                if(Zoom>1 && Hover>=0) pivot=Hover;
+            }
+            if(dragging && (held || released) && (pointer-start).sqrMagnitude>16)
+            {
+                picked=-1;
+                var delta=(pointer-last)*(.28f/Mathf.Sqrt(Zoom));
+                var focus=pivot>=0?Centre(pivot):default;
+                angles=new Vector2(Mathf.Repeat(angles.x-delta.y+180,360)-180,Mathf.Repeat(angles.y-delta.x+180,360)-180);
+                last=pointer;
+                Calculate();
+                if(pivot>=0)
+                {
+                    pan+=focus-Centre(pivot);
+                    PlaceTags();
+                }
+                Hover=Hit(pointer);
+            }
+            if(!held) dragging=false;
+            return released && picked==Hover?picked:-1;
+        }
+
+        // Preserve the true surface point and local orbital altitude on the
+        // enlarged globe. During transfer interpolate between both local charts
+        // by distance from their orbital shells, including the arrival turn.
+        Vector3 Vessel(Expedition game,int target)
+        {
+            int home=OceanWorld.World;
+            double time=BinarySystem.Time;
+            var start=BinarySystem.Centre(home,time);
+            var offset=game.Route.Active?game.Route.BarycentricPosition-start:
+                game.InOrbit?game.Path.BarycentricPosition-start:
+                (OceanWorld.Radius+game.Altitude)*new double3(Math.Sin(game.Latitude),
+                    Math.Cos(game.Latitude)*Math.Cos(game.SurfaceAngle),Math.Cos(game.Latitude)*Math.Sin(game.SurfaceAngle));
+            Vector3 Relative(int world,double3 p,float altitude)=>
+                (Vector3)bodies[world]+Axis(V(math.normalizesafe(p)))*(Radius+altitude);
+            const float local=Radius/(float)OceanWorld.Radius;
+            if(!game.Route.Active)
+            {
+                float altitude=(float)(math.length(offset)-OceanWorld.Radius);
+                float close=Mathf.Min(altitude,200000);
+                return Relative(home,offset,close*local+(altitude-close)*BinaryScale);
+            }
+            var remaining=offset-BinarySystem.Separation(home,target,time);
+            double shell=OceanWorld.Radius+ProximityFlight.OrbitHeight;
+            double a=math.max(0,math.length(offset)-shell), b=math.max(0,math.length(remaining)-shell);
+            float insertion=(float)ProximityFlight.OrbitHeight*local;
+            return Vector3.Lerp(Relative(home,offset,insertion),Relative(target,remaining,insertion),
+                (float)(a/math.max(1,a+b)));
+        }
+
+        Rect ShipLabel(Vector2 p,bool hidden)
+        {
+            float h=hidden?21:13;
+            for(int trial=0;trial<8;trial++)
+            {
+                int i=(trial+beaconSide)%8;
+                float run=(i<4?106:185)*(i%2==0?1:-1);
+                float rise=(i%4<2?-1:1)*39;
+                var box=new Rect(Mathf.Round(p.x+run)-48,Mathf.Round(p.y+rise)-h,96,2*h);
+                if(!Fits(box,Count,trial==0?1:5,-1)) continue;
+                beaconSide=i;
+                return box;
+            }
+            float dx=p.x>=Area.center.x?-1:1;
+            return new Rect(Mathf.Clamp(p.x+88*dx-48,Area.x+1,Area.xMax-97),
+                Mathf.Clamp(p.y-39-h,Area.y+1,Area.yMax-2*h-1),96,2*h);
+        }
+
+        // A hollow contact marks the far side. When another globe is being
+        // examined, keep a bearing to the ship at the viewport boundary.
+        Rect LocateShip(Expedition game,int target,out bool hidden)
+        {
+            Vector3 vessel=Vessel(game,target);
+            var ray=vessel.normalized;
+            float depth=vessel.magnitude-.2f;
+            hidden=Entry(ray,sun)<depth;
+            for(int i=0;i<Count;i++) hidden|=Entry(ray,bodies[i])<depth;
+            var marker=Project(vessel);
+            var delta=marker-Area.center;
+            float edge=Mathf.Max(Mathf.Abs(delta.x)/(Area.width*.5f-16),Mathf.Abs(delta.y)/(Area.height*.5f-16));
+            if(edge>1)
+            {
+                marker=Area.center+delta/edge;
+                hidden=false;
+            }
+            var tag=ShipLabel(marker,hidden);
+            var end=tag.center+Vector2.right*(tag.center.x>marker.x?-48:48);
+            marker-=Area.position;
+            end-=Area.position;
+            material.SetVector("_Vessel",new(marker.x,marker.y,end.x,end.y));
+            material.SetVector("_Bearing",edge>1?delta.normalized:Vector2.zero);
+            material.SetFloat("_HiddenShip",hidden?1:0);
+            return tag;
+        }
+
+        public void Draw(float scale,int selected,int target,Expedition game)
+        {
+            if(!material)
+            {
+                var shader=Resources.Load<Shader>("StarMap");
+                if(!shader || !shader.isSupported) return;
+                material=new Material(shader);
+            }
+            int width=Mathf.RoundToInt(Area.width*Mathf.Clamp(scale,1,2));
+            int height=Mathf.RoundToInt(Area.height*Mathf.Clamp(scale,1,2));
+            if(!frame || frame.width!=width || frame.height!=height)
+            {
+                ReleaseFrame();
+                frame=new RenderTexture(width,height,0,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear)
+                    { name="System chart" };
+            }
+            var axis=OpticalAxis-Area.position;
+            var tag=LocateShip(game,target,out bool hidden);
+            material.SetVector("_PlotSize",Area.size);
+            material.SetVector("_Lens",new(axis.x,axis.y,Focal,scale));
+            material.SetVectorArray("_Bodies",bodies);
+            material.SetVectorArray("_RingLimit",limits);
+            material.SetVectorArray("_RingX",rowX);
+            material.SetVectorArray("_RingY",rowY);
+            material.SetVectorArray("_RingW",rowW);
+            material.SetVector("_PlotStar",sun);
+            material.SetVector("_PlotRight",right);
+            material.SetVector("_PlotUp",up);
+            material.SetVector("_PlotNear",toward);
+            material.SetVector("_Selection",new Vector4(selected,Hover,OceanWorld.World,target));
+            var saved=RenderTexture.active;
+            Graphics.Blit(Texture2D.whiteTexture,frame,material);
+            RenderTexture.active=saved;
+            GUI.DrawTexture(Area,frame);
+            label??=new GUIStyle(GUIStyle.none) {fontSize=14,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter};
+            var tint=GUI.color;
+            GUI.color=new Color(.006f,.035f,.036f,.90f);
+            GUI.DrawTexture(tag,Texture2D.whiteTexture);
+            GUI.color=tint;
+            label.normal.textColor=label.hover.textColor=new Color(.48f,1,.88f);
+            if(hidden) tag.height=24;
+            GUI.Label(tag,Kestrel.Active?"KESTREL":"SURVEYOR",label);
+            if(hidden)
+            {
+                label.fontSize=11;
+                tag.y+=18;
+                GUI.Label(tag,"FAR SIDE",label);
+                label.fontSize=14;
+            }
+        }
+    }
+}

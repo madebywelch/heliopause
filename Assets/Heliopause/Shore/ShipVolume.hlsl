@@ -1,11 +1,30 @@
 #ifndef HELIOPAUSE_SHIP_VOLUME
 #define HELIOPAUSE_SHIP_VOLUME
 
+float _KestrelWeather;
+TEXTURE2D(_PressureShell); SAMPLER(sampler_PressureShell);
+
+float KestrelDistance(float3 p)
+{
+    float outside = max(abs(p.x)-6.1, abs(p.z)-13.65);
+    if (outside>1.0) return outside;
+    float2 section = SAMPLE_TEXTURE2D_LOD(_PressureShell,sampler_PressureShell,
+        p.xz*float2(1.0/16,1.0/32)+.5,0).rg;
+    if (p.x>2.54 && p.x<4.345 && abs(p.z+4.10)<1.2)
+        section.x = -1.22;
+    float clearance = max(section.x-p.y,p.y-section.y);
+    // The cut through the starboard chine ends at the sliding leaves.
+    // Keep the recessed landing open to rain from the side.
+    float portal = max(2.67-p.x,max(abs(p.z+4.10)-.956,abs(p.y-1.02)-1.02));
+    return max(clearance,-portal);
+}
+
 // Ship-space signed distance. A rounded pressure barrel narrows to meet the
 // canopy and stern. Clipping fragments here leaves the water in its own plane
 // even when the deck rolls through vertical or the bow buries into a swell.
 float HullDistance(float3 p)
 {
+    if (_KestrelWeather>.5) return KestrelDistance(p);
     float bow = saturate((p.z - 3.95) * .32);
     float stern = saturate((-p.z - 5.75) * .53);
     float width = 1.984 - bow*bow*(.84 + .73*pow(bow,8)) - .78*stern;

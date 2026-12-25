@@ -1,6 +1,10 @@
 Shader "Heliopause/Recirculating water"
 {
-    Properties { _Cycle ("Water cycle", Vector) = (0,1,0,0) }
+    Properties
+    {
+        _Cycle ("Water cycle", Vector) = (0,1,0,0)
+        _Pool ("Pool centre, aspect and height", Vector) = (-1.248,-3.894,.853,.353)
+    }
     SubShader
     {
         Tags { "Queue"="Transparent-6" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
@@ -16,7 +20,7 @@ Shader "Heliopause/Recirculating water"
 
             CBUFFER_START(UnityPerMaterial)
                 // Front and tail travel time, normalized flush time, flush active.
-                float4 _Cycle;
+                float4 _Cycle, _Pool;
             CBUFFER_END
 
             struct Varyings
@@ -26,7 +30,7 @@ Shader "Heliopause/Recirculating water"
             };
 
             // One pair per nozzle. The time coordinate is zero on a clear path.
-            float4 _Hit[36], _Normal[36];
+            float4 _Hit[75], _Normal[75];
 
             float Rush()
             {
@@ -44,7 +48,7 @@ Shader "Heliopause/Recirculating water"
                 float time=_Time.y;
                 if(uv.z<1.5 || uv.z>3.5)
                 {
-                    int id=clamp(int(uv.w),0,35);
+                    int id=clamp(int(uv.w),0,74);
                     float4 hit=_Hit[id];
                     float phase=frac((id+1)*.618034);
                     uv.w=phase;
@@ -92,11 +96,16 @@ Shader "Heliopause/Recirculating water"
                 }
                 else
                 {
-                    float2 center=float2(-1.248,-3.894);
+                    float2 center=_Pool.xy;
                     float rush=Rush();
                     float drain=Drain();
-                    float level=.353+.009*rush-.033*drain;
+                    float level=_Pool.w+.009*rush-.033*drain;
                     float radius=.100+(level-.3275)*.724;
+                    if(_Pool.z>1)
+                    {
+                        radius=level<.266 ? lerp(.085,.119,saturate((level-.253)/.013))
+                            : level<.29 ? lerp(.119,.148,(level-.266)/.024) : .148+.4*(level-.29);
+                    }
                     // The low edge of the rinse film and the free surface meet
                     // at the changing waterline on the elliptical porcelain.
                     if(uv.z<2.5)
@@ -104,12 +113,12 @@ Shader "Heliopause/Recirculating water"
                         float r=length(uv.xy);
                         float dimple=.009*drain*exp(-r*r*10);
                         float wave=sin(uv.x*9+time*6)*cos(uv.y*11-time*5);
-                        p.xz=center+uv.xy*float2(.853,1)*(radius+.001);
+                        p.xz=center+uv.xy*float2(_Pool.z,1)*(radius+.001);
                         p.y=level-dimple+wave*(.00043+rush*.0022)*(1-r);
                     }
                     else if(uv.y<.1)
                     {
-                        p.xz=center+(p.xz-center)*(radius/.103);
+                        p.xz=center+(p.xz-center)*(radius/(_Pool.z>1?.141:.103));
                         p.y=level;
                     }
                 }

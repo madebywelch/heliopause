@@ -8,7 +8,8 @@ namespace Heliopause
     {
         // Low points of the lift nozzles, forebody, keel, drive cradles and
         // chines, in ship coordinates. Keep the centre probe for sharp crests.
-        internal static readonly Vector3[] Belly={
+        internal static Vector3[] Stations => Kestrel.Active ? KestrelHull.Stations : legacyStations;
+        static readonly Vector3[] legacyStations={
             new(0,-.49f,0),
             new(-1.49f,-.63f,3.22f),new(1.49f,-.63f,3.22f),
             new(-1.49f,-.63f,2.88f),new(1.49f,-.63f,2.88f),
@@ -21,8 +22,11 @@ namespace Heliopause
             new(-1.45f,-.49f,-5.44f),new(1.45f,-.49f,-5.44f),
             new(-.49f,-.49f,-5.4f),new(.49f,-.49f,-5.4f),
             new(-1.32f,-.37f,-6.34f),new(1.32f,-.37f,-6.34f),
-            new(-2.95f,-.19f,-5.92f),new(2.95f,-.19f,-5.92f),
-            new(-3.36f,-.12f,-5.94f),new(3.36f,-.12f,-5.94f),
+            // Lift nozzle lips and the outer edges of their forward floodlights.
+            new(-2.95f,-.24f,-5.92f),new(2.95f,-.24f,-5.92f),
+            new(-2.81f,-.24f,-6.17f),new(2.81f,-.24f,-6.17f),
+            new(-2.72f,-.27f,-5.19f),new(2.72f,-.27f,-5.19f),
+            new(-3.40f,-.12f,-5.94f),new(3.40f,-.12f,-5.94f),
             new(-3.20f,-.10f,-.35f),new(3.20f,-.10f,-.35f),
             // The bow and drive shoulders carry the load during steep impacts.
             new(-2.96f,-.08f,1.44f),new(2.96f,-.08f,1.44f),
@@ -31,30 +35,71 @@ namespace Heliopause
             new(-.76f,.41f,6.84f),new(.76f,.41f,6.84f),
             new(-.39f,.49f,7.10f),new(.39f,.49f,7.10f),
             new(-3.43f,-.02f,-6.32f),new(3.43f,-.02f,-6.32f),
-            new(-3.74f,.78f,-7.73f),new(3.74f,.78f,-7.73f),
-            new(-.54f,.21f,-7.20f),new(.54f,.21f,-7.20f)
+            new(-3.69f,.50f,-7.33f),new(3.69f,.50f,-7.33f),
+            new(-3.55f,.54f,-7.54f),new(3.55f,.54f,-7.54f),
+            new(-3.04f,.74f,-8.29f),new(3.04f,.74f,-8.29f),
+            new(-.54f,.21f,-7.20f),new(.54f,.21f,-7.20f),
+            // Outer edges of the canopy, chines, radiators and thrust cases.
+            // Support must travel continuously from keel to crown in a roll.
+            new(-.35f,.615f,7.16f),new(.35f,.615f,7.16f),
+            new(-.40f,.89f,7.15f),new(.40f,.89f,7.15f),
+            new(-1.09f,.68f,6.75f),new(1.09f,.68f,6.75f),
+            new(-1.36f,.79f,6.5f),new(1.36f,.79f,6.5f),
+            new(-1.77f,.63f,5.90f),new(1.77f,.63f,5.90f),
+            new(-1.94f,.76f,5.53f),new(1.94f,.76f,5.53f),
+            new(-.24f,2.63f,4.47f),new(.24f,2.63f,4.47f),
+            new(-1.36f,2.58f,4.40f),new(1.36f,2.58f,4.40f),
+            new(-1.38f,2.78f,4.05f),new(1.38f,2.78f,4.05f),
+            new(-.64f,2.80f,4.07f),new(.64f,2.80f,4.07f),
+            new(-2.05f,2.37f,3.98f),new(2.05f,2.37f,3.98f),
+            new(-1.74f,2.68f,3.95f),new(1.74f,2.68f,3.95f),
+            new(-2.85f,.39f,2.54f),new(2.85f,.39f,2.54f),
+            new(-2.80f,.01f,2.55f),new(2.80f,.01f,2.55f),
+            new(-3.07f,.02f,1.46f),new(3.07f,.02f,1.46f),
+            new(-.46f,3.10f,.38f),new(.46f,3.10f,.38f),
+            new(-3.34f,.13f,-.33f),new(3.34f,.13f,-.33f),
+            new(-3.75f,1.79f,-5.76f),new(3.75f,1.79f,-5.76f),
+            new(-3.61f,.10f,-6.33f),new(3.61f,.10f,-6.33f),
+            new(-3.66f,2.20f,-6.51f),new(3.66f,2.20f,-6.51f),
+            new(-2.48f,3.25f,-6.80f),new(2.48f,3.25f,-6.80f),
+            new(-3.76f,2.03f,-7.25f),new(3.76f,2.03f,-7.25f),
+            new(-3.80f,1.71f,-7.28f),new(3.80f,1.71f,-7.28f),
+            new(-2.59f,3.16f,-7.43f),new(2.59f,3.16f,-7.43f),
+            new(-3.77f,1.72f,-7.61f),new(3.77f,1.72f,-7.61f),
+            new(-3.78f,.76f,-7.63f),new(3.78f,.76f,-7.63f),
+            new(-3.67f,1.015f,-7.91f),new(3.67f,1.015f,-7.91f),
+            new(-3.65f,1.87f,-7.91f),new(3.65f,1.87f,-7.91f),
+            new(-3.52f,1.98f,-8.09f),new(3.52f,1.98f,-8.09f),
+            new(-1.48f,2.10f,-8.09f),new(1.48f,2.10f,-8.09f),
+            new(-3.28f,1.51f,-8.31f),new(3.28f,1.51f,-8.31f),
+            new(-3.36f,.94f,-8.31f),new(3.36f,.94f,-8.31f)
         };
-        internal readonly float[] grade=new float[Belly.Length];
+        internal readonly float[] grade=new float[System.Math.Max(legacyStations.Length,KestrelHull.Stations.Length)];
         internal readonly float[] pad=new float[4];
+        // The highest inter-station contact is a rigid bearing, including
+        // when comparing alternative roll and pitch angles at rest.
+        internal Vector3 crestPoint;
+        internal float crestLevel=float.NegativeInfinity;
+        internal float CrestFloor(Vector3 up) => crestLevel-Vector3.Dot(up,crestPoint);
 
         // Force units are one strut's spring rate. Loaded height on four feet
         // is the deck datum, so their combined preload balances the weight.
-        const float Spring=LandingGear.UnloadedTravel;
-        const float Weight=4*Spring;
-        const float Stop=LandingGear.LoadedStop+.02f;
+        static float Spring=>LandingGear.UnloadedTravel;
+        static float Weight=>4*Spring;
+        static float Stop=>LandingGear.LoadedStop+.02f;
 
         internal float Height(Vector3 up,int mask,out float energy) =>
-            Height(up,mask,grade,pad,out energy);
+            Height(up,mask,grade,pad,CrestFloor(up),out energy);
 
-        internal static float FlatHeight(Vector3 up,int mask) => Height(up,mask,null,null,out _);
+        internal static float FlatHeight(Vector3 up,int mask) => Height(up,mask,null,null,float.NegativeInfinity,out _);
 
-        static float Height(Vector3 up,int mask,float[] grade,float[] pad,out float energy)
+        static float Height(Vector3 up,int mask,float[] grade,float[] pad,float floor,out float energy)
         {
+            if(up.y<=0) mask=0;
             var feet=LandingGear.Feet;
             float baseY=feet[0].y;
-            float floor=float.NegativeInfinity;
-            for(int i=0;i<Belly.Length;i++)
-                floor=Mathf.Max(floor,(grade==null?0:grade[i])+baseY-Vector3.Dot(up,Belly[i]));
+            for(int i=0;i<Stations.Length;i++)
+                floor=Mathf.Max(floor,(grade==null?0:grade[i])+baseY-Vector3.Dot(up,Stations[i]));
 
             // Find the free spring equilibrium, then enforce the hard stops.
             // Any foot extending beyond its free length drops out of the solve.
@@ -88,6 +133,51 @@ namespace Heliopause
                 energy+=.5f*compression*compression;
             }
             return floor;
+        }
+
+        // Find the bearing point at the current rotation. Average equal
+        // contacts so a flat four-foot arrival produces no arbitrary roll.
+        internal Vector3 Contact(Vector3 up,int mask,float floor,out int section,out Vector3 sample)
+        {
+            const float tie=.003f;
+            float baseY=LandingGear.Feet[0].y;
+            float deepest=float.NegativeInfinity;
+            var center=Vector3.zero;
+            int count=0;
+            sample=default;
+            section=0;
+            for(int i=0;i<Stations.Length;i++)
+            {
+                var point=Stations[i];
+                float level=grade[i]+baseY-Vector3.Dot(up,point);
+                if(level<floor-tie) continue;
+                if(level>deepest) { deepest=level; sample=point; }
+                center+=point;
+                count++;
+            }
+            if(count>0) return center/count;
+            for(int i=0;i<4;i++)
+            {
+                if((mask&(1<<i))==0 || !float.IsFinite(pad[i])) continue;
+                var foot=LandingGear.Feet[i];
+                float level=pad[i]+baseY-Vector3.Dot(up,foot);
+                if(level<=deepest) continue;
+                deepest=level;
+                sample=foot;
+                section=i+2;
+            }
+            if(section==0) return Stations[0];
+            for(int i=0;i<4;i++)
+            {
+                if((mask&(1<<i))==0) continue;
+                var foot=LandingGear.Feet[i];
+                float level=pad[i]+baseY-Vector3.Dot(up,foot);
+                if(level<deepest-tie) continue;
+                float travel=Mathf.Clamp((floor-level)/Mathf.Max(.01f,up.y),Stop,Spring);
+                center+=foot-Vector3.up*travel;
+                count++;
+            }
+            return center/count;
         }
 
         // Minimize gravity plus spring energy over roll and pitch. An equal

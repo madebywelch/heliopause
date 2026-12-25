@@ -9,6 +9,17 @@ limit=${UNITY_TIMEOUT:-600}
 [[ -x "$editor" ]] || { echo "Set UNITY_EDITOR to the Unity $version executable." >&2; exit 2; }
 [[ "$limit" =~ ^[1-9][0-9]*$ ]] || { echo "UNITY_TIMEOUT must be a positive integer in seconds." >&2; exit 2; }
 
+# The original flight path exercises the shared simulation. The second replay
+# flies the production hull with its distinct controls and moving geometry.
+case "${HELIOPAUSE_SHIP:-both}" in
+    both)
+        HELIOPAUSE_SHIP=Surveyor bash Tools/Tests/flight-tests.sh
+        HELIOPAUSE_SHIP=Kestrel bash Tools/Tests/flight-tests.sh
+        exit 0 ;;
+    Kestrel|Surveyor) echo "Airframe $HELIOPAUSE_SHIP" ;;
+    *) echo "Use Kestrel or Surveyor for HELIOPAUSE_SHIP" >&2; exit 2 ;;
+esac
+
 project=$(mktemp -d "${TMPDIR:-/tmp}/Heliopause.XXXXXXXX")
 log="$project.log"
 pid=
@@ -25,6 +36,9 @@ trap 'exit 130' INT TERM HUP
 
 echo "Unity $version flight tests, log at $log"
 cp -R Assets Packages ProjectSettings "$project/"
+# Force silence before the first script or audio source initializes.
+sed -i.bak -E 's/^  m_Volume: .*/  m_Volume: 0/' "$project/ProjectSettings/AudioManager.asset"
+grep -q '^  m_Volume: 0$' "$project/ProjectSettings/AudioManager.asset"
 cp Tools/Tests/RunChecks.cs "$project/Assets/Heliopause/Editor/"
 # Play mode controls the exit status. Passing -quit would skip the coroutine.
 "$editor" -batchmode -projectPath "$project" -logFile "$log" -executeMethod Heliopause.RunChecks.Start &

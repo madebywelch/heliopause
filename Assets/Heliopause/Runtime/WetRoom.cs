@@ -22,14 +22,17 @@ namespace Heliopause
         // The suit's FBX parts are reparented onto the animated pivots at startup.
         // Bind in the rest pose once so contacts follow sleeves, gloves and boots,
         // including the hidden first-person helmet, without physics colliders.
-        const int JetCount=36, Steps=16;
-        static readonly Vector3 Rose=new(-1.165f,1.9585f,-3.076f);
+        const int Steps=16;
+        readonly int jetCount;
+        readonly bool kestrel;
+        readonly Vector3 rose;
         static readonly int HitId=Shader.PropertyToID("_Hit"), NormalId=Shader.PropertyToID("_Normal");
         readonly Transform ship, suit;
         readonly List<(Transform bone,Vector3 local,float radius)> suitParts=new(44);
         readonly Vector3[] centers;
-        readonly Vector4[] hits=new Vector4[JetCount], normals=new Vector4[JetCount];
-        readonly Vector3[] trajectories=new Vector3[JetCount*(Steps+1)];
+        readonly Vector4[] hits, normals;
+        readonly Vector3[] trajectories;
+        public Vector3 ShowerHead => rose;
         public int DeflectedJets { get; private set; }
         public float FlushProgress => flush>0 ? 1-flush/FlushSeconds : 0;
 
@@ -77,7 +80,7 @@ namespace Heliopause
         {
             DeflectedJets=0;
             bool near=head>0 && suit && suit.gameObject.activeInHierarchy &&
-                      (ship.InverseTransformPoint(suit.position)-Rose).sqrMagnitude<4.30f;
+                      (ship.InverseTransformPoint(suit.position)-rose).sqrMagnitude<4.30f;
             // Clear the uploaded contacts once on exit, even if the final droplets
             // have already passed them and the live interception count is zero.
             if(!near && !trackingSuit) return;
@@ -89,7 +92,7 @@ namespace Heliopause
                     centers[i]=ship.InverseTransformPoint(pad.bone.TransformPoint(pad.local));
                 }
 
-            for(int jet=0;jet<JetCount;jet++)
+            for(int jet=0;jet<jetCount;jet++)
             {
                 hits[jet]=Vector4.zero;
                 if(!near) continue;
@@ -139,19 +142,20 @@ namespace Heliopause
         sealed class Joint
         {
             readonly Transform mesh;
-            readonly Vector3 center;
+            readonly Vector3 center,axis;
             readonly Quaternion rotation;
             readonly Vector3 origin;
             readonly Bounds bounds;
             float lastAngle, lastDepth;
 
-            public Joint(Transform cabin,string name,Vector3 center,float padding)
+            public Joint(Transform cabin,string name,Vector3 center,float padding,KestrelInterior interior=null,Vector3? axis=null)
             {
                 mesh=cabin.Find(name);
                 this.center=center;
+                this.axis=axis??Vector3.right;
                 rotation=mesh.rotation;
                 origin=mesh.position;
-                bounds=mesh.GetComponent<MeshRenderer>().bounds;
+                bounds=interior?.Envelope(name)??mesh.GetComponent<MeshRenderer>().bounds;
                 bounds.Expand(2*padding);
             }
 
@@ -160,13 +164,13 @@ namespace Heliopause
                 if(lastAngle==angle && lastDepth==depth) return;
                 lastAngle=angle;
                 lastDepth=depth;
-                var q=Quaternion.AngleAxis(angle,Vector3.right);
+                var q=Quaternion.AngleAxis(angle,axis);
                 mesh.SetPositionAndRotation(center+q*(origin-center)-Vector3.right*depth,q*rotation);
             }
 
             public void Test(Ray ray,string action,ref string nearest,ref float range)
             {
-                var inverse=Quaternion.AngleAxis(-lastAngle,Vector3.right);
+                var inverse=Quaternion.AngleAxis(-lastAngle,axis);
                 var start=center+inverse*(ray.origin-center)+Vector3.right*lastDepth;
                 if(!bounds.IntersectRay(new Ray(start,inverse*ray.direction),out float hit) || hit<0 || hit>=range) return;
                 nearest=action;
@@ -174,17 +178,35 @@ namespace Heliopause
             }
         }
 
-        public WetRoom(Transform ship,Transform cabin,Shader shader,Transform suit)
+        public WetRoom(Transform ship,Transform cabin,Shader shader,Transform suit,KestrelInterior interior=null)
         {
             this.ship=ship;
             this.suit=suit;
             BindSuit();
             centers=new Vector3[suitParts.Count];
-            heat=new Joint(cabin,"ShowerHeat",new(-1.553f,1.173f,-2.835f),.032f);
-            valve=new Joint(cabin,"ShowerValve",new(-1.553f,1.173f,-2.603f),.032f);
-            button=new Joint(cabin,"FlushButton",new(-1.557f,.92f,-3.885f),.027f);
-            lid=new Joint(cabin,"ToiletLid",new(-1.248f,.505f,-4.120f),.005f);
+            kestrel=interior!=null;
+            jetCount=kestrel?75:36;
+            hits=new Vector4[jetCount];
+            normals=new Vector4[jetCount];
+            trajectories=new Vector3[jetCount*(Steps+1)];
+            if(kestrel)
+            {
+                rose=new(-2.912f,1.959f,-2.296f);
+                heat=new Joint(cabin,"Heat",interior.Envelope("Heat").center,.032f,interior);
+                valve=new Joint(cabin,"Flow",interior.Envelope("Flow").center,.032f,interior);
+                button=new Joint(cabin,"Flush",interior.Envelope("Flush").center,.023f,interior);
+                lid=new Joint(cabin,"Lid",new(-3.398f,.455f,-4.647f),.005f,interior,Vector3.back);
+            }
+            else
+            {
+                rose=new(-1.165f,1.9585f,-3.076f);
+                heat=new Joint(cabin,"ShowerHeat",new(-1.553f,1.173f,-2.835f),.032f);
+                valve=new Joint(cabin,"ShowerValve",new(-1.553f,1.173f,-2.603f),.032f);
+                button=new Joint(cabin,"FlushButton",new(-1.557f,.92f,-3.885f),.027f);
+                lid=new Joint(cabin,"ToiletLid",new(-1.248f,.505f,-4.120f),.005f);
+            }
             water=new Material(shader);
+            if(kestrel) water.SetVector("_Pool",new(-3.115f,-4.647f,1.33f,.285f));
             water.SetVectorArray(HitId,hits);
             water.SetVectorArray(NormalId,normals);
             streams=WaterMesh();
@@ -264,7 +286,7 @@ namespace Heliopause
             flush=Mathf.Max(0,flush-dt);
             heat.Pose(heatAngle);
             valve.Pose(flowAngle);
-            lid.Pose(-94*Mathf.SmoothStep(0,1,travel));
+            lid.Pose((kestrel?-91:-94)*Mathf.SmoothStep(0,1,travel));
             button.Pose(0,.008f*Mathf.Clamp01(flush*6)*Mathf.Clamp01((FlushSeconds-flush)*12));
             // Let the last droplets finish their flight after the valve closes.
             if(running) tail=0;
@@ -305,17 +327,19 @@ namespace Heliopause
             }
 
             int nozzle=0;
-            foreach(var (r,count) in new[]{(.029f,6),(.059f,12),(.090f,18)})
+            for(int ring=1;ring<=(kestrel?5:3);ring++)
             {
+                int count=(kestrel?5:6)*ring;
+                float r=kestrel?.029f*ring:ring==1?.029f:ring==2?.059f:.090f;
                 for(int j=0;j<count;j++)
                 {
-                    float a=2*Mathf.PI*j/count;
-                    Vector3 radial=new(Mathf.Cos(a),0,Mathf.Sin(a));
-                    var begin=Rose+radial*r;
+                    float a=2*Mathf.PI*j/count+(kestrel?.141f*ring:0);
+                    Vector3 radial=kestrel ? new(-Mathf.Sin(a),0,-Mathf.Cos(a)) : new(Mathf.Cos(a),0,Mathf.Sin(a));
+                    var begin=rose+radial*r;
                     float phase=Mathf.Repeat((nozzle+1)*.618034f,1);
-                    var end=Rose+radial*(r*(2.16f+.58f*phase));
+                    var end=rose+radial*(r*(kestrel?1.68f+.32f*phase:2.16f+.58f*phase));
                     end+=Vector3.Cross(radial,Vector3.up)*(.012f*Mathf.Sin(phase*54));
-                    end.y=.1065f;
+                    end.y=kestrel?.071f:.1065f;
                     // Sample the parabola in equal time steps. Only the narrow
                     // ribbon turns toward the camera, so the jets keep their origins.
                     for(int step=0;step<=Steps;step++)
@@ -337,7 +361,7 @@ namespace Heliopause
                     nozzle++;
                 }
             }
-            Vector3 basin=new(-1.248f,.343f,-3.894f);
+            Vector3 basin=kestrel ? new(-3.115f,.285f,-4.647f) : new(-1.248f,.343f,-3.894f);
             // Concentric rings provide enough geometry for a shallow whirlpool.
             const int rings=8, slices=48;
             int pool=vertices.Count;
@@ -356,11 +380,11 @@ namespace Heliopause
             for(int i=0;i<=slices;i++)
             {
                 float u=(float)i/slices, a=u*2*Mathf.PI;
-                Vector3 radial=new(.853f*Mathf.Cos(a),0,Mathf.Sin(a));
+                Vector3 radial=new((kestrel?1.33f:.853f)*Mathf.Cos(a),0,Mathf.Sin(a));
                 int index=vertices.Count;
-                Add(basin+radial*.103f,u,0,3);
-                Add(basin+radial*.140f+Vector3.up*.0425f,u,.55f,3);
-                Add(basin+radial*.157f+Vector3.up*.076f,u,1,3);
+                Add(basin+radial*(kestrel?.141f:.103f),u,0,3);
+                Add(basin+radial*(kestrel?.165f:.140f)+Vector3.up*(kestrel?.055f:.0425f),u,.55f,3);
+                Add(basin+radial*(kestrel?.171f:.157f)+Vector3.up*(kestrel?.105f:.076f),u,1,3);
                 if(i==0) continue;
                 Quad(index-3,index-2,index+1,index);
                 Quad(index-2,index-1,index+2,index+1);

@@ -10,7 +10,7 @@ namespace Heliopause
     // Each successive band doubles spacing and snaps to its own world lattice.
     sealed class RegionalTerrain : IDisposable
     {
-        const int Half = 131, Width = 2 * Half + 1;
+        const int Half = 143, Width = 2 * Half + 1;
         const int Coarsest = 128;
         static readonly int Focus = Shader.PropertyToID("_TerrainFocus");
         readonly Mesh grid;
@@ -19,10 +19,12 @@ namespace Heliopause
 
         static (float position, float step) Axis(int i)
         {
-            int distance = 0, steps = Math.Abs(i), spacing = 8;
-            for (int band = 0; band < 4; band++)
+            // A 4 m core matches the contact lattice. The first two bands
+            // end at 96 and 256 m, then at 640, 1408 and 2944 m.
+            int distance = 0, steps = Math.Abs(i), spacing = OceanWorld.Spacing;
+            for (int band = 0; band < 5; band++)
             {
-                int n = Math.Min(steps, band == 0 ? 32 : 24);
+                int n = Math.Min(steps, band == 1 ? 20 : 24);
                 distance += n * spacing;
                 steps -= n;
                 if (steps == 0) break;
@@ -73,15 +75,17 @@ namespace Heliopause
             root.gameObject.SetActive(false);
         }
 
-        public void Update(double east, double north, float height, Quaternion inverse)
+        public void Update(double east, double north, float height, Quaternion inverse, Vector3 observer = default)
         {
-            bool visible = height < 4200;
+            bool visible = height < 5600;
             if (root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible) return;
             static float Phase(double d) => (float)(d - Math.Floor(d / Coarsest) * Coarsest);
-            Shader.SetGlobalVector(Focus, new Vector4(Phase(east), Phase(north), height,
+            // Move the grid and its culling bounds together. Snapping each
+            // ring in planet coordinates keeps rock stationary as we walk.
+            Shader.SetGlobalVector(Focus, new Vector4(Phase(east + observer.x), Phase(north + observer.z), height,
                 (float)Math.Cos(east / OceanWorld.Radius)));
-            root.SetPositionAndRotation(inverse * (Vector3.down * height), inverse);
+            root.SetPositionAndRotation(inverse * new Vector3(observer.x, -height, observer.z), inverse);
         }
 
         public void Dispose()

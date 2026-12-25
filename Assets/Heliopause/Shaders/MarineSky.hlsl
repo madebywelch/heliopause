@@ -1,22 +1,25 @@
 #ifndef HELIOPAUSE_MARINE_SKY
 #define HELIOPAUSE_MARINE_SKY
-float _WorldVariant, _SheetFlash;
-float4 _WeatherA, _WeatherB; // advected coordinates in metres, column humidity
+float _WorldVariant, _SheetFlash, _OchreAcid;
+float4 _Weather[4], _Aerosols; // advected coordinates in metres, column humidity
 float4 _MarineFog;           // matching streamed terrain extinction and color
-float4 _AirMass;             // aerosol fractions, simulation seconds, local air density
+float4 _AirMass;             // xy wind in east/north metres per second, time, local air density
 float4 _SphereOrigin, _SphereEast, _SphereNorth, _CloudLayer, _WindDrift;
 TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
 // Direction to the emitter in the shared planet frame. The eye sees a
 // different angular diameter as it moves away from the binary.
 float4 _SunObserver; // unit direction, sine of angular radius
-float4 _SunA, _SunB; // direction and relative irradiance at each centre
-float4 _TransitA, _TransitB; // companion vector in planet radii, solar angular sine
+float4 _Sun[4]; // direction and relative irradiance at each centre
+float4 _Transit[4]; // companion vector in planet radii, solar angular sine
 float4 _LocalSun; // elevation sine, relative irradiance, visible disc fraction, cloud cover
 float4 _GroundLight; // linear colour multiplier, diffuse fraction
 
+// Biomes share pigments and adaptations. Orbital and climate lookups use the body ID.
+float Biome(float world) { return fmod(world,2); }
+
 float3 SolarDirection(float world)
 {
-    float3 axis = world > .5 ? _SunB.xyz : _SunA.xyz;
+    float3 axis = _Sun[(int)world].xyz;
     return dot(axis,axis) > .5 ? axis : float3(.774,.53,.346);
 }
 
@@ -40,12 +43,20 @@ float3 GroundLight()
     return _SunObserver.w>0 ? _GroundLight.rgb : float3(1,1,1);
 }
 
+// Use precisely the same ambient and direct terms on approach terrain
+// and the resolved planet wherever their projected footprints overlap.
+float3 TerrainLight(float facing)
+{
+    float3 diffuse = GroundLight()*(.59-.12*saturate(-facing));
+    return diffuse+.47*_MainLightColor.rgb*saturate(facing);
+}
+
 // Finite angular source. A foreground companion creates a moving penumbra
 // in the same place in the navigation disc and the orbital ground image.
 float Insolation(float3 normal, float world)
 {
-    float4 body = world>.5 ? _TransitB : _TransitA;
-    float power = world>.5 ? _SunB.w : _SunA.w;
+    float4 body = _Transit[(int)world];
+    float power = _Sun[(int)world].w;
     if (body.w<=0) return 1;
     float3 blocker = body.xyz-normal;
     float3 axis = SolarDirection(world);
@@ -59,8 +70,8 @@ float Insolation(float3 normal, float world)
     return power*(1-eclipse);
 }
 
-float4 WeatherDomain(float world) { return lerp(_WeatherA,_WeatherB,world); }
-float Aerosol(float world) { return lerp(_AirMass.x,_AirMass.y,world); }
+float4 WeatherDomain(float world) { return _Weather[(int)world]; }
+float Aerosol(float world) { return _Aerosols[(int)world]; }
 
 float3 PlanetVector(float3 v)
 {
@@ -90,12 +101,21 @@ float3 MarineSky(float3 ray, float roughness)
     float3 rain = lerp(float3(.015,.029,.056),float3(.076,.045,.027),dust);
     float cover = smoothstep(.26,.94,.64*storm+.56*veil);
     float3 overcast = rain*(.55+veil) + horizonLight*(.13+.31*horizon)*(1.21-veil);
+    // Sulphate aerosols absorb blue sky most strongly on a grazing
+    // sightline. The same spectrum appears in the ocean and wet basalt.
+    float acid = _WorldVariant==1 ? saturate(_OchreAcid) : 0;
+    float3 mineral = lerp(float3(.048,.052,.042),float3(.215,.166,.094),horizon);
+    overcast = lerp(overcast,mineral*(1.18-.55*veil),acid*.72);
     sky = lerp(sky,overcast,cover);
     float cosine = saturate(dot(direction,_SunObserver.xyz));
     float elevationSun = _LocalSun.x;
     float twilight = exp2(-15*abs(elevationSun+.023));
     float scatter = .16+.84*pow(cosine,4);
     float3 dusk = lerp(float3(.81,.19,.035),float3(1,.28,.062),dust);
+    float clearing = (1-smoothstep(.12,.76,storm))*smoothstep(.05,.45,elevationSun)*
+                     (1-.86*_LocalSun.w)*_LocalSun.z;
+    float3 bright = lerp(float3(.028,.19,.52),float3(.87,.81,.68),pow(horizon,.92));
+    sky = lerp(sky,bright+float3(1,.78,.52)*(.15+.51*pow(cosine,6))*horizon,clearing*(1-.52*dust));
     sky *= GroundLight();
     sky += twilight*dusk*horizon*scatter*(.61-.41*cover);
     float light = .25*pow(cosine,14) + .54*pow(cosine,lerp(710,32,roughness));

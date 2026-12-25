@@ -2,22 +2,29 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // The player and cabin stay in ship coordinates. Each independent sound
-    // has one voice, so reversing a hatch or valve never stacks copies.
+    // Reversing a hatch or valve replaces the previous motion. Each switch
+    // click is its own transient and can ring out over the next one.
     [DisallowMultipleComponent, RequireComponent(typeof(Expedition))]
     public sealed class VesselAudio : MonoBehaviour
     {
-        public AudioClip chair, bunk, panelOn, panelOff, ignition, lift;
+        public AudioClip chair, bunk, panelOn, panelOff, relayOn, ignition, lift;
         public AudioClip hatchOpen, hatchClose, shower, warpStart, warpEnd, warpLoop;
         public AudioClip[] score;
 
         Expedition game;
         AudioSource fabric, relay, door, starter, takeoff, crossing, transit, water, music;
-        bool showering, warping;
-        float flow, field;
+        AudioSource entry, compressor, valve, vent, carriage, collision;
+        AudioClip gearDown, gearUp, crash, scrape;
+        LandingGear gear;
+        FaunaVoices fauna;
+        float lastExtension, hitAfter, lastHit, hitGain;
+        int gearMotion;
+        Vector3 hitPoint;
+        AudioClip entryMusic, compressorLoop, valveSeat;
+        bool showering, warping, scorePaused, entryLocked, needsAir;
+        float flow, field, compression;
         int nextTrack;
-        float silence=12;
-        static readonly Vector3 ShowerHead=new(-1.165f,1.9585f,-3.076f);
+        float silence=5;
 
         AudioSource Voice(bool loop=false)
         {
@@ -40,6 +47,31 @@ namespace Heliopause
             transit=Voice(true);
             water=Voice(true);
             music=Voice();
+            carriage=Voice();
+            collision=Voice();
+            gearDown=Resources.Load<AudioClip>("Flight/GearDown");
+            gearUp=Resources.Load<AudioClip>("Flight/GearUp");
+            crash=Resources.Load<AudioClip>("Flight/Crash");
+            scrape=Resources.Load<AudioClip>("Flight/Scrape");
+            entry=Voice();
+            compressor=Voice(true);
+            valve=Voice();
+            entryMusic=Resources.Load<AudioClip>("Flight/Entry");
+            compressorLoop=Resources.Load<AudioClip>("Flight/Compressor");
+            valveSeat=Resources.Load<AudioClip>("Flight/Sealed");
+
+            // HullDamage places this mono source at the strongest active opening.
+            // Switching openings must not produce a Doppler pitch sweep.
+            vent=game.damage ? game.damage.vent : null;
+            if(vent)
+            {
+                vent.volume=0;
+                vent.spatialBlend=1;
+                vent.dopplerLevel=0;
+                vent.rolloffMode=AudioRolloffMode.Logarithmic;
+                vent.minDistance=1.2f;
+                vent.maxDistance=14;
+            }
         }
 
         bool Listening => isActiveAndEnabled && !game.Paused && !AudioListener.pause && !game.Lost;
@@ -54,9 +86,62 @@ namespace Heliopause
 
         public void Chair(bool sitting) => Cue(fabric,chair,sitting?1:1.08f);
         public void Bunk(bool resting) => Cue(fabric,bunk,resting?1:.93f);
-        public void Panel(bool engaged) => Cue(relay,engaged?panelOn:panelOff);
+        public void Panel(bool engaged,bool physical=false)
+        {
+            var clip=physical && relayOn?relayOn:panelOn;
+            if(!engaged) clip=panelOff;
+            if(Listening && clip) relay.PlayOneShot(clip);
+        }
         public void Hatch(bool opening) => Cue(door,opening?hatchOpen:hatchClose);
         public void Lift() => Cue(takeoff,lift);
+
+        // Several legs and the keel can strike within one physics step. Let
+        // a more severe hit take over, without stacking the same transient.
+        public void Collision(AudioSource fallback,Vector3 point,float speed,bool gear)
+        {
+            if(!Listening || !float.IsFinite(speed) || speed<=2) return;
+            float severity=Mathf.InverseLerp(2,24,speed);
+            if(Time.time<hitAfter && severity<=lastHit+.24f) return;
+            var clip=gear || speed>5 ? crash : scrape;
+            if(!clip) clip=crash ? crash : fallback ? fallback.clip : null;
+            if(!clip) return;
+            hitAfter=Time.time+Mathf.Clamp(clip.length*.45f,.36f,1.4f);
+            hitPoint=point;
+            lastHit=severity;
+            hitGain=Mathf.Lerp(gear?.54f:.29f,.95f,Mathf.Sqrt(severity));
+            Cue(collision,clip,(gear?1.12f:1.01f)-.18f*severity);
+        }
+
+        void Undercarriage(float gain)
+        {
+            if(!gear)
+            {
+                gear=game.damage.skin.GetComponent<LandingGear>();
+                if(!gear) return;
+                lastExtension=gear.Extension;
+            }
+            float now=gear.Extension;
+            int direction=now>lastExtension?1:now<lastExtension?-1:0;
+            lastExtension=now;
+            if(direction!=0 && direction!=gearMotion && game.damage.LegsIntact>0)
+                Cue(carriage,direction>0?gearDown:gearUp);
+            if(direction!=0 || now==0 || now==1) gearMotion=direction;
+            if(!carriage.clip) return;
+            var centre=Vector3.zero;
+            for(int i=0;i<LandingGear.Feet.Length;i++)
+                if(game.damage.LegIntact(i)) centre+=LandingGear.Feet[i];
+            centre/=Mathf.Max(1,game.damage.LegsIntact);
+            carriage.volume=(carriage.clip==gearDown?.86f:.48f)*gain;
+            Pan(carriage,centre);
+        }
+
+        void Pan(AudioSource voice,Vector3 point)
+        {
+            var eye=game.eyes.transform;
+            var delta=point-eye.position;
+            voice.panStereo=.66f*Vector3.Dot(eye.right,delta.normalized);
+            voice.volume*=1/Mathf.Max(1,delta.magnitude*.11f);
+        }
 
         public void Ignition(bool on)
         {
@@ -74,6 +159,48 @@ namespace Heliopause
         {
             warping=departing && warpLoop && Listening;
             Cue(crossing,departing?warpStart:warpEnd);
+        }
+
+        // Called on the orbit-to-local handoff, never on ascent or ordinary
+        // startup. A shallow bounce at the boundary belongs to the same pass.
+        public void AtmosphereEntry()
+        {
+            if(entryLocked || !Listening) return;
+            entryLocked=true;
+            if(!entryMusic || entry.isPlaying || game.Settings.music<=0 || game.Settings.volume<=0) return;
+            entry.volume=0;
+            Cue(entry,entryMusic);
+        }
+
+        // Cabin pressure can equalize long before the air is breathable.
+        // A stopped fan, lost power or another breach interrupts the cycle
+        // without confirming a seal. Reopening the hatch cancels the valve.
+        public void CabinCycle(bool pumping,bool breathable)
+        {
+            if(!Listening) return;
+            bool restored=needsAir && breathable && pumping;
+            needsAir=!breathable;
+            if((!pumping || needsAir) && valve.clip)
+            {
+                valve.Stop();
+                valve.clip=null;
+            }
+            // Ease the loop out under the valve's 50 ms mechanical take-up.
+            bool charging=pumping && needsAir;
+            if(compressorLoop && (charging || compression>0))
+                Loop(compressor,compressorLoop,charging,ref compression,20,CompressorGain());
+            if(restored && !game.Outside && !game.Exterior)
+            {
+                valve.volume=.65f*game.Settings.cues;
+                Cue(valve,valveSeat ? valveSeat : relayOn);
+            }
+        }
+
+        float CompressorGain()
+        {
+            if(game.Exterior || game.Outside) return 0;
+            float air=Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure/101.3f));
+            return .48f*game.Settings.ambience*Mathf.Lerp(.28f,1,air);
         }
 
         static void Loop(AudioSource source,AudioClip clip,bool active,ref float amount,float rate,float gain)
@@ -108,12 +235,26 @@ namespace Heliopause
             // Airborne sound disappears in vacuum. Inside, vibration from the
             // drive still travels through its mounts even after a pressure loss.
             float drive=settings.engine*(outside?air:Mathf.Lerp(.38f,1,cabin));
-            fabric.volume=.54f*settings.cues*cabin;
-            relay.volume=.66f*settings.cues*cabin;
-            door.volume=.67f*settings.cues*(outside?air:cabin);
-            starter.volume=.57f*drive;
-            takeoff.volume=.46f*drive;
-            crossing.volume=.60f*drive;
+            float structure=settings.cues*(outside?air:Mathf.Lerp(.35f,1,cabin));
+            Undercarriage(structure);
+            if(!game.AtTitle)
+            {
+                fauna??=new FaunaVoices(game);
+                fauna.Tick(Time.deltaTime);
+            }
+            if(collision.clip)
+            {
+                collision.volume=hitGain*structure;
+                Pan(collision,hitPoint);
+            }
+            if(vent) vent.volume=game.damage.LeakGain*settings.ambience*(outside?air:1);
+            if(valve.clip) valve.volume=outside?0:.65f*settings.cues;
+            fabric.volume=.64f*settings.cues*cabin;
+            relay.volume=.74f*settings.cues*cabin;
+            door.volume=.74f*settings.cues*(outside?air:cabin);
+            starter.volume=.64f*drive;
+            takeoff.volume=.55f*drive;
+            crossing.volume=.76f*drive;
             Loop(transit,warpLoop,warping,ref field,1.3f,.25f*drive);
 
             if(!game.Power.Live && (showering || starter.isPlaying || takeoff.isPlaying))
@@ -124,7 +265,7 @@ namespace Heliopause
             if(showering || flow>0)
             {
                 var eye=game.eyes.transform;
-                var offset=ShowerHead-eye.position;
+                var offset=game.systems.ShowerHead-eye.position;
                 float distance=1/(1+.29f*offset.sqrMagnitude);
                 water.panStereo=.68f*Vector3.Dot(eye.right,offset.normalized);
                 Loop(water,shower,showering,ref flow,5,.62f*settings.ambience*cabin*distance);
@@ -134,24 +275,53 @@ namespace Heliopause
 
         void PlayScore(float gain)
         {
-            // Let each recording play once, leaving quiet stretches for the
-            // storm and machinery. Accelerated orbital time does not skip them.
+            if(entryLocked && game.InOrbit && game.Altitude>Squall.AtmosphereTop+1000)
+                entryLocked=false;
+            // The atmospheric phrase follows the descent even while muted.
+            // Crossfade back to the main score without restarting either clip.
+            float swell=0;
+            if(entry.isPlaying)
+            {
+                float edge=Mathf.Min(entry.time/.8f,(entry.clip.length-entry.time)/2.5f);
+                swell=Mathf.SmoothStep(0,1,edge);
+                entry.volume=.56f*gain*swell;
+            }
+            // Keep the listener's place when the music or master slider is muted.
+            if(gain<=0 || game.Settings.volume<=0)
+            {
+                if(music.isPlaying)
+                {
+                    music.volume=0;
+                    music.Pause();
+                    scorePaused=true;
+                }
+                return;
+            }
+            if(scorePaused)
+            {
+                scorePaused=false;
+                music.UnPause();
+                return;
+            }
             if(music.isPlaying)
             {
                 float t=music.time;
-                float edge=Mathf.Min(t,music.clip.length-t);
-                float envelope=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,Mathf.Min(5,music.clip.length*.2f),edge));
-                music.volume=.32f*gain*envelope*(1-.48f*field);
+                float edge=Mathf.Min(t/1.5f,(music.clip.length-t)/3);
+                float envelope=Mathf.SmoothStep(0,1,edge);
+                music.volume=.48f*gain*envelope*(1-.32f*field)*(1-.96f*swell);
                 return;
             }
+            // Leave room for weather and machinery between pieces. Use cabin
+            // time so accelerated orbital flight never skips the quiet stretch.
             if(music.clip)
             {
                 music.clip=null;
-                silence=100;
+                silence=35;
             }
-            if(score==null || nextTrack>=score.Length || gain<=0 || AudioListener.volume<=0) return;
+            if(entry.isPlaying || score==null || score.Length==0) return;
             silence-=Time.deltaTime;
             if(silence>0 || warping) return;
+            if(nextTrack>=score.Length) nextTrack=0;
             var clip=score[nextTrack++];
             if(!clip || System.Array.IndexOf(score,clip)<nextTrack-1) return;
             music.volume=0;
@@ -162,13 +332,15 @@ namespace Heliopause
         void OnDisable()
         {
             if(!music) return;
-            foreach(var source in new[]{fabric,relay,door,starter,takeoff,crossing,transit,water,music})
+            if(vent) vent.volume=0;
+            fauna?.Stop();
+            foreach(var source in new[]{fabric,relay,door,starter,takeoff,crossing,transit,water,music,entry,compressor,valve,carriage,collision})
             {
                 source.Stop();
                 source.clip=null;
             }
-            showering=warping=false;
-            flow=field=0;
+            showering=warping=scorePaused=entryLocked=needsAir=false;
+            flow=field=compression=0;
         }
     }
 }

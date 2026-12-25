@@ -14,21 +14,36 @@ public sealed class OpenOcean : MonoBehaviour
     const int Resolution = 192;
     const float Width = 48;
     static readonly int Wake = Shader.PropertyToID("_SeaWake");
+    static readonly int SeaWind = Shader.PropertyToID("_SeaWind");
     readonly SeaState state = new();
     readonly System.Random dice = new(4503);
     readonly RaycastHit[] hits = new RaycastHit[12];
     readonly float[] jetCarry = new float[EngineWash.OutletCount];
     Material water, horizon;
     MeshRenderer surface, band;
+    Bounds gridBounds;
     RenderTexture current, next;
     double oldEast, oldNorth;
     int oldWorld = -1;
     float hullCarry;
+    Vector2[] crossings;
+    int columns, rows;
+    float pixelsPerMetre;
+
+    internal void SetWaterline(Vector2[] sections,int width,int length,float scale)
+    {
+        crossings = sections;
+        columns = width;
+        rows = length;
+        pixelsPerMetre = scale;
+    }
+
     float Sample() => (float)dice.NextDouble();
 
     void OnEnable()
     {
         surface = GetComponent<MeshRenderer>();
+        gridBounds = GetComponent<MeshFilter>().sharedMesh.bounds;
         water = surface.sharedMaterial;
         // Skybox water is rendered after opaque objects. Blend the outer
         // band over it while keeping the near sea in the opaque capture.
@@ -50,8 +65,21 @@ public sealed class OpenOcean : MonoBehaviour
         Shader.SetGlobalTexture(Wake,Texture2D.blackTexture);
         if (spray)
         {
+            // The sea grid counter-rotates and follows the ocean datum. Keep
+            // emitted droplets in this frame through a hull roll or heave.
+            spray.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = spray.main;
             main.maxParticles = 960;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.gravityModifier = 0;
+            var gravity = spray.forceOverLifetime;
+            gravity.enabled = true;
+            gravity.space = ParticleSystemSimulationSpace.Local;
+            gravity.y = -Orbit.GravityAt(0);
+            var travel = spray.velocityOverLifetime;
+            travel.enabled = true;
+            travel.space = ParticleSystemSimulationSpace.Local;
+            travel.x = travel.y = travel.z = 0;
             var drops = spray.GetComponent<ParticleSystemRenderer>();
             drops.renderMode = ParticleSystemRenderMode.Stretch;
             drops.lengthScale = 1.18f;
@@ -68,6 +96,7 @@ public sealed class OpenOcean : MonoBehaviour
     void OnDisable()
     {
         Shader.SetGlobalTexture(Wake,Texture2D.blackTexture);
+        Shader.SetGlobalVector(SeaWind,Vector4.zero);
         if (current) Destroy(current);
         if (next) Destroy(next);
         current = next = null;
@@ -77,16 +106,32 @@ public sealed class OpenOcean : MonoBehaviour
         if (spray) spray.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
-    public void Simulate(double east, double north, float height, Quaternion attitude,
-        Vector3 velocity, EngineWash exhaust, Squall air, float dt)
+    // The projected ocean still resolves swell after the local grid retires.
+    public void Sample(double east, double north, Squall air)
     {
         state.Sample(east,north,air,Time.timeAsDouble);
         state.Upload();
+        // Surface roughness follows the weather. The hull-relative gust is
+        // only appropriate for airborne spray and jet entrainment.
+        Vector3 breeze = air.SurfaceWind;
+        Shader.SetGlobalVector(SeaWind,new Vector4(breeze.x,breeze.y,breeze.z,breeze.magnitude));
+    }
+
+    public void Simulate(double east, double north, float height, Quaternion attitude,
+        Vector3 velocity, EngineWash exhaust, Squall air, float dt, Vector3 observer = default)
+    {
+        Sample(east,north,air);
         Shader.SetGlobalVector("_SeaGrid",new Vector4(1f/Width,Width/Resolution,1f/Resolution,height+Draft));
         var inverse = Quaternion.Inverse(attitude);
         transform.SetPositionAndRotation(inverse * (Vector3.down * (Draft + height)),inverse);
-        surface.enabled = height < 134;
-        band.enabled = height < 200;
+        // Breakers shifts the mesh under the walking camera, but its wave
+        // phases, wake texture and spray all stay in the ship's local frame.
+        var bounds = gridBounds;
+        bounds.center += new Vector3(observer.x,0,observer.z);
+        if (surface.localBounds.center != bounds.center)
+            surface.localBounds = band.localBounds = bounds;
+        surface.enabled = height + observer.y < 134;
+        band.enabled = height + observer.y < 200;
         if (dt <= 0) return;
         dt = Mathf.Min(dt,.1f);
         float clearance = height - state.Mean;
@@ -97,15 +142,25 @@ public sealed class OpenOcean : MonoBehaviour
             return;
         }
 
-        AdvanceWake(east,north,velocity,dt);
+        var flow = OceanCurrent.Sample(OceanWorld.World,east/OceanWorld.Radius,
+            north/OceanWorld.Radius,Time.timeAsDouble);
+        var slip = velocity-flow;
+        AdvanceWake(east,north,slip,flow,dt);
         if (!spray) return;
+        // Rebase every live particle, including those emitted before a turn.
+        // The grid transform already accounts for vertical displacement.
+        var travel = spray.velocityOverLifetime;
+        travel.x = -velocity.x;
+        travel.z = -velocity.z;
         Vector3 wind = Vector3.ClampMagnitude(air.Wind-velocity,36);
+        // Young droplets carry the current until the breeze entrains them.
+        Vector3 drift = Vector3.Lerp(flow,air.Wind,.18f);
         if (Mathf.Abs(clearance) < 6)
-            HullSpray(attitude,wind,velocity,dt);
+            HullSpray(attitude,wind.magnitude,slip.magnitude,drift,dt);
         for (int j = 0; j < EngineWash.OutletCount; j++)
         {
             if (!exhaust.GetOutlet(j,out var mouth,out var direction,out float drive)) continue;
-            JetSpray(j,attitude*mouth + Vector3.up*(Draft + height),attitude*direction,drive,wind,dt);
+            JetSpray(j,attitude*mouth + Vector3.up*(Draft + height),attitude*direction,drive,exhaust.VentDepth(j),wind,drift,dt);
         }
     }
 
@@ -118,7 +173,7 @@ public sealed class OpenOcean : MonoBehaviour
         };
     }
 
-    void AdvanceWake(double east, double north, Vector3 velocity, float dt)
+    void AdvanceWake(double east, double north, Vector3 slip, Vector3 flow, float dt)
     {
         if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
         if (!current)
@@ -126,7 +181,9 @@ public sealed class OpenOcean : MonoBehaviour
             current = Field();
             next = Field();
         }
-        var offset = new Vector2((float)(east-oldEast),(float)(north-oldNorth));
+        // Backtrace foam and displaced water through the current. A freely
+        // drifting craft stays with its own wake when its slip reaches zero.
+        var offset = new Vector2((float)(east-oldEast)-flow.x*dt,(float)(north-oldNorth)-flow.z*dt);
         var previous = RenderTexture.active;
         // Clear before the first tick, after a deorbit or after losing the GPU allocation.
         if (!current.IsCreated() || oldWorld != OceanWorld.World || offset.sqrMagnitude > Width*Width)
@@ -139,7 +196,7 @@ public sealed class OpenOcean : MonoBehaviour
         oldNorth = north;
         oldWorld = OceanWorld.World;
         Shader.SetGlobalMatrix("_SeaToShip",transform.localToWorldMatrix);
-        Shader.SetGlobalVector("_SeaVelocity",Vector3.ClampMagnitude(velocity,32));
+        Shader.SetGlobalVector("_SeaVelocity",Vector3.ClampMagnitude(slip,32));
 
         // CFL at 4 m/s for this stencil is below 0.4, including slow frames.
         int count = Mathf.CeilToInt(dt*44);
@@ -166,34 +223,105 @@ public sealed class OpenOcean : MonoBehaviour
         return false;
     }
 
-    void HullSpray(Quaternion attitude, Vector3 wind, Vector3 velocity, float dt)
+    // Walk inward on the horizontal sea plane, through the same 31 mm
+    // vertical sections that mask waves. The keel becomes the outer face
+    // of a ship on its side, so a fixed beam fails during a capsize.
+    float Waterline(Vector3 origin,Vector3 across)
     {
-        float speed = Mathf.Min(18,velocity.magnitude);
-        hullCarry += dt*(80+wind.magnitude*11+32*speed);
+        // Across is perpendicular to the bow. All samples cross the
+        // same row even while the ship pitches or rolls.
+        int row = Mathf.FloorToInt(origin.z*pixelsPerMetre + rows*.5f);
+        if ((uint)row >= (uint)rows) return 0;
+        float column = origin.x*pixelsPerMetre + (1+across.x)*columns*.5f;
+        float step = across.y/pixelsPerMetre;
+        float y = origin.y + step*(columns/2);
+        int start = row*columns;
+        for (int i=columns/2; i>0; --i,column-=across.x,y-=step)
+        {
+            if (column < 0 || column >= columns) continue;
+            var span = crossings[start+(int)column];
+            if (y < span.x || y > span.y) continue;
+            // A crossing in the open stair cassette faces the interior.
+            if (column > columns*.5f+2.5f*pixelsPerMetre && Mathf.Abs(origin.z-KestrelWalk.Entrance) < 1.22f) return 0;
+            return i/pixelsPerMetre;
+        }
+        return 0;
+    }
+
+    bool SprayContact(Quaternion attitude,int side,float sample,out Vector3 point,out Vector3 ship,out Vector3 outward)
+    {
+        point = ship = default;
+        outward = attitude*Vector3.right*side;
+        if (Kestrel.Active)
+        {
+            if (crossings == null) return false;
+            var right = Vector3.Cross(Vector3.up,attitude*Vector3.forward).normalized;
+            if (right.sqrMagnitude < .5f) right = attitude*Vector3.right;
+            var stationCenter = Vector3.Cross(right,Vector3.up)*(sample*rows*.5f/pixelsPerMetre);
+            outward = right*side;
+            var across = Quaternion.Inverse(attitude)*outward;
+            float radius = columns*.25f/pixelsPerMetre;
+            // Refine at the actual wave height. On a steep breaker discard
+            // an unstable crossing instead of spraying through the hull.
+            for (int step=0; step<4; ++step)
+            {
+                point = stationCenter + outward*radius;
+                point.y = state.Surface(point,out float depth);
+                if (depth <= 0) return false;
+                ship = transform.TransformPoint(point);
+                float beam = Waterline(ship-across*radius,across);
+                if (beam <= 0) return false;
+                float gap = radius-beam;
+                if (gap >= .052f && gap <= .14f) return true;
+                radius = beam+.092f;
+            }
+            return false;
+        }
+
+        float station = sample*5.8f;
+        float width = 2.15f;
+        foreach (var part in HullSweep.Fairings)
+            if (station >= part.min.z && station <= part.max.z && part.min.y < .3f)
+                width = Mathf.Max(width,part.max.x);
+        point = attitude*new Vector3(side*width,0,station);
+        point.y = state.Surface(point,out float waterDepth);
+        if (waterDepth <= 0) return false;
+        ship = transform.TransformPoint(point);
+        return ship.y >= -.45f && ship.y <= 1.8f;
+    }
+
+    void HullSpray(Quaternion attitude, float wind, float speed, Vector3 drift, float dt)
+    {
+        speed = Mathf.Min(18,speed);
+        hullCarry += dt*(80+wind*11+32*speed);
         for (; hullCarry >= 1; hullCarry--)
         {
-            float side = Sample() < .5f ? -1 : 1;
-            float z = (Sample()*2-1)*5.8f;
-            float beam = 2.15f;
-            foreach (var part in HullSweep.Fairings)
-                if (z >= part.min.z && z <= part.max.z && part.min.y < .3f)
-                    beam = Mathf.Max(beam,part.max.x);
-            var point = attitude*new Vector3(side*beam,0,z);
-            point.y = state.Surface(point,out float depth);
-            if (depth <= 0) continue;
-            var ship = transform.TransformPoint(point);
-            if (ship.y < -.45f || ship.y > 1.8f || Sheltered(ship)) continue;
+            int side = Sample() < .5f ? -1 : 1;
+            if (!SprayContact(attitude,side,Sample()*2-1,out var point,out var ship,out var outward) || Sheltered(ship)) continue;
             float surge = .75f + speed*.31f + Mathf.Clamp01(ship.y+.45f);
-            var outward = attitude*new Vector3(side,0,Sample()-.5f);
-            Emit(ship,wind*.14f + outward*surge + Vector3.up*(.7f + Sample()*surge),surge);
+            outward += attitude*Vector3.forward*(Sample()-.5f);
+            Emit(point,drift + outward*surge + Vector3.up*(.7f + Sample()*surge),surge);
         }
     }
 
-    void JetSpray(int jet, Vector3 origin, Vector3 axis, float thrust, Vector3 wind, float dt)
+    void JetSpray(int jet, Vector3 origin, Vector3 axis, float thrust, float ventDepth, Vector3 wind, Vector3 drift, float dt)
     {
         // Integrate the overlap with the expanding cone. A skimming jet can
         // shear the tops of waves even when its centreline misses the ocean.
         float pressure = 0, total = 0, moment = 0;
+        // While a mouth is submerged the downwash cannot intersect the
+        // free surface. Gas escapes back around the hull in a wider ring.
+        float vent = 0;
+        if (ventDepth > 0 && axis.y < -.25f)
+        {
+            float head = (origin.y-state.Surface(origin,out float depth)) / -axis.y;
+            if (depth > 0 && head < .32f)
+            {
+                vent = Mathf.SmoothStep(1,0,-head/ventDepth)*Mathf.SmoothStep(1,0,head/.32f);
+                pressure = total = vent;
+                moment = head*vent;
+            }
+        }
         Vector3 bend = Vector3.ProjectOnPlane(wind,axis)*.0015f;
         for (float d = .35f; d < 17; d += .6f)
         {
@@ -210,7 +338,7 @@ public sealed class OpenOcean : MonoBehaviour
         pressure *= thrust;
         if (pressure < .004f) return;
         float travel = moment/total;
-        float radius = .45f + .24f*travel;
+        float radius = .45f + .24f*Mathf.Max(0,travel) + 1.3f*vent;
         Vector3 center = origin + axis*travel + bend*(travel*travel);
         float strength = Mathf.Sqrt(pressure);
         jetCarry[jet] += dt*380*strength;
@@ -224,19 +352,19 @@ public sealed class OpenOcean : MonoBehaviour
             var ship = transform.TransformPoint(p);
             if (Sheltered(ship)) continue;
             var jetFlow = new Vector3(axis.x,0,axis.z)*8;
-            var velocity = wind*.2f + strength*(outward*(3+Sample()*5) + jetFlow + Vector3.up*(2+Sample()*6));
-            Emit(ship,velocity,2+strength*5);
+            var velocity = drift + strength*(outward*(3+Sample()*5) + jetFlow + Vector3.up*(2+Sample()*6));
+            Emit(p,velocity,2+strength*5);
             JetSprayCount++;
         }
     }
 
-    void Emit(Vector3 ship, Vector3 velocity, float energy)
+    void Emit(Vector3 point, Vector3 velocity, float energy)
     {
         bool mist = Sample() < .24f;
         spray.Emit(new ParticleSystem.EmitParams
         {
-            position = ship,
-            velocity = transform.TransformDirection(velocity),
+            position = point,
+            velocity = velocity,
             startSize = mist ? .09f + Sample()*.062f*energy : .009f + Sample()*.018f,
             startLifetime = (mist ? .16f : .24f) + Sample()*.32f,
             startColor = new Color(1,1,1,mist ? .09f + Sample()*.08f : .39f + Sample()*.37f)

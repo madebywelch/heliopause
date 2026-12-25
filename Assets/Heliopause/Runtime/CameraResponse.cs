@@ -1,0 +1,167 @@
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.RenderGraphModule.Util;
+using UnityEngine.Rendering.Universal;
+
+namespace Heliopause
+{
+    [DisallowMultipleComponent]
+    public sealed class CameraResponse : MonoBehaviour
+    {
+        public float MeteredLuminance { get; private set; }
+        public float ExposureEV => grade.postExposure.value;
+        public float BlurIntensity => blur.intensity.value;
+
+        Expedition game;
+        UniversalAdditionalCameraData cameraData;
+        ColorAdjustments grade;
+        MotionBlur blur;
+        Meter meter;
+        float baseline, target, maximumBlur, previousFov;
+        Vector3 previousPosition;
+        Quaternion previousRotation;
+        bool previousExterior, tracking, pending, discard;
+        double nextSample;
+
+        public static void Install(Expedition game)
+        {
+            var volume = GameObject.Find("Exposure")?.GetComponent<Volume>();
+            if (!volume || !volume.profile.TryGet<ColorAdjustments>(out var grade)) return;
+            var eyes = game.eyes;
+            if (eyes.TryGetComponent<CameraResponse>(out _)) return;
+            var lens = eyes.gameObject.AddComponent<CameraResponse>();
+            lens.game = game;
+            lens.cameraData = eyes.GetUniversalAdditionalCameraData();
+            lens.grade = grade;
+            lens.target = lens.baseline = grade.postExposure.value;
+            if (!volume.profile.TryGet(out lens.blur))
+            {
+                lens.blur = volume.profile.Add<MotionBlur>();
+                lens.blur.clamp.Override(.012f);
+                lens.blur.intensity.Override(.14f);
+            }
+            lens.maximumBlur = lens.blur.intensity.value;
+            lens.blur.intensity.Override(0);
+            if (SystemInfo.supportsAsyncGPUReadback &&
+                SystemInfo.IsFormatSupported(Meter.Format,GraphicsFormatUsage.Render) &&
+                SystemInfo.IsFormatSupported(Meter.Format,GraphicsFormatUsage.ReadPixels))
+                lens.meter = new Meter(lens);
+        }
+
+        void OnEnable() => RenderPipelineManager.beginCameraRendering += BeginCamera;
+
+        void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= BeginCamera;
+            if (grade) grade.postExposure.value = baseline;
+            if (blur) blur.intensity.value = 0;
+            tracking = false;
+            discard = true;
+        }
+
+        void BeginCamera(ScriptableRenderContext context, Camera camera)
+        {
+            if (meter == null || pending || camera != game.eyes || game.Paused) return;
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (now < nextSample) return;
+            nextSample = now + 1.0 / 6;
+            cameraData.scriptableRenderer.EnqueuePass(meter);
+        }
+
+        void LateUpdate()
+        {
+            float dt = Time.unscaledDeltaTime;
+            float fov = game.eyes.fieldOfView;
+            float angle = tracking ? Quaternion.Angle(previousRotation,transform.rotation) : 0;
+            bool cut = !tracking || previousExterior != game.Exterior || angle > 38 ||
+                (previousPosition-transform.position).sqrMagnitude > 1;
+            if (cut) discard = true;
+            bool still = cut || game.Paused || game.Lost || game.ChangingSeat || game.pointer.Free ||
+                Mathf.Abs(fov-previousFov) > .05f || dt <= 0 || dt > .15f;
+            blur.intensity.value = still ? 0 : maximumBlur * Mathf.SmoothStep(0,1,Mathf.InverseLerp(65,210,angle/dt));
+            previousPosition = transform.position;
+            previousRotation = transform.rotation;
+            previousExterior = game.Exterior;
+            previousFov = fov;
+            tracking = !game.Paused;
+
+            if (game.Paused || MeteredLuminance <= 0) return;
+            // Close the iris faster than it opens when moving into shelter.
+            float rate = target < ExposureEV ? 4 : 1.1f;
+            grade.postExposure.value = Mathf.Lerp(ExposureEV,target,1-Mathf.Exp(-rate*Mathf.Min(dt,.1f)));
+        }
+
+        void ReadMeter(AsyncGPUReadbackRequest request)
+        {
+            pending = false;
+            if (!this || discard || !isActiveAndEnabled || game.Paused) return;
+            if (request.hasError)
+            {
+                Debug.LogWarning("Camera meter readback failed. Restoring the film exposure.",this);
+                meter = null;
+                grade.postExposure.value = baseline;
+                MeteredLuminance = 0;
+                return;
+            }
+            var pixels = request.GetData<Color>();
+            // A bounded geometric mean prevents one instrument or a pinprick
+            // of sun from controlling the exposure of the whole cabin.
+            float sum = 0;
+            int count = 0;
+            foreach (var c in pixels)
+            {
+                float luminance = .2126f*c.r + .7152f*c.g + .0722f*c.b;
+                if (!float.IsFinite(luminance)) continue;
+                sum += Mathf.Log(Mathf.Clamp(luminance,.004f,4));
+                ++count;
+            }
+            if (count == 0) return;
+            MeteredLuminance = Mathf.Clamp(Mathf.Exp(sum/count),.004f,4);
+            // Limit compensation so unlit corners and the night sky stay dark.
+            target = baseline + Mathf.Clamp(.27f*Mathf.Log(.108f/MeteredLuminance,2),-.58f,.48f);
+        }
+
+        sealed class Meter : ScriptableRenderPass
+        {
+            public const GraphicsFormat Format = GraphicsFormat.R32G32B32A32_SFloat;
+            readonly CameraResponse lens;
+            readonly System.Action<AsyncGPUReadbackRequest> complete;
+
+            public Meter(CameraResponse lens)
+            {
+                this.lens = lens;
+                complete = lens.ReadMeter;
+                renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing;
+            }
+
+            sealed class Readback
+            {
+                public TextureHandle texture;
+                public Meter meter;
+            }
+
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
+            {
+                var resources = frame.Get<UniversalResourceData>();
+                if (resources.isActiveTargetBackBuffer) return;
+                // Sample linear scene light before grading to avoid feeding this
+                // frame's compensation back into the next measurement.
+                var small = graph.CreateTexture(new TextureDesc(48,27) { format = Format, name = "Meter samples" });
+                graph.AddBlitPass(resources.activeColorTexture,small,Vector2.one,Vector2.zero,passName:"Meter light");
+                using var builder = graph.AddUnsafePass<Readback>("Read light meter",out var data);
+                data.texture = small;
+                data.meter = this;
+                builder.UseTexture(small,AccessFlags.Read);
+                builder.AllowPassCulling(false);
+                builder.SetRenderFunc(static (Readback data, UnsafeGraphContext context) =>
+                {
+                    data.meter.lens.discard = false;
+                    data.meter.lens.pending = true;
+                    context.cmd.RequestAsyncReadback((Texture)data.texture,0,data.meter.complete);
+                });
+            }
+        }
+    }
+}

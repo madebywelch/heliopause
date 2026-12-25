@@ -1,0 +1,202 @@
+Shader "Heliopause/System Chart"
+{
+    SubShader
+    {
+        ZWrite Off ZTest Always Cull Off
+        Pass
+        {
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+            #include "../../Shaders/MarineSky.hlsl"
+            #include "../../Shaders/TerrainNoise.hlsl"
+            #include "../../Shaders/Geology.hlsl"
+            static const float Radius=1700000;
+            #define HELIOPAUSE_ORBIT_ONLY
+            #include "../../Shaders/CloudBanks.hlsl"
+
+            float4 _Bodies[4], _RingLimit[5], _RingX[5], _RingY[5], _RingW[5];
+            float4 _PlotStar, _Selection, _Lens, _Vessel;
+            float3 _PlotRight, _PlotUp, _PlotNear;
+            float2 _PlotSize, _Bearing;
+            float _HiddenShip;
+            static const float3 Mint=float3(.13,1,.78), Gold=float3(1,.51,.15);
+
+            struct Output { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; };
+            Output Vert(float4 p:POSITION,float2 uv:TEXCOORD0)
+            {
+                Output o;
+                o.pos=TransformObjectToHClip(p.xyz);
+                o.uv=uv;
+                return o;
+            }
+
+            float3 Inertial(float3 v) { return _PlotRight*v.x-_PlotUp*v.y-_PlotNear*v.z; }
+            float2 Project(float3 p) { return _Lens.xy+_Lens.z*p.xy/p.z; }
+            float Segment(float2 p,float2 a,float2 b,out float t)
+            {
+                float2 path=b-a;
+                t=saturate(dot(p-a,path)/max(.001,dot(path,path)));
+                return length(p-a-t*path);
+            }
+
+            // Intersect the visual ray with a circular orbit in its own plane.
+            // The implicit conic gradient measures width in display pixels.
+            float Path(float3 q,float3 ray,int i)
+            {
+                // The projected conic degenerates into a line edge-on. Its
+                // bounding sphere still clips that line to the two endpoints.
+                float4 limit=_RingLimit[i];
+                float3 off=cross(ray,limit.xyz);
+                if(dot(off,off)>(limit.w+1)*(limit.w+1)) return 0;
+                float4 a=_RingX[i], b=_RingY[i], c=_RingW[i];
+                float x=dot(q,a.xyz),y=dot(q,b.xyz),w=dot(q,c.xyz);
+                float2 grad=x*a.xy+y*b.xy-w*c.xy;
+                float width=.5*_Lens.z*abs(x*x+y*y-w*w)/max(1e-8,length(grad));
+                float depth=c.w+(a.w*x+b.w*y)*sign(w)/max(1e-6,abs(w));
+                float nearSide=saturate((c.w-depth)*.006+.5);
+                return (1-smoothstep(.12,1.12,width))*(.18+.50*nearSide);
+            }
+
+            float3 Space(float3 dir)
+            {
+                // World-space points remain fixed while dragging the camera.
+                float3 samplePoint=dir*328;
+                uint3 cell=(uint3)(int3)floor(samplePoint)*uint3(1597334677u,3812015801u,2798796415u);
+                float4 seed=HashCell(cell.x+cell.y+cell.z+uint4(3u,59u,67u,113u));
+                float3 r=frac(samplePoint)-(.69*seed.yzx+.155);
+                float d=dot(r,r);
+                float3 hue=lerp(float3(.49,.72,1),float3(1,.84,.67),seed.x);
+                float magnitude=.59*pow(seed.w,28)*exp2(-d*58*clamp(_Lens.z/835,1,5));
+                float dust=Field(dir*5)+.32*Field(dir*14);
+                return float3(.006,.008,.013)+hue*magnitude+float3(.001,.003,.008)*dust*dust;
+            }
+
+            float3 Surface(float3 n,float3 view,float facing,float id,float footprint)
+            {
+                float3 p=(n-float3(0,1,0))*Radius;
+                float3 q=Domain(p,id);
+                float mass=Continent(q);
+                float h=Ground(q,mass,id,footprint);
+                float relief=Field(RotateBand(q)*.000064);
+                float3 land=RegionalPalette(q,TerrainPalette(mass,h,relief,id),h,id);
+                float3 sea=_SeaMineral[(int)id].rgb*lerp(float3(.004,.058,.158),float3(.006,.097,.074),Biome(id));
+                sea*=.72+.55*relief+.46*smoothstep(-31,2,h);
+                float beach=lerp(3,26,smoothstep(5800,41000,footprint));
+                float coast=smoothstep(-beach,beach,h);
+                float3 albedo=lerp(sea,land,coast);
+
+                float3 sun=SolarDirection(id);
+                float day=dot(n,sun);
+                float power=Insolation(n,id);
+                float dust=Aerosol(id);
+                float3 incident=SolarTint(day,dust)*power;
+                float glint=pow(saturate(dot(reflect(view,n),sun)),48)*(1-coast)*.57;
+                float3 lit=albedo*.016+(albedo*1.08+glint)*max(0,day)*incident;
+                lit=lerp(lit,OrbitClouds(lit,n,p,view,id,footprint),.67);
+
+                float3 air=lerp(float3(.11,.43,1),float3(.95,.27,.07),dust);
+                float slant=pow(saturate(1-facing),2.8);
+                float3 rim=lerp(air,float3(.89,.94,1),slant*.62);
+                return pow(saturate(lit),.91)+rim*slant*(.075+power*smoothstep(-.21,.42,day)*.67);
+            }
+
+            float3 Photosphere(float3 n,float facing)
+            {
+                float fine=Field(n*48)*.47+Field(RotateBand(n)*127)*.27+Field(n*12)*.26;
+                return float3(1,.38,.082)+float3(.1,.5,.5)*(.73*facing+.74*fine);
+            }
+
+            float3 Beacon(float3 color,float2 p)
+            {
+                float t;
+                float d=Segment(p,_Vessel.xy,_Vessel.zw,t);
+                float r=length(p-_Vessel.xy);
+                float wire=(1-smoothstep(.12,1.15,d))*smoothstep(8,10,r);
+                float lock=1-smoothstep(.54,1.42,abs(r-8));
+                float center=(1-_HiddenShip)*(1-smoothstep(2.3,3.25,r));
+                if(dot(_Bearing,_Bearing)>.5)
+                {
+                    float2 local=p-_Vessel.xy;
+                    float w=abs(dot(local,float2(-_Bearing.y,_Bearing.x)));
+                    float x=dot(local,_Bearing);
+                    lock=(1-smoothstep(8,9,w))*(1-smoothstep(1,2,abs(x+w*1.24-6)));
+                    center=0;
+                }
+                color*=1-.78*max((1-smoothstep(10,13,r)),(1-smoothstep(.9,2.15,d)));
+                return color+Mint*(wire*.87+lock+exp2(-r*.38)*.5)+center*float3(.91,1,.97);
+            }
+
+            float4 Frag(Output input):SV_Target
+            {
+                float2 p=float2(input.uv.x,1-input.uv.y)*_PlotSize;
+                float3 q=float3((p-_Lens.xy)/_Lens.z,1);
+                float3 ray=normalize(q);
+                float3 view=Inertial(ray);
+                float3 color=Space(view);
+                int home=(int)_Selection.z, target=(int)_Selection.w;
+                float2 a=Project(_Bodies[home].xyz),b=Project(_Bodies[target].xyz);
+                float t;
+                float d=Segment(p,a,b,t);
+                float along=length(a-b)*t;
+                color+=Gold*(1-smoothstep(.15,1.36,d))*lerp(.1,.68,smoothstep(.28,.46,frac(along*.065)));
+
+                float depth=1e6, mask=0;
+                int nearest=-1;
+                float3 hit=0;
+                float facing=0,footprint=0;
+                [unroll] for(int i=0;i<5;i++)
+                {
+                    float4 body=_PlotStar;
+                    if(i<4) body=_Bodies[i];
+                    float3 tint=i==home?Mint:i==target?Gold:float3(.39,.67,.92);
+                    color+=tint*Path(q,ray,i)*(i==4?.18:.43);
+
+                    float distanceToCenter=dot(ray,body.xyz);
+                    float3 delta=distanceToCenter*ray-body.xyz;
+                    float impact=length(delta);
+                    float texel=body.z/_Lens.z;
+                    float edge=(impact-body.w)/texel;
+                    if(i==4)
+                    {
+                        color+=float3(1,.41,.13)*(.70*exp2(-.118*max(0,edge))+.29*exp2(-.033*max(0,edge)));
+                    }
+                    else
+                    {
+                        float3 air=lerp(float3(.04,.40,1),float3(.88,.29,.07),Aerosol(i));
+                        color+=air*.22*exp2(-.52*abs(edge));
+                        if(i==_Selection.x || i==_Selection.y)
+                        {
+                            float focus=1-smoothstep(.32,1.35,abs(edge-7));
+                            color+=tint*focus*(i==_Selection.x?.96:.52);
+                        }
+                    }
+                    float halfChord=sqrt(max(0,body.w*body.w-dot(delta,delta)));
+                    if(edge<.86 && distanceToCenter-halfChord<depth)
+                    {
+                        depth=distanceToCenter-halfChord;
+                        nearest=i;
+                        hit=delta-ray*halfChord;
+                        facing=halfChord/body.w;
+                        mask=1-smoothstep(-.86,.86,edge);
+                        footprint=Radius*texel/body.w;
+                    }
+                }
+                [branch] if(nearest>=0)
+                {
+                    float3 n=Inertial(normalize(hit));
+                    float3 surface;
+                    [branch] if(nearest==4) surface=Photosphere(n,facing);
+                    else surface=Surface(n,view,facing,nearest,footprint);
+                    color=lerp(color,surface,mask);
+                }
+                // IMGUI applies its own transfer on the final blit.
+                return float4(SRGBToLinear(saturate(Beacon(color,p))),1);
+            }
+            ENDHLSL
+        }
+    }
+}

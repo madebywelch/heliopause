@@ -22,6 +22,9 @@ Shader "Heliopause/Wet Basalt"
             #pragma target 4.5
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -31,6 +34,8 @@ Shader "Heliopause/Wet Basalt"
 
             #include "SeaState.hlsl"
 
+            #include "../Shaders/AerialPerspective.hlsl"
+            #include "../Shaders/SurfaceBRDF.hlsl"
             #include "Regional.hlsl"
             float _RainAmount;
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
@@ -43,33 +48,57 @@ Shader "Heliopause/Wet Basalt"
                 float3 pos : TEXCOORD0;
                 float3 normal : TEXCOORD1;
                 float4 weather : TEXCOORD2;
+                half4 cover : TEXCOORD3;
             };
 
-            Vertex Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR, float2 spacing : TEXCOORD0)
+            Vertex Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR,
+                        float2 spacing : TEXCOORD0, float4 cover : TEXCOORD1)
             {
                 Vertex o;
-                if (spacing.x > 4)
+                o.cover = cover;
+                if (spacing.x >= 4)
                 {
-                    float2 xz = position.xz-fmod(_TerrainFocus.xy,spacing);
-                    float h = RegionalElevation(RegionalPoint(xz),max(spacing.x,spacing.y)*.47);
+                    float2 offset = RegionalOffset(position.xz,spacing);
+                    float2 xz = offset+_GroundObserver.xz;
+                    float extent = max(abs(offset.x),abs(offset.y));
+                    // Use the same terrain data through the overlap. Filter
+                    // finer noise continuously beyond the contact lattice.
+                    float h;
+                    if (_FloorOrigin.z>.5 && extent<min(373,_GroundCoverage-5))
+                        h = SeaBed(xz).x;
+                    else h = RegionalElevation(RegionalPoint(xz),max(0,(extent-320)/78))
+                           + FindExcavation(xz).delta;
                     // Hold the coarse grid just beneath the collidable coverage.
-                    float under = 4*(1-smoothstep(257,366,length(float3(xz,_TerrainFocus.z))));
-                    float y = h-dot(xz,xz)/3400000-under;
-                    o.pos = TransformObjectToWorld(float3(xz.x,y,xz.y));
+                    float range = ContactRange(offset,h);
+                    float under = 4*(1-RegionalBlend(range));
+                    float y = h-dot(offset,offset)/3400000-under;
+                    o.pos = TransformObjectToWorld(float3(offset.x,y,offset.y));
                     o.positionCS = TransformWorldToHClip(o.pos);
                     o.normal = float3(xz,h);
                     o.weather = 0;
                     return o;
                 }
                 float3 world = TransformObjectToWorld(position.xyz);
-                // Taper the distant edge into the planetary relief. Screen-space
-                // dithering here produces a crawling grid across the horizon.
-                if (weather.b > .5)
+                // Blend the contact surface onto the next triangle size.
+                // Keep ridges above sea level throughout the handover.
+                if (weather.b>.5)
                 {
-                    float range = length(TransformWorldToObjectDir(world, false).xz);
-                    float fade = max(smoothstep(286,371,range),smoothstep(336,463,length(world)));
-                    position.y = lerp(position.y,min(position.y,-2.5),fade);
-                    world = TransformObjectToWorld(position.xyz);
+                    float3 delta = TransformWorldToObjectDir(world,false)-_GroundObserver.xyz;
+                    float range = ContactRange(delta.xz,position.y);
+                    float edge = min(_GroundCoverage,363);
+                    if (range>edge-146 && range<edge && edge>54)
+                    {
+                        float2 xz = delta.xz+_GroundObserver.xz;
+                        float morph = smoothstep(edge-146,edge-39,range);
+                        float parent = ParentBed(xz,8);
+                        float extent = max(abs(delta.x),abs(delta.z));
+                        if (extent>180) parent = lerp(parent,ParentBed(xz,16),smoothstep(180,254,extent));
+                        if (parent>-96)
+                        {
+                            position.y = lerp(position.y,parent-.12,morph);
+                            world = TransformObjectToWorld(position.xyz);
+                        }
+                    }
                 }
                 o.positionCS = TransformWorldToHClip(world);
                 o.pos = world;
@@ -89,20 +118,6 @@ Shader "Heliopause/Wet Basalt"
                 v -= _Gust.xz * (.003 * age);
                 float d = length(v) - .34 * age;
                 return v * sin(110*d) * exp2(-1300*d*d) * (1-age);
-            }
-
-            float3 ShadeLight(Light light, float3 n, float3 v, float3 albedo, float gloss)
-            {
-                float3 h = SafeNormalize(light.direction + v);
-                // A wet top layer combines a tight highlight with the broader
-                // scattering of the rock beneath it. Both follow actual lamps.
-                float facing = saturate(dot(n,light.direction));
-                float nh = saturate(dot(n,h));
-                float edge = pow(1-saturate(dot(v,h)),5);
-                float shine = pow(nh,lerp(44,200,gloss)) * (.10 + .68*gloss + .32*edge);
-                float scatter = pow(nh,19)*(.05+.08*gloss);
-                return light.color * light.distanceAttenuation * light.shadowAttenuation *
-                    (albedo * facing + (shine + scatter) * saturate(6*facing));
             }
 
             half4 Frag(Vertex i) : SV_Target
@@ -128,16 +143,18 @@ Shader "Heliopause/Wet Basalt"
                 {
                     // The deep portions of a streamed cell extend under the waves.
                     // Never show their rectangular skirts through the far sea.
-                    clip(local.y + lerp(1.75,.09,smoothstep(58,109,dist)));
+                    clip(min(local.y + lerp(1.75,.09,smoothstep(58,109,dist)),min(_GroundCoverage,363)-ContactRange(seaUV-_GroundObserver.xz,local.y)));
                     local.xz = seaUV + _WaveOffset.zw;
                 }
                 else
                 {
-                    float mean = RegionalDatum(float3(local.x,0,local.z));
+                    float mean = -_SurfDomain.x;
                     clip(local.y-mean+lerp(1.65,0,smoothstep(58,109,dist)));
                     clip(580-dist);
                 }
-                float3 q = local * lerp(lerp(.52,.13,cliff),.34,island);
+                // Keep the mineral coordinates fixed. Scaling a position by
+                // the changing slope stretches its grain across every ledge.
+                float3 q = local * lerp(float3(.52,.37,.52),float3(.34,.27,.34),island);
                 // Continuous mineral bands at metre to headland scale break up the
                 // repeating fine grain. Integer periods match the 4 km origin wrap.
                 float3 veinUV = float3(3*local.x-4*local.z,4*local.x+3*local.z,local.y*16)/4000;
@@ -158,7 +175,7 @@ Shader "Heliopause/Wet Basalt"
                 fine *= 1-smoothstep(9,42,dist);
                 float distant = smoothstep(21,96,dist);
                 float rockTone = .42*mineral.r+.31*gritBand.a+.27*gritBand.r;
-                q += (.12+.29*distant)*(gritBand.ara-.5);
+                q += .145*(gritBand.ara-.5);
                 float3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.zy).rgb * w.x
                               + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.xz).rgb * w.y
                               + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.xy).rgb * w.z;
@@ -170,25 +187,42 @@ Shader "Heliopause/Wet Basalt"
                 float strata = SAMPLE_TEXTURE2D(_Height,sampler_Height,local.xz * .078 + local.y * .14).r;
                 strata = lerp(strata,rockTone,.35+.55*distant);
                 cavities = lerp(cavities,.52+.51*(gritBand.r-.5),.78*distant);
-                // Vertex red marks shaded fissures. Only flat pockets retain rainwater.
+                // Habitat supplies the same grass, exposed rock, fissure and soil
+                // weights that govern planting. Break up boundaries with the local
+                // grain. Rock stacks have no TEXCOORD1 (zero XYZ, platform-specific W).
+                float fissures = smoothstep(.22,.70,i.cover.z);
+                float pocket = .34*(split.g-.5) + .25*(cavities-.5) + .21*(gritBand.r-.5);
+                // Grass already encodes the slope and wind exposure at its
+                // roots. Preserve that cover as the surface turns over a lip.
+                float ground = saturate(32*dot(i.cover.xyz,float3(1,1,1)));
+                float turf = smoothstep(.078,.48,i.cover.x*(1+.52*pocket));
+                float soil = ground*smoothstep(.36,.65,n.y)
+                           * smoothstep(.11,.69,i.cover.w-.32*i.cover.y+.67*pocket);
+                float blanket = lerp(soil,1,turf);
+
+                // Deep soils drain while exposed depressions retain standing water.
                 float catchment = i.weather.g + (.46-cavities)*.32 + (.46-strata)*.45;
                 float pool = smoothstep(.42,.58,catchment + (gritBand.a-.5)*.31)
-                           * smoothstep(.86,.99,n.y) * lerp(.34,1,_RainAmount);
+                           * smoothstep(.86,.99,n.y) * lerp(.34,1,_RainAmount) * (1-.83*blanket);
                 float2 wave = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,local.xz*.43 - _WindDrift.xz*.012).rg - .5;
                 float2 splash = Rings(local.xz*4) + Rings(local.zx*5 + 12.3);
                 float2 water = wave*lerp(.065,.18,WindStrength()) + splash * .95 * _RainAmount * (1 - smoothstep(3,13,dist));
                 float across;
                 float wake = WakePressure(p,across);
                 water += wake*(wave*.66 + float2(across*.13,sin(8*p.z + _Time.y*29)*.12));
-                float2 grit = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,local.xz*2.7).rg-.5;
+                float2 grit = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,local.xz*2.7+local.y*float2(.61,-1.37)).rg-.5;
                 perturb.xz += grit*.35*w.y;
                 perturb.xz += (split.ar-.5)*(.16+.32*joint);
+                // Loose grains replace the hard facets of the rock normal. The
+                // cellular walls align the fine relief with the fissure shadows.
+                perturb *= 1-.64*blanket;
+                perturb.xz += grit*(.35*soil+.47*turf) + (block.ra-.5)*joint*fissures*.48;
                 n = normalize(lerp(n + perturb*(.80-.48*distant),float3(water.x,1,water.y),pool));
 
                 float shade = i.weather.r * lerp(.5,1.2,strata);
                 albedo = dot(albedo,float3(.30,.59,.11)) * float3(.51,.58,.66)
                        * shade * lerp(.50,1.34,cavities) * lerp(1,.23,pool);
-                if (_WorldVariant>.5)
+                if (Biome(_WorldVariant)>.5)
                 {
                     float chalk = smoothstep(.39,.86,n.y)*smoothstep(.25,.67,rockTone);
                     chalk *= .61+.39*mineral.a;
@@ -209,10 +243,47 @@ Shader "Heliopause/Wet Basalt"
                 float strataMask = smoothstep(.20,.81,.56*block.r+.31*split.a+.13*bedding);
                 albedo *= lerp(1,.55+1.43*seam,cliff);
                 albedo *= (.71+.58*strataMask)*(1-.26*joint-.23*fine)*(1-bed*(.23+.26*cliff));
+                // Iron-rich loam and sun-bleached reeds on Ochre, peat and
+                // blue-green sedges on Vesper. Use the existing filtered samples
+                // so narrow blades and dark pores recede with their normal maps.
+                float lightGrain = saturate(.45*strata + .36*mineral.a + .19*split.r);
+                float3 loam = lerp(float3(.108,.071,.043),float3(.263,.097,.042),Biome(_WorldVariant));
+                float3 roots = lerp(float3(.033,.084,.059),float3(.19,.043,.022),Biome(_WorldVariant));
+                float3 tips = lerp(float3(.193,.245,.092),float3(.53,.28,.073),Biome(_WorldVariant));
+                float blade = smoothstep(.26,.74,lightGrain+.54*grit.y+.22*split.g-.11);
+                float3 organic = lerp(roots,tips,blade);
+                // Rust follows porous strata. Damp seams with trapped fines
+                // darken into the ledge beneath the grass and fungal colonies.
+                float pores = saturate(.42*cavities+.39*strata+.19*split.g);
+                float oxidation = smoothstep(.31,.69,.39*block.g+.36*mineral.a+.25*strataMask);
+                float3 iron = lerp(float3(.54,.66,.77),float3(1.12,.79,.53),oxidation);
+                albedo *= lerp(1,iron,cliff*(1-.62*Biome(_WorldVariant)));
+                float fault = fissures*saturate(joint+.41*fine);
+                float sediment = ground*smoothstep(.06,.38,i.cover.w)*fissures*cliff;
+                float stain = sediment*smoothstep(.16,.54,joint+.43*fine+.26*split.g);
+                albedo *= lerp(1,float3(.44,.58,.38),stain*(1-Biome(_WorldVariant)));
+                float earth = (.45+1.22*pores)*shade*(1-.33*_RainAmount)*(1-.66*pool);
+                albedo = lerp(lerp(albedo,loam*earth,soil),organic*earth,turf);
+                albedo *= 1-fault*(.28+.24*_RainAmount)*(1-.84*blanket);
+                gloss *= 1-.64*blanket*(1-pool);
+
+                if (_WorldVariant>2.5)
+                {
+                    float frost = smoothstep(.21,.72,.58*pores+.25*block.g+.26*strataMask);
+                    float deposit = smoothstep(.42,.91,i.normal.y)*(.29+.70*frost)*(1-.76*pool);
+                    albedo = FrostedStone(albedo,deposit);
+                    gloss *= 1-.58*deposit;
+                }
+
+                float4 scar = ExcavatedStone(seaUV,dist/max(1,_ScreenParams.y));
+                float rubble = (.73+.55*cavities)*(1-.36*joint-.28*fine);
+                albedo = lerp(albedo,scar.rgb*rubble,scar.a);
+                gloss = lerp(gloss,.13+.35*_RainAmount,scar.a);
+
                 // Match the moving sea height on the rock itself. A dark wet
                 // band above it is broken by a narrow rim of aerated seawater.
                 float foam = 0;
-                if (abs(local.y-_WaveScale.w)<3.8 && dist<134)
+                if (abs(local.y)<3.8 && dist<134)
                 {
                     float dry = local.y + .13 - SeaSurface(seaUV).x;
                     float spray = 1-smoothstep(.09,.42+.17*split.r,dry);
@@ -223,7 +294,9 @@ Shader "Heliopause/Wet Basalt"
                 }
                 float3 reflection = reflect(-v,n);
                 float sky = smoothstep(-.10,.13,reflection.y);
-                float fresnel = .032 + .968 * pow(1-saturate(dot(n,v)),5);
+                float film = saturate(max(gloss,_RainAmount*(.57-.30*blanket)));
+                float f0 = lerp(.041,.021,film);
+                float fresnel = F_Schlick(f0,saturate(dot(n,v)));
                 float3 daylight = GroundLight();
                 float3 skyColor = lerp(daylight*float3(.017,.026,.043), StormReflection(reflection,1-gloss), sky);
                 // Sheltering under the fuselage removes most of the reflected skylight.
@@ -231,22 +304,27 @@ Shader "Heliopause/Wet Basalt"
                 // Light scatters off suspended salt spray at grazing angles.
                 float sheen = smoothstep(.05,.20,reflection.y) * (1-smoothstep(.35,.80,reflection.y));
                 skyColor += daylight*float3(.18,.24,.31)*sheen*(.32+.76*cavities);
-                float3 color = (skyColor*fresnel*(.48+.44*gloss) + albedo*daylight*float3(.36,.46,.62))
+                float3 color = (skyColor*fresnel*(.48+.44*gloss)*(1-.65*blanket*(1-pool)) + albedo*daylight*float3(.36,.46,.62))
                              * (.38 + shade*.62) * (1-.88*covered);
                 color += wake*float3(.065,.14,.31)*(.34+.66*pool)*(cavities+.23);
                 float3 worldNormal = TransformObjectToWorldNormal(n);
+                float smoothness = lerp(.18,.66,film);
+                DielectricSurface surface = Dielectric(worldNormal,view,smoothness,f0);
+                float2 screenUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screenUV,false);
+                color *= ao.indirectAmbientOcclusion;
                 float4 shadow = TransformWorldToShadowCoord(p, false);
                 Light sun = GetMainLight(shadow, p, half4(1,1,1,1), true, false);
-                color += ShadeLight(sun,worldNormal,view,albedo,gloss);
+                color += SurfaceLight(sun,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
 
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
                     InputData inputData = (InputData)0;
                     inputData.positionWS = p;
-                    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                    inputData.normalizedScreenSpaceUV = screenUV;
                     uint lightCount = GetAdditionalLightsCount();
                     LIGHT_LOOP_BEGIN(lightCount)
-                        Light lamp = GetAdditionalLight(lightIndex,p);
-                        color += ShadeLight(lamp,worldNormal,view,albedo,gloss);
+                        Light lamp = GetAdditionalLight(lightIndex,p,half4(1,1,1,1),true);
+                        color += SurfaceLight(lamp,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
                     LIGHT_LOOP_END
                 #endif
 
@@ -260,14 +338,19 @@ Shader "Heliopause/Wet Basalt"
                 float blend = island > .5 ? smoothstep(9,297,dist) : smoothstep(175,518,dist);
                 if (blend > 0)
                 {
-                    float3 regional = RegionalRock(RegionalPoint(seaUV),local.y,dist/max(1,_ScreenParams.y),seaUV,abs(i.normal.y));
+                    float3 slope = float3(i.normal.x,abs(i.normal.y),i.normal.z);
+                    float3 regional = RegionalRock(RegionalPoint(seaUV),local.y,dist/max(1,_ScreenParams.y),seaUV,
+                        ground>.5 ? slope : float3(1,0,0));
+                    if (island<.5 && ground<.5) regional*=.54;
                     float extinction = dist*_MarineFog.w;
                     float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);
-                    regional = RegionalLighting(regional,facing);
+                    regional = RegionalLighting(lerp(regional,scar.rgb,scar.a),facing);
                     regional = lerp(regional,_MarineFog.rgb,1-exp(-min(36,extinction*extinction)));
                     lit = lerp(lit,regional,blend);
                 }
-                return half4(lit,1);
+                float seaFog = dist*_MarineFog.w;
+                float fog = 1-exp(-min(36,seaFog*seaFog*lerp(.5041,1,blend)));
+                return half4(ExteriorAir(lit,p,dist,fog,blend),1);
             }
             ENDHLSL
         }
