@@ -123,7 +123,7 @@ namespace Heliopause
                 }
                 // Board, return and seat changes are discrete. Interpolating
                 // between their deck coordinates would walk through bulkheads.
-                bool snap=aboard!=deck.Peer || seated!=frame.Seated || (feet-frame.Feet).sqrMagnitude>4;
+                bool snap=aboard!=deck.Peer || seated || frame.Seated || (feet-frame.Feet).sqrMagnitude>4;
                 aboard=deck.Peer;
                 seated=frame.Seated;
                 float t=snap?1:blend;
@@ -132,7 +132,8 @@ namespace Heliopause
                 facing=snap?frame.Facing.normalized:Quaternion.Slerp(facing,frame.Facing.normalized,t);
                 suit??=new CrewSuit(game,Peer);
                 suit.Show(deck.position+deck.rotation*feet,deck.rotation*facing,frame.Pitch,
-                    deck.rotation*walking,seated,frame.Crouched,dt);
+                    deck.rotation*walking,seated,frame.Crouched,dt,
+                    frame.Feet,deck.external);
             }
 
             public void Dispose()

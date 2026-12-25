@@ -31,7 +31,7 @@ namespace Heliopause
         static readonly Color Grid=new(.035f,.107f,.143f);
         static readonly Color Gold=new(1,.50f,.15f);
         static readonly string[] Labels={"ZOOM","HOLD","LEVEL","WX","TIME","INST","IGN","-1%","+1%","GEAR","MAP","EXT","CAB","TASK","READ","HEAT","FAN","DECK"};
-        static readonly string[] Action={"Zoom","Hover","Level","Weather","Warp","Instruments","Engine","Decrease","Increase","Gear","Chart","Porch","Cabin","Galley","Reading","Heater","Ventilation","Deck"};
+        static readonly string[] Action={"Zoom","Hover","Level","Weather","Warp","Instruments","Engine","Decrease","Increase","Gear","Map","Porch","Cabin","Galley","Reading","Heater","Ventilation","Deck"};
         static readonly string[] Circuits={"Cabin","Galley","Reading","Chart","Heater","Ventilation","Deck","Washroom","Porch","Landing"};
 
         static readonly string[] CircuitTitles=System.Array.ConvertAll(Circuits,s=>s.ToUpperInvariant());
@@ -61,9 +61,15 @@ namespace Heliopause
             for(int i=0;i<3;i++)
             {
                 var turn=Quaternion.Euler(0,(i-1)*16.5f,0);
-                screens[i]=Mount("MFD "+i,pivot+turn*new Vector3(0,1.114f,1.307f),turn*screen);
-                keys[i]=Mount("Controls "+i,pivot+turn*new Vector3(0,.976f,1.242f),turn*rail);
-                screens[i].Mount.localScale=keys[i].Mount.localScale=Vector3.one*.66f;
+                var face=pivot+turn*new Vector3(0,1.114f,1.307f);
+                var strip=pivot+turn*new Vector3(0,.976f,1.242f);
+                var look=turn*screen;
+                var pitch=turn*rail;
+                float scale=.66f;
+                if(Kestrel.Active) KestrelHelm.PanelPose(i,out face,out look,out strip,out pitch,out scale);
+                screens[i]=Mount("MFD "+i,face,look);
+                keys[i]=Mount("Controls "+i,strip,pitch);
+                screens[i].Mount.localScale=keys[i].Mount.localScale=Vector3.one*scale;
             }
             chart=new TerrainChart();
             Draw();
@@ -140,6 +146,7 @@ namespace Heliopause
                     if(WorldTab.Contains(nav)) focus=WorldFocus;
                     else if(LifeTab.Contains(nav)) focus=LifeFocus;
                     else if(LifeMap) focus=ContactAt(nav);
+                    else if(WeatherChart && !WorldSurvey && WeatherHit(nav,click,out string hint)) return hint;
                     else if(game.InOrbit && !WorldSurvey && !WeatherChart)
                         for(int world=0;world<OceanWorld.WorldCount;world++)
                             if(world!=OceanWorld.World && DestinationTab(world).Contains(nav))
@@ -184,13 +191,18 @@ namespace Heliopause
                 <18 => Action[focus],
                 _ => Circuits[focus-18]
             };
+            if(command=="Map")
+            {
+                if(click) game.Map.Show(game);
+                return "System map";
+            }
             bool jumping=command=="Jump" && !game.Route.Active;
             bool cancelling=game.Route.Assisting;
             if(click)
             {
                 if(command=="Zoom" && LifeMap) fullScope=!fullScope;
                 else if(command=="Zoom") { WorldSurvey=false; wide=!wide; }
-                else if(command=="Weather") { LifeMap=WorldSurvey=false; WeatherChart=!WeatherChart; }
+                else if(command=="Weather") { LifeMap=WorldSurvey=InspectingWeather=false; WeatherChart=!WeatherChart; }
                 else if(focus<5 || focus>=6 && focus<=9) game.HelmAction(command);
                 else game.systems.Toggle(command);
                 bool enabled=focus switch
@@ -215,7 +227,6 @@ namespace Heliopause
                 7 => "Throttle -1%",
                 8 => "Throttle +1%",
                 9 => game.GearDown ? "Retract gear" : "Deploy gear",
-                10 => "Chart light",
                 11 => "Porch light",
                 _ => command
             };
@@ -242,6 +253,7 @@ namespace Heliopause
                 7 => game.EngineOn && game.Throttle>0,
                 8 => game.EngineOn && game.Throttle<1,
                 9 => !game.GearBlocked && (game.GearDown || !game.GearTooFast),
+                10 => StarMap.CanShow(game),
                 _ => true
             };
         }
@@ -260,7 +272,7 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(game.Paused || game.Lost || game.Exterior || game.PowerPercent<=0 || game.Seat!=Expedition.Station.Helm)
+            if(game.Paused || game.Lost || game.Exterior || game.PowerPercent<=0 || game.Seat!=Expedition.Station.Helm || game.Map.Open)
             {
                 dragging=false;
                 focus=-1;
@@ -314,7 +326,7 @@ namespace Heliopause
                     {
                         0=>RangeActive,1=>game.Holding,2=>game.Leveling,
                         3=>WeatherChart,4=>game.Warp>1,
-                        6=>game.EngineOn,7 or 8=>false,9=>game.GearDown,_=>game.systems.IsOn(Action[n])
+                        6=>game.EngineOn,7 or 8=>false,9=>game.GearDown,10=>game.Map.Open,_=>game.systems.IsOn(Action[n])
                     };
                     bool active=Enabled(n,power);
                     panel.Text(x,-6,KeyLabel(n),16,active ? focus==n?Gold:White : Muted,true,54);
@@ -650,7 +662,7 @@ namespace Heliopause
             else
             {
                 p.Text(-230,-93,$"SFC FROM {Bearing(-wind.x,-wind.z):000}°   {wind.magnitude:0.0} M/S",18,White,false,218);
-                if(hazard.Acid>.02f && alert!="ACID RAIN") alert+=" / ACID RAIN";
+                if(hazard.Acid>.02f) alert=(alert=="ACID RAIN"?"":alert+" / ")+$"ACID {hazard.Acid:0%}";
                 p.Text(0,-93,alert,18,Gold,false,234);
             }
             p.Bar(-235,-108,470,1.5f,Grid);
@@ -661,8 +673,7 @@ namespace Heliopause
 
         // These pages describe the column below the ship, even from orbit.
         // Local exposure and the flight warning use conditions at the hull.
-        OchreStorms.Reading SurfaceHazard() => OchreStorms.At(game.Latitude*OceanWorld.Radius,
-            game.SurfaceAngle*OceanWorld.Radius,game.weather.Airflow.Seconds);
+        OchreStorms.Reading SurfaceHazard() => game.weather.Airflow.Front(game.Latitude,game.SurfaceAngle).Hazard;
 
         internal static string HazardName(OchreStorms.Reading hazard) =>
             hazard.Tornado>=.2f?"TORNADO":hazard.Eye>.5f?"STORM EYE":hazard.Hurricane>=.4f?"HURRICANE":
@@ -727,10 +738,7 @@ namespace Heliopause
 
         void WeatherMap(Panel p)
         {
-            var hazard=SurfaceHazard();
-            string alert=HazardName(hazard);
-            NavigationHeader(p,alert??"SURFACE WX",alert!=null);
-            var c=new Vector2(-125,-6);
+            var c=WeatherCentre;
             chart.Draw(p,c,game,wide,true);
             var air=game.weather.Airflow;
             float heading=TerrainChart.Heading(game);
@@ -761,13 +769,18 @@ namespace Heliopause
             if(OceanWorld.World==OchreStorms.World) StormMarks(p,c,heading,air.Seconds);
             Bow(p,c);
             North(p,c,heading,90);
-            var wind=air.SurfaceWind;
+            if(InspectingWeather && InspectWeather(p,air,heading)) return;
+            var surface=air.Front(game.Latitude,game.SurfaceAngle);
+            var hazard=surface.Hazard;
+            var alert=surface.Warning;
+            NavigationHeader(p,alert.Length>0?alert:"SURFACE WX",alert.Length>0);
+            var wind=surface.SurfaceWind;
             Readout(p,55,$"WIND FROM {Bearing(-wind.x,-wind.z):000}°",$"{wind.magnitude:0.0} M/S",White);
             if(OceanWorld.World==OchreStorms.World)
             {
                 p.Text(8,9,$"CLOUD  {air.CloudBase:0} - {air.CloudTop:0} M",18,White,false,226);
                 p.Text(8,-17,$"STORM  {air.Storm*100:0}%",17,air.Storm>.75f?Gold:Cyan,false,114);
-                if(hazard.Acid>.02f) p.Text(132,-17,"ACID RAIN",17,Gold,false,102);
+                if(hazard.Acid>.02f) p.Text(132,-17,$"ACID {hazard.Acid:0%}",17,Gold,false,102);
                 p.Bar(8,-31,226,1.5f,Grid);
                 for(int i=0;i<2;i++)
                 {
@@ -788,22 +801,22 @@ namespace Heliopause
             }
             p.Bar(-235,-111,470,1.5f,Grid);
             p.Text(-233,-135,$"HDG {Bearing(Direction(heading)):000}°   {Distance(chart.Range)}",17,White,false,193);
-            p.Text(-28,-135,"0%",16,White);
-            for(int i=0;i<32;i++) p.Bar(8+i*5,-129,5,11,TerrainChart.WeatherTint(i/31f));
-            p.Text(179,-135,"100%",16,White);
+            WeatherAdvisory(p,air,surface);
         }
 
         void Navigation(Panel p)
         {
             chartHeading=TerrainChart.Heading(game);
-            if(!CanSurvey) WeatherChart=WorldSurvey=LifeMap=false;
+            if(!CanSurvey) WeatherChart=WorldSurvey=LifeMap=InspectingWeather=false;
             if(game.Route.Active) { Passage(p); return; }
             if(LifeMap) { LifeDisplay(p); return; }
             if(WorldSurvey) { Survey(p); return; }
             if(WeatherChart) { WeatherMap(p); return; }
             if(game.InOrbit) { Orbital(p); return; }
             bool low=game.Hovering && game.Local.Clearance<80;
-            NavigationHeader(p,game.Afloat?"SWELL":low?game.WaterSite?"OVER WATER":"OVER LAND":"TERRAIN");
+            bool acid=game.Exposure.HullAcid>.02f;
+            NavigationHeader(p,acid?$"ACID {game.Exposure.HullAcid:0%}":game.Afloat?"SWELL":
+                low?game.WaterSite?"OVER WATER":"OVER LAND":game.Map.WaypointSet?"WP "+game.Route.Destination:"TERRAIN",acid);
 
             var c=new Vector2(-125,-6);
             float heading=TerrainChart.Heading(game);

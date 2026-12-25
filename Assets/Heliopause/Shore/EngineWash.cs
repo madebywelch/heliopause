@@ -212,6 +212,37 @@ public sealed class EngineWash : MonoBehaviour
     }
 #endif
 
+    KestrelDrives kestrel;
+
+    // Reuse the scene's plasma volumes and rain force fields. The eight
+    // outlets are the same ones consumed by sea, dust, vegetation and spray.
+    internal void UseKestrel(KestrelModel model)
+    {
+        if (kestrel!=null) return;
+        kestrel=new KestrelDrives(model,transform);
+        nozzles=null;
+        plume.GetComponent<ParticleSystemRenderer>().enabled=true;
+        for(int i=0;i<bells.Length;i++)
+        {
+            var bell=bells[i];
+            var mount=KestrelDrives.Outlet(i);
+            bell.exit.localPosition=mount;
+            KestrelDrives.Volume(bell.flame,bell.axis,i<4?.415f:.465f,false);
+        }
+        foreach(var bank in controls)
+        {
+            var socket=kestrel.Mount(bank.circuit,bank.side);
+            bank.lamp.transform.parent.localPosition=socket.mouth;
+            bank.lamp.transform.localPosition=socket.axis*.13f;
+            bank.lamp.range=socket.radius*9;
+            // Each Kestrel circuit has one full-bore exit per side.
+            for(int i=1;i<bank.outlets.Length;i++) bank.outlets[i].enabled=false;
+            Array.Resize(ref bank.outlets,1);
+            KestrelDrives.Volume(bank.outlets[0],socket.axis,socket.radius,true);
+        }
+        kestrel.Finish();
+    }
+
     readonly JetDust dust = new();
     public int DustCount => dust.Count;
     public int DustEmitted => dust.Emitted;
@@ -221,10 +252,19 @@ public sealed class EngineWash : MonoBehaviour
         dust.Initialize(transform);
         SetThroats(0);
     }
-    void OnDestroy() => dust.Dispose();
+    void OnDestroy()
+    {
+        dust.Dispose();
+        kestrel?.Dispose();
+    }
 
     void SetThroats(float heat)
     {
+        if(kestrel!=null)
+        {
+            kestrel.Heat(heat,bells[4].drive,bells[6].drive);
+            return;
+        }
         if(!nozzles) return;
         emission??=new MaterialPropertyBlock();
         // The shared running-light material is emissive by default. Keep the
@@ -281,7 +321,7 @@ public sealed class EngineWash : MonoBehaviour
         }
         else command.z=game.Output;
         if(game.Local.Lifting) command.y=Mathf.Max(.78f,command.y)*game.Local.LiftPressure;
-        var loads=new Loads(command,game.Torque.x,game.Torque.y,game.RollTorque,game.RollCommand);
+        var loads=new Loads(command,game.Torque.x,game.Torque.y,game.RollTorque,game.RollCommand,kestrel!=null);
         float main=loads.forward*spool;
         // At the 20% detent the power plant is loaded even though forward
         // translation is zero. A transfer draws additional field power.

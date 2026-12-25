@@ -38,6 +38,7 @@ namespace Heliopause
         static readonly string Run=Environment.GetEnvironmentVariable("CREW_RUN");
         static bool installed;
         static bool IsHost=>Role=="host";
+        static string RemoteName=>Kestrel.Active?"Remote Kestrel":"Remote survey vessel";
         Expedition game;
         CrewSession crew;
         Keyboard keys;
@@ -152,7 +153,7 @@ namespace Heliopause
             yield return Wait("back at title",()=>FindAnyObjectByType<Expedition>() is {AtTitle:true} e && e.Crew!=null);
             game=FindAnyObjectByType<Expedition>();
             crew=game.Crew;
-            Verify(!crew.Active && !crew.Connecting && crew.Pilots.Length==0 && !GameObject.Find("Remote survey vessel"),
+            Verify(!crew.Active && !crew.Connecting && crew.Pilots.Length==0 && !GameObject.Find(RemoteName),
                 "fresh session has no stale crew or vessels");
         }
 
@@ -173,12 +174,17 @@ namespace Heliopause
             InputSystem.AddDevice<Mouse>();
             yield return Connect();
             yield return Roster();
-            yield return Wait("remote vessel materialized",()=>GameObject.Find("Remote survey vessel"));
-            var other=GameObject.Find("Remote survey vessel").transform;
+            yield return Wait("remote vessel materialized",()=>GameObject.Find(RemoteName));
+            var other=GameObject.Find(RemoteName).transform;
             int jets=0;
             foreach(Transform t in other) if(t.name=="Plasma") jets++;
-            Verify(other.Find("Hull") && other.Find("Gear") && other.Find("GearFLFoot") && other.Find("Boarding ramp") &&
-                other.Find("Hatch") && other.Find("Remote hull") && jets==4 &&
+            bool rig=Kestrel.Active
+                ? other.Find("Landing 0 Shoe") && other.Find("Landing 3 Shoe") &&
+                    other.Find("Inboard stair/Outboard stair") && other.Find(game.hatch.name)?.childCount>0 &&
+                    other.Find("Remote hull/"+game.seal.name)?.GetComponent<BoxCollider>()
+                : other.Find("Hull") && other.Find("Gear") && other.Find("GearFLFoot") &&
+                    other.Find("Boarding ramp") && other.Find("Hatch");
+            Verify(rig && other.Find("Remote hull") && jets==4 &&
                 Mathf.Abs(other.position.magnitude-CrewCoordinates.Distance(Find(host).Frame,Find(guest).Frame))<.35f && !other.GetComponentInChildren<Camera>(true),
                 $"remote hull, landing gear, ramp, hatch and {jets} nozzles at measured range");
             Verify(!crew.Can(CrewAction.Board,Other) && !crew.Can(CrewAction.Invite,crew.LocalPeer),
@@ -209,7 +215,8 @@ namespace Heliopause
             yield return null;
             if(!IsHost)
                 Verify(game.Seat==Expedition.Station.Walking && Mathf.Abs(game.transform.position.x)<.25f &&
-                    (Mathf.Abs(game.transform.position.z+2.72f)<.1f || Mathf.Abs(game.transform.position.z+.86f)<.1f) && !game.Outside,$"guest starts inside host aisle at {game.transform.position:F2}");
+                    Mathf.Abs(game.transform.position.z-Expedition.Aisle(Find(host).Frame.Feet).z)<.1f && !game.Outside,
+                    $"guest starts inside host aisle at {game.transform.position:F2}");
             else yield return Wait("passenger suit visible on captain deck",()=>GameObject.Find("Crew "+guest));
             yield return Sync("boarded");
             yield return Wait("captain ramp ready",()=>Find(host).Frame.Ramp>.96f);
@@ -236,6 +243,26 @@ namespace Heliopause
                 yield return Wait("crew suit follows received feet",()=>Vector3.Distance(avatar.transform.position,Find(guest).Frame.Feet)<.28f);
             }
             yield return Sync("walked");
+            if(Kestrel.Active)
+            {
+                if(!IsHost)
+                {
+                    yield return Tap(Key.Digit3);
+                    Verify(game.Pack.ScannerEquipped && game.Tools.Visible,"guest can hold the detector on the shared deck");
+                    typeof(Expedition).GetMethod("SetStation",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(game,new object[]{Expedition.Station.Window});
+                }
+                yield return Wait("guest takes the observer seat beside the captain",()=>
+                    Find(guest).Frame.Seated && !Find(guest).Frame.Outside && Find(host).Frame.Seated &&
+                    KestrelLounge.Same(Find(guest).Frame.Feet,KestrelHelm.Observer) &&
+                    KestrelLounge.Same(Find(host).Frame.Feet,KestrelHelm.Seat));
+                var equipped=game.Pack.Held;
+                yield return Tap(Key.Digit2);
+                Verify(crew.SeatBusy(KestrelHelm.Observer)==IsHost &&
+                    game.Seat==(IsHost?Expedition.Station.Helm:Expedition.Station.Window) &&
+                    !game.Pack.Open && game.Pack.Held==equipped && !game.Tools.Visible,
+                    "the observer seat is reserved for the guest and both pilots have their hands free");
+                yield return Sync("observer");
+            }
             double prior=Find(host).Frame.Altitude;
             if(IsHost)
             {
@@ -264,7 +291,7 @@ namespace Heliopause
             if(IsHost)
             {
                 yield return Wait("visitor departure clears vessel and suit",()=>crew.Pilots.Length==1 &&
-                    !GameObject.Find("Remote survey vessel") && !GameObject.Find("Crew "+guest));
+                    !GameObject.Find(RemoteName) && !GameObject.Find("Crew "+guest));
                 Verify(crew.Active && !game.AtTitle,"host continues after visitor disconnects");
             }
             else

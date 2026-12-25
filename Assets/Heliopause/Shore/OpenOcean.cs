@@ -26,6 +26,18 @@ public sealed class OpenOcean : MonoBehaviour
     double oldEast, oldNorth;
     int oldWorld = -1;
     float hullCarry;
+    Vector2[] crossings;
+    int columns, rows;
+    float pixelsPerMetre;
+
+    internal void SetWaterline(Vector2[] sections,int width,int length,float scale)
+    {
+        crossings = sections;
+        columns = width;
+        rows = length;
+        pixelsPerMetre = scale;
+    }
+
     float Sample() => (float)dice.NextDouble();
 
     void OnEnable()
@@ -211,25 +223,83 @@ public sealed class OpenOcean : MonoBehaviour
         return false;
     }
 
+    // Walk inward on the horizontal sea plane, through the same 31 mm
+    // vertical sections that mask waves. The keel becomes the outer face
+    // of a ship on its side, so a fixed beam fails during a capsize.
+    float Waterline(Vector3 origin,Vector3 across)
+    {
+        // Across is perpendicular to the bow. All samples cross the
+        // same row even while the ship pitches or rolls.
+        int row = Mathf.FloorToInt(origin.z*pixelsPerMetre + rows*.5f);
+        if ((uint)row >= (uint)rows) return 0;
+        float column = origin.x*pixelsPerMetre + (1+across.x)*columns*.5f;
+        float step = across.y/pixelsPerMetre;
+        float y = origin.y + step*(columns/2);
+        int start = row*columns;
+        for (int i=columns/2; i>0; --i,column-=across.x,y-=step)
+        {
+            if (column < 0 || column >= columns) continue;
+            var span = crossings[start+(int)column];
+            if (y < span.x || y > span.y) continue;
+            // A crossing in the open stair cassette faces the interior.
+            if (column > columns*.5f+2.5f*pixelsPerMetre && Mathf.Abs(origin.z-KestrelWalk.Entrance) < 1.22f) return 0;
+            return i/pixelsPerMetre;
+        }
+        return 0;
+    }
+
+    bool SprayContact(Quaternion attitude,int side,float sample,out Vector3 point,out Vector3 ship,out Vector3 outward)
+    {
+        point = ship = default;
+        outward = attitude*Vector3.right*side;
+        if (Kestrel.Active)
+        {
+            if (crossings == null) return false;
+            var right = Vector3.Cross(Vector3.up,attitude*Vector3.forward).normalized;
+            if (right.sqrMagnitude < .5f) right = attitude*Vector3.right;
+            var stationCenter = Vector3.Cross(right,Vector3.up)*(sample*rows*.5f/pixelsPerMetre);
+            outward = right*side;
+            var across = Quaternion.Inverse(attitude)*outward;
+            float radius = columns*.25f/pixelsPerMetre;
+            // Refine at the actual wave height. On a steep breaker discard
+            // an unstable crossing instead of spraying through the hull.
+            for (int step=0; step<4; ++step)
+            {
+                point = stationCenter + outward*radius;
+                point.y = state.Surface(point,out float depth);
+                if (depth <= 0) return false;
+                ship = transform.TransformPoint(point);
+                float beam = Waterline(ship-across*radius,across);
+                if (beam <= 0) return false;
+                float gap = radius-beam;
+                if (gap >= .052f && gap <= .14f) return true;
+                radius = beam+.092f;
+            }
+            return false;
+        }
+
+        float station = sample*5.8f;
+        float width = 2.15f;
+        foreach (var part in HullSweep.Fairings)
+            if (station >= part.min.z && station <= part.max.z && part.min.y < .3f)
+                width = Mathf.Max(width,part.max.x);
+        point = attitude*new Vector3(side*width,0,station);
+        point.y = state.Surface(point,out float waterDepth);
+        if (waterDepth <= 0) return false;
+        ship = transform.TransformPoint(point);
+        return ship.y >= -.45f && ship.y <= 1.8f;
+    }
+
     void HullSpray(Quaternion attitude, float wind, float speed, Vector3 drift, float dt)
     {
         speed = Mathf.Min(18,speed);
         hullCarry += dt*(80+wind*11+32*speed);
         for (; hullCarry >= 1; hullCarry--)
         {
-            float side = Sample() < .5f ? -1 : 1;
-            float z = (Sample()*2-1)*5.8f;
-            float beam = 2.15f;
-            foreach (var part in HullSweep.Fairings)
-                if (z >= part.min.z && z <= part.max.z && part.min.y < .3f)
-                    beam = Mathf.Max(beam,part.max.x);
-            var point = attitude*new Vector3(side*beam,0,z);
-            point.y = state.Surface(point,out float depth);
-            if (depth <= 0) continue;
-            var ship = transform.TransformPoint(point);
-            if (ship.y < -.45f || ship.y > 1.8f || Sheltered(ship)) continue;
+            int side = Sample() < .5f ? -1 : 1;
+            if (!SprayContact(attitude,side,Sample()*2-1,out var point,out var ship,out var outward) || Sheltered(ship)) continue;
             float surge = .75f + speed*.31f + Mathf.Clamp01(ship.y+.45f);
-            var outward = attitude*new Vector3(side,0,Sample()-.5f);
+            outward += attitude*Vector3.forward*(Sample()-.5f);
             Emit(point,drift + outward*surge + Vector3.up*(.7f + Sample()*surge),surge);
         }
     }

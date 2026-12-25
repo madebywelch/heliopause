@@ -13,9 +13,10 @@ namespace Heliopause
         public Vector3 LossPoint {get;private set;}
         public enum Pane { None, Windscreen, Port, Starboard, Observation }
         PressurePane forward,observation;
-        PressurePane Glazing(Pane zone) => zone==Pane.Observation?observation:forward;
-        public bool GlassCracked(Pane zone) => zone is >=Pane.Windscreen and <=Pane.Observation && Glazing(zone)?.Damaged(zone,false)==true;
-        public bool GlassPunctured(Pane zone) => zone is >=Pane.Windscreen and <=Pane.Observation && Glazing(zone)?.Damaged(zone,true)==true;
+        bool Glazing(Pane zone,bool punctured) => zone is >=Pane.Windscreen and <=Pane.Observation &&
+            (forward?.Damaged(zone,punctured)==true || observation?.Damaged(zone,punctured)==true);
+        public bool GlassCracked(Pane zone) => Glazing(zone,false);
+        public bool GlassPunctured(Pane zone) => Glazing(zone,true);
         public bool GlassOpen => GlassPunctured(Pane.Windscreen) || GlassPunctured(Pane.Port) ||
             GlassPunctured(Pane.Starboard) || GlassPunctured(Pane.Observation);
         public float Integrity { get; private set; } = 100;
@@ -56,17 +57,42 @@ namespace Heliopause
         public static float SolarHeat(float flux) =>
             Mathf.InverseLerp(3*SolarSystem.ReferenceFlux,7*SolarSystem.ReferenceFlux,flux);
         LandingGear gear;
+        Expedition game;
         void Awake()
         {
+            game=FindAnyObjectByType<Expedition>();
             gear=skin.GetComponent<LandingGear>();
-            forward=new PressurePane(skin.transform,false);
-            observation=new PressurePane(skin.transform,true);
+            if(game && game.Model)
+            {
+                skin.Bind(game.Model);
+                foreach(var part in game.Model.Parts)
+                {
+                    if(part.Material!="K / silica laminate" || part.Path!="Kestrel/Observation glazing") continue;
+                    var pane=new PressurePane(part.Transform.GetComponent<MeshFilter>(),false,game.Model);
+                    if(part.Bounds.center.x<0) forward=pane;
+                    else observation=pane;
+                }
+            }
+            else
+            {
+                forward=new PressurePane(skin.transform,false);
+                observation=new PressurePane(skin.transform,true);
+            }
         }
 
-        Pane Window(Vector3 point,Vector3 inward,float reach,out Vector3 contact)
+        Pane Window(Vector3 point,Vector3 inward,float reach,out Vector3 contact,out PressurePane hit)
         {
-            var zone=forward.Trace(point,inward,reach,out contact);
-            return zone!=Pane.None?zone:observation.Trace(point,inward,reach,out contact);
+            hit=forward;
+            var zone=hit.Trace(point,inward,reach,out contact);
+            if(zone!=Pane.None) return zone;
+            hit=observation;
+            return hit.Trace(point,inward,reach,out contact);
+        }
+
+        void ImpactSound(Vector3 point,float speed,bool leg)
+        {
+            if(game && game.sounds) game.sounds.Collision(impact,point,speed,leg);
+            else if(impact && impact.clip) impact.PlayOneShot(impact.clip,.72f);
         }
 
         // Used only by the sweep's glazing proxies. Damage requires a second
@@ -75,7 +101,7 @@ namespace Heliopause
         {
             panePoint=point;
             return float.IsFinite(point.sqrMagnitude) && float.IsFinite(normal.sqrMagnitude) &&
-                normal.sqrMagnitude>.0001f && Window(point,normal.normalized,.85f,out panePoint)!=Pane.None;
+                normal.sqrMagnitude>.0001f && Window(point,normal.normalized,.85f,out panePoint,out _)!=Pane.None;
         }
 
         public void AirCycle(float dt,bool ventilate,bool open,float altitude,float storm=0)
@@ -159,7 +185,7 @@ namespace Heliopause
                     if(!broken[i] && (first<0 || Vector3.Dot(relativeVelocity,LandingGear.Feet[i]-LandingGear.Feet[first])>0))
                         first=i;
                 BreakLeg(first,Vector3.down-relativeVelocity.normalized*3);
-                impact.PlayOneShot(impact.clip,.72f);
+                ImpactSound(LandingGear.Feet[first],Mathf.Sqrt(speed2),true);
             }
             if(LegsIntact==0) GearLoad=overloadTime=0;
         }
@@ -175,7 +201,7 @@ namespace Heliopause
             else if(speed>ShearSpeed && LegIntact(section-2))
             {
                 BreakLeg(section-2,normal);
-                impact.PlayOneShot(impact.clip,.72f);
+                ImpactSound(point,speed,true);
             }
         }
         void BreakLeg(int i,Vector3 normal)
@@ -183,6 +209,7 @@ namespace Heliopause
             if(broken[i]) return;
             broken[i]=true;
             LegsIntact--;
+            Mark(LandingGear.Feet[i]+Vector3.up*.35f,"Strut lost",.95f,true);
             var parts=gear.Parts(i);
             Shed(parts,LandingGear.Feet[i]+Vector3.up*.25f,normal);
             foreach(var part in parts) part.gameObject.SetActive(false);
@@ -196,6 +223,8 @@ namespace Heliopause
             {
                 var copy=Instantiate(part,part.position,part.rotation,wreck.transform);
                 copy.localScale=part.lossyScale;
+                if(Surveying && part.TryGetComponent<MeshRenderer>(out var source) && copy.TryGetComponent<MeshRenderer>(out var shed))
+                    shed.sharedMaterials=Finishes(source);
             }
             var collider=wreck.AddComponent<BoxCollider>();
             collider.size=new(.95f,.72f,1.2f);
@@ -244,7 +273,8 @@ namespace Heliopause
                 }
             }
             // A distributed load has no measured intersection to pierce.
-            var point=normal.y<0 ? new Vector3(0,2.74f,-2.73f) : new Vector3(0,-.56f,-1.46f);
+            var point=Kestrel.Active ? new Vector3(0,normal.y<0?3.22f:-1.31f,1) :
+                normal.y<0 ? new Vector3(0,2.74f,-2.73f) : new Vector3(0,-.56f,-1.46f);
             Strike(point,normal,speed,false);
         }
 
@@ -253,6 +283,7 @@ namespace Heliopause
         // rupture the gasket. Use only closing speed into the jamb.
         static bool HatchSeal(Vector3 point,Vector3 inward,float speed,out Vector3 seal)
         {
+            if(Kestrel.Active) return KestrelLiner.Seal(point,inward,speed,out seal);
             seal=default;
             if(point.x<1.85f || point.x>2.25f || inward.x>-.65f || -inward.x*speed<16) return false;
             var rim=point+inward*((1.98f-point.x)/inward.x);
@@ -271,6 +302,7 @@ namespace Heliopause
         {
             // The fairings and engine bells lie outside the pressure vessel.
             // Reject interior points and strikes directed away from its liner.
+            if(Kestrel.Active) return KestrelLiner.Loads(point,inward);
             if(Mathf.Abs(point.x)>2.25f || point.z< -6.65f) return false;
             var liner=new Vector3(Mathf.Clamp(point.x,-1.72f,1.72f),
                 Mathf.Clamp(point.y,-.11f,2.46f),Mathf.Clamp(point.z,-6.09f,3.92f));
@@ -287,13 +319,15 @@ namespace Heliopause
             float force=Mathf.Clamp01(energy/(10*10-4));
             float loss=100*Mathf.Clamp01(energy/(50*50-4));
             Integrity=Mathf.Max(0,Integrity-loss);
-            impact.PlayOneShot(impact.clip,.25f+.69f*force);
-            var zone=Window(point,normal,.025f,out var contact);
+            ImpactSound(point,speed,false);
+            if(direct && game) game.VesselLights?.Impact(point,speed);
+            var zone=Window(point,normal,.025f,out var contact,out var glazing);
             if(direct && zone!=Pane.None)
             {
                 if(speed>=5)
                 {
-                    bool opened=Glazing(zone).Fracture(zone,contact,force,speed>=13,out var hole);
+                    bool opened=glazing.Fracture(zone,contact,force,speed>=13,out var hole);
+                    if(!opened) Mark(contact,"Glass fracture",.57f);
                     if(buckle) impact.PlayOneShot(buckle,.3f+.4f*force);
                     if(opened) Breach(hole,normal,zone switch
                     {
@@ -314,6 +348,7 @@ namespace Heliopause
                 if(skin.Dent(point,normal,force,tear,out var hole))
                     Breach(hole,normal,hole.z>3?"Forward hull punctured":
                         hole.z< -3?"Aft hull punctured":"Pressure hull punctured",25);
+                else if(skin.ContactPoint is Vector3 dent) Mark(dent,"Plate deformation",.36f+force);
             }
             if(Integrity<=0)
             {
@@ -331,6 +366,7 @@ namespace Heliopause
                 if(opening.Fault==fault && (opening.Point-point).sqrMagnitude<.0064f) return;
             var breach=new Opening(point,normal,fault,rate,pane,hatch);
             openings.Add(breach);
+            Mark(point,fault,.96f,true);
             LeakRate=Mathf.Min(55,LeakRate+rate);
             if(rate>StrongestLeak.Rate)
             {
@@ -345,6 +381,8 @@ namespace Heliopause
         {
             if(Debris) return;
             skin.RestoreHull();
+            if(game) game.VesselLights?.Repair();
+            sites.Clear();
             Integrity=100;
             corrosion=0;
             LossPoint=Vector3.zero;
@@ -363,6 +401,8 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            if(survey) Destroy(survey);
+            if(structure) Destroy(structure);
             forward?.Repair();
             observation?.Repair();
         }

@@ -40,10 +40,12 @@ mkdir -p "$project"
 if [[ -z "$(ls -A "$project")" ]]; then touch "$project/.flora-build"; fi
 [[ -f "$project/.flora-build" && ! -e "$project/Temp/UnityLockfile" ]] || fail "Choose an empty or idle viewer cache."
 
-# Exclude the flight soundtrack and spare ship LODs. The studio shares
-# only the live fauna renderer's resource shader and instanced material.
+# Stage only the flight model and fauna render resources. Leave flight audio out.
+[[ -s "$root/Assets/Heliopause/Models/Resources/Kestrel.bytes" ]] || fail "Missing playable Kestrel geometry."
 for dir in Assets Packages ProjectSettings; do
-    rsync -a --delete --include='/Heliopause/Shore/Resources.meta' --include='/Heliopause/Shore/Resources/' \
+    rsync -a --delete --include='/Heliopause/Models/Resources.meta' --include='/Heliopause/Models/Resources/' \
+        --include='/Heliopause/Models/Resources/Kestrel.bytes*' --exclude='/Heliopause/Models/Resources/*' \
+        --include='/Heliopause/Shore/Resources.meta' --include='/Heliopause/Shore/Resources/' \
         --include='/Heliopause/Shore/Resources/Fauna.shader*' --include='/Heliopause/Shore/Resources/FaunaSkin.mat*' \
         --exclude='/Heliopause/Shore/Resources/*' --exclude='Resources/' --exclude='Resources.meta' \
         --exclude='FloraView*.meta' --exclude='BuildFloraView.cs.meta' \
@@ -51,18 +53,18 @@ for dir in Assets Packages ProjectSettings; do
 done
 runtime="$project/Assets/Heliopause/Runtime"
 editor_dir="$project/Assets/Heliopause/Editor"
-cp -p "$tools/BuildFloraView.cs" "$tools/FloraViewShip.cs" "$editor_dir/"
+cp -p "$tools/BuildFloraView.cs" "$editor_dir/"
 for file in "$tools"/FloraView*.cs "$tools"/FloraView*.shader; do
-    if [[ -f "$file" && "$file" != "$tools/FloraViewShip.cs" ]]; then cp -p "$file" "$runtime/"; fi
+    if [[ -f "$file" ]]; then cp -p "$file" "$runtime/"; fi
 done
 log="$cache/Unity.log"
 mkdir -p "$project/Build"
 echo "Building Heliopause Viewer with Unity $version. Log at $log"
 : > "$log"
 status=0
-(cd "$project" && "$editor" -batchmode -quit -projectPath "$project" -logFile "$log" \
+(cd "$project" && "$editor" -batchmode -disable-audio -quit -projectPath "$project" -logFile "$log" \
     -executeMethod Heliopause.BuildFloraView.Start) || status=$?
-grep -E '^(Ship capture:|VIEWER |.*error CS[0-9]+:|Shader error)' "$log" || true
+grep -E '^(VIEWER |.*error CS[0-9]+:|Shader error)' "$log" || true
 if (( status != 0 )) || ! grep -q '^VIEWER Succeeded ' "$log"; then
     tail -n 25 "$log" >&2 || true
     fail "Viewer build failed (Unity exit $status). See $log."

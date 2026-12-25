@@ -27,8 +27,9 @@ namespace Heliopause
     {
         const int Cartridge=180;
         public const int Magnification=6;
-        public const int BeltSize=6, SlotCount=BeltSize*2;
+        public const int BeltSize=8, SlotCount=BeltSize*4;
         public enum Tool { None, Cartridge, Monocular, Detector }
+        internal string StoredCount { get; private set; }
         readonly Tool[] slots=new Tool[SlotCount];
         Tool equipped;
         float transferEnd;
@@ -47,7 +48,7 @@ namespace Heliopause
         internal string Supply { get; private set; }
         internal string Charge { get; private set; }
         internal string Delivery => transferReceipt!=null && Time.time<transferEnd?transferReceipt:
-            Reserve<=0?"Reserve depleted.":Ready?"Draw only what the suit needs.":"Suit full. Reserve held for later.";
+            Reserve<=0?"Reserve depleted.":Ready?"Draw only what the suit needs.":"Restores oxygen to your suit.";
         internal bool Ready { get; private set; }
         internal Vector2 Pointer { get; private set; }
         internal int Hover { get; private set; }=-1;
@@ -63,6 +64,14 @@ namespace Heliopause
             slots[1]=Tool.Monocular;
             slots[2]=Tool.Detector;
             Selected=0;
+            CountStored();
+        }
+
+        void CountStored()
+        {
+            int n=0;
+            for(int i=BeltSize;i<SlotCount;i++) if(slots[i]!=Tool.None) n++;
+            StoredCount=$"{n} / {SlotCount-BeltSize}";
         }
 
         internal void Hide()
@@ -150,6 +159,7 @@ namespace Heliopause
             Selected=slot;
             if(from>=BeltSize || slot>=BeltSize)
             {
+                CountStored();
                 var stored=slots[from>=BeltSize?from:slot];
                 if(stored==equipped) equipped=Tool.None;
                 if(stored==Tool.Cartridge) transferEnd=0;
@@ -163,7 +173,6 @@ namespace Heliopause
             Selected=slot;
             if(slot>=BeltSize)
             {
-                // There are three tools and six belt positions.
                 int free=Array.IndexOf(slots,Tool.None,0,BeltSize);
                 if(free>=0 && BeginDrag(slot)) Drop(free);
                 return;
@@ -192,12 +201,12 @@ namespace Heliopause
             game.SwitchSound(equipped!=Tool.None);
         }
 
-        internal const int Width=970,Height=568;
+        internal const int Width=1160,Height=684;
         public static Rect SlotRect(int slot,float w,float h)
         {
             if((uint)slot>=SlotCount) return default;
-            return new Rect((w-Width)*.5f+36+98*(slot%BeltSize),
-                (h-Height)*.5f+(slot<BeltSize?146:320),90,104);
+            return new Rect((w-Width)*.5f+36+91*(slot%BeltSize),
+                (h-Height)*.5f+(slot<BeltSize?481:145+91*(slot/BeltSize-1)),84,84);
         }
 
         void ReadPointer(Mouse mouse)
@@ -270,81 +279,115 @@ namespace Heliopause
     public sealed partial class Instruments
     {
         Texture2D aperture;
-        static readonly string[] BeltKeys={"1","2","3","4","5","6"};
+        static readonly string[] BeltKeys={"1","2","3","4","5","6","7","8"};
+        static readonly Color Graphite=new(.012f,.014f,.015f),Inset=new(.007f,.008f,.009f),
+            Lip=new(.046f,.049f,.048f),SteelText=new(.54f,.53f,.47f),Ivory=new(.97f,.91f,.78f),
+            Brass=new(1,.42f,.087f),Burnished=new(.14f,.073f,.027f);
 
-        static string ToolName(Inventory.Tool item,bool full=false) => item switch
+        static string ToolName(Inventory.Tool item) => item switch
         {
-            Inventory.Tool.Cartridge => full?"Oxygen cartridge":"Oxygen",
-            Inventory.Tool.Monocular => full?"Field monocular":"Monocular",
-            Inventory.Tool.Detector => full?"Handheld life detector":"Detector",
+            Inventory.Tool.Cartridge => "Oxygen cartridge",
+            Inventory.Tool.Monocular => "Field monocular",
+            Inventory.Tool.Detector => "Handheld life detector",
             _ => ""
         };
+
+        static void Plate(Rect r,Color color,float radius=5,float border=0) =>
+            GUI.DrawTexture(r,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,border,radius);
+
+        bool KitButton(Rect r,string label,bool primary=false)
+        {
+            bool hover=r.Contains(Event.current.mousePosition);
+            var accent=hover?Ivory:Brass;
+            Plate(r,primary?accent:hover?Lip:Graphite);
+            if(!primary) Plate(r,hover?Ivory:SteelText,5,1);
+            Text(r.x,r.y+(r.height-31)*.5f,label,17,primary?Inset:Ivory,r.width,true);
+            return GUI.Button(r,GUIContent.none,GUIStyle.none);
+        }
+
+        void KitImage(Inventory.Tool item,Rect r)
+        {
+            var image=game.Tools.Portrait(item);
+            var shadow=r;
+            shadow.y+=r.height*.034f;
+            GUI.color=new Color(0,0,0,.52f);
+            GUI.DrawTexture(shadow,image,ScaleMode.ScaleToFit);
+            GUI.color=Color.white;
+            GUI.DrawTexture(r,image,ScaleMode.ScaleToFit);
+        }
 
         void DrawHotbar(float w,float h)
         {
             var kit=game.Pack;
-            float start=(w-408)*.5f,y=h-72;
+            float start=(w-508)*.5f,y=h-73;
             for(int i=0;i<Inventory.BeltSize;i++)
             {
                 var item=kit[i];
                 bool empty=item==Inventory.Tool.None,held=!empty && item==kit.Held;
-                float x=start+69*i;
-                Fill(x,y,63,50,held?new Color(.018f,.16f,.17f,.96f):
-                    empty?new Color(.013f,.03f,.037f,.49f):panel);
-                Text(x+2,y-3,BeltKeys[i],13,held?water:empty?muted:frost,15,true);
-                if(!empty) GUI.DrawTexture(new Rect(x+7,y+15,50,27),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
-                if(item==Inventory.Tool.Cartridge)
-                    Fill(x+10,y+43,43*(float)(kit.Reserve/180),2,kit.Reserve<45?amber:water);
-                Fill(x,held?y-2:y+49,63,held?3:1,held?water:new Color(.61f,.82f,.83f,.32f));
+                float x=start+64*i;
+                var r=new Rect(x,y,60,51);
+                Plate(r,held?Burnished:new Color(.008f,.009f,.01f,empty?.45f:.86f));
+                Plate(r,held?Brass:new Color(.51f,.47f,.4f,empty?.18f:.34f),5,held?2:1);
+                Text(x+1,y-3,BeltKeys[i],13,held?Brass:empty?SteelText:Ivory,17,true);
+                if(empty) continue;
+                GUI.DrawTexture(new Rect(x+10,y+4,46,41),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
+                if(item==Inventory.Tool.Cartridge) Fill(x+8,y+45,44*(float)(kit.Reserve/180),2,Brass);
             }
         }
 
         void InventorySlot(Inventory kit,int i)
         {
-            Rect r=Inventory.SlotRect(i,Inventory.Width,Inventory.Height);
+            var r=Inventory.SlotRect(i,Inventory.Width,Inventory.Height);
             var item=kit[i];
-            float x=r.x,y=r.y;
             bool empty=item==Inventory.Tool.None;
             bool ghost=kit.Moving && kit.Dragging==i;
             bool over=kit.Hover==i && !ghost && (kit.Moving || !empty);
             bool selected=kit.Selected==i && !ghost;
             bool held=!empty && kit.Held==item;
-            var tint=over || selected?water:held?amber:line;
-            Fill(x,y,r.width,r.height,tint);
-            Fill(x+1,y+1,r.width-2,r.height-2,over?new Color(.033f,.122f,.134f):
-                selected?new Color(.021f,.087f,.099f):empty?ink:dim);
-            if(i<Inventory.BeltSize) Text(x+4,y-1,BeltKeys[i],14,selected?water:muted,18,true);
-            if(held) Fill(x+33,y,24,3,amber);
+            bool belt=i<Inventory.BeltSize;
+            float x=r.x,y=r.y;
+            Plate(r,over?Burnished:selected?new Color(.082f,.053f,.031f):empty||ghost?Inset:new Color(.026f,.03f,.031f));
+            Plate(r,over?Ivory:selected?Brass:held?SteelText:Lip,5,over||selected?2:1);
+            if(belt) Text(x+3,y-2,BeltKeys[i],15,selected||held?Brass:SteelText,23,true);
             if(empty || ghost)
             {
-                Fill(x+39,y+51,12,1,over?water:line);
-                Fill(x+44.5f,y+45.5f,1,12,over?water:line);
+                if(over || ghost)
+                {
+                    Fill(x+34,y+41,16,2,over?Brass:SteelText);
+                    Fill(x+41,y+34,2,16,over?Brass:SteelText);
+                }
                 return;
             }
-            GUI.DrawTexture(new Rect(x+5,y+27,80,41),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
-            Text(x,y+70,ToolName(item),14,selected?water:frost,r.width,true);
+            KitImage(item,belt?new Rect(x+8,y+12,70,64):new Rect(x+5,y+6,74,71));
+            if(held) Fill(x+31,y+2,22,3,Brass);
+            if(item==Inventory.Tool.Cartridge)
+            {
+                Fill(x+14,y+76,56,2,Lip);
+                Fill(x+14,y+76,56*(float)(kit.Reserve/180),2,Brass);
+            }
         }
 
         void DrawInventory(float w,float h)
         {
             var kit=game.Pack;
-            Fill(0,0,w,h,new Color(.002f,.005f,.009f,.65f));
+            Fill(0,0,w,h,new Color(.002f,.003f,.004f,.68f));
             GUI.BeginGroup(new Rect((w-Inventory.Width)*.5f,(h-Inventory.Height)*.5f,Inventory.Width,Inventory.Height));
-            Fill(0,0,Inventory.Width,Inventory.Height,ink);
-            Fill(0,0,Inventory.Width,2,line);
-            Fill(0,0,112,2,water);
-            Text(36,23,"Inventory",29,frost,285);
-            var air=game.Air<25?amber:water;
-            Text(676,22,"Suit oxygen",15,muted,140);
-            Text(868,19,kit.Supply,19,frost,68,true);
-            Fill(676,58,258,4,line);
-            Fill(676,58,2.58f*game.Air,4,air);
-            Fill(36,90,898,1,line);
-            Fill(645,118,1,315,line);
-            Text(36,101,"Quick access",19,frost,185);
-            Text(205,105,"Press a number key to use an item on foot.",15,muted,409);
-            Text(36,275,"Storage",19,frost,185);
-            Text(205,279,"Drag an item here to remove its shortcut.",15,muted,409);
+            var pane=new Rect(0,0,Inventory.Width,Inventory.Height);
+            Plate(pane,Graphite,12);
+            Plate(pane,Lip,12,1);
+            if(!emblem) MakeEmblem();
+            GUI.DrawTexture(new Rect(31,17,52,52),emblem);
+            Text(97,20,"Inventory",30,Ivory,265);
+            Text(824,15,"Suit oxygen",16,SteelText,175);
+            Text(1044,11,kit.Supply,21,Ivory,80,true);
+            Fill(824,55,300,4,Lip);
+            Fill(824,55,3*game.Air,4,game.Air<25?Brass:Ivory);
+            Fill(36,86,1088,1,Lip);
+            Fill(790,109,1,457,Lip);
+            Text(36,99,"Storage",20,Ivory,230);
+            Text(664,102,kit.StoredCount,15,SteelText,93,true);
+            Text(36,434,"Quick access",20,Ivory,230);
+            Text(533,437,"Use keys 1 to 8 on foot",15,SteelText,224,true);
             for(int i=0;i<Inventory.SlotCount;i++) InventorySlot(kit,i);
 
             var item=kit[kit.Selected];
@@ -352,35 +395,37 @@ namespace Heliopause
             bool detector=item==Inventory.Tool.Detector;
             bool held=kit.Held==item;
             bool stored=kit.Selected>=Inventory.BeltSize;
-            Fill(676,115,258,119,dim);
-            GUI.DrawTexture(new Rect(696,122,218,105),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
-            Text(676,245,ToolName(item,true),21,frost,265);
-            string spec=oxygen?kit.Charge:detector?"64 m    Automatic sweep":"6×    Optical magnification";
-            Text(676,278,spec,16,oxygen && kit.Reserve<=0?amber:water,262);
-            Text(676,320,oxygen?kit.Delivery:detector?"Hold right click to identify":"Hold right click to zoom in.",15,muted,266);
-            if(detector) Text(676,343,"plants and animals.",15,muted,266);
-            bool disabled=kit.Dragging>=0 || !stored && oxygen && !kit.Ready;
-            string action=stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spent":held?"Stow":"Equip";
-            if(disabled) Text(676,393,action,16,muted,258,true);
-            else if(Button(new Rect(676,385,258,46),action,true)) kit.Use(game,kit.Selected);
+            var illustration=new Rect(824,110,300,232);
+            Plate(illustration,new Color(.021f,.024f,.025f),7);
+            KitImage(item,new Rect(827,120,294,207));
+            Text(824,357,ToolName(item),23,Ivory,304);
+            string spec=oxygen?kit.Charge:detector?"64 m   /   Automatic sweep":"6×   /   Optical magnification";
+            Text(824,393,spec,16,Brass,301);
+            Text(824,434,oxygen?kit.Delivery:detector?"Hold right click to identify plants":"Hold right click to zoom in.",15,SteelText,302);
+            if(detector) Text(824,456,"and animals.",15,SteelText,302);
+            string action=stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Cartridge empty":held?"Stow":"Equip";
+            if(kit.Dragging>=0 || !stored && oxygen && !kit.Ready)
+                Text(824,524,action,17,SteelText,300,true);
+            else if(KitButton(new Rect(824,515,300,50),action,true)) kit.Use(game,kit.Selected);
 
-            Fill(36,468,898,1,line);
+            Fill(36,593,1088,1,Lip);
             string hint=kit.Moving?kit.Hover<0 || kit.Hover==kit.Dragging?"Release to cancel":
                 kit[kit.Hover]==Inventory.Tool.None?"Release to move":"Release to swap":
                 "Click to inspect. Drag between slots to move or swap.";
-            Text(36,486,hint,16,kit.Moving?water:frost,570);
+            Text(36,605,hint,16,kit.Moving?Brass:Ivory,700);
             bool live=game.Crew?.Active==true;
-            Text(36,516,kit.Moving?"Right click or Esc to cancel":
+            Text(36,633,kit.Moving?"Right click or Esc to cancel":
                 live?"Flight continues in multiplayer     /     Tab or Esc to return":"Flight paused     /     Tab or Esc to return",
-                14,live && !kit.Moving?amber:muted,550);
-            if(Button(new Rect(759,494,175,44),"Close")) kit.Close(game);
+                14,live && !kit.Moving?Brass:SteelText,700);
+            if(KitButton(new Rect(950,615,174,46),"Close")) kit.Close(game);
             GUI.EndGroup();
             if(kit.Moving)
             {
                 var pos=kit.Pointer;
-                Fill(pos.x-51,pos.y-31,102,62,water);
-                Fill(pos.x-50,pos.y-30,100,60,dim);
-                GUI.DrawTexture(new Rect(pos.x-45,pos.y-23,90,46),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
+                var tile=new Rect(pos.x-46,pos.y-46,92,92);
+                Plate(tile,Graphite);
+                Plate(tile,Brass,5,2);
+                KitImage(item,new Rect(pos.x-39,pos.y-39,78,78));
             }
         }
 

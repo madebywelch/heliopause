@@ -10,6 +10,8 @@ namespace Heliopause
     {
         const int Marks=3;
         readonly MeshFilter pane;
+        readonly bool wrap;
+        readonly List<Vector3> uprights=new();
         readonly Mesh pristine;
         readonly Renderer renderer;
         readonly Vector3[] positions, normals;
@@ -28,8 +30,9 @@ namespace Heliopause
             public readonly int i,j,k;
             public readonly Vector3 a,b,c,outward;
             public readonly Pane zone;
+            public readonly int start;
 
-            public Face(int i,int j,int k,Vector3[] world,bool side)
+            public Face(int i,int j,int k,Vector3[] world,bool side,bool wrap)
             {
                 this.i=i; this.j=j; this.k=k;
                 a=world[i]; b=world[j]; c=world[k];
@@ -38,8 +41,16 @@ namespace Heliopause
                 // Triangle centres either side have |x|+.22z <=2.51 or >=2.61.
                 zone=side?Pane.Observation:Mathf.Abs(p.x)+.22f*p.z<2.56f?Pane.Windscreen:
                     p.x<0?Pane.Port:Pane.Starboard;
+                start=Start(zone);
+                if(wrap)
+                {
+                    int section=Section(p);
+                    zone=Zone(p,section);
+                    start=section*2;
+                }
                 var normal=Vector3.Cross(b-a,c-a).normalized;
                 var outside=side?Vector3.right:new Vector3(p.x,1,1);
+                if(wrap) outside=new Vector3(p.x,0,Mathf.Max(0,p.z-9));
                 outward=Vector3.Dot(normal,outside)<0?-normal:normal;
             }
 
@@ -64,9 +75,36 @@ namespace Heliopause
             }
         }
 
-        public PressurePane(Transform hull,bool side)
+        // Each Kestrel wrap is a single surface. Keep two impact marks for
+        // each of its six bays. The uprights sweep aft as they rise.
+        static int Section(Vector3 p)
         {
-            pane=hull.Find(side?"WindowSide":"WindowFront").GetComponent<MeshFilter>();
+            float t=Mathf.Clamp01((p.y-.17f)/1.82f);
+            float nose=t*(.76f+.092f*t);
+            return p.z>12.32f-.05f*t-.87f*nose ? 0 :
+                p.z>10.06f-.14f*t-.36f*nose ? 1 :
+                p.z>7.30f-.205f*t ? 2 :
+                p.z>4.56f-.19f*t ? 3 :
+                p.z>2.81f-.155f*t-.37f*4*t*(1-t) ? 4 : 5;
+        }
+        static Pane Zone(Vector3 p,int section) => section==0?Pane.Windscreen:
+            section>=4?Pane.Observation:p.x<0?Pane.Port:Pane.Starboard;
+
+        public PressurePane(Transform hull,bool side):this(hull.Find(side?"WindowSide":"WindowFront").GetComponent<MeshFilter>(),side,null) {}
+
+        public PressurePane(MeshFilter filter,bool side,KestrelModel model)
+        {
+            pane=filter;
+            wrap=model!=null;
+            if(wrap)
+            {
+                foreach(var part in model.Parts)
+                {
+                    if(part.Path!="Kestrel/Observation glazing" || !part.Name.StartsWith("Glazing spline",System.StringComparison.Ordinal)) continue;
+                    if(Mathf.Sign(part.Bounds.center.x)==Mathf.Sign(filter.sharedMesh.bounds.center.x))
+                        uprights.AddRange(part.Mesh.vertices);
+                }
+            }
             pristine=pane.sharedMesh;
             renderer=pane.GetComponent<Renderer>();
             positions=pristine.vertices;
@@ -80,19 +118,19 @@ namespace Heliopause
             faces=new Face[triangles.Length/3];
             // FBX UV seams duplicate vertices. Cancel shared edges by position
             // within each pane, retaining the seals and both metal uprights.
-            var edges=new HashSet<(Pane zone,Vector3 a,Vector3 b)>();
-            void Edge(Pane zone,Vector3 a,Vector3 b)
+            var edges=new HashSet<(int zone,Vector3 a,Vector3 b)>();
+            void Edge(int zone,Vector3 a,Vector3 b)
             {
                 if(!edges.Remove((zone,b,a)) && !edges.Remove((zone,a,b))) edges.Add((zone,a,b));
             }
             for(int i=0;i<faces.Length;i++)
             {
-                var f=faces[i]=new Face(triangles[3*i],triangles[3*i+1],triangles[3*i+2],world,side);
+                var f=faces[i]=new Face(triangles[3*i],triangles[3*i+1],triangles[3*i+2],world,side,wrap);
                 if(!side || f.a.x>bounds.center.x && f.b.x>bounds.center.x && f.c.x>bounds.center.x)
                 {
-                    Edge(f.zone,f.a,f.b);
-                    Edge(f.zone,f.b,f.c);
-                    Edge(f.zone,f.c,f.a);
+                    Edge(f.start,f.a,f.b);
+                    Edge(f.start,f.b,f.c);
+                    Edge(f.start,f.c,f.a);
                 }
             }
             foreach(var e in edges) trim.Add((e.a,e.b));
@@ -109,7 +147,9 @@ namespace Heliopause
                 if(face.Intersects(origin,inward,ref distance)) zone=face.zone;
             if(zone==Pane.None) return Pane.None;
             contact=origin+inward*distance;
-            float margin=zone==Pane.Observation?.043f:.056f;
+            if(wrap)
+                foreach(var upright in uprights) if((upright-contact).sqrMagnitude<.067f*.067f) return Pane.None;
+            float margin=wrap?.085f:zone==Pane.Observation?.043f:.056f;
             foreach(var edge in trim)
             {
                 var segment=edge.b-edge.a;
@@ -120,7 +160,8 @@ namespace Heliopause
             return zone;
         }
 
-        static Vector2 Project(Vector3 p,Pane zone) => zone switch
+        Vector2 Project(Vector3 p,Pane zone) => wrap ?
+            new Vector2(zone==Pane.Windscreen?Mathf.Abs(p.x)-.42f*p.z:p.z,p.y) : zone switch
         {
             Pane.Observation => new(p.z,p.y),
             Pane.Windscreen => new(p.x,(p.y-p.z)*.707107f),
@@ -130,8 +171,14 @@ namespace Heliopause
         static int Start(Pane zone) => ((int)zone-1)*Marks;
         public bool Damaged(Pane zone,bool opening)
         {
+            if(wrap)
+            {
+                for(int i=0;i<faults.Length;i++)
+                    if(faults[i].w>0 && Zone(centers[i],i/2)==zone && (!opening || faults[i].z>0)) return true;
+                return false;
+            }
             int start=Start(zone);
-            for(int i=start;i<start+Marks;i++)
+            for(int i=start;i<start+(wrap?2:Marks);i++)
                 if(opening?faults[i].z>0:faults[i].w>0) return true;
             return false;
         }
@@ -142,8 +189,8 @@ namespace Heliopause
         {
             breachPoint=location;
             var center=Project(location,zone);
-            int start=Start(zone), slot=-1, faintest=-1;
-            for(int i=start;i<start+Marks;i++)
+            int start=wrap?2*Section(location):Start(zone), slot=-1, faintest=-1;
+            for(int i=start;i<start+(wrap?2:Marks);i++)
             {
                 if(faults[i].w==0 || (center-(Vector2)faults[i]).sqrMagnitude<.0064f)
                 {
@@ -170,7 +217,7 @@ namespace Heliopause
             float radius=penetrate?.05f+Mathf.Max(0,severity-.5f)*.27f:0;
             faults[slot]=new(center.x,center.y,radius,severity);
             properties.SetVectorArray("_Faults",faults);
-            properties.SetFloat("_FaultCount",Marks);
+            properties.SetFloat("_FaultCount",wrap?2:Marks);
             renderer.SetPropertyBlock(properties,0);
             if(!broken || radius>old.z) Rebuild();
             return radius>0 && old.z==0;
@@ -188,7 +235,7 @@ namespace Heliopause
             points.Clear(); directions.Clear(); coordinates.Clear(); indices.Clear();
             foreach(var f in faces)
             {
-                int start=Start(f.zone);
+                int start=f.start;
                 int Vertex(int index,Vector3 world)
                 {
                     var uv=Project(world,f.zone);
@@ -212,7 +259,7 @@ namespace Heliopause
         {
             var x=coordinates[a];var y=coordinates[b];var z=coordinates[c];
             var middle=(x+y+z)/3;
-            for(int i=start;i<start+Marks;i++)
+            for(int i=start;i<start+(wrap?2:Marks);i++)
             {
                 var fault=faults[i];
                 if(fault.z<=0) continue;

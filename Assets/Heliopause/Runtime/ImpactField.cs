@@ -247,7 +247,7 @@ namespace Heliopause
 
             // Convert incident velocity and plastic travel to a bounded cut.
             // The same blow displaces less bedrock than unconsolidated soil.
-            float compaction = Substrate(World, east, north, deck - 1.096f, normal).y;
+            float compaction = Substrate(World, east, north, deck + LandingGear.Feet[0].y, normal).y;
             float load = impulse > 0 ? Mathf.Min(impulse, speed * 1.25f) : speed;
             float crush = .055f * Mathf.Max(0, speed - HullDamage.ShearSpeed)
                 + .042f * Mathf.Sqrt(load * speed) + .48f * Mathf.Clamp(penetration, 0, 2);

@@ -33,6 +33,13 @@ namespace Heliopause
         float Exposed(Transform vessel,Vector3 incoming)
         {
             int count=0;
+            if(Kestrel.Active)
+            {
+                if(!Covered(new Vector3(0,2.52f,9),incoming,vessel)) count++;
+                if(!Covered(new Vector3(0,3.8f,0),incoming,vessel)) count++;
+                if(!Covered(new Vector3(0,2.63f,-8),incoming,vessel)) count++;
+                return count/3f;
+            }
             if(!Covered(new Vector3(0,1.6f,4),incoming,vessel)) count++;
             if(!Covered(new Vector3(0,2.7f,0),incoming,vessel)) count++;
             if(!Covered(new Vector3(0,1.8f,-5),incoming,vessel)) count++;
@@ -51,7 +58,7 @@ namespace Heliopause
         public void Tick(Expedition game,float dt)
         {
             if(!(dt>0) || !float.IsFinite(dt) || game.Paused && game.Crew?.Active!=true || game.AtTitle || game.Lost) return;
-            if(game.InOrbit || OceanWorld.World!=OchreStorms.World)
+            if(game.InOrbit || game.Route.Active)
             {
                 Acid=HullAcid=SuitDose=SuitDrain=Tornado=Hurricane=gustTime=0;
                 Drift=slip=Vector3.zero;
@@ -74,22 +81,31 @@ namespace Heliopause
             float loading=Mathf.InverseLerp(40*40,110*110,hull.Wind.sqrMagnitude)
                 *Mathf.InverseLerp(.22f,.95f,hull.Tornado);
             if(loading>0) loading*=Exposed(game.damage.transform,inverse*hull.Wind.normalized);
-            if(game.Crew?.Visiting!=true) game.damage.Corrode((.065f*HullAcid+2.1f*loading)*dt);
+            if((HullAcid>0 || loading>0) && game.Crew?.Visiting!=true) game.damage.Corrode((.065f*HullAcid+2.1f*loading)*dt);
 
             bool outside=game.Outside;
             var chest=game.transform.position+game.transform.up*(game.Feet?.Crouched==true ? .83f : 1.22f);
-            Sheltered=!outside || person.Acid>0 && Covered(chest,inverse*Rain(local,Vector3.zero));
-            Acid=Sheltered?0:person.Acid;
-            // A contaminated filter consumes more breathing gas under spray.
-            // It clears fastest on the cabin loop. Cover halts extra demand.
-            SuitDose=Mathf.Clamp01(SuitDose+dt*(Acid>0 ? Acid/30 : outside ? -.0125f : -.05f));
-            SuitDrain=Acid*(2+10*SuitDose);
-
             var wind=local.Wind;
             wind.y=0;
-            float force=Mathf.InverseLerp(18*18,78*78,wind.sqrMagnitude);
-            if(!outside || force==0 || Covered(chest,inverse*wind.normalized)) slip=Vector3.zero;
-            else slip=Vector3.Lerp(slip,wind.normalized*(1.4f*force),1-Mathf.Exp(-6*dt));
+            bool wet=outside && local.Rain>.005f && !Covered(chest,inverse*Rain(local,Vector3.zero));
+            bool exposed=outside && local.Severity>.02f && wind.sqrMagnitude>1 &&
+                !Covered(chest,inverse*wind.normalized);
+            Sheltered=!outside || !wet && !exposed && (local.Rain>.005f || local.Severity>.02f);
+            Acid=wet?person.Acid:0;
+
+            // The filter has memory of acidic spray only. Exertion in a
+            // crosswind and clearing a rain-soaked intake cost breathing gas
+            // independently, so shelter behind a rock or hull can help either.
+            SuitDose=OceanWorld.World==OchreStorms.World ?
+                Mathf.Clamp01(SuitDose+dt*(Acid>0 ? Acid/30 : outside ? -.0125f : -.05f)) : 0;
+            float force=exposed ? Mathf.InverseLerp(12*12,42*42,wind.sqrMagnitude) : 0;
+            SuitDrain=Acid*(2+10*SuitDose)+local.Severity*(3*force+(wet?2.8f*local.Rain:0));
+            if(!exposed) slip=Vector3.zero;
+            else
+            {
+                float push=force*(1.75f+1.9f*person.Tornado);
+                slip=Vector3.Lerp(slip,wind.normalized*push,1-Mathf.Exp(-6*dt));
+            }
             Drift=inverse*slip;
 
             // Only trees in the contact stream can fracture. Sample wind at

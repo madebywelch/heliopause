@@ -36,6 +36,7 @@ namespace Heliopause
         public string HatchHint => !Grounded ? "Land before deploying ramp" :
             Overturned ? CanOpen ? "Hatch clear above the lintel" : "Clearing the hatch" :
             game.DoorOpen ? "Seal hatch before moving ramp" : pathBlocked ? "Ramp path obstructed" :
+            Kestrel && game.Outside && !CanOpen && InStairSweep ? "Stand clear of stairs" :
             Occupied && Ready ? "Stand clear of ramp" :
             !Requested ? Stowed ? "E   Deploy ramp" : "Retracting ramp" :
             !Ready ? "Deploying ramp" : Fallback ? "Check drop at ramp" : "Ramp deployed";
@@ -62,7 +63,10 @@ namespace Heliopause
 #endif
         }
 
-        void Awake() => Bind();
+        void Awake()
+        {
+            if(!Kestrel) Bind();
+        }
 
         void Bind()
         {
@@ -84,8 +88,8 @@ namespace Heliopause
             (Mathf.Atan2(Sole,Length)-Mathf.Asin((Hinge.y-floor) /
                 Mathf.Sqrt(Length*Length+Sole*Sole)))*Mathf.Rad2Deg;
 
-        bool Occupied => game.Outside || game.transform.position.x>1.47f &&
-            Mathf.Abs(game.transform.position.z-Hinge.z)<.84f;
+        bool Occupied => game.Outside || game.transform.position.x>(Kestrel ? 2.14f : 1.47f) &&
+            Mathf.Abs(game.transform.position.z-RampStart.z)<(Kestrel ? 1.12f : .84f);
 
         public bool Toggle()
         {
@@ -97,7 +101,8 @@ namespace Heliopause
 
         public void Deploy()
         {
-            if(Grounded && !game.Lost && !game.DoorOpen && !game.Outside) manualStow=false;
+            if(!Grounded || game.Lost || game.DoorOpen || game.Outside && (!Kestrel || InStairSweep)) return;
+            manualStow=false;
         }
 
         // Query the whole panel and handrail envelope. A sparse line of rays
@@ -172,7 +177,8 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(Time.deltaTime<=0 || game.Lost || game.DoorOpen || game.Outside) return;
+            if(Time.deltaTime<=0 || game.Lost || game.DoorOpen) return;
+            if(game.Outside && (!Kestrel || !Requested || Deployment==1 || InStairSweep)) return;
             bool landed=Grounded;
             if(!landed) manualStow=false;
             var site=game.weather.landscape;
@@ -187,10 +193,13 @@ namespace Heliopause
                 {
                     // The folded deck covers the door. Park it beyond the
                     // sill toward the keel, clear of the opening and terrain.
-                    pitch=-68;
+                    // Kestrel's lift cowl stops the shaft at -45 degrees.
+                    // Reserve -44 for inverted egress, past the walking limit.
+                    pitch=Kestrel ? -44 : -68;
                     extension=0;
                     Fallback=pathBlocked=false;
                 }
+                else if(Kestrel) FitKestrel();
                 else FitToGround();
                 // Terrain colliders can still be streaming at touchdown.
                 retry=Time.time+.5f;
@@ -200,12 +209,13 @@ namespace Heliopause
             float goal=Requested && !pathBlocked ? 1 : 0;
             if(goal==0 && Occupied) return;
             if(Deployment==goal && !moved) return;
-            Deployment=Mathf.MoveTowards(Deployment,goal,Time.deltaTime/Duration);
+            Deployment=Mathf.MoveTowards(Deployment,goal,Time.deltaTime/(Kestrel ? 3.2f : Duration));
             Pose();
         }
 
         void Pose()
         {
+            if(Kestrel) { PoseKestrel(); return; }
             // Unfold the nested deck, slide the tongue, swing the rails upright,
             // then extend the risers. Reverse the same path on departure.
             float Phase(float start,float span) => Mathf.SmoothStep(0,1,(Deployment-start)/span);

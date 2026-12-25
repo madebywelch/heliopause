@@ -32,9 +32,8 @@ namespace Heliopause
         int lightning;
         bool running;
         float level, mean, cooldown, gustGain;
-        static readonly Vector3 Door = new(1.83f,1.15f,-3.32f);
 
-        public StormAudio(AudioSource wind, AudioSource rain)
+        public StormAudio(AudioSource wind, AudioSource rain, AudioSource fans=null)
         {
             AudioClip Load(string name) => Resources.Load<AudioClip>("Storm/"+name);
             AudioSource Voice(string name, AudioClip clip, bool loop=false)
@@ -55,11 +54,21 @@ namespace Heliopause
             Wind.Stop();
             Rain.Stop();
             Wind.loop = Rain.loop = true;
-            Wind.clip = Load("Wind") ?? wind.clip;
+            Wind.clip = Load("Air") ?? Load("Wind") ?? wind.clip;
+            // The original scene routed an ocean recording through the fan.
+            // With no fan available a sealed cabin should stay quiet in orbit.
+            if(fans)
+            {
+                fans.Stop();
+                fans.volume=0;
+                fans.clip=Load("Fan");
+                fans.loop=true;
+                if(fans.clip) fans.Play();
+            }
             Rain.clip = Load("Rain") ?? rain.clip;
             Roof = Voice("Rain on hull",Load("Roof"),true);
             Hull = Voice("Wind through hull",Wind.clip,true);
-            Hull.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency = 730;
+            Hull.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency = 1330;
             Gust = Voice("Wind gust",Load("Gust"));
             gustFilter = Gust.gameObject.AddComponent<AudioLowPassFilter>();
             near = Load("ThunderNear");
@@ -76,7 +85,7 @@ namespace Heliopause
         public static float Aperture(Expedition game)
         {
             if(game.Outside || game.Exterior) return 1;
-            float distance = (game.eyes.transform.position-Door).sqrMagnitude;
+            float distance = (game.eyes.transform.position-game.seal.transform.position).sqrMagnitude;
             float opening = game.HatchAperture*(.20f+.80f/(1+.32f*distance));
             return game.damage.CanSeal ? opening : Mathf.Lerp(.34f,1,opening);
         }
@@ -111,7 +120,7 @@ namespace Heliopause
                 return;
             }
             float speed = relativeWind.magnitude;
-            float breeze = Mathf.Clamp01(speed/22);
+            float breeze = Mathf.Sqrt(Mathf.Clamp01(speed/24));
             float pan = -Vector3.Dot(relativeWind.normalized,listenerRight);
             if(!running)
             {
@@ -126,7 +135,7 @@ namespace Heliopause
             float gain = ambience*level*Mathf.Sqrt(air.Density);
             float wet = Mathf.Sqrt(air.Rain);
             float inside = 1-Exposure;
-            Wind.volume = gain*Exposure*.56f*breeze;
+            Wind.volume = gain*Exposure*.74f*breeze;
             Wind.panStereo = pan*.52f;
             Wind.pitch = .84f+.27f*breeze;
             Rain.volume = gain*wet*Mathf.Lerp(Roof.clip ? .038f : .31f,.72f,Exposure);
@@ -136,8 +145,9 @@ namespace Heliopause
             Roof.volume = gain*wet*inside*.26f;
             Roof.panStereo = pan*breeze*.23f;
             Roof.pitch = .92f+.13f*breeze;
-            Hull.volume = gain*inside*.18f*breeze;
-            Hull.pitch = .71f+.16f*breeze;
+            // Leave room for distinct rain strikes on the roof in a squall.
+            Hull.volume = gain*inside*Mathf.Lerp(.35f,.18f,wet)*breeze;
+            Hull.pitch = .82f+.16f*breeze;
             Hull.panStereo = pan*.34f;
 
             // Measure gusts against prevailing air, not a pilot accelerating.

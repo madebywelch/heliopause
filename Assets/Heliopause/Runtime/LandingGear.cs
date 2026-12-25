@@ -6,16 +6,17 @@ namespace Heliopause
     // Gear kinematics run in the cabin frame. The terrain moves under the ship.
     public sealed class LandingGear : MonoBehaviour
     {
-        internal const float AnkleHeight = .235f;
-        internal const float LoadedStop = -.18f;
-        const float PreloadTravel = .16f;
-        internal const float UnloadedTravel = .21f;
+        internal static float AnkleHeight => Kestrel.Active ? KestrelGear.Ankle : .235f;
+        internal static float LoadedStop => Kestrel.Active ? -.19f : -.18f;
+        static float PreloadTravel => Kestrel.Active ? .042f : .16f;
+        internal static float UnloadedTravel => Kestrel.Active ? .054f : .21f;
         // Contact samples lie on the replaceable tread ring of the pressure ball.
         const float TreadX = .095f, TreadZ = .055f;
         [SerializeField] Transform landscape;
 
         // Ship coordinates, also used by the flight sweep and damage system.
-        public static readonly Vector3[] Feet = {
+        public static Vector3[] Feet => Kestrel.Active ? KestrelGear.Feet : legacyFeet;
+        static readonly Vector3[] legacyFeet = {
             new(-1.28f,-1.096f,1.58f), new(1.28f,-1.096f,1.58f),
             new(-1.28f,-1.096f,-4.5f), new(1.28f,-1.096f,-4.5f)
         };
@@ -24,6 +25,7 @@ namespace Heliopause
         RaycastHit[] hits=new RaycastHit[24];
         Quaternion bindRotation;
         Leg[] legs;
+        KestrelGear[] kestrel;
         float folded;
         internal float Extension => 1 - Mathf.SmoothStep(0, 1, folded);
         bool settled, wasProbing, wasHovering;
@@ -32,6 +34,7 @@ namespace Heliopause
 
         public Transform[] Parts(int i)
         {
+            if(kestrel!=null) return kestrel[i].Parts;
             var leg = legs[i];
             return new[] { leg.upper, leg.piston, leg.brace, leg.rod, leg.foot };
         }
@@ -83,8 +86,30 @@ namespace Heliopause
 
         void Awake()
         {
+            if(kestrel!=null) return;
             game = FindAnyObjectByType<Expedition>();
             if (landscape) Initialize(landscape);
+        }
+
+        internal void Initialize(KestrelModel model, Transform site, Expedition owner)
+        {
+            game=owner;
+            landscape=site;
+            kestrel=new KestrelGear[4];
+            legs=new Leg[4];
+            for(int i=0;i<4;i++)
+            {
+                kestrel[i]=new KestrelGear(model,i);
+                legs[i]=new Leg { foot=kestrel[i].Parts[0] };
+                kestrel[i].Pose(0,0,Vector3.up);
+            }
+            settled=false;
+        }
+
+        void OnDestroy()
+        {
+            if(kestrel!=null)
+                foreach(var leg in kestrel) leg?.Dispose();
         }
 
         public void Initialize(Transform site)
@@ -151,7 +176,7 @@ namespace Heliopause
             // after flight has stopped. Sample the current pose before drawing.
             // Off the home shelf the island streamer replaces the static terrain.
             // Sample one last time as flight hands over to the grounded pose.
-            bool home = landscape.gameObject.activeInHierarchy;
+            bool home = landscape && landscape.gameObject.activeInHierarchy;
             var position = home ? landscape.position : game.Local.Position;
             var rotation = home ? landscape.rotation : game.Rotation;
             bool moved = probe && (game.Hovering || wasHovering ||
@@ -171,20 +196,34 @@ namespace Heliopause
                 var leg = legs[i];
                 bool intact = game.damage.LegIntact(i);
                 bool changed = leg.foot.gameObject.activeSelf != intact;
-                if (changed) leg.Deploy(intact);
+                if (changed)
+                {
+                    if(kestrel==null) leg.Deploy(intact);
+                    else kestrel[i].Deploy(intact);
+                }
+                if(kestrel!=null) kestrel[i].Solid(intact && folded<.1f);
                 bool solid = intact && folded < .1f;
                 if (leg.solid && leg.solid.enabled != solid) leg.solid.enabled = solid;
                 if (!intact || (!changed && !pose)) continue;
-                Pose(leg, Time.deltaTime, fold, probe);
+                if(kestrel!=null)
+                {
+                    var normal=Vector3.up;
+                    float limit=probe ? KestrelGear.GroundLimit(i,ref hits,out normal) : float.PositiveInfinity;
+                    leg.Compress(limit, fold>0 ? 0 : Time.deltaTime);
+                    if(probe) normal=Vector3.Slerp(normal,Vector3.up,Mathf.SmoothStep(0,1,(limit-leg.travel)/.10f));
+                    kestrel[i].Pose(leg.travel,fold,normal);
+                }
+                else Pose(leg, Time.deltaTime, fold, probe);
                 if (leg.velocity != 0) settled = false;
             }
         }
 
         // Work in the stationary ship frame for both the suspension solver
         // and the render pose. The moving ground is the only mesh in contact.
-        const float ProbeLift = 1.25f, Reach = ProbeLift + UnloadedTravel + .22f;
+        const float ProbeLift = 1.25f;
+        static float Reach => ProbeLift + UnloadedTravel + .22f;
 
-        static float Nearest(RaycastHit[] hits, int count)
+        internal static float Nearest(RaycastHit[] hits, int count)
         {
             float distance = float.PositiveInfinity;
             for (int i = 0; i < count; i++)
@@ -196,9 +235,11 @@ namespace Heliopause
             return distance;
         }
 
-        static float Height(Vector3 point, ref RaycastHit[] hits)
+        static float Height(Vector3 point, ref RaycastHit[] hits) => Height(point,ref hits,Vector3.up);
+
+        internal static float Height(Vector3 point, ref RaycastHit[] hits, Vector3 up)
         {
-            var ray = new Ray(point + Vector3.up*ProbeLift, Vector3.down);
+            var ray = new Ray(point + up*ProbeLift, -up);
             int count;
             while ((count = Physics.RaycastNonAlloc(ray, hits, Reach + AnkleHeight,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == hits.Length)
@@ -217,6 +258,11 @@ namespace Heliopause
 
         internal static float GroundLimit(Vector3 ankle, ref RaycastHit[] hits, out Vector3 normal, float fold = 0)
         {
+            if(Kestrel.Active)
+            {
+                int index=(ankle.x>0?1:0)+(ankle.z<0?2:0);
+                return KestrelGear.GroundLimit(index,ref hits,out normal);
+            }
             // Fit the ball joint to the tread lugs, within its mechanical stop.
             Vector3 x = Vector3.right*TreadX, z = Vector3.forward*TreadZ;
             float lb = Height(ankle-x-z,ref hits), rb = Height(ankle+x-z,ref hits);

@@ -11,6 +11,7 @@ namespace Heliopause
         const float Plane = -4.640f, Travel = .509f, Duration = .78f;
         readonly Expedition game;
         readonly Transform root;
+        readonly float plane, halfWidth;
         readonly BoxCollider[] leaves = new BoxCollider[2];
         readonly CharacterController player;
         readonly Mesh casing, leaf;
@@ -27,7 +28,7 @@ namespace Heliopause
             {
                 Vector3 feet = player.transform.position;
                 float radius = player.radius + player.skinWidth;
-                return Mathf.Abs(feet.z - Plane) < radius + .105f && Mathf.Abs(feet.x) < .50f + radius;
+                return Mathf.Abs(feet.z - plane) < radius + .105f && Mathf.Abs(feet.x) < halfWidth + radius;
             }
         }
 
@@ -37,7 +38,19 @@ namespace Heliopause
             player = motor;
             root = new GameObject("Engineering door").transform;
             root.SetParent(game.weather.transform, false);
-            root.localPosition = Vector3.forward * Plane;
+            plane=game.Interior!=null ? -5.573f : Plane;
+            halfWidth=game.Interior!=null ? .814f : .50f;
+            root.localPosition=Vector3.forward*plane;
+            slide = root.gameObject.AddComponent<AudioSource>();
+            slide.playOnAwake = false;
+            slide.spatialBlend = .65f;
+            slide.dopplerLevel = 0;
+            if(game.Interior!=null)
+            {
+                leaves[0]=game.Interior.Shape("Bay1");
+                leaves[1]=game.Interior.Shape("Bay0");
+                return;
+            }
             var paint = game.avionics.transform.Find("Engineering").GetComponent<MeshRenderer>().sharedMaterials;
             var metal = new Press(paint);
             BuildCasing(metal);
@@ -58,10 +71,6 @@ namespace Heliopause
                 leaves[i].size = new(.5f, 1.948f, .046f);
             }
             Pose();
-            slide = root.gameObject.AddComponent<AudioSource>();
-            slide.playOnAwake = false;
-            slide.spatialBlend = .65f;
-            slide.dopplerLevel = 0;
         }
 
         public bool CanUse(RaycastHit hit) => hit.collider
@@ -92,7 +101,7 @@ namespace Heliopause
 
         void Pose()
         {
-            var offset = Vector3.right * (.25f + Travel * Aperture);
+            var offset = Vector3.right * (game.Interior!=null ? .700f*Aperture : .25f + Travel * Aperture);
             leaves[0].transform.localPosition = -offset;
             leaves[1].transform.localPosition = offset;
         }

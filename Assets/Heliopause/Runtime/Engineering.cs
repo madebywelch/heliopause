@@ -14,7 +14,7 @@ namespace Heliopause
         readonly CharacterController motor;
         readonly Transform lever;
         readonly Collider target, cabinet;
-        readonly Vector3 origin;
+        readonly Vector3 origin, pivot;
         readonly Quaternion bind;
         readonly EntryHeat heat;
         readonly Panel display;
@@ -32,9 +32,31 @@ namespace Heliopause
             motor=game.GetComponent<CharacterController>();
             Door=new EngineeringDoor(game,motor);
             var ship=game.weather.transform;
-            lever=game.avionics.transform.Find("DriveIsolator");
-            target=ship.Find("Drive isolator")?.GetComponent<Collider>();
-            cabinet=ship.Find("Drive cabinet")?.GetComponent<Collider>();
+            if(game.Interior!=null)
+            {
+                pivot=new(.239f,1.048f,-9.172f);
+                lever=game.Interior.Get("Isolator");
+                BoxCollider Contact(string name,Vector3 at,Vector3 size)
+                {
+                    var t=new GameObject(name).transform;
+                    t.SetParent(game.Interior.Root,false);
+                    t.localPosition=at;
+                    var box=t.gameObject.AddComponent<BoxCollider>();
+                    box.size=size;
+                    return box;
+                }
+                var handle=Contact("Drive isolator",pivot,new(.143f,.049f,.143f));
+                handle.center=new(0,0,.072f);
+                target=handle;
+                cabinet=Contact("Drive cabinet",new(0,1.048f,-9.26f),new(.712f,.355f,.069f));
+            }
+            else
+            {
+                pivot=Pivot;
+                lever=game.avionics.transform.Find("DriveIsolator");
+                target=ship.Find("Drive isolator")?.GetComponent<Collider>();
+                cabinet=ship.Find("Drive cabinet")?.GetComponent<Collider>();
+            }
             if (!lever || !target)
             {
                 Debug.LogError("Drive isolator is unbound. Rebuild the cabin and scene with Shipyard.",game);
@@ -47,7 +69,9 @@ namespace Heliopause
             heat=ship.GetComponent<EntryHeat>();
             var mount=new GameObject("Engineering diagnostics").transform;
             mount.SetParent(ship,false);
-            mount.SetPositionAndRotation(new(-.158f,1.14f,-5.923f),Quaternion.Euler(0,180,0));
+            mount.SetPositionAndRotation(game.Interior!=null ? new(-.091f,1.048f,-9.214f) : new(-.158f,1.14f,-5.923f),
+                Quaternion.Euler(0,180,0));
+            if(game.Interior!=null) mount.localScale=Vector3.one*.87f;
             ink=new Material(game.avionics.Graphics);
             display=new Panel(mount,game.avionics.Typeface,ink);
         }
@@ -61,6 +85,7 @@ namespace Heliopause
 
         public static bool Outside(Vector3 feet)
         {
+            if (Kestrel.Active) return KestrelWalk.Outside(feet);
             if (feet.y<-.3f || feet.z>4) return true;
             if (feet.z< -4.6f) return feet.z< -5.98f || Mathf.Abs(feet.x)>.95f || feet.y>2;
             return feet.x>1.78f || feet.x< -1.9f;
@@ -70,6 +95,7 @@ namespace Heliopause
         // to turn into the aisle. A blocked starboard passage still leaves port.
         public bool TryExit(bool preferRight,out Vector3 feet)
         {
+            if(Kestrel.Active) { feet=KestrelWalk.HelmExit; return true; }
             float radius=motor.radius+motor.skinWidth+.01f;
             bool Clear(Vector3 point,Vector3 motion)
             {
@@ -120,7 +146,7 @@ namespace Heliopause
         void Pose()
         {
             var turn=Quaternion.Euler(Mathf.SmoothStep(-30,30,stroke),0,0);
-            lever.SetPositionAndRotation(Pivot+turn*(origin-Pivot),turn*bind);
+            lever.SetPositionAndRotation(pivot+turn*(origin-pivot),turn*bind);
             target.transform.rotation=turn;
         }
 

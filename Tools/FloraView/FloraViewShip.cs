@@ -1,100 +1,56 @@
 using System;
 using UnityEngine;
-using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
 
 namespace Heliopause
 {
-    public static class FloraViewShip
+    // Use the flight model in its authored, landed rest pose. This display
+    // never instantiates a pilot, gameplay controller, collider or audio source.
+    internal sealed class FloraViewShip
     {
-#if UNITY_EDITOR
-        public static GameObject Capture(Scene source)
+        readonly KestrelModel ship;
+        readonly Texture2D shell;
+
+        public Bounds Bounds { get; }
+        public int Triangles { get; }
+
+        public FloraViewShip(Transform parent)
         {
-            if (!source.IsValid() || !source.isLoaded)
-                throw new ArgumentException("Load the Heliopause scene before capturing the vessel.", nameof(source));
-            var vessel = Array.Find(source.GetRootGameObjects(), item => item.name == "Survey vessel");
-            if (!vessel) throw new InvalidOperationException($"No Survey vessel in {source.path}.");
-
-            // Only copy model branches. The vessel's other children include plasma
-            // volumes, particle emitters, the pilot, lamps and collision proxies.
-            var ship = new GameObject("Ship");
-            try
+            ship=KestrelModel.Load(parent);
+            var bounds=ship.Parts[0].Bounds;
+            int panes=0;
+            foreach(var part in ship.Parts)
             {
-                var hull = Copy(Part(vessel.transform, "Hull"), ship.transform);
-                var cabin = Copy(Part(vessel.transform, "Cabin"), ship.transform);
-                StowSteps(hull);
-                foreach (string part in new[] { "Hatch", "WindowFront", "WindowSide", "Nozzles",
-                    "GearFLFoot", "GearFRFoot", "GearRLFoot", "GearRRFoot" }) Part(hull, part);
-                Part(cabin, "PilotSeat");
-                Part(cabin, "FlightDeck");
-
-                var renderers = ship.GetComponentsInChildren<MeshRenderer>();
-                var bounds = Part(hull, "Hull").GetComponent<MeshRenderer>().bounds;
-                foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
-                Debug.Log($"Ship capture: {renderers.Length} meshes, centre {bounds.center:F3}, size {bounds.size:F3} m");
-                return ship;
+                bounds.Encapsulate(part.Bounds);
+                Triangles+=(int)part.Mesh.GetIndexCount(0)/3;
+                if(part.Material=="K / silica laminate" &&
+                   part.Renderer.sharedMaterial.shader.name=="Heliopause/Pressure glass") panes++;
             }
-            catch
-            {
-                UnityEngine.Object.DestroyImmediate(ship);
-                throw;
-            }
+            if(panes!=2 || bounds.size.z<26 || bounds.size.y<5)
+                throw new InvalidOperationException($"Incomplete Kestrel display, {panes} panes, {bounds.size} m");
+            Bounds=bounds;
+            // The stairs are in their landed pose, so park the outer
+            // wind shutter in its jambs while the pressure door stays shut.
+            var shutter=BoardingSteps.BuildShutter(ship.transform,ship,p=>p.Transform);
+            BoardingSteps.OpenShutter(shutter,1);
+            shell=WeatherShell.Build(ship);
+            Debug.Log($"VIEWER Kestrel {ship.Parts.Count} meshes, {Triangles} triangles, {panes} panes, {bounds.size:F3} m");
         }
 
-        static Transform Part(Transform parent, string name)
+        public void Show(bool visible)
         {
-            var part = parent.Find(name);
-            if (!part) throw new InvalidOperationException($"Missing ship part {parent.name}/{name}.");
-            return part;
+            ship.gameObject.SetActive(visible);
+            Shader.SetGlobalTexture("_PressureShell",visible?shell:null);
+            Shader.SetGlobalFloat("_KestrelWeather",visible?1:0);
+            Shader.SetGlobalVector("_FlightRotation",new Vector4(0,0,0,1));
+            Shader.SetGlobalTexture("_PaneRain",Texture2D.blackTexture);
         }
 
-        // Keep the imported pivots, FBX axes and serialized suspension pose.
-        // References to persistent meshes and paints survive unloading the source.
-        static Transform Copy(Transform source, Transform parent)
+        public void Dispose()
         {
-            var copy = new GameObject(source.name).transform;
-            copy.SetParent(parent, false);
-            copy.SetLocalPositionAndRotation(source.localPosition, source.localRotation);
-            copy.localScale = source.localScale;
-            if (source.TryGetComponent<MeshRenderer>(out var paint) && paint.enabled)
-            {
-                var mesh = source.GetComponent<MeshFilter>()?.sharedMesh;
-                var slots = paint.sharedMaterials;
-                if (!mesh || !UnityEditor.EditorUtility.IsPersistent(mesh) || slots.Length < mesh.subMeshCount ||
-                    Array.Exists(slots, m => !m || !UnityEditor.EditorUtility.IsPersistent(m)))
-                    throw new InvalidOperationException($"Incomplete mesh or material assets on {source.name}.");
-                copy.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var renderer = copy.gameObject.AddComponent<MeshRenderer>();
-                renderer.sharedMaterials = slots;
-                renderer.shadowCastingMode = paint.shadowCastingMode;
-                renderer.receiveShadows = paint.receiveShadows;
-                renderer.renderingLayerMask = paint.renderingLayerMask;
-            }
-            foreach (Transform child in source)
-                if (child.gameObject.activeSelf) Copy(child, copy);
-            return copy;
+            Shader.SetGlobalFloat("_KestrelWeather",0);
+            Shader.SetGlobalTexture("_PressureShell",null);
+            Object.Destroy(shell);
         }
-
-        // BoardingSteps.Pose at zero travel. The authored scene has the ramp
-        // deployed for landing, with the hinge already at its correct position.
-        static void StowSteps(Transform hull)
-        {
-            var ramp = Part(hull, "Boarding ramp");
-            var hinge = ramp.position;
-            var bind = Part(hull, "Gear").rotation;
-            var tilt = Quaternion.AngleAxis(90, Vector3.forward);
-            ramp.SetPositionAndRotation(hinge, tilt * bind);
-            Part(hull, "Boarding tongue").SetPositionAndRotation(hinge, tilt * bind);
-            foreach (int side in new[] { -1, 1 })
-            {
-                string end = side < 0 ? "Aft" : "Fore";
-                var fold = Quaternion.AngleAxis(-side * 90, Vector3.right);
-                // The inboard and outboard risers fold about one longitudinal axis.
-                var axis = new Vector3(0, .084f, side * .565f);
-                var origin = hinge + tilt * (axis - fold * axis);
-                foreach (string member in new[] { "In post", "In grip", "Out post", "Out grip" })
-                    Part(hull, $"Boarding {end} {member}").SetPositionAndRotation(origin, tilt * fold * bind);
-            }
-        }
-#endif
     }
 }

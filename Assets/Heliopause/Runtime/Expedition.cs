@@ -3,6 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
+    [DefaultExecutionOrder(-500)]
     [RequireComponent(typeof(CharacterController))]
     public sealed partial class Expedition : MonoBehaviour
     {
@@ -91,8 +92,8 @@ namespace Heliopause
         public Collider seal;
         public enum Station { Walking, Window, Helm, Berth }
         public Station Seat { get; private set; }
-        static readonly Vector3 HelmEye = new(0,1.36f,.055f);
-        const float HelmPitch = .6f;
+        static Vector3 HelmEye => Kestrel.Active?KestrelHelm.Eye:new(0,1.36f,.055f);
+        static float HelmPitch => Kestrel.Active?KestrelHelm.Pitch:.6f;
         float ViewAngle => Seat switch
         {
             Station.Helm => Mathf.Clamp(Camera.HorizontalToVerticalFieldOfView(72,eyes.aspect),52,87),
@@ -126,6 +127,9 @@ namespace Heliopause
         float hatchTimer;
         string notice;
         Transform suitHelmet;
+        PilotSeat pilotSeat;
+        Vector3 windowSeat=KestrelHelm.Observer;
+        float WindowYaw => Model ? KestrelLounge.Contains(windowSeat)?-90:0 : 69;
         enum Use { None, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor }
         Use focus;
 
@@ -145,22 +149,27 @@ namespace Heliopause
             Debug.Log(System.FormattableString.Invariant($"Vesper landing seed {seed} at {site.East:F2}, {site.North:F2} m"));
             Sun=SolarSystem.Observe(this);
             Settings=FlightSettings.Read();
+            Manifest.ReadBalance();
             engineFilter=engines.GetComponent<AudioLowPassFilter>();
             Settings.ApplyVolume();
             motor = GetComponent<CharacterController>();
             closed = hatch.position;
-            helmet=avionics.transform.Find("BobbleHelmet");
+            helmet=Model?null:avionics.transform.Find("BobbleHelmet");
             if(helmet) helmetBase=helmet.localRotation;
             yaw = transform.eulerAngles.y;
             pitch = 5;
             Crew=new CrewSession(this);
             Feet=new Footing(this,motor);
+            if(Model && suit) pilotSeat=PilotSeat.Install(this);
+            if(Model) Interior=new KestrelInterior(this,Model);
+            VesselLights=new VesselLighting(this);
             Bunk=new Berth(this,motor);
             Bay=new Engineering(this);
             Warning=new TerrainWarning(this);
             Fauna=new FaunaField(this);
+            Marine=new MarineField(this);
             CameraResponse.Install(this);
-            ShipDetail.Install(this);
+            if(!Model) ShipDetail.Install(this);
             Tools=new HeldTools(this);
             suitHelmet=suit ? suit.Find("SuitHelmet") : null;
             if(Application.isEditor && Application.isBatchMode)
@@ -213,8 +222,8 @@ namespace Heliopause
         {
             // Keep the approach side visible, with the
             // ship clear of the title even when the wind shifts.
-            var eye=Quaternion.Euler(0,202,0)*new Vector3(0,3.85f,-18.9f);
-            var rotation=Quaternion.LookRotation(new Vector3(0,4.25f,0)-eye);
+            var eye=Model ? new Vector3(15.1f,7.65f,27.6f) : Quaternion.Euler(0,202,0)*new Vector3(0,3.85f,-18.9f);
+            var rotation=Quaternion.LookRotation(new Vector3(0,Model?2.6f:4.25f,0)-eye);
             float fov=Mathf.Clamp(Camera.HorizontalToVerticalFieldOfView(78,eyes.aspect),48,93);
             float shift=Mathf.Atan(.35f*eyes.aspect*Mathf.Tan(.5f*fov*Mathf.Deg2Rad))*Mathf.Rad2Deg;
             eyes.fieldOfView=fov;
@@ -246,6 +255,7 @@ namespace Heliopause
         public void SetPaused(bool value)
         {
             pointer.Release();
+            if(value) Map.Close();
             if(AtTitle && !value) { TitleSettings=false; return; }
             if(Paused && !value && !Pack.Open && !Application.isBatchMode) Settings.Save();
             if(!value) Pack.Hide();
@@ -266,8 +276,12 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            if(Model) KestrelHelm.Unmount();
+            Map.Dispose();
+            Marine?.Dispose();
             Crew?.Dispose();
             Tools?.Dispose();
+            pilotSeat?.Dispose();
             Fauna?.Dispose();
             Bay?.Dispose();
             Debris.Dispose();
@@ -285,6 +299,10 @@ namespace Heliopause
         void Update()
         {
             var k = Keyboard.current;
+            if(k?.f2Key.wasPressedThisFrame==true || Lost) Map.Close();
+            Survey(k?.oKey.isPressed==true && k.mKey.wasPressedThisFrame==false &&
+                !k.escapeKey.wasPressedThisFrame && !k.f2Key.wasPressedThisFrame &&
+                !k.tabKey.wasPressedThisFrame && !k.fKey.wasPressedThisFrame);
             if(CrewInput(k))
             {
                 if(AtTitle) Preview(Time.unscaledDeltaTime);
@@ -305,12 +323,17 @@ namespace Heliopause
                 if(Crew.Active && !Lost) Simulate(null,Time.deltaTime);
                 return;
             }
+            if(Map.Handle(this,k))
+            {
+                if(!Lost) Simulate(null,Time.deltaTime);
+                return;
+            }
             if(!Paused && !Lost && Seat==Station.Helm && k.tabKey.wasPressedThisFrame)
                 avionics.Pulse();
             else if(Pack.Handle(this,k))
             {
                 if(Crew.Active) Simulate(null,Time.deltaTime);
-                else Fauna.Tick(0);
+                else { Marine.Tick(0); Fauna.Tick(0); }
                 return;
             }
             if(!Lost && k.escapeKey.wasPressedThisFrame && !pointer.CloseMap()) SetPaused(!Paused);
@@ -318,6 +341,7 @@ namespace Heliopause
             {
                 if(Crew.Active && !Lost) { Simulate(null,Time.deltaTime); return; }
                 // Instance submissions last one frame, even when time is frozen.
+                Marine.Tick(0);
                 Fauna.Tick(0);
                 return;
             }
@@ -345,16 +369,16 @@ namespace Heliopause
                 bool accepted=steps.Toggle();
                 Notify(accepted ? steps.Requested?"Deploying ramp":"Retracting ramp" : steps.HatchHint,1.5f);
             }
-            if(!Outside && Seat!=Station.Berth && !ChangingSeat && k.vKey.wasPressedThisFrame)
+            if(!Outside && Seat!=Station.Berth && !ChangingSeat && !damage.Surveying && k.vKey.wasPressedThisFrame)
             {
                 pointer.Release();
                 Exterior=!Exterior;
-                azimuth=-27; elevation=14;
+                azimuth=-27; elevation=Model?24:14;
                 if(!Exterior)
                     eyes.transform.localPosition=Seat switch
                     {
                         Station.Helm=>HelmEye,
-                        Station.Window=>new(0,1.21f,0),
+                        Station.Window=>Model?HelmEye:new(0,1.21f,0),
                         _=>new(0,Height,.11f)
                     };
             }
@@ -398,7 +422,7 @@ namespace Heliopause
             }
             if (Seat is Station.Helm or Station.Window)
             {
-                var home = Seat == Station.Window ? 69 : 0;
+                var home = Seat==Station.Window ? WindowYaw : 0;
                 yaw = home + Mathf.Clamp(Mathf.DeltaAngle(home,yaw),-102,102);
             }
             if(Seat!=Station.Berth) transform.rotation=Seat==Station.Walking ? Feet.Facing(yaw) : Quaternion.Euler(0,yaw,0);
@@ -466,6 +490,7 @@ namespace Heliopause
 
         void Simulate(Keyboard k,float dt)
         {
+            if(Seat==Station.Window && Crew.SeatBusy(windowSeat)) SetStation(Station.Walking);
             if(!Crew.Visiting)
             {
                 // Reversing direction during the closing stroke must leave an exit.
@@ -474,12 +499,11 @@ namespace Heliopause
                 {
                     hatchTimer += dt;
                     float x = transform.position.x;
-                    bool crossed = boarding ? x < 1.1f : x > 2.65f;
+                    bool crossed = boarding ? x < (Model?2.1f:1.1f) : x > (Model?3.3f:2.65f);
                     if (!InThreshold && (crossed || hatchTimer>7)) ToggleHatch();
                 }
                 slide = Mathf.MoveTowards(slide,open ? 1 : 0,dt*.85f);
-                hatch.position = closed + HatchTravel(slide);
-                seal.enabled = slide < .98f;
+                MoveHatch();
                 Flight(k,dt);
             }
             LifeSupport(dt);
@@ -487,6 +511,7 @@ namespace Heliopause
             weather.Simulate(this,dt);
             Exposure.Tick(this,dt);
             Warning.Tick(dt);
+            if(Model) KestrelHelm.Drive(Throttle,-rollRate/39f,-turnRate.y/25f,turnRate.x/25f);
             UpdateView(dt);
             Bay.Tick(dt);
             if(standing>0)
@@ -498,14 +523,17 @@ namespace Heliopause
                 eyes.transform.SetPositionAndRotation(eye,Quaternion.Slerp(seatedLook,transform.rotation*Quaternion.Euler(pitch,0,0),t));
                 if(!ChangingSeat && suit) suit.gameObject.SetActive(true);
             }
+            Marine.Tick(dt);
             Fauna.Tick(dt);
             Pack.Tick(this,dt);
         }
 
         public static Vector3 HatchTravel(float t) => Vector3.back * (1.146f * Mathf.SmoothStep(0,1,t));
 
-        bool NeedsService => damage.Integrity<100 || damage.LegsIntact<4;
-        bool InThreshold => Mathf.Abs(transform.position.x-1.83f)<.55f && Mathf.Abs(transform.position.z+3.32f)<.85f;
+        bool NeedsService => damage.Integrity<100 || damage.LegsIntact<4 || VesselLights?.NeedsService==true;
+        bool InThreshold => Model
+            ? Mathf.Abs(transform.position.x-KestrelWalk.Seal)<.55f && Mathf.Abs(transform.position.z-KestrelWalk.Entrance)<1.15f
+            : Mathf.Abs(transform.position.x-1.83f)<.55f && Mathf.Abs(transform.position.z+3.32f)<.85f;
 
         void Focus()
         {
@@ -520,28 +548,41 @@ namespace Heliopause
             else
             {
                 var ray=new Ray(eyes.transform.position,eyes.transform.forward);
-                bool hit=Physics.Raycast(ray,out var surface,2.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                float reach=Model ? Outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
+                bool contact=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                bool hit=contact && surface.distance<=2.45f;
                 // Once retracted the door is inside its pocket. Keep the aperture
                 // addressable, but never let the use ray pass through a partition.
                 bool aperture=open && Mathf.Abs(ray.direction.x)>.35f &&
-                    new Bounds(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f)).IntersectRay(ray,out float d)
+                    (Model?steps.HatchBounds:new Bounds(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f))).IntersectRay(ray,out float d)
                     && d>0 && d<2.45f && (!hit || surface.distance>d);
                 bool grounded=!InOrbit && !WaterSite && !Hovering;
-                if((aperture || hit && surface.collider==seal) && (grounded || NeedsService))
+                bool recall=Model && steps.ReachShutter(ray,contact?surface.distance:reach);
+                if((recall || aperture || hit && surface.collider==seal) && (grounded || NeedsService))
                 {
                     focus=Use.Hatch;
                     if(grounded) Prompt=open?"E   Close hatch":!steps.CanOpen?steps.HatchHint:
                         steps.Fallback?"E   Open hatch     Check drop":"E   Open hatch";
                     if(NeedsService && !Crew.Visiting) Prompt+=(Prompt.Length>0?"      ":"")+"F   Repair hull";
                 }
-                else if(Crew.Visiting) return;
+                else if(Model && contact && surface.collider.name=="Settee" && !Outside && !steps.Overturned &&
+                    KestrelLounge.Aim(ray,out var cushion))
+                {
+                    if(Crew.SeatBusy(cushion)) { Prompt="Cushion occupied"; return; }
+                    windowSeat=cushion;
+                    focus=Use.Desk;
+                    Prompt="E   Sit on the settee";
+                }
+                else if(Crew.Visiting && !(Model && hit && surface.collider.name=="Observer")) return;
                 else if(hit && !Outside && surface.collider.name=="Helm")
                 {
                     focus=Use.Chair;
                     Prompt="E   Take the helm";
                 }
-                else if(hit && !Outside && !steps.Overturned && (surface.collider.name is "Chart desk" or "Folding seat"))
+                else if(hit && !Outside && !steps.Overturned && (surface.collider.name is "Chart desk" or "Folding seat" or "Observer"))
                 {
+                    windowSeat=KestrelHelm.Observer;
+                    if(Crew.SeatBusy(windowSeat)) { Prompt="Observer seat occupied"; return; }
                     focus=Use.Desk;
                     Prompt="E   Sit by the window";
                 }
@@ -610,14 +651,16 @@ namespace Heliopause
         void SetStation(Station next)
         {
             Vector3 helmExit=default;
-            if(next==Station.Walking && Seat==Station.Helm &&
-                !Feet.TryExit(Keyboard.current?.aKey.isPressed!=true,out helmExit))
+            bool lounge=Seat==Station.Window && Model && KestrelLounge.Contains(windowSeat);
+            if(next==Station.Walking && (Seat==Station.Helm || Model && Seat==Station.Window) &&
+                !(lounge && !steps.Overturned ? KestrelLounge.Exit(this,motor,out helmExit) :
+                    Feet.TryExit(Keyboard.current?.aKey.isPressed!=true,out helmExit)))
             {
-                Notify("Clear a path beside the helm");
+                Notify(lounge?"Clear the aisle by the table":"Clear a path beside the helm");
                 return;
             }
             standing=0;
-            if(next==Station.Walking && Seat==Station.Helm && !Exterior)
+            if(next==Station.Walking && (Seat==Station.Helm || Model && Seat==Station.Window) && !Exterior)
             {
                 seatedEye=eyes.transform.position;
                 seatedLook=eyes.transform.rotation;
@@ -629,13 +672,15 @@ namespace Heliopause
             Exterior=false;
             bool helm = next == Station.Helm;
             bool walking = next == Station.Walking;
-            var feet = walking ? (Seat == Station.Helm ? helmExit : new Vector3(0,.035f,-1.82f))
+            var feet = Model ? (walking ? helmExit : helm ? KestrelHelm.Seat : windowSeat)
+                               : walking ? (Seat == Station.Helm ? helmExit : new Vector3(0,.035f,-1.82f))
                                : (helm ? new Vector3(0,0,2.32f) : new Vector3(.37f,0,-2.06f));
-            yaw = walking ? 180 : helm ? 0 : 63;
+            yaw = walking ? (lounge?-90:180) : helm ? 0 : Model ? WindowYaw : 63;
+            if(walking) windowSeat=KestrelHelm.Observer;
             pitch = walking ? 6 : helm ? HelmPitch : 0;
             motor.enabled = false;
             transform.SetPositionAndRotation(feet, walking ? Feet.Facing(yaw) : Quaternion.Euler(0,yaw,0));
-            eyes.transform.localPosition = helm ? HelmEye : new Vector3(0,walking ? Height : 1.21f,walking?.11f:0);
+            eyes.transform.localPosition = helm || Model && !walking ? HelmEye : new Vector3(0,walking ? Height : 1.21f,walking?.11f:0);
             eyes.transform.localRotation = Quaternion.Euler(pitch,0,0);
             if(next!=Seat) sounds.Chair(!walking);
             Seat = next;
@@ -1014,8 +1059,9 @@ namespace Heliopause
         void UpdateView(float dt)
         {
             if(suitHelmet && suitHelmet.gameObject.activeSelf!=Exterior) suitHelmet.gameObject.SetActive(Exterior);
-            bool visible=Exterior && Seat==Station.Helm;
+            bool visible=pilotSeat!=null ? Seat is Station.Helm or Station.Window : Exterior && Seat==Station.Helm;
             if(pilot && pilot.gameObject.activeSelf!=visible) pilot.gameObject.SetActive(visible);
+            if(visible) pilotSeat?.Sit(Seat==Station.Window?windowSeat:KestrelHelm.Seat,Exterior);
             if(Exterior)
             {
                 // Let the hull roll beneath the external observer. The camera
@@ -1047,7 +1093,7 @@ namespace Heliopause
                 var center=level*(Vector3.up*(1-seaCameraOffset));
                 var view=level*Quaternion.Euler(elevation,azimuth,0);
                 Vector3 direction=view*Vector3.back;
-                float distance=16;
+                float distance=Model?30:16;
                 if(!InOrbit && Altitude<OceanWorld.LocalRange)
                 {
                     // The terrain moves around the ship each tick. Test the whole

@@ -104,6 +104,7 @@ namespace Heliopause
                 ("crown-spire",1,0,0,1,default),
                 ("vesper-fungi",0,4,2,0,default),
                 ("ship",0,ShipSlot,0,0,default),
+                ("entry",0,ShipSlot,0,0,default),
                 ("reedhart",0,FaunaSlot,0,0,FaunaPose.Walk),
                 ("reedhart-watch",0,FaunaSlot,0,0,FaunaPose.Watch),
                 ("reedhart-graze",0,FaunaSlot,0,0,FaunaPose.Graze),
@@ -130,6 +131,7 @@ namespace Heliopause
                     paused=false;
                     // Capture the rise on the same animal just seen resting.
                     if(pose!=FaunaPose.Rise) Select(w,s,v,p);
+                    if(name=="entry") VesselView(36,6,-4.1f,3);
                     if (Animal)
                     {
                         SetMotion((int)pose);

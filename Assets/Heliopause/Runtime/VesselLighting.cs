@@ -6,7 +6,7 @@ namespace Heliopause
 {
     // The ship stays at the origin. Its interior is the only stable volume
     // to project a local reflection into as the world turns around it.
-    sealed class VesselLighting
+    sealed partial class VesselLighting
     {
         readonly ReflectionProbe probe;
         static readonly string[] Circuits={
@@ -19,6 +19,8 @@ namespace Heliopause
         public VesselLighting(Expedition game)
         {
             var weather=game.weather;
+            Bind(game);
+            weather.BindLighting(this);
             weather.daylight.GetUniversalAdditionalLightData().usePipelineSettings=false;
             foreach(var lamp in weather.cabin)
             {
@@ -32,7 +34,7 @@ namespace Heliopause
             if(!QualitySettings.realtimeReflectionProbes) return;
             var go=new GameObject("Cabin radiance");
             go.transform.SetParent(weather.transform,false);
-            go.transform.localPosition=new(0,1.35f,.61f);
+            go.transform.localPosition=Kestrel.Active ? new Vector3(0,1.48f,3.6f) : new(0,1.35f,.61f);
             go.SetActive(false);
             probe=go.AddComponent<ReflectionProbe>();
             probe.mode=ReflectionProbeMode.Realtime;
@@ -43,12 +45,17 @@ namespace Heliopause
             probe.boxProjection=true;
             probe.center=new(0,-.22f,-.61f);
             probe.size=new(3.66f,2.32f,9.2f);
+            if(Kestrel.Active)
+            {
+                probe.center=new(0,-.18f,-2.75f);
+                probe.size=new(7.6f,2.72f,20.8f);
+            }
             probe.blendDistance=.17f;
             probe.intensity=.68f;
             probe.clearFlags=ReflectionProbeClearFlags.SolidColor;
             probe.backgroundColor=Color.black;
             probe.nearClipPlane=.045f;
-            probe.farClipPlane=6.8f;
+            probe.farClipPlane=Kestrel.Active?14:6.8f;
             probe.shadowDistance=7;
             // Keep the first-person suit and glass out of the cached image.
             int fx=LayerMask.NameToLayer("TransparentFX");
@@ -122,6 +129,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            ReleaseFixtures();
             if(probe) Object.Destroy(probe.gameObject);
             RenderSettings.ambientMode=AmbientMode.Trilight;
             Shader.SetGlobalTexture("_CabinRadiance",null);

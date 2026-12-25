@@ -66,9 +66,10 @@ namespace Heliopause
             ship = game.weather.transform;
             steps = ship.Find("Steps");
             toe = ship.Find("Toe board");
-            sill = ship.Find("Threshold");
-            berth = ship.Find("Berth");
-            pillow = ship.Find("Berth pillow");
+            sill = (game.Model ? game.Model.transform : ship).Find("Threshold");
+            var cabinRoot = game.Model ? ship.Find(KestrelWalk.StructureName) : ship;
+            berth = cabinRoot.Find("Berth");
+            pillow = cabinRoot.Find("Berth pillow");
             cabin = new Bank("Cabin", .88f, game.boot, .024f);
             ramp = new Bank("Ramp", .98f, game.boot, .024f);
             grass = new Bank("Grass", 1.18f, game.gravel, .042f);

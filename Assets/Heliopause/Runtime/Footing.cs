@@ -17,6 +17,7 @@ namespace Heliopause
         readonly float stepOffset;
         readonly Vector3 standingCenter;
         const float CrouchDrop = .56f, RampReach = 1.65f;
+        const float DeckSprint = 3.744f, GroundSprint = 5.52f;
         Vector3 direction, landing;
         float stance;
         float phase = .5f, gait, stride, airborne, compression, airTime;
@@ -52,9 +53,20 @@ namespace Heliopause
         public Quaternion Facing(float yaw) => (GravityWalk ? GravityMotor.Level(LocalUp) : Quaternion.identity)
             * Quaternion.Euler(0,yaw,0);
 
-        public bool TryExit(bool starboard,out Vector3 feet) => game.steps.Overturned
-            ? gravityMotor.CeilingExit(LocalUp,starboard,out feet)
-            : game.Bay.TryExit(starboard,out feet);
+        public bool TryExit(bool starboard,out Vector3 feet)
+        {
+            if(game.steps.Overturned) return gravityMotor.CeilingExit(LocalUp,starboard,out feet);
+            if(!Kestrel.Active) return game.Bay.TryExit(starboard,out feet);
+            // Both chairs face forward. Share the centre aisle so the exit
+            // never crosses the observer, a console or the berth headboard.
+            feet=KestrelWalk.HelmExit;
+            float radius=motor.radius+motor.skinWidth+.01f;
+            var bottom=feet+Vector3.up*(radius+.02f);
+            var top=feet+Vector3.up*(StandingHeight-radius);
+            return !Physics.CheckCapsule(bottom,top,radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                && !Physics.CapsuleCast(bottom,top,radius,Vector3.back,.7f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        }
 
         public Footing(Expedition game, CharacterController motor)
         {
@@ -122,13 +134,14 @@ namespace Heliopause
 
         bool ClimbBerth(Vector3 travel)
         {
-            if (travel.x < .4f || !Physics.Raycast(body.position + Vector3.up * .49f, travel,
+            if ((Kestrel.Active ? -travel.x : travel.x) < .4f || !Physics.Raycast(body.position + Vector3.up * .49f, travel,
                 out var hit, .95f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                 hit.collider.name != "Berth") return false;
             // Board at the foot of the mattress, clear of the lamp and pillow.
             var bounds = hit.collider.bounds;
-            landing = new Vector3(bounds.min.x + motor.radius + .045f, bounds.max.y,
-                Mathf.Clamp(hit.point.z, -.802f, -.492f));
+            landing = Kestrel.Active
+                ? new(bounds.max.x - motor.radius - .045f, bounds.max.y, Mathf.Clamp(hit.point.z, 6.11f, 7.02f))
+                : new(bounds.min.x + motor.radius + .045f, bounds.max.y, Mathf.Clamp(hit.point.z, -.802f, -.492f));
             if ((landing - body.position).sqrMagnitude > 1.55f * 1.55f) return false;
             var lower = landing + Vector3.up * (motor.radius + .035f);
             var upper = landing + Vector3.up * (StandingHeight - CrouchDrop - motor.radius + .2f);
@@ -141,11 +154,16 @@ namespace Heliopause
             if (game.steps.Overturned)
             {
                 float approach=travel.sqrMagnitude>0 ? travel.x : body.forward.x;
-                if (game.seal.enabled || approach>-.4f || body.position.x<2.18f ||
-                    body.position.x>3.42f || Mathf.Abs(body.position.z+3.32f)>.54f) return false;
-                if (!Physics.Raycast(new Vector3(1.92f,1.65f,-3.32f),Vector3.up,out var lintel,.55f,
+                // Kestrel's outer lip is the roof of the recessed vestibule.
+                // The seal is 1.67 m farther in, out of reach from the ground.
+                var opening = Kestrel.Active ? new Vector3(3.93f,1.65f,KestrelWalk.Entrance)
+                                             : new Vector3(1.92f,1.65f,-3.32f);
+                var gap=body.position-opening;
+                if ((!Kestrel.Active && game.seal.enabled) || approach>-.4f || gap.x<.26f || gap.x>1.5f ||
+                    Mathf.Abs(gap.z)>(Kestrel.Active?.70f:.54f)) return false;
+                if (!Physics.Raycast(opening,Vector3.up,out var lintel,.55f,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                    lintel.collider.name!="Hatch lintel") return false;
+                    lintel.collider.name!=(Kestrel.Active?"Vestibule overhead":"Hatch lintel")) return false;
                 landing=lintel.point;
                 float rise=Vector3.Dot(landing-body.position,body.up);
                 return rise>.04f && rise<RampReach+.35f;
@@ -155,7 +173,7 @@ namespace Heliopause
             var delta = body.position - tip;
             // On a ledge the end can hang beyond ordinary jump height. Grab
             // the lip from dry ground and pull onto the centre of the tread.
-            if (delta.x < -.05f || delta.x > 1.05f || Mathf.Abs(delta.z) > .5f ||
+            if (delta.x < -.05f || delta.x > 1.05f || Mathf.Abs(delta.z) > (Kestrel.Active ? .68f : .5f) ||
                 delta.y > -.08f || delta.y < -RampReach) return false;
             if (!Physics.Raycast(tip + new Vector3(-.38f, .65f, 0), Vector3.down,
                 out var hit, .92f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
@@ -173,7 +191,7 @@ namespace Heliopause
             var up=body.up;
             bool outside = game.Outside;
             bool fast = k.leftShiftKey.isPressed || k.rightShiftKey.isPressed;
-            float speed = outside ? (fast ? 4.6f : 2.65f) : (fast ? 3.12f : 1.76f);
+            float speed = outside ? (fast ? GroundSprint : 2.65f) : (fast ? DeckSprint : 1.76f);
             var input = control ? new Vector3((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0), 0,
                 (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0)).normalized : Vector3.zero;
             Vector3 travelDirection = body.TransformDirection(input);
@@ -297,7 +315,7 @@ namespace Heliopause
                     float length = SuitRig.Stride(actual,direction);
                     stride = gait == 0 ? length : Mathf.Lerp(stride,length,1 - Mathf.Exp(-12 * dt));
                     float next = phase + distance / stride;
-                    if ((int)next != (int)phase) impact = Mathf.Lerp(.31f,.47f,actual / 4.6f);
+                    if ((int)next != (int)phase) impact = Mathf.Lerp(.31f,.47f,actual / GroundSprint);
                     phase = Mathf.Repeat(next,2);
                 }
                 VerticalSpeed = airTime = 0;
@@ -348,12 +366,13 @@ namespace Heliopause
         {
             var to = body.position + step + step.normalized * .12f;
             float depth = Grounded ? 1.12f : 1.8f;
-            if (game.steps.Overturned && !game.seal.enabled && body.position.x<3.2f &&
-                Mathf.Abs(body.position.z+3.32f)<.7f) depth=2.7f;
+            if (game.steps.Overturned && (Kestrel.Active || !game.seal.enabled) &&
+                body.position.x<(Kestrel.Active?5.14f:3.2f) &&
+                Mathf.Abs(body.position.z-(Kestrel.Active?KestrelWalk.Entrance:-3.32f))<.7f) depth=2.7f;
             if (game.steps.Fallback && game.steps.Ready && step.x > 0)
             {
                 var delta = to - game.steps.RampTip;
-                if (Mathf.Abs(delta.z) < .56f && delta.x > -.12f && delta.x < 1.5f)
+                if (Mathf.Abs(delta.z) < (Kestrel.Active ? .72f : .56f) && delta.x > -.12f && delta.x < 1.5f)
                     depth = Mathf.Max(depth, .52f + delta.y + RampReach);
             }
             if (!Physics.Raycast(to + body.up * .52f, -body.up, out var hit, depth,
@@ -425,7 +444,8 @@ namespace Heliopause
             Right.Place(body,origin,Mathf.Repeat(phase+1,2),direction,stride,weight,airborne,grounded);
             // Both legs constrain the pelvis. Lower it just far enough for
             // the more extended leg to reach its sampled support on a grade.
-            hips.y -= Mathf.Min(.19f,Mathf.Max(Left.Drop(hips),Right.Drop(hips)));
+            float reach = Left.OnStair || Right.OnStair ? .24f : .19f;
+            hips.y -= Mathf.Min(reach,Mathf.Max(Left.Drop(hips),Right.Drop(hips)));
             suit.localPosition = hips;
             torso.rotation = body.rotation * Quaternion.Euler(27*crouch + 3*forward,
                 7*side - 5*wave*forward, -3*side + 58*sway);
@@ -445,6 +465,7 @@ namespace Heliopause
             readonly float side;
             Vector3 foot;
             Quaternion boot;
+            public bool OnStair {get; private set;}
             public RaycastHit Floor { get; private set; }
             public Vector3 Knee => knee.position;
             public Vector3 Forward => ankle.forward;
@@ -534,14 +555,38 @@ namespace Heliopause
                 ClearBoot(body,axis * .176f);
 
                 var normal = Vector3.up;
-                Floor = default;
-                if (grounded && Physics.Raycast(body.TransformPoint(foot) + body.up*.25f, -body.up,
-                    out var floor, .48f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    && Vector3.Dot(floor.normal,body.up) > .72f)
+                // The heel and toe can differ in height by more than a step
+                // on the flight. Keep the short floor probe beside furniture.
+                var position = body.position;
+                bool ramp = Kestrel.Active && position.x is > 3.2f and < 8.2f &&
+                    Mathf.Abs(position.z-KestrelWalk.Entrance) < 1.3f;
+                float probe = ramp ? .46f : .25f;
+                if (grounded && Physics.Raycast(body.TransformPoint(foot) + body.up*probe, -body.up,
+                    out var floor, 2*probe-.02f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    && Vector3.Dot(floor.normal,body.up) > (ramp ? .7f : .72f))
                 {
+                    if (floor.colliderEntityId != Floor.colliderEntityId)
+                        OnStair = Kestrel.Active && floor.collider is BoxCollider && floor.collider.name == "Steps";
                     Floor = floor;
-                    foot.y += Mathf.Clamp(.25f-floor.distance,-.12f,.13f);
                     normal = body.InverseTransformDirection(floor.normal);
+                    float correction = probe-floor.distance;
+                    if (OnStair)
+                    {
+                        // A boot spans a complete tread. Keep the sole tangent to
+                        // the nosings, shortening downhill reach before solving IK.
+                        var grade = new Vector3(normal.x,0,normal.z)/normal.y;
+                        var downhill = grade.normalized;
+                        float distance = Vector3.Dot(foot-rest,downhill);
+                        var adjust = downhill*(Mathf.Clamp(distance,-.203f,.098f)-distance);
+                        foot += adjust;
+                        foot.y += correction-Vector3.Dot(adjust,grade);
+                    }
+                    else foot.y += Mathf.Clamp(correction,-.12f,.13f);
+                }
+                else
+                {
+                    Floor = default;
+                    OnStair = false;
                 }
                 // A running step releases sooner. Backpedalling reverses the
                 // ankle roll and raises the heel less than a forward stride.
@@ -577,7 +622,7 @@ namespace Heliopause
                     5*lateral,side*(3*weight+7*airborne) - 4*lateral*wave);
                 elbow.localRotation = Quaternion.Euler((-11*weight - 19*airborne - 30*crouch)*free,0,0);
                 var target = foot - body.InverseTransformPoint(thigh.position);
-                float length = Mathf.Clamp(target.magnitude, .55f - .37f * crouch, upper.magnitude + lower.magnitude);
+                float length = Mathf.Clamp(target.magnitude, OnStair ? .21f : .55f - .37f * crouch, upper.magnitude + lower.magnitude);
                 Vector3 axis = target.normalized;
                 float along = (upper.sqrMagnitude - lower.sqrMagnitude + length * length) / (2 * length);
                 Vector3 bend = Vector3.ProjectOnPlane(boot*Vector3.forward,axis).normalized;

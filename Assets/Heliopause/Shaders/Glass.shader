@@ -15,6 +15,7 @@ Shader "Heliopause/Pressure glass"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "MarineSky.hlsl"
             #include "../Shore/WaterContact.hlsl"
+            #include "../Shore/ShipVolume.hlsl"
             TEXTURECUBE(_CabinRadiance); SAMPLER(sampler_CabinRadiance);
             float4 _CabinMin, _CabinMax, _CabinProbe;
             struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; float3 pane : TEXCOORD2; };
@@ -42,9 +43,11 @@ Shader "Heliopause/Pressure glass"
             // travel. Distortion follows physical beads on the outer pane.
             float3 Beads(float3 world)
             {
-                float2 p=10*float2(world.z<2 ? world.z+11 : 4+world.x*(1+.3*abs(world.x)),world.y);
+                float u=_KestrelWeather>.5 ? 16+sign(world.x)*(abs(world.x)+.82*(13.5-world.z))
+                    : world.z<2 ? world.z+11 : 4+world.x*(1+.3*abs(world.x));
+                float2 p=10*float2(u,world.y);
                 float aa=max(.001,.46*length(fwidth(p)));
-                float2 uv=(floor(p)+.5)/float2(128,32);
+                float2 uv=(floor(p)+.5)/float2(320,32);
                 float4 bead=SAMPLE_TEXTURE2D_LOD(_PaneRain,sampler_PaneRain,uv,0);
                 if(bead.z<.002 || _RainAmount<.005) return 0;
                 float2 d=frac(p)-.5-(bead.xy-.5)*2;
@@ -66,7 +69,8 @@ Shader "Heliopause/Pressure glass"
             {
                 // The inner laminate faces the cabin. The outer face sees
                 // the same banked sky and cloud column as the water below.
-                if(all(abs(_WorldSpaceCameraPos-float3(0,1.13,-1.1)) < float3(1.9,1.2,5.0)))
+                if(_KestrelWeather>.5 ? HullDistance(_WorldSpaceCameraPos)<0 :
+                    all(abs(_WorldSpaceCameraPos-float3(0,1.13,-1.1)) < float3(1.9,1.2,5.0)))
                 {
                     if(_CabinProbe.w<=0) return 0;
                     float3 lookup=BoxProjectedCubemapDirection(reflected,clamp(p,_CabinMin.xyz,_CabinMax.xyz),
@@ -84,7 +88,7 @@ Shader "Heliopause/Pressure glass"
                 float side = step(.5,abs(i.normal.x));
                 // WindowSide has inner and outer plies a centimetre apart.
                 // Keep both reflections, but refract each real impact once.
-                float outsideFilm = i.world.z>=2 || i.normal.x>.5 ? 1 : 0;
+                float outsideFilm = _KestrelWeather>.5 || i.world.z>=2 || i.normal.x>.5 ? 1 : 0;
                 float3 n=Beads(i.world)*outsideFilm;
                 float2 screen = GetNormalizedScreenSpaceUV(i.pos);
                 float3 ray = normalize(i.world - _WorldSpaceCameraPos);

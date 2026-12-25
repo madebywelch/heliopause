@@ -7,7 +7,7 @@ namespace Heliopause
 {
     // Only share immutable mesh and paint assets. A peer must never run a
     // second flight controller, rain rig, instrument, listener or damage model.
-    public sealed class CrewShip : IDisposable
+    public sealed partial class CrewShip : IDisposable
     {
         readonly Expedition game;
         readonly Transform root, contacts, hatch, ramp, tongue, deck, toe;
@@ -15,14 +15,14 @@ namespace Heliopause
         readonly Quaternion bind;
         readonly Transform[] posts=new Transform[4],grips=new Transform[4];
         readonly Leg[] legs=new Leg[4];
-        readonly RaycastHit[] hits=new RaycastHit[12];
+        RaycastHit[] hits=new RaycastHit[12];
         readonly List<(MeshFilter filter,Mesh full,Mesh reduced)> detail=new();
         readonly List<Renderer> inside=new(5);
         readonly List<(Renderer renderer,int slot,Color tint)> lamps=new();
         readonly List<Renderer> jets=new(4);
         readonly MaterialPropertyBlock block=new();
-        Renderer throat;
-        int nozzleSlot;
+        readonly List<(Renderer renderer,int slot)> throats=new();
+        readonly KestrelPeer kestrel;
         float folded, lastDrive=-1, lastDensity;
         bool close, lastLights, cabinVisible=true;
 
@@ -36,9 +36,16 @@ namespace Heliopause
         public CrewShip(Expedition game)
         {
             this.game=game;
-            root=Child(null,"Remote survey vessel");
+            root=Child(null,game.Model?"Remote Kestrel":"Remote survey vessel");
             root.gameObject.SetActive(false);
             root.gameObject.hideFlags=HideFlags.DontSave;
+            contacts=Child(root,"Remote hull");
+            if(game.Model)
+            {
+                kestrel=new KestrelPeer(this,game.Model);
+                Exhaust(game.weather.exhaust.transform);
+                return;
+            }
             var source=game.damage.skin.transform;
             var proxy=Resources.Load<GameObject>("HullLOD");
             foreach(Transform part in source) Copy(part,proxy);
@@ -50,7 +57,6 @@ namespace Heliopause
             hatch=root.Find("Hatch");
             ramp=root.Find("Boarding ramp");
             tongue=root.Find("Boarding tongue");
-            contacts=Child(root,"Remote hull");
             // HullSweep only loads MeshCollider terrain. These walking boxes
             // never masquerade as cliffs or trigger the local impact solver.
             Box(new(0,1.19f,-1.29f),new(4.22f,3.45f,10.43f));
@@ -68,9 +74,14 @@ namespace Heliopause
                 grips[i]=root.Find(key+" grip");
                 legs[i]=new Leg(root,i,Box(default,new(.51f,.69f,.51f)));
             }
+            Exhaust(game.damage.transform);
+        }
+
+        void Exhaust(Transform mount)
+        {
             foreach(string key in new[]{"Port outer","Port inner","Starboard inner","Starboard outer"})
             {
-                var sourceJet=game.damage.transform.Find("Exhaust cones/"+key+"/Plasma");
+                var sourceJet=mount.Find("Exhaust cones/"+key+"/Plasma");
                 var jet=Copy(sourceJet,null);
                 if(jet) jets.Add(jet);
             }
@@ -98,7 +109,7 @@ namespace Heliopause
             var full=ShipDetail.PhysicalMesh(original);
             var part=proxy ? proxy.transform.Find(source.name) : null;
             var reduced=part && part.TryGetComponent<MeshFilter>(out var lod) ? lod.sharedMesh : null;
-            var paint=display.sharedMaterials;
+            var paint=game.damage.Finishes(display);
             if(reduced && reduced.subMeshCount!=paint.Length) reduced=null;
             if((cabin && reduced) || (full && full.name=="Deformed hull")) full=reduced;
             if(full && full.name=="Damaged glazing")
@@ -125,7 +136,7 @@ namespace Heliopause
             for(int i=0;i<paint.Length;i++)
             {
                 if(!paint[i] || paint[i].name!="HullLight") continue;
-                if(source.name=="Nozzles") { throat=renderer; nozzleSlot=i; continue; }
+                if(source.name=="Nozzles") { throats.Add((renderer,i)); continue; }
                 var color=source.name switch {
                     "PortNav"=>new Color(1,.01f,.006f),
                     "StarboardNav"=>new Color(.012f,1,.22f),
@@ -270,7 +281,7 @@ namespace Heliopause
                 {
                     block.Clear();
                     block.SetColor("_BaseColor",lights?tint:new Color(.24f,.24f,.23f));
-                    block.SetColor("_EmissionColor",lights?tint*8:Color.black);
+                    block.SetColor("_EmissionColor",lights?kestrel!=null?tint.linear*7:tint*8:Color.black);
                     renderer.SetPropertyBlock(block,slot);
                 }
             }
@@ -278,13 +289,13 @@ namespace Heliopause
             if(lastDrive==drive && (drive==0 || Mathf.Abs(lastDensity-density)<.001f)) return;
             lastDrive=drive;
             lastDensity=density;
-            if(throat)
+            if(throats.Count!=0)
             {
                 block.Clear();
-                block.SetColor("_BaseColor",new Color(.13f,.11f,.10f));
+                if(kestrel==null) block.SetColor("_BaseColor",new Color(.13f,.11f,.10f));
                 var hot=Vector3.Lerp(new Vector3(1,.41f,.13f),new Vector3(.42f,.74f,1),drive*1.85f);
                 block.SetVector("_EmissionColor",hot*(4.6f*Mathf.Sqrt(drive)));
-                throat.SetPropertyBlock(block,nozzleSlot);
+                foreach(var (renderer,slot) in throats) renderer.SetPropertyBlock(block,slot);
             }
             block.Clear();
             block.SetVector("_Exhaust",new Vector4(drive,density,0,drive));
@@ -310,6 +321,16 @@ namespace Heliopause
             bool first=!root.gameObject.activeSelf;
             root.SetPositionAndRotation(position,rotation.normalized);
             float d=(game.eyes.transform.position-position).sqrMagnitude;
+            float goal=gear?0:1;
+            folded=first?goal:Mathf.MoveTowards(folded,goal,.72f*Mathf.Max(0,dt));
+            float fold=Mathf.SmoothStep(0,1,folded);
+            if(kestrel!=null)
+            {
+                kestrel.Pose(d,fold,Mathf.Clamp01(door),Mathf.Clamp01(ramp),rampPitch);
+                Emit(lights,Mathf.Clamp01(drive));
+                if(first) root.gameObject.SetActive(true);
+                return;
+            }
             bool near=d<(close?19*19:16*16);
             if(near!=close)
             {
@@ -324,9 +345,6 @@ namespace Heliopause
             }
             bool solid=game.Outside && !game.InOrbit && d<22*22;
             if(contacts.gameObject.activeSelf!=solid) contacts.gameObject.SetActive(solid);
-            float goal=gear?0:1;
-            folded=first?goal:Mathf.MoveTowards(folded,goal,.72f*Mathf.Max(0,dt));
-            float fold=Mathf.SmoothStep(0,1,folded);
             bool probe=!game.InOrbit && d<85*85;
             foreach(var leg in legs) leg.Pose(this,fold,probe);
             Ramp(Mathf.Clamp01(ramp),probe,rampPitch,rampExtension);
@@ -343,6 +361,7 @@ namespace Heliopause
         public void Dispose()
         {
             Hide();
+            kestrel?.Dispose();
             if(root) Object.Destroy(root.gameObject);
         }
     }

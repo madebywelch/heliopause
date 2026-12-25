@@ -9,7 +9,7 @@ namespace Heliopause
     {
         readonly LifeDetector receiver=new();
         public const float Range=LifeDetector.IdentificationRange;
-        public bool Operating => receiver.Operating;
+        public bool Operating => receiver.Operating || Aiming;
         public int Count => receiver.Count;
         public float Heading { get; private set; }
         public float Bearing => receiver.Bearing;
@@ -52,14 +52,18 @@ namespace Heliopause
 
         internal void Tick(Expedition game,float dt)
         {
-            if(game.Paused || game.AtTitle || game.InOrbit || game.Route.Active || game.Fauna==null)
+            if(game.Paused || game.AtTitle)
             {
                 Reset();
                 return;
             }
             var eye=game.eyes.transform;
-            ClearAim();
-            if(Mouse.current?.rightButton.isPressed==true) Identify(game,new Ray(eye.position,eye.forward));
+            bool surface=!game.InOrbit && !game.Route.Active && game.Fauna!=null;
+            if(surface) ClearAim();
+            else Reset();
+            if(Mouse.current?.rightButton.isPressed==true && (surface || (game.Model && !game.Outside)))
+                Identify(game,new Ray(eye.position,eye.forward),surface);
+            if(!surface) return;
             var forward=game.Rotation*eye.forward;
             if(forward.x*forward.x+forward.z*forward.z<.0001f)
                 forward=game.Rotation*game.transform.forward;
@@ -83,7 +87,7 @@ namespace Heliopause
             }
         }
 
-        void Identify(Expedition game,Ray ray)
+        void Identify(Expedition game,Ray ray,bool surface)
         {
             Aiming=true;
             float limit=Range;
@@ -94,6 +98,21 @@ namespace Heliopause
                 limit=hit.distance;
                 trunk=hit.collider.TryGetComponent<FloraTrunk>(out _);
             }
+            // The vessel stays in deck coordinates even during a transfer. Only
+            // the living crown above the ceramic collar is a valid specimen.
+            if(game.Model && !game.Outside)
+            {
+                float rangeToLeaves=Ellipsoid(ray.origin-new Vector3(2.11f,1.43f,5.88f),
+                    ray.direction,new Vector3(.33f,.31f,.32f));
+                if(rangeToLeaves<limit)
+                {
+                    Distance=limit=rangeToLeaves;
+                    Name="Atrium fern";
+                    Detail="Cultivated";
+                    trunk=false;
+                }
+            }
+            if(!surface) return;
             for(int i=0;i<game.Fauna.Count;i++)
             {
                 var animal=game.Fauna[i];
@@ -105,6 +124,20 @@ namespace Heliopause
                 Detail=receiver.Observe(animal);
                 trunk=false;
             }
+
+            if(game.Marine!=null)
+                for(int i=0;i<game.Marine.Count;i++)
+                {
+                    var swimmer=game.Marine[i];
+                    var inverse=Quaternion.Inverse(Quaternion.LookRotation(swimmer.Forward,swimmer.Up));
+                    float distance=Ellipsoid(inverse*(ray.origin-swimmer.Position),inverse*ray.direction,swimmer.Body);
+                    if(!(distance<limit)) continue;
+                    Distance=limit=distance;
+                    Name=swimmer.Name;
+                    Detail=swimmer.Activity;
+                    aimedAnimal=null;
+                    trunk=false;
+                }
 
             // Only the simplified trunk physics shell can precede its bark mesh.
             if(!flora) flora=game.weather.GetComponent<FloraField>();
@@ -118,6 +151,16 @@ namespace Heliopause
             }
         }
 
+        static float Ellipsoid(Vector3 start,Vector3 direction,Vector3 radii)
+        {
+            var scale=new Vector3(1/radii.x,1/radii.y,1/radii.z);
+            var o=Vector3.Scale(start,scale);
+            var d=Vector3.Scale(direction,scale);
+            float b=Vector3.Dot(o,d),k=d.sqrMagnitude,c=o.sqrMagnitude-1,h=b*b-k*c;
+            if(h<0 || b>=0) return float.PositiveInfinity;
+            return Mathf.Max(0,(-b-Mathf.Sqrt(h))/k);
+        }
+
         // Animals use instanced animation. Fit the torso and feeding head in
         // their current body frame, preserving the ray parameter in metres.
         static float BodyHit(Ray ray,in FaunaContact animal)
@@ -126,15 +169,7 @@ namespace Heliopause
             var inverse=Quaternion.Inverse(Quaternion.LookRotation(animal.Forward,animal.Normal));
             var start=inverse*(ray.origin-animal.Position)/animal.Scale;
             var direction=inverse*ray.direction/animal.Scale;
-            float Part(Vector3 center,Vector3 radii)
-            {
-                var scale=new Vector3(1/radii.x,1/radii.y,1/radii.z);
-                var o=Vector3.Scale(start-center,scale);
-                var d=Vector3.Scale(direction,scale);
-                float b=Vector3.Dot(o,d),k=d.sqrMagnitude,c=o.sqrMagnitude-1,h=b*b-k*c;
-                if(h<0 || b>=0) return float.PositiveInfinity;
-                return Mathf.Max(0,(-b-Mathf.Sqrt(h))/k);
-            }
+            float Part(Vector3 center,Vector3 radii) => Ellipsoid(start-center,direction,radii);
             bool low=OceanWorld.Biome(animal.Species)!=0;
             float rest=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.067f,1,animal.Rest));
             start.y+=rest*(low?.535f:.608f);

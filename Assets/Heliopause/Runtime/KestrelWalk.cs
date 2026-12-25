@@ -1,0 +1,230 @@
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Metres in the stationary ship frame. Use compound primitives here:
+    // the moving landscape and the landing solver reserve mesh hits for terrain.
+    public static class KestrelWalk
+    {
+        internal const string StructureName="Kestrel pressure structure";
+        public static readonly Vector3 HelmExit=new(0,.045f,8.54f);
+        public static readonly Vector3 BerthApproach=new(-1.28f,.03f,6.77f);
+        public const float Entrance=-4.10f;
+        public const float Seal=2.67f;
+
+        // Fore-and-aft stations measured on the Kestrel loft. The lower
+        // body tapers to the keel. Keep the volume under the aft wings open.
+        static readonly (float z,float beam,float keel,float crown)[] Stations={
+            (-12.7f,4.98f,.90f,1.06f),(-12,5.75f,.45f,1.56f),
+            (-11.25f,5.90f,-.04f,1.97f),(-10.25f,5.95f,-.51f,2.32f),
+            (-9.68f,5.91f,-.64f,2.34f),(-8.7f,5.81f,-.88f,2.37f),
+            (-7.1f,5.25f,-1.03f,2.39f),(-6.2f,4.76f,-1.12f,2.45f),
+            (-5.3f,4.35f,-1.22f,2.56f),(-2.9f,4.35f,-1.22f,2.81f),
+            (-1.36f,4.31f,-1.28f,3.02f),(.72f,4.225f,-1.315f,3.20f),
+            (2.12f,4.14f,-1.28f,3.225f),(3.42f,4.05f,-1.265f,3.238f),
+            (5.2f,3.915f,-1.221f,3.214f),(8.1f,3.48f,-1.104f,3.042f),
+            (10.05f,3.02f,-.935f,2.86f),(11.5f,2.48f,-.69f,2.72f),
+            (12.54f,1.83f,-.41f,2.52f),(13.08f,1.22f,-.158f,2.381f),
+            (13.36f,.696f,.005f,2.289f),(13.50f,.004f,.135f,2.251f)
+        };
+
+        public static bool Outside(Vector3 feet)
+        {
+            float x=feet.x,z=feet.z;
+            if(feet.y<-.3f || z < -9.68f || z>12.55f) return true;
+            if(z < -5.424f) return Mathf.Abs(x)>2.06f || feet.y>2.13f;
+            if(z < -1.36f)
+                return feet.y>2.17f || x < -3.66f || x>(z < -2.9f ? Seal : 3.67f);
+            for(int i=11;i<Stations.Length;i++)
+            {
+                var a=Stations[i-1];
+                var b=Stations[i];
+                if(z>b.z) continue;
+                float t=Mathf.InverseLerp(a.z,b.z,z);
+                return Mathf.Abs(x)>Mathf.Lerp(a.beam,b.beam,t) ||
+                    feet.y>Mathf.Lerp(a.crown,b.crown,t);
+            }
+            return true;
+        }
+
+        public static void Build(Transform ship)
+        {
+            var root=new GameObject(StructureName).transform;
+            root.SetParent(ship,false);
+            var structure=new Structure(root);
+            structure.Shell();
+            structure.Bridge();
+            structure.Saloon();
+            structure.Aft();
+        }
+
+        sealed class Structure
+        {
+            readonly Transform root;
+            public Structure(Transform parent) => root=parent;
+
+            void Block(string name,Vector3 center,Vector3 size,float yaw=0,float pitch=0)
+            {
+                var t=new GameObject(name).transform;
+                t.SetParent(root,false);
+                t.localPosition=center;
+                if(yaw!=0 || pitch!=0) t.localRotation=Quaternion.Euler(pitch,yaw,0);
+                t.gameObject.AddComponent<BoxCollider>().size=size;
+            }
+
+            void Box(string name,float left,float right,float bottom,float top,float aft,float fore) =>
+                Block(name,new((left+right)*.5f,(bottom+top)*.5f,(aft+fore)*.5f),
+                    new(right-left,top-bottom,fore-aft));
+
+            void Wall(string name,float x0,float z0,float x1,float z1,float low,float high,float width)
+            {
+                var edge=new Vector2(x1-x0,z1-z0);
+                Block(name,new((x0+x1)*.5f,(low+high)*.5f,(z0+z1)*.5f),
+                    new(width,high-low,edge.magnitude+.035f),Mathf.Atan2(edge.x,edge.y)*Mathf.Rad2Deg);
+            }
+
+            // A capsized crew walks on the headliner. Approximate the curve
+            // with continuous planes, including the cove down to the aft lobby.
+            void Headliner(float z0,float y0,float z1,float y1,float halfWidth)
+            {
+                float grade=Mathf.Atan2(y0-y1,z1-z0);
+                var normal=new Vector3(0,Mathf.Cos(grade),Mathf.Sin(grade));
+                var center=new Vector3(0,(y0+y1)*.5f,(z0+z1)*.5f);
+                Block("Cabin overhead",center+normal*.15f,
+                    new(halfWidth*2,.30f,(z1-z0)/normal.y+.016f),pitch:grade*Mathf.Rad2Deg);
+            }
+
+            public void Shell()
+            {
+                Headliner(-1.203f,2.05f,-.68f,2.33f,3.55f);
+                Headliner(-.68f,2.33f,.72f,2.46f,3.55f);
+                Headliner(.72f,2.46f,5.2f,2.58f,3.57f);
+                Headliner(5.2f,2.58f,8.1f,2.36f,3.3f);
+                Headliner(8.1f,2.36f,10.05f,2.275f,2.9f);
+                Headliner(10.05f,2.275f,11.5f,2.20f,2.53f);
+                for(int i=1;i<Stations.Length;i++)
+                {
+                    var a=Stations[i-1];
+                    var b=Stations[i];
+                    float mid=(a.z+b.z)*.5f;
+                    float beam=(a.beam+b.beam)*.5f;
+                    float keel=(a.keel+b.keel)*.5f;
+                    bool hatch=a.z>=-5.3f && b.z<=-2.9f;
+                    float right=hatch?2.59f:beam;
+                    float crown=(a.crown+b.crown)*.5f;
+                    if(b.z<=-9.68f || a.z>=11.5f)
+                    {
+                        Box("End shell",-beam,beam,keel,crown,a.z,b.z);
+                        continue;
+                    }
+                    float top=mid < -5.3f ? 1.22f : mid< -1.36f ? 2.18f : 2.21f;
+                    float floor=mid < -5.3f ? .016f : .018f;
+                    // A separate perimeter strip supports feet at the edge
+                    // without extending the centre keel out to the chine.
+                    float half=beam*.61f;
+                    Box("Keel",-half,Mathf.Min(half,right),keel,floor,a.z,b.z);
+                    Box("Pressure deck",-beam,right,keel*.52f,floor,a.z,b.z);
+                    float ceiling=mid < -5.3f ? 1.98f : mid< -1.36f ? 2.05f :
+                        Mathf.Min(2.59f,crown-.17f);
+                    float roofWidth=mid < -5.3f ? 2.12f : beam*.87f;
+                    Box("Cabin overhead",-roofWidth,Mathf.Min(right,roofWidth),ceiling,crown,a.z,b.z);
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        if(side>0 && hatch) continue;
+                        float reach=mid < -5.3f ? 2.035f : beam*.84f;
+                        float extra=Mathf.Max(.05f,beam-reach);
+                        float lower=mid< -5.3f ? 1.17f : mid < -1.36f ? 2.04f : 1.91f;
+                        Block("Shoulder",new Vector3(side*(reach+extra*.5f),.5f*(lower+top+.22f),mid),
+                            new(extra,top+.22f-lower,b.z-a.z));
+                        Wall("Pressure shell",side*(a.beam-.09f),a.z,side*(b.beam-.09f),b.z,
+                            keel*.52f,top,.18f);
+                    }
+                }
+                // Return the shell to the pressure collar on each side of
+                // the cutout. The independently moving stair begins at x 2.59.
+                Box("Aft reveal",2.55f,4.34f,-1.19f,2.19f,-5.39f,-5.30f);
+                Box("Forward reveal",2.55f,4.34f,-1.19f,2.19f,-2.9f,-2.81f);
+                Box("Lobby wall",3.588f,4.21f,0,2.06f,-2.9f,-1.36f);
+                Box("Port lining",-4.16f,-3.597f,0,2.06f,-5.43f,-1.36f);
+            }
+
+            public void Bridge()
+            {
+                Box("Helm mat",-2.21f,2.21f,.017f,.0315f,7.79f,10.85f);
+                Box("Fascia",-.59f,.59f,.055f,.93f,9.594f,10.328f);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    float x=side*.91f;
+                    string name=side>0 ? "Helm" : "Observer";
+                    Box(name,x-.247f,x+.247f,.031f,.15f,8.356f,9.304f);
+                    Box(name,x-.33f,x+.33f,.15f,.59f,8.53f,9.156f);
+                    Box(name,x-.314f,x+.314f,.44f,1.36f,8.36f,8.68f);
+                    Box(name,x-.41f,x+.41f,.5f,.693f,8.64f,9.041f);
+                    // The console arcs away from the outer chair aisle.
+                    Wall("Fascia",side*.43f,9.925f,side*1.51f,9.65f,.03f,.965f,.567f);
+                    Wall("Console return",side*1.47f,9.65f,side*2.31f,9.31f,.14f,.90f,.529f);
+                }
+            }
+
+            public void Saloon()
+            {
+                Box("Salon carpet",.35f,2.81f,.017f,.0315f,1.435f,5.285f);
+                Box("Settee",2.374f,3.258f,.03f,.55f,1.57f,4.79f);
+                Box("Backrest",2.91f,3.285f,.52f,1.01f,1.57f,4.79f);
+                Box("Settee",.99f,3.25f,.03f,.57f,.66f,1.54f);
+                Box("Backrest",.905f,3.25f,.53f,.987f,.655f,.976f);
+                Box("Tea table",1.174f,1.985f,.034f,.50f,2.21f,4.0f);
+                Box("Planter",1.34f,3.07f,.021f,.863f,5.448f,6.212f);
+                Box("Pot",1.85f,2.28f,.863f,1.115f,5.616f,6.044f);
+                // Grip returns and the moving drawer fronts lie proud of
+                // these cabinet bodies and remain accessible to a gaze ray.
+                Box("Galley",-3.238f,-2.586f,.018f,.854f,-.277f,5.545f);
+                Box("Galley wall",-3.34f,-3.20f,.85f,2.17f,-.29f,5.539f);
+                Box("Galley lockers",-3.25f,-2.817f,1.515f,1.876f,-.282f,1.91f);
+                Box("Cold store",-3.435f,-1.295f,.018f,2.09f,-1.278f,-.359f);
+                Box("Sideboard",1.238f,3.464f,.018f,.944f,-1.28f,-.561f);
+                Box("Sideboard lockers",1.24f,3.466f,1.09f,1.49f,-1.264f,-.70f);
+                Box("Berth",-2.97f,-1.806f,.018f,.606f,5.71f,7.915f);
+                Box("Berth pillow",-2.922f,-1.89f,.605f,.857f,7.381f,7.826f);
+                Box("Headboard",-2.97f,-1.796f,.017f,1.364f,7.864f,7.967f);
+                Box("Footboard",-2.97f,-1.796f,.017f,1.798f,5.659f,5.761f);
+                Box("Lounge arch",-3.681f,-.693f,0,2.171f,-1.439f,-1.284f);
+                Box("Lounge arch",.693f,3.681f,0,2.171f,-1.439f,-1.284f);
+                Box("Lounge lintel",-.70f,.70f,2.049f,2.43f,-1.44f,-1.19f);
+            }
+
+            public void Aft()
+            {
+                Box("Entry mat",1.019f,2.424f,.018f,.034f,-4.92f,-3.263f);
+                Box("Stowage return",2.579f,3.62f,0,2.1f,-2.947f,-2.89f);
+                Box("Life jackets",2.812f,3.617f,.018f,2.05f,-2.879f,-1.47f);
+                Box("Changing seat",2.614f,3.547f,.018f,.526f,-2.863f,-1.462f);
+                Box("Washroom deck",-3.575f,-1.135f,.017f,.026f,-5.31f,-1.59f);
+                Box("Shower grate",-3.458f,-1.423f,.026f,.07f,-2.903f,-1.644f);
+                Box("Washroom bulkhead",-3.64f,-1.14f,.018f,2.099f,-1.61f,-1.47f);
+                Box("Wet room partition",-1.266f,-1.03f,.018f,2.098f,-2.691f,-1.47f);
+                Box("Wet room partition",-1.266f,-1.03f,.018f,2.098f,-5.35f,-3.929f);
+                Box("Wet room lintel",-1.228f,-1.066f,2.026f,2.124f,-3.93f,-2.69f);
+                Box("Shower screen",-3.524f,-2.133f,.026f,1.982f,-2.966f,-2.921f);
+                Box("Shower rail",-3.526f,-3.461f,.61f,1.955f,-2.411f,-2.202f);
+                Box("Shower rose",-3.45f,-2.757f,1.948f,2.044f,-2.501f,-2.10f);
+                Box("Vanity",-3.504f,-2.978f,.24f,.89f,-4.04f,-3.045f);
+                Box("Toilet",-3.52f,-2.528f,.079f,.422f,-5.153f,-4.427f);
+                Box("Towel rail",-2.295f,-1.424f,.795f,1.354f,-5.312f,-5.123f);
+                Box("Engineering deck",-.80f,.80f,.015f,.048f,-9.618f,-5.374f);
+                Box("Engine room liner",-2.13f,2.13f,0,2.102f,-9.77f,-9.306f);
+                Box("Engineering lintel",-.823f,.823f,2.024f,2.13f,-5.50f,-5.345f);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    float end=side<0?3.62f:2.58f;
+                    Block("Engine room pocket",new(side*(end+.814f)*.5f,1.075f,-5.424f),
+                        new(end-.814f,2.15f,.132f));
+                    Block("Induction compressor",new(side*1.43f,.981f,-7.66f),
+                        new(1.217f,1.91f,3.27f));
+                    Block("Service lining",new(side*2.04f,1.031f,-7.637f),
+                        new(.078f,2.062f,4.315f));
+                }
+            }
+        }
+    }
+}

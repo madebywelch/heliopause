@@ -14,12 +14,14 @@ namespace Heliopause
         public Expedition game;
         [SerializeField] Shader galley, wetShader;
         WetRoom wet;
+        public Vector3 ShowerHead => wet?.ShowerHead ?? Vector3.zero;
         public int DeflectedJets => wet?.DeflectedJets ?? 0;
         public float FlushProgress => wet?.FlushProgress ?? 0;
         [SerializeField] Renderer jet, splash;
         [SerializeField] Renderer[] rings;
         Material effects;
-        readonly HashSet<string> disabled=new() { "Heater","Tap","Forward hob","Aft hob" };
+        GameObject basin;
+        readonly HashSet<string> disabled=new() { "Heater","Tap","Basin tap","Basin heater","Forward hob","Aft hob" };
         readonly Dictionary<Light,string> lights=new();
         readonly List<(Renderer mesh,int slot,string circuit,Color tint,Color glow)> bulbs=new();
         readonly List<(Bounds bounds,string circuit)> fixtures=new();
@@ -40,10 +42,18 @@ namespace Heliopause
                 float total=heating ? HeaterKW : 0;
                 if(wet!=null) total+=wet.LoadKW;
                 // Both landing banks include their drivers and position lights.
-                if(IsOn("Landing")) total+=.56f;
-                if(IsOn("Porch")) total+=.04f;
-                foreach(var lamp in lights)
-                    if(lamp.Key.enabled && lamp.Value is not ("Landing" or "Porch")) total+=.002f;
+                if(game.Interior!=null)
+                {
+                    total+=game.VesselLights?.LoadKW??0;
+                    if(IsOn("Basin tap")) total+=.075f+(IsOn("Basin heater")?2.12f:0);
+                }
+                else
+                {
+                    if(IsOn("Landing")) total+=.56f;
+                    if(IsOn("Porch")) total+=.04f;
+                    foreach(var lamp in lights)
+                        if(lamp.Key.enabled && lamp.Value is not ("Landing" or "Porch")) total+=.002f;
+                }
                 if(IsOn("Ventilation")) total+=.12f;
                 if(IsOn("Instruments")) total+=.064f;
                 total+=.016f; // Engineering diagnostics stay live with the helm dark.
@@ -53,25 +63,12 @@ namespace Heliopause
             }
         }
 
-        void Start()
+        void BindLights()
         {
-            block=new MaterialPropertyBlock();
             var colors=new Dictionary<string,Color>();
             foreach(var lamp in GetComponentsInChildren<Light>(true))
             {
-                string circuit=lamp.name switch
-                {
-                    "Reading lamp"=>"Reading",
-                    "Work light"=>"Galley",
-                    "Overhead"=>"Cabin",
-                    "Wet room"=>"Washroom",
-                    "Chart light"=>"Chart",
-                    "Instrument glow"=>"Instruments",
-                    "Porch" or "Step lights"=>"Porch",
-                    "Landing light" or "Ground flood"=>"Landing",
-                    "Floor wash"=>"Deck",
-                    _=>null
-                };
+                string circuit=VesselLighting.LegacyLamp(lamp.name);
                 if(circuit==null) continue;
                 lights.Add(lamp,circuit);
                 colors[circuit]=lamp.color.linear;
@@ -92,22 +89,7 @@ namespace Heliopause
                 {
                     var m=materials[i];
                     if(!m) continue;
-                    string circuit=m.name switch
-                    {
-                        "Lamp"=>r.name switch
-                        {
-                            "Deck" or "Engineering"=>"Cabin",
-                            "ReadingBulb"=>"Reading",
-                            "Stowage"=>"Galley",
-                            "Head"=>"Washroom",
-                            "Chart diffuser"=>"Chart",
-                            "FlightDeck" or "Berth" or "Galley"=>"Deck",
-                            _=>null
-                        },
-                        "HullLight" when r.name is "Hatch" or "Gear"=>"Porch",
-                        "HullLight" when r.name!="Nozzles"=>"Landing",
-                        _=>null
-                    };
+                    string circuit=VesselLighting.LegacyLens(r.name,m.name);
                     if(circuit==null) continue;
                     var glow=m.GetColor("_EmissionColor");
                     if(m.name=="Lamp" && colors.TryGetValue(circuit,out var color))
@@ -133,9 +115,16 @@ namespace Heliopause
                     bulbs.Add((r,i,circuit,tint,glow));
                 }
             }
+        }
+
+        void Start()
+        {
+            block=new MaterialPropertyBlock();
+            if(game.Interior==null) BindLights();
             effects=new Material(galley);
             void Bind(Renderer renderer,float mode)
             {
+                renderer.enabled=true;
                 renderer.sharedMaterial=effects;
                 block.Clear();
                 block.SetFloat("_Mode",mode);
@@ -143,11 +132,37 @@ namespace Heliopause
             }
             Bind(jet,0);
             Bind(splash,1);
-            foreach(var ring in rings) Bind(ring,2);
-            if(wetShader && game.weather.readingBulb.transform.parent.Find("ShowerValve"))
-                wet=new WetRoom(transform,game.weather.readingBulb.transform.parent,wetShader,game.suit);
-            else Debug.LogError("Missing washroom fixtures. Rebuild the scene with Shipyard.",this);
-            RegisterFixtures();
+            foreach(var ring in rings) Bind(ring,game.Interior!=null?3:2);
+            if(game.Interior!=null)
+            {
+                // Both outlets use the same tapered column and ripple shader.
+                // The scaled jet runs from the actual aerator to its own drain.
+                var root=game.Interior.Root;
+                stream.transform.SetParent(root,false);
+                stream.transform.localPosition=new(-2.844f,.744f,4.106f);
+                stream.transform.localScale=new(1,(1.085f-.744f)/.368f,1);
+                basin=Instantiate(stream,root);
+                basin.name="Vanity water";
+                basin.transform.localPosition=new(-3.257f,.878f,-3.552f);
+                basin.transform.localScale=new(.82f,(1.037f-.878f)/.368f,.82f);
+                // Renderer property blocks are instance state.
+                Bind(basin.transform.Find("Jet").GetComponent<Renderer>(),0);
+                Bind(basin.transform.Find("Ripples").GetComponent<Renderer>(),1);
+                for(int i=0;i<hotplates.Length;i++)
+                {
+                    var t=hotplates[i].transform;
+                    t.SetParent(root,false);
+                    t.localPosition=new(-2.893f,1.063f,i==0?1.542f:2.004f);
+                }
+                wet=new WetRoom(root,root,wetShader,game.suit,game.Interior);
+            }
+            else
+            {
+                if(wetShader && game.weather.readingBulb.transform.parent.Find("ShowerValve"))
+                    wet=new WetRoom(transform,game.weather.readingBulb.transform.parent,wetShader,game.suit);
+                else Debug.LogError("Missing washroom fixtures. Rebuild the scene with Shipyard.",this);
+                RegisterFixtures();
+            }
             Apply();
         }
 
@@ -170,6 +185,7 @@ namespace Heliopause
             }
             if(!game.Power.Live) wet?.Stop();
             stream.SetActive(IsOn("Tap"));
+            if(basin) basin.SetActive(IsOn("Basin tap"));
             for(int i=0;i<hotplates.Length;i++)
             {
                 bool active=IsOn(i==0?"Aft hob":"Forward hob");
@@ -177,6 +193,7 @@ namespace Heliopause
                 rings[i].gameObject.SetActive(active);
             }
             Thermostat();
+            game.VesselLights?.Apply(game);
         }
 
         public void Toggle(string circuit)
@@ -208,8 +225,13 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(!game.Paused && !game.Lost) wet?.Tick(Time.deltaTime);
+            if(game.Paused || game.Lost) return;
+            game.Interior?.Tick(Time.deltaTime);
+            wet?.Tick(Time.deltaTime);
         }
+
+        internal void AddFixture(string circuit,Vector3 center,Vector3 size) =>
+            fixtures.Add((new Bounds(center,size),circuit));
 
         void RegisterFixtures()
         {
@@ -255,7 +277,7 @@ namespace Heliopause
                 choice=circuit;
             }
             // The printed power strip and either cooking disk switch the same zone.
-            if(live && ray.direction.y<-.001f)
+            if(game.Interior==null && live && ray.direction.y<-.001f)
             {
                 float d=(.936f-eye.y)/ray.direction.y;
                 if(d>0 && d<distance)
@@ -273,6 +295,7 @@ namespace Heliopause
             if(choice==null) return null;
             if(!Physics.Raycast(ray,out var obstacle,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                 return choice;
+            if(game.Interior!=null) return distance-obstacle.distance<.026f ? choice : null;
             // The walking envelope extends just past the closed lid.
             if(choice=="Toilet lid" && obstacle.collider.name=="Toilet" && distance-obstacle.distance<.12f)
                 return choice;

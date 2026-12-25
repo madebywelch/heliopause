@@ -90,12 +90,11 @@ namespace Heliopause
         }
     }
 
-    // The scene contains only the serialized ship. Build the rest at physical
-    // scale so the game's flex, runoff, lighting and rain stay in metres.
+    // Keep wind, rain and the objects on the turntable in deck metres.
     internal sealed class FloraViewStage
     {
         readonly GameObject root = new("Specimen stage");
-        readonly GameObject vessel;
+        FloraViewShip vessel;
         readonly MeshFilter plant, plinth, backdrop;
         readonly Mesh platform, horizon;
         Mesh growth;
@@ -125,18 +124,8 @@ namespace Heliopause
         public FaunaPose Motion => preview.Motion;
         public void Play(FaunaPose motion) => preview.Play(motion);
 
-        public FloraViewStage(Material leaves, GameObject ship)
+        public FloraViewStage(Material leaves)
         {
-            vessel = ship;
-            vessel.SetActive(false);
-            var nozzles = ship.transform.Find("Hull/Nozzles");
-            if (nozzles && nozzles.TryGetComponent<MeshRenderer>(out var outlets))
-            {
-                var cold = new MaterialPropertyBlock();
-                cold.SetColor("_EmissionColor", new Color(.05f,.012f,.003f));
-                outlets.SetPropertyBlock(cold);
-            }
-
             Camera = Child("Study camera").AddComponent<Camera>();
             Camera.clearFlags = CameraClearFlags.SolidColor;
             Camera.backgroundColor = new Color(.09f,.14f,.17f);
@@ -226,20 +215,14 @@ namespace Heliopause
             Ship = species == FloraView.ShipSlot;
             animal = species == FloraView.FaunaSlot;
             tree = species == 0;
-            vessel.SetActive(Ship);
+            if(Ship) vessel??=new FloraViewShip(root.transform);
+            vessel?.Show(Ship);
             plant.gameObject.SetActive(!Ship && !animal);
             Triangles = 0;
             if (Ship)
             {
-                var pieces = vessel.GetComponentsInChildren<MeshRenderer>();
-                var bounds = pieces[0].bounds;
-                foreach (var piece in pieces)
-                {
-                    bounds.Encapsulate(piece.bounds);
-                    var mesh = piece.GetComponent<MeshFilter>().sharedMesh;
-                    for (int i=0; i<mesh.subMeshCount; ++i)
-                        Triangles += (int)mesh.GetIndexCount(i)/3;
-                }
+                var bounds=vessel.Bounds;
+                Triangles=vessel.Triangles;
                 Ground = bounds.min.y;
                 Height = bounds.size.y;
                 pivot = bounds.center;
@@ -293,7 +276,7 @@ namespace Heliopause
             rim.intensity = .98f*size*size;
         }
 
-        public void Frame(float yaw, float pitch, float zoom, float rise, Rect viewport)
+        public void Frame(float yaw, float pitch, float zoom, float rise, float pan, Rect viewport)
         {
             Camera.rect = viewport;
             float aspect = Camera.pixelWidth/(float)Max(1,Camera.pixelHeight);
@@ -302,7 +285,9 @@ namespace Heliopause
             // Bound the orbit by a cylinder. Its projected span is independent
             // of yaw, so a slow turn never pulses the camera's focal length.
             float r = Max(radius,baseRadius);
-            float distance = Max(Height,1.85f*r)*2;
+            // At 27 metres long the ship needs a closer orbit than the
+            // botanical specimens to stay inside the studio shadow distance.
+            float distance = Ship ? 2.05f*r : Max(Height,1.85f*r)*2;
             float s = Sin(pitch*Deg2Rad), c = Cos(pitch*Deg2Rad);
             float h = Height*.5f;
             float Project(float y, float z) => distance*(y*c+z*s)/(distance-y*s+z*c);
@@ -312,11 +297,11 @@ namespace Heliopause
             // Allow for the caption above broad caps and the key strip below.
             bool caption = viewport.width<1 && !Ship;
             float fill = caption ? (tree ? .78f : .72f) : .83f;
-            Span = Max((upper-lower)/fill,width/(aspect*.87f))/zoom;
+            Span = Max((upper-lower)/fill,width/(aspect*(Ship ? .93f : .87f)))/zoom;
             float inset = caption ? (tree ? .032f : .058f)*Span : 0;
             // Keep the eye above the mounting surface during low-angle pans.
             float offset = Max(.5f*(upper+lower)+inset+rise*Height,(-h-distance*s+Height*.01f)/c);
-            Center = pivot + look*Vector3.up*offset;
+            Center = pivot + look*new Vector3(pan,offset,0);
             Camera.transform.SetPositionAndRotation(Center-look*Vector3.forward*distance,look);
             Camera.nearClipPlane = distance*.018f;
             Camera.farClipPlane = distance*1.9f;
@@ -437,7 +422,7 @@ namespace Heliopause
 
         public void Dispose()
         {
-            if (vessel) vessel.SetActive(false);
+            vessel?.Dispose();
             // Scene unload can remove the mesh filters before the viewer.
             animals?.Dispose();
             Object.Destroy(growth);

@@ -18,18 +18,43 @@ namespace Heliopause
         BoxCollider guard;
         readonly Renderer[][] legs=new Renderer[4][];
         readonly Vector4[] supports=new Vector4[8];
+        readonly Vector4[] flights=new Vector4[4];
 
-        void Ship(BoardingSteps steps)
+        void Stairs(BoardingSteps steps)
         {
-            if(!ramp)
-            {
-                ramp=steps.transform.Find("Boarding ramp");
-                guard=steps.transform.parent.Find("Rail").GetComponent<BoxCollider>();
-                var gear=steps.GetComponent<LandingGear>();
-                for(int i=0;i<legs.Length;i++)
-                    legs[i]=System.Array.ConvertAll(gear.Parts(i),p=>p.GetComponent<Renderer>());
-            }
+            var run=BoardingSteps.StairRun;
+            var normal=Vector3.Cross(Vector3.forward,run);
+            var upper=steps.UpperFlight;
+            var lower=steps.LowerFlight;
+            var start=BoardingSteps.StairOrigin;
+            var axis=upper.TransformDirection(run);
+            var hinge=upper.TransformPoint(start);
+            // Both rails rotate inwards on the same cam. At full extension
+            // the volume between them also protects a crew member on the steps.
+            float rise=Mathf.Clamp01(Vector3.Dot(upper.TransformDirection(normal),steps.Handrail.TransformDirection(normal)));
+            // The passenger stands vertically even on a steep incline.
+            // Project the head toward the landing as well as above the tread.
+            float clearance=1.86f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.4f,1,rise));
+            float height=Mathf.Max(.12f+.72f*rise,clearance*axis.x);
 
+            // Measured along the inclined stringers, including the hinge
+            // cheeks, tread ends, grip returns and the broad nitrile toe.
+            void Flight(int index,Transform frame,Vector3 origin,float first,float last)
+            {
+                var center=frame.TransformPoint(origin+run*((first+last)*.5f)+normal*((height-.46f)*.5f));
+                var direction=frame.TransformDirection(run);
+                flights[index]=new Vector4(center.x,center.y,center.z,.99f);
+                flights[index+1]=new Vector4(direction.x,direction.y,(last-first)*.5f,(height+.46f)*.5f);
+            }
+            Flight(0,upper,start,Mathf.Min(-.11f,clearance*axis.y),2.18f);
+            Flight(2,lower,start-lower.localPosition,2.07f,4.03f);
+            Shader.SetGlobalVectorArray("_FloraFlights",flights);
+            Shader.SetGlobalVector("_FloraHinge",new Vector4(hinge.x,hinge.y,hinge.z,height));
+            Shader.SetGlobalVector("_FloraRampAxis",new Vector4(axis.x,axis.y,Vector3.Dot(axis,steps.RampTip-hinge),.99f));
+        }
+
+        void Ramp(BoardingSteps steps)
+        {
             // The stowed deck covers the hatch. Keep its exclusion attached
             // through folding, telescoping, and the inverted escape position.
             var tip=steps.RampTip;
@@ -45,10 +70,27 @@ namespace Heliopause
             float top=Vector3.Dot(rail.position-hinge,normal)+.5f*(
                 guard.size.y*Mathf.Abs(Vector3.Dot(normal,rail.up))+
                 guard.size.z*Mathf.Abs(Vector3.Dot(normal,rail.forward)));
-            Shader.SetGlobalVector("_FloraRamp",new Vector4(tip.x,tip.y,tip.z,1));
             Shader.SetGlobalVector("_FloraHinge",new Vector4(hinge.x,hinge.y,hinge.z,Mathf.Max(.15f,top+.028f)));
             Shader.SetGlobalVector("_FloraRampAxis",new Vector4(axis.x,axis.y,run,.635f));
+        }
 
+        void Ship(BoardingSteps steps)
+        {
+            if(legs[0]==null)
+            {
+                if(!steps.Kestrel)
+                {
+                    ramp=steps.transform.Find("Boarding ramp");
+                    guard=steps.transform.parent.Find("Rail").GetComponent<BoxCollider>();
+                }
+                var gear=steps.GetComponent<LandingGear>();
+                for(int i=0;i<legs.Length;i++)
+                    legs[i]=System.Array.ConvertAll(gear.Parts(i),p=>p.GetComponent<Renderer>());
+            }
+            var tip=steps.RampTip;
+            Shader.SetGlobalVector("_FloraRamp",new Vector4(tip.x,tip.y,tip.z,1));
+            if(steps.Kestrel) Stairs(steps);
+            else Ramp(steps);
             // Feet compress independently. Do not clear an empty footprint
             // when a strut has sheared off or retracted.
             for(int i=0;i<legs.Length;i++)

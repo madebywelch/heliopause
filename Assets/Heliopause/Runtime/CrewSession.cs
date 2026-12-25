@@ -60,6 +60,19 @@ namespace Heliopause
         public CrewPilot[] Pilots { get; private set; }=Array.Empty<CrewPilot>();
         public CrewPilot Me { get; private set; }
         public bool Visiting => Active && Me.Aboard!=LocalPeer;
+        internal bool SeatBusy(Vector3 seat)
+        {
+            if(!Active || !game.Model) return false;
+            foreach(var p in Pilots)
+            {
+                if(p.Peer==Me.Peer || p.Aboard!=Me.Aboard || !p.Frame.Seated ||
+                    !KestrelLounge.Same(seat,p.Frame.Feet)) continue;
+                // If both pilots sat between snapshots, the lower peer ID
+                // keeps the chair. Every client resolves the same tie.
+                if(game.Seat!=Expedition.Station.Window || p.Peer<Me.Peer) return true;
+            }
+            return false;
+        }
 
         internal CrewSession(Expedition game)
         {
@@ -255,7 +268,8 @@ namespace Heliopause
             body.Facing=f.Facing;
             body.Pitch=f.Pitch;
             body.Walking=f.Walking;
-            body.Seated=false;
+            body.Seated=Kestrel.Active && f.Seated && !f.Outside &&
+                (KestrelLounge.Same(f.Feet,KestrelHelm.Observer) || KestrelLounge.Contains(f.Feet));
             body.Outside=f.Outside;
             body.Crouched=f.Crouched;
         }

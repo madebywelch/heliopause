@@ -8,7 +8,7 @@ namespace Heliopause
     // changes shape. The shoulder, pressure sleeve and wrist lock are the suit's.
     sealed class ToolGrip
     {
-        static readonly Vector3 Cuff = new(.034f,-.009f,-.100f);
+        internal static readonly Vector3 Cuff = new(.034f,-.009f,-.100f);
         readonly Transform mount, eye, body, shoulder, elbow, wrist, sleeveAxis, forearm;
         readonly MeshRenderer open, closed;
         readonly Mesh mesh;
@@ -31,15 +31,22 @@ namespace Heliopause
             sleeveAxis.SetParent(elbow,false);
             sleeveAxis.localRotation = Quaternion.LookRotation(wrist.localPosition);
             forearm.SetParent(sleeveAxis,true);
-            var hand = new GameObject("Right grip");
-            hand.transform.SetParent(mount,false);
-            mesh = new Glove().Build();
-            hand.AddComponent<MeshFilter>().sharedMesh = mesh;
-            closed = hand.AddComponent<MeshRenderer>();
-            var fabrics = open.sharedMaterials;
-            Material Layer(string name) => System.Array.Find(fabrics, m => m && m.name == name);
-            closed.sharedMaterials = new[]{Layer("Rubber"),Layer("SuitShell"),Layer("SuitFlex"),Layer("Black")};
+            mesh = MakeGlove();
+            closed = Attach("Right grip",mount,mesh,open.sharedMaterials);
             closed.enabled = false;
+        }
+
+        internal static Mesh MakeGlove() => new Glove().Build();
+
+        internal static MeshRenderer Attach(string label,Transform parent,Mesh glove,Material[] fabrics)
+        {
+            var hand = new GameObject(label);
+            hand.transform.SetParent(parent,false);
+            hand.AddComponent<MeshFilter>().sharedMesh = glove;
+            var renderer = hand.AddComponent<MeshRenderer>();
+            Material Layer(string name) => System.Array.Find(fabrics, m => m && m.name == name);
+            renderer.sharedMaterials = new[]{Layer("Rubber"),Layer("SuitShell"),Layer("SuitFlex"),Layer("Black")};
+            return renderer;
         }
 
         public void Pose(int tool, float lift, float baseScale)

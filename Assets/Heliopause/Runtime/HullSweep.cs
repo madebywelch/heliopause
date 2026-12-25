@@ -67,8 +67,8 @@ namespace Heliopause
             Section(DriveLayout.Inner-.49f,DriveLayout.Inner+.49f,.65f,1.62f,-8.30f,-6.99f),
             Section(DriveLayout.Outer-.49f,DriveLayout.Outer+.49f,.65f,1.62f,-8.30f,-6.99f)
         );
-        public static System.ReadOnlySpan<Bounds> Fairings => fairings;
-        internal static System.ReadOnlySpan<Bounds> Hull => hull;
+        public static System.ReadOnlySpan<Bounds> Fairings => Kestrel.Active ? KestrelHull.Fairings : fairings;
+        internal static System.ReadOnlySpan<Bounds> Hull => Kestrel.Active ? KestrelHull.Hull : hull;
 
         // A sharp crest can sit wholly between the landing stations. Sweep
         // the underside at its actual depths, leaving the stair opening clear.
@@ -138,7 +138,7 @@ namespace Heliopause
             var down=inverse*Vector3.down;
             var turn=inverse*sampledPose;
             float nearest=float.PositiveInfinity;
-            foreach(var strip in underside)
+            foreach(var strip in Kestrel.Active ? KestrelHull.Underside : underside)
             {
                 int count;
                 while((count=Physics.BoxCastNonAlloc(start+turn*strip.center,strip.extents,down,hits,turn,lift+2+Mathf.Max(0,elevation-sampledPosition.y),
@@ -346,10 +346,10 @@ namespace Heliopause
             var translation=inverse*move;
             float angle=Quaternion.Angle(Quaternion.identity,turn);
             if(angle<.001f && translation.sqrMagnitude<1e-12f) return 0;
-            // The farthest swept corner is 9.2 m from the reference point.
+            // Enclose the outboard drive bells through any change of attitude.
             // A clear path needs just one overlap, even during a rapid tumble.
             var pathHalf=new Vector3(Mathf.Abs(translation.x),Mathf.Abs(translation.y),Mathf.Abs(translation.z))*.5f;
-            if(!NearMesh(translation*.5f,pathHalf+Vector3.one*9.5f,Quaternion.identity)) return 0;
+            if(!NearMesh(translation*.5f,pathHalf+Vector3.one*(Kestrel.Active?14.75f:9.5f),Quaternion.identity)) return 0;
             int steps=Mathf.Max(1,Mathf.CeilToInt(angle/1.25f));
             float halfStep=angle*Mathf.Deg2Rad/(2*steps);
             float swing=2*Mathf.Sin(halfStep*.5f), sag=1-Mathf.Cos(halfStep);
@@ -517,20 +517,29 @@ namespace Heliopause
             bool sliding=false;
             while(true)
             {
-                foreach(var b in hull) Check(b.center,b.size,0);
-                Check(observation.center,observation.size,0,true);
-                Check(new(0,1.34f,4.66f),new(3.16f,.76f,.61f),0);
-                Check(new(0,1.16f,5.065f),new(3.08f,.52f,.38f),0);
-                Check(new(0,1.625f,4.975f),new(1.28f,.46f,2.085f),0,true,rake);
-                foreach(var cheek in cheeks)
-                    Check(cheek.center,cheek.size,0,true,cheek.orientation);
-                foreach(var b in fairings) Check(b.center,b.size,0);
+                foreach(var b in Hull) Check(b.center,b.size,0);
+                if(Kestrel.Active)
+                {
+                    foreach(var pane in KestrelHull.Glass)
+                        Check(pane.center,pane.size,0,true,pane.rotation);
+                }
+                else
+                {
+                    Check(observation.center,observation.size,0,true);
+                    Check(new(0,1.34f,4.66f),new(3.16f,.76f,.61f),0);
+                    Check(new(0,1.16f,5.065f),new(3.08f,.52f,.38f),0);
+                    Check(new(0,1.625f,4.975f),new(1.28f,.46f,2.085f),0,true,rake);
+                    foreach(var cheek in cheeks)
+                        Check(cheek.center,cheek.size,0,true,cheek.orientation);
+                }
+                foreach(var b in Fairings) Check(b.center,b.size,0);
                 // GearDown is the command, not the current suspension pose.
                 for(int i=0;i<4;i++)
                 {
                     if(!game.damage.LegIntact(i)) continue;
                     foreach(var member in suspension[i])
                     {
+                        if(!member.enabled || !member.gameObject.activeInHierarchy) continue;
                         var b=member.bounds;
                         if(b.min.y<-.63f) Check(b.center,b.size,i+2);
                     }

@@ -7,7 +7,10 @@ namespace Heliopause
     sealed class HatchRain
     {
         const int Capacity = 256;
-        const float InnerLip = 1.59f, ForwardJamb = -2.78f;
+        readonly bool kestrel;
+        float InnerLip => kestrel ? 2.57f : 1.59f;
+        float HalfOpening => game.steps.HatchBounds.extents.z*game.HatchAperture;
+        float ForwardJamb => kestrel ? KestrelWalk.Entrance+HalfOpening : -2.78f;
         readonly Expedition game;
         readonly CharacterController body;
         readonly BoxCollider liner;
@@ -38,6 +41,7 @@ namespace Heliopause
         public HatchRain(Expedition game, BoxCollider liner, Material water)
         {
             this.game = game;
+            kestrel=game.Model;
             this.liner = liner;
             body = game.GetComponent<CharacterController>();
             closedZ = game.hatch.position.z;
@@ -58,11 +62,11 @@ namespace Heliopause
 
         // The leaf moves aft, exposing the forward jamb first. The leading
         // steel strike sits 20 mm proud of the inner seal in the shut pose.
-        float Edge => Mathf.Max(-3.86f,-2.74f + game.hatch.position.z - closedZ);
+        float Edge => kestrel ? KestrelWalk.Entrance-HalfOpening : Mathf.Max(-3.86f,-2.74f + game.hatch.position.z - closedZ);
 
         public bool Aperture(Vector3 p)
         {
-            return p.x > 1.73f && p.z > Edge && p.z < ForwardJamb && p.y > .025f && p.y < 2.03f;
+            return p.x > pressurePlane-.035f && p.z > Edge && p.z < ForwardJamb && p.y > .025f && p.y < 2.03f;
         }
 
         // Continue the actual drops that reach the otherwise watertight
@@ -115,8 +119,8 @@ namespace Heliopause
             rainCarry += dt*amount*width*Mathf.Max(0,-velocity.x)*17;
             for(;rainCarry>=1;rainCarry--)
             {
-                var p = new Vector3(2.065f,.044f+1.96f*Sample(),ForwardJamb-width*Sample());
-                var upwind = -velocity.normalized*1.25f;
+                var p = new Vector3(kestrel?2.78f:2.065f,.044f+1.96f*Sample(),ForwardJamb-width*Sample());
+                var upwind = -velocity.normalized*(kestrel ? 2.25f : 1.25f);
                 if(!Hit(p+upwind,-upwind,out _)) Emit(p,velocity,Kind.Rain);
             }
             // Water collected by the exposed upper seal drains off its
@@ -124,7 +128,7 @@ namespace Heliopause
             dripCarry += dt*amount*width*7;
             for(;dripCarry>=1;dripCarry--)
             {
-                var p = new Vector3(1.61f,2.01f,ForwardJamb-width*Sample());
+                var p = new Vector3(kestrel?2.59f:1.61f,2.01f,ForwardJamb-width*Sample());
                 if(!Hit(p,Vector3.up*.15f,out var lip) || lip.collider==body) continue;
                 var v = new Vector3(-.27f+.022f*Mathf.Min(0,velocity.x),-.24f,.014f*velocity.z);
                 Emit(lip.point+Vector3.down*.007f,v,Kind.Drip);

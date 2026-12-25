@@ -20,8 +20,13 @@ namespace Heliopause
             public readonly float forward, foreLift, aftLift, roll;
             readonly float sideFore,sideAft,reverse,chineDown,dorsal,noseUp;
 
-            public Loads(Vector3 translation,float yaw,float pitch,float torque,float rollCommand)
+            readonly bool kestrel;
+            readonly float attitude;
+
+            public Loads(Vector3 translation,float yaw,float pitch,float torque,float rollCommand,bool kestrel=false)
             {
+                this.kestrel=kestrel;
+                attitude=pitch;
                 forward=Mathf.Clamp01(translation.z);
                 reverse=Mathf.Clamp01(-translation.z);
                 // Rate error supplies the initial and braking impulses. The
@@ -41,18 +46,32 @@ namespace Heliopause
                 noseUp=Mathf.Min(noseUp,(1-support)/trimRatio);
                 dorsal=noseUp*trimRatio+support;
                 foreLift=Mathf.Clamp01(translation.y);
-                aftLift=foreLift*(ForeArm/AftArm)+noseDown*share*(Chine*Chine/(Lift*Lift));
+                aftLift=kestrel ? foreLift*(5.2f/7.1f) :
+                    foreLift*(ForeArm/AftArm)+noseDown*share*(Chine*Chine/(Lift*Lift));
+                if(kestrel) chineDown=down;
 
                 // Preserve the fore/aft ratio even as one bank reaches full
                 // pressure. Opposing lateral banks yaw about the same origin.
                 float bow=translation.x+yaw;
-                float stern=translation.x*(SideFore/SideAft)-yaw;
+                float stern=translation.x*(kestrel ? 8.76f/9.1f : SideFore/SideAft)-yaw;
                 float limit=Mathf.Max(1,Mathf.Max(Mathf.Abs(bow),Mathf.Abs(stern)));
                 sideFore=bow/limit;
                 sideAft=stern/limit;
             }
 
-            public float Demand(Circuit circuit,float side) => Mathf.Clamp01(circuit switch
+            // Positive pitch drives the bow down and tail up. The wing
+            // couples share their lateral arm and fire opposite for roll.
+            public float Demand(Circuit circuit,float side) => Mathf.Clamp01(kestrel ? circuit switch
+            {
+                Circuit.LateralFore => -side*sideFore,
+                Circuit.LateralAft => -side*sideAft,
+                Circuit.RollUp => side*roll-attitude-chineDown,
+                Circuit.RollDown => -side*roll+attitude+chineDown,
+                Circuit.Trim => side*roll+attitude-chineDown,
+                Circuit.Dorsal => -side*roll-attitude+chineDown,
+                Circuit.Reverse or Circuit.Brake => reverse,
+                _ => 0
+            } : circuit switch
             {
                 Circuit.LateralFore => -side*sideFore,
                 Circuit.LateralAft => -side*sideAft,

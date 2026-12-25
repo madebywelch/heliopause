@@ -121,7 +121,7 @@ namespace Heliopause
                 float h = OceanWorld.Height(x, z);
                 if (h < 2 || !Survey(x, z, h, out var site, out _)) continue;
                 if (Mathf.Abs(site.Deck - sites[0].Deck) > 10) continue;
-                if (!OceanWorld.TryLand(x + 5.25, z - 3.32, out _, out var ramp) || ramp.y < .965f) continue;
+                if (!OceanWorld.TryLand(x+(Kestrel.Active?7.2:5.25), z-(Kestrel.Active?4.1:3.32), out _, out var ramp) || ramp.y < .965f) continue;
                 sites[occupied++] = site;
                 if (occupied == sites.Length) return true;
             }

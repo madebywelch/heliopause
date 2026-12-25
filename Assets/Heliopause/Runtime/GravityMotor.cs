@@ -33,7 +33,10 @@ namespace Heliopause
             for(int i=0;i<6;i++)
             {
                 float x=i<2 ? 0 : (starboard==(i%2==0) ? .29f : -.29f);
-                var start=new Vector3(x,2.26f,i switch {0 or 2 or 3=>1.36f,_=>.85f})+up*.67f;
+                bool forward=i is 0 or 2 or 3;
+                var ceiling=Kestrel.Active ? new Vector3(x,2.34f,forward ? KestrelWalk.HelmExit.z : 7.48f)
+                                            : new Vector3(x,2.26f,forward ? 1.36f : .85f);
+                var start=ceiling+up*.67f;
                 if(!Physics.SphereCast(start,Radius,-up,out var hit,.72f,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
                     hit.collider.name!="Cabin overhead" || Vector3.Dot(hit.normal,up)<Walkable) continue;

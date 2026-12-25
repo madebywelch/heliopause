@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0006";
+        public const string BuildNumber="0007";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -149,9 +149,10 @@ namespace Heliopause
             ("R","Level pitch and bank"),
             ("V    /    T","Exterior view    /    30× in stable orbit"),
             ("J","Align and warp, cancel or reverse"),
+            ("M    /    Hold O","Star map and courier jobs    /    Hull scan"),
             ("P","Show or hide frame rate"),
             ("Tab","Inventory on foot    /    Life pulse at helm"),
-            ("1 to 6","Use or stow a hotbar item"),
+            ("1 to 8","Use or stow a hotbar item"),
             ("Option + double click","Focus Navigation    /    Esc to return"),
             ("F2","Manage crew in multiplayer"),
             ("Esc","Resume")
@@ -160,10 +161,8 @@ namespace Heliopause
         string FlightHint()
         {
             if(game.AtTitle) return "Use Space to rise and C to descend. Throttle sets engine power. Press H to brake and hover.";
-            if(game.steps.Overturned) return game.Outside?"Face the open hatch and press Space to climb back inside.":
+            if(game.steps.Overturned) return game.Outside?Kestrel.Active?"Face the outer ledge and press Space to climb. Open the hatch from the ledge.":"Face the open hatch and press Space to climb back inside.":
                 "Overturned. Use the hatch to escape or take the helm to recover the ship.";
-            if(game.Outside && game.Exposure.Acid>.02f)
-                return "Corrosive rain is straining the suit. Seek cover or return through the hatch.";
             if(game.Outside) return game.Air<25 ? "Suit oxygen is low. Return to the hatch now." :
                 "Aim at the hatch and press E to board. Hold Shift to run or Ctrl to crouch.";
             if(game.Route.Active && HullDamage.SolarHeat(game.Sun.Flux)>0)
@@ -250,7 +249,7 @@ namespace Heliopause
             var s=game.Settings;
             for(int i=0;i<Bindings.Length;i++)
             {
-                float y=159+i*20.2f;
+                float y=159+i*19.2f;
                 var b=Bindings[i];
                 if(s.ctrlDescends && b.keys=="I    /    Shift    Ctrl") b=("I    /    Shift    Z",b.action);
                 if(s.ctrlDescends && b.keys=="Space    /    C") b=("Space    /    Ctrl or C",b.action);
@@ -337,6 +336,7 @@ namespace Heliopause
 
         void OnGUI()
         {
+            if(game.Map.Open) { game.Map.Draw(game); return; }
             bool crew=game.Crew?.MenuOpen==true;
             if (Event.current.type!=EventType.Repaint && !game.Paused && !crew) return;
             face ??= new GUIStyle(GUI.skin.label);
@@ -380,6 +380,7 @@ namespace Heliopause
                 return;
             }
             if (game.Paused) { PauseMenu(w,h); return; }
+            if(game.damage.Surveying) { DrawDamageSurvey(w,h); return; }
             confirmQuit=false;
             if (game.Recovery>0) Fill(0,0,w,h,new Color(0,0,0,game.Recovery));
             bool helm=game.Seat==Expedition.Station.Helm;

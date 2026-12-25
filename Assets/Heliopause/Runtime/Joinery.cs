@@ -21,17 +21,18 @@ namespace Heliopause
         {
             public BoxCollider shape;
             public Bounds closed;
-            public Vector3 origin, slide, axis;
+            public Vector3 origin, slide, axis, hinge;
             public Quaternion orientation;
             public float angle, progress;
             public bool open, bathroom;
             public string title;
+            public Part[] interlock;
 
             public void Pose(float progress, out Vector3 position, out Quaternion rotation)
             {
                 float t = Mathf.SmoothStep(0,1,progress);
                 rotation = angle==0 ? Quaternion.identity : Quaternion.AngleAxis(angle*t,axis);
-                position = origin + slide*t;
+                position = origin + slide*t + (hinge-rotation*hinge);
             }
         }
 
@@ -59,7 +60,7 @@ namespace Heliopause
 
         void Awake()
         {
-            if (!game || leaves==null || leaves.Length==0 || Array.Exists(leaves,leaf=>!leaf))
+            if (!game || (!Kestrel.Active && (leaves==null || leaves.Length==0 || Array.Exists(leaves,leaf=>!leaf))))
             {
                 Debug.LogError("Cabin joinery is unbound. Rebuild the scene with Shipyard.",this);
                 enabled=false;
@@ -70,9 +71,48 @@ namespace Heliopause
             lowerY=motor.center.y-(motor.height*.5f-motor.radius);
             // Expand each sample to cover the capsule midway to the next one.
             radiusSquared=motor.radius*motor.radius+sampleStep*sampleStep*.25f;
+            if (Kestrel.Active) return;
             Physics.SyncTransforms();
             parts = Array.ConvertAll(leaves,Bind);
             panels = Array.FindAll(parts,part=>part.bathroom);
+        }
+
+        internal void BindInterior(KestrelInterior cabin)
+        {
+            var moving=new List<Part>();
+            void Attach(string name,string title,Vector3 slide,float angle=0,Vector3 hinge=default,bool bathroom=false)
+            {
+                var shape=cabin.Shape(name);
+                moving.Add(new Part {shape=shape,closed=cabin.Envelope(name),orientation=Quaternion.identity,
+                    slide=slide,title=title,axis=Vector3.up,angle=angle,hinge=hinge,bathroom=bathroom});
+            }
+            for(int i=0;i<2;i++)
+            {
+                Attach("Privacy"+i,"wet room",Vector3.forward*(i==0?.565f:-.565f),bathroom:true);
+                Attach("Vanity"+i,"vanity drawer",Vector3.right*.305f);
+                Attach("Cold"+i,"pantry",default,83,new(-1.295f-.589f*i,0,-.309f));
+            }
+            for(int i=0;i<3;i++)
+            {
+                Attach("Boot"+i,"boot drawer",Vector3.left*.432f);
+                Attach("Side"+i,"sideboard drawer",Vector3.forward*.381f);
+                Attach("Locker"+i,"equipment locker",default,74,new(2.818f,0,-1.4835f-.455f*i));
+                Attach("Upper"+i,"sideboard locker",default,82,new(3.4045f-.701f*i,0,-.655f));
+                Attach("Tall"+i,"galley locker",default,-82,new(-2.807f,0,1.8555f-.697f*i));
+            }
+            for(int i=0;i<8;i++)
+                if(i>=3 && i<=6)
+                {
+                    for(int j=0;j<3;j++) Attach("Pan"+i+j,"galley drawer",Vector3.right*.332f);
+                }
+                else Attach("Galley"+i,"galley cupboard",default,-85,new(-2.541f,0,5.3825f-.687f*i));
+            // Three leaves turn across the same corner at different heights.
+            // Keep both sweeps clear until the competing door is fully latched.
+            var pantry=moving.Find(p=>p.shape.name=="Cold1");
+            pantry.interlock=moving.FindAll(p=>p.shape.name is "Galley7" or "Tall2").ToArray();
+            foreach(var other in pantry.interlock) other.interlock=new[]{pantry};
+            parts=moving.ToArray();
+            panels=Array.FindAll(parts,part=>part.bathroom);
         }
 
         static Part Bind(BoxCollider shape)
@@ -128,13 +168,16 @@ namespace Heliopause
                 if (!part.shape.bounds.IntersectRay(ray,out float d) || d>best ||
                     !part.shape.Raycast(ray,out var hit,best)) continue;
                 // The panels slide behind the fixed partition.
-                if (part.bathroom && origin.x>-.62f && hit.point.z> -2.906f) continue;
+                if (!Kestrel.Active && part.bathroom && origin.x>-.62f && hit.point.z> -2.906f) continue;
                 best=hit.distance;
                 choice=part;
             }
             if (choice==null) return null;
             if (Physics.Raycast(ray,out var blocker,best,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
-                blocker.collider!=choice.shape && blocker.distance<best-.108f) return null;
+                blocker.collider!=choice.shape && blocker.distance<best-(Kestrel.Active?.012f:.108f)) return null;
+            if (!choice.open && choice.interlock!=null)
+                foreach (var other in choice.interlock)
+                    if (other.open || other.progress>0) return "Close "+other.title+" first";
             if (activate)
             {
                 SetOpen(choice,!choice.open);
@@ -157,10 +200,10 @@ namespace Heliopause
 
         void Update()
         {
-            if (game.Paused || game.Lost) return;
+            if (parts==null || game.Paused || game.Lost) return;
             foreach (var part in parts)
             {
-                // The three sliding leaves advance or reverse as one door.
+                // The sliding leaves advance or reverse as one door.
                 if (part.bathroom && part!=panels[0]) continue;
                 float desired=part.open ? 1 : 0;
                 if (part.progress==desired) continue;
@@ -200,8 +243,15 @@ namespace Heliopause
         {
             // CharacterController skin can already touch the door. Allow it to
             // slide past or move away, otherwise it could reverse indefinitely.
-            float clearance=ClearanceSquared(part,next);
-            return clearance<radiusSquared && clearance<ClearanceSquared(part,part.progress)-.000001f;
+            int steps=Mathf.Max(1,Mathf.CeilToInt(Mathf.Abs(next-part.progress)*12));
+            float previous=ClearanceSquared(part,part.progress);
+            for(int i=1;i<=steps;i++)
+            {
+                float clearance=ClearanceSquared(part,Mathf.Lerp(part.progress,next,(float)i/steps));
+                if(clearance<radiusSquared && clearance<previous-.000001f) return true;
+                previous=clearance;
+            }
+            return false;
         }
 
         float ClearanceSquared(Part part,float progress)

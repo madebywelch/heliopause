@@ -51,10 +51,10 @@ namespace Heliopause
                 m.SetFloat("_Metallic",metal);
                 m.SetFloat("_Smoothness",smooth);
             }
-            Finish(Rubber,"Overmould",0x23292d,.04f,.27f);
-            Finish(Alloy,"Anodised frame",0x53646c,.55f,.44f);
-            Finish(Pale,"Ceramic shell",0xcecbba,.08f,.38f);
-            Finish(AmberSeal,"Safety orange",0xdf652d,.09f,.38f);
+            Finish(Rubber,"Overmould",0x262729,.04f,.28f);
+            Finish(Alloy,"Anodised frame",0x535757,.66f,.48f);
+            Finish(Pale,"Ceramic shell",0xe2dac4,.1f,.46f);
+            Finish(AmberSeal,"Safety orange",0xeb8725,.16f,.41f);
             Finish(Steel,"Ferrule",0xbac2c3,.78f,.64f);
             Finish(Glass,"Display backing",0x062127,.08f,.22f);
             Finish(Blue,"Oxygen blue",0x2985a3,.22f,.48f);
@@ -90,38 +90,43 @@ namespace Heliopause
             if(mount) Object.Destroy(mount.gameObject);
         }
 
-        // A small orthographic projection of the actual housing. Bake once
-        // per tool without a second camera, scene lighting or render layers.
+        // Inventory illustrations use the same castings as the held tools.
+        // Bake the studio lighting once, independent of in-game weather.
         public Texture2D Portrait(Tool tool)
         {
             int id=(int)tool;
             if(tool==Tool.None || portraits[id]) return portraits[id];
-            const int width=384,height=208;
+            const int width=768,height=576;
             var pixels=new Color32[width*height];
             var depth=new float[pixels.Length];
             System.Array.Fill(depth,float.PositiveInfinity);
             var rotation=tool switch {
-                Tool.Monocular=>Quaternion.Euler(-18,64,12),
-                Tool.Cartridge=>Quaternion.Euler(-12,-24,-67),
-                _=>Quaternion.Euler(-14,26,-23)
+                Tool.Monocular=>Quaternion.Euler(-16,125,13),
+                Tool.Cartridge=>Quaternion.Euler(-12,28,-53),
+                _=>Quaternion.Euler(-19,30,-23)
             };
             var mesh=meshes[id];
             var v=mesh.vertices;
             var n=mesh.normals;
-            var light=new Vector3(-.32f,.72f,-.62f).normalized;
-            var shine=(light-Vector3.forward).normalized;
             var bounds=new Bounds(rotation*v[0],Vector3.zero);
             for(int i=0;i<v.Length;i++) bounds.Encapsulate(v[i]=rotation*v[i]);
-            float size=Min((width-6)/bounds.size.x,(height-6)/bounds.size.y);
+            float size=Min((width-20)/bounds.size.x,(height-20)/bounds.size.y);
+            var center=new Vector3(width/2,height/2,0)-bounds.center*size;
+            var objective=center+rotation*new Vector3(0,.115f,.1045f)*size;
+            var inverse=Quaternion.Inverse(rotation);
             for(int i=0;i<v.Length;i++)
             {
-                v[i]=(v[i]-bounds.center)*size+new Vector3(width/2,height/2,0);
+                v[i]=v[i]*size+center;
                 n[i]=rotation*n[i];
             }
             var materials=items[id].GetComponent<MeshRenderer>().sharedMaterials;
             for(int slot=0;slot<materials.Length;slot++)
             {
-                var color=materials[slot].GetColor("_BaseColor");
+                var surface=materials[slot];
+                var color=surface.GetColor("_BaseColor").linear;
+                float metal=surface.GetFloat("_Metallic");
+                bool glass=surface==finishes[Glass] || surface==finishes[Lens];
+                bool lens=surface==finishes[Lens] && tool==Tool.Monocular;
                 int[] indices=mesh.GetTriangles(slot);
                 for(int k=0;k<indices.Length;k+=3)
                 {
@@ -142,19 +147,64 @@ namespace Heliopause
                         float d=a.z+p*u.z+q*t.z;
                         if(d>=depth[pixel]) continue;
                         depth[pixel]=d;
-                        var normal=n[i]*(1-p-q)+n[j]*p+n[l]*q;
-                        float sheen=.41f*Pow(Clamp01(Vector3.Dot(normal,shine)),22);
-                        var lit=color*(.6f+.64f*Clamp01(Vector3.Dot(normal,light)))+Color.white*sheen;
+                        var normal=(n[i]*(1-p-q)+n[j]*p+n[l]*q).normalized;
+                        float key=Clamp01(.35f-.42f*normal.x+.69f*normal.y-.28f*normal.z);
+                        float rim=1+normal.z;
+                        float strip=Clamp01(1-Abs(.55f*normal.x+.83f*normal.y-.38f)*7);
+                        float edge=Clamp01(1-Abs(.78f*normal.x-.63f*normal.y-.66f)*10);
+                        float polish=.045f+.51f*metal;
+                        var lit=color*(.13f+key*key+.27f*rim);
+                        lit+=new Color(.87f,.93f,1)*(strip*strip*polish+rim*rim*.075f);
+                        lit+=new Color(1,.65f,.28f)*edge*edge*polish;
+                        if(glass)
+                        {
+                            if(lens)
+                            {
+                                var point=(new Vector3(x,y,d)-objective)/size;
+                                float glint=Clamp01(1-Abs(point.y-.29f*point.x-.011f)*82);
+                                var uv=inverse*point;
+                                float radius=Clamp01((uv.x*uv.x+uv.y*uv.y)/(.032f*.032f));
+                                lit=new Color(.006f,.016f,.048f)+new Color(.025f,.19f,.24f)*radius;
+                                lit+=new Color(.33f,.6f,.72f)*glint*glint;
+                                lit*=1-.8f*Clamp01((radius-.76f)*7);
+                            }
+                            else
+                            {
+                                float band=Clamp01((y-.34f*x)/height);
+                                lit+=new Color(.068f,.115f,.14f)*(band*band+(band>.36f?.18f:0));
+                            }
+                        }
                         lit.a=1;
                         pixels[pixel]=lit;
                     }
                 }
+            }
+            // Contact shading at the lips of sleeves and recesses. Test
+            // opposite neighbours together to leave sloping faces clear.
+            for(int i=0;i<pixels.Length;i++)
+            {
+                float z=depth[i];
+                if(float.IsPositiveInfinity(z)) continue;
+                float valley=Occluded(depth,i,z,3)+Occluded(depth,i,z,9);
+                var tint=pixels[i];
+                float factor=1-.105f*valley;
+                tint.r=(byte)(tint.r*factor);
+                tint.g=(byte)(tint.g*factor);
+                tint.b=(byte)(tint.b*factor);
+                pixels[i]=tint;
             }
             var image=new Texture2D(width,height,TextureFormat.RGBA32,true)
                 {name=mesh.name,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
             image.SetPixels32(pixels);
             image.Apply(true,true);
             return portraits[id]=image;
+
+            static float Occluded(float[] z,int i,float at,int r)
+            {
+                int dy=r*width;
+                return Clamp01((at-.5f*(z[i-r]+z[i+r]))/r)+
+                    Clamp01((at-.5f*(z[i-dy]+z[i+dy]))/r);
+            }
         }
 
         public void Tick(float dt)
@@ -352,16 +402,28 @@ namespace Heliopause
 
             void Receiver()
             {
-                Body(Alloy,new(0,124,5),211,125,65,22,10);
-                Body(Rubber,new(0,124,-6),213,126,4,22,1.2f);
-                Body(Pale,new(0,124,-17),211,124,19,21,6);
+                // The front shell seats on the gasket. The rear enclosure
+                // stops at the seal, leaving the ceramic shoulder exposed.
+                Body(Alloy,new(0,62,3),73,49,13,18,4,Vertical);
+                Body(Alloy,new(0,124,16),211,125,43,22,10);
+                Body(Rubber,new(0,124,-6),213,126,6,22,1.2f);
+                Body(Pale,new(0,124,-17),211,124,20,21,6);
                 Body(Rubber,new(0,124,-26),192,109,10,14,4);
                 Body(Alloy,new(0,124,-31),184,101,4,10,1.8f);
                 Body(Glass,new(0,124,-33),177,94,1.6f,7,.65f);
-                Body(Alloy,new(0,185,13),86,10,33,4,2);
-                Body(Rubber,new(0,190,13),79,4,28,1.8f,1);
+                Body(Alloy,new(0,186,11),86,14,34,6,3);
+                Body(Rubber,new(0,193,11),78,27,4,9,1.2f,Vertical);
+                Body(Lens,new(0,195,11),70,21,1.8f,8,.7f,Vertical);
+                Body(Alloy,new(0,124,38),130,90,6,18,2);
+                Body(Rubber,new(0,124,41),114,73,5,16,2);
+                Body(Glass,new(0,124,44),108,68,2.8f,14,1);
                 for(int s=-1;s<=1;s+=2)
                 {
+                    // Raised protective rails keep the sensor window off
+                    // the ground when the unit is laid on its face.
+                    Body(Rubber,new(s*67,184,12),43,30,9,9,3,Vertical);
+                    for(int i=-2;i<=2;i++)
+                        Body(Alloy,new(s*67+i*7,188,12),3.6f,21,3,1.5f,1,Vertical);
                     Body(Rubber,new(s*103,124,6),14,82,64,6,5);
                     Body(AmberSeal,new(s*103,124,-25),11,68,6,5,2);
                     for(int j=-4;j<=4;j++)
@@ -382,9 +444,36 @@ namespace Heliopause
                 void Tube(int mat,float z,float d,float length,float bevel) =>
                     Body(mat,new(0,115,z),d,d,length,d*.5f,bevel);
                 Tube(Pale,16,84,132,9);
+                // Saddle clamps and the two through bolts carry the load
+                // into the handle without cutting into the optical tube.
+                for(int s=-1;s<=1;s+=2)
+                {
+                    float z=5+s*27;
+                    Tube(Alloy,z,86,8,1.6f);
+                    Tube(Steel,z,86.4f,1.2f,.42f);
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        var across=Quaternion.Euler(0,side*90,0);
+                        var seat=new Vector3(side*22,70,z);
+                        Body(Rubber,seat,11,11,2,5.5f,.8f,across);
+                        Body(Steel,seat+Vector3.right*side,7,7,2.5f,3.5f,.8f,across);
+                        Body(Rubber,seat+Vector3.right*side*2,3.2f,3.2f,1,1.6f,.4f,across);
+                    }
+                }
                 Tube(Alloy,79,92,28,3);
-                Tube(AmberSeal,65,91,5,1);
+                Tube(AmberSeal,64,91,5,1);
+                Tube(Rubber,77,93,12,1);
+                for(int i=0;i<36;i++)
+                {
+                    var q=Quaternion.Euler(0,0,360*i/36);
+                    Body(Alloy,new Vector3(0,115,77)+q*Vector3.up*46.5f,4.4f,2.8f,11,1.25f,1,q);
+                }
+                Tube(Steel,86,93,2.5f,.9f);
                 Tube(Rubber,93,96,14,3);
+                Tube(Alloy,99,85,5,2);
+                Tube(Steel,101,78,2,.7f);
+                Tube(Glass,102,74,2.8f,1.2f);
+                Tube(Lens,103,64,3,1.4f);
                 Tube(Alloy,-48,81,16,3);
                 Tube(Rubber,-65,72,24,4);
                 for(int i=0;i<48;i++)
@@ -409,11 +498,29 @@ namespace Heliopause
                 Ring(Blue,90,84,13,2);
                 Ring(Alloy,99,84,5,1.6f);
                 Ring(Blue,181,83,9,1);
+                // The split neck guard and ferrule expose the recessed
+                // oxygen fitting while protecting its face from impact.
+                Ring(Alloy,190,81,6,2);
+                Ring(Steel,194,78,3,1);
                 Ring(Steel,209,51,15,4);
                 Ring(Alloy,221,43,14,3);
                 Ring(AmberSeal,230,50,9,2);
                 Ring(Steel,238,28,11,2);
                 Ring(Rubber,244,25,4,1);
+                Ring(Steel,246,21,2,.9f);
+                Ring(Glass,247,14,1,.4f);
+                for(int s=-1;s<=1;s+=2)
+                {
+                    Body(Alloy,new(32*s,211,0),11,31,43,5,4,Vertical);
+                    Body(Steel,new(32*s,230,0),12,32,6,5,2,Vertical);
+                    Body(Alloy,new(39*s,139,0),9,13,86,4,3,Vertical);
+                    Body(Blue,new(43*s,139,0),2.5f,9,71,1,.8f,Vertical);
+                }
+                for(int i=0;i<18;i++)
+                {
+                    var q=Quaternion.Euler(0,360*i/18,0);
+                    Body(Alloy,new Vector3(0,220,0)+q*Vector3.forward*21.5f,3,8,2,1.4f,.8f,q);
+                }
                 Body(Alloy,new(0,139,-37),43,54,13,9,4);
                 Body(Glass,new(0,138,-43),37,43,4,6,1.7f);
             }

@@ -15,6 +15,7 @@ namespace Heliopause
         internal CrewFrame CaptureShip()
         {
             var feet=transform.position;
+            bool seated=Seat==Station.Helm || Model && Seat==Station.Window;
             double now=Time.timeAsDouble;
             if(now!=lastWalkTime)
             {
@@ -39,8 +40,8 @@ namespace Heliopause
                 Output=Output, Spool=EngineSpool, Translation=Translation,
                 Drive=weather.exhaust.ChamberDrive, Integrity=damage.Integrity,
                 Pressure=damage.Pressure, Oxygen=CabinOxygen, Power=PowerPercent, Draw=PowerDraw,
-                Feet=feet, Facing=Seat==Station.Helm?Quaternion.identity:transform.rotation,
-                Walking=walkingVelocity, Pitch=pitch, Seated=Seat==Station.Helm,
+                Feet=feet, Facing=seated?PilotSeat.Facing(feet):transform.rotation,
+                Walking=walkingVelocity, Pitch=pitch, Seated=seated,
                 Crouched=Feet.Crouched, Outside=Outside, Lost=Lost
             };
             CrewMotion.Normalize(ref frame);
@@ -101,7 +102,7 @@ namespace Heliopause
             // A hatch can close at the captain's end while another peer is
             // crossing it. Never leave the guest trapped in a solid seal or
             // standing on scenery when its reference frame lifts away.
-            if(first || boarding || Seat!=Station.Walking || !frame.Landed && Outside ||
+            if(first || boarding || (Seat!=Station.Walking && !(Model && Seat==Station.Window)) || !frame.Landed && Outside ||
                 wasOpen && seal.enabled && InThreshold)
                 EnterAisle(frame.Feet,true);
         }
@@ -158,8 +159,7 @@ namespace Heliopause
             // The wire carries the visible aperture. Invert the easing once
             // so the sliding mesh and seal use the ordinary hatch stroke.
             slide=frame.Door is 0 or 1 ? frame.Door : .5f-Mathf.Sin(Mathf.Asin(1-2*frame.Door)/3);
-            hatch.position=closed+HatchTravel(slide);
-            seal.enabled=frame.Door<Mathf.SmoothStep(0,1,.98f);
+            MoveHatch();
             steps.Follow(frame);
             damage.Follow(frame);
             cabinOxygen=frame.Oxygen;
@@ -175,6 +175,7 @@ namespace Heliopause
 
         internal static Vector3 Aisle(Vector3 captain)
         {
+            if(Kestrel.Active) return Mathf.Abs(captain.z-Kestrel.Spawn.z)<.9f ? new(0,.04f,6) : Kestrel.Spawn;
             var feet=new Vector3(0,.035f,-2.72f);
             if(Mathf.Abs(captain.z-feet.z)<.9f) feet.z=-.86f;
             return feet;
@@ -187,7 +188,7 @@ namespace Heliopause
             Seat=Station.Walking;
             SetStation(Station.Walking);
             motor.enabled=false;
-            var feet=visiting?Aisle(captain):new Vector3(0,.035f,-1.82f);
+            var feet=visiting?Aisle(captain):Model?Kestrel.Spawn:new Vector3(0,.035f,-1.82f);
             if(visiting) yaw=0;
             if(steps.Overturned && Feet.TryExit(true,out var ceiling)) feet=ceiling;
             transform.position=feet;

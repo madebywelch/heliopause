@@ -66,11 +66,11 @@ Shader "Heliopause/Galley"
                 // Mirror both machined rings and the seven etched touch marks.
                 float2 p=i.local.xy*.60;
                 float r=length(p);
-                float d=min(abs(r-.131),abs(r-.193));
+                float d=_Mode>2.5 ? min(abs(r-.151),abs(r-.171)) : min(abs(r-.131),abs(r-.193));
                 float glow=exp(-d*67);
                 float edgeDistance=1-smoothstep(.0015,.0035+fwidth(r),d);
                 float led=max(abs(p.x-.259),abs(p.y-.023*clamp(round(p.y/.023),-3,3)));
-                float on=max(edgeDistance,1-smoothstep(.005,.008,led));
+                float on=_Mode>2.5 ? edgeDistance : max(edgeDistance,1-smoothstep(.005,.008,led));
                 return half4(half3(1.7,.21,.032)*(.55+on),saturate(on+.43*glow));
             }
             ENDHLSL

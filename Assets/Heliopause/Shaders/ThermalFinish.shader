@@ -15,7 +15,7 @@ Shader "Heliopause/Thermal finish"
 
             TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
             TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
-            float3 _Positive, _Negative;
+            float3 _Positive, _Negative, _PlateOrigin, _PlateScale;
             float4 _Ram;
             float2 _Sweep;
             float4x4 _SkinToShip;
@@ -40,8 +40,8 @@ Shader "Heliopause/Thermal finish"
             half4 Frag(Vertex i) : SV_Target
             {
                 float3 n=normalize(i.normal);
-                float3 p=i.world-float3(0,1,-.38);
-                float3 radius=p/float3(3.35,1.81,7.62);
+                float3 p=i.world-_PlateOrigin;
+                float3 radius=p*_PlateScale;
                 float3 contact=n*.49+radius*.51;
                 // The boundary layer wraps around the shoulders. Preserve a
                 // lighter band of streaking beyond the stagnation face.

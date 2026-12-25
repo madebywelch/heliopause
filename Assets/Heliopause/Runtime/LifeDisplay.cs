@@ -12,7 +12,7 @@ namespace Heliopause
         public bool LifeMap {get;private set;}
         public float LifeRange {get;private set;}=LifeDetector.Range;
         bool fullScope;
-        uint? selected;
+        (uint id,bool marine)? selected;
 
         // A single sweep never changes the continuous scan switch. Keep the
         // prior page underneath LIFE so its return tab still goes there.
@@ -74,7 +74,7 @@ namespace Heliopause
         {
             if(selected.HasValue)
                 for(int i=0;i<sensor.Count;i++)
-                    if(sensor[i].Id==selected.Value) return i;
+                    if((sensor[i].Id,sensor[i].Marine)==selected.Value) return i;
             return 0;
         }
 
@@ -109,7 +109,7 @@ namespace Heliopause
                 hint=focus==NextFocus?"Next life contact":"Select life contact";
                 if(click)
                 {
-                    selected=sensor[index].Id;
+                    selected=(sensor[index].Id,sensor[index].Marine);
                     game.SwitchSound(true);
                 }
             }
@@ -172,7 +172,7 @@ namespace Heliopause
             }
 
             var fix=sensor[index];
-            selected=fix.Id;
+            selected=(fix.Id,fix.Marine);
             for(int i=0;i<sensor.Count;i++)
             {
                 var track=sensor[i];
@@ -197,8 +197,8 @@ namespace Heliopause
                     p.Line(tail-wing,tail+d*5,2.5f,tint);
                     p.Line(tail+wing,tail+d*5,2.5f,tint);
                 }
-                // A diagonal square-ended stroke makes one diamond per fix.
-                p.Line(pos-Vector2.one*2,pos+Vector2.one*2,5.66f,tint);
+                if(track.Marine) p.Circle(pos,3.3f,1.8f,tint);
+                else p.Line(pos-Vector2.one*2,pos+Vector2.one*2,5.66f,tint);
             }
             p.Circle(Plot(fix.Bearing,fix.Range),8,2.5f,White);
             // Activity and position are observations from the same pass.
@@ -217,7 +217,8 @@ namespace Heliopause
             float angle=Mathf.DeltaAngle(0,fix.Bearing);
             Row(0,"REL BRG",$"{angle:R 000;L 000;000}°");
             Row(1,"RANGE",$"{fix.Range:0.0} M");
-            Row(2,"FACING",$"{Bearing(Direction(fix.Heading)):000}° T");
+            if(fix.Marine) Row(2,"DEPTH",$"{fix.Depth:0.0} M");
+            else Row(2,"FACING",$"{Bearing(Direction(fix.Heading)):000}° T");
             Row(3,"SPEED",$"{fix.Speed:0.0} M/S");
             p.Text(0,-135,$"FIX {fix.Age:0.0} S",17,White);
             if(sensor.Count>1) Tab(p,NextTrack,NextFocus,"NEXT >");

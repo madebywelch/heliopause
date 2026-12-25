@@ -8,7 +8,8 @@ namespace Heliopause
     {
         // Low points of the lift nozzles, forebody, keel, drive cradles and
         // chines, in ship coordinates. Keep the centre probe for sharp crests.
-        internal static readonly Vector3[] Stations={
+        internal static Vector3[] Stations => Kestrel.Active ? KestrelHull.Stations : legacyStations;
+        static readonly Vector3[] legacyStations={
             new(0,-.49f,0),
             new(-1.49f,-.63f,3.22f),new(1.49f,-.63f,3.22f),
             new(-1.49f,-.63f,2.88f),new(1.49f,-.63f,2.88f),
@@ -73,7 +74,7 @@ namespace Heliopause
             new(-3.28f,1.51f,-8.31f),new(3.28f,1.51f,-8.31f),
             new(-3.36f,.94f,-8.31f),new(3.36f,.94f,-8.31f)
         };
-        internal readonly float[] grade=new float[Stations.Length];
+        internal readonly float[] grade=new float[System.Math.Max(legacyStations.Length,KestrelHull.Stations.Length)];
         internal readonly float[] pad=new float[4];
         // The highest inter-station contact is a rigid bearing, including
         // when comparing alternative roll and pitch angles at rest.
@@ -83,9 +84,9 @@ namespace Heliopause
 
         // Force units are one strut's spring rate. Loaded height on four feet
         // is the deck datum, so their combined preload balances the weight.
-        const float Spring=LandingGear.UnloadedTravel;
-        const float Weight=4*Spring;
-        const float Stop=LandingGear.LoadedStop+.02f;
+        static float Spring=>LandingGear.UnloadedTravel;
+        static float Weight=>4*Spring;
+        static float Stop=>LandingGear.LoadedStop+.02f;
 
         internal float Height(Vector3 up,int mask,out float energy) =>
             Height(up,mask,grade,pad,CrestFloor(up),out energy);

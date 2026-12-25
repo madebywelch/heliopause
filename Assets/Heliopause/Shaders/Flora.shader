@@ -9,6 +9,7 @@ Shader "Heliopause/Flora"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "MarineSky.hlsl"
+        #include "../Shore/ShipVolume.hlsl"
         float4 _TrunkWind, _BoughWind, _FloraDrift;
         float4 _FloraWind, _FloraUp, _FloraEast, _FloraNorth;
         float4 _JetMouth8[8], _JetDirection8[8];
@@ -55,6 +56,7 @@ Shader "Heliopause/Flora"
 
         float4 _FloraContact, _FloraWalker, _FloraRamp, _FloraHinge;
         float4 _FloraPrints[8], _FloraSupports[8], _FloraRampAxis;
+        float4 _FloraFlights[4];
         float4 _FloraSoleL, _FloraSoleR, _FloraKneeL, _FloraKneeR;
         float4 _FloraSweepL, _FloraSweepR, _FloraToeL, _FloraToeR;
         float4 _FloraAxes[8], _FloraTrail, _FloraSpan;
@@ -77,9 +79,8 @@ Shader "Heliopause/Flora"
             extent = float3(beam,(roof-keel)*.5,7.775);
         }
 
-        float3 DeckFrame(float3 p)
+        float3 DeckFrame(float3 p,float2 axis)
         {
-            float2 axis = _FloraRampAxis.xy;
             return float3(dot(p.xy,axis),dot(p.xy,float2(-axis.y,axis.x)),p.z);
         }
 
@@ -96,21 +97,54 @@ Shader "Heliopause/Flora"
             return max(d.x,max(d.y,d.z));
         }
 
+        // Weather may enter the recessed landing, but leaves must stay out
+        // of the hatch, entry handholds and the crew's walking clearance.
+        float LandingClearance(float3 p)
+        {
+            float portal=BoxClearance(p-float3(3.505,.43,-4.1),float3(.865,1.67,.97));
+            return min(HullDistance(p),portal);
+        }
+
+        bool NearVessel(float3 p)
+        {
+            return _KestrelWeather>.5 ? all(abs(p)<float3(8.6,4.6,14.5)) : dot(p,p)<110;
+        }
+
+        bool NearSupports(float3 p)
+        {
+            return _KestrelWeather>.5 ? p.y<.2 && abs(p.z)>6.8 && abs(p.x)<5.2 : p.y<.1 && abs(p.x)<2.3;
+        }
+
         // Even a triangle whose vertices lie outside can cross the floor.
         // Test the interpolated, fully displaced position in every pass.
         void ClearVessel(float3 p)
         {
-            [branch] if(_FloraContact.x>0 && dot(p,p)<100)
+            [branch] if(_FloraContact.x>0 && NearVessel(p))
             {
-                float3 center,extent;
-                HullSection(p,center,extent);
-                clip(BoxClearance(p-center,extent));
-                if(_FloraRamp.w>0 && abs(p.z-_FloraHinge.z)<.66)
+                if(_KestrelWeather>.5)
                 {
-                    RampSection(center,extent);
-                    clip(BoxClearance(DeckFrame(p-_FloraHinge.xyz)-center,extent));
+                    clip(LandingClearance(p)-.018);
+                    if(abs(p.z-_FloraHinge.z)<1)
+                    {
+                        [unroll] for(int i=0;i<4;i+=2)
+                        {
+                            float4 base=_FloraFlights[i], pose=_FloraFlights[i+1];
+                            clip(BoxClearance(DeckFrame(p-base.xyz,pose.xy),float3(pose.zw,base.w)));
+                        }
+                    }
                 }
-                if(p.y<0 && abs(p.x)<2.2)
+                else
+                {
+                    float3 center,extent;
+                    HullSection(p,center,extent);
+                    clip(BoxClearance(p-center,extent));
+                    if(_FloraRamp.w>0 && abs(p.z-_FloraHinge.z)<.66)
+                    {
+                        RampSection(center,extent);
+                        clip(BoxClearance(DeckFrame(p-_FloraHinge.xyz,_FloraRampAxis.xy)-center,extent));
+                    }
+                }
+                if(NearSupports(p))
                 {
                     [unroll] for(int j=0;j<8;j+=2)
                         if(_FloraSupports[j].w>0)
@@ -169,20 +203,41 @@ Shader "Heliopause/Flora"
         float3 PartFoliage(float3 p, float3 root, float3 up, float soft)
         {
             float crush = 0;
-            if(dot(p,p)<110)
+            [branch] if(NearVessel(p))
             {
-                float3 center,extent;
-                HullSection(p,center,extent);
-                float3 push = ClearBox(p-center,root-center,extent);
-                if(_FloraRamp.w>0 && abs(p.z-_FloraHinge.z)<.85)
+                float3 push;
+                if(_KestrelWeather>.5)
                 {
-                    RampSection(center,extent);
-                    float3 offset = ClearBox(DeckFrame(p+push-_FloraHinge.xyz)-center,
-                        DeckFrame(root-_FloraHinge.xyz)-center,extent);
-                    float2 axis = _FloraRampAxis.xy;
-                    push += float3(axis*offset.x+float2(-axis.y,axis.x)*offset.y,offset.z);
+                    float d=LandingClearance(p);
+                    // Fold soft stems beneath the keel without dragging a
+                    // branch across the whole deck during a glancing strike.
+                    push=float3(0,clamp(.046-d,0,.53)*(root.y<0?-1:1),0);
+                    if(abs(p.z-_FloraHinge.z)<1.16)
+                    {
+                        [unroll] for(int i=0;i<4;i+=2)
+                        {
+                            float4 base=_FloraFlights[i], pose=_FloraFlights[i+1];
+                            float3 offset=ClearBox(DeckFrame(p+push-base.xyz,pose.xy),
+                                DeckFrame(root-base.xyz,pose.xy),float3(pose.zw,base.w));
+                            push+=float3(pose.xy*offset.x+float2(-pose.y,pose.x)*offset.y,offset.z);
+                        }
+                    }
                 }
-                if(p.y<.1 && abs(p.x)<2.3)
+                else
+                {
+                    float3 center,extent;
+                    HullSection(p,center,extent);
+                    push=ClearBox(p-center,root-center,extent);
+                    if(_FloraRamp.w>0 && abs(p.z-_FloraHinge.z)<.85)
+                    {
+                        RampSection(center,extent);
+                        float2 axis=_FloraRampAxis.xy;
+                        float3 offset=ClearBox(DeckFrame(p+push-_FloraHinge.xyz,axis)-center,
+                            DeckFrame(root-_FloraHinge.xyz,axis)-center,extent);
+                        push+=float3(axis*offset.x+float2(-axis.y,axis.x)*offset.y,offset.z);
+                    }
+                }
+                if(NearSupports(p))
                 {
                     [unroll] for(int j=0;j<8;j+=2)
                     {

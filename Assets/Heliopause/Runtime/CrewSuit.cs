@@ -16,6 +16,7 @@ namespace Heliopause
         readonly Vector3 visorOrigin;
         readonly Quaternion visorBind;
         readonly SuitRig rig;
+        readonly PilotSeat chair;
         float phase=.5f, gait, stride, stance, airborne, look;
         Vector3 direction;
 
@@ -44,11 +45,17 @@ namespace Heliopause
             {
                 seatedPilot=Object.Instantiate(game.pilot,body,false);
                 seatedPilot.name="Seated suit";
-                // Pilot.fbx was authored in vessel coordinates at the helm.
-                seatedPilot.localPosition=new Vector3(0,0,-2.32f);
+                // Only the old Pilot.fbx was authored in vessel coordinates.
+                seatedPilot.localPosition=game.Model?Vector3.zero:new Vector3(0,0,-2.32f);
+                if(game.Model)
+                {
+                    seatedPilot.localRotation=Quaternion.identity;
+                    chair=new PilotSeat(seatedPilot);
+                }
                 visor=seatedPilot.Find("PilotHelmet");
                 if(visor)
                 {
+                    visor.gameObject.SetActive(true);
                     visorOrigin=visor.localPosition;
                     visorBind=visor.localRotation;
                 }
@@ -73,7 +80,7 @@ namespace Heliopause
         }
 
         public void Show(Vector3 feet, Quaternion facing, float pitch, Vector3 velocity,
-            bool seated, bool crouched, float dt)
+            bool seated, bool crouched, float dt, Vector3 seat=default, bool externalDeck=false)
         {
             if(!body) return;
             body.SetPositionAndRotation(feet,facing);
@@ -93,11 +100,13 @@ namespace Heliopause
             look=snap?aim:Lerp(look,aim,1-Exp(-17*step));
             if(seated)
             {
+                chair?.Pose(seat,externalDeck);
                 if(visor)
                 {
                     visor.localPosition=visorOrigin;
                     visor.localRotation=visorBind;
-                    visor.RotateAround(body.TransformPoint(0,1.15f,-.042f),body.right,look*.63f);
+                    var neck=chair!=null?PilotSeat.Neck:new Vector3(0,1.15f,-.042f);
+                    visor.RotateAround(body.TransformPoint(neck),body.right,look*.63f);
                 }
                 return;
             }

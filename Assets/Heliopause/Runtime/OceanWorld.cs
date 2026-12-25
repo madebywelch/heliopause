@@ -410,7 +410,7 @@ namespace Heliopause
             }
             y += ImpactField.Contact(east, north, ref dx, ref dz);
             if (y < -OpenOcean.Draft) return false;
-            deck = y + 1.096f;
+            deck = y - LandingGear.Feet[0].y;
             normal = new Vector3(-dx, Spacing, -dz).normalized;
             return true;
         }

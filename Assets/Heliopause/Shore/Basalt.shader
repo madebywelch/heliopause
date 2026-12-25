@@ -350,7 +350,7 @@ Shader "Heliopause/Wet Basalt"
                 }
                 float seaFog = dist*_MarineFog.w;
                 float fog = 1-exp(-min(36,seaFog*seaFog*lerp(.5041,1,blend)));
-                return half4(ExteriorAir(lit,p,dist,fog),1);
+                return half4(ExteriorAir(lit,p,dist,fog,blend),1);
             }
             ENDHLSL
         }

@@ -75,6 +75,7 @@ namespace Heliopause
             float x=Mathf.Max(58,w*.063f), y=h*.11f;
             GUI.DrawTexture(new Rect(x-5,y,78,78),emblem);
             Text(x+90,y+14,"H E L I O P A U S E",34,frost,435);
+            Text(x+92,y+56,Kestrel.Active?"K E S T R E L    /    Survey cutter":"S U R V E Y O R",14,water,350);
             float top=h*.44f;
             Fill(x,top-1,286,1,new Color(.61f,.82f,.83f,.23f));
             if(SessionItem(x,top,"New session",true)) game.BeginSession();
@@ -117,7 +118,7 @@ namespace Heliopause
             bool outside=game.Outside;
             bool sealedCabin=!game.DoorOpen && game.damage.CanSeal;
             bool pumping=sealedCabin && game.systems.IsOn("Ventilation");
-            string reason=outside ? game.Exposure.Acid>.02f?"Acid rain":game.Exposure.Sheltered?"Sheltered":"Outside":game.DoorOpen?"Hatch open":!sealedCabin?"Pressure leak":
+            string reason=outside?"Outside":game.DoorOpen?"Hatch open":!sealedCabin?"Pressure leak":
                 game.damage.Integrity<=0?"Hull failure":!pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";
             var color=suit?game.Air<25?new Color(1,.43f,.27f):amber:water;
             float x=31,y=game.Seat==Expedition.Station.Helm && !game.Exterior?51:h-117;
@@ -140,41 +141,42 @@ namespace Heliopause
         void DriveDisplay(float w,float h)
         {
             if(game.Route.Active || game.pointer.Free || (!game.Exterior && !game.AtLiftStop && Time.unscaledTime>=revealDriveUntil)) return;
-            bool lift=game.Throttle>=.2f && game.EngineOn;
-            var accent=lift?water:game.Hovering?amber:muted;
-            float x=w-296,y=game.Exterior?h-117:51;
-            Fill(x,y,265,87,panel);
-            Fill(x+262,y,3,87,accent);
-            Text(x+17,y+5,game.EngineOn?"THROTTLE":"ENGINES OFF",13,accent,131);
-            Text(x+150,y+3,$"{game.Throttle*100:0}%",17,frost,107,true);
-            Fill(x+17,y+37,229,3,line);
-            Fill(x+17,y+37,229*game.Throttle,3,accent);
-            Fill(x+62,y+33,2,11,amber);
-            string descent=game.Settings.ctrlDescends?"Ctrl":"C";
-            string reduce=game.Settings.ctrlDescends?"Z":"Ctrl";
-            string hint=game.AtLiftStop?$"{descent}   Descend     {reduce} again   Cut lift":
-                game.InOrbit?$"Speed   {game.PilotSpeed:0} m/s":
-                !game.EngineOn?"I   Start engines":!lift?"Shift   Raise to 20% for lift":
-                game.Hovering?$"Space   Climb         {descent}   Descend":"Space   Lift off";
-            Text(x+17,y+48,hint,15,frost,235);
+            const float width=216;
+            float x=w-width-40, y=h-91;
+            float power=game.Throttle, speed=game.PilotSpeed;
+            bool lift=!game.InOrbit && game.EngineOn;
+            var accent=!game.EngineOn ? muted : lift && power<.2f ? amber : water;
+            string readout=game.AtLiftStop?"LIFT LIMIT":game.EngineOn?"THROTTLE":"ENGINES OFF";
+            string status;
+            if(game.AtLiftStop) status=game.Settings.ctrlDescends?"Z again to cut lift":"Ctrl again to cut lift";
+            else if(!game.InOrbit && !game.Hovering)
+                status=!game.Power.Live?"No power":game.Bay.Isolated?"Drive isolated":
+                    game.damage.Integrity<=0?"Drive locked":!game.EngineOn?"[ I ]   Start engines":
+                    game.DoorOpen?"Close hatch":!game.damage.CanSeal?"Repair hull":
+                    power<.2f?"Shift   Lift at 20%":"Space   Lift off";
+            else status=speed>=1000?$"{speed*.001f:0.00} km/s":$"{speed:0.0} m/s";
+
+            GUI.DrawTexture(new Rect(x-14,y,width+28,68),Texture2D.whiteTexture,
+                ScaleMode.StretchToFill,true,0,panel,0,8);
+            Text(x,y+1,readout,12,accent,133);
+            Text(x,y+18,status,15,frost,144);
+            Text(x+139,y+3,$"{power*100:0}%",25,frost,81,true);
+
+            // The graduated scale tracks the selected setting continuously.
+            // The amber detent disappears in orbit, where lift is irrelevant.
+            Fill(x,y+50,width,4,new Color(.19f,.28f,.32f));
+            if(power>0) Fill(x,y+50,width*power,4,accent);
+            for(int i=1;i<10;i++)
+                Fill(x+width*i*.1f-.5f,y+50,1,i==5?8:4,ink);
+            if(lift) Fill(x+width*.2f-1,y+46,2,12,amber);
+            Fill(x+width*power-1.5f,y+47,3,10,frost);
         }
 
         void FlightAlert(float w)
         {
-            // An impending collision always takes precedence over weather advisories.
             string text=game.Warning?.Text;
+            if(string.IsNullOrEmpty(text)) return;
             bool urgent=game.Warning?.Urgent==true;
-            if(string.IsNullOrEmpty(text))
-            {
-                if(game.Exposure.Tornado>=.2f)
-                {
-                    text="TORNADO";
-                    urgent=true;
-                }
-                else if(game.Seat==Expedition.Station.Helm && game.Exposure.HullAcid>.08f) text="ACID RAIN";
-                else if(game.Seat==Expedition.Station.Helm && game.Exposure.Hurricane>=.4f) text="HURRICANE";
-                else return;
-            }
             Color accent=urgent?new Color(1,.39f,.21f):amber;
             Fill(w*.5f-106,76,212,42,panel);
             Fill(w*.5f-106,76,212,2,accent);

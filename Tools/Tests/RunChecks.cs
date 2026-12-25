@@ -507,12 +507,31 @@ namespace Heliopause
             var mix=e.weather.StormSound;
             var loops=new[]{mix.Wind,mix.Rain,mix.Roof,mix.Hull};
             static AudioClip Load(string name) => Resources.Load<AudioClip>("Storm/"+name);
-            var wind=Load("Wind");
+            var wind=Load("Air");
             var rain=Load("Rain");
             var roof=Load("Roof");
             var gust=Load("Gust");
             var thunder=Array.ConvertAll(new[]{"ThunderNear","ThunderRoll","ThunderFar"},Load);
             static bool Loaded(AudioClip clip) => clip && clip.samples>0 && clip.loadState!=AudioDataLoadState.Failed;
+            var fan=Load("Fan");
+            Check(Loaded(fan) && e.weather.fans.clip==fan && fan!=wind,
+                "ventilation and exterior wind use distinct continuous recordings");
+            var natural=new System.Collections.Generic.HashSet<AudioClip>();
+            foreach(var species in new[]{"Reedhart","Sailback","Tidecrown","Frostback","Glassfin","Veilray","Ridgewhale"})
+            {
+                foreach(var state in new[]{"Graze","Rest","Care","Alarm","Pain"})
+                {
+                    var clip=Resources.Load<AudioClip>("Fauna/"+species+state);
+                    Check(Loaded(clip) && natural.Add(clip),$"{species} {state} has a distinct spatial call");
+                }
+            }
+            Check(Loaded(Resources.Load<AudioClip>("Fauna/Hoof")),"moving herds have a footfall recording");
+            foreach(var action in new[]{"GearDown","GearUp","Crash","Scrape"})
+            {
+                var clip=Resources.Load<AudioClip>("Flight/"+action);
+                Check(Loaded(clip) && clip!=e.sounds.hatchOpen && clip!=e.sounds.hatchClose && natural.Add(clip),
+                    $"{action} has a distinct mechanical sound");
+            }
             Check(Loaded(wind) && Loaded(rain) && Loaded(roof) && Loaded(gust) && Array.TrueForAll(thunder,Loaded) &&
                 thunder[0]!=thunder[1] && thunder[0]!=thunder[2] && thunder[1]!=thunder[2],
                 "wind, rain, roof, gust and three distinct thunder recordings load");
@@ -525,7 +544,7 @@ namespace Heliopause
             {
                 e.Settings.ambience=0;
                 yield return null;
-                Check(Array.TrueForAll(loops,s=>s.volume==0) && mix.Thunder.volume==0 && mix.Gust.volume==0,
+                Check(Array.TrueForAll(loops,s=>s.volume==0) && mix.Thunder.volume==0 && mix.Gust.volume==0 && e.weather.fans.volume==0,
                     "muting ambience silences every storm voice");
             }
             finally { e.Settings.ambience=ambience; }
@@ -899,6 +918,13 @@ namespace Heliopause
                 $"navigation stays lit and all {vertices.Length} vertices stay on the display during {phase}");
         }
 
+        static MarineContact MarineReturn(Expedition e,LifeDetector.Track hit)
+        {
+            for(int i=0;i<e.Marine.Count;i++)
+                if(e.Marine[i].Id==hit.Id) return e.Marine[i];
+            throw new InvalidOperationException($"Unknown marine return {hit.Id}");
+        }
+
         static void CheckSweep(Expedition e)
         {
             // Freeze the herd while the beam completes two revolutions, so
@@ -912,15 +938,31 @@ namespace Heliopause
             Check(detector.Operating && Mathf.Abs(Mathf.DeltaAngle(start,detector.Bearing)-90)<.1f,
                 "the life detector covers a quarter turn in 0.6 seconds");
             for(int i=0;i<110;i++) detector.Tick(e,field,dt);
-            var seen=new System.Collections.Generic.HashSet<uint>();
+            var seen=new System.Collections.Generic.HashSet<(bool,uint)>();
             int named=0;
             for(int i=0;i<detector.Count;i++)
             {
                 var hit=detector[i];
+                if(!seen.Add((hit.Marine,hit.Id))) throw new InvalidOperationException($"Duplicate LIFE contact {hit.Id}");
+                if(hit.Marine)
+                {
+                    var fish=MarineReturn(e,hit);
+                    var offset=e.Rotation*fish.Position;
+                    float azimuth=Mathf.Atan2(offset.x,offset.z)*Mathf.Rad2Deg-e.Attitude.x;
+                    bool close=offset.magnitude<=LifeDetector.IdentificationRange;
+                    if(offset.magnitude>LifeDetector.Range || Vector3.Distance(hit.Position,fish.Position)>.02f ||
+                        Mathf.Abs(hit.Range-new Vector2(offset.x,offset.z).magnitude)>.02f ||
+                        Mathf.Abs(Mathf.DeltaAngle(azimuth,hit.Bearing))>.1f || !hit.HasPrevious ||
+                        Mathf.Abs(hit.Depth-fish.Depth)>.02f || Mathf.Abs(hit.Speed-fish.Speed)>.01f ||
+                        hit.Name!=(close?fish.Name:null) || hit.Activity!=(close?fish.Activity:null))
+                        throw new InvalidOperationException($"Invalid aquatic LIFE return {hit.Id} at {hit.Depth:F1} m depth");
+                    if(close) named++;
+                    continue;
+                }
                 int j=0;
                 while(j<field.Count && field[j].Id!=hit.Id) j++;
-                if(j==field.Count || !seen.Add(hit.Id))
-                    throw new InvalidOperationException($"Unknown or duplicate LIFE contact {hit.Id}");
+                if(j==field.Count)
+                    throw new InvalidOperationException($"Unknown LIFE contact {hit.Id}");
                 var animal=field[j];
                 Vector3 delta=e.Rotation*animal.Position;
                 float range=new Vector2(delta.x,delta.z).magnitude;
@@ -950,8 +992,8 @@ namespace Heliopause
                     !hit.HasPrevious || (identify?hit.Name!=animal.Name:hit.Name!=null || hit.Activity!=null))
                     throw new InvalidOperationException($"Invalid LIFE return {hit.Id} at {hit.Range:F1} m, {hit.Bearing:F1}° vs {range:F1} m, {bearing:F1}°");
             }
-            Check(named>0 && seen.Count<=field.Count,
-                $"life detector tracks {seen.Count} visible animals out of {field.Count}, {named} close enough to identify");
+            Check(named>0 && seen.Count<=field.Count+e.Marine.Count,
+                $"life detector tracks {seen.Count} visible animals out of {field.Count+e.Marine.Count}, {named} close enough to identify");
         }
 
         static bool StreamedFloor(Vector3 point)
@@ -1224,6 +1266,8 @@ namespace Heliopause
         {
             var shader=Resources.Load<Shader>("Fauna");
             Check(shader && shader.isSupported && !ShaderUtil.ShaderHasError(shader),"native fauna shader is available");
+            var fishSkin=Resources.Load<Shader>("MarineSkin");
+            Check(fishSkin && fishSkin.isSupported && !ShaderUtil.ShaderHasError(fishSkin),"marine skin shader is available");
             int origin=OceanWorld.World;
             var animals=e.Fauna;
             var radar=animals.Detector;
@@ -1240,7 +1284,11 @@ namespace Heliopause
                     plants.Refresh(false);
                 }
                 Physics.SyncTransforms();
-                for(int i=0;i<30;i++) animals.Tick(1f/60,false);
+                for(int i=0;i<30;i++)
+                {
+                    e.Marine.Tick(1f/60,false);
+                    animals.Tick(1f/60,false);
+                }
             }
             try
             {
@@ -1250,7 +1298,26 @@ namespace Heliopause
                     OceanWorld.World=world;
                     radar.Enabled=true;
                     Arrive(world==0?1000:50000,2);
-                    Check(animals.Count==0 && radar.Count==0,$"world {world} open water has no land animals or stale contacts");
+                    Check(animals.Count==0,$"world {world} open water has no land animals");
+                    radar.Tick(e,animals,LifeDetector.SweepSeconds);
+                    for(int i=0;i<radar.Count;i++)
+                        if(!radar[i].Marine || MarineReturn(e,radar[i]).Depth<=0)
+                            throw new InvalidOperationException($"Stale open-water return {radar[i].Id}");
+                    if(world==0)
+                    {
+                        var species=new System.Collections.Generic.HashSet<MarineSpecies>();
+                        for(int i=0;i<e.Marine.Count;i++)
+                        {
+                            var a=e.Marine[i];
+                            if(!(a.Depth>0) || !OceanWorld.TryFloor(a.East,a.North,out var bed) ||
+                                a.Position.y+e.Local.Position.y<=bed || !float.IsFinite(a.Phase))
+                                throw new InvalidOperationException($"Invalid {a.Name} at {a.Position}, depth {a.Depth} m");
+                            species.Add(a.Species);
+                        }
+                        Check(species.Count==3 && radar.Count>0,
+                            $"Vesper open water has {e.Marine.Count} swimmers, {species.Count} species and {radar.Count} scanner returns");
+                        CheckSweep(e);
+                    }
                     double east=world==0?home.East:0;
                     double north=world==0?home.North:8016;
                     float altitude=world==0?home.Deck:OceanWorld.Height(0,north)+1.096f;
@@ -1410,8 +1477,9 @@ namespace Heliopause
                     }
                     CheckHerd(e,plants);
                     e.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,300,Vector3.zero);
+                    e.Marine.Tick(.1f,false);
                     animals.Tick(.1f,false);
-                    Check(!radar.Operating && radar.Count==0 && radar.LoadKW==0,
+                    Check(e.Marine.Count==0 && !radar.Operating && radar.Count==0 && radar.LoadKW==0,
                         $"world {world} scanner drops returns above its 200 m range");
                 }
                 for(int world=2;world<OceanWorld.WorldCount;world++)
@@ -1834,10 +1902,18 @@ namespace Heliopause
                     var offset=e.Rotation*(hit.Position-e.eyes.transform.position);
                     float bearing=Mathf.Atan2(offset.x,offset.z)*Mathf.Rad2Deg-heading;
                     float range=new Vector2(offset.x,offset.z).magnitude;
-                    int j=0;
-                    while(j<e.Fauna.Count && e.Fauna[j].Id!=hit.Id) j++;
-                    if(j==e.Fauna.Count || hit.Name!=e.Fauna[j].Name)
-                        throw new InvalidOperationException($"Unknown handheld return {hit.Id}");
+                    if(hit.Marine)
+                    {
+                        if(hit.Name!=MarineReturn(e,hit).Name || !(hit.Depth>0))
+                            throw new InvalidOperationException($"Invalid handheld marine return {hit.Id}");
+                    }
+                    else
+                    {
+                        int j=0;
+                        while(j<e.Fauna.Count && e.Fauna[j].Id!=hit.Id) j++;
+                        if(j==e.Fauna.Count || hit.Name!=e.Fauna[j].Name)
+                            throw new InvalidOperationException($"Unknown handheld return {hit.Id}");
+                    }
                     if(offset.magnitude>HandheldScanner.Range+.01f || Mathf.Abs(range-hit.Range)>.03f ||
                         Mathf.Abs(Mathf.DeltaAngle(hit.Bearing,bearing))>.2f ||
                         Mathf.Abs(Mathf.DeltaAngle(0,bearing))+.2f<nearest || string.IsNullOrEmpty(hit.Activity))
@@ -2305,8 +2381,23 @@ namespace Heliopause
         static IEnumerator CheckSlots(Expedition e,Mouse mouse)
         {
             var bag=e.Pack;
-            bool Initial() => bag[0]==Inventory.Tool.Cartridge && bag[1]==Inventory.Tool.Monocular &&
-                bag[2]==Inventory.Tool.Detector && bag[5]==Inventory.Tool.None && bag[6]==Inventory.Tool.None;
+            bool Initial()
+            {
+                for(int i=3;i<Inventory.SlotCount;i++) if(bag[i]!=Inventory.Tool.None) return false;
+                return bag[0]==Inventory.Tool.Cartridge && bag[1]==Inventory.Tool.Monocular &&
+                    bag[2]==Inventory.Tool.Detector;
+            }
+            Rect Slot(int i) => Inventory.SlotRect(i,1280,800);
+            bool grid=Inventory.BeltSize==8 && Inventory.SlotCount==32;
+            for(int i=0;i<32;i++)
+            {
+                var r=Slot(i);
+                grid&=r.width>0 && r.height>0 && r.x>=0 && r.xMax<=1280 && r.y>=0 && r.yMax<=800;
+                grid&=r.y==Slot(i-i%8).y && r.x==Slot(i%8).x;
+                for(int j=0;j<i;j++) grid&=!r.Overlaps(Slot(j));
+            }
+            Check(grid && Slot(8).y<Slot(16).y && Slot(16).y<Slot(24).y && Slot(24).yMax<Slot(0).y,
+                "three storage rows of eight fit above the hotbar without overlapping");
             // Drive the same screen-space drag path as a real pointer. The
             // inventory scales its virtual layout and uses an upper-left origin.
             IEnumerator Move(int slot,bool held)
@@ -2336,20 +2427,29 @@ namespace Heliopause
             Check(Initial() && bag.Dragging==-1 && bag.Open && e.Paused,"Escape cancels a drag without moving the tool");
             yield return Drag(2,1);
             Check(bag[1]==Inventory.Tool.Detector && bag[2]==Inventory.Tool.Monocular,"occupied slots swap tools");
-            yield return Drag(1,5);
-            Check(bag[1]==Inventory.Tool.None && bag[5]==Inventory.Tool.Detector,"unused hotbar slot accepts the scanner");
+            yield return Drag(1,7);
+            Check(bag[1]==Inventory.Tool.None && bag[7]==Inventory.Tool.Detector,"unused hotbar slot accepts the scanner");
             yield return Tap(Key.Tab);
             yield return Tap(Key.Digit2);
             Check(!bag.Open && !e.Paused && bag.Held==Inventory.Tool.None,"empty hotbar key does nothing");
-            yield return Tap(Key.Digit6);
+            yield return Tap(Key.Digit8);
             yield return new WaitForSeconds(.25f);
             Check(bag.ScannerEquipped && !bag.Open && !e.Paused && e.Tools.Visible &&
-                e.Tools.Current==Inventory.Tool.Detector && e.Tools.Screen,"6 raises the scanner assigned to the final hotbar slot");
+                e.Tools.Current==Inventory.Tool.Detector && e.Tools.Screen,"8 raises the scanner assigned to the final hotbar slot");
             yield return Tap(Key.Tab);
             Check(!e.Tools.Visible && !bag.Scanner.Operating,"the open pack suspends the held scanner");
-            yield return Drag(5,6);
-            Check(!bag.ScannerEquipped && bag[5]==Inventory.Tool.None && bag[6]==Inventory.Tool.Detector,
+            yield return Drag(7,31);
+            Check(!bag.ScannerEquipped && bag[7]==Inventory.Tool.None && bag[31]==Inventory.Tool.Detector,
                 "moving the held scanner into storage stows it");
+            yield return Tap(Key.Numpad8);
+            Check(bag.Open && bag.Held==Inventory.Tool.None,"a stored item is unbound");
+            yield return Drag(31,16);
+            yield return Drag(16,8);
+            yield return Drag(8,6);
+            yield return Tap(Key.Numpad7);
+            Check(!bag.Open && bag.ScannerEquipped,"keypad 7 raises the newly assigned detector");
+            yield return Tap(Key.Digit7);
+            yield return Tap(Key.Tab);
             yield return Drag(6,1);
             yield return Drag(1,2);
             Check(Initial(),"returning tools from storage restores the original hotbar");
@@ -2593,6 +2693,116 @@ namespace Heliopause
                 $"walk around helm into central aisle at {p}");
         }
 
+        static IEnumerator CheckKestrel(Expedition e)
+        {
+            Check(e.Model && e.Model.Parts.Count>100 && !e.Outside && !e.DoorOpen &&
+                e.seal.enabled && !e.Bay.Door.Open && e.damage.CanSeal,"Kestrel starts inside a sealed, intact cabin");
+            var identify=typeof(HandheldScanner).GetMethod("Identify",System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic);
+            HandheldScanner Scan(Vector3 origin,Vector3 towards,bool surface)
+            {
+                var scanner=new HandheldScanner();
+                identify.Invoke(scanner,new object[]{e,new Ray(origin,towards-origin),surface});
+                return scanner;
+            }
+            Vector3 fern=new(2.11f,1.43f,5.88f);
+            var from=new Vector3(.15f,1.52f,5.88f);
+            Check(Scan(from,new Vector3(2.065f,.95f,5.83f),true).Name==null,
+                "ceramic pot gives no specimen reading");
+            var low=new Vector3(2.11f,.38f,5.19f);
+            Check(Physics.Raycast(low,(fern-low).normalized,out var obstruction,1) &&
+                obstruction.collider.name=="Planter" && Scan(low,fern,false).Name==null,
+                "planter blocks identification from below the rim");
+            foreach(bool surface in new[]{true,false})
+            {
+                var reading=Scan(from,fern,surface);
+                Check(reading.Operating && reading.Name=="Atrium fern" && reading.Distance is >1.6f and <1.7f,
+                    $"handheld identifies living fern at {reading.Distance:F2} m with surface loaded {surface}");
+            }
+            Check(e.steps.Kestrel && e.steps.CanOpen && e.steps.HatchBounds.Contains(e.seal.bounds.center),
+                "Kestrel boarding hardware is live at the pressure door");
+            e.weather.GetComponent<FloraField>().Refresh(true);
+            var stairs=Shader.GetGlobalVectorArray("_FloraFlights");
+            Check(stairs is {Length:4} && Shader.GetGlobalFloat("_KestrelWeather")>.5f,
+                "Kestrel pressure hull and both stair sections protect against vegetation");
+            bool Covered(int i,Vector3 p)
+            {
+                var delta=p-(Vector3)stairs[i];
+                var a=stairs[i+1];
+                return Mathf.Abs(delta.z)<=stairs[i].w &&
+                    Mathf.Abs(a.x*delta.x+a.y*delta.y)<=a.z && Mathf.Abs(a.x*delta.y-a.y*delta.x)<=a.w;
+            }
+            var rails=new System.Collections.Generic.HashSet<string>();
+            foreach(var part in e.Model.Parts)
+            {
+                int i=part.Parent switch {
+                    "Inner aft rail" or "Inner fore rail"=>0,
+                    "Outer aft rail" or "Outer fore rail"=>2,
+                    _=>-1
+                };
+                if(i<0) continue;
+                rails.Add(part.Parent);
+                foreach(var v in part.Mesh.vertices)
+                    if(!Covered(i,part.Transform.TransformPoint(v))) Check(false,"exposed boarding rail "+part.Name);
+            }
+            Check(rails.Count==4 && Covered(0,(Vector3)Shader.GetGlobalVector("_FloraHinge")+Vector3.up*1.8f),
+                "foliage clears all four handrails and a standing passenger on the inclined flight");
+            Check(!e.Paused && !e.Lost && AudioListener.volume==0,"Kestrel automated flight is silent");
+            foreach(var root in new[]{e.avionics.transform,e.damage.skin.transform})
+                foreach(Transform child in root)
+                    if(child.TryGetComponent<MeshRenderer>(out var renderer) &&
+                        renderer.enabled && child.GetComponent<MeshFilter>() &&
+                        AssetDatabase.GetAssetPath(child.GetComponent<MeshFilter>().sharedMesh).EndsWith(".fbx"))
+                        Check(false,"legacy surface still drawn "+child.name);
+
+            yield return Tap(Key.Tab);
+            Check(e.Pack.Open && e.Paused,"storage pauses solo flight on foot");
+            yield return Tap(Key.Tab);
+            Station(e,Expedition.Station.Window);
+            yield return null;
+            Check(Vector3.Distance(e.transform.position,KestrelHelm.Observer)<.01f && !e.Outside,
+                "port observer is seated in the cabin");
+            yield return Tap(Key.F);
+            yield return new WaitForSeconds(.5f);
+            Check(e.Seat==Expedition.Station.Walking && !e.Outside &&
+                Vector3.Distance(e.transform.position,KestrelWalk.HelmExit)<.12f,"observer stands in the centre aisle");
+            Station(e,Expedition.Station.Helm);
+            yield return null;
+            var eye=e.eyes.transform.position;
+            Check(Vector3.Distance(eye,KestrelHelm.Seat+KestrelHelm.Eye)<.01f,"starboard seat at the Kestrel console");
+            Press(Key.O);
+            yield return null;
+            yield return null;
+            Check(e.damage.Surveying && e.Exterior,"holding O reveals the external damage survey");
+            Press();
+            yield return null;
+            yield return null;
+            Check(!e.damage.Surveying && !e.Exterior && Vector3.Distance(eye,e.eyes.transform.position)<.01f,
+                "releasing O returns to the same eye without moving the pilot");
+            yield return Tap(Key.M);
+            Check(e.Map.Open && e.Map.SelectedWorld==OceanWorld.World && !e.Paused,"M opens a live system map");
+            e.Map.SetCourse(e,1);
+            Check(e.Map.WaypointSet && e.Route.TargetWorld==1 && !e.Route.Active,"waypoint selects Ochre without launching");
+            yield return Tap(Key.Escape);
+            Check(!e.Map.Open && !e.Paused && e.Seat==Expedition.Station.Helm,"Escape returns directly to the controls");
+            yield return Tap(Key.L);
+            Check(e.GearDown,"a parked vessel cannot fold its landing legs");
+            yield return Tap(Key.I);
+            e.SetThrottle(.2f);
+            float level=e.Altitude;
+            Press(Key.Space);
+            yield return new WaitForSeconds(3);
+            Press();
+            Check(e.Hovering && e.Altitude>level+1 && e.EngineSpool>.9f && !e.DoorOpen,
+                $"powered lift clears the ground by {e.Altitude-level:F2} m");
+            yield return Tap(Key.L);
+            yield return new WaitForSeconds(1.9f);
+            Check(!e.GearDown && e.steps.Deployment<.01f && e.damage.LegsIntact==4,"retracted stair and four intact unloaded gear");
+            yield return Tap(Key.L);
+            yield return new WaitForSeconds(1.9f);
+            Check(e.GearDown && e.damage.Integrity==100 && !e.Lost,"airborne gear cycles without damage");
+        }
+
         static IEnumerator Test(Expedition e)
         {
             yield return new WaitForSeconds(.25f);
@@ -2601,7 +2811,24 @@ namespace Heliopause
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             InputSystem.settings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
             keyboard = InputSystem.AddDevice<Keyboard>();
+            var courier=new CourierManifest();
+            Check(!courier.Load(0,0,true) && !courier.Load(0,-1,true) && !courier.Load(0,4,true) &&
+                  !courier.Load(0,1,false) && courier.Credits==0,"dispatch rejects invalid destinations and airborne loads");
+            Check(courier.Load(0,1,true) && !courier.Load(0,2,true) && !courier.Deliver(2,true) &&
+                  !courier.Deliver(1,false) && courier.Loaded,"one sealed packet survives diversions and flybys");
+            Check(courier.Deliver(1,true) && !courier.Deliver(1,true) && !courier.Loaded &&
+                  courier.Credits==CourierManifest.Quote(0,1),"delivery pays once on landing at the contracted world");
             CheckGeneratedStart(e);
+            if(Kestrel.Active)
+            {
+                yield return CheckTitle(e);
+                yield return CheckKestrel(e);
+                InputSystem.RemoveDevice(keyboard);
+                SessionState.SetBool(Running,false);
+                Debug.Log("PASS completed");
+                EditorApplication.Exit(0);
+                yield break;
+            }
             CheckCrew();
             Check(!Application.isBatchMode || AudioListener.volume==0,
                 "automated flight tests have silent output");
@@ -3496,11 +3723,16 @@ namespace Heliopause
             yield return Tap(Key.L);
             yield return new WaitForSeconds(1.55f);
             Check(!e.GearDown && foot.bounds.center.y>footY+.5f,"gear retracted");
+            var retraction=Resources.Load<AudioClip>("Flight/GearUp");
+            var carriage=Array.Find(e.sounds.GetComponents<AudioSource>(),v=>v.clip==retraction);
+            Check(carriage,"gear movement starts a retraction cue");
             e.damage.AirLoad(1,Vector3.forward*500,60);
             Check(e.damage.LegsIntact==4 && e.damage.GearLoad==0,"fully stowed gear survives the same high-speed flow");
             yield return Tap(Key.L);
             yield return new WaitForSeconds(1.55f);
             Check(e.GearDown && Mathf.Abs(foot.bounds.center.y-footY)<.1f,"gear deployed");
+            Check(carriage.clip==Resources.Load<AudioClip>("Flight/GearDown"),
+                "reversing the mechanism replaces the cue with deployment");
             CheckGearLoad(e.damage);
             var holdingPoint=e.Local.Position;
             yield return Tap(Key.F);
@@ -3633,6 +3865,9 @@ namespace Heliopause
             Check(damage.LegsIntact==4 && damage.CanSeal && ShipDetail.PhysicalMesh(skin)==original,"invalid and low speed contacts ignored");
             CheckGlazing(damage);
             damage.Contact(new Vector3(0,.74f,6.8f),Vector3.back,11,0);
+            var crashSound=Resources.Load<AudioClip>("Flight/Crash");
+            Check(Array.Exists(e.sounds.GetComponents<AudioSource>(),v=>v.clip==crashSound),
+                "a hard nose impact uses the structural crash recording");
             Check(damage.CanSeal && damage.Integrity<100 && ShipDetail.PhysicalMesh(skin)!=original && GlassMatches(damage),
                 "a lower nose strike leaves a dent without opening metal or glass");
             yield return new WaitForSeconds(.5f);
@@ -3944,6 +4179,12 @@ namespace Heliopause
             Check(warning.Text=="PULL UP" && warning.Urgent && warning.Seconds is >0 and <1.6f &&
                 warning.Voice.clip==urgent && warning.Voice.volume>0,
                 $"imminent collision escalates to {warning.Text} after a caution, impact in {warning.Seconds:F2}s");
+            int announced=warning.Calls;
+            Forecast(15,-20,4);
+            Forecast(100,-20,.2f);
+            Forecast(15,-20,.2f);
+            Check(warning.Urgent && warning.Calls==announced,
+                "one pull-up call for a sustained threat even when urgency flickers");
             Forecast(800,20,.2f);
             Check(!warning.Urgent && warning.Text=="" && !warning.Voice.isPlaying,
                 "recovery clears the warning and stops its audio");
@@ -4336,7 +4577,7 @@ namespace Heliopause
                     var animal=field[0];
                     bool Tracked()
                     {
-                        for(int i=0;i<sensor.Count;i++) if(sensor[i].Id==animal.Id) return true;
+                        for(int i=0;i<sensor.Count;i++) if(!sensor[i].Marine && sensor[i].Id==animal.Id) return true;
                         return false;
                     }
                     bool Alive()

@@ -144,8 +144,10 @@ namespace Heliopause
         {
             sea.Sample(east,north,game.weather.Airflow,Time.timeAsDouble);
             var bearing=Quaternion.Euler(0,game.Attitude.x,0);
-            var f=bearing*new Vector3(0,0,4.9f);
-            var r=bearing*new Vector3(1.85f,0,0);
+            float length=Kestrel.Active?18.3f:9.8f;
+            float beam=Kestrel.Active?6.38f:3.7f;
+            var f=bearing*new Vector3(0,0,length*.5f);
+            var r=bearing*new Vector3(beam*.5f,0,0);
             minimumDepth=float.PositiveInfinity;
             float Sample(Vector3 point)
             {
@@ -158,8 +160,8 @@ namespace Heliopause
             float bow=Sample(f), stern=Sample(-f);
             float port=Sample(-r), starboard=Sample(r);
             WaveHeight=(fl+fr+al+ar+2*(bow+stern+port+starboard)+4*Sample(Vector3.zero))/16;
-            float pitch=(al+ar-fl-fr+2*(stern-bow))/(4*9.8f);
-            float roll=(fr+ar-fl-al+2*(starboard-port))/(4*3.7f);
+            float pitch=(al+ar-fl-fr+2*(stern-bow))/(4*length);
+            float roll=(fr+ar-fl-al+2*(starboard-port))/(4*beam);
             incline=new Vector2(Mathf.Atan(pitch),Mathf.Atan(roll))*Mathf.Rad2Deg;
             slope=bearing*new Vector3(roll,0,-pitch);
         }
@@ -225,13 +227,26 @@ namespace Heliopause
                 offset-=normal*Mathf.Min(0,Vector3.Dot(offset,normal));
                 speed-=normal*Mathf.Min(0,Vector3.Dot(speed,normal));
             }
-            Keel(new(0,-.63f,0));
-            Keel(new(0,.06f,6.45f));
-            for(int side=-1;side<=1;side+=2)
+            if(Kestrel.Active)
             {
-                Keel(new(side*2,-.63f,3.8f));
-                Keel(new(side*2,-.63f,-5.4f));
-                Keel(new(side*3.6f,-.24f,-6.7f));
+                // Sample port, starboard and centre on each keel strip.
+                foreach(var strip in KestrelHull.Underside)
+                {
+                    Keel(new(strip.min.x,strip.min.y,strip.center.z));
+                    Keel(new(strip.center.x,strip.min.y,strip.center.z));
+                    Keel(new(strip.max.x,strip.min.y,strip.center.z));
+                }
+            }
+            else
+            {
+                Keel(new(0,-.63f,0));
+                Keel(new(0,.06f,6.45f));
+                for(int side=-1;side<=1;side+=2)
+                {
+                    Keel(new(side*2,-.63f,3.8f));
+                    Keel(new(side*2,-.63f,-5.4f));
+                    Keel(new(side*3.6f,-.24f,-6.7f));
+                }
             }
             if(game.GearDown)
                 for(int i=0;i<4;i++)
@@ -294,7 +309,7 @@ namespace Heliopause
         }
 
         // Static waterline to the lowest part of the keel, in metres.
-        static float Immersed(float gap) => Mathf.SmoothStep(1,0,gap/(.63f-OpenOcean.Draft));
+        static float Immersed(float gap) => Mathf.SmoothStep(1,0,gap/((Kestrel.Active?KestrelHull.Keel:.63f)-OpenOcean.Draft));
 
         Vector3 Departure(Vector3 v,Vector3 acceleration,float lift,float weight,
             float gap,float rise,float spool,float step)
@@ -715,12 +730,17 @@ namespace Heliopause
             // The wind at the centre already drives translation. Only the
             // difference in pressure between bow and stern adds torque.
             var weather=game.weather.Airflow;
-            float exposure=weather.Hazard.Tornado*Mathf.InverseLerp(.5f,3,gap);
-            if(exposure>0)
+            float strength=Kestrel.Active ? weather.Severity : weather.Hazard.Tornado;
+            float exposure=strength*Mathf.InverseLerp(.5f,3,gap);
+            if(exposure>.001f)
             {
-                var arm=game.Rotation*new Vector3(0,0,4.9f);
-                var fore=OchreStorms.At(east+arm.x,north+arm.z,weather.Seconds).Wind;
-                var aft=OchreStorms.At(east-arm.x,north-arm.z,weather.Seconds).Wind;
+                var arm=game.Rotation*new Vector3(0,0,Kestrel.Active?9.15f:4.9f);
+                Vector3 At(Vector3 delta) => Kestrel.Active ?
+                    weather.Front((east+delta.x)/OceanWorld.Radius,(north+delta.z)/OceanWorld.Radius,
+                        altitude:Position.y+delta.y).Wind :
+                    OchreStorms.At(east+delta.x,north+delta.z,weather.Seconds).Wind;
+                var fore=At(arm);
+                var aft=At(-arm);
                 var shear=(fore-aft)*(.5f*exposure)-Vector3.Cross(AngularVelocity,arm);
                 var relative=weather.Wind-velocity;
                 var force=(Drag(relative+shear,air)-Drag(relative-shear,air))*.5f;
@@ -756,6 +776,9 @@ namespace Heliopause
         static Vector3 Spin(Quaternion rotation,Vector3 arm,Vector3 direction)
         {
             var torque=Quaternion.Inverse(rotation)*Vector3.Cross(arm,direction);
+            // Kestrel distributes its mass over a 27 m hull with a wide
+            // machinery deck. Keep the longer lever arms from over-rotating it.
+            if(Kestrel.Active) return rotation*new Vector3(torque.x/61,torque.y/68,torque.z/11);
             return rotation*new Vector3(torque.x/18,torque.y/21,torque.z/5);
         }
 

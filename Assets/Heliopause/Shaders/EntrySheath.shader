@@ -15,7 +15,7 @@ Shader "Heliopause/Entry sheath"
             TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
             TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
             float _Flux, _Advection;
-            float3 _InverseRadii;
+            float4 _InverseRadii;
             struct Vertex
             {
                 float4 pos : SV_POSITION;
@@ -37,20 +37,21 @@ Shader "Heliopause/Entry sheath"
                 float distance=tail*(9+10*_Flux);
                 float radius=lerp(.961,1.011,uv.x)+tail*(.26+1.13*eddy.g)+(.025+tail*.25)*(eddy.b-.22);
                 float3 shape=float3(lateral,cos(theta));
-                // The outboard engine housings give the stern a broad,
-                // squared section. Transition from a round bow to a fourth-
-                // power superellipsoid there, including along the wake.
-                float3 n=TransformObjectToWorldDir(shape,false)*_InverseRadii;
+                // The original vessel has a rounded bow. Kestrel carries its
+                // shoulders further forward, so both ends use a fourth-power
+                // section with a little extra width over the aft drives.
+                float3 n=TransformObjectToWorldDir(shape,false)*_InverseRadii.xyz;
                 float3 downstream=TransformObjectToWorldDir(float3(0,0,-1));
                 float rear=smoothstep(0,.50,-n.z-.46*distance*downstream.z*_InverseRadii.z);
                 float3 n2=n*n;
-                radius*=lerp(1,1.23*rsqrt(sqrt(dot(n2,n2))),rear);
+                float shoulder=rsqrt(sqrt(max(dot(n2,n2),1e-6)));
+                radius*=lerp(lerp(1,1.23*shoulder,rear),shoulder*(1+.10*rear),_InverseRadii.w);
                 float3 displaced=shape*radius;
                 displaced.xy+=(eddy.ga-.46)*tail*(.13+.32*tail);
                 displaced.z-=distance/length(TransformObjectToWorldDir(float3(0,0,1),false));
                 o.world=TransformObjectToWorld(displaced);
                 o.pos=TransformWorldToHClip(o.world);
-                o.normal=normalize(lerp(n,n*n2,rear)*_InverseRadii);
+                o.normal=normalize(lerp(n,n*n2,max(rear,_InverseRadii.w))*_InverseRadii.xyz);
                 o.flow=float4(spoke*smoothstep(0,.58,p.z),p.z,uv.x);
                 return o;
             }

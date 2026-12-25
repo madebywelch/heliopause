@@ -32,7 +32,8 @@ Shader "Heliopause/Breakers"
             #include "../Shaders/TerrainNoise.hlsl"
             TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
             #include "SeaOptics.hlsl"
-            float _HorizonBand;
+            float _HorizonBand, _MarineVisible;
+            TEXTURE2D(_MarineLayer); SAMPLER(sampler_MarineLayer);
             float4 _FlightPosition, _SeaMinerals, _GroundObserver;
             TEXTURE2D(_SeaWake); SAMPLER(sampler_SeaWake);
 
@@ -147,6 +148,24 @@ Shader "Heliopause/Breakers"
                 float foam = max(max(wake.z*(1-.77*jets),contact),surf);
                 float3 incident = _MainLightColor.rgb*beam.shadowAttenuation;
                 float3 water = WaterRadiance(skin,v,sun,incident,illumination,minerals,sky,depth,foam);
+                // The camera sees submerged bodies through the actual facets.
+                // Keep the reflection at grazing angles and lose transmission
+                // as the optical path length or entrained air increases.
+                [branch] if (_MarineVisible>.5 && dist<100 && v.y>0)
+                {
+                    float2 uv=GetNormalizedScreenSpaceUV(i.positionCS);
+                    float3 tilt=TransformWorldToViewDir(TransformObjectToWorldDir(float3(skin.n.x,0,skin.n.z)));
+                    float2 bend=tilt.xy*float2(.016,-.016)*saturate(12/max(1,dist));
+                    float4 body=SAMPLE_TEXTURE2D(_MarineLayer,sampler_MarineLayer,uv+bend);
+                    if(body.a>dist)
+                    {
+                        float path=body.a-dist;
+                        float entry=saturate(dot(v,skin.n));
+                        float clarity=(1-pow(1-entry,4))*(1-saturate(foam*1.26+jets*.82));
+                        float3 through=exp(-float3(.20,.096,.068)*path)*clarity;
+                        water=lerp(water,body.rgb,through);
+                    }
+                }
                 float occlusion = (1-smoothstep(.03,2.3,contactDistance))*smoothstep(-4,0,i.pos.y);
                 water *= 1-.57*occlusion;
                 water += jets*float3(.017,.055,.18)*(.48+skin.cells);
@@ -155,7 +174,7 @@ Shader "Heliopause/Breakers"
                 water = lerp(submerged,water,smoothstep(-.07,.04,v.y));
                 float extinction = dist*_MarineFog.w;
                 float haze = 1-exp(-min(36,extinction*extinction));
-                return half4(ExteriorAir(lerp(water,_MarineFog.rgb,haze),i.pos,dist,haze),1-fade);
+                return half4(ExteriorAir(lerp(water,_MarineFog.rgb,haze),i.pos,dist,haze,1),1-fade);
             }
             ENDHLSL
         }

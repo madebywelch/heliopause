@@ -9,13 +9,12 @@ namespace Heliopause
     public sealed partial class FloraView : MonoBehaviour
     {
         public Material leaves, drops;
-        public GameObject ship;
 
         FloraViewStage stage;
         FloraViewRain showers;
         int world, species, variant=2, population;
         int plant;
-        float yaw, pitch=12, zoom=1, rise;
+        float yaw, pitch=12, zoom=1, rise, pan;
         float speed=7, bearing=90, rain;
         bool hidden, paused;
         float copiedUntil;
@@ -47,9 +46,10 @@ namespace Heliopause
 
         void Start()
         {
+            AudioListener.volume=0;
             QualitySettings.vSyncCount=0;
             Application.targetFrameRate=60;
-            stage=new FloraViewStage(leaves,ship);
+            stage=new FloraViewStage(leaves);
             showers=new FloraViewRain(stage.Camera,drops);
             Select(world,species,variant,population);
             string[] args=Environment.GetCommandLineArgs();
@@ -65,9 +65,18 @@ namespace Heliopause
 
         void ResetView()
         {
-            yaw=rise=0;
+            yaw=rise=pan=0;
             pitch=12;
             zoom=1;
+        }
+
+        void VesselView(float heading,float elevation=12,float lateral=0,float magnification=1)
+        {
+            yaw=heading;
+            pitch=elevation;
+            pan=lateral;
+            zoom=magnification;
+            rise=0;
         }
 
         static readonly string[] Worlds={"Vesper","Ochre","Lumen","Rime"};
@@ -91,8 +100,8 @@ namespace Heliopause
             speciesNames[4]=Caps[w];
             if(Vessel)
             {
-                nameplate="Survey ship";
-                habitat="Exterior";
+                nameplate="Kestrel";
+                habitat="Survey vessel";
                 traits="Landing gear down  /  Hatch sealed";
             }
             else if(Animal)
@@ -153,7 +162,7 @@ namespace Heliopause
             if(Scale<=0) return;
             float dt=Mathf.Min(.05f,Time.unscaledDeltaTime);
             var wind=Quaternion.Euler(0,bearing,0)*Vector3.forward*speed;
-            stage.Frame(yaw,pitch,zoom,rise,new Rect(0,0,1-Sidebar/Screen.width,1));
+            stage.Frame(yaw,pitch,zoom,rise,pan,new Rect(0,0,1-Sidebar/Screen.width,1));
             stage.Tick(dt,wind,rain,!paused);
             showers.Ground=stage.Ground;
             showers.Ship=Vessel;
@@ -172,13 +181,22 @@ namespace Heliopause
             }
             if(e.type==EventType.ScrollWheel && bounds.Contains(e.mousePosition))
             {
-                zoom=Mathf.Clamp(zoom*Mathf.Exp(-Mathf.Clamp(e.delta.y,-6,6)*.066f),.7f,6);
+                zoom=Mathf.Clamp(zoom*Mathf.Exp(-Mathf.Clamp(e.delta.y,-6,6)*.066f),.7f,Vessel?12:6);
                 e.Use();
             }
             if(GUIUtility.hotControl!=id) return;
             if(e.type==EventType.MouseDrag)
             {
-                if(e.button==1 || e.shift) rise=Mathf.Clamp(rise+e.delta.y/(bounds.height*zoom),-.55f,.55f);
+                if(e.button==1 || e.shift)
+                {
+                    if(Vessel)
+                    {
+                        float metres=stage.Span/bounds.height;
+                        pan=Mathf.Clamp(pan-e.delta.x*metres,-14,14);
+                        rise=Mathf.Clamp(rise+e.delta.y*metres/stage.Height,-.55f,.55f);
+                    }
+                    else rise=Mathf.Clamp(rise+e.delta.y/(bounds.height*zoom),-.55f,.55f);
+                }
                 else
                 {
                     yaw=Mathf.Repeat(yaw+e.delta.x*.38f,360);
@@ -258,7 +276,7 @@ namespace Heliopause
             string item=Vessel?nameplate:$"{Worlds[world]} / {nameplate} / "+
                 (Animal?Motions[motion]:species==4?varieties[variant]:$"Population {(population==0?"A":"B")}");
             GUIUtility.systemCopyBuffer=FormattableString.Invariant(
-                $"Heliopause {Instruments.BuildNumber} / {item} / wind {speed:0.0} m/s toward {bearing:0} deg / rain {rain:P0} / orbit {yaw:0}, elevation {pitch:0}, zoom {zoom:0.00}, rise {rise:0.00}");
+                $"Heliopause {Instruments.BuildNumber} / {item} / wind {speed:0.0} m/s toward {bearing:0} deg / rain {rain:P0} / orbit {yaw:0}, elevation {pitch:0}, zoom {zoom:0.00}, rise {rise:0.00}, pan {pan:0.00} m");
             copiedUntil=Time.unscaledTime+1.6f;
         }
 
@@ -302,9 +320,11 @@ namespace Heliopause
             }
             else
             {
-                Label(x,130,w,"SURVEY SHIP",13,Cyan);
+                Label(x,130,w,"KESTREL",13,Cyan);
                 Label(x,162,w,traits,15,White);
-                Label(x,206,w,"Drag to orbit. Scroll to inspect the hull.",14,Dim);
+                if(Button(x,202,90,"Bow")) VesselView(306);
+                if(Button(x+95,202,90,"Entry")) VesselView(36,6,-4.1f,3);
+                if(Button(x+190,202,90,"Stern")) VesselView(126);
             }
             float top=Vessel?266:Animal?484:475;
             Fill(x,top,w,1,Edge);
@@ -328,9 +348,11 @@ namespace Heliopause
             GUI.BeginGroup(new Rect(w,0,Side,h));
             Panel(h);
             GUI.EndGroup();
+            bool overview=zoom<=1.02f && Mathf.Abs(rise)<.025f;
+            if(Vessel && !overview) Fill(18,20,151,79,new Color(.005f,.012f,.018f,.82f));
             Label(32,26,w-64,habitat.ToUpperInvariant(),13,Cyan);
             Label(31,53,w-62,nameplate,29,White,TextAnchor.MiddleLeft,40);
-            if(zoom<=1.02f && Mathf.Abs(rise)<.025f)
+            if(overview)
             {
                 Label(32,96,w-64,traits,15,White);
                 Label(32,120,w-64,dimensions,13,Dim);

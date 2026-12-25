@@ -3,13 +3,12 @@ using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
-    // Positions in the cabin frame, in metres. The pillow is forward and the
-    // side window aft of the berth, so the view looks along the quilt.
+    // Both bunks have a forward pillow. Kestrel's is on the port side,
+    // with the window alongside the sleeper and the aisle to starboard.
     public sealed class Berth
     {
-        const float ViewYaw = 163, ViewPitch = -3;
-        static readonly Vector3 Pillow = new(1.086f, 1.167f, .428f);
-        static readonly Vector3 Reclined = new(1.159f, .851f, -.949f);
+        readonly float viewYaw, aisle;
+        readonly Vector3 pillow, reclined, edge;
         static readonly Quaternion Supine = Quaternion.Euler(-82.5f, 180, 0);
         readonly Expedition game;
         readonly CharacterController motor;
@@ -25,6 +24,22 @@ namespace Heliopause
             this.game = game;
             this.motor = motor;
             eye = game.eyes.transform;
+            if (Kestrel.Active)
+            {
+                viewYaw = 247;
+                aisle = 1;
+                pillow = new(-2.27f, .97f, 7.42f);
+                reclined = new(-2.384f, .733f, 5.922f);
+                edge = new(-1.837f, 1.42f, 6.87f);
+            }
+            else
+            {
+                viewYaw = 163;
+                aisle = -1;
+                pillow = new(1.086f, 1.167f, .428f);
+                reclined = new(1.159f, .851f, -.949f);
+                edge = new(.64f, 1.56f, -.142f);
+            }
         }
 
         public bool CanUse(RaycastHit hit) => game.Feet.Grounded && !game.Outside &&
@@ -44,7 +59,9 @@ namespace Heliopause
             if (Free(exit)) return true;
             for (int i = 0; i < 4; i++)
             {
-                var next = new Vector3(-.13f, .036f, -.592f + i * .33f);
+                var next = Kestrel.Active ?
+                    KestrelWalk.BerthApproach + Vector3.forward * ((i - 1.5f) * .46f) :
+                    new Vector3(-.13f, .036f, -.592f + i * .33f);
                 if (!Free(next)) continue;
                 exit = next;
                 return true;
@@ -55,12 +72,13 @@ namespace Heliopause
         public bool LieDown()
         {
             if (Moving || !game.Feet.Grounded || game.Outside) return false;
-            exit = new Vector3(.115f, .036f, Mathf.Clamp(game.transform.position.z, -.592f, .438f));
+            exit = Kestrel.Active ? KestrelWalk.BerthApproach :
+                new Vector3(.115f, .036f, Mathf.Clamp(game.transform.position.z, -.592f, .438f));
             if (!FindExit()) return false;
             Begin(false);
             motor.enabled = false;
             game.Feet.Recline();
-            game.transform.SetPositionAndRotation(Reclined, Supine);
+            game.transform.SetPositionAndRotation(reclined, Supine);
             return true;
         }
 
@@ -89,20 +107,20 @@ namespace Heliopause
         {
             if (!Moving)
             {
-                yaw = ViewYaw + Mathf.Clamp(Mathf.DeltaAngle(ViewYaw, yaw), -99, 91);
+                float centre = Kestrel.Active ? 180 : viewYaw;
+                yaw = centre + Mathf.Clamp(Mathf.DeltaAngle(centre, yaw), -99, 91);
                 pitch = Mathf.Clamp(pitch, -81, 28);
-                eye.SetPositionAndRotation(Pillow, Quaternion.Euler(pitch, yaw, 0));
+                eye.SetPositionAndRotation(pillow, Quaternion.Euler(pitch, yaw, 0));
                 return false;
             }
 
             elapsed += dt;
             float t = Mathf.SmoothStep(0, 1, elapsed / (rising ? .54f : .66f));
-            yaw = rising ? -90 : ViewYaw;
-            pitch = rising ? 7 : ViewPitch;
-            var end = rising ? exit + new Vector3(-.11f, 1.62f, 0) : Pillow;
+            yaw = rising ? aisle * 90 : viewYaw;
+            pitch = rising ? 7 : -3;
+            var end = rising ? exit + new Vector3(aisle * .11f, 1.62f, 0) : pillow;
             // Sit at the open edge before rolling onto the pillow. The arch
             // stays below the linen lockers and inboard of the reading light.
-            var edge = new Vector3(.64f, 1.56f, -.142f);
             var p = Vector3.Lerp(Vector3.Lerp(start, edge, t), Vector3.Lerp(edge, end, t), t);
             eye.SetPositionAndRotation(p, Quaternion.Slerp(startLook, Quaternion.Euler(pitch, yaw, 0), t));
             if (t < 1) return false;

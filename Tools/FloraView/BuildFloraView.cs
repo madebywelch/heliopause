@@ -35,14 +35,10 @@ namespace Heliopause
             if (!field || !field.leaves || !field.leaves.shader)
                 throw new InvalidOperationException("The landing scene is missing its foliage material.");
 
-            var ship = FloraViewShip.Capture(flight);
-            ship.SetActive(false);
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
-            SceneManager.MoveGameObjectToScene(ship, scene);
             SceneManager.SetActiveScene(scene);
             var viewer = new GameObject(Product).AddComponent<FloraView>();
             viewer.leaves = field.leaves;
-            viewer.ship = ship;
             const string rain = "Assets/Heliopause/Runtime/FloraViewRain.shader";
             viewer.drops = MaterialAsset("Rain", AssetDatabase.LoadAssetAtPath<Shader>(rain));
             EditorSceneManager.CloseScene(flight, true);
@@ -50,7 +46,7 @@ namespace Heliopause
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(.035f, .045f, .06f);
-            if (scene.rootCount != 2 || !EditorSceneManager.SaveScene(scene, ScenePath))
+            if (scene.rootCount != 1 || !EditorSceneManager.SaveScene(scene, ScenePath))
                 throw new InvalidOperationException("Failed to create the isolated viewer scene.");
 
             // The studio creates its opaque surfaces with Shader.Find. Retain
@@ -58,6 +54,19 @@ namespace Heliopause
             var preload = new List<Object>(PlayerSettings.GetPreloadedAssets());
             foreach (var name in new[] { "Lit", "Unlit" })
                 preload.Add(MaterialAsset(name, Shader.Find("Universal Render Pipeline/" + name)));
+            var lit=Shader.Find("Universal Render Pipeline/Lit");
+            var coating=MaterialAsset("Coating",lit);
+            coating.EnableKeyword("_EMISSION");
+            coating.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            preload.Add(coating);
+            var lamp=MaterialAsset("Lighting",lit);
+            lamp.EnableKeyword("_EMISSION");
+            preload.Add(lamp);
+            var privacy=MaterialAsset("Privacy",lit);
+            privacy.EnableKeyword("_EMISSION");
+            privacy.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            preload.Add(privacy);
+            preload.Add(MaterialAsset("Glazing",Shader.Find("Heliopause/Pressure glass")));
             PlayerSettings.SetPreloadedAssets(preload.ToArray());
         }
 

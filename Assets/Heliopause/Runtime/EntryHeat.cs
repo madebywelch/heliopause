@@ -14,8 +14,8 @@ namespace Heliopause
         public float Glow { get; private set; }
         public float Wear { get; private set; }
 
-        static readonly Vector3 Radii = new(3.95f, 2.54f, 8.42f);
-        static readonly Vector3 Centre = new(0, 1, -.38f);
+        Vector3 radii, centre, windscreen;
+        float beam;
         Vector3 positive, negative, leading, tangent;
         float advection, sweep, sideHeat;
         Material sheath, coating;
@@ -78,7 +78,7 @@ namespace Heliopause
             {
                 spill.intensity = (4 * Glow + 13 * Flux) * (.88f + .12f * leading.z) *
                     (.89f + .17f * Mathf.PerlinNoise(advection * 9, leading.y));
-                spill.transform.localPosition = new Vector3(leading.x * 1.37f, 1.72f + leading.y * .29f, 3.95f);
+                spill.transform.localPosition = windscreen + new Vector3(leading.x * beam, leading.y * .29f, 0);
             }
 
             coating.SetVector("_Sweep", new Vector4(sweep, sideHeat, 0, 0));
@@ -91,8 +91,10 @@ namespace Heliopause
             foreach (var (mesh, slot, plate) in skins)
             {
                 if (!mesh || !mesh.gameObject.activeInHierarchy) continue;
+                var current = mesh.sharedMesh;
+                if (!current || slot >= current.subMeshCount) continue;
                 draw.matProps = plate;
-                Graphics.RenderMesh(draw, mesh.sharedMesh, slot, mesh.transform.localToWorldMatrix);
+                Graphics.RenderMesh(draw, current, slot, mesh.transform.localToWorldMatrix);
             }
         }
 
@@ -114,19 +116,65 @@ namespace Heliopause
                         skins.Add((mesh, i, bind));
                 }
             }
-            var skin = game.damage.skin.transform;
-            Skin(skin.Find("Hull"), false);
-            Skin(game.hatch, true);
-            Skin(skin.Find("Boarding ramp"), true);
-            Skin(skin.Find("Boarding tongue"), true);
-            Skin(skin.Find("Gear"), true);
+            Vector3 extents;
+            if (game.Model)
+            {
+                // Only fixed exterior parts set the envelope. Deployed gear
+                // and steps extend beyond it while the ship is on the ground.
+                var bounds = new Bounds();
+                var fixedPose = new MaterialPropertyBlock();
+                fixedPose.SetMatrix("_SkinToShip", Matrix4x4.identity);
+                foreach (var part in game.Model.Parts)
+                {
+                    bool shell = part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque";
+                    bool engine = part.Path == "Kestrel/Drives/Engine cowls";
+                    if (shell || engine || part.Path == "Kestrel/Observation glazing")
+                        bounds.Encapsulate(part.Bounds);
+
+                    // The quartz contributes to the bow profile but never to
+                    // the scorch overlay. Follow only the original finish slot
+                    // when an impact adds cut edges and exposed lining.
+                    bool skin = shell && part.Material is ("K / opaline titanium" or "K / ablation shield"
+                        or "K / deep ocean enamel" or "K / burnished petrol" or "K / ceramic hatches"
+                        or "K / hairline");
+                    if (skin || engine && part.Material == "Kestrel  /  Drive  /  Pearl ceramic")
+                        skins.Add((part.Transform.GetComponent<MeshFilter>(), 0, fixedPose));
+                    else if (part.Path == "Kestrel/Boarding" && part.Name.StartsWith("Entry  /  Rear shield",System.StringComparison.Ordinal))
+                    {
+                        var stowed = new MaterialPropertyBlock();
+                        stowed.SetMatrix("_SkinToShip", part.Transform.localToWorldMatrix);
+                        skins.Add((part.Transform.GetComponent<MeshFilter>(), 0, stowed));
+                    }
+                }
+                centre = bounds.center;
+                extents = bounds.extents;
+                radii = Vector3.Scale(extents, new Vector3(1.09f, 1.15f, 1.09f));
+                windscreen = new Vector3(0, KestrelHelm.Eye.y + .37f, KestrelHelm.Seat.z + 1.65f);
+                beam = 1.82f;
+            }
+            else
+            {
+                var skin = game.damage.skin.transform;
+                Skin(skin.Find("Hull"), false);
+                Skin(game.hatch, true);
+                Skin(skin.Find("Boarding ramp"), true);
+                Skin(skin.Find("Boarding tongue"), true);
+                Skin(skin.Find("Gear"), true);
+                centre = new Vector3(0, 1, -.38f);
+                extents = new Vector3(3.35f, 1.81f, 7.62f);
+                radii = new Vector3(3.95f, 2.54f, 8.42f);
+                windscreen = new Vector3(0, 1.72f, 3.95f);
+                beam = 1.37f;
+            }
             sheath = new Material(plasma);
-            sheath.SetVector("_InverseRadii", new Vector3(1 / Radii.x, 1 / Radii.y, 1 / Radii.z));
+            sheath.SetVector("_InverseRadii", new Vector4(1/radii.x, 1/radii.y, 1/radii.z, game.Model ? 1 : 0));
             coating = new Material(finish);
+            coating.SetVector("_PlateOrigin", centre);
+            coating.SetVector("_PlateScale", new Vector3(1/extents.x, 1/extents.y, 1/extents.z));
             spill = new GameObject("Reentry light").AddComponent<Light>();
             spill.transform.SetParent(transform, false);
             spill.color = new Color(1, .39f, .105f);
-            spill.range = 6;
+            spill.range = game.Model ? 9 : 6;
             spill.shadows = LightShadows.None;
             envelope = ShockMesh();
         }
@@ -135,11 +183,11 @@ namespace Heliopause
         {
             // Work in ellipsoid coordinates, then scale the wake back to
             // metres. Transport the transverse frame through vertical dives.
-            Vector3 axis = new Vector3(leading.x/Radii.x, leading.y/Radii.y, leading.z/Radii.z).normalized;
+            Vector3 axis = new Vector3(leading.x/radii.x, leading.y/radii.y, leading.z/radii.z).normalized;
             tangent = Vector3.ProjectOnPlane(tangent, axis).normalized;
             if (tangent.sqrMagnitude < .001f)
                 tangent = Mathf.Abs(axis.y) < .9f ? Vector3.up : Vector3.right;
-            var model = Matrix4x4.TRS(Centre, Quaternion.identity, Radii) *
+            var model = Matrix4x4.TRS(centre, Quaternion.identity, radii) *
                         Matrix4x4.Rotate(Quaternion.LookRotation(axis, tangent));
             sheath.SetFloat("_Flux", Flux);
             sheath.SetFloat("_Advection", advection);

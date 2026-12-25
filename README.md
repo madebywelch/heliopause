@@ -1,6 +1,6 @@
 # Heliopause
 
-Start on a new patch of dry ground on Vesper. Fly to Ochre, Lumen or Rime and choose your own landing site. Flying through the top of the atmosphere takes you into space. A vertical climb gets you there even if your trajectory will eventually bring you back down.
+Start aboard **Kestrel**, a 27 m survey cutter, on a fresh patch of dry ground on Vesper. Fly to Ochre, Lumen or Rime and choose your own landing site. Flying through the top of the atmosphere takes you into space. A vertical climb gets you there even if your trajectory will eventually bring you back down.
 
 ## Install and update on Mac
 
@@ -23,11 +23,20 @@ For playtest feedback, read the four-digit **Build** number at the top right of 
 
 Choose **Fair weather** or **Storm front** on the title screen, then click **New session** or press **Enter**. The weather keeps changing after you start. Open **Controls & settings** to review the keys or change steering and audio settings.
 
-1. Aim at the pilot chair and press **E**. Press **I** to start the engines. Let the turbines spool up. Hold **Left Shift** until the throttle reaches 20%.
+1. Aim at the right-hand chair and press **E**. The left seat is for observation. Press **I** to start the engines. Let the turbines spool up. Hold **Left Shift** until the throttle reaches 20%.
 2. Hold **Space** to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** and increase throttle to climb faster. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
 3. Release **Space** to fly where the nose points. The throttle stays where you set it, even when you leave the chair. At speed, compare your heading with your ground track. Turning the nose or firing the lift jets takes time to bend your flight path. In atmospheric flight, holding **Left Ctrl** reduces throttle to 20%. Release and press again to go below 20% and cut powered lift. Hold **C** to descend under power.
 4. Use the mouse or arrow keys to steer. **Q** and **E** roll the ship. **R** levels the nose and wings. **H** brakes and holds position at 20% power. The ship leans into crosswinds and steers its jets to oppose drift. Press **H** again to release, change throttle or use a translation control. You can also start a hover from the ground with **H** at 20% or more.
-5. Press **V** for an exterior view. The throttle gauge stays visible outside and appears briefly after throttle changes in the cockpit. Press **F** to stand up. Hold **A** or **D** while pressing **F** to choose the left or right side of the chair if clear. **Esc** opens settings and the control list.
+5. Press **V** for an exterior view. The throttle gauge stays visible outside and appears briefly after throttle changes in the cockpit. Press **F** to stand up. Both front seats return you to the center aisle. **Esc** opens settings and the control list.
+
+## Carry a dispatch
+
+1. From the right seat, press **M** or click **MAP**. Drag to turn the map, scroll to zoom and select a world or its tab. The orbits and body sizes are exaggerated for readability. The simulation keeps running.
+2. While parked on dry ground, select another world and choose **Accept and set course**. The ship can hold one sealed dispatch. A Vesper to Ochre run pays 950 credits. You can also set a waypoint without accepting work.
+3. Use **Esc** to return to flight. Lift off and follow the warp instructions below. Check the arrival forecast on the map, then use **WX** for local storm motion. The forecast samples the projected entry point, which can be far from where you land.
+4. Land on dry ground on the destination world and let the ship settle. Open **M** and choose **Deliver and collect**. Diversions, flybys and water landings keep the dispatch aboard.
+
+The manifest tracks the packet. It occupies no suit slot. Ending the session discards it. Completed fees persist on this installation. Dispatches and credits are local, with no marketplace or trading yet.
 
 ## Fly to daylight
 
@@ -52,7 +61,7 @@ Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual fli
 2. From 145 km, a full-power nose-down dive takes about **54 seconds to reach 80 m above the surface**. The air glows around the hull at high speed. The glow fades as you slow. Scorch marks remain on the nose and flanks for the session.
 3. Check vertical speed and stopping distance on Flight. **TERRAIN** warns of a predicted collision or hard splashdown. **PULL UP** means impact is imminent. Brake early with **H** or climb with **Space**. **R** levels the ship. Deploy the gear with **L** over land and use small translation inputs to position the ship.
 4. With the throttle at 20%, hold **C** to lower the ship. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can disable the drive and rupture the pressure hull.
-5. The steps unfold over 1.5 seconds on land. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship. The hatch stays locked in flight and afloat. A hard splashdown can submerge the cabin before buoyancy brings it back up.
+5. The outer cover opens before the two stair flights unfold. Allow about three seconds. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship. The hatch stays locked in flight and afloat. A hard splashdown can submerge the cabin before buoyancy brings it back up.
 
 ## Read the helm
 
@@ -66,17 +75,19 @@ Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual fli
 
 ## Inside and on shore
 
-Aim at a fixture, chair, door or drawer until its prompt appears. Click or press **E**. An open hatch can be closed by aiming through its opening. Step clear of the threshold. Crossing the steps and moving clear closes it automatically. If the ramp is stowed, **E** deploys it first. In a crosswind, rain can blow through a partly open door and leave wet patches on the deck.
+Aim at a fixture, chair, door or drawer until its prompt appears. Click or press **E**. An open hatch can be closed by aiming through its opening. Step clear of the threshold. Crossing the steps and moving clear closes it automatically. If the ramp is stowed, **E** deploys it first. Outside, aim at the closed cover from clear of the stair path. In a crosswind, rain can blow through a partly open door and leave wet patches on the deck.
 
 The shower has a temperature dial and a separate flow valve. The lid and flush work independently. Shower heat and pumps draw power. The lockers and drawers are empty.
 
-Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or a movement key to get up. To look out the window from the mattress, jump toward it from the aisle. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand. You can also sit at the chart table and stand with **E** or **F**.
+Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or a movement key to get up. To look out the window from the mattress, jump toward it from the aisle. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand. Aim at either center cushion beside the lounge table to sit. Press **E** or **F** to stand.
 
-On foot, press **Tab** to open the pack. Drag items between storage and the six numbered hotbar slots. Use **1** through **6** to use the contents of a slot. By default, press **1** to transfer oxygen from a three-minute cartridge. The cartridge retains any surplus. On foot, use **2** to equip the 6× monocular and hold right click to look through it. **3** equips the handheld life detector. It scans automatically within 64 m and follows your view. Face a return to read its species and activity. Hold right click and aim at a tree, a smaller plant or an animal to identify it. Press the same number to stow a tool. A hard strike with the hull or an extended leg can kill an animal and remove its signal from both scanners.
+On foot, press **Tab** to open the pack. Drag items between storage and the eight numbered quick slots. Storage has three rows of eight slots. Use **1** through **8** to use the contents of a slot. By default, press **1** to transfer oxygen from a three-minute cartridge. The cartridge retains any surplus. On foot, use **2** to equip the 6× monocular and hold right click to look through it. **3** equips the handheld life detector. It scans automatically within 64 m and follows your view. Face a return to read its species and activity. Hold right click and aim at a tree, a smaller plant or an animal to identify it. Try the fern between the lounge and the bridge. You can identify its leaves even during warp. Press the same number to stow a tool. A hard strike with the hull or an extended leg can kill an animal and remove its signal from both scanners.
 
-Use **WX** at the helm to find a gap in the storm. On shore, grass bends under your boots. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away.
+Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, visibility and corrosive rain on the instruments. A passing downburst can hide the ground. A sealed cabin protects the pilot while the hull still takes the wind load. On shore, grass bends under your boots. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away.
 
-If the ship lands upside down, press **F** to leave the helm and walk along the ceiling to the hatch. The steps fold clear. Press **E** to open the hatch. To climb back inside, face the open hatch at close range and press **Space**.
+If the ship lands upside down, press **F** to leave the helm and walk along the ceiling to the hatch. The steps fold clear. Press **E** to open the hatch. To climb back inside, face the outer ledge and press **Space**. Open the hatch from the ledge.
+
+Hold **O** to inspect the local ship. Internal structure shows through the pressure shell and damaged areas light up. Release to restore your camera. Broken lamps stay off until repaired. Aim at the hatch and press **F** to service the vessel.
 
 ## Engineering
 
@@ -109,7 +120,9 @@ Aim at the drive isolator and press **E** to cut propulsion and zero the throttl
 | T | | Toggle 30× orbital time |
 | V | Exterior view from inside the ship | Toggle exterior view and keep flying |
 | P | Show or hide FPS | Show or hide FPS |
-| Tab | Inventory | Inventory |
+| Tab | Inventory | Life scan |
+| M | | Open or close the system map and courier manifest |
+| Hold O | Inspect damage | Inspect damage |
 | Esc | Pause, settings and controls | Pause, settings and controls |
 
 Enable **Ctrl descends, Z reduces throttle** to descend with **Left Ctrl** or **C** and lower throttle with **Z**. **Switches and warnings** controls the spoken terrain alerts. Settings save locally when you start or resume a flight. The frame rate appears by default and updates every half second.
@@ -132,11 +145,13 @@ On Vesper, start in fair weather and watch the low grass beyond the bow. Reedhar
 
 Watch from a distance to see a family change lookouts. Approach one animal on foot, then back away. A witness alerts nearby relatives. Reedharts tend to bunch together in flight. Sailbacks fan out before rejoining the group. Active thrust and low passes also disturb animals.
 
-The game simulates up to 24 nearby animals within 250 m. A seed determines family membership and habitat. Walking paths, feeding and alarms are local to the loaded area. Individuals can browse only where actual plants have grown. Distant ground cover represents the landscape without simulating every plant or animal on the planet.
+The game simulates up to 24 nearby land animals within 250 m. A seed determines family membership and habitat. Walking paths, feeding and alarms are local to the loaded area. Individuals can browse only where actual plants have grown. Distant ground cover represents the landscape without simulating every plant or animal on the planet.
 
 A seed controls each world’s geological provinces, atmospheric depth, cloud fields, rainfall and waves. Clouds, rain and the weather map sample the same moving storm field. Passing cells can open dry gaps in a front. Rain depends on cloud cover overhead. On foot, your local weather can differ from the conditions at the ship. Wind and ship motion set the direction of rain against the hull. Navigation forecasts storm intensity eight seconds ahead along the current ground track.
 
 On approach the game prepares terrain along the projected flight path. Nearby foliage blends between levels of detail. As you climb, distant crowns give way to the canopy color on the regional terrain. On foot, the 7 × 7 grid of local terrain tiles, nearby water and vegetation follow the observer. Up to four extra collision tiles keep the parked ship supported. Wake foam and spray drift in the water frame. Dry landings kick up sunlit dust that disperses downwind. A protected starting area reserves a landing footprint and a path to the weather station.
+
+Scan over open water for schools of Glassfin, winged Veilrays and surfacing Ridgewhales. Both life scanners share their identities. Up to 48 nearby marine animals follow local currents and avoid shallows.
 
 All four oceans have seeded currents. The hull drifts with the current, wind and waves when afloat. Turn the engines on, set 20% power and use **H** to lift into a position hold. The ocean surface follows the intact hull, windows, side extensions and engine housings. Cosmetic dents and tiny fittings do not change the cutout.
 
@@ -152,7 +167,7 @@ Collision sweeps and sampled support points approximate the hull. A missing leg 
 
 The title and game use the same landing site. Copy the unsigned number from the `Vesper landing seed` log entry into the `HELIOPAUSE_SITE_SEED` environment variable to replay a landing. Batch checks default to seed 1.
 
-Use Unity 6000.7.1f1 and open `Assets/Scenes/Heliopause.unity`. All five FBXs are checked in. The shore is generated when the scene loads. Blender 5.3 is needed only for geometry changes. Generator usage is in `Tools/Blender`. **Heliopause > Rebuild landing scene** regenerates the scene and materials from source. Save any hand edits separately before rebuilding. **Heliopause > Validate vessel** runs the edit-mode checks on the landing scene.
+Use Unity 6000.7.1f1 and open `Assets/Scenes/Heliopause.unity`. Kestrel loads at play time from its [packaged Blender export](Tools/Blender/Kestrel/Game/README.md). Edit Mode retains the Surveyor scene and its system bindings. The shore is generated when the scene loads. Blender 5.3 is needed only for geometry changes. Generator usage is in `Tools/Blender`. **Heliopause > Rebuild landing scene** regenerates the scene and materials from source. Save any hand edits separately before rebuilding. **Heliopause > Validate vessel** runs the edit-mode checks on the landing scene.
 
 From the repository root with the editor running and the Unity CLI enabled, run
 
@@ -165,15 +180,15 @@ unity cmd build status
 
 Use [the two-player check](Tools/Tests/Crew/README.md) to exercise the LAN flow on one Mac. Automated batch runs mute the final audio output without changing saved volume.
 
-Run `Tools/Tests/flight-tests.sh` to import a clean temporary copy. The checks cover hatch rain, ramp operation, crouching, the berth, drive isolation, audio cues, FPS, storm hold, high-speed traversal and transfers between worlds. Wildlife checks cover live plant contact, lookout rotation, alarm propagation, detours and the LIFE display. The tests also check terrain under the player and parked hull, gear overload, sunlight, vegetation and cloud exposure, and compare rock and water impacts. Set `UNITY_EDITOR` to the Unity executable for a custom install. The runner leaves the log on failure. It does not enter play mode in the open project.
+Run `Tools/Tests/flight-tests.sh` for both airframes in clean temporary copies. Set `HELIOPAUSE_SHIP=Kestrel` for the new airframe checks alone or `HELIOPAUSE_SHIP=Surveyor` for the original flight and world regression suite. The older editor capture scripts use Surveyor unless you explicitly select Kestrel. The checks cover hatch rain, ramp operation, crouching, the berth, drive isolation, audio cues, FPS, storm hold, high-speed traversal and transfers between worlds. Wildlife checks cover live plant contact, lookout rotation, alarm propagation, detours and the LIFE display. The tests also check terrain under the player and parked hull, gear overload, sunlight, vegetation and cloud exposure, and compare rock and water impacts. Set `UNITY_EDITOR` to the Unity executable for a custom install. The runner leaves the log on failure. It does not enter play mode in the open project.
 
 ## Live viewer
 
 Open **Heliopause Viewer.app** alongside the game. Check the build number in the upper right of each window before comparing. The viewer renders the meshes locally and keeps its own weather clock. **Copy view details** copies the selection, weather and camera settings for a feedback message. It sends nothing.
 
 - Choose **Flora** and a world, species, variety and population. The up and down arrows change species, left and right change varieties, and **W** switches worlds. For fungi, choose a single cap, pair or triple.
-- Choose **Ship** to orbit the parked ship. The study uses the exterior and cabin meshes in a fixed pose. Flight, displays, damage, ocean physics and the planetary sky run in the game.
-- Choose **Fauna** and press **W** to rotate through all four native species. Click a motion or cycle with left and right. Compare forward walking with backing up, sidesteps with turns, and lying down with rising. Under **Favorite plant**, open the plant in the Flora viewer. **Tab** cycles through Flora, Ship and Fauna.
+- Choose **Ship** to orbit Kestrel. The study uses the exterior and cabin meshes in a fixed pose. Flight, displays, damage, ocean physics and the planetary sky run in the game.
+- Choose **Fauna** and press **W** to rotate through all four land species. Click a motion or cycle with left and right. Compare forward walking with backing up, sidesteps with turns, and lying down with rising. Under **Favorite plant**, open the plant in the Flora viewer. **Tab** cycles through Flora, Ship and Fauna.
 - Drag to orbit, scroll to zoom, and Shift-drag to move the subject vertically. **R** resets the camera. **H** hides the interface and **Esc** restores it.
 - Wind speed, direction and rain carry between selections. The bearing points downwind in the scene. **Space** pauses the simulation while the camera remains free. Changing a weather slider resumes animation.
 
@@ -206,6 +221,8 @@ Tools/Tests/world-survey.sh "$HOME/Desktop/Heliopause-pair" 0:1214609885 1:18696
 The ship, suit, pilot, interior and weather station are modeled in Blender. The game generates plants and animals from species-specific geometry, joint and material rules. It also generates terrain, weather, waves, instrument graphics, wet glass and the sky. Rock and interior materials use the texture sources below.
 
 The local mix includes cabin, drive, footstep, pressure leak and impact tracks. ElevenLabs supplied rain, wind, hull patter, thunder, mechanical switch, release, atmospheric transition, broken glazing and water impact sounds. The storm mix follows hatch travel, the listener’s position and damage to the pressure shell. Thunder follows the flash with a delay based on distance. The Sound plugin supplied the 16 surface footfalls, chair, berth, helm panel, hatch, ignition, liftoff, shower, warp, compressor and valve cues and the instrumental pieces *Solitude*, *Periapsis* and *Entry*.
+
+The Sound plugin supplied the new cabin fan, wind, landing gear, hull impacts, scraping and hoof sounds. Each of the four land animals and three marine species has separate feeding, resting, contact, alarm and injury recordings. Game clips are edited from the original recordings, trimmed, leveled and placed in space relative to the listener.
 
 Music starts after five seconds of play and alternates between the two pieces with 35 seconds of quiet between them. New tracks wait until warp ends. Descending through the top of the atmosphere brings in *Entry* for 30 seconds and lowers any music already playing. Adjust music independently in the pause menu. Muting music or master volume preserves your place. All audio is local. No service connection or credentials are needed to run the game.
 

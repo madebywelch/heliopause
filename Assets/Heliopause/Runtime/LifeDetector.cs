@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Heliopause
 {
     // A rotating search beam fixed to the local horizon. Return positions
-    // stay on the ground between sweeps, even while the vessel is moving.
+    // stay at the last fix between sweeps, even while the vessel is moving.
     public sealed class LifeDetector
     {
         public const float Range=200, IdentificationRange=64, SweepSeconds=2.4f;
@@ -14,7 +14,8 @@ namespace Heliopause
             public string Name, Activity;
             public Vector3 Position;
             public float Bearing, Range, Heading, Course, Speed, Age;
-            public bool HasPrevious;
+            public bool HasPrevious, Marine;
+            public float Depth;
             public float PreviousBearing, PreviousRange;
             internal double east,north,lastEast,lastNorth;
             internal float height;
@@ -24,7 +25,8 @@ namespace Heliopause
         static readonly Vector3 Aperture=new(0,2.78f,-2.78f);
         readonly RaycastHit[] hits=new RaycastHit[24];
         readonly Dictionary<string,string> foodLabels=new();
-        Track[] tracks=new Track[FaunaField.Capacity], prior=new Track[FaunaField.Capacity];
+        const int Capacity=FaunaField.Capacity+MarineField.Capacity;
+        Track[] tracks=new Track[Capacity], prior=new Track[Capacity];
         bool enabled;
         float pulse,hold;
         public bool Pulsing => pulse>0;
@@ -58,7 +60,7 @@ namespace Heliopause
         {
             for(int i=0;i<Count;i++)
             {
-                if(tracks[i].Id!=id) continue;
+                if(tracks[i].Marine || tracks[i].Id!=id) continue;
                 Count--;
                 System.Array.Copy(tracks,i+1,tracks,i,Count-i);
                 tracks[Count]=default;
@@ -77,13 +79,18 @@ namespace Heliopause
         // The same coast, terrain, outcrop and trunk meshes used by the
         // collision predictor form the local horizon. Over a 200 m chord
         // planetary curvature contributes less than 3 mm at its midpoint.
-        bool Visible(in FaunaContact animal,Vector3 up,Vector3 eye,bool handheld,ref bool synced)
+        static Vector3 Chest(in FaunaContact animal,Vector3 up)
         {
             // Match the lowering of the torso in Fauna.shader.
             float rest=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.067f,1,animal.Rest));
             float chest=OceanWorld.Biome(animal.Species)==0?.8f-.569f*rest:.62f-.497f*rest;
+            return animal.Position+up*(chest*animal.Scale);
+        }
+
+        bool Visible(Vector3 target,Vector3 eye,bool handheld,ref bool synced)
+        {
             var origin=handheld?eye:Aperture;
-            var aim=animal.Position+up*(chest*animal.Scale)-origin;
+            var aim=target-origin;
             float length=aim.magnitude;
             if(!(length>0)) return false;
             if(!synced)
@@ -168,32 +175,41 @@ namespace Heliopause
             (tracks,prior)=(prior,tracks);
             int previous=Count;
             Count=0;
-            for(int i=0;i<fauna.Count;i++)
+            int total=fauna.Count+(game.Marine?.Count??0);
+            for(int i=0;i<total;i++)
             {
-                var animal=fauna[i];
-                var relative=animal.Position-eye;
+                bool marine=i>=fauna.Count;
+                var animal=marine?default:fauna[i];
+                var swimmer=marine?game.Marine[i-fauna.Count]:default;
+                uint id=marine?swimmer.Id:animal.Id;
+                var relative=(marine?swimmer.Position:animal.Position)-eye;
                 float distance2=relative.sqrMagnitude;
                 if(!(distance2<=range*range)) continue;
                 int j=0;
-                while(j<previous && prior[j].Id!=animal.Id) j++;
+                while(j<previous && (prior[j].Id!=id || prior[j].Marine!=marine)) j++;
                 bool known=j<previous;
                 var track=known?prior[j]:default;
                 var offset=pose*relative;
                 if(Mathf.Repeat(azimuth-Compass(offset),360)<arc)
                 {
-                    if(!Visible(animal,up,eye,handheld,ref synced)) continue;
+                    var target=marine?swimmer.Position:Chest(animal,up);
+                    if(!Visible(target,eye,handheld,ref synced)) continue;
                     track.HasPrevious=known;
                     track.lastEast=track.east;
                     track.lastNorth=track.north;
-                    track.east=animal.East;
-                    track.north=animal.North;
+                    track.east=marine?swimmer.East:animal.East;
+                    track.north=marine?swimmer.North:animal.North;
                     track.height=height+offset.y;
-                    track.Id=animal.Id;
-                    track.Name=distance2<=IdentificationRange*IdentificationRange?animal.Name:null;
-                    track.Activity=track.Name==null?null:Observe(animal);
-                    track.Heading=Compass(pose*animal.Forward);
+                    track.Id=id;
+                    track.Marine=marine;
+                    track.Depth=swimmer.Depth;
+                    track.Name=distance2<=IdentificationRange*IdentificationRange?(marine?swimmer.Name:animal.Name):null;
+                    track.Activity=track.Name==null?null:marine?swimmer.Activity:Observe(animal);
+                    track.Heading=Compass(pose*(marine?swimmer.Forward:animal.Forward));
                     track.Course=track.Heading;
-                    if(animal.Speed>.05f)
+                    if(marine && swimmer.Speed>.05f)
+                        track.Course=Compass(new Vector3(swimmer.course.x,0,swimmer.course.y));
+                    else if(!marine && animal.Speed>.05f)
                     {
                         // Undo the body-frame projection in FaunaField.Move.
                         // Facing follows the tilted torso, travel the ground.
@@ -202,7 +218,7 @@ namespace Heliopause
                         var step=forward*animal.Travel.y+right*animal.Travel.x;
                         track.Course=Mathf.Repeat(Mathf.Atan2(step.x,step.y)*Mathf.Rad2Deg,360);
                     }
-                    track.Speed=animal.Speed;
+                    track.Speed=marine?swimmer.Speed:animal.Speed;
                     track.Age=0;
                 }
                 else

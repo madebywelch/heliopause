@@ -9,21 +9,34 @@ namespace Heliopause
         readonly Expedition game;
         readonly AudioClip terrain, pullUp;
         readonly RaycastHit[] hits=new RaycastHit[64];
+        readonly Bounds[] envelope=new Bounds[3];
         public AudioSource Voice { get; }
         public float Seconds { get; private set; }
         public bool Urgent { get; private set; }
         public string Text => Urgent ? "PULL UP" : Seconds>0 ? "TERRAIN" : "";
-        float scan, repeat;
-        bool lastUrgent;
+        float scan, clearTime;
+        bool cautioned, escalated;
+        public int Calls { get; private set; }
 
         public TerrainWarning(Expedition owner)
         {
             game=owner;
+            // Keep the narrow bow and the broad aft drives separate. The
+            // flight solver provides these sections for either airframe.
+            foreach(var b in HullSweep.Hull) Include(b);
+            foreach(var b in HullSweep.Fairings) Include(b);
             terrain=Resources.Load<AudioClip>("Warnings/Terrain");
             pullUp=Resources.Load<AudioClip>("Warnings/PullUp");
             Voice=owner.gameObject.AddComponent<AudioSource>();
             Voice.playOnAwake=false;
             Voice.spatialBlend=0;
+        }
+
+        void Include(Bounds b)
+        {
+            int i=b.center.z< -4?0:b.center.z>4?2:1;
+            if(envelope[i].size==Vector3.zero) envelope[i]=b;
+            else envelope[i].Encapsulate(b);
         }
 
         void Clear()
@@ -36,9 +49,15 @@ namespace Heliopause
         public void Tick(float dt)
         {
             if(game.Paused || AudioListener.pause || !(dt>0) || !float.IsFinite(dt)) return;
-            repeat-=dt;
+            // One terrain call per approach. A brief break between forecast
+            // chords, or easing off the stick for a frame, is not a new risk.
+            if(Seconds<=0)
+            {
+                clearTime+=dt;
+                if(clearTime>=3) cautioned=escalated=false;
+            }
             var flight=game.Local;
-            if(game.Lost || !game.Power.Live || game.InOrbit || game.Route.Active || !flight.Active ||
+            if(game.Lost || game.Crew?.Visiting==true || !game.Power.Live || game.InOrbit || game.Route.Active || !flight.Active ||
                 flight.Lifting || flight.HullRest || flight.Tumbling || flight.Offshore && flight.Clearance<=0 ||
                 game.Holding && game.EngineOn && flight.Velocity.sqrMagnitude<.09f)
             {
@@ -52,27 +71,27 @@ namespace Heliopause
                 scan=.15f;
                 float speed=flight.Velocity.magnitude;
                 float brake=ProximityFlight.BrakeDistance(speed)/Mathf.Max(1,speed);
-                Seconds=Predict(Mathf.Min(12,6+brake));
+                Seconds=Predict(Mathf.Min(10,5+brake));
                 if(Seconds<=0) { Clear(); return; }
+                clearTime=0;
                 Urgent=Seconds<=1.6f+brake+(Urgent?.45f:0);
             }
 
             Voice.volume=game.Settings.cues;
-            if(Seconds<=0 || Voice.volume<=0 || repeat>0 && (!Urgent || lastUrgent)) return;
+            if(Seconds<=0 || Voice.volume<=0 || escalated || cautioned && !Urgent) return;
             // A new pull-up can interrupt a caution but never stack two calls.
-            // Without the urgent clip, repeat the terrain call. No caution
-            // recording means text only until an actual pull-up is needed.
             var clip=Urgent && pullUp ? pullUp : terrain;
             if(!clip) return;
             if(Voice.isPlaying)
             {
-                if(!Urgent || lastUrgent || Voice.clip==clip) return;
+                if(!Urgent || Voice.clip==clip) return;
                 Voice.Stop();
             }
             Voice.clip=clip;
             Voice.Play();
-            lastUrgent=Urgent;
-            repeat=Urgent?3:8;
+            Calls++;
+            cautioned=true;
+            escalated=Urgent;
         }
 
         // The physics scene is in hull coordinates. Sweep short chords of
@@ -84,12 +103,9 @@ namespace Heliopause
             if(distance<.01f) return 0;
             var direction=inverse*(move/distance);
             float first=float.PositiveInfinity;
-            // The aft engines have a wider beam than the pressure hull.
-            for(int i=0;i<2;i++)
+            foreach(var bounds in envelope)
             {
-                var centre=i==0 ? new Vector3(0,1.1f,-.35f) : new Vector3(0,1.2f,-6.25f);
-                var extent=i==0 ? new Vector3(2.1f,1.65f,6.6f) : new Vector3(3.6f,1.4f,1.8f);
-                int n=Physics.BoxCastNonAlloc(inverse*start+centre,extent,direction,hits,
+                int n=Physics.BoxCastNonAlloc(inverse*start+bounds.center,bounds.extents,direction,hits,
                     Quaternion.identity,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 for(int j=0;j<n;j++)
                 {

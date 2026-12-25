@@ -1,5 +1,6 @@
 #ifndef HELIOPAUSE_HULL_WATER
 #define HELIOPAUSE_HULL_WATER
+#include "ShipVolume.hlsl"
 
 // Unbroken hull sections from Tools/Blender/hull.py. All dimensions are in
 // ship metres, after wave displacement. A pitch or roll therefore changes
@@ -282,6 +283,7 @@ float WaterBarrel(float3 p)
 
 float WaterHullDistance(float3 ship)
 {
+    if (_KestrelWeather>.5) return KestrelDistance(ship);
     float3 p=float3(abs(ship.x),ship.yz);
     float bounds=max(max(p.x-3.78,abs(p.y-1.3)-1.95),abs(p.z+.57)-7.72);
     if(bounds>2.4) return bounds;

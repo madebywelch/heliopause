@@ -30,10 +30,9 @@ namespace Heliopause
         public bool OverTag { get; private set; }
         public bool OverWarp { get; private set; }
 
-        // The pilot's eye is fixed in the cabin. In ray slopes from that
-        // eye, the centre pane is a convex trapezoid between the uprights.
-        // Inset the sill and cut the starboard corner for the sprung mascot.
-        // Check the whole graphic, including the expanded action under a tag.
+        // From the seated eye each inset pane is convex in ray slopes.
+        // Reserve the whole graphic, including its expanded action, within
+        // one pane so no upright cuts across a tag or receives a click.
         readonly struct Aperture
         {
             readonly Rect view;
@@ -47,21 +46,42 @@ namespace Heliopause
                 across=eye.right*(camera.aspect*view.height/(focal*view.width));
                 up=eye.up/focal;
                 origin=eye.forward-across*view.center.x-up*view.center.y;
-                anchor=camera.WorldToScreenPoint(eye.position+new Vector3(0,.18f,1));
+                Vector3 target=new(0,.18f,1);
+                if(Kestrel.Active)
+                {
+                    float x=eye.forward.x;
+                    target=new(x<-.37f ? -.54f : x>.47f ? .84f : .06f,0,1);
+                }
+                anchor=camera.WorldToScreenPoint(eye.position+target);
             }
 
-            public bool Clear(Vector2 pixel)
+            int Pane(Vector2 pixel)
             {
                 var d=origin+across*pixel.x+up*pixel.y;
-                return d.z>0 && d.y>-.04f*d.z && d.y<.35f*d.z &&
-                    Mathf.Abs(d.x)<.41f*d.z+.5f*d.y && d.y>.35f*d.x-.06f*d.z;
+                if(d.z<=0) return 0;
+                if(Kestrel.Active)
+                {
+                    // Kestrel's starboard pilot sits to the right of the bow
+                    // binding. Allow for the eye offset as the head turns.
+                    if(d.y<-.17f*d.z || d.y>.155f*d.z) return 0;
+                    if(d.x>-.17f*d.z && d.x<.27f*d.z) return 1;
+                    if(d.x>-.79f*d.z && d.x<-.30f*d.z) return 2;
+                    return d.x>.45f*d.z && d.x<1.66f*d.z ? 3 : 0;
+                }
+                return d.y>-.04f*d.z && d.y<.35f*d.z &&
+                    Mathf.Abs(d.x)<.41f*d.z+.5f*d.y && d.y>.35f*d.x-.06f*d.z ? 1 : 0;
             }
 
-            public bool Fits(Vector2 p,Vector2 half) =>
-                p.x>=view.xMin+half.x && p.x<=view.xMax-half.x &&
-                p.y>=view.yMin+half.y && p.y<=view.yMax-half.y &&
-                Clear(p-half) && Clear(p+half) &&
-                Clear(new(p.x-half.x,p.y+half.y)) && Clear(new(p.x+half.x,p.y-half.y));
+            public bool Clear(Vector2 pixel) => Pane(pixel)!=0;
+
+            public bool Fits(Vector2 p,Vector2 half)
+            {
+                if(p.x<view.xMin+half.x || p.x>view.xMax-half.x ||
+                    p.y<view.yMin+half.y || p.y>view.yMax-half.y) return false;
+                int pane=Pane(p-half);
+                return pane!=0 && Pane(p+half)==pane &&
+                    Pane(new(p.x-half.x,p.y+half.y))==pane && Pane(new(p.x+half.x,p.y-half.y))==pane;
+            }
 
             Vector2 Clamp(Vector2 p,Vector2 half) => new(
                 Mathf.Clamp(p.x,view.xMin+half.x,view.xMax-half.x),
@@ -179,14 +199,14 @@ namespace Heliopause
                 WarpButton=new Rect(DestinationTag.x,tag.y-39*unit,DestinationTag.width,32*unit);
         }
 
-        static bool Available(Expedition game)
+        internal static bool Available(Expedition game)
         {
             var route=game.Route;
             return route.Active || route.Assisting || game.InOrbit && game.Bay?.Isolated!=true && !game.DoorOpen &&
                 game.PowerPercent>=Transfer.WarpReserve && (!route.WaitRequired || route.CanWait);
         }
 
-        public string Hint(Expedition game)
+        public string Hint(Expedition game,bool inspecting=false)
         {
             var route=game.Route;
             if(route.Active) return $"Warp {Avionics.TimeLeft(route.SecondsLeft)}   J reverse";
@@ -200,9 +220,10 @@ namespace Heliopause
             }
             if(game.DoorOpen) return "Close the hatch";
             if(game.PowerPercent<Transfer.WarpReserve) return $"Warp needs {Transfer.WarpReserve:0}% battery";
+            if(route.WaitRequired && !route.CanWait && route.Eclipsed) return "Destination in eclipse";
             if(route.WaitRequired && !route.CanWait)
                 return route.Clear ? "Climb to clear path" : $"Blocked by {route.Origin}";
-            if(Selected)
+            if(Selected || inspecting)
             {
                 if(!game.EngineOn) return "Ignition required";
                 if(NeedCoast(game)) return game.Throttle<.2f ? "More thrust needed" : "Coast while waiting";
@@ -232,7 +253,7 @@ namespace Heliopause
         static bool NeedCoast(Expedition game) => game.Throttle<.2f ||
             game.InOrbit && game.Route.WaitRequired && game.Throttle>.2f;
 
-        void Activate(Expedition game)
+        internal void Activate(Expedition game)
         {
             var route=game.Route;
             if(!route.Active && !route.Assisting)
@@ -354,6 +375,7 @@ namespace Heliopause
                 Mathf.Abs(cursor.y-bounds.center.y)>.47f*bounds.height)) click=false;
             var target=game.avionics.PointAt(camera.transform.position,ray.direction,
                 click && !menu,mouse!=null && mouse.leftButton.isPressed && !changed && !menu);
+            if(game.Map.Open) return null;
             if(OverWarp) target=Command(game);
             else if(OverTag) target=game.Route.Returning ? game.Route.Origin : game.Route.Destination;
             if(click && (free || OverTag))
