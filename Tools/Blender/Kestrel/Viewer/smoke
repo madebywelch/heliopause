@@ -1,0 +1,16 @@
+#!/bin/bash
+set -e
+cd "$(dirname "$0")"
+dst="${1:-captures}"
+mkdir -p "$dst"
+app="${2:-Studio/Build/Kestrel.app}"
+codesign --verify --deep --strict "$app"
+KESTREL_CAPTURES="$PWD/$dst" nice -n 10 "$app/Contents/MacOS/Kestrel" -batchmode -force-metal -screen-width 1600 -screen-height 960 -logFile "$PWD/$dst/player.log"
+grep -q '^KESTREL player checks complete' "$dst/player.log"
+if grep -E 'Exception:|Shader error|failed to generate' "$dst/player.log"; then exit 1; fi
+for n in {0..10}; do
+    test -s "$dst/$n.png"
+    sips -g pixelWidth "$dst/$n.png" | grep -q 'pixelWidth: 1920'
+    sips -g pixelHeight "$dst/$n.png" | grep -q 'pixelHeight: 1080'
+done
+grep '^KESTREL ' "$dst/player.log"

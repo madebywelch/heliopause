@@ -1,9 +1,8 @@
 """Build the playable ship from the Kestrel design scene in Blender 5.3.
 
-The design checkout supplies Kestrel.blend and its sibling Source/ directory.
-From the game repository root run
+From the repository root run
 
-blender -b --factory-startup --disable-autoexec /path/to/Kestrel.blend \
+blender -b --factory-startup --disable-autoexec Tools/Blender/Kestrel/Kestrel.blend \
     --python-exit-code 1 --python Tools/Blender/Kestrel/Game/export.py
 
 Append -- --check to verify the packaged geometry without replacing it.

@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+if [[ $# -ne 1 || ! -f "$1" ]]; then echo "Usage: ./rebuild /path/to/Kestrel.blend" >&2; exit 2; fi
+src="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"
+cd "$(dirname "$0")"
+test -f Studio/.kestrel
+test ! -e Studio/Temp/UnityLockfile
+./extract "$src"
+mkdir -p Studio/Assets/StreamingAssets
+cp ship.bin Studio/Assets/StreamingAssets/Kestrel.bin
+shasum -a 256 "$src" ship.bin
+./run Build
+./smoke verification
+echo "Verified Studio/Build/Kestrel.app"

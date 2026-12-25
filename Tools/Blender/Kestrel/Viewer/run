@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eo pipefail
+cd "$(dirname "$0")"
+project=$PWD/Studio
+test -f "$project/.kestrel"
+test ! -e "$project/Temp/UnityLockfile"
+editor=/Applications/Unity/Hub/Editor/6000.7.1f1/Unity.app/Contents/MacOS/Unity
+action=${1:-Warm}
+if [ "$action" = Warm ]; then opts=(); else opts=(-executeMethod "KestrelBuild.$action"); fi
+nice -n 11 "$editor" -batchmode -quit -projectPath "$project" -logFile "$PWD/$action.log" "${opts[@]}"
