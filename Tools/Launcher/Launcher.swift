@@ -1,0 +1,285 @@
+import SwiftUI
+import AppKit
+
+extension GameBuild {
+    var number: String { String(format: "%04d", version) }
+}
+
+@MainActor
+final class FlightDeck: ObservableObject {
+    @Published private(set) var installed = LocalBuilds(current: nil, previous: nil)
+    @Published private(set) var offer: GameBuild?
+    @Published private(set) var status = "Checking for updates"
+    @Published private(set) var progress: Double?
+    @Published private(set) var failure: String?
+    @Published private(set) var busy = false
+    let core: LauncherCore
+
+    init(bundle: Bundle = .main, root: URL? = nil) throws {
+        guard let pin = bundle.object(forInfoDictionaryKey: "ReleasePublicKey") as? String else {
+            throw UpdateFailure("Missing release verification key. Reinstall the launcher.")
+        }
+        var url = bundle.bundleURL.deletingLastPathComponent().appendingPathComponent("Updates")
+        if let address = bundle.object(forInfoDictionaryKey: "ReleaseFeed") as? String {
+            guard let remote = URL(string: address), remote.scheme == "https" else {
+                throw UpdateFailure("The release service requires HTTPS.")
+            }
+            url = remote
+        }
+        core = try LauncherCore(baseURL: url, publicKey: pin, root: root)
+    }
+
+    var available: GameBuild? {
+        guard let offer, offer.version > (installed.current?.version ?? 0) else { return nil }
+        return offer
+    }
+
+    private func perform(_ message: String, _ action: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        failure = nil
+        busy = true
+        status = message
+        Task {
+            defer { busy = false; progress = nil }
+            do { try await action() }
+            catch {
+                failure = error.localizedDescription
+                status = installed.current == nil ? "Installation unavailable" : "Installed build retained"
+            }
+        }
+    }
+
+    func check(automatic: Bool) {
+        perform("Checking for updates") { [self] in
+            offer = nil
+            installed = try core.local()
+            let release = try await core.check()
+            offer = release
+            if available == nil {
+                status = "Up to date"
+            } else if installed.current == nil {
+                status = "Ready to install"
+            } else if automatic && release.version > installed.newest && !core.isRunning {
+                try await download(release)
+            } else {
+                status = "Build " + release.number + " available"
+            }
+        }
+    }
+
+    private func download(_ build: GameBuild) async throws {
+        progress = 0
+        status = "Installing build " + build.number
+        _ = try await core.install(build) { [weak self] value in
+            Task { @MainActor in
+                guard let self, let old = self.progress else { return }
+                self.progress = max(old, value)
+                if value >= 0.9 { self.status = "Verifying game" }
+            }
+        }
+        progress = nil
+        installed = try core.local()
+        status = "Ready to play"
+    }
+
+    func install(_ build: GameBuild) {
+        perform("Preparing update") { [self] in try await download(build) }
+    }
+
+    func restore() {
+        perform("Verifying saved build") { [self, core] in
+            installed = try await Task.detached { try core.rollback() }.value
+            status = "Saved build restored"
+        }
+    }
+
+    func play() {
+        perform("Verifying game") { [self, core] in
+            let url = try await Task.detached { try core.playableURL() }.value
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+            status = "Ready to play"
+        }
+    }
+}
+
+struct LauncherView: View {
+    @ObservedObject var deck: FlightDeck
+    @AppStorage("automatic") private var automatic = true
+    private let mint = Color(red: 0.55, green: 0.92, blue: 0.86)
+    private let deep = Color(red: 0.018, green: 0.046, blue: 0.066)
+
+    private func action(_ text: String, icon: String, primary: Bool, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                Text(text).fontWeight(.semibold)
+            }
+            .frame(minWidth: 136, minHeight: 43)
+            .padding(.horizontal, 10)
+            .foregroundStyle(primary ? deep : Color.white)
+            .background(primary ? mint : .white.opacity(0.11), in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    @State private var reading: Int?
+
+    private var notes: some View {
+        let saved = deck.installed
+        let builds = [deck.offer, saved.current, saved.previous].compactMap { $0 }
+        let list = builds.filter { item in
+            item.version == saved.current?.version || item.version == saved.previous?.version ||
+                item.version == deck.available?.version
+        }.reduce(into: [GameBuild]()) { items, item in
+            if !items.contains(item) { items.append(item) }
+        }.sorted { $0.version > $1.version }
+        let focus = list.first { $0.version == reading } ?? saved.current ?? list.first
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 18) {
+                Text("WHAT TO TEST").tracking(2).font(.system(size: 11, weight: .bold)).foregroundStyle(mint)
+                ForEach(list, id: \.version) { build in
+                    let label = build == saved.current ? "Installed" : build == saved.previous ? "Saved" : "New"
+                    let selected = build == focus
+                    Button {
+                        reading = build.version
+                    } label: {
+                        Text(build.number + "   " + label)
+                            .font(.system(size: 13, weight: .medium)).monospacedDigit()
+                            .foregroundStyle(selected ? .white : .white.opacity(0.68))
+                            .padding(.vertical, 5).padding(.horizontal, 10)
+                            .background(selected ? mint.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                    }.buttonStyle(.plain)
+                }
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(Array((focus?.notes ?? []).enumerated()), id: \.offset) { _, line in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Circle().fill(mint.opacity(0.85)).frame(width: 4, height: 4).offset(y: -3)
+                            Text(line).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if focus?.notes.isEmpty == true { Text("No test notes shipped with this build.") }
+                }.font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+            }.id(focus?.version)
+        }.frame(height: 164, alignment: .topLeading).padding(.vertical, 14)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            deep
+            if let picture = NSImage(named: "Orbit") {
+                Image(nsImage: picture).resizable().scaledToFill()
+                    .frame(width: 1030, height: 540).offset(x: 133)
+                    .frame(width: 900, height: 640, alignment: .topLeading).clipped()
+            }
+            LinearGradient(stops: [.init(color: deep, location: 0.16), .init(color: deep.opacity(0.84), location: 0.38),
+                                   .init(color: .clear, location: 0.63)], startPoint: .leading, endPoint: .trailing)
+            LinearGradient(stops: [.init(color: .clear, location: 0.30), .init(color: deep.opacity(0.93), location: 0.60),
+                                   .init(color: deep, location: 0.82)], startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 14) {
+                    ZStack {
+                        Circle().stroke(lineWidth: 1.6).frame(width: 29, height: 29)
+                        Ellipse().stroke(lineWidth: 1.4).frame(width: 44, height: 13).rotationEffect(.degrees(-32))
+                    }.frame(width: 40, height: 40)
+                    Text("HELIOPAUSE").tracking(6).font(.system(size: 18, weight: .medium))
+                }
+                Spacer()
+                Text(deck.status.uppercased()).tracking(2).font(.system(size: 11, weight: .bold)).foregroundStyle(mint)
+                HStack(alignment: .firstTextBaseline, spacing: 13) {
+                    Text("Build").fontWeight(.light)
+                    Text(deck.installed.current?.number ?? deck.offer?.number ?? "....").fontWeight(.medium).monospacedDigit()
+                }.font(.system(size: 49)).padding(.top, 4)
+                Group {
+                    if let failure = deck.failure {
+                        Text(failure).foregroundStyle(Color(red: 1, green: 0.8, blue: 0.65))
+                            .lineLimit(3).help(failure)
+                    } else if let progress = deck.progress {
+                        ProgressView(value: progress).tint(mint)
+                    } else if let build = deck.available {
+                        Text(ByteCountFormatter.string(fromByteCount: build.bytes, countStyle: .file) + " download")
+                    } else if deck.installed.current != nil {
+                        Text("Installed on this Mac")
+                    }
+                }.font(.system(size: 14)).foregroundStyle(.white.opacity(0.83))
+                    .frame(width: 400, height: 54, alignment: .leading)
+                HStack(spacing: 12) {
+                    if let build = deck.available {
+                        action(deck.installed.current == nil ? "Install" : "Update to " + build.number,
+                               icon: "arrow.down.to.line", primary: true) { deck.install(build) }
+                    }
+                    if let current = deck.installed.current {
+                        action(deck.available == nil ? "Play" : "Play " + current.number,
+                               icon: "play.fill", primary: deck.available == nil) { deck.play() }
+                    } else if deck.offer == nil && !deck.busy {
+                        action("Retry", icon: "arrow.clockwise", primary: true) { deck.check(automatic: false) }
+                    }
+                }.disabled(deck.busy).frame(height: 48).padding(.top, 7)
+                Spacer()
+                Divider().overlay(.white.opacity(0.16))
+                notes
+                Divider().overlay(.white.opacity(0.16))
+                HStack(spacing: 24) {
+                    Toggle("Auto-update on open", isOn: $automatic).toggleStyle(.switch).controlSize(.small).tint(mint)
+                    Spacer()
+                    if let old = deck.installed.previous, old != deck.available {
+                        Button("Restore " + old.number) { deck.restore() }
+                    }
+                    Button { deck.check(automatic: false) } label: {
+                        Label("Check for updates", systemImage: "arrow.clockwise")
+                    }
+                }.font(.system(size: 13, weight: .medium)).buttonStyle(.plain).disabled(deck.busy).padding(.top, 19)
+            }.foregroundStyle(.white).padding(.horizontal, 46).padding(.top, 52).padding(.bottom, 25)
+        }.frame(width: 900, height: 640, alignment: .topLeading).clipped().preferredColorScheme(.dark)
+        .onChange(of: deck.installed.current?.version) { _, version in reading = version }
+    }
+}
+
+@main @MainActor
+final class Launcher: NSObject, NSApplicationDelegate {
+    private var window: NSWindow?
+    private var deck: FlightDeck?
+
+    static func main() {
+        let application = NSApplication.shared
+        let delegate = Launcher()
+        application.delegate = delegate
+        withExtendedLifetime(delegate) { application.run() }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let menu = NSMenu()
+        let app = NSMenu()
+        app.addItem(withTitle: "Quit Heliopause Launcher", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let item = NSMenuItem()
+        item.submenu = app
+        menu.addItem(item)
+        NSApp.mainMenu = menu
+        do {
+            let model = try FlightDeck()
+            deck = model
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 640),
+                                 styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+                                 backing: .buffered, defer: false)
+            window.title = "Heliopause Launcher"
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.isReleasedWhenClosed = false
+            window.isMovableByWindowBackground = true
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.contentView = NSHostingView(rootView: LauncherView(deck: model).ignoresSafeArea())
+            window.center()
+            self.window = window
+            window.makeKeyAndOrderFront(nil)
+            model.check(automatic: UserDefaults.standard.object(forKey: "automatic") as? Bool ?? true)
+        } catch {
+            NSAlert(error: error).runModal()
+            NSApp.terminate(nil)
+        }
+    }
+}
