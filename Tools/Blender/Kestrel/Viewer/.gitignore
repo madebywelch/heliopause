@@ -1,0 +1,11 @@
+/verification/
+/captures/
+*.log
+/ship.bin
+/Studio/Build/
+/Studio/Library/
+/Studio/Logs/
+/Studio/obj/
+/Studio/Temp/
+/Studio/UserSettings/
+/Studio/Assets/StreamingAssets/Kestrel.bin

@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eo pipefail
+cd "$(dirname "$0")"
+src="${1:-../Kestrel/Kestrel.blend}"
+test -f "$src"
+nice -n 10 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --disable-autoexec "$src" --python-exit-code 1 --python "$PWD/export.py" > export.log 2>&1 || { tail -20 export.log; exit 1; }
+head -4 export.log
+tail -8 export.log
