@@ -12,6 +12,10 @@ namespace Heliopause
         {
             if(emblem) Destroy(emblem);
             if(shade) Destroy(shade);
+            if(bottle) Destroy(bottle);
+            if(optic) Destroy(optic);
+            if(scannerArt) Destroy(scannerArt);
+            if(aperture) Destroy(aperture);
         }
 
         // A single antialiased solar limb and the boundary of its wind.

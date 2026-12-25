@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
@@ -12,7 +13,7 @@ namespace Heliopause
             public uint Id;
             public string Name, Activity;
             public Vector3 Position;
-            public float Bearing, Range, Heading, Speed, Age;
+            public float Bearing, Range, Heading, Course, Speed, Age;
             public bool HasPrevious;
             public float PreviousBearing, PreviousRange;
             internal double east,north,lastEast,lastNorth;
@@ -22,6 +23,7 @@ namespace Heliopause
         // Hull's dorsal array, just above the flush fairing.
         static readonly Vector3 Aperture=new(0,2.78f,-2.78f);
         readonly RaycastHit[] hits=new RaycastHit[24];
+        readonly Dictionary<string,string> foodLabels=new();
         Track[] tracks=new Track[FaunaField.Capacity], prior=new Track[FaunaField.Capacity];
         bool enabled;
         float azimuth;
@@ -49,9 +51,13 @@ namespace Heliopause
         // The same coast, terrain, outcrop and trunk meshes used by the
         // collision predictor form the local horizon. Over a 200 m chord
         // planetary curvature contributes less than 3 mm at its midpoint.
-        bool Visible(in FaunaContact animal,Vector3 up,ref bool synced)
+        bool Visible(in FaunaContact animal,Vector3 up,Vector3 eye,bool handheld,ref bool synced)
         {
-            var aim=animal.Position+up*((animal.Species==0?.8f:.62f)*animal.Scale)-Aperture;
+            // Match the lowering of the torso in Fauna.shader.
+            float rest=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.067f,1,animal.Rest));
+            float chest=OceanWorld.Biome(animal.Species)==0?.8f-.569f*rest:.62f-.497f*rest;
+            var origin=handheld?eye:Aperture;
+            var aim=animal.Position+up*(chest*animal.Scale)-origin;
             float length=aim.magnitude;
             if(!(length>0)) return false;
             if(!synced)
@@ -59,7 +65,9 @@ namespace Heliopause
                 Physics.SyncTransforms();
                 synced=true;
             }
-            int n=Physics.RaycastNonAlloc(Aperture,aim/length,hits,length,
+            // The portable unit must also respect the cabin bulkheads.
+            if(handheld) return !Physics.Raycast(origin,aim/length,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            int n=Physics.RaycastNonAlloc(origin,aim/length,hits,length,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<n;i++)
                 if(hits[i].collider is MeshCollider) return false;
@@ -70,18 +78,26 @@ namespace Heliopause
 
         // Classify the visible pose at the time of the fix. Lowering a
         // head alone doesn't establish contact with a particular plant.
-        static string Observe(in FaunaContact animal)
+        internal string Observe(in FaunaContact animal)
         {
-            if(animal.Speed>.05f) return animal.Speed>=2.5f?"RUNNING":"WALKING";
-            if(animal.Graze>.75f)
-                return animal.FeedingOn switch
-                {
-                    "Ribbon Sedge"=>"EATING RIBBON SEDGE",
-                    "Lantern Mat"=>"EATING LANTERN MAT",
-                    "Amber Cushion"=>"EATING AMBER CUSHION",
-                    "Spear Reed"=>"EATING SPEAR REED",
-                    _=>"HEAD DOWN"
-                };
+            if(animal.Speed>=2.5f) return "RUNNING";
+            if(animal.Speed>.05f)
+            {
+                // Travel is the accepted step in the animal's body frame.
+                var step=animal.Travel;
+                if(Mathf.Abs(step.x)>Mathf.Abs(step.y)) return "SIDESTEPPING";
+                return step.y<0?"BACKING UP":"WALKING";
+            }
+            if(animal.Rest>=.5f) return "RESTING";
+            string plant=animal.FeedingOn;
+            if(animal.Graze>.75f && !string.IsNullOrEmpty(plant))
+            {
+                if(!foodLabels.TryGetValue(plant,out string label))
+                    foodLabels[plant]=label="EATING "+plant.ToUpperInvariant();
+                return label;
+            }
+            if(Mathf.Abs(animal.TurnRate)>=.1f) return "TURNING";
+            if(animal.Graze>.75f) return "HEAD DOWN";
             return animal.Vigilance>=.5f?"WATCHING":"STANDING";
         }
 
@@ -93,6 +109,11 @@ namespace Heliopause
                 Reset();
                 return;
             }
+            Sweep(game,fauna,dt,TerrainChart.Heading(game),Vector3.zero,false);
+        }
+
+        internal void Sweep(Expedition game,FaunaField fauna,float dt,float heading,Vector3 eye,bool handheld)
+        {
             if(world!=OceanWorld.World || seed!=OceanWorld.Seed(world))
             {
                 Reset();
@@ -100,16 +121,19 @@ namespace Heliopause
                 seed=OceanWorld.Seed(world);
             }
             if(game.Paused || !(dt>0) || !float.IsFinite(dt)) return;
+            if(handheld && !Operating) azimuth=heading-6;
             Operating=true;
-            float arc=360*(dt/SweepSeconds), heading=game.Attitude.x;
+            float range=handheld?IdentificationRange:Range;
+            float arc=360*(dt/SweepSeconds);
             azimuth=Mathf.Repeat(azimuth+arc,360);
             Bearing=Mathf.Repeat(azimuth-heading,360);
 
             var pose=game.Rotation;
             var inverse=Quaternion.Inverse(pose);
             var up=inverse*Vector3.up;
-            double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
-            float height=game.Local.Position.y;
+            var observer=pose*eye;
+            double east=game.Latitude*OceanWorld.Radius+observer.x,north=game.SurfaceAngle*OceanWorld.Radius+observer.z;
+            float height=game.Local.Position.y+observer.y;
             bool synced=false;
             (tracks,prior)=(prior,tracks);
             int previous=Count;
@@ -117,16 +141,17 @@ namespace Heliopause
             for(int i=0;i<fauna.Count;i++)
             {
                 var animal=fauna[i];
-                float distance2=animal.Position.sqrMagnitude;
-                if(!(distance2<=Range*Range)) continue;
+                var relative=animal.Position-eye;
+                float distance2=relative.sqrMagnitude;
+                if(!(distance2<=range*range)) continue;
                 int j=0;
                 while(j<previous && prior[j].Id!=animal.Id) j++;
                 bool known=j<previous;
                 var track=known?prior[j]:default;
-                var offset=pose*animal.Position;
+                var offset=pose*relative;
                 if(Mathf.Repeat(azimuth-Compass(offset),360)<arc)
                 {
-                    if(!Visible(animal,up,ref synced)) continue;
+                    if(!Visible(animal,up,eye,handheld,ref synced)) continue;
                     track.HasPrevious=known;
                     track.lastEast=track.east;
                     track.lastNorth=track.north;
@@ -137,6 +162,16 @@ namespace Heliopause
                     track.Name=distance2<=IdentificationRange*IdentificationRange?animal.Name:null;
                     track.Activity=track.Name==null?null:Observe(animal);
                     track.Heading=Compass(pose*animal.Forward);
+                    track.Course=track.Heading;
+                    if(animal.Speed>.05f)
+                    {
+                        // Undo the body-frame projection in FaunaField.Move.
+                        // Facing follows the tilted torso, travel the ground.
+                        var forward=animal.Direction;
+                        var right=new Vector2(forward.y,-forward.x);
+                        var step=forward*animal.Travel.y+right*animal.Travel.x;
+                        track.Course=Mathf.Repeat(Mathf.Atan2(step.x,step.y)*Mathf.Rad2Deg,360);
+                    }
                     track.Speed=animal.Speed;
                     track.Age=0;
                 }
@@ -146,10 +181,10 @@ namespace Heliopause
                     // rotation to cross the beam. Never extrapolate its path.
                     if(!known || (track.Age+=dt)>SweepSeconds*1.25f) continue;
                     offset=new Vector3((float)(track.east-east),track.height-height,(float)(track.north-north));
-                    if(offset.sqrMagnitude>Range*Range) continue;
+                    if(offset.sqrMagnitude>range*range) continue;
                 }
 
-                track.Position=inverse*offset;
+                track.Position=eye+inverse*offset;
                 track.Range=new Vector2(offset.x,offset.z).magnitude;
                 track.Bearing=Mathf.Repeat(Compass(offset)-heading,360);
                 if(track.HasPrevious)

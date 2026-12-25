@@ -2,13 +2,13 @@
 #define HELIOPAUSE_CLOUD_BANKS
 // Match Squall.Sample at the ground track. The same pressure belts
 // drive the local forecast, the ray march and the far-world disc.
-float4 _GyreA, _GyreB;
-float4 _BankA, _BankB;
-float3 BankShift(float world) { return lerp(_BankA.xyz,_BankB.xyz,world); }
+float4 _Gyre[4];
+float4 _Bank[4];
+float3 BankShift(float world) { return _Bank[(int)world].xyz; }
 
 float4 Circulation(float3 normal, float3 layer, float world)
 {
-    float4 pole = lerp(_GyreA,_GyreB,world);
+    float4 pole = _Gyre[(int)world];
     float3 plane = normal-pole.xyz*dot(normal,pole.xyz);
     float shear = Field(layer*.0000052)-.5;
     float radius = length(plane)/max(.001,pole.w)*(1+.32*shear);

@@ -26,16 +26,17 @@ namespace Heliopause
                 new(1.201f,.802f,.108f,.077f), new(1.237f,.800f,.064f,.054f),
                 new(1.250f,.801f,.003f,.004f)
             };
-            var scale = Hex(0x425650);
-            var mask = Hex(0x233d40);
-            var flank = Hex(0xa66943);
-            var sand = Hex(0xe4bd85);
-            var throat = Hex(0xf4d599);
-            var web = Hex(0xc5512f);
-            var rim = Hex(0x622d2c);
+            bool alpine = b.World==3;
+            var scale = Hex(alpine ? 0x495473u : 0x425650u);
+            var mask = Hex(alpine ? 0x192237u : 0x233d40u);
+            var flank = Hex(alpine ? 0x8495a5u : 0xa66943u);
+            var sand = Hex(alpine ? 0xc3dce1u : 0xe4bd85u);
+            var throat = Hex(alpine ? 0xe2e9e1u : 0xf4d599u);
+            var web = Hex(alpine ? 0x51578cu : 0xc5512fu);
+            var rim = Hex(alpine ? 0xaad6cbu : 0x622d2cu);
             void Head() => b.Head(new Vector3(0,.807f,.643f),48);
             var tail = new Vector3(0,.703f,-.69f);
-            int sides = b.Detail ? 30 : 12, folds = b.Detail ? 16 : 4;
+            int sides = b.Detail ? 30 : 12, folds = b.Detail ? 16 : alpine ? 8 : 4;
             int count = sides+folds, prior = -1;
             b.Tail(tail);
             int tip = b.Vertex(new Vector3(0,.382f,-1.654f),mask);
@@ -53,15 +54,17 @@ namespace Heliopause
                     * SmoothStep(0,1,InverseLerp(.575f,.235f,z));
                 float phase = 41*z + 1.8f*Sin(4*z);
                 float ridge = Pow(.5f+.5f*Cos(phase),4);
-                float crest = lift*(.397f+.041f*ridge);
+                float crest = lift*(alpine ? .281f+.064f*ridge-.052f*Cos(9*z) : .397f+.041f*ridge);
+                float opening = alpine ? .24f+.34f*lift : .24f;
                 float sweep = -.077f*SmoothStep(0,1,InverseLerp(-.83f,-1.65f,z));
                 int first = -1;
                 for (int i=0;i<count;i++)
                 {
-                    // Leave a strip along the spine. Its vertices continue up
-                    // both sides of the ribbed membrane to a single rolled edge.
-                    float arc = i <= sides ? .24f + (2*PI-.48f)*i/sides
-                        : -.24f+.48f*(i-sides)/folds;
+                    // The Frostback folds its membrane into two thick ridges
+                    // enclosing an insulated channel along the spine.
+                    float cross = 2f*(i-sides)/folds-1;
+                    float arc = i <= sides ? opening + (2*PI-2*opening)*i/sides
+                        : cross*opening;
                     // Bring two narrow skin folds together at the jawline.
                     // Recessing their seam keeps the mouth part of the muzzle.
                     float jaw = b.Detail ? SmoothStep(0,1,InverseLerp(1.011f,1.106f,z)) : 0;
@@ -73,7 +76,9 @@ namespace Heliopause
                         arc = Lerp(arc,i<sides/2 ? angle : 2*PI-angle,jaw);
                     }
                     float y = Cos(arc), x = -Sin(arc);
-                    float rise = i <= sides ? 0 : 1-Abs(2f*(i-sides)/folds-1);
+                    float rise = i <= sides ? 0 : 1-Abs(cross);
+                    if(alpine && rise>0)
+                        rise = Pow(1-Abs(2*rise-1),.72f)+.12f*Max(0,2*rise-1);
                     var point = new Vector3(sweep + station.z*x,station.y + station.w*y,z);
                     float bars = .5f+.5f*Cos(28*z+1.6f*y+Sin(6*z));
                     float stripe = 1-SmoothStep(0,1,InverseLerp(.038f,.19f,Abs(y-.19f-.083f*Sin(z*13))));
@@ -96,8 +101,13 @@ namespace Heliopause
                     {
                         float membrane = SmoothStep(0,1,InverseLerp(0,.16f,lift))*rise;
                         point.y += crest*rise;
-                        point.x += (.013f*Sin(10*z)*rise+.009f*Sin(phase))*membrane;
-                        point.x *= 1-.45f*membrane+.30f*ridge*membrane;
+                        if(alpine)
+                            point.x -= cross*(.116f+.026f*Sin(phase))*membrane;
+                        else
+                        {
+                            point.x += (.013f*Sin(10*z)*rise+.009f*Sin(phase))*membrane;
+                            point.x *= 1-.45f*membrane+.30f*ridge*membrane;
+                        }
                         point.z -= .088f*lift*rise*rise;
                         var pigment = Color.Lerp(web,sand,ridge*.72f+.085f*Sin(12*z));
                         pigment = Color.Lerp(pigment,rim,SmoothStep(0,1,InverseLerp(.70f,.96f,rise)));
@@ -174,7 +184,7 @@ namespace Heliopause
             Vector3 v = Vector3.Cross(normal,u);
             var center = P(.165f,.906f,.955f);
             var dark = Hex(0x0c151b);
-            var iris = Hex(0xdd832c);
+            var iris = Hex(b.World==3 ? 0xf1b455u : 0xdd832cu);
             dark.a=iris.a=.08f;
             int segments = b.Detail ? 32 : 10;
             int prior = -1;
@@ -215,8 +225,9 @@ namespace Heliopause
         {
             var hip = new Vector3(.158f*side,.745f,front ? .449f : -.570f);
             var knee = new Vector3(.234f*side,.390f,front ? .207f : -.340f);
-            var ankle = Foot(1,(front ? 0 : 2)+(side>0 ? 1 : 0))+Vector3.up*.066f;
-            b.Leg(hip,knee,ankle,(side>0)==front ? 0 : PI);
+            int index = (front ? 0 : 2)+(side>0 ? 1 : 0);
+            var ankle = Foot(1,index)+Vector3.up*.066f;
+            b.Leg(hip,knee,ankle,index);
             var horn = Hex(0x302829);
             float bend = front ? -1 : 1;
             float mass = front ? .94f : 1.06f;

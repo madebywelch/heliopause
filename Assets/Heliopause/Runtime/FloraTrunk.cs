@@ -10,7 +10,6 @@ namespace Heliopause
         internal MeshCollider shape;
         internal FloraField field;
         internal int x,z;
-        internal float DropRate { get; private set; }=.88f;
 
         // Effective moving mass as a fraction of the loaded ship. A stem
         // scales in three dimensions, even when brushed near the crown.
@@ -49,10 +48,12 @@ namespace Heliopause
         void OnEnable()
         {
             lastLoaded=lastBrush=double.NegativeInfinity;
-            DropRate=.88f;
         }
 
-        public bool Strike(Vector3 normal,float closing)
+        public bool Strike(Vector3 normal,float closing) =>
+            Strike(normal,closing,transform.position+transform.up*(3*transform.localScale.y),-normal*closing);
+
+        internal bool Strike(Vector3 normal,float closing,Vector3 point,Vector3 motion)
         {
             if(!shape || !shape.enabled || !field || !float.IsFinite(closing) || closing<=0) return false;
             var parent=transform.parent;
@@ -64,8 +65,8 @@ namespace Heliopause
                 if(!bearing)
                 {
                     initialBend=Lean(now);
-                    var push=parent.InverseTransformDirection(-normal);
-                    bend=Vector3.Cross(Vector3.up,push)*(1.4f*closing);
+                    var brush=parent.InverseTransformDirection(-normal);
+                    bend=Vector3.Cross(Vector3.up,brush)*(1.4f*closing);
                     lastBrush=now;
                     return false;
                 }
@@ -74,11 +75,77 @@ namespace Heliopause
                 lastLoaded=now;
                 if(now-loadStart<.45) return false;
             }
-            DropRate=Mathf.Clamp(.34f*closing,.88f,9);
-            field.Fell(this,bearing ? -transform.position : normal);
+            var push=parent.InverseTransformDirection(bearing ? transform.position : -normal);
+            var slide=parent.InverseTransformDirection(motion);
+            push.y=slide.y=0;
+            var direction=push.normalized+Vector3.ClampMagnitude(slide/Mathf.Max(1,closing),1)*.35f;
+            // The convex bow parts loose timber towards the struck cheek.
+            // Carry that transverse impulse into the entire stem and crown.
+            if(!bearing && motion.z>closing*.65f && point.z>4 && Mathf.Abs(point.x)<2.5f)
+            {
+                var side=parent.InverseTransformDirection(Vector3.right);
+                side.y=0;
+                float sign=Mathf.Sign(transform.position.x);
+                direction+=side*(sign*Mathf.Max(0,1.1f-sign*Vector3.Dot(side,direction)));
+            }
+            if(direction.sqrMagnitude<.001f) direction=Vector3.forward;
+            float lever=Vector3.Dot(point-transform.position,transform.up);
+            field.Fell(this,direction.normalized,closing,lever);
             // A settled log is already in the field's fallen set. It still
             // blocks the hull and must not be counted as a second fracture.
             return !shape.enabled;
+        }
+    }
+
+    // A released trunk rotates as a rod under gravity while the torn root
+    // slides to a stop. Store motion in the planet frame so the same specimen
+    // survives a floating-origin change, a pooled collider or an unloaded cell.
+    sealed class TreeFall
+    {
+        readonly Vector3 axis,displacement;
+        public Vector3 Displacement => displacement;
+        readonly Quaternion initial;
+        readonly float limit,gravity,slideTime;
+        readonly double start=Time.timeAsDouble;
+        float elapsed,angle,speed;
+
+        public TreeFall(Vector3 axis,Quaternion initial,float limit,Vector3 displacement,
+            float slideTime,float spin,float acceleration)
+        {
+            this.axis=axis;
+            this.initial=initial;
+            this.limit=limit;
+            this.displacement=displacement;
+            this.slideTime=slideTime;
+            speed=spin;
+            gravity=acceleration;
+        }
+
+        public bool Pose(ref Vector3 root,ref Quaternion turn)
+        {
+            float age=(float)(Time.timeAsDouble-start);
+            // Bound catch-up on a return trip. The clock is shared by all
+            // camera passes, so drawing the same frame cannot advance the fall.
+            if(age>=4.5f) { angle=limit; speed=0; }
+            while(elapsed<age && speed!=0)
+            {
+                float dt=Mathf.Min(1f/90,age-elapsed);
+                speed+=gravity*Mathf.Sin(angle)*dt;
+                angle+=speed*dt;
+                elapsed+=dt;
+                if(angle>=limit)
+                {
+                    angle=limit;
+                    // A yielding crown absorbs almost all of the impact.
+                    // Limit rebound by gravity so it cannot spring upright.
+                    float rebound=Mathf.Min(.11f*speed,.22f*gravity*Mathf.Sin(limit));
+                    speed=rebound>.045f && speed>.65f ? -rebound : 0;
+                }
+            }
+            float t=Mathf.Clamp01(age/slideTime);
+            root+=displacement*(t*(2-t));
+            turn=Quaternion.AngleAxis(angle*Mathf.Rad2Deg,axis)*initial;
+            return speed!=0 || t<1;
         }
     }
 }

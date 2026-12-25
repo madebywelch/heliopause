@@ -1,22 +1,25 @@
 #ifndef HELIOPAUSE_MARINE_SKY
 #define HELIOPAUSE_MARINE_SKY
 float _WorldVariant, _SheetFlash;
-float4 _WeatherA, _WeatherB; // advected coordinates in metres, column humidity
+float4 _Weather[4], _Aerosols; // advected coordinates in metres, column humidity
 float4 _MarineFog;           // matching streamed terrain extinction and color
-float4 _AirMass;             // aerosol fractions, simulation seconds, local air density
+float4 _AirMass;             // xy reserved, simulation seconds, local air density
 float4 _SphereOrigin, _SphereEast, _SphereNorth, _CloudLayer, _WindDrift;
 TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
 // Direction to the emitter in the shared planet frame. The eye sees a
 // different angular diameter as it moves away from the binary.
 float4 _SunObserver; // unit direction, sine of angular radius
-float4 _SunA, _SunB; // direction and relative irradiance at each centre
-float4 _TransitA, _TransitB; // companion vector in planet radii, solar angular sine
+float4 _Sun[4]; // direction and relative irradiance at each centre
+float4 _Transit[4]; // companion vector in planet radii, solar angular sine
 float4 _LocalSun; // elevation sine, relative irradiance, visible disc fraction, cloud cover
 float4 _GroundLight; // linear colour multiplier, diffuse fraction
 
+// Biomes share pigments and adaptations. Orbital and climate lookups use the body ID.
+float Biome(float world) { return fmod(world,2); }
+
 float3 SolarDirection(float world)
 {
-    float3 axis = world > .5 ? _SunB.xyz : _SunA.xyz;
+    float3 axis = _Sun[(int)world].xyz;
     return dot(axis,axis) > .5 ? axis : float3(.774,.53,.346);
 }
 
@@ -52,8 +55,8 @@ float3 TerrainLight(float facing)
 // in the same place in the navigation disc and the orbital ground image.
 float Insolation(float3 normal, float world)
 {
-    float4 body = world>.5 ? _TransitB : _TransitA;
-    float power = world>.5 ? _SunB.w : _SunA.w;
+    float4 body = _Transit[(int)world];
+    float power = _Sun[(int)world].w;
     if (body.w<=0) return 1;
     float3 blocker = body.xyz-normal;
     float3 axis = SolarDirection(world);
@@ -67,8 +70,8 @@ float Insolation(float3 normal, float world)
     return power*(1-eclipse);
 }
 
-float4 WeatherDomain(float world) { return lerp(_WeatherA,_WeatherB,world); }
-float Aerosol(float world) { return lerp(_AirMass.x,_AirMass.y,world); }
+float4 WeatherDomain(float world) { return _Weather[(int)world]; }
+float Aerosol(float world) { return _Aerosols[(int)world]; }
 
 float3 PlanetVector(float3 v)
 {

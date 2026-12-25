@@ -20,17 +20,8 @@ namespace Heliopause
 
         internal static float Regrowth(double east,double north,int species)
         {
-            if(World!=0 || east*east+north*north>=40*40) return 1;
-            float x=(float)east,z=(float)north;
-            var path=ShoreBuilder.LandingPath;
-            if(species==0 && (x*x+z*z<121 || Mathf.Abs(x)<5 && z>0 && z<36)) return 0;
-            float room=species==0?4.7f:species==1?1.8f:0;
-            float pad=new Vector2(x,(z+.55f)*.56f).magnitude-3.53f;
-            var delta=new Vector2(x,z)-ShoreBuilder.Stair;
-            delta-=path*Mathf.Clamp01(Vector2.Dot(path,delta)/path.sqrMagnitude);
-            float distance=Mathf.Min(pad,delta.magnitude-.78f)-room;
-            if(distance<=0 || distance>=3) return Mathf.Clamp01(distance);
-            return Mathf.SmoothStep(0,1,distance/(.9f+2*Noise(new Vector3(x*.36f,z*.36f,0))));
+            if (species > 1) return 1;
+            return LandingSite.Clear(east, north, species == 0 ? 4.7f : 1.8f) ? 0 : 1;
         }
 
         internal static float Rainfall(Vector3 point)
@@ -45,7 +36,7 @@ namespace Heliopause
 
         Habitat(double east,double north,float height,Vector3 normal)
         {
-            arid=World==1;
+            arid=Biome(World)==1;
             Elevation=height;
             Clearance=height+OpenOcean.Draft-Waterline(east,north);
             Up=normal.y;
@@ -65,7 +56,7 @@ namespace Heliopause
             Cracks=Mathf.Max(bed.z,joint*scoured);
             Moisture=Mathf.Clamp01(.48f*Rainfall(p)+.46f*bed.w+.12f*Cracks+.10f*(1-Wind)-.12f*high);
             float turf=Ramp(.16f,.74f,Soil)*Ramp(arid?.17f:.30f,arid?.54f:.65f,Moisture);
-            Grass=turf*(1-Rock)*Ramp(.78f,.96f,Up)*Ramp(.075f,.36f,Clearance)*(1-high)*Regrowth(east,north,3);
+            Grass=turf*(1-Rock)*Ramp(.78f,.96f,Up)*Ramp(.075f,.36f,Clearance)*(1-high);
 
             // Relative water stress selects the local variety. Compare with
             // the planet's baseline so dry-adapted populations can thrive.

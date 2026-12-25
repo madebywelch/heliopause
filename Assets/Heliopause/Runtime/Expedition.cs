@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 namespace Heliopause
 {
     [RequireComponent(typeof(CharacterController))]
-    public sealed class Expedition : MonoBehaviour
+    public sealed partial class Expedition : MonoBehaviour
     {
         public Camera eyes;
         public HullDamage damage;
@@ -126,7 +126,17 @@ namespace Heliopause
         void Start()
         {
             OceanWorld.World=0;
+            ImpactField.Reset();
             BinarySystem.Reset();
+            // Use the same landing for the title camera and the new session.
+            // An explicit seed reproduces a flight without changing the planet.
+            var key=System.Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED");
+            if(!uint.TryParse(key,out uint seed))
+                seed=Application.isBatchMode?1u:unchecked((uint)System.Guid.NewGuid().GetHashCode());
+            var site=LandingSite.Find(seed);
+            Local.Park(site);
+            StopTurn(site.Pose);
+            Debug.Log(System.FormattableString.Invariant($"Vesper landing seed {seed} at {site.East:F2}, {site.North:F2} m"));
             Sun=SolarSystem.Observe(this);
             Settings=FlightSettings.Read();
             engineFilter=engines.GetComponent<AudioLowPassFilter>();
@@ -145,7 +155,11 @@ namespace Heliopause
             CameraResponse.Install(this);
             ShipDetail.Install(this);
             suitHelmet=suit ? suit.Find("SuitHelmet") : null;
-            if(Application.isEditor && Application.isBatchMode) SetPaused(false);
+            if(Application.isEditor && Application.isBatchMode)
+            {
+                weather.Airflow.StartAt(true,Latitude,SurfaceAngle);
+                SetPaused(false);
+            }
             else OpenTitle();
         }
 
@@ -165,6 +179,7 @@ namespace Heliopause
             cabinEye=eyes.transform.localPosition;
             cabinLook=eyes.transform.localRotation;
             cabinFov=eyes.fieldOfView;
+            Pack.Hide();
             AtTitle=true;
             SetPaused(true);
             if(suit) suit.gameObject.SetActive(false);
@@ -181,14 +196,14 @@ namespace Heliopause
             StormDeparture=storm;
             weather.StormSound.Stop();
             weather.shower.Clear();
-            weather.Airflow.StartAt(storm);
+            weather.Airflow.StartAt(storm,Latitude,SurfaceAngle);
         }
 
-        // Keep the initial coast live behind the menu without advancing
+        // Keep the landing site live behind the menu without advancing
         // flight, consuming power or trapping the pointer in the Game view.
         void Preview(float dt)
         {
-            // Look past the tidewillows on the landing path, keeping the
+            // Keep the approach side visible, with the
             // ship clear of the title even when the wind shifts.
             var eye=Quaternion.Euler(0,202,0)*new Vector3(0,3.85f,-18.9f);
             var rotation=Quaternion.LookRotation(new Vector3(0,4.25f,0)-eye);
@@ -205,6 +220,7 @@ namespace Heliopause
             // Time spent reading the controls cannot consume a break in the storm.
             SelectDeparture(StormDeparture);
             AtTitle=TitleSettings=false;
+            Pack.Reset();
             eyes.transform.SetLocalPositionAndRotation(cabinEye,cabinLook);
             eyes.fieldOfView=cabinFov;
             var rain=weather.shower.main;
@@ -223,7 +239,8 @@ namespace Heliopause
         {
             pointer.Release();
             if(AtTitle && !value) { TitleSettings=false; return; }
-            if(Paused && !value && !Application.isBatchMode) Settings.Save();
+            if(Paused && !value && !Pack.Open && !Application.isBatchMode) Settings.Save();
+            if(!value) Pack.Hide();
             AudioListener.pause=value;
             mouseAim=Vector2.zero;
             Paused = value;
@@ -243,6 +260,7 @@ namespace Heliopause
 
         void OnDisable()
         {
+            Pack.Hide();
             AudioListener.pause=false;
             Time.timeScale = 1;
             Cursor.lockState = CursorLockMode.None;
@@ -255,14 +273,15 @@ namespace Heliopause
             if(AtTitle)
             {
                 Preview(Time.unscaledDeltaTime);
-                if(k!=null && (k.escapeKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame))
+                if(k!=null && k.escapeKey.wasPressedThisFrame)
                     TitleSettings=!TitleSettings;
                 else if(k!=null && !TitleSettings && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame))
                     BeginSession();
                 return;
             }
             if (k == null) return;
-            if (!Lost && (k.escapeKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame)) SetPaused(!Paused);
+            if(Pack.Handle(this,k)) { Fauna.Tick(0); return; }
+            if(!Lost && k.escapeKey.wasPressedThisFrame) SetPaused(!Paused);
             if (Paused)
             {
                 // Instance submissions last one frame, even when time is frozen.
@@ -310,7 +329,7 @@ namespace Heliopause
             {
                 if (mouse.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
                 float normal = ViewAngle;
-                eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,mouse.rightButton.isPressed?28:normal,1-Mathf.Exp(-16*dt));
+                eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,Pack.View(this,normal,mouse.rightButton.isPressed),1-Mathf.Exp(-16*dt));
                 var look = mouse.delta.ReadValue() * (Settings.look * eyes.fieldOfView/normal);
                 if(Exterior)
                 {
@@ -438,6 +457,7 @@ namespace Heliopause
                 if(!ChangingSeat && suit) suit.gameObject.SetActive(true);
             }
             Fauna.Tick(dt);
+            Pack.Tick(this,dt);
         }
 
         public static Vector3 HatchTravel(float t) => Vector3.back * (1.146f * Mathf.SmoothStep(0,1,t));
@@ -939,7 +959,9 @@ namespace Heliopause
             {
                 // Let the hull roll beneath the external observer. The camera
                 // follows its long-term height without riding every crest.
-                var level=Quaternion.Inverse(Local.SeaRotation);
+                // After splashdown the airframe can retain bank as well as wave heel.
+                var level=Afloat ? Quaternion.Inverse(Rotation)*Quaternion.Euler(0,Attitude.x,0)
+                                 : Quaternion.Inverse(Local.SeaRotation);
                 // Hold a world horizon while a ground strike rolls the ship.
                 // Rejoin the chase view gradually as the pilot regains control.
                 if(Local.Tumbling || Local.HullRest)

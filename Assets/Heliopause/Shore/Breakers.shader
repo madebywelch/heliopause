@@ -84,7 +84,7 @@ Shader "Heliopause/Breakers"
                 p.y += wave.x;
                 o.pos = TransformObjectToWorld(p);
                 o.gradient = wave.yz;
-                o.crest = wave.x - _WaveScale.w;
+                o.crest = wave.x;
                 o.positionCS = TransformWorldToHClip(o.pos);
                 return o;
             }
@@ -101,13 +101,9 @@ Shader "Heliopause/Breakers"
                 float contactDistance = WaterHullDistance(i.pos);
                 clip(contactDistance);
                 float3 bed = SeaBed(i.seaUV);
-                float3 exposure;
-                float mean = Tide(i.seaUV,exposure).x;
-                float column = mean-_SurfDomain.x-bed.x;
-                // The dense survey shelf has finer rock faces than the atlas.
-                // Let their own depth resolve that final sub-cell contact.
-                if (_Shoal.w <= 0 || length(_Shoal.xy+i.seaUV) > _Shoal.w) clip(column);
-                float elevation = i.crest+_WaveScale.w-mean;
+                float column = -_SurfDomain.x-bed.x;
+                clip(column);
+                float elevation = i.crest;
                 float depth = column+elevation;
                 float4 wake = SAMPLE_TEXTURE2D(_SeaWake,sampler_SeaWake,i.seaUV*_SeaGrid.x+.5);
                 float jets = saturate(-wake.w*2.3);
@@ -120,7 +116,7 @@ Shader "Heliopause/Breakers"
                 [branch] if (analytic>0)
                 {
                     float3 position = _SphereOrigin.xyz + PlanetVector(float3(i.seaUV.x,0,i.seaUV.y));
-                    float3 packets = SeaPackets(i.seaUV,pixel,column,exposure.x,dist,position);
+                    float3 packets = SeaPackets(i.seaUV,pixel,column,dist,position);
                     wave = lerp(wave,packets,analytic);
                 }
                 SeaSkin skin = WaterFacet(i.seaUV,wave,pixel,churn);

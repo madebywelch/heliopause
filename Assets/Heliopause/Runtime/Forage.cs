@@ -26,15 +26,15 @@ namespace Heliopause
         double avoidX,avoidZ;
         bool bitten;
 
-        public static int Favorite(int species) => species switch
+        public static int Favorite(int species) => Biome(species) switch
         {
-            0 => 3, // Reedhart, Ribbon Sedge
-            1 => 2, // Sailback, Amber Cushion
+            0 => 3, // Ribbon Sedge or Tidal Rush
+            1 => 2, // Amber Cushion or Frost Rosette
             _ => throw new ArgumentOutOfRangeException(nameof(species))
         };
 
         // Project the model's nose about its neck pivot at full grazing pitch.
-        public static float Reach(int species) => species==0?1.30f:1.04f;
+        public static float Reach(int species) => Biome(species)==0?1.30f:1.04f;
         internal string PlantName => target.name;
 
         internal bool TryGoal(FloraField flora,FaunaField fauna,int index,float dt,out Vector2 plant,
@@ -211,6 +211,7 @@ namespace Heliopause
             result=default;
             float reach=Forage.Reach(p.Species)*p.Scale;
             int preferred=Forage.Favorite(p.Species);
+            float minSize=(Biome(p.Species)==1?.77f:.53f)*p.Scale;
             for(int pass=0;pass<2;pass++)
             {
                 int kind=pass==0?preferred:preferred==3?2:3;
@@ -238,8 +239,8 @@ namespace Heliopause
                         float distance=Mathf.Sqrt(square);
                         var line=lines[plant.line];
                         float size=plant.scale*line.Length;
-                        // A sailback's higher jaw browses taller cushion lobes.
-                        if(size<(p.Species==1?.77f:.53f)*p.Scale) continue;
+                        // A higher grazing jaw needs a taller plant.
+                        if(size<minSize) continue;
                         float turn=1-Vector2.Dot(p.Direction,offset)/distance;
                         float cost=Mathf.Abs(distance-reach)+1.15f*turn-.19f*size;
                         if(line.Variant==(int)(p.Id%FloraLineage.Varieties)) cost-=.12f;

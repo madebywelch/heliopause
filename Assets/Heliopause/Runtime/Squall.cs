@@ -22,13 +22,59 @@ namespace Heliopause
 
         // Start on the same advected weather field as the chart and orbit view.
         // Jumping the weather clock must not integrate hours of local gusts.
-        internal void StartAt(bool storm)
+        internal void StartAt(bool storm, double latitude = 0, double longitude = 0)
         {
-            elapsed=storm ? 0 : 62440;
+            var point = Point(latitude, longitude);
+            elapsed = Departure(storm, point, SolarSystem.Surface(World, latitude, longitude, 0, BinarySystem.Time));
             Drift=Vector3.zero;
             Lightning=0;
             DischargeStrength=0;
-            Tick(0,0,Vector3.zero);
+            Tick(0,0,point);
+        }
+
+        internal static Vector3 LightColumn(Vector3 origin, SolarLight star, float altitude, float bottom, float top)
+        {
+            var normal = origin / (float)Radius + Vector3.up;
+            float elevation = star.Direction.y;
+            float path = Mathf.Max(0, Mathf.Lerp(bottom, top, .26f) - altitude) / Mathf.Max(.14f, elevation);
+            return origin + (star.PlanetDirection - elevation * normal) * path;
+        }
+
+        // Pick a real passing front or sunlit gap at this landing site. Jump
+        // between distant weather systems before searching neighbouring cells.
+        // Retain the longest match if a very dry seed cannot sustain a storm.
+        static int Departure(bool storm, Vector3 point, SolarLight sun)
+        {
+            int preferred = storm ? 0 : 62440;
+            int duration = storm ? 60 : 180;
+            int best = preferred, longest = 0;
+            // A golden-ratio stride across the day avoids testing nearly
+            // identical weather repeatedly when a pressure front stalls.
+            const int day = 86400, stride = 53399;
+            for (int i = 0; i < 2048; i++)
+            {
+                int start = (preferred + i * stride) % day;
+                int t = 0;
+                for (; t <= duration; t += 2)
+                {
+                    var air = Sample(point, start + t, out float cover);
+                    if (storm)
+                    {
+                        if (air.Rain < .34f || (t == 0 && air.Rain < .56f)) break;
+                    }
+                    else
+                    {
+                        if (cover > .42f || air.Storm > .42f) break;
+                        if (t % 30 != 0) continue;
+                        var beam = LightColumn(point, sun, 0, air.CloudBase, air.CloudTop);
+                        Sample(beam, start + t, out float shade);
+                        if (shade > .45f) break;
+                    }
+                }
+                if (t > duration) return start;
+                if (t > longest) { best = start; longest = t; }
+            }
+            return best;
         }
 
         // Reserve separate hash channels for atmospheric composition, prevailing

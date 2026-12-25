@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0003";
+        public const string BuildNumber="0004";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -40,7 +40,7 @@ namespace Heliopause
                 lastThrottle=game.Throttle;
                 revealDriveUntil=Time.unscaledTime+4;
             }
-            if(!game.AtTitle && Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ShowFps=!ShowFps;
+            if(!game.AtTitle && !game.Pack.Open && Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ShowFps=!ShowFps;
 
             // IMGUI can repaint repeatedly in one frame. Count player frames
             // against wall time, even during a pause or fixed-time capture.
@@ -149,7 +149,8 @@ namespace Heliopause
             ("V    /    T","Exterior view    /    30× in stable orbit"),
             ("J","Align and warp, cancel or reverse"),
             ("P","Show or hide frame rate"),
-            ("Esc    /    Tab","Resume")
+            ("Tab","Inventory"),
+            ("Esc","Resume")
         };
 
         string FlightHint()
@@ -241,11 +242,11 @@ namespace Heliopause
             var s=game.Settings;
             for(int i=0;i<Bindings.Length;i++)
             {
-                float y=163+i*24.8f;
+                float y=163+i*23.4f;
                 var b=Bindings[i];
                 if(s.ctrlDescends && b.keys=="I    /    Shift    Ctrl") b=("I    /    Shift    Z",b.action);
                 if(s.ctrlDescends && b.keys=="Space    /    C") b=("Space    /    Ctrl or C",b.action);
-                if(game.AtTitle && b.keys=="Esc    /    Tab") b=(b.keys,"Back to title");
+                if(game.AtTitle && b.keys=="Esc") b=(b.keys,"Back to title");
                 Text(40,y,b.keys,15,water);
                 Text(223,y,b.keys==SteeringKeys && !s.steer?"Look around    /    Steer":b.action,15,frost);
             }
@@ -339,6 +340,7 @@ namespace Heliopause
                 if(game.TitleSettings) PauseMenu(w,h);
                 else Title(w,h);
             }
+            else if (game.Pack.Open) { DrawInventory(w,h); return; }
             else DrawHud(w,h,scale);
 
             if(Event.current.type!=EventType.Repaint || game.TitleSettings) return;
@@ -372,10 +374,12 @@ namespace Heliopause
             if (game.Recovery>0) Fill(0,0,w,h,new Color(0,0,0,game.Recovery));
             bool helm=game.Seat==Expedition.Station.Helm;
             bool panels=helm && !game.Exterior && game.systems.IsOn("Instruments");
+            if(game.Pack.Scoped && !game.Exterior) DrawMonocular(w,h);
             LifeDisplay(h);
+            if(game.Pack.Scanner.Operating) DrawScanner(w,h);
             if(helm) DriveDisplay(w,h);
             FlightAlert(w);
-            if (game.Exterior) return;
+            if (game.Exterior || game.Pack.Scoped) return;
             if (helm) NavMarker(scale);
             if (helm && game.pointer.Free) game.pointer.Draw(scale);
             else if (game.Target!=null)

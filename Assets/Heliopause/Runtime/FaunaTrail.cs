@@ -5,6 +5,101 @@ namespace Heliopause
 {
     public sealed partial class FaunaField
     {
+        // One waypoint per family, retained in absolute terrain coordinates.
+        // Members fan out alongside it rather than chasing the leader's tail.
+        struct Corridor
+        {
+            public double x,z;
+            public Vector2 forward;
+            public float remaining;
+        }
+
+        static Vector2 Across(Vector2 direction) => new(direction.y,-direction.x);
+
+        static Vector2 Lane(in Animal a)
+        {
+            var forward=a.path.forward;
+            var side=Across(forward);
+            float lane=Vector2.Dot(a.member.Formation,Across(a.member.Course));
+            var delta=new Vector2((float)(a.path.x-a.pose.East),(float)(a.path.z-a.pose.North));
+            float adjust=Vector2.Dot(delta,side)+lane;
+            float separation=Vector2.Dot(a.member.Goal,Across(a.member.Course));
+            return forward*10+side*Mathf.Clamp(.5f*adjust+.35f*separation,-3.5f,3.5f);
+        }
+
+        void PlotFamilies(float dt)
+        {
+            for(int i=0;i<Count;i++)
+            {
+                ref var lead=ref animals[i];
+                if(!lead.pose.Running) { lead.path=default; continue; }
+                uint family=lead.pose.Herd;
+                int n=0;
+                double x=0,z=0;
+                var path=lead.path;
+                for(int j=0;j<Count;j++)
+                {
+                    ref var other=ref animals[j];
+                    if(other.pose.Herd!=family) continue;
+                    if(j<i && other.pose.Running) { n=0; break; }
+                    if(other.path.remaining>path.remaining) path=other.path;
+                    x+=other.pose.East;
+                    z+=other.pose.North;
+                    n++;
+                }
+                if(n==0) continue;
+                x/=n;
+                z/=n;
+                path.remaining-=dt;
+                var course=lead.member.Course;
+                if(path.remaining<=0 || DistanceSq(path.x-x,path.z-z)<8*8 ||
+                    Vector2.Dot(course,path.forward)<-.15f)
+                    path=Pick(family,course,path.forward,x,z);
+                for(int j=i;j<Count;j++)
+                    if(animals[j].pose.Herd==family && animals[j].pose.Running) animals[j].path=path;
+            }
+        }
+
+        Corridor Pick(uint family,Vector2 course,Vector2 prior,double x,double z)
+        {
+            // Prefer routes wide enough for the entire group. Points on
+            // successive cross-sections use actual slope, rocks and trees.
+            float best=float.NegativeInfinity;
+            Vector2 chosen=course;
+            for(int k=0;k<=10;k++)
+            {
+                float angle=(k%2==0?-1:1)*((k+1)/2)*.34f;
+                var dir=course*Mathf.Cos(angle)+Across(course)*Mathf.Sin(angle);
+                var right=Across(dir);
+                float score=7*Vector2.Dot(dir,course)+4*Vector2.Dot(dir,prior);
+                int least=5,total=0,members=0;
+                for(int j=0;j<Count;j++)
+                {
+                    ref var a=ref animals[j];
+                    if(a.pose.Herd!=family) continue;
+                    var delta=new Vector2((float)(a.pose.East-x),(float)(a.pose.North-z));
+                    float lane=Vector2.Dot(a.member.Formation,Across(course));
+                    int reaches=0;
+                    for(int s=1;s<=5;s++)
+                    {
+                        var desired=right*(lane-Vector2.Dot(delta,right));
+                        var step=dir*(s*3.5f)+Vector2.ClampMagnitude(desired,s*1.3f);
+                        double px=a.pose.East+step.x,pz=a.pose.North+step.y;
+                        if(!Support(px,pz,out float ground,out _) || Blocked(px,pz,ground,a.pose.Scale)) break;
+                        reaches++;
+                    }
+                    members++;
+                    total+=reaches;
+                    least=Math.Min(least,reaches);
+                }
+                score+=total*2.5f/members+least*1.35f;
+                if(score<=best) continue;
+                best=score;
+                chosen=dir;
+            }
+            return new Corridor {x=x+chosen.x*18,z=z+chosen.y*18,forward=chosen,remaining=2.25f};
+        }
+
         // Resolve short detours in metres, never in the rotating ship frame.
         // A retained route belongs to the animal; scratch search space is
         // shared and has a fixed per-frame expansion budget.
@@ -105,7 +200,7 @@ namespace Heliopause
                         continue;
                     }
                     // A clear destination alone cannot prove a clear crossing.
-                    if(from==Center && !Passage(in p,point*.08f,clearance)) continue;
+                    if(from==Center && (!Passage(in p,point*.01f,clearance) || !Passage(in p,point*.14f,clearance))) continue;
                     if(!Passage(in p,(Point(from)+point)*.5f,clearance)) continue;
                     parent[i]=from+1;
                     depth[i]=depth[from]+1;
@@ -136,6 +231,40 @@ namespace Heliopause
             trail.desired=goal.normalized;
             trail.count=0;
             for(int i=best;i!=Center;i=parent[i]-1) trail.points[trail.count++]=Point(i);
+            // Skip intermediate grid corners only when the full swept
+            // segment stays walkable. This avoids stair-stepping diagonals.
+            int corners=0;
+            var start=Vector2.zero;
+            for(int i=trail.count-1;i>=0;)
+            {
+                int end=i;
+                for(int j=i-1;j>=0;j--)
+                {
+                    var segment=trail.points[j]-start;
+                    if(segment.sqrMagnitude>16) break;
+                    if(corners==0)
+                    {
+                        var direction=segment.normalized;
+                        if(trail.avoid>0 && Vector2.Dot(direction,trail.block)>.88f ||
+                            !Passage(in p,direction*.01f,clearance) || !Passage(in p,direction*.10f,clearance)) break;
+                    }
+                    int n=Mathf.CeilToInt(segment.magnitude/(escape?.12f:.32f));
+                    bool clear=true;
+                    for(int k=1;k<n;k++)
+                    {
+                        if(Passage(in p,start+segment*(k/(float)n),clearance)) continue;
+                        clear=false;
+                        break;
+                    }
+                    if(!clear) break;
+                    end=j;
+                }
+                start=trail.points[end];
+                trail.points[trail.count-1-corners++]=start;
+                i=end-1;
+            }
+            Array.Copy(trail.points,trail.count-corners,trail.points,0,corners);
+            trail.count=corners;
             Detours++;
             return true;
         }
@@ -157,7 +286,7 @@ namespace Heliopause
                 if((trail.check-=dt)>0) return goal;
                 trail.check=.20f;
                 float distance=Mathf.Min(goal.magnitude,1.5f+.32f*p.Speed);
-                bool open=trail.attempt==0 && trail.avoid<=0 && Passage(in p,goal.normalized*.08f,clearance);
+                bool open=trail.attempt==0 && trail.avoid<=0 && Passage(in p,goal.normalized*.012f,clearance);
                 for(float d=distance;open && d>.05f;d-=.85f)
                 {
                     if(Passage(in p,goal.normalized*d,clearance)) continue;

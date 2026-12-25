@@ -11,14 +11,14 @@ namespace Heliopause
         internal Material Graphics => graphics;
         readonly Panel[] screens=new Panel[3], keys=new Panel[3];
         Material ink;
-        float next,nextAttitude;
+        float next,nextAttitude,chartHeading;
         int focus=-1;
         bool wide,dragging;
         public bool WeatherChart {get;private set;}
         public bool WorldSurvey {get;private set;}
         TerrainChart chart;
         public float ChartRange => chart?.Range ?? 0;
-        const int ThrottleFocus=28, WorldFocus=29, LifeFocus=30;
+        const int ThrottleFocus=28, WorldFocus=29, DestinationFocus=30, LifeFocus=DestinationFocus+OceanWorld.WorldCount;
         static readonly Rect WorldTab=new(-86,104,102,38), LifeTab=new(24,104,80,38);
         const float Sweep=132, Refresh=.10f;
         internal const float GearCaution=.8f;
@@ -65,7 +65,7 @@ namespace Heliopause
                 keys[i]=Mount("Controls "+i,pivot+turn*new Vector3(0,.976f,1.242f),turn*rail);
                 screens[i].Mount.localScale=keys[i].Mount.localScale=Vector3.one*.66f;
             }
-            chart=new TerrainChart(game.weather.landscape);
+            chart=new TerrainChart();
             Draw();
         }
 
@@ -128,10 +128,27 @@ namespace Heliopause
                 if(WorldTab.Contains(nav)) focus=WorldFocus;
                 else if(LifeTab.Contains(nav)) focus=LifeFocus;
                 else if(LifeMap) focus=ContactAt(nav);
+                else if(game.InOrbit && !WorldSurvey && !WeatherChart)
+                    for(int world=0;world<OceanWorld.WorldCount;world++)
+                        if(world!=OceanWorld.World && DestinationTab(world).Contains(nav))
+                            focus=DestinationFocus+world;
             }
             if(previous!=focus) next=0;
             if(focus<0) return null;
             if(focus>=LifeFocus || focus==WorldFocus && LifeMap) return LifeAction(click);
+            if(focus>=DestinationFocus)
+            {
+                int world=focus-DestinationFocus;
+                if(click && game.Route.Select(world))
+                {
+                    // Recompute the cue and jump interlocks in the same input
+                    // frame. Selecting a body never engages the drive.
+                    game.Route.Observe(game.Path,game.Attitude);
+                    game.SwitchSound(true);
+                    next=0;
+                }
+                return "Select "+OceanWorld.Name(world);
+            }
             if(focus==WorldFocus)
             {
                 string hint=!WorldSurvey?"World survey":WeatherChart?"Show surface weather":"Show navigation";
@@ -187,7 +204,7 @@ namespace Heliopause
         }
 
         bool Ready => game.EngineOn && game.Throttle>=.2f;
-        bool CanSurvey => !game.Route.Active && !game.Route.Assisting;
+        bool CanSurvey => !game.Route.Active && !game.Route.Assisting && !game.Route.Waiting;
         bool RangeActive => game.InOrbit?game.Route.Active || game.Route.Assisting:LifeMap?fullScope:wide;
 
         bool Enabled(int index,bool power)
@@ -240,7 +257,8 @@ namespace Heliopause
                 game.systems.IsOn("Instruments") && Time.time>=nextAttitude)
             {
                 nextAttitude=Time.time+1f/30;
-                if(LifeMap)
+                if(LifeMap || !WorldSurvey && !game.Route.Active &&
+                    Mathf.Abs(Mathf.DeltaAngle(chartHeading,TerrainChart.Heading(game)))>=.5f)
                 {
                     Navigation(screens[0]);
                     screens[0].Present();
@@ -314,7 +332,20 @@ namespace Heliopause
             p.Text(116,y,$"{error.y:UP 0.0;DN 0.0;0}°",19,tint,false,120);
         }
 
-        void Orbital(Panel p,Vector2 c)
+        static Rect DestinationTab(int world)
+        {
+            int slot=world<OceanWorld.World?world:world-1;
+            float step=474f/(OceanWorld.WorldCount-1);
+            return new(-232+slot*step,56,step-10,38);
+        }
+
+        static void DestinationMark(Panel p,Vector2 center,Color tint)
+        {
+            for(int i=0;i<4;i++)
+                p.Line(center+Direction(i*90)*7,center+Direction((i+1)*90)*7,3,tint);
+        }
+
+        void Orbital(Panel p)
         {
             var route=game.Route;
             bool locked=route.Clear && route.Aligned;
@@ -323,31 +354,45 @@ namespace Heliopause
                 !route.Clear?"OCCLUDED":locked?"ALIGNED":route.WaitRequired?"CLOSING":"CLEAR";
             NavigationHeader(p,state,!route.Clear);
 
-            // Signed yaw and elevation map directly to the fine steering keys.
-            // The inner ring spans the capture cone. Larger errors ride the rim.
-            p.Circle(c,91,2,Grid);
-            p.Circle(c,48,1.5f,Grid);
-            p.Circle(c,24,2,locked?Cyan:Muted);
-            for(int i=0;i<24;i++)
+            for(int world=0;world<OceanWorld.WorldCount;world++)
             {
-                var d=Direction(i*15);
-                p.Line(c+d*91,c+d*(i%6==0?78:86),2,Muted);
-                if(i%6==0) p.Line(c+d*8,c+d*75,1.5f,Grid);
+                if(world==OceanWorld.World) continue;
+                var area=DestinationTab(world);
+                bool target=world==route.TargetWorld;
+                if(CanSurvey) Tab(p,area,DestinationFocus+world,OceanWorld.Name(world),target);
+                else p.Text(area.center.x,68,OceanWorld.Name(world),19,target?Cyan:Muted,true);
+                if(target) DestinationMark(p,new(area.x+16,area.center.y),color);
             }
-            p.Bar(c.x-6,c.y,12,2,White);
-            p.Bar(c.x,c.y,2,12,White);
-            var error=route.Error;
-            float angle=Vector3.Angle(game.Rotation*Vector3.forward,route.Target);
-            var aim=c+error.normalized*Mathf.Min(81,angle*4);
-            if(angle>6)
-                p.Line(c+error.normalized*12,aim-error.normalized*10,2,color);
-            for(int i=0;i<4;i++)
-                p.Line(aim+Direction(i*90)*9,aim+Direction((i+1)*90)*9,3,color);
-
-            p.Text(8,69,route.Destination,18,Muted);
-            p.Text(110,69,SpaceRange(route.DistanceKm),22,color,false,125);
-            Steering(p,33,error,color);
-            p.Bar(8,15,224,1.5f,Grid);
+            // This is a compass, not a projection of pitch onto north. The
+            // diamond marks the destination azimuth, the arrow actual motion.
+            float heading=TerrainChart.Heading(game);
+            var c=new Vector2(-119,-28);
+            p.Circle(c,62,2,Muted);
+            p.Circle(c,34,1.5f,Grid);
+            Compass(p,c,62,heading);
+            var aim=TerrainChart.Relative(new(route.Target.x,route.Target.z),heading);
+            if(aim.sqrMagnitude>1e-8f)
+            {
+                aim.Normalize();
+                p.Line(c+aim*12,c+aim*44,2,color);
+                DestinationMark(p,c+aim*51,color);
+            }
+            var velocity=game.Path.LocalVelocity;
+            var motion=TerrainChart.Relative(new(velocity.x,velocity.z),heading);
+            float horizontal=motion.magnitude;
+            if(horizontal>1)
+            {
+                var d=motion/horizontal;
+                var side=Vector2.Perpendicular(d)*5;
+                p.Line(c+d*11,c+d*34,3,Cyan);
+                p.Line(c+d*26+side,c+d*34,3,Cyan);
+                p.Line(c+d*26-side,c+d*34,3,Cyan);
+            }
+            Bow(p,c);
+            p.Text(8,30,"RANGE",17,Muted);
+            p.Text(90,29,SpaceRange(route.DistanceKm),22,color,false,145);
+            Steering(p,1,route.Error,color);
+            p.Bar(8,-11,224,1.5f,Grid);
             if(game.Altitude>ProximityFlight.DeepAltitude)
             {
                 // The star has a bearing and range, but no warp action. Show
@@ -355,12 +400,12 @@ namespace Heliopause
                 var sun=game.Sun;
                 float flux=sun.Flux;
                 var solar=flux>HullDamage.SolarLimit?Red:HullDamage.SolarHeat(flux)>0?Gold:White;
-                p.Text(8,-15,"STAR",18,Muted);
-                p.Text(110,-15,SpaceRange(System.Math.Max(0,sun.Distance-SolarSystem.Radius)*.001),22,solar,false,125);
-                Steering(p,-49,Transfer.SteeringError(sun.Direction,game.Attitude),solar);
-                p.Text(8,-83,"SOLAR FLUX",17,Muted);
+                p.Text(8,-36,"STAR",18,Muted);
+                p.Text(90,-36,SpaceRange(System.Math.Max(0,sun.Distance-SolarSystem.Radius)*.001),22,solar,false,145);
+                Steering(p,-65,Transfer.SteeringError(sun.Direction,game.Attitude),solar);
+                p.Text(8,-94,"SOLAR FLUX",17,Muted);
                 string value=flux>=1e6?$"{flux*.000001f:0.0} MW/m²":flux>=1e4?$"{flux*.001f:0.0} kW/m²":$"{flux:0} W/m²";
-                p.Text(130,-83,value,17,solar,false,104);
+                p.Text(130,-94,value,17,solar,false,104);
             }
             else
             {
@@ -369,17 +414,15 @@ namespace Heliopause
                 float terrain=chart.Elevation(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,
                     game.PilotSpeed*game.Warp*Refresh);
                 string ground=terrain<0?"OCEAN":$"LAND +{terrain:0} M";
-                p.Text(8,-15,$"HDG {Bearing(Direction(game.Attitude.x)):000}°   /   {ground}",18,White,false,226);
-                p.Text(8,-49,light.label,18,light.tint,false,226);
-                var velocity=game.Path.LocalVelocity;
-                float horizontal=new Vector2(velocity.x,velocity.z).magnitude;
+                p.Text(8,-36,$"HDG {Bearing(Direction(heading)):000}° / {ground}",18,White,false,226);
+                p.Text(8,-65,light.label,18,light.tint,false,226);
                 if(horizontal>1)
                 {
                     // At altitude the ground track is slower than the ship.
                     float speed=(float)(horizontal*OceanWorld.Radius/(OceanWorld.Radius+game.Altitude));
-                    p.Text(8,-83,$"TRACK {Bearing(velocity.x,velocity.z):000}°    {speed*.001f:0.00} KM/S",17,Cyan,false,226);
+                    p.Text(8,-94,$"TRACK {Bearing(velocity.x,velocity.z):000}°    {speed*.001f:0.00} KM/S",17,Cyan,false,226);
                 }
-                else p.Text(8,-83,"GROUND SPEED < 1 M/S",17,Muted,false,226);
+                else p.Text(8,-94,"GROUND SPEED < 1 M/S",17,Muted,false,226);
             }
             var (low,high)=game.Path.Apsides();
             p.Bar(-235,-111,470,1.5f,Grid);
@@ -426,21 +469,57 @@ namespace Heliopause
             p.Text(0,-127,"J   REVERSE COURSE",16,Cyan,true);
         }
 
-        // Project the great-circle course to this world's landing site into
-        // the current east/north frame, including beyond the date line.
-        Vector3 LandingSite()
+        // Project the surveyed clearing onto the local tangent plane. Use the
+        // central angle for range, including crossings of the date line.
+        internal static Vector2 SiteVector(double latitude,double longitude,double siteLatitude,double siteLongitude)
         {
-            double lat=game.Latitude, lon=game.SurfaceAngle;
-            var bearing=new Vector3((float)(-System.Math.Sin(lat)*System.Math.Cos(lon)),0,(float)-System.Math.Sin(lon));
-            double angle=System.Math.Atan2(bearing.magnitude,System.Math.Cos(lat)*System.Math.Cos(lon));
-            if(bearing.sqrMagnitude<1e-24f) return Vector3.forward*(float)(angle*OceanWorld.Radius);
-            return bearing*(float)(angle*OceanWorld.Radius/bearing.magnitude);
+            double delta=siteLongitude-longitude;
+            double x=System.Math.Sin(siteLatitude), y=System.Math.Cos(siteLatitude)*System.Math.Cos(delta);
+            double sin=System.Math.Sin(latitude), cos=System.Math.Cos(latitude);
+            var bearing=new Vector2((float)(cos*x-sin*y),(float)(System.Math.Cos(siteLatitude)*System.Math.Sin(delta)));
+            double angle=System.Math.Atan2(bearing.magnitude,sin*x+cos*y);
+            float range=(float)(angle*OceanWorld.Radius);
+            return bearing.sqrMagnitude<1e-24f ? Vector2.up*range : bearing*(range/bearing.magnitude);
         }
 
         static string Distance(float m) => m<1000?$"{m:0.#} M":$"{m*.001f:0.#} KM";
         static int Bearing(float x,float z) => Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(x,z)*Mathf.Rad2Deg,360))%360;
 
         static int Bearing(Vector2 direction) => Bearing(direction.x,direction.y);
+
+        // On all scopes the bow stays up, even in a slip or a vertical climb.
+        static void Bow(Panel p,Vector2 c)
+        {
+            var tip=c+Vector2.up*8;
+            for(int pass=0;pass<2;pass++)
+            for(int side=-1;side<=1;side+=2)
+            {
+                var wing=c+new Vector2(side*7,-6);
+                p.Line(wing,tip,pass==0?7:3.5f,pass==0?Color.black:White);
+            }
+        }
+
+        static void Compass(Panel p,Vector2 c,float radius,float heading)
+        {
+            for(int i=0;i<36;i++)
+            {
+                var d=Direction(i*10-heading);
+                bool cardinal=i%9==0;
+                p.Line(c+d*(cardinal?8:radius-(i%3==0?10:5)),c+d*radius,1.6f,cardinal?Grid:Muted);
+                if(!cardinal) continue;
+                var label=c+d*(radius+11);
+                p.Text(label.x,label.y-6,i switch {0=>"N",9=>"E",18=>"S",_=>"W"},17,i==0?Cyan:White,true);
+            }
+        }
+
+        static void North(Panel p,Vector2 c,float heading,float radius=67)
+        {
+            var d=Direction(-heading);
+            var label=c+d*radius;
+            p.Bar(label.x-9,label.y,18,18,Color.black);
+            p.Text(label.x,label.y-6,"N",17,Cyan,true);
+            if(radius<80) p.Line(c+d*78,c+d*95,4,Cyan);
+        }
 
         // Surface arc to the geometric terminator. Account for the finite
         // star distance, and keep an eclipse distinct from the night side.
@@ -544,28 +623,39 @@ namespace Heliopause
             var c=new Vector2(-125,-6);
             chart.Draw(p,c,game,wide,true);
             var air=game.weather.Airflow;
-            double spacing=chart.Range*.68/OceanWorld.Radius;
+            float heading=TerrainChart.Heading(game);
+            // Leave the rim clear for the rotating north indicator.
+            const float spacing=.45f;
+            double step=chart.Range*spacing/OceanWorld.Radius;
             for(int row=-1;row<=1;row++)
             for(int col=-1;col<=1;col++)
             {
-                var wx=air.Forecast(game.Latitude+col*spacing,game.SurfaceAngle+row*spacing);
-                var flow=new Vector2(wx.Wind.x,wx.Wind.z);
+                // Sample the patch under this screen cell, then bring the
+                // resulting geographic wind vector back into the bow frame.
+                var cell=new Vector2(col,row);
+                var offset=TerrainChart.Relative(cell,-heading);
+                var wx=air.Forecast(game.Latitude+offset.x*step,game.SurfaceAngle+offset.y*step);
+                var flow=TerrainChart.Relative(new Vector2(wx.Wind.x,wx.Wind.z),heading);
                 if(flow.magnitude<.2f) continue;
                 var tip=flow.normalized;
                 var side=Vector2.Perpendicular(tip);
-                float length=Mathf.Clamp(flow.magnitude,6,20);
-                var point=c+new Vector2(col,row)*(96*.68f);
-                var head=point+tip*length;
-                p.Line(point-tip*length,head,2.5f,White);
-                p.Line(head,head-tip*7+side*5,2.5f,White);
-                p.Line(head,head-tip*7-side*5,2.5f,White);
+                bool here=col==0 && row==0;
+                float length=Mathf.Clamp(flow.magnitude,9,15);
+                var point=c+cell*(96*spacing);
+                var head=point+tip*(here?length+13:length);
+                var tint=here?Cyan:White;
+                p.Line(point+tip*(here?13:-length),head,2.5f,tint);
+                p.Line(head,head-tip*7+side*5,2.5f,tint);
+                p.Line(head,head-tip*7-side*5,2.5f,tint);
             }
+            Bow(p,c);
+            North(p,c,heading,90);
             var wind=air.SurfaceWind;
             Readout(p,55,$"WIND FROM {Bearing(-wind.x,-wind.z):000}°",$"{wind.magnitude:0.0} M/S",White);
             Readout(p,-8,"CLOUD LAYER",$"{air.CloudBase:0} - {air.CloudTop:0} M",White);
             Readout(p,-71,"STORM BELOW",$"{air.Storm*100:0}%",air.Storm>.75f?Gold:Cyan);
             p.Bar(-235,-111,470,1.5f,Grid);
-            p.Text(-223,-135,$"RANGE  {Distance(chart.Range)}",17,White,false,174);
+            p.Text(-233,-135,$"HDG {Bearing(Direction(heading)):000}°   {Distance(chart.Range)}",17,White,false,193);
             p.Text(-28,-135,"0%",16,White);
             for(int i=0;i<32;i++) p.Bar(8+i*5,-129,5,11,TerrainChart.WeatherTint(i/31f));
             p.Text(179,-135,"100%",16,White);
@@ -573,51 +663,49 @@ namespace Heliopause
 
         void Navigation(Panel p)
         {
+            chartHeading=TerrainChart.Heading(game);
             if(!CanSurvey) WeatherChart=WorldSurvey=LifeMap=false;
             if(game.Route.Active) { Passage(p); return; }
             if(LifeMap) { LifeDisplay(p); return; }
             if(WorldSurvey) { Survey(p); return; }
             if(WeatherChart) { WeatherMap(p); return; }
-            if(game.InOrbit) { Orbital(p,new Vector2(-119,-8)); return; }
-            bool home=OceanWorld.World==0 && game.weather.landscape.gameObject.activeInHierarchy;
+            if(game.InOrbit) { Orbital(p); return; }
             bool low=game.Hovering && game.Local.Clearance<80;
-            NavigationHeader(p,game.Afloat?"SWELL":low?game.WaterSite?"OVER WATER":"OVER LAND":home?"LOCAL RADAR":"TERRAIN");
+            NavigationHeader(p,game.Afloat?"SWELL":low?game.WaterSite?"OVER WATER":"OVER LAND":"TERRAIN");
 
             var c=new Vector2(-125,-6);
-            var forward=game.Rotation*Vector3.forward;
-            var nose=new Vector2(forward.x,forward.z);
-            nose=nose.sqrMagnitude<1e-8f?Direction(game.Attitude.x):nose.normalized;
+            float heading=TerrainChart.Heading(game);
+            var nose=Direction(heading);
             var v=game.Local.Velocity;
             const int lookAhead=8;
             var track=new Vector2(v.x,v.z)*lookAhead;
             bool moving=game.Hovering && track.sqrMagnitude>4;
             bool water=false;
             float conflict=game.Hovering && (moving || v.y<0)?chart.TerrainWarning(game,lookAhead,out water):0;
-            var offset=LandingSite();
-            var flat=new Vector2(offset.x,offset.z);
+            var site=LandingSite.Current;
+            var flat=site.Valid?SiteVector(game.Latitude,game.SurfaceAngle,site.Latitude,site.Longitude):Vector2.zero;
             chart.Draw(p,c,game,wide);
             p.Circle(c,48,1.5f,Muted);
             p.Circle(c,95,1.5f,Muted);
             for(int i=0;i<36;i++)
             {
-                var d=Direction(i*10);
+                var d=Direction(i*10-heading);
                 p.Line(c+d*95,c+d*(i%3==0?85:91),1.8f,White);
             }
+            North(p,c,heading);
             if(moving)
             {
-                var nextPoint=c+track*(96/chart.Range)*(conflict>0?conflict/lookAhead:1);
+                var nextPoint=c+TerrainChart.Relative(track,heading)*(96/chart.Range)*(conflict>0?conflict/lookAhead:1);
                 Color color=conflict>0?Red:Cyan;
                 p.Line(c,nextPoint,2.5f,color);
                 p.Circle(nextPoint,4,2.5f,color);
             }
             if(flat.magnitude>.1f)
             {
-                var marker=c+Vector2.ClampMagnitude(flat*(96/chart.Range),87);
+                var marker=c+Vector2.ClampMagnitude(TerrainChart.Relative(flat,heading)*(96/chart.Range),87);
                 p.Circle(marker,7,3,Gold);
             }
-            var wing=Vector2.Perpendicular(nose)*8;
-            p.Line(c+wing-nose*7,c+nose*10,4,White);
-            p.Line(c-wing-nose*7,c+nose*10,4,White);
+            Bow(p,c);
 
             var air=game.weather.Airflow;
             var wind=air.SurfaceWind;
@@ -637,8 +725,16 @@ namespace Heliopause
             }
             else
             {
-                string bearing=flat.magnitude<.1f?"HERE":$"{Bearing(flat):000}°";
-                Readout(p,55,"SITE   /   "+bearing,Distance(flat.magnitude),Gold);
+                if(site.Valid)
+                {
+                    string bearing=flat.magnitude<.1f?"HERE":$"{Bearing(flat):000}°";
+                    Readout(p,55,"SITE   /   "+bearing,Distance(flat.magnitude),Gold);
+                }
+                else
+                {
+                    string label=moving?$"TRACK   /   {Bearing(track):000}°":"GROUND SPEED";
+                    Readout(p,55,label,$"{track.magnitude/lookAhead:0.0} M/S",Cyan);
+                }
                 Readout(p,-8,"SURFACE WIND",$"{wind.magnitude:0} M/S   {Bearing(-wind.x,-wind.z):000}°",White);
             }
             if(game.Afloat)

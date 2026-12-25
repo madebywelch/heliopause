@@ -62,7 +62,7 @@ namespace Heliopause
                 throw new InvalidOperationException("Viewer capture requires a graphics device. Remove -nographics.");
 
             int plants=0;
-            for (int w=0;w<2;w++)
+            for (int w=0;w<OceanWorld.WorldCount;w++)
             for (int s=0;s<=4;s++)
             for (int v=0;v<FloraLineage.Varieties;v++)
             for (int p=0;p<(s==4 ? 1 : FloraLineage.Populations);p++)
@@ -75,7 +75,7 @@ namespace Heliopause
             Select(0,ShipSlot,0,0);
             yield return null;
             CheckSelection(0,ShipSlot,0,0);
-            for (int w=0;w<2;w++)
+            for (int w=0;w<OceanWorld.WorldCount;w++)
             {
                 Select(w,FaunaSlot,0,0);
                 int favorite=Forage.Favorite(w);
@@ -87,44 +87,58 @@ namespace Heliopause
                     yield return null;
                     CheckSelection(w,FaunaSlot,0,0);
                     if(motion!=m || paused) throw new InvalidOperationException($"Pose {m} unavailable");
+                    CheckMotion(w,stage.Motion);
                 }
                 Select(w,favorite,0,0);
                 yield return null;
                 CheckSelection(w,favorite,0,0);
             }
-            Debug.Log($"FLORA CHECK surveyed {plants} plants, the ship and two animals in {Motions.Length} poses with favorite plants");
+            Debug.Log($"FLORA CHECK surveyed {plants} plants, the ship and {OceanWorld.WorldCount} animals in {Motions.Length} poses with favorite plants");
 
             // All stills include the native Player composition. In
             // particular, rendering the stage camera alone would skip IMGUI.
-            var shots=new[]
+            var shots=new (string name,int world,int species,int variant,int population,FaunaPose pose)[]
             {
-                ("tidewillow",0,0,2,0),
-                ("amber-cushion",1,2,2,1),
-                ("crown-spire",1,0,0,1),
-                ("vesper-fungi",0,4,2,0),
-                ("ship",0,ShipSlot,0,0),
-                ("reedhart",0,FaunaSlot,0,0),
-                ("reedhart-watch",0,FaunaSlot,0,0),
-                ("reedhart-graze",0,FaunaSlot,0,0),
-                ("sailback",1,FaunaSlot,0,0),
-                ("sailback-graze",1,FaunaSlot,0,0),
-                ("storm",0,0,2,0),
-                ("hidden",0,0,2,0)
+                ("tidewillow",0,0,2,0,default),
+                ("amber-cushion",1,2,2,1,default),
+                ("crown-spire",1,0,0,1,default),
+                ("vesper-fungi",0,4,2,0,default),
+                ("ship",0,ShipSlot,0,0,default),
+                ("reedhart",0,FaunaSlot,0,0,FaunaPose.Walk),
+                ("reedhart-watch",0,FaunaSlot,0,0,FaunaPose.Watch),
+                ("reedhart-graze",0,FaunaSlot,0,0,FaunaPose.Graze),
+                ("reedhart-step-left",0,FaunaSlot,0,0,FaunaPose.StepLeft),
+                ("sailback",1,FaunaSlot,0,0,FaunaPose.Flee),
+                ("sailback-graze",1,FaunaSlot,0,0,FaunaPose.Graze),
+                ("sailback-reverse",1,FaunaSlot,0,0,FaunaPose.Reverse),
+                ("tidecrown",2,FaunaSlot,0,0,FaunaPose.Flee),
+                ("tidecrown-turn-right",2,FaunaSlot,0,0,FaunaPose.TurnRight),
+                ("frostback",3,FaunaSlot,0,0,FaunaPose.Flee),
+                ("frostback-lying",3,FaunaSlot,0,0,FaunaPose.LieDown),
+                ("frostback-rising",3,FaunaSlot,0,0,FaunaPose.Rise),
+                ("lumen-tree",2,0,1,0,default),
+                ("rime-tree",3,0,0,1,default),
+                ("storm",0,0,2,0,default),
+                ("hidden",0,0,2,0,default)
             };
             byte[] visible=null;
-            foreach (var (name,w,s,v,p) in shots)
+            foreach (var (name,w,s,v,p,pose) in shots)
             {
                 hidden=name=="hidden";
                 if (!hidden)
                 {
                     paused=false;
-                    Select(w,s,v,p);
+                    // Capture the rise on the same animal just seen resting.
+                    if(pose!=FaunaPose.Rise) Select(w,s,v,p);
                     if (Animal)
                     {
-                        SetMotion((int)(name=="reedhart-watch" ? FaunaPose.Watch : name.EndsWith("-graze",StringComparison.Ordinal) ?
-                            FaunaPose.Graze : w==0 ? FaunaPose.Walk : FaunaPose.Flee));
-                        float settle=Time.unscaledTime+.5f;
-                        while(Time.unscaledTime<settle) yield return null;
+                        SetMotion((int)pose);
+                        float time=pose switch { FaunaPose.LieDown=>2.5f, FaunaPose.Rise=>.7f, _=>.85f };
+                        while(time>0)
+                        {
+                            yield return null;
+                            time-=Mathf.Min(.05f,Time.unscaledDeltaTime);
+                        }
                     }
                     if (name=="storm")
                     {
@@ -132,7 +146,7 @@ namespace Heliopause
                         bearing=90;
                         rain=1;
                     }
-                    for (int i=0;i<25;i++) yield return null;
+                    if(!Animal) for (int i=0;i<25;i++) yield return null;
                     paused=name=="storm";
                 }
                 // Freeze the same storm twice so the second still exercises
@@ -160,6 +174,44 @@ namespace Heliopause
                 if (hidden && samples.SequenceEqual(visible))
                     throw new InvalidOperationException("Hiding the controls left the frozen screen unchanged.");
             }
+        }
+
+        // Validate the actual steering and posture channels independent of
+        // display refresh, including the full descent of a standalone Rise.
+        static void CheckMotion(int world,FaunaPose pose)
+        {
+            var preview=new FaunaPreview();
+            preview.Show(world);
+            preview.Play(pose);
+            float deepest=0;
+            const float dt=1f/60;
+            for(int i=0;i<270;i++)
+            {
+                float previous=preview.Subject.Rest;
+                preview.Step(dt,i*dt);
+                float rest=preview.Subject.Rest;
+                if(!float.IsFinite(rest) || Mathf.Abs(rest-previous)>.03f)
+                    throw new InvalidOperationException($"Discontinuous posture in {world}/{pose} at {i}");
+                deepest=Mathf.Max(deepest,rest);
+            }
+            var p=preview.Subject;
+            bool valid=pose switch {
+                FaunaPose.Graze=>p.Feeding && p.Graze==1,
+                FaunaPose.Watch=>p.Watching && p.Vigilance==1,
+                FaunaPose.Stand=>p.Rest==0 && p.Speed==0 && p.Graze==0,
+                FaunaPose.Flee=>p.Running && p.Speed>3 && p.Travel.y>.99f,
+                FaunaPose.Walk=>p.Speed>1 && p.Travel.y>.99f,
+                FaunaPose.Reverse=>p.Speed>0 && p.Travel.y<-.99f,
+                FaunaPose.StepLeft=>p.Speed>0 && p.Travel.x<-.99f,
+                FaunaPose.StepRight=>p.Speed>0 && p.Travel.x>.99f,
+                FaunaPose.TurnLeft=>p.Speed==0 && p.TurnRate<-.1f,
+                FaunaPose.TurnRight=>p.Speed==0 && p.TurnRate>.1f,
+                FaunaPose.LieDown=>p.Rest==1,
+                FaunaPose.Rise=>deepest==1 && p.Rest==0,
+                _=>false
+            };
+            if(!valid || !float.IsFinite(p.Phase))
+                throw new InvalidOperationException($"Unexpected motion in {world}/{pose}: speed {p.Speed}, travel {p.Travel}, turn {p.TurnRate}, rest {p.Rest}");
         }
 
         void CheckSelection(int w,int s,int v,int p)

@@ -4,7 +4,7 @@ namespace Heliopause
 {
     public sealed partial class Avionics
     {
-        const int NextFocus=31, PlotFocus=32;
+        const int NextFocus=LifeFocus+1, PlotFocus=NextFocus+1;
         const float ScopeRadius=84;
         static readonly Vector2 Scope=new(-125,-5);
         static readonly Rect NextTrack=new(137,-146,98,36);
@@ -115,20 +115,13 @@ namespace Heliopause
             var sensor=Detector;
             NavigationHeader(p,sensor.Enabled?LifeStatus():$"LOAD {sensor.LoadKW*1000:0} W",
                 sensor.Enabled && !sensor.Operating);
-            float heading=game.Attitude.x;
+            float heading=TerrainChart.Heading(game);
             int index=SelectedTrack(sensor);
             RangeScope(sensor,index);
             // Heading up. Register cardinal ticks to the planet, not the ship.
             for(int i=1;i<=4;i++)
                 p.Circle(Scope,ScopeRadius*i*.25f,i==4?2:1.5f,i==4?Muted:Grid);
-            for(int i=0;i<36;i++)
-            {
-                var d=Direction(i*10-heading);
-                p.Line(Scope+d*(i%9==0?8:i%3==0?74:79),Scope+d*ScopeRadius,1.6f,i%9==0?Grid:Muted);
-                if(i%9!=0) continue;
-                var label=Scope+d*95;
-                p.Text(label.x,label.y-6,i switch {0=>"N",9=>"E",18=>"S",_=>"W"},17,i==0?Cyan:White,true);
-            }
+            Compass(p,Scope,ScopeRadius,heading);
             if(sensor.Operating)
             {
                 for(int i=16;i>=0;i--)
@@ -138,8 +131,7 @@ namespace Heliopause
                     p.Line(Scope+d*8,Scope+d*ScopeRadius,1.8f,Color.Lerp(Grid,Cyan,gain*gain*gain));
                 }
             }
-            p.Line(Scope+new Vector2(-6,-5),Scope+Vector2.up*7,3,White);
-            p.Line(Scope+new Vector2(6,-5),Scope+Vector2.up*7,3,White);
+            Bow(p,Scope);
             p.Bar(-235,-108,470,1.5f,Grid);
             p.Text(-230,-135,$"HDG {Bearing(Direction(heading)):000}°    {LifeRange:0} M",17,White,false,220);
             if(!sensor.Operating || sensor.Count==0)
@@ -174,7 +166,7 @@ namespace Heliopause
                     p.Line(Plot(track.PreviousBearing,track.PreviousRange),pos,2,Muted);
                 if(track.Speed>.05f)
                 {
-                    var d=Direction(track.Heading-heading);
+                    var d=Direction(track.Course-heading);
                     var wing=Vector2.Perpendicular(d)*4;
                     var tail=pos+d*(i==index?11:6);
                     p.Line(tail-wing,tail+d*5,2.5f,tint);

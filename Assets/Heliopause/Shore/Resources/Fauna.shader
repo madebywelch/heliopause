@@ -10,6 +10,13 @@ Shader "Heliopause/Fauna"
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaMotion)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaVariation)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaAttention)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaPosture)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaFoot0)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaFoot1)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaFoot2)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaFoot3)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaFoot4)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaFoot5)
         UNITY_INSTANCING_BUFFER_END(Herd)
 
         struct Skin
@@ -18,7 +25,7 @@ Shader "Heliopause/Fauna"
             float3 n : NORMAL;
             half4 tint : COLOR;
             float4 joint : TEXCOORD0; // pivot and anatomy group
-            float4 bend : TEXCOORD1;  // knee and phase offset, or neck range
+            float4 bend : TEXCOORD1;  // knee and foot index, or neck range
             float4 end : TEXCOORD2;   // ankle and joint influence
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
@@ -29,7 +36,7 @@ Shader "Heliopause/Fauna"
             float3 p : TEXCOORD0;
             float3 n : TEXCOORD1;
             float3 local : TEXCOORD2;
-            float3 seed : TEXCOORD3;
+            float4 seed : TEXCOORD3;
             float3 up : TEXCOORD4;
             half4 tint : COLOR;
         };
@@ -41,44 +48,55 @@ Shader "Heliopause/Fauna"
             return float2(v.x*c-v.y*s,v.y*c+v.x*s);
         }
 
-        // Rotate a section from one limb axis to another, preserving its girth.
-        float2 AlignBone(float2 v,float2 rest,float2 posed)
+        float4 Goal(int index)
         {
-            float2 cs=float2(dot(rest,posed),rest.x*posed.y-rest.y*posed.x);
-            return float2(v.x*cs.x-v.y*cs.y,v.y*cs.x+v.x*cs.y)*rsqrt(max(1.e-8,dot(cs,cs)));
+            float4 target=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaFoot0);
+            if(index==1) target=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaFoot1);
+            else if(index==2) target=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaFoot2);
+            else if(index==3) target=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaFoot3);
+            else if(index==4) target=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaFoot4);
+            else if(index==5) target=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaFoot5);
+            return target;
         }
 
-        void Stride(Skin v,float phase,float run,float lengthStep,float travel,
-                    float3 sway,inout float3 p,inout float3 n)
+        // Shortest-arc rotation keeps the radius of a limb on a lateral step.
+        float3 AlignBone(float3 v,float3 axis,float angle)
         {
-            // During stance the foot retreats exactly as far as the body travels.
-            // The cubic return matches velocity at both ends of the swing.
-            float u=frac((phase+v.bend.w)/TWO_PI);
-            float swing=saturate(2*u-1);
-            float lift=sin(PI*swing);
-            float2 stepYZ=float2((.139+.092*run)*lift*lift,
-                lengthStep*(.25-u+swing*swing*(3-2*swing)))*travel;
-            float2 hip=v.joint.yz, knee=v.bend.yz, ankle=v.end.yz;
-            float2 h=hip+sway.yz;
-            float2 foot=ankle+stepYZ;
-            float2 dir=foot-h;
+            float3 turn=cross(axis,v);
+            return v+turn+cross(axis,turn)*rcp(max(.01,1+angle));
+        }
+
+        void Stride(Skin v,float rest,float3 sway,inout float3 p,inout float3 n)
+        {
+            float4 sole=Goal((int)v.bend.w);
+            float3 hip=v.joint.xyz,knee=v.bend.xyz,ankle=v.end.xyz;
+            float3 h=hip+sway, foot=sole.xyz+float3(0,ankle.y,0);
+            float3 dir=foot-h, femur=knee-hip, shin=ankle-knee;
             float reach=max(length(dir),.01);
             dir/=reach;
-            float2 femur=knee-hip, shin=ankle-knee;
             float along=.5*(reach+(dot(femur,femur)-dot(shin,shin))/reach);
             float spread=sqrt(max(.0002,dot(femur,femur)-along*along));
-            float bend=sign((hip.y-ankle.y)*femur.x+(ankle.x-hip.x)*femur.y);
-            float2 k=h+dir*along+float2(-dir.y,dir.x)*(spread*bend);
-            float lower=1-smoothstep(knee.x-.105,knee.x+.105,v.p.y);
-            float heel=1-smoothstep(ankle.x+.01,ankle.x+.085,v.p.y);
-            float2 thighP=h+AlignBone(v.p.yz-hip,femur,k-h);
-            float2 calfP=foot+AlignBone(v.p.yz-ankle,shin,foot-k);
-            float2 thighN=AlignBone(n.yz,femur,k-h);
-            float2 calfN=AlignBone(n.yz,shin,foot-k);
-            float2 posed=lerp(lerp(thighP,calfP,lower),v.p.yz+stepYZ,heel);
-            p.yz=lerp(p.yz,posed,v.end.w);
-            p.x-=sway.x*lower*v.end.w;
-            n.yz=lerp(n.yz,lerp(thighN,calfN,lower),(1-heel)*v.end.w);
+            float3 original=SafeNormalize(ankle-hip);
+            float3 pole=femur-original*dot(femur,original);
+            pole.x+=sign(hip.x)*.138*rest;
+            float3 k=h+dir*along+SafeNormalize(pole-dir*dot(pole,dir))*spread;
+            k.y=max(k.y,sole.y+.102*rest);
+            // Spread the fold over more skin as the calf meets the haunch.
+            float bend=.105+.13*rest;
+            float lower=1-smoothstep(knee.y-bend,knee.y+bend,v.p.y);
+            float heel=1-smoothstep(ankle.y+.01,ankle.y+.085,v.p.y);
+            float3 u=SafeNormalize(femur), a=SafeNormalize(k-h);
+            float3 w=SafeNormalize(shin), b=SafeNormalize(foot-k);
+            float3 thighP=h+AlignBone(v.p-hip,cross(u,a),dot(u,a));
+            float3 calfP=foot+AlignBone(v.p-ankle,cross(w,b),dot(w,b));
+            float3 thighN=AlignBone(n,cross(u,a),dot(u,a));
+            float3 calfN=AlignBone(n,cross(w,b),dot(w,b));
+            float3 pad=v.p-ankle, padN=n;
+            pad.xz=RotatePair(pad.xz,-sole.w);
+            padN.xz=RotatePair(padN.xz,-sole.w);
+            float3 posed=lerp(lerp(thighP,calfP,lower),foot+pad,heel);
+            p=lerp(p,posed,v.end.w);
+            n=lerp(n,lerp(lerp(thighN,calfN,lower),padN,heel),v.end.w);
         }
 
         Surface Pose(Skin v)
@@ -86,23 +104,31 @@ Shader "Heliopause/Fauna"
             UNITY_SETUP_INSTANCE_ID(v);
             float4 motion=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaMotion);
             float4 individual=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaVariation);
-            float3 focus=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaAttention).xyz;
+            float4 focus=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaAttention);
+            float4 posture=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaPosture);
+            float rest=smoothstep(.067,1,posture.x);
+            float steer=clamp(posture.y*.44,-1,1);
             float phase=motion.x, speed=motion.y, alarm=motion.w;
             float watch=max(alarm,focus.x);
-            float feed=motion.z*(1-watch);
+            float feed=motion.z*(1-watch)*(1-rest);
             float arid=individual.z;
             float clock=individual.w;
-            float travel=smoothstep(.015,.37,speed);
+            float travel=smoothstep(.015,.37,posture.w);
             float run=saturate(speed*.23);
             float breath=individual.w*(1.8+individual.y*.55)+individual.x*29;
             float scan=clock*(.75+.43*focus.z)+individual.y*17;
             float sampling=.5+.5*sin(1.93*scan);
             float3 sway=float3(.021*sin(phase)*travel,
                 .008*sin(breath)-(.022+.021*run)*cos(phase*2)*travel,0);
+            // The shoulders descend first. The hindquarters follow once
+            // the feet have reached their folded stance under the trunk.
+            float station=v.joint.w>2.5?v.joint.z:v.p.z;
+            sway.y-=rest*lerp(.608,.535,arid)+.071*sin(PI*rest)*station;
+            sway.x+=travel*(steer*.075+posture.z*.047)*(.67+.39*station);
             float3 p=v.p+sway, n=v.n;
             if(v.joint.w>2.5)
             {
-                Stride(v,phase,run,lerp(1.55,1.8,individual.z),travel,sway,p,n);
+                Stride(v,rest,sway,p,n);
             }
             else if(v.joint.w>.5)
             {
@@ -140,13 +166,13 @@ Shader "Heliopause/Fauna"
                         delta.x+=jaw*sin(bite)*.009;
                     }
                     pitch=(v.bend.w-.087*(1-sampling))*feed-(.23-.102*travel)*watch
-                          +.018*sin(breath+.3)+.022*travel*cos(phase*2);
+                          +.018*sin(breath+.3)+.022*travel*cos(phase*2)+rest*.296;
                     yaw=(.105+.118*feed+.095*watch)*sin(scan)+.045*sin(3.1*scan)
-                        -(.57*watch*(1-.52*travel)+.46*feed)*focus.y;
+                        -(.57*watch*(1-.52*travel)+.46*feed)*focus.y-.27*steer;
                 }
                 else
                 {
-                    pitch=.09*sin(breath+v.end.w*2)+watch*.2;
+                    pitch=.09*sin(breath+v.end.w*2)+watch*.2+rest*.34;
                     yaw=.31*sin(breath-2*v.end.w)+.15*travel*sin(phase);
                 }
                 pitch*=v.end.w;
@@ -167,12 +193,15 @@ Shader "Heliopause/Fauna"
                 p.y+=sail*(.093*watch-.057*feed+.012*sin(breath+4*v.p.z));
                 p.x+=sail*(.015*sin(3*scan+5*v.p.z)+.041*watch*focus.y);
             }
+            // The soft underside flattens against the ground as it bears weight.
+            float contact=max(0,.04-p.y);
+            if(v.joint.w<.5) p.y+=6.25*contact*contact*rest;
             Surface o;
             o.p=TransformObjectToWorld(p);
             o.positionCS=TransformWorldToHClip(o.p);
             o.n=TransformObjectToWorldNormal(n);
             o.local=v.p;
-            o.seed=individual.xyz;
+            o.seed=float4(individual.xyz,focus.w);
             o.up=TransformObjectToWorldDir(float3(0,1,0));
             o.tint=half4(SRGBToLinear(v.tint.rgb),v.tint.a);
             return o;
@@ -218,6 +247,10 @@ Shader "Heliopause/Fauna"
                 float4 scale=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,q*float3(4,5,3)+shift);
                 float4 grain=SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,q*float3(38,35,14));
                 float markings=q.z*(5.2+2*i.seed.y)+q.y*1.8+.41*coat.r+.083*scale.g;
+                // The archipelago grazer has fine, longitudinal tide marks.
+                // Broad, pale saddle markings follow the frostback ridges.
+                if(i.seed.w>1.5) markings=desert>.5 ? q.z*2.7+.23*coat.g
+                    : q.y*(6.2+i.seed.y)+sin(q.z*4.7)*.49+.16*coat.r;
                 float band=abs(frac(markings)-.5);
                 float mask=1-smoothstep(.021,.112+fwidth(markings),band);
                 float mantle=smoothstep(.25,.82,q.y+.06*coat.g)*(1-smoothstep(.98,1.32,q.z));

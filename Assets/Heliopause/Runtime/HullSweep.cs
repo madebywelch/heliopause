@@ -113,23 +113,12 @@ namespace Heliopause
 
         // The colliders still represent the start of the step. Cast through
         // that frame even when testing the translated, rotated end pose.
-        MeshCollider terrain;
         Quaternion terrainPose;
         double terrainEast,terrainNorth;
         float terrainHeight;
 
         float Deck(double east,double north,out Vector3 normal)
         {
-            if(terrain)
-            {
-                var offset=new Vector3((float)(east-terrainEast),16,(float)(north-terrainNorth));
-                var inverse=Quaternion.Inverse(terrainPose);
-                if(terrain.Raycast(new Ray(inverse*offset,inverse*Vector3.down),out var hit,64))
-                {
-                    normal=terrainPose*hit.normal;
-                    return terrainHeight+16-hit.distance-LandingGear.Feet[0].y;
-                }
-            }
             normal=Vector3.zero;
             if(OceanWorld.TryFloor(east,north,out float ground))
                 return ground>=-OpenOcean.Draft ? ground-LandingGear.Feet[0].y : float.NegativeInfinity;
@@ -157,7 +146,7 @@ namespace Heliopause
                     var hit=hits[i];
                     if(hit.distance<=0 || hit.distance>=nearest || hit.collider is not MeshCollider mesh) continue;
                     // Rocks and timber already have their own impulse response.
-                    if(mesh!=terrain && mesh!=lastIsland)
+                    if(mesh!=lastIsland)
                     {
                         if(mesh.name!="Ocean island") continue;
                         lastIsland=mesh;
@@ -203,10 +192,8 @@ namespace Heliopause
             if(vertical.y>.74f) FindCrest(east,north,elevation);
         }
 
-        public void FitLandingPlane(Expedition game,Quaternion prior,MeshCollider shelf,
-            float elevation,ref Vector3 normal)
+        public void FitLandingPlane(Expedition game,Quaternion prior,float elevation,ref Vector3 normal)
         {
-            terrain=OceanWorld.World==0 && shelf && shelf.gameObject.activeInHierarchy ? shelf : null;
             terrainPose=prior;
             terrainEast=game.Local.Latitude*OceanWorld.Radius;
             terrainNorth=game.Local.Longitude*OceanWorld.Radius;
@@ -229,6 +216,10 @@ namespace Heliopause
             return stop-ground<=LandingGear.UnloadedTravel ? Mathf.Max(ground,stop) : ground;
         }
 
+        // A suspension solve averages tied pads for torque. Excavation needs
+        // the physical bearing instead, and must exclude a supporting log.
+        internal Vector3? SoilContact { get; private set; }
+
         public float GroundContact(Expedition game,Vector3 normal,float elevation,
             out Vector3 localPoint,out Vector3 contactNormal,out int section)
         {
@@ -242,6 +233,7 @@ namespace Heliopause
                 Quaternion.Angle(sampledPose,pose)>.05f))
                 Sample(game,pose,elevation,false);
             float floor=Floor(game,elevation,normal);
+            SoilContact=null;
             contactNormal=normal;
             localPoint=default;
             section=0;
@@ -251,6 +243,7 @@ namespace Heliopause
             if(float.IsFinite(support.crestLevel) && floor==elevation+support.CrestFloor(up))
             {
                 localPoint=support.crestPoint;
+                SoilContact=pose*localPoint;
                 contactNormal=crestNormal;
                 return floor;
             }
@@ -263,6 +256,7 @@ namespace Heliopause
                 return floor;
             }
             var arm=pose*bearing;
+            SoilContact=arm;
             double x=flight.Latitude*OceanWorld.Radius+arm.x,z=flight.Longitude*OceanWorld.Radius+arm.z;
             // The landing target includes suspension compression. Only the
             // actual surface normal belongs in the impulse and friction solve.
@@ -352,7 +346,7 @@ namespace Heliopause
                 if((prior*n).y<=.74f) return false;
                 if(c!=lastCollider)
                 {
-                    terrainFace=c.name is "Tide pools" or "Ocean island";
+                    terrainFace=c.name=="Ocean island";
                     lastCollider=c;
                 }
                 return terrainFace;
@@ -523,20 +517,20 @@ namespace Heliopause
                         // The contact pose is single precision, the flight altitude is double.
                         timberLevel=game.Local.Position.y+(prior*point).y+.0001f;
                     }
-                    else if(trunk.Strike(normal,closing) && !obstacle.enabled)
+                    else if(trunk.Strike(normal,closing,point,inverse*velocity) && !obstacle.enabled)
                         stemMass=trunk.MassRatio;
                 }
                 if(angle>.001f && stemMass==0) game.StopTurn(prior*pose);
-                float hardness=timber ? .37f : obstacle.name=="Fractured basalt" ? 1.16f :
-                    obstacle.name=="Tide pools" ? .74f : 1;
+                float hardness=timber ? .37f : obstacle.name=="Fractured basalt" ? 1.16f : 1;
                 var toHull=Quaternion.Inverse(pose);
                 var localPoint=toHull*(point-offset);
                 if(glazing && closing>2 && game.damage.ProjectPane(localPoint,toHull*normal,out var panePoint) &&
                     (panePoint-localPoint).sqrMagnitude<.11f*.11f)
                     localPoint=panePoint;
                 var before=velocity;
+                Vector3? soil=obstacle.name is "Ocean island" or "Fractured basalt" ? prior*point : null;
                 float force=game.Local.Hit(game,localPoint,prior*normal,part,hardness,ref velocity,dt,
-                    closing,stemMass,prior*pose);
+                    closing,stemMass,prior*pose,soil);
                 impact=Mathf.Max(impact,force);
 
                 if(limit>=1) break;

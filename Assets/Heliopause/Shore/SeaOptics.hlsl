@@ -7,7 +7,7 @@ float4 _SeaWind; // Tangent surface wind and speed, independent of ship motion.
 // The far grid undersamples short waves. Reconstruct the same SeaSurface
 // harmonics per pixel, filtering the second harmonic at twice the frequency.
 // This is optical only. The mesh, hull and wake keep the unfiltered height.
-float3 FilteredSwell(float2 p, float pixel, float column, float exposure)
+float3 FilteredSwell(float2 p, float pixel, float column)
 {
     float3 wave = 0;
     [unroll] for (int i=0; i<10; ++i)
@@ -19,10 +19,10 @@ float3 FilteredSwell(float2 p, float pixel, float column, float exposure)
         float b = a*a*a*a;
         wave += w.w*float3(s*a+.24*(s*s-.5)*b,w.xy*c*(a+.48*s*b));
     }
-    return wave*exposure*sin(clamp(column,0,_SurfDomain.w)*_SurfDomain.y);
+    return wave*sin(clamp(column,0,_SurfDomain.w)*_SurfDomain.y);
 }
 
-float3 SeaPackets(float2 p, float pixel, float depth, float exposure,
+float3 SeaPackets(float2 p, float pixel, float depth,
                   float distanceToSea, float3 position)
 {
     // A tangent spectrum can be extrapolated only a few wavelengths.
@@ -39,7 +39,11 @@ float3 SeaPackets(float2 p, float pixel, float depth, float exposure,
     float2 bend = 107*(packet.ra-.5)+17*(current.ar-.5)+3.1*(streak.ra-.5);
     // Blend wave energy, never sampling coordinates. Moving the
     // observer changes the detail level without dragging a crest.
-    float3 wave = FilteredSwell(p+bend,pixel,depth,exposure);
+    // A current can compress several crests into one sample, even when
+    // the unbent grid is well resolved. Filter in the refracted coordinates.
+    float2 refracted = p+bend;
+    float projected = max(length(ddx(refracted)),length(ddy(refracted)));
+    float3 wave = FilteredSwell(refracted,clamp(projected,pixel,6*pixel),depth);
     float energy = smoothstep(.32,.69,.38*packet.g+.37*current.g+.25*streak.r);
     float2 patchSlope = .25*(current.ra-.5)+.34*(streak.ar-.5);
     float unresolved = smoothstep(.76,5.9,pixel);
@@ -47,7 +51,7 @@ float3 SeaPackets(float2 p, float pixel, float depth, float exposure,
     wave = lerp(wave,float3(.8*(energy-.46),patchSlope),variance);
     wave *= .53+.81*energy;
     [branch] if (offshore<1)
-        wave = lerp(FilteredSwell(p,pixel,depth,exposure),wave,offshore);
+        wave = lerp(FilteredSwell(p,pixel,depth),wave,offshore);
     return wave;
 }
 
@@ -93,7 +97,12 @@ SeaSkin WaterFacet(float2 tangent, float3 wave, float pixel, float churn)
     float lip = steep-.44*dot(wave.yz,downwind);
     SeaSkin skin;
     skin.n = normalize(float3(-slope.x,1,-slope.y));
-    skin.roughness = saturate(.18+.31*wind+.17*unresolved+.19*churn);
+    // Transfer subpixel normal variance into the reflection lobe, so that
+    // glints crossing a pixel boundary retain energy without flashing.
+    float2 dx = ddx(slope), dy = ddy(slope);
+    float variance = min(.065,.25*(dot(dx,dx)+dot(dy,dy)));
+    float roughness = .18+.31*wind+.17*unresolved+.19*churn;
+    skin.roughness = saturate(sqrt(roughness*roughness+variance));
     skin.rise = smoothstep(.15,2.08,crest+.35*steep);
     skin.breaking = smoothstep(1.70,2.39,crest+.92*lip+.36*wind+.43*(fold.g-.5))
                   * smoothstep(.065,.35,lip)*(.16+.84*wind);
@@ -112,13 +121,13 @@ float3 WaterRadiance(SeaSkin skin, float3 v, float3 sun, float3 incident,
                      float3 ambient, float3 minerals, float3 sky, float depth, float aeration)
 {
     float light = saturate(dot(skin.n,sun));
-    float3 deep = lerp(float3(.006,.027,.045),float3(.004,.058,.042),_WorldVariant);
-    float3 scatter = lerp(float3(.023,.126,.154),float3(.026,.176,.117),_WorldVariant);
+    float3 deep = lerp(float3(.006,.027,.045),float3(.004,.058,.042),Biome(_WorldVariant));
+    float3 scatter = lerp(float3(.023,.126,.154),float3(.026,.176,.117),Biome(_WorldVariant));
     float shallow = 1-smoothstep(.1,8,depth);
     float rim = pow(saturate(dot(-v,sun)),3);
     float3 water = deep*(.68+.68*light)+scatter*(skin.rise*(.13+.50*rim+.17*light)+.53*shallow);
     float path = max(0,depth)*(1+rcp(max(.33,abs(v.y))));
-    float3 bed = lerp(float3(.052,.074,.085),float3(.39,.23,.11),_WorldVariant);
+    float3 bed = lerp(float3(.052,.074,.085),float3(.39,.23,.11),Biome(_WorldVariant));
     water = lerp(water,bed*(.56+.38*light)*(.57+.86*skin.cells),exp2(-path*float3(.84,.51,.35))*shallow);
 
     // Facets below pixel scale broaden the solar reflection without

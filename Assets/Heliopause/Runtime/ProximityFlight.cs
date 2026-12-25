@@ -26,7 +26,8 @@ namespace Heliopause
         public bool Tumbling { get; private set; }
         public bool HullRest { get; private set; }
         Vector3 struck;
-        float quietTime,crushDelay;
+        float quietTime,crushDelay,scrapeDelay;
+        double scrapeEast=double.NaN,scrapeNorth;
         public bool Offshore { get; private set; }
         readonly HullSweep hull=new();
         readonly SeaState sea=new();
@@ -37,7 +38,6 @@ namespace Heliopause
         Vector3 slope,waterVelocity;
         float minimumDepth;
         float elevation;
-        MeshCollider shelf;
         public Vector3 GroundNormal => Offshore?Vector3.up:groundNormal;
         public Vector3 HoldNormal { get; private set; }=Vector3.up;
         public Vector3 HoldJets { get; private set; }
@@ -55,8 +55,19 @@ namespace Heliopause
             lifting=Active=true;
         }
 
+        public void Park(LandingSite site)
+        {
+            OceanWorld.World=site.World;
+            ManualEntry(site.Latitude,site.Longitude,site.Deck,Vector3.zero);
+            Active=false;
+            Clearance=CourseChange=liftStroke=0;
+            elevation=site.Deck;
+            HoldNormal=groundNormal=site.Normal;
+        }
+
         public void ManualEntry(Orbit path)
         {
+            OceanWorld.World=path.World;
             ManualEntry(path.Latitude,path.Angle,path.Altitude,path.LocalVelocity);
             coast=path;
         }
@@ -97,28 +108,9 @@ namespace Heliopause
             return path;
         }
 
-        void Surface(Expedition game,Quaternion prior)
+        void Surface()
         {
             if(Position.y>ContactBand) { elevation=0; return; }
-            var p=OceanWorld.Point(Latitude,Longitude);
-            bool home=OceanWorld.World==0 && p.sqrMagnitude<OceanWorld.ShelfRadius*OceanWorld.ShelfRadius;
-            groundNormal=Vector3.up;
-            if(home && game.weather.landscape.gameObject.activeInHierarchy)
-            {
-                if(!shelf) shelf=game.weather.landscape.Find("Basalt shelf/Tide pools").GetComponent<MeshCollider>();
-                var up=Quaternion.Inverse(prior)*Vector3.up;
-                if(shelf.Raycast(new Ray(up*12,-up),out var hit,ContactBand+20))
-                {
-                    float ground=Position.y+12-hit.distance;
-                    if(ground>=OceanWorld.Waterline(east,north)-OpenOcean.Draft)
-                    {
-                        elevation=ground+1.096f;
-                        groundNormal=prior*hit.normal;
-                        Offshore=false;
-                        return;
-                    }
-                }
-            }
             Offshore=!OceanWorld.TryLand(east,north,out elevation,out groundNormal);
             if(Offshore) elevation=OceanWorld.Waterline(east,north);
         }
@@ -179,7 +171,7 @@ namespace Heliopause
 
         // HullSweep handles rock faces. Gentle beaches are support surfaces
         // instead, so check keel clearance against the same streamed triangles
-        // used by the water shader, including the shelf around the home island.
+        // used by the water shader.
         float Shoal(Expedition game,ref Vector3 move,ref Vector3 velocity)
         {
             float support=float.NegativeInfinity;
@@ -255,6 +247,7 @@ namespace Heliopause
             float bed=Shoal(game,ref move,ref v);
             Physics.SyncTransforms();
             crushDelay=Mathf.Max(0,crushDelay-dt);
+            scrapeDelay=Mathf.Max(0,scrapeDelay-dt);
             float collision=hull.Resolve(game,prior,ref v,ref move,dt);
             Impact=Mathf.Max(Impact,collision);
             east+=move.x;
@@ -584,8 +577,8 @@ namespace Heliopause
                     if(hull.SupportChanged(game))
                     {
                         Physics.SyncTransforms();
-                        Surface(game,prior);
-                        hull.FitLandingPlane(game,prior,shelf,elevation,ref groundNormal);
+                        Surface();
+                        hull.FitLandingPlane(game,prior,elevation,ref groundNormal);
                     }
                     float rest=hull.Floor(game,elevation,groundNormal);
                     altitudeMetres=Mathf.Max(rest,Mathf.Lerp(Position.y,rest,1-Mathf.Exp(-5*dt)));
@@ -617,8 +610,8 @@ namespace Heliopause
 
             coast=null;
             Physics.SyncTransforms();
-            Surface(game,prior);
-            if(!Offshore) hull.FitLandingPlane(game,prior,shelf,elevation,ref groundNormal);
+            Surface();
+            if(!Offshore) hull.FitLandingPlane(game,prior,elevation,ref groundNormal);
             // A low trough alone must not terminate liftoff before the next crest.
             if(power<.2f || input.y<0 || Clearance>=2.5f && (!Offshore || height-elevation>=2.5f))
                 lifting=false;
@@ -647,6 +640,7 @@ namespace Heliopause
             if(lifting && Offshore) Shoal(game,ref move,ref v);
             HullRest=false;
             crushDelay=Mathf.Max(0,crushDelay-dt);
+            scrapeDelay=Mathf.Max(0,scrapeDelay-dt);
             if(height<ContactBand || height+move.y<ContactBand)
             {
                 float force=hull.Resolve(game,prior,ref v,ref move,dt);
@@ -681,11 +675,12 @@ namespace Heliopause
             {
                 // Sideways travel can put a crest below the hull even on
                 // departure. Correct clearance without reversing upward motion.
+                float penetration=Mathf.Max(0,(float)(floor-altitudeMetres));
                 altitudeMetres=System.Math.Max(altitudeMetres,floor);
                 if(!(lifting && v.y>0))
                 {
                     lifting=false;
-                    SolidContact(game,point,normal,section,ref v,dt);
+                    SolidContact(game,point,normal,section,ref v,dt,penetration);
                 }
             }
             else if(Tumbling) AirborneSpin((float)altitudeMetres-floor,power,air,dt);
@@ -704,7 +699,8 @@ namespace Heliopause
         {
             Tumbling=HullRest=false;
             AngularVelocity=Vector3.zero;
-            quietTime=crushDelay=0;
+            quietTime=crushDelay=scrapeDelay=0;
+            scrapeEast=double.NaN;
         }
 
         // Angular velocity is in radians per second in the local tangent frame.
@@ -721,7 +717,7 @@ namespace Heliopause
 
         internal float Hit(Expedition game,Vector3 localPoint,Vector3 normal,int section,
             float hardness,ref Vector3 velocity,float dt,float closing=0,
-            float stemMass=0,Quaternion? contactPose=null)
+            float stemMass=0,Quaternion? contactPose=null,Vector3? soil=null,float penetration=0)
         {
             var pose=contactPose??game.Rotation;
             // The load centre is midway between the fore and aft axles,
@@ -755,6 +751,8 @@ namespace Heliopause
             float impulse=speed*(1+restitution)/(1+inverseMass+Vector3.Dot(Vector3.Cross(spin,arm),normal));
             if((stemMass>0?impulse:speed)>HullDamage.GearLimit) Tumbling=true;
             if(leg && !game.damage.LegIntact(section-2)) impulse=Mathf.Min(impulse,HullDamage.ShearSpeed);
+            if(soil is Vector3 offset)
+                DisplaceSoil(offset,slip,normal,impulse,penetration,leg);
             velocity+=normal*impulse;
             var omega=AngularVelocity+spin*impulse;
 
@@ -775,7 +773,34 @@ namespace Heliopause
             return Mathf.Clamp01((stemMass>0?severity:speed)/12);
         }
 
-        void SolidContact(Expedition game,Vector3 point,Vector3 normal,int section,ref Vector3 v,float dt)
+        // Called only by the impulse solve. The sweep reports its point in
+        // the pre-step frame and the floor reports it after translation.
+        // Capture slip before restitution and friction change the skid heading.
+        void DisplaceSoil(Vector3 offset,Vector3 slip,Vector3 normal,float impulse,float depth,bool gear)
+        {
+            float approach=-Vector3.Dot(slip,normal);
+            if(!(approach>0 && impulse>0)) return;
+            double x=east+offset.x,z=north+offset.z;
+            bool scrape=approach<=HullDamage.ShearSpeed;
+            if(scrape)
+            {
+                double dx=x-scrapeEast,dz=z-scrapeNorth;
+                if(scrapeDelay>0 || dx*dx+dz*dz<2.25 || Vector3.ProjectOnPlane(slip,normal).sqrMagnitude<81) return;
+            }
+            // A cliff side high above the soil is a rigid impact only.
+            if(!OceanWorld.TryFloor(x,z,out float bed))
+            {
+                if(!OceanWorld.TryLand(x,z,out var deck,out _)) return;
+                bed=deck+LandingGear.Feet[0].y;
+            }
+            if(bed < -OpenOcean.Draft || altitudeMetres+offset.y>bed+.45f) return;
+            scrapeEast=x;
+            scrapeNorth=z;
+            scrapeDelay=.09f;
+            ImpactField.Strike(x,z,slip,normal,depth,impulse,gear,scrape);
+        }
+
+        void SolidContact(Expedition game,Vector3 point,Vector3 normal,int section,ref Vector3 v,float dt,float penetration)
         {
             float approach=-Vector3.Dot(v,normal);
             bool supported=normal.y>.88f;
@@ -787,7 +812,8 @@ namespace Heliopause
             if(!landing)
             {
                 Tumbling=true;
-                Impact=Mathf.Max(Impact,Hit(game,point,normal,section,1,ref v,dt));
+                Impact=Mathf.Max(Impact,Hit(game,point,normal,section,1,ref v,dt,
+                    soil:hull.SoilContact,penetration:penetration));
                 bool quiet=supported && v.sqrMagnitude<.16f && AngularVelocity.sqrMagnitude<.0144f;
                 quietTime=quiet?quietTime+dt:0;
                 if(quietTime<.35f) return;

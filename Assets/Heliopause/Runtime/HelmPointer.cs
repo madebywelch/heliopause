@@ -11,6 +11,7 @@ namespace Heliopause
         Vector2 cursor;
         public Vector2 Cursor => cursor;
         bool hot, centeredSelection;
+        int displayedWorld=-1;
         Aperture glass;
         public int VisibleCorners { get; private set; }
         public bool Selected { get; private set; }
@@ -105,6 +106,14 @@ namespace Heliopause
             VisibleCorners=0;
             Cue=Vector2.zero;
             var route=game.Route;
+            // A confirmation belongs to the world the pilot clicked. Do not
+            // transfer an open warp action to a newly selected destination.
+            int destination=route.Returning?OceanWorld.World:route.TargetWorld;
+            if(displayedWorld!=destination)
+            {
+                displayedWorld=destination;
+                Selected=centeredSelection=OverTag=OverWarp=false;
+            }
             if(!game.Power.Live || !game.systems.IsOn("Instruments") ||
                 !game.InOrbit && game.Altitude<Squall.AtmosphereTop*.65f || route.TargetRadius<=0)
             {
@@ -240,7 +249,7 @@ namespace Heliopause
         public static float Gain(float speed,float width,float height)
         {
             float scale=Mathf.Max(1,Mathf.Max(width/1920,height/1080));
-            return Mathf.SmoothStep(1,2.5f*scale,Mathf.InverseLerp(95,850,speed));
+            return Mathf.SmoothStep(1,4.25f*scale,Mathf.InverseLerp(95,740,speed));
         }
 
         public string Use(Expedition game,Mouse mouse,Keyboard keyboard)

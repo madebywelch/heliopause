@@ -5,7 +5,91 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    internal enum FaunaPose { Graze, Watch, Walk, Flee }
+    internal enum FaunaPose
+    {
+        Graze, Watch, Stand, Flee, Walk, Reverse, StepLeft, StepRight,
+        TurnLeft, TurnRight, LieDown, Rise
+    }
+
+    // The viewer supplies a goal in body space instead of steering toward a
+    // herd or forage patch. Keep translation centred on the plinth, but let
+    // the field controller accelerate, turn and plant each foot normally.
+    internal struct FaunaPreview
+    {
+        public FaunaContact Subject;
+        public FaunaPose Motion { get; private set; }
+        Herd.Member state;
+        float heading;
+        bool prepareRise;
+
+        public void Show(int world)
+        {
+            heading=0;
+            Subject=new FaunaContact {
+                Id=(uint)(world+1), Species=world, Scale=1,
+                Normal=Vector3.up, Forward=Vector3.forward, Direction=Vector2.up
+            };
+            state=Herd.Family(Subject.Id,world,0);
+            Play(Motion);
+        }
+
+        public void Play(FaunaPose motion)
+        {
+            Motion=motion;
+            // Playing Rise from a standing start includes the descent. From
+            // a partial crouch, resume directly at the current joint angles.
+            prepareRise=motion==FaunaPose.Rise && Subject.Rest==0;
+        }
+
+        public void Step(float dt,float elapsed)
+        {
+            ref var p=ref Subject;
+            state.Running=p.Running=Motion==FaunaPose.Flee;
+            bool settle=(Motion==FaunaPose.LieDown || prepareRise) &&
+                p.Speed<.01f && p.Graze<.05f && Abs(p.TurnRate)<.1f;
+            p.Rest=Herd.Settle(ref state,settle,p.Running,dt);
+            if(p.Rest>=1) prepareRise=false;
+
+            var forward=p.Direction;
+            var right=new Vector2(forward.y,-forward.x);
+            var route=Motion switch {
+                FaunaPose.Walk or FaunaPose.Flee=>forward*10,
+                FaunaPose.Reverse=>-forward,
+                FaunaPose.StepLeft=>-right,
+                FaunaPose.StepRight=>right,
+                _=>Vector2.zero
+            };
+            state.Facing=Motion switch {
+                FaunaPose.TurnLeft=>forward-right*.25f,
+                FaunaPose.TurnRight=>forward+right*.25f,
+                _=>forward
+            };
+            state.Pace=Motion switch {
+                FaunaPose.Flee=>4.2f, FaunaPose.Walk=>1.15f, FaunaPose.Reverse=>.6f,
+                FaunaPose.StepLeft or FaunaPose.StepRight=>.5f, _=>0
+            };
+            var velocity=Herd.Drive(ref state,route,ref heading,ref p.TurnRate,ref p.Speed,p.Scale,false,dt);
+            p.Direction=new Vector2(Sin(heading),Cos(heading));
+            p.Forward=new Vector3(p.Direction.x,0,p.Direction.y);
+            p.Side=state.Side;
+            p.Reverse=state.Reverse;
+            p.Turn=state.Turn;
+            if(p.Speed>.001f)
+            {
+                var travel=velocity.normalized;
+                right=new Vector2(p.Direction.y,-p.Direction.x);
+                p.Travel=new Vector2(Vector2.Dot(right,travel),Vector2.Dot(p.Direction,travel));
+            }
+            float pace=FaunaModels.Pace(p.Speed,p.TurnRate,p.Scale,p.Travel);
+            p.Phase=(p.Phase+dt*pace*2*PI/p.Stride)%(2*PI);
+            p.Watching=Motion==FaunaPose.Watch && p.Rest==0;
+            p.Feeding=Motion==FaunaPose.Graze && p.Rest==0 && p.Speed<.1f && Abs(p.TurnRate)<.1f;
+            p.Graze=MoveTowards(p.Graze,p.Feeding?1:0,dt*(p.Running?5:1.4f));
+            p.Alarm=MoveTowards(p.Alarm,p.Running?1:0,dt*(p.Running?4:.7f));
+            p.Vigilance=MoveTowards(p.Vigilance,p.Watching || p.Running?1:0,dt*(p.Watching || p.Running?4.2f:1.42f));
+            p.Attention=MoveTowards(p.Attention,p.Watching?Sin(elapsed*1.1f)*.8f:0,dt*4);
+        }
+    }
 
     // The scene contains only the serialized ship. Build the rest at physical
     // scale so the game's flex, runoff, lighting and rain stay in metres.
@@ -26,10 +110,10 @@ namespace Heliopause
         float radius, baseRadius, elapsed;
         bool tree, animal;
         readonly MaterialPropertyBlock browse = new();
-        readonly Vector4[] muzzle = new Vector4[3];
+        readonly Vector4[] muzzle = new Vector4[FloraField.GrazerLimit*FloraField.PoseStride];
         readonly Renderer leavesRenderer;
         FaunaModels animals;
-        FaunaContact subject;
+        FaunaPreview preview;
         float Facing => Ship ? -126 : animal ? -104 : 0;
 
         public Camera Camera { get; }
@@ -39,6 +123,8 @@ namespace Heliopause
         public float Span { get; private set; }
         public float Ground { get; private set; }
         public Vector3 Center { get; private set; }
+        public FaunaPose Motion => preview.Motion;
+        public void Play(FaunaPose motion) => preview.Play(motion);
 
         public FloraViewStage(Material leaves, GameObject ship)
         {
@@ -166,19 +252,15 @@ namespace Heliopause
                 if (animal)
                 {
                     animals ??= new FaunaModels();
-                    subject = new FaunaContact {
-                        Id = (uint)(world+1), Species = world, Scale = 1,
-                        Normal = Vector3.up, Forward = Vector3.forward
-                    };
+                    preview.Show(world);
                     Triangles = (int)animals.MeshFor(world,true).GetIndexCount(0)/3;
                     // Use the same food and deformation as the feeding simulation.
                     growth = FloraGeometry.Build(FloraLineage.For(world,Forage.Favorite(world),0),0);
                     plant.sharedMesh = growth;
-                    plant.transform.localPosition = Vector3.forward*Forage.Reach(world);
-                    muzzle[0] = new Vector4(0,0,0,1);
-                    muzzle[2] = new Vector4(0,1,0,world);
                     bounds = animals.RestBounds(world);
-                    radius = new Vector2(bounds.extents.x,bounds.extents.z).magnitude;
+                    // The tail and head sweep unequal arcs around the hips.
+                    var reach = Vector3.Max(bounds.max,-bounds.min);
+                    radius = new Vector2(reach.x,reach.z).magnitude;
                 }
                 else
                 {
@@ -197,7 +279,7 @@ namespace Heliopause
                 }
                 Ground = 0;
                 Height = bounds.max.y;
-                pivot = new Vector3(bounds.center.x,Height*.5f,bounds.center.z);
+                pivot = animal ? Vector3.up*(Height*.5f) : new Vector3(bounds.center.x,Height*.5f,bounds.center.z);
             }
 
             baseRadius = Ship ? radius*.85f : Max(Height*.29f,radius*1.06f);
@@ -244,7 +326,7 @@ namespace Heliopause
             backdrop.transform.localScale = new Vector3(aspect,1,1)*(Span*.91f);
         }
 
-        public void Tick(float dt, Vector3 wind, float rain, bool animate, FaunaPose motion)
+        public void Tick(float dt, Vector3 wind, float rain, bool animate)
         {
             if (animate)
             {
@@ -253,21 +335,14 @@ namespace Heliopause
             }
             if (animal)
             {
-                if (animate)
-                {
-                    float speed = motion==FaunaPose.Flee ? 4.2f : motion==FaunaPose.Walk ? 1.15f : 0;
-                    subject.Graze = MoveTowards(subject.Graze,motion==FaunaPose.Graze ? 1 : 0,dt*3);
-                    subject.Alarm = MoveTowards(subject.Alarm,motion==FaunaPose.Flee ? 1 : 0,dt*4);
-                    subject.Vigilance = MoveTowards(subject.Vigilance,motion==FaunaPose.Watch ? 1 : 0,dt*3);
-                    subject.Attention = subject.Vigilance*Sin(elapsed*1.1f)*.8f;
-                    subject.Speed = MoveTowards(subject.Speed,speed,dt*10);
-                    subject.Phase = (subject.Phase + dt*subject.Speed*2*PI/subject.Stride)%(2*PI);
-                }
-                bool grazing = motion==FaunaPose.Graze;
+                if (animate) preview.Step(dt,elapsed);
+                ref var subject=ref preview.Subject;
+                bool grazing = subject.Feeding || subject.Graze>0;
                 if (plant.gameObject.activeSelf!=grazing) plant.gameObject.SetActive(grazing);
                 if (grazing)
                 {
-                    muzzle[1] = new Vector4(0,0,1,subject.Graze);
+                    plant.transform.localPosition = subject.Forward*Forage.Reach(subject.Species);
+                    FloraField.GrazerPose(muzzle,0,in subject);
                     browse.SetVector("_PlantCoverage",new Vector4(1,1,0,0));
                     browse.SetVectorArray("_PlantGrazers",muzzle);
                     leavesRenderer.SetPropertyBlock(browse);
@@ -276,6 +351,7 @@ namespace Heliopause
                 animals.Flush();
             }
             response.Apply(elapsed,wind,drift,rain,Quaternion.identity);
+            Shader.SetGlobalVector("_Aerosols",new Vector4(Squall.Aerosol(0),Squall.Aerosol(1),Squall.Aerosol(2),Squall.Aerosol(3)));
             Shader.SetGlobalVector("_AirMass",new Vector4(Squall.Aerosol(0),Squall.Aerosol(1),elapsed,1));
             Shader.SetGlobalFloat("_RainAmount",rain);
             Shader.SetGlobalVector("_CloudLayer",new Vector4(980,3200,rain,0));

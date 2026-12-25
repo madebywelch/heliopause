@@ -4,7 +4,6 @@ Shader "Heliopause/Wet Basalt"
     {
         [HideInInspector] _RockSource ("Source blend", Float) = 1
         [HideInInspector] _RockDest ("Destination blend", Float) = 0
-        [HideInInspector] _ShelfProxy ("Distant escarpment", Float) = 0
         _BaseMap ("Rock", 2D) = "gray" {}
         _Micro ("Rock normals (linear)", 2D) = "gray" {}
         _Height ("Fractures (linear)", 2D) = "gray" {}
@@ -38,7 +37,7 @@ Shader "Heliopause/Wet Basalt"
             #include "../Shaders/AerialPerspective.hlsl"
             #include "../Shaders/SurfaceBRDF.hlsl"
             #include "Regional.hlsl"
-            float _RainAmount, _ShelfProxy;
+            float _RainAmount;
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_Micro); SAMPLER(sampler_Micro);
             TEXTURE2D(_Height); SAMPLER(sampler_Height);
@@ -57,14 +56,6 @@ Shader "Heliopause/Wet Basalt"
             {
                 Vertex o;
                 o.cover = cover;
-                if (_ShelfProxy>.5)
-                {
-                    o.pos = TransformObjectToWorld(position.xyz);
-                    o.positionCS = TransformWorldToHClip(o.pos);
-                    o.normal = float3(TransformWorldToObjectDir(o.pos,false).xz,position.y);
-                    o.weather = -1;
-                    return o;
-                }
                 if (spacing.x >= 4)
                 {
                     float2 offset = RegionalOffset(position.xz,spacing);
@@ -75,7 +66,8 @@ Shader "Heliopause/Wet Basalt"
                     float h;
                     if (_FloorOrigin.z>.5 && extent<min(373,_GroundCoverage-5))
                         h = SeaBed(xz).x;
-                    else h = RegionalElevation(RegionalPoint(xz),max(0,(extent-320)/78));
+                    else h = RegionalElevation(RegionalPoint(xz),max(0,(extent-320)/78))
+                           + FindExcavation(xz).delta;
                     // Hold the coarse grid just beneath the collidable coverage.
                     float range = ContactRange(offset,h);
                     float under = 4*(1-RegionalBlend(range));
@@ -131,7 +123,7 @@ Shader "Heliopause/Wet Basalt"
             half4 Frag(Vertex i) : SV_Target
             {
                 if (i.weather.a < .5)
-                    return RegionalColor(i.pos,i.normal.z,i.normal.xy,i.weather.a<-.5);
+                    return RegionalColor(i.pos,i.normal.z,i.normal.xy);
                 float3 p = i.pos;
                 float3 n = normalize(i.normal);
                 float3 view = GetWorldSpaceNormalizeViewDir(p);
@@ -156,7 +148,7 @@ Shader "Heliopause/Wet Basalt"
                 }
                 else
                 {
-                    float mean = RegionalDatum(float3(local.x,0,local.z));
+                    float mean = -_SurfDomain.x;
                     clip(local.y-mean+lerp(1.65,0,smoothstep(58,109,dist)));
                     clip(580-dist);
                 }
@@ -230,7 +222,7 @@ Shader "Heliopause/Wet Basalt"
                 float shade = i.weather.r * lerp(.5,1.2,strata);
                 albedo = dot(albedo,float3(.30,.59,.11)) * float3(.51,.58,.66)
                        * shade * lerp(.50,1.34,cavities) * lerp(1,.23,pool);
-                if (_WorldVariant>.5)
+                if (Biome(_WorldVariant)>.5)
                 {
                     float chalk = smoothstep(.39,.86,n.y)*smoothstep(.25,.67,rockTone);
                     chalk *= .61+.39*mineral.a;
@@ -255,9 +247,9 @@ Shader "Heliopause/Wet Basalt"
                 // blue-green sedges on Vesper. Use the existing filtered samples
                 // so narrow blades and dark pores recede with their normal maps.
                 float lightGrain = saturate(.45*strata + .36*mineral.a + .19*split.r);
-                float3 loam = lerp(float3(.108,.071,.043),float3(.263,.097,.042),_WorldVariant);
-                float3 roots = lerp(float3(.033,.084,.059),float3(.19,.043,.022),_WorldVariant);
-                float3 tips = lerp(float3(.193,.245,.092),float3(.53,.28,.073),_WorldVariant);
+                float3 loam = lerp(float3(.108,.071,.043),float3(.263,.097,.042),Biome(_WorldVariant));
+                float3 roots = lerp(float3(.033,.084,.059),float3(.19,.043,.022),Biome(_WorldVariant));
+                float3 tips = lerp(float3(.193,.245,.092),float3(.53,.28,.073),Biome(_WorldVariant));
                 float blade = smoothstep(.26,.74,lightGrain+.54*grit.y+.22*split.g-.11);
                 float3 organic = lerp(roots,tips,blade);
                 // Rust follows porous strata. Damp seams with trapped fines
@@ -265,20 +257,33 @@ Shader "Heliopause/Wet Basalt"
                 float pores = saturate(.42*cavities+.39*strata+.19*split.g);
                 float oxidation = smoothstep(.31,.69,.39*block.g+.36*mineral.a+.25*strataMask);
                 float3 iron = lerp(float3(.54,.66,.77),float3(1.12,.79,.53),oxidation);
-                albedo *= lerp(1,iron,cliff*(1-.62*_WorldVariant));
+                albedo *= lerp(1,iron,cliff*(1-.62*Biome(_WorldVariant)));
                 float fault = fissures*saturate(joint+.41*fine);
                 float sediment = ground*smoothstep(.06,.38,i.cover.w)*fissures*cliff;
                 float stain = sediment*smoothstep(.16,.54,joint+.43*fine+.26*split.g);
-                albedo *= lerp(1,float3(.44,.58,.38),stain*(1-_WorldVariant));
+                albedo *= lerp(1,float3(.44,.58,.38),stain*(1-Biome(_WorldVariant)));
                 float earth = (.45+1.22*pores)*shade*(1-.33*_RainAmount)*(1-.66*pool);
                 albedo = lerp(lerp(albedo,loam*earth,soil),organic*earth,turf);
                 albedo *= 1-fault*(.28+.24*_RainAmount)*(1-.84*blanket);
                 gloss *= 1-.64*blanket*(1-pool);
 
+                if (_WorldVariant>2.5)
+                {
+                    float frost = smoothstep(.21,.72,.58*pores+.25*block.g+.26*strataMask);
+                    float deposit = smoothstep(.42,.91,i.normal.y)*(.29+.70*frost)*(1-.76*pool);
+                    albedo = FrostedStone(albedo,deposit);
+                    gloss *= 1-.58*deposit;
+                }
+
+                float4 scar = ExcavatedStone(seaUV,dist/max(1,_ScreenParams.y));
+                float rubble = (.73+.55*cavities)*(1-.36*joint-.28*fine);
+                albedo = lerp(albedo,scar.rgb*rubble,scar.a);
+                gloss = lerp(gloss,.13+.35*_RainAmount,scar.a);
+
                 // Match the moving sea height on the rock itself. A dark wet
                 // band above it is broken by a narrow rim of aerated seawater.
                 float foam = 0;
-                if (abs(local.y-_WaveScale.w)<3.8 && dist<134)
+                if (abs(local.y)<3.8 && dist<134)
                 {
                     float dry = local.y + .13 - SeaSurface(seaUV).x;
                     float spray = 1-smoothstep(.09,.42+.17*split.r,dry);
@@ -339,7 +344,7 @@ Shader "Heliopause/Wet Basalt"
                     if (island<.5 && ground<.5) regional*=.54;
                     float extinction = dist*_MarineFog.w;
                     float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);
-                    regional = RegionalLighting(regional,facing);
+                    regional = RegionalLighting(lerp(regional,scar.rgb,scar.a),facing);
                     regional = lerp(regional,_MarineFog.rgb,1-exp(-min(36,extinction*extinction)));
                     lit = lerp(lit,regional,blend);
                 }

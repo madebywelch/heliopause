@@ -9,12 +9,13 @@ namespace Heliopause
         // The middle pair plants outboard so the other feet can pass beneath it.
         static void Reedhart(Body b)
         {
-            var moss=Hex(0x49746a);
-            var jade=Hex(0x2f5557);
-            var slate=Hex(0x203742);
-            var flax=Hex(0xe6d3a5);
-            var sand=Hex(0xba9e67);
-            var clay=Hex(0xaa593a);
+            bool coastal=b.World==2;
+            var moss=Hex(coastal?0xb87842u:0x49746au);
+            var jade=Hex(coastal?0x513947u:0x2f5557u);
+            var slate=Hex(coastal?0x233342u:0x203742u);
+            var flax=Hex(coastal?0xf7e6bdu:0xe6d3a5u);
+            var sand=Hex(coastal?0xdfad65u:0xba9e67u);
+            var clay=Hex(coastal?0x307e80u:0xaa593au);
             var soot=Hex(0x202832);
             var right=Vector3.right;
             int fine=b.Detail?10:5;
@@ -59,6 +60,16 @@ namespace Heliopause
                     var color=Color.Lerp(flax,moss,SmoothStep(0,1,InverseLerp(-.67f,-.18f,y+.066f*Cos(11*z))));
                     color=Color.Lerp(color,jade,InverseLerp(.25f,.86f,y));
                     color=Color.Lerp(color,sand,dorsal*.78f);
+                    if(coastal)
+                    {
+                        // A flattened tail steers in tidal channels. Pale
+                        // countershading breaks up the shoulders from below.
+                        float rudder=SmoothStep(0,1,InverseLerp(-.88f,-1.17f,z));
+                        point.x*=1-.45f*rudder;
+                        point.y+=s.w*y*1.29f*rudder;
+                        float bib=SmoothStep(0,1,InverseLerp(.15f,.69f,z))*(1-InverseLerp(.78f,.96f,z));
+                        color=Color.Lerp(color,flax,bib*SmoothStep(0,1,InverseLerp(.24f,-.31f,y)));
+                    }
                     if(z<-.91f)color=Color.Lerp(color,slate,InverseLerp(-.91f,-1.20f,z));
                     if(z>.9f)
                     {
@@ -104,6 +115,10 @@ namespace Heliopause
                 Vector3 Ear(float t,float u,float thickness)
                 {
                     float w=Pow(Max(0,Sin(PI*t)),.66f);
+                    if(coastal)
+                        return P(.118f+.359f*t+.022f*u*w,
+                            1.482f+.073f*t-.081f*u*w-.024f*Sin(PI*t),
+                            1.02f-.22f*t+.064f*(u*u-.49f)*w+thickness);
                     return P(.118f+.369f*t+.011f*Sin(PI*t)+.083f*u*w,
                         1.482f+.31f*t-.084f*u*w-.054f*Sin(PI*t),
                         1.02f-.37f*t+.075f*t*t+.081f*(u*u-.49f)*w+thickness);
@@ -155,8 +170,30 @@ namespace Heliopause
                     b.Tube(Vector3.forward,8,shaft);
                 }
                 b.Head(throat,57);
+                if(coastal)
+                {
+                    // Each tine grows out of the same tapered beam. It rides
+                    // the skull while the short ear turns independently below.
+                    var keratin=Hex(0x316970);
+                    var tip=Hex(0xb5ead3);
+                    var fork=P(.126f,1.686f,1.085f);
+                    var hook=P(.215f,1.78f,.996f);
+                    b.Tube(Vector3.forward,fine,
+                        new(P(.065f,1.494f,1.061f),.055f,jade),
+                        new(P(.087f,1.572f,1.099f),.046f,keratin),
+                        new(fork,.036f,keratin),new(hook,.024f,keratin),
+                        new(P(.311f,1.83f,.899f),.018f,tip),
+                        new(P(.378f,1.889f,.81f),.003f,tip));
+                    b.Tube(right,fine,new(fork,.029f,keratin),
+                        new(P(.122f,1.785f,1.127f),.022f,keratin),
+                        new(P(.093f,1.883f,1.103f),.011f,tip),
+                        new(P(.086f,1.923f,1.061f),.002f,tip));
+                    b.Tube(Vector3.forward,fine,new(hook,.02f,keratin),
+                        new(P(.22f,1.861f,1.016f),.015f,tip),
+                        new(P(.232f,1.921f,.971f),.002f,tip));
+                }
                 // Brow, orbital ring, iris and horizontal pupil.
-                var iris=Hex(0xf1a348); iris.a=.17f;
+                var iris=Hex(coastal?0x7addccu:0xf1a348u); iris.a=.17f;
                 var pupil=Hex(0x10161b); pupil.a=.055f;
                 b.Oval(P(.161f,1.416f,1.115f),new Vector3(.039f,.047f,.059f),slate);
                 b.Oval(P(.186f,1.42f,1.12f),new Vector3(.021f,.032f,.039f),iris);
@@ -182,7 +219,7 @@ namespace Heliopause
                     row==0?.565f:row==1?-.019f:-.55f);
                 var knee=new Vector3(ground.x,row==2?.524f:.55f,row==0?.366f:row==1?-.248f:-.912f);
                 var ankle=ground+Vector3.up*.091f;
-                b.Leg(hip,knee,ankle,(i%2-row/3f)*PI);
+                b.Leg(hip,knee,ankle,i);
                 var upper=Vector3.Lerp(hip,knee,.38f);
                 var shin=Vector3.Lerp(knee,ankle,.57f);
                 b.Tube(right,b.Detail?14:7,

@@ -12,7 +12,7 @@ Shader "Heliopause/Horizon"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "MarineSky.hlsl"
-            float4 _PlanetTarget, _PlanetDeparture;
+            float4 _WorldDiscs[4], _DiscOrder, _PlanetDeparture;
             #include "AerialPerspective.hlsl"
             float4 _FlightPosition;
             float _Flight;
@@ -54,9 +54,7 @@ Shader "Heliopause/Horizon"
                 float3 up = cross(_SphereNorth.xyz,_SphereEast.xyz);
                 float3 v = float3(dot(view,_SphereEast.xyz),dot(view,up),dot(view,_SphereNorth.xyz));
                 float2 p = AirTangent(_WorldSpaceCameraPos).xz-v.xz*distanceToSea;
-                float3 exposure;
-                Tide(p,exposure);
-                float3 wave = SeaPackets(p,pixel,depth,exposure.x,distanceToSea,position);
+                float3 wave = SeaPackets(p,pixel,depth,distanceToSea,position);
                 SeaSkin skin = WaterFacet(p,wave,pixel,0);
                 float broad = smoothstep(360,2900,distanceToSea);
                 float3 ambient = lerp(GroundLight(),illumination,broad);
@@ -69,8 +67,6 @@ Shader "Heliopause/Horizon"
                 return WaterRadiance(skin,v,sun,light,ambient,minerals,sky,depth+wave.x,surf);
             }
 
-            TEXTURE2D(_ShelfRelief); SAMPLER(sampler_ShelfRelief);
-            float _ShelfWidth;
 
             float3 SurfaceColor(float3 p, float3 normal, float3 view, float distanceToSea, float height, float world)
             {
@@ -100,18 +96,6 @@ Shader "Heliopause/Horizon"
                 }
                 float ridge = Field(q*.0151);
                 float ground = Ground(q,mass,world,footprint)+.13;
-                if (world < .5 && dot(p,p) < .25*_ShelfWidth*_ShelfWidth)
-                {
-                    float2 uv = p.xz/_ShelfWidth+.5;
-                    uint width, rows;
-                    _ShelfRelief.GetDimensions(width,rows);
-                    float mip = log2(max(1,footprint*width/_ShelfWidth));
-                    float shelf = SAMPLE_TEXTURE2D_LOD(_ShelfRelief,sampler_ShelfRelief,uv,mip).r;
-                    // The surveyed floor ends under the sea. Blend its depth
-                    // there, so no circular cut in the shallow-water colour survives.
-                    float edge = smoothstep(.29,.5,length(p)/_ShelfWidth)*(1-smoothstep(-6,-.3,shelf));
-                    ground = lerp(shelf,ground,max(edge,smoothstep(.15,.5,footprint/_ShelfWidth)));
-                }
                 float3 basinPoint = RotateBand(q);
                 float strata = Field(basinPoint*.00027);
                 float detail = lerp(strata,Field(RotateBand(basinPoint)*.000037+strata*.22),
@@ -120,8 +104,8 @@ Shader "Heliopause/Horizon"
                 float nearSea = 1-smoothstep(1700,10500,distanceToSea);
                 float shallow = smoothstep(-26,1,ground)*(.19+.81*nearSea);
                 float3 water = lerp(float3(.006,.020,.041),float3(.018,.077,.097),shallow);
-                water = lerp(water,lerp(float3(.004,.055,.050),float3(.024,.199,.147),shallow),world);
-                float3 minerals = world == _WorldVariant ? _SeaMinerals.rgb : _FarSeaMinerals.rgb;
+                water = lerp(water,lerp(float3(.004,.055,.050),float3(.024,.199,.147),shallow),Biome(world));
+                float3 minerals = _SeaMineral[(int)world].rgb;
                 float shelfTone = Field(RotateBand(basinPoint)*.00061+.33*strata);
                 shelfTone = lerp(shelfTone,.5,smoothstep(350,1400,footprint));
                 water *= (.75+.31*detail+.31*shelfTone)*minerals;
@@ -130,7 +114,7 @@ Shader "Heliopause/Horizon"
                 float plume = Field(basinPoint*.0026+.69*shelfTone);
                 plume = lerp(plume,.5,smoothstep(65,345,footprint));
                 float silt = saturate(.44+plume-.47*shelfTone);
-                water += shallow*nearSea*silt*lerp(float3(.004,.022,.027),float3(.016,.047,.024),world);
+                water += shallow*nearSea*silt*lerp(float3(.004,.022,.027),float3(.016,.047,.024),Biome(world));
                 float3 axis = SolarDirection(world);
                 float elevation = dot(normal,axis);
                 float illumination = Insolation(normal,world);
@@ -146,8 +130,8 @@ Shader "Heliopause/Horizon"
                 // the outer mesh. Only unresolved slopes use relief shading.
                 float distant = smoothstep(5150,17200,distanceToSea);
                 float outcrop = .52+.35*detail+.29*abs(ridge-.5)*lerp(1,nearSea,distant);
-                float3 rock = RegionalPalette(q,TerrainPalette(mass,ground,detail,world),ground);
-                rock = ShelfTint(p,world)*Bedrock(q,rock,ground,footprint)*outcrop;
+                float3 rock = RegionalPalette(q,TerrainPalette(mass,ground,detail,world),ground,world);
+                rock = Bedrock(q,rock,ground,footprint)*outcrop;
                 float rift = Field(RotateBand(basinPoint)*.00051+detail*.41);
                 float relief = lerp(Field(RotateBand(q)*.00097),strata,smoothstep(6000,54000,distanceToSea))-.5;
                 float2 rise = float2(ddx(ground),ddy(ground));
@@ -165,9 +149,9 @@ Shader "Heliopause/Horizon"
                     *smoothstep(.92,.95,slope)*(1-smoothstep(11,120,footprint));
                 float wet = .45*WeatherDomain(world).w+.31*shelfTone+.24*plume-.28*abs(normal.x);
                 float grove = smoothstep(.29,.63,wet)*(1-smoothstep(.59,.83,rift));
-                float3 leaves = lerp(float3(.053,.122,.084),float3(.43,.094,.032),world);
+                float3 leaves = world>2.5 ? float3(.28,.36,.39) : lerp(float3(.053,.122,.084),float3(.43,.094,.032),Biome(world));
                 rock = lerp(rock,leaves,.26*habitat*grove);
-                rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,abs(normal.x)+relief*.11)*(1-world));
+                rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,abs(normal.x)+relief*.11)*(1-Biome(world)));
                 float shoreWidth = lerp(.28,1.6,smoothstep(.9,12,footprint));
                 // A pixel straddling a steep coastal ridge sees both land and
                 // water. Integrate that coverage before the ridge disappears.
@@ -301,7 +285,7 @@ Shader "Heliopause/Horizon"
                 if (radial > 1.125+edge) return 0;
                 float z = sqrt(saturate(1-radial*radial));
                 float3 localNormal = normalize((cosine*ray-disc.xyz)/disc.w-ray*z);
-                // Both worlds use Orbit.PlanetFrame. The same coastline stays
+                // All worlds use Orbit.PlanetFrame. The same coastline stays
                 // under the ship as its tangent frame changes at insertion.
                 float3 n = PlanetVector(localNormal);
                 float3 p = (n-float3(0,1,0))*Radius;
@@ -310,11 +294,11 @@ Shader "Heliopause/Horizon"
                 float footprint = Radius/max(1,disc.w*_ScreenParams.y);
                 float ground = Ground(q,mass,world,footprint);
                 float relief = Field(RotateBand(q)*.000064);
-                float3 sea = world == _WorldVariant ? _SeaMinerals.rgb : _FarSeaMinerals.rgb;
-                float3 ocean = sea*lerp(float3(.007,.032,.076),float3(.007,.095,.075),world);
+                float3 sea = _SeaMineral[(int)world].rgb;
+                float3 ocean = sea*lerp(float3(.007,.032,.076),float3(.007,.095,.075),Biome(world));
                 ocean *= .83+.39*relief+.41*smoothstep(-31,2,ground);
-                float3 terrain = RegionalPalette(q,TerrainPalette(mass,ground,relief,world),ground)*(.52+.42*relief);
-                float3 globe = lerp(ocean,terrain*ShelfTint(p,world),smoothstep(-2,2,ground));
+                float3 terrain = RegionalPalette(q,TerrainPalette(mass,ground,relief,world),ground,world)*(.52+.42*relief);
+                float3 globe = lerp(ocean,terrain,smoothstep(-2,2,ground));
                 float light = dot(n,SolarDirection(world));
                 float direct = smoothstep(-.03,.083,light)*max(light,0)*Insolation(n,world);
                 float3 lit = globe*(.017+1.35*direct*SolarTint(light,Aerosol(world)));
@@ -351,28 +335,11 @@ Shader "Heliopause/Horizon"
                 float3 origin = _SphereOrigin.xyz + PlanetVector(float3(eye.x,height,eye.z));
                 float rayY = ray.y;
                 float world = _WorldVariant;
-                float4 other = _PlanetTarget;
-                // At low altitude the navigation target is asleep. The other
-                // planet still occults the star, including during eclipses.
-                if (other.w<=0 && _PlanetDeparture.w<=0)
-                {
-                    float3 separation = world>.5 ? _TransitB.xyz : _TransitA.xyz;
-                    float3 delta = separation-origin/Radius-float3(0,1,0);
-                    float3 tangent = float3(dot(delta,_SphereEast.xyz),
-                        dot(delta,cross(_SphereNorth.xyz,_SphereEast.xyz)),dot(delta,_SphereNorth.xyz));
-                    if (dot(tangent,tangent)>1) other = float4(tangent,1)/length(tangent);
-                }
                 float detail = 1;
-                float4 primary = 0;
-
-                // Use the same spherical ray and weather on both sides of
-                // orbital capture. Only distant worlds use the small-disc LOD.
-                if (_PlanetDeparture.w>0)
+                float4 primary = _PlanetDeparture;
+                if (primary.w>0)
                 {
-                    bool arriving = _PlanetTarget.w > _PlanetDeparture.w;
-                    primary = arriving ? _PlanetTarget : _PlanetDeparture;
-                    other = arriving ? _PlanetDeparture : _PlanetTarget;
-                    world = arriving ? 1-world : world;
+                    world = _DiscOrder.w;
                     detail = smoothstep(.18,.47,primary.w);
                     float radius = Radius/primary.w;
                     origin = -radius*PlanetVector(primary.xyz)-float3(0,Radius,0);
@@ -380,18 +347,18 @@ Shader "Heliopause/Horizon"
                     rayY = -dot(primary.xyz,ray);
                 }
 
-                // Composite both distant bodies back to front. Keeping one
-                // dynamic loop avoids triplicating all terrain and weather
-                // evaluations in the Metal compiler.
+                // Distant discs are sorted by distance on the CPU. A single
+                // loop keeps one copy of the planet shader on Metal.
                 float4 companion = 0;
                 float4 discs = 0;
-                int count = detail < 1 ? 2 : 1;
+                int count = detail < 1 ? 4 : 3;
                 [loop]
                 for (int i=0; i<count; ++i)
                 {
-                    float4 body = Planet(ray,i==0 ? other : primary,i==0 ? 1-world : world);
-                    if (i==0) companion = body;
+                    int id = (int)_DiscOrder[i];
+                    float4 body = Planet(ray,i==3 ? primary : _WorldDiscs[id],id);
                     discs = body + discs*(1-body.a);
+                    if (i==2) companion = discs;
                 }
                 float3 distant = 0;
                 if (detail<1)

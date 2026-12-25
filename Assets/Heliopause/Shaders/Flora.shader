@@ -17,7 +17,7 @@ Shader "Heliopause/Flora"
         UNITY_INSTANCING_BUFFER_START(PlantDraw)
             UNITY_DEFINE_INSTANCED_PROP(float4, _PlantCoverage)
         UNITY_INSTANCING_BUFFER_END(PlantDraw)
-        float4 _PlantGrazers[24]; // Eight detailed poses, centre/forward/up.
+        float4 _PlantGrazers[72]; // Eight detailed poses, centre/forward/up and six feet.
 
         struct Bud
         {
@@ -233,32 +233,59 @@ Shader "Heliopause/Flora"
             return p+(lay*rsqrt(.012+dot(lay,lay))*.54-up)*lift*crush;
         }
 
-        // Fronds reaching across the flank must fold even when their stem
-        // stands outside the body. Keep each root fixed on the slope.
+        // In the animal frame each pair of feet runs the same stance cycle
+        // as the skin. Only the toes carrying weight press a blade down.
         float3 Browse(float3 p,float3 root,int index)
         {
-            int k=3*(index-1);
+            int k=9*(index-1);
             float4 body=_PlantGrazers[k], heading=_PlantGrazers[k+1], bed=_PlantGrazers[k+2];
-            float3 up=bed.xyz, forward=heading.xyz;
-            float3 side=cross(up,forward);
+            float rest=abs(bed.w-saturate(bed.w));
+            bed.w=saturate(bed.w);
+            float3 up=bed.xyz, forward=heading.xyz, side=cross(up,forward);
             float3 delta=(p-body.xyz)/body.w;
-            float3 baseDelta=(root-body.xyz)/body.w;
-            float along=dot(delta,forward), lateral=dot(delta,side);
-            float nose=lerp(1.27,1.06,bed.w)+.11*heading.w;
-            float span=lerp(.51,.38,bed.w)-.12*smoothstep(.56,1.1,along);
-            float radius=length(float2(lateral,along-clamp(along,-.71,nose)));
-            float baseAlong=dot(baseDelta,forward);
-            float anchor=length(float2(dot(baseDelta,side),baseAlong-clamp(baseAlong,-.67,nose)));
-            float pressure=1-smoothstep(span,span+.41,min(radius,anchor+.08));
-            pressure*=1-smoothstep(42,54,distance(_WorldSpaceCameraPos,body.xyz));
-            float h=max(0,dot(p-root,up));
-            float graze=heading.w*smoothstep(.56,1.05,along);
-            // Let food meet the posed muzzle. The sailback feeds higher.
-            float rest=body.w*lerp(.29-.055*bed.w,lerp(.117,.351,bed.w),graze);
-            float excess=h-rest;
-            float lost=.5*(excess+sqrt(excess*excess+.0025))*smoothstep(0,.1,h)*pressure;
-            float3 fold=.64*side*clamp(lateral*4,-1,1)-.41*forward;
-            return p+(fold-up)*lost;
+            float h=dot(delta,up);
+            float lift=max(0,dot((p-root)/body.w,up));
+            float x=dot(delta,side), z=dot(delta,forward);
+            float2 shift=0;
+            float drop=0;
+            [branch] if(h<.95 && abs(x)<.72 && abs(z)<1.37)
+            {
+                // The far leg is always more than a hoof-width away.
+                int start=k+3+(x>0?1:0);
+                int rows=bed.w>.5?2:3;
+                [loop] for(int row=0;row<rows;row++)
+                {
+                    float4 hoof=_PlantGrazers[start+row*2];
+                    float2 offset=float2(x,z)-hoof.xy;
+                    float d=length(offset);
+                    float contact=smoothstep(.01,.15,h-hoof.w+.11*hoof.z)*(1-smoothstep(.40,.69,h-hoof.w));
+                    shift+=offset*rsqrt(.0009+dot(offset,offset))*max(0,.155-d)*contact;
+                    drop=max(drop,.16*lift*hoof.z*(1-smoothstep(.042,.139,d))*contact);
+                }
+            }
+
+            // Guide tall fronds around the advancing shoulder. Low grass
+            // between the legs stays upright. The narrow centre seam alone
+            // passes beneath the belly where there is no side to favour.
+            float tip=smoothstep(0,.21,lift);
+            float neck=smoothstep(.44,.91,z);
+            float width=lerp(lerp(.48,.34,bed.w),.34,neck);
+            float settle=rest*(1-smoothstep(.46,.91,abs(z)));
+            float belly=lerp(lerp(.43,.36,bed.w),.012,settle);
+            float flank=smoothstep(-1.31,-.90,z)*(1-smoothstep(1.27,1.74,z));
+            float clearance=flank*smoothstep(belly-.15,belly+.09,h)*tip;
+            float push=clamp(x*5.4,-1,1)*max(0,width+.11-abs(x))*clearance;
+            shift.x+=push;
+            float seam=1-smoothstep(width-.09,width+.08,abs(x+push));
+            drop=max(drop,min(lift,max(0,h-belly))*clearance*seam);
+
+            // Only the plant at the lowered muzzle meets the feeding plane.
+            float mouth=length(float2(x,z-lerp(1.30,1.04,bed.w)));
+            float bite=heading.w*(1-smoothstep(.085,.27,mouth));
+            float height=lerp(.117,.351,bed.w);
+            drop=max(drop,min(lift,max(0,h-height))*bite);
+            float detail=1-smoothstep(42,54,distance(_WorldSpaceCameraPos,body.xyz));
+            return p+body.w*detail*((side*shift.x+forward*shift.y)*tip*(1-bite)-up*drop);
         }
 
         float3 Bend(Bud v, out float fade, out float hue, out float3 tilt)
@@ -310,16 +337,27 @@ Shader "Heliopause/Flora"
             float3 body = trunkFlow*(stiffness*lift*lift);
             body += bough*(v.joint.x*lerp(.061,.143,tree));
             body += twig*(.081*v.joint.y);
+            // Gravity rotates the entire instance. As the bark meets the
+            // ground, retain flutter at the tips without lifting the log.
+            float3 stemAxis=TransformObjectToWorldDir(float3(0,1,0),false);
+            float scale=length(stemAxis);
+            float fallen=tree*(1-smoothstep(.18,.99,dot(stemAxis,up)/max(.001,scale)));
+            body*=1-fallen;
             float3 leaf = twig*v.blade.z;
             float3 bend = body+leaf;
             bend -= up*(.27*dot(bend,bend)/max(.18,lift)+v.blade.z*.12*wet);
             tilt = body*(2/max(.35,lift))+leaf*lerp(1.7,3.1,grass);
-            float scale = length(TransformObjectToWorldDir(float3(0,1,0),false));
-            float2 contact = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantCoverage).xy;
+            float4 contact = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantCoverage);
             fade = contact.x;
             // Standalone specimens have no streaming data.
             if (fade==0) fade = 1-smoothstep(.75,1,distance(root,_WorldSpaceCameraPos)/v.blade.w);
             p += bend*scale;
+            // The residual lean belongs to the rooted plant, independent of
+            // the animal's current heading or which pose occupies its slot.
+            float3 brush=_FloraEast.xyz*contact.z+_FloraNorth.xyz*contact.w;
+            float flex=lift*scale*smoothstep(0,.09,lift);
+            p+=flex*(brush-up*(.45*dot(brush,brush)));
+            tilt+=brush;
             // Standing timber follows its physical collider. Only the mobile
             // crown, undergrowth and grass may fold around a passing body.
             float mobile = lerp(smoothstep(0,.065,lift+v.blade.z),
@@ -384,6 +422,7 @@ Shader "Heliopause/Flora"
 
             #include "AerialPerspective.hlsl"
             #include "SurfaceBRDF.hlsl"
+            float4 _RockMinerals;
 
             struct Plant
             {
@@ -502,6 +541,12 @@ Shader "Heliopause/Flora"
                 float wet = saturate(_FloraDrift.z);
                 float bead = 0;
                 float relief;
+                // Once a pixel spans several veins, retain the blade's pigment
+                // instead of resolving a different glint at each camera step.
+                float footprint = 2*d/max(1,_ScreenParams.y*abs(UNITY_MATRIX_P[1][1]));
+                float coarse = smoothstep(.009,.066,footprint);
+                float span = max(fwidth(i.uv.x),fwidth(i.uv.y));
+                float fine = smoothstep(.12,1.1,span);
                 if (leaf > .5)
                 {
                     float4 cells = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*2.47);
@@ -542,7 +587,8 @@ Shader "Heliopause/Flora"
                     albedo += float3(.105,.119,.052)*lichen;
                     relief = .006*(ridges-.60*split+.54*scales.g+.21*rough.r);
                 }
-                n = Relief(i.p,n,relief);
+                n = Relief(i.p,n,relief*(1-coarse));
+                albedo = lerp(albedo,i.tint.rgb,coarse*.86);
                 albedo *= 1-.16*wet-.21*bead;
                 float sky = .68+.32*dot(n,_FloraUp.xyz);
                 float3 color = albedo * GroundLight() * (.21+.40*sky) * float3(.76,.88,1);
@@ -567,6 +613,14 @@ Shader "Heliopause/Flora"
                         color += SurfaceLight(lamp,surface,n,v,albedo,leaf)*ao.directAmbientOcclusion;
                     LIGHT_LOOP_END
                 #endif
+                // Integrate unresolved sides of the shoot with the local
+                // ground return. Keep the full surface model at walking range.
+                float3 soil = lerp(float3(.105,.157,.122),float3(.44,.254,.126),Biome(_WorldVariant));
+                if (_WorldVariant>2.5) soil = float3(.27,.33,.36);
+                soil *= max(.58,_RockMinerals.rgb);
+                float3 group = lerp(albedo,soil,.16+.49*fine);
+                float3 diffuse = TerrainLight(dot(_MainLightPosition.xyz,_FloraUp.xyz))*group;
+                color = lerp(color,diffuse,coarse*(.55+.40*fine));
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,d*.71,unity_FogColor.rgb);
                 float extinction = d*_MarineFog.w*.71;
                 return half4(ExteriorAir(lit,i.p,d,1-exp(-min(36,extinction*extinction))),1);

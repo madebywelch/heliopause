@@ -3,11 +3,11 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // Map data stays registered to the planet as the vessel moves. Only
-    // exposed rows and columns require new terrain queries while scrolling.
-    sealed class TerrainChart
+    // Samples stay registered to the planet. The cache spans the diagonal
+    // of the display plus one neighbour on each side for interpolation.
+    public sealed class TerrainChart
     {
-        const int Half=14, Stride=2*Half+2, Cache=32;
+        const int Half=14, Stride=2*Half+1, Cache=64;
         const float Radius=96;
         struct Sample
         {
@@ -16,42 +16,29 @@ namespace Heliopause
             public bool known;
         }
         readonly Sample[] field=new Sample[Cache*Cache];
-        readonly MeshCollider[] coast=new MeshCollider[3];
-        readonly Transform shelf;
+        readonly float[] relief=new float[Stride*Stride];
         int world=-1,weatherScan=-1;
         uint seed;
-        bool local;
-        float autoRange;
+        float autoRange,interval=.5f;
 
         public float Range {get;private set;}
 
-        public TerrainChart(Transform landscape)
+        // The horizontal yaw remains defined even when the bow points
+        // straight up or down. Clockwise from north, as on the LIFE scope.
+        public static float Heading(Expedition game) => Mathf.Repeat(game.Attitude.x,360);
+
+        public static Vector2 Relative(Vector2 eastNorth,float heading)
         {
-            shelf=landscape.Find("Basalt shelf");
-            if(!shelf) return;
-            coast[0]=shelf.Find("Tide pools")?.GetComponent<MeshCollider>();
-            coast[1]=shelf.Find("Lava benches")?.GetComponent<MeshCollider>();
-            coast[2]=shelf.Find("Fractured basalt")?.GetComponent<MeshCollider>();
+            float angle=heading*Mathf.Deg2Rad;
+            float c=Mathf.Cos(angle),s=Mathf.Sin(angle);
+            return new Vector2(c*eastNorth.x-s*eastNorth.y,s*eastNorth.x+c*eastNorth.y);
         }
 
-        // Height above the mean sea. The departure coast is resolved with
-        // the same collider relief used for walking and hull contact.
         public float Elevation(double east,double north,float footprint)
         {
             float tide=OceanWorld.Waterline(east,north)-OpenOcean.Draft;
-            if(OceanWorld.World==0 && shelf && shelf.gameObject.activeInHierarchy &&
-               Math.Abs(east)<OceanWorld.ShelfRadius && Math.Abs(north)<OceanWorld.ShelfRadius)
-            {
-                Vector3 start=new((float)east,160,(float)north);
-                var ray=new Ray(shelf.TransformPoint(start),-shelf.up);
-                float nearest=220;
-                foreach(var mesh in coast)
-                    if(mesh && mesh.Raycast(ray,out var hit,nearest)) nearest=hit.distance;
-                if(nearest<220) return start.y-nearest-tide;
-            }
-            // For pad checks and imminent impacts, prefer the streamed
-            // collision triangle over the continuous source height field.
-            if(footprint==0 && OceanWorld.TryFloor(east,north,out float floor)) return floor-tide;
+            // At landing resolution sample the actual collision triangle.
+            if(footprint<=OceanWorld.Spacing && OceanWorld.TryFloor(east,north,out float floor)) return floor-tide;
             return OceanWorld.ChartHeight(east,north,footprint)-tide;
         }
 
@@ -115,49 +102,115 @@ namespace Heliopause
             return Color.Lerp(new(.43f,.18f,.026f),new(.66f,.025f,.013f),(storm-.75f)*4);
         }
 
-        public void Draw(Panel p,Vector2 center,Expedition game,bool wide,bool weather=false)
+        float Read(int x,int z,double step,Squall forecast)
+        {
+            ref var cell=ref field[(z&(Cache-1))*Cache+(x&(Cache-1))];
+            if(!cell.known || cell.x!=x || cell.z!=z)
+            {
+                float value=forecast!=null?forecast.Forecast(x*step/OceanWorld.Radius,z*step/OceanWorld.Radius).Storm:
+                    Elevation(x*step,z*step,(float)step);
+                cell=new Sample {known=true,x=x,z=z,value=value};
+            }
+            return cell.value;
+        }
+
+        // Intersect the same two triangles per cell emitted by Panel.ChartPoint.
+        // A narrow clearing can have only centimetres of relief under the feet.
+        void Contours(Panel panel,Vector2 center,float low,float high)
+        {
+            if(high<0) return;
+            float span=high-Mathf.Max(0,low);
+            while(span>interval*7) interval*=2;
+            while(interval>.5f && span<interval*2.5f) interval*=.5f;
+            var land=new Color(.038f,.105f,.084f);
+            var shore=new Color(.19f,.48f,.54f);
+            Vector2 Point(int i) => center+new Vector2(i%Stride-Half,i/Stride-Half)*(Radius/Half);
+            void Cut(int i,int j,int k,float level)
+            {
+                bool a=relief[i]<level,b=relief[j]<level,c=relief[k]<level;
+                if(a==b && b==c) return;
+                if(a==b) (i,k)=(k,i);
+                else if(a==c) (i,j)=(j,i);
+                var start=Point(i);
+                var from=Vector2.Lerp(start,Point(j),Mathf.InverseLerp(relief[i],relief[j],level));
+                var to=Vector2.Lerp(start,Point(k),Mathf.InverseLerp(relief[i],relief[k],level));
+                panel.Line(from,to,level==0?1.6f:1,level==0?shore:land);
+            }
+            float first=Mathf.Max(0,Mathf.Ceil(low/interval)*interval);
+            for(float level=first;level<=high;level+=interval)
+            for(int j=1;j<Stride;j++)
+            for(int i=1;i<Stride;i++)
+            {
+                int n=j*Stride+i;
+                Cut(n-Stride-1,n-1,n-Stride,level);
+                Cut(n-Stride,n-1,n,level);
+            }
+        }
+
+        internal void Draw(Panel p,Vector2 center,Expedition game,bool wide,bool weather=false)
         {
             double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
-            bool home=OceanWorld.World==0 && shelf && shelf.gameObject.activeInHierarchy;
-            // Hysteresis avoids oscillating between ranges near a threshold.
-            float needed=Mathf.Max(home?28:112,Mathf.Max(game.Altitude,game.PilotSpeed*8));
+            // Show the approaches while parked and zoom in for manoeuvres.
+            // Keep a little hysteresis as speed and clearance change.
+            float minimum=game.Hovering?28:112;
+            float clearance=game.InOrbit?game.Altitude:game.Local.Clearance;
+            float needed=Mathf.Max(clearance,game.PilotSpeed*8);
             // Weather fronts span kilometres, including when parked. Limit
             // the map to one surface patch on an escaping trajectory.
             if(weather) needed=Mathf.Clamp(needed,10000,200000);
-            if(autoRange==0 || weather!=(weatherScan>=0)) autoRange=28;
+            if(world!=OceanWorld.World || weather!=(weatherScan>=0) || autoRange<minimum) autoRange=minimum;
             while(autoRange<needed) autoRange*=2;
-            while(autoRange>28 && needed<autoRange*.38f) autoRange*=.5f;
+            while(autoRange>minimum && needed<autoRange*.38f) autoRange*=.5f;
             float range=autoRange*(wide?2:1);
-            var air=game.weather.Airflow;
+            var air=weather?game.weather.Airflow:null;
             int scan=weather?(int)(air.Seconds*.5f):-1;
-            if(Range!=range || world!=OceanWorld.World || local!=home || seed!=OceanWorld.Seed(world) || scan!=weatherScan)
+            uint currentSeed=OceanWorld.Seed(OceanWorld.World);
+            if(Range!=range || world!=OceanWorld.World || seed!=currentSeed || scan!=weatherScan)
             {
                 Range=range;
                 weatherScan=scan;
                 world=OceanWorld.World;
-                seed=OceanWorld.Seed(world);
-                local=home;
+                seed=currentSeed;
                 Array.Clear(field,0,field.Length);
             }
-            double step=range/Half;
-            int x0=(int)Math.Floor(east/step)-Half,z0=(int)Math.Floor(north/step)-Half;
+            // Project a fixed square of screen points back onto the planet.
+            // Rotating a clipped terrain mesh would expose its corners and
+            // distort the range at oblique headings. Keep the centre in
+            // doubles to preserve sub-cell motion far from the prime meridian.
+            double step=(double)range/Half, x0=east/step,z0=north/step;
+            var forward=Relative(Vector2.up,-Heading(game));
+            var right=new Vector2(forward.y,-forward.x);
             float datum=game.Local.Position.y-OceanWorld.Waterline(east,north)+OpenOcean.Draft;
+            float low=float.PositiveInfinity,high=float.NegativeInfinity;
             for(int j=0;j<Stride;j++)
             for(int i=0;i<Stride;i++)
             {
-                int x=x0+i,z=z0+j;
-                ref var cell=ref field[(z&(Cache-1))*Cache+(x&(Cache-1))];
-                if(!cell.known || cell.x!=x || cell.z!=z)
+                var offset=right*(i-Half)+forward*(j-Half);
+                double u=x0+offset.x, v=z0+offset.y;
+                int x=(int)Math.Floor(u), z=(int)Math.Floor(v);
+                float t=(float)(u-x),s=(float)(v-z);
+                float sw=Read(x,z,step,air),se=Read(x+1,z,step,air);
+                float nw=Read(x,z+1,step,air),ne=Read(x+1,z+1,step,air);
+                float bottom=Mathf.Lerp(sw,se,t),top=Mathf.Lerp(nw,ne,t);
+                float value=Mathf.Lerp(bottom,top,s);
+                if(!weather)
                 {
-                    float value=weather?air.Forecast(x*step/OceanWorld.Radius,z*step/OceanWorld.Radius).Storm:
-                        Elevation(x*step,z*step,(float)step);
-                    cell=new Sample {known=true,x=x,z=z,value=value};
+                    relief[j*Stride+i]=value;
+                    low=Mathf.Min(low,value);
+                    high=Mathf.Max(high,value);
                 }
-                float u=Mathf.Clamp((float)((x*step-east)/range),-1,1);
-                float v=Mathf.Clamp((float)((z*step-north)/range),-1,1);
-                Color tint=weather?WeatherTint(cell.value):Relief(cell.value,datum);
-                p.ChartPoint(center.x+Radius*u,center.y+Radius*v,tint,Stride,i,j);
+                Color tint=weather?WeatherTint(value):Relief(value,datum);
+                if(!weather && value>0)
+                {
+                    // Northwest hillshade stays registered to the slope as
+                    // the ship turns. Preserve the warning colours by height.
+                    float rise=Mathf.Lerp(se-sw,ne-nw,s)-(top-bottom);
+                    tint*=Mathf.Clamp(1+rise*1.35f/(float)step,.52f,1.38f);
+                    tint.a=1;
+                }
+                p.ChartPoint(center.x+Radius*(i-Half)/Half,center.y+Radius*(j-Half)/Half,tint,Stride,i,j);
             }
+            if(!weather) Contours(p,center,low,high);
         }
     }
 }

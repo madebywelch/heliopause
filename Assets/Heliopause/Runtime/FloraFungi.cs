@@ -12,11 +12,13 @@ namespace Heliopause
 
         public static Mesh Build(int world, int variant, int lod)
         {
-            if ((uint)world > 1) throw new System.ArgumentOutOfRangeException(nameof(world));
+            if ((uint)world >= OceanWorld.WorldCount) throw new System.ArgumentOutOfRangeException(nameof(world));
             if ((uint)variant > 2) throw new System.ArgumentOutOfRangeException(nameof(variant));
             if ((uint)lod > 2) throw new System.ArgumentOutOfRangeException(nameof(lod));
 
-            bool ochre = world == 1;
+            bool ochre = OceanWorld.Biome(world) == 1;
+            bool flute=world==2, ice=world==3;
+            float strain=(OceanWorld.Seed(world)>>8)*(1f/16777216f);
             int sides = lod == 0 ? 48 : lod == 1 ? 12 : 6;
             int capacity = (variant+1)*(2+sides*(lod == 0 ? 19 : lod == 1 ? 9 : 5));
             var vertices = new List<Vector3>(capacity);
@@ -31,6 +33,23 @@ namespace Heliopause
             Color crown = ochre ? new Color32(182,65,31,201) : new Color32(44,114,119,201);
             Color heart = ochre ? new Color32(111,38,47,208) : new Color32(38,52,77,208);
 
+            if(flute)
+            {
+                stem=new Color32(102,171,173,185);
+                gill=new Color32(136,222,196,185);
+                rim=new Color32(245,198,128,202);
+                crown=new Color32(45,140,181,201);
+                heart=new Color32(17,61,104,208);
+            }
+            if(ice)
+            {
+                stem=new Color32(132,100,138,185);
+                gill=new Color32(181,145,189,185);
+                rim=new Color32(96,117,180,202);
+                crown=new Color32(168,191,228,201);
+                heart=new Color32(217,231,237,208);
+            }
+
             void Triangle(int a, int b, int c)
             {
                 faces.Add(a);
@@ -40,11 +59,13 @@ namespace Heliopause
 
             for (int bud = 0; bud <= variant; bud++)
             {
-                float phase = .34f*variant + .71f*bud + .83f*world;
+                float phase = .34f*variant + .71f*bud + .83f*world + strain*2*PI;
                 float size = bud == 0 ? 1 : bud == 1 ? .64f : .47f;
                 float height = (.128f + .012f*variant)*size;
                 float radius = (.064f - .004f*variant)*size;
-                float capHeight = radius*(ochre ? .77f : .45f)*(1+.24f*bud);
+                height *= (ice?.64f:flute?1.24f:1)*(.95f+.1f*strain);
+                radius *= (ice?.79f:flute?.89f:1)*(1.07f-.14f*strain);
+                float capHeight = radius*(ice?1.33f:flute?.81f:ochre?.77f:.45f)*(1+.24f*bud);
                 Vector3 spread = bud == 0 ? new Vector3(-.013f,0,.012f)
                     : bud == 1 ? new Vector3(.078f,0,.018f) : new Vector3(-.067f,0,-.032f);
                 Vector3 basePoint = bud == 0 ? Vector3.zero : spread*.39f;
@@ -75,21 +96,25 @@ namespace Heliopause
                     {
                         float a = 2*PI*j/sides;
                         float lobe = Sin(3*a+phase)+.49f*Cos(5*a-2*phase)+.24f*Sin(9*a+phase);
-                        float flute = Sin(7*a+phase+width)+.42f*Cos(12*a-phase);
+                        float furrows = Sin(7*a+phase+width)+.42f*Cos(12*a-phase);
                         float groove = lod == 0 && (j&1) != 0 ? gills : 0;
-                        float r = radius*width*(1+.059f*lobe+.025f*flute+.062f*Cos(2*a+phase));
-                        float tilt = .112f*Sin(a+phase)+.046f*lobe+.034f*flute*cap;
-                        float y = capHeight*lift + radius*(cap*tilt-.055f*groove);
+                        float r = radius*width*(1+.059f*lobe+.025f*furrows+.062f*Cos(2*a+phase));
+                        float tilt = .112f*Sin(a+phase)+.046f*lobe+.034f*furrows*cap;
+                        // Raise the outside of the whole wall, including its underside.
+                        // The central lumen retains uninterrupted gills at every resolution.
+                        float flare=flute?cap*cap*(.85f+.16f*Sin(4*a+phase)):0;
+                        if(ice && cap>0) r*=.90f+.10f*Cos(6*a+phase);
+                        float y = capHeight*(lift+flare) + radius*(cap*tilt-.055f*groove);
                         Vector3 p = center + new Vector3(r*Cos(a),y,r*Sin(a));
                         Color tint = Color.Lerp(pigment,root,.34f*groove);
                         // Fine radial colour breaks continue into the rolled lip.
                         float fleck = Sin(19*a+phase+13*width)*Sin(11*a-9*width);
-                        float mottling = 1+.062f*lobe+.038f*flute;
+                        float mottling = 1+.062f*lobe+.038f*furrows;
                         if (lod == 0) mottling += .15f*cap*fleck;
                         tint.r *= mottling;
                         tint.g *= mottling;
                         tint.b *= mottling;
-                        Point(p,tint,rise,cap,.006f*flute*cap);
+                        Point(p,tint,rise,cap,.006f*furrows*cap);
 
                         int next = (j+1)%sides;
                         if (first == bottom+1) Triangle(bottom,first+j,first+next);

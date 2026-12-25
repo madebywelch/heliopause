@@ -16,8 +16,24 @@ namespace Heliopause
         Quaternion launch,capture;
         Orbit arrival;
 
-        public string Origin => OceanWorld.World==0?"VESPER":"OCHRE";
-        public string Destination => OceanWorld.World==0?"OCHRE":"VESPER";
+        int selected=-1;
+        int TargetFor(int world) => selected<0 || selected==world ? BinarySystem.Companion(world) : selected;
+        public int TargetWorld => TargetFor(OceanWorld.World);
+        public string Origin => OceanWorld.Name(OceanWorld.World);
+        public string Destination => OceanWorld.Name(TargetWorld);
+
+        public bool Select(int world)
+        {
+            if((uint)world>=OceanWorld.WorldCount || world==OceanWorld.World || Active || Assisting || Waiting)
+                return false;
+            selected=world;
+            forecast=null;
+            Clear=Eclipsed=Aligned=CanWait=WaitRequired=false;
+            WaitSeconds=float.PositiveInfinity;
+            TargetRadius=DistanceKm=0;
+            Target=default;
+            return true;
+        }
         public bool Active {get; private set;}
         public bool Assisting {get; private set;}
         public bool Waiting {get; private set;}
@@ -46,7 +62,7 @@ namespace Heliopause
 
         public void Track(double latitude,double longitude,float altitude)
         {
-            var separation=BinarySystem.Separation(OceanWorld.World,BinarySystem.Time)*.001;
+            var separation=BinarySystem.Separation(OceanWorld.World,TargetWorld,BinarySystem.Time)*.001;
             var d=new Vector3((float)separation.x,(float)separation.y,(float)separation.z);
             CanWait=WaitRequired=Aligned=Eclipsed=false;
             WaitSeconds=float.PositiveInfinity;
@@ -58,7 +74,7 @@ namespace Heliopause
             Target=local.normalized;
             TargetRadius=RadiusAt(local.magnitude);
             DistanceKm=local.magnitude-CaptureKm;
-            Clear=Unobstructed(altitude,Target.y,local.magnitude);
+            Clear=Unobstructed(OceanWorld.World,altitude,Target.y,local.magnitude);
         }
 
         internal static Vector2 SteeringError(Vector3 target,Vector2 attitude)
@@ -71,7 +87,8 @@ namespace Heliopause
         public void Observe(Orbit path,Vector2 attitude)
         {
             if(Active) return;
-            var start=path.Local(BinarySystem.Separation(path.World,path.Epoch)-path.RelativePosition)*.001f;
+            int destination=TargetFor(path.World);
+            var start=path.Local(BinarySystem.Separation(path.World,destination,path.Epoch)-path.RelativePosition)*.001f;
             Target=start.normalized;
             TargetRadius=RadiusAt(start.magnitude);
             HomeRadius=0;
@@ -80,8 +97,9 @@ namespace Heliopause
             var forward=Quaternion.Euler(attitude.y,attitude.x,0)*Vector3.forward;
             Aligned=Vector3.Dot(forward,Target)>=Mathf.Cos(6*Mathf.Deg2Rad);
             float altitude=(float)path.Altitude;
-            bool visible=Unobstructed(altitude,Target.y,start.magnitude);
-            Eclipsed=visible && !Daylight(1-path.World,path.Epoch,out _);
+            bool visible=Unobstructed(path.World,altitude,Target.y,start.magnitude) &&
+                LaneClear(path.World,destination,path.BarycentricPosition,path.Epoch);
+            Eclipsed=visible && !Daylight(path.World,destination,path.Epoch,out _);
             Clear=visible && !Eclipsed;
             // A full yaw and pitch reversal at 36 degrees/s plus settling
             // takes up to nine seconds. Forecast the closing edge so the
@@ -89,10 +107,12 @@ namespace Heliopause
             const float turn=9;
             var step=(path.LocalVelocity+.5f*turn*path.LocalGravity)*(turn*.001f);
             var future=Vector3.up*(RadiusKm+altitude*.001f)+step;
-            var target=path.Local(BinarySystem.Separation(path.World,path.Epoch+turn))*.001f;
+            var target=path.Local(BinarySystem.Separation(path.World,destination,path.Epoch+turn))*.001f;
             var sightline=target-future;
             float sine=Vector3.Dot(future.normalized,sightline.normalized);
-            WaitRequired=!Clear || !Aligned && !Unobstructed((future.magnitude-RadiusKm)*1000,sine,sightline.magnitude);
+            WaitRequired=!Clear || !Aligned && (!Unobstructed(path.World,(future.magnitude-RadiusKm)*1000,sine,sightline.magnitude)
+                || !LaneClear(path.World,destination,BinarySystem.Centre(path.World,path.Epoch+turn)+
+                    path.RelativePosition+(path.BarycentricVelocity-BinarySystem.Velocity(path.World,path.Epoch))*turn,path.Epoch+turn));
             if(!WaitRequired) forecast=null;
             WaitSeconds=WaitRequired?Forecast(path):0;
             CanWait=WaitRequired && float.IsFinite(WaitSeconds);
@@ -109,14 +129,18 @@ namespace Heliopause
                 predictedAt=path.Epoch;
                 clearAt=double.PositiveInfinity;
                 var sample=path.Preview();
-                for(int t=10;t<=7200;t+=10)
+                // Rime's 145 km orbit takes about 8,735 seconds. Forecast
+                // beyond one full circuit on every world.
+                for(int t=10;t<=9600;t+=10)
                 {
                     sample.Propagate(10,5);
                     if(sample.World!=path.World || !sample.OrbitSafe) break;
-                    var ray=BinarySystem.Separation(sample.World,sample.Epoch)-sample.RelativePosition;
+                    int destination=TargetFor(sample.World);
+                    var ray=BinarySystem.Separation(sample.World,destination,sample.Epoch)-sample.RelativePosition;
                     float sine=(float)math.dot(math.normalize(sample.RelativePosition),math.normalize(ray));
-                    if(!Unobstructed((float)sample.Altitude,sine,(float)math.length(ray)*.001f)) continue;
-                    if(!Daylight(1-sample.World,sample.Epoch,out _)) continue;
+                    if(!Unobstructed(sample.World,(float)sample.Altitude,sine,(float)math.length(ray)*.001f)) continue;
+                    if(!LaneClear(sample.World,destination,sample.BarycentricPosition,sample.Epoch) ||
+                        !Daylight(sample.World,destination,sample.Epoch,out _)) continue;
                     clearAt=sample.Epoch;
                     break;
                 }
@@ -124,15 +148,42 @@ namespace Heliopause
             return (float)(clearAt-path.Epoch);
         }
 
-        static bool Unobstructed(float altitude,float sine,float range)
+        // The approach curves only inside 7,000 km of its destination,
+        // well inside the nearest neighbour's orbit. Test the remaining
+        // line segment against both intervening planets and the star.
+        static bool LaneClear(int origin,int target,double3 start,double epoch)
+        {
+            var ray=BinarySystem.Centre(target,epoch)-start;
+            double distance2=math.lengthsq(ray);
+            if(distance2<=0) return false;
+            bool Intersects(double3 body,double radius)
+            {
+                double3 offset=body-start;
+                double along=math.saturate(math.dot(offset,ray)/distance2);
+                return math.lengthsq(offset-ray*along)<radius*radius;
+            }
+            // Cover relative motion during a crossing or a last-second reversal.
+            const double margin=250000;
+            for(int body=0;body<OceanWorld.WorldCount;body++)
+                if(body!=origin && body!=target &&
+                    Intersects(BinarySystem.Centre(body,epoch),OceanWorld.Radius+Squall.TopFor(body)+margin))
+                    return false;
+            return !Intersects(SolarSystem.Centre(epoch),SolarSystem.Radius+margin);
+        }
+
+        static bool Unobstructed(int world,float altitude,float sine,float range)
         {
             // On an escape track the home planet can lie behind the target.
             // Test only the finite segment ending at the capture point.
-            float atmosphere=RadiusKm+Squall.AtmosphereTop*.001f;
+            float atmosphere=RadiusKm+Squall.TopFor(world)*.001f;
             float radius=RadiusKm+altitude*.001f;
             if(radius<atmosphere || range<=CaptureKm) return false;
-            return sine>=0 || -radius*sine>=range-CaptureKm ||
-                radius*radius*(1-sine*sine)>atmosphere*atmosphere;
+            // The fastest companion sweeps .0034 radians during a full
+            // crossing and reversal. Leave angular clearance at the limb
+            // so a moving target cannot pull a tangent lane into the air.
+            float edge=sine-.004f;
+            return edge>=0 || -radius*sine>=range-CaptureKm ||
+                radius*radius*(1-edge*edge)>atmosphere*atmosphere;
         }
 
         public bool RequestAssist(Expedition game)
@@ -200,10 +251,10 @@ namespace Heliopause
 
         // Select a real sunlit point on the destination, never a different
         // lighting epoch. Bias towards the incoming limb to keep the turn short.
-        static bool Daylight(int world,double epoch,out double3 radial)
+        static bool Daylight(int origin,int world,double epoch,out double3 radial)
         {
             var sun=math.normalize(SolarSystem.Centre(epoch)-BinarySystem.Centre(world,epoch));
-            var home=math.normalize(BinarySystem.Separation(world,epoch));
+            var home=math.normalize(BinarySystem.Separation(world,origin,epoch));
             double alignment=math.dot(home,sun);
             var lateral=PlaneNormal(sun,home);
             var side=math.cross(lateral,sun);
@@ -213,9 +264,12 @@ namespace Heliopause
             var bearing=math.normalize(math.lerp(side,lateral,math.smoothstep(.06,.5,alignment)));
             radial=.8*sun+.6*bearing;
             if(math.abs(radial.x)>.94) radial=.8*sun+.6*lateral;
-            // Outside this cone even the observer's parallax cannot put the
-            // departing world between the landing track and the solar disc.
-            if(alignment<.98) return true;
+            // At either destination only its close companion can eclipse
+            // the star. On a long crossing this is not the departure world.
+            var neighbour=math.normalize(BinarySystem.Separation(world,epoch));
+            if(math.dot(neighbour,sun)<.98) return true;
+            lateral=PlaneNormal(sun,neighbour);
+            side=math.cross(lateral,sun);
 
             // Approach around the eclipse shadow. Check sea level at entry
             // and downrange, including the slowest supported warp transit.
@@ -236,15 +290,18 @@ namespace Heliopause
 
         public bool Begin(Orbit path,Quaternion orientation,float throttle)
         {
+            int destination=TargetFor(path.World);
             if(Active || !Clear || !Aligned || !float.IsFinite(throttle) || throttle<.2f ||
-                !Daylight(1-path.World,path.Epoch,out var radial)) return false;
+                !Daylight(path.World,destination,path.Epoch,out var radial)) return false;
             launch=orientation;
-            arrival=new Orbit(math.atan2(radial.z,radial.y),math.asin(math.clamp(radial.x,-1,1)),1-path.World);
+            arrival=new Orbit(math.atan2(radial.z,radial.y),math.asin(math.clamp(radial.x,-1,1)),destination);
             capture=Quaternion.LookRotation(path.Local(arrival.PlanetFrame(Vector3.forward)),path.Local(radial));
             clock=0;
             Returning=false;
             Position(path,0);
-            duration=travel/Mathf.Lerp(420,1120,Mathf.Clamp01(throttle));
+            // On a long crossing extend the warp field in cruise, keeping
+            // its burn inside the same battery reserve as a local crossing.
+            duration=Mathf.Min(travel,31000)/Mathf.Lerp(420,1120,Mathf.Clamp01(throttle));
             Active=true;
             return true;
         }
@@ -256,7 +313,7 @@ namespace Heliopause
 
         void Position(Orbit path,float progress)
         {
-            var companion=BinarySystem.Separation(path.World,path.Epoch);
+            var companion=BinarySystem.Separation(path.World,arrival.World,path.Epoch);
             var offset=path.RelativePosition-companion;
             double range=math.length(offset);
             var inbound=offset/range;
@@ -319,6 +376,8 @@ namespace Heliopause
             if(!Returning)
             {
                 arrival.Arrive(path.Epoch);
+                selected=path.World;
+                forecast=null;
                 OceanWorld.World=arrival.World;
                 path=arrival;
             }
