@@ -11,6 +11,13 @@ namespace Heliopause
         Vector2 cursor;
         public Vector2 Cursor => cursor;
         bool hot, centeredSelection;
+        Camera inspection;
+        Vector3 savedEye;
+        Quaternion savedLook;
+        float savedFov;
+        float firstTap=float.NegativeInfinity;
+        Vector2 tapPoint;
+        public bool MapFocused => inspection!=null;
         int displayedWorld=-1;
         Aperture glass;
         public int VisibleCorners { get; private set; }
@@ -105,6 +112,7 @@ namespace Heliopause
             DiscRadius=0;
             VisibleCorners=0;
             Cue=Vector2.zero;
+            if(MapFocused) return;
             var route=game.Route;
             // A confirmation belongs to the world the pilot clicked. Do not
             // transfer an open warp action to a newly selected destination.
@@ -236,12 +244,60 @@ namespace Heliopause
             Selected=false;
         }
 
+        public bool CloseMap()
+        {
+            firstTap=float.NegativeInfinity;
+            if(!MapFocused) return false;
+            inspection.transform.SetLocalPositionAndRotation(savedEye,savedLook);
+            inspection.fieldOfView=savedFov;
+            inspection=null;
+            Free=hot=false;
+            return true;
+        }
+
         public void Release()
         {
+            CloseMap();
             Free=Selected=centeredSelection=OverTag=OverWarp=hot=false;
             DestinationTag=WarpButton=default;
             DiscRadius=0;
             VisibleCorners=0;
+        }
+
+        // Keep the physical face and switch rail in view. The same world
+        // rays still hit their original targets at every aspect ratio.
+        void FrameMap(Transform panel)
+        {
+            const float distance=.41f;
+            float span=Mathf.Max(.365f,.54f/Mathf.Max(.1f,inspection.aspect));
+            inspection.fieldOfView=2*Mathf.Atan(span/(2*distance))*Mathf.Rad2Deg;
+            var eye=panel.position-panel.forward*distance-panel.up*.017f;
+            inspection.transform.SetPositionAndRotation(eye,panel.rotation);
+        }
+
+        bool FocusTap(Expedition game,Ray ray)
+        {
+            float prior=firstTap;
+            firstTap=float.NegativeInfinity;
+            if(MapFocused || !game.avionics.MapHit(game.eyes.transform.position,ray.direction,out var point)) return false;
+            float now=Time.unscaledTime;
+            if(now-prior>.48f || (point-tapPoint).sqrMagnitude>16*16)
+            {
+                firstTap=now;
+                tapPoint=point;
+                return false;
+            }
+            Release();
+            inspection=game.eyes;
+            savedEye=inspection.transform.localPosition;
+            savedLook=inspection.transform.localRotation;
+            savedFov=inspection.fieldOfView;
+            FrameMap(game.avionics.MapMount);
+            // Park in the gutter between the plot and its readouts.
+            cursor=inspection.WorldToScreenPoint(game.avionics.MapMount.TransformPoint(-.014f,.004f,0));
+            Free=true;
+            game.SwitchSound(true);
+            return true;
         }
 
         // Preserve single-pixel adjustments over a switch. A quick sweep
@@ -255,11 +311,18 @@ namespace Heliopause
         public string Use(Expedition game,Mouse mouse,Keyboard keyboard)
         {
             var camera=game.eyes;
+            if(MapFocused)
+            {
+                if(!game.avionics.MapMount || keyboard==null || mouse==null || keyboard.fKey.wasPressedThisFrame)
+                    CloseMap();
+                else FrameMap(game.avionics.MapMount);
+            }
             bool option=keyboard!=null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed) && mouse!=null;
             bool dismiss=mouse==null || keyboard==null || keyboard.jKey.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame;
+            if(!option || dismiss) firstTap=float.NegativeInfinity;
             if(dismiss) Selected=false;
             if(option || dismiss) centeredSelection=false;
-            bool free=option || centeredSelection;
+            bool free=option || centeredSelection || MapFocused;
             bool changed=free!=Free;
             Free=free;
             var bounds=camera.pixelRect;
@@ -284,6 +347,11 @@ namespace Heliopause
             // cockpit switch behind the pointer.
             OverTag=!OverWarp && (free && DestinationTag.Contains(cursor) || planet && (free || Available(game)));
             bool menu=OverTag || OverWarp || centeredSelection;
+            if(click && option && !menu && FocusTap(game,ray)) return null;
+            // Prevent a clipped control on an adjacent panel from engaging
+            // when the pointer runs against a window edge.
+            if(MapFocused && (Mathf.Abs(cursor.x-bounds.center.x)>.47f*bounds.width ||
+                Mathf.Abs(cursor.y-bounds.center.y)>.47f*bounds.height)) click=false;
             var target=game.avionics.PointAt(camera.transform.position,ray.direction,
                 click && !menu,mouse!=null && mouse.leftButton.isPressed && !changed && !menu);
             if(OverWarp) target=Command(game);
@@ -295,7 +363,7 @@ namespace Heliopause
                 Project(game);
             }
             centeredSelection=Selected && !option;
-            Free=option || centeredSelection;
+            Free=option || centeredSelection || MapFocused;
             hot=target!=null;
             return target;
         }

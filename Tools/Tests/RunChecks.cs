@@ -753,6 +753,101 @@ namespace Heliopause
             Check(Vector2.Distance(e.pointer.Cursor,point)<=2,$"pointer reaches {point} at {e.pointer.Cursor}");
         }
 
+        static IEnumerator CheckPulse(Expedition e)
+        {
+            var detector=e.Fauna.Detector;
+            yield return Tap(Key.Digit3);
+            Check(e.Pack.Held==Inventory.Tool.None && !e.Tools.Visible,"helm input cannot raise a handheld detector");
+            yield return Tap(Key.Tab);
+            Check(e.avionics.LifeMap && !e.Pack.Open && !e.Paused && detector.Pulsing && detector.Operating && !detector.Enabled &&
+                Mathf.Abs(detector.LoadKW-.28f)<.001f,"Tab at the helm powers one sweep without opening inventory");
+            void Advance(int steps)
+            {
+                for(int i=0;i<steps;i++) detector.Tick(e,e.Fauna,1f/60f);
+            }
+            Advance(60);
+            float sweep=detector.Pulse01;
+            yield return Tap(Key.Tab);
+            Check(detector.Pulsing && sweep is >.4f and <.7f && detector.Pulse01>=sweep,
+                "repeated Tab cannot restart a pulse in progress");
+            Advance(90);
+            Check(!detector.Pulsing && detector.Holding && !detector.Operating && !detector.Enabled &&
+                detector.LoadKW==0 && detector.Count>0,$"sweep holds {detector.Count} real fixes after powering down");
+            var nearest=detector[0];
+            Advance(420);
+            Check(detector.Holding && detector[0].Id==nearest.Id && detector[0].Age>nearest.Age+6.9f &&
+                Vector3.Distance(detector[0].Position,nearest.Position)<.01f,"pulse retains the measured fix for review");
+            Advance(72);
+            Check(!detector.Holding && detector.Count==0 && detector.Pulse01==0,"a stale pulse clears after eight seconds");
+            var eye=e.eyes.transform.position;
+            var tab=e.avionics.transform.Find("MFD 0").TransformPoint(.064f,.123f,0);
+            e.avionics.PointAt(eye,(tab-eye).normalized,true,false);
+            Check(!e.avionics.LifeMap && !detector.Enabled,"return from a pulse restores the chart without enabling continuous scans");
+            e.systems.Toggle("Instruments");
+            yield return Tap(Key.Tab);
+            Check(!detector.Pulsing && !detector.Operating && !e.Paused && !e.Pack.Open,
+                "unpowered instruments reject a helm pulse without opening inventory");
+            e.systems.Toggle("Instruments");
+            yield return null;
+        }
+
+        static IEnumerator CheckMapFocus(Expedition e,Mouse mouse)
+        {
+            var mfd=e.avionics.transform.Find("MFD 0");
+            var rail=e.avionics.transform.Find("Controls 0");
+            Vector2 Project(Transform panel,float x,float y)=>
+                e.eyes.WorldToScreenPoint(panel.TransformPoint(x,y,0));
+            IEnumerator Click()
+            {
+                InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
+                InputSystem.Update();
+                yield return null;
+                InputSystem.QueueStateEvent(mouse,new MouseState());
+                InputSystem.Update();
+                yield return null;
+            }
+            IEnumerator Open()
+            {
+                Press(Key.LeftAlt);
+                yield return null;
+                yield return AimPointer(e,mouse,Project(mfd,0,0));
+                yield return Click();
+                Check(!e.pointer.MapFocused,"a single chart click keeps the full helm in view");
+                yield return Click();
+                Press();
+                yield return new WaitForSeconds(.4f);
+                Check(e.pointer.MapFocused && e.pointer.Free && !e.Paused,
+                    "a double click focuses navigation and retains the pointer after Option release");
+            }
+            var eye=e.eyes.transform.position;
+            float Width()=>Vector2.Distance(Project(mfd,-.20f,0),Project(mfd,.20f,0));
+            float normal=Width();
+            yield return Open();
+            Check(Width()>normal*1.2f,"the actual chart occupies more of the focused camera view");
+            yield return AimPointer(e,mouse,Project(rail,.032f,0));
+            yield return Click();
+            Check(e.avionics.WeatherChart && e.pointer.MapFocused,"WX works in the focused chart");
+            yield return AimPointer(e,mouse,Project(mfd,.064f,.123f));
+            yield return Click();
+            Check(e.avionics.LifeMap && e.Fauna.Detector.Enabled,"LIFE controls work after moving the camera");
+            yield return AimPointer(e,mouse,Project(mfd,.064f,.123f));
+            yield return Click();
+            Check(!e.avionics.LifeMap && e.avionics.WeatherChart,"LIFE restores the focused weather chart");
+            yield return AimPointer(e,mouse,Project(rail,.032f,0));
+            yield return Click();
+            yield return AimPointer(e,mouse,Project(mfd,-.165f,.123f));
+            yield return Click();
+            yield return new WaitForSeconds(.4f);
+            Check(!e.pointer.MapFocused && !e.pointer.Free && !e.avionics.WeatherChart &&
+                Vector3.Distance(e.eyes.transform.position,eye)<.02f,"BACK returns to the helm and restores mouse look");
+            yield return Open();
+            yield return Tap(Key.Escape);
+            yield return new WaitForSeconds(.4f);
+            Check(!e.pointer.MapFocused && !e.pointer.Free && !e.Paused &&
+                Vector3.Distance(e.eyes.transform.position,eye)<.02f,"Escape closes a focused panel without pausing flight");
+            e.Fauna.Detector.Enabled=false;
+        }
+
         static IEnumerator ClickWarp(Expedition e,bool blocked=false)
         {
             // Put a visible world in the windscreen but outside the manual
@@ -839,22 +934,12 @@ namespace Heliopause
                     var step=animal.Travel;
                     float course=animal.Speed<=.05f ? heading :
                         (Mathf.Atan2(animal.Direction.x,animal.Direction.y)+Mathf.Atan2(step.x,step.y))*Mathf.Rad2Deg;
-                    bool slow=animal.Speed is >.05f and <2.5f;
-                    bool side=Mathf.Abs(step.x)>Mathf.Abs(step.y);
-                    bool correct=hit.Activity switch {
-                        "RUNNING"=>animal.Speed>=2.5f,
-                        "SIDESTEPPING"=>slow && side,
-                        "BACKING UP"=>slow && !side && step.y<0,
-                        "WALKING"=>slow && !side && step.y>=0,
-                        "RESTING"=>animal.Speed<=.05f && animal.Rest>=.5f,
-                        "TURNING"=>animal.Speed<=.05f && Mathf.Abs(animal.TurnRate)>=.1f,
-                        "HEAD DOWN"=>animal.Speed<=.05f && animal.Graze>.75f,
-                        "WATCHING" or "STANDING"=>animal.Speed<=.05f && animal.Rest<.5f &&
-                            (hit.Activity=="WATCHING")==(animal.Vigilance>=.5f) && Mathf.Abs(animal.TurnRate)<.1f,
-                        _=>animal.Feeding && animal.Graze>.75f && !string.IsNullOrEmpty(animal.FeedingOn) &&
-                            hit.Activity=="EATING "+animal.FeedingOn.ToUpperInvariant()
-                    };
-                    if(!correct || !(Mathf.Abs(Mathf.DeltaAngle(hit.Heading,heading))<.1f &&
+                    string observed=animal.Rest>=.5f?"RESTING":
+                        animal.Graze>.75f && !string.IsNullOrEmpty(animal.FeedingOn)?"EATING "+animal.FeedingOn.ToUpperInvariant():
+                        animal.Alarm>.5f && animal.Speed>=2.5f?"FLEEING":
+                        animal.Vigilance>=.5f?"WATCHING":animal.Graze>.5f?"FORAGING":
+                        animal.Speed>.05f?"TRAVELLING":"AT EASE";
+                    if(hit.Activity!=observed || !(Mathf.Abs(Mathf.DeltaAngle(hit.Heading,heading))<.1f &&
                         Mathf.Abs(Mathf.DeltaAngle(hit.Course,course))<.1f))
                         throw new InvalidOperationException($"Invalid {animal.Name} reading {hit.Activity}, heading {hit.Heading:F1}/{heading:F1}, " +
                             $"course {hit.Course:F1}/{course:F1}, speed {animal.Speed:F2}, food {animal.FeedingOn}");
@@ -1018,10 +1103,11 @@ namespace Heliopause
             Physics.SyncTransforms();
             for(int i=30;i<63;i++) animals.Tick(dt,false);
             uint herd=animals[0].Herd;
-            var family=new System.Collections.Generic.Dictionary<uint,(Vector3 anchor,int still,double east,double north)>();
+            var family=new System.Collections.Generic.Dictionary<uint,(Vector3 anchor,int still,double east,double north,float phase)>();
             for(int i=0;i<animals.Count;i++)
-                if(animals[i].Herd==herd) family.Add(animals[i].Id,(animals[i].Position,0,animals[i].East,animals[i].North));
+                if(animals[i].Herd==herd) family.Add(animals[i].Id,(animals[i].Position,0,animals[i].East,animals[i].North,animals[i].Phase));
             var runners=new System.Collections.Generic.HashSet<uint>();
+            var strides=new System.Collections.Generic.List<float>();
             bool calm=false;
             int longest=0,settled=0,first=-1;
             uint stalled=0;
@@ -1068,6 +1154,12 @@ namespace Heliopause
                         throw new InvalidOperationException($"Animal {a.Id} actual velocity {travel}, reported {reported}, rest {a.Rest:F2} at tick {frame}");
                     state.east=a.East;
                     state.north=a.North;
+                    if(a.Speed>=3.5f)
+                    {
+                        const float tau=2*Mathf.PI;
+                        strides.Add(Mathf.Repeat(a.Phase-state.phase,tau)/(dt*tau));
+                    }
+                    state.phase=a.Phase;
                     if(a.Running && frame>=0 && a.Speed>1)
                     {
                         runners.Add(a.Id);
@@ -1091,7 +1183,7 @@ namespace Heliopause
                     watching|=a.Sentinel && a.Watching;
                     grazing|=a.Feeding && a.Graze>.75f && plants.HasForage(in a);
                     if(!a.Regrouping || (a.Position-state.anchor).sqrMagnitude>.25f*.25f)
-                        state=(a.Position,0,a.East,a.North);
+                        state=(a.Position,0,a.East,a.North,a.Phase);
                     else if(++state.still>longest) { longest=state.still; stalled=a.Id; }
                     family[a.Id]=state;
                 }
@@ -1115,6 +1207,11 @@ namespace Heliopause
                 settled=watching && grazing && !busy?settled+1:0;
                 if(settled==30 && first<0) first=frame-29;
             }
+            strides.Sort();
+            float median=strides.Count>0?strides[strides.Count/2]:0;
+            float fastest=strides.Count>0?strides[strides.Count-1]:0;
+            Check(strides.Count>30 && median is >=1.6f and <=2.25f && fastest<=2.5f,
+                $"sprint cadence across {strides.Count} frames, median {median:F2} and peak {fastest:F2} cycles/s");
             Check(pairs>=20 && alignment/pairs>.65f,
                 $"family runs together across {pairs} paired strides with mean heading agreement {alignment/Math.Max(1,pairs):F2}");
             Check(recovered,$"grass bends {bent:F3}, retains {trailing:F3} after the herd passes and recovers within three seconds");
@@ -1785,10 +1882,16 @@ namespace Heliopause
             Check(e.Pack.ScannerEquipped && scanner.Operating && !scanner.Aiming && scanner.Name==null,
                 "passive life scan does not identify a specimen without aiming");
             Aim(true);
-            yield return null;
+            yield return new WaitForSeconds(.35f);
             var ray=new Ray(e.eyes.transform.position,e.eyes.transform.forward);
             var collider=tree.GetComponent<MeshCollider>();
             Check(collider.Raycast(ray,out var hit,5),"the identification ray hits the selected tree");
+            var mounted=e.Tools.Screen;
+            var viewport=e.eyes.WorldToViewportPoint(mounted.position);
+            Check(e.Tools.Current==Inventory.Tool.Detector && mounted.gameObject.activeInHierarchy &&
+                viewport.x is >0 and <1 && viewport.y is >0 and <1 && viewport.z>e.eyes.nearClipPlane &&
+                mounted.GetComponent<MeshFilter>().sharedMesh.vertexCount>50 && e.Tools.Reading==scanner.Name,
+                $"held {e.Tools.Current} screen at {viewport:F3} displays {e.Tools.Reading} for {scanner.Name}");
             Check(scanner.Aiming && scanner.Name==family.SpeciesName && scanner.Detail==family.Name &&
                 Mathf.Abs(scanner.Distance-hit.distance)<.35f,
                 $"aiming at {family.Name} identifies {scanner.Name}, {scanner.Detail}, at {scanner.Distance:F2} m");
@@ -1799,7 +1902,9 @@ namespace Heliopause
                 barrier.AddComponent<BoxCollider>().size=Vector3.one*.55f;
                 Physics.SyncTransforms();
                 yield return null;
-                Check(scanner.Aiming && scanner.Name==null,"an opaque obstruction blocks identification of the tree");
+                yield return null;
+                Check(scanner.Aiming && scanner.Name==null && scanner.Distance==0 && e.Tools.Reading==null,
+                    "an opaque obstruction clears the handheld detector and its physical display");
             }
             finally { barrier.SetActive(false); Object.Destroy(barrier); }
             yield return null;
@@ -2197,6 +2302,64 @@ namespace Heliopause
             }
         }
 
+        static IEnumerator CheckSlots(Expedition e,Mouse mouse)
+        {
+            var bag=e.Pack;
+            bool Initial() => bag[0]==Inventory.Tool.Cartridge && bag[1]==Inventory.Tool.Monocular &&
+                bag[2]==Inventory.Tool.Detector && bag[5]==Inventory.Tool.None && bag[6]==Inventory.Tool.None;
+            // Drive the same screen-space drag path as a real pointer. The
+            // inventory scales its virtual layout and uses an upper-left origin.
+            IEnumerator Move(int slot,bool held)
+            {
+                float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+                var point=Inventory.SlotRect(slot,Screen.width/scale,Screen.height/scale).center*scale;
+                point.y=Screen.height-point.y;
+                var state=new MouseState{position=point};
+                InputSystem.QueueStateEvent(mouse,held?state.WithButton(MouseButton.Left):state);
+                InputSystem.Update();
+                yield return null;
+            }
+            IEnumerator Drag(int source,int destination)
+            {
+                yield return Move(source,true);
+                Check(bag.Dragging==source,$"drag begins on slot {source+1}");
+                yield return Move(destination,true);
+                yield return Move(destination,false);
+                Check(bag.Dragging==-1 && bag.Open && e.Paused,"release ends the drag without resuming play");
+            }
+            yield return Tap(Key.Tab);
+            Check(bag.Open && Initial() && bag.Held==Inventory.Tool.None,
+                "cartridge, monocular and scanner occupy the first three hotbar slots");
+            yield return Move(2,true);
+            yield return Tap(Key.Escape);
+            yield return Move(5,false);
+            Check(Initial() && bag.Dragging==-1 && bag.Open && e.Paused,"Escape cancels a drag without moving the tool");
+            yield return Drag(2,1);
+            Check(bag[1]==Inventory.Tool.Detector && bag[2]==Inventory.Tool.Monocular,"occupied slots swap tools");
+            yield return Drag(1,5);
+            Check(bag[1]==Inventory.Tool.None && bag[5]==Inventory.Tool.Detector,"unused hotbar slot accepts the scanner");
+            yield return Tap(Key.Tab);
+            yield return Tap(Key.Digit2);
+            Check(!bag.Open && !e.Paused && bag.Held==Inventory.Tool.None,"empty hotbar key does nothing");
+            yield return Tap(Key.Digit6);
+            yield return new WaitForSeconds(.25f);
+            Check(bag.ScannerEquipped && !bag.Open && !e.Paused && e.Tools.Visible &&
+                e.Tools.Current==Inventory.Tool.Detector && e.Tools.Screen,"6 raises the scanner assigned to the final hotbar slot");
+            yield return Tap(Key.Tab);
+            Check(!e.Tools.Visible && !bag.Scanner.Operating,"the open pack suspends the held scanner");
+            yield return Drag(5,6);
+            Check(!bag.ScannerEquipped && bag[5]==Inventory.Tool.None && bag[6]==Inventory.Tool.Detector,
+                "moving the held scanner into storage stows it");
+            yield return Drag(6,1);
+            yield return Drag(1,2);
+            Check(Initial(),"returning tools from storage restores the original hotbar");
+            yield return Tap(Key.Tab);
+            yield return Tap(Key.Numpad2);
+            Check(bag.Equipped && !bag.Open && !e.Paused,"keypad hotkeys follow the same slot assignments");
+            yield return Tap(Key.Digit2);
+            Check(bag.Held==Inventory.Tool.None && !e.Tools.Visible,"using the held hotkey again stows the instrument");
+        }
+
         static IEnumerator CheckInventory(Expedition e,Mouse mouse)
         {
             var bag=e.Pack;
@@ -2210,16 +2373,18 @@ namespace Heliopause
             Check(!bag.Open && !e.Paused,"Escape closes inventory directly to play");
             yield return Tap(Key.Tab);
             yield return Tap(Key.Digit2);
-            Check(!bag.Open && !e.Paused && bag.Equipped && !bag.Scoped,"equipping the monocular leaves hands free until aiming");
+            yield return new WaitForSeconds(.25f);
+            Check(!bag.Open && !e.Paused && bag.Equipped && !bag.Scoped && e.Tools.Current==Inventory.Tool.Monocular,
+                "equipping the monocular raises it in the right hand");
             InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Right));
             InputSystem.Update();
             yield return new WaitForSeconds(.55f);
             float zoom=Mathf.Tan(normal*Mathf.Deg2Rad*.5f)/Mathf.Tan(e.eyes.fieldOfView*Mathf.Deg2Rad*.5f);
-            Check(bag.Scoped && Mathf.Abs(zoom-6)<.1f,$"held secondary mouse gives {zoom:F2}x magnification");
+            Check(bag.Scoped && !e.Tools.Visible && Mathf.Abs(zoom-6)<.1f,$"held secondary mouse gives {zoom:F2}x magnification");
             InputSystem.QueueStateEvent(mouse,new MouseState());
             InputSystem.Update();
             yield return new WaitForSeconds(.55f);
-            Check(!bag.Scoped && Mathf.Abs(e.eyes.fieldOfView-normal)<.1f,"releasing the monocular restores normal vision");
+            Check(!bag.Scoped && e.Tools.Current==Inventory.Tool.Monocular && Mathf.Abs(e.eyes.fieldOfView-normal)<.1f,"releasing the monocular restores normal vision");
             yield return Tap(Key.Tab);
             yield return Tap(Key.Digit2);
             Check(!bag.Equipped && !e.Paused && !bag.Open,"return monocular to inventory");
@@ -2421,6 +2586,7 @@ namespace Heliopause
             // through the same mouse and E events used during a normal walk.
             var gaze=InputSystem.AddDevice<Mouse>();
             yield return CheckCameraResponse(e,gaze);
+            yield return CheckSlots(e,gaze);
             yield return CheckInventory(e,gaze);
             var motor=e.GetComponent<CharacterController>();
             IEnumerator LookFrom(Vector3 feet,Vector3 point)
@@ -2995,6 +3161,8 @@ namespace Heliopause
             Press();
             yield return null;
             Check(!e.pointer.Free,"Option release restores look");
+            yield return CheckPulse(e);
+            yield return CheckMapFocus(e,mouse);
             InputSystem.RemoveDevice(mouse);
             var rail=e.avionics.transform.Find("Controls 0");
             var weatherButton=(rail.TransformPoint(.032f,0,0)-e.eyes.transform.position).normalized;
@@ -3269,10 +3437,17 @@ namespace Heliopause
             Press();
             yield return new WaitForSeconds(.4f);
 
-            yield return Tap(Key.L);
-            Check(!e.GearDown,"L stows gear after launch");
+            Check(e.GearDown && !e.GearTooFast,"the legs stay deployed through low-speed manoeuvres");
             e.SetThrottle(1);
             Press(Key.Space);
+            yield return Cruise("automatic gear retraction",()=>!e.GearDown,35);
+            Check(e.Local.Clearance>5 && e.PilotSpeed>=Expedition.GearStowSpeed && e.damage.LegsIntact==4,
+                $"all four supports retract automatically at {e.PilotSpeed:F1} m/s, clearance {e.Local.Clearance:F1} m");
+            Press(Key.Space,Key.L);
+            yield return null;
+            Press(Key.Space);
+            Check(e.GearTooFast && !e.GearDown,
+                $"L cannot extend the landing gear above {Expedition.GearDeploySpeed} m/s");
             yield return Cruise("high-altitude chart",()=>e.Altitude>30000,90);
             yield return new WaitForSeconds(.25f);
             Check(e.avionics.ChartRange>10000 && float.IsFinite(e.avionics.ChartRange),
@@ -3542,6 +3717,7 @@ namespace Heliopause
                     $"H and R stopped descent with {e.Local.Clearance:F1} m remaining, shield cooling");
             }
             yield return Dive();
+            Check(!e.GearDown && !e.GearTooFast && !e.GearBlocked,"slowing over the landing site unlocks manual deployment");
             yield return Tap(Key.L);
             yield return new WaitForSeconds(1.6f);
             Press(Key.C);
@@ -4036,6 +4212,244 @@ namespace Heliopause
             yield return Tap(Key.I);
         }
 
+        static void CheckFaunaStrike(Expedition e)
+        {
+            // Use a fresh population per pass. Earlier collision checks must
+            // not remove the specimen being tracked across the swept path.
+            var plants=e.weather.GetComponent<FloraField>();
+            var site=LandingSite.Find(1);
+            try
+            {
+                e.StopTurn(Quaternion.identity);
+                AtLandingSite(e,0);
+                for(int i=0;i<36;i++)
+                {
+                    e.weather.Simulate(e,1f/60);
+                    plants.Refresh(false);
+                }
+                Physics.SyncTransforms();
+                foreach(bool high in new[]{true,false})
+                {
+                    using var field=new FaunaField(e);
+                    float deck=site.Deck+(high?12:0);
+                    e.Local.ManualEntry(site.Latitude,site.Longitude,deck,Vector3.zero);
+                    e.weather.Simulate(e,1f/60);
+                    plants.Refresh(false);
+                    Physics.SyncTransforms();
+                    for(int i=0;i<30;i++) field.Tick(1f/60,false);
+                    var sensor=field.Detector;
+                    sensor.Enabled=true;
+                    void Scan()
+                    {
+                        for(int i=0;i<80;i++) sensor.Tick(e,field,1f/30);
+                    }
+                    Scan();
+                    var animal=field[0];
+                    bool Tracked()
+                    {
+                        for(int i=0;i<sensor.Count;i++) if(sensor[i].Id==animal.Id) return true;
+                        return false;
+                    }
+                    bool Alive()
+                    {
+                        for(int i=0;i<field.Count;i++) if(field[i].Id==animal.Id) return !field[i].Dead;
+                        return false;
+                    }
+                    Check(Tracked() && animal.Position.z>9 && !animal.Dead,
+                        $"radar sees {animal.Name} {animal.Id} at {animal.Position} among {sensor.Count} fixes before a pass at {deck-site.Deck:F0} m");
+                    var travel=new Vector3(animal.Position.x,0,animal.Position.z+10);
+                    e.Local.ManualEntry(animal.East/OceanWorld.Radius,(animal.North+10)/OceanWorld.Radius,deck,travel/.1f);
+                    field.Tick(.1f,false);
+                    if(high)
+                    {
+                        Check(field.DeathCount==0 && field.CarcassCount==0 && Alive(),"high overflight spares the herd");
+                        continue;
+                    }
+                    int index=0;
+                    while(index<field.CarcassCount && field.Carcass(index).Id!=animal.Id) index++;
+                    Check(index<field.CarcassCount && field.DeathCount>0 && !Alive() && !Tracked(),
+                        "swept hull impact removes only a struck animal from the live herd and detector");
+                    var body=field.Carcass(index);
+                    Check(body.Dead && body.Impact.sqrMagnitude>0 && body.DeathTime>=0,
+                        $"physical strike leaves the same {animal.Name} with a {body.Impact.magnitude:F2} m/s impulse");
+                    e.Local.ManualEntry(animal.East/OceanWorld.Radius,(animal.North+10)/OceanWorld.Radius,deck,Vector3.zero);
+                    for(int i=0;i<36;i++) field.Tick(.1f,false);
+                    Scan();
+                    Check(!Alive() && !Tracked() && field.Carcass(index).DeathTime>=3,
+                        "subsequent sweeps exclude the settled body");
+                    AtLandingSite(e,500);
+                    field.Tick(.1f,false);
+                    AtLandingSite(e,0);
+                    for(int i=0;i<30;i++) field.Tick(1f/60,false);
+                    Check(!Alive() && field.Count>0,"streaming the herd back in does not resurrect the animal");
+                }
+            }
+            finally
+            {
+                LandingSite.Find(SessionSeed);
+                AtLandingSite(e,0);
+            }
+        }
+
+        static IEnumerator CheckValleyJump(Expedition e)
+        {
+            // Seed 45 has a wooded valley over six metres below deck. A
+            // ship-relative depth check used to recall a dry walker here.
+            var site=LandingSite.Find(45);
+            var plants=e.weather.GetComponent<FloraField>();
+            var motor=e.GetComponent<CharacterController>();
+            try
+            {
+                Station(e,Expedition.Station.Helm);
+                e.StopTurn(site.Pose);
+                e.Local.ManualEntry(site.Latitude,site.Longitude,site.Deck+.1f,Vector3.down);
+                for(int i=0;i<60;i++)
+                {
+                    e.weather.Simulate(e,1f/60);
+                    if(e.Local.Active) e.Local.Tick(e,Vector3.zero,1f/60,e.Rotation);
+                    plants.Refresh(false);
+                }
+                plants.Refresh(true);
+                Physics.SyncTransforms();
+                Check(!e.Local.Active && !e.Afloat && !e.EngineOn,"ship remains parked above the valley");
+                Station(e,Expedition.Station.Walking);
+                yield return new WaitForSeconds(.6f);
+                var trees=Object.FindObjectsByType<FloraTrunk>();
+                var up=Quaternion.Inverse(e.Rotation)*Vector3.up;
+                var valley=Quaternion.Inverse(e.Rotation)*new Vector3(30,-9,-45);
+                Array.Sort(trees,(a,b)=>(a.transform.position-valley).sqrMagnitude.CompareTo((b.transform.position-valley).sqrMagnitude));
+                RaycastHit ground=default;
+                foreach(var tree in trees)
+                {
+                    if(!tree.GetComponent<MeshCollider>().enabled || tree.transform.position.y> -5) continue;
+                    var point=tree.transform.position+tree.transform.right*1.4f;
+                    if(!Physics.Raycast(point+up*3,-up,out var hit,6,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                        hit.collider.name!="Ocean island" || hit.point.y>=-6.65f || Vector3.Dot(hit.normal,up)<.94f ||
+                        Physics.CheckCapsule(hit.point+up*.45f,hit.point+up*2.2f,.35f)) continue;
+                    var local=e.Rotation*hit.point;
+                    if(local.y+e.Local.Position.y<1) continue;
+                    ground=hit;
+                    break;
+                }
+                Check(ground.collider,$"physical high ground beside a valley tree among {trees.Length} trunks at {ground.point}");
+                motor.enabled=false;
+                e.transform.position=ground.point+up*.035f;
+                motor.enabled=!e.Feet.GravityWalk;
+                e.Feet.Reset();
+                yield return new WaitForSeconds(.45f);
+                int jumps=e.Feet.Jumps;
+                Check(e.Outside && e.Feet.Grounded && e.transform.position.y< -6 && e.Recovery==0,
+                    $"walker remains on dry land at deck-relative height {e.transform.position.y:F2} m");
+                yield return Tap(Key.Space);
+                float top=0,stop=Time.time+2.5f;
+                while(!e.Feet.Grounded && Time.time<stop)
+                {
+                    var gap=Vector3.Dot(up,e.transform.position-ground.point);
+                    if(!e.Outside || gap<-.06f || e.Recovery>0)
+                        throw new InvalidOperationException($"Lost support near tree, position {e.transform.position}, ground gap {gap:F3}");
+                    top=Mathf.Max(top,gap);
+                    yield return null;
+                }
+                Check(e.Outside && e.Feet.Grounded && e.Feet.Jumps==jumps+1 && top>.4f && e.Recovery==0 &&
+                    Vector3.Distance(e.transform.position,ground.point)<.15f,
+                    $"jump beside the tree rises {top:F2} m and lands on the same terrain without recall");
+            }
+            finally
+            {
+                Station(e,Expedition.Station.Helm);
+                LandingSite.Find(SessionSeed);
+                e.StopTurn(LandingSite.Current.Pose);
+                AtLandingSite(e,0);
+                e.weather.Simulate(e,1f/60);
+            }
+        }
+
+        static void CheckStormExposure(Expedition e)
+        {
+            var air=e.weather.Airflow;
+            var field=e.weather.GetComponent<FloraField>();
+            var exposure=e.Exposure;
+            int world=OceanWorld.World;
+            float clock=air.Seconds;
+            static Vector3 Point(double x,double z) =>
+                OceanWorld.Point(x/OceanWorld.Radius,z/OceanWorld.Radius);
+            try
+            {
+                OceanWorld.World=OchreStorms.World;
+                var storm=OchreStorms.Hurricane(0,0);
+                var eye=OchreStorms.At(storm.East,storm.North,0);
+                var wall=OchreStorms.At(storm.East+storm.EyeRadius,storm.North,0);
+                Check(eye.Eye>.95f && eye.Wind.magnitude<1 && wall.Wind.magnitude>45 &&
+                    wall.Acid>.5f && wall.Hurricane>.6f && eye.PressureDrop>wall.PressureDrop,
+                    $"Ochre storm eye stays calm, eyewall wind {wall.Wind.magnitude:F1} m/s, acid {wall.Acid:P0}");
+                var funnel=OchreStorms.Tornado(0,0);
+                double x=funnel.East+funnel.Radius,z=funnel.North;
+                var core=OchreStorms.At(funnel.East,z,0);
+                var edge=OchreStorms.At(x,z,0);
+                Check(core.Wind.y>20 && edge.Wind.magnitude>95 && edge.Tornado>.65f &&
+                    Math.Abs(OchreStorms.Tornado(0,30).North-z)>1,
+                    $"moving tornado lifts at {core.Wind.y:F1} m/s and rotates at {edge.Wind.magnitude:F1} m/s");
+                var deck=OceanWorld.Height(x,z)+1.096f;
+                e.StopTurn(Quaternion.identity);
+                Station(e,Expedition.Station.Helm);
+                e.Local.ManualEntry(x/OceanWorld.Radius,z/OceanWorld.Radius,deck,Vector3.zero);
+                air.Seek(0,deck,Point(x,z));
+                for(int i=0;i<35;i++)
+                {
+                    e.weather.Simulate(e,1f/60);
+                    field.Refresh(false);
+                }
+                field.Refresh(true);
+                Physics.SyncTransforms();
+                float before=e.damage.Integrity;
+                int felled=field.Felled;
+                for(int i=0;i<20;i++)
+                {
+                    e.weather.Simulate(e,.1f);
+                    exposure.Tick(e,.1f);
+                }
+                Check(exposure.HullAcid>.1f && exposure.Sheltered && exposure.SuitDose==0 &&
+                    exposure.SuitDrain==0 && e.damage.Integrity<before && e.damage.CanSeal,
+                    $"storm abrades {before-e.damage.Integrity:F2}% hull while the pilot stays sheltered");
+                Check(field.Felled>felled,$"local vortex topples {field.Felled-felled} trees in its path");
+                Station(e,Expedition.Station.Walking);
+                e.GetComponent<CharacterController>().enabled=false;
+                var wind=Vector3.ProjectOnPlane(air.Wind,Vector3.up);
+                var site=-wind.normalized*9;
+                var ground=Array.Find(Physics.RaycastAll(site+Vector3.up*12,Vector3.down,24),
+                    hit=>hit.collider.name=="Ocean island");
+                Check(ground.collider,"exposed walker has physical terrain upwind of the hull");
+                e.transform.position=ground.point+Vector3.up*.035f;
+                e.weather.Simulate(e,1f/60);
+                for(int i=0;i<50;i++) exposure.Tick(e,.1f);
+                float reserve=e.SuitSeconds;
+                e.LifeSupport(.5f);
+                float used=reserve-e.SuitSeconds;
+                Check(e.Outside && !exposure.Sheltered && exposure.Acid>0 && exposure.SuitDose>0 &&
+                    exposure.Drift.sqrMagnitude>0 && exposure.SuitDrain>0 && used>.5f &&
+                    Mathf.Abs(used-.5f*(1+exposure.SuitDrain))<.01f,
+                    $"unprotected suit takes {exposure.Acid:P0} acid and spends {used:F2} s of oxygen in half a second");
+                float dose=exposure.SuitDose;
+                Station(e,Expedition.Station.Helm);
+                e.weather.Simulate(e,1f/60);
+                exposure.Tick(e,.1f);
+                Check(exposure.Sheltered && exposure.SuitDrain==0 && exposure.SuitDose<dose && exposure.Drift==Vector3.zero,
+                    "returning to the cabin stops extra oxygen consumption and clears the filter");
+            }
+            finally
+            {
+                OceanWorld.World=world;
+                Station(e,Expedition.Station.Helm);
+                e.damage.Service();
+                AtLandingSite(e,0);
+                air.Seek(clock,e.Altitude,Point(LandingSite.Current.East,LandingSite.Current.North));
+                e.weather.Simulate(e,1f/60);
+                exposure.Tick(e,.1f);
+            }
+            Check(exposure.HullAcid==0 && exposure.SuitDose==0 && exposure.Hurricane==0 && exposure.Tornado==0,
+                "no Ochre hazards carry over to Vesper");
+        }
+
         static void CheckImpactScars(Expedition e)
         {
             // Repeat the same two descents on independent generated clearings.
@@ -4439,6 +4853,9 @@ namespace Heliopause
             yield return CheckStructuralFailure(e);
             yield return CheckDryWash(e);
             CheckOrbitalRocks(e);
+            CheckFaunaStrike(e);
+            yield return CheckValleyJump(e);
+            CheckStormExposure(e);
             e.damage.SolarExposure(SolarSystem.At(star,0),1);
             Check(e.Lost && e.damage.Debris && e.damage.Debris.Count>10,"entering the photosphere destroys the vessel");
             yield return new WaitForFixedUpdate();

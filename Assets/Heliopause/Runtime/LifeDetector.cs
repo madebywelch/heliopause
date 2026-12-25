@@ -26,6 +26,19 @@ namespace Heliopause
         readonly Dictionary<string,string> foodLabels=new();
         Track[] tracks=new Track[FaunaField.Capacity], prior=new Track[FaunaField.Capacity];
         bool enabled;
+        float pulse,hold;
+        public bool Pulsing => pulse>0;
+        public bool Holding => hold>0;
+        public float Pulse01 => Holding?1:Pulsing?1-pulse/SweepSeconds:0;
+
+        public void Pulse()
+        {
+            if(Pulsing) return;
+            if(!Enabled) Reset();
+            world=OceanWorld.World;
+            seed=OceanWorld.Seed(world);
+            pulse=SweepSeconds;
+        }
         float azimuth;
         int world;
         uint seed;
@@ -33,7 +46,7 @@ namespace Heliopause
         public bool Enabled
         {
             get => enabled;
-            set { enabled=value; if(!value) Reset(); }
+            set { enabled=value; if(!value) Reset(); else if(Holding) Reset(); }
         }
         public bool Operating { get; private set; }
         public float LoadKW => Operating?.28f:0;
@@ -41,9 +54,22 @@ namespace Heliopause
         public int Count { get; private set; }
         public Track this[int i] => (uint)i<(uint)Count ? tracks[i] : throw new System.ArgumentOutOfRangeException(nameof(i));
 
+        public void Forget(uint id)
+        {
+            for(int i=0;i<Count;i++)
+            {
+                if(tracks[i].Id!=id) continue;
+                Count--;
+                System.Array.Copy(tracks,i+1,tracks,i,Count-i);
+                tracks[Count]=default;
+                return;
+            }
+        }
+
         public void Reset()
         {
             Operating=false;
+            pulse=hold=0;
             Count=0;
             Bearing=azimuth=0;
         }
@@ -80,14 +106,6 @@ namespace Heliopause
         // head alone doesn't establish contact with a particular plant.
         internal string Observe(in FaunaContact animal)
         {
-            if(animal.Speed>=2.5f) return "RUNNING";
-            if(animal.Speed>.05f)
-            {
-                // Travel is the accepted step in the animal's body frame.
-                var step=animal.Travel;
-                if(Mathf.Abs(step.x)>Mathf.Abs(step.y)) return "SIDESTEPPING";
-                return step.y<0?"BACKING UP":"WALKING";
-            }
             if(animal.Rest>=.5f) return "RESTING";
             string plant=animal.FeedingOn;
             if(animal.Graze>.75f && !string.IsNullOrEmpty(plant))
@@ -96,20 +114,29 @@ namespace Heliopause
                     foodLabels[plant]=label="EATING "+plant.ToUpperInvariant();
                 return label;
             }
-            if(Mathf.Abs(animal.TurnRate)>=.1f) return "TURNING";
-            if(animal.Graze>.75f) return "HEAD DOWN";
-            return animal.Vigilance>=.5f?"WATCHING":"STANDING";
+            if(animal.Alarm>.5f && animal.Speed>=2.5f) return "FLEEING";
+            if(animal.Vigilance>=.5f) return "WATCHING";
+            if(animal.Graze>.5f) return "FORAGING";
+            return animal.Speed>.05f?"TRAVELLING":"AT EASE";
         }
 
         public void Tick(Expedition game,FaunaField fauna,float dt)
         {
-            if(!Enabled || game.AtTitle || game.Lost || !game.Power.Live || game.InOrbit || game.Route.Active ||
+            if((!Enabled && !Pulsing && !Holding) || game.AtTitle || game.Lost || !game.Power.Live || game.InOrbit || game.Route.Active ||
                 game.Local.Clearance>Range || !game.systems.IsOn("Instruments"))
             {
                 Reset();
                 return;
             }
+            if(game.Paused || !(dt>0) || !float.IsFinite(dt)) return;
+            if(Holding && (hold-=dt)<=0) { Reset(); return; }
+            if(!Enabled && Pulsing) dt=Mathf.Min(dt,pulse);
             Sweep(game,fauna,dt,TerrainChart.Heading(game),Vector3.zero,false);
+            if(Pulsing && (pulse-=dt)<=0 && !Enabled)
+            {
+                hold=8;
+                Operating=false;
+            }
         }
 
         internal void Sweep(Expedition game,FaunaField fauna,float dt,float heading,Vector3 eye,bool handheld)
@@ -119,12 +146,15 @@ namespace Heliopause
                 Reset();
                 world=OceanWorld.World;
                 seed=OceanWorld.Seed(world);
+                if(!handheld && !Enabled) return;
             }
             if(game.Paused || !(dt>0) || !float.IsFinite(dt)) return;
             if(handheld && !Operating) azimuth=heading-6;
-            Operating=true;
+            Operating=!Holding;
             float range=handheld?IdentificationRange:Range;
-            float arc=360*(dt/SweepSeconds);
+            // Reproject the last measured positions during a single-shot
+            // hold, without sampling motion or behaviour again.
+            float arc=Holding?0:360*(dt/SweepSeconds);
             azimuth=Mathf.Repeat(azimuth+arc,360);
             Bearing=Mathf.Repeat(azimuth-heading,360);
 
@@ -179,7 +209,9 @@ namespace Heliopause
                 {
                     // A moving target can take a little longer than one
                     // rotation to cross the beam. Never extrapolate its path.
-                    if(!known || (track.Age+=dt)>SweepSeconds*1.25f) continue;
+                    if(!known) continue;
+                    track.Age+=dt;
+                    if(!Holding && track.Age>SweepSeconds*1.25f) continue;
                     offset=new Vector3((float)(track.east-east),track.height-height,(float)(track.north-north));
                     if(offset.sqrMagnitude>range*range) continue;
                 }

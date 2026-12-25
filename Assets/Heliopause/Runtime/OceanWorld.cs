@@ -371,6 +371,18 @@ namespace Heliopause
             return FloorProbe != null && FloorProbe(east, north, out ground);
         }
 
+        // Prefer the published triangles during a sweep. At a streaming
+        // boundary the analytical triangle split and crater cuts agree.
+        public static bool TryGround(double east, double north, out float elevation)
+        {
+            if (!TryFloor(east, north, out elevation))
+            {
+                if (!TryLand(east, north, out float deck, out _)) return false;
+                elevation = deck + LandingGear.Feet[0].y;
+            }
+            return elevation >= -OpenOcean.Draft;
+        }
+
         public static bool TryLand(double east, double north, out float deck, out Vector3 normal)
         {
             deck = 0;

@@ -1,9 +1,9 @@
 #ifndef HELIOPAUSE_MARINE_SKY
 #define HELIOPAUSE_MARINE_SKY
-float _WorldVariant, _SheetFlash;
+float _WorldVariant, _SheetFlash, _OchreAcid;
 float4 _Weather[4], _Aerosols; // advected coordinates in metres, column humidity
 float4 _MarineFog;           // matching streamed terrain extinction and color
-float4 _AirMass;             // xy reserved, simulation seconds, local air density
+float4 _AirMass;             // xy wind in east/north metres per second, time, local air density
 float4 _SphereOrigin, _SphereEast, _SphereNorth, _CloudLayer, _WindDrift;
 TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
 // Direction to the emitter in the shared planet frame. The eye sees a
@@ -101,6 +101,11 @@ float3 MarineSky(float3 ray, float roughness)
     float3 rain = lerp(float3(.015,.029,.056),float3(.076,.045,.027),dust);
     float cover = smoothstep(.26,.94,.64*storm+.56*veil);
     float3 overcast = rain*(.55+veil) + horizonLight*(.13+.31*horizon)*(1.21-veil);
+    // Sulphate aerosols absorb blue sky most strongly on a grazing
+    // sightline. The same spectrum appears in the ocean and wet basalt.
+    float acid = _WorldVariant==1 ? saturate(_OchreAcid) : 0;
+    float3 mineral = lerp(float3(.048,.052,.042),float3(.215,.166,.094),horizon);
+    overcast = lerp(overcast,mineral*(1.18-.55*veil),acid*.72);
     sky = lerp(sky,overcast,cover);
     float cosine = saturate(dot(direction,_SunObserver.xyz));
     float elevationSun = _LocalSun.x;

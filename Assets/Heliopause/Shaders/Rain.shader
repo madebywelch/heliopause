@@ -14,7 +14,7 @@ Shader "Heliopause/Rain"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "../Shore/ShipVolume.hlsl"
             #include "../Shore/WaterContact.hlsl"
-            float _Runoff;
+            float _Runoff, _OchreAcid;
             float3 _BayMin, _BayMax;
             struct Varyings { float4 position : SV_POSITION; float2 uv : TEXCOORD0; float3 world : TEXCOORD1; half alpha : COLOR; float2 clearance : TEXCOORD2; };
             Varyings Vert(float3 p:POSITION,float2 uv:TEXCOORD0,half4 tint:COLOR)
@@ -31,6 +31,7 @@ Shader "Heliopause/Rain"
             {
                 float3 p = i.world;
                 clip(i.clearance);
+                half3 tint=lerp(half3(1,1,1),half3(1.28,1.10,.57),saturate(_OchreAcid));
                 if (_Runoff > 1.5)
                 {
                     // Each impression starts at the measured impact point.
@@ -41,7 +42,7 @@ Shader "Heliopause/Rain"
                     float rim = (1-smoothstep(.015,.14,abs(radius-age*27)))*(1-smoothstep(.01,.04,age));
                     float wet = 1-smoothstep(.49,.91,radius);
                     float glint = (1-smoothstep(.01,.12,abs(radius-.64)))*pow(saturate(q.x-.41*q.y),2);
-                    return half4(half3(.01,.014,.018)+half3(.51,.66,.82)*(.68*rim+.19*glint),
+                    return half4(half3(.01,.014,.018)+tint*half3(.51,.66,.82)*(.68*rim+.19*glint),
                         (.42*wet+.21*rim)*i.alpha);
                 }
                 float2 f = 1-abs(i.uv*2-1);
@@ -57,7 +58,7 @@ Shader "Heliopause/Rain"
                     float glint = pow(saturate(1-i.uv.x),5);
                     float intensity = .11+rim*.65+glint*.45;
                     float alpha = smoothstep(.01,.31,f.y)*smoothstep(0,.18,f.x)*(1-i.uv.x)*i.alpha*(1-smoothstep(5,21,range));
-                    return half4(half3(.62,.81,1)*intensity,alpha*.65);
+                    return half4(tint*half3(.62,.81,1)*intensity,alpha*.65);
                 }
                 clip(HullDistance(p)-.02);
                 // Subpixel streaks alias to rows of dots. Reduce their contrast
@@ -68,7 +69,7 @@ Shader "Heliopause/Rain"
                 float head = .42+.58*smoothstep(.05,.81,i.uv.x);
                 float streak = smoothstep(.0,.24,f.x)*f.y*f.y*head;
                 float fade = 1-smoothstep(6,19,range);
-                return half4(.59,.70,.82,.27*streak*coverage*fade*i.alpha);
+                return half4(tint*half3(.59,.70,.82),.27*streak*coverage*fade*i.alpha);
             }
             ENDHLSL
         }

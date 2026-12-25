@@ -594,6 +594,22 @@ namespace Heliopause
             return angle;
         }
 
+        internal void Gust(float seconds,float dt)
+        {
+            if(!Foraging || world!=OchreStorms.World || !forest || !forest.gameObject.activeSelf) return;
+            var layer=layers[0];
+            foreach(var patch in layer.patches)
+            for(int i=0;i<patch.count;i++)
+            {
+                ref var plant=ref patch.plants[i];
+                var tree=plant.solid;
+                if(!tree || !tree.shape.enabled || fallen.ContainsKey((world,seed,tree.x,tree.z))) continue;
+                double x=patch.x*(double)layer.side+plant.root.x,z=patch.z*(double)layer.side+plant.root.z;
+                var storm=OchreStorms.At(x,z,seconds);
+                tree.Gust(storm.Wind,storm.Tornado,seconds,dt);
+            }
+        }
+
         internal void Fell(FloraTrunk tree,Vector3 direction,float closing,float lever)
         {
             var key=(world,seed,tree.x,tree.z);

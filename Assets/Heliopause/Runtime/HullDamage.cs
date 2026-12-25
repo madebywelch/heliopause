@@ -100,6 +100,22 @@ namespace Heliopause
             else vent.Stop();
         }
 
+        // Keep fractional coating loss across short ticks. Surface erosion
+        // cannot create a puncture or toggle an existing pressure seal.
+        double corrosion;
+        public void Corrode(float loss)
+        {
+            if(!(loss>0) || !float.IsFinite(loss) || Integrity<=0 || Debris) return;
+            corrosion+=loss;
+            float before=Integrity;
+            Integrity=Mathf.Max(0,(float)(Integrity-corrosion));
+            corrosion-=before-Integrity;
+            if(Integrity>0) return;
+            LossTime=Time.time;
+            LossPoint=new Vector3(0,2.7f,0);
+            if(CanSeal) Fault="Hull erosion exhausted the frame";
+        }
+
         public void SolarExposure(SolarLight sun,float dt)
         {
             if(Debris || Integrity<=0 && !sun.Fatal || !(dt>0) || !float.IsFinite(dt)) return;
@@ -330,6 +346,7 @@ namespace Heliopause
             if(Debris) return;
             skin.RestoreHull();
             Integrity=100;
+            corrosion=0;
             LossPoint=Vector3.zero;
             LossTime=0;
             Fault="";

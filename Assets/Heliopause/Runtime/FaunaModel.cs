@@ -12,6 +12,7 @@ namespace Heliopause
         static readonly int Variation=Shader.PropertyToID("_FaunaVariation");
         static readonly int Attention=Shader.PropertyToID("_FaunaAttention");
         static readonly int Posture=Shader.PropertyToID("_FaunaPosture");
+        static readonly int Impact=Shader.PropertyToID("_FaunaImpact");
         readonly Batch[] batches=new Batch[OceanWorld.WorldCount*2];
         readonly Material skin=Resources.Load<Material>("FaunaSkin");
 
@@ -22,7 +23,7 @@ namespace Heliopause
             public readonly RenderParams render;
             public readonly Matrix4x4[] poses=new Matrix4x4[32];
             public readonly Vector4[] gait=new Vector4[32], individual=new Vector4[32], focus=new Vector4[32];
-            public readonly Vector4[] posture=new Vector4[32];
+            public readonly Vector4[] posture=new Vector4[32], impact=new Vector4[32];
             public readonly Vector4[][] feet;
             readonly int[] goals;
             public int count;
@@ -57,6 +58,7 @@ namespace Heliopause
                 render.matProps.SetVectorArray(Variation,individual);
                 render.matProps.SetVectorArray(Attention,focus);
                 render.matProps.SetVectorArray(Posture,posture);
+                render.matProps.SetVectorArray(Impact,impact);
                 for(int i=0;i<feet.Length;i++) render.matProps.SetVectorArray(goals[i],feet[i]);
                 Graphics.RenderMeshInstanced(render,mesh,0,poses,count);
                 count=0;
@@ -79,18 +81,32 @@ namespace Heliopause
             if(batch.count==batch.poses.Length) batch.Flush();
             int i=batch.count++;
             var rotation=Quaternion.LookRotation(Vector3.ProjectOnPlane(animal.Forward,animal.Normal),animal.Normal);
-            batch.poses[i]=Matrix4x4.TRS(animal.Position,rotation,Vector3.one*animal.Scale);
-            batch.gait[i]=new Vector4(animal.Phase,animal.Speed,animal.Graze,animal.Alarm);
+            var scale=Vector3.one*animal.Scale;
+            if(animal.Dead && animal.Clearance>0)
+            {
+                // Maximum flank heights include both meshes and the tips of
+                // the folded ears. Keep the terrain contact fixed under load.
+                float height=OceanWorld.Biome(animal.Species)==0?.738f:.526f;
+                scale.y=Mathf.Min(scale.y,animal.Clearance/height);
+            }
+            batch.poses[i]=Matrix4x4.TRS(animal.Position,rotation,scale);
+            Vector4 fall=animal.Dead?Collapse(animal):default;
+            batch.impact[i]=fall;
+            batch.gait[i]=new Vector4(animal.Phase,Run(animal),animal.Graze,animal.Alarm);
             float pace=Pace(animal.Speed,animal.TurnRate,animal.Scale,animal.Travel);
             batch.posture[i]=new Vector4(animal.Rest,animal.TurnRate,animal.Travel.x,pace);
             for(int j=0;j<batch.feet.Length;j++)
             {
                 var target=Target(animal,j,pace,true);
                 target.y+=j<4?animal.Soles[j]:animal.RearSoles[j-4];
+                if(animal.Dead) target=Vector4.Lerp(target,SlackFoot(animal.Species,j,fall.x),fall.y);
                 batch.feet[j][i]=target;
             }
             uint seed=animal.Id*2654435761u;
             batch.focus[i]=new Vector4(animal.Vigilance,animal.Attention,Herd.Vigilance(animal.Id),animal.Species);
+            // Freeze procedural motion at the instant of impact. No ambient
+            // idle animation resumes after the field caps the lifetime timer.
+            if(animal.Dead) seconds=fall.w>=1?0:seconds-animal.DeathTime;
             batch.individual[i]=new Vector4((seed>>16)/65535f,(seed&65535)/65535f,OceanWorld.Biome(animal.Species),seconds);
         }
 
@@ -113,21 +129,73 @@ namespace Heliopause
             return new Vector3(sign*(row==1?.438f:.29f),0,row==0?.66f:row==1?.035f:-.675f);
         }
 
-        // Shorten the lateral stride so the feet never cross the midline.
-        // The controller integrates this same rate into the gait phase.
-        public static float Pace(float speed,float turnRate,float scale,Vector2 travel) =>
+        // Translation and ground support belong to the field. Preserve the
+        // contact pose, roll over the lower flank, then let the neck settle.
+        static Vector4 Collapse(in FaunaContact a)
+        {
+            float side=Mathf.Abs(a.Impact.x)>.25f?Mathf.Sign(a.Impact.x):(a.Id%2==0?1:-1);
+            float time=a.DeathTime*Mathf.Lerp(1,1.32f,Mathf.Clamp01(a.Impact.magnitude/6.5f));
+            float fold=Mathf.SmoothStep(0,1,time/.38f);
+            float t=Mathf.Clamp01(time/.49f);
+            float rebound=Mathf.Clamp01((time-.49f)/.19f);
+            float roll=Mathf.PI*.5f*t*t*(2-t)+.38f*rebound*(1-rebound);
+            return new Vector4(side,fold,roll,Mathf.SmoothStep(0,1,(time-.12f)/.6f));
+        }
+
+        static Vector4 SlackFoot(int species,int index,float side)
+        {
+            Vector3 foot=Foot(species,index);
+            bool lower=side*foot.x>0;
+            float flank=OceanWorld.Biome(species)==0?.293f:.184f;
+            float x=side*(lower?flank:flank-.22f);
+            float z=foot.z+(lower?-.054f:.108f);
+            return new Vector4(x,lower?0:.09f,z,side*(lower?.11f:.27f));
+        }
+
+        // Walking steps shorten on turns and sidesteps so the toes stay clear.
+        // Beyond a trot the body covers more distance in flight. Compress the
+        // stance fraction by the same ratio as cadence to preserve ground speed.
+        static float Effort(float speed,float turnRate,float scale,Vector2 travel) =>
             speed*(1.25f+1.72f*Mathf.Abs(travel.x))+1.96f*scale*Mathf.Abs(turnRate);
 
-        static float Cycle(in FaunaContact a,int i)
+        public static float Pace(float speed,float turnRate,float scale,Vector2 travel)
         {
-            float offset=OceanWorld.Biome(a.Species)==0?(i%2-i/2/3f)*.5f:((i%2==1)==(i<2)?0:.5f);
-            return Mathf.Repeat(a.Phase/(2*Mathf.PI)+offset,1);
+            float effort=Effort(speed,turnRate,scale,travel);
+            float excess=effort-2.1f*scale;
+            if(excess<=0) return effort;
+            float range=1.74f*scale;
+            return 2.1f*scale+range*excess/(range+excess);
+        }
+
+        static float Run(in FaunaContact a) =>
+            Mathf.SmoothStep(0,1,(a.Speed/Mathf.Max(.01f,a.Scale)-1.45f)/2.3f);
+
+        static float Swing(in FaunaContact a,int i,float pace,out float offset)
+        {
+            float effort=Effort(a.Speed,a.TurnRate,a.Scale,a.Travel);
+            float duty=effort>.001f?.5f*pace/effort:.5f;
+            // A six-leg walk ripples from front to rear. At speed the three
+            // feet on each side load together, leaving a brief aerial phase.
+            float phase=OceanWorld.Biome(a.Species)==0
+                ? (i%2)*.5f-1/6f+(1-i/2)*Mathf.Lerp(1/6f,.047f,Run(a))
+                : (i%2==1)==(i<2)?0:.5f;
+            float u=Mathf.Repeat(a.Phase/(2*Mathf.PI)+phase+.5f*duty-.25f,1);
+            float swing=Mathf.Clamp01((u-duty)/(1-duty));
+            offset=.5f*duty-u;
+            if(swing>0)
+            {
+                // Match ground velocity at toe-off and landing, but avoid
+                // overextending the shin during a long recovery.
+                float arch=swing*(1-swing);
+                offset=(swing-.5f)*(duty+2*arch/(1+(2/duty-4)*arch));
+            }
+            return swing;
         }
 
         public static float Stance(in FaunaContact a,int index)
         {
             float pace=Pace(a.Speed,a.TurnRate,a.Scale,a.Travel);
-            float swing=Mathf.Clamp01(2*Cycle(a,index)-1);
+            float swing=Swing(a,index,pace,out _);
             float fold=Fold(a.Rest);
             return 1-Mathf.Max(Mathf.Min(1,pace/.31f)*4*swing*(1-swing),4*fold*(1-fold));
         }
@@ -147,10 +215,9 @@ namespace Heliopause
             float yaw=0;
             if(pace>.001f)
             {
-                float u=Cycle(a,index);
-                float swing=Mathf.Clamp01(2*u-1);
+                float swing=Swing(a,index,pace,out float offset);
                 float travel=Mathf.SmoothStep(0,1,Mathf.Clamp01(pace/.31f));
-                float time=(.25f-u+swing*swing*(3-2*swing))*a.Stride*travel/pace;
+                float time=offset*a.Stride*travel/pace;
                 // Integrate the turning body frame over the planted interval.
                 // The signed time also handles backing and pivoting in place.
                 yaw=a.TurnRate*time;

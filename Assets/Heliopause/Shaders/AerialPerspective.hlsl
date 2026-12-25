@@ -29,6 +29,8 @@ float3 ScatterLayer(float3 color, float3 origin, float3 direction, float rayY,
     float3 bounce = lerp(float3(.004,.007,.014),_MarineFog.rgb,
                         daylight*(.44+.56*_LocalSun.z));
     float3 air = bounce*(.68+.25*storm)+_SheetFlash*float3(.09,.13,.21);
+    float acid = _WorldVariant==1 ? saturate(_OchreAcid) : 0;
+    float3 fall = PlanetVector(float3(_AirMass.x,-24,_AirMass.y));
 
     // A fixed number of advected samples avoids temporal dither on the
     // window glass. Distant taps use wider cells than near-camera wisps.
@@ -51,6 +53,16 @@ float3 ScatterLayer(float3 color, float3 origin, float3 direction, float rayY,
         float moisture = smoothstep(.36,.79,.55*mass.g+.25*wisp.r+.20*wisp.g+.15*storm);
         float suspension = (.11+.18*storm+.09*dust)*(.5+.5*surface)
                          + bank*(.09+.84*storm)*(.18+moisture);
+        // Trace slanted precipitation back to the base of its parent
+        // column. Samples on the same falling streak share the same UV.
+        if (acid>.01)
+        {
+            float3 sheet = samplePoint+fall*((altitude-_CloudLayer.x)/24);
+            float4 veil = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+                sheet/1930+.082*mass.arg,smoothstep(280,1100,distanceAlong));
+            float rain = smoothstep(.29,.72,.61*veil.g+.39*veil.a);
+            suspension += acid*(.15+.35*rain)*(1-smoothstep(_CloudLayer.x,_CloudLayer.x+190,altitude));
+        }
         float optical = strength*stepLength*.0011*suspension*(.44+.87*moisture);
         float transmission = exp2(-optical);
         // Dense pockets scatter less sky light than their translucent edges.

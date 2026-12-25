@@ -11,6 +11,8 @@ namespace Heliopause
         public float Density { get; private set; }
         public float Rain { get; private set; }
         public float Storm { get; private set; }
+        public OchreStorms.Reading Hazard { get; private set; }
+        public float PressureSeverity => Hazard.Severity(Storm);
         public float Coverage { get; private set; }
         public float CloudBase { get; private set; }
         public float CloudTop { get; private set; }
@@ -25,11 +27,16 @@ namespace Heliopause
         internal void StartAt(bool storm, double latitude = 0, double longitude = 0)
         {
             var point = Point(latitude, longitude);
-            elapsed = Departure(storm, point, SolarSystem.Surface(World, latitude, longitude, 0, BinarySystem.Time));
+            Seek(Departure(storm, point, SolarSystem.Surface(World, latitude, longitude, 0, BinarySystem.Time)), 0, point);
+        }
+
+        public void Seek(float seconds, float altitude, Vector3 location)
+        {
+            elapsed = float.IsFinite(seconds) ? Mathf.Max(0, seconds) : 0;
             Drift=Vector3.zero;
             Lightning=0;
             DischargeStrength=0;
-            Tick(0,0,point);
+            Tick(0,altitude,location);
         }
 
         internal static Vector3 LightColumn(Vector3 origin, SolarLight star, float altitude, float bottom, float top)
@@ -132,7 +139,7 @@ namespace Heliopause
         }
 
         internal Vector3 BankShift(int world) => BankShift(Flow(world), Seconds);
-        internal float Seconds => (float)elapsed;
+        public float Seconds => (float)elapsed;
 
         // A pair of migrating pressure centres on opposite hemispheres bends
         // the fronts into spiral bands. Their bearing and extent are seeded.
@@ -155,6 +162,12 @@ namespace Heliopause
             return coverage;
         }
 
+        internal static OchreStorms.Reading SurfaceHazard(Vector3 location, float seconds)
+        {
+            var local = Sample(location, seconds, out _, out var field);
+            return field.AtHeight(0, local.CloudBase, local.CloudTop, local.Rain, local.Storm);
+        }
+
         // BankCover in CloudBanks.hlsl samples this same advected column.
         // The storm sets the regional humidity. Passing cells can leave
         // breaks in a front and carry showers across otherwise dry ground.
@@ -168,7 +181,11 @@ namespace Heliopause
         // Keep the regional front and cloud boundaries in sync with Horizon.shader.
         // Sampling the sphere rather than flat latitude/longitude prevents a seam.
         static (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
-            Sample(Vector3 location, float seconds, out float coverage)
+            Sample(Vector3 location, float seconds, out float coverage) =>
+            Sample(location, seconds, out coverage, out _);
+
+        static (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
+            Sample(Vector3 location, float seconds, out float coverage, out OchreStorms.Reading field)
         {
             float humidity = Humidity(World);
             var gyre = Gyre(World, seconds);
@@ -193,7 +210,14 @@ namespace Heliopause
             float moisture = .52f * pressure + .29f * band + .19f * cell + .24f * humidity;
             float eyewall = .31f * (1 - Fade(.08f, .36f, radius)) - .74f * (1 - Fade(.012f, .052f, radius));
             float storm = Fade(.51f, .86f, moisture + eyewall);
+            var north = new Vector3(0, -up.z, up.y);
+            north = north.sqrMagnitude > 1e-10f ? north.normalized : Vector3.forward;
+            field = World == OchreStorms.World ? OchreStorms.Field(up, north, seconds) : default;
+            if (field.reach > 0)
+                storm = Mathf.Lerp(Mathf.Max(storm,field.band), .025f, field.Eye);
             coverage = BankCover(undisturbed, storm, BankShift(prevailing, seconds));
+            if (field.reach > 0)
+                coverage = (1 - field.Eye) * Mathf.Max(coverage, .98f * Fade(.16f, .71f, field.band));
             float bottom = 2040 - 660 * humidity - 845 * storm;
             float top = bottom + 860 + storm * (710 + 970 * humidity);
             float gust = Noise(RotateBand(undisturbed) * .0038f + Vector3.up * (.16f * seconds));
@@ -202,12 +226,11 @@ namespace Heliopause
             // Resolve the planetary wind along the ship's tangent axes. Storm
             // winds circulate around the eye rather than crossing straight through.
             var air = prevailing - tangent.normalized * (spin * 23 * Fade(0, .08f, radius));
-            var north = new Vector3(0, -up.z, up.y);
-            north = north.sqrMagnitude > 1e-10f ? north.normalized : Vector3.forward;
             var flow = new Vector3(Vector3.Dot(air, Vector3.Cross(up, north)), 0, Vector3.Dot(air, north));
             float sin = Mathf.Sin(angle), cos = Mathf.Cos(angle);
             var wind = new Vector3(flow.x * cos + flow.z * sin, 0, flow.z * cos - flow.x * sin);
             wind *= .25f + .54f * storm + .48f * gust;
+            if (field.reach > 0) wind = wind * (1 - .96f * field.reach) + field.Wind;
             float rain = Fade(.60f, .84f, coverage) * Fade(.20f, .80f, storm + .38f * (veer - .5f))
                        * (.56f + .44f * gust);
             return (wind, storm, rain, bottom, top);
@@ -234,7 +257,7 @@ namespace Heliopause
         public void Tick(float dt, float altitude, Vector3 location)
         {
             elapsed += dt;
-            var local = Sample(location, Seconds, out float coverage);
+            var local = Sample(location, Seconds, out float coverage, out var field);
             Coverage = coverage;
             SurfaceWind = local.Wind;
             Storm = local.Storm;
@@ -242,9 +265,12 @@ namespace Heliopause
             CloudTop = local.CloudTop;
             Density = DensityAt(altitude);
             float shear = Fade(CloudBase, CloudTop, altitude);
-            Wind = SurfaceWind * ((1 + .45f * shear) * Density / Column(World));
             Drift += SurfaceWind * dt;
             Rain = local.Rain * (1 - Fade(CloudBase, CloudBase + 540, altitude));
+            Hazard = World == OchreStorms.World ? field.AtHeight(altitude, CloudBase, CloudTop, Rain, Storm) : default;
+            var flow = field.reach > 0 && altitude > .65f * CloudBase
+                ? SurfaceWind - field.Wind + Hazard.Wind : SurfaceWind;
+            Wind = flow * ((1 + .45f * shear) * Density / Column(World));
 
             // Each time interval gets a different discharge instant. Clear
             // columns skip it and the sheet flash fades above the cloud top.

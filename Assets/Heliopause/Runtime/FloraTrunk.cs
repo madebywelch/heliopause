@@ -23,6 +23,7 @@ namespace Heliopause
         }
 
         double loadStart,lastLoaded,lastBrush;
+        float lastGust,windLoad;
         Vector3 initialBend,bend;
 
         // Bending is expressed in the forest frame. Sampling it twice for a
@@ -48,6 +49,32 @@ namespace Heliopause
         void OnEnable()
         {
             lastLoaded=lastBrush=double.NegativeInfinity;
+            windLoad=0;
+        }
+
+        // Torque increases with the square of horizontal speed. A brief
+        // gust flexes the stem, sustained overload tears the root free.
+        internal void Gust(Vector3 wind,float strength,float seconds,float dt)
+        {
+            wind.y=0;
+            float scale=transform.localScale.y;
+            float limit=Mathf.Lerp(36,56,Mathf.InverseLerp(.58f,1.45f,scale));
+            if(seconds<lastGust || seconds-lastGust>dt+.25f) windLoad=0;
+            lastGust=seconds;
+            float load=wind.sqrMagnitude/(limit*limit);
+            windLoad=Mathf.Max(0,windLoad+dt*(strength>.35f?load-1:-1));
+            if(strength<.12f || load<.1f) return;
+            var direction=wind.normalized;
+            if(windLoad>=1.45f)
+            {
+                field.Fell(this,direction,Mathf.Clamp(wind.magnitude*.10f,6.1f,14),
+                    .78f*scale*shape.sharedMesh.bounds.size.y);
+                return;
+            }
+            double now=Time.timeAsDouble;
+            initialBend=Lean(now);
+            bend=Vector3.Cross(Vector3.up,direction)*Mathf.Min(12,3*load);
+            lastBrush=now;
         }
 
         public bool Strike(Vector3 normal,float closing) =>

@@ -68,6 +68,7 @@ namespace Heliopause
             Section(DriveLayout.Outer-.49f,DriveLayout.Outer+.49f,.65f,1.62f,-8.30f,-6.99f)
         );
         public static System.ReadOnlySpan<Bounds> Fairings => fairings;
+        internal static System.ReadOnlySpan<Bounds> Hull => hull;
 
         // A sharp crest can sit wholly between the landing stations. Sweep
         // the underside at its actual depths, leaving the stair opening clear.
@@ -121,7 +122,9 @@ namespace Heliopause
         {
             normal=Vector3.zero;
             if(OceanWorld.TryFloor(east,north,out float ground))
-                return ground>=-OpenOcean.Draft ? ground-LandingGear.Feet[0].y : float.NegativeInfinity;
+                // Shoreline support is selected across the full footprint.
+                // A submerged triangle still supports a rolled keel.
+                return ground-LandingGear.Feet[0].y;
             return OceanWorld.TryLand(east,north,out float deck,out normal) ? deck : float.NegativeInfinity;
         }
 
@@ -216,6 +219,18 @@ namespace Heliopause
             return stop-ground<=LandingGear.UnloadedTravel ? Mathf.Max(ground,stop) : ground;
         }
 
+        // A fresh berm carries the hull over a broad footprint. Keep the
+        // exact floor for clearance, but never treat a one-metre cut face as
+        // a rigid launch ramp. Use the same published mesh as the sweep.
+        static Vector3 BearingNormal(double x,double z,Vector3 normal)
+        {
+            const float span=4;
+            if(ImpactField.Count==0 || !ImpactField.Intersects(x-1,z-1,x+1,z+1)) return normal;
+            return OceanWorld.TryFloor(x-span,z,out float left) && OceanWorld.TryFloor(x+span,z,out float right) &&
+                OceanWorld.TryFloor(x,z-span,out float back) && OceanWorld.TryFloor(x,z+span,out float front)
+                ? new Vector3(left-right,2*span,back-front).normalized : normal;
+        }
+
         // A suspension solve averages tied pads for torque. Excavation needs
         // the physical bearing instead, and must exclude a supporting log.
         internal Vector3? SoilContact { get; private set; }
@@ -243,8 +258,10 @@ namespace Heliopause
             if(float.IsFinite(support.crestLevel) && floor==elevation+support.CrestFloor(up))
             {
                 localPoint=support.crestPoint;
-                SoilContact=pose*localPoint;
-                contactNormal=crestNormal;
+                var offset=pose*localPoint;
+                SoilContact=offset;
+                contactNormal=BearingNormal(flight.Latitude*OceanWorld.Radius+offset.x,
+                    flight.Longitude*OceanWorld.Radius+offset.z,crestNormal);
                 return floor;
             }
             localPoint=support.Contact(up,sampledMask,floor-elevation,out section,out var bearing);
@@ -269,6 +286,7 @@ namespace Heliopause
                     OceanWorld.TryFloor(x,z-span,out float back) && OceanWorld.TryFloor(x,z+span,out float front))
                     contactNormal=new Vector3(left-right,2*span,back-front).normalized;
             }
+            contactNormal=BearingNormal(x,z,contactNormal);
             return floor;
         }
 
@@ -341,15 +359,23 @@ namespace Heliopause
             Collider obstacle=null,lastCollider=null;
             bool terrainFace=false,glazing=false;
             var rake=Quaternion.AngleAxis(45,Vector3.right);
-            bool Grade(Collider c,Vector3 n)
+            bool Grade(Collider c,Vector3 n,Vector3 point)
             {
-                if((prior*n).y<=.74f) return false;
+                float up=(prior*n).y;
+                if(up<=.12f) return false;
                 if(c!=lastCollider)
                 {
                     terrainFace=c.name=="Ocean island";
                     lastCollider=c;
                 }
-                return terrainFace;
+                if(!terrainFace || up>.74f) return terrainFace;
+                // A steep cut in yielding soil remains part of the support
+                // solve. Treating it as a second rigid wall launches skids.
+                if(ImpactField.Count==0) return false;
+                var at=prior*point;
+                double x=game.Local.Latitude*OceanWorld.Radius+at.x;
+                double z=game.Local.Longitude*OceanWorld.Radius+at.z;
+                return ImpactField.Intersects(x-1,z-1,x+1,z+1);
             }
             if(!probe)
             {
@@ -409,7 +435,7 @@ namespace Heliopause
                     float travel=delta.magnitude;
                     void Hit(Collider c,float when,Vector3 p,Vector3 n,float speed)
                     {
-                        if(when>limit || speed<=0 || Grade(c,n)) return;
+                        if(when>limit || speed<=0 || Grade(c,n,p)) return;
                         limit=when;
                         part=id;
                         normal=n;
@@ -451,7 +477,7 @@ namespace Heliopause
                         if(contacts[j] is not MeshCollider mesh) continue;
                         probe.size=size;
                         if(!Physics.ComputePenetration(probe,start+delta,endPose,mesh,mesh.transform.position,mesh.transform.rotation,
-                            out var outwards,out float depth) || depth<.0001f || Grade(mesh,outwards)) continue;
+                            out var outwards,out float depth) || depth<.0001f || Grade(mesh,outwards,start+delta)) continue;
                         bool wasTouching=Physics.ComputePenetration(probe,start,rotated ? from*alignment : from,mesh,mesh.transform.position,mesh.transform.rotation,
                             out _,out float previous);
                         float extra=depth-(wasTouching?previous:0);
@@ -472,7 +498,14 @@ namespace Heliopause
                                 p=hits[k].point;
                                 break;
                             }
-                        if(part<0 || limit>t+1f/steps) Hit(mesh,t,p,outwards,extra*steps/dt);
+                        if(part<0 || limit>t+1f/steps)
+                        {
+                            // Depth increments include changing closest faces.
+                            // Measure motion of the actual material point.
+                            var arm=Quaternion.Inverse(to)*(p-offset-translation*(t+1f/steps));
+                            var motion=translation+(to*arm-from*arm)*steps;
+                            Hit(mesh,t,p,outwards,-Vector3.Dot(motion,outwards)/dt);
+                        }
                     }
                 }
             }

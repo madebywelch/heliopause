@@ -12,9 +12,6 @@ namespace Heliopause
         {
             if(emblem) Destroy(emblem);
             if(shade) Destroy(shade);
-            if(bottle) Destroy(bottle);
-            if(optic) Destroy(optic);
-            if(scannerArt) Destroy(scannerArt);
             if(aperture) Destroy(aperture);
         }
 
@@ -119,7 +116,7 @@ namespace Heliopause
             bool outside=game.Outside;
             bool sealedCabin=!game.DoorOpen && game.damage.CanSeal;
             bool pumping=sealedCabin && game.systems.IsOn("Ventilation");
-            string reason=outside?"Outside":game.DoorOpen?"Hatch open":!sealedCabin?"Pressure leak":
+            string reason=outside ? game.Exposure.Acid>.02f?"Acid rain":game.Exposure.Sheltered?"Sheltered":"Outside":game.DoorOpen?"Hatch open":!sealedCabin?"Pressure leak":
                 game.damage.Integrity<=0?"Hull failure":!pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";
             var color=suit?game.Air<25?new Color(1,.43f,.27f):amber:water;
             float x=31,y=game.Seat==Expedition.Station.Helm && !game.Exterior?51:h-117;
@@ -130,6 +127,8 @@ namespace Heliopause
             Fill(x+16,y+37,229,3,line);
             Fill(x+16,y+37,2.29f*(suit?game.Air:game.CabinOxygen),3,color);
             Text(x+16,y+48,reason,14,frost,134);
+            if(outside && game.Exposure.SuitDrain>0)
+                Text(x+143,y+48,$"O2 ×{1+game.Exposure.SuitDrain:0.0}",14,amber,108,true);
             if(!outside)
             {
                 string reserve=suit?$"Cabin {game.CabinOxygen:0}%":$"Suit {game.Air:0}%";
@@ -161,11 +160,24 @@ namespace Heliopause
 
         void FlightAlert(float w)
         {
-            if(string.IsNullOrEmpty(game.Warning?.Text)) return;
-            Color accent=game.Warning.Urgent?new Color(1,.39f,.21f):amber;
+            // An impending collision always takes precedence over weather advisories.
+            string text=game.Warning?.Text;
+            bool urgent=game.Warning?.Urgent==true;
+            if(string.IsNullOrEmpty(text))
+            {
+                if(game.Exposure.Tornado>=.2f)
+                {
+                    text="TORNADO";
+                    urgent=true;
+                }
+                else if(game.Seat==Expedition.Station.Helm && game.Exposure.HullAcid>.08f) text="ACID RAIN";
+                else if(game.Seat==Expedition.Station.Helm && game.Exposure.Hurricane>=.4f) text="HURRICANE";
+                else return;
+            }
+            Color accent=urgent?new Color(1,.39f,.21f):amber;
             Fill(w*.5f-106,76,212,42,panel);
             Fill(w*.5f-106,76,212,2,accent);
-            Text(w*.5f-106,79,game.Warning.Text,21,accent,212,true);
+            Text(w*.5f-106,79,text,21,accent,212,true);
         }
     }
 }

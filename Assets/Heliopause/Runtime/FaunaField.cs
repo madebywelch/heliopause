@@ -9,6 +9,9 @@ namespace Heliopause
         public uint Id, Herd;
         public int Rank;
         public bool Sentinel, Running, Watching, Regrouping, Feeding;
+        public bool Dead;
+        public float DeathTime, Clearance;
+        public Vector2 Impact;
         public string FeedingOn;
         public Vector2 Alert, Plant, Direction;
         public float Vigilance, Attention;
@@ -26,6 +29,14 @@ namespace Heliopause
         public double East, North;
         public Vector3 Position, Forward, Normal;
         public float Scale, Speed, Graze, Alarm, Phase;
+
+        // The field and the specimen stage advance the same support cycle.
+        internal void AdvanceStride(float dt)
+        {
+            const float tau=2*Mathf.PI;
+            float pace=FaunaModels.Pace(Speed,TurnRate,Scale,Travel);
+            Phase=(Phase+dt*pace*tau/Stride)%tau;
+        }
     }
 
     // The simulation lives in the same arc metres as IslandStream. Only the
@@ -44,7 +55,7 @@ namespace Heliopause
             public Vector3 slope;
             public float ground,heading,turn;
             public Corridor path;
-            public Vector2 plant;
+            public Vector2 plant,shove;
             public bool food;
             public Herd.Member member;
             public Forage forage;
@@ -181,7 +192,7 @@ namespace Heliopause
                 bool present=false;
                 for(int k=0;k<Count;k++) if(animals[k].pose.Id==id) { present=true; break; }
                 for(int k=0;k<departures && !present;k++) present=departed[k].id==id;
-                if(present) continue;
+                if(present || WasKilled(id)) continue;
                 uint rng=id;
                 float scale=.80f+.27f*Sample(ref rng);
                 for(int trial=0;trial<9;trial++)
@@ -324,8 +335,7 @@ namespace Heliopause
 
             else p.Speed=0;
             // A pivot is a step even if the centre of mass stays still.
-            float pace=FaunaModels.Pace(p.Speed,p.TurnRate,p.Scale,p.Travel);
-            p.Phase=(p.Phase+dt*pace*Tau/p.Stride)%Tau;
+            p.AdvanceStride(dt);
             var plant=a.plant;
             bool feeding=a.food && state.Feeding && !p.Running && p.Speed<.10f &&
                 Vector2.Dot(p.Direction,plant.normalized)>.95f;
@@ -357,7 +367,10 @@ namespace Heliopause
                 ref var shift=ref p.Scuffs[i];
                 var raw=FaunaModels.Step(in p,i);
                 float weight=FaunaModels.Stance(in p,i);
-                bool loaded=weight>.8f && p.Rest<.1f;
+                // At a gallop even a small part of the recovery arc spans
+                // several centimetres. Lock only once the toe bears weight.
+                bool loaded=weight>.96f && p.Rest<.1f;
+                bool limited=false;
                 if(!loaded) shift=Vector2.MoveTowards(shift,Vector2.zero,release);
                 var ground=(right*(raw.x+shift.x)+forward*(raw.z+shift.y))*p.Scale;
                 if(!anchor.planted || !loaded)
@@ -378,7 +391,8 @@ namespace Heliopause
                         var hip=FaunaModels.Foot(p.Species,i);
                         var reach=new Vector2((Vector3.Dot(right,delta)-hip.x)/across,
                             (Vector3.Dot(forward,delta)-hip.z)/along);
-                        reach=Vector2.ClampMagnitude(reach,1);
+                        limited=reach.sqrMagnitude>1;
+                        if(limited) reach.Normalize();
                         shift=new Vector2(hip.x+reach.x*across-raw.x,hip.z+reach.y*along-raw.z);
                     }
                     elevation=Mathf.Clamp(Vector3.Dot(delta,up),-.16f,.16f);
@@ -390,7 +404,7 @@ namespace Heliopause
                 placed.x=(i&1)==0?Mathf.Min(toe.x,-.086f):Mathf.Max(toe.x,.086f);
                 if(i>=2) placed.y=Mathf.Min(toe.y,a.feet.anchors[i-2].heel-(feet==6?.23f:.275f));
                 anchor.heel=placed.y;
-                if(placed!=toe)
+                if(limited || placed!=toe)
                 {
                     shift=placed-new Vector2(raw.x,raw.z);
                     ground=(right*placed.x+forward*placed.y+up*elevation)*p.Scale;
@@ -416,6 +430,8 @@ namespace Heliopause
             herd.Reset();
             Detours=Rendered=search=first=departures=0;
             world=-1;
+            tracked=false;
+            CarcassCount=0;
             Detector.Reset();
         }
 
@@ -451,6 +467,7 @@ namespace Heliopause
             dt=Mathf.Min(dt,.1f);
             if(dt>0)
             {
+                StrikeAnimals(dt);
                 const float retention=Range+32;
                 for(int i=departures-1;i>=0;i--)
                     if(DistanceSq(departed[i].x-x,departed[i].z-z)>retention*retention)
@@ -469,7 +486,12 @@ namespace Heliopause
                 search=(search+1)%25;
                 searches=2;
                 flora?.AdvanceForage(dt);
-                for(int i=0;i<Count;i++) animals[i].pose.Alert=Danger(in animals[i]);
+                for(int i=0;i<Count;i++)
+                {
+                    ref var a=ref animals[i];
+                    a.pose.Alert=a.shove!=Vector2.zero?a.shove:Danger(in a);
+                    a.shove=default;
+                }
                 herd.Prepare(this,dt);
                 for(int i=0;i<Count;i++) Decide(i,dt);
                 PlotFamilies(dt);
@@ -501,6 +523,7 @@ namespace Heliopause
                 models.Draw(in p,near);
                 Rendered++;
             }
+            ShowCarcasses(draw,camera,ref detailed);
             if(dt>0) flora?.Brush(this,dt);
             if(draw) models.Flush();
             if(dt>0) Detector.Tick(game,this,dt);

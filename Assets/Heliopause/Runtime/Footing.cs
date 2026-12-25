@@ -30,6 +30,7 @@ namespace Heliopause
         public int Contacts { get; private set; }
         public AudioClip LastFootfall { get; private set; }
         public int Jumps { get; private set; }
+        internal Transform RightWrist => right?.Wrist;
 
         public Vector3 Toe(bool leftFoot) => suit ? (leftFoot ? left : right).Forward : body.forward;
 
@@ -193,7 +194,8 @@ namespace Heliopause
             if (!Grounded && airTime == 0 && VerticalSpeed == 0)
                 Grounded = ((gravityWalk ? gravityMotor.Move(Vector3.zero,-.04f,0) : motor.Move(-up*.04f))
                     & CollisionFlags.Below) != 0;
-            bool supported = Grounded && (gravityWalk || motor.isGrounded);
+            bool supported = Grounded && (gravityWalk || motor.isGrounded ||
+                outside && TerrainGap(body.position,out float gap) && Mathf.Abs(gap)<.002f);
             bool jump = supported && control && k.spaceKey.wasPressedThisFrame;
             if (jump && Headroom(.18f) >= .18f)
                 Climbing = outside ? ClimbRamp(travelDirection) : !gravityWalk && ClimbBerth(travelDirection);
@@ -221,6 +223,11 @@ namespace Heliopause
                         toward.x = lip.x + motor.radius + .055f - body.position.x;
                 }
                 step = Vector3.ClampMagnitude(toward, 3.65f * dt);
+            }
+            else if (outside)
+            {
+                float drag=supported?Mathf.Lerp(1,.2f,stance):1.35f;
+                step+=Vector3.ProjectOnPlane(game.Exposure.Drift,up)*(drag*dt);
             }
             if (outside && !Climbing && step.sqrMagnitude > 0 && !CanStepOntoShore(step)) step = Vector3.zero;
 
@@ -256,6 +263,16 @@ namespace Heliopause
                 Physics.Raycast(body.position + up * .04f, -up, out var surface, stepOffset + .04f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && Vector3.Dot(surface.normal,up) > .71f)
                 flags |= gravityWalk ? gravityMotor.Move(Vector3.zero,-stepOffset,0) : motor.Move(-up*stepOffset);
+            // A downward sweep can miss a one-sided mesh after the capsule
+            // starts overlapping it. Catch only this step's crossing of the
+            // actual terrain triangle. Leave stairs, ramps and the deck alone.
+            if (outside && dy<=0 && (flags & CollisionFlags.Below)==0 && game.Outside &&
+                TerrainGap(body.position,out float separation) && separation<=0 &&
+                -separation<=stepOffset+Vector3.Distance(before,body.position))
+            {
+                body.position -= LocalUp*separation;
+                flags |= CollisionFlags.Below;
+            }
             VerticalSpeed = supported ? 0 : Mathf.Max(-42, VerticalSpeed - gravity * dt);
             if ((flags & CollisionFlags.Above) != 0)
             {
@@ -267,6 +284,7 @@ namespace Heliopause
             var travel = body.InverseTransformDirection(body.position - before);
             travel.y = 0;
             float distance = Mathf.Min(travel.magnitude, step.magnitude);
+            if(outside && !Climbing && input==Vector3.zero) distance=0;
             float actual = distance / dt;
             compression *= Mathf.Exp(-14 * dt);
             if (!Grounded) airTime += dt;
@@ -331,6 +349,17 @@ namespace Heliopause
                 - .023f * compression, .11f + stance * .065f);
         }
 
+        bool TerrainGap(Vector3 point, out float gap)
+        {
+            gap = 0;
+            if (game.InOrbit || game.Hovering) return false;
+            var local = game.Rotation*point;
+            if (!OceanWorld.TryGround(game.Latitude*OceanWorld.Radius+local.x,
+                game.SurfaceAngle*OceanWorld.Radius+local.z,out var floor)) return false;
+            gap = game.Local.Position.y + local.y - floor + motor.center.y - motor.height*.5f - motor.skinWidth;
+            return true;
+        }
+
         bool CanStepOntoShore(Vector3 step)
         {
             var to = body.position + step + step.normalized * .12f;
@@ -344,7 +373,8 @@ namespace Heliopause
                     depth = Mathf.Max(depth, .52f + delta.y + RampReach);
             }
             if (!Physics.Raycast(to + body.up * .52f, -body.up, out var hit, depth,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                return TerrainGap(to,out float gap) && gap>=-stepOffset && gap<=depth-.52f;
             if (hit.transform.IsChildOf(game.weather.transform)) return true;
             var surface = game.Rotation * hit.point;
             float line = OceanWorld.Waterline(game.Latitude * OceanWorld.Radius + surface.x,
@@ -391,6 +421,7 @@ namespace Heliopause
             public Vector3 Knee => knee.position;
             public Vector3 Forward => ankle.forward;
             public Vector3 Sole => ankle.position-ankle.up*.171f;
+            public Transform Wrist { get; }
 
             public Limb(Transform suit, Transform torso, int side)
             {
@@ -409,7 +440,7 @@ namespace Heliopause
 
                 arm = Joint("Arm", .224f, 1.343f, -.008f, torso);
                 elbow = Joint("Forearm", .290f, 1.063f, .042f, arm);
-                Joint("Glove", .272f, .893f, .256f, elbow);
+                Wrist = Joint("Glove", .272f, .893f, .256f, elbow);
                 thigh = Joint("Leg", .114f, .875f, 0, suit);
                 knee = Joint("Shin", .139f, .486f, .031f, thigh);
                 ankle = Joint("Boot", .156f, .171f, .012f, knee);

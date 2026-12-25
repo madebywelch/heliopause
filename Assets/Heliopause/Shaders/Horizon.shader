@@ -172,8 +172,7 @@ Shader "Heliopause/Horizon"
                     float3 projected = p+(axis-elevation*normal)*(above/max(.14,elevation));
                     float4 weather = WeatherDomain(world);
                     float3 column = projected+weather.xyz;
-                    float4 front = Front(column,weather.w,Circulation(normal,column,world),footprint);
-                    shade = CloudShade(column,front,footprint,world);
+                    shade = CloudShade(column,footprint,world);
                 }
                 float direct = smoothstep(-.02,.13,elevation)*saturate(.32+1.20*elevation);
                 float3 bounce = SkyIllumination(elevation)*(.36+.21*saturate(elevation));

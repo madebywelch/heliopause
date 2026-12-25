@@ -13,6 +13,7 @@ namespace Heliopause
         public RainContact Contact {get;private set;}
         public Squall Airflow { get; } = new();
         readonly Squall walkingAir = new();
+        readonly StormFront fronts=new();
         bool onFoot;
         public Squall LocalAir => onFoot ? walkingAir : Airflow;
         public EngineWash exhaust;
@@ -61,7 +62,10 @@ namespace Heliopause
             if (shower.gameObject.activeSelf != wet) shower.gameObject.SetActive(wet);
             if (!wet) return;
             // Aim the emitter upwind. Its footprint stays centred even in a hard bank.
-            Vector3 velocity = inverse * Vector3.ClampMagnitude(relativeWind + Vector3.down * 15, 52);
+            var incoming=relativeWind+Vector3.down*15;
+            // The same overhead rain drives both the visible streaks and suit exposure.
+            if(LocalAir.Hazard.Acid>0) incoming.y=Mathf.Min(-2,incoming.y);
+            Vector3 velocity=inverse*Vector3.ClampMagnitude(incoming,52);
             Vector3 direction = velocity.sqrMagnitude > .01f ? velocity.normalized : Vector3.down;
             shower.transform.SetPositionAndRotation(centre - direction * 10, Quaternion.FromToRotation(Vector3.down, direction));
             var speed = shower.velocityOverLifetime;
@@ -106,13 +110,15 @@ namespace Heliopause
             Shader.SetGlobalVectorArray("_Weather",weatherDomains);
             Shader.SetGlobalVectorArray("_Bank",banks);
             Shader.SetGlobalVectorArray("_Gyre",gyres);
+            OchreStorms.Upload(Airflow.Seconds);
             Shader.SetGlobalVector("_Aerosols",aerosols);
-            Shader.SetGlobalVector("_AirMass",new Vector4(0,0,Airflow.Seconds,atmosphere));
+            Shader.SetGlobalVector("_AirMass",new Vector4(air.Wind.x,air.Wind.z,Airflow.Seconds,atmosphere));
             var relativeWind = air.Wind - game.Local.Velocity;
             var wind = inverse * Vector3.ClampMagnitude(relativeWind, 36);
             Shader.SetGlobalVector("_Gust", new Vector4(wind.x, wind.y, wind.z, wind.magnitude));
             Shader.SetGlobalVector("_WindDrift", Airflow.Drift);
             Shader.SetGlobalFloat("_RainAmount", air.Rain);
+            Shader.SetGlobalFloat("_OchreAcid",air.Hazard.Acid);
             Rain(game, relativeWind, inverse, centre, air.Rain);
 
             float flash = air.Flash;
@@ -145,6 +151,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_WaterPlane", new Vector4(up.x, up.y, up.z, seaDistance));
 
             LightSky(game,air,column,inverse,eyeAltitude,space,dust);
+            fronts.Render(game,Airflow);
             for (int i=0; i<cabin.Length; ++i) cabin[i].intensity = intensities[i] * (1-.5f*space);
 
             lighting ??= new VesselLighting(game);
@@ -195,8 +202,11 @@ namespace Heliopause
             shade *= 1-.19f*air.Coverage*overhead;
             // Open sky on the plateau reflects warm light into the shade.
             shade *= Color.Lerp(Color.white,new Color(1.42f,1.34f,1.14f),fair);
+            float acid=air.Hazard.Acid;
+            shade*=Color.Lerp(Color.white,new Color(1.07f,.98f,.78f),acid);
             FlightScenery.Illuminate(star,beamCoverage,shade);
             Color daylightFog = Color.Lerp(fog,new Color32(125,105,82,255),dust);
+            daylightFog=Color.Lerp(daylightFog,new Color32(133,119,83,255),acid);
             Color haze = Color.Lerp(new Color32(19,27,45,255),daylightFog,skylight);
             haze = Color.Lerp(haze,new Color32(195,102,66,255),twilight*.71f);
             haze=Color.Lerp(haze,Color.Lerp(new Color(.87f,.88f,.89f),new Color(1,.81f,.62f),dust),fair*.85f);
@@ -230,10 +240,16 @@ namespace Heliopause
             Shader.SetGlobalVector("_MarineFog", new Vector4(scatter.r, scatter.g, scatter.b, RenderSettings.fogDensity));
         }
 
-        void OnDestroy() => islands?.Dispose();
+        void OnDestroy()
+        {
+            fronts.Dispose();
+            islands?.Dispose();
+        }
 
         void OnDisable()
         {
+            fronts.Hide();
+            Shader.SetGlobalFloat("_OchreAcid",0);
             StormSound?.Stop();
             lighting?.Dispose();
             lighting=null;

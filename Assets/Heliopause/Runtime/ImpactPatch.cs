@@ -29,29 +29,15 @@ namespace Heliopause
             public bool Sample(Cell cell)
             {
                 double east = cell.x * (double)Side, north = cell.z * (double)Side;
-                if (!ImpactField.Intersects(east, north, east + Side, north + Side))
+                if (!ImpactField.Rasterize(east, north, samples))
                 {
                     bool restore = cell.cuts != null;
                     cell.cuts = null;
                     return restore;
                 }
-                bool cut = false;
-                System.Array.Clear(samples, 0, samples.Length);
-                for (int z = 0; z < Side; z += Spacing)
-                for (int x = 0; x < Side; x += Spacing)
-                {
-                    if (!ImpactField.Intersects(east + x, north + z, east + x + Spacing, north + z + Spacing)) continue;
-                    for (int j = z; j <= z + Spacing; j++)
-                    for (int i = x; i <= x + Spacing; i++)
-                    {
-                        float delta = ImpactField.Sample(east + i, north + j);
-                        samples[j * Row + i] = delta;
-                        cut |= delta != 0;
-                    }
-                }
                 var old = cell.cuts;
-                if (old == null ? !cut : System.MemoryExtensions.SequenceEqual<float>(old, samples)) return false;
-                cell.cuts = cut ? samples : null;
+                if (old != null && System.MemoryExtensions.SequenceEqual<float>(old, samples)) return false;
+                cell.cuts = samples;
                 samples = old ?? new float[Row * Row];
                 return true;
             }

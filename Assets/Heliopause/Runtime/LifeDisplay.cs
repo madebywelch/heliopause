@@ -14,6 +14,22 @@ namespace Heliopause
         bool fullScope;
         uint? selected;
 
+        // A single sweep never changes the continuous scan switch. Keep the
+        // prior page underneath LIFE so its return tab still goes there.
+        public void Pulse()
+        {
+            var sensor=Detector;
+            if(sensor==null || !CanSurvey || !MapMount || game.Seat!=Expedition.Station.Helm ||
+                game.Paused || game.Lost) return;
+            LifeMap=true;
+            if(!sensor.Pulsing && !game.InOrbit && game.Local.Clearance<=LifeDetector.Range)
+            {
+                sensor.Pulse();
+                game.SwitchSound(true);
+            }
+            next=0;
+        }
+
         // The beam reports horizontal range and clockwise bearing from the bow.
         // A previous fix can now lie outside the display as the ship moves.
         Vector2 Plot(float bearing,float range) =>
@@ -24,7 +40,7 @@ namespace Heliopause
         // flash the map between adjacent ranges.
         void RangeScope(LifeDetector sensor,int index)
         {
-            if(fullScope || !sensor.Operating || sensor.Count==0)
+            if(fullScope || sensor.Count==0)
             {
                 LifeRange=LifeDetector.Range;
                 return;
@@ -37,7 +53,7 @@ namespace Heliopause
         int ContactAt(Vector2 cursor)
         {
             var sensor=Detector;
-            if(sensor?.Operating!=true) return -1;
+            if(sensor==null || sensor.Count==0) return -1;
             if(sensor.Count>1 && NextTrack.Contains(cursor)) return NextFocus;
             int hit=-1;
             float best=12*12;
@@ -73,7 +89,7 @@ namespace Heliopause
                 if(click)
                 {
                     LifeMap=!LifeMap;
-                    if(LifeMap) sensor.Enabled=true;
+                    if(LifeMap && !sensor.Pulsing && !sensor.Holding) sensor.Enabled=true;
                     game.SwitchSound(LifeMap);
                 }
             }
@@ -104,6 +120,10 @@ namespace Heliopause
         string LifeStatus()
         {
             var sensor=Detector;
+            if(sensor!=null && sensor.Pulsing) return $"PULSE  {sensor.Pulse01*100:0}%";
+            if(sensor!=null && sensor.Holding)
+                return sensor.Count==0?"NO CONTACTS":sensor.Count==1?"1 FIX HELD":$"{sensor.Count} FIXES HELD";
+            if(LifeMap && (game.InOrbit || game.Local.Clearance>LifeDetector.Range)) return "OUT OF RANGE";
             if(sensor?.Enabled!=true) return "OFF";
             if(!sensor.Operating)
                 return game.InOrbit || game.Local.Clearance>LifeDetector.Range?"OUT OF RANGE":"STARTING";
@@ -113,14 +133,19 @@ namespace Heliopause
         void LifeDisplay(Panel p)
         {
             var sensor=Detector;
-            NavigationHeader(p,sensor.Enabled?LifeStatus():$"LOAD {sensor.LoadKW*1000:0} W",
-                sensor.Enabled && !sensor.Operating);
+            bool near=!game.InOrbit && game.Local.Clearance<=LifeDetector.Range;
+            NavigationHeader(p,LifeStatus(),!near);
             float heading=TerrainChart.Heading(game);
             int index=SelectedTrack(sensor);
             RangeScope(sensor,index);
             // Heading up. Register cardinal ticks to the planet, not the ship.
             for(int i=1;i<=4;i++)
                 p.Circle(Scope,ScopeRadius*i*.25f,i==4?2:1.5f,i==4?Muted:Grid);
+            if(sensor.Pulsing)
+            {
+                float arc=sensor.Pulse01*360;
+                p.Circle(Scope,ScopeRadius*.75f,2.5f,Cyan,arc,sensor.Bearing-arc);
+            }
             Compass(p,Scope,ScopeRadius,heading);
             if(sensor.Operating)
             {
@@ -134,15 +159,15 @@ namespace Heliopause
             Bow(p,Scope);
             p.Bar(-235,-108,470,1.5f,Grid);
             p.Text(-230,-135,$"HDG {Bearing(Direction(heading)):000}°    {LifeRange:0} M",17,White,false,220);
-            if(!sensor.Operating || sensor.Count==0)
+            if(sensor.Count==0)
             {
                 selected=null;
                 Readout(p,55,"SCAN REACH",$"{LifeDetector.Range:0} M",White);
                 Readout(p,-8,"IDENTIFY WITHIN",$"{LifeDetector.IdentificationRange:0} M",White);
-                bool near=!game.InOrbit && game.Local.Clearance<=LifeDetector.Range;
                 Readout(p,-71,near?"GROUND CLEARANCE":"ALTITUDE",
                     SpaceRange((near?game.Local.Clearance:game.Altitude)*.001),White);
                 if(sensor.Operating) p.Text(8,-135,$"SWEEP   {LifeDetector.SweepSeconds:0.0} S",17,Cyan);
+                else if(near) p.Text(8,-135,"TAB   /   PULSE",17,Cyan);
                 return;
             }
 

@@ -24,6 +24,7 @@ namespace Heliopause
         public int ImpactCount { get; private set; }
         public Vector3 AngularVelocity { get; private set; }
         public bool Tumbling { get; private set; }
+        public bool Rotating => AngularVelocity.sqrMagnitude>1e-12f;
         public bool HullRest { get; private set; }
         Vector3 struck;
         float quietTime,crushDelay,scrapeDelay;
@@ -108,11 +109,32 @@ namespace Heliopause
             return path;
         }
 
-        void Surface()
+        void Surface(Expedition game)
         {
             if(Position.y>ContactBand) { elevation=0; return; }
             Offshore=!OceanWorld.TryLand(east,north,out elevation,out groundNormal);
-            if(Offshore) elevation=OceanWorld.Waterline(east,north);
+            if(!Offshore) return;
+            elevation=OceanWorld.Waterline(east,north);
+            // A crater can open below sea level while dry shoulders still
+            // support the hull. Test the whole footprint before handing the
+            // wreck to buoyancy, using the same triangles as GroundContact.
+            if(altitudeMetres>16 && !Tumbling) return;
+            var pose=game.Rotation;
+            float bed=float.NegativeInfinity;
+            void Probe(Vector3 station)
+            {
+                var offset=pose*station;
+                if(OceanWorld.TryFloor(east+offset.x,north+offset.z,out float y))
+                    bed=Mathf.Max(bed,y);
+            }
+            foreach(var station in LandingSupport.Stations) Probe(station);
+            if(game.GearDown)
+                for(int i=0;i<4;i++)
+                    if(game.damage.LegIntact(i)) Probe(LandingGear.Feet[i]);
+            if(bed<elevation-OpenOcean.Draft) return;
+            Offshore=false;
+            elevation=bed-LandingGear.Feet[0].y;
+            groundNormal=Vector3.up;
         }
 
         // Integrate displacement over the waterplane. A crest under the bow
@@ -577,7 +599,7 @@ namespace Heliopause
                     if(hull.SupportChanged(game))
                     {
                         Physics.SyncTransforms();
-                        Surface();
+                        Surface(game);
                         hull.FitLandingPlane(game,prior,elevation,ref groundNormal);
                     }
                     float rest=hull.Floor(game,elevation,groundNormal);
@@ -604,13 +626,13 @@ namespace Heliopause
                 altitudeMetres=coast.Altitude;
                 Clearance=(float)altitudeMetres;
                 Velocity=coast.LocalVelocity;
-                if(Tumbling) AirborneSpin(Clearance,power,air,dt);
+                AirborneSpin(game,Clearance,power,air,Velocity,dt);
                 return;
             }
 
             coast=null;
             Physics.SyncTransforms();
-            Surface();
+            Surface(game);
             if(!Offshore) hull.FitLandingPlane(game,prior,elevation,ref groundNormal);
             // A low trough alone must not terminate liftoff before the next crest.
             if(power<.2f || input.y<0 || Clearance>=2.5f && (!Offshore || height-elevation>=2.5f))
@@ -683,13 +705,35 @@ namespace Heliopause
                     SolidContact(game,point,normal,section,ref v,dt,penetration);
                 }
             }
-            else if(Tumbling) AirborneSpin((float)altitudeMetres-floor,power,air,dt);
+            else AirborneSpin(game,(float)altitudeMetres-floor,power,air,v,dt);
             Velocity=v;
             Clearance=Mathf.Max(0,(float)altitudeMetres-floor);
         }
 
-        void AirborneSpin(float gap,float power,float air,float dt)
+        void AirborneSpin(Expedition game,float gap,float power,float air,Vector3 velocity,float dt)
         {
+            // The wind at the centre already drives translation. Only the
+            // difference in pressure between bow and stern adds torque.
+            var weather=game.weather.Airflow;
+            float exposure=weather.Hazard.Tornado*Mathf.InverseLerp(.5f,3,gap);
+            if(exposure>0)
+            {
+                var arm=game.Rotation*new Vector3(0,0,4.9f);
+                var fore=OchreStorms.At(east+arm.x,north+arm.z,weather.Seconds).Wind;
+                var aft=OchreStorms.At(east-arm.x,north-arm.z,weather.Seconds).Wind;
+                var shear=(fore-aft)*(.5f*exposure)-Vector3.Cross(AngularVelocity,arm);
+                var relative=weather.Wind-velocity;
+                var force=(Drag(relative+shear,air)-Drag(relative-shear,air))*.5f;
+                AngularVelocity+=Spin(game.Rotation,arm,force)*dt;
+            }
+            if(!Tumbling)
+            {
+                if(!Rotating) return;
+                float damping=game.Holding ? 2.8f : power>=.2f ? 1.7f : .8f;
+                AngularVelocity=Vector3.ClampMagnitude(AngularVelocity*Mathf.Exp(-damping*dt),.24f);
+                if(AngularVelocity.sqrMagnitude<1e-10f) AngularVelocity=Vector3.zero;
+                return;
+            }
             quietTime=0;
             AngularVelocity*=Mathf.Exp(-dt*(power>=.2f ? 1.8f : .1f*air));
             if(AngularVelocity.sqrMagnitude<.0001f && gap>.4f) ClearContact();
@@ -715,6 +759,21 @@ namespace Heliopause
             return rotation*new Vector3(torque.x/18,torque.y/21,torque.z/5);
         }
 
+        // The lip of a fresh rut can brake the wreck and turn it, but the
+        // loose material yields against the original supporting grade.
+        Vector3 Substrate(Vector3 offset,Vector3 normal)
+        {
+            if(ImpactField.Count==0 || normal.y<=.45f) return normal;
+            double x=east+offset.x,z=north+offset.z;
+            if(!ImpactField.Intersects(x-1,z-1,x+1,z+1)) return normal;
+            const int span=OceanWorld.Spacing;
+            x=System.Math.Round(x/span)*span;
+            z=System.Math.Round(z/span)*span;
+            float left=OceanWorld.IntactHeight(x-span,z),right=OceanWorld.IntactHeight(x+span,z);
+            float back=OceanWorld.IntactHeight(x,z-span),front=OceanWorld.IntactHeight(x,z+span);
+            return new Vector3(left-right,2*span,back-front).normalized;
+        }
+
         internal float Hit(Expedition game,Vector3 localPoint,Vector3 normal,int section,
             float hardness,ref Vector3 velocity,float dt,float closing=0,
             float stemMass=0,Quaternion? contactPose=null,Vector3? soil=null,float penetration=0)
@@ -725,7 +784,10 @@ namespace Heliopause
             var feet=LandingGear.Feet;
             var arm=pose*(localPoint-new Vector3(0,1,(feet[0].z+feet[2].z)*.5f));
             var slip=velocity+Vector3.Cross(AngularVelocity,arm);
-            float speed=Mathf.Max(closing,-Vector3.Dot(slip,normal));
+            // The sweep can include commanded attitude changes and geometric
+            // overlap recovery. Only incoming momentum can drive the response.
+            float incoming=Mathf.Max(0,-Vector3.Dot(slip,normal));
+            float speed=Mathf.Max(closing,incoming);
             if(!(speed>0) || !float.IsFinite(speed)) return 0;
             float severity=speed*hardness;
             bool leg=section>=2 && section<=5 && game.damage.LegIntact(section-2);
@@ -743,31 +805,54 @@ namespace Heliopause
                 ContactSpeed=speed;
                 ImpactCount++;
             }
-            // Broken timber accelerates away. Its finite mass reduces the
-            // impulse at the hull. Intact ground has zero inverse mass.
-            float inverseMass=stemMass>0 ? 1/stemMass : 0;
-            float restitution=speed>2 && stemMass==0 ? (leg?.12f:.24f) : 0;
+            // Perfectly inelastic contact. K maps an impulse to the resulting
+            // point velocity, including the angular response of the hull.
+            float mobility=1+(stemMass>0 ? 1/stemMass : 0);
             var spin=Spin(pose,arm,normal);
-            float impulse=speed*(1+restitution)/(1+inverseMass+Vector3.Dot(Vector3.Cross(spin,arm),normal));
-            if((stemMass>0?impulse:speed)>HullDamage.GearLimit) Tumbling=true;
-            if(leg && !game.damage.LegIntact(section-2)) impulse=Mathf.Min(impulse,HullDamage.ShearSpeed);
-            if(soil is Vector3 offset)
-                DisplaceSoil(offset,slip,normal,impulse,penetration,leg);
-            velocity+=normal*impulse;
-            var omega=AngularVelocity+spin*impulse;
-
-            // Coulomb friction opposes the remaining motion along the contact
-            // patch. Preserve the rest, even after an oblique, high-speed hit.
-            var tangent=Vector3.ProjectOnPlane(velocity+Vector3.Cross(omega,arm),normal);
-            float slide=tangent.magnitude;
-            if(slide>.0001f)
+            var response=normal*mobility+Vector3.Cross(spin,arm);
+            float kNormal=Vector3.Dot(normal,response);
+            float impulse=incoming/kNormal;
+            var tangent=Vector3.ProjectOnPlane(slip+response*impulse,normal);
+            float slide=tangent.magnitude,friction=0;
+            var direction=Vector3.zero;
+            var twist=Vector3.zero;
+            if(slide>.0001f && impulse>0)
             {
-                var direction=-tangent/slide;
-                var twist=Spin(pose,arm,direction);
-                float grip=slide/(1+inverseMass+Vector3.Dot(Vector3.Cross(twist,arm),direction));
-                float friction=Mathf.Min(grip,impulse*(slide<.35f?.62f:.41f));
-                velocity+=direction*friction;
-                omega+=twist*friction;
+                // Solve both directions together. Independent friction would
+                // change the normal speed again on any off-centre impact.
+                direction=-tangent/slide;
+                twist=Spin(pose,arm,direction);
+                float cross=Vector3.Dot(response,direction);
+                float coupling=cross/kNormal;
+                float kTangent=mobility+Vector3.Dot(Vector3.Cross(twist,arm),direction);
+                float grip=slide/(kTangent-cross*coupling);
+                float mu=slide<.35f?.62f:.41f;
+                friction=Mathf.Min(grip,mu*impulse/Mathf.Max(.001f,1+mu*coupling));
+                impulse-=coupling*friction;
+            }
+            if((stemMass>0?impulse:speed)>HullDamage.GearLimit) Tumbling=true;
+            if(leg && !game.damage.LegIntact(section-2) && impulse>HullDamage.ShearSpeed)
+            {
+                friction*=HullDamage.ShearSpeed/impulse;
+                impulse=HullDamage.ShearSpeed;
+            }
+            var bed=normal;
+            if(soil is Vector3 offset)
+            {
+                bed=Substrate(offset,normal);
+                DisplaceSoil(offset,slip,normal,impulse,penetration,leg);
+            }
+            float separating=Mathf.Max(0,Vector3.Dot(velocity,bed));
+            velocity+=normal*impulse;
+            velocity+=direction*friction;
+            var omega=AngularVelocity+spin*impulse+twist*friction;
+            if(soil.HasValue && normal.y>.45f)
+            {
+                // A deforming bed absorbs the return stroke as one end of
+                // the wreck digs in. Preserve uphill travel and existing lift.
+                float recoil=Vector3.Dot(velocity,bed)-separating;
+                if(recoil>0) velocity-=bed*recoil;
+                omega/=1+.055f*impulse;
             }
             AngularVelocity=Tumbling ? Vector3.ClampMagnitude(omega,3.5f)*Mathf.Exp(-.85f*dt) : Vector3.zero;
             return Mathf.Clamp01((stemMass>0?severity:speed)/12);

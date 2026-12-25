@@ -80,8 +80,7 @@ namespace Heliopause
                 right=new Vector2(p.Direction.y,-p.Direction.x);
                 p.Travel=new Vector2(Vector2.Dot(right,travel),Vector2.Dot(p.Direction,travel));
             }
-            float pace=FaunaModels.Pace(p.Speed,p.TurnRate,p.Scale,p.Travel);
-            p.Phase=(p.Phase+dt*pace*2*PI/p.Stride)%(2*PI);
+            p.AdvanceStride(dt);
             p.Watching=Motion==FaunaPose.Watch && p.Rest==0;
             p.Feeding=Motion==FaunaPose.Graze && p.Rest==0 && p.Speed<.1f && Abs(p.TurnRate)<.1f;
             p.Graze=MoveTowards(p.Graze,p.Feeding?1:0,dt*(p.Running?5:1.4f));

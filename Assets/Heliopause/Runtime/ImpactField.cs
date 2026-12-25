@@ -11,7 +11,7 @@ namespace Heliopause
     [AutoStaticsCleanup]
     public static partial class ImpactField
     {
-        const int Visible = 16, Tile = 128, Region = 4096;
+        const int Visible = 16, Tile = IslandStream.Side, Region = 4096;
         const double Period = 2 * Math.PI * Radius;
         const float Reach = 1.6f; // 1.46 / (1 - .085) bounds the rough rim.
         public static event Action<int,double,double,float> Changed;
@@ -42,6 +42,29 @@ namespace Heliopause
                 b += axis.y * back;
                 float range = radius * Reach + margin;
                 return a * a + b * b <= range * range;
+            }
+
+            // Accumulate only over the capsule's bounds. Each lattice node
+            // receives each strike once, in the same order as point sampling.
+            internal bool Rasterize(double x, double z, float[] field)
+            {
+                double a = east - x, b = Wrap(north - z);
+                float r = radius * Reach;
+                int left = Math.Max(0, (int)Math.Floor(a - Math.Max(0, axis.x * length) - r));
+                int right = Math.Min(Tile, (int)Math.Ceiling(a - Math.Min(0, axis.x * length) + r));
+                int low = Math.Max(0, (int)Math.Floor(b - Math.Max(0, axis.y * length) - r));
+                int high = Math.Min(Tile, (int)Math.Ceiling(b - Math.Min(0, axis.y * length) + r));
+                if (left > right || low > high) return false;
+                bool moved = false;
+                float ignored = 0;
+                for (int j = low; j <= high; j++)
+                for (int i = left; i <= right; i++)
+                {
+                    ref float height = ref field[j * (Tile + 1) + i];
+                    Sample(x + i, z + j, ref height, ref ignored);
+                    moved |= height != 0;
+                }
+                return moved;
             }
 
             // The contact point is the deepest end. The approach extends
@@ -133,6 +156,25 @@ namespace Heliopause
             if (surface == null || !surface.tiles.TryGetValue((Cell(east), Cell(Wrap(north))), out var ids)) return 0;
             foreach (int i in ids) surface.marks[i].Sample(east, north, ref offset, ref intensity);
             return offset;
+        }
+
+        internal static bool Rasterize(double east, double north, float[] field)
+        {
+            var surface = Current;
+            if (surface == null) return false;
+            bool moved = false;
+            // Across the meridian the longitude period is not a multiple
+            // of the tile width. Preserve insertion order on that seam too.
+            if (north < -Period * .5 || north + Tile > Period * .5)
+            {
+                Array.Clear(field, 0, field.Length);
+                foreach (var scar in surface.marks) moved |= scar.Rasterize(east, north, field);
+                return moved;
+            }
+            if (!surface.tiles.TryGetValue((Cell(east), Cell(north)), out var ids)) return false;
+            Array.Clear(field, 0, field.Length);
+            foreach (int id in ids) moved |= surface.marks[id].Rasterize(east, north, field);
+            return moved;
         }
 
         public static float Sample(double east, double north) => Read(east, north, out _);

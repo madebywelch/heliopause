@@ -10,11 +10,15 @@ namespace Heliopause
 
         internal double FillSuit(double available)
         {
-            if(!Pack.Open || Lost || !Paused || !(available>0)) return 0;
+            if(!Inventory.OnFoot(this) || Paused!=Pack.Open || AtTitle) return 0;
             double accepted=Math.Min(SuitCapacity-suitSeconds,available);
-            if(!(accepted>0)) return 0;
-            suitSeconds+=accepted;
-            if(suitSeconds>=SuitCapacity) RefillingSuit=false;
+            if(accepted>0)
+            {
+                suitSeconds+=accepted;
+                if(suitSeconds>=SuitCapacity) RefillingSuit=false;
+            }
+            if(!Pack.Open && accepted<=0)
+                Notify(available>0?"Suit tank full":"Oxygen cartridge empty",1.75f);
             return accepted;
         }
     }
@@ -23,11 +27,18 @@ namespace Heliopause
     {
         const int Cartridge=180;
         public const int Magnification=6;
+        public const int BeltSize=6, SlotCount=BeltSize*2;
+        public enum Tool { None, Cartridge, Monocular, Detector }
+        readonly Tool[] slots=new Tool[SlotCount];
+        Tool equipped;
+        float transferEnd;
         public bool Open { get; private set; }
-        enum Tool { None, Monocular, Detector }
-        Tool heldTool;
-        public bool Equipped => heldTool==Tool.Monocular;
-        public bool ScannerEquipped => heldTool==Tool.Detector;
+        public int Selected { get; private set; }
+        public int Dragging { get; private set; }=-1;
+        public Tool this[int slot] => (uint)slot<SlotCount?slots[slot]:Tool.None;
+        public Tool Held => Time.time<transferEnd?Tool.Cartridge:equipped;
+        public bool Equipped => Held==Tool.Monocular;
+        public bool ScannerEquipped => Held==Tool.Detector;
         public HandheldScanner Scanner { get; }=new();
         public bool Scoped { get; private set; }
         public double Reserve { get; private set; }=Cartridge;
@@ -35,9 +46,26 @@ namespace Heliopause
         internal string Charge { get; private set; }
         internal string Delivery { get; private set; }
         internal bool Ready { get; private set; }
+        internal Vector2 Pointer { get; private set; }
+        internal int Hover { get; private set; }=-1;
+        internal bool Moving { get; private set; }
+        Vector2 pressed;
+
+        public Inventory() => LoadBelt();
+
+        void LoadBelt()
+        {
+            Array.Clear(slots,0,SlotCount);
+            slots[0]=Tool.Cartridge;
+            slots[1]=Tool.Monocular;
+            slots[2]=Tool.Detector;
+            Selected=0;
+        }
 
         internal void Hide()
         {
+            CancelDrag();
+            Hover=-1;
             Open=Scoped=false;
             Scanner.Reset();
         }
@@ -51,12 +79,14 @@ namespace Heliopause
         internal void Reset()
         {
             Hide();
-            heldTool=Tool.None;
+            LoadBelt();
+            transferEnd=0;
+            equipped=Tool.None;
             Reserve=Cartridge;
         }
 
         internal static bool OnFoot(Expedition game) => game.Seat==Expedition.Station.Walking &&
-            !game.ChangingSeat && !game.Exterior && !game.Lost;
+            !game.ChangingSeat && !game.Exterior && !game.Lost && !game.AtTitle;
 
         internal float View(Expedition game,float normal,bool held)
         {
@@ -72,15 +102,7 @@ namespace Heliopause
             Charge=Reserve>0?Avionics.TimeLeft((float)Reserve)+" remaining":"Cartridge empty";
             Ready=Reserve>0 && game.Air<100;
             Delivery=transferred>0?Avionics.TimeLeft((float)transferred)+" transferred to suit.":
-                Reserve<=0?"No reserve oxygen left.":Ready?"Only the oxygen you need is drawn.":"Suit full. Reserve held for later.";
-        }
-
-        internal void Refill(Expedition game)
-        {
-            if(!Open || !Ready || game.AtTitle) return;
-            double accepted=game.FillSuit(Reserve);
-            Reserve-=accepted;
-            Inspect(game,accepted);
+                Reserve<=0?"Reserve depleted.":Ready?"Draw only what the suit needs.":"Suit full. Reserve held for later.";
         }
 
         internal void Close(Expedition game)
@@ -90,102 +112,260 @@ namespace Heliopause
             Hide();
         }
 
-        internal void Equip(Expedition game,bool detector=false)
+        public bool BeginDrag(int slot)
         {
-            var tool=detector?Tool.Detector:Tool.Monocular;
-            if(!Open || !game.Paused || game.AtTitle || game.Lost || heldTool!=tool && !OnFoot(game)) return;
-            heldTool=heldTool==tool?Tool.None:tool;
-            Close(game);
-            game.SwitchSound(heldTool!=Tool.None);
+            if(!Open || Dragging>=0 || this[slot]==Tool.None) return false;
+            Selected=Dragging=slot;
+            pressed=Pointer;
+            return true;
         }
 
-        // Keyboard actions and the pointer share the same guarded commands.
-        // Consume the closing frame so no held flight or suit key leaks through.
+        public void CancelDrag()
+        {
+            Dragging=-1;
+            Moving=false;
+        }
+
+        // The source stays intact until a valid release. An item is either
+        // bound or stored, never a second copy with a separate charge.
+        public bool Drop(int slot)
+        {
+            int from=Dragging;
+            CancelDrag();
+            if(!Open || from<0 || (uint)slot>=SlotCount || slot==from) return false;
+            (slots[slot],slots[from])=(slots[from],slots[slot]);
+            Selected=slot;
+            if(from>=BeltSize || slot>=BeltSize)
+            {
+                var stored=slots[from>=BeltSize?from:slot];
+                if(stored==equipped) equipped=Tool.None;
+                if(stored==Tool.Cartridge) transferEnd=0;
+            }
+            return true;
+        }
+
+        internal void Use(Expedition game,int slot)
+        {
+            if(!OnFoot(game) || Open!=game.Paused || Dragging>=0 || this[slot]==Tool.None) return;
+            Selected=slot;
+            if(slot>=BeltSize)
+            {
+                // There are three tools and six belt positions.
+                int free=Array.IndexOf(slots,Tool.None,0,BeltSize);
+                if(free>=0 && BeginDrag(slot)) Drop(free);
+                return;
+            }
+
+            var item=slots[slot];
+            if(item==Tool.Cartridge)
+            {
+                double accepted=game.FillSuit(Reserve);
+                if(accepted>0)
+                {
+                    Reserve-=accepted;
+                    transferEnd=Time.time+1.25f;
+                    Scoped=false;
+                    Scanner.Reset();
+                    if(!Open) game.SwitchSound(true);
+                }
+                if(Open) Inspect(game,accepted);
+                return;
+            }
+            equipped=Held==item?Tool.None:item;
+            transferEnd=0;
+            Scoped=false;
+            Scanner.Reset();
+            Close(game);
+            game.SwitchSound(equipped!=Tool.None);
+        }
+
+        internal const int Width=970,Height=568;
+        public static Rect SlotRect(int slot,float w,float h)
+        {
+            if((uint)slot>=SlotCount) return default;
+            return new Rect((w-Width)*.5f+36+98*(slot%BeltSize),
+                (h-Height)*.5f+(slot<BeltSize?146:320),90,104);
+        }
+
+        void ReadPointer(Mouse mouse)
+        {
+            float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+            if(mouse==null || scale<=0 || !Application.isFocused && !Application.isBatchMode)
+            {
+                Hover=-1;
+                CancelDrag();
+                return;
+            }
+            var pos=mouse.position.ReadValue();
+            Pointer=new Vector2(pos.x,Screen.height-pos.y)/scale;
+            Hover=-1;
+            for(int i=0;i<SlotCount;i++)
+                if(SlotRect(i,Screen.width/scale,Screen.height/scale).Contains(Pointer)) { Hover=i; break; }
+            if(mouse.rightButton.wasPressedThisFrame) { CancelDrag(); return; }
+            if(mouse.leftButton.wasPressedThisFrame) BeginDrag(Hover);
+            if(Dragging<0) return;
+            Moving|=(Pointer-pressed).sqrMagnitude>16;
+            if(mouse.leftButton.wasReleasedThisFrame) Drop(Hover);
+        }
+
+        static int Shortcut(Keyboard keyboard)
+        {
+            for(int i=0;i<BeltSize;i++)
+                if(keyboard[Key.Digit1+i].wasPressedThisFrame || keyboard[Key.Numpad1+i].wasPressedThisFrame) return i;
+            return -1;
+        }
+
         internal bool Handle(Expedition game,Keyboard k)
         {
-            if(game.Lost || game.AtTitle)
+            if(!OnFoot(game))
             {
-                Hide();
-                return false;
+                Scoped=false;
+                if(!Open) return false;
+                Close(game);
+                return true;
             }
             if(Open)
             {
-                if(k.escapeKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame) Close(game);
-                else if(k.digit1Key.wasPressedThisFrame || k.numpad1Key.wasPressedThisFrame) Refill(game);
-                else if(k.digit2Key.wasPressedThisFrame || k.numpad2Key.wasPressedThisFrame) Equip(game);
-                else if(k.digit3Key.wasPressedThisFrame || k.numpad3Key.wasPressedThisFrame) Equip(game,true);
+                if(k.escapeKey.wasPressedThisFrame && Dragging>=0) CancelDrag();
+                else if(k.escapeKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame) Close(game);
+                else
+                {
+                    ReadPointer(Mouse.current);
+                    int slot=Shortcut(k);
+                    if(slot>=0) Use(game,slot);
+                }
                 return true;
             }
-            if(game.Paused || !OnFoot(game) || Mouse.current==null) Scoped=false;
-            if(game.Paused || !k.tabKey.wasPressedThisFrame) return false;
-            game.SetPaused(true);
-            Scoped=false;
-            Scanner.Reset();
-            Open=true;
-            Inspect(game,0);
-            return true;
+            if(game.Paused || Mouse.current==null) Scoped=false;
+            if(game.Paused || k.escapeKey.wasPressedThisFrame) return false;
+            if(k.tabKey.wasPressedThisFrame)
+            {
+                game.SetPaused(true);
+                Scoped=false;
+                Scanner.Reset();
+                Open=true;
+                Inspect(game,0);
+                return true;
+            }
+            int shortcut=Shortcut(k);
+            if(shortcut>=0) Use(game,shortcut);
+            // A live shortcut must not skip a frame of movement or life support.
+            return false;
         }
     }
 
     public sealed partial class Instruments
     {
-        Texture2D bottle,optic,aperture,scannerArt;
+        Texture2D aperture;
+        static readonly string[] BeltKeys={"1","2","3","4","5","6"};
+
+        static string ToolName(Inventory.Tool item,bool full=false) => item switch
+        {
+            Inventory.Tool.Cartridge => full?"Oxygen cartridge":"Oxygen",
+            Inventory.Tool.Monocular => full?"Field monocular":"Monocular",
+            Inventory.Tool.Detector => full?"Handheld life detector":"Detector",
+            _ => ""
+        };
+
+        void DrawHotbar(float w,float h)
+        {
+            var kit=game.Pack;
+            float start=(w-408)*.5f,y=h-72;
+            for(int i=0;i<Inventory.BeltSize;i++)
+            {
+                var item=kit[i];
+                bool empty=item==Inventory.Tool.None,held=!empty && item==kit.Held;
+                float x=start+69*i;
+                Fill(x,y,63,50,held?new Color(.018f,.16f,.17f,.96f):
+                    empty?new Color(.013f,.03f,.037f,.49f):panel);
+                Text(x+2,y-3,BeltKeys[i],13,held?water:empty?muted:frost,15,true);
+                if(!empty) GUI.DrawTexture(new Rect(x+7,y+15,50,27),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
+                if(item==Inventory.Tool.Cartridge)
+                    Fill(x+10,y+43,43*(float)(kit.Reserve/180),2,kit.Reserve<45?amber:water);
+                Fill(x,held?y-2:y+49,63,held?3:1,held?water:new Color(.61f,.82f,.83f,.32f));
+            }
+        }
+
+        void InventorySlot(Inventory kit,int i)
+        {
+            Rect r=Inventory.SlotRect(i,Inventory.Width,Inventory.Height);
+            var item=kit[i];
+            float x=r.x,y=r.y;
+            bool empty=item==Inventory.Tool.None;
+            bool ghost=kit.Moving && kit.Dragging==i;
+            bool over=kit.Hover==i && !ghost && (kit.Moving || !empty);
+            bool selected=kit.Selected==i && !ghost;
+            bool held=!empty && kit.Held==item;
+            var tint=over || selected?water:held?amber:line;
+            Fill(x,y,r.width,r.height,tint);
+            Fill(x+1,y+1,r.width-2,r.height-2,over?new Color(.033f,.122f,.134f):
+                selected?new Color(.021f,.087f,.099f):empty?ink:dim);
+            if(i<Inventory.BeltSize) Text(x+4,y-1,BeltKeys[i],14,selected?water:muted,18,true);
+            if(held) Fill(x+33,y,24,3,amber);
+            if(empty || ghost)
+            {
+                Fill(x+39,y+51,12,1,over?water:line);
+                Fill(x+44.5f,y+45.5f,1,12,over?water:line);
+                return;
+            }
+            GUI.DrawTexture(new Rect(x+5,y+27,80,41),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
+            Text(x,y+70,ToolName(item),14,selected?water:frost,r.width,true);
+        }
 
         void DrawInventory(float w,float h)
         {
             var kit=game.Pack;
-            if(!bottle) bottle=KitPortrait(false);
-            if(!optic) optic=KitPortrait(true);
-            if(!scannerArt) scannerArt=ScannerPortrait();
-            Fill(0,0,w,h,new Color(.002f,.005f,.009f,.67f));
-            GUI.BeginGroup(new Rect((w-784)/2,(h-598)/2,784,598));
-            Fill(0,0,784,598,ink);
-            Fill(0,0,784,2,line);
+            Fill(0,0,w,h,new Color(.002f,.005f,.009f,.65f));
+            GUI.BeginGroup(new Rect((w-Inventory.Width)*.5f,(h-Inventory.Height)*.5f,Inventory.Width,Inventory.Height));
+            Fill(0,0,Inventory.Width,Inventory.Height,ink);
+            Fill(0,0,Inventory.Width,2,line);
             Fill(0,0,112,2,water);
-            Text(35,22,"Inventory",29,frost,285);
+            Text(36,23,"Inventory",29,frost,285);
             var air=game.Air<25?amber:water;
-            Text(506,22,"Suit oxygen",15,muted,140);
-            Text(684,19,kit.Supply,19,frost,68,true);
-            Fill(507,59,240,4,line);
-            Fill(507,59,2.4f*game.Air,4,air);
-            Fill(36,90,712,1,line);
+            Text(676,22,"Suit oxygen",15,muted,140);
+            Text(868,19,kit.Supply,19,frost,68,true);
+            Fill(676,58,258,4,line);
+            Fill(676,58,2.58f*game.Air,4,air);
+            Fill(36,90,898,1,line);
+            Fill(645,118,1,315,line);
+            Text(36,101,"Quick access",19,frost,185);
+            Text(205,105,"Press a number key to use an item on foot.",15,muted,409);
+            Text(36,275,"Storage",19,frost,185);
+            Text(205,279,"Drag an item here to remove its shortcut.",15,muted,409);
+            for(int i=0;i<Inventory.SlotCount;i++) InventorySlot(kit,i);
 
-            void Item(float y,Texture2D image,string title,string detail,string info,Color color)
-            {
-                Fill(36,y+13,160,112,dim);
-                GUI.DrawTexture(new Rect(39,y+30,154,77),image,ScaleMode.ScaleToFit);
-                Text(223,y+14,title,21,frost,333);
-                Text(223,y+48,detail,16,color,333);
-                Text(223,y+80,info,15,muted,346);
-                Fill(36,y+138,712,1,line);
-            }
+            var item=kit[kit.Selected];
+            bool oxygen=item==Inventory.Tool.Cartridge;
+            bool detector=item==Inventory.Tool.Detector;
+            bool held=kit.Held==item;
+            bool stored=kit.Selected>=Inventory.BeltSize;
+            Fill(676,115,258,119,dim);
+            GUI.DrawTexture(new Rect(696,122,218,105),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
+            Text(676,245,ToolName(item,true),21,frost,265);
+            string spec=oxygen?kit.Charge:detector?"64 m    Automatic sweep":"6×    Optical magnification";
+            Text(676,278,spec,16,oxygen && kit.Reserve<=0?amber:water,262);
+            Text(676,320,oxygen?kit.Delivery:detector?"Hold right click to identify":"Hold right click to zoom in.",15,muted,266);
+            if(detector) Text(676,343,"plants and animals.",15,muted,266);
+            bool disabled=kit.Dragging>=0 || !stored && oxygen && !kit.Ready;
+            string action=stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spent":held?"Stow":"Equip";
+            if(disabled) Text(676,393,action,16,muted,258,true);
+            else if(Button(new Rect(676,385,258,46),action,true)) kit.Use(game,kit.Selected);
 
-            bool onFoot=Inventory.OnFoot(game);
-            Item(96,bottle,"Oxygen cartridge",kit.Charge,kit.Delivery,kit.Reserve>0?water:amber);
-            if(kit.Ready)
-            {
-                if(Button(new Rect(585,143,163,44),"1     Refill suit",true)) kit.Refill(game);
-            }
-            else Text(585,151,kit.Reserve>0?"Suit full":"Spent",16,muted,163,true);
-
-            Item(240,optic,"Field monocular",kit.Equipped?"6×    Equipped":"6×    Optical magnification",
-                onFoot?"Hold right click to look through it.":"Available on foot in first person.",water);
-            if(kit.Equipped || onFoot)
-            {
-                if(Button(new Rect(585,287,163,44),kit.Equipped?"2     Stow":"2     Equip",true)) kit.Equip(game);
-            }
-            else Text(585,295,"Stowed",16,muted,163,true);
-            Item(384,scannerArt,"Handheld life detector",kit.ScannerEquipped?"64 m    Equipped":"64 m    Automatic sweep",
-                onFoot?"Hold right click to identify plants and animals.":"Available on foot in first person.",water);
-            if(kit.ScannerEquipped || onFoot)
-            {
-                if(Button(new Rect(585,431,163,44),kit.ScannerEquipped?"3     Stow":"3     Equip",true)) kit.Equip(game,true);
-            }
-            else Text(585,439,"Stowed",16,muted,163,true);
-            Text(36,543,"Flight paused",15,muted,210);
-            Text(223,543,"Tab or Esc to return",15,muted,300);
-            if(Button(new Rect(585,538,163,42),"Close")) kit.Close(game);
+            Fill(36,468,898,1,line);
+            string hint=kit.Moving?kit.Hover<0 || kit.Hover==kit.Dragging?"Release to cancel":
+                kit[kit.Hover]==Inventory.Tool.None?"Release to move":"Release to swap":
+                "Click to inspect. Drag between slots to move or swap.";
+            Text(36,486,hint,16,kit.Moving?water:frost,570);
+            Text(36,516,kit.Moving?"Right click or Esc to cancel":"Flight paused     /     Tab or Esc to return",14,muted,550);
+            if(Button(new Rect(759,494,175,44),"Close")) kit.Close(game);
             GUI.EndGroup();
+            if(kit.Moving)
+            {
+                var pos=kit.Pointer;
+                Fill(pos.x-51,pos.y-31,102,62,water);
+                Fill(pos.x-50,pos.y-30,100,60,dim);
+                GUI.DrawTexture(new Rect(pos.x-45,pos.y-23,90,46),game.Tools.Portrait(item),ScaleMode.ScaleToFit);
+            }
         }
 
         void DrawMonocular(float w,float h)
@@ -237,89 +417,6 @@ namespace Heliopause
             texture.SetPixels32(pixels);
             texture.Apply(true,true);
             return texture;
-        }
-        // Orthographic cut of a turned pressure bottle or optical barrel.
-        // Sweep the profiles once at double resolution, retaining the glass
-        // and metal highlights even in the small inventory thumbnails.
-        static Texture2D KitPortrait(bool lens)
-        {
-            const int width=384,height=192;
-            const float tilt=.44f;
-            var pixels=new Color32[width*height];
-            var alloy=new Color(.71f,.76f,.77f);
-            var carbon=new Color(.19f,.24f,.27f);
-            var rubber=new Color(.095f,.128f,.15f);
-            var enamel=new Color(.21f,.72f,.69f);
-            var brass=new Color(.89f,.61f,.29f);
-            void Turn(int a,int b,int radius,Color finish,bool ribs=false,bool glass=false)
-            {
-                for(int row=height/2-2*radius;row<height/2+2*radius;row++)
-                {
-                    float y=(row+.5f-height/2)*.5f;
-                    float reach=Mathf.Sqrt(radius*radius-y*y);
-                    float shine=Mathf.Clamp01(1-Mathf.Abs(y/radius-.53f)*4);
-                    var color=finish*(.58f+.38f*y/radius+.32f*reach/radius)+
-                        Color.white*(.28f*shine*shine+.16f*Mathf.Pow(Mathf.Abs(y/radius),9));
-                    int left=Mathf.Max(0,Mathf.RoundToInt((a-tilt*reach)*2));
-                    int end=Mathf.Min(width,Mathf.RoundToInt((b+tilt*reach)*2));
-                    for(int col=left;col<end;col++)
-                    {
-                        float x=(col+.5f)*.5f-b;
-                        Color shade=color;
-                        if(x>-tilt*reach)
-                        {
-                            float side=x/(tilt*radius),up=y/radius;
-                            float r=side*side+up*up;
-                            shade=finish*(.57f+.25f*up+.48f*Mathf.Clamp01((r-.86f)*8));
-                            if(glass)
-                            {
-                                float arc=Mathf.Clamp01(1-2*Mathf.Abs(.6f*side+.9f*up-.67f));
-                                shade=Color.Lerp(new Color(.021f,.047f,.10f),new Color(.12f,.66f,.72f),
-                                    arc*arc+.21f*r)+new Color(.39f,.17f,.15f)*Mathf.Pow(r,5);
-                            }
-                        }
-                        else if(ribs && col%7<2) shade*=.45f;
-                        shade.a=1;
-                        pixels[row*width+col]=shade;
-                    }
-                }
-            }
-
-            if(lens)
-            {
-                Turn(17,40,19,rubber);
-                Turn(21,28,20,carbon,true);
-                Turn(38,47,17,alloy);
-                Turn(43,61,21,carbon,true);
-                Turn(60,118,25,carbon);
-                Turn(66,75,26,rubber);
-                Turn(77,108,26,carbon,true);
-                Turn(116,120,25,brass);
-                Turn(121,129,27,carbon);
-                Turn(129,137,29,carbon);
-                Turn(137,158,32,rubber,true);
-                Turn(158,162,32,carbon);
-                Turn(162,166,29,rubber);
-                Turn(166,167,24,carbon,false,true);
-            }
-            else
-            {
-                Turn(19,26,22,carbon);
-                Turn(23,33,26,carbon,true);
-                Turn(33,120,26,alloy);
-                Turn(41,45,26,enamel);
-                Turn(48,71,26,enamel);
-                Turn(112,121,26,enamel);
-                Turn(121,128,25,alloy);
-                Turn(128,134,23,alloy);
-                Turn(134,139,19,alloy);
-                Turn(139,145,14,carbon);
-                Turn(145,151,14,brass);
-                Turn(151,161,16,carbon,true);
-                Turn(161,172,10,alloy);
-                Turn(172,174,7,rubber);
-            }
-            return KitTexture(width,height,pixels,lens?"Field monocular":"Oxygen cartridge");
         }
     }
 }

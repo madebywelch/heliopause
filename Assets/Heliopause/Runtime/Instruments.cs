@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0004";
+        public const string BuildNumber="0005";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -149,7 +149,9 @@ namespace Heliopause
             ("V    /    T","Exterior view    /    30× in stable orbit"),
             ("J","Align and warp, cancel or reverse"),
             ("P","Show or hide frame rate"),
-            ("Tab","Inventory"),
+            ("Tab","Inventory on foot    /    Life pulse at helm"),
+            ("1 to 6","Use or stow a hotbar item"),
+            ("Option + double click","Focus Navigation    /    Esc to return"),
             ("Esc","Resume")
         };
 
@@ -158,6 +160,8 @@ namespace Heliopause
             if(game.AtTitle) return "Use Space to rise and C to descend. Throttle sets engine power. Press H to brake and hover.";
             if(game.steps.Overturned) return game.Outside?"Face the open hatch and press Space to climb back inside.":
                 "Overturned. Use the hatch to escape or take the helm to recover the ship.";
+            if(game.Outside && game.Exposure.Acid>.02f)
+                return "Corrosive rain is straining the suit. Seek cover or return through the hatch.";
             if(game.Outside) return game.Air<25 ? "Suit oxygen is low. Return to the hatch now." :
                 "Aim at the hatch and press E to board. Hold Shift to run or Ctrl to crouch.";
             if(game.Route.Active && HullDamage.SolarHeat(game.Sun.Flux)>0)
@@ -166,7 +170,7 @@ namespace Heliopause
             if(HullDamage.SolarHeat(game.Sun.Flux)>0) return "High solar flux. Steer away from the star before the hull overheats.";
             if(game.GearDown && game.damage.GearLoad>=Avionics.GearCaution)
                 return game.GearBlocked ? "Landing gear under load. Slow down and climb clear of the ground." :
-                    "Airflow is straining the landing gear. Press L at the helm to retract it.";
+                    "Airflow is straining the gear. Reduce speed until the struts finish retracting.";
             if(game.Exterior) return "Move the mouse to orbit the ship. Press V to return to first person.";
             if(!game.damage.CanSeal) return "Cabin leak. Aim at the hatch on foot and press F to repair the hull.";
             if(game.damage.Integrity<=0) return "Hull failure. Aim at the hatch on foot and press F to restore the drive.";
@@ -219,7 +223,7 @@ namespace Heliopause
             }
             if(game.DoorOpen) return "Close the hatch before takeoff.";
             return game.Throttle<.2f ? "Raise throttle to 20% with Shift, then use Space to climb." :
-                "Use Space to climb. Press L to retract the landing gear once clear of the surface.";
+                "Use Space to climb. L retracts the gear manually. At 90 m/s it retracts automatically.";
         }
 
         void PauseMenu(float width,float height)
@@ -242,7 +246,7 @@ namespace Heliopause
             var s=game.Settings;
             for(int i=0;i<Bindings.Length;i++)
             {
-                float y=163+i*23.4f;
+                float y=159+i*21.2f;
                 var b=Bindings[i];
                 if(s.ctrlDescends && b.keys=="I    /    Shift    Ctrl") b=("I    /    Shift    Z",b.action);
                 if(s.ctrlDescends && b.keys=="Space    /    C") b=("Space    /    Ctrl or C",b.action);
@@ -376,21 +380,23 @@ namespace Heliopause
             bool panels=helm && !game.Exterior && game.systems.IsOn("Instruments");
             if(game.Pack.Scoped && !game.Exterior) DrawMonocular(w,h);
             LifeDisplay(h);
-            if(game.Pack.Scanner.Operating) DrawScanner(w,h);
+            if(game.Pack.Scanner.Operating && game.Pack.Scanner.Aiming) DrawScanner(w,h);
             if(helm) DriveDisplay(w,h);
             FlightAlert(w);
             if (game.Exterior || game.Pack.Scoped) return;
-            if (helm) NavMarker(scale);
+            bool onFoot=Inventory.OnFoot(game);
+            if(onFoot) DrawHotbar(w,h);
+            if(helm && !game.pointer.MapFocused) NavMarker(scale);
             if (helm && game.pointer.Free) game.pointer.Draw(scale);
-            else if (game.Target!=null)
+            else if (game.Target!=null && !game.Pack.Scanner.Aiming)
             {
                 Fill(w*.5f-2,h*.5f-2,4,4,amber);
-                if (!helm) Strip(game.Target,h-57,w);
+                if (!helm) Strip(game.Target,h-(onFoot?128:57),w);
             }
-            else if (game.Seat==Expedition.Station.Walking && game.Prompt.Length>0)
+            else if (onFoot && !game.Pack.Scanner.Aiming && game.Prompt.Length>0)
             {
                 Fill(w*.5f-2,h*.5f-2,4,4,amber);
-                Strip(game.Prompt,h-57,w);
+                Strip(game.Prompt,h-128,w);
             }
             if (!helm && game.Sun.Flux>HullDamage.SolarLimit)
                 Strip("Stellar heat is damaging the hull. Return to the helm.",30,w);

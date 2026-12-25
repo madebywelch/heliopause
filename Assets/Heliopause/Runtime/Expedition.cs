@@ -34,6 +34,8 @@ namespace Heliopause
         public Transfer Route {get;}=new();
         public bool Holding {get;private set;}
         public bool Leveling {get; private set;}
+        public HeldTools Tools {get;private set;}
+        public StormExposure Exposure {get;}=new();
         public Footing Feet {get; private set;}
         public FaunaField Fauna {get; private set;}
         public BoardingSteps steps;
@@ -57,6 +59,10 @@ namespace Heliopause
         public float PowerPercent => Power.Percent;
         public float PowerDraw => Power.Draw;
         public bool GearDown {get;private set;}=true;
+        // Use a lower limit for a new deployment so a small speed change
+        // near the automatic stow point cannot immediately reverse the motors.
+        public const float GearStowSpeed=90, GearDeploySpeed=70;
+        public bool GearTooFast => PilotSpeed>GearDeploySpeed;
         public bool GearBlocked => !InOrbit && !Afloat && Local.Clearance<(GearDown?1.8f:.45f);
         public float Bank {get;private set;}
         public Quaternion Rotation => Quaternion.Euler(Attitude.y,Attitude.x,Bank)*Local.SeaRotation;
@@ -154,6 +160,7 @@ namespace Heliopause
             Fauna=new FaunaField(this);
             CameraResponse.Install(this);
             ShipDetail.Install(this);
+            Tools=new HeldTools(this);
             suitHelmet=suit ? suit.Find("SuitHelmet") : null;
             if(Application.isEditor && Application.isBatchMode)
             {
@@ -249,10 +256,15 @@ namespace Heliopause
             Cursor.visible = value;
         }
 
-        void LateUpdate() => Debris.Draw(this);
+        void LateUpdate()
+        {
+            Tools?.Tick(Time.deltaTime);
+            Debris.Draw(this);
+        }
 
         void OnDestroy()
         {
+            Tools?.Dispose();
             Fauna?.Dispose();
             Bay?.Dispose();
             Debris.Dispose();
@@ -280,8 +292,10 @@ namespace Heliopause
                 return;
             }
             if (k == null) return;
-            if(Pack.Handle(this,k)) { Fauna.Tick(0); return; }
-            if(!Lost && k.escapeKey.wasPressedThisFrame) SetPaused(!Paused);
+            if(!Paused && !Lost && Seat==Station.Helm && k.tabKey.wasPressedThisFrame)
+                avionics.Pulse();
+            else if(Pack.Handle(this,k)) { Fauna.Tick(0); return; }
+            if(!Lost && k.escapeKey.wasPressedThisFrame && !pointer.CloseMap()) SetPaused(!Paused);
             if (Paused)
             {
                 // Instance submissions last one frame, even when time is frozen.
@@ -444,6 +458,7 @@ namespace Heliopause
             LifeSupport(dt);
             if(Seat==Station.Berth && Bunk.Tick(dt,ref yaw,ref pitch)) Seat=Station.Walking;
             weather.Simulate(this,dt);
+            Exposure.Tick(this,dt);
             Warning.Tick(dt);
             UpdateView(dt);
             Bay.Tick(dt);
@@ -673,6 +688,11 @@ namespace Heliopause
                     Notify(GearDown?"GEAR LOADED":"LIFT TO DEPLOY GEAR");
                     return;
                 }
+                if(!GearDown && GearTooFast)
+                {
+                    Notify($"SLOW TO {GearDeploySpeed:0} M/S TO DEPLOY");
+                    return;
+                }
                 GearDown=!GearDown;
                 return;
             }
@@ -826,7 +846,7 @@ namespace Heliopause
             var a=Attitude+turnRate*dt;
             Attitude=new(Mathf.DeltaAngle(0,a.x),Mathf.Clamp(a.y,-90,90));
             Bank=Mathf.DeltaAngle(0,Bank+rollRate*dt);
-            if(!InOrbit && Local.Tumbling)
+            if(!InOrbit && Local.Rotating)
             {
                 // Do not feed impact angular momentum through the stick response.
                 // Preserve pilot input and let contact friction arrest the spin.
@@ -903,6 +923,16 @@ namespace Heliopause
             if(damage.Integrity<=0 && EngineOn) IsolateDrive();
             var relative=InOrbit?Vector3.zero:Quaternion.Inverse(Rotation)*(Local.Velocity-weather.Airflow.Wind);
             damage.AirLoad(InOrbit?0:Squall.DensityAt(Altitude),relative,dt);
+            // The struts still carry air loads until physically folded. Leave
+            // them extended while supporting a crash, even on a fast slide.
+            if(GearDown && damage.Integrity>0 && damage.LegsIntact>0 &&
+               (InOrbit || Hovering && !Local.Tumbling && !Local.HullRest && Local.Clearance>5) &&
+               (PilotSpeed>=GearStowSpeed || damage.GearLoad>=Avionics.GearCaution))
+            {
+                GearDown=false;
+                Notify("Landing gear retracting",2);
+                SwitchSound(false);
+            }
             if(InOrbit) Route.Observe(Path,Attitude);
             else if(Altitude>2400) Route.Track(Latitude,SurfaceAngle,Altitude);
             if((oldHeight<Squall.AtmosphereTop)!=(Altitude<Squall.AtmosphereTop) && envelope)
@@ -1027,7 +1057,7 @@ namespace Heliopause
         {
             if(!(dt>0) || !float.IsFinite(dt) || Paused || Lost) return;
             bool outside=Outside, ventilation=systems.IsOn("Ventilation");
-            damage.AirCycle(dt,ventilation,DoorOpen,Altitude,weather.Airflow.Storm);
+            damage.AirCycle(dt,ventilation,DoorOpen,Altitude,weather.Airflow.PressureSeverity);
             bool pumping=ventilation && damage.Integrity>0 && damage.CanSeal && !DoorOpen;
 
             // Percent of a full cabin's oxygen supply. Pressure limits the
@@ -1044,12 +1074,20 @@ namespace Heliopause
             OnSuit=outside || DoorOpen || CabinOxygen<MinimumAir;
             sounds.CabinCycle(pumping,CabinOxygen>=MinimumAir);
             RefillingSuit=!OnSuit && pumping && CabinOxygen>=80 && suitSeconds<SuitCapacity;
-            if(OnSuit) suitSeconds=System.Math.Max(0,suitSeconds-dt);
+            if(OnSuit) suitSeconds=System.Math.Max(0,suitSeconds-dt*(1+Exposure.SuitDrain));
             else if(RefillingSuit)
                 suitSeconds=System.Math.Min(SuitCapacity,suitSeconds+dt*SuitCapacity/RefillTime);
 
             Recovery = Mathf.MoveTowards(Recovery,0,dt*.85f);
-            if (!outside || transform.position.y > -6 || Lost) return;
+            if(!outside || InOrbit || Lost) return;
+            // Recovery is for deep immersion. The deck can be many metres
+            // above a dry valley, and its up axis tilts with the landed ship.
+            var offset=Rotation*transform.position;
+            var altitude=Local.Position.y+offset.y;
+            double east=Latitude*OceanWorld.Radius+offset.x;
+            double north=SurfaceAngle*OceanWorld.Radius+offset.z;
+            if(altitude>OceanWorld.Waterline(east,north)-OpenOcean.Draft-6 ||
+               OceanWorld.TryGround(east,north,out _)) return;
             open = false;
             Recovery = 1;
             SetStation(Station.Walking);

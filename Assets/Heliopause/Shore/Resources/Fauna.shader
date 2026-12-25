@@ -11,6 +11,7 @@ Shader "Heliopause/Fauna"
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaVariation)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaAttention)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaPosture)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaImpact)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaFoot0)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaFoot1)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaFoot2)
@@ -106,24 +107,27 @@ Shader "Heliopause/Fauna"
             float4 individual=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaVariation);
             float4 focus=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaAttention);
             float4 posture=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaPosture);
-            float rest=smoothstep(.067,1,posture.x);
+            float4 fall=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaImpact);
+            float rest=lerp(smoothstep(.067,1,posture.x),.31,fall.y);
+            float active=1-fall.y;
             float steer=clamp(posture.y*.44,-1,1);
-            float phase=motion.x, speed=motion.y, alarm=motion.w;
-            float watch=max(alarm,focus.x);
-            float feed=motion.z*(1-watch)*(1-rest);
+            float phase=motion.x, run=motion.y, alarm=motion.w;
+            float watch=max(alarm,focus.x)*active;
+            float feed=motion.z*(1-watch)*(1-rest)*active;
             float arid=individual.z;
             float clock=individual.w;
-            float travel=smoothstep(.015,.37,posture.w);
-            float run=saturate(speed*.23);
+            float travel=smoothstep(.015,.37,posture.w)*active;
+            // Weight settles over the supporting feet, rising during flight.
+            float support=phase-PI*(.5+(1-arid)/3);
             float breath=individual.w*(1.8+individual.y*.55)+individual.x*29;
             float scan=clock*(.75+.43*focus.z)+individual.y*17;
             float sampling=.5+.5*sin(1.93*scan);
-            float3 sway=float3(.021*sin(phase)*travel,
-                .008*sin(breath)-(.022+.021*run)*cos(phase*2)*travel,0);
+            float3 sway=float3(.021*sin(phase)*travel*(1-.48*run),
+                .008*sin(breath)*active-(.022+.008*run)*cos(2*support)*travel,0);
             // The shoulders descend first. The hindquarters follow once
             // the feet have reached their folded stance under the trunk.
             float station=v.joint.w>2.5?v.joint.z:v.p.z;
-            sway.y-=rest*lerp(.608,.535,arid)+.071*sin(PI*rest)*station;
+            sway.y-=rest*lerp(.608,.535,arid)+.071*sin(PI*rest)*station*active;
             sway.x+=travel*(steer*.075+posture.z*.047)*(.67+.39*station);
             float3 p=v.p+sway, n=v.n;
             if(v.joint.w>2.5)
@@ -146,6 +150,8 @@ Shader "Heliopause/Fauna"
                         float twitch=Pow4(saturate(sin(scan*1.7+side*1.64)));
                         float lift=side*(.22*watch+.19*twitch*sin(17*scan)-.09*feed);
                         float turn=side*(.50*watch+.13*sin(scan+side))-.27*focus.y*watch;
+                        lift=lerp(lift,side*.42,fall.y);
+                        turn*=active;
                         ear.xy=RotatePair(ear.xy,lift);
                         ear.xz=RotatePair(ear.xz,turn);
                         n.xy=RotatePair(n.xy,lift);
@@ -166,7 +172,7 @@ Shader "Heliopause/Fauna"
                         delta.x+=jaw*sin(bite)*.009;
                     }
                     pitch=(v.bend.w-.087*(1-sampling))*feed-(.23-.102*travel)*watch
-                          +.018*sin(breath+.3)+.022*travel*cos(phase*2)+rest*.296;
+                          +.018*sin(breath+.3)+.018*travel*cos(2*support-.4)+rest*.296;
                     yaw=(.105+.118*feed+.095*watch)*sin(scan)+.045*sin(3.1*scan)
                         -(.57*watch*(1-.52*travel)+.46*feed)*focus.y-.27*steer;
                 }
@@ -175,6 +181,9 @@ Shader "Heliopause/Fauna"
                     pitch=.09*sin(breath+v.end.w*2)+watch*.2+rest*.34;
                     yaw=.31*sin(breath-2*v.end.w)+.15*travel*sin(phase);
                 }
+                bool head=v.joint.w<1.5;
+                pitch=lerp(pitch,head?.32:.16,fall.w);
+                yaw=lerp(yaw,fall.x*(head?-.235:.58),fall.w);
                 pitch*=v.end.w;
                 yaw*=v.end.w;
                 delta.yz=RotatePair(delta.yz,pitch);
@@ -186,16 +195,29 @@ Shader "Heliopause/Fauna"
             else
             {
                 float chest=1-smoothstep(.15,.65,abs(p.z));
-                p.x*=1+.022*chest*sin(breath);
+                p.x*=1+.022*chest*sin(breath)*active;
                 // Only the unsupported sail lifts. The back remains bonded
                 // to the shoulders while the animal flares its crest.
-                float sail=arid*smoothstep(.96,1.29,v.p.y);
+                float sail=arid*active*smoothstep(.96,1.29,v.p.y);
                 p.y+=sail*(.093*watch-.057*feed+.012*sin(breath+4*v.p.z));
                 p.x+=sail*(.015*sin(3*scan+5*v.p.z)+.041*watch*focus.y);
             }
             // The soft underside flattens against the ground as it bears weight.
             float contact=max(0,.04-p.y);
             if(v.joint.w<.5) p.y+=6.25*contact*contact*rest;
+            if(fall.z>0)
+            {
+                // Pivot from the belly onto the flank. Compress only the soft
+                // tissue and folded appendages that meet the support plane.
+                float flank=lerp(.319,.211,arid);
+                float pivot=lerp(.78,.59,arid);
+                p.xy=RotatePair(p.xy,-fall.x*fall.z);
+                p.xy+=sin(fall.z)*float2(-fall.x*pivot,flank);
+                n.xy=RotatePair(n.xy,-fall.x*fall.z);
+                float width=clamp(.22*fall.z,.0001,.055);
+                float depth=1-p.y/width;
+                if(depth>0) p.y=width/(1+depth+depth*depth);
+            }
             Surface o;
             o.p=TransformObjectToWorld(p);
             o.positionCS=TransformWorldToHClip(o.p);
@@ -219,7 +241,6 @@ Shader "Heliopause/Fauna"
             #pragma vertex Pose
             #pragma fragment Pigment
             #pragma multi_compile_instancing
-            #pragma instancing_options assumeuniformscaling
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -303,7 +324,6 @@ Shader "Heliopause/Fauna"
             #pragma vertex Shadow
             #pragma fragment Depth
             #pragma multi_compile_instancing
-            #pragma instancing_options assumeuniformscaling
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             float3 _LightDirection, _LightPosition;
             Surface Shadow(Skin v)
@@ -330,7 +350,6 @@ Shader "Heliopause/Fauna"
             #pragma vertex Pose
             #pragma fragment Depth
             #pragma multi_compile_instancing
-            #pragma instancing_options assumeuniformscaling
             ENDHLSL
         }
 
@@ -343,7 +362,6 @@ Shader "Heliopause/Fauna"
             #pragma vertex Pose
             #pragma fragment Normals
             #pragma multi_compile_instancing
-            #pragma instancing_options assumeuniformscaling
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
             half4 Normals(Surface i) : SV_Target { return half4(PackNormalWSToTexture(SafeNormalize(i.n)),0); }
             ENDHLSL
