@@ -31,7 +31,8 @@ namespace Heliopause
         [Serializable]
         sealed class Sample
         {
-            public string id, globe, region, surface, flora;
+            public string id, name, globe, region, surface, flora;
+            public bool playable;
             public int world;
             public uint seed;
             public double latitude, longitude, eastM, northM;
@@ -86,12 +87,12 @@ namespace Heliopause
                 yield break;
             }
 
-            yield return (0, OceanWorld.DefaultSeed(0));
-            yield return (1, OceanWorld.DefaultSeed(1));
+            for (int i = 0; i < OceanWorld.WorldCount; i++)
+                yield return (i, OceanWorld.DefaultSeed(i));
             // A spread of sea levels, bed thicknesses, aerosol loads and humidities.
             uint[] varied = { 898631821, 2115825671, 2052421126, 2541784844, 4083484033,
                 2056074554, 1449726070, 2315113675, 2230121904, 831249888 };
-            for (int i = 0; i < varied.Length; i++) yield return (i % 2, varied[i]);
+            for (int i = 0; i < varied.Length; i++) yield return (i % OceanWorld.WorldCount, varied[i]);
         }
 
         // Fibonacci lattice, uniform in area rather than in latitude.
@@ -202,7 +203,7 @@ namespace Heliopause
             }
         }
 
-        static void Capture(Expedition game, Sample site)
+        static IEnumerator Capture(Expedition game, Sample site)
         {
             float yaw = Coast(site);
             var frame = new Orbit(site.northM / Radius, site.eastM / Radius);
@@ -227,8 +228,11 @@ namespace Heliopause
             Vector3 target = orbit.Local(up) - Vector3.up * (float)(1 + orbit.Altitude / Radius);
             Render(game.eyes, site.region, Quaternion.LookRotation(target), 40);
 
-            // The stream uploads two of its 49 local cells per tick.
-            Place(game, site.eastM, site.northM, 4, 26);
+            // Outside the hull footprint the streamer publishes one cell
+            // per tick. Let the entire 7 by 7 neighbourhood settle.
+            // Keep the invisible ship's water reflection behind the camera.
+            var coastEye = Quaternion.Euler(0, yaw, 0) * new Vector3(0, 6, 16);
+            Place(game, site.eastM - coastEye.x, site.northM - coastEye.z, 4, 49);
             var air = game.weather.Airflow;
             site.cloudBaseM = air.CloudBase;
             site.windX = air.SurfaceWind.x;
@@ -236,29 +240,62 @@ namespace Heliopause
             site.windSpeed = air.SurfaceWind.magnitude;
             site.storm = air.Storm;
             site.precipitation = air.Rain;
+            Surface(game, site.seed, coastEye);
+            Render(game.eyes, site.surface, Quaternion.Euler(4, yaw, 0), 43, eye: coastEye);
+            // Instanced vegetation lives until frame end. Move the stream
+            // only after the previous set of draw commands has expired.
+            yield return null;
+            PhotographShore(game, site, yaw);
+        }
+
+        static void Surface(Expedition game, uint seed, Vector3 eye)
+        {
+            game.eyes.transform.position = eye;
             var rain = game.weather.shower;
             if (rain.gameObject.activeSelf)
             {
                 rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-                rain.randomSeed = site.seed | 1u;
+                rain.randomSeed = seed | 1u;
                 rain.Simulate(.85f, true, true, false);
             }
             var field = game.weather.GetComponent<FloraField>();
-            game.eyes.transform.position = Vector3.up * 6;
             for (int i = 0; i < 40; i++) field.Refresh(false);
             field.Refresh(true);
             Physics.SyncTransforms();
-            Render(game.eyes, site.surface, Quaternion.Euler(4, yaw, 0), 43);
-            PhotographShore(game, site, yaw);
         }
 
         // Walk in from the sea on the generated ground. Prefer a clear
         // sightline beside a tree, without planting anything for the camera.
         static void PhotographShore(Expedition game, Sample site, float yaw)
         {
-            const float deck = 4;
-            Vector3 eye = new(0, 6, 0), target = eye + Quaternion.Euler(8, yaw, 0) * Vector3.forward;
-            float best = float.NegativeInfinity;
+            // A cove can be wider than the physical trunk range. Re-anchor
+            // the grass and trunk grids on the nearest vegetated headland.
+            var heading = Quaternion.Euler(0, yaw, 0);
+            float best = float.NegativeInfinity, deck = 0;
+            double east = site.eastM, north = site.northM;
+            for (int ahead = 16; ahead <= 132; ahead += 4)
+            for (int side = -56; side <= 56; side += 4)
+            {
+                var offset = heading * new Vector3(side, 0, ahead);
+                double x = site.eastM + offset.x, z = site.northM + offset.z;
+                if (!OceanWorld.TryFloor(x, z, out float ground) || ground < .7f ||
+                    !OceanWorld.TryLand(x, z, out _, out var normal) || normal.y < .85f ||
+                    OceanWorld.OverlapsRock(x, z, 1)) continue;
+                var habitat = Habitat.Sample(x, z, ground, normal);
+                float rank = habitat.Grass + .4f * habitat.Soil - .003f * offset.magnitude;
+                if (habitat.Suitable(0)) rank += .55f;
+                if (rank <= best) continue;
+                best = rank;
+                east = x;
+                north = z;
+                deck = ground + 6;
+            }
+            if (!float.IsFinite(best)) throw new InvalidOperationException($"No walkable shore near {site.id}");
+            Place(game, east, north, deck, 12);
+            var eye = Vector3.down * (6 - 1.48f);
+            var target = eye + Quaternion.Euler(14, yaw, 0) * Vector3.forward;
+            Surface(game, site.seed, eye);
+            best = float.NegativeInfinity;
             var trunks = Object.FindObjectsByType<FloraTrunk>();
             foreach (var trunk in trunks)
             {
@@ -268,7 +305,7 @@ namespace Heliopause
                 {
                     var facing = Quaternion.Euler(0, i * 30, 0) * Vector3.forward;
                     var from = root - facing * 9;
-                    if (!OceanWorld.TryFloor(site.eastM + from.x, site.northM + from.z, out float y) || y < .7f) continue;
+                    if (!OceanWorld.TryFloor(east + from.x, north + from.z, out float y) || y < .7f) continue;
                     from.y = y - deck + 1.48f;
                     if (Physics.CheckSphere(from, .45f)) continue;
                     var aim = root + Vector3.up * 2.4f + Vector3.Cross(Vector3.up,facing) * 2.7f;
@@ -311,14 +348,17 @@ namespace Heliopause
                 OceanWorld.World = world;
                 OceanWorld.SetPreviewSeed(world, seed);
                 var geology = OceanWorld.Geology(world);
-                string id = seed == OceanWorld.DefaultSeed(world) ? (world == 0 ? "vesper" : "ochre") : $"s{catalog.worlds.Count:D2}";
+                bool playable = seed == OceanWorld.DefaultSeed(world);
+                string name = OceanWorld.Name(world).ToLowerInvariant();
+                string id = playable ? name : $"s{catalog.worlds.Count:D2}";
                 var site = new Sample {
-                    world = world, seed = OceanWorld.Seed(world), id = id,
+                    world = world, seed = OceanWorld.Seed(world), id = id, playable = playable,
+                    name = char.ToUpperInvariant(name[0]) + name.Substring(1),
                     globe = id + "-globe.png", region = id + "-region.png", surface = id + "-surface.png", flora = id + "-flora.png",
                     landFraction = LandFraction(), atmosphereHeightM = Squall.AtmosphereTop,
                     seaThreshold = geology.x, heightScale = geology.y, terraceMix = geology.z, strataStepM = geology.w
                 };
-                Capture(game, site);
+                yield return Capture(game, site);
                 catalog.worlds.Add(site);
                 OceanWorld.SetPreviewSeed(world, null);
                 Debug.Log($"SURVEY {id} {world}:{seed} latitude {site.latitude:F4}, longitude {site.longitude:F4}, land {site.landFraction:P1}, rain {site.precipitation:P1}");

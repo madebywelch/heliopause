@@ -1,6 +1,10 @@
 # Heliopause
 
-Launch from Vesper’s basalt coast, cross to Ochre and choose your own landing site. Flying through the top of the atmosphere takes you into space. A vertical climb gets you there even if your trajectory will eventually bring you back down.
+Start on a new patch of dry ground on Vesper. Fly to Ochre, Lumen or Rime and choose your own landing site. Flying through the top of the atmosphere takes you into space. A vertical climb gets you there even if your trajectory will eventually bring you back down.
+
+## Install and update on Mac
+
+Open **Heliopause Launcher.app** and click **Install** once. The launcher verifies each release and offers **Play** when ready. **What to test** shows the changes for the selected build. Clicking another build number only switches the notes. **Restore** switches the installed game. With automatic updates enabled, reopening the launcher installs a new release when the game is closed. You can play an installed build offline. See [launcher setup](Tools/Launcher/README.md) for the local feed and release commands.
 
 ## First flight
 
@@ -17,14 +21,14 @@ Choose **Fair weather** or **Storm front** on the title screen, then click **New
 ## Fly to daylight
 
 1. Once airborne on the night side, read **TO DAY** on Navigation. It gives the bearing and surface distance to sunrise. Turn until **HDG** matches that bearing. If the weather chart is open, click **NAV** first.
-2. With the gear stowed, hold **Space** to climb above 75 km on Vesper or 54 km on Ochre. Release **Space**, press **R** to level and bring the throttle to 100% with **Left Shift**. Leave the movement keys released.
+2. With the gear stowed, hold **Space** to climb above the atmosphere, at most 75 km. Release **Space**, press **R** to level and bring the throttle to 100% with **Left Shift**. Leave the movement keys released.
 3. Flight shows **TRAVERSE** as the ship accelerates toward 20 km/s along the planet’s curve. Check **TO DAY** as you fly. When it changes to **DAYLIGHT**, press **H** to brake over the sunlit side. **EST STOP** shows how much farther you’ll travel over the ground. Allow hundreds of kilometers at full speed.
 
 Navigation reports light at the surface. You can see the star from the cockpit while the ground below is still dark. **ECLIPSE** means the other world is blocking the sun.
 
 ## Warp between worlds
 
-1. Climb above **75 km on Vesper** or **54 km on Ochre**. The destination marker appears during the climb. Steer until the other planet clears the horizon.
+1. Climb through the atmosphere. Above **75 km** you are clear of the air on every planet. Hold **Option** or **Alt** and select one of the other three planets on Navigation. Steer until the target clears the horizon.
 2. Press **J** for the ship to align and warp. You can also center the planet in the windscreen, click it and confirm. Hold either **Option** or **Alt** key to click an off-center planet, its label or the helm panels.
 3. Warp requires a clear path, instruments, ignition, at least 20% throttle and 6% battery reserve. Steering cancels alignment. **J** cancels a pending alignment or wait. During a crossing, **J** or **TURN** reverses course. The light trails follow the transfer direction in both cockpit and exterior views.
 4. Warp curves around the destination into a sunlit circular orbit 145 km above the surface. If the destination is in eclipse, wait for daylight in a stable orbit. At 20% throttle you coast. **T** toggles 30× time in a stable coasting orbit. Use the ground track to pick a region. If the planet blocks the route home, the warp control offers a timed wait at 20% throttle when your orbit is safe.
@@ -42,9 +46,9 @@ Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual fli
 ## Read the helm
 
 - **Flight** shows local horizon, pitch, bank, speed, altitude and vertical speed. Each pitch mark spans 5°. The gold wings meet the horizon in level flight.
-- **Navigation** shows terrain relative to your deck. Orange ground rises above it. A gold ring marks the landing site. The cyan track projects eight seconds ahead. A red track warns of a terrain or water strike. Use **WX** to inspect surface wind and storm intensity and **NAV** to return. In space, compare **HDG** (where the nose points) with **TRACK** (where you’re moving over the ground). Above 500 km the star’s bearing, distance to its surface and incident solar flux replace the ground readings.
+- **Navigation** keeps the ship pointing up on the map as the terrain turns beneath it. It shows terrain relative to your deck. Orange ground rises above it. A gold ring marks the landing site. The cyan track projects eight seconds ahead. A red track warns of a terrain or water strike. Use **WX** to inspect surface wind and storm intensity and **NAV** to return. In space, compare **HDG** (where the nose points) with **TRACK** (where you’re moving over the ground). Above 500 km the star’s bearing, distance to its surface and incident solar flux replace the ground readings.
 - Hold **Option** or **Alt** and click **WORLD** at the top of Navigation. Compare the air pressure, oxygen partial pressure and gravity at the ship with the sea-level reference for the ground below. The oxygen percentage describes the planet’s atmosphere even when the ship is in vacuum. The survey also reports terrain or ocean depth, wind, storm intensity and sunlight. Click **NAV** or **WX** to return.
-- Click **LIFE** to start a sweep. The detector checks for animals within 200 m every 2.4 seconds. Terrain and tree trunks can block a return. It identifies species within 64 m. Click a contact or **NEXT** to track one animal. The white ring marks its last fix. The activity line shows what the animal was doing at the last sweep. A feeding report names the plant within reach of its muzzle. Read bearing relative to the bow and facing relative to true north. Use **FULL** to see all 200 m, then **AUTO** to follow the selected contact.
+- Click **LIFE** to start a sweep. The detector checks for animals within 200 m every 2.4 seconds. Terrain and tree trunks can block a return. It identifies species within 64 m. Click a contact or **NEXT** to track one animal. The white ring marks its last fix. The arrow shows its direction of travel, which can differ from where the animal faces. The activity line shows what the animal was doing at the last sweep. A feeding report names the plant within reach of its muzzle. Read bearing relative to the bow and facing relative to true north. Use **FULL** to see all 200 m, then **AUTO** to follow the selected contact.
 - The scanner draws 280 W while operating. Returning to the previous page keeps it running. Click **SCAN ON** to turn it off. An empty sweep only tells you what the detector can see.
 - **Habitat** shows remaining power, temperature in Fahrenheit, pressure and circuit states. Hold **Option** or **Alt** and click a circuit. **LANDING** controls the forward beams and ground floods. **PORCH** controls the hatch and step lights. **EXT** also toggles Porch. The instrument switch is on the helm.
 
@@ -56,7 +60,9 @@ The shower has a temperature dial and a separate flow valve. The lid and flush w
 
 Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or a movement key to get up. To look out the window from the mattress, jump toward it from the aisle. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand. You can also sit at the chart table and stand with **E** or **F**.
 
-The weather vane at the Vesper landing site turns with the wind. Use **WX** at the helm to find a gap in the storm. On shore, grass bends under your boots. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away.
+Press **Tab** to open your inventory. Flight pauses while you inspect the kit. Press **1** to transfer oxygen from a three-minute cartridge. The cartridge retains any surplus. On foot, use **2** to equip the 6× monocular and hold right click to look through it. **3** equips the handheld life detector. It scans automatically within 64 m and follows your view. Face a return to read its species and activity. Hold right click and aim at a tree, a smaller plant or an animal to identify it. Reopen **Tab** and press the same number to stow a tool.
+
+Use **WX** at the helm to find a gap in the storm. On shore, grass bends under your boots. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away.
 
 If the ship lands upside down, press **F** to leave the helm and walk along the ceiling to the hatch. The steps fold clear. Press **E** to open the hatch. To climb back inside, face the open hatch at close range and press **Space**.
 
@@ -91,7 +97,8 @@ Aim at the drive isolator and press **E** to cut propulsion and zero the throttl
 | T | | Toggle 30× orbital time |
 | V | Exterior view from inside the ship | Toggle exterior view and keep flying |
 | P | Show or hide FPS | Show or hide FPS |
-| Esc or Tab | Pause, settings and controls | Pause, settings and controls |
+| Tab | Inventory | Inventory |
+| Esc | Pause, settings and controls | Pause, settings and controls |
 
 Enable **Ctrl descends, Z reduces throttle** to descend with **Left Ctrl** or **C** and lower throttle with **Z**. **Switches and warnings** controls the spoken terrain alerts. Settings save locally when you start or resume a flight. The frame rate appears by default and updates every half second.
 
@@ -105,11 +112,11 @@ The suit supplies **10 minutes** of oxygen outside, with the hatch open or when 
 
 ## Simulation scope
 
-Each seed sets the oxygen fraction. At sea level in calm conditions Vesper has 18.3% oxygen at 94 kPa and Ochre has 9.7% at 67.7 kPa. Exterior pressure follows the flight density model and drops by up to 4% in a storm. Both worlds require the suit outside.
+Each seed sets the oxygen fraction. At sea level in calm conditions Vesper has 18.3% oxygen at 94 kPa and Ochre has 9.7% at 67.7 kPa. Exterior pressure follows the flight density model and drops by up to 4% in a storm. Wear the suit outside on all four worlds.
 
-The two playable worlds have a radius of 1,700 km and orbit a shared center of mass along circular paths about 24,890 km apart. Surface gravity is about 1.80 m/s² on Vesper and 1.35 m/s² on Ochre. The pair orbits a star about 200,000 km from its shared center. All three bodies contribute to the ship’s motion. The planets have fixed axes. The location of daylight and eclipses follows the bodies’ positions in simulation time. An unpowered ship can coast, fall back, or escape. Warp uses a powered path with automatic capture. Near the surface the flight model blends atmospheric drag, local gravity and powered maneuvering. Reentry leaves cosmetic wear. In deep space, powered cruise reaches up to 220 km/s. The star is reachable under manual thrust. Above five times the reference solar flux of 1,361 W/m² the hull loses integrity. Touching the photosphere destroys the ship. Warp only targets planets.
+The four planets each have a radius of 1,700 km. Vesper and Ochre orbit a shared center of mass about 24,890 km apart. Lumen and Rime form a second pair about 20,500 km apart. Surface gravity is about 1.80 m/s² on Vesper, 1.35 on Ochre, 1.57 on Lumen and 1.12 on Rime. Both pairs and the star contribute to the ship’s motion. The planets have fixed axes. The location of daylight and eclipses follows the bodies’ positions in simulation time. An unpowered ship can coast, fall back, or escape. Warp uses a powered path with automatic capture. Near the surface the flight model blends atmospheric drag, local gravity and powered maneuvering. Reentry leaves cosmetic wear. In deep space, powered cruise reaches up to 220 km/s. The star is reachable under manual thrust. Above five times the reference solar flux of 1,361 W/m² the hull loses integrity. Touching the photosphere destroys the ship. Warp only targets planets.
 
-On Vesper, start in fair weather and watch the low grass beyond the bow. Reedharts prefer Ribbon Sedge and can also browse Lantern Mat. On Ochre, look for sailbacks on sheltered flats with Amber Cushion or Spear Reed. After a bite, the herd leaves that patch alone for a time. The viewer’s **Fauna** tab opens the preferred plant for closer inspection.
+On Vesper, start in fair weather and watch the low grass beyond the bow. Reedharts prefer Ribbon Sedge and can also browse Lantern Mat. On Ochre, look for sailbacks on sheltered flats with Amber Cushion or Spear Reed. On Lumen, tidecrowns browse Tidal Rush. Rime’s frostbacks seek Frost Rosette. After a bite, the herd leaves that patch alone for a time. A fed animal can fold down to rest while a lookout stands guard. The viewer’s **Fauna** tab opens the preferred plant for closer inspection.
 
 Watch from a distance to see a family change lookouts. Approach one animal on foot, then back away. A witness alerts nearby relatives. Reedharts tend to bunch together in flight. Sailbacks fan out before rejoining the group. Active thrust and low passes also disturb animals.
 
@@ -119,15 +126,19 @@ A seed controls each world’s geological provinces, atmospheric depth, cloud fi
 
 On approach the game prepares terrain along the projected flight path. Nearby foliage blends between levels of detail. As you climb, distant crowns give way to the canopy color on the regional terrain. On foot, the 7 × 7 grid of local terrain tiles, nearby water and vegetation follow the observer. Up to four extra collision tiles keep the parked ship supported. Wake foam and spray drift in the water frame. Dry landings kick up sunlit dust that disperses downwind. A protected starting area reserves a landing footprint and a path to the weather station.
 
-Both oceans have seeded currents. The hull drifts with the current, wind and waves when afloat. Turn the engines on, set 20% power and use **H** to lift into a position hold. The ocean surface follows the intact hull, windows, side extensions and engine housings. Cosmetic dents and tiny fittings do not change the cutout.
+All four oceans have seeded currents. The hull drifts with the current, wind and waves when afloat. Turn the engines on, set 20% power and use **H** to lift into a position hold. The ocean surface follows the intact hull, windows, side extensions and engine housings. Cosmetic dents and tiny fittings do not change the cutout.
 
-Moisture, soil and the world seed shape vegetation. Vesper grows trailing tidewillows, rainferns, lantern mats and ribbon sedges. Ochre grows upright crown spires, shield corals, amber cushions and spear reeds. Each plant species has three habitat varieties with two regional populations each. Trees need grass and supporting soil across the root zone. Vesper rain cups and Ochre amber bells grow alone or in small groups where sheltered rock cracks retain moisture. Neighbors share branching, leaf shape and flexibility. These traits persist across changes in viewing distance and when revisiting a site. Gusts travel with local airflow. Leaves turn first, followed by branches and trunks. Engine wash bends nearby plants. Solid trunks obstruct movement and can fall under sustained landing loads or a hard hull strike. Felled trees stay down for the session and disappear from the surrounding canopy while the area is loaded. More distant forests use approximate coverage. Leaves and grasses have no solid collision.
+Moisture, soil and the world seed shape vegetation. Vesper grows trailing tidewillows, rainferns, lantern mats and ribbon sedges. Ochre grows upright crown spires, shield corals, amber cushions and spear reeds. Lumen supports glass mangroves, lens ferns, dew bells and tidal rush. Rime has cairn pines, rimebrush, frost rosettes and quill moss. Each plant species has three habitat varieties with two regional populations each. Trees need grass and supporting soil across the root zone. Vesper rain cups and Ochre amber bells grow alone or in small groups where sheltered rock cracks retain moisture. Neighbors share branching, leaf shape and flexibility. These traits persist across changes in viewing distance and when revisiting a site. Gusts travel with local airflow. Leaves turn first, followed by branches and trunks. Engine wash bends nearby plants. Solid trunks obstruct movement and can fall under sustained landing loads or a hard hull strike. Felled trees stay down for the session and disappear from the surrounding canopy while the area is loaded. More distant forests use approximate coverage. Leaves and grasses have no solid collision.
 
 Distant terrain and transfer views are approximations. The cabin provides a stable walking surface in flight. On shore, local gravity keeps you upright even if the ship rests at an angle. The thrusters respond to lift, braking, translation and rotation commands. Engine audio blends cabin vibration with airborne exhaust as the atmosphere thins.
+
+A heavy ground strike displaces the surface along the contact path. Glancing hits can leave a furrow leading to a crater with a raised rim. Terrain, foot and gear contacts, and disturbed vegetation follow the cut. The session keeps all cuts by world and seed, including after a warp. The material shows fine scouring on up to 16 nearby cuts. Starting a new game clears the damage. Water and normal touchdowns leave no crater.
 
 Collision sweeps and sampled support points approximate the hull. A missing leg changes the resting angle. A rock can dent or puncture the hull and tear a leg off. Only a direct impact on glass can crack a pane. The center, port, starboard and observation panes fail independently. If a collision disables the ship, the cabin stays together and the hatch repair point remains usable.
 
 ## Build and verify
+
+The title and game use the same landing site. Copy the unsigned number from the `Vesper landing seed` log entry into the `HELIOPAUSE_SITE_SEED` environment variable to replay a landing. Batch checks default to seed 1.
 
 Use Unity 6000.7.1f1 and open `Assets/Scenes/Heliopause.unity`. All five FBXs are checked in. The shore is generated when the scene loads. Blender 5.3 is needed only for geometry changes. Generator usage is in `Tools/Blender`. **Heliopause > Rebuild landing scene** regenerates the scene and materials from source. Save any hand edits separately before rebuilding. **Heliopause > Validate vessel** runs the edit-mode checks on the landing scene.
 
@@ -148,11 +159,11 @@ Open **Heliopause Viewer.app** alongside the game. Check the build number in the
 
 - Choose **Flora** and a world, species, variety and population. The up and down arrows change species, left and right change varieties, and **W** switches worlds. For fungi, choose a single cap, pair or triple.
 - Choose **Ship** to orbit the parked ship. The study uses the exterior and cabin meshes in a fixed pose. Flight, displays, damage, ocean physics and the planetary sky run in the game.
-- Choose **Fauna** and press **W** to switch between the Vesper reedhart and Ochre sailback. The left and right arrows cycle through **Graze**, **Watch**, **Walk** and **Flee**. Under **Favorite plant**, open the plant in the Flora viewer. **Tab** cycles through Flora, Ship and Fauna.
+- Choose **Fauna** and press **W** to rotate through all four native species. Click a motion or cycle with left and right. Compare forward walking with backing up, sidesteps with turns, and lying down with rising. Under **Favorite plant**, open the plant in the Flora viewer. **Tab** cycles through Flora, Ship and Fauna.
 - Drag to orbit, scroll to zoom, and Shift-drag to move the subject vertically. **R** resets the camera. **H** hides the interface and **Esc** restores it.
 - Wind speed, direction and rain carry between selections. The bearing points downwind in the scene. **Space** pauses the simulation while the camera remains free. Changing a weather slider resumes animation.
 
-Run `Tools/FloraView/build.sh` to create `Build/Heliopause Viewer.app` using a separate Unity cache. The app contains a snapshot of the assets when it was built. To verify all 54 botanical selections, the ship and both species in four poses with their preferred plants, run the executable inside the bundle with `--viewer-check` followed by a new output directory. Keep the Unity log outside that directory.
+Run `Tools/FloraView/build.sh` to create `Build/Heliopause Viewer.app` using a separate Unity cache. The app contains a snapshot of the assets when it was built. To verify all 108 botanical selections, the ship and all four species in 12 poses with their preferred plants, run the executable inside the bundle with `--viewer-check` followed by a new output directory. Keep the Unity log outside that directory.
 
 ## Visual and audio checks
 
@@ -168,9 +179,9 @@ From the project root, render a survey into an empty directory with a graphics-e
 Tools/Tests/world-survey.sh "$HOME/Desktop/Heliopause-survey"
 ```
 
-Open the resulting `index.html`. Each globe, orbit, coast and flora view comes from the same seed. The renderer searches for a sunlit coast, then samples the weather there. Land fractions use 16,384 points distributed over the sphere. The two playable worlds are included alongside ten additional studies. Press **1**, **2**, **3** or **4** to change views, use the arrow keys to change worlds and press **S** to star a selection. Notes and stars are stored in the local browser when available. **Review feedback** collects the generator keys and notes for copying.
+Open the resulting `index.html`. Each globe, orbit, coast and flora view comes from the same seed. The renderer searches for a sunlit coast, then samples the weather there. Land fractions use 16,384 points distributed over the sphere. The default survey includes the playable worlds and additional studies. Press **1**, **2**, **3** or **4** to change views, use the arrow keys to change worlds and press **S** to star a selection. Notes and stars are stored in the local browser when available. **Review feedback** collects the generator keys and notes for copying.
 
-To render just a few seeds, supply each as a world profile and unsigned decimal seed. Profile 0 uses the Vesper family and 1 uses Ochre. The two default seeds can be reproduced with
+To render just a few seeds, supply each as a world profile and unsigned decimal seed. Profiles 0 through 3 use Vesper, Ochre, Lumen and Rime, respectively. To reproduce the first pair, run
 
 ```sh
 Tools/Tests/world-survey.sh "$HOME/Desktop/Heliopause-pair" 0:1214609885 1:1869699390
@@ -178,7 +189,7 @@ Tools/Tests/world-survey.sh "$HOME/Desktop/Heliopause-pair" 0:1214609885 1:18696
 
 ## Art and sound
 
-The ship, suit, pilot, interior and weather station are modeled in Blender. Terrain, weather, waves, plants, instrument graphics, wet glass and the sky are procedural. Rock and interior materials use the texture sources below.
+The ship, suit, pilot, interior and weather station are modeled in Blender. The game generates plants and animals from species-specific geometry, joint and material rules. It also generates terrain, weather, waves, instrument graphics, wet glass and the sky. Rock and interior materials use the texture sources below.
 
 The local mix includes cabin, drive, footstep, pressure leak and impact tracks. ElevenLabs supplied rain, wind, hull patter, thunder, mechanical switch, release, atmospheric transition, broken glazing and water impact sounds. The storm mix follows hatch travel, the listener’s position and damage to the pressure shell. Thunder follows the flash with a delay based on distance. The Sound plugin supplied the 16 surface footfalls, chair, berth, helm panel, hatch, ignition, liftoff, shower, warp, compressor and valve cues and the instrumental pieces *Solitude*, *Periapsis* and *Entry*.
 

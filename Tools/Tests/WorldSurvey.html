@@ -42,7 +42,7 @@ footer{padding-block:28px 44px;font-size:13px}.empty{grid-column:1/-1;padding:54
 <header>
 <div class="row between"><span class="eyebrow"><i class="mark"></i>Heliopause</span><button id="share">Review feedback</button></div>
 <h1>World survey</h1>
-<p>Open a world to inspect it, star a favorite or leave a note. Only Vesper and Ochre are playable.</p>
+<p>Open a world to inspect it, star a favorite or leave a note. Playable worlds use their original seeds.</p>
 <div id="tools" class="row between"><div class="toggle"></div><div class="row"><span id="count" class="mono"></span><button id="filter" aria-pressed="false">Starred only</button></div></div>
 </header>
 <main><div id="grid"></div></main>
@@ -64,7 +64,7 @@ const catalog = __SURVEY_DATA__;
 const worlds=catalog.worlds, views={globe:"Globe",region:"Orbit",surface:"Coast",flora:"Flora"};
 const $=id=>document.getElementById(id), viewer=$("viewer");
 const key=w=>w.world+":"+w.seed;
-const label=w=>w.id==="vesper"?"Vesper":w.id==="ochre"?"Ochre":"Seed "+(w.seed>>>0).toString(16).padStart(8,"0").toUpperCase();
+const label=w=>w.playable?w.name:w.name+" · Seed "+(w.seed>>>0).toString(16).padStart(8,"0").toUpperCase();
 const field=w=>"heliopause.survey."+key(w);
 const prefs=new Map();
 for(const w of worlds){
@@ -111,7 +111,7 @@ function draw(){
     picture.firstChild.src=w[mode];
     b.textContent=f.star?"★":"☆";b.onclick=()=>star(w);b.setAttribute("aria-pressed",f.star);b.setAttribute("aria-label","Star "+label(w));
     el.querySelector("h2").textContent=label(w);
-    if(["vesper","ochre"].includes(w.id))el.querySelector(".playable").textContent="Playable";
+    if(w.playable)el.querySelector(".playable").textContent="Playable";
     el.querySelector(".mono").textContent=pct(w.landFraction)+" land  ·  "+w.windSpeed.toFixed(1)+" m/s wind";
     if(f.memo.trim()){const n=document.createElement("div");n.className="note";n.textContent=f.memo;el.querySelector(".details").append(n)}
     $("grid").append(el);
