@@ -200,7 +200,11 @@ struct LauncherView: View {
                     } else if let progress = deck.progress {
                         ProgressView(value: progress).tint(mint)
                     } else if let build = deck.available {
-                        Text(ByteCountFormatter.string(fromByteCount: build.bytes, countStyle: .file) + " download")
+                        if build == deck.installed.previous {
+                            Text("Build " + build.number + " is saved on this Mac")
+                        } else {
+                            Text(ByteCountFormatter.string(fromByteCount: build.bytes, countStyle: .file) + " download")
+                        }
                     } else if deck.installed.current != nil {
                         Text("Installed on this Mac")
                     }
@@ -208,8 +212,12 @@ struct LauncherView: View {
                     .frame(width: 400, height: 54, alignment: .leading)
                 HStack(spacing: 12) {
                     if let build = deck.available {
-                        action(deck.installed.current == nil ? "Install" : "Update to " + build.number,
-                               icon: "arrow.down.to.line", primary: true) { deck.install(build) }
+                        if build == deck.installed.previous {
+                            action("Restore " + build.number, icon: "arrow.uturn.backward", primary: true) { deck.restore() }
+                        } else {
+                            action(deck.installed.current == nil ? "Install" : "Update to " + build.number,
+                                   icon: "arrow.down.to.line", primary: true) { deck.install(build) }
+                        }
                     }
                     if let current = deck.installed.current {
                         action(deck.available == nil ? "Play" : "Play " + current.number,

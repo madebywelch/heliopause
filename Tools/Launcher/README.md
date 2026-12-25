@@ -2,7 +2,7 @@
 
 Open **Heliopause Launcher.app**. A fresh Mac needs **Install** once. The launcher checks the feed each time it opens. **Auto-update on open** installs a newer build when the game is closed. Click **Check for updates** for a manual check. A failed update leaves the current game available to play.
 
-Select a build under **What to test** to see its signed notes. This does not switch the game. **Restore** verifies and switches to the saved build. Reopening the launcher respects that choice until a newer release arrives. To return sooner, click **Update**. The number by **Play** identifies the installed version.
+Select a build under **What to test** to see its signed notes. This does not switch the game. **Restore** verifies and switches to the saved build. Reopening the launcher respects that choice until a newer release arrives. To return sooner, click **Restore** beside the newer build. The number by **Play** identifies the installed version.
 
 ## Local test release
 
