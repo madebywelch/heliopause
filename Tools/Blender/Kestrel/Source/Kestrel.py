@@ -437,7 +437,7 @@ for k in filter(None,os.getenv('VIEWS','Bow').split(',')):
             ob.hide_render=ob.location.xy.dot(s.camera.location.xy) >= 460
     if k=='Deck':
         for ob in stage.objects:
-            if ob.type!='LIGHT' and ob.location.z>.02:ob.hide_render=True
+            if ob.type!='LIGHT' and (ob.location.z>.02 or ob.type=='CURVE'):ob.hide_render=True
         for c in b.data.collections:
             if c in (skin,windows) or any(p in c.name.lower()for p in ['roof','canopy']):c.hide_render=True
     s.render.filepath=str(out/(k+'.png'))
