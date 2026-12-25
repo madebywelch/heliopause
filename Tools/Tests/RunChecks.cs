@@ -2399,6 +2399,92 @@ namespace Heliopause
         static uint SessionSeed => uint.TryParse(Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED"),
             out uint supplied)?supplied:1;
 
+        static void CheckCrew()
+        {
+            static bool Allowed(string address)=>CrewTransport.IsPrivate(System.Net.IPAddress.Parse(address));
+            Check(Allowed("127.0.0.1") && Allowed("10.0.0.1") && Allowed("192.168.1.1") &&
+                Allowed("172.16.0.1") && Allowed("172.31.0.1") && Allowed("100.64.0.1") && Allowed("100.127.0.1") &&
+                !Allowed("172.32.0.1") && !Allowed("100.63.0.1") && !Allowed("100.128.0.1") &&
+                !Allowed("0.0.0.0") && !Allowed("::1") && !Allowed("203.0.113.1"),
+                "crew address filter accepts local and shared IPv4 ranges and rejects wildcard, public and IPv6 addresses");
+
+            // Cross the longitude seam with the local pilot facing east.
+            var local=new CrewFrame { Longitude=Math.PI-20/OceanWorld.Radius, Rotation=Quaternion.Euler(0,90,0) };
+            var remote=new CrewFrame { Longitude=-local.Longitude, Rotation=Quaternion.identity, Altitude=2 };
+            Check(CrewCoordinates.Relative(local,remote,out var point,out var facing) &&
+                Vector3.Distance(point,new Vector3(-40,2,0))<.01f && (facing*Vector3.forward-Vector3.left).magnitude<.001f,
+                $"nearby vessel across the longitude seam appears 40 m to port and 2 m up at {point}");
+            remote.Latitude=double.NaN;
+            Check(!CrewCoordinates.Relative(local,remote,out _,out _) && float.IsPositiveInfinity(CrewCoordinates.Distance(local,remote)),
+                "invalid crew coordinates cannot place or board a vessel");
+
+            var pilots=new CrewPilot[CrewCoordinates.Capacity];
+            try
+            {
+                for(int i=0;i<pilots.Length;i++)
+                {
+                    var site=CrewCoordinates.Landing(1,i);
+                    int id=i*7;
+                    pilots[i]=new CrewPilot { Peer=id,Leader=id,Aboard=id,Dock=i,Frame=new CrewFrame {
+                        World=site.World,Latitude=site.Latitude,Longitude=site.Longitude,Altitude=site.Deck,
+                        Rotation=site.Pose,Landed=true } };
+                    Check(site.Valid && OceanWorld.TryLand(site.East+5.25,site.North-3.32,out _,out var ramp) && ramp.y>.96f &&
+                        Array.TrueForAll(LandingGear.Feet,f=>OceanWorld.TryLand(site.East+f.x,site.North+f.z,out _,out _)),
+                        $"crew berth {i} has dry landing pads and a walkable ramp exit");
+                }
+                for(int i=0;i<pilots.Length;i++)
+                {
+                    var frame=pilots[i].Frame;
+                    Check(LandingSite.Clear(frame.Latitude*OceanWorld.Radius,frame.Longitude*OceanWorld.Radius,0),
+                        $"crew berth {i} remains reserved after the last pilot joins");
+                    for(int j=0;j<i;j++)
+                    {
+                        float distance=CrewCoordinates.Distance(frame,pilots[j].Frame);
+                        Check(distance>=40 && distance<=CrewParty.BoardingRange,$"crew berths {i} and {j} are {distance:F1} m apart");
+                    }
+                }
+            }
+            finally { LandingSite.Find(SessionSeed); }
+
+            var host=pilots[0];
+            var guest=pilots[1];
+            var member=pilots[2];
+            bool Act(int sender,CrewAction action,int target)=>CrewParty.Apply(pilots,sender,action,target);
+            Check(!Act(-1,CrewAction.Invite,7) && !Act(0,CrewAction.Invite,1) && !Act(0,(CrewAction)999,7) &&
+                !Act(7,CrewAction.Board,0) && Act(0,CrewAction.Invite,7) && !Act(7,CrewAction.Accept,14) &&
+                !Act(7,CrewAction.Board,0) && guest.Aboard==7 && guest.InvitedBy==0 &&
+                Act(7,CrewAction.Decline,0) && !Act(7,CrewAction.Accept,0),
+                "crew rejects unknown peers, spoofed or stale accepts and boarding before acceptance");
+            Check(Act(0,CrewAction.Invite,7) && Act(7,CrewAction.Accept,0) && !Act(7,CrewAction.Invite,14) &&
+                Act(0,CrewAction.Invite,14) && Act(14,CrewAction.Accept,0) && Act(0,CrewAction.Invite,21),
+                "only the party leader can invite more pilots");
+            var parked=guest.Frame;
+            guest.Frame.World=1;
+            Check(!Act(7,CrewAction.Board,0),"boarding cannot cross worlds");
+            guest.Frame=host.Frame;
+            guest.Frame.Altitude+=251;
+            Check(!Act(7,CrewAction.Board,0),"boarding rejects a ship beyond 250 m");
+            guest.Frame=parked;
+            guest.Frame.Landed=false;
+            Check(!Act(7,CrewAction.Board,0) && !Act(0,CrewAction.Board,7),"both vessels must land before boarding");
+            guest.Frame.Landed=true;
+            Check(Act(7,CrewAction.Board,0) && guest.Aboard==0 && !Act(0,CrewAction.Board,14) &&
+                !Act(14,CrewAction.Board,7) && !Act(14,CrewAction.Hatch,0) && Act(7,CrewAction.Hatch,0),
+                "boarding prevents nested visits and grants only the guest hatch access");
+            host.Frame.Landed=false;
+            Check(!Act(7,CrewAction.Hatch,0) && !Act(7,CrewAction.Return,14) && Act(7,CrewAction.Return,7) &&
+                guest.Aboard==7 && guest.Leader==0,"in flight the guest can return home but cannot open the hatch");
+            host.Frame.Landed=true;
+            Check(Act(7,CrewAction.Board,14) && !Act(7,CrewAction.Remove,14) && Act(0,CrewAction.Remove,14) &&
+                guest.Aboard==7 && member.Leader==14 && Act(7,CrewAction.Board,0) && Act(7,CrewAction.Leave,7) &&
+                guest.Leader==7 && guest.Aboard==7,"removal and voluntary departure return affected passengers");
+            Check(Act(0,CrewAction.Invite,7) && Act(7,CrewAction.Accept,0) && Act(7,CrewAction.Board,0),
+                "a former passenger can rejoin and board again");
+            CrewParty.Depart(pilots,0);
+            Check(Array.TrueForAll(pilots,p=>p.Leader==p.Peer && p.Aboard==p.Peer && p.InvitedBy==-1),
+                "captain disconnect returns guests, disbands the party and clears pending invitations");
+        }
+
         static void CheckGeneratedStart(Expedition e)
         {
             var site=LandingSite.Current;
@@ -2516,6 +2602,9 @@ namespace Heliopause
             InputSystem.settings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
             keyboard = InputSystem.AddDevice<Keyboard>();
             CheckGeneratedStart(e);
+            CheckCrew();
+            Check(!Application.isBatchMode || AudioListener.volume==0,
+                "automated flight tests have silent output");
             yield return CheckTitle(e);
             CheckWeatherVolumes();
             CheckJetArrays();

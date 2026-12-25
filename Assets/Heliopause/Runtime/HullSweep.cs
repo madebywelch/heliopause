@@ -141,7 +141,7 @@ namespace Heliopause
             foreach(var strip in underside)
             {
                 int count;
-                while((count=Physics.BoxCastNonAlloc(start+turn*strip.center,strip.extents,down,hits,turn,lift+2,
+                while((count=Physics.BoxCastNonAlloc(start+turn*strip.center,strip.extents,down,hits,turn,lift+2+Mathf.Max(0,elevation-sampledPosition.y),
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==hits.Length)
                     System.Array.Resize(ref hits,2*count);
                 for(int i=0;i<count;i++)

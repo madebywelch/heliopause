@@ -209,6 +209,7 @@ namespace Heliopause
         int span;
         Transform forest;
         int world=-1;
+        int reservationEpoch;
         uint seed;
         RenderParams nearParams,farParams;
         double east,north;
@@ -258,16 +259,22 @@ namespace Heliopause
             for(int i=0;i<batches.Length;i++) batches[i]=new Batch(i/(3*LinesPerSpecies),grazers);
         }
 
-        void ResetWorld()
+        void ResetSites()
         {
+            reservationEpoch=LandingSite.ReservationEpoch;
             pressure.Reset();
             Array.Clear(crowns,0,crowns.Length);
-            Array.Clear(approaching,0,approaching.Length);
-            PrewarmedMeshes=0;
             firstView=true;
             changed=true;
             foreach(var layer in layers)
                 foreach(var patch in layer.patches) Release(patch);
+        }
+
+        void ResetWorld()
+        {
+            ResetSites();
+            Array.Clear(approaching,0,approaching.Length);
+            PrewarmedMeshes=0;
             foreach(var batch in batches) batch.ClearMesh();
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
             Array.Clear(stems,0,stems.Length);
@@ -1063,6 +1070,7 @@ namespace Heliopause
                 return;
             }
             if(world!=World || seed!=Seed(World)) ResetWorld();
+            else if(reservationEpoch!=LandingSite.ReservationEpoch) ResetSites();
             var inv=Quaternion.Inverse(game.Rotation);
             forest.rotation=inv;
             windResponse.Apply(game.weather.LocalAir,inv);

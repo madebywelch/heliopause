@@ -10,6 +10,19 @@ namespace Heliopause
     public readonly partial struct LandingSite
     {
         public static LandingSite Current { get; private set; }
+        static LandingSite[] crew;
+        internal static LandingSite Host => crew == null ? Current : crew[0];
+        internal static int ReservationEpoch { get; private set; }
+
+        // The title has already streamed a solo clearing. Its rocks and
+        // stems may now occupy a guest's hull even on the same terrain seed.
+        static void Reserve(LandingSite[] sites)
+        {
+            if (crew == sites) return;
+            crew = sites;
+            ReservationEpoch++;
+        }
+
         public readonly int World;
         readonly uint terrainSeed;
         public readonly double East, North;
@@ -34,25 +47,41 @@ namespace Heliopause
         // the starboard ramp and a forward departure. Turf stays continuous.
         public static bool Clear(double east, double north, float radius)
         {
-            var site = Current;
-            if (!site.Valid) return false;
-            double x = east - site.East, z = north - site.North;
+            if (!Current.Valid) return false;
+            if (crew == null) return Current.Occupied(east, north, radius);
+            foreach (var site in crew)
+                if (site.Occupied(east, north, radius)) return true;
+            return false;
+        }
+
+        bool Occupied(double east, double north, float radius)
+        {
+            double x = east - East, z = north - North;
             // The forward starboard view starts 7 m off axis at the nose.
             return x >= 0 && x <= 9 + radius && z >= 4 - radius && z <= 21 + radius
                 || Math.Abs(x) <= 5 + radius && z >= -10 - radius && z <= 26 + radius
                 || x >= 0 && x <= 11 + radius && Math.Abs(z + 3.32) <= 2.3 + radius;
         }
 
+        static bool NearEdge(int n)
+        {
+            int offset = Math.Abs(n % IslandStream.Side);
+            return offset <= IslandStream.ContactMargin || IslandStream.Side - offset <= IslandStream.ContactMargin;
+        }
+
         public static LandingSite Find(uint sessionSeed)
+        {
+            var chosen = SurveyHome(sessionSeed);
+            if (!chosen.Valid) throw new InvalidOperationException($"No safe landing on {OceanWorld.Name(OceanWorld.World)} for session {sessionSeed}.");
+            Reserve(null);
+            return Current = chosen;
+        }
+
+        static LandingSite SurveyHome(uint sessionSeed)
         {
             var chosen = default(LandingSite);
             float best = float.NegativeInfinity;
             static int Axis(uint n) => ((int)(n & 32767) - 16384) * OceanWorld.Spacing;
-            static bool NearEdge(int n)
-            {
-                int offset = Math.Abs(n % IslandStream.Side);
-                return offset <= IslandStream.ContactMargin || IslandStream.Side - offset <= IslandStream.ContactMargin;
-            }
 
             // All candidates are in the sunlit equatorial sector at departure.
             // Leave a cell margin for the first synchronous collision mesh.
@@ -87,8 +116,7 @@ namespace Heliopause
                 chosen = site;
                 best = score;
             }
-            if (!chosen.Valid) throw new InvalidOperationException($"No safe landing on {OceanWorld.Name(OceanWorld.World)} for session {sessionSeed}.");
-            return Current = chosen;
+            return chosen;
         }
 
         static bool Survey(int x, int z, float height, out LandingSite site, out float relief)

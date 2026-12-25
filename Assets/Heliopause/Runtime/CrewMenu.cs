@@ -1,0 +1,270 @@
+using UnityEngine;
+
+namespace Heliopause
+{
+    public sealed partial class Instruments
+    {
+        const string PilotInput="Crew.Pilot", HostInput="Crew.Host";
+        static readonly string BoardingHint=$"Land within {CrewParty.BoardingRange:0} m to board";
+        GUIStyle crewField,crewNote;
+        bool joinFlight;
+        int lastCrewDraw=-2,pressedPeer=-1;
+        string hostAddress,joinAddress;
+        float copiedUntil,confirmEndUntil;
+
+        void DrawCrewMenu(float w,float h)
+        {
+            var crew=game.Crew;
+            if(crewField==null)
+            {
+                crewField=new GUIStyle(GUIStyle.none)
+                {
+                    alignment=TextAnchor.MiddleLeft,fontSize=19,clipping=TextClipping.Clip,
+                    padding=new RectOffset(13,13,0,0),richText=false
+                };
+                crewField.normal.textColor=crewField.focused.textColor=
+                    crewField.hover.textColor=crewField.active.textColor=frost;
+                crewNote=new GUIStyle(GUIStyle.none)
+                {
+                    alignment=TextAnchor.MiddleLeft,fontSize=15,wordWrap=true,
+                    clipping=TextClipping.Clip,richText=false
+                };
+            }
+            if(Time.frameCount-lastCrewDraw>1)
+            {
+                copiedUntil=confirmEndUntil=0;
+                pressedPeer=-1;
+                GUI.FocusControl(null);
+            }
+            lastCrewDraw=Time.frameCount;
+            // Network names and messages are always plain text.
+            bool rich=face.richText;
+            face.richText=false;
+            Fill(0,0,w,h,new Color(.002f,.005f,.009f,game.AtTitle?.32f:.61f));
+            if(game.AtTitle)
+            {
+                GUI.BeginGroup(new Rect(w*.063f,(h-592)*.5f,510,592));
+                CrewSetup(crew);
+            }
+            else
+            {
+                GUI.BeginGroup(new Rect((w-976)*.5f,(h-650)*.5f,976,650));
+                CrewRoster(crew);
+            }
+            GUI.EndGroup();
+            face.richText=rich;
+        }
+
+        void CrewNote(Rect area,string text,Color tint)
+        {
+            crewNote.normal.textColor=crewNote.hover.textColor=tint;
+            GUI.Label(area,text,crewNote);
+        }
+
+        string CrewField(Rect r,string id,string value,int limit)
+        {
+            bool active=GUI.GetNameOfFocusedControl()==id;
+            Fill(r.x,r.y,r.width,r.height,dim);
+            Fill(r.x,r.yMax-2,r.width,2,active?water:r.Contains(Event.current.mousePosition)?muted:line);
+            GUI.SetNextControlName(id);
+            return GUI.TextField(r,value??"",limit,crewField);
+        }
+
+        void CrewTab(CrewSession crew,float x,string label,bool join)
+        {
+            var r=new Rect(x,100,221,46);
+            bool selected=joinFlight==join,hover=r.Contains(Event.current.mousePosition);
+            Fill(x,r.y,r.width,r.height,selected?new Color(.019f,.086f,.098f):hover?dim:ink);
+            Fill(x,r.yMax-2,r.width,2,selected?water:hover?muted:line);
+            Text(x,r.y+7,label,17,selected?water:hover?frost:muted,r.width,true);
+            if(GUI.Button(r,GUIContent.none,GUIStyle.none) && !selected)
+            {
+                if(join)
+                {
+                    hostAddress=crew.Address;
+                    crew.Address=joinAddress??(hostAddress=="127.0.0.1"?hostAddress:"");
+                }
+                else
+                {
+                    joinAddress=crew.Address;
+                    crew.Address=hostAddress;
+                }
+                joinFlight=join;
+                GUI.FocusControl(null);
+            }
+        }
+
+        void CrewSetup(CrewSession crew)
+        {
+            Fill(0,0,510,592,ink);
+            Fill(0,0,510,2,line);
+            Fill(0,0,96,2,water);
+            if(!emblem) MakeEmblem();
+            GUI.DrawTexture(new Rect(27,18,56,56),emblem);
+            Text(99,24,"Multiplayer",29,frost,231);
+            Text(335,32,BuildLabel,15,muted,140,true);
+            bool pending=crew.Connecting;
+            bool enabled=GUI.enabled;
+            GUI.enabled=!pending && enabled;
+            CrewTab(crew,34,"Host a session",false);
+            CrewTab(crew,255,"Join a session",true);
+            Text(34,172,"Pilot name",16,frost,220);
+            Text(327,172,"Saved locally",14,muted,149,true);
+            string name=CrewField(new Rect(34,207,442,48),PilotInput,crew.Name,20);
+            if(name!=crew.Name) crew.Name=name;
+            Text(34,274,joinFlight?"Host address":"Your address",16,frost,250);
+            Text(354,274,"Port "+crew.Port,15,muted,122,true);
+            string address=CrewField(new Rect(34,309,442,48),HostInput,crew.Address,64);
+            if(address!=crew.Address) crew.Address=address;
+            var evt=Event.current;
+            bool submit=false;
+            if(!pending && evt.type==EventType.KeyDown)
+            {
+                if(evt.keyCode==KeyCode.Tab)
+                {
+                    GUI.FocusControl(GUI.GetNameOfFocusedControl()==PilotInput?HostInput:PilotInput);
+                    evt.Use();
+                }
+                else if(evt.keyCode==KeyCode.Return || evt.keyCode==KeyCode.KeypadEnter)
+                {
+                    submit=true;
+                    evt.Use();
+                }
+            }
+            GUI.enabled=enabled;
+            CrewNote(new Rect(34,368,442,50),joinFlight?
+                "Enter the host's private IPv4 address. Use 127.0.0.1 for a host on this computer.":
+                "Share this address with pilots on your private network. Use 127.0.0.1 to play on this computer only.",muted);
+            Fill(34,432,442,1,line);
+            if(pending)
+            {
+                float travel=.5f-.5f*Mathf.Cos(Time.unscaledTime*4);
+                Fill(34+362*travel,431,80,3,water);
+            }
+            string note=crew.Status;
+            CrewNote(new Rect(34,439,442,54),!string.IsNullOrWhiteSpace(note)?note:
+                pending?"Waiting for a response.":"Use F2 for invitations and boarding in flight. Only play with people you trust.",
+                pending?water:string.IsNullOrWhiteSpace(note)?muted:amber);
+            if(Button(new Rect(34,514,128,46),pending?"Cancel":"Back"))
+            {
+                GUI.FocusControl(null);
+                crew.CloseMenu();
+            }
+            if(pending) Text(182,521,joinFlight?"Connecting…":"Opening session…",17,water,294,true);
+            else if(Button(new Rect(182,514,294,46),joinFlight?"Join flight":"Start hosting",true) || submit)
+            {
+                GUI.FocusControl(null);
+                if(joinFlight) crew.Join();
+                else crew.Host();
+            }
+        }
+
+        void CrewRoster(CrewSession crew)
+        {
+            Fill(0,0,976,650,ink);
+            Fill(0,0,976,2,line);
+            Fill(0,0,112,2,water);
+            Text(34,23,"Flight crew",29,frost,320);
+            Text(35,65,crew.IsHost?"Private host    /    F2 to resume":"Private session    /    F2 to resume",15,muted,448);
+            Text(565,23,"Host address",14,muted,205);
+            Text(565,50,crew.Address,18,frost,205);
+            if(Button(new Rect(786,29,156,45),copiedUntil>Time.unscaledTime?"Copied":"Copy address"))
+            {
+                GUIUtility.systemCopyBuffer=crew.Address;
+                copiedUntil=Time.unscaledTime+2;
+            }
+            Fill(34,112,908,1,line);
+            Text(52,121,"Pilot",14,muted,230);
+            Text(330,121,"Party",14,muted,172);
+            Text(513,121,"Distance",14,muted,135);
+            Text(675,121,BoardingHint,14,muted,251,true);
+            var pilots=crew.Pilots;
+            int count=pilots?.Length??0;
+            var me=crew.Me;
+            bool enabled=GUI.enabled;
+            GUI.enabled=enabled && Time.unscaledTime>=confirmEndUntil;
+            for(int i=0;i<count && i<CrewCoordinates.Capacity;i++)
+            {
+                var p=pilots[i];
+                if(p==null || me==null) continue;
+                CrewRow(crew,me,p,162+79*i);
+            }
+            GUI.enabled=enabled;
+            if(count==1)
+                CrewNote(new Rect(53,236,590,55),"Share the host address with another pilot to fly together.",muted);
+            Fill(34,490,908,1,line);
+            int self=crew.LocalPeer;
+            bool ending=confirmEndUntil>Time.unscaledTime;
+            var note=crew.Status;
+            if(ending) note=crew.IsHost?"End the session for everyone and return to the title screen?":
+                "Disconnect from this session and return to the title screen?";
+            if(string.IsNullOrWhiteSpace(note))
+                note=me==null?"Waiting for the host…":"The session stays live while this menu is open.";
+            CrewNote(new Rect(34,500,908,52),note,ending?amber:water);
+            if(ending)
+            {
+                if(Button(new Rect(542,568,206,46),crew.IsHost?"Confirm end":"Disconnect now",false,true))
+                {
+                    confirmEndUntil=0;
+                    crew.Disconnect();
+                }
+                if(Button(new Rect(768,568,174,46),"Cancel")) confirmEndUntil=0;
+                return;
+            }
+            if(Button(new Rect(34,568,166,46),crew.IsHost?"End session":"Disconnect",false,true))
+                confirmEndUntil=Time.unscaledTime+6;
+            if(crew.Can(CrewAction.Leave,self) && Button(new Rect(220,568,152,46),"Leave party"))
+                crew.Act(CrewAction.Leave,self);
+            if(crew.Can(CrewAction.Return,self) && Button(new Rect(507,568,241,46),"Return to my ship",true))
+                crew.Act(CrewAction.Return,self);
+            if(Button(new Rect(768,568,174,46),"Resume")) crew.CloseMenu();
+        }
+
+        void CrewRow(CrewSession crew,CrewPilot me,CrewPilot p,int y)
+        {
+            int peer=p.Peer;
+            bool self=peer==me.Peer,party=p.Leader==me.Leader;
+            bool invitation=me.InvitedBy==peer,invited=p.InvitedBy==me.Peer;
+            Fill(34,y,908,60,self?new Color(.018f,.078f,.089f):dim);
+            if(party || invitation) Fill(34,y,3,60,invitation?amber:water);
+            Text(52,y+5,p.Name,18,self?water:frost,268);
+            Text(52,y+31,self?peer==0?"You  /  Host":"You":peer==0?"Host":p.Aboard!=peer?"Passenger":"Pilot",13,muted,260);
+            bool leader=false;
+            if(p.Leader==peer)
+                foreach(var other in crew.Pilots)
+                    if(other!=null && other.Peer!=peer && other.Leader==peer) { leader=true; break; }
+            string state=invitation?"Invited you":invited?"Invite sent":p.Aboard==me.Peer && !self?"On your ship":
+                me.Aboard==peer && !self?"You are aboard":leader?"Party leader":p.Leader==peer?"Solo":
+                party?"Member":"Other party";
+            Text(330,y+14,state,16,invitation?amber:party?water:muted,175);
+            if(self || me.Aboard==p.Aboard) Text(513,y+14,self?"Local":"Aboard",16,muted,145);
+            else Text(513,y+14,crew.DistanceLabel(p),16,frost,145);
+            if(self) return;
+            // If the roster changes under the pointer, releasing a click must
+            // not act on someone who just moved into the same row.
+            var evt=Event.current;
+            if(evt.type==EventType.MouseDown && new Rect(34,y,908,60).Contains(evt.mousePosition))
+                pressedPeer=peer;
+            bool same=evt.type!=EventType.MouseUp || pressedPeer==peer;
+            if(invitation)
+            {
+                if(crew.Can(CrewAction.Decline,peer) && Button(new Rect(675,y+10,119,40),"Decline") && same)
+                    crew.Act(CrewAction.Decline,peer);
+                if(crew.Can(CrewAction.Accept,peer) && Button(new Rect(806,y+10,120,40),"Accept",true) && same)
+                    crew.Act(CrewAction.Accept,peer);
+            }
+            else if(crew.Can(CrewAction.Invite,peer))
+            {
+                if(Button(new Rect(778,y+10,148,40),"Invite",true) && same) crew.Act(CrewAction.Invite,peer);
+            }
+            else
+            {
+                if(crew.Can(CrewAction.Remove,peer) && Button(new Rect(675,y+10,119,40),
+                    invited?"Withdraw":"Remove",false,!invited) && same)
+                    crew.Act(CrewAction.Remove,peer);
+                if(crew.Can(CrewAction.Board,peer) && Button(new Rect(806,y+10,120,40),"Board",true) && same)
+                    crew.Act(CrewAction.Board,peer);
+            }
+        }
+    }
+}

@@ -5,7 +5,7 @@ namespace Heliopause
 {
     // The fixed sill is also the FBX bind reference for landing gear and debris.
     // The moving pieces use a common frame at the hinge, in ship metres.
-    public sealed class BoardingSteps : MonoBehaviour
+    public sealed partial class BoardingSteps : MonoBehaviour
     {
         static readonly Vector3 Hinge = new(2.218f,-.064f,-3.32f);
         const float Stroke = .989f, BaseLength = 1.552f, Length = BaseLength+Stroke, Sole = .083f;

@@ -11,6 +11,16 @@ namespace Heliopause
         public float music=.65f;
         public bool steer=true, inverted, ctrlDescends;
 
+        // Batch runs exercise real sources and mixers. Mute only the final
+        // output, including play-on-awake sources before the first scene.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void MuteBackgroundTests()
+        {
+            if(Application.isBatchMode) AudioListener.volume=0;
+        }
+
+        public void ApplyVolume() => AudioListener.volume=Application.isBatchMode?0:volume;
+
         public static FlightSettings Read() => Parse(PlayerPrefs.GetString(Key,""));
 
         public static FlightSettings Parse(string saved)

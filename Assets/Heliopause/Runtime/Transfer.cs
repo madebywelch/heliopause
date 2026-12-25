@@ -5,7 +5,7 @@ namespace Heliopause
 {
     // Angles and route readouts share the moving binary ephemeris used by
     // free flight. Convert to kilometres only at the instrument boundary.
-    public sealed class Transfer
+    public sealed partial class Transfer
     {
         public const float WarpReserve=6;
         const float RadiusKm=(float)OceanWorld.Radius/1000;

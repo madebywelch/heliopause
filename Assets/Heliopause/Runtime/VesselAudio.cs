@@ -108,7 +108,7 @@ namespace Heliopause
         {
             if(entryLocked || !Listening) return;
             entryLocked=true;
-            if(!entryMusic || entry.isPlaying || game.Settings.music<=0 || AudioListener.volume<=0) return;
+            if(!entryMusic || entry.isPlaying || game.Settings.music<=0 || game.Settings.volume<=0) return;
             entry.volume=0;
             Cue(entry,entryMusic);
         }
@@ -216,7 +216,7 @@ namespace Heliopause
                 entry.volume=.56f*gain*swell;
             }
             // Keep the listener's place when the music or master slider is muted.
-            if(gain<=0 || AudioListener.volume<=0)
+            if(gain<=0 || game.Settings.volume<=0)
             {
                 if(music.isPlaying)
                 {

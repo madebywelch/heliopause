@@ -4,7 +4,7 @@ namespace Heliopause
 {
     // Metres in the local tangent frame. Weather transforms the surroundings by
     // the inverse pose, so the cabin remains a stable walking reference.
-    public sealed class ProximityFlight
+    public sealed partial class ProximityFlight
     {
         public const float OrbitHeight=145000;
         const float ContactBand=420;

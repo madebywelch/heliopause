@@ -78,8 +78,9 @@ namespace Heliopause
             float top=h*.44f;
             Fill(x,top-1,286,1,new Color(.61f,.82f,.83f,.23f));
             if(SessionItem(x,top,"New session",true)) game.BeginSession();
-            if(SessionItem(x,top+57,"Controls & settings")) game.TitleSettings=true;
-            if(SessionItem(x,top+114,"Quit")) Quit();
+            if(SessionItem(x,top+57,"Multiplayer")) { game.Crew.OpenMenu(); return; }
+            if(SessionItem(x,top+114,"Controls & settings")) game.TitleSettings=true;
+            if(SessionItem(x,top+171,"Quit")) Quit();
             var air=game.weather.Airflow;
             Text(x,h-130,"V E S P E R",14,water,134);
             Text(x+146,h-130,$"Wind  {air.SurfaceWind.magnitude:0} m/s",14,frost,140,true);

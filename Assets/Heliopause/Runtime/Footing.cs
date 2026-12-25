@@ -10,10 +10,9 @@ namespace Heliopause
         readonly Expedition game;
         readonly CharacterController motor;
         readonly GravityMotor gravityMotor;
-        readonly Transform body, suit, torso, helmet;
-        readonly Vector3 rest, helmetBind;
-        readonly Quaternion helmetRotation;
-        readonly Limb left, right;
+        readonly Transform body, suit;
+        readonly SuitRig rig;
+        internal Vector3 SuitRest {get;}
         readonly Footfalls boots;
         readonly float stepOffset;
         readonly Vector3 standingCenter;
@@ -30,9 +29,9 @@ namespace Heliopause
         public int Contacts { get; private set; }
         public AudioClip LastFootfall { get; private set; }
         public int Jumps { get; private set; }
-        internal Transform RightWrist => right?.Wrist;
+        internal Transform RightWrist => rig?.Right.Wrist;
 
-        public Vector3 Toe(bool leftFoot) => suit ? (leftFoot ? left : right).Forward : body.forward;
+        public Vector3 Toe(bool leftFoot) => suit ? (leftFoot ? rig.Left : rig.Right).Forward : body.forward;
 
         public bool TryLeg(bool leftFoot, out Vector3 knee, out Vector3 sole)
         {
@@ -41,7 +40,7 @@ namespace Heliopause
                 knee = sole = default;
                 return false;
             }
-            var leg = leftFoot ? left : right;
+            var leg = leftFoot ? rig.Left : rig.Right;
             knee = leg.Knee;
             sole = leg.Sole;
             return true;
@@ -71,21 +70,8 @@ namespace Heliopause
             {
                 // CharacterController stops a skin width short of the floor.
                 // Offset the rig so both soles rest on the support plane.
-                rest = suit.localPosition + Vector3.up * (motor.center.y - motor.height * .5f - motor.skinWidth);
-                torso = new GameObject("Spine").transform;
-                torso.SetPositionAndRotation(suit.TransformPoint(Vector3.up * .875f), body.rotation);
-                torso.SetParent(suit, true);
-                suit.Find("Chest").SetParent(torso, true);
-                // Keep the helmet directly addressable for the exterior view.
-                // Its hidden shower contacts must still follow the spine.
-                helmet = suit.Find("SuitHelmet");
-                if (helmet)
-                {
-                    helmetBind = torso.InverseTransformPoint(helmet.position);
-                    helmetRotation = Quaternion.Inverse(torso.rotation) * helmet.rotation;
-                }
-                left = new Limb(suit, torso, -1);
-                right = new Limb(suit, torso, 1);
+                SuitRest = suit.localPosition + Vector3.up * (motor.center.y - motor.height * .5f - motor.skinWidth);
+                rig = new SuitRig(body, suit, SuitRest);
             }
 
             boots = new Footfalls(game);
@@ -101,16 +87,16 @@ namespace Heliopause
             LastFootfall = null;
             boots.Reset();
             motor.stepOffset = stepOffset;
-            if (suit) Pose(0, 0);
+            if (suit) rig.Pose(phase,direction,stride,0,0,stance,airborne,Grounded,compression);
         }
 
         public void Recline()
         {
             Reset();
             if (!suit) return;
-            suit.localPosition = rest;
-            left.RestArms(body);
-            right.RestArms(body);
+            suit.localPosition = SuitRest;
+            rig.Left.RestArms(body);
+            rig.Right.RestArms(body);
         }
 
         // Test the full rounded top of the capsule, including the skin margin.
@@ -308,9 +294,7 @@ namespace Heliopause
                         direction = heading;
                     }
                     direction = Vector3.Lerp(direction, heading, 1 - Mathf.Exp(-13 * dt));
-                    float sideways = Mathf.Abs(direction.x);
-                    float backward = Mathf.Max(0,-direction.z);
-                    float length = (.42f + .159f * actual) * (1 - .16f * sideways - .11f * backward);
+                    float length = SuitRig.Stride(actual,direction);
                     stride = gait == 0 ? length : Mathf.Lerp(stride,length,1 - Mathf.Exp(-12 * dt));
                     float next = phase + distance / stride;
                     if ((int)next != (int)phase) impact = Mathf.Lerp(.31f,.47f,actual / 4.6f);
@@ -328,12 +312,12 @@ namespace Heliopause
                 out var ground, .31f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 airborne = Mathf.Min(airborne, Mathf.SmoothStep(0, 1, (ground.distance - .11f) / .20f));
             float wave = Mathf.Cos(phase * Mathf.PI);
-            float sway = -(.014f + .009f * Mathf.Abs(direction.x)) * Mathf.Sin(phase * Mathf.PI) * weight;
-            if (suit) Pose(weight, sway);
+            float sway = SuitRig.Sway(phase,direction,weight);
+            if (suit) rig.Pose(phase,direction,stride,weight,sway,stance,airborne,Grounded,compression);
             if (impact > 0)
             {
                 bool leftFoot = phase < 1;
-                var leg = leftFoot ? left : right;
+                var leg = leftFoot ? rig.Left : rig.Right;
                 // The stance solver already found the triangle under this boot.
                 // A suitless player still has a supported controller at the feet.
                 RaycastHit floor;
@@ -381,8 +365,48 @@ namespace Heliopause
                 game.SurfaceAngle * OceanWorld.Radius + surface.z);
             return surface.y + game.Local.Position.y >= line - OpenOcean.Draft - .2f;
         }
+    }
 
-        void Pose(float weight, float sway)
+    // The local and remote views use the same bind points, boot placement,
+    // arm swing and knee solver. A copied suit already has articulated pivots.
+    internal sealed class SuitRig
+    {
+        readonly Transform body, suit, torso, helmet;
+        readonly Vector3 rest, helmetBind;
+        readonly Quaternion helmetRotation;
+        public readonly Limb Left, Right;
+
+        public SuitRig(Transform body, Transform suit, Vector3 rest)
+        {
+            this.body=body;
+            this.suit=suit;
+            this.rest=rest;
+            torso=suit.Find("Spine");
+            if(!torso)
+            {
+                torso=new GameObject("Spine").transform;
+                torso.SetPositionAndRotation(suit.TransformPoint(Vector3.up*.875f),body.rotation);
+                torso.SetParent(suit,true);
+                suit.Find("Chest").SetParent(torso,true);
+            }
+            helmet=suit.Find("SuitHelmet");
+            if(helmet)
+            {
+                helmetBind=torso.InverseTransformPoint(helmet.position);
+                helmetRotation=Quaternion.Inverse(torso.rotation)*helmet.rotation;
+            }
+            Left=new Limb(suit,torso,-1);
+            Right=new Limb(suit,torso,1);
+        }
+
+        public static float Stride(float speed, Vector3 direction) =>
+            (.42f + .159f*speed) * (1 - .16f*Mathf.Abs(direction.x) - .11f*Mathf.Max(0,-direction.z));
+
+        public static float Sway(float phase, Vector3 direction, float weight) =>
+            -(.014f + .009f*Mathf.Abs(direction.x)) * Mathf.Sin(phase*Mathf.PI) * weight;
+
+        public void Pose(float phase, Vector3 direction, float stride, float weight, float sway, float stance,
+            float airborne, bool grounded, float compression, float pitch=0)
         {
             float crouch = Mathf.SmoothStep(0, 1, stance);
             float wave = Mathf.Cos(phase * Mathf.PI);
@@ -397,20 +421,24 @@ namespace Heliopause
             float shift = Mathf.Clamp(Room(-body.right) - Room(body.right), -.1f, .1f);
             Vector3 origin = rest + Vector3.right * shift;
             var hips = origin + new Vector3(sway,-.405f*crouch-.043f*compression-.007f*weight,-.095f*crouch);
-            left.Place(body,origin,phase,direction,stride,weight,airborne,Grounded);
-            right.Place(body,origin,Mathf.Repeat(phase+1,2),direction,stride,weight,airborne,Grounded);
+            Left.Place(body,origin,phase,direction,stride,weight,airborne,grounded);
+            Right.Place(body,origin,Mathf.Repeat(phase+1,2),direction,stride,weight,airborne,grounded);
             // Both legs constrain the pelvis. Lower it just far enough for
             // the more extended leg to reach its sampled support on a grade.
-            hips.y -= Mathf.Min(.19f,Mathf.Max(left.Drop(hips),right.Drop(hips)));
+            hips.y -= Mathf.Min(.19f,Mathf.Max(Left.Drop(hips),Right.Drop(hips)));
             suit.localPosition = hips;
             torso.rotation = body.rotation * Quaternion.Euler(27*crouch + 3*forward,
                 7*side - 5*wave*forward, -3*side + 58*sway);
-            if (helmet) helmet.SetPositionAndRotation(torso.TransformPoint(helmetBind), torso.rotation * helmetRotation);
-            left.Pose(body, origin, wave, forward, side, weight, airborne, crouch);
-            right.Pose(body, origin, -wave, forward, side, weight, airborne, crouch);
+            if (helmet)
+            {
+                helmet.SetPositionAndRotation(torso.TransformPoint(helmetBind), torso.rotation * helmetRotation);
+                if (pitch!=0) helmet.RotateAround(helmet.position+torso.up*1.44f,torso.right,pitch*.65f);
+            }
+            Left.Pose(body, origin, wave, forward, side, weight, airborne, crouch);
+            Right.Pose(body, origin, -wave, forward, side, weight, airborne, crouch);
         }
 
-        sealed class Limb
+        public sealed class Limb
         {
             readonly Transform arm, elbow, thigh, knee, ankle;
             readonly Vector3 upper, lower;
@@ -429,6 +457,8 @@ namespace Heliopause
                 string prefix = side < 0 ? "Left" : "Right";
                 Transform Joint(string name, float x, float y, float z, Transform parent)
                 {
+                    var existing = parent.Find(prefix + name + " pivot");
+                    if (existing) return existing;
                     var mesh = suit.Find(prefix + name);
                     var pivot = new GameObject(prefix + name + " pivot").transform;
                     // The FBX root faces -Z. Give all pivots player-local axes.

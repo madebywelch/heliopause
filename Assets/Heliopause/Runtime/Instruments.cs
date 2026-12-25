@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0005";
+        public const string BuildNumber="0006";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -40,7 +40,8 @@ namespace Heliopause
                 lastThrottle=game.Throttle;
                 revealDriveUntil=Time.unscaledTime+4;
             }
-            if(!game.AtTitle && !game.Pack.Open && Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ShowFps=!ShowFps;
+            if(!game.AtTitle && !game.Pack.Open && game.Crew?.MenuOpen!=true &&
+                Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ShowFps=!ShowFps;
 
             // IMGUI can repaint repeatedly in one frame. Count player frames
             // against wall time, even during a pause or fixed-time capture.
@@ -152,6 +153,7 @@ namespace Heliopause
             ("Tab","Inventory on foot    /    Life pulse at helm"),
             ("1 to 6","Use or stow a hotbar item"),
             ("Option + double click","Focus Navigation    /    Esc to return"),
+            ("F2","Manage crew in multiplayer"),
             ("Esc","Resume")
         };
 
@@ -237,7 +239,9 @@ namespace Heliopause
             Text(277,26,BuildLabel,15,muted,144);
             string status=game.Route.Active?"In warp":game.InOrbit?game.Path.OrbitSafe?"In orbit":"In space":
                 game.Afloat?"Afloat":game.Hovering?"In flight":"Landed";
-            Text(777,26,game.AtTitle?"Preflight":status+"     /     Paused",15,water,218,true);
+            bool live=game.Crew?.Active==true;
+            Text(777,26,game.AtTitle?"Preflight":live?"Flight continues in multiplayer":status+"     /     Paused",
+                15,live?amber:water,218,true);
             Text(40,63,FlightHint(),16,muted,940);
             Fill(40,110,958,1,line);
             Fill(589,135,1,448,line);
@@ -246,7 +250,7 @@ namespace Heliopause
             var s=game.Settings;
             for(int i=0;i<Bindings.Length;i++)
             {
-                float y=159+i*21.2f;
+                float y=159+i*20.2f;
                 var b=Bindings[i];
                 if(s.ctrlDescends && b.keys=="I    /    Shift    Ctrl") b=("I    /    Shift    Z",b.action);
                 if(s.ctrlDescends && b.keys=="Space    /    C") b=("Space    /    Ctrl or C",b.action);
@@ -264,7 +268,7 @@ namespace Heliopause
             Slider("Engines",ref s.engine,0,1,456,$"{s.engine*100:0}%");
             Slider("Weather",ref s.ambience,0,1,502,$"{s.ambience*100:0}%");
             Slider("Switches and warnings",ref s.cues,0,1,548,$"{s.cues*100:0}%");
-            AudioListener.volume=s.volume;
+            s.ApplyVolume();
             Fill(40,602,958,1,line);
             if(Button(new Rect(40,622,160,44),game.AtTitle?"Back":"Resume",true))
             {
@@ -333,12 +337,14 @@ namespace Heliopause
 
         void OnGUI()
         {
-            if (Event.current.type!=EventType.Repaint && !game.Paused) return;
+            bool crew=game.Crew?.MenuOpen==true;
+            if (Event.current.type!=EventType.Repaint && !game.Paused && !crew) return;
             face ??= new GUIStyle(GUI.skin.label);
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
             if(scale<=0) return;
             float w=Screen.width/scale, h=Screen.height/scale;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+            if(crew) { DrawCrewMenu(w,h); return; }
             if(game.AtTitle)
             {
                 if(game.TitleSettings) PauseMenu(w,h);

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    public sealed class HullDamage : MonoBehaviour
+    public sealed partial class HullDamage : MonoBehaviour
     {
         public DentableHull skin;
         public AudioSource impact,vent;

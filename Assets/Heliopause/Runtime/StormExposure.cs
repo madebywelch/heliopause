@@ -50,7 +50,7 @@ namespace Heliopause
 
         public void Tick(Expedition game,float dt)
         {
-            if(!(dt>0) || !float.IsFinite(dt) || game.Paused || game.AtTitle || game.Lost) return;
+            if(!(dt>0) || !float.IsFinite(dt) || game.Paused && game.Crew?.Active!=true || game.AtTitle || game.Lost) return;
             if(game.InOrbit || OceanWorld.World!=OchreStorms.World)
             {
                 Acid=HullAcid=SuitDose=SuitDrain=Tornado=Hurricane=gustTime=0;
@@ -74,7 +74,7 @@ namespace Heliopause
             float loading=Mathf.InverseLerp(40*40,110*110,hull.Wind.sqrMagnitude)
                 *Mathf.InverseLerp(.22f,.95f,hull.Tornado);
             if(loading>0) loading*=Exposed(game.damage.transform,inverse*hull.Wind.normalized);
-            game.damage.Corrode((.065f*HullAcid+2.1f*loading)*dt);
+            if(game.Crew?.Visiting!=true) game.damage.Corrode((.065f*HullAcid+2.1f*loading)*dt);
 
             bool outside=game.Outside;
             var chest=game.transform.position+game.transform.up*(game.Feet?.Crouched==true ? .83f : 1.22f);

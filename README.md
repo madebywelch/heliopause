@@ -6,6 +6,17 @@ Start on a new patch of dry ground on Vesper. Fly to Ochre, Lumen or Rime and ch
 
 Open **Heliopause Launcher.app** and click **Install** once. The launcher verifies each release and offers **Play** when ready. **What to test** shows the changes for the selected build. Clicking another build number only switches the notes. **Restore** switches the installed game. With automatic updates enabled, reopening the launcher installs a new release when the game is closed. You can play an installed build offline. See [launcher setup](Tools/Launcher/README.md) for the local feed and release commands.
 
+## Fly with friends
+
+One host and up to three guests can fly together. Everyone needs the same build on a trusted private network. Each installation saves a pilot name and ID locally. Sessions use direct TCP on port 47835 with no accounts, authentication, encryption or relay. Keep this port private.
+
+1. Choose **Multiplayer** on the title screen. Enter a pilot name, check **Your address** and choose **Start hosting**. The host binds only that address. Use your LAN or private VPN IPv4 address. The address 127.0.0.1 stays on one machine.
+2. Press **F2** to copy the address. Friends choose **Multiplayer**, **Join a session**, enter the host address and click **Join flight**. Each pilot starts in their own ship in a nearby clearing.
+3. Press **F2** and **Invite**. The other pilot opens **F2** and chooses **Accept**. Once both ships are parked on dry ground within 250 m, select **Board** on the other pilot’s row. Boarding moves you into their aisle. Your ship stays parked.
+4. Walk around or use the hatch with **E** when landed. The owner flies. **F2** and **Return to my ship** brings you home, including during flight. Leaving the party or losing your captain returns you to your own ship. Ending the host session returns everyone to the title.
+
+Flight continues with the roster, inventory and settings open. Give yourself room before using them. The first multiplayer build synchronizes ships, pilots, parties, cabin pressure, the hatch and boarding steps. Each client simulates its own ship. Wildlife, terrain edits, damage geometry and most cabin controls remain local. Remote hulls obstruct walking. Ship-to-ship collisions and persistent shared worlds are still pending.
+
 ## First flight
 
 For playtest feedback, read the four-digit **Build** number at the top right of the title screen or beside the FPS counter. If the counter is hidden, press **Esc** to see the number in the pause menu.
@@ -151,6 +162,8 @@ unity cmd script eval 'Heliopause.FlightChecks.Validate(); return "OK";'
 unity cmd build run --target StandaloneOSX --output-path "$PWD/Build/Heliopause.app" --confirm true
 unity cmd build status
 ```
+
+Use [the two-player check](Tools/Tests/Crew/README.md) to exercise the LAN flow on one Mac. Automated batch runs mute the final audio output without changing saved volume.
 
 Run `Tools/Tests/flight-tests.sh` to import a clean temporary copy. The checks cover hatch rain, ramp operation, crouching, the berth, drive isolation, audio cues, FPS, storm hold, high-speed traversal and transfers between worlds. Wildlife checks cover live plant contact, lookout rotation, alarm propagation, detours and the LIFE display. The tests also check terrain under the player and parked hull, gear overload, sunlight, vegetation and cloud exposure, and compare rock and water impacts. Set `UNITY_EDITOR` to the Unity executable for a custom install. The runner leaves the log on failure. It does not enter play mode in the open project.
 

@@ -1,0 +1,5 @@
+Choose Multiplayer. Host on your private IPv4 address or join a friend on the same build.
+Each pilot starts on their own ship. Press F2 to invite, accept or decline. Flight stays live.
+Land within 250 m of your party. Choose Board to walk on another ship and operate its hatch.
+Ride along through takeoff. Open F2 to return to your parked ship or leave the party.
+Try a hard downhill slide. The hull settles more smoothly on deep crater edges.

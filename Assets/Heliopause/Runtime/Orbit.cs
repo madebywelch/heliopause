@@ -6,7 +6,7 @@ namespace Heliopause
 {
     // State is relative to the current primary in a shared, nonrotating basis.
     // Conversion to Unity's east/up/north frame happens at the pilot interface.
-    public sealed class Orbit
+    public sealed partial class Orbit
     {
         double3 position,velocity;
         double3 Up => math.normalize(position);

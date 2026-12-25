@@ -100,7 +100,7 @@ namespace Heliopause
 
         public AudioClip Play(RaycastHit hit, bool left, float impact)
         {
-            if (game.Paused || AudioListener.pause || game.Lost || game.Settings.cues <= 0 || AudioListener.volume <= 0)
+            if (game.Paused || AudioListener.pause || game.Lost || game.Settings.cues <= 0 || game.Settings.volume <= 0)
                 return null;
             var bank = Surface(hit);
             if (bank == null) return null;

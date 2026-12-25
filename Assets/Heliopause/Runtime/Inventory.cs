@@ -32,6 +32,8 @@ namespace Heliopause
         readonly Tool[] slots=new Tool[SlotCount];
         Tool equipped;
         float transferEnd;
+        int displayedSeconds=-1;
+        string transferReceipt;
         public bool Open { get; private set; }
         public int Selected { get; private set; }
         public int Dragging { get; private set; }=-1;
@@ -44,7 +46,8 @@ namespace Heliopause
         public double Reserve { get; private set; }=Cartridge;
         internal string Supply { get; private set; }
         internal string Charge { get; private set; }
-        internal string Delivery { get; private set; }
+        internal string Delivery => transferReceipt!=null && Time.time<transferEnd?transferReceipt:
+            Reserve<=0?"Reserve depleted.":Ready?"Draw only what the suit needs.":"Suit full. Reserve held for later.";
         internal bool Ready { get; private set; }
         internal Vector2 Pointer { get; private set; }
         internal int Hover { get; private set; }=-1;
@@ -72,6 +75,7 @@ namespace Heliopause
 
         internal void Tick(Expedition game,float dt)
         {
+            if(Open) RefreshSuit(game);
             if(ScannerEquipped && !Open && OnFoot(game)) Scanner.Tick(game,dt);
             else if(Scanner.Operating) Scanner.Reset();
         }
@@ -96,13 +100,22 @@ namespace Heliopause
             return 2*Mathf.Rad2Deg*Mathf.Atan(Mathf.Tan(normal*Mathf.Deg2Rad*.5f)/Magnification);
         }
 
+        void RefreshSuit(Expedition game)
+        {
+            // In multiplayer a breath can make a top-up possible before
+            // the rounded countdown changes.
+            Ready=Reserve>0 && game.Air<100;
+            int seconds=Mathf.CeilToInt(game.SuitSeconds);
+            if(displayedSeconds==seconds) return;
+            displayedSeconds=seconds;
+            Supply=Avionics.TimeLeft(seconds);
+        }
+
         void Inspect(Expedition game,double transferred)
         {
-            Supply=Avionics.TimeLeft(game.SuitSeconds);
+            RefreshSuit(game);
             Charge=Reserve>0?Avionics.TimeLeft((float)Reserve)+" remaining":"Cartridge empty";
-            Ready=Reserve>0 && game.Air<100;
-            Delivery=transferred>0?Avionics.TimeLeft((float)transferred)+" transferred to suit.":
-                Reserve<=0?"Reserve depleted.":Ready?"Draw only what the suit needs.":"Suit full. Reserve held for later.";
+            transferReceipt=transferred>0?Avionics.TimeLeft((float)transferred)+" transferred to suit.":null;
         }
 
         internal void Close(Expedition game)
@@ -356,7 +369,10 @@ namespace Heliopause
                 kit[kit.Hover]==Inventory.Tool.None?"Release to move":"Release to swap":
                 "Click to inspect. Drag between slots to move or swap.";
             Text(36,486,hint,16,kit.Moving?water:frost,570);
-            Text(36,516,kit.Moving?"Right click or Esc to cancel":"Flight paused     /     Tab or Esc to return",14,muted,550);
+            bool live=game.Crew?.Active==true;
+            Text(36,516,kit.Moving?"Right click or Esc to cancel":
+                live?"Flight continues in multiplayer     /     Tab or Esc to return":"Flight paused     /     Tab or Esc to return",
+                14,live && !kit.Moving?amber:muted,550);
             if(Button(new Rect(759,494,175,44),"Close")) kit.Close(game);
             GUI.EndGroup();
             if(kit.Moving)

@@ -176,8 +176,8 @@ namespace Heliopause
             double cx=i*(double)Side+76*(Sample(ref state)-.5f);
             double cz=j*(double)Side+76*(Sample(ref state)-.5f);
             // The selected grassland clearing supports the first family.
-            // Anchor to the surveyed site even when the ship flies elsewhere.
-            var site=LandingSite.Current;
+            // Give every pilot the same family location, even after takeoff.
+            var site=LandingSite.Host;
             if(site.Valid && i==(int)Math.Floor(site.East/Side+.5) && j==(int)Math.Floor(site.North/Side+.5))
             {
                 cx=site.East+1+3*Sample(ref state);

@@ -19,7 +19,7 @@ namespace Heliopause
 
         sealed class Cell
         {
-            public int x = int.MinValue, z, world;
+            public int x = int.MinValue, z, world, reservationEpoch;
             public uint seed;
             public Mesh mesh, outcrops, spare, spareRock;
             public MeshCollider collider, rock;
@@ -29,8 +29,10 @@ namespace Heliopause
             public Vector4[] cover;
             public float[] cuts;
 
-            public bool Matches(int i, int j) =>
-                ready && x == i && z == j && world == World && seed == Seed(World);
+            public bool Current => ready && world == World && seed == Seed(World)
+                && reservationEpoch == LandingSite.ReservationEpoch;
+
+            public bool Matches(int i, int j) => x == i && z == j && Current;
 
             public void Retire()
             {
@@ -123,7 +125,7 @@ namespace Heliopause
             float margin = radius + 7;
             foreach (var cell in cells)
             {
-                if (!cell.land || cell.world != World || cell.seed != Seed(World)) continue;
+                if (!cell.land || !cell.Current) continue;
                 double x = east - cell.x * (double)Side, z = north - cell.z * (double)Side;
                 if (x < -margin || z < -margin || x > Side + margin || z > Side + margin) continue;
                 foreach (var rock in cell.footprint)
@@ -340,6 +342,7 @@ namespace Heliopause
             cell.z = z;
             cell.world = World;
             cell.seed = Seed(World);
+            cell.reservationEpoch = LandingSite.ReservationEpoch;
             float highest = float.MinValue;
             for (int j = 0; j < Padded; j++)
             for (int i = 0; i < Padded; i++)

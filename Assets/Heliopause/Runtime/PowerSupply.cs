@@ -4,7 +4,7 @@ namespace Heliopause
 {
     // Usable pack energy. Integrate in double precision so even the reading lamp
     // counts when the simulation is stepping at high frame rates.
-    public sealed class PowerSupply
+    public sealed partial class PowerSupply
     {
         public const double CapacityKWh=2400;
         double energy=CapacityKWh;
