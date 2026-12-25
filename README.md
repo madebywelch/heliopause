@@ -22,3 +22,7 @@ A hard landing can shear off landing gear or crack a window. If the cabin loses 
 The editor shows the original ship until you press Play. Kestrel loads from the included Blender export. Press **Esc** for controls and settings.
 
 [Flight guide](docs/flight-guide.md) · [Development and testing](docs/development.md) · [Art and sound credits](docs/credits.md)
+
+## License
+
+The original game code and tools use the [Mozilla Public License 2.0](LICENSE). You can use the original game assets to develop and test Heliopause. See [asset permissions, branding and third-party terms](NOTICE.md) before redistributing a build.

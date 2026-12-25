@@ -8,7 +8,7 @@ Use Python 3.11 or newer and keep the state directory outside the served gallery
 
 ```sh
 mkdir -p "$HOME/Heliosphere/gallery/media" "$HOME/Heliosphere/state"
-cp Tools/Review/*.{css,js,html} "$HOME/Heliosphere/gallery/"
+cp Tools/Review/*.{css,js,html} LICENSE Assets/StreamingAssets/Source.txt "$HOME/Heliosphere/gallery/"
 python3 -B Tools/Review/serve.py --root "$HOME/Heliosphere/gallery" --notes "$HOME/Heliosphere/state/feedback.json"
 ```
 

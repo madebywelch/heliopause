@@ -1,0 +1,11 @@
+Heliopause source code
+
+The original game code and tools are available under the Mozilla Public
+License 2.0. Download the source or browse the revision history at
+https://github.com/madebywelch/heliopause
+
+License text
+https://www.mozilla.org/MPL/2.0/
+
+Game assets, audio, branding and third-party content have separate terms.
+https://github.com/madebywelch/heliopause/blob/main/NOTICE.md

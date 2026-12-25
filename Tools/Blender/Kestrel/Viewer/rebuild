@@ -8,6 +8,7 @@ test ! -e Studio/Temp/UnityLockfile
 ./extract "$src"
 mkdir -p Studio/Assets/StreamingAssets
 cp ship.bin Studio/Assets/StreamingAssets/Kestrel.bin
+cp ../../../../Assets/StreamingAssets/Source.txt Studio/Assets/StreamingAssets/
 shasum -a 256 "$src" ship.bin
 ./run Build
 ./smoke verification

@@ -17,7 +17,7 @@ trap 'rm -rf -- "$stage"' EXIT
 contents="$stage/Heliopause Launcher.app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources"
 swiftc -swift-version 6 -O -warnings-as-errors -target "$(uname -m)-apple-macosx14.0" Core.swift Launcher.swift -o "$contents/MacOS/Launcher"
-cp Orbit.jpg "$contents/Resources/Orbit.jpg"
+cp Orbit.jpg ../../Assets/StreamingAssets/Source.txt "$contents/Resources/"
 plist="$contents/Info.plist"
 plutil -create xml1 "$plist"
 put() { plutil -insert "$1" -string "$2" "$plist"; }

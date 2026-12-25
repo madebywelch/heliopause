@@ -29,6 +29,8 @@ The local launcher expects a sibling directory named `Updates`. Keep them togeth
 2. Add a file named for that build under `Tools/Launcher/Notes`. Write one to five short tests, one per line, up to 110 characters each. Use plain text. Describe the change and how to see it.
 3. Build and verify the Mac player. Run `publish-local` again with the same key, the new app, feed and new notes file. Leave older release files intact. Rebuild the launcher only for a launcher change, a new key or a different feed URL.
 
+When sharing a build, include a link to its exact source revision in the release notes. If you distribute a modified build, update [the source notice](../../Assets/StreamingAssets/Source.txt) before building and check the [asset permissions](../../NOTICE.md).
+
 ## Friends and headless builds
 
 The local build is ad hoc signed. For internet distribution, create a separate release key and give the headless builder access to it through secure storage. Build the launcher with the matching public key and `FEED_URL` set to the final HTTPS directory. Sign the launcher and game with Developer ID, notarize and staple both before packaging. Use [Apple’s distribution guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) for the signing workflow.
