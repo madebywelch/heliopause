@@ -130,7 +130,7 @@ namespace Heliopause
         PilotSeat pilotSeat;
         Vector3 windowSeat=KestrelHelm.Observer;
         float WindowYaw => Model ? KestrelLounge.Contains(windowSeat)?-90:0 : 69;
-        enum Use { None, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor }
+        enum Use { None, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, ReactorPower, ReactorBoost }
         Use focus;
 
         void Start()
@@ -161,7 +161,11 @@ namespace Heliopause
             Crew=new CrewSession(this);
             Feet=new Footing(this,motor);
             if(Model && suit) pilotSeat=PilotSeat.Install(this);
-            if(Model) Interior=new KestrelInterior(this,Model);
+            if(Model)
+            {
+                Power=new(new Reactor());
+                Interior=new KestrelInterior(this,Model);
+            }
             VesselLights=new VesselLighting(this);
             Bunk=new Berth(this,motor);
             Bay=new Engineering(this);
@@ -198,6 +202,7 @@ namespace Heliopause
             cabinFov=eyes.fieldOfView;
             Pack.Hide();
             AtTitle=true;
+            weather.DebugPanel.Clear();
             SetPaused(true);
             if(suit) suit.gameObject.SetActive(false);
             if(pilot) pilot.gameObject.SetActive(false);
@@ -255,7 +260,7 @@ namespace Heliopause
         public void SetPaused(bool value)
         {
             pointer.Release();
-            if(value) Map.Close();
+            if(value) { weather.DebugPanel.Close(this); Map.Close(); }
             if(AtTitle && !value) { TitleSettings=false; return; }
             if(Paused && !value && !Pack.Open && !Application.isBatchMode) Settings.Save();
             if(!value) Pack.Hide();
@@ -303,6 +308,7 @@ namespace Heliopause
             Survey(k?.oKey.isPressed==true && k.mKey.wasPressedThisFrame==false &&
                 !k.escapeKey.wasPressedThisFrame && !k.f2Key.wasPressedThisFrame &&
                 !k.tabKey.wasPressedThisFrame && !k.fKey.wasPressedThisFrame);
+            bool weatherInput=weather.DebugPanel.Input(this,k);
             if(CrewInput(k))
             {
                 if(AtTitle) Preview(Time.unscaledDeltaTime);
@@ -336,7 +342,7 @@ namespace Heliopause
                 else { Marine.Tick(0); Fauna.Tick(0); }
                 return;
             }
-            if(!Lost && k.escapeKey.wasPressedThisFrame && !pointer.CloseMap()) SetPaused(!Paused);
+            if(!weatherInput && !Lost && k.escapeKey.wasPressedThisFrame && !pointer.CloseMap()) SetPaused(!Paused);
             if (Paused)
             {
                 if(Crew.Active && !Lost) { Simulate(null,Time.deltaTime); return; }
@@ -382,7 +388,7 @@ namespace Heliopause
                         _=>new(0,Height,.11f)
                     };
             }
-            if (Mouse.current is Mouse mouse && (Seat!=Station.Helm || Exterior || !k.leftAltKey.isPressed && !k.rightAltKey.isPressed && !pointer.Free))
+            if (!weatherInput && Mouse.current is Mouse mouse && (Seat!=Station.Helm || Exterior || !k.leftAltKey.isPressed && !k.rightAltKey.isPressed && !pointer.Free))
             {
                 if (mouse.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
                 float normal = ViewAngle;
@@ -429,12 +435,12 @@ namespace Heliopause
             if(Seat==Station.Walking && !ChangingSeat) Feet.Walk(k,dt,!Exterior);
             if(Seat!=Station.Berth) eyes.transform.localRotation=Quaternion.Euler(pitch,0,0);
             Focus();
-            bool click=Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame ||
+            bool click=!weatherInput && Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame ||
                 Seat==Station.Walking && k.eKey.wasPressedThisFrame;
             Target=null;
             if (Seat==Station.Helm)
             {
-                if(!Exterior) Target=pointer.Use(this,Mouse.current,k);
+                if(!weatherInput && !Exterior) Target=pointer.Use(this,Mouse.current,k);
             }
             else if (!Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
             {
@@ -586,6 +592,11 @@ namespace Heliopause
                     focus=Use.Desk;
                     Prompt="E   Sit by the window";
                 }
+                else if(hit && Bay.CanUseReactor(surface,out bool boost))
+                {
+                    focus=boost?Use.ReactorBoost:Use.ReactorPower;
+                    Prompt=Bay.ReactorPrompt(boost);
+                }
                 else if(hit && Bay.CanUse(surface))
                 {
                     focus=Use.Isolator;
@@ -612,6 +623,8 @@ namespace Heliopause
                     if(Crew.Visiting) Crew.Act(CrewAction.Hatch,Crew.Me.Aboard);
                     else ToggleHatch();
                     break;
+                case Use.ReactorPower: Bay.ToggleReactor(false); break;
+                case Use.ReactorBoost: Bay.ToggleReactor(true); break;
                 case Use.Isolator: Bay.Toggle(); break;
                 case Use.BayDoor: Bay.Door.Toggle(); break;
                 case Use.Desk: SetStation(Station.Window); break;
@@ -912,7 +925,9 @@ namespace Heliopause
                 if(Leveling && Mathf.Abs(pitchError)+Mathf.Abs(bankError)<.2f &&
                     Mathf.Abs(turnRate.y)+Mathf.Abs(rollRate)<.5f) Leveling=false;
             }
-            Route.Guide(this,dt,!pilot || steering || translating,ref demand,ref bankDemand);
+            // A map or crew menu consumes the keyboard while the pilot stays
+            // seated. Leaving the helm and deliberate steering still interrupt.
+            Route.Guide(this,dt,Seat!=Station.Helm || steering || translating,ref demand,ref bankDemand);
             Torque=Vector2.ClampMagnitude((demand-turnRate)/23,1);
             RollTorque=Mathf.Clamp((bankDemand-rollRate)/31,-1,1);
             float alpha=1-Mathf.Exp(-dt*4.8f);
@@ -979,7 +994,9 @@ namespace Heliopause
                 Local.Tick(this,input,dt,before);
                 if(Hovering) FollowCourse(Local.CourseChange);
                 if(Hovering && Holding) Translation+=Local.HoldJets;
-                if(active && !Hovering)
+                // Idle on a hard landing before the flight controller can
+                // drive the skidding ship back to its cruising speed.
+                if(active && (!Hovering || Local.HardLanding))
                 {
                     Holding=Leveling=false;
                     Throttle=Mathf.Min(Throttle,.18f);
@@ -1017,20 +1034,23 @@ namespace Heliopause
             float spooled=Mathf.SmoothStep(0,1,EngineSpool);
             Output=Mathf.MoveTowards(Output,EngineOn?(.045f+.955f*Throttle)*spooled:0,dt*1.2f);
             MixEngine(dt);
-            if(Power.Live)
+            // The reactor can bring a dead bus back online. Restore cabin
+            // circuits on recovery, leaving propulsion for the pilot to restart.
+            bool live=Power.Live;
+            float services=systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active?6400:0);
+            Power.Tick(elapsed,services,EngineOn,Output,Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
+            if(live!=Power.Live)
             {
-                float services=systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active?6400:0);
-                Power.Tick(elapsed,services,EngineOn,Output,Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
                 if(!Power.Live)
                 {
                     EngineOn=false;
                     sounds.Ignition(false);
                     Throttle=0;
                     Warp=1;
-                    systems.Apply();
                     Holding=Leveling=false;
                     Route.CancelAssist(this);
                 }
+                systems.Apply();
             }
         }
 

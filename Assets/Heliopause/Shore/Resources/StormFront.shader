@@ -117,7 +117,8 @@ Shader "Heliopause/Ochre storm column"
                     float2 radial=p.xz-axis;
                     float r=length(radial);
                     float width=.66+.37*h+2.55*flare*flare;
-                    if(r>width+.93+1.21*flare+3.15*basal) continue;
+                    float limit=width+.93+1.21*flare+3.15*basal;
+                    if(r>limit) continue;
 
                     // Twist the density field back against the signed airflow.
                     // Independent scales of lifted condensate erode the sides
@@ -143,6 +144,9 @@ Shader "Heliopause/Ochre storm column"
                     float floorFade=smoothstep(-.13,-.005,p.y);
                     float folds=saturate(.56+1.47*billows+1.14*erosion);
                     float density=(body*.65+wall*.59+skirt*.97)*cap*floorFade*(.48+folds);
+                    // Keep the coarse march rejection outside the visible skirt.
+                    // Wind-blown dust must fade before the taper cuts off.
+                    density*=1-smoothstep(limit-.83,limit,r);
                     if(density<.002) continue;
 
                     float extinction=1-exp2(-density*ds*_Column.z*1.48);

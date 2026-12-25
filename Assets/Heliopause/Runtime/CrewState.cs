@@ -17,6 +17,8 @@ namespace Heliopause
         public bool Afloat, Holding, Returning, Pumping, RampFallback, RampStowed, RampBlocked;
         public int Warp, TargetWorld;
         public float Spool, Output, Oxygen, Draw, RampPitch, RampExtension;
+        public bool ReactorOn, ReactorBoost, ReactorCooling;
+        public float ReactorKW, ReactorHeat;
         public Vector3 Translation;
         public float TransferTime, TransferDuration;
         public double ArrivalLatitude, ArrivalLongitude;
@@ -39,6 +41,8 @@ namespace Heliopause
                 Fraction(f.Drive) && Fraction(f.Spool) && Fraction(f.Output) && Fraction(f.Throttle) &&
                 Fraction(f.Door) && Fraction(f.Ramp) && f.RampPitch is >=-68 and <=14 &&
                 f.RampExtension is >=0 and <=.989f && f.Draw is >=0 and <=50000 &&
+                Fraction(f.ReactorHeat) && (!f.ReactorBoost || f.ReactorOn && !f.ReactorCooling) &&
+                f.ReactorKW>=0 && f.ReactorKW<=(!f.ReactorOn?0:f.ReactorBoost?Reactor.BoostKW:Reactor.RatedKW) &&
                 f.Pressure is >=0 and <=250 && f.Oxygen is >=0 and <=100 &&
                 f.Power is >=0 and <=100 && f.Integrity is >=0 and <=100 &&
                 f.TransferDuration is >=0 and <=120 && f.TransferTime>=0 && f.TransferTime<=f.TransferDuration &&

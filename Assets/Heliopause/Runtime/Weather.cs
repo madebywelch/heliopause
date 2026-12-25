@@ -12,6 +12,7 @@ namespace Heliopause
         public ParticleSystem shower;
         public RainContact Contact {get;private set;}
         public Squall Airflow { get; } = new();
+        public WeatherDebug DebugPanel { get; } = new();
         readonly Squall walkingAir = new();
         readonly StormFront fronts=new();
         bool onFoot;
@@ -111,6 +112,7 @@ namespace Heliopause
             float height = game.InOrbit ? game.Altitude : game.Local.Position.y;
             float altitude = Mathf.Max(0, height);
             var origin = OceanWorld.Point(latitude, angle);
+            DebugPanel.Refresh(game,origin);
             Airflow.Tick(dt * game.Warp, altitude, origin);
             var rotation = game.Rotation;
             var inverse = Quaternion.Inverse(rotation);
@@ -295,6 +297,7 @@ namespace Heliopause
 
         void OnDisable()
         {
+            DebugPanel.Clear();
             fronts.Hide();
             Shader.SetGlobalFloat("_KestrelWeather",0);
             Shader.SetGlobalTexture("_PressureShell",null);

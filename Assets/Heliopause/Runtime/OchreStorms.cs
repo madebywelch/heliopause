@@ -90,6 +90,8 @@ namespace Heliopause
 
         // Forecast, remote discs and local effects all query the same instant.
         // Reuse the centres for the thousands of samples in a chart refresh.
+        internal static void Invalidate() => prepared=false;
+
         static void Prepare(float seconds)
         {
             uint current = OceanWorld.Seed(World);
@@ -98,6 +100,7 @@ namespace Heliopause
             instant = seconds;
             seed = current;
             double time = seconds;
+            var test=WeatherDebug.On(World);
             for (int i = 0; i < HurricaneCount; i++)
             {
                 double track = time * (.000093 + .00004 * Hash(i, 0)) + Tau * Hash(i, 1);
@@ -106,6 +109,7 @@ namespace Heliopause
                     + .057 * Math.Cos(track * .79 + Hash(i, 3));
                 float radius = 157000 + 79000 * Hash(i, 4);
                 float eye = .081f + .036f * Hash(i, 5);
+                test?.Place(i,seconds,ref latitude,ref longitude,radius,eye);
                 float spin = i == 0 || Hash(i, 2) > .5f ? 1 : -1;
                 float phase = (float)((time * (.00048 + .00036 * Hash(i, 6)) + Tau * Hash(i, 7)) % Tau);
                 float strength = .90f + .095f * (float)Math.Sin(track * 1.72 + Hash(i, 8));
@@ -115,7 +119,7 @@ namespace Heliopause
                 centres[i] = new Vector4(storm.centre.x, storm.centre.y, storm.centre.z, radius);
                 winds[i] = new Vector4(spin, phase, strength, eye);
                 for (int j = 3 * i; j < 3 * i + 3; j++)
-                    vortices[j] = Satellite(storm, j, time);
+                    vortices[j] = j==0 && test?.Selected==WeatherPreset.Tornado ? test.Funnel(seconds) : Satellite(storm, j, time);
             }
         }
 

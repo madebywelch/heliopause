@@ -591,6 +591,10 @@ namespace Heliopause
                 {
                     if(sliding) break;
                     sliding=true;
+                    // On a steep bank, carry the loss of speed into the
+                    // remaining sweep instead of travelling at entry speed.
+                    if(soil.HasValue && (prior*normal).y>.45f)
+                        translation+=inverse*(velocity-before)*dt;
                     translation-=normal*Mathf.Min(0,Vector3.Dot(translation,normal));
                     turn=pose;
                     steps=1;

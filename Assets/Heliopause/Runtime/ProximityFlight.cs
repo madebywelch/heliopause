@@ -21,6 +21,7 @@ namespace Heliopause
         public float Clearance { get; private set; }
         public float ContactSpeed { get; private set; }
         public float Impact { get; private set; }
+        internal bool HardLanding {get; private set;}
         public int ImpactCount { get; private set; }
         public Vector3 AngularVelocity { get; private set; }
         public bool Tumbling { get; private set; }
@@ -576,6 +577,7 @@ namespace Heliopause
 
         public void Tick(Expedition game,Vector3 input,float dt,Quaternion prior)
         {
+            HardLanding=false;
             CourseChange=0;
             Impact=Mathf.MoveTowards(Impact,0,dt*2);
             if(dt<=0) return;
@@ -714,7 +716,11 @@ namespace Heliopause
                 // departure. Correct clearance without reversing upward motion.
                 float penetration=Mathf.Max(0,(float)(floor-altitudeMetres));
                 altitudeMetres=System.Math.Max(altitudeMetres,floor);
-                if(!(lifting && v.y>0))
+                // During spool-up the feet still carry the ship. Tiny
+                // downward spring velocities must not cancel a lift request.
+                bool loading=lifting && liftStroke<1 && Clearance<LandingGear.UnloadedTravel;
+                if(loading && v.y<=0 && v.y>=-HullDamage.GearLimit) v.y=0;
+                else if(!(lifting && v.y>0))
                 {
                     lifting=false;
                     SolidContact(game,point,normal,section,ref v,dt,penetration);
@@ -850,6 +856,16 @@ namespace Heliopause
                 float kTangent=mobility+Vector3.Dot(Vector3.Cross(twist,arm),direction);
                 float grip=slide/(kTangent-cross*coupling);
                 float mu=slide<.35f?.62f:.41f;
+                if(soil is Vector3 ground && normal.y>.45f && (incoming>HullDamage.GearLimit || slide>1))
+                {
+                    // A foot or keel ploughs loose ground under load. Use the
+                    // same exposed rock fraction that limits crater depth.
+                    float rock=hardness>1 ? 1 : OceanWorld.Substrate(OceanWorld.World,
+                        east+ground.x,north+ground.z,Position.y+ground.y,normal).y;
+                    float bite=Mathf.InverseLerp(HullDamage.GearLimit,2*HullDamage.ShearSpeed,incoming);
+                    float plough=Mathf.InverseLerp(1,15,slide);
+                    mu+=Mathf.Lerp(.84f,.28f,rock)*Mathf.Max(bite,.5f*plough);
+                }
                 friction=Mathf.Min(grip,mu*impulse/Mathf.Max(.001f,1+mu*coupling));
                 impulse-=coupling*friction;
             }
@@ -919,6 +935,7 @@ namespace Heliopause
                 approach>=0 && approach<=HullDamage.GearLimit && Vector3.ProjectOnPlane(v,normal).sqrMagnitude<1;
             if(!landing)
             {
+                HardLanding=approach>HullDamage.GearLimit;
                 Tumbling=true;
                 Impact=Mathf.Max(Impact,Hit(game,point,normal,section,1,ref v,dt,
                     soil:hull.SoilContact,penetration:penetration));

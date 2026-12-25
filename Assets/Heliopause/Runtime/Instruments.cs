@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0007";
+        public const string BuildNumber="0008";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -42,6 +42,8 @@ namespace Heliopause
             }
             if(!game.AtTitle && !game.Pack.Open && game.Crew?.MenuOpen!=true &&
                 Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ShowFps=!ShowFps;
+
+            if(game.weather.DebugPanel.Open) ShowFps=true;
 
             // IMGUI can repaint repeatedly in one frame. Count player frames
             // against wall time, even during a pause or fixed-time capture.
@@ -150,7 +152,7 @@ namespace Heliopause
             ("V    /    T","Exterior view    /    30× in stable orbit"),
             ("J","Align and warp, cancel or reverse"),
             ("M    /    Hold O","Star map and courier jobs    /    Hull scan"),
-            ("P","Show or hide frame rate"),
+            ("P    /    F4","Frame rate    /    Weather controls"),
             ("Tab","Inventory on foot    /    Life pulse at helm"),
             ("1 to 8","Use or stow a hotbar item"),
             ("Option + double click","Focus Navigation    /    Esc to return"),
@@ -364,6 +366,7 @@ namespace Heliopause
             {
                 Fill(left+96,12,1,14,muted);
                 Text(left+97,5,fpsLabel,14,frost,93,true);
+                DrawWeatherDebug(w);
             }
         }
 
@@ -389,7 +392,6 @@ namespace Heliopause
             LifeDisplay(h);
             if(game.Pack.Scanner.Operating && game.Pack.Scanner.Aiming) DrawScanner(w,h);
             if(helm) DriveDisplay(w,h);
-            FlightAlert(w);
             if (game.Exterior || game.Pack.Scoped) return;
             bool onFoot=Inventory.OnFoot(game);
             if(onFoot) DrawHotbar(w,h);

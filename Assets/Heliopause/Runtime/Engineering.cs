@@ -18,6 +18,7 @@ namespace Heliopause
         readonly Quaternion bind;
         readonly EntryHeat heat;
         readonly Panel display;
+        readonly ReactorPanel reactorPanel;
         readonly Material ink;
         float stroke, redraw;
 
@@ -34,6 +35,7 @@ namespace Heliopause
             var ship=game.weather.transform;
             if(game.Interior!=null)
             {
+                reactorPanel=new ReactorPanel(game);
                 pivot=new(.239f,1.048f,-9.172f);
                 lever=game.Interior.Get("Isolator");
                 BoxCollider Contact(string name,Vector3 at,Vector3 size)
@@ -79,6 +81,7 @@ namespace Heliopause
         public void Dispose()
         {
             Door.Dispose();
+            reactorPanel?.Dispose();
             display?.Dispose();
             if (ink) Object.Destroy(ink);
         }
@@ -134,6 +137,31 @@ namespace Heliopause
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && direct.collider==target;
         }
 
+        public bool CanUseReactor(RaycastHit hit,out bool boost)
+        {
+            boost=false;
+            return reactorPanel!=null && !game.Outside && game.Feet.Grounded && !game.Crew.Visiting &&
+                hit.distance<=1.65f && reactorPanel.TryTarget(hit,out boost);
+        }
+
+        public string ReactorPrompt(bool boost)
+        {
+            var core=game.Power.Reactor;
+            if(!boost) return core.Enabled?"E   Shut down reactor":"E   Start reactor";
+            if(!core.Enabled) return "Start reactor first";
+            if(core.Cooling) return "Overdrive cooling";
+            return core.Overdrive?"E   End overdrive":"E   Engage overdrive";
+        }
+
+        public void ToggleReactor(bool boost)
+        {
+            var core=game.Power.Reactor;
+            if(core==null || game.Crew.Visiting) return;
+            if(!boost) core.TogglePower();
+            else if(!core.ToggleBoost()) return;
+            game.SwitchSound(boost?core.Overdrive:core.Enabled);
+        }
+
         public void Toggle()
         {
             if(game.Route.Active || display==null || !target || stroke!=(Isolated?1:0)) return;
@@ -153,6 +181,7 @@ namespace Heliopause
         public void Tick(float dt)
         {
             Door.Tick(dt);
+            reactorPanel?.Tick(dt);
             if(display==null) return;
             float next=Mathf.MoveTowards(stroke,Isolated?1:0,dt/.23f);
             if(stroke!=next)

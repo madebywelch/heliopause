@@ -526,6 +526,18 @@ namespace Heliopause
                 }
             }
             Check(Loaded(Resources.Load<AudioClip>("Fauna/Hoof")),"moving herds have a footfall recording");
+            // Use slant distance in deck space, independent of the local terrain elevation.
+            float CallAt(float metres,float exposure) =>
+                FaunaVoices.Transmission(metres*metres,48,exposure);
+            Check(CallAt(59,0)==0 && CallAt(59,1)==0 && CallAt(48,1)==0 &&
+                CallAt(47,1)>0 && CallAt(47,1)<CallAt(36,1),
+                "land calls fade out before a 59 m flyover, including in exterior view");
+            Check(CallAt(3,0)>0 && CallAt(3,0)<CallAt(3,.6f) && CallAt(3,.6f)<CallAt(3,1) &&
+                CallAt(18,0)==0 && CallAt(18,1)>0,
+                "the sealed cabin muffles nearby animals and excludes distant calls");
+            Check(FaunaVoices.Transmission(59*59,180,1,true,false,2)==0 &&
+                FaunaVoices.Transmission(59*59,180,0,true,true,2)>0,
+                "a distant whale carries through the floating hull but not during a flyover");
             foreach(var action in new[]{"GearDown","GearUp","Crash","Scrape"})
             {
                 var clip=Resources.Load<AudioClip>("Flight/"+action);
@@ -2693,8 +2705,115 @@ namespace Heliopause
                 $"walk around helm into central aisle at {p}");
         }
 
+        static void CheckBow(Expedition e)
+        {
+            var body=e.transform;
+            var start=body.position;
+            Press(Key.W);
+            foreach(int side in new[]{-1,1})
+            {
+                bool clear=true;
+                foreach(var p in new Vector2[]{new(0,7.57f),new(side*1.51f,7.66f),new(side*1.51f,8.24f),
+                    new(side*2.45f,8.32f),new(side*2.45f,9.7f),new(side*1.55f,10.85f),new(side*1.28f,11.33f),
+                    new(0,11.33f),new(0,12.30f),new(0,11.33f),new(-side*1.28f,11.33f),new(-side*1.55f,10.85f),
+                    new(-side*2.45f,9.7f),new(-side*2.45f,8.32f),new(-side*1.51f,8.24f),new(-side*1.51f,7.66f),
+                    new(0,7.57f),new(start.x,start.z)})
+                {
+                    Vector2 Delta()=>p-new Vector2(body.position.x,body.position.z);
+                    for(int i=0;i<180 && Delta().magnitude>.026f;i++)
+                    {
+                        body.rotation=e.Feet.Facing(Mathf.Atan2(Delta().x,Delta().y)*Mathf.Rad2Deg);
+                        e.Feet.Walk(keyboard,1f/60,true);
+                        clear &= e.Feet.Grounded && !e.Outside && !e.Feet.Crouched;
+                    }
+                    if(Delta().magnitude>.026f){clear=false;break;}
+                }
+                Check(clear,$"walk around the console via {side}, reach the bow and return from the opposite aisle at {body.position}");
+            }
+            Press();
+            body.rotation=e.Feet.Facing(0);
+        }
+
+        static void CheckReactor(Expedition e)
+        {
+            Check(e.Power.Reactor is { Enabled:true, Overdrive:false } && !e.Bay.Isolated,
+                "Kestrel starts on rated reactor power with the drive connected");
+            Physics.SyncTransforms();
+            bool Target(float x,float z,bool expected)
+            {
+                Vector3 eye=new(0,1.6f,z),pad=new(x,1.341f,-9.211f);
+                return Physics.Raycast(eye,pad-eye,out var hit,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                    && e.Bay.CanUseReactor(hit,out bool boost) && boost==expected && !e.Bay.CanUse(hit);
+            }
+            Check(Target(.166f,-8.1f,false) && Target(-.166f,-8.1f,true) && !Target(.166f,-7,false),
+                "both reactor pads are in reach from the bay and separate from the drive isolator");
+
+            var core=new Reactor();
+            var pack=new PowerSupply(core);
+            pack.Tick(60,2,false,0,0);
+            Check(pack.Percent==100 && core.OutputKW==2 && pack.NetKW==0,
+                "full pack limits reactor output to the live cabin load");
+            core.TogglePower();
+            pack.Tick(3600,(float)PowerSupply.CapacityKWh,false,0,0);
+            Check(!pack.Live && pack.Draw==0 && !core.ToggleBoost(),"offline core cannot boost a dead bus");
+            core.TogglePower();
+            pack.Tick(180,0,false,0,0);
+            Check(pack.Live && pack.NetKW==-Reactor.RatedKW && pack.Percent>0,"reactor restarts with an empty pack");
+            pack.Tick(1,0,true,1,0);
+            float drain=pack.NetKW;
+            core.ToggleBoost();
+            pack.Tick(1,0,true,1,0);
+            Check(pack.NetKW>0 && pack.NetKW<drain && core.OutputKW==Reactor.BoostKW,
+                "overdrive reduces full-thrust discharge without making flight free");
+            float before=pack.Percent;
+            double spent=((Reactor.BoostDuration-1)*pack.NetKW+drain)/3600d;
+            pack.Tick(Reactor.BoostDuration,0,true,1,0);
+            Check(core.Cooling && !core.Overdrive && !core.ToggleBoost() &&
+                Math.Abs(pack.Percent-before+spent*100/PowerSupply.CapacityKWh)<.0001,
+                "a long frame splits overdrive and rated generation at thermal cutoff");
+            core.TogglePower();
+            core.TogglePower();
+            Check(!core.ToggleBoost(),"power cycling cannot clear the thermal interlock");
+            pack.Tick(Reactor.CooldownDuration,0,false,0,0);
+            Check(core.Heat==0 && core.ToggleBoost(),"cooldown restores overdrive availability");
+        }
+
+        static void CheckHatchRain(Expedition e)
+        {
+            var rain=e.weather.Contact;
+            bool wasWet=rain.gameObject.activeSelf;
+            rain.gameObject.SetActive(true);
+            void Pose(float opening)
+            {
+                e.steps.Slide(opening);
+                rain.SetFlow(Vector3.down,new(-18,-15,0),0);
+                Physics.SyncTransforms();
+            }
+            bool Hits(float z,out RaycastHit hit) =>
+                rain.Trace(new(2.92f,1.55f,z),new(2.49f,1.55f,z),out hit);
+            try
+            {
+                Pose(0);
+                Check(Hits(-4.10f,out var pane) && pane.collider is MeshCollider &&
+                    Mathf.Abs(pane.point.x-2.6905f)<.001f,"rain contacts the outer surface of the sealed hatch glass");
+                Pose(.5f);
+                Check(!Hits(-3.69f,out _) && Hits(-4.79f,out var leaf) && leaf.collider==pane.collider &&
+                    Mathf.Abs(leaf.point.x-pane.point.x)<.001f,
+                    "half-open hatch admits rain forward of its moving pressure pane only");
+                Pose(1);
+                Check(!Hits(-4.10f,out _),"sliding the whole hatch aft uncovers the threshold");
+            }
+            finally
+            {
+                Pose(0);
+                rain.gameObject.SetActive(wasWet);
+            }
+        }
+
         static IEnumerator CheckKestrel(Expedition e)
         {
+            CheckReactor(e);
+            CheckBow(e);
             Check(e.Model && e.Model.Parts.Count>100 && !e.Outside && !e.DoorOpen &&
                 e.seal.enabled && !e.Bay.Door.Open && e.damage.CanSeal,"Kestrel starts inside a sealed, intact cabin");
             var identify=typeof(HandheldScanner).GetMethod("Identify",System.Reflection.BindingFlags.Instance |
@@ -2721,6 +2840,7 @@ namespace Heliopause
             }
             Check(e.steps.Kestrel && e.steps.CanOpen && e.steps.HatchBounds.Contains(e.seal.bounds.center),
                 "Kestrel boarding hardware is live at the pressure door");
+            CheckHatchRain(e);
             e.weather.GetComponent<FloraField>().Refresh(true);
             var stairs=Shader.GetGlobalVectorArray("_FloraFlights");
             Check(stairs is {Length:4} && Shader.GetGlobalFloat("_KestrelWeather")>.5f,
@@ -2748,6 +2868,22 @@ namespace Heliopause
             Check(rails.Count==4 && Covered(0,(Vector3)Shader.GetGlobalVector("_FloraHinge")+Vector3.up*1.8f),
                 "foliage clears all four handrails and a standing passenger on the inclined flight");
             Check(!e.Paused && !e.Lost && AudioListener.volume==0,"Kestrel automated flight is silent");
+            var front=e.weather.DebugPanel;
+            yield return Tap(Key.F4);
+            Check(front.Open && !e.Paused && !front.Set(e,WeatherPreset.Tornado) &&
+                !front.Set(e,(WeatherPreset)999) && front.Selected==WeatherPreset.Live,
+                "Vesper weather controls reject unsupported storms without changing conditions");
+            Check(front.Set(e,WeatherPreset.Downburst),"Vesper downburst selected");
+            yield return null;
+            var downburstSample=e.weather.Airflow.Conditions;
+            Check(downburstSample.Downburst>.6f && downburstSample.Rain>.45f,
+                $"downburst reaches the active flight weather with {downburstSample.Rain:P0} rain");
+            yield return Tap(Key.Escape);
+            Check(!front.Open && !e.Paused && front.Selected==WeatherPreset.Downburst,
+                "Escape returns control without canceling the storm");
+            Check(front.Set(e,WeatherPreset.Live) && front.Selected==WeatherPreset.Live,
+                "weather override cleared");
+            yield return null;
             foreach(var root in new[]{e.avionics.transform,e.damage.skin.transform})
                 foreach(Transform child in root)
                     if(child.TryGetComponent<MeshRenderer>(out var renderer) &&
@@ -2781,6 +2917,16 @@ namespace Heliopause
                 "releasing O returns to the same eye without moving the pilot");
             yield return Tap(Key.M);
             Check(e.Map.Open && e.Map.SelectedWorld==OceanWorld.World && !e.Paused,"M opens a live system map");
+            var localTag=e.Map.WorldLabel(OceanWorld.World);
+            var offset=localTag.center-e.Map.WorldPixel(OceanWorld.World);
+            bool anchored=localTag.width>0;
+            for(int frame=0;frame<60 && anchored;frame++)
+            {
+                yield return null;
+                var current=e.Map.WorldLabel(OceanWorld.World);
+                anchored=current.width>0 && (current.center-e.Map.WorldPixel(OceanWorld.World)-offset).magnitude<localTag.height*.5f;
+            }
+            Check(anchored,"local world label stayed anchored through 60 live frames");
             e.Map.SetCourse(e,1);
             Check(e.Map.WaypointSet && e.Route.TargetWorld==1 && !e.Route.Active,"waypoint selects Ochre without launching");
             yield return Tap(Key.Escape);
@@ -2801,6 +2947,31 @@ namespace Heliopause
             yield return Tap(Key.L);
             yield return new WaitForSeconds(1.9f);
             Check(e.GearDown && e.damage.Integrity==100 && !e.Lost,"airborne gear cycles without damage");
+
+            // Replay the same powered skid at a fixed step, regardless of editor frame rate.
+            var site=LandingSite.Find(14u);
+            var flight=(Action<Keyboard,float>)typeof(Expedition).GetMethod("Flight",
+                System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .CreateDelegate(typeof(Action<Keyboard,float>),e);
+            const float dt=1f/60;
+            e.StopTurn(site.Pose);
+            e.SetThrottle(1);
+            e.Local.ManualEntry(site.Latitude,site.Longitude,site.Deck+.85f,site.Pose*new Vector3(0,-17,21));
+            for(int i=0;i<36;i++) e.weather.Simulate(e,dt);
+            float skid=0;
+            int impactFrame=-1;
+            for(int i=0;i<150 && e.Hovering;i++)
+            {
+                var last=e.Local.Position;
+                flight(null,dt);
+                e.weather.Simulate(e,dt);
+                if(impactFrame<0 && e.Local.ImpactCount>0) impactFrame=i;
+                else if(impactFrame>=0) skid+=Vector3.ProjectOnPlane(e.Local.Position-last,Vector3.up).magnitude;
+                if(impactFrame>=0 && i-impactFrame>=120) break;
+            }
+            Check(impactFrame>=0 && e.EngineOn && e.Throttle<.2f && !e.Lost && !e.damage.Debris &&
+                e.damage.LegsIntact<4 && skid is >.25f and <18 && e.PilotSpeed<8,
+                $"powered oblique strike idles the drive and skids {skid:F2} m over two seconds, speed {e.PilotSpeed:F1} m/s");
         }
 
         static IEnumerator Test(Expedition e)
@@ -3925,6 +4096,27 @@ namespace Heliopause
                 yield return null;
             }
             Check(e.Route.Clear && OceanWorld.World==0,"Ochre is in sight for the transfer controls");
+            var chartPose=Quaternion.LookRotation(e.Route.Target)*Quaternion.Euler(0,55,0);
+            e.StopTurn(chartPose);
+            yield return Tap(Key.M);
+            Check(e.Map.Open && !e.Route.Aligned && e.Route.Clear &&
+                e.Map.SelectedWorld==e.Route.TargetWorld,"system map starts with a clear off-axis target");
+            var chartMouse=InputSystem.AddDevice<Mouse>();
+            var chartCommand=new MouseState {position=e.Map.JumpButton.center};
+            InputSystem.QueueStateEvent(chartMouse,chartCommand.WithButton(MouseButton.Left));
+            InputSystem.Update();
+            yield return null;
+            InputSystem.QueueStateEvent(chartMouse,chartCommand);
+            InputSystem.Update();
+            yield return null;
+            Check(e.Map.Open && e.Route.Assisting && !e.Route.Active,
+                "system map keeps alignment engaged while it owns the pointer");
+            yield return Tap(Key.Escape);
+            Check(!e.Map.Open && e.Route.Assisting,"closing chart keeps warp guidance");
+            yield return Tap(Key.J);
+            Check(!e.Route.Assisting && !e.Route.Active,"J cancels chart guidance");
+            InputSystem.RemoveDevice(chartMouse);
+
             var orbitBefore=e.Path;
             e.StopTurn(Quaternion.Euler(0,25,0)*Quaternion.LookRotation(e.Route.Target));
             yield return Tap(Key.J);
@@ -4168,6 +4360,18 @@ namespace Heliopause
                 Check(Mathf.Approximately(e.Local.Position.y,height) && Mathf.Approximately(e.VerticalSpeed,speed),
                     "predicting ground contact leaves the live trajectory untouched");
             }
+            // Sample the physical header geometry, even when it is on a different tab.
+            int Annunciator()
+            {
+                typeof(Avionics).GetMethod("Draw",System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(e.avionics,null);
+                var panel=e.avionics.transform.Find("MFD 0").GetComponent<MeshFilter>().sharedMesh;
+                var vertices=panel.vertices;
+                var colors=panel.colors;
+                for(int i=0;i<vertices.Length;i++)
+                    if(vertices[i].x>.105f && vertices[i].y>.138f && colors[i].r>.8f)
+                        return colors[i].g<.25f?2:1;
+                return 0;
+            }
             Check(!e.EngineOn,"forecasting terrain on an unpowered approach");
             Forecast(800,20,9);
             Check(warning.Text=="" && warning.Seconds==0,"climbing away from terrain clears the alert");
@@ -4175,10 +4379,12 @@ namespace Heliopause
             Check(warning.Text=="TERRAIN" && !warning.Urgent && warning.Seconds is >3 and <6 &&
                 warning.Voice.clip==caution && warning.Voice.volume>0,
                 $"ballistic approach gives {warning.Text}, impact in {warning.Seconds:F2}s");
+            Check(Annunciator()==1,"amber terrain caution reaches the navigation glass");
             Forecast(15,-20,.2f);
             Check(warning.Text=="PULL UP" && warning.Urgent && warning.Seconds is >0 and <1.6f &&
                 warning.Voice.clip==urgent && warning.Voice.volume>0,
                 $"imminent collision escalates to {warning.Text} after a caution, impact in {warning.Seconds:F2}s");
+            Check(Annunciator()==2,"warning and nav header escalate in the same forecast");
             int announced=warning.Calls;
             Forecast(15,-20,4);
             Forecast(100,-20,.2f);
@@ -4188,6 +4394,8 @@ namespace Heliopause
             Forecast(800,20,.2f);
             Check(!warning.Urgent && warning.Text=="" && !warning.Voice.isPlaying,
                 "recovery clears the warning and stops its audio");
+            Check(Annunciator()==0 && !warning.Water && warning.Contact==Vector2.zero,
+                "climbout clears the nav alert and impact marker");
         }
 
         static IEnumerator CheckOverturnedExit(Expedition e)

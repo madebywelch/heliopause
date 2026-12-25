@@ -13,6 +13,8 @@ namespace Heliopause
         public AudioSource Voice { get; }
         public float Seconds { get; private set; }
         public bool Urgent { get; private set; }
+        public bool Water { get; private set; }
+        public Vector2 Contact { get; private set; }
         public string Text => Urgent ? "PULL UP" : Seconds>0 ? "TERRAIN" : "";
         float scan, clearTime;
         bool cautioned, escalated;
@@ -42,7 +44,8 @@ namespace Heliopause
         void Clear()
         {
             Seconds=0;
-            Urgent=false;
+            Urgent=Water=false;
+            Contact=default;
             if(Voice.isPlaying) Voice.Stop();
         }
 
@@ -118,6 +121,13 @@ namespace Heliopause
             return float.IsFinite(first)?elapsed*first/distance:0;
         }
 
+        float Hazard(float time,Vector3 offset,bool water)
+        {
+            Water=water;
+            Contact=new(offset.x,offset.z);
+            return time;
+        }
+
         float Predict(float horizon)
         {
             var flight=game.Local;
@@ -169,14 +179,14 @@ namespace Heliopause
                 {
                     if(!synced) { Physics.SyncTransforms(); synced=true; }
                     float hit=Obstacle(start,offset-start,t-last,inverse);
-                    if(hit>0) return last+hit;
+                    if(hit>0) return Hazard(last+hit,Vector3.Lerp(start,offset,hit/(t-last)),false);
                     last=t;
                     start=offset;
                 }
                 if(!contact) continue;
-                if(sea) return -v.y>HullDamage.WaterLimit?t:0;
+                if(sea) return -v.y>HullDamage.WaterLimit?Hazard(t,offset,true):0;
                 if(onGear && -v.y<=HullDamage.GearLimit && v.x*v.x+v.z*v.z<1) return 0;
-                return t;
+                return Hazard(t,offset,false);
             }
             return 0;
         }

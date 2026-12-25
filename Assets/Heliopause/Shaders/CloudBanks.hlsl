@@ -23,16 +23,20 @@ float4 Circulation(float3 normal, float3 layer, float world)
 // Keep the texture domain in the rotating air rather than painting arcs on
 // the globe. Both the lit hemisphere and the distant disc see this field.
 float4 _Cyclone[6], _CycloneWind[6];
+float4 _TestSite, _TestFront;
 
 struct Cyclone
 {
-    float band, eye, wall, reach, angle, radius;
+    float band, eye, wall, reach, angle, radius, test;
     float3 curl;
 };
 
 Cyclone StormTrack(float3 normal, float world)
 {
     Cyclone c = (Cyclone)0;
+    // Match WeatherDebug.Blend at the surface, including the feathered edge.
+    [branch] if (_TestSite.w==world+1)
+        c.test=1-smoothstep(5000,16000,length((normal-float3(0,1,0))*Radius-_TestSite.xyz));
     [branch] if (world!=1) return c;
     [loop] for (int i=0;i<6;i++)
     {
@@ -76,7 +80,7 @@ float4 Front(float3 p, float humidity, float4 spiral, float footprint, Cyclone c
     float moisture = .52*pressure+.29*band+.19*cell+.24*humidity;
     float storm = smoothstep(.51,.86,moisture+spiral.w);
     storm = lerp(max(storm,cyclone.band),.025,cyclone.eye);
-    return float4(cell,band,pressure,storm);
+    return float4(cell,band,pressure,lerp(storm,_TestFront.x,cyclone.test));
 }
 
 // Match Squall.BankCover, including rotation before scaling. The weather
@@ -89,7 +93,8 @@ float BankCover(float3 layer, float storm, float3 shift, float filterWidth, Cycl
     // unresolved detail toward its mean, keeping the rain column exact.
     float mass = .65*Field(p*.00066) + .35*lerp(detail,.5,smoothstep(165,570,filterWidth));
     float cover = smoothstep(.36,.66,mass+.46*(storm-.5));
-    return (1-cyclone.eye)*max(cover,.98*smoothstep(.16,.71,cyclone.band));
+    cover=(1-cyclone.eye)*max(cover,.98*smoothstep(.16,.71,cyclone.band));
+    return lerp(cover,clamp(cover,_TestFront.y,_TestFront.z),cyclone.test);
 }
 
 TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
@@ -218,6 +223,7 @@ float3 OrbitClouds(float3 globe, float3 n, float3 p, float3 direction, float wor
     float2 cloud = CloudSheet(layer,front,footprint,n,SolarDirection(world),cyclone);
     return CloudTops(globe,cloud,n,direction,world,cyclone.reach);
 }
+#ifndef HELIOPAUSE_ORBIT_ONLY
 // Clip the view ray against both boundaries of a finite spherical
 // cloud volume. This also handles looking out from inside a cloud.
 float2 LayerPath(float rayY, float height, float bottom, float top, float ground)
@@ -394,4 +400,5 @@ float3 CloudVolume(float3 sky, float3 origin, float3 direction, float rayY, floa
     return lerp(sky,lerp(sky*trans+scatter,farSky,fadeToSheet),cover);
 }
 
+#endif
 #endif

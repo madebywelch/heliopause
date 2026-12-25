@@ -13,6 +13,7 @@ namespace Heliopause
         Material ink;
         float next,nextAttitude,chartHeading;
         int focus=-1;
+        string lastWarning;
         bool wide,dragging,wasFocused;
         public bool WeatherChart {get;private set;}
         public bool WorldSurvey {get;private set;}
@@ -278,8 +279,12 @@ namespace Heliopause
                 focus=-1;
             }
             if(game.Paused) return;
-            if(wasFocused!=game.pointer.MapFocused)
+            // Paint the same frame as the spoken cue, including when alerts
+            // are muted or the pilot has zoomed in on another navigation tab.
+            string warning=game.Warning?.Text;
+            if(wasFocused!=game.pointer.MapFocused || lastWarning!=warning)
             {
+                lastWarning=warning;
                 wasFocused=game.pointer.MapFocused;
                 next=0;
             }
@@ -602,7 +607,12 @@ namespace Heliopause
                 p.Bar(-235,124,4,19,Cyan);
                 p.Text(-221,117,WorldSurvey && !LifeMap?game.Route.Origin:mode+" / "+game.Route.Origin,20,White,false,128);
             }
-            p.Text(173,118,state,18,warn?Gold:Cyan,true,124);
+            if(game.Warning is { Seconds: >0 } risk)
+            {
+                p.Bar(110,123,126,34,risk.Urgent?Red:Gold);
+                p.Text(173,115,risk.Text,23,Color.black,true,118);
+            }
+            else p.Text(173,118,state,18,warn?Gold:Cyan,true,124);
             p.Bar(-237,100,474,1.5f,Grid);
             if(!CanSurvey) return;
             bool scanning=Detector?.Enabled==true;
@@ -816,7 +826,7 @@ namespace Heliopause
             bool low=game.Hovering && game.Local.Clearance<80;
             bool acid=game.Exposure.HullAcid>.02f;
             NavigationHeader(p,acid?$"ACID {game.Exposure.HullAcid:0%}":game.Afloat?"SWELL":
-                low?game.WaterSite?"OVER WATER":"OVER LAND":game.Map.WaypointSet?"WP "+game.Route.Destination:"TERRAIN",acid);
+                low?game.WaterSite?"OVER WATER":"OVER LAND":game.Map.WaypointSet?"WP "+game.Route.Destination:"SURFACE",acid);
 
             var c=new Vector2(-125,-6);
             float heading=TerrainChart.Heading(game);
@@ -825,8 +835,13 @@ namespace Heliopause
             const int lookAhead=8;
             var track=new Vector2(v.x,v.z)*lookAhead;
             bool moving=game.Hovering && track.sqrMagnitude>4;
-            bool water=false;
-            float conflict=game.Hovering && (moving || v.y<0)?chart.TerrainWarning(game,lookAhead,out water):0;
+            // The eight-second track is a straight-line advisory. A real
+            // warning supersedes it with the predicted powered trajectory.
+            var risk=game.Warning;
+            bool active=risk is { Seconds: >0 };
+            bool water=active && risk.Water;
+            float conflict=active?risk.Seconds:
+                game.Hovering && (moving || v.y<0)?chart.TerrainWarning(game,lookAhead,out water):0;
             var site=LandingSite.Current;
             var flat=site.Valid?SiteVector(game.Latitude,game.SurfaceAngle,site.Latitude,site.Longitude):Vector2.zero;
             chart.Draw(p,c,game,wide);
@@ -840,8 +855,9 @@ namespace Heliopause
             North(p,c,heading);
             if(moving)
             {
-                var nextPoint=c+TerrainChart.Relative(track,heading)*(96/chart.Range)*(conflict>0?conflict/lookAhead:1);
-                Color color=conflict>0?Red:Cyan;
+                var point=active?risk.Contact:track*(conflict>0?conflict/lookAhead:1);
+                var nextPoint=c+Vector2.ClampMagnitude(TerrainChart.Relative(point,heading)*(96/chart.Range),96);
+                Color color=conflict>0?(active && risk.Urgent?Red:Gold):Cyan;
                 p.Line(c,nextPoint,2.5f,color);
                 p.Circle(nextPoint,4,2.5f,color);
             }
@@ -887,7 +903,8 @@ namespace Heliopause
                 float heave=game.Local.Position.y-OceanWorld.Waterline(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
                 Readout(p,-71,"HEAVE",$"{heave:+0.00;-0.00;0.00} M",Cyan);
             }
-            else if(conflict>0) Readout(p,-71,water?"WATER IMPACT":"TERRAIN AHEAD",$"{conflict:0.0} S",Red);
+            else if(conflict>0) Readout(p,-71,water?"WATER IMPACT":"TERRAIN AHEAD",$"{conflict:0.0} S",
+                active && risk.Urgent?Red:Gold);
             else if(low)
                 Readout(p,-71,"CLEARANCE",$"{game.Local.Clearance:0.0} M",Cyan);
             else
@@ -1032,7 +1049,8 @@ namespace Heliopause
                 p.Text(Dial.x,Dial.y-63,"LOCKED",16,tint,true);
                 Readout(p,55,"SPEED",$"{game.Route.SpeedKm:0.0} KM/S",White);
                 Readout(p,-8,"RANGE LEFT",SpaceRange(game.Route.DistanceKm),White);
-                Readout(p,-71,"POWER DRAW",$"{game.PowerDraw*.001f:0.00} MW",Cyan);
+                float net=game.Power.NetKW;
+                Readout(p,-71,net<0?"BATTERY CHARGING":net>0?"BATTERY DRAIN":"NET POWER",PowerRate(net),Cyan);
                 p.Bar(-235,-107,470,1.5f,Grid);
                 if(HullDamage.SolarHeat(game.Sun.Flux)>0)
                     p.Text(0,-135,"SOLAR HEAT   /   J REVERSES COURSE",18,game.Sun.Flux>HullDamage.SolarLimit?Red:Gold,true,465);
@@ -1075,6 +1093,12 @@ namespace Heliopause
             {
                 cue="RESET DRIVE ISOLATOR IN ENGINEERING";
                 color=urgent?Red:Gold;
+            }
+            else if(game.Warning is { Seconds: >0 } risk)
+            {
+                string action=!engine?"I  IGNITION":game.Holding?"BRAKING":"H  BRAKE";
+                cue=$"{risk.Text}    /    {risk.Seconds:0.0} S    /    {action}";
+                color=risk.Urgent?Red:Gold;
             }
             else if(urgent)
             {
@@ -1175,6 +1199,13 @@ namespace Heliopause
             };
         }
 
+        static string PowerRate(float net)
+        {
+            float kw=Mathf.Abs(net);
+            if(kw<.001f) return kw==0?"0 kW":"<1 W";
+            return kw>=1000?$"{kw*.001f:0.00} MW":kw<10?$"{kw:0.000} kW":$"{kw:0.0} kW";
+        }
+
         void Environment(Panel p)
         {
             var damage=game.damage;
@@ -1184,22 +1215,42 @@ namespace Heliopause
             else if(game.CabinOxygen<85) state=damage.Pressure<80?"LOW PRESSURE":"LOW CABIN O2";
             Header(p,"HABITAT",state,state!="SEALED");
             float charge=game.PowerPercent;
-            float draw=game.PowerDraw;
+            float net=game.Power.NetKW;
+            var reactor=game.Power.Reactor;
             Color fuel=charge<10 ? Red : charge<25 ? Gold : Cyan;
             double hours=game.Power.HoursLeft;
-            if(double.IsFinite(hours))
+            string status;
+            Color tint=White;
+            if(reactor?.Overdrive==true)
             {
-                var left=System.TimeSpan.FromHours(hours);
-                string estimate=hours>=48 ? $"{left.Days} D" : hours>=1
-                    ? $"{(int)hours}H {left.Minutes:00}M" : $"{left.Minutes}M {left.Seconds:00}S";
-                p.Text(-15,118,"TIME LEFT  "+estimate,14,hours<5.0/60 ? Red : White,true);
+                status=$"BOOST  {Mathf.CeilToInt(reactor.BoostSeconds)} S";
+                tint=Gold;
             }
-            p.Text(-224,69,"POWER",15,Muted);
-            p.Text(-155,68,$"{charge:0.0}%",20,fuel);
+            else if(reactor?.Cooling==true && reactor.Enabled)
+                status=$"COOLING  {Mathf.CeilToInt(reactor.CooldownSeconds)} S";
+            else if(double.IsFinite(hours))
+            {
+                // Near-balanced generation can imply centuries of endurance.
+                string estimate;
+                if(hours>=24000) estimate="999+ D";
+                else
+                {
+                    var left=System.TimeSpan.FromHours(hours);
+                    estimate=hours>=48 ? $"{left.Days} D" : hours>=1
+                        ? $"{(int)hours}H {left.Minutes:00}M" : $"{left.Minutes}M {left.Seconds:00}S";
+                }
+                bool offline=reactor?.Enabled==false;
+                status=(offline?"CORE OFF  ":"TIME LEFT  ")+estimate;
+                tint=hours<5.0/60?Red:offline?Gold:White;
+            }
+            else status=net<0?"CHARGING":"BALANCED";
+            p.Text(-24,118,status,15,tint,true,179);
+            p.Text(-224,69,"BATT",15,Muted);
+            p.Text(-170,68,$"{charge:0.0}%",20,fuel);
             p.Bar(-73,75,125,9,Grid);
             p.Bar(-73,75,125*charge*.01f,9,fuel);
-            p.Text(70,69,"LOAD",15,Muted);
-            p.Text(128,68,draw>=1000?$"{draw*.001f:0.00} MW":draw<10?$"{draw:0.000} kW":$"{draw:0.0} kW",18,White);
+            p.Text(66,69,net<0?"NET IN":net>0?"NET OUT":"NET",15,Muted,false,69);
+            p.Text(141,68,PowerRate(net),18,net<0?Cyan:White,false,91);
             p.Text(-224,37,$"{game.systems.Fahrenheit:0} °F",20,White);
             p.Text(-132,37,$"{damage.Pressure:0} kPa",20,damage.Pressure<80?Gold:White);
             string air=game.OnSuit ? $"SUIT {TimeLeft(game.SuitSeconds)}" :

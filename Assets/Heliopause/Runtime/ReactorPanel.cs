@@ -1,0 +1,107 @@
+using UnityEngine;
+
+namespace Heliopause
+{
+    // The protected starter stays legible on a flat battery. Isolation of the
+    // propulsion bus below the console does not shut down the reactor.
+    sealed class ReactorPanel
+    {
+        static readonly Color Ink=new(.91f,.95f,.95f), Quiet=new(.48f,.65f,.69f);
+        static readonly Color Line=new(.05f,.15f,.18f), Cyan=new(.22f,.9f,.94f), Amber=new(1,.59f,.19f);
+        readonly Expedition game;
+        readonly Panel display;
+        readonly Material ink, lens;
+        readonly BoxCollider start, boost;
+        float redraw;
+
+        public ReactorPanel(Expedition game)
+        {
+            this.game=game;
+            var mount=new GameObject("Reactor console").transform;
+            mount.SetParent(game.Interior.Root,false);
+            mount.SetLocalPositionAndRotation(new(0,1.481f,-9.208f),Quaternion.Euler(0,180,0));
+            ink=new Material(game.avionics.Graphics);
+            display=new Panel(mount,game.avionics.Typeface,ink);
+            foreach(var part in game.Model.Parts)
+                if(part.Material=="Kestrel  /  Reactor witness glass")
+                    lens=part.Renderer.sharedMaterial;
+
+            // Match core.py. The pad faces stand proud of the backplate and
+            // leave an unselectable gap between power and overdrive.
+            BoxCollider Contact(string name, Vector3 center, Vector3 size)
+            {
+                var node=new GameObject(name).transform;
+                node.SetParent(mount,false);
+                node.localPosition=center;
+                var shape=node.gameObject.AddComponent<BoxCollider>();
+                shape.size=size;
+                return shape;
+            }
+            Contact("Reactor casing",new(0,-.005f,.055f),new(.754f,.451f,.089f));
+            start=Contact("Reactor power",new(-.166f,-.14f,.006f),new(.304f,.083f,.008f));
+            boost=Contact("Reactor overdrive",new(.166f,-.14f,.006f),new(.304f,.083f,.008f));
+        }
+
+        public bool TryTarget(RaycastHit hit,out bool overdrive)
+        {
+            overdrive=hit.collider==boost;
+            return (overdrive || hit.collider==start) && hit.normal.z>.9f;
+        }
+
+        public void Dispose()
+        {
+            display.Dispose();
+            if(display.Mount) Object.Destroy(display.Mount.gameObject);
+            Object.Destroy(ink);
+        }
+
+        public void Tick(float dt)
+        {
+            redraw-=dt;
+            if(redraw>0) return;
+            redraw=.2f;
+            var power=game.Power;
+            var core=power.Reactor;
+            bool hot=core.Overdrive || core.Cooling;
+            var color=!core.Enabled?Quiet:hot?Amber:Cyan;
+            if(lens)
+            {
+                float gain=core.Enabled?1.25f+1.3f*core.OutputKW/Reactor.BoostKW:0;
+                lens.SetColor("_EmissionColor",color.linear*gain);
+                lens.SetColor("_BaseColor",core.Enabled?color*.63f:Line);
+            }
+            var font=game.avionics.Typeface;
+            font.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789kW.s%/",64);
+            ink.mainTexture=font.material.mainTexture;
+            string state=!core.Enabled?"OFFLINE":core.Overdrive?"OVERDRIVE":core.Cooling?"COOLING":"ONLINE";
+            display.Bar(-310,151,6,26,color);
+            display.Text(-291,141,"FUSION REACTOR",24,Ink);
+            display.Text(230,141,state,21,color,true,153);
+            display.Bar(-310,123,620,2,Line);
+
+            display.Text(-310,86,"GENERATION",18,Quiet);
+            display.Text(-310,31,$"{core.OutputKW:0.0} kW",39,Ink,false,210);
+            if(core.Enabled) display.Text(-86,34,$"/ {core.LimitKW:0} kW",20,color,false,113);
+            display.Bar(52,61,2,86,Line);
+            float net=power.NetKW;
+            string pack=!power.Live?"PACK EMPTY":net>.05f?"PACK DRAW":net<-.05f?"CHARGING":"BALANCED";
+            display.Text(78,86,pack,18,Quiet);
+            display.Text(78,31,$"{Mathf.Abs(net):0.0} kW",32,net>.05f?Amber:Ink,false,230);
+
+            display.Text(-310,-22,"CORE HEAT",18,Quiet);
+            display.Text(-128,-22,$"{100*core.Heat:0}%",19,hot?Amber:Ink,true,76);
+            display.Bar(-310,-49,622,10,Line);
+            display.Bar(-310,-49,622*core.Heat,10,hot?Amber:Cyan);
+            int seconds=Mathf.CeilToInt(core.Cooling?core.CooldownSeconds:core.BoostSeconds);
+            string budget=core.Cooling?"LOCKOUT":core.Overdrive?"REMAINING":"AVAILABLE";
+            if(core.Enabled || core.Cooling)
+                display.Text(193,-22,$"{budget}   {seconds} s",19,hot?Amber:Cyan,true,232);
+
+            bool guest=game.Crew.Visiting;
+            display.Text(-166,-149,guest?"READ ONLY":core.Enabled?"SHUT DOWN":"START",24,guest?Quiet:Ink,true);
+            string action=guest || !core.Enabled || core.Cooling?"LOCKED":core.Overdrive?"END OVERDRIVE":"OVERDRIVE";
+            display.Text(166,-149,action,23,action=="LOCKED"?Quiet:Amber,true,260);
+            display.Present();
+        }
+    }
+}

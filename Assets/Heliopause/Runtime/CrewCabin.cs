@@ -26,6 +26,7 @@ namespace Heliopause
                 lastWalkTime=now;
                 lastFeet=feet;
             }
+            var core=Power.Reactor;
             var frame=new CrewFrame
             {
                 World=OceanWorld.World, Latitude=Latitude, Longitude=SurfaceAngle,
@@ -40,6 +41,8 @@ namespace Heliopause
                 Output=Output, Spool=EngineSpool, Translation=Translation,
                 Drive=weather.exhaust.ChamberDrive, Integrity=damage.Integrity,
                 Pressure=damage.Pressure, Oxygen=CabinOxygen, Power=PowerPercent, Draw=PowerDraw,
+                ReactorOn=core?.Enabled??false, ReactorBoost=core?.Overdrive??false,
+                ReactorCooling=core?.Cooling??false, ReactorHeat=core?.Heat??0, ReactorKW=core?.OutputKW??0,
                 Feet=feet, Facing=seated?PilotSeat.Facing(feet):transform.rotation,
                 Walking=walkingVelocity, Pitch=pitch, Seated=seated,
                 Crouched=Feet.Crouched, Outside=Outside, Lost=Lost
@@ -81,7 +84,7 @@ namespace Heliopause
                 Local=new();
                 Path=new();
                 Route=new();
-                Power=new();
+                Power=new(Model?new Reactor():null);
                 steps.enabled=false;
                 systems.enabled=false;
             }
@@ -350,6 +353,19 @@ namespace Heliopause
         {
             energy=CapacityKWh*frame.Power/100;
             Draw=frame.Draw;
+            Reactor?.Follow(frame);
+        }
+    }
+
+    public sealed partial class Reactor
+    {
+        internal void Follow(in CrewFrame frame)
+        {
+            Enabled=frame.ReactorOn;
+            Overdrive=frame.ReactorBoost;
+            Cooling=frame.ReactorCooling;
+            heat=frame.ReactorHeat;
+            OutputKW=frame.ReactorKW;
         }
     }
 

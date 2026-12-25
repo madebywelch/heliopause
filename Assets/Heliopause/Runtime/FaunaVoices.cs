@@ -4,7 +4,7 @@ namespace Heliopause
 {
     // A call follows its animal, including when the observer moves. Limit
     // the mix to one voice and the closest set of feet, independent of herd size.
-    internal sealed class FaunaVoices
+    public sealed class FaunaVoices
     {
         internal enum Call { Quiet, Rest, Graze, Care, Alarm, Pain }
 
@@ -45,10 +45,13 @@ namespace Heliopause
         readonly Expedition game;
         readonly AudioClip hoof;
         int next, world=-1, phase;
-        float scan, quietUntil, stepAt;
-        uint walker;
+        const float LandReach=48, QuietReach=32, FootReach=22;
+        float scan, quietUntil, stepAt, strideGain;
+        float exposure;
+        Vector3 listener;
+        uint walker, treadId;
         Candidate speaker, candidate;
-        bool tracked;
+        bool tracked, treadTracked, selecting;
 
         internal FaunaVoices(Expedition owner)
         {
@@ -59,6 +62,7 @@ namespace Heliopause
                 child.transform.SetParent(owner.weather.transform,false);
                 var audio=child.AddComponent<AudioSource>();
                 audio.playOnAwake=false;
+                audio.volume=0;
                 audio.spatialBlend=1;
                 audio.dopplerLevel=0;
                 audio.rolloffMode=AudioRolloffMode.Logarithmic;
@@ -68,6 +72,8 @@ namespace Heliopause
             feet=Source("Herd footfalls");
             filter=voice.gameObject.AddComponent<AudioLowPassFilter>();
             tread=feet.gameObject.AddComponent<AudioLowPassFilter>();
+            feet.minDistance=2.5f;
+            feet.maxDistance=FootReach;
             hoof=Resources.Load<AudioClip>("Fauna/Hoof");
         }
 
@@ -87,18 +93,46 @@ namespace Heliopause
             return Call.Quiet;
         }
 
+        // Poses include terrain height and ship attitude in deck space. A low
+        // chase camera cannot bring an animal closer than the ship itself.
+        float DistanceSquared(Vector3 point)
+        {
+            float distance=(point-listener).sqrMagnitude;
+            return game.Exterior ? Mathf.Max(distance,point.sqrMagnitude) : distance;
+        }
+
+        // Unity logarithmic rolloff holds its last value beyond maxDistance.
+        // Taper to silence over the outer half of the audible radius instead.
+        // Only a floating hull transmits long-range calls through the water.
+        public static float Transmission(float distanceSquared,float range,float exposure,
+            bool marine=false,bool afloat=false,float depth=0)
+        {
+            bool wet=marine && afloat;
+            if(!wet)
+                range=Mathf.Min(range,marine?32:LandReach)*Mathf.Lerp(.33f,1,exposure);
+            float limit=range*range;
+            if(distanceSquared>=limit) return 0;
+            float gain=marine ? Mathf.Lerp(wet?.46f:.055f,.36f,exposure)/(1+.045f*depth)
+                              : Mathf.Lerp(.08f,1,exposure);
+            return gain*Mathf.SmoothStep(1,0,Mathf.InverseLerp(.25f*limit,limit,distanceSquared));
+        }
+
+        float Path(float distanceSquared,float range,bool marine=false,float depth=0) =>
+            Transmission(distanceSquared,range,exposure,marine,game.Afloat,depth);
+
         void Offer(uint id,int species,Vector3 position,Call call,float range,float depth=0)
         {
             if((uint)species>=banks.Length) return;
             if(speaker.id==id && speaker.species==species && voice.isPlaying)
             {
-                voice.transform.position=position;
+                speaker=new Candidate(id,species,position,speaker.call,speaker.range,DistanceSquared(position),depth);
                 tracked=true;
             }
-            if(call==Call.Quiet || call<candidate.call) return;
-            float distance=(position-game.eyes.transform.position).sqrMagnitude;
-            if(distance>range*range || call==candidate.call && distance>=candidate.distance) return;
+            if(!selecting || call==Call.Quiet || call<candidate.call) return;
             if(Time.time<quietUntil && (call<Call.Alarm || call<=speaker.call)) return;
+            float distance=DistanceSquared(position);
+            if(call==candidate.call && distance>=candidate.distance) return;
+            if(Path(distance,range,species>=4,depth)<=0) return;
             foreach(var previous in recent)
                 if(previous.id==id && previous.species==species && Time.time<previous.until &&
                     (call<=previous.call || call<Call.Alarm)) return;
@@ -127,21 +161,28 @@ namespace Heliopause
             }
         }
 
-        void Land(FaunaField herd,float gain)
+        void Land(FaunaField herd)
         {
-            float nearest=27*27;
+            float nearest=FootReach*FootReach;
             FaunaContact walkerPose=default;
             for(int i=0;i<herd.Count;i++)
             {
                 var animal=herd[i];
+                if(animal.Id==treadId && feet.isPlaying)
+                {
+                    feet.transform.position=animal.Position;
+                    treadTracked=true;
+                }
+                if(!selecting && animal.Id!=speaker.id) continue;
                 bool nearby=false;
-                float distance=(animal.Position-game.eyes.transform.position).sqrMagnitude;
-                if(distance<nearest && animal.Speed>.55f && !animal.Dead)
+                float distance=DistanceSquared(animal.Position);
+                if(selecting && distance<nearest && animal.Speed>.55f && !animal.Dead &&
+                    Path(distance,FootReach)>0)
                 {
                     nearest=distance;
                     walkerPose=animal;
                 }
-                if(distance<42*42 && animal.Speed<.52f && !animal.Feeding)
+                if(selecting && distance<QuietReach*QuietReach && animal.Speed<.52f && !animal.Feeding)
                 {
                     for(int j=0;j<herd.Count;j++)
                     {
@@ -153,21 +194,23 @@ namespace Heliopause
                 }
                 var call=Behaviour(animal,nearby);
                 var head=animal.Position+(animal.Normal*(1-.55f*animal.Graze)+animal.Forward*.55f)*animal.Scale;
-                Offer(animal.Id,animal.Species,head,call,call>=Call.Alarm?110:42);
+                Offer(animal.Id,animal.Species,head,call,call>=Call.Alarm?LandReach:QuietReach);
             }
             for(int i=0;i<herd.CarcassCount;i++)
             {
                 ref readonly var body=ref herd.Carcass(i);
-                Offer(body.Id,body.Species,body.Position,Behaviour(body,false),90);
+                Offer(body.Id,body.Species,body.Position,Behaviour(body,false),LandReach);
             }
-            if(nearest==27*27 || !hoof) { walker=0; return; }
+            if(!selecting) return;
+            if(nearest==FootReach*FootReach || !hoof) { walker=0; return; }
             int step=Mathf.FloorToInt(walkerPose.Phase*(4/(2*Mathf.PI)));
             if(walkerPose.Id==walker && step!=phase && Time.time>=stepAt)
             {
                 feet.transform.position=walkerPose.Position;
-                feet.minDistance=2.5f;
-                feet.maxDistance=28;
-                feet.volume=gain*Mathf.Lerp(.14f,.39f,Mathf.Clamp01(walkerPose.Speed/7));
+                treadId=walkerPose.Id;
+                treadTracked=true;
+                strideGain=Mathf.Lerp(.14f,.39f,Mathf.Clamp01(walkerPose.Speed/7));
+                feet.volume=game.Settings.ambience*strideGain*Path(nearest,FootReach);
                 feet.pitch=Mathf.Clamp((.94f+.06f*(step%2))/walkerPose.Scale,.78f,1.25f);
                 feet.clip=hoof;
                 feet.Play();
@@ -177,20 +220,27 @@ namespace Heliopause
             phase=step;
         }
 
+        static void Silence(AudioSource source)
+        {
+            source.volume=0;
+            source.Stop();
+        }
+
         public void Stop()
         {
             // Weather owns both emitters and can unload before the player.
-            if(voice) voice.Stop();
-            if(feet) feet.Stop();
+            if(voice) Silence(voice);
+            if(feet) Silence(feet);
             world=-1;
-            walker=0;
+            walker=treadId=0;
+            speaker=default;
             quietUntil=stepAt=scan=0;
             System.Array.Clear(recent,0,recent.Length);
         }
 
         public void Tick(float dt)
         {
-            if(game.InOrbit || game.Route.Active || game.AtTitle || game.Lost || game.Altitude>360 ||
+            if(game.InOrbit || game.Route.Active || game.AtTitle || game.Lost ||
                 game.Settings.ambience<=0 || game.Settings.volume<=0)
             {
                 if(world>=0) Stop();
@@ -201,21 +251,46 @@ namespace Heliopause
                 Stop();
                 world=OceanWorld.World;
             }
-            if((scan-=dt)>0) return;
-            scan=.06f;
-            float exposure=game.weather.StormSound.Exposure;
-            float gain=game.Settings.ambience*Mathf.Lerp(.12f,1,exposure);
+            // Choose new calls at the herd's cadence but follow audible ones
+            // each frame, including a fast climb or a listener change.
+            selecting=(scan-=dt)<=0;
+            if(!selecting && !voice.isPlaying && !feet.isPlaying) return;
+            if(selecting) scan=.06f;
+            listener=game.eyes.transform.position;
+            exposure=game.weather.StormSound.Exposure;
             candidate=default;
-            tracked=false;
-            if(game.Fauna!=null) Land(game.Fauna,gain);
-            if(game.Marine!=null) Sea(game.Marine);
-            if(!tracked && voice.isPlaying) voice.Stop();
-            if(candidate.call!=Call.Quiet)
+            tracked=treadTracked=false;
+            if(game.Fauna!=null) Land(game.Fauna);
+            if(game.Marine!=null && (selecting || speaker.species>=4)) Sea(game.Marine);
+
+            if(feet.isPlaying)
             {
-                speaker=candidate;
+                float path=treadTracked ? Path(DistanceSquared(feet.transform.position),FootReach) : 0;
+                if(path<=0) Silence(feet);
+                else
+                {
+                    feet.volume=game.Settings.ambience*strideGain*path;
+                    tread.cutoffFrequency=Mathf.Lerp(900,15500,exposure);
+                }
+            }
+
+            bool start=candidate.call!=Call.Quiet;
+            if(start) speaker=candidate;
+            else if(!voice.isPlaying) return;
+            bool marine=speaker.species>=4;
+            float transmission=start || tracked ? Path(speaker.distance,speaker.range,marine,speaker.depth) : 0;
+            if(transmission<=0)
+            {
+                Silence(voice);
+                return;
+            }
+            voice.transform.position=speaker.position;
+            voice.volume=game.Settings.ambience*transmission*(speaker.call>=Call.Alarm?.86f:.58f);
+            filter.cutoffFrequency=marine ? Mathf.Lerp(680,2400,exposure) : Mathf.Lerp(1100,19000,exposure);
+            if(start)
+            {
                 float variation=(speaker.id%97)/96f;
-                voice.transform.position=speaker.position;
-                voice.minDistance=speaker.range*.16f;
+                voice.minDistance=Mathf.Min(6,speaker.range*.16f);
                 voice.maxDistance=speaker.range;
                 voice.pitch=.9f+.18f*variation;
                 voice.clip=banks[speaker.species][speaker.call];
@@ -225,12 +300,6 @@ namespace Heliopause
                 recent[next]=(speaker.id,speaker.species,speaker.call,quietUntil+5+variation*8);
                 next=(next+1)%recent.Length;
             }
-            bool marine=speaker.species>=4;
-            float coupling=game.Afloat?.46f:.13f;
-            float path=marine ? Mathf.Lerp(coupling,.36f,exposure)/(1+.045f*speaker.depth) : Mathf.Lerp(.12f,1,exposure);
-            voice.volume=game.Settings.ambience*path*(speaker.call>=Call.Alarm?.86f:.58f);
-            filter.cutoffFrequency=marine ? Mathf.Lerp(680,2400,exposure) : Mathf.Lerp(1100,19000,exposure);
-            tread.cutoffFrequency=Mathf.Lerp(900,15500,exposure);
         }
     }
 }

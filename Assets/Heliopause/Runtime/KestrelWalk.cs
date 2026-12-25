@@ -31,7 +31,7 @@ namespace Heliopause
         public static bool Outside(Vector3 feet)
         {
             float x=feet.x,z=feet.z;
-            if(feet.y<-.3f || z < -9.68f || z>12.55f) return true;
+            if(feet.y<-.3f || z < -9.68f || z>13.08f) return true;
             if(z < -5.424f) return Mathf.Abs(x)>2.06f || feet.y>2.13f;
             if(z < -1.36f)
                 return feet.y>2.17f || x < -3.66f || x>(z < -2.9f ? Seal : 3.67f);
@@ -102,6 +102,18 @@ namespace Heliopause
                 Headliner(5.2f,2.58f,8.1f,2.36f,3.3f);
                 Headliner(8.1f,2.36f,10.05f,2.275f,2.9f);
                 Headliner(10.05f,2.275f,11.5f,2.20f,2.53f);
+                Headliner(11.5f,2.20f,12.68f,2.16f,1.83f);
+                // At the bow the glass rakes aft by 85 cm. Carry the actual
+                // pane planes down to the coaming, leaving a walkable foredeck.
+                foreach(var pane in KestrelHull.Glass)
+                {
+                    if(pane.center.z<5.2f) continue;
+                    var frame=new GameObject("Windscreen").transform;
+                    frame.SetParent(root,false);
+                    frame.localRotation=pane.rotation;
+                    frame.localPosition=pane.center+pane.rotation*Vector3.forward*.072f;
+                    frame.gameObject.AddComponent<BoxCollider>().size=new(pane.size.x+.018f,pane.size.y+.04f,.116f);
+                }
                 for(int i=1;i<Stations.Length;i++)
                 {
                     var a=Stations[i-1];
@@ -112,7 +124,7 @@ namespace Heliopause
                     bool hatch=a.z>=-5.3f && b.z<=-2.9f;
                     float right=hatch?2.59f:beam;
                     float crown=(a.crown+b.crown)*.5f;
-                    if(b.z<=-9.68f || a.z>=11.5f)
+                    if(b.z<=-9.68f || a.z>=13.08f)
                     {
                         Box("End shell",-beam,beam,keel,crown,a.z,b.z);
                         continue;
@@ -137,7 +149,7 @@ namespace Heliopause
                         Block("Shoulder",new Vector3(side*(reach+extra*.5f),.5f*(lower+top+.22f),mid),
                             new(extra,top+.22f-lower,b.z-a.z));
                         Wall("Pressure shell",side*(a.beam-.09f),a.z,side*(b.beam-.09f),b.z,
-                            keel*.52f,top,.18f);
+                            keel*.52f,mid>=5.2f?.22f:top,.18f);
                     }
                 }
                 // Return the shell to the pressure collar on each side of
@@ -150,8 +162,10 @@ namespace Heliopause
 
             public void Bridge()
             {
-                Box("Helm mat",-2.21f,2.21f,.017f,.0315f,7.79f,10.85f);
-                Box("Fascia",-.59f,.59f,.055f,.93f,9.594f,10.328f);
+                Box("Helm mat",-2.21f,2.21f,.017f,.0315f,8.007f,10.824f);
+                Box("Fascia",-.53f,.53f,.031f,.73f,9.61f,10.36f);
+                Box("Instrument cradle",.36f,1.46f,.727f,1.14f,9.806f,10.08f);
+                Box("Center plinth",-.128f,.128f,.031f,.081f,9.63f,10.47f);
                 for(int side=-1;side<=1;side+=2)
                 {
                     float x=side*.91f;
@@ -160,15 +174,16 @@ namespace Heliopause
                     Box(name,x-.33f,x+.33f,.15f,.59f,8.53f,9.156f);
                     Box(name,x-.314f,x+.314f,.44f,1.36f,8.36f,8.68f);
                     Box(name,x-.41f,x+.41f,.5f,.693f,8.64f,9.041f);
-                    // The console arcs away from the outer chair aisle.
-                    Wall("Fascia",side*.43f,9.925f,side*1.51f,9.65f,.03f,.965f,.567f);
-                    Wall("Console return",side*1.47f,9.65f,side*2.31f,9.31f,.14f,.90f,.529f);
+                    // Short cantilevers clear a standing approach from either side.
+                    Wall("Fascia",side*.43f,9.973f,side*1.45f,9.73f,.031f,.73f,.726f);
+                    Block("Console return",new(side*1.635f,.3805f,9.6275f),new(.61f,.699f,.925f));
                 }
             }
 
             public void Saloon()
             {
                 Box("Salon carpet",.35f,2.81f,.017f,.0315f,1.435f,5.285f);
+                Box("Window shelf",3.34f,3.48f,.018f,.944f,-1.36f,5.55f);
                 Box("Settee",2.374f,3.258f,.03f,.55f,1.57f,4.79f);
                 Box("Backrest",2.91f,3.285f,.52f,1.01f,1.57f,4.79f);
                 Box("Settee",.99f,3.25f,.03f,.57f,.66f,1.54f);

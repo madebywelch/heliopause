@@ -9,8 +9,7 @@ namespace Heliopause
         const int Capacity = 256;
         readonly bool kestrel;
         float InnerLip => kestrel ? 2.57f : 1.59f;
-        float HalfOpening => game.steps.HatchBounds.extents.z*game.HatchAperture;
-        float ForwardJamb => kestrel ? KestrelWalk.Entrance+HalfOpening : -2.78f;
+        float ForwardJamb => kestrel ? game.steps.HatchBounds.max.z : -2.78f;
         readonly Expedition game;
         readonly CharacterController body;
         readonly BoxCollider liner;
@@ -60,9 +59,10 @@ namespace Heliopause
 
         float Sample() => (float)random.NextDouble();
 
-        // The leaf moves aft, exposing the forward jamb first. The leading
-        // steel strike sits 20 mm proud of the inner seal in the shut pose.
-        float Edge => kestrel ? KestrelWalk.Entrance-HalfOpening : Mathf.Max(-3.86f,-2.74f + game.hatch.position.z - closedZ);
+        // One leaf slides aft. Its leading seal is 837 mm forward of the
+        // pivot (Game/boarding.py), clearing the strike after 21 mm of travel.
+        float Edge => kestrel ? Mathf.Max(game.steps.HatchBounds.min.z, game.hatch.position.z + .837f)
+            : Mathf.Max(-3.86f,-2.74f + game.hatch.position.z - closedZ);
 
         public bool Aperture(Vector3 p)
         {

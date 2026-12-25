@@ -1,0 +1,226 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Unity.Scripting.LifecycleManagement;
+
+namespace Heliopause
+{
+    public enum WeatherPreset { Live, Clear, Rain, Gusts, Squall, Downburst, Hurricane, Tornado }
+
+    // A test front occupies one patch of the current planet. The surface,
+    // forecast and remote globe all sample it on the normal weather clock.
+    [AutoStaticsCleanup]
+    public sealed partial class WeatherDebug
+    {
+        public bool Open { get; private set; }
+        public WeatherPreset Selected { get; private set; }
+        static WeatherDebug active;
+        int world;
+        Vector3 site;
+        Vector2 direction;
+        double east,north;
+        float start;
+        Vector4 profile;
+
+        internal static WeatherDebug On(int planet) => active?.world==planet ? active : null;
+        bool Cyclone => Selected is WeatherPreset.Hurricane or WeatherPreset.Tornado;
+        internal int Count => OceanWorld.World==OchreStorms.World ? 8 : 6;
+        public bool Supports(WeatherPreset value) => (uint)value<Count;
+        internal bool Available(Expedition game) => !game.AtTitle && !game.Lost && !game.InOrbit &&
+            !game.Route.Active && game.Crew?.Visiting!=true;
+
+        public bool Set(Expedition game,WeatherPreset value)
+        {
+            if(!Supports(value) || value!=WeatherPreset.Live && !Available(game)) return false;
+            if(value==WeatherPreset.Live) { Clear(); return true; }
+            active=this;
+            world=OceanWorld.World;
+            Selected=value;
+            var observer=game.Outside ? game.Rotation*game.eyes.transform.position : Vector3.zero;
+            east=game.Latitude*OceanWorld.Radius+observer.x;
+            north=game.SurfaceAngle*OceanWorld.Radius+observer.z;
+            site=OceanWorld.Point(east/OceanWorld.Radius,north/OceanWorld.Radius);
+            var look=game.Rotation*game.eyes.transform.forward;
+            direction=new Vector2(look.x,look.z).normalized;
+            if(direction.sqrMagnitude<.5f) direction=Vector2.up;
+            start=game.weather.Airflow.Seconds;
+            // Pressure, lower/upper bank cover, minimum gust. Keep the
+            // underlying wind direction, turbulence and altitude falloff.
+            profile=value switch
+            {
+                WeatherPreset.Clear => new(.03f,0,.08f,0),
+                WeatherPreset.Rain => new(.56f,.90f,1,0),
+                WeatherPreset.Gusts => new(.33f,.15f,.54f,.45f),
+                WeatherPreset.Squall => new(.77f,.95f,1,.58f),
+                WeatherPreset.Downburst => new(.97f,.98f,1,.84f),
+                // A shaded parent bank above the funnel, with enough
+                // separation from the rain shaft to see it approaching.
+                WeatherPreset.Tornado => new(.68f,.70f,.73f,0),
+                _ => default
+            };
+            OchreStorms.Invalidate();
+            return true;
+        }
+
+        internal void Clear()
+        {
+            if(active!=this) return;
+            Selected=WeatherPreset.Live;
+            active=null;
+            OchreStorms.Invalidate();
+            Shader.SetGlobalVector("_TestSite",Vector4.zero);
+        }
+
+        internal void Refresh(Expedition game,Vector3 origin)
+        {
+            if(Selected==WeatherPreset.Live) return;
+            if(!Available(game) || world!=OceanWorld.World || (site-origin).sqrMagnitude>16000*16000)
+            {
+                Clear();
+                return;
+            }
+            Shader.SetGlobalVector("_TestSite",Selected==WeatherPreset.Hurricane ? default : new Vector4(site.x,site.y,site.z,world+1));
+            Shader.SetGlobalVector("_TestFront",profile);
+        }
+
+        internal float Blend(Vector3 position,ref float storm)
+        {
+            if(Selected==WeatherPreset.Hurricane) return 0;
+            float t=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(5000,16000,(position-site).magnitude));
+            storm=Mathf.Lerp(storm,profile.x,t);
+            return t;
+        }
+
+        internal void Apply(float t,ref float cover,ref float gust,ref Vector3 wind)
+        {
+            if(t<=0) return;
+            cover=Mathf.Lerp(cover,Mathf.Clamp(cover,profile.y,profile.z),t);
+            gust=Mathf.Lerp(gust,Mathf.Max(gust,profile.w),t);
+            if(Selected==WeatherPreset.Gusts)
+                wind=Vector3.Lerp(wind,wind.normalized*(20+17*gust),t);
+        }
+
+        // Use the existing vortex and satellite model so the WX chart,
+        // rain, exposure, GPU spiral, debris and flight loads agree.
+        internal void Place(int i,float time,ref double latitude,ref double longitude,float radius,float eye)
+        {
+            double r=OceanWorld.Radius;
+            double sign=east<0 ? 1 : -1;
+            if(Cyclone && i==0)
+            {
+                double offset=Selected==WeatherPreset.Hurricane ? radius*eye*1.08 : radius*.73;
+                latitude=(east+sign*offset)/r;
+                longitude=(north+6*(time-start))/r;
+            }
+            else if((OceanWorld.Point(latitude,longitude)-site).sqrMagnitude<(radius+18000)*(radius+18000))
+            {
+                // Keep a naturally passing eye from suppressing test rain.
+                latitude=(east+sign*(radius+19000))/r;
+            }
+        }
+
+        internal OchreStorms.Vortex Funnel(float time)
+        {
+            // Starts ahead of the camera, sweeps past the ship and circles
+            // back. Repeating the same crossing makes contact tests comparable.
+            float phase=(time-start)*.038f;
+            var travel=direction*(520*Mathf.Cos(phase)-330*Mathf.Sin(phase));
+            var across=new Vector2(-direction.y,direction.x)*(90+190*(1-Mathf.Cos(phase)));
+            var p=travel+across;
+            return new OchreStorms.Vortex(east+p.x,north+p.y,90,1,1,time-start,90);
+        }
+
+        internal void Close(Expedition game)
+        {
+            if(!Open) return;
+            Open=false;
+            game.CrewPointer(false);
+        }
+
+        internal static Rect Slot(float w,int i) => new(w-202+91*(i%2),69+31*(i/2),87,27);
+        internal static Rect Header(float w) => new(w-208,36,190,28);
+
+        // Keep keyboard flight controls live. The UI exclusively owns mouse
+        // look and clicks until dismissed, including the closing click.
+        internal bool Input(Expedition game,Keyboard keys)
+        {
+            if(game.Paused || !Available(game) || game.Crew?.MenuOpen==true ||
+                game.Pack.Open || game.Map.Open || game.damage.Surveying || game.pointer.MapFocused ||
+                keys==null || keys.f2Key.wasPressedThisFrame || keys.tabKey.wasPressedThisFrame ||
+                keys.mKey.wasPressedThisFrame || keys.pKey.wasPressedThisFrame)
+            {
+                Close(game);
+                return false;
+            }
+            if(Open && (keys.escapeKey.wasPressedThisFrame || keys.f4Key.wasPressedThisFrame))
+            {
+                Close(game);
+                return true;
+            }
+            if(!Open && keys.f4Key.wasPressedThisFrame)
+            {
+                game.CrewPointer(true);
+                Open=true;
+                return true;
+            }
+            if(!Open) return false;
+            if(Mouse.current is Mouse mouse && mouse.leftButton.wasPressedThisFrame)
+            {
+                float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+                if(scale<=0) return true;
+                float w=Screen.width/scale;
+                var p=mouse.position.ReadValue();
+                p=new Vector2(p.x,Screen.height-p.y)/scale;
+                if(Header(w).Contains(p)) Close(game);
+                else for(int i=0;i<Count;i++)
+                {
+                    if(!Slot(w,i).Contains(p)) continue;
+                    Set(game,Selected==(WeatherPreset)i ? WeatherPreset.Live : (WeatherPreset)i);
+                    break;
+                }
+            }
+            return true;
+        }
+    }
+
+    public sealed partial class Instruments
+    {
+        static string WeatherName(WeatherPreset preset) => preset switch
+        {
+            WeatherPreset.Rain when OceanWorld.World==OchreStorms.World => "Acid rain",
+            WeatherPreset.Clear => "Clear",
+            WeatherPreset.Rain => "Rain",
+            WeatherPreset.Gusts => "Gusts",
+            WeatherPreset.Squall => "Squall",
+            WeatherPreset.Downburst => "Downburst",
+            WeatherPreset.Hurricane => "Hurricane",
+            WeatherPreset.Tornado => "Tornado",
+            _ => "Live"
+        };
+
+        void DrawWeatherDebug(float w)
+        {
+            var debug=game.weather.DebugPanel;
+            if(!debug.Available(game) || game.damage.Surveying || game.pointer.MapFocused) return;
+            bool active=debug.Selected!=WeatherPreset.Live;
+            float x=w-208;
+            var head=WeatherDebug.Header(w);
+            Fill(x,head.y,head.width,head.height,debug.Open?ink:panel);
+            Text(x+8,36,"F4",13,water,26);
+            Text(x+35,36,debug.Open?OceanWorld.Name(OceanWorld.World):"Weather",13,frost,72);
+            Text(x+106,36,debug.Open?"Close":WeatherName(debug.Selected),13,
+                active&&!debug.Open?amber:muted,82,true);
+            if(!debug.Open) return;
+            Fill(x,64,190,debug.Count/2*31+8,ink);
+            for(int i=0;i<debug.Count;i++)
+            {
+                var slot=WeatherDebug.Slot(w,i);
+                var mode=(WeatherPreset)i;
+                bool selected=debug.Selected==mode;
+                bool hot=slot.Contains(Event.current.mousePosition);
+                Fill(slot.x,slot.y,slot.width,slot.height,selected?new Color(.055f,.24f,.27f):hot?line:dim);
+                if(selected || hot) Fill(slot.x,slot.y,2,slot.height,water);
+                Text(slot.x,slot.y-1,WeatherName(mode),14,selected?water:frost,slot.width,true);
+            }
+        }
+    }
+}

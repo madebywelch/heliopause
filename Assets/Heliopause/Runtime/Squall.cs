@@ -280,6 +280,8 @@ namespace Heliopause
             field = world == OchreStorms.World ? OchreStorms.Field(up, north, seconds) : default;
             if (field.reach > 0)
                 storm = Mathf.Lerp(Mathf.Max(storm,field.band), .025f, field.Eye);
+            var test=WeatherDebug.On(world);
+            float blend=test?.Blend(location,ref storm)??0;
             coverage = BankCover(undisturbed, storm, BankShift(prevailing, seconds));
             if (field.reach > 0)
                 coverage = (1 - field.Eye) * Mathf.Max(coverage, .98f * Fade(.16f, .71f, field.band));
@@ -296,6 +298,7 @@ namespace Heliopause
             var wind = new Vector3(flow.x * cos + flow.z * sin, 0, flow.z * cos - flow.x * sin);
             wind *= .25f + .54f * storm + .48f * gust;
             if (field.reach > 0) wind = wind * (1 - .96f * field.reach) + field.Wind;
+            test?.Apply(blend,ref coverage,ref gust,ref wind);
             float rain = Fade(.60f, .84f, coverage) * Fade(.20f, .80f, storm + .38f * (veer - .5f))
                        * (.56f + .44f * gust);
             // Wet cells carry a descending cold pool. The advancing edge

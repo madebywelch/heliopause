@@ -171,16 +171,5 @@ namespace Heliopause
             if(lift) Fill(x+width*.2f-1,y+46,2,12,amber);
             Fill(x+width*power-1.5f,y+47,3,10,frost);
         }
-
-        void FlightAlert(float w)
-        {
-            string text=game.Warning?.Text;
-            if(string.IsNullOrEmpty(text)) return;
-            bool urgent=game.Warning?.Urgent==true;
-            Color accent=urgent?new Color(1,.39f,.21f):amber;
-            Fill(w*.5f-106,76,212,42,panel);
-            Fill(w*.5f-106,76,212,2,accent);
-            Text(w*.5f-106,79,text,21,accent,212,true);
-        }
     }
 }

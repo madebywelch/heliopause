@@ -33,6 +33,7 @@ namespace Heliopause
         GUIStyle label;
         Expedition owner;
         int waypoint=-1;
+        bool aligning;
         Vector2 pointer;
         public bool Open => owner!=null;
         public bool WaypointSet => waypoint>=0;
@@ -47,6 +48,7 @@ namespace Heliopause
         }
         static Rect Pixels(Rect r) => new(Pixel(new Vector2(r.xMin,r.yMax)),r.size*Scale);
         public Vector2 WorldPixel(int world)=>Pixel(plot.Centre(world));
+        public Rect WorldLabel(int world)=>Pixels(plot.Tag(world));
         public Rect WaypointButton=>Pixels(set);
         public Rect JumpButton=>Pixels(jump);
         public Rect Dispatch=>new(job.x,job.y+109,job.width,40);
@@ -57,6 +59,7 @@ namespace Heliopause
         {
             if(owner) owner.CrewPointer(false);
             owner=null;
+            aligning=false;
             plot.ReleaseFrame();
         }
 
@@ -128,6 +131,14 @@ namespace Heliopause
                 Close();
                 return false;
             }
+            // Keep the chart alive during the turn. Return to the windscreen
+            // when this request engages, but allow reopening the chart in warp.
+            if(aligning && game.Route.Active)
+            {
+                Close();
+                return true;
+            }
+            if(!game.Route.Assisting) aligning=false;
             var mouse=Mouse.current;
             bool click=mouse!=null && mouse.leftButton.wasPressedThisFrame;
             float wheel=0;
@@ -162,9 +173,11 @@ namespace Heliopause
             {
                 // Mirror the windshield confirmation. Ignition and any lever
                 // adjustment remain separate deliberate steps before warp.
-                bool engaged=game.Route.Assisting || game.Route.Active;
+                bool cancel=game.Route.Assisting;
                 game.pointer.Activate(game);
-                if(engaged || game.Route.Active || game.Route.Assisting) Close();
+                aligning=game.Route.Assisting;
+                if(game.Route.Active) Close();
+                else game.SwitchSound(!cancel);
             }
             return true;
         }
@@ -176,8 +189,9 @@ namespace Heliopause
             GUI.color=Color.white;
         }
 
-        void Text(Rect r,string text,int size,Color tint,TextAnchor anchor=TextAnchor.MiddleLeft)
+        void Text(Rect r,string text,int size,Color tint,TextAnchor anchor=TextAnchor.MiddleLeft,bool bold=false)
         {
+            label.fontStyle=bold?FontStyle.Bold:FontStyle.Normal;
             label.fontSize=size;
             label.alignment=anchor;
             label.normal.textColor=label.hover.textColor=tint;
@@ -187,10 +201,13 @@ namespace Heliopause
         void Button(Rect r,string text,bool enabled=true,bool primary=false)
         {
             bool hot=enabled && r.Contains(pointer);
-            Fill(r,hot?aqua:enabled && primary?new Color(.13f,.44f,.47f):rule);
-            Fill(new Rect(r.x+1,r.y+1,r.width-2,r.height-2),hot?new Color(.05f,.22f,.25f):
-                enabled && primary?new Color(.04f,.24f,.27f):field);
-            Text(r,text,16,enabled?paper:muted,TextAnchor.MiddleCenter);
+            if(enabled)
+            {
+                Fill(r,hot?aqua:primary?new Color(.13f,.44f,.47f):rule);
+                Fill(new Rect(r.x+1,r.y+1,r.width-2,r.height-2),hot?new Color(.04f,.18f,.20f):
+                    primary?new Color(.02f,.17f,.20f):field);
+            }
+            Text(r,text,16,enabled?paper:muted,TextAnchor.MiddleCenter,primary && enabled);
         }
 
         public void Draw(Expedition game)
@@ -205,18 +222,52 @@ namespace Heliopause
                 {
                     label??=new GUIStyle(GUIStyle.none) {richText=false,clipping=TextClipping.Clip};
                     Fill(new Rect(-Origin/Scale,new Vector2(Screen.width,Screen.height)/Scale),field);
-                    Text(new Rect(28,26,260,52),"System map",32,paper);
-                    Text(new Rect(249,32,480,43),game.Route.Active?$"Warp   /   {Avionics.TimeLeft(game.Route.SecondsLeft)} remaining":
-                        $"Flight active    /    {game.Route.Origin}    /    {Avionics.SpaceRange(game.Altitude*.001)} altitude",16,muted);
+                    FlightStatus(game);
                     Button(reset,"Reset view");
                     Button(close,"Esc    Close");
-                    plot.Draw(Scale,SelectedWorld,game.Route.TargetWorld,game.Route);
+                    plot.Draw(Scale,SelectedWorld,game.Route.TargetWorld,game);
                     DrawLabels(game);
                     DrawInspector(game);
                 }
                 game.Manifest.Draw(game,SelectedWorld,job);
             }
             finally { GUI.matrix=previous; GUI.color=tint; }
+        }
+
+        void FlightStatus(Expedition game)
+        {
+            var route=game.Route;
+            Text(new Rect(28,26,212,52),"System map",32,paper);
+            string mode, detail;
+            if(route.Active)
+            {
+                mode="Warp to "+(route.Returning?route.Origin:route.Destination);
+                detail=$"{Avionics.TimeLeft(route.SecondsLeft)} remaining    /    {Avionics.SpaceRange(route.DistanceKm)}";
+            }
+            else if(route.Waiting)
+            {
+                mode="Waiting for "+route.Destination;
+                detail=$"Clear in {route.WaitSeconds/game.Warp:0} s at {game.Warp}×";
+            }
+            else if(route.Assisting)
+            {
+                mode="Aligning with "+route.Destination;
+                float angle=Vector3.Angle(game.Rotation*Vector3.forward,route.Target);
+                detail=$"{angle:0.0}° remaining";
+            }
+            else
+            {
+                string state=game.InOrbit ? (game.Path.OrbitSafe?"Orbit":"Spaceflight") :
+                    game.Hovering?"Flight":game.Afloat?"Afloat":"Surface";
+                mode=$"{route.Origin}    /    {state}";
+                detail=$"{Avionics.SpaceRange(game.Altitude*.001)} altitude    /    {game.PilotSpeed:N0} m/s";
+            }
+            Text(new Rect(249,26,475,28),mode,18,route.Active || route.Assisting?gold:aqua,bold:true);
+            Text(new Rect(249,54,475,24),detail,16,muted);
+            var alert=game.Warning;
+            if(alert?.Seconds>0)
+                Text(new Rect(891,32,216,43),$"{alert.Text}   {alert.Seconds:0.0} s",18,
+                    alert.Urgent?warning:gold,TextAnchor.MiddleCenter,true);
         }
 
         void DrawLabels(Expedition game)
@@ -226,23 +277,24 @@ namespace Heliopause
                 bool home=i==OceanWorld.World, target=i==game.Route.TargetWorld;
                 var ink=home?aqua:target?gold:paper;
                 var tag=plot.Tag(i);
+                bool selected=SelectedWorld==i;
                 if(tag.width>0)
                 {
-                    Fill(tag,new Color(.012f,.028f,.043f,.92f));
-                    Text(tag,OceanWorld.Name(i),15,ink,TextAnchor.MiddleCenter);
+                    Fill(tag,new Color(.002f,.004f,.008f,.32f));
+                    Text(tag,OceanWorld.Name(i),15,ink,TextAnchor.MiddleCenter,selected);
                 }
                 var row=Tab(i);
-                bool selected=SelectedWorld==i;
-                Fill(row,row.Contains(pointer) || i==plot.Hover?rule:panel);
+                Fill(row,row.Contains(pointer) || i==plot.Hover?rule:selected?panel:field);
                 if(selected) Fill(new Rect(row.x,row.y,row.width,3),ink);
-                Text(new Rect(row.x+13,row.y+2,112,53),OceanWorld.Name(i),18,ink);
+                Text(new Rect(row.x+13,row.y+2,112,53),OceanWorld.Name(i),18,ink,bold:selected);
                 if(home || target)
-                    Text(new Rect(row.x+106,row.y+2,88,53),home?"ORIGIN":WaypointSet?"WAYPOINT":"TARGET",13,ink,TextAnchor.MiddleRight);
+                {
+                    string caption=home ? (game.Route.Active?"ORIGIN":"LOCAL") : WaypointSet?"WAYPOINT":"TARGET";
+                    Text(new Rect(row.x+106,row.y+2,88,53),caption,13,ink,TextAnchor.MiddleRight);
+                }
             }
             Text(new Rect(28,749,500,40),"Drag to rotate    /    Scroll to zoom    /    Click to inspect",16,muted);
             Text(new Rect(526,749,354,40),$"{plot.Zoom:0.0}×    /    Sizes and orbits enlarged",15,muted,TextAnchor.MiddleRight);
-            var alert=game.Warning?.Text;
-            if(!string.IsNullOrEmpty(alert)) Text(new Rect(900,32,200,43),alert,22,warning,TextAnchor.MiddleCenter);
         }
 
         void DrawInspector(Expedition game)
@@ -257,7 +309,7 @@ namespace Heliopause
             var conditions=air.FrontOn(world,latitude,longitude);
             var atmo=WorldAtmosphere.Sample(world,0,conditions.Hazard.Severity(conditions.Storm));
             Fill(new Rect(906,100,346,650),panel);
-            Text(new Rect(929,111,302,48),OceanWorld.Name(world),27,home?aqua:target?gold:paper);
+            Text(new Rect(929,111,302,48),OceanWorld.Name(world),26,home?aqua:target?gold:paper,bold:true);
             void Read(int y,string key,string value,Color color)
             {
                 Text(new Rect(929,y,125,26),key,15,muted);
@@ -271,7 +323,7 @@ namespace Heliopause
             Read(243,home && !route.Active?"Altitude":"To orbit",range,paper);
             Fill(new Rect(929,278,302,1),rule);
             Text(new Rect(929,284,302,27),home?(route.Active?"Departure surface":"Surface below ship"):
-                clear?"Surface at orbital entry":"Entry point in eclipse",16,clear?aqua:gold);
+                clear?"Arrival forecast":"Entry point in eclipse",17,clear?aqua:gold,bold:true);
             for(int i=0;i<4;i++)
             {
                 int minute=i==3?5:i;
@@ -280,7 +332,7 @@ namespace Heliopause
                 Text(new Rect(929,y,66,25),i==0?"Now":$"+{minute} min",15,muted);
                 Text(new Rect(995,y,80,25),$"{f.SurfaceWind.magnitude:0} m/s",15,paper);
                 string reading=f.Warning.Length>0?f.Warning:$"{f.Rain:0%} rain";
-                Text(new Rect(1078,y,153,25),reading,15,f.Warning.Length>0?gold:paper,TextAnchor.MiddleRight);
+                Text(new Rect(1078,y,153,25),reading,15,f.Warning.Length>0?gold:paper,TextAnchor.MiddleRight,f.Warning.Length>0);
             }
             Read(430,"Surface visibility",Avionics.Visibility(conditions.Visibility).ToLowerInvariant(),paper);
             Fill(new Rect(929,466,302,1),rule);
@@ -288,10 +340,10 @@ namespace Heliopause
             Button(set,assigned?"Waypoint set":"Set waypoint",CanSet(game) && !assigned);
             bool jumpable=CanJump(game);
             Button(jump,jumpable?game.pointer.Command(game):"Warp",jumpable,true);
-            string hint=route.Active || route.Assisting?game.pointer.Hint(game,true):
+            string hint=route.Active?"J to reverse course":route.Assisting?"J to cancel guidance":
                 home?"Select another world":!target?"Set this world as your waypoint":
                 game.damage.Integrity<=0?"Repair the hull at the hatch":game.pointer.Hint(game,true);
-            Text(new Rect(929,714,302,28),hint,15,jumpable?aqua:muted,TextAnchor.MiddleCenter);
+            Text(new Rect(929,714,302,28),hint,15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);
         }
 
         static double RangeKm(Expedition game,int world)

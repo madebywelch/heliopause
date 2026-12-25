@@ -198,7 +198,7 @@ def main():
         parser.error("Pass the Kestrel design scene to Blender in background mode")
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(Path(bpy.data.filepath).parent / "Source"))
-    for section in ("helm", "aft", "boarding"):
+    for section in ("helm", "aft", "boarding", "deck", "liner", "pressure", "core"):
         runpy.run_path(str(STAGE / (section + ".py")))["prepare"]()
     bpy.context.view_layer.update()
 
