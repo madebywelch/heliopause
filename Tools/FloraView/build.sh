@@ -41,10 +41,13 @@ if [[ -z "$(ls -A "$project")" ]]; then touch "$project/.flora-build"; fi
 [[ -f "$project/.flora-build" && ! -e "$project/Temp/UnityLockfile" ]] || fail "Choose an empty or idle viewer cache."
 
 # Stage only the flight model and fauna render resources. Leave flight audio out.
-[[ -s "$root/Assets/Heliopause/Models/Resources/Kestrel.bytes" ]] || fail "Missing playable Kestrel geometry."
+for hull in Kestrel Sounder; do
+    [[ -s "$root/Assets/Heliopause/Models/Resources/$hull.bytes" ]] || fail "Missing playable $hull geometry."
+done
 for dir in Assets Packages ProjectSettings; do
     rsync -a --delete --include='/Heliopause/Models/Resources.meta' --include='/Heliopause/Models/Resources/' \
-        --include='/Heliopause/Models/Resources/Kestrel.bytes*' --exclude='/Heliopause/Models/Resources/*' \
+        --include='/Heliopause/Models/Resources/Kestrel.bytes*' --include='/Heliopause/Models/Resources/Sounder.bytes*' \
+        --exclude='/Heliopause/Models/Resources/*' \
         --include='/Heliopause/Shore/Resources.meta' --include='/Heliopause/Shore/Resources/' \
         --include='/Heliopause/Shore/Resources/Fauna.shader*' --include='/Heliopause/Shore/Resources/FaunaSkin.mat*' \
         --exclude='/Heliopause/Shore/Resources/*' --exclude='Resources/' --exclude='Resources.meta' \
@@ -62,7 +65,7 @@ mkdir -p "$project/Build"
 echo "Building Heliopause Viewer with Unity $version. Log at $log"
 : > "$log"
 status=0
-(cd "$project" && "$editor" -batchmode -disable-audio -quit -projectPath "$project" -logFile "$log" \
+(cd "$project" && python3 -B "$tools/../Tests/guarded_unity.py" "$editor" -batchmode -disable-audio -quit -projectPath "$project" -logFile "$log" \
     -executeMethod Heliopause.BuildFloraView.Start) || status=$?
 grep -E '^(VIEWER |.*error CS[0-9]+:|Shader error)' "$log" || true
 if (( status != 0 )) || ! grep -q '^VIEWER Succeeded ' "$log"; then

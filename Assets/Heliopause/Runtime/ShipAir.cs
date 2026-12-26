@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Pressure in kPa and filtered oxygen as a percentage of a full reserve
+    // at sea level. Exterior gas can supply pressure without being breathable.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // Only immutable hull layouts are shared.
+    public sealed class ShipAir
+    {
+        public enum Room { Cabin, Engineering, Cargo, WetRoom }
+        const double Standard=101.3f;
+        const int All=15;
+        struct Gas
+        {
+            public double Pressure, Oxygen;
+            public float Leak, Opening;
+        }
+
+        readonly Gas[] gas=new Gas[4];
+        int pumps, exposed, leaks;
+
+        public ShipAir() => Reset((float)Standard,100);
+
+        public enum Control { Hatch, Ramp, Engineering, Cargo, WetRoom }
+        public readonly struct Door
+        {
+            public readonly Control Control;
+            public readonly Room A;
+            public readonly Room? B; // null is the exterior
+
+            internal Door(Control control,Room a,Room? b=null)
+            {
+                Control=control;
+                A=a;
+                B=b;
+            }
+        }
+
+        public sealed class Layout
+        {
+            readonly bool kestrel;
+            readonly Door[] doors;
+            readonly float[] volumes;
+            internal readonly int Active;
+
+            public ReadOnlySpan<Door> Doors => doors;
+            public float Volume(Room room) => volumes[(int)room];
+
+            // Approximate free volumes in cubic metres, excluding equipment.
+            // Each walk-through leaf has one connection, including exterior gates.
+            internal Layout(bool kestrel,float cabin,float engineering,float wet,float cargo=0)
+            {
+                this.kestrel=kestrel;
+                volumes=new[] {cabin,engineering,cargo,wet};
+                for(int i=0;i<volumes.Length;i++)
+                    if(volumes[i]>0) Active|=1<<i;
+                doors=new Door[cargo>0?5:3];
+                doors[0]=new(Control.Hatch,Room.Cabin);
+                doors[1]=new(Control.WetRoom,Room.WetRoom,Room.Cabin);
+                doors[2]=new(Control.Engineering,Room.Cabin,Room.Engineering);
+                if(cargo<=0) return;
+                doors[3]=new(Control.Cargo,Room.Engineering,Room.Cargo);
+                doors[4]=new(Control.Ramp,Room.Cargo);
+            }
+
+            public Room At(Vector3 point)
+            {
+                if(Volume(Room.Cargo)>0 && point.z<CargoDoor.Plane) return Room.Cargo;
+                if(point.z<EngineeringDoor.PlaneFor(kestrel)) return Room.Engineering;
+                // Match the moving leaves rather than their thicker jambs.
+                // Kestrel/Game/aft.py uses a single plane. Surveyor's three
+                // telescoping panels in cabin.py overlap on 56 mm centres.
+                if(kestrel) return point.x< -1.314f && point.z< -1.54f ? Room.WetRoom : Room.Cabin;
+                float leaf=point.z< -3.6535f?-.689f:point.z< -3.2765f?-.745f:-.801f;
+                return point.x<leaf && point.z< -2.284f ? Room.WetRoom : Room.Cabin;
+            }
+        }
+
+        static readonly Layout surveyor=new(false,cabin:42,engineering:5,wet:3);
+        static readonly Layout scout=new(true,cabin:160,engineering:29,wet:14);
+        static readonly Layout freighter=new(true,cabin:160,engineering:29,wet:14,cargo:64);
+        public static Layout For(bool kestrel,bool sounder) => sounder?freighter:kestrel?scout:surveyor;
+        public static Room At(Vector3 point,bool kestrel,bool sounder) => For(kestrel,sounder).At(point);
+
+        static int Bit(Room r) => 1<<(int)r;
+        public float Pressure(Room r) => (float)gas[(int)r].Pressure;
+        public float Oxygen(Room r) => (float)gas[(int)r].Oxygen;
+        public bool Pumping(Room r) => (pumps&Bit(r))!=0;
+        public bool Exposed(Room r) => (exposed&Bit(r))!=0;
+        public bool Leaking(Room r) => (leaks&Bit(r))!=0;
+
+        [Serializable]
+        public struct State
+        {
+            public bool Present;
+            public float CabinPressure, EngineeringPressure, CargoPressure, WetPressure;
+            public float CabinOxygen, EngineeringOxygen, CargoOxygen, WetOxygen;
+            public int Pumps, Exposed, Leaks;
+
+            static bool Safe(float p,float o) => p is >=0 and <=250 && o is >=0 and <=100 &&
+                o*Standard<=100*p+.01;
+            public bool Valid => Present && ((Pumps|Exposed|Leaks)&~All)==0 && (Pumps&(Exposed|Leaks))==0 &&
+                Safe(CabinPressure,CabinOxygen) && Safe(EngineeringPressure,EngineeringOxygen) &&
+                Safe(CargoPressure,CargoOxygen) && Safe(WetPressure,WetOxygen);
+        }
+
+        public State Capture() => new()
+        {
+            Present=true, Pumps=pumps, Exposed=exposed, Leaks=leaks,
+            CabinPressure=Pressure(Room.Cabin), CabinOxygen=Oxygen(Room.Cabin),
+            EngineeringPressure=Pressure(Room.Engineering), EngineeringOxygen=Oxygen(Room.Engineering),
+            CargoPressure=Pressure(Room.Cargo), CargoOxygen=Oxygen(Room.Cargo),
+            WetPressure=Pressure(Room.WetRoom), WetOxygen=Oxygen(Room.WetRoom)
+        };
+
+        public bool Restore(State state)
+        {
+            if(!state.Valid) return false;
+            gas[(int)Room.Cabin]=new Gas { Pressure=state.CabinPressure,Oxygen=state.CabinOxygen };
+            gas[(int)Room.Engineering]=new Gas { Pressure=state.EngineeringPressure,Oxygen=state.EngineeringOxygen };
+            gas[(int)Room.Cargo]=new Gas { Pressure=state.CargoPressure,Oxygen=state.CargoOxygen };
+            gas[(int)Room.WetRoom]=new Gas { Pressure=state.WetPressure,Oxygen=state.WetOxygen };
+            pumps=state.Pumps;
+            exposed=state.Exposed;
+            leaks=state.Leaks;
+            return true;
+        }
+
+        public void Reset(float pressure,float oxygen)
+        {
+            if(!(pressure is >=0 and <=250 && oxygen is >=0 and <=100)) return;
+            pumps=exposed=leaks=0;
+            for(int i=0;i<gas.Length;i++)
+                gas[i]=new Gas {Pressure=pressure,Oxygen=Math.Min(oxygen,100*pressure/Standard)};
+        }
+
+        // Exposure and pump lockout follow the same paths as the gas.
+        static int Connected(int mask,ReadOnlySpan<Door> doors,ReadOnlySpan<float> stroke)
+        {
+            if(mask==0) return 0;
+            int previous;
+            do
+            {
+                previous=mask;
+                foreach(var door in doors)
+                {
+                    if(door.B is not Room other || stroke[(int)door.Control]<=0) continue;
+                    int pair=Bit(door.A)|Bit(other);
+                    if((mask&pair)!=0) mask|=pair;
+                }
+            } while(mask!=previous);
+            return mask;
+        }
+
+        void Exchange(Room a,Room b,Layout layout,double apertureTime)
+        {
+            if(apertureTime<=0) return;
+            // Relax without overshoot. Both rooms approach the same
+            // volume-weighted mean, even when the smaller room is full.
+            double t=1-Math.Exp(-4*apertureTime);
+            double va=layout.Volume(a),vb=layout.Volume(b);
+            ref var first=ref gas[(int)a];
+            ref var second=ref gas[(int)b];
+            double dp=(second.Pressure-first.Pressure)*t/(va+vb);
+            double air=(second.Oxygen-first.Oxygen)*t/(va+vb);
+            first.Pressure+=dp*vb;
+            second.Pressure-=dp*va;
+            first.Oxygen+=air*vb;
+            second.Oxygen-=air*va;
+        }
+
+        public void Step(float dt,float ambient,bool ventilation,bool kestrel,bool sounder,
+            float hatch=0,float ramp=0,float engineering=0,float cargo=0,float wet=0,
+            IReadOnlyList<HullDamage.Opening> holes=null)
+        {
+            if(!(dt>0) || !float.IsFinite(dt) || !(ambient is >=0 and <=250)) return;
+            var layout=For(kestrel,sounder);
+            ReadOnlySpan<float> stroke=stackalloc float[] {hatch,ramp,engineering,cargo,wet};
+            foreach(float v in stroke) if(!(v is >=0 and <=1)) return;
+            for(int i=0;i<gas.Length;i++) gas[i].Leak=gas[i].Opening=0;
+            int exterior=0;
+            foreach(var door in layout.Doors)
+            {
+                float opening=stroke[(int)door.Control];
+                if(door.B!=null || opening<=0) continue;
+                gas[(int)door.A].Opening+=opening;
+                exterior|=Bit(door.A);
+            }
+            exposed=Connected(exterior,layout.Doors,stroke);
+            int damaged=0;
+            if(holes!=null)
+                for(int i=0;i<holes.Count;i++)
+                {
+                    var hole=holes[i];
+                    Room room=layout.At(hole.Point);
+                    ref var air=ref gas[(int)room];
+                    air.Leak=Math.Min(55,air.Leak+hole.Rate);
+                    damaged|=Bit(room);
+                }
+            leaks=Connected(damaged,layout.Doors,stroke);
+            pumps=ventilation ? layout.Active&~(exposed|leaks) : 0;
+
+            // Exchange is stable on long frames. Substeps improve agreement
+            // across multiple open doors and have a bounded cost after a stall.
+            int count=(int)Math.Clamp(Math.Ceiling(dt*30d),1,90);
+            double h=dt/(double)count;
+            for(int step=0;step<count;step++)
+            {
+                foreach(var door in layout.Doors)
+                    if(door.B is Room other) Exchange(door.A,other,layout,stroke[(int)door.Control]*h);
+                for(int i=0;i<gas.Length;i++)
+                {
+                    var room=(Room)i;
+                    var opening=gas[i].Opening;
+                    ref var air=ref gas[i];
+                    if(opening>0 || air.Leak>0)
+                    {
+                        double delta=ambient-air.Pressure;
+                        double rate=90*opening+air.Leak*Math.Sqrt(Math.Abs(delta)/Standard);
+                        air.Pressure+=Math.Clamp(delta,-rate*h,rate*h);
+                        air.Oxygen-=(70*opening+air.Leak*100/Standard)*h;
+                    }
+                    else if(Pumping(room))
+                    {
+                        air.Pressure+=Math.Clamp(Standard-air.Pressure,-4.2*h,4.2*h);
+                        air.Oxygen+=8*h;
+                    }
+                    else continue;
+                    air.Oxygen=Math.Clamp(air.Oxygen,0,Math.Min(100,100*air.Pressure/Standard));
+                }
+            }
+        }
+
+        internal void Breathe(Room room,Layout layout,double demand,float minimum)
+        {
+            if(Pumping(room) || Exposed(room) || Oxygen(room)<minimum) return;
+            ref var air=ref gas[(int)room];
+            air.Oxygen=Math.Max(0,air.Oxygen-demand*layout.Volume(Room.Cabin)/layout.Volume(room));
+        }
+
+        // The bottle holds seconds of breathing at nominal exertion. Use the
+        // same compartment-volume conversion as a crew member in the hold.
+        static double CargoPerSecond => Expedition.BreathDemand*
+            freighter.Volume(Room.Cabin)/freighter.Volume(Room.Cargo);
+
+        internal double CargoSeconds => Exposed(Room.Cargo) || Leaking(Room.Cargo) ? 0 :
+            Math.Max(0,gas[(int)Room.Cargo].Oxygen-80)/CargoPerSecond;
+
+        internal void ExtractCargoAir(double seconds)
+        {
+            if(!(seconds>0 && double.IsFinite(seconds))) return;
+            double amount=Math.Min(CargoSeconds,seconds)*CargoPerSecond;
+            ref var air=ref gas[(int)Room.Cargo];
+            air.Oxygen-=amount;
+            air.Pressure-=amount*Standard/100;
+        }
+    }
+
+    public sealed partial class Expedition
+    {
+        internal const double BreathDemand=(100-MinimumAir)/CabinEndurance;
+        public ShipAir Atmosphere { get; }=new();
+        public ShipAir.Room AirRoom => ShipAir.At(transform.position,Model,ObservedRamp!=null);
+        internal bool Pumping => Atmosphere.Pumping(AirRoom);
+
+        void SimulateAir(float dt)
+        {
+            bool sounder=CargoRamp!=null;
+            Atmosphere.Step(dt,AmbientPressure,systems.IsOn("Ventilation") && damage.Integrity>0,Model,sounder,
+                hatch:HatchAperture,ramp:CargoRamp?.Aperture??0,engineering:Bay.Door.Aperture,
+                cargo:Bay.CargoDoor?.Aperture??0,wet:joinery.WetAperture,holes:damage.Leaks);
+            double demand=BreathDemand*dt;
+            var layout=ShipAir.For(Model,sounder);
+            if(!Outside) Atmosphere.Breathe(layout.At(transform.position),layout,demand,MinimumAir);
+            if(Crew?.Active!=true) return;
+            foreach(var p in Crew.Pilots)
+                if(p.Peer!=Crew.LocalPeer && p.Aboard==Crew.LocalPeer && !p.Frame.Outside)
+                    Atmosphere.Breathe(layout.At(p.Frame.Feet),layout,demand,MinimumAir);
+        }
+
+        public void RestoreAir(ShipAir.State state)
+        {
+            if(Atmosphere.Restore(state)) RefreshAir();
+        }
+
+        float AmbientPressure => WorldAtmosphere.Pressure(OceanWorld.World,Altitude,weather.Airflow.PressureSeverity);
+
+        internal void RefreshAir()
+        {
+            var room=AirRoom;
+            cabinOxygen=Atmosphere.Oxygen(room);
+            OnSuit=Outside || Atmosphere.Exposed(room) || CabinOxygen<MinimumAir;
+            damage.ReadPressure(Atmosphere.Pressure(room),AmbientPressure);
+        }
+    }
+}

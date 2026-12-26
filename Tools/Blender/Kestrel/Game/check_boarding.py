@@ -22,7 +22,7 @@ parts=defaultdict(list)
 pivots={}
 stairs=('Inner flight','Outer flight','Inner aft rail','Inner fore rail','Outer aft rail','Outer fore rail')
 doors=('Aft leaf','Fore leaf')
-shutter=[f'Wind shutter {end} {i}' for end in ('Aft','Fore') for i in range(6)]
+shutter=[f'Wind shutter {end} {i}' for end in ('Aft','Fore') for i in range(2)]
 
 
 def load():
@@ -98,14 +98,14 @@ def ramp(t,pitch):
 
 
 def wind(t):
-    return [solid(g,Matrix.Translation((0,0,(-1 if i<6 else 1)*t*(.974-.163*(i%6)))))
+    return [solid(g,Matrix.Translation((0,0,(-1 if i<2 else 1)*t*(.991 if i%2==0 else .526))))
             for i,g in enumerate(shutter)]
 
 
 # Only mating surfaces at the pin, rail sockets, shutter runners and seals.
 mates={frozenset(pair) for pair in (
     ('Axle','Fold lug'),('Fold bearing','Fold lug'),('Rail boots','Rail collars'),
-    ('Rail boots','Grab rails'),('Runner','Rail channel'),('Sill seal','Stile'),
+    ('Rail boots','Grab rails'),('Runner','Crown rail'),('Runner','Keel rail'),('Sill seal','Stile'),
     ('Sill seal','Bottom sweep'),('Sill seal','Pressure web'),('Sill seal','Pressure edge'),
     ('Compression seal','Pressure edge'))}
 

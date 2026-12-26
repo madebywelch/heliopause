@@ -14,11 +14,11 @@ namespace Heliopause
         readonly BoxCollider start, boost;
         float redraw;
 
-        public ReactorPanel(Expedition game)
+        public ReactorPanel(Expedition game,Transform equipment)
         {
             this.game=game;
             var mount=new GameObject("Reactor console").transform;
-            mount.SetParent(game.Interior.Root,false);
+            mount.SetParent(equipment,false);
             mount.SetLocalPositionAndRotation(new(0,1.481f,-9.208f),Quaternion.Euler(0,180,0));
             ink=new Material(game.avionics.Graphics);
             display=new Panel(mount,game.avionics.Typeface,ink);
@@ -45,7 +45,7 @@ namespace Heliopause
         public bool TryTarget(RaycastHit hit,out bool overdrive)
         {
             overdrive=hit.collider==boost;
-            return (overdrive || hit.collider==start) && hit.normal.z>.9f;
+            return (overdrive || hit.collider==start) && Vector3.Dot(hit.normal,display.Mount.forward)<-.9f;
         }
 
         public void Dispose()

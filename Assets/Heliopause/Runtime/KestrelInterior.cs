@@ -24,12 +24,13 @@ namespace Heliopause
         public Transform Root { get; }
 
         readonly Transform shield=new GameObject("Reactor mounts").transform;
+        readonly Quaternion shieldFrame;
 
         // Move only the shield mesh. Controls, deck, player and colliders stay put.
         public void Vibrate(float strength,float time)
         {
-            shield.localPosition=strength*new Vector3(.0038f*Mathf.Sin(time*79),
-                .0031f*Mathf.Sin(time*102+.6f),.0019f*Mathf.Sin(time*61));
+            shield.localPosition=shieldFrame*new Vector3(.00045f*Mathf.Sin(time*79),
+                .00037f*Mathf.Sin(time*102+.6f),.00023f*Mathf.Sin(time*61))*strength;
         }
 
         public KestrelInterior(Expedition game,KestrelModel model)
@@ -38,6 +39,7 @@ namespace Heliopause
             Root=new GameObject("Cabin mechanisms").transform;
             Root.SetParent(model.transform,false);
             shield.SetParent(Root,false);
+            shieldFrame=Engineering.Facing(model.IsSounder);
             foreach(var part in model.Parts)
             {
                 if(part.Name=="Reactor   /   shield and bus") part.Transform.SetParent(shield,false);

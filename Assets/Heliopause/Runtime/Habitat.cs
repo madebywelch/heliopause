@@ -11,7 +11,25 @@ namespace Heliopause
         public readonly BiomeBlend Region;
         public readonly ThermalZone Zone;
         public string BiomeName => BiomeNames.Dominant(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
-        internal float Abundance(int kind) => Niche.Abundance(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
+        public readonly float Richness, Wetland;
+        readonly float grove;
+
+        // Recruitment only fills vacant viable sites. Keep the existing seed
+        // stream, landing clearances and maximum number of roots per cell.
+        internal float Abundance(int kind)
+        {
+            float sparse=Niche.Abundance(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
+            if(Richness<=0) return sparse;
+            float recruitment=kind switch
+            {
+                0 => (.04f+.29f*grove)*(1-Wetland),
+                1 => .22f+.68f*grove+.28f*Wetland,
+                2 => .38f+.52f*Wetland+.26f*(1-grove),
+                3 => .22f+.50f*(1-grove),
+                _ => 0
+            };
+            return Mathf.Lerp(sparse,1,Richness*recruitment);
+        }
         internal float Stature(int kind) => PlantStature.Scale(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
         public int Animal(float sample) => Niche.Animal(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat,sample);
         readonly bool arid;
@@ -53,7 +71,8 @@ namespace Heliopause
             var q=p*domain.w+(Vector3)domain;
             var region=RotateBand(q);
             float rain=.68f*Noise(region*.00145f)+.32f*Noise(q*.0067f);
-            float shelter=.62f*Noise(q*.0027f)+.38f*Noise(region*.011f);
+            float lee=Noise(region*.011f);
+            float shelter=.62f*Noise(q*.0027f)+.38f*lee;
             Region=new BiomeBlend(rain,shelter,height);
             Zone=new ThermalZone(World,p.x/(float)Radius,Noise(region*.00063f),height);
             var bed=Substrate(World,east,north,height,normal);
@@ -72,6 +91,14 @@ namespace Heliopause
             Moisture=Mathf.Clamp01(.48f*Rainfall(p)+.46f*bed.w+.12f*Cracks+.10f*(1-Wind)-.12f*high);
             float turf=Ramp(.16f,.74f,Soil)*Ramp(arid?.17f:.30f,arid?.54f:.65f,Moisture);
             Grass=turf*(1-Rock)*Ramp(.78f,.96f,Up)*Ramp(.075f,.36f,Clearance)*(1-high);
+
+            // Shared spherical fields place fern thickets in sheltered groves
+            // and open swathes of ground cover between them. Lumen favours
+            // water-retaining lowlands while Vesper favours deeper forest.
+            Wetland=Mathf.Max(Region.Marsh,World==2 ? (1-Ramp(3,18,height))*Moisture : 0);
+            Richness=arid?0:Grass*(1-Zone.Frost-Zone.Heat)*(1-Region.Heath)*
+                (1-Ramp(.22f,.58f,Wind))*Ramp(.40f,.64f,Moisture+.11f*Wetland);
+            grove=Ramp(.26f,.70f,.46f*lee+.34f*fines+.20f*Region.Woodland);
 
             // Relative water stress selects the local variety. Compare with
             // the planet's baseline so dry-adapted populations can thrive.

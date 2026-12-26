@@ -8,7 +8,7 @@ namespace Heliopause
     {
         const float Reach=2.45f, Pitch=.59f, Range=300;
         static readonly Quaternion East=Quaternion.Euler(0,90,0);
-        readonly Site[] sites=new Site[3];
+        readonly Site[] sites=new Site[FreightRoute.MaxSites];
         readonly Bay[] orders=new Bay[3];
         FreightDepotBody body;
 
@@ -16,29 +16,42 @@ namespace Heliopause
         {
             System.Array.Clear(orders,0,orders.Length);
             foreach(var s in sites) s?.Clear();
-            var manifest=game.Freight;
-            if(!game.InOrbit && game.Altitude<OceanWorld.LocalRange && manifest!=null)
-                for(int slot=0;slot<manifest.Capacity;slot++)
+            if(!game.InOrbit && game.Altitude<OceanWorld.LocalRange)
+                foreach(var pin in game.Guidance.Terminals)
                 {
-                    var job=manifest[slot];
-                    if(job==null) continue;
-                    bool dispatch=job.Origin==OceanWorld.World;
-                    if(!dispatch && job.Destination!=OceanWorld.World) continue;
-                    double x=dispatch?job.PickupEast:job.DropEast;
-                    double z=dispatch?job.PickupNorth:job.DropNorth;
-                    if(FreightRoute.Offset(game,x,z).sqrMagnitude>Range*Range) continue;
-                    var s=Locate(game,x,z);
-                    var bay=s.Bays[manifest.Capacity==1?1:slot];
-                    bay.Job=job;
-                    orders[slot]=bay;
+                    if(!InRange(game,FreightRoute.Offset(game,pin.x,pin.z))) continue;
+                    var site=Locate(game,pin.x,pin.z);
+                    var bay=site.Bays[pin.bay];
+                    // The same surveyed destination may be booked by more
+                    // than one captain. Only one collider occupies its pin.
+                    if(bay.Job!=null) continue;
+                    bay.Job=pin.job;
+                    bay.ReservedFor=pin.reservedFor;
+                    if(pin.reservedFor==null) orders[pin.job.Slot]=bay;
                 }
             foreach(var s in sites) s?.Tick(game,dt);
+        }
+
+        static bool InRange(Expedition game,Vector2 offset)
+        {
+            if(offset.sqrMagnitude<=Range*Range) return true;
+            if(!game.Outside) return false;
+            var feet=game.Rotation*game.transform.position;
+            return (offset-new Vector2(feet.x,feet.z)).sqrMagnitude<=Range*Range;
+        }
+
+        internal bool HasSite(double x,double z)
+        {
+            foreach(var s in sites)
+                if(s!=null && s.World==OceanWorld.World && s.X==x && s.Z==z) return true;
+            return false;
         }
 
         Site Locate(Expedition game,double x,double z)
         {
             int free=-1;
-            for(int i=0;i<sites.Length;i++)
+            int limit=game.Crew?.Active==true?sites.Length:orders.Length;
+            for(int i=0;i<limit;i++)
             {
                 var s=sites[i];
                 if(s!=null && s.World==OceanWorld.World && s.X==x && s.Z==z) return s;
@@ -78,10 +91,10 @@ namespace Heliopause
 
         // Validate guest reach in the captain's deck frame, even if the
         // captain is seated. The guest must be in front of this bay.
-        public bool CanReach(Vector3 deckFeet,int slot)
+        public bool CanReach(Vector3 deckFeet,int slot,string shipmentId=null)
         {
             var b=Active(slot);
-            if(b==null) return false;
+            if(b==null || shipmentId!=null && b.Job.Id!=shipmentId) return false;
             var p=b.Site.Root.InverseTransformPoint(deckFeet);
             if(p.y is < -1 or > 1.5f || p.z>-.36f) return false;
             var d=new Vector2(p.x-b.X,p.z+.42f);
@@ -105,6 +118,9 @@ namespace Heliopause
                 var p=b.Site.Root.InverseTransformPoint(hit.point);
                 if(p.z>-.4f || p.y is <.74f or >1.61f || Mathf.Abs(p.x-b.X)>Pitch*.5f) continue;
                 var job=b.Job;
+                // Boarding and roster changes can arrive before this frame's
+                // station pass. A stale slot must never target the next ship.
+                if(game.Freight?[job.Slot]?.Id!=job.Id) continue;
                 if(hit.distance>Reach) prompt="Move closer to the bay";
                 else if(!game.FreightLanded) prompt="Land first";
                 else if(b.Site.Distance>CourierManifest.Reach) prompt=$"Land within {CourierManifest.Reach} m";
@@ -121,7 +137,7 @@ namespace Heliopause
                     action=job.Stage==FreightStage.Pickup ? FreightAction.PickUp :
                         b.Dispatch ? FreightAction.Return : FreightAction.Deliver;
                     string verb=action==FreightAction.PickUp?"Collect":b.Dispatch?"Return":"Deliver";
-                    prompt="E   "+verb+" "+job.Name;
+                    prompt="E   "+verb+" "+job.Contents;
                 }
                 return true;
             }
@@ -210,8 +226,11 @@ namespace Heliopause
                 {
                     float x=i<2?-.774f:.774f,z=i%2==0?-.248f:.248f;
                     double east=X+z,north=Z-x;
-                    OceanWorld.TryLand(east,north,out _,out var normal);
-                    if(!OceanWorld.TryGround(east,north,out var y)) y=OceanWorld.Height(east,north);
+                    // A distant tile can still expose its pre-impact collider
+                    // when the excavation arrives. Solve height and normal
+                    // together from the updated triangles before locking the jacks.
+                    float y=OceanWorld.TryLand(east,north,out var deck,out var normal)
+                        ? deck+LandingGear.Feet[0].y : OceanWorld.Height(east,north);
                     highest=Mathf.Max(highest,y);
                     pads[i].SetLocalPositionAndRotation(new(x,y,z),
                         Quaternion.FromToRotation(Vector3.up,Quaternion.Inverse(East)*normal));
@@ -238,7 +257,7 @@ namespace Heliopause
                 Distance=delta.magnitude;
                 // Leave the physical cabinet in place after handoff until
                 // it leaves the local terrain ring. No popping underfoot.
-                if(game.InOrbit || game.Altitude>=OceanWorld.LocalRange || World!=OceanWorld.World || Distance>Range)
+                if(game.InOrbit || game.Altitude>=OceanWorld.LocalRange || World!=OceanWorld.World || !InRange(game,delta))
                 {
                     if(Root.gameObject.activeSelf) Root.gameObject.SetActive(false);
                     World=-1;
@@ -287,11 +306,12 @@ namespace Heliopause
             public readonly Site Site;
             public readonly float X;
             public Shipment Job;
+            public string ReservedFor;
             readonly Transform lower,upper;
             public readonly Transform Parcel;
             float travel;
             bool handedOff,receiving;
-            string id;
+            string id,caption;
             int revision=-1;
             FreightStage stage;
             public bool Dispatch => Job.Origin==Site.World;
@@ -327,12 +347,13 @@ namespace Heliopause
 
             public void Tick(float dt)
             {
-                if(id!=Job?.Id || revision!=(Job?.Revision??-1) || Job!=null && stage!=Job.Stage)
+                if(id!=Job?.Id || revision!=(Job?.Revision??-1) || Job!=null && (stage!=Job.Stage || caption!=ReservedFor))
                 {
                     // A receiver retains the delivered case behind its
                     // shutters until they have actually met at the centre.
                     handedOff=receiving && Job==null && Ready;
                     id=Job?.Id;
+                    caption=ReservedFor;
                     revision=Job?.Revision??-1;
                     if(Job!=null)
                     {
@@ -364,9 +385,14 @@ namespace Heliopause
                 Color pale=new(.71f,.84f,.88f);
                 Color condition=Job.Condition<1?new(1,.49f,.14f):accent;
                 string lane=(Dispatch?"TO ":"FROM ")+OceanWorld.Name(Dispatch?Job.Destination:Job.Origin).ToUpperInvariant();
-                p.Text(x-238,44,label,32,accent);
-                p.Text(x+171,44,$"RACK {Job.Slot+1}",28,pale,true);
-                p.Text(x-238,-14,Job.Name.ToUpperInvariant(),48,new(.87f,.95f,1),false,480);
+                if(ReservedFor!=null)
+                    p.Text(x-238,44,"RESERVED   "+ReservedFor.ToUpperInvariant(),32,pale,false,480);
+                else
+                {
+                    p.Text(x-238,44,label,32,accent);
+                    p.Text(x+171,44,$"RACK {Job.Slot+1}",28,pale,true);
+                }
+                p.Text(x-238,-14,Job.Contents.ToUpperInvariant(),48,new(.87f,.95f,1),false,480);
                 p.Text(x-238,-68,lane,28,pale,false,204);
                 p.Bar(x+8,-57,126,7,new(.055f,.099f,.115f));
                 if(Job.Condition>0) p.Bar(x+8,-57,126*Job.Condition,7,condition);

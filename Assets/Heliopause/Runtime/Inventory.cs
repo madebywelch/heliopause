@@ -25,7 +25,7 @@ namespace Heliopause
 
     public sealed partial class Inventory
     {
-        const int Cartridge=180;
+        internal const int Cartridge=180;
         public const int Magnification=6;
         public const int BeltSize=8, SlotCount=BeltSize*4;
         public enum Tool { None, Cartridge, Monocular, Detector }

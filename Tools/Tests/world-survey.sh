@@ -49,7 +49,7 @@ echo "Unity $version survey, log at $log"
 cp -R Assets Packages ProjectSettings "$project/"
 cp Tools/Tests/WorldSurvey.cs "$project/Assets/Heliopause/Editor/"
 # The play mode coroutine terminates the editor after the last GPU readback.
-"$editor" -batchmode -projectPath "$project" -logFile "$log" -executeMethod Heliopause.WorldSurvey.Start &
+python3 -B Tools/Tests/guarded_unity.py "$editor" -batchmode -projectPath "$project" -logFile "$log" -executeMethod Heliopause.WorldSurvey.Start &
 pid=$!
 deadline=$((SECONDS + limit))
 while kill -0 "$pid" 2>/dev/null; do

@@ -14,7 +14,7 @@ Shader "Heliopause/Pressure glass"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "MarineSky.hlsl"
-            #include "../Shore/WaterContact.hlsl"
+            #include "../Shore/Immersion.hlsl"
             #include "../Shore/ShipVolume.hlsl"
             TEXTURECUBE(_CabinRadiance); SAMPLER(sampler_CabinRadiance);
             float4 _CabinMin, _CabinMax, _CabinProbe;
@@ -69,18 +69,21 @@ Shader "Heliopause/Pressure glass"
             {
                 // The inner laminate faces the cabin. The outer face sees
                 // the same banked sky and cloud column as the water below.
-                if(_KestrelWeather>.5 ? HullDistance(_WorldSpaceCameraPos)<0 :
-                    all(abs(_WorldSpaceCameraPos-float3(0,1.13,-1.1)) < float3(1.9,1.2,5.0)))
+                bool inside=_KestrelWeather>.5 ? HullDistance(_WorldSpaceCameraPos)<0 :
+                    all(abs(_WorldSpaceCameraPos-float3(0,1.13,-1.1)) < float3(1.9,1.2,5.0));
+                half3 light=0;
+                if(!inside)
                 {
-                    if(_CabinProbe.w<=0) return 0;
+                    float3 r=SeaAxis(reflected);
+                    light=MarineSky(r,.08+film*.17)*smoothstep(-.22,.16,r.y)*(1-_Flight);
+                }
+                else if(_CabinProbe.w>0)
+                {
                     float3 lookup=BoxProjectedCubemapDirection(reflected,clamp(p,_CabinMin.xyz,_CabinMax.xyz),
                                                               _CabinProbe,_CabinMin,_CabinMax);
-                    return SAMPLE_TEXTURECUBE_LOD(_CabinRadiance,sampler_CabinRadiance,lookup,.65+film*1.5).rgb;
+                    light=SAMPLE_TEXTURECUBE_LOD(_CabinRadiance,sampler_CabinRadiance,lookup,.65+film*1.5).rgb;
                 }
-                float3 q = _FlightRotation.xyz;
-                float3 r = reflected+2*cross(q,cross(q,reflected)+_FlightRotation.w*reflected);
-                half3 sky=MarineSky(r,.08+film*.17)*smoothstep(-.22,.16,r.y);
-                return sky*(1-_Flight);
+                return light;
             }
 
             half4 Frag(Varyings i) : SV_Target
@@ -160,16 +163,22 @@ Shader "Heliopause/Pressure glass"
                 float2 contact = WaterContact(i.world);
                 float depth = contact.x, bubbles = contact.y;
                 float wet = smoothstep(-.035,.05,depth)*saturate(dot(_WaterPlane.xyz,_WaterPlane.xyz));
-                float3 water=sky*float3(.19,.46,.58)+float3(.006,.042,.06);
-                water*=exp(-max(0,depth)*.27);
-                water+=float3(.18,.24,.29)*bubbles*exp(-abs(depth)*5);
                 float alpha=lerp(saturate(.018+n.z*.63+fracture),1,_Mist);
                 // Schlick reflectance for laminated glass (n ~ 1.5).
                 float fresnel=(.04+.96*f)*(1-wet)*(1-fracture);
                 float transmitted=alpha*(1-fresnel);
                 float opacity=transmitted+fresnel;
                 half3 pane=(lerp(glass,mist,_Mist)*transmitted+specular*fresnel)/opacity;
-                return half4(lerp(pane,water,wet),max(opacity,wet*.85));
+                [branch] if(wet>0 && _DiveOptics.z<.5)
+                {
+                    float metres=LinearEyeDepth(SampleSceneDepth(screen),_ZBufferParams);
+                    float reach=metres/max(.001,-TransformWorldToViewDir(ray).z)-distance(i.world,_WorldSpaceCameraPos);
+                    half3 water=ImmersionLight(SampleSceneColor(screen),i.world,ray,max(0,reach),max(0,depth),bubbles);
+                    water=lerp(water,specular,.032+.22*f);
+                    water=lerp(water,glass,.58*fracture);
+                    return half4(lerp(pane,water,wet),lerp(opacity,1,wet));
+                }
+                return half4(pane,opacity);
             }
             ENDHLSL
         }

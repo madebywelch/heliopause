@@ -88,9 +88,10 @@ namespace Heliopause
             if(action is FreightAction.Secure or FreightAction.Release)
             {
                 var eyes=frame.Feet+Vector3.up*(frame.Crouched?1.06f:1.62f);
-                return !frame.Outside && FreightRack.WithinReach(eyes,slot);
+                return !frame.Outside && FreightRack.WithinReach(eyes,slot,game.Freight.Capacity==3);
             }
-            return frame.Outside && game.Depot.CanReach(frame.Feet,slot);
+            return frame.Outside && game.Freight?[slot] is Shipment job &&
+                game.Depot.CanReach(frame.Feet,slot,job.Id);
         }
 
         public bool RequestFreight(int slot,FreightAction action)
@@ -125,7 +126,7 @@ namespace Heliopause
                 // The host assigns the actor from the socket. Relay only the
                 // validated fields and send the latest suit pose first.
                 Worked(helper,job);
-                Send(captain.Peer,new Packet { Kind=Kind.Roster,Pilots=Pilots });
+                Send(captain.Peer,CurrentRoster());
                 Send(captain.Peer,new Packet { Kind=Kind.Handle,Peer=helper.Peer,Aboard=captain.Peer,
                     Slot=p.Slot,FreightId=job.Id,Revision=job.Revision,Handling=p.Handling });
                 return true;

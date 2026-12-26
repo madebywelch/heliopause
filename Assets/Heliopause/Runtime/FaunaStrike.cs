@@ -16,12 +16,13 @@ namespace Heliopause
         Quaternion lastInverse;
         bool tracked;
 
-        struct Remains
+        internal struct Remains
         {
             public FaunaContact pose;
             public Vector2 slide;
             public Vector3 normal;
-            public float ground,lift,rise;
+            public float ground,lift,rise,meat;
+            public uint hunter;
         }
 
         public int DeathCount => killed.Count;
@@ -48,7 +49,7 @@ namespace Heliopause
 
             // A landing may have stopped completely before this tick. Derive
             // the impact from the two physical poses, not final airspeed.
-            if(tracked)
+            if(tracked && game.Crew?.Visiting!=true)
             {
                 var travel=-Relative(lastEast,lastNorth,lastHeight);
                 float length=travel.sqrMagnitude;
@@ -82,7 +83,7 @@ namespace Heliopause
             }
             lastEast=east; lastNorth=north; lastHeight=height;
             lastInverse=inverse;
-            tracked=true;
+            tracked=game.Crew?.Visiting!=true;
         }
 
         struct Contact
@@ -97,9 +98,9 @@ namespace Heliopause
             var up=a.slope;
             var forward=Vector3.ProjectOnPlane(new Vector3(p.Direction.x,0,p.Direction.y),up).normalized;
             var right=Vector3.Cross(up,forward);
-            bool low=Biome(p.Species)==1;
+            bool low=p.BodyPlan==1;
             float rest=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.067f,1,p.Rest));
-            float chest=low?.75f-.535f*rest:.99f-.608f*rest;
+            float chest=p.Predator?.90f-.57f*rest-.18f*p.Vigilance:low?.75f-.535f*rest:.99f-.608f*rest;
             float alert=Mathf.Max(p.Alarm,p.Vigilance);
             float feed=p.Graze*(1-alert)*(1-rest);
             var neck=low?new Vector3(0,.807f,.643f):new Vector3(0,.84f,.42f);
@@ -107,6 +108,9 @@ namespace Heliopause
             var head=neck+Quaternion.Euler((low?48:57)*feed-11*alert+17*rest,
                 28*alert*p.Attention,0)*(muzzle-neck);
             head.y-=rest*(low?.535f:.608f);
+            if(p.Predator)
+                head=new Vector3(0,.88f-.44f*rest-.61f*feed-.18f*p.Vigilance,
+                    1.39f+.2f*p.Pounce-.23f*feed);
             Contact result=default;
             // Trace torso, both shoulders and the articulated head through
             // the ship's frame. Subdivide turns to keep arc sag under 1 cm.
@@ -193,28 +197,41 @@ namespace Heliopause
             }
         }
 
-        void Collapse(int index,Vector2 away,Contact hit,float dt)
+        void Collapse(int index,Vector2 away,Contact hit,float dt,uint hunter=0)
         {
             ref var animal=ref animals[index];
             var p=animal.pose;
-            killed.Add((world,seed,p.Id));
-            Detector.Forget(p.Id);
-            game.Pack.Scanner.Forget(p.Id);
+            var crew=game.Crew;
+            var network=crew is {Active:true}?crew.Get<CrewMortality>():null;
+            if(network?.Awaiting((world,seed,p.Id))==true) return;
             p.Dead=true;
             p.Clearance=float.PositiveInfinity;
             p.Scuffs=(Vector2[])p.Scuffs.Clone();
             float side=Mathf.Sqrt(Mathf.Max(0,1-hit.normal.y*hit.normal.y));
             var slide=away*(Mathf.Min(hit.speed*.61f,6.5f)*side)+p.Direction*(p.Speed*.18f);
             p.Impact=new Vector2(Vector2.Dot(slide,new Vector2(p.Direction.y,-p.Direction.x)),Vector2.Dot(slide,p.Direction));
-            if(CarcassCount==remains.Length)
-                System.Array.Copy(remains,1,remains,0,--CarcassCount);
-            ref var body=ref remains[CarcassCount++];
-            body=new Remains{pose=p,ground=animal.ground,normal=animal.slope,slide=slide,
+            var body=new Remains{pose=p,ground=animal.ground,normal=animal.slope,slide=slide,
                 // Limit the vertical impulse on low-gravity worlds so a
                 // grazing strike cannot throw a body over the vehicle.
                 rise=Mathf.Min(.28f*Orbit.GravityAt(animal.ground),.065f*hit.speed)*side};
-            Remove(index);
             Settle(ref body,dt*(1-hit.time));
+            if(hunter!=0)
+            {
+                body.hunter=hunter;
+                body.meat=.64f+.34f*p.Scale;
+            }
+            network?.Report(world,seed,in body);
+            // A guest can cross a streaming boundary while this is in flight.
+            // Keep the animal live until the host commits its identity.
+            if(crew is {Active:true,IsHost:false}) return;
+            if(hunter!=0) PredationCount++;
+            killed.Add((world,seed,p.Id));
+            Detector.Forget(p.Id);
+            game.Pack.Scanner.Forget(p.Id);
+            if(CarcassCount==remains.Length)
+                System.Array.Copy(remains,1,remains,0,--CarcassCount);
+            remains[CarcassCount++]=body;
+            Remove(index);
         }
 
         static void Settle(ref Remains body,float dt)

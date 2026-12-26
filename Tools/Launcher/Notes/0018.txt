@@ -1,0 +1,5 @@
+Jump off the stern without losing momentum. Try walking both ways on the ramp after landing on a slope.
+Press M and double-click a planet to inspect it. Drag to rotate, scroll to zoom and press Esc to return.
+Track the marked pickup. In orbit, press J to arc around the planet to a stop over 300 km away.
+Full throttle carries speed into a dive. Brake with H around 3 km up or sooner if Flight warns you.
+Listen as the cabin repressurizes after sealing the hatch. The compressor is 10% quieter.

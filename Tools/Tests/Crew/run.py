@@ -7,11 +7,15 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 
 TEST = Path(__file__).resolve().parent
 ROOT = TEST.parents[2]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(TEST.parent))
+import verify
 
 
 def build(work, logs):
@@ -25,7 +29,11 @@ def build(work, logs):
         raise RuntimeError('Cannot mute sound in the temporary player')
     audio.write_text(settings)
     runtime = project / 'Assets/Heliopause/Runtime'
-    shutil.copyfile(TEST / 'TwoPilots.cs', runtime / 'TwoPilots.cs')
+    for source in [TEST / 'TwoPilots.cs', *sorted(TEST.glob('*Checks.cs'))]:
+        destination = runtime / source.name
+        if destination.exists():
+            raise RuntimeError(f'Crew fixture would replace production script {source.name}')
+        shutil.copyfile(source, destination)
 
     # Never bind the regular game port from an automated test.
     with socket.socket() as probe:
@@ -44,9 +52,14 @@ def build(work, logs):
     version = (project / 'ProjectSettings/ProjectVersion.txt').read_text().split()[1]
     editor = os.environ.get('UNITY_EDITOR', f'/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity')
     app = work / 'Pilots.app'
-    subprocess.run([editor, '-batchmode', '-quit', '-job-worker-count', '3', '-projectPath', project,
-                    '-logFile', logs / 'build.log', '-executeMethod', 'Heliopause.TwoPilots.Build'],
-                   env=dict(os.environ, TMPDIR=str(work), CREW_APP=str(app)), check=True, timeout=1200)
+    with verify.unity_slot():
+        subprocess.run([editor, '-batchmode', '-nographics', '-disable-audio', '-quit', '-job-worker-count', '3', '-projectPath', project,
+                        '-logFile', logs / 'build.log', '-executeMethod', 'Heliopause.TwoPilots.Build'],
+                       env=dict(os.environ, TMPDIR=str(work), CREW_APP=str(app)), check=True, timeout=1200)
+    # Unity can emit a working executable even when a Metal pass fails.
+    _, _, failure, _ = verify.evidence(logs / 'build.log')
+    if failure:
+        raise RuntimeError(f'Crew fixture compile failed. {failure}')
     info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
     return app / 'Contents/MacOS' / info['CFBundleExecutable']
 
@@ -54,13 +67,21 @@ def build(work, logs):
 def pair(player, work, logs):
     deadline = time.monotonic() + 300
 
+    def stage(role):
+        path = logs / (role + '.log')
+        if path.exists():
+            for line in reversed(path.read_text(errors='replace').splitlines()):
+                if 'CREW ' in line:
+                    return line
+        return f'No crew stage recorded for {role}'
+
     def start(role):
         temp = work / role
         temp.mkdir()
         env = dict(os.environ, TMPDIR=str(temp), CREW_RUN=str(work), CREW_ROLE=role,
-                   HELIOPAUSE_SHIP='Sounder' if role == 'host' else 'Kestrel',
+                   HELIOPAUSE_SHIP='Sounder' if role == 'host' or os.getenv('CREW_MATCHED') == '1' else 'Kestrel',
                    HELIOPAUSE_SAVE_ROOT=str(temp / 'saves'))
-        return subprocess.Popen([player, '-batchmode', '-job-worker-count', '2', '-screen-width', '1024',
+        return subprocess.Popen([player, '-batchmode', '-nographics', '-job-worker-count', '2', '-screen-width', '1024',
                                  '-screen-height', '640', '-screen-fullscreen', '0', '-logFile', logs / (role+'.log')],
                                 env=env, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 
@@ -70,20 +91,20 @@ def pair(player, work, logs):
     try:
         while time.monotonic() < deadline:
             if host.poll() is not None and not dropped:
-                raise RuntimeError('Host stopped before the disconnect test')
+                raise RuntimeError(f'Host exited before the disconnect test ({host.returncode}). {stage("host")}')
             if guest is None and (work / 'listening').exists():
                 guest = start('guest')
             if guest is not None and guest.poll() is not None:
                 if dropped and guest.returncode == 0 and 'CREW DONE' in (logs / 'guest.log').read_text(errors='replace'):
                     return
-                raise RuntimeError(f'Guest exited with status {guest.returncode}, host dropped={dropped}. See guest.log')
+                raise RuntimeError(f'Guest exited with status {guest.returncode}, host dropped={dropped}. {stage("guest")}')
             if not dropped and (work / 'guest.drop').exists() and (work / 'host.drop').exists():
                 host.kill()
                 if host.wait(timeout=10) != -signal.SIGKILL:
                     raise RuntimeError('Host exited before the simulated failure')
                 dropped = True
             time.sleep(.1)
-        raise TimeoutError('Crew test exceeded 300 seconds')
+        raise TimeoutError(f'Crew test exceeded 300 seconds. {stage("host")} / {stage("guest")}')
     finally:
         for child in (host, guest):
             if child is not None and child.poll() is None:
@@ -97,5 +118,7 @@ if __name__ == '__main__':
     # Short paths keep Unity compiler sockets within the macOS length limit.
     with tempfile.TemporaryDirectory(prefix='Crew.', dir='/tmp') as scratch:
         work = Path(scratch)
-        pair(build(work, logs), work, logs)
-    print('PASS Crew flight, freight handoff, payout, rejoin and host loss')
+        player = build(work, logs)
+        with verify.unity_slot():
+            pair(player, work, logs)
+    print('PASS Crew world sync, equipment, ship systems, flight, freight, rejoin and host loss')

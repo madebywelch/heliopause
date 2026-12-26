@@ -29,8 +29,9 @@ namespace Heliopause
             ShaderUtil.allowAsyncCompilation=false;
             FreightRouteChecks.Validate();
             Debug.Log("PASS surveyed approaches");
-            CustomsChecks.Validate();
-            Debug.Log("PASS customs outcomes");
+            ProductChecks.Validate();
+            if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null)
+                QualitySettings.realtimeReflectionProbes=false;
             EditorApplication.EnterPlaymode();
         }
 
@@ -62,8 +63,12 @@ namespace Heliopause
                 $"{check} at {game.transform.position:F3}, look {game.eyes.transform.forward:F2}, " +
                 $"prompt '{game.Prompt}', target '{game.Target}', message '{game.Message}', dispatch '{game.Freight?.Message}', " +
                 $"world {OceanWorld.World}, location {game.Local.Position:F2}, velocity {game.Local.Velocity:F2}, " +
+                $"orbit {game.InOrbit}, target {game.Route.TargetWorld}, warp {game.Route.Progress:P0}, " +
+                $"guiding {game.Route.Assisting}, waypoint {game.Map.WaypointSet}, " +
                 $"gear {game.damage.LegsIntact}, lost {game.Lost}, hover {game.Hovering}, water {game.WaterSite}, " +
-                $"stairs {game.steps.HatchHint}");
+                $"grounded {game.Feet.Grounded}, stairs {game.steps.HatchHint}, " +
+                $"stern {game.CargoRamp?.Progress:F2}, requested {game.RampRequested}, hatch {game.HatchAperture:F2}, locked {game.DoorsLocked}, " +
+                $"suit {game.OnSuit}, cabin O2 {game.CabinOxygen:F1}%, pressure delta {game.damage.PressureDelta:F1}");
             Debug.Log("PASS "+check);
         }
 
@@ -150,6 +155,7 @@ namespace Heliopause
 
         static void Capture(string label)
         {
+            if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             const int width=1600,height=900;
             var camera=game.eyes;
             var previous=RenderTexture.active;
@@ -224,35 +230,149 @@ namespace Heliopause
             int wallet=ledger.Credits;
             Require(ledger.Count==0 && ledger.Capacity==(Sounder.Active?3:1),"empty hold matches hull");
             Require(!ledger.Accept(game,OceanWorld.World,FreightKind.Dispatch),"reject same-world dispatch");
+            // Kestrel books from orbit. Sounder books at the landing site,
+            // with the pickup cabinet placed beside its loading ramp.
+            if(!Sounder.Active)
+            {
+                yield return Lift();
+                yield return ReachOrbit(destination);
+                Require(!game.FreightLanded && !game.GearDown,"reserve cargo from orbit before landing");
+            }
             yield return Tap(Key.M);
             var map=game.Map;
             var label=map.WorldLabel(destination);
             yield return Click(label.width>0?label.center:map.WorldPixel(destination));
             Require(map.Open && map.SelectedWorld==destination,"select destination on live chart");
-            yield return Click(map.DispatchButton.center);
-            Require(map.FreightOpen && map.WaypointSet && ledger.Count==1 &&
+            if(Sounder.Active) yield return Click(map.DispatchButton.center);
+            else
+            {
+                yield return Click(map.FreightButton.center);
+                var quote=map.OfferButton(FreightKind.Premium).center;
+                yield return Click(quote);
+                Require(ledger.Count==0 && ledger.Credits==wallet,"preview premium case without a debit");
+                yield return Click(quote);
+                wallet-=900;
+                Require(ledger[0] is {Kind:FreightKind.Premium,Units:100,Profit:6800} && ledger.Credits==wallet,
+                    "Vesper premium case, 100 capsules and one 900 credit debit");
+            }
+            Require(Resources.Load<Texture2D>("FreightGoods") is {width:1728,height:576},
+                "freight catalogue textures imported at atlas resolution");
+            Require(map.FreightOpen && map.WaypointSet && map.SelectedWorld==OceanWorld.World && ledger.Count==1 &&
+                ledger.SecuredCount==0 && ledger.Message?.Contains(ledger[0].Name)==true &&
                 ledger[0].Stage==FreightStage.Pickup && ledger[0].Destination==destination,
-                "click dispatch, reserve pickup without loading cargo");
+                "order tracks pickup on the current planet before loading cargo");
             if(ledger.Capacity>1)
             {
                 yield return Click(map.OfferButton(FreightKind.Trade).center);
-                yield return Click(map.OfferButton(FreightKind.Contraband).center);
+                yield return Click(map.OfferButton(FreightKind.Premium).center);
                 Require(ledger.Count==1 && ledger.Credits==wallet,
-                    "one click cannot confirm a paid or restricted order");
+                    "changing products cannot confirm a previous quote");
             }
             for(int i=1;i<ledger.Capacity;i++)
             {
-                yield return Click(map.OfferButton(FreightKind.Dispatch).center);
+                var kind=i==1?FreightKind.Medicinal:FreightKind.Wildlife;
+                var offer=CourierManifest.Offer(OceanWorld.World,destination,kind);
+                if(offer.Cost>0)
+                {
+                    yield return Click(map.OfferButton(kind).center);
+                    Require(ledger.Count==i && ledger.Credits==wallet,"preview medicine without charging for it");
+                }
+                yield return Click(map.OfferButton(kind).center);
+                wallet-=offer.Cost;
                 Require(ledger[i]?.Stage==FreightStage.Pickup && ledger[i].Id!=ledger[i-1].Id &&
-                    ledger[i].Destination==destination,"reserve independent dispatch in bay "+(i+1));
+                    ledger[i].Destination==destination && ledger[i].Kind==kind && ledger.Credits==wallet,
+                    $"reserve {kind} in bay {i+1} at quoted cost {offer.Cost}");
+            }
+            if(ledger.Capacity>1)
+            {
+                yield return Click(map.TrackButton(0).center);
+                Require(ledger.Focus.Name=="Storm recorder" && ledger.ActiveSlot==0 && ledger.SecuredCount==0 &&
+                    ledger.Credits==wallet && map.LocalGuidance(game),"track the named order without cancelling or buying");
             }
             yield return Tap(Key.Escape);
+            Require(!map.Open && map.WaypointSet && map.LocalGuidance(game),
+                "closing the chart leaves local pickup guidance active");
             Require(!ledger.Accept(game,destination,FreightKind.Dispatch) && ledger.Count==ledger.Capacity &&
                 ledger.Credits==wallet,"full hold rejects an extra order without a charge");
             Require(!ledger.Act(game,0,FreightAction.Secure,game.FreightPeer) &&
                 !ledger.Act(game,0,FreightAction.Deliver,game.FreightPeer) && ledger.Credits==wallet,
                 "uncollected cases cannot lock or pay");
+            if(!Sounder.Active)
+            {
+                var pickup=ledger.Focus;
+                Require(pickup.PickupApron && FreightRoute.Approach(game,out var offset,out float pitch,out var name) &&
+                    name=="PICKUP LZ" && pitch>0 && offset.magnitude<300000 &&
+                    Vector2.Distance(offset,FreightRoute.Offset(game,pickup.PickupLZEast,pickup.PickupNorth))<.1f,
+                    "orbital booking targets an accessible landing apron on Vesper");
+                Require(!ledger.Act(game,0,FreightAction.PickUp,game.FreightPeer),
+                    "reservation from orbit cannot collect the physical case remotely");
+                Capture("pickup-orbit");
+                yield return Tap(Key.J);
+                Require(!game.Route.Active && !game.Route.Assisting && map.LocalGuidance(game),
+                    "J cannot skip the local pickup");
+                yield return Land(pickup.PickupLZEast,pickup.PickupNorth);
+                yield return Tap(Key.I);
+            }
+            yield return ServiceWater();
+            CheckTerminalPin("PICKUP");
+            Capture("pickup-navigation");
+            yield return Tap(Key.V);
+            // Rotate to clear the terminal from behind the hull in both views.
+            Input(new Vector2(Sounder.Active?-68:77,-17));
+            yield return null;
+            Input();
+            yield return null;
+            Capture("pickup-site");
+            yield return Tap(Key.V);
             yield return LeaveHelm();
+        }
+
+        static IEnumerator ServiceWater()
+        {
+            var cabin=game.systems;
+            int credits=game.Freight.Credits;
+            cabin.Toggle("Basin tap");
+            cabin.Toggle("Shower");
+            cabin.Toggle("Flush");
+            cabin.Toggle("Flush");
+            yield return new WaitForSeconds(.4f);
+            Require(cabin.Water.Valid && cabin.Water.Black==WaterState.FlushLitres && cabin.Water.Grey>0,
+                "one flush and two running fixtures draw from the same fresh tank");
+            var screen=game.avionics.transform.Find("MFD 2");
+            var eye=game.eyes.transform.position;
+            void Select(float x,float y) =>
+                game.avionics.PointAt(eye,(screen.TransformPoint(x,y,0)-eye).normalized,true,false);
+            Select(-.023f,.123f);
+            yield return new WaitForSeconds(.25f);
+            Require(game.avionics.LifeSupport,"air and water reachable from the freighter helm");
+            Select(.124f,-.084f);
+            yield return new WaitForSeconds(.25f);
+            Require(cabin.Water.Valid && cabin.Water.Fresh==WaterState.FreshCapacity &&
+                !cabin.IsOn("Shower") && !cabin.IsOn("Basin tap") && game.Freight.Credits==credits,
+                "depot closes the outlets and services all three tanks without altering trade balance");
+            Select(-.023f,.123f);
+        }
+
+        static void CheckTerminalPin(string expected)
+        {
+            Require(game.FreightLanded && game.Freight.Focus!=null,"landed with a selected shipment");
+            var terminal=game.Depot.Terminal(game.Freight.Focus.Slot);
+            Require(terminal && terminal.gameObject.activeInHierarchy,"physical "+expected+" station present");
+            // Resolve the physical cabinet into east and north independently
+            // of the geodesic calculation used to place its guidance marker.
+            var actual=game.Rotation*terminal.position;
+            var point=new Vector2(actual.x,actual.z);
+            Require(FreightRoute.Approach(game,out var pin,out _,out string label) && label==expected &&
+                pin.magnitude<50 && Vector2.Distance(point,pin)<.1f,
+                $"{expected} marker {pin:F2} matches the station {point:F2} in metres east and north");
+            CheckPin(expected,terminal.TransformPoint(0,1.65f,0));
+        }
+
+        static void CheckPin(string action,Vector3 target)
+        {
+            Require(game.GetComponent<Instruments>().FreightPin(out var point,out var label) &&
+                label.StartsWith(action,StringComparison.Ordinal) && Vector3.Distance(point,target)<.1f,
+                $"HUD {action} pin at {point:F2} targets physical fixture {target:F2}");
         }
 
         // A logical lock is insufficient if the case is invisible or left behind.
@@ -273,6 +393,8 @@ namespace Heliopause
             Require(site.TryGetComponent<MeshCollider>(out var proxy) && proxy.sharedMesh &&
                 proxy.sharedMesh.isReadable && !site.GetComponent<MeshFilter>(),
                 "readable collision mesh isolated from the GPU-only housing");
+            if(Sounder.Active && !collecting)
+                yield return Walk(9,game.CargoRamp.Tip.z-1);
             var approach=site.TransformPoint(0,0,-1.85f);
             yield return Walk(approach.x,approach.z);
             if(slot==0)
@@ -297,8 +419,9 @@ namespace Heliopause
             }
             float x=ledger.Capacity==1 ? 0 : (slot-1)*.59f;
             var door=site.TransformPoint(x,1.055f,-.4f);
+            CheckPin((collecting?"PICKUP":"DELIVERY")+"    "+ledger[slot].Name,site.TransformPoint(x,1.4f,-.44f));
+            // The shutter opens while walking to the station.
             yield return Aim(door);
-            yield return new WaitForSeconds(.45f);
             var ray=new Ray(game.eyes.transform.position,game.eyes.transform.forward);
             Require(game.Depot.Aim(game,ray,out int hit,out var action,out var prompt) && hit==slot &&
                 action==(collecting?FreightAction.PickUp:FreightAction.Deliver),
@@ -313,6 +436,7 @@ namespace Heliopause
             {
                 Require(ledger.CarriedBy(game.FreightPeer)?.Id==job.Id && game.Tools.Carrying && !CaseAt(center,.2f),
                     "case leaves the terminal in the pilot's hand");
+                CheckPin("SECURE",FreightRack.Center(slot));
                 if(slot==0 && ledger.Capacity>1)
                     Require(!ledger.Act(game,1,FreightAction.PickUp,game.FreightPeer),"cannot carry two cases");
                 Require(!ledger.Act(game,slot,FreightAction.Deliver,game.FreightPeer) && ledger.Credits==wallet,
@@ -336,19 +460,23 @@ namespace Heliopause
         {
             var ledger=game.Freight;
             var target=FreightRack.Center(slot);
-            yield return Walk(1.737f,-3.8f);
-            if(securing && slot==0 && ledger.Capacity>1)
+            if(securing && slot==0 && Sounder.Active)
             {
+                yield return Walk(0,FreightRack.Center(1).z);
                 yield return Aim(FreightRack.Center(1));
+                Require(game.Prompt.Contains("Use bay 1"),"wrong cradle directs the pilot to the assigned bay");
                 yield return Tap(Key.E);
                 Require(ledger.CarriedBy(game.FreightPeer)?.Slot==slot &&
                     ledger[1].Stage==FreightStage.Pickup,"wrong cradle keeps the case in hand");
             }
+            if(Sounder.Active) yield return Walk(0,target.z);
+            else yield return Walk(1.737f,-3.8f);
             yield return Aim(target);
             var ray=new Ray(game.eyes.transform.position,game.eyes.transform.forward);
             Require(game.Rack.Aim(game,ray,out int hit,out var action,out var prompt) && hit==slot &&
                 action==(securing?FreightAction.Secure:FreightAction.Release),
                 $"cradle aim bay {slot+1}, {prompt}");
+            if(!securing) Require(CaseAt(target,.1f),"case still in cradle after flight "+(slot+1));
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.35f);
             if(securing)
@@ -357,7 +485,13 @@ namespace Heliopause
                     !game.Tools.Carrying && CaseAt(target,.1f),"locked case visible in cradle "+(slot+1));
                 if(slot==ledger.Capacity-1)
                 {
-                    yield return Aim(new Vector3(1.737f,1.03f,-5.1f));
+                    if(Sounder.Active)
+                    {
+                        Capture("loaded-cradle");
+                        yield return Walk(0,-18.3f);
+                        yield return Aim(new Vector3(0,.70f,-12.5f));
+                    }
+                    else yield return Aim(new Vector3(1.737f,1.03f,-5.1f));
                     Capture("locked");
                 }
             }
@@ -365,15 +499,39 @@ namespace Heliopause
                 "release physical cargo from cradle "+(slot+1));
         }
 
-        static IEnumerator Fly(int destination)
+        static IEnumerator DropAndResume(int destination)
         {
-            yield return Tap(Key.I);
-            game.SetThrottle(.2f);
-            Input(default,Key.Space);
-            yield return new WaitForSeconds(DriveResponse.StartSeconds+1.5f);
+            var route=game.Route;
+            for(int i=0;i<350 && route.Active && route.Progress<.4f;i++) yield return null;
+            Require(route.Active && route.Progress is >=.4f and <.5f,"cruise away from both endpoints");
+            var before=route.BarycentricPosition;
+            var ledger=game.Freight;
+            int credits=ledger.Credits;
+            yield return Tap(Key.J);
+            // Two frames of free flight may elapse while the key is released.
+            var drift=Unity.Mathematics.math.distance(before,game.Path.BarycentricPosition);
+            var speed=Unity.Mathematics.math.length(game.Path.BarycentricVelocity);
+            Require(game.InOrbit && route.InTransitSpace && !route.Active && !route.Assisting &&
+                route.CanSelect(ledger.Focus.Origin) && route.CanSelect(destination) && route.TargetWorld==destination &&
+                drift<speed*.25+100,$"J drops into free flight at the current position, drift {drift:F0} m");
+            bool full=ledger.Count==ledger.Capacity;
+            for(int slot=0;slot<ledger.Capacity;slot++) full&=ledger[slot]?.Stage==FreightStage.Secured;
+            Require(full && ledger.Credits==credits,"warp dropout preserves every secured case and balance");
+            Capture("warp-dropout");
+            Input(default,route.Target.y>=0?Key.DownArrow:Key.UpArrow);
+            yield return new WaitForSeconds(1.2f);
             Input();
-            Require(game.Hovering && game.DriveReady && game.Local.Clearance>1,"take off with the hatch sealed");
+            yield return null;
+            Require(route.Clear && !route.Aligned,"steer away from the destination during free flight");
+            yield return Tap(Key.J);
+            Require(route.Assisting && !route.Active,"J starts a fresh alignment from the dropout point");
+            for(int i=0;i<120 && !route.Active;i++) yield return null;
+            Require(route.Active && route.Progress<.1f && route.TargetWorld==destination,
+                "warp re-engages towards the original delivery planet");
+        }
 
+        static IEnumerator ReachOrbit(int destination)
+        {
             // Skip cruise to a visible orbit. The real frame change, J command,
             // alignment, warp, world switch and touchdown all run in Expedition.
             const int height=(int)ProximityFlight.OrbitHeight;
@@ -392,23 +550,47 @@ namespace Heliopause
             yield return null;
             yield return null;
             Require(game.InOrbit && game.Route.Clear && game.Route.TargetWorld==destination,"departure orbit");
+        }
+
+        static IEnumerator Fly(int destination)
+        {
+            yield return CheckLaunchInterlock();
+            yield return FlightViews();
+            yield return ReachOrbit(destination);
             yield return Tap(Key.J);
             Time.captureDeltaTime=.1f;
             for(int step=0;step<120 && !game.Route.Active;step++) yield return null;
             Require(game.Route.Active && !game.GearDown,"jump engaged with gear stowed");
             Require(!game.Freight.Act(game,0,FreightAction.Release,game.FreightPeer) &&
                 game.Freight[0].Stage==FreightStage.Secured,"cannot release a case in warp");
+            yield return DropAndResume(destination);
             for(int step=0;step<650 && game.Route.Active;step++) yield return null;
             Time.captureDeltaTime=Frame;
             Require(!game.Route.Active && game.InOrbit && OceanWorld.World==destination,"arrive in destination orbit");
 
-            // Stage a short final approach to the actual destination, then wait
-            // for the terrain and gear before applying downward thrust.
             var job=game.Freight.Focus;
             Require(FreightRoute.Approach(game,out var offset,out float pitch,out var label) &&
                 label=="CARGO LZ" && pitch>0 && offset.magnitude is >160000 and <190000,
                 $"insertion ahead of landing zone {offset.magnitude:F0} m at {pitch:F1} degrees");
-            double east=job.DropEast-FreightRoute.Apron,north=job.DropNorth;
+            yield return Land(job.DropEast-FreightRoute.Apron,job.DropNorth);
+            CheckTerminalPin("DELIVERY");
+            Require(game.DoorsLocked && !game.DoorOpen,"doors stay sealed and locked through warp and touchdown");
+            var eye=game.eyes.transform.position;
+            var seal=game.avionics.transform.Find("MFD 2").TransformPoint(.156f,-.125f,0);
+            game.avionics.PointAt(eye,(seal-eye).normalized,true,false);
+            Require(!game.DoorsLocked && !game.DoorOpen,"Habitat unlocks landed doors without opening them");
+            game.avionics.PointAt(eye,(seal-eye).normalized,true,false);
+            Require(game.DoorsLocked && !game.DoorOpen,"Habitat locks the ship again");
+            yield return Tap(Key.I);
+            yield return LeaveHelm();
+            game.UnlockDoors();
+            Require(game.DoorsLocked,"leaving the helm prevents remote unlocking");
+        }
+
+        // Stage a short final approach to the actual pin, then wait
+        // for the terrain and gear before applying downward thrust.
+        static IEnumerator Land(double east,double north)
+        {
             Require(OceanWorld.TryLand(east,north,out float deck,out var up),"surveyed dry approach");
             var approach=new ProximityFlight();
             approach.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,deck+7,Vector3.zero);
@@ -425,8 +607,6 @@ namespace Heliopause
             Input();
             for(int step=0;step<160 && !game.steps.CanOpen;step++) yield return null;
             Require(!game.Hovering && !game.WaterSite && !game.Lost && game.steps.CanOpen,"touch down on dry ground");
-            yield return Tap(Key.I);
-            yield return LeaveHelm();
         }
 
         static IEnumerator Run()
@@ -443,53 +623,100 @@ namespace Heliopause
             Input();
             game.OpenTitle();
             yield return Tap(Key.Enter);
+            // The title is paused. Its unscaled survey can span hundreds of headless frames.
+            double entryDeadline=Time.realtimeSinceStartupAsDouble+15;
+            while(game.EnteringWorld && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
+            Require(!game.EnteringWorld && !game.AtTitle,"finished preparing the landing site");
             yield return new WaitForSeconds(.5f);
             Require(!game.Paused && !game.AtTitle && AudioListener.volume==0 && game.Model,"silent new session");
             bool sounder=Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")=="Sounder";
             Require(game.Model.IsSounder==sounder && Sounder.Active==sounder,"requested hull loaded");
+            Require(sounder ? game.Trike is { Docked:true } : game.Trike==null,
+                "only the freighter provides a cargo trike");
+            Require(sounder ? game.CargoRamp is { Safe:true } : game.CargoRamp==null,
+                "only Sounder starts with a sealed stern ramp");
+            Require(sounder ? game.Bay.CargoDoor is { Open:false, Aperture:0 } : game.Bay.CargoDoor==null,
+                "only Sounder starts with a sealed cargo gate");
             const int destination=1;
             var ledger=game.Freight;
+            FootingWind();
+            ShipMassChecks.Run(game);
             yield return TakeHelm();
-            if(Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST")=="customs")
-            {
-                CustomsChecks.Approach(game,keys);
-                Complete();
-                yield break;
-            }
+            yield return SurfacePins(destination);
             yield return Order(destination);
-            Require(FreightRoute.Approach(game,out var from,out _,out string collect) && from.magnitude<50 &&
-                collect=="PICKUP","guidance targets the dispatch terminal");
+            if(sounder)
+            {
+                yield return EnterHold(true);
+                TrikePhysics();
+                yield return SealedDrive();
+                yield return ServiceTrike();
+                yield return CycleRamp(true);
+                yield return CheckRampClearance();
+            }
             for(int slot=0;slot<ledger.Capacity;slot++)
             {
-                yield return DownRamp();
+                if(sounder) yield return DescendStern(slot==0);
+                else yield return DownRamp();
                 yield return AtTerminal(slot,true);
-                yield return UpRamp();
+                if(sounder) yield return ClimbStern(slot==0);
+                else yield return UpRamp();
+                if(sounder && slot==0) yield return TrikeRun();
                 yield return AtRack(slot,true);
+                if(slot+1<ledger.Capacity)
+                    Require(game.Map.LocalGuidance(game) && ledger.Focus?.Stage==FreightStage.Pickup,
+                        "guide to the next local pickup while cases remain");
+            }
+            Require(game.Map.WaypointSet && !game.Map.LocalGuidance(game) && game.Route.TargetWorld==destination,
+                "securing the last case switches guidance from pickup to delivery");
+            if(!sounder)
+            {
+                for(int i=0;i<50 && game.SideHatchOpen;i++) yield return null;
+                yield return Walk(1.35f,KestrelWalk.Entrance);
+                yield return Hatch();
+            }
+            else
+            {
+                yield return Walk(0,-10.55f);
+                yield return CargoGate(false,true);
             }
             yield return Walk(0,KestrelWalk.Entrance);
+            Require(!game.SealDoors() && game.DoorOpen && !game.DoorsLocked,"remote seal requires a seated pilot");
             yield return TakeHelm();
             Capture("helm");
             int expected=ledger.Credits;
             yield return Fly(destination);
             Require(ledger.Credits==expected && ledger.Count==ledger.Capacity,
                 "arrival alone pays nothing");
-            Require(FreightRoute.Approach(game,out var to,out _,out string unload) && to.magnitude<40 &&
-                unload=="DEPOT","on-ground guidance targets receiver");
-            yield return Walk(0,KestrelWalk.Entrance);
+            if(sounder)
+            {
+                yield return EnterHold(false);
+                yield return CycleRamp(true);
+            }
+            else yield return Walk(0,KestrelWalk.Entrance);
             for(int slot=0;slot<ledger.Capacity;slot++)
             {
                 expected+=ledger[slot].Value;
                 yield return AtRack(slot,false);
-                yield return DownRamp();
+                if(sounder) yield return DescendStern(false);
+                else yield return DownRamp();
+                if(slot==0) Require(!game.DoorsLocked,"captain unlocks the landed ship by using the local control");
                 yield return AtTerminal(slot,false);
-                if(slot+1<ledger.Capacity) yield return UpRamp();
+                if(slot+1==ledger.Capacity)
+                {
+                    yield return Aim(new Vector3(0,.7f,sounder?-3.5f:1.5f));
+                    Capture("arrival");
+                }
+                if(sounder)
+                {
+                    yield return Walk(9,game.CargoRamp.Tip.z-1);
+                    yield return ClimbStern(false);
+                }
             }
             Require(!ledger.Loaded && ledger.Count==0 && ledger.Credits==expected &&
                 !FreightRoute.Approach(game,out _,out _,out _),"empty hold, no stale guidance, expected balance "+expected);
             Require(Journey.Available && Journey.Credits==expected && Journey.SavedSounder==sounder,
                 "journey records the resulting balance and hull");
-            yield return Aim(new Vector3(0,.7f,1.5f));
-            Capture("arrival");
+            if(sounder) yield return CycleRamp(false);
             Complete();
         }
 

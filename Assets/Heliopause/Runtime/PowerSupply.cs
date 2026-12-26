@@ -8,6 +8,7 @@ namespace Heliopause
     {
         public const double CapacityKWh=2400;
         double energy=CapacityKWh;
+        double trikeKWh;
         public Reactor Reactor { get; }
         public float Percent => (float)(energy*100/CapacityKWh);
         public float Draw { get; private set; }
@@ -33,23 +34,40 @@ namespace Heliopause
             }
         }
 
+        // Reserve the last one percent for essential circuits. A compressor
+        // may finish part of a fill, but can never black out the life support.
+        internal double ServiceBudget => Math.Max(0,energy-CapacityKWh*.01);
+        internal double SupplyTrike(double requested,double unitKWh)
+        {
+            if(!(requested>0 && unitKWh>0 && double.IsFinite(requested*unitKWh))) return 0;
+            double amount=Math.Min(requested,ServiceBudget/unitKWh);
+            double cost=unitKWh*amount;
+            energy-=cost;
+            trikeKWh+=cost;
+            return amount;
+        }
+
         public void Tick(double seconds,float services,bool running,float throttle,float maneuver)
         {
             if(seconds<=0 || !double.IsFinite(seconds) || !float.IsFinite(services)
                 || !float.IsFinite(throttle) || !float.IsFinite(maneuver)) return;
             float t=Math.Clamp(throttle,0,1);
             float engine=running ? 22+4778*t*t+235*Math.Clamp(maneuver,0,1) : 0;
-            Draw=Math.Max(0,services)+engine;
+            // Include the metered service load in the bus and reactor demand.
+            // Its energy was debited when both bottles actually filled.
+            float load=Math.Max(0,services)+engine;
+            Draw=load+(float)Math.Min(CargoTrike.MaxServiceKW,trikeKWh*3600/seconds);
+            trikeKWh=0;
             double boost=Reactor?.Advance(seconds,Draw)??0;
-            if(boost>0) Integrate(boost,Math.Min(Draw,Reactor.BoostKW));
-            if(seconds>boost) Integrate(seconds-boost,Reactor?.Enabled==true?Reactor.RatedKW:0);
+            if(boost>0) Integrate(boost,Math.Min(Draw,Reactor.BoostKW),load);
+            if(seconds>boost) Integrate(seconds-boost,Reactor?.Enabled==true?Reactor.RatedKW:0,load);
             if(!Live) Draw=0;
             if(Reactor!=null)
                 Reactor.OutputKW=energy>=CapacityKWh || Draw>Reactor.RatedKW
                     ? Math.Min(Draw,Reactor.LimitKW) : Reactor.Enabled?Reactor.RatedKW:0;
         }
 
-        void Integrate(double seconds,float supply) =>
-            energy=Math.Clamp(energy+(supply-Draw)*seconds/3600,0,CapacityKWh);
+        void Integrate(double seconds,float supply,float load) =>
+            energy=Math.Clamp(energy+(supply-load)*seconds/3600,0,CapacityKWh);
     }
 }

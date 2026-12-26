@@ -1,0 +1,175 @@
+using System;
+using UnityEngine;
+
+namespace Heliopause
+{
+    public sealed partial class Instruments
+    {
+        // Match Orbit.Local at altitude and the metre grid of the terrain tiles near the ship.
+        internal static Vector3 SurfaceOffset(Expedition ship,double east,double north,float ground)
+        {
+            const double r=OceanWorld.Radius;
+            double a=ship.Latitude,b=east/r,lon=north/r-ship.SurfaceAngle;
+            double x=(b-a)*r,z=Math.IEEERemainder(lon,2*Math.PI)*r;
+            float height=ship.InOrbit?ship.Altitude:ship.Local.Position.y;
+            var grid=new Vector3((float)x,ground-height,(float)z);
+            float blend=Mathf.InverseLerp(1000,4000,(float)Math.Sqrt(x*x+z*z));
+            if(blend==0) return grid;
+            double radial=r+ground,plane=radial*Math.Cos(b)*Math.Cos(lon),axis=radial*Math.Sin(b);
+            var delta=new Vector3((float)(axis*Math.Cos(a)-plane*Math.Sin(a)),
+                (float)(axis*Math.Sin(a)+plane*Math.Cos(a)-r-height),
+                (float)(radial*Math.Cos(b)*Math.Sin(lon)));
+            return Vector3.Lerp(grid,delta,blend);
+        }
+
+        bool CanShowPin()
+        {
+            if(game.pointer.MapFocused || game.Pack.Scoped || game.Pack.Scanner.Aiming ||
+                game.ChangingSeat || game.Route.Active || game.Route.Assisting) return false;
+            if(game.Seat==Expedition.Station.Helm)
+                return game.Power.Live && game.systems.IsOn("Instruments");
+            return game.Seat==Expedition.Station.Riding || Inventory.OnFoot(game);
+        }
+
+        public bool SurfacePin(out Vector3 point)
+        {
+            point=default;
+            if(!CanShowPin() || game.Route.InTransitSpace ||
+                !game.Map.TrySurfacePin(OceanWorld.World,out var latitude,out var longitude)) return false;
+            double east=latitude*OceanWorld.Radius,north=longitude*OceanWorld.Radius;
+            // Anchor open-water marks at mean sea level, independent of wave phase.
+            float height=Mathf.Max(OceanWorld.Height(east,north),OceanWorld.Waterline(east,north)-OpenOcean.Draft);
+            point=Quaternion.Inverse(game.Rotation)*SurfaceOffset(game,east,north,height);
+            return true;
+        }
+
+        public bool FreightPin(out Vector3 point,out string label)
+        {
+            point=default;
+            label=null;
+            if(!CanShowPin()) return false;
+            bool helm=game.Seat==Expedition.Station.Helm;
+            bool riding=game.Seat==Expedition.Station.Riding;
+            var manifest=game.Freight;
+            if(manifest?.Focus==null) return false;
+            var held=manifest.CarriedBy(game.FreightPeer);
+            var job=held??manifest.Focus;
+            bool parked=game.FreightLanded && CourierManifest.Near(game,job,job.PickupLeg);
+            if(!helm && game.FreightLanded)
+            {
+                bool store=held!=null && (job.PickupLeg || !parked);
+                bool unload=parked && held==null && job.Stage==FreightStage.Secured && game.Depot.Terminal(job.Slot);
+                if(riding && (store || unload) && game.Outside && game.CargoRamp is CargoRamp ramp)
+                {
+                    point=ramp.Walkable?ramp.Tip:CargoRamp.Hinge;
+                    label="STERN RAMP";
+                    return true;
+                }
+                if(store || unload)
+                {
+                    bool bay=manifest.Capacity>1;
+                    point=FreightRack.Center(job.Slot,bay);
+                    label=(store?"SECURE":"UNLOAD")+(bay?"   BAY ":"   RACK ")+(job.Slot+1);
+                    return true;
+                }
+                if(parked && (job.Stage==FreightStage.Pickup || held!=null) &&
+                    game.Depot.Terminal(job.Slot) is Transform cabinet)
+                {
+                    point=cabinet.TransformPoint((manifest.Capacity==1?0:job.Slot-1)*.59f,1.4f,-.44f);
+                    label=(held==null?"PICKUP":"DELIVERY")+"    "+job.Product;
+                    return true;
+                }
+            }
+            if(!game.Map.LocalGuidance(game) ||
+                !FreightRoute.Site(game,out var east,out var north,out label)) return false;
+            if(parked && game.Depot.Terminal(job.Slot) is Transform terminal)
+                point=terminal.TransformPoint(0,1.65f,0);
+            else
+                point=Quaternion.Inverse(game.Rotation)*SurfaceOffset(game,east,north,OceanWorld.Height(east,north));
+            return true;
+        }
+
+        void DrawFreightPin(float w,float h,float scale)
+        {
+            (Rect icon,Rect caption) freight=default;
+            if(FreightPin(out var point,out var label))
+            {
+                // Keep the chosen order marked until its own use prompt takes over.
+                var order=game.Freight.CarriedBy(game.FreightPeer)??game.Freight.Focus;
+                if(!game.AimingAtFreight(order.Slot))
+                {
+                    var accent=label.StartsWith("PICKUP",StringComparison.Ordinal)?amber:water;
+                    freight=DrawPin(w,h,scale,point,label,accent);
+                }
+            }
+            if(!SurfacePin(out point)) return;
+            Rect navigation=default;
+            var tag=game.pointer.DestinationTag;
+            if(game.Seat==Expedition.Station.Helm && !game.Exterior && !game.Map.LocalGuidance(game) && tag.width>0)
+                navigation=new Rect(tag.x/scale,h-tag.yMax/scale,tag.width/scale,
+                    (tag.height+game.pointer.WarpButton.height)/scale+4);
+            DrawPin(w,h,scale,point,"SURFACE PIN",water,freight,navigation);
+        }
+
+        (Rect icon,Rect caption) DrawPin(float w,float h,float scale,Vector3 point,string label,Color accent,
+            (Rect icon,Rect caption) freight=default,Rect navigation=default)
+        {
+            var cam=game.eyes;
+            var ray=cam.transform.InverseTransformPoint(point);
+            float range=ray.magnitude;
+            if(!float.IsFinite(range) || range<.25f) return default;
+            Vector2 center=new(w*.5f,h*.5f);
+            Vector2 direction=new(ray.x,-ray.y);
+            var projected=cam.WorldToScreenPoint(point);
+            Vector2 pin=new(projected.x/scale,h-projected.y/scale);
+            bool pilot=game.Seat==Expedition.Station.Helm;
+            // Keep a below-screen cue above the physical controls.
+            float top=65,bottom=pilot?(game.Exterior?h-97:h*.58f):h-143;
+            bool edge=ray.z<=0 || pin.x<108 || pin.x>w-108 || pin.y<top || pin.y>bottom;
+            if(edge)
+            {
+                if(direction.sqrMagnitude<1e-6f) direction=Vector2.right;
+                float span=Mathf.Max(Mathf.Abs(direction.x)/(center.x-108),
+                    Mathf.Abs(direction.y)/(direction.y<0?center.y-top:bottom-center.y));
+                pin=center+direction/span;
+            }
+            bool Obstructed(Rect area) => area.Overlaps(freight.icon) || area.Overlaps(freight.caption) ||
+                area.Overlaps(navigation);
+            var icon=new Rect(pin.x-14,pin.y-14,28,28);
+            if(Obstructed(icon)) return default;
+            var old=GUI.matrix;
+            float angle=edge?Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg:0;
+            GUI.matrix=old*Matrix4x4.TRS(pin,Quaternion.Euler(0,0,angle+45),Vector3.one);
+            for(int i=0;i<2;i++)
+            {
+                float t=i==0?4:2;
+                Color ink=i==0?panel:accent;
+                Fill(-7,-7-t*.5f,14+t*.5f,t,ink);
+                Fill(7-t*.5f,-7,t,14,ink);
+                if(edge) continue;
+                Fill(-7-t*.5f,-7,t,14,ink);
+                Fill(-7-t*.5f,7-t*.5f,14+t*.5f,t,ink);
+            }
+            GUI.matrix=old;
+            string distance=range<1000?$"{range:0} m":$"{range*.001f:N1} km";
+            if(pilot && range>=1000) distance="Direct "+distance;
+            string text=label+"    "+distance;
+            face.fontSize=14;
+            float width=face.CalcSize(new GUIContent(text)).x+24;
+            float y=pin.y+(pin.y>bottom-48?-46:17);
+            float x=Mathf.Clamp(pin.x-width*.5f,8,w-width-8);
+            var caption=new Rect(x,y,width,28);
+            // Keep the bearing fixed. Flip only the secondary caption when it
+            // would obscure a freight instruction or warp control.
+            if(Obstructed(caption))
+            {
+                caption.y=pin.y+(y>pin.y?-46:17);
+                if(caption.y<top-16 || caption.yMax>bottom+16 || Obstructed(caption))
+                    return (icon,default);
+            }
+            Fill(x,caption.y,width,28,panel);
+            Text(x,caption.y-1,text,14,accent,width,true);
+            return (icon,caption);
+        }
+    }
+}

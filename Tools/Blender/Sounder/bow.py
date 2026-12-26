@@ -1,6 +1,6 @@
 """A flared stem with an ice belt, a rolled rail and a separate bridge visor."""
 from math import sqrt
-from loft import (V,X,Y,copper,graphite,rim,enamel,nickel,seal,steel,gap,slate,
+from loft import (V,X,Y,copper,graphite,rim,enamel,ceramic,nickel,seal,steel,gap,slate,
                   ease,line,loft,sheet,pipe,trim,bolts,lens,lamp)
 
 stem = 'Lower shell / Sounder / stem'
@@ -13,11 +13,11 @@ rib = 'Sounder / bridge framing'
 sections = loft([
     (7.27,3.57,.117,.19,.00),(8.10,3.60,.132,.52,.00),
     (9.02,3.49,.151,.67,.00),(9.58,3.42,.165,1.31,.00),
-    (10.70,3.25,.19,1.375,.03),(11.78,2.94,.225,1.405,.11),
-    (12.71,2.54,.265,1.425,.25),(13.58,1.99,.31,1.422,.44),
-    (14.5,1.25,.364,1.385,.625),(15.22,.547,.40,1.39,.75),
-    (15.48,.233,.414,1.394,.776),(15.54,.118,.418,1.398,.78),
-    (15.56,0,.42,1.40,.78)
+    (10.70,3.48,.265,1.451,.03),(11.78,3.382,.299,1.478,.11),
+    (12.71,3.116,.338,1.50,.25),(13.58,2.737,.368,1.485,.44),
+    (14.5,2.201,.41,1.461,.625),(15.22,1.681,.44,1.442,.75),
+    (15.48,1.268,.457,1.434,.776),(15.54,.851,.46,1.426,.78),
+    (15.56,0,.46,1.42,.78)
 ])
 # The recess in the deck follows the actual root of the panoramic glass.
 root = loft([(7.27,3.63),(8.1,3.48),(10.05,3.02),(11.5,2.48),(12.54,1.83),
@@ -35,7 +35,7 @@ def plank(s,z,d,r=0):
 
 
 def hull(s):
-    stations = line(7.27,15.48,132)+line(15.48,15.56,10)[1:]
+    stations = line(7.27,15.22,116)+line(15.22,15.48,10)[1:]+line(15.48,15.56,18)[1:]
     gauge = line(0,.038,7)+line(.038,.357,13)[1:]+line(.357,.90,22)[1:]+line(.90,1,14)[1:]
     for material,depths in ((copper,gauge[:21]),(graphite,gauge[20:])):
         sheet(stem,material,[[plank(s,z,d) for d in depths] for z in stations],s*X)
@@ -80,17 +80,19 @@ def hull(s):
 
 # A broad brow cantilevers over the glass. Both its rim and raised roof
 # are swept through the same stations so the gasket follows every curve.
-canopy = loft([(4.87,3.64,2.39,3.13),(5.35,3.838,2.32,3.28),
-               (6.11,3.885,2.21,3.365),(7.31,3.722,2.18,3.39),
-               (8.63,3.509,2.14,3.35),(9.65,3.212,2.117,3.29),
-               (10.6,2.78,2.135,3.19),(11.47,2.215,2.16,3.08),
-               (12.24,1.58,2.186,2.945),(12.82,.89,2.21,2.81),
-               (13.02,.415,2.22,2.656),(13.07,.09,2.23,2.602),
-               (13.075,0,2.23,2.59)])
-# transverse section. Offset from edge is proportional to the beam.
-visor = loft([(0,0,1),(.49,.49,.962),(.79,.79,.837),(.915,.915,.65),
-              (.956,.956,.38),(.989,.992,.214),(1,1,.096),(1.025,.985,0),
-              (1.144,.875,.095),(1.25,.765,.52),(1.62,.32,.853),(2,0,.916)])
+canopy = loft([(2.35,3.73,2.37,3.06),(3.89,4.019,2.28,3.32),
+               (5.51,4.116,2.233,4.092),(7.31,4.065,2.166,4.33),
+               (8.63,3.943,2.125,4.284),(9.65,3.828,2.111,4.161),
+               (10.6,3.565,2.13,4.039),(11.47,3.208,2.15,3.826),
+               (12.24,2.789,2.181,3.655),(12.82,2.139,2.198,3.432),
+               (13.02,1.747,2.213,3.315),(13.16,1.237,2.23,3.19),
+               (13.215,.746,2.248,3.08),(13.225,0,2.25,3.048)])
+# The armored brow has two long chamfers framing a high central ridge.
+visor = loft([(0,0,1),(.49,.49,.976),(.613,.609,.948),(.66,.659,.902),
+              (.79,.79,.699),(.85,.85,.605),(.873,.881,.555),
+              (.957,.956,.27),(.977,.979,.218),(.989,.994,.166),
+              (1,1,.08),(1.025,.985,0),(1.144,.875,.038),
+              (1.25,.765,.174),(1.62,.32,.663),(2,0,.74)])
 
 
 def arch(s,z,u):
@@ -100,9 +102,11 @@ def arch(s,z,u):
 
 
 def bridge(s):
-    stations = line(4.87,12.82,107)+line(12.82,13.075,18)[1:]
-    us = line(0,.90,25)+line(.9,1.025,19)[1:]
-    sheet(brow,enamel,[[arch(s,z,u) for u in us] for z in stations],Y)
+    stations = line(2.35,12.82,116)+line(12.82,13.215,22)[1:]+line(13.215,13.225,6)[1:]
+    for m,a,b,n in ((enamel,0,.659,21),(ceramic,.659,.85,10),
+                    (enamel,.85,.976,10),(copper,.976,1.025,10)):
+        normal = Y if b<=.85 else s*X
+        sheet(brow,m,[[arch(s,z,u) for u in line(a,b,n)] for z in stations],normal)
     sheet(brow,slate,[[arch(s,z,u) for u in line(1.025,2,20)] for z in stations],-Y)
     for u,r,m in ((1.022,.025,seal),(.994,.012,nickel),(.923,.006,seal),(.596,.005,steel)):
         pipe(rib,m,[arch(s,z,u) for z in stations],r)

@@ -27,6 +27,7 @@ namespace Heliopause
         readonly Vector4[] gyres=new Vector4[OceanWorld.WorldCount];
         IslandStream islands;
         Texture2D pressureShell;
+        KestrelModel vessel;
         public Vector2 GroundObserver { get; private set; }
         Color fog, sun, ambient, equator, ground;
         float reflection;
@@ -64,15 +65,12 @@ namespace Heliopause
 
         void Rain(Expedition game, Vector3 relativeWind, Quaternion inverse, Vector3 centre, float amount)
         {
-            if(game.Model && !pressureShell)
-            {
-                pressureShell=WeatherShell.Build(game.Model,sea);
-                BindShell();
-            }
+            if(game.Model && !pressureShell) UseVessel(game,game.Model);
+            if(vessel && vessel.IsSounder) WeatherShell.Gate(game.ObservedRamp);
             if(!Contact)
             {
                 Contact=shower.gameObject.AddComponent<RainContact>();
-                Contact.Initialize(game);
+                Contact.Initialize(game,vessel);
             }
             bool wet = amount > .005f;
             if (shower.gameObject.activeSelf != wet) shower.gameObject.SetActive(wet);
@@ -83,13 +81,18 @@ namespace Heliopause
             if(LocalAir.Hazard.Acid>0) incoming.y=Mathf.Min(-2,incoming.y);
             Vector3 velocity=inverse*Vector3.ClampMagnitude(incoming,52);
             Vector3 direction = velocity.sqrMagnitude > .01f ? velocity.normalized : Vector3.down;
-            // A banked Kestrel can present a 27 m beam to the incoming
-            // rain. Keep the entire emitter plane upstream of the canopy.
+            // Keep the emitter upstream of the entire banked hull and
+            // the lowered load slide, including in a following wind.
             float distance=10;
             if(game.Model && centre.sqrMagnitude<28*28)
             {
-                float extent=Mathf.Abs(direction.x)*6.1f+Mathf.Abs(direction.y)*3.9f+
-                    Mathf.Abs(direction.z)*13.6f;
+                float extent=vessel.IsSounder
+                    ? Mathf.Abs(direction.x)*7.3f+Mathf.Abs(direction.y)*4.9f+
+                        Mathf.Max(-direction.z*15.6f,direction.z*17.9f)
+                    : Mathf.Abs(direction.x)*6.1f+Mathf.Abs(direction.y)*3.9f+
+                        Mathf.Abs(direction.z)*13.6f;
+                if(game.ObservedRamp is CargoRamp ramp)
+                    extent=Mathf.Max(extent,2.1f*Mathf.Abs(direction.x)-Vector3.Dot(ramp.Tip,direction));
                 distance=Mathf.Max(10,1+extent+Vector3.Dot(centre,direction));
                 var particles=shower.main;
                 particles.startLifetime=Mathf.Max(.94f,(distance+9)/Mathf.Max(14,velocity.magnitude));
@@ -113,7 +116,9 @@ namespace Heliopause
             float altitude = Mathf.Max(0, height);
             var origin = OceanWorld.Point(latitude, angle);
             DebugPanel.Refresh(game,origin);
-            Airflow.Tick(dt * game.Warp, altitude, origin);
+            Airflow.SharedSea=game.Crew?.Active==true;
+            if(game.Crew is { Active:true } crew) CrewWeather.Advance(Airflow,crew.WeatherTime,dt,altitude,origin);
+            else Airflow.Tick(dt * game.Warp, altitude, origin);
             var rotation = game.Rotation;
             var inverse = Quaternion.Inverse(rotation);
             onFoot = game.Outside;
@@ -143,7 +148,10 @@ namespace Heliopause
             var relativeWind = air.Wind - game.Local.Velocity;
             var wind = inverse * Vector3.ClampMagnitude(relativeWind, 36);
             Shader.SetGlobalVector("_Gust", new Vector4(wind.x, wind.y, wind.z, wind.magnitude));
-            Shader.SetGlobalVector("_WindDrift", Airflow.Drift);
+            // Keep the offshore current bands and shoreline ripples coherent
+            // for a new arrival, without integrating a pilot's flight path.
+            var seaDrift=Airflow.SharedSea ? Squall.Flow(OceanWorld.World)*(float)game.Crew.EcologyTime : Airflow.Drift;
+            Shader.SetGlobalVector("_WindDrift", seaDrift);
             Shader.SetGlobalFloat("_RainAmount", air.Rain);
             Shader.SetGlobalFloat("_OchreAcid",air.Hazard.Acid);
             Rain(game, relativeWind, inverse, centre, air.Rain);
@@ -276,10 +284,30 @@ namespace Heliopause
                 RenderSettings.fogDensity, Mathf.Max(2,15-air.Wind.y)));
         }
 
+        // Boarding another airframe keeps the player's walking rig but
+        // changes the shell used by rain, leaves, spray and the ocean.
+        internal void UseVessel(Expedition game,KestrelModel model)
+        {
+            if(!model || model==vessel && pressureShell) return;
+            if(Contact)
+            {
+                Contact.enabled=false;
+                Destroy(Contact);
+                Contact=null;
+                shower.Clear();
+            }
+            if(pressureShell) Destroy(pressureShell);
+            vessel=model;
+            pressureShell=WeatherShell.Build(model,sea);
+            BindShell();
+        }
+
         void BindShell()
         {
             Shader.SetGlobalTexture("_PressureShell",pressureShell);
-            Shader.SetGlobalFloat("_KestrelWeather",1);
+            Shader.SetGlobalVector("_PressureScale",new Vector4(WeatherShell.Scale/pressureShell.width,
+                WeatherShell.Scale/pressureShell.height,0,0));
+            Shader.SetGlobalFloat("_KestrelWeather",vessel.IsSounder?2:1);
         }
 
         void OnEnable()

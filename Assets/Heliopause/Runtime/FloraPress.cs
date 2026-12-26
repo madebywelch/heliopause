@@ -190,18 +190,29 @@ namespace Heliopause
             }
             if(!motor) motor=game.GetComponent<CharacterController>();
             var feet=game.transform.position;
-            bool walking=game.Outside && motor && (motor.enabled || game.Feet?.GravityWalk==true);
+            bool walking=game.Seat==Expedition.Station.Walking && game.Outside &&
+                motor && (motor.enabled || game.Feet?.GravityWalk==true);
             Shader.SetGlobalVector("_FloraWalker",new Vector4(feet.x,feet.y,feet.z,walking?motor.height:0));
+            if(game.Trike is { Available:true, Docked:false } trike)
+            {
+                var frame=trike.Root;
+                Shader.SetGlobalMatrix("_FloraToTrike",frame.worldToLocalMatrix);
+                Shader.SetGlobalVector("_FloraTrike",Joint(frame.position,trike.Riding?1.81f:1.14f));
+            }
+            else Shader.SetGlobalVector("_FloraTrike",Vector4.zero);
             bool legsActive=Legs(game,walking,up);
             Ship(game.steps);
+            game.Crew?.Get<CrewTracks>()?.Apply();
             Shader.SetGlobalVector("_FloraContact",new Vector4(1,live,walking?motor.radius:0,legsActive?1:0));
         }
 
         public void Reset()
         {
+            CrewTracks.Clear();
             count=next=0;
             ClearLegs();
             Shader.SetGlobalVector("_FloraWalker",Vector4.zero);
+            Shader.SetGlobalVector("_FloraTrike",Vector4.zero);
             Shader.SetGlobalVector("_FloraContact",Vector4.zero);
         }
     }

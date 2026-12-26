@@ -18,6 +18,7 @@ namespace Heliopause
         float beam;
         Vector3 positive, negative, leading, tangent;
         float advection, sweep, sideHeat;
+        readonly HullFrost frost = new();
         Material sheath, coating;
         Mesh envelope;
         Light spill;
@@ -46,6 +47,7 @@ namespace Heliopause
                 (game.InOrbit ? game.Sun.Direction : game.Local.Velocity - air.Wind);
             Flux = game.InOrbit ? HullDamage.SolarHeat(game.Sun.Flux) : Heating(incoming.magnitude, air.Density);
             if (!float.IsFinite(Flux)) Flux = 0;
+            frost.Tick(game, dt, Flux);
             if (!envelope)
             {
                 if (Flux < .002f) return;
@@ -134,9 +136,7 @@ namespace Heliopause
                     // The quartz contributes to the bow profile but never to
                     // the scorch overlay. Follow only the original finish slot
                     // when an impact adds cut edges and exposed lining.
-                    bool skin = shell && part.Material is ("K / opaline titanium" or "K / ablation shield"
-                        or "K / deep ocean enamel" or "K / burnished petrol" or "K / ceramic hatches"
-                        or "K / hairline");
+                    bool skin = shell && KestrelLiner.Plating(part);
                     if (skin || engine && part.Material == "Kestrel  /  Drive  /  Pearl ceramic")
                         skins.Add((part.Transform.GetComponent<MeshFilter>(), 0, fixedPose));
                     else if (part.Path == "Kestrel/Boarding" && part.Name.StartsWith("Entry  /  Rear shield",System.StringComparison.Ordinal))
@@ -145,6 +145,19 @@ namespace Heliopause
                         stowed.SetMatrix("_SkinToShip", part.Transform.localToWorldMatrix);
                         skins.Add((part.Transform.GetComponent<MeshFilter>(), 0, stowed));
                     }
+                }
+                if (game.CargoRamp is CargoRamp gate)
+                {
+                    // Only the two outer enamel plates see the airstream.
+                    // Keep the exposure in the stowed frame as they unfold.
+                    void Shield(MeshRenderer plate)
+                    {
+                        var stowed = new MaterialPropertyBlock();
+                        stowed.SetMatrix("_SkinToShip", plate.transform.localToWorldMatrix);
+                        skins.Add((plate.GetComponent<MeshFilter>(), CargoRamp.Enamel, stowed));
+                    }
+                    Shield(gate.HoodShield);
+                    Shield(gate.RampShield);
                 }
                 centre = bounds.center;
                 extents = bounds.extents;
@@ -228,6 +241,7 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            frost.Dispose();
             if (spill) Destroy(spill.gameObject);
             if (envelope) Destroy(envelope);
             if (sheath) Destroy(sheath);

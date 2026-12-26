@@ -1,0 +1,238 @@
+using System;
+using System.Collections;
+using System.IO;
+using UnityEngine;
+
+namespace Heliopause
+{
+    public sealed partial class TwoPilots
+    {
+        static void TrikePackets()
+        {
+            static bool Accept(byte[] packet,out CrewTrikes.Pose decoded)
+            {
+                using var bytes=new MemoryStream(packet);
+                using var reader=new BinaryReader(bytes);
+                return CrewTrikes.Pose.Read(reader,out decoded) && bytes.Position==bytes.Length;
+            }
+            var pose=new CrewTrikes.Pose {
+                Position=new(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth),
+                Rotation=new(0,1,0,0), Air=TrikeTether.Capacity, Docked=true
+            };
+            Verify(Accept(pose.Write(),out var stowed) && !pose.Changed(stowed),"parked trike uses its bay");
+            var service=pose;
+            service.Servicing=true;
+            Verify(Accept(service.Write(),out var pumping) && service.Changed(stowed) && pumping.Servicing &&
+                !pumping.Changed(service),"a dock connection replicates even at full tanks");
+            service.Air=38.5f;
+            service.Fuel=3.625f;
+            Verify(service.Changed(pumping) && Accept(service.Write(),out pumping) &&
+                !pumping.Changed(service),"service gauges follow the owner's reserves");
+            service.Connected=true;
+            service.Coupling=Vector3.right;
+            Verify(!Accept(service.Write(),out _),"parked service cannot feed a suit hose");
+            service.Connected=false;
+            service.Docked=false;
+            Verify(!Accept(service.Write(),out _),"an undocked trike cannot draw from the hold");
+            service.Docked=true;
+            service.Position=new(1.45f,TrikeModel.Deck,-10.9f);
+            Verify(CargoTrike.InBay(service.Position,service.Rotation) && !Accept(service.Write(),out _),
+                "a parked receiver beyond the reel's reach cannot refuel");
+            service=pose;
+            service.Scope.Active=true;
+            Verify(!Accept(service.Write(),out _),"dismount clears the LIFE page");
+            pose.Position.x=.15f;
+            pose.Rotation=new(0,.70710678f,0,.70710678f);
+            Verify(Accept(pose.Write(),out stowed) && !pose.Changed(stowed),"free parking across the deck");
+            pose.Rotation=new(1,0,0,0);
+            Verify(!Accept(pose.Write(),out _),"upturned trike cannot be docked");
+            pose.Rotation=Quaternion.identity;
+            pose.Position=Vector3.zero;
+            Verify(!Accept(pose.Write(),out _),"cannot claim a deployed trike is docked");
+            pose.Docked=false;
+            pose.Loaded=true;
+            Verify(!Accept(pose.Write(),out _),"unattended trike cannot retain a carried case");
+            pose.Riding=true;
+            pose.Connected=true;
+            pose.Coupling=new(.1f,.26f,.075f);
+            pose.Steer=-36;
+            pose.Air=483.25f;
+            pose.Powered=pose.Headlamp=true;
+            pose.Speed=-2.8f;
+            pose.Throttle=-.7f;
+            pose.Slack=.85f;
+            pose.Fuel=CargoTrike.FuelCapacity+.01f;
+            Verify(!Accept(pose.Write(),out _),"reject excess trike fuel");
+            pose.Fuel=3.8f;
+            var packet=pose.Write();
+            Verify(Accept(packet,out var riding) && !pose.Changed(riding),"powered trike, lamp, fuel, rider, case and air line");
+            var route=pose;
+            route.NavTarget=new Vector3(0,-3,-21);
+            Verify(Accept(route.Write(),out var home) && home.Changed(riding) && !home.Changed(route),
+                "navigation follows the owner's moving ramp");
+            route.FreightSelected=true;
+            route.NavTarget=new Vector3(15000,-6000,14400);
+            var nav=route.Write();
+            Verify(Accept(nav,out var job) && !job.Changed(route) && job.Changed(home),
+                "navigation follows the owner's freight pin");
+            nav[^13]=2;
+            Verify(!Accept(nav,out _),"reject invalid navigation mode");
+            route.NavTarget.z=float.NaN;
+            Verify(!Accept(route.Write(),out _),"reject non-finite destination");
+            route.NavTarget.z=(float)(5*OceanWorld.Radius);
+            Verify(!Accept(route.Write(),out _),"reject remote star as a local marker");
+            for(int n=0;n<packet.Length;n++)
+                Verify(!Accept(packet[..n],out _),"reject partial trike packet");
+            Array.Resize(ref packet,packet.Length+1);
+            Verify(!Accept(packet,out _),"reject trike trailing data");
+            packet=pose.Write();
+            packet[0]|=128;
+            Verify(!Accept(packet,out _),"reject NAV data sent as a LIFE sweep");
+            var scanning=pose;
+            scanning.Scope=new TrikeDash.Scan { Active=true, Count=7, Kind=3, Sweep=359, Range=640, Bearing=66 };
+            Verify(scanning.Changed(riding) && Accept(scanning.Write(),out var echo) &&
+                !echo.Changed(scanning),"LIFE beam and nearest contact coexist with the rider hose");
+            scanning.Connected=false;
+            scanning.Slack=0;
+            scanning.Coupling=default;
+            scanning.Scope.Sweep=0;
+            Verify(Accept(scanning.Write(),out echo) && !echo.Changed(scanning),"untethered LIFE page");
+            scanning.Scope.Sweep=360;
+            Verify(!Accept(scanning.Write(),out _),"reject unwrapped beam angle");
+            scanning.Scope.Sweep=0;
+            scanning.Scope.Bearing=360;
+            Verify(!Accept(scanning.Write(),out _),"reject unwrapped bearing");
+            scanning.Scope.Bearing=0;
+            scanning.Scope.Range=641;
+            Verify(!Accept(scanning.Write(),out _),"reject impossible contact range");
+            scanning.Scope.Range=0;
+            scanning.Scope.Kind=4;
+            Verify(!Accept(scanning.Write(),out _),"reject unknown contact types");
+            scanning.Scope.Kind=0;
+            Verify(!Accept(scanning.Write(),out _),"no fix cannot have contacts");
+            scanning.Scope.Count=0;
+            Verify(Accept(scanning.Write(),out echo) && !echo.Changed(scanning),"empty sweep remains active");
+            pose.Coupling=Vector3.right*(TrikeTether.Reach+1);
+            Verify(!Accept(pose.Write(),out _),"line beyond physical reach");
+            pose.Coupling=Vector3.right*TrikeTether.Reach;
+            pose.Riding=pose.Loaded=false;
+            pose.Powered=false;
+            pose.Speed=pose.Throttle=0;
+            pose.Slack=float.NaN;
+            Verify(!Accept(pose.Write(),out _),"reject invalid slack");
+            pose.Slack=0;
+            Verify(Accept(pose.Write(),out var walking) && !pose.Changed(walking),"taut walking line");
+            pose.Air=0;
+            Verify(!Accept(pose.Write(),out _),"spent bottle disconnects");
+            pose.Air=float.NaN;
+            Verify(!Accept(pose.Write(),out _),"invalid oxygen level");
+            pose.Air=1;
+            pose.Position.x=float.PositiveInfinity;
+            Verify(!Accept(pose.Write(),out _),"invalid trike translation");
+            pose.Position=default;
+            pose.Rotation=default;
+            Verify(!Accept(pose.Write(),out _),"invalid trike attitude");
+            CheckHose();
+            CheckServiceRoute();
+        }
+
+        static void CheckHose()
+        {
+            var hose=new TrikeHose();
+            var up=Vector3.up;
+            var start=up;
+            var belt=start+Vector3.forward*8;
+            const float dt=1f/60;
+            static bool ClearDeck(Vector3[] points)
+            {
+                foreach(var p in points) if(p.y<.035f) return false;
+                return true;
+            }
+            Verify(!hose.Curve(start,up,start,up,false,1,dt),"zero-length line rejected");
+            Verify(hose.Curve(start,up,belt,up,false,1,dt) && !ClearDeck(hose.Path),
+                "long free span would sag through a deck");
+            float allowed=hose.Fit(1,0,ClearDeck);
+            int mid=hose.Path.Length/2;
+            Verify(allowed is >0 and <1 && ClearDeck(hose.Path) && hose.Path[mid].y<.1f,
+                "reel clears the deck while retaining slack");
+            Verify(hose.Path[0]==start && hose.Path[^1]==belt && hose.Path[1].y>1,
+                "couplings stay pinned and leave swivel vertically");
+            hose.Curve(start,up,belt,up,false,1,dt);
+            Verify(hose.Fit(1,allowed,ClearDeck)==allowed,"still line does not bounce against deck");
+            Verify(hose.Fit(1,0,_=>false)<0,"release when even the taut path is blocked");
+            static bool ClearRamp(Vector3[] points)
+            {
+                foreach(var p in points) if(p.y<.05f+.082f*p.z) return false;
+                return true;
+            }
+            hose.Curve(start,up,belt,up,false,1,dt);
+            float ramp=hose.Fit(1,0,ClearRamp);
+            Verify(ramp>0 && ramp<allowed && ClearRamp(hose.Path),"reel clears the sloping ramp");
+            hose.Curve(start,up,belt,up,false,ramp,dt);
+            Verify(ClearRamp(hose.Path),"replicated slack also clears the ramp");
+            float peak=0;
+            for(int i=0;i<60;i++)
+            {
+                hose.Curve(start,up,belt+Vector3.forward*(i*.02f),up,false,1,dt);
+                peak=Mathf.Max(peak,Mathf.Abs(hose.Path[mid].x));
+            }
+            Verify(peak>.005f && peak<.04f,"motion excites a bounded traveling wave");
+            for(int i=0;i<240;i++) hose.Curve(start,up,belt,up,false,1,dt);
+            Verify(Mathf.Abs(hose.Path[mid].x)<.0001f,"motion decays after stopping");
+        }
+
+        void VerifyGuestTrikeProxy()
+        {
+            int captain=crew.Me.Aboard;
+            var replica=crew.Get<CrewTrikes>();
+            var deck=GameObject.Find("Crew trike frame "+captain);
+            Verify(deck && !replica.Riding(captain) && !replica.Away(captain),
+                "visiting crew sees captain's parked trike");
+            var bike=deck.transform.Find("Cargo trike");
+            var berth=new Vector3(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth);
+            Verify(bike && (bike.position-berth).sqrMagnitude<.0001f &&
+                bike.GetComponent<BoxCollider>().enabled && !deck.transform.Find("Trike traverse") &&
+                !bike.Find("Steering head/Driving beam").GetComponent<Light>().enabled,
+                "crew trike rests on deck with physical contact and unpowered lights");
+        }
+
+        static bool RemoteService(int peer,bool active)
+        {
+            var deck=GameObject.Find("Crew trike frame "+peer);
+            if(!deck) return false;
+            var bike=deck.transform.Find("Cargo trike");
+            var plug=bike.Find("Trike inlet/Service plug");
+            var hose=deck.transform.Find("Service reel/Air hose");
+            var screen=bike.Find("Steering head/Trike instruments");
+            return plug && hose && screen && plug.gameObject.activeInHierarchy==active &&
+                hose.GetComponent<MeshRenderer>().enabled==active && screen.gameObject.activeInHierarchy==active;
+        }
+
+        IEnumerator ConnectTrikes()
+        {
+            if(game.Trike is CargoTrike bike)
+            {
+                bike.ToggleService();
+                Verify(bike.Servicing && !bike.Tether.Connected && !bike.Mount(),
+                    "docked trike uses the service reel and locks out riding");
+            }
+            if(!IsHost || Matched)
+                yield return Wait("remote service plug, hose and fuel gauges visible",()=>RemoteService(Other,true));
+            yield return Sync("trikes-connected");
+        }
+
+        IEnumerator DisconnectTrikes()
+        {
+            if(!IsHost) Verify(RemoteService(host,true),"captain's service stays live while a visitor boards");
+            yield return Sync("trikes-boarded");
+            if(IsHost)
+            {
+                if(Matched) yield return Wait("boarding releases the visitor's own hose",()=>RemoteService(guest,false));
+                game.Trike.ToggleService();
+                Verify(!game.Trike.Servicing,"captain releases the hose");
+            }
+            else yield return Wait("service plug, hose and gauges turn off together",()=>RemoteService(host,false));
+            yield return Sync("trikes-disconnected");
+        }
+    }
+}

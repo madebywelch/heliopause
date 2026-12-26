@@ -281,9 +281,41 @@ float WaterBarrel(float3 p)
     return max((length(delta)-1)*min(radius.x,radius.y),max(-6.32-p.z,p.z-3.947));
 }
 
+TEXTURE2D(_BowShell); SAMPLER(sampler_BowShell);
+float4 _BowScale;
+
 float WaterHullDistance(float3 ship)
 {
-    if (_KestrelWeather>.5) return KestrelDistance(ship);
+    if (_KestrelWeather>.5)
+    {
+        float shell=KestrelDistance(ship);
+        bool freighter=_KestrelWeather>1.5;
+        bool inBand=freighter ? (ship.y>-1.35 && ship.y<3.46) : (ship.y>.12 && ship.y<2.10);
+        if (_BowScale.x>0 && ship.z>1 && ship.z<16 && abs(ship.x)<5 && inBand)
+        {
+            float x=abs(ship.x);
+            float2 uv=float2(ship.z-x-_BowScale.z,ship.y-_BowScale.w)*_BowScale.xy+.5;
+            float2 reach=SAMPLE_TEXTURE2D_LOD(_BowShell,sampler_BowShell,uv,0).rg;
+            float along=(ship.z+x)*.70710678;
+            float clearance=along-reach.y;
+            if (freighter)
+            {
+                // The diagonal captures the steep stem even when a vertical
+                // ray misses the last few millimetres of its rolled edge.
+                // Keep the foredeck open as far up as the actual visor.
+                float2 deckUV=float2(ship.z*_PressureScale.x,x*_BowScale.y);
+                float2 gap=SAMPLE_TEXTURE2D_LOD(_BowShell,sampler_BowShell,deckUV,0).ba;
+                float openSpan=min(ship.y-gap.x,gap.y-ship.y);
+                float skin=min(shell,along-reach.x);
+                clearance=min(clearance,max(skin,openSpan));
+            }
+            // Only use the diagonal projection close to the laminated
+            // surface. Restore open-water clearance before the lookup ends,
+            // so its boundaries cannot become a stripe in contact shading.
+            shell=lerp(clearance,max(clearance,shell),smoothstep(.055,.62,clearance));
+        }
+        return shell;
+    }
     float3 p=float3(abs(ship.x),ship.yz);
     float bounds=max(max(p.x-3.78,abs(p.y-1.3)-1.95),abs(p.z+.57)-7.72);
     if(bounds>2.4) return bounds;

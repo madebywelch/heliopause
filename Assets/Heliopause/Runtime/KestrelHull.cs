@@ -8,6 +8,9 @@ namespace Heliopause
     static class KestrelHull
     {
         internal const float Keel=1.315f;
+        // The aft upper corner at (-2.65, 3.44, -17.60) sweeps a
+        // 18.13 m radius. Leave clearance for angular skin and trim.
+        internal const float FreightRadius=18.5f;
 
         static Bounds Box(float left,float right,float bottom,float top,float aft,float bow)
         {
@@ -101,14 +104,50 @@ namespace Heliopause
             return result;
         }
 
-        static readonly Bounds[] freighter=Append(vessel,Sounder.Cladding);
-        static readonly Bounds[] stems=Append(keel,
+        // Deck-frame loft in Tools/Blender/Sounder/stern.py. Sidewalls
+        // stop below the rolled shoulders and inside the engine bells.
+        static readonly (float z,float width,float floor,float roof)[] bay={
+            (-7.81f,2.515f,-.44f,3.43f),(-8.65f,2.555f,-.77f,3.89f),
+            (-9.30f,2.594f,-1.048f,4.07f),(-10.54f,2.594f,-1.033f,4.09f),
+            (-12.75f,2.575f,-.926f,3.97f),(-14.15f,2.575f,-.79f,3.84f),
+            (-16.97f,2.648f,-.479f,3.494f),(-17.60f,2.65f,-.47f,3.44f)
+        };
+
+        static Bounds[] Trunk(bool underside)
+        {
+            var sections=new List<Bounds>();
+            for(int i=1;i<bay.Length;i++)
+            {
+                var a=bay[i-1];
+                var b=bay[i];
+                float sole=Mathf.Min(a.floor,b.floor),w=Mathf.Max(a.width,b.width);
+                if(underside) sections.Add(Box(-w+.55f,w-.55f,sole,sole+.05f,b.z,a.z));
+                else
+                {
+                    sections.Add(Box(-w+.45f,w-.45f,sole,Mathf.Max(a.roof,b.roof),b.z,a.z));
+                    sections.Add(Box(-w,w,sole+.30f,2.89f,b.z,a.z));
+                }
+            }
+            // The stowed leaf and lift cylinders extend aft of the ring.
+            if(!underside)
+            {
+                sections.Add(Box(-1.93f,1.93f,.02f,1.78f,-17.944f,-17.6f));
+                sections.Add(Box(-1.93f,1.93f,1.78f,2.65f,-17.903f,-17.6f));
+            }
+            return sections.ToArray();
+        }
+
+        static readonly Bounds[] freighter=Append(Append(vessel,Sounder.Cladding),Trunk(false));
+        static readonly Bounds[] stems=Append(Append(keel,Trunk(true)),
+            Box(4.0f,6.24f,-.41f,-.36f,-10.86f,-7.10f),
+            Box(-6.24f,-4.0f,-.41f,-.36f,-10.86f,-7.10f),
             Box(-1.23f,1.23f,-1.18f,-1.11f,9.61f,12.89f),
             Box(-.71f,.71f,-1.11f,-1.02f,12.84f,14.29f),
             Box(-.37f,.37f,-1.02f,-.94f,14.22f,14.78f),
             Box(.686f,.898f,-1.405f,-1.19f,11.59f,11.78f),
             Box(-.898f,-.686f,-1.405f,-1.19f,11.59f,11.78f));
-        internal static Bounds[] Hull => Sounder.Active ? freighter : vessel;
+        internal static Bounds[] ForShip(bool sounder) => sounder ? freighter : vessel;
+        internal static Bounds[] Hull => ForShip(Sounder.Active);
         internal static Bounds[] Underside => Sounder.Active ? stems : keel;
 
         // Lower and upper vertices of each pane strip follow both the rake
@@ -184,9 +223,15 @@ namespace Heliopause
             }
             foreach(var strip in sounder ? stems : keel)
             {
-                var z=strip.center.z;
-                pts.Add(new(strip.min.x,strip.min.y,z));
-                pts.Add(new(strip.max.x,strip.min.y,z));
+                // The box sweep returns only its highest corner. Include the
+                // other possible bearings in every trial roll and pitch, or
+                // a hull missing both aft legs rocks between alternate toes.
+                var a=strip.min;
+                var b=strip.max;
+                pts.Add(a);
+                pts.Add(new(b.x,a.y,a.z));
+                pts.Add(new(a.x,a.y,b.z));
+                pts.Add(new(b.x,a.y,b.z));
             }
             Pair(.31f,.13f,13.56f);
             Pair(.87f,-.29f,12.4f);
@@ -253,6 +298,32 @@ namespace Heliopause
                 Pair(5.17f,-.13f,-7.69f);
                 Pair(5.17f,-.07f,-10.46f);
                 Pair(5.46f,2.02f,-12.44f);
+                foreach(var (z,w,floor,roof) in bay)
+                {
+                    Pair(w*.68f,floor,z);
+                    Pair(w,floor+.46f,z);
+                    Pair(w,2.74f,z);
+                    Pair(w-.91f,roof,z);
+                }
+                Pair(1.545f,.45f,-17.944f);
+                Pair(1.545f,1.29f,-17.944f);
+                Pair(1.88f,2.60f,-17.903f);
+                Pair(7.20f,.91f,-7.65f);
+                Pair(7.20f,.91f,-11.47f);
+                Pair(7.20f,1.98f,-7.65f);
+                Pair(7.20f,1.98f,-11.47f);
+                Pair(7.03f,2.72f,-8.25f);
+                Pair(7.03f,2.48f,-11.45f);
+                Pair(5.77f,3.96f,-8.16f);
+                Pair(5.77f,3.88f,-10.66f);
+                Pair(1.22f,4.25f,-9.82f);
+                Pair(1.36f,4.79f,-6.49f);
+                Pair(1.48f,4.845f,-.43f);
+                Pair(1.50f,4.81f,3.60f);
+                Pair(1.38f,4.61f,7.45f);
+                Pair(2.36f,4.22f,7.31f);
+                Pair(2.03f,3.93f,10.60f);
+                Pair(1.64f,3.59f,12.24f);
             }
             return pts.ToArray();
         }

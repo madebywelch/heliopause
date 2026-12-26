@@ -6,16 +6,18 @@ namespace Heliopause
     // still ship-relative, so sweep the same walking capsule along gravity.
     internal sealed class GravityMotor
     {
-        const float Skin=.007f, Walkable=.70f;
+        const float Skin=.007f, Walkable=.70f, StairLimit=.45f;
+        readonly Expedition game;
         readonly CharacterController capsule;
         readonly Transform body;
         Vector3 Up => body.up;
         float Radius => capsule.radius;
         float Height => capsule.height;
 
-        public GravityMotor(CharacterController capsule)
+        public GravityMotor(CharacterController capsule,Expedition game)
         {
             this.capsule=capsule;
+            this.game=game;
             body=capsule.transform;
         }
 
@@ -52,17 +54,58 @@ namespace Heliopause
             Physics.CapsuleCast(feet+Up*Radius,feet+Up*(Height-Radius),Radius,direction,out hit,
                 length+Skin,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
 
+        // The boarding flight has physical treads but a smooth contact plane.
+        // A failed leg can bank it past the normal slope limit. Only count
+        // the top faces of the deployed steps, never a rail or an uphill wall.
+        internal bool WalkableFace(in RaycastHit hit)
+        {
+            float slope=Vector3.Dot(hit.normal,Up);
+            return slope>=Walkable || slope>=StairLimit &&
+                (game.steps.IsTread(hit) || game.ObservedRamp?.IsTread(hit)==true);
+        }
+
+        // Turning the standing capsule from deck-up to gravity-up at the
+        // hatch can bury its lower sphere in the sill. Sweeps starting
+        // inside a collider miss it, so seat the sphere from above once.
+        public void Settle(float height)
+        {
+            var start=body.position+Up*height;
+            if(Sweep(start,-Up,height,out var hit) && WalkableFace(hit))
+                body.position=start-Up*Mathf.Max(0,hit.distance-Skin);
+        }
+
         // Ascend no farther than the normal step height. Both the head arc and
         // the descent have to be clear. This covers the 23 cm hatch lintel.
         bool Step(ref Vector3 feet,Vector3 delta,float height)
         {
-            if(height<=0 || Sweep(feet,Up,height,out _)) return false;
+            if(height<=0) return false;
+            // A low overhead limits the lift, not the entire stride. Sweep
+            // the full capsule at that clearance before accepting the step.
+            if(Sweep(feet,Up,height,out var ceiling))
+            {
+                height=ceiling.distance-Skin;
+                if(height<=Skin) return false;
+            }
             var high=feet+Up*height;
             if(Sweep(high,delta.normalized,delta.magnitude,out _)) return false;
             high+=delta;
             if(!Sweep(high,-Up,height+.025f,out var support)) return false;
             feet=high-Up*Mathf.Max(0,support.distance-Skin);
             return true;
+        }
+
+        bool Supported(Vector3 feet,in RaycastHit hit,float stepHeight)
+        {
+            if(WalkableFace(hit)) return true;
+            // Across the convex sill the capsule still touches the upper edge
+            // while its centre is over the next tread. A sphere tangent to a
+            // slope stands radius / cos(angle) above the centreline contact.
+            float clearance=Radius*(1/StairLimit-1)+Skin;
+            if(stepHeight<=0 || Vector3.Dot(hit.normal,Up)<=0 || !Physics.Raycast(feet+Up*Skin,-Up,out var tread,
+                Mathf.Max(stepHeight,clearance)+Skin,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                !WalkableFace(tread)) return false;
+            float gap=Radius*(1/Vector3.Dot(tread.normal,Up)-1)+Skin;
+            return tread.distance<=Mathf.Max(stepHeight,gap)+Skin;
         }
 
         public CollisionFlags Move(Vector3 step,float rise,float stepHeight)
@@ -78,20 +121,34 @@ namespace Heliopause
                     feet+=step;
                     break;
                 }
-                if(Vector3.Dot(wall.normal,Up)<Walkable && Step(ref feet,step,stepHeight)) break;
-                flags|=CollisionFlags.Sides;
+                bool slope=stepHeight>0 && WalkableFace(wall);
+                if(!slope && Step(ref feet,step,stepHeight)) break;
                 float free=Mathf.Max(0,wall.distance-Skin);
                 feet+=direction*free;
-                step=Vector3.ProjectOnPlane(direction*(length-free),wall.normal);
+                if(slope)
+                {
+                    // Lift along gravity without deflecting the walker sideways
+                    // across a banked ramp. Keep speed along the walking surface.
+                    var tangent=direction-Up*(Vector3.Dot(direction,wall.normal)/Vector3.Dot(Up,wall.normal));
+                    step=tangent.normalized*(length-free);
+                }
+                else
+                {
+                    flags|=CollisionFlags.Sides;
+                    step=Vector3.ProjectOnPlane(direction*(length-free),wall.normal);
+                }
             }
             bool falling=rise<=0;
             var vertical=falling ? -Up : Up;
             float dy=Mathf.Abs(rise);
-            if(Sweep(feet,vertical,dy,out var hit))
+            // A centre ray can miss the tread beneath the rounded capsule on
+            // a steep descent. Snap only grounded steps to reachable support.
+            if(Sweep(feet,vertical,falling ? Mathf.Max(stepHeight,dy) : dy,out var hit))
             {
-                dy=Mathf.Max(0,hit.distance-Skin);
+                float contact=Mathf.Max(0,hit.distance-Skin);
                 if(!falling) flags|=CollisionFlags.Above;
-                else if(Vector3.Dot(hit.normal,Up)>=Walkable) flags|=CollisionFlags.Below;
+                else if(Supported(feet+vertical*contact,hit,stepHeight)) flags|=CollisionFlags.Below;
+                dy=(flags&CollisionFlags.Below)!=0 ? contact : Mathf.Min(contact,dy);
             }
             body.position=feet+vertical*dy;
             return flags;

@@ -28,9 +28,13 @@ namespace Heliopause
             (13.36f,.696f,.005f,2.289f),(13.50f,.004f,.135f,2.251f)
         };
 
-        public static bool Outside(Vector3 feet)
+        public static bool Outside(Vector3 feet) => Outside(feet,Sounder.Active);
+
+        public static bool Outside(Vector3 feet,bool sounder)
         {
             float x=feet.x,z=feet.z;
+            if(sounder && z < -9.35f)
+                return z < -17.6f || feet.y < -.22f || feet.y>2.65f || Mathf.Abs(x)>2.18f;
             if(feet.y<-.3f || z < -9.68f || z>13.08f) return true;
             if(z < -5.424f) return Mathf.Abs(x)>2.06f || feet.y>2.13f;
             if(z < -1.36f)
@@ -54,11 +58,14 @@ namespace Heliopause
             var root=new GameObject(StructureName).transform;
             root.SetParent(ship,false);
             var structure=new Structure(root);
-            structure.Shell();
+            structure.Shell(sounder);
             structure.Bridge();
             structure.Saloon();
-            structure.Aft();
-            if(sounder) Sounder.BuildWalk(root);
+            structure.Aft(sounder);
+            if(!sounder) return;
+            Sounder.BuildWalk(root);
+            Engineering.BuildBulkhead(root);
+            CargoInterior.BuildWalk(root);
         }
 
         sealed class Structure
@@ -97,7 +104,7 @@ namespace Heliopause
                     new(halfWidth*2,.30f,(z1-z0)/normal.y+.016f),pitch:grade*Mathf.Rad2Deg);
             }
 
-            public void Shell()
+            public void Shell(bool sounder)
             {
                 Headliner(-1.203f,2.05f,-.68f,2.33f,3.55f);
                 Headliner(-.68f,2.33f,.72f,2.46f,3.55f);
@@ -127,6 +134,15 @@ namespace Heliopause
                     bool hatch=a.z>=-5.3f && b.z<=-2.9f;
                     float right=hatch?2.59f:beam;
                     float crown=(a.crown+b.crown)*.5f;
+                    // The freighter's pressure deck continues between the drive banks.
+                    if(sounder && a.z < -9.35f)
+                    {
+                        float end=Mathf.Min(-9.35f,b.z);
+                        Box("Port drive",-beam,-2.47f,keel,crown,a.z,end);
+                        Box("Starboard drive",2.47f,beam,keel,crown,a.z,end);
+                        if(end==b.z) continue;
+                        a.z=end;
+                    }
                     if(b.z<=-9.68f || a.z>=13.08f)
                     {
                         Box("End shell",-beam,beam,keel,crown,a.z,b.z);
@@ -210,7 +226,7 @@ namespace Heliopause
                 Box("Lounge lintel",-.70f,.70f,2.049f,2.43f,-1.44f,-1.19f);
             }
 
-            public void Aft()
+            public void Aft(bool sounder)
             {
                 Box("Entry mat",1.019f,2.424f,.018f,.034f,-4.92f,-3.263f);
                 Box("Stowage return",2.579f,3.62f,0,2.1f,-2.947f,-2.89f);
@@ -228,8 +244,8 @@ namespace Heliopause
                 Box("Vanity",-3.504f,-2.978f,.24f,.89f,-4.04f,-3.045f);
                 Box("Toilet",-3.52f,-2.528f,.079f,.422f,-5.153f,-4.427f);
                 Box("Towel rail",-2.295f,-1.424f,.795f,1.354f,-5.312f,-5.123f);
-                Box("Engineering deck",-.80f,.80f,.015f,.048f,-9.618f,-5.374f);
-                Box("Engine room liner",-2.13f,2.13f,0,2.102f,-9.77f,-9.306f);
+                Box("Engineering deck",-.80f,.80f,.015f,.048f,sounder?-9.30f:-9.618f,-5.374f);
+                if(!sounder) Box("Engine room liner",-2.13f,2.13f,0,2.102f,-9.77f,-9.306f);
                 Box("Engineering lintel",-.823f,.823f,2.024f,2.13f,-5.50f,-5.345f);
                 for(int side=-1;side<=1;side+=2)
                 {
@@ -238,8 +254,9 @@ namespace Heliopause
                         new(end-.814f,2.15f,.132f));
                     Block("Induction compressor",new(side*1.43f,.981f,-7.66f),
                         new(1.217f,1.91f,3.27f));
-                    Block("Service lining",new(side*2.04f,1.031f,-7.637f),
-                        new(.078f,2.062f,4.315f));
+                    float aft=sounder?-9.30f:-9.7945f;
+                    Block("Service lining",new(side*2.04f,1.031f,(aft-5.4795f)*.5f),
+                        new(.078f,2.062f,-5.4795f-aft));
                 }
             }
         }

@@ -1,5 +1,6 @@
 using UnityEngine;
 using static UnityEngine.Mathf;
+using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
@@ -22,9 +23,16 @@ namespace Heliopause
         Transform parcel;
         Mesh glove;
         MeshRenderer palm;
+        readonly Expedition game;
+        readonly int peer;
+        Transform instruments;
+        readonly Transform[] tools=new Transform[4];
+        Tool held;
 
         public CrewSuit(Expedition game, int peer)
         {
+            this.game=game;
+            this.peer=peer;
             eye=game.eyes.transform;
             body=new GameObject("Crew "+peer).transform;
             body.gameObject.SetActive(false);
@@ -41,8 +49,8 @@ namespace Heliopause
                 if(sleeve) sleeve.localScale=Vector3.one;
                 palm=rig.Right.Wrist.GetComponentInChildren<MeshRenderer>(true);
                 if(palm) palm.enabled=true;
-                var helmet=walking.Find("SuitHelmet");
-                if(helmet) helmet.gameObject.SetActive(true);
+                // Cloning from first person also copies its shadow-only visor.
+                rig.ShowHelmet(true);
             }
             if(game.pilot)
             {
@@ -58,11 +66,16 @@ namespace Heliopause
                 visor=seatedPilot.Find("PilotHelmet");
                 if(visor)
                 {
-                    visor.gameObject.SetActive(true);
+                    SuitRig.SetHelmetView(visor.GetComponent<MeshRenderer>(),true);
                     visorOrigin=visor.localPosition;
                     visorBind=visor.localRotation;
                 }
             }
+            Mark(body,peer);
+        }
+
+        internal static void Mark(Transform body,int peer)
+        {
             var trim=new MaterialPropertyBlock();
             trim.SetColor("_BaseColor",Tabs[(uint)peer%Tabs.Length]);
             foreach(var mesh in body.GetComponentsInChildren<MeshRenderer>(true))
@@ -144,19 +157,35 @@ namespace Heliopause
             rig.Pose(phase,direction,stride,weight,SuitRig.Sway(phase,direction,weight),stance,airborne,grounded,0,look);
         }
 
+        internal bool Legs(out Vector3 feet,out Vector3 left,out Vector3 leftKnee,out Vector3 right,
+            out Vector3 rightKnee,out Vector3 forward)
+        {
+            feet=left=leftKnee=right=rightKnee=forward=default;
+            if(!body || !walking || !walking.gameObject.activeInHierarchy || rig==null) return false;
+            feet=body.position;
+            left=rig.Left.Sole;
+            leftKnee=rig.Left.Knee;
+            right=rig.Right.Sole;
+            rightKnee=rig.Right.Knee;
+            forward=body.forward;
+            return true;
+        }
+
         internal void Carry(Shipment job)
         {
             if(!palm) return;
+            var state=game.Crew?.Get<CrewGear>()?.For(peer)??default;
+            Hold(job==null && walking.gameObject.activeInHierarchy?state.Held:Tool.None,state.Scoped);
             if(job==null)
             {
                 if(parcel && parcel.gameObject.activeSelf) parcel.gameObject.SetActive(false);
-                palm.enabled=true;
+                palm.enabled=held==Tool.None;
                 return;
             }
             if(!parcel)
             {
                 parcel=FreightCase.Build(body);
-                glove=ToolGrip.MakeGlove();
+                if(!glove) glove=ToolGrip.MakeGlove();
                 var grip=ToolGrip.Attach("Cargo grip",parcel,glove,palm.sharedMaterials);
                 grip.transform.SetLocalPositionAndRotation(FreightCase.Handle,FreightCase.Glove);
             }
@@ -171,6 +200,48 @@ namespace Heliopause
             var rotation=body.rotation*Quaternion.Euler(0,90,0);
             var offset=FreightCase.Handle+FreightCase.Glove*ToolGrip.Cuff;
             parcel.SetPositionAndRotation(wrist.position-rotation*offset,rotation);
+        }
+
+        void Hold(Tool item,bool scoped)
+        {
+            if(item!=held)
+            {
+                if(held!=Tool.None) tools[(int)held].gameObject.SetActive(false);
+                held=item;
+                if(!instruments)
+                {
+                    if(!glove) glove=ToolGrip.MakeGlove();
+                    instruments=ToolGrip.Attach("Tool grip",body,glove,palm.sharedMaterials).transform;
+                }
+                instruments.gameObject.SetActive(item!=Tool.None);
+                if(item!=Tool.None)
+                {
+                    ref var model=ref tools[(int)item];
+                    if(!model) model=game.Tools.Remote(item,instruments);
+                    model.gameObject.SetActive(true);
+                }
+            }
+            if(item==Tool.None) return;
+            // Align the optic to the visor or the reader below the sightline.
+            // Preserve both arm lengths without first-person FOV scaling.
+            var wrist=rig.Right.Wrist;
+            var elbow=wrist.parent;
+            var shoulder=elbow.parent;
+            var rotation=body.rotation*Quaternion.Euler(look,0,0);
+            var eyePosition=body.TransformPoint(new Vector3(.042f,1.59f-stance*.47f,.095f));
+            var grip=eyePosition+rotation*(scoped?new Vector3(0,-.115f,.19f):new Vector3(.16f,-.32f,.38f));
+            var upper=elbow.localPosition;
+            var lower=wrist.localPosition;
+            var target=grip+rotation*ToolGrip.Cuff-shoulder.position;
+            var axis=target.normalized;
+            float reach=Clamp(target.magnitude,Abs(upper.magnitude-lower.magnitude)+.001f,
+                upper.magnitude+lower.magnitude-.001f);
+            var bend=Vector3.ProjectOnPlane(body.right*.7f-body.up-body.forward*.2f,axis).normalized;
+            float along=(upper.sqrMagnitude-lower.sqrMagnitude+reach*reach)/(2*reach);
+            var joint=axis*along+bend*Sqrt(Max(0,upper.sqrMagnitude-along*along));
+            shoulder.rotation=Quaternion.FromToRotation(body.rotation*upper,joint)*body.rotation;
+            elbow.rotation=Quaternion.FromToRotation(body.rotation*lower,axis*reach-joint)*body.rotation;
+            instruments.SetPositionAndRotation(wrist.position-rotation*ToolGrip.Cuff,rotation);
         }
 
         public void Hide()

@@ -11,18 +11,19 @@ namespace Heliopause
         readonly ParticleSystem[] plumes;
         bool emitting;
 
-        public EngineSmoke(Transform parent)
+        public EngineSmoke(Transform parent,Transform stations)
         {
             var shader=Resources.Load<Shader>("JetDust");
             if(!shader || !shader.isSupported)
             {
-                Debug.LogError("JetDust shader unavailable for reactor smoke.",parent);
+                if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null)
+                    Debug.LogError("JetDust shader unavailable for reactor smoke.",parent);
                 return;
             }
             material=new Material(shader);
             material.SetFloat("_ThermalSmoke",1);
             plumes=new[]{
-                Plume(parent,Bay,new Vector3(.17f,1,.55f),true),
+                Plume(stations,Bay,new Vector3(.17f,1,.55f),true),
                 Plume(parent,KestrelDrives.Outlet(0),new Vector3(-.13f,.4f,-1),false),
                 Plume(parent,KestrelDrives.Outlet(3),new Vector3(.13f,.4f,-1),false)
             };
@@ -33,8 +34,7 @@ namespace Heliopause
             var child=new GameObject("Reactor smoke");
             child.layer=LayerMask.NameToLayer("TransparentFX");
             child.transform.SetParent(parent,false);
-            child.transform.position=origin;
-            child.transform.rotation=Quaternion.LookRotation(direction);
+            child.transform.SetLocalPositionAndRotation(origin,Quaternion.LookRotation(direction));
             var system=child.AddComponent<ParticleSystem>();
             system.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             var main=system.main;

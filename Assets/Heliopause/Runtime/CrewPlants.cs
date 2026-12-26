@@ -1,0 +1,314 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using static Heliopause.OceanWorld;
+using static Heliopause.FloraField;
+
+namespace Heliopause
+{
+    // A root's lattice address survives compaction, origin shifts and cell
+    // reloads. The host orders impacts so two strikes produce only one log.
+    internal sealed class CrewPlants : CrewReplica
+    {
+        internal struct Change
+        {
+            internal int planet,x,z,kind,site;
+            internal uint seed;
+            internal double time;
+            internal TreeFall log;
+            internal float clipped,renewal;
+
+            internal (int,uint,int,int) Key => (planet,seed,x,z);
+
+            static double SpacingFor(int kind) =>
+                kind==0?TreeSide/(double)TreeRows:kind==2?BedSide:GrassSide;
+
+            internal bool Valid()
+            {
+                if((uint)planet>=WorldCount || !(time is >=0 and <=1e10) || kind is not (0 or 2 or 3))
+                    return false;
+                double spacing=SpacingFor(kind);
+                if(Math.Abs(x*(double)spacing)>Radius*Math.PI*.5+12000 ||
+                    Math.Abs(z*(double)spacing)>Radius*Math.PI+12000) return false;
+                if(kind!=0) return (uint)site<(kind==2?BedRows*BedRows:GrassRows*GrassRows) &&
+                    clipped is >=Stubble and <=1 && renewal is >=0 and <=1.5f;
+                return log!=null && log.axis.sqrMagnitude is >.99f and <1.01f &&
+                    Math.Abs(log.axis.y)<.001f && Quaternion.Dot(log.initial,log.initial) is >.99f and <1.01f &&
+                    log.limit is >=.32f and <=2.38f && log.displacement.sqrMagnitude<128*128 &&
+                    log.slideTime is >0 and <=60 && log.spin is >=.54f and <=3.4f &&
+                    log.gravity is >0 and <=200 && log.Scale is >0 and <=6;
+            }
+
+            internal bool Near(in CrewFrame vessel,in CrewFrame pilot)
+            {
+                if(vessel.World!=planet || vessel.Orbit || vessel.InTransfer || pilot.Lost) return false;
+                var feet=pilot.Outside ? vessel.Rotation*pilot.Feet : Vector3.zero;
+                double spacing=SpacingFor(kind);
+                double de=(x+.5)*spacing-vessel.Latitude*Radius-feet.x;
+                double dn=Math.IEEERemainder((z+.5)*spacing-vessel.Longitude*Radius-feet.z,2*Math.PI*Radius);
+                // Includes the 52 m contact ring, one pose interval and a
+                // high speed sweep just before the ship was last sampled.
+                return de*de+dn*dn<320*320;
+            }
+
+            internal void Write(BinaryWriter writer)
+            {
+                writer.Write((byte)kind);
+                writer.Write((byte)planet);
+                writer.Write(seed);
+                writer.Write(x);
+                writer.Write(z);
+                writer.Write(time);
+                if(kind!=0)
+                {
+                    writer.Write((ushort)site);
+                    writer.Write(clipped);
+                    writer.Write(renewal);
+                    return;
+                }
+                writer.Write(log.axis.x); writer.Write(log.axis.y); writer.Write(log.axis.z);
+                writer.Write(log.initial.x); writer.Write(log.initial.y);
+                writer.Write(log.initial.z); writer.Write(log.initial.w);
+                writer.Write(log.limit);
+                writer.Write(log.displacement.x); writer.Write(log.displacement.y); writer.Write(log.displacement.z);
+                writer.Write(log.slideTime); writer.Write(log.spin); writer.Write(log.gravity); writer.Write(log.Scale);
+            }
+
+            internal static Change Read(BinaryReader r)
+            {
+                var c=new Change {kind=r.ReadByte(),planet=r.ReadByte(),seed=r.ReadUInt32(),
+                    x=r.ReadInt32(),z=r.ReadInt32(),time=r.ReadDouble()};
+                if(c.kind==0)
+                    c.log=new TreeFall(new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()),
+                        new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle()),r.ReadSingle(),
+                        new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()),
+                        r.ReadSingle(),r.ReadSingle(),r.ReadSingle()){Scale=r.ReadSingle()};
+                else
+                {
+                    c.site=r.ReadUInt16();
+                    c.clipped=r.ReadSingle();
+                    c.renewal=r.ReadSingle();
+                }
+                return c;
+            }
+        }
+
+        const int Batch=48, MaxLogs=1024;
+        readonly Queue<Change> logs=new();
+        readonly Queue<Change> predicted=new();
+        readonly Dictionary<(int,uint,int,int),Change> confirmed=new();
+        readonly List<Change> outgoing=new();
+        readonly Change[] incoming=new Change[Batch];
+        readonly FloraField field;
+        int sample;
+
+        internal CrewPlants(CrewSession crew,Expedition game):base(crew,game)
+        {
+            field=game.weather.GetComponent<FloraField>();
+        }
+
+        internal void Fell(int planet,uint seed,int x,int z,TreeFall log)
+        {
+            var cut=new Change {planet=planet,seed=seed,x=x,z=z,log=log,time=game.EcologyTime};
+            if(!cut.Valid()) return;
+            if(crew.IsHost) Remember(cut);
+            else predicted.Enqueue(cut);
+            outgoing.Add(cut);
+        }
+
+        void Remember(in Change cut)
+        {
+            if(logs.Count>=MaxLogs)
+            {
+                var first=logs.Dequeue();
+                confirmed.Remove(first.Key);
+                field.Forget(first);
+            }
+            logs.Enqueue(cut);
+            confirmed.Add(cut.Key,cut);
+        }
+
+        void SendChanges(List<Change> entries,int target)
+        {
+            for(int start=0;start<entries.Count;start+=Batch)
+            {
+                using var stream=new MemoryStream();
+                using var writer=new BinaryWriter(stream);
+                int count=Math.Min(Batch,entries.Count-start);
+                writer.Write((byte)count);
+                for(int i=0;i<count;i++) entries[start+i].Write(writer);
+                Send(stream.ToArray(),target);
+            }
+        }
+
+        internal override void Joined(int peer)
+        {
+            var snapshot=new List<Change>(logs);
+            field.CollectBrowse(snapshot,true);
+            SendChanges(snapshot,peer);
+        }
+
+        internal override void Tick(float dt,bool publish)
+        {
+            if(!publish) return;
+            // Guest collisions release their collider immediately. Retire a
+            // prediction if a transfer made its request stale at the host.
+            while(predicted.TryPeek(out var cut) &&
+                (confirmed.ContainsKey(cut.Key) || game.EcologyTime-cut.time>3 || predicted.Count>MaxLogs))
+            {
+                predicted.Dequeue();
+                if(!confirmed.ContainsKey(cut.Key)) field.Forget(cut);
+            }
+            if(++sample>=3)
+            {
+                sample=0;
+                field.CollectBrowse(outgoing,false);
+            }
+            if(outgoing.Count==0) return;
+            SendChanges(outgoing,crew.IsHost?-1:0);
+            outgoing.Clear();
+        }
+
+        internal static int Decode(BinaryReader reader,Change[] buffer)
+        {
+            int count=reader.ReadByte();
+            if(count<1 || count>Batch || count>buffer.Length) return 0;
+            for(int i=0;i<count;i++)
+            {
+                buffer[i]=Change.Read(reader);
+                if(!buffer[i].Valid()) return 0;
+            }
+            return reader.BaseStream.Position==reader.BaseStream.Length ? count : 0;
+        }
+
+        internal override bool Receive(int source,BinaryReader reader)
+        {
+            if(crew.IsHost!=(source!=0)) return false;
+            int count=Decode(reader,incoming);
+            if(count==0) return false;
+            var pilot=Pilot(source);
+            var vessel=Vessel(source);
+            if(crew.IsHost && (pilot==null || vessel==null)) return true;
+            double now=game.EcologyTime;
+            for(int i=0;i<count;i++)
+            {
+                var change=incoming[i];
+                if(change.seed!=Seed(change.planet)) continue;
+                if(crew.IsHost)
+                {
+                    if(!change.Near(vessel.Frame,pilot.Frame) || change.time>now+3 || change.time<now-15) continue;
+                    if(change.kind!=0 && Authority(source,CrewWildlife.AuthorityRadius)!=source) continue;
+                }
+                if(change.kind==0)
+                {
+                    if(confirmed.TryGetValue(change.Key,out var previous))
+                    {
+                        if(crew.IsHost) outgoing.Add(previous);
+                        continue;
+                    }
+                    Remember(change);
+                    field.ApplyFall(change,now);
+                }
+                else if(!field.ApplyBrowse(change,now)) continue;
+                if(crew.IsHost) outgoing.Add(change);
+            }
+            return true;
+        }
+    }
+
+    public sealed partial class FloraField
+    {
+        internal void ApplyFall(in CrewPlants.Change c,double now)
+        {
+            c.log.Start(now-c.time);
+            fallen[c.Key]=c.log;
+            RefreshTree(c);
+        }
+
+        internal void Forget(in CrewPlants.Change c)
+        {
+            if(fallen.Remove(c.Key)) RefreshTree(c);
+        }
+
+        void RefreshTree(in CrewPlants.Change c)
+        {
+            if(c.planet!=world || c.seed!=seed || !forest) return;
+            int i=(int)Math.Floor(c.x/(double)TreeRows),j=(int)Math.Floor(c.z/(double)TreeRows);
+            var patch=layers[0].At(i,j);
+            if(patch.x!=i || patch.z!=j) return;
+            int site=c.x-i*TreeRows+(c.z-j*TreeRows)*TreeRows;
+            for(int n=0;n<patch.count;n++)
+            {
+                ref var tree=ref patch.plants[n];
+                if(tree.site!=site) continue;
+                if(fallen.TryGetValue(c.Key,out var log))
+                {
+                    tree.scale=log.Scale;
+                    tree.root.y=tree.ground-Burial(0)*tree.scale;
+                    if(tree.solid)
+                    {
+                        tree.solid.shape.enabled=false;
+                        tree.solid.transform.localScale=Vector3.one*tree.scale;
+                    }
+                }
+                else Resize(ref tree,0);
+                Record(patch,true);
+                break;
+            }
+        }
+
+        internal void CollectBrowse(List<CrewPlants.Change> entries,bool replay)
+        {
+            for(int i=0;i<occupied;i++)
+            {
+                ref var p=ref plots[i];
+                if(p.clipped<=0 || (!replay && !p.changed)) continue;
+                if(!replay) p.changed=false;
+                if(Regrow(p.root.kind,p.clipped,p.renewal,game.EcologyTime-p.clippedAt)>=1) continue;
+                entries.Add(new CrewPlants.Change {planet=p.planet,seed=p.terrain,
+                    x=p.root.x,z=p.root.z,kind=p.root.kind,site=p.root.site,time=p.clippedAt,
+                    clipped=p.clipped,renewal=p.renewal});
+            }
+        }
+
+        internal bool ApplyBrowse(in CrewPlants.Change c,double now)
+        {
+            float remaining=Regrow(c.kind,c.clipped,c.renewal,now-c.time);
+            if(remaining>=1) return false;
+            int slot=0;
+            for(;slot<occupied;slot++)
+            {
+                ref var p=ref plots[slot];
+                if(!p.Here(c.planet,c.seed) || p.root.kind!=c.kind || p.root.site!=c.site ||
+                    p.root.x!=c.x || p.root.z!=c.z) continue;
+                if(p.clipped>0 && (c.time<p.clippedAt || c.time==p.clippedAt && c.clipped>=p.clipped))
+                    return false;
+                break;
+            }
+            if(slot==plots.Length) return false;
+            if(slot==occupied) occupied++;
+            var layer=layers[c.kind];
+            RootOffset(c.planet,c.kind,c.x,c.z,c.site,layer.rows,layer.side/(float)layer.rows,
+                out _,out float u,out float v);
+            ref var plot=ref plots[slot];
+            plot=new Browse {planet=c.planet,terrain=c.seed,remaining=remaining,clipped=c.clipped,
+                clippedAt=c.time,renewal=c.renewal,radius=1.05f,
+                root=new Forage.Root {kind=c.kind,x=c.x,z=c.z,site=c.site,index=-1,
+                    east=c.x*(double)layer.side+u,north=c.z*(double)layer.side+v}};
+            if(!plot.Here(world,seed)) return true;
+            var patch=layer.At(c.x,c.z);
+            if(patch.x!=c.x || patch.z!=c.z) return true;
+            for(int i=0;i<patch.count;i++)
+            {
+                ref var plant=ref patch.plants[i];
+                if(plant.site!=c.site) continue;
+                plot.root.index=i;
+                plant.remaining=remaining;
+                Resize(ref plant,c.kind);
+                break;
+            }
+            return true;
+        }
+    }
+}

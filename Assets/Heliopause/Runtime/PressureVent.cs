@@ -30,12 +30,12 @@ namespace Heliopause
 
         public void Draw()
         {
-            if (!mist || !damage || damage.Debris || damage.LeakCount == 0) return;
-            float flow = Mathf.Sign(damage.PressureDelta);
-            float gain = Mathf.Sqrt(damage.LeakGain);
+            if (!mist || !damage || damage.Debris || damage.LeakCount == 0 || !damage.LocalHull) return;
             for (int i=0; i<damage.LeakCount; i++)
             {
                 var leak = damage.Leaks[i];
+                float gain = Mathf.Sqrt(damage.VentFlow(leak,out float delta));
+                float flow = Mathf.Sign(delta);
                 bool glass = leak.Pane != HullDamage.Pane.None;
                 if (glass && gain < .001f) continue;
                 float strength = gain * Mathf.Clamp01(leak.Rate/18);
@@ -47,11 +47,20 @@ namespace Heliopause
             }
         }
 
+        internal void DrawOutside(Transform deck,HullDamage.Opening hole,float delta)
+        {
+            if(!mist) return;
+            float gain=Mathf.Sqrt(HullDamage.Gain(hole,delta));
+            if(gain<.001f) return;
+            Mouth(deck.TransformPoint(hole.Point),-deck.TransformDirection(hole.Normal),1.17f,
+                gain*Mathf.Clamp01(hole.Rate/18),Mathf.Sign(delta),hole.Hatch);
+        }
+
         // Dimensions match the pressure deck, engineering bay and console
         // surfaces in Shipyard.Collision. Never project onto the windscreen.
-        static Vector3 Liner(Vector3 point,bool hatch)
+        Vector3 Liner(Vector3 point,bool hatch)
         {
-            if(Kestrel.Active) return KestrelLiner.Inside(point,hatch);
+            if(Kestrel.Active) return KestrelLiner.Inside(point,hatch,damage.ObservedSounder);
             if (hatch) return new Vector3(1.76f,point.y,point.z);
             bool bay = point.z < -4.5f;
             float width = bay ? .95f : 1.62f;

@@ -7,7 +7,7 @@ namespace Heliopause
     sealed class HatchRain
     {
         const int Capacity = 256;
-        readonly bool kestrel;
+        readonly bool kestrel,stern;
         float InnerLip => kestrel ? 2.57f : 1.59f;
         float ForwardJamb => kestrel ? game.steps.HatchBounds.max.z : -2.78f;
         readonly Expedition game;
@@ -37,14 +37,15 @@ namespace Heliopause
         public int DeckHits { get; private set; }
         public int BodyHits { get; private set; }
 
-        public HatchRain(Expedition game, BoxCollider liner, Material water)
+        public HatchRain(Expedition game, BoxCollider liner, Material water, bool stern=false)
         {
             this.game = game;
+            this.stern = stern;
             kestrel=game.Model;
             this.liner = liner;
             body = game.GetComponent<CharacterController>();
             closedZ = game.hatch.position.z;
-            pressurePlane = liner.center.x + .5f*liner.size.x;
+            pressurePlane = stern ? CargoRamp.Hinge.z : liner.center.x + .5f*liner.size.x;
             spray = RainContact.Droplets(liner.transform.parent,"Threshold rain",water,Capacity,.012f);
             film = new Material(water);
             film.SetFloat("_Runoff",2);
@@ -66,6 +67,9 @@ namespace Heliopause
 
         public bool Aperture(Vector3 p)
         {
+            if(stern)
+                return game.ObservedRamp is CargoRamp ramp && ramp.Aperture>0 &&
+                    Mathf.Abs(p.z-pressurePlane)<.035f && Mathf.Abs(p.x)<1.90f && p.y>.02f && p.y<2.60f;
             return p.x > pressurePlane-.035f && p.z > Edge && p.z < ForwardJamb && p.y > .025f && p.y < 2.03f;
         }
 
@@ -73,8 +77,9 @@ namespace Heliopause
         // liner. A fast-moving drop may arrive between two hatch poses.
         public void Admit(Vector3 point, Vector3 velocity)
         {
-            if(velocity.x>=0 || !Aperture(point)) return;
-            point.x = pressurePlane;
+            if((stern ? velocity.z<=0 : velocity.x>=0) || !Aperture(point)) return;
+            if(stern) point.z=pressurePlane;
+            else point.x = pressurePlane;
             Emit(point,velocity,Kind.Rain);
         }
 
@@ -99,14 +104,48 @@ namespace Heliopause
             {
                 var candidate = hits[i];
                 if(candidate.distance > length || candidate.collider==liner || candidate.collider==game.seal) continue;
+                if(stern && candidate.collider==game.ObservedRamp?.Interlock) continue;
                 hit = candidate;
                 length = candidate.distance;
             }
             return hit.collider;
         }
 
+        // Follow the wind backwards from the stern to test the actual
+        // hood, folding leaf and extended deck before admitting a drop.
+        void SternFlow(float dt,Vector3 velocity,float amount)
+        {
+            float opening=game.ObservedRamp?.Aperture??0;
+            if(opening<=0 || amount<=0)
+            {
+                rainCarry=dripCarry=0;
+                return;
+            }
+            float width=3.79f*opening;
+            rainCarry+=dt*amount*width*Mathf.Max(0,velocity.z)*17;
+            var upwind=-velocity.normalized*7.8f;
+            for(;rainCarry>=1;rainCarry--)
+            {
+                var p=new Vector3(3.79f*(Sample()-.5f),.035f+2.55f*Sample(),pressurePlane-.025f);
+                if(!Hit(p+upwind,-upwind,out _)) Emit(p,velocity,Kind.Rain);
+            }
+            dripCarry+=dt*amount*width*7;
+            for(;dripCarry>=1;dripCarry--)
+            {
+                var p=new Vector3(3.79f*(Sample()-.5f),2.53f,pressurePlane-.016f);
+                if(!Hit(p,Vector3.up*.19f,out var lip) || lip.collider==body) continue;
+                Emit(lip.point+Vector3.down*.007f,new Vector3(.014f*velocity.x,-.24f,.022f*velocity.z),Kind.Drip);
+                SillDrips++;
+            }
+        }
+
         void Feed(float dt, Vector3 velocity, float amount)
         {
+            if(stern)
+            {
+                SternFlow(dt,velocity,amount);
+                return;
+            }
             float width = ForwardJamb - Edge;
             if(width <= 0 || amount <= 0)
             {
@@ -144,7 +183,7 @@ namespace Heliopause
                 return;
             }
             var n = hit.normal;
-            if(hit.point.x<InnerLip && n.y>.97f && hit.point.y>.01f && hit.point.y<.05f)
+            if(Inside(hit.point) && n.y>.97f && hit.point.y>.01f && hit.point.y<.05f)
             {
                 DeckHits++;
                 // Place each wet mark on the struck deck panel or raised
@@ -182,11 +221,13 @@ namespace Heliopause
             return (v-delta*t).sqrMagnitude<radiusSquared;
         }
 
+        bool Inside(Vector3 point) => stern ? point.z>pressurePlane : point.x<InnerLip;
+
         bool Step(ref Drop drop, float dt, Vector3 down)
         {
             drop.life -= dt;
             if(drop.life<=0) return false;
-            if(drop.point.x < InnerLip && drop.kind==Kind.Rain)
+            if(Inside(drop.point) && drop.kind==Kind.Rain)
                 drop.velocity *= Mathf.Exp(-4.2f*dt);
             drop.velocity += down*(9.81f*dt);
             Vector3 delta = drop.velocity*dt;
@@ -202,9 +243,11 @@ namespace Heliopause
             }
             // Check the opening again where this step crosses the seal.
             // The leaf can move between particle emission and contact.
-            if(drop.kind==Kind.Rain && drop.point.x>=pressurePlane && drop.point.x+delta.x<pressurePlane)
+            float outside=stern ? pressurePlane-drop.point.z : drop.point.x-pressurePlane;
+            float advance=stern ? delta.z : -delta.x;
+            if(drop.kind==Kind.Rain && outside>=0 && advance>outside)
             {
-                float t = (pressurePlane-drop.point.x)/delta.x;
+                float t=outside/advance;
                 if(!Aperture(drop.point+delta*t)) return false;
                 IngressCount++;
             }

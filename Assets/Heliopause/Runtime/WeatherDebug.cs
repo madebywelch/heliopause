@@ -23,29 +23,50 @@ namespace Heliopause
 
         internal static WeatherDebug On(int planet) => active?.world==planet ? active : null;
         bool Cyclone => Selected is WeatherPreset.Hurricane or WeatherPreset.Tornado;
-        internal int Count => OceanWorld.World==OchreStorms.World ? 8 : 6;
+        internal static int CountFor(int planet) => planet==OchreStorms.World ? 8 : 6;
+        internal int Count => CountFor(OceanWorld.World);
         public bool Supports(WeatherPreset value) => (uint)value<Count;
+        static bool FollowsHost(Expedition game) => game.Crew is { Active:true, IsHost:false };
         internal bool Available(Expedition game) => !game.AtTitle && !game.Lost && !game.InOrbit &&
-            !game.Route.Active && game.Crew?.Visiting!=true;
+            !game.Route.Active && game.Crew?.Visiting!=true && !FollowsHost(game);
 
         public bool Set(Expedition game,WeatherPreset value)
         {
-            if(!Supports(value) || value!=WeatherPreset.Live && !Available(game)) return false;
+            if(FollowsHost(game) || !Supports(value) || value!=WeatherPreset.Live && !Available(game)) return false;
             if(value==WeatherPreset.Live) { Clear(); return true; }
-            active=this;
-            world=OceanWorld.World;
-            Selected=value;
             var observer=game.Outside ? game.Rotation*game.eyes.transform.position : Vector3.zero;
-            east=game.Latitude*OceanWorld.Radius+observer.x;
-            north=game.SurfaceAngle*OceanWorld.Radius+observer.z;
-            site=OceanWorld.Point(east/OceanWorld.Radius,north/OceanWorld.Radius);
             var look=game.Rotation*game.eyes.transform.forward;
-            direction=new Vector2(look.x,look.z).normalized;
-            if(direction.sqrMagnitude<.5f) direction=Vector2.up;
-            start=game.weather.Airflow.Seconds;
+            var heading=new Vector2(look.x,look.z).normalized;
+            Follow(new CrewWeather {
+                World=OceanWorld.World, Preset=value, Start=game.weather.Airflow.Seconds,
+                East=game.Latitude*OceanWorld.Radius+observer.x,
+                North=game.SurfaceAngle*OceanWorld.Radius+observer.z,
+                Direction=heading.sqrMagnitude<.5f ? Vector2.up : heading
+            });
+            return true;
+        }
+
+        internal CrewWeather Capture(float seconds,float departure) => Selected==WeatherPreset.Live ?
+            new CrewWeather { Seconds=seconds, Departure=departure } :
+            new CrewWeather { Seconds=Mathf.Max(seconds,start), Departure=departure, World=world, Preset=Selected, Start=start,
+                East=east, North=north, Direction=direction };
+
+        internal void Follow(in CrewWeather front)
+        {
+            if(front.Preset==WeatherPreset.Live) { Clear(); return; }
+            if(Selected==front.Preset && world==front.World && start==front.Start &&
+                east==front.East && north==front.North && direction.Equals(front.Direction)) return;
+            active=this;
+            world=front.World;
+            Selected=front.Preset;
+            east=front.East;
+            north=front.North;
+            site=OceanWorld.Point(east/OceanWorld.Radius,north/OceanWorld.Radius);
+            direction=front.Direction;
+            start=front.Start;
             // Pressure, lower/upper bank cover, minimum gust. Keep the
             // underlying wind direction, turbulence and altitude falloff.
-            profile=value switch
+            profile=Selected switch
             {
                 WeatherPreset.Clear => new(.03f,0,.08f,0),
                 WeatherPreset.Rain => new(.56f,.90f,1,0),
@@ -58,7 +79,6 @@ namespace Heliopause
                 _ => default
             };
             OchreStorms.Invalidate();
-            return true;
         }
 
         internal void Clear()
@@ -73,7 +93,8 @@ namespace Heliopause
         internal void Refresh(Expedition game,Vector3 origin)
         {
             if(Selected==WeatherPreset.Live) return;
-            if(!Available(game) || world!=OceanWorld.World || (site-origin).sqrMagnitude>16000*16000)
+            // A guest may be looking at the host's planet from another one.
+            if(!FollowsHost(game) && (!Available(game) || world!=OceanWorld.World || (site-origin).sqrMagnitude>16000*16000))
             {
                 Clear();
                 return;

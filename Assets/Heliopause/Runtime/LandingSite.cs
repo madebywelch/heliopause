@@ -28,12 +28,13 @@ namespace Heliopause
         public readonly double East, North;
         public readonly float Deck;
         public readonly Vector3 Normal;
+        readonly Vector2 forward;
         public double Latitude => East / OceanWorld.Radius;
         public double Longitude => North / OceanWorld.Radius;
         public Quaternion Pose => Quaternion.FromToRotation(Vector3.up, Normal);
         public bool Valid => Normal.y > 0 && World == OceanWorld.World && terrainSeed == OceanWorld.Seed(World);
 
-        LandingSite(int world, double east, double north, float deck, Vector3 normal)
+        LandingSite(int world, double east, double north, float deck, Vector3 normal, Vector3 heading=default)
         {
             World = world;
             terrainSeed = OceanWorld.Seed(World);
@@ -41,6 +42,8 @@ namespace Heliopause
             North = north;
             Deck = deck;
             Normal = normal;
+            forward = new Vector2(heading.x,heading.z).normalized;
+            if(forward==Vector2.zero) forward=Vector2.up;
         }
 
         // Only woody stems and exposed rock need to leave space for the hull,
@@ -57,13 +60,20 @@ namespace Heliopause
 
         bool Occupied(double east, double north, float radius)
         {
-            double x = east - East, z = north - North;
+            double dx=east-East, dz=north-North;
+            if(Math.Abs(dz)>Math.PI*OceanWorld.Radius)
+                dz=Math.IEEERemainder(dz,2*Math.PI*OceanWorld.Radius);
+            // A resumed mooring can point in any direction. Reserve both
+            // ramps in deck space, including the runout beyond the toe.
+            double x=dx*forward.y-dz*forward.x, z=dx*forward.x+dz*forward.y;
             if(Kestrel.Active)
             {
                 // Keep the approach to the forequarter clear of rock and woody
                 // crowns. The title camera looks back down this same lane.
                 double edge=6.45+Math.Max(0,Math.Min(10,(z+5)*.55));
                 return x >= -6.45-radius && x <= edge+radius && z >= -14.1-radius && z <= 29+radius
+                    || Math.Abs(x)<=7.50+radius && z>=-13-radius && z<=-5+radius
+                    || Math.Abs(x)<=3.05+radius && z>=-27.5-radius && z<=-12+radius
                     || x >= 0 && x <= 11+radius && Math.Abs(z+4.1)<=2.5+radius;
             }
             // The forward starboard view starts 7 m off axis at the nose.
@@ -181,6 +191,16 @@ namespace Heliopause
                     float error=Mathf.Abs(bed-plane);
                     if(error>.5f || bed<0 || (i==2 && j==-1 && error>.18f)) return false;
                     relief=Mathf.Max(relief,.32f*error);
+                }
+                // Use the same search on both rigs so mixed crews get the
+                // same sites. Check the aft keel and ramp to the next vertex
+                // beyond the fully extended toe without penalizing the score.
+                for(int j=-4;j>=-7;j--)
+                for(int i=-1;i<=1;i++)
+                {
+                    float bed=Sample(x+i*step,z+j*step);
+                    float plane=datum+feet[0].y+(dx*i+dz*j)*step;
+                    if(bed<0 || Mathf.Abs(bed-plane)>.50f) return false;
                 }
                 datum-=feet[0].y*(Mathf.Sqrt(1+dx*dx+dz*dz)-1);
             }

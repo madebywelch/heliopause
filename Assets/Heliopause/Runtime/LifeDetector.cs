@@ -8,10 +8,35 @@ namespace Heliopause
     public sealed class LifeDetector
     {
         public const float Range=200, IdentificationRange=64, SweepSeconds=2.4f;
+        // An identified animal's traits belong to its fix, just like its course.
+        // Do not resample its diet or age while the pulse is held.
+        public readonly struct Profile
+        {
+            public readonly string Stage, Role, Diet;
+            public readonly float Years;
+            public readonly bool Predator;
+
+            internal Profile(in FaunaContact animal,string diet)
+            {
+                Stage=animal.Age switch {
+                    FaunaAge.Juvenile=>"JUVENILE",FaunaAge.Adolescent=>"ADOLESCENT",
+                    FaunaAge.Elder=>"ELDER",_=>"ADULT"
+                };
+                Role=animal.Role switch {
+                    FaunaRole.Leader=>"HERD LEADER",FaunaRole.Sentinel=>"SENTINEL",
+                    FaunaRole.Dependent=>"DEPENDENT",FaunaRole.Hunter=>"HUNTER",_=>"FORAGER"
+                };
+                Predator=animal.Predator;
+                Years=animal.AgeYears;
+                Diet=diet;
+            }
+        }
+
         public struct Track
         {
             public uint Id;
             public string Name, Activity;
+            public Profile? Animal;
             public Vector3 Position;
             public float Bearing, Range, Heading, Course, Speed, Age;
             public bool HasPrevious, Marine;
@@ -25,6 +50,7 @@ namespace Heliopause
         static readonly Vector3 Aperture=new(0,2.78f,-2.78f);
         readonly RaycastHit[] hits=new RaycastHit[24];
         readonly Dictionary<string,string> foodLabels=new();
+        readonly string[,] favorites=new string[OceanWorld.WorldCount,FloraLineage.SpeciesCount];
         const int Capacity=FaunaField.Capacity+MarineField.Capacity;
         Track[] tracks=new Track[Capacity], prior=new Track[Capacity];
         bool enabled;
@@ -83,7 +109,8 @@ namespace Heliopause
         {
             // Match the lowering of the torso in Fauna.shader.
             float rest=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.067f,1,animal.Rest));
-            float chest=OceanWorld.Biome(animal.Species)==0?.8f-.569f*rest:.62f-.497f*rest;
+            float chest=animal.Predator?.84f-.5f*rest-.19f*animal.Vigilance+.285f*animal.Pounce:
+                animal.BodyPlan==0?.8f-.569f*rest:.62f-.497f*rest;
             return animal.Position+up*(chest*animal.Scale);
         }
 
@@ -109,17 +136,32 @@ namespace Heliopause
 
         static float Compass(Vector3 v) => Mathf.Repeat(Mathf.Atan2(v.x,v.z)*Mathf.Rad2Deg,360);
 
+        internal Profile Describe(in FaunaContact animal)
+        {
+            if(animal.Predator) return new Profile(animal,"HUNTS GRAZERS");
+            int world=OceanWorld.World,kind=Forage.Favorite(animal.Species);
+            string diet=favorites[world,kind]??=
+                "FAVORS "+FloraLineage.For(world,kind,0).SpeciesName.ToUpperInvariant();
+            return new Profile(animal,diet);
+        }
+
         // Classify the visible pose at the time of the fix. Lowering a
         // head alone doesn't establish contact with a particular plant.
         internal string Observe(in FaunaContact animal)
         {
             if(animal.Rest>=.5f) return "RESTING";
-            string plant=animal.FeedingOn;
-            if(animal.Graze>.75f && !string.IsNullOrEmpty(plant))
+            string meal=animal.FeedingOn;
+            if((animal.Predator?animal.Feeding:animal.Graze>.75f) && !string.IsNullOrEmpty(meal))
             {
-                if(!foodLabels.TryGetValue(plant,out string label))
-                    foodLabels[plant]=label="EATING "+plant.ToUpperInvariant();
+                if(!foodLabels.TryGetValue(meal,out string label))
+                    foodLabels[meal]=label="EATING "+meal.ToUpperInvariant();
                 return label;
+            }
+            if(animal.Predator)
+            {
+                if(animal.Hunt==HuntPhase.Pouncing) return "POUNCING";
+                if(animal.Hunt==HuntPhase.Pursuing) return "CHASING";
+                if(animal.Hunt==HuntPhase.Stalking) return "STALKING";
             }
             if(animal.Alarm>.5f && animal.Speed>=2.5f) return "FLEEING";
             if(animal.Vigilance>=.5f) return "WATCHING";
@@ -205,6 +247,7 @@ namespace Heliopause
                     track.Depth=swimmer.Depth;
                     track.Name=distance2<=IdentificationRange*IdentificationRange?(marine?swimmer.Name:animal.Name):null;
                     track.Activity=track.Name==null?null:marine?swimmer.Activity:Observe(animal);
+                    track.Animal=track.Name==null || marine?null:Describe(animal);
                     track.Heading=Compass(pose*(marine?swimmer.Forward:animal.Forward));
                     track.Course=track.Heading;
                     if(marine && swimmer.Speed>.05f)

@@ -13,14 +13,24 @@ float ContactRange(float2 offset, float height)
 {
     // Match the reach of rooted foliage. Retain the 4 m physical surface
     // under the last trees, then hand it over before the collider ring sleeps.
-    float vertical = max(abs(height-_TerrainFocus.z-_GroundObserver.y),_TerrainFocus.z-12);
+    // The flight transition is tied to sea level. Applying it on the ground
+    // clips high terraces even when the camera is standing on the collider.
+    float flight = (_TerrainFocus.z-12)*smoothstep(180,580,_TerrainFocus.z);
+    float vertical = max(abs(height-_TerrainFocus.z-_GroundObserver.y),flight);
     return length(float3(offset,.59*vertical));
+}
+
+// Keep the physical surface under the player and a deployed stern ramp
+// while the first few cells are publishing. Never blend from camera range 0.
+float ContactCore(float edge)
+{
+    return min(32,.75*edge);
 }
 
 float RegionalBlend(float distanceToEye)
 {
     float end = clamp(_GroundCoverage,1,363);
-    return smoothstep(max(0,end-105),end,distanceToEye);
+    return smoothstep(max(ContactCore(end),end-105),end,distanceToEye);
 }
 
 // Collapse alternate vertices onto the parent lattice before the band

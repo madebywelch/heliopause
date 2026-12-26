@@ -12,17 +12,19 @@ namespace Heliopause
         public double Latitude, Longitude, Altitude, Epoch;
         public Quaternion Rotation, Facing;
         public Vector3 Velocity, Feet, Walking;
-        public float Pitch, Drive, Door, Ramp, WeatherTime, Throttle, Integrity, Pressure, Power;
+        public float Pitch, Drive, Door, Ramp, Throttle, Integrity, Power;
         public bool Orbit, InTransfer, Landed, Gear, Lights, Engine, Seated, Crouched, Outside, HatchOpen, Lost;
-        public bool Afloat, Holding, Returning, Pumping, RampFallback, RampStowed, RampBlocked;
+        public bool Afloat, Holding, RampFallback, RampStowed, RampBlocked;
+        public float RampProgress, RampSlope, BayProgress, CargoDoorProgress, WetProgress;
+        public bool RampRequested, BayOpen, CargoDoorOpen, WetOpen, DeckLight, DoorsLocked;
+        public ShipAir.State Air;
+        public WaterState Water;
+        public byte Plumbing;
         public int Warp, TargetWorld;
-        public float Spool, Output, Oxygen, Draw, RampPitch, RampExtension;
+        public float Spool, Output, Draw, RampPitch, RampExtension;
         public bool ReactorOn, ReactorBoost, ReactorCooling;
         public float ReactorKW, ReactorHeat;
         public Vector3 Translation;
-        public bool PatrolVisible, PatrolLock;
-        public Vector3 PatrolOffset;
-        public float PatrolProgress;
         public float TransferTime, TransferDuration;
         public double ArrivalLatitude, ArrivalLongitude;
 
@@ -37,20 +39,22 @@ namespace Heliopause
             return (uint)f.World<OceanWorld.WorldCount && (uint)f.TargetWorld<OceanWorld.WorldCount &&
                 Angles(f.Latitude,f.Longitude) && Angles(f.ArrivalLatitude,f.ArrivalLongitude) &&
                 f.Altitude is >=-1000 and <=1e12 && f.Epoch is >=0 and <=1e10 &&
-                f.WeatherTime is >=0 and <=1e10f && f.Warp is 1 or 30 &&
+                f.Warp is 1 or 30 &&
                 Unit(f.Rotation) && Unit(f.Facing) && Math.Abs(f.Pitch)<=90 &&
                 f.Velocity.sqrMagnitude<=350000f*350000f && f.Translation.sqrMagnitude<=16 &&
                 f.Feet.sqrMagnitude<=100000f*100000f && f.Walking.sqrMagnitude<=60*60 &&
-                f.PatrolOffset.sqrMagnitude<=16000000 && Fraction(f.PatrolProgress) &&
                 Fraction(f.Drive) && Fraction(f.Spool) && Fraction(f.Output) && Fraction(f.Throttle) &&
+                Fraction(f.BayProgress) && Fraction(f.RampProgress) && f.RampSlope is >=0 and <=35 &&
+                Fraction(f.CargoDoorProgress) && Fraction(f.WetProgress) &&
                 Fraction(f.Door) && Fraction(f.Ramp) && f.RampPitch is >=-68 and <=14 &&
                 f.RampExtension is >=0 and <=.989f && f.Draw is >=0 and <=50000 &&
                 Fraction(f.ReactorHeat) && (!f.ReactorBoost || f.ReactorOn && !f.ReactorCooling) &&
                 f.ReactorKW>=0 && f.ReactorKW<=(!f.ReactorOn?0:f.ReactorBoost?Reactor.BoostKW:Reactor.RatedKW) &&
-                f.Pressure is >=0 and <=250 && f.Oxygen is >=0 and <=100 &&
+                f.Air.Valid && f.Water.Valid && CabinSystems.ValidPlumbing(f.Plumbing) &&
                 f.Power is >=0 and <=100 && f.Integrity is >=0 and <=100 &&
                 f.TransferDuration is >=0 and <=120 && f.TransferTime>=0 && f.TransferTime<=f.TransferDuration &&
-                (!f.InTransfer || f.Orbit && f.World!=f.TargetWorld && f.TransferDuration>.001f) &&
+                (!f.InTransfer || f.Orbit && f.TransferDuration>.001f &&
+                    (f.World!=f.TargetWorld || f.Altitude>ProximityFlight.DeepAltitude || Transfer.ValidHop(f))) &&
                 (!f.Landed || !f.Orbit && !f.Afloat) && (!f.Afloat || !f.Orbit);
         }
     }

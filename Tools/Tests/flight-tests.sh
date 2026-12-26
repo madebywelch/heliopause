@@ -41,7 +41,7 @@ sed -i.bak -E 's/^  m_Volume: .*/  m_Volume: 0/' "$project/ProjectSettings/Audio
 grep -q '^  m_Volume: 0$' "$project/ProjectSettings/AudioManager.asset"
 cp Tools/Tests/RunChecks.cs "$project/Assets/Heliopause/Editor/"
 # Play mode controls the exit status. Passing -quit would skip the coroutine.
-"$editor" -batchmode -projectPath "$project" -logFile "$log" -executeMethod Heliopause.RunChecks.Start &
+python3 -B Tools/Tests/guarded_unity.py "$editor" -batchmode -projectPath "$project" -logFile "$log" -executeMethod Heliopause.RunChecks.Start &
 pid=$!
 deadline=$((SECONDS + limit))
 while kill -0 "$pid" 2>/dev/null; do

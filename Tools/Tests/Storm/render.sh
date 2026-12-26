@@ -52,7 +52,7 @@ cat "$tools/StormPreview.cs" >>"$probe"
 export HELIOPAUSE_STORM_OUTPUT="$out"
 log="$out/unity.log"
 echo "Recording with Unity $version. Log at $log"
-"$editor" -batchmode -projectPath "$project" -logFile "$log" -executeMethod Heliopause.StormPreview.Start &
+python3 -B "$tools/../guarded_unity.py" "$editor" -batchmode -projectPath "$project" -logFile "$log" -executeMethod Heliopause.StormPreview.Start &
 pid=$!
 deadline=$((SECONDS + limit))
 while kill -0 "$pid" 2>/dev/null; do

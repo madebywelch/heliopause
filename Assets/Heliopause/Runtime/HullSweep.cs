@@ -105,6 +105,11 @@ namespace Heliopause
             return mask;
         }
 
+        // A nearly vertical tail can touch before the deck datum crosses
+        // the ordinary suspension sampling band.
+        static float SweepRadius => Sounder.Active?KestrelHull.FreightRadius:Kestrel.Active?14.75f:9.5f;
+        static float SupportRange => Mathf.Max(12,SweepRadius);
+
         public bool SupportChanged(Expedition game)
         {
             if(!fitted || sampledMask!=Supports(game)) return true;
@@ -168,7 +173,7 @@ namespace Heliopause
             sampledMask=Supports(game);
             sampledPosition=flight.Position;
             sampledPose=pose;
-            fitted=sampledPosition.y-elevation<12;
+            fitted=sampledPosition.y-elevation<SupportRange;
             if(!fitted) return;
             double east=flight.Latitude*OceanWorld.Radius,north=flight.Longitude*OceanWorld.Radius;
             float Level(Vector3 point)
@@ -231,9 +236,9 @@ namespace Heliopause
                 ? new Vector3(left-right,2*span,back-front).normalized : normal;
         }
 
-        // A suspension solve averages tied pads for torque. Excavation needs
-        // the physical bearing instead, and must exclude a supporting log.
-        internal Vector3? SoilContact { get; private set; }
+        // The torque centre of tied stations can sit in empty space between
+        // engines. Keep the actual ship-local bearing for dents and soil.
+        internal Vector3? GroundBearing { get; private set; }
 
         public float GroundContact(Expedition game,Vector3 normal,float elevation,
             out Vector3 localPoint,out Vector3 contactNormal,out int section)
@@ -242,13 +247,13 @@ namespace Heliopause
             var flight=game.Local;
             // Vertical motion alone leaves the footprint and tread limits
             // unchanged. Keep horizontal motion precise far from the origin.
-            if(flight.Position.y-elevation<12 && (!fitted || sampledMask!=Supports(game) ||
+            if(flight.Position.y-elevation<SupportRange && (!fitted || sampledMask!=Supports(game) ||
                 System.Math.Abs(flight.Latitude*OceanWorld.Radius-terrainEast)>.003 ||
                 System.Math.Abs(flight.Longitude*OceanWorld.Radius-terrainNorth)>.003 ||
                 Quaternion.Angle(sampledPose,pose)>.05f))
                 Sample(game,pose,elevation,false);
             float floor=Floor(game,elevation,normal);
-            SoilContact=null;
+            GroundBearing=null;
             contactNormal=normal;
             localPoint=default;
             section=0;
@@ -259,7 +264,7 @@ namespace Heliopause
             {
                 localPoint=support.crestPoint;
                 var offset=pose*localPoint;
-                SoilContact=offset;
+                GroundBearing=localPoint;
                 contactNormal=BearingNormal(flight.Latitude*OceanWorld.Radius+offset.x,
                     flight.Longitude*OceanWorld.Radius+offset.z,crestNormal);
                 return floor;
@@ -273,7 +278,7 @@ namespace Heliopause
                 return floor;
             }
             var arm=pose*bearing;
-            SoilContact=arm;
+            GroundBearing=bearing;
             double x=flight.Latitude*OceanWorld.Radius+arm.x,z=flight.Longitude*OceanWorld.Radius+arm.z;
             // The landing target includes suspension compression. Only the
             // actual surface normal belongs in the impulse and friction solve.
@@ -349,7 +354,7 @@ namespace Heliopause
             // Enclose the outboard drive bells through any change of attitude.
             // A clear path needs just one overlap, even during a rapid tumble.
             var pathHalf=new Vector3(Mathf.Abs(translation.x),Mathf.Abs(translation.y),Mathf.Abs(translation.z))*.5f;
-            if(!NearMesh(translation*.5f,pathHalf+Vector3.one*(Sounder.Active?16.25f:Kestrel.Active?14.75f:9.5f),Quaternion.identity)) return 0;
+            if(!NearMesh(translation*.5f,pathHalf+Vector3.one*SweepRadius,Quaternion.identity)) return 0;
             int steps=Mathf.Max(1,Mathf.CeilToInt(angle/1.25f));
             float halfStep=angle*Mathf.Deg2Rad/(2*steps);
             float swing=2*Mathf.Sin(halfStep*.5f), sag=1-Mathf.Cos(halfStep);

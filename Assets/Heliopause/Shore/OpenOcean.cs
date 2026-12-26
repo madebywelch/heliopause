@@ -19,7 +19,7 @@ public sealed class OpenOcean : MonoBehaviour
     readonly System.Random dice = new(4503);
     readonly RaycastHit[] hits = new RaycastHit[12];
     readonly float[] jetCarry = new float[EngineWash.OutletCount];
-    Material water, horizon;
+    Material water, horizon, transmission;
     MeshRenderer surface, band;
     Bounds gridBounds;
     RenderTexture current, next;
@@ -27,21 +27,58 @@ public sealed class OpenOcean : MonoBehaviour
     int oldWorld = -1;
     float hullCarry;
     Vector2[] crossings;
+    Vector4[] bow;
+    bool freighter;
+    Texture2D bowProfile;
     int columns, rows;
     float pixelsPerMetre;
 
-    internal void SetWaterline(Vector2[] sections,int width,int length,float scale)
+    internal void SetWaterline(Vector2[] sections,int width,int length,float scale,Vector4[] forward,bool sounder)
     {
         crossings = sections;
         columns = width;
         rows = length;
         pixelsPerMetre = scale;
+        bow = forward;
+        freighter = sounder;
+        if (!bowProfile)
+            bowProfile = new Texture2D(width,WeatherShell.BowRows,TextureFormat.RGBAFloat,false,true)
+            {
+                name = "Bow waterline", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+        bowProfile.SetPixelData(bow,0);
+        bowProfile.Apply(false);
+        if (isActiveAndEnabled) BindProfile();
+    }
+
+    void BindProfile()
+    {
+        Shader.SetGlobalTexture("_BowShell",bowProfile);
+        Shader.SetGlobalVector("_BowScale",new Vector4(WeatherShell.Diagonal*pixelsPerMetre/columns,
+            pixelsPerMetre/WeatherShell.BowRows,WeatherShell.BowZ,WeatherShell.BowY));
     }
 
     float Sample() => (float)dice.NextDouble();
 
+    // The submerged hull has to be present in the opaque camera texture
+    // before exterior water can refract it. Keep the displacement pass and
+    // cockpit path on the original material, including on scene reload.
+    internal void RevealHull(bool show)
+    {
+        if (!surface || !water || show && !isActiveAndEnabled) return;
+        if (show && !transmission)
+            transmission = new Material(water)
+            {
+                name = "Ocean transmission", hideFlags = HideFlags.HideAndDontSave,
+                renderQueue = (int)RenderQueue.Transparent-110
+            };
+        var selected = show ? transmission : water;
+        if (surface.sharedMaterial != selected) surface.sharedMaterial = selected;
+    }
+
     void OnEnable()
     {
+        if (bowProfile) BindProfile();
         surface = GetComponent<MeshRenderer>();
         gridBounds = GetComponent<MeshFilter>().sharedMesh.bounds;
         water = surface.sharedMaterial;
@@ -91,10 +128,15 @@ public sealed class OpenOcean : MonoBehaviour
     void OnDestroy()
     {
         if (horizon) Destroy(horizon);
+        if (transmission) Destroy(transmission);
+        if (bowProfile) Destroy(bowProfile);
     }
 
     void OnDisable()
     {
+        RevealHull(false);
+        Shader.SetGlobalTexture("_BowShell",null);
+        Shader.SetGlobalVector("_BowScale",Vector4.zero);
         Shader.SetGlobalTexture(Wake,Texture2D.blackTexture);
         Shader.SetGlobalVector(SeaWind,Vector4.zero);
         if (current) Destroy(current);
@@ -109,11 +151,11 @@ public sealed class OpenOcean : MonoBehaviour
     // The projected ocean still resolves swell after the local grid retires.
     public void Sample(double east, double north, Squall air)
     {
-        state.Sample(east,north,air,Time.timeAsDouble);
+        state.Sample(east,north,air,air.SeaTime);
         state.Upload();
         // Surface roughness follows the weather. The hull-relative gust is
         // only appropriate for airborne spray and jet entrainment.
-        Vector3 breeze = air.SurfaceWind;
+        Vector3 breeze = state.SurfaceWind;
         Shader.SetGlobalVector(SeaWind,new Vector4(breeze.x,breeze.y,breeze.z,breeze.magnitude));
     }
 
@@ -143,7 +185,7 @@ public sealed class OpenOcean : MonoBehaviour
         }
 
         var flow = OceanCurrent.Sample(OceanWorld.World,east/OceanWorld.Radius,
-            north/OceanWorld.Radius,Time.timeAsDouble);
+            north/OceanWorld.Radius,air.SeaTime);
         var slip = velocity-flow;
         AdvanceWake(east,north,slip,flow,dt);
         if (!spray) return;
@@ -240,7 +282,27 @@ public sealed class OpenOcean : MonoBehaviour
         {
             if (column < 0 || column >= columns) continue;
             var span = crossings[start+(int)column];
-            if (y < span.x || y > span.y) continue;
+            if (origin.z>1 && origin.z<16 && (freighter ? y is >-1.35f and <3.46f : y is >.12f and <2.10f))
+            {
+                float x=Mathf.Abs(origin.x+across.x*i/pixelsPerMetre);
+                if (x>=5) continue;
+                var p=WeatherShell.BowPoint(new(x,y,origin.z));
+                int u=Mathf.FloorToInt(p.x*pixelsPerMetre+columns*.5f);
+                int v=Mathf.FloorToInt(p.z*pixelsPerMetre+WeatherShell.BowRows*.5f);
+                if ((uint)u>=columns) continue;
+                if ((uint)v>=WeatherShell.BowRows) continue;
+                var reach=bow[v*columns+u];
+                if (p.y>reach.y)
+                {
+                    if (!freighter) continue;
+                    // Same open span and stem as WaterHullDistance. Spray
+                    // hits the visor only when a breaker reaches its underside.
+                    var gap=bow[(int)(x*pixelsPerMetre)*columns+(int)(origin.z*pixelsPerMetre)];
+                    if (y>gap.z && y<gap.w) continue;
+                    if (p.y>reach.x && (y<span.x || y>span.y)) continue;
+                }
+            }
+            else if (y<span.x || y>span.y) continue;
             // A crossing in the open stair cassette faces the interior.
             if (column > columns*.5f+2.5f*pixelsPerMetre && Mathf.Abs(origin.z-KestrelWalk.Entrance) < 1.22f) return 0;
             return i/pixelsPerMetre;

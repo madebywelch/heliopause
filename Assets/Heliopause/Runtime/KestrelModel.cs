@@ -50,7 +50,17 @@ namespace Heliopause
         public bool IsSounder {get;private set;}
         public static KestrelModel Load(Transform parent) => Load(parent,Sounder.Active);
 
-        public static KestrelModel Load(Transform parent,bool sounder)
+        // Keep the omitted donor components on the layer as well. A guest
+        // changing ships must hide them even when there is no replacement.
+        readonly HashSet<(string path,string name,string finish)> replaced=new();
+        public bool Replaces(Part part) => replaced.Contains((part.Path,part.Name,part.Material));
+        internal Material Finish(string name) => finishes.TryGetValue(name,out var finish) ? finish.material : null;
+
+        public static KestrelModel Load(Transform parent,bool sounder) => Build(parent,sounder,false);
+        public static KestrelModel LoadOverlay(Transform parent) => Build(parent,true,true);
+        public static KestrelModel LoadHull(Transform parent) => Build(parent,false,true);
+
+        static KestrelModel Build(Transform parent,bool sounder,bool preview)
         {
             var root=new GameObject(sounder ? "Sounder" : "Kestrel");
             root.transform.SetParent(parent,false);
@@ -58,21 +68,24 @@ namespace Heliopause
             model.IsSounder=sounder;
             try
             {
-                // The freight variant shares Kestrel's cabin, rig and pressure
-                // vessel. Load its cladding and finish overrides once, first.
-                if(sounder) model.Unpack("Sounder");
-                model.Unpack("Kestrel",sounder);
+                if(sounder)
+                {
+                    model.Unpack("Sounder");
+                    foreach(var part in model.parts)
+                        model.replaced.Add((part.Path,part.Name,part.Material));
+                }
+                if(!sounder || !preview) model.Unpack("Kestrel",sounder,preview);
                 return model;
             }
             catch
             {
                 root.SetActive(false);
-                Destroy(root);
+                Release(root);
                 throw;
             }
         }
 
-        void Unpack(string name,bool shared=false)
+        void Unpack(string name,bool shared=false,bool hullOnly=false)
         {
             var resource=Resources.Load<TextAsset>(name);
             if(!resource) throw new FileNotFoundException($"Missing playable ship Resources/{name}.bytes");
@@ -81,7 +94,7 @@ namespace Heliopause
                 using var packed=new MemoryStream(resource.bytes,false);
                 using var stream=new GZipStream(packed,CompressionMode.Decompress);
                 using var reader=new BinaryReader(stream);
-                Read(reader,shared);
+                Read(reader,shared,hullOnly);
             }
             finally { Resources.UnloadAsset(resource); }
         }
@@ -208,9 +221,21 @@ namespace Heliopause
             return (m,grain);
         }
 
-        void Read(BinaryReader file,bool shared)
+        static bool HullPath(string path) => path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque"
+            or "Kestrel/Pressure deck" || path.StartsWith("Kestrel/Engineering/",StringComparison.Ordinal);
+
+        void Read(BinaryReader file,bool shared,bool hullOnly)
         {
-            if(file.ReadUInt32()!=0x3154534b) throw new InvalidDataException("Expected KST1 Kestrel geometry");
+            uint magic=file.ReadUInt32();
+            if(IsSounder && !shared)
+            {
+                // A legacy additive layer would leave the original transom across the new hold.
+                if(magic!=0x31444e53) throw new InvalidDataException("Expected SND1. Rebuild Sounder.bytes");
+                int removed=Count(file,4096);
+                for(int i=0;i<removed;i++) replaced.Add((Tag(file),Tag(file),Tag(file)));
+                magic=file.ReadUInt32();
+            }
+            if(magic!=0x3154534b) throw new InvalidDataException("Expected KST1 ship geometry");
             var lit=Shader.Find("Universal Render Pipeline/Lit");
             var pane=Shader.Find("Heliopause/Pressure glass");
             if(!lit || !pane) throw new InvalidOperationException("Kestrel requires URP Lit and Pressure glass");
@@ -230,14 +255,6 @@ namespace Heliopause
             var layout=new[]{new VertexAttributeDescriptor(VertexAttribute.Position),new VertexAttributeDescriptor(VertexAttribute.Normal)};
             var mapped=new[]{layout[0],layout[1],new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2,1)};
             var uv=Array.Empty<Vector2>();
-            // A relocated circuit takes its original slot. Loading the buried
-            // fixture as well would double the beam and register invisible hits.
-            HashSet<(string path,string name,string finish)> replaced=null;
-            if(shared)
-            {
-                replaced=new();
-                foreach(var part in parts) replaced.Add((part.Path,part.Name,part.Material));
-            }
             int count=Count(file,4096);
             parts.Capacity=parts.Count+count;
             // Transfer whole interleaved buffers. No vertex-by-vertex marshalling.
@@ -260,7 +277,7 @@ namespace Heliopause
                 var pivot=new Vector3(file.ReadSingle(),file.ReadSingle(),file.ReadSingle());
                 int vertices=Count(file,1000000),indices=Count(file,6000000);
                 if(indices%3!=0) throw new InvalidDataException($"Incomplete triangles for {name}");
-                if(shared && replaced.Contains((path,name,material.name)))
+                if((hullOnly && !HullPath(path)) || (shared && replaced.Contains((path,name,material.name))))
                 {
                     Fill(vertices*24);
                     Fill(indices*4);
@@ -288,18 +305,25 @@ namespace Heliopause
                 }
                 catch
                 {
-                    Destroy(mesh);
+                    Release(mesh);
                     throw;
                 }
             }
             if(file.BaseStream.ReadByte()!=-1) throw new InvalidDataException("Unexpected trailing Kestrel data");
         }
 
+        // Geometry checks also load ships while the Editor has no player loop.
+        static void Release(UnityEngine.Object owned)
+        {
+            if(Application.isPlaying) Destroy(owned);
+            else DestroyImmediate(owned);
+        }
+
         void OnDestroy()
         {
-            foreach(var part in parts) if(part.Mesh) Destroy(part.Mesh);
-            foreach(var finish in finishes.Values) if(finish.material) Destroy(finish.material);
-            foreach(var map in maps) if(map) Destroy(map);
+            foreach(var part in parts) if(part.Mesh) Release(part.Mesh);
+            foreach(var finish in finishes.Values) if(finish.material) Release(finish.material);
+            foreach(var map in maps) if(map) Release(map);
         }
     }
 }

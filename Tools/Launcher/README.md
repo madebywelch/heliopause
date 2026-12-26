@@ -2,6 +2,10 @@
 
 Open **Heliopause Launcher.app**. A fresh Mac needs **Install** once. The launcher checks the feed each time it opens. **Auto-update on open** installs a newer build when the game is closed. Click **Check for updates** for a manual check. A failed update leaves the current game available to play.
 
+**Play** requests a 1280×800 window, even after a fullscreen session. Close any running copy of Heliopause before starting another. If a local Unity check holds the verification lock, wait for it to finish before pressing **Play** again.
+
+When macOS restores an existing game, **Game running** replaces the ready status. Choose **Quit game** to request a normal exit without switching back to the game. Closing the launcher alone leaves the game running.
+
 Select a build under **What to test** to see its signed notes. This does not switch the game. **Restore** verifies and switches to the saved build. Reopening the launcher respects that choice until a newer release arrives. To return sooner, click **Restore** beside the newer build. The number by **Play** identifies the installed version.
 
 ## Local test release
@@ -29,7 +33,8 @@ When installed directly in Applications, the local launcher reads its feed from 
 
 1. Increment the Unity macOS build number and keep the in-game build label in sync. Each number identifies a single release. Keep the bundle identifier `com.madebywelch.heliopause`.
 2. Add a file named for that build under `Tools/Launcher/Notes`. Write one to five short tests, one per line, up to 110 characters each. Use plain text. Describe the change and how to see it.
-3. Build and verify the Mac player. Run `publish-local` again with the same key, the new app, feed and new notes file. Leave older release files intact. Rebuild the launcher only for a launcher change, a new key or a different feed URL.
+3. Run `Tools/Launcher/test.sh` to check the notes against the current macOS build number. The tests install signed sample players in a temporary folder and verify updates and offline restore from builds 0008, 0010 and 0015.
+4. Build and verify the Mac player. Run `publish-local` again with the same key, the new app, feed and new notes file. Leave older release files intact. Rebuild the launcher only for a launcher change, a new key or a different feed URL.
 
 Players can skip builds. Include the main changes since the last distributed build in the latest notes. **Restore** returns to the last installed build and its own notes, even offline.
 

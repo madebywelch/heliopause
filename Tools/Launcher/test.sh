@@ -9,7 +9,12 @@ cleanup() {
     rm -rf -- "$scratch"
 }
 trap cleanup EXIT
-swiftc -swift-version 6 -warnings-as-errors Core.swift Release.swift -o "$scratch/release"
+target=$(awk '$1 == "buildNumber:" { build=1; next } build && $1 == "Standalone:" { print $2; exit }' ../../ProjectSettings/ProjectSettings.asset)
+if [[ ! "$target" =~ ^[1-9][0-9]{0,4}$ || ! -s $(printf 'Notes/%04d.txt' "$target") ]]; then
+    echo "Expected a Unity macOS build number and matching launcher notes. Found '$target'." >&2
+    exit 1
+fi
+swiftc -swift-version 6 -warnings-as-errors -D LAUNCHER_TESTS Core.swift Release.swift -o "$scratch/release"
 swiftc -swift-version 6 -warnings-as-errors -D LAUNCHER_TESTS Core.swift LauncherTests.swift -o "$scratch/check"
 cp -R Notes "$scratch/"
 cd "$scratch"
@@ -46,7 +51,7 @@ PLIST
     shift 4
     ./release publish-local "$key" "$app" "$scratch/feed/$target" "$@"
 }
-id=com.madebywelch.heliopause
+id=com.madebywelch.heliopause.fixture
 printf '  Check the cockpit.   \r\n' > first.txt
 printf 'Inspect the inventory.\n  Use 6× magnification.  \n' > second.txt
 build 4 /usr/bin/true "$id" first first.txt
@@ -132,4 +137,4 @@ for ((n=0;n<100;n++)); do
     sleep .05
 done
 [[ -s "$scratch/port" ]]
-./check "$scratch/feed" "$pin" "http://127.0.0.1:$(cat "$scratch/port")"
+./check "$scratch/feed" "$pin" "http://127.0.0.1:$(cat "$scratch/port")" "$target"

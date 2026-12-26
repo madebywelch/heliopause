@@ -1,0 +1,360 @@
+using UnityEngine;
+using static Heliopause.TrikeModel;
+
+namespace Heliopause
+{
+    public sealed partial class CargoRamp
+    {
+        // The ray has already hit a real tread. The tyre can still be
+        // resting on the trailing edge of the preceding, higher slide.
+        // Solve that circle contact along the same axis as the wheel ray.
+        internal float TyreRise(Vector3 hit,Vector3 up)
+        {
+            var inverse=Quaternion.Inverse(Tilt);
+            var p=inverse*(hit-Hinge);
+            int i=Mathf.RoundToInt(-p.z/Step);
+            if(i<1 || i>4) return 0;
+            return EdgeRise(p.y-PanelEnd-(i-1)*SlideSpacing,inverse*up);
+        }
+
+        internal static float EdgeRise(float past,Vector3 axis)
+        {
+            const float h=Radius-Step;
+            float inside=Radius*Radius-h*h-past*past;
+            if(inside<=0 || axis.z<.5f) return 0;
+            float b=past*axis.y+h*axis.z;
+            float a=axis.y*axis.y+axis.z*axis.z;
+            return Mathf.Min(Step/axis.z,inside/(b+Mathf.Sqrt(b*b+a*inside)));
+        }
+    }
+
+    public sealed partial class CargoTrike
+    {
+        readonly RaycastHit[] hits=new RaycastHit[16];
+        readonly Collider[] solids=new Collider[24];
+        Collider island,deck;
+        Vector3 GravityUp => Quaternion.Inverse(game.Rotation)*Vector3.up;
+        readonly Vector3[] crewFeet=new Vector3[CrewCoordinates.Capacity];
+        int people;
+        internal bool CrewBlocked { get; private set; }
+        RiderSeat seat;
+
+        // Let the saddle absorb short changes in wheel height. Only heave
+        // and tilt are sprung. Steering and the rider's head follow input
+        // immediately, including when looking at a dash switch.
+        internal struct RiderSeat
+        {
+            Vector3 previous,tiltRate;
+            float height,heaveRate;
+            internal Vector3 Up {get;private set;}
+            internal float Heave => height-previous.y;
+
+            internal void Sample(Vector3 p,Vector3 up,float dt)
+            {
+                if(Up==Vector3.zero || !(dt>0) || dt>.25f)
+                {
+                    Up=up;
+                    previous=p;
+                    height=p.y;
+                    tiltRate=Vector3.zero;
+                    heaveRate=0;
+                    return;
+                }
+                // Transport along the previous support plane. A long steady
+                // slope must not leave the eye trailing above the saddle.
+                var delta=p-previous;
+                height-=(delta.x*Up.x+delta.z*Up.z)/Mathf.Max(.6f,Up.y);
+                height=Mathf.SmoothDamp(height,p.y,ref heaveRate,.11f,8,dt);
+                height=Mathf.Clamp(height,p.y-.045f,p.y+.045f);
+                var smooth=Vector3.SmoothDamp(Up,up,ref tiltRate,.12f,8,dt);
+                Up=(up+Vector3.ClampMagnitude(smooth-up,.055f)).normalized;
+                previous=p;
+            }
+        }
+
+        internal void PlaceEyes(Transform eyes,float yaw,float pitch,float dt)
+        {
+            var root=Root;
+            if(mountedFrame==Time.frameCount) seat=default;
+            seat.Sample(root.position,root.up,dt);
+            var basis=Quaternion.Inverse(root.rotation);
+            var tilt=basis*Quaternion.FromToRotation(root.up,seat.Up)*root.rotation;
+            eyes.SetLocalPositionAndRotation(tilt*new Vector3(0,1.636f,.07f)+basis*Vector3.up*seat.Heave,
+                tilt*Quaternion.Euler(pitch,yaw,0));
+        }
+
+        // Visitors report feet in our deck frame. A person walking from
+        // another ship reports feet in that ship's tangent frame instead.
+        // Resolve once per tick, outside the wheel substeps.
+        void ObserveCrew()
+        {
+            people=0;
+            var crew=game.Crew;
+            if(!crew.Active || crew.Visiting) return;
+            foreach(var pilot in crew.Pilots)
+            {
+                if(pilot.Peer==crew.LocalPeer || pilot.Frame.Lost) continue;
+                var feet=pilot.Frame.Feet;
+                if(pilot.Aboard!=crew.LocalPeer)
+                {
+                    if(!pilot.Frame.Outside) continue;
+                    var vessel=crew.Pilot(pilot.Aboard);
+                    if(vessel==null || !vessel.Frame.Landed ||
+                       !CrewCoordinates.Relative(crew.Me.Frame,vessel.Frame,out var offset,out var rotation)) continue;
+                    feet=offset+rotation*feet;
+                }
+                if((feet-Root.position).sqrMagnitude<81) crewFeet[people++]=feet;
+            }
+        }
+
+        // Allow backing away if a delayed pose places a suit against the
+        // chassis. Blocking all motion there would trap both players.
+        internal static float SuitGap(Vector3 local)
+        {
+            if(local.y>1.45f || local.y< -1.86f) return float.PositiveInfinity;
+            return Mathf.Max(Mathf.Abs(local.x)-.86f,Mathf.Abs(local.z)-1.46f);
+        }
+
+        bool CrewInLane(Vector3 position,Quaternion rotation)
+        {
+            for(int i=0;i<people;i++)
+            {
+                var feet=crewFeet[i];
+                float gap=SuitGap(Quaternion.Inverse(rotation)*(feet-position));
+                if(gap<0 && gap<=SuitGap(Root.InverseTransformPoint(feet))) return true;
+            }
+            return false;
+        }
+
+        bool ClearExit(Vector3 feet)
+        {
+            for(int i=0;i<people;i++)
+            {
+                var d=crewFeet[i]-feet;
+                if(Mathf.Abs(d.y)<1.8f && d.x*d.x+d.z*d.z<.7f*.7f) return false;
+            }
+            return true;
+        }
+
+        // Wheel queries over the hold and moving treads use the ship frame,
+        // even when the landed ship is tilted relative to planetary gravity.
+        bool OnDeck(Vector3 p) => Mathf.Abs(p.x)<2.32f && p.z<=-9.2f &&
+            p.z>Ramp.Tip.z-1.2f && p.y>=Mathf.Min(0,Ramp.Tip.y)-.54f;
+
+        // Free rolling can slow to zero then reverse on an incline. Bearing
+        // and tyre losses can hold a shallow slope but cannot reverse the
+        // direction by themselves.
+        internal static float Roll(float velocity,float downhill,float load,bool metal,float dt,
+            bool motorBrake=false,bool brake=false)
+        {
+            float v=Mathf.Abs(velocity);
+            float resistance=.055f+load*(metal?.022f:.065f)+v*(.055f+.012f*v);
+            // Closing the throttle on a live motor gives immediate drag
+            // in either gear. Ease off near rest so only the service brake
+            // can hold the trike against the pull of a sustained grade.
+            if(brake) resistance+=11;
+            else if(motorBrake) resistance+=Mathf.Min(6.5f,4.65f+.28f*v)*v/(v+.19f);
+            return Mathf.MoveTowards(velocity+downhill*dt,0,resistance*dt);
+        }
+
+        void Drive(float power,float turn,bool brake,float dt)
+        {
+            bool carried=Ramp.RiderMotion(Root.position,out var delta);
+            // The ship provides its own deck gravity in flight. On the
+            // ground a ramp or a tilted floor shares the planet's gravity.
+            bool flying=game.InOrbit || game.Hovering;
+            Vector3 vertical=flying?Vector3.up:GravityUp;
+            float gravity=flying?9.81f:Orbit.GravityAt(game.Altitude);
+            float Downhill() => -gravity*Vector3.Dot(vertical,Root.forward);
+            float Load() => gravity*Mathf.Clamp01(Vector3.Dot(vertical,Root.up));
+            if(speed==0 && skid==Vector3.zero && power==0 && !carried && !Ramp.Moving &&
+                (brake || Roll(0,Downhill(),Load(),OnDeck(Root.position),dt)==0))
+            {
+                steer=Mathf.MoveTowards(steer,turn*36,130*dt);
+                blocked=false;
+                Model.Drive(steer,0);
+                return;
+            }
+            Physics.SyncTransforms();
+            float travel=0;
+            blocked=false;
+            // Substeps keep glancing impacts and slide seams frame stable.
+            for(float left=Mathf.Min(.2f,dt);left>0;)
+            {
+                float step=Mathf.Min(left,.1f/Mathf.Max(10,Mathf.Abs(speed)+skid.magnitude));
+                left-=step;
+                var p=Root.position;
+                bool metal=OnDeck(p);
+                float grade=Downhill();
+                speed=Roll(speed,grade,Load(),metal,step,Powered && power==0,brake);
+                if(!brake && power!=0)
+                {
+                    float limit=fuel<=0?.85f:metal?2.55f:Loaded?7:9;
+                    float target=power*(power<0 ? Mathf.Min(4,limit) : limit);
+                    float rate=power*speed<0 ? 7.5f : Loaded?3:4.2f;
+                    // Low gearing leaves enough torque to reverse up a
+                    // previously lowered ramp even after lifting off.
+                    if(metal && power*grade<0) rate+=Mathf.Abs(grade)*.8f;
+                    speed=Mathf.MoveTowards(speed,target,rate*step);
+                }
+                skid=Vector3.MoveTowards(skid,Vector3.zero,(brake?8:Loaded?3.4f:4.6f)*step);
+                float distance=speed*step;
+                steer=Mathf.MoveTowards(steer,turn*Mathf.Lerp(36,17,Mathf.Abs(speed)/9),145*step);
+                float angle=Mathf.Rad2Deg*distance*Mathf.Tan(steer*Mathf.Deg2Rad)/(2*HalfBase);
+                var yaw=Root.rotation*Quaternion.Euler(0,angle,0);
+                // Advance on the rear axle's arc, including any residual
+                // sideways motion from a glancing blow.
+                var facing=yaw*Vector3.forward;
+                var next=p+(Root.forward+facing)*(.5f*distance)+(facing-Root.forward)*HalfBase+skid*step;
+                if(carried)
+                {
+                    next+=delta;
+                    carried=false;
+                }
+                if(!SeatWheels(next,yaw,out var position,out var rotation))
+                {
+                    blocked=true;
+                    speed=Mathf.MoveTowards(speed,0,18*step);
+                    skid=Vector3.MoveTowards(skid,Vector3.zero,18*step);
+                    continue;
+                }
+                if(Obstructed(position,rotation,out var normal))
+                {
+                    blocked=true;
+                    var velocity=Root.forward*speed+skid;
+                    if(CrewBlocked)
+                    {
+                        speed=0;
+                        skid=Vector3.zero;
+                        break;
+                    }
+                    normal=Vector3.ProjectOnPlane(normal,Root.up).normalized;
+                    if(normal==Vector3.zero) normal=-velocity.normalized;
+                    var after=Deflect(velocity,normal,Loaded,out float closing);
+                    Impact=Mathf.Max(Impact,closing);
+                    speed=Vector3.Dot(after,Root.forward);
+                    skid=after-Root.forward*speed;
+                    continue;
+                }
+                Root.SetPositionAndRotation(position,rotation);
+                travel+=distance;
+            }
+            Model.Drive(steer,travel);
+        }
+
+        // Normal momentum compresses the bumper, tangential momentum
+        // carries the tyres along the obstacle until friction wins.
+        internal static Vector3 Deflect(Vector3 velocity,Vector3 normal,bool loaded,out float closing)
+        {
+            closing=Mathf.Max(0,-Vector3.Dot(velocity,normal));
+            float recoil=Mathf.Min(.95f,Mathf.Max(0,closing-.25f)*(loaded?.11f:.16f));
+            var tangent=Vector3.ProjectOnPlane(velocity,normal);
+            float scrub=Mathf.Min(.3f,closing*(loaded?.04f:.055f));
+            return tangent*(1-scrub)+normal*recoil;
+        }
+
+        bool SeatWheels(Vector3 p,Quaternion yaw,out Vector3 seat,out Quaternion rotation)
+        {
+            seat=default;
+            rotation=default;
+            var up=OnDeck(p)?Vector3.up:GravityUp;
+            Vector3 offset=yaw*Vector3.forward*HalfBase, axle=yaw*Vector3.right*HalfTrack;
+            if(!Support(p+offset,up,.38f,out var nose,true) ||
+               !Support(p-offset-axle,up,.38f,out var left,true) ||
+               !Support(p-offset+axle,up,.38f,out var right,true)) return false;
+            var rear=(left+right)*.5f;
+            var heading=nose-rear;
+            var normal=Vector3.Cross(heading,right-left).normalized;
+            if(Vector3.Dot(normal,up)<.66f) return false;
+            rotation=Quaternion.LookRotation(heading,normal);
+            seat=(rear+nose)*.5f;
+            return true;
+        }
+
+        // Use the published triangles, never the terrain forecast. A
+        // basalt outcrop, crate or tree cannot become an invisible road.
+        bool Road(Collider c)
+        {
+            if(c==island || c==deck) return true;
+            if(c is MeshCollider && c.name=="Ocean island") { island=c; return true; }
+            if(c is BoxCollider && c.name=="Cargo deck") { deck=c; return true; }
+            return false;
+        }
+
+        bool Support(Vector3 p,Vector3 up,float reach,out Vector3 contact,bool wheel=false)
+        {
+            contact=default;
+            float nearest=reach*2;
+            int count=Physics.RaycastNonAlloc(p+up*reach,-up,hits,nearest,Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+            if(count==hits.Length) return false;
+            bool found=false;
+            for(int i=0;i<count;i++)
+            {
+                var hit=hits[i];
+                if(hit.distance>=nearest || Vector3.Dot(hit.normal,up)<.66f) continue;
+                bool sill=hit.transform==Ramp.Root && Mathf.Abs(hit.point.y-Deck)<.002f;
+                bool tread=Ramp.IsTread(hit);
+                if(!sill && !tread && !Road(hit.collider)) continue;
+                // A nearby hillside below an airborne ship is never the
+                // next tread. Stop at the unsupported edge of the ramp.
+                if(hit.collider==island && (game.InOrbit || game.Hovering ||
+                   game.Local.Position.y+(game.Rotation*hit.point).y<0)) continue;
+                contact=hit.point;
+                if(wheel && tread) contact+=up*Ramp.TyreRise(hit.point,up);
+                nearest=hit.distance;
+                found=true;
+            }
+            return found;
+        }
+
+        bool Obstructed(Vector3 feet,Quaternion attitude,out Vector3 normal)
+        {
+            normal=Vector3.zero;
+            if(CrewInLane(feet,attitude))
+            {
+                CrewBlocked=true;
+                return true;
+            }
+            var up=attitude*Vector3.up;
+            var center=feet+up*.73f;
+            int count=Physics.OverlapBoxNonAlloc(center,new(.52f,.57f,1.10f),
+                solids,attitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if(count==solids.Length) return true;
+            for(int i=0;i<count;i++)
+            {
+                var c=solids[i];
+                if(c==chassis || c.transform==game.transform || Road(c) || Ramp.SupportsWheels(c)) continue;
+                // Match the query height to the chassis proxy, which sits
+                // lower for walking players and is disabled while riding.
+                if(!Physics.ComputePenetration(chassis,center-attitude*chassis.center,attitude,
+                    c,c.transform.position,c.transform.rotation,out normal,out _))
+                    normal=(center-c.bounds.ClosestPoint(center)).normalized;
+                return true;
+            }
+            return Physics.CheckSphere(feet+up*1.51f,.22f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        }
+
+        bool TryExit(CharacterController motor,out Vector3 feet)
+        {
+            Physics.SyncTransforms();
+            var up=OnDeck(Root.position)?Vector3.up:GravityUp;
+            float radius=motor.radius+motor.skinWidth+.015f;
+            for(int i=0;i<8;i++)
+            {
+                float side=i%2==0 ? 1 : -1;
+                var step=i<6 ? Root.right*(side*(.64f+radius))+Root.forward*((i/2-1)*.51f)
+                    : Root.forward*(side*(1.20f+radius));
+                if(!Support(Root.position+step,up,.65f,out feet) || !ClearExit(feet)) continue;
+                feet+=up*.095f;
+                var low=feet+up*radius;
+                var high=feet+up*(motor.height-radius);
+                if(!Physics.CheckCapsule(low,high,radius,Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore)) return true;
+            }
+            feet=default;
+            return false;
+        }
+    }
+}

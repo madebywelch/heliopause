@@ -33,6 +33,7 @@ namespace Heliopause
         readonly Vector4[] hits, normals;
         readonly Vector3[] trajectories;
         public Vector3 ShowerHead => rose;
+        public byte Preset => (byte)preset;
         public int DeflectedJets { get; private set; }
         public float FlushProgress => flush>0 ? 1-flush/FlushSeconds : 0;
 
@@ -227,8 +228,8 @@ namespace Heliopause
             if(renderer) Object.Destroy(renderer.gameObject);
         }
 
-        // Four litres/minute and 4.18 kJ per litre per degree above cold feed.
-        public float LoadKW => (running ? .09f+4f/60*4.18f*(Temperatures[preset]-Temperatures[0]) : 0)
+        // Heating water takes 4.18 kJ per litre per degree above cold feed.
+        public float LoadKW => (running ? .09f+WaterState.ShowerRate/60f*4.18f*(Temperatures[preset]-Temperatures[0]) : 0)
                                +(flush>0 ? .18f : 0);
 
         public void Test(Ray ray,bool live,ref string nearest,ref float range)
@@ -267,7 +268,7 @@ namespace Heliopause
         {
             "Toilet lid"=>raised ? "Close lid" : "Open lid",
             "Shower temperature"=>$"Temperature    {Settings[preset]}    {Temperatures[preset]*1.8f+32:0} °F",
-            "Shower"=>running ? $"Shower    4 L/min    {Temperatures[preset]*1.8f+32:0} °F" : "Start shower",
+            "Shower"=>running ? $"Shower    {WaterState.ShowerRate} L/min    {Temperatures[preset]*1.8f+32:0} °F" : "Start shower",
             "Flush"=>flush>0 ? "Flushing" : "Flush",
             _=>null
         };
@@ -278,12 +279,24 @@ namespace Heliopause
             flush=0;
         }
 
-        public void Tick(float dt)
+        public void Follow(bool shower,bool lidOpen,byte temperature,bool flushing,float dt)
+        {
+            running=shower;
+            raised=lidOpen;
+            preset=temperature;
+            if(!flushing) flush=0;
+            else if(flush<=0) flush=FlushSeconds;
+            Tick(dt,flushing);
+        }
+
+        public void Tick(float dt,bool flushing=false)
         {
             heatAngle=Mathf.MoveTowards(heatAngle,(preset-1)*70,dt*354);
             flowAngle=Mathf.MoveTowards(flowAngle,running ? 140 : 0,dt*465);
             travel=Mathf.MoveTowards(travel,raised ? 1 : 0,dt*1.78f);
-            flush=Mathf.Max(0,flush-dt);
+            // A visitor holds the final pose until the captain clears the
+            // flush bit. A late snapshot must not restart the animation.
+            flush=Mathf.Max(flushing?.001f:0,flush-dt);
             heat.Pose(heatAngle);
             valve.Pose(flowAngle);
             lid.Pose((kestrel?-91:-94)*Mathf.SmoothStep(0,1,travel));

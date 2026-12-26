@@ -29,22 +29,25 @@ namespace Heliopause
             internal bool Shell;
         }
 
-        internal void Bind(KestrelModel model)
+        bool sounder;
+        internal void Bind(KestrelModel model,Dictionary<KestrelModel.Part,MeshRenderer> copies=null)
         {
+            sheets.Clear();
+            sounder=model.IsSounder;
             foreach(var part in model.Parts)
             {
                 if(part.Material=="K / gunmetal") exposed=part.Renderer.sharedMaterial;
                 if(part.Material=="K / rubber") lining=part.Renderer.sharedMaterial;
                 if(part.Path is not ("Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque")) continue;
-                if(part.Material is not ("K / ablation shield" or "K / opaline titanium" or "K / deep ocean enamel"
-                    or "K / burnished petrol" or "K / ceramic hatches" or "K / hairline")) continue;
+                if(!KestrelLiner.Plating(part)) continue;
                 bool shell=part.Name.StartsWith("Lower shell",StringComparison.Ordinal) ||
                     part.Name.StartsWith("Crown fairing",StringComparison.Ordinal) ||
                     part.Name.StartsWith("Topsides",StringComparison.Ordinal) ||
                     part.Name.StartsWith("Lift well / aperture",StringComparison.Ordinal);
-                sheets.Add(new Sheet { Filter=part.Transform.GetComponent<MeshFilter>(),
-                    Renderer=part.Transform.GetComponent<MeshRenderer>(), Original=part.Mesh,
-                    Finish=part.Renderer.sharedMaterial, Shell=shell });
+                var renderer=part.Renderer;
+                if(copies!=null && !copies.TryGetValue(part,out renderer)) continue;
+                sheets.Add(new Sheet { Filter=renderer.GetComponent<MeshFilter>(),
+                    Renderer=renderer, Original=part.Mesh, Finish=renderer.sharedMaterial, Shell=shell });
             }
         }
 
@@ -58,7 +61,7 @@ namespace Heliopause
                 if(!sheet.Filter || !sheet.Renderer.enabled || !sheet.Filter.gameObject.activeInHierarchy) continue;
                 var mesh=sheet.Original;
                 if(mesh.bounds.SqrDistance(point)>radius*radius) continue;
-                var surface=sheet.Panel??=new Panel(sheet.Filter,mesh,true);
+                var surface=sheet.Panel??=new Panel(sheet.Filter,mesh,true,sounder);
                 if(!surface.Strike(point,inward,force,rupture,out var hole)) continue;
                 if(!sheet.Bent)
                 {
@@ -204,7 +207,7 @@ namespace Heliopause
             readonly float units;
             public float Units => units;
             readonly int reserve;
-            readonly bool separate;
+            readonly bool separate,sounder;
             public Vector3 Contact {get; private set;}
             public float Nearest {get; private set;}
             readonly bool[] painted,lamps,rigid;
@@ -241,8 +244,9 @@ namespace Heliopause
                     p.z+r >= lo.z && p.z-r <= hi.z;
             }
 
-            public Panel(MeshFilter skin, Mesh mesh,bool separate=false)
+            public Panel(MeshFilter skin, Mesh mesh,bool separate=false,bool sounder=false)
             {
+                this.sounder=sounder;
                 this.separate=separate;
                 midpoints=new(separate?512:16384);
                 reserve=separate?1024:32768;
@@ -421,7 +425,7 @@ namespace Heliopause
                 {
                     // Keep the boarding pocket, pressure deck and glazing reveals
                     // clear while allowing the exposed nose and keel to crumple.
-                    clearance=KestrelLiner.Clearance(ship);
+                    clearance=KestrelLiner.Clearance(ship,sounder);
                 }
                 else
                 {
@@ -602,7 +606,7 @@ namespace Heliopause
                 next = rest.Count;
                 recess.Add(index,next);
                 var ship = toShip.MultiplyPoint3x4(vertices[index]);
-                float space = separate ? KestrelLiner.Clearance(ship) : Mathf.Max(Mathf.Abs(ship.x)-1.65f,
+                float space = separate ? KestrelLiner.Clearance(ship,sounder) : Mathf.Max(Mathf.Abs(ship.x)-1.65f,
                     Mathf.Max(Mathf.Abs(ship.y-1.17f)-1.17f,Mathf.Abs(ship.z+1.24f)-4.8f));
                 var shift = direction * (Mathf.Clamp(space,.008f,.16f)*units);
                 rest.Add(rest[index]+shift);

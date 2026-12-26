@@ -92,7 +92,7 @@ namespace Heliopause
 
         public PressurePane(Transform hull,bool side):this(hull.Find(side?"WindowSide":"WindowFront").GetComponent<MeshFilter>(),side,null) {}
 
-        public PressurePane(MeshFilter filter,bool side,KestrelModel model)
+        public PressurePane(MeshFilter filter,bool side,KestrelModel model,bool deckSpace=false)
         {
             pane=filter;
             wrap=model!=null;
@@ -109,7 +109,7 @@ namespace Heliopause
             renderer=pane.GetComponent<Renderer>();
             positions=pristine.vertices;
             normals=pristine.normals;
-            var matrix=pane.transform.localToWorldMatrix;
+            var matrix=deckSpace?Matrix4x4.identity:pane.transform.localToWorldMatrix;
             var world=System.Array.ConvertAll(positions,matrix.MultiplyPoint3x4);
             bounds=new Bounds(world[0],Vector3.zero);
             foreach(var p in world) bounds.Encapsulate(p);

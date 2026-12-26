@@ -28,11 +28,14 @@ Shader "Heliopause/Breakers"
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "../Shaders/AerialPerspective.hlsl"
             #include "../Shaders/TerrainNoise.hlsl"
             TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
             #include "SeaOptics.hlsl"
             float _HorizonBand, _MarineVisible;
+            float4 _DiveOptics;
             TEXTURE2D(_MarineLayer); SAMPLER(sampler_MarineLayer);
             float4 _FlightPosition, _SeaMinerals, _GroundObserver;
             TEXTURE2D(_SeaWake); SAMPLER(sampler_SeaWake);
@@ -144,7 +147,10 @@ Shader "Heliopause/Breakers"
                 float runup = (.18+.39*bank)+breaker*(.42+.85*bank);
                 float surf = (1-smoothstep(.015,runup,abs(depth)))*(.28+.35*breaker+.27*skin.cells);
                 surf = max(surf,breaker*(1-smoothstep(.3,3.5,depth))*(.42+.42*bank));
-                float contact = (1-smoothstep(.028,.84,contactDistance))*(.21+.49*churn);
+                float contact = (1-smoothstep(.015,.42,contactDistance))*(.16+.52*churn);
+                // Avoid dragging nearby surfaces across the waterline on a
+                // steep facet. Keep reflection and depth at the actual hit.
+                float refraction = smoothstep(.012,.28,contactDistance);
                 float foam = max(max(wake.z*(1-.77*jets),contact),surf);
                 float3 incident = _MainLightColor.rgb*beam.shadowAttenuation;
                 float3 water = WaterRadiance(skin,v,sun,incident,illumination,minerals,sky,depth,foam);
@@ -155,7 +161,7 @@ Shader "Heliopause/Breakers"
                 {
                     float2 uv=GetNormalizedScreenSpaceUV(i.positionCS);
                     float3 tilt=TransformWorldToViewDir(TransformObjectToWorldDir(float3(skin.n.x,0,skin.n.z)));
-                    float2 bend=tilt.xy*float2(.016,-.016)*saturate(12/max(1,dist));
+                    float2 bend=tilt.xy*float2(.016,-.016)*saturate(12/max(1,dist))*refraction;
                     float4 body=SAMPLE_TEXTURE2D(_MarineLayer,sampler_MarineLayer,uv+bend);
                     if(body.a>dist)
                     {
@@ -166,8 +172,28 @@ Shader "Heliopause/Breakers"
                         water=lerp(water,body.rgb,through);
                     }
                 }
-                float occlusion = (1-smoothstep(.03,2.3,contactDistance))*smoothstep(-4,0,i.pos.y);
-                water *= 1-.57*occlusion;
+                // Chase view draws the near sea after opaque geometry. A
+                // facet can reveal a submerged wing, never objects in front.
+                [branch] if(_DiveOptics.y>.5 && _HorizonBand<.5 && v.y>0 && dist<95)
+                {
+                    float2 uv=GetNormalizedScreenSpaceUV(i.positionCS);
+                    float3 tilt=TransformWorldToViewDir(TransformObjectToWorldDir(float3(skin.n.x,0,skin.n.z)));
+                    float2 bend=tilt.xy*float2(.011,-.011)*saturate(25/max(1,dist))*refraction;
+                    float2 sampleUV=saturate(uv+bend);
+                    float behind=LinearEyeDepth(SampleSceneDepth(sampleUV),_ZBufferParams);
+                    float path=dist*(behind/max(.01,-TransformWorldToView(i.pos).z)-1);
+                    if(path>0 && path<34)
+                    {
+                        float3 bodyPoint=i.pos-GetWorldSpaceNormalizeViewDir(i.pos)*path;
+                        float shape=1-smoothstep(.9,2.1,WaterHullDistance(bodyPoint));
+                        float entry=saturate(dot(skin.n,v));
+                        float visibility=(1-pow(1-entry,4))*(1-saturate(foam*1.23+jets));
+                        float3 clarity=exp(-float3(.26,.135,.09)*path)*visibility*shape;
+                        water=lerp(water,SampleSceneColor(sampleUV),clarity);
+                    }
+                }
+                float occlusion = (1-smoothstep(.015,1.1,contactDistance))*smoothstep(-4,0,i.pos.y);
+                water *= 1-.40*occlusion;
                 water += jets*float3(.017,.055,.18)*(.48+skin.cells);
                 float3 submerged = illumination*float3(.006,.052,.081)*
                     (.37+.85*saturate(-dot(skin.n,v))+.4*skin.cells);

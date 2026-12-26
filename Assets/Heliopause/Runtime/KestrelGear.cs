@@ -14,7 +14,7 @@ namespace Heliopause
             new(-2.37f,-2.25f,8.78f),new(2.37f,-2.25f,8.78f),
             new(-3.77f,-2.25f,-9.52f),new(3.77f,-2.25f,-9.52f)
         };
-        static Vector3 Socket(int i) => new((i%2==0?-1:1)*(i<2?2.1f:3.25f),i<2?-.68f:-.39f,i<2?8.1f:-8.7f);
+        internal static Vector3 Socket(int i) => new((i%2==0?-1:1)*(i<2?2.1f:3.25f),i<2?-.68f:-.39f,i<2?8.1f:-8.7f);
         static Vector3 Joint(int i) => Feet[i]+Vector3.up*Ankle;
         static Vector3 Axis(int i) => (Socket(i)-Vector3.up*.14f-Joint(i)).normalized;
         static Vector3 Toe(int i) => Vector3.ProjectOnPlane(Feet[i]-Socket(i),Vector3.up).normalized;

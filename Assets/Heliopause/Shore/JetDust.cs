@@ -31,7 +31,8 @@ namespace Heliopause
             var shader=Resources.Load<Shader>("JetDust");
             if(!shader || !shader.isSupported)
             {
-                Debug.LogError("JetDust shader missing or unsupported. Dry exhaust wash unavailable.",owner);
+                if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null)
+                    Debug.LogError("JetDust shader missing or unsupported. Dry exhaust wash unavailable.",owner);
                 return;
             }
             sediment=new Material(shader);
@@ -92,7 +93,7 @@ namespace Heliopause
                 ("Tide pools" or "Lava benches" or "Fractured basalt" or "Ocean island")) return false;
             if(!sampled)
             {
-                tide.Sample(latitude*OceanWorld.Radius,longitude*OceanWorld.Radius,air,Time.timeAsDouble);
+                tide.Sample(latitude*OceanWorld.Radius,longitude*OceanWorld.Radius,air,air.SeaTime);
                 sampled=true;
             }
             var p=game.Rotation*hit.point;

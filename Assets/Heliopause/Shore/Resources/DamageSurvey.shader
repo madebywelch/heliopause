@@ -46,15 +46,18 @@ Shader "Heliopause/Hull survey"
                 half3 tone=lerp(half3(.024,.13,.18),half3(.12,.46,.54),surface);
                 tone=lerp(tone,half3(.44,1.10,1.24),saturate(rim+cut));
                 half opacity=lerp(.067,.062,_Shell)+rim*.37+cut*.49;
-                float damage=0;
+                float damage=0, fault=0;
                 [loop] for(int k=0;k<(int)_DamageCount;k++)
                 {
                     float3 offset=p-_Anchors[k].xyz;
                     float radius=_Anchors[k].w;
-                    damage=max(damage,saturate(1-dot(offset,offset)/(radius*radius)));
+                    float strength=saturate(1-dot(offset,offset)/(radius*radius));
+                    damage=max(damage,strength);
+                    // Negative radii are cosmetic dents and sealed cracks.
+                    if(radius>0) fault=max(fault,strength);
                 }
-                half3 fault=lerp(half3(1.45,.40,.033),half3(1.96,.061,.012),damage);
-                return half4(lerp(tone,fault,smoothstep(0,.74,damage)),max(opacity,.92*damage));
+                half3 heat=lerp(half3(1.45,.49,.035),half3(1.96,.061,.012),smoothstep(.02,.48,fault));
+                return half4(lerp(tone,heat,smoothstep(0,.74,damage)),max(opacity,.92*damage));
             }
             ENDHLSL
         }

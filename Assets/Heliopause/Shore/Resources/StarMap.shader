@@ -22,7 +22,8 @@ Shader "Heliopause/System Chart"
             float4 _PlotStar, _Selection, _Lens, _Vessel;
             float3 _PlotRight, _PlotUp, _PlotNear;
             float2 _PlotSize, _Bearing;
-            float _HiddenShip;
+            float _HiddenShip, _ShowShip, _Globe;
+            float4 _Depot;
             static const float3 Mint=float3(.13,1,.78), Gold=float3(1,.51,.15);
 
             struct Output { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; };
@@ -70,9 +71,10 @@ Shader "Heliopause/System Chart"
                 float3 r=frac(samplePoint)-(.69*seed.yzx+.155);
                 float d=dot(r,r);
                 float3 hue=lerp(float3(.49,.72,1),float3(1,.84,.67),seed.x);
-                float magnitude=.59*pow(seed.w,28)*exp2(-d*58*clamp(_Lens.z/835,1,5));
+                float magnitude=.83*pow(seed.w,25)*exp2(-d*52*clamp(_Lens.z/835,1,5));
                 float dust=Field(dir*5)+.32*Field(dir*14);
-                return float3(.006,.008,.013)+hue*magnitude+float3(.001,.003,.008)*dust*dust;
+                float veil=exp2(-6*abs(dot(dir,float3(.14,.89,-.43))+.14*(dust-.58)));
+                return float3(.014,.030,.054)+hue*magnitude+float3(.036,.068,.108)*dust*dust*(.4+veil);
             }
 
             float3 Surface(float3 n,float3 view,float facing,float id,float footprint)
@@ -101,7 +103,20 @@ Shader "Heliopause/System Chart"
                 float3 air=lerp(float3(.11,.43,1),float3(.95,.27,.07),dust);
                 float slant=pow(saturate(1-facing),2.8);
                 float3 rim=lerp(air,float3(.89,.94,1),slant*.62);
-                return pow(saturate(lit),.91)+rim*slant*(.075+power*smoothstep(-.21,.42,day)*.67);
+                // Preserve the terminator but retain chart relief on the night side.
+                if(_Globe>=0) lit+=albedo*.07*(1-smoothstep(-.22,.15,day));
+                float3 color=pow(saturate(lit),.67)+rim*slant*(.075+power*smoothstep(-.21,.42,day)*.67);
+                if(_Globe>=0)
+                {
+                    // Fifteen degree graticule with analytic pixel width.
+                    float2 angular=float2(asin(clamp(n.x,-1,1)),atan2(n.z,n.y+1e-8));
+                    float2 fraction=abs(frac(angular*(12/PI)+.5)-.5);
+                    float2 pitch=float2(1,length(n.yz))*(PI/12)*Radius*facing/footprint;
+                    float2 d=fraction*pitch;
+                    float ink=(1-smoothstep(.13,1,min(d.x,d.y)))*smoothstep(5,22,pitch.y);
+                    color=lerp(color,float3(.48,.80,.86),.17*ink);
+                }
+                return color;
             }
 
             float3 Photosphere(float3 n,float facing)
@@ -138,11 +153,14 @@ Shader "Heliopause/System Chart"
                 float3 view=Inertial(ray);
                 float3 color=Space(view);
                 int home=(int)_Selection.z, target=(int)_Selection.w;
-                float2 a=Project(_Bodies[home].xyz),b=Project(_Bodies[target].xyz);
-                float t;
-                float d=Segment(p,a,b,t);
-                float along=length(a-b)*t;
-                color+=Gold*(1-smoothstep(.15,1.36,d))*lerp(.1,.68,smoothstep(.28,.46,frac(along*.065)));
+                if(_Globe<0 && home!=target)
+                {
+                    float2 a=Project(_Bodies[home].xyz),b=Project(_Bodies[target].xyz);
+                    float t;
+                    float d=Segment(p,a,b,t);
+                    float along=length(a-b)*t;
+                    color+=Gold*(1-smoothstep(.15,1.36,d))*lerp(.1,.68,smoothstep(.28,.46,frac(along*.065)));
+                }
 
                 float depth=1e6, mask=0;
                 int nearest=-1;
@@ -150,10 +168,11 @@ Shader "Heliopause/System Chart"
                 float facing=0,footprint=0;
                 [unroll] for(int i=0;i<5;i++)
                 {
+                    if(_Globe>=0 && i!=_Globe) continue;
                     float4 body=_PlotStar;
                     if(i<4) body=_Bodies[i];
                     float3 tint=i==home?Mint:i==target?Gold:float3(.39,.67,.92);
-                    color+=tint*Path(q,ray,i)*(i==4?.18:.43);
+                    if(_Globe<0) color+=tint*Path(q,ray,i)*(i==4?.18:.43);
 
                     float distanceToCenter=dot(ray,body.xyz);
                     float3 delta=distanceToCenter*ray-body.xyz;
@@ -167,8 +186,8 @@ Shader "Heliopause/System Chart"
                     else
                     {
                         float3 air=lerp(float3(.04,.40,1),float3(.88,.29,.07),Aerosol(i));
-                        color+=air*.22*exp2(-.52*abs(edge));
-                        if(i==_Selection.x || i==_Selection.y)
+                        color+=air*(_Globe>=0?.32*exp2(-.16*abs(edge)):.22*exp2(-.52*abs(edge)));
+                        if(_Globe<0 && (i==_Selection.x || i==_Selection.y))
                         {
                             float focus=1-smoothstep(.32,1.35,abs(edge-7));
                             color+=tint*focus*(i==_Selection.x?.96:.52);
@@ -193,8 +212,16 @@ Shader "Heliopause/System Chart"
                     else surface=Surface(n,view,facing,nearest,footprint);
                     color=lerp(color,surface,mask);
                 }
+                if(_ShowShip>.5) color=Beacon(color,p);
+                if(_Depot.z>.5)
+                {
+                    float2 delta=abs(p-_Depot.xy);
+                    float edge=abs(delta.x+delta.y-15);
+                    color*=1-.78*(1-smoothstep(2,4,edge));
+                    color+=lerp(float3(.23,.87,1),Gold,_Depot.w)*(1-smoothstep(.7,2.3,edge));
+                }
                 // IMGUI applies its own transfer on the final blit.
-                return float4(SRGBToLinear(saturate(Beacon(color,p))),1);
+                return float4(SRGBToLinear(saturate(color)),1);
             }
             ENDHLSL
         }

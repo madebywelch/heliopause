@@ -27,11 +27,17 @@ namespace Heliopause
                 if(lamp.shadows==LightShadows.None) continue;
                 var data=lamp.GetUniversalAdditionalLightData();
                 data.usePipelineSettings=false;
-                // Four 512 px task lights leave the porch its full 1024 px tile.
                 data.additionalLightsShadowResolutionTier=UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
             }
+            // The two vestibule lights cover only 3 m. Giving them the same
+            // tiles as the cabin keeps the exterior porch at full resolution
+            // even with all three cargo shadows in the 2048 px atlas.
+            foreach(var fixture in fixtures)
+                if(fixture.circuit=="Porch" && fixture.lamp && fixture.lamp.range<=3f)
+                    fixture.lamp.GetUniversalAdditionalLightData().additionalLightsShadowResolutionTier=
+                        UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
 
-            if(!QualitySettings.realtimeReflectionProbes) return;
+            if(!QualitySettings.realtimeReflectionProbes || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
             var go=new GameObject("Cabin radiance");
             go.transform.SetParent(weather.transform,false);
             go.transform.localPosition=Kestrel.Active ? new Vector3(0,1.48f,3.6f) : new(0,1.35f,.61f);

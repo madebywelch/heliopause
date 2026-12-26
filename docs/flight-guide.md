@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0021 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -8,7 +8,7 @@ For playtest feedback, read the four-digit **Build** number at the top right of 
 
 Choose **Fair weather** or **Storm front** on the title screen, then click **New session** to start a fresh flight. **Enter** continues your saved flight if one exists. The weather keeps changing after you start. Open **Controls & settings** to review the keys or change steering and audio settings.
 
-1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. Press **I** to start the engines. In the engine room the shield vibrates and the mounts rattle more at high speed or high reactor temperature. Watch the 3.5-second countdown. You can set the throttle during startup by holding **Left Shift** to 20%. Lift, steering thrust and warp become available at the end of the countdown. Cutting the engine stops thrust immediately and the turbines wind down over 2.8 seconds.
+1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. Press **I** to start the engines. In the engine room the shield vibrates and the mounts rattle more at high speed or high reactor temperature. You can lift, steer and apply throttle immediately. A cold engine builds thrust over 2.2 seconds. Restarting while the turbines are still spinning shortens the run-up. Hold **Left Shift** to set 20% throttle.
 2. Hold **Space** to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** and increase throttle to climb faster. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
 3. Release **Space** to fly where the nose points. The throttle stays where you set it, even when you leave the chair. At speed, compare your heading with your ground track. Turning the nose or firing the lift jets takes time to bend your flight path. In atmospheric flight, holding **Left Ctrl** reduces throttle to 20%. Release and press again to go below 20% and cut powered lift. Hold **C** to descend under power.
 4. Use the mouse or arrow keys to steer. **Q** and **E** roll the ship. **R** levels the nose and wings. **H** brakes and holds position at 20% power. The ship leans into crosswinds and steers its jets to oppose drift. Press **H** again to release, change throttle or use a translation control. You can also start a hover from the ground with **H** at 20% or more.
@@ -16,27 +16,66 @@ Choose **Fair weather** or **Storm front** on the title screen, then click **New
 
 ## Carry a dispatch
 
-![Sounder's three freight racks with the transit cases locked for the crossing](images/hold.webp)
+![View from Sounder's stern with three transit cases secured to the cargo deck](images/hold.webp)
 
-For a first run, pick **Kestrel** for one case or **Sounder** for three. The ships share a cabin layout. Sounder has a wider stern and a longer bow.
+**Kestrel** carries one case on the rack beside the side hatch. **Sounder** has three pallet stations in a walk-through hold. Switch between them on the title screen to compare the hulls at the same landing site.
 
-1. Park on dry ground. From the helm, press **M**, choose **Freight** and select **Ochre**. Accept the **Storm recorder** dispatch. At full condition the trip from Vesper pays 1,200 credits. The map stays live during flight.
-2. Press **Esc**, then **F** to stand. Take the side hatch down to the orange terminal. Aim at the open bay and press **E** to collect the case. Take it up the ramp. Aim at the matching numbered rack beside the hatch and press **E** to lock it in. Check the clamps and the condition label. You can carry one case at a time.
-3. At the helm, select the shipment in the hold if you have several destinations. [Climb and warp](#warp-between-worlds). On arrival, follow the gold marker, heading and nose-down angle on NAV. Watch the projected weather at the terminal. Wait in the cabin if the storm makes the walk unsafe.
-4. Level out, brake with **H**, lower the gear with **L** below 70 m/s and use **C** for a powered descent. The marked pad is 24 m west of the terminal. Settle on dry ground within 150 m. A hard impact can lower the case's condition and your payout.
-5. Release the case with **E** at the rack. Walk it to the receiving bay and press **E** to hand it over. Check the payment on **M**. Landing alone earns nothing.
+### Find the pickup from Vesper orbit
+
+**Collect on Vesper first.** Ochre is the delivery world. You can book in orbit, while hovering or on dry ground. Flight continues with the map open. After one booking, **Orders** reads 1 and **Secured** reads 0. The case is waiting at the Vesper depot.
+
+1. At the helm, press **M**. Select **Vesper** along the bottom, then **Browse freight**. On the **Ochre** row click **View offers**, then **Reserve** beside **Storm recorder**. If you already selected Ochre on the map, **Reserve pickup** books the same dispatch.
+2. Press **Esc**. Follow the amber **PICKUP LZ** marker down to Vesper. An edge arrow points toward a marker outside your view. **Direct** measures the straight line from your camera. **NAV** shows distance along the ground. Direct can still read 145 km when you are right over the landing zone.
+3. Match **HDG** to the bearing beside **PICKUP LZ** and pitch down by **DN**. Brake early with **H**, level with **R**, lower the gear with **L** below 70 m/s and hold **C** to [land](#reentry-and-landing). The clearing is 24 m west of the orange terminal. Touch down on dry ground within 150 m of it.
+4. The marker changes to **PICKUP**. If you booked while parked, start here. Press **F** to stand. To change orders or restore guidance, open **M** → **Manage freight** and choose **Track** beside the exact product.
+
+### Load and deliver
+
+- In **Kestrel**, use **E** at the side hatch and descend the steps. The cargo rack is on your left as you come back aboard.
+- In **Sounder**, open the engineering doors with **E**, walk aft through the machinery and use either wall pad to open the cargo bulkhead. Close it behind you to keep engineering pressurized. Use **E** on the starboard wall control, on your left facing aft. Once the ramp levels, you can step onto it as it extends. Wait for the toe to reach the ground before stepping off. An outside control sits beside the opening.
+
+Follow **PICKUP** to the orange cabinet. Several orders can share the cabinet. Aim at the marked door, check that the prompt says **Collect Storm recorder** and press **E**. Carry the case back to **SECURE RACK 1** or the numbered **SECURE BAY** and press **E** at the clamps. Repeat for each case. A loose case in hand blocks liftoff.
+
+After the last pickup is secure, guidance switches to the receiver automatically. For different destinations, select the shipment you want to deliver first.
+
+1. Clear both doorways and the ramp. At the helm, hold **Option** or **Alt** and click **SEAL + LOCK** on **Habitat**. You can lift with an open hatch or ramp. Close interior doors to protect occupied rooms. Warp requires all exterior doors to be physically closed.
+2. [Climb and warp](#warp-between-worlds) to Ochre. Follow the cyan **CARGO LZ** marker and check the weather on NAV. Land within 150 m of the receiving terminal. A hard impact reduces cargo condition and payment.
+3. Stand, follow **UNLOAD** and press **E** at the clamps. Carry the case to **DELIVERY** and press **E** on the matching terminal bay. The receiver takes the case and credits your balance immediately. Check **M** for the payment.
 
 ![Holding a recorder at the receiving terminal on Ochre](images/delivery.webp)
 
-### Trade and inspections
+### Ride the cargo trike
 
-Select your current world on **Freight** to compare routes. A dispatch has no upfront cost. A trade buys local goods with your credits. Compare **Net** with the risk of damage. To cancel, return the case to the original terminal and confirm **Cancel** on the board. A damaged trade returns only part of its purchase price.
+Aim at the trike in Sounder's hold and press **F**. A case in your hands locks onto the rear rack. You can drive around the hold in flight, in orbit or on the ground. Lower the stern ramp to drive onto dry land.
 
-**Smuggle** pays three times the dispatch fee. Look for the customs drone and watch the landing window on NAV. A scan needs nine seconds of exposure within 280 m. Leave range or break sight to lose the lock. During an active scan, hold **Y** for 1.5 seconds at the helm to surrender all contraband for this destination without a fine. A completed scan removes those cases and charges 25% of each fee, up to your current balance. Legal cargo stays aboard.
+- **I** starts and stops the motor. **L** toggles the lamp. Hold **Option** or **Alt** and click the display. Hold the right mouse button for a closer look.
+- **Tab** switches between **NAV** and **LIFE**. On NAV, press **N** to switch between freight and ship guidance. LIFE shows the nearest detected animal relative to the trike.
+- **W** drives forward, **S** reverses, **A** and **D** steer. Release the throttle for motor braking. Switch off the motor to coast. Local gravity matters on slopes. **Space** brakes harder. Stop with room to step off and press **F** to dismount.
+- The trike carries 20 minutes of air at normal demand. Keep the suit hose clear and within 12 m. If it disconnects, your suit takes over. Return within 2 m to reconnect.
+
+**Refill both tanks.** Park near the reel on the port wall of the hold (left when facing the bow). Step off, aim at the trike and press **R**. The ship uses battery power to synthesize fuel and compress breathable air from the hold. Close the ramp and seal any leaks for oxygen. Fuel can flow with the ramp down. The compressor preserves 80% of the hold's oxygen and both pumps stop at 1% ship charge. Press **R** again to disconnect before mounting.
+
+**Continue** restores the fuel and air reserves and your parking position inside the hold. Reconnect the service hose if needed.
+
+### Trade and prices
+
+Compare **Cost**, **Payout** and **Net** before accepting. These are full-condition prices in credits for one case from Vesper to Ochre. Other routes and native species vary.
+
+| Offer | Contents | Cost | Payout | Net |
+| --- | --- | ---: | ---: | ---: |
+| Dispatch | Storm recorder | 0 | 1,200 | 1,200 |
+| Trade | Desalination cells | 560 | 2,360 | 1,800 |
+| Medicine | 40 Lantern Mat doses | 480 | 2,320 | 1,840 |
+| Wildlife | 4 Reedhart embryos | 0 | 1,660 | 1,660 |
+| Premium | 100 Veil resin capsules | 900 | 7,700 | 6,800 |
+
+**Reserve** commits a free order. For **Buy**, verify the product name and click **Pay** with the quoted amount. Both actions mark the pickup terminal. To cancel an uncollected orbital booking, choose **Cancel** and confirm. For a case already collected, return it to the original terminal first. Damage reduces the refund.
+
+Veil resin has the highest margin on this route. The price covers the whole case. A hard landing can reduce its condition and payout.
 
 ### Continue a flight
 
-Solo progress saves after cargo transactions, at dry landings, every 20 seconds in flight and on normal exit. **Continue** restores your ship at the last dry landing with your current freight, balance, equipment, air, power and damage. Quitting halfway through a crossing returns you to the last port. Choose **New session** and confirm replacement to start over. LAN flights keep a separate balance.
+Solo progress saves after cargo transactions, at dry landings, every 20 seconds in flight and on normal exit. **Continue** restores your ship at the last dry landing with your current freight, balance, equipment, room air, water levels, power and damage. Quitting halfway through a crossing returns you to the last port. Choose **New session** and confirm replacement to start over. LAN flights keep a separate balance.
 
 ## Fly to daylight
 
@@ -48,22 +87,37 @@ Navigation reports light at the surface. You can see the star from the cockpit w
 
 ## Warp between worlds
 
-In **M**, choose a world, then **Set waypoint**. Use **Align + warp** when clear of the atmosphere. The chart shows the remaining angle or wait time. **Esc** closes the chart and keeps the approach active. **J** or manual steering cancels alignment. Open the chart again in transit to see your progress. A hollow marker means your ship is behind the planet.
+Press **M** at the helm. Double-click a planet or its name along the bottom to inspect it. Drag to turn the globe, scroll to zoom and hover over a location for coordinates and a weather forecast. **Esc** returns to the system view. **M** closes the map. Inspecting a world keeps your current course.
+
+**Right-click the globe** to leave a pin. Each world holds up to eight. Click a flag to track it. The active pin lights up in cyan and the globe centers on it the next time you open that planet. Right-click a flag to remove it or use **Clear** to remove the active pin. Solo journeys save the locations and your selection.
+
+Look for **SURFACE PIN** on approach, on foot or on the trike. In atmospheric flight, the terrain display shows your bearing and range to the pin. An active freight approach takes priority. Marking a place leaves your shipment and warp route alone.
+
+For a tracked freight stop on your current world, climb clear of the atmosphere. If the terminal is more than 300 km away along the surface, **J** follows an orbital arc above the planet. The ship arrives at 145 km altitude with the terminal 175 km ahead. Press **J** in transit to drop out early. For a closer stop, follow the surface marker directly.
+
+To travel between worlds, choose a destination and click **Set waypoint**. Use **Align + warp** when clear of the atmosphere. The chart shows the remaining angle or wait time. **Esc** closes the chart and keeps the approach active. **J** or manual steering cancels alignment. Open the chart again in transit to see your progress. A hollow marker means your ship is behind the planet.
 
 1. Climb through the atmosphere. Above **75 km** you are clear of the air on every planet. Hold **Option** or **Alt** and select one of the other three planets on Navigation. Steer until the target clears the horizon.
 2. Press **J** for the ship to align and warp. You can also center the planet in the windscreen, click it and confirm. Hold either **Option** or **Alt** key to click an off-center planet, its label or the helm panels.
-3. Warp requires a clear path, instruments, ignition, at least 20% throttle and 6% battery reserve. Steering cancels alignment. **J** cancels a pending alignment or wait. During a crossing, **J** or **TURN** reverses course. The light trails follow the transfer direction in both cockpit and exterior views.
-4. Warp takes you into orbit 145 km above the surface. A cargo route aims for an approach to the selected depot, even after nightfall. Other trips favor daylight. If the destination is in eclipse, wait for daylight in a stable orbit. At 20% throttle you coast. In vacuum, switching off the engine leaves gravity in control. Restarting with a lower forward throttle setting preserves forward momentum. Use **H** to brake and hold or **S** for reverse thrust. **T** toggles 30× time in a stable coasting orbit. Use the ground track to pick a region. If the planet blocks the route home, the warp control offers a timed wait at 20% throttle when your orbit is safe.
+3. Warp requires closed exterior doors, a clear path, instruments, ignition, at least 20% throttle and 6% battery reserve. If a local pickup is active, **J** keeps you on that leg. Secure the shipment or deliberately set a different waypoint.
+4. Press **J** during alignment or a wait to cancel. During a crossing, **J** or **Exit warp** drops you into free flight at your current position with 20% throttle. In deep space you keep your pre-warp speed along the crossing. Steer freely. Press **J** again to realign and continue. To go back, choose your departure world on **M**, set the waypoint and start a new warp.
+5. A completed crossing puts you in a tangential orbit 145 km above the surface. Arrival speed depends on the planet’s gravity. Freight routes aim for the selected depot, even after nightfall. Other trips favor daylight. If the planet blocks the route or the destination is in eclipse, check the wait offered at 20% throttle in a safe orbit.
+
+At 20% throttle you coast. In vacuum, switching off the engine leaves gravity in control. Use **H** to brake and hold or **S** for reverse thrust. **T** toggles 30× time in a stable coasting orbit.
 
 Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual flight at 1× time, a strike can change your trajectory and damage the hull.
 
 ## Reentry and landing
 
 1. Return to real time. Aim the nose straight down and increase to full throttle. The ship carries its orbital velocity into the dive, so expect to travel downrange. You can also hold **C** to thrust toward the ground without pitching over.
-2. From 145 km, a full-power nose-down dive takes about **54 seconds to reach 80 m above the surface**. The air glows around the hull at high speed. The glow fades as you slow. Scorch marks remain on the nose and flanks for the session.
-3. Check vertical speed and stopping distance on Flight. **TERRAIN** warns of a predicted collision or hard splashdown. **PULL UP** means impact is imminent. Brake early with **H** or climb with **Space**. **R** levels the ship. Deploy the gear with **L** over land and use small translation inputs to position the ship.
+2. **Full throttle keeps pushing near the ground.** In tests a steep dive from 145 km took 46 to 53 seconds to reach 80 m above sea level, with more than 800 m/s of downward speed remaining. For a steep approach over low ground, start braking with **H** around 3 km above the surface. Brake sooner if the stopping distance or terrain calls for it. The glow fades as you slow. Scorch marks remain on the nose and flanks for the session.
+3. Check vertical speed and stopping distance on Flight. **TERRAIN** warns of a predicted collision or hard splashdown. **PULL UP** means impact is imminent. Use **H** to brake or **Space** to climb. **R** levels the ship. Deploy the gear with **L** over land and use small translation inputs to position the ship.
 4. With the throttle at 20%, hold **C** to lower the ship. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can disable the drive and rupture the pressure hull.
-5. The outer cover opens before the two stair flights unfold. Allow about three seconds. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship. The hatch stays locked in flight and afloat. A hard splashdown can submerge the cabin before buoyancy brings it back up.
+5. The outer cover opens before the two stair flights unfold. Allow about three seconds. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship. Open the exterior doors only on dry ground.
+
+### Water entry
+
+Seal the ship before splashdown. A fast descent carries the hull underwater. Entry speed and seabed depth govern the plunge. A hard impact idles the throttle. Let buoyancy right the ship and return it to the surface. Once afloat, restore at least 20% throttle and hold **Space** to lift off.
 
 ## Read the helm
 
@@ -73,31 +127,53 @@ The spoken **Terrain** and **Pull up** calls share the prediction on the navigat
 - **Navigation** keeps the ship pointing up on the map as the terrain turns beneath it. It shows terrain relative to your deck. Orange ground rises above it. A gold ring marks the landing site. The cyan track projects eight seconds ahead. A red track warns of a terrain or water strike. Use **WX** to inspect surface wind and storm intensity and **NAV** to return. In space, compare **HDG** (where the nose points) with **TRACK** (where you’re moving over the ground). Above 500 km the star’s bearing, distance to its surface and incident solar flux replace the ground readings.
 - Hold **Option** or **Alt** and click **WORLD** at the top of Navigation. Compare the air pressure, oxygen partial pressure and gravity at the ship with the sea-level reference for the ground below. The oxygen percentage describes the planet’s atmosphere even when the ship is in vacuum. The survey also reports terrain or ocean depth, wind, storm intensity and sunlight. Click **NAV** or **WX** to return.
 - Press **Tab** at the helm for one life sweep. Hold **Option** or **Alt** and double-click Navigation to enlarge it. Use **Back** or **Esc** to return. On Ochre, **WX** tracks moving storm eyes and funnels. Strong winds can overturn the ship and acid rain damages exposed surfaces.
-- Click **LIFE** to start a sweep. The detector checks for animals within 200 m every 2.4 seconds. Terrain and tree trunks can block a return. It identifies species within 64 m. Click a contact or **NEXT** to track one animal. The white ring marks its last fix. The arrow shows its direction of travel, which can differ from where the animal faces. The activity line shows what the animal was doing at the last sweep. A feeding report names the plant within reach of its muzzle. Read bearing relative to the bow and facing relative to true north. Use **FULL** to see all 200 m, then **AUTO** to follow the selected contact.
+- Click **LIFE** for a continuous sweep every 2.4 seconds out to 200 m. Terrain and tree trunks can block a return. Click a contact or **NEXT**. The white ring marks the last fix and the arrow shows travel direction. Bearing is relative to the bow and facing is relative to true north. Use **FULL** for all 200 m or **AUTO** to follow the selected contact.
+- Within 64 m, **LIFE** identifies species. For land animals, read life stage, herd role, diet and activity. **FAVORS** names a preferred food. **EATING** reports an actual meal. Watch gold Riftstalker contacts stalk, chase or pounce on grazers. A marine contact reports depth.
 - The scanner draws 280 W while operating. Returning to the previous page keeps it running. Click **SCAN ON** to turn it off. An empty sweep only tells you what the detector can see.
-- **Habitat** shows remaining power, temperature in Fahrenheit, pressure and circuit states. Hold **Option** or **Alt** and click a circuit. **LANDING** controls the forward beams and ground floods. **PORCH** controls the hatch and step lights. **EXT** also toggles Porch. The instrument switch is on the helm.
+- **Habitat** shows power, temperature in Fahrenheit, pressure and door status. Hold **Option** or **Alt** and click **CABIN**, **GALLEY**, **READING**, **CHART**, **DECK** or **WASHROOM** to switch that lighting circuit. **LANDING** controls the forward beams and ground floods. **PORCH** controls the hatch and step lights. **EXT** also toggles Porch. Use **HEATER** and **VENTILATION** for the cabin climate. **INST** switches the instruments.
 
 ## Inside and on shore
 
-Aim at a fixture, chair, door or drawer until its prompt appears. Click or press **E**. An open hatch can be closed by aiming through its opening. Step clear of the threshold. Crossing the steps and moving clear closes it automatically. If the ramp is stowed, **E** deploys it first. Outside, aim at the closed cover from clear of the stair path. In a crosswind, rain can blow through a partly open door and leave wet patches on the deck.
+Aim at a chair, door or drawer until its prompt appears. Click or press **E**. The bedside reading lamp has a local switch. Use Habitat for the other cabin lights.
 
-The shower has a temperature dial and a separate flow valve. The lid and flush work independently. Shower heat and pumps draw power. The lockers and drawers are empty.
+Step clear of the side hatch and aim through the opening to close it. Crossing the steps and moving clear closes it automatically. With the steps stowed, **E** deploys them first. Outside, aim at the closed cover from clear of the stair path. In a crosswind, rain can blow through a partly open door and wet the deck.
 
-Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or a movement key to get up. To look out the window from the mattress, jump toward it from the aisle. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand. Aim at either center cushion beside the lounge table to sit. Press **E** or **F** to stand.
+**SEAL + LOCK** closes the exterior doors and keeps guests from reopening them. An occupied doorway or ramp can block closure. Check **SECURE** on Habitat. **UNLOCK** releases the lock and leaves the doors shut. On dry ground the captain can also press **E** at a door control to unlock and open it.
 
-On foot, press **Tab** to open the pack. Drag items between storage and the eight numbered quick slots. Storage has three rows of eight slots. Use **1** through **8** to use the contents of a slot. By default, press **1** to transfer oxygen from a three-minute cartridge. The cartridge retains any surplus. On foot, use **2** to equip the 6× monocular and hold right click to look through it. **3** equips the handheld life detector. It scans automatically within 64 m and follows your view. Face a return to read its species and activity. Hold right click and aim at a tree, a smaller plant or an animal to identify it. Try the fern between the lounge and the bridge. You can identify its leaves even during warp. Press the same number to stow a tool. A hard strike with the hull or an extended leg can kill an animal and remove its signal from both scanners.
+### Keep a room pressurized
 
-Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, visibility and corrosive rain on the instruments. A passing downburst can hide the ground. A sealed cabin protects the pilot while the hull still takes the wind load. On shore, grass bends under your boots. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away.
+Use the helm’s **Habitat** screen and choose **AIR + H2O**. Each walk-in room has its own pressure and oxygen reading. A closed door isolates the air on either side. On Sounder, close the cargo bulkhead before lowering the ramp. Listen for the difference between the drive near engineering and the helm behind a closed door.
+
+To share air, seal the exterior opening first. Opening an interior door mixes the rooms in proportion to their size. The small wet room can supply some air to an empty cabin. Ventilation restores breathable air to sealed rooms.
+
+### Manage water
+
+The same screen shows 160 L of fresh water, 120 L of grey capacity and 40 L of black capacity. The shower uses 4 L/min, the galley tap 3 L/min and the basin 2 L/min. They drain into grey. Each toilet flush sends 1.25 L to black. A full waste tank stops the fixtures that drain into it. The shower has separate temperature and flow controls.
+
+Land on dry ground within 150 m of an active pickup or delivery. Before the last handoff, select **REFILL + PUMP OUT** on **AIR + H2O** to service all three tanks.
+
+Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or a movement key to get up. Aim at either center cushion beside the lounge table to sit. Press **E** or **F** to stand.
+
+Press **Space** to jump toward the bed or across a gap. Your momentum carries through the jump, even if you turn to look around or release the keys. Use **W A S D** for small corrections in the air. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand.
+
+Press **Tab** to open the pack. Drag items between 24 storage slots and eight numbered quick slots. By default, **1** transfers oxygen from a three-minute cartridge and keeps any surplus. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool.
+
+**3** equips the handheld life detector. It scans within 64 m. Hold right click and aim at a specimen for detail.
+
+- Land animals show age, role and diet. Watch juveniles follow adults and sentinels warn the herd. A hard ship strike can kill an animal and remove its signal from both scanners.
+- Plants progress from sprout to juvenile, mature and senescent. Check their role and need for light, water and minerals. Fungi need water and litter. Look for pale, dwarf or broad forms. Revisit a grazed patch to watch its remaining forage recover.
+
+Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, visibility and corrosive rain on the instruments. A passing downburst can hide the ground. A sealed cabin protects the pilot while the hull still takes the wind load. On shore, grass bends under your boots. Headwinds slow your stride. Crouch to brace against a gust. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away.
 
 If the ship lands upside down, press **F** to leave the helm and walk along the ceiling to the hatch. The steps fold clear. Press **E** to open the hatch. To climb back inside, face the outer ledge and press **Space**. Open the hatch from the ledge.
 
-Hold **O** to inspect the local ship. Internal structure shows through the pressure shell and damaged areas light up. Release to restore your camera. Broken lamps stay off until repaired. On dry ground, open **M** and choose **Freight**. Review the price and confirm **Full service** to repair the ship.
+Hold **O** to inspect the local ship. Internal structure shows through the pressure shell and damaged areas light up. Release to restore your camera. Broken lamps stay off until repaired. On dry ground, open **M** and choose **Freight**. Review the price, click **Repair ship** and confirm.
 
 ## Engineering
 
 Each ship starts with its reactor online. The reactor supplies up to 650 kW and automatically reduces output at full charge. The battery covers any shortfall. At the aft console you can switch the reactor off or request **Overdrive** for up to 4.2 MW. Arming overdrive leaves the core cool at idle. Demand above 650 kW heats it in proportion to the extra power drawn. Full boost from cold lasts 40 seconds. When the limit trips, watch for smoke at the outlets and the aft console. The vent hisses within five meters of the console. Normal generation continues through the one-minute cooldown.
 
-Walk aft past the hatch. The engineering door starts closed. Aim at the door or its frame and press **E** from either side. The panels retract into the bulkhead and reopen if you step into the closing doorway. The workshop display shows delivered thrust, turbine speed, battery charge, total power draw, hull integrity, thermal load and seal condition.
+Walk aft past the hatch. In Kestrel the reactor controls are on the aft bulkhead. In Sounder they are on the starboard side just inside the cargo bay. The engineering door starts closed. Aim at the door or its frame and press **E** from either side. The panels retract into the bulkhead and reopen if you step into the closing doorway. The workshop display shows delivered thrust, turbine speed, battery charge, total power draw, hull integrity, thermal load and seal condition.
 
 Aim at the drive isolator and press **E** to cut propulsion and zero the throttle. Cabin power and diagnostics stay on. **Isolating the drive also cuts powered lift and hold.** The lever locks during a warp crossing. Press **E** at the lever again to reset it, then return to the helm and press **I** to restart.
 
@@ -110,40 +186,48 @@ Aim at the drive isolator and press **E** to cut propulsion and zero the throttl
 | Either Option or Alt | | Hold to use the pointer |
 | Hold right click | Inspect | Look around and inspect |
 | W A S D | Walk, either Shift to move faster | Override forward thrust, reverse or strafe |
-| Space | Jump, climb onto the berth or climb back aboard | Climb |
+| Space | Jump, steer lightly with W A S D, or climb aboard | Climb |
 | Either Ctrl | Hold to crouch | Left Ctrl reduces throttle |
 | B | Toggle steps from inside | Toggle steps on land |
 | C | | Descend |
 | E | Use, sit, lie down or get up | Roll right. Q rolls left |
-| F | Patch a breach at the hatch or stand up | Leave the chair |
+| F | Mount the trike, brace or patch at the hatch, or stand up | Leave the chair |
 | I | | Ignition or cutoff |
 | Left Shift / Left Ctrl | | Increase or decrease throttle |
 | H | | Lift off or toggle braking and hold |
 | Arrow keys | | Fine yaw and pitch |
 | L | | Stow or deploy gear when clear of the surface |
-| R | | Level pitch and bank |
-| J | | Align and warp, cancel alignment or reverse course |
+| R | Connect or disconnect trike service in the hold | Level pitch and bank |
+| J | | Align and warp, cancel guidance or exit warp in place |
 | T | | Toggle 30× orbital time |
 | V | Exterior view from inside the ship | Toggle exterior view and keep flying |
 | P | Toggle the debug display | Toggle the debug display |
 | F4 | Local weather controls | Local weather controls |
 | Tab | Inventory | Life scan |
 | M | | Open or close the system map and freight board |
-| Hold Y | | Surrender local contraband during a scan |
 | Hold O | Inspect damage | Inspect damage |
 | Esc | Pause, settings and controls | Pause, settings and controls |
+| Shift + Esc | Return to a window and release the mouse | Return to a window and release the mouse |
+
+On macOS, start through the launcher to open a 1280×800 window. From build 0017, **Shift + Esc** opens the menu even from the map or inventory. **Esc** also works after hull or oxygen loss. Switching away releases the mouse and pauses solo play. Multiplayer continues.
 
 Enable **Ctrl descends, Z reduces throttle** to descend with **Left Ctrl** or **C** and lower throttle with **Z**. **Switches and warnings** controls the spoken terrain alerts. Settings save locally when you start or resume a flight. The frame rate appears by default and updates every half second.
 
 ## Power and survival
 
+Cold, wet conditions coat the hull and engine jackets with frost. Running engines warm the jackets first. Heat on atmospheric entry thaws the plating.
+
+Check **M** for payload on the freight board. The trike, its tanks and freight aboard add to ship mass. A reservation weighs nothing until you collect the case and bring it aboard. While parked, **Flight** shows total mass including onboard water. Heavier ships accelerate and turn more slowly and take longer to brake.
+
+Cutting the engines leaves gravity and air resistance acting on the ship. A nose-first dive carries much more speed to the ground than a broadside fall. Leave room to turn and brake.
+
 A hard ground strike cuts thrust to idle. The engines stay on. Loose soil slows a skid more quickly than exposed rock, and a glancing impact can still carry the ship a long way.
 
 The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Cabin lamps draw 2 W each. The Landing circuit draws 560 W, Porch draws 40 W and engineering diagnostics draw 16 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. The reactor charges the pack whenever generation exceeds demand. A new session starts a fresh flight.
 
-Sustained throttle above 55% while parked can launch the ship. A dent alone leaves the pressure liner intact. A hard strike can tear the metal, breach a window or rupture the hatch gasket. Flight and Habitat identify the strongest leak. Follow the hiss while the pressure equalizes. Structural failure can also disable propulsion while the cabin stays sealed. For a pressure leak or disabled hull, aim at the hatch and press **F** for an emergency patch. This seals the cabin and restores at least 10% integrity. Dents, cracked panes, missing legs and failed lamps need paid service on dry ground. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
+Sustained throttle above 55% while parked can launch the ship. A dent alone leaves the pressure liner intact. A hard strike can tear the metal, breach a window or rupture the hatch gasket. Flight and Habitat identify the strongest leak. Follow the hiss while the pressure equalizes. Structural failure can also disable propulsion while the cabin stays sealed. Hold **O** to locate a failed frame or an opening in the pressure liner. Aim at the hatch and press **F** to brace the frame, patch the leak or do both. The emergency repair restores at least 10% integrity. Dents, cracked panes, missing legs and failed lamps need paid service on dry ground. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
 
-The suit supplies **10 minutes** of oxygen outside, with the hatch open or when cabin air runs low. Cabin pressure and breathable oxygen are separate. A breach mixes outside gas into the cabin even after the pressure equalizes, leaving the suit reserve intact. The lower-left display shows remaining suit time and the reason you switched to it. Seal the hatch, repair any breach and turn on ventilation. Listen for the compressor and then the valve as the cabin becomes breathable. At 80% of normal cabin oxygen, the suit starts refilling automatically. A full refill takes **60 seconds**. Press **Enter** to restart if you exhaust the suit while relying on it or lose the ship to the star.
+The suit supplies **10 minutes** of oxygen outside, in rooms open to the exterior or when local air runs low. Cabin pressure and breathable oxygen are separate. A breach mixes outside gas into the cabin even after the pressure equalizes, leaving the suit reserve intact. The lower-left display shows remaining suit time and the reason you switched to it. Seal the hatch, repair any breach and turn on ventilation. Listen for the compressor and then the valve as the cabin becomes breathable. At 80% of normal cabin oxygen, the suit starts refilling automatically. A full refill takes **60 seconds**. Press **Enter** to restart if you exhaust the suit while relying on it or lose the ship to the star.
 
 ## Fly with friends
 
@@ -156,7 +240,9 @@ One host and up to three guests can fly together. Everyone needs the same build 
 
 The captain books freight. A visitor can collect a case, lock it aboard or deliver it. A case in someone's hands prevents launch. If that person disconnects, an unshipped case returns to the terminal and a previously loaded case returns to its rack. Stay aboard the same party ship through delivery. Each helper who handled the case receives 20% of the positive margin, rounded down, without reducing the captain's payment. **F2** shows the shared hold.
 
-Flight continues with the roster, inventory and settings open. Give yourself room before using them. Crew share ships, pilots, parties, cabin pressure, the hatch, steps, freight and the captain’s patrol view. Each client simulates its own ship. Wildlife, terrain edits, damage geometry and most cabin controls remain local. Remote hulls obstruct walking. Ship-to-ship collisions and persistent shared worlds are still pending.
+Flight continues with the roster, inventory and settings open. Give yourself room before using them. The host keeps the clock, weather, waves, impact scars, fallen trees and animal deaths consistent across the session. Nearby pilots see the same moving herds and marine life. Each captain flies their own ship. The crew can see hull damage, ice, gear, trikes, equipment, compartments and freight terminals. Visitors can operate fittings, including lockers and reading lights. The captain controls the drive and life support.
+
+Rejoin a running session with the same pilot ID to recover your inventory. Ending the host session ends this shared world. Solo saves stay separate.
 
 ## Install and update on Mac
 

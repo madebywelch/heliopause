@@ -28,7 +28,23 @@ namespace Heliopause
         }
 
         internal void CrewNotice(string text) => Notify(text,4);
-        internal void CrewHatch() => ToggleHatch();
+        internal bool CrewHatchAim(Ray ray,bool outside)
+        {
+            float reach=Model ? outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
+            bool hit=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+            float clear=hit?surface.distance:reach;
+            return Model && steps.ReachShutter(ray,clear,outside) ||
+                hit && surface.collider==seal && clear<=2.45f ||
+                open && Mathf.Abs(ray.direction.x)>.35f && steps.HatchBounds.IntersectRay(ray,out float d) &&
+                d>0 && d<2.45f && (!hit || clear>d);
+        }
+
+        internal void CrewHatch(bool requested)
+        {
+            if(!DoorsLocked && open!=requested && (!requested || !Hovering && !WaterSite && !InOrbit))
+                ToggleHatch();
+        }
 
         // A crew menu releases the pointer. The pilot's throttle, gravity and
         // life support keep running even while the roster is on screen.
@@ -36,9 +52,7 @@ namespace Heliopause
         {
             pointer.Release();
             mouseAim=Vector2.zero;
-            free|=Paused || AtTitle;
-            Cursor.lockState=free?CursorLockMode.None:CursorLockMode.Locked;
-            Cursor.visible=free;
+            SetPointer(free);
         }
 
         internal void EndCrew()

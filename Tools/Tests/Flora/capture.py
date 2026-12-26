@@ -7,11 +7,15 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 BASELINE = "f33d79976c3b6d474001e5b64b3393da13f947bc"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE.parent))
+import verify
 
 
 def baseline(path):
@@ -50,11 +54,12 @@ def render(output, editor, trees_only):
     with tempfile.TemporaryDirectory(prefix="HeliopauseFlora.") as tmp:
         project = Path(tmp)
         prepare(project)
-        result = subprocess.run([
-            editor, "-batchmode", "-job-worker-count", "2", "-projectPath", project,
-            "-logFile", log, "-executeMethod", "Heliopause.LineageProbe.Inspect",
-        ], timeout=900, env=dict(os.environ, FLORA_GALLERY=str(output) + os.sep,
-                                  FLORA_TREES_ONLY="1" if trees_only else "0"))
+        with verify.unity_slot():
+            result = subprocess.run([
+                editor, "-batchmode", "-job-worker-count", "2", "-projectPath", project,
+                "-logFile", log, "-executeMethod", "Heliopause.LineageProbe.Inspect",
+            ], timeout=900, env=dict(os.environ, FLORA_GALLERY=str(output) + os.sep,
+                                      FLORA_TREES_ONLY="1" if trees_only else "0"))
     text = log.read_text(errors="replace")
     for line in text.splitlines():
         if line.startswith(("METRICS ", "FAIL ", "WIND ", "TREE ", "REVERSAL ", "LINEAGE COMPLETE", "Shader error")):

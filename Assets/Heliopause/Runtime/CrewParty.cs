@@ -55,11 +55,13 @@ namespace Heliopause
                 case CrewAction.Board:
                 case CrewAction.Hatch:
                     if (actor.Leader != target.Leader || actor.InvitedBy != -1 || target.InvitedBy != -1 ||
-                        target.Aboard != peer || !Landed(target.Frame)) return false;
+                        target.Aboard != peer || target.Frame.Lost) return false;
                     var leader = Find(pilots, actor.Leader);
                     if (leader == null || leader.Leader != leader.Peer) return false;
-                    if (action == CrewAction.Hatch) return actor.Aboard == peer;
-                    if (actor.Aboard != sender || !Landed(actor.Frame)) return false;
+                    if (action == CrewAction.Hatch)
+                        return actor.Aboard == peer && !actor.Frame.Seated && !target.Frame.DoorsLocked &&
+                            (target.Frame.HatchOpen || Landed(target.Frame));
+                    if (actor.Aboard != sender || !Landed(actor.Frame) || !Landed(target.Frame)) return false;
                     foreach (var p in pilots)
                         if (p != null && p.Peer != sender && p.Aboard == sender) return false;
                     return CrewCoordinates.Distance(actor.Frame, target.Frame) <= BoardingRange;

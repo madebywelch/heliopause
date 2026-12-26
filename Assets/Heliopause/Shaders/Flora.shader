@@ -17,6 +17,7 @@ Shader "Heliopause/Flora"
 
         UNITY_INSTANCING_BUFFER_START(PlantDraw)
             UNITY_DEFINE_INSTANCED_PROP(float4, _PlantCoverage)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _PlantLife) // age, mutation, remaining biomass, growth
         UNITY_INSTANCING_BUFFER_END(PlantDraw)
         float4 _PlantGrazers[72]; // Eight detailed poses, centre/forward/up and six feet.
 
@@ -27,6 +28,7 @@ Shader "Heliopause/Flora"
             half4 color : COLOR;
             float4 blade : TEXCOORD0; // midrib distance, length, tip flex, species range
             float4 joint : TEXCOORD1; // parent weight, fork weight, branch phase, species
+            float4 tissue : TEXCOORD2; // displacement from midrib, tip lever in metres
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
@@ -55,11 +57,16 @@ Shader "Heliopause/Flora"
         }
 
         float4 _FloraContact, _FloraWalker, _FloraRamp, _FloraHinge;
+        float4 _FloraTrike;
+        float4x4 _FloraToTrike;
         float4 _FloraPrints[8], _FloraSupports[8], _FloraRampAxis;
         float4 _FloraFlights[4];
         float4 _FloraSoleL, _FloraSoleR, _FloraKneeL, _FloraKneeR;
         float4 _FloraSweepL, _FloraSweepR, _FloraToeL, _FloraToeR;
         float4 _FloraAxes[8], _FloraTrail, _FloraSpan;
+        float4 _FloraCrew, _CrewWalkers[18], _CrewShips[3], _CrewAccess[9], _CrewSupports[24], _CrewBikes[3], _CrewScale;
+        float4x4 _CrewHullFrames[3], _CrewBikeFrames[3];
+        TEXTURE2D(_CrewShell);
 
         // The ship stays at the render origin. This section follows the
         // pressure hull, low side strakes, nozzles and aft shoulders in metres.
@@ -84,6 +91,14 @@ Shader "Heliopause/Flora"
             return float3(dot(p.xy,axis),dot(p.xy,float2(-axis.y,axis.x)),p.z);
         }
 
+        float3 LoadSlide(float3 p,out float3 extent)
+        {
+            float height=max(.045,1.86*_CargoDeck.w*_CargoDeck.x);
+            float3 center=float3(.5*_CargoDeck.z,.5*(height-.28),0);
+            extent=float3(center.x+.09,.5*(height+.28),1.95);
+            return CargoFrame(p,_CargoDeck.xy,_CargoHood.z)-center;
+        }
+
         void RampSection(out float3 center,out float3 extent)
         {
             float run = _FloraRampAxis.z;
@@ -97,6 +112,79 @@ Shader "Heliopause/Flora"
             return max(d.x,max(d.y,d.z));
         }
 
+        bool NearTrike(float3 p)
+        {
+            float3 d=p-_FloraTrike.xyz;
+            return _FloraTrike.w>0 && dot(d,d)<6;
+        }
+
+        // Flare at the two rear guards. Only the saddle can have a rider.
+        float3 TrikeSection(float3 v,float rider,out float3 extent)
+        {
+            float width=lerp(.422,.526,1-smoothstep(-.53,-.32,v.z));
+            float height=lerp(rider,1.14,smoothstep(.32,.56,abs(v.z)));
+            extent=float3(width,.5*height+.034,1.14);
+            v.y-=.5*height;
+            return v;
+        }
+
+        float3 TrikeFrame(float3 p,out float3 extent)
+        {
+            return TrikeSection(mul(_FloraToTrike,float4(p,1)).xyz,_FloraTrike.w,extent);
+        }
+
+        // Each observer owns one projection per hull type. The stair and
+        // cargo leaf follow their own vessel rather than the observer's.
+        float CrewClearance(float3 p)
+        {
+            float d=8;
+            [loop] for(int i=0;i<(int)_FloraCrew.y;i++)
+            {
+                float3 delta=p-_CrewShips[i].xyz;
+                if(dot(delta,delta)>27*27) continue;
+                float3 q=mul(_CrewHullFrames[i],float4(p,1)).xyz;
+                if(abs(q.x)<7.6 && abs(q.z)<17.8)
+                {
+                    float2 section;
+                    if(_CrewShips[i].w==_KestrelWeather)
+                        section=SAMPLE_TEXTURE2D_LOD(_PressureShell,sampler_PressureShell,q.xz*_PressureScale.xy+.5,0).rg;
+                    else
+                        section=SAMPLE_TEXTURE2D_LOD(_CrewShell,sampler_PressureShell,q.xz*_CrewScale.xy+.5,0).rg;
+                    d=min(d,max(section.x-q.y,q.y-section.y)-.018);
+                    d=min(d,BoxClearance(q-float3(3.505,.43,-4.1),float3(.865,1.67,.97)));
+                }
+                float4 stair=_CrewAccess[3*i], deck=_CrewAccess[3*i+2];
+                if(q.y<.2 && abs(q.z)>6.8 && abs(q.x)<5.2)
+                {
+                    [unroll] for(int n=0;n<8;n+=2)
+                    {
+                        float4 leg=_CrewSupports[8*i+n];
+                        if(leg.w>0) d=min(d,BoxClearance(p-leg.xyz,_CrewSupports[8*i+n+1].xyz));
+                    }
+                }
+                if(stair.w>0 && abs(q.z-stair.z)<1.1)
+                {
+                    float3 t=DeckFrame(q-stair.xyz,_CrewAccess[3*i+1].xy);
+                    d=min(d,BoxClearance(t-float3(0,.65,0),float3(stair.w,1.01,.99)));
+                }
+                if(deck.z>0 && q.z< -17.1 && abs(q.x)<2.4)
+                {
+                    float3 t=DeckFrame(float3(-17.60-q.z,q.y-.02,q.x),deck.xy);
+                    float h=max(.045,1.86*deck.w*deck.x);
+                    d=min(d,BoxClearance(t-float3(deck.z*.5,(h-.28)*.5,0),float3(deck.z*.5+.09,(h+.28)*.5,1.95)));
+                }
+            }
+            [loop] for(int j=0;j<(int)_FloraCrew.z;j++)
+            {
+                float3 delta=p-_CrewBikes[j].xyz;
+                if(dot(delta,delta)>6) continue;
+                float3 extent;
+                float3 t=TrikeSection(mul(_CrewBikeFrames[j],float4(p,1)).xyz,_CrewBikes[j].w,extent);
+                d=min(d,BoxClearance(t,extent));
+            }
+            return d;
+        }
+
         // Weather may enter the recessed landing, but leaves must stay out
         // of the hatch, entry handholds and the crew's walking clearance.
         float LandingClearance(float3 p)
@@ -107,6 +195,7 @@ Shader "Heliopause/Flora"
 
         bool NearVessel(float3 p)
         {
+            if(_KestrelWeather>1.5) return all(abs(p+float3(0,0,4.7))<float3(8.6,5.6,21));
             return _KestrelWeather>.5 ? all(abs(p)<float3(8.6,4.6,14.5)) : dot(p,p)<110;
         }
 
@@ -119,11 +208,24 @@ Shader "Heliopause/Flora"
         // Test the interpolated, fully displaced position in every pass.
         void ClearVessel(float3 p)
         {
+            [branch] if(_FloraCrew.y+_FloraCrew.z>0) clip(CrewClearance(p));
+            [branch] if(NearTrike(p))
+            {
+                float3 extent;
+                float3 local=TrikeFrame(p,extent);
+                clip(BoxClearance(local,extent));
+            }
             [branch] if(_FloraContact.x>0 && NearVessel(p))
             {
                 if(_KestrelWeather>.5)
                 {
                     clip(LandingClearance(p)-.018);
+                    if(_KestrelWeather>1.5 && _CargoDeck.z>0 && p.z< -17.1 && abs(p.x)<2.4)
+                    {
+                        float3 extent;
+                        float3 deck=LoadSlide(p,extent);
+                        clip(BoxClearance(deck,extent));
+                    }
                     if(abs(p.z-_FloraHinge.z)<1)
                     {
                         [unroll] for(int i=0;i<4;i+=2)
@@ -203,6 +305,22 @@ Shader "Heliopause/Flora"
         float3 PartFoliage(float3 p, float3 root, float3 up, float soft)
         {
             float crush = 0;
+            [branch] if(_FloraCrew.y+_FloraCrew.z>0)
+            {
+                float load=clamp(.046-CrewClearance(p),0,.53);
+                crush=smoothstep(.012,.18,load)*soft;
+                p-=up*load*(1-crush);
+            }
+            [branch] if(NearTrike(p))
+            {
+                float3 extent;
+                float3 local=TrikeFrame(p,extent);
+                float3 base=local+mul((float3x3)_FloraToTrike,root-p);
+                float3 offset=ClearBox(local,base,extent);
+                float3 push=mul(offset,(float3x3)_FloraToTrike);
+                crush=smoothstep(.012,.18,-dot(push,up))*soft;
+                p+=push*(1-crush);
+            }
             [branch] if(NearVessel(p))
             {
                 float3 push;
@@ -212,6 +330,16 @@ Shader "Heliopause/Flora"
                     // Fold soft stems beneath the keel without dragging a
                     // branch across the whole deck during a glancing strike.
                     push=float3(0,clamp(.046-d,0,.53)*(root.y<0?-1:1),0);
+                    if(_KestrelWeather>1.5 && _CargoDeck.z>0 && p.z< -17.1 && abs(p.x)<2.4)
+                    {
+                        float2 axis=_CargoDeck.xy;
+                        float3 extent;
+                        float3 deck=LoadSlide(p+push,extent);
+                        float3 base=LoadSlide(root,extent);
+                        float3 offset=ClearBox(deck,base,extent);
+                        float2 aft=axis*offset.x+float2(-axis.y,axis.x)*offset.y;
+                        push+=float3(offset.z,aft.y,-aft.x);
+                    }
                     if(abs(p.z-_FloraHinge.z)<1.16)
                     {
                         [unroll] for(int i=0;i<4;i+=2)
@@ -248,7 +376,7 @@ Shader "Heliopause/Flora"
                 }
                 // Flatten the stem toward its root only under a bearing
                 // surface. A glancing strike still sweeps leaves sideways.
-                crush = smoothstep(.012,.18,-dot(push,up))*soft;
+                crush = max(crush,smoothstep(.012,.18,-dot(push,up))*soft);
                 p += push*(1-crush);
             }
             float3 delta = p-_FloraWalker.xyz;
@@ -269,6 +397,25 @@ Shader "Heliopause/Flora"
                     push += BrushLeg(p,foot,up,_FloraSoleR,_FloraKneeR,_FloraSweepR.xyz,_FloraToeR.xyz,soft,crush);
                 }
                 p += push*(1-crush);
+            }
+            [loop] for(int c=0;c<(int)_FloraCrew.x;c++)
+            {
+                int k=6*c;
+                float4 suit=_CrewWalkers[k];
+                float3 rel=p-suit.xyz;
+                if(dot(rel,rel)>5) continue;
+                float h=dot(rel,up);
+                float3 radial=rel-up*h;
+                float r=length(radial);
+                float contact=smoothstep(.31,.45,h/suit.w)*(1-smoothstep(suit.w-.04,suit.w+.08,h));
+                float3 push=radial*(max(0,.285-r)*contact/max(.02,r));
+                if(h<.97 && r<.98)
+                {
+                    float3 toe=_CrewWalkers[k+5].xyz;
+                    push+=BrushLeg(p,foot,up,_CrewWalkers[k+1],_CrewWalkers[k+2],0,toe,soft,crush);
+                    push+=BrushLeg(p,foot,up,_CrewWalkers[k+3],_CrewWalkers[k+4],0,toe,soft,crush);
+                }
+                p+=push*(1-crush);
             }
             // Each strike retains its own orientation as the player turns.
             // Skip the entire trail outside the recent footfall bounds.
@@ -341,6 +488,60 @@ Shader "Heliopause/Flora"
             drop=max(drop,min(lift,max(0,h-height))*bite);
             float detail=1-smoothstep(42,54,distance(_WorldSpaceCameraPos,body.xyz));
             return p+body.w*detail*((side*shift.x+forward*shift.y)*tip*(1-bite)-up*drop);
+        }
+
+        // Unfold a shared mesh before wind or contact. The same geometry feeds
+        // colour, shadows, depth and normals. Gallery specimens omit life data.
+        half Unfurl(inout Bud v)
+        {
+            float4 life = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantLife);
+            if (!any(life)) return 0;
+            float young = 1-smoothstep(.018,.16,life.x);
+            float old = smoothstep(.80,.986,life.x+.073*(v.joint.z-.5));
+            float grazed = 1-life.z;
+            float broad = life.y==2 ? 1 : 0;
+            float dwarf = life.y==3 ? 1 : 0;
+            float pale = life.y==1 ? 1 : 0;
+            float dry = (1-life.w)*(1-young);
+
+            // The woody axis never moves relative to its collision mesh.
+            // A short, open crown and broad blades are independent traits.
+            float rooted = smoothstep(0,.085,v.pos.y);
+            float mobile = v.joint.w<.5 ? saturate(v.joint.x+v.joint.y) : smoothstep(0,.20,v.pos.y);
+            float reach = mobile*rsqrt(1+4*dot(v.pos.xz,v.pos.xz));
+            v.pos.xz *= 1+reach*(.26*dwarf+.11*old-.29*young);
+            float spread = .48*broad+.17*dwarf-.37*young-old*(.11+.25*v.joint.z)-.24*grazed-.12*dry;
+            float edge = length(v.tissue.xyz);
+            // Broad far-LOD quads already represent several leaves. Bound
+            // expansion independently of their proxy width and pin the root.
+            v.pos += v.tissue.xyz*(rooted*spread*rsqrt(1+7*edge*edge));
+            float sag = v.tissue.w*(.17*old+.085*grazed+.045*dry-.109*young);
+            sag += edge*(.26*old-.42*young-.12*dwarf);
+            sag += min(.68,max(0,v.pos.y))*mobile*(.135*dwarf+.052*old);
+            v.pos.y -= rooted*clamp(sag,-.12,min(.18,max(0,v.pos.y)*.52));
+            v.blade.z *= 1+.18*broad-.13*dwarf-.12*old-.20*grazed;
+
+            // Age travels from the margins inward. Dry and cold worlds
+            // retain their own pigments as the leaf loses chlorophyll.
+            half leaf = v.color.a;
+            half t = v.blade.y<0 ? 1 : saturate(v.blade.y);
+            half rim = v.blade.y<0 ? 0 : saturate(abs(v.blade.x));
+            half3 base = v.color.rgb;
+            half3 autumn = _WorldVariant<.5 ? half3(.86,.54,.19) :
+                _WorldVariant<1.5 ? half3(.65,.21,.20) :
+                _WorldVariant<2.5 ? half3(.91,.42,.35) : half3(.51,.44,.65);
+            half3 bud = _WorldVariant<.5 ? half3(.72,.86,.48) :
+                _WorldVariant<1.5 ? half3(.96,.76,.35) :
+                _WorldVariant<2.5 ? half3(.37,.91,.79) : half3(.65,.83,.91);
+            half3 pigment = base*(1+half3(-.16,.12,-.05)*broad);
+            pigment = lerp(pigment,bud,young*(.22+.38*t));
+            pigment = lerp(pigment,half3(.64,.79,.75),dwarf*(.09+.27*rim));
+            pigment = lerp(pigment,half3(.95,.93,.76),pale*(.42+.34*t+.11*rim));
+            half fading = saturate(old*(.10+.49*t+.19*rim+.31*v.joint.z)+.23*dry+.34*grazed*t);
+            pigment = lerp(pigment,autumn*(.44+.49*t+.15*v.joint.z),fading*(1-.32*pale));
+            half3 wood = lerp(base,half3(.45,.42,.37),old*.52);
+            v.color.rgb = lerp(wood,pigment,leaf);
+            return fading;
         }
 
         float3 Bend(Bud v, out float fade, out float hue, out float3 tilt)
@@ -487,6 +688,7 @@ Shader "Heliopause/Flora"
                 float3 uv : TEXCOORD2;
                 float3 local : TEXCOORD3;
                 float seed : TEXCOORD4;
+                half fading : TEXCOORD5;
                 half4 tint : COLOR;
             };
 
@@ -511,6 +713,7 @@ Shader "Heliopause/Flora"
             {
                 UNITY_SETUP_INSTANCE_ID(v);
                 Plant o = (Plant)0;
+                o.fading = Unfurl(v);
                 float hue;
                 float3 tilt;
                 o.p = Bend(v,o.uv.z,hue,tilt);
@@ -615,10 +818,12 @@ Shader "Heliopause/Flora"
                     float rim = smoothstep(.74,.99+aa,u);
                     float network = 1-smoothstep(.014,.054+fwidth(spots.b),spots.b);
                     float freckles = smoothstep(.56,.85,cells.g+.17*spots.r)*smoothstep(.5,.88,spots.a);
+                    float dryPatch = i.fading*smoothstep(.50,.86,cells.r+.29*spots.b+.17*rim);
                     float marrow = .75*spine+.38*ribs+.19*network;
                     albedo *= .63 + .20*u + .4*cells.a + .25*spots.r;
                     albedo += (marrow+.42*rim)*(albedo+.051)*float3(.92,.99,.55);
                     albedo = lerp(albedo,float3(.29,.16,.05),.77*freckles);
+                    albedo *= 1-dryPatch*float3(.28,.48,.53);
                     relief = .00048*(marrow+cells.a*.73+spots.a*.21) + .0007*spine;
                     float2 du = ddx(i.uv.xy), dv = ddy(i.uv.xy);
                     float3 dx = ddx(i.p), dy = ddy(i.p);
@@ -702,6 +907,7 @@ Shader "Heliopause/Flora"
         Depth DepthVert(Bud v)
         {
             UNITY_SETUP_INSTANCE_ID(v);
+            Unfurl(v);
             Depth o;
             float hue;
             float3 tilt;
@@ -730,6 +936,7 @@ Shader "Heliopause/Flora"
             Depth ShadowVert(Bud v)
             {
                 UNITY_SETUP_INSTANCE_ID(v);
+                Unfurl(v);
                 Depth o;
                 float hue;
                 float3 tilt;

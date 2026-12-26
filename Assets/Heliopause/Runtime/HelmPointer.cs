@@ -136,14 +136,14 @@ namespace Heliopause
             var route=game.Route;
             // A confirmation belongs to the world the pilot clicked. Do not
             // transfer an open warp action to a newly selected destination.
-            int destination=route.Returning?OceanWorld.World:route.TargetWorld;
+            int destination=route.TargetWorld;
             if(displayedWorld!=destination)
             {
                 displayedWorld=destination;
                 Selected=centeredSelection=OverTag=OverWarp=false;
             }
-            if(!game.Power.Live || !game.systems.IsOn("Instruments") ||
-                !game.InOrbit && game.Altitude<Squall.AtmosphereTop*.65f || route.TargetRadius<=0)
+            if(game.Map.LocalGuidance(game) || !game.Power.Live || !game.systems.IsOn("Instruments") ||
+                !game.InOrbit && !game.Map.WaypointSet && game.Altitude<Squall.AtmosphereTop*.65f || route.TargetRadius<=0)
             {
                 Selected=centeredSelection=false;
                 return;
@@ -152,15 +152,16 @@ namespace Heliopause
             var view=camera.pixelRect;
             float unit=Mathf.Min(view.width/1280f,view.height/800f);
             if(unit<=0) { Release(); return; }
-            Vector3 direction=Quaternion.Inverse(game.Rotation)*(route.Active && route.Returning ? route.Departure : route.Target);
+            Vector3 direction=Quaternion.Inverse(game.Rotation)*route.Target;
             Vector3 eye=camera.transform.InverseTransformDirection(direction);
             float focal=.5f*view.height/Mathf.Tan(camera.fieldOfView*Mathf.Deg2Rad*.5f);
             glass=new Aperture(camera,focal);
-            float radius=route.Active && route.Returning ? route.HomeRadius : route.TargetRadius;
+            float radius=route.TargetRadius;
             var center=view.center;
             Vector2 projected=camera.WorldToScreenPoint(camera.transform.position+direction*100);
             float h=game.Altitude, r=(float)OceanWorld.Radius;
-            bool visible=route.Active || route.Target.y>=-Mathf.Sqrt(h*(h+2*r))/(r+h);
+            bool visible=route.Active || route.InTransitSpace && route.TargetWorld==OceanWorld.World ||
+                route.Target.y>=-Mathf.Sqrt(h*(h+2*r))/(r+h);
             if(eye.z>0 && visible && radius<12 && view.Contains(projected) && glass.Clear(projected))
             {
                 Marker=projected;
@@ -202,14 +203,14 @@ namespace Heliopause
         internal static bool Available(Expedition game)
         {
             var route=game.Route;
-            return route.Active || route.Assisting || game.InOrbit && game.Bay?.Isolated!=true && !game.DoorOpen &&
+            return route.Active || route.Assisting || (!game.Map.LocalGuidance(game) || route.OrbitalHop) && game.InOrbit && game.Bay?.Isolated!=true && !game.DoorOpen &&
                 game.PowerPercent>=Transfer.WarpReserve && (!route.WaitRequired || route.CanWait);
         }
 
         public string Hint(Expedition game,bool inspecting=false)
         {
             var route=game.Route;
-            if(route.Active) return $"Warp {Avionics.TimeLeft(route.SecondsLeft)}   J reverse";
+            if(route.Active) return $"Warp {Avionics.TimeLeft(route.SecondsLeft)}   J exit";
             if(route.Waiting && route.CanWait) return $"Wait 30×  {route.WaitSeconds/game.Warp:0} s  J cancel";
             if(route.Assisting) return "Aligning    J cancel";
             if(game.Bay?.Isolated==true) return "Reset drive isolator";
@@ -226,15 +227,14 @@ namespace Heliopause
             if(Selected || inspecting)
             {
                 if(!game.EngineOn) return "Ignition required";
-                if(game.Starting) return $"Starting   {game.StartRemaining:0.0} s";
                 if(NeedCoast(game)) return game.Throttle<.2f ? "More thrust needed" : "Coast while waiting";
                 if(route.WaitRequired) return $"Clear in {route.WaitSeconds/30:0} s at 30×";
+                if(route.OrbitalHop) return "Follow orbit to depot";
                 return route.Aligned ? "Aligned" : "Auto alignment";
             }
             if(game.Warp>1) return "Time 30×    T resume";
             if(OverTag) return "Click to select";
             if(!game.EngineOn) return "I ignite   /   Opt + click";
-            if(game.Starting) return $"Starting   {game.StartRemaining:0.0} s";
             if(game.Throttle<.2f) return "Shift to 20% throttle";
             if(route.WaitRequired) return NeedCoast(game) ? "Ctrl to 20% to wait" : "Blocked   J to wait";
             return Free ? "Select destination" : "J warp   /   Opt + click";
@@ -243,11 +243,11 @@ namespace Heliopause
         public string Command(Expedition game)
         {
             var route=game.Route;
-            if(route.Active) return "Reverse course";
+            if(route.Active) return "Exit warp";
             if(route.Assisting) return "Cancel guidance";
             if(!game.EngineOn) return "Start engines";
-            if(game.Starting) return $"Starting   {game.StartRemaining:0.0} s";
             if(NeedCoast(game)) return "Set 20% throttle";
+            if(route.OrbitalHop) return "Orbital warp";
             return route.WaitRequired ? "Wait 30× + warp" : route.Aligned ? "Warp" : "Align + warp";
         }
 
@@ -332,6 +332,41 @@ namespace Heliopause
             return Mathf.SmoothStep(1,4.25f*scale,Mathf.InverseLerp(95,740,speed));
         }
 
+        internal static bool Option(Keyboard keyboard,Mouse mouse) => keyboard!=null && mouse!=null &&
+            (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed);
+
+        bool Move(bool free,Mouse mouse,Rect bounds,Vector2 start)
+        {
+            bool changed=free!=Free;
+            Free=free;
+            if(!free || changed) cursor=start;
+            else
+            {
+                var delta=mouse.delta.ReadValue();
+                float speed=delta.magnitude/Mathf.Max(Time.unscaledDeltaTime,.001f);
+                if(float.IsFinite(speed)) cursor+=delta*Gain(speed,bounds.width,bounds.height);
+                cursor.x=Mathf.Clamp(cursor.x,bounds.xMin,bounds.xMax-1);
+                cursor.y=Mathf.Clamp(cursor.y,bounds.yMin,bounds.yMax-1);
+            }
+            return changed;
+        }
+
+        internal Ray DashRay(Camera camera,Keyboard keyboard,Mouse mouse,Vector3 display)
+        {
+            bool free=Option(keyboard,mouse);
+            var bounds=camera.pixelRect;
+            var start=bounds.center;
+            if(free && !Free)
+            {
+                var point=camera.WorldToScreenPoint(display);
+                if(point.z>0 && bounds.Contains(point)) start=point;
+            }
+            Move(free,mouse,bounds,start);
+            return camera.ScreenPointToRay(cursor);
+        }
+
+        internal void DashHover(bool active) => hot=active;
+
         public string Use(Expedition game,Mouse mouse,Keyboard keyboard)
         {
             var camera=game.eyes;
@@ -341,24 +376,14 @@ namespace Heliopause
                     CloseMap();
                 else FrameMap(game.avionics.MapMount);
             }
-            bool option=keyboard!=null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed) && mouse!=null;
+            bool option=Option(keyboard,mouse);
             bool dismiss=mouse==null || keyboard==null || keyboard.jKey.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame;
             if(!option || dismiss) firstTap=float.NegativeInfinity;
             if(dismiss) Selected=false;
             if(option || dismiss) centeredSelection=false;
             bool free=option || centeredSelection || MapFocused;
-            bool changed=free!=Free;
-            Free=free;
             var bounds=camera.pixelRect;
-            if(!free || changed) cursor=bounds.center;
-            else
-            {
-                var delta=mouse.delta.ReadValue();
-                float speed=delta.magnitude/Mathf.Max(Time.unscaledDeltaTime,.001f);
-                if(float.IsFinite(speed)) cursor+=delta*Gain(speed,bounds.width,bounds.height);
-                cursor.x=Mathf.Clamp(cursor.x,bounds.xMin,bounds.xMax-1);
-                cursor.y=Mathf.Clamp(cursor.y,bounds.yMin,bounds.yMax-1);
-            }
+            bool changed=Move(free,mouse,bounds,bounds.center);
             var ray=camera.ScreenPointToRay(cursor);
             if(!free) Selected=false;
             Project(game);
@@ -380,7 +405,7 @@ namespace Heliopause
                 click && !menu,mouse!=null && mouse.leftButton.isPressed && !changed && !menu);
             if(game.Map.Open) return null;
             if(OverWarp) target=Command(game);
-            else if(OverTag) target=game.Route.Returning ? game.Route.Origin : game.Route.Destination;
+            else if(OverTag) target=game.Route.Destination;
             if(click && (free || OverTag))
             {
                 if(OverWarp) Activate(game);

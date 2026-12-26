@@ -167,7 +167,7 @@ namespace Heliopause
                 sample=foot;
                 section=i+2;
             }
-            if(section==0) return Stations[0];
+            if(section==0) return sample=Stations[0];
             for(int i=0;i<4;i++)
             {
                 if((mask&(1<<i))==0) continue;

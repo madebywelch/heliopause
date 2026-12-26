@@ -15,8 +15,10 @@ float4 BiomeWeights(float3 q, float h, float footprint)
 {
     float3 r = RotateBand(q);
     float fine = 1-smoothstep(28,135,footprint);
-    float rain = .68*Field(r*.00145)+.32*lerp(.5,Field(q*.0067),fine);
-    float shelter = .62*Field(q*.0027)+.38*lerp(.5,Field(r*.011),fine);
+    float2 detail = .5;
+    [branch] if (fine>0) detail=lerp(.5,float2(Field(q*.0067),Field(r*.011)),fine);
+    float rain = .68*Field(r*.00145)+.32*detail.x;
+    float shelter = .62*Field(q*.0027)+.38*detail.y;
     float marsh = smoothstep(.60,.82,rain)*(1-smoothstep(2,12,h));
     float heath = (1-marsh)*max(1-smoothstep(.20,.43,rain),smoothstep(42,81,h));
     float forest = (1-marsh-heath)*smoothstep(.38,.62,shelter)*smoothstep(.36,.57,rain);
@@ -124,19 +126,23 @@ float Erode(float3 q, float3 r, float3 d, float4 g, float h, float bend,
 
 
 // See OceanWorld.Relief for the matching analytical contact surface.
-float Relief(float3 q, float3 r, float3 s, float h, float pixel, float4 g, float basin, float ridgeNoise)
+float Relief(float3 q, float3 r, float3 s, float h, float pixel, float4 g, float basin, float ridgeNoise, float3 d)
 {
-    float3 d = District(q,r,s);
     float local = 1-smoothstep(28,245,pixel);
-    float bend = Field(s*.00043)-.5;
+    float bend = 0;
+    [branch] if (local>0 || d.z<-.067) bend=Field(s*.00043)-.5;
     if (abs(d.x) > .09 && local > 0)
         h += local*smoothstep(.09,.27,abs(d.x))*Crater(r,bend,d.x<0);
     if (abs(d.y) > .08)
     {
-        float shear = Field(r*.00071+bend)-.5;
-        float strain = abs(shear+.11*bend);
-        float ridge = 1-smoothstep(.007,d.y<0 ? .095 : .179,strain);
-        float motion = d.y<0 ? 6-local*70*ridge : 9+local*(107*ridge*ridge-24);
+        float motion = d.y<0 ? 6 : 9;
+        [branch] if (local>0)
+        {
+            float shear = Field(r*.00071+bend)-.5;
+            float strain = abs(shear+.11*bend);
+            float ridge = 1-smoothstep(.007,d.y<0 ? .095 : .179,strain);
+            motion = d.y<0 ? 6-local*70*ridge : 9+local*(107*ridge*ridge-24);
+        }
         h += smoothstep(.08,.265,abs(d.y))*motion;
     }
     if (d.z < -.067)
@@ -166,7 +172,7 @@ float Relief(float3 q, float3 r, float3 s, float h, float pixel, float4 g, float
 
 // Match OceanWorld.Height. Suppress each noise band as its
 // features become smaller than the footprint of a display pixel.
-float Ground(float3 q, float land, float world, float footprint)
+float Ground(float3 q, float land, float world, float footprint, out float3 district)
 {
     float4 g = _Geology[(int)world];
     float4 domain = _TerrainDomain[(int)world];
@@ -175,12 +181,14 @@ float Ground(float3 q, float land, float world, float footprint)
     float elevation = (land-g.x)*244;
     float3 r = RotateBand(q);
     float3 s = RotateBand(r);
+    district = District(q,r,s);
     // Apply the regional processes once, after resolving visible detail.
     // Multiple returns duplicate their full branch tree in the Metal shader.
     if (pixel < 1080)
     {
         float bay = Field(s*.00047)-.5;
-        float chain = Field(r*.00115+float3(19,37,61)+.5*bay)-.5;
+        float chain = 0;
+        [branch] if (pixel<430) chain=Field(r*.00115+float3(19,37,61)+.5*bay)-.5;
         elevation += 48*bay*(1-smoothstep(320,1080,pixel)) + 67*chain*(1-smoothstep(115,430,pixel));
     }
     if (pixel < 140)
@@ -190,8 +198,9 @@ float Ground(float3 q, float land, float world, float footprint)
         if (pixel < 42)
         {
             ridge = Field(q*.0151)-.5;
-            float scree = Field(q*.048)-.5;
             float fine = 1-smoothstep(4,15,pixel);
+            float scree = 0;
+            [branch] if (fine>0) scree=Field(q*.048)-.5;
             float top = elevation+15*ridge+3*fine*scree;
             float ribs = top+12*(.19-abs(ridge+.33*basin));
             float bed = top/max(1,g.w);
@@ -199,7 +208,13 @@ float Ground(float3 q, float land, float world, float footprint)
             elevation = lerp(lerp(ribs,terrace,g.z),elevation,smoothstep(10,42,pixel));
         }
     }
-    return Relief(q,r,s,elevation,pixel,g,basin,ridge);
+    return Relief(q,r,s,elevation,pixel,g,basin,ridge,district);
+}
+
+float Ground(float3 q, float land, float world, float footprint)
+{
+    float3 district;
+    return Ground(q,land,world,footprint,district);
 }
 
 float3 TerrainPalette(float land, float height, float detail, float world)
@@ -222,11 +237,9 @@ float3 FrostedStone(float3 rock, float deposit)
     return lerp(slate,powder,deposit);
 }
 
-float3 RegionalPalette(float3 q, float3 rock, float height, float world)
+float3 RegionalPalette(float3 q, float3 rock, float height, float world, float3 d)
 {
-    float3 r = RotateBand(q);
-    float3 s = RotateBand(r);
-    float3 d = District(q,r,s);
+    float3 s = RotateBand(RotateBand(q));
     float veins = Field(s*.00046);
     float3 basalt = rock*float3(.45,.54,.67)+float3(.018,.017,.024);
     float3 oxides = rock*float3(1.22,.72,.45)+float3(.079,.026,.01);
@@ -245,11 +258,17 @@ float3 RegionalPalette(float3 q, float3 rock, float height, float world)
     return rock*(.78+.4*veins);
 }
 
+float3 RegionalPalette(float3 q, float3 rock, float height, float world)
+{
+    float3 r=RotateBand(q);
+    return RegionalPalette(q,rock,height,world,District(q,r,RotateBand(r)));
+}
+
 // Filter metre-scale texture at the same footprint on both sides of the
 // mesh-to-planet handover. Coordinates are stable in the planet frame.
 float3 Bedrock(float3 q, float3 rock, float height, float footprint)
 {
-    if (footprint > 280) return rock;
+    [branch] if (footprint >= 189) return rock;
     float3 p = RotateBand(q);
     // Irregular erosion cuts through several differently oriented layers.
     // Random channels carry grit. Cellular distance alone reads as paving.

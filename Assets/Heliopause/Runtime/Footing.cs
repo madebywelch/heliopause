@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 namespace Heliopause
 {
@@ -18,7 +19,7 @@ namespace Heliopause
         readonly Vector3 standingCenter;
         const float CrouchDrop = .56f, RampReach = 1.65f;
         const float DeckSprint = 3.744f, GroundSprint = 5.52f;
-        Vector3 direction, landing;
+        Vector3 direction, landing, momentum;
         float stance;
         float phase = .5f, gait, stride, airborne, compression, airTime;
 
@@ -31,6 +32,9 @@ namespace Heliopause
         public AudioClip LastFootfall { get; private set; }
         public int Jumps { get; private set; }
         internal Transform RightWrist => rig?.Right.Wrist;
+        internal float StridePhase => phase;
+        internal float Gait => gait;
+        internal void ShowHelmet(bool exterior) => rig?.ShowHelmet(exterior);
 
         public Vector3 Toe(bool leftFoot) => suit ? (leftFoot ? rig.Left : rig.Right).Forward : body.forward;
 
@@ -53,6 +57,18 @@ namespace Heliopause
         public Quaternion Facing(float yaw) => (GravityWalk ? GravityMotor.Level(LocalUp) : Quaternion.identity)
             * Quaternion.Euler(0,yaw,0);
 
+        internal bool Overboard(CargoRamp ramp)
+        {
+            if(Grounded || Climbing) return false;
+            // Wait for the whole suit to fall below the lowest tread. Far
+            // from a planet, allow two seconds of sprint beyond the stern
+            // before recovering a walker drifting sideways in weak gravity.
+            var tip=ramp?.Tip??CargoRamp.Hinge;
+            float reach=Mathf.Max(tip.magnitude,CargoRamp.Hinge.magnitude)+2*GroundSprint;
+            return body.position.y+StandingHeight<Mathf.Min(0,tip.y) ||
+                body.position.sqrMagnitude>reach*reach;
+        }
+
         public bool TryExit(bool starboard,out Vector3 feet)
         {
             if(game.steps.Overturned) return gravityMotor.CeilingExit(LocalUp,starboard,out feet);
@@ -72,7 +88,7 @@ namespace Heliopause
         {
             this.game = game;
             this.motor = motor;
-            gravityMotor=new GravityMotor(motor);
+            gravityMotor=new GravityMotor(motor,game);
             stepOffset = motor.stepOffset;
             StandingHeight = motor.height;
             standingCenter = motor.center;
@@ -84,6 +100,7 @@ namespace Heliopause
                 // Offset the rig so both soles rest on the support plane.
                 SuitRest = suit.localPosition + Vector3.up * (motor.center.y - motor.height * .5f - motor.skinWidth);
                 rig = new SuitRig(body, suit, SuitRest);
+                ShowHelmet(game.Exterior);
             }
 
             boots = new Footfalls(game);
@@ -94,7 +111,7 @@ namespace Heliopause
             Grounded = Climbing = false;
             Resize(0);
             VerticalSpeed = gait = stride = airborne = compression = airTime = 0;
-            direction = Vector3.zero;
+            direction = momentum = Vector3.zero;
             phase = .5f;
             LastFootfall = null;
             boots.Reset();
@@ -171,10 +188,14 @@ namespace Heliopause
             if (!game.steps.Fallback || !game.steps.Ready || travel.x > -.4f) return false;
             var tip = game.steps.RampTip;
             var delta = body.position - tip;
+            var outward=Vector3.ProjectOnPlane(Vector3.right,body.up).normalized;
+            float reach=Vector3.Dot(delta,outward);
+            float drop=-Vector3.Dot(delta,body.up);
             // On a ledge the end can hang beyond ordinary jump height. Grab
-            // the lip from dry ground and pull onto the centre of the tread.
-            if (delta.x < -.05f || delta.x > 1.05f || Mathf.Abs(delta.z) > (Kestrel.Active ? .68f : .5f) ||
-                delta.y > -.08f || delta.y < -RampReach) return false;
+            // the lip from dry ground. Measure the gap along gravity even
+            // when a collapsed leg has rolled the ship toward the player.
+            if (reach < -.05f || reach > 1.05f || drop < .08f || drop > RampReach ||
+                Mathf.Abs(Vector3.Dot(delta,Vector3.Cross(outward,body.up))) > (Kestrel.Active ? .68f : .5f)) return false;
             if (!Physics.Raycast(tip + new Vector3(-.38f, .65f, 0), Vector3.down,
                 out var hit, .92f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                 hit.collider.name != "Toe board") return false;
@@ -182,35 +203,87 @@ namespace Heliopause
             return true;
         }
 
+        // Use the same collision sweep as a step but keep powered travel out
+        // of the gait, footfall distance and takeoff impulse.
+        public void Ride(CargoRamp ramp)
+        {
+            if (ramp==null || !ramp.RiderMotion(body.position,out var carry) || !Grounded || Climbing) return;
+            Physics.SyncTransforms();
+            var up=body.up;
+            if (!motor.enabled)
+                gravityMotor.Move(Vector3.ProjectOnPlane(carry,up),Vector3.Dot(carry,up)-.025f,stepOffset);
+            else motor.Move(carry-up*.025f);
+        }
+
         public void Walk(Keyboard k, float dt, bool control)
+        {
+            var input = control ? new Vector3((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0), 0,
+                (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0)).normalized : Vector3.zero;
+            Walk(input,k.leftShiftKey.isPressed || k.rightShiftKey.isPressed,control && k.spaceKey.wasPressedThisFrame,
+                control && (k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed),dt,control);
+        }
+
+        // The weather sample may predate a step through the hatch. Check
+        // protection in the current deck frame before applying it.
+        internal static Vector3 SuitWind(Vector3 load,Vector3 up,bool outside,float stance) =>
+            outside ? Vector3.ProjectOnPlane(load,up)*Mathf.Lerp(1,.25f,stance) : Vector3.zero;
+
+        // Planted boots resist crosswind. A headwind costs effort along
+        // the chosen stride but cannot start a step or reverse its heading.
+        internal static Vector3 AgainstWind(Vector3 stride,Vector3 wind)
+        {
+            float headwind=Mathf.Clamp01(-Vector3.Dot(stride.normalized,wind));
+            return stride*(1-.12f*headwind);
+        }
+
+        internal void Walk(Vector3 input,bool fast,bool jumpPressed,bool crouch,float dt,bool control)
         {
             if (dt <= 0) return;
             bool gravityWalk=GravityWalk;
-            if (gravityWalk && motor.enabled) motor.enabled=false;
+            if (gravityWalk && motor.enabled)
+            {
+                motor.enabled=false;
+                if(Grounded) gravityMotor.Settle(stepOffset);
+            }
             else if (!gravityWalk && !motor.enabled) motor.enabled=true;
+            // A visiting pilot receives the host's ramp pose before walking.
+            Ride(game.ObservedRamp);
             var up=body.up;
             bool outside = game.Outside;
-            bool fast = k.leftShiftKey.isPressed || k.rightShiftKey.isPressed;
             float speed = outside ? (fast ? GroundSprint : 2.65f) : (fast ? DeckSprint : 1.76f);
-            var input = control ? new Vector3((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0), 0,
-                (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0)).normalized : Vector3.zero;
             Vector3 travelDirection = body.TransformDirection(input);
             if (!Grounded && airTime == 0 && VerticalSpeed == 0)
                 Grounded = ((gravityWalk ? gravityMotor.Move(Vector3.zero,-.04f,0) : motor.Move(-up*.04f))
                     & CollisionFlags.Below) != 0;
             bool supported = Grounded && (gravityWalk || motor.isGrounded ||
                 outside && TerrainGap(body.position,out float gap) && Mathf.Abs(gap)<.002f);
-            bool jump = supported && control && k.spaceKey.wasPressedThisFrame;
+            bool jump = supported && jumpPressed;
             if (jump && Headroom(.18f) >= .18f)
                 Climbing = outside ? ClimbRamp(travelDirection) : !gravityWalk && ClimbBerth(travelDirection);
-            bool low = Climbing || control && (k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed);
+            bool low = Climbing || crouch;
             float needed = StandingHeight - motor.height;
             if (!low && needed > 0 && Headroom(needed) < needed) low = true;
             Resize(Mathf.MoveTowards(stance, low ? 1 : 0, dt / (Climbing ? .14f : .19f)));
             speed = Mathf.Lerp(speed, outside ? 1.45f : 1.02f, stance);
-            Vector3 step = travelDirection * (speed * dt);
+            var wind=SuitWind(game.Exposure.WindLoad,up,outside,stance);
+            // Keep velocity in deck axes. Turning the camera must not turn a
+            // jump, and releasing a key in flight supplies no braking impulse.
+            float gravity = outside ? Orbit.GravityAt(game.Altitude) : 9.81f;
+            var desired = travelDirection * speed;
+            if (supported && (!jump || momentum.sqrMagnitude<.01f)) momentum=AgainstWind(desired,wind);
+            else
+            {
+                momentum=Vector3.ProjectOnPlane(momentum,up);
+                if (input!=Vector3.zero)
+                    momentum=Vector3.MoveTowards(momentum,desired,Mathf.Min(3.2f,.30f*gravity)*dt);
+                // A single missed contact on a stair is not free flight.
+                // Integrate a light gust only during a sustained jump or fall.
+                if(!supported && airTime>.08f) momentum+=wind*(.12f*dt);
+            }
+            Vector3 step = momentum * dt;
             if (Climbing)
             {
+                momentum=Vector3.zero;
                 Vector3 toward = Vector3.ProjectOnPlane(landing-body.position,up);
                 if (game.steps.Overturned)
                 {
@@ -222,30 +295,28 @@ namespace Heliopause
                 {
                     // Pull up beside a suspended tread before moving over it.
                     // Otherwise the crouched capsule can slip underneath.
-                    var lip = game.steps.RampTip;
-                    if (body.position.y < lip.y - .12f)
-                        toward.x = lip.x + motor.radius + .055f - body.position.x;
+                    var lip = game.steps.RampTip-body.position;
+                    if (Vector3.Dot(lip,up)>.12f)
+                    {
+                        var outward=Vector3.ProjectOnPlane(Vector3.right,up).normalized;
+                        toward+=outward*(Vector3.Dot(lip-toward,outward)+motor.radius+.055f);
+                    }
                 }
                 step = Vector3.ClampMagnitude(toward, 3.65f * dt);
             }
-            else if (outside)
-            {
-                float drag=supported?Mathf.Lerp(1,.2f,stance):1.35f;
-                step+=Vector3.ProjectOnPlane(game.Exposure.Drift,up)*(drag*dt);
-            }
-            if (outside && !Climbing && step.sqrMagnitude > 0 && !CanStepOntoShore(step)) step = Vector3.zero;
-
-            // The inhabited deck remains a stable walking frame even in orbit.
-            float gravity = outside ? Orbit.GravityAt(game.Altitude) : 9.81f;
+            // A shore probe can veto a footstep into deep water. Once the
+            // boots leave the ramp, only a collision can stop the jump.
+            if (outside && supported && !jump && !Climbing && step.sqrMagnitude > 0 && !CanStepOntoShore(step))
+                step = momentum = Vector3.zero;
             if (jump)
             {
                 float rise;
                 if (Climbing)
                 {
-                    float edge = outside && !game.steps.Overturned ?
-                        Mathf.Max(landing.y, game.steps.RampTip.y + .08f) : landing.y;
-                    rise = game.steps.Overturned ? Vector3.Dot(landing-body.position,up)+.14f :
-                        edge-body.position.y+.15f;
+                    float edge=Vector3.Dot(landing-body.position,up);
+                    if (outside && !game.steps.Overturned)
+                        edge=Mathf.Max(edge,Vector3.Dot(game.steps.RampTip-body.position,up)+.08f);
+                    rise=edge+(game.steps.Overturned ? .14f : .15f);
                 }
                 else rise = Headroom(outside ? .56f : .21f);
                 if (rise > .045f)
@@ -263,10 +334,10 @@ namespace Heliopause
             // CharacterController climbs steps automatically but can launch
             // off the descending sill in low gravity. Follow walkable drops
             // only within its step height, leaving genuine falls ballistic.
-            if (supported && (flags & CollisionFlags.Below) == 0 && step.sqrMagnitude > 0 &&
+            if (!gravityWalk && supported && (flags & CollisionFlags.Below) == 0 && step.sqrMagnitude > 0 &&
                 Physics.Raycast(body.position + up * .04f, -up, out var surface, stepOffset + .04f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && Vector3.Dot(surface.normal,up) > .71f)
-                flags |= gravityWalk ? gravityMotor.Move(Vector3.zero,-stepOffset,0) : motor.Move(-up*stepOffset);
+                flags |= motor.Move(-up*stepOffset);
             // A downward sweep can miss a one-sided mesh after the capsule
             // starts overlapping it. Catch only this step's crossing of the
             // actual terrain triangle. Leave stairs, ramps and the deck alone.
@@ -284,11 +355,17 @@ namespace Heliopause
                 Climbing = false;
             }
             Grounded = (flags & CollisionFlags.Below) != 0 && VerticalSpeed <= 0;
+            if ((flags & CollisionFlags.Sides)!=0)
+            {
+                // Sliding along a wall can preserve tangential motion, but
+                // the velocity into it is lost even after clearing the wall.
+                var actualStep=Vector3.ProjectOnPlane(body.position-before,up);
+                momentum=Vector3.ClampMagnitude(actualStep/dt,momentum.magnitude);
+            }
             float impact = 0;
             var travel = body.InverseTransformDirection(body.position - before);
             travel.y = 0;
             float distance = Mathf.Min(travel.magnitude, step.magnitude);
-            if(outside && !Climbing && input==Vector3.zero) distance=0;
             float actual = distance / dt;
             compression *= Mathf.Exp(-14 * dt);
             if (!Grounded) airTime += dt;
@@ -331,11 +408,12 @@ namespace Heliopause
                 airborne = Mathf.Min(airborne, Mathf.SmoothStep(0, 1, (ground.distance - .11f) / .20f));
             float wave = Mathf.Cos(phase * Mathf.PI);
             float sway = SuitRig.Sway(phase,direction,weight);
-            if (suit) rig.Pose(phase,direction,stride,weight,sway,stance,airborne,Grounded,compression);
+            if (suit) rig.Pose(phase,direction,stride,weight,sway,stance,airborne,Grounded,compression,
+                brace:Grounded ? body.InverseTransformDirection(wind) : Vector3.zero);
             if (impact > 0)
             {
                 bool leftFoot = phase < 1;
-                var leg = leftFoot ? rig.Left : rig.Right;
+                var leg = leftFoot ? rig?.Left : rig?.Right;
                 // The stance solver already found the triangle under this boot.
                 // A suitless player still has a supported controller at the feet.
                 RaycastHit floor;
@@ -364,8 +442,11 @@ namespace Heliopause
 
         bool CanStepOntoShore(Vector3 step)
         {
-            var to = body.position + step + step.normalized * .12f;
-            float depth = Grounded ? 1.12f : 1.8f;
+            var forward = step.normalized;
+            var to = body.position + step + forward * .12f;
+            // A tilted capsule rides higher above the middle of the tread
+            // than its contact point. Include the downhill probe offset.
+            float depth = GravityWalk ? 1.48f : 1.12f;
             if (game.steps.Overturned && (Kestrel.Active || !game.seal.enabled) &&
                 body.position.x<(Kestrel.Active?5.14f:3.2f) &&
                 Mathf.Abs(body.position.z-(Kestrel.Active?KestrelWalk.Entrance:-3.32f))<.7f) depth=2.7f;
@@ -377,7 +458,16 @@ namespace Heliopause
             }
             if (!Physics.Raycast(to + body.up * .52f, -body.up, out var hit, depth,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                return TerrainGap(to,out float gap) && gap>=-stepOffset && gap<=depth-.52f;
+            {
+                if (TerrainGap(to,out float gap) && gap>=-stepOffset) return true;
+                // A single ray can pass through a seam between the ramp and
+                // shore. Accept a walkable lip within the leading edge of the
+                // capsule. A real drop still stops us before we lose support.
+                var edge = body.position + step + forward * motor.radius;
+                if (!Physics.Raycast(edge + body.up * stepOffset,-body.up,out hit,2 * stepOffset,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    !gravityMotor.WalkableFace(hit)) return false;
+            }
             if (hit.transform.IsChildOf(game.weather.transform)) return true;
             var surface = game.Rotation * hit.point;
             float line = OceanWorld.Waterline(game.Latitude * OceanWorld.Radius + surface.x,
@@ -391,6 +481,7 @@ namespace Heliopause
     internal sealed class SuitRig
     {
         readonly Transform body, suit, torso, helmet;
+        readonly MeshRenderer shell;
         readonly Vector3 rest, helmetBind;
         readonly Quaternion helmetRotation;
         public readonly Limb Left, Right;
@@ -411,11 +502,23 @@ namespace Heliopause
             helmet=suit.Find("SuitHelmet");
             if(helmet)
             {
+                shell=helmet.GetComponent<MeshRenderer>();
                 helmetBind=torso.InverseTransformPoint(helmet.position);
                 helmetRotation=Quaternion.Inverse(torso.rotation)*helmet.rotation;
             }
             Left=new Limb(suit,torso,-1);
             Right=new Limb(suit,torso,1);
+        }
+
+        public void ShowHelmet(bool exterior) => SetHelmetView(shell,exterior);
+
+        // Keep the fitted helmet on its animated neck in both views. Only
+        // the observer inside the visor should miss the colour and depth passes.
+        public static void SetHelmetView(MeshRenderer shell,bool exterior)
+        {
+            if(!shell) return;
+            var mode=exterior ? ShadowCastingMode.On : ShadowCastingMode.ShadowsOnly;
+            if(shell.shadowCastingMode!=mode) shell.shadowCastingMode=mode;
         }
 
         public static float Stride(float speed, Vector3 direction) =>
@@ -425,7 +528,7 @@ namespace Heliopause
             -(.014f + .009f*Mathf.Abs(direction.x)) * Mathf.Sin(phase*Mathf.PI) * weight;
 
         public void Pose(float phase, Vector3 direction, float stride, float weight, float sway, float stance,
-            float airborne, bool grounded, float compression, float pitch=0)
+            float airborne, bool grounded, float compression, float pitch=0, Vector3 brace=default)
         {
             float crouch = Mathf.SmoothStep(0, 1, stance);
             float wave = Mathf.Cos(phase * Mathf.PI);
@@ -447,8 +550,8 @@ namespace Heliopause
             float reach = Left.OnStair || Right.OnStair ? .24f : .19f;
             hips.y -= Mathf.Min(reach,Mathf.Max(Left.Drop(hips),Right.Drop(hips)));
             suit.localPosition = hips;
-            torso.rotation = body.rotation * Quaternion.Euler(27*crouch + 3*forward,
-                7*side - 5*wave*forward, -3*side + 58*sway);
+            torso.rotation = body.rotation * Quaternion.Euler(27*crouch + 3*forward - 2*brace.z,
+                7*side - 5*wave*forward, -3*side + 58*sway + 2*brace.x);
             if (helmet)
             {
                 helmet.SetPositionAndRotation(torso.TransformPoint(helmetBind), torso.rotation * helmetRotation);

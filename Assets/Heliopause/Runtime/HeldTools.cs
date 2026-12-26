@@ -79,6 +79,16 @@ namespace Heliopause
             gauge=Face(Tool.Cartridge,new(0,.138f,-.0455f),"Remaining oxygen");
         }
 
+        // A remote instrument shares the casting but no local scanner readings.
+        internal Transform Remote(Tool tool,Transform grip)
+        {
+            int index=(int)tool;
+            var root=Child(grip,items[index].name);
+            root.gameObject.AddComponent<MeshFilter>().sharedMesh=meshes[index];
+            root.gameObject.AddComponent<MeshRenderer>().sharedMaterials=items[index].GetComponent<MeshRenderer>().sharedMaterials;
+            return root;
+        }
+
         public void Dispose()
         {
             hand.Dispose();
@@ -215,12 +225,15 @@ namespace Heliopause
             float half=Tan(cam.fieldOfView*Deg2Rad*.5f);
             float span=Min(half/.5f,half*cam.aspect/.86f);
             float scale=Min(1,.78f*span);
-            float sway=Clamp01(player.velocity.magnitude/3);
+            // A stair correction can be the controller's last Move, and the
+            // gravity walker bypasses it entirely. Use the boots' actual gait.
+            float sway=SmoothStep(0,1,game.Feet.Gait);
+            float phase=game.Feet.StridePhase*PI;
             lift=MoveTowards(lift,1,dt/.24f);
             float raised=SmoothStep(0,1,lift);
             var grip=new Vector3(Min(.28f,.243f*span),
-                half*(-.123f-.57f*(1-raised)+.016f*sway*Sin(9*Time.time)),.551f);
-            var attitude=Quaternion.Euler(-7,-16,2.5f*sway*Sin(4.5f*Time.time));
+                half*(-.123f-.57f*(1-raised)+.016f*sway*Sin(2*phase)),.551f);
+            var attitude=Quaternion.Euler(-7,-16,2.5f*sway*Cos(phase));
             // Retract on the same sight lines, including both far corners.
             // A sphere sweep starting inside a close wall would miss it.
             float target=1;
@@ -279,10 +292,13 @@ namespace Heliopause
             float scale=Min(half/.453f,half*cam.aspect/.73f)*Lerp(1,.845f,view);
             bool detector=Current==Tool.Detector;
             float time=Time.time;
-            float side=Min(Lerp(.277f,.246f,view),.52f/cam.aspect);
-            float depth=.385f;
+            // As the lens zooms, keep the glass below the sightline and
+            // leave room for the animal to move across the reticle.
+            float side=Min(Lerp(detector?.253f:.277f,.246f,view),.52f/cam.aspect);
+            float depth=detector?Lerp(.407f,.385f,view):.385f;
+            float drop=detector?Lerp(.43f,.316f,view):.316f;
             var center=new Vector3(2*depth*half*cam.aspect*side,
-                depth*half*(-.316f+.009f*Sin(time*1.82f)-.86f*(1-raised)),depth);
+                depth*half*(-drop+.009f*Sin(time*1.82f)-.86f*(1-raised)),depth);
             var turn=Quaternion.LookRotation(center,Vector3.up)*
                 Quaternion.Euler(-5,detector?-4:-23,1.4f*Sin(time*1.11f)-16*(1-raised));
             var pivot=detector?ScreenCenter:new Vector3(0,.125f,0);
@@ -321,6 +337,14 @@ namespace Heliopause
         void Draw(HandheldScanner scan)
         {
             var p=display;
+            var fix=scan.Focus>=0?scan[scan.Focus]:default;
+            Reading=scan.Aiming?scan.Name:fix.Name;
+            if(scan.Aiming && Reading!=null)
+            {
+                Specimen(p,scan);
+                p.Present();
+                return;
+            }
             var center=new Vector2(-50,-4);
             const float radius=30;
             static Vector2 Axis(float angle) => new(Sin(angle*Deg2Rad),Cos(angle*Deg2Rad));
@@ -344,23 +368,17 @@ namespace Heliopause
                 var track=scan[slot];
                 var pos=center+Axis(track.Bearing)*(radius*track.Range/HandheldScanner.Range);
                 bool focus=!scan.Aiming && slot==scan.Focus;
-                p.Circle(pos,.84f,1.68f,focus?Amber:Cyan);
-                if(focus) p.Circle(pos,3.1f,.68f,Amber);
+                p.Circle(pos,.84f,1.68f,track.Animal?.Predator==true?Amber:Cyan);
+                if(focus) p.Circle(pos,3.1f,.68f,White);
             }
-            var fix=scan.Focus>=0?scan[scan.Focus]:default;
-            Reading=scan.Aiming?scan.Name:fix.Name;
-            string detail=scan.Aiming?scan.Detail:fix.Activity;
             if(Reading!=null)
             {
-                p.Text(-12,10,Reading,12.5f,White,false,95);
-                p.Text(-12,-5,detail,9.8f,Cyan,false,95);
-                float distance=scan.Aiming?scan.Distance:fix.Range;
-                p.Text(-12,-26,$"{distance:0.0} m",12,Amber,false,48);
-                if(!scan.Aiming)
-                {
-                    float angle=Mathf.DeltaAngle(0,fix.Bearing);
-                    p.Text(41,-26,$"{angle:R 000;L 000;000}°",10,White,false,42);
-                }
+                var accent=fix.Animal?.Predator==true?Amber:Cyan;
+                p.Text(-12,10,Reading,12.5f,accent,false,95);
+                p.Text(-12,-5,fix.Activity,9.8f,White,false,95);
+                p.Text(-12,-26,$"{fix.Range:0.0} m",12,Amber,false,48);
+                float angle=Mathf.DeltaAngle(0,fix.Bearing);
+                p.Text(41,-26,$"{angle:R 000;L 000;000}°",10,White,false,42);
             }
             else
             {
@@ -368,6 +386,75 @@ namespace Heliopause
                 p.Text(-12,-14,scan.Aiming?"No match":"No contacts",9,Cyan);
             }
             p.Present();
+        }
+
+        // With a positive sightline the entire glass belongs to this one
+        // specimen. The rotating sweep continues independently in the background.
+        static void Specimen(Panel p,HandheldScanner scan)
+        {
+            void Title(string family,string stage,string name,Color accent)
+            {
+                p.Text(-82,35,family,8.4f,accent,false,66);
+                p.Text(10,35,stage,8.4f,White,true,51);
+                p.Text(63,35,$"{scan.Distance:0.0} m",8.4f,White,true,38);
+                p.Bar(-82,30,164,.7f,Grid);
+                p.Text(-82,12,name,14,White,false,164);
+            }
+
+            if(scan.Plant is FloraEcology plant)
+            {
+                bool fungus=plant.Role==FloraRole.Decomposer;
+                string stage=plant.Stage switch {
+                    FloraStage.Sprout=>"SPROUT", FloraStage.Juvenile=>"JUVENILE",
+                    FloraStage.Senescent=>"SENESCENT", _=>"MATURE"
+                };
+                string role=plant.Role switch {
+                    FloraRole.Canopy=>"Canopy", FloraRole.Understory=>"Understory",
+                    FloraRole.Groundcover=>"Ground cover", FloraRole.GrazerFood=>"Grazer food",
+                    _=>"Decomposer"
+                };
+                string variety=fungus?scan.Name+" / "+scan.Detail:scan.Detail;
+                Title(fungus?"FUNGUS":"FLORA",stage,variety,Cyan);
+                p.Text(-82,-2,role,10,Cyan,false,71);
+                string mutation=plant.Mutation switch {
+                    FloraMutation.Pale=>"Pale mutation", FloraMutation.Dwarf=>"Dwarf mutation",
+                    FloraMutation.Broad=>fungus?"Broad-cap mutation":"Broad-leaf mutation", _=>null
+                };
+                if(mutation!=null) p.Text(-5,-2,mutation,9,Amber,false,87);
+                else if(scan.Remaining<.995f)
+                    p.Text(-5,-2,$"{100*scan.Remaining:0}% remaining",9,Amber,false,87);
+                p.Bar(-82,-9,164,.7f,Grid);
+                void Need(float x,string label,float value)
+                {
+                    p.Text(x,-22,label,7.4f,Cyan,true,50);
+                    p.Text(x,-37,value<.33f?"Low":value<.67f?"Medium":"High",10,White,true,50);
+                }
+                if(!fungus) Need(-56,"LIGHT",plant.LightNeed);
+                Need(fungus?-40:0,"WATER",plant.WaterNeed);
+                Need(fungus?40:56,fungus?"LITTER":"MINERALS",plant.NutrientNeed);
+            }
+            else if(scan.Animal is LifeDetector.Profile animal)
+            {
+                var accent=animal.Predator?Amber:Cyan;
+                Title(animal.Predator?"CARNIVORE":"HERBIVORE",animal.Stage,scan.Name,accent);
+                p.Text(-82,-2,animal.Role,9.5f,accent,false,92);
+                p.Text(53,-2,$"{animal.Years:0.0} yr",9,White,true,58);
+                p.Bar(-82,-9,164,.7f,Grid);
+                p.Text(-82,-22,animal.Diet,9.3f,White,false,164);
+                p.Text(-82,-37,scan.Detail,10,accent,false,164);
+            }
+            else if(scan.MarineDepth is float depth)
+            {
+                Title("MARINE",scan.MarineJuvenile?"JUVENILE":"ADULT",scan.Name,Cyan);
+                p.Text(-82,-6,scan.Detail,10,Cyan,false,164);
+                p.Bar(-82,-14,164,.7f,Grid);
+                p.Text(-82,-33,$"DEPTH   {depth:0.0} m",11,White,false,164);
+            }
+            else
+            {
+                Title("FLORA","",scan.Name,Cyan);
+                p.Text(-82,-7,scan.Detail,11,Cyan,false,164);
+            }
         }
 
         const int Rubber=0,Alloy=1,Pale=2,AmberSeal=3,Steel=4,Glass=5,Blue=6,Lens=7;

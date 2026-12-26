@@ -45,7 +45,7 @@ mv "$settings.tmp" "$settings"
 log="$out/unity.log"
 echo "Unity $version lighting checks, log at $log"
 status=0
-"$editor" -batchmode -projectPath "$cache" -logFile "$log" -executeMethod Heliopause.LightingChecks.Start || status=$?
+python3 -B "$tools/../guarded_unity.py" "$editor" -batchmode -projectPath "$cache" -logFile "$log" -executeMethod Heliopause.LightingChecks.Start || status=$?
 grep -E '^(LIGHTING |.*error CS[0-9]+:|Shader error)' "$log" || true
 if (( status != 0 )) || ! grep -q '^LIGHTING PASS$' "$log" || [[ -s "$out/failure.txt" ]]; then
     echo "Lighting checks failed (Unity exit $status). See $log" >&2

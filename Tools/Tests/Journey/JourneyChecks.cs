@@ -24,7 +24,7 @@ namespace Heliopause
             job.Slot=2;
             job.Revision=3;
             job.Stage=FreightStage.Secured;
-            job.LoadedOnce=job.Inspected=true;
+            job.LoadedOnce=true;
             job.Condition=.71f;
             job.PickupEast=30;
             job.PickupNorth=101;
@@ -57,6 +57,44 @@ namespace Heliopause
             finally { dir.Delete(true); }
         }
 
+        static void FileRecord(string file,string json)
+        {
+            byte[] payload=Encoding.UTF8.GetBytes(json);
+            using(var sha=SHA256.Create())
+            using(var writer=new BinaryWriter(File.Create(file)))
+            {
+                writer.Write(payload);
+                writer.Write(sha.ComputeHash(payload));
+            }
+        }
+
+        static void CheckTrike(JourneyRecord state)
+        {
+            var old=JsonUtility.ToJson(state).Replace("\"Trike\":"+JsonUtility.ToJson(state.Trike)+",","");
+            var legacy=JsonUtility.FromJson<JourneyRecord>(old);
+            Require(!old.Contains("\"Trike\":") && legacy.Valid() && !legacy.Trike.Parked &&
+                legacy.Trike.Litres==CargoTrike.FuelCapacity,"earlier Sounder save starts with fuel in the default berth");
+            state.Trike=new TrikeRecord { Present=true, Fuel=float.NaN };
+            Require(!state.Valid(),"non-finite trike fuel rejected");
+            state.Trike.Fuel=CargoTrike.FuelCapacity+1;
+            Require(!state.Valid(),"overfilled trike tank rejected");
+            state.Trike.Fuel=-1;
+            Require(!state.Valid(),"negative trike fuel rejected");
+            state.Trike.Fuel=0;
+            var empty=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(state));
+            Require(empty.Valid() && !empty.Trike.Parked && empty.Trike.Litres==0,
+                "an empty trike on the surface stays empty when recalled to the ship");
+            state.Trike.Parked=true;
+            state.Trike.Position=new Vector3(TrikeModel.ParkX+.18f,TrikeModel.Deck,TrikeModel.Berth+.1f);
+            Require(!state.Valid(),"zero rotation rejected");
+            state.Trike.Rotation=Quaternion.Euler(0,174,0);
+            var outside=state.Trike;
+            outside.Position.z=-40;
+            Require(!outside.Valid(true) && !state.Trike.Valid(false),"outside berth and wrong ship rejected");
+            state.Trike.Fuel=CargoTrike.FuelCapacity*.375f;
+            Require(state.Valid(),"partially fuelled trike parked away from default berth");
+        }
+
         static void Exercise(string root)
         {
             string file=Path.Combine(root,"Journey.sav");
@@ -73,7 +111,7 @@ namespace Heliopause
             Require(saved.Sounder && saved.Credits==1200 && saved.Focus==2 && saved.Cargo.Length==1 &&
                 saved.Cargo[0].Slot==2 && saved.Cargo[0].Stage==FreightStage.Secured &&
                 saved.Cargo[0].Id==data.Cargo[0].Id && saved.Cargo[0].Condition==.71f &&
-                saved.Cargo[0].Inspected,"sparse rack, held value and inspection receipt survive");
+                saved.Cargo[0].LoadedOnce,"sparse rack, held value and pickup history survive");
             Require(saved.Integrity==81.5f && saved.LostGear==4 && saved.Strikes[0].Speed==13 &&
                 saved.Charge==data.Charge && saved.Cooling && saved.Heat==.67f,"ship wear and power survive");
             var pack=new Inventory();
@@ -87,6 +125,32 @@ namespace Heliopause
             bad=Sample();
             bad.Cargo[0].Condition=float.NaN;
             Require(!store.Write(bad),"non-finite freight rejected");
+            var systems=Sample();
+            var atmosphere=new ShipAir();
+            atmosphere.Step(2,0,true,true,true,ramp:1);
+            systems.Air=atmosphere.Capture();
+            systems.Tanks=WaterState.Full;
+            systems.Tanks.Draw(60,false,true,true);
+            systems.Tanks.TryFlush();
+            systems.Air.CargoOxygen=100;
+            Require(!store.Write(systems),"oxygen cannot survive without pressure");
+            systems.Air=atmosphere.Capture();
+            systems.Tanks.Black=-1;
+            Require(!store.Write(systems),"negative waste volume rejected");
+            systems.Tanks.Black=WaterState.FlushLitres;
+            systems.TrikeAir=TrikeTether.Capacity+1;
+            Require(!store.Write(systems),"overfilled trike supply rejected");
+            systems.TrikeAir=117.25f;
+            CheckTrike(systems);
+            Require(store.Write(systems),"save distinct compartment and tank states");
+            var restored=new JourneyStore(root).Latest;
+            Require(restored.Trike.Parked && restored.Trike.Position==systems.Trike.Position &&
+                Mathf.Abs(Quaternion.Dot(restored.Trike.Rotation,systems.Trike.Rotation))>.999999f &&
+                restored.Trike.Litres==systems.Trike.Fuel,"trike parking position, heading and fuel survive restart");
+            Require(restored.Air.CargoPressure==0 && restored.Air.CabinPressure>101 &&
+                restored.Tanks.Grey==6 && restored.Tanks.Black==WaterState.FlushLitres &&
+                restored.Tanks.Fresh==152.75 && restored.TrikeAir==117.25f,
+                "sealed cabin, empty hold and all four tanks survive a save");
             var delivered=Sample();
             delivered.Credits+=500;
             delivered.Cargo=Array.Empty<Shipment>();
@@ -110,14 +174,25 @@ namespace Heliopause
 
             Require(corrupt.Write(delivered) && corrupt.Write(data),"manual replacement after unreadable files");
             data.Version=JourneyRecord.Schema+1;
-            byte[] newer=Encoding.UTF8.GetBytes(JsonUtility.ToJson(data));
-            using(var sha=SHA256.Create())
-            using(var writer=new BinaryWriter(File.Create(file)))
-            {
-                writer.Write(newer);
-                writer.Write(sha.ComputeHash(newer));
-            }
+            FileRecord(file,JsonUtility.ToJson(data));
             Require(new JourneyStore(root).Latest==null,"newer schema protected even with a valid earlier backup");
+            var legacy=Sample();
+            var item=legacy.Cargo[0];
+            item.Kind=(FreightKind)2;
+            item.Name="Unlicensed isotopes";
+            item.Fee*=3;
+            string old=JsonUtility.ToJson(legacy).Replace("\"LoadedOnce\":true","\"Inspected\":true,\"LoadedOnce\":true");
+            FileRecord(file,old);
+            var recovered=new JourneyStore(root);
+            var ledger=new CourierManifest();
+            Require(old.Contains("\"Inspected\":true") && !recovered.Recovered && recovered.Latest!=null &&
+                ledger.Restore(recovered.Latest.Cargo,recovered.Latest.Credits,3,2) &&
+                ledger.Focus.Name=="Isotope samples" && ledger.Focus.Value==item.Value &&
+                ledger.Focus.LoadedOnce && ledger.Focus.Revision==item.Revision && ledger.Credits==1200,
+                "original isotope shipment restores its identity, condition and payout");
+            legacy.Cargo=new[]{ledger.Focus};
+            Require(recovered.Write(legacy) && new JourneyStore(root).Latest.Cargo[0].Name=="Isotope samples" &&
+                !JsonUtility.ToJson(legacy).Contains("Inspected"),"resaved cargo drops obsolete state");
             Require(!new JourneyStore(file).Write(delivered),"unwritable path remains non-fatal");
             Debug.Log("PASS journey storage checks completed");
         }

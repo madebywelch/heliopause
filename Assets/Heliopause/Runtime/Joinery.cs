@@ -12,10 +12,25 @@ namespace Heliopause
         [SerializeField] BoxCollider[] leaves;
         Part[] parts;
         Part[] panels;
+        Part[] fittings;
+        readonly Dictionary<string,int> keys=new();
+        internal int FittingCount => fittings?.Length??0;
         Part obstruction;
+        internal bool WetOpen => panels is { Length: >0 } && panels[0].open;
+        internal float WetProgress => panels is { Length: >0 } ? panels[0].progress : 0;
+        public float WetAperture => Mathf.SmoothStep(0,1,WetProgress);
+        internal static Vector3 PrivacyOffset(int index,float progress) =>
+            Vector3.forward*((index==0?.565f:-.565f)*Mathf.SmoothStep(0,1,progress));
         const int CapsuleSegments = 8;
         float lowerY, sampleStep, radiusSquared;
         float obstructionUntil;
+
+        // A retracted privacy leaf exposes just 54 mm beside the wet-room
+        // partition. The two vertical jambs are reachable from either face.
+        static readonly Bounds[] PrivacyJambs={
+            new(new(-1.15f,1.20f,-2.691f),new(.25f,1.14f,.196f)),
+            new(new(-1.15f,1.20f,-3.929f),new(.25f,1.14f,.196f))
+        };
 
         sealed class Part
         {
@@ -74,7 +89,7 @@ namespace Heliopause
             if (Kestrel.Active) return;
             Physics.SyncTransforms();
             parts = Array.ConvertAll(leaves,Bind);
-            panels = Array.FindAll(parts,part=>part.bathroom);
+            IndexParts();
         }
 
         internal void BindInterior(KestrelInterior cabin)
@@ -88,7 +103,7 @@ namespace Heliopause
             }
             for(int i=0;i<2;i++)
             {
-                Attach("Privacy"+i,"wet room",Vector3.forward*(i==0?.565f:-.565f),bathroom:true);
+                Attach("Privacy"+i,"wet room",PrivacyOffset(i,1),bathroom:true);
                 Attach("Vanity"+i,"vanity drawer",Vector3.right*.305f);
                 Attach("Cold"+i,"pantry",default,83,new(-1.295f-.589f*i,0,-.309f));
             }
@@ -112,7 +127,54 @@ namespace Heliopause
             pantry.interlock=moving.FindAll(p=>p.shape.name is "Galley7" or "Tall2").ToArray();
             foreach(var other in pantry.interlock) other.interlock=new[]{pantry};
             parts=moving.ToArray();
+            IndexParts();
+        }
+
+        void IndexParts()
+        {
             panels=Array.FindAll(parts,part=>part.bathroom);
+            fittings=Array.FindAll(parts,part=>!part.bathroom);
+            keys.Clear();
+            for(int i=0;i<fittings.Length;i++) keys[fittings[i].shape.name]=i;
+        }
+
+        // Each fitting has one target bit and seven bits of measured travel.
+        internal bool CaptureFittings(byte[] target)
+        {
+            bool changed=false;
+            for(int i=0;i<FittingCount;i++)
+            {
+                var p=fittings[i];
+                byte next=(byte)((p.open?128:0) | Mathf.RoundToInt(p.progress*127));
+                changed|=target[i]!=next;
+                target[i]=next;
+            }
+            return changed;
+        }
+
+        internal bool FittingPose(string key,byte[] state,out Vector3 position,out Quaternion rotation)
+        {
+            position=default;
+            rotation=Quaternion.identity;
+            if(!keys.TryGetValue(key,out int slot)) return false;
+            var part=fittings[slot];
+            part.Pose((state[slot]&127)/127f,out position,out rotation);
+            rotation*=part.orientation;
+            return true;
+        }
+
+        internal void FollowFittings(byte[] state,bool boarding)
+        {
+            for(int i=0;i<FittingCount;i++)
+            {
+                var p=fittings[i];
+                bool open=state[i]>=128;
+                if(!boarding && p.open!=open) game.SwitchSound(!open);
+                p.open=open;
+                float stroke=(state[i]&127)/127f;
+                if(stroke==p.progress) continue;
+                Move(p,boarding?stroke:Mathf.MoveTowards(p.progress,stroke,Time.deltaTime*3));
+            }
         }
 
         static Part Bind(BoxCollider shape)
@@ -157,10 +219,9 @@ namespace Heliopause
             return part;
         }
 
-        public string PointAt(Vector3 origin, Vector3 direction, bool activate)
+        Part Aim(Ray ray)
         {
-            if (parts==null || game.Seat!=Expedition.Station.Walking) return null;
-            var ray = new Ray(origin,direction);
+            if (parts==null) return null;
             float best=2.35f;
             Part choice=null;
             foreach (var part in parts)
@@ -168,23 +229,84 @@ namespace Heliopause
                 if (!part.shape.bounds.IntersectRay(ray,out float d) || d>best ||
                     !part.shape.Raycast(ray,out var hit,best)) continue;
                 // The panels slide behind the fixed partition.
-                if (!Kestrel.Active && part.bathroom && origin.x>-.62f && hit.point.z> -2.906f) continue;
+                if (!Kestrel.Active && part.bathroom && ray.origin.x>-.62f && hit.point.z> -2.906f) continue;
                 best=hit.distance;
                 choice=part;
             }
+            if (Kestrel.Active)
+                foreach (var jamb in PrivacyJambs)
+                    if (jamb.IntersectRay(ray,out float d) && d>0 && d<best)
+                    {
+                        best=d;
+                        choice=panels[0];
+                    }
             if (choice==null) return null;
             if (Physics.Raycast(ray,out var blocker,best,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
                 blocker.collider!=choice.shape && blocker.distance<best-(Kestrel.Active?.012f:.108f)) return null;
+            return choice;
+        }
+
+        // A visitor can operate the door even when the captain is seated.
+        internal bool AimWet(Ray ray) => Aim(ray)?.bathroom==true;
+
+        internal void SetWet(bool open)
+        {
+            if (panels==null || WetOpen==open) return;
+            SetOpen(panels[0],open);
+            obstructionUntil=0;
+            WetSound();
+        }
+
+        void WetSound()
+        {
+            if (game.foley && game.weather.latch)
+                game.foley.PlayOneShot(game.weather.latch.clip,.28f*game.Settings.cues);
+        }
+
+        internal void FollowWet(bool open,float progress,bool boarding)
+        {
+            if (panels==null) return;
+            if (!boarding && WetOpen!=open) WetSound();
+            if (WetOpen!=open) SetOpen(panels[0],open);
+            if (WetProgress!=progress)
+                foreach (var panel in panels) Move(panel,progress);
+        }
+
+        public string PointAt(Vector3 origin, Vector3 direction, bool activate)
+        {
+            if (game.Seat!=Expedition.Station.Walking) return null;
+            return Use(Aim(new Ray(origin,direction)),activate && game.Crew?.Visiting!=true);
+        }
+
+        internal string GuestTarget(Ray ray,out int slot,out bool open)
+        {
+            var p=Aim(ray);
+            slot=p==null || p.bathroom?-1:Array.IndexOf(fittings,p);
+            open=p!=null && !p.open;
+            return Use(p,false);
+        }
+
+        internal void RequestFitting(Ray ray,int slot,bool open)
+        {
+            if((uint)slot>=FittingCount || fittings[slot].open==open || Aim(ray)!=fittings[slot]) return;
+            Use(fittings[slot],true);
+        }
+
+        string Use(Part choice,bool activate)
+        {
+            if (choice==null) return null;
             if (!choice.open && choice.interlock!=null)
                 foreach (var other in choice.interlock)
                     if (other.open || other.progress>0) return "Close "+other.title+" first";
             if (activate)
             {
-                SetOpen(choice,!choice.open);
-                obstructionUntil=0;
-                if (choice.bathroom && game.foley && game.weather.latch)
-                    game.foley.PlayOneShot(game.weather.latch.clip,.28f*game.Settings.cues);
-                else game.SwitchSound(!choice.open);
+                if (choice.bathroom) SetWet(!choice.open);
+                else
+                {
+                    SetOpen(choice,!choice.open);
+                    obstructionUntil=0;
+                    game.SwitchSound(!choice.open);
+                }
             }
             if (Time.time<obstructionUntil && (choice==obstruction || choice.bathroom && obstruction.bathroom))
                 return "Step clear";
@@ -200,7 +322,7 @@ namespace Heliopause
 
         void Update()
         {
-            if (parts==null || game.Paused || game.Lost) return;
+            if (parts==null || game.Paused || game.Lost || game.Crew?.Visiting==true) return;
             foreach (var part in parts)
             {
                 // The sliding leaves advance or reverse as one door.
@@ -209,16 +331,10 @@ namespace Heliopause
                 if (part.progress==desired) continue;
                 float duration=part.bathroom ? .72f : part.angle!=0 ? .57f : .43f;
                 float next=Mathf.MoveTowards(part.progress,desired,Time.deltaTime/duration);
-                bool blocked=false;
-                if (game.Seat==Expedition.Station.Walking)
-                {
-                    if (part.bathroom)
-                    {
-                        foreach (var panel in panels)
-                            if (Blocked(panel,next)) { blocked=true; break; }
-                    }
-                    else blocked=Blocked(part,next);
-                }
+                bool walking=game.Seat==Expedition.Station.Walking;
+                bool blocked=part.bathroom
+                    ? walking && BlocksWet(game.transform.position,next) || game.Crew?.WetDoorBlocked(next)==true
+                    : walking && Blocked(part,next,game.transform.position) || GuestBlocked(part,next);
                 if (blocked)
                 {
                     SetOpen(part,!part.open);
@@ -232,6 +348,15 @@ namespace Heliopause
             }
         }
 
+        bool GuestBlocked(Part part,float next)
+        {
+            var crew=game.Crew;
+            if(crew?.Active!=true) return false;
+            foreach(var p in crew.Pilots)
+                if(p.Peer!=crew.LocalPeer && p.Aboard==crew.LocalPeer && Blocked(part,next,p.Frame.Feet)) return true;
+            return false;
+        }
+
         static void Move(Part part,float progress)
         {
             part.progress=progress;
@@ -239,26 +364,32 @@ namespace Heliopause
             part.shape.transform.SetPositionAndRotation(position,rotation*part.orientation);
         }
 
-        bool Blocked(Part part,float next)
+        internal bool BlocksWet(Vector3 feet,float next)
+        {
+            foreach (var panel in panels)
+                if (Blocked(panel,next,feet)) return true;
+            return false;
+        }
+
+        bool Blocked(Part part,float next,Vector3 feet)
         {
             // CharacterController skin can already touch the door. Allow it to
             // slide past or move away, otherwise it could reverse indefinitely.
             int steps=Mathf.Max(1,Mathf.CeilToInt(Mathf.Abs(next-part.progress)*12));
-            float previous=ClearanceSquared(part,part.progress);
+            float previous=ClearanceSquared(part,part.progress,feet);
             for(int i=1;i<=steps;i++)
             {
-                float clearance=ClearanceSquared(part,Mathf.Lerp(part.progress,next,(float)i/steps));
+                float clearance=ClearanceSquared(part,Mathf.Lerp(part.progress,next,(float)i/steps),feet);
                 if(clearance<radiusSquared && clearance<previous-.000001f) return true;
                 previous=clearance;
             }
             return false;
         }
 
-        float ClearanceSquared(Part part,float progress)
+        float ClearanceSquared(Part part,float progress,Vector3 foot)
         {
             part.Pose(progress,out var position,out var rotation);
             Quaternion inverse=Quaternion.Inverse(rotation);
-            var foot=game.transform.position;
             float distance=float.PositiveInfinity;
             for (int i=0; i<=CapsuleSegments; i++)
             {

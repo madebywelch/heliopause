@@ -33,7 +33,7 @@ namespace Heliopause
     {
         public const int MaxPayload=64*1024;
         const int MaxGuests=3, QueueFrames=128, QueueBytes=1024*1024;
-        const int HandshakeMs=5000, HeartbeatMs=2000, TimeoutMs=12000;
+        const int HandshakeMs=5000, HeartbeatMs=2000, TimeoutMs=12000, MaxStallMs=15000;
         const int Greeting=0x484C5001; // HLP, protocol version 1.
         readonly object gate=new();
         readonly Queue<CrewEvent> events=new();
@@ -44,6 +44,32 @@ namespace Heliopause
         volatile int localPeer=-1;
         public int LocalPeer => localPeer;
 
+        // Count only intervals in which the consumer actually prevented
+        // reads. Even repeated short stalls share one allowance until the
+        // next complete frame, so a dead connection always expires.
+        internal struct ReceiveClock
+        {
+            readonly long received;
+            long checkedAt,stall;
+            bool blocked;
+
+            internal ReceiveClock(long now)
+            {
+                received=checkedAt=now;
+                stall=0;
+                blocked=false;
+            }
+
+            internal bool TimedOut(long now,bool ready,bool readable)
+            {
+                if(!ready) return now-received>HandshakeMs;
+                if(blocked) stall=Math.Min(MaxStallMs,stall+now-checkedAt);
+                checkedAt=now;
+                blocked=!readable;
+                return now-received>TimeoutMs+stall;
+            }
+        }
+
         sealed class Link
         {
             internal readonly Socket Socket;
@@ -51,7 +77,8 @@ namespace Heliopause
             internal readonly Queue<byte[]> Outbox=new();
             internal int OutBytes,InBytes,InFrames;
             internal volatile string Closing;
-            internal long Received,Sent;
+            internal ReceiveClock Receive;
+            internal long Sent;
             internal bool Connecting,Ready;
             internal readonly byte[] Header;
             internal byte[] Incoming,Outgoing;
@@ -60,7 +87,8 @@ namespace Heliopause
             {
                 Socket=socket;
                 Peer=peer;
-                Received=Sent=now;
+                Receive=new(now);
+                Sent=now;
                 Connecting=peer==0;
                 Header=new byte[4];
                 Incoming=Connecting ? new byte[8] : Header;
@@ -108,7 +136,7 @@ namespace Heliopause
             lock(gate)
             {
                 if(!active.TryGetValue(peer,out var link) || link.Closing!=null) return;
-                if(link.Outbox.Count>=QueueFrames || link.OutBytes+payload.Length+4>QueueBytes)
+                if(!HasRoom(link.Outbox.Count,link.OutBytes,reserve:payload.Length+4))
                 {
                     link.Closing="Crew send queue full.";
                     return;
@@ -264,18 +292,21 @@ namespace Heliopause
         // Backpressure belongs to each sender. One busy guest must not
         // prevent another from joining while the game is loading a scene.
         // The global limit includes frames from recently disconnected peers.
+        internal static bool HasRoom(int frames,int bytes,int peers=1,int reserve=MaxPayload) =>
+            frames<QueueFrames*peers && bytes<=QueueBytes*peers-reserve;
+
         bool CanRead(Link link=null)
         {
-            lock(gate) return !disposed && events.Count<QueueFrames*MaxGuests &&
-                queuedBytes<=QueueBytes*MaxGuests-MaxPayload &&
-                (link==null || link.InFrames<QueueFrames && link.InBytes<=QueueBytes-MaxPayload);
+            lock(gate) return !disposed && HasRoom(events.Count,queuedBytes,MaxGuests) &&
+                (link==null || HasRoom(link.InFrames,link.InBytes));
         }
 
         void Pump(Link link,long now)
         {
             if(link.Closing!=null) return;
             var s=link.Socket;
-            if(now-link.Received>(link.Ready?TimeoutMs:HandshakeMs))
+            bool room=CanRead(link);
+            if(link.Receive.TimedOut(now,link.Ready,room))
                 throw new IOException("Crew connection timed out.");
             if(link.Connecting)
             {
@@ -286,7 +317,7 @@ namespace Heliopause
             }
             // Cap work per pass so a stream of tiny packets cannot starve
             // another peer. Only complete frames count as proof of life.
-            for(int i=0;i<32 && CanRead(link) && s.Poll(0,SelectMode.SelectRead);i++)
+            for(int i=0;i<32 && room && s.Poll(0,SelectMode.SelectRead);i++,room=CanRead(link))
             {
                 var frame=link.Incoming;
                 int count=s.Receive(frame,link.Read,frame.Length-link.Read,SocketFlags.None);
@@ -313,7 +344,7 @@ namespace Heliopause
                         link.InBytes+=frame.Length;
                     }
                 }
-                link.Received=now;
+                link.Receive=new(now);
             }
             for(int i=0;i<16 && !disposed && link.Closing==null;i++)
             {

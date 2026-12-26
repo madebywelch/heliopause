@@ -13,6 +13,8 @@ final class FlightDeck: ObservableObject {
     @Published private(set) var progress: Double?
     @Published private(set) var failure: String?
     @Published private(set) var busy = false
+    @Published private(set) var gameOpen = false
+    @Published private(set) var quitting = false
     let core: LauncherCore
 
     init(bundle: Bundle = .main, root: URL? = nil) throws {
@@ -29,6 +31,7 @@ final class FlightDeck: ObservableObject {
             url = try LauncherCore.localFeed(for: bundle.bundleURL, root: root)
         }
         core = try LauncherCore(baseURL: url, publicKey: pin, root: root)
+        gameOpen = core.isRunning
     }
 
     var available: GameBuild? {
@@ -98,11 +101,30 @@ final class FlightDeck: ObservableObject {
     func play() {
         perform("Verifying game") { [self, core] in
             let url = try await Task.detached { try core.playableURL() }.value
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.activates = true
+            let lock = try PlayerBundle.reserveLaunch()
+            defer { close(lock) }
+            let configuration = try PlayerBundle.launchConfiguration(isRunning: core.isRunning)
             _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+            refreshPlayer()
             status = "Ready to play"
         }
+    }
+
+    func refreshPlayer() {
+        let running = core.isRunning
+        guard running != gameOpen else { return }
+        gameOpen = running
+        failure = nil
+        if !gameOpen { quitting = false }
+    }
+
+    func quitGame() {
+        guard gameOpen, !quitting else { return }
+        guard let player = NSRunningApplication.runningApplications(withBundleIdentifier: PlayerBundle.identifier).first
+        else { refreshPlayer(); return }
+        // Request a normal exit so Unity can finish writing the solo save.
+        quitting = player.terminate()
+        failure = quitting ? nil : "macOS could not send the quit request to Heliopause."
     }
 }
 
@@ -127,6 +149,7 @@ struct LauncherView: View {
     }
 
     @State private var reading: Int?
+    @State private var confirmQuit = false
 
     private var notes: some View {
         let saved = deck.installed
@@ -190,7 +213,8 @@ struct LauncherView: View {
                     Text("HELIOPAUSE").tracking(6).font(.system(size: 18, weight: .medium))
                 }
                 Spacer()
-                Text(deck.status.uppercased()).tracking(2).font(.system(size: 11, weight: .bold)).foregroundStyle(mint)
+                Text(deck.gameOpen ? "GAME RUNNING" : deck.status.uppercased())
+                    .tracking(2).font(.system(size: 11, weight: .bold)).foregroundStyle(mint)
                 HStack(alignment: .firstTextBaseline, spacing: 13) {
                     Text("Build").fontWeight(.light)
                     Text(deck.installed.current?.number ?? deck.offer?.number ?? "....").fontWeight(.medium).monospacedDigit()
@@ -199,6 +223,9 @@ struct LauncherView: View {
                     if let failure = deck.failure {
                         Text(failure).foregroundStyle(Color(red: 1, green: 0.8, blue: 0.65))
                             .lineLimit(3).help(failure)
+                    } else if deck.gameOpen {
+                        Text(deck.quitting ? "Waiting for Heliopause to close. If it stops responding, use Option + Command + Esc." :
+                            "Heliopause is open. Closing this launcher leaves the game running.")
                     } else if let progress = deck.progress {
                         ProgressView(value: progress).tint(mint)
                     } else if let build = deck.available {
@@ -213,7 +240,11 @@ struct LauncherView: View {
                 }.font(.system(size: 14)).foregroundStyle(.white.opacity(0.83))
                     .frame(width: 400, height: 54, alignment: .leading)
                 HStack(spacing: 12) {
-                    if let build = deck.available {
+                    if deck.gameOpen {
+                        action(deck.quitting ? "Quit requested" : "Quit game", icon: "power", primary: false) {
+                            confirmQuit = true
+                        }.disabled(deck.quitting)
+                    } else if let build = deck.available {
                         if build == deck.installed.previous {
                             action("Restore " + build.number, icon: "arrow.uturn.backward", primary: true) { deck.restore() }
                         } else {
@@ -221,13 +252,13 @@ struct LauncherView: View {
                                    icon: "arrow.down.to.line", primary: true) { deck.install(build) }
                         }
                     }
-                    if let current = deck.installed.current {
+                    if !deck.gameOpen, let current = deck.installed.current {
                         action(deck.available == nil ? "Play" : "Play " + current.number,
                                icon: "play.fill", primary: deck.available == nil) { deck.play() }
-                    } else if deck.offer == nil && !deck.busy {
+                    } else if !deck.gameOpen && deck.offer == nil && !deck.busy {
                         action("Retry", icon: "arrow.clockwise", primary: true) { deck.check(automatic: false) }
                     }
-                }.disabled(deck.busy).frame(height: 48).padding(.top, 7)
+                }.disabled(deck.busy && !deck.gameOpen).frame(height: 48).padding(.top, 7)
                 Spacer()
                 Divider().overlay(.white.opacity(0.16))
                 notes
@@ -235,7 +266,7 @@ struct LauncherView: View {
                 HStack(spacing: 24) {
                     Toggle("Auto-update on open", isOn: $automatic).toggleStyle(.switch).controlSize(.small).tint(mint)
                     Spacer()
-                    if let old = deck.installed.previous, old != deck.available {
+                    if !deck.gameOpen, let old = deck.installed.previous, old != deck.available {
                         Button("Restore " + old.number) { deck.restore() }
                     }
                     Button { deck.check(automatic: false) } label: {
@@ -245,6 +276,19 @@ struct LauncherView: View {
             }.foregroundStyle(.white).padding(.horizontal, 46).padding(.top, 52).padding(.bottom, 25)
         }.frame(width: 900, height: 640, alignment: .topLeading).clipped().preferredColorScheme(.dark)
         .onChange(of: deck.installed.current?.version) { _, version in reading = version }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in
+            deck.refreshPlayer()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
+            deck.refreshPlayer()
+            if !deck.gameOpen { confirmQuit = false }
+        }
+        .alert("Quit Heliopause?", isPresented: $confirmQuit) {
+            Button("Cancel", role: .cancel) {}
+            Button("Quit game", role: .destructive) { deck.quitGame() }
+        } message: {
+            Text("This ends the current flight. The launcher stays open.")
+        }
     }
 }
 

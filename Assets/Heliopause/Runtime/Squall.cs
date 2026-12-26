@@ -143,6 +143,8 @@ namespace Heliopause
 
         internal Vector3 BankShift(int world) => BankShift(Flow(world), Seconds);
         public float Seconds => (float)elapsed;
+        internal bool SharedSea { get; set; }
+        internal double SeaTime => SharedSea ? elapsed : Time.timeAsDouble;
 
         // A pair of migrating pressure centres on opposite hemispheres bends
         // the fronts into spiral bands. Their bearing and extent are seeded.
@@ -244,7 +246,7 @@ namespace Heliopause
 
         // Keep the regional front and cloud boundaries in sync with Horizon.shader.
         // Sampling the sphere rather than flat latitude/longitude prevents a seam.
-        static (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
+        internal static (Vector3 Wind, float Storm, float Rain, float CloudBase, float CloudTop)
             Sample(Vector3 location, float seconds, out float coverage) =>
             Sample(World, location, seconds, out coverage, out _, out _);
 

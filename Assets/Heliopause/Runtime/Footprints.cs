@@ -45,7 +45,8 @@ namespace Heliopause
             var shader = Resources.Load<Shader>("BootTread");
             if (!shader || !shader.isSupported)
             {
-                Debug.LogError("BootTread is missing or unsupported. Shore impressions are disabled.",this);
+                if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null)
+                    Debug.LogError("BootTread is missing or unsupported. Shore impressions are disabled.",this);
                 return;
             }
             rubber = new Material(shader);
@@ -70,14 +71,19 @@ namespace Heliopause
 
         public static void Stamp(Expedition game, Vector3 sole, Vector3 forward, bool left)
         {
-            var up = game.transform.up;
-            if (!game.Outside || game.InOrbit || !Physics.Raycast(sole + up*.17f,
-                -up, out var hit, .34f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            if(game.Outside && !game.InOrbit) Stamp(game,sole,forward,left,game.transform.up,false);
+        }
+
+        internal static void Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left,Vector3 up,bool remote)
+        {
+            float reach=remote?.32f:.17f;
+            if (!Physics.Raycast(sole + up*reach,
+                -up, out var hit, 2*reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 || Vector3.Dot(hit.normal,up) < .72f || hit.collider is not MeshCollider ground ||
                 ground.name is not ("Tide pools" or "Ocean island" or "Lava benches" or "Fractured basalt")) return;
             if (!game.TryGetComponent<Footprints>(out var tracks))
                 tracks = game.gameObject.AddComponent<Footprints>();
-            tracks.Contact(ground,hit,forward,left);
+            tracks.Contact(ground,hit,forward,left,remote);
         }
 
         void Tide()
@@ -92,7 +98,7 @@ namespace Heliopause
                 seed = key;
             }
             sea.Sample(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,
-                game.weather.Airflow,Time.timeAsDouble);
+                game.weather.Airflow,game.weather.Airflow.SeaTime);
         }
 
         float Clearance(Vector3 position)
@@ -101,12 +107,13 @@ namespace Heliopause
             return p.y + game.Local.Position.y + OpenOcean.Draft - sea.Surface(p);
         }
 
-        void Contact(MeshCollider ground, RaycastHit hit, Vector3 forward, bool left)
+        void Contact(MeshCollider ground, RaycastHit hit, Vector3 forward, bool left,bool remote)
         {
             Tide();
             float dry = Clearance(hit.point);
             if (dry <= .006f) return;
             if (field) field.Step(hit.point,forward);
+            if(!remote) game.Crew?.Get<CrewTracks>()?.Strike(hit.point,forward,left);
             if (!rubber) return;
             var normal = hit.normal;
             var toe = Vector3.ProjectOnPlane(forward,normal).normalized;

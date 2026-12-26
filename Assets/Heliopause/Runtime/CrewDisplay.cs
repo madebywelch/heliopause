@@ -10,15 +10,18 @@ namespace Heliopause
     {
         readonly Expedition game;
         // Load at most one extra source of rest meshes for the whole session.
-        // Boarding another class reuses our moving cabin rig and replaces just
-        // the two exterior skins and their extra walking surfaces.
+        // Keep the seat, controls and animated cabin fittings. The pressure
+        // structure and the aft room belong to the vessel being visited.
         KestrelModel alternate;
         KestrelDrives alternatePorts;
-        Transform extraWalk;
+        Transform homeWalk;
+        internal KestrelModel Deck => alternate && alternate.gameObject.activeSelf ? alternate : game.Model;
+        internal CargoRamp GuestRamp {get;private set;}
         readonly List<MeshRenderer> hidden=new();
 
-        static bool Shell(KestrelModel.Part part) =>
-            part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque";
+        bool Swapped(KestrelModel.Part part) =>
+            part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque" ||
+            game.Model.Replaces(part) || alternate.Replaces(part);
 
         KestrelModel Vessel(bool sounder)
         {
@@ -27,20 +30,35 @@ namespace Heliopause
             alternate=KestrelModel.Load(game.Model.transform.parent,sounder);
             alternate.gameObject.SetActive(false);
             foreach(var part in alternate.Parts)
-                if(!Shell(part)) part.Renderer.enabled=false;
+                if(!Swapped(part)) part.Renderer.enabled=false;
             alternatePorts=KestrelDrives.BuildPorts(alternate,alternate.transform);
-            if(sounder) Sounder.BuildWalk(alternate.transform);
-            else extraWalk=game.Model.transform.parent.Find(KestrelWalk.StructureName+"/Sounder hull");
+            homeWalk=game.Model.transform.parent.Find(KestrelWalk.StructureName);
+            KestrelWalk.Build(alternate.transform,sounder);
             return alternate;
         }
 
-        void Visit(bool otherClass)
+        internal void Board(CrewPilot captain)
+        {
+            // Even two Sounders have independent ramp actuators. The parked
+            // ship must resume exactly where its captain left it.
+            if(game.CargoRamp!=null) game.CargoRamp.Root.gameObject.SetActive(captain==null);
+            if(captain?.Sounder==true) GuestRamp??=new CargoRamp(game.weather.transform);
+            else if(GuestRamp!=null)
+            {
+                GuestRamp.Root.gameObject.SetActive(false);
+                GuestRamp.Dispose();
+                GuestRamp=null;
+            }
+            Visit(captain!=null && Vessel(captain.Sounder)!=game.Model);
+        }
+
+        void Visit(bool otherClass,bool disposing=false)
         {
             if(!alternate || alternate.gameObject.activeSelf==otherClass) return;
             if(otherClass)
             {
                 foreach(var part in game.Model.Parts)
-                    if(Shell(part)) Hide(part.Renderer);
+                    if(Swapped(part)) Hide(part.Renderer);
                 Hide(game.weather.exhaust.transform.Find("Ceramic control ports").GetComponent<MeshRenderer>());
             }
             else
@@ -48,10 +66,15 @@ namespace Heliopause
                 foreach(var renderer in hidden) if(renderer) renderer.forceRenderingOff=false;
                 hidden.Clear();
             }
-            if(extraWalk) extraWalk.gameObject.SetActive(!otherClass);
-            if(game && game.weather && game.weather.exhaust)
-                game.weather.exhaust.UseControlPorts(otherClass?alternate.IsSounder:game.Model.IsSounder);
+            if(homeWalk) homeWalk.gameObject.SetActive(!otherClass);
             alternate.gameObject.SetActive(otherClass);
+            if(!disposing)
+            {
+                var deck=otherClass?alternate:game.Model;
+                game.weather.exhaust.UseControlPorts(deck.IsSounder);
+                game.weather.UseVessel(game,deck);
+                game.Bay.UseVessel(deck.IsSounder);
+            }
         }
 
         void Hide(MeshRenderer renderer)
@@ -69,6 +92,14 @@ namespace Heliopause
         {
             foreach(var view in views) if(view.Peer==peer) return view;
             return null;
+        }
+
+        internal bool DeckPose(int peer,out Vector3 position,out Quaternion rotation)
+        {
+            var view=Find(peer);
+            position=view?.position??Vector3.zero;
+            rotation=view?.rotation??Quaternion.identity;
+            return view?.visible==true;
         }
 
         void Track(CrewPilot pilot)
@@ -100,9 +131,7 @@ namespace Heliopause
             float blend=1-Mathf.Exp(-18*dt);
             var origin=Find(me.Aboard);
             var observer=me.Aboard==me.Peer?me.Frame:game.ObserverShip;
-            if(origin!=null && game.Model)
-                Visit(Vessel(origin.Pilot.Sounder)!=game.Model);
-            foreach(var view in views) view.Deck(this,origin,observer,dt,blend);
+            foreach(var view in views) view.Deck(this,origin,observer,dt);
             foreach(var view in views)
                 view.Person(game,view.Peer==me.Peer?null:Find(view.Pilot.Aboard),dt,blend);
         }
@@ -111,7 +140,9 @@ namespace Heliopause
         {
             foreach(var view in views) view.Dispose();
             views.Clear();
-            Visit(false);
+            Visit(false,true);
+            GuestRamp?.Dispose();
+            GuestRamp=null;
             alternatePorts?.Dispose();
             if(alternate) UnityEngine.Object.Destroy(alternate.gameObject);
         }
@@ -122,15 +153,18 @@ namespace Heliopause
             internal CrewPilot Pilot;
             CrewShip ship;
             CrewSuit suit;
-            CrewFrame motion;
-            Vector3 position, feet, walking;
-            Quaternion rotation, facing;
+            CrewMotion replay;
+            internal Vector3 position;
+            internal Quaternion rotation;
+            internal bool visible;
+            Vector3 feet, walking;
+            Quaternion facing;
             int aboard=-1;
-            bool visible, external, seated;
+            bool external, seated;
 
             internal View(int peer) => Peer=peer;
 
-            internal void Deck(CrewDisplay display,View origin,in CrewFrame observer,float dt,float blend)
+            internal void Deck(CrewDisplay display,View origin,in CrewFrame observer,float dt)
             {
                 ref var frame=ref Pilot.Frame;
                 if(origin==null || origin==this || frame.Lost ||
@@ -143,33 +177,30 @@ namespace Heliopause
                     ship?.Hide();
                     return;
                 }
-                // Smooth the sender's motion before applying the observer's
-                // current rotation. Turning our own deck must cause no lag.
-                var last=motion;
-                motion=frame;
-                if(external && CrewCoordinates.Distance(last,frame)<120)
+                // Replay in the captain's planetary frame. Apply the observer's
+                // latest pose only once so the deck and everyone on it turn together.
+                var motion=replay.Sample(frame,Time.unscaledTimeAsDouble,!external);
+                if(CrewCoordinates.Relative(observer,motion,out var p,out var q))
                 {
-                    motion.Latitude=last.Latitude+(frame.Latitude-last.Latitude)*blend;
-                    motion.Longitude=last.Longitude+Math.IEEERemainder(frame.Longitude-last.Longitude,2*Math.PI)*blend;
-                    motion.Altitude=last.Altitude+(frame.Altitude-last.Altitude)*blend;
-                    motion.Rotation=Quaternion.Slerp(last.Rotation,frame.Rotation,blend);
-                    motion.Door=Mathf.Lerp(last.Door,frame.Door,blend);
-                    motion.Ramp=Mathf.Lerp(last.Ramp,frame.Ramp,blend);
-                    motion.Drive=Mathf.Lerp(last.Drive,frame.Drive,blend);
-                    if(!CrewCoordinates.Relative(observer,motion,out var p,out var q))
-                        motion=frame;
-                    else { position=p; rotation=q; }
+                    position=p;
+                    rotation=q;
                 }
+                else motion=frame;
                 external=visible=true;
-                ship??=new CrewShip(display.game,display.Vessel(Pilot.Sounder));
-                ship.Show(position,rotation,frame.Gear,motion.Door,motion.Drive,dt,frame.Lights,
-                    motion.Ramp,frame.RampPitch,frame.RampExtension);
+                var game=display.game;
+                var model=display.Vessel(Pilot.Sounder);
+                ship??=new CrewShip(game,model);
+                var damage=game.Crew.Get<CrewDamage>()?.For(Peer);
+                ship.Show(position,rotation,motion.Gear,motion.Door,motion.Drive,dt,motion.Lights,
+                    motion.Ramp,motion.RampPitch,motion.RampExtension,damage?.LostGear??0,motion.RampBlocked);
+                ship.Aft(Peer,motion,Peer==game.Crew.LocalPeer?game.Manifest:Pilot.Mirror,dt,damage);
+                game.Crew.Get<CrewTracks>()?.Ship(Peer,position,rotation,model,motion,ship);
             }
 
             internal void Person(Expedition game,View deck,float dt,float blend)
             {
                 ref var frame=ref Pilot.Frame;
-                if(deck==null || !deck.visible || game.Feet==null ||
+                if(deck==null || !deck.visible || game.Feet==null || game.Crew.Get<CrewTrikes>()?.Riding(Peer)==true ||
                     !float.IsFinite(frame.Feet.sqrMagnitude) || !float.IsFinite(frame.Walking.sqrMagnitude) ||
                     !float.IsFinite(frame.Pitch) || !(Quaternion.Dot(frame.Facing,frame.Facing) is >1e-8f and <float.PositiveInfinity) ||
                     (game.eyes.transform.position-(deck.position+deck.rotation*frame.Feet)).sqrMagnitude>350*350)
@@ -190,7 +221,8 @@ namespace Heliopause
                 suit??=new CrewSuit(game,Peer);
                 suit.Show(deck.position+deck.rotation*feet,deck.rotation*facing,frame.Pitch,
                     deck.rotation*walking,seated,frame.Crouched,dt,
-                    frame.Feet,deck.external);
+                    feet,deck.external);
+                if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
                 Shipment carried=null;
                 foreach(var job in deck.Pilot.Freight)
                     if(job.Carrier==Peer && job.Stage==FreightStage.Carried) { carried=job; break; }

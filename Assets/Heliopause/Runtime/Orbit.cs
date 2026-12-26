@@ -13,6 +13,7 @@ namespace Heliopause
         double3 North => new(0,-Math.Sin(Angle),Math.Cos(Angle));
         double3 East => math.cross(Up,North);
         double Mu => BinarySystem.Mu(World);
+        double CircularSpeed => Math.Sqrt(Mu/math.length(position));
 
         public int World {get;private set;}
         public double Epoch {get;private set;}
@@ -36,16 +37,21 @@ namespace Heliopause
         public Orbit(double angle=0,double latitude=0,int world=-1)
             : this(angle,latitude,ProximityFlight.OrbitHeight,world)
         {
-            velocity=North*Math.Sqrt(Mu/math.length(position));
+            velocity=North*CircularSpeed;
         }
 
         Orbit(double angle,double latitude,double altitude,int world)
         {
             World=world<0?OceanWorld.World:world;
             Epoch=BinarySystem.Time;
-            double r=OceanWorld.Radius+altitude;
-            position=r*new double3(Math.Sin(latitude),Math.Cos(latitude)*Math.Cos(angle),Math.Cos(latitude)*Math.Sin(angle));
+            position=(OceanWorld.Radius+altitude)*Radial(latitude,angle);
         }
+
+        internal static double3 Radial(double latitude,double angle) =>
+            new(Math.Sin(latitude),Math.Cos(latitude)*Math.Cos(angle),Math.Cos(latitude)*Math.Sin(angle));
+
+        internal void CaptureCourse(double3 tangent) =>
+            velocity=math.normalize(tangent)*CircularSpeed;
 
         public Orbit(ProximityFlight flight) : this(flight.Longitude,flight.Latitude,flight.Position.y,OceanWorld.World)
         {
@@ -54,7 +60,34 @@ namespace Heliopause
 
         internal Vector3 Local(double3 v) => new((float)math.dot(East,v),(float)math.dot(Up,v),(float)math.dot(North,v));
         public Vector3 Local(Vector3 v) => Local(new double3(v.x,v.y,v.z));
-        double3 Inertial(Vector3 v) => East*v.x+Up*v.y+North*v.z;
+        internal double3 Inertial(Vector3 v) => East*v.x+Up*v.y+North*v.z;
+
+        // Only the field's displacement vanishes on disengagement. Keep the
+        // ship's launch speed along the lane until the destination captures it.
+        internal Orbit Release(double3 point,Vector3 course,int destination,bool orbitalHop)
+        {
+            BinarySystem.Acceleration(World,point-BinarySystem.Centre(World,Epoch),Epoch,out _,out int primary);
+            var released=new Orbit(0,0,primary) {
+                Epoch=Epoch, position=point-BinarySystem.Centre(primary,Epoch)
+            };
+            var axis=math.normalize(Inertial(course));
+            double coast=orbitalHop ? 0 : primary!=destination ? 1 :
+                math.smoothstep(0,800000,released.Altitude-ProximityFlight.OrbitHeight);
+            if(coast==1) released.velocity=axis*Speed;
+            else
+            {
+                var up=released.Up;
+                var tangent=axis-up*math.dot(axis,up);
+                // A radial approach has no preferred orbit plane. Avoid
+                // magnifying the heading's float roundoff into a random turn.
+                tangent=math.lengthsq(tangent)<1e-12 ? released.North : math.normalize(tangent);
+                // Blend heading and speed separately so turning into orbit
+                // cannot bleed speed through vector cancellation.
+                released.velocity=math.normalize(math.lerp(tangent,axis,coast))*math.lerp(released.CircularSpeed,Speed,coast);
+            }
+            released.FrameChange=Quaternion.LookRotation(released.Local(North),released.Local(Up));
+            return released;
+        }
 
         // Carry the heading along the great circle between successive tangent
         // planes. A fixed compass heading would spiral toward a geographic pole.
@@ -138,9 +171,13 @@ namespace Heliopause
         internal void Arrive(double epoch) => Epoch=epoch;
         public void Advance(double seconds) => Propagate(seconds,.5);
 
-        internal void Propagate(double seconds,double maxStep)
+        internal void Propagate(double seconds,double maxStep,double? epoch=null)
         {
             if(!(seconds>0) || !(maxStep>0) || seconds-maxStep==seconds || !double.IsFinite(Epoch+seconds)) return;
+            // The pilot can traverse a safe orbit faster without advancing
+            // the other planets. Sample their tides at the shared substep time.
+            if(epoch.HasValue && (!double.IsFinite(epoch.Value) || epoch.Value<Epoch)) return;
+            double rate=epoch.HasValue?(epoch.Value-Epoch)/seconds:1;
             FrameChange=Quaternion.identity;
             var acceleration=BinarySystem.Acceleration(World,position,Epoch,out var tide,out _);
             double power=TidalPower(tide);
@@ -149,8 +186,8 @@ namespace Heliopause
                 double dt=Math.Min(maxStep,seconds);
                 velocity+=acceleration*(.5*dt);
                 position+=velocity*dt;
-                Epoch+=dt;
                 seconds-=dt;
+                Epoch=epoch.HasValue && seconds==0?epoch.Value:Epoch+dt*rate;
                 acceleration=BinarySystem.Acceleration(World,position,Epoch,out tide,out int dominant);
                 velocity+=acceleration*(.5*dt);
                 double previous=power;

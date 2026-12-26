@@ -51,6 +51,7 @@ namespace Heliopause
             if(!Solo(game) || (store??=Open())==null) return;
             owner=game;
             seed=sessionSeed;
+            game.Map.ClearSurfacePins();
             var site=LandingSite.Current;
             port=new Mooring { World=site.World, East=site.East, North=site.North, Deck=site.Deck, Pose=site.Pose };
             Save(game);
@@ -99,6 +100,10 @@ namespace Heliopause
             // that was in progress, even when it skips the next planet.
             int target=game.Route.TargetWorld;
             if(target==port.World) target=OceanWorld.World;
+            // Local guidance can point at an uncollected order while the
+            // interplanetary computer still holds a previous destination.
+            if(game.Manifest.Focus is { Stage:FreightStage.Pickup } pickup &&
+                (!game.Map.WaypointSet || game.Map.LocalGuidance(game))) target=pickup.Origin;
             var core=game.Power.Reactor;
             var state=new JourneyRecord
             {
@@ -107,8 +112,12 @@ namespace Heliopause
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),
                 Target=target, Epoch=BinarySystem.Time, Weather=game.weather.Airflow.Seconds,
                 Charge=game.Power.Charge, ReactorOn=core?.Enabled??false, Heat=core?.Heat??0,
+                Air=game.Atmosphere.Capture(), Tanks=game.systems.Water,
+                TrikeAir=game.Trike?.Tether?.Seconds??TrikeTether.Capacity,
+                Trike=TrikeRecord.Capture(game.Trike),
                 Cooling=core?.Cooling??false, Suit=game.SuitSeconds, Oxygen=game.CabinOxygen
             };
+            game.Map.CapturePins(state);
             game.Pack.Capture(state);
             game.damage.Capture(state);
             if(!store.Write(state)) game.CrewNotice(store.Problem);
@@ -128,12 +137,29 @@ namespace Heliopause
             Guidance.Tick(this,0);
             Route.Select(state.Target);
             Route.Track(Latitude,SurfaceAngle,Altitude);
+            Map.RestorePins(state.SurfacePins);
+            // A surveyed pickup can be on another planet than the last safe
+            // port. Restore that waypoint or the pilot's explicit diversion.
+            if(Manifest.Focus is { Stage:FreightStage.Pickup } pickup &&
+                (pickup.PickupApron || pickup.Origin==state.Target)) Map.SetCourse(this,state.Target);
             Power.Restore(state);
             Pack.Restore(state);
             suitSeconds=state.Suit;
-            cabinOxygen=state.Oxygen;
             weather.Airflow.Seek(state.Weather,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
             damage.Restore(state);
+            EnsureTrike();
+            state.Trike.Restore(Trike,state.Air.Present?state.TrikeAir:TrikeTether.Capacity);
+            if(state.Air.Present)
+            {
+                RestoreAir(state.Air);
+                systems.RestoreWater(state.Tanks);
+            }
+            else
+            {
+                // Build 0018 kept one shared air reserve and had no water or trike tanks.
+                Atmosphere.Reset(state.Pressure,(float)state.Oxygen);
+                RefreshAir();
+            }
             // Replace the title camera's landscape before the first rendered frame.
             weather.Simulate(this,.0001f);
         }

@@ -34,12 +34,12 @@ namespace Heliopause
         });
     }
 
-    public sealed class MarineField : IDisposable
+    public sealed partial class MarineField : IDisposable
     {
         internal const int Capacity=48;
         const int Cell=68;
         const float Reach=228, Tau=2*Mathf.PI;
-        struct Swimmer
+        internal struct Swimmer
         {
             public MarineContact contact;
             public double homeX,homeZ;
@@ -181,9 +181,11 @@ namespace Heliopause
             float warning=1-Mathf.InverseLerp(hullRadius+body.z,hullRadius+9+danger*38,distance);
             var swimmer=ship-game.weather.GroundObserver;
             if(game.Outside) warning=Mathf.Max(warning,1-Mathf.InverseLerp(2,9,swimmer.magnitude));
+            var escape=game.Outside && swimmer.sqrMagnitude<ship.sqrMagnitude?swimmer:ship;
+            game.Crew?.Get<CrewMarine>()?.Alert(p,a.y,ref warning,ref escape);
             p.Alarm=Mathf.MoveTowards(p.Alarm,warning,dt*(warning>p.Alarm?3:.34f));
             p.Hurt=Mathf.Max(0,p.Hurt-dt*.35f);
-            float cycle=(float)(BinarySystem.Time*.13%Tau)+Unit(p.Group)*Tau;
+            float cycle=(float)(game.EcologyTime*.13%Tau)+Unit(p.Group)*Tau;
             p.Rest=(1-p.Alarm)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.72f,.96f,Mathf.Sin(cycle)));
             p.Feeding=p.Alarm<.15f && p.Rest<.1f && Mathf.Cos(cycle)>.43f;
             p.Caring=false;
@@ -210,8 +212,7 @@ namespace Heliopause
                 goal+=peer.heading*.34f+delta*.08f;
             }
             goal+=Vector2.ClampMagnitude(separation,4);
-            if(p.Alarm>0) goal+=(game.Outside && swimmer.sqrMagnitude<ship.sqrMagnitude?
-                swimmer:ship).normalized*(p.Alarm*5);
+            if(p.Alarm>0) goal+=escape.normalized*(p.Alarm*5);
             float pace=p.Species switch {MarineSpecies.Glassfin=>1.2f,MarineSpecies.Veilray=>1.54f,_=>2.38f};
             pace*=Mathf.Lerp(1,.15f,p.Rest)*(p.Feeding?.63f:1)*(1+2.7f*p.Alarm);
             var forward=a.heading;
@@ -284,6 +285,7 @@ namespace Heliopause
 
         public void Tick(float dt,bool draw=true)
         {
+            draw&=SystemInfo.supportsInstancing;
             if(disposed) return;
             if(game.InOrbit || game.Route.Active || game.Altitude>270 || game.Lost)
             {
@@ -304,11 +306,11 @@ namespace Heliopause
             }
             eyeX=x;eyeZ=z;
             inverse=Quaternion.Inverse(game.Rotation);
-            if(dt>0 && float.IsFinite(dt))
+            if(dt>0 && float.IsFinite(dt) && game.Crew?.Get<CrewMarine>()?.Follow(this,dt)!=true)
             {
                 dt=Mathf.Min(dt,.1f);
-                waves.Sample(east,north,game.weather.Airflow,Time.timeAsDouble);
-                current=OceanCurrent.Sample(world,game.Latitude,game.SurfaceAngle,Time.timeAsDouble);
+                waves.Sample(east,north,game.weather.Airflow,game.weather.Airflow.SeaTime);
+                current=OceanCurrent.Sample(world,game.Latitude,game.SurfaceAngle,game.weather.Airflow.SeaTime);
                 for(int i=Count-1;i>=0;i--)
                 {
                     var p=animals[i].contact;

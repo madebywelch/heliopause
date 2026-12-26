@@ -105,6 +105,16 @@ namespace Heliopause
                 ("vesper-fungi",0,4,2,0,default),
                 ("ship",0,ShipSlot,0,0,default),
                 ("entry",0,ShipSlot,0,0,default),
+                ("closed",0,ShipSlot,0,0,default),
+                ("sounder",0,ShipSlot,0,0,default),
+                ("hold",0,ShipSlot,0,0,default),
+                ("young",0,FaunaSlot,0,0,FaunaPose.Walk),
+                ("elder",0,FaunaSlot,0,0,FaunaPose.Watch),
+                ("riftstalker",0,FaunaSlot,0,0,FaunaPose.Walk),
+                ("sprout",0,1,1,0,default),
+                ("broad",0,1,1,0,default),
+                ("pale",0,1,1,0,default),
+                ("dwarf",0,1,1,0,default),
                 ("reedhart",0,FaunaSlot,0,0,FaunaPose.Walk),
                 ("reedhart-watch",0,FaunaSlot,0,0,FaunaPose.Watch),
                 ("reedhart-graze",0,FaunaSlot,0,0,FaunaPose.Graze),
@@ -129,9 +139,20 @@ namespace Heliopause
                 if (!hidden)
                 {
                     paused=false;
+                    sounder=name is "sounder" or "hold";
+                    stairs=name is "closed" or "sounder"?0:1;
+                    ramp=name=="hold"?1:0;
+                    hunter=name=="riftstalker";
+                    age=name switch { "sprout" or "young"=>0, "elder"=>3, _=>2 };
+                    mutation=name switch {
+                        "broad"=>FloraMutation.Broad,"pale"=>FloraMutation.Pale,
+                        "dwarf"=>FloraMutation.Dwarf,_=>FloraMutation.None
+                    };
                     // Capture the rise on the same animal just seen resting.
                     if(pose!=FaunaPose.Rise) Select(w,s,v,p);
-                    if(name=="entry") VesselView(36,6,-4.1f,3);
+                    if(name is "entry" or "closed") EntryView();
+                    if(name=="hold") VesselView(126,10,0,1.38f);
+                    if(name is "sounder" or "sprout" or "young" or "riftstalker" or "reedhart") ResetView();
                     if (Animal)
                     {
                         SetMotion((int)pose);

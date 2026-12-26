@@ -7,7 +7,17 @@ namespace Heliopause
     public struct FaunaContact
     {
         public uint Id, Herd;
-        public int Rank;
+        public int Rank, FamilySize;
+        public FaunaAge Age;
+        public FaunaRole Role;
+        public float AgeYears, LifespanYears, Maturity, Boldness, Vitality, PaceFactor;
+        internal double Born;
+        internal float FullScale;
+        public HuntPhase Hunt;
+        public float Hunger, Stamina, Pounce;
+        public uint Quarry;
+        public bool Predator => Species==FaunaPopulation.Riftstalker;
+        public int BodyPlan => FaunaPopulation.BodyPlan(Species);
         public bool Sentinel, Running, Watching, Regrouping, Feeding;
         public bool Dead;
         public float DeathTime, Clearance;
@@ -23,9 +33,10 @@ namespace Heliopause
         public int Species;
         public string Name => Species switch {
             0=>"REEDHART",1=>"SAILBACK",2=>"TIDECROWN",3=>"FROSTBACK",
+            FaunaPopulation.Riftstalker=>"RIFTSTALKER",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
-        public float Stride => Scale*(Biome(Species)==0?1.55f:1.8f);
+        public float Stride => Scale*(Predator?1.98f:BodyPlan==0?1.55f:1.8f);
         public double East, North;
         public Vector3 Position, Forward, Normal;
         public float Scale, Speed, Graze, Alarm, Phase;
@@ -43,7 +54,7 @@ namespace Heliopause
     // published poses are transformed back into the moving ship's frame.
     public sealed partial class FaunaField : IDisposable
     {
-        public const int Capacity=24;
+        public const int Capacity=32;
         const int Side=128;
         const float Range=250;
         const float Tau=2*Mathf.PI;
@@ -58,6 +69,7 @@ namespace Heliopause
             public Vector2 plant,shove;
             public bool food;
             public Herd.Member member;
+            public Hunter hunt;
             public Forage forage;
             public Trail trail;
             public Feet feet;
@@ -78,7 +90,7 @@ namespace Heliopause
 
         // A family can outrun its streaming radius while its original
         // pasture remains visible. Keep that patch empty until it unloads.
-        readonly (uint id,double x,double z)[] departed=new (uint,double,double)[7*7*3];
+        readonly (uint id,double x,double z)[] departed=new (uint,double,double)[7*7*(FaunaPopulation.MaxFamily+1)];
         int departures;
         readonly Expedition game;
         readonly Herd herd=new();
@@ -135,13 +147,19 @@ namespace Heliopause
                 Mathf.Abs(front+back-2*y)<.14f;
         }
 
-        bool Blocked(double x,double z,float ground,float scale,float prior=float.MaxValue)
+        bool Blocked(double x,double z,float ground,float scale,float prior=float.MaxValue,Vector3 from=default)
         {
             var offset=Relative(x,z,ground);
             // If the craft overtook the herd, allow the animals to move
             // outward even while they are inside the normal stand-off radius.
             if(offset.sqrMagnitude<10*10 && offset.sqrMagnitude<=prior) return true;
-            if(OverlapsRock(x,z,1.55f*scale)) return true;
+            for(int i=0;i<visitors;i++)
+            {
+                var hull=observers[i].hull;
+                float distance=(offset-hull).sqrMagnitude;
+                if(distance<10*10 && (prior==float.MaxValue || distance<=(from-hull).sqrMagnitude)) return true;
+            }
+            if(OverlapsRock(x,z,Mathf.Max(1.1f,1.55f*scale))) return true;
             if(DistanceSq(x-eyeX,z-eyeZ)>56*56 && offset.sqrMagnitude>56*56) return false;
             // Include the full sweep of a grazing muzzle and an extended
             // stride, without excluding paths above buried basalt.
@@ -166,76 +184,10 @@ namespace Heliopause
             return false;
         }
 
-        // Revisit one fixed patch each tick. Never seed from camera position,
-        // and defer a patch while its ground or rock footprints are streaming.
-        void Populate(int i,int j)
+        bool Free(in FaunaContact p,double x,double z,float clearance,out float y,out Vector3 slope,bool planning=false)
         {
-            uint group=SiteSeed(world,i,j)^0xb3ed46afu;
-            int size=2+(int)(group&1);
-            uint state=group|1;
-            double cx=i*(double)Side+76*(Sample(ref state)-.5f);
-            double cz=j*(double)Side+76*(Sample(ref state)-.5f);
-            // The selected grassland clearing supports the first family.
-            // Give every pilot the same family location, even after takeoff.
-            var site=LandingSite.Host;
-            if(site.Valid && i==(int)Math.Floor(site.East/Side+.5) && j==(int)Math.Floor(site.North/Side+.5))
-            {
-                cx=site.East+1+3*Sample(ref state);
-                cz=site.North+19+3*Sample(ref state);
-                size=3;
-            }
-            if(DistanceSq(cx-eyeX,cz-eyeZ)>(Range+16)*(Range+16)) return;
-            // One climate sample per family, independent of the order its members stream in.
-            int species=-1;
-            for(int slot=0;slot<size && Count<Capacity;slot++)
-            {
-                uint id=unchecked(group+0x9e3779b9u*(uint)slot);
-                if(id==0) id=1;
-                bool present=false;
-                for(int k=0;k<Count;k++) if(animals[k].pose.Id==id) { present=true; break; }
-                for(int k=0;k<departures && !present;k++) present=departed[k].id==id;
-                if(present || WasKilled(id)) continue;
-                if(species<0)
-                {
-                    var habitat=Habitat.Sample(cx,cz,Height(cx,cz),Vector3.up);
-                    species=habitat.Animal((group>>8)*(1f/16777216));
-                }
-                uint rng=id;
-                float scale=.80f+.27f*Sample(ref rng);
-                for(int trial=0;trial<9;trial++)
-                {
-                    float spread=1+trial*3;
-                    double x=cx+(slot-1)*5.6f+spread*(Sample(ref rng)-.5f);
-                    double z=cz+(slot==1?3.8f:0)+spread*(Sample(ref rng)-.5f);
-                    if(DistanceSq(x-eyeX,z-eyeZ)>Range*Range || Occupied(x,z,id,4) ||
-                        !Support(x,z,out float y,out var normal) || Blocked(x,z,y,scale)) continue;
-                    var food=Habitat.Sample(x,z,y,normal);
-                    if(food.Wind>.68f || y>72 || (Biome(species)==0
-                        ? food.Grass<.19f || food.Moisture<.44f
-                        : food.Soil<.22f && food.Cracks<.46f)) continue;
-                    float bearing=(Sample(ref rng)-.5f)*Tau;
-                    var member=Herd.Family(group,species,slot);
-                    var feet=animals[Count].feet;
-                    Array.Clear(feet.anchors,0,6);
-                    Array.Clear(feet.offsets,0,6);
-                    var trail=animals[Count].trail;
-                    trail.Clear();
-                    trail.duration=trail.attempt=0;
-                    animals[Count++]=new Animal {
-                        pose=new FaunaContact{ Id=id,Herd=group,Rank=slot,Species=species,East=x,North=z,Scale=scale,
-                            Phase=Sample(ref rng)*Tau,Direction=Bearing(bearing),Sentinel=member.Sentinel,
-                            Travel=Vector2.up,Scuffs=feet.offsets },
-                        homeX=x,homeZ=z,ground=y,slope=normal,heading=bearing,member=member,trail=trail,feet=feet
-                    };
-                    break;
-                }
-            }
-        }
-
-        bool Free(in FaunaContact p,double x,double z,float clearance,out float y,out Vector3 slope)
-        {
-            return Support(x,z,out y,out slope) && !Occupied(x,z,p.Id,3.2f) &&
-                !Blocked(x,z,y,p.Scale,clearance);
+            return Support(x,z,out y,out slope) && Spaced(in p,x,z,planning) &&
+                !Blocked(x,z,y,p.Scale,clearance,Relative(p.East,p.North,y));
         }
 
         Vector2 Danger(in Animal a)
@@ -253,12 +205,26 @@ namespace Heliopause
                     threat+=new Vector3(velocity.z,0,-velocity.x).normalized;
             }
             bool flee=threat.sqrMagnitude<avoid*avoid;
-            if(walking)
+            float radius=a.member.AlertRadius;
+            void AvoidWalker(Vector3 walker)
             {
-                var walker=hull-pilot;
-                if(walker.sqrMagnitude<a.member.AlertRadius*a.member.AlertRadius && (!flee || walker.sqrMagnitude<threat.sqrMagnitude))
+                if(walker.sqrMagnitude<radius*radius && (!flee || walker.sqrMagnitude<threat.sqrMagnitude))
                 {
                     threat=walker;
+                    flee=true;
+                }
+            }
+            if(walking) AvoidWalker(hull-pilot);
+            for(int i=0;i<visitors;i++)
+            {
+                ref var remote=ref observers[i];
+                if(remote.walking) AvoidWalker(hull-remote.feet);
+                var relative=hull-remote.hull;
+                float speed=remote.velocity.sqrMagnitude;
+                if(speed>4) relative-=remote.velocity*Mathf.Clamp(Vector3.Dot(relative,remote.velocity)/speed,0,2.5f);
+                if(relative.sqrMagnitude<remote.avoid*remote.avoid && (!flee || relative.sqrMagnitude<threat.sqrMagnitude))
+                {
+                    threat=relative;
                     flee=true;
                 }
             }
@@ -269,6 +235,7 @@ namespace Heliopause
         {
             ref var a=ref animals[index];
             ref var p=ref a.pose;
+            if(p.Predator) { Hunt(index,dt); return; }
             ref var state=ref a.member;
             var home=new Vector2((float)(a.homeX-p.East),(float)(a.homeZ-p.North));
             a.plant=default;
@@ -276,7 +243,10 @@ namespace Heliopause
                 a.forage.TryGoal(flora,this,index,dt,out a.plant,a.ground,a.slope);
             bool settle=a.slope.y>.99f && a.ground+OpenOcean.Draft>.48f;
             herd.Steer(ref state,this,index,dt,home,p.Alert,a.food,a.plant,settle);
+            state.Pace*=p.PaceFactor;
+            p.Hunger=state.Appetite;
             p.Sentinel=state.Sentinel;
+            p.Role=FaunaPopulation.Role(in p);
             p.Rest=state.Rest;
             p.Watching=state.Watching;
             p.Running=state.Running;
@@ -292,7 +262,7 @@ namespace Heliopause
             ref var p=ref a.pose;
             ref var state=ref a.member;
             float clearance=Relative(p.East,p.North,a.ground).sqrMagnitude;
-            var route=Navigate(ref a,p.Running?Lane(in a):state.Goal,dt,clearance);
+            var route=Navigate(ref a,p.Running && !p.Predator?Lane(in a):state.Goal,dt,clearance);
             bool advancing=route.sqrMagnitude>.001f && state.Pace>0;
             float heading=a.heading;
             var travel=Herd.Drive(ref state,route,ref a.heading,ref a.turn,ref p.Speed,
@@ -343,10 +313,11 @@ namespace Heliopause
             else p.Speed=0;
             // A pivot is a step even if the centre of mass stays still.
             p.AdvanceStride(dt);
+            if(p.Predator) { Stance(ref a,dt); return; }
             var plant=a.plant;
             bool feeding=a.food && state.Feeding && !p.Running && p.Speed<.10f &&
                 Vector2.Dot(p.Direction,plant.normalized)>.95f;
-            if(feeding && p.Graze>=.80f) a.forage.Bite();
+            if(feeding && p.Graze>=.80f) a.forage.Bite(dt);
             if(!feeding && (p.Feeding || !state.WantsFood)) a.forage.Reject();
             p.Feeding=feeding;
             p.FeedingOn=feeding?a.forage.PlantName:null;
@@ -364,7 +335,7 @@ namespace Heliopause
         {
             ref var p=ref a.pose;
             Vector3 up=a.slope,right=Vector3.Cross(up,forward);
-            int feet=Biome(p.Species)==0?6:4;
+            int feet=p.BodyPlan==0?6:4;
             float along=feet==6?.42f:.48f;
             const float across=.175f;
             float release=dt*Mathf.Max(2,FaunaModels.Pace(p.Speed,p.TurnRate,p.Scale,p.Travel));
@@ -425,10 +396,12 @@ namespace Heliopause
 
         void Remove(int i)
         {
+            uint group=animals[i].pose.Herd;
             var spare=new Animal{trail=animals[i].trail,feet=animals[i].feet};
             animals[i].forage.Reject();
             animals[i]=animals[--Count];
             animals[Count]=spare;
+            Census(group);
         }
 
         void Clear()
@@ -444,6 +417,7 @@ namespace Heliopause
 
         public void Tick(float dt,bool draw=true)
         {
+            draw&=SystemInfo.supportsInstancing;
             if(disposed) return;
             if(game.InOrbit || game.Route.Active || game.Altitude>Range+120 || game.Lost)
             {
@@ -475,6 +449,11 @@ namespace Heliopause
             if(dt>0)
             {
                 StrikeAnimals(dt);
+                flora?.AdvanceForage(dt);
+            }
+            if(dt>0 && game.Crew?.Get<CrewWildlife>()?.Follow(this,dt)!=true)
+            {
+                ObserveCrew();
                 const float retention=Range+32;
                 for(int i=departures-1;i>=0;i--)
                     if(DistanceSq(departed[i].x-x,departed[i].z-z)>retention*retention)
@@ -482,6 +461,11 @@ namespace Heliopause
                 for(int i=Count-1;i>=0;i--)
                 {
                     ref var a=ref animals[i];
+                    if(!FaunaPopulation.Grow(ref a.pose,game.EcologyTime))
+                    {
+                        Collapse(i,Vector2.zero,default,dt);
+                        continue;
+                    }
                     if(DistanceSq(a.pose.East-x,a.pose.North-z)<=(Range+8)*(Range+8)) continue;
                     if(departures<departed.Length && DistanceSq(a.homeX-x,a.homeZ-z)<=retention*retention)
                         departed[departures++]=(a.pose.Id,a.homeX,a.homeZ);
@@ -492,19 +476,20 @@ namespace Heliopause
                 Populate(cellX+k%5-2,cellZ+k/5-2);
                 search=(search+1)%25;
                 searches=2;
-                flora?.AdvanceForage(dt);
                 for(int i=0;i<Count;i++)
                 {
                     ref var a=ref animals[i];
                     a.pose.Alert=a.shove!=Vector2.zero?a.shove:Danger(in a);
                     a.shove=default;
                 }
+                PerceiveHunters(dt);
                 herd.Prepare(this,dt);
                 for(int i=0;i<Count;i++) Decide(i,dt);
                 PlotFamilies(dt);
                 // Rotate the first planning slot when several members need
                 // the shared search in the same frame.
                 for(int i=0;i<Count;i++) Move((first+i)%Count,dt);
+                ResolveHunts(dt);
                 if(Count>0) first=(first+2)%Count;
             }
             if(draw) GeometryUtility.CalculateFrustumPlanes(game.eyes,planes);

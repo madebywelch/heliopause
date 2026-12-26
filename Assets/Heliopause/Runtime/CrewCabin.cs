@@ -30,19 +30,23 @@ namespace Heliopause
             var frame=new CrewFrame
             {
                 World=OceanWorld.World, Latitude=Latitude, Longitude=SurfaceAngle,
-                PatrolVisible=Inspection.Visible, PatrolOffset=Inspection.Visible?Inspection.Offset:Vector3.zero,
-                PatrolLock=Inspection.Scanning, PatrolProgress=Inspection.Progress,
                 Altitude=InOrbit?Path.Altitude:Local.Position.y, Epoch=BinarySystem.Time,
                 Rotation=Rotation, Velocity=InOrbit?Path.LocalVelocity:Local.Velocity,
                 Orbit=InOrbit, Warp=Warp, Holding=Holding, Afloat=Afloat,
                 Landed=!InOrbit && !Hovering && !WaterSite, Gear=GearDown,
-                WeatherTime=weather.Airflow.Seconds, Lights=systems.IsOn("Landing"),
+                Lights=systems.IsOn("Landing"),
                 Ramp=steps.Deployment, RampPitch=steps.Incline, RampExtension=steps.Reach,
                 RampFallback=steps.Fallback, RampStowed=steps.ManuallyStowed, RampBlocked=steps.Blocked,
+                RampProgress=CargoRamp?.Progress??0, RampSlope=CargoRamp?.SlopeDegrees??0,
+                RampRequested=RampRequested, BayOpen=Bay.Door.Open, BayProgress=Bay.Door.Progress,
+                CargoDoorOpen=Bay.CargoDoor?.Open==true, CargoDoorProgress=Bay.CargoDoor?.Progress??0,
+                WetOpen=joinery.WetOpen, WetProgress=joinery.WetProgress,
+                DeckLight=systems.IsOn("Deck"), DoorsLocked=DoorsLocked,
                 Door=HatchAperture, HatchOpen=open, Engine=EngineOn, Throttle=Throttle,
                 Output=Output, Spool=EngineSpool, Translation=Translation,
                 Drive=weather.exhaust.ChamberDrive, Integrity=damage.Integrity,
-                Pressure=damage.Pressure, Oxygen=CabinOxygen, Power=PowerPercent, Draw=PowerDraw,
+                Air=Atmosphere.Capture(), Water=systems.Water, Plumbing=systems.Plumbing,
+                Power=PowerPercent, Draw=PowerDraw,
                 ReactorOn=core?.Enabled??false, ReactorBoost=core?.Overdrive??false,
                 ReactorCooling=core?.Cooling??false, ReactorHeat=core?.Heat??0, ReactorKW=core?.OutputKW??0,
                 Feet=feet, Facing=seated?PilotSeat.Facing(feet):transform.rotation,
@@ -62,9 +66,7 @@ namespace Heliopause
         Transfer parkedRoute;
         PowerSupply parkedPower;
         Quaternion parkedRotation;
-        float parkedTimer;
         bool parkedBoarding;
-        double parkedOxygen;
 
         CrewMotion cabinMotion;
         internal CrewFrame ObserverShip => cabinMotion.Current;
@@ -75,14 +77,13 @@ namespace Heliopause
             bool first=parkedFlight==null;
             if(first)
             {
+                Trike?.Visit();
                 parkedFlight=Local;
                 parkedPath=Path;
                 parkedRoute=Route;
                 parkedPower=Power;
                 parkedRotation=Rotation;
-                parkedTimer=hatchTimer;
                 parkedBoarding=this.boarding;
-                parkedOxygen=cabinOxygen;
                 Local=new();
                 Path=new();
                 Route=new();
@@ -94,7 +95,7 @@ namespace Heliopause
             var frame=cabinMotion.Sample(snapshot,Time.unscaledTimeAsDouble,changed);
             bool warp=Route.Active;
             OceanWorld.World=frame.World;
-            BinarySystem.Reset(frame.Epoch);
+            frame.Epoch=BinarySystem.Time;
             InOrbit=frame.Orbit;
             Local.Follow(frame);
             if(InOrbit) Path.Follow(frame);
@@ -104,11 +105,13 @@ namespace Heliopause
             Power.Follow(frame);
             bool wasOpen=!seal.enabled;
             ApplyCabin(frame,changed,live!=Power.Live);
-            // A hatch can close at the captain's end while another peer is
-            // crossing it. Never leave the guest trapped in a solid seal or
-            // standing on scenery when its reference frame lifts away.
-            if(first || boarding || (Seat!=Station.Walking && !(Model && Seat==Station.Window)) || !frame.Landed && Outside ||
-                wasOpen && seal.enabled && InThreshold)
+            // Outside includes the moving stern treads. Only return a walker
+            // to the aisle if the ground under them has left the ship.
+            bool stranded=!frame.Landed && Outside && (frame.Orbit
+                ? Feet.Overboard(Crew.VisitingRamp)
+                : Crew.VisitingRamp?.IsRider(transform.position)!=true);
+            if(first || boarding || (Seat!=Station.Walking && !(Model && Seat==Station.Window)) || stranded ||
+                wasOpen && seal.enabled && InHatch(transform.position))
                 EnterAisle(frame.Feet,true);
         }
 
@@ -131,11 +134,8 @@ namespace Heliopause
             // continued advancing during the visit.
             var current=home;
             current.Rotation=parkedRotation;
-            current.WeatherTime=weather.Airflow.Seconds;
             ApplyCabin(current,true,live!=Power.Live);
-            hatchTimer=parkedTimer;
             boarding=parkedBoarding;
-            cabinOxygen=parkedOxygen;
             steps.enabled=true;
             systems.enabled=true;
             EnterAisle(default,false);
@@ -166,16 +166,25 @@ namespace Heliopause
             slide=frame.Door is 0 or 1 ? frame.Door : .5f-Mathf.Sin(Mathf.Asin(1-2*frame.Door)/3);
             MoveHatch();
             steps.Follow(frame);
+            if(Crew.VisitingRamp is CargoRamp ramp)
+            {
+                ramp.Pose(frame.RampProgress,frame.RampSlope);
+                ramp.LightWork(frame.DeckLight);
+                // Keep the deck under a passenger even while a map or pack
+                // consumes movement input. RiderMotion can apply only once.
+                if(Seat==Station.Walking && !ChangingSeat) Feet.Ride(ramp);
+            }
+            Bay.Door.Follow(frame.BayOpen,frame.BayProgress,changed);
+            Bay.CargoDoor?.Follow(frame.CargoDoorOpen,frame.CargoDoorProgress,changed);
+            joinery.FollowWet(frame.WetOpen,frame.WetProgress,changed);
             damage.Follow(frame);
-            cabinOxygen=frame.Oxygen;
             RefillingSuit=false;
-            OnSuit=Outside || DoorOpen || CabinOxygen<MinimumAir;
-            if(Power.Live && systems.IsOn("Landing")!=frame.Lights) systems.Toggle("Landing");
-            else if(powerChanged) systems.Apply();
+            RestoreAir(frame.Air);
+            systems.FollowWater(frame.Water,frame.Plumbing,changed?0:Time.deltaTime);
+            Crew.Get<CrewSystems>()?.Follow(changed,powerChanged);
 
             Sun=SolarSystem.Observe(this);
-            if(changed || Mathf.Abs(weather.Airflow.Seconds-frame.WeatherTime)>.25f)
-                weather.Airflow.Seek(frame.WeatherTime,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
+            if(changed) weather.Airflow.Tick(0,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
         }
 
         internal static Vector3 Aisle(Vector3 captain)
@@ -199,7 +208,7 @@ namespace Heliopause
             transform.position=feet;
             transform.rotation=Feet.Facing(yaw);
             motor.enabled=!Feet.GravityWalk;
-            OnSuit=DoorOpen || CabinOxygen<MinimumAir;
+            RefreshAir();
             lastWalkTime=-1;
             previousVelocity=InOrbit?Path.LocalVelocity:Local.Velocity;
             spring=springRate=Vector2.zero;
@@ -227,7 +236,6 @@ namespace Heliopause
             var halfTurn=new Quaternion(0,1,0,0);
             frame.Rotation=halfTurn*frame.Rotation;
             frame.Velocity=halfTurn*frame.Velocity;
-            frame.PatrolOffset=halfTurn*frame.PatrolOffset;
         }
 
         internal static void Normalize(ref CrewFrame frame)
@@ -243,18 +251,19 @@ namespace Heliopause
             {
                 start=Current;
                 double step=target.Epoch-epoch;
-                double seconds=step/target.Warp;
+                double seconds=step;
                 bool continuous=!reset && now>lastTick && now-lastTick<.25 &&
                     seconds>0 && seconds<=.25 && target.World==start.World &&
                     target.Warp==start.Warp && target.Orbit==start.Orbit &&
                     target.InTransfer==start.InTransfer && target.Afloat==start.Afloat &&
                     target.Landed==start.Landed;
                 if(continuous && target.InTransfer)
-                    continuous=target.TargetWorld==start.TargetWorld && target.Returning==start.Returning;
+                    continuous=target.TargetWorld==start.TargetWorld && target.TransferTime>=start.TransferTime &&
+                        target.TransferDuration==start.TransferDuration;
                 if(continuous && !target.InTransfer)
                 {
                     var speed=Math.Max(start.Velocity.magnitude,target.Velocity.magnitude);
-                    continuous=CrewCoordinates.Distance(start,target)<=3+2*step*speed;
+                    continuous=CrewCoordinates.Distance(start,target)<=3+2*step*target.Warp*speed;
                 }
                 span=continuous?Math.Min(seconds,.125):0;
                 began=lastTick;
@@ -279,11 +288,18 @@ namespace Heliopause
                 pose.Altitude=start.Altitude+u*(target.Altitude-start.Altitude);
                 pose.Epoch=start.Epoch+u*(target.Epoch-start.Epoch);
                 pose.Velocity=Vector3.Lerp(start.Velocity,pose.Velocity,t);
-                if(start.PatrolVisible && pose.PatrolVisible)
-                    pose.PatrolOffset=Vector3.Lerp(start.PatrolOffset,pose.PatrolOffset,t);
                 pose.Rotation=Quaternion.Slerp(start.Rotation,pose.Rotation,t);
                 Normalize(ref pose);
-                pose.WeatherTime=Mathf.Lerp(start.WeatherTime,target.WeatherTime,t);
+                pose.Drive=Mathf.Lerp(start.Drive,target.Drive,t);
+                pose.Door=Mathf.Lerp(start.Door,target.Door,t);
+                pose.Ramp=Mathf.Lerp(start.Ramp,target.Ramp,t);
+                pose.RampSlope=Mathf.Lerp(start.RampSlope,target.RampSlope,t);
+                pose.RampPitch=Mathf.Lerp(start.RampPitch,target.RampPitch,t);
+                pose.RampExtension=Mathf.Lerp(start.RampExtension,target.RampExtension,t);
+                pose.RampProgress=Mathf.Lerp(start.RampProgress,target.RampProgress,t);
+                pose.BayProgress=Mathf.Lerp(start.BayProgress,target.BayProgress,t);
+                pose.CargoDoorProgress=Mathf.Lerp(start.CargoDoorProgress,target.CargoDoorProgress,t);
+                pose.WetProgress=Mathf.Lerp(start.WetProgress,target.WetProgress,t);
                 if(target.InTransfer) pose.TransferTime=Mathf.Lerp(start.TransferTime,target.TransferTime,t);
             }
             return Current=pose;
@@ -321,7 +337,6 @@ namespace Heliopause
             frame.TargetWorld=TargetWorld;
             if(!Active) return;
             frame.InTransfer=true;
-            frame.Returning=Returning;
             frame.TransferTime=clock;
             frame.TransferDuration=duration;
             frame.ArrivalLatitude=arrival.Latitude;
@@ -332,14 +347,15 @@ namespace Heliopause
         {
             selected=frame.TargetWorld;
             Active=frame.InTransfer;
-            Returning=frame.Returning;
+            SetFrame(frame.Orbit?path:null);
+            OrbitalHop=Active && selected==frame.World && frame.Altitude<=ProximityFlight.DeepAltitude;
             if(!Active) { arrival=null; return; }
             if(arrival==null || arrival.World!=selected)
                 arrival=new Orbit(frame.ArrivalLongitude,frame.ArrivalLatitude,selected);
             clock=frame.TransferTime;
             duration=frame.TransferDuration;
             // Reuse the pilot's curved transit path without integrating it.
-            Position(path,Progress);
+            Position(path);
         }
     }
 
@@ -348,7 +364,6 @@ namespace Heliopause
         internal void Follow(in CrewFrame frame)
         {
             Integrity=frame.Integrity;
-            Pressure=frame.Pressure;
         }
     }
 

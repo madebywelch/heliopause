@@ -1,0 +1,107 @@
+using System;
+
+namespace Heliopause
+{
+    // The four plant roles match the species indices in FloraLineage.
+    public enum FloraRole : byte { Canopy=0, Understory=1, Groundcover=2, GrazerFood=3, Decomposer=4 }
+    public enum FloraStage : byte { Sprout, Juvenile, Mature, Senescent }
+    // Numeric values also select the instanced forms in Flora.shader.
+    public enum FloraMutation : byte { None=0, Pale=1, Broad=2, Dwarf=3 }
+
+    // A perennial site is a succession of stems. Sample it directly at the
+    // simulation clock so unloaded patches don't need a background update.
+    public readonly struct FloraEcology
+    {
+        const float MatureAt=.16f, SenescentAt=.91f;
+        public readonly FloraRole Role;
+        public readonly FloraStage Stage;
+        public readonly FloraMutation Mutation;
+        public readonly float LightNeed, WaterNeed, NutrientNeed;
+        public readonly float Age, LifetimeSeconds, Growth, Scale, Forage, Regrowth, Litter;
+
+        public static FloraEcology At(in FloraLineage line,uint site,float sunlight,float moisture,
+            float detritus,double seconds=0)
+        {
+            if(line.Stiffness<=0) throw new ArgumentException("Uninitialized plant lineage.",nameof(line));
+            return new((FloraRole)line.Species,line.World,line.Seed,site,line.Width,line.Stiffness,
+                sunlight,moisture,detritus,seconds);
+        }
+
+        public static FloraEcology Fungus(int world,uint site,float sunlight,float moisture,
+            float detritus,double seconds=0)
+        {
+            if((uint)world>=OceanWorld.WorldCount) throw new ArgumentOutOfRangeException(nameof(world));
+            return new(FloraRole.Decomposer,world,OceanWorld.Seed(world),site,1,1,
+                sunlight,moisture,detritus,seconds);
+        }
+
+        static float Unit(float x) => x>0 ? Math.Min(1,x) : 0;
+
+        static float Smooth(float x)
+        {
+            float t=Unit(x);
+            return t*t*(3-2*t);
+        }
+
+        // Lower demand means better use of scarce resources. All strains
+        // converge at saturation, with no response threshold or division.
+        static float Uptake(float supply,float demand)
+        {
+            float x=Unit(supply);
+            return x+x*(1-x)*(1-2*demand);
+        }
+
+        FloraEcology(FloraRole role,int world,uint seed,uint site,float width,float stiffness,
+            float sunlight,float moisture,float detritus,double seconds)
+        {
+            Role=role;
+            // Each rare form occupies one of 128 slots. Separate bits phase
+            // the lifecycle so rare plants aren't all the same age.
+            uint individual=FloraLineage.Branch(seed,unchecked((int)site));
+            uint form=individual&127;
+            Mutation=form<=3 ? (FloraMutation)form : FloraMutation.None;
+            bool dwarf=Mutation==FloraMutation.Dwarf;
+            bool pale=Mutation==FloraMutation.Pale;
+            bool fungus=role==FloraRole.Decomposer;
+
+            // Light, water, mineral demand, browse yield, litter, lifetime.
+            var (light,water,food,browse,shed,lifetime)=role switch
+            {
+                FloraRole.Canopy     => (.80f,.62f,.56f,.40f,1.00f,21600f),
+                FloraRole.Understory => (.27f,.60f,.46f,.64f,.60f, 2400f),
+                FloraRole.Groundcover=> (.48f,.42f,.32f,.89f,.38f, 1200f),
+                FloraRole.GrazerFood => (.70f,.50f,.38f,1.00f,.25f,  720f),
+                _                    => (   0,.78f,.83f,   0,   0,  450f)
+            };
+            // Broad leaves shade well but need more water. Stiff upland
+            // varieties retain moisture. These are the actual mesh traits.
+            float breadth=width-1+(Mutation==FloraMutation.Broad ? .22f : 0);
+            float climate=world switch { 1=>-.16f, 2=>.10f, 3=>-.08f, _=>0 };
+            LightNeed=fungus ? 0 : Unit(light-.37f*breadth+(pale ? .16f : 0));
+            WaterNeed=Unit(water+climate+.45f*breadth-.42f*(stiffness-1)-(dwarf ? .12f : 0));
+            NutrientNeed=Unit(food+.23f*breadth-(dwarf ? .09f : 0));
+            LifetimeSeconds=lifetime*stiffness;
+            double phase=(individual>>8)*(1d/16777216)+(double.IsFinite(seconds)?seconds/LifetimeSeconds:0);
+            Age=Math.Min(.99999994f,(float)(phase-Math.Floor(phase)));
+            Stage=Age<.04f ? FloraStage.Sprout : Age<MatureAt ? FloraStage.Juvenile :
+                Age<SenescentAt ? FloraStage.Mature : FloraStage.Senescent;
+
+            float wet=Uptake(moisture,WaterNeed);
+            float nutrients=Uptake(detritus,NutrientNeed);
+            // Fungi feed directly on litter. For foliage it enriches the soil
+            // and roots can draw on reserves through a night or dry spell.
+            float energy=fungus ? nutrients :
+                (.08f+.92f*Uptake(sunlight,LightNeed))*(.55f+.45f*nutrients);
+            float supply=energy*(.25f+.75f*wet);
+            float fade=Smooth((Age-SenescentAt)/(1-SenescentAt));
+            float canopy=Smooth(Age/MatureAt)*(1-fade);
+            Growth=canopy*(.80f+.20f*supply);
+            Scale=.50f+(dwarf ? .31f : .57f)*Growth;
+            Forage=browse*Growth*(dwarf ? .61f : pale ? .74f : 1);
+            Regrowth=.25f+1.15f*supply*(1-.55f*fade)*(dwarf ? 1.08f : pale ? .74f : 1);
+            // Leaf fall peaks partway through senescence and ends before
+            // the next shoot emerges. Decomposers contribute no fresh litter.
+            Litter=shed*canopy*(.22f+3.4f*fade)*(dwarf ? .55f : 1);
+        }
+    }
+}

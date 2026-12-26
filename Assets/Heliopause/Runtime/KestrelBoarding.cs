@@ -32,9 +32,11 @@ namespace Heliopause
         bool InStairSweep => game.transform.position.x<8.13f &&
             Mathf.Abs(game.transform.position.z-EntryZ)<1.30f;
 
-        public bool ReachShutter(Ray ray,float clear)
+        public bool ReachShutter(Ray ray,float clear) => Kestrel && ReachShutter(ray,clear,game.Outside);
+
+        internal bool ReachShutter(Ray ray,float clear,bool outside)
         {
-            if(!Kestrel || !game.Outside || !Grounded || game.DoorOpen || CanOpen ||
+            if(!Kestrel || !outside || !Grounded || game.SideHatchOpen || CanOpen ||
                ray.direction.x>-.25f || ray.origin.x<4.60f) return false;
             var cover=new Bounds(new(4.53f,.46f,EntryZ),new(.11f,3.16f,1.95f));
             return cover.IntersectRay(ray,out float d) && d>0 && d<clear;
@@ -57,9 +59,9 @@ namespace Heliopause
             Pose();
         }
 
-        internal static (Transform aft,Transform fore,BoxCollider seal,Transform upper,Transform lower,Transform[] rails)
-            BuildKestrelEntry(Transform frame,Transform solids,KestrelModel model,
-                Func<KestrelModel.Part,Transform> partTransform,BoxCollider deck,BoxCollider toe,BoxCollider[] guards)
+        // The inspection viewer articulates the same joints without a physics scene.
+        internal static (Transform aft,Transform fore,Transform upper,Transform lower,Transform[] rails)
+            EntryJoints(Transform frame,KestrelModel model,Func<KestrelModel.Part,Transform> partTransform)
         {
             Transform Joint(string name,Vector3 pivot,Transform parent)
             {
@@ -68,13 +70,6 @@ namespace Heliopause
                 joint.position=frame.TransformPoint(pivot);
                 return joint;
             }
-            BoxCollider Wall(string name,Vector3 center,Vector3 size)
-            {
-                var b=Joint(name,center,solids).gameObject.AddComponent<BoxCollider>();
-                b.size=size;
-                return b;
-            }
-
             var upperFlight=Joint("Inboard stair",Heel,frame);
             var aft=Joint("Pressure door",SealCenter,frame);
             var leadingSeal=Joint("Leading stile",SealCenter,frame);
@@ -116,6 +111,23 @@ namespace Heliopause
             // Export order is independent of the parent-child hierarchy.
             for(int i=2;i<4;i++) handrails[i].SetParent(lowerFlight,true);
 
+            return (aft,leadingSeal,upperFlight,lowerFlight,handrails);
+        }
+
+        internal static (Transform aft,Transform fore,BoxCollider seal,Transform upper,Transform lower,Transform[] rails)
+            BuildKestrelEntry(Transform frame,Transform solids,KestrelModel model,
+                Func<KestrelModel.Part,Transform> partTransform,BoxCollider deck,BoxCollider toe,BoxCollider[] guards)
+        {
+            BoxCollider Wall(string name,Vector3 center,Vector3 size)
+            {
+                var b=new GameObject(name).AddComponent<BoxCollider>();
+                b.transform.SetParent(solids,false);
+                b.transform.position=frame.TransformPoint(center);
+                b.size=size;
+                return b;
+            }
+
+            var (aft,leadingSeal,upperFlight,lowerFlight,handrails)=EntryJoints(frame,model,partTransform);
             var seal=Wall("Pressure seal",SealCenter,new(.073f,2.032f,2*ClearHalf));
             Wall("Hatch lintel",new(2.66f,2.10f,EntryZ),new(.18f,.14f,2.24f));
             Wall("Vestibule overhead",new(3.545f,2.145f,EntryZ),new(1.59f,.14f,2.3f));
@@ -135,11 +147,19 @@ namespace Heliopause
         internal static Transform[] BuildShutter(Transform frame,KestrelModel model,
             Func<KestrelModel.Part,Transform> partTransform)
         {
-            var blades=new Transform[12];
+            var blades=new Transform[4];
             foreach(var part in model.Parts)
             {
                 if(!part.Parent.StartsWith("Wind shutter ",StringComparison.Ordinal)) continue;
-                int index=part.Parent[^1]-'0'+(part.Parent.StartsWith("Wind shutter Aft ",StringComparison.Ordinal) ? 0 : 6);
+                int index=part.Parent switch
+                {
+                    "Wind shutter Aft 0" => 0,
+                    "Wind shutter Aft 1" => 1,
+                    "Wind shutter Fore 0" => 2,
+                    "Wind shutter Fore 1" => 3,
+                    _ => throw new InvalidOperationException(
+                        $"Unexpected wind shutter part '{part.Parent}'. Rebuild Kestrel.bytes with Game/boarding.py.")
+                };
                 if(!blades[index])
                 {
                     blades[index]=new GameObject(part.Parent).transform;
@@ -213,12 +233,11 @@ namespace Heliopause
             // the stair moves through the exterior opening.
             float open=Mathf.SmoothStep(0,1,deployment/.18f);
             for(int i=0;i<shutter.Length;i++)
-                shutter[i].localPosition=Vector3.forward*((i<6 ? -1 : 1)*open*(.974f-.163f*(i%6)));
+                shutter[i].localPosition=Vector3.forward*((i<2 ? -1 : 1)*open*(i%2==0 ? .991f : .526f));
         }
 
-        internal static Vector3 PoseKestrel(Transform frame,Transform upperFlight,Transform lowerFlight,Transform[] handrails,
-            BoxCollider deck,BoxCollider toe,BoxCollider[] guards,float pitch,float deployment,bool overturned,bool pathBlocked,
-            Transform[] shutter)
+        internal static float Articulate(Transform upperFlight,Transform lowerFlight,Transform[] handrails,
+            Transform[] shutter,float deployment,bool overturned=false,float? slope=null)
         {
             OpenShutter(shutter,deployment);
             deployment=Mathf.InverseLerp(.18f,1,deployment);
@@ -226,14 +245,22 @@ namespace Heliopause
             // The second flight rotates under the first. Unfold it while the
             // knuckle is high enough that the outer shoe clears the ground.
             float raised=Mathf.Lerp(90,32,Phase(0,.30f));
-            float angle=Mathf.Lerp(raised,pitch,Phase(.60f,.89f));
+            float angle=Mathf.Lerp(raised,slope??Grade,Phase(.60f,.89f));
             float grip=overturned ? 90 : 90*(1-Phase(.75f,1));
-            var turn=Tilt(angle-Grade);
-            upperFlight.localRotation=turn;
+            upperFlight.localRotation=Tilt(angle-Grade);
             lowerFlight.localRotation=Tilt(-180*(1-Phase(.26f,.62f)));
             for(int i=0;i<handrails.Length;i++)
                 handrails[i].localRotation=Quaternion.AngleAxis(i%2==0 ? grip : -grip,Run);
 
+            return angle;
+        }
+
+        internal static Vector3 PoseKestrel(Transform frame,Transform upperFlight,Transform lowerFlight,Transform[] handrails,
+            BoxCollider deck,BoxCollider toe,BoxCollider[] guards,float pitch,float deployment,bool overturned,bool pathBlocked,
+            Transform[] shutter)
+        {
+            float angle=Articulate(upperFlight,lowerFlight,handrails,shutter,deployment,overturned,pitch);
+            var turn=Tilt(angle-Grade);
             void Place(Transform part,Vector3 center,Quaternion orientation) =>
                 part.SetPositionAndRotation(frame.TransformPoint(center),frame.rotation*orientation);
 

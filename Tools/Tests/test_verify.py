@@ -1,9 +1,6 @@
 import fcntl
 import json
-import os
 import subprocess
-import shutil
-import time
 from pathlib import Path
 import sys
 import tempfile
@@ -92,6 +89,7 @@ class VerificationTests(unittest.TestCase):
 
         def missing_app(cmd, env, timeout):
             self.assertIn("Heliopause.PlaytestBuilder.Build", cmd)
+            self.assertTrue({"-batchmode", "-nographics", "-disable-audio"} <= set(cmd))
             self.assertNotIn("HELIOPAUSE_SHIP", env)
             Path(cmd[cmd.index("-logFile") + 1]).write_text("PASS built player\nPASS completed")
             return 0
@@ -132,53 +130,95 @@ class VerificationTests(unittest.TestCase):
             result = json.loads((verify.CACHE / "quick.json").read_text())
             self.assertEqual(result["state"], expected)
 
-    def test_watch_coalesces_edits_and_does_not_queue_fast_checks_behind_replays(self):
-        script = self.root / "Tools/Tests/verify.py"
-        shutil.copy(verify.__file__, script)
-        editor = self.root / "fake-editor"
-        editor.write_text("""#!/bin/sh
-while [ $# -gt 0 ]; do
-    case "$1" in
-        -logFile) shift; log=$1 ;;
-        -projectPath) shift; project=$1 ;;
-    esac
-    shift
-done
-cd "$project" || exit 1
-cat Assets/flight.cs >> ../$(basename "$project").seen
-while [ "$(basename "$project")" = surveyor ] && [ ! -f ../release ]; do sleep 0.1; done
-echo 'PASS step' > "$log"
-echo 'PASS completed' >> "$log"
-""")
-        editor.chmod(0o700)
-        child = subprocess.Popen([sys.executable, script, "all", "--watch"],
-                                 env=dict(os.environ, UNITY_EDITOR=str(editor)), stdout=subprocess.DEVNULL)
+    def test_watch_restarts_on_the_latest_stable_edit(self):
+        seen = []
 
-        def seen(lane, value):
-            path = verify.CACHE / (lane + ".seen")
-            until = time.monotonic() + 8
-            while time.monotonic() < until:
-                if path.exists() and path.read_text() == value:
-                    return
-                time.sleep(.05)
-            self.fail(f"Missing {value} in {path}")
+        def check(command, env, timeout):
+            project = Path(command[command.index("-projectPath") + 1])
+            seen.append((project.name, (project / self.asset).read_text()))
+            if len(seen) == 2:
+                for word in ("boat", "raft", "deck"):
+                    (self.root / self.asset).write_text(word)
+            Path(command[command.index("-logFile") + 1]).write_text("PASS step\nPASS completed")
+            return 0
 
-        try:
-            seen("surveyor", "ship")
-            seen("quick", "ship")
-            for word in ("boat", "raft", "deck"):
-                (self.root / self.asset).write_text(word)
-            seen("quick", "shipdeck")
-            seen("surveyor", "ship")
-            (verify.CACHE / "release").touch()
-            seen("surveyor", "shipdeck")
-        finally:
-            child.terminate()
-            child.wait(8)
+        with patch.object(verify, "unity", check), patch.object(verify.STOP, "wait", side_effect=[False]*5 + [True]):
+            self.assertEqual(verify.watch(verify.LANES, 5), 130)
+        self.assertEqual(seen, [("quick", "ship"), ("kestrel", "ship"),
+                                ("quick", "deck"), ("kestrel", "deck"), ("surveyor", "deck")])
+
+    def test_watch_does_not_repeat_a_blocked_run(self):
+        with patch.object(verify, "run", return_value=False) as run, \
+                patch.object(verify.STOP, "wait", side_effect=[False]*5 + [True]):
+            self.assertEqual(verify.watch(verify.LANES, 5), 130)
+        run.assert_called_once()
+
+    def test_mac_verification_lock_across_checkouts_releases_after_failure(self):
+        def concurrent_check(*args):
+            with patch.object(verify, "CACHE", self.root / "other-checkout"):
+                with self.assertRaisesRegex(RuntimeError, "Another Heliopause"):
+                    verify.unity([], {}, 5)
+            raise RuntimeError("editor failed")
+
+        with patch.object(sys, "platform", "darwin"), patch.object(Path, "home", return_value=self.root), \
+                patch.object(subprocess, "check_output", return_value="/sbin/launchd"), \
+                patch.object(verify, "run_editor") as editor:
+            editor.side_effect = concurrent_check
+            with self.assertRaisesRegex(RuntimeError, "editor failed"):
+                verify.unity([], {}, 5)
+            editor.side_effect = None
+            editor.return_value = 0
+            self.assertEqual(verify.unity([], {}, 5), 0)
+
+    def test_slot_exposes_lock_for_shell_wrappers(self):
+        with patch.object(sys, "platform", "darwin"), patch.object(Path, "home", return_value=self.root), \
+                patch.object(subprocess, "check_output", return_value="/sbin/launchd"):
+            with verify.unity_slot() as fd:
+                self.assertIsInstance(fd, int)
+                self.assertTrue(fcntl.fcntl(fd, fcntl.F_GETFD) & fcntl.FD_CLOEXEC)
+            with self.assertRaises(OSError):
+                fcntl.fcntl(fd, fcntl.F_GETFD)
+        with patch.object(sys, "platform", "linux"), verify.unity_slot() as fd:
+            self.assertIsNone(fd)
+
+    def test_mac_blocks_interactive_apps_and_unavailable_process_list(self):
+        with patch.object(sys, "platform", "darwin"), patch.object(Path, "home", return_value=self.root), \
+                patch.object(subprocess, "check_output") as ps, patch.object(verify, "run_editor") as editor:
+            for name in ("Heliopause", "Heliopause Viewer"):
+                ps.return_value = f"   /Applications/{name}.app/Contents/MacOS/{name}\n"
+                with self.assertRaisesRegex(RuntimeError, f"{name} is open"):
+                    verify.unity([], {}, 5)
+            ps.return_value = ""
+            with self.assertRaisesRegex(RuntimeError, "no processes"):
+                verify.unity([], {}, 5)
+            ps.side_effect = subprocess.TimeoutExpired("ps", 5)
+            with self.assertRaisesRegex(RuntimeError, "Cannot check"):
+                verify.unity([], {}, 5)
+            editor.assert_not_called()
+
+    def test_all_checks_one_at_a_time_and_stops_if_player_opens_between_lanes(self):
+        def check(command, env, timeout):
+            Path(command[command.index("-logFile") + 1]).write_text("PASS step\nPASS completed")
+            return 0
+
+        with patch.object(sys, "platform", "darwin"), patch.object(Path, "home", return_value=self.root), \
+                patch.object(sys, "argv", ["verify.py", "all"]), patch.object(verify.signal, "signal"), \
+                patch.object(subprocess, "check_output", return_value="/Applications/Heliopause Launcher") as ps, \
+                patch.object(verify, "run_editor", side_effect=check) as editor:
+            self.assertEqual(verify.main(), 0)
+            commands = [call.args[0] for call in editor.call_args_list]
+            self.assertEqual([Path(cmd[cmd.index("-projectPath") + 1]).name for cmd in commands],
+                             list(verify.LANES))
+            editor.reset_mock()
+            ps.side_effect = ["/sbin/launchd", "/Games/Heliopause.app/Contents/MacOS/Heliopause"]
+            self.assertEqual(verify.main(), 1)
+            editor.assert_called_once()
+            failed = json.loads((verify.CACHE / "kestrel.json").read_text())
+            self.assertIn("Heliopause is open", failed["error"])
 
     def test_timeout_stops_only_owned_process(self):
         with self.assertRaisesRegex(RuntimeError, "timed out"):
-            verify.unity([sys.executable, "-c", "import time; time.sleep(20)"], {}, .05)
+            verify.run_editor([sys.executable, "-c", "import time; time.sleep(20)"], {}, .05)
 
 
 if __name__ == "__main__":

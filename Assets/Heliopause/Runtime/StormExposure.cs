@@ -13,12 +13,14 @@ namespace Heliopause
         public float Tornado { get; private set; }
         public float Hurricane { get; private set; }
         public bool Sheltered { get; private set; }=true;
-        public Vector3 Drift { get; private set; }
+        // Direction of the gust in deck space, scaled by its relative
+        // force on the suit. Traction depends on whether a boot is planted.
+        public Vector3 WindLoad { get; private set; }
 
         readonly RaycastHit[] hits=new RaycastHit[16];
         FloraField field;
         float gustTime;
-        Vector3 slip;
+        Vector3 gust;
 
         bool Covered(Vector3 point,Vector3 incoming,Transform vessel=null)
         {
@@ -61,7 +63,7 @@ namespace Heliopause
             if(game.InOrbit || game.Route.Active)
             {
                 Acid=HullAcid=SuitDose=SuitDrain=Tornado=Hurricane=gustTime=0;
-                Drift=slip=Vector3.zero;
+                WindLoad=gust=Vector3.zero;
                 Sheltered=!game.Outside;
                 return;
             }
@@ -100,13 +102,13 @@ namespace Heliopause
                 Mathf.Clamp01(SuitDose+dt*(Acid>0 ? Acid/30 : outside ? -.0125f : -.05f)) : 0;
             float force=exposed ? Mathf.InverseLerp(12*12,42*42,wind.sqrMagnitude) : 0;
             SuitDrain=Acid*(2+10*SuitDose)+local.Severity*(3*force+(wet?2.8f*local.Rain:0));
-            if(!exposed) slip=Vector3.zero;
+            if(!exposed) gust=Vector3.zero;
             else
             {
-                float push=force*(1.75f+1.9f*person.Tornado);
-                slip=Vector3.Lerp(slip,wind.normalized*push,1-Mathf.Exp(-6*dt));
+                float pressure=force*Mathf.Lerp(.48f,1,person.Tornado);
+                gust=Vector3.Lerp(gust,wind.normalized*pressure,1-Mathf.Exp(-6*dt));
             }
-            Drift=inverse*slip;
+            WindLoad=inverse*gust;
 
             // Only trees in the contact stream can fracture. Sample wind at
             // each canopy separately so opposite sides of the vortex diverge.

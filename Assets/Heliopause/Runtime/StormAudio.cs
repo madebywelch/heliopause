@@ -87,7 +87,14 @@ namespace Heliopause
             if(game.Outside || game.Exterior) return 1;
             float distance = (game.eyes.transform.position-game.seal.transform.position).sqrMagnitude;
             float opening = game.HatchAperture*(.20f+.80f/(1+.32f*distance));
-            return game.damage.CanSeal ? opening : Mathf.Lerp(.34f,1,opening);
+            if(opening>0) opening*=VesselAudio.ThroughDoors(game,ShipAir.Room.Cabin);
+            if(game.ObservedRamp is CargoRamp ramp && ramp.Aperture>0)
+            {
+                float stern=(game.eyes.transform.position-CargoRamp.Hinge-Vector3.up*1.3f).sqrMagnitude;
+                float aft=ramp.Aperture*(.16f+.84f/(1+.085f*stern));
+                opening=Mathf.Max(opening,aft*VesselAudio.ThroughDoors(game,ShipAir.Room.Cargo));
+            }
+            return game.Atmosphere.Leaking(game.AirRoom) ? Mathf.Lerp(.34f,1,opening) : opening;
         }
 
         public void Stop()

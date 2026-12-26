@@ -1,0 +1,5 @@
+Drive and park inside Sounder's hold. E mounts or dismounts. F starts the motor. L toggles the lamp.
+N switches between freight and ramp guidance. Check fuel and oxygen on the dash. R refuels a parked trike.
+Try a cold start with I. Thrust builds as the engines spool. Look for frost on cold hulls and engines.
+Host and join with 0020. Compare wildlife, trees, craters, waves, trikes and damaged ships side by side.
+Board a friend's ship, use the cabin controls and help deliver freight. Rejoin to check your kit.

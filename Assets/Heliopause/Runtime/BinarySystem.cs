@@ -38,6 +38,44 @@ namespace Heliopause
             if(seconds>0 && double.IsFinite(Time+seconds)) Time+=seconds;
         }
 
+        // A shared sky belongs to the session, including when the host rides
+        // as a passenger. Network samples adjust its rate, never the pose of
+        // a planet in a single frame. Local orbital acceleration is independent.
+        internal sealed class CrewClock
+        {
+            double stamp,received,last,epoch;
+
+            internal void Start(double initial,double now)
+            {
+                if(!(initial is >=0 and <=1e10)) throw new ArgumentOutOfRangeException(nameof(initial));
+                if(!double.IsFinite(now)) throw new ArgumentOutOfRangeException(nameof(now));
+                stamp=epoch=initial;
+                received=last=now;
+            }
+
+            internal bool Observe(double sample,double now)
+            {
+                if(!(sample is >=0 and <=1e10) || !double.IsFinite(now)) return false;
+                if(sample<=stamp || now<last) return true;
+                stamp=sample;
+                received=now;
+                return true;
+            }
+
+            internal double At(double now)
+            {
+                if(!double.IsFinite(now) || now<=last) return epoch;
+                double dt=now-last;
+                last=now;
+                double error=(stamp-epoch)+(now-received)-dt;
+                double correction=error*(1-Math.Exp(-2*dt));
+                epoch+=dt+Math.Clamp(correction,-.12*dt,.12*dt);
+                return epoch;
+            }
+        }
+
+        internal static void Follow(CrewClock clock,double now) => Time=clock.At(now);
+
         readonly struct Plane
         {
             readonly double3 x,y;

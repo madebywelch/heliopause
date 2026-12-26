@@ -14,6 +14,8 @@ namespace Heliopause
         public Expedition game;
         [SerializeField] Shader galley, wetShader;
         WetRoom wet;
+        WaterState water=WaterState.Full;
+        public WaterState Water => water;
         public Vector3 ShowerHead => wet?.ShowerHead ?? Vector3.zero;
         public int DeflectedJets => wet?.DeflectedJets ?? 0;
         public float FlushProgress => wet?.FlushProgress ?? 0;
@@ -22,17 +24,132 @@ namespace Heliopause
         Material effects;
         GameObject basin;
         readonly HashSet<string> disabled=new() { "Heater","Tap","Basin tap","Basin heater","Forward hob","Aft hob" };
+        // Wire order. Capture the physical switches even when the bus is dead.
+        static readonly string[] Switches={"Cabin","Galley","Reading","Chart","Heater","Ventilation",
+            "Deck","Washroom","Porch","Landing","Instruments","Forward hob","Aft hob"};
+        internal static int SwitchMask => (1<<Switches.Length)-1;
+        internal static int SwitchIndex(string name) => System.Array.IndexOf(Switches,name);
+        internal float Temperature => celsius;
+        internal ushort SwitchState
+        {
+            get
+            {
+                int bits=0;
+                for(int i=0;i<Switches.Length;i++)
+                    if(!disabled.Contains(Switches[i])) bits|=1<<i;
+                return (ushort)bits;
+            }
+        }
+
+        internal void FollowSwitches(ushort bits,float temperature,bool refresh)
+        {
+            celsius=temperature;
+            if(bits!=SwitchState)
+            {
+                for(int i=0;i<Switches.Length;i++)
+                    if((bits&(1<<i))==0) disabled.Add(Switches[i]);
+                    else disabled.Remove(Switches[i]);
+                refresh=true;
+            }
+            if(refresh) Apply();
+            else Thermostat();
+        }
         readonly Dictionary<Light,string> lights=new();
         readonly List<(Renderer mesh,int slot,string circuit,Color tint,Color glow)> bulbs=new();
         readonly List<(Bounds bounds,string circuit)> fixtures=new();
         static readonly float[] HobZ={-.063f,.429f};
         MaterialPropertyBlock block;
 
-        public bool IsOn(string circuit) =>
-            wet?.State(circuit) ?? (game.Power.Live && !disabled.Contains(circuit));
+        public bool IsOn(string circuit)
+        {
+            if(wet==null && circuit is "Shower" or "Flush" or "Toilet lid" or "Shower temperature") return false;
+            return wet?.State(circuit) ?? (game.Power.Live && !disabled.Contains(circuit));
+        }
 
-        public string Describe(string circuit) =>
-            wet?.Describe(circuit) ?? circuit+"    "+(IsOn(circuit)?"ON":"OFF");
+        public string Describe(string circuit)
+        {
+            if(circuit is "Tap" or "Basin tap" or "Shower" && !water.CanDraw)
+                return water.Fresh<=0?"Fresh tank empty":"Grey tank full";
+            if(circuit=="Flush" && !IsOn(circuit) && !water.CanFlush)
+                return water.Fresh<WaterState.FlushLitres?"Not enough fresh water":"Black tank full";
+            return wet?.Describe(circuit) ?? circuit+"    "+(IsOn(circuit)?"ON":"OFF");
+        }
+
+        public void RestoreWater(WaterState state)
+        {
+            if(!state.Valid) return;
+            water=state;
+            if(!water.CanDraw) CloseOutlets();
+        }
+
+        internal bool CanServiceWater
+        {
+            get
+            {
+                if(!game.FreightLanded || game.Crew?.Visiting==true || game.Freight==null) return false;
+                for(int i=0;i<game.Freight.Capacity;i++)
+                    if(game.Freight[i] is Shipment job && game.Depot.Terminal(i) &&
+                        CourierManifest.Near(game,job,job.Origin==OceanWorld.World)) return true;
+                return false;
+            }
+        }
+
+        internal bool ServiceWater()
+        {
+            if(!CanServiceWater || water.Fresh==WaterState.FreshCapacity) return false;
+            CloseOutlets();
+            wet?.Stop();
+            water=WaterState.Full;
+            return true;
+        }
+
+        void CloseOutlets()
+        {
+            disabled.Add("Tap");
+            disabled.Add("Basin tap");
+            if(stream) stream.SetActive(false);
+            if(basin) basin.SetActive(false);
+            if(wet?.State("Shower")!=true) return;
+            wet.Toggle("Shower");
+            game.sounds.Shower(false);
+        }
+
+        // Visiting uses the captain's tank volumes and valve positions. Only
+        // the captain runs the pump simulation and reserves flush water.
+        const int Tap=1,Basin=2,Heater=4,Shower=8,Lid=16,Flush=32;
+        public byte Plumbing => (byte)((IsOn("Tap")?Tap:0) | (IsOn("Basin tap")?Basin:0) |
+            (IsOn("Basin heater")?Heater:0) | (IsOn("Shower")?Shower:0) |
+            (IsOn("Toilet lid")?Lid:0) | (IsOn("Flush")?Flush:0) | (wet?.Preset??0)<<6);
+        public static bool ValidPlumbing(byte plumbing) => (plumbing>>6)<3;
+
+        // Compare only the valve a visitor touched. Opening a tap on the
+        // same tick should not discard another visitor's shower adjustment.
+        internal static int ValveMask(string circuit) => circuit switch
+        {
+            "Tap"=>Tap, "Basin tap"=>Basin, "Basin heater"=>Heater, "Shower"=>Shower,
+            "Toilet lid"=>Lid, "Flush"=>Flush, "Shower temperature"=>0xc0, _=>0
+        };
+
+        public void FollowWater(WaterState state,byte plumbing,float dt)
+        {
+            if(!state.Valid || !ValidPlumbing(plumbing)) return;
+            water=state;
+            bool wasRunning=wet?.State("Shower")==true;
+            void FollowValve(string name,int flag)
+            {
+                if((plumbing&flag)!=0) disabled.Remove(name);
+                else disabled.Add(name);
+            }
+            FollowValve("Tap",Tap);
+            FollowValve("Basin tap",Basin);
+            FollowValve("Basin heater",Heater);
+            if(stream) stream.SetActive(IsOn("Tap"));
+            if(basin) basin.SetActive(IsOn("Basin tap"));
+            bool running=(plumbing&Shower)!=0;
+            wet?.Follow(running,(plumbing&Lid)!=0,(byte)(plumbing>>6),(plumbing&Flush)!=0,dt);
+            if(wasRunning!=running) game.sounds.Shower(running);
+            game.Interior?.Tick(dt);
+        }
 
         public float LoadKW
         {
@@ -155,6 +272,7 @@ namespace Heliopause
                     t.localPosition=new(-2.893f,1.063f,i==0?1.542f:2.004f);
                 }
                 wet=new WetRoom(root,root,wetShader,game.suit,game.Interior);
+                WetMirror.Install(game);
             }
             else
             {
@@ -183,7 +301,11 @@ namespace Heliopause
                 block.SetColor("_BaseColor",on ? tint : new Color(.24f,.24f,.23f));
                 r.SetPropertyBlock(block,i);
             }
-            if(!game.Power.Live) wet?.Stop();
+            if(!game.Power.Live)
+            {
+                CloseOutlets();
+                wet?.Stop();
+            }
             stream.SetActive(IsOn("Tap"));
             if(basin) basin.SetActive(IsOn("Basin tap"));
             for(int i=0;i<hotplates.Length;i++)
@@ -199,6 +321,12 @@ namespace Heliopause
         public void Toggle(string circuit)
         {
             if(!game.Power.Live && circuit!="Toilet lid") return;
+            if(circuit is "Tap" or "Basin tap" or "Shower" && !water.CanDraw) return;
+            if(circuit=="Flush")
+            {
+                if(wet==null || IsOn(circuit) || !water.TryFlush()) return;
+                if(!water.CanDraw) CloseOutlets();
+            }
             if(wet==null || !wet.Toggle(circuit))
             {
                 if(!disabled.Add(circuit)) disabled.Remove(circuit);
@@ -215,7 +343,12 @@ namespace Heliopause
         void Update()
         {
             if(game.Paused || game.Lost) return;
-            bool exposed=game.DoorOpen || !game.damage.CanSeal;
+            if(water.CanDraw && game.Power.Live)
+            {
+                water.Draw(Time.deltaTime,IsOn("Tap"),IsOn("Basin tap"),IsOn("Shower"));
+                if(!water.CanDraw) CloseOutlets();
+            }
+            bool exposed=game.Atmosphere.Exposed(ShipAir.Room.Cabin) || game.Atmosphere.Leaking(ShipAir.Room.Cabin);
             float loss=exposed?.07f:IsOn("Ventilation")?.014f:.009f;
             float heatKW=heating ? HeaterKW : 0;
             foreach(var hob in hotplates) if(hob.enabled) heatKW+=.22f*HobKW;
@@ -235,31 +368,14 @@ namespace Heliopause
 
         void RegisterFixtures()
         {
-            // Match the physical diffusers and controls, not the offset Unity
-            // light sources used to cast illumination clear of their housings.
-            void Add(string circuit,Vector3 center,Vector3 size) => fixtures.Add((new Bounds(center,size),circuit));
-            Add("Reading",new(1.311f,1.66f,.218f),new(.26f,.205f,.26f));
-            Add("Ventilation",new(-1.512f,1.482f,.182f),new(.06f,.247f,.893f));
-            Add("Ventilation",new(1.635f,1.626f,.607f),new(.030f,.138f,.232f));
-            Add("Chart",new(1.30f,2.10f,-1.70f),new(.164f,.05f,.164f));
-            Add("Washroom",new(-1.08f,2.23f,-3.34f),new(.19f,.05f,.19f));
-            foreach(float z in new[]{-3.3f,-1.2f,.86f,2.94f})
-                Add("Cabin",new(0,2.267f,z),new(.233f,.055f,.233f));
-            Add("Cabin",new(0,2.00f,-5.29f),new(.233f,.055f,.233f));
-            foreach(float z in new[]{-1.54f,.25f,.74f})
-                Add("Galley",new(-1.28f,1.641f,z),new(.15f,.047f,.15f));
-            foreach(float z in new[]{-1.918f,-.315f,.767f})
-                Add("Deck",new(-.902f,.068f,z),new(.043f,.068f,.167f));
-            foreach(float z in new[]{-.937f,.798f})
-                Add("Deck",new(.708f,.079f,z),new(.037f,.063f,.136f));
-            foreach(float z in new[]{2.12f,2.60f})
-                foreach(int side in new[]{-1,1})
-                    Add("Deck",new(side*1.39f,.089f,z),new(.038f,.069f,.166f));
+            AddFixture("Reading",new(1.311f,1.66f,.218f),new(.26f,.205f,.26f));
+            AddFixture("Ventilation",new(-1.512f,1.482f,.182f),new(.06f,.247f,.893f));
+            AddFixture("Ventilation",new(1.635f,1.626f,.607f),new(.030f,.138f,.232f));
             // Tap pedestal, lever, high arch and aerator.
-            Add("Tap",new(-1.45f,1.032f,-1.17f),new(.093f,.251f,.096f));
-            Add("Tap",new(-1.42f,1.051f,-1.094f),new(.11f,.14f,.084f));
-            Add("Tap",new(-1.328f,1.19f,-1.17f),new(.29f,.065f,.073f));
-            Add("Tap",new(-1.205f,1.158f,-1.17f),new(.068f,.081f,.073f));
+            AddFixture("Tap",new(-1.45f,1.032f,-1.17f),new(.093f,.251f,.096f));
+            AddFixture("Tap",new(-1.42f,1.051f,-1.094f),new(.11f,.14f,.084f));
+            AddFixture("Tap",new(-1.328f,1.19f,-1.17f),new(.29f,.065f,.073f));
+            AddFixture("Tap",new(-1.205f,1.158f,-1.17f),new(.068f,.081f,.073f));
         }
 
         public string Target(Vector3 eye,Vector3 direction)
@@ -301,9 +417,6 @@ namespace Heliopause
                 return choice;
             if(choice is "Shower" or "Shower temperature" && obstacle.collider.name=="Riser" &&
                 distance-obstacle.distance<.08f) return choice;
-            // Kick lights sit slightly inside the broad walking colliders.
-            if(choice=="Deck" && obstacle.collider.name is "Galley" or "Berth" or "Instruments" &&
-                distance-obstacle.distance<.27f) return choice;
             return null;
         }
 

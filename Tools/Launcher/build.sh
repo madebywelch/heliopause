@@ -25,8 +25,8 @@ put CFBundleIdentifier com.madebywelch.heliopause.launcher
 put CFBundleName 'Heliopause Launcher'
 put CFBundleExecutable Launcher
 put CFBundlePackageType APPL
-put CFBundleShortVersionString 0.1.0
-put CFBundleVersion 1
+put CFBundleShortVersionString 0.1.3
+put CFBundleVersion 4
 put LSMinimumSystemVersion 14.0
 put ReleasePublicKey "$PUBLIC_KEY"
 if [[ -n "${FEED_URL:-}" ]]; then

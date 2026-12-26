@@ -3,7 +3,8 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    public enum FreightKind { Dispatch, Trade, Contraband }
+    // Stored in the solo ledger and exchanged with the crew. Append only.
+    public enum FreightKind { Dispatch, Trade, Premium, Medicinal, Wildlife }
     public enum FreightStage { Pickup, Carried, Secured }
     public enum FreightAction { PickUp, Secure, Release, Deliver, Return }
 
@@ -16,14 +17,63 @@ namespace Heliopause
         public FreightStage Stage;
         public float Condition=1;
         public double PickupEast, PickupNorth, DropEast, DropNorth;
-        public bool Inspected, LoadedOnce;
+        public bool LoadedOnce;
+        // Older receipts and ordinary ground dispatches pin the terminal only.
+        public bool PickupApron;
+        public double PickupLZEast => PickupApron?PickupEast-FreightRoute.Apron:PickupEast;
+        public bool PickupLeg => Stage==FreightStage.Pickup || Stage==FreightStage.Carried && !LoadedOnce;
+        public int NextWorld => PickupLeg?Origin:Destination;
+        // One sealed batch occupies one rack. Keep the wire and save format
+        // stable by deriving its contents from the validated product.
+        internal const string Isotopes="Isotope samples";
+        internal const int MedicinalSpecies=2;
+        public bool Premium => Kind==FreightKind.Premium;
+        // Recognize the original receipt without retaining its old title
+        // on the playable manifest, the next save or any network snapshot.
+        internal string Product => Premium && Name=="Unlicensed isotopes"?Isotopes:Name;
+        internal bool Legacy => Premium && Product==Isotopes;
+        public int Species => Kind switch { FreightKind.Medicinal=>MedicinalSpecies, FreightKind.Wildlife=>Origin, _=>-1 };
+        public int Units => Legacy?1:Batch(Kind);
+        // The sealed container weighs 5 kg. The validated product fixes the
+        // payload, so a damaged seal changes its value but never its mass.
+        public float Kilograms => 5 + (Kind switch
+        {
+            FreightKind.Dispatch=>Destination switch { 0=>10, 1=>16, 2=>8, _=>22 },
+            FreightKind.Trade=>Origin switch { 0=>22, 1=>32, 2=>17, _=>24 },
+            FreightKind.Premium=>Legacy?5:Units*.08f,
+            FreightKind.Medicinal=>Units*.1f,
+            FreightKind.Wildlife=>Units*2.5f,
+            _=>throw new ArgumentOutOfRangeException(nameof(Kind))
+        });
+        internal static int Batch(FreightKind kind) => kind switch
+        {
+            FreightKind.Medicinal=>40, FreightKind.Wildlife=>4, FreightKind.Premium=>100, _=>1
+        };
+        public string Unit => Kind switch
+        {
+            FreightKind.Medicinal=>"doses",
+            FreightKind.Wildlife=>"embryos",
+            FreightKind.Premium when !Legacy=>"capsules",
+            FreightKind.Trade=>"lot",
+            _=>"case"
+        };
+        public int UnitCost => Cost/Units;
+        public int UnitPrice => Fee/Units;
+        public int Profit => Value-Cost;
+        public string Contents => Units==1?Product:$"{Name}   {Units} {Unit}";
         public int Value => Mathf.RoundToInt(Fee*Condition);
         public int Refund => Mathf.RoundToInt(Cost*Condition);
-        internal Shipment Copy() => (Shipment)MemberwiseClone();
+        internal Shipment Copy()
+        {
+            var copy=(Shipment)MemberwiseClone();
+            copy.Name=Product;
+            return copy;
+        }
     }
 
     public sealed partial class CourierManifest
     {
+        public const int ProductCount=(int)FreightKind.Wildlife+1;
         const string Wallet="Heliopause.Crew.Credits", Receipts="Heliopause.Courier.Receipts";
         public const float Reach=150;
         readonly Shipment[] slots=new Shipment[3];
@@ -32,6 +82,15 @@ namespace Heliopause
         public int ActiveSlot {get;private set;}
         public int Count {get;private set;}
         public bool Loaded => Count>0;
+        public int SecuredCount
+        {
+            get
+            {
+                int count=0;
+                foreach(var job in slots) if(job?.Stage==FreightStage.Secured) count++;
+                return count;
+            }
+        }
         public bool Unsecured
         {
             get
@@ -84,8 +143,8 @@ namespace Heliopause
                     (job.Stage==FreightStage.Carried?job.Carrier<0:job.Carrier!=-1) ||
                     !Coordinates(job.PickupEast,job.PickupNorth) || !Coordinates(job.DropEast,job.DropNorth))
                     return false;
-                var offer=Offer(job.Origin,job.Destination,job.Kind);
-                if(offer==null || offer.Name!=job.Name || offer.Cost!=job.Cost || offer.Fee!=job.Fee) return false;
+                var offer=Terms(job.Origin,job.Destination,job.Kind,job.Legacy);
+                if(offer.Fee==0 || offer.Name!=job.Product || offer.Cost!=job.Cost || offer.Fee!=job.Fee) return false;
                 for(int j=0;j<i;j++)
                 {
                     var other=jobs[j];
@@ -108,6 +167,7 @@ namespace Heliopause
         public bool Select(int slot)
         {
             if(this[slot]==null) return false;
+            if(ActiveSlot!=slot) message=null;
             ActiveSlot=slot;
             return true;
         }
@@ -127,38 +187,75 @@ namespace Heliopause
             return 500+crossing+(destination==1?450:destination==3?250:0);
         }
 
-        static int Purchase(int origin) => 560+origin*130;
+        // The same regional population labels appear on the scanner. Avoid
+        // formatting strings or constructing orders in the per-pose LAN check.
+        static readonly (string Plant,string Animal)[] native=NativeNames();
+        static (string,string)[] NativeNames()
+        {
+            var names=new (string,string)[OceanWorld.WorldCount];
+            for(int i=0;i<names.Length;i++)
+            {
+                string herb=FloraLineage.For(i,Shipment.MedicinalSpecies,0).SpeciesName;
+                string animal=new FaunaContact{Species=i}.Name;
+                names[i]=(herb,animal[0]+animal.Substring(1).ToLowerInvariant());
+            }
+            return names;
+        }
+
+        static (string Name,int Cost,int Fee) Terms(int origin,int destination,FreightKind kind,bool legacy=false)
+        {
+            int fee=Quote(origin,destination);
+            if(fee==0 || (uint)kind>=ProductCount) return default;
+            int units=Shipment.Batch(kind);
+            switch(kind)
+            {
+                case FreightKind.Dispatch:
+                    string order=destination switch { 0=>"Tide survey", 1=>"Storm recorder", 2=>"Seed archive", _=>"Ice core" };
+                    return (order,0,fee);
+                case FreightKind.Trade:
+                    string goods=origin switch { 0=>"Desalination cells", 1=>"Catalyst ingots", 2=>"Culture medium", _=>"Cryogenic salts" };
+                    int price=560+origin*130;
+                    return (goods,price,price+fee*((destination-origin+4)%4==1?3:2)/2);
+                case FreightKind.Medicinal:
+                    int dose=12+origin*2;
+                    return (native[origin].Plant,units*dose,units*(dose+12+fee/35));
+                case FreightKind.Wildlife:
+                    // The nursery retains ownership of the live embryos.
+                    return (native[origin].Animal,0,units*(115+fee/4));
+                case FreightKind.Premium:
+                    // Keep accepted 0016 contracts at their original terms.
+                    if(legacy) return (Shipment.Isotopes,0,3*fee);
+                    int capsule=9+origin;
+                    return ("Veil resin",units*capsule,units*(capsule+38+fee/40));
+                default: return default;
+            }
+        }
 
         public static Shipment Offer(int origin,int destination,FreightKind kind)
         {
-            int fee=Quote(origin,destination);
-            if(fee==0 || (uint)kind>(uint)FreightKind.Contraband) return null;
-            var job=new Shipment { Origin=origin, Destination=destination, Kind=kind, Fee=fee };
-            if(kind==FreightKind.Trade)
-            {
-                job.Name=origin switch { 0=>"Desalination cells", 1=>"Catalyst ingots", 2=>"Culture medium", _=>"Cryogenic salts" };
-                job.Cost=Purchase(origin);
-                job.Fee=job.Cost+fee*((destination-origin+4)%4==1?3:2)/2;
-            }
-            else if(kind==FreightKind.Contraband)
-            {
-                job.Name="Unlicensed isotopes";
-                job.Fee=fee*3;
-            }
-            else job.Name=destination switch { 0=>"Tide survey", 1=>"Storm recorder", 2=>"Seed archive", _=>"Ice core" };
-            return job;
+            var offer=Terms(origin,destination,kind);
+            return offer.Fee==0 ? null : new Shipment {Origin=origin,Destination=destination,Kind=kind,
+                Name=offer.Name,Cost=offer.Cost,Fee=offer.Fee};
         }
 
         static string Docked(Expedition game) =>
             game.Crew?.Visiting==true?"Captain only":!game.FreightLanded?"Land on dry ground":null;
 
+        internal static string Booking(Expedition game)
+        {
+            if(game.Crew?.Visiting==true) return "Captain only";
+            if(game.AtTitle || game.Lost) return "Service unavailable";
+            if(game.Route.Active || game.Route.Waiting || game.Route.Assisting) return "In transit";
+            return game.InOrbit || game.Hovering ? null : Docked(game);
+        }
+
         public string CanAccept(Expedition game,int destination,FreightKind kind)
         {
-            if((uint)kind>(uint)FreightKind.Contraband || Quote(OceanWorld.World,destination)==0)
-                return "Choose another world";
-            if(Count>=Capacity) return "All racks assigned";
-            if(kind==FreightKind.Trade && Credits<Purchase(OceanWorld.World)) return "Insufficient credits";
-            return Docked(game);
+            var offer=Terms(OceanWorld.World,destination,kind);
+            if(offer.Fee==0) return "Choose another world";
+            if(Count>=Capacity) return "All slots assigned";
+            if(Credits<offer.Cost) return "Insufficient credits";
+            return Booking(game);
         }
 
         public bool Accept(Expedition game,int destination,FreightKind kind)
@@ -173,14 +270,17 @@ namespace Heliopause
             slots[job.Slot]=job;
             Count++;
             ActiveSlot=job.Slot;
+            if(this==game.Manifest) game.Map.SetCourse(game,job.Origin);
             Persist(game);
-            return Report("Collect at the pickup depot");
+            string booked=job.Cost==0?"Reserved":$"Paid {job.Cost:N0} cr for";
+            return Report($"{booked} {job.Contents}. Collect at the {OceanWorld.Name(job.Origin)} terminal before departure.");
         }
 
         public string CanCancel(Expedition game,int slot)
         {
             var job=this[slot];
             if(job==null) return "No cargo assigned";
+            if(job.Stage==FreightStage.Pickup && job.PickupApron) return Booking(game);
             if(job.Stage!=FreightStage.Pickup || !Near(game,job,true)) return "Return to pickup depot";
             return Docked(game);
         }
@@ -197,7 +297,7 @@ namespace Heliopause
             return Report(refund==0?"Dispatch cancelled":$"Returned  +{refund:N0} cr");
         }
 
-        static bool Near(Expedition game,Shipment job,bool pickup) =>
+        internal static bool Near(Expedition game,Shipment job,bool pickup) =>
             OceanWorld.World==(pickup?job.Origin:job.Destination) &&
             FreightRoute.Offset(game,pickup?job.PickupEast:job.DropEast,
                 pickup?job.PickupNorth:job.DropNorth).sqrMagnitude<=Reach*Reach;
@@ -209,6 +309,7 @@ namespace Heliopause
                 peer!=game.FreightPeer && game.Crew?.Active!=true ||
                 action!=FreightAction.Secure && !game.FreightLanded) return false;
             bool carrying=job.Stage==FreightStage.Carried && job.Carrier==peer;
+            bool firstLoad=action==FreightAction.Secure && !job.LoadedOnce;
             switch(action)
             {
                 case FreightAction.PickUp:
@@ -245,7 +346,21 @@ namespace Heliopause
                 default: return false;
             }
             message=null;
-            if(action!=FreightAction.Secure || Focus?.Destination!=game.Route.TargetWorld)
+            if(firstLoad && this==game.Manifest)
+            {
+                // A second handler can still be walking a case to the rack.
+                // Only arm the interplanetary leg once all local pickups are in.
+                Shipment next=null;
+                foreach(var pending in slots)
+                {
+                    if(pending==null || pending.Origin!=OceanWorld.World || pending.LoadedOnce) continue;
+                    next=pending;
+                    if(pending.Stage==FreightStage.Pickup) break;
+                }
+                game.Map.SetCourse(game,next?.Origin??job.Destination);
+                ActiveSlot=next?.Slot??slot;
+            }
+            else if(action!=FreightAction.Secure || Focus?.Destination!=game.Route.TargetWorld)
                 ActiveSlot=slot;
             job.Revision++;
             game.Crew?.FreightHandled(job,peer);

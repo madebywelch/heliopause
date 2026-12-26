@@ -63,7 +63,8 @@ namespace Heliopause
                 Surface("Ivory enamel",0xe4dac6,.16f,.37f),Surface("Latch enamel",0xea7831,.19f,.49f),
                 Surface("Brushed collar",0xbac3c5,.77f,.56f),Surface("Indicator recess",0x101b20,.17f,.39f),
                 Surface("Survey",0x55ebc3,.03f,.4f,1.42f),Surface("Trade",0x57b8ff,.03f,.4f,1.42f),
-                Surface("Restricted",0xd88aff,.03f,.4f,1.42f),Surface("Seal fault",0xff592d,.03f,.4f,1.68f)
+                Surface("Premium",0xd88aff,.03f,.4f,1.42f),Surface("Seal fault",0xff592d,.03f,.4f,1.68f),
+                Surface("Medicinal",0xaee65f,.03f,.4f,1.42f),Surface("Nursery",0xffcd76,.03f,.4f,1.42f)
             };
         }
 
@@ -143,7 +144,11 @@ namespace Heliopause
             var gauge=root.GetChild(0);
             gauge.localScale=new(Max(.025f,level),1,1);
             var light=gauge.GetComponent<MeshRenderer>();
-            int index=level<1 ? 9 : kind switch { FreightKind.Trade=>7,FreightKind.Contraband=>8,_=>6 };
+            int index=level<1 ? 9 : kind switch
+            {
+                FreightKind.Trade=>7, FreightKind.Premium=>8,
+                FreightKind.Medicinal=>10, FreightKind.Wildlife=>11, _=>6
+            };
             if(light.sharedMaterial!=Palette[index]) light.sharedMaterial=Palette[index];
             var scuffed=root.GetChild(1).gameObject;
             if(scuffed.activeSelf!=(level<1)) scuffed.SetActive(level<1);

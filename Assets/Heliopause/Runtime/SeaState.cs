@@ -19,6 +19,7 @@ namespace Heliopause
         uint seed;
         Vector4 offset;
         public float Mean { get; private set; }
+        internal Vector3 SurfaceWind { get; private set; }
 
         void Generate(int body)
         {
@@ -48,8 +49,19 @@ namespace Heliopause
             Mean = OceanWorld.Waterline(east,north);
             offset = new Vector4((float)(east % 100),(float)(north % 100),
                 (float)(east % 4000),(float)(north % 4000));
-            float wind = Mathf.Clamp01(air.Wind.magnitude / 18);
-            float swell = OceanWorld.Swell(world,air.Storm);
+            // A crew member who just arrived from orbit has no history of
+            // local gusts. Resolve the sea at the sampled column and time,
+            // independent of the observer's altitude, drift or flight path.
+            SurfaceWind = air.SurfaceWind;
+            float storm = air.Storm;
+            if (air.SharedSea)
+            {
+                var surface = Squall.Sample(new Vector3((float)x,(float)y,(float)z),(float)seconds,out _);
+                SurfaceWind = surface.Wind;
+                storm = surface.Storm;
+            }
+            float wind = Mathf.Clamp01((air.SharedSea ? SurfaceWind : air.Wind).magnitude / 18);
+            float swell = OceanWorld.Swell(world,storm);
             float gravity = Orbit.GravityAt(0), k = .178f, amplitude = 1.02f*swell;
             for (int i = 0; i < Bands; i++)
             {
@@ -58,7 +70,7 @@ namespace Heliopause
                 float kz = (float)(k*(d.z*u-d.y*v));
                 double omega = Math.Sqrt(gravity*k);
                 double phase = phases[i] + k*(x*d.x+y*d.y+z*d.z) - omega*seconds;
-                phase -= (kx*air.Drift.x + kz*air.Drift.z) * (i < 3 ? .017 : .055);
+                if (!air.SharedSea) phase -= (kx*air.Drift.x + kz*air.Drift.z) * (i < 3 ? .017 : .055);
                 float strength = i < 3 ? 1 : .48f + .64f*wind;
                 waves[i] = new Vector4(kx,kz,(float)Math.IEEERemainder(phase,2*Math.PI),amplitude*strength);
                 amplitude *= .63f;

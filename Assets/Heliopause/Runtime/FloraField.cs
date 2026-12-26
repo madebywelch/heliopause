@@ -35,7 +35,9 @@ namespace Heliopause
             public Vector3 root;
             public Vector2 brush;
             public Quaternion rotation;
-            public float scale;
+            public float scale,adultScale,ground,water,humus,remaining;
+            public uint lineageSite;
+            public FloraEcology ecology;
             public int line, site;
             public byte drawn;
             public FloraTrunk solid;
@@ -44,8 +46,9 @@ namespace Heliopause
         sealed class Patch
         {
             public int x=int.MinValue,z,count;
-            public bool recovering,disturbed;
-            public float born;
+            public bool recovering,disturbed,submitted;
+            public float born,cover,litter;
+            public double nextGrowth;
             public Specimen[] plants;
         }
 
@@ -73,8 +76,9 @@ namespace Heliopause
         sealed class Batch
         {
             static readonly int Coverage=Shader.PropertyToID("_PlantCoverage");
+            static readonly int Life=Shader.PropertyToID("_PlantLife");
             static readonly int Grazers=Shader.PropertyToID("_PlantGrazers");
-            readonly Vector4[] weights,grazers;
+            readonly Vector4[] weights,grazers,life;
             readonly MaterialPropertyBlock properties=new();
             bool grazing;
             public Mesh mesh;
@@ -152,10 +156,12 @@ namespace Heliopause
                 poses=new Matrix4x4[species==3?500:species==2?256:128];
                 this.grazers=grazers;
                 weights=new Vector4[poses.Length];
+                life=new Vector4[poses.Length];
             }
-            public void Add(Matrix4x4 pose,float weight,int contact,Vector2 brush,RenderParams parameters)
+            public void Add(Matrix4x4 pose,float weight,int contact,Vector2 brush,Vector4 state,RenderParams parameters)
             {
                 weights[count]=new Vector4(weight,contact,brush.x,brush.y);
+                life[count]=state;
                 grazing|=contact>0;
                 poses[count++]=pose;
                 if(count==poses.Length) Flush(parameters);
@@ -164,16 +170,18 @@ namespace Heliopause
             {
                 if(count==0) return;
                 properties.SetVectorArray(Coverage,weights);
+                properties.SetVectorArray(Life,life);
                 if(grazing) properties.SetVectorArray(Grazers,grazers);
                 parameters.matProps=properties;
-                Graphics.RenderMeshInstanced(parameters,mesh,0,poses,count);
+                if(SystemInfo.supportsInstancing) Graphics.RenderMeshInstanced(parameters,mesh,0,poses,count);
                 count=0;
                 grazing=false;
             }
         }
 
+        internal const int TreeSide=64,TreeRows=7,BedSide=16,BedRows=11,GrassSide=8,GrassRows=22;
         readonly Layer[] layers={
-            new(0,64,7,35,100),new(1,32,8,18,50),new(2,16,11,12,30),new(3,8,22,8,17),
+            new(0,TreeSide,TreeRows,35,100),new(1,32,8,18,50),new(2,BedSide,BedRows,12,30),new(3,GrassSide,GrassRows,8,17),
             new(4,8,4,6,14)
         };
         const int LinesPerSpecies=FloraLineage.Varieties*FloraLineage.Populations;
@@ -192,6 +200,8 @@ namespace Heliopause
         readonly (float score,int x,int z)[] pending=new (float,int,int)[8];
         const float VerticalTreeScale=.56f;
         bool firstView;
+        int previewMeshes;
+        internal bool PreviewPending { get; private set; }
         readonly bool[] approaching=new bool[Models];
         readonly Mesh[] stems=new Mesh[LinesPerSpecies];
         readonly Stack<FloraTrunk> unused=new();
@@ -214,7 +224,36 @@ namespace Heliopause
         RenderParams nearParams,farParams;
         double east,north;
         float height;
-        Vector3 cone;
+        // The old diagonal cone is useful for the shadow casters around the
+        // camera. Beyond them, reject crowns outside either screen dimension.
+        internal readonly struct PlantView
+        {
+            internal readonly Vector3 cone;
+            readonly Vector3 right,up;
+            readonly Vector2 slope,pad;
+
+            internal PlantView(Quaternion facing,float fov,float aspect)
+            {
+                float y=Mathf.Tan(fov*.5f*Mathf.Deg2Rad), x=y*aspect;
+                float diagonal=Mathf.Sqrt(1+x*x+y*y);
+                cone=facing*Vector3.forward*diagonal;
+                right=facing*Vector3.right;
+                up=facing*Vector3.up;
+                slope=new(x/diagonal,y/diagonal);
+                pad=new(Mathf.Sqrt(1+x*x),Mathf.Sqrt(1+y*y));
+            }
+
+            internal bool Visible(Vector3 delta,float square,float margin,float shadowRangeSquared)
+            {
+                float depth=Vector3.Dot(delta,cone);
+                float bound=depth+margin;
+                if(bound<0 || bound*bound<square) return false;
+                if(square<shadowRangeSquared) return true;
+                return Mathf.Abs(Vector3.Dot(delta,right))<=depth*slope.x+margin*pad.x &&
+                    Mathf.Abs(Vector3.Dot(delta,up))<=depth*slope.y+margin*pad.y;
+            }
+        }
+        PlantView view;
 
         public static float Moisture(double east,double north) =>
             Habitat.Rainfall(Point(east/Radius,north/Radius));
@@ -405,6 +444,7 @@ namespace Heliopause
                         gone=LostSupport(patch.x*n+plant.site%n,patch.z*n+plant.site/n,x,z)
                             || !RootZone(x,z,floor,plant.scale);
                     }
+                    plant.ground=floor;
                     plant.root.y=floor-Burial(species)*plant.scale;
                 }
                 if(!gone) continue;
@@ -413,6 +453,7 @@ namespace Heliopause
                 patch.plants[patch.count]=default;
             }
             if(species==0 && prior!=patch.count) Record(patch,true);
+            if(species is 2 or 3 && prior!=patch.count) RestoreBrowse(patch,species);
         }
 
         static bool Ground(double x,double z,int species,out float y,out Vector3 normal)
@@ -482,6 +523,18 @@ namespace Heliopause
             return Habitat.Rootable(cover);
         }
 
+        static uint RootOffset(int planet,int species,int i,int j,int site,int n,float spacing,
+            out uint state,out float u,out float v)
+        {
+            int col=site%n,row=site/n;
+            state=SiteSeed(planet,i*n+col,j*n+row)^unchecked(0xa341316cu*(uint)(species+1));
+            if(state==0) state=1;
+            uint lineage=state;
+            u=spacing*(col+.1f+.8f*Draw(ref state));
+            v=spacing*(row+.1f+.8f*Draw(ref state));
+            return lineage;
+        }
+
         void Grow(Patch patch,int i,int j,int species,Layer layer)
         {
             int n=layer.rows;
@@ -495,10 +548,7 @@ namespace Heliopause
             for(int a=0;a<n*n;a++)
             {
                 int row=a/n,col=a%n;
-                uint state=SiteSeed(world,i*n+col,j*n+row)^unchecked(0xa341316cu*(uint)(species+1));
-                if(state==0) state=1;
-                float u=spacing*(col+.1f+.8f*Draw(ref state));
-                float v=spacing*(row+.1f+.8f*Draw(ref state));
+                uint lineageSite=RootOffset(world,species,i,j,a,n,spacing,out uint state,out float u,out float v);
                 double e=x+u,b=z+v;
                 float growth=Habitat.Regrowth(e,b,species);
                 if(growth<=.09f || Scoured(e,b) || !Ground(e,b,species,out var y,out var normal)) continue;
@@ -525,11 +575,15 @@ namespace Heliopause
                 approaching[line]=true;
                 patch.plants??=new Specimen[n*n];
                 patch.plants[patch.count++]=new Specimen {
-                    site=a, line=line, scale=scale,
-                    root=new Vector3(u,y-Burial(species)*scale,v),
+                    site=a, line=line, lineageSite=lineageSite, adultScale=scale, remaining=1,
+                    water=habitat.Moisture,humus=.48f*habitat.Soil+.18f*habitat.Grass+.11f*habitat.Cracks,
+                    ground=y, root=new Vector3(u,y,v),
                     rotation=tilt*Quaternion.AngleAxis(yaw,Vector3.up)
                 };
             }
+            if(patch.count==0) return;
+            if(species is 2 or 3) RestoreBrowse(patch,species);
+            Nourish(patch,species);
         }
 
         Mesh Build(int line,int lod) => line<LineCount
@@ -645,7 +699,10 @@ namespace Heliopause
             var root=original+direction*run;
             float angle=RestAngle(direction,axis,initial,scale,length,ref root);
             float duration=Mathf.Max(.22f,2*run/Mathf.Max(.01f,slide));
-            fallen.Add(key,new TreeFall(axis,initial,angle,root-original,duration,spin,1.5f*g/length));
+            var fall=new TreeFall(axis,initial,angle,root-original,duration,spin,1.5f*g/length){Scale=scale};
+            fall.Start();
+            fallen.Add(key,fall);
+            game.Crew?.Get<CrewPlants>()?.Fell(world,seed,tree.x,tree.z,fall);
             tree.shape.enabled=false;
             crowns[Slot(tree.z)*span+Slot(tree.x)]=1;
             changed=true;
@@ -710,7 +767,7 @@ namespace Heliopause
         // Use the same locked feet, terrain offsets and swing as the rig.
         internal static void GrazerPose(Vector4[] grazers,int j,in FaunaContact p)
         {
-            int shape=Biome(p.Species);
+            int shape=p.BodyPlan;
             grazers[j]=new Vector4(p.Position.x,p.Position.y,p.Position.z,p.Scale);
             float rest=Blend(.067f,1,p.Rest);
             float feeding=p.Graze*(1-Mathf.Max(p.Vigilance,p.Alarm))*(1-rest);
@@ -826,12 +883,31 @@ namespace Heliopause
             return peak;
         }
 
-        void Submit(int line,int lod,Matrix4x4 pose,float weight,int contact,Vector2 brush)
+        void Submit(int line,int lod,Matrix4x4 pose,float weight,int contact,Vector2 brush,Vector4 life)
         {
             if(weight==0) return;
             var batch=batches[line*3+lod];
-            if(!batch.mesh) batch.mesh=Build(line,lod);
-            batch.Add(pose,lod==1?-weight:weight,contact,brush,lod==2?farParams:nearParams);
+            if(!batch.mesh)
+            {
+                if(previewMeshes==0)
+                {
+                    // A new camera angle can expose dozens of populations.
+                    // Keep the same lineage on screen as its finer mesh cooks.
+                    PreviewPending=true;
+                    for(lod=2;lod>=0;lod--)
+                    {
+                        batch=batches[line*3+lod];
+                        if(batch.mesh) break;
+                    }
+                    if(lod<0) return;
+                }
+                else
+                {
+                    batch.mesh=Build(line,lod);
+                    if(previewMeshes>0) previewMeshes--;
+                }
+            }
+            batch.Add(pose,lod==1?-weight:weight,contact,brush,life,lod==2?farParams:nearParams);
         }
 
         // The two meshes draw complementary pixels. Keep the overlap narrow
@@ -844,8 +920,14 @@ namespace Heliopause
 
         // The caller clips this ray to the first opaque surface. Query the
         // dominant submitted LOD only, without a collider on each blade.
-        internal bool Identify(Ray ray,float distance,out string name,out string variety,out float range)
+        internal bool Identify(Ray ray,float distance,out string name,out string variety,out float range) =>
+            Identify(ray,distance,out name,out variety,out range,out _,out _);
+
+        internal bool Identify(Ray ray,float distance,out string name,out string variety,out float range,
+            out FloraEcology ecology,out float remaining)
         {
+            ecology=default;
+            remaining=0;
             name=variety=null;
             range=0;
             if(!Foraging || !forest || !forest.gameObject.activeSelf || game.InOrbit ||
@@ -864,7 +946,7 @@ namespace Heliopause
                 float pad=species switch {0=>10,1=>4,2=>2,3=>1.4f,_=>.45f};
                 foreach(var patch in layer.patches)
                 {
-                    if(patch.count==0) continue;
+                    if(patch.count==0 || !patch.submitted) continue;
                     var offset=new Vector3((float)(patch.x*(double)layer.side-x),-game.Local.Position.y,
                         (float)(patch.z*(double)layer.side-z));
                     if(offset.x>max.x+pad || offset.z>max.z+pad ||
@@ -882,7 +964,11 @@ namespace Heliopause
                         var turn=Quaternion.Inverse(plant.solid?plant.solid.transform.localRotation:plant.rotation);
                         var local=new Ray(turn*(-relative/plant.scale),turn*direction);
                         if(batches[3*plant.line+plant.drawn-1].Hit(local,plant.scale,ref nearest))
+                        {
                             selected=plant.line;
+                            ecology=plant.ecology;
+                            remaining=plant.remaining;
+                        }
                     }
                 }
             }
@@ -906,7 +992,22 @@ namespace Heliopause
             var offset=new Vector3((float)(patch.x*(double)layer.side-east),-height,
                 (float)(patch.z*(double)layer.side-north));
             var inverse=forest.rotation;
-            bool survey=cone==Vector3.zero;
+            // The sliding cache includes a prefetch ring. Skip its whole
+            // ground-cover patches without disturbing ecology or tree contacts.
+            if(species!=0)
+            {
+                var eye=camera-offset;
+                float x=eye.x-Mathf.Clamp(eye.x,0,layer.side);
+                float z=eye.z-Mathf.Clamp(eye.z,0,layer.side);
+                if(x*x+z*z>=layer.far*layer.far)
+                {
+                    patch.submitted=false;
+                    return;
+                }
+            }
+            patch.submitted=true;
+            bool survey=view.cone==Vector3.zero;
+            float shadows=layer.mid*1.1f;
             float margin=species==0?35:species==1?5:species==2?2.4f:1.6f;
             float age=Time.unscaledTime-patch.born;
             int local=species==0 || species==4?0:Neighbours(offset,layer.side);
@@ -923,8 +1024,7 @@ namespace Heliopause
                 // from above retain their silhouette well beyond ground range.
                 float range=species==0 ? distance-(1-VerticalTreeScale*VerticalTreeScale)*delta.y*delta.y : distance;
                 if(range>=layer.far*layer.far) continue;
-                float projection=Vector3.Dot(delta,cone)+margin;
-                if(!survey && (projection<0 || projection*projection<distance)) continue;
+                if(!survey && !view.Visible(delta,distance,margin,shadows*shadows)) continue;
                 float reach=Mathf.Sqrt(range)/layer.far;
                 float coverage=1-Blend(.75f,1,reach);
                 // Stagger late arrivals per plant, not per square. The opening
@@ -952,8 +1052,9 @@ namespace Heliopause
                     contact=id+1;
                 }
                 plant.drawn=(byte)(1+lod+(mix>=.5f?1:0));
-                Submit(plant.line,lod,pose,coverage*(1-mix),contact,plant.brush);
-                Submit(plant.line,lod+1,pose,coverage*mix,contact,plant.brush);
+                var life=new Vector4(plant.ecology.Age,(int)plant.ecology.Mutation,plant.remaining,plant.ecology.Growth);
+                Submit(plant.line,lod,pose,coverage*(1-mix),contact,plant.brush,life);
+                Submit(plant.line,lod+1,pose,coverage*mix,contact,plant.brush,life);
                 layer.visible++;
             }
         }
@@ -971,9 +1072,11 @@ namespace Heliopause
             // Prioritise visible ground and the next stride, keeping the ship's
             // immediate collision neighbourhood ahead of all visual requests.
             var eye=draw?new Vector2((float)(east-targetX)+camera.x,(float)(north-targetZ)+camera.z):Vector2.zero;
-            var ahead=Vector2.ClampMagnitude(new Vector2(cone.x,cone.z),1)*Mathf.Min(12,side);
+            var ahead=Vector2.ClampMagnitude(new Vector2(view.cone.x,view.cone.z),1)*Mathf.Min(12,side);
             float cap=layer.far+side*.8f, prefetch=layer.far+side*1.65f;
-            int queued=0;
+            // Limit catch-up after a large clock jump, independently of
+            // the terrain-streaming budget and camera visibility.
+            int queued=0,refreshes=4;
             for(int dz=-radius;dz<=radius;dz++)
             for(int dx=-radius;dx<=radius;dx++)
             {
@@ -982,6 +1085,12 @@ namespace Heliopause
                 if(patch.x==i && patch.z==j)
                 {
                     if(patch.disturbed) Reground(patch,layer,species);
+                    if(refreshes>0 && patch.count>0 &&
+                        (game.EcologyTime>=patch.nextGrowth || game.EcologyTime+4<patch.nextGrowth))
+                    {
+                        Nourish(patch,species);
+                        refreshes--;
+                    }
                     continue;
                 }
                 if(patch.x!=int.MinValue)
@@ -1062,6 +1171,9 @@ namespace Heliopause
         void Refresh(bool draw,Camera viewer)
         {
             if(!forest) Initialise();
+            // Flight, survey captures and physical contacts remain immediate.
+            previewMeshes=game.AtTitle && viewer ? 3 : -1;
+            PreviewPending=false;
             GrownPatches=0;
             foreach(var layer in layers) layer.visible=layer.crossing=0;
             height=game.InOrbit?game.Altitude:game.Local.Position.y;
@@ -1089,12 +1201,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_FloraNorth",Axis(inv*Vector3.forward,north));
             Shader.SetGlobalVector("_FloraUp",new Vector4((inv*Vector3.up).x,(inv*Vector3.up).y,(inv*Vector3.up).z,height));
             var camera=game.Rotation*game.eyes.transform.position;
-            cone=Vector3.zero;
-            if(viewer)
-            {
-                float tangent=Mathf.Tan(viewer.fieldOfView*.5f*Mathf.Deg2Rad);
-                cone=game.Rotation*viewer.transform.forward*Mathf.Sqrt(1+tangent*tangent*(1+viewer.aspect*viewer.aspect));
-            }
+            view=viewer?new PlantView(game.Rotation*viewer.transform.rotation,viewer.fieldOfView,viewer.aspect):default;
             var target=Approach(east,north,height,velocity);
             var observer=game.weather.GroundObserver;
             target.east+=observer.x;

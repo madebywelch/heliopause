@@ -86,10 +86,11 @@ Shader "Heliopause/Wet Basalt"
                     float3 delta = TransformWorldToObjectDir(world,false)-_GroundObserver.xyz;
                     float range = ContactRange(delta.xz,position.y);
                     float edge = min(_GroundCoverage,363);
-                    if (range>edge-146 && range<edge && edge>54)
+                    float start = max(ContactCore(edge),edge-146);
+                    if (range>start && range<edge && edge>54)
                     {
                         float2 xz = delta.xz+_GroundObserver.xz;
-                        float morph = smoothstep(edge-146,edge-39,range);
+                        float morph = smoothstep(start,max(start+8,edge-39),range);
                         float parent = ParentBed(xz,8);
                         float extent = max(abs(delta.x),abs(delta.z));
                         if (extent>180) parent = lerp(parent,ParentBed(xz,16),smoothstep(180,254,extent));

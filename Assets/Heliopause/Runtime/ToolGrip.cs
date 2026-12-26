@@ -76,14 +76,22 @@ namespace Heliopause
                 // arm's reach sphere. Preserve the instrument's projected size.
                 float b = Vector3.Dot(ray,origin);
                 float c = origin.sqrMagnitude - reach*reach;
-                float k = Clamp01((Sqrt(Max(0,b*b-c*ray.sqrMagnitude))-b)/Max(.00001f,ray.sqrMagnitude));
-                mount.position = Vector3.Lerp(eye.position,mount.position,k);
+                // A downhill boot can lower the shoulders 24 cm while the
+                // camera stays level. A missed reach sphere must never pull
+                // the grip into the eye. Keep at least 40% of its normal
+                // depth unless the wall clearance test already pulled it in.
+                float nearest = Min(1,.40f/Max(.01f,clearance));
+                float k = Clamp((Sqrt(Max(0,b*b-c*ray.sqrMagnitude))-b)/Max(.00001f,ray.sqrMagnitude),nearest,1);
+                mount.localPosition *= k;
                 mount.localScale *= k;
                 ray *= k;
             }
 
             var target = origin + ray;
             float distance = Max(.001f,target.magnitude);
+            // Let the first-person sleeve take up the residual reach. Keep
+            // the wrist sealed to the glove even at the limit of extension.
+            sleeve = Max(sleeve,(distance + .004f - upper.magnitude)/lower.magnitude);
             var axis = target / distance;
             // Looking at the boots folds the wrist almost against the shoulder.
             // Flare the elbow out and back instead of rolling the cuff over it.

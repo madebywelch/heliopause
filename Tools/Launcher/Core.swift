@@ -74,10 +74,41 @@ struct SignedBuild: Codable, Sendable {
 }
 
 enum PlayerBundle {
+    #if LAUNCHER_TESTS
+    static let identifier = "com.madebywelch.heliopause.fixture"
+    #else
     static let identifier = "com.madebywelch.heliopause"
+    #endif
     static let filename = "Heliopause.app"
     static let feed = "manifest.json"
     static let manifestLimit = 16 * 1024
+
+    // Match Tools/Tests/verify.py. Hold the lock until Launch Services has
+    // registered the player, when subsequent checks can see the running app.
+    static func reserveLaunch(cache: URL = URL.cachesDirectory) throws -> Int32 {
+        let folder = cache.appendingPathComponent(identifier)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let fd = open(folder.appendingPathComponent("verification.lock").path,
+                      O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw UpdateFailure("Cannot check for background builds.") }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            close(fd)
+            throw UpdateFailure("A Heliopause build or check is running. Try Play again once it finishes.")
+        }
+        return fd
+    }
+
+    static func launchConfiguration(isRunning: Bool) throws -> NSWorkspace.OpenConfiguration {
+        guard !isRunning else {
+            throw UpdateFailure("Heliopause is already open. Quit it before starting another session.")
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        configuration.createsNewApplicationInstance = false
+        // Older builds can restore native fullscreen from Unity's saved display preferences.
+        configuration.arguments = ["-screen-fullscreen", "0", "-screen-width", "1280", "-screen-height", "800"]
+        return configuration
+    }
 
     static func run(_ command: String, _ arguments: [String]) throws {
         let task = Process()

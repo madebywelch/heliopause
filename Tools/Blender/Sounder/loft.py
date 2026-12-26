@@ -10,6 +10,7 @@ from mathutils import Vector as V
 X, Y, Z = V((1,0,0)), V((0,1,0)), V((0,0,1))
 copper = 'K / deep ocean enamel'
 graphite = 'K / ablation shield'
+ceramic = 'K / ceramic hatches'
 rim = 'K / burnished petrol'
 enamel = 'K / opaline titanium'
 nickel = 'K / bright reveal'
@@ -24,10 +25,10 @@ def palette():
     # Keep the skin IDs so curvature, thermal scarring and dents act on the
     # same laminate as the existing pressure vessel.
     for name, low, high, metal, rough, scale in (
-        (graphite, '383D45','40454C', .45,.38, 131),
-        (copper, '9F6347','AF7353', .55,.338, 148),
-        (rim, 'B87B53','C88C61', .78,.26, 174),
-        (enamel, 'DAD2C2','E3DCCD', .26,.30, 183)
+        (graphite, '1D2937','253443', .48,.38, 131),
+        (copper, 'D38319','E19828', .36,.332, 148),
+        (rim, 'A45316','B9611C', .66,.29, 174),
+        (enamel, '35465B','405168', .41,.34, 183)
     ):
         tree = bpy.data.materials[name].node_tree
         bs = tree.nodes.get('Principled BSDF')

@@ -98,7 +98,7 @@ namespace Heliopause
             return new FloraLineage(world,worldSeed,species,variant,population);
         }
 
-        static uint Branch(uint parent,int child)
+        internal static uint Branch(uint parent,int child)
         {
             unchecked
             {

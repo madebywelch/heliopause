@@ -16,6 +16,7 @@ namespace Heliopause
 
         // Ship coordinates, also used by the flight sweep and damage system.
         public static Vector3[] Feet => Kestrel.Active ? KestrelGear.Feet : legacyFeet;
+        internal Vector3 Socket(int i) => kestrel!=null ? KestrelGear.Socket(i) : transform.TransformPoint(legs[i].mount);
         static readonly Vector3[] legacyFeet = {
             new(-1.28f,-1.096f,1.58f), new(1.28f,-1.096f,1.58f),
             new(-1.28f,-1.096f,-4.5f), new(1.28f,-1.096f,-4.5f)

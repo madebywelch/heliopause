@@ -1,0 +1,5 @@
+M opens the map. Double-click a planet. Right-click to add or remove pins. Click a flag to track it.
+F mounts or dismounts. I starts the trike. Hold Option to click the display. Tab switches NAV and LIFE.
+Try the smoother ramp and motor braking. Park by the port reel. R connects fuel and air. Seal up for oxygen.
+Check payload in freight and mass on Flight. Dive nose-first with the engines off and watch the bow in waves.
+Try standing in a gale. Hold O to locate failed structure or leaks. F at the hatch repairs them. Use 0021.

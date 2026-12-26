@@ -19,8 +19,13 @@ namespace Heliopause
     public sealed class FreightRoute : IDisposable
     {
         public const int Apron = 24;
+        internal const double ApproachLead = 175000;
         const double Radius = OceanWorld.Radius;
         const double Circumference = 2 * Math.PI * Radius;
+        internal const int MaxSites = 3 * CrewCoordinates.Capacity;
+        // The active captain's orders come first. Other vessels contribute
+        // physical stations, never routes, wallet entries or handling rights.
+        internal readonly List<(double x,double z,int bay,Shipment job,string reservedFor)> Terminals = new(MaxSites);
         readonly List<(double x, double z, bool landing)> clearings = new(6);
         int world = -1;
 
@@ -46,7 +51,7 @@ namespace Heliopause
             bool Deliver(Shipment s) => s is { Stage: FreightStage.Secured } && s.Destination == world;
             bool Collect(Shipment s) => s is { Stage: FreightStage.Pickup } && s.Origin == world;
             var selected = manifest.Focus;
-            if (Deliver(selected) || Collect(selected)) return selected;
+            if (selected?.NextWorld == world) return selected;
             Shipment pickup = null;
             for (int i = 0; i < manifest.Capacity; i++)
             {
@@ -63,25 +68,32 @@ namespace Heliopause
             if (job != null) manifest.Select(job.Slot);
         }
 
+        // The windshield marker and the NAV computer share the same pin.
+        // Walk to the counter once parked. Until then aim for its clear apron.
+        public static bool Site(Expedition game, out double east, out double north, out string label)
+        {
+            east = north = 0;
+            label = null;
+            var job = game.Freight?.Focus;
+            if (job == null || game.Route.Active || game.Route.Assisting) return false;
+            // A case in hand on its first leg belongs at the ship's clamps.
+            if (job.NextWorld != OceanWorld.World || job.PickupLeg && job.Stage == FreightStage.Carried) return false;
+            bool pickup = job.PickupLeg;
+            east = pickup ? job.PickupEast : job.DropEast;
+            north = pickup ? job.PickupNorth : job.DropNorth;
+            bool parked = game.FreightLanded && Offset(game, east, north).magnitude <= CourierManifest.Reach;
+            if (!parked) east = pickup ? job.PickupLZEast : job.DropEast - Apron;
+            label = pickup ? parked || !job.PickupApron ? "PICKUP" : "PICKUP LZ" : parked ? "DELIVERY" : "CARGO LZ";
+            return true;
+        }
+
         public static bool Approach(Expedition game, out Vector2 offset, out float pitch, out string label)
         {
             offset = Vector2.zero;
             pitch = 0;
-            label = null;
-            var job = game.Freight?.Focus;
-            if (job == null || game.Route.Active || game.Route.Assisting) return false;
-            bool pickup = job.Stage == FreightStage.Pickup;
-            if ((pickup ? job.Origin : job.Destination) != OceanWorld.World) return false;
-            double x = pickup ? job.PickupEast : job.DropEast, z = pickup ? job.PickupNorth : job.DropNorth;
+            if (!Site(game, out double x, out double z, out label)) return false;
             offset = Offset(game, x, z);
-            bool parked = game.FreightLanded && offset.magnitude <= CourierManifest.Reach;
-            if (!pickup && !parked)
-            {
-                x -= Apron;
-                offset = Offset(game, x, z);
-            }
-            label = pickup ? "PICKUP" : parked ? "DEPOT" : "CARGO LZ";
-            if (!parked && OceanWorld.TryLand(x, z, out float deck, out _))
+            if (!game.FreightLanded && OceanWorld.TryLand(x, z, out float deck, out _))
                 pitch = Mathf.Atan2(Mathf.Max(0, game.Altitude - deck), offset.magnitude) * Mathf.Rad2Deg;
             return true;
         }
@@ -89,10 +101,10 @@ namespace Heliopause
         public bool Prepare(Expedition game, Shipment job)
         {
             if (job == null || job.Origin != OceanWorld.World || (uint)job.Destination >= OceanWorld.WorldCount ||
-                job.Origin == job.Destination || !game.FreightLanded) return false;
+                job.Origin == job.Destination || CourierManifest.Booking(game) != null) return false;
             var manifest = game.Freight;
             if (manifest == null) return false;
-            bool shared = false;
+            bool shared = false, airborne = !game.FreightLanded;
             Shipment drop = null;
             for (int slot = 0; slot < manifest.Capacity; slot++)
             {
@@ -102,12 +114,23 @@ namespace Heliopause
                 bool origin = other.Origin == job.Origin;
                 if (shared || !origin && other.Destination != job.Origin) continue;
                 double x = origin ? other.PickupEast : other.DropEast, z = origin ? other.PickupNorth : other.DropNorth;
-                if (Offset(game, x, z).magnitude > 50) continue;
+                bool apron = !origin || other.PickupApron;
+                if (airborne ? !apron : Offset(game, x, z).magnitude > 50) continue;
                 job.PickupEast = x;
                 job.PickupNorth = z;
+                job.PickupApron = apron;
                 shared = true;
             }
-            if (!shared && !Dispatch(game, job)) return false;
+            if (!shared)
+            {
+                job.PickupApron = airborne;
+                if (airborne)
+                {
+                    if (!LocalPickup(game, job) &&
+                        !Survey(job.Origin, game.weather.Airflow, out job.PickupEast, out job.PickupNorth)) return false;
+                }
+                else if (!Dispatch(game, job)) return false;
+            }
             if (drop != null)
             {
                 job.DropEast = drop.DropEast;
@@ -123,10 +146,12 @@ namespace Heliopause
             var yaw = Quaternion.Euler(0, game.Attitude.x, 0);
             // Prefer a short walk from the foot of the ramp. On a shoreline
             // search the rest of the bank before declining a collection.
+            bool stern = game.CargoRamp!=null;
             for (int i = 0; i < 64; i++)
             {
-                var point = i < 8 ? new Vector3(10.2f + i / 4 * 4, 0, -4.1f + i % 4 * 4) :
-                    Quaternion.Euler(0, i * 137.5f, 0) * Vector3.forward * (18 + .42f * (i - 8));
+                var point = i < 8 ? stern ? new Vector3(5.4f + i / 4 * 4, 0, -24.6f - i % 4 * 2) :
+                    new Vector3(10.2f + i / 4 * 4, 0, -4.1f + i % 4 * 4) :
+                    Quaternion.Euler(0, i * 137.5f, 0) * Vector3.forward * ((stern?28:18) + .42f * (i - 8));
                 point = yaw * point;
                 double east = x + point.x, north = Math.IEEERemainder(z + point.z, Circumference);
                 if (Math.Abs(east) >= Radius * Math.PI * .5 || !Footing(job.Origin, east, north)) continue;
@@ -153,8 +178,52 @@ namespace Heliopause
             return true;
         }
 
-        // Pick a natural clearing on the day side. Check the actual four shoe
-        // contacts, bridge to the ramp and terminal foundation independently.
+        // Lead the descent along the current track. A low hover should find a
+        // nearby clearing, not a terminal on the opposite side of the world.
+        static bool LocalPickup(Expedition game, Shipment job)
+        {
+            var v = game.InOrbit ? game.Path.LocalVelocity : game.Local.Velocity;
+            var track = new Vector2(v.x, v.z);
+            float lead = Mathf.Min((float)ApproachLead, Mathf.Min(1.2f * game.Altitude, track.magnitude * 110));
+            var ahead = track.normalized * lead;
+            double east = game.Latitude * Radius + ahead.x;
+            double north = game.SurfaceAngle * Radius + ahead.y / Math.Max(.1, Math.Cos(game.Latitude));
+            const int step = OceanWorld.Spacing;
+            for (int i = 0; i < 1536; i++)
+            {
+                // A golden-angle spiral grows from tens of metres to 60 km.
+                double range = 48 + i * (1 + .025 * i);
+                double angle = i * 2.39996323;
+                int x = (int)Math.Round((east + Math.Cos(angle) * range) / step) * step;
+                double z0 = Math.IEEERemainder(north + Math.Sin(angle) * range, Circumference);
+                int z = (int)Math.Round(z0 / step) * step;
+                if (!ApronFits(job.Origin, x, z)) continue;
+                job.PickupEast = x + Apron;
+                job.PickupNorth = z;
+                return true;
+            }
+            return false;
+        }
+
+        // Check the actual shoe contacts, ramp and terminal independently.
+        static bool ApronFits(int world, int x, int z)
+        {
+            const int step = OceanWorld.Spacing;
+            if (Math.Abs(x) > Radius * Math.PI * .5 - 256) return false;
+            if (LandingSite.NearEdge(x) || LandingSite.NearEdge(z) || Math.Abs(z) > Circumference * .5 - 256) return false;
+            float h = OceanWorld.IntactHeight(world, x, z, 0);
+            if (h < 3 || !LandingSite.Survey(world, x, z, h, out _, out _)) return false;
+            if (ImpactField.Intersects(world, x - 20, z - 20, x + Apron + 4, z + 20)) return false;
+            if (!Footing(world, x + Apron, z)) return false;
+            for (int e = step; e <= Apron; e += step)
+            for (int n = -step; n <= step; n += step)
+            {
+                float y = OceanWorld.IntactHeight(world, x + e, z + n, 0);
+                if (y < 2 || Math.Abs(y - h) > .9f) return false;
+            }
+            return true;
+        }
+
         internal static bool Survey(int world, Squall air, out double east, out double north)
         {
             east = north = 0;
@@ -173,19 +242,7 @@ namespace Heliopause
                 int x = (cx / step + ((int)(seed & 65535) - 32768) * (wide ? 5 : 1)) * step;
                 int z = (cz / step + ((int)(seed >> 16) - 32768) * (wide ? 11 : 1)) * step;
                 z = (int)(Math.IEEERemainder(z, Circumference) / step) * step;
-                if (LandingSite.NearEdge(x) || LandingSite.NearEdge(z) || Math.Abs(z) > Circumference * .5 - 256) continue;
-                float h = OceanWorld.IntactHeight(world, x, z, 0);
-                if (h < 3 || !LandingSite.Survey(world, x, z, h, out _, out _)) continue;
-                if (ImpactField.Intersects(world, x - 20, z - 20, x + Apron + 4, z + 20)) continue;
-                if (!Footing(world, x + Apron, z)) continue;
-                bool accessible = true;
-                for (int e = step; e <= Apron; e += step)
-                for (int n = -step; n <= step; n += step)
-                {
-                    float y = OceanWorld.IntactHeight(world, x + e, z + n, 0);
-                    if (y < 2 || Math.Abs(y - h) > .9f) accessible = false;
-                }
-                if (!accessible) continue;
+                if (!ApronFits(world, x, z)) continue;
                 var light = SolarSystem.Surface(world, x / Radius, z / Radius, 0, epoch + 300);
                 if (light.Direction.y < .25f || light.Visibility < .99f ||
                     !DayArrival(world, x, z, epoch + 120) || !DayArrival(world, x, z, epoch + 300)) continue;
@@ -227,7 +284,7 @@ namespace Heliopause
             radial = default;
             if (job == null) return false;
             if (job.Stage == FreightStage.Pickup && job.Origin == world)
-                return Capture(job.PickupEast, job.PickupNorth, out radial);
+                return Capture(job.PickupLZEast, job.PickupNorth, out radial);
             return job.Stage == FreightStage.Secured && job.Destination == world &&
                 Capture(job.DropEast - Apron, job.DropNorth, out radial);
         }
@@ -238,7 +295,7 @@ namespace Heliopause
         {
             radial = default;
             if (!double.IsFinite(east) || !double.IsFinite(north)) return false;
-            const double arc = 175000 / Radius;
+            const double arc = ApproachLead / Radius;
             double latitude = east / Radius, angle = north / Radius;
             double x = Math.Sin(latitude) / Math.Cos(arc);
             // A polar pickup can lie beyond the maximum latitude reached
@@ -261,25 +318,61 @@ namespace Heliopause
         {
             var manifest = game.Freight;
             game.Route.Freight = manifest;
-            if (manifest == null) return;
-            bool changed = false;
+            Terminals.Clear();
             if (world != OceanWorld.World)
             {
                 world = OceanWorld.World;
                 clearings.Clear();
             }
+            bool changed = Include(manifest, null);
+            var crew = game.Crew;
+            if (crew?.Active == true)
+            {
+                foreach (var pilot in crew.Pilots)
+                {
+                    if (pilot.Peer == crew.Me.Aboard) continue;
+                    // A passenger's own ship remains parked. The host has no
+                    // mirror for itself, and a client may have a stale echo.
+                    var ledger = pilot.Peer == crew.LocalPeer ? game.Manifest : pilot.Mirror;
+                    changed |= Include(ledger, pilot.Name);
+                }
+                // Retain a completed apron while the cabinet is still under
+                // someone's boots. Discard distant, no longer advertised pins.
+                for (int i = clearings.Count - 1; i >= 0; i--)
+                {
+                    var (x, z, _) = clearings[i];
+                    if (Active(x,z) || game.Depot.HasSite(x,z)) continue;
+                    clearings.RemoveAt(i);
+                    changed = true;
+                }
+            }
+            if (changed) LandingSite.UpdateFreight(this);
+        }
+
+        bool Active(double x, double z)
+        {
+            foreach (var pin in Terminals)
+                if (pin.x == x && pin.z == z) return true;
+            return false;
+        }
+
+        bool Include(CourierManifest manifest, string reservedFor)
+        {
+            if (manifest == null) return false;
+            bool changed = false;
             for (int slot = 0; slot < manifest.Capacity; slot++)
             {
                 var job = manifest[slot];
                 if (job == null) continue;
                 bool drop = job.Destination == world;
                 if (!drop && job.Origin != world) continue;
-                var site = drop ? (job.DropEast, job.DropNorth, true) : (job.PickupEast, job.PickupNorth, false);
+                var site = drop ? (job.DropEast, job.DropNorth, true) : (job.PickupEast, job.PickupNorth, job.PickupApron);
+                Terminals.Add((site.Item1,site.Item2,manifest.Capacity==1?1:slot,job,reservedFor));
                 if (clearings.Contains(site)) continue;
                 clearings.Add(site);
                 changed = true;
             }
-            if (changed) LandingSite.UpdateFreight(this);
+            return changed;
         }
 
         // Keep completed sites clear until departure. Restoring trees and rock
@@ -290,14 +383,17 @@ namespace Heliopause
             foreach (var (x, z, landing) in clearings)
             {
                 double dx = east - x, dz = Math.Abs(north - z);
+                if (dz > Circumference * .5) dz = Math.Abs(Math.IEEERemainder(dz, Circumference));
                 if (Math.Abs(dx) <= 6 + radius && dz <= 6 + radius) return true;
-                if (landing && Math.Abs(dx + Apron) <= 19 + radius && dz <= 19 + radius) return true;
+                // Leave the rear ramp and its runout clear on any heading.
+                if (landing && (dx + Apron)*(dx + Apron) + dz*dz <= (27.5 + radius)*(27.5 + radius)) return true;
             }
             return false;
         }
 
         public void Dispose()
         {
+            Terminals.Clear();
             clearings.Clear();
             if (LandingSite.Freight == this) LandingSite.UpdateFreight(null);
         }

@@ -174,8 +174,12 @@ namespace Heliopause
 
         static int FootSlot(int x, int z) => (x & 1) + 2 * (z & 1);
 
-        static bool Underfoot(Vector2 delta) => delta.x <= ContactMargin && delta.y <= ContactMargin
-            && delta.x >= -Side - ContactMargin && delta.y >= -Side - ContactMargin;
+        // Publish the whole walk from the landing mark to the cabinet on
+        // arrival, even when that path crosses a tile edge. Two extra rows
+        // leave room for the transition into the regional grid.
+        const int WalkMargin = FreightRoute.Apron + 2 * Spacing;
+        static bool Underfoot(Vector2 delta) => delta.x <= WalkMargin && delta.y <= WalkMargin
+            && delta.x >= -Side - WalkMargin && delta.y >= -Side - WalkMargin;
 
         void RetainHull(double east, double north, int x, int z, bool walking)
         {

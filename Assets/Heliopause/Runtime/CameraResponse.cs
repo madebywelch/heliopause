@@ -19,6 +19,7 @@ namespace Heliopause
         ColorAdjustments grade;
         MotionBlur blur;
         Meter meter;
+        Submersion water;
         float baseline, target, maximumBlur, previousFov;
         Vector3 previousPosition;
         Quaternion previousRotation;
@@ -55,6 +56,10 @@ namespace Heliopause
         void OnDisable()
         {
             RenderPipelineManager.beginCameraRendering -= BeginCamera;
+            if(game && game.weather && game.weather.sea) game.weather.sea.RevealHull(false);
+            Shader.SetGlobalVector("_DiveOptics",Vector4.zero);
+            water?.Release();
+            water=null;
             if (grade) grade.postExposure.value = baseline;
             if (blur) blur.intensity.value = 0;
             tracking = false;
@@ -63,7 +68,21 @@ namespace Heliopause
 
         void BeginCamera(ScriptableRenderContext context, Camera camera)
         {
-            if (meter == null || pending || camera != game.eyes || game.Paused) return;
+            if(!game || camera!=game.eyes) return;
+            var sea=game.weather.sea;
+            bool ocean=sea && sea.isActiveAndEnabled && !game.InOrbit;
+            bool chase=ocean && game.Exterior && game.Local.Position.y<28;
+            if(sea) sea.RevealHull(chase);
+            Shader.SetGlobalVector("_DiveOptics",new Vector4(ocean?game.Local.WaterImpact:0,
+                chase?1:0,game.Exterior?1:0,0));
+            // The pressure cabin never receives the camera pass. Individual
+            // windows sample the water at their own curved glass surfaces.
+            if(chase && game.Local.Position.y+(game.Rotation*transform.position).y<9)
+            {
+                water??=new Submersion();
+                cameraData.scriptableRenderer.EnqueuePass(water);
+            }
+            if (meter == null || pending || game.Paused) return;
             double now = Time.realtimeSinceStartupAsDouble;
             if (now < nextSample) return;
             nextSample = now + 1.0 / 6;
@@ -121,6 +140,37 @@ namespace Heliopause
             MeteredLuminance = Mathf.Clamp(Mathf.Exp(sum/count),.004f,4);
             // Limit compensation so unlit corners and the night sky stay dark.
             target = baseline + Mathf.Clamp(.27f*Mathf.Log(.108f/MeteredLuminance,2),-.58f,.48f);
+        }
+
+        sealed class Submersion : ScriptableRenderPass
+        {
+            readonly Material material;
+
+            public Submersion()
+            {
+                renderPassEvent=RenderPassEvent.AfterRenderingTransparents;
+                ConfigureInput(ScriptableRenderPassInput.Depth);
+                material=CoreUtils.CreateEngineMaterial(Resources.Load<Shader>("Submersion"));
+            }
+
+            public void Release() => CoreUtils.Destroy(material);
+
+            public override void RecordRenderGraph(RenderGraph graph,ContextContainer frame)
+            {
+                var resources=frame.Get<UniversalResourceData>();
+                if(resources.isActiveTargetBackBuffer || !resources.cameraDepthTexture.IsValid()) return;
+                var source=resources.activeColorTexture;
+                var desc=graph.GetTextureDesc(source);
+                desc.name="Submerged observer";
+                desc.clearBuffer=false;
+                desc.msaaSamples=MSAASamples.None;
+                desc.bindTextureMS=false;
+                var target=graph.CreateTexture(desc);
+                var blit=new RenderGraphUtils.BlitMaterialParameters(source,target,material,0);
+                using(var builder=graph.AddBlitPass(blit,passName:desc.name,returnBuilder:true))
+                    builder.UseTexture(resources.cameraDepthTexture,AccessFlags.Read);
+                resources.cameraColor=target;
+            }
         }
 
         sealed class Meter : ScriptableRenderPass

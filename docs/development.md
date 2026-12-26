@@ -1,6 +1,6 @@
 # Development
 
-[Heliopause](../README.md) · [Simulation scope](#simulation-scope)
+[Heliopause](../README.md) · [Shipyard](shipyard.md) · [Simulation scope](#simulation-scope)
 
 Run commands from the repository root.
 
@@ -8,7 +8,9 @@ Run commands from the repository root.
 
 The title and game use the same landing site. Copy the unsigned number from the `Vesper landing seed` log entry into the `HELIOPAUSE_SITE_SEED` environment variable to replay a landing. Batch checks default to seed 1.
 
-Use Unity 6000.7.1f1 and open `Assets/Scenes/Heliopause.unity`. Kestrel loads at play time from its [packaged Blender export](../Tools/Blender/Kestrel/Game/README.md). [Sounder](../Tools/Blender/Sounder/README.md) adds its own Blender export over the shared cabin and pressure hull. Edit Mode retains the Surveyor scene and its system bindings. The shore is generated when the scene loads. Blender 5.3 is needed only for geometry changes. Generator usage is in `Tools/Blender`. **Heliopause > Rebuild landing scene** regenerates the scene and materials from source. Save any hand edits separately before rebuilding. **Heliopause > Validate vessel** runs the edit-mode checks on the landing scene.
+Use Unity 6000.7.1f1 and open `Assets/Scenes/Heliopause.unity`. Kestrel loads at play time from its [packaged Blender export](../Tools/Blender/Kestrel/Game/README.md). [Sounder](../Tools/Blender/Sounder/README.md) adds its own Blender export over the shared cabin and pressure hull. Edit Mode retains the Surveyor scene and its system bindings. The shore is generated when the scene loads. See the [ship production guide](shipyard.md) to compare both hulls in Unity or rebuild their geometry with Blender 5.3.1.
+
+**Heliopause > Rebuild landing scene** regenerates the scene and materials from source. Save any hand edits separately before rebuilding. **Heliopause > Validate vessel** runs the edit-mode checks on the landing scene.
 
 From the repository root with the editor running and the Unity CLI enabled, run
 
@@ -21,6 +23,8 @@ unity cmd build status
 
 Use [the two-player check](../Tools/Tests/Crew/README.md) to exercise the LAN flow on one Mac. Automated batch runs mute the final audio output without changing saved volume.
 
+Close the standalone game and viewer before running Unity checks on the same Mac. Batch mode can still use Metal and connect to WindowServer. For checks during play, use a separate machine.
+
 Run `Tools/Tests/flight-tests.sh` for both airframes in clean temporary copies. Set `HELIOPAUSE_SHIP=Kestrel` for the new airframe checks alone or `HELIOPAUSE_SHIP=Surveyor` for the original flight and world regression suite. The older editor capture scripts use Surveyor unless you explicitly select Kestrel. The checks cover hatch rain, ramp operation, crouching, the berth, drive isolation, audio cues, FPS, storm hold, high-speed traversal and transfers between worlds. Wildlife checks cover live plant contact, lookout rotation, alarm propagation, detours and the LIFE display. The tests also check terrain under the player and parked hull, gear overload, sunlight, vegetation and cloud exposure, and compare rock and water impacts. Set `UNITY_EDITOR` to the Unity executable for a custom install. The runner leaves the log on failure. It does not enter play mode in the open project.
 
 The Kestrel replay checks the 3.5-second ignition interlock, idle and partial reactor loads, thermal cutoff, smoke and the vent sound near the console. Surveyor compares a 2,000 m/s engine-off coast with gravitational propagation, restarts at 30% throttle and commands reverse at 30, 60 and 144 Hz. It also checks the shutdown cue and the cabin mix.
@@ -30,30 +34,33 @@ The Kestrel replay checks the 3.5-second ignition interlock, idle and partial re
 Run these from the repository root on macOS. Each runner uses a private Unity project with muted output.
 
 ```sh
+python3 -B Tools/Tests/Title/run.py
 bash Tools/Tests/Freight/freight-tests.sh
+HELIOPAUSE_FREIGHT_TEST=ramp bash Tools/Tests/Freight/freight-tests.sh
 HELIOPAUSE_FREIGHT_TEST=racks bash Tools/Tests/Freight/freight-tests.sh
-HELIOPAUSE_FREIGHT_TEST=customs bash Tools/Tests/Freight/freight-tests.sh
 python3 -B Tools/Tests/Journey/run.py
 ```
 
-The delivery replay uses real input at the map, terminal, rack, hatch and helm. It skips the long climb and most of the descent. Separate trajectory checks integrate the approach to 420 m on all four worlds. The delivery replay descends the final seven meters, unloads the case and checks the balance. The runner prints the location of its screenshots and logs.
+The title check measures each preview switch through the next repaint and verifies that the site, weather and scene survive the switch. Set `HELIOPAUSE_HEADLESS=1` for any freight run to skip graphics, audio output and screenshots. The delivery replay uses real input at the map, terminal, rack, hatch and helm. It walks through Sounder's engineering passage and tests the stern ramp from both sides. The flight captures include the stowed side fairing, the full hull and the damage view after takeoff. It skips the long climb and most of the descent. Separate trajectory checks integrate the approach to 420 m on all four worlds. The delivery replay descends the final seven meters, unloads the case and checks the balance. The runner prints the location of its screenshots and logs.
 
 The solo game writes `Journey.sav` and a backup under Unity's persistent data folder. Set `HELIOPAUSE_SAVE_ROOT` to an absolute scratch directory for an isolated campaign. Batch mode skips saving without that override. The save stores the last dry landing, the current ledger and ship state, and up to 64 significant impacts. It does not serialize an entire world. The LAN wallet is separate.
 
 ### Continuous verification on macOS
 
-Keep playing in the main editor. Run these commands from a terminal with Python 3.9+.
+Stop Play Mode first. Run these commands from a terminal with Python 3.9+.
 
 ```sh
 python3 Tools/Tests/verify.py all --watch
 python3 Tools/Tests/verify.py status
 ```
 
-Use a second terminal for status. Stop watching with Ctrl+C. The first command runs once, then watches saved assets, packages, project settings and the test harness. Each project takes only the latest stable snapshot when free. A source change during a passing run marks it superseded. Changes in memory are invisible until saved. Importing a runtime edit into your own open Unity project can still reload scripts there. For uninterrupted play during development, use a standalone build or keep candidate edits in a separate checkout until you switch versions.
+Use a second terminal for status. Stop watching with Ctrl+C. The first command runs once, then watches saved assets, packages, project settings and the test harness. It runs the suites in sequence, stopping a pass at the first failure, blocked launch or superseded result. After a blocked run, make a new edit or restart the command to retry.
 
-For one pass, omit `--watch`. Select `quick` for the edit-mode vessel, world and trajectory checks. Use `kestrel` or `surveyor` for one flight. Each project runs at most one batch editor with four job workers. The copies have separate product names, silent audio, a fixed batch landing and reusable Library directories. A cold first run imports assets. Subsequent runs synchronize changed inputs. The original editor is never a verification target.
+The launcher and the repository's batch runners coordinate through a per-user lock across checkouts. Python runners use `verify.unity()` or `verify.unity_slot()`. Shell runners use `Tools/Tests/guarded_unity.py`. Raw editor commands, manual app launches and older checkouts can bypass the lock.
 
-Run `python3 Tools/Tests/verify.py player` when you want a playable macOS build. This on-demand project keeps the original audio and product settings. It verifies the signature and prints a new app path under `Build/Playtests`. You can continue playing a previous build. Each build consumes disk space until you remove it. The player input ID includes its builder script in place of the test harness. The player timeout defaults to 1,200 seconds.
+For one pass, omit `--watch`. Select `quick` for the edit-mode vessel, world and trajectory checks. Use `kestrel` or `surveyor` for one flight. The `quick`, `kestrel` and `player` commands disable graphics and audio devices in the batch editor. The full Surveyor replay needs graphics and a muted audio mixer to check lighting and sound. The copies have separate product names, a fixed batch landing and reusable Library directories. A cold first run imports assets. Subsequent runs synchronize changed inputs. The original editor is never a verification target.
+
+Run `python3 Tools/Tests/verify.py player` when you want a playable macOS build. This on-demand project keeps the original audio and product settings. It verifies the signature and prints a new app path under `Build/Playtests`. Each build consumes disk space until you remove it. The player input ID includes its builder script in place of the test harness. The player timeout defaults to 1,200 seconds.
 
 The ignored `Build/FlightChecks` directory holds the cached projects, latest JSON results, input digests and up to 12 recent Unity logs per project. Require a zero exit, positive checks and the completion marker. Inspect the first failing log entry before retrying. An unlocked Unity lock file left by a compilation failure is safe to reuse. An active editor lock blocks synchronization. Keep `Tools/Tests/flight-tests.sh` for a fresh import. Set `UNITY_TIMEOUT` in seconds to override the default time limit of 600 seconds for tests or 1,200 seconds for a build. Run `python3 -B Tools/Tests/test_verify.py` to test the runner without Unity.
 
@@ -63,15 +70,19 @@ Press **F4** in the atmosphere to open the weather controls below the frame coun
 
 ## Live viewer
 
-Open **Heliopause Viewer.app** alongside the game. Check the build number in the upper right of each window before comparing. The viewer renders the meshes locally and keeps its own weather clock. **Copy view details** copies the selection, weather and camera settings for a feedback message. It sends nothing.
+Open **Heliopause Viewer.app** separately. Check the build number in the upper right before comparing. The viewer renders the meshes locally and keeps its own weather clock. **Copy view details** copies the selection, weather and camera settings for a feedback message. It sends nothing.
 
-- Choose **Flora** and a world, species, variety and population. The up and down arrows change species, left and right change varieties, and **W** switches worlds. For fungi, choose a single cap, pair or triple.
-- Choose **Ship** to orbit Kestrel. The study uses the exterior and cabin meshes in a fixed pose. Flight, displays, damage, ocean physics and the planetary sky run in the game.
-- Choose **Fauna** and press **W** to rotate through all four land species. Click a motion or cycle with left and right. Compare forward walking with backing up, sidesteps with turns, and lying down with rising. Under **Favorite plant**, open the plant in the Flora viewer. **Tab** cycles through Flora, Ship and Fauna.
+- Choose **Flora** and a world, species, variety and population. The up and down arrows change species, left and right change varieties, and **W** switches worlds. Use **Age** to follow a plant from sprout to senescence. **Form** compares the base plant with pale, broad and dwarf mutations. For fungi, choose a single cap, pair or triple.
+- Choose **Ship** to compare Kestrel and Sounder. Use **Entry** and scrub **Side stairs** to inspect the panels. On Sounder, switch to **Stern** and drag **Stern ramp** to inspect the hold. Flight, displays, damage, ocean physics and the planetary sky run in the game.
+- Choose **Fauna** and press **W** to switch between worlds. Compare the local grazer and Riftstalker at four ages. Click a motion or cycle with left and right. Compare forward walking with backing up, sidesteps with turns, and lying down with rising. Click **Forage** on a grazer to inspect its preferred plant. **Tab** cycles through Flora, Ship and Fauna.
 - Drag to orbit, scroll to zoom, and Shift-drag to move the subject vertically. **R** resets the camera. **H** hides the interface and **Esc** restores it.
 - Wind speed, direction and rain carry between selections. The bearing points downwind in the scene. **Space** pauses the simulation while the camera remains free. Changing a weather slider resumes animation.
 
-Run `Tools/FloraView/build.sh` to create `Build/Heliopause Viewer.app` using a separate Unity cache. The app contains a snapshot of the assets when it was built. To verify all 108 botanical selections, the ship and all four species in 12 poses with their preferred plants, run the executable inside the bundle with `--viewer-check` followed by a new output directory. Keep the Unity log outside that directory.
+Run `Tools/FloraView/build.sh` to create `Build/Heliopause Viewer.app` using a separate Unity cache. The app contains a snapshot of the assets when it was built. To verify all 108 botanical selections, both ships, the four grazers in 12 poses, the predator and selected life stages, run the executable inside the bundle with `--viewer-check` followed by a new output directory. Keep the Unity log outside that directory.
+
+## Ecology checks
+
+Run `python3 Tools/Tests/Ecology/verify.py` to [replay the grazing and hunting checks](../Tools/Tests/Ecology/README.md). Lineage and site seeds choose recurring traits. The simulation clock advances plant age, availability of forage and recovery after grazing. Light, water and soil resources affect plants. Fungi depend on litter. Recent bites and individual hunts are session state.
 
 ## Visual and audio checks
 

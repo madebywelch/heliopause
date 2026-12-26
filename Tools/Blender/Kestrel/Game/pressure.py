@@ -168,22 +168,6 @@ def bay(side):
     leaf.finish()
 
 
-def hatch():
-    # Keep the shell pivot, leading stile, inset pull and rain sweep.
-    group=bpy.data.objects['Aft leaf']
-    for obj in list(group.children):
-        if obj.name in ('Entry  /  Cladding','Entry  /  Shoe guard'):
-            bpy.data.objects.remove(obj,do_unlink=True)
-    leaf=Leaf(next(o for o in group.children if o.name=='Entry  /  Pressure web'))
-    leaf.aperture((-.745,.942,.002,2.045,.001,.002),
-                  (-.51,.926,1.114,2.012,.125,.07),
-                  (-.346,.59,1.314,1.811,.114,.084),.0055,marine)
-    leaf.stiffener((-.51,.926,.247,1.101,.095,.106),.0055)
-    leaf.plate(steel,(-.51,.926,.034,.234,.051,.034),.0055,.023,.013)
-    leaf.finish()
-
-
 def prepare():
     bay(-1)
     bay(1)
-    hatch()

@@ -20,27 +20,31 @@ namespace Heliopause
         public string Name { get; private set; }
         public string Detail { get; private set; }
         public float Distance { get; private set; }
+        public FloraEcology? Plant { get; private set; }
+        public float Remaining { get; private set; }
+        public LifeDetector.Profile? Animal { get; private set; }
+        public float? MarineDepth { get; private set; }
+        public bool MarineJuvenile { get; private set; }
         FloraField flora;
         uint? aimedAnimal;
 
         public void Forget(uint id)
         {
             receiver.Forget(id);
-            if(aimedAnimal==id)
-            {
-                aimedAnimal=null;
-                Name=Detail=null;
-                Distance=0;
-            }
+            if(aimedAnimal==id) ClearAim(Aiming);
             ChooseFocus();
         }
 
-        void ClearAim()
+        void ClearAim(bool aiming=false)
         {
             aimedAnimal=null;
-            Aiming=false;
+            Aiming=aiming;
             Name=Detail=null;
-            Distance=0;
+            Distance=Remaining=0;
+            Plant=null;
+            Animal=null;
+            MarineDepth=null;
+            MarineJuvenile=false;
         }
 
         internal void Reset()
@@ -59,10 +63,10 @@ namespace Heliopause
             }
             var eye=game.eyes.transform;
             bool surface=!game.InOrbit && !game.Route.Active && game.Fauna!=null;
-            if(surface) ClearAim();
-            else Reset();
+            if(!surface) Reset();
             if(Mouse.current?.rightButton.isPressed==true && (surface || (game.Model && !game.Outside)))
                 Identify(game,new Ray(eye.position,eye.forward),surface);
+            else if(Aiming) ClearAim();
             if(!surface) return;
             var forward=game.Rotation*eye.forward;
             if(forward.x*forward.x+forward.z*forward.z<.0001f)
@@ -89,7 +93,7 @@ namespace Heliopause
 
         void Identify(Expedition game,Ray ray,bool surface)
         {
-            Aiming=true;
+            ClearAim(true);
             float limit=Range;
             bool trunk=false;
             Physics.SyncTransforms();
@@ -113,18 +117,18 @@ namespace Heliopause
                 }
             }
             if(!surface) return;
+            // Resolve the nearest visible surface before copying any attributes.
+            // Marine and terrestrial IDs are separate namespaces.
+            int land=-1,marine=-1;
             for(int i=0;i<game.Fauna.Count;i++)
             {
                 var animal=game.Fauna[i];
                 float distance=BodyHit(ray,animal);
                 if(!(distance<limit)) continue;
-                Distance=limit=distance;
-                aimedAnimal=animal.Id;
-                Name=animal.Name;
-                Detail=receiver.Observe(animal);
+                land=i;
+                limit=distance;
                 trunk=false;
             }
-
             if(game.Marine!=null)
                 for(int i=0;i<game.Marine.Count;i++)
                 {
@@ -132,22 +136,40 @@ namespace Heliopause
                     var inverse=Quaternion.Inverse(Quaternion.LookRotation(swimmer.Forward,swimmer.Up));
                     float distance=Ellipsoid(inverse*(ray.origin-swimmer.Position),inverse*ray.direction,swimmer.Body);
                     if(!(distance<limit)) continue;
-                    Distance=limit=distance;
-                    Name=swimmer.Name;
-                    Detail=swimmer.Activity;
-                    aimedAnimal=null;
+                    marine=i;
+                    limit=distance;
                     trunk=false;
                 }
 
             // Only the simplified trunk physics shell can precede its bark mesh.
             if(!flora) flora=game.weather.GetComponent<FloraField>();
             if(trunk) limit=Mathf.Min(Range,limit+.04f);
-            if(flora && flora.Identify(ray,limit,out var plant,out var variety,out float range))
+            if(flora && flora.Identify(ray,limit,out var plant,out var variety,out float range,
+                out var ecology,out float remaining))
             {
-                aimedAnimal=null;
                 Name=plant;
                 Detail=variety;
                 Distance=range;
+                Plant=ecology;
+                Remaining=remaining;
+            }
+            else if(marine>=0)
+            {
+                var swimmer=game.Marine[marine];
+                Name=swimmer.Name;
+                Detail=swimmer.Activity;
+                Distance=limit;
+                MarineDepth=swimmer.Depth;
+                MarineJuvenile=swimmer.Juvenile;
+            }
+            else if(land>=0)
+            {
+                var animal=game.Fauna[land];
+                aimedAnimal=animal.Id;
+                Name=animal.Name;
+                Detail=receiver.Observe(animal);
+                Distance=limit;
+                Animal=receiver.Describe(animal);
             }
         }
 
@@ -170,30 +192,56 @@ namespace Heliopause
             var start=inverse*(ray.origin-animal.Position)/animal.Scale;
             var direction=inverse*ray.direction/animal.Scale;
             float Part(Vector3 center,Vector3 radii) => Ellipsoid(start-center,direction,radii);
-            bool low=OceanWorld.Biome(animal.Species)!=0;
+            bool low=animal.BodyPlan!=0;
             float rest=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.067f,1,animal.Rest));
-            start.y+=rest*(low?.535f:.608f);
-            float torso=low
-                ?Part(new Vector3(0,.75f,-.04f),new Vector3(.255f,.248f,.806f))
-                :Part(new Vector3(0,.99f,-.08f),new Vector3(.367f,.41f,.886f));
-            if(low) torso=Mathf.Min(torso,Part(new Vector3(0,1.09f,.07f),new Vector3(.07f,.322f,.46f)));
-
-            // Undo neck rotation about the same pivot as Fauna.shader. This
-            // follows the muzzle out over the plant as the animal grazes.
-            float watch=Mathf.Max(animal.Alarm,animal.Vigilance);
+            float young=animal.LifespanYears>0?1-Mathf.Clamp01(animal.Maturity):0;
+            float watch=animal.Predator?animal.Alarm:Mathf.Max(animal.Alarm,animal.Vigilance);
             float feed=animal.Graze*(1-watch)*(1-rest);
-            float pitch=((low?48:57)*Mathf.Deg2Rad-.044f)*feed-.2f*watch+.296f*rest;
+            float steer=Mathf.Clamp(animal.TurnRate*.44f,-1,1);
             float scan=Time.time*(.75f+.43f*Herd.Vigilance(animal.Id))+
                 (animal.Id*2654435761u&65535)*17f/65535f;
-            float yaw=(.105f+.118f*feed+.095f*watch)*Mathf.Sin(scan)+.045f*Mathf.Sin(3.1f*scan)
-                -(.57f*watch+.46f*feed)*animal.Attention-.27f*Mathf.Clamp(animal.TurnRate*.44f,-1,1);
-            var neck=low?new Vector3(0,.807f,.643f):new Vector3(0,.84f,.42f);
+            float torso,pitch,yaw;
+            Vector3 neck,skull,radii;
+            start.y+=rest*(low?.535f:.608f);
+            if(animal.Predator)
+            {
+                // The hunter has a low shoulder and no sail. Follow the
+                // crouch and spring in Fauna.shader, including the muzzle.
+                float stalk=animal.Vigilance,jump=animal.Pounce;
+                float run=Mathf.SmoothStep(0,1,(animal.Speed/animal.Scale-1.45f)/2.3f);
+                start.y+=.19f*stalk-.285f*jump+.041f*feed-.035f*rest;
+                start.z-=.078f*jump;
+                torso=Part(new(0,.86f,-.03f),new(.277f,.318f,.91f));
+                start.y+=.057f*stalk;
+                start.z-=.078f*jump;
+                pitch=(.054f+.035f*Mathf.Sin(scan))*(1-stalk)-.055f*run+.123f*stalk+.044f*rest+.10f*jump;
+                pitch=Mathf.Lerp(pitch,.724f+.054f*Mathf.Sin(Time.time*4.25f),feed);
+                yaw=.11f*Mathf.Sin(scan)*(1-stalk)*(1-run)-.23f*steer-.29f*animal.Attention;
+                neck=new(0,.865f,.516f);
+                skull=new(0,.958f,1.13f);
+                radii=new(.224f,.192f,.39f);
+            }
+            else
+            {
+                torso=low?Part(new(0,.75f,-.04f),new(.255f,.248f,.806f)):
+                    Part(new(0,.99f,-.08f),new(.367f,.41f,.886f));
+                if(low)
+                {
+                    float fold=.162f*young;
+                    torso=Mathf.Min(torso,Part(new(0,1.09f-fold,.07f),new(.07f,.322f-fold,.46f)));
+                }
+                pitch=((low?48:57)*Mathf.Deg2Rad-.044f)*feed-.2f*watch+.296f*rest-.04f*young;
+                yaw=(.105f+.118f*feed+.095f*watch)*Mathf.Sin(scan)+.045f*Mathf.Sin(3.1f*scan)
+                    -(.57f*watch+.46f*feed)*animal.Attention-.27f*steer;
+                neck=low?new(0,.807f,.643f):new(0,.84f,.42f);
+                skull=low?new(0,.85f,.942f):new(0,1.34f,1.13f);
+                radii=low?new(.19f,.173f,.32f):new(.19f,.21f,.401f);
+            }
+
             var undo=Quaternion.Inverse(Quaternion.Euler(pitch*Mathf.Rad2Deg,-yaw*Mathf.Rad2Deg,0));
             start=neck+undo*(start-neck);
             direction=undo*direction;
-            float head=low
-                ?Part(new Vector3(0,.85f,.942f),new Vector3(.19f,.173f,.32f))
-                :Part(new Vector3(0,1.34f,1.13f),new Vector3(.19f,.21f,.401f));
+            float head=Part(skull,Vector3.Scale(radii,Vector3.one+young*new Vector3(.23f,.19f,0)));
             return Mathf.Min(torso,head);
         }
     }

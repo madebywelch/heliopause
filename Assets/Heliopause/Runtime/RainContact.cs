@@ -17,7 +17,10 @@ namespace Heliopause
         ParticleSystem rain, runoff;
         ParticleSystemRenderer streaks;
         Transform surfaces;
-        BoxCollider liner, aft;
+        BoxCollider liner, aft, cargo;
+        Expedition player;
+        CargoRamp ramp;
+        readonly List<(BoxCollider source,BoxCollider proxy)> gate = new();
         Renderer shell;
         readonly HashSet<GameObject> plating = new(), glazing = new(), liners = new();
         GameObject sideGlass;
@@ -38,13 +41,13 @@ namespace Heliopause
         HullDamage damage;
         int openings;
         Material water;
-        HatchRain hatch;
+        HatchRain hatch, stern;
         float rainAmount;
         Vector3 down = Vector3.down, wind;
-        public int IngressCount => hatch?.IngressCount ?? 0;
-        public int SillDrips => hatch?.SillDrips ?? 0;
-        public int DeckHits => hatch?.DeckHits ?? 0;
-        public int BodyHits => hatch?.BodyHits ?? 0;
+        public int IngressCount => (hatch?.IngressCount ?? 0)+(stern?.IngressCount ?? 0);
+        public int SillDrips => (hatch?.SillDrips ?? 0)+(stern?.SillDrips ?? 0);
+        public int DeckHits => (hatch?.DeckHits ?? 0)+(stern?.DeckHits ?? 0);
+        public int BodyHits => (hatch?.BodyHits ?? 0)+(stern?.BodyHits ?? 0);
         public int Impacts { get; private set; }
         public int RunoffCount { get; private set; }
         public int DripCount { get; private set; }
@@ -59,10 +62,12 @@ namespace Heliopause
         readonly ParticleSystem.Particle[] view = new ParticleSystem.Particle[Capacity];
         int count;
 
-        public void Initialize(Expedition game)
+        public void Initialize(Expedition game,KestrelModel model=null)
         {
+            player=game;
+            if(!model) model=game.Model;
             damage = game.damage;
-            kestrel = game.Model;
+            kestrel = model;
             rain = GetComponent<ParticleSystem>();
             surfaces = new GameObject("Rain catchment").transform;
             // Fast crosswind can pass through a hairline panel gap. The
@@ -99,13 +104,21 @@ namespace Heliopause
                 Liner("Lounge liner",new(0,1,2.61f),new(7.06f,2.20f,7.92f));
                 Liner("Bridge liner",new(0,1,7.56f),new(5.62f,2.12f,3.63f));
                 Liner("Bow liner",new(0,.92f,10.21f),new(3.92f,1.95f,3.14f));
+                if(model.IsSounder)
+                    cargo=Liner("Cargo rain liner",new(0,1.325f,-13.45f),new(4.36f,2.65f,8.30f));
+                // A visiting pilot keeps the animated boarding assembly and
+                // glazing while the pressure skin follows the hosted ship.
+                foreach(var part in model.Parts)
+                {
+                    if(!WeatherShell.Pressure(part) || part.Material=="K / silica laminate") continue;
+                    if(!shell) shell=part.Renderer;
+                    Catch(part.Transform.GetComponent<MeshFilter>(),part.Mesh,true,false);
+                }
                 foreach(var part in game.Model.Parts)
                 {
-                    bool plate=WeatherShell.Pressure(part);
-                    if(!plate && !part.Path.StartsWith("Kestrel/Boarding",System.StringComparison.Ordinal)) continue;
-                    bool pane=part.Material=="K / silica laminate";
-                    if(plate && !pane && !shell) shell=part.Renderer;
-                    Catch(part.Transform.GetComponent<MeshFilter>(),part.Mesh,plate && !pane,pane);
+                    bool pane=part.Material=="K / silica laminate" && WeatherShell.Pressure(part);
+                    if(!pane && !part.Path.StartsWith("Kestrel/Boarding",System.StringComparison.Ordinal)) continue;
+                    Catch(part.Transform.GetComponent<MeshFilter>(),part.Mesh,false,pane);
                 }
             }
             else
@@ -157,6 +170,7 @@ namespace Heliopause
             water.SetVector("_BayMax",aft.center+aft.size*.5f);
             runoff = Droplets(surfaces,"Spray and runoff",water,Capacity,.064f);
             hatch = new HatchRain(game,liner,water);
+            if(cargo) stern = new HatchRain(game,cargo,water,true);
         }
 
         internal static ParticleSystem Droplets(Transform parent,string name,Material material,int capacity,float stretch)
@@ -184,8 +198,47 @@ namespace Heliopause
             return system;
         }
 
+        // Mirror the walking contacts onto the weather layer so the wet
+        // frame, hood and nested treads follow the actual angle and stroke.
+        void SyncGate(CargoRamp current)
+        {
+            if(current!=ramp)
+            {
+                foreach(var (_,box) in gate)
+                {
+                    box.enabled=false;
+                    Destroy(box.gameObject);
+                }
+                gate.Clear();
+                ramp=current;
+                if(ramp==null) return;
+                foreach(var source in ramp.Root.GetComponentsInChildren<BoxCollider>(true))
+                {
+                    if(source==ramp.Interlock) continue;
+                    var box=new GameObject("Catch "+source.name){layer=RainLayer}.AddComponent<BoxCollider>();
+                    box.transform.SetParent(surfaces,false);
+                    box.excludeLayers=~0;
+                    box.center=source.center;
+                    box.size=source.size;
+                    gate.Add((source,box));
+                }
+            }
+            foreach(var (source,box) in gate)
+            {
+                bool active=source && source.enabled && source.gameObject.activeInHierarchy;
+                if(box.enabled!=active) box.enabled=active;
+                if(!active) continue;
+                var from=source.transform;
+                var to=box.transform;
+                if(to.position!=from.position || to.rotation!=from.rotation)
+                    to.SetPositionAndRotation(from.position,from.rotation);
+                if(to.localScale!=from.lossyScale) to.localScale=from.lossyScale;
+            }
+        }
+
         void SyncSkin()
         {
+            if(cargo) SyncGate(player.ObservedRamp);
             // Keep the full-detail hull as a stable catchment. Binding its
             // mutable render mesh makes PhysX recook half a million triangles
             // on every strike. Smaller fractured panes still update in place.
@@ -237,6 +290,7 @@ namespace Heliopause
                 var candidate = contacts[i];
                 if(candidate.distance > length || candidate.transform.parent != surfaces) continue;
                 if(candidate.collider==liner && hatch.Aperture(candidate.point)) continue;
+                if(candidate.collider==cargo && stern.Aperture(candidate.point)) continue;
                 hit = candidate;
                 length = hit.distance;
             }
@@ -262,11 +316,13 @@ namespace Heliopause
 
         void OnParticleCollision(GameObject other)
         {
-            if(!surfaces || other.transform.parent != surfaces || liners.Contains(other) && other!=liner.gameObject) return;
+            if(!surfaces || other.transform.parent!=surfaces) return;
             int n = rain.GetCollisionEvents(other,hits);
-            if(other==liner.gameObject)
+            if(liners.Contains(other))
             {
-                for(int i=0;i<n;i++) hatch.Admit(hits[i].intersection,hits[i].velocity);
+                var opening=other==liner.gameObject?hatch:cargo && other==cargo.gameObject?stern:null;
+                if(opening==null) return;
+                for(int i=0;i<n;i++) opening.Admit(hits[i].intersection,hits[i].velocity);
                 return;
             }
             Impacts += n;
@@ -364,9 +420,11 @@ namespace Heliopause
             Publish();
         }
 
-        void LateUpdate()
+        void LateUpdate() => SimulateDrops(Time.deltaTime);
+
+        public void SimulateDrops(float dt)
         {
-            if(!runoff || Time.deltaTime<=0) return;
+            if(!runoff || !(dt>0)) return;
             if(!shell || !damage || damage.Debris)
             {
                 // Survey mode also hides the renderer, but the hull stays intact.
@@ -375,16 +433,19 @@ namespace Heliopause
                 enabled = false;
                 return;
             }
-            float dt = Mathf.Min(.08f,Time.deltaTime);
+            dt = Mathf.Min(.08f,dt);
             WetGlass(dt);
             hatch.Tick(dt,down,wind + down*15,rainAmount);
+            stern?.Tick(dt,down,wind + down*15,rainAmount);
+            var hold = cargo ? cargo.bounds : default;
             var bounds = liner.bounds;
             var workshop = aft.bounds;
             for(int i=0;i<count;i++)
             {
                 ref var drop = ref drops[i];
                 drop.seconds -= dt;
-                if(drop.seconds<=0 || !Step(ref drop,dt) || bounds.Contains(drop.point) || workshop.Contains(drop.point))
+                if(drop.seconds<=0 || !Step(ref drop,dt) || bounds.Contains(drop.point) ||
+                    workshop.Contains(drop.point) || cargo && hold.Contains(drop.point))
                 {
                     drops[i--] = drops[--count];
                     continue;
@@ -462,6 +523,7 @@ namespace Heliopause
                 Publish();
             }
             hatch?.Clear();
+            stern?.Clear();
             if(runoff) runoff.Clear();
             if(surfaces) surfaces.gameObject.SetActive(false);
         }
@@ -470,6 +532,7 @@ namespace Heliopause
         {
             if(surfaces) Destroy(surfaces.gameObject);
             hatch?.Dispose();
+            stern?.Dispose();
             if(water) Destroy(water);
             if(glass) Destroy(glass);
         }

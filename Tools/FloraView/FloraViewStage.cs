@@ -22,14 +22,18 @@ namespace Heliopause
         float heading;
         bool prepareRise;
 
-        public void Show(int world)
+        public void Show(int world,int stage=2)
         {
             heading=0;
             Subject=new FaunaContact {
                 Id=(uint)(world+1), Species=world, Scale=1,
                 Normal=Vector3.up, Forward=Vector3.forward, Direction=Vector2.up
             };
-            state=Herd.Family(Subject.Id,world,0);
+            Subject.Herd=Subject.Id;
+            FaunaPopulation.Profile(ref Subject,0);
+            float fraction=stage switch { 0=>.026f, 1=>.106f, 2=>.43f, _=>.925f };
+            FaunaPopulation.Grow(ref Subject,Subject.Born+fraction*Subject.LifespanYears*FaunaPopulation.YearSeconds);
+            state=Herd.Family(Subject.Herd,Subject.BodyPlan,0);
             Play(Motion);
         }
 
@@ -84,6 +88,11 @@ namespace Heliopause
             p.Watching=Motion==FaunaPose.Watch && p.Rest==0;
             p.Feeding=Motion==FaunaPose.Graze && p.Rest==0 && p.Speed<.1f && Abs(p.TurnRate)<.1f;
             p.Graze=MoveTowards(p.Graze,p.Feeding?1:0,dt*(p.Running?5:1.4f));
+            if(p.Predator) p.Hunt=Motion switch {
+                FaunaPose.Walk=>HuntPhase.Stalking, FaunaPose.Flee=>HuntPhase.Pursuing,
+                FaunaPose.Graze=>HuntPhase.Feeding, FaunaPose.LieDown=>HuntPhase.Resting,
+                _=>HuntPhase.Patrolling
+            };
             p.Alarm=MoveTowards(p.Alarm,p.Running?1:0,dt*(p.Running?4:.7f));
             p.Vigilance=MoveTowards(p.Vigilance,p.Watching || p.Running?1:0,dt*(p.Watching || p.Running?4.2f:1.42f));
             p.Attention=MoveTowards(p.Attention,p.Watching?Sin(elapsed*1.1f)*.8f:0,dt*4);
@@ -94,7 +103,9 @@ namespace Heliopause
     internal sealed class FloraViewStage
     {
         readonly GameObject root = new("Specimen stage");
+        readonly FloraViewShip[] ships=new FloraViewShip[2];
         FloraViewShip vessel;
+        public void PoseShip(float stairs,float ramp) => vessel.Pose(stairs,ramp);
         readonly MeshFilter plant, plinth, backdrop;
         readonly Mesh platform, horizon;
         Mesh growth;
@@ -204,19 +215,44 @@ namespace Heliopause
             return filter;
         }
 
-        public void Show(int world, int species, int variant, int population)
+        // Search the real lineage, then advance the specimen to the requested age.
+        static FloraEcology Specimen(int world,int species,int variant,int population,int age,FloraMutation mutation)
+        {
+            var line=species==4?default:FloraLineage.For(world,species,variant,population);
+            FloraEcology Sample(uint id,double seconds) => species==4
+                ? FloraEcology.Fungus(world,id,.82f,.78f,.74f,seconds)
+                : FloraEcology.At(line,id,.82f,.78f,.74f,seconds);
+            float fraction=age switch { 0=>.022f, 1=>.095f, 2=>.52f, _=>.97f };
+            for(uint id=1;id<=4096;id++)
+            {
+                var plant=Sample(id,0);
+                if(plant.Mutation==mutation)
+                    return Sample(id,(1.0+fraction-plant.Age)*plant.LifetimeSeconds);
+            }
+            throw new System.InvalidOperationException($"No {mutation} specimen for {world}/{species}/{variant}.");
+        }
+
+        public void Show(int world,int species,int variant,int population,bool sounder,
+            bool hunter,int age,FloraMutation mutation)
         {
             OceanWorld.World = world;
             Shader.SetGlobalFloat("_WorldVariant",world);
             if (growth) Object.Destroy(growth);
             plant.sharedMesh = growth = null;
             plant.transform.localPosition = Vector3.zero;
+            plant.transform.localScale=Vector3.one;
+            browse.Clear();
             leavesRenderer.SetPropertyBlock(null);
             Ship = species == FloraView.ShipSlot;
             animal = species == FloraView.FaunaSlot;
             tree = species == 0;
-            if(Ship) vessel??=new FloraViewShip(root.transform);
-            vessel?.Show(Ship);
+            vessel?.Show(false);
+            if(Ship)
+            {
+                vessel=ships[sounder?1:0]??=new FloraViewShip(root.transform,sounder);
+                vessel.Show(true);
+            }
+            else WeatherShell.Gate(null);
             plant.gameObject.SetActive(!Ship && !animal);
             Triangles = 0;
             if (Ship)
@@ -234,12 +270,16 @@ namespace Heliopause
                 if (animal)
                 {
                     animals ??= new FaunaModels();
-                    preview.Show(world);
-                    Triangles = (int)animals.MeshFor(world,true).GetIndexCount(0)/3;
-                    // Use the same food and deformation as the feeding simulation.
-                    growth = FloraGeometry.Build(FloraLineage.For(world,Forage.Favorite(world),0),0);
-                    plant.sharedMesh = growth;
-                    bounds = animals.RestBounds(world);
+                    int kind=hunter?FaunaPopulation.Riftstalker:world;
+                    preview.Show(kind,age);
+                    Triangles = (int)animals.MeshFor(kind,true).GetIndexCount(0)/3;
+                    if(!hunter)
+                    {
+                        growth = FloraGeometry.Build(FloraLineage.For(world,Forage.Favorite(world),0),0);
+                        plant.sharedMesh = growth;
+                    }
+                    bounds = animals.RestBounds(kind);
+                    bounds=new Bounds(bounds.center*preview.Subject.Scale,bounds.size*preview.Subject.Scale);
                     // The tail and head sweep unequal arcs around the hips.
                     var reach = Vector3.Max(bounds.max,-bounds.min);
                     radius = new Vector2(reach.x,reach.z).magnitude;
@@ -251,7 +291,12 @@ namespace Heliopause
                     plant.sharedMesh = growth;
                     Triangles = (int)growth.GetIndexCount(0)/3;
                     // Plant bounds include the full storm envelope and buried roots.
+                    var life=Specimen(world,species,variant,population,age,mutation);
+                    plant.transform.localScale=Vector3.one*life.Scale;
+                    browse.SetVector("_PlantLife",new Vector4(life.Age,(int)life.Mutation,1,life.Growth));
+                    leavesRenderer.SetPropertyBlock(browse);
                     var points = growth.vertices;
+                    for(int i=0;i<points.Length;i++) points[i]*=life.Scale;
                     bounds = new Bounds(Vector3.zero,Vector3.zero);
                     foreach (var p in points) bounds.Encapsulate(p);
                     radius = 0;
@@ -266,7 +311,8 @@ namespace Heliopause
 
             baseRadius = Ship ? radius*.85f : Max(Height*.29f,radius*1.06f);
             plinth.transform.position = new Vector3(pivot.x,Ground,pivot.z);
-            plinth.transform.localScale = Vector3.one*baseRadius;
+            // Leave the camera orbit unchanged when the stern ramp reaches the floor.
+            plinth.transform.localScale = Vector3.one*(Ship && sounder ? vessel.FloorRadius : baseRadius);
             var facing = Quaternion.Euler(0,Facing,0);
             key.transform.rotation = facing*Quaternion.LookRotation(Ship
                 ? new Vector3(-.53f,-.99f,.95f) : new Vector3(.77f,-.93f,.59f));
@@ -321,11 +367,11 @@ namespace Heliopause
             {
                 if (animate) preview.Step(dt,elapsed);
                 ref var subject=ref preview.Subject;
-                bool grazing = subject.Feeding || subject.Graze>0;
+                bool grazing = !subject.Predator && (subject.Feeding || subject.Graze>0);
                 if (plant.gameObject.activeSelf!=grazing) plant.gameObject.SetActive(grazing);
                 if (grazing)
                 {
-                    plant.transform.localPosition = subject.Forward*Forage.Reach(subject.Species);
+                    plant.transform.localPosition = subject.Forward*(subject.Scale*Forage.Reach(subject.Species));
                     FloraField.GrazerPose(muzzle,0,in subject);
                     browse.SetVector("_PlantCoverage",new Vector4(1,1,0,0));
                     browse.SetVectorArray("_PlantGrazers",muzzle);
@@ -422,7 +468,9 @@ namespace Heliopause
 
         public void Dispose()
         {
-            vessel?.Dispose();
+            foreach(var hull in ships) hull?.Dispose();
+            CargoInterior.Release();
+            FreightCase.Dispose();
             // Scene unload can remove the mesh filters before the viewer.
             animals?.Dispose();
             Object.Destroy(growth);

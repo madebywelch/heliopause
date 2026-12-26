@@ -14,9 +14,20 @@ namespace Heliopause
         // Batch runs exercise real sources and mixers. Mute only the final
         // output, including play-on-awake sources before the first scene.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void MuteBackgroundTests()
+        static void PreparePlayer()
         {
-            if(Application.isBatchMode) AudioListener.volume=0;
+            if(Application.isBatchMode) { AudioListener.volume=0; return; }
+            if(Application.platform!=RuntimePlatform.OSXPlayer) return;
+            Application.targetFrameRate=60;
+            // Direct launches and macOS session restore can bypass the
+            // launcher's window flags and reuse a saved fullscreen preference.
+            if(Screen.fullScreen) Windowed();
+        }
+
+        internal static void Windowed()
+        {
+            if(Application.isBatchMode || Application.isEditor) return;
+            Screen.SetResolution(1280,800,FullScreenMode.Windowed);
         }
 
         public void ApplyVolume() => AudioListener.volume=Application.isBatchMode?0:volume;
@@ -45,8 +56,15 @@ namespace Heliopause
 
         public void Save()
         {
-            PlayerPrefs.SetString(Key,JsonUtility.ToJson(this));
-            PlayerPrefs.Save();
+            try
+            {
+                PlayerPrefs.SetString(Key,JsonUtility.ToJson(this));
+                PlayerPrefs.Save();
+            }
+            catch(PlayerPrefsException error)
+            {
+                Debug.LogWarning($"Cannot save flight settings. {error.Message}");
+            }
         }
     }
 }

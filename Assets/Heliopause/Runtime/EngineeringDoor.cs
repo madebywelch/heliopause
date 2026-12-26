@@ -9,6 +9,7 @@ namespace Heliopause
     public sealed class EngineeringDoor
     {
         const float Plane = -4.640f, Travel = .509f, Duration = .78f;
+        internal static float PlaneFor(bool kestrel) => kestrel ? -5.573f : Plane;
         readonly Expedition game;
         readonly Transform root;
         readonly float plane, halfWidth;
@@ -17,19 +18,25 @@ namespace Heliopause
         readonly Mesh casing, leaf;
         readonly AudioSource slide;
         float progress;
+        internal float Progress => progress;
         public bool Open { get; private set; }
         public float Aperture => Mathf.SmoothStep(0, 1, progress);
         public string Prompt => Open ? Occupied ? "Stand clear of the doorway" : "E   Close engineering door"
             : "E   Open engineering door";
 
-        bool Occupied
+        internal bool Occupied
         {
             get
             {
-                Vector3 feet = player.transform.position;
-                float radius = player.radius + player.skinWidth;
-                return Mathf.Abs(feet.z - plane) < radius + .105f && Mathf.Abs(feet.x) < halfWidth + radius;
+                return Blocked(player.transform.position) || game.Crew?.EngineeringBlocked==true;
             }
+        }
+
+        internal bool Blocked(Vector3 feet)
+        {
+            float radius=player.radius+player.skinWidth;
+            return feet.y is >-.4f and <2.1f && Mathf.Abs(feet.z-plane)<radius+.105f &&
+                Mathf.Abs(feet.x)<halfWidth+radius;
         }
 
         public EngineeringDoor(Expedition owner, CharacterController motor)
@@ -38,13 +45,10 @@ namespace Heliopause
             player = motor;
             root = new GameObject("Engineering door").transform;
             root.SetParent(game.weather.transform, false);
-            plane=game.Interior!=null ? -5.573f : Plane;
+            plane=PlaneFor(game.Interior!=null);
             halfWidth=game.Interior!=null ? .814f : .50f;
             root.localPosition=Vector3.forward*plane;
-            slide = root.gameObject.AddComponent<AudioSource>();
-            slide.playOnAwake = false;
-            slide.spatialBlend = .65f;
-            slide.dopplerLevel = 0;
+            slide = Motor(root);
             if(game.Interior!=null)
             {
                 leaves[0]=game.Interior.Shape("Bay1");
@@ -73,25 +77,58 @@ namespace Heliopause
             Pose();
         }
 
-        public bool CanUse(RaycastHit hit) => hit.collider
-            && (hit.collider.transform == root || hit.collider == leaves[0] || hit.collider == leaves[1])
-            && hit.distance <= 1.75f && !game.Outside && game.Feet.Grounded;
+        bool Contact(RaycastHit hit) => hit.collider &&
+            (hit.collider.transform==root || hit.collider==leaves[0] || hit.collider==leaves[1]);
+
+        public bool CanUse(RaycastHit hit) => Contact(hit) && hit.distance<=1.75f &&
+            !game.Outside && game.Feet.Grounded;
+
+        // Test the visiting suit's view. The captain may be at the helm.
+        internal bool Aim(Ray ray) => Physics.Raycast(ray,out var hit,1.75f,
+            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && Contact(hit);
 
         public void Toggle()
         {
             if (Open && Occupied) return;
             Open = !Open;
+            Play();
+        }
+
+        internal void Follow(bool open,float stroke,bool boarding)
+        {
+            bool changed=Open!=open;
+            Open=open;
+            if(changed && !boarding) Play();
+            if(progress==stroke) return;
+            progress=stroke;
+            Pose();
+        }
+
+        internal static AudioSource Motor(Transform root)
+        {
+            var source=root.gameObject.AddComponent<AudioSource>();
+            source.playOnAwake=false;
+            source.spatialBlend=.65f;
+            source.dopplerLevel=0;
+            return source;
+        }
+
+        void Play() => Play(game,slide,Open,1.16f);
+
+        internal static void Play(Expedition game,AudioSource slide,bool open,float pitch)
+        {
             if (!game.sounds || !game.sounds.isActiveAndEnabled || game.Paused || game.Lost) return;
-            var clip = Open ? game.sounds.hatchOpen : game.sounds.hatchClose;
+            var clip = open ? game.sounds.hatchOpen : game.sounds.hatchClose;
             if (!clip) return;
             slide.clip = clip;
             slide.volume = .34f * game.Settings.cues * Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure / 101.3f));
-            slide.pitch = 1.16f;
+            slide.pitch = pitch;
             slide.Play();
         }
 
         public void Tick(float dt)
         {
+            if (game.Crew?.Visiting==true) return;
             if (!Open && progress > 0 && Occupied) Toggle();
             float next = Mathf.MoveTowards(progress, Open ? 1 : 0, dt / Duration);
             if (next == progress) return;
@@ -99,9 +136,11 @@ namespace Heliopause
             Pose();
         }
 
+        internal static Vector3 LeafOffset(float stroke) => Vector3.right*(.700f*Mathf.SmoothStep(0,1,stroke));
+
         void Pose()
         {
-            var offset = Vector3.right * (game.Interior!=null ? .700f*Aperture : .25f + Travel * Aperture);
+            var offset=game.Interior!=null?LeafOffset(progress):Vector3.right*(.25f+Travel*Aperture);
             leaves[0].transform.localPosition = -offset;
             leaves[1].transform.localPosition = offset;
         }

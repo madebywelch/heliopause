@@ -24,9 +24,8 @@ namespace Heliopause
         uint animal;
         float retry,stalled,best,avoid;
         double avoidX,avoidZ;
-        bool bitten;
 
-        public static int Favorite(int species) => Biome(species) switch
+        public static int Favorite(int species) => FaunaPopulation.BodyPlan(species) switch
         {
             0 => 3, // Ribbon Sedge or Tidal Rush
             1 => 2, // Amber Cushion or Frost Rosette
@@ -34,7 +33,7 @@ namespace Heliopause
         };
 
         // Project the model's nose about its neck pivot at full grazing pitch.
-        public static float Reach(int species) => Biome(species)==0?1.30f:1.04f;
+        public static float Reach(int species) => FaunaPopulation.BodyPlan(species)==0?1.30f:1.04f;
         internal string PlantName => target.name;
 
         internal bool TryGoal(FloraField flora,FaunaField fauna,int index,float dt,out Vector2 plant,
@@ -44,7 +43,7 @@ namespace Heliopause
             avoid-=dt;
             if((retry-=dt)>0) return false;
             var p=fauna[index];
-            if(!flora || !flora.Foraging || p.Running ||
+            if(!flora || !flora.Foraging || p.Running || p.Predator ||
                 field && (field!=flora || animal!=p.Id || !field.Standing(in target)))
             {
                 Reject();
@@ -74,7 +73,6 @@ namespace Heliopause
                 plant=default;
                 return false;
             }
-            if(bitten) return true;
             if(distance<best-.18f) { best=distance; stalled=0; }
             else stalled+=dt;
             if(stalled>5 || !field.Claim(in target,animal))
@@ -89,16 +87,16 @@ namespace Heliopause
         internal static bool Level(Vector2 offset,float rise,Vector3 slope) =>
             Mathf.Abs(offset.x*slope.x+offset.y*slope.z+rise*slope.y)<.14f;
 
-        internal void Bite()
+        internal void Bite(float dt)
         {
-            if(!field || bitten || !field.Standing(in target)) return;
-            field.Crop(in target,animal);
-            bitten=true;
+            if(!field || !field.Standing(in target)) return;
+            field.Crop(in target,animal,dt);
+            stalled=0;
         }
 
         internal void Reject()
         {
-            if(field && !bitten)
+            if(field)
             {
                 field.ReleaseFood(in target,animal);
                 // A blocked approach need not prevent another animal eating.
@@ -108,7 +106,6 @@ namespace Heliopause
             }
             field=null;
             target=default;
-            bitten=false;
             retry=.26f;
         }
     }
@@ -117,24 +114,43 @@ namespace Heliopause
     {
         struct Browse
         {
-            public double x,z;
-            public float remaining,radius;
-            public uint owner;
+            public Forage.Root root;
+            public float lease,radius,remaining,renewal;
+            public uint owner,terrain;
+            public int planet;
+            public double clippedAt;
+            public float clipped;
+            public bool changed;
+            public readonly bool Here(int world,uint seed) => planet==world && terrain==seed;
         }
 
-        // Occupied plants are held only while approached. A clipped tuft and
-        // its immediate neighbours take longer to recover than a herd's pause.
-        readonly Browse[] plots=new Browse[FaunaField.Capacity*6];
+        // The lease protects a grazer's approach. Its clipped roots keep
+        // growing independently after that animal flees or leaves the area.
+        internal const float Stubble=.28f;
+        readonly Browse[] plots=new Browse[FaunaField.Capacity*12];
         int occupied;
+        double lastBrowseTime;
         double browseX,browseZ;
         float browseY;
         uint browseSeed;
         int browseWorld=-1;
 
         internal bool Foraging => isActiveAndEnabled && world==World && seed==Seed(world);
+        public int CompletedMeals {get;private set;}
+        public int CroppedPlants
+        {
+            get
+            {
+                int count=0;
+                for(int i=0;i<occupied;i++)
+                    if(plots[i].Here(world,seed) && plots[i].remaining<1) count++;
+                return count;
+            }
+        }
 
         internal void AdvanceForage(float dt)
         {
+            if(!(dt>0) || !float.IsFinite(dt)) return;
             if(Foraging)
             {
                 var eye=game.Rotation*game.eyes.transform.position;
@@ -144,12 +160,63 @@ namespace Heliopause
             }
             if(browseWorld!=world || browseSeed!=seed)
             {
-                occupied=0;
+                CompletedMeals=0;
                 browseWorld=world;
                 browseSeed=seed;
             }
+            // Fauna sleep during orbit and transfer. Count that interval
+            // once when the surface simulation resumes.
+            double now=game.EcologyTime;
+            double elapsed=now-lastBrowseTime;
+            lastBrowseTime=now;
+            float recovery=elapsed>1 ? (float)Math.Min(600,elapsed) : dt;
             for(int i=occupied-1;i>=0;i--)
-                if((plots[i].remaining-=dt)<=0) plots[i]=plots[--occupied];
+            {
+                ref var plot=ref plots[i];
+                if(plot.terrain!=Seed(plot.planet))
+                {
+                    plots[i]=plots[--occupied];
+                    continue;
+                }
+                if(plot.owner!=0 && (plot.lease-=recovery)>0) continue;
+                plot.owner=0;
+                plot.radius=1.05f;
+                var patch=plot.Here(world,seed)?Locate(in plot.root):null;
+                if(plot.clipped>0)
+                    plot.remaining=Regrow(plot.root.kind,plot.clipped,plot.renewal,now-plot.clippedAt);
+                else
+                {
+                    if(patch!=null) plot.renewal=patch.plants[plot.root.index].ecology.Regrowth;
+                    plot.remaining=Regrow(plot.root.kind,plot.remaining,plot.renewal,recovery);
+                }
+                if(patch!=null)
+                {
+                    ref var plant=ref patch.plants[plot.root.index];
+                    plant.remaining=plot.remaining;
+                    Resize(ref plant,plot.root.kind);
+                }
+                if(plot.remaining>=1) plots[i]=plots[--occupied];
+            }
+        }
+
+        // Recycled or compacted patches can put a surviving root at a
+        // different index. Relink the plot by its original lattice site.
+        void RestoreBrowse(Patch patch,int species)
+        {
+            for(int i=0;i<occupied;i++)
+            {
+                ref var plot=ref plots[i];
+                ref var root=ref plot.root;
+                if(root.kind!=species || root.x!=patch.x || root.z!=patch.z || !plot.Here(world,seed)) continue;
+                for(int j=0;j<patch.count;j++)
+                {
+                    ref var plant=ref patch.plants[j];
+                    if(plant.site!=root.site) continue;
+                    root.index=j;
+                    plant.remaining=plot.remaining;
+                    break;
+                }
+            }
         }
 
         int Plot(double x,double z)
@@ -157,7 +224,8 @@ namespace Heliopause
             for(int i=0;i<occupied;i++)
             {
                 ref var plot=ref plots[i];
-                double dx=x-plot.x,dz=z-plot.z;
+                if(!plot.Here(world,seed)) continue;
+                double dx=x-plot.root.east,dz=z-plot.root.north;
                 if(dx*dx+dz*dz<plot.radius*plot.radius) return i;
             }
             return -1;
@@ -165,58 +233,85 @@ namespace Heliopause
 
         internal bool Claim(in Forage.Root root,uint id)
         {
+            if(id==0) return false;
             int i=Plot(root.east,root.north);
             if(i>=0)
             {
                 if(plots[i].owner!=id) return false;
-                plots[i].remaining=.65f;
+                plots[i].lease=.65f;
                 return true;
             }
             if(occupied==plots.Length) return false;
-            plots[occupied++]=new Browse{x=root.east,z=root.north,remaining=.65f,radius=1.65f,owner=id};
+            plots[occupied++]=new Browse{root=root,remaining=1,lease=.65f,radius=1.65f,
+                owner=id,planet=world,terrain=seed};
             return true;
         }
 
         internal void ReleaseFood(in Forage.Root root,uint id)
         {
             int i=Plot(root.east,root.north);
-            if(i>=0 && plots[i].owner==id) plots[i]=plots[--occupied];
+            if(i<0 || plots[i].owner!=id) return;
+            if(plots[i].remaining>=1) plots[i]=plots[--occupied];
+            else plots[i].owner=0;
         }
 
-        internal void Crop(in Forage.Root root,uint id)
+        internal void Crop(in Forage.Root root,uint id,float dt)
         {
+            if(!(dt>0) || !float.IsFinite(dt)) return;
             int i=Plot(root.east,root.north);
-            if(i<0 || plots[i].owner!=id) return;
-            plots[i].owner=0;
-            plots[i].remaining=root.kind==3?24:38;
-            plots[i].radius=1.25f;
+            if(i<0 || plots[i].owner!=id || Locate(in root) is not Patch patch) return;
+            ref var plot=ref plots[i];
+            ref var plant=ref patch.plants[root.index];
+            float duration=3+.68f*plant.ecology.Forage;
+            plot.remaining=plant.remaining=Mathf.Max(Stubble,plant.remaining-dt*(1-Stubble)/duration);
+            plot.renewal=plant.ecology.Regrowth;
+            if(game.Crew?.Active==true)
+            {
+                plot.clipped=plot.remaining;
+                plot.clippedAt=game.EcologyTime;
+                plot.changed=true;
+            }
+            Resize(ref plant,root.kind);
+            if(plot.remaining>Stubble) return;
+            plot.owner=0;
+            CompletedMeals++;
+        }
+
+        internal static float Regrow(int kind,float clipped,float renewal,double elapsed) =>
+            Mathf.Min(1,clipped+(float)Math.Max(0,elapsed)*(.55f+.8f*renewal)/(kind==3?70:108));
+
+        Patch Locate(in Forage.Root root)
+        {
+            var patch=layers[root.kind].At(root.x,root.z);
+            return patch.x==root.x && patch.z==root.z && (uint)root.index<patch.count &&
+                patch.plants[root.index].site==root.site ? patch : null;
         }
 
         internal bool Standing(in Forage.Root root)
         {
+            if(Locate(in root) is not Patch patch) return false;
             var layer=layers[root.kind];
-            var patch=layer.At(root.x,root.z);
-            if(patch.x!=root.x || patch.z!=root.z || root.index>=patch.count) return false;
             ref var plant=ref patch.plants[root.index];
             double x=root.east-browseX,z=root.north-browseZ,y=plant.root.y-browseY;
-            return plant.site==root.site && lines[plant.line].SpeciesName==root.name &&
+            return plant.remaining>Stubble && lines[plant.line].SpeciesName==root.name &&
                 Time.unscaledTime-patch.born>=.58f && x*x+y*y+z*z<layer.far*layer.far;
         }
 
         // Search only the nearby, fully grown patches. No habitat resampling,
         // terrain queries, or dependence on which plants face the camera.
         internal bool FindFood(in FaunaContact p,float ground,Vector3 slope,double skipX,double skipZ,
-            out Forage.Root result)
+            out Forage.Root result,bool wideSearch=false)
         {
             result=default;
+            if(p.Predator) return false;
             float reach=Forage.Reach(p.Species)*p.Scale;
             int preferred=Forage.Favorite(p.Species);
-            float minSize=(Biome(p.Species)==1?.77f:.53f)*p.Scale;
+            float minSize=(p.BodyPlan==1?.77f:.53f)*p.Scale;
             for(int pass=0;pass<2;pass++)
             {
                 int kind=pass==0?preferred:preferred==3?2:3;
                 var layer=layers[kind];
-                float range=kind==3?3.8f:5.6f;
+                float range=wideSearch?14:kind==3?3.8f:5.6f;
                 float visible=layer.far*.92f;
                 double dx=p.East-browseX,dz=p.North-browseZ;
                 if(dx*dx+dz*dz>(visible+range)*(visible+range)) continue;
@@ -228,6 +323,9 @@ namespace Heliopause
                 {
                     var patch=layer.At(x,z);
                     if(patch.x!=x || patch.z!=z || Time.unscaledTime-patch.born<.58f) continue;
+                    // A herd can walk a few metres farther for a dense stand.
+                    // An individual choosing its next bite still favours reach.
+                    float density=wideSearch ? patch.count/(float)(layer.rows*layer.rows) : 0;
                     double originX=x*(double)layer.side,originZ=z*(double)layer.side;
                     for(int i=0;i<patch.count;i++)
                     {
@@ -240,13 +338,13 @@ namespace Heliopause
                         var line=lines[plant.line];
                         float size=plant.scale*line.Length;
                         // A higher grazing jaw needs a taller plant.
-                        if(size<minSize) continue;
+                        if(size<minSize || plant.ecology.Forage<.18f || plant.remaining<1) continue;
                         float turn=1-Vector2.Dot(p.Direction,offset)/distance;
-                        float cost=Mathf.Abs(distance-reach)+1.15f*turn-.19f*size;
+                        float cost=Mathf.Abs(distance-reach)+1.15f*turn-.19f*size-(.32f+3*density)*plant.ecology.Forage;
                         if(line.Variant==(int)(p.Id%FloraLineage.Varieties)) cost-=.12f;
                         if(cost>=best) continue;
                         if((e-skipX)*(e-skipX)+(n-skipZ)*(n-skipZ)<.95f*.95f) continue;
-                        float y=plant.root.y+.032f*plant.scale;
+                        float y=plant.ground;
                         if(distance<reach+.25f && !Forage.Level(offset,y-ground,slope)) continue;
                         double u=e-browseX,v=n-browseZ,h=plant.root.y-browseY;
                         if(u*u+v*v+h*h>visible*visible || Plot(e,n)>=0) continue;

@@ -1,0 +1,70 @@
+# Shipyard
+
+[Development](development.md) · [Flying and hauling](flight-guide.md)
+
+Start with a job the pilot can finish. Kestrel carries one case beside its side hatch. On Sounder the pilot walks through engineering, enters the hold, seals the cargo bulkhead and lowers the stern ramp to load three pallet stations. That route determines where the reactor, doors and controls fit.
+
+## Inspect the current ships
+
+Run from the repository root on macOS with Python 3.9+ and Unity 6000.7.1f1. You can review packaged models without Blender.
+
+```sh
+python3 Tools/Blender/shipyard.py list
+python3 Tools/Blender/shipyard.py verify
+```
+
+The [Unity check](../Tools/Tests/Shipyard/verify.py) loads the registered ships in a muted, isolated editor. Compare matching views in `Logs/Shipyard/unity/`. Use `pressure` and `open` for the side hatch. For Sounder, compare `cargo-forward` with `cargo-passage` from engineering, then check `cargo-seal` from the hold.
+
+Use `verify --out Logs/Shipyard/before` to save a baseline. Check `report.json` in the output folder. A failed run can leave earlier images in place.
+
+## Choose a hull
+
+Sketch a side view, deck plan and pilot's view. Mark the cargo route, sightlines, hinge axes, landing pads and exhaust paths. Check clearance throughout door and gear travel.
+
+- **Derivative.** Reuse a compatible deck, helm and boarding rig. [Sounder](../Tools/Blender/Sounder/export.py) preserves Kestrel's outboard drive mounts while [cutting away the stern](../Tools/Blender/Sounder/shipcut.py) aft of Z = −9.30 m. Its `SND1` header lists removed parts by collection path, part name and material name. [Unity](../Assets/Heliopause/Runtime/KestrelModel.cs) matches all three before loading replacements.
+- **New hull.** If the route or propulsion layout demands a different structure, export a complete `KST1` model like [Kestrel](../Tools/Blender/Kestrel/Game/export.py).
+
+A third playable ship also needs game changes. [Saves](../Assets/Heliopause/Runtime/JourneyRecord.cs) and [LAN messages](../Assets/Heliopause/Runtime/CrewSession.cs) store a Sounder flag. Plan stable ship IDs, save migration, peer compatibility and changes to the selector, cargo limits and Unity checks.
+
+## Plan every pressure boundary
+
+Every door between occupied spaces separates two pressure compartments. This applies to new hulls and refits, including small rooms such as the washroom. An open-plan galley shares the cabin air until a door separates it. Drawers and equipment lockers remain furniture.
+
+1. Mark each compartment on the deck plan. Estimate its free volume in cubic metres after subtracting fixed equipment. Mark the two spaces that meet at each closed door. Exterior hatches and loading ramps connect one compartment to the environment.
+2. Extend the bulkhead from the deck to the overhead and tie its edges into the hull liner. Reserve room for the gasket, actuator and full travel of the leaves. Check handles, controls, cargo and a standing suit against the swept volume. Fit reachable controls on both faces, including when the leaves are fully retracted. A closing door must reopen for an obstruction.
+3. Match the plan in [ShipAir](../Assets/Heliopause/Runtime/ShipAir.cs). Register the layout in `For`, give every independent space a `Room` and a positive free volume, and use the closed leaf positions in `Layout.At`. Add one `Door` per opening with its own `Control`. Feed actual aperture into `Step` throughout travel. Reuse a layout only when its rooms, volumes and door positions still match.
+4. Carry each room's pressure and breathable air through saves, boarding and multiplayer. Use the same boundary for suit supply, leaks, sound and the habitat display. Keep moving door poses and obstruction checks synchronized between the captain and visitors.
+
+On Sounder the side hatch opens into the cabin. Separate doors lead from the cabin to the wet room and engineering. Engineering has a second door into the hold. Opening the stern ramp with that door closed must leave engineering, the cabin and the wet room pressurized.
+
+## Build the geometry
+
+Open [Kestrel.blend](../Tools/Blender/Kestrel/Kestrel.blend) in Blender 5.3.1. After generator edits, [regenerate and inspect the scene](../Tools/Blender/Kestrel/README.md#reproduce) first. [Game preparation scripts](../Tools/Blender/Kestrel/Game/) fit the deck and moving parts during export.
+
+Work in metres. Blender `(x, y, z)` maps to ship `(-y, z - 2.25, -x)`. In Unity, +X points starboard, +Y up and +Z forward. Give each moving part its own pivot and parent. Keep lamps and glazing separately addressable for damage.
+
+Add a `Hull` to `SHIPS` in [shipyard.py](../Tools/Blender/shipyard.py). Use repository-relative paths for the scene, exporter and optional test. Include imported helpers in `inputs`. Set `donor="Kestrel"` when reading Kestrel's export. Resolve [Resources](../Assets/Heliopause/Models/Resources/) from the exporter's `__file__` to keep `<Ship>.bytes` in the temporary project.
+
+```sh
+python3 Tools/Blender/shipyard.py build sounder --unity
+python3 Tools/Blender/shipyard.py check
+```
+
+`build sounder --unity` processes Kestrel first and tests both ships before replacing changed `.bytes` files. An open editor can import those changes. Builds reuse verified exports until inputs change or you pass `--fresh`.
+
+`check` always rebuilds, compares bytes and leaves packaged assets untouched. If identical inputs produce different exports, try explicit triangles in `Mesh.from_pydata` to stabilize face order.
+
+## Check the working ship
+
+Update the [walking surfaces](../Assets/Heliopause/Runtime/KestrelWalk.cs), [hull contacts](../Assets/Heliopause/Runtime/KestrelHull.cs), [weather boundary](../Assets/Heliopause/Runtime/WeatherShell.cs) and [thruster mounts](../Assets/Heliopause/Runtime/KestrelDrives.cs) wherever the shape changed. The mesh export does not generate these systems.
+
+For each new opening, add a probe in [PressureChecks.cs](../Tools/Tests/Shipyard/PressureChecks.cs) using the closed geometry and a normal across it. Check both sides. Simulate a breach from each occupied side, isolate the adjacent room, then reopen and verify air flows toward the breach. The Unity verification step requires a pressure check for every hull registered in `SHIPS`. Plain `build` and `check` only validate the export. Use `--unity` to check the layout before publishing new geometry.
+
+Run the [flight checks](development.md#freight-and-solo-progress) at a repeatable landing seed. Carry freight through the opening, operate both controls, step into a closing doorway and check the seals in a storm. [Board a friend's ship](../Tools/Tests/Crew/README.md), vent the hold and confirm both pilots see the same pressures from different rooms. Return to your own ship and verify its doors and air reserves.
+
+## Preserve the lesson
+
+Record the failing pose or seed, expected result and test command in the ship's README. Two regression tests from build 0016 show where to capture the lesson.
+
+- A triangle can span a cargo opening even when all three corners lie outside it. [The crop test](../Tools/Tests/Sounder/check_crop.py) verifies the remaining area and face orientation.
+- Switching from Sounder to Kestrel must hide the freighter's hold. [The title test](../Tools/Tests/Title/TitleChecks.cs) checks both directions and verifies that the preview adds no colliders.

@@ -32,10 +32,12 @@ namespace Heliopause
         public bool Ready => CanOpen && !Overturned;
         public float Incline => pitch;
         public Vector3 RampTip { get; private set; }
+        internal bool IsTread(in RaycastHit hit) =>
+            (hit.collider==deck || hit.collider==toe) && Vector3.Dot(hit.normal,hit.transform.up)>.995f;
         bool Grounded => !game.Hovering && !game.InOrbit && !game.WaterSite;
         public string HatchHint => !Grounded ? "Land before deploying ramp" :
             Overturned ? CanOpen ? "Hatch clear above the lintel" : "Clearing the hatch" :
-            game.DoorOpen ? "Seal hatch before moving ramp" : pathBlocked ? "Ramp path obstructed" :
+            game.SideHatchOpen ? "Seal hatch before moving ramp" : pathBlocked ? "Ramp path obstructed" :
             Kestrel && game.Outside && !CanOpen && InStairSweep ? "Stand clear of stairs" :
             Occupied && Ready ? "Stand clear of ramp" :
             !Requested ? Stowed ? "E   Deploy ramp" : "Retracting ramp" :
@@ -93,7 +95,7 @@ namespace Heliopause
 
         public bool Toggle()
         {
-            if(!Grounded || Overturned || game.Lost || game.DoorOpen || game.Outside || pathBlocked ||
+            if(!Grounded || Overturned || game.Lost || game.SideHatchOpen || game.Outside || pathBlocked ||
                 !manualStow && Occupied) return false;
             manualStow=!manualStow;
             return true;
@@ -101,7 +103,7 @@ namespace Heliopause
 
         public void Deploy()
         {
-            if(!Grounded || game.Lost || game.DoorOpen || game.Outside && (!Kestrel || InStairSweep)) return;
+            if(!Grounded || game.Lost || game.SideHatchOpen || game.Outside && (!Kestrel || InStairSweep)) return;
             manualStow=false;
         }
 
@@ -177,7 +179,7 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(Time.deltaTime<=0 || game.Lost || game.DoorOpen) return;
+            if(Time.deltaTime<=0 || game.Lost || game.SideHatchOpen) return;
             if(game.Outside && (!Kestrel || !Requested || Deployment==1 || InStairSweep)) return;
             bool landed=Grounded;
             if(!landed) manualStow=false;

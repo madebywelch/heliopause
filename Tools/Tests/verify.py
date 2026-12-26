@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run independent Unity checks against saved files. Never drive the open editor."""
 import argparse
-import concurrent.futures
+from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
@@ -123,7 +123,41 @@ def mirror(project, files):
         target.write_bytes(data)
 
 
+@contextmanager
+def unity_slot():
+    """Reserve one Unity run and yield the lock fd for exec on macOS."""
+    if sys.platform != "darwin":
+        yield
+        return
+    cache = Path.home() / "Library/Caches/com.madebywelch.heliopause"
+    cache.mkdir(parents=True, exist_ok=True)
+    with (cache / "verification.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("Another Heliopause check or build is running. Retry after it finishes.") from exc
+        try:
+            processes = subprocess.check_output(["/bin/ps", "-axww", "-o", "comm="],
+                                                text=True, errors="replace", timeout=5)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"Cannot check running Heliopause apps. Retry when ps is available. {exc}") from exc
+        if not processes.strip():
+            raise RuntimeError("Cannot check running Heliopause apps. ps returned no processes.")
+        for process in processes.splitlines():
+            name = Path(process.strip()).name
+            if name in ("Heliopause", "Heliopause Viewer"):
+                raise RuntimeError(f"{name} is open. Finish playing and close it before retrying verification.")
+        yield lock.fileno()
+
+
 def unity(command, env, timeout):
+    with unity_slot():
+        return run_editor(command, env, timeout)
+
+
+def run_editor(command, env, timeout):
+    if STOP.is_set():
+        raise RuntimeError("Cancelled")
     child = subprocess.Popen(command, env=env, start_new_session=True)
     deadline = time.monotonic() + timeout
     try:
@@ -184,6 +218,9 @@ def run(lane, files, digest, before, timeout):
                 method = "PlaytestBuilder.Build"
             cmd = [binary, "-batchmode", "-job-worker-count", "4", "-projectPath", str(project),
                    "-logFile", str(log), "-executeMethod", "Heliopause." + method]
+            if lane in ("player", "quick", "kestrel", "ecology"):
+                # Only the full Surveyor replay tests rendered light and sound.
+                cmd.extend(["-nographics", "-disable-audio"])
             if lane in ("quick", "player"):
                 cmd.append("-quit")
             result["syncSeconds"] = round(time.monotonic() - start, 2)
@@ -230,30 +267,24 @@ def summary(result):
 
 
 def watch(lanes, timeout):
-    # Each busy lane gets just the latest saved revision when it becomes free.
-    active, submitted = {}, {}
-    previous = None
-    with concurrent.futures.ThreadPoolExecutor(len(lanes)) as pool:
-        while not STOP.wait(.5):
-            for lane, job in list(active.items()):
-                if job.done():
-                    job.result()
-                    del active[lane]
-            try:
-                current = revision(ROOT)
-                stable = previous == current
-                previous = current
-                ready = [lane for lane in lanes if lane not in active and submitted.get(lane) != current]
-                if not stable or not ready:
-                    continue
-                files, digest = snapshot(ROOT, current)
-            except (FileNotFoundError, RuntimeError):
-                previous = None
+    previous = submitted = None
+    while not STOP.wait(.5):
+        try:
+            current = revision(ROOT)
+            stable = previous == current
+            previous = current
+            if not stable or submitted == current:
                 continue
-            for lane in ready:
-                submitted[lane] = current
-                active[lane] = pool.submit(run, lane, files, digest, current, timeout)
-            del files
+            files, digest = snapshot(ROOT, current)
+        except (FileNotFoundError, RuntimeError):
+            previous = None
+            continue
+        # A failed or superseded lane ends this pass. Restart from the newest stable edit.
+        submitted = current
+        for lane in lanes:
+            if STOP.is_set() or not run(lane, files, digest, current, timeout):
+                break
+        del files
     return 130
 
 
@@ -287,9 +318,7 @@ def main():
         return watch(lanes, timeout)
     before = revision(ROOT, args.suite == "player")
     files, digest = snapshot(ROOT, before)
-    with concurrent.futures.ThreadPoolExecutor(len(lanes)) as pool:
-        jobs = [pool.submit(run, lane, files, digest, before, timeout) for lane in lanes]
-        passed = all(job.result() for job in jobs)
+    passed = all(not STOP.is_set() and run(lane, files, digest, before, timeout) for lane in lanes)
     if before != revision(ROOT, args.suite == "player"):
         print("Inputs changed. Run again on the current source.")
         return 1

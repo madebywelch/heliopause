@@ -73,8 +73,9 @@ namespace Heliopause
             {
                 scan=.15f;
                 float speed=flight.Velocity.magnitude;
-                float brake=ProximityFlight.BrakeDistance(speed)/Mathf.Max(1,speed);
-                Seconds=Predict(Mathf.Min(10,5+brake));
+                var mass=game.Mass;
+                float brake=ProximityFlight.BrakeDistance(speed,mass.AccelerationScale)/Mathf.Max(1,speed);
+                Seconds=Predict(Mathf.Min(10,5+brake),mass);
                 if(Seconds<=0) { Clear(); return; }
                 clearTime=0;
                 Urgent=Seconds<=1.6f+brake+(Urgent?.45f:0);
@@ -128,12 +129,14 @@ namespace Heliopause
             return time;
         }
 
-        float Predict(float horizon)
+        float Predict(float horizon,ShipMass mass)
         {
             var flight=game.Local;
             var v=flight.Velocity;
             float height=flight.Position.y;
             float power=game.DriveReady?game.Throttle:0;
+            float spool=game.EngineSpool;
+            float accelerationScale=mass.AccelerationScale, dragScale=mass.DragScale;
             var pose=game.Rotation;
             // Surface relief is capped at 150 m. Exclude high passes unless
             // a powered dive or a ballistic descent can reach the surface.
@@ -156,10 +159,11 @@ namespace Heliopause
                 float t=i*step, y=height+offset.y;
                 float air=Squall.DensityAt(Mathf.Max(0,y));
                 var g=Vector3.down*Orbit.GravityAt(y);
-                var trim=game.Holding ? -ProximityFlight.Drag(wind,air) : Vector3.zero;
+                var trim=game.Holding ? -ProximityFlight.Drag(wind,air,pose,dragScale) : Vector3.zero;
                 float h=Mathf.Max(0,y-deck*(1-Mathf.InverseLerp(252,420,y)));
-                var thrust=ProximityFlight.Thrust(pose,input,power,game.Holding,v,g,h,air,step,trim);
-                var dv=(g+thrust+ProximityFlight.Drag(wind-v,air))*step;
+                spool=DriveResponse.Step(spool,game.EngineOn,step);
+                var thrust=ProximityFlight.Thrust(pose,input,power,game.Holding,v,g,h,air,step,trim,spool,accelerationScale,dragScale);
+                var dv=(g+thrust+ProximityFlight.Drag(wind-v,air,pose,dragScale))*step;
                 // Above the local contact band, altitude follows the sphere.
                 if(y>420) dv.y+=(v.x*v.x+v.z*v.z)*step/((float)OceanWorld.Radius+y);
                 offset+=(v+dv*.5f)*step;

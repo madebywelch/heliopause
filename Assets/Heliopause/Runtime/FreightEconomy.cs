@@ -71,25 +71,5 @@ namespace Heliopause
             SaveWallet();
             return true;
         }
-
-        public bool Confiscate(Expedition game,int slot,int fine)
-        {
-            var job=this[slot];
-            if(job?.Kind!=FreightKind.Contraband || fine<0 || game.Crew?.Visiting==true) return false;
-            int paid=Math.Min(Credits,fine);
-            Remove(slot);
-            Credits-=paid;
-            Persist(game);
-            if(fine==0) return Report("Cargo surrendered");
-            return Report(paid==0?"Cargo seized":$"Cargo seized   -{paid:N0} cr");
-        }
-
-        public void ClearCustoms(int slot)
-        {
-            var job=this[slot];
-            if(job==null || job.Inspected || job.Kind==FreightKind.Contraband) return;
-            job.Inspected=true;
-            job.Revision++;
-        }
     }
 }

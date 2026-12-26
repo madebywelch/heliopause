@@ -14,13 +14,18 @@ namespace Heliopause
         float next,nextAttitude,chartHeading;
         int focus=-1;
         string lastWarning;
-        bool wide,dragging,wasFocused;
+        bool wide,dragging,wasFocused,wasWarping;
         public bool WeatherChart {get;private set;}
         public bool WorldSurvey {get;private set;}
         TerrainChart chart;
         public float ChartRange => chart?.Range ?? 0;
-        const int ThrottleFocus=28, BackFocus=29, WorldFocus=30, DestinationFocus=31, LifeFocus=DestinationFocus+OceanWorld.WorldCount;
+        public bool LifeSupport { get; private set; }
+        const int ThrottleFocus=28, BackFocus=29, WorldFocus=30, SealFocus=31, AirFocus=32, ServiceFocus=33,
+            DestinationFocus=34, LifeFocus=DestinationFocus+OceanWorld.WorldCount;
         static readonly Rect BackTab=new(-237,104,89,38), WorldTab=new(-86,104,102,38), LifeTab=new(24,104,80,38);
+        static readonly Rect SealTab=new(78,-145,157,39);
+        static readonly Rect AirTab=new(-113,104,179,38), ServiceTab=new(16,-101,216,35);
+        const float CircuitTop=26, CircuitHeight=26;
         const float Sweep=132, Refresh=.10f;
         internal const float GearCaution=.8f;
         static readonly Vector2 Dial=new(-121,-6);
@@ -136,8 +141,14 @@ namespace Heliopause
             {
                 int col=p.x>=0 ? 1 : 0;
                 float x=p.x-(col==1 ? 12 : -224);
-                int row=Mathf.FloorToInt((26-p.y)/32);
-                if(x>=0 && x<212 && row>=0 && row<5) focus=18+col*5+row;
+                int row=Mathf.FloorToInt((CircuitTop-p.y)/CircuitHeight);
+                if(SealTab.Contains(p)) focus=SealFocus;
+                else if(AirTab.Contains(p)) focus=AirFocus;
+                else if(LifeSupport)
+                {
+                    if(ServiceTab.Contains(p) && ServiceAvailable) focus=ServiceFocus;
+                }
+                else if(x>=0 && x<212 && row>=0 && row<5) focus=18+col*5+row;
             }
             if(focus<0 && power && screens[0].Hit(origin,direction,out var nav))
             {
@@ -150,12 +161,43 @@ namespace Heliopause
                     else if(WeatherChart && !WorldSurvey && WeatherHit(nav,click,out string hint)) return hint;
                     else if(game.InOrbit && !WorldSurvey && !WeatherChart)
                         for(int world=0;world<OceanWorld.WorldCount;world++)
-                            if(world!=OceanWorld.World && DestinationTab(world).Contains(nav))
+                            if(game.Route.CanSelect(world) && DestinationTab(world).Contains(nav))
                                 focus=DestinationFocus+world;
                 }
             }
             if(previous!=focus) next=0;
             if(focus<0) return null;
+            if(focus==AirFocus)
+            {
+                if(click)
+                {
+                    LifeSupport=!LifeSupport;
+                    game.SwitchSound(LifeSupport);
+                    next=0;
+                }
+                return LifeSupport?"Back to habitat controls":"Compartment air and water tanks";
+            }
+            if(focus==ServiceFocus)
+            {
+                if(click && game.systems.ServiceWater())
+                {
+                    game.SwitchSound(true);
+                    next=0;
+                }
+                return "Refill fresh water and empty both waste tanks";
+            }
+            if(focus==SealFocus)
+            {
+                if(!game.DoorsLocked && BlockedDoor is string blocked) return blocked;
+                if(click)
+                {
+                    if(game.DoorsLocked) game.UnlockDoors();
+                    else if(!game.SealDoors()) return null;
+                    game.SwitchSound(game.DoorsLocked);
+                    next=0;
+                }
+                return game.DoorsLocked?"Unlock exterior doors":"Close doors and lock exterior";
+            }
             if(focus==BackFocus)
             {
                 if(click && game.pointer.CloseMap()) game.SwitchSound(false);
@@ -165,13 +207,10 @@ namespace Heliopause
             if(focus>=DestinationFocus)
             {
                 int world=focus-DestinationFocus;
-                if(click && game.Route.Select(world))
+                if(click)
                 {
-                    // Recompute the cue and jump interlocks in the same input
-                    // frame. Selecting a body never engages the drive.
-                    FreightRoute.FocusCourse(game.Manifest,world);
-                    game.Route.Observe(game.Path,game.Attitude);
-                    game.SwitchSound(true);
+                    // Selecting a body explicitly supersedes a local depot pin.
+                    game.Map.SetCourse(game,world);
                     next=0;
                 }
                 return "Select "+OceanWorld.Name(world);
@@ -198,8 +237,19 @@ namespace Heliopause
                 if(click) game.Map.Show(game);
                 return "System map";
             }
-            bool jumping=command=="Jump" && !game.Route.Active;
-            bool cancelling=game.Route.Assisting;
+            if(command=="Jump")
+            {
+                string hint=game.Route.Active?"Exit warp":game.Route.Assisting?"Cancel assisted warp":
+                    game.Route.OrbitalHop?"Warp around the planet to the depot":
+                    LocalFreight?"Show freight marker":"Jump to "+game.Route.Destination;
+                if(click)
+                {
+                    if(LocalFreight) WeatherChart=WorldSurvey=LifeMap=InspectingWeather=false;
+                    game.HelmAction(command);
+                    next=0;
+                }
+                return hint;
+            }
             if(click)
             {
                 if(command=="Zoom" && LifeMap) fullScope=!fullScope;
@@ -213,12 +263,11 @@ namespace Heliopause
                     1=>game.Holding || game.Local.Lifting,2=>game.Leveling,3=>WeatherChart,8=>true,
                     _=>game.systems.IsOn(command)
                 };
-                if(!jumping) game.SwitchSound(enabled);
+                game.SwitchSound(enabled);
                 next=0;
             }
             return focus switch
             {
-                0 when command=="Jump" => cancelling?"Cancel assisted warp":jumping ? "Jump to "+game.Route.Destination : "Reverse course",
                 0 when LifeMap => fullScope?"Auto range on contact":"Show full scan range",
                 0 => wide ? "Zoom in" : "Zoom out",
                 1 => game.Holding?"Release hold":game.Hovering || game.InOrbit?"Brake and hold":"Lift off",
@@ -236,6 +285,7 @@ namespace Heliopause
 
         bool Ready => game.DriveReady && game.Throttle>=.2f;
         bool CanSurvey => !game.Route.Active && !game.Route.Assisting && !game.Route.Waiting;
+        bool LocalFreight => CanSurvey && game.Map.LocalGuidance(game);
         bool RangeActive => game.InOrbit?game.Route.Active || game.Route.Assisting:LifeMap?fullScope:wide;
 
         bool Enabled(int index,bool power)
@@ -243,6 +293,7 @@ namespace Heliopause
             if((game.Route.Active || game.Route.Assisting) && index<10) return index is 0 or 5;
             return index switch
             {
+                0 when game.InOrbit && LocalFreight && !game.Route.OrbitalHop => power,
                 0 when game.InOrbit => power && Ready && !game.DoorOpen && game.PowerPercent>=Transfer.WarpReserve &&
                     (!game.Route.WaitRequired || game.Route.CanWait && game.Throttle<=.2f),
                 0 when LifeMap => power && Detector?.Count>0,
@@ -262,7 +313,8 @@ namespace Heliopause
 
         string KeyLabel(int index) => index switch
         {
-            0 when game.InOrbit => game.Route.Assisting?"CANCEL":game.Route.Active ? "TURN":"JUMP",
+            0 when game.InOrbit && LocalFreight && !game.Route.OrbitalHop => "PIN",
+            0 when game.InOrbit => game.Route.Assisting?"CANCEL":game.Route.Active ? "EXIT":"JUMP",
             0 when LifeMap => fullScope?"AUTO":"FULL",
             4 when game.InOrbit => game.Warp>1?"1X":"30X",
             1 when !game.Hovering && !game.InOrbit => "LIFT",
@@ -283,10 +335,11 @@ namespace Heliopause
             // Paint the same frame as the spoken cue, including when alerts
             // are muted or the pilot has zoomed in on another navigation tab.
             string warning=game.Warning?.Text;
-            if(wasFocused!=game.pointer.MapFocused || lastWarning!=warning)
+            if(wasFocused!=game.pointer.MapFocused || lastWarning!=warning || wasWarping!=game.Route.Active)
             {
                 lastWarning=warning;
                 wasFocused=game.pointer.MapFocused;
+                wasWarping=game.Route.Active;
                 next=0;
             }
             if(Time.time>=next)
@@ -373,10 +426,11 @@ namespace Heliopause
             p.Text(116,y,$"{error.y:UP 0.0;DN 0.0;0}°",19,tint,false,120);
         }
 
-        static Rect DestinationTab(int world)
+        Rect DestinationTab(int world)
         {
-            int slot=world<OceanWorld.World?world:world-1;
-            float step=474f/(OceanWorld.WorldCount-1);
+            bool primary=game.Route.InTransitSpace;
+            int slot=primary || world<OceanWorld.World?world:world-1;
+            float step=474f/(primary?OceanWorld.WorldCount:OceanWorld.WorldCount-1);
             return new(-232+slot*step,56,step-10,38);
         }
 
@@ -386,6 +440,15 @@ namespace Heliopause
                 p.Line(center+Direction(i*90)*7,center+Direction((i+1)*90)*7,3,tint);
         }
 
+        bool FreightApproach(out Vector2 offset,out float pitch,out string label)
+        {
+            if(LocalFreight) return FreightRoute.Approach(game,out offset,out pitch,out label);
+            offset=default;
+            pitch=0;
+            label=null;
+            return false;
+        }
+
         void Orbital(Panel p)
         {
             var route=game.Route;
@@ -393,17 +456,18 @@ namespace Heliopause
             var color=locked ? Cyan : Gold;
             string state=route.Waiting?"WAIT 30X":route.Assisting?"ALIGNING":route.Eclipsed?"ECLIPSE":
                 !route.Clear?"OCCLUDED":locked?"ALIGNED":route.WaitRequired?"CLOSING":"CLEAR";
-            bool freight=FreightRoute.Approach(game,out var approach,out float descent,out var mark);
+            bool freight=FreightApproach(out var approach,out float descent,out var mark);
             NavigationHeader(p,freight?mark:state,freight || !route.Clear);
 
             for(int world=0;world<OceanWorld.WorldCount;world++)
             {
-                if(world==OceanWorld.World) continue;
+                if(world==OceanWorld.World && !route.InTransitSpace) continue;
                 var area=DestinationTab(world);
-                bool target=world==route.TargetWorld;
-                if(CanSurvey) Tab(p,area,DestinationFocus+world,OceanWorld.Name(world),target);
-                else p.Text(area.center.x,68,OceanWorld.Name(world),19,target?Cyan:Muted,true);
-                if(target && !freight) DestinationMark(p,new(area.x+16,area.center.y),color);
+                bool target=!freight && world==route.TargetWorld;
+                float inset=target && route.InTransitSpace?22:0;
+                if(CanSurvey) Tab(p,area,DestinationFocus+world,OceanWorld.Name(world),target,inset);
+                else p.Text(area.center.x+inset*.5f,68,OceanWorld.Name(world),19,target?Cyan:Muted,true,area.width-8-inset);
+                if(target) DestinationMark(p,new(area.x+13,area.center.y),color);
             }
             // This is a compass, not a projection of pitch onto north. The
             // diamond marks the destination azimuth, the arrow actual motion.
@@ -486,39 +550,59 @@ namespace Heliopause
                 game.Warp>1 || low<Squall.AtmosphereTop?Gold:White,true,466);
         }
 
-        void Passage(Panel p)
+        static void OrbitTrack(Panel p,float progress)
         {
-            var route=game.Route;
-            bool reverse=route.Returning;
-            NavigationHeader(p,reverse?"RETURN":"OUTBOUND");
+            var center=new Vector2(0,-316);
+            const float radius=389;
+            p.Circle(center,radius-26,3,Grid,71,-35.5f);
+            p.Circle(center,radius,4,Muted,60,-30);
+            p.Circle(center,radius,4,Cyan,60*progress,-30);
+            p.Circle(center+Direction(-30)*radius,5,5,Muted);
+            DestinationMark(p,center+Direction(30)*radius,Gold);
+            var up=Direction(60*progress-30);
+            var along=new Vector2(up.y,-up.x);
+            var point=center+up*radius;
+            p.Line(point-10*along+9*up,point+10*along,4,White);
+            p.Line(point-10*along-9*up,point+10*along,4,White);
+        }
+
+        static void TransferTrack(Panel p,Transfer route)
+        {
+            string origin=route.TargetWorld==OceanWorld.World?"DEPARTURE":route.Origin;
             const float y=29;
             for(int i=0;i<2;i++)
             {
                 float x=i==0?-186:186;
-                var color=(i==0)==reverse?Cyan:Muted;
+                var color=i==0?Muted:Cyan;
                 p.Circle(new(x,y),24,2,Grid);
                 p.Circle(new(x,y),15,3,color);
-                p.Text(x,69,i==0?route.Origin:route.Destination,16,color,true);
+                p.Text(x,69,i==0?origin:route.Destination,16,color,true,100);
             }
             const float span=146;
             float nose=Mathf.Lerp(-span,span,route.Progress);
-            float origin=reverse?span:-span;
-            float tail=reverse?10:-10;
             p.Bar(-span,y,span*2,3,Grid);
-            p.Bar(origin,y,nose-origin,3,Cyan);
+            p.Bar(-span,y,nose+span,3,Cyan);
             for(int i=1;i<20;i++)
                 p.Bar(Mathf.Lerp(-span,span,.05f*i),y,1.8f,i%5==0?18:9,Muted);
-            p.Line(new(nose+tail,y+9),new(nose-tail,y),4,White);
-            p.Line(new(nose+tail,y-9),new(nose-tail,y),4,White);
-            float progress=reverse?1-route.Progress:route.Progress;
+            p.Line(new(nose-10,y+9),new(nose+10,y),4,White);
+            p.Line(new(nose-10,y-9),new(nose+10,y),4,White);
+        }
+
+        void Passage(Panel p)
+        {
+            var route=game.Route;
+            NavigationHeader(p,route.OrbitalHop?"ORBITAL WARP":"IN WARP");
+            if(route.OrbitalHop) OrbitTrack(p,route.Progress);
+            else TransferTrack(p,route);
+            string target=route.OrbitalHop ? game.Freight?.Focus?.PickupLeg==true?"PICKUP":"DELIVERY" : route.Destination;
             p.Text(-164,-27,"TO",14,Muted,true);
-            p.Text(-164,-59,reverse?route.Origin:route.Destination,22,Cyan,true);
+            p.Text(-164,-59,target,22,Cyan,true,142);
             p.Text(0,-27,"PASSAGE",14,Muted,true);
-            p.Text(0,-59,$"{progress*100:0.0}%",22,White,true);
+            p.Text(0,-59,$"{route.Progress*100:0.0}%",22,White,true);
             p.Text(164,-27,"ARRIVAL IN",14,Muted,true);
             p.Text(164,-59,TimeLeft(route.SecondsLeft),22,White,true,136);
             p.Bar(-235,-92,470,1.5f,Grid);
-            p.Text(0,-127,"J   REVERSE COURSE",16,Cyan,true);
+            p.Text(0,-127,"J   EXIT WARP TO FREE FLIGHT",16,Cyan,true);
         }
 
         // Project the surveyed clearing onto the local tangent plane. Use the
@@ -598,11 +682,11 @@ namespace Heliopause
             return ($"DAYLIGHT   SUN +{light.elevation:0}°",Cyan);
         }
 
-        void Tab(Panel p,Rect area,int index,string label,bool lit=true)
+        void Tab(Panel p,Rect area,int index,string label,bool lit=true,float inset=0)
         {
             var tint=focus==index?Gold:lit?Cyan:White;
             p.Bar(area.x,area.center.y,area.width,area.height-4,Grid);
-            p.Text(area.center.x,area.center.y-7,label,20,tint,true,area.width-8);
+            p.Text(area.center.x+inset*.5f,area.center.y-7,label,20,tint,true,area.width-8-inset);
             p.Bar(area.x,area.y,area.width,2.5f,lit || focus==index?tint:Muted);
         }
 
@@ -854,10 +938,13 @@ namespace Heliopause
             if(WeatherChart) { WeatherMap(p); return; }
             if(game.InOrbit) { Orbital(p); return; }
             bool low=game.Hovering && game.Local.Clearance<80;
-            bool freight=FreightRoute.Approach(game,out var approach,out float descent,out var mark);
+            bool freight=FreightApproach(out var approach,out float descent,out var mark);
             bool acid=game.Exposure.HullAcid>.02f;
-            NavigationHeader(p,acid?$"ACID {game.Exposure.HullAcid:0%}":game.Afloat?"SWELL":
-                freight?mark:low?game.WaterSite?"OVER WATER":"OVER LAND":game.Map.WaypointSet?"WP "+game.Route.Destination:"SURFACE",acid);
+            string state=low?game.WaterSite?"OVER WATER":"OVER LAND":game.Map.WaypointSet?"WP "+game.Route.Destination:"SURFACE";
+            if(freight) state=mark;
+            else if(LocalFreight && game.Freight.Focus is { Stage: FreightStage.Carried, LoadedOnce: false } pickup)
+                state=$"TO {(game.ObservedRamp==null?"RACK":"BAY")} {pickup.Slot+1}";
+            NavigationHeader(p,acid?$"ACID {game.Exposure.HullAcid:0%}":game.Afloat?"SWELL":state,acid);
 
             var c=new Vector2(-125,-6);
             float heading=TerrainChart.Heading(game);
@@ -874,7 +961,9 @@ namespace Heliopause
             float conflict=active?risk.Seconds:
                 game.Hovering && (moving || v.y<0)?chart.TerrainWarning(game,lookAhead,out water):0;
             var site=LandingSite.Current;
-            var flat=freight?approach:site.Valid?SiteVector(game.Latitude,game.SurfaceAngle,site.Latitude,site.Longitude):Vector2.zero;
+            bool pinned=game.Map.TrySurfacePin(OceanWorld.World,out double pinLat,out double pinLon);
+            var pin=pinned?SiteVector(game.Latitude,game.SurfaceAngle,pinLat,pinLon):Vector2.zero;
+            var flat=freight?approach:pinned?pin:site.Valid?SiteVector(game.Latitude,game.SurfaceAngle,site.Latitude,site.Longitude):Vector2.zero;
             chart.Draw(p,c,game,wide);
             p.Circle(c,48,1.5f,Muted);
             p.Circle(c,95,1.5f,Muted);
@@ -896,16 +985,22 @@ namespace Heliopause
             {
                 var marker=c+Vector2.ClampMagnitude(TerrainChart.Relative(flat,heading)*(96/chart.Range),87);
                 if(freight) DestinationMark(p,marker,Gold);
+                else if(pinned) DestinationMark(p,marker,Cyan);
                 else p.Circle(marker,7,3,Gold);
+                if(freight && pinned && pin.magnitude>1)
+                {
+                    var second=c+Vector2.ClampMagnitude(TerrainChart.Relative(pin,heading)*(96/chart.Range),87);
+                    if((second-marker).sqrMagnitude>16*16) DestinationMark(p,second,Cyan);
+                }
             }
             Bow(p,c);
 
             var air=game.weather.Airflow;
             var wind=air.SurfaceWind;
-            if(freight || !low && site.Valid)
+            if(freight || !low && (pinned || site.Valid))
             {
                 string bearing=flat.magnitude<(freight?1:.1f)?"HERE":$"{Bearing(flat):000}°";
-                Readout(p,55,(freight?mark:"SITE")+"   /   "+bearing,Distance(flat.magnitude),Gold);
+                Readout(p,55,(freight?mark:pinned?"PIN":"SITE")+"   /   "+bearing,Distance(flat.magnitude),pinned && !freight?Cyan:Gold);
             }
             else if(low)
             {
@@ -957,7 +1052,6 @@ namespace Heliopause
             var light=SurfaceLight();
             p.Bar(-235,-111,470,1.5f,Grid);
             p.Text(-232,-135,$"HDG {Bearing(nose):000}°    RANGE {Distance(chart.Range)}",17,White,false,229);
-            if(DrawCustoms(p,c,heading)) return;
             if(freight && low && !game.WaterSite)
             {
                 float slope=Vector3.Angle(game.Local.GroundNormal,Vector3.up);
@@ -1042,10 +1136,10 @@ namespace Heliopause
 
         // H brakes along the velocity vector. Resolve the stopping range
         // vertically so a fast, shallow approach is not reported as a dive.
-        public static float VerticalBrakeDistance(float speed,float verticalSpeed)
+        public static float VerticalBrakeDistance(float speed,float verticalSpeed,float accelerationScale=1)
         {
             if(speed<=0 || verticalSpeed>=0) return 0;
-            return ProximityFlight.BrakeDistance(speed)*Mathf.Clamp01(-verticalSpeed/speed);
+            return ProximityFlight.BrakeDistance(speed,accelerationScale)*Mathf.Clamp01(-verticalSpeed/speed);
         }
 
         void Flight(Panel p)
@@ -1098,13 +1192,13 @@ namespace Heliopause
                 Readout(p,-71,net<0?"BATTERY CHARGING":net>0?"BATTERY DRAIN":"NET POWER",PowerRate(net),Cyan);
                 p.Bar(-235,-107,470,1.5f,Grid);
                 if(HullDamage.SolarHeat(game.Sun.Flux)>0)
-                    p.Text(0,-135,"SOLAR HEAT   /   J REVERSES COURSE",18,game.Sun.Flux>HullDamage.SolarLimit?Red:Gold,true,465);
-                else p.Text(0,-135,"COURSE LOCKED   /   AUTO CAPTURE",18,White,true);
+                    p.Text(0,-135,"SOLAR HEAT   /   J   EXIT WARP",18,game.Sun.Flux>HullDamage.SolarLimit?Red:Gold,true,465);
+                else p.Text(0,-135,"AUTO CAPTURE   /   J   EXIT WARP",18,White,true,465);
                 return;
             }
             var attitude=AttitudeDegrees(game.Rotation,game.Bank);
             Horizon(p,attitude);
-            p.Text(Dial.x,-99,game.Starting?$"START {game.StartRemaining:0.0}s":engine?$"THR  {throttle*100:0}%":game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,118);
+            p.Text(Dial.x,-99,game.Starting?$"SPOOL  {game.EngineSpool*100:0}%":engine?$"THR  {throttle*100:0}%":game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,118);
 
             p.Text(3,72,"PITCH",17,Muted);
             p.Text(125,72,"BANK",17,Muted);
@@ -1121,9 +1215,12 @@ namespace Heliopause
             if(flying && game.Local.Clearance<200) Metric(-47,"AGL",$"{game.Local.Clearance:0.0} M",White);
             else if(game.Altitude>ProximityFlight.DeepAltitude) Metric(-47,"ALT",SpaceRange(game.Altitude*.001),White);
             else Metric(-47,"ALT",game.Altitude>=1000?$"{game.Altitude*.001f:0.00} KM":$"{game.Altitude:0.0} M",White);
-            Metric(-86,"V/S",Mathf.Abs(rate)>=10000?$"{rate*.001f:+0.00;-0.00;0.00} KM/S":$"{rate:+0.0;-0.0;0.0} M/S",
+            if(!space && !flying && game.Crew?.Visiting!=true)
+                Metric(-86,"MASS",$"{game.Mass.Kilograms:N0} KG",White);
+            else Metric(-86,"V/S",Mathf.Abs(rate)>=10000?$"{rate*.001f:+0.00;-0.00;0.00} KM/S":$"{rate:+0.0;-0.0;0.0} M/S",
                 approach && contact>limit ? contact>8?Red:Gold:Cyan);
-            float drop=VerticalBrakeDistance(game.PilotSpeed,rate);
+            var thrustScale=game.Mass.AccelerationScale;
+            float drop=VerticalBrakeDistance(game.PilotSpeed,rate,thrustScale);
             float clearance=space?game.Altitude:game.Local.Clearance;
             bool urgent=(space || flying) && rate< -limit && clearance<=drop-rate*3;
             string cue;
@@ -1131,7 +1228,8 @@ namespace Heliopause
             string message=game.Message;
             if(game.damage.Integrity<=0)
             {
-                cue="DRIVE LOCKED    /    REPAIR HULL AT HATCH";
+                cue=game.damage.CanPatch ? "DRIVE LOCKED    /    O   INSPECT    /    F   BRACE AT HATCH" :
+                    "DRIVE LOCKED    /    O   INSPECT";
                 color=Red;
             }
             else if(game.Bay?.Isolated==true)
@@ -1165,13 +1263,17 @@ namespace Heliopause
             }
             else if(!game.damage.CanSeal)
             {
-                cue=LeakAlert(game.damage.StrongestLeak)+"   /   F AT HATCH TO REPAIR";
+                cue=LeakAlert(game.damage.StrongestLeak)+(game.damage.CanPatch?"   /   F AT HATCH TO REPAIR":"");
                 color=Gold;
             }
             else if(game.OnSuit && !game.systems.IsOn("Ventilation")) { cue="TURN ON VENTILATION"; color=Gold; }
             else if(!string.IsNullOrEmpty(message) && message.Length<=35) { cue=message.ToUpperInvariant(); color=Gold; }
             else if(!engine) { cue="I   START ENGINE"; color=Gold; }
-            else if(game.DoorOpen) { cue="CLOSE HATCH"; color=Gold; }
+            else if(game.DoorOpen)
+            {
+                cue=BlockedDoor ?? (game.DoorsLocked?"SEALING DOORS":"HABITAT   /   SEAL + LOCK");
+                color=Gold;
+            }
             else if(game.Route.Assisting)
             {
                 cue=game.Route.Waiting && game.Route.CanWait?
@@ -1187,14 +1289,14 @@ namespace Heliopause
             else if(space && game.Warp>1) { cue="TIME 30X    /    T   RESTORE REAL TIME"; color=Gold; }
             else if(fastLevel)
             {
-                float stop=ProximityFlight.LevelBrakeDistance(game.PilotSpeed,game.Altitude);
+                float stop=ProximityFlight.LevelBrakeDistance(game.PilotSpeed,game.Altitude,thrustScale);
                 float surface=(float)(stop*OceanWorld.Radius/(OceanWorld.Radius+game.Altitude));
                 cue=$"{(game.Holding?"BRAKING":"H   BRAKE")}   /   EST STOP {Distance(surface)}";
                 color=Cyan;
             }
-            else if(space && FreightRoute.Approach(game,out var cargoAim,out float dive,out _))
+            else if(space && FreightApproach(out var cargoAim,out float dive,out _))
             {
-                cue=dive<30?"TRACK GOLD MARKER    /    R   LEVEL":
+                cue=dive<30?"TRACK FREIGHT MARKER    /    R   LEVEL":
                     $"HDG {Bearing(cargoAim):000}°    /    NOSE DOWN {dive:0}°    /    THRUST";
                 color=Gold;
             }
@@ -1234,7 +1336,7 @@ namespace Heliopause
 
         static string LeakAlert(HullDamage.Opening opening)
         {
-            if(opening.Hatch) return "HATCH LEAK";
+            if(opening.Hatch) return opening.Point.z< -17 ? "STERN GATE LEAK" : "HATCH LEAK";
             var point=opening.Point;
             return opening.Pane switch
             {
@@ -1257,14 +1359,97 @@ namespace Heliopause
             return kw>=1000?$"{kw*.001f:0.00} MW":kw<10?$"{kw:0.000} kW":$"{kw:0.0} kW";
         }
 
+        string BlockedDoor => game.SideHatchOpen && game.HatchBlocked?"HATCH BLOCKED":
+            game.RampUnsealed && game.RampBlocked?"STERN BLOCKED":null;
+        bool RampRequested => game.Crew.Visiting?game.Crew.VisitingRampRequested:game.RampRequested;
+
+        void Doors(Panel p)
+        {
+            bool stern=game.ObservedRamp!=null;
+            var cargo=game.Bay.CargoDoor;
+            float width=304f/(2+(stern?1:0)+(cargo!=null?1:0));
+            float x=-232+width*.5f;
+            void Status(string label,bool open,bool closing,bool blocked,bool secured=false)
+            {
+                var state=!open?secured?"SECURE":"CLOSED":blocked?"BLOCKED":closing?"CLOSING":"OPEN";
+                p.Text(x,-120,label,15,Muted,true,width-6);
+                p.Text(x,-140,state,17,!open?Cyan:blocked?Red:Gold,true,width-6);
+                x+=width;
+            }
+            // A lock request latches before the moving leaves reach their stops.
+            bool secure=game.DoorsLocked && !game.DoorOpen;
+            Status("HATCH",game.SideHatchOpen,!game.HatchRequested,game.HatchBlocked,secure);
+            if(stern) Status("STERN",game.RampUnsealed,!RampRequested,game.RampBlocked,secure);
+            var door=game.Bay.Door;
+            Status("ENG BAY",door.Open || door.Progress>0,!door.Open,door.Occupied);
+            if(cargo!=null) Status("CARGO",cargo.Open || cargo.Progress>0,!cargo.Open,cargo.Open && cargo.Occupied);
+            Tab(p,SealTab,SealFocus,game.DoorsLocked?"UNLOCK":"SEAL + LOCK",!game.DoorsLocked);
+        }
+
+        bool ServiceAvailable => game.systems.Water.Fresh<WaterState.FreshCapacity && game.systems.CanServiceWater;
+
+        void AirAndWater(Panel p)
+        {
+            p.Text(-226,74,"ZONE",16,Muted);
+            p.Text(-102,74,"kPa",16,Muted,true);
+            p.Text(-36,74,"AIR",16,Muted,true);
+            p.Bar(0,-1,1.5f,194,Grid);
+            void Zone(float y,string label,ShipAir.Room room)
+            {
+                float pressure=game.Atmosphere.Pressure(room);
+                float oxygen=game.Atmosphere.Oxygen(room);
+                Color tint=game.Atmosphere.Leaking(room)?Red:game.Atmosphere.Exposed(room)?Gold:
+                    game.Atmosphere.Pumping(room) && oxygen<99.95f?Cyan:White;
+                p.Text(-226,y,label,17,tint,false,91);
+                p.Text(-102,y,$"{pressure:0.0}",18,pressure<80?Gold:White,true,58);
+                p.Text(-36,y,$"{oxygen:0}%",18,oxygen<85?Gold:White,true,56);
+            }
+            Zone(41,"CABIN",ShipAir.Room.Cabin);
+            Zone(7,"ENGINE",ShipAir.Room.Engineering);
+            Zone(-27,"WASH",ShipAir.Room.WetRoom);
+            if(game.ObservedRamp!=null) Zone(-61,"CARGO",ShipAir.Room.Cargo);
+            p.Text(-226,-93,"OPEN",14,Gold);
+            p.Text(-159,-93,"LEAK",14,Red);
+            p.Text(-97,-93,"PUMPING",14,Cyan);
+
+            p.Text(16,74,"TANKS",16,Muted);
+            p.Text(175,74,"L / MAX",16,Muted,true);
+            void Tank(float y,string label,double litres,int capacity,bool supply=false)
+            {
+                float level=(float)(litres/capacity);
+                Color tint=(supply?level<.1f:level>.9f)?Gold:Cyan;
+                p.Text(16,y,label,17,White);
+                p.Text(175,y,$"{litres:0.0} / {capacity}",18,tint,true,112);
+                p.Bar(16,y-8,216,4,Grid);
+                if(level>0) p.Bar(16,y-8,216*level,4,tint);
+            }
+            var water=game.systems.Water;
+            Tank(44,"FRESH",water.Fresh,WaterState.FreshCapacity,true);
+            Tank(6,"GREY",water.Grey,WaterState.GreyCapacity);
+            Tank(-32,"BLACK",water.Black,WaterState.BlackCapacity);
+            if(ServiceAvailable) Tab(p,ServiceTab,ServiceFocus,"REFILL + PUMP OUT");
+            else p.Text(124,-89,water.Fresh==WaterState.FreshCapacity?"TANKS SERVICED":
+                $"LAND WITHIN {CourierManifest.Reach} m OF DEPOT",15,Muted,true,216);
+        }
+
         void Environment(Panel p)
         {
             var damage=game.damage;
+            float pressure=game.Atmosphere.Pressure(ShipAir.Room.Cabin);
+            float cabinAir=game.Atmosphere.Oxygen(ShipAir.Room.Cabin);
             string state="SEALED";
             if(!damage.CanSeal) state=LeakAlert(damage.StrongestLeak);
-            else if(game.DoorOpen) state="HATCH OPEN";
-            else if(game.CabinOxygen<85) state=damage.Pressure<80?"LOW PRESSURE":"LOW CABIN O2";
-            Header(p,"HABITAT",state,state!="SEALED");
+            else if(game.DoorOpen) state=BlockedDoor ?? (RampRequested?"STERN OPEN":game.HatchRequested?"HATCH OPEN":"SEALING");
+            else if(pressure<80 || cabinAir<85) state=pressure<80?"LOW PRESSURE":"LOW CABIN O2";
+            else if(game.DoorsLocked) state="SECURE";
+            Header(p,LifeSupport?"AIR + H2O":"HABITAT",state,state!="SEALED" && state!="SECURE");
+            Tab(p,AirTab,AirFocus,LifeSupport?"< CONTROLS":$"AIR + H2O   {game.systems.Water.Fresh:0} L");
+            if(LifeSupport)
+            {
+                AirAndWater(p);
+                Doors(p);
+                return;
+            }
             float charge=game.PowerPercent;
             float net=game.Power.NetKW;
             var reactor=game.Power.Reactor;
@@ -1295,30 +1480,31 @@ namespace Heliopause
                 tint=hours<5.0/60?Red:offline?Gold:White;
             }
             else status=net<0?"CHARGING":"BALANCED";
-            p.Text(-24,118,status,15,tint,true,179);
+            p.Text(-13,71,status,15,tint,true,143);
             p.Text(-224,69,"BATT",15,Muted);
             p.Text(-170,68,$"{charge:0.0}%",20,fuel);
-            p.Bar(-73,75,125,9,Grid);
-            p.Bar(-73,75,125*charge*.01f,9,fuel);
+            p.Bar(-84,62,143,4,Grid);
+            p.Bar(-84,62,143*charge*.01f,4,fuel);
             p.Text(66,69,net<0?"NET IN":net>0?"NET OUT":"NET",15,Muted,false,69);
             p.Text(141,68,PowerRate(net),18,net<0?Cyan:White,false,91);
             p.Text(-224,37,$"{game.systems.Fahrenheit:0} °F",20,White);
-            p.Text(-132,37,$"{damage.Pressure:0} kPa",20,damage.Pressure<80?Gold:White);
+            p.Text(-132,37,$"{pressure:0} kPa",20,pressure<80?Gold:White);
             string air=game.OnSuit ? $"SUIT {TimeLeft(game.SuitSeconds)}" :
-                game.RefillingSuit ? $"SUIT {game.Air:0}%" : $"AIR {game.CabinOxygen:0}%";
-            Color oxygen=game.OnSuit ? game.Air<25?Red:Gold : game.RefillingSuit?Cyan:game.CabinOxygen<85?Gold:White;
+                game.RefillingSuit ? $"SUIT {game.Air:0}%" : $"AIR {cabinAir:0}%";
+            Color oxygen=game.OnSuit ? game.Air<25?Red:Gold : game.RefillingSuit?Cyan:cabinAir<85?Gold:White;
             p.Text(-6,37,air,18,oxygen,false,109);
             if(damage.Integrity<=0) p.Text(113,37,"FRAME LOST",17,Red);
             else p.Text(113,37,$"HULL  {Mathf.CeilToInt(damage.Integrity)}%",17,damage.CanSeal?White:Gold);
             for(int i=0;i<Circuits.Length;i++)
             {
-                float x=i<5?-224:12, y=10-(i%5)*32;
+                float x=i<5?-224:12, y=CircuitTop-16-(i%5)*CircuitHeight;
                 bool power=game.systems.IsOn(Circuits[i]);
                 p.Bar(x,y+16,212,1.5f,Grid);
                 p.Bar(x,y,4,14,power?Cyan:Grid);
                 p.Text(x+15,y-6,CircuitTitles[i],16,focus==18+i?Gold:White);
                 p.Text(x+190,y-6,power?"ON":"OFF",16,power?Cyan:Muted,true);
             }
+            Doors(p);
         }
     }
 }

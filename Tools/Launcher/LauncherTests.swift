@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import Darwin
@@ -35,9 +36,24 @@ struct LauncherTests {
     }
 
     static func run() async throws {
+        try await rejected("launch while a player is running") {
+            _ = try PlayerBundle.launchConfiguration(isRunning: true)
+        }
+        let launch = try PlayerBundle.launchConfiguration(isRunning: false)
+        try require(!launch.createsNewApplicationInstance && launch.activates,
+                    "Play activates one instance")
+        try require(launch.arguments == ["-screen-fullscreen", "0", "-screen-width", "1280", "-screen-height", "800"],
+                    "Play overrides saved fullscreen with a 1280×800 window")
         let args = CommandLine.arguments
         let dir = URL(fileURLWithPath: args[1]).resolvingSymlinksInPath()
         let root = dir.deletingLastPathComponent().appendingPathComponent("Player Data")
+        let slot = try PlayerBundle.reserveLaunch(cache: root)
+        try await rejected("Play during Unity verification") {
+            close(try PlayerBundle.reserveLaunch(cache: root))
+        }
+        close(slot)
+        close(try PlayerBundle.reserveLaunch(cache: root))
+        print("PASS launch permitted after verification releases the lock")
         let app = "Heliopause Launcher.app"
         let launcherPath = URL(fileURLWithPath: "/Applications").appendingPathComponent(app)
         try require(try LauncherCore.localFeed(for: launcherPath, root: root).path == root.path + "/Updates",
@@ -46,9 +62,10 @@ struct LauncherTests {
                     "portable launcher reads its sibling feed")
         let publicKey = args[2]
         let server = URL(string: args[3])!
+        guard let target = Int(args[4]) else { throw UpdateFailure("Missing macOS build number.") }
         // A skipped release must restore the last installed player and its notes,
         // even if none of the intermediate builds ever reached this Mac.
-        for prior in [8, 10] {
+        for prior in [8, 10, 15] {
             let isolated = root.appendingPathComponent("From-\(prior)")
             func feed(_ version: Int) throws -> LauncherCore {
                 try LauncherCore(baseURL: dir.appendingPathComponent(String(version)), publicKey: publicKey, root: isolated)
@@ -57,17 +74,17 @@ struct LauncherTests {
                 let source = dir.deletingLastPathComponent().appendingPathComponent(String(format: "Notes/%04d.txt", version))
                 return try String(contentsOf: source, encoding: .utf8).components(separatedBy: "\n").filter { !$0.isEmpty }
             }
-            let old = try feed(prior), latest = try feed(15)
+            let old = try feed(prior), latest = try feed(target)
             let original = try await old.install(old.check())
             let update = try await latest.install(latest.check())
-            try require(try update.version == 15 && update.notes == notes(15) && latest.local().previous == original,
-                        "direct \(prior) to 15 upgrade with signed release notes")
+            try require(try update.version == target && update.notes == notes(target) && latest.local().previous == original,
+                        "direct \(prior) to \(target) upgrade with signed release notes")
             let saved = try latest.rollback()
             try require(try saved.current?.notes == notes(prior) && saved.previous == update &&
                         latest.playableURL().path.hasSuffix("Builds/\(prior)/Heliopause.app"),
                         "restored build \(prior) and its own notes")
-            try require(try latest.rollback().current == update && latest.playableURL().path.hasSuffix("Builds/15/Heliopause.app"),
-                        "returned to 15 without intermediate installs")
+            try require(try latest.rollback().current == update && latest.playableURL().path.hasSuffix("Builds/\(target)/Heliopause.app"),
+                        "returned to \(target) without intermediate installs")
         }
         func client(_ feed: String, network: Bool = false, pin: String? = nil) throws -> LauncherCore {
             let source = (network ? server : dir).appendingPathComponent(feed)

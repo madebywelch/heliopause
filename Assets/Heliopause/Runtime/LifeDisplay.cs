@@ -177,7 +177,8 @@ namespace Heliopause
             {
                 var track=sensor[i];
                 var pos=Plot(track.Bearing,track.Range);
-                var tint=focus==PlotFocus+i?Gold:Color.Lerp(Cyan,Muted,.55f*track.Age/LifeDetector.SweepSeconds);
+                var contact=track.Animal?.Predator==true?Gold:Cyan;
+                var tint=focus==PlotFocus+i?White:Color.Lerp(contact,Muted,.55f*track.Age/LifeDetector.SweepSeconds);
                 if(track.Range>LifeRange)
                 {
                     // A rim chevron is a direction only, never a false range.
@@ -203,24 +204,32 @@ namespace Heliopause
             p.Circle(Plot(fix.Bearing,fix.Range),8,2.5f,White);
             // Activity and position are observations from the same pass.
             // Never reveal what an unidentified return is doing.
-            bool identified=!string.IsNullOrEmpty(fix.Name);
-            bool observed=identified && !string.IsNullOrEmpty(fix.Activity);
-            p.Text(0,observed?74:68,identified?fix.Name:"UNIDENTIFIED",22,Cyan,false,232);
-            if(observed) p.Text(0,46,fix.Activity,18,White,false,232);
-            p.Bar(0,observed?34:53,232,1.5f,Grid);
-            void Row(int row,string key,string value)
+            var accent=fix.Animal?.Predator==true?Gold:Cyan;
+            p.Text(0,74,fix.Name??"UNIDENTIFIED",23,accent,false,232);
+            if(fix.Animal is LifeDetector.Profile animal)
             {
-                float y=observed?6-row*30:24-row*35;
-                p.Text(0,y,key,17,Muted,false,97);
-                p.Text(106,y-1,value,21,White,false,129);
+                p.Text(0,50,animal.Stage+" / "+animal.Role,17,White,false,232);
+                p.Text(0,28,animal.Diet,17,White,false,232);
             }
-            float angle=Mathf.DeltaAngle(0,fix.Bearing);
-            Row(0,"REL BRG",$"{angle:R 000;L 000;000}°");
-            Row(1,"RANGE",$"{fix.Range:0.0} M");
-            if(fix.Marine) Row(2,"DEPTH",$"{fix.Depth:0.0} M");
-            else Row(2,"FACING",$"{Bearing(Direction(fix.Heading)):000}° T");
-            Row(3,"SPEED",$"{fix.Speed:0.0} M/S");
-            p.Text(0,-135,$"FIX {fix.Age:0.0} S",17,White);
+            else if(fix.Name==null)
+                p.Text(0,35,$"ID WITHIN {LifeDetector.IdentificationRange:0} M",18,White,false,232);
+            else if(fix.Marine) p.Text(0,45,"MARINE",17,White,false,232);
+            if(fix.Activity!=null) p.Text(0,6,fix.Activity,18,accent,false,232);
+            p.Bar(0,-4,232,1.5f,Grid);
+
+            // Leave range and bearing at fixed positions across all returns.
+            void Metric(float x,float y,string key,string value)
+            {
+                p.Text(x,y,key,14,Muted,false,109);
+                p.Text(x,y-22,value,19,White,false,109);
+            }
+            float bearing=Mathf.DeltaAngle(0,fix.Bearing);
+            Metric(0,-22,"REL BRG",$"{bearing:R 000;L 000;000}°");
+            Metric(121,-22,"RANGE",$"{fix.Range:0.0} M");
+            if(fix.Marine) Metric(0,-71,"DEPTH",$"{fix.Depth:0.0} M");
+            else Metric(0,-71,"FACING",$"{Bearing(Direction(fix.Heading)):000}° T");
+            Metric(121,-71,"SPEED",$"{fix.Speed:0.0} M/S");
+            p.Text(0,-135,$"FIX {fix.Age:0.0} S",17,White,false,131);
             if(sensor.Count>1) Tab(p,NextTrack,NextFocus,"NEXT >");
         }
     }

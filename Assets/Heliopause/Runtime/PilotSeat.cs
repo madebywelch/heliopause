@@ -6,7 +6,8 @@ namespace Heliopause
     internal sealed class PilotSeat
     {
         internal static readonly Vector3 Neck=new(0,1.18f,-.044f);
-        readonly Transform body, helmet;
+        readonly Transform body;
+        readonly MeshRenderer helmet;
         readonly Arm left, right;
         readonly Mesh glove;
         bool? reclined;
@@ -45,7 +46,7 @@ namespace Heliopause
         {
             this.body=body;
             this.glove=glove;
-            helmet=body.Find("PilotHelmet");
+            helmet=body.Find("PilotHelmet").GetComponent<MeshRenderer>();
             left=new Arm(body,-1,glove);
             right=new Arm(body,1,glove);
         }
@@ -53,7 +54,7 @@ namespace Heliopause
         public void Sit(Vector3 seat,bool exterior)
         {
             body.SetLocalPositionAndRotation(seat,Facing(seat));
-            if(helmet.gameObject.activeSelf!=exterior) helmet.gameObject.SetActive(exterior);
+            SuitRig.SetHelmetView(helmet,exterior);
             Pose(seat,false);
         }
 
@@ -79,7 +80,7 @@ namespace Heliopause
 
         // Each link's end is the next pivot in the walking rig. Adjust its
         // reach independently, restoring unit scale at the boot and wrist.
-        static void Reach(Transform body, Transform start, Transform end, Vector3 target)
+        internal static void Reach(Transform body, Transform start, Transform end, Vector3 target)
         {
             var delta=body.InverseTransformDirection(target-start.position);
             start.rotation=body.rotation*Quaternion.FromToRotation(end.localPosition,delta);

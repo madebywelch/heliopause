@@ -15,16 +15,19 @@ namespace Heliopause
         readonly Vector4[] rowX=new Vector4[Count+1],rowY=new Vector4[Count+1],rowW=new Vector4[Count+1];
         readonly Rect[] tags=new Rect[Count];
         readonly int[] side=new int[Count];
-        public readonly Rect Area=new(28,100,852,566);
-        public float Zoom {get; private set;}=1;
+        public Rect Area {get;private set;}
+        public int FocusedWorld {get;private set;}=-1;
+        float systemZoom=1, globeZoom=1;
+        public float Zoom=>FocusedWorld<0?systemZoom:globeZoom;
         public int Hover {get; private set;}=-1;
         public Vector2 Centre(int world)=>Project(bodies[world]);
         public Rect Tag(int world)=>tags[world];
         Vector3 right,up,toward;
         Vector2 angles,pan,start,last;
         Vector4 sun;
-        Vector2 OpticalAxis=>Area.center+pan;
-        float Focal=>Zoom*Eye;
+        Vector2 globeAngles;
+        Vector2 OpticalAxis=>FocusedWorld<0?Area.center+pan:Area.center;
+        float Focal=>Zoom*Eye*(FocusedWorld<0?1:Area.height*.39f/Radius);
         int picked=-1,pivot=-1;
         int beaconSide;
         bool dragging;
@@ -49,11 +52,24 @@ namespace Heliopause
         {
             angles=new(14,6);
             pan=Vector2.zero;
-            Zoom=1;
+            FocusedWorld=-1;
+            systemZoom=1;
             dragging=false;
             picked=Hover=pivot=-1;
             beaconSide=0;
             Array.Clear(side,0,side.Length);
+        }
+
+        // The globe has its own lens. Returning to the chart preserves the
+        // original camera, including a pilot's manually zoomed orbit view.
+        public void Focus(int world,double latitude=0,double longitude=0)
+        {
+            FocusedWorld=world;
+            globeAngles=new((float)latitude,(float)longitude);
+            globeZoom=1;
+            dragging=false;
+            picked=Hover=-1;
+            Calculate();
         }
 
         // Positive z points away from the eye. Use the same camera rays for
@@ -64,6 +80,20 @@ namespace Heliopause
 
         public void Calculate()
         {
+            float extra=StarMap.ExtraWidth;
+            Area=new(-extra,88,906+extra,588);
+            if(FocusedWorld>=0)
+            {
+                // In the shared planetary frame the north pole is +X. The
+                // forward ray goes through the selected surface coordinate.
+                float lat=globeAngles.x,lon=globeAngles.y;
+                right=new(0,-Mathf.Sin(lon),Mathf.Cos(lon));
+                toward=new(Mathf.Sin(lat),Mathf.Cos(lat)*Mathf.Cos(lon),Mathf.Cos(lat)*Mathf.Sin(lon));
+                up=Vector3.Cross(toward,right);
+                bodies[FocusedWorld]=new(0,0,Eye,Radius);
+                Array.Clear(tags,0,tags.Length);
+                return;
+            }
             double epoch=BinarySystem.Time;
             var x=V(math.normalize(BinarySystem.Separation(0,1,0)));
             var z=V(math.normalize(BinarySystem.Spin));
@@ -122,7 +152,9 @@ namespace Heliopause
 
         bool Fits(Rect box,int prior,float gap,int omit)
         {
-            if(!Area.Contains(box.min) || !Area.Contains(box.max) || Gap(box,Project(sun))<Extent(sun)+gap) return false;
+            if(!Area.Contains(box.min) || !Area.Contains(box.max)) return false;
+            if(FocusedWorld>=0) return Gap(box,Area.center)>Extent(bodies[FocusedWorld])+gap;
+            if(Gap(box,Project(sun))<Extent(sun)+gap) return false;
             for(int j=0;j<Count;j++)
             {
                 if(j<prior && tags[j].Overlaps(box)) return false;
@@ -166,13 +198,34 @@ namespace Heliopause
             return d<0?float.PositiveInfinity:Vector3.Dot(ray,sphere)-Mathf.Sqrt(d);
         }
 
+        Vector3 Ray(Vector2 cursor)
+        {
+            var uv=(cursor-OpticalAxis)/Focal;
+            return new Vector3(uv.x,uv.y,1).normalized;
+        }
+
+        public bool Surface(Vector2 cursor,out double latitude,out double longitude)
+        {
+            latitude=longitude=0;
+            if(FocusedWorld<0 || !Area.Contains(cursor)) return false;
+            var ray=Ray(cursor);
+            var body=bodies[FocusedWorld];
+            float t=Entry(ray,body);
+            if(!float.IsFinite(t)) return false;
+            var n=(t*ray-(Vector3)body).normalized;
+            var point=right*n.x-up*n.y-toward*n.z;
+            latitude=Math.Asin(Math.Clamp(point.x,-1,1));
+            longitude=Math.Atan2(point.z,point.y);
+            return true;
+        }
+
         int Hit(Vector2 cursor)
         {
             if(!Area.Contains(cursor)) return -1;
             for(int i=0;i<Count;i++) if(tags[i].Contains(cursor)) return i;
 
-            var uv=(cursor-OpticalAxis)/Focal;
-            var ray=new Vector3(uv.x,uv.y,1).normalized;
+            var ray=Ray(cursor);
+            if(FocusedWorld>=0) return float.IsFinite(Entry(ray,bodies[FocusedWorld]))?FocusedWorld:-1;
             int hit=-1;
             float depth=float.PositiveInfinity;
             for(int i=0;i<=Count;i++)
@@ -187,7 +240,9 @@ namespace Heliopause
 
         public int Input(Vector2 pointer,bool press,bool held,bool released,float wheel)
         {
-            if(Area.Contains(pointer) && wheel!=0)
+            if(FocusedWorld>=0 && Area.Contains(pointer) && wheel!=0)
+                globeZoom=Mathf.Clamp(globeZoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.17f),.6f,3.5f);
+            else if(Area.Contains(pointer) && wheel!=0)
             {
                 // Track the old lens first. Reading the focus through a new
                 // focal length makes the surface drift away on each tick.
@@ -195,7 +250,7 @@ namespace Heliopause
                 int hit=Hit(pointer);
                 if(hit>=0 && wheel>0) pivot=hit;
                 var focus=pivot>=0?Centre(pivot):pointer;
-                Zoom=Mathf.Clamp(Zoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.17f),1,6);
+                systemZoom=Mathf.Clamp(Zoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.17f),1,6);
                 if(Zoom==1)
                 {
                     pivot=-1;
@@ -220,25 +275,38 @@ namespace Heliopause
                 dragging=Area.Contains(pointer);
                 start=last=pointer;
                 picked=Hover;
-                if(Zoom>1 && Hover>=0) pivot=Hover;
+                if(FocusedWorld<0 && Zoom>1 && Hover>=0) pivot=Hover;
             }
-            if(dragging && (held || released) && (pointer-start).sqrMagnitude>16)
+            if(dragging && (held || released) && (last!=start || (pointer-start).sqrMagnitude>16))
             {
                 picked=-1;
-                var delta=(pointer-last)*(.28f/Mathf.Sqrt(Zoom));
-                var focus=pivot>=0?Centre(pivot):default;
-                angles=new Vector2(Mathf.Repeat(angles.x-delta.y+180,360)-180,Mathf.Repeat(angles.y-delta.x+180,360)-180);
+                var delta=pointer-last;
                 last=pointer;
-                Calculate();
-                if(pivot>=0)
+                if(FocusedWorld>=0)
                 {
-                    pan+=focus-Centre(pivot);
-                    PlaceTags();
+                    delta*=Eye/(Focal*Radius);
+                    globeAngles.x=Mathf.Clamp(globeAngles.x+delta.y,-Mathf.PI*.5f,Mathf.PI*.5f);
+                    globeAngles.y=Mathf.Repeat(globeAngles.y-delta.x+Mathf.PI,2*Mathf.PI)-Mathf.PI;
+                    Calculate();
+                }
+                else
+                {
+                    delta*=.28f/Mathf.Sqrt(Zoom);
+                    var focus=pivot>=0?Centre(pivot):default;
+                    angles=new(Mathf.Repeat(angles.x-delta.y+180,360)-180,Mathf.Repeat(angles.y-delta.x+180,360)-180);
+                    Calculate();
+                    if(pivot>=0)
+                    {
+                        pan+=focus-Centre(pivot);
+                        PlaceTags();
+                    }
                 }
                 Hover=Hit(pointer);
             }
             if(!held) dragging=false;
-            return released && picked==Hover?picked:-1;
+            int result=released && picked==Hover?picked:-1;
+            if(!held) picked=-1;
+            return result;
         }
 
         // Preserve the true surface point and local orbital altitude on the
@@ -256,7 +324,7 @@ namespace Heliopause
             Vector3 Relative(int world,double3 p,float altitude)=>
                 (Vector3)bodies[world]+Axis(V(math.normalizesafe(p)))*(Radius+altitude);
             const float local=Radius/(float)OceanWorld.Radius;
-            if(!game.Route.Active)
+            if(!game.Route.Active || game.Route.OrbitalHop)
             {
                 float altitude=(float)(math.length(offset)-OceanWorld.Radius);
                 float close=Mathf.Min(altitude,200000);
@@ -295,8 +363,12 @@ namespace Heliopause
             Vector3 vessel=Vessel(game,target);
             var ray=vessel.normalized;
             float depth=vessel.magnitude-.2f;
-            hidden=Entry(ray,sun)<depth;
-            for(int i=0;i<Count;i++) hidden|=Entry(ray,bodies[i])<depth;
+            if(FocusedWorld>=0) hidden=Entry(ray,bodies[FocusedWorld])<depth;
+            else
+            {
+                hidden=Entry(ray,sun)<depth;
+                for(int i=0;i<Count;i++) hidden|=Entry(ray,bodies[i])<depth;
+            }
             var marker=Project(vessel);
             var delta=marker-Area.center;
             float edge=Mathf.Max(Mathf.Abs(delta.x)/(Area.width*.5f-16),Mathf.Abs(delta.y)/(Area.height*.5f-16));
@@ -315,6 +387,30 @@ namespace Heliopause
             return tag;
         }
 
+        // Inverse of Surface. Test against the camera, not the hemisphere
+        // through the centre, so points at the far limb stay occluded.
+        public bool ProjectSurface(double lat,double lon,out Vector2 point)
+        {
+            point=default;
+            if(FocusedWorld<0) return false;
+            var normal=Axis(V(new double3(Math.Sin(lat),Math.Cos(lat)*Math.Cos(lon),Math.Cos(lat)*Math.Sin(lon))));
+            var position=(Vector3)bodies[FocusedWorld]+normal*Radius;
+            if(Vector3.Dot(position,normal)>=0) return false;
+            point=Project(position);
+            return Area.Contains(point);
+        }
+
+        Vector4 Depot(Expedition game)
+        {
+            if(FocusedWorld<0) return default;
+            var job=FreightRoute.ForWorld(game.Manifest,FocusedWorld);
+            if(job==null) return default;
+            StarMap.DepotPosition(job,out double lat,out double lon);
+            if(!ProjectSurface(lat,lon,out var point)) return default;
+            point-=Area.position;
+            return new(point.x,point.y,1,job.PickupLeg?1:0);
+        }
+
         public void Draw(float scale,int selected,int target,Expedition game)
         {
             if(!material)
@@ -323,8 +419,10 @@ namespace Heliopause
                 if(!shader || !shader.isSupported) return;
                 material=new Material(shader);
             }
-            int width=Mathf.RoundToInt(Area.width*Mathf.Clamp(scale,1,2));
-            int height=Mathf.RoundToInt(Area.height*Mathf.Clamp(scale,1,2));
+            // The terrain and live cloud pass is expensive on Retina displays.
+            float density=Mathf.Min(Mathf.Clamp(scale,1,2),2048f/Area.width);
+            int width=Mathf.RoundToInt(Area.width*density);
+            int height=Mathf.Max(1,Mathf.RoundToInt(Area.height*density));
             if(!frame || frame.width!=width || frame.height!=height)
             {
                 ReleaseFrame();
@@ -332,7 +430,13 @@ namespace Heliopause
                     { name="System chart" };
             }
             var axis=OpticalAxis-Area.position;
-            var tag=LocateShip(game,target,out bool hidden);
+            bool showShip=FocusedWorld<0 || FocusedWorld==OceanWorld.World &&
+                !game.Route.InTransitSpace && (!game.Route.Active || game.Route.OrbitalHop);
+            bool hidden=false;
+            var tag=showShip?LocateShip(game,target,out hidden):default;
+            material.SetFloat("_Globe",FocusedWorld);
+            material.SetFloat("_ShowShip",showShip?1:0);
+            material.SetVector("_Depot",Depot(game));
             material.SetVector("_PlotSize",Area.size);
             material.SetVector("_Lens",new(axis.x,axis.y,Focal,scale));
             material.SetVectorArray("_Bodies",bodies);
@@ -349,7 +453,8 @@ namespace Heliopause
             Graphics.Blit(Texture2D.whiteTexture,frame,material);
             RenderTexture.active=saved;
             GUI.DrawTexture(Area,frame);
-            label??=new GUIStyle(GUIStyle.none) {fontSize=14,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter};
+            if(!showShip) return;
+            label??=new GUIStyle(GUIStyle.none) {font=game.avionics.Typeface,fontSize=14,alignment=TextAnchor.MiddleCenter};
             var tint=GUI.color;
             GUI.color=new Color(.006f,.035f,.036f,.90f);
             GUI.DrawTexture(tag,Texture2D.whiteTexture);

@@ -23,6 +23,9 @@ namespace Heliopause
         readonly MaterialPropertyBlock block=new();
         readonly List<(Renderer renderer,int slot)> throats=new();
         readonly KestrelPeer kestrel;
+        internal CargoRamp Stern => kestrel?.ramp;
+        internal BoxCollider Stair => kestrel?.stair;
+        internal BoxCollider Landing => kestrel?.landing;
         float folded, lastDrive=-1, lastDensity;
         bool close, lastLights, cabinVisible=true;
 
@@ -178,8 +181,17 @@ namespace Heliopause
                 hinge=new Vector3(.689f*side,-.236f,ankle.z+arm);
             }
 
-            public void Pose(CrewShip ship,float fold,bool probe)
+            public void Pose(CrewShip ship,float fold,bool probe,bool present)
             {
+                if(upper.gameObject.activeSelf!=present)
+                {
+                    upper.gameObject.SetActive(present);
+                    piston.gameObject.SetActive(present);
+                    brace.gameObject.SetActive(present);
+                    rod.gameObject.SetActive(present);
+                    shoe.gameObject.SetActive(present);
+                }
+                if(!present) { box.enabled=false; return; }
                 var foot=ankle+new Vector3(-Mathf.Sign(ankle.x)*.43f*fold*(2-fold),.761f*fold,0);
                 var joint=Quaternion.identity;
                 float travel=LandingGear.UnloadedTravel;
@@ -308,7 +320,8 @@ namespace Heliopause
         }
 
         public void Show(Vector3 position,Quaternion rotation,bool gear,float door,float drive,float dt,
-            bool lights=false,float ramp=0,float rampPitch=float.NaN,float rampExtension=.989f)
+            bool lights=false,float ramp=0,float rampPitch=float.NaN,float rampExtension=.989f,
+            int lostGear=0,bool blocked=false)
         {
             if(!root) return;
             float norm=Quaternion.Dot(rotation,rotation);
@@ -327,7 +340,7 @@ namespace Heliopause
             float fold=Mathf.SmoothStep(0,1,folded);
             if(kestrel!=null)
             {
-                kestrel.Pose(d,fold,Mathf.Clamp01(door),Mathf.Clamp01(ramp),rampPitch);
+                kestrel.Pose(d,fold,Mathf.Clamp01(door),Mathf.Clamp01(ramp),rampPitch,lostGear,blocked);
                 Emit(lights,Mathf.Clamp01(drive));
                 if(first) root.gameObject.SetActive(true);
                 return;
@@ -347,7 +360,7 @@ namespace Heliopause
             bool solid=game.Outside && !game.InOrbit && d<22*22;
             if(contacts.gameObject.activeSelf!=solid) contacts.gameObject.SetActive(solid);
             bool probe=!game.InOrbit && d<85*85;
-            foreach(var leg in legs) leg.Pose(this,fold,probe);
+            for(int i=0;i<legs.Length;i++) legs[i].Pose(this,fold,probe,(lostGear&(1<<i))==0);
             Ramp(Mathf.Clamp01(ramp),probe,rampPitch,rampExtension);
             hatch.localPosition=Expedition.HatchTravel(1)*Mathf.Clamp01(door);
             Emit(lights,Mathf.Clamp01(drive));
@@ -362,6 +375,8 @@ namespace Heliopause
         public void Dispose()
         {
             Hide();
+            ClearDamage();
+            peerFrost.Dispose();
             kestrel?.Dispose();
             if(root) Object.Destroy(root.gameObject);
         }

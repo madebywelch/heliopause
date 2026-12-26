@@ -85,6 +85,7 @@ namespace Heliopause
 
         internal static Call Behaviour(in FaunaContact animal,bool nearby)
         {
+            if(animal.Predator) return Call.Quiet;
             if(animal.Dead) return animal.DeathTime<.35f?Call.Pain:Call.Quiet;
             if(animal.Running || animal.Alarm>.48f) return Call.Alarm;
             if(animal.Feeding) return Call.Graze;
@@ -168,6 +169,9 @@ namespace Heliopause
             for(int i=0;i<herd.Count;i++)
             {
                 var animal=herd[i];
+                // The first marine voice bank shares the riftstalker’s species
+                // number. No borrowed marine calls or ungulate hoof samples.
+                if(animal.Predator) continue;
                 if(animal.Id==treadId && feet.isPlaying)
                 {
                     feet.transform.position=animal.Position;
@@ -199,6 +203,7 @@ namespace Heliopause
             for(int i=0;i<herd.CarcassCount;i++)
             {
                 ref readonly var body=ref herd.Carcass(i);
+                if(body.Predator) continue;
                 Offer(body.Id,body.Species,body.Position,Behaviour(body,false),LandReach);
             }
             if(!selecting) return;

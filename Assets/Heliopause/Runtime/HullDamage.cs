@@ -43,11 +43,22 @@ namespace Heliopause
         // Rated flow at a full atmosphere of differential, in kPa/s.
         public float LeakRate { get; private set; }
         public float PressureDelta => Pressure-ambient;
-        float Flow => Mathf.Sqrt(Mathf.Abs(PressureDelta)/101.3f);
-        public float LeakGain => Flow*Mathf.Clamp01(LeakRate*.09f);
-        public string Fault { get; private set; } = "";
+        public float LeakGain { get; private set; }
+        internal bool LocalHull => !game || guestHull==(game.Crew?.Visiting==true);
+        // Airworthiness and airtightness fail independently. An emergency
+        // brace permits another engine start even on an airtight vessel.
+        public bool FrameFailed => Integrity<=0 && !Debris;
+        public bool CanPatch => !guestHull && game?.Crew?.Visiting!=true && !Debris && (FrameFailed || !CanSeal);
+        public string PatchAction => !CanPatch ? "" : !FrameFailed ? "Patch hull" :
+            CanSeal ? "Brace frame" : "Brace frame + patch leaks";
+        internal Vector3 FrameAnchor { get; private set; }
+        internal bool FrameEroded { get; private set; }
+        internal string FrameLabel => FrameEroded?"Frame eroded":"Structural frame failed";
+        public string Fault => Debris ? "Stellar heat destroyed the hull" : !FrameFailed ?
+            StrongestLeak.Fault??"" : CanSeal ? FrameLabel : FrameLabel+" / "+StrongestLeak.Fault;
         public int LegsIntact { get; private set; } = 4;
         readonly bool[] broken=new bool[4];
+        readonly List<ShearedGear> looseGear=new(4);
         public bool LegIntact(int i) => !broken[i];
         float ambient, overloadTime;
         bool venting;
@@ -104,21 +115,41 @@ namespace Heliopause
                 normal.sqrMagnitude>.0001f && Window(point,normal.normalized,.85f,out panePoint,out _)!=Pane.None;
         }
 
-        public void AirCycle(float dt,bool ventilate,bool open,float altitude,float storm=0)
+        internal void ReadPressure(float local,float outside)
         {
-            if(!(dt>0) || !float.IsFinite(dt)) return;
-            ambient=WorldAtmosphere.Pressure(OceanWorld.World,altitude,storm);
-            // Exterior gas equalizes pressure. Expedition tracks breathable
-            // oxygen independently, including mixing at equal pressure.
-            if(open || !CanSeal)
-                Pressure=Mathf.MoveTowards(Pressure,ambient,(open?90:LeakRate*Flow)*dt);
-            else if(Integrity>0 && ventilate)
-                Pressure=Mathf.MoveTowards(Pressure,101.3f,4.2f*dt);
+            Pressure=local;
+            ambient=outside;
             UpdateVent();
+        }
+
+        // A puncture draws gas from its own room, even if the listener
+        // stands on the protected side of a closed bulkhead.
+        internal bool ObservedSounder => game && game.ObservedRamp!=null;
+        internal static float Gain(Opening hole,float delta) =>
+            Mathf.Sqrt(Mathf.Abs(delta)/101.3f)*Mathf.Clamp01(hole.Rate*.09f);
+
+        internal float VentFlow(Opening hole,out float delta)
+        {
+            delta=game ? game.Atmosphere.Pressure(ShipAir.At(hole.Point,game.Model,ObservedSounder))-ambient
+                : PressureDelta;
+            return Gain(hole,delta);
         }
 
         void UpdateVent()
         {
+            // The loudest opening may change after an individual room
+            // equalizes with the exterior. Keep the fault indication intact.
+            LeakGain=0;
+            Vector3 source=LeakPoint;
+            if(LocalHull)
+                foreach(var hole in openings)
+                {
+                    float gain=VentFlow(hole,out _);
+                    if(gain<=LeakGain) continue;
+                    source=hole.Point;
+                    LeakGain=gain;
+                }
+            if(!CanSeal && vent.transform.position!=source) vent.transform.position=source;
             bool audible=LeakGain>(venting?.005f:.02f);
             if(venting==audible) return;
             venting=audible;
@@ -137,9 +168,10 @@ namespace Heliopause
             Integrity=Mathf.Max(0,(float)(Integrity-corrosion));
             corrosion-=before-Integrity;
             if(Integrity>0) return;
+            corrosion=0; // Do not apply excess loss to a future field brace.
             LossTime=Time.time;
-            LossPoint=new Vector3(0,2.7f,0);
-            if(CanSeal) Fault="Hull erosion exhausted the frame";
+            FrameEroded=true;
+            LossPoint=FrameAnchor=new Vector3(0,2.7f,0);
         }
 
         public void SolarExposure(SolarLight sun,float dt)
@@ -152,7 +184,6 @@ namespace Heliopause
             if(Integrity>0) return;
             var game=FindAnyObjectByType<Expedition>();
             var toward=game ? Quaternion.Inverse(game.Rotation)*sun.Direction : sun.Direction;
-            Fault="Stellar heat destroyed the hull";
             LossTime=Time.time;
             LossPoint=new Vector3(0,1,-1.46f)+toward;
             Debris=gameObject.AddComponent<Wreckage>();
@@ -184,7 +215,7 @@ namespace Heliopause
                 for(int i=0;i<broken.Length;i++)
                     if(!broken[i] && (first<0 || Vector3.Dot(relativeVelocity,LandingGear.Feet[i]-LandingGear.Feet[first])>0))
                         first=i;
-                BreakLeg(first,Vector3.down-relativeVelocity.normalized*3);
+                BreakLeg(first,Vector3.down-relativeVelocity.normalized*3,true);
                 ImpactSound(LandingGear.Feet[first],Mathf.Sqrt(speed2),true);
             }
             if(LegsIntact==0) GearLoad=overloadTime=0;
@@ -204,36 +235,33 @@ namespace Heliopause
                 ImpactSound(point,speed,true);
             }
         }
-        void BreakLeg(int i,Vector3 normal)
+        void BreakLeg(int i,Vector3 normal,bool airborne=false)
         {
             if(broken[i]) return;
+            Revision++;
             broken[i]=true;
             LegsIntact--;
-            Mark(LandingGear.Feet[i]+Vector3.up*.35f,"Strut lost",.95f,true);
             var parts=gear.Parts(i);
-            Shed(parts,LandingGear.Feet[i]+Vector3.up*.25f,normal);
+            if(game && !game.InOrbit)
+                looseGear.Add(new ShearedGear(game,parts,normal,airborne));
             foreach(var part in parts) part.gameObject.SetActive(false);
         }
 
-        void Shed(Transform[] parts,Vector3 center,Vector3 impulse)
+        internal void DriftGear(float dt)
         {
-            var wreck=new GameObject("Sheared "+parts[0].name);
-            wreck.transform.position=center;
-            foreach(var part in parts)
+            for(int i=looseGear.Count-1;i>=0;i--)
             {
-                var copy=Instantiate(part,part.position,part.rotation,wreck.transform);
-                copy.localScale=part.lossyScale;
-                if(Surveying && part.TryGetComponent<MeshRenderer>(out var source) && copy.TryGetComponent<MeshRenderer>(out var shed))
-                    shed.sharedMaterials=Finishes(source);
+                var leg=looseGear[i];
+                if(!Debris && leg.Advance(game,dt)) continue;
+                leg.Dispose();
+                looseGear.RemoveAt(i);
             }
-            var collider=wreck.AddComponent<BoxCollider>();
-            collider.size=new(.95f,.72f,1.2f);
-            var body=wreck.AddComponent<Rigidbody>();
-            body.mass=43;
-            body.linearVelocity=impulse*2.4f+Vector3.right*Mathf.Sign(center.x)*3.5f;
-            body.angularVelocity=new(2.4f,-1,3);
-            foreach(var c in GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(c,collider);
-            Destroy(wreck,12);
+        }
+
+        void ClearGear()
+        {
+            foreach(var leg in looseGear) leg.Dispose();
+            looseGear.Clear();
         }
 
         public void Touchdown(float speed,Vector3 normal,bool gearDown,bool water)
@@ -281,8 +309,9 @@ namespace Heliopause
         // Project the swept side proxy onto the actual rounded seal in
         // hull.py. A dent in the door centre or an adjacent rail cannot
         // rupture the gasket. Use only closing speed into the jamb.
-        static bool HatchSeal(Vector3 point,Vector3 inward,float speed,out Vector3 seal)
+        bool HatchSeal(Vector3 point,Vector3 inward,float speed,out Vector3 seal)
         {
+            if(game && game.CargoRamp?.Safe==true && KestrelLiner.SternSeal(point,inward,speed,out seal)) return true;
             if(Kestrel.Active) return KestrelLiner.Seal(point,inward,speed,out seal);
             seal=default;
             if(point.x<1.85f || point.x>2.25f || inward.x>-.65f || -inward.x*speed<16) return false;
@@ -311,41 +340,32 @@ namespace Heliopause
 
         void Strike(Vector3 point,Vector3 normal,float speed,bool direct,bool restoring=false,bool patched=false)
         {
-            if(Integrity<=0) return;
+            // A disabled ship can keep tumbling. Later contacts still deform
+            // metal and break glass without moving the original failure site.
+            bool carryingLoad=Integrity>0;
             // Normal kinetic energy above the 2 m/s elastic limit. Local
             // crumpling saturates at 10 m/s. The whole frame has a much
             // larger reserve, exhausted by a 50 m/s normal strike.
             float energy=speed*speed-4;
             float force=Mathf.Clamp01(energy/(10*10-4));
-            if(!restoring)
-            {
-                float loss=100*Mathf.Clamp01(energy/(50*50-4));
-                Integrity=Mathf.Max(0,Integrity-loss);
-                RecordStrike(point,normal,speed,direct);
-                ImpactSound(point,speed,false);
-            }
-            if(direct && game) game.VesselLights?.Impact(point,speed);
+            var bearing=point;
             var zone=Window(point,normal,.025f,out var contact,out var glazing);
             if(direct && zone!=Pane.None)
             {
+                bearing=contact;
                 if(speed>=5)
                 {
                     bool opened=glazing.Fracture(zone,contact,force,!patched && speed>=13,out var hole);
                     if(!opened) Mark(contact,"Glass fracture",.57f);
                     if(!restoring && buckle) impact.PlayOneShot(buckle,.3f+.4f*force);
-                    if(opened) Breach(hole,normal,zone switch
-                    {
-                        Pane.Observation=>"Observation pane breached",
-                        Pane.Port=>"Windscreen port breach",
-                        Pane.Starboard=>"Windscreen starboard breach",
-                        _=>"Windscreen centre breach"
-                    },21,zone);
+                    if(opened) Breach(Hole(hole,normal,zone,false));
                 }
             }
             else if(direct && HatchSeal(point,normal,speed,out var seal))
             {
+                bearing=seal;
                 if(patched) Mark(seal,"Gasket patch",.72f);
-                else Breach(seal,Vector3.left,"Hatch gasket ruptured",10,hatch:true);
+                else Breach(Hole(seal,seal.z< -17?Vector3.forward:Vector3.left,Pane.None,true));
             }
             else
             {
@@ -353,40 +373,100 @@ namespace Heliopause
                 // deformable mesh actually loses material at the contact.
                 bool tear=!patched && direct && speed>=30 && LoadsLiner(point,normal);
                 if(skin.Dent(point,normal,force,tear,out var hole))
-                    Breach(hole,normal,hole.z>3?"Forward hull punctured":
-                        hole.z< -3?"Aft hull punctured":"Pressure hull punctured",25);
-                else if(skin.ContactPoint is Vector3 dent) Mark(dent,"Plate deformation",.36f+force);
+                {
+                    bearing=hole;
+                    Breach(Hole(hole,normal,Pane.None,false));
+                }
+                else if(skin.ContactPoint is Vector3 dent)
+                {
+                    bearing=dent;
+                    Mark(dent,"Plate deformation",.36f+force);
+                }
+                // A rigid fairing or a fully crushed sheet still transmits a
+                // load. A missed sweep beyond all bearing surfaces does not.
+                else if(direct && !FrameBearing(point,out bearing)) return;
             }
-            if(Integrity<=0)
+            if(direct && game) game.VesselLights?.Impact(point,speed);
+            if(restoring) return;
+            float loss=100*Mathf.Clamp01(energy/(50*50-4));
+            Integrity=Mathf.Max(0,Integrity-loss);
+            Revision++;
+            RecordStrike(point,normal,speed,direct);
+            ImpactSound(point,speed,false);
+            if(carryingLoad && Integrity<=0)
             {
                 // Loss of load-bearing strength disables propulsion, even
                 // when the surviving pressure liner is still airtight.
                 LossTime=Time.time;
                 LossPoint=point;
-                if(CanSeal) Fault="Structural frame failed";
+                FrameAnchor=bearing;
             }
         }
 
-        void Breach(Vector3 point,Vector3 normal,string fault,float rate,Pane pane=Pane.None,bool hatch=false)
+        static bool FrameBearing(Vector3 point,out Vector3 bearing)
         {
+            // The side threshold and upper glazing supports stand proud of
+            // the collision boxes. Keep their surveyed positions as well.
+            float nearest=float.PositiveInfinity;
+            bearing=point;
+            foreach(var station in LandingSupport.Stations)
+            {
+                float distance=(point-station).sqrMagnitude;
+                if(distance>=nearest) continue;
+                nearest=distance;
+                bearing=station;
+                if(nearest==0) return true;
+            }
+            // Reuse the sweep's load-bearing shapes, including engine mounts.
+            // Allow one contact footprint for the proxy-to-surface offset.
+            for(int group=0;group<2;group++)
+            {
+                var sections=group==0?HullSweep.Hull:HullSweep.Fairings;
+                foreach(var section in sections)
+                {
+                    var contact=Vector3.Max(section.min,Vector3.Min(section.max,point));
+                    float distance=(point-contact).sqrMagnitude;
+                    if(distance>=nearest) continue;
+                    nearest=distance;
+                    bearing=contact;
+                    if(nearest==0) return true;
+                }
+            }
+            return nearest<=.36f*.36f;
+        }
+
+        internal static Opening Hole(Vector3 p,Vector3 n,Pane zone,bool hatch)
+        {
+            if(hatch) return new(p,n,p.z< -17?"Cargo gate gasket ruptured":"Hatch gasket ruptured",10,Pane.None,true);
+            if(zone==Pane.None) return new(p,n,p.z>3?"Forward hull punctured":
+                p.z< -3?"Aft hull punctured":"Pressure hull punctured",25,zone,false);
+            return new(p,n,zone switch
+            {
+                Pane.Observation=>"Observation pane breached",
+                Pane.Port=>"Windscreen port breach",
+                Pane.Starboard=>"Windscreen starboard breach",
+                _=>"Windscreen centre breach"
+            },21,zone,false);
+        }
+
+        void Breach(Opening breach)
+        {
+            var point=breach.Point;
+            var fault=breach.Fault;
+            float rate=breach.Rate;
             foreach(var opening in openings)
                 if(opening.Fault==fault && (opening.Point-point).sqrMagnitude<.0064f) return;
-            var breach=new Opening(point,normal,fault,rate,pane,hatch);
+            if(!guestHull)
+                for(int i=marks.Count-1;i>=0;i--)
+                    if((marks[i].Point-point).sqrMagnitude<.09f) marks.RemoveAt(i);
             openings.Add(breach);
-            Mark(point,fault,.96f,true);
             LeakRate=Mathf.Min(55,LeakRate+rate);
-            if(rate>StrongestLeak.Rate)
-            {
-                StrongestLeak=breach;
-                Fault=fault;
-                vent.transform.position=point;
-            }
+            if(rate>StrongestLeak.Rate) StrongestLeak=breach;
             UpdateVent();
         }
 
         void SealOpenings()
         {
-            Fault="";
             openings.Clear();
             StrongestLeak=default;
             LeakRate=0;
@@ -395,9 +475,11 @@ namespace Heliopause
 
         public void Patch()
         {
-            if(Debris || Integrity>0 && CanSeal) return;
-            Integrity=Mathf.Max(Integrity,10);
-            LossPoint=Vector3.zero;
+            if(!CanPatch) return;
+            Revision++;
+            if(FrameFailed) Integrity=10;
+            LossPoint=FrameAnchor=Vector3.zero;
+            FrameEroded=false;
             LossTime=0;
 
             // Close the holes but keep the creases and crazing. Future
@@ -407,7 +489,6 @@ namespace Heliopause
             foreach(var opening in openings)
             {
                 rebuild|=!opening.Hatch;
-                sites.RemoveAll(site=>site.Label==opening.Fault);
                 if(opening.Hatch) Mark(opening.Point,"Gasket patch",.72f);
             }
             SealOpenings();
@@ -429,17 +510,20 @@ namespace Heliopause
         public void Service()
         {
             if(Debris) return;
+            Revision++;
             skin.RestoreHull();
             if(game) game.VesselLights?.Repair();
-            sites.Clear();
+            marks.Clear();
             strikes.Clear();
             Integrity=100;
             corrosion=0;
-            LossPoint=Vector3.zero;
+            LossPoint=FrameAnchor=Vector3.zero;
+            FrameEroded=false;
             LossTime=0;
             SealOpenings();
             overloadTime=GearLoad=0;
             LegsIntact=4;
+            ClearGear();
             System.Array.Clear(broken,0,4);
             gear.Refresh();
             forward?.Repair();
@@ -448,6 +532,7 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            ClearGear();
             if(survey) Destroy(survey);
             if(structure) Destroy(structure);
             forward?.Repair();

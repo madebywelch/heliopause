@@ -11,13 +11,14 @@ timeout=${UNITY_TIMEOUT:-600}
 method=Heliopause.FreightChecks.Start
 case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
     flight) ;;
-    customs)
-        [[ "${HELIOPAUSE_SHIP:-Sounder}" == Sounder ]] || { echo "Customs requires Sounder." >&2; exit 2; }
+    ramp)
+        [[ "${HELIOPAUSE_SHIP:-Sounder}" == Sounder ]] || { echo "$HELIOPAUSE_FREIGHT_TEST requires Sounder." >&2; exit 2; }
+        method=Heliopause.CargoRampChecks.Start
         HELIOPAUSE_SHIP=Sounder ;;
     racks)
         method=Heliopause.RackChecks.Start
         HELIOPAUSE_SHIP=${HELIOPAUSE_SHIP:-Kestrel} ;;
-    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, customs or racks." >&2; exit 2 ;;
+    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, ramp or racks." >&2; exit 2 ;;
 esac
 case "${HELIOPAUSE_SHIP:-both}" in
     both) ships=(Kestrel Sounder) ;;
@@ -42,15 +43,23 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 
-echo "Freight QA screenshots and logs at $run"
+options=(-batchmode -job-worker-count 3)
+if [[ "${HELIOPAUSE_HEADLESS:-0}" == 1 ]]; then
+    options+=(-nographics -disable-audio)
+    echo "Headless freight QA logs at $run"
+else
+    echo "Freight QA screenshots and logs at $run"
+fi
 cp -R Assets Packages ProjectSettings "$project/"
 sed -i.bak -E 's/^  m_Volume: .*/  m_Volume: 0/' "$project/ProjectSettings/AudioManager.asset"
 sed -i.bak -E "s/^  productName: .*/  productName: HeliopauseFreightQA$$/" "$project/ProjectSettings/ProjectSettings.asset"
 if [[ "$method" == Heliopause.RackChecks.Start ]]; then
     cp Tools/Tests/Racks/RackChecks.cs "$project/Assets/Heliopause/Editor/"
+elif [[ "$method" == Heliopause.CargoRampChecks.Start ]]; then
+    cp Tools/Tests/Ramp/CargoRampChecks.cs "$project/Assets/Heliopause/Runtime/"
 else
     cp Tools/Tests/Routes/FreightRouteChecks.cs "$project/Assets/Heliopause/Runtime/"
-    cp Tools/Tests/Freight/FreightChecks.cs Tools/Tests/Customs/CustomsChecks.cs "$project/Assets/Heliopause/Editor/"
+    cp Tools/Tests/Freight/*.cs "$project/Assets/Heliopause/Editor/"
 fi
 for ship in "${ships[@]}"; do
     export HELIOPAUSE_SHIP="$ship" HELIOPAUSE_SITE_SEED=1
@@ -61,7 +70,7 @@ for ship in "${ships[@]}"; do
     grep -q '^  m_Volume: 0$' "$project/ProjectSettings/AudioManager.asset"
     grep -q '^  productName: HeliopauseFreightQA' "$project/ProjectSettings/ProjectSettings.asset"
     echo "Running $ship"
-    "$editor" -batchmode -job-worker-count 3 -projectPath "$project" -logFile "$log" \
+    python3 -B Tools/Tests/guarded_unity.py "$editor" "${options[@]}" -projectPath "$project" -logFile "$log" \
         -executeMethod "$method" &
     pid=$!
     deadline=$((SECONDS + timeout))
@@ -75,7 +84,7 @@ for ship in "${ships[@]}"; do
     status=0
     wait "$pid" || status=$?
     pid=
-    grep -E '^(PASS |FAIL |CAPTURE |.*error CS[0-9]+:|Shader error|Unhandled exception during build:)' "$log" || true
+    grep -E '^(PASS |FAIL |CAPTURE |RAMP |.*error CS[0-9]+:|Shader error|Unhandled exception during build:)' "$log" || true
     if (( status != 0 )) || ! grep -q '^PASS completed$' "$log"; then
         echo "Freight QA failed for $ship (Unity exit $status). See $log" >&2
         exit 1

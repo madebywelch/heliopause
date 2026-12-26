@@ -1,0 +1,114 @@
+using System;
+using UnityEngine;
+
+namespace Heliopause
+{
+    public static class ShipMassChecks
+    {
+        static void Check(bool ok,string message)
+        {
+            if(!ok) throw new InvalidOperationException("Ship mass: "+message);
+        }
+
+        public static void Run(Expedition game)
+        {
+            Dynamics();
+            var start=game.Mass;
+            var manifest=game.Freight;
+            Check(!manifest.Loaded && !game.Outside && start.CargoKg==0,"empty ledger at spawn");
+            Check(game.Model.IsSounder ? start.TrikeKg>0 && start.AccelerationScale<1 :
+                start.TrikeKg==0 && start.AccelerationScale==1,"correct hull and vehicle at spawn");
+
+            var shipment=CourierManifest.Offer(1,2,FreightKind.Trade);
+            shipment.Id="d89cc37f7bbb465a8383c48df93b1d83";
+            int credits=manifest.Credits,capacity=manifest.Capacity;
+            try
+            {
+                Check(manifest.Restore(new[]{shipment},credits,capacity) &&
+                    game.Mass.Kilograms==start.Kilograms,"ordering does not load a case");
+                var job=manifest[0];
+                job.Stage=FreightStage.Carried;
+                job.Carrier=game.FreightPeer;
+                Check(game.Mass.CargoKg==shipment.Kilograms,"case carried onto deck");
+                job.Carrier=99;
+                Check(game.Mass.CargoKg==0,"missing carrier contributes no load");
+                job.Stage=FreightStage.Secured;
+                job.Carrier=-1;
+                job.Condition=.5f;
+                var loaded=game.Mass;
+                Check(loaded.Kilograms==start.Kilograms+shipment.Kilograms &&
+                    loaded.AccelerationScale<start.AccelerationScale &&
+                    loaded.AccelerationScale>start.AccelerationScale*.995f,"damaged cargo retains its small mass effect");
+                Debug.Log($"PASS {game.Model.name} {start.Kilograms:F1} kg empty, {loaded.Kilograms:F1} kg loaded, " +
+                    $"thrust scale {start.AccelerationScale:F4} to {loaded.AccelerationScale:F4}");
+            }
+            finally
+            {
+                Check(manifest.Restore(Array.Empty<Shipment>(),credits,capacity),"clear test shipment");
+            }
+        }
+
+        public static void Trike(Expedition game,Shipment job,bool aboard)
+        {
+            var mass=game.Mass;
+            Check((mass.TrikeKg>0)==aboard && mass.CargoKg==(aboard?job.Kilograms:0),
+                $"trike and case count only on deck, aboard={aboard}, vehicle={mass.TrikeKg}, cargo={mass.CargoKg}");
+        }
+
+        internal static void Dynamics()
+        {
+            var tanks=WaterState.Full;
+            var stock=new ShipMass(false,tanks,0,0);
+            tanks.Draw(60,true,true,true);
+            Check(tanks.TryFlush() && new ShipMass(false,tanks,0,0).Kilograms==stock.Kilograms,
+                "fresh, grey and black tanks conserve mass");
+            var bike=ShipMass.VehicleKg(CargoTrike.FuelCapacity,TrikeTether.Capacity);
+            Check(ShipMass.VehicleKg(0,TrikeTether.Capacity)<bike &&
+                ShipMass.VehicleKg(CargoTrike.FuelCapacity,0)<bike,"fuel and air add mass");
+            var heavy=new ShipMass(false,tanks,0,stock.Kilograms);
+            Check(heavy.AccelerationScale==.5f && heavy.DragScale==.5f && heavy.TurnScale==.5f,
+                "doubling mass halves force response");
+            var g=Vector3.down*9.8f;
+            Vector3 Net(ShipMass mass,Vector3 stick,float power=1,bool hold=false) =>
+                g+ProximityFlight.Thrust(Quaternion.identity,stick,power,hold,Vector3.zero,g,100,1,.016f,
+                    Vector3.zero,accelerationScale:mass.AccelerationScale,dragScale:mass.DragScale);
+            foreach(var input in new[]{Vector3.forward,Vector3.right,Vector3.up})
+            {
+                var light=Net(stock,input);
+                Check(Vector3.Dot(light,input)>0 && (Net(heavy,input)*2-light).magnitude<.001f,
+                    "forward, lateral and lift authority scale with mass");
+            }
+            Check(Net(heavy,Vector3.zero,0)==g && Net(heavy,Vector3.zero,1,true).magnitude<.001f,
+                "gravity remains unchanged, hover trim holds");
+            Vector3 OrbitDrive(ShipMass mass,float throttle) =>
+                ProximityFlight.Thrust(Quaternion.identity,Vector3.forward,throttle,false,
+                    Vector3.forward*4000,g,ProximityFlight.OrbitHeight,0,.016f,Vector3.zero,
+                    accelerationScale:mass.AccelerationScale,dragScale:mass.DragScale);
+            float orbital=OrbitDrive(stock,1).z;
+            Check(orbital>0 && Math.Abs(2*OrbitDrive(heavy,1).z-orbital)<.1f &&
+                OrbitDrive(heavy,0)==Vector3.zero,"orbital thrust scales and engine cutoff adds no force");
+            var wind=Vector3.right*15;
+            Vector3 Drift(ShipMass mass) => ProximityFlight.Drag(wind,1,Quaternion.identity,mass.DragScale);
+            Check(Drift(stock).x>0 && (Drift(heavy)*2-Drift(stock)).magnitude<.001f,
+                "wind acceleration reflects inertia");
+            // Integrate the actual H controller with no wind or drag. The
+            // cockpit estimate should remain conservative at low frame rates.
+            float freight=3*new Shipment{Kind=FreightKind.Trade,Origin=1}.Kilograms;
+            foreach(var mass in new[]{stock,new ShipMass(true,tanks,bike,freight),heavy})
+            {
+                const float dt=1f/30;
+                float speed=800,distance=0;
+                for(int tick=0;tick<1200 && speed>.02f;tick++)
+                {
+                    var brake=ProximityFlight.Thrust(Quaternion.identity,Vector3.zero,1,true,Vector3.forward*speed,
+                        g,100,0,dt,Vector3.zero,accelerationScale:mass.AccelerationScale,dragScale:mass.DragScale);
+                    distance+=(speed+.5f*brake.z*dt)*dt;
+                    speed+=brake.z*dt;
+                }
+                float expected=ProximityFlight.BrakeDistance(800,mass.AccelerationScale);
+                Check(Math.Abs(speed)<.02f && distance<=expected && distance>.99f*expected,
+                    $"braking at {mass.Kilograms} kg took {distance} m, forecast {expected} m");
+            }
+        }
+    }
+}

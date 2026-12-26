@@ -21,6 +21,7 @@ namespace Heliopause
         public float Clearance { get; private set; }
         public float ContactSpeed { get; private set; }
         public float Impact { get; private set; }
+        public float WaterImpact { get; private set; }
         internal bool HardLanding {get; private set;}
         public int ImpactCount { get; private set; }
         public Vector3 AngularVelocity { get; private set; }
@@ -45,6 +46,7 @@ namespace Heliopause
         public Vector3 HoldJets { get; private set; }
         bool lifting,settling;
         public bool Lifting => lifting;
+        internal bool Settling => settling;
         float liftStroke;
         internal float LiftPressure => Mathf.SmoothStep(0,1,liftStroke);
         Vector3 groundNormal=Vector3.up;
@@ -82,7 +84,7 @@ namespace Heliopause
             coast=null;
             ClearContact();
             ImpactCount=0;
-            Impact=ContactSpeed=0;
+            WaterImpact=Impact=ContactSpeed=0;
             ResetTrim();
             altitudeMetres=altitude;
             east=latitude*OceanWorld.Radius;
@@ -106,6 +108,7 @@ namespace Heliopause
             ClearContact();
             ResetTrim();
             Active=lifting=settling=Offshore=false;
+            WaterImpact=0;
             Velocity=DriftVelocity=Vector3.zero;
             return path;
         }
@@ -119,7 +122,7 @@ namespace Heliopause
             // A crater can open below sea level while dry shoulders still
             // support the hull. Test the whole footprint before handing the
             // wreck to buoyancy, using the same triangles as GroundContact.
-            if(altitudeMetres>16 && !Tumbling) return;
+            if(altitudeMetres>(Sounder.Active?KestrelHull.FreightRadius:16) && !Tumbling) return;
             var pose=game.Rotation;
             float bed=float.NegativeInfinity;
             void Probe(Vector3 station)
@@ -141,9 +144,9 @@ namespace Heliopause
         // Integrate displacement over the waterplane. A crest under the bow
         // creates pitch and one under the beam creates roll, at the same phase
         // and bearing as the mesh. Short ripples cancel across the hull.
-        void Waterplane(Expedition game)
+        void Waterplane(Expedition game,Vector3 travel=default)
         {
-            sea.Sample(east,north,game.weather.Airflow,Time.timeAsDouble);
+            sea.Sample(east+travel.x,north+travel.z,game.weather.Airflow,game.weather.Airflow.SeaTime);
             var bearing=Quaternion.Euler(0,game.Attitude.x,0);
             float length=Kestrel.Active?18.3f:9.8f;
             float beam=Kestrel.Active?6.38f:3.7f;
@@ -172,13 +175,15 @@ namespace Heliopause
             float previous=WaveHeight;
             Waterplane(game);
             float rise=Mathf.Clamp((WaveHeight-previous)/dt,-3,3);
-            var current=OceanCurrent.Sample(OceanWorld.World,Latitude,Longitude,Time.timeAsDouble);
+            var current=OceanCurrent.Sample(OceanWorld.World,Latitude,Longitude,game.weather.Airflow.SeaTime);
             // Leeway from the exposed cabin plus wave drift. A rising face
             // carries water downhill, a falling face carries it uphill. Both
             // move the hull in the direction of the travelling wave.
+            float surface=1-Submerged(WaveHeight-Position.y);
+            incline*=surface;
             var windage=game.weather.Airflow.SurfaceWind*(.029f*Squall.DensityAt(0));
-            waterVelocity=current-Vector3.ClampMagnitude(slope*(.7f+1.5f*rise),.8f);
-            DriftVelocity=waterVelocity+windage;
+            waterVelocity=current-Vector3.ClampMagnitude(slope*(.7f+1.5f*rise),.8f)*surface;
+            DriftVelocity=waterVelocity+windage*surface;
             return rise;
         }
 
@@ -191,8 +196,12 @@ namespace Heliopause
             heel+=heelRate*step;
         }
 
-        static float Heave(float immersion,float slip) =>
-            immersion*9.6f-3.45f*slip-.065f*slip*Mathf.Abs(slip);
+        // The waterplane acts like a spring near trim. Once the hull is
+        // submerged it cannot displace additional water by going deeper.
+        // A sealed hull displaces about 4.5 times its floating volume.
+        static float Buoyancy(float immersion,float gravity) =>
+            Mathf.Clamp(immersion*9.6f,-gravity,3.5f*gravity);
+        static float Submerged(float immersion) => Mathf.SmoothStep(0,1,immersion/4);
 
         // HullSweep handles rock faces. Gentle beaches are support surfaces
         // instead, so check keel clearance against the same streamed triangles
@@ -200,10 +209,12 @@ namespace Heliopause
         float Shoal(Expedition game,ref Vector3 move,ref Vector3 velocity)
         {
             float support=float.NegativeInfinity;
-            if(minimumDepth>4+move.magnitude) return support;
             var offset=move;
             var speed=velocity;
             var attitude=game.Rotation;
+            var up=Quaternion.Inverse(attitude)*Vector3.up;
+            float reach=4.5f+7*Mathf.Abs(up.x)+18*Mathf.Abs(up.z);
+            if(minimumDepth>reach+move.magnitude+Mathf.Max(0,sea.Mean-Position.y)) return support;
             float Bed(float x,float z)
             {
                 double e=east+x,n=north+z;
@@ -228,7 +239,13 @@ namespace Heliopause
                 offset-=normal*Mathf.Min(0,Vector3.Dot(offset,normal));
                 speed-=normal*Mathf.Min(0,Vector3.Dot(speed,normal));
             }
-            if(Kestrel.Active)
+            if(up.y<.985f)
+            {
+                // A nose-first dive or inverted impact can put the bow,
+                // canopy or engines below every upright keel sample.
+                foreach(var station in LandingSupport.Stations) Keel(station);
+            }
+            else if(Kestrel.Active)
             {
                 // Sample port, starboard and centre on each keel strip.
                 foreach(var strip in KestrelHull.Underside)
@@ -257,7 +274,48 @@ namespace Heliopause
             return support;
         }
 
-        const float WaterDrag=2.7f;
+        const float WaterDrag=2.7f,HeaveDamping=3.45f,HeaveDrag=.18f;
+
+        // Solve du/dt = -a*u - b*|u|*u together with its displacement.
+        // An explicit step at entry speed can reverse the velocity and
+        // launch the hull back out of the water on a slow frame.
+        static float DragDistance(ref float u,float a,float b,float dt)
+        {
+            double decay=System.Math.Exp(-a*dt);
+            double factor=1+b*Mathf.Abs(u)*(1-decay)/a;
+            u*=(float)(decay/factor);
+            return Mathf.Sign(u)*(float)(System.Math.Log(factor)/b);
+        }
+
+        Vector3 WaterTravel(ref Vector3 v,float height,float dt,float previous,float rise)
+        {
+            var slip=new Vector3(v.x,0,v.z)-DriftVelocity;
+            float speed=slip.magnitude;
+            var direction=speed>0?slip/speed:Vector3.zero;
+            var move=DriftVelocity*dt+direction*DragDistance(ref speed,WaterDrag,.095f,dt);
+            v=DriftVelocity+direction*speed+Vector3.up*v.y;
+            float start=height;
+            float gravity=Orbit.GravityAt(0);
+            for(float left=dt;left>0;left-=1f/120)
+            {
+                float t=Mathf.Min(left,1f/120);
+                float immersion=Mathf.Lerp(previous,WaveHeight,(dt-left+t)/dt)-height;
+                // Wave motion and surface damping fade as the hull sinks.
+                // Drag opposes velocity relative to that moving water.
+                float deep=Submerged(immersion);
+                float water=.68f*rise*(1-deep);
+                float kick=.5f*t*Buoyancy(immersion,gravity);
+                float u=v.y-water+kick;
+                // A bow resting on a shelf can leave the whole keel clear
+                // as the ship rights. Let gravity bring it back to the sea.
+                float wet=Immersed(-immersion);
+                float damping=Mathf.Lerp(HeaveDamping,1.3f,deep);
+                height+=water*t+(wet>.001f?DragDistance(ref u,damping*wet,HeaveDrag*wet,t):u*t);
+                v.y=water+u+kick;
+            }
+            move.y=height-start;
+            return move;
+        }
 
         void Float(Expedition game,float dt,Quaternion prior)
         {
@@ -265,23 +323,13 @@ namespace Heliopause
             var previousIncline=incline;
             float rise=WaterMotion(game,dt);
             var v=Velocity;
-            // Integrate horizontal drag relative to the moving water exactly
-            // over this tick. Only heave and heel need the shorter steps.
-            var slip=new Vector3(v.x,0,v.z)-DriftVelocity;
-            var loss=slip*(1-Mathf.Exp(-WaterDrag*dt));
-            var move=DriftVelocity*dt+loss/WaterDrag;
-            v-=loss;
-            float height=Position.y;
+            var move=WaterTravel(ref v,Position.y,dt,previous,rise);
             for(float left=dt;left>0;left-=1f/120)
             {
                 float t=Mathf.Min(left,1f/120);
                 float phase=(dt-left+t)/dt;
-                float immersion=Mathf.Lerp(previous,WaveHeight,phase)-height;
-                v.y+=Heave(immersion,v.y-.68f*rise)*t;
-                height+=v.y*t;
                 RightingMoment(Vector2.Lerp(previousIncline,incline,phase),t);
             }
-            move.y=height-Position.y;
             float bed=Shoal(game,ref move,ref v);
             Physics.SyncTransforms();
             crushDelay=Mathf.Max(0,crushDelay-dt);
@@ -303,7 +351,8 @@ namespace Heliopause
             bool blocked=bed>=sea.Mean || collision>0;
             float restSpeed=bed>=WaveHeight ? 0 : rise;
             bool riding=(horizontal-DriftVelocity).sqrMagnitude<.15f || horizontal.sqrMagnitude<.15f;
-            if(Mathf.Abs(Position.y-waterRest)<.36f && Mathf.Abs(v.y-restSpeed)<.95f &&
+            bool supported=bed<=WaveHeight || (game.Rotation*Vector3.up).y>.985f;
+            if(supported && Mathf.Abs(Position.y-waterRest)<.36f && Mathf.Abs(v.y-restSpeed)<.95f &&
                (riding || blocked && horizontal.sqrMagnitude<=DriftVelocity.sqrMagnitude+.15f))
                 settling=Active=false;
             Velocity=v;
@@ -325,8 +374,9 @@ namespace Heliopause
                 float wet=Immersed(gap);
                 // The hull must also accelerate displaced water. Release the
                 // added mass, damping and righting moment as the keel emerges.
-                acceleration.y=Mathf.Lerp(acceleration.y,
-                    Heave(-gap,v.y-.68f*rise)+lift*pressure/(1+.65f*wet),wet);
+                float slip=v.y-.68f*rise;
+                acceleration.y=Mathf.Lerp(acceleration.y,Buoyancy(-gap,weight)
+                    -HeaveDamping*slip-HeaveDrag*slip*Mathf.Abs(slip)+lift*pressure/(1+.65f*wet),wet);
                 // The airborne solver already accounts for wind drag.
                 acceleration.x+=wet*WaterDrag*(waterVelocity.x-v.x);
                 acceleration.z+=wet*WaterDrag*(waterVelocity.z-v.z);
@@ -343,8 +393,26 @@ namespace Heliopause
             return acceleration;
         }
 
-        internal static Vector3 Drag(Vector3 relative,float density) =>
-            relative*(Mathf.Min(.09f,relative.magnitude*.009f)*density);
+        // Effective drag area per unit mass, with sea-level density folded in.
+        const float BowDrag=.000048f, BeamDrag=.00072f;
+
+        internal static Vector3 Drag(Vector3 relative,float density,Quaternion pose,float dragScale)
+        {
+            if(density<=0) return Vector3.zero;
+            float speed=relative.magnitude;
+            if(speed<=0) return Vector3.zero;
+            // Only broadside flow sees the full beam and low-speed gust load.
+            // A detached shock increases bow drag during fast entry.
+            float nose=Mathf.Clamp01(-Vector3.Dot(relative,pose*Vector3.forward)/speed);
+            float shock=Mathf.SmoothStep(0,1,Mathf.InverseLerp(850,1450,speed));
+            float beam=Mathf.Max(Mathf.Min(.09f,speed*.009f),speed*BeamDrag);
+            // Keep gusts perceptible even straight into the bow at hover.
+            // Bound that contribution to 0.27 m/s² so it cannot arrest a fall.
+            float bow=Mathf.Max(speed*BowDrag,Mathf.Min(.018f,.27f/speed));
+            float rate=Mathf.Lerp(beam,bow,nose*nose*(1-.5f*shock));
+            // Limit fractional velocity loss on the 0.2 s forecast step.
+            return relative*Mathf.Min(2.5f,rate*density*dragScale);
+        }
 
         void ResetTrim()
         {
@@ -366,11 +434,9 @@ namespace Heliopause
             HoldJets=Vector3.ClampMagnitude(residual/jetAcceleration,1);
         }
 
-        // The drive offers fine control near the surface. Above the lower
-        // atmosphere the speed curve follows v² = v0² + 2aΔh, leaving thrust
-        // in reserve to brake or turn. Even at zero clearance a full command
-        // is fast enough to break the gear. Only the pilot can stop the dive.
-        const float Cruise=4900, NearSpeed=19, Slope=.24f, Transition=900;
+        // Precision controls follow clearance. The main drive can override
+        // this curve at any height, including all the way to impact.
+        const float Cruise=3900, NearSpeed=19, Slope=.24f, Transition=900;
         public const float TraverseSpeed=20000;
         internal const float DeepAltitude=500000;
         static float SpeedLimit(float height)
@@ -407,27 +473,28 @@ namespace Heliopause
 
         // Integrate v/a(v) over the same three ranges as the H controller.
         // The cockpit shows the still-air estimate. Drag normally shortens it.
-        public static float BrakeDistance(float speed)
+        public static float BrakeDistance(float speed,float accelerationScale=1)
         {
             const float trim=Maneuver/(Response-Gain), limit=(MaxAcceleration-Maneuver)/Gain;
             if(!(speed>0)) return 0;
-            if(speed<=trim) return speed/Response;
+            if(speed<=trim) return speed/(Response*accelerationScale);
             float v=Mathf.Min(speed,limit);
             float distance=trim/Response+(v-trim)/Gain-
                 Maneuver/(Gain*Gain)*Mathf.Log((Maneuver+Gain*v)/(Maneuver+Gain*trim));
-            return distance+(speed-v)*(speed+v)/(2*MaxAcceleration);
+            return (distance+(speed-v)*(speed+v)/(2*MaxAcceleration))/accelerationScale;
         }
 
-        public static float LevelBrakeDistance(float speed,float height)
+        public static float LevelBrakeDistance(float speed,float height,float accelerationScale=1)
         {
-            float straight=BrakeDistance(speed);
+            float straight=BrakeDistance(speed,accelerationScale);
             if(speed<=0 || height<=ContactBand || SpeedLimit(height)>TraverseSpeed) return straight;
             // During level braking the tangential share of thrust is
             // sqrt(a² - (v²/r - g)²). Integrating v dv over it gives an
             // arcsine correction to the straight-line estimate.
             float radius=(float)OceanWorld.Radius+height;
-            float gravity=Orbit.GravityAt(height)/MaxAcceleration;
-            float load=Mathf.Min(.8f,speed*speed/(radius*MaxAcceleration));
+            float acceleration=MaxAcceleration*accelerationScale;
+            float gravity=Orbit.GravityAt(height)/acceleration;
+            float load=Mathf.Min(.8f,speed*speed/(radius*acceleration));
             return straight+.5f*radius*(Mathf.Asin(load-gravity)+Mathf.Asin(gravity)-load);
         }
 
@@ -440,7 +507,7 @@ namespace Heliopause
             if(target.sqrMagnitude<.0001f) return request;
             float speed=velocity.magnitude;
             var heading=target.normalized;
-            // Keep the main-drive retroburn on a deliberate nose-down dive.
+            // A deliberate dive still needs steering to shed orbital drift.
             float turn=Mathf.SmoothStep(0,1,Mathf.InverseLerp(30,210,speed))*
                 Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.98f,-.45f,heading.y));
             if(turn<=0) return request;
@@ -489,15 +556,25 @@ namespace Heliopause
         }
 
         internal static Vector3 Thrust(Quaternion rotation,Vector3 input,float power,bool holding,
-            Vector3 velocity,Vector3 gravity,float height,float air,float dt,Vector3 correction)
+            Vector3 velocity,Vector3 gravity,float height,float air,float dt,Vector3 correction,float spool=1,
+            float accelerationScale=1,float dragScale=1)
         {
             if(power<.2f) return Vector3.zero;
             // At neutral in vacuum the pilot gets an unforced trajectory.
             // Only an explicit brake command cancels momentum there.
             float assist=holding || input.sqrMagnitude>0 ? 1 : Mathf.SmoothStep(0,1,air/.1f);
+            assist*=DriveResponse.Pressure(spool);
             if(assist<=0) return Vector3.zero;
 
             float speed=SpeedLimit(height);
+            if(input.z>0 && input.y==0)
+            {
+                // Above lift-off power, smoothly open a clearance-independent
+                // forward range. A full lever no longer commands a retroburn
+                // to reach docking speed just because the ground is near.
+                float main=Mathf.InverseLerp(.55f,1,power);
+                speed=Mathf.Max(speed,Cruise*main*main*main);
+            }
             var target=rotation*Vector3.ClampMagnitude(new Vector3(input.x,0,input.z),1)*(speed*power);
             if(input.z>0 && input.x==0 && power>.9f && speed<TraverseSpeed)
                 target=Traverse(target,power,height);
@@ -526,16 +603,25 @@ namespace Heliopause
                         Mathf.InverseLerp(0,Cruise,horizontal-lateral));
                 }
             }
-            var request=Command(rotation,target,velocity,input,acceleration,dt);
+            var request=Command(rotation,target,velocity,input,acceleration,dt)*accelerationScale;
+            acceleration*=accelerationScale;
             // A lower forward speed setting is a coast request in vacuum. Keep
             // the transverse steering and the separate curvature correction.
-            if(air<.1f && input.z>0 && input.y==0 && target.normalized.y>-.45f && velocity.sqrMagnitude>.001f)
+            if(input.z>0 && input.y==0 && velocity.sqrMagnitude>.001f)
             {
                 var course=velocity.normalized;
                 float along=Vector3.Dot(request,course);
-                float alignment=Vector3.Dot(course,target.normalized);
-                request+=course*(DriveResponse.AlongTrack(along,alignment,air,holding,input.z)-along);
+                var heading=target.normalized;
+                float alignment=Vector3.Dot(course,heading);
+                if(heading.y>-.45f)
+                    request+=course*(DriveResponse.AlongTrack(along,alignment,air,holding,input.z)-along);
+                // Carry overspeed through a straight powered pass. Preserve
+                // braking authority when the pilot turns, reverses or holds.
+                if(!holding && power>.9f && alignment>.95f)
+                    request-=course*(Mathf.Min(0,Vector3.Dot(request,course))*
+                        Mathf.InverseLerp(.9f,1,power)*Mathf.InverseLerp(.95f,1,alignment));
             }
+            Vector3 force;
             if(followSurface)
             {
                 var demand=request+correction-gravity;
@@ -546,18 +632,37 @@ namespace Heliopause
                 demand.y=0;
                 demand=Vector3.ClampMagnitude(demand,Mathf.Sqrt(acceleration*acceleration-radial*radial));
                 demand.y=radial;
-                return demand*assist;
+                force=demand;
             }
             // Counter the load at rest. Relative drag still damps a moving
             // hull and wind correction shares the available braking thrust.
-            var force=Vector3.ClampMagnitude(request+correction,acceleration);
-            return (force-gravity)*assist;
+            else force=Vector3.ClampMagnitude(request+correction,acceleration)-gravity;
+
+            if(input.z>0 && input.y==0 && air>0 && !holding)
+            {
+                var axis=rotation*Vector3.forward;
+                // Reduce available forward drive under ram pressure. This can
+                // close the thrust valve, but it cannot command retrothrust.
+                float forward=Mathf.Max(0,Vector3.Dot(velocity,axis));
+                float available=Mathf.Max(0,MaxAcceleration-(BeamDrag-BowDrag)*air*forward*forward);
+                force-=axis*Mathf.Max(0,Vector3.Dot(force+gravity,axis)-available*accelerationScale);
+                // Ease into forward flight without reducing braking, steering
+                // or entry thrust. Allow drag compensation up to the existing
+                // engine limit so terminal speed still depends on air density.
+                float dense=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.04f,.45f,air));
+                float level=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.8f,.2f,Mathf.Abs(axis.y)));
+                float along=Vector3.Dot(force+gravity+Drag(-velocity,air,rotation,dragScale),axis);
+                float limit=(8.5f+.14f*velocity.magnitude)*accelerationScale;
+                if(along>limit && Vector3.Dot(velocity,axis)>=0)
+                    force-=axis*((along-limit)*dense*level);
+            }
+            return force*assist;
         }
 
         // One drive law on both sides of the atmosphere boundary. Inertial
         // propagation carries the full velocity vector between tangent frames.
         public static float Fly(Orbit path,Quaternion rotation,Vector3 input,float power,bool holding,
-            float dt,Vector3 wind=default)
+            float dt,Vector3 wind=default,double? epoch=null,float spool=1,float accelerationScale=1,float dragScale=1)
         {
             if(!(dt>0) || !float.IsFinite(dt)) return 0;
             // Centre the two impulses around the gravitational step. A single
@@ -572,15 +677,15 @@ namespace Heliopause
                 // step of gravity but only half of the support impulse.
                 // Do not mistake the pending half for actual descent.
                 if(closing && power>=.2f && (holding || input.sqrMagnitude>0))
-                    v-=(gravity+Vector3.up*(MaxAcceleration*TurnLoad(v,height)))*(dt*.5f);
-                var correction=holding ? -Drag(wind,air) : Vector3.zero;
-                var thrust=Thrust(rotation,input,power,holding,v,gravity,height,air,dt,correction);
-                path.Impulse(thrust*(dt*.5f),Drag(wind-v,air)*(dt*.5f));
+                    v-=(gravity+Vector3.up*(MaxAcceleration*TurnLoad(v,height)))*(dt*.5f*DriveResponse.Pressure(spool));
+                var correction=holding ? -Drag(wind,air,rotation,dragScale) : Vector3.zero;
+                var thrust=Thrust(rotation,input,power,holding,v,gravity,height,air,dt,correction,spool,accelerationScale,dragScale);
+                path.Impulse(thrust*(dt*.5f),Drag(wind-v,air,rotation,dragScale)*(dt*.5f));
             }
             int origin=path.World;
             var previous=path.RelativePosition;
             Kick(false);
-            path.Advance(dt);
+            path.Propagate(dt,.5,epoch);
             float turn=path.World==origin ? path.CourseChange(previous) : 0;
             if(path.World!=origin) rotation=path.FrameChange*rotation;
             else if(turn!=0) rotation=Quaternion.AngleAxis(turn,Vector3.up)*rotation;
@@ -588,12 +693,13 @@ namespace Heliopause
             return turn;
         }
 
-        public void Tick(Expedition game,Vector3 input,float dt,Quaternion prior)
+        public void Tick(Expedition game,Vector3 input,float dt,Quaternion prior,ShipMass? load=null)
         {
             HardLanding=false;
             CourseChange=0;
             Impact=Mathf.MoveTowards(Impact,0,dt*2);
             if(dt<=0) return;
+            WaterImpact=Mathf.MoveTowards(WaterImpact,0,dt*.25f);
             ResetTrim();
             if(settling || !Active && Offshore)
             {
@@ -639,24 +745,27 @@ namespace Heliopause
             }
             float height=Position.y;
             float power=game.DriveReady?game.Throttle:0;
+            var mass=load??game.Mass;
+            float accelerationScale=mass.AccelerationScale, dragScale=mass.DragScale;
             var wind=game.weather.Airflow.Wind;
             float air=Squall.DensityAt(height);
             var correction=Vector3.zero;
             if(game.Holding && power>=.2f)
             {
-                correction=-Drag(wind,air);
+                correction=-Drag(wind,air,game.Rotation,dragScale);
                 Trim(game.Rotation,correction,Orbit.GravityAt(height));
             }
             if(height>ContactBand+(Velocity.magnitude+MaxAcceleration*dt)*dt)
             {
                 coast??=new Orbit(this);
-                CourseChange=Fly(coast,game.Rotation,input,power,game.Holding,dt,wind);
+                CourseChange=Fly(coast,game.Rotation,input,power,game.Holding,dt,wind,
+                    game.Crew?.Active==true?BinarySystem.Time:null,game.EngineSpool,accelerationScale,dragScale);
                 east=coast.Latitude*OceanWorld.Radius;
                 north=coast.Angle*OceanWorld.Radius;
                 altitudeMetres=coast.Altitude;
                 Clearance=(float)altitudeMetres;
                 Velocity=coast.LocalVelocity;
-                AirborneSpin(game,Clearance,power,air,Velocity,dt);
+                AirborneSpin(game,Clearance,power,air,Velocity,dt,dragScale);
                 return;
             }
 
@@ -678,8 +787,9 @@ namespace Heliopause
             for(float left=dt;left>0;left-=1f/90)
             {
                 float step=Mathf.Min(left,1f/90);
-                var thrust=Thrust(game.Rotation,input,power,game.Holding,v,gravity,h,air,step,correction);
-                var acceleration=gravity+thrust+Drag(wind-v,air);
+                var thrust=Thrust(game.Rotation,input,power,game.Holding,v,gravity,h,air,step,correction,
+                    game.EngineSpool,accelerationScale,dragScale);
+                var acceleration=gravity+thrust+Drag(wind-v,air,game.Rotation,dragScale);
                 if(lifting)
                 {
                     float gap=Offshore ? height-WaveHeight+rise*left : Clearance;
@@ -689,7 +799,33 @@ namespace Heliopause
                 v+=acceleration*step;
             }
             var move=(v+Velocity)*(.5f*dt);
-            if(lifting && Offshore) Shoal(game,ref move,ref v);
+            float entrySpeed=-1;
+            if(Offshore && height+move.y<KestrelHull.FreightRadius)
+            {
+                Waterplane(game,move);
+                elevation=WaveHeight;
+                if(!lifting && v.y<=0 && height+move.y<=WaveHeight)
+                {
+                    // Split this frame at the waterline before sweeping the
+                    // hull. Only the dry part travels at airborne speed.
+                    float dry=move.y<0?Mathf.Clamp01((WaveHeight-height)/move.y):0;
+                    move*=dry;
+                    v=Vector3.Lerp(Velocity,v,dry);
+                    entrySpeed=Mathf.Max(0,-v.y);
+                    DriftVelocity=OceanCurrent.Sample(OceanWorld.World,Latitude,Longitude,game.weather.Airflow.SeaTime);
+                    move+=WaterTravel(ref v,height+move.y,dt*(1-dry),WaveHeight,0);
+                }
+                if(lifting || v.y<=0 || entrySpeed>=0)
+                {
+                    // An inclined bow can reach a shallow bed before the
+                    // ship's centre reaches the waterline.
+                    float approach=-v.y;
+                    float bed=Shoal(game,ref move,ref v);
+                    elevation=Mathf.Max(WaveHeight,bed);
+                    if(!lifting && entrySpeed<0 && height+move.y<=bed+.001f)
+                        entrySpeed=approach;
+                }
+            }
             HullRest=false;
             crushDelay=Mathf.Max(0,crushDelay-dt);
             scrapeDelay=Mathf.Max(0,scrapeDelay-dt);
@@ -701,27 +837,22 @@ namespace Heliopause
             east+=move.x;
             north+=move.z;
             altitudeMetres+=move.y;
-            if(Offshore && altitudeMetres<10)
-            {
-                Waterplane(game);
-                elevation=WaveHeight;
-            }
             Vector3 point=default,normal=Vector3.up;
             int section=0;
             float floor=Offshore ? elevation :
                 hull.GroundContact(game,groundNormal,elevation,out point,out normal,out section);
-            if(Offshore && altitudeMetres<=floor && v.y<=0 && !lifting)
+            if(entrySpeed>=0 && altitudeMetres<=floor+.001f)
             {
                 ClearContact();
                 ResetTrim();
-                ContactSpeed=-v.y;
+                ContactSpeed=entrySpeed;
+                WaterImpact=Mathf.InverseLerp(2,80,ContactSpeed);
+                HardLanding|=ContactSpeed>HullDamage.WaterLimit;
                 game.Manifest.Shock(.55f*ContactSpeed,Time.time);
                 game.damage.Touchdown(ContactSpeed,Quaternion.Inverse(game.Rotation)*Vector3.up,game.GearDown,true);
                 Impact=Mathf.Max(Impact,Mathf.Clamp01(ContactSpeed/9));
-                altitudeMetres=floor;
                 lifting=false;
                 if(game.splash) game.switches.PlayOneShot(game.splash,Mathf.Clamp(.11f+ContactSpeed/26,.11f,.9f)*game.Settings.ambience);
-                v=Vector3.ClampMagnitude(v,32);
                 settling=true;
             }
             else if(!Offshore && altitudeMetres<=floor+(Tumbling?.003f:0))
@@ -732,7 +863,7 @@ namespace Heliopause
                 altitudeMetres=System.Math.Max(altitudeMetres,floor);
                 // During spool-up the feet still carry the ship. Tiny
                 // downward spring velocities must not cancel a lift request.
-                bool loading=lifting && liftStroke<1 && Clearance<LandingGear.UnloadedTravel;
+                bool loading=lifting && (liftStroke<1 || game.Starting) && Clearance<LandingGear.UnloadedTravel;
                 if(loading && v.y<=0 && v.y>=-HullDamage.GearLimit) v.y=0;
                 else if(!(lifting && v.y>0))
                 {
@@ -740,12 +871,12 @@ namespace Heliopause
                     SolidContact(game,point,normal,section,ref v,dt,penetration);
                 }
             }
-            else AirborneSpin(game,(float)altitudeMetres-floor,power,air,v,dt);
+            else AirborneSpin(game,(float)altitudeMetres-floor,power,air,v,dt,dragScale);
             Velocity=v;
             Clearance=Mathf.Max(0,(float)altitudeMetres-floor);
         }
 
-        void AirborneSpin(Expedition game,float gap,float power,float air,Vector3 velocity,float dt)
+        void AirborneSpin(Expedition game,float gap,float power,float air,Vector3 velocity,float dt,float dragScale)
         {
             // The wind at the centre already drives translation. Only the
             // difference in pressure between bow and stern adds torque.
@@ -763,7 +894,8 @@ namespace Heliopause
                 var aft=At(-arm);
                 var shear=(fore-aft)*(.5f*exposure)-Vector3.Cross(AngularVelocity,arm);
                 var relative=weather.Wind-velocity;
-                var force=(Drag(relative+shear,air)-Drag(relative-shear,air))*.5f;
+                var force=(Drag(relative+shear,air,game.Rotation,dragScale)
+                    -Drag(relative-shear,air,game.Rotation,dragScale))*.5f;
                 AngularVelocity+=Spin(game.Rotation,arm,force)*dt;
             }
             if(!Tumbling)
@@ -819,19 +951,24 @@ namespace Heliopause
 
         internal float Hit(Expedition game,Vector3 localPoint,Vector3 normal,int section,
             float hardness,ref Vector3 velocity,float dt,float closing=0,
-            float stemMass=0,Quaternion? contactPose=null,Vector3? soil=null,float penetration=0)
+            float stemMass=0,Quaternion? contactPose=null,Vector3? soil=null,float penetration=0,
+            Vector3? loadCenter=null)
         {
             var pose=contactPose??game.Rotation;
             // The load centre is midway between the fore and aft axles,
             // matching the static suspension balance in LandingSupport.
             var feet=LandingGear.Feet;
-            var arm=pose*(localPoint-new Vector3(0,1,(feet[0].z+feet[2].z)*.5f));
+            var arm=pose*((loadCenter??localPoint)-new Vector3(0,1,(feet[0].z+feet[2].z)*.5f));
             var slip=velocity+Vector3.Cross(AngularVelocity,arm);
             // The sweep can include commanded attitude changes and geometric
             // overlap recovery. Only incoming momentum can drive the response.
             float incoming=Mathf.Max(0,-Vector3.Dot(slip,normal));
             float speed=Mathf.Max(closing,incoming);
             if(!(speed>0) || !float.IsFinite(speed)) return 0;
+            // The terminal or an outcrop can intercept the ship before the
+            // landing plane does. Don't let the drive keep pushing into it.
+            // A yielding trunk and a rotation-only sweep carry no such load.
+            if(stemMass==0 && incoming>HullDamage.GearLimit) HardLanding=true;
             float severity=speed*hardness;
             bool leg=section>=2 && section<=5 && game.damage.LegIntact(section-2);
             // Ignore repeated sweeps of one crumpling panel. A separate
@@ -950,10 +1087,11 @@ namespace Heliopause
                 approach>=0 && approach<=HullDamage.GearLimit && Vector3.ProjectOnPlane(v,normal).sqrMagnitude<1;
             if(!landing)
             {
-                HardLanding=approach>HullDamage.GearLimit;
+                HardLanding|=approach>HullDamage.GearLimit;
                 Tumbling=true;
-                Impact=Mathf.Max(Impact,Hit(game,point,normal,section,1,ref v,dt,
-                    soil:hull.SoilContact,penetration:penetration));
+                var bearing=hull.GroundBearing;
+                Impact=Mathf.Max(Impact,Hit(game,bearing??point,normal,section,1,ref v,dt,
+                    soil:game.Rotation*bearing,penetration:penetration,loadCenter:point));
                 bool quiet=supported && v.sqrMagnitude<.16f && AngularVelocity.sqrMagnitude<.0144f;
                 quietTime=quiet?quietTime+dt:0;
                 if(quietTime<.35f) return;
@@ -961,7 +1099,10 @@ namespace Heliopause
             else ContactSpeed=approach;
             ClearContact();
             ResetTrim();
-            HullRest=!upright || !game.GearDown || game.damage.LegsIntact<3;
+            // Only lock a wreck on its side or roof. An upright vessel must
+            // still settle onto the keel and surviving struts. Freezing the
+            // first quiet pose leaves it balanced on one engine or one toe.
+            HullRest=!upright;
             Active=false;
             v=Vector3.zero;
         }

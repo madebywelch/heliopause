@@ -1,6 +1,6 @@
 """Paired cargo shoulders with chamfered plate corbels and exposed thermal loops."""
 from math import cos, sin, pi
-from loft import (V,X,Y,Z,copper,graphite,rim,enamel,nickel,seal,steel,gap,slate,lamp,
+from loft import (V,X,Y,Z,copper,graphite,rim,enamel,ceramic,nickel,seal,steel,gap,slate,lamp,
                   line,loft,sheet,pipe,trim,bolts,lens)
 
 hold = 'Topsides / Sounder / vault'
@@ -10,12 +10,14 @@ cover = 'Crown fairing / Sounder / cargo roof'
 # Distance aft, inboard and outer reaches, sole and crown heights. Never
 # carry the pod under a landing socket, over an engine bell or into a hatch.
 sections = loft([
-    (5.367,3.19,4.336,.68,2.184),(5.51,2.94,4.58,.32,2.45),
-    (5.99,2.68,5.18,.09,2.729),(6.67,2.65,5.94,-.008,2.919),
-    (7.31,2.71,6.22,-.132,2.962),(7.44,2.71,6.22,-.14,2.963),
-    (10.5,2.71,6.22,-.045,2.891),(11.79,2.74,6.22,.23,2.743),
-    (12.24,2.83,5.94,.54,2.503),(12.46,3.36,5.64,.85,2.282),
-    (12.51,3.5,5.37,.965,2.152)
+    # Leave the sliding flight skins clear through the last centimetre of travel.
+    (5.367,3.19,4.286,.68,2.136),(5.676,2.94,4.422,.27,2.356),
+    (5.78,2.84,4.509,.142,2.56),(6.22,2.65,5.82,-.241,3.45),
+    (6.823,2.586,6.76,-.348,3.811),
+    (7.31,2.595,7.035,-.381,3.942),(7.44,2.61,7.035,-.39,3.959),
+    (10.5,2.609,7.035,-.298,3.916),(11.79,2.64,7.035,.021,3.657),
+    (12.24,2.83,6.76,.33,3.11),(12.46,3.36,6.39,.741,2.745),
+    (12.51,3.5,6.22,.902,2.552)
 ])
 # Corner radii blend into the keel and upper cover. Leave a straight belt
 # for the exchanger flange, with the lower sill protecting exposed pipes.
@@ -34,10 +36,10 @@ def panel(s,a,u):
 
 def pod(s):
     stations = line(5.367,7.44,41)+line(7.44,11.79,57)[1:]+line(11.79,12.51,26)[1:]
-    for m,start,end,n in ((graphite,0,1,25),(copper,1,1.63,28),
-                          (enamel,1.63,2.52,26),(graphite,2.52,3,9)):
-        # The long sidewall is the back face of the radiator at x=6.22.
-        expected = s*X if m==copper else Y if m==enamel else -Y if start==0 else -s*X
+    for m,start,end,n in ((graphite,0,1,25),(copper,1,1.63,28),(ceramic,1.63,1.74,8),
+                          (enamel,1.74,2.52,31),(graphite,2.52,3,9)):
+        # The long sidewall is the back face of the radiator at x=7.035.
+        expected = s*X if m in (copper,ceramic) else Y if m==enamel else -Y if start==0 else -s*X
         sheet(cover if m==enamel else hold,m,[[panel(s,a,u) for u in line(start,end,n)]
                                              for a in stations],expected)
     for a,d in ((5.367,1),(12.51,-1)):
@@ -62,18 +64,18 @@ def pod(s):
     for a in (7.58,9.05,10.55):
         def skin(z,u,h):
             return panel(s,z,u)+Y*h
-        bounds = a,a+1.047,2.014,2.277
+        bounds = a,a+1.047,2.133,2.277
         trim(plant,slate,skin,bounds,.072,[(0,-.013),(.014,.036),(.023,.047)],Y,True)
         trim(plant,enamel,skin,bounds,.072,[(.021,.018),(.031,.081),(.047,.087)],Y,True)
         for z in (a+.242,a+.81):
-            pipe(plant,steel,[skin(z,u,.084) for u in line(2.043,2.25,15)],.019)
+            pipe(plant,steel,[skin(z,u,.084) for u in line(2.156,2.25,15)],.019)
         bolts(plant,lambda z,u,h:skin(z,u,.09+h),
-              [(a+i,u) for i in (.083,.962) for u in (2.072,2.219)],.021)
+              [(a+i,u) for i in (.083,.962) for u in (2.186,2.219)],.021)
 
 
 def plumbing(s):
     def plate(a,y,h):
-        return V((s*(6.22+h),y,-a))
+        return V((s*(7.035+h),y,-a))
     # The armored coaming projects past the pipes. The airspace below
     # the fins remains open. Each copper return terminates on an end tank.
     frame = 7.512,11.67,.905,1.983

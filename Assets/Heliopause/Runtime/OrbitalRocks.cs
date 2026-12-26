@@ -25,7 +25,7 @@ namespace Heliopause
                     shadowCastingMode=close ? ShadowCastingMode.On : ShadowCastingMode.Off,
                     receiveShadows=true, lightProbeUsage=LightProbeUsage.Off
                 };
-                Graphics.RenderMeshInstanced(parameters,mesh,0,poses,count);
+                if(SystemInfo.supportsInstancing) Graphics.RenderMeshInstanced(parameters,mesh,0,poses,count);
                 count=0;
             }
         }

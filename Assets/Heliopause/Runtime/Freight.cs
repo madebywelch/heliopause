@@ -9,7 +9,6 @@ namespace Heliopause
         public readonly FreightRoute Guidance=new();
         public readonly FreightRack Rack=new();
         public readonly FreightDepot Depot=new();
-        public readonly Customs Inspection=new();
         public CourierManifest Freight => Crew?.Visiting==true ? Crew.VisitingFreight : Manifest;
         public int FreightPeer => Crew?.Active==true ? Crew.LocalPeer : 0;
         public bool FreightLanded => Crew?.Visiting==true ? Crew.FreightLanded :
@@ -18,6 +17,9 @@ namespace Heliopause
 
         int freightSlot;
         FreightAction freightAction;
+
+        internal bool AimingAtFreight(int slot) =>
+            focus==Use.Freight && freightSlot==slot && freightAction!=FreightAction.Return;
 
         bool AimFreight(Ray ray)
         {
@@ -33,7 +35,7 @@ namespace Heliopause
 
         string CarryingPrompt(Shipment job)
         {
-            bool delivery=job.LoadedOnce && OceanWorld.World==job.Destination;
+            bool delivery=job.LoadedOnce && CourierManifest.Near(this,job,false);
             if(delivery && Depot.Terminal(job.Slot) is Transform site)
             {
                 // In low visibility the terminal can be beyond sight of the steps.
@@ -41,10 +43,13 @@ namespace Heliopause
                 var relative=transform.InverseTransformDirection(toward);
                 string turn=relative.z< -Mathf.Abs(relative.x)?"Behind":
                     Mathf.Abs(relative.x)<relative.z*.35f?"Ahead":relative.x<0?"Left":"Right";
-                return $"{job.Name}    Depot {toward.magnitude:0} m    {turn}";
+                return $"{job.Contents}    Depot {toward.magnitude:0} m    {turn}";
             }
-            return Outside ? $"{job.Name}    Return to ship    Rack {job.Slot+1}" :
-                $"{job.Name}    Rack {job.Slot+1} beside the hatch";
+            if(ObservedRamp!=null)
+                return Outside ? $"{job.Contents}    Stern ramp    Bay {job.Slot+1}" :
+                    $"{job.Contents}    Bay {job.Slot+1} aft of engineering";
+            return Outside ? $"{job.Contents}    Return to ship    Rack {job.Slot+1}" :
+                $"{job.Contents}    Rack {job.Slot+1} beside the hatch";
         }
 
         void HandleFreight()
@@ -62,44 +67,61 @@ namespace Heliopause
             Guidance.Tick(this,dt);
             Depot.Tick(this,dt);
             Rack.Tick(this,dt);
-            Inspection.Tick(this,dt);
             Journey.Tick(this,dt);
         }
 
-        // Airframe meshes and collision caches are built in Awake. Keep
-        // the preview site and weather across one scene reload.
+        // A preview changes only rendering. Commit the choice when gameplay
+        // needs the corresponding collision, damage and boarding geometry.
+        enum Departure { Title, Solo, Resume, Crew }
+        static Departure nextDeparture;
         static uint? nextSite;
-        static bool nextStorm,resuming;
+        static bool nextStorm;
+        static bool nextReveal;
+        static bool Launching => nextDeparture is Departure.Solo or Departure.Resume;
         uint siteSeed;
         public string JourneyError {get;private set;}
 
         public void ChooseShip(bool sounder)
         {
-            if(!AtTitle || Sounder.Active==sounder || Crew.Connecting) return;
-            nextSite=siteSeed;
+            if(!AtTitle || EnteringWorld || Crew.Connecting || nextSite.HasValue || sounder==PreviewSounder || titlePreview==null) return;
+            titlePreview.Select(sounder);
+        }
+
+        bool PrepareFlight(Departure action,bool sounder,uint seed)
+        {
+            if(!AtTitle || Crew.Connecting || nextSite.HasValue) return false;
+            if(Sounder.Active==sounder && siteSeed==seed) return true;
+            if(Model && Sounder.Active!=sounder && !CanChooseShip) return false;
+            nextSite=seed;
             nextStorm=StormDeparture;
+            nextDeparture=action;
             Sounder.Select(sounder);
-            SceneManager.LoadScene(gameObject.scene.buildIndex);
+            if(EnteringWorld && action==Departure.Solo)
+            {
+                // Keep drawing the selected hull over its original landing
+                // until the physical version is ready to activate.
+                nextReveal=true;
+                entry.Load=SceneManager.LoadSceneAsync(gameObject.scene.buildIndex);
+            }
+            else SceneManager.LoadScene(gameObject.scene.buildIndex);
+            return false;
+        }
+
+        public void OpenCrew()
+        {
+            if(PrepareFlight(Departure.Crew,PreviewSounder,siteSeed)) Crew.OpenMenu();
         }
 
         public void NewJourney()
         {
-            if(!AtTitle || Crew.Connecting) return;
+            if(!PrepareFlight(Departure.Solo,PreviewSounder,siteSeed)) return;
             BeginSession();
             Journey.Start(this,siteSeed);
         }
 
         public void ContinueJourney()
         {
-            if(!AtTitle || Crew.Connecting || !Journey.Available) return;
-            if(Sounder.Active!=Journey.SavedSounder || siteSeed!=Journey.Seed)
-            {
-                resuming=true;
-                nextSite=Journey.Seed;
-                Sounder.Select(Journey.SavedSounder);
-                SceneManager.LoadScene(gameObject.scene.buildIndex);
-                return;
-            }
+            if(!Journey.Available || !PrepareFlight(Departure.Resume,Journey.SavedSounder,Journey.Seed)) return;
             BeginSession();
             if(Journey.Resume(this)) return;
             OpenTitle();
@@ -111,9 +133,14 @@ namespace Heliopause
             OpenTitle();
             if(nextStorm) SelectDeparture(true);
             nextStorm=false;
-            if(!resuming) return;
-            resuming=false;
-            ContinueJourney();
+            var action=nextDeparture;
+            nextDeparture=Departure.Title;
+            bool reveal=nextReveal;
+            nextReveal=false;
+            if(action==Departure.Solo && reveal) RequestWorldEntry();
+            else if(action==Departure.Resume) ContinueJourney();
+            else if(action==Departure.Solo) NewJourney();
+            else if(action==Departure.Crew) Crew.OpenMenu();
         }
     }
 }

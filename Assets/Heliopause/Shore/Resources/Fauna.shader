@@ -12,6 +12,7 @@ Shader "Heliopause/Fauna"
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaAttention)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaPosture)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaImpact)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaGrowth)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaFoot0)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaFoot1)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaFoot2)
@@ -39,6 +40,7 @@ Shader "Heliopause/Fauna"
             float3 local : TEXCOORD2;
             float4 seed : TEXCOORD3;
             float3 up : TEXCOORD4;
+            float2 age : TEXCOORD5;
             half4 tint : COLOR;
         };
 
@@ -108,11 +110,36 @@ Shader "Heliopause/Fauna"
             float4 focus=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaAttention);
             float4 posture=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaPosture);
             float4 fall=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaImpact);
+            float4 growth=UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaGrowth);
+            bool hunter=focus.w>3.5;
+            float young=growth.x, old=growth.y;
+            float stalk=growth.z*(1-fall.y), pounce=growth.w*(1-fall.y);
+            float3 coatPosition=v.p;
+            // Growth changes head-to-body ratio and crown development without
+            // shifting leg anchors or separating the skin across joints.
+            if(young>0)
+            {
+                if(v.joint.w>.5 && v.joint.w<1.5)
+                {
+                    float3 skull=hunter?float3(0,.97,1.125):lerp(float3(0,1.37,1.088),float3(0,.865,.958),individual.z);
+                    if(focus.w==2 && v.joint.w<1.1)
+                    {
+                        float bud=young*smoothstep(1.54,1.61,v.p.y);
+                        v.p=lerp(v.p,float3(sign(v.p.x)*.076,1.544,1.086),.81*bud);
+                    }
+                    float head=young*smoothstep(.28,.92,v.end.w);
+                    v.p+=(v.p-skull)*float3(.23,.19,.11)*head;
+                    v.p.z-=head*.06*smoothstep(skull.z,skull.z+.31,v.p.z);
+                }
+                if(v.joint.w<.5 && individual.z>.5 && !hunter)
+                    v.p.y-=young*.76*max(0,v.p.y-.98);
+                if(v.joint.w==2) v.p.z+=young*.16*v.end.w*(v.joint.z-v.p.z);
+            }
             float rest=lerp(smoothstep(.067,1,posture.x),.31,fall.y);
             float active=1-fall.y;
             float steer=clamp(posture.y*.44,-1,1);
             float phase=motion.x, run=motion.y, alarm=motion.w;
-            float watch=max(alarm,focus.x)*active;
+            float watch=(hunter?alarm:max(alarm,focus.x))*active;
             float feed=motion.z*(1-watch)*(1-rest)*active;
             float arid=individual.z;
             float clock=individual.w;
@@ -129,10 +156,26 @@ Shader "Heliopause/Fauna"
             float station=v.joint.w>2.5?v.joint.z:v.p.z;
             sway.y-=rest*lerp(.608,.535,arid)+.071*sin(PI*rest)*station*active;
             sway.x+=travel*(steer*.075+posture.z*.047)*(.67+.39*station);
+            if(hunter)
+            {
+                float shoulders=smoothstep(-.52,.57,station);
+                float gather=sin(phase+.36)*run*travel;
+                sway.y+=lerp(.042,-.052,shoulders)*gather;
+                sway.y-=stalk*lerp(.138,.247,shoulders);
+                sway.y+=.285*pounce-.041*feed+.035*rest;
+                sway.z+=.156*pounce*shoulders+.033*gather*(2*shoulders-1);
+            }
             float3 p=v.p+sway, n=v.n;
             if(v.joint.w>2.5)
             {
                 Stride(v,rest,sway,p,n);
+                if(hunter)
+                {
+                    // The scapula rolls under the hide. Blend its upper edge
+                    // into the rib cage while keeping the elbow independent.
+                    float3 shoulder=SafeNormalize(float3(v.p.x,v.p.y-.89,.85*(v.p.z-v.joint.z)));
+                    n=lerp(n,shoulder,.94*smoothstep(.615,.891,v.p.y));
+                }
             }
             else if(v.joint.w>.5)
             {
@@ -145,11 +188,16 @@ Shader "Heliopause/Fauna"
                     if(v.joint.w>1.12)
                     {
                         float side=sign(v.p.x);
-                        float3 root=float3(side*.118,1.482,1.02);
+                        float3 root=hunter?float3(side*.123,1.08,1.062):float3(side*.118,1.482,1.02);
                         float3 ear=v.p-root;
                         float twitch=Pow4(saturate(sin(scan*1.7+side*1.64)));
                         float lift=side*(.22*watch+.19*twitch*sin(17*scan)-.09*feed);
                         float turn=side*(.50*watch+.13*sin(scan+side))-.27*focus.y*watch;
+                        if(hunter)
+                        {
+                            lift-=side*(.36*stalk+.39*pounce+.32*run);
+                            turn-=side*(.38*stalk+.35*pounce);
+                        }
                         lift=lerp(lift,side*.42,fall.y);
                         turn*=active;
                         ear.xy=RotatePair(ear.xy,lift);
@@ -157,6 +205,17 @@ Shader "Heliopause/Fauna"
                         n.xy=RotatePair(n.xy,lift);
                         n.xz=RotatePair(n.xz,turn);
                         delta=root+ear-v.joint.xyz;
+                    }
+                    else if(hunter)
+                    {
+                        if(v.joint.w>1.05)
+                        {
+                            float chew=feed*(.28-.18*cos(clock*8.5));
+                            float gape=.06*run+.31*pounce+chew;
+                            float2 hinge=float2(.875,1.109);
+                            delta.yz=hinge+RotatePair(v.p.yz-hinge,gape)-v.joint.yz;
+                            n.yz=RotatePair(n.yz,gape);
+                        }
                     }
                     else
                     {
@@ -175,11 +234,26 @@ Shader "Heliopause/Fauna"
                           +.018*sin(breath+.3)+.018*travel*cos(2*support-.4)+rest*.296;
                     yaw=(.105+.118*feed+.095*watch)*sin(scan)+.045*sin(3.1*scan)
                         -(.57*watch*(1-.52*travel)+.46*feed)*focus.y-.27*steer;
+                    pitch+=old*.088*(1-feed)-young*.04;
+                    if(hunter)
+                    {
+                        // Keep the line of sight on the quarry as the body
+                        // coils. Feeding uses forceful short pulls of the jaw.
+                        pitch=(.054+.035*sin(scan))*(1-stalk)-.055*run+.123*stalk
+                              +.028*sin(breath)+.044*rest+.10*pounce;
+                        pitch=lerp(pitch,.724+.054*sin(clock*4.25),feed);
+                        yaw=.11*sin(scan)*(1-stalk)*(1-run)-.23*steer-.29*focus.y+.055*sin(clock*5)*feed;
+                    }
                 }
                 else
                 {
                     pitch=.09*sin(breath+v.end.w*2)+watch*.2+rest*.34;
                     yaw=.31*sin(breath-2*v.end.w)+.15*travel*sin(phase);
+                    if(hunter)
+                    {
+                        pitch=.075*sin(scan-1.3*v.end.w)+.143*rest+.192*run+.041*stalk+.06*pounce;
+                        yaw=.25*sin(breath-2*v.end.w)+.43*steer-.84*rest;
+                    }
                 }
                 bool head=v.joint.w<1.5;
                 pitch=lerp(pitch,head?.32:.16,fall.w);
@@ -198,7 +272,7 @@ Shader "Heliopause/Fauna"
                 p.x*=1+.022*chest*sin(breath)*active;
                 // Only the unsupported sail lifts. The back remains bonded
                 // to the shoulders while the animal flares its crest.
-                float sail=arid*active*smoothstep(.96,1.29,v.p.y);
+                float sail=hunter?0:arid*active*smoothstep(.96,1.29,v.p.y);
                 p.y+=sail*(.093*watch-.057*feed+.012*sin(breath+4*v.p.z));
                 p.x+=sail*(.015*sin(3*scan+5*v.p.z)+.041*watch*focus.y);
             }
@@ -209,8 +283,8 @@ Shader "Heliopause/Fauna"
             {
                 // Pivot from the belly onto the flank. Compress only the soft
                 // tissue and folded appendages that meet the support plane.
-                float flank=lerp(.319,.211,arid);
-                float pivot=lerp(.78,.59,arid);
+                float flank=hunter?.268:lerp(.319,.211,arid);
+                float pivot=hunter?.725:lerp(.78,.59,arid);
                 p.xy=RotatePair(p.xy,-fall.x*fall.z);
                 p.xy+=sin(fall.z)*float2(-fall.x*pivot,flank);
                 n.xy=RotatePair(n.xy,-fall.x*fall.z);
@@ -222,7 +296,8 @@ Shader "Heliopause/Fauna"
             o.p=TransformObjectToWorld(p);
             o.positionCS=TransformWorldToHClip(o.p);
             o.n=TransformObjectToWorldNormal(n);
-            o.local=v.p;
+            o.local=coatPosition;
+            o.age=growth.xy;
             o.seed=float4(individual.xyz,focus.w);
             o.up=TransformObjectToWorldDir(float3(0,1,0));
             o.tint=half4(SRGBToLinear(v.tint.rgb),v.tint.a);
@@ -270,7 +345,8 @@ Shader "Heliopause/Fauna"
                 float markings=q.z*(5.2+2*i.seed.y)+q.y*1.8+.41*coat.r+.083*scale.g;
                 // The archipelago grazer has fine, longitudinal tide marks.
                 // Broad, pale saddle markings follow the frostback ridges.
-                if(i.seed.w>1.5) markings=desert>.5 ? q.z*2.7+.23*coat.g
+                if(i.seed.w>3.5) markings=q.z*(3.12+i.seed.y)+q.y*.76+.46*coat.g+.08*scale.r;
+                else if(i.seed.w>1.5) markings=desert>.5 ? q.z*2.7+.23*coat.g
                     : q.y*(6.2+i.seed.y)+sin(q.z*4.7)*.49+.16*coat.r;
                 float band=abs(frac(markings)-.5);
                 float mask=1-smoothstep(.021,.112+fwidth(markings),band);
@@ -280,10 +356,46 @@ Shader "Heliopause/Fauna"
                 float wet=saturate(_RainAmount);
                 float3 albedo=i.tint.rgb*lerp(1,float3(1.18,.99,.8)*(.72+.53*i.seed.x),hide);
                 float mantleShade=1-.45*mask*mantle-.21*shell*desert;
+                if(i.seed.w>3.5)
+                {
+                    float shoulder=1-smoothstep(.71,1.27,abs(q.z));
+                    float bars=1-smoothstep(.044,.186+fwidth(markings),band);
+                    mantleShade=1-.62*bars*shoulder*smoothstep(.42,.95,q.y);
+                    // Carry the same underlying pigment across shoulder and thigh.
+                    float outer=smoothstep(.136,.224,q.x)*smoothstep(.648,.786,q.y)*shoulder;
+                    float3 undercoat=lerp(float3(.142,.087,.068),float3(.035,.055,.091),smoothstep(.83,1.099,q.y));
+                    albedo=lerp(albedo,undercoat,outer);
+                    float stripe=abs(q.y-(.981+.058*sin(6*q.z)+.026*coat.g));
+                    float blaze=(1-smoothstep(.022,.057,stripe))*smoothstep(-.66,.27,q.z)*(1-smoothstep(.72,.89,q.z));
+                    albedo=lerp(albedo,float3(.40,.119,.046),.72*blaze);
+                    albedo*=lerp(float3(.79,.99,1.28),float3(1.33,.96,.72),i.seed.y);
+                    fleck*=.26;
+                }
                 float3 mottled=albedo*(.66+.44*coat.r+.29*grain.g+.14*scale.a)*mantleShade;
                 mottled+=float3(.245,.195,.12)*fleck*(.17+.55*mantle)*(1-.4*smoothstep(6,22,d));
+                if(i.age.x>0)
+                {
+                    // Pale nursery spots fade as the adult bars come in.
+                    float2 cells=q.zy*float2(6.3,8.1)+.32*coat.gr+i.seed.xy;
+                    cells.x+=frac(.5*floor(cells.y))*.85;
+                    float spot=length(frac(cells)-.5);
+                    float footprint=min(.13,fwidth(spot));
+                    float maskSpots=(1-smoothstep(.084-footprint,.22+footprint,spot))*mantle;
+                    maskSpots*=1-smoothstep(10,37,d);
+                    float3 fawn=mottled*float3(1.24,1.06,.81)+float3(.051,.029,.009);
+                    mottled=lerp(mottled,lerp(fawn,float3(.76,.58,.33),.83*maskSpots),i.age.x);
+                }
+                if(i.age.y>0)
+                {
+                    float face=smoothstep(.83,1.36,q.z+.13*scale.r);
+                    float back=smoothstep(.89,1.34,q.y+.22*coat.g);
+                    float silver=saturate(.12+.63*face+.4*back);
+                    float3 ash=dot(mottled,float3(.24,.66,.1))*float3(1.11,1.13,1.17)+.16+.055*grain.g;
+                    mottled=lerp(mottled,ash,silver*i.age.y);
+                }
                 albedo=lerp(albedo,mottled,hide)*(1-.17*wet*hide);
                 float relief=(grain.a*.00054+scale.g*.0011-shell*desert*.0016)*hide;
+                if(i.seed.w>3.5) relief*=.43;
                 float3 dx=ddx(i.p), dy=ddy(i.p), tx=cross(dy,n), ty=cross(n,dx);
                 float denom=dot(tx,dx);
                 n=SafeNormalize(n-(tx*ddx(relief)+ty*ddy(relief))*sign(denom)/max(abs(denom),1.e-8));

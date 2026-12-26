@@ -16,7 +16,19 @@ namespace Heliopause
         int plant;
         float yaw, pitch=12, zoom=1, rise, pan;
         float speed=7, bearing=90, rain;
-        bool hidden, paused;
+        bool hidden, paused, sounder;
+        float stairs=1,ramp;
+        bool hunter;
+        int age=2;
+        FloraMutation mutation;
+        static readonly string[] Growth={"Sprout","Young","Mature","Senescent"};
+        static readonly string[] Ages={"Juvenile","Adolescent","Adult","Elder"};
+        static readonly string[] Forms={"Typical","Pale","Broad","Dwarf"};
+        string StageName => Animal?Ages[age]:Growth[age];
+        string MotionName(int index) => !hunter?Motions[index]:(FaunaPose)index switch
+        {
+            FaunaPose.Graze=>"Feed", FaunaPose.Walk=>"Stalk", FaunaPose.Flee=>"Chase", _=>Motions[index]
+        };
         float copiedUntil;
         string nameplate, habitat, traits, dimensions, forage;
         readonly string[] speciesNames=new string[5];
@@ -33,7 +45,7 @@ namespace Heliopause
                 FaunaPose.LieDown=>"Lie down", _=>pose.ToString()
             });
         int motion => (int)stage.Motion;
-        float Scale => Mathf.Min(Screen.height/800f,Screen.width/1120f);
+        float Scale => Mathf.Min(Screen.height/872f,Screen.width/1120f);
         float Sidebar => hidden?0:Side*Scale;
         static readonly Color Background=new(.007f,.014f,.021f);
         static readonly Color Active=new(.039f,.096f,.112f);
@@ -79,6 +91,12 @@ namespace Heliopause
             rise=0;
         }
 
+        void EntryView()
+        {
+            VesselView(36,6,sounder?-3.1f:-4.1f,3);
+            rise=.29f;
+        }
+
         static readonly string[] Worlds={"Vesper","Ochre","Lumen","Rime"};
         static readonly string[] Caps={"Rain Cup","Amber Bell","Azure Flute","Icecap"};
         static readonly string[] Grazers={"Reedhart","Sailback","Tidecrown","Frostback"};
@@ -100,16 +118,16 @@ namespace Heliopause
             speciesNames[4]=Caps[w];
             if(Vessel)
             {
-                nameplate="Kestrel";
-                habitat="Survey vessel";
-                traits="Landing gear down  /  Hatch sealed";
+                nameplate=sounder?"Sounder":"Kestrel";
+                habitat=sounder?"Freighter":"Survey vessel";
+                traits=sounder?"Walk-through hold   /   Three pallets":"Survey cabin   /   Single rack";
             }
             else if(Animal)
             {
-                nameplate=Grazers[w];
+                nameplate=hunter?"Riftstalker":Grazers[w];
                 forage=speciesNames[Forage.Favorite(w)];
                 habitat=Territory[w];
-                traits=Anatomy[w];
+                traits=hunter?"Solitary carnivore   /   Hunts "+Grazers[w]:Anatomy[w];
             }
             else if(s==4)
             {
@@ -128,7 +146,8 @@ namespace Heliopause
                 traits=family.Traits;
                 for(int i=0;i<3;i++) varieties[i]=FloraLineage.For(w,s,i).Name.Split(' ')[0];
             }
-            stage.Show(world,species,variant,population);
+            if(!Vessel) traits=StageName+"   /   "+(Animal?"":Forms[(int)mutation]+"   /   ")+traits;
+            stage.Show(world,species,variant,population,sounder,hunter,age,mutation);
             dimensions=stage.Height<1?$"{stage.Height*100:0.#} cm":$"{stage.Height:0.00} m";
             dimensions+=$"     /     {stage.Triangles:N0} triangles";
             copiedUntil=0;
@@ -162,6 +181,7 @@ namespace Heliopause
             if(Scale<=0) return;
             float dt=Mathf.Min(.05f,Time.unscaledDeltaTime);
             var wind=Quaternion.Euler(0,bearing,0)*Vector3.forward*speed;
+            if(Vessel) stage.PoseShip(stairs,ramp);
             stage.Frame(yaw,pitch,zoom,rise,pan,new Rect(0,0,1-Sidebar/Screen.width,1));
             stage.Tick(dt,wind,rain,!paused);
             showers.Ground=stage.Ground;
@@ -273,8 +293,9 @@ namespace Heliopause
 
         void CopyView()
         {
-            string item=Vessel?nameplate:$"{Worlds[world]} / {nameplate} / "+
-                (Animal?Motions[motion]:species==4?varieties[variant]:$"Population {(population==0?"A":"B")}");
+            string item=Vessel?$"{nameplate} / stairs {stairs:P0}"+(sounder?$" / ramp {ramp:P0}":""):$"{Worlds[world]} / {nameplate} / "+
+                StageName+" / "+(Animal?MotionName(motion):Forms[(int)mutation]+" / "+
+                    (species==4?varieties[variant]:$"Population {(population==0?"A":"B")}"));
             GUIUtility.systemCopyBuffer=FormattableString.Invariant(
                 $"Heliopause {Instruments.BuildNumber} / {item} / wind {speed:0.0} m/s toward {bearing:0} deg / rain {rain:P0} / orbit {yaw:0}, elevation {pitch:0}, zoom {zoom:0.00}, rise {rise:0.00}, pan {pan:0.00} m");
             copiedUntil=Time.unscaledTime+1.6f;
@@ -297,13 +318,16 @@ namespace Heliopause
             }
             if(Animal)
             {
-                Label(x,151,76,"BEHAVIOR",12,Cyan);
-                Label(x+76,151,w-76,"W   World      Left / right   Cycle",13,Dim,TextAnchor.MiddleRight);
+                bool grazer=Button(x,156,138,Grazers[world],!hunter);
+                bool predator=Button(x+142,156,138,"Riftstalker",hunter);
+                if(grazer && hunter || predator && !hunter)
+                {
+                    hunter=predator;
+                    Select(world,species,variant,0);
+                }
                 for(int i=0;i<Motions.Length;i++)
-                    if(Button(x+i%2*142,178+i/2*40,138,Motions[i],motion==i)) SetMotion(i);
-                Label(x,415,w,"FAVORITE PLANT",12,Cyan);
-                if(Button(x,440,w,"View "+forage,false))
-                    Select(world,Forage.Favorite(world),0,0);
+                    if(Button(x+i%2*142,208+i/2*39,138,MotionName(i),motion==i)) SetMotion(i);
+                if(!hunter && Button(x,446,w,"Forage   /   "+forage)) Select(world,Forage.Favorite(world),0,0);
             }
             else if(!Vessel)
             {
@@ -320,13 +344,34 @@ namespace Heliopause
             }
             else
             {
-                Label(x,130,w,"KESTREL",13,Cyan);
-                Label(x,162,w,traits,15,White);
-                if(Button(x,202,90,"Bow")) VesselView(306);
-                if(Button(x+95,202,90,"Entry")) VesselView(36,6,-4.1f,3);
-                if(Button(x+190,202,90,"Stern")) VesselView(126);
+                bool cutter=Button(x,111,138,"Kestrel",!sounder);
+                bool freighter=Button(x+142,111,138,"Sounder",sounder);
+                if(cutter && sounder || freighter && !sounder)
+                {
+                    sounder=freighter;
+                    Select(world,ShipSlot,variant,0);
+                }
+                Label(x,160,w,"CAMERA",12,Cyan);
+                if(Button(x,190,90,"Bow")) VesselView(306);
+                if(Button(x+95,190,90,"Entry")) EntryView();
+                if(Button(x+190,190,90,"Stern")) VesselView(126,10,0,sounder?1.38f:1);
+                Meter(256,"Side stairs",$"{stairs:P0}",ref stairs,1);
+                if(sounder) Meter(312,"Stern ramp",$"{ramp:P0}",ref ramp,1);
             }
-            float top=Vessel?266:Animal?484:475;
+            if(!Vessel)
+            {
+                if(Button(x,494,Animal?w:138,"Age   /   "+StageName,true))
+                {
+                    age=(age+1)%4;
+                    Select(world,species,variant,population);
+                }
+                if(!Animal && Button(x+142,494,138,"Form   /   "+Forms[(int)mutation],true))
+                {
+                    mutation=(FloraMutation)(((int)mutation+1)%4);
+                    Select(world,species,variant,population);
+                }
+            }
+            float top=Vessel?398:550;
             Fill(x,top,w,1,Edge);
             Label(x,top+14,w,"WEATHER",12,Cyan);
             Meter(top+48,"Wind speed",$"{speed:0.0} m/s",ref speed,25);

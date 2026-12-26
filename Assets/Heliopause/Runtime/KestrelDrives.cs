@@ -18,10 +18,10 @@ namespace Heliopause
         readonly bool sounder;
         Mesh ports;
 
-        public KestrelDrives(KestrelModel model,Transform parent)
+        public KestrelDrives(KestrelModel model,Transform parent,bool? variant=null)
         {
             this.parent=parent;
-            sounder=model.IsSounder;
+            sounder=variant??model.IsSounder;
             foreach(var part in model.Parts)
             {
                 if(!part.Material.StartsWith("Kestrel  /  Drive  /  ",System.StringComparison.Ordinal)) continue;
@@ -44,9 +44,9 @@ namespace Heliopause
 
         // A LAN peer may have a different silhouette. Only construct its
         // nozzles, never write heat values into the shared model's lamps.
-        internal static KestrelDrives BuildPorts(KestrelModel model,Transform parent)
+        internal static KestrelDrives BuildPorts(KestrelModel model,Transform parent,bool? variant=null)
         {
-            var drives=new KestrelDrives(model,parent);
+            var drives=new KestrelDrives(model,parent,variant);
             drives.throats.Clear();
             foreach(Circuit circuit in System.Enum.GetValues(typeof(Circuit)))
             {
@@ -100,12 +100,12 @@ namespace Heliopause
                 (point,normal)=circuit switch
                 {
                     Circuit.LateralFore => (new Vector3(3.4398f,-.22f,8.76f),new Vector3(.890f,-.443f,.109f)),
-                    Circuit.LateralAft => (new Vector3(6.22f,.68f,-9.1f),Vector3.right),
-                    Circuit.RollUp => (new Vector3(1.5f,-1.1295f,9.74f),new Vector3(.056f,-.996f,-.063f)),
-                    Circuit.RollDown => (new Vector3(1.5f,3.2411f,9.74f),new Vector3(.049f,.995f,.089f)),
-                    Circuit.Trim => (new Vector3(5,-.0917f,-9.41f),new Vector3(.060f,-.997f,-.040f)),
-                    Circuit.Dorsal => (new Vector3(5,2.9294f,-9.41f),new Vector3(.024f,.999f,-.030f)),
-                    Circuit.Reverse => (new Vector3(.79f,3.0224f,11.69f),new Vector3(.038f,.985f,.167f)),
+                    Circuit.LateralAft => (new Vector3(7.035f,.68f,-9.1f),Vector3.right),
+                    Circuit.RollUp => (new Vector3(1.5f,-1.1420f,9.74f),new Vector3(.056f,-.993f,-.106f)),
+                    Circuit.RollDown => (new Vector3(1.5f,4.1149f,9.74f),new Vector3(.032f,.992f,.120f)),
+                    Circuit.Trim => (new Vector3(5,-.3443f,-9.41f),new Vector3(-.017f,-.999f,-.039f)),
+                    Circuit.Dorsal => (new Vector3(5,3.9305f,-9.41f),new Vector3(-.033f,.999f,-.018f)),
+                    Circuit.Reverse => (new Vector3(.79f,3.7618f,11.69f),new Vector3(.022f,.980f,.20f)),
                     Circuit.Brake => (new Vector3(.79f,-1.1713f,11.69f),new Vector3(.011f,-1,.014f)),
                     _ => throw new System.ArgumentOutOfRangeException(nameof(circuit))
                 };

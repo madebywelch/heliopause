@@ -152,7 +152,7 @@ namespace Heliopause
             for(int i=0;i<names.Length;i++)
             {
                 string circuit=names[i];
-                float x=i<5?-.115f:.115f, y=.010f-i%5*.032f;
+                float x=i<5?-.115f:.115f, y=.010f-i%5*.026f;
                 bool before=e.systems.IsOn(circuit);
                 Check(Hit(screen,x,y,false)==circuit,"Wrong target on "+circuit);
                 try

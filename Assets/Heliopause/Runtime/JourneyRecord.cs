@@ -17,24 +17,34 @@ namespace Heliopause
         public int Selected;
         public double Reserve, Suit, Oxygen;
         public int Target;
+        public List<SurfacePinRecord> SurfacePins;
         public double Epoch;
         public float Weather;
         public Mooring Port;
         public double Charge;
         public bool ReactorOn, Cooling;
         public float Heat, Integrity, Pressure;
+        public ShipAir.State Air;
+        public WaterState Tanks;
+        public float TrikeAir;
+        public TrikeRecord Trike;
         public int LostGear;
+        public Vector3 FrameAnchor;
+        public bool FrameEroded;
         public HullDamage.StrikeRecord[] Strikes;
 
         internal bool Valid()
         {
             int capacity=Sounder?3:1;
             if(Version!=Schema || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
+                !SurfacePinRecord.Valid(SurfacePins) ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&
                   Charge is >=0 and <=PowerSupply.CapacityKWh && Heat is >=0 and <=1 &&
-                  Integrity is >=0 and <=100 && Pressure is >=0 and <=250 && LostGear is >=0 and <=15 &&
+                  Integrity is >=0 and <=100 && FrameAnchor.sqrMagnitude<10000 &&
+                  Pressure is >=0 and <=250 && LostGear is >=0 and <=15 &&
                   Suit is >=0 and <=600 && Oxygen is >=0 and <=100 && Credits>=0) ||
-                !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
+                Air.Present && (!Air.Valid || !Tanks.Valid || !(TrikeAir is >=0 and <=TrikeTether.Capacity)) ||
+                !Trike.Valid(Sounder) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
                 Cargo==null || Cargo.Length>capacity) return false;
             foreach(var strike in Strikes) if(!strike.Valid) return false;
             foreach(var cargo in Cargo)
@@ -42,6 +52,98 @@ namespace Heliopause
                     cargo.Stage==FreightStage.Secured && !cargo.LoadedOnce ||
                     cargo.Stage==FreightStage.Pickup && cargo.LoadedOnce) return false;
             return new CourierManifest().Restore(Cargo,Credits,capacity,Focus);
+        }
+    }
+
+    // Personal landmarks stay in planet-fixed radians. Never derive them from
+    // a freight contract, a local terrain tile or the current flight target.
+    [Serializable]
+    internal struct SurfacePinRecord
+    {
+        public int World;
+        public double Latitude, Longitude;
+
+        internal static bool Valid(List<SurfacePinRecord> pins)
+        {
+            if(pins==null) return true; // Journeys written before surface pins.
+            if(pins.Count>OceanWorld.WorldCount*StarMap.SurfacePinLimit) return false;
+            for(int i=0;i<pins.Count;i++)
+            {
+                var pin=pins[i];
+                if(!StarMap.ValidSurfacePin(pin.World,pin.Latitude,pin.Longitude)) return false;
+                int count=1;
+                for(int j=0;j<i;j++)
+                {
+                    var prior=pins[j];
+                    if(prior.World!=pin.World) continue;
+                    if(++count>StarMap.SurfacePinLimit ||
+                        prior.Latitude==pin.Latitude && prior.Longitude==pin.Longitude) return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    public sealed partial class StarMap
+    {
+        internal void CapturePins(JourneyRecord state)
+        {
+            state.SurfacePins=new(OceanWorld.WorldCount);
+            // Replaying the entries oldest first tracks the last selected
+            // landmark on each world without a separate active-pin index.
+            for(int world=0;world<OceanWorld.WorldCount;world++)
+                for(int i=0;i<SurfacePinCount(world);i++)
+                    if(TrySurfacePin(world,i,out double lat,out double lon))
+                        state.SurfacePins.Add(new SurfacePinRecord {World=world,Latitude=lat,Longitude=lon});
+        }
+
+        internal void RestorePins(List<SurfacePinRecord> pins)
+        {
+            ClearSurfacePins();
+            if(pins==null) return;
+            foreach(var pin in pins) SetSurfacePin(pin.World,pin.Latitude,pin.Longitude);
+        }
+    }
+
+    [Serializable]
+    internal struct TrikeRecord
+    {
+        public bool Present, Parked;
+        public float Fuel;
+        public Vector3 Position;
+        public Quaternion Rotation;
+
+        // Earlier saves have no fuel field. A saved zero is an empty tank.
+        internal readonly float Litres => Present ? Fuel : CargoTrike.FuelCapacity;
+
+        internal readonly bool Valid(bool sounder) => !Present ? !Parked && Fuel==0 :
+            sounder && Fuel is >=0 and <=CargoTrike.FuelCapacity &&
+            (!Parked || Quaternion.Dot(Rotation,Rotation) is >.999f and <1.001f &&
+                CargoTrike.InBay(Position,Rotation));
+
+        internal static TrikeRecord Capture(CargoTrike trike)
+        {
+            if(trike==null) return default;
+            var record=new TrikeRecord { Present=true, Fuel=trike.FuelLitres };
+            // Continue always returns to the last safe landing. Only a
+            // dismounted vehicle inside the bay has a pose tied to that deck.
+            if(trike.Root && trike.Docked)
+            {
+                record.Position=trike.Root.position;
+                record.Rotation=trike.Root.rotation;
+                record.Parked=true;
+            }
+            return record;
+        }
+
+        internal readonly void Restore(CargoTrike trike,float oxygen)
+        {
+            if(trike==null) return;
+            // Keep the two reserves, never a live service or suit connection.
+            trike.RestoreFuel(Litres);
+            trike.Tether.Restore(oxygen);
+            if(Parked && !trike.RestorePark(Position,Rotation))
+                Debug.LogWarning("Saved trike position unavailable. Using the default cargo berth.");
         }
     }
 
@@ -70,8 +172,9 @@ namespace Heliopause
             // Craters are local to a flight. Re-seat the ship if the old mark
             // would have put the landing gear below the regenerated surface.
             bool intact=Mathf.Abs(deck-port.Deck)<.6f;
-            return Current=new LandingSite(port.World,port.East,port.North,intact?port.Deck:deck,
-                intact?port.Pose*Vector3.up:up);
+            var normal=intact?port.Pose*Vector3.up:up;
+            var heading=Quaternion.FromToRotation(port.Pose*Vector3.up,normal)*port.Pose*Vector3.forward;
+            return Current=new LandingSite(port.World,port.East,port.North,intact?port.Deck:deck,normal,heading);
         }
     }
 
@@ -151,6 +254,9 @@ namespace Heliopause
         internal void Capture(JourneyRecord state)
         {
             state.Integrity=Integrity;
+            state.FrameAnchor=FrameAnchor;
+            state.FrameEroded=FrameEroded;
+            state.LostGear=0;
             state.Pressure=Pressure;
             state.Strikes=strikes.ToArray();
             for(int i=0;i<broken.Length;i++) if(broken[i]) state.LostGear|=1<<i;
@@ -167,12 +273,19 @@ namespace Heliopause
                 if((state.LostGear & (1<<i))==0) continue;
                 broken[i]=true;
                 LegsIntact--;
-                Mark(LandingGear.Feet[i]+Vector3.up*.35f,"Strut lost",.95f,true);
                 foreach(var part in gear.Parts(i)) part.gameObject.SetActive(false);
             }
             gear.Refresh();
             Integrity=state.Integrity; // Includes fatigue and atmospheric corrosion.
-            if(Integrity==0 && CanSeal) Fault="Structural frame failed";
+            if(Integrity==0)
+            {
+                FrameEroded=state.FrameEroded;
+                FrameAnchor=state.FrameAnchor;
+                // Pre-0021 records retained the impacts but not the location
+                // of the final load. Use the last known bearing when present.
+                if(FrameAnchor==Vector3.zero && strikes.Count>0) FrameAnchor=strikes[^1].Point;
+                LossPoint=FrameAnchor;
+            }
         }
     }
 }

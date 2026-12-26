@@ -1,29 +1,75 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
 {
     public sealed partial class CrewShip
     {
+        internal Transform Shoe(int i)
+        {
+            var shoe=kestrel?.gear[i]?.Parts[0];
+            return shoe && shoe.gameObject.activeInHierarchy ? shoe : null;
+        }
+
+        internal void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
+        {
+            if(kestrel!=null)
+            {
+                ReplayDamage(damage,kestrel.model,frame);
+                kestrel.Aft(peer,frame,manifest,dt,damage);
+            }
+            if(damage is {Ice:>0})
+            {
+                float distance=(root.position-game.eyes.transform.position).sqrMagnitude;
+                if(distance>=300*300) return;
+                if(kestrel==null) peerFrost.BindLegacy(root);
+                peerFrost.Draw(new IceLoad(damage.Ice),Stern,Mathf.InverseLerp(300*300,180*180,distance));
+            }
+        }
+
         // All Kestrel export meshes are in deck space. Reuse their rest
         // geometry, never the local ship's live damage, pivots or avionics.
         sealed class KestrelPeer : IDisposable
         {
             readonly CrewShip owner;
-            readonly KestrelModel model;
+            internal readonly KestrelModel model;
             readonly Transform trim;
             readonly Transform[] shutter;
             Transform cabin;
-            readonly KestrelGear[] gear=new KestrelGear[4];
+            readonly FreightRack rack;
+            internal readonly CargoRamp ramp;
+            readonly Collider[] rampContacts;
+            Collider[] cabinContacts;
+            bool? colliding;
+            CargoDoor.Rig cargoDoor;
+            readonly Transform[] leaves=new Transform[2];
+            readonly Transform[] privacy=new Transform[2];
+            internal readonly KestrelGear[] gear=new KestrelGear[4];
+            readonly Dictionary<string,Transform> fittings=new();
+            readonly List<Mesh> lenses=new();
+            readonly List<(Renderer lens,int slot,string circuit,Bounds bounds,Color tint,Color glow)> lamps=new();
+            readonly Action<string,string,Renderer,int,Bounds> addLamp;
+            CrewDamage.Snapshot faults;
+            int revision=int.MinValue;
+            bool landingLights,deckLights;
             readonly (Transform aft,Transform fore,BoxCollider seal,Transform upper,Transform lower,Transform[] rails) entry;
-            readonly BoxCollider stair,landing;
-            bool walking,probed;
+            internal readonly BoxCollider stair,landing;
+            bool walking,probed,lastBlocked;
+            int lastLost;
             float lastFold=-1,lastDoor=-1,lastRamp=-1,lastPitch;
 
             internal KestrelPeer(CrewShip owner,KestrelModel model)
             {
                 this.owner=owner;
                 this.model=model;
+                addLamp=Lamp;
+                if(model.IsSounder)
+                {
+                    ramp=new CargoRamp(owner.root);
+                    rampContacts=ramp.Root.GetComponentsInChildren<Collider>(true);
+                    rack=new FreightRack();
+                }
                 trim=Child(owner.root,"Exterior detail");
                 foreach(var part in model.Parts)
                 {
@@ -38,7 +84,7 @@ namespace Heliopause
                         part.Material=="Kestrel  /  Drive  /  Heat bluing";
                     bool small=!lamp && !throat && part.Bounds.size.sqrMagnitude<2.25f;
                     var renderer=Skin(part,small?trim:owner.root);
-                    if(lamp) owner.lamps.Add((renderer,0,renderer.sharedMaterial.GetColor("_BaseColor")));
+                    owner.BindDamage(part,renderer);
                     if(throat) owner.throats.Add((renderer,0));
                 }
                 var ports=model==owner.game.Model?owner.game.weather.exhaust.transform:model.transform;
@@ -66,6 +112,7 @@ namespace Heliopause
                 renderer.sharedMaterial=damage.Surveying?damage.Finishes(part.Renderer)[0]:part.Renderer.sharedMaterial;
                 renderer.shadowCastingMode=part.Renderer.shadowCastingMode;
                 renderer.receiveShadows=part.Renderer.receiveShadows;
+                VesselLighting.BindLens(part,renderer,lenses,addLamp,true);
                 if(part.Material=="K / silica laminate")
                 {
                     owner.block.Clear();
@@ -76,21 +123,113 @@ namespace Heliopause
                 return renderer;
             }
 
+            void Lamp(string name,string material,Renderer lens,int slot,Bounds bounds)
+            {
+                string circuit=VesselLighting.Circuit(name,material,bounds.center);
+                var tint=lens.sharedMaterial.GetColor("_BaseColor");
+                lamps.Add((lens,slot,circuit,bounds,tint,tint.linear*VesselLighting.Gain(circuit,material)));
+            }
+
+            void Systems(int peer,in CrewFrame frame,CrewDamage.Snapshot damage)
+            {
+                var systems=owner.game.Crew.Get<CrewSystems>();
+                int next=systems?.Revision(peer)??-1;
+                if(revision==next && faults==damage && landingLights==frame.Lights && deckLights==frame.DeckLight) return;
+                if(systems!=null && revision!=next)
+                    foreach(var pair in fittings)
+                        if(systems.TryFitting(peer,pair.Key,out var p,out var q))
+                            pair.Value.SetLocalPositionAndRotation(p,q);
+                revision=next;
+                faults=damage;
+                landingLights=frame.Lights;
+                deckLights=frame.DeckLight;
+                foreach(var lamp in lamps)
+                {
+                    bool broken=damage?.Dark(lamp.bounds)==true;
+                    bool on=lamp.circuit switch
+                    {
+                        "Landing"=>landingLights,
+                        "Deck"=>deckLights,
+                        _=>systems?.IsOn(peer,lamp.circuit,true)??true
+                    };
+                    owner.block.Clear();
+                    owner.block.SetColor("_EmissionColor",on && !broken?lamp.glow:Color.black);
+                    owner.block.SetColor("_BaseColor",broken?new Color(.046f,.038f,.032f):
+                        on?lamp.tint:new Color(.24f,.24f,.22f));
+                    lamp.lens.SetPropertyBlock(owner.block,lamp.slot);
+                }
+            }
+
             static void Visible(Transform group,bool visible)
             {
                 if(group.gameObject.activeSelf!=visible) group.gameObject.SetActive(visible);
             }
 
-            internal void Pose(float distanceSquared,float fold,float door,float deployment,float pitch)
+            internal void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
+            {
+                Systems(peer,frame,damage);
+                if(ramp!=null && (ramp.Progress!=frame.RampProgress || ramp.SlopeDegrees!=frame.RampSlope))
+                {
+                    ramp.Pose(frame.RampProgress,frame.RampSlope);
+                    if(colliding!=true) ramp.Interlock.enabled=false;
+                }
+                ramp?.LightWork(frame.DeckLight);
+                if(!cabin || !cabin.gameObject.activeSelf) return;
+                cargoDoor?.Pose(frame.CargoDoorProgress);
+                rack?.Present(owner.game,cabin,manifest,dt);
+                var travel=EngineeringDoor.LeafOffset(frame.BayProgress);
+                for(int i=0;i<leaves.Length;i++)
+                {
+                    if(leaves[i]) leaves[i].localPosition=i==0?travel:-travel;
+                    if(privacy[i]) privacy[i].localPosition=Joinery.PrivacyOffset(i,frame.WetProgress);
+                }
+            }
+
+            void FitCabin()
+            {
+                revision=int.MinValue;
+                cabin=Child(owner.root,"Accommodation");
+                if(model.IsSounder) cargoDoor=new CargoDoor.Rig(cabin);
+                foreach(var part in model.Parts)
+                {
+                    if(!Interior(part.Path)) continue;
+                    bool wet=part.Name is "Kestrel moving Privacy0" or "Kestrel moving Privacy1";
+                    if(!wet && part.Name is not ("Kestrel moving Bay0" or "Kestrel moving Bay1"))
+                    {
+                        const string prefix="Kestrel moving ";
+                        if(!part.Name.StartsWith(prefix,StringComparison.Ordinal)) Skin(part,cabin);
+                        else
+                        {
+                            string name=part.Name.Substring(prefix.Length);
+                            if(!fittings.TryGetValue(name,out var target))
+                                fittings[name]=target=Child(cabin,name);
+                            Skin(part,target);
+                        }
+                        continue;
+                    }
+                    int index=part.Name[^1]-'0';
+                    var pair=wet?privacy:leaves;
+                    if(!pair[index])
+                    {
+                        string key=(wet?"Privacy":"Bay")+index;
+                        var leaf=pair[index]=Child(cabin,key);
+                        var shape=owner.game.Interior.Envelope(key);
+                        var contact=leaf.gameObject.AddComponent<BoxCollider>();
+                        contact.center=shape.center;
+                        contact.size=shape.size;
+                    }
+                    Skin(part,pair[index]);
+                }
+                cabinContacts=cabin.GetComponentsInChildren<Collider>(true);
+                colliding=null;
+            }
+
+            internal void Pose(float distanceSquared,float fold,float door,float deployment,float pitch,
+                int lostGear,bool blocked)
             {
                 // Do not allocate hundreds of hidden cabin parts for a pilot
                 // who only ever passes in the distance.
-                if(!cabin && distanceSquared<85*85)
-                {
-                    cabin=Child(owner.root,"Accommodation");
-                    foreach(var part in model.Parts)
-                        if(Interior(part.Path)) Skin(part,cabin);
-                }
+                if(!cabin && distanceSquared<85*85) FitCabin();
                 if(cabin) Visible(cabin,distanceSquared<(cabin.gameObject.activeSelf?95*95:85*85));
                 Visible(trim,distanceSquared<300*300);
                 bool solid=owner.game.Outside && !owner.game.InOrbit && distanceSquared<35*35;
@@ -102,6 +241,17 @@ namespace Heliopause
                     walking=true;
                 }
                 Visible(owner.contacts,solid);
+                // Animated cabin and stern colliders travel on their own pivots,
+                // outside the static contact group. Keep them on the same policy.
+                if(colliding!=solid)
+                {
+                    colliding=solid;
+                    if(cabinContacts!=null)
+                        foreach(var shape in cabinContacts) shape.enabled=solid;
+                    if(rampContacts!=null)
+                        foreach(var shape in rampContacts)
+                            shape.enabled=solid && (shape!=ramp.Interlock || ramp.Moving && !ramp.Walkable);
+                }
                 if(lastDoor!=door)
                 {
                     BoardingSteps.Slide(entry.aft,entry.fore,entry.seal,door);
@@ -113,12 +263,13 @@ namespace Heliopause
                 // Landings fit between -41 and -9 degrees. The overturned
                 // clearance pose parks at -44 with the rails folded.
                 pitch=float.IsFinite(pitch)?Mathf.Clamp(pitch,-44,-9):-33;
-                if(deployment!=lastRamp || pitch!=lastPitch)
+                if(deployment!=lastRamp || pitch!=lastPitch || blocked!=lastBlocked)
                 {
                     BoardingSteps.PoseKestrel(owner.root,entry.upper,entry.lower,entry.rails,
-                        stair,landing,owner.rails,pitch,deployment,pitch< -42,false,shutter);
+                        stair,landing,owner.rails,pitch,deployment,pitch< -42,blocked,shutter);
                     lastRamp=deployment;
                     lastPitch=pitch;
+                    lastBlocked=blocked;
                 }
 
                 bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;
@@ -130,8 +281,11 @@ namespace Heliopause
                         if(distanceSquared>500*500) continue;
                         gear[i]=new KestrelGear(model,i,owner.root);
                     }
-                    gear[i].Solid(solid && fold<.1f);
-                    if(!first && !probe && !probed && fold==lastFold) continue;
+                    bool present=(lostGear&(1<<i))==0;
+                    bool changed=((lostGear^lastLost)&(1<<i))!=0;
+                    if(first || changed) gear[i].Deploy(present);
+                    gear[i].Solid(present && solid && fold<.1f);
+                    if(!present || !first && !changed && !probe && !probed && fold==lastFold) continue;
                     float travel=LandingGear.UnloadedTravel;
                     var normal=Vector3.up;
                     if(probe)
@@ -143,11 +297,15 @@ namespace Heliopause
                     gear[i].Pose(travel,fold,normal);
                 }
                 lastFold=fold;
+                lastLost=lostGear;
                 probed=probe;
             }
 
             public void Dispose()
             {
+                foreach(var lens in lenses) UnityEngine.Object.Destroy(lens);
+                rack?.Dispose();
+                ramp?.Dispose();
                 foreach(var leg in gear) leg?.Dispose();
             }
         }

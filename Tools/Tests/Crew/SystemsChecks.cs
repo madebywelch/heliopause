@@ -1,0 +1,82 @@
+using System;
+using System.Collections;
+using System.IO;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Heliopause
+{
+    public sealed partial class TwoPilots
+    {
+        IEnumerator Systems()
+        {
+            var replica=crew.Get<CrewSystems>();
+            yield return Wait("both ships have independent switch panels",()=>
+                replica.Revision(host)>=0 && replica.Revision(guest)>=0);
+            int revision=replica.Revision(Other);
+            bool Accept(ushort mask,float celsius,byte flags,int extra=0)
+            {
+                using var stream=new MemoryStream();
+                using var output=new BinaryWriter(stream);
+                output.Write(mask);
+                output.Write(celsius);
+                output.Write(flags);
+                output.Write(new byte[game.joinery.FittingCount+extra]);
+                stream.Position=0;
+                using var reader=new BinaryReader(stream);
+                return replica.Receive(Other,reader);
+            }
+            Verify(!Accept(0xffff,20,0) && !Accept(0,float.NaN,0) && !Accept(0,20,4) &&
+                !Accept(0,20,0,-1) && !Accept(0,20,0,1) && revision==replica.Revision(Other),
+                "invalid system snapshots leave ship state unchanged");
+            yield return Sync("switches-ready");
+            if(IsHost)
+            {
+                game.systems.Toggle("Cabin");
+                game.systems.Toggle("Heater");
+                game.Bay.Toggle();
+            }
+            yield return Wait("passenger sees dimmed cabin, heater and isolated drive",()=>
+                !game.systems.IsOn("Cabin") && game.systems.IsOn("Heater") && game.Bay.Isolated &&
+                !replica.IsOn(host,"Cabin",true) && replica.IsOn(host,"Heater",false));
+            Verify(replica.IsOn(guest,"Cabin",false) && !replica.IsOn(guest,"Heater",true),
+                "parked ship keeps independent cabin switches");
+            yield return Sync("isolated");
+            if(IsHost)
+            {
+                yield return new WaitForSeconds(.35f);
+                game.Bay.Toggle();
+                game.systems.Toggle("Heater");
+                game.systems.Toggle("Cabin");
+            }
+            yield return Wait("owner restores circuits",()=>game.systems.IsOn("Cabin") &&
+                !game.systems.IsOn("Heater") && !game.Bay.Isolated);
+            var aisle=game.transform.position;
+            var drawer=game.Interior.Get("Pan41");
+            var bounds=game.Interior.Envelope("Pan41");
+            var center=bounds.center;
+            center.x=bounds.max.x; // The drawer above occludes the back of this tray.
+            if(!IsHost)
+            {
+                Place(new Vector3(-1.3f,.055f,center.z));
+                yield return AimControl(center);
+                yield return Wait("visitor can reach galley drawer",()=>game.Target=="Open galley drawer");
+                crew.CabinControl(true);
+                crew.CabinControl(true);
+            }
+            yield return Wait("duplicate requests open one drawer once",()=>drawer.localPosition.x>.33f &&
+                replica.TryFitting(host,"Pan41",out var pose,out _) && pose.x>.33f);
+            yield return Sync("drawer-open");
+            if(!IsHost)
+            {
+                yield return AimControl(drawer.TransformPoint(center));
+                yield return Wait("visitor can close galley drawer",()=>game.Target=="Close galley drawer");
+                yield return Tap(Key.E);
+            }
+            yield return Wait("both decks see drawer latch",()=>drawer.localPosition.x==0 &&
+                replica.TryFitting(host,"Pan41",out var pose,out _) && pose.x==0);
+            if(!IsHost) Place(aisle);
+            yield return Sync("drawer-closed");
+        }
+    }
+}

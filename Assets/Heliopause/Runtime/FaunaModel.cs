@@ -13,7 +13,9 @@ namespace Heliopause
         static readonly int Attention=Shader.PropertyToID("_FaunaAttention");
         static readonly int Posture=Shader.PropertyToID("_FaunaPosture");
         static readonly int Impact=Shader.PropertyToID("_FaunaImpact");
-        readonly Batch[] batches=new Batch[OceanWorld.WorldCount*2];
+        static readonly int Growth=Shader.PropertyToID("_FaunaGrowth");
+        const int Hunter=FaunaPopulation.Riftstalker;
+        readonly Batch[] batches=new Batch[(Hunter+1)*2];
         readonly Material skin=Resources.Load<Material>("FaunaSkin");
 
         sealed class Batch
@@ -23,14 +25,14 @@ namespace Heliopause
             public readonly RenderParams render;
             public readonly Matrix4x4[] poses=new Matrix4x4[32];
             public readonly Vector4[] gait=new Vector4[32], individual=new Vector4[32], focus=new Vector4[32];
-            public readonly Vector4[] posture=new Vector4[32], impact=new Vector4[32];
+            public readonly Vector4[] posture=new Vector4[32], impact=new Vector4[32], growth=new Vector4[32];
             public readonly Vector4[][] feet;
             readonly int[] goals;
             public int count;
 
             public Batch(Material material,int species,bool detail)
             {
-                int legs=OceanWorld.Biome(species)==0?6:4;
+                int legs=FaunaPopulation.BodyPlan(species)==0?6:4;
                 feet=new Vector4[legs][];
                 goals=new int[legs];
                 for(int i=0;i<legs;i++)
@@ -39,10 +41,11 @@ namespace Heliopause
                     goals[i]=Shader.PropertyToID("_FaunaFoot"+i);
                 }
                 var body=new Body(species,detail);
-                if(OceanWorld.Biome(species)==0) Reedhart(body);
+                if(species==Hunter) Riftstalker(body);
+                else if(legs==6) Reedhart(body);
                 else Sailback(body);
                 mesh=body.Finish(species switch {
-                    0=>"Reedhart", 1=>"Sailback", 2=>"Tidecrown", _=>"Frostback"
+                    0=>"Reedhart", 1=>"Sailback", 2=>"Tidecrown", 3=>"Frostback", _=>"Riftstalker"
                 },out rest);
                 render=new RenderParams(material) {
                     shadowCastingMode=detail?ShadowCastingMode.On:ShadowCastingMode.Off,
@@ -59,6 +62,7 @@ namespace Heliopause
                 render.matProps.SetVectorArray(Attention,focus);
                 render.matProps.SetVectorArray(Posture,posture);
                 render.matProps.SetVectorArray(Impact,impact);
+                render.matProps.SetVectorArray(Growth,growth);
                 for(int i=0;i<feet.Length;i++) render.matProps.SetVectorArray(goals[i],feet[i]);
                 Graphics.RenderMeshInstanced(render,mesh,0,poses,count);
                 count=0;
@@ -86,12 +90,18 @@ namespace Heliopause
             {
                 // Maximum flank heights include both meshes and the tips of
                 // the folded ears. Keep the terrain contact fixed under load.
-                float height=OceanWorld.Biome(animal.Species)==0?.738f:.526f;
+                float height=animal.Predator?.68f:animal.BodyPlan==0?.738f:.526f;
                 scale.y=Mathf.Min(scale.y,animal.Clearance/height);
             }
             batch.poses[i]=Matrix4x4.TRS(animal.Position,rotation,scale);
             Vector4 fall=animal.Dead?Collapse(animal):default;
             batch.impact[i]=fall;
+            // Plain contacts from the specimen stage predate the age fields.
+            // They are full grown. Age and posture never require another mesh.
+            float young=animal.LifespanYears>0?1-Mathf.Clamp01(animal.Maturity):0;
+            float old=animal.LifespanYears>0?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.65f,.88f,
+                animal.AgeYears/animal.LifespanYears)):0;
+            batch.growth[i]=new Vector4(young,old,animal.Predator?animal.Vigilance:0,animal.Pounce);
             batch.gait[i]=new Vector4(animal.Phase,Run(animal),animal.Graze,animal.Alarm);
             float pace=Pace(animal.Speed,animal.TurnRate,animal.Scale,animal.Travel);
             batch.posture[i]=new Vector4(animal.Rest,animal.TurnRate,animal.Travel.x,pace);
@@ -107,7 +117,7 @@ namespace Heliopause
             // Freeze procedural motion at the instant of impact. No ambient
             // idle animation resumes after the field caps the lifetime timer.
             if(animal.Dead) seconds=fall.w>=1?0:seconds-animal.DeathTime;
-            batch.individual[i]=new Vector4((seed>>16)/65535f,(seed&65535)/65535f,OceanWorld.Biome(animal.Species),seconds);
+            batch.individual[i]=new Vector4((seed>>16)/65535f,(seed&65535)/65535f,animal.BodyPlan,seconds);
         }
 
         public void Flush()
@@ -124,7 +134,8 @@ namespace Heliopause
         public static Vector3 Foot(int species,int index)
         {
             float sign=(index&1)==0?-1:1;
-            if(OceanWorld.Biome(species)==1) return new Vector3(sign*.248f,0,index<2?.56f:-.68f);
+            if(species==Hunter) return new Vector3(sign*.255f,0,index<2?.54f:-.61f);
+            if(FaunaPopulation.BodyPlan(species)==1) return new Vector3(sign*.248f,0,index<2?.56f:-.68f);
             int row=index/2;
             return new Vector3(sign*(row==1?.438f:.29f),0,row==0?.66f:row==1?.035f:-.675f);
         }
@@ -146,7 +157,7 @@ namespace Heliopause
         {
             Vector3 foot=Foot(species,index);
             bool lower=side*foot.x>0;
-            float flank=OceanWorld.Biome(species)==0?.293f:.184f;
+            float flank=species==Hunter?.236f:FaunaPopulation.BodyPlan(species)==0?.293f:.184f;
             float x=side*(lower?flank:flank-.22f);
             float z=foot.z+(lower?-.054f:.108f);
             return new Vector4(x,lower?0:.09f,z,side*(lower?.11f:.27f));
@@ -176,9 +187,22 @@ namespace Heliopause
             float duty=effort>.001f?.5f*pace/effort:.5f;
             // A six-leg walk ripples from front to rear. At speed the three
             // feet on each side load together, leaving a brief aerial phase.
-            float phase=OceanWorld.Biome(a.Species)==0
+            float phase=a.BodyPlan==0
                 ? (i%2)*.5f-1/6f+(1-i/2)*Mathf.Lerp(1/6f,.047f,Run(a))
                 : (i%2==1)==(i<2)?0:.5f;
+            if(a.Predator)
+            {
+                // Walk with four distinct contacts, trot on diagonals, then
+                // gather the hind paws under the body before reaching forward.
+                float speed=a.Speed/Mathf.Max(.01f,a.Scale);
+                float trot=Mathf.SmoothStep(0,1,(speed-.72f)/1.27f);
+                float bound=Mathf.SmoothStep(0,1,(speed-3.6f)/2.8f);
+                float walk=(i%2)*.5f+(i>=2?.27f:0);
+                float diagonal=(i%2)*.5f+(i>=2?.5f:0);
+                float gallop=(i%2)*.105f+(i>=2?.58f:0);
+                phase=Mathf.Lerp(Mathf.Lerp(walk,diagonal,trot),gallop,bound);
+                duty=Mathf.Min(.72f,duty*(1+.31f*(1-trot)));
+            }
             float u=Mathf.Repeat(a.Phase/(2*Mathf.PI)+phase+.5f*duty-.25f,1);
             float swing=Mathf.Clamp01((u-duty)/(1-duty));
             offset=.5f*duty-u;
@@ -197,7 +221,8 @@ namespace Heliopause
             float pace=Pace(a.Speed,a.TurnRate,a.Scale,a.Travel);
             float swing=Swing(a,index,pace,out _);
             float fold=Fold(a.Rest);
-            return 1-Mathf.Max(Mathf.Min(1,pace/.31f)*4*swing*(1-swing),4*fold*(1-fold));
+            float weight=1-Mathf.Max(Mathf.Min(1,pace/.31f)*4*swing*(1-swing),4*fold*(1-fold));
+            return a.Predator ? weight*(1-Mathf.Clamp01(a.Pounce*3)) : weight;
         }
 
         static float Fold(float rest) => Mathf.SmoothStep(0,1,Mathf.Clamp01(rest*1.4f));
@@ -233,12 +258,18 @@ namespace Heliopause
             }
             if(a.Rest>0)
             {
-                bool arid=OceanWorld.Biome(a.Species)==1;
+                bool arid=a.BodyPlan==1;
                 float tuck=arid?(index<2?.57f:-.68f):index<2?.756f:index<4?.14f:-.53f;
+                if(a.Predator) tuck=index<2?.865f:-.486f;
                 float fold=Fold(a.Rest);
                 f.z=Mathf.Lerp(f.z,tuck,fold);
                 f.x=Mathf.Lerp(f.x,p.x+Mathf.Sign(p.x)*.094f,fold);
                 f.y+=.06f*4*fold*(1-fold);
+            }
+            if(a.Predator && a.Pounce>0)
+            {
+                var reach=new Vector3(p.x,index<2?.49f:.31f,index<2?1.19f:-1.045f);
+                f=Vector3.Lerp(f,reach,a.Pounce);
             }
             if(lockFoot && a.Scuffs!=null && index<a.Scuffs.Length)
             {
@@ -277,6 +308,11 @@ namespace Heliopause
                 Root();
                 joint=new Vector4(pivot.x,pivot.y,pivot.z,pinna?1.25f:1);
                 bend.w=grazeDegrees*Mathf.Deg2Rad;
+            }
+            public void Jaw(Vector3 pivot,float grazeDegrees)
+            {
+                Head(pivot,grazeDegrees);
+                joint.w=1.10f;
             }
             public void Tail(Vector3 pivot)
             {

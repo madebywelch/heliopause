@@ -16,14 +16,17 @@ namespace Heliopause
         const float Reach = 1.6f; // 1.46 / (1 - .085) bounds the rough rim.
         public static event Action<int,double,double,float> Changed;
 
-        readonly struct Scar
+        // CrewSession owns the replica and detaches it when the session ends.
+        [NoAutoStaticsCleanup] internal static CrewTerrain Network;
+
+        internal readonly struct Scar
         {
             internal readonly double east, north;
             internal readonly float depth, radius, length, seed;
             internal readonly Vector2 axis;
             internal float Extent => length + Reach * radius;
 
-            internal Scar(double east, double north, float depth, float radius, Vector2 axis, float length, float seed)
+            internal Scar(int world, double east, double north, float depth, float radius, Vector2 axis, float length)
             {
                 this.east = east;
                 this.north = north;
@@ -31,7 +34,7 @@ namespace Heliopause
                 this.radius = radius;
                 this.axis = axis;
                 this.length = length;
-                this.seed = seed;
+                seed = SiteSeed(world, (int)Math.Floor(east), (int)Math.Floor(north)) * (1f / 4294967296f);
             }
 
             internal bool Near(double x, double z, float margin)
@@ -150,10 +153,10 @@ namespace Heliopause
         static int Cell(double coordinate) => (int)Math.Floor(coordinate / Tile);
         static double Wrap(double z) => Math.Abs(z) <= Period * .5 ? z : Math.IEEERemainder(z, Period);
 
-        static float Read(double east, double north, out float intensity)
+        static float Read(int world, double east, double north, out float intensity)
         {
             float offset = intensity = 0;
-            var surface = Current;
+            var surface = ForWorld(world);
             if (surface == null || !surface.tiles.TryGetValue((Cell(east), Cell(Wrap(north))), out var ids)) return 0;
             foreach (int i in ids) surface.marks[i].Sample(east, north, ref offset, ref intensity);
             return offset;
@@ -178,25 +181,25 @@ namespace Heliopause
             return moved;
         }
 
-        public static float Sample(double east, double north) => Read(east, north, out _);
+        public static float Sample(double east, double north) => Read(World, east, north, out _);
 
         // Off-stream contact must agree with the one-metre triangles cut
         // into the four-metre bed by IslandStream.ImpactPatch.
-        internal static float Contact(double east, double north, ref float dx, ref float dz)
+        internal static float Contact(int world, double east, double north, ref float dx, ref float dz)
         {
-            if (planets.Count == 0) return 0;
+            if (planets.Count == 0 || world != World && Network == null) return 0;
             double x = Math.Floor(east), z = Math.Floor(north);
-            if (!Intersects(x, z, x + 1, z + 1)) return 0;
+            if (!Intersects(world, x, z, x + 1, z + 1)) return 0;
             float u = (float)(east - x), v = (float)(north - z);
-            float b = Sample(x + 1, z), c = Sample(x, z + 1);
+            float b = Read(world, x + 1, z, out _), c = Read(world, x, z + 1, out _);
             if (u + v <= 1)
             {
-                float a = Sample(x, z);
+                float a = Read(world, x, z, out _);
                 dx += (b - a) * Spacing;
                 dz += (c - a) * Spacing;
                 return a + u * (b - a) + v * (c - a);
             }
-            float d = Sample(x + 1, z + 1);
+            float d = Read(world, x + 1, z + 1, out _);
             dx += (d - c) * Spacing;
             dz += (d - b) * Spacing;
             return d + (u - 1) * (d - c) + (v - 1) * (d - b);
@@ -204,7 +207,7 @@ namespace Heliopause
 
         public static float Intensity(double east, double north)
         {
-            Read(east, north, out float value);
+            Read(World, east, north, out float value);
             return value;
         }
 
@@ -237,7 +240,11 @@ namespace Heliopause
         }
 
         public static bool Strike(double east, double north, Vector3 velocity, Vector3 normal,
-            float penetration, float impulse = 0, bool gear = false, bool scrape = false)
+            float penetration, float impulse = 0, bool gear = false, bool scrape = false) =>
+            Strike(World, east, north, velocity, normal, penetration, impulse, gear, scrape);
+
+        internal static bool Strike(int world, double east, double north, Vector3 velocity, Vector3 normal,
+            float penetration, float impulse, bool gear, bool scrape)
         {
             if (!double.IsFinite(east) || !double.IsFinite(north) || Math.Abs(east) > Math.PI * Radius * .5 ||
                 !float.IsFinite(velocity.sqrMagnitude) || !float.IsFinite(normal.sqrMagnitude) ||
@@ -247,11 +254,11 @@ namespace Heliopause
             var drift = new Vector2(velocity.x, velocity.z);
             float run = drift.magnitude;
             if (speed <= HullDamage.ShearSpeed && !(scrape && speed > 0 && run >= 9 && impulse > 0)) return false;
-            if (!TryLand(east, north, out float deck, out _)) return false;
+            if (!TryLand(world, east, north, out float deck, out _)) return false;
 
             // Convert incident velocity and plastic travel to a bounded cut.
             // The same blow displaces less bedrock than unconsolidated soil.
-            float compaction = Substrate(World, east, north, deck + LandingGear.Feet[0].y, normal).y;
+            float compaction = Substrate(world, east, north, deck + LandingGear.Feet[0].y, normal).y;
             float load = impulse > 0 ? Mathf.Min(impulse, speed * 1.25f) : speed;
             float crush = .055f * Mathf.Max(0, speed - HullDamage.ShearSpeed)
                 + .042f * Mathf.Sqrt(load * speed) + .48f * Mathf.Clamp(penetration, 0, 2);
@@ -260,17 +267,27 @@ namespace Heliopause
             float radius = Mathf.Clamp(1.85f + 3.5f * Mathf.Sqrt(depth) + .10f * speed, 3, 16.5f);
             float length = Mathf.Min(49, run * (.46f + .29f * run / Mathf.Max(1, speed + run)));
             var axis = run > .001f ? drift / run : Vector2.right;
-            float previous = Read(east, north, out float intensity);
+            float previous = Read(world, east, north, out float intensity);
             // Adjacent solver contacts from a single skid must not bore
             // arbitrarily deep holes through the same patch of ground.
             if (intensity > .52f && (scrape || -previous >= .56f * depth)) return false;
-            float phase = SiteSeed(World, (int)Math.Floor(east), (int)Math.Floor(Wrap(north))) * (1f / 4294967296f);
-            var mark = new Scar(east, Wrap(north), depth, radius, axis, length, phase);
-            var surface = Current;
-            if (surface == null) planets.Add((World,Seed(World)), surface = new Surface());
-            surface.Add(mark);
-            Changed?.Invoke(World, east, north, mark.Extent);
+            north = Wrap(north);
+            if (Network != null && !Network.Host)
+                return Network.Propose(world, east, north, velocity, normal, penetration, impulse, gear, scrape);
+            var mark = new Scar(world, east, north, depth, radius, axis, length);
+            if (Network != null && !Network.Commit(world, mark)) return false;
+            Apply(world, mark);
             return true;
+        }
+
+        // Authoritative replay takes exactly the same path as a local hit.
+        // Do not re-run the strike solver or publish another request here.
+        internal static void Apply(int world, in Scar mark)
+        {
+            var surface = ForWorld(world);
+            if (surface == null) planets.Add((world,Seed(world)), surface = new Surface());
+            surface.Add(mark);
+            Changed?.Invoke(world, mark.east, mark.north, mark.Extent);
         }
 
         // The shader needs only the nearest visible cuts. Query the local

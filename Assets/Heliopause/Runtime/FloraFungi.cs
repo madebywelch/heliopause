@@ -25,6 +25,7 @@ namespace Heliopause
             var colors = new List<Color32>(capacity);
             var surface = new List<Vector4>(capacity);
             var joints = new List<Vector4>(capacity);
+            var tissue = new List<Vector4>(capacity);
             var faces = new List<int>(capacity*6);
             Color root = new Color32(95,66,53,170);
             Color stem = ochre ? new Color32(229,174,114,185) : new Color32(191,200,171,185);
@@ -74,7 +75,7 @@ namespace Heliopause
 
                 // A single closed surface follows the stipe into the gills and
                 // back across the rolled margin. No intersecting hat or stalk.
-                void Point(Vector3 p, Color tint, float rise, float cap, float ridges)
+                void Point(Vector3 p, Color tint, float rise, float cap, float ridges, Vector4 margin=default)
                 {
                     vertices.Add(p);
                     colors.Add(tint);
@@ -83,6 +84,7 @@ namespace Heliopause
                     surface.Add(new Vector4(.22f+.42f*cap,.14f+.23f*rise+.11f*cap+ridges,
                         .00065f*cap*cap,Range));
                     joints.Add(new Vector4(.014f*rise*rise,0,seed,4));
+                    tissue.Add(margin);
                 }
 
                 void Ring(float rise, float width, float lift, Color pigment, float gills = 0)
@@ -114,7 +116,10 @@ namespace Heliopause
                         tint.r *= mottling;
                         tint.g *= mottling;
                         tint.b *= mottling;
-                        Point(p,tint,rise,cap,.006f*furrows*cap);
+                        // Keep the upper cap and the gills together as its
+                        // rim lifts. Never expand the supporting stipe.
+                        Point(p,tint,rise,cap,.006f*furrows*cap,
+                            new Vector4((p.x-center.x)*cap,0,(p.z-center.z)*cap,r*cap));
 
                         int next = (j+1)%sides;
                         if (first == bottom+1) Triangle(bottom,first+j,first+next);
@@ -163,6 +168,7 @@ namespace Heliopause
             mesh.SetColors(colors);
             mesh.SetUVs(0,surface);
             mesh.SetUVs(1,joints);
+            mesh.SetUVs(2,tissue);
             mesh.SetTriangles(faces,0);
             mesh.RecalculateNormals();
             var bounds = mesh.bounds;

@@ -1,10 +1,18 @@
 # Sounder freighter
 
-Sounder shares Kestrel's pressure vessel, cabin and landing assemblies. The additional KST1 layer contains the new bow, bridge visor, cargo shoulders and relocated lights. The loader replaces matching fixtures by path, name and finish to keep one working lamp at each location.
+Sounder keeps Kestrel's forward cabin, drives, sliding boarding hatch and landing assemblies. Its freighter hull adds a reinforced bow, raised bridge, dorsal girder, cargo shoulders and open loading portal. The painted outer doors use the same finish IDs as the hull.
+
+The exporter cuts Kestrel's aft deck and pressure vessel at ship Z = -9.30 m, preserving the engine mounts outside X = ±2.47 m. It moves the reactor and control stack off the centreline. The SND1 header lists removed components and the KST1 payload supplies their replacements. Runtime loading matches path, part and finish to keep the cutter intact and to let visitors switch ships.
+
+Sounder replaces both of Kestrel's long compressors in full. Each outboard engine bank has two transverse induction stages, bolted to the side liner and deck, with paired coolant feeds to a shared header. Do not crop the old compressors at the loading arch. That leaves their exposed ends disconnected.
 
 ## Rebuild
 
-From the repository root with Blender 5.3.1, use the original design scene without saving over it.
+Run `python3 Tools/Blender/shipyard.py build Sounder --unity` for a staged build and isolated camera checks. Inspect the `Sounder-manifold.png` and `Sounder-engineering.png` views for connections to the liner and clearance through the arch. The bay view captures the bare opening first. The remaining views include the static hold fittings and closed gate.
+
+### Direct Blender export
+
+The exporter reads the checked-in `Kestrel.bytes`. After changing the shared ship, [rebuild Kestrel](../Kestrel/Game/README.md) first. From the repository root with Blender 5.3.1, use the design scene without saving over it.
 
 ```sh
 set -eu
@@ -15,11 +23,17 @@ exporter=Tools/Blender/Sounder/export.py
 "$blender" -b --factory-startup --disable-autoexec "$scene" --python-exit-code 1 --python "$exporter" -- --check
 ```
 
-The first command writes `Assets/Heliopause/Models/Resources/Sounder.bytes`. The second checks a byte-for-byte rebuild. Add `--inventory` for mesh bounds or `--preview /tmp/sounder --samples 16` for three Cycles views of the assembled model. Unity supplies the live cockpit screens and control thrusters.
+The first command writes `Assets/Heliopause/Models/Resources/Sounder.bytes`. The second checks a byte-for-byte rebuild. Add `--inventory` for mesh bounds or `--preview /tmp/sounder --samples 16` for three Cycles views of the exterior at berth. Use Unity to check the cutaway, hold lining, powered ramp, live cockpit screens and control thrusters.
+
+To check the cutting algorithm on known shapes without opening a scene, run the following command.
+
+```sh
+"$blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python Tools/Tests/Sounder/check_crop.py
+```
 
 ## Verify in Unity
 
-The batch check loads both ships, tests the visitor and walking colliders, checks the light count, and casts rays at the sixteen control ports. It renders both hulls at the same six camera positions.
+The batch check loads both hulls in an empty scene. It tests the visitor swaps, walking contacts, freight clearance, four sliding covers, pressure liner and lights, then casts rays at all sixteen control ports. It also runs the ocean shader against both panoramas, the exposed deck and points outside the ship to detect leaking windows or a rectangular shadow. It captures matching cameras with stairs extended and folded.
 
 ```sh
 set -eu
@@ -28,6 +42,7 @@ project="$testdir/project"
 mkdir "$project"
 cp -R Assets Packages ProjectSettings "$project/"
 cp Tools/Tests/Sounder/SounderChecks.cs "$project/Assets/Heliopause/Runtime/"
+cp Tools/Tests/Shipyard/Waterline* "$project/Assets/Heliopause/Runtime/"
 editor=/Applications/Unity/Hub/Editor/6000.7.1f1/Unity.app/Contents/MacOS/Unity
 HELIOPAUSE_SHIP=Kestrel HELIOPAUSE_CAPTURES="$testdir" "$editor" \
     -batchmode -noaudio -quit -projectPath "$project" -logFile "$testdir/check.log" \

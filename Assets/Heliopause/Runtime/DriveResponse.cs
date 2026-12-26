@@ -4,7 +4,11 @@ namespace Heliopause
 {
     public static class DriveResponse
     {
-        public const float StartSeconds=3.5f, StopSeconds=2.8f;
+        public const float StartSeconds=2.2f, StopSeconds=2.8f;
+
+        // Controls are live from the first crank. The same rising pressure
+        // scales the force, engine load and sound as the chambers fill.
+        public static float Pressure(float spool) => spool*spool*(3-2*spool);
 
         public static float Step(float spool,bool running,float dt)
         {

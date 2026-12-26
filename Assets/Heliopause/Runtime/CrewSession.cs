@@ -14,7 +14,7 @@ namespace Heliopause
         const string Prefs="Heliopause.Crew.";
         const float SnapshotInterval=1f/15f, JoinTimeout=15;
         readonly UTF8Encoding Utf8=new(false,true);
-        enum Kind { Hello=1, Welcome, Pose, Roster, Action, Hatch, Refused, Handle, Share }
+        enum Kind { Hello=1, Welcome, Pose, Roster, Action, Hatch, Refused, Handle, Share, Gate, Bay, Cargo, Wet, Fixture, Fitting, Circuit }
         [Serializable]
         sealed class Packet
         {
@@ -23,10 +23,13 @@ namespace Heliopause
             public int Peer, Dock, Aboard;
             public uint Seed;
             public double Epoch;
-            public float Weather;
+            public CrewWeather Weather;
             public CrewAction Action;
             public CrewFrame Frame;
-            public bool Sounder, FreightLanded;
+            public bool Sounder, FreightLanded, Open;
+            public string Fixture;
+            public byte Plumbing;
+            public Vector3 Eye;
             public Shipment[] Freight;
             public int Focus, Slot, Revision, Amount;
             public string FreightId;
@@ -162,10 +165,14 @@ namespace Heliopause
         {
             var self=NewPilot(LocalPeer,dock,Name,identity);
             self.Frame=game.DepartWithCrew(seed,dock,epoch,weather);
+            sky.Start(epoch,Time.unscaledTimeAsDouble);
+            departure=game.weather.Airflow.Seconds;
+            weatherOffset=departure-Time.unscaledTimeAsDouble;
             Me=self;
             Me.Sounder=game.Model && game.Model.IsSounder;
             Pilots=new[]{self};
             display=new CrewDisplay(game);
+            StartReplicas();
             PlayerPrefs.SetString(Prefs+"Identity",identity);
             PlayerPrefs.SetString(Prefs+"Name",Name);
             PlayerPrefs.Save();
@@ -192,17 +199,21 @@ namespace Heliopause
             return metres>=1000?(metres/1000).ToString("0.0")+" km":metres.ToString("0")+" m";
         }
 
-        public bool Can(CrewAction action,int peer) => Active && CrewParty.Can(Pilots,LocalPeer,action,peer);
+        bool CanLeaveTrike(int peer) => peer==LocalPeer ? game.Trike?.Docked!=false : Get<CrewTrikes>()?.Away(peer)!=true;
+        public bool Can(CrewAction action,int peer) => Active && (action!=CrewAction.Board || CanLeaveTrike(LocalPeer)) &&
+            CrewParty.Can(Pilots,LocalPeer,action,peer);
         public void Act(CrewAction action,int peer)
         {
+            if(action==CrewAction.Board && !CanLeaveTrike(LocalPeer)) { Status="Stow your trike before boarding."; return; }
             if(!Can(action,peer)) { Status="Check the party and landing distance."; return; }
+            if(action==CrewAction.Hatch) { RequestControl(Kind.Hatch); return; }
             if(IsHost) Apply(LocalPeer,action,peer);
             else Send(0,new Packet { Kind=Kind.Action,Action=action,Peer=peer });
         }
 
         void Apply(int sender,CrewAction action,int target)
         {
-            if(!CrewParty.Apply(Pilots,sender,action,target))
+            if(action==CrewAction.Board && !CanLeaveTrike(sender) || !CrewParty.Apply(Pilots,sender,action,target))
             {
                 if(sender!=0) Send(sender,new Packet { Kind=Kind.Refused });
                 return;
@@ -216,11 +227,6 @@ namespace Heliopause
                 passenger.Frame.Facing=Quaternion.identity;
                 passenger.Frame.Seated=passenger.Frame.Outside=passenger.Frame.Crouched=false;
                 passenger.Frame.Walking=Vector3.zero;
-            }
-            if(action==CrewAction.Hatch)
-            {
-                if(target==0) game.CrewHatch();
-                else Send(target,new Packet { Kind=Kind.Hatch });
             }
             if(action==CrewAction.Invite && target==0) Invited(sender);
             if(sender==0 || action==CrewAction.Accept || action==CrewAction.Decline) Status="";
@@ -236,6 +242,10 @@ namespace Heliopause
             game.CrewNotice(Status+"     F2   Crew");
         }
 
+        // Relays need the same clock as scheduled rosters. A default packet
+        // would reset the captain's weather when a guest used a control.
+        readonly BinarySystem.CrewClock sky=new();
+        Packet CurrentRoster() => new() { Kind=Kind.Roster,Epoch=BinarySystem.Time,Pilots=Pilots,Weather=SharedWeather };
         byte[] Encode(Packet p) => Utf8.GetBytes(JsonUtility.ToJson(p));
         void Send(int peer,Packet p) => link.Send(peer,Encode(p));
 
@@ -261,7 +271,7 @@ namespace Heliopause
             pending.Pilot=NewPilot(peer,dock,p.Name,p.Identity);
             pending.Pilot.Sounder=p.Sounder;
             Send(peer,new Packet { Kind=Kind.Welcome,Seed=seed,Peer=peer,Dock=dock,
-                Version=Instruments.BuildNumber,Epoch=BinarySystem.Time,Weather=game.weather.Airflow.Seconds });
+                Version=Instruments.BuildNumber,Epoch=BinarySystem.Time,Weather=SharedWeather });
             return true;
         }
 
@@ -275,7 +285,7 @@ namespace Heliopause
             body.Facing=f.Facing;
             body.Pitch=f.Pitch;
             body.Walking=f.Walking;
-            body.Seated=Kestrel.Active && f.Seated && !f.Outside &&
+            body.Seated=f.Seated && !f.Outside && Kestrel.Active &&
                 KestrelLounge.Contains(f.Feet);
             body.Outside=f.Outside;
             body.Crouched=f.Crouched;
@@ -287,9 +297,11 @@ namespace Heliopause
             var pilot=Find(peer);
             if(p.Kind==Kind.Action && pilot!=null)
             {
+                if(p.Action==CrewAction.Hatch) return false;
                 Apply(peer,p.Action,p.Peer);
                 return true;
             }
+            if(pilot!=null && IsControl(p.Kind)) return Access(pilot,p);
             if(pilot!=null && p.Kind==Kind.Handle) return Handle(pilot,p);
             if(pilot!=null && p.Kind==Kind.Share) return RelayShare(pilot,p);
             if(p.Kind!=Kind.Pose || !CrewFrame.Valid(p.Frame)) return false;
@@ -305,6 +317,7 @@ namespace Heliopause
                 Array.Resize(ref roster,roster.Length+1);
                 roster[roster.Length-1]=pilot;
                 Pilots=roster;
+                arriving.Add(peer);
                 Status=pilot.Name+" joined.";
                 game.CrewNotice(Status+"     F2   Crew");
                 sendAt=0;
@@ -343,9 +356,12 @@ namespace Heliopause
             if(self==null || self.Identity!=identity || list[0].Peer!=0) return false;
             int oldInvite=Me.InvitedBy;
             self.Frame=Me.Frame;
+            var previousPilots=Pilots;
             Pilots=list;
             Me=self;
             if(Find(Me.Aboard)==null || Find(Me.Leader)==null) return false;
+            foreach(var old in previousPilots)
+                if(Find(old.Peer)==null) Departed(old.Peer);
             if(Me.InvitedBy!=oldInvite)
             {
                 if(Me.InvitedBy>=0) Invited(Me.InvitedBy);
@@ -356,6 +372,8 @@ namespace Heliopause
 
         bool Receive(int peer,byte[] bytes)
         {
+            if(bytes==null || bytes.Length==0) return false;
+            if(bytes[0]==ReplicaTag) return ReceiveReplica(peer,bytes);
             if(bytes.Length>(IsHost?6144:24576)) return false;
             Packet p;
             try { p=JsonUtility.FromJson<Packet>(Utf8.GetString(bytes)); }
@@ -366,15 +384,22 @@ namespace Heliopause
             {
                 if(p.Kind!=Kind.Welcome || p.Peer!=LocalPeer || p.Version!=Instruments.BuildNumber ||
                    p.Dock<=0 || p.Dock>=CrewCoordinates.Capacity || !(p.Epoch is >=0 and <=1e10) ||
-                   !(p.Weather is >=0 and <=1e10f)) return false;
+                   !p.Weather.Valid()) return false;
                 seed=p.Seed;
-                Begin(p.Dock,p.Epoch,p.Weather);
+                Begin(p.Dock,p.Epoch,p.Weather.Seconds);
+                FollowWeather(p.Weather);
                 return true;
             }
-            if(p.Kind==Kind.Roster) return Roster(p.Pilots);
+            if(p.Kind==Kind.Roster)
+            {
+                if(!p.Weather.Valid() || p.Weather.Departure!=departure || !Roster(p.Pilots) ||
+                    !sky.Observe(p.Epoch,Time.unscaledTimeAsDouble)) return false;
+                FollowWeather(p.Weather);
+                return true;
+            }
+            if(IsControl(p.Kind)) return Access(Find(p.Peer),p);
             if(p.Kind==Kind.Handle) return Handle(Find(p.Peer),p);
             if(p.Kind==Kind.Share) return ReceiveShare(p);
-            if(p.Kind==Kind.Hatch) { if(!Visiting) game.CrewHatch(); return true; }
             if(p.Kind==Kind.Refused) { Status="Crew changed. Check distance and party."; return true; }
             return false;
         }
@@ -385,6 +410,7 @@ namespace Heliopause
             var pilot=Find(peer);
             if(pilot==null) return;
             CrewParty.Depart(Pilots,peer);
+            Departed(peer);
             Pilots=Array.FindAll(Pilots,p=>p!=pilot);
             Status=pilot.Name+" disconnected.";
             game.CrewNotice(Status);
@@ -405,8 +431,9 @@ namespace Heliopause
                         Sounder=game.Model && game.Model.IsSounder,Version=Instruments.BuildNumber });
                     break;
                 case CrewEventKind.Data:
+                    if(IsHost && !waiting.ContainsKey(e.Peer) && Find(e.Peer)==null) break;
                     if(Receive(e.Peer,e.Payload)) break;
-                    if(IsHost) link.Disconnect(e.Peer);
+                    if(IsHost) { Dropped(e.Peer); link.Disconnect(e.Peer); }
                     else Fail("Incompatible session. Check both build numbers.");
                     break;
                 case CrewEventKind.Disconnected:
@@ -425,6 +452,7 @@ namespace Heliopause
             SyncFreight();
             int next=Visiting?Me.Aboard:-1;
             bool change=next!=riding;
+            if(change) display.Board(next<0?null:Find(next));
             if(change && riding>=0) game.ReturnToShip(Me.Frame);
             if(next>=0) game.Ride(Find(next).Frame,change);
             if(change)
@@ -443,6 +471,7 @@ namespace Heliopause
                 for(int n=0;n<64 && link!=null && link.TryRead(out var e);n++) Process(e);
                 if(Connecting && Time.unscaledTime>deadline) Fail("Connection timed out. Check the host address.");
                 if(!Active) return;
+                BinarySystem.Follow(sky,Time.unscaledTimeAsDouble);
                 foreach(var entry in waiting)
                     if(Time.unscaledTime>entry.Value.Deadline) link.Disconnect(entry.Key);
                 SyncRide();
@@ -458,7 +487,6 @@ namespace Heliopause
         {
             if(!Active) return;
             var sample=game.CaptureShip();
-            sample.Pumping=game.Pumping;
             Record(Me,sample);
             if(IsHost)
             {
@@ -466,19 +494,25 @@ namespace Heliopause
                     if(p.Aboard!=p.Peer && Find(p.Aboard).Frame.Lost)
                     {
                         p.Aboard=p.Peer;
+                        if(p==Me)
+                        {
+                            SyncRide();
+                            Record(Me,game.CaptureShip());
+                        }
                         sendAt=0;
                     }
             }
             display.Tick(Pilots,Me,dt);
-            if(Time.unscaledTime<sendAt) return;
+            if(Time.unscaledTime<sendAt) { PresentReplicas(dt,false); return; }
             sendAt=Time.unscaledTime+SnapshotInterval;
             PublishFreight();
             if(!IsHost) Pose();
             else if(Pilots.Length>1)
             {
-                var data=Encode(new Packet { Kind=Kind.Roster,Pilots=Pilots });
+                var data=Encode(CurrentRoster());
                 foreach(var pilot in Pilots) if(pilot.Peer!=0) link.Send(pilot.Peer,data);
             }
+            PresentReplicas(dt,true);
         }
 
         void Fail(string reason)
@@ -500,6 +534,7 @@ namespace Heliopause
         public void Dispose()
         {
             if(link!=null) Application.runInBackground=wasRunning;
+            EndReplicas();
             link?.Dispose();
             display?.Dispose();
             link=null;

@@ -32,7 +32,7 @@ namespace Heliopause
             for(int i=0;i<Count;i++)
             {
                 ref var lead=ref animals[i];
-                if(!lead.pose.Running) { lead.path=default; continue; }
+                if(!lead.pose.Running || lead.pose.Predator) { lead.path=default; continue; }
                 uint family=lead.pose.Herd;
                 int n=0;
                 double x=0,z=0;
@@ -115,7 +115,7 @@ namespace Heliopause
             public Vector2 desired;
             public int count;
             public float retry,check,tolerance;
-            public bool alarm,pivot;
+            public bool alarm,pivot,braking;
             public float avoid;
             public Vector2 block;
             public double originX,originZ;
@@ -127,6 +127,7 @@ namespace Heliopause
             public void Progress(in FaunaContact p,float dt)
             {
                 if(!p.Running && !p.Regrouping) { duration=0; attempt=0; return; }
+                if(braking || pivot && count>0 && Mathf.Abs(p.TurnRate)>.1f) return;
                 if(duration==0 || DistanceSq(p.East-originX,p.North-originZ)>2.25f)
                 {
                     originX=p.East;
@@ -145,18 +146,48 @@ namespace Heliopause
             {
                 count=0;
                 retry=check=avoid=0;
-                pivot=false;
+                pivot=braking=false;
             }
         }
 
         bool Passage(in FaunaContact p,Vector2 step,float clearance)
         {
-            return Free(in p,p.East+step.x,p.North+step.y,clearance,out _,out _);
+            return Free(in p,p.East+step.x,p.North+step.y,clearance,out _,out _,planning:true);
+        }
+
+        // Beside a trunk the grid's first viable edge may point back into
+        // danger. Check straight escape lines first, favouring a short turn
+        // on the side the animal is already facing.
+        bool Bypass(in FaunaContact p,Trail trail,Vector2 ahead,Vector2 side,float clearance)
+        {
+            if(Vector2.Dot(side,p.Direction)<0) side=-side;
+            for(int i=1;i<=6;i++)
+            for(int sign=1;sign>=-1;sign-=2)
+            {
+                float angle=sign*i*(Mathf.PI/12);
+                var dir=Mathf.Cos(angle)*ahead+Mathf.Sin(angle)*side;
+                if(Vector2.Dot(dir,p.Alert)<-.16f || trail.avoid>0 && Vector2.Dot(dir,trail.block)>.88f ||
+                    !Passage(in p,dir*.012f,clearance) || !Passage(in p,dir*.10f,clearance)) continue;
+                int step=1;
+                for(;step<=16;step++) if(!Passage(in p,dir*(step*.30f),clearance)) break;
+                if(step<=16) continue;
+                trail.pivot=true;
+                trail.east=p.East;
+                trail.north=p.North;
+                trail.desired=ahead;
+                trail.tolerance=.18f;
+                trail.points[0]=dir*4.8f;
+                trail.count=1;
+                Detours++;
+                return true;
+            }
+            return false;
         }
 
         bool Plan(in FaunaContact p,Trail trail,Vector2 goal,float clearance)
         {
             Vector2 ahead=goal.normalized,side=new(ahead.y,-ahead.x);
+            if(trail.alarm && !p.Predator && trail.attempt==0 && Bypass(in p,trail,ahead,side,clearance)) return true;
             if((p.Id&1)!=0) side=-side;
             // Change the grid orientation and spacing after a failed escape.
             // A narrow, diagonal gap can lie between all eight first edges.
@@ -280,6 +311,8 @@ namespace Heliopause
             trail.alarm=a.member.Running;
             if(goal.sqrMagnitude<.001f) return Vector2.zero;
             trail.avoid-=dt;
+            if(trail.braking && p.Speed>.12f) return Vector2.zero;
+            trail.braking=false;
             if((trail.retry-=dt)>0) return Vector2.zero;
             if(trail.count==0)
             {
@@ -294,6 +327,15 @@ namespace Heliopause
                     break;
                 }
                 if(open) return goal;
+                // A sprint can carry an animal more than a metre while it
+                // brakes. Plan from the planted feet, or a clear detour
+                // starts inside the obstacle by the time the turn ends.
+                if(p.Speed>.12f)
+                {
+                    trail.braking=true;
+                    trail.check=0;
+                    return Vector2.zero;
+                }
                 if(searches==0)
                 {
                     trail.check=0;

@@ -63,6 +63,8 @@ namespace Heliopause
                     Require(Journey.Available && Journey.Seed==Seed && !Journey.SavedSounder &&
                         Journey.Credits==755,"new process found the correct airframe and wallet");
                     Require(Sounder.Active,"different airframe active before continue");
+                    CheckTrikeParking(game);
+                    CheckOrbitalRecovery(game);
                     game.OpenTitle();
                     preview=game;
                     SessionState.SetInt(Key,3);
@@ -81,12 +83,139 @@ namespace Heliopause
             }
         }
 
+        static void CheckTrikeParking(Expedition game)
+        {
+            var bike=game.Trike??new CargoTrike(game);
+            var initial=TrikeRecord.Capture(bike);
+            var reserve=bike.Tether.Seconds;
+            try
+            {
+                Require(initial.Parked,"default Sounder berth is inside the hold");
+                var eye=game.eyes.transform;
+                var eyePosition=eye.position;
+                var look=eye.rotation;
+                eye.SetPositionAndRotation(bike.Root.position+new Vector3(1.1f,.67f,0),Quaternion.LookRotation(Vector3.left));
+                Physics.SyncTransforms();
+                bike.ToggleService();
+                Require(bike.Servicing && !bike.Mount(),"a connected service line prevents a rider taking the seat");
+                bike.ToggleService();
+                Require(bike.Mount() && bike.TogglePower(),"mount a powered trike before emergency return");
+                eye.SetPositionAndRotation(eyePosition,look);
+                bike.ReleaseRider();
+                Require(bike.Docked && !bike.Riding && !bike.Powered && bike.Root.GetComponent<BoxCollider>().enabled &&
+                    bike.Root.position==initial.Position,"emergency dismount restores the chassis without moving it");
+                var position=initial.Position+Vector3.right*.32f;
+                var rotation=Quaternion.Euler(0,174,0);
+                bike.Root.SetPositionAndRotation(position,rotation);
+                bike.RestoreFuel(0);
+                bike.Tether.Restore(0);
+                bike.ToggleService();
+                Require(bike.Servicing,"a parked trike can be saved during service");
+                var saved=JsonUtility.FromJson<TrikeRecord>(JsonUtility.ToJson(TrikeRecord.Capture(bike)));
+                float oxygen=bike.Tether.Seconds;
+                bike.Root.SetPositionAndRotation(initial.Position,initial.Rotation);
+                bike.RestoreFuel(CargoTrike.FuelCapacity);
+                bike.Tether.Restore(TrikeTether.Capacity);
+                bike.ToggleService();
+                Require(bike.Servicing,"service line was live before restore");
+                saved.Restore(bike,oxygen);
+                Require(!bike.Servicing && !bike.Tether.Connected && bike.Tether.Seconds==0 &&
+                    bike.Docked && bike.FuelLitres==0 && bike.Root.position==position &&
+                    Mathf.Abs(Quaternion.Dot(bike.Root.rotation,rotation))>.999999f,
+                    "restored trike keeps custom berth, heading and both empty tanks with hoses detached");
+                bike.Root.position=position+Vector3.back*20;
+                var outside=TrikeRecord.Capture(bike);
+                Require(outside.Present && !outside.Parked && outside.Litres==0,
+                    "surface parking keeps fuel without attaching a world position to the deck");
+            }
+            finally
+            {
+                if(game.Trike==null) bike.Dispose();
+                else
+                {
+                    bike.Root.SetPositionAndRotation(initial.Position,initial.Rotation);
+                    bike.RestoreFuel(initial.Litres);
+                    bike.Tether.Restore(reserve);
+                }
+            }
+        }
+
+        static void CheckOrbitalRecovery(Expedition game)
+        {
+            var orbit=typeof(Expedition).GetProperty(nameof(Expedition.InOrbit));
+            orbit.SetValue(game,true);
+            game.CargoRamp.Pose(1,0);
+            game.Feet.Reset();
+            var air=game.SuitSeconds;
+            game.transform.position=game.CargoRamp.Tip+Vector3.up*.5f;
+            game.LifeSupport(.02f);
+            Require(game.Outside && game.OnSuit && game.Recovery==0,"jump over the orbital ramp stays outside");
+            game.transform.position+=Vector3.down*4;
+            game.LifeSupport(.02f);
+            Require(!game.Outside && game.Recovery==1 && game.Seat==Expedition.Station.Walking &&
+                game.Feet.VerticalSpeed==0 && game.SuitSeconds<air && !game.OnSuit,
+                "orbital fall returns to the aisle without refilling the suit");
+            game.CargoRamp.Pose(0,0);
+            orbit.SetValue(game,false);
+        }
+
         static void Puncture(HullDamage damage)
         {
             Require(damage.ProjectPane(new Vector3(4.3f,1.2f,6.3f),Vector3.left,out var point),
                 "test strike reaches real starboard glass");
             damage.Contact(point,Vector3.left,14,0);
             Require(damage.GlassOpen && !damage.CanSeal,"direct puncture vents cabin");
+        }
+
+        static void CheckSurveyMaterial(Expedition game,Vector3 failed,Vector3 leak)
+        {
+            if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            foreach(var part in game.Model.Parts)
+            {
+                if(part.Path!="Kestrel/Upper aeroshell" || !part.Renderer.enabled || part.Renderer.forceRenderingOff) continue;
+                var finish=part.Renderer.sharedMaterial;
+                game.damage.SetSurvey(game,true);
+                try
+                {
+                    var survey=part.Renderer.sharedMaterial;
+                    Require(game.damage.Surveying && survey!=finish && survey.GetFloat("_DamageCount")>=2,
+                        "O replaces the live plate finish with a populated structural survey");
+                    var anchors=survey.GetVectorArray("_Anchors");
+                    Require(anchors[0].w>0 && anchors[1].w>0 && (Vector3)anchors[0]==failed && (Vector3)anchors[1]==leak,
+                        "the survey shader receives the failed frame and open breach first");
+                }
+                finally { game.damage.SetSurvey(game,false); }
+                Require(part.Renderer.sharedMaterial==finish,"releasing O restores the plate finish");
+                return;
+            }
+            throw new InvalidOperationException("No visible upper aeroshell available for damage survey");
+        }
+
+        const double PinLatitude=.123456789123, PinLongitude=-2.4829861272;
+
+        static void CheckSavedPins(JourneyRecord saved)
+        {
+            Require(saved.SurfacePins?.Count==4 && saved.Valid(),"multiple personal pins on independent worlds");
+            saved.SurfacePins=JsonUtility.FromJson<JourneyRecord>("{}").SurfacePins;
+            Require(saved.Valid(),"older journey without personal pins remains valid");
+            var pin=new SurfacePinRecord {World=1,Latitude=.3,Longitude=-.1};
+            saved.SurfacePins=new() {pin,pin};
+            Require(!saved.Valid(),"duplicate personal pins for one planet rejected");
+            saved.SurfacePins.Clear();
+            for(int i=0;i<StarMap.SurfacePinLimit;i++)
+                saved.SurfacePins.Add(new SurfacePinRecord {World=0,Longitude=i*.1});
+            saved.SurfacePins.Add(new SurfacePinRecord {World=1,Longitude=0});
+            Require(saved.Valid(),"a full world still permits the same coordinates on another planet");
+            saved.SurfacePins.Add(new SurfacePinRecord {World=0,Longitude=-1});
+            Require(!saved.Valid(),"excess pins on one planet rejected");
+            bool Invalid(int world,double latitude,double longitude)
+            {
+                saved.SurfacePins=new() {new SurfacePinRecord {World=world,Latitude=latitude,Longitude=longitude}};
+                return !saved.Valid();
+            }
+            Require(Invalid(-1,0,0) && Invalid(OceanWorld.WorldCount,0,0) && Invalid(1,double.NaN,0) &&
+                Invalid(1,0,double.PositiveInfinity) && Invalid(1,-1.6,0) && Invalid(1,0,3.15),
+                "unknown world and malformed surface coordinates rejected");
         }
 
         static void Write(Expedition game)
@@ -119,6 +248,9 @@ namespace Heliopause
             game.StopTurn(site.Pose);
             game.Power.Tick(60,0,true,1,0);
             game.damage.Contact(LandingGear.Feet[0],Vector3.up,8,2);
+            var strut=game.damage.SurveySites();
+            Require(!game.damage.CanPatch && strut.Count==1 && strut[0].Label=="Strut lost" &&
+                strut[0].Point==KestrelGear.Socket(0),"the missing strut marks its socket and requires depot service");
             game.damage.Touchdown(8,Vector3.up,false,false);
             Puncture(game.damage);
             float integrity=game.damage.Integrity;
@@ -135,6 +267,10 @@ namespace Heliopause
             pack.Reserve=84.5;
             game.Pack.Restore(pack);
             Require(game.FreightLanded,"manual landing registered");
+            Require(game.Map.SetSurfacePin(0,.1,.2) && game.Map.SetSurfacePin(0,PinLatitude,PinLongitude) &&
+                game.Map.SetSurfacePin(0,-.27,.93) && game.Map.SetSurfacePin(0,PinLatitude,PinLongitude) &&
+                game.Map.SetSurfacePin(1,-.72,1.1) && game.Map.SetSurfacePin(2,0,0) && game.Map.ClearSurfacePin(2),
+                "place, promote and clear personal pins on independent worlds");
             Journey.Save(game);
             game.Local.Lift();
             game.Local.ManualEntry(.031,.02,10000,Vector3.forward*300);
@@ -146,6 +282,7 @@ namespace Heliopause
             var latest=new JourneyStore(DirectoryPath).Latest;
             Require(latest.Port.World==1 && Math.Abs(latest.Port.East-site.East)<.01 &&
                 latest.Cargo[0].Condition==.55f,"in-flight update retains last safe landing");
+            CheckSavedPins(latest);
         }
 
         static void Read(Expedition game)
@@ -154,6 +291,14 @@ namespace Heliopause
                 "continue switches preview vessel and enters Kestrel");
             Require(OceanWorld.World==1 && game.FreightLanded && !game.EngineOn,"dry restart on destination world");
             Require(game.Route.TargetWorld==3,"interrupted return leg preserves intended non-adjacent world");
+            Require(game.Map.SurfacePinCount(0)==3 && game.Map.TrySurfacePin(0,0,out double lat,out double lon) &&
+                Math.Abs(lat-.1)<1e-10 && Math.Abs(lon-.2)<1e-10 &&
+                game.Map.TrySurfacePin(0,1,out lat,out lon) && Math.Abs(lat+.27)<1e-10 && Math.Abs(lon-.93)<1e-10 &&
+                game.Map.TrySurfacePin(0,out lat,out lon) &&
+                Math.Abs(lat-PinLatitude)<1e-10 && Math.Abs(lon-PinLongitude)<1e-10 &&
+                game.Map.TrySurfacePin(1,out lat,out lon) && Math.Abs(lat+.72)<1e-10 && Math.Abs(lon-1.1)<1e-10 &&
+                !game.Map.TrySurfacePin(2,out _,out _) && !game.Map.TrySurfacePin(3,out _,out _),
+                "pin order and tracked landmarks survive restart independently of freight and the active destination");
             var job=game.Manifest.Focus;
             Require(job!=null && job.Condition==.55f && job.Stage==FreightStage.Secured &&
                 Math.Abs(game.Latitude*OceanWorld.Radius-job.DropEast+24)<.01 &&
@@ -168,13 +313,43 @@ namespace Heliopause
             hull.Patch();
             Puncture(hull);
             hull.Corrode(100);
+            var sites=hull.SurveySites();
+            Require(hull.CanPatch && hull.FrameFailed && sites.Count>=3 &&
+                sites[0].Label=="Frame eroded" && sites[1].Label==hull.StrongestLeak.Fault &&
+                sites[2].Label=="Strut lost","erosion, breach and missing gear remain independently visible");
             hull.Patch();
-            Require(hull.CanSeal && hull.Integrity==10 && hull.LegsIntact==3,"field patch restores minimum drive integrity only");
+            Require(hull.CanSeal && !hull.CanPatch && hull.Fault=="" && hull.Integrity==10 && hull.LegsIntact==3 &&
+                hull.SurveySites()[0].Label=="Strut lost","field patch restores minimum drive integrity only");
+            hull.Corrode(.1f);
+            Require(hull.Integrity>9.8f && !hull.CanPatch,"excess erosion does not carry onto a new brace");
+            hull.Service();
+            hull.Contact(new Vector3(80,0,0),Vector3.left,80,0);
+            Require(hull.Integrity==100 && !hull.CanPatch && hull.SurveySites().Count==0,
+                "a sweep missing every physical part cannot cause a drive lock");
+            hull.Touchdown(58,Vector3.up,false,false);
+            var frame=hull.SurveySites()[0];
+            Require(hull.CanSeal && hull.FrameFailed && hull.CanPatch && frame.Critical &&
+                frame.Label=="Structural frame failed","a crushing keel strike has its own sealed failure marker");
+            var failed=new JourneyRecord();
+            hull.Capture(failed);
+            hull.Service();
+            hull.Restore(JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(failed)));
+            Require(hull.CanPatch && hull.CanSeal && hull.SurveySites()[0].Point==frame.Point,
+                "the failure location survives save and replay");
+            Puncture(hull);
+            sites=hull.SurveySites();
+            Require(hull.FrameFailed && sites[0].Point==frame.Point &&
+                sites[1].Label==hull.StrongestLeak.Fault,"a second impact can breach a disabled hull without moving its failed frame");
+            CheckSurveyMaterial(game,frame.Point,hull.StrongestLeak.Point);
+            hull.Patch();
+            Require(hull.CanSeal && !hull.CanPatch && hull.PatchAction=="" && hull.Integrity==10,
+                "frame brace restores the drive without an outstanding leak prompt");
             hull.Service();
             var state=new JourneyRecord();
             hull.Capture(state);
             Require(state.Strikes.Length==0 && state.LostGear==0 && state.Integrity==100,
                 "full service clears all wear and patch records");
+            CheckImpactBearing(game);
         }
     }
 }

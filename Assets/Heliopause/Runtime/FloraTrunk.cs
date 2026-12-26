@@ -129,11 +129,12 @@ namespace Heliopause
     // survives a floating-origin change, a pooled collider or an unloaded cell.
     sealed class TreeFall
     {
-        readonly Vector3 axis,displacement;
+        internal readonly Vector3 axis,displacement;
+        public float Scale;
         public Vector3 Displacement => displacement;
-        readonly Quaternion initial;
-        readonly float limit,gravity,slideTime;
-        readonly double start=Time.timeAsDouble;
+        internal readonly Quaternion initial;
+        internal readonly float limit,gravity,slideTime,spin;
+        double start;
         float elapsed,angle,speed;
 
         public TreeFall(Vector3 axis,Quaternion initial,float limit,Vector3 displacement,
@@ -144,9 +145,11 @@ namespace Heliopause
             this.limit=limit;
             this.displacement=displacement;
             this.slideTime=slideTime;
-            speed=spin;
+            speed=this.spin=spin;
             gravity=acceleration;
         }
+
+        internal void Start(double age=0) => start=Time.timeAsDouble-System.Math.Max(0,age);
 
         public bool Pose(ref Vector3 root,ref Quaternion turn)
         {

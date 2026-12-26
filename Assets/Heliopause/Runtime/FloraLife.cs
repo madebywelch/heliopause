@@ -1,0 +1,106 @@
+using System;
+using UnityEngine;
+using static Heliopause.OceanWorld;
+
+namespace Heliopause
+{
+    public sealed partial class FloraField
+    {
+        // Sample the same loaded stand as the scanner. The nearest root
+        // remains identifiable between bites, even as the shoots shorten.
+        public bool SamplePlant(double east,double north,float radius,out FloraEcology ecology,out float remaining)
+        {
+            ecology=default;
+            remaining=0;
+            if(!Foraging || !(radius>0) || !float.IsFinite(radius) ||
+                !double.IsFinite(east) || !double.IsFinite(north)) return false;
+            double best=radius*(double)radius;
+            foreach(var layer in layers)
+            foreach(var patch in layer.patches)
+            {
+                if(patch.count==0) continue;
+                double x=east-patch.x*(double)layer.side,z=north-patch.z*(double)layer.side;
+                if(x< -radius || x>layer.side+radius || z< -radius || z>layer.side+radius) continue;
+                for(int i=0;i<patch.count;i++)
+                {
+                    ref var plant=ref patch.plants[i];
+                    double dx=x-plant.root.x,dz=z-plant.root.z;
+                    double distance=dx*dx+dz*dz;
+                    if(distance>best) continue;
+                    best=distance;
+                    ecology=plant.ecology;
+                    remaining=plant.remaining;
+                }
+            }
+            return remaining>0;
+        }
+
+        static void Resize(ref Specimen plant,int species)
+        {
+            // A clipped tuft retains its crown and roots. Change the scan
+            // surface and instance together, anchored at the original soil.
+            plant.scale=plant.adultScale*plant.ecology.Scale*(.23f+.77f*plant.remaining);
+            plant.root.y=plant.ground-Burial(species)*plant.scale;
+            if(plant.solid) plant.solid.transform.localScale=Vector3.one*plant.scale;
+        }
+
+        Patch Stand(int species,double x,double z)
+        {
+            var layer=layers[species];
+            int col=(int)Math.Floor(x/layer.side),row=(int)Math.Floor(z/layer.side);
+            var patch=layer.At(col,row);
+            return patch.x==col && patch.z==row && patch.count>0 ? patch : null;
+        }
+
+        // Cohorts share soil and shade. Aggregate once per stand, not with
+        // an all-pairs neighbour search on every blade. A patch is never its
+        // own nutrient source. Ground cover locks in water, trees cast shade,
+        // and fungal colonies release minerals from fallen leaves and stems.
+        void Nourish(Patch patch,int species)
+        {
+            var layer=layers[species];
+            double x=(patch.x+.5)*layer.side,z=(patch.z+.5)*layer.side;
+            var canopy=species==0?null:Stand(0,x,z);
+            var ferns=species==1?null:Stand(1,x,z);
+            var bed=species==2?null:Stand(2,x,z);
+            var grass=species==3?null:Stand(3,x,z);
+            var fungi=species==4?null:Stand(4,x,z);
+            float leafFall=(canopy?.litter??0)+(ferns?.litter??0)+(bed?.litter??0)+(grass?.litter??0);
+            float compost=leafFall*(species==4 ? 1 : .46f+.54f*(fungi?.cover??0));
+            float rain=game.weather.LocalAir.Rain;
+            float keep=.14f*(bed?.cover??0)+.05f*(ferns?.cover??0);
+            var sun=game.Sun;
+            float light=Mathf.Clamp01(sun.Irradiance*sun.Visibility)*(1-.60f*rain)*
+                (1-.52f*(canopy?.cover??0))*(1-.20f*(ferns?.cover??0));
+            double now=game.EcologyTime;
+            float cover=0,litter=0;
+            for(int i=0;i<patch.count;i++)
+            {
+                ref var plant=ref patch.plants[i];
+                float water=Mathf.Clamp01(plant.water*(.84f+keep)+rain*.29f);
+                float nutrients=Mathf.Clamp01(plant.humus+compost);
+                float exposure=light*Mathf.Max(0,Vector3.Dot(sun.Direction,plant.rotation*Vector3.up));
+                plant.ecology=species==4
+                    ? FloraEcology.Fungus(world,plant.lineageSite,exposure,water,nutrients,now)
+                    : FloraEcology.At(in lines[plant.line],plant.lineageSite,exposure,water,nutrients,now);
+                if(species==0 && fallen.Count!=0 && fallen.TryGetValue((world,seed,
+                    patch.x*layer.rows+plant.site%layer.rows,patch.z*layer.rows+plant.site/layer.rows),out var log))
+                {
+                    plant.scale=log.Scale;
+                    plant.root.y=plant.ground-Burial(species)*plant.scale;
+                    litter+=plant.scale*plant.scale*2;
+                    continue;
+                }
+                Resize(ref plant,species);
+                cover+=plant.scale*plant.scale;
+                litter+=plant.ecology.Litter*plant.remaining+.12f*(1-plant.remaining);
+            }
+            float density=1f/(layer.rows*layer.rows);
+            patch.cover=Mathf.Clamp01(cover*density*(species==4?5:1.7f));
+            patch.litter=Mathf.Clamp01(litter*density);
+            // Advance against the shared system clock. Unloading never
+            // resets plant age or synchronises growth across a whole world.
+            patch.nextGrowth=now+2+2*(patch.plants[0].lineageSite&1023)/1023d;
+        }
+    }
+}

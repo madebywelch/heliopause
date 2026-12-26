@@ -87,7 +87,7 @@ namespace Heliopause
             if (!support) return null;
             var deck = support.transform;
             if (deck == berth || deck == pillow) return null;
-            if (deck == steps || deck == toe || deck == sill) return ramp;
+            if (deck == steps || deck == toe || deck == sill || game.ObservedRamp is CargoRamp gate && deck.IsChildOf(gate.Root)) return ramp;
             if (deck.IsChildOf(ship)) return cabin;
             // Both the survey shelf and streamed islands bake Habitat.Cover
             // into TEXCOORD1. Use the painted triangle's interpolated grass

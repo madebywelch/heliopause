@@ -13,26 +13,25 @@ namespace Heliopause
         public Vector3 Axis { get; private set; }
         Mesh tracks;
         Material material;
-        float age, motion, sense;
+        float age, motion;
 
         void LateUpdate()
         {
             var route=game.Route;
             if(!route.Active || game.Lost)
             {
-                Intensity=age=motion=sense=0;
+                Intensity=age=motion=0;
                 Axis=Vector3.zero;
                 return;
             }
             float dt=Time.deltaTime;
             age+=dt;
-            sense=Mathf.MoveTowards(sense,route.Returning?-1:1,3*dt);
+            float ramp=Mathf.Clamp01(3*age);
             float speed=Mathf.InverseLerp(0,1350,route.SpeedKm);
             float phase=Mathf.Min(age,route.SecondsLeft);
             float fade=Mathf.SmoothStep(0,1,phase/.85f);
-            Intensity=fade*Mathf.Abs(sense)*(.62f+.38f*speed);
-            var lane=Quaternion.Inverse(game.Rotation)*route.Course;
-            Axis=lane*Mathf.Sign(sense);
+            Intensity=fade*ramp*(.62f+.38f*speed);
+            Axis=Quaternion.Inverse(game.Rotation)*route.Course;
             if(Intensity<=0) return;
             if(!tracks)
             {
@@ -43,12 +42,12 @@ namespace Heliopause
             // the lane before capture, exposing its full transverse speed.
             float coast=Mathf.SmoothStep(0,1,route.SecondsLeft/4);
             float stretch=Mathf.Lerp(.025f,1,coast*coast);
-            motion+=dt*sense*(.29f+.53f*speed)*Mathf.Sqrt(stretch);
+            motion+=dt*ramp*(.29f+.53f*speed)*Mathf.Sqrt(stretch);
             material.SetFloat("_Stretch",stretch);
             // A short compression front passes the hull at both boundaries.
             float pulse=Mathf.Exp(-8*(phase-.78f)*(phase-.78f));
-            material.SetVector("_Passage",new Vector4(motion,Intensity,pulse,sense));
-            var model=Matrix4x4.Rotate(Quaternion.FromToRotation(Vector3.forward,lane));
+            material.SetVector("_Passage",new Vector4(motion,Intensity,pulse,ramp));
+            var model=Matrix4x4.Rotate(Quaternion.FromToRotation(Vector3.forward,Axis));
             Graphics.RenderMesh(new RenderParams(material){ shadowCastingMode=ShadowCastingMode.Off },
                 tracks,0,model);
         }

@@ -175,23 +175,8 @@ namespace Heliopause
                 BindLegacy(game);
                 return;
             }
-            foreach(var part in game.Model.Parts)
-            {
-                string material=part.Material;
-                if(material is not ("K / port" or "K / starboard" or "K / warm locator"
-                    or "Kestrel cabin | Light" or "Kestrel cabin | Night light" or "Kestrel cabin | Cove"
-                    or "Kestrel  /  Cove • 2600 K" or "Kestrel  /  Diffuser • 3000 K"
-                    or "Entry  /  Diffused tread marker" or "Entry  /  Vestibule lens")) continue;
-                var renderer=part.Renderer;
-                var name=part.Name;
-                if(name.Contains("Progress lights") || name.Contains("Coaming") ||
-                   name.Contains("Swept composite") || material=="Kestrel cabin | Cove")
-                {
-                    Add(name,material,renderer,0,part.Bounds);
-                    continue;
-                }
-                Split(name,material,renderer,part.Mesh);
-            }
+            System.Action<string,string,Renderer,int,Bounds> add=Add;
+            foreach(var part in game.Model.Parts) BindLens(part,part.Renderer,lenses,add,false);
             var cabin=new List<Light>();
             foreach(var f in fixtures)
             {
@@ -204,8 +189,22 @@ namespace Heliopause
 
         // The exporter preserves one renderer per finish. Restore electrical
         // independence of spatially separate fixtures on that same finish.
-        void Split(string name,string material,Renderer renderer,Mesh source)
+        internal static void BindLens(KestrelModel.Part part,Renderer renderer,List<Mesh> owned,
+            System.Action<string,string,Renderer,int,Bounds> add,bool deckSpace)
         {
+            string material=part.Material;
+            if(material is not ("K / port" or "K / starboard" or "K / warm locator"
+                or "Kestrel cabin | Light" or "Kestrel cabin | Night light" or "Kestrel cabin | Cove"
+                or "Kestrel  /  Cove • 2600 K" or "Kestrel  /  Diffuser • 3000 K"
+                or "Entry  /  Diffused tread marker" or "Entry  /  Vestibule lens")) return;
+            var name=part.Name;
+            if(name.Contains("Progress lights") || name.Contains("Coaming") ||
+               name.Contains("Swept composite") || material=="Kestrel cabin | Cove")
+            {
+                add(name,material,renderer,0,part.Bounds);
+                return;
+            }
+            var source=part.Mesh;
             var points=source.vertices;
             var triangles=source.triangles;
             var roots=new int[points.Length];
@@ -236,27 +235,28 @@ namespace Heliopause
             }
             if(groups.Count<=1)
             {
-                Add(name,material,renderer,0,renderer.bounds);
+                add(name,material,renderer,0,deckSpace?part.Bounds:renderer.bounds);
                 return;
             }
             var mesh=Object.Instantiate(source);
-            lenses.Add(mesh);
+            owned.Add(mesh);
             mesh.subMeshCount=groups.Count;
             var paint=new Material[groups.Count];
             int slot=0;
+            Vector3 Point(int id) => deckSpace?points[id]:renderer.transform.TransformPoint(points[id]);
             foreach(var group in groups.Values)
             {
                 mesh.SetTriangles(group,slot,false);
                 paint[slot]=renderer.sharedMaterial;
-                var bounds=new Bounds(renderer.transform.TransformPoint(points[group[0]]),Vector3.zero);
-                foreach(int id in group) bounds.Encapsulate(renderer.transform.TransformPoint(points[id]));
-                Add(name,material,renderer,slot++,bounds);
+                var bounds=new Bounds(Point(group[0]),Vector3.zero);
+                foreach(int id in group) bounds.Encapsulate(Point(id));
+                add(name,material,renderer,slot++,bounds);
             }
             renderer.GetComponent<MeshFilter>().sharedMesh=mesh;
             renderer.sharedMaterials=paint;
         }
 
-        static string Circuit(string name,string material,Vector3 p)
+        internal static string Circuit(string name,string material,Vector3 p)
         {
             if(name.Contains("Coaming")) return "Deck";
             if(material.StartsWith("K / ",System.StringComparison.Ordinal)) return "Landing";
@@ -270,6 +270,9 @@ namespace Heliopause
             return "Cabin";
         }
 
+        internal static float Gain(string circuit,string material) =>
+            circuit=="Landing" ? 7 : circuit=="Deck" ? 1.5f : material.Contains("Cove") ? 2.1f : 3.4f;
+
         void Add(string name,string material,Renderer renderer,int slot,Bounds bounds)
         {
             var p=bounds.center;
@@ -277,35 +280,13 @@ namespace Heliopause
             string circuit=Circuit(name,material,p);
             bool marker=circuit=="Landing";
             var tint=renderer.sharedMaterial.GetColor("_BaseColor");
-            float gain=marker ? 7 : circuit=="Deck" ? 1.5f : material.Contains("Cove") ? 2.1f : 3.4f;
+            float gain=Gain(circuit,material);
             var f=new Fixture
             {
                 circuit=circuit,label=circuit+" light",bounds=bounds,lens=renderer,slot=slot,
                 tint=tint,glow=tint.linear*gain,moving=name.Contains("Progress lights")
             };
             fixtures.Add(f);
-            // Target the luminous edge around an opening. A single bounds
-            // test over a portal would block interaction through open doors.
-            if(!marker && circuit!="Instruments" && !f.moving && !name.Contains("Coaming")
-                && !name.Contains("thermal core") && !name.Contains("compressor") && material!="Kestrel cabin | Cove")
-            {
-                if(name.Contains("pocket") || name.Contains("Aft arch") && size.y>1.5f)
-                {
-                    var along=size.x>size.z ? Vector3.right : Vector3.forward;
-                    float half=(Mathf.Max(size.x,size.z)-.06f)*.5f;
-                    foreach(int edge in new[]{-1,1})
-                        vessel.Interior.Fixture(circuit,p+along*(edge*half),new(.092f,size.y,.092f));
-                }
-                else if(name.Contains("Headliner") && size.x>1)
-                {
-                    foreach(int edge in new[]{-1,1})
-                    {
-                        vessel.Interior.Fixture(circuit,p+Vector3.right*((size.x-.027f)*.5f*edge),new(.093f,.075f,size.z));
-                        vessel.Interior.Fixture(circuit,p+Vector3.forward*((size.z-.027f)*.5f*edge),new(size.x,.075f,.093f));
-                    }
-                }
-                else vessel.Interior.Fixture(circuit,p,size+Vector3.one*.042f);
-            }
 
             Light Beam(string label,Vector3 direction,float range,float intensity,float spread,bool shadow=false)
             {
@@ -378,6 +359,9 @@ namespace Heliopause
             else if(circuit=="Galley") Beam("Work light",Vector3.down,1.94f,1.12f,128);
             else if(circuit=="Reading" && size.x<.2f)
             {
+                // Only the bedside lamp has a local switch. Passive diffusers,
+                // doorway trims and overhead strips are controlled at Habitat.
+                vessel.Interior.Fixture("Reading",p,size+Vector3.one*.042f);
                 vessel.weather.readingLight=Beam("Reading lamp",new(.31f,-.78f,-.67f),1.93f,.92f,98);
                 vessel.weather.readingBulb=renderer;
             }

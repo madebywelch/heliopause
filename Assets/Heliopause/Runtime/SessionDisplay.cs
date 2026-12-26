@@ -51,6 +51,12 @@ namespace Heliopause
         readonly GUIContent titleLine=new();
         bool confirmNew;
 
+        internal void OpenTitleSettings()
+        {
+            confirmNew=false;
+            game.TitleSettings=true;
+        }
+
         // Opening a save is the safe default. Overwriting one always takes an
         // explicit click, away from the button that requested the new flight.
         internal void TitleInput(Keyboard keys)
@@ -75,7 +81,7 @@ namespace Heliopause
         {
             // An unreadable save still belongs to the player.
             if(Journey.HasFlight) confirmNew=true;
-            else game.NewJourney();
+            else game.RequestWorldEntry();
         }
 
         bool SessionItem(float x,float y,string title,bool primary=false,string detail=null)
@@ -113,12 +119,13 @@ namespace Heliopause
 
         void Title(float w,float h)
         {
+            if(game.EnteringWorld) return;
             if(!emblem) MakeEmblem();
             GUI.DrawTexture(new Rect(0,0,w*.63f,h),shade);
             float x=Mathf.Max(58,w*.063f), y=h*.082f;
             GUI.DrawTexture(new Rect(x-5,y,78,78),emblem);
             Text(x+90,y+13,"H E L I O P A U S E",34,frost,435);
-            string type=Sounder.Active?"S O U N D E R    /    Freighter":
+            string type=game.PreviewSounder?"S O U N D E R    /    Freighter":
                 Kestrel.Active?"K E S T R E L    /    Survey cutter":"S U R V E Y O R";
             Text(x+92,y+55,type,14,water,350);
 
@@ -126,7 +133,7 @@ namespace Heliopause
             float top=h*.335f;
             if(confirmNew)
             {
-                string ship=Sounder.Active?"Sounder":Kestrel.Active?"Kestrel":"Surveyor";
+                string ship=game.PreviewSounder?"Sounder":Kestrel.Active?"Kestrel":"Surveyor";
                 Fill(x,top-2,MenuWidth,2,amber);
                 Text(x,top+14,"Replace your saved flight?",23,frost,MenuWidth);
                 TitleDetail(x,top+58,Journey.Summary,water,MenuWidth);
@@ -136,7 +143,7 @@ namespace Heliopause
                 if(Button(new Rect(x+ChoiceWidth+6,top+190,ChoiceWidth,46),"Replace & start",false,true))
                 {
                     confirmNew=false;
-                    game.NewJourney();
+                    game.RequestWorldEntry();
                 }
                 return;
             }
@@ -147,17 +154,17 @@ namespace Heliopause
             Fill(x,first-1,MenuWidth,1,new Color(.61f,.82f,.83f,.23f));
             if(saved && SessionItem(x,first,"Continue",true,Journey.Summary)) { game.ContinueJourney(); return; }
             if(SessionItem(x,top,"New session",!saved)) { RequestNew(); return; }
-            if(SessionItem(x,top+56,"Multiplayer")) { game.Crew.OpenMenu(); return; }
-            if(SessionItem(x,top+112,"Controls & settings")) { game.TitleSettings=true; return; }
+            if(SessionItem(x,top+56,"Multiplayer")) { game.OpenCrew(); return; }
+            if(SessionItem(x,top+112,"Controls & settings")) { OpenTitleSettings(); return; }
             if(SessionItem(x,top+168,"Quit")) { Quit(); return; }
 
             float second=x+ChoiceWidth+6;
-            if(Kestrel.Active)
+            if(game.CanChooseShip)
             {
                 Text(x,h-266,"S H I P    /    New sessions",14,water,MenuWidth);
-                if(DepartureChoice(x,h-228,"Kestrel",!Sounder.Active,"1 cargo bay"))
+                if(DepartureChoice(x,h-228,"Kestrel",!game.PreviewSounder,"1 cargo rack"))
                 { game.ChooseShip(false); return; }
-                if(DepartureChoice(second,h-228,"Sounder",Sounder.Active,"3 cargo bays"))
+                if(DepartureChoice(second,h-228,"Sounder",game.PreviewSounder,"3 pallet bays"))
                 { game.ChooseShip(true); return; }
             }
             Text(x,h-146,"V E S P E R",14,water,ChoiceWidth);
@@ -191,17 +198,19 @@ namespace Heliopause
         void LifeDisplay(float h)
         {
             if(!game.OnSuit && !game.RefillingSuit && game.CabinOxygen>=85) return;
+            if(game.Trike?.Tether is {ShowDisplay:true} hose) { TrikeAirDisplay(h,hose); return; }
             bool suit=game.OnSuit;
             bool outside=game.Outside;
-            bool sealedCabin=!game.DoorOpen && game.damage.CanSeal;
-            bool pumping=sealedCabin && game.systems.IsOn("Ventilation");
-            string reason=outside?"Outside":game.DoorOpen?"Hatch open":!sealedCabin?"Pressure leak":
-                game.damage.Integrity<=0?"Hull failure":!pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";
+            var room=game.AirRoom;
+            string reason=outside?"Outside":game.Atmosphere.Exposed(room) ?
+                game.RampUnsealed && (room==ShipAir.Room.Cargo || !game.SideHatchOpen)?"Stern ramp open":"Hatch open":
+                game.Atmosphere.Leaking(room)?"Pressure leak":game.damage.Integrity<=0?"Hull failure":
+                !game.Pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";
             var color=suit?game.Air<25?new Color(1,.43f,.27f):amber:water;
             float x=31,y=game.Seat==Expedition.Station.Helm && !game.Exterior?51:h-117;
             Fill(x,y,263,87,panel);
             Fill(x,y,3,87,color);
-            Text(x+16,y+5,suit?"SUIT OXYGEN":"CABIN AIR",13,color,133);
+            Text(x+16,y+5,suit?"SUIT OXYGEN":"LOCAL AIR",13,color,133);
             Text(x+151,y+3,suit?Avionics.TimeLeft(game.SuitSeconds):$"{game.CabinOxygen:0}%",17,frost,105,true);
             Fill(x+16,y+37,229,3,line);
             Fill(x+16,y+37,2.29f*(suit?game.Air:game.CabinOxygen),3,color);
@@ -210,7 +219,7 @@ namespace Heliopause
                 Text(x+143,y+48,$"O2 ×{1+game.Exposure.SuitDrain:0.0}",14,amber,108,true);
             if(!outside)
             {
-                string reserve=suit?$"Cabin {game.CabinOxygen:0}%":$"Suit {game.Air:0}%";
+                string reserve=suit?$"Local {game.CabinOxygen:0}%":$"Suit {game.Air:0}%";
                 Text(x+148,y+48,reserve,14,muted,105,true);
             }
         }
@@ -223,14 +232,14 @@ namespace Heliopause
             float power=game.Throttle, speed=game.PilotSpeed;
             bool lift=!game.InOrbit && game.EngineOn;
             var accent=!game.EngineOn ? muted : lift && power<.2f ? amber : water;
-            string readout=game.Starting?"STARTING":game.AtLiftStop?"LIFT LIMIT":game.EngineOn?"THROTTLE":"ENGINES OFF";
+            string readout=game.AtLiftStop?"LIFT LIMIT":game.EngineOn?"THROTTLE":"ENGINES OFF";
             string status;
-            if(game.Starting) status=$"Ready in {game.StartRemaining:0.0} s";
+            if(game.Starting) status=$"Spool  {game.EngineSpool*100:0}%";
             else if(game.AtLiftStop) status=game.Settings.ctrlDescends?"Z again to cut lift":"Ctrl again to cut lift";
             else if(!game.InOrbit && !game.Hovering)
                 status=!game.Power.Live?"No power":game.Bay.Isolated?"Drive isolated":
                     game.damage.Integrity<=0?"Drive locked":!game.EngineOn?"[ I ]   Start engines":
-                    game.DoorOpen?"Close hatch":!game.damage.CanSeal?"Repair hull":
+                    game.RampUnsealed?"Close stern ramp":game.DoorOpen?"Close hatch":!game.damage.CanSeal?"Repair hull":
                     power<.2f?"Shift   Lift at 20%":"Space   Lift off";
             else status=speed>=1000?$"{speed*.001f:0.00} km/s":$"{speed:0.0} m/s";
 
