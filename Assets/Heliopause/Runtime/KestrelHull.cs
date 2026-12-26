@@ -16,7 +16,7 @@ namespace Heliopause
             return b;
         }
 
-        internal static readonly Bounds[] Hull={
+        static readonly Bounds[] vessel={
             Box(-.85f,.85f,.05f,.23f,12.82f,13.54f),
             Box(-1.82f,1.82f,-.35f,.18f,11.73f,12.93f),
             Box(-2.62f,2.62f,-.66f,.18f,10.03f,11.85f),
@@ -78,7 +78,7 @@ namespace Heliopause
         }
 
         // Thin keel strips also intercept a knife-edge ridge between stations.
-        internal static readonly Bounds[] Underside={
+        static readonly Bounds[] keel={
             Box(-1.15f,1.15f,-Keel,-1.26f,-.83f,3.51f),
             Box(-1.59f,1.59f,-1.255f,-1.20f,3.49f,5.92f),
             Box(-.92f,.92f,-1.15f,-1.10f,5.90f,8.72f),
@@ -92,6 +92,24 @@ namespace Heliopause
             Box(-3.47f,-1.65f,-.59f,-.54f,-8.35f,-5.38f),
             Box(1.65f,3.47f,-.59f,-.54f,-8.35f,-5.38f)
         };
+
+        static Bounds[] Append(Bounds[] primary,params Bounds[] extra)
+        {
+            var result=new Bounds[primary.Length+extra.Length];
+            primary.CopyTo(result,0);
+            extra.CopyTo(result,primary.Length);
+            return result;
+        }
+
+        static readonly Bounds[] freighter=Append(vessel,Sounder.Cladding);
+        static readonly Bounds[] stems=Append(keel,
+            Box(-1.23f,1.23f,-1.18f,-1.11f,9.61f,12.89f),
+            Box(-.71f,.71f,-1.11f,-1.02f,12.84f,14.29f),
+            Box(-.37f,.37f,-1.02f,-.94f,14.22f,14.78f),
+            Box(.686f,.898f,-1.405f,-1.19f,11.59f,11.78f),
+            Box(-.898f,-.686f,-1.405f,-1.19f,11.59f,11.78f));
+        internal static Bounds[] Hull => Sounder.Active ? freighter : vessel;
+        internal static Bounds[] Underside => Sounder.Active ? stems : keel;
 
         // Lower and upper vertices of each pane strip follow both the rake
         // and sweep of the panoramic windshield. A flat wall misses the bow.
@@ -144,9 +162,12 @@ namespace Heliopause
             return result.ToArray();
         }
 
-        internal static readonly Vector3[] Stations=Bearings();
+        static readonly Vector3[] bearings=Bearings(false);
+        static readonly Vector3[] freightBearings=Bearings(true);
+        internal static int StationCapacity => freightBearings.Length;
+        internal static Vector3[] Stations => Sounder.Active ? freightBearings : bearings;
 
-        static Vector3[] Bearings()
+        static Vector3[] Bearings(bool sounder)
         {
             var pts=new List<Vector3>{new(0,-Keel,.72f)};
             void Pair(float x,float y,float z)
@@ -161,7 +182,7 @@ namespace Heliopause
                 Pair(l.x,l.y,l.z);
                 Pair(u.x,u.y,u.z);
             }
-            foreach(var strip in Underside)
+            foreach(var strip in sounder ? stems : keel)
             {
                 var z=strip.center.z;
                 pts.Add(new(strip.min.x,strip.min.y,z));
@@ -206,6 +227,33 @@ namespace Heliopause
             Pair(2.33f,2.84f,6.8f);
             Pair(1.64f,2.81f,9.13f);
             Pair(.30f,2.47f,11.68f);
+            if(sounder)
+            {
+                Pair(.11f,.40f,15.56f);
+                Pair(.15f,-.98f,14.78f);
+                Pair(.87f,-1.17f,11.01f);
+                Pair(1.5f,-1.19f,9.74f);
+                Pair(1.78f,-.93f,11.96f);
+                Pair(2.55f,-.42f,12.38f);
+                Pair(1.97f,.31f,13.52f);
+                Pair(1.23f,.37f,14.52f);
+                Pair(.58f,2.71f,13.01f);
+                Pair(2.18f,3.05f,10.91f);
+                Pair(3.53f,2.61f,8.08f);
+                Pair(2.14f,3.28f,8.17f);
+                Pair(4.61f,2.59f,-5.87f);
+                Pair(5.68f,2.84f,-7.12f);
+                Pair(5.64f,2.69f,-11.27f);
+                Pair(6.18f,2.09f,-7.46f);
+                Pair(6.18f,2.09f,-11.64f);
+                Pair(6.39f,.95f,-11.5f);
+                Pair(6.39f,.95f,-7.68f);
+                Pair(6.18f,.39f,-11.64f);
+                Pair(6.18f,.39f,-7.46f);
+                Pair(5.17f,-.13f,-7.69f);
+                Pair(5.17f,-.07f,-10.46f);
+                Pair(5.46f,2.02f,-12.44f);
+            }
             return pts.ToArray();
         }
     }

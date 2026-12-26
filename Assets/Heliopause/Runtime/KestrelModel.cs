@@ -47,19 +47,21 @@ namespace Heliopause
         public static Vector3 Point(float x,float y,float z) => new(-y,z-2.25f,-x);
         public static Vector3 Direction(float x,float y,float z) => new(-y,z,-x);
 
-        public static KestrelModel Load(Transform parent)
+        public bool IsSounder {get;private set;}
+        public static KestrelModel Load(Transform parent) => Load(parent,Sounder.Active);
+
+        public static KestrelModel Load(Transform parent,bool sounder)
         {
-            var resource=Resources.Load<TextAsset>("Kestrel");
-            if(!resource) throw new FileNotFoundException("Missing playable ship Resources/Kestrel.bytes");
-            var root=new GameObject("Kestrel");
+            var root=new GameObject(sounder ? "Sounder" : "Kestrel");
             root.transform.SetParent(parent,false);
             var model=root.AddComponent<KestrelModel>();
+            model.IsSounder=sounder;
             try
             {
-                using var packed=new MemoryStream(resource.bytes,false);
-                using var stream=new GZipStream(packed,CompressionMode.Decompress);
-                using var reader=new BinaryReader(stream);
-                model.Read(reader);
+                // The freight variant shares Kestrel's cabin, rig and pressure
+                // vessel. Load its cladding and finish overrides once, first.
+                if(sounder) model.Unpack("Sounder");
+                model.Unpack("Kestrel",sounder);
                 return model;
             }
             catch
@@ -67,6 +69,19 @@ namespace Heliopause
                 root.SetActive(false);
                 Destroy(root);
                 throw;
+            }
+        }
+
+        void Unpack(string name,bool shared=false)
+        {
+            var resource=Resources.Load<TextAsset>(name);
+            if(!resource) throw new FileNotFoundException($"Missing playable ship Resources/{name}.bytes");
+            try
+            {
+                using var packed=new MemoryStream(resource.bytes,false);
+                using var stream=new GZipStream(packed,CompressionMode.Decompress);
+                using var reader=new BinaryReader(stream);
+                Read(reader,shared);
             }
             finally { Resources.UnloadAsset(resource); }
         }
@@ -157,9 +172,8 @@ namespace Heliopause
             mesh.SetIndexBufferData(scratch,0,0,count*(small ? 2 : 4));
         }
 
-        (Material,Vector3) Finish(BinaryReader file,Shader lit,Shader pane)
+        (Material,Vector3) Finish(BinaryReader file,string name,Shader lit,Shader pane)
         {
-            string name=Tag(file);
             float F()=>file.ReadSingle();
             Color RGB()=>new(F(),F(),F());
             var baseColor=RGB();
@@ -194,7 +208,7 @@ namespace Heliopause
             return (m,grain);
         }
 
-        void Read(BinaryReader file)
+        void Read(BinaryReader file,bool shared)
         {
             if(file.ReadUInt32()!=0x3154534b) throw new InvalidDataException("Expected KST1 Kestrel geometry");
             var lit=Shader.Find("Universal Render Pipeline/Lit");
@@ -203,14 +217,29 @@ namespace Heliopause
             int paintCount=Count(file,1024);
             for(int i=0;i<paintCount;i++)
             {
-                var (material,grain)=Finish(file,lit,pane);
+                string name=Tag(file);
+                if(shared && finishes.ContainsKey(name))
+                {
+                    // A KST1 finish has two RGBs, four surface controls, XYZ grain and glass.
+                    for(int k=0;k<14;k++) file.ReadSingle();
+                    continue;
+                }
+                var (material,grain)=Finish(file,name,lit,pane);
                 finishes.Add(material.name,(material,grain));
             }
             var layout=new[]{new VertexAttributeDescriptor(VertexAttribute.Position),new VertexAttributeDescriptor(VertexAttribute.Normal)};
             var mapped=new[]{layout[0],layout[1],new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2,1)};
             var uv=Array.Empty<Vector2>();
+            // A relocated circuit takes its original slot. Loading the buried
+            // fixture as well would double the beam and register invisible hits.
+            HashSet<(string path,string name,string finish)> replaced=null;
+            if(shared)
+            {
+                replaced=new();
+                foreach(var part in parts) replaced.Add((part.Path,part.Name,part.Material));
+            }
             int count=Count(file,4096);
-            parts.Capacity=count;
+            parts.Capacity=parts.Count+count;
             // Transfer whole interleaved buffers. No vertex-by-vertex marshalling.
             byte[] scratch=Array.Empty<byte>();
             void Fill(int bytes)
@@ -231,6 +260,12 @@ namespace Heliopause
                 var pivot=new Vector3(file.ReadSingle(),file.ReadSingle(),file.ReadSingle());
                 int vertices=Count(file,1000000),indices=Count(file,6000000);
                 if(indices%3!=0) throw new InvalidDataException($"Incomplete triangles for {name}");
+                if(shared && replaced.Contains((path,name,material.name)))
+                {
+                    Fill(vertices*24);
+                    Fill(indices*4);
+                    continue;
+                }
                 var mesh=new Mesh{name=name};
                 try
                 {

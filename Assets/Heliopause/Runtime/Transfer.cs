@@ -15,6 +15,7 @@ namespace Heliopause
         float travel,clock,duration;
         Quaternion launch,capture;
         Orbit arrival;
+        internal CourierManifest Freight;
 
         int selected=-1;
         int TargetFor(int world) => selected<0 || selected==world ? BinarySystem.Next(world) : selected;
@@ -251,8 +252,9 @@ namespace Heliopause
 
         // Select a real sunlit point on the destination, never a different
         // lighting epoch. Bias towards the incoming limb to keep the turn short.
-        static bool Daylight(int origin,int world,double epoch,out double3 radial)
+        bool Daylight(int origin,int world,double epoch,out double3 radial)
         {
+            if (FreightRoute.Insertion(FreightRoute.ForWorld(Freight, world), world, out radial)) return true;
             var sun=math.normalize(SolarSystem.Centre(epoch)-BinarySystem.Centre(world,epoch));
             var home=math.normalize(BinarySystem.Separation(world,origin,epoch));
             double alignment=math.dot(home,sun);
@@ -291,6 +293,7 @@ namespace Heliopause
             int destination=TargetFor(path.World);
             if(Active || !Clear || !Aligned || !float.IsFinite(throttle) || throttle<.2f ||
                 !Daylight(path.World,destination,path.Epoch,out var radial)) return false;
+            FreightRoute.FocusCourse(Freight, destination);
             launch=orientation;
             arrival=new Orbit(math.atan2(radial.z,radial.y),math.asin(math.clamp(radial.x,-1,1)),destination);
             capture=Quaternion.LookRotation(path.Local(arrival.PlanetFrame(Vector3.forward)),path.Local(radial));

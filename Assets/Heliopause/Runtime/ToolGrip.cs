@@ -171,7 +171,20 @@ namespace Heliopause
 
             public Mesh Build()
             {
-                Palm(34,-9,-116,29,31,Rubber,true);
+                // The wrist rotates independently of the sleeve on a lifted
+                // case. Round off the pressure seal inside the cuff so the
+                // open end of the glove is never exposed when looking up.
+                Palm(34,-9,-145,7,7,Rubber,true);
+                for(int i=1;i<Sides-1;i++)
+                {
+                    triangles[Rubber].Add(0);
+                    triangles[Rubber].Add(i+1);
+                    triangles[Rubber].Add(i);
+                }
+                Palm(34,-9,-140,19,20,Rubber);
+                Palm(34,-9,-133,28,29,Rubber);
+                Palm(34,-9,-124,34,36,Rubber);
+                Palm(34,-9,-114,36,38,Rubber);
                 Palm(34,-9,-103,36,39,Rubber);
                 for (int i=0;i<3;i++)
                 {

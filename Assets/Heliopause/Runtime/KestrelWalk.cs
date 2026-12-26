@@ -47,7 +47,9 @@ namespace Heliopause
             return true;
         }
 
-        public static void Build(Transform ship)
+        public static void Build(Transform ship) => Build(ship,Sounder.Active);
+
+        public static void Build(Transform ship,bool sounder)
         {
             var root=new GameObject(StructureName).transform;
             root.SetParent(ship,false);
@@ -56,6 +58,7 @@ namespace Heliopause
             structure.Bridge();
             structure.Saloon();
             structure.Aft();
+            if(sounder) Sounder.BuildWalk(root);
         }
 
         sealed class Structure

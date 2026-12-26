@@ -133,7 +133,7 @@ namespace Heliopause
         PilotSeat pilotSeat;
         Vector3 windowSeat=KestrelLounge.Aft;
         float WindowYaw => Model ? -90 : 69;
-        enum Use { None, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, ReactorPower, ReactorBoost }
+        enum Use { None, Freight, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, ReactorPower, ReactorBoost }
         Use focus;
 
         void Start()
@@ -146,13 +146,17 @@ namespace Heliopause
             var key=System.Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED");
             if(!uint.TryParse(key,out uint seed))
                 seed=Application.isBatchMode?1u:unchecked((uint)System.Guid.NewGuid().GetHashCode());
+            bool preview=nextSite.HasValue;
+            seed=nextSite??seed;
+            nextSite=null;
+            siteSeed=seed;
             var site=LandingSite.Find(seed);
             Local.Park(site);
             StopTurn(site.Pose);
             Debug.Log(System.FormattableString.Invariant($"Vesper landing seed {seed} at {site.East:F2}, {site.North:F2} m"));
             Sun=SolarSystem.Observe(this);
             Settings=FlightSettings.Read();
-            Manifest.ReadBalance();
+            Manifest.ReadBalance(false);
             engineFilter=engines.GetComponent<AudioLowPassFilter>();
             Settings.ApplyVolume();
             motor = GetComponent<CharacterController>();
@@ -179,12 +183,12 @@ namespace Heliopause
             if(!Model) ShipDetail.Install(this);
             Tools=new HeldTools(this);
             suitHelmet=suit ? suit.Find("SuitHelmet") : null;
-            if(Application.isEditor && Application.isBatchMode)
+            if(Application.isEditor && Application.isBatchMode && !preview)
             {
                 weather.Airflow.StartAt(true,Latitude,SurfaceAngle);
                 SetPaused(false);
             }
-            else OpenTitle();
+            else ShowDeparture();
         }
 
         public bool StormDeparture { get; private set; }
@@ -233,7 +237,7 @@ namespace Heliopause
             var eye=Model ? new Vector3(15.1f,7.65f,27.6f) : Quaternion.Euler(0,202,0)*new Vector3(0,3.85f,-18.9f);
             var rotation=Quaternion.LookRotation(new Vector3(0,Model?2.6f:4.25f,0)-eye);
             float fov=Mathf.Clamp(Camera.HorizontalToVerticalFieldOfView(78,eyes.aspect),48,93);
-            float shift=Mathf.Atan(.35f*eyes.aspect*Mathf.Tan(.5f*fov*Mathf.Deg2Rad))*Mathf.Rad2Deg;
+            float shift=Mathf.Atan((Sounder.Active?.30f:.35f)*eyes.aspect*Mathf.Tan(.5f*fov*Mathf.Deg2Rad))*Mathf.Rad2Deg;
             eyes.fieldOfView=fov;
             eyes.transform.SetPositionAndRotation(eye,rotation*Quaternion.Euler(0,-shift,0));
             weather.Simulate(this,Mathf.Min(dt,.05f));
@@ -285,6 +289,10 @@ namespace Heliopause
         void OnDestroy()
         {
             if(Model) KestrelHelm.Unmount();
+            Inspection.Dispose();
+            Depot.Dispose();
+            Rack.Dispose();
+            Guidance.Dispose();
             Map.Dispose();
             Marine?.Dispose();
             Crew?.Dispose();
@@ -297,6 +305,7 @@ namespace Heliopause
 
         void OnDisable()
         {
+            Journey.Save(this);
             Pack.Hide();
             AudioListener.pause=false;
             Time.timeScale = 1;
@@ -321,10 +330,7 @@ namespace Heliopause
             if(AtTitle)
             {
                 Preview(Time.unscaledDeltaTime);
-                if(k!=null && k.escapeKey.wasPressedThisFrame)
-                    TitleSettings=!TitleSettings;
-                else if(k!=null && !TitleSettings && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame))
-                    BeginSession();
+                if(k!=null) GetComponent<Instruments>()?.TitleInput(k);
                 return;
             }
             if (k == null)
@@ -445,7 +451,7 @@ namespace Heliopause
             {
                 if(!weatherInput && !Exterior) Target=pointer.Use(this,Mouse.current,k);
             }
-            else if (!Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
+            else if (focus!=Use.Freight && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
             {
                 Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
                 var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward) : null;
@@ -489,8 +495,9 @@ namespace Heliopause
             }
             if (!Crew.Visiting && !Exterior && Target==null && focus==Use.Hatch && NeedsService && k.fKey.wasPressedThisFrame)
             {
-                damage.Service();
-                Notify("HULL RESTORED");
+                damage.Patch();
+                Journey.Save(this);
+                Notify("Emergency patch fitted. Full service on the freight board.");
             }
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.eKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame))) Interact();
@@ -534,12 +541,13 @@ namespace Heliopause
             }
             Marine.Tick(dt);
             Fauna.Tick(dt);
+            TickFreight(dt);
             Pack.Tick(this,dt);
         }
 
         public static Vector3 HatchTravel(float t) => Vector3.back * (1.146f * Mathf.SmoothStep(0,1,t));
 
-        bool NeedsService => damage.Integrity<100 || damage.LegsIntact<4 || VesselLights?.NeedsService==true;
+        bool NeedsService => damage.Integrity<=0 || !damage.CanSeal;
         bool InThreshold => Model
             ? Mathf.Abs(transform.position.x-KestrelWalk.Seal)<.55f && Mathf.Abs(transform.position.z-KestrelWalk.Entrance)<1.15f
             : Mathf.Abs(transform.position.x-1.83f)<.55f && Mathf.Abs(transform.position.z+3.32f)<.85f;
@@ -557,6 +565,7 @@ namespace Heliopause
             else
             {
                 var ray=new Ray(eyes.transform.position,eyes.transform.forward);
+                if(AimFreight(ray)) return;
                 float reach=Model ? Outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
                 bool contact=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 bool hit=contact && surface.distance<=2.45f;
@@ -572,7 +581,11 @@ namespace Heliopause
                     focus=Use.Hatch;
                     if(grounded) Prompt=open?"E   Close hatch":!steps.CanOpen?steps.HatchHint:
                         steps.Fallback?"E   Open hatch     Check drop":"E   Open hatch";
-                    if(NeedsService && !Crew.Visiting) Prompt+=(Prompt.Length>0?"      ":"")+"F   Repair hull";
+                    if(NeedsService && !Crew.Visiting) Prompt+=(Prompt.Length>0?"      ":"")+"F   Patch hull";
+                }
+                else if(Freight?.CarriedBy(FreightPeer) is Shipment held)
+                {
+                    Prompt=CarryingPrompt(held);
                 }
                 else if(Model && contact && surface.collider.name=="Settee" && !Outside && !steps.Overturned &&
                     KestrelLounge.Aim(ray,out var cushion))
@@ -620,6 +633,7 @@ namespace Heliopause
         {
             switch (focus)
             {
+                case Use.Freight: HandleFreight(); break;
                 case Use.Hatch:
                     if(Crew.Visiting) Crew.Act(CrewAction.Hatch,Crew.Me.Aboard);
                     else ToggleHatch();
@@ -877,6 +891,13 @@ namespace Heliopause
 
         void Lift()
         {
+            if(Manifest.Unsecured)
+            {
+                strain=0;
+                Throttle=.2f;
+                Notify("SECURE OR RETURN CARGO",1.5f);
+                return;
+            }
             Local.Lift();
             if(Local.Lifting) sounds.Lift();
         }

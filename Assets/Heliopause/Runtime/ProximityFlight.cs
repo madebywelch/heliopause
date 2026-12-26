@@ -715,6 +715,7 @@ namespace Heliopause
                 ClearContact();
                 ResetTrim();
                 ContactSpeed=-v.y;
+                game.Manifest.Shock(.55f*ContactSpeed,Time.time);
                 game.damage.Touchdown(ContactSpeed,Quaternion.Inverse(game.Rotation)*Vector3.up,game.GearDown,true);
                 Impact=Mathf.Max(Impact,Mathf.Clamp01(ContactSpeed/9));
                 altitudeMetres=floor;
@@ -838,6 +839,7 @@ namespace Heliopause
             bool panel=section==0 && severity>2 && (crushDelay<=0 || (struck-localPoint).sqrMagnitude>9);
             if(panel || leg && severity>HullDamage.ShearSpeed)
             {
+                game.Manifest.Shock(severity,Time.time);
                 game.damage.Contact(localPoint,Quaternion.Inverse(pose)*normal,severity,section);
                 if(panel)
                 {

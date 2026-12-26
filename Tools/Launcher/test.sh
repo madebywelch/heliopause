@@ -11,6 +11,7 @@ cleanup() {
 trap cleanup EXIT
 swiftc -swift-version 6 -warnings-as-errors Core.swift Release.swift -o "$scratch/release"
 swiftc -swift-version 6 -warnings-as-errors -D LAUNCHER_TESTS Core.swift LauncherTests.swift -o "$scratch/check"
+cp -R Notes "$scratch/"
 cd "$scratch"
 key="$scratch/keys/private.key"
 pin=$(./release keygen "$key")
@@ -51,6 +52,11 @@ printf 'Inspect the inventory.\n  Use 6× magnification.  \n' > second.txt
 build 4 /usr/bin/true "$id" first first.txt
 build 4 /usr/bin/false "$id" reused
 build 5 /usr/bin/true "$id" second second.txt
+for note in Notes/[0-9][0-9][0-9][0-9].txt; do
+    label=$(basename "$note" .txt)
+    number=$((10#$label))
+    build "$number" /usr/bin/true "$id" "$number" "$note"
+done
 reject_notes() {
     printf '%b' "$2" > invalid.txt
     if ./release publish-local "$key" first/Heliopause.app "feed/rejected-$1" invalid.txt > /dev/null 2>&1; then exit 1; fi

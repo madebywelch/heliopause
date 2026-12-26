@@ -33,9 +33,9 @@ namespace Heliopause
         public Quaternion Pose => Quaternion.FromToRotation(Vector3.up, Normal);
         public bool Valid => Normal.y > 0 && World == OceanWorld.World && terrainSeed == OceanWorld.Seed(World);
 
-        LandingSite(double east, double north, float deck, Vector3 normal)
+        LandingSite(int world, double east, double north, float deck, Vector3 normal)
         {
-            World = OceanWorld.World;
+            World = world;
             terrainSeed = OceanWorld.Seed(World);
             East = east;
             North = north;
@@ -47,6 +47,7 @@ namespace Heliopause
         // the starboard ramp and a forward departure. Turf stays continuous.
         public static bool Clear(double east, double north, float radius)
         {
+            if (Freight?.Clear(east, north, radius) == true) return true;
             if (!Current.Valid) return false;
             if (crew == null) return Current.Occupied(east, north, radius);
             foreach (var site in crew)
@@ -71,7 +72,7 @@ namespace Heliopause
                 || x >= 0 && x <= 11 + radius && Math.Abs(z + 3.32) <= 2.3 + radius;
         }
 
-        static bool NearEdge(int n)
+        internal static bool NearEdge(int n)
         {
             int offset = Math.Abs(n % IslandStream.Side);
             return offset <= IslandStream.ContactMargin || IslandStream.Side - offset <= IslandStream.ContactMargin;
@@ -128,28 +129,33 @@ namespace Heliopause
             return chosen;
         }
 
-        static bool Survey(int x, int z, float height, out LandingSite site, out float relief)
+        static bool Survey(int x, int z, float height, out LandingSite site, out float relief) =>
+            Survey(OceanWorld.World, x, z, height, out site, out relief);
+
+        internal static bool Survey(int world, int x, int z, float height, out LandingSite site, out float relief)
         {
+            float Sample(int east, int north) => world == OceanWorld.World ? OceanWorld.Height(east, north)
+                : OceanWorld.IntactHeight(world, east, north, 0);
             site = default;
             relief = 0;
             const int step = OceanWorld.Spacing;
-            float dx = (OceanWorld.Height(x + step, z) - OceanWorld.Height(x - step, z)) / (2 * step);
-            float dz = (OceanWorld.Height(x, z + step) - OceanWorld.Height(x, z - step)) / (2 * step);
+            float dx = (Sample(x + step, z) - Sample(x - step, z)) / (2 * step);
+            float dz = (Sample(x, z + step) - Sample(x, z - step)) / (2 * step);
             if (dx * dx + dz * dz > .0016f) return false;
             // The renderer interpolates these same vertices. Bounding every
             // corner also bounds the complete triangle under the keel and ramp.
             for (int j = -2; j <= 2; j++)
             for (int i = -1; i <= 1; i++)
             {
-                float offset = OceanWorld.Height(x + i * step, z + j * step) - height;
+                float offset = Sample(x + i * step, z + j * step) - height;
                 relief = Mathf.Max(relief, Mathf.Abs(offset - (dx * i + dz * j) * step));
                 if (relief > .13f) return false;
             }
-            if (Mathf.Abs(OceanWorld.Height(x + 8, z - 4) - height) > .48f) return false;
+            if (Mathf.Abs(Sample(x + 8, z - 4) - height) > .48f) return false;
             var feet = LandingGear.Feet;
             Span<float> pad = stackalloc float[4];
             for (int i = 0; i < 4; i++)
-                if (!OceanWorld.TryLand(x + feet[i].x, z + feet[i].z, out pad[i], out _)) return false;
+                if (!OceanWorld.TryLand(world, x + feet[i].x, z + feet[i].z, out pad[i], out _)) return false;
             // Fit the loaded axle centres. Opposite struts take up the
             // remaining twist independently, as on a manual touchdown.
             float front = (pad[0] + pad[1]) * .5f, rear = (pad[2] + pad[3]) * .5f;
@@ -170,7 +176,7 @@ namespace Heliopause
                 for(int j=-3;j<=4;j++)
                 for(int i=-2;i<=2;i++)
                 {
-                    float bed=OceanWorld.Height(x+i*step,z+j*step);
+                    float bed=Sample(x+i*step,z+j*step);
                     float plane=datum+feet[0].y+(dx*i+dz*j)*step;
                     float error=Mathf.Abs(bed-plane);
                     if(error>.5f || bed<0 || (i==2 && j==-1 && error>.18f)) return false;
@@ -178,7 +184,7 @@ namespace Heliopause
                 }
                 datum-=feet[0].y*(Mathf.Sqrt(1+dx*dx+dz*dz)-1);
             }
-            site = new LandingSite(x, z, datum, new Vector3(-dx, 1, -dz).normalized);
+            site = new LandingSite(world, x, z, datum, new Vector3(-dx, 1, -dz).normalized);
             return true;
         }
     }

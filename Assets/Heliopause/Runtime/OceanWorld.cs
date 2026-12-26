@@ -320,10 +320,14 @@ namespace Heliopause
                 ground + ImpactField.Sample(east, north) * (1 - Fade(16, 200, footprint));
         }
 
-        internal static float IntactHeight(double east, double north, float footprint = 0)
+        internal static float IntactHeight(double east, double north, float footprint = 0) =>
+            IntactHeight(World, east, north, footprint);
+
+        // Remote freight surveys must never switch the active simulation world.
+        internal static float IntactHeight(int world, double east, double north, float footprint)
         {
-            var d = Domain(World);
-            var g = Geology(World);
+            var d = Domain(world);
+            var g = Geology(world);
             var position = Point(east / Radius, north / Radius);
             var q = position * d.w + (Vector3)d;
             var r = RotateBand(q);
@@ -383,7 +387,10 @@ namespace Heliopause
             return elevation >= -OpenOcean.Draft;
         }
 
-        public static bool TryLand(double east, double north, out float deck, out Vector3 normal)
+        public static bool TryLand(double east, double north, out float deck, out Vector3 normal) =>
+            TryLand(World, east, north, out deck, out normal);
+
+        internal static bool TryLand(int world, double east, double north, out float deck, out Vector3 normal)
         {
             deck = 0;
             normal = Vector3.up;
@@ -391,24 +398,24 @@ namespace Heliopause
             double x = Math.Floor(east / Spacing) * Spacing;
             double z = Math.Floor(north / Spacing) * Spacing;
             float u = (float)((east - x) / Spacing), v = (float)((north - z) / Spacing);
-            float right = IntactHeight(x + Spacing, z), top = IntactHeight(x, z + Spacing);
+            float right = IntactHeight(world, x + Spacing, z, 0), top = IntactHeight(world, x, z + Spacing, 0);
             float dx, dz, y;
             // Match the triangle split used by IslandStream, including contact normals.
             if (u + v <= 1)
             {
-                float origin = IntactHeight(x, z);
+                float origin = IntactHeight(world, x, z, 0);
                 dx = right - origin;
                 dz = top - origin;
                 y = origin + u * dx + v * dz;
             }
             else
             {
-                float end = IntactHeight(x + Spacing, z + Spacing);
+                float end = IntactHeight(world, x + Spacing, z + Spacing, 0);
                 dx = end - top;
                 dz = end - right;
                 y = end + (u - 1) * dx + (v - 1) * dz;
             }
-            y += ImpactField.Contact(east, north, ref dx, ref dz);
+            if (world == World) y += ImpactField.Contact(east, north, ref dx, ref dz);
             if (y < -OpenOcean.Draft) return false;
             deck = y - LandingGear.Feet[0].y;
             normal = new Vector3(-dx, Spacing, -dz).normalized;

@@ -19,6 +19,9 @@ namespace Heliopause
         readonly PilotSeat chair;
         float phase=.5f, gait, stride, stance, airborne, look;
         Vector3 direction;
+        Transform parcel;
+        Mesh glove;
+        MeshRenderer palm;
 
         public CrewSuit(Expedition game, int peer)
         {
@@ -36,7 +39,7 @@ namespace Heliopause
                 elbow.localScale=Vector3.one;
                 var sleeve=elbow.Find("Right sleeve axis");
                 if(sleeve) sleeve.localScale=Vector3.one;
-                var palm=rig.Right.Wrist.GetComponentInChildren<MeshRenderer>(true);
+                palm=rig.Right.Wrist.GetComponentInChildren<MeshRenderer>(true);
                 if(palm) palm.enabled=true;
                 var helmet=walking.Find("SuitHelmet");
                 if(helmet) helmet.gameObject.SetActive(true);
@@ -141,6 +144,35 @@ namespace Heliopause
             rig.Pose(phase,direction,stride,weight,SuitRig.Sway(phase,direction,weight),stance,airborne,grounded,0,look);
         }
 
+        internal void Carry(Shipment job)
+        {
+            if(!palm) return;
+            if(job==null)
+            {
+                if(parcel && parcel.gameObject.activeSelf) parcel.gameObject.SetActive(false);
+                palm.enabled=true;
+                return;
+            }
+            if(!parcel)
+            {
+                parcel=FreightCase.Build(body);
+                glove=ToolGrip.MakeGlove();
+                var grip=ToolGrip.Attach("Cargo grip",parcel,glove,palm.sharedMaterials);
+                grip.transform.SetLocalPositionAndRotation(FreightCase.Handle,FreightCase.Glove);
+            }
+            palm.enabled=false;
+            if(!parcel.gameObject.activeSelf) parcel.gameObject.SetActive(true);
+            FreightCase.Condition(parcel,job.Condition,job.Kind);
+            // Carry the long axis fore and aft. Let the loaded arm swing a
+            // fraction of its normal arc and lock the cuff to the actual grip.
+            var wrist=rig.Right.Wrist;
+            var shoulder=wrist.parent.parent;
+            shoulder.rotation=Quaternion.Slerp(body.rotation,shoulder.rotation,.22f);
+            var rotation=body.rotation*Quaternion.Euler(0,90,0);
+            var offset=FreightCase.Handle+FreightCase.Glove*ToolGrip.Cuff;
+            parcel.SetPositionAndRotation(wrist.position-rotation*offset,rotation);
+        }
+
         public void Hide()
         {
             if(body && body.gameObject.activeSelf) body.gameObject.SetActive(false);
@@ -148,6 +180,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            if(glove) Object.Destroy(glove);
             if(body) Object.Destroy(body.gameObject);
         }
     }

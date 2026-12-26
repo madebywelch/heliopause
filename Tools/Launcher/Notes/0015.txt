@@ -1,0 +1,5 @@
+At the helm, press M, open Freight and accept a dispatch. Press F to leave the seat.
+Use E at the orange terminal, then at the rack by the hatch. Follow the gold NAV marker to deliver.
+Try Sounder’s three bays. Compare trade profits, repair costs and your balance after resuming.
+Use F2 to invite a LAN pilot aboard. Let them load a case and check both payouts after delivery.
+Choose Smuggle for a contraband run. During a scan, hold Y at the helm to surrender cargo without a fine.

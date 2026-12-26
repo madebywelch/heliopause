@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0010";
+        public const string BuildNumber="0015";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -140,7 +140,7 @@ namespace Heliopause
             ("Ctrl    /    Space","Hold to crouch    /    Jump"),
             ("E    /    Click","Use, sit or lie down"),
             ("E or F","Stand from the berth or chart table"),
-            ("F","Leave the helm or repair at the hatch"),
+            ("F","Leave the helm or patch at the hatch"),
             ("B","Retract or deploy boarding steps"),
             ("Option    /    Right click","Helm pointer    /    Hold to look around"),
             (SteeringKeys,"Steer    /    Fine steering"),
@@ -151,7 +151,8 @@ namespace Heliopause
             ("R","Level pitch and bank"),
             ("V    /    T","Exterior view    /    30× in stable orbit"),
             ("J","Align and warp, cancel or reverse"),
-            ("M    /    Hold O","Star map and courier jobs    /    Hull scan"),
+            ("M    /    Hold O","Star map and freight    /    Hull scan"),
+            ("Hold Y","Surrender cargo during inspection"),
             ("P    /    F4","Frame rate    /    Weather controls"),
             ("Tab","Inventory on foot    /    Life pulse at helm"),
             ("1 to 8","Use or stow a hotbar item"),
@@ -175,7 +176,7 @@ namespace Heliopause
                 return game.GearBlocked ? "Landing gear under load. Slow down and climb clear of the ground." :
                     "Airflow is straining the gear. Reduce speed until the struts finish retracting.";
             if(game.Exterior) return "Move the mouse to orbit the ship. Press V to return to first person.";
-            if(!game.damage.CanSeal) return "Cabin leak. Aim at the hatch on foot and press F to repair the hull.";
+            if(!game.damage.CanSeal) return "Cabin leak. Aim at the hatch on foot and press F to seal the hull.";
             if(game.damage.Integrity<=0) return "Hull failure. Aim at the hatch on foot and press F to restore the drive.";
             if(game.OnSuit && game.Power.Live && !game.systems.IsOn("Ventilation"))
                 return "Running on suit oxygen. Turn on ventilation at the helm or at a cabin vent.";
@@ -193,6 +194,7 @@ namespace Heliopause
                     return "Press B to deploy the boarding steps. Aim at the hatch and press E to open it.";
                 return "Press E at the chair, chart table or berth. The drive isolator is in engineering, aft of the hatch.";
             }
+            if(game.Manifest.Unsecured) return "Secure each carried case in its assigned rack or return it to the depot before lifting off.";
             if(game.Route.Active) return "Press J to reverse course.";
             if(game.Route.Assisting) return "Press J or steer to cancel the warp sequence.";
             if(game.Warp>1) return "Time is running at 30×. Press T to restore real time.";
@@ -252,7 +254,7 @@ namespace Heliopause
             var s=game.Settings;
             for(int i=0;i<Bindings.Length;i++)
             {
-                float y=159+i*19.2f;
+                float y=159+i*18.4f;
                 var b=Bindings[i];
                 if(s.ctrlDescends && b.keys=="I    /    Shift    Ctrl") b=("I    /    Shift    Z",b.action);
                 if(s.ctrlDescends && b.keys=="Space    /    C") b=("Space    /    Ctrl or C",b.action);
@@ -279,7 +281,7 @@ namespace Heliopause
                 confirmQuit=false;
             }
             if(Button(new Rect(216,622,154,44),"Reset settings")) game.Settings=new FlightSettings();
-            if(confirmQuit && !game.AtTitle) Text(440,629,"This flight will be lost.",15,amber,312,true);
+            if(confirmQuit && !game.AtTitle) Text(380,629,game.Crew.Active?"Leave this crew flight?":"Resume from the last dry landing.",15,amber,318,true);
             if(Button(new Rect(807,622,191,44),confirmQuit?"End flight and quit":"Quit",false,confirmQuit))
             {
                 if(confirmQuit || game.AtTitle) Quit();
@@ -411,9 +413,9 @@ namespace Heliopause
             if (!helm && game.Sun.Flux>HullDamage.SolarLimit)
                 Strip("Stellar heat is damaging the hull. Return to the helm.",30,w);
             else if (!game.damage.CanSeal && !panels)
-                Strip($"{game.damage.Fault}    /    F at hatch to repair",30,w);
+                Strip($"{game.damage.Fault}    /    F at hatch to patch",30,w);
             else if (game.damage.Integrity<=0 && !panels)
-                Strip("Hull failure    /    F at hatch to repair",30,w);
+                Strip("Hull failure    /    F at hatch to patch",30,w);
             else if (!game.Power.Live) Strip("Power depleted",30,w);
             else if (!helm && game.Message.Length>0) Strip(game.Message,30,w);
             else if (!panels && !game.Outside && !game.systems.IsOn("Ventilation") && game.CabinOxygen<85)

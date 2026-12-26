@@ -192,15 +192,20 @@ namespace Heliopause
             GUI.enabled=enabled;
             if(count==1)
                 CrewNote(new Rect(53,236,590,55),"Share the host address with another pilot to fly together.",muted);
-            Fill(34,490,908,1,line);
+            Fill(34,467,908,1,line);
             int self=crew.LocalPeer;
             bool ending=confirmEndUntil>Time.unscaledTime;
             var note=crew.Status;
             if(ending) note=crew.IsHost?"End the session for everyone and return to the title screen?":
                 "Disconnect from this session and return to the title screen?";
-            if(string.IsNullOrWhiteSpace(note))
-                note=me==null?"Waiting for the host…":"The session stays live while this menu is open.";
-            CrewNote(new Rect(34,500,908,52),note,ending?amber:water);
+            if(!ending && me!=null && game.Freight.Loaded && string.IsNullOrWhiteSpace(note))
+                CrewCargo(crew,game.Freight);
+            else
+            {
+                if(string.IsNullOrWhiteSpace(note))
+                    note=me==null?"Waiting for the host…":"The session stays live while this menu is open.";
+                CrewNote(new Rect(34,500,908,52),note,ending?amber:water);
+            }
             if(ending)
             {
                 if(Button(new Rect(542,568,206,46),crew.IsHost?"Confirm end":"Disconnect now",false,true))
@@ -220,6 +225,28 @@ namespace Heliopause
             if(Button(new Rect(768,568,174,46),"Resume")) crew.CloseMenu();
         }
 
+        void CrewCargo(CrewSession crew,CourierManifest manifest)
+        {
+            if(Event.current.type!=EventType.Repaint) return;
+            int y=474;
+            for(int i=0;i<manifest.Capacity;i++)
+            {
+                var job=manifest[i];
+                if(job==null) continue;
+                string task=job.Stage==FreightStage.Pickup?"Collect at "+OceanWorld.Name(job.Origin):
+                    job.Stage==FreightStage.Secured?"Secured in rack":"In hand";
+                if(job.Stage==FreightStage.Carried)
+                    foreach(var p in crew.Pilots)
+                        if(p.Peer==job.Carrier) task=p.Name+" carrying";
+                Text(38,y,job.Name,15,frost,213);
+                Text(255,y,task,15,water,233);
+                Text(494,y,"To "+OceanWorld.Name(job.Destination),15,frost,175);
+                int bonus=Mathf.Max(0,job.Value-job.Cost)/5;
+                Text(674,y,$"Handler share   {bonus:N0} cr",15,muted,265);
+                y+=27;
+            }
+        }
+
         void CrewRow(CrewSession crew,CrewPilot me,CrewPilot p,int y)
         {
             int peer=p.Peer;
@@ -228,7 +255,9 @@ namespace Heliopause
             Fill(34,y,908,60,self?new Color(.018f,.078f,.089f):dim);
             if(party || invitation) Fill(34,y,3,60,invitation?amber:water);
             Text(52,y+5,p.Name,18,self?water:frost,268);
-            Text(52,y+31,self?peer==0?"You  /  Host":"You":peer==0?"Host":p.Aboard!=peer?"Passenger":"Pilot",13,muted,260);
+            string role=self?peer==0?"You  /  Host":"You":peer==0?"Host":p.Aboard!=peer?"Passenger":"Pilot";
+            string hull=p.Sounder?"Sounder":Kestrel.Active?"Kestrel":"Surveyor";
+            Text(52,y+31,$"{role}   /   {hull}   {p.Freight.Length}/{(p.Sounder?3:1)}",13,muted,260);
             bool leader=false;
             if(p.Leader==peer)
                 foreach(var other in crew.Pilots)

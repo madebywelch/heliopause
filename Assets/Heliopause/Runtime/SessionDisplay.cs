@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -42,62 +43,138 @@ namespace Heliopause
             emblem.SetPixels32(pixels);
             emblem.Apply(true,true);
             shade=new Texture2D(256,1,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
-            for(int i=0;i<256;i++) shade.SetPixel(i,0,new Color(.006f,.011f,.016f,Mathf.SmoothStep(.95f,0,i/255f)));
+            for(int i=0;i<256;i++) shade.SetPixel(i,0,new Color(.006f,.011f,.016f,Mathf.SmoothStep(.95f,0,Mathf.Pow(i/255f,1.6f))));
             shade.Apply(false,true);
         }
 
-        bool SessionItem(float x,float y,string title,bool primary=false)
+        const float MenuWidth=322, ChoiceWidth=(MenuWidth-6)/2;
+        readonly GUIContent titleLine=new();
+        bool confirmNew;
+
+        // Opening a save is the safe default. Overwriting one always takes an
+        // explicit click, away from the button that requested the new flight.
+        internal void TitleInput(Keyboard keys)
         {
-            const float width=286;
-            var r=new Rect(x,y,width,57);
+            if(keys==null) return;
+            bool escape=keys.escapeKey.wasPressedThisFrame;
+            bool enter=keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame;
+            if(confirmNew)
+            {
+                if(escape || enter) confirmNew=false;
+                return;
+            }
+            if(escape) game.TitleSettings=!game.TitleSettings;
+            else if(enter && !game.TitleSettings)
+            {
+                if(Journey.Available) game.ContinueJourney();
+                else RequestNew();
+            }
+        }
+
+        void RequestNew()
+        {
+            // An unreadable save still belongs to the player.
+            if(Journey.HasFlight) confirmNew=true;
+            else game.NewJourney();
+        }
+
+        bool SessionItem(float x,float y,string title,bool primary=false,string detail=null)
+        {
+            float height=string.IsNullOrEmpty(detail)?56:78;
+            var r=new Rect(x,y,MenuWidth,height);
             bool hover=r.Contains(Event.current.mousePosition);
             var tint=hover?water:primary?frost:muted;
-            if(hover) Fill(x,y,width,57,new Color(.075f,.25f,.27f,.65f));
-            if(hover || primary) Fill(x,y+14,3,29,hover?water:amber);
-            Text(x+19,y+10,title,22,tint,width-52);
+            if(hover) Fill(x,y,r.width,height,new Color(.075f,.25f,.27f,.65f));
+            if(hover || primary) Fill(x,y+13,3,height-26,hover?water:amber);
+            Text(x+18,y+9,title,22,tint,r.width-52);
+            if(!string.IsNullOrEmpty(detail)) TitleDetail(x+18,y+39,detail,muted,r.width-37);
             if(primary || hover)
             {
-                Fill(x+244,y+28,20,1.6f,tint);
+                float right=r.xMax-21;
+                Fill(right-20,y+27,20,1.6f,tint);
                 var saved=GUI.matrix;
-                GUI.matrix*=Matrix4x4.TRS(new Vector3(x+264,y+28.8f),Quaternion.Euler(0,0,45),Vector3.one);
+                GUI.matrix*=Matrix4x4.TRS(new Vector3(right,y+27.8f),Quaternion.Euler(0,0,45),Vector3.one);
                 Fill(-9,-.8f,10,1.6f,tint);
                 Fill(-.8f,-1,1.6f,10,tint);
                 GUI.matrix=saved;
             }
-            Fill(x,y+56,width,1,new Color(.61f,.82f,.83f,.23f));
+            Fill(x,r.yMax-1,r.width,1,new Color(.61f,.82f,.83f,.23f));
             return GUI.Button(r,GUIContent.none,GUIStyle.none);
+        }
+
+        void TitleDetail(float x,float y,string message,Color tint,float width)
+        {
+            if(string.IsNullOrEmpty(message)) return;
+            titleLine.text=message;
+            face.fontSize=15;
+            while(face.fontSize>12 && face.CalcSize(titleLine).x>width) face.fontSize--;
+            Text(x,y,message,face.fontSize,tint,width);
         }
 
         void Title(float w,float h)
         {
             if(!emblem) MakeEmblem();
             GUI.DrawTexture(new Rect(0,0,w*.63f,h),shade);
-            float x=Mathf.Max(58,w*.063f), y=h*.11f;
+            float x=Mathf.Max(58,w*.063f), y=h*.082f;
             GUI.DrawTexture(new Rect(x-5,y,78,78),emblem);
-            Text(x+90,y+14,"H E L I O P A U S E",34,frost,435);
-            Text(x+92,y+56,Kestrel.Active?"K E S T R E L    /    Survey cutter":"S U R V E Y O R",14,water,350);
-            float top=h*.44f;
-            Fill(x,top-1,286,1,new Color(.61f,.82f,.83f,.23f));
-            if(SessionItem(x,top,"New session",true)) game.BeginSession();
-            if(SessionItem(x,top+57,"Multiplayer")) { game.Crew.OpenMenu(); return; }
-            if(SessionItem(x,top+114,"Controls & settings")) game.TitleSettings=true;
-            if(SessionItem(x,top+171,"Quit")) Quit();
-            var air=game.weather.Airflow;
-            Text(x,h-130,"V E S P E R",14,water,134);
-            Text(x+146,h-130,$"Wind  {air.SurfaceWind.magnitude:0} m/s",14,frost,140,true);
-            Departure(x,h-94,"Fair weather",false);
-            Departure(x+146,h-94,"Storm front",true);
+            Text(x+90,y+13,"H E L I O P A U S E",34,frost,435);
+            string type=Sounder.Active?"S O U N D E R    /    Freighter":
+                Kestrel.Active?"K E S T R E L    /    Survey cutter":"S U R V E Y O R";
+            Text(x+92,y+55,type,14,water,350);
+
+            bool saved=Journey.Available;
+            float top=h*.335f;
+            if(confirmNew)
+            {
+                string ship=Sounder.Active?"Sounder":Kestrel.Active?"Kestrel":"Surveyor";
+                Fill(x,top-2,MenuWidth,2,amber);
+                Text(x,top+14,"Replace your saved flight?",23,frost,MenuWidth);
+                TitleDetail(x,top+58,Journey.Summary,water,MenuWidth);
+                Text(x,top+100,"The saved flight and cargo will be lost.",16,frost,MenuWidth);
+                Text(x,top+126,$"Start over on Vesper in {ship}?",16,frost,MenuWidth);
+                if(Button(new Rect(x,top+190,ChoiceWidth,46),"Keep save",true)) confirmNew=false;
+                if(Button(new Rect(x+ChoiceWidth+6,top+190,ChoiceWidth,46),"Replace & start",false,true))
+                {
+                    confirmNew=false;
+                    game.NewJourney();
+                }
+                return;
+            }
+
+            float first=saved?top-78:top;
+            string problem=string.IsNullOrEmpty(game.JourneyError) && !saved ? Journey.Summary : game.JourneyError;
+            TitleDetail(x,first-37,problem,amber,MenuWidth);
+            Fill(x,first-1,MenuWidth,1,new Color(.61f,.82f,.83f,.23f));
+            if(saved && SessionItem(x,first,"Continue",true,Journey.Summary)) { game.ContinueJourney(); return; }
+            if(SessionItem(x,top,"New session",!saved)) { RequestNew(); return; }
+            if(SessionItem(x,top+56,"Multiplayer")) { game.Crew.OpenMenu(); return; }
+            if(SessionItem(x,top+112,"Controls & settings")) { game.TitleSettings=true; return; }
+            if(SessionItem(x,top+168,"Quit")) { Quit(); return; }
+
+            float second=x+ChoiceWidth+6;
+            if(Kestrel.Active)
+            {
+                Text(x,h-266,"S H I P    /    New sessions",14,water,MenuWidth);
+                if(DepartureChoice(x,h-228,"Kestrel",!Sounder.Active,"1 cargo bay"))
+                { game.ChooseShip(false); return; }
+                if(DepartureChoice(second,h-228,"Sounder",Sounder.Active,"3 cargo bays"))
+                { game.ChooseShip(true); return; }
+            }
+            Text(x,h-146,"V E S P E R",14,water,ChoiceWidth);
+            Text(second,h-146,$"Wind  {game.weather.Airflow.SurfaceWind.magnitude:0} m/s",14,frost,ChoiceWidth,true);
+            if(DepartureChoice(x,h-110,"Fair weather",!game.StormDeparture)) game.SelectDeparture(false);
+            if(DepartureChoice(second,h-110,"Storm front",game.StormDeparture)) game.SelectDeparture(true);
         }
 
-        void Departure(float x,float y,string label,bool storm)
+        bool DepartureChoice(float x,float y,string label,bool selected,string detail=null)
         {
-            var r=new Rect(x,y,140,40);
-            bool selected=game.StormDeparture==storm;
+            var r=new Rect(x,y,ChoiceWidth,detail==null?44:64);
             bool hover=r.Contains(Event.current.mousePosition);
-            Fill(x,y,r.width,r.height,hover?new Color(.062f,.18f,.2f,.9f):new Color(.01f,.023f,.03f,.64f));
-            Fill(x,y+38,r.width,2,selected?amber:hover?water:line);
-            Text(x,y+5,label,16,selected || hover?frost:muted,r.width,true);
-            if(GUI.Button(r,GUIContent.none,GUIStyle.none) && !selected) game.SelectDeparture(storm);
+            Fill(x,y,r.width,r.height,hover?new Color(.062f,.18f,.2f,.9f):new Color(.01f,.023f,.03f,.73f));
+            Fill(x,r.yMax-2,r.width,2,selected?amber:hover?water:line);
+            Text(x,y+(detail==null?6:4),label,detail==null?16:18,selected || hover?frost:muted,r.width,true);
+            if(detail!=null) Text(x,y+29,detail,14,selected?water:muted,r.width,true);
+            return GUI.Button(r,GUIContent.none,GUIStyle.none) && !selected;
         }
 
         void Quit()

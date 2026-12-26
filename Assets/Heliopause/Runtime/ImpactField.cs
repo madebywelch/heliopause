@@ -132,7 +132,8 @@ namespace Heliopause
         [NoAutoStaticsCleanup] static readonly Dictionary<(int,uint), Surface> planets = new();
         [NoAutoStaticsCleanup] static readonly Vector4[] impacts = new Vector4[Visible], furrows = new Vector4[Visible];
         [NoAutoStaticsCleanup] static readonly float[] distances = new float[Visible];
-        static Surface Current => planets.Count != 0 && planets.TryGetValue((World,Seed(World)), out var p) ? p : null;
+        static Surface Current => ForWorld(World);
+        static Surface ForWorld(int world) => planets.Count != 0 && planets.TryGetValue((world,Seed(world)), out var p) ? p : null;
         public static int Count => Current?.marks.Count ?? 0;
         public static void Reset()
         {
@@ -207,9 +208,12 @@ namespace Heliopause
             return value;
         }
 
-        public static bool Intersects(double x0, double z0, double x1, double z1)
+        public static bool Intersects(double x0, double z0, double x1, double z1) =>
+            Intersects(World, x0, z0, x1, z1);
+
+        internal static bool Intersects(int world, double x0, double z0, double x1, double z1)
         {
-            var surface = Current;
+            var surface = ForWorld(world);
             if (surface == null) return false;
             double x = (x0 + x1) * .5, z = (z0 + z1) * .5;
             double dx = Math.Abs(x1 - x0) * .5, dz = Math.Abs(z1 - z0) * .5;

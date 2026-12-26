@@ -1,24 +1,122 @@
+using System;
 using UnityEngine;
 
 namespace Heliopause
 {
-    // One sealed dispatch per flight. Only a successful handoff posts credits.
-    // An abandoned session loses the packet, never the pilot's earnings.
-    public sealed class CourierManifest
-    {
-        const string Wallet="Heliopause.Courier.Credits";
-        public int Destination {get; private set;}=-1;
-        public int Fee {get; private set;}
-        public int Credits {get; private set;}
-        public bool Loaded => Destination>=0;
-        int receipt;
-        GUIStyle font;
-        readonly Color gold=new(1,.75f,.42f), bright=new(.88f,.94f,.96f),
-            soft=new(.60f,.72f,.77f), accent=new(.46f,.92f,.90f);
+    public enum FreightKind { Dispatch, Trade, Contraband }
+    public enum FreightStage { Pickup, Carried, Secured }
+    public enum FreightAction { PickUp, Secure, Release, Deliver, Return }
 
-        public void ReadBalance()
+    [Serializable]
+    public sealed class Shipment
+    {
+        public string Id, Name;
+        public int Slot, Origin, Destination, Fee, Cost, Carrier=-1, Revision;
+        public FreightKind Kind;
+        public FreightStage Stage;
+        public float Condition=1;
+        public double PickupEast, PickupNorth, DropEast, DropNorth;
+        public bool Inspected, LoadedOnce;
+        public int Value => Mathf.RoundToInt(Fee*Condition);
+        public int Refund => Mathf.RoundToInt(Cost*Condition);
+        internal Shipment Copy() => (Shipment)MemberwiseClone();
+    }
+
+    public sealed partial class CourierManifest
+    {
+        const string Wallet="Heliopause.Crew.Credits", Receipts="Heliopause.Courier.Receipts";
+        public const float Reach=150;
+        readonly Shipment[] slots=new Shipment[3];
+        public int Capacity {get;private set;}=Sounder.Active?3:1;
+        public int Credits {get;private set;}
+        public int ActiveSlot {get;private set;}
+        public int Count {get;private set;}
+        public bool Loaded => Count>0;
+        public bool Unsecured
         {
-            if(!Application.isBatchMode) Credits=Mathf.Max(0,PlayerPrefs.GetInt(Wallet,0));
+            get
+            {
+                foreach(var job in slots) if(job?.Stage==FreightStage.Carried) return true;
+                return false;
+            }
+        }
+        public int Destination => Focus?.Destination??-1;
+        public Shipment Focus => this[ActiveSlot];
+        public Shipment this[int slot] => (uint)slot<Capacity?slots[slot]:null;
+        string message, receipts;
+        float until;
+        public string Message => Time.unscaledTime<until?message:null;
+
+        public void ReadBalance(bool crew=false) => Credits=Application.isBatchMode?1200:
+            Math.Max(0,PlayerPrefs.GetInt(crew?Wallet:"Heliopause.Courier.Credits",1200));
+
+        public Shipment CarriedBy(int peer)
+        {
+            if(peer>=0)
+                foreach(var job in slots)
+                    if(job?.Carrier==peer) return job;
+            return null;
+        }
+
+        public Shipment[] Snapshot()
+        {
+            var copy=new Shipment[3];
+            foreach(var job in slots) if(job!=null) copy[job.Slot]=job.Copy();
+            return copy;
+        }
+
+        static bool Coordinates(double east,double north) =>
+            Math.Abs(east)<=OceanWorld.Radius*Math.PI*.5+.01 && Math.Abs(north)<=OceanWorld.Radius*Math.PI+.01;
+
+        // Validate the whole replacement before changing a case or the pilot's balance.
+        public bool Restore(Shipment[] jobs,int credits,int capacity,int focus=0)
+        {
+            if(capacity is not (1 or 3) || jobs==null || jobs.Length>3 ||
+                credits<0 || (uint)focus>=capacity) return false;
+            int count=0;
+            for(int i=0;i<jobs.Length;i++)
+            {
+                var job=jobs[i];
+                if(job==null) continue;
+                if((uint)job.Slot>=capacity || !Guid.TryParseExact(job.Id,"N",out var id) || id==Guid.Empty ||
+                    job.Revision<0 || job.Revision==int.MaxValue || job.Condition is not (>=0 and <=1) ||
+                    (uint)job.Stage>(uint)FreightStage.Secured ||
+                    (job.Stage==FreightStage.Carried?job.Carrier<0:job.Carrier!=-1) ||
+                    !Coordinates(job.PickupEast,job.PickupNorth) || !Coordinates(job.DropEast,job.DropNorth))
+                    return false;
+                var offer=Offer(job.Origin,job.Destination,job.Kind);
+                if(offer==null || offer.Name!=job.Name || offer.Cost!=job.Cost || offer.Fee!=job.Fee) return false;
+                for(int j=0;j<i;j++)
+                {
+                    var other=jobs[j];
+                    if(other!=null && (other.Slot==job.Slot || other.Id==job.Id ||
+                        job.Carrier>=0 && other.Carrier==job.Carrier)) return false;
+                }
+                count++;
+            }
+            Array.Clear(slots,0,slots.Length);
+            foreach(var job in jobs) if(job!=null) slots[job.Slot]=job.Copy();
+            Capacity=capacity;
+            Credits=credits;
+            Count=count;
+            ActiveSlot=focus;
+            Refocus();
+            message=null;
+            return true;
+        }
+
+        public bool Select(int slot)
+        {
+            if(this[slot]==null) return false;
+            ActiveSlot=slot;
+            return true;
+        }
+
+        void Refocus()
+        {
+            if(Focus!=null) return;
+            ActiveSlot=0;
+            for(int i=0;i<Capacity;i++) if(Select(i)) return;
         }
 
         public static int Quote(int origin,int destination)
@@ -29,93 +127,167 @@ namespace Heliopause
             return 500+crossing+(destination==1?450:destination==3?250:0);
         }
 
-        public bool Load(int origin,int destination,bool landed)
+        static int Purchase(int origin) => 560+origin*130;
+
+        public static Shipment Offer(int origin,int destination,FreightKind kind)
         {
-            if(!landed || Loaded || Quote(origin,destination)==0) return false;
-            Fee=Quote(origin,destination);
-            Destination=destination;
-            receipt=0;
+            int fee=Quote(origin,destination);
+            if(fee==0 || (uint)kind>(uint)FreightKind.Contraband) return null;
+            var job=new Shipment { Origin=origin, Destination=destination, Kind=kind, Fee=fee };
+            if(kind==FreightKind.Trade)
+            {
+                job.Name=origin switch { 0=>"Desalination cells", 1=>"Catalyst ingots", 2=>"Culture medium", _=>"Cryogenic salts" };
+                job.Cost=Purchase(origin);
+                job.Fee=job.Cost+fee*((destination-origin+4)%4==1?3:2)/2;
+            }
+            else if(kind==FreightKind.Contraband)
+            {
+                job.Name="Unlicensed isotopes";
+                job.Fee=fee*3;
+            }
+            else job.Name=destination switch { 0=>"Tide survey", 1=>"Storm recorder", 2=>"Seed archive", _=>"Ice core" };
+            return job;
+        }
+
+        static string Docked(Expedition game) =>
+            game.Crew?.Visiting==true?"Captain only":!game.FreightLanded?"Land on dry ground":null;
+
+        public string CanAccept(Expedition game,int destination,FreightKind kind)
+        {
+            if((uint)kind>(uint)FreightKind.Contraband || Quote(OceanWorld.World,destination)==0)
+                return "Choose another world";
+            if(Count>=Capacity) return "All racks assigned";
+            if(kind==FreightKind.Trade && Credits<Purchase(OceanWorld.World)) return "Insufficient credits";
+            return Docked(game);
+        }
+
+        public bool Accept(Expedition game,int destination,FreightKind kind)
+        {
+            var reason=CanAccept(game,destination,kind);
+            if(reason!=null) return Report(reason,false);
+            var job=Offer(OceanWorld.World,destination,kind);
+            job.Id=Guid.NewGuid().ToString("N");
+            while(slots[job.Slot]!=null) job.Slot++;
+            if(!game.Guidance.Prepare(game,job)) return Report("No clear depot site. Reposition the ship.",false);
+            Credits-=job.Cost;
+            slots[job.Slot]=job;
+            Count++;
+            ActiveSlot=job.Slot;
+            Persist(game);
+            return Report("Collect at the pickup depot");
+        }
+
+        public string CanCancel(Expedition game,int slot)
+        {
+            var job=this[slot];
+            if(job==null) return "No cargo assigned";
+            if(job.Stage!=FreightStage.Pickup || !Near(game,job,true)) return "Return to pickup depot";
+            return Docked(game);
+        }
+
+        public bool Cancel(Expedition game,int slot)
+        {
+            if(CanCancel(game,slot)!=null) return false;
+            var job=slots[slot];
+            int refund=job.Refund;
+            if(Credits>int.MaxValue-refund) return false;
+            Remove(slot);
+            Credits+=refund;
+            Persist(game);
+            return Report(refund==0?"Dispatch cancelled":$"Returned  +{refund:N0} cr");
+        }
+
+        static bool Near(Expedition game,Shipment job,bool pickup) =>
+            OceanWorld.World==(pickup?job.Origin:job.Destination) &&
+            FreightRoute.Offset(game,pickup?job.PickupEast:job.DropEast,
+                pickup?job.PickupNorth:job.DropNorth).sqrMagnitude<=Reach*Reach;
+
+        public bool Act(Expedition game,int slot,FreightAction action,int peer)
+        {
+            var job=this[slot];
+            if(job==null || peer<0 || game.Lost || game.Crew?.Visiting==true ||
+                peer!=game.FreightPeer && game.Crew?.Active!=true ||
+                action!=FreightAction.Secure && !game.FreightLanded) return false;
+            bool carrying=job.Stage==FreightStage.Carried && job.Carrier==peer;
+            switch(action)
+            {
+                case FreightAction.PickUp:
+                    if(job.Stage!=FreightStage.Pickup || CarriedBy(peer)!=null || !Near(game,job,true)) return false;
+                    job.Stage=FreightStage.Carried;
+                    job.Carrier=peer;
+                    break;
+                case FreightAction.Secure:
+                    if(!carrying) return false;
+                    job.Stage=FreightStage.Secured;
+                    job.LoadedOnce=true;
+                    job.Carrier=-1;
+                    break;
+                case FreightAction.Release:
+                    if(job.Stage!=FreightStage.Secured || CarriedBy(peer)!=null) return false;
+                    job.LoadedOnce=true;
+                    job.Stage=FreightStage.Carried;
+                    job.Carrier=peer;
+                    break;
+                case FreightAction.Return:
+                    if(!carrying || !Near(game,job,true)) return false;
+                    job.Stage=FreightStage.Pickup;
+                    job.Carrier=-1;
+                    job.LoadedOnce=false;
+                    break;
+                case FreightAction.Deliver:
+                    if(!carrying || !job.LoadedOnce || !Near(game,job,false) || Credits>int.MaxValue-job.Value) return false;
+                    int gross=job.Value;
+                    Remove(slot);
+                    Credits+=gross;
+                    Persist(game);
+                    game.Crew?.FreightDelivered(job,gross,peer);
+                    return Report($"Delivered  +{gross:N0} cr");
+                default: return false;
+            }
+            message=null;
+            if(action!=FreightAction.Secure || Focus?.Destination!=game.Route.TargetWorld)
+                ActiveSlot=slot;
+            job.Revision++;
+            game.Crew?.FreightHandled(job,peer);
+            Persist(game);
             return true;
         }
 
-        public bool Deliver(int world,bool landed)
+        public void Recall(int peer)
         {
-            if(!landed || !Loaded || world!=Destination || Credits>int.MaxValue-Fee) return false;
-            receipt=Fee;
-            Credits+=Fee;
-            Destination=-1;
-            Fee=0;
-            return true;
+            var job=CarriedBy(peer);
+            if(job==null) return;
+            message=null;
+            job.Carrier=-1;
+            job.Stage=job.LoadedOnce?FreightStage.Secured:FreightStage.Pickup;
+            job.Revision++;
         }
 
-        static string Packet(int world) => world switch
+        void Remove(int slot)
         {
-            0=>"Tide survey",
-            1=>"Storm recorder",
-            2=>"Seed archive",
-            _=>"Ice core"
-        };
+            slots[slot]=null;
+            Count--;
+            Refocus();
+        }
 
-        public void Draw(Expedition game,int selected,Rect area) => Dispatch(game,selected,area,false);
-        public void Activate(Expedition game,int selected) => Dispatch(game,selected,default,true);
-
-        void Dispatch(Expedition game,int selected,Rect area,bool activate)
+        // All contacts in one suspension stroke share a peak load. The
+        // order of panel and gear contacts must not multiply the damage.
+        float lastStrike=float.NegativeInfinity,peak;
+        public void Shock(float speed,float time)
         {
-            if((uint)selected>=OceanWorld.WorldCount || !game.Map.Open) return;
-            int here=OceanWorld.World;
-            bool permitted=!game.Route.Active && !game.Route.Assisting && !game.Route.Waiting &&
-                !game.Crew.Visiting && !game.Lost;
-            bool landed=permitted && !game.InOrbit && !game.Hovering && !game.WaterSite &&
-                !game.Local.Tumbling && !game.steps.Overturned && game.PilotSpeed<1;
-            int goal=Loaded?Destination:selected;
-            bool local=goal==here;
-            bool offer=!Loaded && !local;
-            int value=Loaded?Fee:Quote(here,goal);
-            bool redirect=Loaded && !local && (selected!=goal || game.Route.TargetWorld!=goal);
-            bool enabled=redirect ? permitted : landed && (offer || Loaded && local);
-            var button=game.Map.Dispatch;
-            bool hot=!activate && enabled && button.Contains(Event.current.mousePosition);
-            if(!activate && Event.current.type==EventType.Repaint)
+            if(!Loaded || !float.IsFinite(speed) || speed<=6) return;
+            if(time-lastStrike>.6f || time<lastStrike) peak=0;
+            lastStrike=time;
+            float load=Mathf.Clamp01((speed*speed-36)/950);
+            if(load<=peak) return;
+            foreach(var job in slots)
             {
-                font??=new GUIStyle(GUIStyle.none){richText=false,clipping=TextClipping.Clip};
-                void Line(float y,string text,int size,Color color,TextAnchor anchor=TextAnchor.MiddleLeft)
-                {
-                    font.normal.textColor=font.hover.textColor=color;
-                    font.fontSize=size;
-                    font.alignment=anchor;
-                    GUI.Label(new Rect(area.x,area.y+y,area.width,26),text,font);
-                }
-                Line(0,Loaded?"IN TRANSIT":"COURIER",14,accent);
-                Line(0,$"{Credits:N0} cr",16,bright,TextAnchor.MiddleRight);
-                if(Loaded || offer)
-                {
-                    Line(30,Packet(goal),19,bright);
-                    Line(30,$"+{value:N0} cr",16,gold,TextAnchor.MiddleRight);
-                    Line(63,$"Sealed dispatch to {OceanWorld.Name(goal)}",15,soft);
-                }
-                else
-                {
-                    Line(30,receipt>0?$"Delivered   +{receipt:N0} cr":"One dispatch per flight",18,bright);
-                    Line(63,"Select another world for a quote.",15,soft);
-                }
-                string caption=redirect?"Show delivery waypoint":Loaded && !local?"En route to "+OceanWorld.Name(goal):
-                    !Loaded && local?"Choose destination":!landed?"Land on dry ground":Loaded?"Deliver and collect":"Accept and set course";
-                GUI.color=hot?new(.08f,.31f,.3f):enabled?new(.05f,.2f,.21f):new(.018f,.04f,.06f);
-                GUI.DrawTexture(button,Texture2D.whiteTexture);
-                GUI.color=Color.white;
-                Line(116,caption,16,enabled?bright:soft,TextAnchor.MiddleCenter);
+                if(job==null || job.Stage==FreightStage.Pickup || !job.LoadedOnce || job.Condition<=0) continue;
+                float vulnerability=job.Kind==FreightKind.Dispatch?1:.58f;
+                job.Condition=Mathf.Max(0,job.Condition-(load-peak)*vulnerability);
+                job.Revision++;
             }
-            if(!activate || !enabled) return;
-            if(redirect || offer && Load(here,goal,landed)) game.Map.SetCourse(game,goal);
-            else if(Deliver(here,landed))
-            {
-                if(!Application.isBatchMode)
-                {
-                    PlayerPrefs.SetInt(Wallet,Credits);
-                    PlayerPrefs.Save();
-                }
-                game.SwitchSound(true);
-            }
+            peak=load;
         }
     }
 }

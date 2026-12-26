@@ -15,11 +15,13 @@ namespace Heliopause
         readonly List<Vector3> vertices=new();
         readonly List<int>[] faces={new(),new(),new()};
         readonly Transform parent;
+        readonly bool sounder;
         Mesh ports;
 
         public KestrelDrives(KestrelModel model,Transform parent)
         {
             this.parent=parent;
+            sounder=model.IsSounder;
             foreach(var part in model.Parts)
             {
                 if(!part.Material.StartsWith("Kestrel  /  Drive  /  ",System.StringComparison.Ordinal)) continue;
@@ -38,6 +40,21 @@ namespace Heliopause
                         break;
                 }
             }
+        }
+
+        // A LAN peer may have a different silhouette. Only construct its
+        // nozzles, never write heat values into the shared model's lamps.
+        internal static KestrelDrives BuildPorts(KestrelModel model,Transform parent)
+        {
+            var drives=new KestrelDrives(model,parent);
+            drives.throats.Clear();
+            foreach(Circuit circuit in System.Enum.GetValues(typeof(Circuit)))
+            {
+                drives.Mount(circuit,-1);
+                drives.Mount(circuit,1);
+            }
+            drives.Finish();
+            return drives;
         }
 
         public static Vector3 Outlet(int i)
@@ -60,7 +77,8 @@ namespace Heliopause
             flame.enabled=false;
         }
 
-        public (Vector3 mouth,Vector3 axis,float radius) Mount(Circuit circuit,float side)
+        internal static (Vector3 point,Vector3 normal,Vector3 mouth,Vector3 axis,float radius)
+            Socket(Circuit circuit,float side,bool sounder)
         {
             (Vector3 point,Vector3 normal,Vector3 axis,float radius) socket=circuit switch
             {
@@ -75,6 +93,23 @@ namespace Heliopause
                 _ => throw new System.ArgumentOutOfRangeException(nameof(circuit))
             };
             var (point,normal,axis,radius)=socket;
+            // Surveyed on the freight cladding. Keep the original horizontal
+            // moment arms and thrust axes for the shared control mixer.
+            if(sounder)
+            {
+                (point,normal)=circuit switch
+                {
+                    Circuit.LateralFore => (new Vector3(3.4398f,-.22f,8.76f),new Vector3(.890f,-.443f,.109f)),
+                    Circuit.LateralAft => (new Vector3(6.22f,.68f,-9.1f),Vector3.right),
+                    Circuit.RollUp => (new Vector3(1.5f,-1.1295f,9.74f),new Vector3(.056f,-.996f,-.063f)),
+                    Circuit.RollDown => (new Vector3(1.5f,3.2411f,9.74f),new Vector3(.049f,.995f,.089f)),
+                    Circuit.Trim => (new Vector3(5,-.0917f,-9.41f),new Vector3(.060f,-.997f,-.040f)),
+                    Circuit.Dorsal => (new Vector3(5,2.9294f,-9.41f),new Vector3(.024f,.999f,-.030f)),
+                    Circuit.Reverse => (new Vector3(.79f,3.0224f,11.69f),new Vector3(.038f,.985f,.167f)),
+                    Circuit.Brake => (new Vector3(.79f,-1.1713f,11.69f),new Vector3(.011f,-1,.014f)),
+                    _ => throw new System.ArgumentOutOfRangeException(nameof(circuit))
+                };
+            }
             point.x*=side;
             normal.x*=side;
             normal.Normalize();
@@ -84,7 +119,14 @@ namespace Heliopause
             // to its mounting plane. Allow for the low side of a canted port.
             float tilt=Vector3.Cross(normal,axis).magnitude;
             Vector3 mouth=point+radius*(.48f+1.25f*tilt)*normal;
+            return (point,normal,mouth,axis,radius);
+        }
+
+        public (Vector3 mouth,Vector3 axis,float radius) Mount(Circuit circuit,float side)
+        {
+            var (point,normal,mouth,axis,radius)=Socket(circuit,side,sounder);
             Vector3 across=Vector3.Cross(normal,axis).normalized;
+            if(across.sqrMagnitude<.5f) across=Vector3.up;
             const int count=40;
             int start=vertices.Count;
             void Ring(Vector3 origin,Vector3 direction,float scale,int material)

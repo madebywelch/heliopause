@@ -46,6 +46,29 @@ struct LauncherTests {
                     "portable launcher reads its sibling feed")
         let publicKey = args[2]
         let server = URL(string: args[3])!
+        // A skipped release must restore the last installed player and its notes,
+        // even if none of the intermediate builds ever reached this Mac.
+        for prior in [8, 10] {
+            let isolated = root.appendingPathComponent("From-\(prior)")
+            func feed(_ version: Int) throws -> LauncherCore {
+                try LauncherCore(baseURL: dir.appendingPathComponent(String(version)), publicKey: publicKey, root: isolated)
+            }
+            func notes(_ version: Int) throws -> [String] {
+                let source = dir.deletingLastPathComponent().appendingPathComponent(String(format: "Notes/%04d.txt", version))
+                return try String(contentsOf: source, encoding: .utf8).components(separatedBy: "\n").filter { !$0.isEmpty }
+            }
+            let old = try feed(prior), latest = try feed(15)
+            let original = try await old.install(old.check())
+            let update = try await latest.install(latest.check())
+            try require(try update.version == 15 && update.notes == notes(15) && latest.local().previous == original,
+                        "direct \(prior) to 15 upgrade with signed release notes")
+            let saved = try latest.rollback()
+            try require(try saved.current?.notes == notes(prior) && saved.previous == update &&
+                        latest.playableURL().path.hasSuffix("Builds/\(prior)/Heliopause.app"),
+                        "restored build \(prior) and its own notes")
+            try require(try latest.rollback().current == update && latest.playableURL().path.hasSuffix("Builds/15/Heliopause.app"),
+                        "returned to 15 without intermediate installs")
+        }
         func client(_ feed: String, network: Bool = false, pin: String? = nil) throws -> LauncherCore {
             let source = (network ? server : dir).appendingPathComponent(feed)
             return try LauncherCore(baseURL: source, publicKey: pin ?? publicKey, root: root)

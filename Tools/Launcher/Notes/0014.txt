@@ -1,0 +1,2 @@
+Host a LAN flight. Use F2 to invite another pilot and have them board while landed.
+Take a dispatch as captain. Let your guest load the case and check their share after delivery.

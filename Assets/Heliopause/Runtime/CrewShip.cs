@@ -33,16 +33,17 @@ namespace Heliopause
             return t;
         }
 
-        public CrewShip(Expedition game)
+        public CrewShip(Expedition game,KestrelModel variant=null)
         {
             this.game=game;
-            root=Child(null,game.Model?"Remote Kestrel":"Remote survey vessel");
+            variant??=game.Model;
+            root=Child(null,variant?variant.IsSounder?"Remote Sounder":"Remote Kestrel":"Remote survey vessel");
             root.gameObject.SetActive(false);
             root.gameObject.hideFlags=HideFlags.DontSave;
             contacts=Child(root,"Remote hull");
             if(game.Model)
             {
-                kestrel=new KestrelPeer(this,game.Model);
+                kestrel=new KestrelPeer(this,variant);
                 Exhaust(game.weather.exhaust.transform);
                 return;
             }

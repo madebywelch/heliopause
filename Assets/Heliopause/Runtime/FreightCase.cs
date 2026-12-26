@@ -1,0 +1,165 @@
+using UnityEngine;
+using static UnityEngine.Mathf;
+
+namespace Heliopause
+{
+    // Terminal, rack, glove and remote crew all instance the same hardware.
+    // Origin at the envelope centre, front towards -Z. Feet bear at -180 mm.
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+    public static partial class FreightCase
+    {
+        public static readonly Vector3 Size=new(.46f,.36f,.26f);
+        internal static readonly Vector3 Handle=new(0,.162f,0);
+        internal static readonly Quaternion Glove=Quaternion.Euler(0,0,90);
+        internal const int Boot=0,Alloy=1,Shell=2,Lock=3,Steel=4,Ink=5;
+        static readonly Quaternion Up=Quaternion.Euler(-90,0,0),Across=Quaternion.Euler(0,90,0);
+        static Material[] finishes;
+        static Stamp body=default,meter=default,abrasion=default;
+
+        internal readonly struct Stamp
+        {
+            public readonly Mesh Mesh;
+            readonly Material[] paints;
+
+            public Stamp(string name,FreightCasting cast,Material[] paintsOverride=null)
+            {
+                Mesh=cast.Finish(name,paintsOverride??Palette,out paints);
+                Mesh.UploadMeshData(true);
+            }
+
+            public Transform Instance(Transform parent)
+            {
+                var child=new GameObject(Mesh.name);
+                child.transform.SetParent(parent,false);
+                child.AddComponent<MeshFilter>().sharedMesh=Mesh;
+                child.AddComponent<MeshRenderer>().sharedMaterials=paints;
+                return child.transform;
+            }
+
+            public void Dispose() { if(Mesh) Object.Destroy(Mesh); }
+        }
+
+        internal static Material[] Palette => finishes??=Coatings();
+
+        static Material[] Coatings()
+        {
+            var lit=Shader.Find("Universal Render Pipeline/Lit");
+            Material Surface(string label,uint hex,float metal,float smooth,float glow=0)
+            {
+                var m=new Material(lit){name=label};
+                Color color=new Color32((byte)(hex>>16),(byte)(hex>>8),(byte)hex,255);
+                m.SetColor("_BaseColor",color);
+                m.SetFloat("_Metallic",metal);
+                m.SetFloat("_Smoothness",smooth);
+                if(glow>0)
+                {
+                    m.EnableKeyword("_EMISSION");
+                    m.SetColor("_EmissionColor",color.linear*glow);
+                }
+                return m;
+            }
+            return new[]{
+                Surface("Drop shoes",0x23282b,.02f,.26f),Surface("Oxide titanium",0x59646a,.66f,.45f),
+                Surface("Ivory enamel",0xe4dac6,.16f,.37f),Surface("Latch enamel",0xea7831,.19f,.49f),
+                Surface("Brushed collar",0xbac3c5,.77f,.56f),Surface("Indicator recess",0x101b20,.17f,.39f),
+                Surface("Survey",0x55ebc3,.03f,.4f,1.42f),Surface("Trade",0x57b8ff,.03f,.4f,1.42f),
+                Surface("Restricted",0xd88aff,.03f,.4f,1.42f),Surface("Seal fault",0xff592d,.03f,.4f,1.68f)
+            };
+        }
+
+        // Twin mouldings, an exposed gasket, two over-centre clasps
+        // on the front and split hinges on the opposite edge.
+        static void Make()
+        {
+            var c=new FreightCasting();
+            c.Body(Shell,new(0,-87,0),440,166,232,32,12);
+            c.Body(Alloy,new(0,-8,0),444,12,236,32,3);
+            c.Body(Boot,new(0,0,0),443,5,235,32,1.5f);
+            c.Body(Alloy,new(0,7,0),444,10,236,32,3);
+            c.Body(Shell,new(0,48,0),440,80,232,32,11);
+
+            // The grip matches the suit's closed glove. Its ferrules
+            // pass through the uprights rather than ending above the lid.
+            c.Body(Boot,new(0,162,0),36,34,128,15,4,Across);
+            for(int s=-1;s<=1;s+=2)
+            {
+                c.Body(Alloy,new(78*s,93,0),64,77,12,16,4,Up);
+                c.Body(Alloy,new(80*s,137,0),36,86,46,17,7);
+                c.Body(Steel,new(94*s,162,0),24,24,14,12,2,Across);
+                c.Body(Ink,new(101*s,162,0),10,10,2,5,.8f,Across);
+                c.Body(Lock,new(60*s,162,0),36,36,5,18,1,Across);
+                for(int k=-1;k<=1;k+=2)
+                {
+                    c.Body(Boot,new(215*s,-42,75*k),30,247,81,14,8);
+                    c.Body(Alloy,new(190*s,-42,112*k),44,243,28,16,7);
+                    c.Body(Boot,new(190*s,-44,122.5f*k),34,218,14,12,5);
+                }
+                c.Body(Boot,new(s*158,-170,0),82,222,20,19,6,Up);
+                c.Body(Alloy,new(s*129,0,-116),52,98,10,10,3);
+                c.Body(Steel,new(s*129,31,-123),12,12,47,6,2,Across);
+                c.Body(Steel,new(s*129,-4,-122),35,65,7,7,2);
+                c.Body(Lock,new(s*129,-22,-125),38,40,8,6,3);
+                c.Body(Boot,new(s*129,-31,-129),24,4,2,2,.7f);
+                c.Body(Alloy,new(s*129,0,116),64,65,10,9,3);
+                c.Body(Steel,new(s*129,0,120),13,13,67,6.5f,2,Across);
+                c.Body(Boot,new(s*129,0,120),19,19,26,9.5f,2,Across);
+                for(int i=0;i<3;i++)
+                {
+                    c.Body(Shell,new(s*(80+i*29),-107,-116),12,79,10,6,4);
+                    c.Body(Shell,new(s*(80+i*29),-107,116),12,79,10,6,4);
+                    c.Body(Shell,new(s*(125+i*28),87,0),14,175,11,7,4,Up);
+                }
+            }
+
+            // The witness shrinks with remaining condition. The ticks stay put.
+            c.Body(Alloy,new(0,-71,-117),145,62,11,12,4);
+            c.Body(Ink,new(0,-71,-122),133,51,4,8,1.6f);
+            for(int i=0;i<=10;i++)
+                c.Body(Steel,new(-54+i*10.8f,-82,-124),1.4f,i%5==0?10:5,1,.6f,.32f);
+            body=new Stamp("Transit case",c);
+            c.Body(6,new(54,0,0),108,10,2,3,.85f);
+            meter=new Stamp("Shock witness",c);
+            for(int i=0;i<4;i++)
+            {
+                var q=Quaternion.Euler(0,0,26-i*4);
+                c.Body(Steel,new(190,-94+7*i,-129.5f),24-i*3,i==2?3:1.3f,.8f,.55f,.28f,q);
+                c.Body(Steel,new(-190,18+5*i,-129.5f),13+i*2,1.6f,.8f,.7f,.28f,q);
+            }
+            abrasion=new Stamp("Scored corner pads",c);
+        }
+
+        public static Transform Build(Transform parent)
+        {
+            if(!body.Mesh) Make();
+            var root=body.Instance(parent);
+            meter.Instance(root).localPosition=new(-.054f,-.062f,-.125f);
+            abrasion.Instance(root).gameObject.SetActive(false);
+            return root;
+        }
+
+        public static void Condition(Transform root,float condition,FreightKind kind=FreightKind.Dispatch)
+        {
+            float level=Clamp01(condition);
+            var gauge=root.GetChild(0);
+            gauge.localScale=new(Max(.025f,level),1,1);
+            var light=gauge.GetComponent<MeshRenderer>();
+            int index=level<1 ? 9 : kind switch { FreightKind.Trade=>7,FreightKind.Contraband=>8,_=>6 };
+            if(light.sharedMaterial!=Palette[index]) light.sharedMaterial=Palette[index];
+            var scuffed=root.GetChild(1).gameObject;
+            if(scuffed.activeSelf!=(level<1)) scuffed.SetActive(level<1);
+        }
+
+        // The rack owns these session-wide assets, including cases that never
+        // activated at a terminal. Unity skips OnDestroy on inactive instances.
+        internal static void Dispose()
+        {
+            body.Dispose();
+            meter.Dispose();
+            abrasion.Dispose();
+            body=meter=abrasion=default;
+            if(finishes==null) return;
+            foreach(var m in finishes) Object.Destroy(m);
+            finishes=null;
+        }
+    }
+}

@@ -20,6 +20,9 @@ namespace Heliopause
         public bool ReactorOn, ReactorBoost, ReactorCooling;
         public float ReactorKW, ReactorHeat;
         public Vector3 Translation;
+        public bool PatrolVisible, PatrolLock;
+        public Vector3 PatrolOffset;
+        public float PatrolProgress;
         public float TransferTime, TransferDuration;
         public double ArrivalLatitude, ArrivalLongitude;
 
@@ -38,6 +41,7 @@ namespace Heliopause
                 Unit(f.Rotation) && Unit(f.Facing) && Math.Abs(f.Pitch)<=90 &&
                 f.Velocity.sqrMagnitude<=350000f*350000f && f.Translation.sqrMagnitude<=16 &&
                 f.Feet.sqrMagnitude<=100000f*100000f && f.Walking.sqrMagnitude<=60*60 &&
+                f.PatrolOffset.sqrMagnitude<=16000000 && Fraction(f.PatrolProgress) &&
                 Fraction(f.Drive) && Fraction(f.Spool) && Fraction(f.Output) && Fraction(f.Throttle) &&
                 Fraction(f.Door) && Fraction(f.Ramp) && f.RampPitch is >=-68 and <=14 &&
                 f.RampExtension is >=0 and <=.989f && f.Draw is >=0 and <=50000 &&
@@ -56,6 +60,12 @@ namespace Heliopause
     {
         public int Peer, Dock, Leader, Aboard, InvitedBy=-1;
         public string Name, Identity;
+        public bool Sounder, FreightLanded;
+        public Shipment[] Freight=Array.Empty<Shipment>();
+        public int Focus;
+        [NonSerialized] internal CourierManifest Mirror;
+        [NonSerialized] internal string[] Worked;
+        [NonSerialized] internal int Assisting;
         public CrewFrame Frame;
     }
 

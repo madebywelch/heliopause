@@ -349,7 +349,7 @@ namespace Heliopause
             // Enclose the outboard drive bells through any change of attitude.
             // A clear path needs just one overlap, even during a rapid tumble.
             var pathHalf=new Vector3(Mathf.Abs(translation.x),Mathf.Abs(translation.y),Mathf.Abs(translation.z))*.5f;
-            if(!NearMesh(translation*.5f,pathHalf+Vector3.one*(Kestrel.Active?14.75f:9.5f),Quaternion.identity)) return 0;
+            if(!NearMesh(translation*.5f,pathHalf+Vector3.one*(Sounder.Active?16.25f:Kestrel.Active?14.75f:9.5f),Quaternion.identity)) return 0;
             int steps=Mathf.Max(1,Mathf.CeilToInt(angle/1.25f));
             float halfStep=angle*Mathf.Deg2Rad/(2*steps);
             float swing=2*Mathf.Sin(halfStep*.5f), sag=1-Mathf.Cos(halfStep);

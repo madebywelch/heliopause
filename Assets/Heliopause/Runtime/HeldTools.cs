@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static UnityEngine.Mathf;
@@ -12,6 +11,8 @@ namespace Heliopause
         readonly Expedition game;
         readonly Transform mount;
         readonly ToolGrip hand;
+        Transform cargo;
+        public bool Carrying => cargo && cargo.gameObject.activeSelf;
         readonly Transform[] items=new Transform[4];
         readonly Mesh[] meshes=new Mesh[4];
         readonly Material[] finishes=new Material[8];
@@ -207,21 +208,67 @@ namespace Heliopause
             }
         }
 
+        void Carry(Shipment job,float dt)
+        {
+            var cam=game.eyes;
+            var eye=cam.transform;
+            float half=Tan(cam.fieldOfView*Deg2Rad*.5f);
+            float span=Min(half/.5f,half*cam.aspect/.86f);
+            float scale=Min(1,.78f*span);
+            float sway=Clamp01(player.velocity.magnitude/3);
+            lift=MoveTowards(lift,1,dt/.24f);
+            float raised=SmoothStep(0,1,lift);
+            var grip=new Vector3(Min(.28f,.243f*span),
+                half*(-.123f-.57f*(1-raised)+.016f*sway*Sin(9*Time.time)),.551f);
+            var attitude=Quaternion.Euler(-7,-16,2.5f*sway*Sin(4.5f*Time.time));
+            // Retract on the same sight lines, including both far corners.
+            // A sphere sweep starting inside a close wall would miss it.
+            float target=1;
+            for(int i=0;i<9;i++)
+            {
+                var corner=i==8?Vector3.zero:Vector3.Scale(FreightCase.Size,
+                    new((i&1)==0?-.5f:.5f,(i&2)==0?-.5f:.5f,(i&4)==0?-.5f:.5f));
+                var axis=eye.TransformDirection(grip+attitude*(corner-FreightCase.Handle)*scale);
+                float length=axis.magnitude;
+                int n=Physics.RaycastNonAlloc(eye.position,axis/length,hits,length+.012f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                for(int j=0;j<n;j++)
+                    if(hits[j].collider!=player) target=Min(target,Max(.13f,(hits[j].distance-.012f)/length));
+            }
+            clearance=Min(target,clearance+dt*3);
+            mount.localPosition=grip*clearance;
+            mount.localScale=Vector3.one*(scale*clearance);
+            mount.localRotation=attitude*FreightCase.Glove;
+            hand.Pose(1,raised,scale);
+            FreightCase.Condition(cargo,job.Condition,job.Kind);
+        }
+
         public void Tick(float dt)
         {
             var kit=game.Pack;
-            var desired=Inventory.OnFoot(game) && !game.AtTitle && !kit.Open && !kit.Scoped
-                ?kit.Held:Tool.None;
-            if(desired!=Current)
+            bool free=Inventory.OnFoot(game) && !kit.Open;
+            var job=free?game.Freight?.CarriedBy(game.FreightPeer):null;
+            var desired=free && job==null && !kit.Scoped?kit.Held:Tool.None;
+            if(desired!=Current || Carrying!=(job!=null))
             {
                 if(Visible) items[(int)Current].gameObject.SetActive(false);
                 Current=desired;
                 Reading=null;
                 lift=0;
-                if(!Visible) hand.Pose(0,0,1);
-                mount.gameObject.SetActive(Visible);
+                if(!Visible && job==null) hand.Pose(0,0,1);
+                if(job!=null && !cargo)
+                {
+                    cargo=FreightCase.Build(mount);
+                    cargo.localRotation=Quaternion.Inverse(FreightCase.Glove);
+                    cargo.localPosition=-(cargo.localRotation*FreightCase.Handle);
+                    foreach(var renderer in cargo.GetComponentsInChildren<MeshRenderer>(true))
+                        renderer.shadowCastingMode=ShadowCastingMode.Off;
+                }
+                if(cargo) cargo.gameObject.SetActive(job!=null);
+                mount.gameObject.SetActive(Visible || job!=null);
                 if(Visible) items[(int)Current].gameObject.SetActive(true);
             }
+            if(job!=null) { Carry(job,dt); return; }
             if(!Visible) return;
             lift=MoveTowards(lift,1,dt/.19f);
             float raised=SmoothStep(0,1,lift);
@@ -325,19 +372,12 @@ namespace Heliopause
 
         const int Rubber=0,Alloy=1,Pale=2,AmberSeal=3,Steel=4,Glass=5,Blue=6,Lens=7;
 
-        // Sweep a filleted perimeter through both rolled shoulders of each
-        // machined part. Units are millimetres until submitted to the mesh.
-        sealed class Casting
+        sealed class Casting : FreightCasting
         {
-            readonly List<Vector3> vertices=new(),normals=new();
-            readonly List<int>[] faces=new List<int>[8];
             static readonly Quaternion Vertical=Quaternion.Euler(-90,0,0);
 
             public void Build(Tool tool,Transform root,Material[] finishes,out Mesh mesh)
             {
-                vertices.Clear();
-                normals.Clear();
-                for(int i=0;i<faces.Length;i++) (faces[i]??=new List<int>()).Clear();
                 Body(Rubber,new(0,0,0),34,43,112,14,4,Vertical);
                 Body(Alloy,new(0,-56,0),37,47,7,13,2,Vertical);
                 Body(Alloy,new(0,55,0),40,50,12,15,3,Vertical);
@@ -348,56 +388,11 @@ namespace Heliopause
                     case Tool.Monocular: Scope(); break;
                     case Tool.Cartridge: Flask(); break;
                 }
-                mesh=new Mesh {name=root.name+" housing"};
-                mesh.SetVertices(vertices);
-                mesh.SetNormals(normals);
-                var palette=new List<Material>();
-                for(int i=0;i<faces.Length;i++) if(faces[i].Count>0) palette.Add(finishes[i]);
-                mesh.subMeshCount=palette.Count;
-                int slot=0;
-                foreach(var f in faces) if(f.Count>0) mesh.SetTriangles(f,slot++);
+                mesh=Finish(root.name+" housing",finishes,out var palette);
                 root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
                 var renderer=root.gameObject.AddComponent<MeshRenderer>();
-                renderer.sharedMaterials=palette.ToArray();
+                renderer.sharedMaterials=palette;
                 renderer.shadowCastingMode=ShadowCastingMode.Off;
-            }
-
-            void Body(int mat,Vector3 origin,float width,float height,float length,float r,float bevel,Quaternion q=default)
-            {
-                if(q.Equals(default(Quaternion))) q=Quaternion.identity;
-                float x=width*.5f-r,y=height*.5f-r,z=length*.5f;
-                var index=faces[mat];
-                bool round=x==0 && y==0;
-                int steps=round?16:r>8?9:4;
-                int stride=4*(steps+(round?0:1));
-                int first=vertices.Count;
-                void Triangle(int a,int b,int c) {index.Add(a);index.Add(b);index.Add(c);}
-                for(int ring=0;ring<8;ring++)
-                {
-                    int start=vertices.Count;
-                    float angle=(ring<4?ring-3:ring-4)*PI/6;
-                    float extent=r-bevel*(1-Cos(angle));
-                    float depth=(ring<4?-1:1)*(z-bevel)+bevel*Sin(angle);
-                    for(int i=0;i<stride;i++)
-                    {
-                        int corner=i/(stride/4);
-                        float t=(corner+i%(stride/4)/(float)steps)*PI*.5f;
-                        var d=new Vector3(Cos(t),Sin(t),0);
-                        var c=new Vector3(corner==0 || corner==3?x:-x,corner<2?y:-y,depth);
-                        vertices.Add((origin+q*(c+d*extent))*.001f);
-                        normals.Add(q*(d*Cos(angle)+Vector3.forward*Sin(angle)));
-                        if(ring==0) continue;
-                        int a=start+i,b=start+(i+1)%stride;
-                        Triangle(a-stride,b-stride,a);
-                        Triangle(a,b-stride,b);
-                    }
-                }
-                int last=first+stride*7;
-                for(int i=1;i<stride-1;i++)
-                {
-                    Triangle(first,first+i+1,first+i);
-                    Triangle(last,last+i,last+i+1);
-                }
             }
 
             void Receiver()

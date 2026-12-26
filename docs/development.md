@@ -8,7 +8,7 @@ Run commands from the repository root.
 
 The title and game use the same landing site. Copy the unsigned number from the `Vesper landing seed` log entry into the `HELIOPAUSE_SITE_SEED` environment variable to replay a landing. Batch checks default to seed 1.
 
-Use Unity 6000.7.1f1 and open `Assets/Scenes/Heliopause.unity`. Kestrel loads at play time from its [packaged Blender export](../Tools/Blender/Kestrel/Game/README.md). Edit Mode retains the Surveyor scene and its system bindings. The shore is generated when the scene loads. Blender 5.3 is needed only for geometry changes. Generator usage is in `Tools/Blender`. **Heliopause > Rebuild landing scene** regenerates the scene and materials from source. Save any hand edits separately before rebuilding. **Heliopause > Validate vessel** runs the edit-mode checks on the landing scene.
+Use Unity 6000.7.1f1 and open `Assets/Scenes/Heliopause.unity`. Kestrel loads at play time from its [packaged Blender export](../Tools/Blender/Kestrel/Game/README.md). [Sounder](../Tools/Blender/Sounder/README.md) adds its own Blender export over the shared cabin and pressure hull. Edit Mode retains the Surveyor scene and its system bindings. The shore is generated when the scene loads. Blender 5.3 is needed only for geometry changes. Generator usage is in `Tools/Blender`. **Heliopause > Rebuild landing scene** regenerates the scene and materials from source. Save any hand edits separately before rebuilding. **Heliopause > Validate vessel** runs the edit-mode checks on the landing scene.
 
 From the repository root with the editor running and the Unity CLI enabled, run
 
@@ -24,6 +24,21 @@ Use [the two-player check](../Tools/Tests/Crew/README.md) to exercise the LAN fl
 Run `Tools/Tests/flight-tests.sh` for both airframes in clean temporary copies. Set `HELIOPAUSE_SHIP=Kestrel` for the new airframe checks alone or `HELIOPAUSE_SHIP=Surveyor` for the original flight and world regression suite. The older editor capture scripts use Surveyor unless you explicitly select Kestrel. The checks cover hatch rain, ramp operation, crouching, the berth, drive isolation, audio cues, FPS, storm hold, high-speed traversal and transfers between worlds. Wildlife checks cover live plant contact, lookout rotation, alarm propagation, detours and the LIFE display. The tests also check terrain under the player and parked hull, gear overload, sunlight, vegetation and cloud exposure, and compare rock and water impacts. Set `UNITY_EDITOR` to the Unity executable for a custom install. The runner leaves the log on failure. It does not enter play mode in the open project.
 
 The Kestrel replay checks the 3.5-second ignition interlock, idle and partial reactor loads, thermal cutoff, smoke and the vent sound near the console. Surveyor compares a 2,000 m/s engine-off coast with gravitational propagation, restarts at 30% throttle and commands reverse at 30, 60 and 144 Hz. It also checks the shutdown cue and the cabin mix.
+
+### Freight and solo progress
+
+Run these from the repository root on macOS. Each runner uses a private Unity project with muted output.
+
+```sh
+bash Tools/Tests/Freight/freight-tests.sh
+HELIOPAUSE_FREIGHT_TEST=racks bash Tools/Tests/Freight/freight-tests.sh
+HELIOPAUSE_FREIGHT_TEST=customs bash Tools/Tests/Freight/freight-tests.sh
+python3 -B Tools/Tests/Journey/run.py
+```
+
+The delivery replay uses real input at the map, terminal, rack, hatch and helm. It skips the long climb and most of the descent. Separate trajectory checks integrate the approach to 420 m on all four worlds. The delivery replay descends the final seven meters, unloads the case and checks the balance. The runner prints the location of its screenshots and logs.
+
+The solo game writes `Journey.sav` and a backup under Unity's persistent data folder. Set `HELIOPAUSE_SAVE_ROOT` to an absolute scratch directory for an isolated campaign. Batch mode skips saving without that override. The save stores the last dry landing, the current ledger and ship state, and up to 64 significant impacts. It does not serialize an entire world. The LAN wallet is separate.
 
 ### Continuous verification on macOS
 

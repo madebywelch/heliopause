@@ -17,6 +17,7 @@ namespace Heliopause
             Local.Park(site);
             StopTurn(site.Pose);
             Sun=SolarSystem.Observe(this);
+            Manifest.ReadBalance(true);
             BeginSession();
             if(dock!=0)
                 weather.Airflow.Seek(weatherTime,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));

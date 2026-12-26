@@ -30,6 +30,8 @@ namespace Heliopause
             var frame=new CrewFrame
             {
                 World=OceanWorld.World, Latitude=Latitude, Longitude=SurfaceAngle,
+                PatrolVisible=Inspection.Visible, PatrolOffset=Inspection.Visible?Inspection.Offset:Vector3.zero,
+                PatrolLock=Inspection.Scanning, PatrolProgress=Inspection.Progress,
                 Altitude=InOrbit?Path.Altitude:Local.Position.y, Epoch=BinarySystem.Time,
                 Rotation=Rotation, Velocity=InOrbit?Path.LocalVelocity:Local.Velocity,
                 Orbit=InOrbit, Warp=Warp, Holding=Holding, Afloat=Afloat,
@@ -225,6 +227,7 @@ namespace Heliopause
             var halfTurn=new Quaternion(0,1,0,0);
             frame.Rotation=halfTurn*frame.Rotation;
             frame.Velocity=halfTurn*frame.Velocity;
+            frame.PatrolOffset=halfTurn*frame.PatrolOffset;
         }
 
         internal static void Normalize(ref CrewFrame frame)
@@ -276,6 +279,8 @@ namespace Heliopause
                 pose.Altitude=start.Altitude+u*(target.Altitude-start.Altitude);
                 pose.Epoch=start.Epoch+u*(target.Epoch-start.Epoch);
                 pose.Velocity=Vector3.Lerp(start.Velocity,pose.Velocity,t);
+                if(start.PatrolVisible && pose.PatrolVisible)
+                    pose.PatrolOffset=Vector3.Lerp(start.PatrolOffset,pose.PatrolOffset,t);
                 pose.Rotation=Quaternion.Slerp(start.Rotation,pose.Rotation,t);
                 Normalize(ref pose);
                 pose.WeatherTime=Mathf.Lerp(start.WeatherTime,target.WeatherTime,t);

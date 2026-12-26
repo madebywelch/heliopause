@@ -23,7 +23,7 @@ namespace Heliopause
         }
     }
 
-    public sealed class Inventory
+    public sealed partial class Inventory
     {
         const int Cartridge=180;
         public const int Magnification=6;
@@ -82,8 +82,18 @@ namespace Heliopause
             Scanner.Reset();
         }
 
+        static bool Carrying(Expedition game) => game.Freight?.CarriedBy(game.FreightPeer)!=null;
+
         internal void Tick(Expedition game,float dt)
         {
+            if(Carrying(game))
+            {
+                equipped=Tool.None;
+                transferEnd=0;
+                Scoped=false;
+                if(Scanner.Operating) Scanner.Reset();
+                return;
+            }
             if(Open) RefreshSuit(game);
             if(ScannerEquipped && !Open && OnFoot(game)) Scanner.Tick(game,dt);
             else if(Scanner.Operating) Scanner.Reset();
@@ -103,6 +113,7 @@ namespace Heliopause
 
         internal float View(Expedition game,float normal,bool held)
         {
+            if(Carrying(game)) held=false;
             Scoped=Equipped && held && OnFoot(game) && !game.Paused;
             if(!Scoped) return held?28:normal;
             // Magnification scales the focal length, not the field angle.
@@ -169,7 +180,7 @@ namespace Heliopause
 
         internal void Use(Expedition game,int slot)
         {
-            if(!OnFoot(game) || Open!=game.Paused || Dragging>=0 || this[slot]==Tool.None) return;
+            if(!OnFoot(game) || Carrying(game) || Open!=game.Paused || Dragging>=0 || this[slot]==Tool.None) return;
             Selected=slot;
             if(slot>=BeltSize)
             {
@@ -239,7 +250,7 @@ namespace Heliopause
 
         internal bool Handle(Expedition game,Keyboard k)
         {
-            if(!OnFoot(game))
+            if(!OnFoot(game) || Carrying(game))
             {
                 Scoped=false;
                 if(!Open) return false;

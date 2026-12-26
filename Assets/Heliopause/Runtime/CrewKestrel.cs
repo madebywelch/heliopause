@@ -10,6 +10,7 @@ namespace Heliopause
         sealed class KestrelPeer : IDisposable
         {
             readonly CrewShip owner;
+            readonly KestrelModel model;
             readonly Transform trim;
             readonly Transform[] shutter;
             Transform cabin;
@@ -22,6 +23,7 @@ namespace Heliopause
             internal KestrelPeer(CrewShip owner,KestrelModel model)
             {
                 this.owner=owner;
+                this.model=model;
                 trim=Child(owner.root,"Exterior detail");
                 foreach(var part in model.Parts)
                 {
@@ -39,7 +41,8 @@ namespace Heliopause
                     if(lamp) owner.lamps.Add((renderer,0,renderer.sharedMaterial.GetColor("_BaseColor")));
                     if(throat) owner.throats.Add((renderer,0));
                 }
-                owner.Copy(owner.game.weather.exhaust.transform.Find("Ceramic control ports"),null);
+                var ports=model==owner.game.Model?owner.game.weather.exhaust.transform:model.transform;
+                owner.Copy(ports.Find("Ceramic control ports"),null);
                 stair=owner.Panel(Vector3.one);
                 landing=owner.Panel(Vector3.one);
                 for(int i=0;i<owner.rails.Length;i++) owner.rails[i]=owner.Panel(Vector3.one);
@@ -85,7 +88,7 @@ namespace Heliopause
                 if(!cabin && distanceSquared<85*85)
                 {
                     cabin=Child(owner.root,"Accommodation");
-                    foreach(var part in owner.game.Model.Parts)
+                    foreach(var part in model.Parts)
                         if(Interior(part.Path)) Skin(part,cabin);
                 }
                 if(cabin) Visible(cabin,distanceSquared<(cabin.gameObject.activeSelf?95*95:85*85));
@@ -93,7 +96,7 @@ namespace Heliopause
                 bool solid=owner.game.Outside && !owner.game.InOrbit && distanceSquared<35*35;
                 if(solid && !walking)
                 {
-                    KestrelWalk.Build(owner.contacts);
+                    KestrelWalk.Build(owner.contacts,model.IsSounder);
                     foreach(var bell in KestrelHull.Fairings)
                         if(bell.center.z< -12.7f) owner.Box(bell.center,bell.size);
                     walking=true;
@@ -125,7 +128,7 @@ namespace Heliopause
                     if(first)
                     {
                         if(distanceSquared>500*500) continue;
-                        gear[i]=new KestrelGear(owner.game.Model,i,owner.root);
+                        gear[i]=new KestrelGear(model,i,owner.root);
                     }
                     gear[i].Solid(solid && fold<.1f);
                     if(!first && !probe && !probed && fold==lastFold) continue;

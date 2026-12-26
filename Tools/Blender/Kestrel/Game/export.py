@@ -218,4 +218,5 @@ def main():
             print("WROTE", TARGET, TARGET.stat().st_size)
 
 
-main()
+if __name__ == "__main__":
+    main()

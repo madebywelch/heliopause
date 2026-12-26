@@ -1,13 +1,17 @@
-# Two-player flight check
+# Two-player flight and freight check
 
-Run on a Mac with Python 3.9+ and the Unity version in `ProjectSettings/ProjectVersion.txt`. Set `UNITY_EDITOR` to the Unity executable if it is installed outside Unity Hub.
+On macOS with Python 3.9+ and the Unity version in `ProjectSettings/ProjectVersion.txt`, run
 
 ```sh
 python3 Tools/Tests/Crew/run.py
 ```
 
-The runner builds a disposable copy with its own app identifier, two pilot identities and a temporary loopback port. It leaves the open editor and game preferences alone. The copy starts with zero master volume and verifies the mute before each connection. Both players use the game's real transport on one Mac. Empty marker files synchronize the assertions. No ship or pilot data passes through those files.
+Set `UNITY_EDITOR` to the Unity executable if it is installed outside Unity Hub. Set `CREW_REVERSE=1` to have the guest captain the freight run and the host work the shipment.
 
-The check covers separate ships, both invitation directions, rejection, boarding, hatch control, walking, shared flight and landing. The guest leaves, reconnects and boards again. The runner then kills its own host process and requires the guest to reach the title and start a solo session.
+The runner builds a disposable, muted copy with its own app identifier, save folders, two pilot identities, a fixed terrain seed and a temporary loopback port. The Sounder host and Kestrel guest exchange game data through the production transport. Empty marker files only synchronize assertions.
 
-The first line gives the directory containing `build.log`, `host.log` and `guest.log`. Look for `CREW FAIL` and the last passing stage on either player. A successful run exits zero and prints `PASS Crew flight, rejoin and host loss`. The runner removes its temporary project and player build.
+The check covers independent ships, invitations, rejection, boarding, hatch control, walking, shared flight, landing and reconnecting. The crew then books trade freight on the generated terrain. The helper collects and secures a case, removes it and disconnects while carrying it. With `CREW_REVERSE=1` the host returns to their own ship instead. The guest captain completes the handoff to verify that the helper still earns credit for earlier work. The check requires the case to return to its rack, the helper to board again and both players to see the same shipment.
+
+The fixture positions the helper at the actual rack and terminal. It skips the interplanetary cruise by parking at the receiver's surveyed landing. Duplicate collection and delivery requests must leave one payment to the captain and one share of net proceeds to the handler. A repeated receipt must be rejected. The runner finally kills its own host process and requires the guest to reach the title and start a solo session.
+
+The first line gives the directory containing `build.log`, `host.log` and `guest.log`. Check `CREW FAIL` and the last passing stage on each player. The runner removes its temporary project and app on exit.

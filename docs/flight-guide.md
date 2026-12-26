@@ -6,7 +6,7 @@
 
 For playtest feedback, read the four-digit **Build** number at the top right of the title screen or beside the FPS counter. If the counter is hidden, press **Esc** to see the number in the pause menu.
 
-Choose **Fair weather** or **Storm front** on the title screen, then click **New session** or press **Enter**. The weather keeps changing after you start. Open **Controls & settings** to review the keys or change steering and audio settings.
+Choose **Fair weather** or **Storm front** on the title screen, then click **New session** to start a fresh flight. **Enter** continues your saved flight if one exists. The weather keeps changing after you start. Open **Controls & settings** to review the keys or change steering and audio settings.
 
 1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. Press **I** to start the engines. In the engine room the shield vibrates and the mounts rattle more at high speed or high reactor temperature. Watch the 3.5-second countdown. You can set the throttle during startup by holding **Left Shift** to 20%. Lift, steering thrust and warp become available at the end of the countdown. Cutting the engine stops thrust immediately and the turbines wind down over 2.8 seconds.
 2. Hold **Space** to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** and increase throttle to climb faster. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
@@ -16,14 +16,27 @@ Choose **Fair weather** or **Storm front** on the title screen, then click **New
 
 ## Carry a dispatch
 
-![Kestrel halfway between Vesper and Ochre on the live system map](images/map.webp)
+![Sounder's three freight racks with the transit cases locked for the crossing](images/hold.webp)
 
-1. From the helm, press **M** or click **MAP**. Drag to turn the map, scroll to zoom and select a world or its tab. All four planets orbit one center. Over land, the map header shows the local biome. The orbits and body sizes are exaggerated for readability. The simulation keeps running.
-2. While parked on dry ground, select another world and choose **Accept and set course**. The ship can hold one sealed dispatch. The fee includes distance and a destination premium. You can also set a waypoint without accepting work.
-3. Use **Esc** to return to flight. Lift off and follow the warp instructions below. Check the arrival forecast on the map, then use **WX** for local storm motion. The forecast samples the projected entry point, which can be far from where you land.
-4. Land on dry ground on the destination world and let the ship settle. Open **M** and choose **Deliver and collect**. Diversions, flybys and water landings keep the dispatch aboard.
+For a first run, pick **Kestrel** for one case or **Sounder** for three. The ships share a cabin layout. Sounder has a wider stern and a longer bow.
 
-The manifest tracks the packet. It occupies no suit slot. Ending the session discards it. Completed fees persist on this installation. Dispatches and credits are local, with no marketplace or trading yet.
+1. Park on dry ground. From the helm, press **M**, choose **Freight** and select **Ochre**. Accept the **Storm recorder** dispatch. At full condition the trip from Vesper pays 1,200 credits. The map stays live during flight.
+2. Press **Esc**, then **F** to stand. Take the side hatch down to the orange terminal. Aim at the open bay and press **E** to collect the case. Take it up the ramp. Aim at the matching numbered rack beside the hatch and press **E** to lock it in. Check the clamps and the condition label. You can carry one case at a time.
+3. At the helm, select the shipment in the hold if you have several destinations. [Climb and warp](#warp-between-worlds). On arrival, follow the gold marker, heading and nose-down angle on NAV. Watch the projected weather at the terminal. Wait in the cabin if the storm makes the walk unsafe.
+4. Level out, brake with **H**, lower the gear with **L** below 70 m/s and use **C** for a powered descent. The marked pad is 24 m west of the terminal. Settle on dry ground within 150 m. A hard impact can lower the case's condition and your payout.
+5. Release the case with **E** at the rack. Walk it to the receiving bay and press **E** to hand it over. Check the payment on **M**. Landing alone earns nothing.
+
+![Holding a recorder at the receiving terminal on Ochre](images/delivery.webp)
+
+### Trade and inspections
+
+Select your current world on **Freight** to compare routes. A dispatch has no upfront cost. A trade buys local goods with your credits. Compare **Net** with the risk of damage. To cancel, return the case to the original terminal and confirm **Cancel** on the board. A damaged trade returns only part of its purchase price.
+
+**Smuggle** pays three times the dispatch fee. Look for the customs drone and watch the landing window on NAV. A scan needs nine seconds of exposure within 280 m. Leave range or break sight to lose the lock. During an active scan, hold **Y** for 1.5 seconds at the helm to surrender all contraband for this destination without a fine. A completed scan removes those cases and charges 25% of each fee, up to your current balance. Legal cargo stays aboard.
+
+### Continue a flight
+
+Solo progress saves after cargo transactions, at dry landings, every 20 seconds in flight and on normal exit. **Continue** restores your ship at the last dry landing with your current freight, balance, equipment, air, power and damage. Quitting halfway through a crossing returns you to the last port. Choose **New session** and confirm replacement to start over. LAN flights keep a separate balance.
 
 ## Fly to daylight
 
@@ -35,12 +48,12 @@ Navigation reports light at the surface. You can see the star from the cockpit w
 
 ## Warp between worlds
 
-In **M**, choose a world, then **Set waypoint**. Use **Align + warp** when clear of the atmosphere. The chart shows the remaining angle or wait time. **Esc** closes the chart and keeps the approach active. **J** or manual steering cancels alignment. Open the chart again in transit to see your progress. A hollow marker means Kestrel is behind the planet.
+In **M**, choose a world, then **Set waypoint**. Use **Align + warp** when clear of the atmosphere. The chart shows the remaining angle or wait time. **Esc** closes the chart and keeps the approach active. **J** or manual steering cancels alignment. Open the chart again in transit to see your progress. A hollow marker means your ship is behind the planet.
 
 1. Climb through the atmosphere. Above **75 km** you are clear of the air on every planet. Hold **Option** or **Alt** and select one of the other three planets on Navigation. Steer until the target clears the horizon.
 2. Press **J** for the ship to align and warp. You can also center the planet in the windscreen, click it and confirm. Hold either **Option** or **Alt** key to click an off-center planet, its label or the helm panels.
 3. Warp requires a clear path, instruments, ignition, at least 20% throttle and 6% battery reserve. Steering cancels alignment. **J** cancels a pending alignment or wait. During a crossing, **J** or **TURN** reverses course. The light trails follow the transfer direction in both cockpit and exterior views.
-4. Warp curves around the destination into a sunlit circular orbit 145 km above the surface. If the destination is in eclipse, wait for daylight in a stable orbit. At 20% throttle you coast. In vacuum, switching off the engine leaves gravity in control. Restarting with a lower forward throttle setting preserves forward momentum. Use **H** to brake and hold or **S** for reverse thrust. **T** toggles 30× time in a stable coasting orbit. Use the ground track to pick a region. If the planet blocks the route home, the warp control offers a timed wait at 20% throttle when your orbit is safe.
+4. Warp takes you into orbit 145 km above the surface. A cargo route aims for an approach to the selected depot, even after nightfall. Other trips favor daylight. If the destination is in eclipse, wait for daylight in a stable orbit. At 20% throttle you coast. In vacuum, switching off the engine leaves gravity in control. Restarting with a lower forward throttle setting preserves forward momentum. Use **H** to brake and hold or **S** for reverse thrust. **T** toggles 30× time in a stable coasting orbit. Use the ground track to pick a region. If the planet blocks the route home, the warp control offers a timed wait at 20% throttle when your orbit is safe.
 
 Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual flight at 1× time, a strike can change your trajectory and damage the hull.
 
@@ -78,11 +91,11 @@ Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, v
 
 If the ship lands upside down, press **F** to leave the helm and walk along the ceiling to the hatch. The steps fold clear. Press **E** to open the hatch. To climb back inside, face the outer ledge and press **Space**. Open the hatch from the ledge.
 
-Hold **O** to inspect the local ship. Internal structure shows through the pressure shell and damaged areas light up. Release to restore your camera. Broken lamps stay off until repaired. Aim at the hatch and press **F** to service the vessel.
+Hold **O** to inspect the local ship. Internal structure shows through the pressure shell and damaged areas light up. Release to restore your camera. Broken lamps stay off until repaired. On dry ground, open **M** and choose **Freight**. Review the price and confirm **Full service** to repair the ship.
 
 ## Engineering
 
-Kestrel starts with its reactor online. The reactor supplies up to 650 kW and automatically reduces output at full charge. The battery covers any shortfall. At the aft console you can switch the reactor off or request **Overdrive** for up to 4.2 MW. Arming overdrive leaves the core cool at idle. Demand above 650 kW heats it in proportion to the extra power drawn. Full boost from cold lasts 40 seconds. When the limit trips, watch for smoke at the outlets and the aft console. The vent hisses within five meters of the console. Normal generation continues through the one-minute cooldown.
+Each ship starts with its reactor online. The reactor supplies up to 650 kW and automatically reduces output at full charge. The battery covers any shortfall. At the aft console you can switch the reactor off or request **Overdrive** for up to 4.2 MW. Arming overdrive leaves the core cool at idle. Demand above 650 kW heats it in proportion to the extra power drawn. Full boost from cold lasts 40 seconds. When the limit trips, watch for smoke at the outlets and the aft console. The vent hisses within five meters of the console. Normal generation continues through the one-minute cooldown.
 
 Walk aft past the hatch. The engineering door starts closed. Aim at the door or its frame and press **E** from either side. The panels retract into the bulkhead and reopen if you step into the closing doorway. The workshop display shows delivered thrust, turbine speed, battery charge, total power draw, hull integrity, thermal load and seal condition.
 
@@ -102,7 +115,7 @@ Aim at the drive isolator and press **E** to cut propulsion and zero the throttl
 | B | Toggle steps from inside | Toggle steps on land |
 | C | | Descend |
 | E | Use, sit, lie down or get up | Roll right. Q rolls left |
-| F | Repair at the hatch or stand up | Leave the chair |
+| F | Patch a breach at the hatch or stand up | Leave the chair |
 | I | | Ignition or cutoff |
 | Left Shift / Left Ctrl | | Increase or decrease throttle |
 | H | | Lift off or toggle braking and hold |
@@ -115,7 +128,8 @@ Aim at the drive isolator and press **E** to cut propulsion and zero the throttl
 | P | Toggle the debug display | Toggle the debug display |
 | F4 | Local weather controls | Local weather controls |
 | Tab | Inventory | Life scan |
-| M | | Open or close the system map and courier manifest |
+| M | | Open or close the system map and freight board |
+| Hold Y | | Surrender local contraband during a scan |
 | Hold O | Inspect damage | Inspect damage |
 | Esc | Pause, settings and controls | Pause, settings and controls |
 
@@ -127,7 +141,7 @@ A hard ground strike cuts thrust to idle. The engines stay on. Loose soil slows 
 
 The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Cabin lamps draw 2 W each. The Landing circuit draws 560 W, Porch draws 40 W and engineering diagnostics draw 16 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. The reactor charges the pack whenever generation exceeds demand. A new session starts a fresh flight.
 
-Sustained throttle above 55% while parked can launch the ship. A dent alone leaves the pressure liner intact. A hard strike can tear the metal, breach a window or rupture the hatch gasket. Flight and Habitat identify the strongest leak. Follow the hiss while the pressure equalizes. Structural failure can also disable propulsion while the cabin stays sealed. Aim at the hatch and press **F** to repair damage including lost landing legs. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
+Sustained throttle above 55% while parked can launch the ship. A dent alone leaves the pressure liner intact. A hard strike can tear the metal, breach a window or rupture the hatch gasket. Flight and Habitat identify the strongest leak. Follow the hiss while the pressure equalizes. Structural failure can also disable propulsion while the cabin stays sealed. For a pressure leak or disabled hull, aim at the hatch and press **F** for an emergency patch. This seals the cabin and restores at least 10% integrity. Dents, cracked panes, missing legs and failed lamps need paid service on dry ground. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
 
 The suit supplies **10 minutes** of oxygen outside, with the hatch open or when cabin air runs low. Cabin pressure and breathable oxygen are separate. A breach mixes outside gas into the cabin even after the pressure equalizes, leaving the suit reserve intact. The lower-left display shows remaining suit time and the reason you switched to it. Seal the hatch, repair any breach and turn on ventilation. Listen for the compressor and then the valve as the cabin becomes breathable. At 80% of normal cabin oxygen, the suit starts refilling automatically. A full refill takes **60 seconds**. Press **Enter** to restart if you exhaust the suit while relying on it or lose the ship to the star.
 
@@ -140,7 +154,9 @@ One host and up to three guests can fly together. Everyone needs the same build 
 3. Press **F2** and **Invite**. The other pilot opens **F2** and chooses **Accept**. Once both ships are parked on dry ground within 250 m, select **Board** on the other pilot’s row. Boarding moves you into their aisle. Your ship stays parked.
 4. Walk around or use the hatch with **E** when landed. The owner flies. **F2** and **Return to my ship** brings you home, including during flight. Leaving the party or losing your captain returns you to your own ship. Ending the host session returns everyone to the title.
 
-Flight continues with the roster, inventory and settings open. Give yourself room before using them. The first multiplayer build synchronizes ships, pilots, parties, cabin pressure, the hatch and boarding steps. Each client simulates its own ship. Wildlife, terrain edits, damage geometry and most cabin controls remain local. Remote hulls obstruct walking. Ship-to-ship collisions and persistent shared worlds are still pending.
+The captain books freight. A visitor can collect a case, lock it aboard or deliver it. A case in someone's hands prevents launch. If that person disconnects, an unshipped case returns to the terminal and a previously loaded case returns to its rack. Stay aboard the same party ship through delivery. Each helper who handled the case receives 20% of the positive margin, rounded down, without reducing the captain's payment. **F2** shows the shared hold.
+
+Flight continues with the roster, inventory and settings open. Give yourself room before using them. Crew share ships, pilots, parties, cabin pressure, the hatch, steps, freight and the captain’s patrol view. Each client simulates its own ship. Wildlife, terrain edits, damage geometry and most cabin controls remain local. Remote hulls obstruct walking. Ship-to-ship collisions and persistent shared worlds are still pending.
 
 ## Install and update on Mac
 

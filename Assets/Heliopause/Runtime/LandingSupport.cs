@@ -74,7 +74,8 @@ namespace Heliopause
             new(-3.28f,1.51f,-8.31f),new(3.28f,1.51f,-8.31f),
             new(-3.36f,.94f,-8.31f),new(3.36f,.94f,-8.31f)
         };
-        internal readonly float[] grade=new float[System.Math.Max(legacyStations.Length,KestrelHull.Stations.Length)];
+        // The selection changes before the outgoing scene's last frame.
+        internal readonly float[] grade=new float[System.Math.Max(legacyStations.Length,KestrelHull.StationCapacity)];
         internal readonly float[] pad=new float[4];
         // The highest inter-station contact is a rigid bearing, including
         // when comparing alternative roll and pitch angles at rest.

@@ -6,7 +6,7 @@ A first-person space exploration and survival game built in Unity. **Work in pro
 
 Your ship is also your home. Set a course from the helm and walk back to the galley while the engines run. On the ground, listen to rain on the hull as a storm moves across the valley.
 
-A hard landing can shear off landing gear or crack a window. If the cabin loses pressure, your suit buys you time to find the leak.
+Carry a storm recorder to Ochre in Kestrel, or take three consignments in Sounder with a friend over LAN. A hard landing can damage the cargo, shear off landing gear or crack a window. If the cabin loses pressure, your suit buys you time to find the leak.
 
 <p>
   <img src="docs/images/cabin.webp" width="49%" alt="Looking through the cabin toward the flight deck on Vesper">
@@ -19,7 +19,7 @@ A hard landing can shear off landing gear or crack a window. If the cabin loses 
 2. Open [Heliopause.unity](Assets/Scenes/Heliopause.unity) and press **Play**. Choose **New session** to start on Vesper.
 3. Walk to the right-hand seat and press **E**. Press **I** to start the engines, hold **Left Shift** to reach 20% throttle, then hold **Space** to lift off.
 
-The editor shows the original ship until you press Play. Kestrel loads from the included Blender export. Press **Esc** for controls and settings.
+The editor shows the original ship until you press Play. Both ships load from the included Blender exports. Press **M** at the helm to [take a freight job](docs/flight-guide.md#carry-a-dispatch). Press **Esc** for controls and settings.
 
 [Flight guide](docs/flight-guide.md) · [Development and testing](docs/development.md) · [Art and sound credits](docs/credits.md)
 

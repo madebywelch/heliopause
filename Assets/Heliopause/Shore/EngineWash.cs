@@ -243,6 +243,15 @@ public sealed class EngineWash : MonoBehaviour
         kestrel.Finish();
     }
 
+    // A visitor borrows the captain's shell. The bank axes and bore sizes
+    // match on both hulls, but the lamp and exhaust have a new seat.
+    internal void UseControlPorts(bool sounder)
+    {
+        if(kestrel==null) return;
+        foreach(var bank in controls)
+            bank.lamp.transform.parent.localPosition=KestrelDrives.Socket(bank.circuit,bank.side,sounder).mouth;
+    }
+
     readonly JetDust dust = new();
     public int DustCount => dust.Count;
     public int DustEmitted => dust.Emitted;

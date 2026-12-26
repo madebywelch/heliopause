@@ -309,7 +309,7 @@ namespace Heliopause
             return Vector3.Dot(inward,(liner-point).normalized)>.4f;
         }
 
-        void Strike(Vector3 point,Vector3 normal,float speed,bool direct)
+        void Strike(Vector3 point,Vector3 normal,float speed,bool direct,bool restoring=false,bool patched=false)
         {
             if(Integrity<=0) return;
             // Normal kinetic energy above the 2 m/s elastic limit. Local
@@ -317,18 +317,22 @@ namespace Heliopause
             // larger reserve, exhausted by a 50 m/s normal strike.
             float energy=speed*speed-4;
             float force=Mathf.Clamp01(energy/(10*10-4));
-            float loss=100*Mathf.Clamp01(energy/(50*50-4));
-            Integrity=Mathf.Max(0,Integrity-loss);
-            ImpactSound(point,speed,false);
+            if(!restoring)
+            {
+                float loss=100*Mathf.Clamp01(energy/(50*50-4));
+                Integrity=Mathf.Max(0,Integrity-loss);
+                RecordStrike(point,normal,speed,direct);
+                ImpactSound(point,speed,false);
+            }
             if(direct && game) game.VesselLights?.Impact(point,speed);
             var zone=Window(point,normal,.025f,out var contact,out var glazing);
             if(direct && zone!=Pane.None)
             {
                 if(speed>=5)
                 {
-                    bool opened=glazing.Fracture(zone,contact,force,speed>=13,out var hole);
+                    bool opened=glazing.Fracture(zone,contact,force,!patched && speed>=13,out var hole);
                     if(!opened) Mark(contact,"Glass fracture",.57f);
-                    if(buckle) impact.PlayOneShot(buckle,.3f+.4f*force);
+                    if(!restoring && buckle) impact.PlayOneShot(buckle,.3f+.4f*force);
                     if(opened) Breach(hole,normal,zone switch
                     {
                         Pane.Observation=>"Observation pane breached",
@@ -339,12 +343,15 @@ namespace Heliopause
                 }
             }
             else if(direct && HatchSeal(point,normal,speed,out var seal))
-                Breach(seal,Vector3.left,"Hatch gasket ruptured",10,hatch:true);
+            {
+                if(patched) Mark(seal,"Gasket patch",.72f);
+                else Breach(seal,Vector3.left,"Hatch gasket ruptured",10,hatch:true);
+            }
             else
             {
                 // A major strike can cut the pressure shell only when the
                 // deformable mesh actually loses material at the contact.
-                bool tear=direct && speed>=30 && LoadsLiner(point,normal);
+                bool tear=!patched && direct && speed>=30 && LoadsLiner(point,normal);
                 if(skin.Dent(point,normal,force,tear,out var hole))
                     Breach(hole,normal,hole.z>3?"Forward hull punctured":
                         hole.z< -3?"Aft hull punctured":"Pressure hull punctured",25);
@@ -377,21 +384,61 @@ namespace Heliopause
             UpdateVent();
         }
 
+        void SealOpenings()
+        {
+            Fault="";
+            openings.Clear();
+            StrongestLeak=default;
+            LeakRate=0;
+            UpdateVent();
+        }
+
+        public void Patch()
+        {
+            if(Debris || Integrity>0 && CanSeal) return;
+            Integrity=Mathf.Max(Integrity,10);
+            LossPoint=Vector3.zero;
+            LossTime=0;
+
+            // Close the holes but keep the creases and crazing. Future
+            // contacts can puncture the same panel again. A repaired gasket
+            // never warrants rebuilding the rest of the vessel.
+            bool rebuild=false;
+            foreach(var opening in openings)
+            {
+                rebuild|=!opening.Hatch;
+                sites.RemoveAll(site=>site.Label==opening.Fault);
+                if(opening.Hatch) Mark(opening.Point,"Gasket patch",.72f);
+            }
+            SealOpenings();
+            if(rebuild)
+            {
+                skin.RestoreHull();
+                forward?.Repair();
+                observation?.Repair();
+            }
+            for(int i=0;i<strikes.Count;i++)
+            {
+                var hit=strikes[i];
+                hit.Patched=true;
+                strikes[i]=hit;
+                if(rebuild) Strike(hit.Point,hit.Normal,hit.Speed,hit.Direct,true,true);
+            }
+        }
+
         public void Service()
         {
             if(Debris) return;
             skin.RestoreHull();
             if(game) game.VesselLights?.Repair();
             sites.Clear();
+            strikes.Clear();
             Integrity=100;
             corrosion=0;
             LossPoint=Vector3.zero;
             LossTime=0;
-            Fault="";
-            openings.Clear();
-            StrongestLeak=default;
-            LeakRate=overloadTime=GearLoad=0;
-            UpdateVent();
+            SealOpenings();
+            overloadTime=GearLoad=0;
             LegsIntact=4;
             System.Array.Clear(broken,0,4);
             gear.Refresh();

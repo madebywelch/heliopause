@@ -17,7 +17,9 @@ swiftc -swift-version 6 -O Tools/Launcher/Core.swift Tools/Launcher/Release.swif
 key="$HOME/.heliopause/development.key"
 export PUBLIC_KEY="$(Build/release keygen "$key")"
 Tools/Launcher/build.sh
-Build/release publish-local "$key" Build/Heliopause.app Build/Updates Tools/Launcher/Notes/0004.txt
+number=$(plutil -extract CFBundleVersion raw Build/Heliopause.app/Contents/Info.plist)
+notes=$(printf 'Tools/Launcher/Notes/%04d.txt' "$((10#$number))")
+Build/release publish-local "$key" Build/Heliopause.app Build/Updates "$notes"
 open "Build/Heliopause Launcher.app"
 ```
 
@@ -29,7 +31,9 @@ When installed directly in Applications, the local launcher reads its feed from 
 2. Add a file named for that build under `Tools/Launcher/Notes`. Write one to five short tests, one per line, up to 110 characters each. Use plain text. Describe the change and how to see it.
 3. Build and verify the Mac player. Run `publish-local` again with the same key, the new app, feed and new notes file. Leave older release files intact. Rebuild the launcher only for a launcher change, a new key or a different feed URL.
 
-When sharing a build, include a link to its exact source revision in the release notes. If you distribute a modified build, update [the source notice](../../Assets/StreamingAssets/Source.txt) before building and check the [asset permissions](../../NOTICE.md).
+Players can skip builds. Include the main changes since the last distributed build in the latest notes. **Restore** returns to the last installed build and its own notes, even offline.
+
+When sharing a build, link to its exact source revision on the external release page. The launcher accepts plain text only and rejects links. If you distribute a modified build, update [the source notice](../../Assets/StreamingAssets/Source.txt) before building and check the [asset permissions](../../NOTICE.md).
 
 ## Friends and headless builds
 

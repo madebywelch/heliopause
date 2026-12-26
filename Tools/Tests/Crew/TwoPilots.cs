@@ -38,7 +38,11 @@ namespace Heliopause
         static readonly string Run=Environment.GetEnvironmentVariable("CREW_RUN");
         static bool installed;
         static bool IsHost=>Role=="host";
-        static string RemoteName=>Kestrel.Active?"Remote Kestrel":"Remote survey vessel";
+        static string RemoteName=>IsHost?"Remote Kestrel":"Remote Sounder";
+        static bool Reverse=>Environment.GetEnvironmentVariable("CREW_REVERSE")=="1";
+        bool Helper=>IsHost==Reverse;
+        int Owner=>Reverse?guest:host;
+        int Handler=>Reverse?host:guest;
         Expedition game;
         CrewSession crew;
         Keyboard keys;
@@ -142,6 +146,8 @@ namespace Heliopause
             host=leader.Peer; guest=visitor.Peer;
             Verify(host!=guest && crew.LocalPeer==(IsHost?host:guest) && crew.IsHost==IsHost &&
                 crew.Me.Peer==crew.LocalPeer && crew.Me.Aboard==crew.LocalPeer,"local peer owns its initial ship");
+            Verify(leader.Sounder && !visitor.Sounder && game.Model.IsSounder==IsHost,
+                "opposite ship classes match each pilot's own rig");
             yield return Wait("independent dry parking",()=>Find(host).Frame.Landed && Find(guest).Frame.Landed);
             float separation=CrewCoordinates.Distance(Find(host).Frame,Find(guest).Frame);
             Verify(separation is >39 and <161 && leader.Dock!=visitor.Dock && leader.Frame.World==visitor.Frame.World,
@@ -155,6 +161,196 @@ namespace Heliopause
             crew=game.Crew;
             Verify(!crew.Active && !crew.Connecting && crew.Pilots.Length==0 && !GameObject.Find(RemoteName),
                 "fresh session has no stale crew or vessels");
+        }
+
+        // Set up the measured positions only. All claims, handoffs and
+        // payments still cross the production transport and manifest.
+        void Place(Vector3 feet)
+        {
+            var motor=game.GetComponent<CharacterController>();
+            motor.enabled=false;
+            game.transform.position=feet;
+            motor.enabled=true;
+            Physics.SyncTransforms();
+        }
+
+        void LookAt(Vector3 target)
+        {
+            var view=Quaternion.LookRotation(target-game.eyes.transform.position).eulerAngles;
+            const BindingFlags fields=BindingFlags.Instance|BindingFlags.NonPublic;
+            typeof(Expedition).GetField("yaw",fields).SetValue(game,view.y);
+            typeof(Expedition).GetField("pitch",fields).SetValue(game,Mathf.DeltaAngle(0,view.x));
+        }
+
+        void Terminal()
+        {
+            var depot=game.Depot.Terminal(0);
+            Place(depot.TransformPoint(new Vector3(Reverse?0:-.59f,.06f,-1.5f)));
+            Verify(game.Outside && game.Depot.CanReach(game.transform.position,0),
+                $"within reach at terminal {game.transform.position:F2}");
+        }
+
+        void Rack()
+        {
+            Place(new Vector3(1.45f,.06f,-3.75f));
+            Verify(!game.Outside,"standing at the shared rack");
+        }
+
+        IEnumerator JoinFreighter(string id)
+        {
+            if(Helper) Act(CrewAction.Board,Owner);
+            yield return Wait("freight crew aboard",()=>Find(Handler).Aboard==Owner &&
+                game.Freight.Capacity==(Reverse?1:3) && game.FreightLanded);
+            if(Helper)
+            {
+                yield return Wait("visiting exterior matches the captain",()=>
+                    game.Model.transform.parent.Find(Reverse?"Kestrel":"Sounder").gameObject.activeSelf);
+                Verify(game.Manifest.Capacity==(Reverse?3:1) && !game.Manifest.Loaded,
+                    "parked ship's manifest is independent");
+            }
+            yield return Sync(id);
+        }
+
+        IEnumerator Freight()
+        {
+            yield return JoinFreighter("loading");
+            if(!Helper)
+            {
+                Verify(game.Manifest.Accept(game,2,FreightKind.Trade),
+                    "captain accepts trade freight on actual terrain");
+                if(!Reverse)
+                {
+                    Verify(game.Manifest.Accept(game,1,FreightKind.Dispatch) &&
+                        game.Manifest.Accept(game,3,FreightKind.Dispatch),"three occupied Sounder slots");
+                }
+            }
+            yield return Wait("shared contract and physical terminal",()=>game.Freight.Count==(Reverse?1:3) &&
+                game.Freight[0]?.Kind==FreightKind.Trade && game.Depot.Terminal(0));
+            var order=game.Freight[0];
+            int revision=order.Revision;
+            string id=order.Id;
+            yield return Sync("quoted");
+            if(Helper)
+            {
+                Verify(!crew.RequestFreight(0,FreightAction.PickUp) && !crew.RequestFreight(-1,FreightAction.PickUp) &&
+                    !crew.RequestFreight(3,FreightAction.PickUp),"aisle and invalid slot cannot collect");
+                Terminal();
+                Verify(crew.RequestFreight(0,FreightAction.PickUp) && crew.RequestFreight(0,FreightAction.PickUp),
+                    "repeated pickup on the same revision sent");
+            }
+            yield return Wait("one pickup and carrier assignment",()=>game.Freight[0]?.Carrier==Handler);
+            Verify(game.Freight[0].Revision==revision+1,"stale request had no effect");
+            if(!Helper) yield return Wait("case visible in helper hand",()=>GameObject.Find("Crew "+Handler+"/Transit case"));
+            if(IsHost && !Helper)
+            {
+                if(!game.EngineOn) yield return Tap(Key.I);
+                yield return Wait("captain ready with passenger carrying",()=>game.DriveReady &&
+                    game.Seat==Expedition.Station.Helm && !game.DoorOpen && game.damage.CanSeal);
+                game.SetThrottle(.45f);
+                yield return Tap(Key.Space);
+                Verify(game.FreightLanded && Mathf.Approximately(game.Throttle,.2f) &&
+                    game.Message.Contains("CARGO"),"Space leaves the ship safely parked with loose cargo");
+                yield return Tap(Key.H);
+                Verify(!game.Hovering && !game.Holding,"hover cannot bypass the cargo interlock");
+            }
+            yield return Sync("collected");
+            if(Helper)
+            {
+                Verify(!crew.RequestFreight(0,FreightAction.Secure),"outside avatar cannot secure through the hull");
+                Rack();
+                LookAt(FreightRack.Center(0));
+                yield return Wait("crew sees rack interaction",()=>game.Prompt.Contains("Secure"));
+                yield return Tap(Key.E);
+            }
+            yield return Wait("captain and helper see secured case",()=>game.Freight[0]?.Stage==FreightStage.Secured);
+            yield return Sync("secured");
+            if(Helper) Verify(crew.RequestFreight(0,FreightAction.Release),"helper removes case for departure test");
+            yield return Wait("helper carrying again",()=>game.Freight[0]?.Carrier==Handler);
+            yield return Sync("carrying");
+            if(Reverse)
+            {
+                if(Helper) Act(CrewAction.Return,Handler);
+                yield return Wait("helper returns to own ship",()=>Find(Handler).Aboard==Handler);
+            }
+            else if(Helper)
+            {
+                crew.Disconnect();
+                yield return Title();
+            }
+            else yield return Wait("helper connection closed",()=>crew.Pilots.Length==1);
+            if(!Helper) yield return Wait("orphaned case automatically returned",()=>
+                game.Manifest[0]?.Id==id && game.Manifest[0].Stage==FreightStage.Secured && game.Manifest[0].Carrier<0);
+            yield return Sync("recalled");
+            if(!Reverse)
+            {
+                if(Helper) yield return Connect();
+                yield return Roster();
+                if(IsHost) Act(CrewAction.Invite,guest);
+                yield return Wait("helper invited back",()=>Find(guest).InvitedBy==host);
+                if(Helper) Act(CrewAction.Accept,host);
+                yield return Wait("helper back in party",()=>Find(guest).Leader==host);
+            }
+            yield return JoinFreighter("again");
+            yield return Wait("same case after return",()=>game.Freight[0]?.Id==id);
+            if(!Helper)
+            {
+                // Skip only the long interplanetary cruise. Use the surveyed
+                // landing for this very contract and its generated depot.
+                int x=(int)Math.Round(order.DropEast-FreightRoute.Apron), z=(int)Math.Round(order.DropNorth);
+                float h=OceanWorld.IntactHeight(order.Destination,x,z,0);
+                Verify(LandingSite.Survey(order.Destination,x,z,h,out var site,out _),"receiver landing verified");
+                game.Local.Park(site);
+                game.StopTurn(site.Pose);
+            }
+            yield return Wait("both clients at receiver",()=>OceanWorld.World==2 && game.FreightLanded &&
+                game.Depot.Terminal(0) && Find(Owner).Frame.World==2);
+            yield return Wait("receiver patrol visible to captain and guest",()=>
+                game.Inspection.Visible && game.Inspection.Offset.sqrMagnitude>1);
+            yield return Sync("arrival");
+            if(Helper)
+            {
+                Rack();
+                Verify(crew.RequestFreight(0,FreightAction.Release),"helper unloads secured case");
+            }
+            yield return Wait("consignment released at destination",()=>game.Freight[0]?.Carrier==Handler);
+            if(Reverse)
+            {
+                // In this direction the captain makes the final handoff.
+                // Earlier work still earns the on-board helper one share.
+                if(Helper) Verify(crew.RequestFreight(0,FreightAction.Secure),"helper passes case via rack");
+                yield return Wait("rack ready for captain",()=>game.Freight[0].Stage==FreightStage.Secured);
+                yield return Sync("passed");
+                if(!Helper)
+                {
+                    Rack();
+                    LookAt(FreightRack.Center(0));
+                    yield return Wait("captain can release shared case",()=>game.Prompt.Contains("Release"));
+                    yield return Tap(Key.E);
+                }
+                yield return Wait("captain carries the same case",()=>game.Freight[0].Carrier==Owner);
+            }
+            int before=game.Manifest.Credits, gross=game.Freight[0].Value;
+            int credit=Helper?(gross-game.Freight[0].Cost)/5:gross;
+            yield return Sync("unloaded");
+            if(Reverse && !Helper)
+            {
+                Terminal();
+                LookAt(game.Depot.Terminal(0).TransformPoint(0,1.056f,-.44f));
+                yield return Wait("captain sees receiver interaction",()=>game.Prompt.Contains("Deliver"));
+                yield return Tap(Key.E);
+            }
+            else if(!Reverse && Helper)
+            {
+                Terminal();
+                Verify(crew.RequestFreight(0,FreightAction.Deliver) && crew.RequestFreight(0,FreightAction.Deliver),
+                    "duplicate delivery sent");
+            }
+            yield return Wait("cash and case replicated",()=>game.Freight[0]==null && game.Manifest.Credits==before+credit);
+            yield return Sync("paid");
+            if(Helper) Verify(!game.Manifest.PayCrew(id,credit) && !crew.RequestFreight(0,FreightAction.Deliver),
+                "duplicate receipt rejected");
+            Verify(credit>0 && game.Manifest.Credits==before+credit,
+                $"{(Helper?"handler":"captain")} settled exactly once {before} + {credit} = {game.Manifest.Credits}");
         }
 
         IEnumerator Start()
@@ -309,8 +505,8 @@ namespace Heliopause
             yield return Wait("new invitation received",()=>Find(guest).InvitedBy==host);
             if(!IsHost) Act(CrewAction.Accept,host);
             yield return Wait("new party formed",()=>Find(guest).Leader==host);
-            if(!IsHost) Act(CrewAction.Board,host);
-            yield return Wait("passenger aboard before host loss",()=>Find(guest).Aboard==host);
+            yield return Freight();
+            yield return Wait("passenger aboard before host loss",()=>Find(Handler).Aboard==Owner);
             // The supervisor terminates only this test's host after both markers exist.
             yield return Sync("drop");
             if(IsHost) { yield return Wait("host termination",()=>false); yield break; }

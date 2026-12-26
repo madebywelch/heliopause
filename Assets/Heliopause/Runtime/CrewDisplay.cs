@@ -9,6 +9,58 @@ namespace Heliopause
     internal sealed class CrewDisplay : IDisposable
     {
         readonly Expedition game;
+        // Load at most one extra source of rest meshes for the whole session.
+        // Boarding another class reuses our moving cabin rig and replaces just
+        // the two exterior skins and their extra walking surfaces.
+        KestrelModel alternate;
+        KestrelDrives alternatePorts;
+        Transform extraWalk;
+        readonly List<MeshRenderer> hidden=new();
+
+        static bool Shell(KestrelModel.Part part) =>
+            part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque";
+
+        KestrelModel Vessel(bool sounder)
+        {
+            if(!game.Model || game.Model.IsSounder==sounder) return game.Model;
+            if(alternate) return alternate;
+            alternate=KestrelModel.Load(game.Model.transform.parent,sounder);
+            alternate.gameObject.SetActive(false);
+            foreach(var part in alternate.Parts)
+                if(!Shell(part)) part.Renderer.enabled=false;
+            alternatePorts=KestrelDrives.BuildPorts(alternate,alternate.transform);
+            if(sounder) Sounder.BuildWalk(alternate.transform);
+            else extraWalk=game.Model.transform.parent.Find(KestrelWalk.StructureName+"/Sounder hull");
+            return alternate;
+        }
+
+        void Visit(bool otherClass)
+        {
+            if(!alternate || alternate.gameObject.activeSelf==otherClass) return;
+            if(otherClass)
+            {
+                foreach(var part in game.Model.Parts)
+                    if(Shell(part)) Hide(part.Renderer);
+                Hide(game.weather.exhaust.transform.Find("Ceramic control ports").GetComponent<MeshRenderer>());
+            }
+            else
+            {
+                foreach(var renderer in hidden) if(renderer) renderer.forceRenderingOff=false;
+                hidden.Clear();
+            }
+            if(extraWalk) extraWalk.gameObject.SetActive(!otherClass);
+            if(game && game.weather && game.weather.exhaust)
+                game.weather.exhaust.UseControlPorts(otherClass?alternate.IsSounder:game.Model.IsSounder);
+            alternate.gameObject.SetActive(otherClass);
+        }
+
+        void Hide(MeshRenderer renderer)
+        {
+            if(renderer.forceRenderingOff) return;
+            renderer.forceRenderingOff=true;
+            hidden.Add(renderer);
+        }
+
         readonly List<View> views=new(CrewCoordinates.Capacity);
 
         internal CrewDisplay(Expedition game) => this.game=game;
@@ -48,7 +100,9 @@ namespace Heliopause
             float blend=1-Mathf.Exp(-18*dt);
             var origin=Find(me.Aboard);
             var observer=me.Aboard==me.Peer?me.Frame:game.ObserverShip;
-            foreach(var view in views) view.Deck(game,origin,observer,dt,blend);
+            if(origin!=null && game.Model)
+                Visit(Vessel(origin.Pilot.Sounder)!=game.Model);
+            foreach(var view in views) view.Deck(this,origin,observer,dt,blend);
             foreach(var view in views)
                 view.Person(game,view.Peer==me.Peer?null:Find(view.Pilot.Aboard),dt,blend);
         }
@@ -57,6 +111,9 @@ namespace Heliopause
         {
             foreach(var view in views) view.Dispose();
             views.Clear();
+            Visit(false);
+            alternatePorts?.Dispose();
+            if(alternate) UnityEngine.Object.Destroy(alternate.gameObject);
         }
 
         sealed class View : IDisposable
@@ -73,7 +130,7 @@ namespace Heliopause
 
             internal View(int peer) => Peer=peer;
 
-            internal void Deck(Expedition game,View origin,in CrewFrame observer,float dt,float blend)
+            internal void Deck(CrewDisplay display,View origin,in CrewFrame observer,float dt,float blend)
             {
                 ref var frame=ref Pilot.Frame;
                 if(origin==null || origin==this || frame.Lost ||
@@ -104,7 +161,7 @@ namespace Heliopause
                     else { position=p; rotation=q; }
                 }
                 external=visible=true;
-                ship??=new CrewShip(game);
+                ship??=new CrewShip(display.game,display.Vessel(Pilot.Sounder));
                 ship.Show(position,rotation,frame.Gear,motion.Door,motion.Drive,dt,frame.Lights,
                     motion.Ramp,frame.RampPitch,frame.RampExtension);
             }
@@ -134,6 +191,10 @@ namespace Heliopause
                 suit.Show(deck.position+deck.rotation*feet,deck.rotation*facing,frame.Pitch,
                     deck.rotation*walking,seated,frame.Crouched,dt,
                     frame.Feet,deck.external);
+                Shipment carried=null;
+                foreach(var job in deck.Pilot.Freight)
+                    if(job.Carrier==Peer && job.Stage==FreightStage.Carried) { carried=job; break; }
+                suit.Carry(seated?null:carried);
             }
 
             public void Dispose()

@@ -3127,6 +3127,59 @@ namespace Heliopause
                 $"powered oblique strike idles the drive and skids {skid:F2} m over two seconds, speed {e.PilotSpeed:F1} m/s");
         }
 
+        static void CheckFreight(Expedition game)
+        {
+            var m=new CourierManifest();
+            const FreightKind dispatch=FreightKind.Dispatch;
+            int here=OceanWorld.World, target=BinarySystem.Next(here);
+            Check(CourierManifest.Offer(here,here,dispatch)==null && CourierManifest.Offer(here,-1,dispatch)==null &&
+                CourierManifest.Offer(here,4,dispatch)==null && CourierManifest.Offer(here,target,(FreightKind)4)==null &&
+                !m.Act(game,0,FreightAction.Deliver,0),"invalid offers and empty delivery rejected");
+            Check(!m.Accept(game,target,FreightKind.Trade) && m.Credits==0 && !m.Loaded,
+                "unfunded purchase leaves the hold empty");
+            var job=CourierManifest.Offer(here,target,dispatch);
+            job.Id="a5f23779b06941d18b8c9b682cfa7589";
+            job.PickupEast=game.Latitude*OceanWorld.Radius;
+            job.PickupNorth=game.SurfaceAngle*OceanWorld.Radius;
+            Check(m.Restore(new[]{job},0,1) && !m.Accept(game,target,dispatch) && !m.Select(1) &&
+                !m.Act(game,0,FreightAction.Secure,0) && !m.Act(game,0,FreightAction.PickUp,1),
+                "one assigned rack, no phantom case or absent handler");
+            Check(m.Act(game,0,FreightAction.PickUp,0) && !m.Act(game,0,FreightAction.PickUp,0) &&
+                !m.Act(game,0,FreightAction.Deliver,0) && !m.Cancel(game,0),
+                "collect once and retain the case through a wrong terminal");
+            m.Recall(0);
+            Check(m.Focus.Stage==FreightStage.Pickup && !m.Unsecured && m.Act(game,0,FreightAction.PickUp,0) && m.Unsecured &&
+                m.Act(game,0,FreightAction.Secure,0) && !m.Unsecured && m.CarriedBy(0)==null,"unloaded cases return to their depot on disconnect");
+            m.Shock(4,1);
+            m.Shock(float.NaN,1);
+            Check(m.Focus.Value==job.Fee,"ordinary landing preserves calibrated instruments");
+            m.Shock(16,2);
+            int value=m.Focus.Value;
+            m.Shock(16,2.1f);
+            Check(value>0 && value<job.Fee && m.Focus.Value==value && m.Act(game,0,FreightAction.Release,0),
+                "one physical shock devalues the case once across simultaneous panel and leg strikes");
+            m.Recall(0);
+            var snapshot=m.Snapshot();
+            snapshot[0].Condition=float.NaN;
+            Check(!m.Restore(snapshot,99,1) && !m.Restore(new[]{job,job},99,3) && m.Credits==0 &&
+                m.Focus.Value==value && m.Focus.Stage==FreightStage.Secured,
+                "partial or duplicate receipt data cannot mutate the ledger");
+            var inbound=CourierManifest.Offer(target,here,dispatch);
+            inbound.Id=job.Id;
+            inbound.DropEast=job.PickupEast+CourierManifest.Reach+10;
+            inbound.DropNorth=job.PickupNorth;
+            inbound.Stage=FreightStage.Secured;
+            inbound.LoadedOnce=true;
+            inbound.Condition=m.Focus.Condition;
+            Check(m.Restore(new[]{inbound},0,1) && m.Act(game,0,FreightAction.Release,0) &&
+                !m.Act(game,0,FreightAction.Deliver,0),"correct planet outside the receiving yard cannot pay");
+            m.Focus.DropEast=job.PickupEast;
+            Check(m.Act(game,0,FreightAction.Deliver,0) && !m.Act(game,0,FreightAction.Deliver,0) &&
+                !m.Loaded && m.Credits==inbound.Value,"local delivery settles the damaged value once");
+            Check(m.PayCrew(job.Id,75) && !m.PayCrew(job.Id,75) && m.Credits==inbound.Value+75,
+                "a duplicate crew receipt cannot credit a helper twice");
+        }
+
         static IEnumerator Test(Expedition e)
         {
             yield return new WaitForSeconds(.25f);
@@ -3135,13 +3188,7 @@ namespace Heliopause
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             InputSystem.settings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
             keyboard = InputSystem.AddDevice<Keyboard>();
-            var courier=new CourierManifest();
-            Check(!courier.Load(0,0,true) && !courier.Load(0,-1,true) && !courier.Load(0,4,true) &&
-                  !courier.Load(0,1,false) && courier.Credits==0,"dispatch rejects invalid destinations and airborne loads");
-            Check(courier.Load(0,1,true) && !courier.Load(0,2,true) && !courier.Deliver(2,true) &&
-                  !courier.Deliver(1,false) && courier.Loaded,"one sealed packet survives diversions and flybys");
-            Check(courier.Deliver(1,true) && !courier.Deliver(1,true) && !courier.Loaded &&
-                  courier.Credits==CourierManifest.Quote(0,1),"delivery pays once on landing at the contracted world");
+            CheckFreight(e);
             CheckGeneratedStart(e);
             if(Kestrel.Active)
             {
@@ -4071,11 +4118,15 @@ namespace Heliopause
             gaze=InputSystem.AddDevice<Mouse>();
             yield return LookFrom(aisle,new(.13f,1.62f,-2));
             yield return Tap(Key.F);
-            Check(e.damage.LegsIntact==0,"repair requires sight of the hatch even with all landing legs missing");
+            Check(e.damage.LegsIntact==0,"F away from the hatch leaves sheared legs missing");
             yield return LookFrom(aisle,hatchCenter);
-            Check(e.Prompt.Contains("Repair"),"sheared legs alone expose the hatch repair action");
+            int balance=e.Manifest.Credits;
+            Check(!e.Prompt.Contains("Patch") && e.Manifest.RepairCost(e)>=440,
+                "sheared legs require service and do not expose a pressure patch");
             yield return Tap(Key.F);
-            Check(e.damage.LegsIntact==4 && e.damage.Integrity==100,"F restores sheared legs without opening the hatch");
+            Check(e.damage.LegsIntact==0 && !e.Manifest.Repair(e) && e.Manifest.Credits==balance,
+                "neither hatch nor service board replaces landing gear in flight");
+            e.damage.Service(); // Restore the gear for the subsequent landing replay.
             float drift=Vector3.Distance(holdingPoint,e.Local.Position);
             Check(e.Holding && drift<.08f,$"hold stays engaged with pilot away, displacement {drift:F3} m");
             InputSystem.RemoveDevice(gaze);
@@ -4217,7 +4268,7 @@ namespace Heliopause
             yield return new WaitForSeconds(.65f);
             gaze=InputSystem.AddDevice<Mouse>();
             yield return LookFrom(aisle,hatchCenter);
-            Check(e.OnSuit && e.Prompt.Contains("Repair"),"crew on suit oxygen can reach the repair control in orbit");
+            Check(e.OnSuit && e.Prompt.Contains("Patch"),"crew on suit oxygen can reach the patch control in orbit");
             yield return Tap(Key.Tab);
             double oxygen=e.SuitSeconds+e.Pack.Reserve;
             yield return Tap(Key.Digit1);
@@ -4229,7 +4280,12 @@ namespace Heliopause
             e.LifeSupport(3);
             yield return Tap(Key.F);
             InputSystem.RemoveDevice(gaze);
-            Check(damage.Integrity==100 && damage.CanSeal && !damage.GlassOpen && ShipDetail.PhysicalMesh(skin)==original,"repair pressure hull");
+            Check(damage.Integrity is >0 and <100 && damage.CanSeal && !damage.GlassOpen &&
+                damage.GlassCracked(Pane.Observation) && ShipDetail.PhysicalMesh(skin)!=original,
+                "emergency patch seals the cabin without erasing wear, dents or cracked glass");
+            damage.Service();
+            Check(damage.Integrity==100 && ShipDetail.PhysicalMesh(skin)==original &&
+                !damage.GlassCracked(Pane.Observation),"full service restores the pressure hull");
             CheckSuitRefill(e);
             Station(e,Expedition.Station.Helm);
             damage.Contact(new Vector3(1.8f,1,-3.32f),Vector3.left,11,0);

@@ -9,12 +9,12 @@ namespace Heliopause
 {
     // One trusted LAN host admits the pilots and owns party and boarding
     // decisions. Each pilot simulates only their own vessel and their suit.
-    public sealed class CrewSession : IDisposable
+    public sealed partial class CrewSession : IDisposable
     {
         const string Prefs="Heliopause.Crew.";
         const float SnapshotInterval=1f/15f, JoinTimeout=15;
         readonly UTF8Encoding Utf8=new(false,true);
-        enum Kind { Hello=1, Welcome, Pose, Roster, Action, Hatch, Refused }
+        enum Kind { Hello=1, Welcome, Pose, Roster, Action, Hatch, Refused, Handle, Share }
         [Serializable]
         sealed class Packet
         {
@@ -26,6 +26,11 @@ namespace Heliopause
             public float Weather;
             public CrewAction Action;
             public CrewFrame Frame;
+            public bool Sounder, FreightLanded;
+            public Shipment[] Freight;
+            public int Focus, Slot, Revision, Amount;
+            public string FreightId;
+            public FreightAction Handling;
             public CrewPilot[] Pilots;
         }
         sealed class Admission
@@ -106,7 +111,7 @@ namespace Heliopause
             return fallback;
         }
 
-        static bool ValidIdentity(string s) => Guid.TryParseExact(s,"N",out var id) && id!=Guid.Empty;
+        static bool ValidIdentity(string s) => s?.Length==32 && Guid.TryParseExact(s,"N",out var id) && id!=Guid.Empty;
         static bool ValidName(string s)
         {
             if(string.IsNullOrWhiteSpace(s) || s.Length>20 || s.Trim()!=s) return false;
@@ -158,6 +163,7 @@ namespace Heliopause
             var self=NewPilot(LocalPeer,dock,Name,identity);
             self.Frame=game.DepartWithCrew(seed,dock,epoch,weather);
             Me=self;
+            Me.Sounder=game.Model && game.Model.IsSounder;
             Pilots=new[]{self};
             display=new CrewDisplay(game);
             PlayerPrefs.SetString(Prefs+"Identity",identity);
@@ -253,6 +259,7 @@ namespace Heliopause
             while(dock<CrewCoordinates.Capacity && (mask & (1<<dock))!=0) dock++;
             if(dock>=CrewCoordinates.Capacity) return false;
             pending.Pilot=NewPilot(peer,dock,p.Name,p.Identity);
+            pending.Pilot.Sounder=p.Sounder;
             Send(peer,new Packet { Kind=Kind.Welcome,Seed=seed,Peer=peer,Dock=dock,
                 Version=Instruments.BuildNumber,Epoch=BinarySystem.Time,Weather=game.weather.Airflow.Seconds });
             return true;
@@ -283,12 +290,16 @@ namespace Heliopause
                 Apply(peer,p.Action,p.Peer);
                 return true;
             }
+            if(pilot!=null && p.Kind==Kind.Handle) return Handle(pilot,p);
+            if(pilot!=null && p.Kind==Kind.Share) return RelayShare(pilot,p);
             if(p.Kind!=Kind.Pose || !CrewFrame.Valid(p.Frame)) return false;
             if(pilot==null)
             {
                 if(!waiting.TryGetValue(peer,out var pending) || pending.Pilot==null ||
                     p.Aboard!=peer || p.Frame.World!=0) return false;
                 pilot=pending.Pilot;
+                // No unvalidated pilot may enter the next published roster.
+                if(!ReadFreight(pilot,p.Freight,p.Focus,p.FreightLanded)) return false;
                 waiting.Remove(peer);
                 var roster=Pilots;
                 Array.Resize(ref roster,roster.Length+1);
@@ -299,7 +310,9 @@ namespace Heliopause
                 sendAt=0;
             }
             // Ignore the last pose sent before a boarding acknowledgement.
-            if(p.Aboard==pilot.Aboard) Record(pilot,p.Frame);
+            else if(p.Aboard!=pilot.Aboard) return true;
+            else if(pilot.Aboard==peer && !ReadFreight(pilot,p.Freight,p.Focus,p.FreightLanded)) return false;
+            Record(pilot,p.Frame);
             return true;
         }
 
@@ -316,6 +329,15 @@ namespace Heliopause
                 docks|=1<<p.Dock;
                 foreach(var other in list)
                     if(other!=null && other!=p && other.Peer==p.Peer) return false;
+                var previous=Find(p.Peer);
+                if(previous!=null && (previous.Identity!=p.Identity || previous.Sounder!=p.Sounder)) return false;
+                if(previous!=null)
+                {
+                    p.Worked=previous.Worked;
+                    p.Assisting=previous.Assisting;
+                    p.Mirror=previous.Mirror;
+                }
+                if(!ReadFreight(p,p.Freight,p.Focus,p.FreightLanded)) return false;
                 if(p.Peer==LocalPeer) self=p;
             }
             if(self==null || self.Identity!=identity || list[0].Peer!=0) return false;
@@ -334,7 +356,7 @@ namespace Heliopause
 
         bool Receive(int peer,byte[] bytes)
         {
-            if(bytes.Length>(IsHost?4096:24576)) return false;
+            if(bytes.Length>(IsHost?6144:24576)) return false;
             Packet p;
             try { p=JsonUtility.FromJson<Packet>(Utf8.GetString(bytes)); }
             catch(ArgumentException) { return false; }
@@ -350,6 +372,8 @@ namespace Heliopause
                 return true;
             }
             if(p.Kind==Kind.Roster) return Roster(p.Pilots);
+            if(p.Kind==Kind.Handle) return Handle(Find(p.Peer),p);
+            if(p.Kind==Kind.Share) return ReceiveShare(p);
             if(p.Kind==Kind.Hatch) { if(!Visiting) game.CrewHatch(); return true; }
             if(p.Kind==Kind.Refused) { Status="Crew changed. Check distance and party."; return true; }
             return false;
@@ -377,7 +401,8 @@ namespace Heliopause
                     break;
                 case CrewEventKind.Connected:
                     if(IsHost) waiting[e.Peer]=new Admission { Deadline=Time.unscaledTime+JoinTimeout };
-                    else Send(0,new Packet { Kind=Kind.Hello,Name=Name,Identity=identity,Version=Instruments.BuildNumber });
+                    else Send(0,new Packet { Kind=Kind.Hello,Name=Name,Identity=identity,
+                        Sounder=game.Model && game.Model.IsSounder,Version=Instruments.BuildNumber });
                     break;
                 case CrewEventKind.Data:
                     if(Receive(e.Peer,e.Payload)) break;
@@ -397,6 +422,7 @@ namespace Heliopause
 
         void SyncRide()
         {
+            SyncFreight();
             int next=Visiting?Me.Aboard:-1;
             bool change=next!=riding;
             if(change && riding>=0) game.ReturnToShip(Me.Frame);
@@ -446,8 +472,8 @@ namespace Heliopause
             display.Tick(Pilots,Me,dt);
             if(Time.unscaledTime<sendAt) return;
             sendAt=Time.unscaledTime+SnapshotInterval;
-            if(!IsHost)
-                Send(0,new Packet { Kind=Kind.Pose,Aboard=Me.Aboard,Frame=Me.Frame });
+            PublishFreight();
+            if(!IsHost) Pose();
             else if(Pilots.Length>1)
             {
                 var data=Encode(new Packet { Kind=Kind.Roster,Pilots=Pilots });

@@ -356,7 +356,7 @@ namespace Heliopause
             GUI.color=tint;
             label.normal.textColor=label.hover.textColor=new Color(.48f,1,.88f);
             if(hidden) tag.height=24;
-            GUI.Label(tag,Kestrel.Active?"KESTREL":"SURVEYOR",label);
+            GUI.Label(tag,Sounder.Active?"SOUNDER":Kestrel.Active?"KESTREL":"SURVEYOR",label);
             if(hidden)
             {
                 label.fontSize=11;

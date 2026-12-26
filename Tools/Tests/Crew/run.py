@@ -35,6 +35,10 @@ def build(work, logs):
     source, count = re.subn(r'public int Port => [0-9]+;', f'public int Port => {port};', session.read_text())
     if count != 1:
         raise RuntimeError('Cannot isolate the crew port in the temporary copy')
+    # Make the natural landing and freight apron reproducible in this copy.
+    source, count = re.subn(r'unchecked\(\(uint\)Guid\.NewGuid\(\)\.GetHashCode\(\)\)', '151023u', source)
+    if count != 1:
+        raise RuntimeError('Cannot fix the test session seed')
     session.write_text(source)
 
     version = (project / 'ProjectSettings/ProjectVersion.txt').read_text().split()[1]
@@ -48,12 +52,14 @@ def build(work, logs):
 
 
 def pair(player, work, logs):
-    deadline = time.monotonic() + 180
+    deadline = time.monotonic() + 300
 
     def start(role):
         temp = work / role
         temp.mkdir()
-        env = dict(os.environ, TMPDIR=str(temp), CREW_RUN=str(work), CREW_ROLE=role)
+        env = dict(os.environ, TMPDIR=str(temp), CREW_RUN=str(work), CREW_ROLE=role,
+                   HELIOPAUSE_SHIP='Sounder' if role == 'host' else 'Kestrel',
+                   HELIOPAUSE_SAVE_ROOT=str(temp / 'saves'))
         return subprocess.Popen([player, '-batchmode', '-job-worker-count', '2', '-screen-width', '1024',
                                  '-screen-height', '640', '-screen-fullscreen', '0', '-logFile', logs / (role+'.log')],
                                 env=env, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
@@ -77,7 +83,7 @@ def pair(player, work, logs):
                     raise RuntimeError('Host exited before the simulated failure')
                 dropped = True
             time.sleep(.1)
-        raise TimeoutError('Crew test exceeded 180 seconds')
+        raise TimeoutError('Crew test exceeded 300 seconds')
     finally:
         for child in (host, guest):
             if child is not None and child.poll() is None:
@@ -92,4 +98,4 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='Crew.', dir='/tmp') as scratch:
         work = Path(scratch)
         pair(build(work, logs), work, logs)
-    print('PASS Crew flight, rejoin and host loss')
+    print('PASS Crew flight, freight handoff, payout, rejoin and host loss')

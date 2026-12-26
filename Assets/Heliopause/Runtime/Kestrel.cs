@@ -6,12 +6,13 @@ namespace Heliopause
     {
         // Older flight replays use the original four contact patches. Select the
         // airframe once, before any terrain, physics or rendering cache is built.
-        public static readonly bool Active = System.Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP") switch
+        static readonly bool sharedRig = System.Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP") switch
         {
-            "Kestrel" => true,
+            "Kestrel" or "Sounder" => true,
             "Surveyor" => false,
             _ => !Application.isEditor || !Application.isBatchMode
         };
+        public static bool Active => sharedRig || Sounder.Active;
         public static readonly Vector3 Spawn = new(0,.06f,4.4f);
     }
 
@@ -22,7 +23,7 @@ namespace Heliopause
         internal VesselLighting VesselLights {get;private set;}
         public MarineField Marine {get;private set;}
         public readonly StarMap Map=new();
-        internal readonly CourierManifest Manifest=new();
+        public readonly CourierManifest Manifest=new();
 
         void Awake()
         {

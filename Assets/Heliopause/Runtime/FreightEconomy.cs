@@ -1,0 +1,95 @@
+using System;
+using UnityEngine;
+
+namespace Heliopause
+{
+    public sealed partial class CourierManifest
+    {
+        bool Report(string text,bool success=true)
+        {
+            message=text;
+            until=Time.unscaledTime+6;
+            return success;
+        }
+
+        void SaveWallet()
+        {
+            if(Application.isBatchMode) return;
+            PlayerPrefs.SetInt(Wallet,Credits);
+            PlayerPrefs.Save();
+        }
+
+        void Persist(Expedition game)
+        {
+            if(game.Crew?.Active==true) SaveWallet();
+            else Journey.Save(game);
+        }
+
+        public int RepairCost(Expedition game)
+        {
+            var hull=game.damage;
+            return Mathf.CeilToInt((100-hull.Integrity)*8)+110*(4-hull.LegsIntact)+
+                70*hull.LeakCount+(game.VesselLights?.NeedsService==true?40:0);
+        }
+
+        public string CanRepair(Expedition game)
+        {
+            var reason=Docked(game);
+            if(reason!=null) return reason;
+            if(game.Lost || game.damage.Debris) return "Service unavailable";
+            int cost=RepairCost(game);
+            if(cost==0) return "No repairs needed";
+            return cost>Credits?"Insufficient credits":null;
+        }
+
+        public bool Repair(Expedition game)
+        {
+            var reason=CanRepair(game);
+            if(reason!=null) return Report(reason,false);
+            int cost=RepairCost(game);
+            game.damage.Service();
+            Credits-=cost;
+            Persist(game);
+            return Report($"Ship repaired   -{cost:N0} cr");
+        }
+
+        public bool PayCrew(string uniqueId,int amount)
+        {
+            if(amount<=0 || Credits>int.MaxValue-amount || uniqueId?.Length!=32 ||
+                !Guid.TryParseExact(uniqueId,"N",out var id) || id==Guid.Empty) return false;
+
+            // A reconnect can replay a payment. Keep the last 128 shipment IDs
+            // alongside the LAN balance, independent of the solo journey.
+            receipts??=Application.isBatchMode?"":PlayerPrefs.GetString(Receipts,"");
+            var recent=receipts.Split(',',StringSplitOptions.RemoveEmptyEntries);
+            foreach(var receipt in recent)
+                if(string.Equals(receipt,uniqueId,StringComparison.OrdinalIgnoreCase)) return false;
+            receipts=id.ToString("N");
+            if(recent.Length>0) receipts+=","+string.Join(",",recent,0,Math.Min(127,recent.Length));
+            Credits+=amount;
+            if(!Application.isBatchMode) PlayerPrefs.SetString(Receipts,receipts);
+            SaveWallet();
+            return true;
+        }
+
+        public bool Confiscate(Expedition game,int slot,int fine)
+        {
+            var job=this[slot];
+            if(job?.Kind!=FreightKind.Contraband || fine<0 || game.Crew?.Visiting==true) return false;
+            int paid=Math.Min(Credits,fine);
+            Remove(slot);
+            Credits-=paid;
+            Persist(game);
+            if(fine==0) return Report("Cargo surrendered");
+            return Report(paid==0?"Cargo seized":$"Cargo seized   -{paid:N0} cr");
+        }
+
+        public void ClearCustoms(int slot)
+        {
+            var job=this[slot];
+            if(job==null || job.Inspected || job.Kind==FreightKind.Contraband) return;
+            job.Inspected=true;
+            job.Revision++;
+        }
+    }
+}
