@@ -138,13 +138,13 @@ namespace Heliopause
             Wind.volume = gain*Exposure*.74f*breeze;
             Wind.panStereo = pan*.52f;
             Wind.pitch = .84f+.27f*breeze;
-            Rain.volume = gain*wet*Mathf.Lerp(Roof.clip ? .038f : .31f,.72f,Exposure);
+            Rain.volume = gain*wet*Mathf.Lerp(Roof.clip ? .02f : .31f,.72f,Exposure);
             Rain.panStereo = pan*breeze*.29f;
             Rain.pitch = .86f+.14f*Exposure+.045f*breeze;
 
-            Roof.volume = gain*wet*inside*.26f;
+            Roof.volume = gain*EngineFeedback.Rain(air.Rain,Exposure);
             Roof.panStereo = pan*breeze*.23f;
-            Roof.pitch = .92f+.13f*breeze;
+            Roof.pitch = .97f+.04f*breeze;
             // Leave room for distinct rain strikes on the roof in a squall.
             Hull.volume = gain*inside*Mathf.Lerp(.35f,.18f,wet)*breeze;
             Hull.pitch = .82f+.16f*breeze;

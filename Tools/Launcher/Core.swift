@@ -232,6 +232,22 @@ struct LauncherCore: Sendable {
     private var files: FileManager { .default }
     private var pointer: URL { root.appendingPathComponent("installed.json") }
 
+    private static func defaultRoot() throws -> URL {
+        try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                    appropriateFor: nil, create: true)
+            .appendingPathComponent("Heliopause Launcher", isDirectory: true)
+    }
+
+    // Keep the feed out of the shared Applications directory. Development
+    // bundles still read the portable Updates directory beside the launcher.
+    static func localFeed(for app: URL, root: URL? = nil) throws -> URL {
+        let parent = app.deletingLastPathComponent()
+        let locations = FileManager.default.urls(for: .applicationDirectory, in: [.localDomainMask, .userDomainMask])
+        let installed = locations.contains { $0.standardizedFileURL.path == parent.standardizedFileURL.path }
+        let base = installed ? try (root ?? defaultRoot()) : parent
+        return base.appendingPathComponent("Updates", isDirectory: true)
+    }
+
     init(baseURL: URL, publicKey: String, root: URL? = nil) throws {
         guard let data = Data(base64Encoded: publicKey) else {
             throw UpdateFailure("The launcher needs a valid release public key.")
@@ -248,9 +264,7 @@ struct LauncherCore: Sendable {
             throw UpdateFailure("Choose a trusted local folder or an HTTPS feed.")
         }
         self.baseURL = baseURL
-        let home = try root ?? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                     appropriateFor: nil, create: true)
-            .appendingPathComponent("Heliopause Launcher", isDirectory: true)
+        let home = try root ?? Self.defaultRoot()
         guard home.isFileURL else { throw UpdateFailure("The install folder must be local.") }
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         self.root = home.resolvingSymlinksInPath()

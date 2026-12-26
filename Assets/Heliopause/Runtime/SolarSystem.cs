@@ -32,9 +32,7 @@ namespace Heliopause
         }
     }
 
-    // At the scale of the stellar orbit the two pairs act as point masses.
-    // Their centres and the star form a rotating equilateral triangle. The
-    // coordinates are relative to the Vesper/Ochre centre throughout.
+    // The star orbits relative to the four planets' shared centre of mass.
     [AutoStaticsCleanup]
     public static partial class SolarSystem
     {
@@ -47,24 +45,19 @@ namespace Heliopause
         static readonly double3 Tangent=math.normalize(math.cross(new double3(1,0,0),Start));
         static readonly double Rate=Math.Sqrt((Mu+BinarySystem.Mu(0)+BinarySystem.Mu(1)+
             BinarySystem.Mu(2)+BinarySystem.Mu(3))/(Distance*Distance*Distance));
-        static readonly double3 Spin=math.cross(Start,Tangent)*Rate;
         public static double Period => 2*Math.PI/Rate;
 
-        static double3 OrbitPoint(double epoch,double phase)
+        public static double3 Centre(double epoch)
         {
-            double angle=Rate*(epoch%Period)+phase;
+            double angle=Rate*(epoch%Period);
             return Distance*(Start*Math.Cos(angle)+Tangent*Math.Sin(angle));
         }
 
-        public static double3 Centre(double epoch) => OrbitPoint(epoch,0);
-        internal static double3 Secondary(double epoch) => OrbitPoint(epoch,Math.PI/3);
-        internal static double3 SecondaryVelocity(double epoch) => math.cross(Spin,Secondary(epoch));
-
-        internal static double3 Tide(double3 position,double epoch,double3 centre)
+        internal static double3 Tide(double3 position,double epoch)
         {
-            var star=Centre(epoch)-centre;
+            var star=Centre(epoch);
             var offset=star-position;
-            // The binary origin is accelerating too. Inside the photosphere
+            // The system origin is accelerating too. Inside the photosphere
             // bound the force so a final damage tick cannot create NaNs.
             double r=Math.Max(Radius,math.length(offset));
             return offset*(Mu/(r*r*r))-star*(Mu/(Distance*Distance*Distance));
@@ -108,7 +101,7 @@ namespace Heliopause
         }
 
         // Angular circle overlap gives a continuous penumbra across both
-        // the local horizon and an eclipse by the companion world.
+        // the local horizon and an eclipse by a neighbouring world.
         static double Uncovered(double sun,double body,double d)
         {
             if(d>=sun+body) return 1;

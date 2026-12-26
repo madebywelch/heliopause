@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0008";
+        public const string BuildNumber="0010";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -196,6 +196,7 @@ namespace Heliopause
             if(game.Route.Active) return "Press J to reverse course.";
             if(game.Route.Assisting) return "Press J or steer to cancel the warp sequence.";
             if(game.Warp>1) return "Time is running at 30×. Press T to restore real time.";
+            if(game.Starting) return $"Engine starting. Thrust available in {game.StartRemaining:0.0} s.";
             if(game.InOrbit && game.Path.OrbitSafe && !game.EngineOn)
                 return "Coasting in stable orbit. Press T for 30× time or I to restart the engines.";
             if(!game.InOrbit && game.Sun.Direction.y<0 && !game.DoorOpen && !game.Hovering)

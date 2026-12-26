@@ -269,7 +269,7 @@ namespace Heliopause
             body.Pitch=f.Pitch;
             body.Walking=f.Walking;
             body.Seated=Kestrel.Active && f.Seated && !f.Outside &&
-                (KestrelLounge.Same(f.Feet,KestrelHelm.Observer) || KestrelLounge.Contains(f.Feet));
+                KestrelLounge.Contains(f.Feet);
             body.Outside=f.Outside;
             body.Crouched=f.Crouched;
         }

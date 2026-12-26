@@ -513,8 +513,9 @@ namespace Heliopause
             float acceleration=Mathf.Min(MaxAcceleration,Maneuver+Gain*velocity.magnitude);
             float horizontal=new Vector2(velocity.x,velocity.z).magnitude;
             float lateral=new Vector2(target.x,target.z).magnitude;
-            if(height>ContactBand && speed<=TraverseSpeed &&
-                (horizontal>Cruise || lateral>Cruise || input.y!=0 || target.y==0 && horizontal>Mathf.Abs(velocity.y)))
+            bool followSurface=height>ContactBand && speed<=TraverseSpeed &&
+                (horizontal>Cruise || lateral>Cruise || input.y!=0 || target.y==0 && horizontal>Mathf.Abs(velocity.y));
+            if(followSurface)
             {
                 // Respond to a dive immediately, but spend at most a fifth of
                 // current clearance per nominal braking time until slowed.
@@ -524,7 +525,20 @@ namespace Heliopause
                     target.y=Mathf.Lerp(target.y,Mathf.Max(target.y,approach),
                         Mathf.InverseLerp(0,Cruise,horizontal-lateral));
                 }
-                var demand=Command(rotation,target,velocity,input,acceleration,dt)+correction-gravity;
+            }
+            var request=Command(rotation,target,velocity,input,acceleration,dt);
+            // A lower forward speed setting is a coast request in vacuum. Keep
+            // the transverse steering and the separate curvature correction.
+            if(air<.1f && input.z>0 && input.y==0 && target.normalized.y>-.45f && velocity.sqrMagnitude>.001f)
+            {
+                var course=velocity.normalized;
+                float along=Vector3.Dot(request,course);
+                float alignment=Vector3.Dot(course,target.normalized);
+                request+=course*(DriveResponse.AlongTrack(along,alignment,air,holding,input.z)-along);
+            }
+            if(followSurface)
+            {
+                var demand=request+correction-gravity;
                 // Reserve the inward thrust needed to follow the sphere first.
                 // Steering and braking share the rest of the acceleration budget.
                 float radial=Mathf.Clamp(demand.y-MaxAcceleration*TurnLoad(velocity,height),
@@ -536,7 +550,6 @@ namespace Heliopause
             }
             // Counter the load at rest. Relative drag still damps a moving
             // hull and wind correction shares the available braking thrust.
-            var request=Command(rotation,target,velocity,input,acceleration,dt);
             var force=Vector3.ClampMagnitude(request+correction,acceleration);
             return (force-gravity)*assist;
         }
@@ -593,7 +606,7 @@ namespace Heliopause
             {
                 // Preserve the wave's force and moment while the keel is still
                 // displacing water. Reversing before release stays buoyant.
-                if((!game.EngineOn || game.Throttle<.2f || input.y<0) && Position.y<=WaveHeight)
+                if((!game.DriveReady || game.Throttle<.2f || input.y<0) && Position.y<=WaveHeight)
                 {
                     Active=lifting=false;
                     Float(game,dt,prior);
@@ -625,7 +638,7 @@ namespace Heliopause
                 return;
             }
             float height=Position.y;
-            float power=game.EngineOn?game.Throttle:0;
+            float power=game.DriveReady?game.Throttle:0;
             var wind=game.weather.Airflow.Wind;
             float air=Squall.DensityAt(height);
             var correction=Vector3.zero;

@@ -13,8 +13,9 @@ namespace Heliopause
 
         Expedition game;
         AudioSource fabric, relay, door, starter, takeoff, crossing, transit, water, music;
-        AudioSource entry, compressor, valve, vent, carriage, collision;
-        AudioClip gearDown, gearUp, crash, scrape;
+        AudioSource entry, compressor, valve, vent, carriage, collision, thermal, mounts;
+        AudioClip gearDown, gearUp, crash, scrape, shutdown, thermalVent, rattle;
+        EngineSmoke smoke;
         LandingGear gear;
         FaunaVoices fauna;
         float lastExtension, hitAfter, lastHit, hitGain;
@@ -22,7 +23,7 @@ namespace Heliopause
         Vector3 hitPoint;
         AudioClip entryMusic, compressorLoop, valveSeat;
         bool showering, warping, scorePaused, entryLocked, needsAir;
-        float flow, field, compression;
+        float flow, field, compression, fizz, rumble;
         int nextTrack;
         float silence=5;
 
@@ -56,6 +57,12 @@ namespace Heliopause
             entry=Voice();
             compressor=Voice(true);
             valve=Voice();
+            thermal=Voice(true);
+            mounts=Voice(true);
+            rattle=Resources.Load<AudioClip>("Flight/BayRattle");
+            ignition=Resources.Load<AudioClip>("Flight/SpoolUp") ?? ignition;
+            shutdown=Resources.Load<AudioClip>("Flight/SpoolDown");
+            thermalVent=Resources.Load<AudioClip>("Flight/ThermalVent");
             entryMusic=Resources.Load<AudioClip>("Flight/Entry");
             compressorLoop=Resources.Load<AudioClip>("Flight/Compressor");
             valveSeat=Resources.Load<AudioClip>("Flight/Sealed");
@@ -150,6 +157,7 @@ namespace Heliopause
             {
                 starter.Stop();
                 takeoff.Stop();
+                if(game.Power.Live) Cue(starter,shutdown);
             }
         }
 
@@ -191,7 +199,7 @@ namespace Heliopause
                 Loop(compressor,compressorLoop,charging,ref compression,20,CompressorGain());
             if(restored && !game.Outside && !game.Exterior)
             {
-                valve.volume=.65f*game.Settings.cues;
+                valve.volume=.29f*game.Settings.cues;
                 Cue(valve,valveSeat ? valveSeat : relayOn);
             }
         }
@@ -199,8 +207,7 @@ namespace Heliopause
         float CompressorGain()
         {
             if(game.Exterior || game.Outside) return 0;
-            float air=Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure/101.3f));
-            return .48f*game.Settings.ambience*Mathf.Lerp(.28f,1,air);
+            return EngineFeedback.Compressor(game.damage.Pressure/101.3f)*game.Settings.ambience;
         }
 
         static void Loop(AudioSource source,AudioClip clip,bool active,ref float amount,float rate,float gain)
@@ -237,6 +244,30 @@ namespace Heliopause
             float drive=settings.engine*(outside?air:Mathf.Lerp(.38f,1,cabin));
             float structure=settings.cues*(outside?air:Mathf.Lerp(.35f,1,cabin));
             Undercarriage(structure);
+            var core=game.Power.Reactor;
+            if(core!=null && game.Interior!=null)
+            {
+                float metres=Vector3.Distance(game.eyes.transform.position,EngineSmoke.Bay);
+                float load=DriveVibration.Strength(game.PilotSpeed,core.Heat,game.EngineSpool);
+                float shake=load*DriveVibration.Attenuation(metres,!outside);
+                game.Interior.Vibrate(shake,Time.time);
+                if(rattle && (shake>0 || rumble>0))
+                {
+                    mounts.pitch=.79f+.43f*load;
+                    Loop(mounts,rattle,shake>0,ref rumble,4,drive*.44f*shake);
+                    Pan(mounts,EngineSmoke.Bay);
+                }
+            }
+            float heat=core!=null ? EngineFeedback.Smoke(core.Cooling,core.Heat) : 0;
+            if(heat>0) smoke??=new EngineSmoke(game.Interior.Root);
+            smoke?.Tick(heat);
+            if(thermalVent && (heat>0 || fizz>0))
+            {
+                float metres=Vector3.Distance(game.eyes.transform.position,EngineSmoke.Bay);
+                float gain=EngineFeedback.Fizzle(heat,metres,!outside,game.damage.Pressure/101.3f);
+                Loop(thermal,thermalVent,gain>0,ref fizz,5,settings.engine*gain);
+                Pan(thermal,EngineSmoke.Bay);
+            }
             if(!game.AtTitle)
             {
                 fauna??=new FaunaVoices(game);
@@ -248,7 +279,7 @@ namespace Heliopause
                 Pan(collision,hitPoint);
             }
             if(vent) vent.volume=game.damage.LeakGain*settings.ambience*(outside?air:1);
-            if(valve.clip) valve.volume=outside?0:.65f*settings.cues;
+            if(valve.clip) valve.volume=outside?0:.29f*settings.cues;
             fabric.volume=.64f*settings.cues*cabin;
             relay.volume=.74f*settings.cues*cabin;
             door.volume=.74f*settings.cues*(outside?air:cabin);
@@ -334,13 +365,15 @@ namespace Heliopause
             if(!music) return;
             if(vent) vent.volume=0;
             fauna?.Stop();
-            foreach(var source in new[]{fabric,relay,door,starter,takeoff,crossing,transit,water,music,entry,compressor,valve,carriage,collision})
+            smoke?.Dispose();
+            smoke=null;
+            foreach(var source in new[]{fabric,relay,door,starter,takeoff,crossing,transit,water,music,entry,compressor,valve,carriage,collision,thermal})
             {
                 source.Stop();
                 source.clip=null;
             }
             showering=warping=scorePaused=entryLocked=needsAir=false;
-            flow=field=compression=0;
+            flow=field=compression=fizz=0;
         }
     }
 }

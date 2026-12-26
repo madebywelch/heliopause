@@ -175,8 +175,8 @@ namespace Heliopause
                     bool enabled=(i*6+j) switch
                     {
                         0=>!e.InOrbit && !e.Afloat,
-                        1=>e.EngineOn,
-                        2=>e.EngineOn && (e.Hovering || e.InOrbit),
+                        1=>e.DriveReady,
+                        2=>e.DriveReady && (e.Hovering || e.InOrbit),
                         4=>e.InOrbit && e.Path.OrbitSafe,
                         7=>e.EngineOn && e.Throttle>0,
                         8=>e.EngineOn && e.Throttle<1,

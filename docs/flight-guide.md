@@ -8,7 +8,7 @@ For playtest feedback, read the four-digit **Build** number at the top right of 
 
 Choose **Fair weather** or **Storm front** on the title screen, then click **New session** or press **Enter**. The weather keeps changing after you start. Open **Controls & settings** to review the keys or change steering and audio settings.
 
-1. Aim at the right-hand chair and press **E**. The left seat is for observation. Press **I** to start the engines. Let the turbines spool up. Hold **Left Shift** until the throttle reaches 20%.
+1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. Press **I** to start the engines. In the engine room the shield vibrates and the mounts rattle more at high speed or high reactor temperature. Watch the 3.5-second countdown. You can set the throttle during startup by holding **Left Shift** to 20%. Lift, steering thrust and warp become available at the end of the countdown. Cutting the engine stops thrust immediately and the turbines wind down over 2.8 seconds.
 2. Hold **Space** to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** and increase throttle to climb faster. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
 3. Release **Space** to fly where the nose points. The throttle stays where you set it, even when you leave the chair. At speed, compare your heading with your ground track. Turning the nose or firing the lift jets takes time to bend your flight path. In atmospheric flight, holding **Left Ctrl** reduces throttle to 20%. Release and press again to go below 20% and cut powered lift. Hold **C** to descend under power.
 4. Use the mouse or arrow keys to steer. **Q** and **E** roll the ship. **R** levels the nose and wings. **H** brakes and holds position at 20% power. The ship leans into crosswinds and steers its jets to oppose drift. Press **H** again to release, change throttle or use a translation control. You can also start a hover from the ground with **H** at 20% or more.
@@ -18,8 +18,8 @@ Choose **Fair weather** or **Storm front** on the title screen, then click **New
 
 ![Kestrel halfway between Vesper and Ochre on the live system map](images/map.webp)
 
-1. From the right seat, press **M** or click **MAP**. Drag to turn the map, scroll to zoom and select a world or its tab. The orbits and body sizes are exaggerated for readability. The simulation keeps running.
-2. While parked on dry ground, select another world and choose **Accept and set course**. The ship can hold one sealed dispatch. A Vesper to Ochre run pays 950 credits. You can also set a waypoint without accepting work.
+1. From the helm, press **M** or click **MAP**. Drag to turn the map, scroll to zoom and select a world or its tab. All four planets orbit one center. Over land, the map header shows the local biome. The orbits and body sizes are exaggerated for readability. The simulation keeps running.
+2. While parked on dry ground, select another world and choose **Accept and set course**. The ship can hold one sealed dispatch. The fee includes distance and a destination premium. You can also set a waypoint without accepting work.
 3. Use **Esc** to return to flight. Lift off and follow the warp instructions below. Check the arrival forecast on the map, then use **WX** for local storm motion. The forecast samples the projected entry point, which can be far from where you land.
 4. Land on dry ground on the destination world and let the ship settle. Open **M** and choose **Deliver and collect**. Diversions, flybys and water landings keep the dispatch aboard.
 
@@ -31,7 +31,7 @@ The manifest tracks the packet. It occupies no suit slot. Ending the session dis
 2. With the gear stowed, hold **Space** to climb above the atmosphere, at most 75 km. Release **Space**, press **R** to level and bring the throttle to 100% with **Left Shift**. Leave the movement keys released.
 3. Flight shows **TRAVERSE** as the ship accelerates toward 20 km/s along the planet’s curve. Check **TO DAY** as you fly. When it changes to **DAYLIGHT**, press **H** to brake over the sunlit side. **EST STOP** shows how much farther you’ll travel over the ground. Allow hundreds of kilometers at full speed.
 
-Navigation reports light at the surface. You can see the star from the cockpit while the ground below is still dark. **ECLIPSE** means the other world is blocking the sun.
+Navigation reports light at the surface. You can see the star from the cockpit while the ground below is still dark. **ECLIPSE** means another world is blocking the sun.
 
 ## Warp between worlds
 
@@ -40,7 +40,7 @@ In **M**, choose a world, then **Set waypoint**. Use **Align + warp** when clear
 1. Climb through the atmosphere. Above **75 km** you are clear of the air on every planet. Hold **Option** or **Alt** and select one of the other three planets on Navigation. Steer until the target clears the horizon.
 2. Press **J** for the ship to align and warp. You can also center the planet in the windscreen, click it and confirm. Hold either **Option** or **Alt** key to click an off-center planet, its label or the helm panels.
 3. Warp requires a clear path, instruments, ignition, at least 20% throttle and 6% battery reserve. Steering cancels alignment. **J** cancels a pending alignment or wait. During a crossing, **J** or **TURN** reverses course. The light trails follow the transfer direction in both cockpit and exterior views.
-4. Warp curves around the destination into a sunlit circular orbit 145 km above the surface. If the destination is in eclipse, wait for daylight in a stable orbit. At 20% throttle you coast. **T** toggles 30× time in a stable coasting orbit. Use the ground track to pick a region. If the planet blocks the route home, the warp control offers a timed wait at 20% throttle when your orbit is safe.
+4. Warp curves around the destination into a sunlit circular orbit 145 km above the surface. If the destination is in eclipse, wait for daylight in a stable orbit. At 20% throttle you coast. In vacuum, switching off the engine leaves gravity in control. Restarting with a lower forward throttle setting preserves forward momentum. Use **H** to brake and hold or **S** for reverse thrust. **T** toggles 30× time in a stable coasting orbit. Use the ground track to pick a region. If the planet blocks the route home, the warp control offers a timed wait at 20% throttle when your orbit is safe.
 
 Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual flight at 1× time, a strike can change your trajectory and damage the hull.
 
@@ -82,7 +82,7 @@ Hold **O** to inspect the local ship. Internal structure shows through the press
 
 ## Engineering
 
-Kestrel starts with its reactor online. The reactor supplies up to 650 kW and automatically reduces output at full charge. The battery covers any shortfall. At the aft console you can switch the reactor off or request **Overdrive** for up to 4.2 MW. From cold you have 40 seconds before the boost trips and locks out for a minute. Normal generation continues while the reactor cools.
+Kestrel starts with its reactor online. The reactor supplies up to 650 kW and automatically reduces output at full charge. The battery covers any shortfall. At the aft console you can switch the reactor off or request **Overdrive** for up to 4.2 MW. Arming overdrive leaves the core cool at idle. Demand above 650 kW heats it in proportion to the extra power drawn. Full boost from cold lasts 40 seconds. When the limit trips, watch for smoke at the outlets and the aft console. The vent hisses within five meters of the console. Normal generation continues through the one-minute cooldown.
 
 Walk aft past the hatch. The engineering door starts closed. Aim at the door or its frame and press **E** from either side. The panels retract into the bulkhead and reopen if you step into the closing doorway. The workshop display shows delivered thrust, turbine speed, battery charge, total power draw, hull integrity, thermal load and seal condition.
 

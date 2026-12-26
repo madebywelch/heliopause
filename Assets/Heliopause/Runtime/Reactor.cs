@@ -34,16 +34,27 @@ namespace Heliopause
             return true;
         }
 
+        double BoostLoad(float draw) => Enabled && Overdrive
+            ? Math.Clamp(((double)draw-RatedKW)/(BoostKW-RatedKW),0,1) : 0;
+
+        internal double BoostTimeAt(float draw)
+        {
+            double load=BoostLoad(draw);
+            return load>0?(1-heat)*BoostDuration/load:0;
+        }
+
         // A simulation step can straddle the cutout during fast orbital time.
         // Return the exact part that ran at the higher limit.
-        internal double Advance(double seconds)
+        internal double Advance(double seconds,float draw)
         {
             double boost=0;
-            if(Overdrive)
+            double load=BoostLoad(draw);
+            if(load>0)
             {
-                boost=Math.Min(seconds,(1-heat)*BoostDuration);
-                heat+=boost/BoostDuration;
-                if(heat>=1-1e-10)
+                double remaining=(1-heat)*BoostDuration/load;
+                boost=Math.Min(seconds,remaining);
+                heat+=boost*load/BoostDuration;
+                if(boost>=remaining || heat>=1-1e-10)
                 {
                     heat=1;
                     Overdrive=false;

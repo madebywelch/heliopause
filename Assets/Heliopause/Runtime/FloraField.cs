@@ -502,15 +502,21 @@ namespace Heliopause
                 double e=x+u,b=z+v;
                 float growth=Habitat.Regrowth(e,b,species);
                 if(growth<=.09f || Scoured(e,b) || !Ground(e,b,species,out var y,out var normal)) continue;
-                // A seed jitters the sample location, never the decision to
-                // grow. The same substrate vector paints the ground below.
+                // Thin viable sites with an independent stream so the surviving
+                // plants keep the same scale, yaw and family at every detail level.
                 var habitat=Habitat.Sample(e,b,y,normal);
                 int variant=species==4?habitat.ColonySize-1:habitat.Variety;
                 if(species==4 ? variant<0 : !habitat.Suitable(species)) continue;
+                if(species<4)
+                {
+                    uint selection=state^0x9e3779b9u;
+                    if(Draw(ref selection)>habitat.Abundance(species)) continue;
+                }
                 if(species==0 && !VisibleRoot(e,b)) continue;
                 var point=Point(e/Radius,b/Radius);
                 float vigour=species==4?habitat.Cracks:habitat.Soil;
                 float scale=(.62f+.72f*Draw(ref state))*(.76f+.38f*vigour)*(.59f+.41f*growth);
+                scale*=habitat.Stature(species);
                 if(species==0 && (!RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b))) continue;
                 float lean=species==0?.12f:species==4?1:.78f;
                 var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,lean));

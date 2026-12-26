@@ -21,7 +21,7 @@ Build/release publish-local "$key" Build/Heliopause.app Build/Updates Tools/Laun
 open "Build/Heliopause Launcher.app"
 ```
 
-The local launcher expects a sibling directory named `Updates`. Keep them together. It stores verified games in `~/Library/Application Support/Heliopause Launcher`. A signed manifest covers the build number, executable hash, archive length and hash, and test notes. The launcher verifies the app bundle before switching builds and again at launch. Installs use a staging directory and an atomic state file. Only the current and previous builds appear in the restore controls. Older version directories can remain on disk.
+When installed directly in Applications, the local launcher reads its feed from `~/Library/Application Support/Heliopause Launcher/Updates`. Use that folder as the output directory for `publish-local` on the test Mac. Outside Applications, keep the launcher with its sibling `Updates` folder. It stores verified games in `~/Library/Application Support/Heliopause Launcher`. A signed manifest covers the build number, executable hash, archive length and hash, and test notes. The launcher verifies the app bundle before switching builds and again at launch. Installs use a staging directory and an atomic state file. Only the current and previous builds appear in the restore controls. Older version directories can remain on disk.
 
 ## Publish the next game
 

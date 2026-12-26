@@ -1,5 +1,6 @@
 Shader "Heliopause/Jet dust"
 {
+    Properties { _ThermalSmoke ("Thermal smoke", Float) = 0 }
     SubShader
     {
         Tags { "Queue"="Transparent-25" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
@@ -18,6 +19,8 @@ Shader "Heliopause/Jet dust"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "../ShipVolume.hlsl"
             #include "../../Shaders/MarineSky.hlsl"
+
+            float _ThermalSmoke;
 
             struct Vertex
             {
@@ -44,7 +47,7 @@ Shader "Heliopause/Jet dust"
                 float2 screen=GetNormalizedScreenSpaceUV(i.clip);
                 float depth=LinearEyeDepth(SampleSceneDepth(screen),_ZBufferParams);
                 float fade=saturate((depth+TransformWorldToView(i.p).z)*2);
-                fade*=smoothstep(0,.34,HullDistance(i.p));
+                if(_ThermalSmoke<.5) fade*=smoothstep(0,.34,HullDistance(i.p));
                 float3 ray=i.p-_WorldSpaceCameraPos;
                 fade*=smoothstep(.22,1.32,length(ray));
                 clip(fade-.001);
@@ -69,6 +72,8 @@ Shader "Heliopause/Jet dust"
                 float3 ambient=.31*GroundLight()+.12*_SheetFlash;
                 float3 mineral=lerp(float3(.48,.42,.35),float3(.78,.53,.31),Aerosol(_WorldVariant));
                 float3 color=mineral*(ambient+scatter)*(.83+.35*grit.a);
+                if(_ThermalSmoke>.5)
+                    color=float3(.36,.39,.42)*(.32+ambient+.5*scatter)*(.72+.42*grit.a);
                 return half4(color,opacity);
             }
             ENDHLSL

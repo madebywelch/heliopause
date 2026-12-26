@@ -1,5 +1,5 @@
 """Articulate the photographed Kestrel entry. Runs in a temporary export scene."""
-from math import hypot
+from math import cos, hypot, pi, sin
 
 import bpy
 import boarding as source
@@ -142,6 +142,42 @@ def doors(col,mats):
         def panel(name,mat,u,v,low,high,r,a,b,edge=.002):
             profile=source.rounded(u,v,low,high,r)
             leaf.prism(name,mat,[(z,x) for x,z in profile],*depth(a,b),axis=1,bevel=edge)
+        if face>0:
+            # Fit the outboard relief inside the sliding pressure pocket. The
+            # outer wiper starts at 36 mm, the lock bosses stop at 32 mm.
+            def plate(name,mat,half,bottom,top,chamfer,a,b):
+                points=[(-half+chamfer,bottom),(half-chamfer,bottom),(half,bottom+chamfer),
+                        (half,top-chamfer),(half-chamfer,top),(-half+chamfer,top),
+                        (-half,top-chamfer),(-half,bottom+chamfer)]
+                leaf.prism(name,mat,[(z,x+.038) for x,z in points],*depth(a,b),axis=1,bevel=.002)
+            plate('Pressure gasket','rubber',.773,2.27,4.282,.242,.0055,.012)
+            plate('Armour flange','edge',.728,2.308,4.244,.226,.012,.016)
+            plate('Armour plate','petrol',.704,2.333,4.219,.217,.016,.020)
+            plate('Service panel','graphite',.57,2.473,4.079,.19,.020,.022)
+            def disc(name,mat,x,z,r,a,b,n=32):
+                lo,hi=depth(a,b)
+                leaf.rod(name,mat,(x,lo,z),(x,hi,z),r,n,.0006)
+            for mat,r,a,b,n in [('rubber',.476,.022,.024,12),('liner',.445,.024,.026,12),
+                                ('edge',.353,.026,.027,40),('petrol',.326,.027,.028,40),
+                                ('rubber',.247,.028,.029,40),('brass',.181,.029,.031,8),
+                                ('graphite',.136,.031,.032,8)]:
+                disc('Lock drum',mat,.038,3.34,r,a,b,n)
+            for k in range(12):
+                angle=pi*k/6
+                disc('Lock bolt','brass',.038+.395*cos(angle),3.34+.395*sin(angle),.021,.026,.030,8)
+            for side in (-1,1):
+                x=.038+side*.623
+                for level in (2.74,3.26,3.78):
+                    panel('Latch','liner',x-.061,x+.061,level-.107,level+.107,.024,.020,.028)
+                    panel('Witness','lamp',x-.022,x+.022,level-.048,level+.048,.009,.028,.029)
+            for k in range(5):
+                x=.038+(k-2)*.104
+                panel('Index','brass' if k else 'lamp',x-.036,x+.036,3.907,3.968,.009,.022,.025)
+            panel('Toe plate','liner',-.324,.40,2.54,2.686,.034,.022,.026)
+            for k in range(3):
+                h=2.565+k*.042
+                panel('Tread','rubber',-.271,.347,h,h+.015,.004,.026,.028)
+            continue
         panel('Compression rail','petrol',-.745,-.517,2.266,4.288,.03,.0055,.009)
         panel('Cladding','pearl',-.513,.939,2.267,4.287,.084,.0055,.028,.007)
         panel('Shoe guard','liner',-.498,.923,2.289,2.474,.064,.028,.030,.0008)

@@ -26,8 +26,8 @@ namespace Heliopause
                 float sustained=Draw-(Reactor?.Enabled==true?Reactor.RatedKW:0);
                 if(sustained<=0) return double.PositiveInfinity;
                 if(Reactor?.Overdrive!=true) return energy/sustained;
-                double hours=Reactor.BoostSeconds/3600d;
-                double remaining=energy-(Draw-Reactor.BoostKW)*hours;
+                double hours=Reactor.BoostTimeAt(Draw)/3600d;
+                double remaining=energy-Math.Max(0,Draw-Reactor.BoostKW)*hours;
                 if(remaining<=0) return energy/(Draw-Reactor.BoostKW);
                 return hours+Math.Min(CapacityKWh,remaining)/sustained;
             }
@@ -40,12 +40,13 @@ namespace Heliopause
             float t=Math.Clamp(throttle,0,1);
             float engine=running ? 22+4778*t*t+235*Math.Clamp(maneuver,0,1) : 0;
             Draw=Math.Max(0,services)+engine;
-            double boost=Reactor?.Advance(seconds)??0;
-            if(boost>0) Integrate(boost,Reactor.BoostKW);
-            if(seconds>boost) Integrate(seconds-boost,Reactor?.LimitKW??0);
+            double boost=Reactor?.Advance(seconds,Draw)??0;
+            if(boost>0) Integrate(boost,Math.Min(Draw,Reactor.BoostKW));
+            if(seconds>boost) Integrate(seconds-boost,Reactor?.Enabled==true?Reactor.RatedKW:0);
             if(!Live) Draw=0;
             if(Reactor!=null)
-                Reactor.OutputKW=energy>=CapacityKWh?Math.Min(Draw,Reactor.LimitKW):Reactor.LimitKW;
+                Reactor.OutputKW=energy>=CapacityKWh || Draw>Reactor.RatedKW
+                    ? Math.Min(Draw,Reactor.LimitKW) : Reactor.Enabled?Reactor.RatedKW:0;
         }
 
         void Integrate(double seconds,float supply) =>

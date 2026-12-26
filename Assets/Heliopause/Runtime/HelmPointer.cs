@@ -226,6 +226,7 @@ namespace Heliopause
             if(Selected || inspecting)
             {
                 if(!game.EngineOn) return "Ignition required";
+                if(game.Starting) return $"Starting   {game.StartRemaining:0.0} s";
                 if(NeedCoast(game)) return game.Throttle<.2f ? "More thrust needed" : "Coast while waiting";
                 if(route.WaitRequired) return $"Clear in {route.WaitSeconds/30:0} s at 30×";
                 return route.Aligned ? "Aligned" : "Auto alignment";
@@ -233,6 +234,7 @@ namespace Heliopause
             if(game.Warp>1) return "Time 30×    T resume";
             if(OverTag) return "Click to select";
             if(!game.EngineOn) return "I ignite   /   Opt + click";
+            if(game.Starting) return $"Starting   {game.StartRemaining:0.0} s";
             if(game.Throttle<.2f) return "Shift to 20% throttle";
             if(route.WaitRequired) return NeedCoast(game) ? "Ctrl to 20% to wait" : "Blocked   J to wait";
             return Free ? "Select destination" : "J warp   /   Opt + click";
@@ -244,6 +246,7 @@ namespace Heliopause
             if(route.Active) return "Reverse course";
             if(route.Assisting) return "Cancel guidance";
             if(!game.EngineOn) return "Start engines";
+            if(game.Starting) return $"Starting   {game.StartRemaining:0.0} s";
             if(NeedCoast(game)) return "Set 20% throttle";
             return route.WaitRequired ? "Wait 30× + warp" : route.Aligned ? "Warp" : "Align + warp";
         }

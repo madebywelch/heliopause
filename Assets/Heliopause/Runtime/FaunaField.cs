@@ -185,6 +185,8 @@ namespace Heliopause
                 size=3;
             }
             if(DistanceSq(cx-eyeX,cz-eyeZ)>(Range+16)*(Range+16)) return;
+            // One climate sample per family, independent of the order its members stream in.
+            int species=-1;
             for(int slot=0;slot<size && Count<Capacity;slot++)
             {
                 uint id=unchecked(group+0x9e3779b9u*(uint)slot);
@@ -193,6 +195,11 @@ namespace Heliopause
                 for(int k=0;k<Count;k++) if(animals[k].pose.Id==id) { present=true; break; }
                 for(int k=0;k<departures && !present;k++) present=departed[k].id==id;
                 if(present || WasKilled(id)) continue;
+                if(species<0)
+                {
+                    var habitat=Habitat.Sample(cx,cz,Height(cx,cz),Vector3.up);
+                    species=habitat.Animal((group>>8)*(1f/16777216));
+                }
                 uint rng=id;
                 float scale=.80f+.27f*Sample(ref rng);
                 for(int trial=0;trial<9;trial++)
@@ -203,11 +210,11 @@ namespace Heliopause
                     if(DistanceSq(x-eyeX,z-eyeZ)>Range*Range || Occupied(x,z,id,4) ||
                         !Support(x,z,out float y,out var normal) || Blocked(x,z,y,scale)) continue;
                     var food=Habitat.Sample(x,z,y,normal);
-                    if(food.Wind>.68f || y>72 || (Biome(world)==0
+                    if(food.Wind>.68f || y>72 || (Biome(species)==0
                         ? food.Grass<.19f || food.Moisture<.44f
                         : food.Soil<.22f && food.Cracks<.46f)) continue;
                     float bearing=(Sample(ref rng)-.5f)*Tau;
-                    var member=Herd.Family(group,world,slot);
+                    var member=Herd.Family(group,species,slot);
                     var feet=animals[Count].feet;
                     Array.Clear(feet.anchors,0,6);
                     Array.Clear(feet.offsets,0,6);
@@ -215,7 +222,7 @@ namespace Heliopause
                     trail.Clear();
                     trail.duration=trail.attempt=0;
                     animals[Count++]=new Animal {
-                        pose=new FaunaContact{ Id=id,Herd=group,Rank=slot,Species=world,East=x,North=z,Scale=scale,
+                        pose=new FaunaContact{ Id=id,Herd=group,Rank=slot,Species=species,East=x,North=z,Scale=scale,
                             Phase=Sample(ref rng)*Tau,Direction=Bearing(bearing),Sentinel=member.Sentinel,
                             Travel=Vector2.up,Scuffs=feet.offsets },
                         homeX=x,homeZ=z,ground=y,slope=normal,heading=bearing,member=member,trail=trail,feet=feet

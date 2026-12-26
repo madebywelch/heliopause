@@ -275,6 +275,16 @@ Shader "Heliopause/Wet Basalt"
                     gloss *= 1-.58*deposit;
                 }
 
+                if (ground>0 && island>.5)
+                {
+                    float3 regionPoint = Domain(RegionalPoint(seaUV),_WorldVariant);
+                    float4 region = BiomeWeights(regionPoint,local.y,0);
+                    float2 bands = ThermalBands(regionPoint,local.y,_WorldVariant);
+                    float wash = smoothstep(.1,1.3,local.y)*smoothstep(.61,.96,i.normal.y);
+                    float3 tint = BiomeTint(region,_WorldVariant,bands)*(.52+.87*lightGrain);
+                    albedo = lerp(albedo,tint*earth,wash*(.48+.35*blanket));
+                    gloss = lerp(gloss,.52,wash*region.w*soil*.72);
+                }
                 float4 scar = ExcavatedStone(seaUV,dist/max(1,_ScreenParams.y));
                 float rubble = (.73+.55*cavities)*(1-.36*joint-.28*fine);
                 albedo = lerp(albedo,scar.rgb*rubble,scar.a);

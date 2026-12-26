@@ -259,6 +259,12 @@ namespace Heliopause
             {
                 string state=game.InOrbit ? (game.Path.OrbitSafe?"Orbit":"Spaceflight") :
                     game.Hovering?"Flight":game.Afloat?"Afloat":"Surface";
+                if(!game.InOrbit && !game.Afloat)
+                {
+                    double x=game.Latitude*OceanWorld.Radius,z=game.SurfaceAngle*OceanWorld.Radius;
+                    float height=OceanWorld.Height(x,z);
+                    if(height>0) state+="    /    "+Habitat.Sample(x,z,height,Vector3.up).BiomeName;
+                }
                 mode=$"{route.Origin}    /    {state}";
                 detail=$"{Avionics.SpaceRange(game.Altitude*.001)} altitude    /    {game.PilotSpeed:N0} m/s";
             }

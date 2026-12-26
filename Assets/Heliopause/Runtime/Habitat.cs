@@ -8,6 +8,12 @@ namespace Heliopause
     public readonly struct Habitat
     {
         public readonly float Grass, Rock, Cracks, Soil, Moisture, Wind, Elevation, Clearance, Up;
+        public readonly BiomeBlend Region;
+        public readonly ThermalZone Zone;
+        public string BiomeName => BiomeNames.Dominant(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
+        internal float Abundance(int kind) => Niche.Abundance(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
+        internal float Stature(int kind) => PlantStature.Scale(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
+        public int Animal(float sample) => Niche.Animal(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat,sample);
         readonly bool arid;
         internal readonly int Variety;
         public Vector4 Cover => new(Grass,Rock,Cracks,Soil);
@@ -41,6 +47,15 @@ namespace Heliopause
             Clearance=height+OpenOcean.Draft-Waterline(east,north);
             Up=normal.y;
             var p=Point(east/Radius,north/Radius);
+            // Seeded spherical coordinates keep ecotones fixed through tile reloads,
+            // origin shifts and weather. Match BiomeWeights in Geology.hlsl.
+            var domain=Domain(World);
+            var q=p*domain.w+(Vector3)domain;
+            var region=RotateBand(q);
+            float rain=.68f*Noise(region*.00145f)+.32f*Noise(q*.0067f);
+            float shelter=.62f*Noise(q*.0027f)+.38f*Noise(region*.011f);
+            Region=new BiomeBlend(rain,shelter,height);
+            Zone=new ThermalZone(World,p.x/(float)Radius,Noise(region*.00063f),height);
             var bed=Substrate(World,east,north,height,normal);
             float high=Ramp(14,83,height);
             // The upwind face sheds soil. Thin patches expose joints even
@@ -62,6 +77,8 @@ namespace Heliopause
             // the planet's baseline so dry-adapted populations can thrive.
             float baseline=(arid?.51f:.58f)+.22f*Squall.Humidity(World);
             float water=Moisture-baseline+.14f*(Soil-.68f)-.26f*(Wind-.23f);
+            water+=.18f*(Region.Marsh-Region.Heath)+.08f*Region.Woodland;
+            water-=.23f*Zone.Heat+.17f*Zone.Frost;
             Variety=water<-.06f?1:water>.07f?2:0;
         }
 

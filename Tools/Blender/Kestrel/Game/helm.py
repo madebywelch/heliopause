@@ -1,4 +1,4 @@
-"""Flight-ready fittings on the two original Kestrel suspension chairs."""
+"""Single pilot station for the flight-ready Kestrel."""
 import bpy
 import bmesh
 from interior import DECK, Fixture, M, V, AX, AY, Z, rotate
@@ -131,9 +131,9 @@ def prepare():
     bridge = fascia.users_collection[0]
     # Remove both pedal boxes, six inert displays and the fixed compass.
     strip(fascia, lambda p, d: d.y < 4 and (p.z > .61 or .15 < abs(p.y) < 1.60))
-    for side in ('Port', 'Starboard'):
-        chair = bpy.data.objects['Bridge | ' + side + ' suspension chair']
-        strip(chair, lambda p, d: p.x < -9.02 and p.z > .68)
+    bpy.data.objects.remove(bpy.data.objects['Bridge | Port suspension chair'], do_unlink=True)
+    chair = bpy.data.objects['Bridge | Starboard suspension chair']
+    strip(chair, lambda p, d: p.x < -9.02 and p.z > .68)
     # The planter is solid. Strip its three false drawer fronts, trims and pulls.
     planter = bpy.data.objects['Salon | Atrium planter']
     removed = strip(planter, lambda p, d: p.x > -5.46 and .20 < p.z < .70 and d.x < .05)

@@ -62,7 +62,7 @@ namespace Heliopause
             var flight=game.Local;
             if(game.Lost || game.Crew?.Visiting==true || !game.Power.Live || game.InOrbit || game.Route.Active || !flight.Active ||
                 flight.Lifting || flight.HullRest || flight.Tumbling || flight.Offshore && flight.Clearance<=0 ||
-                game.Holding && game.EngineOn && flight.Velocity.sqrMagnitude<.09f)
+                game.Holding && game.DriveReady && flight.Velocity.sqrMagnitude<.09f)
             {
                 scan=0;
                 if(Seconds>0) Clear();
@@ -133,7 +133,7 @@ namespace Heliopause
             var flight=game.Local;
             var v=flight.Velocity;
             float height=flight.Position.y;
-            float power=game.EngineOn?game.Throttle:0;
+            float power=game.DriveReady?game.Throttle:0;
             var pose=game.Rotation;
             // Surface relief is capped at 150 m. Exclude high passes unless
             // a powered dive or a ballistic descent can reach the surface.

@@ -67,7 +67,7 @@ namespace Heliopause
                 PlantBoot(body,suit,"Left",-1,lounge);
                 PlantBoot(body,suit,"Right",1,lounge);
             }
-            bool controls=!lounge && !KestrelLounge.Same(seat,KestrelHelm.Observer);
+            bool controls=!lounge;
             left.Pose(body,controls?KestrelHelm.Stick:null,externalDeck,lounge);
             right.Pose(body,controls?KestrelHelm.ThrottleGrip:null,externalDeck,lounge);
         }

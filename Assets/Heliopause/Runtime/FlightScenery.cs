@@ -37,7 +37,7 @@ namespace Heliopause
             {
                 var light=SolarSystem.AtWorld(i,epoch);
                 sun[i]=Vector(light.PlanetDirection,light.Irradiance);
-                var delta=BinarySystem.Separation(i,epoch)/OceanWorld.Radius;
+                var delta=BinarySystem.Transit(i,epoch)/OceanWorld.Radius;
                 transit[i]=new Vector4((float)delta.x,(float)delta.y,(float)delta.z,Mathf.Sin(light.AngularRadius));
             }
             Shader.SetGlobalVectorArray("_Sun",sun);

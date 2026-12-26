@@ -17,7 +17,7 @@ namespace Heliopause
         Orbit arrival;
 
         int selected=-1;
-        int TargetFor(int world) => selected<0 || selected==world ? BinarySystem.Companion(world) : selected;
+        int TargetFor(int world) => selected<0 || selected==world ? BinarySystem.Next(world) : selected;
         public int TargetWorld => TargetFor(OceanWorld.World);
         public string Origin => OceanWorld.Name(OceanWorld.World);
         public string Destination => OceanWorld.Name(TargetWorld);
@@ -199,7 +199,7 @@ namespace Heliopause
         }
 
         static bool CanAssist(Expedition game) =>
-            game.InOrbit && !game.DoorOpen && game.EngineOn && game.Throttle>=.2f &&
+            game.InOrbit && !game.DoorOpen && game.DriveReady && game.Throttle>=.2f &&
             game.PowerPercent>=WarpReserve && game.systems.IsOn("Instruments");
 
         public void CancelAssist(Expedition game)
@@ -264,9 +264,7 @@ namespace Heliopause
             var bearing=math.normalize(math.lerp(side,lateral,math.smoothstep(.06,.5,alignment)));
             radial=.8*sun+.6*bearing;
             if(math.abs(radial.x)>.94) radial=.8*sun+.6*lateral;
-            // At either destination only its close companion can eclipse
-            // the star. On a long crossing this is not the departure world.
-            var neighbour=math.normalize(BinarySystem.Separation(world,epoch));
+            var neighbour=math.normalize(BinarySystem.Transit(world,epoch));
             if(math.dot(neighbour,sun)<.98) return true;
             lateral=PlaneNormal(sun,neighbour);
             side=math.cross(lateral,sun);

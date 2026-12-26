@@ -5,12 +5,12 @@ using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
-    // A perspective camera in chart units. Binary separations and radii are
+    // A perspective camera in chart units. Planet separations and radii are
     // enlarged for legibility. Flight distances still use the real ephemeris.
     sealed class StarPlot : IDisposable
     {
         const int Count=OceanWorld.WorldCount;
-        const float Eye=835, Separation=470, Radius=56, BinaryScale=9.5e-6f;
+        const float Eye=835, Separation=375, Radius=49, SystemScale=9.3e-6f;
         readonly Vector4[] bodies=new Vector4[Count], limits=new Vector4[Count+1];
         readonly Vector4[] rowX=new Vector4[Count+1],rowY=new Vector4[Count+1],rowW=new Vector4[Count+1];
         readonly Rect[] tags=new Rect[Count];
@@ -47,7 +47,7 @@ namespace Heliopause
 
         public void Reset()
         {
-            angles=new(41,6);
+            angles=new(14,6);
             pan=Vector2.zero;
             Zoom=1;
             dragging=false;
@@ -65,27 +65,25 @@ namespace Heliopause
         public void Calculate()
         {
             double epoch=BinarySystem.Time;
-            var other=SolarSystem.Secondary(epoch);
-            var star=SolarSystem.Centre(epoch);
-            var x=V(math.normalize(other));
-            var y=V(math.normalize(other*.5-star));
-            var z=Vector3.Cross(x,y);
+            var x=V(math.normalize(BinarySystem.Separation(0,1,0)));
+            var z=V(math.normalize(BinarySystem.Spin));
+            var y=Vector3.Cross(z,x);
             var rotation=Quaternion.Euler(angles.x,angles.y,0);
             Vector3 Basis(Vector3 axis)=>x*axis.x+y*axis.y+z*axis.z;
             right=Basis(rotation*Vector3.right);
             up=Basis(rotation*Vector3.up);
             toward=Basis(rotation*Vector3.forward);
 
-            var origin=other*.5-math.normalize(other*.5-star)*(SolarSystem.Distance*.38);
-            Vector3 Locate(double3 centre)=>Vector3.forward*Eye+Axis(V((centre-origin)/SolarSystem.Distance))*Separation;
-            var starCentre=Locate(star);
+            var root=new Vector3(85,0,Eye);
+            var starCentre=root+Axis(V(SolarSystem.Centre(epoch)/SolarSystem.Distance))*Separation;
             sun=new(starCentre.x,starCentre.y,starCentre.z,39);
-            Ring(Count,starCentre,Axis(x)*Separation,Axis(y)*Separation);
+            var orbit=V(math.normalize(SolarSystem.Centre(epoch)));
+            var along=V(math.normalize(SolarSystem.Centre(epoch+SolarSystem.Period*.25)));
+            Ring(Count,starCentre,Axis(orbit)*Separation,Axis(along)*Separation);
             for(int i=0;i<Count;i++)
             {
-                var root=Locate(i<2?default:other);
-                var radial=V(BinarySystem.PairOffset(i,epoch)*BinaryScale);
-                var tangent=Vector3.Cross(V(math.normalize(BinarySystem.Spin(i))),radial);
+                var radial=V(BinarySystem.Centre(i,epoch)*SystemScale);
+                var tangent=Vector3.Cross(z,radial);
                 var a=Axis(radial);
                 var centre=root+a;
                 bodies[i]=new(centre.x,centre.y,centre.z,Radius);
@@ -262,7 +260,7 @@ namespace Heliopause
             {
                 float altitude=(float)(math.length(offset)-OceanWorld.Radius);
                 float close=Mathf.Min(altitude,200000);
-                return Relative(home,offset,close*local+(altitude-close)*BinaryScale);
+                return Relative(home,offset,close*local+(altitude-close)*SystemScale);
             }
             var remaining=offset-BinarySystem.Separation(home,target,time);
             double shell=OceanWorld.Radius+ProximityFlight.OrbitHeight;

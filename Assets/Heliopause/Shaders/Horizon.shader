@@ -150,7 +150,14 @@ Shader "Heliopause/Horizon"
                 float wet = .45*WeatherDomain(world).w+.31*shelfTone+.24*plume-.28*abs(normal.x);
                 float grove = smoothstep(.29,.63,wet)*(1-smoothstep(.59,.83,rift));
                 float3 leaves = world>2.5 ? float3(.28,.36,.39) : lerp(float3(.053,.122,.084),float3(.43,.094,.032),Biome(world));
-                rock = lerp(rock,leaves,.26*habitat*grove);
+                if (ground>.1 && footprint<450)
+                {
+                    float4 region = BiomeWeights(q,ground,footprint);
+                    float2 bands = ThermalBands(q,ground,world);
+                    float coverage = smoothstep(.1,1.3,ground)*smoothstep(.61,.96,slope)*(1-smoothstep(160,450,footprint));
+                    rock = lerp(rock,BiomeTint(region,world,bands)*(.58+.71*detail),.76*coverage);
+                    rock = lerp(rock,leaves,.26*habitat*grove*ForestDensity(region,bands));
+                }
                 rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,abs(normal.x)+relief*.11)*(1-Biome(world)));
                 float shoreWidth = lerp(.28,1.6,smoothstep(.9,12,footprint));
                 // A pixel straddling a steep coastal ridge sees both land and

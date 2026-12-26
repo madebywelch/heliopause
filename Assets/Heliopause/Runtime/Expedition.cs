@@ -49,6 +49,9 @@ namespace Heliopause
         public AudioClip boot, gravel;
         public AudioSource foley, engines, starter;
         public float EngineSpool {get; private set;}
+        public bool DriveReady => EngineOn && EngineSpool>=1;
+        public bool Starting => EngineOn && !DriveReady;
+        public float StartRemaining => DriveResponse.StartSeconds*(1-EngineSpool);
         AudioLowPassFilter engineFilter;
         public ProximityFlight Local { get; private set; } = new();
         public bool Hovering => Local.Active;
@@ -128,8 +131,8 @@ namespace Heliopause
         string notice;
         Transform suitHelmet;
         PilotSeat pilotSeat;
-        Vector3 windowSeat=KestrelHelm.Observer;
-        float WindowYaw => Model ? KestrelLounge.Contains(windowSeat)?-90:0 : 69;
+        Vector3 windowSeat=KestrelLounge.Aft;
+        float WindowYaw => Model ? -90 : 69;
         enum Use { None, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, ReactorPower, ReactorBoost }
         Use focus;
 
@@ -579,16 +582,14 @@ namespace Heliopause
                     focus=Use.Desk;
                     Prompt="E   Sit on the settee";
                 }
-                else if(Crew.Visiting && !(Model && hit && surface.collider.name=="Observer")) return;
+                else if(Crew.Visiting) return;
                 else if(hit && !Outside && surface.collider.name=="Helm")
                 {
                     focus=Use.Chair;
                     Prompt="E   Take the helm";
                 }
-                else if(hit && !Outside && !steps.Overturned && (surface.collider.name is "Chart desk" or "Folding seat" or "Observer"))
+                else if(!Model && hit && !Outside && !steps.Overturned && (surface.collider.name is "Chart desk" or "Folding seat"))
                 {
-                    windowSeat=KestrelHelm.Observer;
-                    if(Crew.SeatBusy(windowSeat)) { Prompt="Observer seat occupied"; return; }
                     focus=Use.Desk;
                     Prompt="E   Sit by the window";
                 }
@@ -689,7 +690,7 @@ namespace Heliopause
                                : walking ? (Seat == Station.Helm ? helmExit : new Vector3(0,.035f,-1.82f))
                                : (helm ? new Vector3(0,0,2.32f) : new Vector3(.37f,0,-2.06f));
             yaw = walking ? (lounge?-90:180) : helm ? 0 : Model ? WindowYaw : 63;
-            if(walking) windowSeat=KestrelHelm.Observer;
+            if(walking) windowSeat=KestrelLounge.Aft;
             pitch = walking ? 6 : helm ? HelmPitch : 0;
             motor.enabled = false;
             transform.SetPositionAndRotation(feet, walking ? Feet.Facing(yaw) : Quaternion.Euler(0,yaw,0));
@@ -763,6 +764,7 @@ namespace Heliopause
                 }
                 Leveling=Holding=false;
                 Warp=1;
+                EngineSpool=0;
                 EngineOn=true;
                 sounds.Ignition(true);
                 Throttle=0;
@@ -802,6 +804,7 @@ namespace Heliopause
                 SetThrottle(Throttle+(action=="Increase"?.01f:-.01f));
                 return;
             }
+            if(!DriveReady) { Notify($"IGNITION   {StartRemaining:0.0} S"); return; }
             if(action=="Level")
             {
                 if(Hovering || InOrbit)
@@ -880,16 +883,17 @@ namespace Heliopause
 
         void Flight(Keyboard k, float dt)
         {
+            EngineSpool=DriveResponse.Step(EngineSpool,EngineOn,dt);
             bool pilot=k!=null && Seat==Station.Helm;
             bool descend=pilot && (k.cKey.isPressed || Settings.ctrlDescends && k.leftCtrlKey.isPressed);
             float lift=pilot?(k.spaceKey.isPressed?1:0)-(descend?1:0):0;
-            if(!InOrbit && !Hovering && pilot && EngineOn && !DoorOpen && damage.CanSeal)
+            if(!InOrbit && !Hovering && pilot && DriveReady && !DoorOpen && damage.CanSeal)
             {
                 strain=Throttle>.55f ? strain+dt*(Throttle-.55f)*5 : 0;
                 if((lift>0 && Throttle>=.2f) || strain>1) Lift();
             }
             else strain=0;
-            bool control=pilot && EngineOn && !Route.Active && (InOrbit || Hovering);
+            bool control=pilot && DriveReady && !Route.Active && (InOrbit || Hovering);
             var before=Rotation;
             float oldHeight=Altitude;
             var stick=control?new Vector2((k.rightArrowKey.isPressed?1:0)-(k.leftArrowKey.isPressed?1:0),
@@ -945,7 +949,7 @@ namespace Heliopause
                 Orient(Local.ContactTurn(dt)*hull);
             }
             Translation=Vector3.zero;
-            float power=EngineOn ? Throttle : 0;
+            float power=DriveReady ? Throttle : 0;
             float drive=Mathf.InverseLerp(.2f,1,power);
             float forward=axis!=0 ? axis : Holding || Route.Assisting || lift!=0 || Local.Lifting ? 0 : drive;
             var input=new Vector3(side,lift,forward);
@@ -985,7 +989,7 @@ namespace Heliopause
             }
             else
             {
-                if(Hovering && EngineOn)
+                if(Hovering && DriveReady)
                 {
                     float liftJets=lift!=0 ? .88f*lift : .5f*(1-Mathf.InverseLerp(550,9800,Altitude));
                     Translation=new(side,liftJets,forward);
@@ -1030,15 +1034,14 @@ namespace Heliopause
             else if(Altitude>2400) Route.Track(Latitude,SurfaceAngle,Altitude);
             if((oldHeight<Squall.AtmosphereTop)!=(Altitude<Squall.AtmosphereTop) && envelope)
                 switches.PlayOneShot(envelope,Settings.ambience*.56f);
-            EngineSpool=Mathf.MoveTowards(EngineSpool,EngineOn?1:0,dt/(EngineOn?1.6f:2.1f));
             float spooled=Mathf.SmoothStep(0,1,EngineSpool);
-            Output=Mathf.MoveTowards(Output,EngineOn?(.045f+.955f*Throttle)*spooled:0,dt*1.2f);
+            Output=Mathf.MoveTowards(Output,EngineOn?(.045f+.955f*power)*spooled:0,dt*1.2f);
             MixEngine(dt);
             // The reactor can bring a dead bus back online. Restore cabin
             // circuits on recovery, leaving propulsion for the pilot to restart.
             bool live=Power.Live;
             float services=systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active?6400:0);
-            Power.Tick(elapsed,services,EngineOn,Output,Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
+            Power.Tick(elapsed,services,EngineOn,DriveReady?Output:0,Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
             if(live!=Power.Live)
             {
                 if(!Power.Live)

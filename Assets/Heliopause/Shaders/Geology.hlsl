@@ -9,6 +9,61 @@ float3 Domain(float3 p, float world)
     return p*d.w+d.xyz;
 }
 
+// Heath, meadow, woodland and marsh, from the same spherical fields as
+// Habitat and BiomeBlend. Filter the fine patch boundaries on orbital views.
+float4 BiomeWeights(float3 q, float h, float footprint)
+{
+    float3 r = RotateBand(q);
+    float fine = 1-smoothstep(28,135,footprint);
+    float rain = .68*Field(r*.00145)+.32*lerp(.5,Field(q*.0067),fine);
+    float shelter = .62*Field(q*.0027)+.38*lerp(.5,Field(r*.011),fine);
+    float marsh = smoothstep(.60,.82,rain)*(1-smoothstep(2,12,h));
+    float heath = (1-marsh)*max(1-smoothstep(.20,.43,rain),smoothstep(42,81,h));
+    float forest = (1-marsh-heath)*smoothstep(.38,.62,shelter)*smoothstep(.36,.57,rain);
+    return float4(heath,max(0,1-marsh-heath-forest),forest,marsh);
+}
+
+// Match ThermalZone and Habitat on the planet sphere, across all LODs.
+float2 ThermalBands(float3 q, float h, float world)
+{
+    float4 domain = _TerrainDomain[(int)world];
+    float latitude = abs(q.x-domain.x)/(domain.w*1700000);
+    float baseTemp = world==0 ? .59 : world==1 ? .72 : world==2 ? .64 : .47;
+    float t = baseTemp+.88*(Field(RotateBand(q)*.00063)-.5)-.62*latitude-.002*max(0,h);
+    return float2(1-smoothstep(.18,.38,t),smoothstep(.70,.88,t));
+}
+
+float ForestDensity(float4 weights, float2 bands)
+{
+    return dot(weights,float4(.04,.12,1,.07))*(1-bands.x-bands.y)+dot(bands,float2(.025,.015));
+}
+
+float3 BiomeTint(float4 weights, float world, float2 bands)
+{
+    // Warm dry heath, flowering grass, shaded understory and dark wet sedges.
+    float3 heath = float3(.39,.23,.146), meadow = float3(.293,.335,.089);
+    float3 wood = float3(.052,.122,.077), marsh = float3(.055,.207,.189);
+    if (world==1)
+    {
+        heath=float3(.52,.24,.092); meadow=float3(.59,.41,.112);
+        wood=float3(.248,.068,.038); marsh=float3(.239,.227,.081);
+    }
+    else if (world==2)
+    {
+        heath=float3(.383,.205,.306); meadow=float3(.167,.383,.29);
+        wood=float3(.056,.121,.155); marsh=float3(.063,.264,.321);
+    }
+    else if (world==3)
+    {
+        heath=float3(.52,.60,.63); meadow=float3(.33,.381,.292);
+        wood=float3(.124,.186,.216); marsh=float3(.18,.283,.363);
+    }
+    float3 mild = weights.x*heath+weights.y*meadow+weights.z*wood+weights.w*marsh;
+    float3 frost = lerp(float3(.49,.64,.73),float3(.81,.86,.88),weights.x);
+    float3 sand = lerp(float3(.74,.42,.17),float3(.57,.18,.074),weights.x);
+    return mild*(1-bands.x-bands.y)+frost*bands.x+sand*bands.y;
+}
+
 float Continent(float3 q)
 {
     float3 r = RotateBand(q);

@@ -166,14 +166,13 @@ namespace Heliopause
                 Box("Fascia",-.53f,.53f,.031f,.73f,9.61f,10.36f);
                 Box("Instrument cradle",.36f,1.46f,.727f,1.14f,9.806f,10.08f);
                 Box("Center plinth",-.128f,.128f,.031f,.081f,9.63f,10.47f);
+                const float x=.91f;
+                Box("Helm",x-.247f,x+.247f,.031f,.15f,8.356f,9.304f);
+                Box("Helm",x-.33f,x+.33f,.15f,.59f,8.53f,9.156f);
+                Box("Helm",x-.314f,x+.314f,.44f,1.36f,8.36f,8.68f);
+                Box("Helm",x-.41f,x+.41f,.5f,.693f,8.64f,9.041f);
                 for(int side=-1;side<=1;side+=2)
                 {
-                    float x=side*.91f;
-                    string name=side>0 ? "Helm" : "Observer";
-                    Box(name,x-.247f,x+.247f,.031f,.15f,8.356f,9.304f);
-                    Box(name,x-.33f,x+.33f,.15f,.59f,8.53f,9.156f);
-                    Box(name,x-.314f,x+.314f,.44f,1.36f,8.36f,8.68f);
-                    Box(name,x-.41f,x+.41f,.5f,.693f,8.64f,9.041f);
                     // Short cantilevers clear a standing approach from either side.
                     Wall("Fascia",side*.43f,9.973f,side*1.45f,9.73f,.031f,.73f,.726f);
                     Block("Console return",new(side*1.635f,.3805f,9.6275f),new(.61f,.699f,.925f));

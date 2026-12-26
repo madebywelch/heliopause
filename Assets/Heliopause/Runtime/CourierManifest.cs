@@ -25,7 +25,7 @@ namespace Heliopause
         {
             if((uint)origin>=OceanWorld.WorldCount || (uint)destination>=OceanWorld.WorldCount ||
                 origin==destination) return 0;
-            int crossing=BinarySystem.Companion(origin)==destination ? 0 : 650;
+            int crossing=Mathf.RoundToInt((float)BinarySystem.Distance(origin,destination)/1_000_000)*10;
             return 500+crossing+(destination==1?450:destination==3?250:0);
         }
 

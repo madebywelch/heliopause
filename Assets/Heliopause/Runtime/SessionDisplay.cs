@@ -140,15 +140,16 @@ namespace Heliopause
 
         void DriveDisplay(float w,float h)
         {
-            if(game.Route.Active || game.pointer.Free || (!game.Exterior && !game.AtLiftStop && Time.unscaledTime>=revealDriveUntil)) return;
+            if(game.Route.Active || game.pointer.Free || (!game.Exterior && !game.AtLiftStop && !game.Starting && Time.unscaledTime>=revealDriveUntil)) return;
             const float width=216;
             float x=w-width-40, y=h-91;
             float power=game.Throttle, speed=game.PilotSpeed;
             bool lift=!game.InOrbit && game.EngineOn;
             var accent=!game.EngineOn ? muted : lift && power<.2f ? amber : water;
-            string readout=game.AtLiftStop?"LIFT LIMIT":game.EngineOn?"THROTTLE":"ENGINES OFF";
+            string readout=game.Starting?"STARTING":game.AtLiftStop?"LIFT LIMIT":game.EngineOn?"THROTTLE":"ENGINES OFF";
             string status;
-            if(game.AtLiftStop) status=game.Settings.ctrlDescends?"Z again to cut lift":"Ctrl again to cut lift";
+            if(game.Starting) status=$"Ready in {game.StartRemaining:0.0} s";
+            else if(game.AtLiftStop) status=game.Settings.ctrlDescends?"Z again to cut lift":"Ctrl again to cut lift";
             else if(!game.InOrbit && !game.Hovering)
                 status=!game.Power.Live?"No power":game.Bay.Isolated?"Drive isolated":
                     game.damage.Integrity<=0?"Drive locked":!game.EngineOn?"[ I ]   Start engines":

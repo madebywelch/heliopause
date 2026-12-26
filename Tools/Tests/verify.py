@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""Run independent Unity checks against saved files. Never drive the open editor."""
+import argparse
+import concurrent.futures
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE = ROOT / "Build/FlightChecks"
+INPUTS = ("Assets", "Packages", "ProjectSettings")
+HARNESS = Path("Tools/Tests/RunChecks.cs")
+BUILDER = Path("Tools/Tests/PlaytestBuilder.cs")
+INJECT = Path("Assets/Heliopause/Editor/RunChecks.cs")
+AUDIO = Path("ProjectSettings/AudioManager.asset")
+SETTINGS = Path("ProjectSettings/ProjectSettings.asset")
+VERSION = Path("ProjectSettings/ProjectVersion.txt")
+LANES = ("quick", "kestrel", "surveyor")
+STOP = threading.Event()
+
+
+def inventory(root):
+    files = {}
+    for folder in INPUTS:
+        base = root / folder
+        if base.is_symlink():
+            raise ValueError(f"Unexpected link {base}")
+        for item in base.rglob("*"):
+            if item.is_symlink():
+                raise ValueError(f"Unexpected link {item}")
+            if item.is_file() and item.name != ".DS_Store":
+                files[item.relative_to(root)] = stamp(item)
+    return files
+
+
+def stamp(path):
+    stat = path.stat()
+    return stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+def revision(root, player=False):
+    script = BUILDER if player else HARNESS
+    return {**inventory(root), script: stamp(root / script)}
+
+
+def snapshot(root, before):
+    # Hold one generation in memory while the lanes sync. An edit during capture
+    # invalidates it, even if the editor saved a file of the same length.
+    digest = hashlib.sha256()
+    files = {}
+    for path in sorted(before):
+        data = (root / path).read_bytes()
+        digest.update(bytes(path) + b"\0" + hashlib.sha256(data).digest())
+        files[path] = data
+    player = BUILDER in before
+    if before != revision(root, player):
+        raise RuntimeError("Source changed during capture")
+    if INJECT in files:
+        raise ValueError(f"Remove the duplicate harness at {INJECT}")
+    if SETTINGS not in files or VERSION not in files:
+        raise ValueError("Missing Unity project settings")
+    if player:
+        builder = INJECT.with_name(BUILDER.name)
+        if builder in files:
+            raise ValueError(f"Duplicate builder at {builder}")
+        files[builder] = files.pop(BUILDER)
+        return files, digest.hexdigest()
+    files[INJECT] = files.pop(HARNESS)
+    files[AUDIO], count = re.subn(rb"(?m)^  m_Volume: .*?$", b"  m_Volume: 0", files[AUDIO])
+    if count != 1:
+        raise ValueError("Cannot guarantee silent audio")
+    return files, digest.hexdigest()
+
+
+def sync(project, files):
+    if project.parent != CACHE or project.name not in (*LANES, "player") or project.resolve() != project:
+        raise ValueError(f"Unsafe project path {project}")
+    marker = project / ".flight-cache"
+    if not project.exists():
+        project.mkdir(parents=True)
+        marker.touch()
+    if not marker.is_file() or marker.is_symlink() or project == ROOT:
+        raise ValueError(f"Refusing to change unowned directory {project}")
+    lock = project / "Temp/UnityLockfile"
+    if lock.parent.is_symlink() or lock.is_symlink():
+        raise ValueError(f"Unsafe Unity lock path {lock}")
+    if not lock.exists():
+        return mirror(project, files)
+    # Unity leaves an unlocked file after a compile error. Protect it through
+    # synchronization, then let Unity reacquire it at launch.
+    with lock.open("r+b") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError(f"Another Unity process owns {project}") from exc
+        mirror(project, files)
+
+
+def mirror(project, files):
+    script = BUILDER if project.name == "player" else HARNESS
+    meta = INJECT.with_name(script.name + ".meta")
+    for name in inventory(project).keys() - files.keys() - {meta}:
+        (project / name).unlink()
+    for name, data in files.items():
+        if name == SETTINGS and project.name != "player":
+            # Escape saves preferences. Give each replay its own product identity.
+            data, count = re.subn(rb"(?m)^  productName: .*?$", b"  productName: Heliopause-check-" + project.name.encode(), data)
+            if count != 1:
+                raise ValueError("Cannot isolate player preferences")
+        target = project / name
+        if target.is_file() and target.read_bytes() == data:
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.unlink(missing_ok=True)
+        target.write_bytes(data)
+
+
+def unity(command, env, timeout):
+    child = subprocess.Popen(command, env=env, start_new_session=True)
+    deadline = time.monotonic() + timeout
+    try:
+        while child.poll() is None:
+            if STOP.wait(.2):
+                raise RuntimeError("Cancelled")
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"Unity timed out after {timeout}s")
+        return child.returncode
+    finally:
+        if child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+
+
+def evidence(log):
+    lines = log.read_text(errors="replace").splitlines() if log.exists() else []
+    checks = [line[5:] for line in lines if line.startswith("PASS ") and line != "PASS completed"]
+    failure = next((line for line in lines if re.search(r"^FAIL |error CS\d+:|^Shader error", line)), "")
+    return len(checks), "PASS completed" in lines, failure, checks[-1] if checks else ""
+
+
+def save(lane, result):
+    path = CACHE / (lane + ".json")
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(result, indent=2) + "\n")
+    temp.replace(path)
+
+
+def run(lane, files, digest, before, timeout):
+    project = CACHE / lane
+    log = CACHE / f"{lane}-{time.time_ns()}.log"
+    start = time.monotonic()
+    result = dict(lane=lane, source=digest, started=time.time(), log=str(log),
+                  state="running", warm=(project / "Library").is_dir(), pid=os.getpid())
+    with (CACHE / (lane + ".lock")).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"{lane} already busy. See verify.py status.", flush=True)
+            return False
+        save(lane, result)
+        print(f"{lane}  {digest[:12]}  log at {log}", flush=True)
+        try:
+            logs = sorted(CACHE.glob(f"{lane}-[0-9]*.log"))
+            for old in logs[:-11]:
+                if re.fullmatch(rf"{lane}-[0-9]+[.]log", old.name):
+                    old.unlink()
+            sync(project, files)
+            version = files[VERSION].decode().splitlines()[0].split()[1]
+            binary = os.environ.get("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")
+            method = "RunChecks.Smoke" if lane == "quick" else "RunChecks.Start"
+            if lane == "player":
+                method = "PlaytestBuilder.Build"
+            cmd = [binary, "-batchmode", "-job-worker-count", "4", "-projectPath", str(project),
+                   "-logFile", str(log), "-executeMethod", "Heliopause." + method]
+            if lane in ("quick", "player"):
+                cmd.append("-quit")
+            result["syncSeconds"] = round(time.monotonic() - start, 2)
+            env = dict(os.environ, HELIOPAUSE_SHIP="Kestrel" if lane == "kestrel" else "Surveyor")
+            env.pop("HELIOPAUSE_SITE_SEED", None)
+            if lane == "player":
+                folder = ROOT / "Build/Playtests" / f"{digest[:12]}-{time.time_ns()}"
+                folder.mkdir(parents=True)
+                app = folder / "Heliopause.app"
+                env["PLAYTEST_APP"] = str(app)
+                env.pop("HELIOPAUSE_SHIP", None)
+            code = unity(cmd, env, timeout)
+            checks, done, failure, last = evidence(log)
+            result.update(exit=code, checks=checks, last=last)
+            if code or not done or failure or not checks:
+                raise RuntimeError(failure or f"Unity exit {code}, completion marker {done}. Inspect {log}")
+            if lane == "player":
+                if not (app / "Contents/MacOS/Heliopause").is_file() or subprocess.run(
+                        ["codesign", "--verify", "--deep", "--strict", app]).returncode:
+                    raise RuntimeError(f"Invalid player at {app}")
+                result["app"] = str(app)
+            result["state"] = "passed" if revision(ROOT, lane == "player") == before else "superseded"
+        except (OSError, RuntimeError, ValueError) as exc:
+            result.update(state="failed", error=str(exc))
+        result["seconds"] = round(time.monotonic() - start, 2)
+        save(lane, result)
+        print(summary(result), flush=True)
+        return result["state"] == "passed"
+
+
+def summary(result):
+    count = result.get("checks", 0)
+    detail = result.get("error", result.get("app", ""))
+    state = result["state"]
+    if state == "running":
+        count, _, failure, last = evidence(Path(result["log"]))
+        detail = failure or last or "Preparing project"
+        try:
+            os.kill(result["pid"], 0)
+        except ProcessLookupError:
+            state = "interrupted"
+    elapsed = result.get("seconds", time.time() - result["started"])
+    return f"{result['lane']}  {result['source'][:12]}  {state}  {count} checks  {elapsed:.1f}s  {detail}".strip()
+
+
+def watch(lanes, timeout):
+    # Each busy lane gets just the latest saved revision when it becomes free.
+    active, submitted = {}, {}
+    previous = None
+    with concurrent.futures.ThreadPoolExecutor(len(lanes)) as pool:
+        while not STOP.wait(.5):
+            for lane, job in list(active.items()):
+                if job.done():
+                    job.result()
+                    del active[lane]
+            try:
+                current = revision(ROOT)
+                stable = previous == current
+                previous = current
+                ready = [lane for lane in lanes if lane not in active and submitted.get(lane) != current]
+                if not stable or not ready:
+                    continue
+                files, digest = snapshot(ROOT, current)
+            except (FileNotFoundError, RuntimeError):
+                previous = None
+                continue
+            for lane in ready:
+                submitted[lane] = current
+                active[lane] = pool.submit(run, lane, files, digest, current, timeout)
+            del files
+    return 130
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("suite", choices=(*LANES, "all", "player", "status"), nargs="?", default="quick")
+    parser.add_argument("--watch", action="store_true", help="Recheck the latest saved revision after edits")
+    args = parser.parse_args()
+    if args.suite == "player" and args.watch:
+        parser.error("Each player build creates a new app. Run player once per desired build.")
+    if args.suite == "status":
+        _, current = snapshot(ROOT, revision(ROOT))
+        for lane in (*LANES, "player"):
+            path = CACHE / (lane + ".json")
+            if path.exists():
+                if lane == "player":
+                    _, current = snapshot(ROOT, revision(ROOT, True))
+                result = json.loads(path.read_text())
+                if result["source"] != current and result["state"] == "passed":
+                    result["state"] = "superseded"
+                print(summary(result))
+        return 0
+    timeout = int(os.environ.get("UNITY_TIMEOUT", "1200" if args.suite == "player" else "600"))
+    if timeout <= 0 or CACHE.resolve() != CACHE:
+        raise ValueError("Expected a positive UNITY_TIMEOUT and a local Build/FlightChecks directory")
+    CACHE.mkdir(parents=True, exist_ok=True)
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda *_: STOP.set())
+    lanes = LANES if args.suite == "all" else [args.suite]
+    if args.watch:
+        return watch(lanes, timeout)
+    before = revision(ROOT, args.suite == "player")
+    files, digest = snapshot(ROOT, before)
+    with concurrent.futures.ThreadPoolExecutor(len(lanes)) as pool:
+        jobs = [pool.submit(run, lane, files, digest, before, timeout) for lane in lanes]
+        passed = all(job.result() for job in jobs)
+    if before != revision(ROOT, args.suite == "player"):
+        print("Inputs changed. Run again on the current source.")
+        return 1
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
+        sys.exit(f"Verification failed. {error}")

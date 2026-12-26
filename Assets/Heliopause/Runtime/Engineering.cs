@@ -205,7 +205,7 @@ namespace Heliopause
             var font=game.avionics.Typeface;
             font.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789k.-%/",64);
             ink.mainTexture=font.material.mainTexture;
-            string state=Isolated?"ISOLATED":game.EngineOn?"RUNNING":"STANDBY";
+            string state=Isolated?"ISOLATED":game.Starting?"STARTING":game.EngineOn?"RUNNING":game.EngineSpool>0?"STOPPING":"STANDBY";
             var color=Isolated?Amber:game.EngineOn?Cyan:Ink;
             display.Bar(-263,109,526,1.7f,Rule);
             display.Bar(-263,119,4,19,color);

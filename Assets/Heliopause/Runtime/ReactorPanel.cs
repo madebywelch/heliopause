@@ -93,7 +93,7 @@ namespace Heliopause
             display.Bar(-310,-49,622,10,Line);
             display.Bar(-310,-49,622*core.Heat,10,hot?Amber:Cyan);
             int seconds=Mathf.CeilToInt(core.Cooling?core.CooldownSeconds:core.BoostSeconds);
-            string budget=core.Cooling?"LOCKOUT":core.Overdrive?"REMAINING":"AVAILABLE";
+            string budget=core.Cooling?"LOCKOUT":"FULL LOAD";
             if(core.Enabled || core.Cooling)
                 display.Text(193,-22,$"{budget}   {seconds} s",19,hot?Amber:Cyan,true,232);
 

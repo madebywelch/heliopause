@@ -19,12 +19,14 @@ final class FlightDeck: ObservableObject {
         guard let pin = bundle.object(forInfoDictionaryKey: "ReleasePublicKey") as? String else {
             throw UpdateFailure("Missing release verification key. Reinstall the launcher.")
         }
-        var url = bundle.bundleURL.deletingLastPathComponent().appendingPathComponent("Updates")
+        let url: URL
         if let address = bundle.object(forInfoDictionaryKey: "ReleaseFeed") as? String {
             guard let remote = URL(string: address), remote.scheme == "https" else {
                 throw UpdateFailure("The release service requires HTTPS.")
             }
             url = remote
+        } else {
+            url = try LauncherCore.localFeed(for: bundle.bundleURL, root: root)
         }
         core = try LauncherCore(baseURL: url, publicKey: pin, root: root)
     }

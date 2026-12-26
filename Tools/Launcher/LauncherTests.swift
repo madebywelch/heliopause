@@ -38,6 +38,12 @@ struct LauncherTests {
         let args = CommandLine.arguments
         let dir = URL(fileURLWithPath: args[1]).resolvingSymlinksInPath()
         let root = dir.deletingLastPathComponent().appendingPathComponent("Player Data")
+        let app = "Heliopause Launcher.app"
+        let launcherPath = URL(fileURLWithPath: "/Applications").appendingPathComponent(app)
+        try require(try LauncherCore.localFeed(for: launcherPath, root: root).path == root.path + "/Updates",
+                    "installed launcher reads the per-user update feed")
+        try require(try LauncherCore.localFeed(for: dir.appendingPathComponent(app), root: root).path == dir.path + "/Updates",
+                    "portable launcher reads its sibling feed")
         let publicKey = args[2]
         let server = URL(string: args[3])!
         func client(_ feed: String, network: Bool = false, pin: String? = nil) throws -> LauncherCore {

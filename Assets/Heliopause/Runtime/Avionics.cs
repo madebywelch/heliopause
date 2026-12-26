@@ -233,7 +233,7 @@ namespace Heliopause
             };
         }
 
-        bool Ready => game.EngineOn && game.Throttle>=.2f;
+        bool Ready => game.DriveReady && game.Throttle>=.2f;
         bool CanSurvey => !game.Route.Active && !game.Route.Assisting && !game.Route.Waiting;
         bool RangeActive => game.InOrbit?game.Route.Active || game.Route.Assisting:LifeMap?fullScope:wide;
 
@@ -246,8 +246,8 @@ namespace Heliopause
                     (!game.Route.WaitRequired || game.Route.CanWait && game.Throttle<=.2f),
                 0 when LifeMap => power && Detector?.Count>0,
                 0 => power,
-                1 => game.EngineOn,
-                2 => game.EngineOn && (game.Hovering || game.InOrbit),
+                1 => game.DriveReady,
+                2 => game.DriveReady && (game.Hovering || game.InOrbit),
                 3 => power,
                 4 => game.InOrbit && game.Path.OrbitSafe && (game.Warp>1 || !game.Holding && game.Throttle<=.2f),
                 6 => game.damage.Integrity>0 && game.Bay?.Isolated!=true,
@@ -1059,7 +1059,7 @@ namespace Heliopause
             }
             var attitude=AttitudeDegrees(game.Rotation,game.Bank);
             Horizon(p,attitude);
-            p.Text(Dial.x,-99,engine?$"THR  {throttle*100:0}%":"ENGINE OFF",19,engine?tint:Gold,true,118);
+            p.Text(Dial.x,-99,game.Starting?$"START {game.StartRemaining:0.0}s":engine?$"THR  {throttle*100:0}%":game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,118);
 
             p.Text(3,72,"PITCH",17,Muted);
             p.Text(125,72,"BANK",17,Muted);
@@ -1223,7 +1223,7 @@ namespace Heliopause
             Color tint=White;
             if(reactor?.Overdrive==true)
             {
-                status=$"BOOST  {Mathf.CeilToInt(reactor.BoostSeconds)} S";
+                status=game.Power.Draw<=Reactor.RatedKW ? "BOOST ARMED" : $"BOOST  {reactor.Heat:P0} HEAT";
                 tint=Gold;
             }
             else if(reactor?.Cooling==true && reactor.Enabled)

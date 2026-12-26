@@ -251,23 +251,23 @@ namespace Heliopause
                     Verify(game.Pack.ScannerEquipped && game.Tools.Visible,"guest can hold the detector on the shared deck");
                     typeof(Expedition).GetMethod("SetStation",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(game,new object[]{Expedition.Station.Window});
                 }
-                yield return Wait("guest takes the observer seat beside the captain",()=>
+                yield return Wait("guest takes the aft settee cushion",()=>
                     Find(guest).Frame.Seated && !Find(guest).Frame.Outside && Find(host).Frame.Seated &&
-                    KestrelLounge.Same(Find(guest).Frame.Feet,KestrelHelm.Observer) &&
+                    KestrelLounge.Same(Find(guest).Frame.Feet,KestrelLounge.Aft) &&
                     KestrelLounge.Same(Find(host).Frame.Feet,KestrelHelm.Seat));
                 var equipped=game.Pack.Held;
                 yield return Tap(Key.Digit2);
-                Verify(crew.SeatBusy(KestrelHelm.Observer)==IsHost &&
+                Verify(crew.SeatBusy(KestrelLounge.Aft)==IsHost &&
                     game.Seat==(IsHost?Expedition.Station.Helm:Expedition.Station.Window) &&
                     !game.Pack.Open && game.Pack.Held==equipped && !game.Tools.Visible,
-                    "the observer seat is reserved for the guest and both pilots have their hands free");
+                    "the aft settee cushion is reserved for the guest and both pilots have their hands free");
                 yield return Sync("observer");
             }
             double prior=Find(host).Frame.Altitude;
             if(IsHost)
             {
                 yield return Tap(Key.I);
-                yield return Wait("pilot starts drive",()=>game.EngineOn && game.EngineSpool>.9f);
+                yield return Wait("pilot starts drive",()=>game.DriveReady);
                 game.SetThrottle(.2f);
                 yield return Tap(Key.H);
             }

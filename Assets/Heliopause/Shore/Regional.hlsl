@@ -166,7 +166,7 @@ float CanopyHabitat(float3 root, float h, float3 normal, out float soil, out flo
         *smoothstep(arid?.40:.53,arid?.44:.57,water);
 }
 
-float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float distanceToEye)
+float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float distanceToEye, float4 region, float2 bands)
 {
     // Match the ellipsoidal reach of the last 3D tree mesh. The regional
     // terrain and horizon handle the final blend at the top of the approach.
@@ -185,7 +185,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     if (detail>0) delta = CanopyRoot(local,fidelity,site,record);
     float3 root = p+PlanetVector(float3(delta.x,0,delta.y*_TerrainFocus.w))*detail;
     float soil, stress;
-    float suitable = CanopyHabitat(root,h,normal,soil,stress);
+    float suitable = CanopyHabitat(root,h,normal,soil,stress)*ForestDensity(region,bands);
     float resolved = step(.5,record)*fidelity;
     float standing = lerp(suitable,step(2,record),resolved);
     // Integrate unresolved crown area over the candidate cell as detail fades.
@@ -241,7 +241,11 @@ float3 RegionalRock(float3 p, float h, float footprint, float2 xz, float3 normal
     float3 rock = RegionalPalette(q,TerrainPalette(mass,h,detail,_WorldVariant),h,_WorldVariant);
     rock = Bedrock(q,rock,h,footprint)*(.52+.35*detail+.29*abs(Field(q*.0151)-.5));
     float distanceToEye = footprint*max(1,_ScreenParams.y);
-    return Canopy(rock,p,h,xz,normal,distanceToEye);
+    float4 region = BiomeWeights(q,h,footprint);
+    float2 bands = ThermalBands(q,h,_WorldVariant);
+    float lowland = smoothstep(.1,1.3,h)*smoothstep(.61,.96,normal.y);
+    rock = lerp(rock,BiomeTint(region,_WorldVariant,bands)*(.58+.71*detail),.76*lowland);
+    return Canopy(rock,p,h,xz,normal,distanceToEye,region,bands);
 }
 
 float3 RegionalLighting(float3 rock, float facing)
