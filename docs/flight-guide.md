@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0039 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0045 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -249,6 +249,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | P | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen |
 | F4 | Local weather controls | Local weather controls |
 | U | Take a picture and show its number | Take a picture and show its number |
+| Y | Show what is new in this build | Show what is new in this build |
 | Tab | Inventory | Life scan |
 | M | Open or close the star map | Open or close the star map and freight board |
 | K | Mark the spot you stand on | Mark the ground below the ship |

@@ -71,7 +71,7 @@ namespace Heliopause
             if(!disposing)
             {
                 var deck=otherClass?alternate:game.Model;
-                game.weather.exhaust.UseControlPorts(deck.IsSounder);
+                game.weather.exhaust.UseVessel(deck.IsSounder,otherClass?alternatePorts:null);
                 game.weather.UseVessel(game,deck);
                 game.Bay.UseVessel(deck.IsSounder);
             }

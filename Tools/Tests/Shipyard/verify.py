@@ -21,7 +21,7 @@ from Tools.Blender.shipyard import SHIPS as HULLS
 
 CHECK = Path("Tools/Tests/Sounder/SounderChecks.cs")
 INJECT = {path: Path("Assets/Heliopause/Runtime") / path.name for path in
-          (CHECK, CHECK.with_name("FleetChecks.cs"), CHECK.with_name("ShipRecord.cs"),
+          (CHECK, CHECK.with_name("FleetChecks.cs"), CHECK.with_name("ShipRecord.cs"), CHECK.with_name("EngineChecks.cs"),
            Path("Tools/Tests/Shipyard/PressureChecks.cs"),
            Path("Tools/Tests/Shipyard/WaterlineChecks.cs"), Path("Tools/Tests/Shipyard/Waterline.shader"))}
 MODELS = Path("Assets/Heliopause/Models/Resources")
@@ -113,6 +113,8 @@ def evidence(staged, code):
     for ship in SHIPS:
         if f"PASS {ship} pressure boundaries" not in checks:
             raise RuntimeError(f"Missing pressure boundary checks for {ship}")
+        if not any(line.startswith(f"PASS {ship} main engines") for line in checks):
+            raise RuntimeError(f"Missing engine seat check for {ship}")
     images = [f"{ship}-{view}.png" for ship in SHIPS for view in VIEWS]
     images += [f"Sounder-{view}.png" for view in HOLD_VIEWS]
     digests = {}

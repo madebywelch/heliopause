@@ -178,7 +178,7 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear)
         float keel=smoothstep(.1,-1.3,p.y)*saturate(.65-.6*n.y);
         grime+=_Field*keel*(.15+1.1*broad.g);
         float3 q=float3(abs(p.x),p.yz);
-        float main=smoothstep(-11.4,-13.4,q.z)*smoothstep(1.7,.5,length(q.xy-float2(3.66,1.45)));
+        float main=smoothstep(-11.4,-13.4,q.z)*smoothstep(1.7,.5,length(q.xy-_Engines.xy));
         float3 a=q-float3(2,-1.012,5.2), b=q-float3(2.2,-.832,-7.1);
         float lift=exp(-2.2*min(dot(a,a),dot(b,b)));
         soot=_Field*saturate(main+.8*lift)*(.2+1.1*broad.g);

@@ -21,9 +21,10 @@ namespace Heliopause
                 if(patch.count==0) continue;
                 double x=east-patch.x*(double)layer.side,z=north-patch.z*(double)layer.side;
                 if(x< -radius || x>layer.side+radius || z< -radius || z>layer.side+radius) continue;
+                var plants=patch.plants;
                 for(int i=0;i<patch.count;i++)
                 {
-                    ref var plant=ref patch.plants[i];
+                    ref var plant=ref plants[i];
                     double dx=x-plant.root.x,dz=z-plant.root.z;
                     double distance=dx*dx+dz*dz;
                     if(distance>best) continue;
@@ -35,13 +36,13 @@ namespace Heliopause
             return remaining>0;
         }
 
-        static void Resize(ref Specimen plant,int species)
+        void Resize(ref Specimen plant,int species)
         {
             // A clipped tuft retains its crown and roots. Change the scan
             // surface and instance together, anchored at the original soil.
             plant.scale=plant.adultScale*plant.ecology.Scale*(.23f+.77f*plant.remaining)*(1-plant.harm.lost);
             plant.root.y=plant.ground-Burial(species)*plant.scale;
-            if(plant.solid) plant.solid.transform.localScale=Vector3.one*plant.scale;
+            if(plant.solid!=0) Solid(in plant).transform.localScale=Vector3.one*plant.scale;
         }
 
         Patch Stand(int species,double x,double z)
@@ -75,10 +76,11 @@ namespace Heliopause
             double now=game.EcologyTime;
             float cover=0,litter=0;
             bool marked=species!=0 && tread.Any(world,seed,patch.x*(double)layer.side,patch.z*(double)layer.side,layer.side);
-            patch.trodden=false;
+            patch.trodden=patch.cut=false;
+            var plants=patch.plants;
             for(int i=0;i<patch.count;i++)
             {
-                ref var plant=ref patch.plants[i];
+                ref var plant=ref plants[i];
                 float water=Mathf.Clamp01(plant.water*(.84f+keep)+rain*.29f);
                 float nutrients=Mathf.Clamp01(plant.humus+compost);
                 float exposure=light*Mathf.Max(0,Vector3.Dot(sun.Direction,plant.rotation*Vector3.up));
@@ -97,6 +99,7 @@ namespace Heliopause
                 if(species==0 && fallen.Count!=0 && fallen.TryGetValue((world,seed,
                     patch.x*layer.rows+plant.site%layer.rows,patch.z*layer.rows+plant.site/layer.rows),out var log))
                 {
+                    patch.cut=true;
                     plant.scale=log.Scale;
                     plant.root.y=plant.ground-Burial(species)*plant.scale;
                     litter+=plant.scale*plant.scale*2;

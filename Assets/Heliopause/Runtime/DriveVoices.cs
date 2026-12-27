@@ -74,6 +74,7 @@ namespace Heliopause
         readonly AudioLowPassFilter valveTone;
         readonly Takes valves=new("Ship/Thruster",4);
         readonly bool kestrel;
+        readonly Vector3 exit; // of the outer starboard bell
         Vector3 held;
         float rest;
 
@@ -90,9 +91,10 @@ namespace Heliopause
             kestrel=game.Model;
             ship=game.weather.transform;
             float beam=kestrel?1.48f:.4f;
+            exit=kestrel?KestrelDrives.Outlet(3,Sounder.Active):new(DriveLayout.Outer,1.45f,DriveLayout.Exit);
             idle=new(owner,ship,"Drive rotor","DriveIdle",1.6f,beam);
             intake=new(owner,ship,"Drive intake","DriveIntake",4,kestrel?4.6f:2.4f);
-            combustion=new(owner,ship,"Main exhaust","DriveCombustion",7,kestrel?4.16f:DriveLayout.Outer);
+            combustion=new(owner,ship,"Main exhaust","DriveCombustion",7,exit.x);
             lift=new(owner,ship,"Lift exhaust","DriveCombustion",5,2.2f);
             frame=new(owner,ship,"Drive frame","DriveFrame",0,0);
             var child=new GameObject("Thruster valve audio");
@@ -121,12 +123,11 @@ namespace Heliopause
             float master=game.Settings.engine*(game.Route.Active?.14f:1);
             float open=18000*Mathf.Sqrt(Mathf.Clamp01(density)), shell=Mathf.Lerp(220,620,Mathf.Clamp01(pressure));
             float room=outside?open:150*Mathf.Pow(90,mix.Idle);
-            float aft=kestrel?-13.47f:DriveLayout.Exit;
             idle.Tick(new(0,1.03f,kestrel?-7.7f:-7),ear,.24f*master*mix.Idle,.72f+.34f*spool+.16f*output,room,dt,!outside);
             intake.Tick(new(0,1.5f,kestrel?-6.1f:-5),ear,.62f*master*mix.Intake,.78f+.42f*output,outside?open:shell,dt,!outside);
             // The jet radiates aft. Ahead of the wing the hull shades it.
             float astern=outside?Mathf.Lerp(.42f,1,Mathf.InverseLerp(10,-16,ear.z)):1;
-            combustion.Tick(new(0,1.45f,aft),ear,master*mix.Combustion*astern,.84f+.26f*output,outside?open:shell,dt,!outside);
+            combustion.Tick(new(0,exit.y,exit.z),ear,master*mix.Combustion*astern,.84f+.26f*output,outside?open:shell,dt,!outside);
             lift.Tick(new(0,-1,-1),ear,.82f*master*mix.Lift,.70f+.18f*output,outside?open:shell,dt,!outside);
             frame.Tick(default,default,.62f*master*mix.Structure,.80f+.32f*output,Mathf.Lerp(260,900,output),dt,!outside);
             Valves(master,density,pressure,outside,dt);

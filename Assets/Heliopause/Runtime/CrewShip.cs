@@ -47,7 +47,7 @@ namespace Heliopause
             if(game.Model)
             {
                 kestrel=new KestrelPeer(this,variant);
-                Exhaust(game.weather.exhaust.transform);
+                Exhaust(game.weather.exhaust.transform,variant.IsSounder);
                 return;
             }
             var source=game.damage.skin.transform;
@@ -81,13 +81,18 @@ namespace Heliopause
             Exhaust(game.damage.transform);
         }
 
-        void Exhaust(Transform mount)
+        void Exhaust(Transform mount,bool? sounder=null)
         {
-            foreach(string key in new[]{"Port outer","Port inner","Starboard inner","Starboard outer"})
+            var exits=new[]{"Port outer","Port inner","Starboard inner","Starboard outer"};
+            for(int i=0;i<exits.Length;i++)
             {
-                var sourceJet=mount.Find("Exhaust cones/"+key+"/Plasma");
+                var sourceJet=mount.Find("Exhaust cones/"+exits[i]+"/Plasma");
                 var jet=Copy(sourceJet,null);
-                if(jet) jets.Add(jet);
+                if(!jet) continue;
+                // This ship can be of another type than the one the jets come from.
+                if(sounder is bool heavy)
+                    jet.transform.localPosition=KestrelDrives.Outlet(i,heavy)+sourceJet.localPosition;
+                jets.Add(jet);
             }
         }
 

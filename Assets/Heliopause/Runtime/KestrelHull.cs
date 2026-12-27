@@ -61,18 +61,26 @@ namespace Heliopause
             Box(2.35f,5.14f,-.14f,1.96f,-7.44f,-6.12f),
             Box(2.55f,5.71f,.01f,1.59f,-8.84f,-7.23f),
             Box(2.70f,5.92f,.48f,1.45f,-11.83f,-8.72f),
-            Box(2.68f,5.60f,.79f,1.15f,-12.51f,-11.8f),
+            Box(2.68f,5.60f,.79f,1.15f,-12.51f,-11.8f)
+        };
+
+        // The engine cowl and its two bells, before the ship moves them.
+        static readonly Bounds[] engines={
             Box(2.61f,4.71f,1,2.30f,-12.58f,-8.53f),
             Box(2.67f,3.63f,.985f,1.94f,-13.47f,-12.51f),
             Box(3.69f,4.65f,.985f,1.94f,-13.47f,-12.51f)
         };
 
         // Retain the open stair recess on starboard.
-        internal static readonly Bounds[] Fairings=Shoulders();
-        static Bounds[] Shoulders()
+        static readonly Bounds[] cutterFairings=Shoulders(false), freightFairings=Shoulders(true);
+        internal static Bounds[] FairingsOf(bool sounder) => sounder ? freightFairings : cutterFairings;
+        internal static Bounds[] Fairings => FairingsOf(Sounder.Active);
+        static Bounds[] Shoulders(bool sounder)
         {
             var result=new List<Bounds>(wings);
-            foreach(var b in wings) result.Add(new Bounds(Vector3.Reflect(b.center,Vector3.right),b.size));
+            foreach(var b in engines) result.Add(new Bounds(b.center+KestrelDrives.Seat(sounder),b.size));
+            for(int i=0,n=result.Count;i<n;i++)
+                result.Add(new Bounds(Vector3.Reflect(result[i].center,Vector3.right),result[i].size));
             result.Add(Box(-4.35f,-2.52f,-.82f,2.31f,-5.31f,-2.87f));
             result.Add(Box(2.52f,2.68f,-1.18f,2.12f,-5.31f,-2.87f));
             result.Add(Box(2.66f,4.35f,1.96f,2.31f,-5.31f,-2.87f));
@@ -106,7 +114,7 @@ namespace Heliopause
 
         // Deck-frame loft in Tools/Blender/Sounder/stern.py. Sidewalls
         // stop below the rolled shoulders and inside the engine bells.
-        static readonly (float z,float width,float floor,float roof)[] bay={
+        internal static readonly (float z,float width,float floor,float roof)[] bay={
             (-7.81f,2.515f,-.44f,3.43f),(-8.65f,2.555f,-.77f,3.89f),
             (-9.30f,2.594f,-1.048f,4.07f),(-10.54f,2.594f,-1.033f,4.09f),
             (-12.75f,2.575f,-.926f,3.97f),(-14.15f,2.575f,-.79f,3.84f),
@@ -214,6 +222,8 @@ namespace Heliopause
                 pts.Add(new(x,y,z));
                 pts.Add(new(-x,y,z));
             }
+            var seat=KestrelDrives.Seat(sounder);
+            void Bell(float x,float y) => Pair(x+seat.x,y+seat.y,-13.47f);
             foreach(var frame in frames)
             {
                 var l=frame.lower;
@@ -257,11 +267,11 @@ namespace Heliopause
             Pair(5.11f,1.62f,-7.11f);
             Pair(4.35f,1.01f,-4.31f);
             Pair(4.15f,2.18f,-2.72f);
-            Pair(4.65f,1.42f,-13.47f);
-            Pair(4.16f,1.94f,-13.47f);
-            Pair(4.16f,.99f,-13.47f);
-            Pair(3.15f,1.94f,-13.47f);
-            Pair(3.15f,.99f,-13.47f);
+            Bell(4.65f,1.42f);
+            Bell(4.16f,1.94f);
+            Bell(4.16f,.99f);
+            Bell(3.15f,1.94f);
+            Bell(3.15f,.99f);
             Pair(3.71f,2.34f,-10.22f);
             Pair(1.48f,2.32f,-9.32f);
             Pair(.54f,3.84f,.90f);

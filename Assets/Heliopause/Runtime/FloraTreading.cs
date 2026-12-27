@@ -146,9 +146,10 @@ namespace Heliopause
                     if(patch.x!=x || patch.z!=z) continue;
                     float l=(float)(left-x*(double)side)-pad,r=(float)(right-x*(double)side)+pad;
                     float b=(float)(low-z*(double)side)-pad,t=(float)(high-z*(double)side)+pad;
+                    var plants=patch.plants;
                     for(int i=0;i<patch.count;i++)
                     {
-                        ref var plant=ref patch.plants[i];
+                        ref var plant=ref plants[i];
                         if(plant.root.x<l || plant.root.x>r || plant.root.z<b || plant.root.z>t) continue;
                         bool dead=plant.harm.Dead;
                         float stood=1-plant.harm.Lie(now);
@@ -195,9 +196,10 @@ namespace Heliopause
                     var patch=layer.At(i,k);
                     if(patch.x!=i || patch.z!=k) continue;
                     float u=(float)(x-i*(double)layer.side),v=(float)(z-k*(double)layer.side);
+                    var plants=patch.plants;
                     for(int n=0;n<patch.count;n++)
                     {
-                        var root=patch.plants[n].root;
+                        var root=plants[n].root;
                         if((root.x-u)*(root.x-u)+(root.z-v)*(root.z-v)<reach*reach) return true;
                     }
                 }

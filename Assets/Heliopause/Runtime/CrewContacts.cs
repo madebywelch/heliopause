@@ -160,16 +160,17 @@ namespace Heliopause
             var half=Abs(travel)*.5f;
             var hullA=KestrelHull.ForShip(sounderA);
             var hullB=KestrelHull.ForShip(sounderB);
-            var wings=KestrelHull.Fairings;
-            for(int j=0;j<hullB.Length+wings.Length;j++)
+            var wingsA=KestrelHull.FairingsOf(sounderA);
+            var wingsB=KestrelHull.FairingsOf(sounderB);
+            for(int j=0;j<hullB.Length+wingsB.Length;j++)
             {
-                var b=j<hullB.Length ? hullB[j] : wings[j-hullB.Length];
+                var b=j<hullB.Length ? hullB[j] : wingsB[j-hullB.Length];
                 var origin=start+rotation*b.center;
                 var mid=origin+travel*.5f;
                 var reach=half+Abs(axes[3])*b.extents.x+Abs(axes[4])*b.extents.y+Abs(axes[5])*b.extents.z;
-                for(int i=0;i<hullA.Length+wings.Length;i++)
+                for(int i=0;i<hullA.Length+wingsA.Length;i++)
                 {
-                    var a=i<hullA.Length ? hullA[i] : wings[i-hullA.Length];
+                    var a=i<hullA.Length ? hullA[i] : wingsA[i-hullA.Length];
                     var gap=Abs(mid-a.center)-reach-a.extents;
                     if(gap.x>0 || gap.y>0 || gap.z>0) continue;
                     var offset=origin-a.center;

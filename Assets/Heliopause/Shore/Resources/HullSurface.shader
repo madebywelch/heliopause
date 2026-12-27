@@ -22,6 +22,7 @@ Shader "Heliopause/Hull surface"
         _Deck("Foot traffic",Range(0,1))=0
         _Shelter("Closed room, negative for loose cargo",Range(-1,1))=0
         _Shift("Pattern offset",Vector)=(0,0,0,0)
+        _Engines("Starboard engine pair",Vector)=(3.66,1.45,-13.47,0)
         _Eroded("Paint lost to acid and heat",Range(0,1))=0
         _Cull("Cull",Float)=0
     }
@@ -36,7 +37,7 @@ Shader "Heliopause/Hull surface"
         CBUFFER_START(UnityPerMaterial)
         float4 _BaseMap_ST;
         half4 _BaseColor, _Tint, _EmissionColor;
-        float4 _Shift;
+        float4 _Shift, _Engines;
         half _Metallic, _Smoothness, _ClearCoatMask, _ClearCoatSmoothness;
         half _Grain, _Pitch, _Relief, _Turn, _Veneer;
         half _Wear, _Soil, _Plating, _Field, _Deck, _Shelter, _Eroded;

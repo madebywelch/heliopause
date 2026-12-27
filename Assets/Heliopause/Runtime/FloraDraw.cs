@@ -1,0 +1,435 @@
+using System;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Every root around an observer is considered in every frame and only some
+    // are drawn. Workers choose them and write their matrices, one job for
+    // each layer, while the main thread only submits the finished arrays.
+    public sealed partial class FloraField
+    {
+        // One patch as the workers see it, relative to the ship in arc metres.
+        struct Bed
+        {
+            public float3 offset;
+            public int first,count;
+            public float age;
+            public uint close;
+            // Shared time, for the plants that something has run over.
+            public bool trodden;
+            public double clock;
+        }
+
+        struct Shoot
+        {
+            public float3 root;
+            public quaternion turn;
+            public Vector2 brush;
+            public Vector4 life;
+            public float scale,coverage,mix;
+            public int batch,contact;
+        }
+
+        [BurstCompile]
+        struct Sprout : IJob
+        {
+            // Trees next to a player lean, fall and carry colliders, so the
+            // main thread poses those. A zero rotation means the root is as grown.
+            [ReadOnly] public NativeArray<Pose> posed;
+            [ReadOnly] public NativeArray<Bed> beds;
+            [ReadOnly] public NativeArray<Hooves> hooves;
+            public NativeArray<Specimen> plants;
+            public NativeList<Shoot> shoots;
+            public NativeList<Matrix4x4> poses;
+            public NativeList<Vector4> weights,life;
+            // For each mesh, where its instances begin and how many there are.
+            public NativeArray<int2> ranges;
+            public NativeArray<int> tally;
+            public PlantView view;
+            public quaternion inverse;
+            public float3 camera;
+            public float near,mid,far;
+            public int species,firstLine,patches;
+
+            public void Execute()
+            {
+                bool survey=view.cone==Vector3.zero;
+                float margin=species==0?35:species==1?5:species==2?2.4f:1.6f;
+                float shadows=mid*1.1f*(mid*1.1f), limit=far*far;
+                int visible=0,crossing=0;
+                shoots.Clear();
+                for(int i=0;i<ranges.Length;i++) ranges[i]=default;
+                for(int b=0;b<patches;b++)
+                {
+                    var bed=beds[b];
+                    for(int i=bed.first;i<bed.first+bed.count;i++)
+                    {
+                        var plant=plants[i];
+                        float3 p=(float3)plant.root+bed.offset;
+                        quaternion turn=plant.rotation;
+                        if(species==0 && math.any(((quaternion)posed[i].rotation).value!=0))
+                        {
+                            p=posed[i].position;
+                            turn=posed[i].rotation;
+                        }
+                        byte drawn=0;
+                        if(Choose(in plant,in bed,p,turn,limit,margin,shadows,survey,out var shoot))
+                        {
+                            int lod=shoot.batch%3;
+                            if(shoot.mix>0 && shoot.mix<1) crossing++;
+                            visible++;
+                            drawn=(byte)(1+lod+(shoot.mix>=.5f?1:0));
+                            if(shoot.mix<1) Count(shoot.batch);
+                            if(shoot.mix>0) Count(shoot.batch+1);
+                            shoots.Add(shoot);
+                        }
+                        if(plant.drawn==drawn) continue;
+                        plant.drawn=drawn;
+                        plants[i]=plant;
+                    }
+                }
+                tally[0]=visible;
+                tally[1]=crossing;
+                Gather();
+            }
+
+            void Count(int batch)
+            {
+                var range=ranges[batch];
+                range.y++;
+                ranges[batch]=range;
+            }
+
+            bool Choose(in Specimen plant,in Bed bed,float3 p,quaternion turn,float limit,float margin,
+                float shadows,bool survey,out Shoot shoot)
+            {
+                shoot=default;
+                bool harmed=bed.trodden && plant.harm.Any;
+                if(harmed && plant.harm.lost>.95f) return false;
+                float3 delta=p-camera;
+                float distance=math.lengthsq(delta);
+                // Tree crowns viewed from above retain their silhouette well
+                // beyond ground range.
+                float range=species==0 ? distance-(1-VerticalTreeScale*VerticalTreeScale)*delta.y*delta.y : distance;
+                if(range>=limit || !survey && !view.Visible(delta,distance,margin,shadows)) return false;
+                float reach=math.sqrt(range)/far;
+                // A ragged limit keeps the meadow from ending on an arc.
+                if(species==3) reach/=.80f+.20f*math.frac(plant.site*.754878f);
+                float coverage=1-Blend(.75f,1,reach);
+                // Stagger late arrivals per plant, not per square. The opening
+                // frame and plants prepared before the approach are complete.
+                if(!survey && bed.age<.58f)
+                {
+                    float delay=.18f*math.frac(plant.site*.618034f);
+                    coverage*=Blend(delay,delay+.4f,bed.age);
+                }
+                if(coverage<=0) return false;
+                float metres=math.sqrt(distance);
+                int lod=metres<near*1.1f?0:1;
+                float boundary=lod==0?near:mid;
+                int contact=0;
+                float best=species==1?16:6.25f;
+                for(uint rest=bed.close;rest!=0;rest&=rest-1)
+                {
+                    int k=math.tzcnt(rest);
+                    float square=math.distancesq(p,hooves[k].site);
+                    if(square>=best) continue;
+                    best=square;
+                    contact=k+1;
+                }
+                shoot=new Shoot {
+                    root=p,turn=turn,scale=plant.scale,coverage=coverage,mix=Blend(.86f*boundary,1.1f*boundary,metres),
+                    batch=(plant.line-firstLine)*3+lod,contact=contact,brush=plant.brush,
+                    life=new Vector4(plant.ecology.Age,harmed?plant.harm.Pack((int)plant.ecology.Mutation,bed.clock):(int)plant.ecology.Mutation,
+                        plant.remaining,plant.ecology.Growth)
+                };
+                return true;
+            }
+
+            // Lay the instances of each mesh side by side, in root order.
+            void Gather()
+            {
+                int total=0;
+                for(int i=0;i<ranges.Length;i++)
+                {
+                    int count=ranges[i].y;
+                    ranges[i]=new int2(total,0);
+                    total+=count;
+                }
+                poses.ResizeUninitialized(total);
+                weights.ResizeUninitialized(total);
+                life.ResizeUninitialized(total);
+                foreach(var shoot in shoots)
+                {
+                    Matrix4x4 pose=float4x4.TRS(math.rotate(inverse,shoot.root),math.mul(inverse,shoot.turn),shoot.scale);
+                    for(int next=0;next<2;next++)
+                    {
+                        float weight=shoot.coverage*(next==0?1-shoot.mix:shoot.mix);
+                        if(next==0?shoot.mix>=1:shoot.mix<=0) continue;
+                        int batch=shoot.batch+next;
+                        var range=ranges[batch];
+                        int at=range.x+range.y++;
+                        ranges[batch]=range;
+                        poses[at]=pose;
+                        life[at]=shoot.life;
+                        weights[at]=new Vector4(batch%3==1?-weight:weight,shoot.contact,shoot.brush.x,shoot.brush.y);
+                    }
+                }
+            }
+        }
+
+        // Everything the workers need to know about one animal near the plants.
+        struct Hooves
+        {
+            public float3 site;
+            public float2 forward,drift;
+            public float travel,scale,posture;
+            public FixedList128Bytes<float4> feet;
+
+            // Low blades brush the shins. Only a planted foot bears weight.
+            public float2 Stroke(float3 delta)
+            {
+                var right=new float2(forward.y,-forward.x);
+                float2 offset=delta.xz/scale;
+                float x=math.dot(offset,right),z=math.dot(offset,forward),side=0,load=0;
+                foreach(var hoof in feet)
+                {
+                    float dx=x-hoof.x,dz=z-hoof.y,d=dx*dx+dz*dz;
+                    if(d>.16f) continue;
+                    float contact=1-Blend(.005f,.16f,d);
+                    side+=contact*math.clamp(7*dx,-1,1)*(.16f+.12f*travel);
+                    load=math.max(load,hoof.z*(1-Blend(.002f,.052f,d)));
+                }
+                float swept=(1-Blend(.25f,.72f,math.abs(x)))*(1-Blend(.42f,1,math.abs(z)));
+                float rest=math.abs(posture-math.saturate(posture));
+                side+=swept*(.14f*travel+.24f*rest)*math.clamp(x*6,-1,1);
+                return right*side+drift*(.12f*swept)+forward*(.19f*load);
+            }
+        }
+
+        [BurstCompile]
+        struct Bend : IJob
+        {
+            [ReadOnly] public NativeArray<Hooves> hooves;
+            [ReadOnly] public NativeArray<Bed> beds;
+            public NativeArray<Specimen> plants;
+            // Set for each bed that still has a bent plant.
+            public NativeArray<bool> bent;
+            public float rise,release;
+            public int patches;
+
+            public void Execute()
+            {
+                for(int b=0;b<patches;b++)
+                {
+                    var bed=beds[b];
+                    bool any=false;
+                    for(int i=bed.first;i<bed.first+bed.count;i++)
+                    {
+                        var plant=plants[i];
+                        float2 target=default,brush=plant.brush;
+                        for(uint rest=bed.close;rest!=0;rest&=rest-1)
+                        {
+                            var hoof=hooves[math.tzcnt(rest)];
+                            float3 delta=(float3)plant.root+bed.offset-hoof.site;
+                            if(math.lengthsq(delta)<3.24f) target+=hoof.Stroke(delta);
+                        }
+                        float before=math.lengthsq(brush),after=math.lengthsq(target);
+                        if(before==0 && after==0) continue;
+                        if(after>.46f*.46f) target*=.46f/math.sqrt(after);
+                        brush=math.lerp(brush,target,after>before?rise:release);
+                        if(math.lengthsq(brush)<.000001f) brush=default;
+                        else any=true;
+                        plant.brush=brush;
+                        plants[i]=plant;
+                    }
+                    bent[b]=any;
+                }
+            }
+        }
+
+        // The roots and working memory of one layer, reused every frame.
+        sealed class Soil : IDisposable
+        {
+            public NativeArray<Specimen> plants;
+            public NativeArray<Pose> posed;
+            readonly Patch[] pressed;
+            NativeArray<Bed> beds;
+            NativeArray<bool> bent;
+            NativeArray<int2> ranges;
+            NativeArray<int> tally;
+            NativeList<Shoot> shoots;
+            NativeList<Matrix4x4> poses;
+            NativeList<Vector4> weights,life;
+            JobHandle handle;
+
+            public Soil(int species,int patches,int roots,int lines)
+            {
+                plants=new(patches*roots,Allocator.Persistent);
+                posed=new(species==0?patches*roots:1,Allocator.Persistent);
+                beds=new(patches,Allocator.Persistent);
+                bent=new(patches,Allocator.Persistent);
+                pressed=new Patch[patches];
+                ranges=new(lines*3,Allocator.Persistent);
+                tally=new(2,Allocator.Persistent);
+                shoots=new(1024,Allocator.Persistent);
+                poses=new(1024,Allocator.Persistent);
+                weights=new(1024,Allocator.Persistent);
+                life=new(1024,Allocator.Persistent);
+            }
+
+            public void Begin(FloraField field,Layer layer,int species,Vector3 camera)
+            {
+                int count=0;
+                float now=Time.unscaledTime,half=layer.side*.5f;
+                // Everything within the sphere around a patch has to pass, so
+                // widen the test by its radius along and across the view cone.
+                float spread=1+field.view.cone.magnitude;
+                foreach(var patch in layer.patches)
+                {
+                    patch.submitted=false;
+                    if(patch.count==0) continue;
+                    var offset=new Vector3((float)(patch.x*(double)layer.side-field.east),-field.height,
+                        (float)(patch.z*(double)layer.side-field.north));
+                    // The sliding cache includes a prefetch ring. Trees still
+                    // need contacts there, everything else can be left out.
+                    if(species==0) field.PoseTrees(patch,layer,offset,camera);
+                    var centre=offset+new Vector3(half,.5f*(patch.low+patch.high),half)-camera;
+                    float radius=new Vector3(half,.5f*(patch.high-patch.low),half).magnitude+1;
+                    if(species!=0)
+                    {
+                        float x=Mathf.Max(0,Mathf.Abs(centre.x)-half),z=Mathf.Max(0,Mathf.Abs(centre.z)-half);
+                        if(x*x+z*z>=layer.far*layer.far) continue;
+                    }
+                    float margin=species==0?35+20:species==1?5:species==2?2.4f:1.6f, shadow=layer.mid*1.1f+radius;
+                    if(field.view.cone!=Vector3.zero &&
+                        !field.view.Visible(centre,centre.sqrMagnitude,margin+radius*spread,shadow*shadow)) continue;
+                    patch.submitted=true;
+                    beds[count++]=new Bed{offset=offset,first=patch.first,count=patch.count,age=now-patch.born,
+                        close=species is 0 or 4?0:field.Close(offset,layer.side),trodden=patch.trodden,clock=field.game.EcologyTime};
+                }
+                handle=new Sprout {
+                    posed=posed,beds=beds,hooves=field.hooves,plants=plants,shoots=shoots,poses=poses,weights=weights,life=life,
+                    ranges=ranges,tally=tally,view=field.view,inverse=field.forest.rotation,camera=camera,
+                    near=layer.near,mid=layer.mid,far=layer.far,species=species,firstLine=species*LinesPerSpecies,
+                    patches=count
+                }.Schedule();
+            }
+
+            // Integrate in the simulation tick, including off-camera movement.
+            // Per-root arc-space offsets survive camera turns and ship rotation.
+            public void Brush(FloraField field,Layer layer,double x,double z,float dt)
+            {
+                int count=0;
+                foreach(var patch in layer.patches)
+                {
+                    if(patch.count==0) continue;
+                    var offset=new Vector3((float)(patch.x*(double)layer.side-x),-field.game.Local.Position.y,
+                        (float)(patch.z*(double)layer.side-z));
+                    uint close=field.Close(offset,layer.side);
+                    if(close==0 && !patch.recovering) continue;
+                    pressed[count]=patch;
+                    beds[count++]=new Bed{offset=offset,first=patch.first,count=patch.count,close=close};
+                }
+                if(count==0) return;
+                new Bend {
+                    hooves=field.hooves,beds=beds,plants=plants,bent=bent,patches=count,
+                    rise=1-Mathf.Exp(-18*dt),release=1-Mathf.Exp(-1.95f*dt)
+                }.Run();
+                for(int i=0;i<count;i++) pressed[i].recovering=bent[i];
+            }
+
+            public void Submit(FloraField field,Layer layer,int species)
+            {
+                handle.Complete();
+                layer.visible=tally[0];
+                layer.crossing=tally[1];
+                for(int i=0;i<ranges.Length;i++)
+                    if(ranges[i].y>0)
+                        field.Submit(species*LinesPerSpecies+i/3,i%3,poses.AsArray(),weights.AsArray(),life.AsArray(),ranges[i].x,ranges[i].y);
+            }
+
+            public void Dispose()
+            {
+                handle.Complete();
+                plants.Dispose();
+                posed.Dispose();
+                beds.Dispose();
+                bent.Dispose();
+                ranges.Dispose();
+                tally.Dispose();
+                shoots.Dispose();
+                poses.Dispose();
+                weights.Dispose();
+                life.Dispose();
+            }
+        }
+
+        NativeArray<Hooves> hooves;
+
+        uint Close(Vector3 offset,int side)
+        {
+            uint close=0;
+            for(int i=0;i<herd;i++)
+            {
+                var delta=grazingSites[i]-offset;
+                if(delta.x>=-4 && delta.x<=side+4 && delta.z>=-4 && delta.z<=side+4) close|=1u<<i;
+            }
+            return close;
+        }
+
+        // Only stems within reach of a body and felled trunks move. A felled
+        // one marks its patch, so the rest of the forest stays with the workers.
+        void PoseTrees(Patch patch,Layer layer,Vector3 offset,Vector3 camera)
+        {
+            var plants=patch.plants;
+            var posed=soils[0].posed.AsSpan().Slice(patch.first,patch.count);
+            for(int i=0;i<posed.Length;i++)
+            {
+                ref var plant=ref plants[i];
+                var p=plant.root+offset;
+                if(!patch.cut && plant.solid==0 && Mathf.Min((p-camera).sqrMagnitude,p.sqrMagnitude)>52*52)
+                {
+                    posed[i]=default;
+                    continue;
+                }
+                var turn=plant.rotation;
+                Tree(ref plant,patch,layer.rows,ref p,camera,ref turn);
+                posed[i]=new Pose(p,turn);
+            }
+        }
+
+        void Submit(int line,int lod,NativeArray<Matrix4x4> poses,NativeArray<Vector4> weights,NativeArray<Vector4> life,int first,int count)
+        {
+            int drawn=lod;
+            var batch=batches[line*3+lod];
+            if(!batch.mesh)
+            {
+                if(previewMeshes==0)
+                {
+                    // A new camera angle can expose dozens of populations.
+                    // Keep the same lineage on screen as its finer mesh cooks.
+                    PreviewPending=true;
+                    for(drawn=2;drawn>=0;drawn--)
+                    {
+                        batch=batches[line*3+drawn];
+                        if(batch.mesh) break;
+                    }
+                    if(drawn<0) return;
+                    if(lod==1 != (drawn==1))
+                        foreach(ref var weight in weights.AsSpan().Slice(first,count)) weight.x=-weight.x;
+                }
+                else
+                {
+                    batch.mesh=Build(line,lod);
+                    if(previewMeshes>0) previewMeshes--;
+                }
+            }
+            batch.Draw(drawn==2?farParams:nearParams,poses,weights,life,first,count);
+        }
+    }
+}

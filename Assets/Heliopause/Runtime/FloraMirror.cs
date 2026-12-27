@@ -42,9 +42,10 @@ namespace Heliopause
                     x-=Mathf.Clamp(x,0,layer.side);
                     z-=Mathf.Clamp(z,0,layer.side);
                     if(x*x+z*z>=reach*reach) continue;
+                    var plants=patch.plants;
                     for(int i=0;i<patch.count;i++)
                     {
-                        ref var plant=ref patch.plants[i];
+                        ref var plant=ref plants[i];
                         var p=plant.root+offset;
                         var delta=p-eye;
                         float square=delta.sqrMagnitude;
@@ -54,7 +55,7 @@ namespace Heliopause
                         {
                             if(fallen.Count!=0 && fallen.TryGetValue((world,seed,patch.x*layer.rows+plant.site%layer.rows,
                                 patch.z*layer.rows+plant.site/layer.rows),out var fall)) fall.Pose(ref p,ref turn);
-                            else if(plant.solid) turn=plant.solid.Flex*turn;
+                            else if(Solid(in plant) is FloraTrunk trunk) turn=trunk.Flex*turn;
                         }
                         bool near=square<close*close;
                         int lod=near?1:2;
@@ -62,7 +63,7 @@ namespace Heliopause
                         if(weight<=0) continue;
                         var batch=batches[plant.line*3+lod];
                         if(!batch.mesh) batch.mesh=Build(plant.line,lod);
-                        batch.Add(Matrix4x4.TRS(inverse*p,inverse*turn,Vector3.one*plant.scale),near?-weight:weight,0,plant.brush,
+                        batch.Add(Matrix4x4.TRS(inverse*p,inverse*turn,Vector3.one*plant.scale),near?-weight:weight,plant.brush,
                             new Vector4(plant.ecology.Age,(int)plant.ecology.Mutation,plant.remaining,plant.ecology.Growth),
                             near?casting:plain);
                         shown++;

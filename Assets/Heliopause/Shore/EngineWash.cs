@@ -212,7 +212,7 @@ public sealed class EngineWash : MonoBehaviour
     }
 #endif
 
-    KestrelDrives kestrel;
+    KestrelDrives kestrel,visited;
 
     // Reuse the scene's plasma volumes and rain force fields. The eight
     // outlets are the same ones consumed by sea, dust, vegetation and spray.
@@ -225,8 +225,7 @@ public sealed class EngineWash : MonoBehaviour
         for(int i=0;i<bells.Length;i++)
         {
             var bell=bells[i];
-            var mount=KestrelDrives.Outlet(i);
-            bell.exit.localPosition=mount;
+            bell.exit.localPosition=KestrelDrives.Outlet(i,model.IsSounder);
             KestrelDrives.Volume(bell.flame,bell.axis,i<4?.415f:.465f,false);
         }
         foreach(var bank in controls)
@@ -243,11 +242,13 @@ public sealed class EngineWash : MonoBehaviour
         kestrel.Finish();
     }
 
-    // A visitor borrows the captain's shell. The bank axes and bore sizes
-    // match on both hulls, but the lamp and exhaust have a new seat.
-    internal void UseControlPorts(bool sounder)
+    // A visitor borrows the captain's shell and engines. The axes and bore
+    // sizes match on both hulls, but every lamp and exhaust has a new seat.
+    internal void UseVessel(bool sounder,KestrelDrives drives)
     {
         if(kestrel==null) return;
+        visited=drives;
+        for(int i=0;i<bells.Length;i++) bells[i].exit.localPosition=KestrelDrives.Outlet(i,sounder);
         foreach(var bank in controls)
             bank.lamp.transform.parent.localPosition=KestrelDrives.Socket(bank.circuit,bank.side,sounder).mouth;
     }
@@ -272,6 +273,7 @@ public sealed class EngineWash : MonoBehaviour
         if(kestrel!=null)
         {
             kestrel.Heat(heat,bells[4].drive,bells[6].drive);
+            visited?.Heat(heat,bells[4].drive,bells[6].drive);
             return;
         }
         if(!nozzles) return;

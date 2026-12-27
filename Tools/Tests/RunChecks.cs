@@ -2541,6 +2541,97 @@ namespace Heliopause
             }
         }
 
+        // Fly past clouds while a pillar crosses the view, at every size that
+        // RenderScale draws. What it uncovers has to be the sky as it is marched
+        // at full size without any memory. Once a smaller image cut the shape of
+        // the ship out of the clouds, a little to the side of the ship.
+        static void CheckCloudsPastEdges(Expedition e)
+        {
+            const int width=640,height=360,block=20,frames=24;
+            var c=e.eyes;
+            var pipeline=UniversalRenderPipeline.asset;
+            var march=typeof(Weather).GetField("clouds",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(e.weather);
+            var drawn=march.GetType().GetField("rendered",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            var air=e.weather.Airflow;
+            var prior=(c.targetTexture,c.transform.position,c.transform.rotation,RenderTexture.active,OceanWorld.World,e.Rotation,
+                e.Latitude,e.SurfaceAngle,e.Local.Position.y,e.Local.Velocity,air.Seconds,BinarySystem.Time,pipeline.renderScale);
+            var target=RenderTexture.GetTemporary(width,height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var image=new Texture2D(width,height,TextureFormat.RGBA32,false);
+            var pillar=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+            pillar.localScale=new Vector3(.35f,9,.1f);
+            var forward=Quaternion.Euler(-16,0,0);
+            void Fly(int i,float speed,bool draw=true)
+            {
+                float t=(i-frames)/60f;
+                e.Local.ManualEntry(.0015764,.0235533+speed*t/OceanWorld.Radius,620+speed*t/3,Vector3.zero);
+                e.weather.Simulate(e,1f/60);
+                pillar.SetPositionAndRotation(c.transform.position+forward*new Vector3(3*t+.4f,0,3),forward);
+                if(draw) c.Render();
+            }
+            Color32[] Read()
+            {
+                RenderTexture.active=target;
+                image.ReadPixels(new Rect(0,0,width,height),0,0);
+                return image.GetPixels32();
+            }
+            try
+            {
+                OceanWorld.World=0;
+                BinarySystem.Reset(64.58);
+                e.StopTurn(Quaternion.identity);
+                c.targetTexture=target;
+                c.transform.SetPositionAndRotation(new(0,5,0),forward);
+                // The storms of a new place are looked up over many frames.
+                air.Seek(66650,620,OceanWorld.Point(.0015764,.0235533));
+                for(int i=0;i<400;i++) Fly(0,0,false);
+                foreach(float speed in new[]{0f,600,2000})
+                foreach(float scale in new[]{1f,.88f,.7f})
+                {
+                    RenderScale.Apply(pipeline,scale);
+                    air.Seek(66657,620,OceanWorld.Point(.0015764,.0235533));
+                    for(int i=0;i<=frames;i++) Fly(i,speed);
+                    var live=Read();
+                    RenderScale.Apply(pipeline,1);
+                    drawn.SetValue(march,-10);
+                    for(int i=0;i<frames;i++) c.Render();
+                    var still=Read();
+                    int off=0, clouds=0, count=0;
+                    for(int y=0;y<height;y+=block)
+                    for(int x=0;x<width;x+=block,count++)
+                    {
+                        int sum=0, low=255, high=0;
+                        for(int v=y;v<y+block;v++)
+                        for(int u=x;u<x+block;u++)
+                        {
+                            var (a,b)=(live[v*width+u],still[v*width+u]);
+                            sum+=a.r-b.r+a.g-b.g+a.b-b.b;
+                            low=Mathf.Min(low,b.r);
+                            high=Mathf.Max(high,b.r);
+                        }
+                        if(Mathf.Abs(sum)>12*3*block*block) off++;
+                        if(high-low>24) clouds++;
+                    }
+                    Check(clouds>count/5 && off<=count/50,
+                        $"clouds past a moving pillar at {speed:F0} m/s and {100*scale:F0}% size stray in {off} of {count} blocks, {clouds} hold detail");
+                }
+            }
+            finally
+            {
+                RenderScale.Apply(pipeline,prior.renderScale);
+                OceanWorld.World=prior.World;
+                BinarySystem.Reset(prior.Time);
+                e.StopTurn(prior.Rotation);
+                e.Local.ManualEntry(prior.Latitude,prior.SurfaceAngle,prior.y,prior.Velocity);
+                air.Seek(prior.Seconds,prior.y,OceanWorld.Point(prior.Latitude,prior.SurfaceAngle));
+                c.targetTexture=prior.targetTexture;
+                c.transform.SetPositionAndRotation(prior.position,prior.rotation);
+                RenderTexture.active=prior.active;
+                RenderTexture.ReleaseTemporary(target);
+                Object.DestroyImmediate(pillar.gameObject);
+                Object.Destroy(image);
+            }
+        }
+
         static IEnumerator CheckLandingFeet(Expedition e)
         {
             yield return new WaitForSeconds(1.5f);
@@ -3656,6 +3747,15 @@ namespace Heliopause
             Check(!Same(other) && Same(replay),"different sessions survey different sites and the same seed repeats its clearing");
         }
 
+        // The owner tests by this list, so no build leaves without its own short entry.
+        static void CheckChangeList()
+        {
+            var builds=WhatsNew.Read(WhatsNew.Source);
+            Check(builds.Count>0 && builds[0].build==Instruments.BuildNumber && builds[0].lines.Count is >0 and <=8 &&
+                builds[0].lines.TrueForAll(line=>line.Length<=70),
+                $"the change list starts with build {Instruments.BuildNumber} and stays short");
+        }
+
         static void CheckShotNumbers()
         {
             string folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"HeliopauseShots."+Guid.NewGuid());
@@ -4586,6 +4686,7 @@ namespace Heliopause
             Check(Application.runInBackground,"the game keeps loading behind another window");
             InputSystem.settings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
             CheckShotNumbers();
+            CheckChangeList();
             CheckFreight(e);
             CheckGeneratedStart(e);
             if(Kestrel.Active)
@@ -4956,6 +5057,12 @@ namespace Heliopause
             Check(Shader.GetGlobalVector("_FloraWalker").w==0 && Shader.GetGlobalVector("_FloraContact").w==0 &&
                 Shader.GetGlobalVector("_FloraSoleL").w==0 && Shader.GetGlobalVector("_FloraKneeR").w==0,
                 "walking inside leaves vegetation undisturbed");
+            var meadow=e.weather.GetComponent<FloraField>();
+            long spent=GC.GetAllocatedBytesForCurrentThread();
+            for(int i=0;i<30;i++) meadow.Refresh(true);
+            spent=GC.GetAllocatedBytesForCurrentThread()-spent;
+            Check(spent==0,$"drawing the plants leaves no garbage ({spent} bytes)");
+
             Check(rain.Impacts>0 && rain.RunoffCount>0 && rain.DripCount>0,"rain strikes hull, drains over skin and drips at edges");
             bool Catches(Vector3 from,Vector3 to,string name) =>
                 rain.Trace(from,to,out var hit) && hit.collider is MeshCollider skinCollider &&
@@ -7086,6 +7193,7 @@ namespace Heliopause
             CheckGroundObserver(e);
             CheckImpactScars(e);
             CheckCloudLayers(e);
+            CheckCloudsPastEdges(e);
             e.weather.Simulate(e,1f/60);
             // These teleports ran in one frame, before LateUpdate could
             // retire the mountainside trees from the crash test.

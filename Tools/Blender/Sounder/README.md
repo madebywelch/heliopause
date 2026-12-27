@@ -2,9 +2,11 @@
 
 Sounder keeps Kestrel's forward cabin, drives, sliding boarding hatch and landing assemblies. Its freighter hull adds a reinforced bow, raised bridge, dorsal girder, cargo shoulders and open loading portal. The painted outer doors use the same finish IDs as the hull.
 
-The exporter cuts Kestrel's aft deck and pressure vessel at ship Z = -9.30 m, preserving the engine mounts outside X = ±2.47 m. It moves the reactor and control stack off the centreline. The SND1 header lists removed components and the KST1 payload supplies their replacements. Runtime loading matches path, part and finish to keep the cutter intact and to let visitors switch ships.
+The exporter cuts Kestrel's aft deck and pressure vessel at ship Z = -9.30 m, preserving the wing roots outside X = ±2.47 m. It moves the reactor and control stack off the centreline. The SND1 header lists removed components and the KST1 payload supplies their replacements. Runtime loading matches path, part and finish to keep the cutter intact and to let visitors switch ships.
 
 Sounder replaces both of Kestrel's long compressors in full. Each outboard engine bank has two transverse induction stages, bolted to the side liner and deck, with paired coolant feeds to a shared header. Do not crop the old compressors at the loading arch. That leaves their exposed ends disconnected.
+
+Kestrel's fixed engine pair moves 1.20 m outboard and 0.20 m up, to the middle of the opening in each cargo shoulder. `SEAT` in `shipcut.py` moves the cowls and `KestrelDrives.Seat` moves the exhaust, dust, sound and contacts. The ship check fails if the two differ, or if a pair is off the centre of its opening. `pods.py` builds the clamp ring and rubber bellows from the engine's own loft, and the wing stops inside the housing.
 
 ## Rebuild
 

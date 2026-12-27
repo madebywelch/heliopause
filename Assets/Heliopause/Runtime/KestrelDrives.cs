@@ -18,10 +18,10 @@ namespace Heliopause
         readonly bool sounder;
         Mesh ports;
 
-        public KestrelDrives(KestrelModel model,Transform parent,bool? variant=null)
+        public KestrelDrives(KestrelModel model,Transform parent)
         {
             this.parent=parent;
-            sounder=variant??model.IsSounder;
+            sounder=model.IsSounder;
             foreach(var part in model.Parts)
             {
                 if(!part.Material.StartsWith("Kestrel  /  Drive  /  ",System.StringComparison.Ordinal)) continue;
@@ -42,12 +42,10 @@ namespace Heliopause
             }
         }
 
-        // A LAN peer may have a different silhouette. Only construct its
-        // nozzles, never write heat values into the shared model's lamps.
-        internal static KestrelDrives BuildPorts(KestrelModel model,Transform parent,bool? variant=null)
+        // A LAN peer or the title may show the other silhouette.
+        internal static KestrelDrives BuildPorts(KestrelModel model,Transform parent)
         {
-            var drives=new KestrelDrives(model,parent,variant);
-            drives.throats.Clear();
+            var drives=new KestrelDrives(model,parent);
             foreach(Circuit circuit in System.Enum.GetValues(typeof(Circuit)))
             {
                 drives.Mount(circuit,-1);
@@ -61,12 +59,21 @@ namespace Heliopause
         internal static MeshRenderer Ports(Expedition game,KestrelModel model) =>
             (model==game.Model ? game.weather.exhaust.transform : model.transform).Find("Ceramic control ports").GetComponent<MeshRenderer>();
 
-        public static Vector3 Outlet(int i)
+        // The freighter carries the cutter's engine pair in the middle of its
+        // cargo shoulder. This is how far outboard and up the starboard pair
+        // moves. SEAT in Tools/Blender/Sounder/shipcut.py moves the model, and
+        // the ship check measures one against the other.
+        internal static Vector3 Seat(bool sounder) => sounder ? new(1.2f,.2f,0) : default;
+
+        // Main exits from port to starboard, then the fore and aft lift jets.
+        // Exhaust, dust, sound, smoke, soot and contacts all start from here.
+        public static Vector3 Outlet(int i,bool sounder)
         {
             if(i<4)
             {
-                float x=i is 0 or 3 ? 4.165f : 3.155f;
-                return new(i<2 ? -x : x,1.45f,-13.47f);
+                var exit=new Vector3(i is 0 or 3 ? 4.165f : 3.155f,1.45f,-13.47f)+Seat(sounder);
+                if(i<2) exit.x=-exit.x;
+                return exit;
             }
             float side=i%2==0 ? -1 : 1;
             return i<6 ? new Vector3(2*side,-1.012f,5.2f) : new Vector3(2.2f*side,-.832f,-7.1f);

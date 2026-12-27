@@ -327,9 +327,10 @@ namespace Heliopause
                     // An individual choosing its next bite still favours reach.
                     float density=wideSearch ? patch.count/(float)(layer.rows*layer.rows) : 0;
                     double originX=x*(double)layer.side,originZ=z*(double)layer.side;
+                    var plants=patch.plants;
                     for(int i=0;i<patch.count;i++)
                     {
-                        ref var plant=ref patch.plants[i];
+                        ref var plant=ref plants[i];
                         double e=originX+plant.root.x,n=originZ+plant.root.z;
                         var offset=new Vector2((float)(e-p.East),(float)(n-p.North));
                         float square=offset.sqrMagnitude;
@@ -370,9 +371,10 @@ namespace Heliopause
                 int x=(int)Math.Floor(e/layer.side),z=(int)Math.Floor(n/layer.side);
                 var patch=layer.At(x,z);
                 if(patch.x!=x || patch.z!=z) continue;
+                var plants=patch.plants;
                 for(int i=0;i<patch.count;i++)
                 {
-                    ref var plant=ref patch.plants[i];
+                    ref var plant=ref plants[i];
                     if(Math.Abs(e-(x*(double)layer.side+plant.root.x))<.005 &&
                         Math.Abs(n-(z*(double)layer.side+plant.root.z))<.005 &&
                         lines[plant.line].SpeciesName==p.FeedingOn) return true;

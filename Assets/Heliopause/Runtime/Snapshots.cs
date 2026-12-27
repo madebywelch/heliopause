@@ -3,6 +3,8 @@ using System.Globalization;
 using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Heliopause
 {
@@ -18,11 +20,31 @@ namespace Heliopause
             public bool Title, Orbit, Landed, Exterior;
             public double Latitude, Longitude, Epoch;
             public float Altitude, Cloud, Rain, Weather, View, FramesPerSecond;
+            // Which files this player was made from, in case two builds share a number.
+            public string Player, Screen, Graphics, Message;
+            public uint Seed;
+            public int TimeWarp, Pilots;
+            public bool Engine, Gear, Holding, Cruising, Boosting, Afloat, Paused, Map;
+            public float RenderScale, Speed, Climb, Clearance, SpeedCap, Battery, Hull, SunHeight;
+            public Vector3 Trike;
+            public Moment[] Before;
             public Vector3 Position, Velocity, Eye;
             public Quaternion Attitude, Look;
         }
 
-        const float Shown=6, Patience=5;
+        // Half a minute of the way here, because a fault often starts before it shows.
+        [Serializable]
+        struct Moment
+        {
+            public float Ago, Milliseconds;
+            public Vector3 Position, Velocity;
+            public Quaternion Attitude;
+        }
+
+        const float Shown=6, Patience=5, Beat=.5f;
+        readonly Moment[] track=new Moment[60];
+        int beats;
+        float nextBeat, slowest;
         Expedition game;
         GUIStyle style;
         string file, label;
@@ -45,8 +67,36 @@ namespace Heliopause
 
         void Awake() => game=GetComponent<Expedition>();
 
+        Vector3 Velocity => game.InOrbit ? game.Path.LocalVelocity : game.Local.Velocity;
+
+        // Ago holds the clock until the record is written.
+        void Follow()
+        {
+            slowest=Mathf.Max(slowest,Time.unscaledDeltaTime*1000);
+            if(Time.unscaledTime<nextBeat) return;
+            nextBeat=Time.unscaledTime+Beat;
+            track[beats++%track.Length]=new Moment
+            {
+                Ago=Time.unscaledTime, Milliseconds=slowest, Position=game.Local.Position,
+                Velocity=Velocity, Attitude=game.Rotation
+            };
+            slowest=0;
+        }
+
+        Moment[] Before()
+        {
+            var way=new Moment[Mathf.Min(beats,track.Length)];
+            for(int i=0;i<way.Length;i++)
+            {
+                way[i]=track[(beats-1-i)%track.Length];
+                way[i].Ago=Time.unscaledTime-way[i].Ago;
+            }
+            return way;
+        }
+
         void Update()
         {
+            Follow();
             if(asked>=0)
             {
                 if(File.Exists(file)) Show($"SHOT {number}");
@@ -64,6 +114,9 @@ namespace Heliopause
                 number=Next(Folder);
                 string name=Path.Combine(Folder,number.ToString("0000",CultureInfo.InvariantCulture));
                 File.WriteAllText(name+".json",JsonUtility.ToJson(Describe(),true));
+                // The flight as it was last saved, to stand in the same world again.
+                string save=Path.Combine(Path.GetDirectoryName(Folder),"Journey.sav");
+                if(File.Exists(save)) File.Copy(save,name+".sav",true);
                 file=name+".png";
                 // Unity takes the finished frame and writes it beside the game.
                 ScreenCapture.CaptureScreenshot(file);
@@ -89,7 +142,16 @@ namespace Heliopause
                 Latitude=game.Latitude, Longitude=game.SurfaceAngle, Epoch=BinarySystem.Time,
                 Altitude=game.Altitude, Cloud=air.Coverage, Rain=air.Rain, Weather=air.Seconds,
                 View=game.eyes.fieldOfView, FramesPerSecond=(float)GetComponent<Instruments>().FramesPerSecond,
-                Position=game.Local.Position, Velocity=game.InOrbit ? game.Path.LocalVelocity : game.Local.Velocity, Attitude=game.Rotation, Eye=eye.position, Look=eye.rotation
+                Position=game.Local.Position, Velocity=Velocity, Attitude=game.Rotation, Eye=eye.position, Look=eye.rotation,
+                Player=Application.dataPath, Screen=$"{UnityEngine.Screen.width} x {UnityEngine.Screen.height}", Graphics=SystemInfo.graphicsDeviceName,
+                Message=game.Message, Seed=Journey.Seed, TimeWarp=game.Warp, Pilots=game.Crew?.Active==true ? game.Crew.Pilots.Length : 1,
+                Engine=game.EngineOn, Gear=game.GearDown, Holding=game.Holding, Cruising=game.Cruising, Boosting=game.Boosting,
+                Afloat=game.Afloat, Paused=game.Paused, Map=game.Map.Open,
+                RenderScale=(GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset)?.renderScale ?? 1,
+                Speed=game.PilotSpeed, Climb=game.VerticalSpeed, Clearance=game.Local.Clearance, SpeedCap=game.SpeedCap,
+                Battery=game.PowerPercent, Hull=game.damage.Integrity,
+                SunHeight=RenderSettings.sun ? -RenderSettings.sun.transform.forward.y : 0,
+                Trike=game.Trike?.Root ? game.Trike.Root.position : Vector3.zero, Before=Before()
             };
         }
 

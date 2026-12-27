@@ -96,7 +96,7 @@ namespace Heliopause
             if(index<0) throw new InvalidOperationException("No Full HD Game view preset.");
             // The owner's window halves to odd numbers, which even test sizes hide.
             // Pictures for print are drawn at 8K and shrunk, for clean edges.
-            var asked=(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_SIZE")??(Only=="weave"?"2974x1466":"")).Split('x');
+            var asked=(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_SIZE")??(Only=="weave" || Only.StartsWith("holes")?"2974x1466":"")).Split('x');
             if(asked.Length==2)
             {
                 var kind=Type.GetType("UnityEditor.GameViewSizeType,UnityEditor");
@@ -3156,6 +3156,20 @@ namespace Heliopause
             if(Only.StartsWith("wreck",StringComparison.Ordinal))
             {
                 yield return Wrecks();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            if(Only.StartsWith("drives",StringComparison.Ordinal))
+            {
+                yield return Drives();
+                yield break;
+            }
+            // Neither does this. It flies past the clouds at the size of that window.
+            if(Only.StartsWith("holes",StringComparison.Ordinal))
+            {
+                yield return Holes();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

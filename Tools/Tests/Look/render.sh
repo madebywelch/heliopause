@@ -35,7 +35,7 @@ trap 'rmdir "$cache/.running"' EXIT
 for part in Assets Packages ProjectSettings; do
     rsync -a --delete "$source_root/$part/" "$cache/$part/"
 done
-cp "$tools/LookViews.cs" "$tools/OrbitViews.cs" "$tools/NavViews.cs" "$tools/WreckViews.cs" "$tools/../Sound/SoundChecks.cs" "$cache/Assets/Heliopause/Editor/"
+cp "$tools/LookViews.cs" "$tools/OrbitViews.cs" "$tools/NavViews.cs" "$tools/WreckViews.cs" "$tools/DriveViews.cs" "$tools/HoleViews.cs" "$tools/../Sound/SoundChecks.cs" "$cache/Assets/Heliopause/Editor/"
 # These need the game's internals, so they compile beside them.
 cp "$tools/../Audio/HullAudioChecks.cs" "$tools/../Tracks/RutChecks.cs" "$tools/../Tracks/CrushChecks.cs" "$tools/../Crowd/CrowdChecks.cs" "$cache/Assets/Heliopause/Runtime/"
 # Request GPU timing on supporting platforms. Never change the source settings.

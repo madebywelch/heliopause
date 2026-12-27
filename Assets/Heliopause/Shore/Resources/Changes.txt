@@ -1,0 +1,21 @@
+0045
+- Sounder: you can no longer walk into its belly
+0044
+- Main menu: this list. In flight: press Y
+0043
+- Helm: a small white dot is always there
+- Aim it at a control: it turns amber and shows the name
+0042
+- Trike through tall grass in heavy rain: smoother
+0041
+- Turn the outside camera (V): the clouds stay whole
+- Zoom with an instrument: the clouds hold still
+0040
+- Sounder: both engine pairs sit in their openings
+- U: a picture stores the last 30 seconds too
+0039
+- Z: cruise at your present speed, then walk around
+- W or Shift while cruising: sets a new speed
+- Shift alone: a hint says to hold W
+- U: takes a numbered picture
+- The game loads on behind other windows

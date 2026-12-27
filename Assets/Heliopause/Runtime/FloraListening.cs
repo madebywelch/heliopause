@@ -40,9 +40,10 @@ namespace Heliopause
                 if(patch.count==0) continue;
                 var offset=From(patch,layer,x,y,z);
                 if(Beyond(offset,layer.side,reach)) continue;
+                var plants=patch.plants;
                 for(int i=0;i<patch.count;i++)
                 {
-                    ref var plant=ref patch.plants[i];
+                    ref var plant=ref plants[i];
                     var stem=stems[plant.line];
                     float height=(stem?stem.bounds.size.y:9)*plant.scale;
                     var crown=offset+plant.root+Vector3.up*(.68f*height);
@@ -80,9 +81,10 @@ namespace Heliopause
                     if(patch.count==0) continue;
                     var offset=From(patch,layer,x,y,z);
                     if(Beyond(offset,layer.side,reach)) continue;
+                    var plants=patch.plants;
                     for(int i=0;i<patch.count;i++)
                     {
-                        ref var plant=ref patch.plants[i];
+                        ref var plant=ref plants[i];
                         var p=offset+plant.root;
                         float square=p.x*p.x+p.z*p.z;
                         if(square<reach*reach && Mathf.Abs(p.y)<5)

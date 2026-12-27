@@ -622,6 +622,8 @@ namespace Heliopause
             var census=flora.Census();
             Require(flora.Broken>broken && census.dead>0 && census.bent>census.dead,
                 FormattableString.Invariant($"twelve metres break {flora.Broken-broken} plants, bend {census.bent} and take {toll:F0} J from the trike"));
+            long waste=flora.Waste(60);
+            Require(waste==0,$"drawing trampled plants leaves no garbage ({waste} bytes)");
             // Five kilometres round and round on the same meadow.
             var tour=new Rig(stand+new Vector2(-6,0),0){speed=9};
             tour.Go(9,9,20);
@@ -652,6 +654,15 @@ namespace Heliopause
     {
         internal int Shreds => shreds.Count;
 
+        // Bytes that a run of whole frames leaves behind, seen by the player.
+        internal long Waste(int frames)
+        {
+            Refresh(true,game.eyes);
+            long heap=GC.GetAllocatedBytesForCurrentThread();
+            for(int i=0;i<frames;i++) Refresh(true,game.eyes);
+            return GC.GetAllocatedBytesForCurrentThread()-heap;
+        }
+
         // Give the nearest standing tree this scale for good.
         internal bool Stunt(float scale,out Vector3 at)
         {
@@ -663,7 +674,7 @@ namespace Heliopause
                 for(int i=0;i<patch.count;i++)
                 {
                     ref var tree=ref patch.plants[i];
-                    if(!tree.solid || fallen.ContainsKey((world,seed,tree.solid.x,tree.solid.z))) continue;
+                    if(Solid(in tree) is not FloraTrunk trunk || fallen.ContainsKey((world,seed,trunk.x,trunk.z))) continue;
                     var p=new Vector3((float)(patch.x*(double)layers[0].side+tree.root.x-east),tree.ground-height,(float)(patch.z*(double)layers[0].side+tree.root.z-north));
                     float square=p.x*p.x+p.z*p.z;
                     if(square<20*20 || square>=best) continue;

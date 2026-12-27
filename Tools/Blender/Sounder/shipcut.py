@@ -5,6 +5,14 @@ import numpy as np
 
 BULKHEAD = -9.30
 BEAM = 2.47
+# The shoulders swallow the wing. Its trailing edge would come out through
+# the engine seat, so it stops short, inboard of the opening.
+STUB, ROOT = -12.36, 3.45
+# Kestrel hangs its engines beside a narrow stern. Sounder moves the pair out
+# and up, into the middle of the shoulder. KestrelDrives.Seat holds the same
+# offset for the exhaust, and the ship check compares the two.
+ENGINES = 'Twin fixed thrust'
+SEAT = (1.20,.20)
 SOCKETS = ('Marker bed','Optical well','Marker bed • seal','Optical well • seal')
 
 
@@ -39,23 +47,24 @@ def half(poly,axis,value,sign):
     return result
 
 
-def crop(vertices,faces):
-    # Split only boundary triangles so the surviving wing stubs still meet
-    # the drive cradles exactly. Preserve the rest of each indexed mesh.
+def crop(vertices,faces,plane=BULKHEAD,left=-BEAM,right=BEAM):
+    # Remove everything aft of the plane between two beams. Split only
+    # boundary triangles so the surviving wing stubs still meet the drive
+    # cradles exactly. Preserve the rest of each indexed mesh.
     if not len(faces):
         return vertices,faces
     tri = vertices[faces,:3]
     lo,hi = tri.min(axis=1),tri.max(axis=1)
-    crossing = (lo[:,2]<BULKHEAD)&(lo[:,0]<BEAM)&(hi[:,0]>-BEAM)
+    crossing = (lo[:,2]<plane)&(lo[:,0]<right)&(hi[:,0]>left)
     if not np.any(crossing):
         return vertices,faces
-    inside = (hi[:,2]<=BULKHEAD)&(hi[:,0]<=BEAM)&(lo[:,0]>=-BEAM)
+    inside = (hi[:,2]<=plane)&(hi[:,0]<=right)&(lo[:,0]>=left)
     untouched = faces[~crossing]
     points = []
     for abc in faces[crossing & ~inside]:
         polygon = list(vertices[abc])
-        aft = half(polygon,2,BULKHEAD,-1)
-        for patch in (half(polygon,2,BULKHEAD,1),half(aft,0,BEAM,1),half(aft,0,-BEAM,-1)):
+        aft = half(polygon,2,plane,-1)
+        for patch in (half(polygon,2,plane,1),half(aft,0,right,1),half(aft,0,left,-1)):
             for k in range(1,len(patch)-1):
                 a,b,c = patch[0],patch[k],patch[k+1]
                 if np.linalg.norm(np.cross(b[:3]-a[:3],c[:3]-a[:3]))>1e-10:
@@ -64,6 +73,13 @@ def crop(vertices,faces):
         return vertices,untouched
     indices = np.arange(len(vertices),len(vertices)+len(points),dtype='<i4').reshape(-1,3)
     return np.vstack((vertices,points)),np.vstack((untouched,indices))
+
+
+def engines(vertices,faces):
+    moved = vertices.copy()
+    moved[:,0] += np.copysign(SEAT[0],vertices[:,0])
+    moved[:,1] += SEAT[1]
+    return moved,faces
 
 
 def donor(source,materials,batches,pivots,adapt):
@@ -85,10 +101,15 @@ def donor(source,materials,batches,pivots,adapt):
             changed = adapt(key,vertices,faces) if path.startswith('Kestrel/Engineering/') else None
             if name in SOCKETS:
                 changed = sockets(path,vertices,faces)
+            if name.endswith(ENGINES):
+                changed = engines(vertices,faces)
             if changed is None:
                 if vertices[:,2].min()>=BULKHEAD:
                     continue
                 out,kept = crop(vertices,faces)
+                if path in ('Kestrel/Upper aeroshell','Kestrel/Lower monocoque'):
+                    for left,right in ((ROOT,np.inf),(-np.inf,-ROOT)):
+                        out,kept = crop(out,kept,STUB,left,right)
                 if kept is faces:
                     continue
             else:

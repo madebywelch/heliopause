@@ -1,5 +1,7 @@
 """Paired cargo shoulders with chamfered plate corbels and exposed thermal loops."""
 from math import cos, sin, pi
+import drives
+from shipcut import ROOT, SEAT
 from loft import (V,X,Y,Z,copper,graphite,rim,enamel,ceramic,nickel,seal,steel,gap,slate,lamp,
                   line,loft,sheet,pipe,trim,bolts,lens)
 
@@ -34,6 +36,68 @@ def panel(s,a,u):
     return V((s*(left+(right-left)*x),b+(t-b)*y,-a))
 
 
+def cowl(s,a):
+    # The engine's own loft where it crosses this station.
+    half = drives.half_outline()[:-1]
+    points = [drives.surface(a,u,v) for u,v in half+[(-u,-v) for u,v in half]]
+    return [V((s*(3.66+SEAT[0]+p.y),p.z-2.25+SEAT[1],-a)) for p in points]
+
+
+def toward(ring,hub,p):
+    """Where the line from the hub to p crosses a closed ring."""
+    d = p-hub
+    for a,b in zip(ring,ring[1:]+ring[:1]):
+        e,f = b-a,a-hub
+        det = d.x*e.y-d.y*e.x
+        if abs(det)<1e-12:
+            continue
+        t,k = (f.x*e.y-f.y*e.x)/det,(f.x*d.y-f.y*d.x)/det
+        if t>0 and -1e-9<=k<=1+1e-9:
+            return V((hub.x+t*d.x,hub.y+t*d.y,a.z))
+    raise ValueError("The engine is not inside its opening")
+
+
+def seat(s):
+    # The engine passes through the aft end of the housing. A clamp ring grips
+    # the cowl and a rubber bellows closes the gap to the lip, so the pair can
+    # grow and shake without tearing the skin. Every ring overlaps the next.
+    aft = 12.51
+    lip = [panel(s,aft,u) for u in line(0,3,132)[:-1]]
+    skin = cowl(s,aft+.10)
+    hub = sum(skin,V((0,0,0)))/len(skin)
+    grip = [toward(skin,hub,p) for p in lip]
+    out = [V((p.x-g.x,p.y-g.y,0)).normalized() for p,g in zip(lip,grip)]
+    def edge(d,h):
+        return [V((p.x-n.x*d,p.y-n.y*d,-aft-h)) for p,n in zip(lip,out)]
+    def collar(d,h):
+        return [V((g.x+n.x*d,g.y+n.y*d,-aft-h)) for g,n in zip(grip,out)]
+    sheet(hold,slate,[edge(d,h) for d,h in ((0,0),(.010,.024),(.026,.038),(.048,.038),
+                                           (.058,.031),(.063,.014),(.064,-.075))],-Z,True)
+    pipe(plant,steel,edge(.010,.024),.012,closed=True)
+    start,end = edge(.060,0),collar(.082,0)
+    sheet(plant,seal,[[p.lerp(q,k)-Z*(.032*cos(4*pi*k)-.034) for p,q in zip(start,end)]
+                      for k in line(0,1,24)],-Z,True)
+    sheet(plant,steel,[collar(d,h) for d,h in ((.086,-.075),(.086,.062),(.081,.076),(.070,.082),
+                                              (.030,.082),(.020,.077),(.016,.066))],-Z,True)
+    sheet(plant,seal,[collar(d,h) for d,h in ((.022,.068),(.020,.094),(.013,.106),(-.008,.110))],-Z,True)
+    ring = collar(.050,.082)
+    steps = [(b-a).length for a,b in zip(ring,ring[1:]+ring[:1])]
+    for i in range(32):
+        rest,k = sum(steps)*(i+.5)/32,0
+        while rest>steps[k]:
+            rest -= steps[k]
+            k += 1
+        p = ring[k].lerp(ring[(k+1)%len(ring)],rest/steps[k])
+        pipe(plant,nickel,[p+Z*.004,p-Z*.012],.015,12)
+        pipe(plant,gap,[p-Z*.010,p-Z*.0135],.007,6)
+    # The wing ends against the housing. This rib closes its cut section, a
+    # centimetre proud of the skin all round.
+    section = [(12.40,.77),(12.55,.84),(12.66,.885),(12.715,.915),(12.715,1.055),
+               (12.66,1.125),(12.60,1.212),(12.52,1.285),(12.40,1.30)]
+    sheet(plant,slate,[[V((s*x,1.03+k*(y-1.03),-(12.55+k*(a-12.55)))) for a,y in section]
+                       for x,k in ((ROOT-.022,.02),(ROOT-.022,1),(ROOT+.022,1),(ROOT+.022,.02))],-Z,True)
+
+
 def pod(s):
     stations = line(5.367,7.44,41)+line(7.44,11.79,57)[1:]+line(11.79,12.51,26)[1:]
     for m,start,end,n in ((graphite,0,1,25),(copper,1,1.63,28),(ceramic,1.63,1.74,8),
@@ -42,15 +106,12 @@ def pod(s):
         expected = s*X if m in (copper,ceramic) else Y if m==enamel else -Y if start==0 else -s*X
         sheet(cover if m==enamel else hold,m,[[panel(s,a,u) for u in line(start,end,n)]
                                              for a in stations],expected)
-    for a,d in ((5.367,1),(12.51,-1)):
-        # The end cup returns into the drive cradle. Ahead of the nozzles the
-        # return stays inside the twin bell shrouds.
-        center = panel(s,a,.48).lerp(panel(s,a,2.25),.55)
-        outer = [panel(s,a,u) for u in line(0,3,88)[:-1]]
-        rows = [[p.lerp(center,k)+Z*(d*h) for p in outer] for k,h in
-                ((0,0),(.03,.022),(.11,.042),(.96,.042))]
-        sheet(hold,slate,rows,d*Z,True)
-        pipe(plant,steel,rows[1],.012,closed=True)
+    center = panel(s,5.367,.48).lerp(panel(s,5.367,2.25),.55)
+    outer = [panel(s,5.367,u) for u in line(0,3,88)[:-1]]
+    rows = [[p.lerp(center,k)+Z*h for p in outer] for k,h in
+            ((0,0),(.03,.022),(.11,.042),(.96,.042))]
+    sheet(hold,slate,rows,Z,True)
+    pipe(plant,steel,rows[1],.012,closed=True)
     for u,r,m in ((.987,.015,seal),(1.015,.007,rim),(1.63,.012,seal),
                   (1.68,.006,steel),(1.972,.008,seal),(2.291,.006,slate)):
         pipe(plant,m,[panel(s,a,u) for a in stations],r)
@@ -122,4 +183,5 @@ def plumbing(s):
 def build():
     for s in (-1,1):
         pod(s)
+        seat(s)
         plumbing(s)

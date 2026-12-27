@@ -385,8 +385,57 @@ namespace Heliopause
                 yield return For(4,_=>Press(Key.Space));
                 Press();
             }
+            if(Wants("sky")) yield return Sky();
             if(Wants("survey")) yield return Survey();
             yield return null;
+        }
+
+        // Shots 0001 and 0002 of the owner: from a hover to 618 m/s in half a
+        // minute, where the clouds fell to pieces at 47 frames a second.
+        const double SkyLatitude=.0015764310683620483, SkyAngle=.023553265083831407;
+        const float SkyClock=66657.578125f, SkyHeight=620.0482177734375f;
+        static readonly Quaternion SkyPose=new(-.18363218009471893f,.03215043991804123f,.009325172752141953f,.9824249148368835f);
+
+        // That moment, or so many seconds before and after it, at 585 m/s along
+        // the ground and climbing at 198.
+        void Soar(float t,Vector3 velocity)
+        {
+            float course=SkyPose.eulerAngles.y*Mathf.Deg2Rad, way=585*t;
+            game.Local.ManualEntry(SkyLatitude+way*Mathf.Sin(course)/OceanWorld.Radius,SkyAngle+way*Mathf.Cos(course)/OceanWorld.Radius,
+                SkyHeight+198*t,velocity);
+            game.StopTurn(SkyPose);
+        }
+
+        IEnumerator Sky()
+        {
+            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+            Sit(Expedition.Station.Helm);
+            if(!game.EngineOn) game.HelmAction("Engine");
+            yield return For(DriveResponse.StartSeconds+.5f);
+            BinarySystem.Reset(32.91310842894018);
+            game.Local.ManualEntry(.0014453930682226835,.021554612076660283,35.76f,Vector3.zero);
+            game.StopTurn(new Quaternion(-.04570876434445381f,.03646978735923767f,.005154745653271675f,.9982755780220032f));
+            game.weather.Airflow.Seek(66625.9140625f,35.76f,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
+            Leg("sky hover");
+            yield return For(3);
+            Leg("sky run");
+            yield return For(28,_=>Press(game.Attitude.y>-21 && game.PilotSpeed>250 ? new[]{Key.LeftShift,Key.W,Key.UpArrow} : new[]{Key.LeftShift,Key.W}));
+            Debug.Log(FormattableString.Invariant($"PERF sky {game.PilotSpeed:F0} m/s, {game.VerticalSpeed:F0} up, at {game.Altitude:F0} m, limit {game.LimitText}"));
+            var asset=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            foreach(float scale in new[]{1f,.88f,.775f,.7f})
+            {
+                RenderScale.Apply(asset,scale);
+                BinarySystem.Reset(63.4);
+                float course=SkyPose.eulerAngles.y*Mathf.Deg2Rad;
+                Soar(-1.2f,new Vector3(585*Mathf.Sin(course),198,585*Mathf.Cos(course)));
+                game.weather.Airflow.Seek(SkyClock-1.2f,SkyHeight,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
+                Leg(FormattableString.Invariant($"sky {100*scale:F1}"));
+                yield return For(1.2f,_=>Press(Key.LeftShift,Key.W));
+                Press(Key.LeftShift,Key.W,Key.U);
+                yield return For(1.2f,_=>Press(Key.LeftShift,Key.W));
+                Press();
+            }
+            RenderScale.Apply(asset,1);
         }
 
         // Drive the trike over open ground beside the ship, weaving.
@@ -639,29 +688,44 @@ namespace Heliopause
             float normal=asset.renderScale, scale=float.Parse(Setting("SCALE","2"),CultureInfo.InvariantCulture);
             asset.renderScale=scale;
             effects.Add(("Three quarters of the pixels",on=>asset.renderScale=on?scale:scale*.5f));
+            bool clear=false;
+            void Overcast(ScriptableRenderContext context,Camera camera) { if(clear) Shader.SetGlobalVector("_CloudSpan",Vector4.zero); }
+            RenderPipelineManager.beginCameraRendering+=Overcast;
+            effects.Add(("Clouds",on=>clear=!on));
             game.enabled=false;
             foreach(var (place,eye,target) in new[]{("cost cabin",new Vector3(0,1.62f,-1.5f),new Vector3(0,1.3f,6)),
-                ("cost engineering",new(0,1.62f,-5.9f),new(0,1.2f,-10)),("cost outside",new(15,2,-4),new(40,2,20))})
+                ("cost engineering",new(0,1.62f,-5.9f),new(0,1.2f,-10)),("cost outside",new(15,2,-4),new(40,2,20)),
+                ("cost sky",new(.91f,1.35f,8.92f),new(.91f,1.277f,9.917f))})
             {
                 if(!place.Contains(Setting("PLACE",""))) continue;
                 game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                Action<float> each=null;
+                if(place=="cost sky")
+                {
+                    // Fly the last second before the shot over and over.
+                    game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+                    BinarySystem.Reset(64.58161663264036);
+                    game.weather.Airflow.Seek(SkyClock,SkyHeight,OceanWorld.Point(SkyLatitude,SkyAngle));
+                    each=_=>{ Soar(Mathf.Repeat(Time.unscaledTime,1)-1,Vector3.zero); game.weather.Simulate(game,Time.unscaledDeltaTime); };
+                }
                 Leg(place);
-                yield return For(1);
+                yield return For(1,each);
                 foreach(var (name,set) in effects)
                     for(int pass=0;pass<3;pass++)
                     {
                         Leg(place+" | all");
-                        yield return For(.35f);
+                        yield return For(.35f,each);
                         set(false);
                         Leg(place+" | settle");
-                        yield return For(.2f);
+                        yield return For(.2f,each);
                         Leg(place+" | "+name);
-                        yield return For(.35f);
+                        yield return For(.35f,each);
                         set(true);
                         Leg(place+" | settle");
-                        yield return For(.15f);
+                        yield return For(.15f,each);
                     }
             }
+            RenderPipelineManager.beginCameraRendering-=Overcast;
             asset.renderScale=normal;
             game.enabled=true;
         }

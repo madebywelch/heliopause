@@ -202,6 +202,7 @@ namespace Heliopause
             {
                 var kind=HullFinish.Classify(name);
                 var surface=HullFinish.Create(name,kind,HullFinish.Site(name),baseColor,tint,metal,roughness,coat);
+                surface.SetVector("_Engines",.5f*(KestrelDrives.Outlet(2,IsSounder)+KestrelDrives.Outlet(3,IsSounder)));
                 if(kind!=HullFinish.Kind.Veneer) return (surface,Vector3.zero);
                 Figure(surface,baseColor,tint);
                 surface.SetFloat("_Turn",grain.y<grain.z ? 1 : 0);
@@ -239,7 +240,7 @@ namespace Heliopause
         }
 
         static bool HullPath(string path) => path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque"
-            or "Kestrel/Pressure deck" || path.StartsWith("Kestrel/Engineering/",StringComparison.Ordinal);
+            or "Kestrel/Drives/Engine cowls" or "Kestrel/Pressure deck" || path.StartsWith("Kestrel/Engineering/",StringComparison.Ordinal);
 
         void Read(BinaryReader file,bool shared,bool hullOnly)
         {

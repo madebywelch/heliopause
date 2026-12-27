@@ -235,6 +235,7 @@ namespace Heliopause
             int i=(int)Math.Floor(c.x/(double)TreeRows),j=(int)Math.Floor(c.z/(double)TreeRows);
             var patch=layers[0].At(i,j);
             if(patch.x!=i || patch.z!=j) return;
+            patch.cut=true;
             int site=c.x-i*TreeRows+(c.z-j*TreeRows)*TreeRows;
             for(int n=0;n<patch.count;n++)
             {
@@ -244,10 +245,10 @@ namespace Heliopause
                 {
                     tree.scale=log.Scale;
                     tree.root.y=tree.ground-Burial(0)*tree.scale;
-                    if(tree.solid)
+                    if(Solid(in tree) is FloraTrunk trunk)
                     {
-                        tree.solid.shape.enabled=false;
-                        tree.solid.transform.localScale=Vector3.one*tree.scale;
+                        trunk.shape.enabled=false;
+                        trunk.transform.localScale=Vector3.one*tree.scale;
                     }
                 }
                 else Resize(ref tree,0);

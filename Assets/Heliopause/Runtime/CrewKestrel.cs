@@ -243,7 +243,7 @@ namespace Heliopause
                 if(solid && !walking)
                 {
                     KestrelWalk.Build(owner.contacts,model.IsSounder);
-                    foreach(var bell in KestrelHull.Fairings)
+                    foreach(var bell in KestrelHull.FairingsOf(model.IsSounder))
                         if(bell.center.z< -12.7f) owner.Box(bell.center,bell.size);
                     walking=true;
                 }

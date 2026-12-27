@@ -24,8 +24,8 @@ namespace Heliopause
             material.SetFloat("_ThermalSmoke",1);
             plumes=new[]{
                 Plume(stations,Bay,new Vector3(.17f,1,.55f),true),
-                Plume(parent,KestrelDrives.Outlet(0),new Vector3(-.13f,.4f,-1),false),
-                Plume(parent,KestrelDrives.Outlet(3),new Vector3(.13f,.4f,-1),false)
+                Plume(parent,KestrelDrives.Outlet(0,Sounder.Active),new Vector3(-.13f,.4f,-1),false),
+                Plume(parent,KestrelDrives.Outlet(3,Sounder.Active),new Vector3(.13f,.4f,-1),false)
             };
         }
 

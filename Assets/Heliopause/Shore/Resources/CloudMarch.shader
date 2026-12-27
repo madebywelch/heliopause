@@ -47,7 +47,9 @@ Shader "Heliopause/CloudMarch"
                 o.distance = -1;
                 // Each pixel stands for a block of four by four on the screen.
                 // Skip it where ground or hull covers all that filters from it.
-                float2 texel = rcp(_ScreenParams.xy);
+                // The image may be smaller than the window. RenderScale sees to that
+                // when the GPU falls behind, and _ScreenParams keeps the window.
+                float2 texel = rcp(_ScaledScreenParams.xy);
                 bool open = false;
                 [unroll] for (int y=-1;y<=1;y++)
                 [unroll] for (int x=-1;x<=1;x++)

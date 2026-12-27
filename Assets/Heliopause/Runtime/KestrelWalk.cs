@@ -171,12 +171,29 @@ namespace Heliopause
                             keel*.52f,mid>=5.2f?.22f:top,.18f);
                     }
                 }
+                if(sounder) Belly();
                 // Return the shell to the pressure collar on each side of
                 // the cutout. The independently moving stair begins at x 2.59.
                 Box("Aft reveal",2.55f,4.34f,-1.19f,2.19f,-5.39f,-5.30f);
                 Box("Forward reveal",2.55f,4.34f,-1.19f,2.19f,-2.9f,-2.81f);
                 Box("Lobby wall",3.588f,4.21f,0,2.06f,-2.9f,-1.36f);
                 Box("Port lining",-4.16f,-3.597f,0,2.06f,-5.43f,-1.36f);
+            }
+
+            // The cargo hold hangs low enough to walk against. Fill what is
+            // drawn below its deck, up to the rolled lower edge.
+            void Belly()
+            {
+                var bay=KestrelHull.bay;
+                for(int i=1;i<bay.Length;i++)
+                {
+                    var a=bay[i-1];
+                    var b=bay[i];
+                    float w=(a.width+b.width)*.5f, sole=(a.floor+b.floor)*.5f, ahead=Mathf.Min(a.z,-9.35f);
+                    if(b.z>=ahead) continue;
+                    Box("Freight keel",.45f-w,w-.45f,sole,-.03f,b.z,ahead);
+                    Box("Freight keel",-w,w,Mathf.Min(sole+.30f,-.05f),-.03f,b.z,ahead);
+                }
             }
 
             public void Bridge()

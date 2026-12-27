@@ -114,7 +114,7 @@ class ShipChecks(unittest.TestCase):
         self.assertIn("mass 2", (self.output / "Sounder.txt").read_text())
 
     def record_passes(self, log):
-        log.write_text("\n".join([qa.COMPLETE, *(f"PASS {s} pressure boundaries" for s in qa.SHIPS)]))
+        log.write_text("\n".join([qa.COMPLETE, *(f"PASS {s} {what}" for s in qa.SHIPS for what in ("pressure boundaries","main engines"))]))
 
     def test_gate_captures_change_and_enter_report(self):
         self.record_passes(self.root / "unity.log")

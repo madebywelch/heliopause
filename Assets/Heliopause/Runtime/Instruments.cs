@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0039";
+        public const string BuildNumber="0045";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -24,6 +24,7 @@ namespace Heliopause
         {
             game=GetComponent<Expedition>();
             gameObject.AddComponent<Snapshots>();
+            gameObject.AddComponent<WhatsNew>();
             Debug.Log("Heliopause "+BuildLabel);
         }
 
@@ -431,8 +432,13 @@ namespace Heliopause
             else if (game.Target!=null && !game.Pack.Scanner.Aiming)
             {
                 Fill(w*.5f-2,h*.5f-2,4,4,amber);
-                if (!helm) Strip(game.Target,h-(onFoot?128:57),w);
+                // The switches stay in sight at the helm, so their name keeps small.
+                if (helm) Text(0,h*.5f+9,game.Target,13,amber,w,true);
+                else Strip(game.Target,h-(onFoot?128:57),w);
             }
+            else if (helm && !game.pointer.MapFocused && !game.Route.Active)
+                // Always there, or nobody learns that the screens can be used.
+                Fill(w*.5f-1.5f,h*.5f-1.5f,3,3,new Color(frost.r,frost.g,frost.b,.62f));
             else if (onFoot && !game.Pack.Scanner.Aiming && game.Prompt.Length>0)
             {
                 Fill(w*.5f-2,h*.5f-2,4,4,amber);

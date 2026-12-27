@@ -14,7 +14,6 @@ Shader "Heliopause/Horizon"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Observer.hlsl"
             float _SkyCapture;
-            float _MirrorSky; // 1 while a helmet reflection is drawn
             TEXTURE2D(_CloudMarch);
 
             struct Varyings { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
@@ -417,16 +416,15 @@ Shader "Heliopause/Horizon"
                     color *= 1-(1-vacuum)*.77*obscured;
                     color += Stars(direction)*openSky*dark*(1-vacuum)*.62;
                     star = Starlight(direction,1-vacuum,Aerosol(world));
-                    float visibility = lerp(openSky*(.31+.41*max(dark,obscured)),1,vacuum);
-                    float3 foreground = companion.rgb + color*(1-companion.a);
-                    // By day the lit air in front leaves only what is brighter
-                    // than the sky. In a curved mirror the rest reads as dents.
-                    foreground = lerp(foreground,max(foreground,color),_MirrorSky);
-                    color = lerp(color,foreground,visibility);
+                    float night = max(dark,obscured), visibility = lerp(openSky*(.31+.41*night),1,vacuum);
+                    // By day the lit air stands before the whole disc. The world adds
+                    // its light to that, and its dark side is as bright as the sky.
+                    float hidden = lerp(openSky*.72*night,1,vacuum);
+                    color = color*(1-companion.a*hidden)+companion.rgb*visibility;
                     star *= lerp(1-(1-vacuum)*companion.a,1-companion.a,visibility);
                 }
                 #if _CLOUD_MARCH
-                    float4 cloud = SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,input.pos.xy/_ScreenParams.xy,0);
+                    float4 cloud = SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,input.pos.xy/_ScaledScreenParams.xy,0);
                 #else
                     // A reflection only needs the masses and their light.
                     float far;

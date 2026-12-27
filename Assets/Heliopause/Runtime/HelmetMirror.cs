@@ -20,7 +20,7 @@ namespace Heliopause
             HighId=Shader.PropertyToID("_DomeHigh"), MixId=Shader.PropertyToID("_DomeMix"),
             RainId=Shader.PropertyToID("_DomeRain"), WearerId=Shader.PropertyToID("_DomeWearer"),
             ClothId=Shader.PropertyToID("_DomeCloth"), ShapeId=Shader.PropertyToID("_DomeShape"),
-            SkyId=Shader.PropertyToID("_MirrorSky"), RestId=Shader.PropertyToID("_Rest"),
+            RestId=Shader.PropertyToID("_Rest"),
             ShoalId=Shader.PropertyToID("_MarineVisible");
         // Cube faces read left-handed, like Unity's own axes. A plain camera
         // turned to each side therefore needs no mirrored projection.
@@ -211,7 +211,6 @@ namespace Heliopause
             // Fish are drawn into a picture that only fits the player's own view.
             float shoal=Shader.GetGlobalFloat(ShoalId);
             Shader.SetGlobalFloat(ShoalId,0);
-            Shader.SetGlobalFloat(SkyId,1);
             try
             {
                 if(flora) flora.Reflect(lens);
@@ -227,7 +226,6 @@ namespace Heliopause
             finally
             {
                 Shader.SetGlobalFloat(ShoalId,shoal);
-                Shader.SetGlobalFloat(SkyId,0);
                 QualitySettings.lodBias=bias;
                 pipeline.shadowDistance=reach;
                 pipeline.shadowCascadeCount=cascades;

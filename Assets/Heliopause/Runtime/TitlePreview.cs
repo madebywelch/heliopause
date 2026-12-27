@@ -86,7 +86,7 @@ namespace Heliopause
                 foreach(var lamp in hold.GetComponentsInChildren<Light>(true)) if(lamp.enabled) holdLights.Add(lamp);
             }
             Hide(game.weather.exhaust.transform.Find("Ceramic control ports").GetComponent<MeshRenderer>());
-            ports=KestrelDrives.BuildPorts(home,alternate.transform,alternate.IsSounder);
+            ports=KestrelDrives.BuildPorts(alternate,alternate.transform);
         }
 
         void Hide(Renderer renderer)
