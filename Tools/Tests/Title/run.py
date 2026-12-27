@@ -34,6 +34,8 @@ def run():
             checks, _, failure, last = verify.evidence(log)
             if code or failure or last != "title checks completed" or (output / "failure.txt").exists():
                 raise RuntimeError(f"{ship} title failed ({code}), see {log}. {failure}")
+            if not (output / "profile/Journey.sav").exists():
+                raise RuntimeError(f"{ship} quit in flight without saving, see {log}.")
             print(f"{ship} passed {checks-1} checks")
             for line in log.read_text(errors="replace").splitlines():
                 if line.startswith("TITLE "):

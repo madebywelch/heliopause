@@ -15,7 +15,7 @@ namespace Heliopause
     public sealed class TitleChecks : MonoBehaviour
     {
         const BindingFlags Instance=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance;
-        const string Key="Heliopause.CheckTitle";
+        const string Key="Heliopause.CheckTitle", Done="Heliopause.TitleDone";
         static string Output => Environment.GetEnvironmentVariable("HELIOPAUSE_TITLE_OUTPUT");
         Expedition game;
         EditorWindow view;
@@ -37,6 +37,7 @@ namespace Heliopause
         static void Register()
         {
             EditorApplication.playModeStateChanged+=state=>{
+                if(state==PlayModeStateChange.EnteredEditMode && SessionState.GetBool(Done,false)) EditorApplication.Exit(0);
                 if(state!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Key,false)) return;
                 SessionState.EraseBool(Key);
                 var check=new GameObject("Title checks").AddComponent<TitleChecks>();
@@ -261,8 +262,12 @@ namespace Heliopause
             // The crew menu reloaded the scene, so this file was written on the way out.
             Require(new JourneyStore(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")).Latest?.Ship==other.Id,
                 "a flight saved while its scene unloads keeps the ship number");
+            // Quitting has to write this file again. The runner looks for it.
+            File.Delete(Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT"),"Journey.sav"));
             Debug.Log("PASS title checks completed");
-            EditorApplication.Exit(0);
+            // Only leaving play mode quits the game the way a player does.
+            SessionState.SetBool(Done,true);
+            EditorApplication.ExitPlaymode();
         }
     }
 }

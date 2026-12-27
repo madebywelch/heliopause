@@ -1092,7 +1092,7 @@ namespace Heliopause
             }
             var attitude=AttitudeDegrees(game.Rotation,game.Bank);
             Horizon(p,attitude);
-            p.Text(Dial.x,-99,game.Starting?$"SPOOL  {game.EngineSpool*100:0}%":engine?game.Boosting?"BOOST":$"LIM  {game.LimitText}":game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,132);
+            p.Text(Dial.x,-99,game.Starting?$"SPOOL  {game.EngineSpool*100:0}%":engine?game.Boosting?"BOOST":game.Steady?"CRUISE":$"LIM  {game.LimitText}":game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,132);
 
             p.Text(3,72,"PITCH",17,Muted);
             p.Text(125,72,"BANK",17,Muted);
@@ -1197,9 +1197,9 @@ namespace Heliopause
             else if(game.ThrustCut) { cue="THRUST CUT BY IMPACT   /   SPACE   LIFT"; color=Gold; }
             else if(game.LimitReached) { cue="AT SPEED LIMIT    /    WHEEL UP TO GO FASTER"; color=Gold; }
             else if(game.Boosting && !approach) { cue=$"BOOST    /    BATTERY {game.PowerPercent:0}%"; color=Gold; }
-            else if(game.Cruising && !approach) cue="CRUISE    /    Z   RELEASE    /    X   BRAKE";
+            else if(game.Cruising && !approach) cue=$"CRUISE  {game.CruiseText}    /    Z   RELEASE    /    X   BRAKE";
             else if(space && !game.Route.DestinationSet && !game.Route.OrbitalHop)
-                cue=game.Holding?"H   RELEASE HOLD":"W   GO    /    X   BRAKE    /    C   DOWN";
+                cue=game.Holding?"H   RELEASE HOLD":"W   GO    /    Z   CRUISE    /    X   BRAKE";
             else if(space && game.PowerPercent<Transfer.WarpReserve) { cue="LOW WARP RESERVE"; color=Gold; }
             else if(space && game.Route.WaitRequired && !game.Route.CanWait)
             {
@@ -1224,7 +1224,7 @@ namespace Heliopause
             else if(approach && game.damage.LegsIntact<3 && !game.WaterSite) { cue="GEAR DAMAGED"; color=Gold; }
             else if(approach) { cue=sea?"WATER ENTRY RATE SAFE":"TOUCHDOWN RATE SAFE"; color=Cyan; }
             else if(game.Holding) cue="H   RELEASE HOLD";
-            else cue="W   GO    /    X   BRAKE    /    R   LEVEL";
+            else cue=game.PilotSpeed>Expedition.SlowestCruise?"Z   CRUISE    /    X   BRAKE    /    R   LEVEL":"W   GO    /    X   BRAKE    /    R   LEVEL";
             p.Bar(-235,-107,470,1.5f,Grid);
             p.Text(0,-135,cue,18,color,true,465);
         }

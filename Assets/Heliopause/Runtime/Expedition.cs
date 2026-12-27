@@ -373,8 +373,10 @@ namespace Heliopause
             Pack.Hide();
             AudioListener.pause=false;
             Time.timeScale = 1;
-            Journey.Save(this);
         }
+
+        // Quitting removes ship, trike and plants in any order. Save before that.
+        void OnApplicationQuit() => Journey.Save(this);
 
         void Update()
         {
@@ -861,11 +863,14 @@ namespace Heliopause
             if(Seat==Station.Helm && walking)
                 Debug.Log($"Helm exit at {Time.time:F2}s, F pressed {Keyboard.current?.fKey.wasPressedThisFrame==true}, speed {PilotSpeed:F1} m/s, legs {damage.LegsIntact}, tumbling {Local.Tumbling}");
             if(next!=Seat) sounds.Chair(!walking);
+            bool slowing=Seat==Station.Helm && walking && Powered && (InOrbit ? !Path.OrbitSafe : Hovering) &&
+                !Cruising && !Holding && !Route.Active && !Route.Assisting && PilotSpeed>SlowestCruise;
             Seat = next;
             eyes.fieldOfView = ViewAngle;
             motor.enabled = walking && !Feet.GravityWalk;
             if (suit) suit.gameObject.SetActive(walking && !ChangingSeat);
             until=0;
+            if(slowing) Notify("THE SHIP IS NOT CRUISING. PRESS Z AT THE HELM TO KEEP GOING",5);
             Focus();
         }
 
@@ -972,8 +977,10 @@ namespace Heliopause
             {
                 if(!InOrbit && (!Hovering || Local.Sprung)) { Notify("LIFT OFF FIRST"); return; }
                 Cruising=!Cruising;
-                Holding=false;
+                Holding=urged=false;
+                cruiseSpeed=CourseSpeed;
                 Warp=1;
+                if(Cruising) Notify($"CRUISE {CruiseText}. YOU CAN LEAVE THE HELM",4);
                 return;
             }
             if(action=="Level")
@@ -1144,6 +1151,8 @@ namespace Heliopause
             Boost(control && k.leftShiftKey.isPressed && !Route.Assisting && !Planted(input) &&
                 (input!=Vector3.zero || Holding && PilotSpeed>1),
                 pilot && k.leftShiftKey.wasPressedThisFrame);
+            if(Cruising) SetPace(axis>0 || Boosting);
+            ExplainBoost(control && k.leftShiftKey.isPressed && !Route.Assisting && !Holding && input==Vector3.zero,dt);
             float speed=PilotSpeed, along=CourseSpeed;
             AtLimit=InOrbit && input.z>0 && along>=SpeedCap && along>.98f*speed;
             limitHeld=!InOrbit && Hovering && axis>0 && Limiter<1 && !Boosting && along>.97f*SpeedCap ? limitHeld+dt : 0;

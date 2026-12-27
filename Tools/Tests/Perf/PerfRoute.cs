@@ -319,6 +319,14 @@ namespace Heliopause
             }
             Press();
             if(Wants("cost")) yield return Costs();
+            if(Wants("shot"))
+            {
+                Leg("shot");
+                Press(Key.U);
+                yield return For(.2f);
+                Press();
+                yield return For(3);
+            }
             if(Wants("foot"))
             {
                 var light=-RenderSettings.sun.transform.forward;

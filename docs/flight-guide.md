@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0034 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0039 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -22,9 +22,9 @@ Choose **Fair weather** or **Storm front** on the title screen, then click **New
 | **A** / **D** | Slide left / right |
 | **Space** / **Ctrl** or **C** | Rise / descend, slowing by itself near the ground |
 | **Mouse wheel** | Speed limit, starts at **MAX** |
-| **Shift** | Hold to boost, costs battery |
+| **Shift** | Hold together with **W** to boost, costs battery |
 | **X** | Hold to brake to a stop |
-| **Z** | Cruise without holding **W** |
+| **Z** | Cruise: keep the present speed and heading, also away from the helm |
 | **H** | Hover and hold position, or lift off |
 | **Mouse**, **Q** / **E**, **R** | Steer, roll, level |
 
@@ -109,7 +109,7 @@ Solo progress saves after cargo transactions, at dry landings, every 20 seconds 
 ## Fly to daylight
 
 1. Once airborne on the night side, read **TO DAY** on Navigation. It gives the bearing and surface distance to sunrise. Turn until **HDG** matches that bearing. If the weather chart is open, click **NAV** first.
-2. With the gear stowed, hold **Space** to climb above the atmosphere, at most 75 km. Release **Space**, press **R** to level and keep the speed limit at **MAX**. Hold **W**, or press **Z** to cruise.
+2. With the gear stowed, hold **Space** to climb above the atmosphere, at most 75 km. Release **Space**, press **R** to level and keep the speed limit at **MAX**. Hold **W**, or press **Z** to cruise at the speed you have. The ship keeps flying while you walk around.
 3. Flight shows **TRAVERSE** as the ship accelerates toward 20 km/s along the planet’s curve. Check **TO DAY** as you fly. When it changes to **DAYLIGHT**, press **H** to brake over the sunlit side. **EST STOP** shows how much farther you’ll travel over the ground. Allow hundreds of kilometers at full speed.
 
 Navigation reports light at the surface. You can see the star from the cockpit while the ground below is still dark. **ECLIPSE** means another world is blocking the sun.
@@ -238,7 +238,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | Mouse wheel | | Raise or lower the speed limit |
 | Left Shift | Move faster | Hold to boost |
 | X | | Hold to brake to a stop and hold position |
-| Z | | Cruise without holding W |
+| Z | | Cruise at the present speed. W or Shift on top sets a new one, S or X ends it |
 | H | | Lift off or toggle braking and hold |
 | Arrow keys | | Fine yaw and pitch |
 | L | | Stow or deploy gear when clear of the surface |
@@ -248,6 +248,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | V | Exterior view from inside the ship | Toggle exterior view and keep flying |
 | P | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen |
 | F4 | Local weather controls | Local weather controls |
+| U | Take a picture and show its number | Take a picture and show its number |
 | Tab | Inventory | Life scan |
 | M | Open or close the star map | Open or close the star map and freight board |
 | K | Mark the spot you stand on | Mark the ground below the ship |

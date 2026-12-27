@@ -20,7 +20,16 @@ namespace Heliopause
         // wheel must still be able to leave a planet.
         public float Limiter { get; private set; }=1;
         public bool Cruising { get; private set; }
+        // Cruise keeps the speed it was switched on at, like in a car. Too slow
+        // for that to mean anything, it works up to the limit as W does.
+        internal const float SlowestCruise=20;
+        float cruiseSpeed;
+        bool urged;
+        public bool Steady => Cruising && !urged && cruiseSpeed>=SlowestCruise;
+        float HeldSpeed => Steady ? cruiseSpeed : ProximityFlight.Unlimited;
+        internal string CruiseText => Steady ? SpeedText(SpeedCap) : LimitText;
         public bool Boosting { get; private set; }
+        float idleBoost;
         internal float BoostGain => Boosting ? BoostThrust : 1;
         // A crash cuts thrust until the pilot asks for it again. Otherwise the
         // flight computer would drag the wreck back up to a hover.
@@ -28,12 +37,12 @@ namespace Heliopause
         public bool Powered => DriveReady && !ThrustCut;
         // Zero means no thrust at all, including lift. Orbital speed is above
         // most limits, so in space boost has to push whatever the wheel says.
-        public float SpeedCap => !Powered ? 0 : !Boosting ? LimitAt(Limiter) :
+        public float SpeedCap => !Powered ? 0 : !Boosting ? Mathf.Min(LimitAt(Limiter),HeldSpeed) :
             InOrbit ? ProximityFlight.Unlimited : LimitAt(Limiter)*BoostSpeed;
         // In vacuum nothing drags on the hull, so W above the limit is a coast.
         public bool AtLimit { get; private set; }
         // In the air, say so for a few seconds once W has met the limit.
-        public bool LimitReached => AtLimit || limitHeld is >1.5f and <10;
+        public bool LimitReached => AtLimit && !Steady || limitHeld is >1.5f and <10;
         float surge, limitHeld;
 
         public static float LimitAt(float setting)
@@ -67,6 +76,13 @@ namespace Heliopause
             SetLimiter(Limiter+Mathf.Clamp(wheel,-3,3)/WheelSteps);
         }
 
+        // W or boost on top of cruise sets a new speed when it is let go.
+        void SetPace(bool faster)
+        {
+            urged=faster;
+            if(faster) cruiseSpeed=CourseSpeed;
+        }
+
         void Boost(bool wanted,bool pressed)
         {
             if(wanted && PowerPercent<=BoostReserve)
@@ -77,6 +93,14 @@ namespace Heliopause
             wanted&=Powered;
             if(wanted && !Boosting) sounds.Boost();
             Boosting=wanted;
+        }
+
+        // The dial shows the limit at MAX, so Shift alone looks like full thrust.
+        void ExplainBoost(bool idle,float dt)
+        {
+            float before=idleBoost;
+            idleBoost=idle ? idleBoost+dt : 0;
+            if(before<.5f && idleBoost>=.5f) Notify("HOLD W TO GO. SHIFT ONLY BOOSTS",2.5f);
         }
 
         // Power follows demand. Idle carries the lift field, a steady W only

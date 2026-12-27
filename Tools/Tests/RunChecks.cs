@@ -1349,6 +1349,13 @@ namespace Heliopause
                 $"W after a climb levels off from {climb:F1} to {e.VerticalSpeed:F1} m/s while gathering {Ahead():F1} m/s, even at MAX");
             e.SetLimiter(Expedition.LimiterAt(100));
 
+            Reset(0);
+            Fly(.3f,Key.LeftShift);
+            bool hasty=e.Message.Contains("HOLD W");
+            Fly(.4f,Key.LeftShift);
+            Check(!hasty && e.Message.Contains("HOLD W") && !e.Boosting && Ahead()<4,
+                "Shift alone does not move the ship and says what does");
+
             Reset(100);
             float battery=e.PowerPercent;
             Fly(12,Key.W);
@@ -1377,7 +1384,19 @@ namespace Heliopause
 
             e.HelmAction("Cruise");
             Fly(6);
-            Check(e.Cruising && Ahead()>40,$"cruise flies on with no key held at {Ahead():F1} m/s");
+            Check(e.Cruising && !e.Steady && Ahead()>40,$"cruise from a hover works up to the limit, {Ahead():F1} m/s");
+            e.HelmAction("Cruise");
+            e.SetLimiter(1);
+            Reset(60);
+            e.HelmAction("Cruise");
+            Fly(20);
+            float kept=Ahead();
+            Fly(3,Key.W);
+            float faster=Ahead();
+            Fly(20);
+            Check(e.Steady && Mathf.Abs(kept-60)<3 && faster>kept+15 && Mathf.Abs(Ahead()-faster)<4,
+                $"cruise holds {kept:F1} m/s with the limit at MAX, and W on top sets {faster:F1}, held at {Ahead():F1}");
+            e.SetLimiter(Expedition.LimiterAt(100));
             Fly(.1f,Key.S);
             Check(!e.Cruising,"S ends cruise");
 
@@ -1428,6 +1447,30 @@ namespace Heliopause
             Check(Mathf.Abs(limited-rise)<2,$"a 100 m/s limit does not hold a climb down, {limited:F0} s");
             float steep=Leave(1,35,out _,Key.W);
             Check(steep<100,$"W with the nose 35 degrees up reaches space in {steep:F0} s");
+            Put("InOrbit",false);
+            energy.SetValue(e.Power,charge);
+            var climbing=Quaternion.Euler(-21,0,0);
+            e.StopTurn(climbing);
+            e.Local.ManualEntry(latitude,longitude,600,climbing*Vector3.forward*600);
+            e.SetLimiter(1);
+            e.HelmAction("Cruise");
+            Station(e,Expedition.Station.Walking);
+            float away=0, slowest=600, quickest=600, drop=float.MaxValue, height=e.Altitude;
+            for(;away<420 && !e.Lost && !e.InOrbit;away+=1)
+            {
+                Fly(1);
+                slowest=Mathf.Min(slowest,e.PilotSpeed); quickest=Mathf.Max(quickest,e.PilotSpeed);
+                drop=Mathf.Min(drop,e.Altitude-height); height=e.Altitude;
+            }
+            bool arrived=e.InOrbit;
+            float nose=Mathf.DeltaAngle(0,e.Attitude.y);
+            Fly(60);
+            Check(arrived && drop>0 && slowest>570 && quickest<640 && Mathf.Abs(nose+21)<2 && e.InOrbit && e.Altitude>height,
+                $"a pilot who walks away during a climb is carried into space in {away:F0} s at {slowest:F0} to {quickest:F0} m/s, nose {-nose:F1} degrees up, still rising a minute later from {height:F0} to {e.Altitude:F0} m");
+            bool carried=e.Cruising;
+            Station(e,Expedition.Station.Helm);
+            e.HelmAction("Cruise");
+            Check(carried && !e.Cruising,"cruise lasts until the pilot is back at the helm and presses Z");
             float rush=Leave(1,0,out float dear,Key.Space,Key.LeftShift);
             Check(rush<.8f*rise && dear>cheap && dear<25,$"boost cuts the climb to {rush:F0} s for {dear:F1}% of the battery");
 
@@ -3613,6 +3656,20 @@ namespace Heliopause
             Check(!Same(other) && Same(replay),"different sessions survey different sites and the same seed repeats its clearing");
         }
 
+        static void CheckShotNumbers()
+        {
+            string folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"HeliopauseShots."+Guid.NewGuid());
+            int empty=Snapshots.Next(folder);
+            System.IO.Directory.CreateDirectory(folder);
+            try
+            {
+                foreach(var name in new[]{"0002.png","0011.json","notes.txt","-40.png"})
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(folder,name),"");
+                Check(empty==1 && Snapshots.Next(folder)==12,"pictures count on from the highest number and ignore other files");
+            }
+            finally { System.IO.Directory.Delete(folder,true); }
+        }
+
         static IEnumerator CheckTitle(Expedition e)
         {
             var start=e.eyes.transform.position;
@@ -4519,12 +4576,16 @@ namespace Heliopause
             // an input device from the first tick to stream the landing site.
             if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)
                 Time.captureDeltaTime=1f/60;
+            // Unity switches off a keyboard that joins a game in the background,
+            // unless focus is ignored before it joins.
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             keyboard = InputSystem.AddDevice<Keyboard>();
             yield return new WaitForSeconds(.25f);
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-            Application.runInBackground = true;
-            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            // A sleeping player stays on the Unity logo until its window is clicked.
+            Check(Application.runInBackground,"the game keeps loading behind another window");
             InputSystem.settings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
+            CheckShotNumbers();
             CheckFreight(e);
             CheckGeneratedStart(e);
             if(Kestrel.Active)

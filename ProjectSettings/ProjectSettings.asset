@@ -99,7 +99,7 @@ PlayerSettings:
   androidApplicationEntry: 2
   defaultIsNativeResolution: 0
   macRetinaSupport: 1
-  runInBackground: 0
+  runInBackground: 1
   callOnDisableOnAssetBundleUnload: 1
   muteOtherAudioSources: 0
   Prepare IOS For Recording: 0
@@ -187,7 +187,7 @@ PlayerSettings:
     Standalone: com.madebywelch.heliopause
     iPhone: com.unity.template.get-started
   buildNumber:
-    Standalone: 34
+    Standalone: 39
     VisionOS: 0
     iPhone: 0
     tvOS: 0

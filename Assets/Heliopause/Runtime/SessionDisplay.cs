@@ -247,9 +247,9 @@ namespace Heliopause
 
             GUI.DrawTexture(new Rect(x-14,y,width+28,68),Texture2D.whiteTexture,
                 ScaleMode.StretchToFill,true,0,panel,0,8);
-            Text(x,y+1,"SPEED LIMIT",12,accent,120);
+            Text(x,y+1,game.Steady?"CRUISE SPEED":"SPEED LIMIT",12,accent,120);
             Text(x,y+18,status,15,frost,216);
-            Text(x+126,y,game.LimitText,17,frost,90,true);
+            Text(x+126,y,game.CruiseText,17,frost,90,true);
 
             // Speed fills the same logarithmic scale that the wheel moves the
             // limit along, so the gap left to the marker is the speed in hand.
