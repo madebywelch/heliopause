@@ -33,7 +33,7 @@ namespace Heliopause
         // Chassis with the empty bottle and whatever cells are fitted, plus one
         // kg of breathing gas when the tether supply is full. Charge weighs nothing.
         internal static float VehicleKg(float air,int cells) =>
-            238+FuelCell.Kilograms*cells+air/TrikeTether.Capacity;
+            VehicleSpec.Trike.Kilograms(air,cells);
     }
 
     public sealed partial class Expedition
@@ -46,21 +46,17 @@ namespace Heliopause
                 bool visiting=Crew?.Visiting==true;
                 int owner=visiting?Crew.Me.Aboard:FreightPeer;
                 float bike=0;
-                bool riding=false;
+                bool riding=false,within=false;
                 if(sounder && visiting)
-                {
-                    if(Crew.Get<CrewTrikes>()?.TryPose(owner,out var pose)==true)
+                    bike=Crew.Get<CrewTrikes>()?.Stowed(owner,out riding,out within)??0;
+                else if(sounder)
+                    foreach(var vehicle in Vehicles)
                     {
-                        riding=pose.Riding;
-                        if(CargoTrike.InBay(pose.Position,pose.Rotation))
-                            bike=ShipMass.VehicleKg(pose.Air,Cells.Ledger.Count(CellPlace.Bay,owner));
+                        riding|=vehicle.Riding;
+                        if(!vehicle.Inside) continue;
+                        within|=vehicle.Riding;
+                        bike+=vehicle.Kilograms;
                     }
-                }
-                else if(sounder && Trike!=null)
-                {
-                    riding=Trike.Riding;
-                    if(Trike.Inside) bike=ShipMass.VehicleKg(Trike.Tether.Seconds,Trike.Fitted);
-                }
 
                 // A rider's case stays assigned to the rider in the ledger.
                 // Only the manifest adds freight, never its visual duplicates.
@@ -73,11 +69,12 @@ namespace Heliopause
                         if(job==null || job.Stage==FreightStage.Pickup) continue;
                         if(job.Stage==FreightStage.Carried)
                         {
-                            bool aboard=job.Carrier==owner && riding ? bike>0 :
+                            bool aboard=job.Carrier==owner && riding ? within :
                                 job.Carrier==FreightPeer ? !Outside :
                                 Crew?.Pilot(job.Carrier) is CrewPilot p && p.Aboard==owner && !p.Frame.Outside;
                             if(!aboard) continue;
                         }
+                        else if(job.Stage==FreightStage.Strapped && !Berthed(owner,job.Bed/VehicleBed.Receivers)) continue;
                         cargo+=job.Kilograms;
                     }
                 // Spares count in the dock, on the deck and in a pilot's hands.
@@ -94,5 +91,9 @@ namespace Heliopause
                 return new ShipMass(sounder,systems.Water,bike,cargo,spares,goods);
             }
         }
+
+        bool Berthed(int owner,int serial) => Crew?.Visiting==true ?
+            Crew.Get<CrewTrikes>()?.TryPose(owner,serial,out var pose)==true && Vehicle.InBay(VehicleSpec.Of(pose.Kind),pose.Position,pose.Rotation) :
+            Owned(serial)?.Inside==true;
     }
 }

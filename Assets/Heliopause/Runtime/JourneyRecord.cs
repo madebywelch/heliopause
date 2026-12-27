@@ -38,8 +38,8 @@ namespace Heliopause
         public float Heat, Integrity, Pressure;
         public ShipAir.State Air;
         public WaterState Tanks;
-        public float TrikeAir;
-        public TrikeRecord Trike;
+        public float TrikeAir, DroverAir;
+        public TrikeRecord Trike, Drover;
         public FuelCell[] Cells;
         public int LostGear;
         public Vector3 FrameAnchor;
@@ -77,7 +77,7 @@ namespace Heliopause
                   Pressure is >=0 and <=250 && LostGear is >=0 and <=15 &&
                   Suit is >=0 and <=600 && Oxygen is >=0 and <=100 && Credits>=0) ||
                 Air.Present && (!Air.Valid || !Tanks.Valid || !(TrikeAir is >=0 and <=TrikeTether.Capacity)) ||
-                !Trike.Valid(hull.Trike) || !CellRecord.Valid(Cells,hull.Trike) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
+                !Trike.Valid(hull.Trike) || !Drover.Valid(hull.Trike,VehicleSpec.Drover) || !(DroverAir is >=0 and <=TrikeTether.Capacity) || !CellRecord.Valid(Cells,hull.Trike) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
                 Trodden?.Length>FloraTread.Capacity ||
                 Cargo==null || Cargo.Length>capacity) return false;
             foreach(var strike in Strikes) if(!strike.Valid) return false;
@@ -86,6 +86,7 @@ namespace Heliopause
             foreach(var cargo in Cargo)
                 if(cargo==null || cargo.Carrier>0 ||
                     cargo.Stage==FreightStage.Secured && !cargo.LoadedOnce ||
+                    cargo.Stage==FreightStage.Strapped && (!Drover.Present || cargo.Bed/VehicleBed.Receivers!=1) ||
                     cargo.Stage==FreightStage.Pickup && cargo.LoadedOnce) return false;
             return new CourierManifest().Restore(Cargo,Credits,capacity,Focus);
         }
@@ -142,11 +143,13 @@ namespace Heliopause
             if(!(cells?.Length>0)) return true;
             if(!CellLedger.Valid(cells)) return false;
             // Any ship may have come from a home where a Sounder left some.
-            foreach(var cell in cells) if(cell.Home!=0 || cell.Ship>0 || !sounder && cell.Place!=CellPlace.Home) return false;
+            foreach(var cell in cells)
+                if(cell.Home!=0 || cell.Ship>0 || !sounder && cell.Place!=CellPlace.Home || cell.Place==CellPlace.Bay && cell.Slot>=2*CellLedger.Bays) return false;
             return true;
         }
     }
 
+    // One of these for each vehicle. Journeys from before the Drover have none for it.
     [Serializable]
     internal struct TrikeRecord
     {
@@ -164,12 +167,12 @@ namespace Heliopause
         internal readonly float KWh => !Present ? CargoTrike.BatteryKWh :
             Electric ? Charge : Fuel/FormerTank*CargoTrike.BatteryKWh;
 
-        internal readonly bool Valid(bool sounder) => !Present ? !Parked && Fuel==0 && Charge==0 :
+        internal readonly bool Valid(bool sounder,VehicleSpec spec=null) => !Present ? !Parked && Fuel==0 && Charge==0 :
             sounder && Fuel is >=0 and <=FormerTank && Charge is >=0 and <=CargoTrike.BatteryKWh &&
             (!Parked || Quaternion.Dot(Rotation,Rotation) is >.999f and <1.001f &&
-                CargoTrike.InBay(Position,Rotation));
+                Vehicle.InBay(spec??VehicleSpec.Trike,Position,Rotation));
 
-        internal static TrikeRecord Capture(CargoTrike trike)
+        internal static TrikeRecord Capture(Vehicle trike)
         {
             if(trike==null) return default;
             var record=new TrikeRecord { Present=true };
@@ -184,14 +187,15 @@ namespace Heliopause
             return record;
         }
 
-        internal readonly void Restore(CargoTrike trike,float oxygen)
+        internal readonly void Restore(Vehicle trike,float oxygen)
         {
             if(trike==null) return;
             // Keep the air reserve, never a live service or suit connection.
             trike.DisconnectService();
             trike.Tether.Restore(oxygen);
-            if(Parked && !trike.RestorePark(Position,Rotation))
-                Debug.LogWarning("Saved trike position unavailable. Using the default cargo berth.");
+            if(Parked && trike.RestorePark(Position,Rotation)) return;
+            trike.Return();
+            if(Parked) Debug.LogWarning($"Saved {trike.Spec.Name} position unavailable. Using its berth.");
         }
     }
 

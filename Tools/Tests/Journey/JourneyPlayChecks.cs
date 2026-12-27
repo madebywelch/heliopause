@@ -511,16 +511,13 @@ namespace Heliopause
                 Require(game.Route.DestinationSet==chosen,chosen?"a chosen course survives continue":
                     "a save from before that mark opens without a destination");
             }
-            // A new flight over the old save. The ship is new, the homes are not.
-            kept.Clear();
-            var was=new JourneyStore(DirectoryPath).Latest;
+            // A new flight over the old save, without loading the scene again. Nothing stands on its worlds.
+            Require(kept.Sites.Count==1,"a home stands before the new flight");
             Journey.Start(game,405);
             Require(Journey.Available,"an autosave has reached the disk"); // Asking waits for it.
             var next=new JourneyStore(DirectoryPath).Latest;
-            Require(next.Seed==405 && kept.Sites.Count==1 && next.Homes.Sites.Length==1 && next.Homes.Sites[0].Name=="Low Harbour" &&
-                kept.Stock(0)==HomeRecord.Racks(was.Homes.Stock,HomeRecord.Kits(was.Pack)+HomeRecord.Kits(was.Stores)) && kept.Sites[0].Stock==200,
-                $"a new flight keeps the homes and takes over the racks, {kept.Stock(0)} kg after {was.Homes.Stock}");
-            Require(kept.Sites[0].Cable.Free && kept.Sites[0].Epoch==BinarySystem.Time && Math.Abs(kept.Sites[0].Power.Of(2)-5.5)<.05,"their clocks start with it, the charge stays and the old ship's plug is out");
+            Require(next.Seed==405 && kept.Sites.Count==0 && kept.Unread.Count==0 && !(next.Homes.Sites?.Length>0) && kept.Stock(0)==HomeLedger.Issued,
+                $"a new flight starts on worlds without homes and with full racks, {kept.Stock(0)} kg");
             CheckBuriedJourney(game);
         }
 

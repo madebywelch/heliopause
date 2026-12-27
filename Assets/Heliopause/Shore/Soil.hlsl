@@ -28,8 +28,8 @@ void Stones(inout Litter o, float2 xz, float spacing, float cover, float2 sun, f
     if (seen<=0 || cover<=.01) return;
     float2 p = xz/spacing, id = floor(p);
     float top = 0;
-    [unroll] for (int j=-1; j<=1; ++j)
-    [unroll] for (int i=-1; i<=1; ++i)
+    [loop] for (int j=-1; j<=1; ++j)
+    [loop] for (int i=-1; i<=1; ++i)
     {
         float2 cell = id+float2(i,j);
         float4 h = Scatter(cell);
@@ -75,8 +75,8 @@ void Stems(inout Litter o, float2 xz, float spacing, float cover, float footprin
     float seen = 1-smoothstep(.012,.05,footprint/spacing);
     if (seen<=0 || cover<=.01) return;
     float2 p = xz/spacing, id = floor(p);
-    [unroll] for (int j=-1; j<=1; ++j)
-    [unroll] for (int i=-1; i<=1; ++i)
+    [loop] for (int j=-1; j<=1; ++j)
+    [loop] for (int i=-1; i<=1; ++i)
     {
         float2 cell = id+float2(i,j);
         float4 h = Scatter(cell+19.3);
@@ -127,7 +127,7 @@ Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, fl
     float2x2 back = float2x2(1,0,0,1);
     const float2x2 turn = float2x2(.737,-.676,.676,.737);
     float size = .027, weight = .8;
-    [unroll] for (int k=0; k<4; ++k)
+    [loop] for (int k=0; k<4; ++k)
     {
         float seen = 1-smoothstep(.16,.5,footprint/size);
         turned = mul(turn,turned);
@@ -144,11 +144,12 @@ Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, fl
     o.tone = max(.2,1+grain*(.42+.20*loose)*(1-.7*packed));
 
     float2 sun = l.xz/max(.18,l.y);
-    Stones(o,xz,.034,(.10+.55*gravel)*(1-.75*turf)*(1-.85*packed),sun,footprint);
-    Stones(o,xz+3.7,.17,(.05+.34*gravel)*(1-.55*turf)*saturate(1-3*packed),sun,footprint);
-    Stems(o,xz,.062,(.75*turf+.10*loose)*(1-packed),footprint);
-    Stems(o,xz.yx+1.9,.041,(.85*turf+.06*loose)*(1-packed),footprint);
-    Stems(o,-xz+5.3,.027,(.80*turf+.10*loose)*(1-packed),footprint);
+    [loop] for (int s=0; s<2; ++s)
+        Stones(o,s==0 ? xz : xz+3.7,s==0 ? .034 : .17,s==0 ? (.10+.55*gravel)*(1-.75*turf)*(1-.85*packed)
+            : (.05+.34*gravel)*(1-.55*turf)*saturate(1-3*packed),sun,footprint);
+    [loop] for (int m=0; m<3; ++m)
+        Stems(o,m==0 ? xz : m==1 ? xz.yx+1.9 : -xz+5.3,m==0 ? .062 : m==1 ? .041 : .027,
+            ((m==0 ? .75 : m==1 ? .85 : .80)*turf+(m==1 ? .06 : .10)*loose)*(1-packed),footprint);
     return o;
 }
 #endif

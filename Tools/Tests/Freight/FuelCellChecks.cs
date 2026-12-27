@@ -7,6 +7,8 @@ namespace Heliopause
 {
     public static partial class FreightChecks
     {
+        const float Gap=-14.9f; // Between the vehicles.
+
         // Pull a nearly flat cell, dock it, bring back a spare. Real keys and
         // real walking, in the sealed hold.
         static IEnumerator SwapCells()
@@ -18,13 +20,13 @@ namespace Heliopause
             game.Cells.Cued+=Hear;
             FuelCell Dock(int slot) => ledger.At(CellPlace.Dock,game.FreightPeer,slot);
             Vector3 Slot(int slot) => CellDock.Center+CellDock.Facing*(CellDock.Seat(slot)+Vector3.back*.055f);
-            var seat=TrikeCells.Seat(0);
+            var seat=VehicleSpec.Trike.Cells[0];
             Vector3 bay=trike.Root.TransformPoint(seat.position+seat.rotation*Vector3.back*.055f);
 
             Require(trike.Fitted==2 && Dock(0)?.Percent==100 && Dock(1)?.Percent==100 && Dock(2)==null,
                 "two cells fitted and two spares on charge");
             // Both bays have to be workable where the trike is parked at the start.
-            int port=Standing(TrikeCells.Seat(0)), wall=Standing(TrikeCells.Seat(1));
+            int port=Standing(VehicleSpec.Trike.Cells[0]), wall=Standing(VehicleSpec.Trike.Cells[1]);
             Debug.Log($"PASS standing room at the berth: aisle bay {port} spots, wall bay {wall}");
             Require(port>100 && wall>50,"room to stand at both fuel cell bays in the default berth");
             // The one dock is drawn for whichever ship the pilot is aboard.
@@ -39,7 +41,7 @@ namespace Heliopause
             Require(cues.Count==0 && !game.Cells.Busy,"looking into another ship and back moves nothing and makes no sound");
             trike.RestoreCharge(2.4f);
             float mass=game.Mass.Kilograms;
-            yield return Walk(0,bay.z);
+            yield return Walk(.45f,bay.z);
             yield return Aim(bay);
             Require(game.Prompt.Contains("E   Release fuel cell 25%") && game.Prompt.Contains("F   Ride") &&
                 game.Prompt.Contains("Far side 25%"),"the bay offers its cell, the saddle and word of the far side");
@@ -75,9 +77,9 @@ namespace Heliopause
             yield return Tap(Key.F);
             Require(!trike.Riding,"set the cell down before riding");
 
-            Require(!game.Cells.AimFloor(new Ray(new Vector3(0,1.6f,-16.4f),new Vector3(0,-1,-.6f).normalized)) &&
+            Require(!game.Cells.AimFloor(new Ray(new Vector3(.6f,1.6f,-16.4f),new Vector3(0,-1,-.6f).normalized)) &&
                 game.Cells.Prompt.Contains("Too close to the ramp"),"the ramp sill refuses a cell and says why");
-            yield return Aim(new Vector3(.2f,0,bay.z-.8f));
+            yield return Aim(new Vector3(.2f,0,bay.z+.8f));
             Require(game.Prompt.Contains("E   Set down"),"clear deck accepts the cell");
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.5f);
@@ -88,8 +90,9 @@ namespace Heliopause
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.5f);
 
-            yield return Walk(0,CellDock.Center.z);
-            yield return Walk(-.8f,CellDock.Center.z);
+            yield return Walk(.45f,Gap);
+            yield return Walk(-1.5f,Gap);
+            yield return Walk(-1.56f,CellDock.Center.z);
             yield return Aim(Slot(2));
             Require(game.Prompt.Contains("E   Dock fuel cell 25%"),"empty slot accepts the cell");
             cues.Clear();
@@ -108,13 +111,14 @@ namespace Heliopause
             Require(game.Cells.Held==spare,"take a full spare");
             yield return Aim(game.eyes.transform.position+new Vector3(1,.5f,0));
             Require(game.Prompt.Contains("Trike "),"a full one is sent to the trike");
-            yield return Walk(0,CellDock.Center.z);
-            yield return Walk(0,bay.z);
+            yield return Walk(-1.5f,Gap);
+            yield return Walk(.45f,Gap);
+            yield return Walk(.45f,bay.z);
             yield return Aim(bay);
             Require(game.Prompt.Contains("E   Fit fuel cell 100%"),"the open bay asks for the spare");
             yield return Tap(Key.E);
             yield return new WaitForSeconds(1.3f);
-            Require(trike.Fitted==2 && trike.ChargeKWh==6 && game.Mass.Kilograms==mass && ledger.All.Count==4,"trike recharged by hand");
+            Require(trike.Fitted==2 && trike.ChargeKWh==6 && game.Mass.Kilograms==mass && ledger.All.Count==6,"trike recharged by hand");
             game.Cells.Cued-=Hear;
 
             // The order is already waiting at a depot beside this landing.

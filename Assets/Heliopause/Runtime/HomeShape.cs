@@ -320,8 +320,12 @@ namespace Heliopause
             HomeKind.Solar=>new(1.28f,2.3f,1.28f), HomeKind.Turbine=>new(.95f,5.7f,.95f), HomeKind.Battery=>new(.42f,1.05f,.27f),
             HomeKind.PowerPost=>new(.3f,1.35f,.3f), HomeKind.Dock=>new(.45f,1.3f,.24f),
             HomeKind.Press=>new(.62f,1.65f,.45f), HomeKind.Bunk=>new(1.01f,.75f,.44f), HomeKind.Table=>new(.61f,.9f,.36f), HomeKind.Chair=>new(.28f,.95f,.31f),
-            HomeKind.Shelf=>new(.55f,.95f,.26f), _=>new(.2f,.2f,.2f)
+            HomeKind.Shelf=>new(.55f,.66f,.26f), _=>new(.2f,.2f,.2f)
         };
+
+        // Where that begins. Wall and ceiling plates are placed by their middle, a shelf by its lower board.
+        internal static float Low(in HomeFitting f) => f.Position.y-
+            (f.Mount is not (HomeMount.Wall or HomeMount.Ceiling)?0:f.Kind==HomeKind.Shelf?.06f:Bulk(f.Kind).y/2);
 
         // What stands in the way of a boot. Lamps, panels and shelves hang above it.
         internal static bool Stands(HomeKind kind) => kind is not (HomeKind.Lamp or HomeKind.Panel or HomeKind.Shelf);
@@ -334,7 +338,7 @@ namespace Heliopause
             var at=Centre(key);
             var p=f.Position;
             var bulk=Bulk(f.Kind);
-            float low=p.y-(f.Mount is HomeMount.Wall or HomeMount.Ceiling?bulk.y/2:0);
+            float low=Low(f);
             float turn=Slot(key)==West?90:0, yaw=f.Yaw*HomeFitting.Turn;
             bool Meets(float wide,float deep,float high) => low<at.y+high && low+bulk.y>at.y+.05f &&
                 Crossed(new(p.x,p.z),yaw,new(bulk.x,bulk.z),new(at.x,at.z),turn,new(wide,deep));
@@ -347,8 +351,7 @@ namespace Heliopause
         {
             var p=a.Position; var q=b.Position;
             var m=Bulk(a.Kind); var n=Bulk(b.Kind);
-            // Wall and ceiling plates are placed by their middle.
-            float lowA=p.y-(a.Mount is HomeMount.Wall or HomeMount.Ceiling?m.y/2:0), lowB=q.y-(b.Mount is HomeMount.Wall or HomeMount.Ceiling?n.y/2:0);
+            float lowA=Low(a), lowB=Low(b);
             if(lowA>=lowB+n.y || lowB>=lowA+m.y) return false;
             return Crossed(new(p.x,p.z),a.Yaw*HomeFitting.Turn,new(m.x,m.z),new(q.x,q.z),b.Yaw*HomeFitting.Turn,new(n.x,n.z));
         }

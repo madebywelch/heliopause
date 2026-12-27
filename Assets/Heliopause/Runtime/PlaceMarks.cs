@@ -52,7 +52,7 @@ namespace Heliopause
                 }
             }
             if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
-                (game.Seat==Expedition.Station.Riding?game.Trike?.Inside==false:game.Outside && Inventory.OnFoot(game)))
+                (game.Seat==Expedition.Station.Riding?game.Mounted?.Inside==false:game.Outside && Inventory.OnFoot(game)))
                 DrawAround(w,h,scale,index);
         }
 

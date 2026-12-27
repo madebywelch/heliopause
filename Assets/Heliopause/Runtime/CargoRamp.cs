@@ -183,7 +183,7 @@ namespace Heliopause
         }
 
         bool InUse(Expedition game) => Blocked(game.transform.position) ||
-            game.Crew?.RampBlocked==true || game.Trike?.BlocksRamp==true;
+            game.Crew?.RampBlocked==true || game.VehicleOnRamp;
 
         public void Pose(float progress,float slopeDegrees)
         {

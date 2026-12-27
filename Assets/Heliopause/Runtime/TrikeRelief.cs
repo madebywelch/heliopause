@@ -4,22 +4,30 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // Height of the trike seen from above, in the frame of its chassis. Its
+    // Height of a vehicle seen from above, in the frame of its chassis. Its
     // collider is one box, which would leave the spray hanging in the air.
     sealed class TrikeRelief
     {
-        const float Cell=.02f, West=-.54f, South=-1.14f, Top=1.2f;
-        const int Width=54, Length=112;
-        internal const float Area=Width*Length*Cell*Cell;
-        readonly float[] heights=new float[Width*Length];
+        const float Cell=.02f;
+        readonly float West,South,Top;
+        readonly int Width,Length;
+        internal float Area => Width*Length*Cell*Cell;
+        readonly float[] heights;
 
-        // Positions and normals, as they come from Resources/Trike.bytes.
-        internal void Add(byte[] vertices,Vector3 offset)
+        // Cells across and along, then the rear edge and a height above it all.
+        internal TrikeRelief(int width,int length,float south,float top)
+        {
+            (Width,Length,West,South,Top)=(width,length,-.5f*width*Cell,south,top);
+            heights=new float[width*length];
+        }
+
+        // Positions and normals, as they come from the packed model.
+        internal void Add(byte[] vertices,Vector3 offset,int side=1)
         {
             var values=MemoryMarshal.Cast<byte,float>(vertices);
             for(int i=0;i<values.Length;i+=6)
             {
-                int x=(int)((values[i]+offset.x-West)/Cell),z=(int)((values[i+2]+offset.z-South)/Cell);
+                int x=(int)((side*values[i]+offset.x-West)/Cell),z=(int)((values[i+2]+offset.z-South)/Cell);
                 if((uint)x>=Width || (uint)z>=Length) continue;
                 ref float height=ref heights[z*Width+x];
                 height=Mathf.Max(height,values[i+1]+offset.y);

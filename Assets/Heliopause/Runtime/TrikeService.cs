@@ -3,28 +3,26 @@ using static Heliopause.FreightCase;
 
 namespace Heliopause
 {
-    // The port-side reel is fixed to the deck, the receiver rides on the
-    // bottle manifold. The flexible jacket carries two isolated lines.
+    // Each vehicle has a reel on the port wall by its berth and an inlet beside
+    // its bottles. The flexible jacket carries air and charge on isolated lines.
     internal sealed class TrikeService : System.IDisposable
     {
         internal const float Reach=4.5f;
-        internal static Vector3 Outlet => new(-1.854f,2.067f,TrikeModel.Berth);
-        internal static Vector3 Socket => new(0,.856f,-.499f);
 
+        readonly Vector3 outlet;
         readonly Transform reel,port,plug,stored;
         readonly TrikeHose hose=new();
         readonly Stamp wall,receiver,connector;
         bool connected;
         Vector3 last;
 
-        internal static bool Reaches(Vector3 p,Quaternion r) =>
-            Route(p+r*Socket,null)<=Reach;
+        internal static bool Reaches(VehicleSpec spec,Vector3 p,Quaternion r) =>
+            Route(spec.Hold.Outlet,p+r*spec.Hold.Socket,null)<=Reach;
 
         // Use the actual deployed length, including the downward bend
         // before the dry-break plug. Do not feed a hose through the saddle.
-        internal static float Route(Vector3 end,Vector3[] path)
+        internal static float Route(Vector3 start,Vector3 end,Vector3[] path)
         {
-            var start=Outlet;
             // Both ferrules face vertically. The pressure-stiffened last
             // bend must descend between the seat and oxygen swivel.
             float span=Vector3.ProjectOnPlane(end-start,Vector3.up).magnitude;
@@ -51,8 +49,9 @@ namespace Heliopause
             return length;
         }
 
-        internal TrikeService(Transform deck,Transform bike)
+        internal TrikeService(Transform deck,VehicleModel bike)
         {
+            outlet=bike.Spec.Hold.Outlet;
             var casting=new FreightCasting();
             var side=Quaternion.Euler(0,90,0);
             var up=Quaternion.Euler(-90,0,0);
@@ -77,9 +76,8 @@ namespace Heliopause
             casting.Body(Boot,new(0,4,0),41,41,12,20.5f,3,up);
             wall=new Stamp("Service reel",casting);
             reel=wall.Instance(deck);
-            reel.SetLocalPositionAndRotation(Outlet,side);
+            reel.SetLocalPositionAndRotation(outlet,side);
 
-            // Mount across the actual air manifold behind the saddle.
             casting=new FreightCasting();
             casting.Body(Alloy,new(0,0,-129),163,79,42,24,6);
             casting.Body(Boot,new(0,0,-105),98,71,16,26,4);
@@ -91,9 +89,9 @@ namespace Heliopause
                 casting.Body(s<0?Lock:Alloy,new(s*11,0,-80),17,17,7,8.5f,2);
                 casting.Body(Ink,new(s*11,0,-76),10,10,4,5,1);
             }
-            receiver=new Stamp("Trike inlet",casting);
-            port=receiver.Instance(bike);
-            port.SetLocalPositionAndRotation(Socket,up);
+            receiver=new Stamp(bike.Spec.Callsign+" inlet",casting);
+            port=receiver.Instance(bike.Body);
+            port.SetLocalPositionAndRotation(bike.Spec.Hold.Socket,up);
             casting=new FreightCasting();
             casting.Body(Steel,new(0,0,-72),68,68,22,34,4);
             casting.Body(Lock,new(0,0,-51),72,72,26,36,5);
@@ -122,7 +120,7 @@ namespace Heliopause
             if(!active) { hose.Hide(); return; }
             last=end;
             var path=hose.Path;
-            Route(end,path);
+            Route(outlet,end,path);
             for(int i=0;i<path.Length;i++) path[i]=reel.parent.TransformPoint(path[i]);
             hose.Render(reel);
         }

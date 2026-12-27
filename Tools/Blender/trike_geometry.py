@@ -6,11 +6,59 @@ to a pressed surface, so panels are laid out in elevation like a real drawing.
 from math import atan2, cos, hypot, pi, sin, radians, tau
 
 import bpy
+import numpy as np
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 right, up, forward = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 verts, faces, slots, solid = [], [], [], []
+slack, glowing = 0, ()
+
+
+def coarse(mm, lamps=()):
+    """Draw what follows to within this distance of the real shape, for a mesh seen from further away. Zero is exact.
+    Lamps are finishes that shine, and are noticed when they are smaller."""
+    global slack, glowing
+    slack, glowing = mm, lamps
+
+
+def unseen(points, mat):
+    """Too small to be noticed. A long thin line goes as soon as it is thinner than the slack."""
+    less = .35 if mat in glowing else 1
+    p = np.array([tuple(q) for q in points])
+    p = p - p.mean(0)
+    size = sorted(np.ptp(p @ np.linalg.svd(p, full_matrices=False)[2].T, axis=0))[::-1]
+    return size[0] < 3 * less * slack or size[1] < 1.5 * less * slack
+
+
+def straighten(paths, closed, least):
+    """Steps to keep on parallel polylines, so none of them strays from its drawing. Paths, then steps, then xyz."""
+    n = paths.shape[1]
+    keep = {0}
+
+    def split(a, b):
+        if b - a < 2:
+            return
+        start, end = paths[:, a, None], paths[:, b % n, None]
+        middle, chord = paths[:, a + 1:b], end - start
+        t = np.clip((middle - start) @ chord.transpose(0, 2, 1) / np.maximum((chord ** 2).sum(-1, keepdims=True), 1e-9), 0, 1)
+        off = np.linalg.norm(middle - start - t * chord, axis=2).max(0)
+        k = int(off.argmax())
+        if off[k] > .45 * slack:
+            keep.add(a + 1 + k)
+            split(a, a + 1 + k)
+            split(a + 1 + k, b)
+    if closed:
+        far = int(np.linalg.norm(paths - paths[:, :1], axis=2).max(0).argmax())
+        keep.add(far)
+        split(0, far)
+        split(far, n)
+    else:
+        keep.add(n - 1)
+        split(0, n - 1)
+    if len(keep) < least:
+        keep = {round(i * n / least) % n for i in range(least)} if closed else set(range(n))
+    return sorted(keep)
 
 
 def emit(mat, points, polys, closed=False):
@@ -24,6 +72,13 @@ def emit(mat, points, polys, closed=False):
 
 def sweep(mat, rings, closed=False):
     """Join equal sections into one solid, including returns under wheel arches."""
+    if slack:
+        if unseen((p for ring in rings for p in ring), mat):
+            return
+        block = np.array([[tuple(p) for p in ring] for ring in rings])
+        block = block[:, straighten(block, True, min(4, len(rings[0])))]
+        block = block[straighten(block.transpose(1, 0, 2), closed, 3 if closed else 2)]
+        rings = [[Vector(p) for p in ring] for ring in block]
     n = len(rings[0])
     assert all(len(ring) == n for ring in rings)
     polys = []
@@ -174,6 +229,8 @@ def seat(wire):
 
 def weld(mat, center, axis, radius, size=3.4, count=16):
     """TIG bead. Each dime overlaps the last."""
+    if slack > size * .7:
+        return
     u, v = basis(Vector(axis).normalized())
     axis = Vector(axis).normalized()
     rings = []
@@ -332,6 +389,13 @@ def inset(field, loop, distance):
     return moved
 
 
+def gap(q, a, b, scale):
+    """Distance from a drawing point to an edge."""
+    (x, y), (u, v) = ((b.x - a.x) * scale.x, (b.y - a.y) * scale.y), ((q.x - a.x) * scale.x, (q.y - a.y) * scale.y)
+    t = max(0, min(1, (x * u + y * v) / max(x * x + y * y, 1e-9)))
+    return hypot(u - t * x, v - t * y)
+
+
 def tile(loops, grid, scale):
     """Triangles between an outline and its holes, with a hexagonal interior grid."""
     pts = [p for loop in loops for p in loop]
@@ -347,7 +411,9 @@ def tile(loops, grid, scale):
         for j in range(int((hi.y - lo.y) / dv) + 2):
             for i in range(int((hi.x - lo.x) / du) + 2):
                 q = lo + Vector(((i + .5 * (j % 2)) * du, j * dv))
-                near = min(hypot((q.x - p.x) * scale.x, (q.y - p.y) * scale.y) for p in pts[:rim])
+                # A coarse outline has long edges with no points of its own to keep the grid away.
+                near = min(gap(q, a, b, scale) for loop in loops for a, b in zip(loop, loop[1:] + loop[:1])) if slack else \
+                    min(hypot((q.x - p.x) * scale.x, (q.y - p.y) * scale.y) for p in pts[:rim])
                 if near > .55 * grid and inside(q, loops[0]) and not any(inside(q, h) for h in loops[1:]):
                     pts.append(q)
     flatpts = [Vector((p.x * scale.x, p.y * scale.y)) for p in pts]
@@ -367,6 +433,21 @@ def tile(loops, grid, scale):
 
 def skin(mat, field, outline, holes=(), depth=7, roll=1.4, grid=None, thick=None, pockets=(), floor=None):
     """Press a panel with a rolled edge. Thick closes the back, pockets are blind recesses."""
+    if slack:
+        def drawn(loop):
+            shape = np.array([[tuple(field.at(p.x, p.y)) for p in map(Vector, loop)]])
+            return [loop[i] for i in straighten(shape, True, min(4, len(loop)))]
+
+        def narrow(loop):
+            shape = np.array([tuple(field.at(p.x, p.y)) for p in map(Vector, loop)])
+            return min(np.ptp(shape @ np.linalg.svd(shape - shape.mean(0), full_matrices=False)[2].T, axis=0)[:2]) < 2 * slack
+        if unseen((field.at(*p) for p in outline), mat):
+            return
+        outline = drawn(outline)
+        holes = [drawn(h) for h in holes if not narrow(h)]
+        pockets = [(drawn(h), d) for h, d in pockets if d > slack and not narrow(h)]
+        grid = grid and max(grid, (2000 * slack) ** .5)
+        roll = roll if roll > slack * .6 else 0
     loops = [wound(outline, True)] + [wound(h, False) for h in holes] + [wound(h, False) for h, _ in pockets]
     m = loops[0][0]
     su, sv = field.slopes(m.x, m.y)
@@ -388,14 +469,15 @@ def skin(mat, field, outline, holes=(), depth=7, roll=1.4, grid=None, thick=None
         wall = pockets[index - 1 - len(holes)][1] if blind else thick or depth
         rings = []
         if thick and not blind:
-            rings = [(loop, wall - roll)]
+            rings = [(loop, wall - roll)] if roll else []
         elif blind:
             f = min(2.5, (wall - roll) * .6)
             rings = [(inset(field, loop, -f), wall), (inset(field, loop, -.293 * f), wall - .293 * f), (loop, wall - f)]
         else:
             rings = [(loop, wall)]
         # A single chamfer is enough around small punched holes.
-        rings += [(inset(field, loop, i), d) for i, d in (edge[:-1] if index == 0 or n > 16 else edge[:1])]
+        if roll:
+            rings += [(inset(field, loop, i), d) for i, d in (edge[:-1] if index == 0 or n > 16 else edge[:1])]
         first = len(points)
         for ring, drop in rings:
             points += [field.lift(p.x, p.y, -drop) for p in ring]
@@ -435,7 +517,9 @@ def outline_text(text, detail):
 
 def letter(mat, text, field, u, v, size, rise=.3, turn=0, flip=1, walls=False):
     """Stencil or raised lettering laid onto a surface. Flip mirrors the reading direction."""
-    pts, polys = outline_text(text, 5 if size > 18 else 2)
+    if size < 5 * slack:
+        return
+    pts, polys = outline_text(text, 2 if size <= 18 or slack else 5)
     c, s = cos(radians(turn)), sin(radians(turn))
     uv = [(u + (p.x * c * flip - p.y * s) * size, v + (p.x * s * flip + p.y * c) * size) for p in pts]
     ccw = (flip > 0) == (field.sign > 0)

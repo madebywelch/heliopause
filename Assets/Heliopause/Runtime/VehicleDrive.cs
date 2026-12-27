@@ -8,19 +8,19 @@ namespace Heliopause
         // The ray has already hit a real tread. The tyre can still be
         // resting on the trailing edge of the preceding, higher slide.
         // Solve that circle contact along the same axis as the wheel ray.
-        internal float TyreRise(Vector3 hit,Vector3 up)
+        internal float TyreRise(Vector3 hit,Vector3 up,float radius=Radius)
         {
             var inverse=Quaternion.Inverse(Tilt);
             var p=inverse*(hit-Hinge);
             int i=Mathf.RoundToInt(-p.z/Step);
             if(i<1 || i>4) return 0;
-            return EdgeRise(p.y-PanelEnd-(i-1)*SlideSpacing,inverse*up);
+            return EdgeRise(p.y-PanelEnd-(i-1)*SlideSpacing,inverse*up,radius);
         }
 
-        internal static float EdgeRise(float past,Vector3 axis)
+        internal static float EdgeRise(float past,Vector3 axis,float radius=Radius)
         {
-            const float h=Radius-Step;
-            float inside=Radius*Radius-h*h-past*past;
+            float h=radius-Step;
+            float inside=radius*radius-h*h-past*past;
             if(inside<=0 || axis.z<.5f) return 0;
             float b=past*axis.y+h*axis.z;
             float a=axis.y*axis.y+axis.z*axis.z;
@@ -28,7 +28,7 @@ namespace Heliopause
         }
     }
 
-    public sealed partial class CargoTrike
+    public abstract partial class Vehicle
     {
         readonly RaycastHit[] hits=new RaycastHit[16];
         readonly Collider[] solids=new Collider[24];
@@ -74,13 +74,13 @@ namespace Heliopause
 
         internal void PlaceEyes(Transform eyes,float yaw,float pitch,float dt)
         {
-            Transform root=Root,body=Model.Body;
+            Transform root=Root,body=Frame.Body;
             if(mountedFrame==Time.frameCount) seat=default;
             // The back and neck level out half of the chassis dive and roll.
             seat.Sample(body.position,Vector3.Slerp(root.up,body.up,.5f),dt);
             var basis=Quaternion.Inverse(root.rotation);
             var tilt=basis*Quaternion.FromToRotation(root.up,seat.Up)*root.rotation;
-            eyes.SetLocalPositionAndRotation(body.localPosition+tilt*new Vector3(0,1.636f,.07f)+basis*Vector3.up*seat.Heave,
+            eyes.SetLocalPositionAndRotation(body.localPosition+tilt*Spec.Seat.Eye+basis*Vector3.up*seat.Heave,
                 tilt*Quaternion.Euler(pitch,yaw,0));
         }
 
@@ -110,10 +110,10 @@ namespace Heliopause
 
         // Allow backing away if a delayed pose places a suit against the
         // chassis. Blocking all motion there would trap both players.
-        internal static float SuitGap(Vector3 local)
+        internal static float SuitGap(VehicleSpec spec,Vector3 local)
         {
-            if(local.y>1.45f || local.y< -1.86f) return float.PositiveInfinity;
-            return Mathf.Max(Mathf.Abs(local.x)-.86f,Mathf.Abs(local.z)-1.46f);
+            if(local.y>spec.Shape.Over || local.y<spec.Shape.Under) return float.PositiveInfinity;
+            return Mathf.Max(Mathf.Abs(local.x)-spec.Shape.SuitX,Mathf.Abs(local.z)-spec.Shape.SuitZ);
         }
 
         bool CrewInLane(Vector3 position,Quaternion rotation)
@@ -121,8 +121,8 @@ namespace Heliopause
             for(int i=0;i<people;i++)
             {
                 var feet=crewFeet[i];
-                float gap=SuitGap(Quaternion.Inverse(rotation)*(feet-position));
-                if(gap<0 && gap<=SuitGap(Root.InverseTransformPoint(feet))) return true;
+                float gap=SuitGap(Spec,Quaternion.Inverse(rotation)*(feet-position));
+                if(gap<0 && gap<=SuitGap(Spec,Root.InverseTransformPoint(feet))) return true;
             }
             return false;
         }
@@ -139,13 +139,13 @@ namespace Heliopause
 
         // Wheel queries over the hold and moving treads use the ship frame,
         // even when the landed ship is tilted relative to planetary gravity.
-        bool OnDeck(Vector3 p) => Mathf.Abs(p.x)<2.32f && p.z<=-9.2f &&
+        bool OnDeck(Vector3 p) => Ramp!=null && Mathf.Abs(p.x)<2.32f && p.z<=-9.2f &&
             p.z>Ramp.Tip.z-1.2f && p.y>=Mathf.Min(0,Ramp.Tip.y)-.54f;
 
         // How much loose ground is under each wheel. The deck and ramp are one
         // plane from the hinge to the tip, which an observer also knows, so
         // both sides agree. Past an edge, ruts deepen over a wheel's length.
-        internal static Vector3 Soil(Vector3 position,Quaternion rotation,Vector3 tip)
+        internal static Vector4 Soil(VehicleSpec spec,Vector3 position,Quaternion rotation,Vector3 tip)
         {
             float Loose(float x,float z)
             {
@@ -154,21 +154,23 @@ namespace Heliopause
                 float past=Mathf.Max(Mathf.Abs(p.x)-2.32f,tip.z-p.z), under=plate-p.y-.15f;
                 return Mathf.Clamp01(Mathf.Max(past/.3f,under/.1f));
             }
-            return new(Loose(0,HalfBase),Loose(-HalfTrack,-HalfBase),Loose(HalfTrack,-HalfBase));
+            var soil=default(Vector4);
+            for(int i=0;i<spec.Wheels.Length;i++) soil[i]=Loose(spec.Wheels[i].X,spec.Wheels[i].Z);
+            return soil;
         }
 
         // Free rolling can slow to zero then reverse on an incline. Bearing
         // and tyre losses can hold a shallow slope but cannot reverse the
         // direction by themselves.
         internal static float Roll(float velocity,float downhill,float load,bool metal,float dt,
-            bool motorBrake=false,bool brake=false)
+            bool motorBrake=false,bool brake=false,float service=11)
         {
             float v=Mathf.Abs(velocity);
             float resistance=.055f+load*(metal?.022f:.065f)+v*(.055f+.012f*v);
             // Closing the throttle on a live motor gives immediate drag
             // in either gear. Ease off near rest so only the service brake
-            // can hold the trike against the pull of a sustained grade.
-            if(brake) resistance+=11;
+            // can hold the vehicle against the pull of a sustained grade.
+            if(brake) resistance+=service;
             else if(motorBrake) resistance+=Mathf.Min(6.5f,4.65f+.28f*v)*v/(v+.19f);
             return Mathf.MoveTowards(velocity+downhill*dt,0,resistance*dt);
         }
@@ -182,17 +184,23 @@ namespace Heliopause
             return flying?9.81f:Orbit.GravityAt(game.Altitude);
         }
 
-        void Carry() => Model.Springs.Carry(ShipMass.VehicleKg(Tether.Seconds,Fitted),Riding,Loaded?freight:0);
+        Vector3 Toe => Ramp?.Tip ?? CargoRamp.Hinge;
 
-        // Keep the springs live while nobody is aboard, so the trike rocks as
+        void Carry() => Frame.Springs.Burden(Kilograms,Riding,bed.Load);
+
+        // Keep the springs live while nobody is aboard, so the vehicle rocks as
         // the rider steps off, the bottle fills or the ship takes up its own gravity.
         internal void Settle(float dt)
         {
             Follow(dt);
             Carry();
-            float gravity=Weight(out var vertical);
-            Model.Suspend(vertical,gravity,Ramp.Tip,dt);
-            Model.Pose();
+            if(Loose) Tumble(dt);
+            else
+            {
+                float gravity=Weight(out var vertical);
+                Frame.Suspend(vertical,gravity,Toe,contact.Bed,dt);
+            }
+            Frame.Pose();
         }
 
         // Seconds left to look again after the ground here has moved, because its
@@ -200,39 +208,48 @@ namespace Heliopause
         float unsettled;
         void Moved(int world,double east,double north,float radius) { if(world==OceanWorld.World) unsettled=3; }
 
-        // A wreck beside the trike pushes the ground up over its wheels, and the
-        // hole that it leaves drops away under them. The trike goes along, and
+        // A wreck beside a vehicle pushes the ground up over its wheels, and the
+        // hole that it leaves drops away under them. The vehicle goes along, and
         // rolls off a heap that is too steep to stand on.
         void Follow(float dt)
         {
             if(unsettled<=0) return;
             unsettled-=dt;
+            // One that lies where it fell may fall on.
+            if(Loose) { still=0; return; }
             if(game.InOrbit || game.Hovering || OnDeck(Root.position)) return;
             for(float away=0;away<=7;away+=.5f)
                 for(int i=0;i<(away==0?1:8);i++)
                 {
                     var side=Vector3.ProjectOnPlane(Quaternion.AngleAxis(45*i,Root.up)*Root.right,GravityUp)*away;
-                    if(!SeatWheels(Root.position+side,Root.rotation,out var seat,out var rotation,12)) continue;
+                    contact.Reset();
+                    if(!SeatWheels(Root.position+side,Root.rotation,dt,out var seat,out var rotation,12)) continue;
                     Root.SetPositionAndRotation(Vector3.MoveTowards(Root.position,seat,6*dt),Quaternion.RotateTowards(Root.rotation,rotation,120*dt));
+                    contact.Commit();
                     return;
                 }
         }
 
         void Drive(float power,float turn,bool brake,float dt)
         {
-            bool carried=Ramp.RiderMotion(Root.position,out var delta);
+            var delta=Vector3.zero;
+            bool carried=Ramp?.RiderMotion(Root.position,out delta)==true;
             float gravity=Weight(out var vertical);
             Carry();
-            void Ride(float step) => Model.Suspend(vertical,gravity,Ramp.Tip,step);
+            var pace=Spec.Drive;
+            float laden=Laden;
+            // The parking brake is on by default. The pedal lets it go.
+            bool park=pace.Hill && power==0 && Mathf.Abs(speed)<.3f;
+            void Ride(float step) => Frame.Suspend(vertical,gravity,Toe,contact.Bed,step);
             if(flora) Spend(flora.Toll());
             float Downhill() => -gravity*Vector3.Dot(vertical,Root.forward);
             float Load() => gravity*Mathf.Clamp01(Vector3.Dot(vertical,Root.up));
-            if(speed==0 && skid==Vector3.zero && power==0 && !carried && !Ramp.Moving &&
-                (brake || Roll(0,Downhill(),Load(),OnDeck(Root.position),dt)==0))
+            if(speed==0 && skid==Vector3.zero && power==0 && !carried && Ramp?.Moving!=true && contact.Seated &&
+                (brake || park || Roll(0,Downhill(),Load(),OnDeck(Root.position),dt)==0) && contact.Holds(this,gravity,vertical))
             {
-                steer=Mathf.MoveTowards(steer,turn*36,130*dt);
+                steer=Mathf.MoveTowards(steer,turn*pace.Bar,pace.Parked*dt);
                 blocked=false;
-                Model.Drive(steer,0);
+                Frame.Drive(steer,0);
                 Ride(dt);
                 return;
             }
@@ -246,33 +263,44 @@ namespace Heliopause
                 left-=step;
                 var p=Root.position;
                 bool metal=OnDeck(p);
-                float grade=Downhill();
-                speed=Roll(speed,grade,Load(),metal,step,Powered && power==0,brake);
+                float grade=Downhill(), was=speed;
+                speed=Roll(speed,grade,Load(),metal,step,Powered && power==0,brake || park,pace.Brake);
                 if(!brake && power!=0)
                 {
-                    float limit=charge<=0?.85f:metal?2.55f:(Loaded?7:9)*Strength;
-                    float target=power*(power<0 ? Mathf.Min(4,limit) : limit);
-                    float rate=power*speed<0 ? 7.5f : (Loaded?3:4.2f)*Strength;
+                    float limit=charge<=0?pace.Push:metal?pace.Deck:Mathf.Lerp(pace.Top,pace.TopLaden,laden)*Strength;
+                    float target=power*(power<0 ? Mathf.Min(pace.Reverse,limit) : limit);
+                    float rate=power*speed<0 ? pace.Reversal : Mathf.Lerp(pace.Pull,pace.PullLaden,laden)*Strength;
                     // Low gearing leaves enough torque to reverse up a
                     // previously lowered ramp even after lifting off.
                     if(metal && power*grade<0) rate+=Mathf.Abs(grade)*.8f;
                     speed=Mathf.MoveTowards(speed,target,rate*step);
                 }
-                skid=Vector3.MoveTowards(skid,Vector3.zero,(brake?8:Loaded?3.4f:4.6f)*step);
                 float distance=speed*step;
-                steer=Mathf.MoveTowards(steer,turn*Mathf.Lerp(36,17,Mathf.Abs(speed)/9),145*step);
-                float angle=Mathf.Rad2Deg*distance*Mathf.Tan(steer*Mathf.Deg2Rad)/(2*HalfBase);
+                steer=Mathf.MoveTowards(steer,turn*Mathf.Min(Mathf.Lerp(pace.Bar,pace.FastBar,Mathf.Abs(speed)/pace.Fast),
+                    Mathf.Rad2Deg*Mathf.Atan(Spec.Base*(pace.Corner/(1+pace.CornerLoss*laden))/(speed*speed))),pace.Turning*step);
+                float angle,pivot=Spec.HalfBase;
+                float tail=Spec.Turn(Spec.Tail.a,steer,speed);
+                if(tail==0) angle=Mathf.Rad2Deg*distance*Mathf.Tan(steer*Mathf.Deg2Rad)/Spec.Base;
+                else
+                {
+                    // The turn is about a point between the axles.
+                    float fore=Mathf.Tan(steer*Mathf.Deg2Rad), aft=Mathf.Tan(tail*Mathf.Deg2Rad);
+                    angle=Mathf.Rad2Deg*distance*(fore-aft)/Spec.Base;
+                    pivot-=Spec.Base*aft/(aft-fore);
+                }
+                if(Spec.Slides) contact.Hold(this,was,grade,gravity,vertical,brake || park,step,ref angle,ref distance);
+                else skid=Vector3.MoveTowards(skid,Vector3.zero,(brake?pace.Scrub:Mathf.Lerp(pace.Skid,pace.SkidLaden,laden))*step);
                 var yaw=Root.rotation*Quaternion.Euler(0,angle,0);
                 // Advance on the rear axle's arc, including any residual
                 // sideways motion from a glancing blow.
                 var facing=yaw*Vector3.forward;
-                var next=p+(Root.forward+facing)*(.5f*distance)+(facing-Root.forward)*HalfBase+skid*step;
+                var next=p+(Root.forward+facing)*(.5f*distance)+(facing-Root.forward)*pivot+skid*step;
                 if(carried)
                 {
                     next+=delta;
                     carried=false;
                 }
-                if(!SeatWheels(next,yaw,out var position,out var rotation))
+                if(!SeatWheels(next,yaw,step,out var position,out var rotation))
                 {
                     blocked=true;
                     speed=Mathf.MoveTowards(speed,0,18*step);
@@ -301,27 +329,27 @@ namespace Heliopause
                     continue;
                 }
                 Root.SetPositionAndRotation(position,rotation);
+                contact.Commit();
                 Ride(step);
                 travel+=distance;
             }
-            Model.Drive(steer,travel);
+            if(Spec.Slides && Frame.Springs.Tipping(Mathf.Asin(Mathf.Clamp(Vector3.Dot(Root.right,vertical),-1,1)))) Overturn();
+            Frame.Drive(steer,travel,speed);
         }
 
-        float Laden => ShipMass.VehicleKg(Tether.Seconds,Fitted)+128+(Loaded?freight:0);
-
         // Growth that breaks takes its work out of the momentum. Even a dense
-        // stand only drags. It never stops the trike dead.
+        // stand only drags. It never stops a vehicle dead.
         void Spend(float joules)
         {
             if(joules<=0) return;
             float v=Mathf.Abs(speed);
-            speed=Mathf.Sign(speed)*Mathf.Max(Mathf.Min(v,.7f*v+.2f),Mathf.Sqrt(Mathf.Max(0,v*v-2*joules/Laden)));
+            speed=Mathf.Sign(speed)*Mathf.Max(Mathf.Min(v,.7f*v+.2f),Mathf.Sqrt(Mathf.Max(0,v*v-2*joules/Mass)));
         }
 
         bool Fold(Collider c)
         {
             if(!Riding || !c.TryGetComponent<FloraTrunk>(out var stem) ||
-                !stem.GiveWay(Root.forward*speed+skid,Laden,out float work)) return false;
+                !stem.GiveWay(Root.forward*speed+skid,Mass,out float work)) return false;
             Impact=Mathf.Max(Impact,.5f);
             Spend(work);
             return true;
@@ -338,22 +366,27 @@ namespace Heliopause
             return tangent*(1-scrub)+normal*recoil;
         }
 
-        bool SeatWheels(Vector3 p,Quaternion yaw,out Vector3 seat,out Quaternion rotation,float reach=.38f)
+        bool SeatWheels(Vector3 p,Quaternion yaw,float step,out Vector3 seat,out Quaternion rotation,float reach=.38f)
         {
             seat=default;
             rotation=default;
             var up=OnDeck(p)?Vector3.up:GravityUp;
-            Vector3 offset=yaw*Vector3.forward*HalfBase, axle=yaw*Vector3.right*HalfTrack;
+            if(Spec.Slides) return contact.Seat(this,p,yaw,up,step,out seat,out rotation,reach);
+            Vector3 offset=yaw*Vector3.forward*Spec.HalfBase, axle=yaw*Vector3.right*Spec.Wheels[Spec.Starboard.a].X;
             if(!Support(p+offset,up,reach,out var nose,true) ||
                !Support(p-offset-axle,up,reach,out var left,true) ||
                !Support(p-offset+axle,up,reach,out var right,true)) return false;
             var rear=(left+right)*.5f;
-            var heading=nose-rear;
-            var normal=Vector3.Cross(heading,right-left).normalized;
-            if(Vector3.Dot(normal,up)<.66f) return false;
-            rotation=Quaternion.LookRotation(heading,normal);
+            return Plane(nose,rear,right-left,up,out seat,out rotation);
+        }
+
+        static bool Plane(Vector3 nose,Vector3 rear,Vector3 axle,Vector3 up,out Vector3 seat,out Quaternion rotation)
+        {
             seat=(rear+nose)*.5f;
-            return true;
+            var heading=nose-rear;
+            var normal=Vector3.Cross(heading,axle).normalized;
+            rotation=Quaternion.LookRotation(heading,normal);
+            return Vector3.Dot(normal,up)>=.66f;
         }
 
         // Use the published triangles, never the terrain forecast. A
@@ -366,10 +399,13 @@ namespace Heliopause
             return false;
         }
 
-        bool Support(Vector3 p,Vector3 up,float reach,out Vector3 contact,bool wheel=false)
+        // Metres above the still sea.
+        float Above(Vector3 p) => game.Local.Position.y+(game.Rotation*p).y;
+
+        bool Support(Vector3 p,Vector3 up,float reach,out Vector3 contact,bool wheel=false,float deeper=0)
         {
             contact=default;
-            float nearest=reach*2;
+            float nearest=reach*2+deeper;
             int count=Physics.RaycastNonAlloc(p+up*reach,-up,hits,nearest,Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore);
             if(count==hits.Length) return false;
@@ -378,15 +414,14 @@ namespace Heliopause
             {
                 var hit=hits[i];
                 if(hit.distance>=nearest || Vector3.Dot(hit.normal,up)<.66f) continue;
-                bool sill=hit.transform==Ramp.Root && Mathf.Abs(hit.point.y-Deck)<.002f;
-                bool tread=Ramp.IsTread(hit);
+                bool sill=Ramp!=null && hit.transform==Ramp.Root && Mathf.Abs(hit.point.y-Deck)<.002f;
+                bool tread=Ramp?.IsTread(hit)==true;
                 if(!sill && !tread && !Road(hit.collider)) continue;
                 // A nearby hillside below an airborne ship is never the
                 // next tread. Stop at the unsupported edge of the ramp.
-                if(hit.collider==island && (game.InOrbit || game.Hovering ||
-                   game.Local.Position.y+(game.Rotation*hit.point).y<0)) continue;
+                if(hit.collider==island && (game.InOrbit || game.Hovering || Above(hit.point)<0)) continue;
                 contact=hit.point;
-                if(wheel && tread) contact+=up*Ramp.TyreRise(hit.point,up);
+                if(wheel && tread) contact+=up*Ramp.TyreRise(hit.point,up,Spec.Radius);
                 nearest=hit.distance;
                 found=true;
             }
@@ -402,14 +437,15 @@ namespace Heliopause
                 return true;
             }
             var up=attitude*Vector3.up;
-            var center=feet+up*.73f;
-            int count=Physics.OverlapBoxNonAlloc(center,new(.52f,.57f,1.10f),
+            var shape=Spec.Shape;
+            var center=feet+up*shape.Lift;
+            int count=Physics.OverlapBoxNonAlloc(center,shape.Half,
                 solids,attitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             if(count==solids.Length) return true;
             for(int i=0;i<count;i++)
             {
                 var c=solids[i];
-                if(c==chassis || c.transform==game.transform || Road(c) || Ramp.SupportsWheels(c) || Fold(c)) continue;
+                if(c==chassis || c.transform==game.transform || Road(c) || Ramp?.SupportsWheels(c)==true || Fold(c)) continue;
                 // Match the query height to the chassis proxy, which sits
                 // lower for walking players and is disabled while riding.
                 if(!Physics.ComputePenetration(chassis,center-attitude*chassis.center,attitude,
@@ -417,21 +453,25 @@ namespace Heliopause
                     normal=(center-c.bounds.ClosestPoint(center)).normalized;
                 return true;
             }
-            return Physics.CheckSphere(feet+up*1.51f,.22f,
+            return Physics.CheckSphere(feet+up*shape.Head,shape.Helmet,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
         }
 
         bool TryExit(CharacterController motor,out Vector3 feet)
         {
             Physics.SyncTransforms();
+            var shape=Spec.Shape;
             var up=OnDeck(Root.position)?Vector3.up:GravityUp;
+            Vector3 at=Root.position,ahead=Root.forward,right=Root.right;
+            // Climb out level and to either side, whichever way up it lies.
+            if(Loose) (at,ahead,right)=Lie(up);
             float radius=motor.radius+motor.skinWidth+.015f;
             for(int i=0;i<8;i++)
             {
                 float side=i%2==0 ? 1 : -1;
-                var step=i<6 ? Root.right*(side*(.64f+radius))+Root.forward*((i/2-1)*.51f)
-                    : Root.forward*(side*(1.20f+radius));
-                if(!Support(Root.position+step,up,.65f,out feet) || !ClearExit(feet)) continue;
+                var step=i<6 ? right*(side*(shape.SideExit+radius))+ahead*((i/2-1)*shape.ExitStep)
+                    : ahead*(side*(shape.EndExit+radius));
+                if(!Support(at+step,up,.65f,out feet) || !ClearExit(feet)) continue;
                 feet+=up*.095f;
                 var low=feet+up*radius;
                 var high=feet+up*(motor.height-radius);

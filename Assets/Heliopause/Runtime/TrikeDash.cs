@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
-    public sealed partial class CargoTrike
+    public abstract partial class Vehicle
     {
         TrikeDash dash;
         Instruments guidance;
@@ -26,7 +26,7 @@ namespace Heliopause
         void OnDash(Keyboard k,float dt)
         {
             if(!Riding) return;
-            dash??=new TrikeDash(Model,game);
+            dash??=new TrikeDash(Frame,game);
             if(!guidance) guidance=game.GetComponent<Instruments>();
             var home=ReturnPoint;
             guidanceDelay-=dt;
@@ -78,7 +78,7 @@ namespace Heliopause
             Scope=ReadLife(dt);
             string Label(Goal g) => g==Goal.Job?"JOB":g==Goal.Ramp?"RAMP":game.Map.ShortName(OceanWorld.World,10);
             var next=Next(Shown);
-            dash.Render(Powered,Headlamp,Gauges,Speed,100*Tether.Seconds/TrikeTether.Capacity,
+            dash.Render(Powered,Headlamp,Gauges,Speed,100*Air/TrikeTether.Capacity,
                 Shown switch { Goal.Job=>delivery.Value, Goal.Place=>place.Value, _=>home },Label(Shown),Shown==Goal.Job,
                 next==Shown?null:next==Goal.Ramp?"RAMP":next==Goal.Job?"JOB":"PLACE",hit,controls,Inside,Scope,tracks:receiver);
         }
@@ -101,15 +101,15 @@ namespace Heliopause
             receiver??=new LifeDetector();
             var forward=game.Rotation*Root.forward;
             float heading=Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg;
-            receiver.Sweep(game,game.Fauna,dt,heading,Model.Fork.TransformPoint(0,.73f,0),true);
+            receiver.Sweep(game,game.Fauna,dt,heading,Frame.Console.TransformPoint(0,Spec.Seat.Panel.y-.006f,0),true);
             return TrikeDash.Scan.Read(receiver);
         }
 
         internal void ServiceDisplay()
         {
             if(!Servicing) { dash?.Hide(); return; }
-            dash??=new TrikeDash(Model,game);
-            dash.Render(false,false,Gauges,0,100*Tether.Seconds/TrikeTether.Capacity,
+            dash??=new TrikeDash(Frame,game);
+            dash.Render(false,false,Gauges,0,100*Air/TrikeTether.Capacity,
                 CargoRamp.Hinge,controls:false,inside:true,servicing:true);
         }
 
@@ -128,7 +128,7 @@ namespace Heliopause
         void DisposeDash() => dash?.Dispose();
     }
 
-    // The panel shares the fork's pivot and the helm's depth-tested glyph shader.
+    // The panel hangs on the fork or the dash and shares the helm's depth-tested glyph shader.
     // Its low-voltage instrument supply remains available with traction off.
     internal sealed class TrikeDash : System.IDisposable
     {
@@ -167,9 +167,10 @@ namespace Heliopause
             // Of the cells that are fitted, as the service line counts it.
             internal readonly float Level => !Fitted?0:Port<0?Starboard:Starboard<0?Port:(Port+Starboard)*.5f;
 
-            internal static Bays Read(CellLedger ledger,int ship) => new()
+            internal static Bays Read(CellLedger ledger,int ship,int vehicle=0) => new()
             {
-                Port=ledger.At(CellPlace.Bay,ship,0)?.Level??-1, Starboard=ledger.At(CellPlace.Bay,ship,1)?.Level??-1
+                Port=ledger.At(CellPlace.Bay,ship,vehicle*CellLedger.Bays)?.Level??-1,
+                Starboard=ledger.At(CellPlace.Bay,ship,vehicle*CellLedger.Bays+1)?.Level??-1
             };
         }
 
@@ -185,14 +186,14 @@ namespace Heliopause
         bool running,lit,life,service;
         string shown;
 
-        internal TrikeDash(TrikeModel model,Expedition game)
+        internal TrikeDash(VehicleModel model,Expedition game)
         {
             this.game=game;
             bike=model.Root;
-            var screen=new GameObject("Trike instruments").transform;
-            screen.SetParent(model.Fork,false);
-            var tilt=Quaternion.Euler(42,0,0);
-            screen.SetLocalPositionAndRotation(new Vector3(0,.736f,-.133f)+tilt*Vector3.back*.0015f,tilt);
+            var screen=new GameObject(model.Spec.Callsign+" instruments").transform;
+            screen.SetParent(model.Console,false);
+            var tilt=Quaternion.Euler(model.Spec.Seat.Tilt,0,0);
+            screen.SetLocalPositionAndRotation(model.Spec.Seat.Panel+tilt*Vector3.back*.0015f,tilt);
             ink=new Material(game.avionics.Graphics);
             font=game.avionics.Typeface;
             panel=new Panel(screen,font,ink);
@@ -248,7 +249,7 @@ namespace Heliopause
             font.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,-%/° ",64);
             font.RequestCharactersInTexture(label,64);
             ink.mainTexture=font.material.mainTexture;
-            if(oxygenPercent>=0) Gauge(9,"O2",oxygenPercent*.01f,$"{oxygenPercent:0}%");
+            Gauge(9,"O2",oxygenPercent*.01f,$"{oxygenPercent:0}%");
             Cells(-12,cells);
             panel.Bar(-25,14,1,69,rail);
             if(service)
@@ -371,7 +372,7 @@ namespace Heliopause
             panel.Text(82,y-4,value,12,color,true,39);
         }
 
-        // One bar for each side of the trike. An empty bay is an open frame.
+        // One bar for each side. An empty bay is an open frame.
         void Cells(float y,in Bays cells)
         {
             panel.Text(-18,y-4,"CELLS",9.5f,muted,false,32);

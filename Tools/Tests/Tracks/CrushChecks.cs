@@ -271,7 +271,7 @@ namespace Heliopause
             game.eyes.transform.position=rig.Position+rig.Rotation*new Vector3(1.4f,1.3f,0);
             game.eyes.transform.LookAt(rig.Position+rig.Rotation*new Vector3(0,.6f,0));
             Physics.SyncTransforms();
-            typeof(Expedition).GetMethod("MountTrike",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(game,null);
+            game.Mount(game.Trike);
             game.enabled=true;
             Require(trike.Riding,"the rider mounts in the meadow");
             yield return frames(3);
@@ -544,10 +544,16 @@ namespace Heliopause
 
         static void CrushPackets()
         {
+            CrushPacket(VehicleKind.Trike,0x99a);
+            CrushPacket(VehicleKind.Drover,0x9aa9);
+        }
+
+        static void CrushPacket(VehicleKind ride,ushort press)
+        {
             var sent=new FloraPassage();
-            sent.Begin(FloraPassage.Kind.Wheels,2,OceanWorld.Seed(2),32*1000,-32*4000,800);
+            sent.Begin(FloraPassage.Kind.Wheels,2,OceanWorld.Seed(2),32*1000,-32*4000,800,ride);
             sent.steps[sent.count++]=new FloraPassage.Step{yaw=32};
-            for(int i=0;i<18;i++) sent.steps[sent.count++]=new FloraPassage.Step{east=11,north=11,yaw=(byte)(32+i%3),sweep=190,press=0x99a,wait=1};
+            for(int i=0;i<18;i++) sent.steps[sent.count++]=new FloraPassage.Step{east=11,north=11,yaw=(byte)(32+i%3),sweep=190,press=press,wait=1};
             using var stream=new MemoryStream();
             using var writer=new BinaryWriter(stream);
             CrewTread.Write(writer,sent);
@@ -570,11 +576,13 @@ namespace Heliopause
                 if(!p.Equals(q)) throw new InvalidOperationException("Peers disagree at "+x+", "+z);
                 if(p.Live) marks++;
             }
-            Require(marks>150,$"both ends derive the same {marks} cells from {bytes.Length} bytes for {18*11*1.4142f/32:F1} m");
+            Require(marks>150,$"{ride}: both ends derive the same {marks} cells from {bytes.Length} bytes for {18*11*1.4142f/32:F1} m");
             var bad=(byte[])bytes.Clone();
             bad[1]=9;
+            var odd=(byte[])bytes.Clone();
+            odd[0]=0x20;
             Array.Resize(ref bytes,bytes.Length-1);
-            Require(!Read(bad) && !Read(bytes),"a wrong world and a short packet are refused");
+            Require(!Read(bad) && !Read(odd) && !Read(bytes),"a wrong world, an unknown vehicle and a short packet are refused");
         }
 
         static IEnumerator Burden(string label,Rig rig)

@@ -7,11 +7,28 @@ namespace Heliopause
         static void CheckServiceRoute()
         {
             var path=new TrikeHose().Path;
-            var berth=new Vector3(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth);
-            Verify(TrikeModel.InRange(berth,new Quaternion(0,1,0,0)) &&
-                !TrikeModel.InRange(new(1.2f,TrikeModel.Deck,-16.35f),Quaternion.identity) &&
-                !TrikeModel.InRange(berth+Vector3.up,Quaternion.identity),
-                "service reel reaches the parked bike only on its deck and within hose length");
+            foreach(var (spec,far,yaw) in new[]{(VehicleSpec.Trike,new Vector3(1.2f,TrikeModel.Deck,-11.2f),180f),(VehicleSpec.Drover,new(1.3f,TrikeModel.Deck,-16.25f),0)})
+            {
+                var (berth,home)=(spec.Hold.Berth.position,spec.Hold.Berth.rotation);
+                Verify(Vehicle.InRange(spec,berth,home) && Vehicle.InBay(spec,far,Quaternion.Euler(0,yaw,0)) && !Vehicle.InRange(spec,far,Quaternion.Euler(0,yaw,0)) && !Vehicle.InRange(spec,berth+Vector3.up,home),
+                    $"the {spec.Name}'s service reel reaches it in its berth, only on the deck and within hose length");
+            }
+            var top=VehicleSpec.Drover.Shape.Masts[0].y;
+            TrikeService.Route(VehicleSpec.Drover.Hold.Outlet,VehicleSpec.Drover.Hold.Berth.position+VehicleSpec.Drover.Hold.Berth.rotation*VehicleSpec.Drover.Hold.Socket,path);
+            float near=float.PositiveInfinity;
+            foreach(var point in path)
+            {
+                // Its own bottle stands right behind the fitting.
+                var local=Quaternion.Inverse(VehicleSpec.Drover.Hold.Berth.rotation)*(point-VehicleSpec.Drover.Hold.Berth.position);
+                near=Mathf.Min(near,local.y<1.26f?new Vector2(local.x-.432f,local.z+.505f).magnitude-.072f:9);
+            }
+            Verify(near>.03f && top<path[0].y,$"its hose passes {1000*near:F0} mm clear of the bottle");
+            var bike=VehicleSpec.Trike;
+            // The trike's reel hangs above the fuel cell dock.
+            TrikeService.Route(bike.Hold.Outlet,bike.Hold.Berth.position+bike.Hold.Berth.rotation*bike.Hold.Socket,path);
+            near=float.PositiveInfinity;
+            foreach(var point in path) near=Mathf.Min(near,point.y<1.46f && Mathf.Abs(point.z-CellDock.Center.z)<.43f?point.x+1.97f:9);
+            Verify(near>.03f,$"the trike's passes {1000*near:F0} mm clear of the fuel cell dock");
 
             bool safe=true;
             int served=0,limited=0;
@@ -23,15 +40,15 @@ namespace Heliopause
                 for(int x=-3;x<=3;x++)
                 for(int z=-6;z<=6;z++)
                 {
-                    var p=new Vector3(x*.44f,TrikeModel.Deck,TrikeModel.Berth+z*.5f);
+                    var p=new Vector3(x*.44f,TrikeModel.Deck,-13.6f+z*.5f);
                     if(!CargoTrike.InBay(p,facing)) continue;
-                    var socket=p+facing*TrikeService.Socket;
-                    float length=TrikeService.Route(socket,path);
-                    bool inRange=TrikeModel.InRange(p,facing);
+                    var socket=p+facing*bike.Hold.Socket;
+                    float length=TrikeService.Route(bike.Hold.Outlet,socket,path);
+                    bool inRange=Vehicle.InRange(bike,p,facing);
                     safe&=inRange==(length<=TrikeService.Reach);
                     if(!inRange) { limited++; continue; }
                     served++;
-                    safe&=path[0]==TrikeService.Outlet && path[^1]==socket &&
+                    safe&=path[0]==bike.Hold.Outlet && path[^1]==socket &&
                         path[1].x==path[0].x && path[^2].z==socket.z &&
                         length>=Vector3.Distance(path[0],socket);
                     foreach(var point in path)

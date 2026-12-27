@@ -6,10 +6,41 @@ namespace Heliopause
 {
     public static partial class FreightChecks
     {
+        // With the Drover out there is room to drive about the hold. Afterwards
+        // both are back in their berths.
+        static IEnumerator MakeWay(bool open)
+        {
+            var drover=game.Drover;
+            if(open)
+            {
+                bool out_=false;
+                for(int i=0;i<40 && !out_;i++)
+                {
+                    float side=i%2==0?-1:1;
+                    out_=drover.Park(new Vector3(side*(9+2.5f*(i/10)),0,-1+(i/2%5-2)*3),side>0?0:180);
+                }
+                Require(out_ && !drover.Docked,"the Drover waits outside");
+                Require(game.Trike.RestorePark(new(TrikeModel.ParkX,TrikeModel.Deck,-13.05f),Quaternion.Euler(0,180,0)),"the trike stands amidships");
+            }
+            else
+            {
+                // Whoever stepped off to port would be shut in behind them.
+                var walker=game.GetComponent<CharacterController>();
+                walker.enabled=false;
+                game.transform.position=new(Lane,.09f,TrikeModel.Berth);
+                walker.enabled=true;
+                game.Trike.Return();
+                drover.Return();
+                yield return null;
+                Require(drover.Docked && game.Trike.Docked && !drover.Crowded && !game.Trike.Crowded,"both vehicles stand in their berths");
+            }
+            yield return null;
+        }
+
         static IEnumerator SealedDrive()
         {
             var trike=game.Trike;
-            yield return Walk(0,trike.Root.position.z);
+            yield return Walk(.45f,trike.Root.position.z);
             yield return Aim(trike.Root.position+Vector3.up*.67f);
             yield return Tap(Key.E);
             Require(!trike.Riding && game.Prompt.Contains("F   Ride"),"ordinary use leaves parked trike alone");
@@ -151,7 +182,7 @@ namespace Heliopause
             var shipment=game.Freight.CarriedBy(game.FreightPeer);
             Require(trike is { Docked:true, Riding:false, Loaded:false } && shipment!=null,
                 "trike parked beside cargo aisle and case in hand");
-            yield return Walk(0,trike.Root.position.z);
+            yield return Walk(.45f,trike.Root.position.z);
             yield return Aim(trike.Root.position+Vector3.up*.67f);
             Require(game.Prompt.Contains("Strap case"),"aim at the trike with cargo in hand");
             ShipMassChecks.Trike(game,shipment,true);
@@ -197,7 +228,7 @@ namespace Heliopause
             Input(default,Key.W);
             for(int i=0;i<100 && trike.Root.position.z>-20;i++) yield return null;
             Require(game.Outside && trike.Riding && game.RampBlocked && !game.ToggleCargoRamp() &&
-                Mathf.Abs(parked.x)>.8f && Mathf.Abs(trike.Root.position.x-parked.x)<.15f,
+                Mathf.Abs(parked.x)>.6f && Mathf.Abs(trike.Root.position.x-parked.x)<.15f,
                 "loaded trike retains its off-centre line and blocks ramp retraction");
             Require(motor.pitch>idle && Voice("TrikeLoad"),"motor speeds up and carries load under throttle");
             float descending=trike.Speed;

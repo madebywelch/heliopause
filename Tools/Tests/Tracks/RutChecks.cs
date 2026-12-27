@@ -148,7 +148,7 @@ namespace Heliopause
         }
 
         // Search a world for a clearing of one kind of ground beside a landing.
-        static bool Seek(int world,Kind kind,out LandingSite site,out Vector2 stand)
+        internal static bool Seek(int world,Kind kind,out LandingSite site,out Vector2 stand)
         {
             OceanWorld.World=world;
             var random=new System.Random(31+(int)kind);
@@ -473,7 +473,7 @@ namespace Heliopause
             game.eyes.transform.position=rig.Position+rig.Rotation*new Vector3(1.4f,1.3f,0);
             game.eyes.transform.LookAt(rig.Position+rig.Rotation*new Vector3(0,.6f,0));
             Physics.SyncTransforms();
-            typeof(Expedition).GetMethod("MountTrike",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(game,null);
+            game.Mount(trike);
             game.enabled=true;
             Require(trike.Riding,"the rider mounts on open sand");
             Time.captureFramerate=60;

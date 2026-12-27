@@ -18,7 +18,7 @@ float WakePressure(float3 p, out float across)
     across = 0;
     if (dot(p,p) > 729) return 0;
     float total = 0;
-    [unroll]
+    [loop]
     for (int j = 0; j < 8; ++j)
     {
         float3 offset = p - _JetMouth8[j].xyz;

@@ -7,21 +7,25 @@ namespace Heliopause
     internal sealed class TrikeRider
     {
         readonly Transform body;
+        readonly VehicleModel model;
         readonly Limb left,right;
         readonly SuitSkin skin;
         readonly MeshRenderer wearer;
         Respiration lungs;
         Quaternion lastTurn;
 
-        internal TrikeRider(Transform pilot,TrikeModel model,int peer=-1)
+        internal TrikeRider(Transform pilot,VehicleModel model,int peer=-1)
         {
+            this.model=model;
+            var seat=model.Spec.Seat;
             body=Object.Instantiate(pilot,model.Body,false);
-            body.name="Trike rider";
-            body.SetLocalPositionAndRotation(new(0,.290f,-.127f),Quaternion.identity);
+            body.name=model.Spec.Callsign+" rider";
+            body.SetLocalPositionAndRotation(seat.Body,Quaternion.identity);
             var suit=body.Find("Suit");
             var torso=suit.Find("Spine");
             torso.localPosition=new(0,.875f,0);
-            torso.rotation=body.rotation*Quaternion.Euler(10,0,0);
+            torso.rotation=body.rotation*Quaternion.Euler(seat.Lean,0,0);
+            model.Dress(torso);
             var helmet=body.Find("PilotHelmet");
             var chest=torso.Find("Chest");
             // Both were exported about one origin, so the ring stays locked on.
@@ -39,29 +43,46 @@ namespace Heliopause
 
         internal void Show(Transform fork)
         {
-            if(!body.gameObject.activeSelf) body.gameObject.SetActive(true);
+            if(!body.gameObject.activeSelf)
+            {
+                body.gameObject.SetActive(true);
+                model.Buckle(true);
+            }
             if(wearer) skin.Copy(wearer);
             else
             {
                 lungs.Step(Time.deltaTime,.12f,.6f);
                 skin.Show(lungs,0,true);
             }
+            left.Tread();
+            right.Tread();
             if(lastTurn==fork.localRotation) return;
             lastTurn=fork.localRotation;
             left.Follow(fork);
             right.Follow(fork);
         }
 
-        internal void Hide() => body.gameObject.SetActive(false);
+        internal void Hide()
+        {
+            if(!body.gameObject.activeSelf) return;
+            body.gameObject.SetActive(false);
+            model.Buckle(false);
+        }
 
         sealed class Limb
         {
-            readonly Transform root,grip,shoulder,elbow,wrist;
+            readonly Transform root,grip,shoulder,elbow,wrist,knee,ankle,pedal;
+            readonly Vector3 hold;
+            readonly Quaternion twist;
             readonly int side;
 
-            internal Limb(Transform body,Transform suit,TrikeModel model,string hand,int side)
+            internal Limb(Transform body,Transform suit,VehicleModel model,string hand,int side)
             {
+                var seat=model.Spec.Seat;
+                Vector3 Mine(Vector3 p) => new(side*p.x,p.y,p.z);
                 this.side=side;
+                hold=Mine(seat.Grip);
+                twist=Quaternion.Euler(seat.Fist.x,side*seat.Fist.y,side*seat.Fist.z);
                 root=model.Body;
                 shoulder=suit.Find("Spine/"+hand+"Arm pivot");
                 elbow=shoulder.Find(hand+"Forearm pivot");
@@ -71,20 +92,26 @@ namespace Heliopause
                 grip.gameObject.SetActive(true);
 
                 var thigh=suit.Find(hand+"Leg pivot");
-                var knee=thigh.Find(hand+"Shin pivot");
-                var ankle=knee.Find(hand+"Boot pivot");
-                // The helm cushion supports both thighs together. Spread
-                // the hip pivots to straddle the saddle and plant the tread.
-                thigh.position=root.TransformPoint(side*.152f,.948f,-.035f);
-                PilotSeat.Reach(root,thigh,knee,root.TransformPoint(side*.295f,.736f,.238f));
-                PilotSeat.Reach(root,knee,ankle,root.TransformPoint(side*.272f,.477f,.004f));
+                knee=thigh.Find(hand+"Shin pivot");
+                ankle=knee.Find(hand+"Boot pivot");
+                thigh.position=root.TransformPoint(Mine(seat.Hip));
+                PilotSeat.Reach(root,thigh,knee,root.TransformPoint(Mine(seat.Knee)));
+                PilotSeat.Reach(root,knee,ankle,root.TransformPoint(Mine(seat.Ankle)));
                 ankle.rotation=root.rotation;
+                pedal=model.Pedal(side);
+            }
+
+            // The boot stays on its pedal and the shin follows.
+            internal void Tread()
+            {
+                if(!pedal || ankle.position==pedal.position && ankle.rotation==pedal.rotation) return;
+                PilotSeat.Reach(root,knee,ankle,pedal.position);
+                ankle.rotation=pedal.rotation;
             }
 
             internal void Follow(Transform fork)
             {
-                grip.SetPositionAndRotation(fork.TransformPoint(.312f*side,.79f,-.231f),
-                    fork.rotation*Quaternion.Euler(0,0,side*90));
+                grip.SetPositionAndRotation(fork.TransformPoint(hold),fork.rotation*twist);
                 var cuff=grip.TransformPoint(ToolGrip.Cuff);
                 // Bend toward the outside of each knee. Both sleeves
                 // extend together at full handlebar lock.

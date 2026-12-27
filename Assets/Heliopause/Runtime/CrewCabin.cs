@@ -77,7 +77,7 @@ namespace Heliopause
             bool first=parkedFlight==null;
             if(first)
             {
-                Trike?.Visit();
+                foreach(var vehicle in Vehicles) vehicle.Visit();
                 parkedFlight=Local;
                 parkedPath=Path;
                 parkedRoute=Route;

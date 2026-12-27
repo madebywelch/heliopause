@@ -2056,7 +2056,8 @@ namespace Heliopause
             uint stalled=0;
             // A brief approach used to leave two animals trying to
             // regroup in place for 20 seconds after the walker left.
-            int pairs=0,trailAge=0;
+            int pairs=0,trailAge=0,fled=0,back=0;
+            Vector3 scare=default;
             float alignment=0,bent=0,trailing=0;
             bool recovered=false;
             double trailX=0,trailZ=0;
@@ -2069,11 +2070,16 @@ namespace Heliopause
                     Vector3 centre=Vector3.zero;
                     for(int i=0;i<animals.Count;i++)
                         if(animals[i].Herd==herd) centre+=animals[i].Position/family.Count;
-                    var approach=centre-Vector3.ProjectOnPlane(centre,Vector3.up).normalized*5;
+                    // Five metres before the nearest of them. From among them they would scatter.
+                    var way=Vector3.ProjectOnPlane(centre,Vector3.up).normalized;
+                    float nearest=float.MaxValue;
+                    for(int i=0;i<animals.Count;i++)
+                        if(animals[i].Herd==herd) nearest=Mathf.Min(nearest,Vector3.Dot(animals[i].Position-centre,way));
+                    var approach=centre+way*(nearest-5);
                     if(!Physics.Raycast(approach+Vector3.up*5,Vector3.down,out var hit,10,
                         Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                         throw new InvalidOperationException($"No walkable support near family at {centre}");
-                    e.transform.position=hit.point;
+                    e.transform.position=scare=hit.point;
                     e.weather.Simulate(e,dt);
                 }
                 if(frame==withdraw)
@@ -2128,6 +2134,12 @@ namespace Heliopause
                     {
                         runners.Add(a.Id);
                         if(frame>=60 && frame<180)
+                        {
+                            fled++;
+                            var from=new Vector2(a.Position.x-scare.x,a.Position.z-scare.z);
+                            if(Vector2.Dot(a.Direction,from.normalized)<-.35f) back++;
+                        }
+                        if(frame>=60 && frame<180)
                         for(int j=i+1;j<animals.Count;j++)
                         {
                             var mate=animals[j];
@@ -2179,8 +2191,10 @@ namespace Heliopause
             float fastest=strides.Count>0?strides[strides.Count-1]:0;
             Check(strides.Count>30 && median is >=1.6f and <=2.25f && fastest<=2.5f,
                 $"sprint cadence across {strides.Count} frames, median {median:F2} and peak {fastest:F2} cycles/s");
-            Check(pairs>=20 && alignment/pairs>.65f,
-                $"family runs together across {pairs} paired strides with mean heading agreement {alignment/Math.Max(1,pairs):F2}");
+            // A family that grazed close together fans out into its lanes first and goes round what
+            // stands in the way. It still leaves as one, and nobody turns back towards the walker.
+            Check(pairs>=20 && alignment/pairs>.4f && back<=.03f*fled,
+                $"family runs together across {pairs} paired strides with mean heading agreement {alignment/Math.Max(1,pairs):F2}, {back} of {fled} towards the walker");
             Check(recovered,$"grass bends {bent:F3}, retains {trailing:F3} after the herd passes and recovers within three seconds");
             string recovery=first<0
                 ? $"no recovery in {(end-withdraw)*dt:F2} s, best watch and feeding streak {best}/{required} ticks"

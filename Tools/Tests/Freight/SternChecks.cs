@@ -59,7 +59,7 @@ namespace Heliopause
             yield return Aim(new Vector3(1.696f,1.381f,-10.954f));
             Require(game.Prompt.Contains("reactor"),"reactor accessible from cargo aisle");
             Capture("reactor");
-            yield return Walk(0,-11.12f);
+            yield return Walk(Lane,-11.12f);
         }
 
         static IEnumerator CargoGate(bool forward,bool open)
@@ -111,7 +111,7 @@ namespace Heliopause
             }
             else
             {
-                yield return Walk(0,-16.65f);
+                yield return Walk(Lane,-16.65f);
                 yield return Walk(1,-16.65f);
                 yield return Aim(CargoRamp.InsideButton);
             }
@@ -172,7 +172,7 @@ namespace Heliopause
         static IEnumerator DescendStern(bool inspect)
         {
             var ramp=game.CargoRamp;
-            yield return Walk(0,-16.6f);
+            yield return Walk(Lane,-16.6f);
             var toe=ramp.Tip;
             if(inspect)
             {
@@ -180,7 +180,7 @@ namespace Heliopause
                 Capture("ramp-down");
                 CheckSternWeather();
             }
-            yield return Walk(0,-20.2f);
+            yield return Walk(Lane,-20.2f);
             Require(game.Feet.Grounded && game.Outside && game.Recovery==0,"boots supported on stern ramp");
             yield return Walk(0,toe.z-1);
             Require(game.Feet.Grounded && game.Outside && game.Recovery==0,"leave stern on dry ground");
@@ -206,9 +206,9 @@ namespace Heliopause
                 yield return Aim(new Vector3(0,1,-17.6f));
                 Capture("ramp");
             }
-            yield return Walk(0,-20.2f);
+            yield return Walk(Lane,-20.2f);
             Require(game.Feet.Grounded && game.Outside && game.Recovery==0,"walk up the deployed ramp");
-            yield return Walk(0,-16.6f);
+            yield return Walk(Lane,-16.6f);
             Require(game.Feet.Grounded && !game.Outside && game.Recovery==0,"walk aboard through the stern");
         }
 

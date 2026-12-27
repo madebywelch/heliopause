@@ -515,7 +515,8 @@ namespace Heliopause
             HomeSite gone=null;
             foreach(var pair in views)
             {
-                bool kept=false;
+                // Every home has a view by now, so equal numbers mean that none is gone.
+                bool kept=views.Count==Ledger.Sites.Count;
                 for(int i=0;i<Ledger.Sites.Count && !kept;i++) kept=Ledger.Sites[i]==pair.Key;
                 if(!kept) { gone=pair.Key; continue; }
                 var v=pair.Value;
@@ -1251,6 +1252,7 @@ namespace Heliopause
             {
                 shown=default;
                 foreach(var set in new[]{solid,shade}) foreach(var b in set) b?.Clear();
+                Dry(0);
                 Shine();
                 return;
             }

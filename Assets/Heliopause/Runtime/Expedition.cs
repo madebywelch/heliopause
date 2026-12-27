@@ -127,7 +127,7 @@ namespace Heliopause
         public bool DoorsLocked => Crew?.Visiting==true ? Crew.VisitingLocked : doorsLocked;
         public bool HatchBlocked => InHatch(transform.position) || Crew?.HatchBlocked==true;
         public bool RampBlocked => ObservedRamp is CargoRamp gate &&
-            (gate.Blocked(transform.position) || Crew?.RampBlocked==true || Trike?.BlocksRamp==true);
+            (gate.Blocked(transform.position) || Crew?.RampBlocked==true || VehicleOnRamp);
         public bool DoorOpen => SideHatchOpen || RampUnsealed;
         public float HatchAperture => Mathf.SmoothStep(0,1,slide);
         public string Prompt { get; private set; } = "";
@@ -148,7 +148,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat=KestrelLounge.Aft;
         float WindowYaw => Model ? -90 : 69;
-        enum Use { None, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Trike, Cell, Home }
+        enum Use { None, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home }
         Use focus;
 
         void Start()
@@ -357,7 +357,7 @@ namespace Heliopause
             if(Model) KestrelHelm.Unmount();
             Depot.Dispose();
             Rack.Dispose();
-            Trike?.Dispose();
+            garage?.Dispose();
             CargoRamp?.Dispose();
             Guidance.Dispose();
             Map.Dispose();
@@ -540,7 +540,7 @@ namespace Heliopause
             // With the builder or a kit in hand a click places. E still uses.
             Build.Handle(k,Mouse.current,dt,!weatherInput && !Exterior && !ChangingSeat);
             bool click=!weatherInput && (!Build.Active && Mouse.current?.leftButton.wasPressedThisFrame==true ||
-                Seat==Station.Walking && (focus==Use.Trike?k.fKey.wasPressedThisFrame:k.eKey.wasPressedThisFrame));
+                Seat==Station.Walking && (focus==Use.Vehicle?k.fKey.wasPressedThisFrame:k.eKey.wasPressedThisFrame));
             Target=null;
             if (Seat==Station.Helm)
             {
@@ -548,7 +548,7 @@ namespace Heliopause
             }
             else if(Crew.Visiting && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat && focus==Use.None)
                 Target=Crew.CabinControl(click);
-            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Trike or Use.Cell) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
+            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
             {
                 Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
                 var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward) : null;
@@ -579,7 +579,7 @@ namespace Heliopause
             }
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.eKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame))) Interact();
-            else if(focus==Use.Cell && k.fKey.wasPressedThisFrame) MountTrike();
+            else if(focus is Use.Cell or Use.Freight && k.fKey.wasPressedThisFrame) UseVehicle();
             else if(focus==Use.Home && !Build.Active && k.fKey.wasPressedThisFrame) NameHome();
             Simulate(k,dt);
         }
@@ -654,7 +654,7 @@ namespace Heliopause
                 var ray=new Ray(eyes.transform.position,eyes.transform.forward);
                 if(AimWreck(ray)) return;
                 if(AimCell(ray)) return;
-                if(AimTrike(ray)) return;
+                if(AimBed(ray) || AimVehicle(ray)) return;
                 if(AimFreight(ray)) return;
                 if(AimHome(ray)) return;
                 float reach=Model ? Outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
@@ -687,6 +687,7 @@ namespace Heliopause
                         ramp.Open ? "E   Raise and seal stern ramp" :
                         !FreightLanded && !CargoRamp.Airborne(this) ? "Land on dry ground to open the stern" :
                         DoorsLocked?"E   Lower stern ramp and unlock":"E   Lower stern ramp";
+                    if(Winched is Vehicle stray) Prompt+="     R   Winch "+stray.Spec.Callsign+" home";
                 }
                 else if(hit && Bay.CargoDoor?.CanUse(surface)==true)
                 {
@@ -766,7 +767,7 @@ namespace Heliopause
                     if(Crew.Visiting) Crew.RequestRamp();
                     else ToggleCargoRamp();
                     break;
-                case Use.Trike: MountTrike(); break;
+                case Use.Vehicle: UseVehicle(); break;
                 case Use.CargoDoor:
                     if(Crew.Visiting) Crew.RequestCargoDoor();
                     else Bay.CargoDoor?.Toggle();
@@ -1097,9 +1098,9 @@ namespace Heliopause
 
         void Lift()
         {
-            if(Manifest.Unsecured || Crew.RampBlocked || Trike?.Inside==false)
+            if(Manifest.Unsecured || Crew.RampBlocked || VehicleLeft!=null)
             {
-                Notify(Manifest.Unsecured?"SECURE OR RETURN CARGO":Trike?.Inside==false?"PARK TRIKE IN HOLD":"CREW AT STERN",1.5f);
+                Notify(Manifest.Unsecured?"SECURE OR RETURN CARGO":VehicleLeft is Vehicle stray?$"{stray.Spec.Callsign.ToUpperInvariant()} OUTSIDE   WINCH IT IN AT THE RAMP SWITCH":"CREW AT STERN",1.5f);
                 return;
             }
             ThrustCut=false;
@@ -1447,7 +1448,7 @@ namespace Heliopause
             double pace=HomeRoom!=null?Home.Here.Power.Share:1;
             DrinkingAir=RefillingSuit || filling && Pack.Room>0;
             double demand=OnSuit?dt*(1+Exposure.SuitDrain):0;
-            demand=Trike?.Tether?.Tick(dt,demand)??demand;
+            demand=Tethered(dt,demand);
             if(OnSuit)
             {
                 suitSeconds=System.Math.Max(0,suitSeconds-demand);
@@ -1482,7 +1483,7 @@ namespace Heliopause
                 if(!visiting) open=false;
             }
             Recovery = 1;
-            Trike?.ReleaseRider();
+            Mounted?.ReleaseRider();
             EnterAisle(default,visiting);
             Notify("Emergency return to cabin");
         }

@@ -90,14 +90,26 @@ namespace Heliopause
         static bool CanHandle(Shipment job,int peer,FreightAction action) => action switch {
             FreightAction.PickUp => job.Stage==FreightStage.Pickup,
             FreightAction.Release => job.Stage==FreightStage.Secured,
-            FreightAction.Secure or FreightAction.Deliver or FreightAction.Return =>
+            FreightAction.Unstrap => job.Stage==FreightStage.Strapped,
+            FreightAction.Strap or FreightAction.Secure or FreightAction.Deliver or FreightAction.Return =>
                 job.Stage==FreightStage.Carried && job.Carrier==peer,
             _ => false
         };
 
-        bool Near(in CrewFrame frame,int slot,FreightAction action)
+        bool Near(in CrewFrame frame,int slot,FreightAction action,int bed)
         {
             if(frame.Seated) return false;
+            if(action is FreightAction.Strap or FreightAction.Unstrap)
+            {
+                // The captain and the guest both know the vehicle by its last pose.
+                if(Get<CrewTrikes>()?.TryPose(Me.Aboard,bed/VehicleBed.Receivers,out var ride)!=true || ride.Riding || ride.Loose) return false;
+                var beds=VehicleSpec.Of(ride.Kind).Cargo;
+                int receiver=bed%VehicleBed.Receivers;
+                if(receiver<0 || receiver>=beds.Length) return false;
+                var hands=frame.Feet+Vector3.up*(frame.Crouched?1.06f:1.62f);
+                return (ride.Position+ride.Rotation*new Vector3(0,beds[receiver].Y,beds[receiver].Z)-hands).sqrMagnitude<
+                    (VehicleBed.Reach+.3f)*(VehicleBed.Reach+.3f);
+            }
             if(action is FreightAction.Secure or FreightAction.Release)
             {
                 var eyes=frame.Feet+Vector3.up*(frame.Crouched?1.06f:1.62f);
@@ -107,14 +119,15 @@ namespace Heliopause
                 game.Depot.CanReach(frame.Feet,slot,job.Id);
         }
 
-        public bool RequestFreight(int slot,FreightAction action)
+        public bool RequestFreight(int slot,FreightAction action,int bed=0)
         {
             var job=VisitingFreight?[slot];
             if(job==null || !CanHandle(job,LocalPeer,action)) return false;
             Record(Me,game.CaptureShip());
-            if(!Near(Me.Frame,slot,action)) return false;
+            if(action==FreightAction.Unstrap) bed=job.Bed;
+            if(!Near(Me.Frame,slot,action,bed)) return false;
             Ask(new CrewRequest { What=CrewAsk.Freight,Ship=Me.Aboard,Body=Me.Frame,Slot=slot,
-                Cargo=Guid.ParseExact(job.Id,"N"),Revision=job.Revision,Handling=action });
+                Cargo=Guid.ParseExact(job.Id,"N"),Revision=job.Revision,Handling=action,Bed=bed });
             return true;
         }
 
@@ -129,15 +142,16 @@ namespace Heliopause
             if(job.Revision!=r.Revision || !CanHandle(job,helper.Peer,r.Handling))
                 return r.Handling switch
                 {
-                    FreightAction.PickUp or FreightAction.Release => job.Carrier==helper.Peer,
+                    FreightAction.PickUp or FreightAction.Release or FreightAction.Unstrap => job.Carrier==helper.Peer,
                     FreightAction.Secure => job.Stage==FreightStage.Secured,
+                    FreightAction.Strap => job.Stage==FreightStage.Strapped && job.Bed==r.Bed,
                     FreightAction.Return => job.Stage==FreightStage.Pickup,
                     _ => false
                 } ? CrewAnswer.Done : CrewAnswer.Stale;
             var body=r.Body;
             body.Settle(Me.Frame);
-            if(!Near(body,r.Slot,r.Handling)) return CrewAnswer.Reach;
-            return game.Manifest.Act(game,r.Slot,r.Handling,helper.Peer) ? CrewAnswer.Done : CrewAnswer.Unfit;
+            if(!Near(body,r.Slot,r.Handling,r.Handling==FreightAction.Unstrap?job.Bed:r.Bed)) return CrewAnswer.Reach;
+            return game.Manifest.Act(game,r.Slot,r.Handling,helper.Peer,r.Bed) ? CrewAnswer.Done : CrewAnswer.Unfit;
         }
 
         // The carrier's captain settles the contract once. An assistant earns

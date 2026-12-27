@@ -18,7 +18,11 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
     racks)
         method=Heliopause.RackChecks.Start
         HELIOPAUSE_SHIP=${HELIOPAUSE_SHIP:-Kestrel} ;;
-    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, ramp or racks." >&2; exit 2 ;;
+    vehicles)
+        method=Heliopause.VehicleChecks.Start
+        export HELIOPAUSE_TRIKE_DRIVE="$PWD/Tools/Tests/Vehicles/trike-drive.txt"
+        HELIOPAUSE_SHIP=Sounder ;;
+    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, ramp, racks or vehicles." >&2; exit 2 ;;
 esac
 case "${HELIOPAUSE_SHIP:-both}" in
     both) ships=(Kestrel Sounder) ;;
@@ -57,6 +61,8 @@ if [[ "$method" == Heliopause.RackChecks.Start ]]; then
     cp Tools/Tests/Racks/RackChecks.cs "$project/Assets/Heliopause/Editor/"
 elif [[ "$method" == Heliopause.CargoRampChecks.Start ]]; then
     cp Tools/Tests/Ramp/CargoRampChecks.cs "$project/Assets/Heliopause/Runtime/"
+elif [[ "$method" == Heliopause.VehicleChecks.Start ]]; then
+    cp Tools/Tests/Vehicles/*.cs "$project/Assets/Heliopause/Runtime/"
 else
     cp Tools/Tests/Routes/FreightRouteChecks.cs "$project/Assets/Heliopause/Runtime/"
     cp Tools/Tests/Freight/*.cs "$project/Assets/Heliopause/Editor/"

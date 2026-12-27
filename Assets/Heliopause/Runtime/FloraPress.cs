@@ -205,7 +205,7 @@ namespace Heliopause
             bool walking=game.Seat==Expedition.Station.Walking && game.Outside &&
                 motor && (motor.enabled || game.Feet?.GravityWalk==true);
             Shader.SetGlobalVector("_FloraWalker",new Vector4(feet.x,feet.y,feet.z,walking?motor.height:0));
-            if(game.Trike is { Available:true, Docked:false } trike)
+            if(game.Afield is Vehicle trike)
             {
                 var frame=trike.Root;
                 Shader.SetGlobalMatrix("_FloraToTrike",frame.worldToLocalMatrix);

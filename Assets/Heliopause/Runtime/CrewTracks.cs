@@ -135,7 +135,7 @@ namespace Heliopause
             walkers[i+5]=front;
         }
 
-        internal void Trike(int peer,Transform root,bool riding)
+        internal void Trike(int peer,Transform root,bool riding,int serial=0)
         {
             Begin();
             if(!root || bikes>=Others || (root.position-game.eyes.transform.position).sqrMagnitude>125*125) return;
@@ -143,15 +143,17 @@ namespace Heliopause
             trikes[bikes++]=Point(root.position,riding?1.81f:1.14f);
             // Beyond this range its tracks would only be a tone on the ground.
             if(riding && (root.position-game.eyes.transform.position).sqrMagnitude<90*90 &&
-                Pilot(peer) is CrewPilot rider && crew.Get<CrewTrikes>().TryPose(peer,out var pose))
-                Footprints.Roll(game,1+rider.Dock,new(root.position,root.rotation,pose.Steer,pose.Throttle,Freight(rider)),Time.deltaTime);
+                Pilot(peer) is CrewPilot rider && crew.Get<CrewTrikes>().TryPose(peer,serial,out var pose) && !pose.Loose)
+                Footprints.Roll(game,1+rider.Dock,new(root.position,root.rotation,pose.Steer,pose.Throttle,Freight(rider,pose.Kind,serial),spec:VehicleSpec.Of(pose.Kind)),Time.deltaTime);
         }
 
-        static float Freight(CrewPilot rider)
+        static float Freight(CrewPilot rider,VehicleKind kind,int serial)
         {
+            float sum=0;
             foreach(var job in rider.Freight)
-                if(job.Stage==FreightStage.Carried && job.Carrier==rider.Peer) return job.Kilograms;
-            return 0;
+                if(job.Stage==FreightStage.Carried ? job.Carrier==rider.Peer && !VehicleSpec.Of(kind).Straps :
+                    job.Stage==FreightStage.Strapped && job.Bed/VehicleBed.Receivers==serial) sum+=job.Kilograms;
+            return sum;
         }
 
         internal void Ship(int peer,Vector3 position,Quaternion rotation,KestrelModel model,in CrewFrame state,CrewShip ship)

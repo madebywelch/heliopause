@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Everything on wheels that this pilot owns, the trike first. A Sounder
+    // carries one of each kind from the start of a journey.
+    internal sealed class Garage : IDisposable
+    {
+        readonly Expedition game;
+        readonly List<Vehicle> vehicles=new();
+        int issuedTo=int.MinValue;
+        internal List<Vehicle> All => vehicles;
+
+        internal Garage(Expedition game) { this.game=game; }
+
+        internal void Add(Vehicle vehicle)
+        {
+            vehicles.Add(vehicle);
+            issuedTo=int.MinValue;
+        }
+
+        // A session gives the pilot a new number and an empty ledger. The host
+        // names these same cells when it first hears of the vehicle.
+        internal void Tick()
+        {
+            if(issuedTo==game.FreightPeer) return;
+            issuedTo=game.FreightPeer;
+            foreach(var vehicle in vehicles) if(vehicle.Serial>0) game.Cells.Ledger.Equip(issuedTo,vehicle.Serial);
+        }
+
+        internal Vehicle Find(int serial)
+        {
+            foreach(var vehicle in vehicles) if(vehicle.Serial==serial) return vehicle;
+            return null;
+        }
+
+        // Where the last save had them. No vehicle is solid until all of them
+        // stand, so they may have swapped places since they were built. If two
+        // would share a spot, both go back to their berths.
+        internal void Restore(JourneyRecord state)
+        {
+            foreach(var vehicle in vehicles) vehicle.Solid=false;
+            foreach(var vehicle in vehicles)
+            {
+                bool trike=vehicle==game.Trike;
+                var record=trike?state.Trike:state.Drover;
+                // Before the Drover came aboard the trike may have stood in its berth.
+                if(!state.Drover.Present) record.Parked=false;
+                record.Restore(vehicle,!record.Present || !state.Air.Present?TrikeTether.Capacity:trike?state.TrikeAir:state.DroverAir);
+            }
+            foreach(var vehicle in vehicles) vehicle.Solid=true;
+            foreach(var vehicle in vehicles)
+                if(vehicle.Crowded)
+                {
+                    foreach(var each in vehicles) each.Return();
+                    break;
+                }
+        }
+
+        public void Dispose()
+        {
+            foreach(var vehicle in vehicles) vehicle.Dispose();
+            vehicles.Clear();
+        }
+    }
+
+    public sealed partial class Expedition
+    {
+        Garage garage;
+        internal Garage Garage => garage??=new Garage(this);
+        internal List<Vehicle> Vehicles => Garage.All;
+        internal Vehicle Owned(int serial) => Garage.Find(serial);
+        internal Vehicle Mounted => Any(v=>v.Riding);
+        // Left outside, or not at rest in the hold, or standing on the ramp.
+        Vehicle VehicleLeft => Any(v=>!v.Inside);
+        // Hands at the ramp switch can always bring one home, wherever and however
+        // it lies, so a lost vehicle never strands a journey.
+        Vehicle Winched => CargoRamp?.Open==true && Crew is { Visiting:false } ? Any(v=>v.Available && !v.Riding && !v.Inside) : null;
+        internal bool VehicleOut => Any(v=>!v.Docked)!=null;
+        internal bool VehicleOnRamp => Any(v=>v.BlocksRamp)!=null;
+        // The one that presses on the plants around the player.
+        internal Vehicle Afield => Mounted is { Available:true, Docked:false } ride ? ride : Any(v=>v.Available && !v.Docked);
+
+        Vehicle Any(Func<Vehicle,bool> which)
+        {
+            foreach(var vehicle in Garage.All) if(which(vehicle)) return vehicle;
+            return null;
+        }
+
+        void Winch()
+        {
+            if(Winched is not Vehicle stray) return;
+            // Its own berth, or the free floor nearest to it.
+            var berth=stray.Spec.Hold.Berth;
+            for(int i=0;i<=24;i++)
+                foreach(int side in new[]{-1,1})
+                    if(stray.RestorePark(berth.position+Vector3.forward*(side*.25f*i),berth.rotation))
+                    {
+                        Notify(stray.Spec.Callsign+" winched home",2.4f);
+                        return;
+                    }
+            Notify("Clear the hold for the "+stray.Spec.Callsign,2.4f);
+        }
+
+        // One hose at a time. The one already on the belt keeps its wearer.
+        double Tethered(float dt,double demand)
+        {
+            var worn=Any(v=>v.Connected);
+            if(worn!=null) demand=worn.Tether.Tick(dt,demand);
+            foreach(var vehicle in Vehicles) if(vehicle!=worn) demand=vehicle.Tether.Tick(dt,demand);
+            return demand;
+        }
+        internal TrikeTether AirLine => (Any(v=>v.Connected)??Any(v=>v.Tether.ShowDisplay))?.Tether;
+    }
+}

@@ -483,7 +483,7 @@ namespace Heliopause
             Stand(from-root.right*1.2f+Vector3.up*.05f,course+90);
             game.eyes.transform.rotation=Quaternion.LookRotation(root.position+Vector3.up*.6f-game.eyes.transform.position);
             Physics.SyncTransforms();
-            typeof(Expedition).GetMethod("MountTrike",Hidden).Invoke(game,null);
+            game.Mount(game.Trike);
             if(!trike.Riding) throw new InvalidOperationException("Could not mount the trike");
             yield return For(.5f);
             if(!trike.Powered) typeof(CargoTrike).GetMethod("TogglePower",Hidden).Invoke(trike,null);

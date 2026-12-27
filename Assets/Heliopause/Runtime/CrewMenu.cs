@@ -234,7 +234,7 @@ namespace Heliopause
                 var job=manifest[i];
                 if(job==null) continue;
                 string task=job.Stage==FreightStage.Pickup?"Collect at "+OceanWorld.Name(job.Origin):
-                    job.Stage==FreightStage.Secured?"Secured in rack":"In hand";
+                    job.Stage==FreightStage.Secured?"Secured in rack":job.Stage==FreightStage.Strapped?"Strapped to the Drover":"In hand";
                 if(job.Stage==FreightStage.Carried)
                     foreach(var p in crew.Pilots)
                         if(p.Peer==job.Carrier) task=p.Name+" carrying";

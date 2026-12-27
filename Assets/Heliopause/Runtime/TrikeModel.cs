@@ -7,13 +7,12 @@ using Object = UnityEngine.Object;
 
 namespace Heliopause
 {
-    // Root is the contact plane found by the collision solver. The chassis
-    // rides above it on TrikeSprings, and each wheel hangs from its own fork
-    // or arm. The two rear motors share geometry but roll independently.
-    internal sealed class TrikeModel : IDisposable
+    // Each wheel hangs from its own fork or arm. The two rear motors share
+    // geometry but roll independently.
+    internal sealed class TrikeModel : VehicleModel
     {
         internal const float HalfBase=.795f, HalfTrack=.389f;
-        internal const float Berth=-13.45f, Deck=.02f, ParkX=-.85f;
+        internal const float Berth=-16.385f, Deck=.02f, ParkX=-.72f;
         internal const float Radius=.29f;
         // Drawn hard points, in metres. Tools/Blender/trike.py owns them.
         static readonly Vector3 Pivot=new(0,.285f,-.436f), Foot=new(.214f,.356f,-.846f), Eye=new(.214f,.575f,-.816f);
@@ -23,43 +22,16 @@ namespace Heliopause
         readonly Mesh[] meshes=new Mesh[11];
         readonly Material head,tail;
         readonly Transform fork,foot,coils;
-        readonly TrikeTyre front,left,right;
+        readonly VehicleTyre front,left,right;
         readonly Corner port,starboard;
         readonly TrikeLines lines,brakes;
         readonly Light beam;
-        readonly TrikeService service;
         bool markers,posed;
         int loaded;
-        public Transform Root { get; }
-        internal Transform Fork => fork;
-        // Sprung frame. Anything bolted to the chassis belongs under it.
-        internal Transform Body { get; }
-        internal TrikeSprings Springs { get; } = new();
-        internal TrikeRelief Relief { get; } = new();
-        public Transform AirPort { get; }
-        public Transform CargoMount { get; }
-        internal bool CanService => InRange(Root.localPosition,Root.localRotation);
+        internal override TrikeRelief Relief { get; } = new(54,112,-1.14f,1.2f);
+        public Transform CargoMount => Mounts[0];
 
-        internal static bool InRange(Vector3 position,Quaternion rotation) =>
-            CargoTrike.InBay(position,rotation) && TrikeService.Reaches(position,rotation);
-
-        internal void Service(bool connected) => service.Show(connected);
-
-        internal BoxCollider Contact()
-        {
-            var chassis=Root.gameObject.AddComponent<BoxCollider>();
-            chassis.center=new(0,.53f,0);
-            chassis.size=new(1.01f,1.02f,2.12f);
-            return chassis;
-        }
-
-        internal void Visible(bool visible)
-        {
-            if(Root && Root.gameObject.activeSelf!=visible) Root.gameObject.SetActive(visible);
-            service.Visible(visible);
-        }
-
-        public TrikeModel(Transform parent)
+        public TrikeModel(Transform parent):base(VehicleSpec.Trike,new TrikeSprings())
         {
             var asset=Resources.Load<TextAsset>("Trike");
             if(!asset) throw new FileNotFoundException("Missing Resources/Trike.bytes. Run Tools/Blender/trike.py");
@@ -74,13 +46,13 @@ namespace Heliopause
                 Root=Node(parent,"Cargo trike",Vector3.zero);
                 Body=Node(Root,"Chassis",Vector3.zero);
                 Load(input,Body);
-                fork=Node(Body,"Steering head",new(0,Radius,HalfBase));
+                Fork=fork=Node(Body,"Steering head",new(0,Radius,HalfBase));
                 Load(input,fork);
                 foot=Node(fork,"Fork foot",Vector3.zero);
                 Load(input,foot);
                 coils=Node(foot,"Fork springs",new(0,ForkSeat-Radius,0));
                 Load(input,coils);
-                front=new TrikeTyre(Node(foot,"Front wheel",Vector3.zero),Load(input,"Front wheel",out var tread,out _),tread);
+                front=Tyre(Node(foot,"Front wheel",Vector3.zero),Load(input,"Front wheel",out var tread,out _),tread);
                 port=new Corner(Body,-1);
                 starboard=new Corner(Body,1);
                 Load(input,port.Arm);
@@ -92,12 +64,12 @@ namespace Heliopause
                 Copy(port.Upper,starboard.Upper);
                 Copy(port.Coil,starboard.Coil);
                 var hub=Load(input,"Drive wheel",out var motor,out _);
-                left=new TrikeTyre(Node(port.Arm,"Port motor",new(-HalfTrack,SwingRise,-SwingReach)),hub,motor);
-                right=new TrikeTyre(Node(starboard.Arm,"Starboard motor",new(HalfTrack,SwingRise,-SwingReach)),hub,motor);
+                left=Tyre(Node(port.Arm,"Port motor",new(-HalfTrack,SwingRise,-SwingReach)),hub,motor);
+                right=Tyre(Node(starboard.Arm,"Starboard motor",new(HalfTrack,SwingRise,-SwingReach)),hub,motor);
                 if(gzip.ReadByte()!=-1) throw new InvalidDataException("Unexpected trailing trike geometry");
                 AirPort=Node(Body,"Air swivel",new(.24f,1.117f,-.419f));
                 AirPort.localRotation=Quaternion.Euler(-90,0,0);
-                CargoMount=Node(Body,"Case receiver",new(0,.716f+FreightCase.Size.y*.5f,-.765f));
+                Mounts[0]=Node(Body,"Case receiver",new(0,.716f+FreightCase.Size.y*.5f,-.765f));
                 var hose=FreightCase.Palette[FreightCase.Ink];
                 lines=new TrikeLines(fork,"Fork brake lines",hose,.306f);
                 brakes=new TrikeLines(Body,"Rear brake lines",hose,.250f);
@@ -111,7 +83,7 @@ namespace Heliopause
                 beam.intensity=24;
                 beam.range=22;
                 beam.color=head.GetColor("_BaseColor");
-                service=new TrikeService(parent,Body);
+                service=new TrikeService(parent,this);
             }
             catch
             {
@@ -121,23 +93,7 @@ namespace Heliopause
             finally { Resources.UnloadAsset(asset); }
         }
 
-        static Material Lens(string name,Color color)
-        {
-            var m=new Material(FreightCase.Palette[FreightCase.Ink]){name=name};
-            m.SetColor("_BaseColor",color);
-            m.SetFloat("_Smoothness",.75f);
-            m.EnableKeyword("_EMISSION");
-            m.SetColor("_EmissionColor",Color.black);
-            return m;
-        }
-
-        static Transform Node(Transform parent,string name,Vector3 position)
-        {
-            var t=new GameObject(name).transform;
-            t.SetParent(parent,false);
-            t.localPosition=position;
-            return t;
-        }
+        static VehicleTyre Tyre(Transform wheel,Mesh mesh,Material[] surfaces) => new(wheel,mesh,surfaces,.190f,.252f,Radius);
 
         // Tools/Blender/trike.py packs smooth split normals with the positions
         // and one 16-bit index buffer per finish, relative to that finish's
@@ -221,22 +177,16 @@ namespace Heliopause
             internal Vector3 Line(int side) => Pivot+Arm.localRotation*(new Vector3(side*.161f,.376f,-.673f)-Pivot);
         }
 
-        // Advance the springs over a new contact plane, in the ship's frame.
-        internal void Suspend(Vector3 up,float gravity,Vector3 rampTip,float dt) =>
-            Springs.Follow(Root.localPosition,Root.localRotation,up,gravity,CargoTrike.Soil(Root.localPosition,Root.localRotation,rampTip),dt);
-
-        // Hang the model on the springs, once per frame.
-        internal void Pose()
+        internal override void Pose()
         {
             if(posed && !Springs.Moving) return;
             posed=true;
-            Body.SetLocalPositionAndRotation(new(0,Springs.Heave,0),
-                Quaternion.Euler(-Springs.Pitch*Mathf.Rad2Deg,0,Springs.Roll*Mathf.Rad2Deg));
-            float rise=Springs.Front.Offset;
+            Settle();
+            float rise=Springs[0].Offset;
             foot.localPosition=new(0,rise,0);
             coils.localScale=new(1,1-rise/ForkCoil,1);
-            port.Pose(Springs.Left.Offset);
-            starboard.Pose(Springs.Right.Offset);
+            port.Pose(Springs[1].Offset);
+            starboard.Pose(Springs[2].Offset);
             for(int i=0;i<2;i++)
             {
                 int s=2*i-1;
@@ -246,12 +196,12 @@ namespace Heliopause
             lines.Upload();
             brakes.Upload();
             var up=Root.up;
-            front.Press(Springs.Front.Squash,up);
-            left.Press(Springs.Left.Squash,up);
-            right.Press(Springs.Right.Squash,up);
+            front.Press(Springs[0].Squash,up);
+            left.Press(Springs[1].Squash,up);
+            right.Press(Springs[2].Squash,up);
         }
 
-        public void Drive(float steerDegrees,float travelMetres)
+        public override void Drive(float steerDegrees,float travelMetres,float speed=0)
         {
             fork.localRotation=Quaternion.Euler(0,steerDegrees,0);
             if(travelMetres!=0)
@@ -265,7 +215,7 @@ namespace Heliopause
             }
         }
 
-        public void SetPower(bool powered,bool headlamp)
+        public override void SetPower(bool powered,bool headlamp)
         {
             bool light=powered && headlamp;
             if(beam.enabled!=light)
@@ -278,14 +228,7 @@ namespace Heliopause
             tail.SetColor("_EmissionColor",powered?new Color(2.1f,.04f,.01f):Color.black);
         }
 
-        internal static void Release(Object item)
-        {
-            if(!item) return;
-            if(Application.isPlaying) Object.Destroy(item);
-            else Object.DestroyImmediate(item);
-        }
-
-        public void Dispose()
+        public override void Dispose()
         {
             service?.Dispose();
             lines?.Dispose();

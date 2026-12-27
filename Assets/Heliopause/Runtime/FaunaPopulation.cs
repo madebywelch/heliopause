@@ -249,8 +249,9 @@ namespace Heliopause
                 }
             }
             // A second hunter requires several families and its own territory.
-            if(family>=3 && hunters<MaxHunters && (hunters==0 || Count-hunters>=16) &&
-                (home || Herd.Vigilance(group^0x2a9fec19u)<.42f))
+            // None waits beside a fresh landing. One may still wander over from next door.
+            if(!home && family>=3 && hunters<MaxHunters && (hunters==0 || Count-hunters>=16) &&
+                Herd.Vigilance(group^0x2a9fec19u)<.42f)
                 Territory(group,cx,cz);
         }
 

@@ -124,6 +124,7 @@ namespace Heliopause
                 var text=new StringBuilder();
                 text.Append($"worlds {OceanWorld.WorldCount} docks {CrewCoordinates.Capacity} frame {CrewFrame.Layout} ");
                 text.Append($"request {CrewRequest.Layout} welcome {CrewWelcome.Layout} ");
+                text.Append($"cargo {CargoLayout} ");
                 foreach(var ship in ShipType.All) text.Append($"ship {ship.Id} {ship.Name} ");
                 foreach(var row in Contract) text.Append($"{row.Name} {row.Flow} {row.Writer} {row.Version} ");
                 uint hash=2166136261;

@@ -40,7 +40,7 @@ float3 SeaSurface(float2 p, out float depth)
         exposure.x = weight;
     }
     float3 wave = 0;
-    [unroll] for (int i = 0; i < 10; ++i)
+    [loop] for (int i = 0; i < 10; ++i)
     {
         float4 w = _Swell[i];
         float s, c;

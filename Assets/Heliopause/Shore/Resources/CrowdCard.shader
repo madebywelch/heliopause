@@ -97,7 +97,7 @@ Shader "Heliopause/Crowd card"
             HLSLPROGRAM
             #pragma vertex Deal
             #pragma fragment Shade
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #define FOG_EXP2 1 // Weather.cs never switches the fog off, so no variant without it
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
             #include "../../Shaders/MarineSky.hlsl"

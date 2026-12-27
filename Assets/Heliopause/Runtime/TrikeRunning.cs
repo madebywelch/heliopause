@@ -5,34 +5,28 @@ namespace Heliopause
 {
     // A wheel whose tread settles flat against the ground as it rolls. The
     // rim stays round. A ring of radial bones moves the casing between them.
-    internal sealed class TrikeTyre
+    internal sealed class VehicleTyre
     {
         const int Ring=24;
-        const float Bead=.190f, Tread=.252f, Arc=360f/Ring;
+        const float Arc=360f/Ring;
+        readonly float radius;
         readonly Transform wheel;
         readonly Transform[] bones=new Transform[Ring+1];
         readonly float[] dents=new float[Ring];
         float angle,squash=-1,seen=-1,leant;
 
-        internal TrikeTyre(Transform wheel,Mesh mesh,Material[] surfaces)
+        internal VehicleTyre(Transform wheel,Mesh mesh,Material[] surfaces,float bead,float tread,float radius)
         {
             this.wheel=wheel;
-            var binds=new Matrix4x4[Ring+1];
+            this.radius=radius;
             for(int i=0;i<=Ring;i++)
             {
                 var bone=new GameObject(i<Ring?"Casing "+i:"Rim").transform;
                 bone.SetParent(wheel,false);
                 if(i<Ring) bone.localRotation=Quaternion.Euler(i*Arc,0,0);
-                binds[i]=Matrix4x4.Rotate(Quaternion.Inverse(bone.localRotation));
                 bones[i]=bone;
             }
-            // Two motors share one mesh.
-            if(mesh.bindposeCount==0)
-            {
-                Weigh(mesh);
-                mesh.bindposes=binds;
-                mesh.UploadMeshData(true);
-            }
+            Ready(mesh,bead,tread);
             var skin=wheel.gameObject.AddComponent<SkinnedMeshRenderer>();
             skin.bones=bones;
             skin.rootBone=wheel;
@@ -42,14 +36,25 @@ namespace Heliopause
             skin.localBounds=mesh.bounds;
         }
 
-        static void Weigh(Mesh mesh)
+        // Wheels of one kind share one mesh, or one for each level of detail.
+        internal static void Ready(Mesh mesh,float bead,float tread)
+        {
+            if(mesh.bindposeCount>0) return;
+            Weigh(mesh,bead,tread);
+            var binds=new Matrix4x4[Ring+1];
+            for(int i=0;i<=Ring;i++) binds[i]=Matrix4x4.Rotate(i<Ring?Quaternion.Inverse(Quaternion.Euler(i*Arc,0,0)):Quaternion.identity);
+            mesh.bindposes=binds;
+            mesh.UploadMeshData(true);
+        }
+
+        static void Weigh(Mesh mesh,float bead,float tread)
         {
             var points=mesh.vertices;
             var weights=new BoneWeight[points.Length];
             for(int i=0;i<points.Length;i++)
             {
                 var p=points[i];
-                float grip=Mathf.Clamp01((Mathf.Sqrt(p.y*p.y+p.z*p.z)-Bead)/(Tread-Bead));
+                float grip=Mathf.Clamp01((Mathf.Sqrt(p.y*p.y+p.z*p.z)-bead)/(tread-bead));
                 grip*=grip*(3-2*grip);
                 float turn=Mathf.Repeat(Mathf.Atan2(p.z,p.y)*Mathf.Rad2Deg/Arc,Ring);
                 int a=Mathf.Min((int)turn,Ring-1);
@@ -81,7 +86,7 @@ namespace Heliopause
             for(int i=0;i<Ring;i++)
             {
                 float down=Mathf.Cos((angle+lean+i*Arc+180)*Mathf.Deg2Rad);
-                float dent=down>.5f?Mathf.Max(0,TrikeModel.Radius-(TrikeModel.Radius-depth)/down):0;
+                float dent=down>.5f?Mathf.Max(0,radius-(radius-depth)/down):0;
                 if(dent==dents[i]) continue;
                 dents[i]=dent;
                 var bone=bones[i];
@@ -91,26 +96,32 @@ namespace Heliopause
         }
     }
 
-    // A pair of flexible brake lines between fixed ferrules. Each keeps its
-    // length, so a closing gap bows it outward.
+    // Flexible lines between fixed ferrules, a pair of brake lines unless told
+    // otherwise. A brake line keeps its length, so a closing gap bows it outward.
     internal sealed class TrikeLines
     {
         const int Rings=15, Sides=8;
-        const float Width=.0043f;
         readonly Mesh mesh;
         readonly GameObject body;
-        readonly Vector3[] vertices=new Vector3[2*Rings*Sides],normals=new Vector3[2*Rings*Sides];
-        readonly float length;
+        readonly Vector3[] vertices,normals;
+        readonly float length,width;
+        static readonly Vector2[] around=System.Array.ConvertAll(new[]{0,1,2,3,4,5,6,7},
+            j=>new Vector2(Mathf.Cos(j*2*Mathf.PI/Sides),Mathf.Sin(j*2*Mathf.PI/Sides)));
+        internal Mesh Shape => mesh;
+        internal MeshRenderer Skin { get; }
 
-        internal TrikeLines(Transform parent,string name,Material finish,float length)
+        internal TrikeLines(Transform parent,string name,Material finish,float length,int lines=2,float width=.0043f)
         {
             this.length=length;
+            this.width=width;
+            vertices=new Vector3[lines*Rings*Sides];
+            normals=new Vector3[lines*Rings*Sides];
             mesh=new Mesh{name=name};
             mesh.MarkDynamic();
             mesh.vertices=vertices;
-            var strip=new int[2*(Rings-1)*Sides*6];
+            var strip=new int[lines*(Rings-1)*Sides*6];
             int k=0;
-            for(int line=0;line<2;line++)
+            for(int line=0;line<lines;line++)
                 for(int i=0;i<Rings-1;i++)
                     for(int j=0;j<Sides;j++)
                     {
@@ -122,7 +133,8 @@ namespace Heliopause
             body=new GameObject(name);
             body.transform.SetParent(parent,false);
             body.AddComponent<MeshFilter>().sharedMesh=mesh;
-            body.AddComponent<MeshRenderer>().sharedMaterial=finish;
+            Skin=body.AddComponent<MeshRenderer>();
+            Skin.sharedMaterial=finish;
         }
 
         // Both ferrules point down the line. Bow is the side it relaxes to.
@@ -132,8 +144,12 @@ namespace Heliopause
             float gap=chord.magnitude;
             bow=Vector3.ProjectOnPlane(bow,chord).normalized;
             float slack=Mathf.Sqrt(Mathf.Max(0,length-gap)*gap/1.5f), lead=gap*.36f;
-            Vector3 a=from+Vector3.down*lead+bow*slack, b=to+Vector3.up*lead+bow*slack;
-            var flat=Vector3.Cross(chord,bow).normalized;
+            Curve(line,from,from+Vector3.down*lead+bow*slack,to+Vector3.up*lead+bow*slack,to,Vector3.Cross(chord,bow).normalized);
+        }
+
+        // Flat is any direction across the whole run.
+        internal void Curve(int line,Vector3 from,Vector3 a,Vector3 b,Vector3 to,Vector3 flat)
+        {
             for(int i=0;i<Rings;i++)
             {
                 float t=(float)i/(Rings-1),u=1-t;
@@ -143,10 +159,9 @@ namespace Heliopause
                 var other=Vector3.Cross(along,side);
                 for(int j=0;j<Sides;j++)
                 {
-                    float q=j*2*Mathf.PI/Sides;
                     int k=(line*Rings+i)*Sides+j;
-                    normals[k]=side*Mathf.Cos(q)+other*Mathf.Sin(q);
-                    vertices[k]=p+normals[k]*Width;
+                    normals[k]=side*around[j].x+other*around[j].y;
+                    vertices[k]=p+normals[k]*width;
                 }
             }
         }

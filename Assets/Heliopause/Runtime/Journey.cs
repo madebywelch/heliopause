@@ -54,21 +54,10 @@ namespace Heliopause
             game.Map.ClearSurfacePins();
             var site=LandingSite.Current;
             port=new Mooring { World=site.World, East=site.East, North=site.North, Deck=site.Deck, Pose=site.Pose };
-            // The planets are the same in every flight, so what stands on them
-            // stays.
-            if(Latest?.Homes?.Present==true)
-            {
-                var last=Latest;
-                HomeRecord.Restore(last.Homes,game.Home.Ledger,game.FreightPeer,game.Home);
-                // The racks come along. A full set with every new flight would
-                // be a mine that never runs out.
-                game.Home.Ledger.Provision(game.FreightPeer,HomeRecord.Racks(last.Homes.Stock,HomeRecord.Kits(last.Pack)+HomeRecord.Kits(last.Stores)));
-                Tell(game);
-                // The clocks of the sky start again, and the former ship is gone.
-                game.Home.Rebase();
-                game.Cells.Ledger.Inherit(Latest.Cells,game.FreightPeer);
-                game.Cells.Ledger.Orphan(game.Home.Seats);
-            }
+            // A new flight starts on untouched planets. Homes come back with the flight they were built in.
+            // The same ship over the same site does not load the scene again, so memory is cleared too.
+            HomeRecord.Restore(null,game.Home.Ledger,game.FreightPeer,game.Home);
+            game.Cells.Ledger.Orphan(game.Home.Seats);
             Save(game);
         }
 
@@ -174,8 +163,9 @@ namespace Heliopause
                 Epoch=BinarySystem.Time, Weather=game.weather.Airflow.Seconds,
                 Charge=game.Power.Charge, ReactorOn=core?.Enabled??false, Heat=core?.Heat??0,
                 Air=game.Atmosphere.Capture(), Tanks=game.systems.Water,
-                TrikeAir=game.Trike?.Tether?.Seconds??TrikeTether.Capacity,
-                Trike=TrikeRecord.Capture(game.Trike), Cells=game.Trike!=null || game.Cells.Ledger.All.Count>0?game.Cells.Ledger.Snapshot():null,
+                TrikeAir=game.Trike?.Air??TrikeTether.Capacity, DroverAir=game.Drover?.Air??TrikeTether.Capacity,
+                Trike=TrikeRecord.Capture(game.Trike), Drover=TrikeRecord.Capture(game.Drover),
+                Cells=game.Trike!=null || game.Cells.Ledger.All.Count>0?game.Cells.Ledger.Snapshot():null,
                 Cooling=core?.Cooling??false, Suit=game.SuitSeconds, Oxygen=game.CabinOxygen
             };
             game.Map.CapturePins(state);
@@ -220,8 +210,8 @@ namespace Heliopause
             if(state.Hull.Trike || state.Cells?.Length>0) Cells.Restore(state);
             Home.Recheck();
             Journey.Tell(this);
-            EnsureTrike();
-            state.Trike.Restore(Trike,state.Air.Present?state.TrikeAir:TrikeTether.Capacity);
+            EnsureVehicles();
+            Garage.Restore(state);
             if(state.Air.Present)
             {
                 RestoreAir(state.Air);

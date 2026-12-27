@@ -15,6 +15,8 @@ namespace Heliopause
             Unread();
             Friends();
             Furniture();
+            Shelves();
+            Crowded();
             Charges();
             Racks();
             Press();
@@ -121,6 +123,41 @@ namespace Heliopause
             ledger.Commit(new HomeEdit { Action=HomeAction.Place, Peer=1, Kind=HomeKind.Deck, Key=HomeShape.Origin, Anchor=new HomeAnchor { East=60, Level=20.4f } },hill,out var theirs);
             ledger.Depart(1,0);
             Check(theirs.Owner==0 && ledger.Sites.Count==2,"what a friend built stays with the host when the friend goes");
+        }
+
+        // Nobody counts the homes on a world. Only their one byte numbers end somewhere.
+        static void Crowded()
+        {
+            var hill=new Hill();
+            var ledger=new HomeLedger();
+            ledger.Provision(0,100000);
+            HomeRefusal Start(int i) => ledger.Commit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Deck, Key=HomeShape.Origin, Anchor=new HomeAnchor { East=40*(i%20), North=40*(i/20), Level=20.4f } },hill,out _);
+            for(int i=0;i<HomeLedger.Homes;i++) Quiet(Start(i)==HomeRefusal.None,$"home {i+1} on one world");
+            var ids=new HashSet<byte>();
+            foreach(var site in ledger.Sites) ids.Add(site.Id);
+            Check(ids.Count==HomeLedger.Homes && !ids.Contains(0),"255 homes stand on one world, each with its own number");
+            Check(Start(HomeLedger.Homes)==HomeRefusal.Homes,"one more is refused instead of sharing a number");
+        }
+
+        // Shot 29: a shelf had no room well above the units, and none beside the corner.
+        static void Shelves()
+        {
+            var hill=new Hill();
+            var ledger=Built(hill,out var site,2,1);
+            Check(Fit(ledger,hill,site,HomeKind.AirUnit,new Vector3(0,0,-1.2f))==HomeRefusal.None && Fit(ledger,hill,site,HomeKind.Shelf,new Vector3(0,1.1f,-1.45f),0,HomeMount.Wall)==HomeRefusal.Room,
+                "no shelf hangs through an air unit");
+            Check(Fit(ledger,hill,site,HomeKind.Shelf,new Vector3(0,1.25f,-1.45f),0,HomeMount.Wall)==HomeRefusal.None,"it hangs right above one");
+            Check(Fit(ledger,hill,site,HomeKind.Shelf,new Vector3(0,1.85f,-1.45f),0,HomeMount.Wall)==HomeRefusal.Room && Fit(ledger,hill,site,HomeKind.Shelf,new Vector3(0,1.95f,-1.45f),0,HomeMount.Wall)==HomeRefusal.None,
+                "and a second one above the books of the first");
+            foreach(float x in new[]{4.45f,3.9f,3.2f})
+            {
+                var at=new Vector3(x,1.25f,-1.45f);
+                var beside=HomeBuild.Within(site,HomeKind.Shelf,at,0,at+Vector3.forward*.3f,true);
+                Check(beside.z==at.z && beside.y==at.y && beside.x<=3.86f && (x>3.8f || beside.x==x),"a shelf slides out of the corner along its own wall");
+            }
+            var corner=new Vector3(4.45f,1.25f,-1.45f);
+            Check(Fit(ledger,hill,site,HomeKind.Shelf,corner,0,HomeMount.Wall)==HomeRefusal.Room &&
+                Fit(ledger,hill,site,HomeKind.Shelf,HomeBuild.Within(site,HomeKind.Shelf,corner,0,corner+Vector3.forward*.3f,true),0,HomeMount.Wall)==HomeRefusal.None,"and hangs there");
         }
 
         static void Furniture()

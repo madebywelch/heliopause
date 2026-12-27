@@ -76,7 +76,7 @@ namespace Heliopause
             // Include the metered service load in the bus and reactor demand.
             // Its energy was debited when both bottles actually filled.
             float load=Math.Max(0,services)+engine;
-            Draw=load+(float)Math.Min(CargoTrike.MaxServiceKW,trikeKWh*3600/seconds)+
+            Draw=load+(float)Math.Min(Vehicle.MaxServiceKW,trikeKWh*3600/seconds)+
                 (float)Math.Min(HomePower.CableKW,cableKWh*3600/seconds);
             trikeKWh=cableKWh=0;
             double boost=Reactor?.Advance(seconds,Draw)??0;

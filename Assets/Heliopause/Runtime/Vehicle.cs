@@ -1,0 +1,355 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Heliopause
+{
+    // Anything with wheels that a suited pilot can drive. The spec holds the
+    // numbers, the model draws it, and this class is the only thing that moves
+    // it. The owner is the ship it came with, the serial its place in that
+    // ship's fleet, so a pilot can own any number and every pair is unique.
+    public abstract partial class Vehicle : System.IDisposable
+    {
+        private protected readonly Expedition game;
+        internal readonly VehicleSpec Spec;
+        internal readonly ushort Serial;
+        readonly BoxCollider chassis;
+        readonly VehicleCells bays;
+        readonly VehicleBed bed;
+        readonly FloraField flora;
+        TrikeRider rider;
+        private protected Vector3 skid;
+        private protected float speed,steer;
+        bool blocked;
+        int mountedFrame;
+        private protected CargoRamp Ramp => game.CargoRamp;
+        internal VehicleModel Frame { get; }
+        public Transform Root => Frame.Root;
+        internal TrikeTether Tether { get; }
+        public bool Available => Root && game && !game.Lost && !game.AtTitle && game.Crew is { Visiting:false, Connecting:false } &&
+            (!game.Crew.Active || game.Crew.Me.Sounder);
+        internal float Steer => steer;
+        internal float Speed => speed;
+        internal float Impact {get;private set;}
+        internal float Throttle {get;private set;}
+        internal bool Braking {get;private set;}
+        public bool Powered {get;private set;}
+        public bool Riding {get;private set;}
+        // Two removable fuel cells, one drawer each side. The ledger keeps the
+        // charge with the cell, wherever it is carried next.
+        public const float BatteryKWh=(float)(CellLedger.Bays*FuelCell.Capacity);
+        private protected CellLedger Ledger => game.Cells.Ledger;
+        private protected int Peer => game.FreightPeer;
+        private protected double charge => Ledger.Stored(CellPlace.Bay,Peer,Serial);
+        public float ChargeKWh => (float)charge;
+        public int Fitted => Ledger.Count(CellPlace.Bay,Peer,vehicle:Serial);
+        // One cell cannot deliver the current of two.
+        internal float Strength => Ledger.Count(CellPlace.Bay,Peer,true,Serial)==1?.64f:1;
+        internal TrikeDash.Bays Gauges => TrikeDash.Bays.Read(Ledger,Peer,Serial);
+        internal void ShowCells(float dt) => bays.Tick(Peer,dt);
+        public bool Inside => Ramp!=null && InBay(Spec,Root.position,Root.rotation);
+        public bool Docked => !Riding && Inside && !Loose;
+        // Another vehicle or a wall is in the same place.
+        internal bool Crowded
+        {
+            get
+            {
+                Physics.SyncTransforms();
+                return Obstructed(Root.position,Root.rotation,out _);
+            }
+        }
+        internal bool Solid { set => chassis.enabled=value; }
+        public bool Loaded => bed.Kilograms>0;
+        internal float FreightKg => bed.Kilograms;
+        // From an empty bed to a full one. The trike has one case or none.
+        float Laden => !Loaded ? 0 : Spec.Drive.Graded ? Mathf.Clamp01(FreightKg/Spec.FullBed) : 1;
+        internal float Kilograms => Spec.Kilograms(Air,Fitted);
+        internal Vector3 Exit { get; private set; }
+        internal bool CanDrive => Riding && mountedFrame!=Time.frameCount;
+        internal float Air => Tether.Seconds; // Breathing gas aboard.
+        internal bool Connected => Tether.Connected; // A live air line to a suit.
+
+        // Electronics, the hub motors and the climb in metres per second. A
+        // full pair lasts about half an hour of hard driving on the level.
+        internal static double LoadKW(VehicleSpec spec,float drive,float laden,float strength,float rise)
+        {
+            var use=spec.Use;
+            return use.Idle+Mathf.Abs(drive)*((use.Drive+(use.DriveLaden-use.Drive)*laden)*strength+
+                (use.Climb+(use.ClimbLaden-use.Climb)*laden)*Mathf.Max(0,rise));
+        }
+
+        // Deck coordinates stay fixed as the hull rolls, pitches or enters
+        // orbit. Test the whole wheel envelope before authorising takeoff.
+        internal static bool InHold(Vector3 p) => Mathf.Abs(p.y-TrikeModel.Deck)<.12f &&
+            Mathf.Abs(p.x)<1.72f && p.z>=-17.08f && p.z< -10.16f;
+
+        internal static bool InBay(VehicleSpec spec,Vector3 p,Quaternion r)
+        {
+            if(!InHold(p) || (r*Vector3.up).y<.996f) return false;
+            Vector3 f=r*Vector3.forward,s=r*Vector3.right;
+            float x=Mathf.Abs(f.x)*spec.Shape.BayEnd+Mathf.Abs(s.x)*spec.Shape.Bay;
+            float z=Mathf.Abs(f.z)*spec.Shape.BayEnd+Mathf.Abs(s.z)*spec.Shape.Bay;
+            return Mathf.Abs(p.x)+x<2.19f && p.z-z>=-17.58f && p.z+z< -9.69f;
+        }
+
+        public void RestoreCharge(float kWh)
+        {
+            DisconnectService();
+            Ledger.Divide(Peer,float.IsFinite(kWh)?kWh:0,Serial);
+        }
+
+        // Back in its own place in the hold.
+        internal void Return()
+        {
+            DisconnectService();
+            Rest(Spec.Hold.Berth.position,Spec.Hold.Berth.rotation);
+        }
+
+        public bool RestorePark(Vector3 p,Quaternion r) => !Riding && InBay(Spec,p,r) &&
+            Quaternion.Dot(r,r) is >.999f and <1.001f && Place(p,r);
+
+        // Stand on clear deck or ground at rest. The solver takes it from here.
+        internal bool Place(Vector3 p,Quaternion r)
+        {
+            Physics.SyncTransforms();
+            if(Obstructed(p,r,out _)) return false;
+            DisconnectService();
+            Rest(p,r);
+            return true;
+        }
+
+        // On all wheels on level ground near a point of the ship's frame.
+        internal bool Park(Vector3 near,float yaw)
+        {
+            Physics.SyncTransforms();
+            return Park(near,Quaternion.FromToRotation(Vector3.up,GravityUp)*Quaternion.Euler(0,yaw,0),GravityUp,12,.96f);
+        }
+
+        // Level is the least cosine of the slope it may stand on.
+        bool Park(Vector3 near,Quaternion yaw,Vector3 up,float reach,float level)
+        {
+            contact.Reset();
+            if(!Support(near,up,reach,out var ground) || !SeatWheels(ground,yaw,.01f,out var p,out var r) ||
+                Vector3.Dot(r*Vector3.up,up)<level || Obstructed(p,r,out _)) return false;
+            Rest(p,r);
+            return true;
+        }
+
+        void Rest(Vector3 p,Quaternion r)
+        {
+            Root.SetPositionAndRotation(p,r);
+            Frame.Springs.Forget();
+            speed=0;
+            skid=Vector3.zero;
+            Loose=false;
+            contact.Reset();
+        }
+
+        internal bool BlocksRamp
+        {
+            get
+            {
+                if(Ramp==null || Inside) return false;
+                var center=Root.position;
+                if(Ramp.Blocked(center)) return true;
+                // A diagonal crossing can put just one corner on the gate.
+                // The chassis collider itself is disabled while riding.
+                var half=chassis.size*.5f;
+                var fore=Root.forward*half.z;
+                var side=Root.right*half.x;
+                return Ramp.Blocked(center+fore) || Ramp.Blocked(center-fore) ||
+                    Ramp.Blocked(center+fore+side) || Ramp.Blocked(center+fore-side) ||
+                    Ramp.Blocked(center-fore+side) || Ramp.Blocked(center-fore-side);
+            }
+        }
+        internal string Guide => Loose ? Resting ? "Rolled over     F   Climb out" : "Rolling" :
+            CrewBlocked ? "Crew ahead     Brake or reverse" :
+            blocked ? "Path blocked     Reverse or turn" :
+            Fitted==0 ? "No fuel cell fitted     W / S   Push     F   Dismount" :
+            charge<=0 ? "Fuel cells flat     W / S   Push     F   Dismount" :
+            !Powered ? "I   Power on     Option   Display     F   Dismount" :
+            "W / S   Drive     A / D   Steer     Space   Brake     Option   Display     F   Dismount";
+
+        internal Vehicle(Expedition game,VehicleModel frame,int serial)
+        {
+            this.game=game;
+            Frame=frame;
+            Spec=frame.Spec;
+            Serial=(ushort)serial;
+            contact=new Contact(Spec);
+            chassis=frame.Contact();
+            flora=game.weather.GetComponent<FloraField>();
+            ImpactField.Changed+=Moved;
+            Tether=new TrikeTether(game,this);
+            bays=new VehicleCells(game.Cells,frame,game.FreightPeer,serial);
+            bed=new VehicleBed(game,frame,serial);
+            Return();
+        }
+
+        internal bool Hit(Ray ray)
+        {
+            const float reach=2.45f;
+            if(!Available || Riding) return false;
+            bool solid=Physics.Raycast(ray,out var hit,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            return solid && hit.collider==chassis || bed.Over(ray,solid?hit.distance:reach,out _);
+        }
+
+        // What a pilot on foot is offered at the seat.
+        internal string Offer
+        {
+            get
+            {
+                if(Loose) return Resting ? $"F   Heave the {Name} back over" : "Stand clear";
+                if(game.Cells.Held!=null) return $"Fit the fuel cell {(Spec.Straps?"in the side":"below the saddle")} or set it down to {Spec.Verb.ToLowerInvariant()}";
+                if(game.Home.Carried!=null) return $"Stow the ship cable to {Spec.Verb.ToLowerInvariant()}";
+                if(Servicing) return ServicePrompt;
+                string service=ServicePrompt, seat=game.Manifest.CarriedBy(Peer)!=null ?
+                    $"F   Strap case to {Name} and {Spec.Verb.ToLowerInvariant()}" : $"F   {Spec.Verb} {Name}";
+                return service.Length>0 ? seat+"     "+service : seat;
+            }
+        }
+        string Name => Spec.Name;
+
+        internal bool Mount()
+        {
+            CrewBlocked=false;
+            if(!Available || Riding || Loose || Servicing || game.Seat!=Expedition.Station.Walking ||
+               !Hit(new Ray(game.eyes.transform.position,game.eyes.transform.forward))) return false;
+            ObserveCrew();
+            if(CrewInLane(Root.position,Root.rotation))
+            {
+                CrewBlocked=true;
+                return false;
+            }
+            var job=game.Manifest.CarriedBy(Peer);
+            if(Spec.Straps && job!=null && !StrapDown(job)) return false;
+            Riding=true;
+            mountedFrame=Time.frameCount;
+            chassis.enabled=false;
+            ShowFreight();
+            if(game.pilot) rider??=new TrikeRider(game.pilot,Frame);
+            rider?.Show(Frame.Fork);
+            return true;
+        }
+
+        // The case a driver walks up with goes on the bed first.
+        bool StrapDown(Shipment job)
+        {
+            for(int i=0;i<Spec.Cargo.Length;i++)
+                if(game.Manifest.Act(game,job.Slot,FreightAction.Strap,Peer,bed.Number(i))) return true;
+            return false;
+        }
+
+        // A sheet without straps keeps the case on the manifest in its rider's
+        // hands. Only the picture changes, from the glove to the receiver.
+        internal void ShowFreight() => bed.Tick(Peer,game.Manifest,!Riding && !Loose,Riding?game.Manifest.CarriedBy(Peer):null);
+        internal void Stow(int receiver,float kilograms,float condition=1,FreightKind kind=FreightKind.Dispatch) =>
+            bed.Stow(receiver,kilograms,condition,kind);
+
+        // A boarding acknowledgement can race the original mount input.
+        // Resolve it before replacing the local cabin with the host's.
+        internal void Visit()
+        {
+            DisconnectService();
+            ReleaseRider();
+            bays.Rest();
+            Frame.Visible(false);
+        }
+
+        internal void ReleaseRider()
+        {
+            if(Riding) Release(Root.position);
+        }
+
+        internal bool TryLeave(CharacterController motor,out string reason)
+        {
+            reason="Brake before dismounting";
+            if(!CanDrive || Loose && !Resting || Mathf.Abs(speed)>.38f || skid.sqrMagnitude>.14f) return false;
+            reason="Wait for the ramp to settle";
+            if(BlocksRamp && Ramp.Moving) return false;
+            reason="Move to clear ground to dismount";
+            ObserveCrew();
+            if(!TryExit(motor,out var feet)) return false;
+            Release(feet);
+            return true;
+        }
+
+        void Release(Vector3 feet)
+        {
+            Powered=Riding=Braking=blocked=CrewBlocked=false;
+            speed=Throttle=Impact=0;
+            skid=Vector3.zero;
+            chassis.enabled=true;
+            ShowFreight();
+            rider?.Hide();
+            Frame.Press(0,false,1);
+            Frame.SetPower(false,false);
+            ReleaseDash();
+            Exit=feet;
+        }
+
+        internal bool TogglePower()
+        {
+            if(!Riding || !Powered && charge<=0) return false;
+            Powered=!Powered;
+            return true;
+        }
+
+        internal void Tick(Keyboard keys,float dt)
+        {
+            if(!CanDrive || !(dt>0) || !float.IsFinite(dt)) return;
+            ObserveCrew();
+            CrewBlocked=false;
+            Impact=0;
+            Follow(dt);
+            OnDash(keys,dt);
+            Braking=keys==null || keys.spaceKey.isPressed;
+            float drive=Braking?0:(keys.wKey.isPressed?1:0)-(keys.sKey.isPressed?1:0);
+            float turn=keys==null?0:(keys.dKey.isPressed?1:0)-(keys.aKey.isPressed?1:0);
+            if(Powered)
+            {
+                float rise=game.InOrbit || game.Hovering?0:Vector3.Dot(GravityUp,Root.forward)*speed;
+                Ledger.Drain(Peer,dt*LoadKW(Spec,drive,Laden,Strength,rise)/3600,Serial);
+                if(charge<=0) Powered=false;
+            }
+            Throttle=Powered?drive:0;
+            Frame.Press(charge>0?Throttle:drive,Braking,dt);
+            Frame.SetPower(Powered,Powered && Headlamp);
+            if(Loose) Tumble(dt);
+            else Drive(charge>0?Throttle:drive,turn,Braking,dt);
+            Frame.Pose();
+            rider?.Show(Frame.Fork);
+        }
+
+        public void Dispose()
+        {
+            ImpactField.Changed-=Moved;
+            Tether.Dispose();
+            DisposeDash();
+            bays.Dispose();
+            bed.Dispose();
+            Frame.Dispose();
+        }
+    }
+
+    // The Sounder's own three wheeler. It takes no more than its rider can carry.
+    public sealed class CargoTrike : Vehicle
+    {
+        internal TrikeModel Model => (TrikeModel)Frame;
+
+        // The trike's own figures, for the wire and the checks.
+        internal static double LoadKW(float drive,bool loaded,float strength,float rise) =>
+            LoadKW(VehicleSpec.Trike,drive,loaded?1:0,strength,rise);
+        internal static bool InBay(Vector3 p) => InHold(p);
+        internal static bool InBay(Vector3 p,Quaternion r) => InBay(VehicleSpec.Trike,p,r);
+        internal static float SuitGap(Vector3 local) => SuitGap(VehicleSpec.Trike,local);
+        internal static Vector3 Soil(Vector3 position,Quaternion rotation,Vector3 tip) => Soil(VehicleSpec.Trike,position,rotation,tip);
+
+        internal CargoTrike(Expedition game):base(game,new TrikeModel(game.weather.transform),0) {}
+    }
+
+    // Four wheels, one seat and a bed that two cases stay strapped to.
+    public sealed class Drover : Vehicle
+    {
+        internal Drover(Expedition game):base(game,new DroverModel(game.weather.transform),1) {}
+    }
+}

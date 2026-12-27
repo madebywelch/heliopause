@@ -32,7 +32,7 @@ namespace Heliopause
         AudioSource entry, compressor, valve, vent, carriage, collision, thermal, mounts;
         AudioSource crank;
         AudioClip turnover;
-        TrikeAudio trike;
+        readonly System.Collections.Generic.Dictionary<Vehicle,TrikeAudio> vehicles=new();
         AudioClip gearDown, gearUp, crash, scrape, shutdown, thermalVent, rattle;
         EngineSmoke smoke;
         LandingGear gear;
@@ -538,12 +538,12 @@ namespace Heliopause
             if(game.engines) sites[game.engines]=bay;
             sites[door]=game.seal.transform.position;
             sites[water]=game.systems.ShowerHead;
-            if(game.Trike is {Available:true} bike)
+            foreach(var bike in game.Vehicles)
             {
-                trike??=new TrikeAudio(game,bike.Model);
-                trike.Tick(bike.Powered,bike.Speed,bike.Throttle,bike.Tether.Connected || bike.Servicing,bike.Riding,Time.deltaTime,bike.Loaded);
+                if(!vehicles.TryGetValue(bike,out var voice)) vehicles[bike]=voice=new TrikeAudio(game,bike.Frame);
+                if(bike.Available) voice.Tick(bike.Powered,bike.Speed,bike.Throttle,bike.Connected || bike.Servicing,bike.Riding,Time.deltaTime,bike.Loaded);
+                else voice.Stop();
             }
-            else trike?.Stop();
             takeoff.volume=.55f*drive;
             crossing.volume=.76f*warp;
             Loop(transit,warpLoop,warping,ref field,1.3f,.25f*warp);
@@ -586,7 +586,7 @@ namespace Heliopause
         {
             if(!music) return;
             if(vent) vent.volume=0;
-            trike?.Stop();
+            foreach(var voice in vehicles.Values) voice.Stop();
             Rooms?.Stop();
             Drive?.Stop();
             Suit?.Stop();

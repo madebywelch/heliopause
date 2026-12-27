@@ -507,6 +507,7 @@ namespace Heliopause
                 p-=n*Vector3.Dot(n,p);
                 p=new Vector3(Snap(p.x),Snap(p.y),Snap(p.z));
                 p+=n*Round(Vector3.Dot(n,Quaternion.Inverse(facing)*(solid.point-at))/HomeFitting.Step)*HomeFitting.Step;
+                if(Kind==HomeKind.Shelf) p=Within(home,Kind,p,yaw,p+n*.3f,true);
             }
             else
             {
@@ -518,7 +519,7 @@ namespace Heliopause
                     p=new Vector3(Clamp(Snap(p.x),middle.x-1.45f,middle.x+1.45f),p.y,Clamp(Snap(p.z),middle.z-1.45f,middle.z+1.45f));
                 }
                 if(heavy && mount==HomeMount.Floor) p=Against(p,yaw);
-                if(HomeShape.Stands(Kind) && mount==HomeMount.Floor) p=Within(home,p,yaw);
+                if(HomeShape.Stands(Kind) && mount==HomeMount.Floor) p=Within(home,Kind,p,yaw,p+Vector3.up*.2f);
             }
             spot=new HomeFitting { Kind=Kind, Mount=mount, Id=moveSite!=null?moveFitting:(ushort)0 };
             spot.Set(p,yaw);
@@ -543,18 +544,20 @@ namespace Heliopause
         }
 
         // And to the side, until it is clear of the walls that stand there.
-        Vector3 Within(HomeSite home,Vector3 p,float yaw)
+        // What hangs stays on its own wall and ends beside the post in the corner.
+        internal static Vector3 Within(HomeSite home,HomeKind kind,Vector3 p,float yaw,Vector3 room,bool hangs=false)
         {
-            if(Abs(DeltaAngle(yaw,Round(yaw/90)*90))>1 || !HomeShape.CellAt(p+Vector3.up*.2f,out var cell)) return p;
-            var bulk=HomeShape.Bulk(Kind);
+            if(Abs(DeltaAngle(yaw,Round(yaw/90)*90))>1 || !HomeShape.CellAt(room,out var cell)) return p;
+            var bulk=HomeShape.Bulk(kind);
             bool turned=RoundToInt(yaw/90)%2!=0;
             var centre=HomeShape.Centre(cell);
             for(int side=0;side<4;side++)
             {
                 if(!home.Parts.TryGetValue(HomeShape.Edge(cell,side,HomeShape.Storey(cell)),out var wall) || wall.Kind==HomeKind.Steps) continue;
                 int axis=side is 0 or 2?2:0;
+                if(hangs && axis==0==turned) continue;
                 float sign=side is 0 or 1?1:-1, half=axis==0==turned?bulk.z:bulk.x;
-                float most=Floor((HomeShape.Cell/2-half-.006f)/HomeFitting.Step)*HomeFitting.Step;
+                float most=Floor((HomeShape.Cell/2-half-(hangs?.07f:.006f))/HomeFitting.Step)*HomeFitting.Step;
                 if((p[axis]-centre[axis])*sign>most) p[axis]=centre[axis]+sign*most;
             }
             return p;

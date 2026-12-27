@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0050";
+        public const string BuildNumber="0051";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -143,9 +143,9 @@ namespace Heliopause
         readonly (string keys,string action)[] Bindings={
             ("W  A  S  D    /    Shift","On foot: walk    /    Hold to run"),
             ("Ctrl    /    Space","Hold to crouch    /    Jump"),
-            ("E    /    Click","Use, sit or lie down"),
+            ("E    /    Click","Use, sit, lie down or strap a case down"),
             ("E or F","Stand from the berth or chart table"),
-            ("F","Leave helm, mount trike or repair at hatch"),
+            ("F","Leave helm, take a vehicle or repair at hatch"),
             ("B","Retract or deploy boarding steps"),
             ("Option    /    Right click","Helm pointer    /    Hold to look around"),
             (SteeringKeys,"Steer    /    Fine steering"),
@@ -155,7 +155,7 @@ namespace Heliopause
             ("Mouse wheel    /    Shift","Speed limit    /    Hold to boost"),
             ("X    /    Z","Hold to brake    /    Cruise without W"),
             ("I    /    H    /    L","Ignition    /    Hover    /    Landing gear"),
-            ("R    /    G","Level ship or connect trike    /    Stern ramp at the helm"),
+            ("R    /    G","Level ship or connect a vehicle    /    Stern ramp at the helm"),
             ("V    /    T","Exterior view    /    30× in stable orbit"),
             ("J","Align and warp, cancel or drop out"),
             ("M    /    K    /    Hold O","Star map    /    Mark this spot    /    Hull scan"),
@@ -179,7 +179,7 @@ namespace Heliopause
             ("N","Guide to freight, your place or the ramp"),
             ("Option    /    Click","Move pointer    /    Use display"),
             ("Right click","Hold for a closer look"),
-            ("R    /    On foot","Connect or disconnect trike charger and O2"),
+            ("R    /    On foot","Connect or disconnect charger and O2"),
             ("M    /    K","Star map    /    Mark this spot"),
             ("F2","Manage crew in multiplayer"),
             ("Shift + Esc","Windowed mode and release mouse"),
@@ -189,7 +189,7 @@ namespace Heliopause
         string FlightHint()
         {
             if(game.AtTitle) return "Hold W to go and let go to stop. The mouse wheel sets top speed. Space rises, C descends and Shift boosts.";
-            if(game.Seat==Expedition.Station.Riding) return "Park by the hold service port and dismount. Face the trike and press R to connect. Seal the hold to refill oxygen.";
+            if(game.Seat==Expedition.Station.Riding) return "Park by the hold service port and dismount. Face the vehicle and press R to connect. Seal the hold to refill oxygen.";
             if(game.steps.Overturned) return game.Outside?Kestrel.Active?"Face the outer ledge and press Space to climb. Open the hatch from the ledge.":"Face the open hatch and press Space to climb back inside.":
                 "Overturned. Use the hatch to escape or take the helm to recover the ship.";
             if(game.Outside) return game.Air<25 ? "Suit oxygen is low. Return to the hatch now." :
@@ -220,7 +220,7 @@ namespace Heliopause
                     return "Press B to deploy the boarding steps. Aim at the hatch and press E to open it.";
                 return "Press E at the chair, chart table or berth. The drive isolator is in engineering, aft of the hatch.";
             }
-            if(game.Manifest.Unsecured) return "Secure each carried case in its assigned rack or return it to the depot before lifting off.";
+            if(game.Manifest.Unsecured) return "Secure each carried case in its assigned rack, strap it to the Drover or return it to the depot before lifting off.";
             if(game.Route.Active) return "Press J to drop out of warp here and resume free flight.";
             if(game.Route.Assisting) return "Press J or steer to cancel the warp sequence.";
             if(game.Route.OrbitalHop) return "Press J to follow the planet's curve to the depot. Press J again to exit warp.";

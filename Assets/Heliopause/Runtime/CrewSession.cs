@@ -22,6 +22,8 @@ namespace Heliopause
 
         // Facts. They go in order, only when one changes, and always before
         // anything that depends on them. Nothing may withhold them.
+        // Bump when a Shipment gains a field or a stage.
+        const int CargoLayout=2;
         [Serializable]
         sealed class CargoFacts
         {
@@ -212,7 +214,7 @@ namespace Heliopause
             return metres>=1000?(metres/1000).ToString("0.0")+" km":metres.ToString("0")+" m";
         }
 
-        bool CanLeaveTrike(int peer) => peer==LocalPeer ? game.Trike?.Docked!=false : Get<CrewTrikes>()?.Away(peer)!=true;
+        bool CanLeaveTrike(int peer) => peer==LocalPeer ? !game.VehicleOut : Get<CrewTrikes>()?.Away(peer)!=true;
         public bool Can(CrewAction action,int peer) => Judge(LocalPeer,action,peer)==CrewAnswer.Done;
         CrewAnswer Judge(int sender,CrewAction action,int peer) => !Active ? CrewAnswer.Gone :
             action==CrewAction.Board && !CanLeaveTrike(sender) ? CrewAnswer.Trike :

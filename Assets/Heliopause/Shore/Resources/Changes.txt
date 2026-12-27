@@ -1,3 +1,12 @@
+0051
+- The Drover: a four-wheeler with a bed for two cases (Sounder hold)
+- Aim at it and press F to drive, L switches the work lamps
+- Rolled over? Hold the key it shows. R at the ramp fetches it home
+- No predator waits at your landing any more
+- New flight: worlds start empty. Your homes return with Continue
+- Homes: as many on a world as you like, the limit of four is gone
+- Shelves hang right above units and slide out of corners
+- Rain stops at houses and solar panels, also behind them
 0050
 - Helm: G opens and closes the stern ramp (Sounder)
 - Homes: every lamp in a room shines, wherever you stand

@@ -12,8 +12,8 @@ namespace Heliopause
         internal const int Grid=32, Most=48; // Steps to the metre, steps to a message
         internal enum Kind : byte { Wheels, Marks }
 
-        // A wheeled step carries the loads of the front, port and starboard
-        // tyre in sixteenths. A mark is one disc, in sixteenths of a metre.
+        // A wheeled step carries the load of each tyre in sixteenths, in the
+        // order of the vehicle's sheet. A mark is one disc, in sixteenths of a metre.
         internal struct Step
         {
             internal short east,north;
@@ -25,16 +25,17 @@ namespace Heliopause
         }
 
         internal Kind kind;
+        internal VehicleKind ride;
         internal int world,east,north,time,count;
         internal uint seed;
         internal readonly Step[] steps=new Step[Most];
 
-        internal bool Follows(int world,uint seed,Kind kind,int time) => count>0 && count<Most && this.world==world &&
-            this.seed==seed && this.kind==kind && time>=this.time;
+        internal bool Follows(int world,uint seed,Kind kind,int time,VehicleKind ride=default) => count>0 && count<Most && this.world==world &&
+            this.seed==seed && this.kind==kind && this.ride==ride && time>=this.time;
 
-        internal void Begin(Kind kind,int world,uint seed,int east,int north,int time)
+        internal void Begin(Kind kind,int world,uint seed,int east,int north,int time,VehicleKind ride=default)
         {
-            (this.kind,this.world,this.seed,this.east,this.north,this.time)=(kind,world,seed,east,north,time);
+            (this.kind,this.world,this.seed,this.east,this.north,this.time,this.ride)=(kind,world,seed,east,north,time,ride);
             count=0;
         }
 
@@ -43,6 +44,7 @@ namespace Heliopause
         internal void Lay(FloraTread tread,int from=0)
         {
             int x=east,z=north,t=time;
+            var spec=VehicleSpec.Of(ride);
             for(int i=0;i<count;i++)
             {
                 ref var s=ref steps[i];
@@ -59,11 +61,11 @@ namespace Heliopause
                 if(i==0 || i<from) continue;
                 byte way=FloraTread.Way(x-px,z-pz);
                 double ae=px/(double)Grid,an=pz/(double)Grid,be=x/(double)Grid,bn=z/(double)Grid;
-                tread.Strip(world,seed,ae,an,be,bn,.5f,0,s.sweep,way,t);
+                tread.Strip(world,seed,ae,an,be,bn,spec.Sweep,0,s.sweep,way,t);
                 float a=steps[i-1].yaw*(Mathf.PI/128), b=s.yaw*(Mathf.PI/128);
-                for(int wheel=0;wheel<3;wheel++)
+                for(int wheel=0;wheel<spec.Wheels.Length;wheel++)
                 {
-                    float side=wheel==0?0:wheel==1?-TrikeModel.HalfTrack:TrikeModel.HalfTrack, fore=wheel==0?TrikeModel.HalfBase:-TrikeModel.HalfBase;
+                    float side=spec.Wheels[wheel].X, fore=spec.Wheels[wheel].Z;
                     tread.Strip(world,seed,ae+side*Mathf.Cos(a)+fore*Mathf.Sin(a),an-side*Mathf.Sin(a)+fore*Mathf.Cos(a),
                         be+side*Mathf.Cos(b)+fore*Mathf.Sin(b),bn-side*Mathf.Sin(b)+fore*Mathf.Cos(b),.10f,s.Tyre(wheel),0,way,t);
                 }
@@ -80,7 +82,7 @@ namespace Heliopause
         readonly List<Vector4> jets=new(8), vents=new(8);
         readonly Vector3[] planted=new Vector3[5];
         readonly double[] renewed=new double[5];
-        (int x,int z,float yaw,Vector3 load,float speed) wheeled;
+        (int x,int z,float yaw,Vector4 load,float speed) wheeled;
         bool rolling;
         int rolledFrame=-2;
         float jetClock;
@@ -209,7 +211,7 @@ namespace Heliopause
 
         static int Snap(double metres) => (int)Math.Round(metres*FloraPassage.Grid);
 
-        // The rider's own trike, once a frame, from the contacts and loads that
+        // The rider's own vehicle, once a frame, from the contacts and loads that
         // cut its ruts. A step is laid at once here and sent with the next batch.
         internal void Wheels(in RollingGear gear,Footprints.Rolling wheels,float dt)
         {
@@ -224,9 +226,10 @@ namespace Heliopause
             bool fresh=!rolling || rolledFrame<Time.frameCount-2 || Math.Abs(a-wheeled.x)+Math.Abs(b-wheeled.z)>3*FloraPassage.Grid;
             rolledFrame=Time.frameCount;
             // A bank of thin air under a tyre presses nothing.
-            for(int i=0;i<3;i++)
+            var tyres=gear.Spec.Wheels;
+            for(int i=0;i<tyres.Length;i++)
             {
-                float half=i==0?.084f:.108f;
+                float half=tyres[i].Half;
                 load[i]=gear.Clear[i]>.012f?0:.92f*Mathf.Sqrt(Mathf.Max(0,load[i])/(2000*half))*(1+.35f*Mathf.Clamp01(wheels.Slip));
             }
             if(fresh)
@@ -236,7 +239,7 @@ namespace Heliopause
                 wheeled=(a,b,yaw,load,0);
                 return;
             }
-            wheeled.load=Vector3.Max(wheeled.load,load);
+            wheeled.load=Vector4.Max(wheeled.load,load);
             wheeled.speed=Mathf.Max(wheeled.speed,Mathf.Abs(wheels.Speed));
             float moved=new Vector2(a-wheeled.x,b-wheeled.z).magnitude/FloraPassage.Grid;
             float turned=Mathf.Abs(Mathf.DeltaAngle(yaw*Mathf.Rad2Deg,wheeled.yaw*Mathf.Rad2Deg));
@@ -248,17 +251,17 @@ namespace Heliopause
                 return;
             }
             int now=FloraTread.Tick(game.EcologyTime);
-            if(!path.Follows(world,seed,FloraPassage.Kind.Wheels,now) || now-pathTime>15)
+            if(!path.Follows(world,seed,FloraPassage.Kind.Wheels,now,gear.Spec.Kind) || now-pathTime>15)
             {
-                path.Begin(FloraPassage.Kind.Wheels,world,seed,wheeled.x,wheeled.z,now);
+                path.Begin(FloraPassage.Kind.Wheels,world,seed,wheeled.x,wheeled.z,now,gear.Spec.Kind);
                 path.steps[path.count++]=new FloraPassage.Step{yaw=Turn(wheeled.yaw)};
                 pathTime=now;
             }
             int press=0;
-            for(int i=0;i<3;i++) press|=Mathf.Clamp(Mathf.RoundToInt(FloraTread.Full/17f*wheeled.load[i]),0,15)<<(4*i);
+            for(int i=0;i<tyres.Length;i++) press|=Mathf.Clamp(Mathf.RoundToInt(FloraTread.Full/17f*wheeled.load[i]),0,15)<<(4*i);
             // The step is taken from the rounded place, so errors never add up.
             path.steps[path.count++]=new FloraPassage.Step{east=(short)(a-wheeled.x),north=(short)(b-wheeled.z),yaw=Turn(yaw),
-                sweep=FloraTread.Load(FloraBody.Push(414+gear.CargoKg,Orbit.GravityAt(height),wheeled.speed)/FloraBody.Shove),
+                sweep=FloraTread.Load(FloraBody.Push(gear.Spec.Kilograms(0,CellLedger.Bays)+gear.Spec.RiderKg+gear.CargoKg,Orbit.GravityAt(height),wheeled.speed)/FloraBody.Shove),
                 press=(ushort)press,wait=(byte)(now-pathTime)};
             pathTime=now;
             path.Lay(tread,path.count-1);

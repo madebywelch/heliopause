@@ -296,7 +296,7 @@ namespace Heliopause
             CrewWelcome.Walk(w.Write(),ref welcome);
             uint door=Hash(w.Written);
             string now=$"{CrewFrame.Layout}:{frame:x8} {CrewRequest.Layout}:{request:x8} {CrewWelcome.Layout}:{door:x8} head:{head:x8}";
-            const string golden="3:370201ae 1:0879a7d5 1:59da97d3 head:251fb4aa";
+            const string golden="3:370201ae 2:c2ebb5f1 1:59da97d3 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
             verify(CrewSession.Protocol!=0,$"protocol {CrewSession.Protocol:x8}");
         }

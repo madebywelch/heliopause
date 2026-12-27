@@ -107,6 +107,9 @@ namespace Heliopause
         }
 
         // Walk through the actual collision geometry. No player position writes.
+        // The way through the hold, past both vehicles and the starboard pallets.
+        const float Lane=.6f;
+
         static IEnumerator Walk(float x,float z)
         {
             Vector3 Course()=>new(x-game.transform.position.x,0,z-game.transform.position.z);
@@ -540,14 +543,14 @@ namespace Heliopause
             var target=FreightRack.Center(slot);
             if(securing && slot==0 && Sounder.Active)
             {
-                yield return Walk(0,FreightRack.Center(1).z);
+                yield return Walk(Lane,FreightRack.Center(1).z);
                 yield return Aim(FreightRack.Center(1));
                 Require(game.Prompt.Contains("Use bay 1"),"wrong cradle directs the pilot to the assigned bay");
                 yield return Tap(Key.E);
                 Require(ledger.CarriedBy(game.FreightPeer)?.Slot==slot &&
                     ledger[1].Stage==FreightStage.Pickup,"wrong cradle keeps the case in hand");
             }
-            if(Sounder.Active) yield return Walk(0,target.z);
+            if(Sounder.Active) yield return Walk(Lane,target.z);
             else yield return Walk(1.737f,-3.8f);
             yield return Aim(target);
             var ray=new Ray(game.eyes.transform.position,game.eyes.transform.forward);
@@ -566,7 +569,7 @@ namespace Heliopause
                     if(Sounder.Active)
                     {
                         Capture("loaded-cradle");
-                        yield return Walk(0,-18.3f);
+                        yield return Walk(Lane,-18.3f);
                         yield return Aim(new Vector3(0,.70f,-12.5f));
                     }
                     else yield return Aim(new Vector3(1.737f,1.03f,-5.1f));
@@ -714,8 +717,8 @@ namespace Heliopause
             Require(!game.Paused && !game.AtTitle && AudioListener.volume==0 && game.Model,"silent new session");
             bool sounder=Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")=="Sounder";
             Require(game.Model.IsSounder==sounder && Sounder.Active==sounder,"requested hull loaded");
-            Require(sounder ? game.Trike is { Docked:true } : game.Trike==null,
-                "only the freighter provides a cargo trike");
+            Require(sounder ? game.Trike is { Docked:true } && game.Drover is { Docked:true } : game.Trike==null && game.Drover==null,
+                "only the freighter provides a cargo trike and a Drover");
             Require(sounder ? game.CargoRamp is { Safe:true } : game.CargoRamp==null,
                 "only Sounder starts with a sealed stern ramp");
             Require(sounder ? game.Bay.CargoDoor is { Open:false, Aperture:0 } : game.Bay.CargoDoor==null,
@@ -733,7 +736,9 @@ namespace Heliopause
             {
                 yield return EnterHold(true);
                 TrikePhysics();
+                yield return MakeWay(true);
                 yield return SealedDrive();
+                yield return MakeWay(false);
                 yield return ServiceTrike();
                 yield return SwapCells();
                 yield return CycleRamp(true);
@@ -747,7 +752,12 @@ namespace Heliopause
                 yield return AtTerminal(slot,true);
                 if(sounder) yield return ClimbStern(slot==0);
                 else yield return UpRamp();
-                if(sounder && slot==0) yield return TrikeRun();
+                if(sounder && slot==0)
+                {
+                    yield return MakeWay(true);
+                    yield return TrikeRun();
+                    yield return MakeWay(false);
+                }
                 yield return AtRack(slot,true);
                 if(slot+1<ledger.Capacity)
                     Require(game.Map.LocalGuidance(game) && ledger.Focus?.Stage==FreightStage.Pickup,

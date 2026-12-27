@@ -200,7 +200,7 @@ namespace Heliopause
         void LifeDisplay(float h)
         {
             if(!game.OnSuit && !game.RefillingSuit && game.CabinOxygen>=85) return;
-            if(game.Trike?.Tether is {ShowDisplay:true} hose) { TrikeAirDisplay(h,hose); return; }
+            if(game.AirLine is {ShowDisplay:true} hose) { TrikeAirDisplay(h,hose); return; }
             bool suit=game.OnSuit;
             bool outside=game.Outside;
             var room=game.AirRoom;

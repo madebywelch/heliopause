@@ -174,16 +174,16 @@ namespace Heliopause
             if(cell.Charge>=FuelCell.Capacity) return false;
             bool own=cell.Ship==Peer && game.Crew?.Visiting!=true;
             if(cell.Place==CellPlace.Bay)
-                return own ? game.Trike?.Servicing==true :
-                    game.Crew?.Get<CrewTrikes>()?.TryPose(cell.Ship,out var pose)==true && pose.Servicing;
+                return own ? game.Owned(cell.Slot/CellLedger.Bays)?.Servicing==true :
+                    game.Crew?.Get<CrewTrikes>()?.TryPose(cell.Ship,cell.Slot/CellLedger.Bays,out var pose)==true && pose.Servicing;
             if(cell.Place==CellPlace.Home) return game.Home.Charges(cell);
             return cell.Place==CellPlace.Dock && (!own || game.Power.ServiceBudget>0);
         }
 
         // The bays cannot be opened under a rider or with the motor live.
-        bool Locked(CellSocket socket) => socket.Place==CellPlace.Bay && Ridden(socket.Ship);
-        internal bool Ridden(int ship) => ship==Peer && game.Crew?.Visiting!=true ? game.Trike is { Riding:true } :
-            game.Crew?.Get<CrewTrikes>()?.TryPose(ship,out var pose)==true && pose.Riding;
+        bool Locked(CellSocket socket) => socket.Place==CellPlace.Bay && Ridden(socket.Ship,socket.Slot);
+        internal bool Ridden(int ship,int slot) => ship==Peer && game.Crew?.Visiting!=true ? game.Owned(slot/CellLedger.Bays) is { Riding:true } :
+            game.Crew?.Get<CrewTrikes>()?.TryPose(ship,slot/CellLedger.Bays,out var pose)==true && pose.Riding;
 
         // Returns true when the sight line ends on a cell or an open mount.
         internal bool Aim(Ray ray)
@@ -237,7 +237,7 @@ namespace Heliopause
         }
 
         // One bay hides the other. Say what the far side holds.
-        string Across(CellSocket socket) => Ledger.At(CellPlace.Bay,socket.Ship,1-socket.Slot) is FuelCell other ?
+        string Across(CellSocket socket) => Ledger.At(CellPlace.Bay,socket.Ship,socket.Slot^1) is FuelCell other ?
             $"     Far side {other.Percent}%" : "     Far side empty";
 
         static bool Hit(Transform cell,Ray ray,out float distance)
@@ -307,12 +307,21 @@ namespace Heliopause
 
         // Point to where this cell is worth most. A flat one, or one with half
         // the charge of a docked spare, goes back to be exchanged. Otherwise
-        // the trike comes first if the cell would improve it.
+        // the nearest vehicle that it would improve comes first.
         string Guidance(FuelCell held)
         {
             string text=$"Fuel cell {held.Percent}%    ";
-            bool own=game.Crew?.Visiting!=true && game.Trike!=null;
-            if(own && !Exhausted(held) && Improves(held)) return text+game.Bearing("Trike",game.Trike.Root.position);
+            if(game.Crew?.Visiting!=true && !Exhausted(held))
+            {
+                Vehicle nearest=null;
+                float far=float.PositiveInfinity;
+                foreach(var vehicle in game.Vehicles)
+                {
+                    float d=(vehicle.Root.position-game.transform.position).sqrMagnitude;
+                    if(d<far && Improves(held,vehicle.Serial)) (nearest,far)=(vehicle,d);
+                }
+                if(nearest!=null) return text+game.Bearing(nearest.Spec.Callsign,nearest.Root.position);
+            }
             if(game.ObservedRamp is not CargoRamp ramp) return text.TrimEnd();
             return text+(game.Outside?game.Bearing("Stern ramp",ramp.Walkable?ramp.Tip:CargoRamp.Hinge):"Dock on the port wall");
         }
@@ -326,10 +335,10 @@ namespace Heliopause
             return false;
         }
 
-        bool Improves(FuelCell held)
+        bool Improves(FuelCell held,int vehicle)
         {
             for(int i=0;i<CellLedger.Bays;i++)
-                if(!(Ledger.At(CellPlace.Bay,Peer,i)?.Charge>=held.Charge-Flat)) return true;
+                if(!(Ledger.At(CellPlace.Bay,Peer,vehicle*CellLedger.Bays+i)?.Charge>=held.Charge-Flat)) return true;
             return false;
         }
 
@@ -371,7 +380,7 @@ namespace Heliopause
             CellRefusal.Moved=>"The fuel cell has moved",
             CellRefusal.Changed=>"A crewmate got there first",
             CellRefusal.Reach=>"Out of reach",
-            CellRefusal.Ridden=>"The trike is in use",
+            CellRefusal.Ridden=>"That vehicle is in use",
             CellRefusal.Hands=>"Hands full",
             CellRefusal.Seated=>"Stand up first",
             _=>"No room here"
@@ -383,7 +392,7 @@ namespace Heliopause
             if(!(dt>0) || !float.IsFinite(dt)) return;
             int docked=Ledger.Count(CellPlace.Dock,Peer);
             double room=docked*FuelCell.Capacity-Ledger.Stored(CellPlace.Dock,Peer);
-            if(room>0) Ledger.Fill(CellPlace.Dock,Peer,game.Power.SupplyTrike(Math.Min(DockPerSecond*dt,room),CargoTrike.KWhPerCharge));
+            if(room>0) Ledger.Fill(CellPlace.Dock,Peer,game.Power.SupplyTrike(Math.Min(DockPerSecond*dt,room),Vehicle.KWhPerCharge));
             foreach(var socket in Sockets)
             {
                 if(socket.Ship!=Peer || socket.Cell is not FuelCell cell) continue;
@@ -506,8 +515,8 @@ namespace Heliopause
             focus=Use.Cell;
             Prompt=Cells.Prompt;
             // The bays sit where a rider looks to climb on.
-            if(Cells.Held==null && Trike?.Hit(ray)==true && !string.IsNullOrEmpty(Trike.MountPrompt))
-                Prompt+="     "+Trike.MountPrompt;
+            if(Cells.Held==null)
+                foreach(var vehicle in Vehicles) if(!vehicle.Loose && vehicle.Hit(ray)) Prompt+="     "+vehicle.MountPrompt;
             return true;
         }
 

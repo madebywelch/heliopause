@@ -53,7 +53,7 @@ namespace Heliopause
             if(Wanted("home-slopes")) yield return Slopes();
             if(Wanted("home-ghost") || Wanted("home-refused")) yield return Ghosts();
             if(Wanted("home-pack")) yield return Pack();
-            if(Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") ||
+            if(Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") || Wanted("home-lee") ||
                 Wanted("home-night") || Wanted("home-day") || Wanted("home-tower") || Wanted("home-far")) yield return Evening();
             if(Wanted("home-shelter") || Wanted("home-shelter-storm")) yield return Shelter();
             if(Wanted("home-cost")) yield return Cost();
@@ -293,8 +293,48 @@ namespace Heliopause
                 Debug.Log($"LOOK home rain indoors sheltered={game.Exposure.Sheltered} exposure={game.weather.StormSound.Exposure:F3} indoors={game.Home.Indoors} suit={game.OnSuit}");
                 game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             }
+            if(Wanted("home-lee")) yield return Lee(site);
             Clear();
             yield return frames(5);
+        }
+
+        // Shot 31: along the wall that the wind blows away from, where drops came out of the panels.
+        static IEnumerator Lee(HomeSite site)
+        {
+            BinarySystem.Reset(0);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Squall);
+            Stand(World(site,new Vector3(3.8f,.05f,.2f)));
+            yield return Settle(260);
+            Vector3 low=Vector3.positiveInfinity, high=Vector3.negativeInfinity;
+            foreach(var part in site.Parts.Values)
+                if(HomeShape.Slot(part.Key)==HomeShape.Floor) (low,high)=(Vector3.Min(low,HomeShape.Centre(part.Key)),Vector3.Max(high,HomeShape.Centre(part.Key)));
+            var origin=World(site,Vector3.zero);
+            Vector3 fall=Shader.GetGlobalVector("_RainDown");
+            var wind=new Vector3(Vector3.Dot(fall,World(site,Vector3.right)-origin),0,Vector3.Dot(fall,World(site,Vector3.forward)-origin));
+            Require(wind.magnitude>.2f,$"the squall slants the rain, {wind.magnitude:F2}");
+            int axis=Mathf.Abs(wind.x)>Mathf.Abs(wind.z)?0:2, along=2-axis;
+            foreach(bool lee in new[]{true,false})
+            {
+                float side=Mathf.Sign(wind[axis])*(lee?1:-1), wall=(side>0?high[axis]:low[axis])+side*1.5f;
+                Vector3 eye=default, target=default;
+                (eye[axis],eye[along])=(wall+side*1.1f,low[along]-3.4f);
+                (target[axis],target.y,target[along])=(wall+side*.5f,1.9f,high[along]);
+                yield return View(lee?"home-lee":"home-lee-windward",site,eye,target,64);
+            }
+            // And behind a solar panel, looking up into the wind at its back.
+            float way=Mathf.Sign(wind[axis]);
+            var foot=Vector3.zero;
+            (foot[axis],foot[along])=((way>0?high[axis]:low[axis])+way*9,(low[along]+high[along])*.5f);
+            site.Plan(foot,out double e,out double n);
+            Require(game.Home.Ground(OceanWorld.World,e,n,out float ground),"ground for a panel");
+            foot.y=ground-site.Anchor.Level;
+            Fit(site,HomeKind.Solar,foot,0,HomeMount.Ground);
+            yield return Settle(60);
+            var back=foot;
+            back[axis]+=way*3.2f;
+            back.y+=1.0f;
+            yield return View("home-lee-panel",site,back,foot+Vector3.up*1.3f,70,false);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
         }
 
         static double Dark()

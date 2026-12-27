@@ -18,6 +18,19 @@ Shader "Heliopause/Rain"
             float _Runoff, _OchreAcid;
             #include "RainShelter.hlsl"
             float3 _BayMin, _BayMax;
+            // Solar panels: from the world to a face half a unit wide each way, with its depth in metres.
+            float4x4 _RainPanels[8];
+            int _RainPanelCount;
+            bool UnderPanel(float3 p)
+            {
+                [loop] for (int i = 0; i < _RainPanelCount; i++)
+                {
+                    float3 q = mul(_RainPanels[i],float4(p,1)).xyz, back = -mul((float3x3)_RainPanels[i],_RainDown);
+                    float way = abs(back.z) < 1e-4 ? -1 : -q.z/back.z;
+                    if (way > 0 && way < 9 && all(abs(q.xy+back.xy*way) < .5)) return true;
+                }
+                return false;
+            }
             struct Varyings { float4 position : SV_POSITION; float2 uv : TEXCOORD0; float3 world : TEXCOORD1; half alpha : COLOR; float2 clearance : TEXCOORD2; };
             Varyings Vert(float3 p:POSITION,float2 uv:TEXCOORD0,half4 tint:COLOR)
             {
@@ -67,6 +80,7 @@ Shader "Heliopause/Rain"
                 }
                 clip(min(HullDistance(p)-.02,HomeRain(p)));
                 clip(-Sheltered(p));
+                if (UnderPanel(p)) discard;
                 // Subpixel streaks alias to rows of dots. Reduce their contrast
                 // and let distance haze carry the far rain instead.
                 float2 width = fwidth(i.uv);

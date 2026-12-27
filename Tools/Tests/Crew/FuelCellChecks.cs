@@ -328,7 +328,7 @@ namespace Heliopause
                     Found=other.Id, FoundRevision=other.Revision };
                 Verify(!Ask(second,swap),"cells stay put under a rider");
                 Set(session,"Me",second);
-                Verify(cells.Request(swap)==CellRefusal.Ridden && FuelCells.Explain(CellRefusal.Ridden).Contains("trike"),
+                Verify(cells.Request(swap)==CellRefusal.Ridden && FuelCells.Explain(CellRefusal.Ridden).Contains("in use"),
                     "a refusal says why");
                 Set(session,"Me",me);
 

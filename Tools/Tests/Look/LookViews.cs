@@ -1249,7 +1249,7 @@ namespace Heliopause
             body.position=root.position-root.right*1.2f;
             game.eyes.transform.SetPositionAndRotation(body.position+Vector3.up*1.6f,Quaternion.LookRotation(root.position+Vector3.up*.6f-body.position-Vector3.up*1.6f));
             Physics.SyncTransforms();
-            Call(game,"MountTrike");
+            Call(game,"Mount",game.Trike);
             if(!trike.Riding) throw new InvalidOperationException("Could not mount");
             Press();
             yield return Frames(40);
@@ -1566,7 +1566,7 @@ namespace Heliopause
                 var eye=body.position+Vector3.up*1.6f;
                 game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(trike.Root.position+Vector3.up*.6f-eye));
                 Physics.SyncTransforms();
-                Call(game,"MountTrike");
+                Call(game,"Mount",game.Trike);
                 Expect(trike.Riding,"mounted");
                 yield return Frames(60);
                 yield return Hold("place-trike");
@@ -3204,6 +3204,16 @@ namespace Heliopause
             {
                 Helmet(false);
                 yield return CrowdChecks.Run(game,Only,light,Frames,Save);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // The rover drives away from the ship, so it runs alone.
+            if(Only.StartsWith("rover",StringComparison.Ordinal))
+            {
+                Helmet(false);
+                yield return RoverViews.Run(game,Only,(label,eye,target,fov)=>Photograph(label,eye,target,fov),Frames,Save);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

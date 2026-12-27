@@ -10,6 +10,8 @@ namespace Heliopause
         readonly AudioSource motor,load,switching,connector,inverter,knock,growth;
         readonly AudioClip start,stop,attach,release;
         readonly bool local;
+        readonly Vehicle driven;
+        readonly float level;
         bool observed, powered, connected;
         float rotation,torque,spin;
 
@@ -34,19 +36,22 @@ namespace Heliopause
         internal string Surface => surface.ToString();
         internal int Knocks {get;private set;}
 
-        internal TrikeAudio(Expedition game,TrikeModel model)
+        internal TrikeAudio(Expedition game,VehicleModel model)
         {
             this.game=game;
-            local=game.Trike?.Model==model;
+            foreach(var own in game.Vehicles) if(own.Frame==model) driven=own;
+            local=driven!=null;
+            var sound=model.Spec.Sound;
+            level=sound.Level;
             // The first pose is where it stands, not a fall from the origin.
             resting=model.Root.localPosition;
             var axle=new GameObject("Rear axle audio").transform;
             axle.SetParent(model.Root,false);
-            axle.localPosition=new Vector3(0,.29f,-TrikeModel.HalfBase);
-            motor=Voice(axle,"TrikeMotor");
-            load=Voice(axle,"TrikeLoad");
+            axle.localPosition=new Vector3(0,model.Spec.Radius,-model.Spec.HalfBase);
+            motor=Voice(axle,sound.Motor+"Motor");
+            load=Voice(axle,sound.Motor+"Load");
             switching=Voice(axle);
-            inverter=Voice(axle,"TrikeWhine");
+            inverter=Voice(axle,sound.Motor+"Whine");
             root=model.Root;
             var hub=new GameObject("Tyre audio").transform;
             hub.SetParent(model.Root,false);
@@ -57,13 +62,13 @@ namespace Heliopause
             growth=Voice(hub);
             if(local) flora=game.weather.GetComponent<FloraField>();
             foreach(Ground ground in System.Enum.GetValues(typeof(Ground)))
-                treads[(int)ground]=Resources.Load<AudioClip>("Flight/Tyre"+ground);
-            connector=Voice(model.AirPort);
+                treads[(int)ground]=Resources.Load<AudioClip>("Flight/"+sound.Tyres+ground);
+            connector=Voice(model.AirPort??axle);
             // The rider hears the second half of the dry-break fitting
             // through their suit, even at the far end of the hose.
             if(local) connector.spatialBlend=.22f;
-            start=Resources.Load<AudioClip>("Flight/TrikeStart");
-            stop=Resources.Load<AudioClip>("Flight/TrikeStop");
+            start=Resources.Load<AudioClip>("Flight/"+sound.Motor+"Start");
+            stop=Resources.Load<AudioClip>("Flight/"+sound.Motor+"Stop");
             attach=Resources.Load<AudioClip>("Flight/OxygenLock");
             release=Resources.Load<AudioClip>("Flight/OxygenRelease");
         }
@@ -127,9 +132,10 @@ namespace Heliopause
                 path*=stowed ? VesselAudio.ThroughDoors(game,ShipAir.Room.Cargo)
                     : Mathf.Lerp(.14f,1,StormAudio.Aperture(game));
             path*=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(25,40,distance));
+            path*=level;
             float drive=path*settings.engine;
             switching.volume=.54f*drive;
-            connector.volume=.61f*settings.cues*(local?1:path);
+            connector.volume=.61f*settings.cues*(local?1:path/level);
 
             // A proxy appearing at range must not replay old switches.
             if(observed)
@@ -234,7 +240,7 @@ namespace Heliopause
             resting=here;
             float change=Mathf.Abs(rise-heave);
             heave=Mathf.Lerp(heave,jumped?0:rise,1-Mathf.Exp(-14*dt));
-            float strike=local && game.Trike!=null ? game.Trike.Impact : 0;
+            float strike=local ? driven.Impact : 0;
             float hard=jumped ? 0 : Mathf.Max(Mathf.InverseLerp(.45f,2.4f,change),Mathf.InverseLerp(.3f,5,strike));
             if(hard<=0 || jolt>0 || !(gain>0)) return;
             jolt=.19f;

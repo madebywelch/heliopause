@@ -149,7 +149,7 @@ namespace Heliopause
             var panel=item.Label;
             bool locked=job?.Stage==FreightStage.Secured;
             var text=job==null?"AVAILABLE":job.Stage==FreightStage.Pickup?"RESERVED":
-                locked?OceanWorld.Name(job.Destination).ToUpperInvariant():"IN HAND";
+                locked?OceanWorld.Name(job.Destination).ToUpperInvariant():job.Stage==FreightStage.Strapped?"ON DROVER":"IN HAND";
             typeface.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 %",64);
             ink.mainTexture=typeface.material.mainTexture;
             Color glow=locked?condition<100?new(1,.30f,.11f):new(.32f,1,.77f):new(1,.68f,.29f);
@@ -253,6 +253,7 @@ namespace Heliopause
                 else if(held!=null) prompt=$"Use {noun} {held.Slot+1} for {held.Contents}";
                 else if(job==null) prompt=$"{rack}   Available";
                 else if(job.Stage==FreightStage.Pickup) prompt=$"{rack}   Collect {job.Contents} at terminal";
+                else if(job.Stage==FreightStage.Strapped) prompt=$"{rack}   {job.Contents} is strapped to the Drover";
                 else if(job.Stage==FreightStage.Carried) prompt=$"{rack}   Crew carrying {job.Contents}";
                 else if(!game.FreightLanded) prompt=$"{rack}   Land before releasing {job.Contents}";
                 else

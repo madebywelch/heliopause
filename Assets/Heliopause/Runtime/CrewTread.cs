@@ -57,10 +57,10 @@ namespace Heliopause
             for(int i=0;i<index;i++) (x,z,t)=(x+from.steps[i].east,z+from.steps[i].north,t+from.steps[i].wait);
             int ex=to.east,ez=to.north;
             for(int i=0;i<to.count;i++) (ex,ez)=(ex+to.steps[i].east,ez+to.steps[i].north);
-            if(!to.Follows(from.world,from.seed,from.kind,to.time) || ex!=x || ez!=z)
+            if(!to.Follows(from.world,from.seed,from.kind,to.time,from.ride) || ex!=x || ez!=z)
             {
                 Flush(to);
-                to.Begin(from.kind,from.world,from.seed,x,z,t);
+                to.Begin(from.kind,from.world,from.seed,x,z,t,from.ride);
                 to.steps[to.count++]=new FloraPassage.Step{yaw=from.steps[index-1].yaw};
             }
             to.steps[to.count++]=step;
@@ -68,13 +68,15 @@ namespace Heliopause
 
         internal static void Write(BinaryWriter w,FloraPassage p)
         {
-            w.Write((byte)p.kind);
+            // The high half names the vehicle.
+            w.Write((byte)((int)p.kind|(int)p.ride<<4));
             w.Write((byte)p.world);
             w.Write(p.seed);
             w.Write(p.east);
             w.Write(p.north);
             w.Write(p.time);
             w.Write((byte)p.count);
+            bool four=VehicleSpec.Of(p.ride).Wheels.Length>3;
             for(int i=0;i<p.count;i++)
             {
                 ref var s=ref p.steps[i];
@@ -92,16 +94,19 @@ namespace Heliopause
                     w.Write((sbyte)s.east);
                     w.Write((sbyte)s.north);
                     w.Write(s.sweep);
-                    w.Write((ushort)(s.press|s.wait<<12));
+                    if(four) { w.Write(s.press); w.Write(s.wait); }
+                    else w.Write((ushort)(s.press|s.wait<<12));
                 }
             }
         }
 
         internal static bool Read(BinaryReader r,FloraPassage p)
         {
-            byte kind=r.ReadByte();
-            if(kind>1) return false;
-            p.Begin((FloraPassage.Kind)kind,r.ReadByte(),r.ReadUInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
+            int kind=r.ReadByte(), ride=kind>>4;
+            kind&=15;
+            if(kind>1 || ride>(kind==1?0:(int)VehicleKind.Drover)) return false;
+            p.Begin((FloraPassage.Kind)kind,r.ReadByte(),r.ReadUInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),(VehicleKind)ride);
+            bool four=VehicleSpec.Of(p.ride).Wheels.Length>3;
             int count=r.ReadByte();
             if(count<(kind==0?2:1) || count>FloraPassage.Most || p.world>=WorldCount || p.time<0) return false;
             if(Math.Abs((long)p.east)>FloraPassage.Grid*(Radius*Math.PI*.5+12000) ||
@@ -118,7 +123,7 @@ namespace Heliopause
                 {
                     (s.east,s.north,s.sweep)=(r.ReadSByte(),r.ReadSByte(),r.ReadByte());
                     int word=r.ReadUInt16();
-                    (s.press,s.wait)=((ushort)(word&4095),(byte)(word>>12));
+                    (s.press,s.wait)=four?((ushort)word,r.ReadByte()):((ushort)(word&4095),(byte)(word>>12));
                 }
                 p.steps[i]=s;
             }
@@ -198,8 +203,9 @@ namespace Heliopause
                 return true;
             }
             var trikes=crew.Get<CrewTrikes>();
-            if(!trikes.Riding(source) || !trikes.TryPose(source,out var pose)) return false;
-            var heaviest=Footprints.Rolling.Load(pose.Loaded?120:0,0,0);
+            if(!trikes.Ridden(source,out var pose) || pose.Kind!=p.ride) return false;
+            var spec=VehicleSpec.Of(p.ride);
+            var heaviest=Footprints.Rolling.Load(pose.Loaded?120*spec.Cargo.Length:0,0,0,spec);
             double way=0;
             int east=p.east,north=p.north;
             for(int i=1;i<p.count;i++)
@@ -210,10 +216,10 @@ namespace Heliopause
                 float step=Mathf.Sqrt(s.east*s.east+s.north*s.north)/FloraPassage.Grid;
                 if(step>2.6f || !Near(east,north,pose.Position,Reach)) return false;
                 way+=step;
-                // Trim what no laden trike could weigh instead of losing the way.
-                for(int wheel=0;wheel<3;wheel++)
+                // Trim what no laden vehicle could weigh instead of losing the way.
+                for(int wheel=0;wheel<spec.Wheels.Length;wheel++)
                 {
-                    float most=1.7f*Mathf.Sqrt(heaviest[wheel]/(2000*(wheel==0?.084f:.108f)));
+                    float most=1.7f*Mathf.Sqrt(heaviest[wheel]/(2000*spec.Wheels[wheel].Half));
                     int cap=Mathf.Min(15,Mathf.CeilToInt(most*FloraTread.Full/17)), press=s.press>>(4*wheel)&15;
                     if(press>cap) s.press=(ushort)(s.press&~(15<<(4*wheel))|cap<<(4*wheel));
                 }

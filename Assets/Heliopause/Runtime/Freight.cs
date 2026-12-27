@@ -56,11 +56,11 @@ namespace Heliopause
         void HandleFreight()
         {
             if(freightSlot<0) return;
-            bool success=Crew.Visiting ? Crew.RequestFreight(freightSlot,freightAction)
-                : Manifest.Act(this,freightSlot,freightAction,FreightPeer);
+            bool success=Crew.Visiting ? Crew.RequestFreight(freightSlot,freightAction,freightBed)
+                : Manifest.Act(this,freightSlot,freightAction,FreightPeer,freightBed);
             if(!success) SwitchSound(false);
-            else if(sounds) sounds.Cargo(freightAction is FreightAction.Secure or FreightAction.Release);
-            if(!success) Notify("Cargo changed. Check the bay.",1.8f);
+            else if(sounds) sounds.Cargo(freightAction is FreightAction.Secure or FreightAction.Release or FreightAction.Strap or FreightAction.Unstrap);
+            if(!success) Notify(freightAction is FreightAction.Strap or FreightAction.Unstrap?"Cargo changed. Check the bed.":"Cargo changed. Check the bay.",1.8f);
             else if(!Crew.Visiting && freightAction==FreightAction.Deliver) Notify(Manifest.Message);
         }
 

@@ -2,8 +2,6 @@ Shader "Heliopause/Wet Basalt"
 {
     Properties
     {
-        [HideInInspector] _RockSource ("Source blend", Float) = 1
-        [HideInInspector] _RockDest ("Destination blend", Float) = 0
         _BaseMap ("Rock", 2D) = "gray" {}
         _Micro ("Rock normals (linear)", 2D) = "gray" {}
         _Height ("Fractures (linear)", 2D) = "gray" {}
@@ -15,7 +13,6 @@ Shader "Heliopause/Wet Basalt"
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }
-            Blend [_RockSource] [_RockDest]
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
@@ -26,7 +23,7 @@ Shader "Heliopause/Wet Basalt"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #define FOG_EXP2 1 // Weather.cs never switches the fog off, so no variant without it
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
@@ -53,33 +50,11 @@ Shader "Heliopause/Wet Basalt"
             };
 
             Vertex Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR,
-                        float2 spacing : TEXCOORD0, float4 cover : TEXCOORD1, float2 broken : TEXCOORD2)
+                        float4 cover : TEXCOORD1, float2 broken : TEXCOORD2)
             {
                 Vertex o;
                 o.cover = cover;
                 o.broken = broken;
-                if (spacing.x >= 4)
-                {
-                    float2 offset = RegionalOffset(position.xz,spacing);
-                    float2 xz = offset+_GroundObserver.xz;
-                    float extent = max(abs(offset.x),abs(offset.y));
-                    // Use the same terrain data through the overlap. Filter
-                    // finer noise continuously beyond the contact lattice.
-                    float h;
-                    if (_FloorOrigin.z>.5 && extent<min(373,_GroundCoverage-5))
-                        h = SeaBed(xz).x;
-                    else h = RegionalElevation(xz,max(0,(extent-320)/78))
-                           + FindExcavation(xz).delta;
-                    // Hold the coarse grid just beneath the collidable coverage.
-                    float range = ContactRange(offset,h);
-                    float under = 4*(1-RegionalBlend(range));
-                    float y = h-dot(offset,offset)/3400000-under;
-                    o.pos = TransformObjectToWorld(float3(offset.x,y,offset.y));
-                    o.positionCS = TransformWorldToHClip(o.pos);
-                    o.normal = float3(xz,h);
-                    o.weather = 0;
-                    return o;
-                }
                 float3 world = ContactSurface(position.xyz,weather);
                 o.positionCS = TransformWorldToHClip(world);
                 o.pos = world;
@@ -103,8 +78,6 @@ Shader "Heliopause/Wet Basalt"
 
             half4 Frag(Vertex i) : SV_Target
             {
-                if (i.weather.a < .5)
-                    return RegionalColor(i.pos,i.normal.z,i.normal.xy);
                 float3 p = i.pos;
                 float3 n = normalize(i.normal);
                 float3 view = GetWorldSpaceNormalizeViewDir(p);

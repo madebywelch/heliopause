@@ -48,7 +48,7 @@ namespace Heliopause
         internal static Shipment ForWorld(CourierManifest manifest, int world)
         {
             if (manifest == null) return null;
-            bool Deliver(Shipment s) => s is { Stage: FreightStage.Secured } && s.Destination == world;
+            bool Deliver(Shipment s) => s?.Stowed == true && s.Destination == world;
             bool Collect(Shipment s) => s is { Stage: FreightStage.Pickup } && s.Origin == world;
             var selected = manifest.Focus;
             if (selected?.NextWorld == world) return selected;
@@ -76,8 +76,8 @@ namespace Heliopause
             label = null;
             var job = game.Freight?.Focus;
             if (job == null || game.Route.Active || game.Route.Assisting) return false;
-            // A case in hand on its first leg belongs at the ship's clamps.
-            if (job.NextWorld != OceanWorld.World || job.PickupLeg && job.Stage == FreightStage.Carried) return false;
+            // A case in hand or strapped down on its first leg belongs in the ship.
+            if (job.NextWorld != OceanWorld.World || job.PickupLeg && job.Stage != FreightStage.Pickup) return false;
             bool pickup = job.PickupLeg;
             east = pickup ? job.PickupEast : job.DropEast;
             north = pickup ? job.PickupNorth : job.DropNorth;
@@ -285,7 +285,7 @@ namespace Heliopause
             if (job == null) return false;
             if (job.Stage == FreightStage.Pickup && job.Origin == world)
                 return Capture(job.PickupLZEast, job.PickupNorth, out radial);
-            return job.Stage == FreightStage.Secured && job.Destination == world &&
+            return job.Stowed && job.Destination == world &&
                 Capture(job.DropEast - Apron, job.DropNorth, out radial);
         }
 

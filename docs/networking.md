@@ -32,7 +32,7 @@ Raise the layout or version number next to any walk or channel whose bytes chang
 ### Flows
 
 - **Stream**: sampled over and over. A stalled peer skips it. Animals, fish, boot prints.
-- **State**: the newest value wins, but it is sent once, when it changes. Never leave one out or filter it by distance. A pilot who arrives later would never learn it. Damage, gear, switches, trikes.
+- **State**: the newest value wins, but it is sent once, when it changes. Never leave one out or filter it by distance. A pilot who arrives later would never learn it. Damage, gear, switches, vehicles.
 - **Log**: every record counts, in order. Craters, felled trees, deaths.
 
 ### Verdicts
@@ -58,9 +58,9 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Ship collisions | Host | Log |
 | Ship pose, drive, doors, air, water, reactor | Its pilot | Snapshot |
 | A pilot's body | That pilot | Snapshot, on a deck or at a `Place` |
-| Hull damage, cabin switches, pack and suit, trike | Its pilot | State |
+| Hull damage, cabin switches, pack and suit, vehicles | Its pilot | State. A vehicle is named by its owner and its place in their garage. |
 | A pilot's shared places on the map | That pilot | State, whole list, on change. Private places are never sent. |
-| A freight case | The captain who booked it | Cargo facts, when they change |
+| A freight case, also on the bed of a vehicle | The captain who booked it | Cargo facts, when they change |
 | Live animals and fish | One nearby pilot, the lowest number in range | Stream |
 
 The pilot simulates, the host judges, and the host alone commits anything of shared value. The host does not fly the ships. Contact flight depends on frame rate and Unity physics, so replaying a pilot's inputs elsewhere gives a different path.
@@ -102,7 +102,7 @@ In the soak, on virtual time, four pilots with a door, a walker, a low pass and 
 - Nothing is encrypted. Play on a private network.
 - A guest hears about every pilot, however far away. That is fine for four. The soak shows it growing in step with the crew.
 - Weather noise takes a 32-bit time. It would move in visible steps after about two weeks of one session. A session starts at zero and ends with its host, so nothing reaches that yet.
-- Undocked trikes still travel in their ship's frame and will move with it if it rocks. A rider is not drawn for someone whose own ship is more than 2 km from the rider's.
+- Undocked vehicles still travel in their ship's frame and will move with it if it rocks. A rider is not drawn for someone whose own ship is more than 2 km from the rider's.
 - Animal and fish records are the largest stream now.
 
 ## The route to many players

@@ -1,26 +1,30 @@
 using System;
+using UnityEngine;
 
 namespace Heliopause
 {
-    public sealed partial class CargoTrike
+    public abstract partial class Vehicle
     {
         // A flat pair of cells takes 160 seconds from the ship's bus. The
         // charger loses four percent as heat.
         const double ChargePerSecond=.06,AirPerSecond=10;
         const double KWhPerBreathSecond=.002;
         internal const double KWhPerCharge=1/.96;
-        internal const double MaxServiceKW=3600*((ChargePerSecond+FuelCells.DockPerSecond)*KWhPerCharge+AirPerSecond*KWhPerBreathSecond);
-        public bool Servicing { get; private set; }
-        bool ReadyAtPort => Available && Docked && !Powered && !Tether.Connected && Model.CanService;
+        // Both service lines and the cell dock at once.
+        internal const double MaxServiceKW=3600*((2*ChargePerSecond+FuelCells.DockPerSecond)*KWhPerCharge+2*AirPerSecond*KWhPerBreathSecond);
+        internal bool Servicing { get; private set; }
+        internal static bool InRange(VehicleSpec spec,Vector3 p,Quaternion r) => InBay(spec,p,r) && TrikeService.Reaches(spec,p,r);
+        internal bool CanService => InRange(Spec,Root.localPosition,Root.localRotation);
+        bool ReadyAtPort => Available && Docked && !Powered && !Tether.Connected && CanService;
         bool NeedAir => Tether.Seconds<TrikeTether.Capacity;
         double Room => Fitted*FuelCell.Capacity;
-        internal string MountPrompt => Riding ? "" : Servicing ? "R   Disconnect" : "F   Ride";
+        internal string MountPrompt => Riding ? "" : Servicing ? "R   Disconnect" : "F   "+Spec.Verb;
 
         internal string ServicePrompt
         {
             get
             {
-                if(!Servicing) return !Docked ? "" : Model.CanService ?
+                if(!Servicing) return !Docked ? "" : CanService ?
                     "R   Connect charger and O2" : "Park closer to port wall for service";
                 const string action="R   Disconnect";
                 if(charge>=Room && !NeedAir) return action+(Fitted==0?"     No fuel cells":"     Charged")+"     O2 full";
@@ -39,10 +43,10 @@ namespace Heliopause
                 DisconnectService();
                 return "Charger and O2 disconnected";
             }
-            if(!Available || !Docked || Powered || Tether.Connected) return "Park trike in hold";
-            if(!Model.CanService) return "Park closer to port wall";
+            if(!Available || !Docked || Powered || Tether.Connected) return $"Park {Spec.Callsign.ToLowerInvariant()} in hold";
+            if(!CanService) return "Park closer to port wall";
             Servicing=true;
-            Model.Service(true);
+            Frame.Service(true);
             return "Charger and O2 connected";
         }
 
@@ -50,7 +54,7 @@ namespace Heliopause
         {
             if(!Servicing) return;
             Servicing=false;
-            if(Root) Model.Service(false);
+            if(Root) Frame.Service(false);
         }
 
         internal void TickService(float dt)
@@ -61,12 +65,12 @@ namespace Heliopause
                 DisconnectService();
                 return;
             }
-            Model.Service(true);
+            Frame.Service(true);
             // The ramp moves before this tick. The gas solver will see its
             // new aperture later in the same frame. Isolate immediately.
             double before=charge, filled=before;
             Tether.Service(Ramp.Aperture>0 ? null : game.Atmosphere,game.Power,ref filled,dt,Room);
-            Ledger.Fill(CellPlace.Bay,game.FreightPeer,filled-before);
+            Ledger.Fill(CellPlace.Bay,Peer,filled-before,Serial);
         }
 
         // Charging does not depend on a sealed hold. Give the air compressor

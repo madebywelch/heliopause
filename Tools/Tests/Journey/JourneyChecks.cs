@@ -172,6 +172,38 @@ namespace Heliopause
             Require(store.Write(Sample()),"put the older journey back");
         }
 
+        // Leaves the Drover parked with one case strapped down, for the restart below.
+        static void CheckDrover(JourneyRecord state)
+        {
+            string json=JsonUtility.ToJson(state), drover=JsonUtility.ToJson(state.Drover);
+            var old=json.Replace("\"Drover\":"+drover+",","").Replace("\"DroverAir\":0.0,","").Replace(",\"Bed\":0","");
+            Require(!old.Contains("Drover") && !old.Contains("\"Bed\""),"a journey as build 0030 wrote it");
+            var legacy=JsonUtility.FromJson<JourneyRecord>(old);
+            Require(legacy.Valid() && !legacy.Drover.Present && legacy.Cargo[0].Bed==0,"still loads, without a Drover on record");
+            var berth=VehicleSpec.Drover.Hold.Berth;
+            state.Drover=new TrikeRecord { Present=true, Parked=true, Position=berth.position, Rotation=berth.rotation };
+            state.DroverAir=311.5f;
+            Require(state.Valid() && !state.Drover.Valid(false,VehicleSpec.Drover),"the Drover parks in a Sounder's hold only");
+            state.Drover.Position.x=-1.6f;
+            Require(!state.Valid(),"not through the port wall, where the narrower trike would still fit");
+            state.Drover.Position.x=berth.position.x;
+            state.DroverAir=float.NaN;
+            Require(!state.Valid(),"non-finite air rejected");
+            state.DroverAir=311.5f;
+            var job=state.Cargo[0];
+            (job.Stage,job.Bed)=(FreightStage.Strapped,3);
+            Require(state.Valid(),"a case strapped to its second receiver");
+            job.Bed=4;
+            Require(!state.Valid(),"but not to a vehicle the ship does not have");
+            job.Bed=1;
+            Require(!state.Valid(),"nor to the trike");
+            job.Bed=3;
+            var kept=state.Drover;
+            state.Drover=default;
+            Require(!state.Valid(),"nor to a Drover that is not on record");
+            state.Drover=kept;
+        }
+
         static FuelCell Fitted(CellLedger ledger,int bay) => ledger.At(CellPlace.Bay,0,bay);
 
         static void CheckCells(JourneyRecord state)
@@ -228,15 +260,8 @@ namespace Heliopause
             state.Cells=new[]{left.Copy()};
             var parked=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(state));
             Require(CellRecord.Valid(parked.Cells,false) && parked.Cells[0].Charge==3.3125 && parked.Cells[0].Slot==slot,"a Kestrel flies on while a Sounder's cell stays at home");
-            var fresh=new CellLedger();
-            fresh.Issue(0);
-            fresh.Inherit(kept.Snapshot(),0);
-            Require(fresh.All.Count==5 && fresh.At(CellPlace.Home,-1,slot) is { Id:>CellLedger.Kept, Charge:3.3125, Home:0 } && fresh.At(CellPlace.Bay,0,0).Id==1,
-                "a new ship gets its own four beside the one that was left at home");
-            fresh.Inherit(kept.Snapshot(),0);
-            Require(fresh.All.Count==5,"and nothing twice");
-            fresh.Orphan(n=>false);
-            Require(fresh.Missing(0)?.Charge==3.3125,"a cell whose home is gone waits with the freight");
+            kept.Orphan(n=>false);
+            Require(kept.Missing(0)?.Charge==3.3125,"a cell whose home is gone waits with the freight");
             state.Cells=kept.Snapshot();
             state.Sounder=true;
             Require(state.Valid(),"saved cells accepted");
@@ -297,11 +322,14 @@ namespace Heliopause
             systems.TrikeAir=117.25f;
             CheckCells(systems);
             CheckTrike(systems);
+            CheckDrover(systems);
             Require(store.Write(systems),"save distinct compartment and tank states");
             var restored=new JourneyStore(root).Latest;
             Require(restored.Trike.Parked && restored.Trike.Position==systems.Trike.Position &&
                 Mathf.Abs(Quaternion.Dot(restored.Trike.Rotation,systems.Trike.Rotation))>.999999f &&
                 restored.Trike.KWh==systems.Trike.Charge,"trike parking position, heading and charge survive restart");
+            Require(restored.Drover.Parked && restored.Drover.Position==systems.Drover.Position && restored.DroverAir==311.5f &&
+                restored.Cargo[0].Stage==FreightStage.Strapped && restored.Cargo[0].Bed==3,"the Drover's berth, its air and the case on its bed survive restart");
             Require(restored.Cells.Length==4 && Array.Exists(restored.Cells,c=>c.Place==CellPlace.Ground && c.World==1),
                 "fuel cells survive restart");
             Require(restored.Air.CargoPressure==0 && restored.Air.CabinPressure>101 &&

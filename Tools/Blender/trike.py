@@ -1223,20 +1223,67 @@ def rack():
     placard(tail.raised(.6), 0, 0, 52, 40, [("SR-07", 13), ("REG. SOUNDER", 5)], 1)
 
 
+def bottle(o, s):
+    """Breathing air, standing over o on one side of either vehicle."""
+    # Wound pressure vessel in a painted overwrap with a rolled base ring.
+    spin(dark, o, up, [(341, 34), (343, 44), (353, 50), (355, 48)], 32)
+    spin(shell, o, up, [(342, 30), (349, 46), (361, 58), (375, 65), (386, 67), (446, 67), (447, 66.2), (449, 66.2),
+                        (450, 67), (536, 67), (537, 66.2), (539, 66.2), (540, 67), (606, 67), (628, 63), (645, 53),
+                        (657, 38), (662, 24)], 40)
+    spin(orange, o, up, [(586, 67.1), (588, 67.6), (604, 67.6), (606, 67.1)], 40)
+    label = Field(lambda u, y: o + up * y + 67 * (right * s * cos(u / 67) + forward * sin(u / 67)), (s, 0, 0), (0, 490))
+    letter(dark, "O2", label, 0, 502, 40, .35, 0, s)
+    letter(dark, "BREATHING AIR", label, 0, 470, 10.5, .35, 0, s)
+    letter(dark, "300 bar  6.8 L  EXP 09/41", label, 0, 457, 6, .35, 0, s)
+
+
+def bottle_valve(o, s):
+    """Valve body, burst disc and a contents gauge that faces the rider."""
+    spin(orange, o, up, [(656, 31), (658, 33), (676, 33), (679, 30)], 36)
+    rod(alloy, o + up * 676, o + up * 742, 19, 3, 20)
+    panel(alloy, o + up * 712, (44, 30, 44), 8, 3)
+    face = (forward * .6 + right * s * .55 + up * .58).normalized()
+    dial = o + up * 706 + forward * 30 + right * s * 12
+    rod(steel, o + up * 706, dial, 5, 1, 10)
+    spin(steel, dial, face, [(-8, 15), (-6, 17), (3, 17), (4.4, 16), (4.4, 14), (2, 13.4)], 28)
+    spin(shell, dial, face, [(-2, 13.6), (2.1, 13.4)], 24)
+    across = up.cross(face).normalized()
+    over = face.cross(across)
+    clock = flat(dial + face * 2.1, across, over, face)
+    for k in range(9):
+        t = radians(-130 + k * 32.5)
+        q = Vector((sin(t), cos(t)))
+        panel(brake if k < 2 else dark, clock.at(q.x * 11, q.y * 11) + face * .2, (.9, 3.4, .5), .3, .1,
+              across * q.y - over * q.x, across * q.x + over * q.y, 1)
+    needle = Vector((.64, .77))
+    panel(orange, clock.at(needle.x * 4, needle.y * 4) + face * .7, (1.4, 13, .6), .5, .15,
+          across * needle.y - over * needle.x, across * needle.x + over * needle.y, 1)
+    rod(brake, o + up * 716 - right * s * 20, o + up * 716 - right * s * 36, 7, 1.2, 6)
+
+
+def swivel(x, z, low, rings):
+    """Standpipe on a bottle's valve. The hose to a suit leaves straight up at rings * 9 + 154 over its foot."""
+    top = low + 37 + 9 * rings
+    rod(steel, (x, low, z), (x, top + 98, z), 17)
+    spin(steel, (x, low + 13, z), up, [(0, 26), (3, 27), (3, -24), (15, -24), (17, 21)], 24, flats=6)
+    spin(dark, (x, 0, z), up, [(low + 29, 20), (low + 31, 22)] +
+         [(low + 37 + 9 * i + d, r) for i in range(rings) for d, r in ((0, 21.6), (3, 23.6), (6, 23.6))] +
+         [(top + 2, 22), (top + 4, 20)], 24)
+    spin(orange, (x, 0, z), up, [(top + 3, 25), (top + 6, 30), (top + 12, 31), (top + 52, 31), (top + 58, 30), (top + 62, 25)], 32)
+    for i in range(12):
+        t = i * tau / 12
+        d = right * cos(t) + forward * sin(t)
+        panel(orange, (x + d.x * 31, top + 32, z + d.z * 31), (5, 34, 4), 1.8, .9, up.cross(d), up)
+    spin(alloy, (x, 0, z), up, [(top + 55, 24), (top + 58, 26), (top + 70, 26), (top + 71, 23), (top + 75, 23), (top + 76, 26), (top + 96, 26),
+                              (top + 99, 24)], 32)
+    spin(steel, (x, 0, z), up, [(top + 91, 18), (top + 113, 18), (top + 117, 15), (top + 117, 9), (top + 91, 9)], 24, True)
+
+
 def air():
     for s in sides:
         x = s * 240
         o = Vector((x, 0, -419))
-        # Wound pressure vessel in a painted overwrap with a rolled base ring.
-        spin(dark, o, up, [(341, 34), (343, 44), (353, 50), (355, 48)], 32)
-        spin(shell, o, up, [(342, 30), (349, 46), (361, 58), (375, 65), (386, 67), (446, 67), (447, 66.2), (449, 66.2),
-                            (450, 67), (536, 67), (537, 66.2), (539, 66.2), (540, 67), (606, 67), (628, 63), (645, 53),
-                            (657, 38), (662, 24)], 40)
-        spin(orange, o, up, [(586, 67.1), (588, 67.6), (604, 67.6), (606, 67.1)], 40)
-        label = Field(lambda u, y: o + up * y + 67 * (right * s * cos(u / 67) + forward * sin(u / 67)), (s, 0, 0), (0, 490))
-        letter(dark, "O2", label, 0, 502, 40, .35, 0, s)
-        letter(dark, "BREATHING AIR", label, 0, 470, 10.5, .35, 0, s)
-        letter(dark, "300 bar  6.8 L  EXP 09/41", label, 0, 457, 6, .35, 0, s)
+        bottle(o, s)
         for y in (387, 568):
             # Rolled strap over a rubber liner, drawn up by a T-bolt.
             rod(alloy, (s * 146, y + 13, -419), (x, y + 13, -419), 20)
@@ -1249,48 +1296,16 @@ def air():
                 panel(steel, o + up * (y + 13.5) + d * 77 + w * k, (16, 19, 4), 4, 1, d, up, 2)
             rod(steel, o + up * (y + 13.5) + d * 79 - w * 26, o + up * (y + 13.5) + d * 79 + w * 28, 3.4, .8, 10)
             spin(steel, o + up * (y + 13.5) + d * 79 + w * 17, w, [(0, 5), (0, -6.4), (6, -6.4), (7, 5)], 12, flats=6)
-        # Valve body, burst disc and contents gauge facing the rider.
-        spin(orange, o, up, [(656, 31), (658, 33), (676, 33), (679, 30)], 36)
-        rod(alloy, o + up * 676, o + up * 742, 19, 3, 20)
-        panel(alloy, o + up * 712, (44, 30, 44), 8, 3)
-        face = (forward * .6 + right * s * .55 + up * .58).normalized()
-        dial = o + up * 706 + forward * 30 + right * s * 12
-        rod(steel, o + up * 706, dial, 5, 1, 10)
-        spin(steel, dial, face, [(-8, 15), (-6, 17), (3, 17), (4.4, 16), (4.4, 14), (2, 13.4)], 28)
-        spin(shell, dial, face, [(-2, 13.6), (2.1, 13.4)], 24)
-        across = up.cross(face).normalized()
-        over = face.cross(across)
-        clock = flat(dial + face * 2.1, across, over, face)
-        for k in range(9):
-            t = radians(-130 + k * 32.5)
-            q = Vector((sin(t), cos(t)))
-            panel(brake if k < 2 else dark, clock.at(q.x * 11, q.y * 11) + face * .2, (.9, 3.4, .5), .3, .1,
-                  across * q.y - over * q.x, across * q.x + over * q.y, 1)
-        needle = Vector((.64, .77))
-        panel(orange, clock.at(needle.x * 4, needle.y * 4) + face * .7, (1.4, 13, .6), .5, .15,
-              across * needle.y - over * needle.x, across * needle.x + over * needle.y, 1)
-        rod(brake, o + up * 716 - right * s * 20, o + up * 716 - right * s * 36, 7, 1.2, 6)
+        bottle_valve(o, s)
     hose(steel, bend([(-240, 724, -419), (-240, 724, -499), (240, 724, -499), (240, 724, -419)], 24), 10, 14)
     for x in (-150, 150):
         clip((x, 724, -499), right, 10, up)
         panel(alloy, (x, 700, -505), (24, 40, 22), 5, 2)
     # Vertical swivel above the highest point of the loaded case.
-    rod(steel, (240, 729, -419), (240, 1098, -419), 17)
-    spin(steel, (240, 742, -419), up, [(0, 26), (3, 27), (3, -24), (15, -24), (17, 21)], 24, flats=6)
-    spin(dark, (240, 0, -419), up, [(758, 20), (760, 22)] +
-         [(766 + 9 * i + d, r) for i in range(26) for d, r in ((0, 21.6), (3, 23.6), (6, 23.6))] +
-         [(1002, 22), (1004, 20)], 24)
-    spin(orange, (240, 0, -419), up, [(1003, 25), (1006, 30), (1012, 31), (1052, 31), (1058, 30), (1062, 25)], 32)
-    for i in range(12):
-        t = i * tau / 12
-        d = right * cos(t) + forward * sin(t)
-        panel(orange, (240 + d.x * 31, 1032, -419 + d.z * 31), (5, 34, 4), 1.8, .9, up.cross(d), up)
-    spin(alloy, (240, 0, -419), up, [(1055, 24), (1058, 26), (1070, 26), (1071, 23), (1075, 23), (1076, 26), (1096, 26),
-                                     (1099, 24)], 32)
-    spin(steel, (240, 0, -419), up, [(1091, 18), (1113, 18), (1117, 15), (1117, 9), (1091, 9)], 24, True)
+    swivel(240, -419, 729, 26)
 
 
-def export(stream, name, origin=(0, 0, 0)):
+def export(stream, name, origin=(0, 0, 0), crease=53):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
     for i, color in enumerate(colors):
@@ -1311,7 +1326,7 @@ def export(stream, name, origin=(0, 0, 0)):
     for face in bm.faces:
         face.smooth = True
     for edge in bm.edges:
-        edge.smooth = edge.calc_face_angle(0) < radians(53)
+        edge.smooth = edge.calc_face_angle(0) < radians(crease)
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
@@ -1328,7 +1343,10 @@ def export(stream, name, origin=(0, 0, 0)):
     pts = mesh.vertices
     normals = mesh.corner_normals
     for tri in mesh.loop_triangles:
-        assert tri.area > 0
+        if not tri.area:
+            # A distant mesh may fold a sliver flat. The full one never does.
+            assert crease != 53, (name, tri.center)
+            continue
         for li in reversed(tri.loops):  # Blender Z up to Unity Y up changes handedness.
             x, z, y = pts[mesh.loops[li].vertex_index].co
             nx, nz, ny = normals[li].vector

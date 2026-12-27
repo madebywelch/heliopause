@@ -4,8 +4,10 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // One vehicle per Sounder. Only its owner samples the wheels and charges
-    // the air supply. The crew manifest remains authoritative for the case.
+    // Every vehicle in the session, named by its owner and a serial in that
+    // owner's fleet. A Sounder's trike is serial zero of the one channel. Only
+    // the owner samples the wheels and charges the air supply. The crew
+    // manifest remains authoritative for the case.
     internal sealed class CrewTrikes : CrewReplica
     {
         // Little-endian header flags plus deck pose, steering and remaining
@@ -13,7 +15,10 @@ namespace Heliopause
         // A service hose uses the fixed sockets already built on each deck.
         internal struct Pose
         {
-            const int Bytes=49;
+            const int Bytes=47, Rolling=0x80;
+            internal VehicleKind Kind;
+            internal ushort Serial;
+            internal bool Loose; // Rolling over or lying where it fell.
             internal Vector3 Position, Coupling, NavTarget;
             internal Quaternion Rotation;
             internal float Steer, Air, Charge, Speed, Throttle, Slack;
@@ -23,7 +28,7 @@ namespace Heliopause
             // different job, ramp angle and set of detected wildlife.
             readonly int Size => Bytes+(Connected?16:0)+(Scope.Active?8:Riding?13:0);
 
-            internal static Pose Capture(CargoTrike bike)
+            internal static Pose Capture(Vehicle bike)
             {
                 var line=bike.Tether;
                 bool attached=!bike.Docked && line.Connected;
@@ -31,17 +36,22 @@ namespace Heliopause
                 return new Pose
                 {
                     Position=bike.Root.position, Rotation=bike.Root.rotation,
-                    Steer=bike.Steer, Air=line.Seconds, Docked=bike.Docked, Riding=bike.Riding,
-                    Loaded=bike.Loaded, Connected=attached, Slack=attached?line.Slack:0,
+                    Kind=bike.Spec.Kind, Serial=bike.Serial, Loose=bike.Loose,
+                    Steer=Coarse(bike.Steer), Air=bike.Air, Docked=bike.Docked, Riding=bike.Riding,
+                    Loaded=bike.Riding && bike.Loaded, Connected=attached, Slack=attached?line.Slack:0,
                     Powered=bike.Powered, Headlamp=bike.Headlamp, Charge=bike.ChargeKWh,
-                    Speed=bike.Speed, Throttle=bike.Throttle, Servicing=bike.Servicing,
+                    Speed=bike.Speed, Throttle=Mathf.Round(bike.Throttle*100)/100, Servicing=bike.Servicing,
                     Scope=bike.Riding && bike.Scope.Active ? bike.Scope : default,
                     NavTarget=nav?bike.NavTarget:default, FreightSelected=nav && bike.FreightSelected,
                     Coupling=attached?line.Coupling:default
                 };
             }
 
+            // A five hundredth of a degree is finer than any eye follows.
+            static float Coarse(float degrees) => Mathf.Round(degrees*512)/512;
+
             internal readonly bool Changed(in Pose previous) =>
+                Kind!=previous.Kind || Serial!=previous.Serial || Loose!=previous.Loose ||
                 Docked!=previous.Docked || Riding!=previous.Riding || Loaded!=previous.Loaded ||
                 Connected!=previous.Connected || Slack!=previous.Slack || Servicing!=previous.Servicing ||
                 NavTarget!=previous.NavTarget || FreightSelected!=previous.FreightSelected ||
@@ -56,14 +66,16 @@ namespace Heliopause
 
             internal readonly bool Valid()
             {
+                if(Kind>VehicleKind.Drover || (Serial==0)!=(Kind==VehicleKind.Trike)) return false;
+                if(Loose && (Docked || Connected || Speed!=0 || Throttle!=0)) return false;
                 if(!(Position.sqrMagnitude<=100000f*100000f &&
                     Quaternion.Dot(Rotation,Rotation) is >=.995f and <=1.005f &&
-                    Mathf.Abs(Steer)<=36.01f && Air is >=0 and <=TrikeTether.Capacity)) return false;
+                    Mathf.Abs(Steer)<=VehicleSpec.Of(Kind).Drive.Bar+.01f && Air is >=0 and <=TrikeTether.Capacity)) return false;
                 if(!(Charge is >=0 and <=CargoTrike.BatteryKWh && Mathf.Abs(Speed)<=80 &&
                     Mathf.Abs(Throttle)<=1 && Slack is >=0 and <=1)) return false;
                 if(!Riding && (Loaded || Powered || Speed!=0 || Throttle!=0)) return false;
-                if(Docked && (Riding || Connected || !CargoTrike.InBay(Position,Rotation))) return false;
-                if(Servicing && (!Docked || !TrikeModel.InRange(Position,Rotation))) return false;
+                if(Docked && (Riding || Connected || !Vehicle.InBay(VehicleSpec.Of(Kind),Position,Rotation))) return false;
+                if(Servicing && (!Docked || !Vehicle.InRange(VehicleSpec.Of(Kind),Position,Rotation))) return false;
                 const double maxTarget=4*OceanWorld.Radius;
                 if(Riding && !Scope.Active && !(NavTarget.sqrMagnitude<=maxTarget*maxTarget)) return false;
                 if(Scope.Active && (!Riding || Scope.Sweep>=360 || Scope.Bearing>=360 ||
@@ -78,9 +90,12 @@ namespace Heliopause
                 using var w=new BinaryWriter(bytes);
                 w.Write((byte)((Docked?1:0)|(Riding?2:0)|(Loaded?4:0)|(Connected?8:0)|
                     (Powered?16:0)|(Headlamp?32:0)|(Servicing?64:0)|(Scope.Active?128:0)));
+                w.Write((byte)((int)Kind|(Loose?Rolling:0)));
+                w.Write(Serial);
                 w.Write(Position.x); w.Write(Position.y); w.Write(Position.z);
                 w.Write(Rotation.x); w.Write(Rotation.y); w.Write(Rotation.z); w.Write(Rotation.w);
-                w.Write(Steer); w.Write(Air); w.Write(Charge); w.Write(Speed); w.Write(Throttle);
+                w.Write((short)Mathf.RoundToInt(Mathf.Clamp(Steer,-63,63)*512)); w.Write(Air); w.Write(Charge); w.Write(Speed);
+                w.Write((sbyte)Mathf.RoundToInt(Mathf.Clamp(Throttle,-1.2f,1.2f)*100));
                 if(Connected) { w.Write(Coupling.x); w.Write(Coupling.y); w.Write(Coupling.z); w.Write(Slack); }
                 if(Scope.Active)
                 {
@@ -110,13 +125,17 @@ namespace Heliopause
                 pose.Servicing=(flags&64)!=0;
                 pose.Scope.Active=(flags&128)!=0;
                 if(size!=pose.Size) return false;
+                int kind=r.ReadByte();
+                pose.Kind=(VehicleKind)(kind&~Rolling);
+                pose.Loose=(kind&Rolling)!=0;
+                pose.Serial=r.ReadUInt16();
                 pose.Position=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
                 pose.Rotation=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
-                pose.Steer=r.ReadSingle();
+                pose.Steer=r.ReadInt16()/512f;
                 pose.Air=r.ReadSingle();
                 pose.Charge=r.ReadSingle();
                 pose.Speed=r.ReadSingle();
-                pose.Throttle=r.ReadSingle();
+                pose.Throttle=r.ReadSByte()/100f;
                 if(pose.Connected)
                 {
                     pose.Coupling=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
@@ -143,80 +162,135 @@ namespace Heliopause
             }
         }
 
-        readonly Dictionary<int,Pose> states=new(CrewCoordinates.Capacity);
-        readonly Dictionary<int,Proxy> views=new(CrewCoordinates.Capacity);
+        // A pilot may own any number, but nobody may fill our memory.
+        const int Most=64;
+        readonly Dictionary<(int peer,int serial),Pose> states=new();
+        readonly Dictionary<(int peer,int serial),Proxy> views=new();
+        // Dictionaries cannot change while they are read.
+        readonly List<(int peer,int serial)> known=new();
 
         internal CrewTrikes(CrewSession crew,Expedition game):base(crew,game) {}
 
-        internal bool TryPose(int peer,out Pose pose) => states.TryGetValue(peer,out pose);
+        // The trike that belongs in this ship's hold.
+        internal bool TryPose(int peer,out Pose pose) => TryPose(peer,0,out pose);
+        internal bool TryPose(int peer,int serial,out Pose pose) => states.TryGetValue((peer,serial),out pose);
 
-        internal bool Away(int peer) => peer==crew.LocalPeer ? game.Trike?.Docked==false :
-            states.TryGetValue(peer,out var pose) && !pose.Docked;
+        internal bool Away(int peer)
+        {
+            if(peer==crew.LocalPeer) return game.VehicleOut;
+            foreach(var pair in states) if(pair.Key.peer==peer && !pair.Value.Docked) return true;
+            return false;
+        }
 
-        internal bool Riding(int peer) => peer==crew.LocalPeer ? game.Trike?.Riding==true :
-            states.TryGetValue(peer,out var pose) && pose.Riding && Pilot(peer)?.Aboard==peer;
+        internal bool Riding(int peer) => peer==crew.LocalPeer ? game.Mounted!=null : Ridden(peer,out _);
+
+        // What a pilot is driving. Nobody drives two.
+        internal bool Ridden(int peer,out Pose pose)
+        {
+            pose=default;
+            if(Pilot(peer)?.Aboard!=peer) return false;
+            foreach(var pair in states)
+                if(pair.Key.peer==peer && pair.Value.Riding) { pose=pair.Value; return true; }
+            return false;
+        }
+
+        // What the vehicles in a ship's hold weigh.
+        internal float Stowed(int peer,out bool riding,out bool within)
+        {
+            riding=within=false;
+            float sum=0;
+            foreach(var pair in states)
+            {
+                if(pair.Key.peer!=peer) continue;
+                var pose=pair.Value;
+                var spec=VehicleSpec.Of(pose.Kind);
+                riding|=pose.Riding;
+                if(!Vehicle.InBay(spec,pose.Position,pose.Rotation)) continue;
+                within|=pose.Riding;
+                sum+=spec.Kilograms(pose.Air,game.Cells.Ledger.Count(CellPlace.Bay,peer,vehicle:pair.Key.serial));
+            }
+            return sum;
+        }
+
+        int Owned(int peer)
+        {
+            int n=0;
+            foreach(var pair in states) if(pair.Key.peer==peer) n++;
+            return n;
+        }
+
+        void Forget((int peer,int serial) id)
+        {
+            states.Remove(id);
+            if(views.Remove(id,out var view)) view.Dispose();
+        }
 
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             if(!Pose.Read(reader,out var pose)) return Verdict.Malformed;
             var owner=Pilot(source);
             if(owner==null || source==crew.LocalPeer) return Verdict.Ignored;
-            if(!owner.Sounder) return Verdict.Malformed;
+            var id=(source,(int)pose.Serial);
+            if(!owner.Sounder || (states.TryGetValue(id,out var prior) ? prior.Kind!=pose.Kind : Owned(source)>=Most)) return Verdict.Malformed;
             if(owner.Aboard!=source)
             {
                 if(!pose.Docked) return Verdict.Ignored;
                 pose.Servicing=false;
             }
-            states[source]=pose;
+            states[id]=pose;
+            // The host issues what a new vehicle brings with it.
+            if(crew.IsHost && pose.Serial>0) game.Cells.Ledger.Equip(source,pose.Serial);
             return Verdict.Applied;
         }
 
         internal override void Joined(int peer)
         {
             foreach(var pair in states)
-                if(pair.Key!=peer) Replay(pair.Key,pair.Value.Write(),peer);
+                if(pair.Key.peer!=peer) Replay(pair.Key.peer,pair.Value.Write(),peer);
         }
 
         internal override void Left(int peer)
         {
-            states.Remove(peer);
-            if(views.Remove(peer,out var view)) view.Dispose();
+            known.Clear();
+            foreach(var id in states.Keys) if(id.peer==peer) known.Add(id);
+            foreach(var id in known) Forget(id);
         }
 
         internal override void Tick(float dt,bool publish)
         {
             int mine=crew.LocalPeer;
-            var local=game.Trike;
-            if(local!=null)
+            foreach(var local in game.Vehicles)
             {
-                local.Model.Visible(!crew.Visiting && crew.Me.Sounder);
-                if(publish && crew.Me.Sounder)
+                local.Frame.Visible(!crew.Visiting);
+                if(!publish) continue;
+                var pose=Pose.Capture(local);
+                if(pose.Valid() && (!states.TryGetValue((mine,local.Serial),out var old) || pose.Changed(old)))
                 {
-                    var pose=Pose.Capture(local);
-                    if(pose.Valid() && (!states.TryGetValue(mine,out var old) || pose.Changed(old)))
-                    {
-                        states[mine]=pose;
-                        Send(pose.Write());
-                    }
+                    states[(mine,local.Serial)]=pose;
+                    Send(pose.Write());
                 }
             }
 
             // Place the proxy in its own interpolated ship frame, including
             // the observer's parked vehicle while aboard someone else's ship.
             float blend=float.IsFinite(dt)?1-Mathf.Exp(-18*Mathf.Clamp(dt,0,.25f)):1;
-            foreach(var owner in crew.Pilots)
+            known.Clear();
+            foreach(var id in states.Keys) known.Add(id);
+            foreach(var id in known)
             {
-                int peer=owner.Peer;
-                if(!states.TryGetValue(peer,out var pose)) continue;
+                int peer=id.peer;
+                var pose=states[id];
+                var owner=Pilot(peer);
+                if(owner==null) continue;
                 // A roster update can precede the owner's final detached
                 // snapshot. Do not revive that hose on return or late join.
                 if(pose.Servicing && (owner.Aboard!=peer || owner.Frame.Lost))
                 {
                     pose.Servicing=false;
                     // Keep our last published sample until Send observes the change.
-                    if(peer!=mine) states[peer]=pose;
+                    if(peer!=mine) states[id]=pose;
                 }
-                views.TryGetValue(peer,out var view);
+                views.TryGetValue(id,out var view);
                 if(owner.Frame.Lost || (peer==mine && !crew.Visiting) ||
                     (!pose.Docked && owner.Aboard!=peer) ||
                     !crew.DeckPose(peer,out var position,out var rotation) ||
@@ -225,9 +299,9 @@ namespace Heliopause
                     view?.Hide();
                     continue;
                 }
-                if(view==null) views[peer]=view=new Proxy(game,peer);
+                if(view==null) views[id]=view=new Proxy(game,peer,pose.Kind,id.serial);
                 view.Show(game,owner,pose,position,rotation,blend,dt);
-                if(!pose.Docked) crew.Get<CrewTracks>()?.Trike(peer,view.Root,pose.Riding);
+                if(!pose.Docked) crew.Get<CrewTracks>()?.Trike(peer,view.Root,pose.Riding,id.serial);
             }
         }
 
@@ -236,34 +310,40 @@ namespace Heliopause
             foreach(var view in views.Values) view.Dispose();
             views.Clear();
             states.Clear();
-            game.Trike?.DisconnectService();
-            game.Trike?.Model.Visible(true);
+            foreach(var local in game.Vehicles)
+            {
+                local.DisconnectService();
+                local.Frame.Visible(true);
+            }
         }
 
         sealed class Proxy
         {
             readonly Transform deck;
-            readonly TrikeModel model;
-            readonly TrikeCells bays;
+            readonly VehicleModel model;
+            readonly VehicleCells bays;
+            readonly VehicleBed bed;
+            readonly int serial;
             TrikeRider rider;
             TrikeHose hose;
             TrikeAudio audio;
             TrikeDash dash;
-            Transform parcel;
             Vector3 coupling;
-            bool attached,visible,simple;
+            bool attached,visible,simple,stood;
             Renderer[] shell;
             float steer,roll;
             const float Earshot=70;
 
             internal Transform Root => model.Root;
 
-            internal Proxy(Expedition game,int peer)
+            internal Proxy(Expedition game,int peer,VehicleKind kind,int serial)
             {
-                deck=new GameObject("Crew trike frame "+peer).transform;
-                model=new TrikeModel(deck);
+                this.serial=serial;
+                deck=new GameObject("Crew "+VehicleSpec.Of(kind).Callsign.ToLowerInvariant()+" frame "+peer+(serial>0?" "+serial:"")).transform;
+                model=VehicleModel.Build(kind,deck);
                 model.Contact();
-                bays=new TrikeCells(game.Cells,model,peer);
+                bays=new VehicleCells(game.Cells,model,peer,serial);
+                bed=new VehicleBed(game,model,serial);
             }
 
             internal void Show(Expedition game,CrewPilot owner,in Pose pose,Vector3 position,Quaternion rotation,float blend,float dt)
@@ -279,18 +359,23 @@ namespace Heliopause
                 float travel=snap?0:Vector3.Dot(to-from,facing*Vector3.forward);
                 Root.SetLocalPositionAndRotation(to,facing);
                 steer=Mathf.Lerp(steer,pose.Steer,t);
-                model.Drive(steer,travel);
+                model.Drive(steer,travel,pose.Speed);
                 // Compression is never sent. The same springs follow the same
                 // path here, over the same ground.
-                Shipment cargo=null;
-                if(pose.Loaded)
-                    foreach(var job in owner.Freight)
-                        if(job.Stage==FreightStage.Carried && job.Carrier==owner.Peer) { cargo=job; break; }
+                // The strapped cases are in the manifest that everybody has.
+                var manifest=owner.Peer==game.FreightPeer?game.Manifest:owner.Mirror;
+                bed.Tick(owner.Peer,manifest,!pose.Riding && !pose.Loose,pose.Loaded?manifest?.CarriedBy(owner.Peer):null);
                 bool flying=!owner.Frame.Landed;
-                model.Springs.Carry(ShipMass.VehicleKg(pose.Air,game.Cells.Ledger.Count(CellPlace.Bay,owner.Peer)),pose.Riding,cargo?.Kilograms??0);
-                if(!visible) model.Springs.Forget();
-                model.Suspend(flying?Vector3.up:Quaternion.Inverse(owner.Frame.Rotation)*Vector3.up,
-                    flying?9.81f:Orbit.GravityAt(owner.Frame.Altitude),CargoRamp.TipAt(owner.Frame.RampProgress,owner.Frame.RampSlope,out _,out _),dt);
+                model.Springs.Burden(model.Spec.Kilograms(pose.Air,game.Cells.Ledger.Count(CellPlace.Bay,owner.Peer,vehicle:serial)),pose.Riding,bed.Load);
+                if(!visible) { model.Springs.Forget(); stood=false; }
+                // A deck can turn solid some frames after its ship is seen. Until
+                // then the wheels stand level, or the deck throws them up later.
+                var bedding=Vehicle.Survey(model,out bool solid);
+                stood|=solid;
+                if(pose.Loose) model.Springs.Hang();
+                else model.Suspend(flying?Vector3.up:Quaternion.Inverse(owner.Frame.Rotation)*Vector3.up,
+                    flying?9.81f:Orbit.GravityAt(owner.Frame.Altitude),CargoRamp.TipAt(owner.Frame.RampProgress,owner.Frame.RampSlope,out _,out _),stood?bedding:default,dt);
+                model.Press(pose.Throttle,false,dt);
                 model.Pose();
                 model.SetPower(pose.Powered,pose.Headlamp);
                 if(!visible) deck.gameObject.SetActive(true);
@@ -300,8 +385,8 @@ namespace Heliopause
                 // A machine across the field is one small mesh in the crowd. Keep
                 // the real one for its wheels, its springs and its voice.
                 float range=(game.eyes.transform.position-Root.position).magnitude;
-                bool small=game.Throng?.Ready(Throng.Trikes)==true && !pose.Connected && !pose.Servicing &&
-                    range>(cargo!=null?60:simple?14:16);
+                bool small=pose.Kind==VehicleKind.Trike && game.Throng?.Ready(Throng.Trikes)==true && !pose.Connected && !pose.Servicing &&
+                    range>(bed.Kilograms>0?60:simple?14:16);
                 if(small) game.Throng.Trike(owner.Peer,Root,pose.Steer,roll+=travel/TrikeModel.Radius*Mathf.Rad2Deg,pose.Riding,pose.Powered,pose.Headlamp);
                 if(small!=simple)
                 {
@@ -311,12 +396,12 @@ namespace Heliopause
                 }
                 audio??=new TrikeAudio(game,model);
                 if(range>Earshot) audio.Stop();
-                else audio.Tick(pose.Powered,pose.Speed,pose.Throttle,pose.Connected || pose.Servicing,false,dt,pose.Loaded);
+                else audio.Tick(pose.Powered,pose.Speed,pose.Throttle,pose.Connected || pose.Servicing,false,dt,bed.Kilograms>0);
                 if((pose.Riding || pose.Servicing) && !small)
                 {
                     dash??=new TrikeDash(model,game);
                     var target=position+rotation*pose.NavTarget;
-                    dash.Render(pose.Powered,pose.Headlamp,TrikeDash.Bays.Read(game.Cells.Ledger,owner.Peer),pose.Speed,
+                    dash.Render(pose.Powered,pose.Headlamp,TrikeDash.Bays.Read(game.Cells.Ledger,owner.Peer,serial),pose.Speed,
                         100*pose.Air/TrikeTether.Capacity,target,pose.FreightSelected?"JOB":"RAMP",pose.FreightSelected,pose.FreightSelected?"RAMP":null,
                         controls:false,inside:pose.Docked,scan:pose.Scope,servicing:pose.Servicing);
                 }
@@ -328,14 +413,6 @@ namespace Heliopause
                     rider.Show(model.Fork);
                 }
                 else rider?.Hide();
-
-                if(cargo!=null)
-                {
-                    if(!parcel) parcel=FreightCase.Build(model.CargoMount);
-                    if(!parcel.gameObject.activeSelf) parcel.gameObject.SetActive(true);
-                    FreightCase.Condition(parcel,cargo.Condition,cargo.Kind);
-                }
-                else if(parcel && parcel.gameObject.activeSelf) parcel.gameObject.SetActive(false);
 
                 if(pose.Connected)
                 {
@@ -366,6 +443,7 @@ namespace Heliopause
                 dash?.Dispose();
                 hose?.Dispose();
                 bays.Dispose();
+                bed.Dispose();
                 model.Dispose();
                 if(deck) Object.Destroy(deck.gameObject);
             }

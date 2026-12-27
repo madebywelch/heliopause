@@ -317,8 +317,8 @@ namespace Heliopause
                 string contents=cargo.Units>1?$"{cargo.Product}  ×{cargo.Units}":cargo.Product;
                 Text(new Rect(150,row.y,178,32),contents,15,tint,bold:focus);
                 string state=cargo.Stage==FreightStage.Pickup?OceanWorld.Name(cargo.Origin)+" depot":
-                    cargo.Stage==FreightStage.Carried?"In hand":$"Secured   {cargo.Condition:0%}";
-                Text(new Rect(331,row.y,143,32),state,16,cargo.Stage==FreightStage.Secured?tint:gold);
+                    cargo.Stage==FreightStage.Carried?"In hand":$"{(cargo.Stage==FreightStage.Strapped?"Strapped":"Secured")}   {cargo.Condition:0%}";
+                Text(new Rect(331,row.y,143,32),state,16,cargo.Stowed?tint:gold);
                 Text(new Rect(480,row.y,82,32),OceanWorld.Name(cargo.Destination),16,tint);
                 Amount(row,552,cargo.Value,cargo.Condition<.99f?gold:tint);
                 if(tracked) Text(TrackButton(row),"Tracking",16,tint,TextAnchor.MiddleCenter);
@@ -368,13 +368,14 @@ namespace Heliopause
             bool pickup=cargo.Stage==FreightStage.Pickup;
             bool here=cargo.NextWorld==OceanWorld.World && !game.Route.InTransitSpace && !game.Route.Active;
             bool landed=here && game.FreightLanded && CourierManifest.Near(game,cargo,cargo.PickupLeg);
-            bool secure=cargo.Stage==FreightStage.Carried && (cargo.PickupLeg || !landed);
+            bool strapped=cargo.Stage==FreightStage.Strapped;
+            bool secure=cargo.Stage==FreightStage.Carried && (cargo.PickupLeg || !landed) || strapped && cargo.PickupLeg;
             if(game.Manifest.Capacity==1)
                 DrawStages(pickup?1:secure?2:!landed?3:cargo.Stage==FreightStage.Secured?4:5);
 
             string name=OceanWorld.Name(cargo.NextWorld);
             string slot=(game.CargoRamp!=null?"bay ":"rack ")+(cargo.Slot+1);
-            string next=pickup?"Collect on "+name:secure?"Secure in "+slot:"Deliver to "+name;
+            string next=pickup?"Collect on "+name:strapped && secure?"Drive it into the hold":secure?"Secure in "+slot:"Deliver to "+name;
             string detail="";
             if(here && !secure && FreightRoute.Approach(game,out var offset,out _,out string mark))
             {
@@ -383,7 +384,9 @@ namespace Heliopause
             }
             Line(0,$"{cargo.Product}    /    {next}{detail}",cargo.PickupLeg?gold:aqua);
             string action;
-            if(secure)
+            if(strapped && secure)
+                action="Drive the Drover up the stern ramp and park it in the hold. The case can travel on its bed.";
+            else if(secure)
                 action=game.CargoRamp!=null?$"Use E at {slot} on the floor aft of engineering.":
                     $"Use E at {slot} on the left as you enter the side hatch.";
             else if(!Tracking(game,cargo))
@@ -395,7 +398,8 @@ namespace Heliopause
             else if(pickup)
                 action=$"Esc, then F to stand. Follow PICKUP outside and use E at the orange terminal for {cargo.Product}.";
             else
-                action=cargo.Stage==FreightStage.Secured?
+                action=strapped?"Drive the Drover to the orange terminal. Use E to unstrap the case and again at the marked bay to collect payment.":
+                    cargo.Stage==FreightStage.Secured?
                     $"Esc, then F to stand. Use E to release the case from {slot}. Follow DELIVERY to the orange terminal.":
                     "Follow DELIVERY to the orange terminal. Use E at the marked bay to collect payment.";
             Line(1,action,paper);
@@ -454,7 +458,7 @@ namespace Heliopause
             {
                 string slot=(game.CargoRamp!=null?"Bay ":"Rack ")+(cargo.Slot+1);
                 string status=cargo.Stage==FreightStage.Pickup?$"Awaiting pickup at {OceanWorld.Name(cargo.Origin)} depot":
-                    cargo.Stage==FreightStage.Carried?$"In hand    /    {slot}":$"{slot}    /    Deliver to {OceanWorld.Name(cargo.Destination)}";
+                    cargo.Stage==FreightStage.Carried?$"In hand    /    {slot}":$"{(cargo.Stage==FreightStage.Strapped?"Drover":slot)}    /    Deliver to {OceanWorld.Name(cargo.Destination)}";
                 Line(63,status,16,cargo.PickupLeg?gold:aqua);
                 Button(Dispatch,suit?"Freight orders at the helm":"Manage freight",!suit,true);
             }

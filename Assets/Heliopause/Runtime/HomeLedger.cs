@@ -244,7 +244,7 @@ namespace Heliopause
     // crew. Every kilogram taken from the stock stands somewhere afterwards.
     internal sealed class HomeLedger
     {
-        internal const int Homes=4, Issued=1200;
+        internal const int Homes=255, Issued=1200; // A home has one byte for its number, on the wire and in saves.
         internal const float Hose=60, Neighbour=10;
         readonly List<HomeSite> sites=new();
         // Building stock in each pilot's own ship.
@@ -500,7 +500,7 @@ namespace Heliopause
             if(!world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
             var at=HomeShape.Centre(edit.Key);
             if(!world.Reaches(edit.Peer,site,at)) return HomeRefusal.Reach;
-            if(site.Revision==0 && Start(site,edit.Peer) is var crowded && crowded!=HomeRefusal.None) return crowded;
+            if(site.Revision==0 && sites.Count+Unread.Count>=Homes) return HomeRefusal.Homes;
             bool had=site.Parts.TryGetValue(edit.Key,out var old);
             bool moving=edit.Action==HomeAction.Move;
             if(HomeShape.Upright(edit.Kind) && (!had || old.Kind!=edit.Kind))
@@ -571,13 +571,6 @@ namespace Heliopause
         }
 
         void Bear(HomeSite site,IHomeWorld world) => HomeShape.Support(site.Parts,key=>Grounded(site,key,world,true),site.Bearing);
-
-        HomeRefusal Start(HomeSite site,int peer)
-        {
-            int own=0;
-            foreach(var s in sites) if(s.Owner==peer && s.Anchor.World==site.Anchor.World && s.Standing) own++;
-            return own>=Homes?HomeRefusal.Homes:HomeRefusal.None;
-        }
 
         // Two lattices may stand side by side but never through each other.
         // Strangers leave ten metres.
@@ -1010,7 +1003,7 @@ namespace Heliopause
             HomeRefusal.Bearing=>"Something rests on this", HomeRefusal.Occupied=>"Someone is standing there",
             HomeRefusal.Owner=>"Somebody else's home", HomeRefusal.LockerFull=>"Empty the locker first",
             HomeRefusal.Changed=>"That had already changed", HomeRefusal.Room=>"No room here", HomeRefusal.Full=>"This home is complete",
-            HomeRefusal.Homes=>"Four homes on this world already", HomeRefusal.Pack=>"No room in the pack",
+            HomeRefusal.Homes=>"This save holds no more homes", HomeRefusal.Pack=>"No room in the pack",
             HomeRefusal.Far=>"Too far from the home", HomeRefusal.Sky=>"Needs open sky", HomeRefusal.Cell=>"Take the fuel cell out first",
             HomeRefusal.Single=>"This home has one already", HomeRefusal.Sockets=>"No more sockets in this home", HomeRefusal.Cable=>"You hold a cable already",
             HomeRefusal.Port=>"This ship is already connected", HomeRefusal.Plugged=>"Stow the ship cable first",

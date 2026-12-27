@@ -132,6 +132,7 @@ namespace Heliopause
                 else if(!game.FreightLanded) prompt="Land first";
                 else if(b.Site.Distance>CourierManifest.Reach) prompt=$"Land within {CourierManifest.Reach} m";
                 else if(job.Stage==FreightStage.Secured) prompt="Collect from ship rack";
+                else if(job.Stage==FreightStage.Strapped) prompt="Unstrap it from the Drover";
                 else if(job.Stage==FreightStage.Carried && job.Carrier!=game.FreightPeer) prompt="With crew";
                 else if(job.Stage==FreightStage.Carried && !job.LoadedOnce && !b.Dispatch) prompt="Secure in ship rack first";
                 else if(job.Stage==FreightStage.Pickup && !b.Dispatch) prompt="Awaiting collection";

@@ -189,7 +189,7 @@ namespace Heliopause
             }
         }
 
-        // Clocks start again with a new flight. The homes keep what they hold.
+        // A crew session has clocks of its own. The homes keep what they hold.
         internal void Rebase()
         {
             foreach(var site in Ledger.Sites)
@@ -623,6 +623,7 @@ namespace Heliopause
         void Moving()
         {
             var eye=game.eyes.transform.position;
+            int panels=0;
             foreach(var v in order)
             {
                 if(!v.Root) continue;
@@ -631,12 +632,27 @@ namespace Heliopause
                 {
                     var pose=m.Part==Part.SolarFace?Face(m.At,m.Angle,m.Tilt):m.Part==Part.Ram?Matrix4x4.TRS(m.At+Vector3.up*m.Angle,m.Turn,Vector3.one):
                         Matrix4x4.TRS(m.At,m.Turn*(m.Part==Part.Rotor?Quaternion.Euler(0,m.Angle,0):Quaternion.Euler(m.Angle,0,0)),Vector3.one);
-                    One(m.Part,frame*pose,m.Shift,m.Room,(frame.MultiplyPoint3x4(m.At)-eye).magnitude);
+                    float distance=(frame.MultiplyPoint3x4(m.At)-eye).magnitude;
+                    One(m.Part,frame*pose,m.Shift,m.Room,distance);
+                    if(m.Part!=Part.SolarFace || distance>30 || panels==faces.Length) continue;
+                    var face=HomeParts.Of(Part.SolarFace,0).bounds;
+                    faces[panels++]=(frame*pose*Matrix4x4.TRS(face.center,Quaternion.identity,new Vector3(face.size.x,face.size.y,1))).inverse;
                 }
                 if(!v.Site.Cable.Free && v.Distance<Solid && End(v.Site,out var at,out var way,out var facing))
                     One(Part.Plug,frame*Matrix4x4.TRS(at-way*(v.Site.Cable.Plugged?.205f:.1f),facing,Vector3.one),default,new Vector4(0,0,0,1),(frame.MultiplyPoint3x4(at)-eye).magnitude);
             }
+            Dry(panels);
             Ports();
+        }
+
+        // The rain near the eye stops at these faces. See Rain.shader.
+        readonly Matrix4x4[] faces=new Matrix4x4[8];
+        int dry;
+        void Dry(int count)
+        {
+            if(count>0) Shader.SetGlobalMatrixArray("_RainPanels",faces);
+            if(count!=dry) Shader.SetGlobalInteger("_RainPanelCount",count);
+            dry=count;
         }
 
         void One(Part part,in Matrix4x4 pose,Vector4 shift,Vector4 room,float distance)

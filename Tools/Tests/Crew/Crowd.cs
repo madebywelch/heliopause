@@ -228,7 +228,7 @@ namespace Heliopause
                 bike.Root.SetPositionAndRotation(Ground(north+5.5),Quaternion.identity);
                 Physics.SyncTransforms();
                 game.eyes.transform.LookAt(bike.Root.position+Vector3.up*.6f);
-                typeof(Expedition).GetMethod("MountTrike",Hidden).Invoke(game,null);
+                game.Mount(game.Trike);
                 if(!bike.Riding) throw new InvalidOperationException("could not mount");
                 hold=()=>bike.Root.position=Ground(north+5.5);
             }

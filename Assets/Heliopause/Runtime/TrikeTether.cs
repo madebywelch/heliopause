@@ -10,19 +10,20 @@ namespace Heliopause
         internal Vector3 Coupling => line.Coupling;
         internal float Slack {get;private set;}
         readonly Expedition game;
-        readonly CargoTrike trike;
+        readonly Vehicle trike;
         readonly RaycastHit[] hits=new RaycastHit[8];
         Transform spine,riderSpine;
         double air=Capacity;
 
         public float Seconds => (float)air;
+        internal string Source => trike.Spec.Callsign.ToUpperInvariant();
         internal void Service(ShipAir hold,PowerSupply power,ref double charge,float dt,double room) =>
-            CargoTrike.Transfer(hold,power,ref charge,ref air,dt,room);
+            Vehicle.Transfer(hold,power,ref charge,ref air,dt,room);
         public bool Connected {get;private set;}
         public bool ShowDisplay {get;private set;}
         public float Distance {get;private set;}
 
-        public TrikeTether(Expedition game,CargoTrike trike)
+        public TrikeTether(Expedition game,Vehicle trike)
         {
             this.game=game;
             this.trike=trike;
@@ -50,12 +51,12 @@ namespace Heliopause
                 Disconnect();
                 return demand;
             }
-            if(demand<=0 || !trike.Riding && !game.Outside || !trike.Model.AirPort)
+            if(demand<=0 || !trike.Riding && !game.Outside)
             {
                 Disconnect();
                 return demand;
             }
-            var port=trike.Model.AirPort;
+            var port=trike.Frame.AirPort;
             var belt=Belt(port.position);
             Distance=Vector3.Distance(port.position,belt);
             // The breakaway fitting releases without applying force to the
@@ -88,10 +89,9 @@ namespace Heliopause
         {
             if(trike.Riding)
             {
-                if(!riderSpine) riderSpine=trike.Model.Body.Find("Trike rider/Suit/Spine");
-                // Use the right hip to clear the seated pilot's life pack.
-                return riderSpine?riderSpine.TransformPoint(new(.165f,.1f,-.07f)):
-                    trike.Model.Body.TransformPoint(new(.11f,.815f,-.213f));
+                if(!riderSpine) riderSpine=trike.Frame.Body.Find(trike.Spec.Callsign+" rider/Suit/Spine");
+                return riderSpine?riderSpine.TransformPoint(trike.Spec.Seat.Inlet):
+                    trike.Frame.Body.TransformPoint(new(.11f,.815f,-.213f));
             }
             if(!spine && game.suit) spine=game.suit.Find("Spine");
             var frame=spine?spine:game.transform;
@@ -369,7 +369,7 @@ namespace Heliopause
             var tint=feeding && hose.Distance<TrikeTether.Reach-2 && left>60?water:amber;
             Fill(x,y,263,87,panel);
             Fill(x,y,3,87,tint);
-            Text(x+16,y+5,feeding?"TRIKE OXYGEN":"SUIT OXYGEN",13,tint,133);
+            Text(x+16,y+5,feeding?hose.Source+" OXYGEN":"SUIT OXYGEN",13,tint,133);
             Text(x+151,y+3,Avionics.TimeLeft(left/(1+game.Exposure.SuitDrain)),17,frost,105,true);
             Fill(x+16,y+37,229,3,line);
             Fill(x+16,y+37,229*(feeding?left/TrikeTether.Capacity:game.Air/100),3,tint);

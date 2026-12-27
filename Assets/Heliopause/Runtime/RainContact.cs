@@ -38,6 +38,7 @@ namespace Heliopause
         // Every sealed room, where no water belongs.
         readonly List<Bounds> rooms = new();
         RainShelter shelter;
+        static readonly int Path=Shader.PropertyToID("_RainDown");
         bool kestrel;
         // One optical sample per 10 cm tile, with the centre encoded at
         // sub-millimetre precision. Only real strikes on glazing seed beads.
@@ -545,21 +546,21 @@ namespace Heliopause
         }
 
         // The rider sits over it, so it gets splashes of its own. They leave
-        // with the speed of the trike.
+        // with the speed of the vehicle.
         void WetTrike(float dt,Vector3 velocity)
         {
-            if(player.Trike is not { Available:true, Inside:false } trike) { trikeCarry=0; return; }
-            var body=trike.Model.Body;
+            if(player.Afield is not { Inside:false } trike) { trikeCarry=0; return; }
+            var body=trike.Frame.Body;
             var carry=(body.position-trikeWas)/dt;
             trikeWas=body.position;
             if(carry.sqrMagnitude>900) carry=Vector3.zero;
             if((body.position-player.eyes.transform.position).sqrMagnitude>12*12) return;
             var fall=body.InverseTransformDirection(velocity.normalized);
             if(fall.y>-.1f) return;
-            trikeCarry=Mathf.Min(trikeCarry-Close*Close*flux*TrikeRelief.Area*fall.y*dt,64);
+            trikeCarry=Mathf.Min(trikeCarry-Close*Close*flux*trike.Frame.Relief.Area*fall.y*dt,64);
             for(;trikeCarry>=1;trikeCarry--)
             {
-                if(!trike.Model.Relief.Strike(Sample(),Sample(),fall,out var p,out var normal)) continue;
+                if(!trike.Frame.Relief.Strike(Sample(),Sample(),fall,out var p,out var normal)) continue;
                 p=body.TransformPoint(p);
                 // Every drop moves on once before it is drawn.
                 if(!Trace(p-velocity.normalized*20,p,out _))
@@ -649,6 +650,7 @@ namespace Heliopause
             dt = Mathf.Min(.08f,dt);
             var velocity = wind + down*15;
             var direction = velocity.normalized;
+            Shader.SetGlobalVector(Path,direction);
             if(moved || shelter.Turned(direction)) shelter.Draw(direction,catchment);
             moved = false;
             Resolve(velocity);

@@ -19,7 +19,7 @@ namespace Heliopause
     // on a pose or a roster having arrived first.
     internal struct CrewRequest
     {
-        internal const int Layout=1;
+        internal const int Layout=2;
         // Seconds without an answer before the player is told so.
         internal const float Patience=3;
         internal static readonly string[] Circuits={ "Forward hob","Aft hob","Reading" };
@@ -35,7 +35,7 @@ namespace Heliopause
         internal bool Open;
         internal byte Seen;
         internal FreightAction Handling;
-        internal int Revision;
+        internal int Revision,Bed;
         internal Guid Cargo;
         internal CrewAction Action;
         internal int Target;
@@ -64,7 +64,8 @@ namespace Heliopause
             {
                 int handling=(int)r.Handling;
                 w.Int(ref r.Slot,0,2);
-                w.Int(ref handling,0,(int)FreightAction.Return);
+                w.Int(ref handling,0,(int)FreightAction.Unstrap);
+                w.Int(ref r.Bed,0,VehicleBed.Receivers*CellLedger.Garage-1);
                 r.Handling=(FreightAction)handling;
                 w.Int(ref r.Revision,0,int.MaxValue);
                 w.Id(ref r.Cargo);
@@ -110,7 +111,7 @@ namespace Heliopause
             CrewAnswer.Invited => "Settle the open invitation first.",
             CrewAnswer.Distance => "Land within 250 m first.",
             CrewAnswer.Landing => "Both ships must be landed.",
-            CrewAnswer.Trike => "Stow your trike before boarding.",
+            CrewAnswer.Trike => "Stow your vehicles before boarding.",
             CrewAnswer.Passenger => "One of the ships has a passenger aboard.",
             _ => ""
         };

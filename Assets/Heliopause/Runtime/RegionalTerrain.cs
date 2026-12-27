@@ -41,10 +41,8 @@ namespace Heliopause
         public RegionalTerrain(Material rock)
         {
             root = new GameObject("Regional topography").transform;
-            surface = new Material(rock) { name = "Regional rock", renderQueue = 2501 };
-            surface.SetInt("_RockSource", (int)BlendMode.SrcAlpha);
-            surface.SetInt("_RockDest", (int)BlendMode.OneMinusSrcAlpha);
-            surface.SetShaderPassEnabled("DepthOnly", false);
+            // Its own shader. As a branch of the shore rock it doubled the time to compile both.
+            surface = new Material(rock) { name = "Regional rock", shader = Resources.Load<Shader>("RegionalRock"), renderQueue = 2501 };
             grid = Grid(Coarse);
             shown = root.gameObject.AddComponent<MeshFilter>();
             var renderer = root.gameObject.AddComponent<MeshRenderer>();

@@ -573,7 +573,7 @@ namespace Heliopause
                 drop || CanSet(game) && !target && !(local && home));
             bool jumpable=CanJump(game);
             bool marker=home && local && !route.OrbitalHop;
-            bool secure=marker && pickup && cargo.Stage==FreightStage.Carried;
+            bool secure=marker && pickup && cargo.Stage!=FreightStage.Pickup;
             string action=marker?(secure?"Show bay":pickup?"Show pickup":"Show delivery"):jumpable?game.pointer.Command(game):"Warp";
             Button(jump,action,marker || jumpable,true);
             string hint=suit && !marker && target?"Take the helm to warp":route.Active?"J to exit warp":route.Assisting?"J to cancel guidance":

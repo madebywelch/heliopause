@@ -115,7 +115,7 @@ namespace Heliopause
                 Require(!game.AtTitle && string.IsNullOrEmpty(game.JourneyError) && Fleet.Active==ship && game.Hull==ship &&
                     game.Model.IsSounder==Sounder.Active && Sounder.Active==(ship==ShipType.Sounder),$"continue flies the {ship}");
                 Require(game.Manifest.Capacity==ship.Bays && (game.CargoRamp!=null)==ship.Trike && (game.Trike!=null)==ship.Trike &&
-                    game.Cells.Ledger.All.Count==(ship.Trike?4:0) && game.Mass.DryKg==ship.DryKg,
+                    game.Cells.Ledger.All.Count==(ship.Trike?6:0) && game.Mass.DryKg==ship.DryKg,
                     $"{ship} bays, ramp, trike, cells and weight");
                 Journey.Save(game);
                 string json=Json(Path.Combine(Root,"Journey.sav"));

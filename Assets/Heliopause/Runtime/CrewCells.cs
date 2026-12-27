@@ -256,7 +256,7 @@ namespace Heliopause
                         if(job.Stage==FreightStage.Carried && job.Carrier==actor.Peer) return CellRefusal.Hands;
                 if(cell.Place==CellPlace.Hands) return CellRefusal.Taken;
                 if(cell.Place==CellPlace.Lost) return CellRefusal.Moved;
-                if(cell.Place==CellPlace.Bay && game.Cells.Ridden(cell.Ship)) return CellRefusal.Ridden;
+                if(cell.Place==CellPlace.Bay && game.Cells.Ridden(cell.Ship,cell.Slot)) return CellRefusal.Ridden;
                 return Near(actor,deck,cell)?CellRefusal.None:CellRefusal.Reach;
             }
             if(q.Action==CellAction.Fit && q.Place==CellPlace.Home)
@@ -264,8 +264,8 @@ namespace Heliopause
                     game.Home.Beside(actor.Peer,site,seat.position,Reach)?CellRefusal.None:CellRefusal.Reach;
             if(q.Action==CellAction.Fit)
             {
-                if(Pilot(q.Ship)?.Sounder!=true) return CellRefusal.Room;
-                if(q.Place==CellPlace.Bay && game.Cells.Ridden(q.Ship)) return CellRefusal.Ridden;
+                if(Pilot(q.Ship) is not CrewPilot ship || !ship.Sounder) return CellRefusal.Room;
+                if(q.Place==CellPlace.Bay && game.Cells.Ridden(q.Ship,q.Slot)) return CellRefusal.Ridden;
                 return Near(actor,deck,new FuelCell { Place=q.Place, Ship=q.Ship, Slot=q.Slot })?CellRefusal.None:CellRefusal.Reach;
             }
             if(q.Spot==null || (q.Spot.Place==CellPlace.Ground ? !actor.Frame.Outside : q.Spot.Ship!=actor.Aboard)) return CellRefusal.Room;
@@ -288,9 +288,8 @@ namespace Heliopause
             {
                 if(at.Place==CellPlace.Bay)
                 {
-                    if((uint)at.Slot>=CellLedger.Bays ||
-                        game.Crew.Get<CrewTrikes>()?.TryPose(at.Ship,out var bike)!=true) return false;
-                    p=bike.Position+bike.Rotation*TrikeCells.Seat(at.Slot).position;
+                    if(at.Slot<0 || game.Crew.Get<CrewTrikes>()?.TryPose(at.Ship,at.Slot/CellLedger.Bays,out var bike)!=true) return false;
+                    p=bike.Position+bike.Rotation*VehicleSpec.Of(bike.Kind).Cells[at.Slot%CellLedger.Bays].position;
                 }
                 else if(at.Place==CellPlace.Dock)
                 {

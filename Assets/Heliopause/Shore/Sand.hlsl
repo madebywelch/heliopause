@@ -41,7 +41,7 @@ DuneSample ReadDunes(float2 arc, float2 dx, float2 dy)
         float scale = _DuneMaps[k].z, weight = left*inside;
         form += weight*SAMPLE_TEXTURE2D_ARRAY_GRAD(_DuneSlopes,sampler_DuneSlopes,uv+.5,_DuneMaps[k].w,dx*scale,dy*scale);
         // The painter turned its rays at every texel. Four taps even them out.
-        [unroll] for (int j=0; j<4; ++j)
+        [loop] for (int j=0; j<4; ++j)
             light += .25*weight*SAMPLE_TEXTURE2D_ARRAY_LOD(_DuneLight,sampler_DuneLight,
                 uv+.5+(float2(j & 1,j >> 1)*1.5-.75)/512,_DuneMaps[k].w,0).rg;
         left -= weight;
@@ -76,7 +76,7 @@ float3 Grains(TEXTURE2D_PARAM(tile,tileSampler), DunePoint p, float2 dx, float2 
     float3 weight = upper ? float3(t.x+t.y-1,1-t.x,1-t.y) : float3(1-t.x-t.y,t.x,t.y);
     float3 sum = 0;
     float total = 0;
-    [unroll] for (int k=0; k<3; ++k)
+    [loop] for (int k=0; k<3; ++k)
     {
         int2 corner = upper ? int2(k!=1,k!=2) : int2(k==1,k==2);
         int2 id = (int2)f+corner;
@@ -110,7 +110,7 @@ float Glints(DunePoint p, float3 n, float3 l, float3 v, float footprint, float d
     float lobe = pow(saturate(dot(n,normalize(l+v))),22)*(1-smoothstep(3,7,dist));
     if (lobe<.02) return 0;
     float level = log2(max(.0011,footprint)/.0011), first = floor(level), sum = 0;
-    [unroll] for (int k=0; k<2; ++k)
+    [loop] for (int k=0; k<2; ++k)
     {
         float size = .0011*exp2(first+k);
         int2 c = (int2)floor(p.uv*(DuneSpan/size));
@@ -218,8 +218,8 @@ RockFace Sandstone(DunePoint p, float y, float3 n, float level, float shift, flo
     litter.tone = litter.shade = 1;
     float patches = .55*DuneNoise(p,256,26)+.45*DuneNoise(p,1024,27)+.4*(block.a-.5);
     float apron = smoothstep(.62,.80,n.y)*smoothstep(.40,.66,patches);
-    Stones(litter,m,.52,.45*apron,sun.xz/max(.2,sun.y),footprint);
-    Stones(litter,m+5.1,.21,.40*apron,sun.xz/max(.2,sun.y),footprint);
+    [loop] for (int s=0; s<2; ++s)
+        Stones(litter,s==0 ? m : m+5.1,s==0 ? .52 : .21,(s==0 ? .45 : .40)*apron,sun.xz/max(.2,sun.y),footprint);
     o.normal = normalize(o.normal-float3(litter.slope.x,0,litter.slope.y));
     rock = lerp(rock,rock*(.55+.45*litter.tone.x),litter.stone);
     float drift = .85*smoothstep(.80,.965,up)*smoothstep(.34,.62,1-patches+.35*(block.g-.5)+.5*smoothstep(.93,.99,up))*(1-litter.stone);

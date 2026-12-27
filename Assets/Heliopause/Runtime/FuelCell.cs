@@ -13,9 +13,10 @@ namespace Heliopause
     {
         public const double Capacity=4.8; // kWh
         public const float Kilograms=24;
-        // Bay, Dock and Deck name the ship. Hands names the carrier. In a home
-        // the slot is sixteen times its number plus the socket. The field Home
-        // is the ship that brought the cell and gets it back from a depot.
+        // Bay, Dock and Deck name the ship. Hands names the carrier. A bay's slot
+        // counts through that ship's vehicles, the trike first. In a home the slot
+        // is sixteen times its number plus the socket. The field Home is the ship
+        // that brought the cell and gets it back from a depot.
         public int Id, Home, Ship, Slot, Revision;
         public CellPlace Place;
         public double Charge=Capacity;
@@ -41,7 +42,7 @@ namespace Heliopause
                 bool posed=Position.sqrMagnitude<=1e10f && Quaternion.Dot(Rotation,Rotation) is >.99f and <1.01f;
                 return Place switch
                 {
-                    CellPlace.Bay=>Ship>=0 && (uint)Slot<CellLedger.Bays,
+                    CellPlace.Bay=>Ship>=0 && (uint)Slot<CellLedger.Bays*CellLedger.Garage,
                     CellPlace.Dock=>Ship>=0 && (uint)Slot<CellLedger.Slots,
                     CellPlace.Hands=>Ship>=0,
                     CellPlace.Deck=>Ship>=0 && posed && Position.sqrMagnitude<50*50,
@@ -60,8 +61,10 @@ namespace Heliopause
     // cells mounted in its own trike and dock.
     public sealed class CellLedger
     {
-        public const int Bays=2, Slots=4, Issued=4;
-        const int Limit=Issued*CrewCoordinates.Capacity*2;
+        public const int Bays=2, Slots=4, Issued=4, Garage=32;
+        const int Limit=(Issued+4*Bays)*CrewCoordinates.Capacity*2;
+        // Ids from here belong to the vehicles beyond the trike.
+        internal const int Fleet=1<<20;
         readonly List<FuelCell> cells=new(Issued);
         public IReadOnlyList<FuelCell> All => cells;
 
@@ -70,6 +73,18 @@ namespace Heliopause
         static int Identify(int home,int n) => home*8+n+1;
 
         internal void Clear() => cells.Clear();
+
+        // A vehicle comes with a cell in each bay, once. Host and owner name
+        // them alike, so it does not matter who sees the vehicle first.
+        internal void Equip(int home,int vehicle)
+        {
+            for(int i=0;i<Bays && (uint)vehicle<Garage;i++)
+            {
+                int slot=vehicle*Bays+i, id=Fleet+home*Garage*Bays+slot;
+                if(Find(id)!=null || At(CellPlace.Bay,home,slot)!=null || cells.Count>=Limit) continue;
+                cells.Add(new FuelCell { Id=id, Home=home, Ship=home, Place=CellPlace.Bay, Slot=slot });
+            }
+        }
 
         internal void Issue(int home) => Issue(home,Issued);
 
@@ -93,7 +108,7 @@ namespace Heliopause
         {
             int owned=0;
             foreach(int id in brought)
-                if(Find(id) is FuelCell cell) { cell.Home=home; cell.Revision++; owned++; }
+                if(Find(id) is FuelCell cell) { cell.Home=home; cell.Revision++; if(id<Fleet) owned++; }
             foreach(var kept in left)
             {
                 if(Find(kept.Id)!=null || cells.Count>=Limit) continue;
@@ -104,7 +119,7 @@ namespace Heliopause
                 cell.Home=home;
                 cells.Add(cell);
                 Move(cell,seated?kept.Place:CellPlace.Dock,home,slot);
-                owned++;
+                if(cell.Id<Fleet) owned++;
             }
             Issue(home,Issued-owned);
         }
@@ -123,44 +138,48 @@ namespace Heliopause
 
         public FuelCell Held(int peer) => peer<0?null:At(CellPlace.Hands,peer,0);
 
-        public int Count(CellPlace place,int ship,bool charged=false)
+        // Everything a ship has in one place, or in the bays of one vehicle.
+        static bool Among(FuelCell cell,CellPlace place,int ship,int vehicle) => cell.Place==place && cell.Ship==ship &&
+            (place!=CellPlace.Bay || cell.Slot/Bays==vehicle);
+
+        public int Count(CellPlace place,int ship,bool charged=false,int vehicle=0)
         {
             int n=0;
-            foreach(var cell in cells) if(cell.Place==place && cell.Ship==ship && (!charged || cell.Charge>0)) n++;
+            foreach(var cell in cells) if(Among(cell,place,ship,vehicle) && (!charged || cell.Charge>0)) n++;
             return n;
         }
 
-        public double Stored(CellPlace place,int ship)
+        public double Stored(CellPlace place,int ship,int vehicle=0)
         {
             double sum=0;
-            foreach(var cell in cells) if(cell.Place==place && cell.Ship==ship) sum+=cell.Charge;
+            foreach(var cell in cells) if(Among(cell,place,ship,vehicle)) sum+=cell.Charge;
             return sum;
         }
 
         // The bus shares a load in proportion to charge, so two cells reach
         // empty together. Returns what they could actually deliver.
-        internal double Drain(int ship,double kWh)
+        internal double Drain(int ship,double kWh,int vehicle=0)
         {
-            double held=Stored(CellPlace.Bay,ship);
+            double held=Stored(CellPlace.Bay,ship,vehicle);
             if(!(kWh>0 && held>0)) return 0;
             double keep=Math.Max(0,1-kWh/held);
-            foreach(var cell in cells) if(cell.Place==CellPlace.Bay && cell.Ship==ship) cell.Charge*=keep;
+            foreach(var cell in cells) if(Among(cell,CellPlace.Bay,ship,vehicle)) cell.Charge*=keep;
             return Math.Min(kWh,held);
         }
 
         // Equal shares, with a full cell's share passed to the others.
-        internal double Fill(CellPlace place,int ship,double kWh)
+        internal double Fill(CellPlace place,int ship,double kWh,int vehicle=0)
         {
             double left=kWh;
             for(int pass=0;pass<Slots && left>1e-12;pass++)
             {
                 int open=0;
-                foreach(var cell in cells) if(cell.Place==place && cell.Ship==ship && cell.Charge<FuelCell.Capacity) open++;
+                foreach(var cell in cells) if(Among(cell,place,ship,vehicle) && cell.Charge<FuelCell.Capacity) open++;
                 if(open==0) break;
                 double share=left/open;
                 foreach(var cell in cells)
                 {
-                    if(cell.Place!=place || cell.Ship!=ship || cell.Charge>=FuelCell.Capacity) continue;
+                    if(!Among(cell,place,ship,vehicle) || cell.Charge>=FuelCell.Capacity) continue;
                     double given=Math.Min(share,FuelCell.Capacity-cell.Charge);
                     // Never leave a rounding error short of full.
                     double next=cell.Charge+given;
@@ -171,11 +190,11 @@ namespace Heliopause
             return kWh-Math.Max(0,left);
         }
 
-        internal void Divide(int ship,double kWh)
+        internal void Divide(int ship,double kWh,int vehicle=0)
         {
-            int fitted=Count(CellPlace.Bay,ship);
+            int fitted=Count(CellPlace.Bay,ship,vehicle:vehicle);
             foreach(var cell in cells)
-                if(cell.Place==CellPlace.Bay && cell.Ship==ship) cell.Charge=Math.Clamp(kWh/fitted,0,FuelCell.Capacity);
+                if(Among(cell,CellPlace.Bay,ship,vehicle)) cell.Charge=Math.Clamp(kWh/fitted,0,FuelCell.Capacity);
         }
 
         // Saves from before the cells had one charge for the whole trike.
@@ -217,7 +236,7 @@ namespace Heliopause
             var cell=Current(id,revision);
             if(cell?.Place!=CellPlace.Hands || cell.Ship!=peer || !(place==CellPlace.Home ?
                 ship==-1 && slot is >=HomeShape.Sockets and <=ushort.MaxValue :
-                ship>=0 && place is CellPlace.Bay or CellPlace.Dock && (uint)slot<(place==CellPlace.Bay?Bays:Slots))) return false;
+                ship>=0 && place is CellPlace.Bay or CellPlace.Dock && (uint)slot<(place==CellPlace.Bay?Bays*Garage:Slots))) return false;
             var old=At(place,ship,slot);
             if((old?.Id??0)!=found || old!=null && old.Revision!=foundRevision) return false;
             Move(cell,place,ship,slot);
@@ -266,23 +285,6 @@ namespace Heliopause
         internal void Orphan(Func<int,bool> stands)
         {
             foreach(var cell in cells) if(cell.Place==CellPlace.Home && !stands(cell.Slot)) Move(cell,CellPlace.Lost,-1,0);
-        }
-
-        // Left in homes by earlier flights. The numbers of a new ship's own
-        // four cells start at one, so these count from a thousand.
-        internal const int Kept=1000;
-        internal void Inherit(IReadOnlyList<FuelCell> former,int home)
-        {
-            if(former==null) return;
-            int id=Kept;
-            foreach(var old in former)
-            {
-                if(old?.Valid!=true || old.Place!=CellPlace.Home || At(CellPlace.Home,-1,old.Slot)!=null || cells.Count>=Limit-Issued) continue;
-                do id++; while(Find(id)!=null);
-                var cell=old.Copy();
-                (cell.Id,cell.Home,cell.Revision)=(id,home,0);
-                cells.Add(cell);
-            }
         }
 
         public FuelCell Missing(int home)

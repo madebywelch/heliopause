@@ -6,16 +6,17 @@ using UnityEngine.Rendering;
 
 namespace Heliopause
 {
-    // All the ground has to know about a three wheeler this frame, in the
-    // observer's ship frame. Clear is the daylight under the front, port and
-    // starboard tyres in metres.
+    // All the ground has to know about a vehicle this frame, in the observer's
+    // ship frame. Clear is the daylight under each tyre in metres.
     internal readonly struct RollingGear
     {
-        internal readonly Vector3 Position, Clear;
+        internal readonly Vector3 Position;
+        internal readonly Vector4 Clear;
+        internal readonly VehicleSpec Spec;
         internal readonly Quaternion Rotation;
         internal readonly float Steer, Throttle, CargoKg;
 
-        internal RollingGear(Vector3 position,Quaternion rotation,float steer,float throttle,float cargoKg,Vector3 clear=default)
+        internal RollingGear(Vector3 position,Quaternion rotation,float steer,float throttle,float cargoKg,Vector4 clear=default,VehicleSpec spec=null)
         {
             Position=position;
             Rotation=rotation;
@@ -23,15 +24,22 @@ namespace Heliopause
             Throttle=throttle;
             CargoKg=cargoKg;
             Clear=clear;
+            Spec=spec??VehicleSpec.Trike;
         }
     }
 
-    public sealed partial class CargoTrike
+    public abstract partial class Vehicle
     {
-        internal RollingGear Gear => new(Root.position,Root.rotation,steer,Throttle,
-            Loaded ? game.Manifest.CarriedBy(game.FreightPeer)?.Kilograms ?? 0 : 0,
-            // A wheel that hops leaves the ground unmarked.
-            new(Model.Springs.Front.Airborne,Model.Springs.Left.Airborne,Model.Springs.Right.Airborne));
+        internal RollingGear Gear
+        {
+            get
+            {
+                // A wheel that hops or hangs leaves the ground unmarked.
+                var clear=default(Vector4);
+                for(int i=0;i<Spec.Wheels.Length;i++) clear[i]=Frame.Springs[i].Airborne;
+                return new(Root.position,Root.rotation,steer,Throttle,FreightKg,clear,Spec);
+            }
+        }
     }
 
     public sealed partial class Footprints
@@ -336,8 +344,6 @@ namespace Heliopause
         // the rider's own does.
         internal sealed class Rolling
         {
-            // Half widths from tyre() in trike.py. The front tyre is narrower.
-            const float Front=.084f, Rear=.108f;
             const float Deepest=.043f, Limit=.052f;
             const float Stride=.2f, Longest=.5f, Bend=4;
 
@@ -354,11 +360,12 @@ namespace Heliopause
             {
                 internal bool down;
                 internal int anchor,contact,tip;
-                internal float rolled,direction;
+                internal float rolled,direction,radius;
                 internal Touch start,last;
             }
 
-            readonly Pen[] pens=new Pen[3];
+            Pen[] pens=new Pen[3];
+            VehicleSpec spec=VehicleSpec.Trike;
             double east,north;
             float level,steer,speed,accel,sway,rest;
             Quaternion facing;
@@ -371,23 +378,32 @@ namespace Heliopause
                 for(int i=0;i<pens.Length;i++) pens[i].rolled=(149+307*i)*TreadPitch;
             }
 
-            internal Vector3 Weight { get; private set; }
+            internal Vector4 Weight { get; private set; }
             internal float Slip { get; private set; }
             internal float Speed => speed;
             internal float Depth(int wheel) => pens[wheel].down ? pens[wheel].last.depth : 0;
             internal float Smear(int wheel) => pens[wheel].down ? pens[wheel].last.smear : 0;
 
-            // Weight on the front, port and starboard contact in kilograms.
-            // Braking and a descent lean on the front, the case on the rear.
-            internal static Vector3 Load(float cargoKg,float forward,float sideways)
+            // Weight on each contact in kilograms, both cells fitted. Braking
+            // and a descent lean on the front, the cases on the rear.
+            internal static Vector4 Load(float cargoKg,float forward,float sideways,VehicleSpec spec=null)
             {
-                const float bare=286,pilot=128,length=2*TrikeModel.HalfBase,width=2*TrikeModel.HalfTrack;
+                spec??=VehicleSpec.Trike;
+                float bare=spec.Kilograms(0,CellLedger.Bays),pilot=spec.RiderKg;
+                var bed=spec.Cargo[0];
                 float mass=bare+pilot+cargoKg;
-                float balance=(bare*.03f-pilot*.10f-cargoKg*.765f)/mass;
-                float height=(bare*.50f+pilot*.98f+cargoKg*.88f)/mass;
-                float front=Mathf.Clamp(mass*(.5f+(balance-Mathf.Clamp(forward,-.5f,.5f)*height)/length),0,mass);
-                float rear=.5f*(mass-front), tip=rear*Mathf.Clamp(sideways*height/width,-.6f,.6f);
-                return new(front,rear+tip,rear-tip);
+                float balance=(bare*spec.Body.Z+pilot*spec.Rider.Z+cargoKg*bed.Z)/mass;
+                float height=(bare*spec.Body.Y+pilot*spec.Rider.Y+cargoKg*bed.Y)/mass;
+                float front=Mathf.Clamp(mass*(.5f+(balance-Mathf.Clamp(forward,-.5f,.5f)*height)/spec.Base),0,mass);
+                float lean=Mathf.Clamp(sideways*height/spec.Track,-.6f,.6f);
+                var load=default(Vector4);
+                for(int i=0;i<spec.Wheels.Length;i++)
+                {
+                    var w=spec.Wheels[i];
+                    float axle=w.Z>0?front:mass-front, half=.5f*axle;
+                    load[i]=w.X==0?axle:w.X<0?half+half*lean:half-half*lean;
+                }
+                return load;
             }
 
             void Lift()
@@ -405,9 +421,11 @@ namespace Heliopause
                 var pose=game.Rotation*gear.Rotation;
                 var step=new Vector3((float)(x-east),y-level,(float)Math.IEEERemainder(z-north,2*Math.PI*OceanWorld.Radius));
                 // A mount, a boarding or a jump in a peer's pose starts afresh.
-                bool fresh=frame<Time.frameCount-2 || world!=OceanWorld.World || step.sqrMagnitude>2.5f*2.5f;
+                bool fresh=spec!=gear.Spec || frame<Time.frameCount-2 || world!=OceanWorld.World || step.sqrMagnitude>2.5f*2.5f;
                 if(fresh)
                 {
+                    if(pens.Length!=gear.Spec.Wheels.Length) pens=new Pen[gear.Spec.Wheels.Length];
+                    spec=gear.Spec;
                     Lift();
                     block=-1;
                     step=Vector3.zero;
@@ -435,7 +453,7 @@ namespace Heliopause
                 float brake=Mathf.InverseLerp(6.5f,10,-accel*Mathf.Sign(now))*Mathf.InverseLerp(.05f,.6f,Mathf.Abs(now));
                 float spin=Mathf.Abs(gear.Throttle)*Mathf.InverseLerp(1.6f,3.6f,Mathf.Abs(accel))*Mathf.InverseLerp(4,.8f,Mathf.Abs(now));
                 float scrub=Mathf.Clamp(sway/11,-1,1);
-                var load=Load(gear.CargoKg,accel/Mathf.Max(gravity,6)+ahead.y,sway/Mathf.Max(gravity,9));
+                var load=Load(gear.CargoKg,accel/Mathf.Max(gravity,6)+ahead.y,sway/Mathf.Max(gravity,9),spec);
                 (Weight,Slip)=(load,Mathf.Max(Mathf.Max(brake,spin),Mathf.Abs(scrub)));
                 var from=new Vector3((float)(east-land.East),level-game.Local.Position.y,(float)(z-land.North)-step.z);
                 if(fresh) from=p;
@@ -450,12 +468,13 @@ namespace Heliopause
                     if(!land.ruts.Holds(block,3*pens.Length)) Reopen(land.ruts,x,z);
                     for(int i=0;i<pens.Length;i++)
                     {
-                        float side=i==0?0:i==1?-TrikeModel.HalfTrack:TrikeModel.HalfTrack;
-                        var hub=at+turned*new Vector3(side,0,i==0?TrikeModel.HalfBase:-TrikeModel.HalfBase);
-                        float slip=Mathf.Max(Mathf.Max(brake,i==0?0:spin),Mathf.Abs(scrub));
-                        var heading=turned*Quaternion.Euler(0,i==0?bar:0,0)*Vector3.forward;
+                        var w=spec.Wheels[i];
+                        var hub=at+turned*new Vector3(w.X,0,w.Z);
+                        float slip=Mathf.Max(Mathf.Max(brake,w.Drive>0?spin:0),Mathf.Abs(scrub));
+                        var heading=turned*Quaternion.Euler(0,spec.Turn(i,bar,speed),0)*Vector3.forward;
                         var touch=gear.Clear[i]>.012f ? default :
-                            Press(land,hub,turned*Vector3.up,heading,i==0?Front:Rear,load[i],slip,-scrub,sink);
+                            Press(land,hub,turned*Vector3.up,heading,w.Half,load[i],slip,-scrub,sink);
+                        pens[i].radius=w.Radius;
                         Extend(land.ruts,ref pens[i],touch);
                     }
                 }
@@ -505,11 +524,11 @@ namespace Heliopause
             }
 
             // Where the tread leaves the ground, half a contact patch away.
-            static Touch Toe(in Touch t,float direction,out float length)
+            static Touch Toe(in Touch t,float direction,float radius,out float length)
             {
                 var toe=t;
                 toe.joint.slip.w=0;
-                length=Mathf.Sqrt(2*TrikeModel.Radius*Mathf.Max(.004f,t.depth));
+                length=Mathf.Sqrt(2*radius*Mathf.Max(.004f,t.depth));
                 toe.east+=Mathf.Sin(t.yaw)*length*direction;
                 toe.north+=Mathf.Cos(t.yaw)*length*direction;
                 return toe;
@@ -518,7 +537,7 @@ namespace Heliopause
             void Lead(Ruts ruts,ref Pen pen,in Touch t)
             {
                 Write(ruts,pen.contact,t,pen.rolled,pen.contact-pen.anchor,pen.direction);
-                var toe=Toe(t,pen.direction,out float length);
+                var toe=Toe(t,pen.direction,pen.radius,out float length);
                 Write(ruts,pen.tip,toe,pen.rolled+length*pen.direction,pen.tip-pen.contact,pen.direction);
                 pen.last=t;
             }
@@ -538,7 +557,7 @@ namespace Heliopause
                     pen.anchor=ruts.Add(block);
                     pen.contact=ruts.Add(block);
                     pen.tip=ruts.Add(block);
-                    var heel=Toe(t,-pen.direction,out float length);
+                    var heel=Toe(t,-pen.direction,pen.radius,out float length);
                     Write(ruts,pen.anchor,heel,pen.rolled,0,pen.direction);
                     pen.rolled+=length*pen.direction;
                     pen.start=heel;

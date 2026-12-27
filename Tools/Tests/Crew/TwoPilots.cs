@@ -448,6 +448,7 @@ namespace Heliopause
             yield return Wait("helper carrying again",()=>game.Freight[0]?.Carrier==Handler);
             Verify(game.Mass.CargoKg==order.Kilograms,"unlatching a case on deck preserves total cargo mass");
             yield return Sync("carrying");
+            yield return StrapFreight(order);
             if(Reverse)
             {
                 if(Helper) Act(CrewAction.Return,Handler);
@@ -741,7 +742,7 @@ namespace Heliopause
             {
                 LookAt(game.eyes.transform.position+Vector3.back*10);
                 KeyState(Key.W);
-                yield return Wait("walk through engineering into freight room",()=>game.transform.position.z< -13.2f,12);
+                yield return Wait("walk through engineering into freight room",()=>game.transform.position.z< -11.4f,12);
                 KeyState();
                 Verify(!game.Outside && game.Feet.Grounded,"cargo deck supports guest inside pressure hull");
                 Place(new(-.35f,.04f,CargoDoor.Plane-1.3f));
@@ -757,7 +758,7 @@ namespace Heliopause
                 yield return Wait("guest reaches stern control",()=>game.Prompt.Contains("Lower stern"));
                 yield return Tap(Key.E);
                 yield return Wait("guest sees walkable treads mid deployment",()=>game.ObservedRamp.Walkable);
-                Place(new Vector3(0,.08f,-16.92f));
+                Place(new Vector3(.5f,.08f,-16.92f));
                 LookAt(game.eyes.transform.position+Vector3.back*10);
                 KeyState(Key.W);
                 yield return Wait("guest boards the extending ramp",()=>game.transform.position.z< -19.65f,8);
@@ -936,6 +937,8 @@ namespace Heliopause
             TracksChecks();
             ClockChecks();
             TrikePackets();
+            RoverPackets();
+            StrapRecords();
             CheckCells();
             CheckCellAuthority(game);
             yield return Connect();
@@ -948,6 +951,7 @@ namespace Heliopause
             yield return CheckPlants();
             yield return CheckTread();
             yield return CheckPublicDepots();
+            yield return CheckRovers();
             yield return Wait("remote vessel materialized",()=>GameObject.Find(RemoteName));
             var other=GameObject.Find(RemoteName).transform;
             Verify((other.Find("Sounder stern gate")!=null)==(!IsHost || Matched),

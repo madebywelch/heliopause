@@ -93,7 +93,8 @@ namespace Heliopause
                 data.additionalLightsShadowResolutionTier=UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
                 var scatter=new GameObject("Cargo liner bounce").transform;
                 scatter.SetParent(go,false);
-                scatter.position=new(0,1.46f,center.z);
+                // Over the hoop of a vehicle parked in the lane, which would glare beside it.
+                scatter.position=new(0,1.95f,center.z);
                 var glow=lamps[2*i+1]=scatter.gameObject.AddComponent<Light>();
                 glow.type=LightType.Point;
                 glow.range=3.47f;

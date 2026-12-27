@@ -187,25 +187,21 @@ namespace Heliopause
         }
     }
 
-    // The receivers either side of a trike's spine, below the saddle.
-    internal sealed class TrikeCells : IDisposable
+    // The receivers either side of a vehicle, where its spec puts them.
+    internal sealed class VehicleCells : IDisposable
     {
         readonly CellSocket[] sockets=new CellSocket[CellLedger.Bays];
 
-        // Port first. The drawers follow the fall of the lower frame rail.
-        internal static Pose Seat(int bay) => new(new Vector3(bay==0?-.122f:.122f,.5936f,-.025f),
-            Quaternion.Euler(3.6f,0,0)*Quaternion.Euler(0,bay==0?90:-90,0));
-
-        internal TrikeCells(FuelCells owner,TrikeModel bike,int ship)
+        internal VehicleCells(FuelCells owner,VehicleModel bike,int ship,int vehicle)
         {
             for(int i=0;i<sockets.Length;i++)
             {
                 // The drawers ride on the sprung body. The solid shape stays on the root.
                 var mount=FuelCellKit.Build(FuelCellKit.Part.Receiver,bike.Body);
                 mount.name="Fuel cell bay "+(i+1);
-                var seat=Seat(i);
+                var seat=bike.Spec.Cells[i];
                 mount.SetLocalPositionAndRotation(seat.position,seat.rotation);
-                sockets[i]=new CellSocket(owner,CellPlace.Bay,i,mount,bike.Root,ship);
+                sockets[i]=new CellSocket(owner,CellPlace.Bay,vehicle*CellLedger.Bays+i,mount,bike.Root,ship);
             }
         }
 

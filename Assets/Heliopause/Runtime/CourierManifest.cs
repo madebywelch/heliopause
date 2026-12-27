@@ -5,8 +5,8 @@ namespace Heliopause
 {
     // Stored in the solo ledger and exchanged with the crew. Append only.
     public enum FreightKind { Dispatch, Trade, Premium, Medicinal, Wildlife }
-    public enum FreightStage { Pickup, Carried, Secured }
-    public enum FreightAction { PickUp, Secure, Release, Deliver, Return }
+    public enum FreightStage { Pickup, Carried, Secured, Strapped }
+    public enum FreightAction { PickUp, Secure, Release, Deliver, Return, Strap, Unstrap }
 
     [Serializable]
     public sealed class Shipment
@@ -18,10 +18,14 @@ namespace Heliopause
         public float Condition=1;
         public double PickupEast, PickupNorth, DropEast, DropNorth;
         public bool LoadedOnce;
+        // While strapped, the receiver of the ship's own vehicle. See VehicleBed.
+        public int Bed;
         // Older receipts and ordinary ground dispatches pin the terminal only.
         public bool PickupApron;
         public double PickupLZEast => PickupApron?PickupEast-FreightRoute.Apron:PickupEast;
-        public bool PickupLeg => Stage==FreightStage.Pickup || Stage==FreightStage.Carried && !LoadedOnce;
+        public bool PickupLeg => Stage==FreightStage.Pickup || Stage!=FreightStage.Secured && !LoadedOnce;
+        // Aboard and fit to travel, in its bay or on a vehicle in the hold.
+        internal bool Stowed => Stage==FreightStage.Secured || Stage==FreightStage.Strapped && LoadedOnce;
         public int NextWorld => PickupLeg?Origin:Destination;
         // One sealed batch occupies one rack. Keep the wire and save format
         // stable by deriving its contents from the validated product.
@@ -87,7 +91,7 @@ namespace Heliopause
             get
             {
                 int count=0;
-                foreach(var job in slots) if(job?.Stage==FreightStage.Secured) count++;
+                foreach(var job in slots) if(job?.Stowed==true) count++;
                 return count;
             }
         }
@@ -117,6 +121,12 @@ namespace Heliopause
             return null;
         }
 
+        internal Shipment StrappedTo(int bed)
+        {
+            foreach(var job in slots) if(job?.Stage==FreightStage.Strapped && job.Bed==bed) return job;
+            return null;
+        }
+
         public Shipment[] Snapshot()
         {
             var copy=new Shipment[3];
@@ -139,7 +149,8 @@ namespace Heliopause
                 if(job==null) continue;
                 if((uint)job.Slot>=capacity || !Guid.TryParseExact(job.Id,"N",out var id) || id==Guid.Empty ||
                     job.Revision<0 || job.Revision==int.MaxValue || job.Condition is not (>=0 and <=1) ||
-                    (uint)job.Stage>(uint)FreightStage.Secured ||
+                    (uint)job.Stage>(uint)FreightStage.Strapped || job.Stage==FreightStage.Strapped &&
+                        (capacity!=3 || (uint)job.Bed>=VehicleBed.Receivers*CellLedger.Garage) ||
                     (job.Stage==FreightStage.Carried?job.Carrier<0:job.Carrier!=-1) ||
                     !Coordinates(job.PickupEast,job.PickupNorth) || !Coordinates(job.DropEast,job.DropNorth))
                     return false;
@@ -149,7 +160,8 @@ namespace Heliopause
                 {
                     var other=jobs[j];
                     if(other!=null && (other.Slot==job.Slot || other.Id==job.Id ||
-                        job.Carrier>=0 && other.Carrier==job.Carrier)) return false;
+                        job.Carrier>=0 && other.Carrier==job.Carrier ||
+                        job.Stage==FreightStage.Strapped && other.Stage==job.Stage && other.Bed==job.Bed)) return false;
                 }
                 count++;
             }
@@ -302,7 +314,7 @@ namespace Heliopause
             FreightRoute.Offset(game,pickup?job.PickupEast:job.DropEast,
                 pickup?job.PickupNorth:job.DropNorth).sqrMagnitude<=Reach*Reach;
 
-        public bool Act(Expedition game,int slot,FreightAction action,int peer)
+        public bool Act(Expedition game,int slot,FreightAction action,int peer,int bed=-1)
         {
             var job=this[slot];
             if(job==null || peer<0 || game.Lost || game.Crew?.Visiting==true ||
@@ -329,6 +341,17 @@ namespace Heliopause
                     job.Stage=FreightStage.Carried;
                     job.Carrier=peer;
                     break;
+                case FreightAction.Strap:
+                    if(!carrying || !game.Receives(bed) || StrappedTo(bed)!=null) return false;
+                    job.Stage=FreightStage.Strapped;
+                    job.Bed=bed;
+                    job.Carrier=-1;
+                    break;
+                case FreightAction.Unstrap:
+                    if(job.Stage!=FreightStage.Strapped || !game.Receives(job.Bed) || CarriedBy(peer)!=null) return false;
+                    job.Stage=FreightStage.Carried;
+                    job.Carrier=peer;
+                    break;
                 case FreightAction.Return:
                     if(!carrying || !Near(game,job,true)) return false;
                     job.Stage=FreightStage.Pickup;
@@ -346,26 +369,49 @@ namespace Heliopause
                 default: return false;
             }
             message=null;
-            if(firstLoad && this==game.Manifest)
-            {
-                // A second handler can still be walking a case to the rack.
-                // Only arm the interplanetary leg once all local pickups are in.
-                Shipment next=null;
-                foreach(var pending in slots)
-                {
-                    if(pending==null || pending.Origin!=OceanWorld.World || pending.LoadedOnce) continue;
-                    next=pending;
-                    if(pending.Stage==FreightStage.Pickup) break;
-                }
-                game.Map.SetCourse(game,next?.Origin??job.Destination);
-                ActiveSlot=next?.Slot??slot;
-            }
+            if(firstLoad && this==game.Manifest) Aboard(game,job);
+            // The next case waits at the same depot while the bed has room.
+            else if(action==FreightAction.Strap && !job.LoadedOnce) ActiveSlot=Pending()?.Slot??slot;
             else if(action!=FreightAction.Secure || Focus?.Destination!=game.Route.TargetWorld)
                 ActiveSlot=slot;
             job.Revision++;
             game.Crew?.FreightHandled(job,peer);
             Persist(game);
             return true;
+        }
+
+        Shipment Pending()
+        {
+            Shipment next=null;
+            foreach(var pending in slots)
+            {
+                if(pending==null || pending.Origin!=OceanWorld.World || pending.LoadedOnce) continue;
+                next=pending;
+                if(pending.Stage==FreightStage.Pickup) break;
+            }
+            return next;
+        }
+
+        // A second handler can still be walking a case to the rack. Only arm
+        // the interplanetary leg once all local pickups are in.
+        void Aboard(Expedition game,Shipment job)
+        {
+            var next=Pending();
+            game.Map.SetCourse(game,next?.Origin??job.Destination);
+            ActiveSlot=next?.Slot??job.Slot;
+        }
+
+        // A case that rides into the hold on a vehicle is as good as secured.
+        internal void Board(Expedition game,int vehicle)
+        {
+            foreach(var job in slots)
+            {
+                if(job?.Stage!=FreightStage.Strapped || job.LoadedOnce || job.Bed/VehicleBed.Receivers!=vehicle) continue;
+                job.LoadedOnce=true;
+                job.Revision++;
+                Aboard(game,job);
+                Persist(game);
+            }
         }
 
         public void Recall(int peer)
