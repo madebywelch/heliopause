@@ -208,6 +208,7 @@ namespace Heliopause
             if(!Model) ShipDetail.Install(this);
             Cells=new FuelCells(this);
             StartHome();
+            Lookout=new Lookout(this);
             Tools=new HeldTools(this);
             if(Application.isEditor && Application.isBatchMode && !preview)
             {
@@ -352,6 +353,7 @@ namespace Heliopause
             Home?.Draw();
             Board?.Draw();
             Build?.Draw();
+            Lookout?.Prepare();
             Tools?.Tick(Time.deltaTime);
             if(!AtTitle) Walk?.Draw(Time.deltaTime);
             Debris.Draw(this);

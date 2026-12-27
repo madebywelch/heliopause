@@ -66,7 +66,10 @@ namespace Heliopause
                 game.Local.ManualEntry(latitude,longitude,altitude,Vector3.zero);
             }
             else typeof(Expedition).GetMethod("SetStation",hidden).Invoke(game,new object[]{station});
-            yield return Wait("back above the berth",()=>!game.Afloat && System.Math.Abs(game.Local.Latitude-latitude)<1e-5);
+            // The ship drifts on when the two of them note where they started, each at their own moment.
+            double Away() => OceanWorld.Radius*System.Math.Sqrt(System.Math.Pow(game.Local.Latitude-latitude,2)+System.Math.Pow(game.Local.Longitude-longitude,2));
+            yield return Wait("back above the berth",()=>!game.Afloat && Away()<150);
+            Debug.Log($"CREW HARBOUR {Role} is {Away():F1} m from where they noted the berth");
             yield return Sync("harbour");
         }
     }

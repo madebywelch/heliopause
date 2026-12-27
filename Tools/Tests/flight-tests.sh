@@ -29,7 +29,8 @@ cleanup() {
         kill -KILL "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
     fi
-    rm -rf "$project"
+    # The result is known. Leftover files must not turn a pass into a failure.
+    rm -rf "$project" || echo "Could not delete all of $project" >&2
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP

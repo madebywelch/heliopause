@@ -337,7 +337,7 @@ namespace Heliopause
             var job=free?game.Freight?.CarriedBy(game.FreightPeer):null;
             bool laden=cells.Tick(free && job==null,dt);
             laden|=line && !laden && job==null && cells.Line(game.Walk);
-            var desired=free && job==null && !laden && !kit.Scoped?kit.Held:Tool.None;
+            var desired=Inventory.Handy(game) && !kit.Open && game.Walk?.Gripping!=true && job==null && !laden && !kit.Scoped?kit.Held:Tool.None;
             if(desired!=Current || Carrying!=(job!=null) || laden!=hauling)
             {
                 if(Visible) items[(int)Current].gameObject.SetActive(false);
@@ -442,6 +442,12 @@ namespace Heliopause
                 p.Present();
                 return;
             }
+            if(scan.Notice!=null)
+            {
+                Unread(p,scan);
+                p.Present();
+                return;
+            }
             var center=new Vector2(-50,-4);
             const float radius=30;
             static Vector2 Axis(float angle) => new(Sin(angle*Deg2Rad),Cos(angle*Deg2Rad));
@@ -485,6 +491,21 @@ namespace Heliopause
             p.Present();
         }
 
+        static void Unread(Panel p,HandheldScanner scan)
+        {
+            p.Text(-82,35,"FIELD ID",8.4f,Cyan,false,66);
+            p.Text(63,35,$"{scan.Away:0} m",8.4f,White,true,38);
+            p.Bar(-82,30,164,.7f,Grid);
+            bool steady=scan.State==HandheldScanner.Verdict.Steady;
+            p.Text(0,2,scan.Notice,22,steady?Cyan:Amber,true,158);
+            if(!steady) p.Text(0,-22,scan.Reason,11,White,true,158);
+            else
+            {
+                p.Bar(-60,-20,120,4,Grid);
+                p.Bar(-60,-20,120*scan.Steadiness,4,Cyan);
+            }
+        }
+
         // With a positive sightline the entire glass belongs to this one
         // specimen. The rotating sweep continues independently in the background.
         static void Specimen(Panel p,HandheldScanner scan)
@@ -496,6 +517,13 @@ namespace Heliopause
                 p.Text(63,35,$"{scan.Distance:0.0} m",8.4f,White,true,38);
                 p.Bar(-82,30,164,.7f,Grid);
                 p.Text(-82,12,name,14,White,false,164);
+            }
+            // Far off, the lower half holds what little can be made out.
+            void Faint(string seen,Color accent)
+            {
+                p.Bar(-82,-9,164,.7f,Grid);
+                if(seen!=null) p.Text(-82,-22,seen,10,accent,false,164);
+                p.Text(-82,-37,$"{100*scan.Certainty:0}% certain",9.3f,White,false,164);
             }
 
             if(scan.Plant is FloraEcology plant)
@@ -511,7 +539,8 @@ namespace Heliopause
                     _=>"Decomposer"
                 };
                 string variety=fungus?scan.Name+" / "+scan.Detail:scan.Detail;
-                Title(fungus?"FUNGUS":"FLORA",stage,variety,Cyan);
+                Title(fungus?"FUNGUS":"FLORA",scan.Detailed>0?stage:"",variety,Cyan);
+                if(scan.Detailed<2) { Faint(scan.Detailed>0?role:null,Cyan); return; }
                 p.Text(-82,-2,role,10,Cyan,false,71);
                 string mutation=plant.Mutation switch {
                     FloraMutation.Pale=>"Pale mutation", FloraMutation.Dwarf=>"Dwarf mutation",
@@ -533,7 +562,8 @@ namespace Heliopause
             else if(scan.Animal is LifeDetector.Profile animal)
             {
                 var accent=animal.Predator?Amber:Cyan;
-                Title(animal.Predator?"CARNIVORE":"HERBIVORE",animal.Stage,scan.Name,accent);
+                Title(animal.Predator?"CARNIVORE":"HERBIVORE",scan.Detailed>0?animal.Stage:"",scan.Name,accent);
+                if(scan.Detailed<2) { Faint(scan.Detailed>0?scan.Detail:null,accent); return; }
                 p.Text(-82,-2,animal.Role,9.5f,accent,false,92);
                 p.Text(53,-2,$"{animal.Years:0.0} yr",9,White,true,58);
                 p.Bar(-82,-9,164,.7f,Grid);
@@ -542,7 +572,8 @@ namespace Heliopause
             }
             else if(scan.MarineDepth is float depth)
             {
-                Title("MARINE",scan.MarineJuvenile?"JUVENILE":"ADULT",scan.Name,Cyan);
+                Title("MARINE",scan.Detailed==0?"":scan.MarineJuvenile?"JUVENILE":"ADULT",scan.Name,Cyan);
+                if(scan.Detailed<2) { Faint(scan.Detailed>0?scan.Detail:null,Cyan); return; }
                 p.Text(-82,-6,scan.Detail,10,Cyan,false,164);
                 p.Bar(-82,-14,164,.7f,Grid);
                 p.Text(-82,-33,$"DEPTH   {depth:0.0} m",11,White,false,164);

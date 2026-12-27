@@ -728,6 +728,8 @@ namespace Heliopause
             FootingWind();
             ShipMassChecks.Run(game);
             yield return Supplies();
+            CheckGlass();
+            yield return RaiseScanner();
             yield return TakeHelm();
             if(sounder) yield return HelmRamp();
             yield return SurfacePins(destination);

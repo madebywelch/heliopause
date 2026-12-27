@@ -218,7 +218,7 @@ namespace Heliopause
     {
         internal CrewGear.State CaptureGear(Expedition game)
         {
-            Tool hand=OnFoot(game) && !Open && !Carrying(game)?Held:Tool.None;
+            Tool hand=Handy(game) && !Open && !Carrying(game)?Held:Tool.None;
             return new CrewGear.State
             {
                 Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)Math.Min(Selected,SlotCount-1), Equipped=equipped, Held=hand,

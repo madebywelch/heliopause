@@ -1,0 +1,319 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace Heliopause
+{
+    // Instruments behind glass. What the scanner may read is compared with the
+    // drawn ship itself, triangle by triangle, on both hulls.
+    public static partial class FreightChecks
+    {
+        const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+        static readonly (string name,Vector3 eye)[] Posts={
+            ("galley",new(-2,1.62f,2)),("aisle",new(0,1.62f,4.4f)),("bridge",new(0,1.62f,7.5f)),("helm",new(.91f,1.35f,8.92f)),
+            ("lounge aft",new(2.674f,1.27f,2.87f)),("lounge fore",new(2.674f,1.27f,3.67f)),("berth",new(-1.28f,1.62f,6.8f))
+        };
+
+        // The first drawn thing in the way, trying every triangle of the ship.
+        static KestrelModel.Part Drawn(Ray ray,Dictionary<KestrelModel.Part,(Vector3[],int[])> cache,out bool glass,out float nearest)
+        {
+            KestrelModel.Part first=null;
+            glass=false;
+            nearest=40;
+            foreach(var part in game.Model.Parts)
+            {
+                bool pane=part.Material is "K / silica laminate" or "Kestrel  /  Low iron privacy screen";
+                if(pane && part.Material!="K / silica laminate" || !part.Renderer.gameObject.activeInHierarchy) continue;
+                var local=new Ray(part.Transform.InverseTransformPoint(ray.origin),part.Transform.InverseTransformDirection(ray.direction));
+                var box=part.Bounds;
+                box.Expand(.01f);
+                if(!box.IntersectRay(local)) continue;
+                if(!cache.TryGetValue(part,out var shape)) cache[part]=shape=(part.Mesh.vertices,part.Mesh.triangles);
+                var (points,corners)=shape;
+                for(int i=0;i<corners.Length;i+=3)
+                {
+                    var a=points[corners[i]];
+                    var ab=points[corners[i+1]]-a;
+                    var ac=points[corners[i+2]]-a;
+                    var h=Vector3.Cross(local.direction,ac);
+                    float det=Vector3.Dot(ab,h);
+                    if(Mathf.Abs(det)<1e-12f) continue;
+                    var from=local.origin-a;
+                    float u=Vector3.Dot(from,h)/det;
+                    if(u<0 || u>1) continue;
+                    var q=Vector3.Cross(from,ab);
+                    float v=Vector3.Dot(local.direction,q)/det,t=Vector3.Dot(ac,q)/det;
+                    if(v<0 || u+v>1 || t<=0 || t>=40) continue;
+                    if(pane) glass=true;
+                    else if(t<nearest) (nearest,first)=(t,part);
+                }
+            }
+            return first;
+        }
+
+        static HandheldScanner Scan(Ray ray,float steady=1,float view=28)
+        {
+            var scanner=new HandheldScanner();
+            typeof(HandheldScanner).GetProperty("Steadiness").SetValue(scanner,steady);
+            float normal=game.eyes.fieldOfView;
+            game.eyes.fieldOfView=view;
+            typeof(HandheldScanner).GetMethod("Identify",Hidden).Invoke(scanner,new object[]{game,ray,true});
+            game.eyes.fieldOfView=normal;
+            return scanner;
+        }
+
+        // Stand the first animal of the field broadside on the line, whatever
+        // the ground does there. The rest are put where nobody looks.
+        sealed class Decoy : IDisposable
+        {
+            readonly Array herd=(Array)typeof(FaunaField).GetField("animals",Hidden).GetValue(game.Fauna);
+            readonly FieldInfo pose;
+            readonly List<object> before=new();
+            internal Decoy()
+            {
+                pose=herd.GetType().GetElementType().GetField("pose",Hidden);
+                for(int i=0;i<game.Fauna.Count;i++)
+                {
+                    var contact=pose.GetValue(herd.GetValue(i));
+                    before.Add(contact);
+                    var away=(FaunaContact)contact;
+                    away.Position=Vector3.down*4000;
+                    Set(i,away);
+                }
+            }
+            // The herd is an array of structs. Put each changed copy back.
+            void Set(int i,object contact)
+            {
+                var animal=herd.GetValue(i);
+                pose.SetValue(animal,contact);
+                herd.SetValue(animal,i);
+            }
+            internal void Stand(Ray ray,float distance,int species=0,float scale=1)
+            {
+                var build=typeof(FaunaModels).GetMethod("Build",Hidden).Invoke(null,new object[]{species});
+                var chest=(Vector3)build.GetType().GetField("Chest").GetValue(build);
+                var animal=(FaunaContact)before[0];
+                animal.Species=species;
+                animal.Scale=scale;
+                animal.Rest=animal.Graze=animal.Alarm=animal.Vigilance=animal.Pounce=animal.Speed=0;
+                animal.Dead=false;
+                animal.Normal=Vector3.up;
+                animal.Forward=Vector3.Cross(Vector3.up,ray.direction).normalized;
+                var turn=Quaternion.LookRotation(animal.Forward,animal.Normal);
+                animal.Position=ray.GetPoint(distance)-turn*chest*scale;
+                Set(0,animal);
+            }
+            public void Dispose() { for(int i=0;i<before.Count;i++) Set(i,before[i]); }
+        }
+
+        static void CheckGlass()
+        {
+            var cache=new Dictionary<KestrelModel.Part,(Vector3[],int[])>();
+            var random=new System.Random(31);
+            // Uprights from the bow aft on each side. They part six windows.
+            var uprights=new List<KestrelModel.Part>[]{new(),new()};
+            foreach(var part in game.Model.Parts)
+                if(part.Name.StartsWith("Glazing spline",StringComparison.Ordinal)) uprights[part.Bounds.center.x<0?0:1].Add(part);
+            foreach(var side in uprights) side.Sort((a,b)=>b.Bounds.center.z.CompareTo(a.Bounds.center.z));
+            var views=new List<Ray>[2,6];
+            int seen=0,refused=0,hidden=0,through=0;
+            var worst=new Dictionary<string,int>();
+            var clock=new System.Diagnostics.Stopwatch();
+            game.Lookout.Look(new Ray(Posts[0].eye,Vector3.left),40);
+            foreach(var (name,eye) in Posts)
+                for(int i=0;i<320;i++)
+                {
+                    float turn=(float)random.NextDouble()*2*Mathf.PI,rise=(float)random.NextDouble()*.6f-.35f;
+                    var ray=new Ray(eye,new Vector3(Mathf.Sin(turn),rise,Mathf.Cos(turn)).normalized);
+                    var part=Drawn(ray,cache,out bool glass,out _);
+                    if(!glass) continue;
+                    clock.Start();
+                    var sight=game.Lookout.Look(ray,40);
+                    clock.Stop();
+                    bool blocked=sight.Obstacle==Lookout.Obstacle.Ship;
+                    if(part==null)
+                    {
+                        seen++;
+                        if(blocked) refused++;
+                        float reach=(ray.direction.x<0?-3.6f:3.6f)-eye.x;
+                        var pane=ray.GetPoint(Mathf.Min(Mathf.Abs(reach/ray.direction.x),ray.direction.z>0?(13-eye.z)/ray.direction.z:99));
+                        int side=pane.x<0?0:1,bay=0;
+                        while(bay<5 && pane.z<uprights[side][bay].Bounds.center.z) bay++;
+                        if(!blocked && ray.direction.y>.015f) (views[side,bay]??=new()).Add(ray);
+                    }
+                    else
+                    {
+                        hidden++;
+                        if(blocked) continue;
+                        through++;
+                        worst[part.Name]=worst.GetValueOrDefault(part.Name)+1;
+                    }
+                }
+            double cost=clock.Elapsed.TotalMilliseconds/(seen+hidden);
+            string leaks=string.Join(", ",System.Linq.Enumerable.Select(worst,w=>w.Key+" "+w.Value));
+            Require(seen>400 && refused<=seen/200,$"{seen} open lines through the glass, {refused} refused, {cost:F3} ms each");
+            Require(hidden>100 && through<=(seen+hidden)/50,$"{hidden} lines behind glass meet frames and fittings, {through} read past them ({leaks})");
+
+            using var decoy=new Decoy();
+            // No hill, and no crown of a tree either.
+            static bool Empty(Ray ray) => game.Lookout.Look(ray,240).Clear && Scan(ray).State==HandheldScanner.Verdict.None;
+            for(int side=0;side<2;side++)
+            for(int bay=0;bay<6;bay++)
+            {
+                string window=(side==0?"port":"starboard")+" window "+(bay+1);
+                var ray=views[side,bay]?.Find(Empty)??default;
+                Require(ray.direction!=Vector3.zero,window+" has an open view");
+                decoy.Stand(ray,90);
+                var scan=Scan(ray);
+                Require(scan.State==HandheldScanner.Verdict.Read && scan.Name=="REEDHART" && Mathf.Abs(scan.Distance-90)<1,
+                    $"{window} reads {scan.Name} at {scan.Distance:F1} m, {scan.State}");
+            }
+            for(int side=0;side<2;side++)
+                foreach(var upright in uprights[side])
+                {
+                    var points=upright.Mesh.vertices;
+                    var middle=upright.Bounds.center;
+                    var target=points[0];
+                    foreach(var p in points) if(Mathf.Abs(p.y-1.3f)<Mathf.Abs(target.y-1.3f)) target=p;
+                    // Aim at the metal's own middle, not at an edge of it.
+                    var centre=Vector3.zero;
+                    int near=0;
+                    foreach(var p in points) if(Mathf.Abs(p.y-target.y)<.06f) { centre+=p; near++; }
+                    centre/=near;
+                    var eye=new Vector3(middle.x*.45f,1.55f,Mathf.Clamp(middle.z-.4f,1.5f,10.8f));
+                    var ray=new Ray(eye,(centre-eye).normalized);
+                    decoy.Stand(ray,40);
+                    var part=Drawn(ray,cache,out _,out float distance);
+                    var scan=Scan(ray);
+                    Require(part!=null && scan.State==HandheldScanner.Verdict.Blocked && scan.Name==null && scan.Away<=distance+.05f &&
+                        scan.Notice=="BLOCKED" && scan.Reason=="Hull in the way",
+                        $"{(side==0?"port":"starboard")} upright at {middle.z:F1} m blocks at {scan.Away:F2} m, {scan.State}");
+                }
+
+            var open=views[0,3].Find(Empty);
+            // The light in the boarding door, with the stair down outside it.
+            var stands=new Vector3(1.5f,1.47f,-4.1f);
+            Ray? door=null;
+            for(int i=0;i<60 && door==null;i++)
+            {
+                var ray=new Ray(stands,new Vector3(1.18f,.03f+.05f*(i/20),.022f*(i%20-10)).normalized);
+                if(Drawn(ray,cache,out _,out _)==null && Empty(ray)) door=ray;
+            }
+            Require(door!=null,"the boarding door has an open view");
+            decoy.Stand(door.Value,60);
+            var past=Scan(door.Value);
+            Require(past.Name=="REEDHART",$"the boarding door's glass reads {past.Name} at {past.Distance:F1} m, {past.State} {past.Away:F2}");
+            var solid=new Ray(stands,new Vector3(1.18f,-.55f,0).normalized);
+            decoy.Stand(solid,6);
+            Require(Scan(solid).State==HandheldScanner.Verdict.Blocked,"the door below its glass blocks");
+            // Panes in the engine room doors, and the metal between them.
+            foreach(float x in new[]{-.4f,.4f,0})
+            {
+                var aft=game.Lookout.Look(new Ray(new(x,1.6f,-4.4f),Vector3.back),30);
+                Require(x==0?aft.Distance<1.3f:aft.Distance>1.3f,$"engine room door at {x:F1} m stops the view at {aft.Distance:F2} m");
+            }
+            CheckReach(open,decoy);
+            CheckCracks(open,decoy);
+            // Everything else in the cabin is still in the way.
+            foreach(var (what,from,to) in new (string,Vector3,Vector3)[]{
+                ("galley cabinet",new(-1.6f,1.2f,2.4f),new(-3.1f,.4f,2.4f)),("cold store",new(-1.5f,1.6f,1.4f),new(-2.4f,1.2f,-.6f)),
+                ("aft arch",new(1.8f,1.6f,1),new(2.2f,1.4f,-1.5f)),("deck",new(0,1.6f,4),new(-1,0,4.5f)),("helm console",new(0,1.6f,8.2f),new(.1f,.5f,9.8f))})
+            {
+                var ray=new Ray(from,(to-from).normalized);
+                decoy.Stand(ray,30);
+                var scan=Scan(ray);
+                Require(scan.State==HandheldScanner.Verdict.Blocked && scan.Name==null,$"{what} blocks at {scan.Away:F2} m");
+            }
+        }
+
+        static void CheckReach(Ray ray,Decoy decoy)
+        {
+            float Limit(int species,float scale)
+            {
+                decoy.Stand(ray,60,species,scale);
+                return Scan(ray).Limit;
+            }
+            float goat=Limit(0,1),calf=Limit(0,.55f);
+            Require(goat is >150 and <210 && calf>=64 && calf<.7f*goat && Limit(3,1.2f)>goat,
+                $"a steady lens reads a grown Reedhart to {goat:F0} m, a calf to {calf:F0} m and a Frostback to {Limit(3,1.2f):F0} m");
+            string log="";
+            foreach(var (distance,steady,view,state,detail) in new (float,float,float,HandheldScanner.Verdict,int)[]{
+                (60,0,64,HandheldScanner.Verdict.Read,2),(90,0,64,HandheldScanner.Verdict.Steady,2),(80,0,28,HandheldScanner.Verdict.Read,2),
+                (120,0,28,HandheldScanner.Verdict.Steady,2),(120,1,28,HandheldScanner.Verdict.Read,1),(goat-6,1,28,HandheldScanner.Verdict.Read,0),
+                (goat+12,1,28,HandheldScanner.Verdict.TooFar,2)})
+            {
+                decoy.Stand(ray,distance);
+                var scan=Scan(ray,steady,view);
+                Require(scan.State==state && (state!=HandheldScanner.Verdict.Read || scan.Detailed==detail && scan.Name=="REEDHART") &&
+                    (state==HandheldScanner.Verdict.Read)==(scan.Name!=null) && Mathf.Abs(scan.Away-distance)<1.2f,
+                    $"at {distance:F0} m, steady {steady:F0}, view {view:F0} the scanner says {scan.Notice??scan.Name}, detail {scan.Detailed}");
+                if(state==HandheldScanner.Verdict.TooFar) log=scan.Notice+" / "+scan.Reason;
+                if(state==HandheldScanner.Verdict.Steady) Require(scan.Notice=="HOLD STEADY","it asks for a steady hand");
+            }
+            Require(log==$"TOO FAR / Reads within {goat:0} m","the far notice reads "+log);
+            decoy.Stand(ray,20);
+            Require(!(Scan(new Ray(ray.origin,Quaternion.Euler(0,12,0)*ray.direction)).Name=="REEDHART"),"a miss of twelve degrees reads no animal");
+        }
+
+        static void CheckCracks(Ray ray,Decoy decoy)
+        {
+            var pane=typeof(HullDamage).GetField("forward",Hidden).GetValue(game.damage);
+            var trace=pane.GetType().GetMethod("Trace");
+            var outside=new object[]{ray.GetPoint(12),-ray.direction,12f,null};
+            var zone=(HullDamage.Pane)trace.Invoke(pane,outside);
+            Require(zone!=HullDamage.Pane.None,"the port glass is on the line");
+            float before=game.damage.PaneClarity((Vector3)outside[3]);
+            pane.GetType().GetMethod("Fracture").Invoke(pane,new[]{zone,outside[3],1f,false,null});
+            float after=game.damage.PaneClarity((Vector3)outside[3]);
+            decoy.Stand(ray,95);
+            var scan=Scan(ray);
+            pane.GetType().GetMethod("Repair").Invoke(pane,null);
+            Require(after<.75f*before && after>=.5f*before && scan.State==HandheldScanner.Verdict.Read && scan.Certainty<.75f &&
+                game.damage.PaneClarity((Vector3)outside[3])==before,
+                $"cracked glass costs some certainty, {before:P0} to {after:P0}, and still reads at {scan.Certainty:P0}");
+        }
+
+        static IEnumerator RaiseScanner()
+        {
+            void Hold(bool aim)
+            {
+                InputSystem.QueueStateEvent(mouse,aim?new MouseState().WithButton(MouseButton.Right):new MouseState());
+                InputSystem.Update();
+            }
+            var pack=game.Pack;
+            var station=typeof(Expedition).GetMethod("SetStation",Hidden);
+            yield return Tap(Key.Digit3);
+            Require(pack.ScannerEquipped && game.Tools.Current==Inventory.Tool.Detector,"the scanner comes to hand in the cabin");
+            foreach(var seat in new[]{Expedition.Station.Window,Expedition.Station.Helm})
+            {
+                station.Invoke(game,new object[]{seat});
+                yield return null;
+                yield return null;
+                Require(game.Seat==seat && pack.Held==Inventory.Tool.None && !game.Tools.Visible,$"sitting down at the {seat} puts the scanner away");
+                yield return Tap(Key.Digit3);
+                Hold(true);
+                for(int i=0;i<30;i++) yield return null;
+                Require(pack.Scanner.Aiming && game.Tools.Current==Inventory.Tool.Detector && pack.Scanner.Steadiness==1 && game.eyes.fieldOfView<29,
+                    $"the scanner reads from the {seat}, {pack.Scanner.State}");
+                Hold(false);
+                yield return Tap(Key.Digit2);
+                Hold(true);
+                for(int i=0;i<30;i++) yield return null;
+                Require(pack.Scoped && game.eyes.fieldOfView<14,$"the monocular works from the {seat}");
+                Hold(false);
+                yield return Tap(Key.Digit2);
+                Require(!game.Tools.Visible,"the same key puts it away");
+                for(int i=0;i<30;i++) yield return null;
+                station.Invoke(game,new object[]{Expedition.Station.Walking});
+                for(int i=0;i<30;i++) yield return null;
+                Require(game.Seat==Expedition.Station.Walking && !game.ChangingSeat,"back on foot");
+                yield return Tap(Key.Digit3);
+            }
+            yield return Tap(Key.Digit3);
+        }
+    }
+}

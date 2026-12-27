@@ -1270,12 +1270,13 @@ namespace Heliopause
                     Find(guest).Frame.Seated && !Find(guest).Frame.Outside && Find(host).Frame.Seated &&
                     KestrelLounge.Same(Find(guest).Frame.Feet,KestrelLounge.Aft) &&
                     KestrelLounge.Same(Find(host).Frame.Feet,KestrelHelm.Seat));
-                var equipped=game.Pack.Held;
-                yield return Tap(Key.Digit2);
+                yield return Wait("both pilots sit down with their hands free",()=>game.Pack.Held==Inventory.Tool.None && !game.Tools.Visible);
+                yield return Tap(Key.Digit3);
                 Verify(crew.SeatBusy(KestrelLounge.Aft)==IsHost &&
                     game.Seat==(IsHost?Expedition.Station.Helm:Expedition.Station.Window) &&
-                    !game.Pack.Open && game.Pack.Held==equipped && !game.Tools.Visible,
-                    "the aft settee cushion is reserved for the guest and both pilots have their hands free");
+                    !game.Pack.Open && game.Pack.ScannerEquipped && game.Tools.Visible,
+                    "the aft settee cushion is reserved for the guest and both pilots can raise the detector");
+                yield return Tap(Key.Digit3);
                 yield return Sync("observer");
             }
             double prior=Find(host).Frame.Altitude;

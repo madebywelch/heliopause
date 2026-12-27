@@ -12,9 +12,11 @@ namespace Heliopause
 
         public static void Select(bool active) => Fleet.Select(active?ShipType.Sounder:null);
 
+        internal const string CladdingName="Sounder hull";
+
         public static void BuildWalk(Transform parent)
         {
-            var root=new GameObject("Sounder hull").transform;
+            var root=new GameObject(CladdingName).transform;
             root.SetParent(parent,false);
             foreach(var box in Cladding)
             {

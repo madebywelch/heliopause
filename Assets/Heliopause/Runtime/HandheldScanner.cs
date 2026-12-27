@@ -9,6 +9,11 @@ namespace Heliopause
     {
         readonly LifeDetector receiver=new();
         public const float Range=LifeDetector.IdentificationRange;
+        // Animals live out to 250 m. Plants are told apart much nearer than that.
+        const float Farthest=240, Meadow=150;
+        // Seconds to come to rest, and how fast the view may swing meanwhile.
+        const float Rest=1.1f, Swing=5;
+        public enum Verdict { None, Read, Steady, TooFar, Blocked }
         public bool Operating => receiver.Operating || Aiming;
         public int Count => receiver.Count;
         public float Heading { get; private set; }
@@ -25,8 +30,28 @@ namespace Heliopause
         public LifeDetector.Profile? Animal { get; private set; }
         public float? MarineDepth { get; private set; }
         public bool MarineJuvenile { get; private set; }
+        // Why there is or is not a reading. Away is how far off its subject is.
+        public Verdict State { get; private set; }
+        public Lookout.Obstacle Blocker { get; private set; }
+        // In the largest letters on the screen, and a line that explains it.
+        public string Notice => State switch {
+            Verdict.TooFar=>"TOO FAR",Verdict.Blocked=>"BLOCKED",Verdict.Steady=>"HOLD STEADY",_=>null
+        };
+        public string Reason => State==Verdict.TooFar?$"Reads within {Limit:0} m":State!=Verdict.Blocked?null:Blocker switch {
+            Lookout.Obstacle.Ship=>"Hull in the way",Lookout.Obstacle.Ground=>"Ground in the way",
+            Lookout.Obstacle.Trunk=>"Tree in the way",_=>"Something in the way"
+        };
+        public float Away { get; private set; }
+        public float Limit { get; private set; }
+        public float Steadiness { get; private set; }
+        public float Certainty { get; private set; }
+        // 2 is everything, 1 leaves out role, age and diet, 0 is a name.
+        public int Detailed { get; private set; }
+        // An animal under the mark that could be read, before anyone aims.
+        public bool Sighted { get; private set; }
         FloraField flora;
         uint? aimedAnimal;
+        Vector3 held;
 
         public void Forget(uint id)
         {
@@ -40,7 +65,10 @@ namespace Heliopause
             aimedAnimal=null;
             Aiming=aiming;
             Name=Detail=null;
-            Distance=Remaining=0;
+            Distance=Remaining=Away=Limit=Certainty=0;
+            State=Verdict.None;
+            Blocker=Lookout.Obstacle.None;
+            Detailed=2;
             Plant=null;
             Animal=null;
             MarineDepth=null;
@@ -51,6 +79,8 @@ namespace Heliopause
         {
             ClearAim();
             Focus=-1;
+            Steadiness=0;
+            Sighted=false;
             receiver.Reset();
         }
 
@@ -64,11 +94,15 @@ namespace Heliopause
             var eye=game.eyes.transform;
             bool surface=!game.InOrbit && !game.Route.Active && game.Fauna!=null;
             if(!surface) Reset();
-            if(Mouse.current?.rightButton.isPressed==true && (surface || (game.Model && !game.Outside)))
-                Identify(game,new Ray(eye.position,eye.forward),surface);
-            else if(Aiming) ClearAim();
-            if(!surface) return;
+            var ray=new Ray(eye.position,eye.forward);
             var forward=game.Rotation*eye.forward;
+            bool aiming=Mouse.current?.rightButton.isPressed==true && (surface || (game.Model && !game.Outside));
+            Steadiness=!aiming?0:Mathf.MoveTowards(Steadiness,Vector3.Angle(held,forward)<=Swing*dt?1:0,dt/Rest);
+            held=forward;
+            if(aiming) Identify(game,ray,surface);
+            else if(Aiming) ClearAim();
+            Sighted=!aiming && surface && Readable(game,ray);
+            if(!surface) return;
             if(forward.x*forward.x+forward.z*forward.z<.0001f)
                 forward=game.Rotation*game.transform.forward;
             Heading=Mathf.Repeat(Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg,360);
@@ -91,17 +125,88 @@ namespace Heliopause
             }
         }
 
+        // Broadest outline of a body with these radii, in metres.
+        static float Extent(Vector3 radii) => 2*Mathf.Sqrt(radii.x*radii.y*radii.z/Mathf.Min(radii.x,Mathf.Min(radii.y,radii.z)));
+
+        // How far off something of this breadth can be read. A steady hand and
+        // a longer lens gather more light from it. Anything reads at the range
+        // of the sweep, and past the last animals in the field nothing does.
+        internal static float Reach(float extent,float magnification,float steady,float clarity) => clarity*
+            Mathf.Clamp(Range*extent*Mathf.Sqrt(magnification)*(1+.8f*steady),Range,Farthest);
+
+        // The view a lens is measured against. The walking eye has it.
+        static float Magnify(float fov) => Mathf.Tan(32*Mathf.Deg2Rad)/Mathf.Tan(.5f*fov*Mathf.Deg2Rad);
+
+        // Fine detail goes first, then the outline. The name goes last.
+        bool Settle(float distance,float extent,float magnification,float clarity)
+        {
+            Away=distance;
+            Limit=Reach(extent,magnification,1,clarity);
+            bool read=distance<=Reach(extent,magnification,Steadiness,clarity);
+            State=read?Verdict.Read:distance<=Limit?Verdict.Steady:Verdict.TooFar;
+            if(!read) return false;
+            Detailed=distance<=Mathf.Max(Range*clarity,.5f*Limit)?2:distance<=.8f*Limit?1:0;
+            Certainty=clarity*(1-.35f*Mathf.InverseLerp(.5f*Limit,Limit,distance));
+            return true;
+        }
+
+        // The nearest body on the line, or failing that one a hair beside it.
+        // Nobody holds an instrument stiller than a fifth of a degree.
+        const float Tremor=.0035f;
+        static (int land,int marine,float distance,bool exact) Body(Expedition game,Ray ray)
+        {
+            int land=-1,marine=-1;
+            float best=Farthest;
+            bool exact=false;
+            float Off(Vector3 to,out float slack)
+            {
+                float along=Mathf.Max(0,Vector3.Dot(to,ray.direction));
+                slack=Tremor*along;
+                return (to-along*ray.direction).magnitude-slack;
+            }
+            bool Nearer(float struck,float beside)
+            {
+                bool hit=struck<Farthest;
+                float distance=hit?struck:beside;
+                if(exact && !hit || exact==hit && !(distance<best) || !(distance<Farthest)) return false;
+                best=distance;
+                exact=hit;
+                return true;
+            }
+            for(int i=0;i<game.Fauna.Count;i++)
+            {
+                var animal=game.Fauna[i];
+                if(Off(animal.Position-ray.origin,out float slack)>3*animal.Scale) continue;
+                if(Nearer(BodyHit(ray,animal,0),BodyHit(ray,animal,slack))) (land,marine)=(i,-1);
+            }
+            for(int i=0;i<(game.Marine?.Count??0);i++)
+            {
+                var swimmer=game.Marine[i];
+                if(Off(swimmer.Position-ray.origin,out float slack)>swimmer.Body.magnitude) continue;
+                var inverse=Quaternion.Inverse(Quaternion.LookRotation(swimmer.Forward,swimmer.Up));
+                float Hit(float more) => Ellipsoid(inverse*(ray.origin-swimmer.Position),inverse*ray.direction,swimmer.Body+more*Vector3.one);
+                if(Nearer(Hit(0),Hit(slack))) (land,marine)=(-1,i);
+            }
+            return (land,marine,best,exact);
+        }
+
+        static float Size(Expedition game,int land,int marine) => land>=0?
+            Extent(FaunaModels.Build(game.Fauna[land].Species).Girth)*game.Fauna[land].Scale:Extent(game.Marine[marine].Body);
+
+        // Whether raising the instrument here would read an animal.
+        static bool Readable(Expedition game,Ray ray)
+        {
+            var (land,marine,distance,_)=Body(game,ray);
+            if(land<0 && marine<0) return false;
+            var sight=game.Lookout.Look(ray,distance);
+            return sight.Clear && distance<=Reach(Size(game,land,marine),Magnify(Inventory.Zoomed),1,sight.Clarity);
+        }
+
         void Identify(Expedition game,Ray ray,bool surface)
         {
             ClearAim(true);
-            float limit=Range;
-            bool trunk=false;
-            Physics.SyncTransforms();
-            if(Physics.Raycast(ray,out var hit,limit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-            {
-                limit=hit.distance;
-                trunk=hit.collider.TryGetComponent<FloraTrunk>(out _);
-            }
+            var sight=game.Lookout.Look(ray,Farthest);
+            float limit=sight.Distance,magnification=Magnify(game.eyes.fieldOfView);
             // The vessel stays in deck coordinates even during a transfer. Only
             // the living crown above the ceramic collar is a valid specimen.
             if(game.Model && !game.Outside)
@@ -110,66 +215,66 @@ namespace Heliopause
                     ray.direction,new Vector3(.33f,.31f,.32f));
                 if(rangeToLeaves<limit)
                 {
-                    Distance=limit=rangeToLeaves;
+                    Distance=Away=rangeToLeaves;
                     Name="Atrium fern";
                     Detail="Cultivated";
-                    trunk=false;
+                    State=Verdict.Read;
+                    Certainty=1;
+                    return;
                 }
             }
-            if(!surface) return;
             // Resolve the nearest visible surface before copying any attributes.
             // Marine and terrestrial IDs are separate namespaces.
-            int land=-1,marine=-1;
-            for(int i=0;i<game.Fauna.Count;i++)
+            var (land,marine,distance,_)=surface?Body(game,ray):(-1,-1,0,false);
+            bool animal=land>=0 || marine>=0,seen=animal && distance<=limit;
+            if(surface)
             {
-                var animal=game.Fauna[i];
-                float distance=BodyHit(ray,animal);
-                if(!(distance<limit)) continue;
-                land=i;
-                limit=distance;
-                trunk=false;
-            }
-            if(game.Marine!=null)
-                for(int i=0;i<game.Marine.Count;i++)
+                // Only the simplified trunk physics shell can precede its bark mesh.
+                if(!flora) flora=game.weather.GetComponent<FloraField>();
+                float reach=Mathf.Min(Meadow,sight.Obstacle==Lookout.Obstacle.Trunk?limit+.04f:limit);
+                if(flora && flora.Identify(ray,seen?Mathf.Min(reach,distance):reach,out var plant,out var variety,out float range,
+                    out var ecology,out float remaining) &&
+                    // The grass around its legs does not hide an animal.
+                    !(seen && range>.85f*distance))
                 {
-                    var swimmer=game.Marine[i];
-                    var inverse=Quaternion.Inverse(Quaternion.LookRotation(swimmer.Forward,swimmer.Up));
-                    float distance=Ellipsoid(inverse*(ray.origin-swimmer.Position),inverse*ray.direction,swimmer.Body);
-                    if(!(distance<limit)) continue;
-                    marine=i;
-                    limit=distance;
-                    trunk=false;
+                    if(!Settle(range,ecology.Role switch {FloraRole.Canopy=>3,FloraRole.Understory=>1.2f,_=>.6f},magnification,sight.Clarity)) return;
+                    Name=plant;
+                    Detail=variety;
+                    Distance=range;
+                    Plant=ecology;
+                    Remaining=remaining;
+                    return;
                 }
-
-            // Only the simplified trunk physics shell can precede its bark mesh.
-            if(!flora) flora=game.weather.GetComponent<FloraField>();
-            if(trunk) limit=Mathf.Min(Range,limit+.04f);
-            if(flora && flora.Identify(ray,limit,out var plant,out var variety,out float range,
-                out var ecology,out float remaining))
-            {
-                Name=plant;
-                Detail=variety;
-                Distance=range;
-                Plant=ecology;
-                Remaining=remaining;
             }
-            else if(marine>=0)
+            if(!seen)
+            {
+                // Say when metal is in the way. A ridge only counts right in
+                // front of an animal, or this would find what is hidden behind.
+                if(sight.Obstacle is Lookout.Obstacle.Ship or Lookout.Obstacle.Object || animal && distance-limit<8)
+                {
+                    State=Verdict.Blocked;
+                    Blocker=sight.Obstacle;
+                    Away=limit;
+                }
+                return;
+            }
+            if(!Settle(distance,Size(game,land,marine),magnification,sight.Clarity)) return;
+            Distance=distance;
+            if(marine>=0)
             {
                 var swimmer=game.Marine[marine];
                 Name=swimmer.Name;
                 Detail=swimmer.Activity;
-                Distance=limit;
                 MarineDepth=swimmer.Depth;
                 MarineJuvenile=swimmer.Juvenile;
             }
-            else if(land>=0)
+            else
             {
-                var animal=game.Fauna[land];
-                aimedAnimal=animal.Id;
-                Name=animal.Name;
-                Detail=receiver.Observe(animal);
-                Distance=limit;
-                Animal=receiver.Describe(animal);
+                var body=game.Fauna[land];
+                aimedAnimal=body.Id;
+                Name=body.Name;
+                Detail=receiver.Observe(body);
+                Animal=receiver.Describe(body);
             }
         }
 
@@ -185,13 +290,14 @@ namespace Heliopause
 
         // Animals use instanced animation. Fit the torso and feeding head in
         // their current body frame, preserving the ray parameter in metres.
-        static float BodyHit(Ray ray,in FaunaContact animal)
+        static float BodyHit(Ray ray,in FaunaContact animal,float slack)
         {
             if(animal.Scale<=0) return float.PositiveInfinity;
             var inverse=Quaternion.Inverse(Quaternion.LookRotation(animal.Forward,animal.Normal));
+            float scale=animal.Scale;
             var start=inverse*(ray.origin-animal.Position)/animal.Scale;
             var direction=inverse*ray.direction/animal.Scale;
-            float Part(Vector3 center,Vector3 radii) => Ellipsoid(start-center,direction,radii);
+            float Part(Vector3 center,Vector3 radii) => Ellipsoid(start-center,direction,radii+slack/scale*Vector3.one);
             var build=FaunaModels.Build(animal.Species);
             float rest=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.067f,1,animal.Rest));
             float young=animal.LifespanYears>0?1-Mathf.Clamp01(animal.Maturity):0;
@@ -225,9 +331,18 @@ namespace Heliopause
         void DrawScanner(float w,float h)
         {
             var scanner=game.Pack.Scanner;
-            if(!scanner.Aiming) return;
             float mx=w*.5f,my=h*.5f;
-            var tint=scanner.Name==null?frost:water;
+            if(!scanner.Aiming)
+            {
+                if(!scanner.Sighted) return;
+                Fill(mx-3,my-3,6,6,Color.black);
+                Fill(mx-2,my-2,4,4,water);
+                return;
+            }
+            var tint=scanner.State switch {
+                HandheldScanner.Verdict.Read or HandheldScanner.Verdict.Steady=>water,
+                HandheldScanner.Verdict.None=>frost, _=>amber
+            };
             for(int i=-1;i<=1;i+=2)
             {
                 Fill(mx+i*9-5,my-2,10,4,Color.black);

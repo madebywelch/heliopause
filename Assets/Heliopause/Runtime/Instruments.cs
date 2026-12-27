@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0053";
+        public const string BuildNumber="0054";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -429,7 +429,7 @@ namespace Heliopause
             bool panels=helm && !game.Exterior && game.systems.IsOn("Instruments");
             if(game.Pack.Scoped && !game.Exterior) DrawMonocular(w,h);
             LifeDisplay(h);
-            if(game.Pack.Scanner.Operating && game.Pack.Scanner.Aiming) DrawScanner(w,h);
+            if(game.Pack.Scanner.Operating && !game.Exterior) DrawScanner(w,h);
             if(helm) DriveDisplay(w,h);
             DrawFreightPin(w,h,scale);
             if (game.Exterior || game.Pack.Scoped) return;

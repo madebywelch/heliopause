@@ -33,6 +33,8 @@ namespace Heliopause
     {
         internal const int Cartridge=(int)Items.Bottle;
         public const int Magnification=6;
+        // Vertical view with the button held. Only the monocular goes further.
+        internal const float Zoomed=28;
         public const int BeltSize=8, SlotCount=BeltSize*4;
         public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit }
         internal string StoredCount { get; private set; }
@@ -44,6 +46,9 @@ namespace Heliopause
         internal HomeSite LockerSite { get; private set; }
         internal ushort Locker { get; private set; }
         Tool equipped;
+        // Sitting down puts the tool away until it is asked for again.
+        Expedition.Station place;
+        bool resting;
         float transferEnd;
         int displayedSeconds=-1, counted=-1;
         string transferReceipt;
@@ -51,7 +56,7 @@ namespace Heliopause
         public int Selected { get; private set; }
         public int Dragging { get; private set; }=-1;
         public Tool this[int slot] => (uint)slot<SlotCount?Store.Slots[slot].Item:Tool.None;
-        public Tool Held => Time.time<transferEnd?Tool.Cartridge:equipped;
+        public Tool Held => Time.time<transferEnd?Tool.Cartridge:resting?Tool.None:equipped;
         public bool Equipped => Held==Tool.Monocular;
         public bool ScannerEquipped => Held==Tool.Detector;
         public HandheldScanner Scanner { get; }=new();
@@ -168,7 +173,7 @@ namespace Heliopause
                 return;
             }
             if(Open) RefreshSuit(game);
-            if(ScannerEquipped && !Open && OnFoot(game)) Scanner.Tick(game,dt);
+            if(ScannerEquipped && !Open && Handy(game)) Scanner.Tick(game,dt);
             else if(Scanner.Operating) Scanner.Reset();
         }
 
@@ -183,11 +188,15 @@ namespace Heliopause
         internal static bool OnFoot(Expedition game) => game.Seat==Expedition.Station.Walking &&
             !game.ChangingSeat && !game.Exterior && !game.Lost && !game.AtTitle;
 
+        // A tool can be raised from the helm and the lounge as well as on foot.
+        internal static bool Handy(Expedition game) => OnFoot(game) ||
+            game.Seat is Expedition.Station.Helm or Expedition.Station.Window && !game.Exterior && !game.Lost && !game.AtTitle;
+
         internal float View(Expedition game,float normal,bool held)
         {
             if(Carrying(game)) held=false;
-            Scoped=Equipped && held && OnFoot(game) && !game.Paused;
-            if(!Scoped) return held?28:normal;
+            Scoped=Equipped && held && Handy(game) && !game.Paused;
+            if(!Scoped) return held?Zoomed:normal;
             // Magnification scales the focal length, not the field angle.
             return 2*Mathf.Rad2Deg*Mathf.Atan(Mathf.Tan(normal*Mathf.Deg2Rad*.5f)/Magnification);
         }
@@ -280,7 +289,9 @@ namespace Heliopause
 
         internal void Use(Expedition game,int slot)
         {
-            if(!OnFoot(game) || Carrying(game) || Open!=game.Paused || Dragging>=0 || At(slot).Empty) return;
+            if(!Handy(game) || Carrying(game) || Open!=game.Paused || Dragging>=0 || At(slot).Empty) return;
+            // Only what one looks through comes out in a seat.
+            if(!OnFoot(game) && At(slot).Item is not (Tool.Monocular or Tool.Detector)) return;
             Selected=slot;
             if(slot>=SlotCount) { SendAcross(slot); return; }
             if(slot>=BeltSize)
@@ -306,6 +317,7 @@ namespace Heliopause
                 return;
             }
             equipped=Held==item?Tool.None:item;
+            resting=false;
             transferEnd=0;
             Scoped=false;
             Scanner.Reset();
@@ -377,7 +389,14 @@ namespace Heliopause
 
         internal bool Handle(Expedition game,Keyboard k)
         {
-            if(!OnFoot(game) || Carrying(game))
+            if(game.Seat!=place)
+            {
+                place=game.Seat;
+                resting=place!=Expedition.Station.Walking;
+                Scoped=false;
+                Scanner.Reset();
+            }
+            if(!Handy(game) || Carrying(game))
             {
                 Scoped=false;
                 if(!Open) return false;
@@ -400,7 +419,7 @@ namespace Heliopause
             }
             if(game.Paused || Mouse.current==null) Scoped=false;
             if(game.Paused || k.escapeKey.wasPressedThisFrame) return false;
-            if(k.tabKey.wasPressedThisFrame)
+            if(k.tabKey.wasPressedThisFrame && OnFoot(game))
             {
                 Show(game);
                 if(game.AtStores)
@@ -526,7 +545,7 @@ namespace Heliopause
             Text(150,102,kit.Weight,15,SteelText,100);
             Text(664,102,kit.StoredCount,15,SteelText,93,true);
             Text(36,434,"Quick access",20,Ivory,230);
-            Text(533,437,"Use keys 1 to 8 on foot",15,SteelText,224,true);
+            Text(533,437,"Keys 1 to 8, on foot or seated",15,SteelText,224,true);
             bool two=kit.Beside!=null;
             for(int i=0;i<(two?Inventory.Total:Inventory.SlotCount);i++) InventorySlot(kit,i);
 

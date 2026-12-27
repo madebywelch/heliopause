@@ -1,3 +1,9 @@
+0054
+- Scanner and monocular work through the ship's windows
+- They come out in the lounge and at the helm too, keys 2 and 3
+- Farther reach: a steady hand reads big animals beyond 180 m
+- No reading? The scanner says too far, blocked or hold steady
+- A small dot shows when the animal ahead can be read
 0053
 - Afloat: W A S D moves the ship, the mouse turns it, X holds it
 - A then W no longer throws you to the right

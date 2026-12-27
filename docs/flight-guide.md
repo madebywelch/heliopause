@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0053 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0054 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -236,9 +236,9 @@ Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or 
 
 Press **Space** to jump toward the bed or across a gap. Your momentum carries through the jump, even if you turn to look around or release the keys. Use **W A S D** for small corrections in the air. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand.
 
-Press **Tab** to open the pack. Drag items between 24 storage slots and eight numbered quick slots. Aboard, or within six meters of the hatch, the ship's stores lie open beside it. Hold **Shift** and click to send an item across. By default, **1** opens your spare air, ten minutes that opens by itself when the suit runs dry and refills wherever the suit does. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool.
+Press **Tab** to open the pack. Drag items between 24 storage slots and eight numbered quick slots. Aboard, or within six meters of the hatch, the ship's stores lie open beside it. Hold **Shift** and click to send an item across. By default, **1** opens your spare air, ten minutes that opens by itself when the suit runs dry and refills wherever the suit does. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool. Sitting down puts a tool away. In the lounge and at the helm the numbers of the monocular and the scanner bring it out again, and both work through the windows.
 
-**3** equips the handheld life detector. It scans within 64 m. Hold right click and aim at a specimen for detail.
+**3** equips the handheld life detector. It scans within 64 m. Hold right click and aim at a specimen for detail. It works through every window, on foot, from the lounge and at the helm. Hold still and it reads farther: a grown Reedhart to about 180 m, a calf or a small fish less, a Frostback more. Far away it gives only a name and how certain it is. A dot in the middle of the view means it can read what you are looking at. Otherwise the screen says **HOLD STEADY**, **TOO FAR** with the distance, or **BLOCKED** and by what. Cracked or streaming glass shortens its reach.
 
 - Land animals show age, role and diet. Watch juveniles follow adults and sentinels warn the herd. A hard ship strike can kill an animal and remove its signal from both scanners.
 - Plants progress from sprout to juvenile, mature and senescent. Check their role and need for light, water and minerals. Fungi need water and litter. Look for pale, dwarf or broad forms. Revisit a grazed patch to watch its remaining forage recover.

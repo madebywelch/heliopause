@@ -100,6 +100,15 @@ namespace Heliopause
             return hit.Trace(point,inward,reach,out contact);
         }
 
+        // Share of an instrument's reach that is left behind the glass here.
+        // Crazing and running water scatter light but never hide a whole animal.
+        internal float PaneClarity(Vector3 point)
+        {
+            float haze=LocalHull?Mathf.Max(forward?.Haze(point)??0,observation?.Haze(point)??0):0;
+            float water=game.InOrbit?0:Mathf.InverseLerp(.35f,1,game.weather.Airflow.Rain);
+            return (1-.35f*haze)*(1-.2f*water);
+        }
+
         void ImpactSound(Vector3 point,float speed,bool leg)
         {
             if(game && game.sounds) game.sounds.Collision(impact,point,speed,leg);

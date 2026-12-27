@@ -187,6 +187,17 @@ namespace Heliopause
             _ => new(p.z,(p.y-Mathf.Abs(p.x))*.707107f)
         };
 
+        // How much of the view through one point the crazing scatters. It is
+        // dense beside a blow and gone an arm's length away.
+        internal float Haze(Vector3 p)
+        {
+            float haze=0;
+            for(int i=0;i<faults.Length;i++)
+                if(faults[i].w>0) haze=Mathf.Max(haze,Mathf.Min(1,faults[i].w)*
+                    (1-Mathf.InverseLerp(faults[i].z+.08f,faults[i].z+.75f,(centers[i]-p).magnitude)));
+            return haze;
+        }
+
         static int Start(Pane zone) => ((int)zone-1)*Marks;
         public bool Damaged(Pane zone,bool opening)
         {

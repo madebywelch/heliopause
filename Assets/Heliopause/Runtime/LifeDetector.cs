@@ -115,19 +115,19 @@ namespace Heliopause
             return animal.Position+up*(chest*animal.Scale);
         }
 
-        bool Visible(Vector3 target,Vector3 eye,bool handheld,ref bool synced)
+        bool Visible(Expedition game,Vector3 target,Vector3 eye,bool handheld,ref bool synced)
         {
             var origin=handheld?eye:Aperture;
             var aim=target-origin;
             float length=aim.magnitude;
             if(!(length>0)) return false;
+            // The portable unit looks out of the windows like its owner.
+            if(handheld) return game.Lookout.Look(new Ray(origin,aim/length),length).Clear;
             if(!synced)
             {
                 Physics.SyncTransforms();
                 synced=true;
             }
-            // The portable unit must also respect the cabin bulkheads.
-            if(handheld) return !Physics.Raycast(origin,aim/length,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             int n=Physics.RaycastNonAlloc(origin,aim/length,hits,length,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<n;i++)
@@ -236,7 +236,7 @@ namespace Heliopause
                 if(Mathf.Repeat(azimuth-Compass(offset),360)<arc)
                 {
                     var target=marine?swimmer.Position:Chest(animal,up);
-                    if(!Visible(target,eye,handheld,ref synced)) continue;
+                    if(!Visible(game,target,eye,handheld,ref synced)) continue;
                     track.HasPrevious=known;
                     track.lastEast=track.east;
                     track.lastNorth=track.north;

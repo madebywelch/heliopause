@@ -1734,7 +1734,9 @@ namespace Heliopause
         {
             var detector=e.Fauna.Detector;
             yield return Tap(Key.Digit3);
-            Check(e.Pack.Held==Inventory.Tool.None && !e.Tools.Visible,"helm input cannot raise a handheld detector");
+            Check(e.Pack.ScannerEquipped && e.Tools.Visible,"the handheld detector can be raised at the helm");
+            yield return Tap(Key.Digit3);
+            Check(e.Pack.Held==Inventory.Tool.None && !e.Tools.Visible,"and put away again with the same key");
             yield return Tap(Key.Tab);
             Check(e.avionics.LifeMap && !e.Pack.Open && !e.Paused && detector.Pulsing && detector.Operating && !detector.Enabled &&
                 Mathf.Abs(detector.LoadKW-.28f)<.001f,"Tab at the helm powers one sweep without opening inventory");
@@ -4076,7 +4078,7 @@ namespace Heliopause
             {
                 yield return null;
                 foreach(var voice in e.sounds.GetComponentsInChildren<AudioSource>())
-                    if(voice.isPlaying && voice.clip.name.StartsWith("Fabric",StringComparison.Ordinal)) cloth=Mathf.Max(cloth,voice.volume);
+                    if(voice.isPlaying && voice.clip && voice.clip.name.StartsWith("Fabric",StringComparison.Ordinal)) cloth=Mathf.Max(cloth,voice.volume);
             }
             Press();
             yield return null;
@@ -5300,7 +5302,9 @@ namespace Heliopause
             Check(CabinDry(runoff),"spray and runoff stay outside cabin and engineering bay");
             int priorHits=rain.Impacts;
             e.weather.shower.gameObject.SetActive(false);
-            yield return new WaitForSeconds(.25f);
+            // On a busy machine one frame can last a quarter of a second, and the check would run before the rain moves.
+            float rained=0;
+            for(int seen=0;rained<.25f || seen<8;seen++) { yield return null; rained+=Time.deltaTime; }
             Check(rain.Impacts>priorHits && CabinDry(e.weather.shower,Covered),"returning to rain restores the catchment before emission");
 
 
