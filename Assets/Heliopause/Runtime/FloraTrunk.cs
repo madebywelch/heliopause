@@ -77,6 +77,22 @@ namespace Heliopause
             lastBrush=now;
         }
 
+        // A sapling goes over in front of a vehicle that can bring enough force
+        // to bear. Anything stouter holds, and the bumper meets the collider.
+        internal bool GiveWay(Vector3 motion,float kilograms,out float work)
+        {
+            work=0;
+            float pace=motion.magnitude;
+            if(!shape || !shape.enabled || !field || !transform.parent || !(pace>.2f)) return false;
+            float hold=field.Hold(this);
+            if(hold>FloraBody.Push(kilograms,Orbit.GravityAt(field.game.Altitude),pace)) return false;
+            var way=transform.parent.InverseTransformDirection(motion);
+            way.y=0;
+            field.Fell(this,way.normalized,pace,.45f);
+            work=670*hold;
+            return !shape.enabled;
+        }
+
         public bool Strike(Vector3 normal,float closing) =>
             Strike(normal,closing,transform.position+transform.up*(3*transform.localScale.y),-normal*closing);
 

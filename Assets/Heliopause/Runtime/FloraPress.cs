@@ -20,6 +20,9 @@ namespace Heliopause
         readonly Vector4[] supports=new Vector4[8];
         readonly Vector4[] flights=new Vector4[4];
 
+        // Center and half size of a landing foot, empty once it is lost.
+        internal (Vector4 center,Vector4 extent) Foot(int leg) => (supports[2*leg],supports[2*leg+1]);
+
         void Stairs(BoardingSteps steps)
         {
             var run=BoardingSteps.StairRun;
@@ -101,8 +104,17 @@ namespace Heliopause
                     supports[2*i]=Vector4.zero;
                     continue;
                 }
+                // Only the shoe stands on the growth. A box around the raked
+                // strut would cut a bare square out of the plants beside it.
                 var bounds=parts[0].bounds;
-                for(int j=1;j<parts.Length;j++) bounds.Encapsulate(parts[j].bounds);
+                float top=bounds.max.y;
+                for(int j=1;j<parts.Length;j++)
+                {
+                    var part=parts[j].bounds;
+                    top=Mathf.Max(top,part.max.y);
+                    if(part.min.y<bounds.min.y) bounds=part;
+                }
+                bounds.max=new Vector3(bounds.max.x,top,bounds.max.z);
                 var center=bounds.center;
                 supports[2*i]=new Vector4(center.x,center.y,center.z,1);
                 supports[2*i+1]=bounds.extents+Vector3.one*.025f;

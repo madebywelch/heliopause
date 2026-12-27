@@ -38,6 +38,7 @@ namespace Heliopause
     {
         Ruts ruts;
         readonly Rolling[] vehicles=new Rolling[1+CrewCoordinates.Capacity];
+        float sap;
 
         // Called once a frame for every ridden trike in sight. Tracks are laid
         // by each observer from the pose it already has, on the terrain it has
@@ -48,7 +49,11 @@ namespace Heliopause
             if(!game.TryGetComponent<Footprints>(out var land)) land=game.gameObject.AddComponent<Footprints>();
             land.Tide();
             int before=land.ruts.Version;
-            (land.vehicles[slot]??=new Rolling()).Advance(land,gear,dt);
+            var wheels=land.vehicles[slot]??=new Rolling();
+            land.sap=slot==0 && land.field ? land.field.Stain : 0;
+            wheels.Advance(land,gear,dt);
+            // Only the rider reports what the wheels ran over. See FloraTread.
+            if(slot==0 && land.field) land.field.Wheels(gear,wheels,dt);
             if(land.ruts.Version==before) return;
             float away=(gear.Position-game.eyes.transform.position).magnitude;
             land.rolled|=away<6;
@@ -345,6 +350,9 @@ namespace Heliopause
                 for(int i=0;i<pens.Length;i++) pens[i].rolled=(149+307*i)*TreadPitch;
             }
 
+            internal Vector3 Weight { get; private set; }
+            internal float Slip { get; private set; }
+            internal float Speed => speed;
             internal float Depth(int wheel) => pens[wheel].down ? pens[wheel].last.depth : 0;
             internal float Smear(int wheel) => pens[wheel].down ? pens[wheel].last.smear : 0;
 
@@ -407,6 +415,7 @@ namespace Heliopause
                 float spin=Mathf.Abs(gear.Throttle)*Mathf.InverseLerp(1.6f,3.6f,Mathf.Abs(accel))*Mathf.InverseLerp(4,.8f,Mathf.Abs(now));
                 float scrub=Mathf.Clamp(sway/11,-1,1);
                 var load=Load(gear.CargoKg,accel/Mathf.Max(gravity,6)+ahead.y,sway/Mathf.Max(gravity,9));
+                (Weight,Slip)=(load,Mathf.Max(Mathf.Max(brake,spin),Mathf.Abs(scrub)));
                 var from=new Vector3((float)(east-land.East),level-game.Local.Position.y,(float)(z-land.North)-step.z);
                 if(fresh) from=p;
                 int n=Mathf.Clamp(Mathf.CeilToInt(step.magnitude/Stride),1,16);
@@ -456,7 +465,7 @@ namespace Heliopause
                 t.depth=Mathf.Min(Limit,Deepest*bed.Give*weight*(1+.35f*smear)*(sink?1.15f:1));
                 t.joint.press=new(t.depth,bed.Crisp,bed.Stones,half);
                 // A sliding tyre tears down to darker soil.
-                t.joint.slip=new(lean,smear,Mathf.Lerp(bed.Dark,Mathf.Max(bed.Dark,.7f*bed.Crisp),smear),1);
+                t.joint.slip=new(lean,smear,Mathf.Max(Mathf.Lerp(bed.Dark,Mathf.Max(bed.Dark,.7f*bed.Crisp),smear),.8f*land.sap),1);
                 return t;
             }
 

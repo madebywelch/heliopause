@@ -83,7 +83,8 @@ namespace Heliopause
             new("Trikes",Flow.State,Writer.Owner,1,(c,g)=>new CrewTrikes(c,g)),
             new("Contacts",Flow.Log,Writer.Host,1,(c,g)=>new CrewContacts(c,g)),
             new("Cells",Flow.State,Writer.Host,1,(c,g)=>new CrewCells(c,g)),
-            new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g))
+            new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g)),
+            new("Tread",Flow.Log,Writer.Host,1,(c,g)=>new CrewTread(c,g))
         };
 
         const int Header=7, MaxRecord=16384;

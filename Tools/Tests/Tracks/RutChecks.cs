@@ -19,7 +19,7 @@ namespace Heliopause
     // them, rut-cost times them, rut-ride rides through the game, rut-beds
     // photographs them, rut-turns goes the awkward ways, rut-weather rains on
     // them and rut-drive looks back along a drive.
-    public static class RutChecks
+    public static partial class RutChecks
     {
         static Expedition game;
         static string only;
@@ -50,6 +50,7 @@ namespace Heliopause
             if(Wanted("rut-survey")) yield return Survey();
             if(Wanted("rut-turns")) yield return Turns();
             if(Wanted("rut-weather")) yield return Weather();
+            if(only.StartsWith("crush",StringComparison.Ordinal)) yield return Crush();
         }
 
         static IEnumerator Park(LandingSite site)

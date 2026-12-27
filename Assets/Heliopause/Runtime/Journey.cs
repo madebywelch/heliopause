@@ -133,6 +133,7 @@ namespace Heliopause
             game.Map.CapturePins(state);
             game.Pack.Capture(state);
             game.damage.Capture(state);
+            game.weather.GetComponent<FloraField>()?.Capture(state);
             if(!store.Write(state)) game.CrewNotice(store.Problem);
         }
     }
@@ -160,6 +161,7 @@ namespace Heliopause
             suitSeconds=state.Suit;
             weather.Airflow.Seek(state.Weather,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
             damage.Restore(state);
+            weather.GetComponent<FloraField>()?.Restore(state);
             if(state.Hull.Trike) Cells.Restore(state);
             EnsureTrike();
             state.Trike.Restore(Trike,state.Air.Present?state.TrikeAir:TrikeTether.Capacity);

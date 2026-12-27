@@ -21,6 +21,7 @@ namespace Heliopause
         readonly List<Vector4> uv = new(), joints = new(), tissue = new(), crown = new();
         readonly List<int> faces = new();
         int blades;
+        float stout, pulp; // Thickest stem and fruit, for FloraBody
 
         public static float Range(int species) => species switch
         {
@@ -31,7 +32,21 @@ namespace Heliopause
         public static Mesh Build(int world, int species, int variant, int lod) =>
             Build(FloraLineage.For(world,species,variant),lod);
 
-        public static Mesh Build(FloraLineage lineage, int lod)
+        public static Mesh Build(FloraLineage lineage, int lod) =>
+            Raise(lineage,lod).Finish($"Flora {lineage.World}/{lineage.Species}/{lineage.Variant} LOD{lod}", false);
+
+        // Measured on the plant that is drawn, so a new species needs no entry
+        // in a table to know what it takes to break it.
+        internal static FloraBody Body(FloraLineage lineage)
+        {
+            var plant = Raise(lineage,1);
+            float height = .01f;
+            foreach (var p in plant.points) height = Max(height,p.y);
+            // The shader folds by the same softness.
+            return new FloraBody(height,plant.stout,plant.pulp,Clamp01(lineage.Species-.74f),lineage.Stiffness);
+        }
+
+        static FloraGeometry Raise(FloraLineage lineage, int lod)
         {
             var plant = new FloraGeometry(lineage,lod);
             int species = lineage.Species;
@@ -60,7 +75,7 @@ namespace Heliopause
                 if (species == 2) plant.LanternMat();
                 if (species == 3) plant.RibbonSedge();
             }
-            return plant.Finish($"Flora {lineage.World}/{species}/{lineage.Variant} LOD{lod}", false);
+            return plant;
         }
 
         public static Mesh Trunk(int world, int variant) => Trunk(FloraLineage.For(world,0,variant));
@@ -360,6 +375,7 @@ namespace Heliopause
         void Stem(Shoot path, float radius, float end, int sides, int steps, bool main = false, Bough branch = default)
         {
             int start = points.Count;
+            stout = Max(stout,radius);
             Vector3 u = Abs(path.Axis(0).y) > .8f ? right : up;
             for (int j = 0; j <= steps; j++)
             {
@@ -705,6 +721,7 @@ namespace Heliopause
             var tangent = Cross(axis,Ray(angle)).normalized;
             var side = Cross(axis,tangent);
             int start = points.Count;
+            pulp = Max(pulp,radius*lineage.Width);
             Vertex(basePoint,bottom,0,0,0,joint);
             for (int j = 1; j < steps; j++)
             {

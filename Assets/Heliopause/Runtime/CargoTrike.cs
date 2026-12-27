@@ -121,6 +121,7 @@ namespace Heliopause
         static readonly Vector3 Park=new(ParkX,Deck,TrikeModel.Berth);
         readonly Expedition game;
         readonly BoxCollider chassis;
+        readonly FloraField flora;
         TrikeRider rider;
         Transform caseView;
         Vector3 skid;
@@ -225,6 +226,7 @@ namespace Heliopause
             Model=new TrikeModel(ship);
             Root.SetPositionAndRotation(Park,Quaternion.Euler(0,180,0));
             chassis=Model.Contact();
+            flora=ship.GetComponent<FloraField>();
             Tether=new TrikeTether(game,this);
             bays=new TrikeCells(game.Cells,Model,game.FreightPeer);
         }

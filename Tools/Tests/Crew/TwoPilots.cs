@@ -276,6 +276,7 @@ namespace Heliopause
         {
             yield return ReplayedTerrain();
             yield return ReplayedPlants();
+            yield return ReplayedTread();
         }
 
         IEnumerator PersonalStorage(bool reconnect)
@@ -943,6 +944,7 @@ namespace Heliopause
             yield return SharedTerrain();
             yield return WildlifePair();
             yield return CheckPlants();
+            yield return CheckTread();
             yield return CheckPublicDepots();
             yield return Wait("remote vessel materialized",()=>GameObject.Find(RemoteName));
             var other=GameObject.Find(RemoteName).transform;

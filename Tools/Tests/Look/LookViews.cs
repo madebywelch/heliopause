@@ -3172,7 +3172,7 @@ namespace Heliopause
             }
 
             // Wheel tracks move the ship to other ground, so they run alone.
-            if(Only.StartsWith("rut",StringComparison.Ordinal))
+            if(Only.StartsWith("rut",StringComparison.Ordinal) || Only.StartsWith("crush",StringComparison.Ordinal))
             {
                 Helmet(false);
                 yield return RutChecks.Run(game,Only,(label,eye,target,fov)=>Photograph(label,eye,target,fov),Frames);

@@ -68,8 +68,6 @@ Shader "Heliopause/Flora"
         float4 _FloraCrew, _CrewWalkers[18], _CrewShips[3], _CrewAccess[9], _CrewSupports[24], _CrewBikes[3], _CrewScale;
         float4x4 _CrewHullFrames[3], _CrewBikeFrames[3];
         TEXTURE2D(_CrewShell);
-        TEXTURE2D(_RutWideMap); SAMPLER(sampler_RutWideMap); // Blue is where a wheel has rolled, from WheelRuts.cs
-        float4 _RutWide;
 
         // The ship stays at the render origin. This section follows the
         // pressure hull, low side strakes, nozzles and aft shoulders in metres.
@@ -431,13 +429,6 @@ Shader "Heliopause/Flora"
                     crush = max(crush,stamp*mark.w*soft);
                 }
             }
-            // Blades stay down along a wheel track for as long as it lasts.
-            [branch] if(soft>0 && _RutWide.z>0)
-            {
-                float2 rut=(float2(dot(root,_FloraEast.xyz),dot(root,_FloraNorth.xyz))-_RutWide.xy)*_RutWide.z;
-                if(all(abs(rut)<.49))
-                    crush=max(crush,.94*soft*smoothstep(.08,.5,SAMPLE_TEXTURE2D_LOD(_RutWideMap,sampler_RutWideMap,rut+.5,0).b));
-            }
             float3 stem = p-root;
             float lift = max(0,dot(stem,up)-.055);
             // Release along the bent stem. Preserve a short mat above the soil.
@@ -500,11 +491,72 @@ Shader "Heliopause/Flora"
             return p+body.w*detail*((side*shift.x+forward*shift.y)*tip*(1-bite)-up*drop);
         }
 
+        // What a vehicle, a boot or a hull left of this plant. FloraHarm packs it
+        // above the mutation, so plants that nothing touched carry no extra data.
+        struct Harm
+        {
+            float lie, heading, hinge, dead;
+        };
+
+        Harm Injury(inout float mutation)
+        {
+            uint code = (uint)mutation;
+            Harm h;
+            mutation = code&3;
+            h.lie = (code>>2&63)/63.;
+            h.heading = (code>>8&63)*(TWO_PI/64);
+            h.hinge = (code>>14&7)*.06;
+            uint decay = code>>17;
+            h.dead = decay>0 ? max(.001,(decay-1)/62.) : 0;
+            return h;
+        }
+
+        // Lay the plant along the way that whatever passed was going. Grass and
+        // herbs go down from the soil. A stem that snapped on a belly keeps its
+        // stub, and the crown hangs over from the break.
+        float3 Fold(Bud v,Harm h,float3 p,float3 root,inout float3 tilt)
+        {
+            float3 up = TransformObjectToWorldDir(float3(0,1,0));
+            // A limb and all its leaves share the phase of their joint.
+            float blade = v.joint.z>0 ? v.joint.z : frac(abs(v.crown.w));
+            // Leaves of one tuft fan out a little on either side.
+            float a = h.heading+(blade-.5)*lerp(.9,.7,saturate(5*h.hinge));
+            float3 way = normalize(cross(cross(up,_FloraEast.xyz*sin(a)+_FloraNorth.xyz*cos(a)),up));
+            float3 stem = p-root;
+            // Roots sit below the soil, as deep as Burial in FloraField has them.
+            float bed = length(TransformObjectToWorldDir(float3(0,1,0),false))*(v.joint.w<1.5 ? .068 : v.joint.w>3.5 ? .020 : .032);
+            float height = dot(stem,up)-bed, over = height-h.hinge;
+            // A few blades of a living tuft slip out from under the tread.
+            h.lie *= h.dead>0 ? 1 : .5+.5*smoothstep(0,.24,blade);
+            if (over<=0)
+            {
+                float lean = .22*h.lie*step(.01,h.hinge);
+                return p+way*(lean*max(0,height));
+            }
+            float turn = h.lie*lerp(1.46,2.02,saturate(4*h.hinge))*smoothstep(0,(v.joint.w>3.5 ? .014 : .05)+.05*h.hinge,over);
+            float s,c;
+            sincos(turn,s,c);
+            float3 flat = stem-up*height;
+            float along = dot(flat,way);
+            float reach = along*c+over*s, rise = over*c-along*s;
+            float lean = .22*step(.01,h.hinge)*h.lie*h.hinge;
+            // Nothing sinks through the soil. A pressed mat still has layers.
+            float mat = .010+.020*blade+.05*saturate(length(flat));
+            float low = lerp(-1,mat,smoothstep(.2,.75,h.lie));
+            float level = h.hinge*lerp(1,.94,h.lie)+rise;
+            // Weight closes the tuft. A snapped crown stays a loose heap.
+            level = lerp(level,mat+lerp(.14,.30,saturate(8*h.hinge))*max(0,level-mat),h.lie*h.lie);
+            level = max(level,low);
+            tilt = lerp(tilt,way*min(6,tan(min(turn,1.4))),saturate(3*h.lie));
+            return root+flat+way*(reach-along+lean)+up*(bed+level);
+        }
+
         // Unfold a shared mesh before wind or contact. The same geometry feeds
         // colour, shadows, depth and normals. Gallery specimens omit life data.
-        half Unfurl(inout Bud v)
+        half Unfurl(inout Bud v, out Harm harm)
         {
             float4 life = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantLife);
+            harm = Injury(life.y);
             if (!any(life)) return 0;
             float young = 1-smoothstep(.018,.16,life.x);
             float old = smoothstep(.80,.986,life.x+.073*(v.joint.z-.5));
@@ -551,6 +603,26 @@ Shader "Heliopause/Flora"
             half fading = saturate(old*(.10+.49*t+.19*rim+.31*v.joint.z)+.23*dry+.34*grazed*t);
             pigment = lerp(pigment,autumn*(.44+.49*t+.15*v.joint.z),fading*(1-.32*pale));
             half3 wood = lerp(base,half3(.45,.42,.37),old*.52);
+            [branch] if (harm.dead>0)
+            {
+                // Bruised tissue goes dark and wet within a minute. Then it
+                // dries from the margins and curls, and rots to the colour of soil.
+                half bruise = smoothstep(0,.02,harm.dead), rot = smoothstep(.62,1,harm.dead);
+                half dried = smoothstep(.05,.34,harm.dead+.10*(rim+v.joint.z-1));
+                half grey = dot(pigment,half3(.3,.6,.1));
+                half3 straw = lerp(autumn,half3(.62,.54,.38),.76)*(.60+.55*grey+.22*v.joint.z);
+                pigment = lerp(pigment*(1-bruise*half3(.40,.50,.58)),straw,dried);
+                pigment = lerp(pigment,half3(.20,.155,.11),.8*rot);
+                wood = lerp(wood,half3(.46,.40,.32),.6*dried);
+                v.pos -= lamina*(rooted*(.10*bruise+.38*dried));
+                fading = max(fading,.8*dried);
+            }
+            // A blade that lies down shows its paler, flat side.
+            else
+            {
+                pigment = lerp(pigment,pigment*half3(1.34,1.30,1.08),harm.lie);
+                v.pos += lamina*(rooted*.35*harm.lie);
+            }
             v.color.rgb = lerp(wood,pigment,leaf);
             return fading;
         }
@@ -571,7 +643,7 @@ Shader "Heliopause/Flora"
             return true;
         }
 
-        float3 Bend(Bud v, out float fade, out float hue, out float3 tilt)
+        float3 Bend(Bud v, Harm harm, out float fade, out float hue, out float3 tilt)
         {
             float3 root = TransformObjectToWorld(float3(0,0,0));
             float3 p = TransformObjectToWorld(v.pos);
@@ -629,12 +701,15 @@ Shader "Heliopause/Flora"
             float3 leaf = twig*v.blade.z;
             float3 bend = body+leaf;
             bend -= up*(.27*dot(bend,bend)/max(.18,lift)+v.blade.z*.12*wet);
-            tilt = body*(2/max(.35,lift))+leaf*lerp(1.7,3.1,grass);
+            // What lies on the ground is out of the wind.
+            bend *= 1-.92*harm.lie;
+            tilt = (body*(2/max(.35,lift))+leaf*lerp(1.7,3.1,grass))*(1-.92*harm.lie);
             float4 contact = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantCoverage);
             fade = contact.x;
             // Standalone specimens have no streaming data.
             if (fade==0) fade = 1-smoothstep(.75,1,distance(root,_WorldSpaceCameraPos)/v.blade.w);
             p += bend*scale;
+            [branch] if (harm.lie>0) p = Fold(v,harm,p,root,tilt);
             // The residual lean belongs to the rooted plant, independent of
             // the animal's current heading or which pose occupies its slot.
             float3 brush=_FloraEast.xyz*contact.z+_FloraNorth.xyz*contact.w;
@@ -763,11 +838,12 @@ Shader "Heliopause/Flora"
             {
                 UNITY_SETUP_INSTANCE_ID(v);
                 Plant o = (Plant)0;
-                o.fading = Unfurl(v);
+                Harm harm;
+                o.fading = Unfurl(v,harm);
                 bool thin = Thin(v);
                 float hue;
                 float3 tilt;
-                o.p = Bend(v,o.uv.z,hue,tilt);
+                o.p = Bend(v,harm,o.uv.z,hue,tilt);
                 if (thin) o.uv.z = 1;
                 o.normal = BentNormal(v.normal,tilt);
                 o.uv.xy = v.blade.xy;
@@ -994,13 +1070,14 @@ Shader "Heliopause/Flora"
         Depth DepthVert(Bud v)
         {
             UNITY_SETUP_INSTANCE_ID(v);
-            Unfurl(v);
+            Harm harm;
+            Unfurl(v,harm);
             bool thin = Thin(v);
             Depth o;
             float hue;
             float3 tilt;
             o.uv = float4(v.blade.xy,0,v.color.a);
-            o.p = Bend(v,o.uv.z,hue,tilt);
+            o.p = Bend(v,harm,o.uv.z,hue,tilt);
             if (thin) o.uv.z = 1;
             o.blade = v.crown.w;
             o.positionCS = TransformWorldToHClip(o.p);
@@ -1026,13 +1103,14 @@ Shader "Heliopause/Flora"
             Depth ShadowVert(Bud v)
             {
                 UNITY_SETUP_INSTANCE_ID(v);
-                Unfurl(v);
+                Harm harm;
+                Unfurl(v,harm);
                 bool thin = Thin(v);
                 Depth o;
                 float hue;
                 float3 tilt;
                 o.uv = float4(v.blade.xy,0,v.color.a);
-                float3 p = Bend(v,o.uv.z,hue,tilt);
+                float3 p = Bend(v,harm,o.uv.z,hue,tilt);
                 if (thin) o.uv.z = 1;
                 o.blade = v.crown.w;
                 o.p = p;

@@ -23,7 +23,7 @@ Shader "Hidden/ProbeNow"
             float4 FP(Varying o) : SV_Target
             {
                 int i=(int)o.pos.x;
-                Bud v;
+                Bud v=(Bud)0;
                 v.pos=float3(0,i==0 ? 0:i==5?.31:7,0);
                 v.normal=float3(0,0,1);
                 v.color=1;
@@ -31,7 +31,7 @@ Shader "Hidden/ProbeNow"
                 v.joint=float4(i>=2 && i<5 ? 1:0,i>=3 && i<5 ? 1:0,.36,i==5?3:0);
                 float fade,hue;
                 float3 tilt;
-                float3 p=Bend(v,fade,hue,tilt);
+                float3 p=Bend(v,(Harm)0,fade,hue,tilt);
                 return float4(p-TransformObjectToWorld(v.pos),length(tilt));
             }
             ENDHLSL

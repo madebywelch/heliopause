@@ -38,6 +38,7 @@ namespace Heliopause
             public float scale,adultScale,ground,water,humus,remaining;
             public uint lineageSite;
             public FloraEcology ecology;
+            public FloraHarm harm;
             public int line, site;
             public byte drawn;
             public FloraTrunk solid;
@@ -46,7 +47,7 @@ namespace Heliopause
         sealed class Patch
         {
             public int x=int.MinValue,z,count;
-            public bool recovering,disturbed,submitted;
+            public bool recovering,disturbed,submitted,trodden;
             public float born,cover,litter;
             public double nextGrowth;
             public Specimen[] plants;
@@ -212,7 +213,11 @@ namespace Heliopause
         readonly FloraWind windResponse=new();
         readonly FloraPress pressure=new();
 
-        internal void Step(Vector3 sole,Vector3 forward) => pressure.Step(game,sole,forward);
+        internal void Step(Vector3 sole,Vector3 forward,bool remote=false)
+        {
+            pressure.Step(game,sole,forward);
+            if(!remote) Tread(sole,forward);
+        }
         Texture2D canopy;
         byte[] crowns;
         bool changed;
@@ -319,6 +324,9 @@ namespace Heliopause
             Array.Clear(stems,0,stems.Length);
             world=World;
             seed=Seed(world);
+            Array.Clear(bodies,0,bodies.Length);
+            shreds.Clear();
+            rolling=false;
             for(int i=0;i<lines.Length;i++)
                 lines[i]=FloraLineage.FromSeed(world,seed,i/LinesPerSpecies,
                     i%LinesPerSpecies/FloraLineage.Populations,i%FloraLineage.Populations);
@@ -737,7 +745,8 @@ namespace Heliopause
                 solid.transform.localScale=Vector3.one*plant.scale;
                 solid.gameObject.SetActive(true);
             }
-            plant.solid.shape.enabled=!falling;
+            // A broken sapling is no obstacle. Its stem gives under a tyre.
+            plant.solid.shape.enabled=!falling && (upright || Body(plant.line<LinesPerSpecies?plant.line:0).Hold(plant.scale)>FloraBody.Shove);
             if(upright) turn=plant.solid.Flex*turn;
             plant.solid.transform.SetLocalPositionAndRotation(root,turn);
         }
@@ -961,7 +970,8 @@ namespace Heliopause
                         if((relative-direction*along).sqrMagnitude>reach*reach) continue;
                         if(species==0 && fallen.ContainsKey((world,seed,patch.x*layer.rows+plant.site%layer.rows,
                             patch.z*layer.rows+plant.site/layer.rows))) continue;
-                        var turn=Quaternion.Inverse(plant.solid?plant.solid.transform.localRotation:plant.rotation);
+                        var turn=Quaternion.Inverse(plant.solid?plant.solid.transform.localRotation:
+                            plant.harm.Any?plant.harm.Lay(plant.rotation,game.EcologyTime):plant.rotation);
                         var local=new Ray(turn*(-relative/plant.scale),turn*direction);
                         if(batches[3*plant.line+plant.drawn-1].Hit(local,plant.scale,ref nearest))
                         {
@@ -1011,10 +1021,13 @@ namespace Heliopause
             float margin=species==0?35:species==1?5:species==2?2.4f:1.6f;
             float age=Time.unscaledTime-patch.born;
             int local=species==0 || species==4?0:Neighbours(offset,layer.side);
+            double clock=patch.trodden?game.EcologyTime:0;
             for(int i=0;i<patch.count;i++)
             {
                 ref var plant=ref patch.plants[i];
                 plant.drawn=0;
+                bool harmed=patch.trodden && plant.harm.Any;
+                if(harmed && plant.harm.lost>.95f) continue;
                 Vector3 p=plant.root+offset;
                 var turn=plant.rotation;
                 if(species==0) Tree(ref plant,patch,layer.rows,ref p,camera,ref turn);
@@ -1054,7 +1067,8 @@ namespace Heliopause
                     contact=id+1;
                 }
                 plant.drawn=(byte)(1+lod+(mix>=.5f?1:0));
-                var life=new Vector4(plant.ecology.Age,(int)plant.ecology.Mutation,plant.remaining,plant.ecology.Growth);
+                var life=new Vector4(plant.ecology.Age,harmed?plant.harm.Pack((int)plant.ecology.Mutation,clock):(int)plant.ecology.Mutation,
+                    plant.remaining,plant.ecology.Growth);
                 Submit(plant.line,lod,pose,coverage*(1-mix),contact,plant.brush,life);
                 Submit(plant.line,lod+1,pose,coverage*mix,contact,plant.brush,life);
                 layer.visible++;
@@ -1193,10 +1207,12 @@ namespace Heliopause
             else if(reservationEpoch!=LandingSite.ReservationEpoch) ResetSites();
             var inv=Quaternion.Inverse(game.Rotation);
             forest.rotation=inv;
+            tread.Follow(game.Crew is { Active:true },game.EcologyTime);
             windResponse.Apply(game.weather.LocalAir,inv);
             if(draw)
             {
                 pressure.Apply(game,inv,east,north,height);
+                if(viewer && !game.Paused) Settle();
                 Herd(game.Fauna);
             }
             Shader.SetGlobalVector("_FloraEast",Axis(inv*Vector3.right,east));
@@ -1215,6 +1231,7 @@ namespace Heliopause
             {
                 firstView=false;
                 for(int i=0;i<batches.Length;i++) batches[i].Flush(i%3==2?farParams:nearParams);
+                shreds.Draw(game,inv,east,north,height,farParams);
             }
         }
 
@@ -1232,6 +1249,7 @@ namespace Heliopause
         {
             foreach(var batch in batches) if(batch!=null && batch.mesh) Destroy(batch.mesh);
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
+            shreds.Clear();
             if(canopy) Destroy(canopy);
             if(forest) Destroy(forest.gameObject);
         }

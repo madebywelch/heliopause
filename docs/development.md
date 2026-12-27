@@ -108,6 +108,10 @@ After adding a shader keyword, a render pass or a new kind of material, run `per
 
 Run `HELIOPAUSE_LOOK_VIEWS=crowd-pose,crowd-levels,crowd-100 Tools/Tests/Look/render.sh "$PWD" /tmp/heliopause-crowd` after any change to the suit, its walk or `Throng.cs`. `crowd-pose` fails if the crowd's joints leave the real rig by a millimetre. `crowd-levels` puts each level of detail beside the real suit at the range where it takes over. `crowd-10` to `crowd-1000`, `crowd-fleet` and `crowd-machines` save before and after pictures with interleaved frame times. Set `HELIOPAUSE_LOOK_SIZE=2974x1466` for the owner's window.
 
+Run `HELIOPAUSE_SHIP=Sounder HELIOPAUSE_LOOK_VIEWS=crush-checks Tools/Tests/Look/render.sh "$PWD" /tmp/heliopause-crush` after a change to the plants, the trike or the marks they share. It measures every species, drives over them, times the work and replays the packets and the save. `crush-kinds` photographs a plant of each kind on every world before and after one pass, `crush-lane` follows one lane from the first pass to its recovery, `crush-trail` drives four hundred metres in the rain and loads them again, and `crush-drive`, `crush-ride` and `crush-ship` show a drive with a reload, the rider's view and a landing. Add a world, as in `crush-trail-ochre`, to stay on one.
+
+Trampled ground is stored as loads on quarter metre cells in `FloraTread`, never as plants. `FloraHarm` works out what a load does from the height, stem and flesh measured on the plant's own mesh. All decay and regrowth counts in lifetimes of the plant, and `FloraHarm.Pace` stretches the whole course.
+
 The [Flora study](../Tools/Tests/Flora/README.md) reproduces the plant families, sibling portraits and matched wind replays. The [storm walk](../Tools/Tests/Storm/README.md) captures weather through the Unity listener. The [Heliosphere guide](../Tools/Review/README.md) covers publishing the studies and receiving optional feedback.
 
 ## Compare world seeds

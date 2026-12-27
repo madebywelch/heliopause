@@ -39,7 +39,7 @@ The runner builds a disposable, muted, graphics-disabled copy with its own app i
 
 The host starts a rain front. The guest sees the same storm and cannot override it. Changing one pilot’s time acceleration must leave the shared weather and ecological clocks in sync.
 
-Both pilots check hull damage history and contact geometry. The host makes a crater and the guest cuts a directional skid. Both check the changed surface underfoot. They share a moving herd, cut timber, browsed plants and freight clearings. A reconnect must recover world changes and the guest's inventory. The fixture also checks marine records, ship contacts, ice, malformed packets and transport timeouts.
+Both pilots check hull damage history and contact geometry. The host makes a crater and the guest cuts a directional skid. Both check the changed surface underfoot. They share a moving herd, cut timber, browsed plants and freight clearings. Each marks the growth beside their ship, both must derive the same trodden ground, and the host refuses a wheel path from a trike that nobody rides. A reconnect must recover world changes and the guest's inventory. The fixture also checks marine records, ship contacts, ice, malformed packets and transport timeouts.
 
 The guest operates a galley drawer while aboard. Sending the same request twice must open the drawer once. Both pilots verify the latch, the handheld detector and the distinction between their own and the other ship's equipment.
 

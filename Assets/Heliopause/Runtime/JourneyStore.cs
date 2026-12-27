@@ -10,7 +10,7 @@ namespace Heliopause
     // splice today's balance into yesterday's list of undelivered parcels.
     internal sealed class JourneyStore
     {
-        const int DigestSize=32, Limit=256*1024;
+        const int DigestSize=32, Limit=512*1024;
         readonly string file;
         internal JourneyRecord Latest { get; private set; }
         bool newerVersion;

@@ -226,7 +226,7 @@ namespace Heliopause
             var p=game.Rotation*hit.point;
             float level=p.y+game.Local.Position.y;
             if(Clearance(p)<=.006f) return 0;
-            if(field) field.Step(hit.point,forward);
+            if(field) field.Step(hit.point,forward,remote);
             if(!remote) game.Crew?.Get<CrewTracks>()?.Strike(hit.point,forward,left);
             var normal=game.Rotation*hit.normal;
             var toe=Vector3.ProjectOnPlane(game.Rotation*forward,normal);

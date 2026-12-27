@@ -200,6 +200,7 @@ namespace Heliopause
             float gravity=Weight(out var vertical);
             Carry();
             void Ride(float step) => Model.Suspend(vertical,gravity,Ramp.Tip,step);
+            if(flora) Spend(flora.Toll());
             float Downhill() => -gravity*Vector3.Dot(vertical,Root.forward);
             float Load() => gravity*Mathf.Clamp01(Vector3.Dot(vertical,Root.up));
             if(speed==0 && skid==Vector3.zero && power==0 && !carried && !Ramp.Moving &&
@@ -280,6 +281,26 @@ namespace Heliopause
                 travel+=distance;
             }
             Model.Drive(steer,travel);
+        }
+
+        float Laden => ShipMass.VehicleKg(Tether.Seconds,Fitted)+128+(Loaded?freight:0);
+
+        // Growth that breaks takes its work out of the momentum. Even a dense
+        // stand only drags. It never stops the trike dead.
+        void Spend(float joules)
+        {
+            if(joules<=0) return;
+            float v=Mathf.Abs(speed);
+            speed=Mathf.Sign(speed)*Mathf.Max(Mathf.Min(v,.7f*v+.2f),Mathf.Sqrt(Mathf.Max(0,v*v-2*joules/Laden)));
+        }
+
+        bool Fold(Collider c)
+        {
+            if(!Riding || !c.TryGetComponent<FloraTrunk>(out var stem) ||
+                !stem.GiveWay(Root.forward*speed+skid,Laden,out float work)) return false;
+            Impact=Mathf.Max(Impact,.5f);
+            Spend(work);
+            return true;
         }
 
         // Normal momentum compresses the bumper, tangential momentum
@@ -364,7 +385,7 @@ namespace Heliopause
             for(int i=0;i<count;i++)
             {
                 var c=solids[i];
-                if(c==chassis || c.transform==game.transform || Road(c) || Ramp.SupportsWheels(c)) continue;
+                if(c==chassis || c.transform==game.transform || Road(c) || Ramp.SupportsWheels(c) || Fold(c)) continue;
                 // Match the query height to the chassis proxy, which sits
                 // lower for walking players and is disabled while riding.
                 if(!Physics.ComputePenetration(chassis,center-attitude*chassis.center,attitude,

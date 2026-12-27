@@ -43,6 +43,8 @@ namespace Heliopause
         // Missing from journeys before the frame showed where it broke.
         public HullDamage.FrameRecord[] Frames;
         public float Erosion;
+        // Deflated bundles of FloraTread. Older saves have none.
+        public string[] Trodden;
 
         // Null for a ship this build does not know.
         internal ShipType Hull => Ship==0?ShipType.Of(Sounder):ShipType.Find(Ship);
@@ -63,6 +65,7 @@ namespace Heliopause
                   Suit is >=0 and <=600 && Oxygen is >=0 and <=100 && Credits>=0) ||
                 Air.Present && (!Air.Valid || !Tanks.Valid || !(TrikeAir is >=0 and <=TrikeTether.Capacity)) ||
                 !Trike.Valid(hull.Trike) || !CellRecord.Valid(Cells,hull.Trike) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
+                Trodden?.Length>FloraTread.Capacity ||
                 Cargo==null || Cargo.Length>capacity) return false;
             foreach(var strike in Strikes) if(!strike.Valid) return false;
             if(!(Erosion is >=0 and <=1) || Frames?.Length>HullDamage.FrameLimit) return false;

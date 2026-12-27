@@ -7,7 +7,7 @@ namespace Heliopause
     internal sealed class TrikeAudio
     {
         readonly Expedition game;
-        readonly AudioSource motor,load,switching,connector,inverter,knock;
+        readonly AudioSource motor,load,switching,connector,inverter,knock,growth;
         readonly AudioClip start,stop,attach,release;
         readonly bool local;
         bool observed, powered, connected;
@@ -19,7 +19,9 @@ namespace Heliopause
         readonly AudioSource[] tyres=new AudioSource[2];
         readonly float[] rolling=new float[2];
         readonly AudioClip[] treads=new AudioClip[3];
-        readonly Takes knocks=new("Flight/TrikeKnock",4);
+        readonly Takes knocks=new("Flight/TrikeKnock",4), leaves=new("Footsteps/ScuffGrass",3), snaps=new("Flight/StemSnap",4);
+        readonly FloraField flora;
+        float hush,habit;
         readonly RaycastHit[] hits=new RaycastHit[6];
         readonly Transform root;
         Ground surface;
@@ -52,6 +54,8 @@ namespace Heliopause
             for(int i=0;i<tyres.Length;i++) tyres[i]=Voice(hub);
             tyres[0].loop=tyres[1].loop=true;
             knock=Voice(hub);
+            growth=Voice(hub);
+            if(local) flora=game.weather.GetComponent<FloraField>();
             foreach(Ground ground in System.Enum.GetValues(typeof(Ground)))
                 treads[(int)ground]=Resources.Load<AudioClip>("Flight/Tyre"+ground);
             connector=Voice(model.AirPort);
@@ -149,6 +153,26 @@ namespace Heliopause
             Loop(inverter,drive*spin*(.030f+.05f*rotation+.13f*torque),.62f+.80f*rotation+.05f*torque);
             Roll(speed,path*settings.engine,riding,dt);
             Ride(path*settings.cues,riding,dt);
+            Growth(path*settings.cues,dt);
+        }
+
+        // Single brushes and cracks with room between them. The longer a drive
+        // stays in the growth the less of it is told, so it never turns into a
+        // steady noise.
+        void Growth(float gain,float dt)
+        {
+            if(!flora) return;
+            hush-=dt;
+            habit=Mathf.MoveTowards(habit,0,dt/9);
+            float crack=flora.Crackle, brush=Mathf.Clamp01(flora.Rustle*.35f);
+            flora.Hush();
+            if(hush>0 && !(crack>0 && hush<.25f) || brush<.12f && crack<=0 || !(gain>0)) return;
+            hush=Random.Range(.35f,.9f)*(1+1.6f*habit);
+            float loud=crack>0?.10f+.08f*crack:.05f+.07f*brush;
+            habit=Mathf.Min(1,habit+.16f);
+            growth.volume=gain*loud*(1-.65f*habit);
+            growth.pitch=Random.Range(.86f,1.14f);
+            Cue(growth,crack>0?snaps.Next():leaves.Next());
         }
 
         void Roll(float speed,float gain,bool riding,float dt)
@@ -231,6 +255,7 @@ namespace Heliopause
             if(connector) connector.Stop();
             if(inverter) inverter.Stop();
             if(knock) knock.Stop();
+            if(growth) growth.Stop();
             foreach(var voice in tyres) if(voice) voice.Stop();
             rolling[0]=rolling[1]=0;
         }
