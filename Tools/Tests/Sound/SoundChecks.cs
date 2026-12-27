@@ -160,6 +160,20 @@ namespace Heliopause
             gone=all; gone.Height=300; gone.TreeRange=new(300,300,300,300);
             Pose(gone);
             Check(Canopy==0 && At(Layer.Grass)==0 && At(Layer.Soil)==0 && At(Layer.Surf)==0,"nothing on the ground reaches a high camera");
+            var wader=Heath(0);
+            wader.Land=0;
+            wader.Wading=.2f;
+            Pose(wader);
+            float shin=At(Layer.Lapping);
+            wader.Wading=1.3f;
+            Pose(wader);
+            Check(shin<.01f && At(Layer.Lapping)>.12f,"water laps louder as it climbs from the shins to the collar");
+            wader.Submerged=1;
+            Pose(wader);
+            float shallow=At(Layer.Submerged);
+            wader.Fathoms=20;
+            Pose(wader);
+            Check(At(Layer.Lapping)==0 && At(Layer.Submerged)<.8f*shallow,"and is quieter on the bottom");
             var afloat=new Soundscape.Surroundings{Density=1,HullWater=1,Swell=.8f,Shore=400};
             Pose(afloat);
             Check(At(Layer.Lapping) is >.05f and <.2f && Mathf.Approximately(Sum(),At(Layer.Lapping)),"a sealed floating hull hears water on its skin");
@@ -271,7 +285,7 @@ namespace Heliopause
             if(!Physics.Raycast(game.transform.position+up*1.2f,-up,out var hit,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                 return "no ground";
             var boots=typeof(Footing).GetField("boots",Hidden).GetValue(game.Feet);
-            var clip=(AudioClip)boots.GetType().GetMethod("Play",Hidden).Invoke(boots,new object[]{hit,true,.39f});
+            var clip=(AudioClip)boots.GetType().GetMethod("Play",Hidden).Invoke(boots,new object[]{hit,true,.39f,0f});
             return clip ? clip.name : "silent";
         }
 

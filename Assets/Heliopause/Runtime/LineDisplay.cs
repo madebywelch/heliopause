@@ -9,15 +9,12 @@ namespace Heliopause
         readonly (string keys,string action)[] LineBindings={
             ("Hold F","Haul in along the line"),
             ("Space","Push off the hull, or drift up"),
-            ("W  A  S  D    /    C","Air jets, they use suit oxygen    /    Drift down"),
+            ("W  A  S  D","Air jets, they use suit oxygen"),
+            ("C","Drift down"),
             ("Hold Shift","Brake with air"),
-            ("Hold click","Hold on. W A S D climbs along the hull"),
+            ("Hold click","Hold on, then climb along the hull"),
             ("Q    /    E","Roll left or right"),
-            ("R","Level with the ship"),
-            ("M    /    F2","Star map    /    Manage crew in multiplayer"),
-            ("P    /    F4","Sound names, debug layer or neither    /    Weather controls"),
-            ("Shift + Esc","Windowed mode and release mouse"),
-            ("Esc","Resume")
+            ("R","Level with the ship")
         };
 
         // Only what a drifting pilot has to know: how to get home, how much line

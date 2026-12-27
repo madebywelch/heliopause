@@ -22,6 +22,23 @@ namespace Heliopause
         Vector3 direction, landing, momentum;
         float stance;
         float phase = .5f, gait, stride, airborne, compression, airTime;
+        // Gas in the suit, from trimmed to float, and the pull of the waves.
+        float trim;
+        Surge surge;
+        Vector3 bank;
+        float beaching;
+        // Where the last step of a wearer in the sea around a floating ship
+        // ended, on the planet and in the frame of the ship.
+        bool atSea;
+        double seaEast, seaNorth;
+        float seaLevel;
+        Vector3 seaPlace;
+        // Metres of water over the boots, and whether they have left the bottom.
+        internal float Water { get; private set; }
+        internal bool Swimming { get; private set; }
+        // Seconds of air blown into the suit since it was last asked.
+        internal float Vented { get; private set; }
+        internal float TakeVented() { float used=Vented; Vented=0; return used; }
 
         public float StandingHeight { get; }
         public bool Crouched => stance > .5f;
@@ -135,6 +152,9 @@ namespace Heliopause
             Grounded = Climbing = false;
             Resize(0);
             Pace = VerticalSpeed = gait = stride = airborne = compression = airTime = 0;
+            trim = beaching = Water = 0;
+            Swimming = atSea = false;
+            surge.Still();
             direction = momentum = Vector3.zero;
             phase = .5f;
             LastFootfall = null;
@@ -239,9 +259,18 @@ namespace Heliopause
             else motor.Move(carry-up*.025f);
         }
 
+        Latch running, ducking;
+        bool wasMoving;
+
         public void Walk(Hands k, float dt, bool control)
         {
-            Walk(control ? k.Walk : Vector3.zero,k.Held(Act.Run),control && k.Down(Act.Jump),control && k.Held(Act.Crouch),dt,control);
+            var input=control ? k.Walk : Vector3.zero;
+            bool moving=input!=Vector3.zero, stopped=wasMoving && !moving, pad=k.OnPad;
+            wasMoving=moving;
+            // The controller's own buttons stay on after one press already.
+            bool run=running.Read(!pad && k.Held(Act.Run),game.Settings.runToggle && !pad,stopped) || pad && k.Held(Act.Run);
+            bool crouch=ducking.Read(!pad && k.Held(Act.Crouch),game.Settings.crouchToggle && !pad,false) || pad && k.Held(Act.Crouch);
+            Walk(input,run,control && k.Down(Act.Jump),control && crouch,dt,control,control && k.Held(Act.Jump));
         }
 
         // The weather sample may predate a step through the hatch. Check
@@ -257,7 +286,53 @@ namespace Heliopause
             return stride*(1-.12f*headwind);
         }
 
-        internal void Walk(Vector3 input,bool fast,bool jumpPressed,bool crouch,float dt,bool control)
+        // A bank too steep to wade is climbed as from a pool, hands first.
+        // Find a dry or shallow shelf within reach ahead, with room to stand.
+        bool Ashore(Vector3 travel)
+        {
+            var up=body.up;
+            if (travel.sqrMagnitude < .1f) return false;
+            var ahead = body.position + travel.normalized*(motor.radius+.34f);
+            if (!Physics.Raycast(ahead + up*1.5f,-up,out var hit,1.5f-stepOffset,Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore) || Vector3.Dot(hit.normal,up) < .55f) return false;
+            float rise = Vector3.Dot(hit.point-body.position,up);
+            // Hands reach a metre above the water that carries the wearer.
+            if (rise > Water+1 || Headroom(rise+.1f) < rise+.1f) return false;
+            var low = hit.point + up*(motor.radius+.05f);
+            if (Physics.CheckCapsule(low,low+up*(motor.height-2*motor.radius),motor.radius*.8f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
+            bank = hit.point + up*.03f;
+            beaching = 2.4f;
+            return true;
+        }
+
+        // A floating ship drifts and rolls, and its frame with it. The sea does
+        // not, nor its bed, nor anyone who has let go of the ship.
+        void StayAtSea()
+        {
+            if (!atSea) return;
+            atSea = false;
+            if (!motor.enabled || !game.Afloat || (body.position-seaPlace).sqrMagnitude > 1e-6f) return;
+            var there = new Vector3((float)(seaEast-game.Latitude*OceanWorld.Radius),seaLevel-game.Local.Position.y,
+                (float)(seaNorth-game.SurfaceAngle*OceanWorld.Radius));
+            var carry = Quaternion.Inverse(game.Rotation)*there-body.position;
+            // The ship can also have been put somewhere else altogether.
+            if (carry.sqrMagnitude > 9) return;
+            motor.Move(carry-body.up*(Grounded ? .04f : 0));
+        }
+
+        void LetGo()
+        {
+            atSea = Water>.05f && game.Afloat && (!Grounded || TerrainGap(body.position,out float gap) && gap<.15f);
+            if (!atSea) return;
+            seaPlace = body.position;
+            var p = game.Rotation*seaPlace;
+            seaEast = game.Latitude*OceanWorld.Radius+p.x;
+            seaNorth = game.SurfaceAngle*OceanWorld.Radius+p.z;
+            seaLevel = game.Local.Position.y+p.y;
+        }
+
+        internal void Walk(Vector3 input,bool fast,bool jumpPressed,bool crouch,float dt,bool control,bool ascend=false)
         {
             if (dt <= 0) return;
             bool gravityWalk=GravityWalk;
@@ -274,14 +349,34 @@ namespace Heliopause
             if (motor.enabled && (passing || parted)) game.weather.Part(motor,parted=passing);
             // A visiting pilot receives the host's ramp pose before walking.
             Ride(game.ObservedRamp);
+            StayAtSea();
             var up=body.up;
             bool outside = game.Outside;
             float speed = outside ? (fast ? GroundSprint : 2.65f) : (fast ? DeckSprint : 1.76f);
             Vector3 travelDirection = body.TransformDirection(input);
+            // In orbit the deck's own field reaches the treads outside the doors.
+            float gravity = outside && !game.InOrbit ? Orbit.GravityAt(game.Altitude) : 9.81f;
+            var waters = game.Waters;
+            float was = Water;
+            Water = outside ? waters.Depth(body.position) : 0;
+            var flow = Water>.05f ? waters.Flow(body.position+up*Mathf.Min(.5f*Water,1),ref surge,dt) : Vector3.zero;
+            if (Water<=.05f) surge.Still();
+            // Space blows gas into the suit and Ctrl lets it out again. On
+            // the way ashore it vents by itself.
+            float filled = trim;
+            if (Water<.5f) trim = Mathf.MoveTowards(trim,0,dt/Wading.TrimSeconds);
+            else if (Water>.9f && ascend != crouch) trim = Mathf.MoveTowards(trim,ascend?1:0,dt/Wading.TrimSeconds);
+            if (trim>filled) Vented += (trim-filled)*Wading.TrimAir;
+            else if (trim<filled) waters.Breathe(body.position+up*1.35f-body.forward*.2f,(filled-trim)*Wading.GasLitres/dt,dt);
+            float load = Wading.Load(Water,StandingHeight,trim);
+            Swimming = Water>.9f && (load<=0 || !Grounded);
+            // Nobody ducks while swimming. The same key pushes them down.
+            float push = (ascend?1:0)-(crouch?1:0);
+            if (Swimming) crouch = false;
             if (!Grounded && airTime == 0 && VerticalSpeed == 0)
                 Grounded = ((gravityWalk ? gravityMotor.Move(Vector3.zero,-.04f,0) : motor.Move(-up*.04f))
                     & CollisionFlags.Below) != 0;
-            bool supported = Grounded && (gravityWalk || motor.isGrounded ||
+            bool supported = Grounded && load>0 && beaching<=0 && (gravityWalk || motor.isGrounded ||
                 outside && TerrainGap(body.position,out float gap) && Mathf.Abs(gap)<.002f);
             bool jump = supported && jumpPressed;
             if (jump && Headroom(.18f) >= .18f)
@@ -299,18 +394,27 @@ namespace Heliopause
             // 24 kg on one arm still walks. It does not sprint.
             if (fast && (game.Cells?.Held != null || game.Home?.Carried != null)) speed *= .72f;
             speed = Mathf.Lerp(speed, outside ? 1.45f : 1.02f, stance);
+            if (Water>0) speed = supported ? Wading.Pace(speed,Water,StandingHeight,trim,gravity,fast) :
+                Mathf.Min(speed,Wading.Swim(fast));
             var wind=SuitWind(game.Exposure.WindLoad,up,outside,stance);
             // Keep velocity in deck axes. Turning the camera must not turn a
             // jump, and releasing a key in flight supplies no braking impulse.
-            // In orbit the deck's own field reaches the treads outside the doors.
-            float gravity = outside && !game.InOrbit ? Orbit.GravityAt(game.Altitude) : 9.81f;
             var desired = travelDirection * speed;
+            // Under water a swimmer goes where they look.
+            float dive = Swimming && Water>StandingHeight ? input.z*Vector3.Dot(game.eyes.transform.forward,up) : 0;
+            if (Swimming) desired *= Mathf.Sqrt(1-dive*dive);
             float torn=Draught.magnitude-Mathf.Lerp(3.4f,26,stance);
             if (torn>0) { momentum+=Vector3.ProjectOnPlane(Draught,up).normalized*(torn*dt); sliding=true; }
             else if (sliding && supported)
             {
                 momentum=Vector3.MoveTowards(momentum,desired,9*dt);
                 sliding=momentum!=desired;
+            }
+            else if (Water>Wading.Shallow && (supported || Swimming))
+            {
+                float swept = supported ? Wading.Swept(flow.magnitude,Water,load,gravity) : 1;
+                momentum=Vector3.Lerp(Vector3.ProjectOnPlane(momentum,up),desired+Wading.Carried(Vector3.ProjectOnPlane(flow,up)*swept,speed),
+                    1-Mathf.Exp(-Wading.Ease(Water)*dt));
             }
             else if (supported && (!jump || momentum.sqrMagnitude<.01f)) momentum=AgainstWind(desired,wind);
             else
@@ -346,8 +450,18 @@ namespace Heliopause
                 }
                 step = Vector3.ClampMagnitude(toward, 3.65f * dt);
             }
-            // A shore probe can veto a footstep into deep water. Once the
-            // boots leave the ramp, only a collision can stop the jump.
+            if (beaching>0)
+            {
+                beaching -= dt;
+                momentum = Vector3.zero;
+                var over = bank-body.position;
+                float left = Vector3.Dot(over,up);
+                step = left>.04f ? Vector3.zero : Vector3.ClampMagnitude(Vector3.ProjectOnPlane(over,up),1.5f*dt);
+                VerticalSpeed = left>.04f ? 1.15f : 0;
+                if (left<=.04f && Vector3.ProjectOnPlane(over,up).sqrMagnitude<.0025f) beaching = 0;
+            }
+            // A probe can veto a footstep over a ledge. Once the boots leave
+            // the ramp, only a collision can stop the jump.
             // In orbit the edge of the treads is where walking ends and floating starts.
             if (outside && !game.InOrbit && supported && !jump && !Climbing && step.sqrMagnitude > 0 && !CanStepOntoShore(step))
                 step = momentum = Vector3.zero;
@@ -371,7 +485,14 @@ namespace Heliopause
             }
             float offset = supported ? stepOffset : 0;
             if (motor.stepOffset != offset) motor.stepOffset = offset;
-            float dy = supported ? -Mathf.Max(.025f, step.magnitude * .7f) : (VerticalSpeed - .5f * gravity * dt) * dt;
+            if (!supported && Water>.05f && beaching<=0)
+            {
+                if (Grounded && !jump) VerticalSpeed = 0;
+                float stroke = Swimming ? Wading.Stroke*Mathf.Clamp(push+1.4f*dive,-1.2f,1.4f) : 0;
+                VerticalSpeed = Wading.Rise(VerticalSpeed,Water,StandingHeight,trim,gravity,stroke,dt);
+            }
+            float dy = supported ? -Mathf.Max(.025f, step.magnitude * .7f) :
+                beaching>0 || Water>.05f ? VerticalSpeed*dt : (VerticalSpeed - .5f * gravity * dt) * dt;
             var before = body.position;
             var flags = gravityWalk ? gravityMotor.Move(step,dy,offset) : motor.Move(step+up*dy);
             // CharacterController climbs steps automatically but can launch
@@ -396,7 +517,7 @@ namespace Heliopause
                 motor.enabled=driven;
                 flags |= CollisionFlags.Below;
             }
-            VerticalSpeed = supported ? 0 : Mathf.Max(-42, VerticalSpeed - gravity * dt);
+            VerticalSpeed = supported ? 0 : beaching>0 || Water>.05f ? VerticalSpeed : Mathf.Max(-42, VerticalSpeed - gravity * dt);
             if ((flags & CollisionFlags.Above) != 0)
             {
                 VerticalSpeed = Mathf.Min(VerticalSpeed, 0);
@@ -406,12 +527,17 @@ namespace Heliopause
             if (gravityWalk && gravityMotor.Slipping) VerticalSpeed = Mathf.Max(VerticalSpeed,-GravityMotor.SlipSpeed);
             if ((flags & CollisionFlags.Sides)!=0)
             {
+                if (Water>.35f && beaching<=0 && input.z>0) Ashore(travelDirection);
                 // Sliding along a wall can preserve tangential motion, but
                 // the velocity into it is lost even after clearing the wall.
                 var actualStep=Vector3.ProjectOnPlane(body.position-before,up);
                 momentum=Vector3.ClampMagnitude(actualStep/dt,momentum.magnitude);
             }
             float impact = 0;
+            // Falling in throws up a crown. A wave that climbs the legs does not.
+            if (was<=.02f && Water>.02f && VerticalSpeed<-.5f) waters.Splash(body.position,momentum,-VerticalSpeed,.26f);
+            waters.Wade(body.position,up,(body.position-before)/dt-flow,dt);
+            LetGo();
             var travel = body.InverseTransformDirection(body.position - before);
             travel.y = 0;
             float distance = Mathf.Min(travel.magnitude, step.magnitude);
@@ -448,6 +574,14 @@ namespace Heliopause
                 VerticalSpeed = airTime = 0;
             }
             float drive = Grounded && actual > .05f ? Mathf.Clamp01(actual / 1.12f) : 0;
+            // A swimmer's legs keep turning over slowly, faster under way.
+            if (Swimming)
+            {
+                drive = .34f+.4f*Mathf.Clamp01(input.magnitude+(ascend?1:0));
+                stride = .5f;
+                direction = Vector3.Lerp(direction,Vector3.forward,1-Mathf.Exp(-3*dt));
+                phase = Mathf.Repeat(phase+dt*(.35f+.75f*drive),2);
+            }
             gait = Mathf.MoveTowards(gait,drive,dt / (drive > gait ? .155f : .265f));
             float weight = Mathf.SmoothStep(0,1,gait);
             airborne = Grounded ? 0 : Mathf.Lerp(airborne, 1, 1 - Mathf.Exp(-15 * dt));
@@ -476,11 +610,13 @@ namespace Heliopause
                 else Physics.Raycast(body.position + up*.2f, -up, out floor, .4f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                 Contacts++;
-                LastFootfall = boots.Play(floor, leftFoot, impact * (1 - .48f * stance));
+                LastFootfall = boots.Play(floor, leftFoot, impact * (1 - .48f * stance), Water);
+                if (Water is >.02f and <.7f && suit) waters.Splash(leg.Sole,momentum,.45f+.42f*actual,.10f);
+                if (outside && suit && Water<=.02f) waters.Drip(leg.Sole,game.Visor.Soaked.Height);
                 if (outside && suit) leg.Sink = Footprints.Stamp(game,leg.Sole,leg.Forward,leftFoot);
             }
-            if (control) game.eyes.transform.localPosition = new Vector3(sway * .42f,
-                1.62f - (StandingHeight - motor.height) + .006f * (1 - 2 * wave * wave) * weight
+            if (control) game.eyes.transform.localPosition = new Vector3(sway * .42f * game.Settings.bob * .01f,
+                1.62f - (StandingHeight - motor.height) + .006f * (1 - 2 * wave * wave) * weight * game.Settings.bob * .01f
                 - .023f * compression, .11f + stance * .065f);
         }
 
@@ -489,8 +625,9 @@ namespace Heliopause
             gap = 0;
             if (game.InOrbit || game.Hovering) return false;
             var local = game.Rotation*point;
-            if (!OceanWorld.TryGround(game.Latitude*OceanWorld.Radius+local.x,
-                game.SurfaceAngle*OceanWorld.Radius+local.z,out var floor)) return false;
+            // The bed carries on under the sea, with or without a collider yet.
+            double east = game.Latitude*OceanWorld.Radius+local.x, north = game.SurfaceAngle*OceanWorld.Radius+local.z;
+            if (!OceanWorld.TryFloor(east,north,out var floor) && !OceanWorld.TryGround(east,north,out floor)) return false;
             gap = game.Local.Position.y + local.y - floor + motor.center.y - motor.height*.5f - motor.skinWidth;
             return true;
         }
@@ -499,6 +636,8 @@ namespace Heliopause
         {
             var forward = step.normalized;
             var to = body.position + step + forward * .12f;
+            // Water within a stride below catches whoever steps off an edge.
+            if (game.Waters.Under(to-body.up*.5f)>0) return true;
             // A tilted capsule rides higher above the middle of the tread
             // than its contact point. Include the downhill probe offset.
             float depth = GravityWalk ? 1.48f : 1.12f;
@@ -523,11 +662,7 @@ namespace Heliopause
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                     !gravityMotor.WalkableFace(hit)) return false;
             }
-            if (hit.transform.IsChildOf(game.weather.transform)) return true;
-            var surface = game.Rotation * hit.point;
-            double east = game.Latitude * OceanWorld.Radius + surface.x, north = game.SurfaceAngle * OceanWorld.Radius + surface.z;
-            return surface.y + game.Local.Position.y >= OceanWorld.Waterline(east, north) - OpenOcean.Draft - .2f ||
-                OceanWorld.DryPit(east, north);
+            return true;
         }
     }
 

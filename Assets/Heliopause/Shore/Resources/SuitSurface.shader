@@ -40,7 +40,7 @@ Shader "Heliopause/Suit"
         // Every part of the suit shares one rest pose, so a pattern crosses the
         // seams between sleeve, cuff and glove without texture coordinates.
         // The moulded grip glove has its own origin and leaves the value at 0.
-        struct Wear { float swell, wet; bool suit, chest; };
+        struct Wear { float swell, wet, dipped; bool suit, chest; };
         Wear Worn()
         {
             #if CROWD
@@ -51,6 +51,12 @@ Shader "Heliopause/Suit"
             Wear w;
             w.swell=(v&255)/127.5;
             w.wet=((v>>8)&255)/255.0;
+            // Metres up the wearer that have been under water and are not yet dry.
+            #if CROWD
+                w.dipped=0; // Lamps are switched with these bits there.
+            #else
+                w.dipped=((v>>26)&31)/15.5;
+            #endif
             w.suit=(v>>31)&1;
             w.chest=(v>>25)&1;
             return w;
@@ -365,6 +371,13 @@ Shader "Heliopause/Suit"
 
                 // Dust works up from the boots, settles on the shoulders and
                 // packs into anything that faces the ground it was shed from.
+                // Cloth wicks past the line it was dipped to, and dries from
+                // its high threads down into the creases.
+                if (worn.suit && worn.dipped>.01)
+                {
+                    float edge=worn.dipped+.09*(broad.x-.5)+.05*(patch.x-.5)+.05*(1-f.cavity);
+                    worn.wet=max(worn.wet,smoothstep(edge+.05,edge-.07,p.y)*smoothstep(.0,.16,worn.dipped));
+                }
                 float dusty=Aerosol(_WorldVariant);
                 half3 soil=lerp(half3(.155,.128,.092),half3(.36,.205,.105),dusty);
                 float low=worn.suit?smoothstep(.72,.04,p.y+.22*(broad.x-.5)):.10;

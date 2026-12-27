@@ -369,6 +369,27 @@ namespace Heliopause
                     $"dropped at {bank:F0} deg it lies still at {lies:F0} deg after {rest:F1} s, the driver climbs out and heaves it back on its wheels in {back:F1} s");
                 Seat();
             }
+            // Between trunks and boulders there is no room right beside it.
+            Begin(Flat,0,20);
+            typeof(Vehicle).GetMethod("Overturn",Hidden).Invoke(rover,null);
+            rover.Root.SetPositionAndRotation(field.transform.TransformPoint(0,1.9f,20),flat*Quaternion.Euler(4,0,92));
+            Physics.SyncTransforms();
+            Go(20,Halt,()=>!rover.Loose || rover.Resting);
+            var trunks=new List<GameObject>();
+            for(int i=0;i<30;i++)
+            {
+                var trunk=GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                trunk.transform.SetPositionAndRotation(rover.Root.position+flat*(Quaternion.Euler(0,i<14?360f/14*i:22.5f*(i-14),0)*Vector3.forward*(i<14?.95f:1.5f)),flat);
+                trunk.transform.localScale=new Vector3(.5f,3,.5f);
+                trunks.Add(trunk);
+            }
+            Physics.SyncTransforms();
+            bool out_=rover.TryLeave(game.GetComponent<CharacterController>(),out _);
+            var gap=Quaternion.Inverse(flat)*(rover.Exit-rover.Root.position);
+            float far=new Vector2(gap.x,gap.z).magnitude;
+            Note(out_ && (far>1.7f || gap.y>.4f),$"between thirty trunks the driver still climbs out, {far:F1} m beside it and {gap.y:F1} m up, found {out_}");
+            foreach(var trunk in trunks) UnityEngine.Object.DestroyImmediate(trunk);
+            Seat();
         }
 
         static void Seat()
@@ -442,7 +463,8 @@ namespace Heliopause
                 float rise=Mathf.Tan(degrees*Mathf.Deg2Rad);
                 // High enough that none of them reaches the sea.
                 float Hill(float x,float z) => rise*(z+80)+.05f*Mathf.Sin(x*1.7f+z*2.1f);
-                Field(Hill,60,-150,30,.4f);
+                // Wide enough that none rolls off its side.
+                Field(Hill,110,-150,30,.4f);
                 int alone=0,heaved=0,trapped=0,stuck=0;
                 float longest=0,moved=0;
                 for(int k=0;k<30;k++)
@@ -454,7 +476,11 @@ namespace Heliopause
                     Physics.SyncTransforms();
                     Go(40,Halt,()=>!rover.Loose || rover.Resting);
                     if(!rover.Loose) { alone++; continue; }
-                    if(!rover.TryLeave(motor,out _)) { trapped++; rover.ReleaseRider(); }
+                    if(!rover.TryLeave(motor,out string why))
+                    {
+                        trapped++;
+                        rover.ReleaseRider();
+                    }
                     var lay=rover.Root.position;
                     float t=0;
                     if(rover.Heave()) for(;t<12 && rover.Loose;t+=1/60f) rover.Settle(1/60f);

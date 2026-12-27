@@ -4,15 +4,15 @@ using UnityEngine;
 namespace Heliopause
 {
     [Serializable]
-    public sealed class FlightSettings
+    public sealed partial class FlightSettings
     {
         const string Key="Heliopause.preferences";
-        public float look=.26f, steering=1, volume=.86f, engine=.8f, ambience=.85f, cues=.85f;
+        public float look=.26f, steering=1, volume=.86f, engine=.8f;
         public float music=.65f;
         public bool steer=true, inverted;
-        // The controller has its own speeds and its own sense of up. Nothing vibrates yet.
+        // The controller has its own speeds and its own sense of up.
         public float padLook=1, padSteer=1;
-        public bool padInvertLook, padInvertSteer, vibration=true;
+        public bool padInvertLook, padInvertSteer;
 
         // Batch runs exercise real sources and mixers. Mute only the final
         // output, including play-on-awake sources before the first scene.
@@ -21,16 +21,22 @@ namespace Heliopause
         {
             if(Application.isBatchMode) { AudioListener.volume=0; return; }
             if(Application.platform!=RuntimePlatform.OSXPlayer) return;
-            Application.targetFrameRate=60;
+            var chosen=Read();
+            PictureOptions.Pace(chosen,true);
             // Direct launches and macOS session restore can bypass the
-            // launcher's window flags and reuse a saved fullscreen preference.
-            if(Screen.fullScreen) Windowed();
+            // launcher's window flags and reuse an old fullscreen preference.
+            if(Screen.fullScreen!=chosen.fullscreen) PictureOptions.Frame(chosen);
+            // Changing the speakers stops every sound, so only before the first.
+            if(!chosen.mono) return;
+            var ears=AudioSettings.GetConfiguration();
+            ears.speakerMode=AudioSpeakerMode.Mono;
+            AudioSettings.Reset(ears);
         }
 
         internal static void Windowed()
         {
             if(Application.isBatchMode || Application.isEditor) return;
-            Screen.SetResolution(1280,800,FullScreenMode.Windowed);
+            PictureOptions.Window(new(1280,800));
         }
 
         public void ApplyVolume() => AudioListener.volume=Application.isBatchMode?0:volume;
@@ -42,11 +48,14 @@ namespace Heliopause
             var options=new FlightSettings();
             if(!string.IsNullOrEmpty(saved))
             {
-                try { JsonUtility.FromJsonOverwrite(saved,options); }
+                try
+                {
+                    options.version=1;
+                    JsonUtility.FromJsonOverwrite(saved,options);
+                    if(options.version<2) options.Carry(JsonUtility.FromJson<Older>(saved));
+                }
                 catch(ArgumentException) { Debug.LogWarning("Unreadable flight preferences. Using defaults."); return new(); }
             }
-            float Bounded(float value,float fallback,float min=0,float max=1) =>
-                float.IsFinite(value)?Mathf.Clamp(value,min,max):fallback;
             options.look=Bounded(options.look,.26f,.05f,.65f);
             options.steering=Bounded(options.steering,1,.35f,1.8f);
             options.padLook=Bounded(options.padLook,1,.3f,2);
@@ -54,16 +63,18 @@ namespace Heliopause
             options.volume=Bounded(options.volume,.86f);
             options.engine=Bounded(options.engine,.8f);
             options.music=Bounded(options.music,.65f);
-            options.ambience=Bounded(options.ambience,.85f);
-            options.cues=Bounded(options.cues,.85f);
+            options.Mend();
             return options;
         }
+
+        static float Bounded(float value,float fallback,float min=0,float max=1) =>
+            float.IsFinite(value)?Mathf.Clamp(value,min,max):fallback;
 
         public void Save()
         {
             try
             {
-                PlayerPrefs.SetString(Key,JsonUtility.ToJson(this));
+                PlayerPrefs.SetString(Key,Write());
                 PlayerPrefs.Save();
             }
             catch(PlayerPrefsException error)

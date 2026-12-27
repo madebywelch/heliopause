@@ -22,7 +22,10 @@ namespace Heliopause
             air.enabled=foul;
         }
 
-        void Update()
+        void Update() => Now(game);
+
+        // For a check that breathes later in the frame, after the truth is back.
+        public static void Now(Expedition game)
         {
             Spoil(game.weather.Airflow);
             Spoil(game.weather.LocalAir);

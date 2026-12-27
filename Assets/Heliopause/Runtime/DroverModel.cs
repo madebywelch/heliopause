@@ -22,6 +22,7 @@ namespace Heliopause
         readonly float[] latch=new float[Case];
         readonly bool[] held=new bool[Case];
         readonly TrikeLines leads,brakes;
+        const float BeamPower=30, WorkPower=5, WashPower=7;
         readonly Light beam,work,wash;
         readonly Vector3 axis,pinion;
         bool markers,backing,braking,posed;
@@ -87,12 +88,12 @@ namespace Heliopause
             leads=new TrikeLines(Body,"Motor leads",FreightCase.Palette[FreightCase.Lock],0,Leads,.0075f);
             brakes=new TrikeLines(Body,"Brake lines",FreightCase.Palette[FreightCase.Ink],0,Leads,.004f);
             foreach(var line in new[]{leads,brakes}) detail.Add(line.Skin,new[]{line.Shape,line.Shape,null,null});
-            beam=Lamp("Driving beam",new(0,.521f,1.20f),Quaternion.Euler(5,0,0),32,68,30,26);
+            beam=Lamp("Driving beam",new(0,.521f,1.20f),Quaternion.Euler(5,0,0),32,68,BeamPower,26);
             // The four lamps under the hoop, a pair to a light. Behind, they
             // cover the bed and the ground astern. The pair in front starts
             // ahead of the dash, so it does not dazzle on the driver's sleeves.
-            work=Lamp("Bed lamps",new(0,1.55f,-.72f),Quaternion.Euler(52,180,0),70,128,5,9);
-            wash=Lamp("Side wash",new(0,1.50f,.85f),Quaternion.Euler(24,0,0),50,140,7,12);
+            work=Lamp("Bed lamps",new(0,1.55f,-.72f),Quaternion.Euler(52,180,0),70,128,WorkPower,9);
+            wash=Lamp("Side wash",new(0,1.50f,.85f),Quaternion.Euler(24,0,0),50,140,WashPower,12);
             AirPort=Node(Body,"Air swivel",At.Swivel);
             AirPort.localRotation=Quaternion.Euler(-90,0,0);
             service=new TrikeService(parent,this);
@@ -275,7 +276,7 @@ namespace Heliopause
             if(beam.enabled!=light)
             {
                 beam.enabled=work.enabled=wash.enabled=light;
-                head.SetColor("_EmissionColor",light?new Color(3.4f,4f,4.2f):Color.black);
+                head.SetColor("_EmissionColor",light?new Color(3.4f,4f,4.2f)*steady:Color.black);
             }
             Light(powered,backing,braking);
         }
@@ -285,8 +286,24 @@ namespace Heliopause
         {
             if(markers==powered && backing==back && braking==stopping) return;
             (markers,backing,braking)=(powered,back,stopping);
-            tail.SetColor("_EmissionColor",!powered?Color.black:stopping?new Color(5.6f,.12f,.03f):new Color(2.1f,.04f,.01f));
-            reverse.SetColor("_EmissionColor",powered && back?new Color(2.2f,2.3f,2.2f):Color.black);
+            Mark();
+        }
+
+        void Mark()
+        {
+            tail.SetColor("_EmissionColor",!markers?Color.black:(braking?new Color(5.6f,.12f,.03f):new Color(2.1f,.04f,.01f))*steady);
+            reverse.SetColor("_EmissionColor",markers && backing?new Color(2.2f,2.3f,2.2f)*steady:Color.black);
+        }
+
+        internal override Light Beam => beam;
+        float steady=1;
+        internal override void Falter(float share)
+        {
+            if(share==steady) return;
+            (beam.intensity,work.intensity,wash.intensity)=(BeamPower*share,WorkPower*share,WashPower*share);
+            steady=share;
+            if(beam.enabled) head.SetColor("_EmissionColor",new Color(3.4f,4f,4.2f)*share);
+            Mark();
         }
 
         public override void Dispose()

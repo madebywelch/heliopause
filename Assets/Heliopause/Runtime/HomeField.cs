@@ -460,11 +460,11 @@ namespace Heliopause
 
         internal void Cue(AudioClip clip,Vector3 at,float gain)
         {
-            if(!clip || game.Settings.cues<=0) return;
+            if(!clip || game.Settings.steps<=0) return;
             var source=voices[voice=(voice+1)%voices.Length];
             source.transform.position=at;
             source.volume=1;
-            source.Strike(clip,gain*game.Settings.cues);
+            source.Strike(clip,gain*game.Settings.steps);
         }
         internal void Lockers(bool open,Vector3 at) => Cue((open?unlockers:lockers).Next(),at,.45f);
 
@@ -1222,7 +1222,7 @@ namespace Heliopause
                     gain=Gas?.Pumping==true && Gas.Oxygen<99?.15f:.055f;
                 }
             }
-            gain*=game.Settings.ambience;
+            gain*=game.Settings.cabin;
             fan.volume=MoveTowards(fan.volume,gain,dt*.4f);
             Swish(dt);
             if(fan.volume>0) { if(!fan.isPlaying && fan.clip) fan.Play(); }

@@ -52,6 +52,10 @@ namespace Heliopause
                 rig.ApplyModifiedPropertiesWithoutUndo();
             }
             var feet=new Footing(game,controller);
+            // The scene is a deck at sea level. Keep the sea off it until the end.
+            var charted=OceanWorld.FloorProbe;
+            float bed=3;
+            OceanWorld.FloorProbe=(double east,double north,out float floor)=>{floor=bed;return true;};
             void Walk(float yaw,bool forward=true,bool sprint=false,bool jump=false,float dt=1f/60)
             {
                 actor.transform.rotation=feet.Facing(yaw);
@@ -112,13 +116,12 @@ namespace Heliopause
                 new Vector3(1.7f,0,21),new Vector3(1.7f,0,19)};
             apron.triangles=new[]{0,1,2,0,2,3};
             new GameObject("Apron").AddComponent<MeshCollider>().sharedMesh=apron;
-            var probe=OceanWorld.FloorProbe;
             try
             {
-                OceanWorld.FloorProbe=(double east,double north,out float floor)=>{floor=-100;return true;};
                 foreach(float tilt in new[]{0f,-2f})
                 foreach(int rate in new[]{30,60,120})
                 {
+                    bed=3;
                     controller.enabled=false;
                     game.StopTurn(Quaternion.Euler(tilt,0,0));
                     actor.transform.position=new(-1,.025f,20);
@@ -127,13 +130,14 @@ namespace Heliopause
                     for(int i=0;i<rate*3/10;i++) Walk(90,sprint:true,dt:1f/rate);
                     Check(feet.Grounded && actor.transform.position.x>.5f,
                         $"sprint caught on a 10 cm seam with {tilt} degree pitch at {actor.transform.position}, {rate} Hz");
-                    for(int i=0;i<rate*4/10;i++) Walk(90,sprint:true,dt:1f/rate);
-                    Check(feet.Grounded && actor.transform.position.x is >1.4f and <1.7f,
-                        $"walked off dry ground at {actor.transform.position}, pitch {tilt}, {rate} Hz");
+                    bed=-100;
+                    for(int i=0;i<rate*3;i++) Walk(90,sprint:true,dt:1f/rate);
+                    Check(!feet.Grounded && actor.transform.position.x>1.7f && actor.transform.position.y is >-4 and <1,
+                        $"open water neither stopped nor held up a walker at {actor.transform.position}, pitch {tilt}, {rate} Hz");
                 }
             }
-            finally { OceanWorld.FloorProbe=probe; }
-            Debug.Log("PASS level and tilted sprint from plate to terrain, stop at open water at 30, 60 and 120 Hz");
+            finally { OceanWorld.FloorProbe=charted; }
+            Debug.Log("PASS level and tilted sprint from plate to terrain, walk into open water at 30, 60 and 120 Hz");
 
             // The lintel leaves room for the actual 21 cm step but not for
             // a full 25 cm lift. A 9.2 cm stride should cross the edge.

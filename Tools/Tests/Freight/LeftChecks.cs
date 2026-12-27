@@ -123,6 +123,7 @@ namespace Heliopause
             yield return Terrains();
             yield return Written();
             yield return Winched();
+            yield return WadingSea();
         }
 
         static IEnumerator Voyage(CargoTrike trike,CourierManifest ledger,string parcel)

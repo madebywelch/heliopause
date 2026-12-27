@@ -44,6 +44,13 @@ namespace Heliopause
                 yield return Wait("the guest knows where it stands, "+when,()=>tracks.TryPose(host,0,out var pose) && pose.Left && pose.Spot.World==int.Parse(said[0]) &&
                     Math.Abs(pose.Spot.East-East())<.001 && Math.Abs(pose.Spot.North-double.Parse(said[2],CultureInfo.InvariantCulture))<.001);
                 Transform Drawn() => GameObject.Find($"Crew trike frame {host}/Cargo trike")?.transform;
+                yield return new WaitForSeconds(1);
+                // Everything that can keep it out of sight, for a run that ends here.
+                if(tracks.TryPose(host,0,out var late))
+                {
+                    bool here=late.Spot.Locate(game,out var place);
+                    Debug.Log(FormattableString.Invariant($"CREW trike {when}: located {here}, level {late.Spot.Level:F2}, sunk {late.Spot.Sunk}, world {late.Spot.World} here {OceanWorld.World}, orbit {game.InOrbit}, route {game.Route.Active}, altitude {game.Altitude:F1}, {(here ? Vector3.Distance(game.eyes.transform.position,place.position) : -1):F1} m from the eye, drawn {(bool)Drawn()} {(here && Drawn() ? Vector3.Distance(Drawn().position,place.position) : -1):F3} m off, visiting {crew.Visiting}, lost {game.Lost}, enabled {game.enabled}"));
+                }
                 yield return Wait("and sees it there, "+when,()=>Drawn() && tracks.TryPose(host,0,out var pose) && pose.Spot.Locate(game,out var spot) &&
                     Vector3.Distance(Drawn().position,spot.position)<.03f);
                 var up=Quaternion.Inverse(game.Rotation)*Vector3.up;

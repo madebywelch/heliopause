@@ -312,6 +312,13 @@ namespace Heliopause
             Shapes();
             Require(sony is DualSenseGamepadHID,"a DualSense on a cable is known by its numbers");
             yield return Title();
+            // HELIOPAUSE_PAD_PART=lose tries only the way back after a loss.
+            if(System.Environment.GetEnvironmentVariable("HELIOPAUSE_PAD_PART")=="lose")
+            {
+                yield return Lose();
+                yield return Quit();
+                yield break;
+            }
             yield return OnFoot();
             yield return Flight();
             yield return Screens();
@@ -404,6 +411,18 @@ namespace Heliopause
             game=Object.FindAnyObjectByType<Expedition>();
             yield return Frames(20);
             Require(!game.Paused && game.Seat==Expedition.Station.Walking && Journey.HasFlight,"a flight begins and is saved");
+            // Everything after this was laid out for one flat clearing. Where a
+            // seed lands may change with the herds.
+            const int east=-10840, north=50976;
+            Require(LandingSite.Survey(0,east,north,OceanWorld.Height(east,north),out var site,out _),"the clearing is still there");
+            var kind=typeof(LandingSite);
+            kind.GetMethod("Reserve",Any|BindingFlags.Static).Invoke(null,new object[]{null});
+            kind.GetProperty("Current").GetSetMethod(true).Invoke(null,new object[]{site});
+            clearing=site;
+            Settle();
+            yield return Frames(5);
+            yield return Until(() => game.weather.Ground is var ground && ground.ready==ground.all && !game.weather.GetComponent<FloraField>().Growing,30,"the ground around it stands");
+            yield return Frames(20);
         }
 
         // The title draws its own words, so the check knows them by their place.
@@ -412,7 +431,7 @@ namespace Heliopause
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f), w=Screen.width/scale, h=Screen.height/scale;
             var p=new Vector2(game.Hands.Point.x,Screen.height-game.Hands.Point.y)/scale;
             float x=Mathf.Max(58,w*.063f);
-            return what=="New" ? new Rect(x,h*.335f,322,56).Contains(p) : new Rect(x+164,h-110,158,44).Contains(p);
+            return (what switch { "New"=>new Rect(x,h*.335f,322,56), "Continue"=>new Rect(x,h*.335f-78,322,78), _=>new Rect(x+164,h-110,158,44) }).Contains(p);
         }
 
         IEnumerator OnFoot()
@@ -886,6 +905,8 @@ namespace Heliopause
             Require(game.Route.Assisting,"still aligning");
             yield return Tap(Btn.Right);
             Require(!game.Route.Assisting && !game.Route.Active,"a press cancels the approach");
+            // A slow machine has turned her most of the way by now.
+            game.StopTurn(Quaternion.LookRotation(-game.Route.Target));
             yield return Keep(Btn.Right);
             Require(game.Route.Assisting,"asked for once more");
             left=new(0,1);
@@ -896,13 +917,21 @@ namespace Heliopause
             game.Route.ClearDestination();
             game.Route.LeaveOrbit();
             typeof(Expedition).GetProperty("InOrbit").SetValue(game,false);
-            game.Local.Park(LandingSite.Current);
-            game.StopTurn(LandingSite.Current.Pose);
+            Settle();
             yield return Frames(10);
             game.UnlockDoors();
             if(game.EngineOn) yield return Tap(Btn.Left);
             Seat(Expedition.Station.Walking);
             yield return Until(() => !game.ChangingSeat,5,"on foot again");
+        }
+
+        // The hand flown landing ends somewhere else every time. What follows
+        // needs the same ground in every run.
+        LandingSite clearing;
+        void Settle()
+        {
+            game.Local.Park(clearing);
+            game.StopTurn(clearing.Pose);
         }
 
         void Seat(Expedition.Station seat) => typeof(Expedition).GetMethod("SetStation",Any).Invoke(game,new object[]{seat});
@@ -1048,6 +1077,9 @@ namespace Heliopause
         // case to it and have the winch fetch it from the ramp switch.
         IEnumerator Drover()
         {
+            Settle();
+            yield return Frames(10);
+            yield return Until(() => game.weather.Ground is var ground && ground.ready==ground.all,30,"the clearing stands again");
             var rover=game.Drover;
             bool parked=false;
             for(int i=0;i<60 && !parked;i++)
@@ -1139,8 +1171,7 @@ namespace Heliopause
             else { game.Route.ClearDestination(); game.Route.LeaveOrbit(); }
             typeof(Expedition).GetProperty("InOrbit").SetValue(game,on);
             if(on) return;
-            game.Local.Park(LandingSite.Current);
-            game.StopTurn(LandingSite.Current.Pose);
+            Settle();
         }
 
         // One trip out of the hatch and back, everything by thumb.
@@ -1498,77 +1529,81 @@ namespace Heliopause
             yield return Frames(6);
             Require(game.Paused && game.Hands.Context==Ctx.Menu,"Options pauses");
             yield return Shot("22-pause");
+            var menu=game.GetComponent<Instruments>();
+            for(int i=0;i<12 && menu.SettingsPage!=SettingsTable.Pad;i++) yield return Tap(Btn.R1);
+            Require(menu.SettingsPage==SettingsTable.Pad,"the shoulders walk through the pages");
+            yield return Tap(Btn.L1);
+            Require(menu.SettingsPage==SettingsTable.Keys,"and back again");
+            yield return Tap(Btn.R1);
             float look=game.Settings.padLook;
-            yield return Go(new Rect(635,187,362,19));
-            Require(Slides(),"the directions reach the sliders");
-            Require((At()-new Vector2(816,196.5f)).magnitude<1,$"what is drawn and what is pressed lie on the same spot, {At():F1}");
-            float sum=Sum();
+            yield return Tap(Btn.Down);
+            Require(menu.Selected?.Id=="padLook","down chooses the first line");
             yield return Tap(Btn.Right);
             yield return Tap(Btn.Right);
-            Require(Sum()>sum,$"right moves a slider, look speed {look:F2} to {game.Settings.padLook:F2}");
+            Require(game.Settings.padLook>look+.15f,$"right moves a slider, look speed {look:F2} to {game.Settings.padLook:F2}");
             yield return Tap(Btn.Left);
             yield return Tap(Btn.Left);
-            Require(Mathf.Abs(Sum()-sum)<.02f,"left moves it back");
+            Require(Mathf.Abs(game.Settings.padLook-look)<.01f,"left moves it back");
+            for(int i=0;i<4;i++) yield return Tap(Btn.Down);
+            var shown=new HashSet<Ctx>();
+            for(int i=0;i<7;i++)
+            {
+                shown.Add((Ctx)typeof(Instruments).GetField("shownLayout",Any).GetValue(menu));
+                yield return Shot($"22b-layout-{i}");
+                yield return Tap(Btn.Right);
+            }
+            Require(shown.Count==7,$"right walks through all layouts, {shown.Count} seen");
+            // The buttons at the foot come after the last line. The first one plays on.
+            for(int i=0;i<4 && Foot(menu)<0;i++) yield return Tap(Btn.Down);
+            Require(Foot(menu)==0 && menu.Selected==null,"the directions reach the buttons at the foot");
+            yield return Tap(Btn.Right);
+            yield return Tap(Btn.Cross);
+            yield return Shot("22c-reset");
+            Require(game.Paused && Foot(menu)==1,"Cross asks before it resets a page");
+            yield return Tap(Btn.Circle);
+            Require(game.Paused,"Circle takes the question back and stays");
+            yield return Tap(Btn.Left);
+            yield return Tap(Btn.Cross);
+            Require(!game.Paused,"Resume plays on");
+            yield return Tap(Btn.Options);
+            Require(game.Paused,"Options pauses again");
             yield return Tap(Btn.Circle);
             Require(!game.Paused,"Circle resumes");
             yield return Tap(Btn.Options);
-            // The page of the spacewalk, the fifth of seven at the top left.
-            Require((At()-new Vector2(77,170)).magnitude<2,"the menu opens on the page in use again, not on the slider");
-            yield return Go(new Rect(352,157,74,26));
-            Require((At()-new Vector2(389,170)).magnitude<2,"the directions reach the pages of the layout");
-            yield return Tap(Btn.Cross);
-            yield return Shot("22b-page-space");
-            yield return Go(new Rect(274,157,74,26));
-            yield return Tap(Btn.Cross);
-            yield return Shot("22c-page-vehicles");
-            yield return Go(new Rect(118,157,74,26));
-            yield return Tap(Btn.Cross);
-            yield return Shot("22d-page-flight");
             yield return Tap(Btn.Options);
             Require(!game.Paused,"Options closes what it opened");
         }
 
-        // Step by step to a place in the pause menu, across first and then up or down.
-        IEnumerator Go(Rect place)
-        {
-            for(int i=0;i<24;i++)
-            {
-                var p=At();
-                if(place.Contains(p)) yield break;
-                var way=place.center-p;
-                bool across=p.x<place.xMin || p.x>place.xMax;
-                yield return Tap(across?way.x>0?Btn.Right:Btn.Left:way.y>0?Btn.Down:Btn.Up);
-            }
-        }
-
-        float Sum() => game.Settings.padLook+game.Settings.padSteer;
-        // Where the choice stands on the sheet of the pause menu.
-        Vector2 At()
-        {
-            float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f), w=Screen.width/scale, h=Screen.height/scale;
-            return new Vector2(game.Hands.Point.x,Screen.height-game.Hands.Point.y)/scale-new Vector2((w-1040)/2,(h-688)/2);
-        }
-        bool Slides() => At() is { x: >635 and <998, y: >185 and <255 };
+        static int Foot(Instruments menu) => (int)typeof(Instruments).GetField("foot",Any).GetValue(menu);
 
         IEnumerator Lose()
         {
             typeof(Expedition).GetField("suitSeconds",Any).SetValue(game,0d);
             Stand(new Vector3(24,0,6));
             game.Pack.Draw(1e9);
+            // The air of this world can be breathed.
+            FoulAir.Set(game,true);
             yield return Until(() => { typeof(Expedition).GetField("suitSeconds",Any).SetValue(game,0d); return game.Lost; },10,"the air runs out");
             yield return Frames(4);
             yield return Shot("23-lost");
             yield return Tap(Btn.Cross);
-            yield return Until(() => { var next=Object.FindAnyObjectByType<Expedition>(); if(next && next!=game) game=next; return game && game.Crew!=null && !game.Lost; },40,"Cross starts again");
+            yield return Until(() => { var next=Object.FindAnyObjectByType<Expedition>(); if(next && next!=game) game=next; return game && game.Crew!=null && !game.Lost && !game.Boarding; },60,"Cross starts again");
+            Require(!game.AtTitle && !game.Paused && game.Air>90,"the pilot wakes in the saved ship");
+            UnityEngine.SceneManagement.SceneManager.LoadScene(game.gameObject.scene.buildIndex);
+            game=null;
+            yield return Frames(4);
+            yield return Until(() => { if(!game) game=Object.FindAnyObjectByType<Expedition>(); return game && game.Crew!=null; },40,"the menu is a scene away");
             yield return Frames(20);
             if(!game.AtTitle) game.OpenTitle();
             yield return Frames(10);
             Require(game.AtTitle && Journey.Available,"the title offers the saved flight");
-            yield return Tap(Btn.Down);
-            yield return Tap(Btn.Up);
+            // The menu comes up with its picture.
+            yield return Until(() => !TitleView.Current || TitleView.Current.Shown>=1,40,"the title is up");
+            // The first press only lands on the menu. From there it wraps round.
+            for(int i=0;i<12 && !Over("Continue");i++) yield return Tap(Btn.Down);
             yield return Shot("24-continue");
             yield return Tap(Btn.Cross);
-            yield return Until(() => { var next=Object.FindAnyObjectByType<Expedition>(); if(next) game=next; return game && game.Crew!=null && !game.AtTitle; },60,"Cross continues it");
+            yield return Until(() => { var next=Object.FindAnyObjectByType<Expedition>(); if(next) game=next; return game && game.Crew!=null && !game.AtTitle && !game.Boarding; },60,"Cross continues it");
             yield return Frames(30);
             Require(!game.Lost && !game.Paused,"the saved flight goes on");
         }
@@ -1587,7 +1622,9 @@ namespace Heliopause
             File.Delete(Path.Combine(Output,"profile","Journey.sav"));
             yield return Tap(Btn.Options);
             yield return Frames(6);
-            yield return Go(new Rect(807,622,191,44));
+            var menu=game.GetComponent<Instruments>();
+            for(int i=0;i<40 && Foot(menu)<0;i++) yield return Tap(Btn.Down);
+            for(int i=0;i<4;i++) yield return Tap(Btn.Right);
             yield return Tap(Btn.Cross);
             yield return Shot("25-quit");
             if(misses.Count>0) throw new InvalidOperationException($"{misses.Count} checks missed: "+string.Join(" | ",misses));

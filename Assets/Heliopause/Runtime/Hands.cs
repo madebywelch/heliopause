@@ -11,7 +11,7 @@ namespace Heliopause
     public enum Act : byte
     {
         Menu, Window, Crew, Weather, Layer, Picture, News, More,
-        Map, Mark, MarkShip, Undo, Edit, NextWorld, PrevWorld, ZoomIn, ZoomOut,
+        PrevPage, NextPage, Map, Mark, MarkShip, Undo, Edit, NextWorld, PrevWorld, ZoomIn, ZoomOut,
         Click, Inspect, Pointer, Enter, Restart, Erase, CaretLeft, CaretRight,
         Move, Look, Run, Jump, Crouch, Stir, Use, Mount, Steps, View, Survey, Pack, Service, NextTool, PrevTool, Refill,
         Equip, Lift, Send, Across,
@@ -72,6 +72,8 @@ namespace Heliopause
             new(Act.Look,Ctx.World,Btn.RS,"Look"),
             // Menus and the map
             new(Act.Click,Ctx.Menu|Ctx.Title|Ctx.Panel|Ctx.Map|Ctx.Card,Btn.Cross,"Choose"),
+            new(Act.PrevPage,Ctx.Menu,Btn.L1,"Previous page"),
+            new(Act.NextPage,Ctx.Menu,Btn.R1,"Next page"),
             new(Act.Restart,Ctx.Lost,Btn.Cross,"Restart the flight"),
             new(Act.Enter,Ctx.Typing,Btn.Cross,"Keep the name"),
             new(Act.Enter,Ctx.Entry,Btn.Cross,"Back to the menu after a fault"),
@@ -87,8 +89,9 @@ namespace Heliopause
             new(Act.Send,Ctx.Pack,Btn.Triangle,"Send across"),
             // On foot
             new(Act.Run,Ctx.Feet,Btn.L3,"Run"),
-            new(Act.Jump,Ctx.Feet|Ctx.Seat,Btn.Cross,"Jump"),
-            new(Act.Crouch,Ctx.Foot,Btn.Circle,"Crouch"),
+            new(Act.Jump,Ctx.Feet,Btn.Cross,"Jump, swim up"),
+            new(Act.Jump,Ctx.Seat,Btn.Cross,"Jump"),
+            new(Act.Crouch,Ctx.Foot,Btn.Circle,"Crouch, sink"),
             new(Act.Use,Ctx.Feet|Ctx.Seat,Btn.Square,"Use"),
             new(Act.Use,Ctx.Seat,Btn.Circle,"Stand up"),
             new(Act.Mount,Ctx.Foot|Ctx.Seat,Btn.Triangle,"Ride, repair",0,g=>!g.Toppled),
@@ -190,7 +193,7 @@ namespace Heliopause
 
         internal static readonly (Act act,Key[] keys)[] Keys=
         {
-            (Act.Menu,new[]{Key.Escape}), (Act.Crew,new[]{Key.F2}), (Act.Weather,new[]{Key.F4}), (Act.Layer,new[]{Key.P}),
+            (Act.Menu,new[]{Key.Escape}), (Act.NextPage,new[]{Key.Tab}), (Act.Crew,new[]{Key.F2}), (Act.Weather,new[]{Key.F4}), (Act.Layer,new[]{Key.P}),
             (Act.Picture,new[]{Key.U}), (Act.News,new[]{Key.Y}), (Act.Map,new[]{Key.M}), (Act.Mark,new[]{Key.K}),
             (Act.MarkShip,new[]{Key.S}), (Act.Undo,new[]{Key.Z}), (Act.Pointer,new[]{Key.LeftAlt,Key.RightAlt}),
             (Act.Enter,new[]{Key.Enter,Key.NumpadEnter}), (Act.Restart,new[]{Key.Enter}), (Act.Erase,new[]{Key.Backspace}),
@@ -230,7 +233,7 @@ namespace Heliopause
             Act.Click or Act.Place=>mouse.leftButton, Act.Inspect or Act.Edit=>mouse.rightButton, _=>null
         };
 
-        static bool Shift => Board is Keyboard k && k.shiftKey.isPressed;
+        static bool Shift => Board is Keyboard k && KeyMap.Shift(k);
 
         // Without any device nobody is at the controls.
         public bool Any => Board!=null || pad!=null;
@@ -340,6 +343,13 @@ namespace Heliopause
             if(steering || (Context & (Ctx.Feet|Ctx.Flight|Ctx.Trike|Ctx.Seat|Ctx.Space))==0) return Vector2.zero;
             var look=Curve(right,.62f)*(settings.padLook*dt);
             return new Vector2(look.x*LookAcross,look.y*LookUp*(settings.padInvertLook?-1:1));
+        }
+        // Mouse and stick together, each with its own sense of up.
+        public Vector2 Glance(FlightSettings settings,float dt)
+        {
+            var swing=Swing*settings.look;
+            if(settings.lookInverted) swing.y=-swing.y;
+            return swing+Gaze(settings,dt);
         }
         // The same for the globe of the map.
         internal Vector2 Spin => Context==Ctx.Map ? Curve(right,.5f)*(620*step) : Vector2.zero;

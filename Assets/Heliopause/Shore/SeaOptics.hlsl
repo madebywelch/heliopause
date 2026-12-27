@@ -1,6 +1,6 @@
 #ifndef HELIOPAUSE_SEA_OPTICS
 #define HELIOPAUSE_SEA_OPTICS
-#include "SeaState.hlsl"
+#include "Strand.hlsl"
 
 float4 _SeaWind; // Tangent surface wind and speed, independent of ship motion.
 
@@ -74,9 +74,11 @@ float4 WaterBand(float2 p, float2 axis, float2 vertical, float3 warp, float pixe
     return SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,uv+warp,log2(max(1,texels)));
 }
 
-SeaSkin WaterFacet(float2 tangent, float3 wave, float pixel, float churn)
+SeaSkin WaterFacet(float2 tangent, float3 wave, float pixel, float churn, float open)
 {
-    float wind = saturate(_SeaWind.w/17);
+    // The wind barely reaches a pond between its banks.
+    float shelter = lerp(.30,1,saturate(sqrt(5*open)));
+    float wind = saturate(_SeaWind.w/17)*shelter;
     float2 p = tangent+_WaveOffset.zw;
     float2 drift = _WindDrift.xz;
     float4 fold = WaterBand(p-.055*drift,float2(142,63),float2(31,-77),0,pixel);
@@ -90,7 +92,7 @@ SeaSkin WaterFacet(float2 tangent, float3 wave, float pixel, float churn)
     // The two channels describe slopes, never colour or emissive flecks.
     float2 micro = .117*(fold.ar-.5)+.188*(chop.ra-.5)+.152*(fine.ar-.5);
     float unresolved = smoothstep(.014,.28,pixel);
-    float2 slope = wave.yz + micro*(.41+.75*wind+.56*churn);
+    float2 slope = wave.yz + micro*(.41*shelter+.75*wind+.56*churn);
     float crest = wave.x/max(.3,_Swell[0].w);
     float steep = length(wave.yz);
     float2 downwind = _SeaWind.xz/max(1,_SeaWind.w);
@@ -101,20 +103,40 @@ SeaSkin WaterFacet(float2 tangent, float3 wave, float pixel, float churn)
     // glints crossing a pixel boundary retain energy without flashing.
     float2 dx = ddx(slope), dy = ddy(slope);
     float variance = min(.065,.25*(dot(dx,dx)+dot(dy,dy)));
-    float roughness = .18+.31*wind+.17*unresolved+.19*churn;
+    float roughness = .18*shelter+.31*wind+.17*unresolved+.19*churn;
     skin.roughness = saturate(sqrt(roughness*roughness+variance));
     skin.rise = smoothstep(.15,2.08,crest+.35*steep);
     skin.breaking = smoothstep(1.70,2.39,crest+.92*lip+.36*wind+.43*(fold.g-.5))
                   * smoothstep(.065,.35,lip)*(.16+.84*wind);
     skin.cells = saturate(.49+.43*(fold.g-.5)+.69*(chop.g-.5)+.43*(fine.r-.5)+.47*(froth.g-.5));
     skin.lace = .22*chop.b+.35*fine.b+.43*froth.b;
+    // Past a gale the wind combs the foam of broken crests into long streaks.
+    // Averaging the pattern along the wind draws them without a turned grid,
+    // which would swing about as the wind does.
+    float gale = smoothstep(15,40,_SeaWind.w)*shelter;
+    [branch] if (gale>.01)
+    {
+        float streak = 0;
+        float2 aside = .07*float2(-downwind.y,downwind.x);
+        for (int k=-3; k<=3; ++k)
+        {
+            float2 q = p-.022*drift+downwind*(.45*k);
+            streak += WaterBand(q+aside,float2(1933,-1747),float2(-843,637),0,pixel).g
+                     -WaterBand(q-aside,float2(1933,-1747),float2(-843,637),0,pixel).g;
+        }
+        float comb = smoothstep(.022,.075,streak/7);
+        skin.breaking = max(skin.breaking,gale*comb*smoothstep(.34,.62,.6*fold.g+.4*chop.g)*(.34+.42*skin.cells));
+        skin.breaking = max(skin.breaking,gale*smoothstep(1.05,1.9,crest+.6*lip)*.8);
+    }
     return skin;
 }
 
 // Set once a cube of the live sky, clouds and all, stands ready.
 float _SkyCube;
 
-float3 WaterSky(SeaSkin skin, float3 reflected, float3 illumination)
+// Near is one within a few strides. There a ray that a steep little face sends
+// down meets the next face, which is as bright, so nothing goes black.
+float3 WaterSky(SeaSkin skin, float3 reflected, float3 illumination, float near)
 {
     float3 horizon = illumination*float3(.021,.051,.082);
     float3 sky;
@@ -127,38 +149,48 @@ float3 WaterSky(SeaSkin skin, float3 reflected, float3 illumination)
         sky = SAMPLE_TEXTURECUBE_LOD(_GlossyEnvironmentCubeMap,sampler_GlossyEnvironmentCubeMap,ray,skin.roughness*4.5).rgb;
     }
     else sky = MarineSky(reflected,skin.roughness);
-    return lerp(horizon,sky,smoothstep(-.18,.25,reflected.y));
+    return lerp(lerp(horizon,sky,.6*near),sky,smoothstep(-.18,.25,reflected.y));
 }
 
-float3 WaterRadiance(SeaSkin skin, float3 v, float3 sun, float3 incident,
-                     float3 ambient, float3 minerals, float3 sky, float depth, float aeration)
+// What the water itself sends to the eye, and the share of the light from
+// behind it that still gets through.
+struct WaterLook { float3 light, through; };
+
+WaterLook WaterRadiance(SeaSkin skin, float3 v, float3 sun, float3 incident,
+                        float3 ambient, float3 minerals, float3 sky, float3 clear, Lather foam, float3 lamps)
 {
+    WaterLook look;
     float light = saturate(dot(skin.n,sun));
     float3 deep = lerp(float3(.006,.027,.045),float3(.004,.058,.042),Biome(_WorldVariant));
     float3 scatter = lerp(float3(.023,.126,.154),float3(.026,.176,.117),Biome(_WorldVariant));
-    float shallow = 1-smoothstep(.1,8,depth);
     float rim = pow(saturate(dot(-v,sun)),3);
-    float3 water = deep*(.68+.68*light)+scatter*(skin.rise*(.13+.50*rim+.17*light)+.53*shallow);
-    float path = max(0,depth)*(1+rcp(max(.33,abs(v.y))));
-    float3 bed = lerp(float3(.052,.074,.085),float3(.39,.23,.11),Biome(_WorldVariant));
-    water = lerp(water,bed*(.56+.38*light)*(.57+.86*skin.cells),exp2(-path*float3(.84,.51,.35))*shallow);
+    float3 water = deep*(.68+.68*light)+scatter*(skin.rise*(.13+.50*rim+.17*light)+.16);
 
     // Facets below pixel scale broaden the solar reflection without
     // increasing its integrated energy. Mask self-shadowed grazing facets.
     float grazing = 1-saturate(dot(skin.n,v));
     float fresnel = .021+.979*pow(grazing,5)*(1-.57*skin.roughness);
     // Sunlight that enters the water comes back out in its own colour.
-    water = lerp((water*ambient+scatter*incident*(.12*light))*minerals,sky,fresnel);
+    float3 body = (water*ambient+scatter*(incident*(.12*light)+.20*lamps))*minerals;
+    look.light = lerp(body*(1-clear),sky,fresnel);
     float alignment = saturate(dot(reflect(-v,skin.n),sun));
     float width = .003+.062*skin.roughness*skin.roughness;
     float glint = width/(width+1-alignment);
-    water += incident*light*glint*glint*(.0028/width)*(.69+fresnel);
+    look.light += incident*light*glint*glint*(.0028/width)*(.69+fresnel);
+    look.light = lerp(look.light,FoamLight(ambient+_SheetFlash,incident*(.25+.75*light),foam)+LampFoam(lamps,foam),foam.cover);
+    look.through = clear*(1-fresnel)*(1-foam.cover);
+    return look;
+}
 
-    // The cell texture only opens holes in existing surf, crests and wakes.
+// Crests that fall over in the open and the wash of a hull. The cell texture
+// only opens holes in existing foam.
+Lather Whitecap(SeaSkin skin, float aeration)
+{
     float foam = max(aeration,skin.breaking);
     float veil = smoothstep(.075,.55,foam*(.24+1.14*skin.cells)-1.08*skin.lace);
     float strand = 1-smoothstep(.045,.19,skin.lace);
-    float3 white = float3(.49,.58,.66)*(.45+.39*light+.23*skin.cells+.25*strand);
-    return lerp(water,white*(ambient+_SheetFlash),.79*veil+.17*strand*foam);
+    Lather o = { saturate(.79*veil+.17*strand*foam), .35+.65*skin.cells, 1 };
+    return o;
 }
+
 #endif

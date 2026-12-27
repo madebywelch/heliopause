@@ -367,7 +367,7 @@ namespace Heliopause
             float work=flight.Digging ? Mathf.Clamp01(.35f+flight.Velocity.magnitude/90) : 0;
             throwing=Mathf.Lerp(throwing,work,1-Mathf.Exp(-dt*(work>throwing?40:3.2f)));
             trickle=Mathf.MoveTowards(trickle,0,dt*.17f);
-            float level=game.Lost || AudioListener.pause ? 0 : game.Settings.ambience*(flight.InGround ? 1 : .5f)*game.Passage.Gain;
+            float level=game.Lost || AudioListener.pause ? 0 : game.Settings.cabin*(flight.InGround ? 1 : .5f)*game.Passage.Gain;
             void Set(AudioSource voice,float volume,float pitch)
             {
                 voice.volume=volume;

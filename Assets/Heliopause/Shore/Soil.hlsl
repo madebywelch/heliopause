@@ -110,7 +110,7 @@ float3 Crumb(float2 p)
         du*float2(lerp(b-a,d-c,u.y),lerp(c-a,d-b,u.x)));
 }
 
-Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, float dist, float packed)
+Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, float dist, float packed, float sand)
 {
     Litter o;
     o.slope = 0;
@@ -140,8 +140,9 @@ Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, fl
         size *= .42;
         weight *= .95;
     }
-    o.slope = slope*(1-.88*packed)*(.55+.45*loose);
-    o.tone = max(.2,1+grain*(.42+.20*loose)*(1-.7*packed));
+    // Washed sand is too fine to lie in clods.
+    o.slope = slope*(1-.88*packed)*(.55+.45*loose)*(1-.80*sand);
+    o.tone = max(.2,1+grain*(.42+.20*loose)*(1-.7*packed)*(1-.72*sand));
 
     float2 sun = l.xz/max(.18,l.y);
     [loop] for (int s=0; s<2; ++s)

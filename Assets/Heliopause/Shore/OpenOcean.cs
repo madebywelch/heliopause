@@ -21,7 +21,7 @@ public sealed class OpenOcean : MonoBehaviour
     readonly System.Random dice = new(4503);
     readonly RaycastHit[] hits = new RaycastHit[12];
     readonly float[] jetCarry = new float[EngineWash.OutletCount];
-    Material water, horizon, transmission;
+    Material water, horizon;
     MeshRenderer surface, band;
     Mesh gridMesh;
     Bounds gridBounds;
@@ -107,22 +107,6 @@ public sealed class OpenOcean : MonoBehaviour
     }
 
     float Sample() => (float)dice.NextDouble();
-
-    // The submerged hull has to be present in the opaque camera texture
-    // before exterior water can refract it. Keep the displacement pass and
-    // cockpit path on the original material, including on scene reload.
-    internal void RevealHull(bool show)
-    {
-        if (!surface || !water || show && !isActiveAndEnabled) return;
-        if (show && !transmission)
-            transmission = new Material(water)
-            {
-                name = "Ocean transmission", hideFlags = HideFlags.HideAndDontSave,
-                renderQueue = (int)RenderQueue.Transparent-110
-            };
-        var selected = show ? transmission : water;
-        if (surface.sharedMaterial != selected) surface.sharedMaterial = selected;
-    }
 
     // The first-person camera shades only what its depth prepass drew. Water
     // must stay out of that depth to show the bed below, so this camera draws
@@ -225,13 +209,11 @@ public sealed class OpenOcean : MonoBehaviour
     void OnDestroy()
     {
         if (horizon) Destroy(horizon);
-        if (transmission) Destroy(transmission);
         if (bowProfile) Destroy(bowProfile);
     }
 
     void OnDisable()
     {
-        RevealHull(false);
         Shader.SetGlobalTexture("_BowShell",null);
         Shader.SetGlobalVector("_BowScale",Vector4.zero);
         Shader.SetGlobalTexture(Wake,Texture2D.blackTexture);

@@ -134,7 +134,8 @@ namespace Heliopause
                 if(!spot.Locate(game,out var at)) return;
                 Root.SetPositionAndRotation(at.position,at.rotation);
             }
-            if(Loose) return;
+            // The bed of the sea is laid out only around somebody who is in it.
+            if(Loose || Above(Root.position)<0) return;
             if(SeatWheels(Root.position,Root.rotation,1,out var seat,out _) && (seat-Root.position).sqrMagnitude<.015f*.015f)
             {
                 contact.Commit();

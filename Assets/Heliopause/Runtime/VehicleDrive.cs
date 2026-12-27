@@ -38,6 +38,7 @@ namespace Heliopause
         int people;
         internal bool CrewBlocked { get; private set; }
         RiderSeat seat;
+        Surge surge;
 
         // The saddle takes the edge off what the chassis springs let through.
         // Only heave and tilt are damped. Steering and the rider's head follow
@@ -77,10 +78,10 @@ namespace Heliopause
             Transform root=Root,body=Frame.Body;
             if(mountedFrame==Time.frameCount) seat=default;
             // The back and neck level out half of the chassis dive and roll.
-            seat.Sample(body.position,Vector3.Slerp(root.up,body.up,.5f),dt);
+            seat.Sample(body.position,Vector3.Slerp(root.up,body.up,.5f*game.Settings.ride*.01f),dt);
             var basis=Quaternion.Inverse(root.rotation);
             var tilt=basis*Quaternion.FromToRotation(root.up,seat.Up)*root.rotation;
-            eyes.SetLocalPositionAndRotation(body.localPosition+tilt*Spec.Seat.Eye+basis*Vector3.up*seat.Heave,
+            eyes.SetLocalPositionAndRotation(body.localPosition+tilt*Spec.Seat.Eye+basis*Vector3.up*(seat.Heave*game.Settings.ride*.01f),
                 tilt*Quaternion.Euler(pitch,yaw,0));
         }
 
@@ -198,7 +199,7 @@ namespace Heliopause
             Follow(dt);
             Carry();
             if(Loose) Tumble(dt);
-            else Suspend(Weight(out var vertical),vertical,dt);
+            else Suspend(Weight(out var vertical)*Buoyed,vertical,dt);
             Frame.Pose();
             if(Left!=null && (Root.position!=place || Root.rotation!=facing)) Left=Perch.Capture(game,Root.position,Root.rotation);
         }
@@ -234,7 +235,11 @@ namespace Heliopause
         {
             var delta=Vector3.zero;
             bool carried=Ramp?.RiderMotion(Root.position,out delta)==true;
-            float gravity=Weight(out var vertical);
+            // Water carries part of the weight and drags at everything below
+            // it. The tyres have only what is left to push and steer with.
+            float buoyed=Buoyed, drag=Wading.TrikeDrag(Depth,Mass,Spec), pull=Weight(out var vertical), gravity=pull*buoyed;
+            var flow=Depth>0 ? game.Waters.Flow(Root.position+vertical*Mathf.Min(.4f,.5f*Depth),ref surge,dt) : Vector3.zero;
+            float shove=Wading.Shove(Depth,pull,Spec);
             Carry();
             var pace=Spec.Drive;
             float laden=Laden;
@@ -242,7 +247,11 @@ namespace Heliopause
             bool park=pace.Hill && power==0 && Mathf.Abs(speed)<.3f;
             void Ride(float step) => Frame.Suspend(vertical,gravity,Toe,contact.Bed,step,Ramp);
             if(flora) Spend(flora.Toll());
-            float Downhill() => -gravity*Vector3.Dot(vertical,Root.forward);
+            float Downhill()
+            {
+                float slip=Vector3.Dot(flow,Root.forward)-speed;
+                return -gravity*Vector3.Dot(vertical,Root.forward)+drag*slip*Mathf.Abs(slip);
+            }
             float Load() => gravity*Mathf.Clamp01(Vector3.Dot(vertical,Root.up));
             if(speed==0 && skid==Vector3.zero && power==0 && !carried && Ramp?.Moving!=true && contact.Seated &&
                 (brake || park || Roll(0,Downhill(),Load(),OnDeck(Root.position),dt)==0) && contact.Holds(this,gravity,vertical))
@@ -267,14 +276,16 @@ namespace Heliopause
                 speed=Roll(speed,grade,Load(),metal,step,Powered && power==0,brake || park,pace.Brake);
                 if(!brake && power!=0)
                 {
-                    float limit=charge<=0?pace.Push:metal?pace.Deck:Mathf.Lerp(pace.Top,pace.TopLaden,laden)*Strength;
+                    float limit=Pushed?shove:metal?pace.Deck:Mathf.Lerp(pace.Top,pace.TopLaden,laden)*Strength;
                     float target=power*(power<0 ? Mathf.Min(pace.Reverse,limit) : limit);
-                    float rate=power*speed<0 ? pace.Reversal : Mathf.Lerp(pace.Pull,pace.PullLaden,laden)*Strength;
+                    float rate=(power*speed<0 ? pace.Reversal : Mathf.Lerp(pace.Pull,pace.PullLaden,laden)*Strength)*(Pushed?1:buoyed);
                     // Low gearing leaves enough torque to reverse up a
                     // previously lowered ramp even after lifting off.
                     if(metal && power*grade<0) rate+=Mathf.Abs(grade)*.8f;
                     speed=Mathf.MoveTowards(speed,target,rate*step);
                 }
+                float aside=Vector3.Dot(flow,Root.right);
+                skid+=Root.right*(drag*aside*Mathf.Abs(aside)*step);
                 float distance=speed*step;
                 steer=Mathf.MoveTowards(steer,turn*Mathf.Min(Mathf.Lerp(pace.Bar,pace.FastBar,Mathf.Abs(speed)/pace.Fast),
                     Mathf.Rad2Deg*Mathf.Atan(Spec.Base*(pace.Corner/(1+pace.CornerLoss*laden))/(speed*speed))),pace.Turning*step);
@@ -288,8 +299,9 @@ namespace Heliopause
                     angle=Mathf.Rad2Deg*distance*(fore-aft)/Spec.Base;
                     pivot-=Spec.Base*aft/(aft-fore);
                 }
+                angle*=Mathf.Lerp(.4f,1,buoyed);
                 if(Spec.Slides) contact.Hold(this,was,grade,gravity,vertical,brake || park,step,ref angle,ref distance);
-                else skid=Vector3.MoveTowards(skid,Vector3.zero,(brake?pace.Scrub:Mathf.Lerp(pace.Skid,pace.SkidLaden,laden))*step);
+                else skid=Vector3.MoveTowards(skid,Vector3.zero,(brake?pace.Scrub:Mathf.Lerp(pace.Skid,pace.SkidLaden,laden))*buoyed*step);
                 var yaw=Root.rotation*Quaternion.Euler(0,angle,0);
                 // Advance on the rear axle's arc, including any residual
                 // sideways motion from a glancing blow.
@@ -419,7 +431,7 @@ namespace Heliopause
                 if(!sill && !tread && !Road(hit.collider)) continue;
                 // A nearby hillside below an airborne ship is never the
                 // next tread. Stop at the unsupported edge of the ramp.
-                if(hit.collider==island && (Aloft || Above(hit.point)<0)) continue;
+                if(hit.collider==island && Aloft) continue;
                 contact=hit.point;
                 footing=hit.collider;
                 if(wheel && tread) contact+=up*Ramp.TyreRise(hit.point,up,Spec.Radius);
@@ -472,15 +484,30 @@ namespace Heliopause
                 float side=i%2==0 ? 1 : -1;
                 var step=i<6 ? right*(side*(shape.SideExit+radius))+ahead*((i/2-1)*shape.ExitStep)
                     : ahead*(side*(shape.EndExit+radius));
-                if(!Support(at+step,up,.65f,out feet) || !ClearExit(feet)) continue;
-                feet+=up*.095f;
-                var low=feet+up*radius;
-                var high=feet+up*(motor.height-radius);
-                if(!Physics.CheckCapsule(low,high,radius,Physics.DefaultRaycastLayers,
-                    QueryTriggerInteraction.Ignore)) return true;
+                if(Support(at+step,up,.65f,out feet) && Fits(ref feet)) return true;
+            }
+            // Nobody stays trapped in a wreck. Look farther round it, down a
+            // bank or up one, and at last on top of whatever it lies in.
+            for(int i=0;Loose && i<48;i++)
+            {
+                var way=Quaternion.AngleAxis(i%12*30,up)*ahead;
+                if(Support(at+way*(shape.SideExit+radius+.55f*(1+i/12)),up,1.6f,out feet) && Fits(ref feet)) return true;
+            }
+            if(Loose && Physics.Raycast(at+up*4,-up,out var roof,6,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+            {
+                feet=roof.point;
+                if(Fits(ref feet)) return true;
             }
             feet=default;
             return false;
+
+            bool Fits(ref Vector3 spot)
+            {
+                if(!ClearExit(spot)) return false;
+                spot+=up*.095f;
+                return !Physics.CheckCapsule(spot+up*radius,spot+up*(motor.height-radius),radius,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            }
         }
     }
 }

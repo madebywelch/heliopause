@@ -8,6 +8,7 @@ namespace Heliopause
     // full size and so does the HUD. The scene is drawn smaller and enlarged by
     // FSR, which keeps edges but softens fine texture. Native resolution is the
     // normal state, without the filter, and is tried again whenever it holds.
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public sealed class RenderScale : MonoBehaviour
     {
         // Decides from late frames alone, so that a test can replay any load.
@@ -19,6 +20,8 @@ namespace Heliopause
             int level, frames, late;
             float held, steady, patience;
             bool climbed;
+            // The smallest size the player allows.
+            public float Floor;
 
             public readonly float Scale => Steps[level];
 
@@ -31,7 +34,7 @@ namespace Heliopause
                 if(++frames<Window) return false;
                 float share=late/(float)frames;
                 frames=late=0;
-                if(share>.25f && level<Steps.Length-1)
+                if(share>.25f && level<Steps.Length-1 && Steps[level+1]>Floor-.01f)
                 {
                     // Falling straight back means the larger image does not
                     // fit here. Wait longer before the next try.
@@ -62,13 +65,18 @@ namespace Heliopause
         readonly FrameTiming[] latest=new FrameTiming[1];
         UniversalRenderPipelineAsset asset;
         Governor governor;
+        static RenderScale keeper;
+        // Zero lets the governor decide.
+        static float chosen;
+        static int rate=60;
+        static string filter="amd.fsr1";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
             if(Application.isEditor || Application.isBatchMode || !FrameTimingManager.IsFeatureEnabled() ||
                 GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset urp) return;
-            var keeper=new GameObject("Render scale").AddComponent<RenderScale>();
+            keeper=new GameObject("Render scale").AddComponent<RenderScale>();
             DontDestroyOnLoad(keeper.gameObject);
             keeper.asset=urp;
         }
@@ -76,10 +84,9 @@ namespace Heliopause
         void Update()
         {
             FrameTimingManager.CaptureFrameTimings();
-            int rate=Application.targetFrameRate;
             // The title and the cabin behind it are drawn together for a while. A
             // smaller image chosen then would sharpen in front of the player.
-            if(rate<30 || !Application.isFocused || TitleView.Current) { governor.Forget(); return; }
+            if(chosen>0 || !Application.isFocused || TitleView.Current) { governor.Forget(); return; }
             if(FrameTimingManager.GetLatestTimings(1,latest)==0) return;
             // A late frame counts only while the GPU is what kept it. A capped
             // GPU lowers its clock, so its time alone proves nothing.
@@ -89,11 +96,24 @@ namespace Heliopause
             Apply(asset,governor.Scale);
         }
 
+        // No limit has no picture that is late, so it aims for sixty.
+        internal static void Choose(UniversalRenderPipelineAsset asset,FlightSettings s)
+        {
+            (chosen,rate)=(s.size,s.frames>0?s.frames:60);
+            // FSR only enlarges. A larger picture is averaged down.
+            filter=s.size>1 || s.enlarge==1 ? "unity.bilinear" : "amd.fsr1";
+            asset.fsrOverrideSharpness=true;
+            asset.fsrSharpness=s.sharpness/100;
+            // Start again from the full picture. The load has just changed.
+            if(keeper) keeper.governor=new Governor { Floor=s.floor };
+            Apply(asset,chosen>0?chosen:1);
+        }
+
         // At full scale the pipeline leaves the filter out of the picture.
         public static void Apply(UniversalRenderPipelineAsset asset,float scale)
         {
             asset.renderScale=scale;
-            (RenderPipelineManager.currentPipeline as UniversalRenderPipeline)?.SetUpscaler("amd.fsr1");
+            (RenderPipelineManager.currentPipeline as UniversalRenderPipeline)?.SetUpscaler(filter);
         }
 
         void OnDestroy()

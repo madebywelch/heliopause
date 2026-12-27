@@ -3313,7 +3313,7 @@ namespace Heliopause
         {
             // Mesh vertices, physics and the sea shader must classify the same bed.
             var atlas=Shader.GetGlobalTexture("_FloorAtlas") as Texture2D;
-            Check(atlas && atlas.isReadable && atlas.format==TextureFormat.RFloat,
+            Check(atlas && atlas.isReadable && atlas.format==TextureFormat.RGFloat,
                 $"{e.Route.Origin} coastal depth texture published");
             int dry=0,wet=0;
             float error=0;
@@ -3337,6 +3337,42 @@ namespace Heliopause
             }
             Check(error<.001f && (e.Afloat ? wet>0 : dry>0),
                 $"{e.Route.Origin} sea floor agrees with {dry} land and {wet} submerged contacts within {error*1000:F2} mm");
+            // A wave may thin to nothing over its bed. It never drops below
+            // it, stands taller than its own depth allows or ends in a wall.
+            var sea=new SeaState();
+            sea.Sample(east,north,e.weather.Airflow,e.weather.Airflow.Seconds);
+            float under=0,over=0,step=0;
+            for(int x=-60;x<=60;x+=3)
+            for(int z=-60;z<=60;z+=3)
+            {
+                var point=new Vector3(x,0,z);
+                float level=sea.Surface(point,out float depth);
+                float standing=OceanWorld.Waterline(east+x,north+z);
+                if(depth>0) under=Mathf.Max(under,standing-depth-level);
+                if(depth is >0 and <3) over=Mathf.Max(over,level-standing-depth);
+                step=Mathf.Max(step,Mathf.Abs(sea.Surface(point+Vector3.right*.01f)-level));
+            }
+            Check(under<.001f && over<1.2f && step<.05f,
+                $"{e.Route.Origin} surf stays {under*1000:F1} mm over its bed, {over:F2} m over shoal depth and {step*100:F1} cm in a centimetre");
+            // A sheet pushes whoever stands in it the way it runs.
+            float fastest=0;
+            bool flat=true;
+            for(int i=0;i<64;i++)
+            {
+                sea.Sample(east,north,e.weather.Airflow,e.weather.Airflow.Seconds+i*.37);
+                // One place in a hundred thousand rounds onto the wrong side of a beat.
+                for(int x=-60;x<=60;x+=3)
+                for(int z=-60;z<=60;z+=3)
+                    flat&=float.IsFinite(sea.Surface(new Vector3(x,0,z)));
+                for(int x=-60;x<=60;x+=12)
+                for(int z=-60;z<=60;z+=12)
+                {
+                    var flow=sea.Sheet(new Vector3(x,0,z));
+                    flat&=float.IsFinite(flow.sqrMagnitude) && flow.y==0;
+                    fastest=Mathf.Max(fastest,flow.magnitude);
+                }
+            }
+            Check(flat && fastest<=2.51f,$"{e.Route.Origin} sheets run up and back at {fastest:F2} m/s at most");
         }
 
         static IEnumerator CheckFailedGear(Expedition e)
@@ -4115,6 +4151,8 @@ namespace Heliopause
             }
             finally { if(e.systems.IsOn("Cabin")!=lights) e.systems.Toggle("Cabin"); }
             float peak=0;
+            // Off until somebody asks for it. From here on it has something to clear.
+            e.Settings.blur=35;
             for(int i=0;i<4;i++)
             {
                 InputSystem.QueueStateEvent(gaze,new MouseState{delta=Vector2.right*((i%2==0?18:-18)/e.Settings.look)});
@@ -4466,7 +4504,7 @@ namespace Heliopause
             Check(!e.Boarding && !e.AtTitle && !e.Paused && !AudioListener.pause && Time.timeScale==1 &&
                 e.StormDeparture && air.Rain>.3f && e.eyes.enabled && e.Seat==Expedition.Station.Walking &&
                 e.suit.gameObject.activeSelf && Vector3.Distance(start,e.eyes.transform.position)<.15f,
-                "Enter starts a playable session at the cabin camera");
+                "Enter starts a playable session at the cabin camera"+(e.Boarding?", waits for "+e.Waiting:""));
         }
 
         // Replay a GPU whose cost follows the pixels, at 60 frames a second.

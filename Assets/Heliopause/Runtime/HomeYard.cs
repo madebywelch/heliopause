@@ -772,7 +772,7 @@ namespace Heliopause
                     swish.pitch=Clamp(.45f+.95f*turn,.45f,1.3f);
                 }
             }
-            gain*=game.Settings.ambience;
+            gain*=game.Settings.cabin;
             swish.volume=MoveTowards(swish.volume,gain,dt*.25f);
             if(swish.volume>0)
             {

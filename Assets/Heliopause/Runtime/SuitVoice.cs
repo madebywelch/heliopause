@@ -74,7 +74,7 @@ namespace Heliopause
         // Beside the ears, so quiet is enough. It can happen many times an hour.
         internal void Latch(bool shut)
         {
-            float cues=game.Settings.cues;
+            float cues=game.Settings.steps;
             if(cues<=0 || owner.Playing+2>VesselAudio.Voices) return;
             void Play(AudioSource source,AudioClip clip,float gain,float pitch,float delay)
             {
@@ -145,7 +145,7 @@ namespace Heliopause
             if(!(dt>0)) return;
             bool worn=Time.frameCount-frame<=1 && !game.Exterior && !game.Lost;
             var settings=game.Settings;
-            float near=worn?Near*settings.ambience:0;
+            float near=worn?Near*settings.breath:0;
             float peak=Mathf.Lerp(RestFlow,HardFlow,effort*effort);
             float moving=Mathf.Clamp01(flow/peak);
             for(int i=0;i<2;i++)
@@ -191,7 +191,7 @@ namespace Heliopause
             crouched=feet.Crouched;
             if(push<=0 || fabric.isPlaying && fabric.time<.24f || owner.Playing>=VesselAudio.Voices) return;
             fabric.clip=cloth.Next();
-            fabric.volume=.15f*push*game.Settings.cues;
+            fabric.volume=.15f*push*game.Settings.steps;
             fabric.pitch=.95f+.1f*Mathf.Repeat(Time.time*3.7f,1);
             if(fabric.clip) fabric.Play();
         }
@@ -201,7 +201,7 @@ namespace Heliopause
         {
             if(game.Exterior || owner.Playing>=VesselAudio.Voices) return;
             fabric.clip=cloth.Next();
-            fabric.volume=.11f*game.Settings.cues;
+            fabric.volume=.11f*game.Settings.steps;
             fabric.pitch=1.12f;
             if(fabric.clip) fabric.Play();
         }

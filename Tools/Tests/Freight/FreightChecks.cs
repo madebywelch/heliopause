@@ -712,7 +712,7 @@ namespace Heliopause
             // The title is paused. Its unscaled survey can span hundreds of headless frames.
             double entryDeadline=Time.realtimeSinceStartupAsDouble+60;
             while(game.Boarding && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
-            Require(!game.Boarding && !game.AtTitle,"finished preparing the landing site");
+            Require(!game.Boarding && !game.AtTitle,"finished preparing the landing site"+(game.Boarding?", waits for "+game.Waiting:""));
             yield return new WaitForSeconds(.5f);
             Require(!game.Paused && !game.AtTitle && AudioListener.volume==0 && game.Model,"silent new session");
             // Suit, bottle and hose are only used where nobody can breathe.
@@ -735,6 +735,9 @@ namespace Heliopause
             var ledger=game.Freight;
             FootingWind();
             CheckDryRooms();
+            WadingSuit();
+            WadingTrike();
+            WadingMarks();
             ShipMassChecks.Run(game);
             yield return Supplies();
             CheckGlass();

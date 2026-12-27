@@ -30,6 +30,12 @@ namespace Heliopause
         Ground surface;
         Vector3 resting;
         float feel,heave,jolt;
+        // Water shoved aside, the warning and what a short sounds like.
+        readonly AudioSource wake,alarm;
+        static AudioClip chime,crackle;
+        readonly VehicleSpec driving;
+        TrikeFlood.Stage stage;
+        float slosh,ring;
         int tyre;
 
         internal float Whine => inverter.isPlaying?inverter.volume:0;
@@ -44,6 +50,7 @@ namespace Heliopause
             local=driven!=null;
             var sound=model.Spec.Sound;
             level=sound.Level;
+            driving=model.Spec;
             // The first pose is where it stands, not a fall from the origin.
             resting=model.Root.localPosition;
             var axle=new GameObject("Rear axle audio").transform;
@@ -67,6 +74,10 @@ namespace Heliopause
             if(local) flora=game.weather.GetComponent<FloraField>();
             foreach(Ground ground in System.Enum.GetValues(typeof(Ground)))
                 treads[(int)ground]=Resources.Load<AudioClip>("Flight/"+sound.Tyres+ground);
+            wake=Voice(hub);
+            wake.loop=true;
+            wake.clip=Resources.Load<AudioClip>("Outdoors/Lapping");
+            alarm=Voice(model.Fork);
             connector=Voice(model.AirPort??axle);
             // The rider hears the second half of the dry-break fitting
             // through their suit, even at the far end of the hose.
@@ -110,7 +121,8 @@ namespace Heliopause
             else if(source.isPlaying) source.Stop();
         }
 
-        internal void Tick(bool on,float speed,float throttle,bool attached,bool riding,float dt,bool loaded=false)
+        internal void Tick(bool on,float speed,float throttle,bool attached,bool riding,float dt,bool loaded=false,
+            float water=0,TrikeFlood.Stage flood=TrikeFlood.Stage.Dry)
         {
             if(game.Paused || AudioListener.pause || !(dt>0) || !float.IsFinite(dt)) return;
             if(game.Lost || !motor || !motor.isActiveAndEnabled || !float.IsFinite(speed) || !float.IsFinite(throttle))
@@ -118,7 +130,7 @@ namespace Heliopause
                 Stop();
                 return;
             }
-            if(!powered && !on && !connected && !attached && spin==0 && speed==0 && rolling[tyre]==0 &&
+            if(!powered && !on && !connected && !attached && spin==0 && speed==0 && rolling[tyre]==0 && slosh==0 && flood==stage &&
                 !switching.isPlaying && !connector.isPlaying)
             {
                 observed=true;
@@ -145,9 +157,13 @@ namespace Heliopause
                 wall.enabled=home.Gain<.999f;
                 wall.cutoffFrequency=home.Cutoff;
             }
+            // Water takes the motors out of the ear, whichever side of the
+            // surface each of them is on.
+            path*=1-.6f*Mathf.Max(Mathf.InverseLerp(.3f,1,water)*.6f,Mathf.InverseLerp(-.02f,.1f,game.Waters.Eye));
+            Flood(path,speed,water,flood,riding,dt);
             float drive=path*settings.engine;
             switching.volume=.54f*drive;
-            connector.volume=.61f*settings.cues*(local?home.Gain:path/level);
+            connector.volume=.61f*settings.steps*(local?home.Gain:path/level);
 
             // A proxy appearing at range must not replay old switches.
             if(observed)
@@ -170,8 +186,8 @@ namespace Heliopause
             // when coasting and bites as soon as the throttle opens.
             Loop(inverter,drive*spin*(.030f+.05f*rotation+.13f*torque),.62f+.80f*rotation+.05f*torque);
             Roll(speed,path*settings.engine,riding,dt);
-            Ride(path*settings.cues,riding,dt);
-            Growth(path*settings.cues,dt);
+            Ride(path*settings.steps,riding,dt);
+            Growth(path*settings.steps,dt);
         }
 
         // Single brushes and cracks with room between them. The longer a drive
@@ -191,6 +207,60 @@ namespace Heliopause
             growth.volume=gain*loud*(1-.65f*habit);
             growth.pitch=Random.Range(.86f,1.14f);
             Cue(growth,crack>0?snaps.Next():leaves.Next());
+        }
+
+        // Two soft notes, well below the terrain alarm. They repeat every
+        // couple of seconds for as long as the housings are taking on water.
+        void Flood(float path,float speed,float water,TrikeFlood.Stage flood,bool riding,float dt)
+        {
+            var settings=game.Settings;
+            float pace=Mathf.Clamp01(Mathf.Abs(speed)/3.5f);
+            slosh=Mathf.MoveTowards(slosh,water>.03f?pace*Mathf.InverseLerp(.02f,.3f,water):0,dt*2.4f);
+            Loop(wake,.55f*slosh*path*settings.nature,.92f+.30f*pace-.25f*Mathf.InverseLerp(.5f,1.4f,water));
+            bool tripped=flood>stage && flood==TrikeFlood.Stage.Tripped && observed;
+            stage=flood;
+            alarm.volume=path*settings.warnings*(riding?.20f:.12f);
+            if(tripped)
+            {
+                Cue(alarm,crackle?crackle:crackle=Crackle());
+                ring=1.6f;
+            }
+            ring-=dt;
+            // Once the hubs are clear it only drains, and needs no reminding.
+            if(flood!=TrikeFlood.Stage.Leaking || ring>0 || water<driving.Water.Motors.Seam) return;
+            ring=1.9f;
+            Cue(alarm,chime?chime:chime=Chime());
+        }
+
+        static AudioClip Render(string name,float seconds,System.Func<float,float> wave)
+        {
+            const int rate=44100;
+            var samples=new float[(int)(rate*seconds)];
+            for(int i=0;i<samples.Length;i++) samples[i]=wave((float)i/rate);
+            var clip=AudioClip.Create(name,samples.Length,1,rate,false);
+            clip.SetData(samples,0);
+            return clip;
+        }
+
+        static AudioClip Chime() => Render("Trike water warning",.62f,t=>
+        {
+            static float Note(float t,float hz) => t<0 ? 0 : Mathf.Min(1,t*160)*Mathf.Exp(-9*t)*
+                (Mathf.Sin(2*Mathf.PI*hz*t)+.22f*Mathf.Sin(4*Mathf.PI*hz*t));
+            return .42f*(Note(t,784)+Note(t-.17f,622));
+        });
+
+        static AudioClip Crackle()
+        {
+            var dice=new System.Random(41);
+            float low=0,snap=0;
+            return Render("Trike short",.75f,t=>
+            {
+                float n=(float)dice.NextDouble()*2-1;
+                if(dice.NextDouble()<.0016f*Mathf.Exp(-2*t)) snap=1;
+                snap*=.985f;
+                low+=(n-low)*.35f;
+                return .6f*low*snap+.20f*Mathf.Exp(-14*t)*Mathf.Sin(2*Mathf.PI*92*t);
+            });
         }
 
         void Roll(float speed,float gain,bool riding,float dt)
@@ -274,6 +344,10 @@ namespace Heliopause
             if(inverter) inverter.Stop();
             if(knock) knock.Stop();
             if(growth) growth.Stop();
+            if(wake) wake.Stop();
+            if(alarm) alarm.Stop();
+            slosh=ring=0;
+            stage=TrikeFlood.Stage.Dry;
             foreach(var voice in tyres) if(voice) voice.Stop();
             rolling[0]=rolling[1]=0;
         }

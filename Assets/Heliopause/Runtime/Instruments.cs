@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0063";
+        public const string BuildNumber="0064";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -35,13 +35,14 @@ namespace Heliopause
 
         void Update()
         {
+            SettingsClock();
             if(game.Seat!=lastStation || game.Limiter!=lastLimiter)
             {
                 lastStation=game.Seat;
                 lastLimiter=game.Limiter;
                 revealDriveUntil=Time.unscaledTime+4;
             }
-            if(!game.AtTitle && !game.Pack.Open && !game.Writing && game.Hands.Down(Act.Layer)) ToggleLayer();
+            if(!Capturing && !game.AtTitle && !game.Pack.Open && !game.Writing && game.Hands.Down(Act.Layer)) ToggleLayer();
 
             if(game.weather.DebugPanel.Open) ShowFps=true;
             Listen();
@@ -82,13 +83,10 @@ namespace Heliopause
             face.normal.textColor=face.hover.textColor=face.active.textColor=face.focused.textColor=color;
             face.alignment=center ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
             var r=new Rect(x,y,width,size+14);
-            if(!literal) message=game.Hands.Say(message);
+            message=game.Hands.Say(message);
             if(Hands.Signed(message)) PadSigns.Write(r,message,game.Hands.Sony,color,face);
             else GUI.Label(r,message,face);
         }
-
-        // The list of keys stays a list of keys.
-        bool literal;
 
         void Strip(string text,float y, float w)
         {
@@ -96,7 +94,7 @@ namespace Heliopause
             text=game.Hands.Say(text);
             float width=(Hands.Signed(text)?PadSigns.Measure(text,game.Hands.Sony,face):face.CalcSize(new GUIContent(text)).x)+38;
             Fill((w-width)/2,y,width,35,panel);
-            Text(0,y+3,text,15,frost,w,true);
+            Plain(0,y+3,text,15,frost,w,TextAnchor.MiddleCenter);
         }
 
         internal static readonly Color muted=new(.64f,.74f,.79f), water=new(.46f,.86f,.88f);
@@ -116,95 +114,8 @@ namespace Heliopause
             return game.Hands.Push(r);
         }
 
-        void Slider(string name,ref float value,float min,float max,float y,string display)
-        {
-            Text(636,y,name,15,frost);
-            Text(932,y,display,14,water,66,true);
-            var r=new Rect(635,y+24,362,19);
-            int id=GUIUtility.GetControlID(FocusType.Passive,r);
-            var evt=Event.current;
-            if(evt.type==EventType.MouseDown && r.Contains(evt.mousePosition))
-            {
-                GUIUtility.hotControl=id;
-                evt.Use();
-            }
-            if(id==GUIUtility.hotControl)
-            {
-                if(evt.type==EventType.MouseUp) { GUIUtility.hotControl=0; evt.Use(); }
-                else value=Mathf.Lerp(min,max,Mathf.InverseLerp(r.x,r.xMax,evt.mousePosition.x));
-            }
-            game.Hands.Offer(r,slider:true);
-            value=Mathf.Clamp(value+(max-min)*game.Hands.Slid(r),min,max);
-            float amount=362*Mathf.InverseLerp(min,max,value);
-            Fill(636,y+32,362,3,line);
-            Fill(636,y+32,amount,3,water);
-            bool on=game.Hands.On(r);
-            if(on && game.Hands.OnPad) Fill(624,y+2,4,38,water);
-            Fill(633+amount,y+26,6,15,on?Color.white:water);
-        }
-
-        void Switch(string name,ref bool enabled,float y)
-        {
-            var r=new Rect(636,y,362,33);
-            game.Hands.Offer(r);
-            if(game.Hands.OnPad && game.Hands.On(r)) Fill(624,y+2,4,29,water);
-            Text(636,y+1,name,15,frost);
-            Text(883,y+1,enabled?"On":"Off",14,enabled?water:muted,44,true);
-            Fill(946,y+6,52,20,enabled?water:line);
-            Fill(946+(enabled?29:3),y+9,20,14,ink);
-            if(game.Hands.Push(r)) enabled=!enabled;
-        }
-
-        const string SteeringKeys="Mouse    /    Arrows";
-        readonly (string keys,string action)[] Bindings={
-            ("W  A  S  D    /    Shift","On foot: walk    /    Hold to run"),
-            ("Ctrl    /    Space","Hold to crouch    /    Jump"),
-            ("E    /    Click","Use, sit, lie down or strap a case down"),
-            ("E or F","Stand from the berth or chart table"),
-            ("F","Leave helm, take a vehicle or repair at hatch"),
-            ("B","Retract or deploy boarding steps"),
-            ("Option    /    Right click","Helm pointer    /    Hold to look around"),
-            (SteeringKeys,"Steer    /    Fine steering"),
-            ("Q    /    E","Roll left or right"),
-            ("W  S    /    A  D","At the helm: go or back up    /    Strafe"),
-            ("Space    /    Ctrl or C","Rise    /    Descend"),
-            ("Mouse wheel    /    Shift","Speed limit    /    Hold to boost"),
-            ("X    /    Z","Hold to brake    /    Cruise without W"),
-            ("I    /    H    /    L","Ignition    /    Hover    /    Landing gear"),
-            ("R    /    G","Level ship or connect a vehicle    /    Stern ramp at the helm"),
-            ("V    /    T","Exterior view    /    30× in stable orbit"),
-            ("J    /    Option + click","Warp or cancel    /    Choose a world in space"),
-            ("M    /    K    /    Hold O","Star map    /    Mark this spot    /    Hull scan"),
-            ("P    /    F4","Sound names, debug layer or neither    /    Test menu"),
-            ("Tab","Inventory on foot    /    Life pulse at helm"),
-            ("1 to 8","Use or stow a hotbar item"),
-            ("4    /    5","Builder: hold Q for parts, X to undo    /    Shelter kit"),
-            ("Option + double click","Focus Navigation    /    Esc to return"),
-            ("F2","Manage crew in multiplayer"),
-            ("Shift + Esc","Windowed mode and release mouse"),
-            ("Esc","Resume")
-        };
-
-        readonly (string keys,string action)[] TrikeBindings={
-            ("W    /    S","Drive forward or reverse"),
-            ("A    /    D","Steer left or right"),
-            ("Space","Brake"),
-            ("F","Dismount when stopped"),
-            ("I    /    L","Ignition    /    Headlight"),
-            ("Tab","Switch Navigation and Life"),
-            ("N","Guide to freight, your place or the ramp"),
-            ("Option    /    Click","Move pointer    /    Use display"),
-            ("Right click","Hold for a closer look"),
-            ("R    /    On foot","Connect or disconnect charger and O2"),
-            ("M    /    K","Star map    /    Mark this spot"),
-            ("F2","Manage crew in multiplayer"),
-            ("Shift + Esc","Windowed mode and release mouse"),
-            ("Esc","Resume")
-        };
-
         string FlightHint()
         {
-            if(game.AtTitle) return "Hold W to go and let go to stop. The mouse wheel sets top speed. Space rises, C descends and Shift boosts.";
             if(game.Seat==Expedition.Station.Riding) return "Park by the hold service port and dismount. Face the vehicle and press R to connect. Seal the hold to refill oxygen.";
             if(game.steps.Overturned) return game.Outside?Kestrel.Active?"Face the outer ledge and press Space to climb. Open the hatch from the ledge.":"Face the open hatch and press Space to climb back inside.":
                 "Overturned. Use the hatch to escape or take the helm to recover the ship.";
@@ -284,78 +195,6 @@ namespace Heliopause
             return "Hold Space to lift off, then W to go. L retracts the gear. At 90 m/s it retracts by itself.";
         }
 
-        void PauseMenu(float width,float height)
-        {
-            Fill(0,0,width,height,new Color(.002f,.005f,.009f,.79f));
-            GUI.BeginGroup(new Rect((width-1040)/2,(height-688)/2,1040,688));
-            Fill(0,0,1040,688,ink);
-            Fill(0,0,1040,2,line);
-            Fill(0,0,128,2,water);
-            Text(40,21,"H E L I O P A U S E",22,frost);
-            Text(277,26,BuildLabel,15,muted,144);
-            string status=game.Route.Active?"In warp":game.InOrbit?game.Path.OrbitSafe?"In orbit":"In space":
-                game.Afloat?"Afloat":game.Hovering?"In flight":"Landed";
-            bool live=game.Crew?.Active==true;
-            Text(777,26,game.AtTitle?"Preflight":live?"Flight continues in multiplayer":status+"     /     Paused",
-                15,live?amber:water,218,true);
-            game.Hands.Page(3);
-            Text(40,63,game.Hands.Unplugged?"The controller is gone. Plug it in or switch it on, then press any button. The keyboard works too.":FlightHint(),16,
-                game.Hands.Unplugged?amber:muted,940);
-            Fill(40,110,958,1,line);
-            Fill(589,135,1,448,line);
-            Text(40,128,"Controls",19,frost,120);
-            Text(636,128,"Settings",19,frost,120);
-            var s=game.Settings;
-            // Opens on the page of whatever is in the player's hands.
-            if(Time.frameCount-menuDrawn>4) { padPage=game.Hands.OnPad || game.Hands.Unplugged; padOpened=true; }
-            menuDrawn=Time.frameCount;
-            if(Button(new Rect(812,123,186,28),padPage?"Keyboard and sound":"Controller")) padPage=!padPage;
-            if(padPage) { PadPage(s); Footer(); GUI.EndGroup(); return; }
-            literal=true;
-            var bindings=game.Seat==Expedition.Station.Riding ? TrikeBindings : game.Walk?.Floating==true ? LineBindings : Bindings;
-            for(int i=0;i<bindings.Length;i++)
-            {
-                float y=157+i*17.6f;
-                var b=bindings[i];
-                if(game.AtTitle && b.keys=="Esc") b=(b.keys,"Back to title");
-                else if(game.Lost && b.keys=="Esc") b=(b.keys,"Back to flight report");
-                Text(40,y,b.keys,15,water);
-                Text(223,y,b.keys==SteeringKeys && !s.steer?"Look around    /    Steer":b.action,15,frost);
-            }
-            literal=false;
-            Slider("Look sensitivity",ref s.look,.05f,.65f,163,$"{s.look/.26f:0.00}×");
-            Slider("Steering response",ref s.steering,.35f,1.8f,210,$"{s.steering:0.00}×");
-            Switch("Steer with mouse",ref s.steer,259);
-            Switch("Invert flight pitch",ref s.inverted,293);
-            Slider("Master volume",ref s.volume,0,1,364,$"{s.volume*100:0}%");
-            Slider("Music",ref s.music,0,1,410,$"{s.music*100:0}%");
-            Slider("Engines",ref s.engine,0,1,456,$"{s.engine*100:0}%");
-            Slider("Weather",ref s.ambience,0,1,502,$"{s.ambience*100:0}%");
-            Slider("Switches and warnings",ref s.cues,0,1,548,$"{s.cues*100:0}%");
-            s.ApplyVolume();
-            Footer();
-            GUI.EndGroup();
-        }
-
-        void Footer()
-        {
-            Fill(40,602,958,1,line);
-            if(Button(new Rect(40,622,160,44),game.AtTitle || game.Lost?"Back":"Resume",true))
-            {
-                if(game.AtTitle) game.TitleSettings=false;
-                else game.SetPaused(false);
-                confirmQuit=false;
-            }
-            if(Button(new Rect(216,622,154,44),"Reset settings")) game.Settings=new FlightSettings();
-            if(confirmQuit && !game.AtTitle) Text(380,629,game.Crew.Active?"Leave this crew flight?":"Resume from the last dry landing.",15,amber,318,true);
-            if(Button(new Rect(807,622,191,44),confirmQuit?"End flight and quit":"Quit",false,confirmQuit))
-            {
-                if(confirmQuit || game.AtTitle) Quit();
-                confirmQuit=true;
-            }
-            if(confirmQuit && Button(new Rect(708,622,84,44),"Cancel")) confirmQuit=false;
-        }
-
         void NavMarker(float scale)
         {
             var ptr=game.pointer;
@@ -394,6 +233,8 @@ namespace Heliopause
             if (Event.current.type!=EventType.Repaint && !game.Paused && !crew) return;
             face ??= new GUIStyle(GUI.skin.label);
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+            // The title and the crew menu need the whole height.
+            if(!crew && !game.Pack.Open && (!game.AtTitle || game.TitleSettings)) scale*=game.Settings.Text;
             if(scale<=0) return;
             float w=Screen.width/scale, h=Screen.height/scale;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
@@ -404,14 +245,14 @@ namespace Heliopause
             if(crew) { DrawCrewMenu(w,h); return; }
             if(game.AtTitle)
             {
-                if(game.TitleSettings) PauseMenu(w,h);
+                if(game.TitleSettings) SettingsPanel(w,h);
                 else Title(w,h);
             }
             else if (game.Pack.Open) { DrawInventory(w,h); return; }
             else { DrawHud(w,h,scale); if(!game.Paused) DrawPad(w,h); }
 
             if(Event.current.type!=EventType.Repaint || game.TitleSettings || game.AtTitle && presence<=0) return;
-            if(!game.AtTitle && (game.Paused || !ShowFps)) return;
+            if(!game.AtTitle && (game.Paused || !ShowFps || !game.Settings.hud)) return;
             // The release identifier is legible even before the first FPS sample.
             bool rate=!game.AtTitle && fpsLabel!=null;
             float left=w-(rate?208:114);
@@ -423,14 +264,14 @@ namespace Heliopause
                 Text(left+97,5,fpsLabel,14,frost,93,true);
                 DrawLayer(w,h);
                 DrawWeatherDebug(w);
-                DrawSounds(w);
+                if(game.Settings.numbers!=1) DrawSounds(w);
+                DrawLinks(w);
             }
         }
 
         void DrawHud(float w,float h,float scale)
         {
-            if (game.Paused) { PauseMenu(w,h); return; }
-            confirmQuit=false;
+            if (game.Paused) { SettingsPanel(w,h); return; }
             if (game.Lost)
             {
                 if(game.damage.Debris && Time.time-game.damage.LossTime<4) return;
@@ -445,11 +286,16 @@ namespace Heliopause
             if (game.Recovery>0) Fill(0,0,w,h,new Color(0,0,0,game.Recovery));
             bool helm=game.Seat==Expedition.Station.Helm;
             bool panels=helm && !game.Exterior && game.systems.IsOn("Instruments");
+            var chosen=game.Settings;
             if(game.Pack.Scoped && !game.Exterior) DrawMonocular(w,h);
-            LifeDisplay(h);
+            // Somebody drifting outside always sees the line and the air that is left.
+            bool bare=!chosen.hud && !game.Walk.Floating;
+            if(!bare || (game.OnSuit?game.Air:game.CabinOxygen)<25) LifeDisplay(h);
+            if(chosen.captions && game.Warning.Text.Length>0) Strip(game.Warning.Text,112,w);
+            if(bare) { Dangers(w,helm,panels); return; }
             if(game.Pack.Scanner.Operating && !game.Exterior) DrawScanner(w,h);
             if(helm) DriveDisplay(w,h);
-            DrawFreightPin(w,h,scale);
+            if(chosen.markers) DrawFreightPin(w,h,scale);
             if (game.Exterior || game.Pack.Scoped) return;
             if(game.Walk.Floating)
             {
@@ -461,30 +307,36 @@ namespace Heliopause
             if(onFoot) DrawHotbar(w,h);
             if(onFoot) DrawBuild(w,h);
             if(onFoot && game.Walk.State==Spacewalk.Phase.Clipped) airless=LineClipped(w,h,game.Target==null && game.Prompt.Length==0);
-            if(helm && !game.pointer.MapFocused) NavMarker(scale);
+            if(chosen.markers && helm && !game.pointer.MapFocused) NavMarker(scale);
             if ((helm || game.Seat==Expedition.Station.Riding) && game.pointer.Free) game.pointer.Draw(scale);
             else if (game.Target!=null && !game.Pack.Scanner.Aiming)
             {
-                Fill(w*.5f-2,h*.5f-2,4,4,amber);
+                if(chosen.dot>0) Fill(w*.5f-2,h*.5f-2,4,4,amber);
                 // The switches stay in sight at the helm, so their name keeps small.
                 if (helm) Text(0,h*.5f+9,game.Target,13,amber,w,true);
                 else Strip(game.Target,h-(onFoot?128:57),w);
             }
-            else if (helm && !game.pointer.MapFocused && !game.Route.Active)
-                // Always there, or nobody learns that the screens can be used.
-                Fill(w*.5f-1.5f,h*.5f-1.5f,3,3,new Color(frost.r,frost.g,frost.b,.62f));
             else if (onFoot && !game.Pack.Scanner.Aiming && game.Prompt.Length>0)
             {
-                Fill(w*.5f-2,h*.5f-2,4,4,amber);
+                if(chosen.dot>0) Fill(w*.5f-2,h*.5f-2,4,4,amber);
                 Strip(game.Prompt,h-128,w);
             }
+            // Always there, or nobody learns that things can be aimed at.
+            else if (chosen.dot==2 && !game.pointer.MapFocused && !game.Route.Active && !game.Pack.Scanner.Aiming && (helm || onFoot))
+                Fill(w*.5f-1.5f,h*.5f-1.5f,3,3,new Color(frost.r,frost.g,frost.b,.62f));
             if(airless) return;
+            Dangers(w,helm,panels);
+        }
+
+        // Shown whatever else is switched off.
+        void Dangers(float w,bool helm,bool panels)
+        {
             if (!helm && game.Sun.Flux>HullDamage.SolarLimit)
                 Strip("Stellar heat is damaging the hull. Return to the helm.",30,w);
             else if (!panels && game.damage.CanPatch)
                 Strip($"{game.damage.Fault}    /    Hold O to inspect    /    F at hatch    {game.damage.PatchAction}",30,w);
             else if (!game.Power.Live) Strip("Power depleted",30,w);
-            else if (!helm && game.Message.Length>0) Strip(game.Message,30,w);
+            else if (!helm && game.Settings.hud && game.Message.Length>0) Strip(game.Message,30,w);
             else if (!panels && !game.Outside && !game.OpenAir && !game.systems.IsOn("Ventilation") && game.CabinOxygen<85)
                 Strip("Cabin oxygen low    /    Turn on ventilation",30,w);
         }

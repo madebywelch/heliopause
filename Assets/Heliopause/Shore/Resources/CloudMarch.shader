@@ -38,6 +38,7 @@ Shader "Heliopause/CloudMarch"
             #pragma fragment Frag
 
             TEXTURE2D(_CloudGrain); // tileable blue noise, 64 texels wide
+            float _CloudPace; // longer steps for the lower cloud settings
             struct Marched { float4 cloud : SV_Target0; float distance : SV_Target1; };
 
             Marched Frag(Varyings i)
@@ -62,8 +63,10 @@ Shader "Heliopause/CloudMarch"
                 o.distance = 1e7;
                 if (eye.detail<=0) return o;
                 float offset = frac(LOAD_TEXTURE2D(_CloudGrain,uint2(i.pos.xy)&63).a+_CloudPattern.z*.6180340);
+                // From orbit the strides are broad already. Longer ones would leave speckles.
+                float pace = lerp(max(1,_CloudPace),1,smoothstep(14000,60000,eye.height));
                 o.cloud = CloudRay(eye.origin,eye.direction,eye.rayY,eye.height,eye.ground,eye.world,
-                    offset,_CloudPattern.w,76,1,o.distance);
+                    offset,_CloudPattern.w,76,pace,o.distance);
                 if (o.distance<=0) o.distance = 1e7;
                 return o;
             }

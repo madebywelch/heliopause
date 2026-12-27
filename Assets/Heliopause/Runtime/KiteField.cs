@@ -1014,7 +1014,7 @@ namespace Heliopause
         // One falling call for the whole sky, seldom.
         void Speak(int bird,Vector3 at,float dt)
         {
-            if((quiet-=dt)>0 || bird<0 || game.Settings==null || game.Settings.ambience<=0) return;
+            if((quiet-=dt)>0 || bird<0 || game.Settings==null || game.Settings.nature<=0) return;
             if(!voice)
             {
                 call=Resources.Load<AudioClip>("Fauna/GalekiteCall");
@@ -1029,7 +1029,7 @@ namespace Heliopause
             voice.transform.position=at;
             voice.pitch=.94f+.12f*Unit(birds[bird].id,13);
             float open=game.weather.StormSound?.Exposure??1;
-            voice.volume=game.Settings.ambience*.20f*Lerp(.05f,1,open)*Hearing.Level(game.weather.LocalAir.Density);
+            voice.volume=game.Settings.nature*.20f*Lerp(.05f,1,open)*Hearing.Level(game.weather.LocalAir.Density);
             voice.clip=call;
             voice.Play();
         }

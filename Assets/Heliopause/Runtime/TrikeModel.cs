@@ -30,6 +30,7 @@ namespace Heliopause
         int loaded;
         internal override TrikeRelief Relief { get; } = new(54,112,-1.14f,1.2f);
         public Transform CargoMount => Mounts[0];
+        internal override Light Beam => beam;
 
         public TrikeModel(Transform parent):base(VehicleSpec.Trike,new TrikeSprings())
         {
@@ -221,11 +222,21 @@ namespace Heliopause
             if(beam.enabled!=light)
             {
                 beam.enabled=light;
-                head.SetColor("_EmissionColor",light?new Color(3.4f,4f,4.2f):Color.black);
+                head.SetColor("_EmissionColor",light?new Color(3.4f,4f,4.2f)*steady:Color.black);
             }
             if(markers==powered) return;
             markers=powered;
-            tail.SetColor("_EmissionColor",powered?new Color(2.1f,.04f,.01f):Color.black);
+            tail.SetColor("_EmissionColor",powered?new Color(2.1f,.04f,.01f)*steady:Color.black);
+        }
+
+        float steady=1;
+        internal override void Falter(float share)
+        {
+            if(share==steady) return;
+            steady=share;
+            beam.intensity=24*share;
+            if(beam.enabled) head.SetColor("_EmissionColor",new Color(3.4f,4f,4.2f)*share);
+            if(markers) tail.SetColor("_EmissionColor",new Color(2.1f,.04f,.01f)*share);
         }
 
         public override void Dispose()

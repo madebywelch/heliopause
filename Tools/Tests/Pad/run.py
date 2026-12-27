@@ -19,6 +19,7 @@ def run():
     files, digest = verify.snapshot(verify.ROOT, verify.revision(verify.ROOT))
     del files[verify.INJECT]
     files[Path("Assets/Heliopause/Runtime/PadChecks.cs")] = (HERE / "PadChecks.cs").read_bytes()
+    files[Path("Assets/Heliopause/Runtime/FoulAir.cs")] = (HERE.parent / "Crew/FoulAir.cs").read_bytes()
     version = files[verify.VERSION].decode().splitlines()[0].split()[1]
     editor = os.environ.get("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")
     logs = Path(tempfile.mkdtemp(prefix="HeliopausePad.", dir=os.getenv("HELIOPAUSE_PAD_OUTPUT"))).resolve()

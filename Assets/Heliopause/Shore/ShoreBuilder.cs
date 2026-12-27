@@ -363,7 +363,8 @@ public static partial class ShoreBuilder
         void Add(Vector3 point, float shade, float wetness)
         {
             vertices.Add(point);
-            weather.Add(new Color(shade, wetness, streamed ? 1 : 0, 1));
+            // The alpha tells the shader a loose rock from the ground it lies on.
+            weather.Add(new Color(shade, wetness, streamed ? 1 : 0, streamed ? .75f : 1));
         }
 
         void Quad(int a, int b, int c, int d)

@@ -68,7 +68,7 @@ namespace Heliopause
             }
             game.pointer.DashHover(hit switch
             {
-                TrikeDash.Key.Power=>ChargeKWh>0,
+                TrikeDash.Key.Power=>ChargeKWh>0 && flood.Runs,
                 TrikeDash.Key.Lamp=>Powered,
                 TrikeDash.Key.Route=>(delivery.HasValue || place.HasValue) && !lifePage,
                 TrikeDash.Key.Page=>true,
@@ -79,7 +79,7 @@ namespace Heliopause
             var next=Next(Shown);
             dash.Render(Powered,Headlamp,Gauges,Speed,100*Air/TrikeTether.Capacity,
                 Shown switch { Goal.Job=>delivery.Value, Goal.Place=>place.Value, _=>home },Label(Shown),Shown==Goal.Job,
-                next==Shown?null:next==Goal.Ramp?"RAMP":next==Goal.Job?"JOB":"PLACE",hit,controls,Inside,Scope,tracks:receiver);
+                next==Shown?null:next==Goal.Ramp?"RAMP":next==Goal.Job?"JOB":"PLACE",hit,controls,Inside,Scope,tracks:receiver,water:flood.State);
         }
 
         Goal Next(Goal from)
@@ -214,6 +214,10 @@ namespace Heliopause
             return Key.None;
         }
 
+        // The mark at the start keeps the panel from renaming the key again.
+        string Tag(string key,string word,KeyMap.Place place=KeyMap.Place.Trike) =>
+            game.Hands.OnPad || !KeyMap.Changed ? key+" "+word : KeyMap.Told+KeyMap.Now(place,key).ToUpperInvariant()+" "+word;
+
         // The middle of each touch key, for a pointer that is moved by a stick.
         void Marks(Camera eye,System.Collections.Generic.List<Vector2> into)
         {
@@ -239,8 +243,14 @@ namespace Heliopause
 
         internal void Render(bool powered,bool lamp,Bays cells,float speedMS,float oxygenPercent,
             Vector3 target,string label="RAMP",bool job=false,string other=null,Key focus=Key.None,bool controls=true,
-            bool inside=false,Scan scan=default,bool servicing=false,LifeDetector tracks=null)
+            bool inside=false,Scan scan=default,bool servicing=false,LifeDetector tracks=null,TrikeFlood.Stage water=TrikeFlood.Stage.Dry)
         {
+            // Drowned glass stays dark. Damp contacts drop the picture.
+            if(TrikeFlood.Flicker(water,game.weather.Airflow.SeaTime) is var steady && steady<(water==TrikeFlood.Stage.Tripped?.04f:.45f))
+            {
+                Hide();
+                return;
+            }
             if(!panel.Mount.gameObject.activeSelf) panel.Mount.gameObject.SetActive(true);
             bool light=powered && lamp;
             if(Time.unscaledTime<next && powered==running && light==lit && hover==focus && label==shown &&
@@ -252,7 +262,7 @@ namespace Heliopause
             shown=label;
             life=scan.Active;
             service=servicing;
-            font.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,-%/° ",64);
+            font.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,-%/° "+KeyMap.Signs,64);
             font.RequestCharactersInTexture(label,64);
             ink.mainTexture=font.material.mainTexture;
             Gauge(9,"O2",oxygenPercent*.01f,$"{oxygenPercent:0}%");
@@ -277,25 +287,30 @@ namespace Heliopause
             }
             panel.Text(-19,30,$"{speedMS*3.6f:0}",21,white,false,29);
             panel.Text(11,31,"KM/H",9,muted,false,24);
-            Pad(69,Key.Page,life?"TAB NAV":"TAB LIFE",controls,life,38);
-            Pad(-69,Key.Power,!cells.Fitted?"NO CELL":!cells.Charged?"FLAT":running?"I STOP":"I START",controls && cells.Charged,running);
-            Pad(0,Key.Lamp,"L LAMP",controls && powered,lit);
+            Pad(69,Key.Page,Tag("TAB",life?"NAV":"LIFE"),controls,life,38);
+            Pad(-69,Key.Power,!cells.Fitted?"NO CELL":!cells.Charged?"FLAT":water>=TrikeFlood.Stage.Tripped?"FLOODED":Tag("I",running?"STOP":"START"),controls && cells.Charged && water<TrikeFlood.Stage.Tripped,running);
+            Pad(0,Key.Lamp,Tag("L","LAMP"),controls && powered,lit);
             if(life)
             {
                 string closest=tracks?.Count>0 ? tracks[0].Name : null;
                 panel.Text(69,-36,closest??"LIFE",11,scan.Kind==3?amber:white,true,63);
                 panel.Text(69,-48,scan.Count==1?"1 CONTACT":$"{scan.Count} CONTACTS",10,cyan,true,63);
             }
-            else if(other!=null) Pad(69,Key.Route,"N "+other,controls,false);
+            else if(other!=null) Pad(69,Key.Route,Tag("N",other),controls,false);
             else if(inside && cells.Level<.15f)
             {
-                panel.Text(69,-36,"F DISMOUNT",10,white,true,62);
-                panel.Text(69,-48,"R SERVICE",10,amber,true,62);
+                panel.Text(69,-36,Tag("F","DISMOUNT"),10,white,true,62);
+                panel.Text(69,-48,Tag("R","SERVICE",KeyMap.Place.Foot),10,amber,true,62);
             }
             else
             {
                 var heading=Scan.Degrees(Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg);
                 panel.Text(69,-43,$"HDG {heading:000}°",12,muted,true,60);
+            }
+            if(water!=TrikeFlood.Stage.Dry && Time.unscaledTime%1.1f<.75f)
+            {
+                panel.Bar(-98,2,196,25,amber);
+                panel.Text(0,-4,water==TrikeFlood.Stage.Leaking?"WATER IN MOTORS":"MOTORS FLOODED",17,Color.black,true,188);
             }
             panel.Present();
         }

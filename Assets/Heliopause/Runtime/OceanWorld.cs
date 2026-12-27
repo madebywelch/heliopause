@@ -403,6 +403,15 @@ namespace Heliopause
         internal delegate bool HeightProbe(double east, double north, out float ground);
         internal static HeightProbe FloorProbe;
         internal static Func<double, double, float, bool> RockProbe;
+        // Fills in the rocks within reach, as metres east, metres north and
+        // radius from the place asked for. Returns how many there are.
+        internal static Func<double, double, float, UnityEngine.Vector3[], int> RockSurvey;
+        internal static Func<double, double, Vector2> CoastProbe;
+
+        // Metres to the nearest waterline, positive over water, and the share
+        // of a full ocean that the wind has to raise waves here.
+        internal static Vector2 Coast(double east, double north) =>
+            CoastProbe?.Invoke(east, north) ?? Shoreline.Open;
 
         public static bool OverlapsRock(double east, double north, float radius) =>
             RockProbe != null && RockProbe(east, north, radius);

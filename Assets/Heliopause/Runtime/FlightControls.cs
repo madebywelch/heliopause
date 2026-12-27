@@ -69,7 +69,7 @@ namespace Heliopause
         // reports fractions. Bound a flick so it cannot cross the whole scale.
         void ScrollLimiter(Hands k)
         {
-            float wheel=k.Wheel+(k.Down(Act.LimitUp)?2:0)-(k.Down(Act.LimitDown)?2:0);
+            float wheel=(Settings.wheelInverted?-k.Wheel:k.Wheel)+(k.Down(Act.LimitUp)?2:0)-(k.Down(Act.LimitDown)?2:0);
             if(wheel==0) return;
             SetLimiter(Limiter+Mathf.Clamp(wheel,-3,3)/WheelSteps);
         }
@@ -98,7 +98,7 @@ namespace Heliopause
         {
             float before=idleBoost;
             idleBoost=idle ? idleBoost+dt : 0;
-            if(before<.5f && idleBoost>=.5f) Notify("HOLD W TO GO. SHIFT ONLY BOOSTS",2.5f);
+            if(Settings.hints && before<.5f && idleBoost>=.5f) Notify("HOLD W TO GO. SHIFT ONLY BOOSTS",2.5f);
         }
 
         // Power follows demand. Idle carries the lift field, a steady W only

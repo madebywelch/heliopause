@@ -132,34 +132,39 @@ namespace Heliopause
             // A clean sole rolls off plate without dragging grit across it.
             heel == rock ? hard : null;
 
-        public AudioClip Play(RaycastHit hit, bool left, float impact)
+        public AudioClip Play(RaycastHit hit, bool left, float impact, float water = 0)
         {
-            if (game.Paused || AudioListener.pause || game.Lost || game.Settings.cues <= 0 || game.Settings.volume <= 0)
+            if (game.Paused || AudioListener.pause || game.Lost || game.Settings.steps <= 0 || game.Settings.volume <= 0)
                 return null;
             var bank = Surface(hit);
             if (bank == null) return null;
+            // Knees and hips push slower, heavier water than ankles do. With
+            // the dome under, only the sole reaches the ear, through the suit.
+            float deep = Mathf.InverseLerp(.15f,1.1f,water), sunk = Mathf.InverseLerp(1.45f,1.65f,water);
+            if (water > .03f) bank = sunk > .5f ? mud : shallow;
             OnDeck = bank == cabin;
             var clip = bank.Draw(random);
             if (!clip) return null;
             // The impact already follows the pace. A lighter world unloads the
             // boot, which takes the bottom out of the heel before the edge.
             float weight = Mathf.Clamp(Mathf.Sqrt(Orbit.GravityAt(game.Altitude) / 1.8f), .7f, 1.15f);
-            float pace = Mathf.InverseLerp(.31f, .47f, impact), cues = game.Settings.cues;
+            float pace = Mathf.InverseLerp(.31f, .47f, impact), cues = game.Settings.steps;
             var voice = heels[next];
             next = (next + 1) % heels.Length;
             float side = left ? -.12f : .12f;
-            voice.pitch = (left ? .99f : 1.01f) + .034f * ((float)random.NextDouble() - .5f) + .10f * (1 - weight);
+            voice.pitch = (left ? .99f : 1.01f) + .034f * ((float)random.NextDouble() - .5f) + .10f * (1 - weight)
+                - .30f * deep - .14f * sunk;
             voice.panStereo = side;
             // Thousands of steps in an evening. They sit under the wind, not over it.
             float quiet = bank == cabin || bank == ramp ? 1 : .42f;
-            voice.volume = bank.gain * impact * weight * cues * quiet;
+            voice.volume = bank.gain * impact * weight * cues * quiet * (1 - .72f * sunk);
             voice.clip = clip;
             voice.timeSamples = bank.lead;
             voice.Play();
             // A walker rolls off the toe. A runner drags it sooner and harder.
             var toe = scuffs[drag];
             drag = (drag + 1) % scuffs.Length;
-            var grit = Drag(bank);
+            var grit = sunk > 0 ? null : Drag(bank);
             if (grit != null) Follow(toe, grit, side, (.55f + .75f * pace) * cues * quiet, Mathf.Lerp(.13f, .07f, pace));
             // The rustle is as close to the ear outdoors as on deck, and no more welcome.
             Follow(fabric, suit, -side, (.6f + .6f * pace) * DeckRustle * cues, .02f);

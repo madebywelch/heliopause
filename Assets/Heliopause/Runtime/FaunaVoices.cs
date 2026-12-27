@@ -264,7 +264,7 @@ namespace Heliopause
                 float mass=walkerPose.Scale*(walkerPose.Species==3?1.3f:1);
                 strideGain=walkerPose.Predator ? Mathf.Lerp(.05f,.30f,Mathf.Clamp01(walkerPose.Speed/9))
                     : Mathf.Lerp(.14f,.39f,Mathf.Clamp01(walkerPose.Speed/7))*Mathf.Clamp(mass,.7f,1.3f);
-                feet.volume=game.Settings.ambience*strideGain*Path(nearest,FootReach);
+                feet.volume=game.Settings.nature*strideGain*Path(nearest,FootReach);
                 tread.cutoffFrequency=Tone(walkerPose.Position,false);
                 feet.pitch=Mathf.Clamp((.97f+.06f*(step%2)+.06f*((float)random.NextDouble()-.5f))/Mathf.Sqrt(mass),.76f,1.25f);
                 feet.clip=Tread(walkerPose);
@@ -285,7 +285,7 @@ namespace Heliopause
             blow.transform.position=animal.Position+animal.Forward*animal.Scale;
             blow.clip=firm.Draw(random);
             blow.pitch=.52f+.12f*(float)random.NextDouble();
-            blow.volume=game.Settings.ambience*.5f*Mathf.Pow(1-metres/ClashReach,1.5f)*Mathf.Lerp(.1f,1,exposure)*Hearing.Level(game.weather.LocalAir.Density);
+            blow.volume=game.Settings.nature*.5f*Mathf.Pow(1-metres/ClashReach,1.5f)*Mathf.Lerp(.1f,1,exposure)*Hearing.Level(game.weather.LocalAir.Density);
             crack.cutoffFrequency=Tone(blow.transform.position,false);
             blow.PlayDelayed(blowAt-Time.time);
         }
@@ -325,7 +325,7 @@ namespace Heliopause
         public void Tick(float dt)
         {
             if(game.InOrbit || game.Route.Active || game.AtTitle || game.Lost || game.weather.Surroundings==null ||
-                game.Settings.ambience<=0 || game.Settings.volume<=0)
+                game.Settings.nature<=0 || game.Settings.volume<=0)
             {
                 if(world>=0) Stop();
                 return;
@@ -355,7 +355,7 @@ namespace Heliopause
                 if(path<=0) Silence(feet);
                 else
                 {
-                    feet.volume=game.Settings.ambience*strideGain*path;
+                    feet.volume=game.Settings.nature*strideGain*path;
                     tread.cutoffFrequency=Tone(feet.transform.position,false);
                 }
             }
@@ -373,7 +373,7 @@ namespace Heliopause
                 return;
             }
             voice.transform.position=speaker.position;
-            voice.volume=game.Settings.ambience*heard*(speaker.call>=Call.Alarm?.86f:.58f);
+            voice.volume=game.Settings.nature*heard*(speaker.call>=Call.Alarm?.86f:.58f);
             filter.cutoffFrequency=Tone(speaker.position,marine);
             if(start)
             {

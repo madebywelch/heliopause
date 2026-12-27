@@ -132,8 +132,9 @@ namespace Heliopause
         bool Park(Vector3 near,Quaternion yaw,Vector3 up,float reach,float level)
         {
             contact.Reset();
+            // Only on dry land.
             if(!Support(near,up,reach,out var ground) || !SeatWheels(ground,yaw,.01f,out var p,out var r) ||
-                Vector3.Dot(r*Vector3.up,up)<level || Obstructed(p,r,out _)) return false;
+                Vector3.Dot(r*Vector3.up,up)<level || Above(p)<0 || Obstructed(p,r,out _)) return false;
             Rest(p,r);
             return true;
         }
@@ -169,6 +170,10 @@ namespace Heliopause
         internal string Guide => Loose ? Resting ? "Rolled over     F   Climb out" : "Rolling" :
             CrewBlocked ? "Crew ahead     Brake or reverse" :
             blocked ? "Path blocked     Reverse or turn" :
+            Dead ? Wet ? Spec.Callsign+" drowned     W / S   Push it ashore     F   Dismount" :
+                Spec.Callsign+" drowned     W / S   Push     F   Dismount to repair" :
+            !flood.Runs ? "Motors flooded     W / S   Push it out to drain     F   Dismount" :
+            Filling ? $"Water in motors {100*flood.Motor:0}%     Turn back     F   Dismount" :
             Fitted==0 ? "No fuel cell fitted     W / S   Push     F   Dismount" :
             charge<=0 ? "Fuel cells flat     W / S   Push     F   Dismount" :
             !Powered ? "I   Power on     Option   Display     F   Dismount" :
@@ -207,7 +212,7 @@ namespace Heliopause
                 if(game.Cells.Held!=null) return $"Fit the fuel cell {(Spec.Straps?"in the side":"below the saddle")} or set it down to {Spec.Verb.ToLowerInvariant()}";
                 if(game.Home.Carried!=null) return $"Stow the ship cable to {Spec.Verb.ToLowerInvariant()}";
                 if(Servicing) return ServicePrompt;
-                string service=ServicePrompt, seat=game.Manifest.CarriedBy(Peer)!=null ?
+                string service=ServicePrompt, seat=Dead ? $"F   Push {Name}" : game.Manifest.CarriedBy(Peer)!=null ?
                     $"F   Strap case to {Name} and {Spec.Verb.ToLowerInvariant()}" : $"F   {Spec.Verb} {Name}";
                 return service.Length>0 ? seat+"     "+service : seat;
             }
@@ -296,7 +301,7 @@ namespace Heliopause
 
         internal bool TogglePower()
         {
-            if(!Riding || !Powered && charge<=0) return false;
+            if(!Riding || !Powered && (charge<=0 || !flood.Runs)) return false;
             Powered=!Powered;
             return true;
         }
@@ -319,10 +324,10 @@ namespace Heliopause
                 if(charge<=0) Powered=false;
             }
             Throttle=Powered?drive:0;
-            Frame.Press(charge>0?Throttle:drive,Braking,dt);
-            Frame.SetPower(Powered,Powered && Headlamp);
+            Frame.Press(Pushed?drive:Throttle,Braking,dt);
+            Frame.SetPower(Powered || Lit,Lit);
             if(Loose) Tumble(dt);
-            else Drive(charge>0?Throttle:drive,turn,Braking,dt);
+            else Drive(Pushed?drive:Throttle,turn,Braking,dt);
             Frame.Pose();
             rider?.Show(Frame.Fork);
         }

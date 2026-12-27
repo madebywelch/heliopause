@@ -87,7 +87,7 @@ namespace Heliopause
             var voice=knocks[next];
             next=(next+1)%knocks.Length;
             voice.clip=clip;
-            voice.volume=gain*game.Settings.cues;
+            voice.volume=gain*game.Settings.steps;
             voice.pitch=pitch;
             voice.Play();
         }
@@ -100,7 +100,7 @@ namespace Heliopause
         {
             var walk=game.Walk;
             if(walk==null) return;
-            float cues=game.Settings.cues;
+            float cues=game.Settings.steps;
             // A glove closes on the line or the hull twice in every full cycle.
             if((walk.Hauling || walk.Gripping) && walk.State==Spacewalk.Phase.Adrift)
             {
@@ -110,7 +110,7 @@ namespace Heliopause
             }
             Run(drum,ref reel,walk.Hauling?.13f:0,.80f+.12f*Mathf.Clamp(walk.Velocity.magnitude,0,3),cues,dt);
             Run(jet,ref hiss,walk.Floating?.11f*walk.Hiss:0,1.35f,cues,dt);
-            Run(rush,ref wind,.62f*game.Outrush,1.25f,game.Settings.ambience,dt);
+            Run(rush,ref wind,.62f*game.Outrush,1.25f,game.Settings.cabin,dt);
         }
 
         static void Run(AudioSource source,ref float level,float goal,float pitch,float gain,float dt)

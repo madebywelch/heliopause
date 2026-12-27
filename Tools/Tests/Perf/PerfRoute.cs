@@ -654,6 +654,86 @@ namespace Heliopause
             throw new InvalidOperationException("No landing in the dunes.");
         }
 
+        // The nearest landing beside a gentle beach, and the way to its water.
+        static bool Beach(int world,out LandingSite site,out Vector3 way,out float edge)
+        {
+            var home=LandingSite.Find(1);
+            site=home;
+            way=default;
+            edge=0;
+            for(float far=0;far<9000;far+=24)
+            for(int i=0,n=Mathf.Max(1,Mathf.CeilToInt(far*2*Mathf.PI/40));i<n;i++)
+            {
+                double a=2*Math.PI*i/n;
+                int x=(int)Math.Round((home.East+far*Math.Cos(a))/4)*4, z=(int)Math.Round((home.North+far*Math.Sin(a))/4)*4;
+                float y=OceanWorld.Height(x,z);
+                if(y is <1 or >7 || !LandingSite.Survey(world,x,z,y,out var spot,out _)) continue;
+                for(int k=0;k<16;k++)
+                {
+                    var to=Quaternion.Euler(0,22.5f*k,0)*Vector3.forward;
+                    float Bed(float r) => OceanWorld.Height(spot.East+to.x*r,spot.North+to.z*r)+OpenOcean.Draft;
+                    float r=26;
+                    while(r<60 && Bed(r)>0) r+=.5f;
+                    if(r is <28 or >=60 || Bed(r-6) is <.1f or >1.6f || Bed(r+8)>-.6f || Bed(r+20)>-1.9f || Bed(r+20)<-9) continue;
+                    (site,way,edge)=(spot,to,r);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Down the beach and under, by day and by lamplight, on foot and on wheels.
+        IEnumerator Wade(int world,WeatherPreset sky,double noon,bool night)
+        {
+            if(!Beach(world,out var site,out var way,out float edge)) throw new InvalidOperationException("No beach on "+OceanWorld.Name(world));
+            game.Local.Park(site);
+            game.StopTurn(site.Pose);
+            Sit(Expedition.Station.Walking);
+            game.weather.DebugPanel.Set(game,sky);
+            yield return For(1);
+            way=Vector3.ProjectOnPlane(Quaternion.Inverse(game.Rotation)*way,Vector3.up).normalized;
+            float yaw=Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg;
+            Leg($"wade {OceanWorld.Name(world)} {sky}");
+            for(int dark=0;dark<(night?2:1);dark++)
+            {
+                BinarySystem.Reset(noon+dark*SolarSystem.Period*.5);
+                Stand(Ground(way*(edge-5))+Vector3.up*.05f,yaw);
+                yield return For(10,t=>{ Press(Key.W); Face(yaw,20*Mathf.Sin(t)); });
+                Stand(Ground(way*(edge+20))+Vector3.up*.05f,yaw);
+                float deepest=0;
+                yield return For(5,t=>{ Press(Key.W); Face(yaw+40*t,30*Mathf.Sin(t)); deepest=Mathf.Max(deepest,game.Feet.Water); });
+                yield return For(5,_=>Press(Key.Space));
+                Press();
+                yield return Tap(Key.V);
+                yield return For(.8f);
+                yield return Tap(Key.V);
+                Debug.Log(FormattableString.Invariant($"PERF waded {deepest:F1} m deep, swimming {game.Feet.Swimming}, eye {game.Waters.Eye:F2}"));
+                foreach(var ride in game.Vehicles)
+                {
+                    ride.RestoreFlood(false);
+                    ride.Root.SetPositionAndRotation(Ground(way*(edge-4))+Vector3.up*.02f,Quaternion.Euler(0,yaw,0));
+                    ride.Frame.Springs.Forget();
+                    Stand(ride.Root.position-ride.Root.right*1.4f+Vector3.up*.05f,yaw+90);
+                    game.eyes.transform.rotation=Quaternion.LookRotation(ride.Root.position+Vector3.up*.6f-game.eyes.transform.position);
+                    Physics.SyncTransforms();
+                    game.Mount(ride);
+                    if(!ride.Riding) { Debug.Log("PERF could not mount the "+ride.Spec.Name); continue; }
+                    yield return For(.3f);
+                    if(!ride.Powered) ride.TogglePower();
+                    if(!ride.Headlamp) yield return Tap(Key.L);
+                    yield return For(9,_=>Press(Key.W));
+                    Debug.Log(FormattableString.Invariant($"PERF drove the {ride.Spec.Name} {ride.Depth:F1} m deep, {ride.Flooded}, lamp {ride.Lit}"));
+                    Press(Key.Space);
+                    yield return For(1);
+                    Press();
+                    ride.ReleaseRider();
+                    ride.Return();
+                    Sit(Expedition.Station.Walking);
+                }
+            }
+            BinarySystem.Reset(noon);
+        }
+
         // Every world, weather, view and altitude that draws something new.
         IEnumerator Survey()
         {
@@ -688,6 +768,15 @@ namespace Heliopause
                     Press();
                 }
                 game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                // The other picture settings draw with shaders of their own.
+                // Seen here, they do not stall the first time a player picks one.
+                foreach(var change in new Action<FlightSettings>[]{s=>s.Choose("Low"),s=>s.Choose("Medium"),s=>s.Choose("Ultra"),
+                    s=>s.corners=0,s=>s.edges=0,s=>s.edges=2,s=>{ s.size=.7f; s.grain=50; },s=>{ s.size=.7f; s.enlarge=1; },s=>{}})
+                {
+                    game.Settings=new FlightSettings();
+                    change(game.Settings);
+                    yield return Look(1);
+                }
                 if(world==1)
                 {
                     Desert();
@@ -704,6 +793,11 @@ namespace Heliopause
                     game.StopTurn(LandingSite.Current.Pose);
                     yield return For(.5f);
                 }
+                foreach(var sky in new[]{WeatherPreset.Clear,WeatherPreset.Rain}) yield return Wade(world,sky,noon,sky==WeatherPreset.Clear);
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                game.Local.Park(LandingSite.Find(1));
+                game.StopTurn(LandingSite.Current.Pose);
+                yield return For(.5f);
                 for(int slot=0;slot<3;slot++)
                 {
                     typeof(Inventory).GetMethod("Use",Hidden).Invoke(game.Pack,new object[]{game,slot});

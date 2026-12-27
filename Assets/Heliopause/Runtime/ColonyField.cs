@@ -709,7 +709,7 @@ namespace Heliopause
             chirpsLeft=sky?0:chirpsLeft-1;
             chirpAt=.13f+.12f*(float)random.NextDouble();
             var weather=game.weather;
-            if(AudioListener.volume<=0 || weather.Surroundings==null || weather.StormSound==null || game.Settings.ambience<=0) return;
+            if(AudioListener.volume<=0 || weather.Surroundings==null || weather.StormSound==null || game.Settings.nature<=0) return;
             if(!voice)
             {
                 var child=new GameObject("Stonepips");
@@ -728,7 +728,7 @@ namespace Heliopause
             voice.transform.position=at;
             voice.pitch=tone*(1+.05f*((float)random.NextDouble()-.5f));
             muffle.cutoffFrequency=Hearing.Aperture(weather.Surroundings.Cutoff(d),exposure);
-            voice.PlayOneShot(clip,game.Settings.ambience*path*loud*(sky?.42f:.34f));
+            voice.PlayOneShot(clip,game.Settings.nature*path*loud*(sky?.42f:.34f));
         }
 
         static AudioClip[] Load(string name)

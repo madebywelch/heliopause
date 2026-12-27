@@ -81,7 +81,7 @@ namespace Heliopause
                 Urgent=Seconds<=1.6f+brake+(Urgent?.45f:0);
             }
 
-            Voice.volume=game.Settings.cues;
+            Voice.volume=game.Settings.warnings;
             if(Seconds<=0 || Voice.volume<=0 || escalated || cautioned && !Urgent) return;
             // A new pull-up can interrupt a caution but never stack two calls.
             var clip=Urgent && pullUp ? pullUp : terrain;

@@ -22,6 +22,8 @@ namespace Heliopause
         readonly SuitSkin skin;
         Respiration lungs;
         SuitGait gait=new(){Phase=.5f};
+        Tideline soaked;
+        bool ported;
         Transform parcel;
         FuelCellBody load;
         Mesh glove;
@@ -168,7 +170,16 @@ namespace Heliopause
             // Nothing extra is sent. The pace of the replicated feet sets the
             // effort, and the peer's own air supply moves the visor.
             lungs.Step(step,seated?0:Pow(velocity.magnitude/Footing.GroundSprint,1.5f),.6f*shut);
-            skin.Show(lungs,outside?game.Visor.Wetness:0,outside && !game.InOrbit,shut);
+            // The water around these feet is the same for everyone who asks.
+            float water=outside && !seated ? game.Waters.Depth(feet) : 0;
+            soaked.Follow(water,step);
+            float wet=water>1.6f ? 1 : game.Waters.Eye>.06f ? 0 : game.Visor.Wetness;
+            skin.Show(lungs,outside?wet:0,outside && !game.InOrbit,shut,soaked.Height);
+            if(water>0)
+            {
+                game.Waters.Wade(feet,body.up,velocity,step);
+                if(water>1.6f) game.Waters.Breathe(body.TransformPoint(.19f,1.42f,-.05f),lungs.Flow,step);
+            }
             working=tie.Hauling || tie.Gripping;
             if(tie.Floating && !seated)
             {
@@ -185,7 +196,7 @@ namespace Heliopause
             // Somebody who steps out of the crowd arrives in mid-stride.
             if(snap && !seated && inherited) snap=false;
             inherited=false;
-            gait.Step(seated?Vector3.zero:travel,grounded,crouched,pitch,snap,step);
+            gait.Step(seated?Vector3.zero:travel,grounded,crouched,pitch,snap,step,water>.9f && !grounded);
             if(seated)
             {
                 chair?.Pose(seat,externalDeck);
@@ -201,6 +212,12 @@ namespace Heliopause
             if(!walking) return;
             Vector3 direction=gait.Direction;
             float weight=SmoothStep(0,1,gait.Weight);
+            // Each change of feet in the shallows throws up its own water.
+            bool stepped=grounded && gait.Weight>0 && (gait.Phase<1)!=ported;
+            var sole=ported?rig.Right:rig.Left;
+            if(stepped && water is >.02f and <.7f) game.Waters.Splash(sole.Sole,velocity,.45f+.42f*Min(5,velocity.magnitude),.10f);
+            else if(stepped && water<=.02f && soaked.Height>0) game.Waters.Drip(sole.Sole,soaked.Height);
+            ported=gait.Phase<1;
             rig.Pose(gait.Phase,direction,gait.Length,weight,SuitRig.Sway(gait.Phase,direction,weight),gait.Stance,gait.Airborne,
                 grounded,0,gait.Look,breath:lungs.Swell);
             Tether(step,tie);

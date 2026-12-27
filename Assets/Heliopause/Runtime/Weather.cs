@@ -189,7 +189,7 @@ namespace Heliopause
             Shader.SetGlobalFloat("_OchreAcid",air.Hazard.Acid);
             Rain(game, relativeWind, inverse, air.Rain, dt);
 
-            float flash = air.Flash;
+            float flash = air.Flash*game.Settings.Flash;
             float bottom = air.CloudBase, top = air.CloudTop;
             float mist = air.Coverage * Mathf.SmoothStep(0,1,Mathf.InverseLerp(bottom-210,bottom+190,eyeAltitude)) *
                          Mathf.SmoothStep(0,1,Mathf.InverseLerp(top+120,top-270,eyeAltitude));
@@ -244,9 +244,9 @@ namespace Heliopause
             StormSound.Home = game.Passage;
             if(game.Route.Active || game.Lost) StormSound.Stop();
             else StormSound.Tick(air,relativeWind*Surroundings.Lee,rotation*game.eyes.transform.right,
-                StormAudio.Aperture(game),game.Settings.ambience,dt);
+                StormAudio.Aperture(game),game.Settings.weather,dt);
             fans.volume = fans.clip && !game.Lost && !game.Passage.Indoors && game.systems.IsOn("Ventilation")
-                ? .16f*game.Settings.ambience*(1-StormSound.Exposure)*Mathf.Clamp01(game.damage.Pressure/101.3f)
+                ? .16f*game.Settings.cabin*(1-StormSound.Exposure)*Mathf.Clamp01(game.damage.Pressure/101.3f)
                 : 0;
         }
 
@@ -312,7 +312,7 @@ namespace Heliopause
             daylight.color = Color.Lerp(clearSun,new Color32(255,134,68,255),warmth);
             float sunlight = star.Irradiance*star.Visibility*(1-.68f*beamCoverage);
             float strength = Mathf.Lerp(.73f,1.66f,Mathf.Lerp(clearBeam,1,space));
-            daylight.intensity = Mathf.Min(10,strength*sunlight*(1+1.19f*fair)) + air.Flash*3;
+            daylight.intensity = Mathf.Min(10,strength*sunlight*(1+1.19f*fair)) + air.Flash*game.Settings.Flash*3;
             // Express the incoming light in ship space, including bank and pitch.
             var upAxis = Mathf.Abs(elevation)>.998f ? Vector3.forward : Vector3.up;
             daylight.transform.rotation = inverse*Quaternion.LookRotation(-star.Direction,upAxis);

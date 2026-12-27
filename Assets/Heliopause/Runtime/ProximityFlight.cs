@@ -1049,7 +1049,7 @@ namespace Heliopause
                 Impact=Mathf.Max(Impact,Mathf.Clamp01(ContactSpeed/9));
                 lifting=false;
                 WaterJets=Vector3.zero;
-                if(game.splash) game.switches.Strike(game.splash,Mathf.Clamp(.11f+ContactSpeed/26,.11f,.9f)*game.Settings.ambience);
+                if(game.splash) game.switches.Strike(game.splash,Mathf.Clamp(.11f+ContactSpeed/26,.11f,.9f)*game.Settings.nature);
                 settling=true;
             }
             // The ground is about to give way, so nothing rests on it.

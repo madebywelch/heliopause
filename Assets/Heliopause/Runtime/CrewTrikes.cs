@@ -16,7 +16,7 @@ namespace Heliopause
         // A service hose uses the fixed sockets already built on each deck.
         internal struct Pose
         {
-            const int Bytes=47, Afield=9, Rolling=0x80;
+            const int Bytes=47, Afield=9, Rolling=0x80, Soaked=0x30;
             internal const int Standing=0x40;
             internal VehicleKind Kind;
             internal ushort Serial;
@@ -29,6 +29,8 @@ namespace Heliopause
             internal Quaternion Rotation;
             internal float Steer, Air, Charge, Speed, Throttle, Slack;
             internal bool Docked, Riding, Loaded, Connected, Powered, Headlamp, Servicing, FreightSelected;
+            // How far the water has got. Its level each observer works out.
+            internal TrikeFlood.Stage Flood;
             internal TrikeDash.Scan Scope;
             // When it came, on this machine's clock.
             internal double Heard;
@@ -50,7 +52,7 @@ namespace Heliopause
                     Kind=bike.Spec.Kind, Serial=bike.Serial, Loose=bike.Loose, Left=bike.Left!=null, Spot=bike.Left??default,
                     Steer=Coarse(bike.Steer), Air=bike.Air, Docked=bike.Docked, Riding=bike.Riding,
                     Loaded=bike.Riding && bike.Loaded, Connected=attached, Slack=attached?line.Slack:0,
-                    Powered=bike.Powered, Headlamp=bike.Headlamp, Charge=bike.ChargeKWh,
+                    Powered=bike.Powered, Headlamp=bike.Headlamp, Flood=bike.Flooded, Charge=bike.ChargeKWh,
                     Speed=bike.Speed, Throttle=Mathf.Round(bike.Throttle*100)/100, Servicing=bike.Servicing,
                     Scope=bike.Riding && bike.Scope.Active ? bike.Scope : default,
                     NavTarget=nav?bike.NavTarget:default, FreightSelected=nav && bike.FreightSelected,
@@ -74,6 +76,7 @@ namespace Heliopause
                 (Left ? !Spot.Same(previous.Spot) : Position!=previous.Position || Rotation!=previous.Rotation) ||
                 Docked!=previous.Docked || Riding!=previous.Riding || Loaded!=previous.Loaded ||
                 Connected!=previous.Connected || Slack!=previous.Slack || Servicing!=previous.Servicing ||
+                Flood!=previous.Flood ||
                 NavTarget!=previous.NavTarget || FreightSelected!=previous.FreightSelected ||
                 Scope.Active!=previous.Scope.Active || Scope.Active &&
                     (Scope.Count!=previous.Scope.Count || Scope.Bearing!=previous.Scope.Bearing ||
@@ -99,6 +102,7 @@ namespace Heliopause
                 if(!(Charge is >=0 and <=CargoTrike.BatteryKWh && Mathf.Abs(Speed)<=80 &&
                     Mathf.Abs(Throttle)<=1 && Slack is >=0 and <=1)) return false;
                 if(!Riding && (Loaded || Powered || Speed!=0 || Throttle!=0)) return false;
+                if(Powered && Flood>=TrikeFlood.Stage.Tripped) return false;
                 if(Docked && (Riding || Connected || !Vehicle.InBay(VehicleSpec.Of(Kind),Position,Rotation))) return false;
                 if(Servicing && (!Docked || !Vehicle.InRange(VehicleSpec.Of(Kind),Position,Rotation))) return false;
                 const double maxTarget=4*OceanWorld.Radius;
@@ -115,7 +119,7 @@ namespace Heliopause
                 using var w=new BinaryWriter(bytes);
                 w.Write((byte)((Docked?1:0)|(Riding?2:0)|(Loaded?4:0)|(Connected?8:0)|
                     (Powered?16:0)|(Headlamp?32:0)|(Servicing?64:0)|(Scope.Active?128:0)));
-                w.Write((byte)((int)Kind|(Loose?Rolling:0)|(Left?Standing:0)));
+                w.Write((byte)((int)Kind|((int)Flood<<4)|(Loose?Rolling:0)|(Left?Standing:0)));
                 w.Write(Serial);
                 if(Left) { w.Write((byte)Spot.World); w.Write(Spot.East); w.Write(Spot.North); w.Write(Spot.Level); }
                 else { w.Write(Position.x); w.Write(Position.y); w.Write(Position.z); }
@@ -152,7 +156,8 @@ namespace Heliopause
                 pose.Servicing=(flags&64)!=0;
                 pose.Scope.Active=(flags&128)!=0;
                 int kind=r.ReadByte();
-                pose.Kind=(VehicleKind)(kind&~(Rolling|Standing));
+                pose.Kind=(VehicleKind)(kind&~(Rolling|Standing|Soaked));
+                pose.Flood=(TrikeFlood.Stage)((kind&Soaked)>>4);
                 pose.Loose=(kind&Rolling)!=0;
                 pose.Left=(kind&Standing)!=0;
                 if(size!=pose.Size) return false;
@@ -375,6 +380,7 @@ namespace Heliopause
             TrikeAudio audio;
             TrikeDash dash;
             Vector3 coupling;
+            Waters.Wash wash;
             bool attached,visible,simple,stood;
             Renderer[] shell;
             float steer,roll;
@@ -419,19 +425,26 @@ namespace Heliopause
                 var manifest=owner.Peer==game.FreightPeer?game.Manifest:owner.Mirror;
                 bed.Tick(owner.Peer,manifest,!pose.Riding && !pose.Loose,pose.Loaded?manifest?.CarriedBy(owner.Peer):null);
                 bool flying=!pose.Left && !owner.Frame.Landed;
-                model.Springs.Burden(model.Spec.Kilograms(pose.Air,game.Cells.Ledger.Count(CellPlace.Bay,owner.Peer,vehicle:serial)),pose.Riding,bed.Load);
+                float bare=model.Spec.Kilograms(pose.Air,game.Cells.Ledger.Count(CellPlace.Bay,owner.Peer,vehicle:serial));
+                model.Springs.Burden(bare,pose.Riding,bed.Load);
+                float water=pose.Docked ? 0 : game.Waters.Depth(Root.position);
+                float buoyed=Wading.TrikeLoad(water,bare+bed.Kilograms+(pose.Riding?model.Spec.RiderKg:0),model.Spec);
                 if(!visible) { model.Springs.Forget(); stood=false; }
                 // A deck can turn solid some frames after its ship is seen. Until
                 // then the wheels stand level, or the deck throws them up later.
                 var bedding=Vehicle.Survey(model,out bool solid);
                 stood|=solid;
                 if(pose.Loose) model.Springs.Hang();
-                else if(pose.Left) model.Suspend(Vector3.up,Orbit.GravityAt(pose.Spot.Level),new Vector3(0,0,1e6f),stood?bedding:default,dt); // Open ground.
+                else if(pose.Left) model.Suspend(Vector3.up,Orbit.GravityAt(pose.Spot.Level)*buoyed,new Vector3(0,0,1e6f),stood?bedding:default,dt); // Open ground.
                 else model.Suspend(flying?Vector3.up:Quaternion.Inverse(owner.Frame.Rotation)*Vector3.up,
-                    flying?9.81f:Orbit.GravityAt(owner.Frame.Altitude),CargoRamp.TipAt(owner.Frame.RampProgress,owner.Frame.RampSlope,out _,out _),stood?bedding:default,dt,game.Crew.Ramp(owner.Peer));
+                    flying?9.81f:Orbit.GravityAt(owner.Frame.Altitude)*buoyed,CargoRamp.TipAt(owner.Frame.RampProgress,owner.Frame.RampSlope,out _,out _),stood?bedding:default,dt,game.Crew.Ramp(owner.Peer));
                 model.Press(pose.Throttle,false,dt);
                 model.Pose();
-                model.SetPower(pose.Powered,pose.Headlamp);
+                // Tripped motors leave the rider's lamp burning on wet contacts.
+                bool spare=pose.Riding && pose.Flood==TrikeFlood.Stage.Tripped && pose.Headlamp && pose.Charge>0;
+                model.SetPower(pose.Powered || spare,pose.Headlamp);
+                model.Falter(TrikeFlood.Flicker(pose.Flood,game.weather.Airflow.SeaTime));
+                game.Waters.Roll(model,ref wash,water,pose.Speed,pose.Throttle,pose.Flood,dt);
                 if(!visible) deck.gameObject.SetActive(true);
                 model.Service(pose.Servicing);
                 bays.Tick(owner.Peer,dt);
@@ -450,14 +463,14 @@ namespace Heliopause
                 }
                 audio??=new TrikeAudio(game,model);
                 if(range>Earshot) audio.Stop();
-                else audio.Tick(pose.Powered,pose.Speed,pose.Throttle,pose.Connected || pose.Servicing,false,dt,bed.Kilograms>0);
+                else audio.Tick(pose.Powered,pose.Speed,pose.Throttle,pose.Connected || pose.Servicing,false,dt,bed.Kilograms>0,water,pose.Flood);
                 if((pose.Riding || pose.Servicing) && !small)
                 {
                     dash??=new TrikeDash(model,game);
                     var target=position+rotation*pose.NavTarget;
                     dash.Render(pose.Powered,pose.Headlamp,TrikeDash.Bays.Read(game.Cells.Ledger,owner.Peer,serial),pose.Speed,
                         100*pose.Air/TrikeTether.Capacity,target,pose.FreightSelected?"JOB":"RAMP",pose.FreightSelected,pose.FreightSelected?"RAMP":null,
-                        controls:false,inside:pose.Docked,scan:pose.Scope,servicing:pose.Servicing);
+                        controls:false,inside:pose.Docked,scan:pose.Scope,servicing:pose.Servicing,water:pose.Flood);
                 }
                 else dash?.Hide();
 

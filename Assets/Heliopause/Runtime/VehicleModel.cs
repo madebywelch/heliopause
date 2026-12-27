@@ -63,6 +63,9 @@ namespace Heliopause
         internal abstract void Pose();
         public abstract void Drive(float steerDegrees,float travelMetres,float speed=0);
         public abstract void SetPower(bool powered,bool headlamp);
+        internal abstract Light Beam { get; }
+        // Wet contacts dim every lamp together.
+        internal abstract void Falter(float share);
         internal void Service(bool connected) => service.Show(connected);
         // What the driver's feet ask for, and a case locked down or let go.
         internal virtual void Press(float throttle,bool brake,float dt) {}

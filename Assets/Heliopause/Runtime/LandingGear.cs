@@ -45,6 +45,15 @@ namespace Heliopause
             return new[] { leg.upper, leg.piston, leg.brace, leg.rod, leg.foot };
         }
 
+        // Where a leg that is down and whole meets the ground, in the cabin frame.
+        internal bool Sole(int i,out Vector3 sole)
+        {
+            sole=default;
+            if(legs==null || folded>.5f || !game || !game.damage.LegIntact(i)) return false;
+            sole=Feet[i]-Vector3.up*legs[i].travel;
+            return true;
+        }
+
         public void Refresh() => settled = false;
 
         sealed class Leg

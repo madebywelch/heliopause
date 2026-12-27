@@ -14,13 +14,13 @@ namespace Heliopause
         internal float3 Direction;
 
         // Travel is in the walker's own frame.
-        internal void Step(float3 travel,bool grounded,bool crouched,float pitch,bool snap,float step)
+        internal void Step(float3 travel,bool grounded,bool crouched,float pitch,bool snap,float step,bool swimming=false)
         {
             float aim=clamp(pitch,-36,41);
             Look=snap?aim:lerp(Look,aim,1-exp(-17*step));
             travel.y=0;
             float speed=min(5,length(travel));
-            float drive=grounded && speed>.045f?saturate(speed/1.12f):0;
+            float drive=swimming?.34f+.4f*saturate(speed):grounded && speed>.045f?saturate(speed/1.12f):0;
             float low=crouched?1:0;
             var way=speed>1e-5f?normalize(travel):0;
             if(snap)
@@ -36,8 +36,10 @@ namespace Heliopause
             if(drive>0)
             {
                 if(Weight==0) Phase=travel.x<-.35f?1.5f:.5f;
-                Direction=lerp(Direction,way,Weight==0?1:1-exp(-13*step));
-                float full=Stride(speed,Direction);
+                // Without a bottom the legs turn over slowly.
+                Direction=lerp(Direction,swimming?float3(0,0,1):way,Weight==0?1:1-exp(-13*step));
+                if(swimming) speed=.5f*(.35f+.75f*drive);
+                float full=swimming?.5f:Stride(speed,Direction);
                 Length=Weight==0 || snap?full:lerp(Length,full,1-exp(-12*step));
                 Phase=Wrap(Phase+speed*step/Length);
             }

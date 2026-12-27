@@ -12,12 +12,11 @@ namespace Heliopause
         struct Spot
         {
             internal Rect Box; // In pixels, from the lower left like the mouse.
-            internal bool First,Slide;
+            internal bool First;
         }
         readonly List<Spot> spots=new();
         int painted=-9,page;
         bool arriving=true,press;
-        int slide;
         float wait;
         Vector2Int heading;
         Vector2 cursor;
@@ -29,10 +28,50 @@ namespace Heliopause
         internal bool Resting => left==Vector2.zero && Under(cursor)>=0;
         internal void Put(Vector2 pixel) { if(OnPad) { cursor=pixel; arriving=false; } }
 
+        // The settings are walked by their lines and pages, with keys or buttons.
+        internal bool ByLine { get; set; }
+        float again;
+
+        internal Instruments.MenuStep Step()
+        {
+            if(Down(Act.Menu)) return Instruments.MenuStep.Back;
+            if(OnPad)
+            {
+                if(fired[(int)Act.PrevPage]) return Instruments.MenuStep.LastPage;
+                if(fired[(int)Act.NextPage]) return Instruments.MenuStep.NextPage;
+                if(fired[(int)Act.Click]) return Instruments.MenuStep.Use;
+                if(Nav.y!=0) return Nav.y>0?Instruments.MenuStep.Up:Instruments.MenuStep.Down;
+                if(Nav.x!=0) return Nav.x>0?Instruments.MenuStep.More:Instruments.MenuStep.Less;
+            }
+            if(Board is not Keyboard keys) return Instruments.MenuStep.None;
+            bool Again(Key key)
+            {
+                if(keys[key].wasPressedThisFrame) { again=Time.unscaledTime+.38f; return true; }
+                if(!keys[key].isPressed || Time.unscaledTime<again) return false;
+                again=Time.unscaledTime+.07f;
+                return true;
+            }
+            return keys.tabKey.wasPressedThisFrame ? keys.shiftKey.isPressed?Instruments.MenuStep.LastPage:Instruments.MenuStep.NextPage :
+                Again(Key.DownArrow) ? Instruments.MenuStep.Down : Again(Key.UpArrow) ? Instruments.MenuStep.Up :
+                Again(Key.RightArrow) ? Instruments.MenuStep.More : Again(Key.LeftArrow) ? Instruments.MenuStep.Less :
+                keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame ? Instruments.MenuStep.Use : Instruments.MenuStep.None;
+        }
+
+        // The key that somebody presses to give it to an action.
+        internal static Key Fresh
+        {
+            get
+            {
+                if(Board is Keyboard keys)
+                    foreach(var key in keys.allKeys)
+                        if(key!=null && key.wasPressedThisFrame && KeyMap.Allowed(key.keyCode)) return key.keyCode;
+                return Key.None;
+            }
+        }
+
         void Steps()
         {
             press=false;
-            slide=0;
             // While the list or the weather panel is open the stick still flies.
             var way=Vector2Int.zero;
             if(OnPad && pad!=null && !blurred)
@@ -50,7 +89,7 @@ namespace Heliopause
             if(list>=0) { Browse(); return; }
             if(!OnPad || pad==null) return;
             if((Context & (Ctx.Map|Ctx.Card))!=0) { Roam(); return; }
-            if((Context & Ctx.Focus)==0 && !panel) return;
+            if(ByLine || (Context & Ctx.Focus)==0 && !panel) return;
             press=fired[(int)Act.Click] || fired[(int)Act.Equip];
             if(spots.Count==0 || Time.frameCount-painted>4) return;
             int at=Under(cursor);
@@ -60,11 +99,7 @@ namespace Heliopause
                 at=Mathf.Max(0,at);
                 arriving=false;
             }
-            else if(Nav!=Vector2Int.zero)
-            {
-                if(spots[at].Slide && Nav.x!=0) slide=Nav.x;
-                else at=Beyond(spots[at].Box,Nav,at);
-            }
+            else if(Nav!=Vector2Int.zero) at=Beyond(spots[at].Box,Nav,at);
             cursor=spots[at].Box.center;
         }
 
@@ -95,6 +130,8 @@ namespace Heliopause
                 var gap=to.center-from.center;
                 float along=way.x!=0?gap.x*way.x:gap.y*way.y;
                 float aside=way.x!=0?Mathf.Max(0,Mathf.Max(to.yMin-from.yMax,from.yMin-to.yMax)):Mathf.Max(0,Mathf.Max(to.xMin-from.xMax,from.xMin-to.xMax));
+                // Sideways stays in its row. Up and down may lead anywhere.
+                if(way.x!=0 && aside>.5f*from.height) continue;
                 float off=Mathf.Abs(way.x!=0?gap.y:gap.x);
                 if(along>2)
                 {
@@ -179,17 +216,17 @@ namespace Heliopause
             spots.Clear();
         }
 
-        internal void Offer(Rect r,bool first=false,bool slider=false)
+        internal void Offer(Rect r,bool first=false)
         {
-            if(!OnPad || Event.current.type!=EventType.Repaint || !GUI.enabled) return;
+            if(!OnPad || ByLine || Event.current.type!=EventType.Repaint || !GUI.enabled) return;
             if(painted!=Time.frameCount) { painted=Time.frameCount; spots.Clear(); }
             var box=Pixels(r);
-            spots.Add(new Spot { Box=box, First=first, Slide=slider });
+            spots.Add(new Spot { Box=box, First=first });
             if(arriving && first) { cursor=box.center; arriving=false; }
         }
 
         // The mouse or the controller rests on it.
-        internal bool On(Rect r) => OnPad ? Pixels(r).Contains(cursor) : r.Contains(Event.current.mousePosition);
+        internal bool On(Rect r) => OnPad ? !ByLine && Pixels(r).Contains(cursor) : r.Contains(Event.current.mousePosition);
 
         // A button in a menu. A controller presses in the layout pass, so the
         // frame that follows is already drawn with what the press has changed.
@@ -199,14 +236,6 @@ namespace Heliopause
             if(!press || !GUI.enabled || Event.current.type!=EventType.Layout || !On(r)) return false;
             press=false;
             return true;
-        }
-
-        internal float Slid(Rect r)
-        {
-            if(slide==0 || Event.current.type!=EventType.Layout || !On(r)) return 0;
-            int by=slide;
-            slide=0;
-            return .05f*by;
         }
 
         // The list of everything without a button of its own.

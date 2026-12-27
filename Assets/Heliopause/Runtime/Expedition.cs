@@ -37,6 +37,8 @@ namespace Heliopause
         public HeldTools Tools {get;private set;}
         public StormExposure Exposure {get;}=new();
         internal Visor Visor {get;}=new();
+        Waters waters;
+        internal Waters Waters => waters??=new Waters(this);
         public Footing Feet {get; private set;}
         public FaunaField Fauna {get; private set;}
         public BoardingSteps steps;
@@ -102,10 +104,11 @@ namespace Heliopause
         static float HelmPitch => Kestrel.Active?KestrelHelm.Pitch:.6f;
         float ViewAngle => Seat switch
         {
-            Station.Helm => Mathf.Clamp(Camera.HorizontalToVerticalFieldOfView(72,eyes.aspect),52,87),
-            Station.Window => 66,
-            Station.Riding => 76,
-            _ => 64
+            Station.Helm => Settings.viewSeat>0 ? Settings.viewSeat : Mathf.Clamp(Camera.HorizontalToVerticalFieldOfView(72,eyes.aspect),52,87),
+            // Sitting by the window and riding have always seen a little more.
+            Station.Window => Settings.viewFoot+2,
+            Station.Riding => Settings.viewFoot+12,
+            _ => Settings.viewFoot
         };
         // The suit's own little pump, at work in good open air, takes five times as long.
         const double SuitCapacity=600, RefillTime=60, OpenRefill=300, CabinEndurance=600;
@@ -184,6 +187,7 @@ namespace Heliopause
             Manifest.ReadBalance(false);
             engineFilter=engines.GetComponent<AudioLowPassFilter>();
             Settings.ApplyVolume();
+            PictureOptions.Install(this);
             motor = GetComponent<CharacterController>();
             closed = hatch.position;
             helmet=Model?null:avionics.transform.Find("BobbleHelmet");
@@ -270,7 +274,7 @@ namespace Heliopause
             Pack.Reset();
             Route.LeaveOrbit();
             eyes.transform.SetLocalPositionAndRotation(cabinEye,cabinLook);
-            eyes.fieldOfView=cabinFov;
+            eyes.fieldOfView=ViewAngle;
             if(suit) suit.gameObject.SetActive(true);
             SetPaused(false);
         }
@@ -322,7 +326,7 @@ namespace Heliopause
         {
             if(Application.isBatchMode) return;
             if(Application.platform==RuntimePlatform.OSXPlayer)
-                Application.targetFrameRate=focused ? 60 : 15;
+                PictureOptions.Pace(Settings,focused);
             if(focused) return;
             SetPointer(true);
             if(!Application.isEditor && Crew!=null && !Crew.MenuOpen && !Paused && !Boarding)
@@ -332,6 +336,7 @@ namespace Heliopause
         void ReturnToWindow()
         {
             SetPointer(true);
+            Settings.fullscreen=false;
             FlightSettings.Windowed();
             if(Boarding) return;
             Pack.Hide();
@@ -372,6 +377,7 @@ namespace Heliopause
             mist?.Dispose();
             Cells?.Dispose();
             Visor.Dispose();
+            waters?.Dispose();
             pilotSeat?.Dispose();
             suitFinish?.Dispose();
             Fauna?.Dispose();
@@ -404,6 +410,14 @@ namespace Heliopause
             }
             if(AdvanceWay()) return;
             if(Lost) SetPointer(true);
+            // The open settings use keys and buttons first.
+            if(GetComponent<Instruments>()?.MenuInput(k)==true)
+            {
+                if(AtTitle) PrepareSite(Time.unscaledDeltaTime);
+                else if(Crew.Active && !Lost) Simulate(null,Time.deltaTime);
+                else { Marine.Tick(0); Fauna.Tick(0); }
+                return;
+            }
             if(k?.Down(Act.Crew)==true || Lost) Map.Close();
             // The name of a home takes the whole keyboard, or its letters would
             // work the ship. The session with the others goes on.
@@ -503,12 +517,14 @@ namespace Heliopause
             {
                 if (k.Down(Act.Click)) SetPointer(false);
                 float normal = ViewAngle;
-                eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,Pack.View(this,normal,k.Held(Act.Inspect)),1-Mathf.Exp(-16*dt));
-                var look = (Hands.Swing*Settings.look + k.Gaze(Settings,dt)) * (eyes.fieldOfView/normal);
+                eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,Pack.View(this,normal,Zooming),1-Mathf.Exp(-16*dt));
+                float reach=eyes.fieldOfView/normal;
+                var look=(Hands.Swing*Settings.look + k.Gaze(Settings,dt))*reach;
+                float rise=k.Glance(Settings,dt).y*reach;
                 if(Exterior)
                 {
                     azimuth+=look.x;
-                    elevation=Mathf.Clamp(elevation-look.y,-75,80);
+                    elevation=Mathf.Clamp(elevation-rise,-75,80);
                 }
                 else if(Steerable && (Settings.steer || k.OnPad) && !k.Held(Act.Inspect))
                 {
@@ -521,11 +537,11 @@ namespace Heliopause
                     yaw=Mathf.LerpAngle(yaw,0,1-Mathf.Exp(-8*dt));
                     pitch=Mathf.Lerp(pitch,HelmPitch,1-Mathf.Exp(-8*dt));
                 }
-                else if(Walk.Floating) Walk.Look(look);
+                else if(Walk.Floating) Walk.Look(new Vector2(look.x,rise));
                 else if(!ChangingSeat)
                 {
                     yaw += look.x;
-                    pitch = Mathf.Clamp(pitch-look.y,-84,85);
+                    pitch = Mathf.Clamp(pitch-(Seat==Station.Helm?look.y:rise),-84,85);
                 }
             }
             // A stick that pushes the pointer against the edge turns the head.
@@ -635,8 +651,9 @@ namespace Heliopause
             if(Seat==Station.Berth && Bunk.Tick(dt,ref yaw,ref pitch)) Seat=Station.Walking;
             weather.Simulate(this,dt);
             Exposure.Tick(this,dt);
+            Waters.Tick(dt);
             Visor.Tick(this,dt);
-            suitSkin?.Show(Visor.Lungs,Visor.Wetness,Outside && !InOrbit,Visor.Worn);
+            suitSkin?.Show(Visor.Lungs,Visor.Wetness,Outside && !InOrbit,Visor.Worn,Visor.Soaked.Height);
             pilotSkin?.Show(Visor.Lungs,Visor.Wetness,false,Visor.Worn);
             Warning.Tick(dt);
             var yoke=Rolled(turnRate,-Bank);
@@ -684,6 +701,7 @@ namespace Heliopause
                 if(AimBed(ray) || AimVehicle(ray)) return;
                 if(AimFreight(ray)) return;
                 if(AimHome(ray)) return;
+                if(AimLadder()) return;
                 float reach=Model ? Outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
                 bool contact=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 bool hit=contact && surface.distance<=2.45f;
@@ -931,7 +949,7 @@ namespace Heliopause
             motor.enabled = walking && !Feet.GravityWalk;
             if (suit) suit.gameObject.SetActive(walking && !ChangingSeat);
             until=0;
-            if(slowing) Notify("THE SHIP IS NOT CRUISING. PRESS Z AT THE HELM TO KEEP GOING",5);
+            if(slowing && Settings.hints) Notify("THE SHIP IS NOT CRUISING. PRESS Z AT THE HELM TO KEEP GOING",5);
             Focus();
         }
 
@@ -1337,7 +1355,7 @@ namespace Heliopause
             if(InOrbit) Route.Observe(Path,Attitude,Crew?.Active==true?Warp:1);
             else if(Altitude>2400) Route.Track(Latitude,SurfaceAngle,Altitude);
             if((oldHeight<Squall.AtmosphereTop)!=(Altitude<Squall.AtmosphereTop) && envelope)
-                switches.Strike(envelope,Settings.ambience*.56f);
+                switches.Strike(envelope,Settings.weather*.56f);
             float spooled=DriveResponse.Pressure(EngineSpool);
             Output=Mathf.MoveTowards(Output,EngineOn?(.045f+.955f*load)*spooled:0,dt*1.2f);
             MixEngine(dt);
@@ -1503,7 +1521,8 @@ namespace Heliopause
             // The compressor of a home slows with the rest of its air.
             double pace=open?RefillTime/OpenRefill:HomeRoom!=null?Home.Here.Power.Share:1;
             DrinkingAir=RefillingSuit || filling && Pack.Room>0;
-            double demand=OnSuit?dt*(1+Exposure.SuitDrain):0;
+            // Water squeezes the suit, and the regulator pays for it in gas.
+            double demand=OnSuit?dt*(Exposure.SuitDrain+Wading.Breath(Waters.Eye,Waters.Gravity,AmbientPressure))+Feet.TakeVented():0;
             demand=Tethered(dt,demand);
             if(OnSuit)
             {
@@ -1525,13 +1544,15 @@ namespace Heliopause
             // In orbit a line holds whoever leaves the deck. See Spacewalk.
             if(InOrbit) return;
             // The deck can be many metres above a dry valley, and its
-            // up axis tilts with the landed ship.
+            // up axis tilts with the landed ship. A suit may walk the
+            // sea bed. Only the abyss, or a fall through it, is too far.
             var offset=Rotation*transform.position;
             var altitude=Local.Position.y+offset.y;
             double east=Latitude*OceanWorld.Radius+offset.x;
             double north=SurfaceAngle*OceanWorld.Radius+offset.z;
-            if(altitude>OceanWorld.Waterline(east,north)-OpenOcean.Draft-6 ||
-               OceanWorld.TryGround(east,north,out _)) return;
+            float bed=OceanWorld.TryFloor(east,north,out float found) ? found : OceanWorld.ChartHeight(east,north);
+            if(altitude>bed-3 && (altitude>OceanWorld.Waterline(east,north)-OpenOcean.Draft-Wading.DeepestSuit ||
+               OceanWorld.DryPit(east,north))) return;
             if(!visiting) open=false;
             Mounted?.ReleaseRider();
             Rescue();

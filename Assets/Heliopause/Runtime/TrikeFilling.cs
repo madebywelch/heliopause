@@ -18,12 +18,13 @@ namespace Heliopause
         bool ReadyAtPort => Available && Docked && !Powered && !Tether.Connected && CanService;
         bool NeedAir => Tether.Seconds<TrikeTether.Capacity;
         double Room => Fitted*FuelCell.Capacity;
-        internal string MountPrompt => Riding ? "" : Servicing ? "R   Disconnect" : "F   "+Spec.Verb;
+        internal string MountPrompt => Riding ? "" : Servicing ? "R   Disconnect" : "F   "+(Dead?"Push":Spec.Verb);
 
         internal string ServicePrompt
         {
             get
             {
+                if(Dead) return FloodPrompt;
                 if(!Servicing) return !Docked ? "" : CanService ?
                     "R   Connect charger and O2" : "Park closer to port wall for service";
                 const string action="R   Disconnect";

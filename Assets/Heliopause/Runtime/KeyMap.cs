@@ -1,0 +1,343 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Text.RegularExpressions;
+using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace Heliopause
+{
+    // Lets the player move every key. The game keeps reading the keys it always
+    // read. Each keyboard event is rewritten before anybody sees it, so that a
+    // new reader works without knowing about this, and so do texts naming keys.
+    [AutoStaticsCleanup]
+    public static class KeyMap
+    {
+        public enum Place { Foot, Helm, Trike, Everywhere, Off }
+
+        internal sealed class Deed
+        {
+            internal readonly Place Place;
+            internal readonly string Id, Title;
+            internal readonly Key Normal;
+            internal Deed(Place place,string id,string title,Key normal) => (Place,Id,Title,Normal)=(place,id,title,normal);
+        }
+
+        internal static readonly Deed[] Deeds={
+            new(Place.Foot,"foot.ahead","Walk forward",Key.W),
+            new(Place.Foot,"foot.back","Walk back",Key.S),
+            new(Place.Foot,"foot.left","Step left",Key.A),
+            new(Place.Foot,"foot.right","Step right",Key.D),
+            new(Place.Foot,"foot.run","Run",Key.LeftShift),
+            new(Place.Foot,"foot.crouch","Crouch or sink",Key.LeftCtrl),
+            new(Place.Foot,"foot.jump","Jump, climb or swim up",Key.Space),
+            new(Place.Foot,"foot.use","Use, sit or lie down",Key.E),
+            new(Place.Foot,"foot.mount","Ride a vehicle, repair at the hatch",Key.F),
+            new(Place.Foot,"foot.hose","Charger and air, builder: color",Key.R),
+            new(Place.Foot,"foot.pack","Inventory",Key.Tab),
+            new(Place.Foot,"foot.parts","Builder: choose a part",Key.Q),
+            new(Place.Foot,"foot.undo","Builder: take down",Key.X),
+            new(Place.Foot,"foot.copy","Builder: copy",Key.C),
+            new(Place.Helm,"ship.ahead","Go",Key.W),
+            new(Place.Helm,"ship.back","Back up",Key.S),
+            new(Place.Helm,"ship.left","Strafe left",Key.A),
+            new(Place.Helm,"ship.right","Strafe right",Key.D),
+            new(Place.Helm,"ship.rise","Rise",Key.Space),
+            new(Place.Helm,"ship.sink","Descend",Key.C),
+            new(Place.Helm,"ship.boost","Boost",Key.LeftShift),
+            new(Place.Helm,"ship.rollLeft","Roll left",Key.Q),
+            new(Place.Helm,"ship.rollRight","Roll right",Key.E),
+            new(Place.Helm,"ship.brake","Brake",Key.X),
+            new(Place.Helm,"ship.cruise","Cruise",Key.Z),
+            new(Place.Helm,"ship.engine","Ignition",Key.I),
+            new(Place.Helm,"ship.hover","Hold position",Key.H),
+            new(Place.Helm,"ship.gear","Landing gear",Key.L),
+            new(Place.Helm,"ship.ramp","Stern ramp",Key.G),
+            new(Place.Helm,"ship.level","Level the ship",Key.R),
+            new(Place.Helm,"ship.warp","Warp",Key.J),
+            new(Place.Helm,"ship.time","Fast time in orbit",Key.T),
+            new(Place.Helm,"ship.stand","Leave the helm",Key.F),
+            new(Place.Helm,"ship.pulse","Life pulse",Key.Tab),
+            new(Place.Helm,"ship.point","Pointer for the screens",Key.LeftAlt),
+            new(Place.Trike,"trike.ahead","Drive forward",Key.W),
+            new(Place.Trike,"trike.back","Reverse",Key.S),
+            new(Place.Trike,"trike.left","Steer left",Key.A),
+            new(Place.Trike,"trike.right","Steer right",Key.D),
+            new(Place.Trike,"trike.brake","Brake",Key.Space),
+            new(Place.Trike,"trike.leave","Get off",Key.F),
+            new(Place.Trike,"trike.power","Power",Key.I),
+            new(Place.Trike,"trike.lamp","Headlight",Key.L),
+            new(Place.Trike,"trike.guide","Next target",Key.N),
+            new(Place.Trike,"trike.page","Switch the display",Key.Tab),
+            new(Place.Trike,"trike.point","Pointer for the display",Key.LeftAlt),
+            new(Place.Everywhere,"all.map","Star map",Key.M),
+            new(Place.Everywhere,"all.mark","Mark this spot",Key.K),
+            new(Place.Everywhere,"all.scan","Hull scan",Key.O),
+            new(Place.Everywhere,"all.outside","Outside view",Key.V),
+            new(Place.Everywhere,"all.steps","Boarding steps",Key.B),
+            new(Place.Everywhere,"all.numbers","Sound names and debug layer",Key.P),
+            new(Place.Everywhere,"all.news","What is new",Key.Y),
+            new(Place.Everywhere,"all.shot","Take a picture",Key.U),
+            new(Place.Everywhere,"all.crew","Crew in multiplayer",Key.F2),
+            new(Place.Everywhere,"all.weather","Test menu",Key.F4)
+        };
+
+        const int Size=(int)Key.OEM5+64;
+        static Key[] bound=Normals();
+        static readonly bool[] held=new bool[Size], quiet=new bool[Size], heard=new bool[Size];
+        static Key[] goes;
+        static readonly Dictionary<string,string> told=new();
+        static Place here=Place.Off, seat=Place.Foot;
+        static string saved="";
+        static bool listening;
+
+        internal static bool Changed => saved.Length>0;
+        static Key[] Normals() => Array.ConvertAll(Deeds,d=>d.Normal);
+        internal static Key Bound(int deed) => bound[deed];
+
+        // Escape always leads out, Enter and the arrows work the menus and the
+        // numbers belong to the hotbar.
+        internal static bool Allowed(Key key) => key is not (Key.None or Key.Escape or Key.Enter or Key.NumpadEnter or
+            Key.LeftArrow or Key.RightArrow or Key.UpArrow or Key.DownArrow or Key.CapsLock or Key.LeftMeta or Key.RightMeta or
+            (>=Key.Digit1 and <=Key.Digit0) or (>=Key.Numpad1 and <=Key.Numpad8) or Key.IMESelected or Key.PrintScreen) && (int)key<Size;
+
+        static bool Meet(Place a,Place b) => a==b || a==Place.Everywhere || b==Place.Everywhere;
+
+        static int Holder(Key[] keys,Key key,Place place,int except)
+        {
+            for(int i=0;i<keys.Length;i++) if(i!=except && keys[i]==key && Meet(Deeds[i].Place,place)) return i;
+            return -1;
+        }
+
+        // A key that is taken swaps places. Returns what stands in the way.
+        internal static string Assign(FlightSettings settings,int deed,Key key) => Assign(settings,deed,key,out _);
+
+        internal static string Assign(FlightSettings settings,int deed,Key key,out string swapped)
+        {
+            swapped=null;
+            if(!Allowed(key)) return $"{Name(key)} cannot be moved.";
+            var next=(Key[])bound.Clone();
+            var old=next[deed];
+            for(int other;(other=Holder(next,key,Deeds[deed].Place,deed))>=0;)
+            {
+                if(Holder(next,old,Deeds[other].Place,deed) is var third && third>=0 && third!=other)
+                    return $"{Name(key)} is {Deeds[other].Title}. Change that one first.";
+                next[other]=old;
+                swapped=$"{Name(old)} is now {Deeds[other].Title}.";
+            }
+            next[deed]=key;
+            Use(next);
+            settings.keys=saved;
+            settings.Revision++;
+            return null;
+        }
+
+        internal static void Reset(FlightSettings settings)
+        {
+            Use(Normals());
+            settings.keys="";
+            settings.Revision++;
+        }
+
+        static string Describe(Key[] keys)
+        {
+            var text=new StringBuilder();
+            for(int i=0;i<keys.Length;i++)
+                if(keys[i]!=Deeds[i].Normal) text.Append(text.Length>0?";":"").Append(Deeds[i].Id).Append('=').Append(keys[i]);
+            return text.ToString();
+        }
+
+        // Unknown names are left out. If two actions still share a key, the
+        // whole list is, because guessing could leave an action without one.
+        static Key[] Decode(string text)
+        {
+            var keys=Normals();
+            foreach(var part in (text??"").Split(';'))
+            {
+                int at=part.IndexOf('=');
+                int deed=at<0?-1:Array.FindIndex(Deeds,d=>d.Id==part[..at]);
+                if(deed>=0 && Enum.TryParse(part[(at+1)..],out Key key) && Enum.IsDefined(typeof(Key),key) && Allowed(key)) keys[deed]=key;
+            }
+            for(int i=0;i<keys.Length;i++) if(Holder(keys,keys[i],Deeds[i].Place,i)>=0) return Normals();
+            return keys;
+        }
+
+        internal static string Mend(string text) => Describe(Decode(text));
+
+        internal static void Load(FlightSettings settings)
+        {
+            if(settings.keys!=saved) Use(Decode(settings.keys));
+        }
+
+        static void Use(Key[] keys)
+        {
+            bound=keys;
+            saved=Describe(keys);
+            told.Clear();
+            Route();
+            if(Changed==listening) return;
+            listening=Changed;
+            if(listening) InputSystem.onEvent+=Rewrite;
+            else InputSystem.onEvent-=Rewrite;
+            Forget();
+        }
+
+        // Called every frame with where the player is. Naming a place and the
+        // settings read the keyboard as it is printed, and the map has keys of
+        // its own that only the ones for everywhere can touch.
+        internal static void Follow(Expedition game)
+        {
+            seat=game.Seat switch
+            {
+                Expedition.Station.Helm => Place.Helm,
+                Expedition.Station.Riding => Place.Trike,
+                _ => Place.Foot
+            };
+            Enter(game.Map.Naming || game.Board?.Typing==true || game.Paused && !game.Pack.Open && game.Crew?.MenuOpen!=true ? Place.Off :
+                game.Map.Open || game.Crew?.MenuOpen==true ? Place.Everywhere : seat);
+        }
+
+        internal static void Enter(Place place)
+        {
+            if(place==here) return;
+            here=place;
+            told.Clear();
+            if(!Changed) { Route(); return; }
+            // A key held while sitting down must not become an order at the
+            // helm. It stays silent until it has been let go once.
+            var before=goes;
+            Route();
+            for(int i=0;i<Size;i++) quiet[i]=held[i] && (quiet[i] || before[i]!=goes[i]);
+            var board=Keyboard.current;
+            if(board==null) return;
+            var down=new List<Key>();
+            for(int i=0;i<Size;i++) if(held[i]) down.Add((Key)i);
+            if(down.Count>0) InputSystem.QueueStateEvent(board,new KeyboardState(down.ToArray()));
+        }
+
+        // Another program has the keyboard. Nobody will say what is let go.
+        internal static void Forget()
+        {
+            Array.Clear(held,0,Size);
+            Array.Clear(quiet,0,Size);
+        }
+
+        // From the key pressed to the key the game listens for.
+        static void Route()
+        {
+            goes=new Key[Size];
+            for(int i=0;i<Size;i++) goes[i]=(Key)i;
+            if(here==Place.Off) return;
+            for(int i=0;i<Deeds.Length;i++)
+                if(Deeds[i].Place==here || Deeds[i].Place==Place.Everywhere) goes[(int)Deeds[i].Normal]=Key.None;
+            for(int i=0;i<Deeds.Length;i++)
+                if(Deeds[i].Place==here || Deeds[i].Place==Place.Everywhere) goes[(int)bound[i]]=Deeds[i].Normal;
+        }
+
+        static void Rewrite(InputEventPtr e,InputDevice device)
+        {
+            if(device is not Keyboard board || !e.IsA<StateEvent>() && !e.IsA<DeltaStateEvent>()) return;
+            Array.Clear(heard,0,Size);
+            foreach(var key in board.allKeys)
+            {
+                if(key==null) continue;
+                int i=(int)key.keyCode;
+                if(i<=0 || i>=Size) continue;
+                if(key.ReadValueFromEvent(e,out float value)) held[i]=value>.5f;
+                if(!held[i]) quiet[i]=false;
+                else if(!quiet[i] && goes[i]!=Key.None) heard[(int)goes[i]]=true;
+            }
+            foreach(var key in board.allKeys)
+            {
+                if(key==null) continue;
+                int i=(int)key.keyCode;
+                if(i>0 && i<Size && heard[i]!=held[i]) key.WriteValueIntoEvent(heard[i]?1f:0f,e);
+            }
+        }
+
+        // The way back to a window works whatever became of Shift.
+        internal static bool Shift(Keyboard board) =>
+            board.shiftKey.isPressed || held[(int)Key.LeftShift] || held[(int)Key.RightShift];
+
+        internal static string Name(Key key) => key switch
+        {
+            Key.LeftShift => "Shift", Key.RightShift => "Right Shift",
+            Key.LeftCtrl => "Ctrl", Key.RightCtrl => "Right Ctrl",
+            Key.LeftAlt => "Option", Key.RightAlt => "Right Option",
+            Key.LeftBracket => "[", Key.RightBracket => "]", Key.Backslash => "\\", Key.Slash => "/",
+            Key.Semicolon => ";", Key.Quote => "'", Key.Comma => ",", Key.Period => ".",
+            Key.Minus => "-", Key.Equals => "=", Key.Backquote => "`",
+            // Short, because it has to fit where one letter was.
+            >=Key.Numpad0 and <=Key.Numpad9 => $"Num {(int)key-(int)Key.Numpad0}",
+            Key.NumpadPlus => "Num +", Key.NumpadMinus => "Num -", Key.NumpadMultiply => "Num *", Key.NumpadDivide => "Num /",
+            Key.NumpadPeriod => "Num .", Key.NumpadEquals => "Num =", Key.ScrollLock => "Scroll", Key.ContextMenu => "Menu", Key.NumLock => "Clear",
+            Key.PageUp => "Page up", Key.PageDown => "Page down", Key.Escape => "Esc",
+            >=Key.Digit1 and <=Key.Digit9 => ((int)key-(int)Key.Digit1+1).ToString(), Key.Digit0 => "0",
+            _ => key.ToString()
+        };
+
+        // The key that does this now, for a text that puts its own together.
+        internal static string Now(Place place,Key normal)
+        {
+            for(int i=0;i<Deeds.Length;i++)
+                if(Deeds[i].Normal==normal && (Deeds[i].Place==place || Deeds[i].Place==Place.Everywhere)) return Name(bound[i]);
+            return Name(normal);
+        }
+
+        // For the glass panels, which know their keys by name.
+        internal static string Now(Place place,string key) => Changed ? Now(place,Enum.Parse<Key>(key,true)) : key;
+
+        // A key in a hint stands alone: after a verb, at the start, or behind a
+        // slash or a gap, and before a gap, a slash or what it does. Single
+        // letters that mean something else, such as N 040, never look like that.
+        const string After=@"(?<=\b(?:[Pp]ress|PRESS|[Hh]old|HOLD|[Uu]se|[Tt]hen|[Oo]r|[Aa]nd|[Ww]ith) )",
+            Before=@"(?<=^|[/\[] +|  |[.,:] )", Word="(?:Space|SPACE|Shift|SHIFT|Ctrl|Option|Opt|Tab|TAB|F2|F4)";
+        internal const char Told='\u2060';
+        // What key names need beyond the letters every screen has.
+        internal const string Signs="[]\\;',.-=`/+*";
+        static readonly Regex hint=new(After+@"(?:[A-Z]|"+Word+@")(?![\w/])|"+Before+Word+@"(?![\w])|"+
+            Before+@"(?:[B-Z](?=  | /| \]|$(?<=/ *.)| [a-z]| TO | AT | BRAKES)(?! / MAX)|A(?=  | / ))",RegexOptions.CultureInvariant);
+        // Some hints speak of the place the player has to go to.
+        static readonly Regex atHelm=new(@"(?i)\bat the helm\b",RegexOptions.CultureInvariant);
+        static readonly Regex onFoot=new(@"(?i)\bat (?:the )?hatch\b|\bwalk aft\b|\bface the\b|hose|\bconnect|service|terminal|marked bay|release the case|on the floor|side hatch",RegexOptions.CultureInvariant);
+
+        // The text as it should read with the keys the player chose.
+        internal static string Tell(string text)
+        {
+            if(!Changed || string.IsNullOrEmpty(text) || text[0]==Told) return text;
+            if(told.TryGetValue(text,out var known)) return known;
+            // Hints with running numbers in them would fill the memory.
+            if(told.Count>400) told.Clear();
+            return told[text]=Tell(text,here==Place.Off ? seat : here);
+        }
+
+        internal static string Tell(string text,Place place) => hint.Replace(text,m =>
+        {
+            int from=m.Index, to=m.Index+m.Length;
+            while(from>0 && !Ends(text,from-1)) from--;
+            while(to<text.Length && !Ends(text,to)) to++;
+            string about=text[from..to];
+            var there=atHelm.IsMatch(about) ? seat==Place.Trike?Place.Trike:Place.Helm : onFoot.IsMatch(about) ? Place.Foot :
+                place==Place.Everywhere && about.EndsWith("to stand") ? seat : place;
+            var key=m.Value.ToUpperInvariant() switch
+            {
+                "SPACE" => Key.Space, "SHIFT" => Key.LeftShift, "CTRL" => Key.LeftCtrl, "OPTION" or "OPT" => Key.LeftAlt,
+                "TAB" => Key.Tab, "F2" => Key.F2, "F4" => Key.F4, var letter => Key.A+(letter[0]-'A')
+            };
+            for(int i=0;i<Deeds.Length;i++)
+                if(Deeds[i].Normal==key && (Deeds[i].Place==there || Deeds[i].Place==Place.Everywhere))
+                {
+                    if(bound[i]==key) return m.Value;
+                    string name=Name(bound[i]);
+                    // Painted labels are in capitals, sentences are not.
+                    return m.Length>1 && m.Value==m.Value.ToUpperInvariant() || text==text.ToUpperInvariant() ? name.ToUpperInvariant() : name;
+                }
+            return m.Value;
+        });
+
+        static bool Ends(string text,int at) => text[at] is '/' or ',' || text[at]=='.' && (at+1==text.Length || text[at+1]==' ');
+    }
+}

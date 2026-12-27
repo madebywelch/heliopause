@@ -355,7 +355,7 @@ namespace Heliopause
         void DriveDisplay(float w,float h)
         {
             if(game.Route.Active || game.pointer.Free || (!game.Exterior && !game.Starting && !game.Boosting && !game.Cruising &&
-                !game.ThrustCut && !game.LimitReached && !game.CrewOutside && Time.unscaledTime>=revealDriveUntil)) return;
+                !game.ThrustCut && !game.LimitReached && !game.CrewOutside && !game.Settings.speedStrip && Time.unscaledTime>=revealDriveUntil)) return;
             const float width=216;
             float x=w-width-40, y=h-91;
             float speed=game.PilotSpeed;

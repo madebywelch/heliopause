@@ -1,3 +1,13 @@
+0064
+- A full settings menu, from Low to Ultra. Automatic measures your Mac
+- Your own keys, and every setting works with the controller too
+- Wade, swim and dive: Space swims up, Ctrl sinks, the visor is shut
+- Waves run up the sand and wash your prints away
+- Trike and Drover drown if they stay deep. R dries them out
+- You always get out of a rolled vehicle, even between trees
+- No more static on the engines and metal walls
+- New flight with the Sounder: the cargo hold is fitted out again
+
 0063
 - A real loading screen, and you arrive in a finished ship
 - The ground holds still under you and no longer flows like lava

@@ -192,6 +192,7 @@ namespace Heliopause
                 freighter=model.IsSounder;
             }
             var matrix=Matrix4x4.TRS(position,rotation,Vector3.one).inverse;
+            var flight=state.Landed ? Vector3.zero : Quaternion.Inverse(game.Rotation)*state.Velocity;
             hullFrames[slot]=matrix;
             ships[slot]=Point(position,model.IsSounder?2:1);
             for(int leg=0;leg<4;leg++)
@@ -203,6 +204,8 @@ namespace Heliopause
                 var box=renderer.bounds;
                 supports[index]=Point(box.center,1);
                 supports[index+1]=box.extents+Vector3.one*.025f;
+                if(Pilot(peer) is CrewPilot captain)
+                    game.Waters.Berth(1+captain.Dock,leg,box.center+Vector3.down*box.extents.y,flight,Time.deltaTime);
             }
             int i=3*slot;
             access[i]=access[i+1]=access[i+2]=default;

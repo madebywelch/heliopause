@@ -40,17 +40,24 @@ Shader "Heliopause/Horizon"
                 float3 up = cross(_SphereNorth.xyz,_SphereEast.xyz);
                 float3 v = float3(dot(view,_SphereEast.xyz),dot(view,up),dot(view,_SphereNorth.xyz));
                 float2 p = AirTangent(_WorldSpaceCameraPos).xz-v.xz*distanceToSea;
-                float3 wave = SeaPackets(p,pixel,depth,distanceToSea,position);
-                SeaSkin skin = WaterFacet(p,wave,pixel,0);
+                float2 coast = Coast(p);
+                float3 wave = SeaPackets(p,pixel,depth,distanceToSea,position)*sqrt(saturate(2*coast.y));
+                SeaSkin skin = WaterFacet(p,wave,pixel,0,coast.y);
                 float broad = smoothstep(360,2900,distanceToSea);
                 float3 ambient = lerp(GroundLight(),illumination,broad);
-                float3 sky = WaterSky(skin,reflect(-v,skin.n),ambient);
+                float3 sky = WaterSky(skin,reflect(-v,skin.n),ambient,0);
                 float3 sun = float3(dot(_SunObserver.xyz,_SphereEast.xyz),dot(_SunObserver.xyz,up),
                                     dot(_SunObserver.xyz,_SphereNorth.xyz));
                 float3 light = SolarTint(sun.y,Aerosol(_WorldVariant))*_LocalSun.y*_LocalSun.z
                              *(1-.68*lerp(_LocalSun.w,shade,broad))*lerp(.73,1.66,smoothstep(-.03,.36,sun.y));
-                float surf = (1-smoothstep(.02,1.45,depth+wave.x))*(.33+.25*skin.cells);
-                return WaterRadiance(skin,v,sun,light,ambient,minerals,sky,depth+wave.x,surf);
+                // Where the coast is charted, rows of breakers run up to it.
+                float2 q = p+_WaveOffset.zw;
+                Lather surf = { .13*(1-smoothstep(.03,.30,depth)), .8, 1 };
+                [branch] if (coast.x<44) surf = Foam(SurfFoam(ShoreWave(p,depth,coast),p,1,-depth),q,sun,pixel);
+                float column = max(0,depth+wave.x);
+                float3 clear = exp(-SeaExtinction(surf.cover)*column*BentPath(v.y));
+                WaterLook look = WaterRadiance(skin,v,sun,light,ambient,minerals,sky,clear,Over(surf,Whitecap(skin,0)),0);
+                return look.light+look.through*SeaFloor(q,column,sun,light,ambient,0,SeaExtinction(0),pixel);
             }
 
 

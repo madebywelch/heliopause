@@ -117,6 +117,9 @@ namespace Heliopause
             internal int Version { get; private set; }
             internal static int Bytes => Blocks*Span*Marshal.SizeOf<Joint>();
             internal bool Any => Count>0;
+            // Whether the sea took from any of them on the last round.
+            internal bool Washed { get; private set; }
+            bool taking;
 
             internal Ruts()
             {
@@ -220,6 +223,7 @@ namespace Heliopause
             // frame, since the height of the sea takes a while to work out.
             internal void Wash(Footprints land)
             {
+                if(tideBlock==0 && tideJoint==0) (Washed,taking)=(taking,false);
                 var b=blocks[tideBlock];
                 if(b.serial<0 || tideJoint>=b.count || b.low+OpenOcean.Draft-land.sea.Mean>1.8f)
                 {
@@ -228,7 +232,8 @@ namespace Heliopause
                     tideJoint=0;
                     return;
                 }
-                float elapsed=Time.time-b.swept;
+                // One look stands for the time since the last, but not for a wave.
+                float elapsed=Mathf.Min(2,Time.time-b.swept);
                 for(int last=Mathf.Min(b.count,tideJoint+16);tideJoint<last;tideJoint++)
                 {
                     int i=tideBlock*Span+tideJoint;
@@ -236,8 +241,11 @@ namespace Heliopause
                         (float)Math.IEEERemainder(b.north-land.North,2*Math.PI*OceanWorld.Radius)+joints[i].place.y);
                     if(offset.sqrMagnitude>200*200) continue;
                     float clearance=levels[i]+OpenOcean.Draft-land.sea.Surface(offset);
-                    if(clearance>=.24f) continue;
-                    joints[i].wear.x-=elapsed*.16f*Mathf.InverseLerp(.24f,0,clearance);
+                    float taken=elapsed*Scour.Rate(clearance);
+                    if(taken<=0) continue;
+                    taking|=clearance<0;
+                    joints[i].wear.x-=taken;
+                    joints[i].press.y=Mathf.MoveTowards(joints[i].press.y,.1f,1.5f*taken);
                     Touch(i);
                 }
             }
@@ -508,7 +516,7 @@ namespace Heliopause
                 var bed=GroundBed.Read(game,hit);
                 if(bed.Give<=.01f) return t;
                 var p=game.Rotation*hit.point;
-                if(land.Clearance(p)<=.006f) return t;
+                if(land.Clearance(p)<-Scour.Deepest) return t;
                 var way=game.Rotation*heading;
                 float weight=Mathf.Clamp(Mathf.Sqrt(kilograms/(2000*half)),.5f,1.25f);
                 t.on=true;

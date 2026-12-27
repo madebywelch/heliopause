@@ -86,11 +86,13 @@ namespace Heliopause
         const string Wallet="Heliopause.Crew.Credits", Receipts="Heliopause.Courier.Receipts";
         public const float Reach=150;
         readonly Shipment[] slots=new Shipment[3];
-        public int Capacity {get;private set;}=(Fleet.Chosen??ShipType.Kestrel).Bays;
+        public int Capacity {get;private set;}=ShipType.Kestrel.Bays;
         public int Credits {get;private set;}
         public int ActiveSlot {get;private set;}
         public int Count {get;private set;}
         public bool Loaded => Count>0;
+        // Unity creates this before the game knows which ship the scene holds.
+        internal void Fit(ShipType hull) => Capacity=hull.Bays;
         public int SecuredCount
         {
             get

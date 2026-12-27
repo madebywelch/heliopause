@@ -88,6 +88,15 @@ namespace Heliopause
             internal Vector3 Outlet,Socket; // The reel on the port wall, and the inlet on the chassis.
         }
 
+        // What it displaces, how much of it the water pushes on, and where its
+        // housings let water in. See Wading and TrikeFlood.
+        internal struct Ford
+        {
+            internal float Tyres,Frame; // Litres
+            internal float Tread,Width; // Metres across of the tyres, then of the frame above them
+            internal TrikeFlood.Seal Motors,Bays;
+        }
+
         // Recordings in Resources/Flight, and how far below the trike they sit.
         internal struct Voice { internal string Motor,Tyres; internal float Level; }
 
@@ -110,6 +119,7 @@ namespace Heliopause
         internal Grip Tread;
         internal Dock Hold;
         internal Voice Sound;
+        internal Ford Water;
 
         internal float Base,Track,HalfBase,Radius,Hubs;
         // Wheel pairs, the same index twice where there is only one.
@@ -189,6 +199,7 @@ namespace Heliopause
             Hold=new Dock{Berth=new Pose(new(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth),Quaternion.Euler(0,180,0)),
                 Outlet=new(-1.854f,2.067f,-15.62f),Socket=new(0,.856f,-.499f)},
             Sound=new Voice{Motor="Trike",Tyres="Tyre",Level=1},
+            Water=new Ford{Tyres=145,Frame=62,Tread=.40f,Width=.62f,Motors=new(.29f,.45f,10),Bays=new(.47f,.45f,18)},
             // Port first. The drawers follow the fall of the lower frame rail.
             Cells=new[]{new Pose(new(-.122f,.5936f,-.025f),Drawer(90)),new Pose(new(.122f,.5936f,-.025f),Drawer(-90))}
         }.Finish();
@@ -240,6 +251,8 @@ namespace Heliopause
             Hold=new Dock{Berth=new Pose(new(-.45f,TrikeModel.Deck,-13.255f),Quaternion.Euler(0,180,0)),
                 Outlet=new(-1.854f,2.067f,-13.05f),Socket=new(.42f,.775f,-.365f)},
             Sound=new Voice{Motor="Drover",Tyres="DroverTyre",Level=.8f},
+            // A wheel more, the cells lower down.
+            Water=new Ford{Tyres=210,Frame=75,Tread=.55f,Width=.90f,Motors=new(.29f,.45f,10),Bays=new(.31f,.45f,18)},
             Cells=new[]{new Pose(new(-.366f,.432f,-.07f),Quaternion.Euler(0,90,0)),new Pose(new(.366f,.432f,-.07f),Quaternion.Euler(0,-90,0))}
         }.Finish();
     }

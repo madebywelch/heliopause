@@ -13,6 +13,7 @@ namespace Heliopause
         internal bool Resting => Loose && still>.5f;
         Vector3 velocity,spin;
         float still,upright,heaving,helped,dug;
+        bool adrift; // Rolled over where no dry ground is near.
         Vector3 lay; // Which way the ground under the wheels faces.
         Vector3[] corners;
         readonly (Vector3 at,Vector3 normal,bool hit)[] beds=new (Vector3,Vector3,bool)[16];
@@ -47,6 +48,7 @@ namespace Heliopause
             Loose=true;
             still=upright=heaving=helped=dug=0;
             Throttle=0;
+            adrift=false;
         }
 
         // By hand, from outside. One heave always ends with it on its wheels. If
@@ -144,7 +146,8 @@ namespace Heliopause
                 float rate=spin.magnitude;
                 if(rate>1e-5f) rotation=(Quaternion.AngleAxis(rate*h*Mathf.Rad2Deg,spin/rate)*rotation).normalized;
                 Root.SetPositionAndRotation(com-rotation*centre,rotation);
-                // On a few hard points it may rock for ever without going anywhere.
+                // On a few hard points it may rock for ever without going anywhere,
+                // and on a steep bank creep. Nobody waits for that in the seat.
                 bool calm=touching>1 && velocity.sqrMagnitude<.0036f && spin.sqrMagnitude<.0049f,
                     idle=touching>0 && velocity.sqrMagnitude<.09f && spin.sqrMagnitude<.16f;
                 still=calm?still+h:idle?still+.15f*h:0;
@@ -159,9 +162,9 @@ namespace Heliopause
                 if(Stand(vertical)) return;
             }
             Impact=Mathf.Max(Impact,hardest);
-            // No wheel finds a hold under the sea, and no driver a way out. It
-            // throws back what rolls into it.
-            if(!Aloft && Above(Root.TransformPoint(0,.5f,0))<0) Stand(vertical);
+            // The sea throws back what rolls into it. Too far out it lies on the
+            // bed until somebody heaves it over.
+            if(!Aloft && !adrift && Above(Root.TransformPoint(0,.5f,0))<0) adrift=!Stand(vertical);
         }
 
         // One plane under every corner, the nearest solid along gravity.

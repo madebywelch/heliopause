@@ -70,7 +70,8 @@ namespace Heliopause
         // The same text with keys, or with signs while the controller is in use.
         internal string Say(string text)
         {
-            if(!OnPad || game==null || string.IsNullOrEmpty(text) || text.Length<2) return text;
+            if(!OnPad || game==null) return KeyMap.Tell(text);
+            if(string.IsNullOrEmpty(text) || text.Length<2) return text;
             // What a button does can change with the ship, so nothing is kept for long.
             if(saidIn!=Context || Time.unscaledTime>saidUntil || said.Count>300)
             {
@@ -210,7 +211,7 @@ namespace Heliopause
         // The glass panels of the ship print letters only.
         internal static string Print(string text)
         {
-            if(current?.OnPad!=true) return text;
+            if(current?.OnPad!=true) return KeyMap.Tell(text);
             current.saidLoud=true;
             text=current.Say(text);
             current.saidLoud=false;

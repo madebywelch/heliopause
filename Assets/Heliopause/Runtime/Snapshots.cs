@@ -104,7 +104,7 @@ namespace Heliopause
                 else if(Time.unscaledTime-asked>Patience) Show($"SHOT {number} WAS NOT SAVED");
                 return;
             }
-            if(game.Hands.Down(Act.Picture) && !game.Writing) Take();
+            if(game.Hands.Down(Act.Picture) && !game.Writing && GetComponent<Instruments>()?.Capturing!=true) Take();
         }
 
         void Take()

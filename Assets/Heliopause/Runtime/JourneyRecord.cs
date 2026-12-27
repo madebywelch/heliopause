@@ -157,7 +157,7 @@ namespace Heliopause
     [Serializable]
     internal struct TrikeRecord
     {
-        public bool Present, Parked;
+        public bool Present, Parked, Drowned;
         // Read from older saves only. First litres out of eight, then the
         // charge of a fixed battery, flagged so that zero can mean flat.
         public float Fuel, Charge;
@@ -178,7 +178,7 @@ namespace Heliopause
         internal readonly float KWh => !Present ? CargoTrike.BatteryKWh :
             Electric ? Charge : Fuel/FormerTank*CargoTrike.BatteryKWh;
 
-        internal readonly bool Valid(bool sounder,VehicleSpec spec=null) => !Present ? !Parked && !Afield && Fuel==0 && Charge==0 :
+        internal readonly bool Valid(bool sounder,VehicleSpec spec=null) => !Present ? !Parked && !Afield && !Drowned && Fuel==0 && Charge==0 :
             sounder && Fuel is >=0 and <=FormerTank && Charge is >=0 and <=CargoTrike.BatteryKWh &&
             (!Afield || !Parked && Spot.Valid) && (!Parked || Quaternion.Dot(Rotation,Rotation) is >.999f and <1.001f &&
                 Vehicle.InBay(spec??VehicleSpec.Trike,Position,Rotation));
@@ -186,7 +186,8 @@ namespace Heliopause
         internal static TrikeRecord Capture(Vehicle trike)
         {
             if(trike==null) return default;
-            var record=new TrikeRecord { Present=true };
+            // Tripped motors dry out on the shelf. Ruined electronics do not.
+            var record=new TrikeRecord { Present=true, Drowned=trike.Dead };
             // Continue always returns to the last safe landing. A dismounted
             // vehicle inside the bay has a pose tied to that deck. One outside
             // stands on its planet, also when its driver is still on it.
@@ -213,6 +214,7 @@ namespace Heliopause
             // Keep the air reserve, never a live service or suit connection.
             trike.DisconnectService();
             trike.Tether.Restore(oxygen);
+            trike.RestoreFlood(Drowned);
             if(Parked && trike.RestorePark(Position,Rotation) || Afield && trike.RestoreLeft(Spot,Lying)) return;
             trike.Return();
             if(Parked) Debug.LogWarning($"Saved {trike.Spec.Name} position unavailable. Using its berth.");

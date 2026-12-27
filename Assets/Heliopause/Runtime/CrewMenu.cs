@@ -18,21 +18,7 @@ namespace Heliopause
         void DrawCrewMenu(float w,float h)
         {
             var crew=game.Crew;
-            if(crewField==null)
-            {
-                crewField=new GUIStyle(GUIStyle.none)
-                {
-                    alignment=TextAnchor.MiddleLeft,fontSize=19,clipping=TextClipping.Clip,
-                    padding=new RectOffset(13,13,0,0),richText=false
-                };
-                crewField.normal.textColor=crewField.focused.textColor=
-                    crewField.hover.textColor=crewField.active.textColor=frost;
-                crewNote=new GUIStyle(GUIStyle.none)
-                {
-                    alignment=TextAnchor.MiddleLeft,fontSize=15,wordWrap=true,
-                    clipping=TextClipping.Clip,richText=false
-                };
-            }
+            CrewStyles();
             if(Time.frameCount-lastCrewDraw>1)
             {
                 copiedUntil=confirmEndUntil=0;
@@ -56,6 +42,42 @@ namespace Heliopause
                 CrewRoster(crew);
             }
             GUI.EndGroup();
+            face.richText=rich;
+        }
+
+        void CrewStyles()
+        {
+            if(crewField!=null) return;
+            crewField=new GUIStyle(GUIStyle.none)
+            {
+                alignment=TextAnchor.MiddleLeft,fontSize=19,clipping=TextClipping.Clip,
+                padding=new RectOffset(13,13,0,0),richText=false
+            };
+            crewField.normal.textColor=crewField.focused.textColor=
+                crewField.hover.textColor=crewField.active.textColor=frost;
+            crewNote=new GUIStyle(GUIStyle.none)
+            {
+                alignment=TextAnchor.MiddleLeft,fontSize=15,wordWrap=true,
+                clipping=TextClipping.Clip,richText=false
+            };
+        }
+
+        // One line for each link, for whoever wonders about the connection.
+        void DrawLinks(float w)
+        {
+            var crew=game.Crew;
+            if(!game.Settings.network || crew?.Active!=true) return;
+            float y=70;
+            bool rich=face.richText;
+            face.richText=false;
+            foreach(var pilot in crew.Pilots)
+            {
+                string link=pilot==null?"":crew.LinkLabel(pilot.Peer);
+                if(link.Length==0) continue;
+                Fill(w-326,y,308,22,panel);
+                Plain(w-318,y-3,$"{pilot.Name}   {link}",13,frost,292,TextAnchor.MiddleRight);
+                y+=24;
+            }
             face.richText=rich;
         }
 

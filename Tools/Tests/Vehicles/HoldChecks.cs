@@ -52,6 +52,8 @@ namespace Heliopause
 
         static IEnumerator Stowage()
         {
+            // Suit, bottle and hose are only used where nobody can breathe.
+            FoulAir.Set(game,true);
             Moor();
             yield return null;
             Require(game.Vehicles.Count==2 && game.Trike is { Docked:true, Serial:0 } && game.Drover is { Docked:true, Serial:1, Fitted:2 } &&
@@ -261,7 +263,7 @@ namespace Heliopause
             rover.Tether.Restore(TrikeTether.Capacity);
             game.Trike.Park(rover.Root.TransformPoint(-2.6f,.3f,0),rover.Root.eulerAngles.y);
             Physics.SyncTransforms();
-            void Stand(float x,float z) { game.transform.position=rover.Root.TransformPoint(x,.09f,z); Physics.SyncTransforms(); }
+            void Stand(float x,float z) { FoulAir.Now(game); game.transform.position=rover.Root.TransformPoint(x,.09f,z); Physics.SyncTransforms(); }
             Stand(1.5f,-.5f);
             float suit=game.SuitSeconds;
             for(int i=0;i<30;i++) game.LifeSupport(1f/30);

@@ -49,6 +49,8 @@ Shader "Heliopause/Visor"
             float _VisorDrip;    // seconds of rain on the glass
             float4 _VisorPath;   // arc wiped by a glove: middle, mean radius, half its width
             float4 _VisorSwipe;  // where it began and has come to, rain since, streaks left
+            float _VisorDeep;    // metres of water over the eye
+            float _VisorSheet;   // 1 as the dome breaks the surface, 0 once the sheet has run off
 
             struct Eye
             {
@@ -90,6 +92,8 @@ Shader "Heliopause/Visor"
                 [unroll] for(int k=1;k<=3;k++)
                     lit+=MainLightRealtimeShadow(TransformWorldToShadowCoord(_WorldSpaceCameraPos+sun*(.3*k)));
                 o.sun=_MainLightColor.rgb*(lit/3)*smoothstep(-.35,.15,dot(sun,-UNITY_MATRIX_V[2].xyz));
+                // Water has scattered the beam before it reaches the glass.
+                if(_VisorDeep>.02) o.sun*=.12*exp(-.3*_VisorDeep);
                 o.sky=(Haze(float2(.5,.8))+Haze(float2(.2,.66))+Haze(float2(.8,.66)))/3;
                 return o;
             }
@@ -282,6 +286,25 @@ Shader "Heliopause/Visor"
                 // Curved glass bends the view slightly as it turns away.
                 float2 bend=outward*far*far*.007*float2(1/aspect,1);
                 half3 color=far>0?Scene(uv-bend):clear;
+
+                // The sea slides off a dome as one sheet. Its ragged upper lip
+                // falls across the view and tears into tongues on the way.
+                [branch] if(_VisorSheet>.004)
+                {
+                    float gone=1-_VisorSheet;
+                    float2 flow=float2(p.x*2.6+.35*sin(p.y*2.1+5*gone),p.y*.55+2.4*gone);
+                    float body=Noise(flow)*.62+Noise(flow*float2(2.3,1.7)+9)*.38;
+                    float lip=1.25-3.1*gone*(.55+.9*Noise(float2(p.x*3.1,2.7)));
+                    float sheet=smoothstep(.10,-.14,p.y-lip)*(1-smoothstep(.55,1,gone));
+                    float2 e=float2(.07,0);
+                    float2 slope=float2(Noise(flow+e)-Noise(flow-e),Noise(flow+e.yx)-Noise(flow-e.yx))*3.2;
+                    float rim=exp(-pow((p.y-lip)*16,2))*(1-gone);
+                    float2 off=(slope*.016+float2(0,rim*.030))*float2(1/aspect,1);
+                    half3 through=lerp(Scene(uv+off),Soft(uv+off*1.6),.25+.35*body);
+                    through*=.93+.16*slope.y;
+                    through+=(.30*i.sky+.20*i.sun)*pow(saturate(.5+.9*slope.y),6)*.5+rim*.10*i.sky;
+                    color=lerp(color,through,sheet*.96);
+                }
 
                 float3 lens=0;
                 [branch] if(max(_VisorState.y,_VisorSwipe.w)>.001)

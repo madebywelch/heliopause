@@ -73,6 +73,10 @@ namespace Heliopause
             EnsureVehicles();
             Garage.Tick();
             if(Vehicles.Count==0) return;
+            // The ship can have been set down somewhere else since the last frame.
+            // What stands on the planet stays there, or the water and the ground
+            // at the new place would move it and it would be left there instead.
+            Garage.Track();
             if(weather.DebugPanel.Open) k=null;
             foreach(var vehicle in Vehicles)
             {
@@ -92,20 +96,21 @@ namespace Heliopause
             foreach(var vehicle in Vehicles)
             {
                 if(vehicle==ride || !vehicle.Here) continue;
-                if(service && (vehicle.Docked || vehicle.Servicing) && vehicle.Hit(new Ray(eyes.transform.position,eyes.transform.forward)))
-                    Notify(vehicle.ToggleService(),1.6f);
+                if(service && (vehicle.Docked || vehicle.Servicing || vehicle.Dead) && vehicle.Hit(new Ray(eyes.transform.position,eyes.transform.forward)))
+                    Notify(vehicle.Rescue()??vehicle.ToggleService(),1.6f);
                 vehicle.TickService(dt);
+                vehicle.Soak(dt);
                 vehicle.Settle(dt);
                 vehicle.ServiceDisplay();
             }
             if(ride==null) return;
             if(k?.Pointing==true)
             {
-                float zoom=k.Held(Act.Inspect)?27:ViewAngle;
+                float zoom=Zooming?27:ViewAngle;
                 eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,zoom,1-Mathf.Exp(-16*dt));
                 if(!pointer.Free && !HelmPointer.Option(k))
                 {
-                    var look=(Hands.Swing*Settings.look+k.Gaze(Settings,dt))*(eyes.fieldOfView/ViewAngle);
+                    var look=k.Glance(Settings,dt)*(eyes.fieldOfView/ViewAngle);
                     yaw=Mathf.Clamp(yaw+look.x,-172,172);
                     pitch=Mathf.Clamp(pitch-look.y,-63,72);
                 }
@@ -117,6 +122,7 @@ namespace Heliopause
                 if(k.Down(Act.Click)) SetPointer(false);
             }
             if(k!=null && ride.CanDrive && k.Down(Act.Dismount) && !ride.TryLeave(motor,out string reason)) Notify(reason,1.7f);
+            ride.Soak(dt);
             ride.Tick(k,dt);
             if(ride.Riding)
             {

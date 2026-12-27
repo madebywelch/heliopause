@@ -62,10 +62,10 @@ namespace Heliopause
         float allowance=Burst, stirred;
         bool stir;
         uint seed;
-        float refresh, wait, late, unsettled;
+        float refresh, faded, wait, late, unsettled;
         int farSeen, wideSeen, dentSeen;
         int Version => ruts.Version+dents.Version;
-        bool dirty, rolled, passing, turn;
+        bool dirty, rolled, passing, washing, turn;
 
         public int Count { get; private set; }
         public int Total => Left+Right;
@@ -252,7 +252,7 @@ namespace Heliopause
             Tide();
             var p=game.Rotation*hit.point;
             float level=p.y+game.Local.Position.y;
-            if(Clearance(p)<=.006f) return 0;
+            if(Clearance(p)<-Scour.Deepest) return 0;
             if(field) field.Step(hit.point,forward,remote);
             if(!remote) game.Crew?.Get<CrewTracks>()?.Strike(hit.point,forward,left);
             var normal=game.Rotation*hit.normal;
@@ -295,10 +295,12 @@ namespace Heliopause
             stirred+=dt;
             if(stir && stirred>=Settle) { dirty=true; stir=false; stirred=0; }
             // Prints erode over minutes. Rain softens them within one or two
-            // and the sea takes them in seconds. Settle the books once a second.
+            // and the sea takes them in a few waves. Settle the books once a
+            // second, and more often while a sheet runs over one.
             bool bare=false;
-            if(refresh>=1)
+            if(refresh>=(washing ? .25f : 1))
             {
+                washing=false;
                 bool tracks=ruts.Any || dents.Any, worn=Count>0 || ruts.Any;
                 float rain=game.weather.LocalAir.Rain, wear=refresh*(.0011f+.011f*rain);
                 bool turned=unsettled>0;
@@ -310,21 +312,27 @@ namespace Heliopause
                         (float)Math.IEEERemainder(p.north-North,2*Math.PI*OceanWorld.Radius));
                     // Beyond the loaded coast there is no sea level to compare.
                     float clearance=offset.sqrMagnitude<200*200 ? p.level+OpenOcean.Draft-sea.Surface(offset) : 1;
-                    p.life-=wear+refresh*.16f*Mathf.InverseLerp(.24f,0,clearance);
-                    if(p.life>0 && clearance>0 && !(turned && Gone(p.east,p.north,p.level))) continue;
+                    float taken=refresh*Scour.Rate(clearance);
+                    washing|=clearance<0;
+                    p.life-=wear+taken;
+                    // Loose grains run back into the hole and round it off.
+                    if(p.runny>=0) p.runny=Mathf.MoveTowards(p.runny,1,2*taken);
+                    if(p.life>0 && !(turned && Gone(p.east,p.north,p.level))) continue;
                     p=default;
                     Count--;
                 }
                 ruts.Erode(wear);
                 if(turned) ruts.Turn(this);
                 worn|=dents.Erode(this,refresh,wear,turned) || turned;
+                washing|=ruts.Washed;
+                faded+=refresh;
                 refresh=0;
                 // The broad maps follow in their own turns, never all at once.
                 // Under a parked ship nothing changes and nothing is redrawn.
                 if(worn)
                 {
                     rolled=true;
-                    farSeen=wideSeen=-1;
+                    if(faded>=1) (farSeen,wideSeen,faded)=(-1,-1,0);
                 }
                 // The last mark to go still has to leave every map.
                 bare=tracks && !ruts.Any && !dents.Any;

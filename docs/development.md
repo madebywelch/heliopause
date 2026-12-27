@@ -60,6 +60,18 @@ Write hints with keys, as in `E   Open hatch`. `Hands.Say` turns each key into t
 
 `Tools/Tests/Pad/run.py` plays an evening on Sounder with a virtual DualSense that sends the reports of a real one on a cable. It needs graphics, because it presses real menu buttons, and leaves pictures of every screen beside its log. It ends by quitting through the menu and looking for the save.
 
+### Settings
+
+`SettingsTable.cs` is the one list of settings. The menu and the checks walk it, `FlightOptions.cs` stores the values and the presets, `PictureOptions.cs` applies the picture and `KeyMap.cs` moves the keys. A new setting needs a line in the table, a field with today's behaviour as its default, a rule in `Mend` and a reader.
+
+```sh
+python3 -B Tools/Tests/Settings/run.py
+python3 -B Tools/Tests/Settings/player.py build "$PWD" CACHE APP
+python3 -B Tools/Tests/Settings/player.py play APP OUT
+```
+
+The first command reads every setting back from its file, feeds it broken files, moves all keys and compares every hint in the source with them, then walks the menu with real key events and looks at the pipeline, not at the setting. It also draws each page, `HELIOPAUSE_SETTINGS_PICTURES=0` skips that. The player tries what only a build can show: the window and the way back, shaders that the build could have left out, Automatic, a real restart and the cost of each preset. Run it alone on a Mac. The settings change the picture only in a player, so that no other test moves with them.
+
 ### Continuous verification on macOS
 
 Stop Play Mode first. Run these commands from a terminal with Python 3.9+.
@@ -203,6 +215,10 @@ On approach the game prepares terrain along the projected flight path. Nearby fo
 Scan over open water for schools of Glassfin, winged Veilrays and surfacing Ridgewhales. Both life scanners share their identities. Up to 48 nearby marine animals follow local currents and avoid shallows.
 
 All four oceans have seeded currents. The hull drifts with the current, wind and waves when afloat. Turn the engines on and use **H** to lift into a position hold. The ocean surface follows the intact hull, windows, side extensions and engine housings. Cosmetic dents and tiny fittings do not change the cutout.
+
+Swell turns to face the shore, stands up as the water shoals and breaks where it is taller than the depth can carry. It runs in as a bore, climbs the beach as a thin sheet and slides back. `SeaState.cs` and `SeaState.hlsl` hold the same water, and `Shoreline.cs` measures the distance to the waterline and the open water around each tile. All of it follows from the place and the shared weather clock, so nothing is sent. Ponds and creeks only carry ripples. Capture every shore with `HELIOPAUSE_LOOK_VIEWS=shore/0.1/beach.pond/walk.high/day.low bash Tools/Tests/Look/render.sh`, which also compares the drawn water with the water that carries weight. Foam is drawn where its bubbles would lie if the waves had not moved them. `Suds` in `Strand.hlsl` holds the three frames: lace that follows the water to and fro, the roller that rides with the front and the rim that a sheet drops. `surf/flow.night.storm.rates.drips.dead` captures the edge from fixed lenses, after dark and in storms, and checks that no splash is lost at 15 to 144 frames a second. `surf/cost` times six lenses, for one build against another on one machine.
+
+Anyone can walk, swim or drive into the water. `Wading.cs` holds every number for the suit, `VehicleSpec.cs` what differs between the trike and the Drover in water, and `Waters.cs` works out depth, flow, rings, foam, spray and wet ground for the people near the camera from their poses. Rings and foam run on over the thin sheets that the ground shader draws. Prints and wheel tracks at the edge fill with water and go within a few waves. `HELIOPAUSE_SHIP=Sounder HELIOPAUSE_LOOK_VIEWS=wade-ten-walk,wade-ten-drive,wade-prints` captures ten seconds of each. The view `wade` runs all of it, including the flooded trike and the way home by the ramp switch. Add `drover` to the list to take the Drover instead.
 
 The terrain and plant generator sample the same spherical fields for heath, meadow, woodland and marsh. Elevation, moisture and shelter blend the regions across tile boundaries. Terrain color, tree density and low plant growth change together. A passing storm leaves the underlying biome intact. Keep the C# weights in `BiomeBlend` and the GPU weights in `Geology.hlsl` in sync.
 

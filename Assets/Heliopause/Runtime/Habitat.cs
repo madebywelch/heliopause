@@ -17,6 +17,9 @@ namespace Heliopause
         public string BiomeName => BiomeNames.Dominant(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
         public readonly float Richness, Wetland;
         readonly float grove, barren;
+        // How far above its lowest foothold a blade stands here. On marsh
+        // the reeds go on into the shallows.
+        readonly float foothold;
 
         // Recruitment only fills vacant viable sites. Keep the existing seed
         // stream, landing clearances and maximum number of roots per cell.
@@ -81,6 +84,7 @@ namespace Heliopause
             float lee=Noise(region*.011f);
             float shelter=.62f*Noise(q*.0027f)+.38f*lee;
             Region=new BiomeBlend(rain,shelter,height);
+            foothold=Clearance+.45f*Ramp(.26f,.60f,Region.Marsh);
             Zone=new ThermalZone(World,p.x/(float)Radius,Noise(region*.00063f),height);
             var bed=Substrate(World,east,north,height,normal);
             float high=Ramp(14,83,height);
@@ -112,7 +116,7 @@ namespace Heliopause
                 turf*=1-barren;
                 barren*=.955f;
             }
-            Grass=turf*(1-Rock)*Ramp(.78f,.96f,Up)*Ramp(.075f,.36f,Clearance)*(1-high);
+            Grass=turf*(1-Rock)*Ramp(.78f,.96f,Up)*Ramp(.075f,.36f,foothold)*(1-high);
 
             // Shared spherical fields place fern thickets in sheltered groves
             // and open swathes of ground cover between them. Lumen favours
@@ -149,7 +153,7 @@ namespace Heliopause
 
         public bool Suitable(int species)
         {
-            if(!(Clearance>.10f && Up>.53f && Elevation<95)) return false;
+            if(!((species==3 ? foothold : Clearance)>.10f && Up>.53f && Elevation<95)) return false;
             return species switch
             {
                 0 => Up>.92f && Elevation<49 && Clearance>.40f && Wind<.47f &&

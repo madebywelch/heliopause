@@ -3264,6 +3264,32 @@ namespace Heliopause
                 yield break;
             }
 
+            // Shores lie on every world and far from the landing site.
+            if(Only.StartsWith("shore",StringComparison.Ordinal))
+            {
+                yield return Shores();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // The shore is somewhere else too, and the sun has to be low over it.
+            if(Only.StartsWith("wade",StringComparison.Ordinal))
+            {
+                yield return Shore();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            if(Only.StartsWith("surf",StringComparison.Ordinal))
+            {
+                yield return Surf();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             // The navigation screen through a whole flight.
             if(Only.StartsWith("nav",StringComparison.Ordinal))
             {

@@ -72,7 +72,7 @@ namespace Heliopause
                 return water.Fresh<=0?"Fresh tank empty":"Grey tank full";
             if(circuit=="Flush" && !IsOn(circuit) && !water.CanFlush)
                 return water.Fresh<WaterState.FlushLitres?"Not enough fresh water":"Black tank full";
-            return wet?.Describe(circuit) ?? circuit+"    "+(IsOn(circuit)?"ON":"OFF");
+            return wet?.Describe(circuit,game.Settings) ?? circuit+"    "+(IsOn(circuit)?"ON":"OFF");
         }
 
         public void RestoreWater(WaterState state)

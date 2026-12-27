@@ -385,7 +385,7 @@ namespace Heliopause
 
         void Bark(in FaunaContact p)
         {
-            if(game.Settings==null || game.Settings.ambience<=0 || !game.weather) return;
+            if(game.Settings==null || game.Settings.nature<=0 || !game.weather) return;
             if(!bark)
             {
                 barking=Resources.Load<AudioClip>("Fauna/FerndiverBark");
@@ -398,7 +398,7 @@ namespace Heliopause
             }
             bark.transform.position=p.Position;
             bark.pitch=.93f+.14f*Herd.Vigilance(p.Id^0x77u);
-            bark.volume=game.Settings.ambience*.34f*Lerp(.05f,1,game.weather.StormSound?.Exposure??1)*Hearing.Level(game.weather.LocalAir.Density);
+            bark.volume=game.Settings.nature*.34f*Lerp(.05f,1,game.weather.StormSound?.Exposure??1)*Hearing.Level(game.weather.LocalAir.Density);
             bark.clip=barking;
             bark.Play();
         }

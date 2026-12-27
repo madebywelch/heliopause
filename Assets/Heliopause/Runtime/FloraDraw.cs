@@ -12,6 +12,10 @@ namespace Heliopause
     // each layer, while the main thread only submits the finished arrays.
     public sealed partial class FloraField
     {
+        // How far plants keep their full shape and are drawn at all, against
+        // the full picture. Everybody keeps the same plants and trunks.
+        internal static float Shape=1, Distance=1;
+
         // One patch as the workers see it, relative to the ship in arc metres.
         struct Bed
         {
@@ -315,7 +319,8 @@ namespace Heliopause
                 handle=new Sprout {
                     posed=posed,beds=beds,hooves=field.hooves,plants=plants,shoots=shoots,poses=poses,weights=weights,life=life,
                     ranges=ranges,tally=tally,view=field.view,inverse=field.forest.rotation,camera=camera,
-                    near=layer.near,mid=layer.mid,far=layer.far,species=species,firstLine=species*LinesPerSpecies,
+                    near=layer.near*Shape,mid=layer.mid*Shape,far=layer.far*(species==0?1:Distance), // a skyline keeps its trees
+                    species=species,firstLine=species*LinesPerSpecies,
                     patches=count
                 }.Schedule();
             }

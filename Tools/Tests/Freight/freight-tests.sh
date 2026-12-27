@@ -71,7 +71,7 @@ if [[ "$method" == Heliopause.RackChecks.Start ]]; then
 elif [[ "$method" == Heliopause.CargoRampChecks.Start ]]; then
     cp Tools/Tests/Ramp/CargoRampChecks.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.VehicleChecks.Start ]]; then
-    cp Tools/Tests/Vehicles/*.cs "$project/Assets/Heliopause/Runtime/"
+    cp Tools/Tests/Vehicles/*.cs Tools/Tests/Crew/FoulAir.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.HelmChecks.Start ]]; then
     cp Tools/Tests/Helm/HelmChecks.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.ClimbChecks.Start ]]; then

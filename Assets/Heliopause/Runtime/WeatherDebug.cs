@@ -192,7 +192,7 @@ namespace Heliopause
             if(!Open) return false;
             if(k.Pointing && k.Down(Act.Click))
             {
-                float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+                float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f)*game.Settings.Text;
                 if(scale<=0) return true;
                 float w=Screen.width/scale;
                 var p=k.Point;
@@ -233,7 +233,10 @@ namespace Heliopause
             float x=w-208;
             var head=WeatherDebug.Header(w);
             Fill(x,head.y,head.width,head.height,debug.Open?ink:panel);
-            Text(x+8,36,"F4",13,water,26);
+            // The place of two letters. A longer name is found with the keys.
+            string opens=KeyMap.Now(KeyMap.Place.Everywhere,"F4");
+            if(game.Hands.OnPad) Text(x+8,36,"F4",13,water,26);
+            else if(opens.Length<4) Plain(x+8,36,opens,13,water,26,TextAnchor.MiddleLeft);
             Text(x+35,36,debug.Open?OceanWorld.Name(OceanWorld.World):"Test menu",13,frost,72);
             Text(x+106,36,debug.Open?"Close":WeatherName(debug.Selected),13,
                 active&&!debug.Open?amber:muted,82,true);

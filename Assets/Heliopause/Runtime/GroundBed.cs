@@ -30,10 +30,10 @@ namespace Heliopause
             return t*t*(3-2*t);
         }
 
-        GroundBed(Kind surface)
+        GroundBed(Kind surface,float give=0,float crisp=0,float dark=0)
         {
             this=default;
-            Surface=surface;
+            (Surface,Give,Crisp,Dark)=(surface,give,crisp,dark);
         }
 
         // Living sward, exposed rock and loose fines as in Habitat.Cover, water
@@ -84,20 +84,27 @@ namespace Heliopause
             if(!Terrain(hit.collider)) return new(Kind.None);
             var point=game.Rotation*hit.point;
             float height=game.Local.Position.y+point.y;
-            if(height<-OpenOcean.Draft) return new(Kind.Shallow);
             // Both the survey shelf and streamed islands bake Habitat.Cover
             // into TEXCOORD1. Use the painted triangle's interpolated grass
             // and rock. Outcrops have no such channel and are solid.
             var mesh=((MeshCollider)hit.collider).sharedMesh;
-            if(!mesh || !mesh.HasVertexAttribute(VertexAttribute.TexCoord1)) return new(Kind.Rock);
+            float rise=game.Waters.Rise(hit.point,out float reach);
+            if(!mesh || !mesh.HasVertexAttribute(VertexAttribute.TexCoord1)) return new(rise<0 ? Kind.Shallow : Kind.Rock);
+            // Loose sand lies under the water. It takes a sole and not its tread.
+            if(rise<0) return new(Kind.Shallow,.7f,.3f,.6f);
             var cover=hit.textureCoord2;
             var place=Habitat.Sample(game.Latitude*OceanWorld.Radius+point.x,
                 game.SurfaceAngle*OceanWorld.Radius+point.z,height,game.Rotation*hit.normal);
             // Rain that is falling now softens bare earth within minutes.
             // The green cast of the paint is thin soil over most of a dry world.
             // Only standing blades have roots that carry a wheel.
-            return new(cover.x*place.Abundance(3),place.Bedrock,place.Soil,place.Moisture+.3f*game.weather.LocalAir.Rain,
-                Hearing.Snow(place),cover.y-place.Bedrock,cover.x,place.Sand);
+            float water=place.Moisture+.3f*game.weather.LocalAir.Rain;
+            // Waves lay sand over all that crops out in their reach, wettest at
+            // the water. Only marsh carries its sward down to it, as painted.
+            float beach=(1-Ramp(.10f,.75f,rise-1.1f*reach))*(1-.85f*Ramp(.10f,.35f,cover.x)*(1-Ramp(0,.25f,rise)));
+            float rock=1-beach, sand=.56f+.12f*(1-Ramp(.5f*reach,1.4f*reach+.05f,rise));
+            return new(cover.x*rock*place.Abundance(3),place.Bedrock*rock,Mathf.Lerp(place.Soil,1,beach),Mathf.Lerp(water,Mathf.Max(water,sand),beach),
+                Hearing.Snow(place)*rock,(cover.y-place.Bedrock)*rock,cover.x*rock,place.Sand*rock);
         }
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using static Heliopause.OceanWorld;
@@ -12,8 +13,10 @@ namespace Heliopause
         const int RadiusInCells = 3, Width = RadiusInCells * 2 + 1;
         const int Quads = 32, Stride = Quads + 1;
         internal const int Side = Quads * Spacing, ContactMargin = 18;
+        const float ClearWater = 5;
         const int Padded = Stride + 2, AtlasSize = Stride * Width;
         static readonly int FloorAtlas = Shader.PropertyToID("_FloorAtlas");
+        static readonly int CoastAtlas = Shader.PropertyToID("_CoastAtlas");
         static readonly int FloorOrigin = Shader.PropertyToID("_FloorOrigin");
         static readonly int Coverage = Shader.PropertyToID("_GroundCoverage");
         static readonly int Frame = Shader.PropertyToID("_DuneFrame");
@@ -28,12 +31,14 @@ namespace Heliopause
             public MeshRenderer renderer;
             public DuneRocks.Rubble rubble; // Set where a sand sea has been
             public readonly List<Vector3> footprint = new();
-            public bool land, ready, reserve, changed, shiftRock;
+            public bool land, ready, reserve, changed, shiftRock, sunk;
             public readonly float[] heights = new float[Padded * Padded];
             public Vector4[] cover;
             public float lowest, highest, away;
             public Vector2 tile; // Corner from the ship
             public float[] cuts;
+            public Vector2[] coast;
+            public bool surveyed;
 
             public bool Current => ready && world == World && seed == Seed(World)
                 && reservationEpoch == LandingSite.ReservationEpoch;
@@ -43,7 +48,7 @@ namespace Heliopause
             public void Retire()
             {
                 if (land) collider.gameObject.SetActive(false);
-                land = ready = changed = shiftRock = false;
+                land = ready = changed = shiftRock = surveyed = false;
                 cuts = null;
                 rubble?.Clear();
                 x = int.MinValue;
@@ -61,9 +66,11 @@ namespace Heliopause
         readonly ShoreBuilder.Geometry fractures;
         readonly List<(int first, float x, float z)> seats = new();
         Cell strewing;
-        readonly Texture2D floor;
-        readonly float[] atlas = new float[AtlasSize * AtlasSize];
+        readonly Texture2D floor, shore;
+        readonly Vector2[] atlas = new Vector2[AtlasSize * AtlasSize];
+        readonly half2[] coasts = new half2[AtlasSize * AtlasSize];
         readonly int[] indices = new int[6 * Quads * Quads];
+        static readonly Vector2[] whole = new Vector2[Stride * Stride];
         readonly Material basalt;
         readonly Transform root;
         readonly RegionalTerrain region;
@@ -73,7 +80,8 @@ namespace Heliopause
         readonly DuneSkin skin;
         readonly DuneSkin.Lay carve;
         bool atlasDirty, recut;
-        // The ring of the last update, for whoever waits until it is complete.
+        // The ship in the grid of the last update, for tiles built in it and for
+        // whoever waits until the ring is complete.
         int ringX, ringZ;
         Vector2 corner;
 
@@ -88,17 +96,24 @@ namespace Heliopause
             skin = new DuneSkin(material);
             carve = Carve;
             fractures = new ShoreBuilder.Geometry(Ground, streamed: true);
-            floor = new Texture2D(AtlasSize, AtlasSize, GraphicsFormat.R32_SFloat, TextureCreationFlags.None)
-            {
-                name = "Coastal bathymetry", hideFlags = HideFlags.HideAndDontSave,
-                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-            };
-            System.Array.Fill(atlas, -100f);
+            static Texture2D Chart(string name, GraphicsFormat format) =>
+                new(AtlasSize, AtlasSize, format, TextureCreationFlags.None)
+                {
+                    name = name, hideFlags = HideFlags.HideAndDontSave,
+                    wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+                };
+            floor = Chart("Coastal bathymetry", GraphicsFormat.R32G32_SFloat);
+            shore = Chart("Distance to the waterline", GraphicsFormat.R16G16_SFloat);
+            System.Array.Fill(atlas, Unknown);
+            System.Array.Fill(coasts, OpenSea);
             Shader.SetGlobalTexture(FloorAtlas, floor);
+            Shader.SetGlobalTexture(CoastAtlas, shore);
             root = new GameObject("Volcanic islands").transform;
             root.gameObject.AddComponent<Desert>().draw = DrawDesert;
             FloorProbe = Probe;
             RockProbe = Overlaps;
+            RockSurvey = Rocks;
+            CoastProbe = Coastline;
             ImpactField.Changed += OnImpact;
             for (int i = 0; i < cells.Length; i++) cells[i] = new Cell();
             int k = 0;
@@ -115,22 +130,53 @@ namespace Heliopause
             }
         }
 
+        static readonly Vector2 Unknown = new(-100, 0);
+        static readonly half2 OpenSea = (half2)(float2)Shoreline.Open;
         static int Slot(int i) => (i % Width + Width) % Width;
         static int AtlasSlot(int x, int z) => Slot(x) * Stride + Slot(z) * Stride * AtlasSize;
 
         // Query only published data from the current world. A gap during
         // prefetch or a world handover falls back to the analytical sampler.
+        Cell Find(double east, double north, out int x, out int z)
+        {
+            x = z = 0;
+            if (!double.IsFinite(east) || !double.IsFinite(north)) return null;
+            x = (int)System.Math.Floor(east / Side);
+            z = (int)System.Math.Floor(north / Side);
+            var cell = cells[Slot(z) * Width + Slot(x)];
+            if (cell.Matches(x, z)) return cell;
+            cell = parked[FootSlot(x, z)];
+            return cell != null && cell.Matches(x, z) ? cell : null;
+        }
+
+        // The hull, the boots and the shaders blend the same samples.
+        Vector2 Coastline(double east, double north)
+        {
+            var cell = Find(east, north, out int x, out int z);
+            if (cell is not { surveyed: true }) return Shoreline.Open;
+            float u = (float)((east - x * (double)Side) / Spacing), v = (float)((north - z * (double)Side) / Spacing);
+            int i = Mathf.Min((int)u, Quads - 1), j = Mathf.Min((int)v, Quads - 1), n = j * Stride + i;
+            return Vector2.Lerp(Vector2.Lerp(cell.coast[n], cell.coast[n + 1], u - i),
+                Vector2.Lerp(cell.coast[n + Stride], cell.coast[n + Stride + 1], u - i), v - j);
+        }
+
+        void Survey(Cell cell)
+        {
+            cell.coast ??= new Vector2[Stride * Stride];
+            cell.surveyed = Shoreline.Survey(cell.x, cell.z, cell.heights, Padded, cell.coast, Stride);
+            if (!cell.surveyed || cell.reserve) return;
+            int slot = AtlasSlot(cell.x, cell.z);
+            for (int j = 0; j < Stride; j++)
+            for (int i = 0; i < Stride; i++)
+                coasts[slot + j * AtlasSize + i] = (half2)(float2)cell.coast[j * Stride + i];
+            atlasDirty = true;
+        }
+
         bool Probe(double east, double north, out float ground)
         {
             ground = 0;
-            if (!double.IsFinite(east) || !double.IsFinite(north)) return false;
-            int x = (int)System.Math.Floor(east / Side), z = (int)System.Math.Floor(north / Side);
-            var cell = cells[Slot(z) * Width + Slot(x)];
-            if (!cell.Matches(x, z))
-            {
-                cell = parked[FootSlot(x, z)];
-                if (cell == null || !cell.Matches(x, z)) return false;
-            }
+            var cell = Find(east, north, out int x, out int z);
+            if (cell == null) return false;
             float u = (float)((east - x * (double)Side) / Spacing);
             float v = (float)((north - z * (double)Side) / Spacing);
             int i = Mathf.Min((int)u, Quads - 1), j = Mathf.Min((int)v, Quads - 1);
@@ -156,6 +202,27 @@ namespace Heliopause
                 }
             }
             return false;
+        }
+
+        // A footprint keeps landings clear of a rock and reaches 1.72 times as
+        // far as the rock itself.
+        int Rocks(double east, double north, float reach, Vector3[] found)
+        {
+            int count = 0;
+            foreach (var cell in cells)
+            {
+                if (!cell.land || !cell.Current) continue;
+                double x = east - cell.x * (double)Side, z = north - cell.z * (double)Side;
+                if (x < -reach || z < -reach || x > Side + reach || z > Side + reach) continue;
+                foreach (var rock in cell.footprint)
+                {
+                    double dx = rock.x - x, dz = rock.z - z;
+                    if (dx * dx + dz * dz > reach * reach) continue;
+                    if (count == found.Length) return count;
+                    found[count++] = new Vector3((float)dx, (float)dz, rock.y / 1.72f);
+                }
+            }
+            return count;
         }
 
         // A sweep can register several marks. Never replace its colliders
@@ -195,12 +262,25 @@ namespace Heliopause
                 : field[n + stride + 1] * (u + v - 1) + (1 - u) * top + (1 - v) * right;
         }
 
+        // The same split over the published bed.
+        float Bed(int n, float u, float v)
+        {
+            float right = atlas[n + 1].x, top = atlas[n + AtlasSize].x;
+            return u + v <= 1
+                ? atlas[n].x * (1 - u - v) + u * right + v * top
+                : atlas[n + AtlasSize + 1].x * (u + v - 1) + (1 - u) * top + (1 - v) * right;
+        }
+
         static int FootSlot(int x, int z) => (x & 1) + 2 * (z & 1);
 
         // Publish the whole walk from the landing mark to the cabinet on
         // arrival, even when that path crosses a tile edge. Two extra rows
         // leave room for the transition into the regional grid.
         const int WalkMargin = FreightRoute.Apron + 2 * Spacing;
+        const float SeaBedRange = 46;
+        static bool Within(Vector2 delta, float reach) => delta.x <= reach && delta.y <= reach
+            && delta.x >= -Side - reach && delta.y >= -Side - reach;
+
         static bool Underfoot(Vector2 delta) => delta.x <= WalkMargin && delta.y <= WalkMargin
             && delta.x >= -Side - WalkMargin && delta.y >= -Side - WalkMargin;
 
@@ -226,6 +306,7 @@ namespace Heliopause
                         Build(cell, i, j);
                     }
                     if (cell.changed) Publish(cell);
+                    while (!cell.surveyed) Survey(cell);
                     if (cell.land) cell.collider.transform.localPosition =
                         new Vector3((float)(i * (double)Side - east), 0, (float)(j * (double)Side - north));
                 }
@@ -278,14 +359,16 @@ namespace Heliopause
             // Warm the contact corridor first. A changing course at high
             // altitude should not keep cooking complete 49-tile coastlines.
             int warm = altitude > 2500 ? 1 : altitude > 1500 ? 2 : RadiusInCells;
-            bool urgent = false;
+            bool urgent = false, bedded = false;
             var first = (cell: (Cell)null, i: 0, j: 0, distance: float.MaxValue);
+            var coastal = (cell: (Cell)null, distance: float.MaxValue);
             for (int dz = -RadiusInCells; dz <= RadiusInCells; dz++)
             for (int dx = -RadiusInCells; dx <= RadiusInCells; dx++)
             {
                 int i = x + dx, j = z + dz;
                 var cell = cells[Slot(j) * Width + Slot(i)];
                 var delta = new Vector2(dx * Side, dz * Side) - offset;
+                float gap = (delta + Vector2.one * (Side * .5f) - lead).sqrMagnitude;
                 if (!cell.Matches(i, j))
                 {
                     if (cell.x != int.MinValue)
@@ -295,15 +378,16 @@ namespace Heliopause
                         atlasDirty = true;
                         int start = AtlasSlot(i, j);
                         for (int row = 0; row < Stride; row++)
-                            System.Array.Fill(atlas, -100f, start + row * AtlasSize, Stride);
+                        {
+                            System.Array.Fill(atlas, Unknown, start + row * AtlasSize, Stride);
+                            System.Array.Fill(coasts, OpenSea, start + row * AtlasSize, Stride);
+                        }
                     }
                     cell.Retire();
                     if (altitude > Summit(World) + 30 || !(Underfoot(delta) || Underfoot(delta - viewer)))
                     {
                         if (Mathf.Abs(dx) > warm || Mathf.Abs(dz) > warm) continue;
-                        var centreDelta = delta + Vector2.one * (Side * .5f);
-                        float d = (centreDelta - lead).sqrMagnitude;
-                        if (d < first.distance) first = (cell, i, j, d);
+                        if (gap < first.distance) first = (cell, i, j, gap);
                         continue;
                     }
                     Build(cell, i, j);
@@ -319,12 +403,24 @@ namespace Heliopause
                     }
                     else if (first.distance >= 0) first = (cell, i, j, -1);
                 }
+                if (!cell.surveyed && gap < coastal.distance) coastal = (cell, gap);
+                // Open water needs no bed until somebody wades out to it. Then
+                // it has to be under them before they can see or touch it.
+                if (cell.sunk && !cell.land && active && viewer != Vector2.zero && Within(delta - viewer, SeaBedRange))
+                {
+                    if (Within(delta - viewer, 12) || !urgent && !bedded)
+                    {
+                        cell.land = bedded = true;
+                        Publish(cell);
+                    }
+                }
                 if (cell.land) cell.collider.transform.localPosition = new Vector3(delta.x, 0, delta.y);
             }
 
             // One upload and collider cook per update except when contact is
             // already imminent. Never defer a tile directly under the hull.
-            if (!urgent && first.cell != null)
+            if (!urgent && coastal.cell != null && coastal.distance <= first.distance) Survey(coastal.cell);
+            else if (!urgent && first.cell != null)
             {
                 if (first.cell.changed) Publish(first.cell);
                 else
@@ -332,8 +428,6 @@ namespace Heliopause
                     Build(first.cell, first.i, first.j);
                     if (Mathf.Max(Mathf.Abs(first.i - x), Mathf.Abs(first.j - z)) < RadiusInCells) Latecomers.Tiles++;
                 }
-                if (first.cell.land) first.cell.collider.transform.localPosition =
-                    new Vector3((first.i-x)*Side-offset.x, 0, (first.j-z)*Side-offset.y);
             }
             if (!active) return;
             // Suppress regional triangles only where the physical ring has
@@ -357,6 +451,8 @@ namespace Heliopause
             {
                 floor.SetPixelData(atlas, 0);
                 floor.Apply(false);
+                shore.SetPixelData(coasts, 0);
+                shore.Apply(false);
                 atlasDirty = false;
             }
             if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
@@ -449,7 +545,7 @@ namespace Heliopause
                     int i = Mathf.Min(x / Spacing, Quads - 1), j = Mathf.Min(z / Spacing, Quads - 1);
                     float u = x / (float)Spacing - i, v = z / (float)Spacing - j, cut = cell.cuts[z * (Side + 1) + x];
                     float whole = Triangle(cell.heights, (j + 1) * Padded + i + 1, Padded, u, v);
-                    float bed = Triangle(atlas, slot + j * AtlasSize + i, AtlasSize, u, v);
+                    float bed = Bed(slot + j * AtlasSize + i, u, v);
                     into[(z - z0) * row + x - x0] = new Vector2(whole + cut - bed, cut);
                 }
                 any = true;
@@ -512,7 +608,9 @@ namespace Heliopause
                 highest = Mathf.Max(highest, y);
                 lowest = Mathf.Min(lowest, y);
             }
-            cell.land = highest >= -2;
+            // Shallow water shows its bed.
+            cell.land = highest >= -ClearWater;
+            cell.sunk = !cell.land;
             (cell.lowest, cell.highest) = (lowest, highest);
             Publish(cell);
         }
@@ -542,7 +640,8 @@ namespace Heliopause
                         float dry = Mathf.Min(floorY, -OpenOcean.Draft + .05f);
                         floorY = Mathf.Max(floorY + ImpactPatch.Delta(cell.cuts, i * Spacing, j * Spacing), dry > -OpenOcean.Draft ? dry : -100);
                     }
-                    atlas[slot + j * AtlasSize + i] = floorY;
+                    atlas[slot + j * AtlasSize + i] = new Vector2(floorY,
+                        Waterline(x * (double)Side + i * Spacing, z * (double)Side + j * Spacing));
                 }
                 atlasDirty = recut = true;
             }
@@ -586,9 +685,18 @@ namespace Heliopause
                 cell.mesh.vertices = points;
                 cell.mesh.normals = normals;
                 cell.mesh.colors32 = colors;
-                if (!cell.reserve) cell.mesh.SetUVs(1, cell.cover);
+                if (!cell.reserve)
+                {
+                    cell.mesh.SetUVs(1, cell.cover);
+                    // A shader that asks for a channel that is missing gets the cover instead.
+                    cell.mesh.SetUVs(2, whole);
+                }
                 cell.mesh.triangles = indices;
             }
+            // Physics takes a collider where it stands when it is switched on. A
+            // reused tile would leave a ghost of itself at its last place.
+            cell.collider.transform.localPosition =
+                new Vector3((x - ringX) * Side - corner.x, 0, (z - ringZ) * Side - corner.y);
             PrepareCollider(cell.mesh, cell.collider);
             cell.renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             if (!cell.changed || cell.shiftRock) Outcrops(cell);
@@ -660,7 +768,7 @@ namespace Heliopause
             {
                 float x = Side * Unit(), z = Side * Unit();
                 float h = Ground(x, z);
-                if (h < -1.3f) continue;
+                if (h < -1.3f && !cell.sunk) continue;
                 float dx = Ground(x + 1, z) - Ground(x - 1, z);
                 float dz = Ground(x, z + 1) - Ground(x, z - 1);
                 float grade = .5f * Mathf.Sqrt(dx * dx + dz * dz);
@@ -867,10 +975,14 @@ namespace Heliopause
             skin.Dispose();
             if (FloorProbe == Probe) FloorProbe = null;
             if (RockProbe == Overlaps) RockProbe = null;
+            if (RockSurvey == Rocks) RockSurvey = null;
+            if (CoastProbe == Coastline) CoastProbe = null;
             Shader.SetGlobalTexture(FloorAtlas, null);
+            Shader.SetGlobalTexture(CoastAtlas, null);
             Shader.SetGlobalVector(FloorOrigin, Vector4.zero);
             Shader.SetGlobalFloat(Coverage, 0);
             Object.Destroy(floor);
+            Object.Destroy(shore);
             Object.Destroy(basalt);
             foreach (var group in new[] { cells, parked })
             foreach (var cell in group)

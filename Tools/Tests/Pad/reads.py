@@ -5,7 +5,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[3]
 GAME = ROOT / "Assets/Heliopause"
-LAYER = {"Hands.cs", "HandsPad.cs", "HandsMenu.cs", "PadSigns.cs"}
+LAYER = {"Hands.cs", "HandsPad.cs", "HandsMenu.cs", "PadSigns.cs", "KeyMap.cs"}
 READS = re.compile(
     r"\b(?:Keyboard|Mouse|Gamepad|Joystick|Pointer|Touchscreen)\s*\.\s*(?:current|all)\b"
     r"|UnityEngine\.InputSystem\b|\bUnityEngine\.Input\b|\bInput\.(?:Get|mouse|any|input)\w*"

@@ -22,6 +22,8 @@ namespace Heliopause
         public struct Surroundings
         {
             public float Exposure, Density, Helmet, Submerged, HullWater;
+            // Water up the body of a wader, and over the ears.
+            public float Wading, Fathoms;
             public float Wind, Rain, Height, Land;
             public float Rock, Soil, Edge, Loose, Snow, Sward;
             public float Shore, Swell, Water;
@@ -68,14 +70,16 @@ namespace Heliopause
             // Close water on stone, or against the skin of a floating hull.
             float brink=.30f*ground*(1-Ease(6,16,s.Shore))/(1+s.Shore/3);
             float hull=s.HullWater*(1-s.Submerged)*Mathf.Lerp(.13f,.24f*air,s.Exposure)*(.5f+.5f*sea);
-            gain[(int)Layer.Lapping]=Mathf.Max(brink,hull);
+            // It laps at the waist, then against the collar of the helmet.
+            float chest=.34f*open*Ease(.25f,1.3f,s.Wading)*(.6f+.4f*sea);
+            gain[(int)Layer.Lapping]=Mathf.Max(Mathf.Max(brink,hull),chest);
 
             gain[(int)Layer.Helmet]=.52f*open*s.Helmet*rain*(1-s.Cover)*(1-.45f*s.Crown);
             gain[(int)Layer.Leaf]=.44f*ground*rain*Mathf.Clamp01(.55f*s.Sward*s.Land+s.Crown);
             gain[(int)Layer.Soil]=.34f*land*rain*Mathf.Max(s.Soil,s.Loose)*(1-.65f*s.Sward);
             gain[(int)Layer.Stone]=.36f*land*rain*s.Rock;
             gain[(int)Layer.Water]=.34f*ground*rain*Mathf.Max(1-s.Land,.8f*(1-Ease(2,11,s.Shore)));
-            gain[(int)Layer.Submerged]=.55f*s.Submerged*s.Exposure;
+            gain[(int)Layer.Submerged]=.55f*s.Submerged*s.Exposure*(1-.35f*Ease(2,20,s.Fathoms));
         }
 
         sealed class Channel
@@ -116,7 +120,9 @@ namespace Heliopause
         public float Lee => lee;
         public Vector3 Shoreline => surfAt;
         // The transfer every other outdoor voice shares.
-        public float Cutoff(float metres) => Hearing.Cutoff(metres,here.Density,here.Helmet);
+        // Water between the ear and the air keeps all but the lowest of it.
+        public float Cutoff(float metres) =>
+            Mathf.Lerp(Hearing.Cutoff(metres,here.Density,here.Helmet),420,here.Submerged);
 
         internal Soundscape(Expedition owner)
         {
@@ -286,7 +292,10 @@ namespace Heliopause
             here.Helmet=walking?game.Visor.Worn:0;
             here.Land=wet?0:1;
             here.Height=Mathf.Max(0,height-Mathf.Max(floor,-OpenOcean.Draft));
-            here.Submerged=wet && height<-OpenOcean.Draft ? 1 : 0;
+            // On foot a passing crest can cover the dome for a moment.
+            here.Submerged=walking ? Rise(-.03f,.08f,game.Waters.Eye) : wet && height<-OpenOcean.Draft ? 1 : 0;
+            here.Wading=walking ? game.Waters.Depth(game.transform.position) : 0;
+            here.Fathoms=Mathf.Max(0,-OpenOcean.Draft-height);
             here.HullWater=game.Afloat ? game.Passage.Gain/(1+.0025f*ear.sqrMagnitude) : 0;
             here.Rock=here.Soil=here.Snow=here.Loose=here.Edge=0;
             foreach(var p in plots)
@@ -396,7 +405,7 @@ namespace Heliopause
             if(dt<=0 || AudioListener.pause) return;
             var air=game.weather.LocalAir;
             if(game.InOrbit || game.Route.Active || game.AtTitle || game.Lost || air.Density<=0 ||
-                game.Settings.ambience<=0 || game.Settings.volume<=0)
+                game.Settings.nature<=0 || game.Settings.volume<=0)
             {
                 Stop();
                 return;
@@ -451,7 +460,7 @@ namespace Heliopause
                 free.source.Play();
             }
             Playing=0;
-            float ambience=game.Settings.ambience;
+            float ambience=game.Settings.nature;
             foreach(var channel in channels)
             {
                 int i=channel.layer;
@@ -489,7 +498,7 @@ namespace Heliopause
                     wide=spread;
                     break;
                 case Layer.Lapping:
-                    bool hull=here.HullWater>0;
+                    bool hull=here.HullWater>0 || here.Wading>.6f;
                     source.transform.position=hull ? ear+Vector3.down*2 : surfAt;
                     blend=hull?.4f:.85f;
                     wide=100;
@@ -507,7 +516,8 @@ namespace Heliopause
             channel.filter.cutoffFrequency=layer switch
             {
                 Layer.Helmet => 17000,
-                Layer.Submerged => 2600,
+                // The deeper, the less of the surface is left in it.
+                Layer.Submerged => Mathf.Lerp(2600,700,Rise(0,14,here.Fathoms)),
                 _ => Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(Cutoff(metres),here.Exposure))
             };
         }
@@ -527,7 +537,7 @@ namespace Heliopause
                 if(spot.clip) spot.Play();
             }
             if(!spot.isPlaying) return;
-            spot.volume=game.Settings.ambience*iceGain*Hearing.Level(here.Density)*here.Exposure*(1-here.Submerged);
+            spot.volume=game.Settings.nature*iceGain*Hearing.Level(here.Density)*here.Exposure*(1-here.Submerged);
             spotFilter.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(Cutoff(420),here.Exposure));
         }
     }

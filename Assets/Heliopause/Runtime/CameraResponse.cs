@@ -20,7 +20,7 @@ namespace Heliopause
         MotionBlur blur;
         Meter meter;
         Submersion water;
-        float baseline, target, maximumBlur, previousFov;
+        float baseline, target, previousFov;
         Vector3 previousPosition;
         Quaternion previousRotation;
         bool previousExterior, tracking, pending, discard, snapping;
@@ -51,10 +51,10 @@ namespace Heliopause
             if (!volume.profile.TryGet(out lens.blur))
             {
                 lens.blur = volume.profile.Add<MotionBlur>();
-                lens.blur.clamp.Override(.012f);
-                lens.blur.intensity.Override(.14f);
+                // Whoever asks for it wants to see it, without dots in the smear.
+                lens.blur.clamp.Override(.03f);
+                lens.blur.quality.Override(MotionBlurQuality.High);
             }
-            lens.maximumBlur = lens.blur.intensity.value;
             lens.blur.intensity.Override(0);
             if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && SystemInfo.supportsAsyncGPUReadback &&
                 SystemInfo.IsFormatSupported(Meter.Format,GraphicsFormatUsage.Render) &&
@@ -67,12 +67,9 @@ namespace Heliopause
         void OnDisable()
         {
             RenderPipelineManager.beginCameraRendering -= BeginCamera;
-            if(game && game.weather && game.weather.sea)
-            {
-                game.weather.sea.RevealHull(false);
-                game.weather.sea.Separate(null);
-            }
+            if(game && game.weather && game.weather.sea) game.weather.sea.Separate(null);
             Shader.SetGlobalVector("_DiveOptics",Vector4.zero);
+            Shader.SetGlobalFloat("_DiveFloor",0);
             water?.Release();
             water=null;
             if (grade) grade.postExposure.value = baseline;
@@ -99,16 +96,16 @@ namespace Heliopause
             Images++;
             bool ocean=sea && sea.isActiveAndEnabled && !game.InOrbit;
             bool chase=ocean && game.Exterior && game.Local.Position.y<28;
-            if(sea)
-            {
-                sea.RevealHull(chase);
-                if(sea.Separate(camera) is {} surface) cameraData.scriptableRenderer.EnqueuePass(surface);
-            }
+            if(sea && sea.Separate(camera) is {} surface) cameraData.scriptableRenderer.EnqueuePass(surface);
+            // On foot or in the saddle the lens itself goes under. The bed is
+            // then drawn as far down as anyone can walk.
+            bool wading=ocean && !chase && !game.AtTitle && game.Waters.Eye>-.7f;
             Shader.SetGlobalVector("_DiveOptics",new Vector4(ocean?game.Local.WaterImpact:0,
-                chase?1:0,game.Exterior?1:0,0));
+                chase?1:0,game.Exterior?1:0,wading?1:0));
+            Shader.SetGlobalFloat("_DiveFloor",wading?Wading.DeepestSuit+30:0);
             // The pressure cabin never receives the camera pass. Individual
             // windows sample the water at their own curved glass surfaces.
-            if(chase && game.Local.Position.y+(game.Rotation*transform.position).y<9)
+            if(wading || chase && game.Local.Position.y+(game.Rotation*transform.position).y<9)
             {
                 water??=new Submersion();
                 cameraData.scriptableRenderer.EnqueuePass(water);
@@ -132,7 +129,7 @@ namespace Heliopause
             if (cut) discard = true;
             bool still = cut || game.Paused || game.Lost || game.ChangingSeat || game.pointer.Free ||
                 Mathf.Abs(fov-previousFov) > .05f || dt <= 0 || dt > .15f;
-            blur.intensity.value = still ? 0 : maximumBlur * Mathf.SmoothStep(0,1,Mathf.InverseLerp(65,210,angle/dt));
+            blur.intensity.value = still ? 0 : game.Settings.blur*.004f * Mathf.SmoothStep(0,1,Mathf.InverseLerp(65,210,angle/dt));
             previousPosition = transform.position;
             previousRotation = transform.rotation;
             previousExterior = game.Exterior;

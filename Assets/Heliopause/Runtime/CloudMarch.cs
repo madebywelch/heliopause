@@ -79,8 +79,9 @@ namespace Heliopause
             Vector3 east=Shader.GetGlobalVector("_SphereEast"), north=Shader.GetGlobalVector("_SphereNorth");
             float height=Mathf.Max(0,game.Local.Position.y);
             var bolt=air.Discharge;
+            float soft=game.Settings.Flash;
             var at=OceanWorld.Point(game.Latitude,game.SurfaceAngle)+up*(height+bolt.y+1500)+east*bolt.x+north*bolt.z;
-            bolts[0]=new Vector4(at.x,at.y,at.z,9*Mathf.Min(1,air.Flash));
+            bolts[0]=new Vector4(at.x,at.y,at.z,9*soft*Mathf.Min(1,air.Flash));
             for(int i=1;i<bolts.Length;i++)
             {
                 float period=3.1f+1.7f*i, clock=air.Seconds/period;
@@ -96,7 +97,7 @@ namespace Heliopause
                 if(there.Storm<.6f || there.Coverage<.5f) continue;
                 var origin=OceanWorld.Point(latitude,angle);
                 at=origin+(origin/(float)OceanWorld.Radius+Vector3.up)*(there.CloudBase+2600+2400*Hash(slot,70+i));
-                bolts[i]=new Vector4(at.x,at.y,at.z,14*pulse);
+                bolts[i]=new Vector4(at.x,at.y,at.z,14*soft*pulse);
             }
             Shader.SetGlobalVectorArray(Bolts,bolts);
         }

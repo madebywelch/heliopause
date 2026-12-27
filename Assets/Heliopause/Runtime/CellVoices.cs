@@ -54,7 +54,7 @@ namespace Heliopause
             next=(next+1)%voices.Length;
             voice.transform.position=at;
             voice.clip=clip;
-            voice.volume=Table[(int)cue].gain*game.Settings.cues*Mathf.Lerp(.16f,1,Mathf.Sqrt(Mathf.Clamp01(air)))*home.Gain;
+            voice.volume=Table[(int)cue].gain*game.Settings.steps*Mathf.Lerp(.16f,1,Mathf.Sqrt(Mathf.Clamp01(air)))*home.Gain;
             voice.Play();
         }
 

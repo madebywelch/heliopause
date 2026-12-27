@@ -126,6 +126,15 @@ namespace Heliopause
             Verify(!Accept(scanning.Write(),out _),"no fix cannot have contacts");
             scanning.Scope.Count=0;
             Verify(Accept(scanning.Write(),out echo) && !echo.Changed(scanning),"empty sweep remains active");
+            var wet=pose;
+            wet.Flood=TrikeFlood.Stage.Leaking;
+            Verify(wet.Changed(riding) && Accept(wet.Write(),out var leaking) && !leaking.Changed(wet) && wet.Write().Length==packet.Length,
+                "water in the motors costs no extra bytes");
+            wet.Flood=TrikeFlood.Stage.Tripped;
+            Verify(!Accept(wet.Write(),out _),"flooded motors cannot be under power");
+            wet.Powered=false;
+            wet.Speed=wet.Throttle=0;
+            Verify(Accept(wet.Write(),out leaking) && leaking.Flood==TrikeFlood.Stage.Tripped && leaking.Headlamp,"a rider can wait in a flooded trike");
             pose.Coupling=Vector3.right*(TrikeTether.Reach+1);
             Verify(!Accept(pose.Write(),out _),"line beyond physical reach");
             pose.Coupling=Vector3.right*TrikeTether.Reach;

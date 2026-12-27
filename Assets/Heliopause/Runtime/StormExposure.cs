@@ -85,7 +85,8 @@ namespace Heliopause
             if(loading>0) loading*=Exposed(game.damage.transform,inverse*hull.Wind.normalized);
             if((HullAcid>0 || loading>0) && game.Crew?.Visiting!=true) game.damage.Corrode((.065f*HullAcid+2.1f*loading)*dt);
 
-            bool outside=game.Outside;
+            // No rain or gust reaches a wearer whose dome is under water.
+            bool outside=game.Outside && game.Waters.Eye<=0;
             var chest=game.transform.position+game.transform.up*(game.Feet?.Crouched==true ? .83f : 1.22f);
             var wind=local.Wind;
             wind.y=0;

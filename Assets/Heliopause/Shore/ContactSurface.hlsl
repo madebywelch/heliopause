@@ -32,11 +32,14 @@ float3 ContactSurface(float3 position, float4 weather)
 }
 
 // The deep portions of a streamed cell extend under the waves.
-// Never show their rectangular skirts through the far sea. The floor of a
-// hole dug inland is dry and stays.
+// Never show their rectangular skirts through the far sea. Close by the
+// water is clear enough to show its bed as deep as IslandStream builds it,
+// and someone in the water sees the bed as far down as it goes. The floor of
+// a hole dug inland is dry and stays.
+float _DiveFloor;
 void ClipContact(float2 xz, float height, float dist, float dry)
 {
-    clip(min(32*dry+height+lerp(1.75,.09,smoothstep(58,109,dist)),
+    clip(min(32*dry+height+lerp(5.13+_DiveFloor,.09,smoothstep(66,118,dist)),
         min(_GroundCoverage,363)-ContactRange(xz-_GroundObserver.xz,height)));
 }
 

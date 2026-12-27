@@ -264,11 +264,11 @@ namespace Heliopause
             _=>null
         };
 
-        public string Describe(string circuit) => circuit switch
+        public string Describe(string circuit,FlightSettings chosen) => circuit switch
         {
             "Toilet lid"=>raised ? "Close lid" : "Open lid",
-            "Shower temperature"=>$"Temperature    {Settings[preset]}    {Temperatures[preset]*1.8f+32:0} °F",
-            "Shower"=>running ? $"Shower    {WaterState.ShowerRate} L/min    {Temperatures[preset]*1.8f+32:0} °F" : "Start shower",
+            "Shower temperature"=>$"Temperature    {Settings[preset]}    {chosen.Heat(Temperatures[preset]*1.8f+32)}",
+            "Shower"=>running ? $"Shower    {WaterState.ShowerRate} L/min    {chosen.Heat(Temperatures[preset]*1.8f+32)}" : "Start shower",
             "Flush"=>flush>0 ? "Flushing" : "Flush",
             _=>null
         };

@@ -215,7 +215,7 @@ namespace Heliopause
                 Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure/101.3f));
             // The glove is on it, so some of the knock comes up the arm.
             handling.volume=1;
-            handling.Strike(clip,gain*game.Settings.cues*Mathf.Lerp(.16f,1,cabin));
+            handling.Strike(clip,gain*game.Settings.steps*Mathf.Lerp(.16f,1,cabin));
         }
 
         // Several legs and the keel can strike within one physics step. Let
@@ -269,7 +269,7 @@ namespace Heliopause
             if(!Listening) return;
             bool outside=game.Exterior || game.Outside;
             float air=outside ? Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude))) : .7f*ThroughDoors(game,Room.Cargo);
-            float gain=game.Settings.cues*air;
+            float gain=game.Settings.cabin*air;
             weight??=Voice();
             crush??=Voice();
             string surface=bed.Surface switch
@@ -465,7 +465,7 @@ namespace Heliopause
             }
             if(restored && !game.Outside && !game.Exterior)
             {
-                valve.volume=.29f*game.Settings.cues;
+                valve.volume=.29f*game.Settings.cabin;
                 Cue(valve,valveSeat ? valveSeat : relayOn);
             }
         }
@@ -474,7 +474,7 @@ namespace Heliopause
         {
             if(game.Exterior || game.Outside) return 0;
             // The set stands in engineering. Its floor mounts reach every room.
-            return EngineFeedback.Compressor(game.damage.Pressure/101.3f)*game.Settings.ambience*
+            return EngineFeedback.Compressor(game.damage.Pressure/101.3f)*game.Settings.cabin*
                 Mathf.Lerp(.6f,1,ThroughDoors(game,Room.Engineering));
         }
 
@@ -529,11 +529,11 @@ namespace Heliopause
             float drive=settings.engine*driveGain;
             // The warp field envelops the ship, independent of the turbine.
             float warp=settings.engine*(outside?air:Mathf.Lerp(.38f,1,cabin));
-            float structure=settings.cues*(outside?air:Mathf.Lerp(.35f,1,cabin));
+            float structure=settings.cabin*(outside?air:Mathf.Lerp(.35f,1,cabin));
             Undercarriage(structure);
             Stern(structure);
             Stair(structure);
-            Plumbing(outside?0:settings.cues*cabin);
+            Plumbing(outside?0:settings.cabin*cabin);
             var core=game.Power.Reactor;
             var stations=game.Bay?.Stations;
             var bay=Machinery(stations);
@@ -578,15 +578,15 @@ namespace Heliopause
             }
             if(vent)
             {
-                float gain=game.damage.LeakGain*settings.ambience;
+                float gain=game.damage.LeakGain*settings.cabin;
                 if(gain>0 && !outside)
                     gain*=ThroughDoors(game,ShipAir.At(vent.transform.position,game.Model,game.ObservedRamp!=null));
                 vent.volume=outside?gain*air:gain;
             }
-            if(valve.clip) valve.volume=outside?0:.29f*settings.cues;
-            fabric.volume=.64f*settings.cues*cabin;
-            relay.volume=.74f*settings.cues*cabin;
-            door.volume=.74f*settings.cues*(outside?air*Range(game.seal.transform.position):cabin*ThroughDoors(game,Room.Cabin));
+            if(valve.clip) valve.volume=outside?0:.29f*settings.cabin;
+            fabric.volume=.64f*settings.steps*cabin;
+            relay.volume=.74f*settings.cabin*cabin;
+            door.volume=.74f*settings.cabin*(outside?air*Range(game.seal.transform.position):cabin*ThroughDoors(game,Room.Cabin));
             StarterGain(settings.engine);
             sites[starter]=sites[crank]=sites[takeoff]=bay;
             if(game.engines) sites[game.engines]=bay;
@@ -595,7 +595,7 @@ namespace Heliopause
             foreach(var bike in game.Vehicles)
             {
                 if(!vehicles.TryGetValue(bike,out var voice)) vehicles[bike]=voice=new TrikeAudio(game,bike.Frame);
-                if(bike.Available) voice.Tick(bike.Powered,bike.Speed,bike.Throttle,bike.Connected || bike.Servicing,bike.Riding,Time.deltaTime,bike.Loaded);
+                if(bike.Available) voice.Tick(bike.Powered,bike.Speed,bike.Throttle,bike.Connected || bike.Servicing,bike.Riding,Time.deltaTime,bike.Loaded,bike.Depth,bike.Flooded);
                 else voice.Stop();
             }
             takeoff.volume=.55f*drive;
@@ -613,7 +613,7 @@ namespace Heliopause
                 var offset=game.systems.ShowerHead-eye.position;
                 float distance=1/(1+.29f*offset.sqrMagnitude);
                 water.panStereo=.68f*Vector3.Dot(eye.right,offset.normalized);
-                float gain=.62f*settings.ambience*cabin*distance*ThroughDoors(game,Room.WetRoom);
+                float gain=.62f*settings.cabin*cabin*distance*ThroughDoors(game,Room.WetRoom);
                 Loop(water,shower,showering,ref flow,5,gain);
             }
             PlayScore(settings.music);

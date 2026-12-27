@@ -69,10 +69,24 @@ namespace Heliopause
             throw new MissingFieldException(on.GetType().Name,name);
         }
 
+        static LandingSite Clearing()
+        {
+            // The recording belongs to one clearing. Which one a seed lands on
+            // may change with the herds.
+            const int east=-10840, north=50976;
+            // After a crash there is a crater in it, and any other ground will do.
+            if(!LandingSite.Survey(0,east,north,OceanWorld.Height(east,north),out var site,out _)) return LandingSite.Find(1);
+            // Boulders and trunks only keep off the site that counts.
+            var kind=typeof(LandingSite);
+            kind.GetMethod("Reserve",Hidden|BindingFlags.Static).Invoke(null,new object[]{null});
+            kind.GetProperty("Current").GetSetMethod(true).Invoke(null,new object[]{site});
+            return site;
+        }
+
         // Without waiting for the struts to settle, so the frame is exact.
         static void Moor()
         {
-            var site=LandingSite.Find(1);
+            var site=Clearing();
             game.Local.Park(site);
             game.StopTurn(site.Pose);
         }
@@ -140,7 +154,7 @@ namespace Heliopause
             var trike=game.Trike;
             // Where the trike stood in the build that was recorded.
             var berth=(new Vector3(-.85f,TrikeModel.Deck,-13.45f),trike.Root.rotation);
-            var level=Quaternion.FromToRotation(Vector3.up,Quaternion.Inverse(LandingSite.Find(1).Pose)*Vector3.up);
+            var level=Quaternion.FromToRotation(Vector3.up,Quaternion.Inverse(Clearing().Pose)*Vector3.up);
             var at=new Vector3(70,24,-20);
             var road=Lay("Ocean island",Road,24,-6,74,.15f,at,level);
             foreach(float cargo in new[]{0f,37f})

@@ -69,6 +69,16 @@ namespace Heliopause
         }
     }
 
+    // The glass shuts at the waist and stays shut until the wearer has left the
+    // water, however often the head comes up in between.
+    internal struct WaterGuard
+    {
+        const float Deep=.85f, Left=.15f;
+        internal bool Down { get; private set; }
+
+        internal bool Step(float depth) => Down=depth>(Down?Left:Deep);
+    }
+
     // The moving glass of one helmet. The wearer, the mirror and everybody else
     // step the same small clockwork, so nothing about it has to be sent.
     internal struct VisorHinge

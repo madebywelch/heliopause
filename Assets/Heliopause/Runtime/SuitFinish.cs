@@ -98,10 +98,10 @@ namespace Heliopause
             Show(default,0,false,1);
         }
 
-        internal void Show(in Respiration lungs,float wet,bool outside,float shut)
+        internal void Show(in Respiration lungs,float wet,bool outside,float shut,float soaked=0)
         {
             static uint Byte(float x) => (uint)RoundToInt(255*Clamp01(x));
-            uint shared=1u<<31 | (outside?1u<<24:0) | Byte(1-shut)<<16 | Byte(wet)<<8;
+            uint shared=1u<<31 | (uint)RoundToInt(31*Clamp01(.5f*soaked))<<26 | (outside?1u<<24:0) | Byte(1-shut)<<16 | Byte(wet)<<8;
             Set(shared | Byte(lungs.Swell*.5f));
         }
 

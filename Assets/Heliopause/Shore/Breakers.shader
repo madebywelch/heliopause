@@ -7,7 +7,9 @@ Shader "Heliopause/Breakers"
     }
     SubShader
     {
-        Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" }
+        // After all that can stand in the water, and still within the opaque
+        // capture that the cockpit glass looks through.
+        Tags { "Queue"="AlphaTest+40" "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" }
         Cull Off
 
         HLSLINCLUDE
@@ -15,37 +17,40 @@ Shader "Heliopause/Breakers"
         #include "ShoreReflection.hlsl"
         #include "HullWater.hlsl"
         #include "SeaState.hlsl"
-        float4 _SeaGrid; // inverse width, metres per cell, UV step, deck height above sea datum
+        #include "Lens.hlsl"
         ENDHLSL
 
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }
-            Blend SrcAlpha OneMinusSrcAlpha
+            Blend One OneMinusSrcAlpha
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "../Shaders/CloudShadow.hlsl"
             #include "../Shaders/TerrainNoise.hlsl"
             TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
             #include "SeaOptics.hlsl"
-            float _HorizonBand, _MarineVisible;
-            float4 _DiveOptics;
+            #include "Ripples.hlsl"
+            #include "Lamps.hlsl"
+            float _HorizonBand, _MarineVisible, _RainAmount;
             TEXTURE2D(_MarineLayer); SAMPLER(sampler_MarineLayer);
             float4 _FlightPosition, _SeaMinerals, _GroundObserver;
-            TEXTURE2D(_SeaWake); SAMPLER(sampler_SeaWake);
 
             struct Vertex
             {
                 float4 positionCS : SV_POSITION;
                 float3 pos : TEXCOORD0;
                 float2 gradient : TEXCOORD1;
-                float crest : TEXCOORD2;
+                float2 crest : TEXCOORD2; // height, and the shore wave's part of it
                 float2 seaUV : TEXCOORD3;
             };
 
@@ -74,7 +79,11 @@ Shader "Heliopause/Breakers"
                     : dist < .48*range+24;
                 float column = 0;
                 float3 wave = 0;
-                if (visible) wave = SeaSurface(p.xz,column);
+                Surge surge = (Surge)0;
+                if (visible) wave = SeaSurface(p.xz,column,surge);
+                // The mesh may not dip below the bed. The water that the pixels
+                // measure may, for they know the hollows.
+                float dropped = surge.level-wave.x;
                 float2 uv = p.xz*_SeaGrid.x+.5;
                 if (visible && all(abs(uv-.5)<.5))
                 {
@@ -88,7 +97,7 @@ Shader "Heliopause/Breakers"
                 p.y += wave.x;
                 o.pos = TransformObjectToWorld(p);
                 o.gradient = wave.yz;
-                o.crest = wave.x;
+                o.crest = float2(wave.x+dropped,surge.height);
                 o.positionCS = TransformWorldToHClip(o.pos);
                 return o;
             }
@@ -102,35 +111,62 @@ Shader "Heliopause/Breakers"
                 float fade = smoothstep(.48*range,range,dist);
                 clip(.5-abs(_HorizonBand-step(.48*range,dist)));
                 clip(.99999-fade);
+                ClipAtLens(i.pos,i.gradient);
                 float contactDistance = WaterHullDistance(i.pos);
                 clip(contactDistance);
-                float3 bed = SeaBed(i.seaUV);
-                float column = -_SurfDomain.x-bed.x;
-                clip(column);
-                float elevation = i.crest;
-                float depth = column+elevation;
+                float standing;
+                float3 bed = SeaBed(i.seaUV,standing);
+                float2 coast = Coast(i.seaUV);
+                float column = standing-_SurfDomain.x-bed.x;
+                float pixel = max(length(ddx(i.seaUV)),length(ddy(i.seaUV)));
+                // The grid is too coarse for the front of a breaker. Take the
+                // shore wave from the exact place, as the ground does.
+                Surge surge = ShoreWave(i.seaUV,column,coast);
+                float2 lift = 0;
+                [branch] if (coast.x<44 && dist<90 && column<9)
+                {
+                    float e = max(.12,.8*pixel);
+                    float2 x = i.seaUV+float2(e,0), z = i.seaUV+float2(0,e);
+                    lift = float2(ShoreWave(x,standing-_SurfDomain.x-SeaBed(x).x,Coast(x)).height,
+                                  ShoreWave(z,standing-_SurfDomain.x-SeaBed(z).x,Coast(z)).height)-surge.height;
+                    lift /= e;
+                }
+                Stir wade = FindStir(i.seaUV);
+                float elevation = i.crest.x-i.crest.y+surge.height+wade.height-standing;
+                float fine = dist<120 ? FineBed(i.seaUV+_WaveOffset.zw,dist*1.25/max(1,_ScreenParams.y)).x : 0;
+                float depth = column+elevation-fine;
+                clip(depth-.004);
                 float4 wake = SAMPLE_TEXTURE2D(_SeaWake,sampler_SeaWake,i.seaUV*_SeaGrid.x+.5);
                 float jets = saturate(-wake.w*2.3);
                 float churn = saturate(.24*abs(wake.y)+wake.z);
-                float pixel = max(length(ddx(i.seaUV)),length(ddy(i.seaUV)));
-                float3 wave = float3(elevation,i.gradient);
+                float3 wave = float3(elevation,i.gradient+lift);
                 // Close to the hull preserve the simulation, including its wake.
                 // Farther out replace the coarse grid's interpolated slopes.
                 float analytic = smoothstep(26,64,dist)*smoothstep(.4,3,column);
                 [branch] if (analytic>0)
                 {
-                    float3 packets = SeaPackets(i.seaUV,pixel,column,dist,ArcPoint(i.seaUV));
+                    float3 packets = SeaPackets(i.seaUV,pixel,column,dist,ArcPoint(i.seaUV))*sqrt(saturate(2*coast.y));
+                    packets.yz += lift;
                     wave = lerp(wave,packets,analytic);
                 }
-                SeaSkin skin = WaterFacet(i.seaUV,wave,pixel,churn);
+                wave.yz += wade.slope;
+                SeaSkin skin = WaterFacet(i.seaUV,wave,pixel,churn,coast.y);
+                if (_RainAmount>0 && dist<16)
+                {
+                    float2 q = i.seaUV+_WaveOffset.zw;
+                    float2 splash = (Rings(q*4,_SeaWind.xz)+Rings(q.yx*5+12.3,_SeaWind.xz))*_RainAmount*(1-smoothstep(4,16,dist));
+                    skin.n = normalize(skin.n+float3(splash.x,0,splash.y)*1.1);
+                }
                 float3 v = TransformWorldToObjectDir(GetWorldSpaceNormalizeViewDir(i.pos));
+                // A facet that faces away is hidden by its own crest.
+                skin.n = normalize(skin.n+v*max(0,.08-dot(skin.n,v)));
                 float3 r = reflect(-v,skin.n);
                 float3 sun = TransformWorldToObjectDir(_MainLightPosition.xyz);
                 float4 shadowCoord = TransformWorldToShadowCoord(i.pos,false);
                 Light beam = GetMainLight(shadowCoord,i.pos,half4(1,1,1,1),true,false);
                 beam.shadowAttenuation *= CloudBeam(i.pos);
                 float3 illumination = GroundLight()*(.64+.36*beam.shadowAttenuation);
-                float3 sky = WaterSky(skin,r,illumination);
+                float3 sky = WaterSky(skin,r,illumination,1-smoothstep(10,45,dist));
                 float3 minerals = _SeaMinerals.w > 0 ? _SeaMinerals.rgb : float3(1,1,1);
                 // Rough reflection of the nearest hull station. Its footprint
                 // changes with the actual view and the local facet normal.
@@ -140,56 +176,73 @@ Shader "Heliopause/Breakers"
                 float3 hit = i.pos+reflected*along;
                 float shade = (1-smoothstep(-.1,.84,WaterHullDistance(hit)))*smoothstep(0,.91,along);
                 sky = lerp(sky,float3(.007,.012,.019),shade);
-                // Incoming crests break on the shoal. Turbulence adds new air
-                // where the hull and thrusters actually displaced water.
-                float bank = saturate(length(bed.yz));
-                float breaker = smoothstep(.055,.33,elevation/max(.26,column)+.18*length(i.gradient));
-                float runup = (.18+.39*bank)+breaker*(.42+.85*bank);
-                float surf = (1-smoothstep(.015,runup,abs(depth)))*(.28+.35*breaker+.27*skin.cells);
-                surf = max(surf,breaker*(1-smoothstep(.3,3.5,depth))*(.42+.42*bank));
                 float contact = (1-smoothstep(.015,.42,contactDistance))*(.16+.52*churn);
-                // Avoid dragging nearby surfaces across the waterline on a
-                // steep facet. Keep reflection and depth at the actual hit.
-                float refraction = smoothstep(.012,.28,contactDistance);
-                float foam = max(max(wake.z*(1-.77*jets),contact),surf);
                 float3 incident = _MainLightColor.rgb*beam.shadowAttenuation;
-                float3 water = WaterRadiance(skin,v,sun,incident,illumination,minerals,sky,depth,foam);
+                // The sight bends down as it enters and meets the bed much
+                // sooner than a straight line would. Step after it.
+                float3 below = refract(-v,skin.n,.75);
+                below.y = min(-.4,below.y);
+                float2 bent = below.xz/-below.y, foot = i.seaUV;
+                float sunk = depth;
+                [branch] if (depth<9)
+                    for (int k=0; k<2; ++k)
+                    {
+                        foot = i.seaUV+bent*sunk;
+                        sunk = clamp(standing-_SurfDomain.x-SeaBed(foot).x+elevation,.5*depth,3*depth);
+                    }
+                // Boots, wheels, stems and rocks stand between it and the bed.
+                // Nothing moves their picture, so follow the straight line.
+                float2 screen = GetNormalizedScreenSpaceUV(i.positionCS);
+                float raw = SampleSceneDepth(screen);
+                float path = dist*(LinearEyeDepth(raw,_ZBufferParams)/max(.01,-TransformWorldToView(i.pos).z)-1);
+                float3 behind = TransformWorldToObject(i.pos)-v*path;
+                bool ground = raw!=UNITY_RAW_FAR_CLIP_VALUE;
+                // Its foot fades into the bed, which refraction has lifted.
+                float solid = ground && path<30 ? smoothstep(.05,.24,behind.y-_SurfDomain.x-SeaBed(behind.xz).x-.01*dist) : 0;
+                float footprint = dist*1.25/max(1,_ScreenParams.y);
+                float2 place = i.seaUV+_WaveOffset.zw;
+                Suds suds = SurfFoam(surge,i.seaUV,depth,-column);
+                // Water leaves a rim on anything that breaks its surface, wider
+                // and torn where more foam drifts against it.
+                float rim = solid*(1-smoothstep(.01,.05+.22*Grain(place+suds.laceAt,1327,.4,footprint).g,path))*smoothstep(.10,.40,depth)*saturate(surge.reach*5);
+                suds.rim = .8*wade.foam;
+                suds.rimAt = 0;
+                suds.lace += .40*rim*(1-suds.lace);
+                Lather froth = Foam(suds,place,sun,footprint);
+                Lather foam = Over(froth,Whitecap(skin,max(wake.z*(1-.77*jets),contact)));
+                float3 loss = SeaExtinction(max(froth.cover,.4*churn));
+                float3 clear = exp(-loss*max(0,lerp(sunk/-below.y,path*saturate(v.y)*BentPath(v.y),solid)));
+                Lamplight lamps = (Lamplight)0;
+                [branch] if (dist<110)
+                    lamps = FindLamps(i.pos,screen,TransformObjectToWorldDir(skin.n),GetWorldSpaceNormalizeViewDir(i.pos),lerp(420,60,skin.roughness));
+                WaterLook look = WaterRadiance(skin,v,sun,incident,illumination,minerals,sky,clear,foam,lamps.matt/(1+.05*max(lamps.matt.r,lamps.matt.g)));
+                look.light += lamps.glint*(1-foam.cover);
+                float3 water = look.light;
+                // In a hand's depth the ground's own picture has hardly moved.
+                float bare = ground ? lerp(1-smoothstep(.05,.26,depth),1,solid) : 0;
+                float best = max(look.through.r,max(look.through.g,look.through.b));
+                [branch] if (bare<1 && best>.012)
+                    water += (1-bare)*look.through*SeaFloor(foot+_WaveOffset.zw,sunk,sun,incident,illumination,lamps.matt/(1+.12*max(lamps.matt.r,lamps.matt.g)),loss,footprint);
+                // The ground has already lost what one colour loses more than another.
+                float glass = bare*best;
                 // The camera sees submerged bodies through the actual facets.
                 // Keep the reflection at grazing angles and lose transmission
                 // as the optical path length or entrained air increases.
                 [branch] if (_MarineVisible>.5 && dist<100 && v.y>0)
                 {
-                    float2 uv=GetNormalizedScreenSpaceUV(i.positionCS);
+                    // Avoid dragging nearby surfaces across the waterline on a
+                    // steep facet. Keep reflection and depth at the actual hit.
                     float3 tilt=TransformWorldToViewDir(TransformObjectToWorldDir(float3(skin.n.x,0,skin.n.z)));
-                    float2 bend=tilt.xy*float2(.016,-.016)*saturate(12/max(1,dist))*refraction;
-                    float4 body=SAMPLE_TEXTURE2D(_MarineLayer,sampler_MarineLayer,uv+bend);
+                    float2 bend=tilt.xy*float2(.016,-.016)*saturate(12/max(1,dist))*smoothstep(.012,.28,contactDistance);
+                    float4 body=SAMPLE_TEXTURE2D(_MarineLayer,sampler_MarineLayer,screen+bend);
                     if(body.a>dist)
                     {
-                        float path=body.a-dist;
+                        float swum=body.a-dist;
                         float entry=saturate(dot(v,skin.n));
-                        float clarity=(1-pow(1-entry,4))*(1-saturate(foam*1.26+jets*.82));
-                        float3 through=exp(-float3(.20,.096,.068)*path)*clarity;
+                        float clarity=(1-pow(1-entry,4))*(1-saturate(foam.cover*1.26+jets*.82));
+                        float3 through=exp(-float3(.20,.096,.068)*swum)*clarity;
                         water=lerp(water,body.rgb,through);
-                    }
-                }
-                // Chase view draws the near sea after opaque geometry. A
-                // facet can reveal a submerged wing, never objects in front.
-                [branch] if(_DiveOptics.y>.5 && _HorizonBand<.5 && v.y>0 && dist<95)
-                {
-                    float2 uv=GetNormalizedScreenSpaceUV(i.positionCS);
-                    float3 tilt=TransformWorldToViewDir(TransformObjectToWorldDir(float3(skin.n.x,0,skin.n.z)));
-                    float2 bend=tilt.xy*float2(.011,-.011)*saturate(25/max(1,dist))*refraction;
-                    float2 sampleUV=saturate(uv+bend);
-                    float behind=LinearEyeDepth(SampleSceneDepth(sampleUV),_ZBufferParams);
-                    float path=dist*(behind/max(.01,-TransformWorldToView(i.pos).z)-1);
-                    if(path>0 && path<34)
-                    {
-                        float3 bodyPoint=i.pos-GetWorldSpaceNormalizeViewDir(i.pos)*path;
-                        float shape=1-smoothstep(.9,2.1,WaterHullDistance(bodyPoint));
-                        float entry=saturate(dot(skin.n,v));
-                        float visibility=(1-pow(1-entry,4))*(1-saturate(foam*1.23+jets));
-                        float3 clarity=exp(-float3(.26,.135,.09)*path)*visibility*shape;
-                        water=lerp(water,SampleSceneColor(sampleUV),clarity);
+                        glass*=1-max(through.r,max(through.g,through.b));
                     }
                 }
                 float occlusion = (1-smoothstep(.015,1.1,contactDistance))*smoothstep(-4,0,i.pos.y);
@@ -197,10 +250,16 @@ Shader "Heliopause/Breakers"
                 water += jets*float3(.017,.055,.18)*(.48+skin.cells);
                 float3 submerged = illumination*float3(.006,.052,.081)*
                     (.37+.85*saturate(-dot(skin.n,v))+.4*skin.cells);
-                water = lerp(submerged,water,smoothstep(-.07,.04,v.y));
+                // A crest that stands above the eye still shows its outer face.
+                float seen = smoothstep(-.07,.04,max(v.y,dot(skin.n,v)));
+                water = lerp(submerged,water,seen);
+                // Over the last centimetres the ground draws the water itself.
+                float opacity = (1-glass*seen)*smoothstep(.02,.08,depth);
+                water *= smoothstep(.02,.08,depth)/max(.001,opacity);
                 float extinction = dist*_MarineFog.w;
                 float haze = 1-exp(-min(36,extinction*extinction));
-                return half4(ExteriorAir(lerp(water,HazeRadiance(PlanetVector(-v)),haze),i.pos,dist,haze,1),1-fade);
+                opacity *= 1-fade;
+                return half4(ExteriorAir(lerp(water,HazeRadiance(PlanetVector(-v)),haze),i.pos,dist,haze,1)*opacity,opacity);
             }
             ENDHLSL
         }
@@ -238,10 +297,9 @@ Shader "Heliopause/Breakers"
             {
                 float2 uv = pixel.xy*_SeaGrid.z;
                 float2 tangent = (uv-.5)/_SeaGrid.x;
-                float column;
-                float3 surface = SeaSurface(tangent,column);
-                if (column <= 0) return 0;
-                float3 ship = mul(_SeaToShip,float4(tangent.x,surface.x,tangent.y,1)).xyz;
+                // A hull or a jet over the beach works the sheets that run up it.
+                if (SeaThickness(tangent) <= 0) return 0;
+                float3 ship = mul(_SeaToShip,float4(tangent.x,SeaSurface(tangent).x,tangent.y,1)).xyz;
                 float across;
                 float jet = WakePressure(ship,across);
                 float shell = WaterHullDistance(ship);

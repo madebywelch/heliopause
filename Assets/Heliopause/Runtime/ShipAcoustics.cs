@@ -352,7 +352,7 @@ namespace Heliopause
             var systems=game.systems;
             var ear=game.eyes.transform.position;
             bool aboard=!game.Exterior && !game.Outside, sounder=game.ObservedRamp!=null, live=game.Power.Live;
-            float ambience=game.Settings.ambience, air=Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure/Atmosphere));
+            float ambience=game.Settings.cabin, air=Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure/Atmosphere));
             Span<float> goal=stackalloc float[Spaces];
             goal.Clear();
             if(aboard) Shares(ear,kestrel,sounder,game.joinery?.WetAperture??0,game.Bay?.Door.Aperture??0,
@@ -395,7 +395,7 @@ namespace Heliopause
                 Set(pump,core.Enabled || core.Cooling?(.09f+.06f*load+.20f*core.Heat)*ambience:0,.92f+.09f*load+.22f*core.Heat);
             }
             var sky=game.weather.Airflow;
-            float rain=game.InOrbit?0:StormAudio.Bed*Mathf.Sqrt(Mathf.Clamp01(sky.Rain))*ambience;
+            float rain=game.InOrbit?0:StormAudio.Bed*Mathf.Sqrt(Mathf.Clamp01(sky.Rain))*game.Settings.weather;
             Wet(bow,.92f*rain,9000);
             Wet(pane,.60f*rain,8000);
             Wet(plate,sounder?.80f*rain:0,6500);
@@ -502,7 +502,7 @@ namespace Heliopause
             }
             // Struck metal is the frame, so conduction keeps more of it.
             else path=Mathf.Max(path,Contact?.34f:0);
-            gain*=path*game.Settings.cues;
+            gain*=path*game.Settings.cabin;
             if(gain<.002f) return;
             var voice=frame[next];
             frameTone[next].cutoffFrequency=Mathf.Max(game.Passage.Indoors?60:420,cutoff);

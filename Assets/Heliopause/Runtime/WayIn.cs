@@ -138,6 +138,14 @@ namespace Heliopause
                 text.Append(FormattableString.Invariant($"{(text.Length>0?", ":"")}{part.Name} {part.Began:F2} to {part.Ended:F2}"));
             return FormattableString.Invariant($"Ready after {Now:F2} s. {text}");
         }
+
+        // What still has to happen, for a test that has waited long enough.
+        internal string Open()
+        {
+            var text=new System.Text.StringBuilder(Fault ?? FormattableString.Invariant($"After {Now:F1} s"));
+            foreach(var part in Parts) if(!part.Done) text.Append(FormattableString.Invariant($", {part.Name} {part.Progress:P0}"));
+            return text.Append(FormattableString.Invariant($", aboard {Aboard}, frames {Frames}, steady {Steady}, rested {Resting:F1}")).ToString();
+        }
     }
 
     // What turned up beside the player after the screen lifted. The checks
@@ -327,6 +335,8 @@ namespace Heliopause
                 way.Aboard && built==VesselAudio.Groups && voices.ready==voices.all);
         }
 
+        public string Waiting => way==null ? "nothing" : way.Open()+$", ground {ground}, plants {Plants.Raised}, growing {Plants.Growing}, quiet {quiet}, patches {patches}, sky {weather.Sky}";
+
         void CountShaders() => way.Count(WayIn.Step.Shaders,Pipelines.Progress,1,Pipelines.Ready);
 
         // The flight runs behind the screen, without its pilot, until its image
@@ -368,6 +378,8 @@ namespace Heliopause
                 Debug.LogWarning(FormattableString.Invariant($"The first image did not settle. Clouds {weather.Sky}, exposure {!iris || iris.Settled}, helmet {!dome || dome.Ready}"));
             bool blind=way.Resting>=rest || way.Frames>30 && iris && iris.Images==0;
             var sky=weather.Sky;
+            // Whoever is set down beside the host begins under another sky.
+            if(sky.ready<sky.all && !blind) way[WayIn.Step.Sky].Reopen();
             way.Count(WayIn.Step.Sky,sky.ready,sky.all,sky.ready==sky.all || blind);
             // The eye adapts at once while nobody looks through it.
             if(iris && !turning) iris.Snap();

@@ -7,8 +7,6 @@ namespace Heliopause
     // that has to be held, and the page that shows the layout.
     public sealed partial class Instruments
     {
-        bool padPage;
-        int menuDrawn=-9;
         Ctx shownLayout;
         static readonly (Ctx on,string name)[] Layouts=
         {
@@ -47,41 +45,51 @@ namespace Heliopause
             return layoutLines[(on,b)]=string.Join("  /  ",said);
         }
 
-        void PadPage(FlightSettings s)
+        const float LayoutHeight=440;
+
+        void StepLayout(int way)
         {
-            if(padOpened) shownLayout=game.Seat switch
+            int now=System.Array.FindIndex(Layouts,l=>l.on==shownLayout);
+            shownLayout=Layouts[(now+way+Layouts.Length)%Layouts.Length].on;
+        }
+
+        // Which situation the picture below shows. It starts with the one the player is in.
+        void LayoutRow(int index,Rect r)
+        {
+            if(shownLayout==Ctx.None) shownLayout=game.Seat switch
             {
-                Expedition.Station.Helm=>Ctx.Flight, Expedition.Station.Riding=>Ctx.Trike, _=>game.Walk?.Floating==true?Ctx.Space:game.Pack.Held is Inventory.Tool.Builder?Ctx.Build:Ctx.Foot
+                Expedition.Station.Helm=>Ctx.Flight, Expedition.Station.Riding=>Ctx.Trike,
+                _=>game.Walk?.Floating==true?Ctx.Space:game.Pack.Held is Inventory.Tool.Builder?Ctx.Build:Ctx.Foot
             };
-            padOpened=false;
-            for(int i=0;i<Layouts.Length;i++)
-                if(Button(new Rect(40+78*i,157,74,26),Layouts[i].name,Layouts[i].on==shownLayout)) shownLayout=Layouts[i].on;
-            Picture(new Rect(182,204,250,135));
+            if(index==row && foot<0) { Fill(r.x,r.y,r.width,r.height,chosenRow); Fill(r.x,r.y+8,3,r.height-16,amber); }
+            Text(12,r.y,"What the buttons do",16,frost,330);
+            Line(12,r.y+25,"They change with what you are doing.",muted,330);
+            var box=new Rect(r.xMax-ControlWidth-12,r.y+2,ControlWidth,24);
+            if(Chevron(new Rect(box.x,box.y,26,box.height),-1)) StepLayout(-1);
+            if(Chevron(new Rect(box.xMax-26,box.y,26,box.height),1)) StepLayout(1);
+            Plain(box.x+26,box.y-1,System.Array.Find(Layouts,l=>l.on==shownLayout).name,15,water,box.width-52,TextAnchor.MiddleCenter);
+        }
+
+        void PadPage(float top)
+        {
+            Picture(new Rect((RowsWidth-250)/2,top,250,135));
             for(int side=0;side<2;side++)
             {
                 var hand=side==0?LeftHand:RightHand;
-                float x=40+276*side,y=342;
+                float x=12+290*side,y=top+142;
                 foreach(var b in hand)
                 {
                     string does=Does(shownLayout,b);
                     face.fontSize=15;
                     var tint=does.Length>0?water:line;
                     float wide=PadSigns.Draw(b,game.Hands.Sony,x,y+13,14,tint,face);
-                    if(does.Length>0) Text(x+Mathf.Max(38,wide+7),y-1,does,does.Length>33?12:14,frost,268-Mathf.Max(38,wide+7));
+                    if(does.Length>0) Text(x+Mathf.Max(38,wide+7),y-1,does,does.Length>33?12:14,frost,282-Mathf.Max(38,wide+7));
                     y+=28;
                 }
             }
-            Slider("Look speed",ref s.padLook,.3f,2,163,$"{s.padLook:0.00}×");
-            Slider("Steering speed",ref s.padSteer,.3f,2,210,$"{s.padSteer:0.00}×");
-            Switch("Looking: push up to look down",ref s.padInvertLook,259);
-            Switch("Flying: push up to drop the nose",ref s.padInvertSteer,293);
-            Switch("Vibration (comes later)",ref s.vibration,327);
-            face.fontSize=15;
-            Text(636,374,Hands.Sign(Btn.Down)+"  opens a list with everything else.",15,muted,362);
-            Text(636,400,Hands.Sign(Btn.Square)+"  at the helm or in a vehicle: use the screens.",15,muted,362);
-            Text(636,426,"Hold a button until its bar is full where it says hold.",15,muted,362);
+            face.fontSize=14;
+            Text(12,top+400,Hands.Sign(Btn.Down)+"  opens a list with everything else. Where it says hold, keep the button down until its bar is full.",13,muted,RowsWidth-20);
         }
-        bool padOpened=true;
 
         // A plain outline with the signs where the fingers find them.
         void Picture(Rect r)

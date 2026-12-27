@@ -15,6 +15,7 @@ namespace Heliopause
         static readonly int BreathId=Shader.PropertyToID("_VisorBreath"), StateId=Shader.PropertyToID("_VisorState"),
             RainId=Shader.PropertyToID("_VisorRain"), SoftId=Shader.PropertyToID("_VisorSoft"),
             HazeId=Shader.PropertyToID("_VisorHaze"), HasteId=Shader.PropertyToID("_VisorHaste"),
+            SheetId=Shader.PropertyToID("_VisorSheet"), DeepId=Shader.PropertyToID("_VisorDeep"),
             DripId=Shader.PropertyToID("_VisorDrip"), PathId=Shader.PropertyToID("_VisorPath"), SwipeId=Shader.PropertyToID("_VisorSwipe");
         // Where the rim of the glass is, in half screen heights from the middle.
         // Down it lies in the ring, below any view. Up it is over the brow.
@@ -36,10 +37,13 @@ namespace Heliopause
         // Middle of the arc a glove has wiped, its mean radius and half its width.
         Vector4 path;
         float from, front, within, streaks, drip, soaked;
-        float warmth=12, climate, seconds, runoff;
+        // Water line on the outside of the suit.
+        internal Tideline Soaked;
+        float warmth=12, climate, seconds, runoff, sheet;
         Vector2 sway, gale;
         VisorHinge hinge;
         RainGuard guard;
+        WaterGuard wader;
         float haste;
         Quaternion last=Quaternion.identity;
         Pass pass;
@@ -73,11 +77,12 @@ namespace Heliopause
             // first breath of anything else.
             float before=Height;
             float shower=game.Outside && !game.Exposure.Sheltered?game.weather.LocalAir.Rain:0;
-            if(hinge.Step(dt,guard.Step(dt,shower) || game.OnSuit || Wiping))
+            float feet=!game.Outside?0:walking?game.Feet.Water:game.Seat==Expedition.Station.Riding?game.Trike.Depth-RideHeight:0;
+            bool needed=guard.Step(dt,shower) | wader.Step(feet) | game.OnSuit | Wiping;
+            if(hinge.Step(dt,needed))
             {
-                bool shut=game.OnSuit || guard.Down || Wiping;
-                if(!shut) Opened=Time.time;
-                if(!game.Exterior && game.sounds) game.sounds.Suit.Latch(shut);
+                if(!needed) Opened=Time.time;
+                if(!game.Exterior && game.sounds) game.sounds.Suit.Latch(needed);
             }
             Worn=hinge.Shut;
             // How far the rim runs while a shutter is open. On the way down that
@@ -94,6 +99,17 @@ namespace Heliopause
             if(shower>0) soaked=Wetness;
             // New beads only land in the rain. The others stay until they dry.
             if(shower>0) drip=Repeat(drip+dt,3600);
+            // Under water the glass is clear. It comes up streaming, the sheet
+            // parts within seconds and leaves beads that dry or are wiped later.
+            bool under=game.Waters.Eye>.06f;
+            if(under)
+            {
+                Wetness=soaked=1;
+                Dry=within=streaks=0;
+                path=default;
+            }
+            sheet=under?1:MoveTowards(sheet,0,dt/2.6f);
+            Soaked.Follow(feet,dt);
 
             // Marks on the glass trail the head slightly and wind drags runoff.
             var eye=game.eyes.transform;
@@ -130,16 +146,24 @@ namespace Heliopause
             return Lerp(-35,45,index)-.0065f*Max(0,game.Altitude-ground);
         }
 
+        // The boots of a rider rest on treads above the road.
+        const float RideHeight=.31f;
+
         // Enqueue after the light meter, or the fog would pump the exposure.
         internal void Draw(Expedition game,ScriptableRenderer renderer)
         {
             // Only the wearer's own eye looks through it.
-            if(Worn<=0 || game.Exterior || game.AtTitle || game.Lost || game.Pack.Scoped || !game.isActiveAndEnabled) return;
+            int glassy=game.Settings.visor;
+            if(glassy==0 || Worn<=0 || game.Exterior || game.AtTitle || game.Lost || game.Pack.Scoped || !game.isActiveAndEnabled) return;
             pass??=new Pass();
             var glass=pass.Glass;
-            glass.SetVector(BreathId,new Vector4(Lungs.Bloom,Lungs.Film,Lungs.Effort,seconds));
-            glass.SetVector(StateId,new Vector4(Height,Wetness,sway.x,sway.y));
+            float share=glassy==1?.5f:1;
+            bool under=game.Waters.Eye>.06f;
+            glass.SetVector(BreathId,new Vector4(Lungs.Bloom*share,Lungs.Film*share,Lungs.Effort,seconds));
+            glass.SetVector(StateId,new Vector4(Height,under?0:Wetness*share,sway.x,sway.y));
             glass.SetFloat(HasteId,haste);
+            glass.SetFloat(SheetId,under?0:sheet*share);
+            glass.SetFloat(DeepId,Max(0,game.Waters.Eye));
             glass.SetVector(RainId,new Vector4(gale.x,gale.y,runoff,Lungs.Shock));
             glass.SetFloat(DripId,drip);
             glass.SetVector(PathId,path);

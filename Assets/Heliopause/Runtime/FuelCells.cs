@@ -517,7 +517,13 @@ namespace Heliopause
             Prompt=Cells.Prompt;
             // The bays sit where a rider looks to climb on.
             if(Cells.Held==null)
-                foreach(var vehicle in Vehicles) if(!vehicle.Loose && vehicle.Hit(ray)) Prompt+="     "+vehicle.MountPrompt;
+                foreach(var vehicle in Vehicles)
+                {
+                    if(vehicle.Loose || !vehicle.Hit(ray)) continue;
+                    Prompt+="     "+vehicle.MountPrompt;
+                    // A drowned one says so wherever on it the eye rests.
+                    if(vehicle.Dead) Prompt=vehicle.FloodPrompt+"     "+Prompt;
+                }
             return true;
         }
 

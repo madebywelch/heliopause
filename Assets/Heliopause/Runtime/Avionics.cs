@@ -374,7 +374,7 @@ namespace Heliopause
 
         void Draw()
         {
-            typeface.RequestCharactersInTexture(Glyphs,64);
+            typeface.RequestCharactersInTexture(Glyphs+KeyMap.Signs,64);
             typeface.RequestCharactersInTexture(game.Map.Letters,64);
             ink.mainTexture=typeface.material.mainTexture;
             bool power=game.systems.IsOn("Instruments");
@@ -1403,7 +1403,7 @@ namespace Heliopause
             p.Bar(-84,62,143*charge*.01f,4,fuel);
             p.Text(66,69,net<0?"NET IN":net>0?"NET OUT":"NET",15,Muted,false,69);
             p.Text(141,68,PowerRate(net),18,net<0?Cyan:White,false,91);
-            p.Text(-224,37,$"{game.systems.Fahrenheit:0} °F",20,White);
+            p.Text(-224,37,game.Settings.Heat(game.systems.Fahrenheit),20,White);
             p.Text(-132,37,$"{pressure:0} kPa",20,pressure<80?Gold:White);
             string air=game.OnSuit ? $"SUIT {TimeLeft(game.SuitSeconds)}" :
                 game.RefillingSuit ? $"SUIT {game.Air:0}%" : $"AIR {cabinAir:0}%";

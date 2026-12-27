@@ -1,12 +1,12 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0063 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0064 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
 For playtest feedback, read the four-digit **Build** number at the top right of the title screen or beside the FPS counter. If the counter is hidden, press **Esc** to see the number in the pause menu.
 
-Choose **Fair weather** or **Storm front** on the title screen, then click **New session** to start a fresh flight. **Enter** continues your saved flight if one exists. The loading view then lists what is being made ready, each step with its own progress. **Esc** leads back to the menu at any time and leaves your saved flight as it was. The first start after an update takes longer, because your Mac has to compile the shaders once. The weather keeps changing after you start. Open **Controls & settings** to review the keys or change steering and audio settings.
+Choose **Fair weather** or **Storm front** on the title screen, then click **New session** to start a fresh flight. **Enter** continues your saved flight if one exists. The loading view then lists what is being made ready, each step with its own progress. **Esc** leads back to the menu at any time and leaves your saved flight as it was. The first start after an update takes longer, because your Mac has to compile the shaders once. The weather keeps changing after you start. Open **Controls & settings** for [everything you can change](#settings), the keys included.
 
 1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. Press **I** to start the engines. In the engine room the shield vibrates and the mounts rattle more at high speed or high reactor temperature. The ship is ready at once. There is no throttle to set: engine power follows what you ask for. A cold engine builds thrust over 2.2 seconds. Restarting while the turbines are still spinning shortens the run-up.
 2. Hold **Space** to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** to climb. It takes about a minute to reach space. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
@@ -201,6 +201,8 @@ Seal the ship before splashdown. A fast descent carries the hull underwater. Ent
 
 A floating ship also moves on its thrusters, without lift. **W** and **S** go ahead and astern, **A** and **D** sideways, and the mouse or arrows swing the hull slowly. Expect about 12 knots ahead, 16 with **Shift**, 7 astern and 5 sideways. Let go and it glides to a stop in the water, then drifts with wind and current. Tap **X** to hold it in place until you move again. The waves keep rocking it throughout. In the shallows the ship runs **AGROUND** and stops pushing. Hold **S** to back off or **Space** to lift off.
 
+The doors stay shut on the water unless you landed with one open. Whoever steps out of it swims, and the hatch closes behind them. Swim to the starboard side near the hatch and press **E** to climb aboard. Tap **X** first, or the wind carries the ship away from you.
+
 ## Read the helm
 
 The spoken **Terrain** and **Pull up** calls share the prediction on the navigation screen. Watch the instrument as you pull out of a dive.
@@ -307,7 +309,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | Either Option or Alt | | Hold to use the pointer on panels and on worlds in space |
 | Hold right click | Inspect | Look around and inspect |
 | W A S D | Walk, either Shift to move faster | Go, brake and reverse, or strafe, in the air and afloat |
-| Space | Jump, steer lightly with W A S D, climb aboard or up an edge of the hull | Lift off or climb |
+| Space | Jump, steer lightly with W A S D, climb aboard or up an edge of the hull, or swim up and float | Lift off or climb |
 | Either Ctrl | Hold to crouch | Left Ctrl descends |
 | B | Toggle steps from inside | Toggle steps on land |
 | C | | Descend |
@@ -351,8 +353,8 @@ Plug in a PlayStation controller with a cable, or pair it, and press any button.
 | Press right stick | Outside camera | Outside camera | | Copy a part |
 | **R2** / **L2** | Use what you aim at / look closely | Up / down, by degree | Go / back up, by degree | Place / hold to take down |
 | **R1** / **L1** | Next / previous tool | Roll right / left | Look closely / life or navigation | Next / previous part |
-| **Cross** | Jump | Cruise | | Jump |
-| **Circle** | Crouch | Hold to brake to a stop and hold. Again to let go | Brake | Tap to put the tool away, hold for a new home |
+| **Cross** | Jump, swim up | Cruise | | Jump |
+| **Circle** | Crouch, sink | Hold to brake to a stop and hold. Again to let go | Brake | Tap to put the tool away, hold for a new home |
 | **Square** | Use | Use the screens | Use the display | Use |
 | **Triangle** | Ride, repair, name. Hold to right a vehicle that rolled over | Leave the chair, hold in flight | Get off | Move a part |
 | Up | Inventory | Landing gear | Headlight | Colour |
@@ -375,7 +377,17 @@ On an Xbox controller **View** opens the map and pictures are in the list.
 
 On macOS, start through the launcher to open a 1280×800 window. From build 0017, **Shift + Esc** opens the menu even from the map or inventory. **Esc** also works after hull or oxygen loss. Switching away releases the mouse and pauses solo play. Multiplayer continues.
 
-Without a wheel, scroll with two fingers on a trackpad or use **SPD-** and **SPD+** beside the Flight screen. **Switches and warnings** controls the spoken terrain alerts. Settings save locally when you start or resume a flight. The frame rate appears by default and updates every half second.
+Without a wheel, scroll with two fingers on a trackpad or use **SPD-** and **SPD+** beside the Flight screen. The frame rate appears by default and updates every half second.
+
+### Settings
+
+**Esc** opens the settings on the left and leaves the live picture beside them, so every change shows at once. Each line says what it does and what it costs. Use the mouse, or the arrow keys, **Tab** for the next page and **Enter**. Settings are saved when you leave the menu.
+
+- **Quality** on the first page sets the whole picture in one go. **High** is the picture made for an M5 Max. **Low** and **Medium** draw fewer shadows, clouds and plants. **Ultra** draws a quarter more pixels in each direction than the window has, which needs a very fast Mac. **Automatic** measures your Mac for a few seconds, picks one of the four and says why.
+- After a change that could turn the picture black, the old one comes back in 12 seconds unless you choose **Keep**. **Esc** puts it back at once. **Shift + Esc** always leads back to a window.
+- **Motion blur**, **Head movement**, **Trike movement** and **Lightning** are the ones to turn down if you get a headache. **Calm view** on the **Comfort** page does all four together.
+- **Sound** has a volume for weather, nature, the ship and its rooms, your breathing, steps and tools, warnings, engines and music. The steady hum of the ship is in **Ship and rooms**.
+- **Keys** lets you choose a key for every action. A key that is already taken swaps places. The hints on screen name the new key. **Esc**, **Enter**, the arrow keys and the hotbar numbers stay where they are.
 
 ## Power and survival
 
@@ -406,7 +418,7 @@ You can breathe in a sealed ship or home with enough oxygen, and outside where t
 | Rime | 12 kPa | Never |
 | Ochre | 7 kPa | Never. The rain is acid too |
 
-The limit is 15.9 kPa of oxygen, as on a pass at 2,400 m on Earth. Coming down again, the visor opens about 250 m lower than it shut. It is always shut under water and in space. In good air the suit refills slowly, in five minutes, and an open hatch or door does no harm. A closed home on Vesper or Lumen still keeps out weather and animals and refills the suit much faster with an air unit.
+The limit is 15.9 kPa of oxygen, as on a pass at 2,400 m on Earth. Coming down again, the visor opens about 250 m lower than it shut. It is always shut in space, and in the water from the waist down to the moment you step out. In good air the suit refills slowly, in five minutes, and an open hatch or door does no harm. A closed home on Vesper or Lumen still keeps out weather and animals and refills the suit much faster with an air unit.
 
 The suit supplies **10 minutes** of oxygen where you cannot breathe: outside, in rooms open to the exterior or when local air runs low. Cabin pressure and breathable oxygen are separate. A breach mixes outside gas into the cabin even after the pressure equalizes, leaving the suit reserve intact. The lower-left display shows remaining suit time and the reason you switched to it. Seal the hatch, repair any breach and turn on ventilation. Listen for the compressor and then the valve as the cabin becomes breathable. At 80% of normal cabin oxygen, the suit starts refilling automatically. A full refill takes **60 seconds**. Press **Enter** to restart if you exhaust the suit while relying on it or lose the ship to the star.
 

@@ -47,6 +47,18 @@ namespace Heliopause
             return true;
         }
 
+        // Afloat the hatch stays shut and the stairs are folded away, so a
+        // swimmer climbs in by hand.
+        bool AimLadder()
+        {
+            if(!Afloat || !Outside) return false;
+            var gap=transform.position-HatchSill;
+            if(gap.x<-2 || new Vector2(gap.x,gap.z).sqrMagnitude>4.5f*4.5f) return false;
+            focus=Use.ClimbIn;
+            Prompt="E   Climb aboard";
+            return true;
+        }
+
         // Anyone standing on the ground beside the wreck can reach the line.
         bool NearHatch()
         {
@@ -123,7 +135,7 @@ namespace Heliopause
         void ClimbIn()
         {
             sounds.Hatch(true);
-            EnterAisle(default,false);
+            EnterAisle(default,Crew.Visiting);
             Recovery=.8f;
         }
     }
