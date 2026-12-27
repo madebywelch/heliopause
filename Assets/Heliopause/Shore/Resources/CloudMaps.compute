@@ -1,0 +1,179 @@
+// The weather that Squall reports, laid out for the cloud march.
+#pragma kernel MapFront
+#pragma kernel MapRow
+#pragma kernel MapClear
+#pragma kernel MapLight
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#include "../../Shaders/Observer.hlsl"
+#include "../../Shaders/TerrainNoise.hlsl"
+#include "../../Shaders/CloudBanks.hlsl"
+
+RWTexture2DArray<float4> _MapOut;
+RWTexture2DArray<float> _RowOut;
+TEXTURE2D_ARRAY(_CloudRow);
+RWTexture3D<float2> _LightOut;
+float4 _MapSize; // map width, light width, light height, first level or slab
+
+// The point on the datum under one texel.
+float3 MapSurface(uint3 id, float size, out float texel)
+{
+    float span = _CloudSpan[id.z];
+    texel = 2*span/size;
+    float2 p = ((float2(id.xy)+.5)/size*2-1)*span;
+    float r = min(dot(p,p),Radius*Radius*.9999);
+    float3 up = normalize(_CloudCentre.xyz+float3(0,Radius,0));
+    return _CloudCentre.xyz+_CloudEast.xyz*p.x+_CloudNorth.xyz*p.y-up*(r/(Radius+sqrt(Radius*Radius-r)));
+}
+
+// The same fields as Squall.Sample, resolved to the texel.
+float4 FrontAt(uint3 id, float size)
+{
+    float texel;
+    float3 surface = MapSurface(id,size,texel);
+    float world = _CloudCentre.w;
+    float4 weather = WeatherDomain(world);
+    float3 layer = surface+weather.xyz;
+    float3 normal = normalize(surface+float3(0,Radius,0));
+    Cyclone cyclone = StormTrack(normal,world);
+    float4 front = Front(layer,weather.w,Circulation(normal,layer,world),texel*.4,cyclone);
+    float cover = BankCover(layer,front.w,BankShift(world),texel*.5,cyclone);
+    if (texel>600)
+    {
+        // Whole heaps fall inside this texel. Give it their mean cover.
+        float mean = smoothstep(.17,.85,.5+.46*(front.w-.5));
+        mean = (1-cyclone.eye)*max(mean,.98*smoothstep(.16,.71,cyclone.band));
+        // Weather gathers in bands along the wind and in swirls, thick here
+        // and thin there. Few heaps are as even as their mean.
+        float3 along = cross(normal,_CloudLee.xyz), drawn = layer+(Field(layer/310000)-.5)*160000*along;
+        drawn -= _CloudLee.xyz*(dot(drawn,_CloudLee.xyz)*.72);
+        float streak = .42*Field(drawn/118000)+.27*Field(drawn/41000+7)+.19*Field(RotateBand(drawn)/16500)+.12*Field(drawn/6700+3);
+        mean = lerp(smoothstep(.62-.52*mean,1.06-.52*mean,streak+.12),mean,max(cyclone.reach,smoothstep(.75,1,mean)));
+        cover = lerp(mean,clamp(mean,_TestFront.y,_TestFront.z),cyclone.test);
+    }
+    // Not all of a wet front is storm. Towers stand in clusters some tens of
+    // kilometres apart, and always where a cyclone or a test front drives them.
+    float cluster = .50*Field(RotateBand(layer)/34000)+.30*Field(layer/14500)+.20*(texel<5000 ? Field(RotateBand(layer)/6100) : .5);
+    // The greatest of them are drawn one by one, see CloudStorm.
+    float vigour = max(.58*smoothstep(.56,.70,cluster)*(1-cyclone.test),cyclone.band)*smoothstep(.38,.66,front.w)*smoothstep(.10,.5,cover);
+    // The forecast lights a clear test site with an open sky. Keep towers that
+    // would stand before the sun out of its surroundings.
+    if (_TestSite.w==world+1 && _TestFront.x<.2)
+        vigour *= smoothstep(16000,48000,length(surface-_TestSite.xyz));
+    // Keep the moisture before it condenses. It interpolates without steps and
+    // tells the march how far off the next cloud is at least.
+    float3 q = RotateBand(layer);
+    float wet = .65*Field(q*.00066)+.35*(texel<450 ? Field(RotateBand(q)*.00185+BankShift(world)) : .5)+.46*(front.w-.5);
+    float edge = .36+.30*(.5-sin(asin(1-2*saturate(cover))/3));
+    if (texel>600 || cyclone.reach>0 || cyclone.test>0) wet = cover<=0 ? min(wet,.36) : cover>=1 ? max(wet,.66) : edge;
+    // A hurricane draws its ice out along the arms, veils the gaps between them
+    // and keeps its eye open.
+    float arms = saturate(1.1*cyclone.band+.46*cyclone.reach-.06)*smoothstep(0,.35,cyclone.reach);
+    return float4(saturate(wet),front.w,vigour,max(arms,cyclone.wall)*(1-cyclone.eye));
+}
+
+static const int Reach = 40; // texels
+
+bool Cloudy(int2 p, int level)
+{
+    float4 map = LOAD_TEXTURE2D_ARRAY(_CloudMap,p,level);
+    return map.r>.45 || map.a>0;
+}
+
+// How far along its row a texel is from the next cloud of any height, then the
+// same over both axes. The march leaps by it through clear air.
+float RowAt(int2 p, int level, int size)
+{
+    [loop] for (int i=0;i<Reach;i++)
+        if (p.x-i<0 || p.x+i>=size || Cloudy(p-int2(i,0),level) || Cloudy(p+int2(i,0),level)) return i;
+    return Reach;
+}
+
+float ClearAt(int2 p, int level, int size)
+{
+    float best = Reach;
+    [loop] for (int i=0;i<best;i++)
+    {
+        float a = p.y-i<0 ? 0 : LOAD_TEXTURE2D_ARRAY(_CloudRow,p-int2(0,i),level).r;
+        float b = p.y+i>=size ? 0 : LOAD_TEXTURE2D_ARRAY(_CloudRow,p+int2(0,i),level).r;
+        float row = min(a,b);
+        best = min(best,sqrt(row*row+float(i*i)));
+    }
+    return max(0,best-1)*2*_CloudSpan[level]/size;
+}
+
+// Optical depth from one cell towards the sun and up to open sky.
+float2 LightAt(uint3 id, float3 size)
+{
+    float3 uv = (float3(id)+.5)/size;
+    float2 plane = LightPlane(uv.xy);
+    float y = uv.z*CloudRoof;
+    float r = min(dot(plane,plane),Radius*Radius*.99);
+    float3 centre = _CloudCentre.xyz;
+    float3 axis = normalize(centre+float3(0,Radius,0));
+    float3 surface = centre+_CloudEast.xyz*plane.x+_CloudNorth.xyz*plane.y-axis*(r/(Radius+sqrt(Radius*Radius-r)));
+    float3 up = normalize(surface+float3(0,Radius,0));
+    float world = _CloudCentre.w;
+    float4 weather = WeatherDomain(world);
+    float3 drift = weather.xyz+float3(1.45,.64,-.88)*_AirMass.z;
+    float3 sun = SolarDirection(world);
+    float2 depth = 0;
+    float slope = dot(up,sun);
+    if (slope>-.14)
+    {
+        float t = 0, step = 160;
+        [loop] for (int i=0;i<10;i++)
+        {
+            float at = t+step*.5;
+            // The planet falls away under a level beam.
+            float h = y+slope*at+.5*at*at*(1-slope*slope)/Radius;
+            if (h>CloudRoof || depth.x>24) break;
+            float3 q = surface+up*y+sun*at;
+            float3 n = normalize(q+float3(0,Radius,0));
+            CloudPlace p;
+            p.surface = q-n*h; p.up = n; p.air = q+drift; p.y = h; p.see = min(step*.35,190);
+            depth.x += CloudBulk(CloudColumnAt(p,weather.w),p)*step;
+            t += step;
+            step *= 1.65;
+        }
+    }
+    float rise = (CloudRoof-y)/5;
+    [loop] for (int j=0;j<5;j++)
+    {
+        float h = y+rise*(j+.5);
+        float3 q = surface+up*h;
+        CloudPlace p;
+        p.surface = surface; p.up = up; p.air = q+drift; p.y = h; p.see = min(rise*.35,190);
+        depth.y += CloudBulk(CloudColumnAt(p,weather.w),p)*rise;
+    }
+    return min(depth,60);
+}
+
+[numthreads(8,8,1)]
+void MapFront(uint3 id : SV_DispatchThreadID)
+{
+    id.z += uint(_MapSize.w);
+    _MapOut[id] = FrontAt(id,_MapSize.x);
+}
+
+[numthreads(8,8,1)]
+void MapRow(uint3 id : SV_DispatchThreadID)
+{
+    id.z += uint(_MapSize.w);
+    _RowOut[id] = RowAt(id.xy,id.z,_MapSize.x);
+}
+
+[numthreads(8,8,1)]
+void MapClear(uint3 id : SV_DispatchThreadID)
+{
+    id.z += uint(_MapSize.w);
+    float4 map = LOAD_TEXTURE2D_ARRAY(_CloudMap,id.xy,id.z);
+    if (map.a<=0) map.a = -ClearAt(id.xy,id.z,_MapSize.x);
+    _MapOut[id] = map;
+}
+
+[numthreads(8,8,1)]
+void MapLight(uint3 id : SV_DispatchThreadID)
+{
+    id.z += uint(_MapSize.w);
+    _LightOut[id] = LightAt(id,_MapSize.yyz);
+}

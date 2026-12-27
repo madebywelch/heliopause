@@ -1,0 +1,516 @@
+using System;
+using UnityEngine;
+using static Heliopause.OceanWorld;
+
+namespace Heliopause
+{
+    // The world outside, built from what is really around the listener. Each
+    // layer states its own reason to be heard and is silent without it. The
+    // broad wind and rain beds and the thunder belong to StormAudio.
+    public sealed class Soundscape
+    {
+        public enum Layer
+        {
+            Rock, Whistle, Canopy, Canopy2, Canopy3, Canopy4, Grass, Sand, Snow, Surf, Lapping,
+            Helmet, Leaf, Soil, Stone, Water, Submerged
+        }
+
+        public const int Layers=(int)Layer.Submerged+1, Trees=4, Voices=7;
+
+        // What a listener could justify hearing, in metres, metres per second
+        // and fractions. Mix reads nothing else, so any place can be posed.
+        public struct Surroundings
+        {
+            public float Exposure, Density, Helmet, Submerged, HullWater;
+            public float Wind, Rain, Height, Land;
+            public float Rock, Soil, Edge, Loose, Snow, Sward;
+            public float Shore, Swell, Water;
+            public float Cover, Crown;
+            public Vector4 TreeRange, TreeHeight, TreeWind;
+        }
+
+        static float Rise(float from,float to,float v) => Mathf.Clamp01((v-from)/(to-from));
+        static float Ease(float from,float to,float v) => Mathf.SmoothStep(0,1,Rise(from,to,v));
+
+        // Every gain before the listener's own ambience setting. Recordings
+        // share a loudness, so these numbers can be compared with each other.
+        public static void Mix(in Surroundings s,float[] gain)
+        {
+            Array.Clear(gain,0,Layers);
+            float air=Hearing.Level(s.Density)*(1-s.Submerged);
+            float open=air*s.Exposure;
+            // Ground detail belongs to someone standing on it. It is gone
+            // before a climbing ship or a high camera could have heard it.
+            float ground=open*(1-Ease(5,38,s.Height));
+            float land=ground*s.Land;
+            float rain=Mathf.Sqrt(Mathf.Clamp01(s.Rain));
+
+            gain[(int)Layer.Rock]=.58f*land*s.Rock*Mathf.Pow(Rise(2.5f,17,s.Wind),.9f)*(.55f+.45f*s.Edge);
+            gain[(int)Layer.Whistle]=.34f*land*s.Rock*s.Edge*Ease(9,21,s.Wind);
+            for(int i=0;i<Trees;i++)
+            {
+                float height=s.TreeHeight[i];
+                if(height<=0) continue;
+                // A crown is a wide source. It stops growing louder inside
+                // about half its height and fades out by sixty metres.
+                float near=Mathf.Min(1,(1.2f+.42f*height)/Mathf.Max(.1f,s.TreeRange[i]));
+                float size=Mathf.Lerp(.55f,1,Rise(2,9,height));
+                gain[(int)Layer.Canopy+i]=.92f*open*size*near*(1-Ease(32,60,s.TreeRange[i]))*
+                    Mathf.Pow(Rise(.8f,15,s.TreeWind[i]),.8f)*(1-.25f*rain);
+            }
+            gain[(int)Layer.Grass]=.33f*land*s.Sward*Mathf.Pow(Rise(1.2f,14,s.Wind),.85f)*(1-.4f*rain);
+            // Grains leave the ground above a threshold and rain pins them.
+            gain[(int)Layer.Sand]=.46f*land*s.Loose*Ease(5,15,s.Wind)*(1-Ease(0,.12f,s.Rain));
+            gain[(int)Layer.Snow]=.40f*land*s.Snow*Ease(3.5f,13,s.Wind)*(1-Ease(.02f,.25f,s.Rain));
+            float sea=Mathf.Clamp01(s.Swell/.9f);
+            gain[(int)Layer.Surf]=.85f*open*s.Water*sea*(1-Ease(35,120,s.Height))*
+                (1-Ease(90,170,s.Shore))/(1+s.Shore/16);
+            // Close water on stone, or against the skin of a floating hull.
+            float brink=.30f*ground*(1-Ease(6,16,s.Shore))/(1+s.Shore/3);
+            float hull=s.HullWater*(1-s.Submerged)*Mathf.Lerp(.13f,.24f*air,s.Exposure)*(.5f+.5f*sea);
+            gain[(int)Layer.Lapping]=Mathf.Max(brink,hull);
+
+            gain[(int)Layer.Helmet]=.52f*open*s.Helmet*rain*(1-s.Cover)*(1-.45f*s.Crown);
+            gain[(int)Layer.Leaf]=.44f*ground*rain*Mathf.Clamp01(.55f*s.Sward*s.Land+s.Crown);
+            gain[(int)Layer.Soil]=.34f*land*rain*Mathf.Max(s.Soil,s.Loose)*(1-.65f*s.Sward);
+            gain[(int)Layer.Stone]=.36f*land*rain*s.Rock;
+            gain[(int)Layer.Water]=.34f*ground*rain*Mathf.Max(1-s.Land,.8f*(1-Ease(2,11,s.Shore)));
+            gain[(int)Layer.Submerged]=.55f*s.Submerged*s.Exposure;
+        }
+
+        sealed class Channel
+        {
+            public AudioSource source;
+            public AudioLowPassFilter filter;
+            public int layer=-1;
+            public float grip;
+            public bool leaving;
+        }
+
+        readonly Expedition game;
+        readonly FloraField flora;
+        readonly GustBanks banks=new();
+        readonly Channel[] channels=new Channel[Voices];
+        readonly AudioClip[] clips=new AudioClip[Layers];
+        readonly AudioClip[] ice=new AudioClip[3];
+        readonly AudioSource spot;
+        readonly AudioLowPassFilter spotFilter;
+        readonly float[] target=new float[Layers], level=new float[Layers];
+        readonly Stand[] found=new Stand[Trees], trees=new Stand[Trees];
+        readonly System.Random random=new(8861);
+
+        const int Bearings=16, Plots=5;
+        readonly (double east,double north,float open)[] shore=new (double,double,float)[Bearings];
+        readonly (float rock,float soil,float snow,float loose,float edge)[] plots=new (float,float,float,float,float)[Plots];
+        Surroundings here;
+        Vector3 surfAt, windward=Vector3.forward;
+        float scan, lee=1, cover, spread, nextIce=20, iceGain;
+        int plot, bearing, world=-1;
+        double lastEast, lastNorth;
+        bool playing;
+
+        public ref readonly Surroundings Here => ref here;
+        public float Level(Layer layer) => level[(int)layer];
+        public int Playing { get; private set; }
+        // Wind over the listener once a hull or a rock face is upwind of them.
+        public float Lee => lee;
+        public Vector3 Shoreline => surfAt;
+        // The transfer every other outdoor voice shares.
+        public float Cutoff(float metres) => Hearing.Cutoff(metres,here.Density,here.Helmet);
+
+        internal Soundscape(Expedition owner)
+        {
+            game=owner;
+            flora=owner.weather.GetComponent<FloraField>();
+            (AudioSource,AudioLowPassFilter) Voice(string name,bool loop)
+            {
+                var child=new GameObject(name);
+                child.transform.SetParent(owner.weather.transform,false);
+                var source=child.AddComponent<AudioSource>();
+                source.playOnAwake=false;
+                source.volume=0;
+                source.loop=loop;
+                source.dopplerLevel=0;
+                // Mix already accounts for distance. Unity only pans.
+                source.rolloffMode=AudioRolloffMode.Linear;
+                source.minDistance=4000;
+                source.maxDistance=4001;
+                return (source,child.AddComponent<AudioLowPassFilter>());
+            }
+            for(int i=0;i<channels.Length;i++)
+            {
+                channels[i]=new Channel();
+                (channels[i].source,channels[i].filter)=Voice("Surroundings",true);
+            }
+            (spot,spotFilter)=Voice("Distant ice",false);
+            spot.spatialBlend=1;
+        }
+
+        static AudioClip Load(string name) => Resources.Load<AudioClip>("Outdoors/"+name);
+
+        // Tidewillow curtains, copper scales, waxy paddles and needles do not
+        // sound alike. Each world has one tree and one kind of ground cover.
+        void Settle()
+        {
+            Stop();
+            world=World;
+            var tree=Load(world switch {0=>"CanopyFrond",1=>"CanopyScale",2=>"CanopyBlade",_=>"CanopyNeedle"});
+            for(int i=0;i<Trees;i++) clips[(int)Layer.Canopy+i]=tree;
+            clips[(int)Layer.Grass]=Load(Biome(world)==1?"Reed":"Sedge");
+            clips[(int)Layer.Rock]=Load("RockWind");
+            clips[(int)Layer.Whistle]=Load("Whistle");
+            clips[(int)Layer.Sand]=Load("Sand");
+            clips[(int)Layer.Snow]=Load("Snow");
+            clips[(int)Layer.Surf]=Load("Surf");
+            clips[(int)Layer.Lapping]=Load("Lapping");
+            clips[(int)Layer.Helmet]=Load("RainHelmet");
+            clips[(int)Layer.Leaf]=Load("RainLeaf");
+            clips[(int)Layer.Soil]=Load("RainSoil");
+            clips[(int)Layer.Stone]=Load("RainRock");
+            clips[(int)Layer.Water]=Load("RainWater");
+            clips[(int)Layer.Submerged]=Load("Submerged");
+            for(int i=0;i<ice.Length;i++) ice[i]=Load("Ice"+(i+1));
+        }
+
+        public void Stop()
+        {
+            if(!playing) return;
+            playing=false;
+            foreach(var channel in channels) Release(channel);
+            if(spot) { spot.volume=0; spot.Stop(); }
+            Array.Clear(level,0,Layers);
+            Array.Clear(target,0,Layers);
+            Array.Clear(trees,0,Trees);
+            here=default;
+            world=-1;
+            scan=0;
+            lee=1;
+            Playing=0;
+        }
+
+        static void Release(Channel channel)
+        {
+            channel.layer=-1;
+            channel.grip=0;
+            channel.leaving=false;
+            // Weather owns the emitters and can unload first.
+            if(!channel.source) return;
+            channel.source.volume=0;
+            channel.source.Stop();
+        }
+
+        static float Floor(double east,double north) =>
+            TryFloor(east,north,out float y) ? y : ChartHeight(east,north);
+
+        void Survey(int i,double east,double north)
+        {
+            float angle=i*Mathf.PI*.5f+.4f;
+            const float stride=5;
+            double x=i==0?east:east+stride*Mathf.Cos(angle), z=i==0?north:north+stride*Mathf.Sin(angle);
+            float y=Floor(x,z), right=Floor(x+3,z), front=Floor(x,z+3);
+            var normal=new Vector3(y-right,3,y-front).normalized;
+            var ground=Habitat.Sample(x,z,y,normal);
+            bool outcrop=OverlapsRock(x,z,2.6f);
+            float rock=Mathf.Max(ground.Rock,outcrop?.8f:0);
+            // Little of it lies on a bare face, but it still blows across.
+            float snow=Hearing.Snow(ground)*(1-.45f*rock);
+            // Broken relief, open joints and a windy ridge all make edges.
+            float relief=Mathf.Max(Mathf.Abs(right-y),Mathf.Abs(front-y))/3;
+            float edge=Mathf.Clamp01(Mathf.Max(Rise(.10f,.55f,relief),outcrop?.75f:0)*.7f+.35f*ground.Cracks+.5f*ground.Wind);
+            float loose=world==1 ? (1-.62f*ground.Rock)*(1-ground.Grass)*(1-Ease(.42f,.68f,ground.Moisture))*(1-snow) : 0;
+            plots[i]=(rock,ground.Soil,snow,loose,edge);
+        }
+
+        // Walk outwards until dry land meets water, or the reverse offshore.
+        void Coast(int i,double east,double north,bool wet)
+        {
+            float angle=i*2*Mathf.PI/Bearings;
+            float x=Mathf.Cos(angle), z=Mathf.Sin(angle);
+            bool Wet(float r) => Floor(east+x*r,north+z*r)<-OpenOcean.Draft;
+            float last=0;
+            shore[i]=default;
+            for(float r=2.5f;r<175;r=r*1.38f+1)
+            {
+                if(Wet(r)==wet) { last=r; continue; }
+                for(int k=0;k<4;k++)
+                {
+                    float middle=.5f*(last+r);
+                    if(Wet(middle)==wet) last=middle;
+                    else r=middle;
+                }
+                // Only depth beyond the brink can raise a breaking wave. A
+                // pool on the shelf laps but has no surf.
+                float beyond=wet?r-14:r+14;
+                float depth=-OpenOcean.Draft-Floor(east+x*beyond,north+z*beyond);
+                shore[i]=(east+x*r,north+z*r,.02f+Mathf.Clamp01(depth/1.4f));
+                return;
+            }
+        }
+
+        void Sense(Vector3 ear,Quaternion turn,Quaternion inverse,float dt)
+        {
+            var eye=turn*ear;
+            double east=game.Latitude*Radius+eye.x, north=game.SurfaceAngle*Radius+eye.z;
+            float height=game.Local.Position.y+eye.y;
+            float floor=Floor(east,north);
+            bool wet=floor<-OpenOcean.Draft;
+            bool jumped=Math.Abs(east-lastEast)+Math.Abs(north-lastNorth)>25;
+            for(int i=0;i<(jumped?Plots:1);i++) Survey(plot=(plot+1)%Plots,east,north);
+            for(int i=0;i<(jumped?Bearings:1);i++) Coast(bearing=(bearing+1)%Bearings,east,north,wet);
+            lastEast=east;
+            lastNorth=north;
+
+            var air=game.weather.LocalAir;
+            here.Density=air.Density;
+            here.Rain=air.Rain;
+            here.Exposure=game.weather.StormSound.Exposure;
+            bool walking=game.Outside && !game.Exterior;
+            here.Helmet=walking?1:0;
+            here.Land=wet?0:1;
+            here.Height=Mathf.Max(0,height-Mathf.Max(floor,-OpenOcean.Draft));
+            here.Submerged=wet && height<-OpenOcean.Draft ? 1 : 0;
+            here.HullWater=game.Afloat ? 1/(1+.0025f*ear.sqrMagnitude) : 0;
+            here.Rock=here.Soil=here.Snow=here.Loose=here.Edge=0;
+            foreach(var p in plots)
+            {
+                here.Rock+=p.rock/Plots;
+                here.Soil+=p.soil/Plots;
+                here.Snow+=p.snow/Plots;
+                here.Loose+=p.loose/Plots;
+                here.Edge+=p.edge/Plots;
+            }
+
+            // The hull, a boulder or a cliff upwind leaves still air behind
+            // it. A trunk is too thin to shelter anyone.
+            var flow=air.SurfaceWind;
+            float speed=flow.magnitude;
+            float shelter=0, roof=0;
+            if(walking)
+            {
+                if(speed>.5f && Physics.Raycast(ear,inverse*(flow/-speed),out var hit,15,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && !hit.collider.TryGetComponent<FloraTrunk>(out _))
+                    shelter=.66f*(1-hit.distance/15);
+                if(Physics.Raycast(ear,inverse*Vector3.up,out hit,14,Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore) && !hit.collider.TryGetComponent<FloraTrunk>(out _)) roof=1;
+            }
+            float ease=1-Mathf.Exp(-dt/.7f);
+            lee=Mathf.Lerp(lee,1-shelter,jumped?1:ease);
+            cover=Mathf.Lerp(cover,roof,jumped?1:ease);
+            here.Cover=cover;
+            here.Wind=speed*lee*(1+.7f*banks.At(east,north,air.Drift));
+            windward=speed>.1f ? inverse*(flow/-speed) : windward;
+
+            here.Sward=here.Land>0 && here.Height<14 ? flora.Sward(ear) : 0;
+            Crowns(ear,air,speed);
+            Waterline(ear,inverse,east,north,height,air);
+        }
+
+        // Hold each tree in its own slot while it remains one of the nearest.
+        // A newcomer waits for a slot to fade rather than cutting in.
+        void Crowns(Vector3 ear,Squall air,float speed)
+        {
+            int count=here.Height<70 ? flora.Listen(ear,62,found) : 0;
+            for(int i=0;i<Trees;i++)
+            {
+                int match=count;
+                if(trees[i].Height>0)
+                    for(match=0;match<count && found[match].Site!=trees[i].Site;) match++;
+                if(match<count) (trees[i],found[match].Height)=(found[match],0);
+                else trees[i].Height=0;
+            }
+            here.Crown=0;
+            for(int i=0;i<Trees;i++)
+            {
+                if(trees[i].Height==0 && level[(int)Layer.Canopy+i]<Faint)
+                    for(int k=0;k<count;k++)
+                    {
+                        if(found[k].Height==0) continue;
+                        (trees[i],found[k].Height)=(found[k],0);
+                        break;
+                    }
+                ref readonly var tree=ref trees[i];
+                here.TreeHeight[i]=tree.Height;
+                here.TreeRange[i]=tree.Range;
+                here.TreeWind[i]=speed*(1+1.15f*banks.At(tree.East,tree.North,air.Drift));
+                if(tree.Height==0) continue;
+                var overhead=tree.Crown-ear;
+                float across=new Vector2(overhead.x,overhead.z).magnitude;
+                here.Crown=Mathf.Max(here.Crown,1-Ease(.2f*tree.Height,.6f*tree.Height+1.5f,across));
+            }
+        }
+
+        // Surf comes from the side the water is on. In a cove it surrounds the
+        // listener, on a straight beach it is a line to one side.
+        void Waterline(Vector3 ear,Quaternion inverse,double east,double north,float height,Squall air)
+        {
+            float total=0, open=0, nearest=400;
+            var pull=Vector3.zero;
+            foreach(var brink in shore)
+            {
+                if(brink.open<=0) continue;
+                var way=new Vector3((float)(brink.east-east),0,(float)(brink.north-north));
+                float metres=way.magnitude, weight=1/((metres+2)*(metres+2));
+                nearest=Mathf.Min(nearest,metres);
+                total+=weight;
+                open+=weight*brink.open;
+                pull+=way*(weight/Mathf.Max(.1f,metres));
+            }
+            here.Shore=nearest;
+            here.Water=total>0 ? open/total : 0;
+            here.Swell=Swell(world,air.Storm)*(.55f+.6f*Mathf.Clamp01(air.SurfaceWind.magnitude/18));
+            float bearing=total>0 ? pull.magnitude/total : 0;
+            spread=Mathf.Lerp(200,50,bearing);
+            if(bearing>.02f) surfAt=ear+inverse*(pull.normalized*Mathf.Min(nearest,80)+Vector3.down*(height+OpenOcean.Draft));
+        }
+
+        // Below this a layer has nothing left to give and returns its voice.
+        const float Faint=.004f;
+
+        static float Settling(int layer) => layer switch
+        {
+            >=(int)Layer.Canopy and <=(int)Layer.Grass => .30f,
+            (int)Layer.Submerged => .12f,
+            _ => .45f
+        };
+
+        public void Tick(float dt)
+        {
+            if(dt<=0 || AudioListener.pause) return;
+            var air=game.weather.LocalAir;
+            if(game.InOrbit || game.Route.Active || game.AtTitle || game.Lost || air.Density<=0 ||
+                game.Settings.ambience<=0 || game.Settings.volume<=0)
+            {
+                Stop();
+                return;
+            }
+            if(world!=World) Settle();
+            playing=true;
+            var ear=game.eyes.transform.position;
+            if((scan-=dt)<=0)
+            {
+                scan=.12f;
+                // Nothing on the ground carries to a ship this high.
+                if(game.Local.Position.y>500) { here=default; Array.Clear(target,0,Layers); }
+                else
+                {
+                    Sense(ear,game.Rotation,Quaternion.Inverse(game.Rotation),.12f);
+                    Mix(here,target);
+                }
+            }
+            for(int i=0;i<Layers;i++) level[i]+=(target[i]-level[i])*(1-Mathf.Exp(-dt/Settling(i)));
+            Voice(ear,dt);
+            Ice(ear,dt);
+        }
+
+        // There are more reasons to make a sound than voices to spend on it.
+        // The loudest layers hold the channels and every change crossfades.
+        void Voice(Vector3 ear,float dt)
+        {
+            for(int i=0;i<Layers;i++)
+            {
+                if(level[i]<Faint*1.5f || !clips[i]) continue;
+                Channel free=null, quietest=null;
+                bool held=false, turning=false;
+                foreach(var channel in channels)
+                {
+                    if(channel.layer==i) { held=true; break; }
+                    if(channel.layer<0) free??=channel;
+                    else if(channel.leaving) turning=true;
+                    else if(quietest==null || level[channel.layer]<level[quietest.layer]) quietest=channel;
+                }
+                if(held) continue;
+                if(free==null)
+                {
+                    if(!turning && level[i]>1.5f*level[quietest.layer]) quietest.leaving=true;
+                    continue;
+                }
+                var clip=clips[i];
+                if(clip.loadState==AudioDataLoadState.Unloaded) clip.LoadAudioData();
+                if(clip.loadState!=AudioDataLoadState.Loaded) continue;
+                free.layer=i;
+                free.source.clip=clip;
+                free.source.timeSamples=random.Next(clip.samples);
+                free.source.Play();
+            }
+            Playing=0;
+            float ambience=game.Settings.ambience;
+            foreach(var channel in channels)
+            {
+                int i=channel.layer;
+                if(i<0) continue;
+                if(level[i]<Faint) channel.leaving=true;
+                channel.grip=Mathf.MoveTowards(channel.grip,channel.leaving?0:1,dt/.9f);
+                if(channel.leaving && channel.grip==0) { Release(channel); continue; }
+                Playing++;
+                var source=channel.source;
+                float bed=(Layer)i is Layer.Rock or Layer.Whistle or >=Layer.Helmet and <=Layer.Water ? StormAudio.Bed : 1;
+                source.volume=ambience*bed*level[i]*Mathf.Sin(channel.grip*Mathf.PI*.5f);
+                Place(channel,(Layer)i,ear);
+            }
+        }
+
+        void Place(Channel channel,Layer layer,Vector3 ear)
+        {
+            var source=channel.source;
+            float metres=1.5f, blend=0, pitch=1, wide=0;
+            switch(layer)
+            {
+                case Layer.Canopy: case Layer.Canopy2: case Layer.Canopy3: case Layer.Canopy4:
+                    ref readonly var tree=ref trees[(int)layer-(int)Layer.Canopy];
+                    source.transform.position=tree.Crown;
+                    metres=tree.Range;
+                    blend=1;
+                    wide=Mathf.Lerp(140,25,metres/30);
+                    // A taller crown moves larger, slower limbs.
+                    pitch=Mathf.Clamp(1.10f-.012f*tree.Height,.86f,1.08f);
+                    break;
+                case Layer.Surf:
+                    source.transform.position=surfAt;
+                    metres=here.Shore;
+                    blend=1;
+                    wide=spread;
+                    break;
+                case Layer.Lapping:
+                    bool hull=here.HullWater>0;
+                    source.transform.position=hull ? ear+Vector3.down*2 : surfAt;
+                    blend=hull?.4f:.85f;
+                    wide=100;
+                    break;
+                case Layer.Rock: case Layer.Whistle:
+                    pitch=.93f+.012f*Mathf.Min(14,here.Wind);
+                    break;
+            }
+            // No two passes through a loop may line up.
+            pitch*=1+.05f*(Noise(new Vector3(Time.time*.09f,(int)layer*7.31f,3))-.5f);
+            source.pitch=pitch;
+            source.spatialBlend=blend;
+            source.spread=wide;
+            source.panStereo=blend>0 ? 0 : .22f*Vector3.Dot(game.eyes.transform.right,windward);
+            channel.filter.cutoffFrequency=layer switch
+            {
+                Layer.Helmet => 17000,
+                Layer.Submerged => 2600,
+                _ => Hearing.Aperture(Cutoff(metres),here.Exposure)
+            };
+        }
+
+        // Sheet ice on Rime gives way once in a while, a long way off.
+        void Ice(Vector3 ear,float dt)
+        {
+            bool frozen=world==3 && here.Snow>.35f && here.Height<40 && here.Submerged==0;
+            if(frozen && !spot.isPlaying && (nextIce-=dt)<=0)
+            {
+                nextIce=22+60*(float)random.NextDouble();
+                float bearing=2*Mathf.PI*(float)random.NextDouble();
+                iceGain=.16f+.14f*(float)random.NextDouble();
+                spot.transform.position=ear+new Vector3(Mathf.Cos(bearing),0,Mathf.Sin(bearing))*200;
+                spot.clip=ice[random.Next(ice.Length)];
+                spot.pitch=.86f+.24f*(float)random.NextDouble();
+                if(spot.clip) spot.Play();
+            }
+            if(!spot.isPlaying) return;
+            spot.volume=game.Settings.ambience*iceGain*Hearing.Level(here.Density)*here.Exposure*(1-here.Submerged);
+            spotFilter.cutoffFrequency=Hearing.Aperture(Cutoff(420),here.Exposure);
+        }
+    }
+}

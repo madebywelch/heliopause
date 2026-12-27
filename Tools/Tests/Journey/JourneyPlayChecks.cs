@@ -85,8 +85,10 @@ namespace Heliopause
 
         static void CheckTrikeParking(Expedition game)
         {
+            game.Cells.Provision();
             var bike=game.Trike??new CargoTrike(game);
             var initial=TrikeRecord.Capture(bike);
+            var cells=game.Cells.Ledger.Snapshot();
             var reserve=bike.Tether.Seconds;
             try
             {
@@ -107,26 +109,28 @@ namespace Heliopause
                 var position=initial.Position+Vector3.right*.32f;
                 var rotation=Quaternion.Euler(0,174,0);
                 bike.Root.SetPositionAndRotation(position,rotation);
-                bike.RestoreFuel(0);
+                bike.RestoreCharge(0);
                 bike.Tether.Restore(0);
                 bike.ToggleService();
                 Require(bike.Servicing,"a parked trike can be saved during service");
                 var saved=JsonUtility.FromJson<TrikeRecord>(JsonUtility.ToJson(TrikeRecord.Capture(bike)));
                 float oxygen=bike.Tether.Seconds;
+                var flat=game.Cells.Ledger.Snapshot();
                 bike.Root.SetPositionAndRotation(initial.Position,initial.Rotation);
-                bike.RestoreFuel(CargoTrike.FuelCapacity);
+                bike.RestoreCharge(CargoTrike.BatteryKWh);
                 bike.Tether.Restore(TrikeTether.Capacity);
                 bike.ToggleService();
                 Require(bike.Servicing,"service line was live before restore");
                 saved.Restore(bike,oxygen);
+                Require(game.Cells.Ledger.Restore(flat),"saved cells restored");
                 Require(!bike.Servicing && !bike.Tether.Connected && bike.Tether.Seconds==0 &&
-                    bike.Docked && bike.FuelLitres==0 && bike.Root.position==position &&
+                    bike.Docked && bike.ChargeKWh==0 && bike.Root.position==position &&
                     Mathf.Abs(Quaternion.Dot(bike.Root.rotation,rotation))>.999999f,
-                    "restored trike keeps custom berth, heading and both empty tanks with hoses detached");
+                    "restored trike keeps custom berth, heading and no charge or air with hoses detached");
                 bike.Root.position=position+Vector3.back*20;
                 var outside=TrikeRecord.Capture(bike);
-                Require(outside.Present && !outside.Parked && outside.Litres==0,
-                    "surface parking keeps fuel without attaching a world position to the deck");
+                Require(outside.Present && !outside.Parked && bike.ChargeKWh==0,
+                    "surface parking keeps charge without attaching a world position to the deck");
             }
             finally
             {
@@ -134,7 +138,7 @@ namespace Heliopause
                 else
                 {
                     bike.Root.SetPositionAndRotation(initial.Position,initial.Rotation);
-                    bike.RestoreFuel(initial.Litres);
+                    game.Cells.Ledger.Restore(cells);
                     bike.Tether.Restore(reserve);
                 }
             }

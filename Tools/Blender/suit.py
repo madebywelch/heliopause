@@ -1172,8 +1172,8 @@ def glove(side, name):
 
 
 def walking_helmet():
-    # Use the same outer helmet shell as the seated pilot. The player camera
-    # suppresses this individual mesh while looking out through the visor.
+    # A stand-in on the right pivot. The game keeps the object and fits the
+    # mirrored dome and neck ring from Runtime/BubbleHelmet.cs in its place.
     from pilot import helmet
 
     helmet()

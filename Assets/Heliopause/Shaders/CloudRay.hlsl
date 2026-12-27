@@ -1,0 +1,242 @@
+#ifndef HELIOPAUSE_CLOUD_RAY
+#define HELIOPAUSE_CLOUD_RAY
+#include "CloudField.hlsl"
+
+// Droplets throw most light forward, which lights the thin rims of a cloud
+// that stands before the sun. Isotropic scattering is one.
+float CloudPhase(float cosine, float narrowness)
+{
+    float2 g = float2(.8,-.3)*narrowness;
+    float2 lobe = rcp(1+g*g-2*g*cosine);
+    return min(8,dot((1-g*g)*lobe*sqrt(lobe),float2(.8,.2)));
+}
+
+// The far end of a sightline inside the shell that holds all weather, and
+// where it enters. Rationalized like Intersection to keep metres near the ground.
+float2 CloudShell(float rayY, float height, float ground, float roof)
+{
+    float b = rayY*(Radius+height), c = (height-roof)*(2*Radius+height+roof);
+    float root = b*b-c;
+    if (root<0 || (c>0 && b>0)) return -1;
+    root = sqrt(root);
+    float start = c>0 ? c/(root-b) : 0;
+    float finish = b>0 ? -c/(root+b) : root-b;
+    if (ground>0) finish = min(finish,ground);
+    return float2(start,min(finish,start+440000));
+}
+
+float3 CloudSun(float dust) { return lerp(float3(1.86,1.77,1.60),float3(1.88,1.52,1.16),dust); }
+float3 CloudSky(float dust) { return lerp(float3(.19,.31,.52),float3(.40,.32,.25),dust); }
+
+// Light on one point of a cloud from the sun and the open sky.
+float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float anvil, float rain, float3 lobes,
+                 float3 sun, float world, float dust, float stride, float trans)
+{
+    float extinction = dense+anvil+rain;
+    // Coloured extinction: the sun is still up over a head that stands
+    // above the dusk, and its light has crossed less air on the way.
+    float slope = dot(p.up,sun), solar = slope+sqrt(2*max(0,p.y)/Radius)*.8;
+    float day = smoothstep(-.10,.02,solar)*saturate(Insolation(p.up,world));
+    float2 depth = CloudLight(p.surface,p.y);
+    float3 beam = 0;
+    if (day>.001)
+    {
+        // Step towards the sun through the form at hand for the creases
+        // between heads, then read the rest of the way from the volume.
+        float step = max(anvil>dense ? 160 : 45,stride*.45), along = 0, optical = 0;
+        // Ice, rain and whatever shines out of the depth of a cloud need no
+        // fine shadow.
+        int taps = dense>anvil+rain && trans>.35 && depth.r<14 ? 2 : 1;
+        for (int j=0;j<taps;j++)
+        {
+            float at = along+step*.5, hn, h = p.y+slope*at;
+            CloudPlace q = p;
+            q.air = p.air+sun*at; q.y = h; q.see = max(p.see,step*.3);
+            float4 shape = CloudHeads(q.air,h,c.deep,q.see,c.broad);
+            float mass = CloudMass(c,shape,h,hn);
+            if (hn>0 && hn<1.2)
+            {
+                float3 curl = float3(shape.b-.5,c.broad.a-.5,.5-shape.b)*lerp(150,300,c.deep);
+                if (j<1) mass += (CloudDetail(q.air+curl,1300,q.see).b-.40)*.34*smoothstep(-.05,.1,mass);
+                optical += CloudThick*saturate((mass-.06)*3)*exp(-8*c.melt)*step;
+            }
+            if (anvil>0) optical += CloudAnvil(c,q,false)*step;
+            along += step;
+            step *= 3;
+        }
+        optical += CloudLight(p.surface+(sun-p.up*slope)*along,p.y+slope*along).r;
+        // Each octave stands for light scattered again. It travels deeper
+        // and forgets its direction, so dense towers still glow within.
+        beam = dot(lobes,exp(-optical*float3(1,.44,.19)))*(1-.7*rain/extinction);
+    }
+    float3 night = float3(.005,.009,.019), tint = SolarTint(solar,dust);
+    // Sky from above, dimmed by all the cloud overhead. What still arrives
+    // under a great depth has been scattered so often that it turned blue.
+    float thick = smoothstep(2,14,depth.g);
+    float least = lerp(.20,.46,anvil/extinction*smoothstep(6,18,length(c.place.xy)));
+    float3 ambient = CloudSky(dust)*lerp(float3(1,1,1),tint,lerp(.35,.10,thick))*smoothstep(-.18,.16,solar)
+                   * o.sky*lerp(least,1,exp(-.20*depth.g));
+    ambient *= lerp(float3(1,1,1),lerp(float3(.72,.90,1.15),float3(1,1,1),dust),thick);
+    // Ice is lit through its own depth and keeps the white of the sun.
+    ambient *= lerp(float3(1,1,1),float3(1.45,1.08,.76),(1-dust)*anvil/extinction);
+    // A little returns from the ground, where sunlight reaches it.
+    float lit = exp(-.5*CloudLight(p.surface,0).r);
+    ambient += float3(.075,.085,.085)*day*tint*(1-smoothstep(0,5000,p.y))*lit*(1-.5*o.sky);
+    float3 light = (CloudSun(dust)*tint*day*beam+max(ambient,night*o.sky))*o.relief;
+    [unroll] for (int k=0;k<3;k++)
+    {
+        float3 away = (p.surface+p.up*p.y-_CloudBolt[k].xyz)/1000;
+        float gone = dot(away,away);
+        light += _CloudBolt[k].w*float3(.66,.76,1)*exp(-sqrt(gone)/3.2)/(1+.5*gone)*(.4+.6*o.sky);
+    }
+    return light;
+}
+
+// The cirrus is one thin sheet. Light from it, and the share that passes.
+float4 CloudIce(float3 q, float3 air, float3 direction, float see, float world, float3 lobes, float3 sun, float dust)
+{
+    float3 up = normalize(q+float3(0,Radius,0));
+    float solar = dot(up,sun)+.085, day = smoothstep(-.10,.02,solar)*saturate(Insolation(up,world));
+    float fade = exp(-CloudCirrus(q-up*CirrusBase,air,see,up)/(abs(dot(up,direction))+.12));
+    float3 sunlight = CloudSun(dust)*SolarTint(solar,dust)*day*(.5*lobes.x+lobes.y+lobes.z)*.8;
+    return float4((1-fade)*(sunlight+CloudSky(dust)*smoothstep(-.18,.16,solar)),fade);
+}
+
+// The share of a cloud lost in the air before it. The mist lies below it, but
+// over a hundred kilometres clean air alone hides the most of a storm.
+float CloudHaze(float away, float rayY, float height)
+{
+    float far = away/90000;
+    return 1-pow(1-min(.999,AirHaze(away,rayY,height)),.28)*exp(-far*far*_AirMass.w);
+}
+
+// March one sightline. Returns the light added and the share of whatever
+// lies behind that remains, with the mean distance of what was met. A pixel
+// spans so many metres per metre of distance. A quicker pace is coarser.
+float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float ground, float world,
+                float offset, float pixel, int budget, float pace, out float distance)
+{
+    distance = 0;
+    float2 path = CloudShell(rayY,height,ground,CloudRoof);
+    if (_CloudSpan.x<=0 || _CloudCentre.w!=world || path.y<=path.x) return float4(0,0,0,1);
+
+    float4 weather = WeatherDomain(world);
+    float3 drift = weather.xyz+float3(1.45,.64,-.88)*_AirMass.z;
+    float3 sun = SolarDirection(world);
+    float dust = Aerosol(world), cosine = dot(direction,sun);
+    float3 lobes = float3(CloudPhase(cosine,1),.5*CloudPhase(cosine,.5),.25*CloudPhase(cosine,.25));
+
+    float trans = 1, veil = 0, weight = 0, far = 0;
+    float3 light = 0;
+    float sheet = height<CirrusBase ? CloudShell(rayY,height,0,CirrusBase).y : CloudShell(rayY,height,0,CirrusBase).x;
+    if (sheet<=0 || sheet>path.y) sheet = 1e9;
+    // From far above the whole shell is near in depth. Cross it in few strides.
+    float aloft = smoothstep(14000,60000,height), broad = .010*(path.y-path.x)*aloft;
+    // The shell is a few pixels thick at the limb. End it softly there.
+    float limb = ground>0 ? 1 : lerp(1,smoothstep(6500,0,(Radius+height)*sqrt(saturate(1-rayY*rayY))-Radius),aloft);
+    float t = path.x, clear = path.x, shut = 0, grow = 1;
+    [loop] for (int i=0;i<=budget;i++)
+    {
+        // The skin of a cloud is met with strides of about two pixels. Longer
+        // sightlines that graze a whole sky of heaps open them up in the end.
+        float fine = pace*max(max(26,t*pixel*1.9),broad)*(1+max(0,i-budget/2)*.05);
+        float spare = i>budget*2/3 ? (path.y-t)/(budget+1-i) : 0;
+        bool late = i>budget-6; // no time left to look closely
+        bool over = t>=path.y || trans<.04 || i==budget;
+        if (t>=sheet || over && sheet<path.y && trans>.04)
+        {
+            float3 q = origin+direction*sheet;
+            float4 ice = CloudIce(q,q+drift,direction,sheet*pixel,world,lobes,sun,dust);
+            ice = lerp(float4(0,0,0,1),ice,limb);
+            float haze = CloudHaze(sheet,rayY,height);
+            light += trans*(1-haze)*ice.rgb;
+            veil += trans*(1-ice.a)*haze;
+            trans *= ice.a;
+            sheet = 1e9;
+        }
+        if (over) break;
+        offset = frac(offset+.6180340);
+        float radius = Radius+height, radial = t*(t+2*radius*rayY);
+        float3 q = origin+direction*t;
+        CloudPlace p;
+        p.y = height+radial/(sqrt(max(0,radius*radius+radial))+radius);
+        p.up = (q+float3(0,Radius,0))/(Radius+p.y);
+        p.surface = q-p.up*p.y;
+        p.air = q+drift;
+        p.see = max(t*pixel,fine*.6);
+        float rise = dot(p.up,direction);
+        float gap = shut>0 || grow>1 ? 0 : CloudGap(p,weather.w,rise);
+        if (gap>fine)
+        {
+            clear = t;
+            t += max(gap,spare)*(.85+.15*offset);
+            continue;
+        }
+        CloudColumn c = CloudColumnAt(p,weather.w);
+        CloudPoint o = CloudAt(c,p,t);
+        bool dense = o.extinction>2e-6;
+        // A leap ended inside. Halve the way back until the skin is found, so
+        // that neighbouring pixels meet it at one depth and not in grains.
+        if (dense && !late && t-clear>fine*.7) { shut = t; t = .5*(t+clear); continue; }
+        if (!dense && shut>0)
+        {
+            clear = t;
+            t = !late && shut-t>fine*.7 ? .5*(t+shut) : shut;
+            if (t==shut) clear = shut-fine*.5;
+            continue;
+        }
+        shut = 0;
+        float anvil = CloudAnvil(c,p,true);
+        // Around the eye the rain is drawn as drops and as fog.
+        float rain = CloudRain(c,p)*lerp(.15,1,smoothstep(700,6500,t));
+        float extinction = o.extinction+anvil+rain, step;
+        if (dense) { step = max(fine*grow,late ? spare : 0); grow = min(grow*1.5,6); }
+        else
+        {
+            grow = 1;
+            clear = t;
+            // Clear air above and beside the heads, and the thin media in it.
+            step = o.clear;
+            if (p.y<c.base) step = max(step,(c.base-p.y)/(max(0,rise)+.12));
+            // A plate is wide and no thicker than two kilometres. The flatter it
+            // is crossed the longer the strides may be.
+            float glide = (250+.012*t)*min(3,.45/(abs(rise)+.08));
+            bool stormy = c.rain>.02 || c.place.z>0 && dot(c.place.xy,c.place.xy)<600;
+            float thin = extinction>1e-7 ? (anvil>rain ? glide : 450+.02*t) : stormy ? 1300+.03*t : 5000+.05*t;
+            float2 ice = AnvilSpan(c);
+            if (extinction<1e-7 && c.anvil>.01)
+                thin = min(thin,max(1.4*glide,max((ice.x-p.y)/(max(0,rise)+.06),(p.y-ice.y)/(max(0,-rise)+.06))));
+            step = clamp(step,fine*1.3,max(fine*1.3,thin));
+            step = max(step,spare);
+        }
+        step *= lerp(.85+.3*offset,.4+1.2*offset,aloft);
+        if (extinction>1e-7)
+        {
+            // The plate of a storm is dark underneath and open to the sky on top.
+            o.sky = lerp(o.sky,lerp(.45,1,smoothstep(-900,900,p.y-AnvilBase)),anvil/extinction);
+            o.relief = lerp(1,o.relief,o.extinction/extinction);
+            // Falling water is clear. It passes on far less light than droplets do.
+            o.albedo = lerp(o.albedo,.42,rain/extinction);
+            float3 glow = CloudGlow(c,p,o,o.extinction,anvil,rain,lobes,sun,world,dust,step,trans);
+            float fade = exp(-extinction*limb*min(step,path.y-t));
+            // Distant banks sink into the haze that already colours the sky
+            // behind them, so the horizon never cuts them off.
+            float haze = CloudHaze(t,rayY,height);
+            float share = trans*(1-fade);
+            light += share*(1-haze)*o.albedo*glow;
+            veil += share*haze;
+            far += share*t;
+            weight += share;
+            trans *= fade;
+        }
+        t += step;
+        if (dense) clear = t;
+    }
+    trans = saturate(trans*1.04-.04);
+    distance = weight>0 ? far/weight : path.y;
+    // Looking down, the haze lies before the ground and not before the sky.
+    if (ground>0) light += veil*HazeRadiance(direction);
+    else trans += veil;
+    return float4(light,trans);
+}
+#endif

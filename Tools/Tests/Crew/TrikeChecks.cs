@@ -23,9 +23,9 @@ namespace Heliopause
             var service=pose;
             service.Servicing=true;
             Verify(Accept(service.Write(),out var pumping) && service.Changed(stowed) && pumping.Servicing &&
-                !pumping.Changed(service),"a dock connection replicates even at full tanks");
+                !pumping.Changed(service),"a dock connection replicates even when fully charged");
             service.Air=38.5f;
-            service.Fuel=3.625f;
+            service.Charge=3.625f;
             Verify(service.Changed(pumping) && Accept(service.Write(),out pumping) &&
                 !pumping.Changed(service),"service gauges follow the owner's reserves");
             service.Connected=true;
@@ -37,7 +37,7 @@ namespace Heliopause
             service.Docked=true;
             service.Position=new(1.45f,TrikeModel.Deck,-10.9f);
             Verify(CargoTrike.InBay(service.Position,service.Rotation) && !Accept(service.Write(),out _),
-                "a parked receiver beyond the reel's reach cannot refuel");
+                "a parked receiver beyond the reel's reach cannot charge");
             service=pose;
             service.Scope.Active=true;
             Verify(!Accept(service.Write(),out _),"dismount clears the LIFE page");
@@ -61,11 +61,11 @@ namespace Heliopause
             pose.Speed=-2.8f;
             pose.Throttle=-.7f;
             pose.Slack=.85f;
-            pose.Fuel=CargoTrike.FuelCapacity+.01f;
-            Verify(!Accept(pose.Write(),out _),"reject excess trike fuel");
-            pose.Fuel=3.8f;
+            pose.Charge=CargoTrike.BatteryKWh+.01f;
+            Verify(!Accept(pose.Write(),out _),"reject excess trike charge");
+            pose.Charge=3.8f;
             var packet=pose.Write();
-            Verify(Accept(packet,out var riding) && !pose.Changed(riding),"powered trike, lamp, fuel, rider, case and air line");
+            Verify(Accept(packet,out var riding) && !pose.Changed(riding),"powered trike, lamp, charge, rider, case and air line");
             var route=pose;
             route.NavTarget=new Vector3(0,-3,-21);
             Verify(Accept(route.Write(),out var home) && home.Changed(riding) && !home.Changed(route),
@@ -192,8 +192,41 @@ namespace Heliopause
             var berth=new Vector3(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth);
             Verify(bike && (bike.position-berth).sqrMagnitude<.0001f &&
                 bike.GetComponent<BoxCollider>().enabled && !deck.transform.Find("Trike traverse") &&
-                !bike.Find("Steering head/Driving beam").GetComponent<Light>().enabled,
+                !bike.Find("Chassis/Steering head/Driving beam").GetComponent<Light>().enabled,
                 "crew trike rests on deck with physical contact and unpowered lights");
+            VerifyCrewRuts(captain);
+        }
+
+        // The captain's trike is only a pose here. Roll it over the ground
+        // beside the ship and look for the track that this side must draw.
+        void VerifyCrewRuts(int captain)
+        {
+            var probe=new GameObject("Rolling probe").transform;
+            int slot=1+crew.Pilot(captain).Dock, laid=0, ground=0, down=0;
+            float deepest=0;
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            // A frame shows each crewmate's trike once and ignores any more. Start
+            // a new one for every step of this drive.
+            var tracks=crew.Get<CrewTracks>();
+            var frame=typeof(CrewTracks).GetField("frame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            for(int i=0;i<90;i++)
+            {
+                if(!Physics.Raycast(new Vector3(10+.1f*i,8,3)+up*6,-up,out var hit,40,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                    !GroundBed.Terrain(hit.collider)) continue;
+                ground++;
+                var ahead=Vector3.Cross(Vector3.back,hit.normal);
+                probe.SetPositionAndRotation(hit.point,Quaternion.LookRotation(ahead,hit.normal));
+                frame.SetValue(tracks,-1);
+                tracks.Trike(captain,probe,true);
+                var land=game.GetComponent<Footprints>();
+                if(!land) continue;
+                laid=land.Tracks.Count;
+                float depth=land.Vehicle(slot)?.Depth(0) ?? 0;
+                deepest=Mathf.Max(deepest,depth);
+                if(depth>.004f) down++;
+            }
+            Destroy(probe.gameObject);
+            Verify(laid>20 && deepest>.004f,$"a crewmate's wheels press {1000*deepest:F0} mm tracks into this side's ground, {laid} joints, front wheel down on {down} of {ground} steps");
         }
 
         static bool RemoteService(int peer,bool active)
@@ -201,9 +234,9 @@ namespace Heliopause
             var deck=GameObject.Find("Crew trike frame "+peer);
             if(!deck) return false;
             var bike=deck.transform.Find("Cargo trike");
-            var plug=bike.Find("Trike inlet/Service plug");
+            var plug=bike.Find("Chassis/Trike inlet/Service plug");
             var hose=deck.transform.Find("Service reel/Air hose");
-            var screen=bike.Find("Steering head/Trike instruments");
+            var screen=bike.Find("Chassis/Steering head/Trike instruments");
             return plug && hose && screen && plug.gameObject.activeInHierarchy==active &&
                 hose.GetComponent<MeshRenderer>().enabled==active && screen.gameObject.activeInHierarchy==active;
         }
@@ -217,7 +250,7 @@ namespace Heliopause
                     "docked trike uses the service reel and locks out riding");
             }
             if(!IsHost || Matched)
-                yield return Wait("remote service plug, hose and fuel gauges visible",()=>RemoteService(Other,true));
+                yield return Wait("remote service plug, hose and charge gauges visible",()=>RemoteService(Other,true));
             yield return Sync("trikes-connected");
         }
 

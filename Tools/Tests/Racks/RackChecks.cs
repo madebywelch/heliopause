@@ -211,9 +211,11 @@ namespace Heliopause
                 yield return null;
                 Capture(camera,"Forward");
                 motor.enabled=false;
-                for(int i=-1;i<=1;i++)
+                // The parked trike stands 0.35 m to port of the middle, so that
+                // both of its cells can be reached. A metre stays clear beside it.
+                foreach(float lane in new[]{0,.245f,.49f})
                 {
-                    var sole=new Vector3(.49f*i,.37f,-9.76f);
+                    var sole=new Vector3(lane,.37f,-9.76f);
                     Check(!Physics.CapsuleCast(sole,sole+Vector3.up*1.16f,.286f,Vector3.back,7.10f),
                         $"Walkable aisle at x={sole.x:F2}");
                 }

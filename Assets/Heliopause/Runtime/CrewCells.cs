@@ -1,0 +1,309 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // The host owns the only ledger. Guests ask it to move a cell and meter
+    // the charge of those mounted in their own ship. Two hands on one cell
+    // arrive in some order, and the second finds a newer revision.
+    internal sealed class CrewCells : CrewReplica
+    {
+        internal enum Kind : byte { Request, Meter, State, All, Refused }
+        const int CellBytes=71, MeterBytes=16, RequestBytes=23;
+        // Generous over the walker's own reach. Poses arrive 15 times a second.
+        const float Reach=FuelCells.Reach+1, MeterEvery=.2f, Patience=1.5f;
+        readonly Dictionary<int,(int revision,double charge)> sent=new();
+        readonly Dictionary<int,int> decks=new();
+        readonly List<FuelCell> batch=new();
+        readonly Dictionary<string,(int peer,IReadOnlyList<int> brought,IReadOnlyList<FuelCell> left)> guests=
+            new(StringComparer.OrdinalIgnoreCase);
+        readonly Func<FuelCell,bool> attended;
+        float meterAt, waiting;
+        bool reaching;
+        CellLedger Ledger => game.Cells.Ledger;
+
+        internal CrewCells(CrewSession crew,Expedition game):base(crew,game)
+        {
+            attended=Attended;
+            game.Cells.Join(crew.Me.Sounder);
+        }
+
+        internal static void Write(BinaryWriter w,FuelCell c)
+        {
+            w.Write(c.Id); w.Write(c.Home); w.Write(c.Ship); w.Write(c.Revision);
+            w.Write((byte)c.Place); w.Write((byte)c.Slot); w.Write((byte)c.World);
+            w.Write(c.Charge); w.Write(c.East); w.Write(c.North);
+            w.Write(c.Position.x); w.Write(c.Position.y); w.Write(c.Position.z);
+            w.Write(c.Rotation.x); w.Write(c.Rotation.y); w.Write(c.Rotation.z); w.Write(c.Rotation.w);
+        }
+
+        internal static bool Read(BinaryReader r,out FuelCell c)
+        {
+            c=null;
+            if(r.BaseStream.Length-r.BaseStream.Position<CellBytes) return false;
+            c=new FuelCell { Id=r.ReadInt32(), Home=r.ReadInt32(), Ship=r.ReadInt32(), Revision=r.ReadInt32(),
+                Place=(CellPlace)r.ReadByte(), Slot=r.ReadByte(), World=r.ReadByte(),
+                Charge=r.ReadDouble(), East=r.ReadDouble(), North=r.ReadDouble(),
+                Position=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()),
+                Rotation=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) };
+            return c.Valid;
+        }
+
+        internal static byte[] Encode(in CellRequest q)
+        {
+            using var bytes=new MemoryStream(RequestBytes+1+CellBytes);
+            using var w=new BinaryWriter(bytes);
+            w.Write((byte)Kind.Request);
+            w.Write(q.Id); w.Write(q.Revision);
+            w.Write((byte)q.Action); w.Write((byte)q.Place); w.Write((byte)q.Slot); w.Write(q.Ship);
+            w.Write(q.Found); w.Write(q.FoundRevision);
+            if(q.Action==CellAction.SetDown)
+            {
+                var spot=q.Spot.Copy();
+                spot.Id=q.Id; // Only the place is read. The rest has to be well formed.
+                Write(w,spot);
+            }
+            return bytes.ToArray();
+        }
+
+        internal static bool Decode(BinaryReader r,out CellRequest q)
+        {
+            q=default;
+            if(r.BaseStream.Length-r.BaseStream.Position<RequestBytes) return false;
+            q=new CellRequest { Id=r.ReadInt32(), Revision=r.ReadInt32(), Action=(CellAction)r.ReadByte(),
+                Place=(CellPlace)r.ReadByte(), Slot=r.ReadByte(), Ship=r.ReadInt32(), Found=r.ReadInt32(), FoundRevision=r.ReadInt32() };
+            if(q.Id<=0 || q.Revision<0 || q.Action>CellAction.Recover || q.Place>CellPlace.Lost) return false;
+            return q.Action!=CellAction.SetDown || Read(r,out q.Spot);
+        }
+
+        internal static byte[] Encode(Kind kind,IReadOnlyList<FuelCell> list)
+        {
+            using var bytes=new MemoryStream(2+CellBytes*list.Count);
+            using var w=new BinaryWriter(bytes);
+            w.Write((byte)kind);
+            w.Write((byte)list.Count);
+            foreach(var cell in list) Write(w,cell);
+            return bytes.ToArray();
+        }
+
+        // A guest hears later if the host says no.
+        internal CellRefusal Request(in CellRequest q)
+        {
+            if(crew.IsHost) return Decide(crew.Me,q);
+            if(Time.unscaledTime<waiting) return CellRefusal.None;
+            waiting=Time.unscaledTime+Patience;
+            reaching=q.Action!=CellAction.Recover;
+            // The host checks the reach of a suit it saw a moment ago, and
+            // hands over the charge it was last told.
+            Meter();
+            Send(Encode(q),0);
+            return CellRefusal.None;
+        }
+
+        CellRefusal Decide(CrewPilot actor,in CellRequest q)
+        {
+            var no=Allowed(actor,q);
+            return no==CellRefusal.None?game.Cells.Commit(actor.Peer,q):no;
+        }
+
+        internal override void Tick(float dt,bool publish)
+        {
+            if(!publish) return;
+            bool meter=Time.unscaledTime>=meterAt;
+            if(meter) meterAt=Time.unscaledTime+MeterEvery;
+            if(!crew.IsHost) { if(meter) Meter(); return; }
+            foreach(var pilot in crew.Pilots) decks[pilot.Peer]=pilot.Aboard;
+            game.Cells.Abandon(attended);
+            batch.Clear();
+            foreach(var cell in Ledger.All)
+                if(!sent.TryGetValue(cell.Id,out var last) || last.revision!=cell.Revision || meter && last.charge!=cell.Charge)
+                    batch.Add(cell);
+            bool removed=sent.Count+Fresh()>Ledger.All.Count;
+            if(removed) sent.Clear();
+            foreach(var cell in removed?Ledger.All:batch) sent[cell.Id]=(cell.Revision,cell.Charge);
+            if(removed) Send(Encode(Kind.All,Ledger.All));
+            else if(batch.Count>0) Send(Encode(Kind.State,batch));
+        }
+
+        int Fresh()
+        {
+            int n=0;
+            foreach(var cell in batch) if(!sent.ContainsKey(cell.Id)) n++;
+            return n;
+        }
+
+        // Any ship still on that world can go back for it.
+        bool Attended(FuelCell cell)
+        {
+            foreach(var pilot in crew.Pilots)
+                if(pilot.Frame.World==cell.World && !pilot.Frame.Orbit && !pilot.Frame.Lost) return true;
+            return false;
+        }
+
+        void Meter()
+        {
+            batch.Clear();
+            foreach(var cell in Ledger.All)
+                if(cell.Mounted && cell.Ship==crew.LocalPeer &&
+                    (!sent.TryGetValue(cell.Id,out var last) || last!=(cell.Revision,cell.Charge))) batch.Add(cell);
+            if(batch.Count==0) return;
+            using var bytes=new MemoryStream(2+MeterBytes*batch.Count);
+            using var w=new BinaryWriter(bytes);
+            w.Write((byte)Kind.Meter);
+            w.Write((byte)batch.Count);
+            foreach(var cell in batch)
+            {
+                sent[cell.Id]=(cell.Revision,cell.Charge);
+                w.Write(cell.Id); w.Write(cell.Revision); w.Write(cell.Charge);
+            }
+            Send(bytes.ToArray(),0);
+        }
+
+        internal override void Joined(int peer)
+        {
+            // A new connection has a new number. The same pilot gets their own
+            // cells back instead of four more.
+            if(Pilot(peer) is { Sounder:true } pilot)
+            {
+                if(guests.TryGetValue(pilot.Identity,out var known)) Ledger.Return(peer,known.brought,known.left);
+                else Ledger.Issue(peer);
+                Remember(pilot,Array.Empty<FuelCell>());
+            }
+            Send(Encode(Kind.All,Ledger.All),peer);
+        }
+
+        internal override void Left(int peer)
+        {
+            if(!crew.IsHost) return;
+            int heir=-1;
+            foreach(var pilot in crew.Pilots) if(pilot.Peer!=peer && pilot.Sounder) { heir=pilot.Peer; break; }
+            var left=Ledger.Depart(peer,decks.TryGetValue(peer,out int deck) && Pilot(deck)?.Sounder==true ? deck : -1,heir);
+            decks.Remove(peer);
+            foreach(var pair in guests)
+                if(pair.Value.peer==peer) { guests[pair.Key]=(-1,pair.Value.brought,left); break; }
+        }
+
+        // Which cells a pilot brought, by their lasting identity.
+        void Remember(CrewPilot pilot,IReadOnlyList<FuelCell> left)
+        {
+            var own=new List<int>(CellLedger.Issued);
+            if(guests.TryGetValue(pilot.Identity,out var known))
+                foreach(int id in known.brought) if(Ledger.Find(id)!=null) own.Add(id);
+            foreach(var cell in Ledger.All) if(cell.Home==pilot.Peer && !own.Contains(cell.Id)) own.Add(cell.Id);
+            guests[pilot.Identity]=(pilot.Peer,own,left);
+        }
+
+        internal override bool Receive(int source,BinaryReader r)
+        {
+            var kind=(Kind)r.ReadByte();
+            if(crew.IsHost)
+            {
+                var pilot=Pilot(source);
+                if(kind==Kind.Request)
+                {
+                    if(!Decode(r,out var q)) return false;
+                    var no=pilot==null?CellRefusal.Moved:Decide(pilot,q);
+                    if(no!=CellRefusal.None) Send(new[]{(byte)Kind.Refused,(byte)no},source);
+                    return true;
+                }
+                if(kind!=Kind.Meter) return false;
+                for(int n=r.ReadByte();n>0;n--)
+                {
+                    int id=r.ReadInt32(),revision=r.ReadInt32();
+                    double charge=r.ReadDouble();
+                    if(!(charge is >=0 and <=FuelCell.Capacity)) return false;
+                    // It may have changed hands while this was on its way.
+                    Ledger.Meter(source,id,revision,charge);
+                }
+                return true;
+            }
+            if(source!=0) return false;
+            if(kind==Kind.Refused)
+            {
+                waiting=0;
+                game.Cells.Refused();
+                var no=(CellRefusal)r.ReadByte();
+                if(reaching) game.CrewNotice(FuelCells.Explain(no));
+                return true;
+            }
+            if(kind is not (Kind.State or Kind.All)) return false;
+            batch.Clear();
+            for(int n=r.ReadByte();n>0;n--)
+            {
+                if(!Read(r,out var cell)) return false;
+                batch.Add(cell);
+            }
+            if(kind==Kind.All ? !CellLedger.Valid(batch) : batch.Count==0) return false;
+            if(kind==Kind.All) Ledger.Retain(batch);
+            // Our own meter is ahead of the copy that has been to the host.
+            foreach(var cell in batch) if(!Ledger.Follow(cell,cell.Ship==crew.LocalPeer)) return false;
+            waiting=0;
+            return true;
+        }
+
+        CellRefusal Allowed(CrewPilot actor,in CellRequest q)
+        {
+            var cell=Ledger.Find(q.Id);
+            var deck=Pilot(actor.Aboard);
+            if(cell==null || deck==null || actor.Frame.Lost) return CellRefusal.Moved;
+            if(q.Action==CellAction.Recover) return actor.Sounder && actor.FreightLanded?CellRefusal.None:CellRefusal.Room;
+            var bikes=game.Crew.Get<CrewTrikes>();
+            if(actor.Frame.Seated || bikes?.Riding(actor.Peer)==true) return CellRefusal.Seated;
+            if(q.Action==CellAction.Take)
+            {
+                foreach(var pilot in crew.Pilots)
+                    foreach(var job in pilot.Freight)
+                        if(job.Stage==FreightStage.Carried && job.Carrier==actor.Peer) return CellRefusal.Hands;
+                if(cell.Place==CellPlace.Hands) return CellRefusal.Taken;
+                if(cell.Place==CellPlace.Lost) return CellRefusal.Moved;
+                if(cell.Place==CellPlace.Bay && game.Cells.Ridden(cell.Ship)) return CellRefusal.Ridden;
+                return Near(actor,deck,cell)?CellRefusal.None:CellRefusal.Reach;
+            }
+            if(q.Action==CellAction.Fit)
+            {
+                if(Pilot(q.Ship)?.Sounder!=true) return CellRefusal.Room;
+                if(q.Place==CellPlace.Bay && game.Cells.Ridden(q.Ship)) return CellRefusal.Ridden;
+                return Near(actor,deck,new FuelCell { Place=q.Place, Ship=q.Ship, Slot=q.Slot })?CellRefusal.None:CellRefusal.Reach;
+            }
+            if(q.Spot==null || (q.Spot.Place==CellPlace.Ground ? !actor.Frame.Outside : q.Spot.Ship!=actor.Aboard)) return CellRefusal.Room;
+            return Near(actor,deck,q.Spot)?CellRefusal.None:CellRefusal.Reach;
+        }
+
+        // Resolve everything in the deck frame the actor's feet are sent in.
+        bool Near(CrewPilot actor,CrewPilot deck,FuelCell at)
+        {
+            Vector3 p;
+            if(at.Place==CellPlace.Ground)
+            {
+                ref var f=ref deck.Frame;
+                if(f.World!=at.World || f.Orbit) return false;
+                var offset=FreightRoute.Offset(f.Latitude,f.Longitude,at.East,at.North);
+                p=Quaternion.Inverse(f.Rotation.normalized)*new Vector3(offset.x,(float)(at.Position.y-f.Altitude),offset.y);
+            }
+            else
+            {
+                if(at.Place==CellPlace.Bay)
+                {
+                    if((uint)at.Slot>=CellLedger.Bays ||
+                        game.Crew.Get<CrewTrikes>()?.TryPose(at.Ship,out var bike)!=true) return false;
+                    p=bike.Position+bike.Rotation*TrikeCells.Seat(at.Slot).position;
+                }
+                else if(at.Place==CellPlace.Dock)
+                {
+                    if((uint)at.Slot>=CellLedger.Slots) return false;
+                    p=CellDock.Center+CellDock.Facing*CellDock.Seat(at.Slot);
+                }
+                else p=at.Position;
+                if(at.Ship!=deck.Peer)
+                {
+                    if(Pilot(at.Ship) is not CrewPilot ship ||
+                        !CrewCoordinates.Relative(deck.Frame,ship.Frame,out var offset,out var turn)) return false;
+                    p=offset+turn*p;
+                }
+            }
+            return (p-actor.Frame.Feet-Vector3.up*.9f).sqrMagnitude<=Reach*Reach;
+        }
+    }
+}

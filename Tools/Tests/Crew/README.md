@@ -22,7 +22,7 @@ The guest opens engineering and the cargo bulkhead, then closes the bulkhead fro
 
 The guest opens the side hatch by looking at it and pressing E. The captain cannot seal the ship with someone in the doorway. Both players fly with the side hatch and stern open. The captain seals and locks the ship in flight. Touchdown must preserve that lock until the captain releases it. The guest then operates the hatch again, returns to their own ship and reconnects.
 
-On Sounder, compare the parked trike, service hose, tank readings and dashboard on both clients. Boarding disconnects a live service line. The transport checks also exercise service range and reject invalid scan readings.
+On Sounder, compare the parked trike, service hose, tank readings and dashboard on both clients. Boarding disconnects a live service line. Before connecting, each client checks the fuel cell ledger, its packets and the host's decisions when two guests ask for one cell, swap one in a stranded trike or disconnect while carrying. The transport checks also exercise service range and reject invalid scan readings.
 
 The crew then books trade or premium freight on the generated terrain. The helper collects and secures a case, removes it and disconnects while carrying it. With `CREW_REVERSE=1` the host returns to their own ship instead. The guest captain completes the handoff to verify that the helper still earns credit for earlier work. The check requires the case to return to its rack, the helper to board again and both players to see the same shipment.
 

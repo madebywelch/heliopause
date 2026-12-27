@@ -13,14 +13,17 @@ namespace Heliopause
             new(80,195,190,255), new(226,144,60,255),
             new(98,161,230,255), new(218,100,90,255)
         };
-        readonly Transform body, walking, seatedPilot, visor, eye;
-        readonly Vector3 visorOrigin;
-        readonly Quaternion visorBind;
+        readonly Transform body, walking, seatedPilot, helmet, eye;
+        readonly Vector3 helmetOrigin;
+        readonly Quaternion helmetBind;
         readonly SuitRig rig;
         readonly PilotSeat chair;
+        readonly SuitSkin skin;
+        Respiration lungs;
         float phase=.5f, gait, stride, stance, airborne, look;
         Vector3 direction;
         Transform parcel;
+        FuelCellBody load;
         Mesh glove;
         MeshRenderer palm;
         readonly Expedition game;
@@ -49,7 +52,7 @@ namespace Heliopause
                 if(sleeve) sleeve.localScale=Vector3.one;
                 palm=rig.Right.Wrist.GetComponentInChildren<MeshRenderer>(true);
                 if(palm) palm.enabled=true;
-                // Cloning from first person also copies its shadow-only visor.
+                // Cloning from first person also copies its shadow-only helmet.
                 rig.ShowHelmet(true);
             }
             if(game.pilot)
@@ -63,15 +66,17 @@ namespace Heliopause
                     seatedPilot.localRotation=Quaternion.identity;
                     chair=new PilotSeat(seatedPilot);
                 }
-                visor=seatedPilot.Find("PilotHelmet");
-                if(visor)
+                helmet=seatedPilot.Find("PilotHelmet");
+                if(helmet)
                 {
-                    SuitRig.SetHelmetView(visor.GetComponent<MeshRenderer>(),true);
-                    visorOrigin=visor.localPosition;
-                    visorBind=visor.localRotation;
+                    SuitRig.SetHelmetView(helmet.GetComponent<MeshRenderer>(),true);
+                    helmetOrigin=helmet.localPosition;
+                    helmetBind=helmet.localRotation;
                 }
             }
             Mark(body,peer);
+            lungs=new Respiration(peer);
+            skin=new SuitSkin(body);
         }
 
         internal static void Mark(Transform body,int peer)
@@ -80,12 +85,12 @@ namespace Heliopause
             trim.SetColor("_BaseColor",Tabs[(uint)peer%Tabs.Length]);
             foreach(var mesh in body.GetComponentsInChildren<MeshRenderer>(true))
             {
-                // Match the collar and ear tabs to the woven shoulder patches.
+                // Match the band on the neck ring to the woven shoulder patches.
                 // The pilot model uses the same materials as the walking suit.
                 string tab=mesh.name switch
                 {
                     "LeftArm" or "RightArm"=>"Wool",
-                    "PilotHelmet" or "SuitHelmet"=>"Orange",
+                    BubbleHelmet.Ring=>"Orange",
                     _=>null
                 };
                 if(tab==null) continue;
@@ -114,15 +119,20 @@ namespace Heliopause
             float step=Clamp(dt,0,.15f);
             float aim=Clamp(pitch,-36,41);
             look=snap?aim:Lerp(look,aim,1-Exp(-17*step));
+            // Nothing extra is sent. The pace of the replicated feet sets the
+            // effort, and the peer's own air supply says the helmet is sealed.
+            bool exposed=game.Crew?.Get<CrewGear>()?.For(peer).OnSuit==true;
+            lungs.Step(step,seated?0:Pow(velocity.magnitude/Footing.GroundSprint,1.5f),exposed?.6f:0);
+            skin.Show(lungs,exposed?game.Visor.Wetness:0,exposed && !game.InOrbit);
             if(seated)
             {
                 chair?.Pose(seat,externalDeck);
-                if(visor)
+                if(helmet)
                 {
-                    visor.localPosition=visorOrigin;
-                    visor.localRotation=visorBind;
+                    helmet.localPosition=helmetOrigin;
+                    helmet.localRotation=helmetBind;
                     var neck=chair!=null?PilotSeat.Neck:new Vector3(0,1.15f,-.042f);
-                    visor.RotateAround(body.TransformPoint(neck),body.right,look*.63f);
+                    helmet.RotateAround(body.TransformPoint(neck),body.right,look*SuitRig.NeckGive);
                 }
                 return;
             }
@@ -154,7 +164,7 @@ namespace Heliopause
             }
             gait=MoveTowards(gait,drive,step/(drive>gait?.155f:.265f));
             float weight=SmoothStep(0,1,gait);
-            rig.Pose(phase,direction,stride,weight,SuitRig.Sway(phase,direction,weight),stance,airborne,grounded,0,look);
+            rig.Pose(phase,direction,stride,weight,SuitRig.Sway(phase,direction,weight),stance,airborne,grounded,0,look,breath:lungs.Swell);
         }
 
         internal bool Legs(out Vector3 feet,out Vector3 left,out Vector3 leftKnee,out Vector3 right,
@@ -202,6 +212,30 @@ namespace Heliopause
             parcel.SetPositionAndRotation(wrist.position-rotation*offset,rotation);
         }
 
+        // The same hanging grip as a freight case, with the window outboard.
+        internal void Haul(FuelCell cell)
+        {
+            if(load!=null) load.Visible=cell!=null;
+            if(!palm || cell==null) return;
+            if(load==null)
+            {
+                load=new FuelCellBody(game.Cells,body);
+                load.Pose(FuelCellKit.Raised,0);
+                if(!glove) glove=ToolGrip.MakeGlove();
+                var grip=ToolGrip.Attach("Cell grip",load.Root,glove,palm.sharedMaterials);
+                grip.transform.SetLocalPositionAndRotation(FuelCellKit.Handle,FreightCase.Glove);
+            }
+            Hold(Tool.None,false);
+            palm.enabled=false;
+            var wrist=rig.Right.Wrist;
+            var shoulder=wrist.parent.parent;
+            shoulder.rotation=Quaternion.Slerp(body.rotation,shoulder.rotation,.16f);
+            var rotation=body.rotation*Quaternion.Euler(0,-90,0);
+            var offset=FuelCellKit.Handle+FreightCase.Glove*ToolGrip.Cuff;
+            load.Root.SetPositionAndRotation(wrist.position-rotation*offset,rotation);
+            load.Show(cell,false);
+        }
+
         void Hold(Tool item,bool scoped)
         {
             if(item!=held)
@@ -222,7 +256,7 @@ namespace Heliopause
                 }
             }
             if(item==Tool.None) return;
-            // Align the optic to the visor or the reader below the sightline.
+            // Align the optic to the eye or the reader below the sightline.
             // Preserve both arm lengths without first-person FOV scaling.
             var wrist=rig.Right.Wrist;
             var elbow=wrist.parent;
@@ -251,6 +285,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            load?.Dispose();
             if(glove) Object.Destroy(glove);
             if(body) Object.Destroy(body.gameObject);
         }

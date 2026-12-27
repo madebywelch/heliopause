@@ -62,14 +62,14 @@ namespace Heliopause
             }
             game.pointer.DashHover(hit switch
             {
-                TrikeDash.Key.Power=>FuelLitres>0,
+                TrikeDash.Key.Power=>ChargeKWh>0,
                 TrikeDash.Key.Lamp=>Powered,
                 TrikeDash.Key.Route=>delivery.HasValue && !lifePage,
                 TrikeDash.Key.Page=>true,
                 _=>false
             });
             Scope=ReadLife(dt);
-            dash.Render(Powered,Headlamp,FuelLitres,Speed,100*Tether.Seconds/TrikeTether.Capacity,
+            dash.Render(Powered,Headlamp,Gauges,Speed,100*Tether.Seconds/TrikeTether.Capacity,
                 home,delivery,homeOnly,hit,controls,Inside,Scope,tracks:receiver);
         }
 
@@ -93,7 +93,7 @@ namespace Heliopause
         {
             if(!Servicing) { dash?.Hide(); return; }
             dash??=new TrikeDash(Model,game);
-            dash.Render(false,false,FuelLitres,0,100*Tether.Seconds/TrikeTether.Capacity,
+            dash.Render(false,false,Gauges,0,100*Tether.Seconds/TrikeTether.Capacity,
                 CargoRamp.Hinge,controls:false,inside:true,servicing:true);
         }
 
@@ -140,6 +140,22 @@ namespace Heliopause
                 return scan;
             }
         }
+
+        // What each fuel cell bay holds, as a fraction. Below zero is empty.
+        internal struct Bays
+        {
+            internal float Port,Starboard;
+            internal readonly bool Charged => Port>0 || Starboard>0;
+            internal readonly bool Fitted => Port>=0 || Starboard>=0;
+            // Of the cells that are fitted, as the service line counts it.
+            internal readonly float Level => !Fitted?0:Port<0?Starboard:Starboard<0?Port:(Port+Starboard)*.5f;
+
+            internal static Bays Read(CellLedger ledger,int ship) => new()
+            {
+                Port=ledger.At(CellPlace.Bay,ship,0)?.Level??-1, Starboard=ledger.At(CellPlace.Bay,ship,1)?.Level??-1
+            };
+        }
+
         readonly Panel panel;
         readonly Transform bike;
         readonly Expedition game;
@@ -196,7 +212,7 @@ namespace Heliopause
             return new(delta.x*axis.y-delta.z*axis.x,delta.x*axis.x+delta.z*axis.y);
         }
 
-        internal void Render(bool powered,bool lamp,float fuelLitres,float speedMS,float oxygenPercent,
+        internal void Render(bool powered,bool lamp,Bays cells,float speedMS,float oxygenPercent,
             Vector3 home,Vector3? delivery=null,bool homeOnly=false,Key focus=Key.None,bool controls=true,
             bool inside=false,Scan scan=default,bool servicing=false,LifeDetector tracks=null)
         {
@@ -215,7 +231,7 @@ namespace Heliopause
             font.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,-%/° ",64);
             ink.mainTexture=font.material.mainTexture;
             if(oxygenPercent>=0) Gauge(9,"O2",oxygenPercent*.01f,$"{oxygenPercent:0}%");
-            Gauge(-12,"FUEL",fuelLitres/CargoTrike.FuelCapacity,$"{fuelLitres:0.0} L");
+            Cells(-12,cells);
             panel.Bar(-25,14,1,69,rail);
             if(service)
             {
@@ -237,7 +253,7 @@ namespace Heliopause
             panel.Text(-19,30,$"{speedMS*3.6f:0}",21,white,false,29);
             panel.Text(11,31,"KM/H",9,muted,false,24);
             Pad(69,Key.Page,life?"TAB NAV":"TAB LIFE",controls,life,38);
-            Pad(-69,Key.Power,fuelLitres<=0?"EMPTY":running?"I STOP":"I START",controls && fuelLitres>0,running);
+            Pad(-69,Key.Power,!cells.Fitted?"NO CELL":!cells.Charged?"FLAT":running?"I STOP":"I START",controls && cells.Charged,running);
             Pad(0,Key.Lamp,"L LAMP",controls && powered,lit);
             if(life)
             {
@@ -246,7 +262,7 @@ namespace Heliopause
                 panel.Text(69,-48,scan.Count==1?"1 CONTACT":$"{scan.Count} CONTACTS",10,cyan,true,63);
             }
             else if(delivery.HasValue) Pad(69,Key.Route,target?"N HOME":"N JOB",controls,false);
-            else if(inside && fuelLitres<CargoTrike.FuelCapacity*.15f)
+            else if(inside && cells.Level<.15f)
             {
                 panel.Text(69,-36,"F DISMOUNT",10,white,true,62);
                 panel.Text(69,-48,"R SERVICE",10,amber,true,62);
@@ -335,6 +351,27 @@ namespace Heliopause
             panel.Bar(16,y,43,5,rail);
             panel.Bar(16,y,43*Mathf.Clamp01(fraction),5,color);
             panel.Text(82,y-4,value,12,color,true,39);
+        }
+
+        // One bar for each side of the trike. An empty bay is an open frame.
+        void Cells(float y,in Bays cells)
+        {
+            panel.Text(-18,y-4,"CELLS",9.5f,muted,false,32);
+            for(int i=0;i<2;i++)
+            {
+                float x=16+i*23, level=i==0?cells.Port:cells.Starboard;
+                if(level<0)
+                {
+                    panel.Bar(x,y+2.2f,20,.6f,muted);
+                    panel.Bar(x,y-2.2f,20,.6f,muted);
+                    panel.Bar(x,y,.6f,5,muted);
+                    panel.Bar(x+19.4f,y,.6f,5,muted);
+                    continue;
+                }
+                panel.Bar(x,y,20,5,rail);
+                panel.Bar(x,y,20*Mathf.Clamp01(level),5,level<=.15f?amber:cyan);
+            }
+            panel.Text(82,y-4,cells.Fitted?$"{100*cells.Level:0}%":"NONE",12,cells.Level<=.15f?amber:cyan,true,39);
         }
 
         void Pad(float x,Key key,string text,bool available,bool active,float y=-38)

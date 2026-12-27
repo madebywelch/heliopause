@@ -115,11 +115,12 @@ namespace Heliopause
 
         const int Tile=128;
 
-        // A periodic, mip-filtered pigment and roughness field. Use a local
-        // generator so loading a ship cannot perturb weather or terrain seeds.
-        Color GrainMap(Material material,Color low,Color high,bool timber)
+        // Veneer figure. Every other finish draws its relief in the shader.
+        // Use a local generator so loading a ship cannot perturb weather or
+        // terrain seeds.
+        void Figure(Material material,Color low,Color high)
         {
-            int width=timber ? Tile*4 : Tile;
+            const int width=Tile*4;
             var texture=new Texture2D(width,Tile,TextureFormat.RGBA32,true,true)
                 {name=material.name,anisoLevel=4,filterMode=FilterMode.Trilinear};
             maps.Add(texture);
@@ -135,24 +136,22 @@ namespace Heliopause
                 int west=i%width==0 ? i+width-1 : i-1;
                 int north=(i+noise.Length-width)%noise.Length;
                 float q=(4*noise[i]+noise[west]+noise[north])/(6*255f);
-                if(timber)
-                {
-                    // Fine annual rings follow the long axis of each veneer.
-                    // Integer periods keep the grain continuous at tile edges.
-                    float u=(i%width)*(2*Mathf.PI/width),v=(i/width)*(2*Mathf.PI/Tile);
-                    float bend=1.7f*Mathf.Sin(7*u+4*v)+.7f*Mathf.Sin(17*u-6*v);
-                    float ring=Mathf.Sin(93*u+5*Mathf.Sin(11*u)+bend);
-                    q=.5f+.34f*(q-.5f)+.055f*ring+.043f*Mathf.Sin(23*u+.6f*bend);
-                }
+                // Fine annual rings follow the long axis of each veneer.
+                // Integer periods keep the grain continuous at tile edges.
+                float u=(i%width)*(2*Mathf.PI/width),v=(i/width)*(2*Mathf.PI/Tile);
+                float bend=1.7f*Mathf.Sin(7*u+4*v)+.7f*Mathf.Sin(17*u-6*v);
+                float ring=Mathf.Sin(93*u+5*Mathf.Sin(11*u)+bend);
+                q=.5f+.34f*(q-.5f)+.055f*ring+.043f*Mathf.Sin(23*u+.6f*bend);
                 var c=Color.Lerp(low,high,(q-.5f)*1.5f+.5f)*(1+.08f*(q-.5f));
                 pixels[i]=new Color(c.r/top.r,c.g/top.g,c.b/top.b,1-.16f*q);
             }
             texture.SetPixels32(pixels);
             texture.Apply(true,true);
+            top.a=1;
             material.SetTexture("_BaseMap",texture);
-            material.SetFloat("_SmoothnessTextureChannel",1);
-            material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
-            return top;
+            material.SetColor("_BaseColor",top.gamma);
+            material.SetColor("_Tint",top.gamma);
+            material.SetFloat("_Veneer",1);
         }
 
         // Preserve the Blender noise scale along all three deck axes. A 60°
@@ -195,15 +194,22 @@ namespace Heliopause
             var grain=new Vector3(F(),F(),F());
             bool glass=F()>.5f;
             if(glass && name=="K / silica laminate") return (new Material(pane){name=name},Vector3.zero);
+            // Lamps, mirrors and glass keep the stock shader. Circuits and
+            // damage drive their colours through property blocks.
+            if(!glass && glow==0 && name!="Kestrel  /  Silvered glass")
+            {
+                var kind=HullFinish.Classify(name);
+                var surface=HullFinish.Create(name,kind,HullFinish.Site(name),baseColor,tint,metal,roughness,coat);
+                if(kind!=HullFinish.Kind.Veneer) return (surface,Vector3.zero);
+                Figure(surface,baseColor,tint);
+                surface.SetFloat("_Turn",grain.y<grain.z ? 1 : 0);
+                return (surface,grain);
+            }
             var m=new Material(lit){name=name,doubleSidedGI=true};
             m.SetFloat("_Cull",(float)CullMode.Off);
             m.SetFloat("_Metallic",metal);
-            bool textured=grain.sqrMagnitude>0;
-            float smoothness=1-roughness*(1-.18f*coat);
-            m.SetFloat("_Smoothness",Mathf.Clamp01(smoothness/(textured ? .92f : 1)));
-            bool timber=name is "Kestrel cabin | Walnut" or "Kestrel cabin | Floor"
-                or "Kestrel cabin | Ash" or "Kestrel  /  Smoked teak";
-            var tone=textured ? GrainMap(m,baseColor,tint,timber) : baseColor;
+            m.SetFloat("_Smoothness",Mathf.Clamp01(1-roughness*(1-.18f*coat)));
+            var tone=baseColor;
             if(glass)
             {
                 m.SetOverrideTag("RenderType","Transparent");
@@ -218,7 +224,16 @@ namespace Heliopause
             m.SetColor("_BaseColor",tone.gamma);
             m.EnableKeyword("_EMISSION");
             m.SetColor("_EmissionColor",baseColor*glow);
-            return (m,grain);
+            return (m,Vector3.zero);
+        }
+
+        // One batch number per part, stable between crews and sessions.
+        static byte Batch(string path,string name)
+        {
+            uint h=2166136261;
+            foreach(char c in path) h=(h^c)*16777619;
+            foreach(char c in name) h=(h^c)*16777619;
+            return (byte)(1+(h^(h>>15))%255);
         }
 
         static bool HullPath(string path) => path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque"
@@ -254,7 +269,9 @@ namespace Heliopause
             }
             var layout=new[]{new VertexAttributeDescriptor(VertexAttribute.Position),new VertexAttributeDescriptor(VertexAttribute.Normal)};
             var mapped=new[]{layout[0],layout[1],new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2,1)};
+            var numbered=new[]{layout[0],layout[1],new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.UNorm8,4,1)};
             var uv=Array.Empty<Vector2>();
+            var batch=Array.Empty<Color32>();
             int count=Count(file,4096);
             parts.Capacity=parts.Count+count;
             // Transfer whole interleaved buffers. No vertex-by-vertex marshalling.
@@ -286,15 +303,22 @@ namespace Heliopause
                 var mesh=new Mesh{name=name};
                 try
                 {
-                    bool textured=grain.sqrMagnitude>0;
-                    mesh.SetVertexBufferParams(vertices,textured?mapped:layout);
+                    bool veneer=grain.sqrMagnitude>0;
+                    mesh.SetVertexBufferParams(vertices,veneer?mapped:numbered);
                     Fill(vertices*24);
                     mesh.SetVertexBufferData(scratch,0,0,vertices*24);
-                    if(textured)
+                    if(veneer)
                     {
                         if(uv.Length<vertices) uv=new Vector2[Mathf.NextPowerOfTwo(vertices)];
                         MapUV(grain,scratch,uv,vertices);
                         mesh.SetVertexBufferData(uv,0,0,vertices,1);
+                    }
+                    else
+                    {
+                        if(batch.Length<vertices) batch=new Color32[Mathf.NextPowerOfTwo(vertices)];
+                        byte number=Batch(path,name);
+                        Array.Fill(batch,new Color32(number,number,number,number),0,vertices);
+                        mesh.SetVertexBufferData(batch,0,0,vertices,1);
                     }
                     Fill(indices*4);
                     SetIndices(mesh,scratch,indices);

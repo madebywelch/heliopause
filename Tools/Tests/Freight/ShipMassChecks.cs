@@ -16,6 +16,7 @@ namespace Heliopause
             var start=game.Mass;
             var manifest=game.Freight;
             Check(!manifest.Loaded && !game.Outside && start.CargoKg==0,"empty ledger at spawn");
+            Check(start.CellKg==(game.Model.IsSounder?2*FuelCell.Kilograms:0),"two spare cells aboard a new freighter");
             Check(game.Model.IsSounder ? start.TrikeKg>0 && start.AccelerationScale<1 :
                 start.TrikeKg==0 && start.AccelerationScale==1,"correct hull and vehicle at spawn");
 
@@ -62,9 +63,11 @@ namespace Heliopause
             tanks.Draw(60,true,true,true);
             Check(tanks.TryFlush() && new ShipMass(false,tanks,0,0).Kilograms==stock.Kilograms,
                 "fresh, grey and black tanks conserve mass");
-            var bike=ShipMass.VehicleKg(CargoTrike.FuelCapacity,TrikeTether.Capacity);
-            Check(ShipMass.VehicleKg(0,TrikeTether.Capacity)<bike &&
-                ShipMass.VehicleKg(CargoTrike.FuelCapacity,0)<bike,"fuel and air add mass");
+            var bike=ShipMass.VehicleKg(TrikeTether.Capacity,2);
+            Check(ShipMass.VehicleKg(0,2)<bike,"breathing air adds mass");
+            Check(bike==287 && bike-ShipMass.VehicleKg(TrikeTether.Capacity,0)==2*FuelCell.Kilograms,"each fitted cell adds 24 kg");
+            Check(new ShipMass(true,tanks,bike,0,2*FuelCell.Kilograms).Kilograms==new ShipMass(true,tanks,bike,0).Kilograms+48,
+                "spares in the dock add to the ship");
             var heavy=new ShipMass(false,tanks,0,stock.Kilograms);
             Check(heavy.AccelerationScale==.5f && heavy.DragScale==.5f && heavy.TurnScale==.5f,
                 "doubling mass halves force response");

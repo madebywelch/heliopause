@@ -1,0 +1,164 @@
+"""Turn generated takes into game clips. Blender supplies numpy and the
+Vorbis encoder:
+
+    Blender -b --factory-startup -P Tools/Audio/master.py -- Tools/Audio/clips/outdoors.json
+
+Loops are joined with an equal power crossfade. One-shots are cut to the first
+event, faded and levelled. The best of the takes is chosen by measurement:
+an even level and a quiet seam for a loop, one clean attack for a one-shot.
+Each clip takes the loudness of its synthesised stand-in, if Build/Audio/Standins
+has one, so replacing a sound does not upset the mix.
+Clips over five seconds are stored as Vorbis, shorter ones as 16-bit PCM.
+"""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import wave
+
+import aud
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+from generate import ROOT, RATE, request_path  # noqa: E402
+
+AUDIO = ROOT / "Assets/Heliopause/Audio"
+STANDINS = ROOT / "Build/Audio/Standins"
+
+
+def decode(path):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-ac", "2", "-ar", str(RATE), "-"],
+                         check=True, capture_output=True).stdout
+    return np.frombuffer(raw, "<f4").reshape(-1, 2).astype(np.float64)
+
+
+def envelope(x, seconds=.01):
+    n = max(1, int(RATE * seconds))
+    power = np.mean(x * x, axis=1)
+    power = power[:len(power) // n * n].reshape(-1, n).mean(axis=1)
+    return np.sqrt(power + 1e-14), n
+
+
+def loop(x, seconds):
+    fade = int(RATE * min(1.5, .12 * len(x) / RATE))
+    # Skip the encoder's padding at both ends before folding the tail over.
+    x = x[int(.03 * RATE):len(x) - int(.03 * RATE)]
+    ramp = np.linspace(0, np.pi / 2, fade)[:, None]
+    head, tail = x[:fade], x[-fade:]
+    body = x[:-fade].copy()
+    body[:fade] = head * np.sin(ramp) + tail * np.cos(ramp)
+    level, _ = envelope(body, .4)
+    decibels = 20 * np.log10(level)
+    join = abs(decibels[0] - decibels[-1])
+    return body, -(np.std(decibels) + join)
+
+
+def shot(x, seconds):
+    level, n = envelope(x)
+    top = level.max()
+    loud = np.flatnonzero(level > .12 * top)
+    start = max(0, loud[0] * n - int(.004 * RATE))
+    x = x[start:start + int(seconds * RATE)].copy()
+    level, n = envelope(x)
+    # A second attack almost as strong as the first is another footstep.
+    rises = np.flatnonzero((level[4:] > .5 * top) & (level[4:] > 3 * level[:-4]))
+    events = 1 + np.count_nonzero(np.diff(rises) > 12) if len(rises) else 1
+    quiet = np.flatnonzero(level > .012 * top)
+    x = x[:min(len(x), (quiet[-1] + 3) * n)]
+    out = min(len(x) // 3, int(.06 * RATE))
+    x[-out:] *= np.cos(np.linspace(0, np.pi / 2, out))[:, None]
+    x[:48] *= np.linspace(0, 1, 48)[:, None]
+    peak = np.argmax(level) * n / RATE
+    return x, -2 * (events - 1) - 1.5 * max(0, peak - .35 * seconds)
+
+
+def loudness(x):
+    """Level of the louder tenths of a second, which is what sets a mix."""
+    level, _ = envelope(np.asarray(x), .1 if len(x) > .3 * RATE else .02)
+    return np.percentile(level, 90)
+
+
+def standin(name):
+    """The synthesised clip that the game was balanced with."""
+    path = STANDINS / f"{name}.wav"
+    return loudness(decode(path)) if path.is_file() else None
+
+
+def lowcut(x, hertz):
+    """Remove the thump that takes up the level without being heard."""
+    spectrum = np.fft.rfft(x, axis=0)
+    ratio = (np.fft.rfftfreq(len(x), 1 / RATE) / hertz)[:, None] ** 4
+    return np.fft.irfft(spectrum * ratio / (1 + ratio), len(x), axis=0)
+
+
+def levelled(x, target, ceiling):
+    if target is None:
+        return x * ceiling / max(1e-6, np.abs(x).max())
+    x = x * target / max(1e-7, loudness(x))
+    # Round off the rare peaks instead of lowering the whole clip for them.
+    knee = .7 * ceiling
+    over = np.abs(x) > knee
+    x[over] = np.sign(x[over]) * (knee + (ceiling - knee) * np.tanh((np.abs(x[over]) - knee) / (ceiling - knee)))
+    return x
+
+
+def write(path, x):
+    pcm = np.clip(np.round(x * 32767), -32768, 32767).astype("<i2")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(x.shape[1])
+        f.setsampwidth(2)
+        f.setframerate(RATE)
+        f.writeframes(pcm.tobytes())
+
+
+def install(clip, name, x):
+    wav = AUDIO / f"{name}.wav"
+    write(wav, x)
+    ogg = wav.with_suffix(".ogg")
+    if len(x) <= 5 * RATE:
+        return wav
+    aud.Sound.buffer(x.astype(np.float32), RATE).write(
+        str(ogg), RATE, x.shape[1], aud.FORMAT_FLOAT32, aud.CONTAINER_OGG, aud.CODEC_VORBIS, 128000 * x.shape[1])
+    wav.unlink()
+    # The same asset in another container. Keep its identity for the scene.
+    meta = Path(str(wav) + ".meta")
+    if meta.exists():
+        meta.replace(str(ogg) + ".meta")
+    return ogg
+
+
+def main(manifests):
+    for manifest in manifests:
+        for clip in json.loads(Path(manifest).read_text()):
+            music = clip["file"].startswith("Resources/Music/")
+            variants = clip.get("variants", 1)
+            for number in range(variants):
+                scored = []
+                for take in range(1 if music else 8):
+                    source = request_path(clip, number + take * variants)
+                    if not source.is_file():
+                        break
+                    x = decode(source)
+                    if music:
+                        scored.append((0, x))
+                    else:
+                        x, score = (loop if clip.get("loop") else shot)(x, clip["seconds"])
+                        scored.append((score, x))
+                name = clip["file"].removesuffix(".wav") + (str(number + 1) if variants > 1 else "")
+                if not scored:
+                    print("MISSING", name)
+                    continue
+                score, x = max(scored, key=lambda item: item[0])
+                x = x - x.mean(axis=0)
+                if clip.get("channels", 2) == 1:
+                    x = x.mean(axis=1, keepdims=True)
+                if "lowCut" in clip:
+                    x = lowcut(x, clip["lowCut"])
+                x = levelled(x, None if music else standin(name), 10 ** (clip.get("peakDb", -3) / 20))
+                target = install(clip, name, x)
+                print(f"{target.relative_to(AUDIO)} {len(x) / RATE:.2f}s rms {20 * np.log10(np.sqrt(np.mean(x * x)) + 1e-9):.1f} dB score {score:.2f}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[sys.argv.index("--") + 1:])

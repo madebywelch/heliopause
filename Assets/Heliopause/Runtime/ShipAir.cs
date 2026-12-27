@@ -285,7 +285,7 @@ namespace Heliopause
             if(Atmosphere.Restore(state)) RefreshAir();
         }
 
-        float AmbientPressure => WorldAtmosphere.Pressure(OceanWorld.World,Altitude,weather.Airflow.PressureSeverity);
+        internal float AmbientPressure => WorldAtmosphere.Pressure(OceanWorld.World,Altitude,weather.Airflow.PressureSeverity);
 
         internal void RefreshAir()
         {

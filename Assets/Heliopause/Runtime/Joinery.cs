@@ -169,7 +169,7 @@ namespace Heliopause
             {
                 var p=fittings[i];
                 bool open=state[i]>=128;
-                if(!boarding && p.open!=open) game.SwitchSound(!open);
+                if(!boarding && p.open!=open && game.sounds) game.sounds.Locker(open);
                 p.open=open;
                 float stroke=(state[i]&127)/127f;
                 if(stroke==p.progress) continue;
@@ -254,19 +254,13 @@ namespace Heliopause
             if (panels==null || WetOpen==open) return;
             SetOpen(panels[0],open);
             obstructionUntil=0;
-            WetSound();
-        }
-
-        void WetSound()
-        {
-            if (game.foley && game.weather.latch)
-                game.foley.PlayOneShot(game.weather.latch.clip,.28f*game.Settings.cues);
+            if (game.sounds) game.sounds.Partition(open);
         }
 
         internal void FollowWet(bool open,float progress,bool boarding)
         {
             if (panels==null) return;
-            if (!boarding && WetOpen!=open) WetSound();
+            if (!boarding && WetOpen!=open && game.sounds) game.sounds.Partition(open);
             if (WetOpen!=open) SetOpen(panels[0],open);
             if (WetProgress!=progress)
                 foreach (var panel in panels) Move(panel,progress);
@@ -305,7 +299,7 @@ namespace Heliopause
                 {
                     SetOpen(choice,!choice.open);
                     obstructionUntil=0;
-                    game.SwitchSound(!choice.open);
+                    if (game.sounds) game.sounds.Locker(choice.open);
                 }
             }
             if (Time.time<obstructionUntil && (choice==obstruction || choice.bathroom && obstruction.bathroom))

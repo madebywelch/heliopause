@@ -12,12 +12,9 @@ namespace Heliopause
     {
         readonly List<Vector3> vertices=new(),normals=new();
         readonly List<List<int>> faces=new();
-        readonly List<Vector2> grain;
-
-        public FreightCasting(bool textured=false)
-        {
-            if(textured) grain=new();
-        }
+        // One batch number per body, read by the hull surface shader.
+        readonly List<Vector2> batch=new();
+        int count;
 
         public void Body(int mat,Vector3 origin,float width,float height,float length,float r,float bevel,Quaternion q=default)
         {
@@ -29,6 +26,7 @@ namespace Heliopause
             int steps=round?(r<8?6:16):r>8?9:4;
             int stride=4*(steps+(round?0:1));
             int first=vertices.Count;
+            var number=new Vector2((count++*.618034f)%1*.98f+.01f,0);
             void Triangle(int a,int b,int c) {index.Add(a);index.Add(b);index.Add(c);}
             for(int ring=0;ring<8;ring++)
             {
@@ -44,6 +42,7 @@ namespace Heliopause
                     var c=new Vector3(corner==0 || corner==3?x:-x,corner<2?y:-y,depth);
                     vertices.Add((origin+q*(c+d*extent))*.001f);
                     normals.Add(q*(d*Cos(angle)+Vector3.forward*Sin(angle)));
+                    batch.Add(number);
                     if(ring==0) continue;
                     int a=start+i,b=start+(i+1)%stride;
                     Triangle(a-stride,b-stride,a);
@@ -64,14 +63,7 @@ namespace Heliopause
             if(vertices.Count>ushort.MaxValue) mesh.indexFormat=IndexFormat.UInt32;
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
-            if(grain!=null)
-            {
-                // Preserve equal finish density on all three deck axes in rest space.
-                foreach(var p in vertices)
-                    grain.Add(new(p.x+.5f*(p.y-p.z),.8660254f*(p.y+p.z)));
-                mesh.SetUVs(0,grain);
-                grain.Clear();
-            }
+            mesh.SetUVs(0,batch);
             var palette=new List<Material>();
             for(int i=0;i<faces.Count;i++) if(faces[i].Count>0) palette.Add(finishes[i]);
             mesh.subMeshCount=palette.Count;
@@ -85,6 +77,8 @@ namespace Heliopause
             mesh.RecalculateBounds();
             vertices.Clear();
             normals.Clear();
+            batch.Clear();
+            count=0;
             used=palette.ToArray();
             return mesh;
         }

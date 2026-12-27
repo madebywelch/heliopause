@@ -1,15 +1,16 @@
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace Heliopause
 {
-    // Independent voices leave the previous boot's decay intact during
-    // a run, a jump or a change of footing at the ramp lip.
+    // A step is the heel, the drag of the toe a moment later and the suit
+    // moving above both. Independent voices leave the previous boot's decay
+    // intact during a run, a jump or a change of footing at the ramp lip. All
+    // of it reaches the ear through the boots, so it stays close and dry.
     sealed class Footfalls
     {
         sealed class Bank
         {
-            readonly AudioClip[] clips = new AudioClip[4];
+            readonly AudioClip[] clips = new AudioClip[6];
             readonly int count;
             int remaining;
             public readonly float gain;
@@ -18,7 +19,7 @@ namespace Heliopause
             static bool Ready(AudioClip clip) =>
                 clip && (clip.loadState == AudioDataLoadState.Loaded || clip.LoadAudioData());
 
-            public Bank(string name, float gain, AudioClip fallback, float trim)
+            public Bank(string name, float gain, AudioClip fallback = null, float trim = 0)
             {
                 this.gain = gain;
                 for (int i = 1; i <= clips.Length; i++)
@@ -53,12 +54,18 @@ namespace Heliopause
 
         readonly Expedition game;
         readonly Transform ship, steps, toe, sill, berth, pillow;
-        readonly Bank cabin, ramp, gravel, grass;
+        readonly Bank cabin, ramp, gravel, grass, soil, mud, rock, snow, shallow;
+        readonly Bank loose, blades, hard, powder, wet, suit;
+        // Loud cloth over a clean deck reads as grit under the boot.
+        internal const float DeckRustle = .35f;
         readonly System.Random random = new();
-        // At the fastest sideways run a boot lands every 200 ms. The longest
-        // sample rings for under a second, including pitch variation.
-        readonly AudioSource[] voices = new AudioSource[5];
-        int next;
+        // At the fastest sideways run a boot lands every 200 ms, and each heel
+        // has 600 ms to ring before its voice returns.
+        readonly AudioSource[] heels = new AudioSource[3], scuffs = new AudioSource[2];
+        readonly AudioSource fabric;
+        int next, drag;
+        // The last boot came down on clean plate inside the ship.
+        internal bool OnDeck { get; private set; }
 
         public Footfalls(Expedition game)
         {
@@ -74,11 +81,26 @@ namespace Heliopause
             ramp = new Bank("Ramp", .98f, game.boot, .024f);
             grass = new Bank("Grass", 1.18f, game.gravel, .042f);
             gravel = new Bank("Gravel", 1.10f, game.gravel, .042f);
-            for (int i = 0; i < voices.Length; i++)
+            soil = new Bank("Soil", 1.12f, game.gravel, .042f);
+            mud = new Bank("Mud", 1.06f, game.gravel, .042f);
+            rock = new Bank("Rock", 1.12f, game.gravel, .042f);
+            snow = new Bank("Snow", 1.05f, game.gravel, .042f);
+            shallow = new Bank("Shallow", 1.10f, game.gravel, .042f);
+            loose = new Bank("ScuffLoose", .46f);
+            blades = new Bank("ScuffGrass", .44f);
+            hard = new Bank("ScuffHard", .30f);
+            powder = new Bank("ScuffSnow", .38f);
+            wet = new Bank("ScuffWet", .42f);
+            suit = new Bank("Suit", .26f);
+            AudioSource Voice()
             {
-                voices[i] = game.gameObject.AddComponent<AudioSource>();
-                voices[i].playOnAwake = false;
+                var voice = game.gameObject.AddComponent<AudioSource>();
+                voice.playOnAwake = false;
+                return voice;
             }
+            for (int i = 0; i < heels.Length; i++) heels[i] = Voice();
+            for (int i = 0; i < scuffs.Length; i++) scuffs[i] = Voice();
+            fabric = Voice();
         }
 
         Bank Surface(RaycastHit hit)
@@ -89,15 +111,24 @@ namespace Heliopause
             if (deck == berth || deck == pillow) return null;
             if (deck == steps || deck == toe || deck == sill || game.ObservedRamp is CargoRamp gate && deck.IsChildOf(gate.Root)) return ramp;
             if (deck.IsChildOf(ship)) return cabin;
-            // Both the survey shelf and streamed islands bake Habitat.Cover
-            // into TEXCOORD1. Use the painted triangle's interpolated grass
-            // fraction and the same threshold as Habitat.Suitable(3). Exposed
-            // rock colliders have no such channel.
-            if (support is MeshCollider ground && ground.sharedMesh &&
-                ground.sharedMesh.HasVertexAttribute(VertexAttribute.TexCoord1) && hit.textureCoord2.x > .19f)
-                return grass;
-            return gravel;
+            // Freight decks, cases and the trike are plate. A log is not.
+            if (!GroundBed.Terrain(support)) return support.TryGetComponent<FloraTrunk>(out _) ? soil : ramp;
+            return GroundBed.Read(game, hit).Surface switch
+            {
+                GroundBed.Kind.Shallow => shallow,
+                GroundBed.Kind.Snow => snow,
+                GroundBed.Kind.Grass => grass,
+                GroundBed.Kind.Rock or GroundBed.Kind.Scree => rock,
+                GroundBed.Kind.Mud => mud,
+                GroundBed.Kind.Gravel => gravel,
+                _ => soil
+            };
         }
+
+        Bank Drag(Bank heel) => heel == grass ? blades : heel == snow ? powder : heel == mud || heel == shallow ? wet :
+            heel == soil || heel == gravel ? loose :
+            // A clean sole rolls off plate without dragging grit across it.
+            heel == rock ? hard : null;
 
         public AudioClip Play(RaycastHit hit, bool left, float impact)
         {
@@ -105,22 +136,50 @@ namespace Heliopause
                 return null;
             var bank = Surface(hit);
             if (bank == null) return null;
+            OnDeck = bank == cabin;
             var clip = bank.Draw(random);
             if (!clip) return null;
-            var voice = voices[next];
-            next = (next + 1) % voices.Length;
-            voice.pitch = (left ? .99f : 1.01f) + .034f * ((float)random.NextDouble() - .5f);
-            voice.panStereo = left ? -.12f : .12f;
-            voice.volume = bank.gain * impact * game.Settings.cues;
+            // The impact already follows the pace. A lighter world unloads the
+            // boot, which takes the bottom out of the heel before the edge.
+            float weight = Mathf.Clamp(Mathf.Sqrt(Orbit.GravityAt(game.Altitude) / 1.8f), .7f, 1.15f);
+            float pace = Mathf.InverseLerp(.31f, .47f, impact), cues = game.Settings.cues;
+            var voice = heels[next];
+            next = (next + 1) % heels.Length;
+            float side = left ? -.12f : .12f;
+            voice.pitch = (left ? .99f : 1.01f) + .034f * ((float)random.NextDouble() - .5f) + .10f * (1 - weight);
+            voice.panStereo = side;
+            // Thousands of steps in an evening. They sit under the wind, not over it.
+            float quiet = bank == cabin || bank == ramp ? 1 : .42f;
+            voice.volume = bank.gain * impact * weight * cues * quiet;
             voice.clip = clip;
             voice.timeSamples = bank.lead;
             voice.Play();
+            // A walker rolls off the toe. A runner drags it sooner and harder.
+            var toe = scuffs[drag];
+            drag = (drag + 1) % scuffs.Length;
+            var grit = Drag(bank);
+            if (grit != null) Follow(toe, grit, side, (.55f + .75f * pace) * cues * quiet, Mathf.Lerp(.13f, .07f, pace));
+            // The rustle is as close to the ear outdoors as on deck, and no more welcome.
+            Follow(fabric, suit, -side, (.6f + .6f * pace) * DeckRustle * cues, .02f);
             return clip;
+        }
+
+        void Follow(AudioSource voice, Bank bank, float pan, float gain, float delay)
+        {
+            voice.clip = bank.Draw(random);
+            if (!voice.clip) return;
+            voice.pitch = .94f + .12f * (float)random.NextDouble();
+            voice.panStereo = pan;
+            // No two steps drag alike.
+            voice.volume = bank.gain * gain * (.65f + .6f * (float)random.NextDouble());
+            voice.PlayDelayed(delay);
         }
 
         public void Reset()
         {
-            foreach (var voice in voices) voice.Stop();
+            foreach (var voice in heels) voice.Stop();
+            foreach (var voice in scuffs) voice.Stop();
+            fabric.Stop();
         }
     }
 }

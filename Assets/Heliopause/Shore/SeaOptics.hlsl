@@ -111,10 +111,23 @@ SeaSkin WaterFacet(float2 tangent, float3 wave, float pixel, float churn)
     return skin;
 }
 
+// Set once a cube of the live sky, clouds and all, stands ready.
+float _SkyCube;
+
 float3 WaterSky(SeaSkin skin, float3 reflected, float3 illumination)
 {
     float3 horizon = illumination*float3(.021,.051,.082);
-    return lerp(horizon,MarineSky(reflected,skin.roughness),smoothstep(-.18,.25,reflected.y));
+    float3 sky;
+    [branch] if (_SkyCube>0)
+    {
+        // The cube is drawn in the frame of the ship. Waves too small to see
+        // spread the reflection over it.
+        float3 ray = normalize(float3(reflected.x,max(.02,reflected.y),reflected.z)), q = -_FlightRotation.xyz;
+        ray += 2*cross(q,cross(q,ray)+_FlightRotation.w*ray);
+        sky = SAMPLE_TEXTURECUBE_LOD(_GlossyEnvironmentCubeMap,sampler_GlossyEnvironmentCubeMap,ray,skin.roughness*4.5).rgb;
+    }
+    else sky = MarineSky(reflected,skin.roughness);
+    return lerp(horizon,sky,smoothstep(-.18,.25,reflected.y));
 }
 
 float3 WaterRadiance(SeaSkin skin, float3 v, float3 sun, float3 incident,
@@ -134,7 +147,8 @@ float3 WaterRadiance(SeaSkin skin, float3 v, float3 sun, float3 incident,
     // increasing its integrated energy. Mask self-shadowed grazing facets.
     float grazing = 1-saturate(dot(skin.n,v));
     float fresnel = .021+.979*pow(grazing,5)*(1-.57*skin.roughness);
-    water = lerp(water*minerals*ambient,sky,fresnel);
+    // Sunlight that enters the water comes back out in its own colour.
+    water = lerp((water*ambient+scatter*incident*(.12*light))*minerals,sky,fresnel);
     float alignment = saturate(dot(reflect(-v,skin.n),sun));
     float width = .003+.062*skin.roughness*skin.roughness;
     float glint = width/(width+1-alignment);

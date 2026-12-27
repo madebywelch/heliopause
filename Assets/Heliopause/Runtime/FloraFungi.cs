@@ -169,6 +169,8 @@ namespace Heliopause
             mesh.SetUVs(0,surface);
             mesh.SetUVs(1,joints);
             mesh.SetUVs(2,tissue);
+            // The caps stand clear of any crown and keep their own normals.
+            mesh.SetUVs(3,new Vector4[vertices.Count]);
             mesh.SetTriangles(faces,0);
             mesh.RecalculateNormals();
             var bounds = mesh.bounds;

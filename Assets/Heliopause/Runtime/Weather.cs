@@ -20,6 +20,7 @@ namespace Heliopause
         public EngineWash exhaust;
         public OpenOcean sea;
         public StormAudio StormSound { get; private set; }
+        public Soundscape Surroundings { get; private set; }
         Expedition listener;
         float[] intensities;
         readonly Vector4[] weatherDomains=new Vector4[OceanWorld.WorldCount];
@@ -32,6 +33,10 @@ namespace Heliopause
         Color fog, sun, ambient, equator, ground;
         float reflection;
         VesselLighting lighting;
+        SkyRadiance radiance;
+        LightShafts shafts;
+        CloudMarch clouds;
+        bool lit;
 
         internal void BindLighting(VesselLighting owner) => lighting=owner;
 
@@ -53,6 +58,7 @@ namespace Heliopause
             reflection=RenderSettings.reflectionIntensity;
             BindCabin(cabin);
             StormSound = new StormAudio(outside,rain,fans);
+            (outside,rain) = (StormSound.Wind,StormSound.Rain);
             var shelf = landscape.Find("Basalt shelf");
             islands = new IslandStream(shelf.Find("Tide pools").GetComponent<Renderer>().sharedMaterial);
             shower.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -190,10 +196,22 @@ namespace Heliopause
             for (int i=0; i<cabin.Length; ++i) cabin[i].intensity = intensities[i] * (1-.5f*space);
 
             lighting?.Update(game,dt);
+            if(!lit)
+            {
+                lit=true;
+                radiance=SkyRadiance.Create();
+                shafts=LightShafts.Create(game);
+                clouds=CloudMarch.Create(game);
+            }
+            clouds?.Simulate(air);
+            radiance?.Update(rotation,daylight,altitude,air,dt);
 
             listener = game;
+            Surroundings ??= new Soundscape(game);
+            Surroundings.Tick(dt);
+            StormSound.Cutoff = Surroundings.Cutoff(0);
             if(game.Route.Active || game.Lost) StormSound.Stop();
-            else StormSound.Tick(air,relativeWind,rotation*game.eyes.transform.right,
+            else StormSound.Tick(air,relativeWind*Surroundings.Lee,rotation*game.eyes.transform.right,
                 StormAudio.Aperture(game),game.Settings.ambience,dt);
             fans.volume = fans.clip && !game.Lost && game.systems.IsOn("Ventilation")
                 ? .16f*game.Settings.ambience*(1-StormSound.Exposure)*Mathf.Clamp01(game.damage.Pressure/101.3f)
@@ -205,6 +223,7 @@ namespace Heliopause
         {
             if (!listener || !listener.Lost) return;
             StormSound.Stop();
+            Surroundings?.Stop();
             fans.volume = 0;
         }
 
@@ -243,7 +262,7 @@ namespace Heliopause
             Color daylightFog = Color.Lerp(fog,new Color32(125,105,82,255),dust);
             daylightFog=Color.Lerp(daylightFog,new Color32(133,119,83,255),acid);
             Color haze = Color.Lerp(new Color32(19,27,45,255),daylightFog,skylight);
-            haze = Color.Lerp(haze,new Color32(195,102,66,255),twilight*.71f);
+            haze = Color.Lerp(haze,new Color32(232,172,104,255),twilight*.71f);
             haze=Color.Lerp(haze,Color.Lerp(new Color(.87f,.88f,.89f),new Color(1,.81f,.62f),dust),fair*.85f);
             RenderSettings.fogColor = haze;
             Color ambientDay = Color.Lerp(ambient,new Color32(143,120,95,255),dust);
@@ -253,7 +272,8 @@ namespace Heliopause
                 Color.Lerp(sky,new Color32(141,87,74,255),twilight*.63f),
                 Color.Lerp(new Color32(23,29,44,255),Color.Lerp(equator,new Color(.59f,.62f,.69f),fair),skylight),
                 Color.Lerp(new Color32(11,13,20,255),Color.Lerp(ground,new Color(.37f,.31f,.24f),fair),skylight),space);
-            RenderSettings.reflectionIntensity = reflection*Mathf.Lerp(.16f,1,skylight);
+            // The live cube already darkens with the sky it shows.
+            RenderSettings.reflectionIntensity = radiance?.Ready==true ? 1 : reflection*Mathf.Lerp(.16f,1,skylight);
             Color clearSun = Color.Lerp(Color.Lerp(sun,new Color32(255,211,154,255),dust),
                 new Color32(255,248,225,255),space);
             clearSun=Color.Lerp(clearSun,new Color(1,.878f,.72f),fair*.9f);
@@ -319,6 +339,9 @@ namespace Heliopause
         {
             if(pressureShell) Destroy(pressureShell);
             lighting?.Dispose();
+            radiance?.Dispose();
+            shafts?.Dispose();
+            clouds?.Dispose();
             fronts.Dispose();
             islands?.Dispose();
         }
@@ -332,6 +355,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_FrontRain",Vector4.zero);
             Shader.SetGlobalFloat("_OchreAcid",0);
             StormSound?.Stop();
+            Surroundings?.Stop();
             onFoot=false;
             Shader.SetGlobalFloat("_Flight",0);
             FlightScenery.Reset();

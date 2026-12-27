@@ -8,8 +8,8 @@ namespace Heliopause
         const float Reference=KestrelDry+WaterState.FreshCapacity;
         readonly bool sounder;
         public float DryKg => sounder?SounderDry:KestrelDry;
-        public readonly float WaterKg, TrikeKg, CargoKg;
-        public float PayloadKg => TrikeKg+CargoKg;
+        public readonly float WaterKg, TrikeKg, CargoKg, CellKg;
+        public float PayloadKg => TrikeKg+CargoKg+CellKg;
         public float Kilograms => DryKg+WaterKg+PayloadKg;
         public float AccelerationScale => Reference/Kilograms;
         // The wider freighter presents more area to the air. Its aft hold
@@ -17,17 +17,19 @@ namespace Heliopause
         public float DragScale => AccelerationScale*(sounder?1.10f:1);
         public float TurnScale => Reference/(Kilograms+(sounder?PayloadKg:0));
 
-        internal ShipMass(bool sounder,WaterState water,float trikeKg,float cargoKg)
+        internal ShipMass(bool sounder,WaterState water,float trikeKg,float cargoKg,float cellKg=0)
         {
             this.sounder=sounder;
             WaterKg=(float)(water.Fresh+water.Grey+water.Black);
             TrikeKg=trikeKg;
             CargoKg=cargoKg;
+            CellKg=cellKg;
         }
 
-        // Chassis including the empty bottle, fuel at 0.75 kg/L and one
-        // kg of breathing gas when the tether supply is full.
-        internal static float VehicleKg(float fuel,float air) => 280+.75f*fuel+air/TrikeTether.Capacity;
+        // Chassis with the empty bottle and whatever cells are fitted, plus one
+        // kg of breathing gas when the tether supply is full. Charge weighs nothing.
+        internal static float VehicleKg(float air,int cells) =>
+            238+FuelCell.Kilograms*cells+air/TrikeTether.Capacity;
     }
 
     public sealed partial class Expedition
@@ -47,13 +49,13 @@ namespace Heliopause
                     {
                         riding=pose.Riding;
                         if(CargoTrike.InBay(pose.Position,pose.Rotation))
-                            bike=ShipMass.VehicleKg(pose.Fuel,pose.Air);
+                            bike=ShipMass.VehicleKg(pose.Air,Cells.Ledger.Count(CellPlace.Bay,owner));
                     }
                 }
                 else if(sounder && Trike!=null)
                 {
                     riding=Trike.Riding;
-                    if(Trike.Inside) bike=ShipMass.VehicleKg(Trike.FuelLitres,Trike.Tether.Seconds);
+                    if(Trike.Inside) bike=ShipMass.VehicleKg(Trike.Tether.Seconds,Trike.Fitted);
                 }
 
                 // A rider's case stays assigned to the rider in the ledger.
@@ -74,7 +76,14 @@ namespace Heliopause
                         }
                         cargo+=job.Kilograms;
                     }
-                return new ShipMass(sounder,systems.Water,bike,cargo);
+                // Spares count in the dock, on the deck and in a pilot's hands.
+                float spares=0;
+                foreach(var cell in Cells.Ledger.All)
+                    if(cell.Place is CellPlace.Dock or CellPlace.Deck ? cell.Ship==owner :
+                        cell.Place==CellPlace.Hands && (cell.Ship==FreightPeer ? !Outside :
+                            Crew?.Pilot(cell.Ship) is CrewPilot q && q.Aboard==owner && !q.Frame.Outside))
+                        spares+=FuelCell.Kilograms;
+                return new ShipMass(sounder,systems.Water,bike,cargo,spares);
             }
         }
     }

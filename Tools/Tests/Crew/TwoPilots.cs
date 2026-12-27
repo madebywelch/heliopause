@@ -145,7 +145,7 @@ namespace Heliopause
                 crew.Get<CrewWildlife>()!=null && crew.Get<CrewMortality>()!=null &&
                 crew.Get<CrewMarine>()!=null && crew.Get<CrewGear>()!=null &&
                 crew.Get<CrewSystems>()!=null && crew.Get<CrewDamage>()!=null &&
-                crew.Get<CrewTracks>()!=null && crew.Get<CrewTrikes>()!=null,
+                crew.Get<CrewTracks>()!=null && crew.Get<CrewTrikes>()!=null && crew.Get<CrewCells>()!=null,
                 "world, suit, vessel and vehicle replication active on this connection");
             var leader=Array.Find(crew.Pilots,p=>p?.Name==Captain);
             var visitor=Array.Find(crew.Pilots,p=>p?.Name==Visitor);
@@ -879,6 +879,8 @@ namespace Heliopause
             TracksChecks();
             ClockChecks();
             TrikePackets();
+            CheckCells();
+            CheckCellAuthority(game);
             yield return Connect();
             yield return Roster();
             CheckOwnedTrike();

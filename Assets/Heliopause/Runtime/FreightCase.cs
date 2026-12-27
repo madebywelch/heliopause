@@ -1,5 +1,6 @@
 using UnityEngine;
 using static UnityEngine.Mathf;
+using Kind=Heliopause.HullFinish.Kind;
 
 namespace Heliopause
 {
@@ -43,28 +44,28 @@ namespace Heliopause
 
         static Material[] Coatings()
         {
-            var lit=Shader.Find("Universal Render Pipeline/Lit");
-            Material Surface(string label,uint hex,float metal,float smooth,float glow=0)
+            Material Surface(string label,Kind kind,uint hex,float roughness,float coat=0) =>
+                HullFinish.Create(label,kind,HullFinish.Place.Case,HullFinish.Rgb(hex),HullFinish.Rgb(hex),0,roughness,coat);
+            Material Lens(string label,uint hex,float smooth,float glow)
             {
-                var m=new Material(lit){name=label};
-                Color color=new Color32((byte)(hex>>16),(byte)(hex>>8),(byte)hex,255);
-                m.SetColor("_BaseColor",color);
-                m.SetFloat("_Metallic",metal);
+                var m=new Material(Shader.Find("Universal Render Pipeline/Lit")){name=label};
+                var color=HullFinish.Rgb(hex);
+                m.SetColor("_BaseColor",color.gamma);
                 m.SetFloat("_Smoothness",smooth);
                 if(glow>0)
                 {
                     m.EnableKeyword("_EMISSION");
-                    m.SetColor("_EmissionColor",color.linear*glow);
+                    m.SetColor("_EmissionColor",color*glow);
                 }
                 return m;
             }
             return new[]{
-                Surface("Drop shoes",0x23282b,.02f,.26f),Surface("Oxide titanium",0x59646a,.66f,.45f),
-                Surface("Ivory enamel",0xe4dac6,.16f,.37f),Surface("Latch enamel",0xea7831,.19f,.49f),
-                Surface("Brushed collar",0xbac3c5,.77f,.56f),Surface("Indicator recess",0x101b20,.17f,.39f),
-                Surface("Survey",0x55ebc3,.03f,.4f,1.42f),Surface("Trade",0x57b8ff,.03f,.4f,1.42f),
-                Surface("Premium",0xd88aff,.03f,.4f,1.42f),Surface("Seal fault",0xff592d,.03f,.4f,1.68f),
-                Surface("Medicinal",0xaee65f,.03f,.4f,1.42f),Surface("Nursery",0xffcd76,.03f,.4f,1.42f)
+                Surface("Drop shoes",Kind.Rubber,0x23282b,.6f),Surface("Oxide titanium",Kind.Metal,0x59646a,.42f),
+                Surface("Ivory enamel",Kind.Paint,0xd6ccb8,.42f,.12f),Surface("Latch enamel",Kind.Paint,0xe07230,.36f,.2f),
+                Surface("Brushed collar",Kind.Metal,0xbac3c5,.32f),Lens("Indicator recess",0x101b20,.39f,0),
+                Lens("Survey",0x55ebc3,.4f,1.42f),Lens("Trade",0x57b8ff,.4f,1.42f),
+                Lens("Premium",0xd88aff,.4f,1.42f),Lens("Seal fault",0xff592d,.4f,1.68f),
+                Lens("Medicinal",0xaee65f,.4f,1.42f),Lens("Nursery",0xffcd76,.4f,1.42f)
             };
         }
 

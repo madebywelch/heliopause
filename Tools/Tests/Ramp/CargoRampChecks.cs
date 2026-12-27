@@ -249,7 +249,7 @@ namespace Heliopause
             Check(!ramp.RiderMotion(rider+Vector3.right*2.5f,out _),"outside passenger dragged");
             Debug.Log("PASS moving stern gate, sliding and descending rider support, blocked underside");
             ramp.Pose(0,0);
-            Check(!ramp.Fit(out _),"missing terrain");
+            Check(ramp.Fit(out float hanging) && hanging==CargoRamp.Lowest && !ramp.Footed,"a hanging stern still opens");
             foreach(float incline in new[]{0f,6,-6})
             foreach(float bank in new[]{0f,-3,3})
             {
@@ -275,7 +275,18 @@ namespace Heliopause
             }
             ramp.Pose(0,0);
             bed.transform.position=new Vector3(0,-6,-24.4f);
-            Check(!ramp.Fit(out _),"drop");
+            Check(ramp.Fit(out hanging) && hanging==CargoRamp.Lowest && !ramp.Footed,"a deep drop still opens, with a warning");
+            // A wreck with its stern in the ground. Soil gives way, uphill if it must.
+            bed.name="Ocean island";
+            bed.transform.position=new Vector3(0,CargoRamp.Hinge.y+.6f,-24.4f);
+            Check(ramp.Fit(out float buried) && buried is <0 and >=CargoRamp.Highest,"a stern below the soil opens uphill");
+            foreach(float lean in new[]{-24f,-12f,12f,24f})
+            {
+                bed.transform.SetPositionAndRotation(new(0,-1.2f,-20),Quaternion.Euler(lean*.6f,0,lean));
+                Check(ramp.Fit(out float tilted) && tilted is >=CargoRamp.Highest and <=CargoRamp.Lowest,$"opens leaning {lean} degrees");
+            }
+            bed.name="Test slope";
+            bed.transform.rotation=Quaternion.identity;
             bed.transform.position=new Vector3(0,-2.25f,-24.4f);
             var rock=GameObject.CreatePrimitive(PrimitiveType.Capsule);
             rock.transform.position=new Vector3(0,-.1f,-18.7f);

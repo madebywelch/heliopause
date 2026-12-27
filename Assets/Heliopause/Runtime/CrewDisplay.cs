@@ -227,6 +227,9 @@ namespace Heliopause
                 foreach(var job in deck.Pilot.Freight)
                     if(job.Carrier==Peer && job.Stage==FreightStage.Carried) { carried=job; break; }
                 suit.Carry(seated?null:carried);
+                var cell=seated || carried!=null?null:game.Cells.Ledger.Held(Peer);
+                // It is still on its rails until the drawer lets go.
+                suit.Haul(cell!=null && game.Cells.Releasing(cell.Id)?null:cell);
             }
 
             public void Dispose()

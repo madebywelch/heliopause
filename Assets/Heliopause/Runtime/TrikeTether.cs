@@ -16,8 +16,8 @@ namespace Heliopause
         double air=Capacity;
 
         public float Seconds => (float)air;
-        internal void Service(ShipAir hold,PowerSupply power,ref double fuel,float dt) =>
-            CargoTrike.Transfer(hold,power,ref fuel,ref air,dt);
+        internal void Service(ShipAir hold,PowerSupply power,ref double charge,float dt,double room) =>
+            CargoTrike.Transfer(hold,power,ref charge,ref air,dt,room);
         public bool Connected {get;private set;}
         public bool ShowDisplay {get;private set;}
         public float Distance {get;private set;}
@@ -88,10 +88,10 @@ namespace Heliopause
         {
             if(trike.Riding)
             {
-                if(!riderSpine) riderSpine=trike.Root.Find("Trike rider/Suit/Spine");
+                if(!riderSpine) riderSpine=trike.Model.Body.Find("Trike rider/Suit/Spine");
                 // Use the right hip to clear the seated pilot's life pack.
                 return riderSpine?riderSpine.TransformPoint(new(.165f,.1f,-.07f)):
-                    trike.Root.TransformPoint(new(.11f,.815f,-.213f));
+                    trike.Model.Body.TransformPoint(new(.11f,.815f,-.213f));
             }
             if(!spine && game.suit) spine=game.suit.Find("Spine");
             var frame=spine?spine:game.transform;
@@ -143,15 +143,19 @@ namespace Heliopause
     // a second local obstruction test or draw from an observer's oxygen.
     internal sealed class TrikeHose
     {
-        const int Segments=32, Sides=10;
+        const int Segments=32, Sides=14, Ring=Sides+1;
+        // One weave of the braid along the line and around it, in metres and count.
+        const float Weave=.0094f, Plaits=8;
         readonly Vector3[] guide=new Vector3[Segments+1], deflection=new Vector3[Segments+1];
         Vector3 previous;
         bool moving;
         float amplitude,phase;
         readonly Vector3[] path=new Vector3[Segments+1];
-        readonly Vector3[] vertices=new Vector3[(Segments+1)*Sides], normals=new Vector3[(Segments+1)*Sides];
-        readonly Vector2[] circle=new Vector2[Sides];
+        readonly Vector3[] vertices=new Vector3[(Segments+1)*Ring], normals=new Vector3[(Segments+1)*Ring];
+        readonly Vector2[] weave=new Vector2[(Segments+1)*Ring], circle=new Vector2[Ring];
         Mesh mesh;
+        Texture2D braid;
+        Material sleeve, ferrule;
         MeshRenderer hose;
         internal Vector3[] Path => path;
         internal Vector3 Coupling => path[Segments];
@@ -248,18 +252,19 @@ namespace Heliopause
             mesh.vertices=vertices;
             var tube=new int[(Segments-2)*Sides*6];
             var ends=new int[2*Sides*6];
-            for(int j=0;j<Sides;j++)
+            for(int j=0;j<Ring;j++)
             {
                 float angle=2*Mathf.PI*j/Sides;
                 circle[j]=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));
-                for(int i=0;i<Segments;i++)
+                // The last column repeats the first with its own weave coordinate.
+                for(int i=0;i<Segments && j<Sides;i++)
                 {
-                    int a=i*Sides+j,b=i*Sides+(j+1)%Sides;
+                    int a=i*Ring+j,b=a+1;
                     bool cap=i==0 || i==Segments-1;
                     var indices=cap?ends:tube;
                     int index=((cap?(i==0?0:1):i-1)*Sides+j)*6;
-                    indices[index]=a; indices[index+1]=b; indices[index+2]=a+Sides;
-                    indices[index+3]=b; indices[index+4]=b+Sides; indices[index+5]=a+Sides;
+                    indices[index]=a; indices[index+1]=b; indices[index+2]=a+Ring;
+                    indices[index+3]=b; indices[index+4]=b+Ring; indices[index+5]=a+Ring;
                 }
             }
             mesh.subMeshCount=2;
@@ -267,7 +272,45 @@ namespace Heliopause
             mesh.SetTriangles(ends,1);
             root.AddComponent<MeshFilter>().sharedMesh=mesh;
             hose=root.AddComponent<MeshRenderer>();
-            hose.sharedMaterials=new[]{FreightCase.Palette[FreightCase.Lock],FreightCase.Palette[FreightCase.Steel]};
+            braid=Braid();
+            sleeve=Finish("Braided sleeve",Color.white,0,.30f);
+            sleeve.SetTexture("_BaseMap",braid);
+            ferrule=Finish("Hose ferrule",HullFinish.Rgb(0xbac3c5).gamma,1,.62f);
+            hose.sharedMaterials=new[]{sleeve,ferrule};
+
+            // The worn hull paint chips wherever a surface curves tightly. A
+            // hose is one long tight curve, so it would lose all its colour.
+            static Material Finish(string name,Color color,float metal,float smooth)
+            {
+                var m=new Material(Shader.Find("Universal Render Pipeline/Lit")){name=name};
+                m.SetColor("_BaseColor",color);
+                m.SetFloat("_Metallic",metal);
+                m.SetFloat("_Smoothness",smooth);
+                return m;
+            }
+        }
+
+        // Two families of dyed strands cross at 45 degrees and take turns on top.
+        static Texture2D Braid()
+        {
+            const int size=64;
+            var map=new Texture2D(size,size,TextureFormat.RGBA32,true)
+                { name="Hose braid", wrapMode=TextureWrapMode.Repeat, filterMode=FilterMode.Trilinear, anisoLevel=8 };
+            var dye=HullFinish.Rgb(0xe07230);
+            var pixels=new Color[size*size];
+            for(int y=0;y<size;y++)
+                for(int x=0;x<size;x++)
+                {
+                    float a=2f*(x+y)/size, b=2f*(x-y)/size+2;
+                    bool over=((Mathf.FloorToInt(a)+Mathf.FloorToInt(b))&1)==0;
+                    float strand=Mathf.Sin(Mathf.PI*Mathf.Repeat(over?a:b,1));
+                    var tone=dye*Mathf.Lerp(.34f,1.08f,Mathf.Sqrt(strand));
+                    tone.a=1;
+                    pixels[y*size+x]=tone.gamma;
+                }
+            map.SetPixels(pixels);
+            map.Apply(true,true);
+            return map;
         }
 
         internal void Render(Transform port)
@@ -279,27 +322,40 @@ namespace Heliopause
             // the crimp when the line points sideways at full extension.
             var axis=Vector3.Cross(path[1],path[Segments]).normalized;
             if(axis.magnitude==0) axis=Vector3.right;
+            // Measure the weave from the belt, so walking away draws new hose
+            // out of the reel instead of stretching what is already out.
+            float left=0;
+            for(int i=0;i<Segments;i++) left+=(path[i+1]-path[i]).magnitude;
             for(int i=0;i<=Segments;i++)
             {
                 var tangent=(path[Mathf.Min(i+1,Segments)]-path[Mathf.Max(i-1,0)]).normalized;
                 axis=Vector3.ProjectOnPlane(axis,tangent).normalized;
                 var other=Vector3.Cross(tangent,axis);
+                if(i>0) left-=(path[i]-path[i-1]).magnitude;
                 float radius=i<=1 || i>=Segments-1 ? .019f : .012f;
-                for(int j=0;j<Sides;j++)
+                for(int j=0;j<Ring;j++)
                 {
-                    int k=i*Sides+j;
+                    int k=i*Ring+j;
+                    weave[k]=new Vector2(Plaits*j/Sides,left/Weave);
                     normals[k]=axis*circle[j].x+other*circle[j].y;
                     vertices[k]=path[i]+normals[k]*radius;
                 }
             }
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
+            mesh.SetUVs(0,weave);
+            // The line leaves its own port far behind. Stale bounds would cull
+            // all of it as soon as that port is out of view.
+            mesh.RecalculateBounds();
         }
 
         public void Dispose()
         {
             if(hose) Object.Destroy(hose.gameObject);
             if(mesh) Object.Destroy(mesh);
+            if(braid) Object.Destroy(braid);
+            if(sleeve) Object.Destroy(sleeve);
+            if(ferrule) Object.Destroy(ferrule);
         }
     }
 

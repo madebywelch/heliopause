@@ -141,6 +141,17 @@ namespace Heliopause
             if(!root || bikes>=Others || (root.position-game.eyes.transform.position).sqrMagnitude>125*125) return;
             bikeFrames[bikes]=root.worldToLocalMatrix;
             trikes[bikes++]=Point(root.position,riding?1.81f:1.14f);
+            // Beyond this range its tracks would only be a tone on the ground.
+            if(riding && (root.position-game.eyes.transform.position).sqrMagnitude<90*90 &&
+                Pilot(peer) is CrewPilot rider && crew.Get<CrewTrikes>().TryPose(peer,out var pose))
+                Footprints.Roll(game,1+rider.Dock,new(root.position,root.rotation,pose.Steer,pose.Throttle,Freight(rider)),Time.deltaTime);
+        }
+
+        static float Freight(CrewPilot rider)
+        {
+            foreach(var job in rider.Freight)
+                if(job.Stage==FreightStage.Carried && job.Carrier==rider.Peer) return job.Kilograms;
+            return 0;
         }
 
         internal void Ship(int peer,Vector3 position,Quaternion rotation,KestrelModel model,in CrewFrame state,CrewShip ship)

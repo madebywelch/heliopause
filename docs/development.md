@@ -88,6 +88,12 @@ Run `python3 Tools/Tests/Ecology/verify.py` to [replay the grazing and hunting c
 
 The desktop profile uses linear URP Forward+ with real-time lights, probe lighting for the cabin, metered exposure, ACES tone mapping and a live reflection probe. Run `Tools/Tests/Lighting/render.sh "$PWD" /tmp/heliopause-views` with an empty output directory for four fixed 1080p views and raw frame times. Compare two captures with `python3 Tools/Tests/Lighting/compare.py /tmp/comparison Before=/tmp/first After=/tmp/second`. Shared-machine timings reflect other workloads.
 
+The [sound checks](../Tools/Tests/Sound/README.md) stand a listener beside trees, on bare rock, at the shore and in a sealed cabin on all four worlds and print the gain of every outdoor layer.
+
+Run `HELIOPAUSE_LOOK_VIEWS=orbit Tools/Tests/Look/render.sh "$PWD" /tmp/heliopause-orbit` after any change to the sky, clouds, haze or bloom. It holds the ship from 5 to 3,500 km above every world by day and night, climbs from 1.5 to 400 km, warps to Ochre and opens the star map and title. It reads scene light before bloom and fails on a black, blown out or non-finite planet, a bad pixel in the reflected sky, or a jump in brightness on the climb. `orbit-climb` and `orbit-warp` run those parts alone.
+
+Run `HELIOPAUSE_SHIP=Sounder HELIOPAUSE_LOOK_VIEWS=hull-audio Tools/Tests/Look/render.sh "$PWD" /tmp/heliopause-hull-audio` for the sound aboard ship. It walks through every compartment, a squall, a flight and a depressurised hold, prints each layer's gain with the level of the rendered mix, checks the relations between them and saves each situation as a WAV. `Tools/Audio/clips/ship.json` describes every ship, trike and suit recording. `Tools/Audio/ship_voices.py` renders the current stand-ins from it.
+
 The [Flora study](../Tools/Tests/Flora/README.md) reproduces the plant families, sibling portraits and matched wind replays. The [storm walk](../Tools/Tests/Storm/README.md) captures weather through the Unity listener. The [Heliosphere guide](../Tools/Review/README.md) covers publishing the studies and receiving optional feedback.
 
 ## Compare world seeds

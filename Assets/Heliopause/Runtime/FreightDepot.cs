@@ -40,6 +40,13 @@ namespace Heliopause
             return (offset-new Vector2(feet.x,feet.z)).sqrMagnitude<=Range*Range;
         }
 
+        internal bool Attending(Expedition game)
+        {
+            foreach(var s in sites)
+                if(s!=null && s.Root.gameObject.activeSelf && s.Distance<=CourierManifest.Reach) return game.FreightLanded;
+            return false;
+        }
+
         internal bool HasSite(double x,double z)
         {
             foreach(var s in sites)

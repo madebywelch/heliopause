@@ -184,6 +184,11 @@ namespace Heliopause
                 Check(tanks.Valid && tanks.Fresh==0 && !tanks.CanDraw && !tanks.TryFlush(),
                     "empty supply stops every outlet without overdraft");
             }
+            float ear=0, fresh=EngineFeedback.Settle(ref ear,.5f,1/60f), steady=0;
+            for(int i=0;i<60*40;i++) steady=EngineFeedback.Settle(ref ear,.5f,1/60f);
+            float surge=EngineFeedback.Settle(ref ear,.9f,1/60f), eased=EngineFeedback.Settle(ref ear,.3f,1/60f);
+            Check(fresh>.49f && steady is >.19f and <.22f && surge>.8f && eased<steady &&
+                EngineFeedback.Settle(ref ear,float.NaN,1)==0,$"a steady drone settles from {fresh:F2} to {steady:F2} and a change is heard again");
             Check(EngineFeedback.TrikeRev(0,0)==0 && EngineFeedback.TrikeRev(0,1)>0 &&
                 EngineFeedback.TrikeRev(4,1)>EngineFeedback.TrikeRev(4,0) &&
                 EngineFeedback.TrikeRev(4,1)==EngineFeedback.TrikeRev(-4,-1) &&
@@ -2307,7 +2312,7 @@ namespace Heliopause
         static void CheckBootClips()
         {
             var bank=new System.Collections.Generic.HashSet<AudioClip>();
-            foreach(string surface in new[]{"Cabin","Ramp","Gravel","Grass"})
+            foreach(string surface in new[]{"Cabin","Ramp","Gravel","Grass","Soil","Mud","Rock","Snow","Shallow"})
             for(int variation=1;variation<=4;variation++)
             {
                 string name=surface+variation;
@@ -2315,13 +2320,42 @@ namespace Heliopause
                 if(!clip || !bank.Add(clip) || clip.channels!=1 || clip.samples==0 || clip.loadState==AudioDataLoadState.Failed)
                     throw new InvalidOperationException($"Missing or unusable boot recording {name}");
             }
-            Check(bank.Count==16,"four distinct boot samples loaded for each walking surface");
+            Check(bank.Count==36,"four distinct boot samples loaded for each walking surface");
+            Check(Instruments.SoundName("Cabin2")=="Footstep deck 2" && Instruments.SoundName("ScuffHard1")=="Scuff hard 1" &&
+                Instruments.SoundName("Snow")=="Blowing snow" && Instruments.SoundName("Snow3")=="Footstep snow 3","sounds have readable names");
+            CheckCut();
         }
+
+        // A line that passes the viewer must keep the part that is in view.
+        static void CheckCut()
+        {
+            var cut=typeof(Instruments).GetMethod("Cut",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
+            var lens=Matrix4x4.Perspective(66,1.6f,.1f,1000)*Matrix4x4.Scale(new Vector3(1,1,-1));
+            bool Cut(Vector3 a,Vector3 b,out Vector2 p,out Vector2 q)
+            {
+                Vector4 Clip(Vector3 v)=>lens*new Vector4(v.x,v.y,v.z,1);
+                var parts=new object[]{Clip(a),Clip(b),1280f,800f,null,null};
+                bool seen=(bool)cut.Invoke(null,parts);
+                p=(Vector2)parts[4];
+                q=(Vector2)parts[5];
+                return seen;
+            }
+            bool Inside(Vector2 v)=>v.x is >=-.5f and <=1280.5f && v.y is >=-.5f and <=800.5f;
+            Check(Cut(new(0,-1.65f,-2),new(0,-1.65f,6),out var near,out var far) && Inside(near) && Inside(far) &&
+                near.y>799 && far.y is >500 and <600,"a route that starts behind the viewer is drawn from the edge of the screen");
+            Check(!Cut(new(0,0,-1),new(0,0,-5),out _,out _) && !Cut(new(40,0,5),new(40,0,9),out _,out _) &&
+                !Cut(new(float.NaN,0,5),new(0,0,5),out _,out _),"lines out of view cost nothing");
+        }
+
+        // Soil, moisture and rock decide between these where no turf grows.
+        static readonly string[] BareGround={"Soil","Mud","Gravel","Rock","Shallow"};
 
         static AudioClip Footstep(Expedition e,string surface,AudioClip previous)
         {
             var clip=e.Feet.LastFootfall;
-            if(!clip || clip==previous || !clip.name.StartsWith(surface,StringComparison.Ordinal) ||
+            bool match=clip && (surface=="Bare" ? Array.Exists(BareGround,name=>clip.name.StartsWith(name,StringComparison.Ordinal))
+                : clip.name.StartsWith(surface,StringComparison.Ordinal));
+            if(!match || clip==previous ||
                 clip!=Resources.Load<AudioClip>("Footsteps/"+clip.name) ||
                 !Array.Exists(e.GetComponents<AudioSource>(),voice=>voice.clip==clip && !voice.loop && voice.volume>0))
                 throw new InvalidOperationException($"Expected a fresh {surface} step at {e.transform.position}, got {clip} after {previous}");
@@ -2330,6 +2364,14 @@ namespace Heliopause
 
         // Check the newly planted foot independently of the sound selector.
         // A step can cross a material boundary before the body reaches it.
+        // Where the wearer stands, what each room holds and which doors are open.
+        static string Air(Expedition e)
+        {
+            var text=$"in the {e.AirRoom} with doors {e.Bay.Door.Aperture:F2} {e.joinery.WetAperture:F2}";
+            foreach(ShipAir.Room room in System.Enum.GetValues(typeof(ShipAir.Room))) text+=$", {room} {e.Atmosphere.Oxygen(room):F1}%";
+            return text;
+        }
+
         static string LeadingSurface(Expedition e)
         {
             if(!e.Feet.TryLeg(true,out _,out var l) || !e.Feet.TryLeg(false,out _,out var r))
@@ -2339,8 +2381,24 @@ namespace Heliopause
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                 throw new InvalidOperationException($"Unsupported step at {sole}");
             if(hit.collider.name is "Threshold" or "Steps" or "Toe board") return "Ramp";
-            if(hit.collider.name=="Ocean island") return hit.textureCoord2.x>.19f?"Grass":"Gravel";
+            if(hit.collider.name=="Ocean island") return hit.textureCoord2.x>.19f?"Grass":"Bare";
             return "Cabin";
+        }
+
+        static float Lungs(Expedition e,string name)
+        {
+            const System.Reflection.BindingFlags hidden=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var visor=typeof(Expedition).GetProperty("Visor",hidden).GetValue(e);
+            object lungs=visor.GetType().GetField("Lungs",hidden).GetValue(visor);
+            return (float)lungs.GetType().GetProperty(name,hidden).GetValue(lungs);
+        }
+
+        static bool Sited(Expedition e,AudioClip clip,Vector3 where)
+        {
+            var site=typeof(VesselAudio).GetMethod("Site",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            var voice=Array.Find(e.sounds.GetComponents<AudioSource>(),v=>v.clip==clip);
+            var parts=new object[]{voice,null};
+            return voice && (bool)site.Invoke(e.sounds,parts) && Vector3.Distance((Vector3)parts[1],where)<.01f;
         }
 
         static IEnumerator WalkSurface(Expedition e,string destination,float seconds)
@@ -2362,8 +2420,13 @@ namespace Heliopause
             }
             Press();
             yield return null;
-            Check(heard-start>=2 && (destination==null ? first is "Gravel" or "Grass" && surface is "Gravel" or "Grass"
-                : first=="Gravel" && surface==destination),
+            var dial=e.GetComponent<Instruments>();
+            yield return new WaitForSecondsRealtime(.2f);
+            foreach(string cue in new[]{"Footstep gravel","Footstep soil","Footstep grass","Scuff loose","Suit rustle"})
+                if(dial.Listed(cue)>1) throw new InvalidOperationException($"{dial.Listed(cue)} rows for {cue}");
+            Check(dial.Listed("Suit rustle")==1,"a walk keeps one row for every cue in the sound list");
+            Check(heard-start>=2 && (destination==null ? first is "Bare" or "Grass" && surface is "Bare" or "Grass"
+                : first=="Bare" && surface==destination),
                 $"{heard-start} steps from {first} to {surface} use the surface under each boot, " +
                 $"start {origin:F2}, travel {e.transform.position-origin:F2}, wind load {e.Exposure.WindLoad:F2}");
         }
@@ -2549,13 +2612,55 @@ namespace Heliopause
             Check(Shader.GetGlobalVector("_FloraContact").y>0 && marks.Length>0 &&
                 marks[0].w>0 && Vector3.Distance(marks[0],e.transform.position)<1.5f,
                 "the most recent footfall bends vegetation at the boot position");
-            int before=track.Total;
+            int before=track.Total, standing=track.Count;
             Footprints.Stamp(e,new(3.05f,-.34f,-3.32f),Vector3.right,true);
             Check(track.Total==before,"metal ramp does not take a soil impression");
             yield return new WaitForSeconds(2.1f);
             field.Refresh(true);
-            Check(Shader.GetGlobalVector("_FloraContact").y==0 && track.Count>0 && track.Count<=48,
+            Check(Shader.GetGlobalVector("_FloraContact").y==0 && track.Count>0 && track.Count==track.Total-before+standing,
                 "vegetation springs back while the tread marks remain");
+            yield return CheckTreadDepth(e,track);
+        }
+
+        // Read the height map back. A print has to be a recess with a raised
+        // rim at the place the boot struck, and its depth must match the boot.
+        static IEnumerator CheckTreadDepth(Expedition e,Footprints track)
+        {
+            if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) yield break;
+            var up=e.transform.up;
+            var toe=Vector3.ProjectOnPlane(e.transform.forward,up).normalized;
+            float depth=0;
+            Vector3 strike=default;
+            for(int i=0;i<24 && depth<.012f;i++)
+            {
+                strike=e.transform.position+Quaternion.AngleAxis(i*47,up)*toe*(.5f+.1f*i);
+                if(Physics.Raycast(strike+up*2,-up,out var bed,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    depth=Footprints.Stamp(e,strike=bed.point,toe,true);
+            }
+            Check(depth>=.012f,$"soft ground beside the ramp takes a {1000*depth:F0} mm print");
+            yield return null;
+            yield return null;
+            var map=(RenderTexture)Shader.GetGlobalTexture("_TreadNearMap");
+            var frame=Shader.GetGlobalVector("_TreadNear");
+            var read=UnityEngine.Rendering.AsyncGPUReadback.Request(map,0,TextureFormat.RGFloat);
+            read.WaitForCompletion();
+            var texels=read.GetData<Vector2>();
+            var p=e.Rotation*strike;
+            int x=Mathf.RoundToInt(((p.x-frame.x)*frame.z+.5f)*map.width);
+            int y=Mathf.RoundToInt(((p.z-frame.y)*frame.z+.5f)*map.height);
+            float low=0, high=0, packed=0;
+            int reach=Mathf.CeilToInt(.3f/frame.w);
+            for(int j=-reach;j<=reach;j++)
+            for(int i=-reach;i<=reach;i++)
+            {
+                if((uint)(x+i)>=(uint)map.width || (uint)(y+j)>=(uint)map.height) continue;
+                var h=texels[(y+j)*map.width+x+i];
+                low=Mathf.Min(low,h.x);
+                high=Mathf.Max(high,h.x);
+                packed=Mathf.Max(packed,h.y);
+            }
+            Check(!read.hasError && low<-.8f*depth && low>-1.6f*depth && high>.1f*depth && high<depth && packed>.5f,
+                $"the print is cut {-1000*low:F0} mm into the ground with a {1000*high:F0} mm rim");
         }
 
         static IEnumerator CheckFlora(Expedition e)
@@ -3231,11 +3336,25 @@ namespace Heliopause
                 PlayerSettings.resizableWindow && !PlayerSettings.defaultIsNativeResolution &&
                 PlayerSettings.defaultScreenWidth==1280 && PlayerSettings.defaultScreenHeight==800,
                 "desktop starts in a resizable window with the launcher dimensions");
-            Check(dial && dial.ShowFps,"FPS is visible on startup");
+            Check(dial && dial.ShowFps && !dial.Overlay,"FPS is visible on startup without the debug layer");
             Check(int.TryParse(PlayerSettings.macOS.buildNumber,out int build) && build>0 &&
                 build<=99999 && Instruments.BuildNumber==build.ToString("D4"),
                 $"visible build {Instruments.BuildNumber} matches macOS build {build}");
-            yield return Tap(Key.P);
+            int reports=0;
+            void Heed(string message,string trace,LogType type) { if(message.StartsWith("LAYER ",StringComparison.Ordinal)) reports++; }
+            Application.logMessageReceived+=Heed;
+            for(int opening=1;opening<=2;opening++)
+            {
+                yield return Tap(Key.P);
+                yield return new WaitForSecondsRealtime(.3f);
+                Check(dial.ShowFps && dial.Overlay && reports==opening,$"P opens the debug layer and logs the place, report {reports}");
+                yield return Tap(Key.P);
+                Check(!dial.Overlay && !dial.ShowFps,"P closes the debug layer");
+                if(opening==2) break;
+                yield return Tap(Key.P);
+                Check(dial.ShowFps && !dial.Overlay,"P brings back the sound names without the layer");
+            }
+            Application.logMessageReceived-=Heed;
             var prior=dial.SampleTime;
             var limit=Time.realtimeSinceStartupAsDouble+3;
             while(dial.SampleTime==prior && Time.realtimeSinceStartupAsDouble<limit) yield return null;
@@ -3250,7 +3369,7 @@ namespace Heliopause
             Check(!dial.ShowFps && start>prior && rate>0 && Math.Abs(rate-dial.FramesPerSecond)<rate*.05,
                 $"hidden counter tracks wall time at 0.3 speed, actual {rate:F1}, shown {dial.FramesPerSecond:F1} FPS");
             yield return Tap(Key.P);
-            Check(dial.ShowFps,"P restores frame rate display");
+            Check(dial.ShowFps && !dial.Overlay,"P restores frame rate display");
         }
 
         static IEnumerator RoundSeat(Expedition e)
@@ -3261,12 +3380,147 @@ namespace Heliopause
             while(e.transform.position.z>1.42f && Time.time<limit) yield return null;
             Press(side>0?Key.D:Key.A);
             limit=Time.time+1.2f;
-            while(side*e.transform.position.x>.05f && Time.time<limit) yield return null;
+            float cloth=0;
+            while(side*e.transform.position.x>.05f && Time.time<limit)
+            {
+                yield return null;
+                foreach(var voice in e.sounds.GetComponentsInChildren<AudioSource>())
+                    if(voice.isPlaying && voice.clip.name.StartsWith("Fabric",StringComparison.Ordinal)) cloth=Mathf.Max(cloth,voice.volume);
+            }
             Press();
             yield return null;
+            Check(cloth<.06f,$"cloth stays under the steps on a clean deck, gain {cloth:F3}");
             Vector3 p=e.transform.position;
             Check(Mathf.Abs(p.x)<.19f && p.z<1.45f && e.Feet.Grounded && !e.Outside,
                 $"walk around helm into central aisle at {p}");
+        }
+
+        // Fog, ribs and hands read one breath. Step it outside the game clock.
+        static void CheckBreath(Expedition e)
+        {
+            const System.Reflection.BindingFlags hidden=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var type=typeof(Expedition).Assembly.GetType("Heliopause.Respiration");
+            var step=type.GetMethod("Step",hidden);
+            float Read(object lungs,string name)=>(float)type.GetProperty(name,hidden).GetValue(lungs);
+            (int breaths,float fog) Breathe(object lungs,float seconds,float work,float chill)
+            {
+                const float dt=1/60f;
+                int breaths=0;
+                float fog=0,last=Read(lungs,"Volume");
+                bool rising=false;
+                for(float t=0;t<seconds;t+=dt)
+                {
+                    step.Invoke(lungs,new object[]{dt,work,chill,1f});
+                    float volume=Read(lungs,"Volume");
+                    if(rising && volume<last) breaths++;
+                    rising=volume>last;
+                    last=volume;
+                    fog=Mathf.Max(fog,Read(lungs,"Bloom"));
+                }
+                return (breaths,fog);
+            }
+            var rest=Activator.CreateInstance(type);
+            var calm=Breathe(rest,60,0,.42f);
+            Check(calm.breaths==13 && calm.fog<.01f,
+                $"resting breath leaves the glass clear, {calm.breaths} breaths a minute, peak {calm.fog:F2}");
+            var dash=Activator.CreateInstance(type);
+            Check(Breathe(dash,5,1,1).fog<.05f,"a five second dash leaves the glass clear");
+            // Visor holds a loaded walk or a storm to this much work.
+            float easy=(float)type.GetField("Easy",hidden|System.Reflection.BindingFlags.Static).GetRawConstantValue();
+            Check(Breathe(Activator.CreateInstance(type),180,easy,1).fog<.01f,"no walk fogs the glass, whatever the load or the weather");
+            var sprint=Activator.CreateInstance(type);
+            var hard=Breathe(sprint,30,1,1);
+            Check(hard.breaths>13 && hard.fog>.85f && Read(sprint,"Film")>.5f && Read(sprint,"Effort")>.85f,
+                $"a cold sprint fogs it heavily, {hard.breaths} breaths in 30 s, peak {hard.fog:F2}");
+            Breathe(sprint,25,0,0);
+            Check(Read(sprint,"Bloom")<.01f && Read(sprint,"Effort") is >.3f and <.6f,
+                "fresh fog clears while exertion is still fading");
+            var startle=type.GetMethod("Startle",hidden);
+            var breach=Activator.CreateInstance(type);
+            startle.Invoke(breach,new object[]{float.NaN});
+            Check(Read(breach,"Bloom")==0,"an unreadable pressure does not fog the glass");
+            startle.Invoke(breach,new object[]{1f});
+            Check(Read(breach,"Bloom")>.7f && Read(breach,"Film")>.5f,"losing cabin pressure fogs the glass at once");
+            Breathe(breach,90,0,.6f);
+            Check(Read(breach,"Bloom")<.02f && Read(breach,"Film")<.05f && Read(breach,"Shock")<.01f,
+                "the fan clears the glass once the pressure settles");
+            var feel=type.GetMethod("Feel",hidden);
+            // Seconds in still air, then a change to what the wearer breathes.
+            object Wear(float from,float to,float outside,bool holed,float seconds=3)
+            {
+                object lungs=Activator.CreateInstance(type);
+                for(int i=0;i<60;i++) feel.Invoke(lungs,new object[]{1/60f,from,outside,false,false});
+                for(float t=0;t<seconds;t+=1/60f)
+                {
+                    feel.Invoke(lungs,new object[]{1/60f,Mathf.MoveTowards(from,to,t*90),outside,true,holed});
+                    step.Invoke(lungs,new object[]{1/60f,0f,.6f,1f});
+                }
+                return lungs;
+            }
+            Check(Read(Wear(101.3f,94,94,false),"Shock")==0 && Read(Wear(101.3f,94,94,false),"Bloom")<.01f,
+                "a hatch opened to sea level air leaves the glass clear");
+            Check(Read(Wear(101.3f,101.3f,0,false),"Shock")==0,"spent air in a sealed cabin is not a decompression");
+            Check(Read(Wear(101.3f,68,68,false),"Shock") is >.1f and <.4f,"thin air outside fogs it in part");
+            Check(Read(Wear(101.3f,0,0,false),"Shock")>.8f,"a hatch opened to vacuum fogs it completely");
+            var hole=Wear(101.3f,0,0,true,60);
+            Check(Read(hole,"Shock")==1,"breath stays close for as long as the cabin is open to vacuum");
+            feel.Invoke(hole,new object[]{1/60f,0f,0f,true,false});
+            Breathe(hole,60,0,.6f);
+            Check(Read(hole,"Shock")<.05f,"patching the hole lets the breath settle");
+            var loaded=Activator.CreateInstance(type);
+            feel.Invoke(loaded,new object[]{1/60f,0f,0f,true,true});
+            Check(Read(loaded,"Shock")==0,"a journey saved on suit air opens with clear glass");
+            foreach(float dt in new[]{0f,float.NaN,1f,100f}) step.Invoke(sprint,new object[]{dt,float.PositiveInfinity,1f,1f});
+            Check(Read(sprint,"Volume") is >=0 and <=1 && Read(sprint,"Bloom") is >=0 and <=1 && Read(sprint,"Film") is >=0 and <=1,
+                "stalled frames keep the breath in range");
+            var visor=typeof(Expedition).GetProperty("Visor",hidden).GetValue(e);
+            Check(!e.OnSuit && (float)visor.GetType().GetProperty("Worn",hidden).GetValue(visor)==0,
+                "breathable cabin air leaves the helmet glass clear");
+        }
+
+        // The mirrored dome keeps the exported mount and its ring, and nobody
+        // pays for a reflection that is not on screen.
+        static void CheckHelmet(Expedition e)
+        {
+            const System.Reflection.BindingFlags hidden=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var dome=e.suit.Find("SuitHelmet").GetComponent<MeshRenderer>();
+            var ring=dome.transform.Find("NeckRing").GetComponent<MeshRenderer>();
+            long triangles=0;
+            foreach(var part in new[]{dome,ring})
+            {
+                var mesh=part.GetComponent<MeshFilter>().sharedMesh;
+                for(int i=0;i<mesh.subMeshCount;i++) triangles+=mesh.GetIndexCount(i)/3;
+            }
+            Check(triangles is >8000 and <25000,$"dome and neck ring stay in budget at {triangles} triangles");
+            Check(dome.sharedMaterials.Length==1 && dome.sharedMaterial.shader.name=="Heliopause/Bubble" &&
+                Array.Exists(ring.sharedMaterials,m=>m.name=="Orange") && Array.TrueForAll(ring.sharedMaterials,m=>m),
+                "the dome is one sheet of glass and the crew colour is on the ring");
+            Check(ring.enabled && dome.shadowCastingMode==ShadowCastingMode.ShadowsOnly && ring.shadowCastingMode==ShadowCastingMode.ShadowsOnly,
+                "the wearer sees neither the dome nor its ring, and both still cast a shadow");
+            var mirror=e.GetComponent("HelmetMirror");
+            Check(!mirror || (int)mirror.GetType().GetProperty("Drawn",hidden).GetValue(mirror)==0,
+                "no reflection is drawn until a helmet is on screen");
+
+            // The dome shows the ground behind the viewer, so its plants must not
+            // come and go with the direction the player looks in.
+            var flora=e.weather.GetComponent<FloraField>();
+            var refresh=typeof(FloraField).GetMethod("Refresh",hidden,null,new[]{typeof(bool),typeof(Camera)},null);
+            var lens=new GameObject("Dome check").AddComponent<Camera>();
+            lens.enabled=false;
+            lens.fieldOfView=90;
+            lens.aspect=1;
+            lens.transform.position=e.eyes.transform.position;
+            var facing=e.eyes.transform.rotation;
+            int Shown(float turn)
+            {
+                e.eyes.transform.rotation=Quaternion.AngleAxis(turn,Vector3.up)*facing;
+                refresh.Invoke(flora,new object[]{true,e.eyes});
+                return (int)typeof(FloraField).GetMethod("Reflect",hidden).Invoke(flora,new object[]{lens});
+            }
+            int ahead=Shown(0), left=Shown(-48), behind=Shown(180);
+            e.eyes.transform.rotation=facing;
+            UnityEngine.Object.Destroy(lens.gameObject);
+            Check(ahead>0 && ahead==left && ahead==behind,$"a dome shows the same plants wherever the player looks, {ahead}, {left} and {behind}");
         }
 
         static void CheckBow(Expedition e)
@@ -3463,11 +3717,21 @@ namespace Heliopause
             yield return null;
             Check(!reactor.Cooling && Array.TrueForAll(plumes,p=>!p.isEmitting),"cooling clears the smoke emitters");
             CheckBow(e);
+            float Polish(string finish)
+            {
+                foreach(var part in e.Model.Parts) if(part.Material==finish) return part.Renderer.sharedMaterial.GetFloat("_Smoothness");
+                throw new InvalidOperationException("No part wears "+finish);
+            }
+            Check(Polish("Kestrel  /  Drive  /  Polished fasteners")>.7f && Polish("Kestrel  /  Drive  /  Satin titanium")>.6f &&
+                Polish("Kestrel  /  Satin titanium")<.45f && Polish("Kestrel  /  Chromed brass")<.45f,
+                "engine room metal is dull while the nacelles outside keep their polish");
             Check(e.Model && e.Model.Parts.Count>100 && !e.Outside && !e.DoorOpen &&
                 e.seal.enabled && !e.Bay.Door.Open && e.damage.CanSeal,"Kestrel starts inside a sealed, intact cabin");
             var helmet=e.suit.Find("SuitHelmet").GetComponent<MeshRenderer>();
             Check(helmet.gameObject.activeInHierarchy && helmet.enabled && helmet.shadowCastingMode==ShadowCastingMode.ShadowsOnly,
                 "walking in first person keeps the helmet in the shadow pass");
+            CheckBreath(e);
+            CheckHelmet(e);
             var identify=typeof(HandheldScanner).GetMethod("Identify",System.Reflection.BindingFlags.Instance |
                 System.Reflection.BindingFlags.NonPublic);
             HandheldScanner Scan(Vector3 origin,Vector3 towards,bool surface)
@@ -3877,8 +4141,10 @@ namespace Heliopause
             }
             var audio=e.sounds;
             var voices=audio.GetComponents<AudioSource>();
+            // Any numbered take of a cue will do. A different cue will not.
+            static string Cue(AudioClip clip) => clip ? clip.name.TrimEnd("0123456789".ToCharArray()) : null;
             bool Routed(AudioClip clip,bool loop=false) =>
-                clip && Array.Exists(voices,v=>v.clip==clip && v.loop==loop && v.volume>0);
+                clip && Array.Exists(voices,v=>Cue(v.clip)==Cue(clip) && v.loop==loop && v.volume>0);
             float baseline=cabin.LoadKW;
             cabin.Toggle("Reading");
             Check(!e.weather.readingLight.enabled && Mathf.Abs(baseline-cabin.LoadKW-.002f)<.00001f,"reading lamp cuts its 2 W draw");
@@ -4093,6 +4359,8 @@ namespace Heliopause
             Check(e.DoorOpen && !e.seal.enabled && e.Prompt.Contains("Close hatch"),"aimed hatch opens and leaves its aperture usable");
             Check(Mathf.Abs(e.damage.Pressure-WorldAtmosphere.Pressure(OceanWorld.World,e.Altitude,e.weather.Airflow.Storm))<.1f,
                 $"open hatch equalizes at local atmospheric pressure {e.damage.Pressure:F2} kPa");
+            Check(e.OnSuit && Lungs(e,"Shock")==0,"an ordinary landing opens the hatch without fogging the visor");
+            Check(Sited(e,audio.hatchOpen,e.seal.transform.position),"the debug layer places the hatch cue at the hatch");
             Check(Routed(audio.hatchOpen),"opening the hatch routes the opening cue");
             var storm=e.weather.StormSound;
             Check(storm.Exposure is >0 and <1 && storm.Wind.volume>0 && storm.Hull.volume>0,
@@ -4325,7 +4593,9 @@ namespace Heliopause
                 yield return Tap(Key.E);
                 Check(e.Seat==Expedition.Station.Berth && e.Bunk.Moving,"aiming at mattress starts lying down");
                 Check(Routed(audio.bunk),"moving onto the berth triggers the fabric cue");
-                yield return new WaitForSeconds(.85f);
+                yield return new WaitForSeconds(.15f);
+                Check(Array.Exists(new[]{"Bunk","Bunk 2","Bunk 3"},e.GetComponent<Instruments>().Hears),"the debug display names the bunk cue");
+                yield return new WaitForSeconds(.70f);
                 var pillow=e.eyes.transform.position;
                 var facing=e.eyes.transform.forward;
                 var pillowOffset=pillow-GameObject.Find("Berth pillow").transform.position;
@@ -5223,14 +5493,18 @@ namespace Heliopause
                 "a sealed, unpowered cabin spends its own oxygen before drawing from the suit");
             yield return Tap(Key.I);
             Check(!e.EngineOn && !e.Power.Live,"empty pack blocks restart");
+            // An open bulkhead shares the engine room's air and adds a minute.
+            if(e.Bay.Door.Open) e.Bay.Door.Toggle();
+            e.Bay.Door.Tick(1);
+            Check(e.Bay.Door.Aperture==0,"the bulkhead shuts without power");
             int cabinSeconds=0;
-            while(!e.OnSuit && cabinSeconds<610)
+            while(!e.OnSuit && cabinSeconds<1500)
             {
                 e.LifeSupport(1);
                 cabinSeconds++;
             }
             Check(e.OnSuit && !e.Lost && cabinSeconds is >=590 and <=601 && e.SuitSeconds>598,
-                $"unpowered cabin lasts {cabinSeconds}s before switching to the independent suit bottle");
+                $"unpowered cabin lasts {cabinSeconds}s before switching to the independent suit bottle, {Air(e)}");
             for(int i=0;i<590;i++) e.LifeSupport(1);
             Check(!e.Lost && e.OnSuit && e.SuitSeconds is >7 and <=10,
                 $"crew alive with {e.SuitSeconds:F1}s of emergency oxygen left");
@@ -6361,8 +6635,12 @@ namespace Heliopause
             Check(e.Lost && e.damage.Debris && e.damage.Debris.Count>10,"entering the photosphere destroys the vessel");
             yield return new WaitForFixedUpdate();
             Check(skin.GetComponent<Renderer>().forceRenderingOff,"intact hull removed after breakup");
+            // A press made right after a physics step would be seen by two frames
+            // and undo itself. Start it where every other press starts.
+            yield return null;
             yield return Tap(Key.Escape);
-            Check(e.Lost && e.Paused,"Escape reaches Quit during hull breakup");
+            Check(e.Lost && e.Paused,$"Escape reaches Quit during hull breakup, lost {e.Lost} paused {e.Paused} active {e.isActiveAndEnabled} "+
+                $"map {e.Map.Open} pack {e.Pack.Open} weather {e.weather.DebugPanel.Open} crew {e.Crew?.MenuOpen} keys {Keyboard.current==keyboard}");
             InputSystem.RemoveDevice(keyboard);
             SessionState.SetBool(Running, false);
             Debug.Log("PASS completed");

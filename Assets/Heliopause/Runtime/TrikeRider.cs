@@ -8,11 +8,14 @@ namespace Heliopause
     {
         readonly Transform body;
         readonly Limb left,right;
+        readonly SuitSkin skin;
+        readonly MeshRenderer wearer;
+        Respiration lungs;
         Quaternion lastTurn;
 
         internal TrikeRider(Transform pilot,TrikeModel model,int peer=-1)
         {
-            body=Object.Instantiate(pilot,model.Root,false);
+            body=Object.Instantiate(pilot,model.Body,false);
             body.name="Trike rider";
             body.SetLocalPositionAndRotation(new(0,.290f,-.127f),Quaternion.identity);
             var suit=body.Find("Suit");
@@ -20,8 +23,15 @@ namespace Heliopause
             torso.localPosition=new(0,.875f,0);
             torso.rotation=body.rotation*Quaternion.Euler(10,0,0);
             var helmet=body.Find("PilotHelmet");
+            var chest=torso.Find("Chest");
+            // Both were exported about one origin, so the ring stays locked on.
+            helmet.SetPositionAndRotation(chest.position,chest.rotation);
             SuitRig.SetHelmetView(helmet.GetComponent<MeshRenderer>(),peer>=0);
             if(peer>=0) CrewSuit.Mark(body,peer);
+            // The local rider shares the breath that fogs the player's glass.
+            else wearer=pilot.Find("Suit/Spine/Chest").GetComponent<MeshRenderer>();
+            lungs=new Respiration(peer);
+            skin=new SuitSkin(body);
             left=new Limb(body,suit,model,"Left",-1);
             right=new Limb(body,suit,model,"Right",1);
             body.gameObject.SetActive(false);
@@ -30,6 +40,12 @@ namespace Heliopause
         internal void Show(Transform fork)
         {
             if(!body.gameObject.activeSelf) body.gameObject.SetActive(true);
+            if(wearer) skin.Copy(wearer);
+            else
+            {
+                lungs.Step(Time.deltaTime,.12f,.6f);
+                skin.Show(lungs,0,true);
+            }
             if(lastTurn==fork.localRotation) return;
             lastTurn=fork.localRotation;
             left.Follow(fork);
@@ -46,7 +62,7 @@ namespace Heliopause
             internal Limb(Transform body,Transform suit,TrikeModel model,string hand,int side)
             {
                 this.side=side;
-                root=model.Root;
+                root=model.Body;
                 shoulder=suit.Find("Spine/"+hand+"Arm pivot");
                 elbow=shoulder.Find(hand+"Forearm pivot");
                 wrist=elbow.Find(hand+"Glove pivot");

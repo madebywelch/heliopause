@@ -1,5 +1,6 @@
 #ifndef HELIOPAUSE_AERIAL_PERSPECTIVE
 #define HELIOPAUSE_AERIAL_PERSPECTIVE
+#include "MarineSky.hlsl"
 
 float4 _FlightRotation, _WaterPlane;
 float4 _FrontRain;  // precipitation, severity, indoor extinction, fall speed
@@ -25,7 +26,7 @@ float3 ScatterLayer(float3 color, float3 origin, float3 direction, float rayY,
     float phase = .1024/(.1024+2.72*(1-forward));
     phase *= sqrt(phase);
     float daylight = smoothstep(-.18,.13,_LocalSun.x);
-    float3 beam = SolarTint(_LocalSun.x,dust)*_LocalSun.z*min(1.4,_LocalSun.y)
+    float3 beam = float3(1,.80,.56)*SolarTint(_LocalSun.x,dust)*_LocalSun.z*min(1.4,_LocalSun.y)
                 * daylight*(.12+1.43*phase)*(1-.67*_LocalSun.w);
     float3 bounce = lerp(float3(.004,.007,.014),_MarineFog.rgb,
                         daylight*(.44+.56*_LocalSun.z));
@@ -101,6 +102,8 @@ float3 ExteriorAir(float3 color,float3 pos,float distanceToEye,float existingFog
     float h = _WaterPlane.w+eye.y;
     float3 origin = _SphereOrigin.xyz+PlanetVector(float3(eye.x,h,eye.z));
     float3 ray = AirTangent(pos-_WorldSpaceCameraPos)/max(.001,distanceToEye);
+    float3 direction = PlanetVector(ray);
+    float3 mist = HazeRadiance(direction);
     // Local URP materials use a weaker cabin-safe fog than open terrain.
     // Restore only the unaccounted exterior optical depth, varying along
     // wind-stretched sheets of falling rain without screen-space overlays.
@@ -112,17 +115,20 @@ float3 ExteriorAir(float3 color,float3 pos,float distanceToEye,float existingFog
         // Offshore water and regional ground already carry the full
         // extinction. Only local, cabin-capped surfaces need the remainder.
         float tau = max(0,reach*reach - applied*applied)*(1-marineShare);
-        float3 sampleWS = origin + PlanetVector(ray)*min(50,distanceToEye*.55);
+        float3 sampleWS = origin + direction*min(50,distanceToEye*.55);
         float3 shear = float3(_AirMass.x,0,_AirMass.y);
         float3 sheet = sampleWS + PlanetVector(shear) * ((ray.y*min(50,distanceToEye*.55))/max(2,_FrontRain.w));
         float4 veil = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
             (sheet+WeatherDomain(_WorldVariant).xyz)/145,0);
         float scale = 1+_FrontRain.y*.95*(veil.r-.5);
         float scattering = 1+_FrontRain.y*.33*(veil.g-.5)*(1-smoothstep(46,110,distanceToEye));
-        color = lerp(color,_MarineFog.rgb*scattering,1-exp(-min(36,tau*scale)));
+        color = lerp(color,mist*scattering,1-exp(-min(36,tau*scale)));
         existingFog = max(existingFog,1-exp(-min(36,reach*reach)));
     }
-    return AirColumn(color,origin,PlanetVector(ray),ray.y,h,distanceToEye,existingFog);
+    float air = AirHaze(distanceToEye,ray.y,h);
+    color = lerp(color,mist,air);
+    existingFog = 1-(1-existingFog)*(1-air);
+    return AirColumn(color,origin,direction,ray.y,h,distanceToEye,existingFog);
 }
 
 float3 ExteriorAir(float3 color,float3 pos,float distanceToEye,float existingFog)

@@ -1,5 +1,6 @@
 using UnityEngine;
 using Stamp=Heliopause.FreightCase.Stamp;
+using Kind=Heliopause.HullFinish.Kind;
 
 namespace Heliopause
 {
@@ -15,20 +16,21 @@ namespace Heliopause
 
         public FreightDepotBody(Avionics avionics)
         {
+            void Coat(int i,string title,Kind kind,uint hex,float roughness,float coat=0) =>
+                finishes[i]=HullFinish.Create(title,kind,HullFinish.Place.Depot,HullFinish.Rgb(hex),HullFinish.Rgb(hex),0,roughness,coat);
+            Coat(Alloy,"Freight / Titanium",Kind.Metal,0x575e65,.44f);
+            Coat(Enamel,"Freight / Rescue orange",Kind.Paint,0xdb7226,.42f,.15f);
+            Coat(Seal,"Freight / Graphite",Kind.Rubber,0x22282d,.6f);
+            Coat(Rail,"Freight / Nickel",Kind.Metal,0xbfc7c8,.36f);
             var lit=Shader.Find("Universal Render Pipeline/Lit");
-            void Coat(int i,string title,uint hex,float metallic,float smoothness)
+            void Lens(int i,string title,uint hex,float smoothness)
             {
                 var m=finishes[i]=new Material(lit){name=title};
-                m.SetColor("_BaseColor",new Color32((byte)(hex>>16),(byte)(hex>>8),(byte)hex,255));
-                m.SetFloat("_Metallic",metallic);
+                m.SetColor("_BaseColor",HullFinish.Rgb(hex).gamma);
                 m.SetFloat("_Smoothness",smoothness);
             }
-            Coat(Alloy,"Freight / Titanium",0x575e65,.68f,.39f);
-            Coat(Enamel,"Freight / Rescue orange",0xe87926,.14f,.38f);
-            Coat(Seal,"Freight / Graphite",0x22282d,.05f,.22f);
-            Coat(Rail,"Freight / Nickel",0xbfc7c8,.76f,.52f);
-            Coat(Glass,"Freight / Matte glass",0x081a22,.15f,.24f);
-            Coat(Lamp,"Freight / Task strip",0xffebc7,.05f,.49f);
+            Lens(Glass,"Freight / Matte glass",0x081a22,.24f);
+            Lens(Lamp,"Freight / Task strip",0xffebc7,.49f);
             finishes[Lamp].EnableKeyword("_EMISSION");
             finishes[Lamp].SetColor("_EmissionColor",new Color(2,1.68f,1.25f));
             Ink=new Material(avionics.Graphics);

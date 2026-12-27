@@ -16,7 +16,7 @@ namespace Heliopause
             const int Bytes=49;
             internal Vector3 Position, Coupling, NavTarget;
             internal Quaternion Rotation;
-            internal float Steer, Air, Fuel, Speed, Throttle, Slack;
+            internal float Steer, Air, Charge, Speed, Throttle, Slack;
             internal bool Docked, Riding, Loaded, Connected, Powered, Headlamp, Servicing, FreightSelected;
             internal TrikeDash.Scan Scope;
             // Send only the page being viewed. A nearby pilot may have a
@@ -33,7 +33,7 @@ namespace Heliopause
                     Position=bike.Root.position, Rotation=bike.Root.rotation,
                     Steer=bike.Steer, Air=line.Seconds, Docked=bike.Docked, Riding=bike.Riding,
                     Loaded=bike.Loaded, Connected=attached, Slack=attached?line.Slack:0,
-                    Powered=bike.Powered, Headlamp=bike.Headlamp, Fuel=bike.FuelLitres,
+                    Powered=bike.Powered, Headlamp=bike.Headlamp, Charge=bike.ChargeKWh,
                     Speed=bike.Speed, Throttle=bike.Throttle, Servicing=bike.Servicing,
                     Scope=bike.Riding && bike.Scope.Active ? bike.Scope : default,
                     NavTarget=nav?bike.NavTarget:default, FreightSelected=nav && bike.FreightSelected,
@@ -49,7 +49,7 @@ namespace Heliopause
                     (Scope.Count!=previous.Scope.Count || Scope.Bearing!=previous.Scope.Bearing ||
                     Scope.Range!=previous.Scope.Range || Scope.Kind!=previous.Scope.Kind ||
                     Scope.Sweep!=previous.Scope.Sweep) ||
-                Powered!=previous.Powered || Headlamp!=previous.Headlamp || Fuel!=previous.Fuel ||
+                Powered!=previous.Powered || Headlamp!=previous.Headlamp || Charge!=previous.Charge ||
                 Speed!=previous.Speed || Throttle!=previous.Throttle ||
                 Position!=previous.Position || Rotation!=previous.Rotation ||
                 Steer!=previous.Steer || Air!=previous.Air || Coupling!=previous.Coupling;
@@ -59,7 +59,7 @@ namespace Heliopause
                 if(!(Position.sqrMagnitude<=100000f*100000f &&
                     Quaternion.Dot(Rotation,Rotation) is >=.995f and <=1.005f &&
                     Mathf.Abs(Steer)<=36.01f && Air is >=0 and <=TrikeTether.Capacity)) return false;
-                if(!(Fuel is >=0 and <=CargoTrike.FuelCapacity && Mathf.Abs(Speed)<=80 &&
+                if(!(Charge is >=0 and <=CargoTrike.BatteryKWh && Mathf.Abs(Speed)<=80 &&
                     Mathf.Abs(Throttle)<=1 && Slack is >=0 and <=1)) return false;
                 if(!Riding && (Loaded || Powered || Speed!=0 || Throttle!=0)) return false;
                 if(Docked && (Riding || Connected || !CargoTrike.InBay(Position,Rotation))) return false;
@@ -80,7 +80,7 @@ namespace Heliopause
                     (Powered?16:0)|(Headlamp?32:0)|(Servicing?64:0)|(Scope.Active?128:0)));
                 w.Write(Position.x); w.Write(Position.y); w.Write(Position.z);
                 w.Write(Rotation.x); w.Write(Rotation.y); w.Write(Rotation.z); w.Write(Rotation.w);
-                w.Write(Steer); w.Write(Air); w.Write(Fuel); w.Write(Speed); w.Write(Throttle);
+                w.Write(Steer); w.Write(Air); w.Write(Charge); w.Write(Speed); w.Write(Throttle);
                 if(Connected) { w.Write(Coupling.x); w.Write(Coupling.y); w.Write(Coupling.z); w.Write(Slack); }
                 if(Scope.Active)
                 {
@@ -114,7 +114,7 @@ namespace Heliopause
                 pose.Rotation=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
                 pose.Steer=r.ReadSingle();
                 pose.Air=r.ReadSingle();
-                pose.Fuel=r.ReadSingle();
+                pose.Charge=r.ReadSingle();
                 pose.Speed=r.ReadSingle();
                 pose.Throttle=r.ReadSingle();
                 if(pose.Connected)
@@ -225,7 +225,7 @@ namespace Heliopause
                     view?.Hide();
                     continue;
                 }
-                if(view==null) views[peer]=view=new Proxy(peer);
+                if(view==null) views[peer]=view=new Proxy(game,peer);
                 view.Show(game,owner,pose,position,rotation,blend,dt);
                 if(!pose.Docked) crew.Get<CrewTracks>()?.Trike(peer,view.Root,pose.Riding);
             }
@@ -244,6 +244,7 @@ namespace Heliopause
         {
             readonly Transform deck;
             readonly TrikeModel model;
+            readonly TrikeCells bays;
             TrikeRider rider;
             TrikeHose hose;
             TrikeAudio audio;
@@ -255,11 +256,12 @@ namespace Heliopause
 
             internal Transform Root => model.Root;
 
-            internal Proxy(int peer)
+            internal Proxy(Expedition game,int peer)
             {
                 deck=new GameObject("Crew trike frame "+peer).transform;
                 model=new TrikeModel(deck);
                 model.Contact();
+                bays=new TrikeCells(game.Cells,model,peer);
             }
 
             internal void Show(Expedition game,CrewPilot owner,in Pose pose,Vector3 position,Quaternion rotation,float blend,float dt)
@@ -276,9 +278,22 @@ namespace Heliopause
                 Root.SetLocalPositionAndRotation(to,facing);
                 steer=Mathf.Lerp(steer,pose.Steer,t);
                 model.Drive(steer,travel);
+                // Compression is never sent. The same springs follow the same
+                // path here, over the same ground.
+                Shipment cargo=null;
+                if(pose.Loaded)
+                    foreach(var job in owner.Freight)
+                        if(job.Stage==FreightStage.Carried && job.Carrier==owner.Peer) { cargo=job; break; }
+                bool flying=!owner.Frame.Landed;
+                model.Springs.Carry(ShipMass.VehicleKg(pose.Air,game.Cells.Ledger.Count(CellPlace.Bay,owner.Peer)),pose.Riding,cargo?.Kilograms??0);
+                if(!visible) model.Springs.Forget();
+                model.Suspend(flying?Vector3.up:Quaternion.Inverse(owner.Frame.Rotation)*Vector3.up,
+                    flying?9.81f:Orbit.GravityAt(owner.Frame.Altitude),CargoRamp.TipAt(owner.Frame.RampProgress,owner.Frame.RampSlope,out _,out _),dt);
+                model.Pose();
                 model.SetPower(pose.Powered,pose.Headlamp);
                 if(!visible) deck.gameObject.SetActive(true);
                 model.Service(pose.Servicing);
+                bays.Tick(owner.Peer,dt);
                 visible=true;
                 audio??=new TrikeAudio(game,model);
                 audio.Tick(pose.Powered,pose.Speed,pose.Throttle,pose.Connected || pose.Servicing,false,dt,pose.Loaded);
@@ -286,7 +301,7 @@ namespace Heliopause
                 {
                     dash??=new TrikeDash(model,game);
                     var target=position+rotation*pose.NavTarget;
-                    dash.Render(pose.Powered,pose.Headlamp,pose.Fuel,pose.Speed,
+                    dash.Render(pose.Powered,pose.Headlamp,TrikeDash.Bays.Read(game.Cells.Ledger,owner.Peer),pose.Speed,
                         100*pose.Air/TrikeTether.Capacity,target,delivery:pose.FreightSelected?target:null,
                         controls:false,inside:pose.Docked,scan:pose.Scope,servicing:pose.Servicing);
                 }
@@ -299,10 +314,6 @@ namespace Heliopause
                 }
                 else rider?.Hide();
 
-                Shipment cargo=null;
-                if(pose.Loaded)
-                    foreach(var job in owner.Freight)
-                        if(job.Stage==FreightStage.Carried && job.Carrier==owner.Peer) { cargo=job; break; }
                 if(cargo!=null)
                 {
                     if(!parcel) parcel=FreightCase.Build(model.CargoMount);
@@ -329,6 +340,7 @@ namespace Heliopause
             {
                 if(!visible) return;
                 deck.gameObject.SetActive(false);
+                bays.Rest();
                 audio?.Stop();
                 visible=false;
             }
@@ -338,6 +350,7 @@ namespace Heliopause
                 if(deck) deck.gameObject.SetActive(false);
                 dash?.Dispose();
                 hose?.Dispose();
+                bays.Dispose();
                 model.Dispose();
                 if(deck) Object.Destroy(deck.gameObject);
             }

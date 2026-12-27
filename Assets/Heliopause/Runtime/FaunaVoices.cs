@@ -10,13 +10,36 @@ namespace Heliopause
 
         sealed class Bank
         {
-            readonly AudioClip[] clips=new AudioClip[(int)Call.Pain+1];
+            readonly Takes[] calls=new Takes[(int)Call.Pain+1];
             public Bank(string name)
             {
-                for(int i=1;i<clips.Length;i++)
-                    clips[i]=Resources.Load<AudioClip>("Fauna/"+name+(Call)i);
+                for(int i=1;i<calls.Length;i++) calls[i]=new Takes(name+(Call)i,true);
             }
-            public AudioClip this[Call call] => clips[(int)call];
+            public Takes this[Call call] => calls[(int)call];
+        }
+
+        // Several recordings of one sound, never the same one twice running.
+        // A call's first take has no number, a footfall's does.
+        sealed class Takes
+        {
+            readonly AudioClip[] clips=new AudioClip[4];
+            readonly int count;
+            int last=-1;
+            public bool Any => count>0;
+            public Takes(string name,bool call)
+            {
+                for(int i=1;i<=clips.Length;i++)
+                {
+                    var clip=Resources.Load<AudioClip>("Fauna/"+name+(call && i==1?"":i));
+                    if(clip) clips[count++]=clip;
+                }
+            }
+            public AudioClip Draw(System.Random random)
+            {
+                if(count<2) return clips[0];
+                last=(last+1+random.Next(count-1))%count;
+                return clips[last];
+            }
         }
 
         readonly struct Candidate
@@ -44,10 +67,14 @@ namespace Heliopause
         readonly AudioLowPassFilter filter, tread;
         readonly Expedition game;
         readonly AudioClip hoof;
+        readonly System.Random random=new(5077);
+        readonly Takes soft=new("TreadSoft",false), firm=new("TreadHard",false), wet=new("TreadWet",false),
+            crust=new("TreadSnow",false), pad=new("Pad",false);
         int next, world=-1, phase;
         const float LandReach=48, QuietReach=32, FootReach=22;
-        float scan, quietUntil, stepAt, strideGain;
+        float scan, quietUntil, stepAt, strideGain, heard;
         float exposure;
+        bool water;
         Vector3 listener;
         uint walker, treadId;
         Candidate speaker, candidate;
@@ -104,22 +131,26 @@ namespace Heliopause
 
         // Unity logarithmic rolloff holds its last value beyond maxDistance.
         // Taper to silence over the outer half of the audible radius instead.
-        // Only a floating hull transmits long-range calls through the water.
+        // Almost nothing a fish says crosses the surface into the air. Marine
+        // calls need water at the listener or a floating hull to carry them.
         public static float Transmission(float distanceSquared,float range,float exposure,
-            bool marine=false,bool afloat=false,float depth=0)
+            bool marine=false,bool immersed=false,float depth=0)
         {
-            bool wet=marine && afloat;
-            if(!wet)
-                range=Mathf.Min(range,marine?32:LandReach)*Mathf.Lerp(.33f,1,exposure);
+            if(marine && !immersed) return 0;
+            if(!marine) range=Mathf.Min(range,LandReach)*Mathf.Lerp(.33f,1,exposure);
             float limit=range*range;
             if(distanceSquared>=limit) return 0;
-            float gain=marine ? Mathf.Lerp(wet?.46f:.055f,.36f,exposure)/(1+.045f*depth)
-                              : Mathf.Lerp(.08f,1,exposure);
+            float gain=marine ? .46f/(1+.045f*depth) : Mathf.Lerp(.08f,1,exposure);
             return gain*Mathf.SmoothStep(1,0,Mathf.InverseLerp(.25f*limit,limit,distanceSquared));
         }
 
         float Path(float distanceSquared,float range,bool marine=false,float depth=0) =>
-            Transmission(distanceSquared,range,exposure,marine,game.Afloat,depth);
+            Transmission(distanceSquared,range,exposure,marine,water,depth)*
+                (marine ? 1 : Hearing.Level(game.weather.LocalAir.Density));
+
+        // A closed cabin leaves only the body of a nearby call.
+        float Tone(Vector3 source,bool marine) => marine ? game.Exterior || game.Outside?5200:900 :
+            Hearing.Aperture(game.weather.Surroundings.Cutoff((source-listener).magnitude),exposure);
 
         void Offer(uint id,int species,Vector3 position,Call call,float range,float depth=0)
         {
@@ -138,7 +169,7 @@ namespace Heliopause
                 if(previous.id==id && previous.species==species && Time.time<previous.until &&
                     (call<=previous.call || call<Call.Alarm)) return;
             var bank=banks[species]??=new Bank(Species(species));
-            if(bank[call]) candidate=new Candidate(id,species,position,call,range,distance,depth);
+            if(bank[call].Any) candidate=new Candidate(id,species,position,call,range,distance,depth);
         }
 
         internal static Call Behaviour(in MarineContact animal)
@@ -169,16 +200,12 @@ namespace Heliopause
             for(int i=0;i<herd.Count;i++)
             {
                 var animal=herd[i];
-                // The first marine voice bank shares the riftstalker’s species
-                // number. No borrowed marine calls or ungulate hoof samples.
-                if(animal.Predator) continue;
                 if(animal.Id==treadId && feet.isPlaying)
                 {
                     feet.transform.position=animal.Position;
                     treadTracked=true;
                 }
                 if(!selecting && animal.Id!=speaker.id) continue;
-                bool nearby=false;
                 float distance=DistanceSquared(animal.Position);
                 if(selecting && distance<nearest && animal.Speed>.55f && !animal.Dead &&
                     Path(distance,FootReach)>0)
@@ -186,6 +213,11 @@ namespace Heliopause
                     nearest=distance;
                     walkerPose=animal;
                 }
+                // The first marine voice bank shares the riftstalker's species
+                // number. It has no calls of its own and borrows none. A hunter
+                // gives itself away by its weight alone.
+                if(animal.Predator) continue;
+                bool nearby=false;
                 if(selecting && distance<QuietReach*QuietReach && animal.Speed<.52f && !animal.Feeding)
                 {
                     for(int j=0;j<herd.Count;j++)
@@ -207,22 +239,38 @@ namespace Heliopause
                 Offer(body.Id,body.Species,body.Position,Behaviour(body,false),LandReach);
             }
             if(!selecting) return;
-            if(nearest==FootReach*FootReach || !hoof) { walker=0; return; }
+            if(nearest==FootReach*FootReach) { walker=0; return; }
             int step=Mathf.FloorToInt(walkerPose.Phase*(4/(2*Mathf.PI)));
             if(walkerPose.Id==walker && step!=phase && Time.time>=stepAt)
             {
                 feet.transform.position=walkerPose.Position;
                 treadId=walkerPose.Id;
                 treadTracked=true;
-                strideGain=Mathf.Lerp(.14f,.39f,Mathf.Clamp01(walkerPose.Speed/7));
+                // A frostback is half as heavy again as the other grazers.
+                float mass=walkerPose.Scale*(walkerPose.Species==3?1.3f:1);
+                strideGain=walkerPose.Predator ? Mathf.Lerp(.05f,.30f,Mathf.Clamp01(walkerPose.Speed/9))
+                    : Mathf.Lerp(.14f,.39f,Mathf.Clamp01(walkerPose.Speed/7))*Mathf.Clamp(mass,.7f,1.3f);
                 feet.volume=game.Settings.ambience*strideGain*Path(nearest,FootReach);
-                feet.pitch=Mathf.Clamp((.94f+.06f*(step%2))/walkerPose.Scale,.78f,1.25f);
-                feet.clip=hoof;
+                tread.cutoffFrequency=Tone(walkerPose.Position,false);
+                feet.pitch=Mathf.Clamp((.97f+.06f*(step%2)+.06f*((float)random.NextDouble()-.5f))/Mathf.Sqrt(mass),.76f,1.25f);
+                feet.clip=Tread(walkerPose);
                 feet.Play();
                 stepAt=Time.time+.15f;
             }
             walker=walkerPose.Id;
             phase=step;
+        }
+
+        // The ground under this animal, not under the listener.
+        AudioClip Tread(in FaunaContact animal)
+        {
+            if(animal.Predator && pad.Any) return pad.Draw(random);
+            var up=game.Rotation*animal.Normal;
+            float height=game.Local.Position.y+(game.Rotation*animal.Position).y;
+            var ground=Habitat.Sample(animal.East,animal.North,height,up);
+            var bank=Hearing.Snow(ground)>.5f ? crust : ground.Clearance<.06f || ground.Moisture>.74f && ground.Soil>.3f ? wet :
+                ground.Rock>.5f ? firm : soft;
+            return bank.Any && (bank!=firm || random.NextDouble()<.75) ? bank.Draw(random) : hoof;
         }
 
         static void Silence(AudioSource source)
@@ -245,7 +293,7 @@ namespace Heliopause
 
         public void Tick(float dt)
         {
-            if(game.InOrbit || game.Route.Active || game.AtTitle || game.Lost ||
+            if(game.InOrbit || game.Route.Active || game.AtTitle || game.Lost || game.weather.Surroundings==null ||
                 game.Settings.ambience<=0 || game.Settings.volume<=0)
             {
                 if(world>=0) Stop();
@@ -263,6 +311,8 @@ namespace Heliopause
             if(selecting) scan=.06f;
             listener=game.eyes.transform.position;
             exposure=game.weather.StormSound.Exposure;
+            // Inside a floating hull, or a camera below the surface.
+            water=game.Exterior || game.Outside ? game.weather.Surroundings.Here.Submerged>0 : game.Afloat;
             candidate=default;
             tracked=treadTracked=false;
             if(game.Fauna!=null) Land(game.Fauna);
@@ -275,7 +325,7 @@ namespace Heliopause
                 else
                 {
                     feet.volume=game.Settings.ambience*strideGain*path;
-                    tread.cutoffFrequency=Mathf.Lerp(900,15500,exposure);
+                    tread.cutoffFrequency=Tone(feet.transform.position,false);
                 }
             }
 
@@ -284,21 +334,23 @@ namespace Heliopause
             else if(!voice.isPlaying) return;
             bool marine=speaker.species>=4;
             float transmission=start || tracked ? Path(speaker.distance,speaker.range,marine,speaker.depth) : 0;
-            if(transmission<=0)
+            // Losing the path cuts the call off over a breath, not a sample.
+            heard=start ? transmission : Mathf.MoveTowards(heard,transmission,dt*4);
+            if(heard<=0)
             {
                 Silence(voice);
                 return;
             }
             voice.transform.position=speaker.position;
-            voice.volume=game.Settings.ambience*transmission*(speaker.call>=Call.Alarm?.86f:.58f);
-            filter.cutoffFrequency=marine ? Mathf.Lerp(680,2400,exposure) : Mathf.Lerp(1100,19000,exposure);
+            voice.volume=game.Settings.ambience*heard*(speaker.call>=Call.Alarm?.86f:.58f);
+            filter.cutoffFrequency=Tone(speaker.position,marine);
             if(start)
             {
                 float variation=(speaker.id%97)/96f;
                 voice.minDistance=Mathf.Min(6,speaker.range*.16f);
                 voice.maxDistance=speaker.range;
                 voice.pitch=.9f+.18f*variation;
-                voice.clip=banks[speaker.species][speaker.call];
+                voice.clip=banks[speaker.species][speaker.call].Draw(random);
                 voice.Play();
                 float duration=voice.clip.length/voice.pitch;
                 quietUntil=Time.time+duration+(speaker.call>=Call.Alarm?2:3.5f);

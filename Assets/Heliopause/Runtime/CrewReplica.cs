@@ -66,7 +66,7 @@ namespace Heliopause
                 new CrewTerrain(this,game),new CrewPlants(this,game),new CrewMortality(this,game),
                 new CrewWildlife(this,game),new CrewMarine(this,game),new CrewTracks(this,game),
                 new CrewGear(this,game),new CrewSystems(this,game),new CrewDamage(this,game),
-                new CrewTrikes(this,game),new CrewContacts(this,game)
+                new CrewTrikes(this,game),new CrewContacts(this,game),new CrewCells(this,game)
             };
             for(byte i=0;i<channels.Length;i++) channels[i].Channel=i;
         }
@@ -158,7 +158,7 @@ namespace Heliopause
             // Only the host can attribute a message to another pilot.
             if(IsHost)
             {
-                bool ordered=domain is CrewTerrain or CrewPlants or CrewMortality;
+                bool ordered=domain is CrewTerrain or CrewPlants or CrewMortality or CrewCells;
                 if(peer<=0 || source!=peer || Find(peer)==null || relay==ordered ||
                     domain is CrewContacts || arriving.Contains(peer)) return false;
             }

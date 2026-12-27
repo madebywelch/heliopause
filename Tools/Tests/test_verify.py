@@ -1,3 +1,5 @@
+import contextlib
+import os
 import fcntl
 import json
 import subprocess
@@ -180,6 +182,25 @@ class VerificationTests(unittest.TestCase):
                 fcntl.fcntl(fd, fcntl.F_GETFD)
         with patch.object(sys, "platform", "linux"), verify.unity_slot() as fd:
             self.assertIsNone(fd)
+
+    def test_shared_runs_overlap_up_to_the_limit_but_never_with_an_exclusive_run(self):
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home), \
+                patch.object(sys, "platform", "darwin"), \
+                patch.object(verify.subprocess, "check_output", return_value="ps"):
+            with verify.unity_slot():
+                with patch.dict(os.environ, HELIOPAUSE_SHARED="1"), \
+                        self.assertRaisesRegex(RuntimeError, "Another Heliopause check"), verify.unity_slot():
+                    pass
+            with patch.dict(os.environ, HELIOPAUSE_SHARED="1"), contextlib.ExitStack() as running:
+                for _ in range(verify.SLOTS):
+                    running.enter_context(verify.unity_slot())
+                with self.assertRaisesRegex(RuntimeError, "shared slots are taken"), verify.unity_slot():
+                    pass
+                with patch.dict(os.environ, HELIOPAUSE_SHARED="0"), \
+                        self.assertRaisesRegex(RuntimeError, "Another Heliopause check"), verify.unity_slot():
+                    pass
+            with verify.unity_slot() as fd:
+                self.assertIsNotNone(fd)
 
     def test_mac_blocks_interactive_apps_and_unavailable_process_list(self):
         with patch.object(sys, "platform", "darwin"), patch.object(Path, "home", return_value=self.root), \

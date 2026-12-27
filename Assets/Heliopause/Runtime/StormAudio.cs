@@ -14,6 +14,12 @@ namespace Heliopause
         public float ThunderDelay => rolls[0].delay > 0 && rolls[1].delay > 0
             ? Mathf.Min(rolls[0].delay,rolls[1].delay) : Mathf.Max(rolls[0].delay,rolls[1].delay);
         public float Exposure {get; private set;}
+        // What the listener's helmet and the air leave of the open sky.
+        public float Cutoff {get; set;}=22000;
+
+        // Constant noise tires the ear. Every steady wind and rain bed, here,
+        // in Soundscape and in ShipAcoustics, is held back by this much.
+        internal const float Bed=.62f;
 
         // Consecutive discharges can arrive out of order. Even at the far
         // edge of the cloud bank only two can be in transit at once.
@@ -22,13 +28,13 @@ namespace Heliopause
             public AudioSource source;
             public AudioLowPassFilter filter;
             public Vector3 direction;
-            public float delay, strength, range;
+            public float delay, strength, range, metres;
             public AudioClip take;
         }
 
         readonly Roll[] rolls = new Roll[2];
         readonly AudioClip near, middle, far;
-        readonly AudioLowPassFilter gustFilter;
+        readonly AudioLowPassFilter gustFilter, windFilter, rainFilter;
         int lightning;
         bool running;
         float level, mean, cooldown, gustGain;
@@ -48,13 +54,15 @@ namespace Heliopause
                 return voice;
             }
 
-            Wind = wind;
-            Rain = rain;
-            Wind.volume = Rain.volume = 0;
-            Wind.Stop();
-            Rain.Stop();
-            Wind.loop = Rain.loop = true;
-            Wind.clip = Load("Air") ?? Load("Wind") ?? wind.clip;
+            // The scene's sources share one object, where a filter would dull
+            // the cabin fan as well. Hand their part to voices of their own.
+            wind.Stop();
+            rain.Stop();
+            wind.volume = rain.volume = 0;
+            Wind = Voice("Wind",Load("Air") ?? Load("Wind") ?? wind.clip,true);
+            windFilter = Wind.gameObject.AddComponent<AudioLowPassFilter>();
+            Rain = Voice("Rain",Load("Rain") ?? rain.clip,true);
+            rainFilter = Rain.gameObject.AddComponent<AudioLowPassFilter>();
             // The original scene routed an ocean recording through the fan.
             // With no fan available a sealed cabin should stay quiet in orbit.
             if(fans)
@@ -65,7 +73,6 @@ namespace Heliopause
                 fans.loop=true;
                 if(fans.clip) fans.Play();
             }
-            Rain.clip = Load("Rain") ?? rain.clip;
             Roof = Voice("Rain on hull",Load("Roof"),true);
             Hull = Voice("Wind through hull",Wind.clip,true);
             Hull.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency = 1330;
@@ -82,6 +89,19 @@ namespace Heliopause
             Thunder = rolls[0].source;
         }
 
+        // A strike is panned by hand. This is where it fell, in deck space.
+        internal bool Site(AudioSource voice,Expedition game,out Vector3 at)
+        {
+            at = default;
+            foreach(var roll in rolls)
+                if(roll.source==voice)
+                {
+                    at = game.eyes.transform.position+Quaternion.Inverse(game.Rotation)*roll.direction*roll.metres;
+                    return true;
+                }
+            return false;
+        }
+
         public static float Aperture(Expedition game)
         {
             if(game.Outside || game.Exterior) return 1;
@@ -95,6 +115,14 @@ namespace Heliopause
                 opening=Mathf.Max(opening,aft*VesselAudio.ThroughDoors(game,ShipAir.Room.Cargo));
             }
             return game.Atmosphere.Leaking(game.AirRoom) ? Mathf.Lerp(.34f,1,opening) : opening;
+        }
+
+        // A silent bed gives its voice back and resumes where it left off.
+        static void Level(AudioSource voice,float volume)
+        {
+            voice.volume = volume;
+            if(volume>0) { if(!voice.isPlaying && voice.clip) voice.Play(); }
+            else if(voice.isPlaying) voice.Pause();
         }
 
         public void Stop()
@@ -127,33 +155,32 @@ namespace Heliopause
                 return;
             }
             float speed = relativeWind.magnitude;
-            float breeze = Mathf.Sqrt(Mathf.Clamp01(speed/24));
+            float breeze = Mathf.Pow(Mathf.Clamp01(speed/24),.72f);
             float pan = -Vector3.Dot(relativeWind.normalized,listenerRight);
             if(!running)
             {
                 running = true;
                 mean = air.Wind.magnitude;
-                if(Wind.clip) Wind.Play();
-                if(Rain.clip) Rain.Play();
-                if(Roof.clip) Roof.Play();
-                if(Hull.clip) Hull.Play();
             }
             level = Mathf.MoveTowards(level,1,dt*3);
             float gain = ambience*level*Mathf.Sqrt(air.Density);
+            // Thunder is brief and keeps its level.
+            float bed = gain*Bed;
             float wet = Mathf.Sqrt(air.Rain);
             float inside = 1-Exposure;
-            Wind.volume = gain*Exposure*.74f*breeze;
+            Level(Wind,bed*Exposure*.74f*breeze);
             Wind.panStereo = pan*.52f;
             Wind.pitch = .84f+.27f*breeze;
-            Rain.volume = gain*wet*Mathf.Lerp(Roof.clip ? .02f : .31f,.72f,Exposure);
+            // Only the distance field. Soundscape adds what the drops nearby fall on.
+            Level(Rain,bed*wet*Mathf.Lerp(Roof.clip ? .02f : .31f,.56f,Exposure));
             Rain.panStereo = pan*breeze*.29f;
             Rain.pitch = .86f+.14f*Exposure+.045f*breeze;
 
-            Roof.volume = gain*EngineFeedback.Rain(air.Rain,Exposure);
+            Level(Roof,bed*EngineFeedback.Rain(air.Rain,Exposure));
             Roof.panStereo = pan*breeze*.23f;
             Roof.pitch = .97f+.04f*breeze;
             // Leave room for distinct rain strikes on the roof in a squall.
-            Hull.volume = gain*inside*Mathf.Lerp(.35f,.18f,wet)*breeze;
+            Level(Hull,bed*inside*Mathf.Lerp(.35f,.18f,wet)*breeze);
             Hull.pitch = .82f+.16f*breeze;
             Hull.panStereo = pan*.34f;
 
@@ -168,8 +195,9 @@ namespace Heliopause
                 Gust.Play();
             }
             Gust.panStereo = pan*.65f;
-            Gust.volume = gain*gustGain*Mathf.Lerp(.10f,.34f,Exposure);
-            gustFilter.cutoffFrequency = Mathf.Lerp(960,16500,Exposure*Exposure);
+            Gust.volume = bed*gustGain*Mathf.Lerp(.10f,.34f,Exposure);
+            float cutoff = Hearing.Aperture(Cutoff,Exposure);
+            windFilter.cutoffFrequency = rainFilter.cutoffFrequency = gustFilter.cutoffFrequency = cutoff;
             Thunderstorm(air,listenerRight,gain,dt);
         }
 
@@ -180,6 +208,7 @@ namespace Heliopause
                 lightning = air.Lightning;
                 var roll = rolls[lightning%2];
                 float metres = air.Discharge.magnitude;
+                roll.metres = metres;
                 roll.delay = metres/343;
                 roll.range = Mathf.InverseLerp(600,2850,metres);
                 roll.direction = air.Discharge.normalized;
@@ -202,7 +231,7 @@ namespace Heliopause
                 if(!roll.source.clip) continue;
                 roll.source.volume = gain*roll.strength*Mathf.Lerp(.58f,1,Exposure);
                 roll.source.panStereo = .58f*Vector3.Dot(roll.direction,right);
-                roll.filter.cutoffFrequency = Mathf.Lerp(1400,13500,Exposure*Exposure)*(1-.47f*roll.range);
+                roll.filter.cutoffFrequency = Mathf.Min(Cutoff,Mathf.Lerp(1400,13500,Exposure*Exposure))*(1-.47f*roll.range);
             }
         }
     }

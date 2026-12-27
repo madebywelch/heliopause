@@ -1,0 +1,154 @@
+#ifndef HELIOPAUSE_SOIL
+#define HELIOPAUSE_SOIL
+
+// Loose material within a few strides of the eye: stones, grit and dead
+// stems. Every piece has its own position, tone and shadow. It all recedes
+// before it becomes smaller than a pixel.
+struct Litter
+{
+    float2 slope;   // Height gradient
+    float3 tone;    // Multiplies the bed
+    float stone;    // Bare mineral showing instead of soil
+    float straw;    // Dead stems lying on top
+    float shade;    // Sun blocked by the pieces next to this point
+};
+
+float4 Scatter(float2 cell)
+{
+    // Texture coordinates wrap every 4 km. Keep the products small enough
+    // for a stable fraction at both ends.
+    float4 p = frac(cell.xyxy*float4(.1031,.1030,.0973,.1099));
+    p += dot(p,p.wzxy+33.33);
+    return frac((p.xxyz+p.yzzw)*p.zywx);
+}
+
+void Stones(inout Litter o, float2 xz, float spacing, float cover, float2 sun, float footprint)
+{
+    float seen = 1-smoothstep(.10,.32,footprint/spacing);
+    if (seen<=0 || cover<=.01) return;
+    float2 p = xz/spacing, id = floor(p);
+    float top = 0;
+    [unroll] for (int j=-1; j<=1; ++j)
+    [unroll] for (int i=-1; i<=1; ++i)
+    {
+        float2 cell = id+float2(i,j);
+        float4 h = Scatter(cell);
+        if (h.z>cover) continue;
+        float4 k = Scatter(cell+71.7);
+        float2 d = p-cell-.18-.64*h.xy;
+        float c = cos(6.283*k.x), s = sin(6.283*k.x);
+        // Cover varies across a stone. Shrink it instead of slicing it off.
+        float radius = lerp(.12,.42,k.y*k.y)*smoothstep(0,.35,1-h.z/cover);
+        float2 stretch = float2(1,1.25+.7*k.z);
+        float2 q = float2(c*d.x+s*d.y,c*d.y-s*d.x)*stretch;
+        // Broken faces: a few straight cuts keep the outline from being an egg.
+        float facet = max(max(dot(q,float2(.94,.34)),dot(q,float2(-.71,.70))),
+            max(dot(q,float2(-.42,-.91)),dot(q,float2(.62,-.78))));
+        float r = lerp(length(q),facet*1.04,.55)/radius;
+        float rise = radius*(.38+.34*k.w);
+        if (r<1)
+        {
+            float dome = sqrt(1-r*r*.92)*rise;
+            if (dome<=top) continue;
+            top = dome;
+            float2 g = normalize(q+1e-5)*(-r*rise/(radius*max(.32,sqrt(1-r*r*.92))));
+            g *= stretch;
+            float edge = smoothstep(1,.86,r)*seen;
+            o.slope = lerp(o.slope,float2(c*g.x-s*g.y,s*g.x+c*g.y),edge);
+            o.stone = lerp(o.stone,1,edge);
+            float3 mineral = lerp(float3(.62,.66,.72),float3(1.28,1.17,1.02),k.z);
+            o.tone = lerp(o.tone,mineral*(.62+.62*h.w),edge);
+            o.shade *= 1-.8*seen*(1-edge)*step(.9,r);
+            continue;
+        }
+        // The stone's own shadow, thrown away from the sun across the bed.
+        float2 e = d+sun*rise*.62;
+        e = float2(c*e.x+s*e.y,c*e.y-s*e.x)*stretch;
+        float cast = 1-smoothstep(.62,1.02,length(e)/radius);
+        float seat = 1-smoothstep(1,1.55,r);
+        o.shade *= 1-seen*max(.78*cast,.34*seat)*step(top,0);
+    }
+}
+
+void Stems(inout Litter o, float2 xz, float spacing, float cover, float footprint)
+{
+    float seen = 1-smoothstep(.012,.05,footprint/spacing);
+    if (seen<=0 || cover<=.01) return;
+    float2 p = xz/spacing, id = floor(p);
+    [unroll] for (int j=-1; j<=1; ++j)
+    [unroll] for (int i=-1; i<=1; ++i)
+    {
+        float2 cell = id+float2(i,j);
+        float4 h = Scatter(cell+19.3);
+        if (h.z>cover) continue;
+        float2 d = p-cell-h.xy;
+        float4 k = Scatter(cell+41.9);
+        // Wind combs most of the litter into one rough direction.
+        float a = 6.283*h.w*lerp(1,.32,k.z), bend = (k.x-.5)*1.3;
+        float2 axis = float2(cos(a),sin(a));
+        float along = dot(d,axis), across = dot(d,float2(-axis.y,axis.x))+bend*along*along*.9;
+        float reach = lerp(.16,.92,k.y*k.y);
+        float width = lerp(.007,.021,k.w)*sqrt(saturate(1.06-abs(along)/reach));
+        float aa = footprint/spacing*.6;
+        float body = (1-smoothstep(width-aa,width+aa,abs(across)))*step(abs(along),reach);
+        float under = (1-smoothstep(width,width*3.2+.006,abs(across-width*.9)))*step(abs(along),reach);
+        o.shade *= 1-.5*seen*under*(1-body);
+        body *= seen;
+        o.straw = lerp(o.straw,1,body);
+        o.tone = lerp(o.tone,lerp(float3(.50,.36,.22),float3(1.75,1.50,1.02),k.x*k.x)*(.65+.6*h.x),body);
+        o.slope = lerp(o.slope,float2(-axis.y,axis.x)*(-across/max(.004,width))*.8,body);
+    }
+}
+
+// Smooth value noise with its gradient. Three octaves of crumbs.
+float3 Crumb(float2 p)
+{
+    float2 i = floor(p), f = p-i;
+    float2 u = f*f*(3-2*f), du = 6*f*(1-f);
+    float a = Scatter(i).x, b = Scatter(i+float2(1,0)).x, c = Scatter(i+float2(0,1)).x, d = Scatter(i+1).x;
+    return float3(lerp(lerp(a,b,u.x),lerp(c,d,u.x),u.y),
+        du*float2(lerp(b-a,d-c,u.y),lerp(c-a,d-b,u.x)));
+}
+
+Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, float dist, float packed)
+{
+    Litter o;
+    o.slope = 0;
+    o.tone = 1;
+    o.stone = o.straw = 0;
+    o.shade = 1;
+    float footprint = dist*1.25/max(1,_ScreenParams.y);
+    if (dist>26) return o;
+
+    // Rounded crumbs with dark gaps between them, from clods down to sand.
+    // Each size is turned and pushed aside by the last to hide its lattice.
+    float grain = 0;
+    float2 slope = 0, turned = xz, push = 0;
+    float2x2 back = float2x2(1,0,0,1);
+    const float2x2 turn = float2x2(.737,-.676,.676,.737);
+    float size = .027, weight = .8;
+    [unroll] for (int k=0; k<4; ++k)
+    {
+        float seen = 1-smoothstep(.16,.5,footprint/size);
+        turned = mul(turn,turned);
+        back = mul(turn,back);
+        float3 n = Crumb(turned/size+.34*push+k*17.3);
+        push = n.zy;
+        float side = n.x<.5 ? -1 : 1;
+        grain += (abs(2*n.x-1)-.42)*weight*seen;
+        slope += side*mul(n.yz,back)*seen*(k==0 ? .20 : .30);
+        size *= .42;
+        weight *= .95;
+    }
+    o.slope = slope*(1-.88*packed)*(.55+.45*loose);
+    o.tone = max(.2,1+grain*(.42+.20*loose)*(1-.7*packed));
+
+    float2 sun = l.xz/max(.18,l.y);
+    Stones(o,xz,.034,(.10+.55*gravel)*(1-.75*turf),sun,footprint);
+    Stones(o,xz+3.7,.17,(.05+.34*gravel)*(1-.55*turf)*saturate(1-3*packed),sun,footprint);
+    Stems(o,xz,.062,(.75*turf+.10*loose)*(1-packed),footprint);
+    Stems(o,xz.yx+1.9,.041,(.85*turf+.06*loose)*(1-packed),footprint);
+    Stems(o,-xz+5.3,.027,(.80*turf+.10*loose)*(1-packed),footprint);
+    return o;
+}
+#endif

@@ -35,6 +35,8 @@ namespace Heliopause
             var lens = eyes.gameObject.AddComponent<CameraResponse>();
             lens.game = game;
             lens.cameraData = eyes.GetUniversalAdditionalCameraData();
+            // One undefined pixel from any material would otherwise bloom white.
+            lens.cameraData.stopNaN = true;
             lens.grade = grade;
             lens.target = lens.baseline = grade.postExposure.value;
             if (!volume.profile.TryGet(out lens.blur))
@@ -82,6 +84,7 @@ namespace Heliopause
                 water??=new Submersion();
                 cameraData.scriptableRenderer.EnqueuePass(water);
             }
+            game.Visor.Draw(game,cameraData.scriptableRenderer);
             if (meter == null || pending || game.Paused) return;
             double now = Time.realtimeSinceStartupAsDouble;
             if (now < nextSample) return;

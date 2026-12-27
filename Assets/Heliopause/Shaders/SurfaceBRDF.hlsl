@@ -40,4 +40,21 @@ float3 SurfaceLight(Light lamp, DielectricSurface s, float3 n, float3 view, floa
     return lamp.color*(lamp.distanceAttenuation*lamp.shadowAttenuation)*(reflected+transmitted);
 }
 
+// Light crossing a leaf loses red and blue twice, so one between the eye and the
+// lamp glows a purer yellow green than one lit from the front.
+float3 LeafGlow(float3 albedo) { return .45*sqrt(albedo)*float3(.75,1,.35); }
+
+// A thin blade reflects from its own cuticle but scatters with the crown around it.
+float3 LeafLight(Light lamp, DielectricSurface s, float3 n, float3 body, float3 view, float3 albedo, float gloss)
+{
+    float cosine = dot(n,lamp.direction), nl = saturate(cosine);
+    float3 h = SafeNormalize(view+lamp.direction);
+    float fresnel = F_Schlick(s.f0,saturate(dot(view,h)));
+    float specular = PI*fresnel*DV_SmithJointGGX(saturate(dot(n,h)),nl,s.nv,s.roughness,s.lambdaV);
+    float3 reflected = albedo*((1-fresnel)*saturate(dot(body,lamp.direction)))+specular*nl*gloss;
+    float forward = saturate(dot(-view,lamp.direction));
+    float through = saturate((.25-cosine)*.8)*(.50+1.4*Pow4(forward)*forward*forward);
+    return lamp.color*(lamp.distanceAttenuation*lamp.shadowAttenuation)*(reflected+LeafGlow(albedo)*through);
+}
+
 #endif

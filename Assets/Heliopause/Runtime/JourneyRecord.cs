@@ -28,6 +28,7 @@ namespace Heliopause
         public WaterState Tanks;
         public float TrikeAir;
         public TrikeRecord Trike;
+        public FuelCell[] Cells;
         public int LostGear;
         public Vector3 FrameAnchor;
         public bool FrameEroded;
@@ -44,7 +45,7 @@ namespace Heliopause
                   Pressure is >=0 and <=250 && LostGear is >=0 and <=15 &&
                   Suit is >=0 and <=600 && Oxygen is >=0 and <=100 && Credits>=0) ||
                 Air.Present && (!Air.Valid || !Tanks.Valid || !(TrikeAir is >=0 and <=TrikeTether.Capacity)) ||
-                !Trike.Valid(Sounder) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
+                !Trike.Valid(Sounder) || !CellRecord.Valid(Cells,Sounder) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
                 Cargo==null || Cargo.Length>capacity) return false;
             foreach(var strike in Strikes) if(!strike.Valid) return false;
             foreach(var cargo in Cargo)
@@ -105,26 +106,45 @@ namespace Heliopause
         }
     }
 
+    // Every cell of a solo journey belongs to the one ship. Saves from before
+    // the cells have none and keep a single charge in the trike's record.
+    internal static class CellRecord
+    {
+        internal static bool Valid(FuelCell[] cells,bool sounder)
+        {
+            if(!(cells?.Length>0)) return true;
+            if(!sounder || !CellLedger.Valid(cells)) return false;
+            foreach(var cell in cells) if(cell.Home!=0 || cell.Ship>0) return false;
+            return true;
+        }
+    }
+
     [Serializable]
     internal struct TrikeRecord
     {
         public bool Present, Parked;
-        public float Fuel;
+        // Read from older saves only. First litres out of eight, then the
+        // charge of a fixed battery, flagged so that zero can mean flat.
+        public float Fuel, Charge;
+        public bool Electric;
         public Vector3 Position;
         public Quaternion Rotation;
 
-        // Earlier saves have no fuel field. A saved zero is an empty tank.
-        internal readonly float Litres => Present ? Fuel : CargoTrike.FuelCapacity;
+        const float FormerTank=8;
 
-        internal readonly bool Valid(bool sounder) => !Present ? !Parked && Fuel==0 :
-            sounder && Fuel is >=0 and <=CargoTrike.FuelCapacity &&
+        // The earliest saves have neither field. A saved zero is a flat battery.
+        internal readonly float KWh => !Present ? CargoTrike.BatteryKWh :
+            Electric ? Charge : Fuel/FormerTank*CargoTrike.BatteryKWh;
+
+        internal readonly bool Valid(bool sounder) => !Present ? !Parked && Fuel==0 && Charge==0 :
+            sounder && Fuel is >=0 and <=FormerTank && Charge is >=0 and <=CargoTrike.BatteryKWh &&
             (!Parked || Quaternion.Dot(Rotation,Rotation) is >.999f and <1.001f &&
                 CargoTrike.InBay(Position,Rotation));
 
         internal static TrikeRecord Capture(CargoTrike trike)
         {
             if(trike==null) return default;
-            var record=new TrikeRecord { Present=true, Fuel=trike.FuelLitres };
+            var record=new TrikeRecord { Present=true };
             // Continue always returns to the last safe landing. Only a
             // dismounted vehicle inside the bay has a pose tied to that deck.
             if(trike.Root && trike.Docked)
@@ -139,8 +159,8 @@ namespace Heliopause
         internal readonly void Restore(CargoTrike trike,float oxygen)
         {
             if(trike==null) return;
-            // Keep the two reserves, never a live service or suit connection.
-            trike.RestoreFuel(Litres);
+            // Keep the air reserve, never a live service or suit connection.
+            trike.DisconnectService();
             trike.Tether.Restore(oxygen);
             if(Parked && !trike.RestorePark(Position,Rotation))
                 Debug.LogWarning("Saved trike position unavailable. Using the default cargo berth.");

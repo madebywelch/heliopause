@@ -325,7 +325,7 @@ Shader "Heliopause/Fauna"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
             #include "../../Shaders/MarineSky.hlsl"
-            #include "../../Shaders/AerialPerspective.hlsl"
+            #include "../../Shaders/CloudShadow.hlsl"
             #include "../../Shaders/SurfaceBRDF.hlsl"
             float _RainAmount;
 
@@ -407,6 +407,7 @@ Shader "Heliopause/Fauna"
                 AmbientOcclusionFactor ao=GetScreenSpaceAmbientOcclusion(screenUV,false);
                 color*=ao.indirectAmbientOcclusion;
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.p,false),i.p,half4(1,1,1,1),true,false);
+                sun.shadowAttenuation*=CloudBeam(i.p);
                 color+=SurfaceLight(sun,surface,n,v,albedo,0)*ao.directAmbientOcclusion;
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
                     InputData inputData=(InputData)0;

@@ -8,7 +8,8 @@ namespace Heliopause
     // to project a local reflection into as the world turns around it.
     sealed partial class VesselLighting
     {
-        readonly ReflectionProbe probe;
+        readonly ReflectionProbe probe,hold;
+        bool aft;
         static readonly string[] Circuits={
             "Cabin","Galley","Washroom","Reading","Chart","Deck","Instruments","Porch","Forward hob","Aft hob"
         };
@@ -38,31 +39,11 @@ namespace Heliopause
                         UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
 
             if(!QualitySettings.realtimeReflectionProbes || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
-            var go=new GameObject("Cabin radiance");
-            go.transform.SetParent(weather.transform,false);
-            go.transform.localPosition=Kestrel.Active ? new Vector3(0,1.48f,3.6f) : new(0,1.35f,.61f);
-            go.SetActive(false);
-            probe=go.AddComponent<ReflectionProbe>();
-            probe.mode=ReflectionProbeMode.Realtime;
-            probe.refreshMode=ReflectionProbeRefreshMode.ViaScripting;
-            probe.timeSlicingMode=ReflectionProbeTimeSlicingMode.IndividualFaces;
-            probe.resolution=128;
-            probe.hdr=true;
-            probe.boxProjection=true;
-            probe.center=new(0,-.22f,-.61f);
-            probe.size=new(3.66f,2.32f,9.2f);
-            if(Kestrel.Active)
-            {
-                probe.center=new(0,-.18f,-2.75f);
-                probe.size=new(7.6f,2.72f,20.8f);
-            }
-            probe.blendDistance=.17f;
-            probe.intensity=.68f;
-            probe.clearFlags=ReflectionProbeClearFlags.SolidColor;
-            probe.backgroundColor=Color.black;
-            probe.nearClipPlane=.045f;
-            probe.farClipPlane=Kestrel.Active?14:6.8f;
-            probe.shadowDistance=7;
+            probe=Kestrel.Active ? Probe("Cabin radiance",new(0,1.48f,3.6f),new(0,-.18f,-2.75f),new(7.6f,2.72f,20.8f),256,14)
+                : Probe("Cabin radiance",new(0,1.35f,.61f),new(0,-.22f,-.61f),new(3.66f,2.32f,9.2f),128,6.8f);
+            // The freight hold is a closed room behind the cabin volume. Without
+            // its own image the rails and deck mirrored the outdoor sky.
+            if(Sounder.Active) hold=Probe("Hold radiance",new(0,1.4f,-13.3f),new(0,-.03f,-.03f),new(4.5f,2.82f,8.02f),128,9);
             // Keep the first-person suit and glass out of the cached image.
             int fx=LayerMask.NameToLayer("TransparentFX");
             foreach(var r in weather.GetComponentsInChildren<Renderer>(true))
@@ -71,8 +52,37 @@ namespace Heliopause
                     r.gameObject.layer=fx;
             if(game.suit)
                 foreach(var r in game.suit.GetComponentsInChildren<Renderer>(true)) r.gameObject.layer=fx;
-            probe.cullingMask=~(1<<fx);
-            go.SetActive(true);
+            foreach(var room in new[]{probe,hold})
+            {
+                if(!room) continue;
+                room.cullingMask=~(1<<fx);
+                room.gameObject.SetActive(true);
+            }
+
+            ReflectionProbe Probe(string name,Vector3 eye,Vector3 center,Vector3 size,int resolution,float reach)
+            {
+                var go=new GameObject(name);
+                go.transform.SetParent(weather.transform,false);
+                go.transform.localPosition=eye;
+                go.SetActive(false);
+                var room=go.AddComponent<ReflectionProbe>();
+                room.mode=ReflectionProbeMode.Realtime;
+                room.refreshMode=ReflectionProbeRefreshMode.ViaScripting;
+                room.timeSlicingMode=ReflectionProbeTimeSlicingMode.IndividualFaces;
+                room.resolution=resolution;
+                room.hdr=true;
+                room.boxProjection=true;
+                room.center=center;
+                room.size=size;
+                room.blendDistance=.17f;
+                room.intensity=.68f;
+                room.clearFlags=ReflectionProbeClearFlags.SolidColor;
+                room.backgroundColor=Color.black;
+                room.nearClipPlane=.045f;
+                room.farClipPlane=reach;
+                room.shadowDistance=7;
+                return room;
+            }
         }
 
         // Rotate the diffuse sky, horizon and ground with the planet.
@@ -109,15 +119,28 @@ namespace Heliopause
             elapsed+=dt;
             if(pending>=0)
             {
-                if(!probe.IsFinishedRendering(pending)) return;
+                if(!(aft ? hold : probe).IsFinishedRendering(pending)) return;
                 pending=-1;
+                if(aft)
+                {
+                    aft=false;
+                    return;
+                }
                 Shader.SetGlobalTexture("_CabinRadiance",probe.texture);
                 Shader.SetGlobalVector("_CabinMin",probe.bounds.min);
                 Shader.SetGlobalVector("_CabinMax",probe.bounds.max);
                 var p=probe.transform.position;
                 Shader.SetGlobalVector("_CabinProbe",new Vector4(p.x,p.y,p.z,1));
+                if(hold)
+                {
+                    // One room at a time keeps the cost to a single face per frame.
+                    aft=true;
+                    pending=hold.RenderProbe();
+                    return;
+                }
             }
             int switches=game.DoorOpen ? 1 : 0;
+            if(game.CargoRamp is CargoRamp ramp) switches=(switches<<2) | (ramp.Safe ? 0 : ramp.Open ? 2 : 1);
             foreach(var circuit in Circuits)
                 switches=(switches<<1) | (game.systems.IsOn(circuit) ? 1 : 0);
             var sun=game.weather.daylight;
@@ -137,6 +160,7 @@ namespace Heliopause
         {
             ReleaseFixtures();
             if(probe) Object.Destroy(probe.gameObject);
+            if(hold) Object.Destroy(hold.gameObject);
             RenderSettings.ambientMode=AmbientMode.Trilight;
             Shader.SetGlobalTexture("_CabinRadiance",null);
             Shader.SetGlobalVector("_CabinProbe",Vector4.zero);

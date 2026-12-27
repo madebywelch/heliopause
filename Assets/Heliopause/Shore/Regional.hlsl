@@ -206,7 +206,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     float leafy = standing*(1-.48*sparse);
     float coverage = 2.64*growth*_CanopyPatch.z;
     float density = leafy*saturate(3.141593*coverage*coverage);
-    float3 stand = _WorldVariant>2.5 ? float3(.28,.36,.39) : lerp(float3(.053,.122,.084),float3(.43,.094,.032),Biome(_WorldVariant));
+    float3 stand = _WorldVariant>2.5 ? float3(.14,.18,.195) : lerp(float3(.052,.107,.049),float3(.160,.045,.020),Biome(_WorldVariant));
     float3 undergrowth = lerp(rock,stand,.55*density);
     float3 color = lerp(undergrowth,stand,.66*density);
     if (detail>0)
@@ -224,10 +224,10 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
         float crown = (1-smoothstep(.59,1.05,radial))*leafy;
         float3 weights = lerp(1-saturate(abs(variant-float3(0,1,2))),
                               1-saturate(abs(record-float3(2,3,4))),resolved);
-        float3 green = weights.x*float3(.081,.22,.112)+weights.y*float3(.14,.21,.064)
-            +weights.z*float3(.079,.17,.196);
-        float3 amber = weights.x*float3(.72,.117,.031)+weights.y*float3(.53,.061,.088)
-            +weights.z*float3(.83,.303,.051);
+        float3 green = weights.x*float3(.089,.181,.054)+weights.y*float3(.14,.21,.064)
+            +weights.z*float3(.061,.138,.065);
+        float3 amber = weights.x*float3(.231,.058,.023)+weights.y*float3(.195,.037,.042)
+            +weights.z*float3(.305,.144,.042);
         float3 leaves = _WorldVariant>2.5 ? stand : lerp(green,amber,Biome(_WorldVariant));
         leaves = lerp(leaves,stand,.45*sparse);
         // A rounded crown catches light on its sunward edge and casts a
@@ -258,9 +258,9 @@ float3 RegionalRock(float3 p, float h, float footprint, float2 xz, float3 normal
     return Canopy(rock,p,h,xz,normal,distanceToEye,region,bands);
 }
 
-float3 RegionalLighting(float3 rock, float facing)
+float3 RegionalLighting(float3 rock, float facing, float3 pos)
 {
-    return rock*TerrainLight(facing);
+    return rock*TerrainLight(facing,CloudBeam(pos));
 }
 
 half4 RegionalColor(float3 pos, float h, float2 xz)
@@ -283,9 +283,10 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
     float3 rock = RegionalRock(p,h,footprint,xz,up.y<0 ? -up : up);
     float facing = dot(normal,_MainLightPosition.xyz);
     float4 scar = ExcavatedStone(xz,footprint);
-    rock = RegionalLighting(lerp(rock,scar.rgb,scar.a),facing);
+    rock = RegionalLighting(lerp(rock,scar.rgb,scar.a),facing,pos);
     float extinction = distanceToEye*_MarineFog.w;
     float fog = 1-exp(-min(36,extinction*extinction));
-    return half4(ExteriorAir(lerp(rock,_MarineFog.rgb,fog),pos,distanceToEye,fog,1),coverage);
+    float3 haze = HazeRadiance(PlanetVector(TransformWorldToObjectDir(pos-_WorldSpaceCameraPos)));
+    return half4(ExteriorAir(lerp(rock,haze,fog),pos,distanceToEye,fog,1),coverage);
 }
 #endif

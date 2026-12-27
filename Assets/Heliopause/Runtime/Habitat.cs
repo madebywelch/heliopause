@@ -8,6 +8,9 @@ namespace Heliopause
     public readonly struct Habitat
     {
         public readonly float Grass, Rock, Cracks, Soil, Moisture, Wind, Elevation, Clearance, Up;
+        // Solid rock at the surface. Rock above also counts flat ground that the
+        // wind has scoured, which feeds no roots but is still packed dirt.
+        internal readonly float Bedrock;
         public readonly BiomeBlend Region;
         public readonly ThermalZone Zone;
         public string BiomeName => BiomeNames.Dominant(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
@@ -34,7 +37,10 @@ namespace Heliopause
         public int Animal(float sample) => Niche.Animal(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat,sample);
         readonly bool arid;
         internal readonly int Variety;
-        public Vector4 Cover => new(Grass,Rock,Cracks,Soil);
+        // The ground shader takes zero grass, rock and cracks for a rock stack,
+        // which carries no cover at all. Bare soil must not read as one, or it
+        // loses its colour, its stones and every print made in it.
+        public Vector4 Cover => new(Grass,Mathf.Max(Rock,.035f),Cracks,Soil);
 
         static float Ramp(float lo,float hi,float x)
         {
@@ -84,6 +90,7 @@ namespace Heliopause
             Wind=Mathf.Clamp01(.12f+.62f*high+.40f*bed.y+.64f*facing);
             float fines=Noise(p*.133f+(Vector3)Domain(World)*.00091f);
             float scoured=1-Ramp(.18f,.43f,fines-.09f*Wind);
+            Bedrock=bed.y;
             Rock=Mathf.Max(bed.y,scoured);
             Soil=Mathf.Clamp01(bed.x*(1-.83f*scoured)-.15f*Wind);
             float joint=1-Ramp(.015f,.08f,Mathf.Abs(fines-.265f));

@@ -30,8 +30,8 @@ namespace Heliopause
             var helmet=suit.Find("SuitHelmet");
             helmet.name="PilotHelmet";
             helmet.SetParent(spine,true);
-            // Sit back against the reclined cushions. Keep the collar below
-            // the downward sightline and the visor centred over the neck.
+            // Sit back against the reclined cushions. The soft neck keeps the
+            // dome upright, clear of the headrest.
             spine.position-=seat.forward*.030f;
             spine.rotation=seat.rotation*Quaternion.Euler(-12,0,0);
             helmet.SetParent(seat,true);

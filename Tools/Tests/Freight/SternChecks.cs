@@ -126,7 +126,7 @@ namespace Heliopause
                     obstruction.AddComponent<CapsuleCollider>();
                     Physics.SyncTransforms();
                     yield return Tap(Key.E);
-                    Require(!game.RampRequested && ramp.Safe && game.Message.Contains("obstruction"),
+                    Require(!game.RampRequested && ramp.Safe && game.Message.Contains("solid"),
                         "solid obstruction behind the ship prevents deployment");
                 }
                 finally { Object.DestroyImmediate(obstruction); }

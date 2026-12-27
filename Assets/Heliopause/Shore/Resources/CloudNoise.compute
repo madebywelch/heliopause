@@ -1,0 +1,14 @@
+// Fill the tileable cloud volumes once, when the first sky is drawn.
+#pragma kernel Shape
+#pragma kernel Detail
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "../../Shaders/CloudNoise.hlsl"
+
+RWTexture3D<float4> _Volume;
+float _VolumeSize;
+
+[numthreads(4,4,4)]
+void Shape(uint3 id : SV_DispatchThreadID) { _Volume[id] = ShapeNoise((float3(id)+.5)/_VolumeSize); }
+
+[numthreads(4,4,4)]
+void Detail(uint3 id : SV_DispatchThreadID) { _Volume[id] = DetailNoise((float3(id)+.5)/_VolumeSize); }

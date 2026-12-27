@@ -292,7 +292,7 @@ namespace Heliopause
             };
             changed=true;
             nearParams=new RenderParams(leaves){shadowCastingMode=ShadowCastingMode.On,receiveShadows=true,
-                lightProbeUsage=LightProbeUsage.Off};
+                lightProbeUsage=LightProbeUsage.Off,layer=Scenery};
             farParams=nearParams;
             farParams.shadowCastingMode=ShadowCastingMode.Off;
             for(int i=0;i<batches.Length;i++) batches[i]=new Batch(i/(3*LinesPerSpecies),grazers);
@@ -1026,6 +1026,8 @@ namespace Heliopause
                 if(range>=layer.far*layer.far) continue;
                 if(!survey && !view.Visible(delta,distance,margin,shadows*shadows)) continue;
                 float reach=Mathf.Sqrt(range)/layer.far;
+                // A ragged limit keeps the meadow from ending on an arc.
+                if(species==3) reach/=.80f+.20f*Mathf.Repeat(plant.site*.754878f,1);
                 float coverage=1-Blend(.75f,1,reach);
                 // Stagger late arrivals per plant, not per square. The opening
                 // frame and plants prepared before the approach are complete.

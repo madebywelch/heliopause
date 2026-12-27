@@ -1,0 +1,179 @@
+using UnityEngine;
+
+namespace Heliopause
+{
+    // The wearer's own breath, valve and cloth, a hand's width from the ears.
+    // One call a frame with the state that also fogs the visor and lifts the
+    // chest, so nothing here keeps a second clock:
+    //     game.sounds.Suit.Breathe(volume,exhaleFlow,effort,visor,alarm);
+    // volume is the fraction of this breath in the lungs, 0 to 1.
+    // exhaleFlow is litres a second leaving the mouth, 0 while inhaling.
+    // effort is 0 at rest and 1 at a full sprint.
+    // visor is 1 behind closed glass and 0 with the helmet open or off.
+    // alarm is 1 when the air has just changed and brings the breath closer.
+    internal sealed class SuitVoice
+    {
+        // Peak flow of a resting and a sprinting breath, in litres a second.
+        const float RestFlow=.33f, HardFlow=3.3f;
+        const int Rest=0, Work=1, Hard=2, Strain=3;
+        static readonly string[] Efforts={"Rest","Work","Hard","Strain"};
+        readonly Expedition game;
+        readonly VesselAudio owner;
+        readonly Takes[] inhales=new Takes[4], exhales=new Takes[4];
+        readonly Takes cloth=new("Suit/Fabric",4);
+        // A breath in can start while the last one out is still in the hose.
+        readonly AudioSource[] mouth=new AudioSource[2];
+        readonly float[] trims=new float[2], levels=new float[2];
+        readonly AudioSource valve, fabric;
+        float volume=-1, flow, effort, visor, alarm, hiss, sway, facing;
+        int active, contacts, frame=-2;
+        bool inhaling, crouched;
+
+        internal float Breath => Mathf.Max(Level(0),Level(1));
+        internal float Regulator => valve.isPlaying ? valve.volume : 0;
+        internal float Cloth => fabric.isPlaying ? fabric.volume : 0;
+        internal AudioClip Current => mouth[active].clip;
+        internal bool Inhaling => inhaling;
+        float Level(int i) => mouth[i].isPlaying ? mouth[i].volume : 0;
+
+        internal SuitVoice(Expedition game,VesselAudio owner)
+        {
+            this.game=game;
+            this.owner=owner;
+            for(int i=0;i<Efforts.Length;i++)
+            {
+                inhales[i]=new Takes("Suit/Inhale"+Efforts[i],3);
+                exhales[i]=new Takes("Suit/Exhale"+Efforts[i],3);
+            }
+            var head=new GameObject("Suit audio").transform;
+            head.SetParent(owner.transform,false);
+            AudioSource Voice()
+            {
+                var source=owner.Own(head.gameObject.AddComponent<AudioSource>());
+                source.playOnAwake=false;
+                source.volume=0;
+                // Inside the helmet no compartment can add a tail.
+                source.bypassListenerEffects=true;
+                source.bypassReverbZones=true;
+                source.priority=40;
+                return source;
+            }
+            mouth[0]=Voice();
+            mouth[1]=Voice();
+            fabric=Voice();
+            valve=Voice();
+            valve.loop=true;
+            valve.clip=Resources.Load<AudioClip>("Suit/Regulator");
+        }
+
+        internal void Breathe(float volume,float exhaleFlow,float effort,float visor,float alarm=0)
+        {
+            if(!float.IsFinite(volume) || !float.IsFinite(exhaleFlow) || !float.IsFinite(effort) || !float.IsFinite(visor) || !float.IsFinite(alarm)) return;
+            volume=Mathf.Clamp01(volume);
+            this.effort=Mathf.Clamp01(effort);
+            this.visor=Mathf.Clamp01(visor);
+            this.alarm=Mathf.Clamp01(alarm);
+            frame=Time.frameCount;
+            if(!(Time.deltaTime>0)) return;
+            float before=this.volume;
+            this.volume=volume;
+            if(before<0) return;
+            float drawn=Mathf.Max(0,volume-before)/Time.deltaTime*Mathf.Lerp(.5f,2.1f,this.effort);
+            bool filling=volume>before;
+            // Follow the real turn of the breath. The still pause between an
+            // exhalation and the next breath in starts nothing.
+            if(filling!=inhaling && (filling || exhaleFlow>0))
+            {
+                inhaling=filling;
+                Turn();
+            }
+            flow=filling?drawn:Mathf.Max(0,exhaleFlow);
+        }
+
+        // Below about a tenth of the bottle the valve starts to starve.
+        internal float Starved => game.OnSuit ? 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(4,13,game.Air)) : 0;
+
+        void Turn()
+        {
+            float short_=Starved;
+            int set=short_>.35f?Strain:effort>.62f?Hard:effort>.24f?Work:Rest;
+            var clip=(inhaling?inhales:exhales)[set].Next();
+            if(!clip) return;
+            active^=1;
+            var voice=mouth[active];
+            // Fit the take to the time this breath will last at this rate.
+            float share=inhaling?.4f:Mathf.Lerp(.5f,.6f,effort), breath=60/Mathf.Lerp(13,38,effort)*share;
+            voice.clip=clip;
+            voice.pitch=Mathf.Clamp(clip.length/breath,.9f,1.12f);
+            voice.volume=levels[active]=0;
+            trims[active]=(inhaling?.8f:1)*Mathf.Lerp(.62f,1,Mathf.Max(effort,short_));
+            voice.Play();
+        }
+
+        internal void Tick(float dt)
+        {
+            if(!(dt>0)) return;
+            bool worn=Time.frameCount-frame<=1 && !game.Exterior && !game.Lost;
+            var settings=game.Settings;
+            // Open to the room only hard breathing is worth hearing.
+            float near=worn?Mathf.Lerp(.22f*effort,1,visor)*settings.ambience:0;
+            float peak=Mathf.Lerp(RestFlow,HardFlow,effort*effort);
+            float moving=Mathf.Clamp01(flow/peak);
+            for(int i=0;i<2;i++)
+            {
+                float goal=i==active?near*trims[i]*Mathf.Lerp(.40f,.64f,Mathf.Max(alarm,Starved))*(.12f+.88f*Mathf.Sqrt(moving)):0;
+                levels[i]=Mathf.Lerp(levels[i],goal,1-Mathf.Exp(-(i==active?16:9)*dt));
+                mouth[i].volume=levels[i];
+                if(levels[i]<.0006f && i!=active && mouth[i].isPlaying) mouth[i].Stop();
+            }
+            if(!worn && mouth[active].isPlaying && levels[active]<.0006f) mouth[active].Stop();
+
+            // The demand valve opens with the breath in. Only a suit running
+            // on its bottle has one, and a low bottle makes it labour.
+            float starved=Starved;
+            float open=worn && game.OnSuit && inhaling?Mathf.Sqrt(moving):0;
+            hiss=Mathf.Lerp(hiss,near*(.028f+.15f*open)*Mathf.Lerp(1,.72f,starved)*(game.OnSuit?1:0),1-Mathf.Exp(-13*dt));
+            if(hiss>.0008f)
+            {
+                valve.volume=hiss;
+                valve.pitch=Mathf.Lerp(1,.86f,starved)+.05f*open;
+                if(!valve.isPlaying && valve.clip) valve.Play();
+            }
+            else if(valve.isPlaying) valve.Stop();
+            Fabric(dt);
+        }
+
+        // Cloth moves with the limbs: on alternate strides, when the wearer
+        // turns quickly, and when the knees fold.
+        void Fabric(float dt)
+        {
+            var feet=game.Feet;
+            bool walking=game.Seat==Expedition.Station.Walking && !game.Exterior;
+            float yaw=game.transform.eulerAngles.y;
+            float turn=Mathf.Abs(Mathf.DeltaAngle(facing,yaw))/dt;
+            facing=yaw;
+            sway=Mathf.Lerp(sway,walking?Mathf.Clamp01((turn-120)/300):0,1-Mathf.Exp(-8*dt));
+            float push=0;
+            if(walking && feet.Contacts!=contacts && (feet.Contacts&1)==0)
+                push=Mathf.Lerp(.35f,1,feet.Gait)*(feet.OnDeck?Footfalls.DeckRustle:1);
+            if(walking && feet.Crouched!=crouched) push=Mathf.Max(push,.9f);
+            if(sway>.5f) push=Mathf.Max(push,.6f*sway);
+            contacts=feet.Contacts;
+            crouched=feet.Crouched;
+            if(push<=0 || fabric.isPlaying && fabric.time<.24f || owner.Playing>=VesselAudio.Voices) return;
+            fabric.clip=cloth.Next();
+            fabric.volume=.15f*push*game.Settings.cues;
+            fabric.pitch=.95f+.1f*Mathf.Repeat(Time.time*3.7f,1);
+            if(fabric.clip) fabric.Play();
+        }
+
+        internal void Stop()
+        {
+            foreach(var voice in mouth) if(voice) voice.Stop();
+            if(valve) valve.Stop();
+            if(fabric) fabric.Stop();
+            hiss=levels[0]=levels[1]=0;
+            volume=-1;
+        }
+    }
+}

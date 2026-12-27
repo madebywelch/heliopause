@@ -29,3 +29,29 @@ You may identify Heliopause by name and retain its branding in development and t
 Music, recordings and sound effects are separate from the code license. The development and testing permission above extends to audio only to the extent the project has the right to grant it. Check the applicable terms before redistributing any audio, including in builds. The [credits](docs/credits.md) identify the sources.
 
 Third-party material retains its own terms. This includes Unity software and package content, the bundled TextMesh Pro resources and shaders, [Liberation Sans](Assets/TextMesh%20Pro/Fonts/LiberationSans%20-%20OFL.txt) and [Poly Haven textures](https://polyhaven.com/license). Poly Haven assets remain available under CC0.
+
+### OpenCitizen
+
+The cloud forms and cloud noise in [CloudField.hlsl](Assets/Heliopause/Shaders/CloudField.hlsl) and [CloudNoise.hlsl](Assets/Heliopause/Shaders/CloudNoise.hlsl) are adapted from [OpenCitizen](https://github.com/adamkutak/openCitizen). Its source code is available under the following license. None of its art, data or media is used.
+
+> MIT License
+>
+> Copyright (c) 2026 OpenCitizen Contributors
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.

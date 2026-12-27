@@ -11,7 +11,7 @@ namespace Heliopause
         internal static Vector3 Outlet => new(-1.854f,2.067f,TrikeModel.Berth);
         internal static Vector3 Socket => new(0,.856f,-.499f);
 
-        readonly Transform reel,plug,stored;
+        readonly Transform reel,port,plug,stored;
         readonly TrikeHose hose=new();
         readonly Stamp wall,receiver,connector;
         bool connected;
@@ -92,7 +92,7 @@ namespace Heliopause
                 casting.Body(Ink,new(s*11,0,-76),10,10,4,5,1);
             }
             receiver=new Stamp("Trike inlet",casting);
-            var port=receiver.Instance(bike);
+            port=receiver.Instance(bike);
             port.SetLocalPositionAndRotation(Socket,up);
             casting=new FreightCasting();
             casting.Body(Steel,new(0,0,-72),68,68,22,34,4);
@@ -111,9 +111,10 @@ namespace Heliopause
             if(reel && reel.gameObject.activeSelf!=visible) reel.gameObject.SetActive(visible);
         }
 
-        internal void Show(bool active,Transform bike)
+        // The receiver rides on the springs. Follow it, not its berth.
+        internal void Show(bool active)
         {
-            var end=bike.localPosition+bike.localRotation*Socket;
+            var end=reel.parent.InverseTransformPoint(port.position);
             if(connected==active && (!active || last==end)) return;
             connected=active;
             plug.gameObject.SetActive(active);

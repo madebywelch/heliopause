@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0021";
+        public const string BuildNumber="0026";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -41,9 +41,11 @@ namespace Heliopause
                 revealDriveUntil=Time.unscaledTime+4;
             }
             if(!game.AtTitle && !game.Pack.Open && game.Crew?.MenuOpen!=true &&
-                Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ShowFps=!ShowFps;
+                Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ToggleLayer();
 
             if(game.weather.DebugPanel.Open) ShowFps=true;
+            Listen();
+            FollowTracks();
 
             // IMGUI can repaint repeatedly in one frame. Count player frames
             // against wall time, even during a pause or fixed-time capture.
@@ -148,11 +150,11 @@ namespace Heliopause
             ("I    /    Shift    Ctrl","Ignition    /    Throttle up or down"),
             ("Space    /    C","Thrust up or down"),
             ("H    /    L","Lift, brake or hold    /    Landing gear"),
-            ("R","Level ship    /    Connect trike service hose"),
+            ("R","Level ship    /    Connect trike charger and O2"),
             ("V    /    T","Exterior view    /    30× in stable orbit"),
             ("J","Align and warp, cancel or drop out"),
             ("M    /    Hold O","Star map and freight    /    Hull scan"),
-            ("P    /    F4","Frame rate    /    Weather controls"),
+            ("P    /    F4","Sound names, debug layer or neither    /    Weather controls"),
             ("Tab","Inventory on foot    /    Life pulse at helm"),
             ("1 to 8","Use or stow a hotbar item"),
             ("Option + double click","Focus Navigation    /    Esc to return"),
@@ -171,7 +173,7 @@ namespace Heliopause
             ("N","Guide to freight or the ramp"),
             ("Option    /    Click","Move pointer    /    Use display"),
             ("Right click","Hold for a closer look"),
-            ("R    /    On foot","Connect or disconnect service hose"),
+            ("R    /    On foot","Connect or disconnect trike charger and O2"),
             ("F2","Manage crew in multiplayer"),
             ("Shift + Esc","Windowed mode and release mouse"),
             ("Esc","Resume")
@@ -391,7 +393,9 @@ namespace Heliopause
             {
                 Fill(left+96,12,1,14,muted);
                 Text(left+97,5,fpsLabel,14,frost,93,true);
+                DrawLayer(w,h);
                 DrawWeatherDebug(w);
+                DrawSounds(w);
             }
         }
 

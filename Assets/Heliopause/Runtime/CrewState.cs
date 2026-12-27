@@ -44,7 +44,7 @@ namespace Heliopause
                 f.Velocity.sqrMagnitude<=350000f*350000f && f.Translation.sqrMagnitude<=16 &&
                 f.Feet.sqrMagnitude<=100000f*100000f && f.Walking.sqrMagnitude<=60*60 &&
                 Fraction(f.Drive) && Fraction(f.Spool) && Fraction(f.Output) && Fraction(f.Throttle) &&
-                Fraction(f.BayProgress) && Fraction(f.RampProgress) && f.RampSlope is >=0 and <=35 &&
+                Fraction(f.BayProgress) && Fraction(f.RampProgress) && f.RampSlope is >=CargoRamp.Highest and <=CargoRamp.Lowest &&
                 Fraction(f.CargoDoorProgress) && Fraction(f.WetProgress) &&
                 Fraction(f.Door) && Fraction(f.Ramp) && f.RampPitch is >=-68 and <=14 &&
                 f.RampExtension is >=0 and <=.989f && f.Draw is >=0 and <=50000 &&

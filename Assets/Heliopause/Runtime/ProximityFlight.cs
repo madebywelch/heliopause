@@ -852,7 +852,7 @@ namespace Heliopause
                 game.damage.Touchdown(ContactSpeed,Quaternion.Inverse(game.Rotation)*Vector3.up,game.GearDown,true);
                 Impact=Mathf.Max(Impact,Mathf.Clamp01(ContactSpeed/9));
                 lifting=false;
-                if(game.splash) game.switches.PlayOneShot(game.splash,Mathf.Clamp(.11f+ContactSpeed/26,.11f,.9f)*game.Settings.ambience);
+                if(game.splash) game.switches.Strike(game.splash,Mathf.Clamp(.11f+ContactSpeed/26,.11f,.9f)*game.Settings.ambience);
                 settling=true;
             }
             else if(!Offshore && altitudeMetres<=floor+(Tumbling?.003f:0))

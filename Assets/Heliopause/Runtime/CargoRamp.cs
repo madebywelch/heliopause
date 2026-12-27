@@ -16,6 +16,8 @@ namespace Heliopause
         public Transform Root {get;}
         public float Progress {get;private set;}
         public float Aperture {get;private set;}
+        // Degrees below the deck, from the steepest climb to the steepest descent.
+        internal const float Highest=-28, Lowest=35;
         public float SlopeDegrees {get;private set;}
         public Vector3 Tip {get;private set;}
         public Quaternion Tilt {get;private set;}
@@ -153,6 +155,16 @@ namespace Heliopause
             LightWork(!Safe && game.systems.IsOn("Deck"));
         }
 
+        static float Phase(float progress,float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,progress));
+
+        // Another crew's ramp is known only by these two replicated numbers.
+        internal static Vector3 TipAt(float progress,float slope,out Quaternion tilt,out float run)
+        {
+            tilt=Quaternion.Euler(-90*Phase(progress,.11f,Horizontal)-slope*Phase(progress,.79f,1),0,0);
+            run=Run-4*Stroke*(1-Phase(progress,.50f,.91f));
+            return Hinge+tilt*new Vector3(0,run,-4*Step);
+        }
+
         public void Pose(float progress,float slopeDegrees)
         {
             if(disposed || !float.IsFinite(progress) || !float.IsFinite(slopeDegrees)) return;
@@ -161,17 +173,13 @@ namespace Heliopause
             previousTilt=Tilt;
             previousSlide=SlideSpacing;
             Progress=Mathf.Clamp01(progress);
-            SlopeDegrees=Mathf.Clamp(slopeDegrees,0,35);
-            float Phase(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,Progress));
-            float cap=Phase(0,.30f);
-            float swing=Phase(.11f,Horizontal);
-            float stroke=Phase(.50f,.91f);
-            float pitch=-90*swing-SlopeDegrees*Phase(.79f,1);
-            Tilt=Quaternion.Euler(pitch,0,0);
-            Aperture=.33f*cap+.67f*swing;
-            RunLength=Run-4*Stroke*(1-stroke);
-            Tip=Hinge+Tilt*new Vector3(0,RunLength,-4*Step);
-            Apply(Tilt,cap,stroke);
+            SlopeDegrees=Mathf.Clamp(slopeDegrees,Highest,Lowest);
+            float cap=Phase(Progress,0,.30f);
+            Tip=TipAt(Progress,SlopeDegrees,out var tilt,out float run);
+            Tilt=tilt;
+            RunLength=run;
+            Aperture=.33f*cap+.67f*Phase(Progress,.11f,Horizontal);
+            Apply(Tilt,cap,Phase(Progress,.50f,.91f));
         }
 
         public void Dispose()

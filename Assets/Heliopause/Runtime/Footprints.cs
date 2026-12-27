@@ -1,192 +1,316 @@
+using System;
+using System.Runtime.InteropServices;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 
 namespace Heliopause
 {
-    // A bounded set of impressions in the local coordinates of their receiving
-    // triangles. The shore can move under a stationary ship-frame camera.
-    public sealed class Footprints : MonoBehaviour
+    // Boot strikes held in planet metres, and the wheel tracks of WheelRuts.cs
+    // drawn with them in the order they were made. Two height maps around the observer
+    // are redrawn from the lists whenever they change. The terrain shader marches
+    // its view and sun rays through them, so a print has walls, a raised rim
+    // and its own shadow. The physical triangles stay where they are.
+    public sealed partial class Footprints : MonoBehaviour
     {
-        const int Capacity = 48, Columns = 4, Rows = 12;
-        const int Points = Columns * Rows, Indices = (Columns-1)*(Rows-1)*6;
+        internal const int Capacity=768;
+        const float NearSpan=8, FarSpan=48;
+        const int NearSize=2048, FarSize=4096;
+        // Blocks of wheel track on top of each other before the lowest is lost.
+        const int Buried=32;
+        // How far a loaded boot sinks into the softest soil, in metres.
+        const float Sinkage=.042f;
+
         struct Print
         {
-            public MeshCollider ground;
-            public Mesh bed;
-            public float life, pressure, seed;
+            public double east,north;
+            public Vector2 toe;
+            public float level,depth,life,seed,born,runny;
+            public bool left;
         }
 
-        readonly Print[] trail = new Print[Capacity];
-        readonly Vector3[] sample = new Vector3[Points];
-        readonly Vector3[] local = new Vector3[Capacity*Points], world = new Vector3[Capacity*Points];
-        readonly Vector4[] uv = new Vector4[Capacity*Points];
-        readonly int[] triangles = new int[Capacity*Indices];
-        readonly SeaState sea = new();
+        [StructLayout(LayoutKind.Sequential)]
+        struct Stamp4
+        {
+            public Vector4 frame, shape;
+        }
+
+        static readonly int NearMap=Shader.PropertyToID("_TreadNearMap"), FarMap=Shader.PropertyToID("_TreadFarMap"),
+            NearFrame=Shader.PropertyToID("_TreadNear"), FarFrame=Shader.PropertyToID("_TreadFar"),
+            Stamps=Shader.PropertyToID("_Treads"), Window=Shader.PropertyToID("_TreadWindow");
+
+        readonly Print[] trail=new Print[Capacity];
+        readonly Stamp4[] batch=new Stamp4[Capacity];
+        readonly SeaState sea=new();
         Expedition game;
         FloraField field;
-        Mesh mesh;
-        Material rubber;
-        RenderParams draw;
+        Material sole;
+        GraphicsBuffer strikes;
+        CommandBuffer commands;
+        MaterialPropertyBlock block;
+        Map near, far;
         int next, planet;
         uint seed;
+        float refresh, wait;
+        int farSeen, wideSeen;
+        bool dirty, rolled, refaded, turn;
 
         public int Count { get; private set; }
-        public int Total => Left + Right;
+        public int Total => Left+Right;
         public int Left { get; private set; }
         public int Right { get; private set; }
 
-        static Vector2 Sole(int index) => new((index%Columns-1.5f)*.064f,
-            (index/Columns)*.030f-.092f);
+        sealed class Map
+        {
+            readonly float span;
+            readonly int size, texture, frame;
+            readonly RenderTexture height;
+            readonly float[] order=new float[Capacity];
+            double east=double.NaN, north;
+
+            internal Map(string name,float span,int size,int texture,int frame)
+            {
+                this.span=span;
+                this.size=size;
+                this.texture=texture;
+                this.frame=frame;
+                height=new RenderTexture(new RenderTextureDescriptor(size,size,GraphicsFormat.R16G16_SFloat,GraphicsFormat.None)
+                    { useMipMap=true, autoGenerateMips=false })
+                    { name=name, wrapMode=TextureWrapMode.Clamp, filterMode=FilterMode.Trilinear };
+                height.Create();
+            }
+
+            // Recentre in whole coarse steps so that a print always falls on
+            // the same texels and its edges cannot crawl as the pilot walks.
+            internal bool Follow(double x,double z)
+            {
+                if(Math.Abs(x-east)<span*.125 && Math.Abs(z-north)<span*.125) return false;
+                double step=span/16;
+                east=Math.Round(x/step)*step;
+                north=Math.Round(z/step)*step;
+                return true;
+            }
+
+            internal void Draw(CommandBuffer commands,Material sole,MaterialPropertyBlock block,GraphicsBuffer strikes,
+                Print[] trail,int oldest,Stamp4[] batch,int offset,Ruts ruts)
+            {
+                int count=0;
+                float reach=span*.5f+.5f;
+                // Oldest first, so whatever trod here last lies on top.
+                for(int i=0;i<Capacity;i++)
+                {
+                    int slot=(oldest+i)%Capacity;
+                    ref var p=ref trail[slot];
+                    if(p.life<=0) continue;
+                    float x=(float)(p.east-east), z=(float)Math.IEEERemainder(p.north-north,2*Math.PI*OceanWorld.Radius);
+                    if(Mathf.Abs(x)>reach || Mathf.Abs(z)>reach) continue;
+                    order[count]=p.born;
+                    batch[count++]=new Stamp4 {
+                        frame=new(x,z,p.toe.x,p.toe.y),
+                        shape=new(p.depth*Mathf.SmoothStep(0,1,p.life*1.6f),p.left?-1:1,p.seed,p.runny)
+                    };
+                }
+                commands.SetRenderTarget(height,0);
+                commands.ClearRenderTarget(false,true,Color.clear);
+                if(count>0) commands.SetBufferData(strikes,batch,0,offset,count);
+                block.SetBuffer(Stamps,strikes);
+                int drawn=0;
+                void Strikes(int until)
+                {
+                    if(until<=drawn) return;
+                    block.SetVector(Window,new Vector4(2/span,span/size,offset+drawn,0));
+                    commands.DrawProcedural(Matrix4x4.identity,sole,0,MeshTopology.Triangles,6,until-drawn,block);
+                    drawn=until;
+                }
+                for(int b=ruts.First(east,north,reach,Buried);b>=0;b=ruts.Next(b,east,north,reach))
+                {
+                    int older=drawn;
+                    while(older<count && order[older]<=ruts.Born(b)) older++;
+                    Strikes(older);
+                    ruts.Draw(commands,b,east,north,span,span/size);
+                }
+                Strikes(count);
+                commands.GenerateMips(height);
+            }
+
+            internal void Bind(double shipEast,double shipNorth)
+            {
+                Shader.SetGlobalTexture(texture,height);
+                Shader.SetGlobalVector(frame,new Vector4((float)(east-shipEast),
+                    (float)Math.IEEERemainder(north-shipNorth,2*Math.PI*OceanWorld.Radius),1/span,span/size));
+            }
+
+            internal void Forget() => east=double.NaN;
+
+            internal void Release()
+            {
+                height.Release();
+                Destroy(height);
+            }
+        }
+
+        double East => game.Latitude*OceanWorld.Radius;
+        double North => game.SurfaceAngle*OceanWorld.Radius;
 
         void Awake()
         {
-            game = GetComponent<Expedition>();
-            field = game.weather.GetComponent<FloraField>();
-            var shader = Resources.Load<Shader>("BootTread");
-            if (!shader || !shader.isSupported)
+            game=GetComponent<Expedition>();
+            field=game.weather.GetComponent<FloraField>();
+            ruts=new Ruts();
+            if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
+            var shader=Resources.Load<Shader>("BootTread");
+            if(!shader || !shader.isSupported)
             {
-                if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null)
-                    Debug.LogError("BootTread is missing or unsupported. Shore impressions are disabled.",this);
+                Debug.LogError("BootTread is missing or unsupported. Boots leave no impressions.",this);
                 return;
             }
-            rubber = new Material(shader);
-            mesh = new Mesh { name = "Shore impressions" };
-            mesh.MarkDynamic();
-            draw = new RenderParams(rubber) { shadowCastingMode = ShadowCastingMode.Off,
-                lightProbeUsage = LightProbeUsage.Off, receiveShadows = false };
-            int k = 0;
-            for (int p = 0; p < Capacity; p++)
-            for (int row = 0; row < Rows-1; row++)
-            for (int col = 0; col < Columns-1; col++)
-            {
-                int a = p*Points + row*Columns + col;
-                triangles[k++] = a;
-                triangles[k++] = a+Columns;
-                triangles[k++] = a+1;
-                triangles[k++] = a+1;
-                triangles[k++] = a+Columns;
-                triangles[k++] = a+Columns+1;
-            }
+            sole=new Material(shader);
+            strikes=new GraphicsBuffer(GraphicsBuffer.Target.Structured,2*Capacity,Marshal.SizeOf<Stamp4>());
+            commands=new CommandBuffer { name="Boot impressions" };
+            block=new MaterialPropertyBlock();
+            near=new Map("Impressions underfoot",NearSpan,NearSize,NearMap,NearFrame);
+            far=new Map("Impressions nearby",FarSpan,FarSize,FarMap,FarFrame);
         }
 
-        public static void Stamp(Expedition game, Vector3 sole, Vector3 forward, bool left)
-        {
-            if(game.Outside && !game.InOrbit) Stamp(game,sole,forward,left,game.transform.up,false);
-        }
+        // Returns the depth of the new print, so the boot can stand in it.
+        public static float Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left) =>
+            game.Outside && !game.InOrbit ? Stamp(game,sole,forward,left,game.transform.up,false) : 0;
 
-        internal static void Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left,Vector3 up,bool remote)
+        internal static float Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left,Vector3 up,bool remote)
         {
             float reach=remote?.32f:.17f;
-            if (!Physics.Raycast(sole + up*reach,
-                -up, out var hit, 2*reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                || Vector3.Dot(hit.normal,up) < .72f || hit.collider is not MeshCollider ground ||
-                ground.name is not ("Tide pools" or "Ocean island" or "Lava benches" or "Fractured basalt")) return;
-            if (!game.TryGetComponent<Footprints>(out var tracks))
-                tracks = game.gameObject.AddComponent<Footprints>();
-            tracks.Contact(ground,hit,forward,left,remote);
+            if(!Physics.Raycast(sole+up*reach,-up,out var hit,2*reach,Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore) || Vector3.Dot(hit.normal,up)<.72f || !GroundBed.Terrain(hit.collider)) return 0;
+            if(!game.TryGetComponent<Footprints>(out var tracks))
+                tracks=game.gameObject.AddComponent<Footprints>();
+            return tracks.Contact(hit,forward,left,remote);
         }
 
         void Tide()
         {
-            int current = OceanWorld.World;
-            uint key = OceanWorld.Seed(current);
-            if (planet != current || seed != key)
+            int current=OceanWorld.World;
+            uint key=OceanWorld.Seed(current);
+            if(planet!=current || seed!=key)
             {
-                System.Array.Clear(trail,0,trail.Length);
-                next = Count = 0;
-                planet = current;
-                seed = key;
+                Array.Clear(trail,0,trail.Length);
+                next=Count=0;
+                ruts.Clear();
+                planet=current;
+                seed=key;
+                near?.Forget();
+                far?.Forget();
+                dirty=true;
             }
-            sea.Sample(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,
-                game.weather.Airflow,game.weather.Airflow.SeaTime);
+            sea.Sample(East,North,game.weather.Airflow,game.weather.Airflow.SeaTime);
         }
 
-        float Clearance(Vector3 position)
-        {
-            var p = game.Rotation * position;
-            return p.y + game.Local.Position.y + OpenOcean.Draft - sea.Surface(p);
-        }
-
-        void Contact(MeshCollider ground, RaycastHit hit, Vector3 forward, bool left,bool remote)
+        float Contact(RaycastHit hit,Vector3 forward,bool left,bool remote)
         {
             Tide();
-            float dry = Clearance(hit.point);
-            if (dry <= .006f) return;
-            if (field) field.Step(hit.point,forward);
+            var p=game.Rotation*hit.point;
+            float level=p.y+game.Local.Position.y;
+            if(Clearance(p)<=.006f) return 0;
+            if(field) field.Step(hit.point,forward);
             if(!remote) game.Crew?.Get<CrewTracks>()?.Strike(hit.point,forward,left);
-            if (!rubber) return;
-            var normal = hit.normal;
-            var toe = Vector3.ProjectOnPlane(forward,normal).normalized;
-            if (toe == Vector3.zero) return;
-            var outside = Vector3.Cross(normal,toe) * (left ? -1 : 1);
-            var basis = ground.transform.worldToLocalMatrix;
-            // The ankle is 12 mm forward of the boot model origin. Fit the
-            // tread across sloping triangles, never bridge a ledge or a rail.
-            for (int i = 0; i < Points; i++)
-            {
-                var xy = Sole(i);
-                var p = hit.point + outside*xy.x + toe*(xy.y-.012f);
-                if (!Physics.Raycast(p + normal*.14f,-normal,out var bed,.18f,
-                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                    bed.collider != ground || bed.distance < .10f || Vector3.Dot(bed.normal,normal) < .90f ||
-                    dry < .4f && Clearance(bed.point) <= 0) return;
-                sample[i] = basis.MultiplyPoint3x4(bed.point + bed.normal*.0009f);
-            }
-            if (left) Left++; else Right++;
-            if (!trail[next].ground) Count++;
-            trail[next] = new Print { ground=ground, bed=ground.sharedMesh, life=1,
-                pressure=ground.name is "Lava benches" or "Fractured basalt" ? .60f : 1,
-                seed=Mathf.Repeat(Total*.618034f,1) };
-            System.Array.Copy(sample,0,local,next*Points,Points);
-            next = (next+1)%Capacity;
+            var normal=game.Rotation*hit.normal;
+            var toe=Vector3.ProjectOnPlane(game.Rotation*forward,normal);
+            var heading=new Vector2(toe.x,toe.z);
+            if(heading.sqrMagnitude<1e-6f) return 0;
+            if(left) Left++; else Right++;
+            double east=East+p.x, north=North+p.z;
+            var bed=GroundBed.Read(game,hit);
+            float depth=Sinkage*bed.Give;
+            // Bare rock takes nothing, however hard the step.
+            if(depth<.001f) return 0;
+            if(trail[next].life<=0) Count++;
+            trail[next]=new Print { east=east, north=north, toe=heading.normalized, level=level, depth=depth,
+                life=1, seed=Mathf.Repeat(Total*.618034f,1), born=Time.time,
+                runny=bed.Surface==GroundBed.Kind.Sand ? 1-bed.Crisp : -bed.Stones, left=left };
+            next=(next+1)%Capacity;
+            dirty=true;
+            return depth;
         }
 
         void LateUpdate()
         {
-            if (Count == 0 || !game) return;
+            if(!game || Count==0 && !ruts.Any) return;
             Tide();
-            float dt = game.Paused ? 0 : Time.deltaTime;
-            float rain = game.weather.LocalAir.Rain;
-            int live = 0;
-            for (int p = 0; p < Capacity; p++)
+            float dt=game.Paused ? 0 : Time.deltaTime;
+            refresh+=dt;
+            // Prints erode over minutes. Rain softens them within one or two
+            // and the sea takes them in seconds. Settle the books once a second.
+            if(refresh>=1)
             {
-                ref var mark = ref trail[p];
-                if (!mark.ground || !mark.ground.gameObject.activeInHierarchy ||
-                    mark.ground.sharedMesh != mark.bed) { mark = default; continue; }
-                var basis = mark.ground.transform.localToWorldMatrix;
-                int middle = p*Points + Points/2;
-                var centre = basis.MultiplyPoint3x4((local[middle+1]+local[middle+2])*.5f);
-                float clearance = Clearance(centre);
-                mark.life -= dt * (.023f + .098f*rain + .14f*Mathf.InverseLerp(.24f,0,clearance));
-                if (mark.life <= 0 || clearance <= 0 || (centre-game.eyes.transform.position).sqrMagnitude > 75*75)
+                float rain=game.weather.LocalAir.Rain;
+                foreach(ref var p in trail.AsSpan())
                 {
-                    mark = default;
-                    continue;
+                    if(p.life<=0) continue;
+                    var offset=new Vector3((float)(p.east-East),0,
+                        (float)Math.IEEERemainder(p.north-North,2*Math.PI*OceanWorld.Radius));
+                    // Beyond the loaded coast there is no sea level to compare.
+                    float clearance=offset.sqrMagnitude<200*200 ? p.level+OpenOcean.Draft-sea.Surface(offset) : 1;
+                    p.life-=refresh*(.0011f+.011f*rain+.16f*Mathf.InverseLerp(.24f,0,clearance));
+                    if(p.life>0 && clearance>0) continue;
+                    p=default;
+                    Count--;
                 }
-                float opacity = mark.pressure * Mathf.SmoothStep(0,1,mark.life);
-                for (int i = 0; i < Points; i++)
-                {
-                    int index = live*Points+i;
-                    world[index] = basis.MultiplyPoint3x4(local[p*Points+i]);
-                    var xy = Sole(i);
-                    uv[index] = new Vector4(xy.x,xy.y,opacity,mark.seed);
-                }
-                live++;
+                ruts.Erode(refresh*(.0011f+.011f*rain));
+                refresh=0;
+                dirty=refaded=true;
             }
-            Count = live;
-            if (live == 0) return;
-            mesh.Clear();
-            mesh.SetVertices(world,0,live*Points);
-            mesh.SetUVs(0,uv,0,live*Points);
-            mesh.SetTriangles(triangles,0,live*Indices,0);
-            draw.worldBounds = mesh.bounds;
-            Graphics.RenderMesh(draw,mesh,0,Matrix4x4.identity);
+            ruts.Wash(this);
+            if(near==null) return;
+            ruts.Upload();
+            var eye=game.Rotation*game.eyes.transform.position;
+            double x=East+eye.x, z=North+eye.z;
+            // A fresh ribbon starts under the wheels, where only the near map
+            // is read. The broad maps take turns to catch up behind the rider.
+            bool close=near.Follow(x,z), broad=far.Follow(x,z), wide=ruts.Follow(x,z);
+            wait-=Time.deltaTime;
+            if(wait<=0)
+            {
+                if(turn) wide|=ruts.Version!=wideSeen;
+                else broad|=ruts.Version!=farSeen;
+                turn=!turn;
+                wait=.06f;
+            }
+            if(close || broad || wide || dirty || rolled)
+            {
+                commands.Clear();
+                if(close || dirty || rolled) near.Draw(commands,sole,block,strikes,trail,next,batch,0,ruts);
+                if(broad || dirty)
+                {
+                    far.Draw(commands,sole,block,strikes,trail,next,batch,Capacity,ruts);
+                    farSeen=ruts.Version;
+                }
+                if(wide || refaded)
+                {
+                    ruts.DrawWide(commands);
+                    wideSeen=ruts.Version;
+                }
+                Graphics.ExecuteCommandBuffer(commands);
+                dirty=rolled=refaded=false;
+            }
+            ruts.Bind(East,North);
+            near.Bind(East,North);
+            far.Bind(East,North);
+        }
+
+        void OnDisable()
+        {
+            Shader.SetGlobalVector(NearFrame,Vector4.zero);
+            Shader.SetGlobalVector(FarFrame,Vector4.zero);
+            Ruts.Unbind();
         }
 
         void OnDestroy()
         {
-            if (mesh) Destroy(mesh);
-            if (rubber) Destroy(rubber);
+            near?.Release();
+            far?.Release();
+            ruts?.Dispose();
+            strikes?.Release();
+            commands?.Release();
+            if(sole) Destroy(sole);
         }
     }
 }

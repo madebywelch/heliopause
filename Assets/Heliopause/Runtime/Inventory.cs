@@ -82,7 +82,8 @@ namespace Heliopause
             Scanner.Reset();
         }
 
-        static bool Carrying(Expedition game) => game.Freight?.CarriedBy(game.FreightPeer)!=null;
+        static bool Carrying(Expedition game) =>
+            game.Freight?.CarriedBy(game.FreightPeer)!=null || game.Cells?.Held!=null;
 
         internal void Tick(Expedition game,float dt)
         {

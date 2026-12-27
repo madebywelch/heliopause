@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using static UnityEngine.Mathf;
 using static Heliopause.FreightCase;
+using Kind=Heliopause.HullFinish.Kind;
 
 namespace Heliopause
 {
@@ -58,10 +59,14 @@ namespace Heliopause
             kit??=new Kit();
             solid=local;
             kit.Hold.Instance(parent);
+            var place=new MaterialPropertyBlock();
             for(int i=0;i<3;i++)
             {
+                // The three spans share one pressing. Scuffs must not repeat.
                 var span=kit.Bay.Instance(parent);
                 span.localPosition=new(0,0,FreightRack.Center(i,true).z);
+                place.SetVector("_Shift",span.localPosition);
+                span.GetComponent<MeshRenderer>().SetPropertyBlock(place);
             }
             if(!local) return;
             lamps=new Light[6];
@@ -74,11 +79,11 @@ namespace Heliopause
                 go.localRotation=Quaternion.LookRotation(new(Sign(center.x)*.26f,-1,0),Vector3.forward);
                 var lamp=lamps[2*i]=go.gameObject.AddComponent<Light>();
                 lamp.type=LightType.Spot;
-                lamp.spotAngle=119;
-                lamp.innerSpotAngle=72;
+                lamp.spotAngle=100;
+                lamp.innerSpotAngle=52;
                 lamp.range=3.65f;
                 lamp.color=new Color(1,.89f,.77f);
-                lamp.intensity=7.2f;
+                lamp.intensity=9.6f;
                 lamp.shadows=LightShadows.Soft;
                 lamp.shadowStrength=.74f;
                 lamp.shadowBias=.25f;
@@ -93,7 +98,7 @@ namespace Heliopause
                 glow.type=LightType.Point;
                 glow.range=3.47f;
                 glow.color=new Color(.92f,.97f,1);
-                glow.intensity=1.52f;
+                glow.intensity=2.1f;
             }
         }
 
@@ -152,52 +157,33 @@ namespace Heliopause
         {
             public readonly Stamp Hold,Bay,Loader,Dog,Guideway,Leaf;
             readonly Material[] finishes;
-            readonly Texture2D grain;
             public bool Cabin {get;private set;}
             public bool Deck {get;private set;}
             public Kit()
             {
-                var lit=Shader.Find("Universal Render Pipeline/Lit");
-                // A fine, mip-filtered powder-coat grain. Alpha carries local
-                // smoothness so the finish breaks up highlights at grazing angles.
-                const int tile=256;
-                grain=new Texture2D(tile,tile,TextureFormat.RGBA32,true,true)
-                    {name="Cargo coating",filterMode=FilterMode.Trilinear,anisoLevel=4};
-                var random=new System.Random(2563);
-                var pixels=new Color32[tile*tile];
-                for(int i=0;i<pixels.Length;i++)
+                // Lens colours belong to the circuits. Keep them on the stock shader.
+                Material Lamp(string label,uint rgb,float gloss)
                 {
-                    var v=(byte)random.Next(188,256);
-                    pixels[i]=new Color32(v,v,v,(byte)(412-v));
-                }
-                grain.SetPixels32(pixels);
-                grain.Apply(true,true);
-                Material Surface(string label,uint rgb,float metal,float gloss)
-                {
-                    var m=new Material(lit){name=label};
-                    m.SetColor("_BaseColor",new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255));
-                    m.SetFloat("_Metallic",metal);
+                    var m=new Material(Shader.Find("Universal Render Pipeline/Lit")){name=label};
+                    m.SetColor("_BaseColor",HullFinish.Rgb(rgb).gamma);
                     m.SetFloat("_Smoothness",gloss);
-                    m.SetTexture("_BaseMap",grain);
-                    m.SetTextureScale("_BaseMap",new(1.45f,1.45f));
-                    m.SetFloat("_SmoothnessTextureChannel",1);
-                    m.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+                    m.EnableKeyword("_EMISSION");
                     return m;
                 }
+                Material Surface(string label,Kind kind,uint rgb,float roughness,float coat=0) =>
+                    HullFinish.Create(label,kind,HullFinish.Place.Hold,HullFinish.Rgb(rgb),HullFinish.Rgb(rgb),0,roughness,coat);
                 finishes=new[]{
-                    Surface("Ceramic liner",0xd8d1c1,.15f,.37f),
-                    Surface("Petrol lacquer",0x31525a,.32f,.42f),
-                    Surface("Manganese phosphate",0x60666a,.46f,.38f),
-                    Surface("Milled guide",0xacb5b7,.74f,.55f),
-                    Surface("Nitrile isolation",0x252b30,.03f,.28f),
-                    Surface("Restraint paint",0xec892b,.13f,.49f),
-                    Surface("Cargo diffuser",0x858380,.04f,.32f),
-                    Surface("Deck marker",0x827c6e,.12f,.48f)
+                    Surface("Ceramic liner",Kind.Paint,0xc9c2b2,.42f,.1f),
+                    Surface("Petrol lacquer",Kind.Paint,0x31525a,.34f,.35f),
+                    Surface("Manganese phosphate",Kind.Paint,0x53585c,.44f),
+                    Surface("Milled guide",Kind.Metal,0xacb5b7,.34f),
+                    Surface("Nitrile isolation",Kind.Rubber,0x252b30,.6f),
+                    Surface("Restraint paint",Kind.Paint,0xe0822a,.36f,.2f),
+                    Lamp("Cargo diffuser",0x858380,.32f),
+                    Lamp("Deck marker",0x827c6e,.48f)
                 };
-                finishes[Lens].EnableKeyword("_EMISSION");
-                finishes[Guide].EnableKeyword("_EMISSION");
                 Switch(true,true);
-                var c=new FreightCasting(textured:true);
+                var c=new FreightCasting();
                 Shell(c);
                 Hold=new Stamp("Sounder pressure deck",c,finishes);
                 Section(c);
@@ -229,7 +215,6 @@ namespace Heliopause
                 Guideway.Dispose();
                 Leaf.Dispose();
                 foreach(var m in finishes) Object.Destroy(m);
-                Object.Destroy(grain);
             }
         }
 

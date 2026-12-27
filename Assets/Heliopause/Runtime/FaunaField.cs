@@ -521,6 +521,23 @@ namespace Heliopause
             if(dt>0) Detector.Tick(game,this,dt);
         }
 
+        // The herd as one helmet sees it, wherever the player looks. No herd
+        // around a single wearer comes close to filling a batch.
+        internal void Reflect(Camera lens)
+        {
+            if(disposed || !SystemInfo.supportsInstancing) return;
+            GeometryUtility.CalculateFrustumPlanes(lens,planes);
+            void Draw(in FaunaContact p)
+            {
+                float square=(p.Position-lens.transform.position).sqrMagnitude;
+                if(square<90*90 && GeometryUtility.TestPlanesAABB(planes,new Bounds(p.Position+p.Normal*.87f,Vector3.one*4)))
+                    models.Draw(in p,square<12*12);
+            }
+            for(int i=0;i<Count;i++) Draw(in animals[i].pose);
+            for(int i=0;i<CarcassCount;i++) Draw(in remains[i].pose);
+            models.Flush(lens);
+        }
+
         public void Dispose()
         {
             if(disposed) return;

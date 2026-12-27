@@ -12,27 +12,37 @@ namespace Heliopause
         readonly Transform mount, eye, body, shoulder, elbow, wrist, sleeveAxis, forearm;
         readonly MeshRenderer open, closed;
         readonly Mesh mesh;
+        readonly Vector3 cuff;
+        readonly float side;
 
-        public static ToolGrip Create(Expedition game, Transform mount) => new(game,mount);
+        public static ToolGrip Create(Expedition game, Transform mount, bool left=false) => new(game,mount,left);
 
-        ToolGrip(Expedition game, Transform mount)
+        // Where the arm hangs before this grip takes it. Valid until Pose.
+        internal Transform Wrist => wrist;
+        internal Transform Elbow => elbow;
+
+        ToolGrip(Expedition game, Transform mount, bool left)
         {
+            string arm = left ? "Left" : "Right";
+            side = left ? -1 : 1;
+            cuff = new(side*Cuff.x,Cuff.y,Cuff.z);
             this.mount = mount;
             eye = game.eyes.transform;
             body = game.transform;
-            wrist = game.Feet.RightWrist;
+            wrist = left ? game.Feet.LeftWrist : game.Feet.RightWrist;
             if (!wrist) return;
             elbow = wrist.parent;
             shoulder = elbow.parent;
             open = wrist.GetComponentInChildren<MeshRenderer>(true);
-            forearm = elbow.Find("RightForearm");
+            forearm = elbow.Find(arm+"Forearm");
             if (!open || !forearm) return;
-            sleeveAxis = new GameObject("Right sleeve axis").transform;
+            sleeveAxis = new GameObject(arm+" sleeve axis").transform;
             sleeveAxis.SetParent(elbow,false);
             sleeveAxis.localRotation = Quaternion.LookRotation(wrist.localPosition);
             forearm.SetParent(sleeveAxis,true);
             mesh = MakeGlove();
-            closed = Attach("Right grip",mount,mesh,open.sharedMaterials);
+            closed = Attach(arm+" grip",mount,mesh,open.sharedMaterials);
+            closed.transform.localScale = new(side,1,1);
             closed.enabled = false;
         }
 
@@ -49,7 +59,8 @@ namespace Heliopause
             return renderer;
         }
 
-        public void Pose(int tool, float lift, float baseScale)
+        // Flare carries the elbow out to the side, clear of what hangs below.
+        public void Pose(int tool, float lift, float baseScale, float flare=0)
         {
             if (!closed || !open || !elbow || !sleeveAxis) return;
             bool hold = tool != 0;
@@ -68,7 +79,7 @@ namespace Heliopause
             float clearance = Clamp01(mount.lossyScale.x / Max(.01f,baseScale));
             float sleeve = Lerp(.78f,1,clearance);
             var origin = eye.position - shoulder.position;
-            var ray = mount.TransformPoint(Cuff) - eye.position;
+            var ray = mount.TransformPoint(cuff) - eye.position;
             float reach = upper.magnitude + lower.magnitude*sleeve - .004f;
             if ((origin+ray).sqrMagnitude > reach*reach)
             {
@@ -96,7 +107,7 @@ namespace Heliopause
             // Looking at the boots folds the wrist almost against the shoulder.
             // Flare the elbow out and back instead of rolling the cuff over it.
             float fold = SmoothStep(0,1,InverseLerp(.32f,.11f,distance));
-            var pole = body.right*.71f - body.up*(1-.22f*lift-.76f*fold) - body.forward*(.18f+.39f*fold);
+            var pole = body.right*(side*(.71f+flare)) - body.up*((1-.22f*lift-.76f*fold)*(1-flare)) - body.forward*(.18f+.39f*fold);
             var bend = Vector3.ProjectOnPlane(pole,axis).normalized;
             float along = (upper.sqrMagnitude - lower.sqrMagnitude*sleeve*sleeve + distance*distance)/(2*distance);
             var joint = axis*along + bend*Sqrt(Max(0,upper.sqrMagnitude-along*along));

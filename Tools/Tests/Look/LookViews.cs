@@ -1,0 +1,1891 @@
+using System;
+using System.Collections;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Unity.Profiling;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Rendering;
+using Debug=UnityEngine.Debug;
+
+namespace Heliopause
+{
+    // Fixed close-ups of the suit, boot tracks, hull, plants and animals in
+    // clear daylight. Copied only into an isolated editor project by render.sh.
+    [InitializeOnLoad, Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+    public static partial class LookViews
+    {
+        const BindingFlags Instance=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+        const BindingFlags Static=BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.FlattenHierarchy;
+        static string Folder=>Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK");
+        static string Only=>Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_VIEWS")??"";
+        static Expedition game;
+        static EditorWindow view;
+        static Keyboard keys;
+        static double deadline;
+        static bool failed;
+
+        static LookViews()
+        {
+            if(string.IsNullOrEmpty(Folder)) return;
+            EditorApplication.playModeStateChanged+=state=>{
+                if(state!=PlayModeStateChange.EnteredPlayMode) return;
+                deadline=EditorApplication.timeSinceStartup+600;
+                EditorApplication.update+=()=>{
+                    if(EditorApplication.timeSinceStartup<deadline) return;
+                    Debug.LogError("LOOK timeout");
+                    EditorApplication.Exit(1);
+                };
+                game=UnityEngine.Object.FindAnyObjectByType<Expedition>();
+                game.StartCoroutine(Guard(Run()));
+            };
+            Application.logMessageReceived+=(message,trace,type)=>{
+                if(type is not (LogType.Exception or LogType.Error or LogType.Assert)) return;
+                if(trace.Contains("UnityEditor.Search.") && !trace.Contains("Heliopause.")) return;
+                failed=true;
+                File.AppendAllText(Path.Combine(Folder,"failure.txt"),message+"\n"+trace+"\n");
+            };
+        }
+
+        public static void Start()
+        {
+            if(string.IsNullOrEmpty(Folder) || !File.Exists(".lighting-cache")) throw new InvalidOperationException();
+            EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
+            Application.runInBackground=true;
+            ShaderUtil.allowAsyncCompilation=false;
+            EditorApplication.EnterPlaymode();
+        }
+
+        // Unity abandons a coroutine that throws. Exit instead of timing out.
+        static IEnumerator Guard(IEnumerator run)
+        {
+            while(true)
+            {
+                object next;
+                try
+                {
+                    if(!run.MoveNext()) break;
+                    next=run.Current;
+                }
+                catch(Exception e)
+                {
+                    Debug.LogException(e);
+                    EditorApplication.Exit(1);
+                    yield break;
+                }
+                yield return next is IEnumerator inner ? Guard(inner) : next;
+            }
+        }
+
+        static void SetResolution()
+        {
+            view=EditorWindow.GetWindow(Type.GetType("UnityEditor.GameView,UnityEditor"),false,null,false);
+            view.Show();
+            view.ShowTab();
+            var sizes=Type.GetType("UnityEditor.GameViewSizes,UnityEditor");
+            var instance=typeof(ScriptableSingleton<>).MakeGenericType(sizes).GetProperty("instance",Static).GetValue(null);
+            var group=sizes.GetProperty("currentGroup",Instance).GetValue(instance);
+            var labels=(string[])group.GetType().GetMethod("GetDisplayTexts",Instance).Invoke(group,null);
+            int index=Array.FindIndex(labels,s=>s.Contains("1920x1080"));
+            if(index<0) throw new InvalidOperationException("No Full HD Game view preset.");
+            // The owner's window halves to odd numbers, which even test sizes hide.
+            // Pictures for print are drawn at 8K and shrunk, for clean edges.
+            var asked=(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_SIZE")??(Only=="weave"?"2974x1466":"")).Split('x');
+            if(asked.Length==2)
+            {
+                var kind=Type.GetType("UnityEditor.GameViewSizeType,UnityEditor");
+                var size=Activator.CreateInstance(Type.GetType("UnityEditor.GameViewSize,UnityEditor"),Enum.Parse(kind,"FixedResolution"),int.Parse(asked[0]),int.Parse(asked[1]),"Asked for");
+                group.GetType().GetMethod("AddCustomSize",Instance).Invoke(group,new[]{size});
+                index=(int)group.GetType().GetMethod("GetTotalCount",Instance).Invoke(group,null)-1;
+            }
+            view.GetType().GetProperty("selectedSizeIndex",Instance).SetValue(view,index);
+        }
+
+        static void Save(string label)
+        {
+            var type=Type.GetType("UnityEditor.PlayModeView,UnityEditor");
+            var rt=(RenderTexture)type.GetField("m_TargetTexture",Instance).GetValue(view);
+            var prior=RenderTexture.active;
+            var copy=RenderTexture.GetTemporary(rt.width,rt.height,0,RenderTextureFormat.ARGB32);
+            var image=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
+            if(SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(rt,copy,new Vector2(1,-1),Vector2.up);
+            else Graphics.Blit(rt,copy);
+            RenderTexture.active=copy;
+            image.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
+            image.Apply();
+            File.WriteAllBytes(Path.Combine(Folder,label+".png"),image.EncodeToPNG());
+            RenderTexture.active=prior;
+            RenderTexture.ReleaseTemporary(copy);
+            UnityEngine.Object.Destroy(image);
+        }
+
+        static IEnumerator Frames(int count)
+        {
+            for(int i=0;i<count;i++) { view.Repaint(); yield return null; }
+        }
+
+        static bool Wanted(string label) => Only.Length==0 || Array.IndexOf(Only.Split(','),label)>=0;
+
+        // Freeze the player while the camera moves, then let exposure settle.
+        static IEnumerator Shot(string label,Vector3 eye,Vector3 target,float fov,bool helmet=false)
+        {
+            if(Wanted(label)) yield return Photograph(label,eye,target,fov,helmet);
+        }
+
+        static IEnumerator Photograph(string label,Vector3 eye,Vector3 target,float fov,bool helmet=false)
+        {
+            game.enabled=false;
+            Time.timeScale=1;
+            if(helmet) Helmet(true);
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+            game.eyes.fieldOfView=fov;
+            yield return Settle(label);
+            Time.timeScale=1;
+            game.enabled=true;
+        }
+
+        static IEnumerator Hold(string label)
+        {
+            if(Wanted(label)) yield return Settle(label);
+        }
+
+        static IEnumerator Settle(string label)
+        {
+            yield return Frames(45);
+            while(ShaderUtil.anythingCompiling) yield return Frames(1);
+            yield return Frames(3);
+            var timing=new FrameTiming[1];
+            double gpu=0;
+            int n=0;
+            for(int i=0;i<60;i++)
+            {
+                FrameTimingManager.CaptureFrameTimings();
+                yield return Frames(1);
+                if(FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0) { gpu+=timing[0].gpuFrameTime; n++; }
+            }
+            Save(label);
+            Debug.Log(FormattableString.Invariant($"LOOK {label} gpu={(n>0?gpu/n:0):F3} ev={game.eyes.GetComponent<CameraResponse>()?.ExposureEV:F2}"));
+        }
+
+        static void Press(params Key[] down)
+        {
+            InputSystem.QueueStateEvent(keys,new KeyboardState(down));
+            InputSystem.Update();
+        }
+
+        static void Face(float yaw,float pitch)
+        {
+            typeof(Expedition).GetField("yaw",Instance).SetValue(game,yaw);
+            typeof(Expedition).GetField("pitch",Instance).SetValue(game,pitch);
+        }
+
+        // Breathe ahead of the clock, as if the wearer had just done the work.
+        // Returns the lungs as they were.
+        static object Exert(float seconds,float work)
+        {
+            var visor=typeof(Expedition).GetProperty("Visor",Instance).GetValue(game);
+            var field=visor.GetType().GetField("Lungs",Instance);
+            object prior=field.GetValue(visor), lungs=field.GetValue(visor);
+            var step=lungs.GetType().GetMethod("Step",Instance);
+            for(float t=0;t<seconds;t+=1/60f) step.Invoke(lungs,new object[]{1/60f,work,.6f,1f});
+            field.SetValue(visor,lungs);
+            return prior;
+        }
+
+        // P steps through three states. Reach the wanted one from any of them.
+        static Instruments Layer(bool open)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=open;
+            while(hud.Overlay!=open) typeof(Instruments).GetMethod("ToggleLayer",Instance).Invoke(hud,null);
+            return hud;
+        }
+
+        // The layer over the live game, and the main thread time of its parts.
+        static IEnumerator Marks(string label,Action frame=null)
+        {
+            if(!Wanted(label)) yield break;
+            var hud=Layer(true);
+            using var draw=ProfilerRecorder.StartNew(ProfilerCategory.Gui,"GUI.Repaint",120);
+            for(int i=0;i<240;i++) { frame?.Invoke(); yield return Frames(1); }
+            double sum=0;
+            for(int i=0;i<draw.Count;i++) sum+=draw.GetSample(i).Value;
+            var clock=Stopwatch.StartNew();
+            int found=0;
+            for(int i=0;i<50;i++) found=UnityEngine.Object.FindObjectsByType<AudioSource>().Length;
+            double scan=clock.Elapsed.TotalMilliseconds/50;
+            yield return Hold(label);
+            Debug.Log(FormattableString.Invariant($"LOOK {label} marks {hud.SoundMarks} sounds and {hud.AnimalMarks} animals, IMGUI {sum*1e-6/Math.Max(1,draw.Count):F2} ms a frame, {scan:F3} ms to list {found} voices once a second"));
+            if(hud.SoundMarks+hud.AnimalMarks==0) throw new InvalidOperationException("The debug layer drew no marks.");
+            Layer(false);
+        }
+
+        // Sea animals, from three metres above deep water.
+        static IEnumerator Shoal()
+        {
+            if(!Wanted("layer-sea")) yield break;
+            game.enabled=false;
+            var random=new System.Random(5);
+            double east=0, north=0;
+            for(int i=0;i<30000 && (i==0 || OceanWorld.ChartHeight(east,north) is >-12 or <-40);i++)
+                (east,north)=((random.NextDouble()-.5)*400000,(random.NextDouble()-.5)*400000);
+            game.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,14,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            var eye=Vector3.up*(3-game.Local.Position.y);
+            void Swim()
+            {
+                game.eyes.transform.position=eye;
+                game.weather.Simulate(game,1f/30);
+                game.Marine.Tick(1f/30);
+                game.Fauna.Tick(1f/30);
+                int near=-1;
+                for(int i=0;i<game.Marine.Count;i++)
+                    if(near<0 || (game.Marine[i].Position-eye).sqrMagnitude<(game.Marine[near].Position-eye).sqrMagnitude) near=i;
+                if(near>=0) game.eyes.transform.rotation=Quaternion.LookRotation(game.Marine[near].Position-eye);
+            }
+            for(int i=0;i<120;i++) { Swim(); yield return Frames(1); }
+            Debug.Log($"LOOK {game.Marine.Count} swimmers over {OceanWorld.ChartHeight(east,north):F0} m");
+            yield return Marks("layer-sea",Swim);
+            game.enabled=true;
+        }
+
+        // Hole the cabin around the wearer, then stop the clock once the
+        // faceplate is down.
+        static IEnumerator Breach()
+        {
+            if(!Wanted("breach")) yield break;
+            var damage=game.damage;
+            var visor=typeof(Expedition).GetProperty("Visor",Instance).GetValue(game);
+            var worn=visor.GetType().GetField("Lungs",Instance);
+            object prior=worn.GetValue(visor);
+            var hole=Activator.CreateInstance(typeof(HullDamage.Opening),Instance,null,
+                new object[]{new Vector3(1.9f,1.4f,1),Vector3.left,"Look breach",12f,HullDamage.Pane.None,false},null);
+            typeof(HullDamage).GetMethod("Breach",Instance).Invoke(damage,new[]{hole});
+            for(int i=0;i<600 && !game.OnSuit;i++) yield return Frames(1);
+            yield return Frames(20);
+            object lungs=worn.GetValue(visor);
+            float Read(string name) => (float)lungs.GetType().GetProperty(name,Instance).GetValue(lungs);
+            Debug.Log(FormattableString.Invariant($"LOOK breach suit {game.OnSuit} cabin {damage.Pressure:F0} kPa shock {Read("Shock"):F2} bloom {Read("Bloom"):F2} film {Read("Film"):F2}"));
+            Time.timeScale=0;
+            yield return Hold("breach");
+            Time.timeScale=1;
+            damage.Service();
+            game.Atmosphere.Reset(101.3f,100);
+            yield return Frames(40);
+            worn.SetValue(visor,prior);
+        }
+
+        static void Helmet(bool visible) =>
+            typeof(Footing).GetMethod("ShowHelmet",Instance).Invoke(game.Feet,new object[]{visible});
+
+        static Vector3 Ground(Vector3 p)
+        {
+            var hits=Physics.RaycastAll(p+Vector3.up*30,Vector3.down,80,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            Array.Sort(hits,(a,b)=>a.distance.CompareTo(b.distance));
+            foreach(var hit in hits) if(hit.collider is MeshCollider) return hit.point;
+            throw new InvalidOperationException("No ground at "+p);
+        }
+
+        static void Place(Vector3 feet,float yaw)
+        {
+            var motor=game.GetComponent<CharacterController>();
+            motor.enabled=false;
+            game.transform.position=Ground(feet)+Vector3.up*.05f;
+            motor.enabled=true;
+            Physics.SyncTransforms();
+            Face(yaw,0);
+        }
+
+        // Crowns at walking range, the turf underfoot, and one bench of
+        // specimens for each other world held up against the open sky.
+        static IEnumerator Greenery(Vector3 stand,Vector3 side,Vector3 light)
+        {
+            Helmet(false);
+            var clear=stand+side*2.5f;
+            yield return Shot("turf",clear+Vector3.up*1.65f,Ground(clear+side*3.4f),60);
+            yield return Shot("turf-near",clear+Vector3.up*.55f,Ground(clear+side*1.9f)+Vector3.up*.14f,50);
+            var stems=UnityEngine.Object.FindObjectsByType<FloraTrunk>();
+            Array.Sort(stems,(a,b)=>(a.transform.position-stand).sqrMagnitude.CompareTo((b.transform.position-stand).sqrMagnitude));
+            if(stems.Length>0)
+            {
+                var stem=stems[0].transform;
+                float size=stem.lossyScale.y;
+                var level=new Vector3(light.x,0,light.z).normalized;
+                var across=Vector3.Cross(Vector3.up,level);
+                Vector3 Eye(Vector3 from) => Ground(stem.position+from*(7.4f*size))+Vector3.up*1.7f;
+                var crown=stem.position+Vector3.up*(5.4f*size);
+                yield return Shot("crown",Eye((across+level*.6f).normalized),crown,52);
+                yield return Shot("crown-backlit",Eye((across*.35f-level).normalized),crown,52);
+                yield return Shot("grove",Eye(across*.8f)+across*26,stem.position+Vector3.up*3,40);
+            }
+            foreach(var (label,world) in new[]{("ochre",1),("lumen",2),("frost",3)})
+            {
+                if(!Wanted(label)) continue;
+                var level=new Vector3(light.x,0,light.z).normalized;
+                var across=Vector3.Cross(Vector3.up,level);
+                var bench=stand+Vector3.up*50;
+                var material=UnityEngine.Object.FindAnyObjectByType<FloraField>().leaves;
+                var bed=new GameObject(label).transform;
+                for(int species=0;species<4;species++)
+                for(int variant=0;variant<3;variant++)
+                {
+                    var plant=new GameObject("Specimen",typeof(MeshFilter),typeof(MeshRenderer));
+                    plant.transform.SetParent(bed,false);
+                    plant.transform.position=bench+across*((variant-1)*(species switch{0=>7.5f,1=>2.7f,2=>1.7f,_=>.9f}))
+                        +level*(species*2.8f)+Vector3.up*(species switch{0=>0,1=>.55f,2=>.75f,_=>.85f});
+                    plant.GetComponent<MeshFilter>().sharedMesh=FloraGeometry.Build(world,species,variant,0);
+                    plant.GetComponent<MeshRenderer>().sharedMaterial=material;
+                }
+                yield return Shot(label,bench+(level+across*.3f).normalized*13+Vector3.up*2.6f,bench+Vector3.up*3.8f,54);
+                UnityEngine.Object.Destroy(bed.gameObject);
+            }
+        }
+
+        // Stop the clock at the peak of an exhalation, then photograph it.
+        static IEnumerator Exhale(string label)
+        {
+            var visor=typeof(Expedition).GetProperty("Visor",Instance).GetValue(game);
+            var lungs=visor.GetType().GetField("Lungs",Instance);
+            float Fog()
+            {
+                var state=lungs.GetValue(visor);
+                return (float)state.GetType().GetProperty("Bloom",Instance).GetValue(state);
+            }
+            float last=Fog();
+            bool rising=false;
+            for(int i=0;i<400;i++)
+            {
+                yield return Frames(1);
+                float fog=Fog();
+                if(rising && fog<last) break;
+                rising=fog>last;
+                last=fog;
+            }
+            Debug.Log(FormattableString.Invariant($"LOOK {label} fresh fog {last:F2}"));
+            Time.captureDeltaTime=0;
+            Time.timeScale=0;
+            yield return Hold(label);
+            Time.timeScale=1;
+            Time.captureDeltaTime=1f/30;
+        }
+
+        // The wearer's own view through the dome, outdoors.
+        static IEnumerator Visor(Vector3 start,float sunward)
+        {
+            if(!Wanted("visor-rest") && !Wanted("visor-sun") && !Wanted("visor-breath") && !Wanted("visor-rain")) yield break;
+            Press();
+            if(Wanted("visor-rest") || Wanted("visor-sun"))
+            {
+                Place(start,sunward+75);
+                yield return Frames(300);
+                if(Wanted("visor-rest")) yield return Exhale("visor-rest");
+                Face(sunward+14,-6);
+                if(Wanted("visor-sun")) yield return Exhale("visor-sun");
+            }
+            if(Wanted("visor-breath"))
+            {
+                // Sprint in a tight circle to stay on the open ground.
+                Place(start,sunward);
+                yield return Frames(20);
+                Press(Key.LeftShift,Key.W);
+                for(int i=0;i<660;i++)
+                {
+                    Face(sunward+75+i*3,0);
+                    yield return Frames(1);
+                }
+                Press();
+                Face(sunward+75,0);
+                yield return Exhale("visor-breath");
+            }
+            if(Wanted("visor-rain"))
+            {
+                Place(start,sunward+75);
+                if(!game.weather.DebugPanel.Set(game,WeatherPreset.Rain)) throw new InvalidOperationException("Rain unavailable");
+                yield return Frames(420);
+                yield return Exhale("visor-rain");
+            }
+        }
+
+        // The same suit facing the light, and the hands the player always sees.
+        static IEnumerator Wearer(Vector3 start,float sunward)
+        {
+            var body=game.transform;
+            if(Wanted("suit-lit") || Wanted("suit-near"))
+            {
+                Place(start,sunward+38);
+                yield return Frames(40);
+                var chest=body.position+Vector3.up*1.18f;
+                yield return Shot("suit-lit",chest+body.forward*2.05f-body.right*.7f+Vector3.up*.2f,chest-Vector3.up*.12f,48,true);
+                yield return Shot("suit-near",chest+body.forward*.92f-body.right*.42f+Vector3.up*.1f,chest+Vector3.up*.03f-body.right*.05f,40,true);
+                Helmet(false);
+            }
+            if(Wanted("sleeve"))
+            {
+                Place(start,sunward+75);
+                yield return Frames(20);
+                var pack=game.Pack;
+                var use=pack.GetType().GetMethod("Use",Instance);
+                use.Invoke(pack,new object[]{game,2});
+                yield return Frames(40);
+                yield return Exhale("sleeve");
+                use.Invoke(pack,new object[]{game,2});
+            }
+        }
+
+        // Offsets are metres in the vehicle frame: right, up, forward. It parks
+        // facing aft with its left side to the aisle.
+        static IEnumerator Trike()
+        {
+            var root=game.Trike.Root;
+            var model=typeof(CargoTrike).GetProperty("Model",Instance).GetValue(game.Trike);
+            void Power(bool on,bool lamp) => model.GetType().GetMethod("SetPower").Invoke(model,new object[]{on,lamp});
+            foreach(var (label,eye,target,fov) in new[]{
+                ("trike",new Vector3(-1.75f,1.45f,1.55f),new Vector3(0,.53f,.02f),52f),
+                ("trike-rear",new(-1.6f,1.5f,-1.75f),new(0,.5f,-.15f),54),
+                ("trike-near",new(-.92f,.88f,.42f),new(-.12f,.56f,.10f),50),
+                ("trike-front",new(-.55f,.95f,1.62f),new(-.05f,.72f,.80f),44),
+                ("trike-wheel",new(-1.02f,.62f,-.62f),new(-.40f,.32f,-.78f),50),
+                ("trike-detail",new(-.66f,.58f,.02f),new(-.15f,.46f,.05f),50),
+                ("trike-fork",new(-.62f,.62f,.50f),new(-.10f,.42f,.76f),50),
+                ("trike-seat",new(0,1.636f,.07f),new(0,1.06f,.72f),62)})
+            {
+                if(!Wanted(label)) continue;
+                Power(label!="trike-near",label=="trike-front");
+                yield return Shot(label,root.TransformPoint(eye),root.TransformPoint(target),fov);
+            }
+            Power(false,false);
+            yield return Hose(root,model);
+            if(!Wanted("trike-rider") && !Wanted("trike-ride")) yield break;
+            // Seat a crewmate and strap down a case to check reach and clearance.
+            var type=typeof(CargoTrike).Assembly.GetType("Heliopause.TrikeRider");
+            var rider=Activator.CreateInstance(type,Instance,null,new object[]{game.pilot,model,1},null);
+            type.GetMethod("Show",Instance).Invoke(rider,new object[]{root.Find("Chassis/Steering head")});
+            var load=FreightCase.Build(root.Find("Chassis/Case receiver"));
+            yield return Shot("trike-rider",root.TransformPoint(-1.9f,1.5f,.9f),root.TransformPoint(0,.75f,-.05f),52);
+            yield return Shot("trike-ride",root.TransformPoint(0,1.76f,.02f),root.TransformPoint(0,.98f,.72f),68);
+            type.GetMethod("Hide",Instance).Invoke(rider,null);
+            UnityEngine.Object.Destroy(load.gameObject);
+        }
+
+        // The air line at arm's length, and again with its port out of view.
+        static IEnumerator Hose(Transform root,object model)
+        {
+            var port=(Transform)model.GetType().GetProperty("AirPort",Instance).GetValue(model);
+            var type=typeof(CargoTrike).Assembly.GetType("Heliopause.TrikeHose");
+            var line=Activator.CreateInstance(type,true);
+            var curve=type.GetMethod("Curve",Instance,null,new[]{typeof(Transform),typeof(Vector3),typeof(Vector3),typeof(bool),typeof(float),typeof(float)},null);
+            var render=type.GetMethod("Render",Instance);
+            var belt=port.position+root.TransformDirection(new Vector3(-.55f,.18f,-2.1f));
+            var middle=(port.position+belt)*.5f;
+            var side=root.right;
+            foreach(var (label,eye,target,fov) in new[]{
+                ("hose",middle-side*1.5f+Vector3.up*.55f,middle,58f),
+                ("hose-near",belt-side*.38f+Vector3.up*.22f+root.forward*.35f,belt+root.forward*.45f-Vector3.up*.08f,42f),
+                ("hose-down",belt+Vector3.up*.68f+root.forward*.05f,belt+root.forward*.12f-Vector3.up*.5f,60f)})
+            {
+                if(!Wanted(label)) continue;
+                curve.Invoke(line,new object[]{port,belt,Vector3.up,false,1f,.02f});
+                render.Invoke(line,new object[]{port});
+                yield return Shot(label,eye,target,fov);
+                var hose=port.Find("Air hose").GetComponent<MeshRenderer>();
+                Debug.Log($"LOOK {label} drawn {hose.isVisible} bounds {hose.bounds.size}");
+            }
+            type.GetMethod("Dispose").Invoke(line,null);
+        }
+
+        // Seconds until the sun first stands about seven degrees above the site.
+        static double DuskEpoch()
+        {
+            for(double t=0;t<SolarSystem.Period;t+=SolarSystem.Period/2000)
+            {
+                var star=SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,BinarySystem.Time+t);
+                if(star.Direction.y is >.10f and <.14f && star.Visibility>.99f) return t;
+            }
+            throw new InvalidOperationException("No low sun over this site.");
+        }
+
+        static object Get(object from,string name)
+        {
+            for(var type=from.GetType();type!=null;type=type.BaseType)
+            {
+                if(type.GetField(name,Instance) is FieldInfo field) return field.GetValue(from);
+                if(type.GetProperty(name,Instance) is PropertyInfo property) return property.GetValue(from);
+            }
+            throw new MissingMemberException(from.GetType().Name,name);
+        }
+
+        static object Call(object on,string name,params object[] with)
+        {
+            for(var type=on.GetType();type!=null;type=type.BaseType)
+                if(type.GetMethod(name,Instance|BindingFlags.DeclaredOnly) is MethodInfo method) return method.Invoke(on,with);
+            throw new MissingMethodException(on.GetType().Name,name);
+        }
+
+        static void Log(FormattableString text) => Debug.Log("LOOK "+FormattableString.Invariant(text));
+
+        delegate void Follow(Vector3 position,Quaternion rotation,Vector3 up,float gravity,Vector3 soil,float dt);
+
+        // Drives the vehicle's spring model over an invented road, without the
+        // rest of the game. Pose the contact plane exactly as the solver does.
+        sealed class SpringRig
+        {
+            const float Base=.795f,Track=.389f;
+            internal readonly object springs=Activator.CreateInstance(typeof(CargoTrike).Assembly.GetType("Heliopause.TrikeSprings"),true);
+            internal float gravity=1.5f,distance,speed;
+            readonly Func<float,float,float> road;
+            internal SpringRig(Func<float,float,float> road) => this.road=road;
+
+            internal object[] Wheels { get { var a=(Array)Get(springs,"wheels"); return new[]{a.GetValue(0),a.GetValue(1),a.GetValue(2)}; } }
+            internal float[] Travel => Array.ConvertAll(Wheels,w=>1000*(float)Get(w,"Compression"));
+            internal float Value(string name) => (float)Get(springs,name);
+
+            internal (Vector3,Quaternion) Pose(float along)
+            {
+                Vector3 Contact(float x,float z) => new(x,road(x,along+z),along+z);
+                Vector3 nose=Contact(0,Base),left=Contact(-Track,-Base),right=Contact(Track,-Base),rear=(left+right)*.5f;
+                return ((rear+nose)*.5f,Quaternion.LookRotation(nose-rear,Vector3.Cross(nose-rear,right-left)));
+            }
+
+            internal void Step(float dt)
+            {
+                var (at,turn)=Pose(distance);
+                Call(springs,"Follow",at,turn,Vector3.up,gravity,Vector3.zero,dt);
+            }
+
+            // The production loop never moves more than a tenth of a metre between contact tests.
+            internal void Frame(float dt,float acceleration)
+            {
+                for(float rest=dt;rest>0;)
+                {
+                    float step=Mathf.Min(rest,.1f/Mathf.Max(10,Mathf.Abs(speed)));
+                    rest-=step;
+                    float next=Mathf.Max(0,speed+acceleration*step);
+                    distance+=(speed+next)*.5f*step;
+                    speed=next;
+                    Step(step);
+                }
+            }
+        }
+
+        static void Springs()
+        {
+            foreach(float g in new[]{1.1f,1.5f,1.8f,9.81f})
+                foreach(var (rider,kg) in new[]{(false,0f),(true,0f),(true,60f)})
+                {
+                    var rig=new SpringRig((x,z)=>0){gravity=g};
+                    Call(rig.springs,"Carry",286f,rider,kg);
+                    rig.Step(.01f);
+                    var direct=rig.Travel;
+                    for(int i=0;i<600;i++) rig.Step(.01f);
+                    var s=rig.Travel;
+                    Log($"springs sag g={g:F2} rider={rider} case={kg:F0} kg front {s[0]:F1} mm rear {s[1]:F1} {s[2]:F1} squash {1000*(float)Get(rig.Wheels[0],"Squash"):F1} solve error {Mathf.Abs(s[0]-direct[0]):F2} asleep={!(bool)Get(rig.springs,"Moving")}");
+                }
+            {
+                // Mount, then watch the bounce ring down.
+                var rig=new SpringRig((x,z)=>0);
+                rig.Step(.002f);
+                for(int i=0;i<1500;i++) rig.Step(.002f);
+                var before=rig.Travel;
+                Call(rig.springs,"Carry",286f,true,0f);
+                var text="springs mount front";
+                float peak=0;
+                for(int i=0;i<1500;i++)
+                {
+                    rig.Step(.002f);
+                    peak=Mathf.Max(peak,rig.Travel[0]);
+                    if(i%50==49 && i<750) text+=FormattableString.Invariant($" {rig.Travel[0]:F1}");
+                }
+                Log($"{text} from {before[0]:F1} peak {peak:F1} settles {rig.Travel[0]:F1}");
+            }
+            foreach(int end in new[]{0,1})
+            {
+                // Lift one axle's road slowly under a lightly damped copy to read its frequency.
+                var rig=new SpringRig((x,z)=>0);
+                Call(rig.springs,"Carry",286f,true,0f);
+                var wheels=(Array)Get(rig.springs,"wheels");
+                for(int i=0;i<3;i++)
+                {
+                    var w=wheels.GetValue(i);
+                    w.GetType().GetField("bump",Instance).SetValue(w,30f);
+                    w.GetType().GetField("rebound",Instance).SetValue(w,30f);
+                    wheels.SetValue(w,i);
+                }
+                rig.Step(.002f);
+                for(int i=0;i<500;i++) rig.Step(.002f);
+                float mean=rig.Travel[end];
+                rig.springs.GetType().GetProperty("Moving",Instance).SetValue(rig.springs,true);
+                foreach(var (name,kick) in new[]{("heaveRate",.03f),("pitchRate",end==0?.04f:-.04f)}) 
+                    rig.springs.GetType().GetField(name,Instance).SetValue(rig.springs,(float)Get(rig.springs,name)+kick);
+                int turns=0,first=0,last=0;
+                float was=rig.Travel[end]-mean;
+                for(int i=1;i<3000;i++)
+                {
+                    rig.Step(.002f);
+                    float now=rig.Travel[end]-mean;
+                    if(was<0 && now>=0) { if(turns++==0) first=i; last=i; }
+                    was=now;
+                }
+                Log($"springs {(end==0?"front":"rear")} ridden frequency {(turns-1)/((last-first)*.002f):F2} Hz");
+            }
+            {
+                float Course(float x,float z)
+                {
+                    float y=.018f*Mathf.Sin(z*2.9f+x*1.3f)+.011f*Mathf.Sin(z*6.1f-x*3);
+                    if(x<0) { float d=(z-14)/.34f; if(d*d<1) y+=.07f*(1-d*d)*(1-d*d); }
+                    y+=z>22?-.16f*(z-22)+.16f*Mathf.Min(3,Mathf.Max(0,z-25)):0;
+                    return y;
+                }
+                float[][] reference=null;
+                foreach(int hz in new[]{1000,20,30,60,144})
+                {
+                    var rig=new SpringRig(Course);
+                    Call(rig.springs,"Carry",286f,true,20f);
+                    rig.Step(.001f);
+                    var trace=new float[12][];
+                    float error=0,worst=0,peakFront=0,peakRear=0,air=0;
+                    for(int k=0;k<12;k++)
+                    {
+                        // Half second marks land on a frame at every rate.
+                        for(int i=0;i<hz/2;i++)
+                        {
+                            float a=k<3?4.2f:k<8?0:-11;
+                            rig.Frame(1f/hz,a);
+                            foreach(var w in rig.Wheels) air=Mathf.Max(air,(float)Get(w,"Airborne"));
+                            peakFront=Mathf.Max(peakFront,rig.Travel[0]);
+                            peakRear=Mathf.Max(peakRear,Mathf.Max(rig.Travel[1],rig.Travel[2]));
+                        }
+                        var now=rig.Travel;
+                        trace[k]=now;
+                        if(reference!=null) for(int i=0;i<3;i++)
+                        {
+                            float d=Mathf.Abs(now[i]-reference[k][i]);
+                            error+=d*d/36; worst=Mathf.Max(worst,d);
+                        }
+                    }
+                    reference??=trace;
+                    Log($"springs course {hz} Hz peak front {peakFront:F1} rear {peakRear:F1} mm air {1000*air:F0} mm at {rig.distance:F2} m, rms {Mathf.Sqrt(error):F2} worst {worst:F2} mm against 1000 Hz strikes {Get(rig.Wheels[0],"Strikes")} {Get(rig.Wheels[1],"Strikes")}");
+                }
+            }
+            {
+                // An observer sees 15 poses a second, smoothed the way the crew view smooths them.
+                float Course(float x,float z) => .02f*Mathf.Sin(z*2.3f+x)+.012f*Mathf.Sin(z*5.1f-x*2)+(x<0?.05f*Mathf.Exp(-(z-24)*(z-24)*9):0);
+                SpringRig owner=new(Course){speed=6},other=new(Course);
+                Vector3 sentAt=default,seenAt=default;
+                Quaternion sentTurn=Quaternion.identity,seenTurn=Quaternion.identity;
+                float error=0,range=0,worst=0,ownPeak=0,seenPeak=0,shake=0,ownShake=0,lastSeen=0,lastOwn=0,trend=0,ownTrend=0;
+                var delay=new float[6];
+                for(int i=0;i<600;i++)
+                {
+                    owner.Frame(1f/60,0);
+                    if(i%4==0) (sentAt,sentTurn)=owner.Pose(owner.distance);
+                    if(i==0) (seenAt,seenTurn)=(sentAt,sentTurn);
+                    float t=1-Mathf.Exp(-18f/60);
+                    seenAt=Vector3.Lerp(seenAt,sentAt,t);
+                    seenTurn=Quaternion.Slerp(seenTurn,sentTurn,t);
+                    Call(other.springs,"Follow",seenAt,seenTurn,Vector3.up,1.5f,Vector3.zero,1f/60);
+                    float own=owner.Travel[0],seen=other.Travel[0];
+                    if(i>60)
+                    {
+                        float lagged=delay[i%6];
+                        error+=(seen-lagged)*(seen-lagged)/539; range+=(own-22)*(own-22)/539; worst=Mathf.Max(worst,Mathf.Abs(seen-lagged));
+                        ownPeak=Mathf.Max(ownPeak,own); seenPeak=Mathf.Max(seenPeak,seen);
+                        ownShake=Mathf.Max(ownShake,Mathf.Abs(own-lastOwn-ownTrend)); shake=Mathf.Max(shake,Mathf.Abs(seen-lastSeen-trend));
+                    }
+                    delay[i%6]=own;
+                    ownTrend=own-lastOwn; trend=seen-lastSeen; lastOwn=own; lastSeen=seen;
+                }
+                Log($"springs remote front travel rms {Mathf.Sqrt(range):F1} mm about sag, observer differs {Mathf.Sqrt(error):F1} rms {worst:F1} worst after 0.1 s lag, peaks {ownPeak:F0} {seenPeak:F0}, largest frame to frame change of rate {ownShake:F1} {shake:F1} mm");
+            }
+            {
+                var springs=new SpringRig((x,z)=>0).springs;
+                var go=(Follow)Delegate.CreateDelegate(typeof(Follow),springs,springs.GetType().GetMethod("Follow",Instance));
+                var clock=new Stopwatch();
+                for(int pass=0;pass<2;pass++)
+                {
+                    long before=GC.GetAllocatedBytesForCurrentThread();
+                    clock.Restart();
+                    for(int i=0;i<6000;i++) go(new Vector3(0,.01f*Mathf.Sin(i*.2f),i*.1f),Quaternion.identity,Vector3.up,1.5f,Vector3.one,1f/60);
+                    clock.Stop();
+                    if(pass==1) Log($"springs cost {clock.Elapsed.TotalMilliseconds*1000/6000:F1} us per 60 Hz frame at speed in the editor, {GC.GetAllocatedBytesForCurrentThread()-before} bytes allocated in 6000 frames");
+                }
+            }
+            {
+                var rig=new SpringRig((x,z)=>0);
+                rig.Step(.01f);
+                var random=new System.Random(4);
+                float Any() => random.Next(12) switch{0=>float.NaN,1=>float.PositiveInfinity,2=>-1e30f,3=>1e6f,_=>(float)random.NextDouble()*2-1};
+                bool finite=true;
+                for(int i=0;i<20000;i++)
+                {
+                    Call(rig.springs,"Follow",new Vector3(Any(),Any(),Any()),new Quaternion(Any(),Any(),Any(),Any()),new Vector3(Any(),Any(),Any()),Any()*10,new Vector3(Any(),i%2,0),Any()*.1f);
+                    if(i%50==0) Call(rig.springs,"Carry",Any()*400,i%100==0,Any()*60);
+                    finite&=float.IsFinite(rig.Value("Heave")+rig.Value("Pitch")+rig.Value("Roll")+rig.Travel[0]+rig.Travel[1]+rig.Travel[2]);
+                    // Violent but legal motion must stay inside the stroke.
+                    rig.gravity=1.5f;
+                    if(i%10==0) { rig.distance+=(float)random.NextDouble()*.4f; rig.Step(.016f); }
+                }
+                Log($"springs hostile input finite={finite} travel {rig.Travel[0]:F1} {rig.Travel[1]:F1}");
+                float held=rig.Value("Heave");
+                for(int i=0;i<50;i++) rig.Step(0);
+                Log($"springs paused moves {Mathf.Abs(rig.Value("Heave")-held):F6}");
+            }
+        }
+
+        // A straight trial road held clear of the scenery: one rock in the
+        // port wheel's path, a washboard, then a crest with a short drop.
+        static float Trial(float x,float z)
+        {
+            float y=0;
+            float a=(x+.389f)/.30f, b=(z-14)/.42f, d=1-a*a-b*b;
+            if(d>0) y+=.115f*d*(2-d);
+            if(z is >20 and <25) y+=.022f*Mathf.Sin((z-20)*6.2832f/1.25f);
+            y+=.62f*Mathf.SmoothStep(0,1,(z-30)/4.2f)-.62f*Mathf.SmoothStep(0,1,(z-34.4f)/2.6f);
+            return y;
+        }
+
+        static GameObject BuildTrial(Vector3 at,Quaternion turn)
+        {
+            const int wide=81,run=901;
+            var points=new Vector3[wide*run];
+            var strip=new System.Collections.Generic.List<int>();
+            for(int j=0;j<run;j++) for(int i=0;i<wide;i++)
+            {
+                float x=(i-40)*.05f, z=j*.06f;
+                points[j*wide+i]=new(x,Trial(x,z),z);
+                if(i==0 || j==0) continue;
+                int k=j*wide+i;
+                strip.AddRange(new[]{k-wide-1,k-1,k,k-wide-1,k,k-wide});
+            }
+            var mesh=new Mesh{indexFormat=IndexFormat.UInt32,vertices=points,triangles=strip.ToArray()};
+            mesh.RecalculateNormals();
+            // The solver accepts streamed terrain by this name.
+            var track=new GameObject("Ocean island",typeof(MeshFilter),typeof(MeshRenderer),typeof(MeshCollider));
+            track.transform.SetPositionAndRotation(at,turn);
+            track.GetComponent<MeshFilter>().sharedMesh=mesh;
+            track.GetComponent<MeshCollider>().sharedMesh=mesh;
+            track.GetComponent<MeshRenderer>().sharedMaterial=new Material(Shader.Find("Universal Render Pipeline/Lit")){color=new Color(.36f,.33f,.29f)};
+            return track;
+        }
+
+        static object TrikeBody => Get(game.Trike,"Model");
+
+        static void Trace(string label,int frame,ref float eyeWas,ref float eyeRate,ref float jolt)
+        {
+            var springs=Get(TrikeBody,"Springs");
+            var wheels=(Array)Get(springs,"wheels");
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            float eye=Vector3.Dot(game.eyes.transform.position,up), rate=(eye-eyeWas)/Time.deltaTime;
+            float accel=(rate-eyeRate)/Time.deltaTime;
+            eyeWas=eye; eyeRate=rate;
+            if(frame>2) jolt=Mathf.Max(jolt,Mathf.Abs(accel));
+            float Mm(int i,string name) => 1000*(float)Get(wheels.GetValue(i),name);
+            if(frame%3==0) Log($"{label} t={frame/30f:F2} v={(float)Get(game.Trike,"Speed"):F2} heave={1000*(float)Get(springs,"Heave"):F0} pitch={57.3f*(float)Get(springs,"Pitch"):F2} roll={57.3f*(float)Get(springs,"Roll"):F2} travel {Mm(0,"Compression"):F0} {Mm(1,"Compression"):F0} {Mm(2,"Compression"):F0} air {Mm(0,"Airborne"):F0} {Mm(1,"Airborne"):F0} {Mm(2,"Airborne"):F0} tyre {Mm(0,"Squash"):F0} {Mm(1,"Squash"):F0} {Mm(2,"Squash"):F0} eye a={accel:F1}");
+        }
+
+        // Follow the moving vehicle from outside and keep every nth frame.
+        static IEnumerator Chase(string label,Vector3 eye,Vector3 target,float fov,int frames,int every,Func<int,Key[]> hands)
+        {
+            float was=0,rate=0,jolt=0;
+            int shot=0;
+            var outside=typeof(Expedition).GetProperty("Exterior",Instance);
+            for(int i=0;i<frames;i++)
+            {
+                Press(hands(i));
+                yield return null;
+                Trace(label,i,ref was,ref rate,ref jolt);
+                var root=game.Trike.Root;
+                var from=root.TransformPoint(eye);
+                game.eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(root.TransformPoint(target)-from,Quaternion.Inverse(game.Rotation)*Vector3.up));
+                game.eyes.fieldOfView=fov;
+                // The wearer's faceplate does not belong in an outside view.
+                outside.SetValue(game,true);
+                view.Repaint();
+                yield return new WaitForEndOfFrame();
+                outside.SetValue(game,false);
+                if(i%every==0) Save($"{label}-{shot++:D2}");
+            }
+            var wheels=(Array)Get(Get(TrikeBody,"Springs"),"wheels");
+            Log($"{label} ended strikes {Get(wheels.GetValue(0),"Strikes")} {Get(wheels.GetValue(1),"Strikes")} {Get(wheels.GetValue(2),"Strikes")} peak eye acceleration {jolt:F1} m/s2");
+        }
+
+        static void Stand(Vector3 at,float yaw)
+        {
+            var root=game.Trike.Root;
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            root.SetPositionAndRotation(at,Quaternion.FromToRotation(Vector3.up,up)*Quaternion.Euler(0,yaw,0));
+            Call(Get(TrikeBody,"Springs"),"Forget");
+            var type=typeof(CargoTrike);
+            type.GetField("speed",Instance).SetValue(game.Trike,0f);
+            type.GetField("skid",Instance).SetValue(game.Trike,Vector3.zero);
+        }
+
+        // Skin the tread's centre line from the live bones, and measure it
+        // against the ground under each hub. Returns the deepest point.
+        static float Patch(out string text)
+        {
+            var root=game.Trike.Root;
+            var wheels=(Array)Get(Get(TrikeBody,"Springs"),"wheels");
+            float worst=0;
+            text="";
+            int k=0;
+            foreach(var path in new[]{"Steering head/Fork foot/Front wheel","Port arm/Port motor","Starboard arm/Starboard motor"})
+            {
+                var wheel=root.Find("Chassis/"+path);
+                var bones=wheel.GetComponent<SkinnedMeshRenderer>().bones;
+                var hub=root.InverseTransformPoint(wheel.position);
+                float squash=(float)Get(wheels.GetValue(k),"Squash"), road=(float)Get(wheels.GetValue(k),"rut");
+                float low=9,at=0,fore=9,aft=9;
+                for(int d=0;d<360;d++)
+                {
+                    int a=d/15;
+                    var tread=Quaternion.Euler(d,0,0)*new Vector3(0,.29f,0);
+                    Vector3 Skin(int i) => bones[i].TransformPoint(Quaternion.Inverse(Quaternion.Euler(i*15,0,0))*tread);
+                    var p=root.InverseTransformPoint(Vector3.Lerp(Skin(a),Skin((a+1)%24),d/15f-a));
+                    float z=p.z-hub.z, y=p.y-road;
+                    if(y<low) { low=y; at=z; }
+                    if(z is >.05f and <.07f) fore=Mathf.Min(fore,y);
+                    if(z is <-.05f and >-.07f) aft=Mathf.Min(aft,y);
+                }
+                if(squash>0) worst=Mathf.Min(worst,low);
+                text+=FormattableString.Invariant($" | squeeze {1000*(float)Get(wheels.GetValue(k++),"Compression"):F0} squash {1000*squash:F0} low {1000*low:F1} at {1000*at:F0} fore {1000*fore:F1} aft {1000*aft:F1}");
+            }
+            return worst;
+        }
+
+        static IEnumerator Ride(Vector3 light)
+        {
+            string[] all={"contact","patch","ramp","stroke","rock","crest","turn","terrain","walk"};
+            if(Array.TrueForAll(all,s=>!Wanted("ride-"+s))) yield break;
+            var trike=game.Trike;
+            var root=trike.Root;
+            var home=(root.position,root.rotation);
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            var body=game.transform;
+            game.GetComponent<CharacterController>().enabled=false;
+            body.position=root.position-root.right*1.2f;
+            game.eyes.transform.SetPositionAndRotation(body.position+Vector3.up*1.6f,Quaternion.LookRotation(root.position+Vector3.up*.6f-body.position-Vector3.up*1.6f));
+            Physics.SyncTransforms();
+            Call(game,"MountTrike");
+            if(!trike.Riding) throw new InvalidOperationException("Could not mount");
+            Press();
+            yield return Frames(40);
+            Call(trike,"TogglePower");
+            var level=Quaternion.FromToRotation(Vector3.up,up);
+            float yaw=Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg+130;
+            var at=new Vector3(Mathf.Sign(light.x)*60,16,-20);
+            var track=BuildTrial(at,level*Quaternion.Euler(0,yaw,0));
+            Vector3 On(float x,float z) => track.transform.TransformPoint(x,Trial(x,z),z);
+            Physics.SyncTransforms();
+            if(Wanted("ride-stroke"))
+            {
+                Stand(On(0,3),yaw);
+                yield return Frames(5);
+                game.enabled=false;
+                var springs=Get(TrikeBody,"Springs");
+                var wheels=(Array)Get(springs,"wheels");
+                foreach(var (label,f,l,r) in new[]{("full",.140f,.085f,.085f),("droop",0f,0f,0f),("cross",.09f,.085f,0f)})
+                {
+                    for(int i=0;i<3;i++)
+                    {
+                        var w=wheels.GetValue(i);
+                        w.GetType().GetField("squeeze",Instance).SetValue(w,i==0?f:i==1?l:r);
+                        w.GetType().GetField("lift",Instance).SetValue(w,0f);
+                        wheels.SetValue(w,i);
+                    }
+                    void Set(string name,float v) => springs.GetType().GetProperty(name,Instance).SetValue(springs,v);
+                    float nose=.020f-f,tail=.012f-(l+r)*.5f;
+                    Set("Heave",(nose+tail)*.5f); Set("Pitch",(nose-tail)/1.59f); Set("Roll",(l-r)/.778f); 
+                    springs.GetType().GetProperty("Moving",Instance).SetValue(springs,true);
+                    Call(TrikeBody,"Pose");
+                    foreach(var (view,eye,target,fov) in new[]{("side",new Vector3(-2.3f,.75f,.1f),new Vector3(0,.5f,0),46f),
+                        ("fork",new(-.95f,.62f,1.5f),new(-.05f,.55f,.78f),42),("arm",new(-.30f,.42f,-2.0f),new(-.05f,.40f,-.75f),46),
+                        ("coil",new(-.02f,.56f,-1.62f),new(-.20f,.46f,-.83f),38)})
+                    {
+                        string name="ride-stroke-"+label+"-"+view;
+                        var from=root.TransformPoint(eye);
+                        game.eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(root.TransformPoint(target)-from,up));
+                        game.eyes.fieldOfView=fov;
+                        yield return Frames(12);
+                        Save(name);
+                    }
+                }
+                game.enabled=true;
+                Call(springs,"Forget");
+            }
+            if(Wanted("ride-contact"))
+            {
+                Stand(On(0,3),yaw);
+                yield return Frames(25);
+                foreach(var (label,eye,target,fov) in new[]{("rear",new Vector3(-.95f,.16f,-1.35f),new Vector3(-.40f,.10f,-.80f),38f),
+                    ("eyes",new(0,1.70f,.06f),new(0,1.0f,.72f),66),("saddle",new(-1.7f,1.5f,.9f),new(0,.8f,.1f),50)})
+                {
+                    game.enabled=false;
+                    var from=root.TransformPoint(eye);
+                    game.eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(root.TransformPoint(target)-from,up));
+                    game.eyes.fieldOfView=fov;
+                    typeof(Expedition).GetProperty("Exterior",Instance).SetValue(game,true);
+                    yield return Frames(12);
+                    Save("ride-contact-"+label);
+                    typeof(Expedition).GetProperty("Exterior",Instance).SetValue(game,false);
+                    game.enabled=true;
+                }
+            }
+            if(Wanted("ride-patch"))
+            {
+                // Loaded tyres at each depth of the stroke, up to the ship's own gravity.
+                Stand(On(0,3),yaw);
+                yield return Frames(5);
+                game.enabled=false;
+                var springs=Get(TrikeBody,"Springs");
+                foreach(var (g,kg,dive) in new[]{(1.5f,0f,0f),(9.81f,0f,0f),(9.81f,60f,0f),(9.81f,60f,20f),(9.81f,60f,-20f)})
+                {
+                    // A grade under the same plane loads one end to its stop.
+                    var pull=root.localRotation*Quaternion.Euler(dive,0,0)*Vector3.up;
+                    Call(springs,"Carry",286f,true,kg);
+                    Call(springs,"Forget");
+                    for(int i=0;i<200;i++) Call(springs,"Follow",root.localPosition,root.localRotation,pull,g,Vector3.zero,.01f);
+                    springs.GetType().GetProperty("Moving",Instance).SetValue(springs,true);
+                    Call(TrikeBody,"Pose");
+                    float worst=Patch(out var text);
+                    Log($"patch g={g:F2} case={kg:F0} grade={dive:F0} deepest {1000*worst:F1} mm{text}");
+                    var from=root.TransformPoint(new(-1.7f,.18f,-.80f));
+                    game.eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(root.TransformPoint(new(0,.18f,-.80f))-from,up));
+                    game.eyes.fieldOfView=30;
+                    yield return Frames(12);
+                    Save(FormattableString.Invariant($"ride-patch-{g:F0}g-{kg:F0}kg-{dive:F0}"));
+                }
+                game.enabled=true;
+                Call(springs,"Forget");
+            }
+            var w0=new[]{Key.W};
+            var none=Array.Empty<Key>();
+            var brake=new[]{Key.Space};
+            if(Wanted("ride-rock"))
+            {
+                Stand(On(0,10.9f),yaw);
+                yield return Chase("ride-rock",new(-.55f,.75f,-2.7f),new(0,.42f,-.4f),44,84,3,i=>(float)Get(trike,"Speed")<2.7f?w0:none);
+            }
+            if(Wanted("ride-crest"))
+            {
+                Stand(On(0,19),yaw);
+                yield return Chase("ride-crest",new(-3.6f,1.0f,.5f),new(0,.55f,.1f),46,120,4,i=>i<78?w0:brake);
+            }
+            if(Wanted("ride-turn"))
+            {
+                Stand(On(0,37.5f),yaw);
+                yield return Chase("ride-turn",new(0,1.1f,-4.2f),new(0,.55f,0),40,54,4,i=>i<30?w0:i<44?new[]{Key.W,Key.D}:new[]{Key.Space,Key.A});
+            }
+            UnityEngine.Object.Destroy(track);
+            if(Wanted("ride-ramp"))
+            {
+                Press(Key.Space);
+                Stand(home.position,home.rotation.eulerAngles.y);
+                root.SetPositionAndRotation(home.position,home.rotation);
+                yield return Frames(20);
+                Log($"ramp {Call(game,"ToggleCargoRamp")}");
+                yield return Frames(170);
+                Log($"ramp progress {game.CargoRamp.Progress:F2} slope {game.CargoRamp.SlopeDegrees:F1}");
+                yield return Chase("ride-ramp",new(-1.9f,.75f,-1.5f),new(0,.45f,-.1f),58,190,10,i=>i<165?w0:brake);
+            }
+            if(Wanted("ride-terrain") || Wanted("ride-walk"))
+            {
+                // Choose an open lane with the most relief that is still a road.
+                float best=0,course=0;
+                var from=Vector3.zero;
+                foreach(float side in new[]{1f,-1f}) for(int k=0;k<36;k++)
+                {
+                    var begin=new Vector3(side*17,0,-6);
+                    var ahead=Quaternion.Euler(0,k*10,0)*Vector3.forward;
+                    float rough=0,last=0,slope=0,run=0;
+                    try
+                    {
+                        for(;run<34;run+=.5f)
+                        {
+                            var p=Ground(begin+ahead*run);
+                            if(p.y+game.Local.Position.y<1 || Mathf.Abs(p.x)<6 && Mathf.Abs(p.z)<26) break;
+                            bool open=true;
+                            foreach(var c in Physics.OverlapSphere(p+Vector3.up*1.1f,.85f)) open&=c.name=="Ocean island" || c.transform==game.transform;
+                            if(!open) break;
+                            if(run>0) { float s=(p.y-last)/.5f; if(Mathf.Abs(s)>.42f) break; if(run>.5f) rough=Mathf.Max(rough,Mathf.Abs(s-slope)); slope=s; }
+                            last=p.y;
+                        }
+                    }
+                    catch(InvalidOperationException) {}
+                    if(run<22) continue;
+                    Log($"lane {side} {k*10} run {run:F0} kink {rough:F3}");
+                    if(rough+run*.002f>best) { best=rough+run*.002f; course=k*10; from=Ground(begin); }
+                }
+                if(best==0) throw new InvalidOperationException("No open ground");
+                if(Wanted("ride-walk"))
+                {
+                    Stand(from,course);
+                    yield return Chase("ride-walk",new(-3.1f,1.1f,.2f),new(0,.5f,0),44,90,9,i=>(float)Get(trike,"Speed")<1.4f?w0:none);
+                }
+                if(Wanted("ride-terrain"))
+                {
+                    Stand(from,course);
+                    yield return Chase("ride-terrain",new(-3.1f,1.1f,.2f),new(0,.5f,0),44,135,9,i=>i<108?w0:brake);
+                }
+            }
+            Press();
+            Stand(home.position,home.rotation.eulerAngles.y);
+            root.SetPositionAndRotation(home.position,home.rotation);
+            Call(trike,"ReleaseRider");
+            yield return Frames(5);
+        }
+
+        // Stand somewhere in the hold, in ship coordinates.
+        static void Board(Vector3 feet,float yaw,float pitch)
+        {
+            var motor=game.GetComponent<CharacterController>();
+            motor.enabled=false;
+            game.transform.position=feet;
+            motor.enabled=true;
+            Physics.SyncTransforms();
+            Face(yaw,pitch);
+        }
+
+        static void Look(Vector3 at)
+        {
+            var angles=Quaternion.LookRotation(at-game.eyes.transform.position).eulerAngles;
+            Face(angles.y,Mathf.DeltaAngle(0,angles.x));
+        }
+
+        static IEnumerator Tap(Key key)
+        {
+            Press(key);
+            yield return Frames(1);
+            Press();
+            yield return Frames(1);
+        }
+
+        // One removable cell in each of the places it can live.
+        static IEnumerator Cells()
+        {
+            string[] labels={"cell","cell-back","cell-dock","cell-dock-near","cell-bay-empty","cell-bay-fitted","cell-bay-side",
+                "cell-gauge","cell-carry","cell-crew","cell-probe"};
+            if(!Array.Exists(labels,Wanted)) yield break;
+            var ledger=game.Cells.Ledger;
+            var root=game.Trike.Root;
+            FuelCell At(CellPlace place,int slot) => ledger.At(place,game.FreightPeer,slot);
+            void Take(FuelCell c) { if(!ledger.Take(c.Id,c.Revision,game.FreightPeer)) throw new InvalidOperationException("Take "+c.Place); }
+            var spare=At(CellPlace.Dock,1);
+            At(CellPlace.Bay,0).Charge=FuelCell.Capacity*.62;
+            At(CellPlace.Bay,1).Charge=FuelCell.Capacity*.62;
+            At(CellPlace.Dock,0).Charge=FuelCell.Capacity*.34;
+            yield return Frames(30);
+            Vector3 port=root.TransformPoint(-.18f,.594f,-.02f);
+            yield return Shot("cell-bay-fitted",root.TransformPoint(-.78f,.92f,.20f),port,46);
+            yield return Shot("cell-bay-side",root.TransformPoint(-1.5f,1.35f,.55f),root.TransformPoint(0,.55f,-.02f),50);
+            var dock=new Vector3(-2.0f,1.22f,-15.62f);
+            yield return Shot("cell-dock",new(-.72f,1.60f,-15.15f),dock,48);
+            yield return Shot("cell-dock-near",new(-1.42f,1.42f,-15.36f),new(-2.0f,1.21f,-15.68f),44);
+
+            Take(spare);
+            spare.Charge=FuelCell.Capacity*.87;
+            var spot=new FuelCell { Place=CellPlace.Deck, Ship=game.FreightPeer, Position=new(.15f,.0982f,-15.1f),
+                Rotation=Quaternion.Euler(0,38,0) };
+            if(!ledger.SetDown(spare.Id,spare.Revision,game.FreightPeer,spot)) throw new InvalidOperationException("Set down");
+            spare=ledger.Find(spare.Id);
+            yield return Frames(40);
+            var stand=spot.Position;
+            yield return Shot("cell",stand+spot.Rotation*new Vector3(.19f,.22f,-.43f),stand,42);
+            yield return Shot("cell-back",stand+spot.Rotation*new Vector3(.21f,.20f,.42f),stand,42);
+
+            Take(At(CellPlace.Bay,0));
+            yield return Frames(40);
+            var held=ledger.Held(game.FreightPeer);
+            spot.Position=new(.9f,.0982f,-16.6f);
+            ledger.SetDown(held.Id,held.Revision,game.FreightPeer,spot);
+            yield return Frames(20);
+            yield return Shot("cell-bay-empty",root.TransformPoint(-.78f,.92f,.20f),port,46);
+            if(Wanted("cell-gauge"))
+            {
+                // One bay empty, as the rider's display counts it.
+                var service=typeof(CargoTrike).GetMethod("ToggleService",Instance);
+                service.Invoke(game.Trike,null);
+                yield return Frames(20);
+                var screen=root.Find("Steering head/Trike instruments");
+                yield return Shot("cell-gauge",screen.position-screen.forward*.36f,screen.position,36);
+                service.Invoke(game.Trike,null);
+            }
+            Take(ledger.Find(held.Id));
+            if(Wanted("cell-carry"))
+            {
+                Board(new(.45f,.05f,-15.0f),310,14);
+                yield return Frames(60);
+                yield return Hold("cell-carry");
+                // Full stride and a hard turn, where the sway is greatest.
+                Press(Key.W,Key.LeftShift);
+                for(int i=0;i<14;i++) { Face(310+4*i,14); yield return Frames(1); if(i is 6 or 9 or 13) Save("cell-carry-sway"+i); }
+                Press();
+            }
+            if(Wanted("cell-crew"))
+            {
+                // A crewmate with the same cell, as another pilot sees them.
+                var suit=new CrewSuit(game,1);
+                var carried=ledger.Held(game.FreightPeer);
+                for(int i=0;i<30;i++)
+                {
+                    suit.Show(new(.35f,.02f,-14.1f+i*.03f),Quaternion.Euler(0,0,0),6,Vector3.forward*.9f,false,false,1f/30);
+                    typeof(CrewSuit).GetMethod("Haul",Instance).Invoke(suit,new object[]{carried});
+                    yield return Frames(1);
+                }
+                // The pilot's own gloves travel with the camera.
+                var own=game.eyes.GetComponentsInChildren<MeshRenderer>();
+                foreach(var part in own) part.enabled=false;
+                yield return Shot("cell-crew",new(1.75f,1.35f,-12.6f),new(.45f,.85f,-13.2f),46);
+                foreach(var part in own) part.enabled=true;
+                suit.Dispose();
+            }
+            held=ledger.Held(game.FreightPeer);
+            ledger.Fit(held.Id,held.Revision,game.FreightPeer,CellPlace.Bay,game.FreightPeer,0);
+            yield return Frames(40);
+            if(Array.IndexOf(Only.Split(','),"cell-probe")>=0) yield return CellProbe(spare);
+        }
+
+        // Swap a cell with the real keys, and log every prompt and cue.
+        static IEnumerator CellProbe(FuelCell spare)
+        {
+            var ledger=game.Cells.Ledger;
+            void Log(string text) => Debug.Log($"LOOK probe {text} | {game.Prompt} | {string.Join(" ",System.Linq.Enumerable.Select(ledger.All,c=>$"{c.Id}:{c.Place}{c.Slot}:{c.Percent}"))}");
+            game.Cells.Cued+=(cue,at)=>Debug.Log($"LOOK cue {cue} at {at:F2} t={Time.time:F2}");
+            Vector3 Bay(int i) => game.Trike.Root.TransformPoint(i==0?-.18f:.18f,.594f,-.02f);
+            var bay=Bay(0);
+            Board(new(-.25f,.05f,bay.z),270,30);
+            yield return Frames(10);
+            Look(bay);
+            yield return Frames(2);
+            Log("aim fitted");
+            Save("cell-probe-aim");
+            yield return Tap(Key.E);
+            for(int i=0;i<32;i++) { yield return Frames(1); if(i%3==0) Save("cell-probe-out"+i); }
+            for(int i=0;i<30;i++) { yield return Frames(1); if(i is 2 or 6 or 11 or 29) Save("cell-probe-hand"+i); }
+            Log("released");
+            Board(new(0,.05f,-16.2f),180,52);
+            yield return Frames(20);
+            Log("aim ramp sill");
+            Board(new(-.1f,.05f,-15.3f),180,50);
+            yield return Frames(20);
+            Log("aim floor");
+            yield return Tap(Key.E);
+            for(int i=0;i<20;i++) { yield return Frames(1); if(i is 3 or 8 or 12) Save("cell-probe-lower"+i); }
+            Log("set down");
+            Save("cell-probe-floor");
+            Board(new(.9f,.05f,-15.5f),0,0);
+            yield return Frames(4);
+            for(int i=0;i<3;i++) { Look(ledger.Find(spare.Id).Position); yield return Frames(1); }
+            Log("aim spare");
+            yield return Tap(Key.E);
+            for(int i=0;i<30;i++) { yield return Frames(1); if(i is 2 or 6 or 12) Save("cell-probe-lift"+i); }
+            Log("spare in hand");
+            Board(new(-.25f,.05f,bay.z),270,30);
+            yield return Frames(4);
+            Look(bay);
+            yield return Frames(2);
+            Log("aim empty");
+            yield return Tap(Key.E);
+            for(int i=0;i<40;i++) { yield return Frames(1); if(i%4==0) Save("cell-probe-in"+i); }
+            Log("fitted");
+            // Exchange it for a docked cell without setting anything down.
+            var third=ledger.At(CellPlace.Dock,game.FreightPeer,0);
+            ledger.Take(third.Id,third.Revision,game.FreightPeer);
+            yield return Frames(60);
+            Log("aim occupied");
+            yield return Tap(Key.E);
+            for(int i=0;i<90;i++) { yield return Frames(1); if(i%6==0) Save("cell-probe-swap"+i); }
+            Log("swapped");
+            third=ledger.Held(game.FreightPeer);
+            ledger.Fit(third.Id,third.Revision,game.FreightPeer,CellPlace.Dock,game.FreightPeer,0);
+            yield return Frames(30);
+            Board(new(-1.15f,.05f,-15.62f),270,20);
+            yield return Frames(10);
+            Look(new(-2.0f,1.264f,-15.82f));
+            yield return Frames(2);
+            Log("aim dock 1");
+            double before=ledger.At(CellPlace.Dock,game.FreightPeer,0)?.Charge??0;
+            yield return Frames(90);
+            Log($"docked cell gained {(ledger.At(CellPlace.Dock,game.FreightPeer,0)?.Charge??0)-before:F3} kWh in 3 s");
+            Log($"mass {game.Mass.Kilograms:F0} trike {game.Mass.TrikeKg:F0} cells {game.Mass.CellKg:F0}");
+        }
+
+        // A dead trike out on open ground and somebody walking back to it.
+        static IEnumerator Rescue(Vector3 start,float sunward)
+        {
+            if(!Wanted("cell-carry-out") && !Wanted("cell-rescue")) yield break;
+            Time.captureDeltaTime=1f/30;
+            var ledger=game.Cells.Ledger;
+            var root=game.Trike.Root;
+            var berth=(root.position,root.rotation);
+            Place(start,sunward+140);
+            yield return Frames(4);
+            var ahead=game.transform.forward;
+            start-=ahead*4;
+            Place(start,sunward+140);
+            root.SetPositionAndRotation(Ground(start+ahead*13),Quaternion.LookRotation(Vector3.Cross(Vector3.up,ahead)));
+            for(int i=0;i<2;i++) ledger.At(CellPlace.Bay,game.FreightPeer,i).Charge=i*.2;
+            Press(Key.W,Key.LeftShift);
+            yield return Frames(30);
+            var from=game.transform.position;
+            yield return Frames(15);
+            Debug.Log($"LOOK free pace {2*(game.transform.position-from).magnitude:F2} m/s");
+            Press();
+            Place(start,sunward+140);
+            var spare=ledger.At(CellPlace.Dock,game.FreightPeer,1)??ledger.At(CellPlace.Dock,game.FreightPeer,0);
+            ledger.Take(spare.Id,spare.Revision,game.FreightPeer);
+            Face(sunward+140,3);
+            Press(Key.W,Key.LeftShift);
+            yield return Frames(30);
+            from=game.transform.position;
+            yield return Frames(15);
+            Debug.Log($"LOOK carry pace {2*(game.transform.position-from).magnitude:F2} m/s | {game.Prompt}");
+            Press(Key.W);
+            yield return Frames(5);
+            Press();
+            yield return Hold("cell-carry-out");
+            Place(root.position-ahead*1.15f,sunward+140);
+            yield return Frames(3);
+            for(int i=0;i<3;i++) { Look(Ground(root.position-ahead*.75f+root.forward*-.9f)); yield return Frames(1); }
+            Debug.Log("LOOK aim ground | "+game.Prompt);
+            yield return Tap(Key.E);
+            yield return Frames(20);
+            var down=ledger.Find(spare.Id);
+            Debug.Log($"LOOK ground {down.Place} at {down.East:F1},{down.North:F1} height {down.Position.y:F2} | {game.Prompt}");
+            Place(start,sunward+140);
+            yield return Frames(4);
+            var middle=root.position-ahead*.35f;
+            yield return Shot("cell-rescue",Ground(root.position-ahead*2.5f-root.forward*.4f)+Vector3.up*1.05f,middle+Vector3.up*.40f-root.forward*.25f,46);
+            Place(root.position-ahead*1.15f,sunward+140);
+            yield return Frames(3);
+            ledger.Take(down.Id,down.Revision,game.FreightPeer);
+            yield return Frames(20);
+            for(int i=0;i<3;i++) { Look(root.TransformPoint(.18f,.594f,-.02f)); yield return Frames(1); }
+            Debug.Log("LOOK aim dead bay | "+game.Prompt);
+            root.SetPositionAndRotation(berth.position,berth.rotation);
+            down=ledger.Held(game.FreightPeer);
+            ledger.Fit(down.Id,down.Revision,game.FreightPeer,CellPlace.Dock,game.FreightPeer,ledger.FreeSlot(game.FreightPeer));
+            yield return Frames(20);
+        }
+
+        // Land in daylight on each world, walk a stride of ground and look back.
+        static IEnumerator Prints()
+        {
+            const double R=OceanWorld.Radius;
+            var random=new System.Random(4);
+            foreach(int world in new[]{3,1,2,0})
+            {
+                OceanWorld.World=world;
+                int land=0, bare=0, painted=0;
+                (double east,double north,float deck,Vector3 up) site=default;
+                bool found=false;
+                for(int i=0;i<60000 && (land<3000 || !found);i++)
+                {
+                    double east=(random.NextDouble()-.5)*.6*R, north=(random.NextDouble()-.5)*2*Math.PI*R;
+                    if(!OceanWorld.TryLand(east,north,out float deck,out var up) || deck<2) continue;
+                    var ground=Habitat.Sample(east,north,deck,up);
+                    land++;
+                    if(ground.Rock>.55f) painted++;
+                    if((float)typeof(Habitat).GetField("Bedrock",Instance).GetValue(ground)>.55f) bare++;
+                    if(found || up.y<.996f || ground.Rock>.3f || ground.Grass>.25f ||
+                        SolarSystem.Surface(world,east/R,north/R,deck,BinarySystem.Time).Direction.y<.35f) continue;
+                    site=(east,north,deck,up);
+                    found=true;
+                }
+                Debug.Log(FormattableString.Invariant($"LOOK prints {OceanWorld.Name(world)} painted rock {100f*painted/land:F0}% of land, bedrock {100f*bare/land:F0}%, site {found}"));
+                if(!found) { Debug.LogError("LOOK FAILED no walkable site"); continue; }
+                game.Local.ManualEntry(site.east/R,site.north/R,site.deck+3,Vector3.zero);
+                typeof(Expedition).GetProperty("InOrbit").SetValue(game,false);
+                game.StopTurn(Quaternion.identity);
+                yield return Frames(20);
+                if(!game.GearDown) yield return Tap(Key.L);
+                for(int i=0;i<900 && game.Hovering;i++) { if(i==60) Press(Key.C); yield return Frames(1); }
+                Press();
+                yield return Frames(60);
+                var light=game.weather.transform.InverseTransformDirection(-RenderSettings.sun.transform.forward);
+                float toward=Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg;
+                Place(new Vector3(-15,0,-4),toward+115);
+                yield return Frames(20);
+                Press(Key.W);
+                yield return Frames(80);
+                Press();
+                yield return Frames(20);
+                var body=game.transform;
+                var back=body.position-body.forward*1.6f;
+                var tracks=game.GetComponent<Footprints>();
+                Debug.Log($"LOOK prints {OceanWorld.Name(world)} hovering {game.Hovering} count {(tracks?tracks.Count:0)}");
+                string name=OceanWorld.Name(world).ToLowerInvariant();
+                string only="prints-"+name;
+                yield return Frames(30);
+                game.enabled=false;
+                var eye=back+body.right*.9f+Vector3.up*1.35f;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(Ground(back-body.forward*.8f)-eye));
+                game.eyes.fieldOfView=50;
+                yield return Frames(75);
+                Save(only);
+                game.enabled=true;
+            }
+        }
+
+        struct Lookout { public double Latitude, Angle, Epoch; public float Bearing; }
+
+        // Search the planet for a place and an hour that suit a picture. The
+        // sun stands at the asked height, so many degrees to the right of the view.
+        // Every view has its own clock and its own luck, so it stays the same
+        // whichever others are asked for.
+        static Lookout Scout(string label,float low,float high,float aside,Func<double,double,float,bool> suits)
+        {
+            uint seed=2166136261;
+            foreach(char c in label) seed=(seed^c)*16777619;
+            var random=new System.Random((int)(seed&0x7fffffff));
+            game.weather.Airflow.Seek(SkyClock,0,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
+            for(int i=0;i<8000000;i++)
+            {
+                var at=new Lookout { Latitude=(random.NextDouble()-.5)*1.1, Angle=(random.NextDouble()-.5)*2*Math.PI, Epoch=random.NextDouble()*SolarSystem.Period };
+                var star=SolarSystem.Surface(OceanWorld.World,at.Latitude,at.Angle,0,at.Epoch);
+                if(star.Direction.y<low || star.Direction.y>high || star.Visibility<.99f) continue;
+                at.Bearing=Mathf.Atan2(star.Direction.x,star.Direction.z)-aside*Mathf.Deg2Rad;
+                if(suits(at.Latitude,at.Angle,at.Bearing)) return at;
+            }
+            throw new InvalidOperationException("No such view on this planet.");
+        }
+
+        const float SkyClock=40800;
+
+        // Whether the view looks so many degrees to the right of the wind aloft,
+        // which sets what side a storm turns towards it.
+        static bool Leeward(double latitude,double angle,float bearing,float degrees)
+        {
+            var up=OceanWorld.Point(latitude,angle)/(float)OceanWorld.Radius+Vector3.up;
+            var north=new Vector3(0,(float)-Math.Sin(angle),(float)Math.Cos(angle));
+            var wind=(Vector3)typeof(Squall).GetMethod("Flow",Static).Invoke(null,new object[]{ OceanWorld.World });
+            float lee=Mathf.Atan2(Vector3.Dot(wind,Vector3.Cross(up,north)),Vector3.Dot(wind,north));
+            return Mathf.Abs(Mathf.DeltaAngle(lee*Mathf.Rad2Deg+degrees,bearing*Mathf.Rad2Deg))<24;
+        }
+
+        static (double latitude,double angle) Along(double latitude,double angle,float bearing,double metres) =>
+            (latitude+metres*Math.Sin(bearing)/OceanWorld.Radius,
+             angle+metres*Math.Cos(bearing)/(OceanWorld.Radius*Math.Cos(latitude)));
+
+        static float Height(double latitude,double angle) =>
+            OceanWorld.Height(latitude*OceanWorld.Radius,angle*OceanWorld.Radius);
+
+        static bool Sees(double latitude,double angle,float bearing,Func<float,bool> ground,params double[] metres)
+        {
+            foreach(double d in metres)
+            {
+                var p=Along(latitude,angle,bearing,d);
+                if(!ground(Height(p.latitude,p.angle))) return false;
+            }
+            return true;
+        }
+
+        // The forecast around a place, out to so many metres.
+        static bool Forecast(double latitude,double angle,float reach,Func<Squall.FrontReading,bool> suits)
+        {
+            for(int ring=0;ring<=3;ring++)
+            for(int i=0;i<(ring==0?1:6);i++)
+            {
+                var p=Along(latitude,angle,i*Mathf.PI/3+ring,reach*ring/3);
+                if(!suits(game.weather.Airflow.Front(p.latitude,p.angle))) return false;
+            }
+            return true;
+        }
+
+        // Stand somewhere else with the clock of the weather still running.
+        static IEnumerator Sky(string label,Lookout at,double altitude,float up,float pitch,float fov,float turn=0,
+            WeatherPreset storm=WeatherPreset.Live,float distance=0,float speed=0)
+        {
+            if(!Wanted(label)) yield break;
+            game.enabled=false;
+            BinarySystem.Reset(at.Epoch);
+            game.Local.ManualEntry(at.Latitude,at.Angle,altitude,Vector3.zero);
+            game.weather.Airflow.Seek(SkyClock,(float)altitude,OceanWorld.Point(at.Latitude,at.Angle));
+            if(storm!=WeatherPreset.Live)
+            {
+                // A test front ends when its ship flies out of it. Let go of
+                // the panel and leave its front standing on the horizon.
+                var panel=game.weather.DebugPanel;
+                var p=Along(at.Latitude,at.Angle,at.Bearing,distance);
+                typeof(WeatherDebug).GetMethod("Follow",Instance).Invoke(panel,new object[]{ new CrewWeather { World=OceanWorld.World, Preset=storm, Start=game.weather.Airflow.Seconds,
+                    East=p.latitude*OceanWorld.Radius, North=p.angle*OceanWorld.Radius, Direction=Vector2.up } });
+                object Read(string name) => typeof(WeatherDebug).GetField(name,Instance).GetValue(panel);
+                var site=(Vector3)Read("site");
+                Shader.SetGlobalVector("_TestSite",new Vector4(site.x,site.y,site.z,OceanWorld.World+1));
+                Shader.SetGlobalVector("_TestFront",(Vector4)Read("profile"));
+                typeof(WeatherDebug).GetProperty("Selected").SetValue(panel,WeatherPreset.Live);
+            }
+            float heading=at.Bearing+turn*Mathf.Deg2Rad, rise=pitch*Mathf.Deg2Rad;
+            var forward=new Vector3(Mathf.Sin(heading)*Mathf.Cos(rise),Mathf.Sin(rise),Mathf.Cos(heading)*Mathf.Cos(rise));
+            var level=Quaternion.Inverse(game.Rotation);
+            var ahead=new Vector3(Mathf.Sin(heading),0,Mathf.Cos(heading))*(up<20 ? 45 : 0);
+            game.eyes.transform.SetPositionAndRotation(level*(ahead+Vector3.up*up),level*Quaternion.LookRotation(forward));
+            game.eyes.fieldOfView=fov;
+            for(int i=0;i<90;i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }
+            var air=game.weather.Airflow;
+            Debug.Log(FormattableString.Invariant($"LOOK {label} at {at.Latitude:F4},{at.Angle:F4} ground {Height(at.Latitude,at.Angle):F1} sun {SolarSystem.Observe(game).Direction} seconds {air.Seconds:F0} bearing {at.Bearing*Mathf.Rad2Deg:F0} storm {air.Storm:F2} cover {air.Coverage:F2} rain {air.Rain:F2} base {air.CloudBase:F0} top {air.CloudTop:F0}"));
+            if(speed>0)
+            {
+                // Fly on at so many metres a second and take the picture under way.
+                for(int i=0;i<80;i++)
+                {
+                    var p=Along(at.Latitude,at.Angle,heading,speed*i/60);
+                    game.Local.ManualEntry(p.latitude,p.angle,altitude,Vector3.zero);
+                    game.weather.Simulate(game,1f/60);
+                    yield return Frames(1);
+                }
+                Save(label);
+                Debug.Log($"LOOK {label} at {speed} m/s");
+                yield break;
+            }
+            Agree(label);
+            yield return Hold(label);
+            if(label=="storm-sea")
+            {
+                // The image has to survive a jump aside and an ordinary turn.
+                var beside=Along(at.Latitude,at.Angle,heading+Mathf.PI/2,60);
+                game.Local.ManualEntry(beside.latitude,beside.angle,altitude,Vector3.zero);
+                game.weather.Simulate(game,1f/60);
+                yield return Frames(2);
+                Save("storm-sea-step");
+                for(int i=0;i<30;i++)
+                {
+                    game.eyes.transform.rotation=Quaternion.AngleAxis(1.2f,level*Vector3.up)*game.eyes.transform.rotation;
+                    yield return Frames(1);
+                }
+                Save("storm-sea-turn");
+            }
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_SHARED")=="0") yield return Cost(label);
+        }
+
+        // The same frame with and without its clouds, in turns, so the clock of
+        // the GPU drifts under both alike. The weather pages are kept turning.
+        static IEnumerator Cost(string label)
+        {
+            var clouds=typeof(Weather).GetField("clouds",Instance).GetValue(game.weather);
+            var turn=clouds.GetType().GetMethod("Simulate");
+            var air=new object[]{ game.weather.Airflow };
+            var times=new[]{ new System.Collections.Generic.List<double>(),new System.Collections.Generic.List<double>() };
+            var timing=new FrameTiming[1];
+            var passes=new[]{ UnityEngine.Profiling.Recorder.Get("Cloud march"),UnityEngine.Profiling.Recorder.Get("Cloud gather") };
+            var spent=new double[2];
+            int read=0;
+            foreach(var pass in passes) pass.enabled=true;
+            for(int round=0;round<16;round++)
+            {
+                bool on=round%2==0;
+                for(int i=0;i<40;i++)
+                {
+                    turn.Invoke(clouds,air);
+                    if(!on) Shader.SetGlobalVector("_CloudSpan",Vector4.zero);
+                    FrameTimingManager.CaptureFrameTimings();
+                    yield return Frames(1);
+                    if(i>15 && FrameTimingManager.GetLatestTimings(1,timing)>0) times[on ? 0 : 1].Add(timing[0].gpuFrameTime);
+                    if(!on || i<=15 || passes[0].gpuElapsedNanoseconds<=0) continue;
+                    for(int k=0;k<2;k++) spent[k]+=passes[k].gpuElapsedNanoseconds*1e-6;
+                    read++;
+                }
+            }
+            foreach(var list in times) list.Sort();
+            double Part(int k,double share) => times[k][(int)(times[k].Count*share)];
+            Debug.Log(FormattableString.Invariant($"LOOK {label} clouds cost median {Part(0,.5)-Part(1,.5):F2} ms, tenth {Part(0,.1)-Part(1,.1):F2} ms, of {Part(0,.5):F2} ms, march {spent[0]/Math.Max(1,read):F2} ms and gather {spent[1]/Math.Max(1,read):F2} ms over {read} frames"));
+            foreach(var pass in passes) pass.enabled=false;
+        }
+
+        // The clouds are drawn from a map that the GPU fills. Compare it with the
+        // forecast, so that rain keeps falling out of cloud and gaps stay dry.
+        static void Agree(string label)
+        {
+            var map=(RenderTexture)Shader.GetGlobalTexture("_CloudMap");
+            var request=AsyncGPUReadback.Request(map,0,0,map.width,0,map.height,0,1);
+            request.WaitForCompletion();
+            var texels=request.GetData<Unity.Mathematics.half4>();
+            Vector3 centre=Shader.GetGlobalVector("_CloudCentre"), east=Shader.GetGlobalVector("_CloudEast"), north=Shader.GetGlobalVector("_CloudNorth");
+            float span=Shader.GetGlobalVector("_CloudSpan").x, cover=0, storm=0;
+            var up=(centre/(float)OceanWorld.Radius+Vector3.up).normalized;
+            int n=0;
+            for(int y=8;y<map.height;y+=21)
+            for(int x=8;x<map.width;x+=21,n++)
+            {
+                float a=((x+.5f)/map.width*2-1)*span, b=((y+.5f)/map.height*2-1)*span;
+                var normal=(up+(east*a+north*b)/(float)OceanWorld.Radius).normalized;
+                var front=game.weather.Airflow.Front(Math.Asin(normal.x),Math.Atan2(normal.z,normal.y));
+                var texel=texels[y*map.width+x];
+                cover+=Mathf.Abs(Mathf.SmoothStep(0,1,Mathf.InverseLerp(.36f,.66f,texel.x))-front.Coverage);
+                storm+=Mathf.Abs(texel.y-front.Storm);
+            }
+            Debug.Log(FormattableString.Invariant($"LOOK {label} map and forecast differ by {cover/n:F4} in cover and {storm/n:F4} in storm over {n} places"));
+            if(cover/n>.03f || storm/n>.01f) Debug.LogError("LOOK The drawn weather is not the forecast.");
+        }
+
+        static IEnumerator Skies()
+        {
+            const float Clear=.44f;
+            bool Quiet(double a,double b,float reach) => Forecast(a,b,reach,f=>f.Storm<Clear);
+            bool Level(double a,double b) => Mathf.Abs(Height(a+2e-5,b)-Height(a-2e-5,b))<4 && Mathf.Abs(Height(a,b+2e-5)-Height(a,b-2e-5))<4;
+            bool Beach(double a,double b,float bearing) => Level(a,b) && Height(a,b) is >1 and <9 &&
+                Sees(a,b,bearing,h=>h<-.4f,260,700,2000);
+            if(Wanted("storm-sea"))
+            {
+                var at=Scout("storm-sea",.45f,.62f,105,(a,b,c)=>Leeward(a,b,c,115) && Beach(a,b,c) && Sees(a,b,c,h=>h<0,4000,7000,11000,16000) && Forecast(a,b,45000,f=>f.Storm<.30f));
+                yield return Sky("storm-sea",at,Height(at.Latitude,at.Angle)+3,9,11,44,0,WeatherPreset.Squall,34000);
+            }
+            if(Wanted("storm-dusk"))
+            {
+                var at=Scout("storm-dusk",.075f,.12f,105,(a,b,c)=>Leeward(a,b,c,115) && Beach(a,b,c) && Sees(a,b,c,h=>h<0,4000,7000,11000,16000) && Forecast(a,b,45000,f=>f.Storm<.30f));
+                yield return Sky("storm-dusk",at,Height(at.Latitude,at.Angle)+3,19,11,44,0,WeatherPreset.Downburst,34000);
+            }
+            if(Wanted("storm-front"))
+            {
+                var at=Scout("storm-front",.35f,.7f,95,(a,b,c)=>Leeward(a,b,c,180) && Height(a,b) is >4 and <40 && Level(a,b) && Sees(a,b,c,h=>h>1,200,700,2000) && Quiet(a,b,40000));
+                yield return Sky("storm-front",at,Height(at.Latitude,at.Angle)+3,9,14,62,0,WeatherPreset.Squall,16500);
+            }
+            if(Wanted("fair-cumulus"))
+            {
+                var at=Scout("fair-cumulus",.45f,.75f,120,(a,b,c)=>Height(a,b) is >1 and <60 && Level(a,b) && Forecast(a,b,18000,f=>f.Storm is >.04f and <.40f));
+                yield return Sky("fair-cumulus",at,Height(at.Latitude,at.Angle)+3,14,15,62);
+            }
+            if(Wanted("overcast"))
+            {
+                var at=Scout("overcast",.4f,.75f,60,(a,b,c)=>Height(a,b)>3 && Level(a,b) && Sees(a,b,c,h=>h>1,200,700) && Forecast(a,b,6000,f=>f.Storm is >.34f and <.72f));
+                yield return Sky("overcast",at,Height(at.Latitude,at.Angle)+3,16,18,62);
+            }
+            if(Wanted("above-clouds"))
+            {
+                var at=Scout("above-clouds",.25f,.42f,75,(a,b,c)=>Forecast(a,b,16000,f=>f.Storm is >.10f and <.50f));
+                yield return Sky("above-clouds",at,4300,30,-7,58);
+            }
+            if(Wanted("in-cloud") || Wanted("cloud-flight"))
+            {
+                var at=Scout("in-cloud",.25f,.5f,75,(a,b,c)=>Forecast(a,b,9000,f=>f.Storm is >.18f and <.50f) && game.weather.Airflow.Front(a,b).Coverage>.9f);
+                float deck=game.weather.Airflow.Front(at.Latitude,at.Angle).CloudBase;
+                yield return Sky("in-cloud",at,deck+260,30,4,58);
+                yield return Sky("cloud-flight",at,deck+900,30,-3,58,0,WeatherPreset.Live,0,1100);
+            }
+            if(Wanted("orbit-clouds"))
+            {
+                var at=Scout("orbit-clouds",.35f,.6f,70,(a,b,c)=>Quiet(a,b,50000));
+                yield return Sky("orbit-clouds",at,170000,30,-24,58);
+            }
+        }
+
+        // The mirrored dome from both sides, into the light, beside the ship,
+        // and the chest at the bottom of the wearer's own view.
+        static IEnumerator Bubble(Vector3 start,Vector3 light,float sunward)
+        {
+            var body=game.transform;
+            if(Wanted("helmet-front") || Wanted("helmet-side") || Wanted("helmet-sun"))
+            {
+                Place(start,sunward+38);
+                yield return Frames(40);
+                var head=body.position+Vector3.up*1.56f;
+                yield return Shot("helmet-front",head+body.forward*1.02f-body.right*.12f+Vector3.up*.10f,head-Vector3.up*.02f,30,true);
+                yield return Shot("helmet-side",head+body.right*1.0f+body.forward*.16f+Vector3.up*.02f,head-Vector3.up*.04f,30,true);
+                // Stand where the highlight falls on the upper brow.
+                var level=new Vector3(light.x,0,light.z).normalized;
+                yield return Shot("helmet-sun",head+(level*.62f+body.forward*.5f).normalized*.72f+Vector3.up*.16f,head+Vector3.up*.03f,30,true);
+                Helmet(false);
+            }
+            if(Wanted("helmet-ship"))
+            {
+                // Face the hull from a few metres off, and look over its shoulder.
+                var away=new Vector3(Mathf.Sign(start.x),0,0);
+                Place(new Vector3(start.x*.62f,0,-1),away.x>0?-90:90);
+                yield return Frames(40);
+                var head=body.position+Vector3.up*1.56f;
+                yield return Shot("helmet-ship",head-away*.98f+Vector3.forward*.52f+Vector3.up*.05f,head-Vector3.up*.03f,30,true);
+                Helmet(false);
+            }
+            if(Wanted("helmet-cost"))
+            {
+                // Alternate frames with one face each and frames with none, so
+                // drift in the load on the machine cancels out. A large picture
+                // first keeps the GPU busy while the face is encoded. Without
+                // it the idle gap between the two would be counted as work.
+                Place(start,sunward+38);
+                yield return Frames(40);
+                game.enabled=false;
+                Helmet(true);
+                var chest=body.position+Vector3.up*1.18f;
+                var eye=chest+body.forward*2.05f-body.right*.7f+Vector3.up*.2f;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(chest-eye));
+                game.eyes.fieldOfView=48;
+                var mirror=game.GetComponent("HelmetMirror");
+                var due=mirror.GetType().GetField("due",Instance);
+                var drawn=mirror.GetType().GetProperty("Drawn",Instance);
+                yield return Frames(60);
+                int faces=(int)drawn.GetValue(mirror);
+                double began=Time.realtimeSinceStartupAsDouble;
+                yield return Frames(300);
+                double rate=((int)drawn.GetValue(mirror)-faces)/(Time.realtimeSinceStartupAsDouble-began);
+                var ballast=new UnityEngine.Rendering.Universal.UniversalRenderPipeline.SingleCameraRequest
+                    {destination=new RenderTexture(2880,1620,24,RenderTextureFormat.RGB111110Float)};
+                var gpu=new System.Collections.Generic.List<double>[]{new(),new()};
+                var cpu=new System.Collections.Generic.List<double>[]{new(),new()};
+                var timing=new FrameTiming[1];
+                for(int round=0;round<30;round++)
+                for(int i=0;i<30;i++)
+                {
+                    due.SetValue(mirror,round%2==0?-100f:1f);
+                    RenderPipeline.SubmitRenderRequest(game.eyes,ballast);
+                    FrameTimingManager.CaptureFrameTimings();
+                    yield return Frames(1);
+                    if(i<8 || FrameTimingManager.GetLatestTimings(1,timing)==0) continue;
+                    gpu[round%2].Add(timing[0].gpuFrameTime);
+                    cpu[round%2].Add(timing[0].cpuMainThreadFrameTime);
+                }
+                static double Middle(System.Collections.Generic.List<double> list)
+                {
+                    list.Sort();
+                    return list.GetRange(list.Count/10,list.Count*7/10).Average();
+                }
+                double face=Middle(gpu[1])-Middle(gpu[0]), main=Middle(cpu[1])-Middle(cpu[0]);
+                Debug.Log(FormattableString.Invariant($"LOOK helmet-cost face gpu {face:F2} cpu {main:F2} ms over {Middle(gpu[0]):F1}, {rate:F1} faces a second, {face*rate/60:F2} ms a frame at 60 fps"));
+                ballast.destination.Release();
+                UnityEngine.Object.Destroy(ballast.destination);
+                game.enabled=true;
+                Helmet(false);
+            }
+            if(Wanted("helmet-look-down"))
+            {
+                Place(start,sunward+75);
+                Face(sunward+75,72);
+                yield return Frames(120);
+                yield return Exhale("helmet-look-down");
+                Face(sunward+75,0);
+            }
+        }
+
+        static IEnumerator Run()
+        {
+            InputSystem.settings.updateMode=InputSettings.UpdateMode.ProcessEventsManually;
+            keys=InputSystem.AddDevice<Keyboard>();
+            keys.MakeCurrent();
+            InputSystem.AddDevice<Mouse>().MakeCurrent();
+            InputSystem.Update();
+            UnityEngine.Random.InitState(271828);
+            QualitySettings.vSyncCount=0;
+            Application.targetFrameRate=-1;
+            Time.captureDeltaTime=1f/30;
+            SetResolution();
+            yield return Frames(30);
+            var sky=Enum.Parse<WeatherPreset>(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_WEATHER")??"Clear");
+            if(!game.weather.DebugPanel.Set(game,sky)) throw new InvalidOperationException(sky+" weather unavailable");
+            game.GetComponent<Instruments>().enabled=false;
+            yield return Frames(60);
+            Debug.Log($"LOOK {SystemInfo.graphicsDeviceName} sun={RenderSettings.sun?.transform.forward} world={OceanWorld.World}");
+            var light=-RenderSettings.sun.transform.forward;
+            float sunward=Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg;
+
+            if(Only.StartsWith("prints"))
+            {
+                yield return Prints();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // Clouds gather over many frames. Stand still, as behind the pause menu,
+            // and any error in reading the last frame back piles up into ripples.
+            if(Only=="weave")
+            {
+                Place(new Vector3(15,0,-4),sunward+140);
+                yield return Frames(20);
+                game.enabled=false;
+                var watch=Ground(new Vector3(15,0,-4))+Vector3.up*1.7f;
+                game.eyes.transform.SetPositionAndRotation(watch,Quaternion.LookRotation(new Vector3(-light.x,.30f,-light.z)));
+                game.eyes.fieldOfView=60;
+                yield return Frames(30);
+                Time.timeScale=0;
+                yield return Frames(40);
+                Save("weave-start");
+                yield return Frames(600);
+                Save("weave-still");
+                Debug.Log("LOOK weave "+view.position.size+" camera "+game.eyes.pixelWidth+"x"+game.eyes.pixelHeight);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // Not a still. It flies the ship away, so it runs alone.
+            if(Only=="hull-audio")
+            {
+                yield return HullAudioChecks.Visit(game,Folder);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // Nor is this. It leaves the site for space and does not come back.
+            if(Only.StartsWith("orbit",StringComparison.Ordinal))
+            {
+                yield return Orbital();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // Wheel tracks move the ship to other ground, so they run alone.
+            if(Only.StartsWith("rut",StringComparison.Ordinal))
+            {
+                Helmet(false);
+                yield return RutChecks.Run(game,Only,(label,eye,target,fov)=>Photograph(label,eye,target,fov),Frames);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            yield return Hold("cabin");
+            if(Sounder.Active)
+            {
+                yield return Shot("hold",new(0,1.62f,-16.4f),new(0,1.2f,-9),62);
+                yield return Shot("hold-near",new(.35f,1.15f,-15.2f),new(1.45f,.35f,-13.5f),48);
+            }
+            if(Sounder.Active) yield return Trike();
+            yield return Marks("sounds");
+            yield return Breach();
+            yield return Shot("engine",new(0,1.60f,-5.75f),new(.25f,1.0f,-8.6f),66);
+            yield return Shot("engine-port",new(.45f,1.55f,-6.0f),new(-1.2f,1.0f,-7.8f),60);
+            if(Wanted("springs")) Springs();
+            if(Sounder.Active) yield return Ride(light);
+            if(Sounder.Active) yield return Cells();
+            // Look along the sunlit flank from just outside the hatch.
+            float lit=light.x>0 ? 1 : -1;
+            yield return Shot("hull",new(lit*11,2.6f,3.5f),new(lit*3,1.4f,-2.5f),42);
+            yield return Shot("hull-near",new(lit*6.6f,2.3f,-7.4f),new(lit*4.4f,1.7f,-9.6f),40);
+            yield return Shot("quarter",new(lit*17,5.5f,21),new(0,.8f,0),44);
+            yield return Shot("salon",new(0,1.62f,6.2f),new(.35f,1.05f,-1),62);
+            yield return Shot("hatch",new(lit*6.9f,.35f,-2.2f),new(lit*4.5f,.75f,-4.6f),46);
+
+            var start=new Vector3(lit*15,0,-4);
+            Place(start,sunward+140);
+            Press();
+            yield return Frames(20);
+            Press(Key.W);
+            yield return Frames(70);
+            Press();
+            yield return Frames(20);
+            var body=game.transform;
+            var ahead=body.forward;
+            yield return Hold("foot");
+            if(Wanted("layer") && game.Fauna.Count>0)
+            {
+                // Face the nearest animal, then turn back for the views below.
+                float yaw=body.eulerAngles.y;
+                int near=0;
+                for(int i=1;i<game.Fauna.Count;i++)
+                    if((game.Fauna[i].Position-body.position).sqrMagnitude<(game.Fauna[near].Position-body.position).sqrMagnitude) near=i;
+                var way=game.Fauna[near].Position-body.position;
+                Face(Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg,4);
+                yield return Marks("layer");
+                Face(yaw,0);
+                yield return Frames(4);
+            }
+            foreach(var (label,seconds,work) in new[]{("breath-rest",30f,0f),("breath-run",30f,1f)})
+            {
+                if(!Wanted(label)) continue;
+                var prior=Exert(seconds,work);
+                yield return Hold(label);
+                // Later views must not be seen through this fog.
+                var visor=typeof(Expedition).GetProperty("Visor",Instance).GetValue(game);
+                visor.GetType().GetField("Lungs",Instance).SetValue(visor,prior);
+            }
+            if(Wanted("tracks") || Wanted("track-near"))
+            {
+                // Stay outside the body so its shadow does not cover the trail.
+                var behind=body.position-ahead*1.5f;
+                yield return Shot("tracks",behind+body.right*.9f+Vector3.up*1.35f,Ground(behind-ahead*.7f),50);
+                var tracks=game.GetComponent<Footprints>();
+                Debug.Log("LOOK prints "+(tracks?tracks.Count:0));
+                yield return Shot("track-near",behind+body.right*.35f+Vector3.up*.62f,Ground(behind-ahead*.15f),46);
+            }
+            var chest=body.position+Vector3.up*1.18f;
+            var side=body.right;
+            yield return Shot("suit",chest+ahead*1.9f+side*1.05f+Vector3.up*.25f,chest-Vector3.up*.02f,48,true);
+            yield return Shot("helmet",chest+ahead*.95f+side*.38f+Vector3.up*.52f,chest+Vector3.up*.44f,38,true);
+            yield return Shot("suit-back",chest-ahead*1.7f+side*.9f+Vector3.up*.3f,chest+Vector3.up*.1f,44,true);
+            yield return Shot("land",body.position+Vector3.up*1.7f,body.position+Vector3.up*1.5f-ahead*4,60);
+            // Straight into the light, where haze and translucency matter.
+            var glare=new Vector3(light.x,0,light.z).normalized;
+            yield return Shot("backlit",body.position+Vector3.up*1.7f,body.position+Vector3.up*2.1f+glare*4,60);
+            yield return Shot("sky",body.position+Vector3.up*1.7f,body.position+Vector3.up*3.2f+body.right*4,64);
+            yield return Shot("tree",body.position+Vector3.up*1.7f,body.position+Vector3.up*3.4f-ahead*6-side*5,34);
+            yield return Shot("plants",body.position+Vector3.up*.75f,Ground(body.position-ahead*3)+Vector3.up*.2f,46);
+            yield return Greenery(body.position,side,light);
+            FaunaContact? nearest=null;
+            for(int i=0;i<game.Fauna.Count;i++)
+            {
+                var animal=game.Fauna[i];
+                if(!animal.Dead && (nearest==null || (animal.Position-body.position).sqrMagnitude<(nearest.Value.Position-body.position).sqrMagnitude)) nearest=animal;
+            }
+            if(nearest is FaunaContact pose)
+            {
+                // Animals are only drawn while the game runs. Stand beside one
+                // with the clock stopped, before it can react.
+                Debug.Log($"LOOK animal {pose.Name} at {pose.Position:F1} scale {pose.Scale:F2}");
+                var flank=Vector3.Cross(Vector3.up,pose.Forward).normalized;
+                if(Vector3.Dot(flank,light)<0) flank=-flank;
+                Time.captureDeltaTime=0;
+                foreach(var (label,feet,target) in new[]{
+                    ("animal",pose.Position+(flank*2.6f+pose.Forward*1.5f)*pose.Scale,pose.Position+Vector3.up*pose.Scale*.7f),
+                    ("animal-near",pose.Position+(flank*1.0f+pose.Forward*1.9f)*pose.Scale,
+                        pose.Position+(pose.Forward*.75f+Vector3.up*.85f)*pose.Scale)})
+                {
+                    if(!Wanted(label)) continue;
+                    Time.timeScale=0;
+                    Place(feet,0);
+                    var look=Quaternion.LookRotation(target-(game.transform.position+Vector3.up*1.62f)).eulerAngles;
+                    Face(look.y,Mathf.DeltaAngle(0,look.x));
+                    yield return Hold(label);
+                }
+                Time.timeScale=1;
+            }
+            else Debug.Log("LOOK no animals nearby");
+            if(Sounder.Active) yield return Rescue(start,sunward);
+            yield return Wearer(start,sunward);
+            yield return Bubble(start,light,sunward);
+            yield return Visor(start,sunward);
+            yield return Shoal();
+            // Last, because it moves the ship to every world in turn.
+            if(Wanted("sound")) yield return SoundChecks.Run(game);
+            // Air and cloud need distance. Raise the camera over the site, then
+            // turn the shared clock back to a low sun.
+            Time.captureDeltaTime=1f/30;
+            var across=Vector3.Cross(Vector3.up,glare);
+            yield return Shot("vista",new(0,38,0),new Vector3(0,35.5f,0)+glare*40+across*22,50);
+            yield return Shot("vista-away",new(0,38,0),new Vector3(0,35.5f,0)-glare*40+across*22,50);
+            if(Wanted("clouds") || Wanted("clouds-side"))
+            {
+                // Carry the ship above the deck, so its own air is that thin.
+                var altitude=typeof(ProximityFlight).GetField("altitudeMetres",Instance);
+                var parked=altitude.GetValue(game.Local);
+                altitude.SetValue(game.Local,Convert.ChangeType(3300,altitude.FieldType));
+                game.enabled=false;
+                for(int i=0;i<40;i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }
+                yield return Shot("clouds",glare*-30+across*11+Vector3.up*9,new Vector3(0,3,0)+across*4,50);
+                yield return Shot("clouds-side",glare*30+across*14+Vector3.up*8,Vector3.up*2-across*2,50);
+                altitude.SetValue(game.Local,parked);
+                game.enabled=true;
+                yield return Frames(20);
+            }
+            if(Wanted("dusk") || Wanted("dusk-ship"))
+            {
+                BinarySystem.Reset(BinarySystem.Time+DuskEpoch());
+                yield return Frames(20);
+                light=-RenderSettings.sun.transform.forward;
+                glare=new Vector3(light.x,0,light.z).normalized;
+                across=Vector3.Cross(Vector3.up,glare);
+                Debug.Log($"LOOK dusk sun={light}");
+                yield return Shot("dusk",new(0,24,0),new Vector3(0,25,0)+glare*40+across*12,56);
+                yield return Shot("dusk-ship",-glare*21+across*9+Vector3.up*3.4f,Vector3.up*2.4f+across*2,52);
+            }
+            yield return Skies();
+            Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+            EditorApplication.Exit(failed?1:0);
+        }
+    }
+}

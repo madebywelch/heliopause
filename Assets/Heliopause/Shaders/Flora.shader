@@ -29,6 +29,7 @@ Shader "Heliopause/Flora"
             float4 blade : TEXCOORD0; // midrib distance, length, tip flex, species range
             float4 joint : TEXCOORD1; // parent weight, fork weight, branch phase, species
             float4 tissue : TEXCOORD2; // displacement from midrib, tip lever in metres
+            float4 crown : TEXCOORD3; // shelter, outward normal xz, leaflet pairs + blade identity
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
@@ -67,6 +68,8 @@ Shader "Heliopause/Flora"
         float4 _FloraCrew, _CrewWalkers[18], _CrewShips[3], _CrewAccess[9], _CrewSupports[24], _CrewBikes[3], _CrewScale;
         float4x4 _CrewHullFrames[3], _CrewBikeFrames[3];
         TEXTURE2D(_CrewShell);
+        TEXTURE2D(_RutWideMap); SAMPLER(sampler_RutWideMap); // Blue is where a wheel has rolled, from WheelRuts.cs
+        float4 _RutWide;
 
         // The ship stays at the render origin. This section follows the
         // pressure hull, low side strakes, nozzles and aft shoulders in metres.
@@ -428,6 +431,13 @@ Shader "Heliopause/Flora"
                     crush = max(crush,stamp*mark.w*soft);
                 }
             }
+            // Blades stay down along a wheel track for as long as it lasts.
+            [branch] if(soft>0 && _RutWide.z>0)
+            {
+                float2 rut=(float2(dot(root,_FloraEast.xyz),dot(root,_FloraNorth.xyz))-_RutWide.xy)*_RutWide.z;
+                if(all(abs(rut)<.49))
+                    crush=max(crush,.94*soft*smoothstep(.08,.5,SAMPLE_TEXTURE2D_LOD(_RutWideMap,sampler_RutWideMap,rut+.5,0).b));
+            }
             float3 stem = p-root;
             float lift = max(0,dot(stem,up)-.055);
             // Release along the bent stem. Preserve a short mat above the soil.
@@ -511,10 +521,11 @@ Shader "Heliopause/Flora"
             float reach = mobile*rsqrt(1+4*dot(v.pos.xz,v.pos.xz));
             v.pos.xz *= 1+reach*(.26*dwarf+.11*old-.29*young);
             float spread = .48*broad+.17*dwarf-.37*young-old*(.11+.25*v.joint.z)-.24*grazed-.12*dry;
-            float edge = length(v.tissue.xyz);
+            float3 lamina = v.color.a>0 ? v.tissue.xyz : 0;
+            float edge = length(lamina);
             // Broad far-LOD quads already represent several leaves. Bound
             // expansion independently of their proxy width and pin the root.
-            v.pos += v.tissue.xyz*(rooted*spread*rsqrt(1+7*edge*edge));
+            v.pos += lamina*(rooted*spread*rsqrt(1+7*edge*edge));
             float sag = v.tissue.w*(.17*old+.085*grazed+.045*dry-.109*young);
             sag += edge*(.26*old-.42*young-.12*dwarf);
             sag += min(.68,max(0,v.pos.y))*mobile*(.135*dwarf+.052*old);
@@ -527,21 +538,37 @@ Shader "Heliopause/Flora"
             half t = v.blade.y<0 ? 1 : saturate(v.blade.y);
             half rim = v.blade.y<0 ? 0 : saturate(abs(v.blade.x));
             half3 base = v.color.rgb;
-            half3 autumn = _WorldVariant<.5 ? half3(.86,.54,.19) :
-                _WorldVariant<1.5 ? half3(.65,.21,.20) :
-                _WorldVariant<2.5 ? half3(.91,.42,.35) : half3(.51,.44,.65);
-            half3 bud = _WorldVariant<.5 ? half3(.72,.86,.48) :
-                _WorldVariant<1.5 ? half3(.96,.76,.35) :
-                _WorldVariant<2.5 ? half3(.37,.91,.79) : half3(.65,.83,.91);
+            half3 autumn = _WorldVariant<.5 ? half3(.62,.41,.17) :
+                _WorldVariant<1.5 ? half3(.44,.15,.14) :
+                _WorldVariant<2.5 ? half3(.61,.29,.23) : half3(.36,.31,.44);
+            half3 bud = _WorldVariant<.5 ? half3(.47,.58,.25) :
+                _WorldVariant<1.5 ? half3(.64,.49,.21) :
+                _WorldVariant<2.5 ? half3(.24,.59,.48) : half3(.42,.53,.58);
             half3 pigment = base*(1+half3(-.16,.12,-.05)*broad);
             pigment = lerp(pigment,bud,young*(.22+.38*t));
-            pigment = lerp(pigment,half3(.64,.79,.75),dwarf*(.09+.27*rim));
-            pigment = lerp(pigment,half3(.95,.93,.76),pale*(.42+.34*t+.11*rim));
+            pigment = lerp(pigment,half3(.40,.51,.47),dwarf*(.09+.27*rim));
+            pigment = lerp(pigment,half3(.70,.68,.54),pale*(.42+.34*t+.11*rim));
             half fading = saturate(old*(.10+.49*t+.19*rim+.31*v.joint.z)+.23*dry+.34*grazed*t);
             pigment = lerp(pigment,autumn*(.44+.49*t+.15*v.joint.z),fading*(1-.32*pale));
             half3 wood = lerp(base,half3(.45,.42,.37),old*.52);
             v.color.rgb = lerp(wood,pigment,leaf);
             return fading;
+        }
+
+        // Resolutions trade whole blades. Each narrows onto its midrib in turn,
+        // so neither the exchange nor the far edge leaves a dither pattern. Wood
+        // keeps its girth until the other resolution stands complete around it.
+        bool Thin(inout Bud v)
+        {
+            float id = frac(v.crown.w);
+            if (id==0 || v.blade.y<0) return false;
+            float weight = UNITY_ACCESS_INSTANCED_PROP(PlantDraw,_PlantCoverage).x;
+            if (weight==0)
+                weight = 1-smoothstep(.75,1,distance(TransformObjectToWorld(float3(0,0,0)),_WorldSpaceCameraPos)/v.blade.w);
+            float width = saturate(v.crown.w<0 ? 4*abs(weight) : 5*abs(weight)-4*(weight<0 ? 1-id : id));
+            v.pos -= v.tissue.xyz*(1-width);
+            v.tissue.xyz *= width;
+            return true;
         }
 
         float3 Bend(Bud v, out float fade, out float hue, out float3 tilt)
@@ -645,14 +672,36 @@ Shader "Heliopause/Flora"
             clip(abs(weight) - (weight<0 ? 1-threshold : threshold) - .0001);
         }
 
-        void Margin(float2 pixel, float3 uv, float leaf)
+        // Leaflets alternate along the midrib and sweep towards its tip. Returns
+        // the distance from the leaflet's own rib, its half width and a hash.
+        float3 Leaflet(float2 uv, float blade)
+        {
+            float pairs = floor(blade), u = abs(uv.x);
+            float s = uv.y*pairs-.12*pairs*u+(uv.x<0 ? .5 : 0);
+            float h = frac(sin(floor(s)*12.99+(uv.x<0 ? 37 : 0)+frac(blade)*78.23)*4375.85);
+            u = min(1,u/(.80+.20*h));
+            return float3(2*abs(frac(s)-.5),1.36*pow(u+.05,.35)*pow(1-u,.60),h);
+        }
+
+        void Margin(float2 pixel, float3 uv, float leaf, float blade)
         {
             Coverage(pixel,uv.z);
+            float pairs = floor(blade);
+            float2 w = fwidth(uv.xy);
             // Notches follow the spaces between lateral veins in all passes.
-            float phase = Vein(uv.xy);
+            float phase = Vein(uv.xy), grain = fwidth(phase);
+            [branch] if (pairs>1.5)
+            {
+                // Close the gaps as they approach one pixel, at equal cover.
+                float gap = saturate(1.9-1.8*pairs*(w.y+.12*w.x));
+                float3 l = Leaflet(uv.xy,blade);
+                clip(max(lerp(.84-abs(uv.x),l.y-l.x,gap),.04-abs(uv.x)));
+                return;
+            }
+            if (pairs>.5) return;
             float serration = 1-smoothstep(.22,.49,abs(frac(phase)-.5));
             float lobes = .5 + .5*sin(uv.y*29 + uv.x*2);
-            float depth = (.051+.26*lobes*lobes) * (1-saturate(fwidth(phase)*1.6));
+            float depth = (.051+.26*lobes*lobes) * (1-saturate(grain*1.6));
             clip(1 - abs(uv.x)*leaf - depth*serration);
         }
         ENDHLSL
@@ -676,9 +725,8 @@ Shader "Heliopause/Flora"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
 
-            #include "AerialPerspective.hlsl"
+            #include "CloudShadow.hlsl"
             #include "SurfaceBRDF.hlsl"
-            float4 _RockMinerals;
 
             struct Plant
             {
@@ -689,6 +737,8 @@ Shader "Heliopause/Flora"
                 float3 local : TEXCOORD3;
                 float seed : TEXCOORD4;
                 half fading : TEXCOORD5;
+                float4 crown : TEXCOORD6; // outward normal, shelter
+                nointerpolation float blade : TEXCOORD7;
                 half4 tint : COLOR;
             };
 
@@ -714,14 +764,23 @@ Shader "Heliopause/Flora"
                 UNITY_SETUP_INSTANCE_ID(v);
                 Plant o = (Plant)0;
                 o.fading = Unfurl(v);
+                bool thin = Thin(v);
                 float hue;
                 float3 tilt;
                 o.p = Bend(v,o.uv.z,hue,tilt);
+                if (thin) o.uv.z = 1;
                 o.normal = BentNormal(v.normal,tilt);
                 o.uv.xy = v.blade.xy;
+                o.blade = v.crown.w;
+                float3 outward = float3(v.crown.y,sqrt(saturate(1-dot(v.crown.yz,v.crown.yz))),v.crown.z);
+                o.crown = float4(BentNormal(outward,tilt),v.crown.x);
                 o.local = v.pos;
                 o.seed = hue*23.87+v.joint.z*3.73;
                 o.tint = half4(SRGBToLinear(v.color.rgb) * (1+hue*half3(1.4,.5,-.4)),v.color.a);
+                // Each root's yaw is a fixed random pair. Neighbours differ in
+                // vigour and in how much they lean towards yellow.
+                float3 face = TransformObjectToWorldDir(float3(1,0,0));
+                o.tint.rgb *= (1+.17*dot(face,_FloraNorth.xyz))*(1+dot(face,_FloraEast.xyz)*half3(.24,.05,-.16));
                 if (v.blade.y < 0) TipDrop(o);
                 o.positionCS = TransformWorldToHClip(o.p);
                 return o;
@@ -790,7 +849,7 @@ Shader "Heliopause/Flora"
                     float gleam = exp2(-17*dot(highlight,highlight));
                     return half4(GroundLight()*float3(.60,.75,.86)*(.12+.34*r*r+gleam),1);
                 }
-                Margin(i.positionCS.xy,i.uv,i.tint.a);
+                Margin(i.positionCS.xy,i.uv,i.tint.a,i.blade);
                 float3 n = SafeNormalize(i.normal) * IS_FRONT_VFACE(front,1,-1);
                 float3 v = GetWorldSpaceNormalizeViewDir(i.p);
                 float3 albedo = i.tint.rgb;
@@ -803,14 +862,33 @@ Shader "Heliopause/Flora"
                 // instead of resolving a different glint at each camera step.
                 float footprint = 2*d/max(1,_ScreenParams.y*abs(UNITY_MATRIX_P[1][1]));
                 float coarse = smoothstep(.009,.066,footprint);
-                float span = max(fwidth(i.uv.x),fwidth(i.uv.y));
-                float fine = smoothstep(.12,1.1,span);
-                if (leaf > .5)
+                float pairs = floor(i.blade), id = i.blade>0 ? frac(i.blade) : 0;
+                float2 skin = i.uv.xy;
+                float fold = 0;
+                if (pairs>1.5)
+                {
+                    // Each leaflet repeats the blade at its own scale and turns
+                    // a little out of the common plane.
+                    float3 l = Leaflet(i.uv.xy,i.blade);
+                    skin = float2(l.x,abs(i.uv.x)*.7);
+                    fold = .0035*(1-l.x)+.011*(l.z-.5)*l.x;
+                    albedo *= .80+.40*l.z;
+                }
+                if (id>0) albedo *= (.78+.44*id)*lerp(float3(1,1,1),float3(1.16,1.02,.78),frac(id*7.3));
+                [branch] if (pairs==1)
+                {
+                    // A few millimetres of grass show parallel veins and little else.
+                    float u = abs(i.uv.x), vein = 3.5*u, spacing = fwidth(vein);
+                    float ribs = (1-smoothstep(.02,.09+spacing,abs(frac(vein)-.5)))*(1-saturate(spacing*2));
+                    albedo *= (.92+.22*u+.20*ribs)*(1-i.fading*.34*id);
+                    relief = .0002*ribs;
+                }
+                else if (leaf > .5)
                 {
                     float4 cells = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*2.47);
                     float4 spots = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*11.37+cells.ara*.072);
-                    float u = abs(i.uv.x);
-                    float vein = Vein(i.uv.xy) + cells.a*.087;
+                    float u = abs(skin.x);
+                    float vein = Vein(skin) + cells.a*.087;
                     float spacing = fwidth(vein);
                     float ribs = (1-smoothstep(.013,.053+spacing,abs(frac(vein)-.5)))*(1-saturate(spacing*2));
                     float aa = fwidth(u);
@@ -821,10 +899,10 @@ Shader "Heliopause/Flora"
                     float dryPatch = i.fading*smoothstep(.50,.86,cells.r+.29*spots.b+.17*rim);
                     float marrow = .75*spine+.38*ribs+.19*network;
                     albedo *= .63 + .20*u + .4*cells.a + .25*spots.r;
-                    albedo += (marrow+.42*rim)*(albedo+.051)*float3(.92,.99,.55);
-                    albedo = lerp(albedo,float3(.29,.16,.05),.77*freckles);
+                    albedo += (.45*marrow+.16*rim)*(albedo+.016)*float3(.92,.99,.55);
+                    albedo = lerp(albedo,float3(.115,.062,.02),.6*freckles);
                     albedo *= 1-dryPatch*float3(.28,.48,.53);
-                    relief = .00048*(marrow+cells.a*.73+spots.a*.21) + .0007*spine;
+                    relief = .00048*(marrow+cells.a*.73+spots.a*.21) + .0007*spine + fold;
                     float2 du = ddx(i.uv.xy), dv = ddy(i.uv.xy);
                     float3 dx = ddx(i.p), dy = ddy(i.p);
                     [branch] if (d<8 && wet>.02)
@@ -850,11 +928,18 @@ Shader "Heliopause/Flora"
                 n = Relief(i.p,n,relief*(1-coarse));
                 albedo = lerp(albedo,i.tint.rgb,coarse*.86);
                 albedo *= 1-.16*wet-.21*bead;
-                float sky = .68+.32*dot(n,_FloraUp.xyz);
-                float3 color = albedo * GroundLight() * (.21+.40*sky) * float3(.76,.88,1);
-                float smoothness = lerp(.21,.47,leaf)+wet*lerp(.19,.115,leaf);
+                float3 up = _FloraUp.xyz;
+                float shelter = i.crown.w;
+                // A crown scatters light as one body. Blades keep part of their
+                // own slope up close, and yield to that body with distance.
+                float3 body = id>0 ? SafeNormalize(lerp(n,SafeNormalize(i.crown.xyz),lerp(.38,.80,coarse))) : n;
+                float3 color = albedo * GroundLight() * (.17+.44*(.5+.5*dot(body,up))) * (1-.76*shelter)
+                             * lerp(float3(.80,.90,.97),float3(.86,1,.62),shelter);
+                // Seen from below, a leaf is lit by the sky behind it.
+                if (id>0) color += LeafGlow(albedo)*GroundLight()*(.62*saturate(.2-dot(n,up))*(1-shelter));
+                float smoothness = lerp(.21,.40,leaf)+wet*lerp(.19,.17,leaf);
                 smoothness = lerp(smoothness,.91,bead);
-                float glint = saturate(dot(reflect(-v,n),_FloraUp.xyz));
+                float glint = saturate(dot(reflect(-v,n),up));
                 color += GroundLight()*float3(.17,.25,.34)*bead*glint*glint;
                 DielectricSurface surface = Dielectric(n,v,smoothness,lerp(.039,.021,wet));
                 float2 screenUV = GetNormalizedScreenSpaceUV(i.positionCS);
@@ -862,7 +947,15 @@ Shader "Heliopause/Flora"
                 color *= ao.indirectAmbientOcclusion;
                 float4 shadow = TransformWorldToShadowCoord(i.p,false);
                 Light sun = GetMainLight(shadow,i.p,half4(1,1,1,1),true,false);
-                color += SurfaceLight(sun,surface,n,v,albedo,leaf)*ao.directAmbientOcclusion;
+                sun.shadowAttenuation *= CloudBeam(i.p);
+                // Past the shadow map the crown still shades its own far side.
+                float depth = shelter*saturate(.85-.75*dot(i.crown.xyz,sun.direction));
+                sun.shadowAttenuation *= exp2(-depth*lerp(.5,3.6,GetMainLightShadowFade(i.p)));
+                // Leaves overhead pass on part of what they intercept.
+                if (id>0) sun.shadowAttenuation = max(sun.shadowAttenuation,.28*(1-shelter));
+                float gloss = (1-.8*shelter)*(1-.92*coarse);
+                color += (id>0 ? LeafLight(sun,surface,n,body,v,albedo,gloss) : SurfaceLight(sun,surface,n,v,albedo,leaf))
+                       * ao.directAmbientOcclusion;
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
                     InputData inputData = (InputData)0;
                     inputData.positionWS = i.p;
@@ -870,17 +963,10 @@ Shader "Heliopause/Flora"
                     uint lightCount = GetAdditionalLightsCount();
                     LIGHT_LOOP_BEGIN(lightCount)
                         Light lamp = GetAdditionalLight(lightIndex,i.p,half4(1,1,1,1),true);
-                        color += SurfaceLight(lamp,surface,n,v,albedo,leaf)*ao.directAmbientOcclusion;
+                        color += (id>0 ? LeafLight(lamp,surface,n,body,v,albedo,gloss) : SurfaceLight(lamp,surface,n,v,albedo,leaf))
+                               * ao.directAmbientOcclusion;
                     LIGHT_LOOP_END
                 #endif
-                // Integrate unresolved sides of the shoot with the local
-                // ground return. Keep the full surface model at walking range.
-                float3 soil = lerp(float3(.105,.157,.122),float3(.44,.254,.126),Biome(_WorldVariant));
-                if (_WorldVariant>2.5) soil = float3(.27,.33,.36);
-                soil *= max(.58,_RockMinerals.rgb);
-                float3 group = lerp(albedo,soil,.16+.49*fine);
-                float3 diffuse = TerrainLight(dot(_MainLightPosition.xyz,_FloraUp.xyz))*group;
-                color = lerp(color,diffuse,coarse*(.55+.40*fine));
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,d*.71,unity_FogColor.rgb);
                 float extinction = d*_MarineFog.w*.71;
                 return half4(ExteriorAir(lit,i.p,d,1-exp(-min(36,extinction*extinction))),1);
@@ -895,12 +981,13 @@ Shader "Heliopause/Flora"
             float4 uv : TEXCOORD0;
             float3 normal : TEXCOORD1;
             float3 p : TEXCOORD2;
+            nointerpolation float blade : TEXCOORD3;
         };
 
         half4 DepthFrag(Depth i) : SV_Target
         {
             ClearVessel(i.p);
-            Margin(i.positionCS.xy,i.uv.xyz,i.uv.w);
+            Margin(i.positionCS.xy,i.uv.xyz,i.uv.w,i.blade);
             return i.positionCS.z;
         }
 
@@ -908,11 +995,14 @@ Shader "Heliopause/Flora"
         {
             UNITY_SETUP_INSTANCE_ID(v);
             Unfurl(v);
+            bool thin = Thin(v);
             Depth o;
             float hue;
             float3 tilt;
             o.uv = float4(v.blade.xy,0,v.color.a);
             o.p = Bend(v,o.uv.z,hue,tilt);
+            if (thin) o.uv.z = 1;
+            o.blade = v.crown.w;
             o.positionCS = TransformWorldToHClip(o.p);
             o.normal = BentNormal(v.normal,tilt);
             return o;
@@ -937,11 +1027,14 @@ Shader "Heliopause/Flora"
             {
                 UNITY_SETUP_INSTANCE_ID(v);
                 Unfurl(v);
+                bool thin = Thin(v);
                 Depth o;
                 float hue;
                 float3 tilt;
                 o.uv = float4(v.blade.xy,0,v.color.a);
                 float3 p = Bend(v,o.uv.z,hue,tilt);
+                if (thin) o.uv.z = 1;
+                o.blade = v.crown.w;
                 o.p = p;
                 float3 n = BentNormal(v.normal,tilt);
                 o.normal = n;
@@ -988,7 +1081,7 @@ Shader "Heliopause/Flora"
             half4 NormalFrag(Depth i, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 ClearVessel(i.p);
-                Margin(i.positionCS.xy,i.uv.xyz,i.uv.w);
+                Margin(i.positionCS.xy,i.uv.xyz,i.uv.w,i.blade);
                 float3 n = SafeNormalize(i.normal) * IS_FRONT_VFACE(front,1,-1);
                 return half4(PackNormalWSToTexture(n),0);
             }

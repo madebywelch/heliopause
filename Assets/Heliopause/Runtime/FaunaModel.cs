@@ -54,9 +54,12 @@ namespace Heliopause
                 };
             }
 
-            public void Flush()
+            public void Flush(Camera mirror=null)
             {
                 if(count==0) return;
+                var render=this.render;
+                render.camera=mirror;
+                render.layer=mirror?0:FloraField.Scenery;
                 render.matProps.SetVectorArray(Motion,gait);
                 render.matProps.SetVectorArray(Variation,individual);
                 render.matProps.SetVectorArray(Attention,focus);
@@ -120,9 +123,10 @@ namespace Heliopause
             batch.individual[i]=new Vector4((seed>>16)/65535f,(seed&65535)/65535f,animal.BodyPlan,seconds);
         }
 
-        public void Flush()
+        // Name a camera to draw for a helmet reflection and nobody else.
+        public void Flush(Camera mirror=null)
         {
-            foreach(var batch in batches) batch?.Flush();
+            foreach(var batch in batches) batch?.Flush(mirror);
         }
 
         public void Dispose()

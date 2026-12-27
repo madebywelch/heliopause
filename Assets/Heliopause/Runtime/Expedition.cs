@@ -37,6 +37,7 @@ namespace Heliopause
         public bool Leveling {get; private set;}
         public HeldTools Tools {get;private set;}
         public StormExposure Exposure {get;}=new();
+        internal Visor Visor {get;}=new();
         public Footing Feet {get; private set;}
         public FaunaField Fauna {get; private set;}
         public BoardingSteps steps;
@@ -74,6 +75,7 @@ namespace Heliopause
         float azimuth, elevation, seaCameraOffset;
         Quaternion observerFrame=Quaternion.identity;
         bool followImpact;
+        float engineHeard;
         RaycastHit[] viewHits=new RaycastHit[24];
         Transform helmet;
         Quaternion helmetBase;
@@ -141,9 +143,11 @@ namespace Heliopause
         bool doorsLocked;
         string notice;
         PilotSeat pilotSeat;
+        SuitFinish suitFinish;
+        SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat=KestrelLounge.Aft;
         float WindowYaw => Model ? -90 : 69;
-        enum Use { None, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Trike }
+        enum Use { None, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Trike, Cell }
         Use focus;
 
         void Start()
@@ -176,8 +180,11 @@ namespace Heliopause
             yaw = transform.eulerAngles.y;
             pitch = 5;
             Crew=new CrewSession(this);
+            suitFinish=new SuitFinish(suit);
             Feet=new Footing(this,motor);
             if(Model && suit) pilotSeat=PilotSeat.Install(this);
+            if(suit) suitSkin=new SuitSkin(suit);
+            if(pilot) pilotSkin=new SuitSkin(pilot);
             if(Model)
             {
                 Power=new(new Reactor());
@@ -191,7 +198,9 @@ namespace Heliopause
             Fauna=new FaunaField(this);
             Marine=new MarineField(this);
             CameraResponse.Install(this);
+            HelmetMirror.Install(this);
             if(!Model) ShipDetail.Install(this);
+            Cells=new FuelCells(this);
             Tools=new HeldTools(this);
             if(Application.isEditor && Application.isBatchMode && !preview)
             {
@@ -331,6 +340,7 @@ namespace Heliopause
         void LateUpdate()
         {
             Crew?.Present(Time.unscaledDeltaTime);
+            if(!AtTitle) Cells?.Draw(Time.deltaTime);
             Tools?.Tick(Time.deltaTime);
             Debris.Draw(this);
         }
@@ -348,7 +358,10 @@ namespace Heliopause
             Marine?.Dispose();
             Crew?.Dispose();
             Tools?.Dispose();
+            Cells?.Dispose();
+            Visor.Dispose();
             pilotSeat?.Dispose();
+            suitFinish?.Dispose();
             Fauna?.Dispose();
             Bay?.Dispose();
             Debris.Dispose();
@@ -512,7 +525,7 @@ namespace Heliopause
             }
             else if(Crew.Visiting && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat && focus==Use.None)
                 Target=Crew.CabinControl(click);
-            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Trike) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
+            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Trike or Use.Cell) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
             {
                 Target=joinery.PointAt(eyes.transform.position,eyes.transform.forward,click);
                 var localSwitch=Target==null ? systems.Target(eyes.transform.position,eyes.transform.forward) : null;
@@ -557,6 +570,7 @@ namespace Heliopause
             }
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.eKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame))) Interact();
+            else if(focus==Use.Cell && k.fKey.wasPressedThisFrame) MountTrike();
             Simulate(k,dt);
         }
 
@@ -585,6 +599,9 @@ namespace Heliopause
             if(Seat==Station.Berth && Bunk.Tick(dt,ref yaw,ref pitch)) Seat=Station.Walking;
             weather.Simulate(this,dt);
             Exposure.Tick(this,dt);
+            Visor.Tick(this,dt);
+            suitSkin?.Show(Visor.Lungs,Visor.Wetness,Outside && !InOrbit);
+            pilotSkin?.Show(Visor.Lungs,Visor.Wetness,false);
             Warning.Tick(dt);
             if(Model) KestrelHelm.Drive(Throttle,-rollRate/39f,-turnRate.y/25f,turnRate.x/25f);
             UpdateView(dt);
@@ -624,6 +641,7 @@ namespace Heliopause
             else
             {
                 var ray=new Ray(eyes.transform.position,eyes.transform.forward);
+                if(AimCell(ray)) return;
                 if(AimTrike(ray)) return;
                 if(AimFreight(ray)) return;
                 float reach=Model ? Outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
@@ -671,6 +689,12 @@ namespace Heliopause
                 {
                     Prompt=CarryingPrompt(held);
                 }
+                else if(Cells.Held!=null)
+                {
+                    if(Cells.AimFloor(ray)) focus=Use.Cell;
+                    Prompt=hit && surface.collider.name is "Helm" or "Settee" or "Chart desk" or "Folding seat" or "Berth" or "Berth pillow" ?
+                        "Set down the fuel cell first" : Cells.Prompt;
+                }
                 else if(Model && contact && surface.collider.name=="Settee" && !Outside && !steps.Overturned &&
                     KestrelLounge.Aim(ray,out var cushion))
                 {
@@ -713,6 +737,7 @@ namespace Heliopause
             switch (focus)
             {
                 case Use.Freight: HandleFreight(); break;
+                case Use.Cell: HandleCell(); break;
                 case Use.Hatch:
                     if(Crew.Visiting) Crew.Act(CrewAction.Hatch,Crew.Me.Aboard);
                     else ToggleHatch();
@@ -774,11 +799,15 @@ namespace Heliopause
             }
             if(!RampRequested && !CargoRamp.CanDeploy(this))
             {
-                Notify(FreightLanded ? "Unsafe slope or obstruction behind the stern" :
+                Notify(FreightLanded ? "Something solid is blocking the stern ramp" :
                     CargoRamp.Airborne(this) ? "Clear the stern deployment path" : "Land on dry ground first");
                 return false;
             }
-            if(!RampRequested) doorsLocked=false;
+            if(!RampRequested)
+            {
+                doorsLocked=false;
+                if(FreightLanded && !CargoRamp.Footed) Notify("Lowering ramp   Check the step");
+            }
             RampRequested=!RampRequested;
             return true;
         }
@@ -1052,7 +1081,9 @@ namespace Heliopause
                 return;
             }
             Local.Lift();
-            if(Local.Lifting) sounds.Lift();
+            if(!Local.Lifting) return;
+            sounds.Lift();
+            if(Cells.LeftOutside() is >0 and int left) Notify(left==1?"Fuel cell left outside":$"{left} fuel cells left outside",4);
         }
 
         void Flight(Keyboard k, float dt)
@@ -1210,7 +1241,7 @@ namespace Heliopause
             if(InOrbit) Route.Observe(Path,Attitude,Crew?.Active==true?Warp:1);
             else if(Altitude>2400) Route.Track(Latitude,SurfaceAngle,Altitude);
             if((oldHeight<Squall.AtmosphereTop)!=(Altitude<Squall.AtmosphereTop) && envelope)
-                switches.PlayOneShot(envelope,Settings.ambience*.56f);
+                switches.Strike(envelope,Settings.ambience*.56f);
             float spooled=DriveResponse.Pressure(EngineSpool);
             Output=Mathf.MoveTowards(Output,EngineOn?(.045f+.955f*power)*spooled:0,dt*1.2f);
             MixEngine(dt);
@@ -1240,7 +1271,9 @@ namespace Heliopause
             float spool=DriveResponse.Pressure(EngineSpool);
             float level=spool*transmission*Settings.engine*(Route.Active?.14f:1);
             float fade=1-Mathf.Exp(-12*dt);
-            engines.volume=Mathf.Lerp(engines.volume,(.18f+.68f*Mathf.Sqrt(Output))*level,fade);
+            float roar=(.18f+.68f*Mathf.Sqrt(Output))*level;
+            if(!Exterior && !Outside) roar=EngineFeedback.Settle(ref engineHeard,roar,dt);
+            engines.volume=Mathf.Lerp(engines.volume,roar,fade);
             engines.pitch=.41f+.24f*spool+Output*.78f;
             starter.volume=.48f*level;
             starter.pitch=.76f+.24f*spool;

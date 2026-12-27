@@ -22,6 +22,8 @@ namespace Heliopause
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly CharacterController player;
         float lift,clearance=1;
+        bool hauling;
+        readonly CellHands cells;
         static readonly Vector3 ScreenCenter=new(0,.124f,-.034f);
         static readonly Color White=new(.87f,.96f,1),Cyan=new(.22f,.93f,.83f),
             Grid=new(.08f,.275f,.305f),Amber=new(1,.58f,.17f);
@@ -44,6 +46,7 @@ namespace Heliopause
             mount=Child(game.eyes.transform,"Hand instruments");
             mount.gameObject.SetActive(false);
             hand=ToolGrip.Create(game,mount);
+            cells=new CellHands(game,this,mount,hand);
             var lit=Shader.Find("Universal Render Pipeline/Lit");
             void Finish(int i,string label,uint hex,float metal,float smooth)
             {
@@ -92,6 +95,7 @@ namespace Heliopause
         public void Dispose()
         {
             hand.Dispose();
+            cells.Dispose();
             display.Dispose();
             gauge.Dispose();
             Object.Destroy(ink);
@@ -218,6 +222,24 @@ namespace Heliopause
             }
         }
 
+        // Retract on the same sight lines, including both far corners.
+        // A sphere sweep starting inside a close wall would miss it.
+        internal float Retract(Transform eye,Vector3 grip,Quaternion attitude,Vector3 half,Vector3 handle,float scale,float dt)
+        {
+            float target=1;
+            for(int i=0;i<9;i++)
+            {
+                var corner=i==8?Vector3.zero:Vector3.Scale(half,new((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+                var axis=eye.TransformDirection(grip+attitude*(corner-handle)*scale);
+                float length=axis.magnitude;
+                int n=Physics.RaycastNonAlloc(eye.position,axis/length,hits,length+.012f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                for(int j=0;j<n;j++)
+                    if(hits[j].collider!=player) target=Min(target,Max(.13f,(hits[j].distance-.012f)/length));
+            }
+            return clearance=Min(target,clearance+dt*3);
+        }
+
         void Carry(Shipment job,float dt)
         {
             var cam=game.eyes;
@@ -234,21 +256,7 @@ namespace Heliopause
             var grip=new Vector3(Min(.28f,.243f*span),
                 half*(-.123f-.57f*(1-raised)+.016f*sway*Sin(2*phase)),.551f);
             var attitude=Quaternion.Euler(-7,-16,2.5f*sway*Cos(phase));
-            // Retract on the same sight lines, including both far corners.
-            // A sphere sweep starting inside a close wall would miss it.
-            float target=1;
-            for(int i=0;i<9;i++)
-            {
-                var corner=i==8?Vector3.zero:Vector3.Scale(FreightCase.Size,
-                    new((i&1)==0?-.5f:.5f,(i&2)==0?-.5f:.5f,(i&4)==0?-.5f:.5f));
-                var axis=eye.TransformDirection(grip+attitude*(corner-FreightCase.Handle)*scale);
-                float length=axis.magnitude;
-                int n=Physics.RaycastNonAlloc(eye.position,axis/length,hits,length+.012f,
-                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-                for(int j=0;j<n;j++)
-                    if(hits[j].collider!=player) target=Min(target,Max(.13f,(hits[j].distance-.012f)/length));
-            }
-            clearance=Min(target,clearance+dt*3);
+            Retract(eye,grip,attitude,FreightCase.Size*.5f,FreightCase.Handle,scale,dt);
             mount.localPosition=grip*clearance;
             mount.localScale=Vector3.one*(scale*clearance);
             mount.localRotation=attitude*FreightCase.Glove;
@@ -261,14 +269,16 @@ namespace Heliopause
             var kit=game.Pack;
             bool free=Inventory.OnFoot(game) && !kit.Open;
             var job=free?game.Freight?.CarriedBy(game.FreightPeer):null;
-            var desired=free && job==null && !kit.Scoped?kit.Held:Tool.None;
-            if(desired!=Current || Carrying!=(job!=null))
+            bool laden=cells.Tick(free && job==null,dt);
+            var desired=free && job==null && !laden && !kit.Scoped?kit.Held:Tool.None;
+            if(desired!=Current || Carrying!=(job!=null) || laden!=hauling)
             {
                 if(Visible) items[(int)Current].gameObject.SetActive(false);
                 Current=desired;
                 Reading=null;
                 lift=0;
-                if(!Visible && job==null) hand.Pose(0,0,1);
+                hauling=laden;
+                if(!Visible && job==null && !laden) hand.Pose(0,0,1);
                 if(job!=null && !cargo)
                 {
                     cargo=FreightCase.Build(mount);
@@ -278,7 +288,7 @@ namespace Heliopause
                         renderer.shadowCastingMode=ShadowCastingMode.Off;
                 }
                 if(cargo) cargo.gameObject.SetActive(job!=null);
-                mount.gameObject.SetActive(Visible || job!=null);
+                mount.gameObject.SetActive(Visible || job!=null || laden);
                 if(Visible) items[(int)Current].gameObject.SetActive(true);
             }
             if(job!=null) { Carry(job,dt); return; }
@@ -291,16 +301,17 @@ namespace Heliopause
             float view=InverseLerp(.249f,.625f,half);
             float scale=Min(half/.453f,half*cam.aspect/.73f)*Lerp(1,.845f,view);
             bool detector=Current==Tool.Detector;
-            float time=Time.time;
+            // The arms ride on the ribs, and tired lungs lift them further.
+            float breath=game.Visor.Lungs.Swell;
             // As the lens zooms, keep the glass below the sightline and
             // leave room for the animal to move across the reticle.
             float side=Min(Lerp(detector?.253f:.277f,.246f,view),.52f/cam.aspect);
             float depth=detector?Lerp(.407f,.385f,view):.385f;
             float drop=detector?Lerp(.43f,.316f,view):.316f;
             var center=new Vector3(2*depth*half*cam.aspect*side,
-                depth*half*(-drop+.009f*Sin(time*1.82f)-.86f*(1-raised)),depth);
+                depth*half*(-drop+.011f*(breath-.5f)-.86f*(1-raised)),depth);
             var turn=Quaternion.LookRotation(center,Vector3.up)*
-                Quaternion.Euler(-5,detector?-4:-23,1.4f*Sin(time*1.11f)-16*(1-raised));
+                Quaternion.Euler(-5,detector?-4:-23,1.1f*(breath-.5f)-16*(1-raised));
             var pivot=detector?ScreenCenter:new Vector3(0,.125f,0);
 
             // Slide back along the same viewing ray near a wall. Screen and

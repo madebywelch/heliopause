@@ -184,10 +184,10 @@ namespace Heliopause
             int meshes=0;
             foreach(int world in new[]{0,2})
             {
-                // Compare against the previous sedge and rush budgets. The
-                // rain sprites are independent of the blade tessellation.
-                int[] limits=world==0?new[]{150,35,13}:new[]{182,25,9};
-                int[] shoots=world==0?new[]{13,9,5}:new[]{10,7,3};
+                // Fine turf carries five tillers per root. The rain
+                // sprites are independent of the blade tessellation.
+                int[] limits=world==0?new[]{350,105,25}:new[]{325,97,22};
+                int[] shoots=world==0?new[]{58,26,12}:new[]{54,24,11};
                 for(int v=0;v<FloraLineage.Varieties;v++)
                 for(int p=0;p<FloraLineage.Populations;p++)
                 {
@@ -217,7 +217,7 @@ namespace Heliopause
                     }
                 }
             }
-            Check(meshes==36,$"{meshes} sedge and rush meshes retain tip positions within previous blade triangle budgets");
+            Check(meshes==36,$"{meshes} sedge and rush meshes retain tip positions within their blade triangle budgets");
 
             foreach(int pitch in new[]{0,40})
             {

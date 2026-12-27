@@ -299,9 +299,23 @@ namespace Heliopause
             grade.contrast.Override(4);
             grade.saturation.Override(-4);
             var bloom=Effect<Bloom>();
-            bloom.threshold.Override(.96f);
+            bloom.threshold.Override(1.3f);
             bloom.intensity.Override(.23f);
-            bloom.scatter.Override(.58f);
+            bloom.scatter.Override(.68f);
+            // The sun disc is far brighter than any lit panel. Cap the glare
+            // it can spread so a single pixel of it cannot flood the frame.
+            bloom.clamp.Override(1000);
+            bloom.highQualityFiltering.Override(true);
+            var mirror=Effect<ScreenSpaceReflectionVolumeSettings>();
+            mirror.clampReflectedColor.Override(true);
+            mirror.maxColorValue.Override(8);
+            mirror.resolution.Override(ScreenSpaceReflectionVolumeSettings.Resolution.Half);
+            mirror.upscalingMethod.Override(ScreenSpaceReflectionVolumeSettings.UpscalingMethod.Bilateral);
+            mirror.marchingMethod.Override(ScreenSpaceReflectionVolumeSettings.MarchingMethod.Hierarchical);
+            mirror.minimumSmoothness.Override(.35f);
+            mirror.smoothnessFadeStart.Override(.55f);
+            mirror.maxRayLength.Override(20);
+            mirror.temporalFiltering.Override(false);
             Effect<Vignette>().intensity.Override(.19f);
             var blur=Effect<MotionBlur>();
             blur.mode.Override(MotionBlurMode.CameraOnly);

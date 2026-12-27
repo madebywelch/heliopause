@@ -13,12 +13,20 @@ namespace Heliopause
         void EnsureTrike()
         {
             if(CargoRamp!=null && !AtTitle && Crew is { Visiting:false, Connecting:false })
+            {
+                Cells.Provision();
                 Trike??=new CargoTrike(this);
+            }
         }
 
         bool AimTrike(Ray ray)
         {
             if(Trike?.Hit(ray)!=true) return false;
+            if(Cells.Held!=null)
+            {
+                Prompt="Fit the fuel cell below the saddle or set it down to ride";
+                return true;
+            }
             focus=Use.Trike;
             string service=Trike.ServicePrompt;
             Prompt=Trike.Servicing ? service :
@@ -29,10 +37,10 @@ namespace Heliopause
 
         void MountTrike()
         {
-            if(Seat!=Station.Walking || Trike==null) return;
+            if(Seat!=Station.Walking || Trike==null || Cells.Held!=null) return;
             if(!Trike.Mount())
             {
-                if(Trike.Servicing) Notify("R   Disconnect service hose",1.8f);
+                if(Trike.Servicing) Notify("R   Disconnect charger and O2",1.8f);
                 else if(Trike.CrewBlocked) Notify("Seat occupied",1.8f);
                 return;
             }
@@ -55,13 +63,15 @@ namespace Heliopause
             EnsureTrike();
             if(Trike==null) return;
             if(weather.DebugPanel.Open) k=null;
-            if(Seat==Station.Walking && focus==Use.Trike && k!=null && k.rKey.wasPressedThisFrame &&
+            Trike.ShowCells(dt);
+            if(Seat==Station.Walking && focus is Use.Trike or Use.Cell && k!=null && k.rKey.wasPressedThisFrame &&
                !Trike.Riding && (Trike.Docked || Trike.Servicing) &&
                Trike.Hit(new Ray(eyes.transform.position,eyes.transform.forward)))
                 Notify(Trike.ToggleService(),1.6f);
             Trike.TickService(dt);
             if(Seat!=Station.Riding)
             {
+                Trike.Settle(dt);
                 Trike.ServiceDisplay();
                 return;
             }
@@ -82,6 +92,7 @@ namespace Heliopause
             Trike.Tick(k,dt);
             if(Trike.Riding)
             {
+                Footprints.Roll(this,0,Trike.Gear,dt);
                 var root=Trike.Root;
                 transform.SetPositionAndRotation(root.position,root.rotation);
                 Trike.PlaceEyes(eyes.transform,yaw,pitch,dt);
@@ -115,6 +126,7 @@ namespace Heliopause
         Vector3 skid;
         float speed,steer;
         bool blocked;
+        float freight;
         int mountedFrame;
         CargoRamp Ramp => game.CargoRamp;
         internal TrikeModel Model { get; }
@@ -129,9 +141,22 @@ namespace Heliopause
         internal bool Braking {get;private set;}
         public bool Powered {get;private set;}
         public bool Riding {get;private set;}
-        public const float FuelCapacity=8;
-        double fuel=FuelCapacity;
-        public float FuelLitres => (float)fuel;
+        // Two removable fuel cells either side of the spine. The ledger keeps
+        // the charge with the cell, wherever it is carried next.
+        public const float BatteryKWh=(float)(CellLedger.Bays*FuelCell.Capacity);
+        readonly TrikeCells bays;
+        CellLedger Ledger => game.Cells.Ledger;
+        double charge => Ledger.Stored(CellPlace.Bay,game.FreightPeer);
+        public float ChargeKWh => (float)charge;
+        public int Fitted => Ledger.Count(CellPlace.Bay,game.FreightPeer);
+        // One cell cannot deliver the current of two.
+        internal float Strength => Ledger.Count(CellPlace.Bay,game.FreightPeer,true)==1?.64f:1;
+        // Electronics, the hub motors and the climb in metres per second. A
+        // full pair lasts about half an hour of hard driving on the level.
+        internal static double LoadKW(float drive,bool loaded,float strength,float rise) =>
+            .42+Mathf.Abs(drive)*((loaded?22.5:19)*strength+(loaded?6:5.1)*Mathf.Max(0,rise));
+        internal TrikeDash.Bays Gauges => TrikeDash.Bays.Read(Ledger,game.FreightPeer);
+        internal void ShowCells(float dt) => bays.Tick(game.FreightPeer,dt);
         public bool Inside => InBay(Root.position,Root.rotation);
         public bool Docked => !Riding && Inside;
         public bool Loaded => caseView && caseView.gameObject.activeSelf;
@@ -152,10 +177,10 @@ namespace Heliopause
             return Mathf.Abs(p.x)+x<2.19f && p.z-z>=-17.58f && p.z+z< -9.69f;
         }
 
-        public void RestoreFuel(float litres)
+        public void RestoreCharge(float kWh)
         {
             DisconnectService();
-            fuel=float.IsFinite(litres)?Mathf.Clamp(litres,0,FuelCapacity):0;
+            Ledger.Divide(game.FreightPeer,float.IsFinite(kWh)?kWh:0);
         }
 
         public bool RestorePark(Vector3 p,Quaternion r)
@@ -165,6 +190,7 @@ namespace Heliopause
             if(Obstructed(p,r,out _)) return false;
             DisconnectService();
             Root.SetPositionAndRotation(p,r);
+            Model.Springs.Forget();
             return true;
         }
 
@@ -187,8 +213,9 @@ namespace Heliopause
         }
         internal string Guide => CrewBlocked ? "Crew ahead     Brake or reverse" :
             blocked ? "Path blocked     Reverse or turn" :
-            fuel<=0 ? "Empty tank     W / S   Push     F   Dismount" :
-            !Powered ? "I   Start engine     Option   Display     F   Dismount" :
+            Fitted==0 ? "No fuel cell fitted     W / S   Push     F   Dismount" :
+            charge<=0 ? "Fuel cells flat     W / S   Push     F   Dismount" :
+            !Powered ? "I   Power on     Option   Display     F   Dismount" :
             "W / S   Drive     A / D   Steer     Space   Brake     Option   Display     F   Dismount";
 
         internal CargoTrike(Expedition game)
@@ -199,6 +226,7 @@ namespace Heliopause
             Root.SetPositionAndRotation(Park,Quaternion.Euler(0,180,0));
             chassis=Model.Contact();
             Tether=new TrikeTether(game,this);
+            bays=new TrikeCells(game.Cells,Model,game.FreightPeer);
         }
 
         internal bool Hit(Ray ray) => Available && !Riding &&
@@ -228,6 +256,7 @@ namespace Heliopause
                 if(!caseView) caseView=FreightCase.Build(Model.CargoMount);
                 FreightCase.Condition(caseView,job.Condition,job.Kind);
                 caseView.gameObject.SetActive(true);
+                freight=job.Kilograms;
             }
             return true;
         }
@@ -238,6 +267,7 @@ namespace Heliopause
         {
             DisconnectService();
             ReleaseRider();
+            bays.Rest();
             Model.Visible(false);
         }
 
@@ -274,7 +304,7 @@ namespace Heliopause
 
         internal bool TogglePower()
         {
-            if(!Riding || !Powered && fuel<=0) return false;
+            if(!Riding || !Powered && charge<=0) return false;
             Powered=!Powered;
             return true;
         }
@@ -291,12 +321,14 @@ namespace Heliopause
             float turn=keys==null?0:(keys.dKey.isPressed?1:0)-(keys.aKey.isPressed?1:0);
             if(Powered)
             {
-                fuel=System.Math.Max(0,fuel-dt*(.35+Mathf.Abs(drive)*(Loaded?3.85:3.25))/3600);
-                if(fuel<=0) Powered=false;
+                float rise=game.InOrbit || game.Hovering?0:Vector3.Dot(GravityUp,Root.forward)*speed;
+                Ledger.Drain(game.FreightPeer,dt*LoadKW(drive,Loaded,Strength,rise)/3600);
+                if(charge<=0) Powered=false;
             }
             Throttle=Powered?drive:0;
             Model.SetPower(Powered,Powered && Headlamp);
-            Drive(fuel>0?Throttle:drive,turn,Braking,dt);
+            Drive(charge>0?Throttle:drive,turn,Braking,dt);
+            Model.Pose();
             rider?.Show(Model.Fork);
         }
 
@@ -304,6 +336,7 @@ namespace Heliopause
         {
             DisposeDash();
             Tether?.Dispose();
+            bays?.Dispose();
             Model.Dispose();
         }
     }

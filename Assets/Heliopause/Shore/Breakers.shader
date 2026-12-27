@@ -30,7 +30,7 @@ Shader "Heliopause/Breakers"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            #include "../Shaders/AerialPerspective.hlsl"
+            #include "../Shaders/CloudShadow.hlsl"
             #include "../Shaders/TerrainNoise.hlsl"
             TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
             #include "SeaOptics.hlsl"
@@ -129,6 +129,7 @@ Shader "Heliopause/Breakers"
                 float3 sun = TransformWorldToObjectDir(_MainLightPosition.xyz);
                 float4 shadowCoord = TransformWorldToShadowCoord(i.pos,false);
                 Light beam = GetMainLight(shadowCoord,i.pos,half4(1,1,1,1),true,false);
+                beam.shadowAttenuation *= CloudBeam(i.pos);
                 float3 illumination = GroundLight()*(.64+.36*beam.shadowAttenuation);
                 float3 sky = WaterSky(skin,r,illumination);
                 float3 minerals = _SeaMinerals.w > 0 ? _SeaMinerals.rgb : float3(1,1,1);
@@ -200,7 +201,7 @@ Shader "Heliopause/Breakers"
                 water = lerp(submerged,water,smoothstep(-.07,.04,v.y));
                 float extinction = dist*_MarineFog.w;
                 float haze = 1-exp(-min(36,extinction*extinction));
-                return half4(ExteriorAir(lerp(water,_MarineFog.rgb,haze),i.pos,dist,haze,1),1-fade);
+                return half4(ExteriorAir(lerp(water,HazeRadiance(PlanetVector(-v)),haze),i.pos,dist,haze,1),1-fade);
             }
             ENDHLSL
         }

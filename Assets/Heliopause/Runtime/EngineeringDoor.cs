@@ -118,7 +118,7 @@ namespace Heliopause
         internal static void Play(Expedition game,AudioSource slide,bool open,float pitch)
         {
             if (!game.sounds || !game.sounds.isActiveAndEnabled || game.Paused || game.Lost) return;
-            var clip = open ? game.sounds.hatchOpen : game.sounds.hatchClose;
+            var clip = game.sounds.Leaf(open);
             if (!clip) return;
             slide.clip = clip;
             slide.volume = .34f * game.Settings.cues * Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure / 101.3f));

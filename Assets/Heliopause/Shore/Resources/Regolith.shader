@@ -65,6 +65,7 @@ Shader "Heliopause/Regolith"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include "../../Shaders/SurfaceBRDF.hlsl"
 
@@ -132,8 +133,9 @@ Shader "Heliopause/Regolith"
                 DielectricSurface surface=Dielectric(n,view,.22+.18*vein,.042);
                 float4 shadow=TransformWorldToShadowCoord(i.p,false);
                 Light sun=GetMainLight(shadow,i.p,half4(1,1,1,1),true,false);
-                float3 color=SurfaceLight(sun,surface,n,view,albedo,0);
-                color+=albedo*float3(.017,.028,.052)*(.38+.62*cavity);
+                AmbientOcclusionFactor ao=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS),false);
+                float3 color=SurfaceLight(sun,surface,n,view,albedo,0)*ao.directAmbientOcclusion;
+                color+=albedo*float3(.017,.028,.052)*(.38+.62*cavity)*ao.indirectAmbientOcclusion;
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
                     InputData inputData=(InputData)0;
                     inputData.positionWS=i.p;
@@ -141,7 +143,7 @@ Shader "Heliopause/Regolith"
                     uint lightCount=GetAdditionalLightsCount();
                     LIGHT_LOOP_BEGIN(lightCount)
                         Light lamp=GetAdditionalLight(lightIndex,i.p,half4(1,1,1,1),true);
-                        color+=SurfaceLight(lamp,surface,n,view,albedo,0);
+                        color+=SurfaceLight(lamp,surface,n,view,albedo,0)*ao.directAmbientOcclusion;
                     LIGHT_LOOP_END
                 #endif
                 return half4(color,1);

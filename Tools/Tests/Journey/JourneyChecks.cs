@@ -73,17 +73,20 @@ namespace Heliopause
             var old=JsonUtility.ToJson(state).Replace("\"Trike\":"+JsonUtility.ToJson(state.Trike)+",","");
             var legacy=JsonUtility.FromJson<JourneyRecord>(old);
             Require(!old.Contains("\"Trike\":") && legacy.Valid() && !legacy.Trike.Parked &&
-                legacy.Trike.Litres==CargoTrike.FuelCapacity,"earlier Sounder save starts with fuel in the default berth");
-            state.Trike=new TrikeRecord { Present=true, Fuel=float.NaN };
-            Require(!state.Valid(),"non-finite trike fuel rejected");
-            state.Trike.Fuel=CargoTrike.FuelCapacity+1;
-            Require(!state.Valid(),"overfilled trike tank rejected");
-            state.Trike.Fuel=-1;
-            Require(!state.Valid(),"negative trike fuel rejected");
-            state.Trike.Fuel=0;
+                legacy.Trike.KWh==CargoTrike.BatteryKWh,"earlier Sounder save starts charged in the default berth");
+            state.Trike=new TrikeRecord { Present=true, Fuel=2 };
+            Require(state.Valid() && state.Trike.KWh==CargoTrike.BatteryKWh*.25f,
+                "a quarter tank in an earlier save becomes a quarter charge");
+            state.Trike=new TrikeRecord { Present=true, Electric=true, Charge=float.NaN };
+            Require(!state.Valid(),"non-finite trike charge rejected");
+            state.Trike.Charge=CargoTrike.BatteryKWh+1;
+            Require(!state.Valid(),"overcharged trike rejected");
+            state.Trike.Charge=-1;
+            Require(!state.Valid(),"negative trike charge rejected");
+            state.Trike.Charge=0;
             var empty=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(state));
-            Require(empty.Valid() && !empty.Trike.Parked && empty.Trike.Litres==0,
-                "an empty trike on the surface stays empty when recalled to the ship");
+            Require(empty.Valid() && !empty.Trike.Parked && empty.Trike.KWh==0,
+                "a flat trike on the surface stays flat when recalled to the ship");
             state.Trike.Parked=true;
             state.Trike.Position=new Vector3(TrikeModel.ParkX+.18f,TrikeModel.Deck,TrikeModel.Berth+.1f);
             Require(!state.Valid(),"zero rotation rejected");
@@ -91,8 +94,61 @@ namespace Heliopause
             var outside=state.Trike;
             outside.Position.z=-40;
             Require(!outside.Valid(true) && !state.Trike.Valid(false),"outside berth and wrong ship rejected");
-            state.Trike.Fuel=CargoTrike.FuelCapacity*.375f;
-            Require(state.Valid(),"partially fuelled trike parked away from default berth");
+            state.Trike.Charge=CargoTrike.BatteryKWh*.375f;
+            Require(state.Valid(),"partially charged trike parked away from default berth");
+        }
+
+        static FuelCell Fitted(CellLedger ledger,int bay) => ledger.At(CellPlace.Bay,0,bay);
+
+        static void CheckCells(JourneyRecord state)
+        {
+            // Both older formats held one charge for the whole trike.
+            foreach(var (trike,share,from) in new[]{
+                (new TrikeRecord { Present=true, Fuel=2 },1.2,"a quarter tank in litres"),
+                (new TrikeRecord { Present=true, Electric=true, Charge=6 },3.0,"a fixed battery"),
+                (new TrikeRecord { Present=true, Electric=true },0.0,"a flat battery"),
+                (default,FuelCell.Capacity,"no trike record")})
+            {
+                state.Trike=trike;
+                state.Cells=null;
+                var old=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(state));
+                Require(old.Valid() && !(old.Cells?.Length>0),"save with "+from+" and no cells still loads");
+                var ledger=new CellLedger();
+                ledger.Migrate(0,old.Trike.KWh);
+                Require(ledger.All.Count==4 && Math.Abs(Fitted(ledger,0).Charge-share)<1e-6 && Fitted(ledger,0).Charge==Fitted(ledger,1).Charge &&
+                    ledger.Stored(CellPlace.Dock,0)==2*FuelCell.Capacity,from+" is split over the two fitted cells beside two full spares");
+            }
+
+            var kept=new CellLedger();
+            kept.Issue(0);
+            var carried=kept.At(CellPlace.Dock,0,1);
+            kept.At(CellPlace.Bay,0,1).Charge=.75;
+            var away=kept.At(CellPlace.Dock,0,0);
+            Require(kept.Take(away.Id,away.Revision,0) && kept.SetDown(away.Id,away.Revision,0,new FuelCell { Place=CellPlace.Ground,
+                World=1, East=18.678912345, North=-406712.120145, Position=new Vector3(0,6.25f,0), Rotation=Quaternion.Euler(3,73,0) }) &&
+                kept.Take(carried.Id,carried.Revision,0),"scatter the cells");
+            state.Cells=kept.Snapshot();
+            Require(state.Valid(),"cells in a bay, in the hand and on the ground can be saved");
+            var back=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(state));
+            var restored=new CellLedger();
+            Require(back.Valid() && restored.Restore(back.Cells) && restored.All.Count==4 && restored.Held(0)?.Id==carried.Id &&
+                Fitted(restored,1).Charge==.75 && restored.Find(away.Id) is { Place:CellPlace.Ground, World:1, East:18.678912345, North:-406712.120145 } &&
+                restored.At(CellPlace.Dock,0,0)==null,"every serial returns to its place with its own charge");
+            state.Cells[0].Charge=double.NaN;
+            Require(!state.Valid(),"non-finite cell charge rejected");
+            state.Cells[0].Charge=FuelCell.Capacity+1;
+            Require(!state.Valid(),"overcharged cell rejected");
+            state.Cells[0].Charge=1;
+            state.Cells[1].Id=state.Cells[0].Id;
+            Require(!state.Valid(),"duplicate cell rejected");
+            state.Cells=kept.Snapshot();
+            state.Cells[0].Ship=3;
+            Require(!state.Valid(),"a solo journey has no other ship to hold a cell");
+            state.Cells=kept.Snapshot();
+            state.Sounder=false;
+            Require(!CellRecord.Valid(state.Cells,false),"a Kestrel carries no fuel cells");
+            state.Sounder=true;
+            Require(state.Valid(),"saved cells accepted");
         }
 
         static void Exercise(string root)
@@ -141,12 +197,15 @@ namespace Heliopause
             systems.TrikeAir=TrikeTether.Capacity+1;
             Require(!store.Write(systems),"overfilled trike supply rejected");
             systems.TrikeAir=117.25f;
+            CheckCells(systems);
             CheckTrike(systems);
             Require(store.Write(systems),"save distinct compartment and tank states");
             var restored=new JourneyStore(root).Latest;
             Require(restored.Trike.Parked && restored.Trike.Position==systems.Trike.Position &&
                 Mathf.Abs(Quaternion.Dot(restored.Trike.Rotation,systems.Trike.Rotation))>.999999f &&
-                restored.Trike.Litres==systems.Trike.Fuel,"trike parking position, heading and fuel survive restart");
+                restored.Trike.KWh==systems.Trike.Charge,"trike parking position, heading and charge survive restart");
+            Require(restored.Cells.Length==4 && Array.Exists(restored.Cells,c=>c.Place==CellPlace.Ground && c.World==1),
+                "fuel cells survive restart");
             Require(restored.Air.CargoPressure==0 && restored.Air.CabinPressure>101 &&
                 restored.Tanks.Grey==6 && restored.Tanks.Black==WaterState.FlushLitres &&
                 restored.Tanks.Fresh==152.75 && restored.TrikeAir==117.25f,

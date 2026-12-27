@@ -28,6 +28,11 @@ namespace Heliopause
             bool hit=Outside ? Depot.Aim(this,ray,out freightSlot,out freightAction,out text)
                 : Rack.Aim(this,ray,out freightSlot,out freightAction,out text);
             if(!hit) return false;
+            if(Cells.Held!=null && freightSlot>=0)
+            {
+                freightSlot=-1;
+                text="Set down the fuel cell first";
+            }
             Prompt=text;
             focus=Use.Freight;
             return true;
@@ -39,11 +44,7 @@ namespace Heliopause
             if(delivery && Depot.Terminal(job.Slot) is Transform site)
             {
                 // In low visibility the terminal can be beyond sight of the steps.
-                Vector3 toward=site.position-transform.position;
-                var relative=transform.InverseTransformDirection(toward);
-                string turn=relative.z< -Mathf.Abs(relative.x)?"Behind":
-                    Mathf.Abs(relative.x)<relative.z*.35f?"Ahead":relative.x<0?"Left":"Right";
-                return $"{job.Contents}    Depot {toward.magnitude:0} m    {turn}";
+                return $"{job.Contents}    {Bearing("Depot",site.position)}";
             }
             if(ObservedRamp!=null)
                 return Outside ? $"{job.Contents}    Stern ramp    Bay {job.Slot+1}" :
@@ -57,7 +58,8 @@ namespace Heliopause
             if(freightSlot<0) return;
             bool success=Crew.Visiting ? Crew.RequestFreight(freightSlot,freightAction)
                 : Manifest.Act(this,freightSlot,freightAction,FreightPeer);
-            SwitchSound(success);
+            if(!success) SwitchSound(false);
+            else if(sounds) sounds.Cargo(freightAction is FreightAction.Secure or FreightAction.Release);
             if(!success) Notify("Cargo changed. Check the bay.",1.8f);
             else if(!Crew.Visiting && freightAction==FreightAction.Deliver) Notify(Manifest.Message);
         }
@@ -66,6 +68,7 @@ namespace Heliopause
         {
             Guidance.Tick(this,dt);
             Depot.Tick(this,dt);
+            TickCells(dt);
             Rack.Tick(this,dt);
             Journey.Tick(this,dt);
         }

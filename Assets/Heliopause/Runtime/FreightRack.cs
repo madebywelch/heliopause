@@ -41,6 +41,7 @@ namespace Heliopause
         Font typeface;
         Light overhead,task;
         CargoInterior cargo;
+        CellDock cells;
         bool owner;
 
         sealed class Cradle
@@ -64,6 +65,7 @@ namespace Heliopause
             if(sounder)
             {
                 cargo=new CargoInterior(frame,owner);
+                cells=new CellDock(game.Cells,frame,owner);
                 return;
             }
             // The front edge of the entry light well is 1.13 m forward
@@ -192,19 +194,20 @@ namespace Heliopause
             if(frame.gameObject.activeSelf!=visible) frame.gameObject.SetActive(visible);
             if(!visible) return;
             cargo?.Lighting(game);
-            Refresh(ledger,dt);
+            Refresh(ledger,game.Crew?.Visiting==true?game.Crew.Me.Aboard:game.FreightPeer,dt);
         }
 
         // A remote model receives geometry and labels only. The local player
         // always interacts with the deck mounted in the stationary ship frame.
-        public void Present(Expedition game,Transform parent,CourierManifest remote,float dt)
+        public void Present(Expedition game,Transform parent,CourierManifest remote,int peer,float dt)
         {
             if(!frame) Install(game,parent,true);
-            Refresh(remote,dt);
+            Refresh(remote,peer,dt);
         }
 
-        void Refresh(CourierManifest ledger,float dt)
+        void Refresh(CourierManifest ledger,int ship,float dt)
         {
+            cells?.Tick(ship,dt);
             for(int i=0;i<(cargo!=null?3:1);i++)
             {
                 var item=slots[i]??=BuildSlot(i);
@@ -286,6 +289,8 @@ namespace Heliopause
                 frame.gameObject.SetActive(false);
                 Object.Destroy(frame.gameObject);
             }
+            cells?.Dispose();
+            cells=null;
             cargo=null;
             task=overhead=null;
             if(ink) Object.Destroy(ink);

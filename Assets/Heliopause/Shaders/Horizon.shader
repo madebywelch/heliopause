@@ -10,13 +10,12 @@ Shader "Heliopause/Horizon"
             #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_fragment _ _CLOUD_MARCH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "MarineSky.hlsl"
-            float4 _WorldDiscs[4], _DiscOrder, _PlanetDeparture;
-            #include "AerialPerspective.hlsl"
-            float4 _FlightPosition;
-            float _Flight;
-            static const float Radius = 1700000;
+            #include "Observer.hlsl"
+            float _SkyCapture;
+            float _MirrorSky; // 1 while a helmet reflection is drawn
+            TEXTURE2D(_CloudMarch);
 
             struct Varyings { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
             Varyings Vert(float3 v : POSITION)
@@ -25,19 +24,6 @@ Shader "Heliopause/Horizon"
                 o.pos = TransformObjectToHClip(v);
                 o.dir = v;
                 return o;
-            }
-
-            // Signed height above a shell, positive on the outside. The rationalized
-            // root avoids losing near-surface precision to subtraction of large radii.
-            float Intersection(float rayY, float h, float shell)
-            {
-                float b = (Radius + h)*rayY;
-                float c = (h-shell)*(2*Radius+h+shell);
-                float d = b*b-c;
-                if (d<0 || (c>=0 && b>=0)) return -1;
-                float root = sqrt(max(0,d));
-                if (c<0) return b>0 ? -c/max(.001,b+root) : root-b;
-                return c/max(.001,root-b);
             }
 
             #include "TerrainNoise.hlsl"
@@ -188,25 +174,16 @@ Shader "Heliopause/Horizon"
                 color += float3(.014,.026,.034)*surf*(.32+.44*plume)*nearSea;
                 float extinction = distanceToSea * _MarineFog.w;
                 float marineHaze = 1-exp(-min(36,extinction*extinction));
-                // Trace the light towards the base of the cloud layer. Shadows
-                // move across islands rather than staying under the observer.
+                // Shadows move across islands with the clouds that cast them.
                 float shade = 0;
-                if (footprint<2600 && elevation>.016)
-                {
-                    float localBase = lerp(_CloudLayer.x,_CloudLayer.y,.26);
-                    float layer = lerp(localBase,2030,smoothstep(2400,12000,distanceToSea));
-                    float above = max(0,layer-max(0,ground));
-                    float3 projected = p+(axis-elevation*normal)*(above/max(.14,elevation));
-                    float4 weather = WeatherDomain(world);
-                    float3 column = projected+weather.xyz;
-                    shade = CloudShade(column,footprint,world);
-                }
+                if (_CloudLee.w>0 && elevation>-.02 && world==_CloudCentre.w)
+                    shade = CloudShade(CloudLight(p,max(0,ground)).r);
                 float direct = smoothstep(-.02,.13,elevation)*saturate(.32+1.20*elevation);
                 float3 bounce = SkyIllumination(elevation)*(.36+.21*saturate(elevation));
                 float3 incident = bounce+tint*direct*illumination*(.70-.55*shade);
                 incident += float3(.013,.018,.032);
                 float3 lighting = lerp(GroundLight(),incident,smoothstep(260,1350,distanceToSea));
-                float3 local = TerrainLight(facing);
+                float3 local = TerrainLight(facing,(1-.68*shade)/(1-.68*_LocalSun.w));
                 color *= lerp(lighting,local,land*(1-distant));
                 // Weather keeps the spectrum available to 6.5 km. The
                 // independent slant cutoff also covers grazing surface views.
@@ -216,7 +193,7 @@ Shader "Heliopause/Horizon"
                 weight *= (1-smoothstep(5,16,pixel))*(1-land);
                 [branch] if (weight>0 && _Swell[0].w>0 && world==_WorldVariant)
                     color = lerp(color,TangentSea(view,distanceToSea,pixel,-ground,minerals,incident,shade,p),weight);
-                return lerp(color,_MarineFog.rgb,marineHaze);
+                return lerp(color,HazeRadiance(-view),1-(1-marineHaze)*(1-AirHaze(distanceToSea,-dot(view,normal),height)));
             }
 
 
@@ -225,7 +202,9 @@ Shader "Heliopause/Horizon"
             float3 Starlight(float3 ray, float air, float dust)
             {
                 float radius = _SunObserver.w;
-                if (radius<=0 || dot(ray,_SunObserver.xyz)<=0) return 0;
+                // Direct light already draws this highlight. A second copy in
+                // the reflection cube would sparkle across every rough panel.
+                if (_SkyCapture>.5 || radius<=0 || dot(ray,_SunObserver.xyz)<=0) return 0;
                 float3 radial = cross(ray,_SunObserver.xyz);
                 float r = length(radial)/radius;
                 if (r>42) return 0;
@@ -249,13 +228,13 @@ Shader "Heliopause/Horizon"
                 }
                 float limb = exp2(-abs(r-1)*14);
                 float3 corona = chromosphere*(.47*limb+.35*exp2(-1.71*r));
-                corona += float3(1,.86,.66)*(.57/(1+1.68*r*r)+.016*exp2(-.17*r));
+                corona += float3(1,.80,.55)*(.57/(1+1.68*r*r)+.016*exp2(-.17*r));
                 // The wider halo is scattered light. Rain and cloud water
                 // extinguish the direct beam before the volumetric pass.
                 float extinction = 1-air*.88*_LocalSun.w;
                 float3 beam = lerp(float3(1,1,1),SolarTint(_LocalSun.x,dust),air);
                 corona *= 1-.84*resolved*mask;
-                float3 core = mask*photosphere*lerp(1.34+1.97*mu,.84+.32*mu,resolved);
+                float3 core = mask*photosphere*lerp(420+480*mu,3+2*mu,resolved);
                 return (core+corona*(1+air*1.38))*beam*extinction;
             }
 
@@ -351,28 +330,18 @@ Shader "Heliopause/Horizon"
                     SolarTint(solarY,dust)*aureole*(1-vacuum)*.48;
             }
 
+            // Bloom reads an undefined pixel as its brightest, and the sky cube
+            // carries it to every hull panel. Keep a bad value where it began.
+            half4 Settled(float3 light)
+            {
+                return half4(AnyIsNaN(light) || AnyIsInf(light) ? 0 : light,1);
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
-                float3 ray = normalize(AirTangent(input.dir));
-                float3 direction = PlanetVector(ray);
-                float3 eye = AirTangent(_WorldSpaceCameraPos);
-                float seaDepth = dot(_WaterPlane,float4(_WorldSpaceCameraPos,1));
-                float height = max(.03,dot(_WaterPlane.xyz,_WaterPlane.xyz)>.5 ?
-                    seaDepth : _FlightPosition.y+eye.y+.13);
-                float3 origin = _SphereOrigin.xyz + PlanetVector(float3(eye.x,height,eye.z));
-                float rayY = ray.y;
-                float world = _WorldVariant;
-                float detail = 1;
-                float4 primary = _PlanetDeparture;
-                if (primary.w>0)
-                {
-                    world = _DiscOrder.w;
-                    detail = smoothstep(.18,.47,primary.w);
-                    float radius = Radius/primary.w;
-                    origin = -radius*PlanetVector(primary.xyz)-float3(0,Radius,0);
-                    height = max(.03,radius-Radius);
-                    rayY = -dot(primary.xyz,ray);
-                }
+                Observer eye = Observe(input.dir);
+                float3 ray = eye.ray, direction = eye.direction, origin = eye.origin;
+                float rayY = eye.rayY, height = eye.height, world = eye.world, detail = eye.detail;
 
                 // Distant discs are sorted by distance on the CPU. A single
                 // loop keeps one copy of the planet shader on Metal.
@@ -380,13 +349,13 @@ Shader "Heliopause/Horizon"
                 float4 discs = 0;
                 // A solid primary occludes every companion. Keep the extra
                 // distant disc only during the transfer crossfade.
-                float d = Intersection(rayY,height,0);
+                float d = eye.ground;
                 int count = detail < 1 ? 4 : (d>0 ? 0 : 3);
                 [loop]
                 for (int i=0; i<count; ++i)
                 {
                     int id = (int)_DiscOrder[i];
-                    float4 body = Planet(ray,i==3 ? primary : _WorldDiscs[id],id);
+                    float4 body = Planet(ray,i==3 ? _PlanetDeparture : _WorldDiscs[id],id);
                     discs = body + discs*(1-body.a);
                     if (i==2) companion = discs;
                 }
@@ -394,7 +363,7 @@ Shader "Heliopause/Horizon"
                 if (detail<1)
                 {
                     distant = discs.rgb + (Stars(direction)+Starlight(direction,0,0))*(1-discs.a);
-                    if (detail<=0) return half4(distant,1);
+                    if (detail<=0) return Settled(distant);
                 }
 
                 // Scale limb scattering with projected radius. Using raw
@@ -419,7 +388,7 @@ Shader "Heliopause/Horizon"
 
                 float clear = smoothstep(360,2120,height);
                 float marineWeight = (1-clear)*smoothstep(-.028,0,horizon);
-                float3 marine = _MarineFog.rgb;
+                float3 marine = HazeRadiance(direction);
                 if (marineWeight>0 && horizon>0)
                     marine = lerp(marine,MarineSky(ray,0),smoothstep(0,.13,horizon));
 
@@ -439,6 +408,7 @@ Shader "Heliopause/Horizon"
                 // through the mist halfway up to the cloud base.
                 float rimWeight = clear*exp2(-abs(horizon)*(lerp(10,30,vacuum)+310*orbital));
                 color = color*(1-marineWeight-rimWeight)+marine*marineWeight+haze*rimWeight;
+                float3 star = 0;
                 if (d<=0)
                 {
                     float openSky = smoothstep(.02,.39,rayY)*(1-.70*_LocalSun.w);
@@ -446,18 +416,25 @@ Shader "Heliopause/Horizon"
                     float obscured = smoothstep(.09,.24,solarY)*(1-_LocalSun.z);
                     color *= 1-(1-vacuum)*.77*obscured;
                     color += Stars(direction)*openSky*dark*(1-vacuum)*.62;
-                    float3 sky = color;
-                    color += Starlight(direction,1-vacuum,Aerosol(world));
+                    star = Starlight(direction,1-vacuum,Aerosol(world));
                     float visibility = lerp(openSky*(.31+.41*max(dark,obscured)),1,vacuum);
                     float3 foreground = companion.rgb + color*(1-companion.a);
-                    float occultation = (1-vacuum)*companion.a;
-                    color = lerp(lerp(color,sky,occultation),foreground,visibility);
+                    // By day the lit air in front leaves only what is brighter
+                    // than the sky. In a curved mirror the rest reads as dents.
+                    foreground = lerp(foreground,max(foreground,color),_MirrorSky);
+                    color = lerp(color,foreground,visibility);
+                    star *= lerp(1-(1-vacuum)*companion.a,1-companion.a,visibility);
                 }
-                float3 background = color;
-                color = CloudVolume(color,origin,direction,rayY,height,d,world,input.pos.xy);
-                float above = smoothstep(_CloudLayer.y+120,_CloudLayer.y+3300,height);
-                float layerEdge = lerp(.061,.010,orbital);
-                color = lerp(color,background,above*(1-smoothstep(0,layerEdge,-horizon)));
+                #if _CLOUD_MARCH
+                    float4 cloud = SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,input.pos.xy/_ScreenParams.xy,0);
+                #else
+                    // A reflection only needs the masses and their light.
+                    float far;
+                    float4 cloud = CloudRay(origin,direction,rayY,height,d,world,.5,2/_ScreenParams.y,48,3,far);
+                #endif
+                // The disc outshines the sky a thousandfold, so the few percent
+                // that blend a cloud softly would still print a hard sun on it.
+                color = color*cloud.a+cloud.rgb+star*pow(cloud.a,8);
                 if (orbital>0 && rayY<0)
                 {
                     float altitude = d>0 ? 0 : max(0,(Radius+height)*length(cross(eyeNormal,direction))-Radius);
@@ -469,10 +446,14 @@ Shader "Heliopause/Horizon"
                 float depth = d>0 ? d : 1600;
                 float extinction = depth*_MarineFog.w;
                 float fog = (1-exp(-min(36,extinction*extinction)))*smoothstep(0,.13,-horizon);
+                // Fair skies and distant ground already hold their own haze.
+                // Counting it again would wash the blue out of the zenith.
+                float held = d>0 ? AirHaze(d,rayY,height) : .92*(1-vacuum);
+                fog = max(fog,held*(1-smoothstep(.12,.76,_CloudLayer.z)));
                 color = AirColumn(color,origin,direction,rayY,height,depth,fog);
-                float immersion = smoothstep(.02,.68,-seaDepth);
+                float immersion = smoothstep(.02,.68,-eye.seaDepth);
                 float3 brine = float3(.003,.039,.071)*(.28+.72*saturate(ray.y+.42));
-                return half4(lerp(distant,lerp(color,brine,immersion),detail),1);
+                return Settled(lerp(distant,lerp(color,brine,immersion),detail));
             }
             ENDHLSL
         }

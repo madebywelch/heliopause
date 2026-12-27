@@ -6,6 +6,12 @@ The ship, suit, pilot, interior and weather station are modeled in Blender. The 
 
 ## Audio
 
-The project includes local recordings and sound effects. ElevenLabs supplied the weather, switches, atmospheric transition, glass and water impact sounds. The Sound plugin supplied the footsteps, animal calls, cabin fan, wind, landing gear, ship impacts, moving fixtures, engine and pressure cues, and the instrumental tracks *Solitude*, *Periapsis* and *Entry*. No service credentials are needed to play.
+The project includes local recordings and generated sound effects. ElevenLabs generated the outdoor, ship, fuel cell, suit and storm sounds, and six pieces of the score, from the descriptions in the [clip lists](../Tools/Audio/clips/). [generate.py](../Tools/Audio/generate.py) requests the takes and [master.py](../Tools/Audio/master.py) picks, loops and levels them. The Sound plugin supplied earlier footsteps, animal calls, ship impacts, moving fixtures, pressure cues, and the instrumental tracks *Solitude*, *Periapsis* and *Entry*. No service credentials are needed to play.
 
 The [vehicle sound renderer](../Tools/Audio/vehicle_effects.py) combines those mechanical recordings with synthesized rotor and gear sounds for ship ignition, the trike motor and the oxygen coupling.
+
+[outdoor_effects.py](../Tools/Audio/outdoor_effects.py) and [ship_voices.py](../Tools/Audio/ship_voices.py) synthesize a stand-in for every clip in those lists. The stand-ins set the loudness that a generated take is levelled to, and they fill in for any sound that has no take yet.
+
+## Code
+
+The cloud forms are adapted from [OpenCitizen](https://github.com/adamkutak/openCitizen) under the MIT License. See [the full notice](../NOTICE.md#opencitizen).

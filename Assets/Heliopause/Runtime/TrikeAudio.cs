@@ -7,22 +7,53 @@ namespace Heliopause
     internal sealed class TrikeAudio
     {
         readonly Expedition game;
-        readonly AudioSource motor,load,switching,connector;
+        readonly AudioSource motor,load,switching,connector,inverter,knock;
         readonly AudioClip start,stop,attach,release;
         readonly bool local;
         bool observed, powered, connected;
         float rotation,torque,spin;
 
+        // One tyre voice per side of a surface change. The tread carries on
+        // over the old ground until the new sound has taken its place.
+        enum Ground { Deck, Rock, Soil }
+        readonly AudioSource[] tyres=new AudioSource[2];
+        readonly float[] rolling=new float[2];
+        readonly AudioClip[] treads=new AudioClip[3];
+        readonly Takes knocks=new("Flight/TrikeKnock",4);
+        readonly RaycastHit[] hits=new RaycastHit[6];
+        readonly Transform root;
+        Ground surface;
+        Vector3 resting;
+        float feel,heave,jolt;
+        int tyre;
+
+        internal float Whine => inverter.isPlaying?inverter.volume:0;
+        internal float Tread => tyres[tyre].isPlaying?tyres[tyre].volume:0;
+        internal string Surface => surface.ToString();
+        internal int Knocks {get;private set;}
+
         internal TrikeAudio(Expedition game,TrikeModel model)
         {
             this.game=game;
             local=game.Trike?.Model==model;
+            // The first pose is where it stands, not a fall from the origin.
+            resting=model.Root.localPosition;
             var axle=new GameObject("Rear axle audio").transform;
             axle.SetParent(model.Root,false);
             axle.localPosition=new Vector3(0,.29f,-TrikeModel.HalfBase);
             motor=Voice(axle,"TrikeMotor");
             load=Voice(axle,"TrikeLoad");
             switching=Voice(axle);
+            inverter=Voice(axle,"TrikeWhine");
+            root=model.Root;
+            var hub=new GameObject("Tyre audio").transform;
+            hub.SetParent(model.Root,false);
+            hub.localPosition=new Vector3(0,.06f,0);
+            for(int i=0;i<tyres.Length;i++) tyres[i]=Voice(hub);
+            tyres[0].loop=tyres[1].loop=true;
+            knock=Voice(hub);
+            foreach(Ground ground in System.Enum.GetValues(typeof(Ground)))
+                treads[(int)ground]=Resources.Load<AudioClip>("Flight/Tyre"+ground);
             connector=Voice(model.AirPort);
             // The rider hears the second half of the dry-break fitting
             // through their suit, even at the far end of the hose.
@@ -33,9 +64,9 @@ namespace Heliopause
             release=Resources.Load<AudioClip>("Flight/OxygenRelease");
         }
 
-        static AudioSource Voice(Transform at,string loop=null)
+        AudioSource Voice(Transform at,string loop=null)
         {
-            var source=at.gameObject.AddComponent<AudioSource>();
+            var source=game.sounds.Own(at.gameObject.AddComponent<AudioSource>());
             source.playOnAwake=false;
             source.spatialBlend=1;
             source.dopplerLevel=0;
@@ -74,7 +105,7 @@ namespace Heliopause
                 Stop();
                 return;
             }
-            if(!powered && !on && !connected && !attached && spin==0 &&
+            if(!powered && !on && !connected && !attached && spin==0 && speed==0 && rolling[tyre]==0 &&
                 !switching.isPlaying && !connector.isPlaying)
             {
                 observed=true;
@@ -84,11 +115,13 @@ namespace Heliopause
             var settings=game.Settings;
             var axle=motor.transform.position;
             float distance=(axle-game.eyes.transform.position).magnitude;
-            float air=Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude)));
+            // In a pressurised hold it is heard through cabin air, even in orbit.
+            bool stowed=!game.Outside && !game.Exterior && !KestrelWalk.Outside(axle,true);
+            float air=Mathf.Sqrt(Mathf.Clamp01(stowed?game.damage.Pressure/101.3f:Squall.DensityAt(game.Altitude)));
             float path=riding ? Mathf.Lerp(.34f,1,air) : air;
             if(!riding && !game.Outside && !game.Exterior)
-                path*=KestrelWalk.Outside(axle,true) ? Mathf.Lerp(.14f,1,StormAudio.Aperture(game))
-                    : VesselAudio.ThroughDoors(game,ShipAir.Room.Cargo);
+                path*=stowed ? VesselAudio.ThroughDoors(game,ShipAir.Room.Cargo)
+                    : Mathf.Lerp(.14f,1,StormAudio.Aperture(game));
             path*=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(25,40,distance));
             float drive=path*settings.engine;
             switching.volume=.54f*drive;
@@ -111,6 +144,80 @@ namespace Heliopause
             spin=Mathf.MoveTowards(spin,on?1:0,dt*(on?2.8f:1.9f));
             Loop(motor,drive*spin*(.19f+.23f*rotation),.72f+.88f*rotation);
             Loop(load,drive*spin*(.26f*torque+.11f*rotation),.67f+1.1f*rotation);
+            // Switching noise follows current more than speed. It is thin
+            // when coasting and bites as soon as the throttle opens.
+            Loop(inverter,drive*spin*(.030f+.05f*rotation+.13f*torque),.62f+.80f*rotation+.05f*torque);
+            Roll(speed,path*settings.engine,riding,dt);
+            Ride(path*settings.cues,riding,dt);
+        }
+
+        void Roll(float speed,float gain,bool riding,float dt)
+        {
+            feel-=dt;
+            float pace=EngineFeedback.TyreRoll(speed);
+            if(pace>0 && feel<=0)
+            {
+                feel=.14f;
+                var ground=Feel();
+                if(ground!=surface || !tyres[tyre].clip)
+                {
+                    surface=ground;
+                    tyre^=1;
+                    tyres[tyre].clip=treads[(int)ground];
+                    rolling[tyre]=0;
+                }
+            }
+            for(int i=0;i<tyres.Length;i++)
+            {
+                float goal=i==tyre && pace>0?pace:0;
+                rolling[i]=Mathf.MoveTowards(rolling[i],goal,dt*(goal>0?3.2f:4.5f));
+                // Equal power through the change of surface.
+                Loop(tyres[i],gain*(riding?.42f:.5f)*Mathf.Sqrt(rolling[i])*Mathf.Sqrt(Mathf.Max(pace,rolling[i])),
+                    .74f+.38f*pace);
+            }
+        }
+
+        // Same bed as the rut behind the tyre. Anything belonging to a ship
+        // is deck plate, and stones drum like rock.
+        Ground Feel()
+        {
+            var up=root.up;
+            int count=Physics.RaycastNonAlloc(root.position+up*.45f,-up,hits,1.5f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            var found=surface;
+            float nearest=float.PositiveInfinity;
+            for(int i=0;i<count;i++)
+            {
+                var hit=hits[i];
+                if(hit.distance>=nearest || hit.transform.IsChildOf(root)) continue;
+                nearest=hit.distance;
+                if(GroundBed.Terrain(hit.collider))
+                    found=GroundBed.Read(game,hit).Surface is GroundBed.Kind.Rock or GroundBed.Kind.Scree or GroundBed.Kind.Gravel
+                        ? Ground.Rock : Ground.Soil;
+                else found=Ground.Deck;
+            }
+            return found;
+        }
+
+        // The forks top out when the wheels change height faster than the
+        // dampers move. Read it from the chassis, so replicas knock as well.
+        void Ride(float gain,bool riding,float dt)
+        {
+            jolt-=dt;
+            var here=root.localPosition;
+            float rise=Vector3.Dot(here-resting,root.localRotation*Vector3.up)/dt;
+            bool jumped=(here-resting).sqrMagnitude>1;
+            resting=here;
+            float change=Mathf.Abs(rise-heave);
+            heave=Mathf.Lerp(heave,jumped?0:rise,1-Mathf.Exp(-14*dt));
+            float strike=local && game.Trike!=null ? game.Trike.Impact : 0;
+            float hard=jumped ? 0 : Mathf.Max(Mathf.InverseLerp(.45f,2.4f,change),Mathf.InverseLerp(.3f,5,strike));
+            if(hard<=0 || jolt>0 || !(gain>0)) return;
+            jolt=.19f;
+            knock.volume=gain*(riding?.5f:.62f)*Mathf.Lerp(.3f,1,hard);
+            knock.pitch=1.08f-.2f*hard;
+            Cue(knock,knocks.Next());
+            Knocks++;
         }
 
         internal void Stop()
@@ -122,6 +229,10 @@ namespace Heliopause
             if(load) load.Stop();
             if(switching) switching.Stop();
             if(connector) connector.Stop();
+            if(inverter) inverter.Stop();
+            if(knock) knock.Stop();
+            foreach(var voice in tyres) if(voice) voice.Stop();
+            rolling[0]=rolling[1]=0;
         }
     }
 }

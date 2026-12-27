@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run independent Unity checks against saved files. Never drive the open editor."""
 import argparse
+import contextlib
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -123,19 +124,42 @@ def mirror(project, files):
         target.write_bytes(data)
 
 
+SLOTS = 5
+
+
 @contextmanager
 def unity_slot():
-    """Reserve one Unity run and yield the lock fd for exec on macOS."""
+    """Reserve a Unity run and yield a lock fd for exec on macOS.
+
+    A run owns the machine unless HELIOPAUSE_SHARED=1. Up to SLOTS shared runs
+    can overlap, for captures and checks that do not measure time. They never
+    overlap an exclusive run, including one from an older checkout.
+    """
     if sys.platform != "darwin":
         yield
         return
     cache = Path.home() / "Library/Caches/com.madebywelch.heliopause"
     cache.mkdir(parents=True, exist_ok=True)
-    with (cache / "verification.lock").open("a") as lock:
+    shared = os.environ.get("HELIOPAUSE_SHARED") == "1"
+    busy = "Another Heliopause check or build is running. Retry after it finishes."
+    with (cache / "verification.lock").open("a") as gate, contextlib.ExitStack() as held:
+        lock = gate
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(gate, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise RuntimeError("Another Heliopause check or build is running. Retry after it finishes.") from exc
+            raise RuntimeError(busy) from exc
+        if shared:
+            # The editor inherits both locks when it replaces a shell wrapper.
+            os.set_inheritable(gate.fileno(), True)
+            for index in range(SLOTS):
+                lock = held.enter_context((cache / f"shared-{index}.lock").open("a"))
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    continue
+            else:
+                raise RuntimeError(f"All {SLOTS} shared slots are taken. " + busy)
         try:
             processes = subprocess.check_output(["/bin/ps", "-axww", "-o", "comm="],
                                                 text=True, errors="replace", timeout=5)

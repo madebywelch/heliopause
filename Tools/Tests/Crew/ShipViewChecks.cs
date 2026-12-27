@@ -27,18 +27,18 @@ namespace Heliopause
                 "empty receiver does not invent a detectable animal");
             if(game.Trike is not CargoTrike trike || trike.Model.Fork.Find("Trike instruments")) return;
             using var dash=new TrikeDash(trike.Model,game);
-            dash.Render(true,true,CargoTrike.FuelCapacity,4.6f,75,CargoRamp.Hinge);
+            dash.Render(true,true,trike.Gauges,4.6f,75,CargoRamp.Hinge);
             var screen=trike.Model.Fork.Find("Trike instruments");
             var mesh=screen.GetComponent<MeshFilter>().sharedMesh;
             bool Fits() => mesh.vertexCount>100 && mesh.bounds.min.x>=-.1055f && mesh.bounds.max.x<=.1055f &&
                 mesh.bounds.min.y>=-.0535f && mesh.bounds.max.y<=.0535f;
             Verify(Fits(),"trike gauges fit the glass face");
             int navigation=mesh.vertexCount;
-            dash.Render(true,true,1,4.6f,12,CargoRamp.Hinge,scan:new TrikeDash.Scan
+            dash.Render(true,true,new TrikeDash.Bays { Port=1, Starboard=-1 },4.6f,12,CargoRamp.Hinge,scan:new TrikeDash.Scan
                 { Active=true, Count=1, Kind=3, Range=640, Bearing=270, Sweep=359 });
             Verify(Fits() && mesh.vertexCount!=navigation,"peer LIFE replaces NAV without waiting for redraw");
             int life=mesh.vertexCount;
-            dash.Render(false,false,1,0,12,CargoRamp.Hinge,controls:false,inside:true,servicing:true);
+            dash.Render(false,false,default,0,12,CargoRamp.Hinge,controls:false,inside:true,servicing:true);
             Verify(Fits() && mesh.vertexCount<life,"parked service view replaces the rider controls");
             dash.Hide();
             Verify(!screen.gameObject.activeSelf,"parked trike blanks its display");

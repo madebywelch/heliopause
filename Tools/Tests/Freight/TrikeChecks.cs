@@ -20,7 +20,7 @@ namespace Heliopause
             yield return TrikeControls();
             Input(default,Key.A);
             yield return new WaitForSeconds(.28f);
-            Require(Quaternion.Angle(trike.Root.Find("Steering head").localRotation,Quaternion.identity)>20,
+            Require(Quaternion.Angle(trike.Model.Fork.localRotation,Quaternion.identity)>20,
                 "steering stays live inside the hold");
             Input();
             yield return new WaitForSeconds(.4f);
@@ -96,20 +96,20 @@ namespace Heliopause
         {
             var trike=game.Trike;
             var tank=trike.Tether;
-            var coupling=trike.Root.Find("Trike inlet/Service plug");
+            var coupling=trike.Model.Body.Find("Trike inlet/Service plug");
             // Give the sealed hold a partially spent vehicle. At normal driving
-            // consumption the two tanks would be full again within one frame.
-            trike.RestoreFuel(CargoTrike.FuelCapacity-.10f);
+            // consumption both would be full again within one frame.
+            trike.RestoreCharge(CargoTrike.BatteryKWh-.12f);
             tank.Restore(TrikeTether.Capacity-20);
             yield return Aim(trike.Root.position+trike.Root.up*.62f);
-            float fuel=trike.FuelLitres, air=tank.Seconds;
+            float charge=trike.ChargeKWh, air=tank.Seconds;
             Require(game.Prompt.Contains("R   Connect") && air==TrikeTether.Capacity-20 && !trike.Servicing &&
                 coupling && !coupling.gameObject.activeInHierarchy,
                 "parking alone cannot refill vehicle tanks");
             yield return Tap(Key.R);
             Require(trike.Servicing && coupling.gameObject.activeInHierarchy &&
-                trike.FuelLitres>fuel && trike.FuelLitres<CargoTrike.FuelCapacity &&
-                tank.Seconds>air && tank.Seconds<TrikeTether.Capacity,"R connects a metered air and fuel supply");
+                trike.ChargeKWh>charge && trike.ChargeKWh<CargoTrike.BatteryKWh &&
+                tank.Seconds>air && tank.Seconds<TrikeTether.Capacity,"R connects a metered air and power supply");
             Capture("trike-servicing");
             float pressure=game.Atmosphere.Pressure(ShipAir.Room.Cargo), power=game.Power.Percent;
             trike.TickService(.1f);
@@ -118,15 +118,15 @@ namespace Heliopause
             yield return Tap(Key.F);
             Require(!trike.Riding && trike.Servicing,"disconnect the hose before mounting");
             yield return Tap(Key.R);
-            fuel=trike.FuelLitres;
+            charge=trike.ChargeKWh;
             air=tank.Seconds;
             yield return new WaitForSeconds(.25f);
             Require(!trike.Servicing && !coupling.gameObject.activeInHierarchy &&
-                trike.FuelLitres==fuel && tank.Seconds==air,"R disconnects both lines immediately");
+                trike.ChargeKWh==charge && tank.Seconds==air,"R disconnects both lines immediately");
             yield return Tap(Key.R);
-            for(int i=0;i<80 && (trike.FuelLitres<CargoTrike.FuelCapacity || tank.Seconds<TrikeTether.Capacity);i++)
+            for(int i=0;i<80 && (trike.ChargeKWh<CargoTrike.BatteryKWh || tank.Seconds<TrikeTether.Capacity);i++)
                 yield return null;
-            Require(trike.Servicing && trike.FuelLitres==CargoTrike.FuelCapacity && tank.Seconds==TrikeTether.Capacity,
+            Require(trike.Servicing && trike.ChargeKWh==CargoTrike.BatteryKWh && tank.Seconds==TrikeTether.Capacity,
                 "service resumes and stops at both tank limits");
             yield return Tap(Key.R);
             Require(!trike.Servicing,"disconnect the full trike before departure");
@@ -163,10 +163,10 @@ namespace Heliopause
             var motor=Voice("TrikeMotor");
             Require(Voice("TrikeStart") && motor && motor.loop,"trike starter and idling axle are separate voices");
             float idle=motor.pitch;
-            Require(CaseAt(trike.Root.Find("Case receiver").position,.02f),
+            Require(CaseAt(trike.Model.CargoMount.position,.02f),
                 "manifest case seated on the trike receiver");
-            var fork=trike.Root.Find("Steering head");
-            var glove=trike.Root.Find("Trike rider/Right grip");
+            var fork=trike.Model.Fork;
+            var glove=trike.Model.Body.Find("Trike rider/Right grip");
             Require(glove && glove.gameObject.activeInHierarchy &&
                 Vector3.Distance(fork.InverseTransformPoint(glove.position),new(.312f,.79f,-.231f))<.004f,
                 "rider holds the handlebar");
@@ -201,6 +201,12 @@ namespace Heliopause
             yield return new WaitForSeconds(.6f);
             Require(trike.Root.position.z<game.CargoRamp.Tip.z-1.35f && game.SuitSeconds==suit &&
                 trike.Tether.Connected && trike.Tether.Seconds<bottle,"off the ramp the rider drains only the trike bottle");
+            var port=trike.Model.AirPort;
+            var hose=port.Find("Air hose").GetComponent<MeshRenderer>();
+            var reach=hose.bounds;
+            reach.Expand(.002f);
+            Require(hose.enabled && reach.Contains(port.TransformPoint(trike.Tether.Coupling)) && reach.Contains(port.position) &&
+                System.Array.TrueForAll(hose.sharedMaterials,m=>!m.HasProperty("_Wear")),"the hose stays drawn along its whole length and never chips");
             ShipMassChecks.Trike(game,shipment,false);
             Require(Voice("OxygenLock"),"oxygen fitting seats when the rider is supplied");
             CheckPin("STERN RAMP",game.CargoRamp.Tip);
@@ -240,12 +246,12 @@ namespace Heliopause
             Require(Voice("OxygenRelease"),"oxygen fitting releases on return to the hold");
             yield return Aim(trike.Root.position+trike.Root.up*.62f);
             float reserve=trike.Tether.Seconds;
-            Require(trike.FuelLitres<CargoTrike.FuelCapacity && reserve<TrikeTether.Capacity &&
-                game.Prompt.Contains("R   Connect"),"spent fuel and oxygen on return to the open hold");
+            Require(trike.ChargeKWh<CargoTrike.BatteryKWh && reserve<TrikeTether.Capacity &&
+                game.Prompt.Contains("R   Connect"),"spent charge and oxygen on return to the open hold");
             yield return Tap(Key.R);
-            for(int i=0;i<60 && trike.FuelLitres<CargoTrike.FuelCapacity;i++) yield return null;
-            Require(trike.Servicing && trike.FuelLitres==CargoTrike.FuelCapacity &&
-                trike.Tether.Seconds==reserve && !trike.Riding,"vented bay permits fuel transfer but cannot supply oxygen");
+            for(int i=0;i<200 && trike.ChargeKWh<CargoTrike.BatteryKWh;i++) yield return null;
+            Require(trike.Servicing && trike.ChargeKWh==CargoTrike.BatteryKWh &&
+                trike.Tether.Seconds==reserve && !trike.Riding,"vented bay permits charging but cannot supply oxygen");
             yield return Tap(Key.R);
             Require(!trike.Servicing && game.Tools.Carrying,"disconnect and retain the shipment");
         }

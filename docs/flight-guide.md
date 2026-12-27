@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0021 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0026 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -53,9 +53,22 @@ Aim at the trike in Sounder's hold and press **F**. A case in your hands locks o
 - **W** drives forward, **S** reverses, **A** and **D** steer. Release the throttle for motor braking. Switch off the motor to coast. Local gravity matters on slopes. **Space** brakes harder. Stop with room to step off and press **F** to dismount.
 - The trike carries 20 minutes of air at normal demand. Keep the suit hose clear and within 12 m. If it disconnects, your suit takes over. Return within 2 m to reconnect.
 
-**Refill both tanks.** Park near the reel on the port wall of the hold (left when facing the bow). Step off, aim at the trike and press **R**. The ship uses battery power to synthesize fuel and compress breathable air from the hold. Close the ramp and seal any leaks for oxygen. Fuel can flow with the ramp down. The compressor preserves 80% of the hold's oxygen and both pumps stop at 1% ship charge. Press **R** again to disconnect before mounting.
+**Top up in place.** Park near the reel on the port wall of the hold (left when facing the bow). Step off, aim at the trike and press **R**. The line charges the fitted fuel cells from the ship's bus and compresses breathable air from the hold. Close the ramp and seal any leaks for oxygen. The cells charge with the ramp down. The compressor preserves 80% of the hold's oxygen and all charging stops at 1% ship charge. Press **R** again to disconnect before mounting.
 
-**Continue** restores the fuel and air reserves and your parking position inside the hold. Reconnect the service hose if needed.
+**Continue** restores every fuel cell, the air reserve and your parking position inside the hold. Reconnect the service line if needed.
+
+### Swap a fuel cell
+
+The trike runs on two removable **fuel cells**, one in a drawer on each side below the saddle. Each weighs 24 kg and holds 4.8 kWh. The window on its face shows five segments of charge and the exact percentage. A bright segment is a full fifth of a cell and a dim one is partly used, so five bright segments mean full. A full pair lasts about 30 minutes at full throttle on level ground, roughly 16 km. A load on the rack shortens that and a long climb can cost a third of it. They drain together, the fuller one faster, so both run out at the same time. The trike display has one bar for each bay under **CELLS**.
+
+- One charged cell still drives the trike at about two thirds of its top speed and pull, for about 23 minutes. With none, **W** and **S** push it at walking pace.
+- Aim at a fitted cell and press **E** to release it. The lever opens, the drawer slides out and the cell comes to your hand. Aim at an empty bay and press **E** to fit it. If the bay is occupied, **E** swaps the two cells. The prompt also gives the charge of the cell on the far side. There is room to walk around the parked trike and reach both.
+- A cell takes one hand. You can walk, use doors and jump, but tools stay stowed, you sprint more slowly and you cannot ride. Aim at clear floor or open ground and press **E** to set it down. If a spot will not do, the prompt says why. Press **E** again to pick it up. A cell on the deck stays there in flight.
+- The **dock** is on the port wall of the hold, aft of the service reel. It has four slots and a new Sounder starts with two full spares in it. Any docked cell charges from the ship. The dock shares its rate, so one flat cell takes about two minutes and four take eight. A swap gets you moving at once, while the service line needs almost three minutes to fill a flat trike.
+
+**If the trike dies far from the ship**, walk back, take a full cell from the dock and carry it out. With a fresh cell in hand the prompt shows the distance and direction to the trike. With a flat one it leads you back to the stern ramp and the dock. You can also set the flat cells down on the way. Come back for them before you leave.
+
+**Leaving one behind.** A cell on the ground stays where you left it while your ship is on that world. Once you reach orbit, freight recovery picks it up. Land within 150 m of any freight depot with a free dock slot and the cell is returned to the dock with the charge it had. The ship reminds you on liftoff if a cell is still outside.
 
 ### Trade and prices
 
@@ -190,7 +203,7 @@ Aim at the drive isolator and press **E** to cut propulsion and zero the throttl
 | Either Ctrl | Hold to crouch | Left Ctrl reduces throttle |
 | B | Toggle steps from inside | Toggle steps on land |
 | C | | Descend |
-| E | Use, sit, lie down or get up | Roll right. Q rolls left |
+| E | Use, sit, lie down or get up. Release, fit, swap or set down a fuel cell | Roll right. Q rolls left |
 | F | Mount the trike, brace or patch at the hatch, or stand up | Leave the chair |
 | I | | Ignition or cutoff |
 | Left Shift / Left Ctrl | | Increase or decrease throttle |
@@ -201,7 +214,7 @@ Aim at the drive isolator and press **E** to cut propulsion and zero the throttl
 | J | | Align and warp, cancel guidance or exit warp in place |
 | T | | Toggle 30× orbital time |
 | V | Exterior view from inside the ship | Toggle exterior view and keep flying |
-| P | Toggle the debug display | Toggle the debug display |
+| P | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen |
 | F4 | Local weather controls | Local weather controls |
 | Tab | Inventory | Life scan |
 | M | | Open or close the system map and freight board |
@@ -217,7 +230,7 @@ Enable **Ctrl descends, Z reduces throttle** to descend with **Left Ctrl** or **
 
 Cold, wet conditions coat the hull and engine jackets with frost. Running engines warm the jackets first. Heat on atmospheric entry thaws the plating.
 
-Check **M** for payload on the freight board. The trike, its tanks and freight aboard add to ship mass. A reservation weighs nothing until you collect the case and bring it aboard. While parked, **Flight** shows total mass including onboard water. Heavier ships accelerate and turn more slowly and take longer to brake.
+Check **M** for payload on the freight board. The trike, its tanks, every fuel cell aboard and freight add to ship mass. A reservation weighs nothing until you collect the case and bring it aboard. While parked, **Flight** shows total mass including onboard water. Heavier ships accelerate and turn more slowly and take longer to brake.
 
 Cutting the engines leaves gravity and air resistance acting on the ship. A nose-first dive carries much more speed to the ground than a broadside fall. Leave room to turn and brake.
 
@@ -239,6 +252,8 @@ One host and up to three guests can fly together. Everyone needs the same build 
 4. Walk around or use the hatch with **E** when landed. The owner flies. **F2** and **Return to my ship** brings you home, including during flight. Leaving the party or losing your captain returns you to your own ship. Ending the host session returns everyone to the title.
 
 The captain books freight. A visitor can collect a case, lock it aboard or deliver it. A case in someone's hands prevents launch. If that person disconnects, an unshipped case returns to the terminal and a previously loaded case returns to its rack. Stay aboard the same party ship through delivery. Each helper who handled the case receives 20% of the positive margin, rounded down, without reducing the captain's payment. **F2** shows the shared hold.
+
+Fuel cells work across the crew. Take one from a friend's dock, carry it to their trike or bring it home to yours. When two pilots reach for the same cell, the first gets it. If someone disconnects while carrying one, it stays in the dock of the ship they were aboard. A pilot who rejoins finds the same cells with the charge they had. A cell still aboard another ship when that ship leaves the session comes back to you through freight recovery.
 
 Flight continues with the roster, inventory and settings open. Give yourself room before using them. The host keeps the clock, weather, waves, impact scars, fallen trees and animal deaths consistent across the session. Nearby pilots see the same moving herds and marine life. Each captain flies their own ship. The crew can see hull damage, ice, gear, trikes, equipment, compartments and freight terminals. Visitors can operate fittings, including lockers and reading lights. The captain controls the drive and life support.
 

@@ -15,7 +15,13 @@ namespace Heliopause
         Bounds disc;
         Camera lens;
         UniversalRenderPipeline.SingleCameraRequest request;
+        VolumeStack plain;
         double nextFrame;
+        int waited;
+        Vector3 seenFrom;
+        Quaternion seenAlong;
+        // The one place in first person where the player's own helmet is drawn.
+        internal bool Reflecting => silver && glass.sharedMaterial==silver;
 
         internal static void Install(Expedition game)
         {
@@ -65,6 +71,13 @@ namespace Heliopause
             var data=lens.GetUniversalAdditionalCameraData();
             data.renderShadows=data.renderPostProcessing=data.requiresColorTexture=data.requiresDepthTexture=false;
             data.volumeLayerMask=0;
+            // A single camera request reuses the last camera's volumes. The
+            // cabin's screen space reflections need a colour target that this
+            // camera lacks, and their error took the whole image with it.
+            plain=VolumeManager.instance.CreateStack();
+            VolumeManager.instance.Update(plain,null,0);
+            plain.GetComponent<ScreenSpaceReflectionVolumeSettings>().mode.value=
+                ScreenSpaceReflectionVolumeSettings.ReflectionMode.Disabled;
             request=new UniversalRenderPipeline.SingleCameraRequest
             {
                 destination=new RenderTexture(384,384,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear)
@@ -92,32 +105,54 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(!game || game.Paused || Time.unscaledTimeAsDouble<nextFrame) return;
-            if(!Visible(game.eyes))
+            // The pipeline sets itself up with the first frame it draws, which
+            // would discard the volumes that this picture depends on.
+            if(!game || game.Paused && !game.AtTitle || waited<3 && ++waited<3) return;
+            var eyes=game.eyes.transform;
+            var viewer=eyes.position;
+            // Draw one picture behind the title. The first use of a shader for
+            // this kind of target takes seconds, which froze the washroom door.
+            bool first=!lens;
+            if(!first && !Visible(game.eyes))
             {
                 Restore();
+                nextFrame=0;
                 return;
             }
+            // Every step and turn moves the image, so it follows each frame. A
+            // person at rest only breathes, and that can wait.
+            double now=Time.unscaledTimeAsDouble;
+            if(!first && now<nextFrame && (viewer-seenFrom).sqrMagnitude<1e-7f &&
+                Quaternion.Angle(eyes.rotation,seenAlong)<.04f) return;
             try
             {
-                if(!lens) Prepare();
-                if(!Frame(lens,transform,disc,game.eyes.transform.position)) { Restore(); return; }
-                lens.cullingMask=game.eyes.cullingMask;
+                if(first)
+                {
+                    Prepare();
+                    viewer=transform.TransformPoint(disc.center+Vector3.right*1.4f);
+                }
+                if(!Frame(lens,transform,disc,viewer)) { Restore(); return; }
+                // Plants outside lie behind the hull.
+                lens.cullingMask=game.eyes.cullingMask & ~(1<<FloraField.Scenery);
                 // The request is synchronous. Hide the target from itself and
                 // expose the real animated helmet only to this camera.
                 glass.forceRenderingOff=true;
+                var shared=VolumeManager.instance.stack;
                 try
                 {
+                    VolumeManager.instance.stack=plain;
                     game.Feet.ShowHelmet(true);
                     RenderPipeline.SubmitRenderRequest(lens,request);
                 }
                 finally
                 {
+                    VolumeManager.instance.stack=shared;
                     glass.forceRenderingOff=false;
                     game.Feet.ShowHelmet(game.Exterior);
                 }
+                if(first) return;
                 if(glass.sharedMaterial!=silver) glass.sharedMaterial=silver;
-                nextFrame=Time.unscaledTimeAsDouble+1.0/30;
+                (seenFrom,seenAlong,nextFrame)=(viewer,eyes.rotation,now+1/30.0);
             }
             catch(Exception error)
             {
@@ -136,8 +171,10 @@ namespace Heliopause
             Restore();
             if(lens) Destroy(lens.gameObject);
             if(silver) Destroy(silver);
+            if(plain!=null) VolumeManager.instance.DestroyStack(plain);
             lens=null;
             silver=null;
+            plain=null;
             nextFrame=0;
             if(request!=null)
             {

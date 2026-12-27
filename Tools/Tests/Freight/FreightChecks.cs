@@ -650,6 +650,7 @@ namespace Heliopause
                 TrikePhysics();
                 yield return SealedDrive();
                 yield return ServiceTrike();
+                yield return SwapCells();
                 yield return CycleRamp(true);
                 yield return CheckRampClearance();
             }

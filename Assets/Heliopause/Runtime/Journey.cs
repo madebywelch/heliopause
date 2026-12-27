@@ -114,7 +114,7 @@ namespace Heliopause
                 Charge=game.Power.Charge, ReactorOn=core?.Enabled??false, Heat=core?.Heat??0,
                 Air=game.Atmosphere.Capture(), Tanks=game.systems.Water,
                 TrikeAir=game.Trike?.Tether?.Seconds??TrikeTether.Capacity,
-                Trike=TrikeRecord.Capture(game.Trike),
+                Trike=TrikeRecord.Capture(game.Trike), Cells=game.Trike!=null?game.Cells.Ledger.Snapshot():null,
                 Cooling=core?.Cooling??false, Suit=game.SuitSeconds, Oxygen=game.CabinOxygen
             };
             game.Map.CapturePins(state);
@@ -147,6 +147,7 @@ namespace Heliopause
             suitSeconds=state.Suit;
             weather.Airflow.Seek(state.Weather,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
             damage.Restore(state);
+            if(state.Sounder) Cells.Restore(state);
             EnsureTrike();
             state.Trike.Restore(Trike,state.Air.Present?state.TrikeAir:TrikeTether.Capacity);
             if(state.Air.Present)

@@ -39,9 +39,9 @@ namespace Heliopause
         internal bool CrewBlocked { get; private set; }
         RiderSeat seat;
 
-        // Let the saddle absorb short changes in wheel height. Only heave
-        // and tilt are sprung. Steering and the rider's head follow input
-        // immediately, including when looking at a dash switch.
+        // The saddle takes the edge off what the chassis springs let through.
+        // Only heave and tilt are damped. Steering and the rider's head follow
+        // input immediately, including when looking at a dash switch.
         internal struct RiderSeat
         {
             Vector3 previous,tiltRate;
@@ -74,12 +74,13 @@ namespace Heliopause
 
         internal void PlaceEyes(Transform eyes,float yaw,float pitch,float dt)
         {
-            var root=Root;
+            Transform root=Root,body=Model.Body;
             if(mountedFrame==Time.frameCount) seat=default;
-            seat.Sample(root.position,root.up,dt);
+            // The back and neck level out half of the chassis dive and roll.
+            seat.Sample(body.position,Vector3.Slerp(root.up,body.up,.5f),dt);
             var basis=Quaternion.Inverse(root.rotation);
             var tilt=basis*Quaternion.FromToRotation(root.up,seat.Up)*root.rotation;
-            eyes.SetLocalPositionAndRotation(tilt*new Vector3(0,1.636f,.07f)+basis*Vector3.up*seat.Heave,
+            eyes.SetLocalPositionAndRotation(body.localPosition+tilt*new Vector3(0,1.636f,.07f)+basis*Vector3.up*seat.Heave,
                 tilt*Quaternion.Euler(pitch,yaw,0));
         }
 
@@ -141,6 +142,21 @@ namespace Heliopause
         bool OnDeck(Vector3 p) => Mathf.Abs(p.x)<2.32f && p.z<=-9.2f &&
             p.z>Ramp.Tip.z-1.2f && p.y>=Mathf.Min(0,Ramp.Tip.y)-.54f;
 
+        // How much loose ground is under each wheel. The deck and ramp are one
+        // plane from the hinge to the tip, which an observer also knows, so
+        // both sides agree. Past an edge, ruts deepen over a wheel's length.
+        internal static Vector3 Soil(Vector3 position,Quaternion rotation,Vector3 tip)
+        {
+            float Loose(float x,float z)
+            {
+                var p=position+rotation*new Vector3(x,0,z);
+                float plate=Mathf.Lerp(CargoRamp.Hinge.y,tip.y,Mathf.InverseLerp(CargoRamp.Hinge.z,tip.z,p.z));
+                float past=Mathf.Max(Mathf.Abs(p.x)-2.32f,tip.z-p.z), under=plate-p.y-.15f;
+                return Mathf.Clamp01(Mathf.Max(past/.3f,under/.1f));
+            }
+            return new(Loose(0,HalfBase),Loose(-HalfTrack,-HalfBase),Loose(HalfTrack,-HalfBase));
+        }
+
         // Free rolling can slow to zero then reverse on an incline. Bearing
         // and tyre losses can hold a shallow slope but cannot reverse the
         // direction by themselves.
@@ -157,14 +173,33 @@ namespace Heliopause
             return Mathf.MoveTowards(velocity+downhill*dt,0,resistance*dt);
         }
 
+        // The ship provides its own deck gravity in flight. On the
+        // ground a ramp or a tilted floor shares the planet's gravity.
+        float Weight(out Vector3 vertical)
+        {
+            bool flying=game.InOrbit || game.Hovering;
+            vertical=flying?Vector3.up:GravityUp;
+            return flying?9.81f:Orbit.GravityAt(game.Altitude);
+        }
+
+        void Carry() => Model.Springs.Carry(ShipMass.VehicleKg(Tether.Seconds,Fitted),Riding,Loaded?freight:0);
+
+        // Keep the springs live while nobody is aboard, so the trike rocks as
+        // the rider steps off, the bottle fills or the ship takes up its own gravity.
+        internal void Settle(float dt)
+        {
+            Carry();
+            float gravity=Weight(out var vertical);
+            Model.Suspend(vertical,gravity,Ramp.Tip,dt);
+            Model.Pose();
+        }
+
         void Drive(float power,float turn,bool brake,float dt)
         {
             bool carried=Ramp.RiderMotion(Root.position,out var delta);
-            // The ship provides its own deck gravity in flight. On the
-            // ground a ramp or a tilted floor shares the planet's gravity.
-            bool flying=game.InOrbit || game.Hovering;
-            Vector3 vertical=flying?Vector3.up:GravityUp;
-            float gravity=flying?9.81f:Orbit.GravityAt(game.Altitude);
+            float gravity=Weight(out var vertical);
+            Carry();
+            void Ride(float step) => Model.Suspend(vertical,gravity,Ramp.Tip,step);
             float Downhill() => -gravity*Vector3.Dot(vertical,Root.forward);
             float Load() => gravity*Mathf.Clamp01(Vector3.Dot(vertical,Root.up));
             if(speed==0 && skid==Vector3.zero && power==0 && !carried && !Ramp.Moving &&
@@ -173,6 +208,7 @@ namespace Heliopause
                 steer=Mathf.MoveTowards(steer,turn*36,130*dt);
                 blocked=false;
                 Model.Drive(steer,0);
+                Ride(dt);
                 return;
             }
             Physics.SyncTransforms();
@@ -189,9 +225,9 @@ namespace Heliopause
                 speed=Roll(speed,grade,Load(),metal,step,Powered && power==0,brake);
                 if(!brake && power!=0)
                 {
-                    float limit=fuel<=0?.85f:metal?2.55f:Loaded?7:9;
+                    float limit=charge<=0?.85f:metal?2.55f:(Loaded?7:9)*Strength;
                     float target=power*(power<0 ? Mathf.Min(4,limit) : limit);
-                    float rate=power*speed<0 ? 7.5f : Loaded?3:4.2f;
+                    float rate=power*speed<0 ? 7.5f : (Loaded?3:4.2f)*Strength;
                     // Low gearing leaves enough torque to reverse up a
                     // previously lowered ramp even after lifting off.
                     if(metal && power*grade<0) rate+=Mathf.Abs(grade)*.8f;
@@ -216,6 +252,7 @@ namespace Heliopause
                     blocked=true;
                     speed=Mathf.MoveTowards(speed,0,18*step);
                     skid=Vector3.MoveTowards(skid,Vector3.zero,18*step);
+                    Ride(step);
                     continue;
                 }
                 if(Obstructed(position,rotation,out var normal))
@@ -226,6 +263,7 @@ namespace Heliopause
                     {
                         speed=0;
                         skid=Vector3.zero;
+                        Ride(step+left);
                         break;
                     }
                     normal=Vector3.ProjectOnPlane(normal,Root.up).normalized;
@@ -234,9 +272,11 @@ namespace Heliopause
                     Impact=Mathf.Max(Impact,closing);
                     speed=Vector3.Dot(after,Root.forward);
                     skid=after-Root.forward*speed;
+                    Ride(step);
                     continue;
                 }
                 Root.SetPositionAndRotation(position,rotation);
+                Ride(step);
                 travel+=distance;
             }
             Model.Drive(steer,travel);

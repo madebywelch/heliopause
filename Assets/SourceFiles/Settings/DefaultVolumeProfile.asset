@@ -320,16 +320,16 @@ MonoBehaviour:
   active: 1
   m_Mode:
     m_OverrideState: 1
-    m_Value: 0
+    m_Value: 1
   m_Quality:
     m_OverrideState: 1
     m_Value: 3
   m_Intensity:
     m_OverrideState: 1
-    m_Value: 0.4
+    m_Value: 1
   m_Radius:
     m_OverrideState: 1
-    m_Value: 0.3
+    m_Value: 0.8
   m_DirectLightingStrength:
     m_OverrideState: 1
     m_Value: 0.25
@@ -338,10 +338,10 @@ MonoBehaviour:
     m_Value: 100
   m_SampleCount:
     m_OverrideState: 1
-    m_Value: 1
+    m_Value: 2
   m_Downsample:
     m_OverrideState: 1
-    m_Value: 0
+    m_Value: 1
   m_AfterOpaque:
     m_OverrideState: 1
     m_Value: 0

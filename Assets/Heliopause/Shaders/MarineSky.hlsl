@@ -44,12 +44,15 @@ float3 GroundLight()
 }
 
 // Use precisely the same ambient and direct terms on approach terrain
-// and the resolved planet wherever their projected footprints overlap.
-float3 TerrainLight(float facing)
+// and the resolved planet wherever their projected footprints overlap. The
+// beam is the sunlight here relative to that on the ship.
+float3 TerrainLight(float facing, float beam)
 {
     float3 diffuse = GroundLight()*(.59-.12*saturate(-facing));
-    return diffuse+.47*_MainLightColor.rgb*saturate(facing);
+    return diffuse+.47*beam*_MainLightColor.rgb*saturate(facing);
 }
+
+float3 TerrainLight(float facing) { return TerrainLight(facing,1); }
 
 // Finite angular source. A foreground companion creates a moving penumbra
 // in the same place in the navigation disc and the orbital ground image.
@@ -78,6 +81,38 @@ float3 PlanetVector(float3 v)
     if (_SphereOrigin.w == 0) return v;
     float3 up = cross(_SphereNorth.xyz,_SphereEast.xyz);
     return v.x * _SphereEast.xyz + v.y * up + v.z * _SphereNorth.xyz;
+}
+
+// Forward scattering by haze droplets, one where light would leave evenly in
+// every direction. The narrow lobe is capped before the solar disc itself.
+float SunPhase(float cosine)
+{
+    float wide = rcp(1.25-cosine), narrow = rcp(1.64-1.6*cosine);
+    return .5625*wide*sqrt(wide)+.25*min(16,.36*narrow*sqrt(narrow));
+}
+
+// The colour every distant surface fades into. Land, sea, plants and the sky
+// at the horizon share it, so no edge shows where one takes over from another.
+float3 HazeRadiance(float3 direction)
+{
+    float3 sun = SolarTint(_LocalSun.x,Aerosol(_WorldVariant))*smoothstep(-.05,.06,_LocalSun.x)
+               * _LocalSun.y*_LocalSun.z*(1-.86*_LocalSun.w)*(1-smoothstep(.12,.76,_CloudLayer.z));
+    float glow = SunPhase(dot(direction,_SunObserver.xyz));
+    return _MarineFog.rgb*lerp(float3(1,1,1),float3(1,1.04,1.09),saturate(sun.g))+sun*float3(.31,.196,.086)*glow;
+}
+
+// Mean density of an exponential layer along a straight path. Valley mist
+// thins within a few hundred metres, so a ridge stands clear of the one
+// behind it. The deeper layer tints everything beyond a couple of kilometres.
+float AirHaze(float distanceToSurface, float rayY, float height)
+{
+    float2 low = max(0,height)/float2(170,1400);
+    float2 rise = max(0,height+rayY*distanceToSurface)/float2(170,1400)-low;
+    rise += abs(rise)<.001 ? .002 : 0;
+    // Take the density at each end, not their ratio. Looking down from 15 km
+    // the ratio passes the largest float and turns the whole planet into NaN.
+    float2 mean = (exp(-low)-exp(-low-rise))/rise;
+    return 1-exp(-distanceToSurface*_AirMass.w*dot(mean,float2(.00022,.00008))*(1+Aerosol(_WorldVariant)));
 }
 
 // Shared background radiance for the sky, exposed water and wet rock. At low
@@ -109,17 +144,23 @@ float3 MarineSky(float3 ray, float roughness)
     sky = lerp(sky,overcast,cover);
     float cosine = saturate(dot(direction,_SunObserver.xyz));
     float elevationSun = _LocalSun.x;
-    float twilight = exp2(-15*abs(elevationSun+.023));
-    float scatter = .16+.84*pow(cosine,4);
-    float3 dusk = lerp(float3(.81,.19,.035),float3(1,.28,.062),dust);
+    // The low sun gilds the whole horizon. Only after it has set does the band
+    // turn red and draw together over the place where it went down.
+    float low = smoothstep(-.05,.07,elevationSun);
+    float twilight = exp2(-lerp(15,8,low)*abs(elevationSun+.023));
+    float scatter = lerp(.16+.84*pow(cosine,4),.55+.65*pow(cosine,3),low);
+    float3 dusk = lerp(lerp(float3(.81,.19,.035),float3(.95,.62,.25),low),float3(1,.28,.062),dust);
     float clearing = (1-smoothstep(.12,.76,storm))*smoothstep(.05,.45,elevationSun)*
                      (1-.86*_LocalSun.w)*_LocalSun.z;
-    float3 bright = lerp(float3(.028,.19,.52),float3(.87,.81,.68),pow(horizon,.92));
-    sky = lerp(sky,bright+float3(1,.78,.52)*(.15+.51*pow(cosine,6))*horizon,clearing*(1-.52*dust));
-    sky *= GroundLight();
-    sky += twilight*dusk*horizon*scatter*(.61-.41*cover);
-    float light = .25*pow(cosine,14) + .54*pow(cosine,lerp(710,32,roughness));
-    sky += SolarTint(elevationSun,dust)*light*(1-.91*cover)*_LocalSun.z;
+    // What the low sun turns warm is the light on the ground. The sky away from
+    // it stays blue.
+    float3 cast = GroundLight();
+    sky *= lerp(cast,dot(cast,float3(.33,.34,.33))*float3(.84,1,1.06),low*(1-smoothstep(.05,.45,elevationSun))*(1-cover));
+    float3 fair = lerp(float3(.034,.148,.41)*GroundLight(),HazeRadiance(direction)*1.06,exp2(-7.5*elevation));
+    sky = lerp(sky,fair,clearing*(1-.52*dust));
+    sky += twilight*dusk*horizon*scatter*(lerp(.61,2.6,low)-.41*cover);
+    float light = lerp(.25*pow(cosine,14),.42*pow(cosine,64),clearing) + .54*pow(cosine,lerp(710,32,roughness));
+    sky += lerp(float3(1,1,1),float3(1.05,.82,.55),clearing)*SolarTint(elevationSun,dust)*light*(1-.91*cover)*_LocalSun.z;
     return sky + _SheetFlash*float3(.24,.33,.51)*(.49+veil);
 }
 #endif

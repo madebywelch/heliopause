@@ -4,26 +4,31 @@ namespace Heliopause
 {
     public sealed partial class CargoTrike
     {
-        const double FuelPerSecond=.05,AirPerSecond=10;
-        const double KWhPerLitre=12,KWhPerBreathSecond=.002;
-        internal const double MaxServiceKW=3600*(FuelPerSecond*KWhPerLitre+AirPerSecond*KWhPerBreathSecond);
+        // A flat pair of cells takes 160 seconds from the ship's bus. The
+        // charger loses four percent as heat.
+        const double ChargePerSecond=.06,AirPerSecond=10;
+        const double KWhPerBreathSecond=.002;
+        internal const double KWhPerCharge=1/.96;
+        internal const double MaxServiceKW=3600*((ChargePerSecond+FuelCells.DockPerSecond)*KWhPerCharge+AirPerSecond*KWhPerBreathSecond);
         public bool Servicing { get; private set; }
         bool ReadyAtPort => Available && Docked && !Powered && !Tether.Connected && Model.CanService;
         bool NeedAir => Tether.Seconds<TrikeTether.Capacity;
+        double Room => Fitted*FuelCell.Capacity;
+        internal string MountPrompt => Riding ? "" : Servicing ? "R   Disconnect" : "F   Ride";
 
         internal string ServicePrompt
         {
             get
             {
                 if(!Servicing) return !Docked ? "" : Model.CanService ?
-                    "R   Connect service hose" : "Park closer to port wall for service";
+                    "R   Connect charger and O2" : "Park closer to port wall for service";
                 const string action="R   Disconnect";
-                if(fuel>=FuelCapacity && !NeedAir) return action+"     Both tanks full";
+                if(charge>=Room && !NeedAir) return action+(Fitted==0?"     No fuel cells":"     Charged")+"     O2 full";
                 if(game.Power.ServiceBudget<=0) return action+"     Low ship power";
                 if(NeedAir && (game.Atmosphere.Exposed(ShipAir.Room.Cargo) ||
                     game.Atmosphere.Leaking(ShipAir.Room.Cargo))) return action+"     Seal hold for O2";
                 if(NeedAir && game.Atmosphere.CargoSeconds<=0) return action+"     Ventilate hold for O2";
-                return $"{action}     Fuel {fuel:0.00} L     O2 {100*Tether.Seconds/TrikeTether.Capacity:0}%";
+                return $"{action}     {(Fitted==0?"No fuel cells":$"Fuel cells {100*charge/Room:0}%")}     O2 {100*Tether.Seconds/TrikeTether.Capacity:0}%";
             }
         }
 
@@ -32,13 +37,13 @@ namespace Heliopause
             if(Servicing)
             {
                 DisconnectService();
-                return "Service hose disconnected";
+                return "Charger and O2 disconnected";
             }
             if(!Available || !Docked || Powered || Tether.Connected) return "Park trike in hold";
             if(!Model.CanService) return "Park closer to port wall";
             Servicing=true;
             Model.Service(true);
-            return "Service hose connected";
+            return "Charger and O2 connected";
         }
 
         internal void DisconnectService()
@@ -59,14 +64,17 @@ namespace Heliopause
             Model.Service(true);
             // The ramp moves before this tick. The gas solver will see its
             // new aperture later in the same frame. Isolate immediately.
-            Tether.Service(Ramp.Aperture>0 ? null : game.Atmosphere,game.Power,ref fuel,dt);
+            double before=charge, filled=before;
+            Tether.Service(Ramp.Aperture>0 ? null : game.Atmosphere,game.Power,ref filled,dt,Room);
+            Ledger.Fill(CellPlace.Bay,game.FreightPeer,filled-before);
         }
 
-        // Separate check valves keep the fuel synthesizer usable in an
-        // unsealed hold. Give the air compressor first call on battery power.
-        internal static void Transfer(ShipAir hold,PowerSupply power,ref double fuel,ref double air,float dt)
+        // Charging does not depend on a sealed hold. Give the air compressor
+        // first call on the ship's remaining power.
+        internal static void Transfer(ShipAir hold,PowerSupply power,ref double charge,ref double air,float dt,
+            double room=CellLedger.Bays*FuelCell.Capacity)
         {
-            if(power==null || !(dt>0 && float.IsFinite(dt) && fuel is >=0 and <=FuelCapacity &&
+            if(power==null || !(dt>0 && float.IsFinite(dt) && charge>=0 && charge<=room &&
                 air is >=0 and <=TrikeTether.Capacity)) return;
             if(hold!=null)
             {
@@ -75,7 +83,7 @@ namespace Heliopause
                 hold.ExtractCargoAir(filled);
                 air+=filled;
             }
-            fuel+=power.SupplyTrike(Math.Min(FuelPerSecond*dt,FuelCapacity-fuel),KWhPerLitre);
+            charge+=power.SupplyTrike(Math.Min(ChargePerSecond*dt,room-charge),KWhPerCharge);
         }
     }
 }

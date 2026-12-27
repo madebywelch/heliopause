@@ -10,6 +10,7 @@ namespace Heliopause
     public sealed class FloraGeometry
     {
         const float Turn = 2.3999632f; // golden angle
+        const float Wood = -.5f;
         readonly FloraLineage lineage;
         readonly bool ochre;
         readonly int species, variant, lod;
@@ -17,8 +18,9 @@ namespace Heliopause
         readonly Color bark, shade, light, pollen;
         readonly List<Vector3> points = new();
         readonly List<Color32> colors = new();
-        readonly List<Vector4> uv = new(), joints = new(), tissue = new();
+        readonly List<Vector4> uv = new(), joints = new(), tissue = new(), crown = new();
         readonly List<int> faces = new();
+        int blades;
 
         public static float Range(int species) => species switch
         {
@@ -83,58 +85,61 @@ namespace Heliopause
             // measured peak vertex count per resolution before emitting rings.
             int capacity = collision ? 88 : species switch
             {
-                0 => Pick(11520,1216,320),
-                1 => Pick(2432,224,80),
+                0 => Pick(14336,2240,672),
+                1 => Pick(2624,336,80),
                 2 => Pick(1248,148,48),
-                _ => Pick(192,64,26)
+                _ => Pick(480,168,64)
             };
             points.Capacity = capacity;
             faces.Capacity = capacity*(collision ? 6 : lod==2 || lod==1 && (species==0 || species==3) ? 3 : 5);
-            colors.Capacity = uv.Capacity = joints.Capacity = tissue.Capacity = capacity;
-            bark = ochre ? new Color32(131,77,60,0) : new Color32(79,76,70,0);
-            pollen = ochre ? new Color32(255,208,110,255) : new Color32(251,131,65,255);
+            colors.Capacity = uv.Capacity = joints.Capacity = tissue.Capacity = crown.Capacity = capacity;
+            bark = ochre ? new Color32(98,68,56,0) : new Color32(79,74,66,0);
+            pollen = ochre ? new Color32(164,136,84,255) : new Color32(196,92,44,255);
             if (lineage.World == 2)
             {
-                bark = new Color32(112,88,66,0);
-                shade = new Color32(19,69,73,255);
-                pollen = new Color32(255,135,77,255);
+                bark = new Color32(90,75,60,0);
+                shade = new Color32(17,49,46,255);
+                pollen = new Color32(204,98,56,255);
                 light = variant switch {
-                    0 => new Color32(138,207,150,255),
-                    1 => new Color32(193,204,108,255),
-                    _ => new Color32(80,201,201,255)
+                    0 => new Color32(85,130,89,255),
+                    1 => new Color32(117,128,64,255),
+                    _ => new Color32(62,108,80,255)
                 };
             }
             else if (lineage.World == 3)
             {
                 bark = new Color32(68,54,67,0);
-                shade = new Color32(32,44,74,255);
-                pollen = new Color32(232,127,91,255);
+                shade = new Color32(26,36,54,255);
+                pollen = new Color32(176,92,66,255);
                 light = variant switch {
-                    0 => new Color32(122,168,177,255),
-                    1 => new Color32(159,139,182,255),
-                    _ => new Color32(176,205,229,255)
+                    0 => new Color32(84,116,119,255),
+                    1 => new Color32(110,97,125,255),
+                    _ => new Color32(121,143,156,255)
                 };
             }
             else if (ochre)
             {
-                shade = new Color32(79,31,57,255);
+                shade = new Color32(52,22,32,255);
                 light = variant switch
                 {
-                    0 => new Color32(212,90,46,255),
-                    1 => new Color32(190,72,88,255),
-                    _ => new Color32(234,152,67,255)
+                    0 => new Color32(132,68,42,255),
+                    1 => new Color32(122,54,58,255),
+                    _ => new Color32(150,106,58,255)
                 };
             }
             else
             {
-                shade = new Color32(26,57,58,255);
+                shade = new Color32(30,46,27,255);
                 light = variant switch
                 {
-                    0 => new Color32(127,181,142,255),
-                    1 => new Color32(138,174,119,255),
-                    _ => new Color32(122,162,170,255)
+                    0 => new Color32(84,118,66,255),
+                    1 => new Color32(104,126,71,255),
+                    _ => new Color32(70,104,72,255)
                 };
             }
+            // Open meadow is yellower than the canopy that shades it.
+            if (species == 3) light = Color.Lerp(light,ochre ? new Color32(146,104,46,255) :
+                lineage.World == 3 ? new Color32(104,112,82,255) : new Color32(102,122,54,255),.6f);
             light = Pigment(light);
             shade = Pigment(shade);
         }
@@ -173,6 +178,9 @@ namespace Heliopause
                 mesh.SetUVs(0, uv);
                 mesh.SetUVs(1, joints);
                 mesh.SetUVs(2, tissue);
+                if (species == 0) Canopy();
+                else Clump();
+                mesh.SetUVs(3, crown);
                 mesh.RecalculateNormals();
                 // Include the largest deflection under wind and jet wash.
                 var bounds = mesh.bounds;
@@ -182,14 +190,115 @@ namespace Heliopause
             return mesh;
         }
 
+        // Low plants darken towards the soil and towards their own middle.
+        void Clump()
+        {
+            float height = 0, girth = 0;
+            foreach (var p in points)
+            {
+                height = Max(height,p.y);
+                girth = Max(girth,p.x*p.x+p.z*p.z);
+            }
+            girth = Sqrt(girth);
+            for (int i = 0; i < points.Count; i++)
+            {
+                var p = points[i];
+                var radial = new Vector3(p.x,0,p.z)/girth;
+                float shelter = .88f*Exp(-(species==3?4.2f:2.6f)*Max(0,p.y)/height)*(1-.4f*radial.magnitude);
+                Shelter(i,shelter,up+radial*(species==3?.45f:.9f));
+            }
+        }
+
+        // Trace skylight through the leaf area of a crown. Each resolution is
+        // measured from its own blades, so their totals agree at the handover.
+        void Canopy()
+        {
+            const int N = 10, Rays = 7, Reach = 8;
+            var box = new Bounds();
+            var centre = zero;
+            float total = 0;
+            for (int i = 0; i < faces.Count; i += 3)
+            {
+                Vector3 a = points[faces[i]], b = points[faces[i+1]], c = points[faces[i+2]], m = (a+b+c)/3;
+                // The epiphytes on the roots are not part of the crown.
+                if (colors[faces[i]].a == 0 || m.y < 2) continue;
+                float area = Cross(b-a,c-a).magnitude;
+                if (total == 0) box = new Bounds(m,zero);
+                box.Encapsulate(m);
+                centre += m*area;
+                total += area;
+            }
+            centre /= total;
+            box.Expand(.3f);
+            Vector3 cell = box.size/N;
+            var density = new float[N*N*N];
+            int Cell(Vector3 p)
+            {
+                var q = p-box.min;
+                int x = FloorToInt(q.x/cell.x), y = FloorToInt(q.y/cell.y), z = FloorToInt(q.z/cell.z);
+                return (uint)x < N && (uint)y < N && (uint)z < N ? x+N*(y+N*z) : -1;
+            }
+            for (int i = 0; i < faces.Count; i += 3)
+            {
+                if (colors[faces[i]].a == 0) continue;
+                Vector3 a = points[faces[i]], b = points[faces[i+1]], c = points[faces[i+2]];
+                int at = Cell((a+b+c)/3);
+                if (at >= 0) density[at] += .5f*Cross(b-a,c-a).magnitude/(cell.x*cell.y*cell.z);
+            }
+            var open = new float[density.Length];
+            for (int k = 0; k < Rays; k++)
+            {
+                // March in cells, one layer of the grid at a time or finer.
+                var ray = (k == 0 ? up : up*.62f+Ray(k*(2*PI/(Rays-1)))*.78f)*cell.y;
+                float dx = ray.x/cell.x, dy = ray.y/cell.y, dz = ray.z/cell.z;
+                for (int i = 0; i < open.Length; i++)
+                {
+                    float x = i%N+.5f, y = i/N%N+.5f, z = i/(N*N)+.5f, thickness = 0;
+                    for (int j = 0; j < Reach; j++)
+                    {
+                        x += dx; y += dy; z += dz;
+                        if (x < 0 || x >= N || y >= N || z < 0 || z >= N) break;
+                        thickness += density[(int)x+N*((int)y+N*(int)z)];
+                    }
+                    open[i] += Exp(-.72f*cell.y*thickness)/Rays;
+                }
+            }
+            var radius = box.extents;
+            for (int i = 0; i < points.Count; i++)
+            {
+                var p = points[i];
+                var q = p-box.min;
+                float x = Clamp(q.x/cell.x-.5f,0,N-1.001f), y = Clamp(q.y/cell.y-.5f,0,N-1.001f), z = Clamp(q.z/cell.z-.5f,0,N-1.001f);
+                int at = (int)x+N*((int)y+N*(int)z);
+                float u = x-(int)x, v = y-(int)y, w = z-(int)z;
+                float Row(int j) => Lerp(open[j],open[j+1],u);
+                float light = Lerp(Lerp(Row(at),Row(at+N),v),Lerp(Row(at+N*N),Row(at+N*N+N),v),w);
+                // Bare trunk below the crown opens to the horizon again.
+                light = Lerp(light,1,.75f*Clamp01((box.min.y-p.y)/2));
+                var outward = p-centre;
+                Shelter(i,1-light,new Vector3(outward.x/(radius.x*radius.x),outward.y/(radius.y*radius.y),outward.z/(radius.z*radius.z)));
+            }
+        }
+
+        void Shelter(int i, float amount, Vector3 outward)
+        {
+            outward.y = Max(.05f,outward.y);
+            outward = outward.normalized;
+            crown[i] = new Vector4(amount,outward.x,outward.z,crown[i].w);
+        }
+
+        // The whole part of blade counts leaflet pairs. One is a plain blade of
+        // grass and zero a serrated leaf. The fraction names the blade itself.
+        // Wood is negative, and fruit zero.
         void Vertex(Vector3 p, Color color, float u, float v, float bend = 0, Vector3 joint = default,
-            Vector3 margin = default, float lever = 0)
+            Vector3 margin = default, float lever = 0, float blade = 0)
         {
             points.Add(p);
             colors.Add(color);
             uv.Add(new Vector4(u, v, bend, range));
             joints.Add(new Vector4(joint.x,joint.y,joint.z,species));
             tissue.Add(new Vector4(margin.x,margin.y,margin.z,lever));
+            crown.Add(new Vector4(0,0,0,blade));
         }
 
         void Tri(int a, int b, int c)
@@ -266,7 +375,8 @@ namespace Heliopause
                     float rib = Sin(5*a + 4*t);
                     Vector3 radial = u * Cos(a) + v * Sin(a);
                     Color tint = bark * (.77f + .24f*t + .09f*rib);
-                    Vertex(path.At(t) + radial * (r * (1 + .052f*rib)), tint, a,t,0,branch.At(t));
+                    radial *= r * (1 + .052f*rib);
+                    Vertex(path.At(t) + radial, tint, a,t,0,branch.At(t),radial,blade:Wood);
                     if (j == 0) continue;
                     int p = row+i, q = row + (i+1)%sides;
                     Tri(p-sides,q-sides,p);
@@ -285,8 +395,9 @@ namespace Heliopause
         // the margins into a cup, negative roll lets the lobes fall away.
         void Blade(Shoot path, Vector3 side, float width, float roll, float twist,
             Color baseColor, Color tip, float bend, int steps, bool ridge, Vector3 joint = default,
-            bool veins = false, Vector3 attachment = default)
+            bool veins = false, Vector3 attachment = default, int pairs = 0)
         {
+            float blade = pairs+.06f+.88f*Repeat(.618034f*blades++,1);
             width *= lineage.Width;
             bend /= lineage.Stiffness;
             twist *= lineage.Curl;
@@ -311,7 +422,7 @@ namespace Heliopause
                 Vector3 center = path.At(t);
                 if (j == steps)
                 {
-                    Vertex(center,tone,0,1,bend,joint,attachment,lever);
+                    Vertex(center,tone,0,1,bend,joint,attachment,lever,blade);
                     for (int i = row-columns; i < row-1; i++) Tri(i,i+1,row);
                     // Sparse near tips carry a drop. Coincident corners follow
                     // the blade and stay collapsed in depth and shadow passes.
@@ -319,7 +430,7 @@ namespace Heliopause
                     {
                         int first = points.Count;
                         for (int c = 0; c < 4; c++)
-                            Vertex(center,tone,(c&1)*2-1,(c&2)-4,bend,joint,attachment,lever);
+                            Vertex(center,tone,(c&1)*2-1,(c&2)-4,bend,joint,attachment,lever,blade);
                         Tri(first,first+1,first+2);
                         Tri(first+2,first+1,first+3);
                     }
@@ -352,7 +463,7 @@ namespace Heliopause
                         pigment = Color.Lerp(tone,pollen,highlight);
                     }
                     Vector3 p = spine + (span*x*(1+.046f*edge) + normal*fold) * w;
-                    Vertex(p,pigment,x,t,bend*t*t,joint,attachment+(p-spine),lever*t*t);
+                    Vertex(p,pigment,x,t,bend*t*t,joint,attachment+(p-spine),lever*t*t,blade);
                     if (i == 0 || j == 0) continue;
                     int q = row+i;
                     Tri(q-columns-1,q-columns,q-1);
@@ -409,9 +520,9 @@ namespace Heliopause
             var a = path.At(0);
             var side = Cross(path.Axis(0),Abs(path.Axis(0).y)>.7f ? right : up).normalized;
             int j = points.Count;
-            Vertex(a-side*radius,bark,0,0,0,branch.At(0));
-            Vertex(a+side*radius,bark,1,0,0,branch.At(0));
-            Vertex(path.At(1),bark,.5f,1,0,branch.At(1));
+            Vertex(a-side*radius,bark,0,0,0,branch.At(0),-side*radius,blade:Wood);
+            Vertex(a+side*radius,bark,1,0,0,branch.At(0),side*radius,blade:Wood);
+            Vertex(path.At(1),bark,.5f,1,0,branch.At(1),blade:Wood);
             Tri(j,j+1,j+2);
         }
 
@@ -435,16 +546,16 @@ namespace Heliopause
                     var forkJoint=hinge.Fork(u);
                     var spray=new Shoot(path.Join(u,sections),Ray(r)*(.73f*lineage.Spread)+up*(.26f+.33f*q),up*.17f);
                     Limb(spray,forkJoint,.045f,sections);
-                    int count=Pick(10,4,2);
+                    int count=Pick(18,8,4);
                     for(int j=0;j<count;j++)
                     {
-                        float b=r+Whorl(j), f=.47f+.53f*j/(count-1f);
+                        float b=r+Whorl(j), f=.32f+.68f*j/(count-1f);
                         float height=Sample(90*i+13*fork+j);
                         var leaf=new Shoot(spray.Join(f,sections),Ray(b)*((.54f+.51f*height)*lineage.Length)
                             +up*(.54f*height-.24f),up*(.16f+.16f*height));
-                        Blade(leaf,Ray(b+PI*.5f),.001f*Pick(197,309,488),.29f,.5f-height,
-                            shade,Color.Lerp(light,pollen,.18f*height),.09f,Pick(8,3,2),
-                            lod==0,forkJoint.At(f),lod==0 && j%3==0);
+                        Blade(leaf,Ray(b+PI*.5f),.001f*Pick(118,184,290),.29f,.5f-height,
+                            shade,Color.Lerp(light,pollen,.18f*height),.09f,Pick(6,3,2),
+                            lod==0,forkJoint.At(f),lod==0 && j%6==0);
                     }
                 }
             }
@@ -473,8 +584,8 @@ namespace Heliopause
                     float length=(1.09f-.38f*q)*(.68f+.61f*age)*lineage.Length;
                     var needle=new Shoot(arm.Join(u,sections),(Ray(b)*(.97f-.37f*f)
                         +up*(q*.69f-.79f+.28f*(k-age)))*length,up*(.053f+.115f*k));
-                    Blade(needle,Ray(b+PI*.5f),.001f*Pick(103,205,309),.57f,.76f*(k-age),shade,
-                        Color.Lerp(shade,light,.62f+.38f*age),.041f,Pick(6,2,1),lod==0,hinge.At(u));
+                    Blade(needle,Ray(b+PI*.5f),.001f*Pick(116,205,309),.57f,.76f*(k-age),shade,
+                        Color.Lerp(shade,light,.62f+.38f*age),.041f,Pick(6,2,1),lod==0,hinge.At(u),pairs:Pick(24,13,7));
                 }
             }
         }
@@ -508,19 +619,19 @@ namespace Heliopause
         void Curtain(Shoot path, Bough branch, float a, int id, float size, int sections, float radius)
         {
             Limb(path,branch,radius,sections);
-            int leaves = Pick(13,6,2);
+            int leaves = Pick(20,14,6);
             for (int i = 0; i < leaves; i++)
             {
                 float s = i/(leaves-1f), t = Mathf.Lerp(.24f,1,s);
                 float k = Sample(id*27+i);
-                if (lod == 2) t = .59f+.4f*s;
+                if (lod == 2) t = .44f+.55f*s;
                 float b = a+(i%2==0 ? 1 : -1)*(1.61f-.67f*s+.42f*k);
                 float drop = .27f + .53f*k + (variant == 2 ? .63f : 0);
                 var frond = new Shoot(path.Join(t,sections),
                     (Ray(b)*(.74f+.51f*k) + right*.19f - up*(drop/lineage.Stiffness))*(size*lineage.Length),
                     (up*(.35f+.21f*s) + Ray(b+.53f)*.19f)*size);
-                Blade(frond,Ray(b+PI*.5f),Pick(147,291,580)*.001f*size,-.21f,1.74f*k-.91f,
-                    shade,light*(.74f+.44f*k),.17f*size,Pick(9,3,2),lod==0 && i%3!=0,branch.At(t),lod==0 && i%3==1);
+                Blade(frond,Ray(b+PI*.5f),Pick(158,196,300)*.001f*size,-.27f,1.74f*k-.91f,
+                    shade,light*(.80f+.30f*k),.17f*size,Pick(9,3,2),lod==0,branch.At(t),pairs:Pick(17,8,5));
             }
             int trails = Pick(5,2,1);
             for (int i = 0; i < trails; i++)
@@ -531,8 +642,8 @@ namespace Heliopause
                 float length = (.91f+.86f*k)*(variant==2 ? 1.38f : 1)*lineage.Length;
                 var drape = new Shoot(path.Join(t,sections),
                     (down*length + Ray(b)*.51f)*size,Ray(b+.56f)*(.19f*size*lineage.Curl));
-                Blade(drape,Ray(b+PI*.5f),Pick(46,99,168)*.001f*size,0,1.83f,shade,light,
-                    size*.19f,Pick(9,2,1),false,branch.At(t));
+                Blade(drape,Ray(b+PI*.5f),Pick(58,105,168)*.001f*size,0,1.83f,shade,light,
+                    size*.19f,Pick(9,2,1),false,branch.At(t),pairs:Pick(20,1,1));
             }
         }
 
@@ -564,10 +675,10 @@ namespace Heliopause
         void Spire(Shoot path, Bough branch, float a, int id, float size, int sections, float radius)
         {
             Limb(path,branch,radius,sections);
-            int scales = Pick(13,7,id%2==0 ? 3 : 2);
+            int scales = Pick(24,11,id%2==0 ? 5 : 4);
             for (int i = 0; i < scales; i++)
             {
-                float q = i/(scales-1f), t = .67f+.33f*q, k = Sample(id*23+i+89);
+                float q = i/(scales-1f), t = .52f+.48f*q, k = Sample(id*23+i+89);
                 float b = a+Whorl(i);
                 float reach = (1-.72f*q)*(.58f+.33f*k);
                 if (lod == 2)
@@ -578,8 +689,8 @@ namespace Heliopause
                 var scale = new Shoot(path.Join(t,sections),(Ray(b)*reach + up*(.48f+.71f*q))*(size*lineage.Length),
                     Ray(b)*(.17f*size*lineage.Curl));
                 var tint = Color.Lerp(light,pollen,.31f*q+.23f*k);
-                Blade(scale,Ray(b+PI*.5f),Pick(185,259,477)*.001f*size,.61f,.45f*k-.2f,
-                    shade,tint,size*.057f,Pick(9,3,2),lod==0,branch.At(t),lod==0 && i%3==1);
+                Blade(scale,Ray(b+PI*.5f),Pick(98,158,270)*.001f*size,.61f,.45f*k-.2f,
+                    shade,tint,size*.057f,Pick(7,3,2),lod==0,branch.At(t),lod==0 && i%6==1);
             }
             if (lod == 0)
                 Bulb(path.At(1),up*(size*1.36f*lineage.Length),.105f*size,a,light,pollen,10,8,branch.At(1));
@@ -639,7 +750,8 @@ namespace Heliopause
                 Limb(axis,hinge,.021f,sections);
                 var joint=hinge.At(1);
                 int center=points.Count;
-                Vertex(axis.At(1),pollen,0,0,0,joint);
+                float disc=.06f+.88f*k;
+                Vertex(axis.At(1),pollen,0,0,0,joint,blade:disc);
                 for(int j=1;j<=rings;j++)
                 {
                     float t=j/(float)rings;
@@ -651,7 +763,7 @@ namespace Heliopause
                         float lift=variant==1?.61f:.37f;
                         var pos=axis.At(1)+Ray(a+b)*r+up*r*(t*lift+.077f*vein-.27f*Cos(b));
                         Vertex(pos,Color.Lerp(shade,light,.26f+.57f*t+.154f*vein),
-                            .77f*Sin(b)*t,t,.072f*t,joint,Ray(a+b)*r,r*t);
+                            .77f*Sin(b)*t,t,.072f*t,joint,pos-axis.At(1),r*t,disc);
                         int x=row+c,y=row+(c+1)%sides;
                         if(j==1) Tri(center,y,x);
                         else { Tri(x-sides,y-sides,x); Tri(x,y-sides,y); }
@@ -720,45 +832,37 @@ namespace Heliopause
             Bulb(down*.042f,up*(.401f*lineage.Length),.086f,0,shade,pollen,Pick(14,7,4),Pick(10,4,2),zero);
         }
 
-        void TidalRush()
+        // Five tillers share each root site, so neighbouring plants close into
+        // a sward. The lower resolutions keep the first blades of the list.
+        void Turf(int near, int mid, int far, float height, float width, float roll, Color straw)
         {
-            // Fold the tall collectors along a rib. Younger inside leaves
-            // spend those triangles on a second, shorter tier instead.
-            int count=Pick(10,7,3);
-            for(int i=0;i<count;i++)
+            int count = Pick(near,mid,far);
+            for (int i = 0; i < count; i++)
             {
-                float a=Whorl(i), k=Sample(i+65);
-                bool young=i>=7;
-                float arch=variant==1?.151f:variant==2?.052f:.107f;
-                float span=young?.42f:1;
-                var path=new Shoot(down*.05f,Ray(a)*((.162f+.136f*k)*lineage.Spread*span)
-                    +up*((.295f+.174f*k)*lineage.Length*(young?.69f:1)),
-                    (up*arch-Ray(a)*(.055f+.067f*k))*span);
-                int steps=Pick(young?4:i<4?7:5,i<2?3:2,2);
-                Blade(path,Ray(a+PI*.5f),.001f*Pick(young?22:31,40,81),.84f,1.46f*lineage.Curl,
-                    shade,young?Color.Lerp(light,pollen,.22f):light,.136f,steps,lod==0 && !young);
+                int tiller = i%5;
+                float a = Whorl(i), k = Sample(i+23), h = Sample(i+211), dry = Sample(i+409);
+                // Last season's blades lie across the soil beneath the living ones.
+                bool litter = i >= near*4/5;
+                var root = Ray(a)*(.07f*k)-up*.05f;
+                if (tiller > 0) root += Ray(tiller*(PI*.5f)+.9f*Sample(tiller+61))*((.12f+.13f*Sample(tiller+83))*lineage.Spread);
+                float rise = height*lineage.Length*(litter ? .24f : .38f+.62f*h*h+.16f*k);
+                float fan = litter ? .24f : .05f+.16f*k;
+                var path = new Shoot(root,Ray(a)*(fan*lineage.Spread)+up*(rise+.05f)+right*(.05f*h),
+                    up*((litter ? .015f : (.10f+.20f*k)*rise)*lineage.Curl)-Ray(a)*(.035f*h));
+                var tip = Color.Lerp(light,straw,litter ? 1 : .42f*dry*dry);
+                Blade(path,Ray(a+PI*.5f),width*Pick(100,205,420)*.01f*(.74f+.42f*h),roll,1.84f*k-.61f,
+                    litter ? Color.Lerp(shade,straw,.55f) : shade,tip,litter ? .02f : .125f*rise/height,
+                    litter ? 2 : Pick(h>.35f ? 4 : 3,i<mid/2 ? 3 : 2,i<far/2 ? 2 : 1),false,pairs:1);
             }
         }
 
-        void QuillMoss()
-        {
-            int count=Pick(14,7,4)+(variant==1?2:0);
-            float splay=variant==1?.69f:variant==2?1.48f:1;
-            var lean=Ray(Whorl(9))*(.038f+.041f*lineage.Population);
-            for(int i=0;i<count;i++)
-            {
-                float a=Whorl(i), k=Sample(i+332), age=Sample(i+277);
-                var root=Ray(a)*(.054f*age)+down*.039f;
-                var axis=new Shoot(root,Ray(a)*((.062f+.162f*k)*lineage.Spread*splay)
-                    +up*((.119f+.263f*age-.039f*k)*lineage.Length)+lean,Ray(a)*(.046f-.079f*age));
-                Blade(axis,Ray(a+PI*.5f),.001f*Pick(15,31,58),.52f,.38f*k,shade,
-                    Color.Lerp(shade,light,.49f+.49f*k),.023f,Pick(5,3,1),false);
-            }
-        }
+        void TidalRush() => Turf(54,24,11,variant==1?.27f:.38f,.0062f,.84f,new Color32(116,112,72,255));
+
+        void QuillMoss() => Turf(54,24,11,variant==0?.24f:.30f,.0050f,.52f,new Color32(112,104,96,255));
 
         void Rainfern()
         {
-            int fronds = 4+variant+lineage.Population, steps = Pick(10,2,1);
+            int fronds = 4+variant+lineage.Population, steps = Pick(10,5,1);
             for (int i = 0; i < fronds; i++)
             {
                 float a = Whorl(i), k = Sample(271+i);
@@ -773,20 +877,20 @@ namespace Heliopause
                     // At distance, keep the arched outline of the whole frond.
                     var frond = new Shoot(down*.087f,Ray(a)*(spread+.13f)+up*(rise-.18f),
                         up*arch-Ray(a)*(.14f*lineage.Curl));
-                    Blade(frond,Ray(a+PI*.5f),.24f,-.2f,.37f,shade,light,.14f,3,false);
+                    Blade(frond,Ray(a+PI*.5f),.24f,-.2f,.37f,shade,light,.14f,3,false,pairs:6);
                     continue;
                 }
                 Limb(spine,hinge,.031f,steps);
-                int leaflets = lod == 0 ? 12 : 4;
+                int leaflets = lod == 0 ? 18 : 6;
                 for (int j = 0; j < leaflets; j++)
                 {
-                    float s = j/(leaflets-1f), t = .29f+.71f*s;
+                    float s = j/(leaflets-1f), t = .22f+.78f*s;
                     float b = a+(j%2==0 ? 1 : -1)*(1.63f-.69f*s);
                     var leaf = new Shoot(spine.Join(t,steps),
                         (Ray(b)*(.28f-.11f*s)+down*((.18f+.16f*k)/lineage.Stiffness))*lineage.Length,
                         up*(.092f*lineage.Curl));
-                    Blade(leaf,Ray(b+PI*.5f),Pick(49,103,191)*.001f,-.25f,.54f*k,
-                        shade,light*(.78f+.31f*s),.076f,Pick(5,2,1),lod==0 && j%3!=1,hinge.At(t),lod==0 && j%6==0);
+                    Blade(leaf,Ray(b+PI*.5f),Pick(58,110,191)*.001f,-.25f,.54f*k,
+                        shade,light*(.78f+.31f*s),.076f,Pick(5,2,1),lod==0,hinge.At(t),pairs:Pick(11,7,5));
                 }
             }
         }
@@ -851,8 +955,8 @@ namespace Heliopause
                 var hinge = new Bough(Sample(815+i));
                 Limb(stem,hinge,.006f,Pick(9,1,1));
                 var cap = stem.At(1);
-                if (lod == 0) Bulb(cap,down*(.091f*lineage.Length),.037f,a,light,pollen,12,7,hinge.At(1));
-                else Blade(new Shoot(cap,down*.107f,zero),Ray(a),.064f,0,0,light,pollen,0,2,false,hinge.At(1));
+                if (lod == 0) Bulb(cap,down*(.062f*lineage.Length),.024f,a,Color.Lerp(light,pollen,.45f),Color.Lerp(bark,pollen,.7f),10,7,hinge.At(1));
+                else Blade(new Shoot(cap,down*.07f,zero),Ray(a),.030f,0,0,light,pollen,0,2,false,hinge.At(1));
             }
         }
 
@@ -886,24 +990,7 @@ namespace Heliopause
             }
         }
 
-        void RibbonSedge()
-        {
-            // Long ribbons define the silhouette at every resolution.
-            // Shorter, drooping outer tillers close the gaps at boot level.
-            int count = Pick(13,9,5);
-            for (int i = 0; i < count; i++)
-            {
-                float k = Sample(i+23), a = Whorl(i);
-                bool outer=i>=8;
-                var root = Ray(a)*(.083f*k) - up*.045f;
-                var fan=Ray(a)*((.08f+.098f*k)*(outer?1.46f:1))+right*(outer?.044f:.11f);
-                var path = new Shoot(root,fan*lineage.Spread+up*((.25f+.12f*k)*lineage.Length*(outer?.47f:1)),
-                    up*((.063f+.047f*k)*lineage.Curl)-right*(.063f*lineage.Curl));
-                int steps=Pick(outer?4:i<5?8:6,i<4?3:2,i==0?1:2);
-                Blade(path,Ray(a+PI*.5f),Pick(outer?14:18,23,41)*.001f,0,1.84f*k-.61f,
-                    shade,Color.Lerp(light,pollen,(outer?.41f:.27f)*k),outer?.092f:.145f,steps,false);
-            }
-        }
+        void RibbonSedge() => Turf(58,26,12,.33f,.0052f,0,new Color32(126,113,66,255));
 
         void SpearReed()
         {
@@ -920,8 +1007,9 @@ namespace Heliopause
                 else
                     Blade(seed,Ray(a+PI*.5f),.018f,0,.49f,light,pollen,.013f,2,false,hinge.At(1));
                 var sheath = new Shoot(stem.At(0),Ray(a)*(.137f*lineage.Spread)+up*(.23f*lineage.Length),Ray(a)*(.026f*lineage.Curl));
-                Blade(sheath,Ray(a+PI*.5f),.017f,0,.21f,shade,light,.05f,Pick(3,1,2),false);
+                Blade(sheath,Ray(a+PI*.5f),.017f,0,.21f,shade,light,.05f,Pick(3,1,2),false,pairs:1);
             }
+            Turf(46,20,9,.27f,.0050f,0,new Color32(152,118,66,255));
         }
     }
 }
