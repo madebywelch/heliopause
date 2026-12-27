@@ -21,7 +21,7 @@ namespace Heliopause
         static readonly int Coat=Shader.PropertyToID("_FaunaCoat");
         static readonly int Life=Shader.PropertyToID("_FaunaLife");
         // Metres at a 60 degree field of view where each level hands over.
-        static readonly float[] Reach={7.5f,20,52};
+        static readonly float[] Reach={7.5f,20,52,160};
 
         internal readonly struct Bone
         {
@@ -58,11 +58,21 @@ namespace Heliopause
             public int count;
         }
 
+        // Distant herds wear shared poses: three ways to stand, four to graze, one
+        // to lie, and eight steps each of a walk and a run.
+        internal const int Standing=0,Grazing=3,Lying=7,Walking=8,Running=16,Poses=24,Crowd=240;
+        readonly Matrix4x4[] crowd=new Matrix4x4[Crowd];
+        readonly Vector4[] crowdCoat=new Vector4[Crowd],crowdLife=new Vector4[Crowd];
+        readonly float[] crowdRow=new float[Crowd];
+        RenderParams crowdRender;
+        int gathered;
+        bool posed;
+
         readonly string name;
         readonly FaunaBuild build;
         readonly Material material;
         readonly Task<(Bone[] bones,Skin[] skins)> reading;
-        readonly Dictionary<uint,FaunaMotion> minds=new();
+        readonly Dictionary<uint,IFaunaPose> minds=new();
         readonly List<uint> gone=new();
         Bone[] bones;
         Level[] levels;
@@ -126,7 +136,7 @@ namespace Heliopause
             if(levels!=null) return levels;
             Skin[] skins;
             (bones,skins)=reading.Result;
-            rows=new Vector4[Slots*bones.Length*3];
+            rows=new Vector4[(Slots+Poses)*bones.Length*3];
             buffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,rows.Length,16) {name=name+" bones"};
             levels=new Level[skins.Length];
             for(int k=0;k<skins.Length;k++)
@@ -144,8 +154,9 @@ namespace Heliopause
                 mesh.RecalculateBounds();
                 if(k==0) Rest=mesh.bounds;
                 // Room for a full stride, a raised head and a body on its side.
-                float tall=Rest.max.y;
-                mesh.bounds=new Bounds(new Vector3(0,.5f*tall,Rest.center.z),new Vector3(2*tall+.6f,1.4f*tall+.6f,Rest.size.z+1.6f));
+                float tall=Rest.max.y, wing=Rest.size.x>2*tall?Rest.size.x:0;
+                mesh.bounds=new Bounds(new Vector3(0,.5f*tall,Rest.center.z),
+                    new Vector3(Mathf.Max(2*tall,wing)+.6f,Mathf.Max(1.4f*tall,wing)+.6f,Mathf.Max(Rest.size.z+1.6f,wing)));
                 mesh.UploadMeshData(true);
                 var level=levels[k]=new Level{mesh=mesh};
                 level.render=new RenderParams(material) {
@@ -154,6 +165,10 @@ namespace Heliopause
                 };
                 level.render.matProps.SetBuffer(Bones,buffer);
             }
+            crowdRender=levels[^1].render;
+            crowdRender.shadowCastingMode=ShadowCastingMode.Off;
+            crowdRender.matProps=new MaterialPropertyBlock();
+            crowdRender.matProps.SetBuffer(Bones,buffer);
             return levels;
         }
 
@@ -164,15 +179,51 @@ namespace Heliopause
             return level;
         }
 
+        IFaunaPose Poser(uint id) => build.Pose?.Invoke(bones,build,id)??new FaunaMotion(bones,build,id);
+
+        // The shared poses never change, so one frame fills them for good.
+        void Rehearse()
+        {
+            posed=true;
+            int size=bones.Length*3,species=Array.IndexOf(FaunaBuild.All,build);
+            for(int i=0;i<Poses;i++)
+            {
+                var a=new FaunaContact{Species=species,Id=(uint)i*7919+3,Scale=1,Normal=Vector3.up,Up=Vector3.up,Forward=Vector3.forward,
+                    Direction=Vector2.up,Travel=Vector2.up,Maturity=1,Vitality=1};
+                if(i>=Running) { a.Speed=4.2f; a.Running=true; a.Alarm=1; a.Phase=(i-Running)*(Mathf.PI/4); }
+                else if(i>=Walking) { a.Speed=1; a.Phase=(i-Walking)*(Mathf.PI/4); }
+                else if(i==Lying) a.Rest=1;
+                else if(i>=Grazing) { a.Graze=1; a.Feeding=true; a.Attention=(i-Grazing-1.5f)*.4f; }
+                else { a.Vigilance=i==0?1:0; a.Attention=i-1; }
+                var mind=Poser(a.Id);
+                mind.Advance(in a,1+i);
+                mind.Write(rows.AsSpan((Slots+i)*size,size));
+            }
+            buffer.SetData(rows,Slots*size,Slots*size,Poses*size);
+        }
+
+        internal void DrawFar(uint id,in Matrix4x4 pose,int stance,float young,float old)
+        {
+            Open();
+            if(gathered==Crowd) return;
+            if(!posed) Rehearse();
+            int i=gathered++;
+            uint seed=id*2654435761u;
+            crowd[i]=pose;
+            crowdRow[i]=(Slots+stance)*bones.Length*3;
+            crowdCoat[i]=new Vector4((seed>>16)/65535f,(seed&65535)/65535f,0,0);
+            crowdLife[i]=new Vector4(young,old,0,0);
+        }
+
         internal void Draw(in FaunaContact animal,in Matrix4x4 pose,int level,float seconds)
         {
             var open=Open();
             if(used==Slots) return;
             if(!minds.TryGetValue(animal.Id,out var mind))
-                minds[animal.Id]=mind=new FaunaMotion(bones,build,animal.Id);
+                minds[animal.Id]=mind=Poser(animal.Id);
             mind.Advance(in animal,seconds);
             mind.Write(rows.AsSpan(used*bones.Length*3,bones.Length*3));
-            var batch=open[level];
+            var batch=open[Mathf.Min(level,open.Length-1)];
             int i=batch.count++;
             batch.poses[i]=pose;
             batch.row[i]=used*bones.Length*3;
@@ -185,6 +236,15 @@ namespace Heliopause
 
         internal void Flush(Camera mirror)
         {
+            if(gathered>0 && !mirror)
+            {
+                crowdRender.layer=FloraField.Scenery;
+                crowdRender.matProps.SetFloatArray(Row,crowdRow);
+                crowdRender.matProps.SetVectorArray(Coat,crowdCoat);
+                crowdRender.matProps.SetVectorArray(Life,crowdLife);
+                Graphics.RenderMeshInstanced(crowdRender,levels[^1].mesh,0,crowd,gathered);
+                gathered=0;
+            }
             if(used==0) return;
             buffer.SetData(rows,0,0,used*bones.Length*3);
             foreach(var level in levels)

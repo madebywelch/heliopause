@@ -1,6 +1,6 @@
 using System;
 using UnityEngine;
-using static Heliopause.OceanWorld;
+using static Heliopause.FaunaKinds;
 using static UnityEngine.Mathf;
 
 namespace Heliopause
@@ -8,33 +8,222 @@ namespace Heliopause
     public enum FaunaAge { Juvenile, Adolescent, Adult, Elder }
     public enum FaunaRole { Leader, Sentinel, Forager, Dependent, Hunter }
 
-    // Families belong to a pasture. The ecology clock advances their ages
-    // even when no player or terrain tile is resident there.
+    // A herd is a list of seats, and each seat a line of lives without end. Who
+    // sits where on any date is arithmetic, so a herd that nobody has seen for a
+    // thousand years costs as much as one seen a minute ago. Every life begins as
+    // a newborn beside its mother. Only what players did is looked up.
     public static class FaunaPopulation
     {
-        public const int Riftstalker=4, MaxFamily=7;
-        public const float YearSeconds=900;
-        public static int BodyPlan(int species) => species==Riftstalker?1:OceanWorld.Biome(species);
+        public const int Riftstalker=FaunaKinds.Riftstalker, MaxFamily=24;
+        public const float YearSeconds=(float)LifeClock.YearSeconds;
+        public static int BodyPlan(int species) => species switch {Reedhart or Tidecrown=>0,_=>1};
 
-        // Two adults and a variable brood. Counts peak at four and five.
-        public static int FamilySize(uint group) =>
-            2+(int)(3*Herd.Vigilance(group^0x9b0e5c41u))+(int)(4*Herd.Vigilance(group^0x06da9077u));
-
-        // A productive stand supports up to two additional family members.
-        internal static int FamilySize(uint group,float richness) =>
-            Min(MaxFamily,FamilySize(group)+(int)(2.0*Clamp01(richness)+Herd.Vigilance(group^0x073ab51du)));
-
-        internal static int Grazer(uint group,in Habitat site)
+        // Span of a life, years between two lives in a seat, seats of the mothers,
+        // seats that lose their young each year, seats of the males that come last,
+        // and the years that the young of a passing seat stay.
+        internal readonly struct Kin
         {
-            int species=site.Animal((group>>8)*(1f/16777216));
-            // Wet lowlands can support Tidecrowns even at a meadow boundary.
-            if(species==0 && Herd.Vigilance(group^0x80173f3bu)<site.Wetland*site.Richness) return 2;
-            return species;
+            public readonly float Life;
+            public readonly int Tenure,Cows,Brief,Bulls,Litter;
+            // Mothers of the cold calve every second year. A clutch has one mother.
+            public readonly bool Rests,Clutch,Waves;
+            public Kin(float life,int tenure,int cows,int brief,int bulls,int litter=1,bool rests=false,bool clutch=false,bool waves=true) =>
+                (Life,Tenure,Cows,Brief,Bulls,Litter,Rests,Clutch,Waves)=(life,tenure,cows,brief,bulls,litter,rests,clutch,waves);
+            public int Seats => Cows+Brief+Bulls;
+            public bool Passing(int seat) => seat>=Cows && seat<Cows+Brief;
+        }
+        static readonly Kin[] Kinds=
+        {
+            new(15,13,9,2,3),new(28,25,3,2,1,clutch:true,waves:false),new(18,16,15,2,5),new(22,19,13,2,3,rests:true),
+            new(12,10,2,2,0,litter:2,clutch:true,waves:false),new(14,12,9,2,3),new(3,2,4,2,2),new(11,10,1,1,1,clutch:true,waves:false),new(16,12,4,2,4)
+        };
+        internal static ref readonly Kin Of(int species) => ref Kinds[species];
+        public static int Seats(int species) => Kinds[species].Seats;
+
+        // One life in one seat. Years are those of the herd. The year of birth
+        // names the generation.
+        internal struct Life
+        {
+            public int Year;
+            public double Birth,End;
+            public LifeCause Cause;
+            public bool Lives;
+            public ushort Generation => (ushort)Year;
         }
 
-        internal static uint Identity(uint group,int slot)
+        // Four calves in five drop within ten minutes, late in the birth season,
+        // when the herd has reached the nursery or nearly so.
+        static double Birth(uint herd,int seat,int year)
         {
-            uint id=unchecked(group+0x9e3779b9u*(uint)slot);
+            float u=LifeHash.Unit(herd,101,(uint)seat,(uint)year);
+            double after=u<.8f?630+u*750:260+(u-.8f)*1850;
+            return year+LifeClock.Opening(LifeSeason.Birth)+after/LifeClock.YearSeconds;
+        }
+
+        // The place of a core seat in the even spread of ages through the herd.
+        static int Order(uint herd,in Kin kin,int seat)
+        {
+            int core=kin.Seats-kin.Brief,i=seat<kin.Cows?seat:seat-kin.Brief;
+            // Step through the seats by a number prime to their count.
+            int step=core switch {2=>1,4=>3,12=>5,16=>7,20=>7,_=>1};
+            return (i*step+(int)(LifeHash.Of(kin.Cows==1?herd&~1u:herd,102)%(uint)core))%core;
+        }
+
+        static int Opening(uint herd,in Kin kin,int seat,double year,out int tenure)
+        {
+            int offset;
+            if(kin.Passing(seat))
+            {
+                // Cubs stay two years, one litter behind the other.
+                tenure=kin.Litter;
+                offset=(seat+(int)(LifeHash.Of(herd,103)&1))%tenure;
+            }
+            else
+            {
+                tenure=kin.Tenure;
+                int core=kin.Seats-kin.Brief;
+                offset=(Order(herd,in kin,seat)*tenure/core+(int)(LifeHash.Of(kin.Cows==1?herd&~1u:herd,104)%(uint)tenure)+(kin.Cows==1?(int)(herd&1)*tenure/2:0))%tenure;
+            }
+            int born=(int)Math.Floor((year-offset)/tenure)*tenure+offset;
+            if(year<Birth(herd,seat,born)) born-=tenure;
+            return born;
+        }
+
+        // The life that the seed gives this seat in that year.
+        static Life Scheduled(uint herd,int species,int seat,double year)
+        {
+            ref readonly var kin=ref Kinds[species];
+            int born=Opening(herd,in kin,seat,year,out int tenure);
+            return Lived(herd,species,seat,born,born,tenure,year);
+        }
+
+        // A life begun in one year of a tenure that opened in another.
+        static Life Lived(uint herd,int species,int seat,int born,int opened,int tenure,double year)
+        {
+            ref readonly var kin=ref Kinds[species];
+            float Roll(uint use) => LifeHash.Unit(herd,use,(uint)seat,(uint)born);
+            var life=new Life{Year=born,Birth=Birth(herd,seat,born)};
+            float fate=Roll(111);
+            if(kin.Passing(seat))
+            {
+                // The one chick of a pair stays until the next one hatches.
+                bool pair=kin.Cows==1,grown=pair || tenure>1 || Roll(112)>.86f;
+                life.End=pair?Birth(herd,seat,opened+tenure)-1e-4:grown?opened+tenure-.05:life.Birth+.86*Math.Pow(Roll(113),.7);
+                life.Cause=grown?LifeCause.None:fate<.62f?LifeCause.Hunter:life.End-life.Birth<.08?LifeCause.Young:LifeCause.Hardship;
+            }
+            else
+            {
+                // The old go in the hard season before their seat turns.
+                life.End=opened+tenure-1+LifeClock.Opening(LifeSeason.Hard)+.14*Roll(114);
+                life.Cause=fate<.45f?LifeCause.Hunter:fate<.7f?LifeCause.Hardship:LifeCause.Age;
+                float luck=Roll(115);
+                if(kin.Waves && luck>.94f && tenure>5)
+                {
+                    int early=(int)(1+(luck-.94f)*(tenure-4)*7);
+                    double at=Roll(116);
+                    life.Cause=fate<.6f?LifeCause.Hunter:species==Ledgehorn && fate<.75f?LifeCause.Fall:LifeCause.Hardship;
+                    double end=opened+tenure-1-early+(life.Cause==LifeCause.Hardship?LifeClock.Opening(LifeSeason.Hard)+.15*at:.30+.55*at);
+                    if(end>born+2.5) life.End=end;
+                }
+                // Good and lean years: some seats stay empty through a tenure.
+                if(kin.Waves && (Order(herd,in kin,seat)+.5f)/(kin.Seats-kin.Brief)>Plenty(herd,opened)) life.End=life.Birth;
+            }
+            life.Lives=year>=life.Birth && year<life.End;
+            return life;
+        }
+
+        // Share of the seats that the country feeds, in slow waves of eight to ten years.
+        internal static float Plenty(uint herd,double year)
+        {
+            uint place=herd&~127u;
+            return .96f+.04f*(float)Math.Sin(2*Math.PI*(year/(7.5+3*LifeHash.Unit(place,121))+LifeHash.Unit(place,122)));
+        }
+
+        // The same, after what players have done.
+        internal static Life Occupant(uint herd,int species,int seat,double year)
+        {
+            var life=Scheduled(herd,species,seat,year);
+            var past=LifeLedger.Of(herd);
+            if(past==null) return life;
+            foreach(var r in past)
+            {
+                if(r.seat!=seat || life.Year<r.born || life.Year>r.born && life.Year>=r.next) continue;
+                double end=LifeClock.Year(herd,r.time);
+                if(year<end)
+                {
+                    if(life.Year!=r.born) life=new Life{Year=r.born,Birth=Birth(herd,seat,r.born)};
+                    life.End=end;
+                    life.Cause=r.cause;
+                    life.Lives=year>=life.Birth;
+                    continue;
+                }
+                if(year<Birth(herd,seat,r.next)) { life=new Life{Year=r.born,Birth=Birth(herd,seat,r.born),End=end,Cause=r.cause}; continue; }
+                int opened=Opening(herd,in Kinds[species],seat,r.next+.9,out int tenure);
+                life=Lived(herd,species,seat,r.next,opened,tenure,year);
+                // A substitute always gets its seat for as long as is left of it.
+                if(life.End<=life.Birth) { life.End=opened+tenure-1+LifeClock.Opening(LifeSeason.Hard); life.Lives=year<life.End; }
+            }
+            return life;
+        }
+        // The birth that comes next in this seat, in years.
+        internal static double Arrival(uint herd,int species,int seat,double year)
+        {
+            int born=Opening(herd,in Kinds[species],seat,year,out int tenure);
+            double next=Birth(herd,seat,born+tenure);
+            var past=LifeLedger.Of(herd);
+            if(past!=null) foreach(var r in past)
+                if(r.seat==seat && Birth(herd,seat,r.next) is var substitute && substitute>year) next=Math.Min(next,substitute);
+            return next;
+        }
+
+        // A record that the calendar has overtaken changes nothing any more.
+        internal static bool Overtaken(uint herd,int species,int seat,int next,double now) =>
+            Scheduled(herd,species,seat,LifeClock.Year(herd,now)).Year>next;
+
+        // Who of the herd lives now. Returns the number.
+        internal static int Living(uint herd,int species,double now,Span<Life> into)
+        {
+            double year=LifeClock.Year(herd,now);
+            int n=0,seats=Seats(species);
+            for(int s=0;s<seats;s++) if((into[s]=Occupant(herd,species,s,year)).Lives) n++;
+            return n;
+        }
+
+        static bool Fertile(uint herd,int species,int seat,int year,bool tired,out int born)
+        {
+            ref readonly var kin=ref Kinds[species];
+            var life=Occupant(herd,species,seat,year+LifeClock.Opening(LifeSeason.Birth));
+            float age=(year-(born=life.Year))/kin.Life;
+            return life.Lives && age is >=.2f and <=.8f && (tired || !kin.Rests || (Order(herd,in kin,seat)+year&1)==0);
+        }
+
+        // The mother of the calf born into this seat that year: from its own herd, if
+        // need be one that should have rested, else from the herd next to it. Two calves share a mother only where a
+        // species lays a clutch. False only if both herds were emptied.
+        internal static bool Mother(uint herd,int species,int seat,int year,out uint family,out int cow,out int born)
+        {
+            ref readonly var kin=ref Kinds[species];
+            int place=0;
+            for(int s=0;s<seat;s++) if(Occupant(herd,species,s,Birth(herd,s,year)+1e-6) is {Lives:true} l && l.Year==year) place++;
+            Span<int> mothers=stackalloc int[MaxFamily];
+            for(int ask=kin.Rests?0:1;ask<3;ask++)
+            {
+                family=ask<2?herd:Sister(herd);
+                int n=0;
+                for(int s=0;s<kin.Cows;s++) if(Fertile(family,species,s,year,ask>0,out _)) mothers[n++]=s;
+                if(n==0 || place>=n && !kin.Clutch) { if(ask==1) place-=n; continue; }
+                cow=mothers[(place+(int)(LifeHash.Of(herd,131,(uint)year)%(uint)n))%n];
+                Fertile(family,species,cow,year,true,out born);
+                return true;
+            }
+            (family,cow,born)=(herd,0,0);
+            return false;
+        }
+        static uint Sister(uint herd) => herd^1;
+
+        internal static uint Identity(uint herd,int seat,ushort generation)
+        {
+            uint id=LifeHash.Of(herd,1,(uint)seat,generation);
             return id==0?1:id;
         }
 
@@ -45,54 +234,58 @@ namespace Heliopause
             return p.Sentinel?FaunaRole.Sentinel:p.Rank==0?FaunaRole.Leader:FaunaRole.Forager;
         }
 
-        // Each place in a family has a seeded starting age and generation
-        // length. New generations never reuse a killed animal's identity.
-        public static bool Profile(ref FaunaContact p,double elapsedSeconds)
+        // Herd, Species and Seat name the place. Everything else follows. False
+        // while nobody lives there.
+        public static bool Profile(ref FaunaContact p,double now)
         {
-            if((uint)p.Species>Riftstalker || (uint)p.Rank>=(p.Predator?1:MaxFamily) ||
-                !(elapsedSeconds is >=0 and <=1e10)) return false;
-            uint id=Identity(p.Herd,p.Rank);
-            float roll=Herd.Vigilance(id^0x196e8cafu);
-            float life=p.Species switch { 0=>15,1=>13,2=>18,3=>16,_=>12 };
-            p.LifespanYears=life*(.86f+.28f*Herd.Vigilance(id^0x478ae235u));
-            float maturity=p.LifespanYears*.18f;
-            bool established=p.Predator || p.Rank<2;
-            float initial=established?p.LifespanYears*(.23f+(p.Predator?.67f:.43f)*roll):
-                p.Rank switch
-                {
-                    2=>maturity*(.04f+.32f*roll),
-                    3=>maturity*(.42f+.54f*roll),
-                    4=>p.LifespanYears*(.72f+.24f*roll),
-                    _=>p.LifespanYears*(.04f+.89f*roll)
-                };
-            double age=initial+elapsedSeconds/YearSeconds;
-            if(age>=p.LifespanYears)
-            {
-                // Leave a vacant interval before immigration or a new birth.
-                // Founding pairs and solitary hunters arrive fully grown.
-                float arrival=established?maturity*1.15f:0;
-                double period=p.LifespanYears-arrival+.22;
-                double since=age-p.LifespanYears;
-                uint generation=1+(uint)(since/period);
-                age=arrival+since%period-.22;
-                if(age<arrival) return false;
-                id=unchecked(id+generation*0x6b4ca987u);
-                if(id==0) id=1;
-            }
-            p.Id=id;
-            p.Born=elapsedSeconds-YearSeconds*age;
-            float family=Herd.Vigilance(p.Herd^0xcb784d9bu);
-            float frame=Herd.Vigilance(id^0x9c0983bdu);
-            p.FullScale=p.Predator?1.02f+.15f*frame:.83f+.12f*family+.14f*frame;
-            p.Boldness=.27f*Herd.Vigilance(p.Herd^0x8cc64327u)+.73f*Herd.Vigilance(id^0xa458f171u);
-            p.FamilySize=p.Predator?1:FamilySize(p.Herd);
-            p.Sentinel=!p.Predator && p.Rank==1;
-            return Grow(ref p,elapsedSeconds);
+            if((uint)p.Species>=Count || p.Seat>=Seats(p.Species) || !(now is >=0 and <=1e10)) return false;
+            Span<Life> lives=stackalloc Life[MaxFamily];
+            int size=Living(p.Herd,p.Species,now,lives);
+            return lives[p.Seat].Lives && Profile(ref p,now,lives,size);
+        }
+
+        internal static bool Profile(ref FaunaContact p,double now,ReadOnlySpan<Life> lives,int size)
+        {
+            ref readonly var kin=ref Kinds[p.Species];
+            var life=lives[p.Seat];
+            p.Generation=life.Generation;
+            p.Id=Identity(p.Herd,p.Seat,p.Generation);
+            uint own=p.Id;
+            p.Male=p.Seat>=kin.Seats-kin.Bulls || kin.Passing(p.Seat) && LifeHash.Unit(own,141)<.5f;
+            p.Born=LifeClock.At(p.Herd,life.Birth);
+            // Never younger than the seat asks, or the animal would outlive itself.
+            p.LifespanYears=Max(kin.Life*(.94f+.12f*LifeHash.Unit(own,142)),(float)(life.End-life.Birth)*1.02f);
+            bool known=Mother(p.Herd,p.Species,p.Seat,life.Year,out uint family,out int cow,out int cowBorn);
+            p.Mother=known?Identity(family,cow,(ushort)cowBorn):0;
+            // A line runs through the seats of the mothers.
+            uint line=LifeHash.Of(family,143,(uint)cow);
+            float Trait(uint use) => .45f*LifeHash.Unit(line,use)+.55f*LifeHash.Unit(own,use);
+            p.FullScale=p.Predator?1.02f+.15f*Trait(144):.85f+.24f*Trait(144)+(p.Male && kin.Bulls>1?.07f:0);
+            p.FullScale*=FaunaModels.Build(p.Species)?.Size??1;
+            p.Boldness=Trait(145);
+            p.Rank=Rank(p.Species,p.Seat,LifeClock.Year(p.Herd,now),lives);
+            p.FamilySize=size;
+            p.Sentinel=!p.Predator && p.Rank==1 && (now-p.Born)/LifeClock.YearSeconds>.2*p.LifespanYears;
+            Grow(ref p,now);
+            return true;
+        }
+
+        // Order by age among the living. The oldest grown female leads.
+        internal static int Rank(int species,int seat,double year,ReadOnlySpan<Life> lives)
+        {
+            ref readonly var kin=ref Kinds[species];
+            int lead=-1,older=0;
+            for(int s=0;s<kin.Cows;s++)
+                if(lives[s].Lives && year-lives[s].Birth>.18*kin.Life && (lead<0 || lives[s].Birth<lives[lead].Birth)) lead=s;
+            if(seat==lead) return 0;
+            for(int s=0;s<kin.Seats;s++)
+                if(s!=seat && s!=lead && lives[s].Lives && (lives[s].Birth<lives[seat].Birth || lives[s].Birth==lives[seat].Birth && s<seat)) older++;
+            return older+(lead>=0?1:0);
         }
 
         internal static bool Grow(ref FaunaContact p,double now)
         {
-            p.AgeYears=(float)Math.Max(0,(now-p.Born)/YearSeconds);
+            p.AgeYears=(float)Math.Max(0,(now-p.Born)/LifeClock.YearSeconds);
             float fraction=p.AgeYears/p.LifespanYears;
             float maturity=Clamp01(fraction/.18f);
             p.Age=fraction>=.76f?FaunaAge.Elder:maturity>=1?FaunaAge.Adult:
@@ -105,190 +298,6 @@ namespace Heliopause
             p.PaceFactor=.84f+.15f*growth+.05f*p.Boldness-.15f*decline;
             p.Role=Role(in p);
             return fraction<1;
-        }
-    }
-
-    public sealed partial class FaunaField
-    {
-        // Leave space for two solitary hunters on a dense grazing ground.
-        const int MaxHunters=2;
-        const int GrazerLimit=Capacity-MaxHunters;
-
-        bool CanSpawn(in FaunaContact p)
-        {
-            if(WasKilled(p.Id)) return false;
-            for(int i=0;i<Count;i++)
-                if(animals[i].pose.Id==p.Id) return false;
-            for(int i=0;i<departures;i++)
-                if(departed[i].id==p.Id) return false;
-            return true;
-        }
-
-        void Census(uint group)
-        {
-            int size=0;
-            for(int i=0;i<Count;i++)
-                if(animals[i].pose.Herd==group) size++;
-            for(int i=0;i<Count;i++)
-                if(animals[i].pose.Herd==group) animals[i].pose.FamilySize=size;
-        }
-
-        void Introduce(FaunaContact p,double x,double z,float y,Vector3 up,float heading)
-        {
-            var member=Herd.Family(p.Herd,p.Species,p.Rank);
-            member.vigilance=.65f*member.vigilance+.35f*(1-p.Boldness);
-            var feet=animals[Count].feet;
-            Array.Clear(feet.anchors,0,feet.anchors.Length);
-            Array.Clear(feet.offsets,0,feet.offsets.Length);
-            var trail=animals[Count].trail;
-            trail.Clear();
-            trail.duration=trail.attempt=0;
-            p.East=x;
-            p.North=z;
-            p.Phase=Herd.Vigilance(p.Id^0x44a72eabu)*Tau;
-            p.Direction=Bearing(heading);
-            p.Travel=Vector2.up;
-            p.Scuffs=feet.offsets;
-            animals[Count++]=new Animal {
-                pose=p,homeX=x,homeZ=z,ground=y,slope=up,heading=heading,
-                member=member,trail=trail,feet=feet
-            };
-            Census(p.Herd);
-        }
-
-        // Young shelter between the adults. Extra members stand on either
-        // flank. Rotate the whole group as one to avoid a world-axis grid.
-        static Vector2 FormationOffset(int slot,Vector2 forward)
-        {
-            Vector2 local=slot switch {
-                0=>new(-5.4f,0), 1=>new(0,4.2f), 2=>new(.5f,-1.4f),
-                3=>new(5.6f,1.8f), 4=>new(-3.7f,-5.2f), 5=>new(6,-4.5f),
-                _=>new(-9.8f,4.3f)
-            };
-            return Across(forward)*local.x+forward*local.y;
-        }
-
-        // Compare three neighbouring stands against the seeded site. Use the
-        // unbroken terrain for productivity so an impact cannot change a
-        // family's species. Individual feet still need live support.
-        const float PastureRadius=22;
-        internal static Habitat Pasture(uint group,bool home,ref double x,ref double z)
-        {
-            static Habitat Site(double e,double n) => Habitat.Sample(e,n,IntactHeight(e,n),Vector3.up);
-            var best=Site(x,z);
-            if(home || Biome(World)!=0) return best;
-            double cx=x,cz=z;
-            float phase=Tau*Herd.Vigilance(group^0x79fa3581u);
-            for(int i=0;i<3;i++)
-            {
-                var offset=Bearing(phase+i*(Tau/3))*PastureRadius;
-                var candidate=Site(cx+offset.x,cz+offset.y);
-                if(candidate.Richness<=Mathf.Max(.2f,best.Richness)) continue;
-                best=candidate;
-                x=cx+offset.x;
-                z=cz+offset.y;
-            }
-            return best;
-        }
-
-        // Revisit one fixed patch each tick. No camera-relative spawn points.
-        // Failed slots can retry when their terrain or forage streams in.
-        void Populate(int i,int j)
-        {
-            if(Count>=Capacity) return;
-            uint group=SiteSeed(world,i,j)^0xb3ed46afu;
-            uint state=group|1;
-            double cx=i*(double)Side+76*(Sample(ref state)-.5f);
-            double cz=j*(double)Side+76*(Sample(ref state)-.5f);
-            var site=LandingSite.Host;
-            bool home=world==0 && site.Valid && i==(int)Math.Floor(site.East/Side+.5) &&
-                j==(int)Math.Floor(site.North/Side+.5);
-            if(home)
-            {
-                cx=site.East+1+3*Sample(ref state);
-                cz=site.North+21+2*Sample(ref state);
-            }
-            const float searchRadius=Range+16+PastureRadius;
-            if(DistanceSq(cx-eyeX,cz-eyeZ)>searchRadius*searchRadius) return;
-            int family=0,hunters=0;
-            for(int k=0;k<Count;k++)
-            {
-                ref var p=ref animals[k].pose;
-                if(p.Herd==group) family++;
-                if(p.Predator) hunters++;
-            }
-            var habitat=Pasture(group,home,ref cx,ref cz);
-            if(DistanceSq(cx-eyeX,cz-eyeZ)>(Range+16)*(Range+16)) return;
-            int size=FaunaPopulation.FamilySize(group,habitat.Richness);
-            if(home) size=Mathf.Clamp(size,3,6);
-            if(family<size && Count-hunters<GrazerLimit)
-            {
-                int species=FaunaPopulation.Grazer(group,in habitat);
-                var forward=home?Vector2.up:Bearing(Sample(ref state)*Tau);
-                for(int slot=0;slot<size && Count-hunters<GrazerLimit;slot++)
-                {
-                    var p=new FaunaContact{Herd=group,Rank=slot,Species=species};
-                    if(!FaunaPopulation.Profile(ref p,game.EcologyTime) || !CanSpawn(in p)) continue;
-                    var offset=FormationOffset(slot,forward);
-                    uint rng=p.Id;
-                    for(int trial=0;trial<9;trial++)
-                    {
-                        float spread=1+trial*3;
-                        double x=cx+offset.x+spread*(Sample(ref rng)-.5f);
-                        double z=cz+offset.y+spread*(Sample(ref rng)-.5f);
-                        if(DistanceSq(x-eyeX,z-eyeZ)>Range*Range || Occupied(x,z,p.Id,4) ||
-                            !Support(x,z,out float y,out var normal) || Blocked(x,z,y,p.Scale)) continue;
-                        var food=Habitat.Sample(x,z,y,normal);
-                        if(food.Wind>.68f || y>72 || (p.BodyPlan==0
-                            ? food.Grass<.19f || food.Moisture<.44f
-                            : food.Soil<.22f && food.Cracks<.46f)) continue;
-                        Introduce(p,x,z,y,normal,(Sample(ref rng)-.5f)*Tau);
-                        family++;
-                        break;
-                    }
-                }
-            }
-            // A second hunter requires several families and its own territory.
-            // None waits beside a fresh landing. One may still wander over from next door.
-            if(!home && family>=3 && hunters<MaxHunters && (hunters==0 || Count-hunters>=16) &&
-                Herd.Vigilance(group^0x2a9fec19u)<.42f)
-                Territory(group,cx,cz);
-        }
-
-        void Territory(uint group,double cx,double cz)
-        {
-            var p=new FaunaContact { Herd=group^0x6d832cb5u, Species=FaunaPopulation.Riftstalker };
-            if(!FaunaPopulation.Profile(ref p,game.EcologyTime) || !CanSpawn(in p)) return;
-            for(int i=0;i<Count;i++)
-            {
-                ref var other=ref animals[i].pose;
-                if(other.Predator && DistanceSq(cx-other.East,cz-other.North)<128*128) return;
-            }
-            // A hunter rests in cover on the edge of a populated pasture.
-            // A golden-angle search also finds usable ground near shorelines.
-            float angle=Tau*Herd.Vigilance(p.Id);
-            uint rng=p.Id;
-            float best=0,ground=0;
-            double east=0,north=0;
-            Vector3 up=default;
-            for(int i=0;i<16;i++)
-            {
-                var offset=Bearing(angle+i*2.399963f)*(46+12*Sample(ref rng));
-                double x=cx+offset.x,z=cz+offset.y;
-                if(DistanceSq(x-eyeX,z-eyeZ)>Range*Range || Occupied(x,z,p.Id,24) ||
-                    !Support(x,z,out float y,out var normal) || Blocked(x,z,y,p.Scale) ||
-                    Relative(x,z,y).sqrMagnitude<32*32) continue;
-                var cover=Habitat.Sample(x,z,y,normal);
-                float score=.62f*cover.Grass+.25f*cover.Soil+.13f*(1-cover.Wind);
-                if(score<=best) continue;
-                best=score;
-                east=x;
-                north=z;
-                ground=y;
-                up=normal;
-            }
-            if(best>0)
-                Introduce(p,east,north,ground,up,Mathf.Atan2((float)(cx-east),(float)(cz-north)));
         }
     }
 }

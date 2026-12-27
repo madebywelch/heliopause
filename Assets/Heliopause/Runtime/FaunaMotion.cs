@@ -9,7 +9,7 @@ namespace Heliopause
     // field publishes, so guests and the host see the same steps without another
     // byte on the wire. Joint turns are kept in body space: a bone at rest has no
     // rotation, and its matrix moves skin straight from the sculpt to the pose.
-    internal sealed class FaunaMotion
+    internal sealed class FaunaMotion : IFaunaPose
     {
         struct Spring
         {
@@ -52,7 +52,7 @@ namespace Heliopause
 
         readonly FaunaRig.Bone[] bones;
         readonly FaunaBuild build;
-        readonly bool hunter;
+        readonly bool hunter,climber;
         readonly float span; // Between the girdles, for the pitch of the body
         readonly Quaternion[] turn;
         readonly Vector3[] place;
@@ -68,27 +68,32 @@ namespace Heliopause
         float walk,trot,bound,run,watch,feed,bank,steer,level,lean,crouch,excess,sway,look,upraised,stalk,leap;
         float lastY,lastVy,lastSpeed,surge,heave,lift,tilt;
         Spring neckPitch,neckYaw,gut,crest,headPitch,mast;
+        float groundPitch,groundBank;
+        float soar,dip; // Pitch of a leap in degrees, and how far the chest sinks round it
         readonly Spring[] earLift=new Spring[2],earTurn=new Spring[2];
         readonly Vector2[] whip=new Vector2[5];
         Habit blink,flick,shift,raise,nibble,shake,glance;
         float weight,upright,jawOpen,reach,squint,drowse;
+        FaunaGesture act;    // Eased, in the units of the targets
+        float lips,gulp;     // How far the lips are held to a height, and a swallow on its way up
         Vector2 gaze;
         float now=float.NegativeInfinity;
         bool settle;
 
-        internal float Seconds => now;
-        internal float Lungs { get; private set; }
-        internal float Crest => crest.x;
-        internal float Young { get; private set; }
-        internal float Old { get; private set; }
-        internal float Flush { get; private set; }
-        internal float Dead { get; private set; }
+        public float Seconds => now;
+        public float Lungs { get; private set; }
+        public float Crest => crest.x;
+        public float Young { get; private set; }
+        public float Old { get; private set; }
+        public float Flush { get; private set; }
+        public float Dead { get; private set; }
 
         internal FaunaMotion(FaunaRig.Bone[] bones,FaunaBuild build,uint id)
         {
             this.bones=bones;
             this.build=build;
             hunter=build==FaunaBuild.All[FaunaPopulation.Riftstalker];
+            climber=build.Grip>0;
             turn=new Quaternion[bones.Length];
             place=new Vector3[bones.Length];
             size=new float[bones.Length];
@@ -174,7 +179,7 @@ namespace Heliopause
         void Hinge(int bone,float degrees,Vector3 offset=default) =>
             Set(bone,Quaternion.AngleAxis(degrees+bones[bone].Neutral,bones[bone].Axis),offset);
 
-        internal void Advance(in FaunaContact a,float seconds)
+        public void Advance(in FaunaContact a,float seconds)
         {
             float dt=seconds-now;
             settle=!(dt>=0 && dt<.3f);
@@ -210,7 +215,9 @@ namespace Heliopause
             // Vigilance lifts the head of a grazer and lowers that of a hunter.
             Ease(ref watch,hunter?0:Rise(0,1,Max(a.Alarm,a.Vigilance)*living),9,dt);
             Ease(ref stalk,hunter?Rise(0,1,a.Vigilance)*living:0,5,dt);
-            Ease(ref leap,hunter?a.Pounce*living:0,30,dt);
+            Ease(ref leap,(hunter?a.Pounce:climber?a.Leap:.4f*a.Leap)*living,30,dt);
+            Ease(ref soar,a.Air.w,12,dt);
+            Ease(ref dip,climber?a.Air.z*living:0,30,dt);
             Ease(ref feed,Rise(0,1,a.Graze)*(1-watch)*(1-a.Rest)*living,7,dt);
             Ease(ref steer,Clamp(a.TurnRate*.55f,-1,1),6,dt);
             Ease(ref bank,Clamp(v*a.TurnRate*.13f,-.24f,.24f),5,dt);
@@ -229,7 +236,8 @@ namespace Heliopause
             lastSpeed=v;
             Ease(ref surge,Clamp(gain,-9,9),12,dt);
 
-            float calm=(1-walk)*(1-watch)*(1-stalk)*living;
+            Act(in a,living,dt);
+            float calm=(1-walk)*(1-watch)*(1-stalk)*(1-lips)*living;
             Due(ref blink,run>.3f?1.6f:2.4f,3.6f);
             Due(ref flick,watch>.5f?.7f:1.6f,watch>.5f?1.6f:4.5f);
             Due(ref glance,1.1f,2.8f);
@@ -242,7 +250,29 @@ namespace Heliopause
             float wet=Shader.GetGlobalFloat(RainAmount);
             if(calm>.8f && a.Rest<.05f && feed<.05f && Due(ref nibble,26,50)) shake.due=Max(shake.due,now+7);
             if(living>0 && run<.1f && a.Rest<.05f && feed<.3f && Due(ref shake,wet>.25f?7:40,wet>.25f?9:70)) nibble.due=Max(nibble.due,now+5);
-            Follow(ref crest,Max(.55f*Max(watch,stalk),a.Alarm*living)-.35f*a.Rest,9,.6f,dt);
+            Follow(ref crest,Max(.55f*Max(watch,stalk),a.Alarm*living,act.Crest)-.35f*a.Rest,9,.6f,dt);
+        }
+
+        // Each part follows at its own weight: a jaw at once, a trunk late.
+        void Act(in FaunaContact a,float living,float dt)
+        {
+            var to=FaunaGestures.Of(in a);
+            // Rams come down on each other faster than they rise.
+            float brisk=climber && (a.Act is FaunaAct.Rear or FaunaAct.Clash)?1.7f:1;
+            Ease(ref act.Neck,to.Neck*living,5.5f*brisk,dt);
+            Ease(ref act.NeckYaw,to.NeckYaw*living,4.2f,dt);
+            Ease(ref act.Face,to.Face*living,6*brisk,dt);
+            Ease(ref act.Jaw,to.Jaw*living,16,dt);
+            Ease(ref act.Rear,to.Rear*living,to.Rear<act.Rear?9*brisk:9,dt);
+            Ease(ref act.Kneel,to.Kneel*living,4,dt);
+            Ease(ref act.Lean,to.Lean*living,7,dt);
+            Ease(ref act.Tail,to.Tail*living,8,dt);
+            Ease(ref act.Crest,to.Crest*living,3.5f,dt);
+            Ease(ref act.Swell,to.Swell*living,3,dt);
+            Ease(ref lips,to.Reach?living:0,3.6f,dt);
+            // Hold the last height while the head comes away from it.
+            if(to.Reach) { if(lips<.03f) act.LipHeight=to.LipHeight; else Ease(ref act.LipHeight,to.LipHeight,7,dt); }
+            gulp=a.Act==FaunaAct.Drink && FaunaGestures.Sip(in a,out float draught)>.9f && draught>1.9f?Repeat(draught*.95f,1):-1;
         }
         static readonly int RainAmount=Shader.PropertyToID("_RainAmount");
 
@@ -263,24 +293,32 @@ namespace Heliopause
             // so the rump comes up while the animal still kneels.
             // A hunter sits before it lowers its chest.
             float kneel=Rise(build.Kneel.x,build.Kneel.y,a.Rest),sit=Rise(build.Sit.x,build.Sit.y,a.Rest);
-            front-=build.KneelBy*kneel+FaunaBuild.Creep*stalk*(1-leap);
-            rear-=build.SitBy*sit+FaunaBuild.Haunch*stalk*(1-leap);
+            // A climber rears about its hips and leans by degrees. The others only
+            // lift the forehand and throw their weight.
+            float reared=climber?act.Rear:0, raised=act.Rear-reared, tipped=climber?act.Lean:0, weighed=act.Lean-tipped;
+            front-=build.KneelBy*Max(kneel,.55f*act.Kneel)+FaunaBuild.Creep*stalk*(1-leap)-.30f*raised+.045f*Max(0,weighed);
+            rear-=build.SitBy*sit+FaunaBuild.Haunch*stalk*(1-leap)+.10f*raised+.04f*Max(0,-weighed);
             // Slack legs give way before the body tips over.
             float give=.16f*Rise(0,.6f,fall.y);
             front-=give*1.2f; rear-=give;
+            front-=dip; rear-=.72f*dip;
+            float flight=climber?leap:0, pounce=leap-flight;
 
             float highs=0,fore=0,aft=0,port=0;
             int feet=legs.Length;
             for(int i=0;i<feet;i++)
             {
-                float sole=i<4?a.Soles[i]:a.RearSoles[i-4];
+                float sole=(i<4?a.Soles[i]:a.RearSoles[i-4])*(1-flight);
                 highs+=sole/feet;
                 if(i<2) fore+=.5f*sole;
                 if(i>=feet-2) aft+=.5f*sole;
                 port+=((i&1)==0?-2:2)*sole/feet;
             }
             Ease(ref lift,highs*.9f,9,dt);
-            Ease(ref tilt,(fore-aft)*.62f,7,dt);
+            Ease(ref tilt,(fore-aft)*build.Poise,7,dt);
+            // The ground under it, as the four corners feel it.
+            Ease(ref groundPitch,build.Grip*Atan2(aft-fore,Abs(build.Feet[0].z-build.Feet[^1].z)+.0001f)*Rad2Deg*(1-flight),9,dt);
+            Ease(ref groundBank,build.Grip*Atan2(port,2*Abs(build.Feet[0].x)+.0001f)*Rad2Deg*(1-flight),9,dt);
             // Stand upright on a slope. The published pose lies along it.
             var up=a.Up.sqrMagnitude>.5f?Quaternion.Inverse(Quaternion.LookRotation(
                 Vector3.ProjectOnPlane(a.Forward,a.Normal),a.Normal))*a.Up:Vector3.up;
@@ -289,8 +327,8 @@ namespace Heliopause
             Ease(ref lean,Atan2(up.z,up.y)*.4f*stands,6,dt);
 
             float graze=feed*(1-upraised);
-            front-=build.Stoop*graze;
-            float y=(front+centre*.4f+rear)/2+lift-crouch-.020f*moving-.012f*run-.010f*Old+.285f*leap;
+            front-=build.Stoop*Max(graze,lips*Clamp01(1-2*act.LipHeight));
+            float y=(front+centre*.4f+rear)/2+lift-crouch-.020f*moving-.012f*run-.010f*Old+.285f*pounce;
             if(settle) lastY=y;
             float vy=(y-lastY)/Max(dt,.001f);
             if(settle) lastVy=0;
@@ -300,15 +338,24 @@ namespace Heliopause
             // The chest and rump swing over whichever foot is carrying them.
             float chest=-.013f*build.Swagger*Cos(f)*strut, rump=-.016f*build.Swagger*Cos(r)*strut;
             Ease(ref sway,.026f*upright,4,dt);
-            float pitch=Atan2(rear-front,span)*Rad2Deg+Rad2Deg*(-tilt+lean)-1.6f*surge*.35f*(1-a.Rest)-13*leap*(1-leap*.55f);
+            float pitch=Atan2(rear-front,span)*Rad2Deg+Rad2Deg*(-tilt+lean)-1.6f*surge*.35f*(1-a.Rest)-13*pounce*(1-pounce*.55f)-.62f*soar*flight+tipped;
             float roll=-Rad2Deg*(bank+level);
             Tremble(out float shiver,out _);
             size[root]=1;
             turn[root]=Yaw(Rad2Deg*(chest-rump)*.4f)*Bank(roll)*Pitch(pitch);
-            place[root]=P(root)+new Vector3(.5f*(chest+rump)+sway-.02f*bank,y,.065f*graze+.004f*surge+.078f*leap);
+            place[root]=P(root)+new Vector3(.5f*(chest+rump)+sway-.02f*bank,y,.065f*graze+.004f*surge+.078f*pounce+.085f*weighed);
+            if(reared>.001f)
+            {
+                // Up on the hind legs, about the hips.
+                var hips=place[root]+turn[root]*(P(legs[^1].upper)-P(root));
+                hips.x=place[root].x;
+                var tilted=Pitch(-58*reared);
+                place[root]=hips+tilted*(place[root]-hips)-new Vector3(0,.05f*reared,0);
+                turn[root]=tilted*turn[root];
+            }
 
             // Rounded as the hind feet swing in, hollow as they drive away.
-            float gather=build.Rear*(bound*moving*Cos(r+.55f*PI)-.9f*leap), ripple=.8f*strut*Sin(2*r);
+            float gather=build.Rear*(bound*moving*Cos(r+.55f*PI)-.9f*pounce-.9f*flight*Clamp(soar/22,-.8f,1)), ripple=.8f*strut*Sin(2*r);
             // Sprawled limbs row the body along, so the whole back snakes.
             float snake=build.Sprawls?5.5f*moving:1.2f*build.Swagger*strut, tip=build.Swagger*strut;
             float bend=steer*(1-.3f*bound);
@@ -337,10 +384,10 @@ namespace Heliopause
             float basking=(1-walk)*(1-watch)*(1-fall.y);
             float breeze=Sin(now*1.7f+(a.Id&63))*.9f+Sin(now*2.9f)*.5f;
             Follow(ref mast,-26*(bank+level*.4f)-1.6f*shiver+7*basking*Sin(now*.19f+(a.Id&31))+breeze,8,.35f,dt);
-            float fold=Lerp(0,-26,Max(run,.8f*fall.y))-5*a.Rest+3*watch;
+            float fold=Lerp(0,-26,Max(run,.8f*fall.y))-5*a.Rest+3*watch+9*act.Crest;
             for(int i=0;i<sails.Length;i++)
             {
-                float back=1-i/(sails.Length-1f), spread=(2*back-1)*-4*basking;
+                float back=1-i/(sails.Length-1f), spread=(2*back-1)*-(4*basking+7*act.Crest);
                 Set(sails[i],Bank(mast.x*(.8f+.3f*Sin(now*1.1f+i)))*Pitch(fold*(1.15f-.45f*back)+spread));
             }
         }
@@ -378,23 +425,35 @@ namespace Heliopause
             float load=swing>0?0:Sin(PI*u/duty);
             load=Lerp(1,load,walk);
             Vector4 goal=FaunaModels.Aim(in a,i);
-            goal.y+=i<4?a.Soles[i]:a.RearSoles[i-4];
+            goal.y+=(i<4?a.Soles[i]:a.RearSoles[i-4])*(1-(climber?leap:0));
+            // Reared, the fore feet leave the ground with the chest.
+            if(leg.row==0 && act.Rear>.01f && !climber) goal=new Vector4(goal.x,goal.y+.34f*act.Rear,goal.z+.10f*act.Rear,goal.w);
             // The unweighted hind foot rests on its toe.
             if(leg.hind) roll+=38*Max(0,upright*leg.side);
             float tuck=build.Sprawls?0:leg.hind?Rise(build.Sit.x+.02f,build.Sit.y,a.Rest):
                 leg.row==0?Rise(build.Kneel.x+.02f,build.Kneel.y-.02f,a.Rest):Rise(.14f,.78f,a.Rest);
             // In the air the fore paws open ahead and the hind trail.
-            roll=Lerp(roll,leg.hind?84:-46,leap);
+            roll=Lerp(roll,leg.hind?84:-46,!climber?leap:leap*Rise(leg.hind?-14:14,leg.hind?14:-14,soar));
             float slack=Rise(0,.9f,fall.y);
 
             var aim=Yaw(goal.w*Rad2Deg);
-            var hoof=aim*Pitch(roll*build.Toe);
+            // A loaded sole lies flat on the rock.
+            var lie=Bank(groundBank)*Pitch(groundPitch);
+            var hoof=aim*lie*Pitch(roll*build.Toe);
             Vector3 toe=(Vector3)goal+aim*new Vector3(0,0,HoofTip);
             Vector3 coronet=toe+hoof*(P(leg.hoof)-leg.toe-new Vector3(0,0,HoofTip));
             // The fetlock sinks as it takes weight and springs back at push-off.
             float sink=(9+7*run)*(load-.35f)*walk;
-            var pastern=aim*Pitch(roll*build.Ankle-sink);
+            var pastern=aim*Quaternion.Slerp(Quaternion.identity,lie,.6f)*Pitch(roll*build.Ankle-sink);
             Vector3 fetlock=coronet-pastern*(P(leg.hoof)-P(leg.pastern));
+            if(climber && !leg.hind && act.Rear>.01f)
+            {
+                // The fore feet leave the ground and fold against the chest.
+                var held=turn[leg.girdle];
+                pastern=Quaternion.Slerp(pastern,held*Pitch(74),act.Rear);
+                hoof=Quaternion.Slerp(hoof,held*Pitch(88),act.Rear);
+                fetlock=Vector3.Lerp(fetlock,place[leg.girdle]+held*(P(leg.pastern)-P(leg.girdle)+new Vector3(0,.42f*leg.chord,.18f*leg.chord)),act.Rear);
+            }
 
             var frame=turn[leg.girdle];
             if(leg.blade>=0)
@@ -512,26 +571,33 @@ namespace Heliopause
             face+=6*hush;
             carry+=8*hush;
 
-            Follow(ref neckYaw,Lerp(look,flank*build.Nibble,gnaw)+graze*(16*Sin(now*.42f+(a.Id&31))-20*Clamp(a.Attention,-1,1)),11,.75f,dt);
-            if(graze>.001f || feed>.001f)
+            carry+=act.Neck*(1-lips);
+            face+=act.Face*(1-graze);
+            float swing=Clamp(act.NeckYaw,-build.Nibble,build.Nibble);
+            Follow(ref neckYaw,Lerp(look,flank*build.Nibble,gnaw)+swing+graze*(1-lips)*(16*Sin(now*.42f+(a.Id&31))-20*Clamp(a.Attention,-1,1)),11,.75f,dt);
+            if(graze>.001f || feed>.001f || lips>.001f)
             {
                 // Search for the bow of the neck that brings the lips to the roots.
                 float skull=build.Skull+4*Sin(now*.9f)+7*cropping*Rise(.35f,.62f,pluck)*(1-Rise(.7f,1,pluck));
                 float height=build.Crop+(hunter?.12f:.045f)*cropping*Rise(.42f,.66f,pluck)*(1-Rise(.72f,1,pluck));
-                float low=0,high=130;
+                // A drinker or a calf reaches for a height of its own.
+                height=Lerp(height,act.LipHeight,lips);
+                skull=Lerp(skull,build.Skull*.55f+act.Face,lips);
+                float low=lips>0?-45:0,high=Lerp(130,96,lips);
                 for(int i=0;i<12;i++)
                 {
                     float mid=.5f*(low+high);
                     if(Bow(mid,neckYaw.x,skull).y>height) low=mid; else high=mid;
                 }
-                carry=Lerp(carry,low,graze);
-                face=Lerp(face,skull,graze);
+                float bow=Max(graze,lips);
+                carry=Lerp(carry,low,bow);
+                face=Lerp(face,skull,bow);
             }
             carry=Lerp(carry,34,gnaw); face=Lerp(face,24,gnaw);
             carry=Lerp(carry,15,fall.w); face=Lerp(face,14,fall.w);
 
             // Weight on a long lever: it lags every start, stop and landing.
-            float stiff=graze>.5f?13:10;
+            float stiff=Max(graze,lips)>.5f?13:10;
             Follow(ref neckPitch,carry+nodding-.55f*surge-.16f*heave*(1-.6f*graze),stiff,.72f,dt);
             Follow(ref headPitch,face+.25f*surge,15,.8f,dt);
             Tremble(out _,out float skullShake);
@@ -540,9 +606,11 @@ namespace Heliopause
             float yaw=neckYaw.x*alive+fall.x*31*fall.w;
             for(int i=0;i<neck.Length;i++)
             {
-                float share=Share(i,graze);
+                float share=Share(i,Max(graze,lips));
                 Set(neck[i],Yaw(yaw*NeckYaw[i])*Bank(skullShake*(.10f+.14f*i)-gnaw*flank*6)*Pitch(neckPitch.x*share));
-                if(i==0) size[neck[0]]=1-.06f*Young;
+                // Deep in the neck for a rival to see. A swallow runs up it.
+                float bolus=gulp<0?0:Swell(gulp*5-i,.5f,.1f,.6f);
+                size[neck[i]]=(1-.06f*Young)*(1+.10f*act.Swell+.075f*bolus);
             }
             // Hold the face steady in space whatever the body does beneath it.
             var over=turn[neck[3]];
@@ -562,7 +630,7 @@ namespace Heliopause
             // Bite, tear and swallow at the roots. Grind sideways with the head up.
             float cud=Max(upraised*feed,.8f*Rise(.6f,1,a.Rest)*(1-watch)*Rise(-.1f,.2f,Sin(now*.21f+(a.Id&63))));
             float grind=now*2*PI*1.25f;
-            float open=cropping*Swell(pluck,.16f,.06f,.14f)*13+cud*(3.2f-3.2f*Cos(grind))+gnaw*(3-3*Cos(now*41))
+            float open=act.Jaw+cropping*Swell(pluck,.16f,.06f,.14f)*13+cud*(3.2f-3.2f*Cos(grind))+gnaw*(3-3*Cos(now*41))
                 +a.Breath.y*(2.6f+1.2f*Lungs)+10*fall.w+(hunter?25*leap+5*run*(1-leap):0);
             Ease(ref jawOpen,open*build.Gape,34,dt);
             float sideways=cud*Sin(grind-.6f);
@@ -609,11 +677,11 @@ namespace Heliopause
         void Tail(in FaunaContact a,Vector4 fall,float dt)
         {
             float alive=1-fall.y,r=Beat(in a,build.Rows-1);
-            float raised=Max(run*.9f,a.Alarm)*alive;
+            float raised=Max(run*.9f,a.Alarm*(1-lips))*alive;
             float swat=Rise(.2f,.95f,Sin(now*.53f+(a.Id&63)))*(1-raised)*(1-stalk)*alive*build.Swish;
             Tremble(out float shiver,out _);
             // Up as a flag in flight, and thrown against the turn as a counterweight.
-            var aim=new Vector2(Lerp(build.Flag.x,build.Flag.y,raised)+1.5f*Sin(now*.8f)-3*bound*walk*Cos(r)+7*a.Rest+2*fall.w,
+            var aim=new Vector2(Lerp(build.Flag.x,build.Flag.y,raised)+1.5f*Sin(now*.8f)-3*bound*walk*Cos(r)+7*a.Rest+2*fall.w+act.Tail,
                 (9*swat+2)*Sin(now*3.4f+(a.Id&31))-15*steer*(.35f+run)+4*walk*(build.Trails?2.4f:1-trot)*(1-.7f*stalk)*Sin(r)+shiver*5+(build.Trails?-6:9)*fall.x*fall.w);
             for(int i=0;i<tail.Length;i++)
             {
@@ -642,7 +710,7 @@ namespace Heliopause
         }
 
         // Three rows for each bone, from the sculpt to the present pose.
-        internal void Write(Span<Vector4> rows)
+        public void Write(Span<Vector4> rows)
         {
             for(int i=0;i<bones.Length;i++)
             {

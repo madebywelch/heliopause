@@ -9,25 +9,37 @@ namespace Heliopause
     // metres. Deck transforms and terrain foot placement stay local.
     internal sealed class CrewWildlife : CrewReplica
     {
-        internal const float AuthorityRadius=180;
-        const float Interval=.1f;
+        // Two players at one water see one herd, from either bank.
+        internal const float AuthorityRadius=340;
+        const float Calm=.25f, Alarmed=.1f; // Seconds between two reports of a herd
+        internal const int Bytes=48;        // For one animal
+        const byte None=255, Unsaid=254;    // A companion that is nobody, or not in this packet
         Sample[] incoming=new Sample[FaunaField.Capacity], current=new Sample[FaunaField.Capacity];
         int count,owner=-1,world=-1;
-        float received,remaining,next;
+        float received,next,soon;
         bool fresh;
         internal bool Following { get; private set; }
         internal int Received { get; private set; }
 
         internal CrewWildlife(CrewSession crew,Expedition game):base(crew,game) {}
 
+        // Everything in a packet is told from its first animal.
+        internal struct Frame
+        {
+            internal double East,North;
+            internal float Ground;
+            internal uint[] Herds;
+            internal int Count;
+        }
+
         internal struct Sample
         {
             internal FaunaContact pose;
-            internal Vector2 home,course;
+            internal Vector2 course;
             internal float ground;
             internal Vector3 slope;
-            internal uint guardian;
-            internal float restPhase,lane,escape,recovery,returnDelay,age,cooldown;
+            internal byte guardian,quarry,partner; // Places in the packet
+            internal float restPhase,lane,escape,recovery,returnDelay,age,cooldown,left;
             internal bool hungry;
 
             static byte Unit(float v) => (byte)RoundToInt(255*Clamp01(v));
@@ -35,6 +47,10 @@ namespace Heliopause
             static float Signed(BinaryReader r) => Max(-1,r.ReadSByte()/127f);
             static short Angle(Vector2 v) => (short)RoundToInt(Atan2(v.x,v.y)*(32767/PI));
             static Vector2 Direction(short a) => new(Sin(a*(PI/32767)),Cos(a*(PI/32767)));
+            static sbyte Quarter(Vector2 v) => (sbyte)RoundToInt(Atan2(v.x,v.y)*(127/PI));
+            static Vector2 Direction(sbyte a) => new(Sin(a*(PI/127)),Cos(a*(PI/127)));
+            static short Scaled(double v,double unit) => (short)Math.Clamp(Math.Round(v/unit),-32767,32767);
+            static byte Tick(float v,float unit) => (byte)Clamp(RoundToInt(v/unit),0,255);
 
             static string Meal(int world,int code) => code switch
             {
@@ -43,110 +59,140 @@ namespace Heliopause
                 _ => new FaunaContact { Species=code-3 }.Name
             };
 
-            internal void Write(BinaryWriter w,int world)
+            internal void Write(BinaryWriter w,int world,in Frame frame)
             {
                 ref var p=ref pose;
-                w.Write(p.Id); w.Write(p.Herd); w.Write((byte)p.Species); w.Write((byte)p.Rank);
-                w.Write(p.East); w.Write(p.North); w.Write(ground);
-                w.Write(home.x); w.Write(home.y);
+                w.Write((byte)Array.IndexOf(frame.Herds,p.Herd,0,frame.Count));
+                w.Write((byte)p.Species); w.Write(p.Seat); w.Write((byte)p.Rank); w.Write(p.Generation);
+                w.Write(Scaled(p.East-frame.East,.02)); w.Write(Scaled(p.North-frame.North,.02)); w.Write(Scaled(ground-frame.Ground,.01));
                 w.Write(Signed(slope.x)); w.Write(Signed(slope.z));
-                w.Write(Angle(p.Direction)); w.Write(Angle(p.Travel));
-                w.Write(p.Speed); w.Write(p.Phase); w.Write(p.TurnRate);
-                w.Write(Signed(p.Side)); w.Write(Unit(p.Reverse)); w.Write(Signed(p.Attention));
-                w.Write(Unit(p.Alarm)); w.Write(Unit(p.Rest)); w.Write(Unit(p.Graze));
-                w.Write(Unit(p.Vigilance)); w.Write(Unit(p.Hunger)); w.Write(Unit(p.Stamina)); w.Write(Unit(p.Pounce));
-                w.Write((byte)((p.Sentinel?1:0)|(p.Running?2:0)|(p.Watching?4:0)|
-                    (p.Regrouping?8:0)|(p.Feeding?16:0)));
-                w.Write((byte)p.Hunt); w.Write(p.Quarry); w.Write(guardian);
-                w.Write(Signed(course.x)); w.Write(Signed(course.y));
-                w.Write(Unit(restPhase));
+                w.Write(Angle(p.Direction)); w.Write(Quarter(p.Travel));
+                w.Write((ushort)Clamp(RoundToInt(p.Speed*1000),0,65535)); w.Write((byte)(RoundToInt(p.Phase*(256/(2*PI)))&255));
+                w.Write(Signed(p.TurnRate/8)); w.Write(Signed(p.Attention));
+                w.Write(Unit(p.Alarm)); w.Write(Unit(p.Rest)); w.Write(Unit(p.Graze)); w.Write(Unit(p.Vigilance));
+                w.Write(Unit(p.Hunger)); w.Write(Unit(p.Stamina)); w.Write(Unit(p.Predator?p.Pounce:p.Leap));
+                w.Write((ushort)((p.Sentinel?1:0)|(p.Running?2:0)|(p.Watching?4:0)|(p.Regrouping?8:0)|
+                    (p.Feeding?16:0)|(hungry?32:0)|(p.Waiting?64:0)|(int)p.Hunt<<7));
+                w.Write((byte)p.Act); w.Write((ushort)Clamp(RoundToInt(p.ActAge*20),0,65535));
+                var focus=p.Feeding?p.Plant:p.Focus;
+                w.Write(Scaled(focus.x,.01)); w.Write(Scaled(focus.y,.01));
+                w.Write(quarry); w.Write(guardian); w.Write(partner);
+                w.Write(Quarter(course)); w.Write(Unit(restPhase));
                 if(p.Predator)
                 {
-                    w.Write(age); w.Write(cooldown); w.Write(escape);
+                    w.Write((ushort)Clamp(RoundToInt(age*10),0,65535)); w.Write(Tick(cooldown,1)); w.Write(Tick(escape,.02f));
+                }
+                else if(p.Species==FaunaKinds.Ledgehorn)
+                {
+                    // Sink of the chest in metres and pitch of the leap in degrees.
+                    w.Write(Scaled(p.Air.z,.001)); w.Write(Scaled(p.Air.w,.01));
                 }
                 else
                 {
-                    w.Write(lane); w.Write(escape); w.Write(recovery); w.Write(returnDelay); w.Write(hungry);
+                    w.Write((sbyte)Clamp(RoundToInt(lane*2),-127,127)); w.Write(Tick(escape,.02f));
+                    w.Write(Tick(recovery,.1f)); w.Write(Tick(returnDelay,.1f));
                 }
-                w.Write(p.Plant.x); w.Write(p.Plant.y);
                 byte food=0;
                 if(p.FeedingOn!=null)
-                    for(byte i=1;i<=6;i++) if(Meal(world,i)==p.FeedingOn) { food=i; break; }
+                    for(byte i=1;i<3+FaunaKinds.Count;i++) if(Meal(world,i)==p.FeedingOn) { food=i; break; }
                 w.Write(food);
             }
 
             // Strange: well formed, but this machine works out a different
-            // animal for that herd and age. Rounding can differ by one birth.
-            internal bool Read(BinaryReader r,int world,double age,ref bool strange)
+            // animal for that herd and age. Clocks can differ by one birth.
+            internal bool Read(BinaryReader r,int world,double age,in Frame frame,ref bool strange)
             {
                 this=default;
                 ref var p=ref pose;
-                uint id=r.ReadUInt32();
-                p.Herd=r.ReadUInt32(); p.Species=r.ReadByte(); p.Rank=r.ReadByte();
-                if(p.Species>FaunaPopulation.Riftstalker || p.Rank>=(p.Predator?1:FaunaPopulation.MaxFamily)) return false;
-                bool other=!FaunaPopulation.Profile(ref p,age) || p.Id!=id;
+                int herd=r.ReadByte();
+                if(herd>=frame.Count) return false;
+                p.Herd=frame.Herds[herd]; p.Species=r.ReadByte();
+                byte seat=p.Seat=r.ReadByte(); byte rank=r.ReadByte();
+                ushort generation=r.ReadUInt16();
+                if(p.Species>=FaunaKinds.Count || seat>=FaunaPopulation.Seats(p.Species) || rank>=FaunaPopulation.MaxFamily) return false;
+                bool other=!FaunaPopulation.Profile(ref p,age) || p.Generation!=generation;
                 strange|=other;
-                p.Id=id;
-                p.East=r.ReadDouble(); p.North=r.ReadDouble(); ground=r.ReadSingle();
-                home=new(r.ReadSingle(),r.ReadSingle());
+                p.Rank=rank;
+                p.Generation=generation;
+                p.Id=FaunaPopulation.Identity(p.Herd,seat,generation);
+                p.East=frame.East+r.ReadInt16()*.02; p.North=frame.North+r.ReadInt16()*.02; ground=frame.Ground+r.ReadInt16()*.01f;
                 float x=Signed(r),z=Signed(r);
-                if(x*x+z*z>.25f) return false;
+                if(x*x+z*z>.75f) return false;
                 slope=new(x,Sqrt(1-x*x-z*z),z);
-                p.Direction=Direction(r.ReadInt16()); p.Travel=Direction(r.ReadInt16());
-                p.Speed=r.ReadSingle(); p.Phase=r.ReadSingle(); p.TurnRate=r.ReadSingle();
-                p.Side=Signed(r); p.Reverse=r.ReadByte()/255f; p.Attention=Signed(r);
+                p.Direction=Direction(r.ReadInt16()); p.Travel=Direction(r.ReadSByte());
+                p.Speed=r.ReadUInt16()*.001f; p.Phase=r.ReadByte()*(2*PI/256); p.TurnRate=8*Signed(r);
+                if(p.Speed>.001f) (p.Side,p.Reverse)=(p.Travel.x,Max(0,-p.Travel.y));
+                p.Attention=Signed(r);
                 p.Alarm=r.ReadByte()/255f; p.Rest=r.ReadByte()/255f; p.Graze=r.ReadByte()/255f;
-                p.Vigilance=r.ReadByte()/255f; p.Hunger=r.ReadByte()/255f;
-                p.Stamina=r.ReadByte()/255f; p.Pounce=r.ReadByte()/255f;
-                byte flags=r.ReadByte();
+                p.Vigilance=r.ReadByte()/255f; p.Hunger=r.ReadByte()/255f; p.Stamina=r.ReadByte()/255f;
+                float jump=r.ReadByte()/255f;
+                if(p.Predator) p.Pounce=jump; else p.Leap=jump;
+                ushort flags=r.ReadUInt16();
                 p.Sentinel=(flags&1)!=0; p.Running=(flags&2)!=0; p.Watching=(flags&4)!=0;
-                p.Regrouping=(flags&8)!=0; p.Feeding=(flags&16)!=0;
+                p.Regrouping=(flags&8)!=0; p.Feeding=(flags&16)!=0; hungry=(flags&32)!=0; p.Waiting=(flags&64)!=0;
                 p.Turn=p.TurnRate/(p.Running?2.8f:1.75f);
-                p.Hunt=(HuntPhase)r.ReadByte(); p.Quarry=r.ReadUInt32(); guardian=r.ReadUInt32();
-                course=new(Signed(r),Signed(r));
+                p.Hunt=(HuntPhase)(flags>>7);
+                p.Act=(FaunaAct)r.ReadByte(); p.ActAge=r.ReadUInt16()*.05f;
+                p.Focus=new(r.ReadInt16()*.01f,r.ReadInt16()*.01f);
+                quarry=r.ReadByte(); guardian=r.ReadByte(); partner=r.ReadByte();
+                course=Direction(r.ReadSByte());
                 restPhase=r.ReadByte()/255f;
                 if(p.Predator)
                 {
-                    this.age=r.ReadSingle(); cooldown=r.ReadSingle(); escape=r.ReadSingle();
-                    if(!(this.age is >=0 and <=1e10f && cooldown is >=0 and <=600)) return false;
+                    this.age=r.ReadUInt16()*.1f; cooldown=r.ReadByte(); escape=r.ReadByte()*.02f;
                 }
+                else if(p.Species==FaunaKinds.Ledgehorn) p.Air=new(0,0,r.ReadInt16()*.001f,r.ReadInt16()*.01f);
                 else
                 {
-                    lane=r.ReadSingle(); escape=r.ReadSingle(); recovery=r.ReadSingle(); returnDelay=r.ReadSingle();
-                    int appetite=r.ReadByte();
-                    if(!(Abs(lane)<=FaunaPopulation.MaxFamily && recovery is >=0 and <=20 &&
-                        returnDelay is >=0 and <=30 && appetite<=1)) return false;
-                    hungry=appetite==1;
+                    lane=r.ReadSByte()*.5f; escape=r.ReadByte()*.02f; recovery=r.ReadByte()*.1f; returnDelay=r.ReadByte()*.1f;
+                    if(!(Abs(lane)<=FaunaField.Capacity && recovery<=20 && returnDelay<=16)) return false;
                 }
-                if(!(escape is >=0 and <=5)) return false;
-                p.Plant=new(r.ReadSingle(),r.ReadSingle());
+                if(!(escape<=5)) return false;
                 int food=r.ReadByte();
-                if(flags>31 || food>6 || (int)p.Hunt>(int)HuntPhase.Resting ||
+                if(food>=3+FaunaKinds.Count || p.Hunt>HuntPhase.Dragging || p.Act>FaunaAct.Perch || p.Feeding && p.Focus.sqrMagnitude>400 ||
                     !other && p.Sentinel && (p.Predator || p.Age is FaunaAge.Juvenile or FaunaAge.Adolescent)) return false;
+                if(p.Feeding) (p.Plant,p.Focus)=(p.Focus,Vector2.zero);
                 p.FeedingOn=Meal(world,food);
                 p.Role=FaunaPopulation.Role(in p);
-                return Math.Abs(p.East)<=1e9 && Math.Abs(p.North)<=1e9 && ground is >=-100 and <=2000 &&
-                    home.sqrMagnitude<=1e8f && p.Speed is >=0 and <=40 && p.Phase is >=0 and <=6.284f &&
-                    Abs(p.TurnRate)<20 && p.Plant.sqrMagnitude<=400;
+                return p.Speed<=40;
             }
         }
 
-        internal static Verdict Decode(BinaryReader r,Sample[] samples,out int world,out uint seed,out int count)
+        internal static void Head(BinaryWriter w,int world,uint seed,double now,bool whole,in Frame frame,int count)
+        {
+            w.Write((byte)world); w.Write(seed); w.Write(now); w.Write(whole);
+            w.Write(frame.East); w.Write(frame.North); w.Write(frame.Ground);
+            w.Write((byte)frame.Count);
+            for(int i=0;i<frame.Count;i++) w.Write(frame.Herds[i]);
+            w.Write((byte)count);
+        }
+
+        internal static Verdict Decode(BinaryReader r,Sample[] samples,out int world,out uint seed,out bool whole,out Frame frame,out int count)
         {
             bool strange=false;
             world=r.ReadByte(); seed=r.ReadUInt32();
             double age=r.ReadDouble();
+            byte full=r.ReadByte();
+            whole=full==1;
+            frame=new Frame{East=r.ReadDouble(),North=r.ReadDouble(),Ground=r.ReadSingle(),Count=r.ReadByte()};
+            count=0;
+            if((uint)world>=OceanWorld.WorldCount || full>1 || !(age is >=0 and <=1e10) || frame.Count>samples.Length ||
+                !(Math.Abs(frame.East)<=1e9 && Math.Abs(frame.North)<=1e9 && frame.Ground is >=-100 and <=2000)) return Verdict.Malformed;
+            frame.Herds=new uint[frame.Count];
+            for(int i=0;i<frame.Count;i++) frame.Herds[i]=r.ReadUInt32();
             count=r.ReadByte();
-            if((uint)world>=OceanWorld.WorldCount || count>samples.Length || !(age is >=0 and <=1e10)) return Verdict.Malformed;
+            if(count>samples.Length) return Verdict.Malformed;
             for(int i=0;i<count;i++)
             {
-                if(!samples[i].Read(r,world,age,ref strange)) return Verdict.Malformed;
-                ref var p=ref samples[i].pose;
+                if(!samples[i].Read(r,world,age,in frame,ref strange)) return Verdict.Malformed;
+                ref var s=ref samples[i];
+                static bool Sound(byte place,int count) => place<count || place>=Unsaid;
+                if(!Sound(s.quarry,count) || !Sound(s.guardian,count) || !Sound(s.partner,count)) return Verdict.Malformed;
                 for(int j=0;j<i;j++)
                 {
                     ref var other=ref samples[j].pose;
-                    if(other.Id==p.Id || other.Herd==p.Herd &&
-                        (other.Rank==p.Rank || other.Species!=p.Species)) return Verdict.Malformed;
+                    if(other.Id==s.pose.Id || other.Herd==s.pose.Herd &&
+                        (other.Seat==s.pose.Seat || other.Species!=s.pose.Species)) return Verdict.Malformed;
                 }
             }
             if(r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
@@ -155,27 +201,59 @@ namespace Heliopause
 
         internal override Verdict Receive(int source,BinaryReader reader)
         {
-            var verdict=Decode(reader,incoming,out int body,out uint seed,out int size);
+            var verdict=Decode(reader,incoming,out int body,out uint seed,out bool whole,out var frame,out int size);
             if(verdict!=Verdict.Applied) return verdict;
             if(body!=OceanWorld.World || seed!=OceanWorld.Seed(body) ||
                 source!=Authority(crew.LocalPeer,AuthorityRadius)) return Verdict.Ignored;
             float now=Time.unscaledTime;
-            remaining=Following && owner==source && world==body ? Clamp(now-received,Interval*.5f,.2f) : 0;
+            bool known=Following && owner==source && world==body;
+            if(!whole && !known) return Verdict.Ignored; // Nothing to add it to
+            Name(incoming,size,whole?null:current,count);
+            float wait=whole?Calm:Alarmed;
+            for(int i=0;i<size;i++) incoming[i].left=known?Clamp(now-received,.5f*wait,1.4f*wait):0;
+            if(whole)
+            {
+                (current,incoming)=(incoming,current);
+                count=size;
+            }
+            else
+            {
+                // The herds it names are told afresh. The rest are as they were.
+                for(int i=count-1;i>=0;i--)
+                    if(Array.IndexOf(frame.Herds,current[i].pose.Herd)>=0) current[i]=current[--count];
+                for(int i=0;i<size && count<current.Length;i++) current[count++]=incoming[i];
+            }
             received=now;
             owner=source;
             world=body;
-            count=size;
-            (current,incoming)=(incoming,current);
             fresh=true;
             Received++;
             return Verdict.Applied;
         }
 
+        // Places in one packet mean nothing in the next. Turn them into names.
+        static void Name(Sample[] samples,int size,Sample[] before,int known)
+        {
+            for(int i=0;i<size;i++)
+            {
+                ref var s=ref samples[i];
+                uint Of(byte place,uint old) => place<size?samples[place].pose.Id:place==Unsaid?old:0;
+                FaunaContact last=default;
+                if(before!=null) for(int j=0;j<known;j++) if(before[j].pose.Id==s.pose.Id) last=before[j].pose;
+                s.pose.Quarry=Of(s.quarry,last.Quarry);
+                s.pose.Partner=Of(s.partner,last.Partner);
+                s.pose.Guardian=Of(s.guardian,last.Guardian);
+            }
+        }
+
         internal override void Tick(float dt,bool publish)
         {
-            if(!publish || crew.Pilots.Length<2 || Time.unscaledTime<next || game.Fauna==null ||
+            float now=Time.unscaledTime;
+            if(!publish || crew.Pilots.Length<2 || now<soon || game.Fauna==null ||
                 game.InOrbit || game.Lost || game.Route.Active || game.Altitude>370) return;
-            next=Time.unscaledTime+Interval;
+            bool whole=now>=next;
+            soon=now+Alarmed;
+            if(whole) next=now+Calm;
             // A chain of three observers can span more than one radius. Its
             // middle pilot passes on the same herd without advancing new AI.
             // Each edge points at a lower peer ID, so cycles are impossible.
@@ -187,22 +265,18 @@ namespace Heliopause
                     break;
                 }
             if(!audience) return;
-            using var stream=new MemoryStream(3584);
+            using var stream=new MemoryStream(2560);
             using var writer=new BinaryWriter(stream);
-            if(game.Fauna.WriteHerd(writer)) Send(stream.ToArray());
+            if(game.Fauna.WriteHerd(writer,whole)) Send(stream.ToArray());
         }
 
         internal bool Follow(FaunaField field,float dt)
         {
-            Following=owner>=0 && world==OceanWorld.World && Time.unscaledTime-received<.65f &&
+            Following=owner>=0 && world==OceanWorld.World && Time.unscaledTime-received<.8f &&
                 owner==Authority(crew.LocalPeer,AuthorityRadius);
             if(!Following) { owner=-1; return false; }
-            if(fresh || remaining>0)
-            {
-                field.FollowHerd(current,count,remaining>dt?dt/remaining:1,fresh);
-                fresh=false;
-                remaining=Max(0,remaining-dt);
-            }
+            field.FollowHerd(current,count,dt,fresh);
+            fresh=false;
             return true;
         }
 
@@ -218,7 +292,7 @@ namespace Heliopause
         {
             public Vector3 hull,feet,velocity;
             public float avoid;
-            public bool walking;
+            public bool walking,crouched;
         }
 
         readonly Observer[] observers=new Observer[CrewCoordinates.Capacity];
@@ -240,47 +314,74 @@ namespace Heliopause
                 bool powered=frame.Output>.01f || frame.Velocity.sqrMagnitude>1;
                 observers[visitors++]=new Observer {
                     hull=hull,walking=pilot.Frame.Outside,feet=hull+frame.Rotation*pilot.Frame.Feet,
+                    crouched=pilot.Frame.Crouched,
                     velocity=frame.Velocity,avoid=powered?12+42*frame.Output+Min(22,frame.Velocity.magnitude):0
                 };
             }
         }
 
-        internal bool WriteHerd(BinaryWriter w)
+        readonly byte[] places=new byte[Capacity];
+        readonly uint[] herds=new uint[Capacity];
+
+        // Is this herd in a hurry? Then its guests want to hear more often.
+        bool Stirred(uint group)
         {
-            if(world!=OceanWorld.World || seed!=OceanWorld.Seed(world)) return false;
-            double now=game.EcologyTime;
-            w.Write((byte)world); w.Write(seed); w.Write(now);
-            long at=w.BaseStream.Position;
-            w.Write((byte)0);
-            byte count=0;
             for(int i=0;i<Count;i++)
             {
-                ref var a=ref animals[i];
-                ref var p=ref a.pose;
+                ref readonly var p=ref animals[i].pose;
+                if(p.Herd==group && (p.Running || p.Alarm>.4f || p.Speed>2.5f || p.Leap>0 || p.Act is FaunaAct.Ring or FaunaAct.Clash or FaunaAct.Rear)) return true;
+            }
+            return false;
+        }
+
+        internal bool WriteHerd(BinaryWriter w,bool whole)
+        {
+            if(world!=OceanWorld.World || seed!=OceanWorld.Seed(world)) return false;
+            double now=LifeClock.Now;
+            int count=0,first=-1;
+            var frame=new CrewWildlife.Frame{Herds=herds};
+            Array.Fill(places,(byte)254);
+            for(int i=0;i<Count;i++)
+            {
+                ref var p=ref animals[i].pose;
                 // On a handoff the receiving clock may still be in a vacant
                 // generation slot. Never send an ID from the wrong generation.
                 var check=p;
                 if(!FaunaPopulation.Profile(ref check,now) || check.Id!=p.Id) continue;
-                var sample=new CrewWildlife.Sample {
-                    pose=p,ground=a.ground,slope=a.slope,course=p.Predator?a.hunt.escape:a.member.Course,
-                    guardian=a.member.Guardian,restPhase=a.member.restPhase,lane=a.member.lane,
-                    escape=p.Predator?a.hunt.fear:a.member.escape,recovery=a.member.recovery,
-                    returnDelay=a.member.returnDelay,hungry=a.member.hungry,age=a.hunt.age,cooldown=a.hunt.cooldown,
-                    home=new Vector2((float)(a.homeX-p.East),(float)(a.homeZ-p.North))
-                };
-                sample.Write(w,world);
-                count++;
+                bool named=Array.IndexOf(herds,p.Herd,0,frame.Count)>=0;
+                if(!named && !whole && !Stirred(p.Herd)) continue;
+                if(!named) herds[frame.Count++]=p.Herd;
+                if(first<0) first=i;
+                places[i]=(byte)count++;
             }
-            w.BaseStream.Position=at;
-            w.Write(count);
-            w.BaseStream.Position=w.BaseStream.Length;
+            if(!whole && count==0) return false;
+            if(first>=0) (frame.East,frame.North,frame.Ground)=(animals[first].pose.East,animals[first].pose.North,animals[first].ground);
+            byte Place(uint id)
+            {
+                int k=Live(id);
+                return k<0?(byte)255:places[k];
+            }
+            CrewWildlife.Head(w,world,seed,now,whole,in frame,count);
+            for(int i=0;i<Count;i++)
+            {
+                if(places[i]==254) continue;
+                ref var a=ref animals[i];
+                ref var p=ref a.pose;
+                new CrewWildlife.Sample {
+                    pose=p,ground=a.ground,slope=a.slope,course=p.Predator?a.hunt.escape:a.member.Course,
+                    guardian=Place(a.member.Guardian),quarry=Place(p.Quarry),partner=Place(p.Partner),
+                    restPhase=a.member.restPhase,lane=a.member.lane,
+                    escape=p.Predator?a.hunt.fear:a.member.escape,recovery=a.member.recovery,
+                    returnDelay=a.member.returnDelay,hungry=a.member.hungry,age=a.hunt.age,cooldown=a.hunt.cooldown
+                }.Write(w,world,in frame);
+            }
             return true;
         }
 
         static float BlendAngle(float from,float to,float t) =>
             from+Mathf.DeltaAngle(from*Rad2Deg,to*Rad2Deg)*Deg2Rad*t;
 
-        internal void FollowHerd(CrewWildlife.Sample[] flock,int count,float t,bool fresh)
+        internal void FollowHerd(CrewWildlife.Sample[] flock,int count,float dt,bool fresh)
         {
             if(fresh)
             {
@@ -289,7 +390,7 @@ namespace Heliopause
                     ref var a=ref animals[i];
                     int j=0;
                     while(j<count && flock[j].pose.Id!=a.pose.Id) j++;
-                    if(j==count || WasKilled(a.pose.Id))
+                    if(j==count || Fallen(in a.pose))
                     {
                         Detector.Forget(a.pose.Id);
                         Remove(i);
@@ -300,8 +401,11 @@ namespace Heliopause
             for(int i=0;i<count;i++)
             {
                 ref var sample=ref flock[i];
+                if(!fresh && sample.left<=0) continue;
+                float t=sample.left>dt?dt/sample.left:1;
+                sample.left=Mathf.Max(0,sample.left-dt);
                 var p=sample.pose;
-                if(WasKilled(p.Id)) continue;
+                if(Fallen(in p)) continue;
                 int index=Live(p.Id);
                 if(index<0)
                 {
@@ -312,8 +416,6 @@ namespace Heliopause
                 ref var a=ref animals[index];
                 ref var old=ref a.pose;
                 float blend=DistanceSq(old.East-p.East,old.North-p.North)>16?1:t;
-                a.homeX=p.East+sample.home.x;
-                a.homeZ=p.North+sample.home.y;
                 p.East+=(old.East-p.East)*(1-blend);
                 p.North+=(old.North-p.North)*(1-blend);
                 p.Speed=Lerp(old.Speed,p.Speed,blend);
@@ -323,6 +425,12 @@ namespace Heliopause
                 p.Rest=Lerp(old.Rest,p.Rest,blend);
                 p.Graze=Lerp(old.Graze,p.Graze,blend);
                 p.Pounce=Lerp(old.Pounce,p.Pounce,blend);
+                p.Leap=Lerp(old.Leap,p.Leap,blend);
+                p.Air=Vector4.Lerp(old.Air,p.Air,blend);
+                p.Focus=Vector2.Lerp(old.Focus,p.Focus,blend);
+                // The act runs on between two reports, and starts afresh with a new one.
+                p.ActAge=fresh?p.ActAge:old.ActAge+dt;
+                p.Trust=LifeLedger.Trust(p.Herd);
                 p.Scuffs=a.feet.offsets;
                 p.FamilySize=old.FamilySize;
                 a.heading=BlendAngle(a.heading,Atan2(p.Direction.x,p.Direction.y),blend);
@@ -336,7 +444,7 @@ namespace Heliopause
                 // takeover. The new owner replans terrain paths locally.
                 ref var mind=ref a.member;
                 mind.Course=sample.course;
-                mind.Guardian=sample.guardian;
+                mind.Guardian=p.Guardian;
                 mind.Sentinel=p.Sentinel;
                 mind.Appetite=p.Hunger;
                 mind.Running=p.Running;
@@ -351,12 +459,21 @@ namespace Heliopause
                 mind.returnDelay=sample.returnDelay;
                 mind.lane=sample.lane;
                 mind.velocity=(Across(p.Direction)*p.Travel.x+p.Direction*p.Travel.y)*p.Speed;
+                // A new owner takes up what can be done alone. A meeting is let go.
+                if(fresh)
+                {
+                    bool alone=FaunaRules.Known(p.Act) && !FaunaRules.Rule(p.Act).Paired && p.Act!=FaunaAct.Ring;
+                    (a.mind.act,a.mind.age,a.mind.partner,a.mind.stage,a.mind.placed)=(alone?p.Act:FaunaAct.Free,p.ActAge,0,0,false);
+                }
                 if(p.Predator)
                 {
                     a.hunt.cooldown=sample.cooldown;
                     a.hunt.age=sample.age;
                     a.hunt.fear=sample.escape;
                     a.hunt.escape=sample.course;
+                    // She holds a body that is no longer in any herd.
+                    if(p.Quarry==0 && p.Hunt is HuntPhase.Feeding or HuntPhase.Dragging)
+                        for(int k=0;k<CarcassCount;k++) if(remains[k].hunter==p.Id) a.pose.Quarry=remains[k].pose.Id;
                     int quarry=Live(p.Quarry);
                     if(quarry>=0)
                     {

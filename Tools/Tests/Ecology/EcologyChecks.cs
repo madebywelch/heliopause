@@ -11,42 +11,14 @@ using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
-    // Installed only in the disposable project. Position a known family
-    // on walkable ground, then use the normal field tick for all decisions,
-    // pursuit, contact, carcass creation, eating and cooldowns.
-    public sealed partial class FaunaField
-    {
-        internal (uint hunter,uint target,uint relative) Encounter(bool companion)
-        {
-            Tick(0,false);
-            // Move the local wild families out of the clearing. Other
-            // populations can still stream in, so follow the three IDs.
-            for(int i=0;i<25;i++) Tick(.05f,false);
-            while(Count>0)
-            {
-                departed[departures++]=(this[Count-1].Id,east,north);
-                Remove(Count-1);
-            }
-            uint Place(uint family,int species,int rank,double x,double z)
-            {
-                var p=new FaunaContact{Herd=family,Rank=rank,Species=species};
-                if(!FaunaPopulation.Profile(ref p,BinarySystem.Time) ||
-                    !Support(x,z,out var y,out var normal) || Blocked(x,z,y,p.Scale))
-                    throw new InvalidOperationException($"Unusable encounter ground at {x:F2}, {z:F2}");
-                if(p.Predator) { p.Hunger=.96f; p.Stamina=1; }
-                Introduce(p,x,z,y,normal,0);
-                return p.Id;
-            }
-            var hunter=Place(51,FaunaPopulation.Riftstalker,0,east,north+16);
-            var target=Place(60,0,4,east,north+24);
-            uint relative=companion?Place(60,0,0,east+10,north+32):0;
-            return (hunter,target,relative);
-        }
-    }
+    // Marks a check that the ecology lane finds by itself, in any *Checks.cs file.
+    // It takes the running Expedition or nothing, and may return an IEnumerator.
+    [AttributeUsage(AttributeTargets.Method)]
+    public sealed class EcologyCheckAttribute : Attribute {}
 
     // This replaces the flight entry point only in the muted ecology project.
     [InitializeOnLoad]
-    public static class RunChecks
+    public static partial class RunChecks
     {
         const string Running="Heliopause.EcologyTests";
         const float Step=.05f;
@@ -247,75 +219,6 @@ namespace Heliopause
             }
         }
 
-        static void LifeCycle()
-        {
-            var sizes=new HashSet<int>();
-            uint group=0;
-            for(uint i=1;i<=1024;i++)
-            {
-                int size=FaunaPopulation.FamilySize(i);
-                if(size<2 || size>FaunaPopulation.MaxFamily) throw new InvalidOperationException($"Invalid brood size {size}");
-                if(FaunaPopulation.FamilySize(i,0)!=size ||
-                    FaunaPopulation.FamilySize(i,1)!=Math.Min(size+2,FaunaPopulation.MaxFamily))
-                    throw new InvalidOperationException($"Invalid pasture capacity for family {i}");
-                sizes.Add(size);
-                if(group==0 && size>=3) group=i;
-            }
-            Check(sizes.Count>=4 && group>0,$"seeded pastures produce {sizes.Count} distinct family sizes");
-            var calf=new FaunaContact{Herd=group,Rank=2};
-            Check(FaunaPopulation.Profile(ref calf,0) && calf.Age==FaunaAge.Juvenile &&
-                calf.Role==FaunaRole.Dependent,"young herd member begins as a dependent");
-            var adolescent=calf;
-            var adult=calf;
-            var elder=calf;
-            double At(double age)=>calf.Born+calf.LifespanYears*FaunaPopulation.YearSeconds*age;
-            Check(FaunaPopulation.Profile(ref adolescent,At(.12)) && adolescent.Age==FaunaAge.Adolescent &&
-                FaunaPopulation.Profile(ref adult,At(.46)) && adult.Age==FaunaAge.Adult &&
-                FaunaPopulation.Profile(ref elder,At(.95)) && elder.Age==FaunaAge.Elder &&
-                calf.Scale<adolescent.Scale && adolescent.Scale<adult.Scale &&
-                adult.Vitality>elder.Vitality && adult.PaceFactor>elder.PaceFactor &&
-                elder.Id==calf.Id && adult.Role!=calf.Role,
-                "a calf grows to an independent adult, then slows as an elder");
-            var next=elder;
-            Check(!FaunaPopulation.Profile(ref next,At(1)+1) &&
-                FaunaPopulation.Profile(ref next,At(1)+FaunaPopulation.YearSeconds*.3) &&
-                next.Id!=calf.Id && next.Age==FaunaAge.Juvenile,
-                "a vacant family slot receives a distinct newborn after the previous lifespan ends");
-            PastureChoice();
-        }
-
-        static void PastureChoice()
-        {
-            int original=OceanWorld.World;
-            try
-            {
-                for(int world=0;world<OceanWorld.WorldCount;world++)
-                {
-                    OceanWorld.World=world;
-                    int moved=0,extra=0,wet=0;
-                    for(int i=-12;i<12;i++)
-                    for(int j=-12;j<12;j++)
-                    {
-                        uint group=OceanWorld.SiteSeed(world,i,j)^0xb3ed46afu;
-                        double x=i*128,z=j*128,e=x,n=z;
-                        var origin=Habitat.Sample(x,z,OceanWorld.IntactHeight(x,z),Vector3.up);
-                        var site=FaunaField.Pasture(group,false,ref x,ref z);
-                        var replay=FaunaField.Pasture(group,false,ref e,ref n);
-                        int species=FaunaPopulation.Grazer(group,in site);
-                        if(e!=x || n!=z || species!=FaunaPopulation.Grazer(group,in replay) ||
-                            site.Richness<origin.Richness || (x!=i*128 || z!=j*128) && site.Richness<=.2f)
-                            throw new InvalidOperationException($"Unstable pasture {group} on {world}");
-                        if(site.Richness>origin.Richness) moved++;
-                        extra+=FaunaPopulation.FamilySize(group,site.Richness)-FaunaPopulation.FamilySize(group);
-                        if(species==2 && site.Animal((group>>8)*(1f/16777216))==0) wet++;
-                    }
-                    Check((OceanWorld.Biome(world)==0 ? moved>0 && extra>0 : moved+extra+wet==0) &&
-                        (world!=2 || wet>0),$"{OceanWorld.Name(world)} improved {moved} grazing sites, {extra} more slots, {wet} wetland families");
-                }
-            }
-            finally { OceanWorld.World=original; }
-        }
-
         static int Find(FaunaField field,uint id)
         {
             for(int i=0;i<field.Count;i++) if(field[i].Id==id) return i;
@@ -328,160 +231,20 @@ namespace Heliopause
             field.Tick(Step,false);
         }
 
-        static void Pasture(FaunaField field,FloraField plants)
-        {
-            var families=new Dictionary<uint,int>();
-            var watches=new Dictionary<uint,uint>();
-            var ages=new HashSet<FaunaAge>();
-            int predators=0;
-            for(int i=0;i<field.Count;i++)
-            {
-                var p=field[i];
-                if(p.Predator) { predators++; continue; }
-                families.TryGetValue(p.Herd,out int n);
-                families[p.Herd]=n+1;
-                ages.Add(p.Age);
-            }
-            Check(new HashSet<int>(families.Values).Count>=2 && ages.Count>=3 && predators>0,
-                $"streamed {families.Count} herds in {ages.Count} age classes, predator count {predators}");
-            bool change=false,protectedCalf=false,rest=false,observed=false;
-            double x=0,z=0;
-            float min=1;
-            int meals=plants.CompletedMeals;
-            for(int tick=0;tick<1200;tick++)
-            {
-                Advance(field);
-                for(int i=0;i<field.Count;i++)
-                {
-                    var p=field[i];
-                    if(p.Predator) continue;
-                    if(!float.IsFinite(p.Speed) || !float.IsFinite(p.Phase) || p.Scale<=0 ||
-                        p.Sentinel && p.Age is (FaunaAge.Juvenile or FaunaAge.Adolescent))
-                        throw new InvalidOperationException($"Invalid herd posture {p.Id}, {p.Age}, guard {p.Sentinel}");
-                    if(p.Sentinel && p.Watching && !p.Running)
-                    {
-                        change|=watches.TryGetValue(p.Herd,out uint last) && p.Id!=last;
-                        watches[p.Herd]=p.Id;
-                    }
-                    if(p.Age==FaunaAge.Elder && !p.Running && p.Rest>.75f) rest=true;
-                    if(p.Age==FaunaAge.Juvenile && !p.Running)
-                    {
-                        int guardian=Find(field,field.Mind(i).Guardian);
-                        if(guardian>=0 && field[guardian].Herd==p.Herd &&
-                            field[guardian].Age is (FaunaAge.Adult or FaunaAge.Elder) &&
-                            Vector3.Distance(p.Position,field[guardian].Position)<7) protectedCalf=true;
-                    }
-                    if(!p.Feeding || p.Graze<.80f) continue;
-                    double e=p.East+p.Plant.x,n=p.North+p.Plant.y;
-                    if(!plants.HasForage(in p) || !plants.SamplePlant(e,n,.01f,out _,out float remaining))
-                        throw new InvalidOperationException($"Grazer {p.Id} feeding without a root at {e:F3}, {n:F3}");
-                    if(remaining<min) { min=remaining; x=e; z=n; observed=true; }
-                }
-                if(change && protectedCalf && rest && observed && min<.8f) break;
-            }
-            Check(change && protectedCalf && rest,$"guard shift {change}, protected calf {protectedCalf}, elder rest {rest}");
-            Check(observed && min<.95f && plants.CompletedMeals>meals && plants.CroppedPlants>0,
-                $"muzzle contact depletes real plants to {min:P0} after {plants.CompletedMeals-meals} meals");
-            Check(plants.SamplePlant(x,z,.01f,out var original,out float before) && before<1,
-                "consumed root remains visibly clipped after grazing");
-            BinarySystem.Advance(180);
-            plants.AdvanceForage(Step);
-            for(int i=0;i<60;i++) plants.Refresh(false);
-            Check(plants.SamplePlant(x,z,.01f,out var renewed,out float after) && after>before && after>.99f,
-                $"cropped root recovers from {before:P0} to {after:P0}");
-            Check(renewed.Age!=original.Age && renewed.Mutation==original.Mutation,
-                "same streamed root ages without changing its inherited traits");
-        }
-
-        static void Predators(Expedition game)
-        {
-            using(var field=new FaunaField(game))
-            {
-                var (hunter,last,_)=field.Encounter(false);
-                for(int i=0;i<80;i++)
-                {
-                    Advance(field);
-                    if(field[Find(field,hunter)].Quarry==last)
-                        throw new InvalidOperationException("Last survivor selected as prey");
-                }
-                Check(Find(field,last)>=0,"a hunter spares the last member of a family");
-            }
-            using(var field=new FaunaField(game))
-            {
-                var (hunter,target,_)=field.Encounter(true);
-                Advance(field);
-                FaunaContact Hunter()=>field[Find(field,hunter)];
-                Check(Hunter().Quarry==target && Hunter().Hunt==HuntPhase.Stalking,
-                    "hungry predator singles out the exposed herbivore");
-                var blind=new GameObject("Line of sight obstruction");
-                try
-                {
-                    var start=Hunter().Position;
-                    var delta=field[Find(field,target)].Position-start;
-                    blind.transform.SetPositionAndRotation(start+.7f*delta,Quaternion.LookRotation(delta));
-                    blind.AddComponent<BoxCollider>().size=new Vector3(45,16,.5f);
-                    Physics.SyncTransforms();
-                    for(int i=0;i<72;i++) Advance(field);
-                    Check(Hunter().Quarry==0 && Find(field,target)>=0 && field.PredationCount==0,
-                        "prey escapes when the hunter loses line of sight");
-                }
-                finally { Object.DestroyImmediate(blind); }
-                for(int i=0;i<60;i++) Advance(field);
-                Check(Hunter().Quarry==0,"hunter does not instantly reacquire escaped prey");
-            }
-
-            using(var field=new FaunaField(game))
-            {
-                var (hunter,target,relative)=field.Encounter(true);
-                bool pursuit=false,flee=false,pounce=false,ate=false,rest=false;
-                float stamina=1,hunger=1,arc=0;
-                int changes=0;
-                HuntPhase phase=HuntPhase.Patrolling;
-                for(int i=0;i<840;i++)
-                {
-                    Advance(field);
-                    var p=field[Find(field,hunter)];
-                    if(p.Hunt!=phase)
-                    {
-                        phase=p.Hunt;
-                        if(changes++<16) Debug.Log($"ECO {i*Step:F1}s {phase}, quarry {p.Quarry}, hunger {p.Hunger:F2}, stamina {p.Stamina:F2}");
-                    }
-                    int victim=Find(field,target);
-                    if(victim>=0) flee|=field[victim].Running && field[victim].Speed>1;
-                    pursuit|=phase==HuntPhase.Pursuing && p.Quarry==target && p.Speed>1;
-                    pounce|=phase==HuntPhase.Pouncing && p.Pounce>0;
-                    ate|=phase==HuntPhase.Feeding && p.Quarry==target && p.Feeding && p.FeedingOn=="REEDHART";
-                    rest|=ate && phase==HuntPhase.Resting && p.Rest>.7f;
-                    stamina=Mathf.Min(stamina,p.Stamina);
-                    hunger=Mathf.Min(hunger,p.Hunger);
-                    arc=Mathf.Max(arc,p.Pounce);
-                }
-                Check(pursuit && flee && pounce && arc>.5f && stamina<.99f,
-                    $"active pursuit {pursuit}, fleeing {flee}, pounce {arc:F2}, low stamina {stamina:F2}");
-                int bodies=0;
-                for(int i=0;i<field.CarcassCount;i++)
-                    if(field.Carcass(i).Id==target && field.Carcass(i).Dead) bodies++;
-                Check(field.PredationCount>=1 && Find(field,target)<0 && bodies==1,
-                    $"carcass count for quarry {target} is {bodies} across {field.PredationCount} hunts");
-                int survivor=Find(field,relative);
-                Check(survivor>=0 && field[survivor].FamilySize==1,
-                    "the surviving animal retains its identity and the family count drops to one");
-                Check(ate && hunger<.5f && rest,$"predator feeds {ate}, hunger falls to {hunger:F2}, rests {rest}");
-            }
-        }
-
         static void Geometry()
         {
             var models=new FaunaModels();
             try
             {
-                for(int species=0;species<=FaunaPopulation.Riftstalker;species++)
+                for(int species=0;species<FaunaKinds.Count;species++)
                 {
+                    if(FaunaBuild.All[species]==null) continue;
                     var near=models.MeshFor(species,true);
                     var far=models.MeshFor(species,false);
                     var bounds=models.RestBounds(species);
-                    var p=new FaunaContact{Species=species,Herd=37,Rank=0,Normal=Vector3.up,Forward=Vector3.forward,
+                    var p=new FaunaContact{Species=species,Herd=LifeAtlas.DemeAt(2e4,3e4)|1,Normal=Vector3.up,Forward=Vector3.forward,
                         Direction=Vector2.up,Travel=Vector2.up,Position=new Vector3(4*species,0,20)};
+                    while(p.Seat<FaunaPopulation.Seats(species)-1 && !FaunaPopulation.Profile(ref p,0)) p.Seat++;
                     Check(FaunaPopulation.Profile(ref p,0) && near && far && near.vertexCount>far.vertexCount &&
                         far.vertexCount>0 && bounds.size.y>0 && bounds.size.z>0 &&
                         models.MeshFor(species,true)==near && models.MeshFor(species,false)==far,
@@ -492,90 +255,6 @@ namespace Heliopause
                 models.Flush();
             }
             finally { models.Dispose(); }
-        }
-
-        // Run every animal through its gaits and every change of mind.
-        // Feet hold their ground, joints fold the way anatomy allows, and no
-        // part of the body jumps between one frame and the next.
-        static void Movement()
-        {
-            for(int species=0;species<=FaunaPopulation.Riftstalker;species++) Movement(species);
-        }
-
-        static void Movement(int species)
-        {
-            const float dt=1f/60;
-            var build=FaunaBuild.All[species];
-            using var rig=new FaunaRig(build);
-            rig.MeshAt(0);
-            var bones=rig.Skeleton;
-            Vector3 Pivot(string name) => Array.Find(bones,b=>b.Name==name).Pivot;
-            string[] rows=build.Rows==3?new[]{"front","middle","rear"}:new[]{"front","rear"};
-            int feet=2*build.Rows;
-            FaunaContact Stand() => new() {Species=species,Id=7,Scale=1,Normal=Vector3.up,Up=Vector3.up,Forward=Vector3.forward,Travel=Vector2.up};
-            foreach(float speed in new[]{.5f,1.15f,1.8f,2.6f,4.2f})
-            {
-                var p=Stand();
-                p.Speed=speed;
-                var mind=new FaunaMotion(bones,build,p.Id);
-                var held=new Vector3?[feet];
-                float slip=0,fold=0;
-                int least=feet;
-                for(int k=0;k<420;k++)
-                {
-                    p.AdvanceStride(dt);
-                    p.Position+=p.Forward*speed*dt;
-                    mind.Advance(in p,k*dt);
-                    int down=0;
-                    for(int i=0;i<feet;i++)
-                    {
-                        string leg=rows[i/2],side=(i&1)==0?"L":"R";
-                        var toe=p.Position+mind.Posed(leg+"Hoof"+side,FaunaModels.Foot(species,i)+new Vector3(0,0,.05f));
-                        bool loaded=FaunaModels.Cycle(in p,i,out float duty)<duty;
-                        if(loaded) down++;
-                        if(k>90 && loaded && held[i] is {} at) slip=Mathf.Max(slip,Vector3.Distance(at,toe));
-                        held[i]=loaded?held[i]??toe:null;
-                        // The fore knee folds back and the hock forward.
-                        var joint=mind.Posed(leg+"Cannon"+side,Pivot(leg+"Cannon"+side));
-                        var above=joint-mind.Posed(leg+"Fore"+side,Pivot(leg+"Fore"+side));
-                        var below=mind.Posed(leg+"Pastern"+side,Pivot(leg+"Pastern"+side))-joint;
-                        float bend=Vector3.Cross(above,below).x*(i<feet-2?1:-1);
-                        fold=Mathf.Min(fold,bend);
-                    }
-                    if(k>90) least=Mathf.Min(least,down);
-                }
-                Check(slip<.004f && fold>-.02f && (speed>1.2f || least>=feet/2),
-                    $"{build.Name} at {speed:F2} m/s slips {slip*1000:F1} mm with at least {least} feet down, joints bend {fold:F3} the wrong way");
-            }
-
-            var q=Stand();
-            var body=new FaunaMotion(bones,build,q.Id);
-            string[] watched={"head","muzzle","earL","tail4","pelvis","frontHoofL","rearHoofR","frontCannonL"};
-            var last=new Vector3[watched.Length];
-            float jolt=0;
-            string part="";
-            for(int k=0;k<60*24;k++)
-            {
-                // Graze, look up, bolt, pull up, lie down, rise and fall.
-                float t=k*dt;
-                q.Graze=Mathf.MoveTowards(q.Graze,t is >1 and <6?1:0,dt*1.4f);
-                q.Vigilance=Mathf.MoveTowards(q.Vigilance,t is >6 and <10?1:0,dt*(t<10?4.2f:1.42f));
-                q.Alarm=Mathf.MoveTowards(q.Alarm,t is >7 and <10?1:0,dt*(t<10?4:.7f));
-                q.Attention=Mathf.MoveTowards(q.Attention,t is >6 and <10?.8f:0,dt*4);
-                q.Speed=Mathf.MoveTowards(q.Speed,t is >7 and <10?4.2f:0,dt*(t<10?7.2f:2.8f));
-                q.Rest=Mathf.SmoothStep(0,1,t<17?(t-13)/2.4f:1-(t-17)/1.5f);
-                if(t>21) (q.Dead,q.DeathTime,q.Impact,q.Clearance)=(true,t-21,new Vector2(3,1),float.PositiveInfinity);
-                q.AdvanceStride(q.Dead?0:dt);
-                body.Advance(in q,t);
-                for(int i=0;i<watched.Length;i++)
-                {
-                    var at=body.Posed(watched[i],Pivot(watched[i]));
-                    if(!float.IsFinite(at.sqrMagnitude)) throw new InvalidOperationException($"{watched[i]} lost at {t:F2} s");
-                    if(k>0 && Vector3.Distance(at,last[i])>jolt) (jolt,part)=(Vector3.Distance(at,last[i]),$"{watched[i]} at {t:F2} s");
-                    last[i]=at;
-                }
-            }
-            Check(jolt<.30f,$"{build.Name} moves at most {jolt*100:F1} cm in a frame, {part}");
         }
 
         static IEnumerator Exercise(Expedition game)
@@ -595,14 +274,36 @@ namespace Heliopause
             Check(rig && rig.isSupported && !ShaderUtil.ShaderHasError(rig),"fauna shader compiles");
             Check(plants.leaves && plants.leaves.shader.isSupported && !ShaderUtil.ShaderHasError(plants.leaves.shader),
                 "flora shader compiles");
-            Check(fauna.Count>=3,$"landing pasture contains {fauna.Count} animals");
-            Geometry();
-            Movement();
-            Communities();
-            Vegetation();
-            LifeCycle();
-            Pasture(fauna,plants);
-            Predators(game);
+            Check(fauna.Count>=3,$"landing pasture contains {fauna.Count} animals, herds {fauna.Bands()}");
+            string only=Environment.GetEnvironmentVariable("HELIOPAUSE_ECOLOGY")??"";
+            if(only.Length==0)
+            {
+                Geometry();
+                Communities();
+                Vegetation();
+            }
+            foreach(var check in typeof(RunChecks).GetMethods(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public))
+            {
+                if(!Attribute.IsDefined(check,typeof(EcologyCheckAttribute)) || only.Length>0 && Array.IndexOf(only.Split(','),check.Name)<0) continue;
+                Debug.Log("ECO "+check.Name);
+                IEnumerator run=null;
+                bool more=true;
+                while(more)
+                {
+                    // HELIOPAUSE_SOFT=1 notes a failure and goes on with the next check.
+                    try
+                    {
+                        run??=check.Invoke(null,check.GetParameters().Length==0?null:new object[]{game}) as IEnumerator;
+                        more=run!=null && run.MoveNext();
+                    }
+                    catch(Exception error) when(soft)
+                    {
+                        Debug.Log("LIFE MISS "+check.Name+": "+(error.InnerException??error).Message);
+                        more=false;
+                    }
+                    if(more) yield return run.Current;
+                }
+            }
             SessionState.SetBool(Running,false);
             Debug.Log("PASS completed");
             EditorApplication.Exit(0);

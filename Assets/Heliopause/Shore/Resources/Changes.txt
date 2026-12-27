@@ -1,3 +1,9 @@
+0061
+- Wildlife is new: herds with leaders, young ones, seasons and routes
+- They drink, rest, court and fight, and keep lookouts
+- Climbers in the hills, flyers overhead, small colonies in the grass
+- Walk slowly or crouch and they let you closer. The wind carries you
+- No hunter waits where you land
 0060
 - The ship's feet and ramp press into sand, snow and grass
 - The ramp follows the ground, and a loaded vehicle pushes it deeper

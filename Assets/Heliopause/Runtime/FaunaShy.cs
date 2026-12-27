@@ -1,0 +1,406 @@
+using System;
+using UnityEngine;
+using static UnityEngine.Mathf;
+
+namespace Heliopause
+{
+    // The mind of the Ferndiver. A pair holds a patch of wood for life and walks
+    // its border past the same twigs in the same order. Met by a stranger, each of
+    // them stands dead still and trusts to its coat, and then is gone.
+    public sealed partial class FaunaField
+    {
+        internal const float Freeze=25, Dive=12, Border=110, Refuge=40;
+        const float ShyRound=2*930; // The border is walked once in two rounds
+
+        struct Shy
+        {
+            public uint id;
+            public float still,hold,bark,gone,look,turned;
+            public float best,stuck;     // The nearest it has come to the end of a dive, and for how long it has come no nearer
+            public Vector2 tried;        // A way that proved to be shut
+            public bool diving,watched;
+            public double due,wantEast,wantNorth; // Where it means to be, asked for four times a second
+            public FaunaAct want;
+            public double east,north;    // Where a dive ends
+            public Vector2 threat,seen;  // Metres to the stranger, now and a moment ago
+        }
+        readonly Shy[] shies=new Shy[12];
+        AudioSource bark;
+        AudioClip barking;
+
+        ref Shy Shyness(uint id)
+        {
+            int free=0;
+            for(int i=0;i<shies.Length;i++)
+            {
+                if(shies[i].id==id) return ref shies[i];
+                if(shies[i].id==0 || Time.time-shies[i].gone>30 && shies[free].id!=0) free=i;
+            }
+            shies[free]=new Shy{id=id,gone=Time.time};
+            return ref shies[free];
+        }
+
+        // How well a place hides an animal half a metre tall, from the map of the
+        // woods. Where that map is silent, from the ferns that would grow there.
+        internal static float Cover(double east,double north)
+        {
+            if(LifeLand.Sample(east,north,out var g)) return Clamp01(Max(g.Canopy,.8f*g.Fringe));
+            var h=Habitat.Sample(east,north,OceanWorld.IntactHeight(east,north),Vector3.up);
+            return h.Suitable(1)?h.Abundance(1):.25f*h.Region.Woodland;
+        }
+        const float Hidden=.42f;
+
+        // Where one of a pair should be now, and what it does there. A function of the
+        // family, the seat and the clock. Seats are he, she and the calf.
+        internal static void ShyPlan(uint herd,int seat,double homeEast,double homeNorth,double now,float years,out double east,out double north,out FaunaAct act)
+        {
+            float Unit(uint k) => Herd.Vigilance(unchecked(herd*747796405u+k*2654435761u));
+            (double,double) Spot(uint k,float least,float most)
+            {
+                // The best hidden of a few places in this direction, inside the border.
+                float angle=Tau*Unit(k),best=-1;
+                double e=homeEast,n=homeNorth;
+                for(int i=0;i<4;i++)
+                {
+                    float r=Lerp(least,most,Herd.Vigilance(herd+k*31u+(uint)i*977u))*Border,a=angle+.35f*(i-1.5f);
+                    double x=homeEast+r*Sin(a),z=homeNorth+r*Cos(a);
+                    float c=Cover(x,z);
+                    if(c<=best) continue;
+                    best=c; e=x; n=z;
+                }
+                return (e,n);
+            }
+            double clock=now+ShyRound*Unit(3);
+            long tour=(long)Math.Floor(clock/ShyRound);
+            float at=(float)(clock-tour*ShyRound);
+            var (denE,denN)=Spot(7,.05f,.35f);
+            if(seat>=2 && years<.2f)
+            {
+                // Hidden and flat for its first weeks. It rises to be nursed when both parents have come and looked for a minute.
+                bool nursed=Nursing(at);
+                (east,north,act)=(denE,denN,nursed?FaunaAct.Nurse:FaunaAct.Lie);
+                return;
+            }
+            if(Parents(at))
+            {
+                float side=Tau*Unit(20+(uint)seat);
+                (east,north,act)=(denE+4*Sin(side),denN+4*Cos(side),Nursing(at)?FaunaAct.Guard:FaunaAct.Watch);
+                return;
+            }
+            int posts=12+(int)(9*Unit(5));
+            const float walk=620,pause=6;
+            // He goes first. She follows and touches what he touched.
+            float mine=at-(seat==0?0:seat==1?9:16);
+            if(mine is >0 and <walk)
+            {
+                float each=walk/posts;
+                int k=(int)(mine/each);
+                float s=mine-k*each;
+                var (e0,n0)=Post(k);
+                var (e1,n1)=Post((k+1)%posts);
+                float t=Clamp01((s-pause)/(each-pause));
+                (east,north,act)=(e0+(e1-e0)*t,n0+(n1-n0)*t,s<pause?FaunaAct.Mark:FaunaAct.Walk);
+                return;
+            }
+            // Between tours they browse from thicket to thicket, a little apart, and rest at noon of the round.
+            long patch=(long)Math.Floor(clock/155);
+            (east,north)=Spot((uint)(patch%7)+40,.10f,.72f);
+            float apart=Tau*Unit((uint)(patch&1023)+(uint)seat*17+90);
+            east+=3.4*Sin(apart)*(seat==0?0:1); north+=3.4*Cos(apart)*(seat==0?0:1);
+            act=(patch&3)==2?FaunaAct.Lie:FaunaAct.Graze;
+
+            (double,double) Post(int k)
+            {
+                float a=Tau*(k+.5f*Unit(200+(uint)k))/posts,best=-1;
+                double e=0,n=0;
+                for(int i=0;i<3;i++)
+                {
+                    float r=Border*(.96f-.13f*i);
+                    double x=homeEast+r*Sin(a),z=homeNorth+r*Cos(a);
+                    float c=Cover(x,z)-.08f*i;
+                    if(c<=best) continue;
+                    best=c; e=x; n=z;
+                }
+                return (e,n);
+            }
+        }
+        // A visit to the calf in each round: a minute of looking, then a minute of milk.
+        static bool Parents(float at) => at%930 is >700 and <850;
+        static bool Nursing(float at) => at%930 is >765 and <835;
+
+        partial void DecideShy(int index,float dt,ref bool decided)
+        {
+            decided=true;
+            ref var a=ref animals[index];
+            ref var p=ref a.pose;
+            ref var state=ref a.member;
+            ref var shy=ref Shyness(p.Id);
+            shy.gone=Time.time;
+            a.food=false; a.plant=default;
+            state.Feeding=state.Regrouping=state.Sentinel=false;
+            state.Goal=state.Facing=default;
+            state.Pace=0;
+            float size=Max(.1f,p.Scale);
+
+            // The nearest stranger: a person, a ship under power, or a hunter.
+            float near=Nearest(p.East,p.North,a.ground,false,out var where),hunter=Nearest(p.East,p.North,a.ground,true,out var stalker);
+            if(hunter<near) (near,where)=(hunter,stalker);
+            shy.threat=new Vector2(where.x,where.z);
+            float closing=shy.seen==default || dt<=0?0:Max(0,(shy.seen.magnitude-shy.threat.magnitude)/dt);
+            float swift=shy.seen==default || dt<=0?0:Min(20,(shy.seen-shy.threat).magnitude/dt-p.Speed);
+            shy.look=Lerp(Max(swift,closing),shy.look,Exp(-5*dt));
+            shy.seen=near<80?shy.threat:default;
+            // Bolder in the dusk and at night, when it is hard to see.
+            float dusk=game.Sun.Direction.y<.22f?.8f:1;
+            float freeze=Freeze*dusk,dive=Dive*dusk;
+            int part=p.Maturity<1?2:p.Male?0:1;
+            bool calf=p.AgeYears<.2f && part==2;
+            if(calf) dive=2.6f; // It lies where it was put until it is nearly stepped on
+
+            if(shy.diving)
+            {
+                Flee(ref a,ref shy,near,dt,size);
+                Pose(ref a,ref p,1,shy.threat,dt);
+                return;
+            }
+            bool alarmed=a.shove!=Vector2.zero || near<dive || near<freeze && (shy.look>4.2f || hunter<freeze*.8f);
+            if(alarmed) { shy.tried=default; Plunge(ref a,ref shy,calf); Pose(ref a,ref p,1,shy.threat,dt); return; }
+            if(near<freeze || shy.hold>0 && near<freeze+9)
+            {
+                // Dead still in plain sight with a foot in the air. It ends only when the stranger has gone, or has stood for so long that it stops being one.
+                shy.hold=near<freeze?3.5f:shy.hold-dt;
+                shy.still+=shy.look<.35f?dt:-shy.still;
+                bool dull=shy.still>75;
+                if(!dull)
+                {
+                    p.Act=calf?FaunaAct.Lie:FaunaAct.Freeze;
+                    p.Focus=shy.threat;
+                    Settle(ref a,ref p,calf,dt);
+                    Pose(ref a,ref p,calf?0:.45f,shy.threat,dt);
+                    return;
+                }
+            }
+            else { shy.still=0; shy.hold=0; }
+
+            double clock=LifeClock.Now;
+            if(!(clock-shy.due is >=0 and <.25))
+            {
+                shy.due=clock;
+                ShyPlan(p.Herd,part,a.homeX,a.homeZ,clock,p.AgeYears,out shy.wantEast,out shy.wantNorth,out shy.want);
+                // Between its rounds of the border it feeds and rests where the script has it.
+                if(!calf && shy.want is FaunaAct.Graze or FaunaAct.Lie && LifeScript.Where(p.Herd,clock,out var plan) &&
+                    LifeScript.Slot(in plan,p.Seat,clock,out double se,out double sn,out _,out var sa))
+                    (shy.wantEast,shy.wantNorth,shy.want)=(se,LifeLand.Nearest(sn,eyeZ),sa);
+            }
+            var (e,n,act)=(shy.wantEast,shy.wantNorth,shy.want);
+            var goal=new Vector2((float)(e-p.East),(float)(n-p.North));
+            float far=goal.magnitude;
+            bool rests=act==FaunaAct.Lie && far<2.5f;
+            p.Act=act;
+            if(far>(act is FaunaAct.Mark or FaunaAct.Walk?.35f:1.6f) && !rests)
+            {
+                state.Goal=Sheltered(in p,goal,far);
+                state.Pace=Min(1.7f,.45f+.35f*far)/Max(.5f,p.PaceFactor==0?1:p.PaceFactor);
+                if(act is not FaunaAct.Mark) p.Act=FaunaAct.Walk;
+            }
+            Settle(ref a,ref p,rests,dt);
+            if(act==FaunaAct.Graze && far<=1.6f)
+            {
+                a.food=a.forage.TryGoal(flora,this,index,dt,out a.plant,a.ground,a.slope);
+                if(a.food)
+                {
+                    float reach=a.plant.magnitude;
+                    if(reach>Forage.Reach(p.Species)*size+.10f) { state.Goal=a.plant; state.Pace=.8f; }
+                    else { state.Facing=a.plant; state.Feeding=true; }
+                }
+                else
+                {
+                    // Nothing stands here to be cropped. It picks at what has fallen.
+                    a.food=state.Feeding=(int)(clock/9+(p.Id&7))%3!=0;
+                    a.plant=p.Direction*size;
+                }
+            }
+            Pose(ref a,ref p,act==FaunaAct.Watch?.5f:0,default,dt);
+        }
+
+        // Down when all four feet are planted, up at once.
+        void Settle(ref Animal a,ref FaunaContact p,bool down,float dt)
+        {
+            ref var m=ref a.member;
+            Herd.Settle(ref m,down && p.Speed<.001f && Abs(m.Turn)<.02f && a.slope.y>.96f,!down,dt);
+            p.Rest=m.Rest;
+            if(m.Rest>0) { m.Goal=m.Facing=default; m.Pace=0; }
+        }
+
+        void Pose(ref Animal a,ref FaunaContact p,float alarm,Vector2 threat,float dt)
+        {
+            bool running=a.member.Running;
+            // A herd that runs is led down one lane. This one runs alone and keeps its own line, so the pose does not claim to run.
+            p.Running=false;
+            p.Watching=alarm>0 && !running;
+            p.Alarm=MoveTowards(p.Alarm,running?1:.2f*alarm,dt*(running?6:.8f));
+            p.Vigilance=MoveTowards(p.Vigilance,alarm>0?1:0,dt*(alarm>0?5:1.1f));
+            // The common step turns the head to look away from an alert.
+            p.Alert=alarm>0?-threat.normalized:default;
+            p.Hunger=a.member.Appetite;
+            p.Role=FaunaPopulation.Role(in p);
+        }
+
+        // Walk round open ground, not across it.
+        Vector2 Sheltered(in FaunaContact p,Vector2 goal,float far)
+        {
+            if(far<9) return goal;
+            var way=goal/far;
+            float best=float.NegativeInfinity;
+            var chosen=way;
+            for(int i=0;i<5;i++)
+            {
+                float angle=(i%2==0?1:-1)*((i+1)/2)*.42f;
+                var d=way*Cos(angle)+Across(way)*Sin(angle);
+                float score=1.7f*Vector2.Dot(d,way)+Cover(p.East+8*d.x,p.North+8*d.y);
+                if(score>best) (best,chosen)=(score,d);
+            }
+            return chosen*8;
+        }
+
+        // Pick the place to vanish to: thirty to fifty metres off, away from the
+        // stranger, in cover, with something solid between them.
+        void Plunge(ref Animal a,ref Shy shy,bool calf)
+        {
+            ref var p=ref a.pose;
+            var away=a.shove!=Vector2.zero?a.shove.normalized:-shy.threat.normalized;
+            if(away==Vector2.zero) away=p.Direction;
+            float best=float.NegativeInfinity;
+            float clearance=Relative(p.East,p.North,a.ground).sqrMagnitude;
+            for(int i=0;i<13;i++)
+            {
+            float angle=(i%2==0?1:-1)*((i+1)/2)*.36f;
+            var d=away*Cos(angle)+Across(away)*Sin(angle);
+            // The first strides decide it. A trunk at its shoulder shuts a way that looks clear from afar.
+            float shut=0;
+            foreach(float s in Strides) if(!Passage(in p,d*s,clearance)) shut+=1.6f;
+            for(int j=0;j<3;j++)
+            {
+                float reach=calf?14+4*j:33+7*j;
+                double e=p.East+d.x*reach,n=p.North+d.y*reach;
+                if(!Support(e,n,out float y,out _)) continue;
+                // Never far from cover, and rather inside the border than out of it.
+                float cover=Cover(e,n),half=Cover(p.East+.5*d.x*reach,p.North+.5*d.y*reach),home=Sqrt(DistanceSq(e-a.homeX,n-a.homeZ));
+                float score=2.2f*Min(cover,.7f)+.7f*Min(half,.7f)+.8f*Vector2.Dot(d,away)-.012f*Max(0,home-Border*.8f)-(cover<Hidden?1.2f:0)+.3f*Vector2.Dot(d,p.Direction)-(Blocked(e,n,y,p.Scale)?1.5f:0)-2*Max(0,Vector2.Dot(d,shy.tried)-.5f)-shut;
+                if(score<=best) continue;
+                (best,shy.east,shy.north)=(score,e,n);
+            }
+            }
+            if(best>float.NegativeInfinity) Behind(ref shy,in p);
+            else (shy.east,shy.north)=(p.East+away.x*30,p.North+away.y*30);
+            shy.diving=true;
+            shy.bark=calf?float.PositiveInfinity:0;
+            shy.hold=shy.still=0;
+            shy.turned=shy.stuck=0;
+            shy.best=float.PositiveInfinity;
+            a.trail.Clear();
+        }
+
+        static readonly float[] Strides={.4f,1.1f,2.2f,3.6f};
+        readonly Collider[] stems=new Collider[24];
+
+        // If a trunk stands near the end of the run, end it behind that trunk.
+        void Behind(ref Shy shy,in FaunaContact p)
+        {
+            if(!OceanWorld.TryFloor(shy.east,shy.north,out float y)) return;
+            var centre=Relative(shy.east,shy.north,y);
+            int n=Physics.OverlapSphereNonAlloc(inverse*centre,7,stems,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            var from=Relative(p.East,p.North,OceanWorld.TryFloor(p.East,p.North,out float foot)?foot:y);
+            from+=new Vector3(shy.threat.x,0,shy.threat.y);
+            float near=float.PositiveInfinity;
+            var chosen=Vector3.zero;
+            for(int i=0;i<n;i++)
+            {
+                if(!stems[i].TryGetComponent<FloraTrunk>(out var tree)) continue;
+                var root=Quaternion.Inverse(inverse)*tree.transform.position;
+                float far=(root-centre).sqrMagnitude;
+                if(far>=near) continue;
+                near=far;
+                var line=root-from; line.y=0;
+                chosen=root+line.normalized*1.9f;
+            }
+            if(near==float.PositiveInfinity) return;
+            double e=chosen.x+east,z=chosen.z+north;
+            if(Support(e,z,out float floor,out _) && !Blocked(e,z,floor,p.Scale)) (shy.east,shy.north)=(e,z);
+        }
+
+        void Flee(ref Animal a,ref Shy shy,float near,float dt,float size)
+        {
+            ref var p=ref a.pose;
+            ref var m=ref a.member;
+            var goal=new Vector2((float)(shy.east-p.East),(float)(shy.north-p.North));
+            float far=goal.magnitude;
+            Herd.Settle(ref m,false,true,dt);
+            p.Rest=m.Rest;
+            shy.turned+=dt;
+            if(shy.hold==0 && far>1.1f && shy.turned<14 && m.Rest==0)
+            {
+                if(far<shy.best-.5f) { shy.best=far; shy.stuck=0; }
+                else if((shy.stuck+=dt)>1.3f)
+                {
+                    // The way is shut. Try another at once.
+                    shy.tried=goal/far;
+                    Plunge(ref a,ref shy,false);
+                    return;
+                }
+                // Low and hard, never two bounds in the same direction.
+                m.Running=true;
+                int k=(int)(shy.turned/.55f)+(int)(p.Id&1);
+                float swing=far>7?((k&1)==0?.50f:-.50f)*Clamp01((shy.turned-.2f)*3):0;
+                var way=goal/far;
+                m.Goal=(way*Cos(swing)+Across(way)*Sin(swing))*Min(far,9);
+                m.Pace=Min(8.2f,2.2f+Sqrt(2*7*far)*.8f)/size;
+                p.Act=FaunaAct.Free;
+                // The haunches throw it from a standstill.
+                if(dt>0 && a.trail.count==0 && Vector2.Dot(p.Direction,way)>.6f && p.Speed<7.4f && far>8)
+                {
+                    p.Speed+=4.6f*dt;
+                    m.velocity=(m.velocity.sqrMagnitude>.01f?m.velocity.normalized:p.Direction)*p.Speed;
+                }
+                else if(p.Speed<2) a.heading+=Clamp(Vector2.SignedAngle(way,p.Direction)*Deg2Rad,-4.5f*dt,4.5f*dt);
+                return;
+            }
+            // Behind cover it turns, looks back, and says one word about it.
+            m.Running=false;
+            m.Facing=shy.threat;
+            p.Act=FaunaAct.Watch;
+            shy.hold+=dt;
+            if(shy.bark==0 && shy.hold>1.3f+1.2f*Herd.Vigilance(p.Id))
+            {
+                shy.bark=1; p.Act=FaunaAct.Call; p.ActAge=0;
+                Bark(in p);
+            }
+            if(near<9 && shy.hold>.8f) { shy.tried=default; Plunge(ref a,ref shy,false); shy.bark=1; return; }
+            if(shy.hold<16+20*Herd.Vigilance(p.Id^0x51u) || near<Freeze) return;
+            shy.diving=false; shy.hold=shy.still=0;
+        }
+
+        // How far the plants beside it are bent.
+        internal float Brushed(double e,double n) => flora?flora.BrushAt(e,n).magnitude:0;
+
+        void Bark(in FaunaContact p)
+        {
+            if(game.Settings==null || game.Settings.ambience<=0 || !game.weather) return;
+            if(!bark)
+            {
+                barking=Resources.Load<AudioClip>("Fauna/FerndiverBark");
+                if(!barking) return;
+                var child=new GameObject("Ferndiver");
+                child.transform.SetParent(game.weather.transform,false);
+                bark=child.AddComponent<AudioSource>();
+                bark.playOnAwake=false; bark.spatialBlend=1; bark.dopplerLevel=0;
+                bark.rolloffMode=AudioRolloffMode.Linear; bark.minDistance=5; bark.maxDistance=95;
+            }
+            bark.transform.position=p.Position;
+            bark.pitch=.93f+.14f*Herd.Vigilance(p.Id^0x77u);
+            bark.volume=game.Settings.ambience*.34f*Lerp(.05f,1,game.weather.StormSound?.Exposure??1)*Hearing.Level(game.weather.LocalAir.Density);
+            bark.clip=barking;
+            bark.Play();
+        }
+    }
+}

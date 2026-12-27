@@ -237,10 +237,11 @@ class Jaw:
 class Eye:
     """A globe in a hole with two lids that slide over it. Measured on the right."""
 
-    def __init__(self, skull, at, radius, aim=(.94, .30, .10), slant=(.97, .24), lids=(.68, .56)):
+    def __init__(self, skull, at, radius, aim=(.94, .30, .10), slant=(.97, .24), lids=(.68, .56), tear=(1, .006)):
         """aim is outward, forward and up. slant raises the inner corner.
-        lids are the rest margins above and below the centre, in radii."""
-        self.at, self.r, self.c, self.margin = at, radius, skull(*at), lids
+        lids are the rest margins above and below the centre, in radii.
+        tear is the size of the trough at the inner corner and how softly it is cut."""
+        self.at, self.r, self.c, self.margin, self.tear = at, radius, skull(*at), lids, tear
         out = skull.f * aim[1] + skull.u * aim[2] + vec(aim[0], 0, 0)
         out /= np.linalg.norm(out)
         along = skull.f - out * (skull.f @ out)
@@ -281,7 +282,7 @@ class Eye:
         s.cut(Shape(opening, lo, hi), .0022 * k)
         # Tear trough at the inner corner and a crease above the upper lid.
         at = lambda a, h, f: c + (along * a + rise * h + out * f) * k
-        s.cut(path([at(.0275, -.001, .0225), at(.037, -.006, .0170)], (.0026 * k, .0014 * k)), .006)
+        s.cut(path([at(.0275, -.001, .0225), at(.037, -.006, .0170)], (.0026 * k * self.tear[0], .0014 * k * self.tear[0])), self.tear[1])
         s.cut(path([at(-.023, .0165, .0185), at(-.002, .0245, .0225), at(.021, .0175, .0190)], (.0008 * k, .0017 * k, .0008 * k)), .007 * k)
 
     def distance(self, points):
@@ -428,6 +429,132 @@ class Ear:
             for n in ('ear', 'tip'):
                 out[n + tag] = (tuple(self.axis * vec(1, side, side)), 0)
         return out
+
+
+# Wings, fins and other flat skins
+
+def polyline(points, n=64, smooth=True):
+    """Evenly sampled course through points, from a list of coordinates of any dimension."""
+    points = np.asarray(points, np.float64)
+    along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))])
+    if smooth and len(points) > 2:
+        return spline(np.column_stack([along / along[-1], points]), n, smooth=True)[1]
+    t = np.linspace(0, 1, n)
+    return np.column_stack([np.interp(t, along / along[-1], c) for c in points.T])
+
+
+def course(line, t):
+    """Points at shares t of the samples of a polyline."""
+    at = np.clip(t, 0, 1) * (len(line) - 1)
+    return np.stack([np.interp(at, np.arange(len(line)), c) for c in line.T], -1)
+
+
+def coons(front_, back, start, end, u, v):
+    """A patch of flat skin stretched between four edges that meet at its corners.
+
+    front_ and back run along u at v = 0 and 1, start and end along v at u = 0 and 1."""
+    u, v = np.broadcast_arrays(np.asarray(u, np.float64), np.asarray(v, np.float64))
+    a, b = u[..., None], v[..., None]
+    corner = lambda line, i: line[0 if i == 0 else -1]
+    flat = ((1 - a) * (1 - b) * corner(front_, 0) + a * (1 - b) * corner(front_, 1)
+            + (1 - a) * b * corner(back, 0) + a * b * corner(back, 1))
+    return (1 - b) * course(front_, u) + b * course(back, u) + (1 - a) * course(start, v) + a * course(end, v) - flat
+
+
+def quilt(*grids):
+    """Sew grids of flat points (rows, columns, 2) into one mesh. Points that coincide become one."""
+    points, quads, base = [], [], 0
+    for g in grids:
+        rows, columns = g.shape[:2]
+        k = np.arange(rows * columns).reshape(rows, columns) + base
+        quads.append(np.stack([k[:-1, :-1], k[1:, :-1], k[1:, 1:], k[:-1, 1:]], -1).reshape(-1, 4))
+        points.append(g.reshape(-1, 2))
+        base += rows * columns
+    points, quads = np.concatenate(points), np.concatenate(quads)
+    _, first, index = np.unique(np.round(points / 2e-4).astype(int), axis=0, return_index=True, return_inverse=True)
+    quads = index.ravel()[quads]
+    points = points[first]
+    # A fan meets in a point. Its first quads lose a corner but keep their area.
+    area = np.cross(points[quads[:, 1]] - points[quads[:, 0]], points[quads[:, 2]] - points[quads[:, 0]]) + \
+        np.cross(points[quads[:, 2]] - points[quads[:, 0]], points[quads[:, 3]] - points[quads[:, 0]])
+    keep = np.abs(area) > 1e-9
+    quads, area = quads[keep], area[keep]
+    quads[area < 0] = quads[area < 0][:, ::-1]
+    return points, [tuple(dict.fromkeys(q)) for q in quads.tolist()]
+
+
+def slab(points, faces, level, half):
+    """Give flat skin two faces and a rim. points are (right, ahead), level its height."""
+    n = len(points)
+    top = np.column_stack([points[:, 0], level + half, points[:, 1]])
+    low = np.column_stack([points[:, 0], level - half, points[:, 1]])
+    seen = {}
+    for f in faces:
+        for a, b in zip(f, f[1:] + f[:1]):
+            seen[a, b] = seen.get((a, b), 0) + 1
+    rim = [(a, b) for a, b in seen if (b, a) not in seen]
+    # Counterclockwise from above in (right, ahead) is clockwise seen from outside.
+    out = [tuple(reversed(f)) for f in faces] + [tuple(i + n for i in f) for f in faces] + [(a, b, b + n, a + n) for a, b in rim]
+    return np.concatenate([top, low]).astype(np.float32), out
+
+
+class Raster:
+    """Values over a flat skin, sampled on a grid and read back between its cells."""
+
+    def __init__(self, lo, hi, cell):
+        self.lo, self.cell = np.asarray(lo, np.float64), cell
+        self.shape = tuple(int(np.ceil((b - a) / cell)) + 1 for a, b in zip(lo, hi))
+        self.x, self.z = (a + cell * np.arange(n) for a, n in zip(lo, self.shape))
+
+    def points(self):
+        return np.stack(np.meshgrid(self.x, self.z, indexing='ij'), -1).reshape(-1, 2)
+
+    def near(self, line, values=()):
+        """Distance from every cell to a sampled course, and values of the nearest sample."""
+        cells, line = self.points().astype(np.float32), np.asarray(line, np.float32)
+        best, which = np.empty(len(cells), np.float32), np.empty(len(cells), np.int32)
+        for i in range(0, len(cells), 20000):
+            d = ((cells[i:i + 20000, None] - line[None]) ** 2).sum(2)
+            which[i:i + 20000] = d.argmin(1)
+            best[i:i + 20000] = np.sqrt(d.min(1))
+        return [best.reshape(self.shape)] + [np.asarray(v, np.float32)[which].reshape(self.shape) for v in values]
+
+    def spread(self, points, values):
+        """Scatter dense samples into the cells and fill the rest from their neighbours."""
+        k = np.round((points - self.lo) / self.cell).astype(int)
+        inside = np.all((k >= 0) & (k < self.shape), 1)
+        flat = k[inside, 0] * self.shape[1] + k[inside, 1]
+        size = self.shape[0] * self.shape[1]
+        count = np.bincount(flat, minlength=size).reshape(self.shape).astype(np.float32)
+        out = [np.bincount(flat, v[inside], size).reshape(self.shape).astype(np.float32) / np.maximum(count, 1) for v in values.T]
+        full = count > 0
+        for _ in range(12):
+            roll = [(np.roll(full, s, a), [np.roll(o, s, a) for o in out]) for a in (0, 1) for s in (1, -1)]
+            n = np.maximum(sum(r[0].astype(np.float32) for r in roll), 1)
+            for i in range(len(out)):
+                out[i] = np.where(full, out[i], sum(r[0] * r[1][i] for r in roll) / n)
+            full = full | np.any([r[0] for r in roll], 0)
+        return out
+
+    def __call__(self, image, x, z):
+        u = np.clip((x - self.lo[0]) / self.cell, 0, self.shape[0] - 1.001)
+        v = np.clip((z - self.lo[1]) / self.cell, 0, self.shape[1] - 1.001)
+        i, j = u.astype(int), v.astype(int)
+        s, t = (u - i).astype(np.float32), (v - j).astype(np.float32)
+        return (image[i, j] * (1 - s) * (1 - t) + image[i + 1, j] * s * (1 - t)
+                + image[i, j + 1] * (1 - s) * t + image[i + 1, j + 1] * s * t)
+
+
+def harmonic(count, faces, held, values, times=4000):
+    """Values at every point of a mesh that run evenly between the points where they are held."""
+    pairs = np.array(sorted({(a, b) for f in faces for a, b in zip(f, f[1:] + f[:1])} | {(b, a) for f in faces for a, b in zip(f, f[1:] + f[:1])}))
+    degree = np.bincount(pairs[:, 0], minlength=count)[:, None]
+    out = np.zeros((count, values.shape[1]))
+    out[held] = values
+    for _ in range(times):
+        out = np.stack([np.bincount(pairs[:, 0], c[pairs[:, 1]], count) for c in out.T], 1) / degree
+        out[held] = values
+    return out
 
 
 # Bones

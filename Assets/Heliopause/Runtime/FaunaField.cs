@@ -7,7 +7,24 @@ namespace Heliopause
     public struct FaunaContact
     {
         public uint Id, Herd;
-        public int Rank, FamilySize;
+        public int Rank, FamilySize; // Order by age, 0 leads
+        public byte Seat;            // Place in the roster, for life
+        public ushort Generation;
+        public bool Male;
+        public uint Mother;
+        public FaunaAct Act;
+        public float ActAge, Trust, Leap; // Leap runs from 0 to 1 in the air
+        public Vector2 Focus;        // Metres east and north to what it attends to
+        public Vector4 Air;          // Spread, flap, bank, pitch
+        public byte Dependents;      // Young that keep to it
+        public bool Waiting;         // Its turn at the water has not come
+        internal Vector2 Notice;     // To what it noticed with its own senses, or zero
+        internal uint Guardian;      // The grown one a calf keeps to
+        internal uint Partner;       // The one it nurses, courts or fights
+        internal float Lip;          // Height above the stance that the lips reach for, in body scales
+        internal float Dry;          // Least height above the waterline that it will stand at now
+        internal bool Wedged;        // Already against a rock, and allowed out
+        internal double Fell;        // The moment it died
         public FaunaAge Age;
         public FaunaRole Role;
         public float AgeYears, LifespanYears, Maturity, Boldness, Vitality, PaceFactor;
@@ -34,6 +51,8 @@ namespace Heliopause
         public string Name => Species switch {
             0=>"REEDHART",1=>"SAILBACK",2=>"TIDECROWN",3=>"FROSTBACK",
             FaunaPopulation.Riftstalker=>"RIFTSTALKER",
+            FaunaKinds.Ledgehorn=>"LEDGEHORN",FaunaKinds.Stonepip=>"STONEPIP",
+            FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
         // A hunter closing on prey takes long, slow steps from a crouch.
@@ -68,9 +87,6 @@ namespace Heliopause
     // published poses are transformed back into the moving ship's frame.
     public sealed partial class FaunaField : IDisposable
     {
-        public const int Capacity=32;
-        const int Side=128;
-        const float Range=250;
         const float Tau=2*Mathf.PI;
 
         struct Animal
@@ -81,13 +97,28 @@ namespace Heliopause
             public float ground,heading,turn;
             public Corridor path;
             public Vector2 plant,shove;
-            public bool food;
+            public bool food,crop,down,wet; // At a plant, at the turf, wants to lie, stands in the shallows
+            public bool gathered,shipward;
+            public int band;
+            public Will mind;
+            public FaunaAct shown;          // What it can be seen to do on the way to what it is about
+            public float shownAge,menace;   // The last is above nought when a hunter or a person is the alarm
+            public double menaceEast,menaceNorth;
             public Herd.Member member;
             public Hunter hunt;
             public Forage forage;
             public Trail trail;
             public Feet feet;
             public Vector2 breath;
+            public Hop hop;
+            public bool spent; // Kept from a natural end by the eyes on it
+        }
+
+        struct Hop
+        {
+            public Vector3 velocity;
+            public double east,north;
+            public float age,span,gather;
         }
 
         struct Footprint
@@ -103,10 +134,6 @@ namespace Heliopause
             public readonly Vector2[] offsets=new Vector2[6];
         }
 
-        // A family can outrun its streaming radius while its original
-        // pasture remains visible. Keep that patch empty until it unloads.
-        readonly (uint id,double x,double z)[] departed=new (uint,double,double)[7*7*(FaunaPopulation.MaxFamily+1)];
-        int departures;
         readonly Expedition game;
         readonly Herd herd=new();
         readonly FloraField flora;
@@ -122,7 +149,7 @@ namespace Heliopause
         public FaunaContact this[int index] => (uint)index<(uint)Count
             ? animals[index].pose : throw new ArgumentOutOfRangeException(nameof(index));
 
-        int world=-1,search,first;
+        int world=-1,first;
         uint seed;
         double east,north,eyeX,eyeZ;
         float height,avoid;
@@ -130,6 +157,25 @@ namespace Heliopause
         Quaternion inverse;
         bool walking,disposed;
         Vector3 velocity;
+
+        // Each body and each mind that needs more than the common step hooks in here.
+        partial void DecideClimber(int index,float dt,ref bool decided);
+        partial void DecideShy(int index,float dt,ref bool decided);
+        partial void Leap(int index,float dt,ref bool aloft);
+        partial void ShowFar(bool draw,Vector3 camera);
+        partial void TickColonies(float dt,bool draw);
+        partial void TickKites(float dt,bool draw);
+        partial void ClearColonies();
+        partial void ClearKites();
+
+        // What was called out since the last tick, newest over oldest. Loud is the
+        // distance in metres at which it can still be made out.
+        readonly FaunaCue[] heard=new FaunaCue[16];
+        int calls;
+        internal void Hear(in FaunaCue cue) => heard[calls++&15]=cue;
+        // What there is to notice in this tick.
+        internal int CueCount => cueCount;
+        internal ref readonly FaunaCue Cue(int index) => ref cues[index];
 
         public FaunaField(Expedition game)
         {
@@ -150,19 +196,34 @@ namespace Heliopause
         static Vector2 Bearing(float angle) => new(Mathf.Sin(angle),Mathf.Cos(angle));
         Vector3 Relative(double x,double z,float y) => new((float)(x-east),y-height,(float)(z-north));
 
-        bool Support(double x,double z,out float y,out Vector3 slope)
+        bool Support(double x,double z,in FaunaTemper.Footing foot,out float y,out Vector3 slope)
         {
             slope=Vector3.up;
             const float span=.54f;
-            if(!TryFloor(x,z,out y) || y+OpenOcean.Draft<Waterline(x,z)+.22f ||
+            if(!TryFloor(x,z,out y) || y+OpenOcean.Draft<Waterline(x,z)+foot.Dry ||
                 !TryFloor(x-span,z,out float left) || !TryFloor(x+span,z,out float right) ||
                 !TryFloor(x,z-span,out float back) || !TryFloor(x,z+span,out float front)) return false;
             slope=new Vector3(left-right,2*span,back-front).normalized;
-            return slope.y>.92f && Mathf.Abs(left+right-2*y)<.14f &&
-                Mathf.Abs(front+back-2*y)<.14f;
+            return slope.y>foot.MinUp && Mathf.Abs(left+right-2*y)<foot.Rough &&
+                Mathf.Abs(front+back-2*y)<foot.Rough;
         }
 
-        bool Blocked(double x,double z,float ground,float scale,float prior=float.MaxValue,Vector3 from=default)
+        bool Holds(int species,double x,double z,out float y,out Vector3 slope) =>
+            species==FaunaKinds.Ledgehorn?Ledge(x,z,out y,out slope):Support(x,z,in FaunaTemper.Of(species).Foot,out y,out slope);
+
+        // The footing of a common grazer, for whoever looks for a place to put one.
+        bool Support(double x,double z,out float y,out Vector3 slope) =>
+            Support(x,z,in FaunaTemper.Of(FaunaKinds.Reedhart).Foot,out y,out slope);
+
+        // A body leans with the ground only so far. The legs take up the rest.
+        static Vector3 Lean(Vector3 slope,int species) =>
+            Vector3.RotateTowards(Vector3.up,slope,FaunaTemper.Of(species).Foot.Tilt*Mathf.Deg2Rad,0);
+
+        // Room that a body needs between rocks. A climber passes closer to them, and
+        // so does whoever is on the way and not about to swing its head.
+        static float Girth(in FaunaContact p) => p.Species==FaunaKinds.Ledgehorn || p.Act==FaunaAct.Walk?Slim*p.Scale:p.Scale;
+
+        bool Blocked(double x,double z,float ground,float scale,float prior=float.MaxValue,Vector3 from=default,bool wedged=false)
         {
             var offset=Relative(x,z,ground);
             // If the craft overtook the herd, allow the animals to move
@@ -174,31 +235,46 @@ namespace Heliopause
                 float distance=(offset-hull).sqrMagnitude;
                 if(distance<10*10 && (prior==float.MaxValue || distance<=(from-hull).sqrMagnitude)) return true;
             }
-            if(OverlapsRock(x,z,Mathf.Max(1.1f,1.55f*scale))) return true;
+            if(!wedged && OverlapsRock(x,z,Mathf.Max(1.1f,1.55f*scale))) return true;
             // Nothing grazes through a wall. Whatever a new floor has caught may
             // walk out.
             float margin=1.3f*scale, inside=Homes.Inside(World,x,z,margin);
             if(inside>0 && (prior==float.MaxValue || Homes.Inside(World,east+from.x,north+from.z,margin) is var before && before<=margin && inside>=before)) return true;
             bool placing=prior==float.MaxValue;
             // A tree that turned out to stand in an animal lets it out, never further in.
-            if(flora && flora.Stem(x,z,1.75f*scale,out double stemX,out double stemZ) &&
+            if(flora && flora.Stem(x,z,1.25f*scale,out double stemX,out double stemZ) &&
                 (placing || DistanceSq(x-stemX,z-stemZ)<=DistanceSq(east+from.x-stemX,north+from.z-stemZ))) return true;
             if(DistanceSq(x-eyeX,z-eyeZ)>56*56 && offset.sqrMagnitude>56*56) return false;
             // Include the full sweep of a grazing muzzle and an extended
             // stride, without excluding paths above buried basalt.
-            return Wooded(offset,scale) && (placing || !Wooded(from,scale));
+            int count=Around(offset,scale);
+            bool ship=false,wood=false;
+            for(int i=0;i<count;i++)
+            {
+                var c=obstacles[i];
+                wood|=c.TryGetComponent<FloraTrunk>(out _);
+                ship|=c.transform.IsChildOf(game.damage.transform);
+            }
+            if(count==obstacles.Length || wood && (placing || !Wooded(from,scale))) return true;
+            // The ship reaches past the stand-off radius. Whoever it came down on may walk out.
+            return ship && (offset.sqrMagnitude<=prior || prior==float.MaxValue || !Aboard(from,scale));
         }
+
+        int Around(Vector3 offset,float scale) => Physics.OverlapBoxNonAlloc(inverse*(offset+Vector3.up*(.94f*scale)),
+            new Vector3(1.62f,.95f,1.62f)*scale,obstacles,inverse,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
 
         // The solid stems near a player, felled ones too, which lie across more
         // ground than their root says.
         bool Wooded(Vector3 offset,float scale)
         {
-            int count=Physics.OverlapBoxNonAlloc(inverse*(offset+Vector3.up*(.94f*scale)),
-                new Vector3(1.62f,.95f,1.62f)*scale,obstacles,inverse,
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<count;i++)
-                if(obstacles[i].TryGetComponent<FloraTrunk>(out _)) return true;
-            return count==obstacles.Length;
+            for(int i=Around(offset,scale)-1;i>=0;i--) if(obstacles[i].TryGetComponent<FloraTrunk>(out _)) return true;
+            return false;
+        }
+
+        bool Aboard(Vector3 offset,float scale)
+        {
+            for(int i=Around(offset,scale)-1;i>=0;i--) if(obstacles[i].transform.IsChildOf(game.damage.transform)) return true;
+            return false;
         }
 
         bool Occupied(double x,double z,uint id,float space)
@@ -213,10 +289,11 @@ namespace Heliopause
 
         bool Free(in FaunaContact p,double x,double z,float clearance,out float y,out Vector3 slope,bool planning=false)
         {
-            return Support(x,z,out y,out slope) && Spaced(in p,x,z,planning) &&
-                !Blocked(x,z,y,p.Scale,clearance,Relative(p.East,p.North,y));
+            return (p.Species==FaunaKinds.Ledgehorn?Ledge(x,z,out y,out slope):Support(x,z,FaunaTemper.Of(p.Species).Foot.Above(p.Dry),out y,out slope)) &&
+                Spaced(in p,x,z,planning) && !Blocked(x,z,y,Girth(in p),clearance,Relative(p.East,p.North,y),p.Wedged);
         }
 
+        // A ship under way. People and trikes are a matter for the senses.
         Vector2 Danger(in Animal a)
         {
             ref readonly var p=ref a.pose;
@@ -232,20 +309,9 @@ namespace Heliopause
                     threat+=new Vector3(velocity.z,0,-velocity.x).normalized;
             }
             bool flee=threat.sqrMagnitude<avoid*avoid;
-            float radius=a.member.AlertRadius;
-            void AvoidWalker(Vector3 walker)
-            {
-                if(walker.sqrMagnitude<radius*radius && (!flee || walker.sqrMagnitude<threat.sqrMagnitude))
-                {
-                    threat=walker;
-                    flee=true;
-                }
-            }
-            if(walking) AvoidWalker(hull-pilot);
             for(int i=0;i<visitors;i++)
             {
                 ref var remote=ref observers[i];
-                if(remote.walking) AvoidWalker(hull-remote.feet);
                 var relative=hull-remote.hull;
                 float speed=remote.velocity.sqrMagnitude;
                 if(speed>4) relative-=remote.velocity*Mathf.Clamp(Vector3.Dot(relative,remote.velocity)/speed,0,2.5f);
@@ -262,15 +328,121 @@ namespace Heliopause
         {
             ref var a=ref animals[index];
             ref var p=ref a.pose;
-            if(p.Predator) { Hunt(index,dt); return; }
-            ref var state=ref a.member;
-            var home=new Vector2((float)(a.homeX-p.East),(float)(a.homeZ-p.North));
             a.plant=default;
-            a.food=p.Alert==Vector2.zero && state.WantsFood &&
-                a.forage.TryGoal(flora,this,index,dt,out a.plant,a.ground,a.slope);
-            bool settle=a.slope.y>.99f && a.ground+OpenOcean.Draft>.48f;
-            herd.Steer(ref state,this,index,dt,home,p.Alert,a.food,a.plant,settle);
-            state.Pace*=p.PaceFactor;
+            a.food=a.crop=a.down=a.wet=false;
+            a.shownAge+=dt;
+            bool decided=false;
+            if(p.Species==FaunaKinds.Ledgehorn) DecideClimber(index,dt,ref decided);
+            else if(p.Species==FaunaKinds.Ferndiver) DecideShy(index,dt,ref decided);
+            if(decided) return;
+            if(p.Predator) { Hunt(index,dt); return; }
+            ref var m=ref a.member;
+            ref var mind=ref a.mind;
+            var band=bands[a.band];
+            Need(ref a,dt);
+            m.Goal=m.Facing=Vector2.zero;
+            m.Pace=m.Alarm=0;
+            m.Running=m.Dash=m.Watching=m.Regrouping=m.Feeding=false;
+            ref readonly var near=ref herd.Near(index);
+            m.Sentinel=near.sentinel;
+            m.Guardian=near.guardianId;
+            // A calf in the grass trusts to stillness until it is nearly trodden
+            // on. Its mother trusts to a trick.
+            bool hiding=mind.act==FaunaAct.Freeze && !a.shipward && (p.Alert==Vector2.zero ||
+                To(in p,a.menaceEast,a.menaceNorth).sqrMagnitude>5.5f*5.5f);
+            bool luring=!a.shipward && (mind.act==FaunaAct.Limp && !mind.done || !hiding && Allowed(FaunaAct.Limp,in a,band) && Lure(index,in a,band));
+            var home=To(in p,a.homeX,a.homeZ);
+            bool fetching=near.dependent.sqrMagnitude>24*24 && Fawn(in p)<0;
+            bool ring=band.ring>0 && !a.shipward && To(in p,band.ringEast,band.ringNorth).sqrMagnitude<45*45;
+            if(ring)
+            {
+                a.shown=FaunaAct.Ring;
+                Ring(index,ref a,band,dt);
+            }
+            else if(luring)
+            {
+                if(mind.act!=FaunaAct.Limp) Begin(ref a,FaunaAct.Limp);
+                a.shown=FaunaAct.Limp;
+                Limp(ref a,band);
+            }
+            else if(!hiding && herd.Alarmed(ref m,in p,index,dt,p.Alert,FaunaTemper.Of(p.Species).Sprint))
+            {
+                if(mind.act!=FaunaAct.Free) Begin(ref a,FaunaAct.Free);
+                a.shown=m.Watching?FaunaAct.Watch:FaunaAct.Free;
+                if(m.Running) Jink(index,ref a,dt);
+                if(m.Running && !p.Running && p.Alert!=Vector2.zero) Cry(in a,band);
+                mind.think=1;
+            }
+            else if(!hiding && !fetching && mind.suspicion>=Stare && mind.partner==0) Heed(ref a,p.Notice,mind.suspicion,dt);
+            else if(!hiding && !fetching && Follow(ref mind,in near,p.Id,dt) && mind.partner==0) Heed(ref a,near.notice,Stare,dt);
+            else
+            {
+                if(mind.act==FaunaAct.Ring) mind.done=true;
+                // A lost calf has one thing on its mind, and so has its mother.
+                if((near.guardian.sqrMagnitude>15*15 || fetching) && mind.act is not (FaunaAct.Freeze or FaunaAct.Free or FaunaAct.Walk)) Begin(ref a,FaunaAct.Free);
+                Think(index,ref a,band,dt);
+                a.shown=mind.act;
+                Perform(index,ref a,band,home,dt);
+            }
+            p.Waiting=band.pool!=Pool.None && !mind.called && !m.Running;
+            Lie(ref a,m.Running || m.alertDelay>0,dt);
+            m.Pace*=p.PaceFactor*(mind.lame>0?.72f:1)*(Torpid(in p)?.5f:1);
+            Show(ref a,dt);
+        }
+
+        // The first to run calls out, and other herds within earshot look up.
+        void Cry(in Animal a,Band band)
+        {
+            if(band.cried>0) return;
+            band.cried=8;
+            Hear(new FaunaCue{Kind=FaunaCueKind.GroundAlarm,East=a.pose.East,North=a.pose.North,Height=a.ground+1,Loud=70,Id=a.pose.Id});
+        }
+
+        // Head up, ears out, then a few steps back. The body turns last.
+        void Heed(ref Animal a,Vector2 from,float suspicion,float dt)
+        {
+            ref var p=ref a.pose;
+            ref var m=ref a.member;
+            m.Watching=true;
+            m.Alarm=.1f+.35f*suspicion;
+            p.Focus=from;
+            if(a.shown!=FaunaAct.Watch) (a.shown,a.shownAge)=(FaunaAct.Watch,0);
+            if(suspicion<Uneasy) { a.down=m.Rest>.4f; if(a.shownAge>1.2f && !a.down) m.Facing=(from.normalized+p.Direction).normalized; return; }
+            m.Facing=from.normalized;
+            if(Mathf.Repeat(a.shownAge,4.5f)>2.2f) { m.Goal=-m.Facing*4; m.Pace=.95f; m.Facing=Vector2.zero; }
+        }
+
+        // One stare makes the others look the same way, each in its own time.
+        static bool Follow(ref Will mind,in Herd.Neighbours near,uint id,float dt)
+        {
+            if(near.stare<=0) { mind.heed=Mathf.MoveTowards(mind.heed,0,dt*.4f); return false; }
+            mind.heed+=dt;
+            if(mind.heed>7+4*Herd.Vigilance(id^0x77u)) mind.heed=-14;
+            return mind.heed>.2f+.035f*near.stare+.7f*Herd.Vigilance(id);
+        }
+
+        // Brake and plant all feet before lowering the body.
+        static void Lie(ref Animal a,bool alarm,float dt)
+        {
+            ref var p=ref a.pose;
+            ref var m=ref a.member;
+            bool rest=a.down && !alarm && Bedded(in a) && p.Graze<.05f;
+            if(rest) { m.Facing=m.Goal=Vector2.zero; m.Pace=0; }
+            if(Herd.Settle(ref m,rest && p.Speed<.001f && Mathf.Abs(m.Turn)<.001f,alarm,dt)<=0) return;
+            m.Feeding=a.crop=false;
+            m.Goal=m.Facing=Vector2.zero;
+            m.Pace=0;
+        }
+
+        static void Show(ref Animal a,float dt)
+        {
+            ref var p=ref a.pose;
+            ref var state=ref a.member;
+            if(p.Act!=a.shown) a.shownAge=0;
+            p.Act=a.shown;
+            p.ActAge=a.shown==a.mind.act?a.mind.age:a.shownAge;
+            p.Partner=a.mind.partner;
+            p.Guardian=state.Guardian;
             p.Hunger=state.Appetite;
             p.Sentinel=state.Sentinel;
             p.Role=FaunaPopulation.Role(in p);
@@ -288,8 +460,18 @@ namespace Heliopause
             ref var a=ref animals[index];
             ref var p=ref a.pose;
             ref var state=ref a.member;
+            bool aloft=false;
+            Leap(index,dt,ref aloft);
+            if(aloft) { p.AdvanceStride(dt); return; }
+            // One that stands lower than it likes may still walk out.
+            float depth=Depth(p.East,p.North,a.ground);
+            p.Dry=Mathf.Min(a.wet?-.34f:float.PositiveInfinity,-depth-.03f);
+            p.Wedged=OverlapsRock(p.East,p.North,Mathf.Max(1.1f,1.55f*Girth(in p)));
+            if(depth>0) state.Pace*=Mathf.Lerp(1,.7f,depth/.7f);
             float clearance=Relative(p.East,p.North,a.ground).sqrMagnitude;
-            var route=Navigate(ref a,p.Running && !p.Predator?Lane(in a):state.Goal,dt,clearance);
+            // The family runs down one corridor, unless that leads past what this one flees from.
+            bool shared=p.Running && !p.Predator && (p.Alert==Vector2.zero || Vector2.Dot(a.path.forward,p.Alert)>.3f);
+            var route=Navigate(ref a,shared?Lane(in a):state.Goal,dt,clearance);
             bool advancing=route.sqrMagnitude>.001f && state.Pace>0;
             float heading=a.heading;
             var travel=Herd.Drive(ref state,route,ref a.heading,ref a.turn,ref p.Speed,
@@ -345,23 +527,27 @@ namespace Heliopause
             bool feeding=a.food && state.Feeding && !p.Running && p.Speed<.10f &&
                 Vector2.Dot(p.Direction,plant.normalized)>.95f;
             if(feeding && p.Graze>=.80f) a.forage.Bite(dt);
-            if(!feeding && (p.Feeding || !state.WantsFood)) a.forage.Reject();
+            if(!feeding && (p.Feeding || !a.food && a.mind.act!=FaunaAct.Graze)) a.forage.Reject();
             p.Feeding=feeding;
             p.FeedingOn=feeding?a.forage.PlantName:null;
             p.Plant=feeding?plant:Vector2.zero;
-            p.Graze=Mathf.MoveTowards(p.Graze,feeding?1:0,dt*(p.Running?5:1.4f));
+            p.Graze=Mathf.MoveTowards(p.Graze,feeding || a.crop?1:0,dt*(p.Running?5:1.4f));
+            if(p.Species!=FaunaKinds.Ledgehorn)
+                p.Leap=a.mind.act==FaunaAct.Play && a.mind.span>0 && p.Speed>.8f?Mathf.Sin(Mathf.PI*Mathf.Clamp01(a.mind.span/.44f)):Mathf.MoveTowards(p.Leap,0,dt*4);
             var right=new Vector2(p.Direction.y,-p.Direction.x);
-            p.Attention=Mathf.MoveTowards(p.Attention,
-                Vector2.Dot(right,feeding?plant.normalized:-p.Alert),dt*4);
+            // A climber on its shelf turns its head by itself.
+            if(p.Species!=FaunaKinds.Ledgehorn || feeding || p.Alert!=Vector2.zero) p.Attention=Mathf.MoveTowards(p.Attention,
+                Vector2.Dot(right,feeding?plant.normalized:p.Focus!=Vector2.zero?p.Focus.normalized:-p.Alert),dt*4);
         }
 
         // Keep each supporting sole fixed in arc metres until it unloads.
         // Resolve the actual triangle under it, not just the centre-plane
         // normal. Bounds limit extension when a hoof approaches a ledge.
-        static void PlantFeet(ref Animal a,Vector3 forward,float dt)
+        static void PlantFeet(ref Animal a,Vector3 up,Vector3 forward,float dt)
         {
             ref var p=ref a.pose;
-            Vector3 up=a.slope,right=Vector3.Cross(up,forward);
+            float span=FaunaTemper.Of(p.Species).Foot.Reach;
+            Vector3 right=Vector3.Cross(up,forward);
             var build=FaunaModels.Build(p.Species);
             int feet=2*build.Rows;
             float along=feet==6?.42f:.48f;
@@ -405,7 +591,7 @@ namespace Heliopause
                         if(limited) anchor.step=1;
                         shift=new Vector2(hip.x+reach.x*across-raw.x,hip.z+reach.y*along-raw.z);
                     }
-                    elevation=Mathf.Clamp(Vector3.Dot(delta,up),-.16f,.16f);
+                    elevation=Mathf.Clamp(Vector3.Dot(delta,up),-span,span);
                 }
                 // Keep a swinging toe behind the preceding heel and clear
                 // of the opposing foot when sidestepping or backing up.
@@ -422,7 +608,7 @@ namespace Heliopause
                     shift=placed-new Vector2(raw.x,raw.z);
                     ground=(right*placed.x+forward*placed.y+up*elevation)*p.Scale;
                     if(TryFloor(p.East+ground.x,p.North+ground.z,out y))
-                        elevation=Mathf.Clamp(elevation+(y-a.ground-ground.y)*up.y/p.Scale,-.16f,.16f);
+                        elevation=Mathf.Clamp(elevation+(y-a.ground-ground.y)*up.y/p.Scale,-span,span);
                 }
                 elevation+=.075f*Mathf.Sin(Mathf.PI*anchor.step);
                 if(i<4) p.Soles[i]=elevation;
@@ -433,6 +619,7 @@ namespace Heliopause
         void Remove(int i)
         {
             uint group=animals[i].pose.Herd;
+            Release(in animals[i]);
             var spare=new Animal{trail=animals[i].trail,feet=animals[i].feet};
             animals[i].forage.Reject();
             animals[i]=animals[--Count];
@@ -444,10 +631,17 @@ namespace Heliopause
         {
             while(Count>0) Remove(Count-1);
             herd.Reset();
-            Detours=Rendered=search=first=departures=0;
+            Detours=Rendered=first=0;
             world=-1;
             tracked=false;
             CarcassCount=0;
+            Unstage();
+            ClearColonies();
+            ClearKites();
+            calls=cueCount=bandCount=sighted=senseTurn=0;
+            sunCheck=0;
+            Array.Clear(heard,0,heard.Length);
+            Array.Clear(known,0,known.Length);
             Detector.Reset();
         }
 
@@ -455,7 +649,7 @@ namespace Heliopause
         {
             draw&=SystemInfo.supportsInstancing;
             if(disposed) return;
-            if(game.InOrbit || game.Route.Active || game.Altitude>Range+120 || game.Lost)
+            if(game.InOrbit || game.Route.Active || game.Altitude>Ceiling || game.Lost)
             {
                 if(world!=-1) Clear();
                 if(dt>0) Detector.Tick(game,this,dt);
@@ -473,6 +667,7 @@ namespace Heliopause
             }
             eyeX=x;
             eyeZ=z;
+            if(dt>0) { LifeAtlas.Tick(x,z,arriving?ArriveMs:SurveyMs); arriving=false; }
             height=game.Local.Position.y;
             var rotation=game.Rotation;
             inverse=Quaternion.Inverse(rotation);
@@ -488,36 +683,23 @@ namespace Heliopause
                 flora?.AdvanceForage(dt);
             }
             bool followed=dt>0 && game.Crew?.Get<CrewWildlife>()?.Follow(this,dt)==true;
+            if(dt>0) { ObserveCrew(); Listen(dt); }
             if(dt>0 && !followed)
             {
-                ObserveCrew();
-                const float retention=Range+32;
-                for(int i=departures-1;i>=0;i--)
-                    if(DistanceSq(departed[i].x-x,departed[i].z-z)>retention*retention)
-                        departed[i]=departed[--departures];
-                for(int i=Count-1;i>=0;i--)
-                {
-                    ref var a=ref animals[i];
-                    if(!FaunaPopulation.Grow(ref a.pose,game.EcologyTime))
-                    {
-                        Collapse(i,Vector2.zero,default,dt);
-                        continue;
-                    }
-                    if(DistanceSq(a.pose.East-x,a.pose.North-z)<=(Range+8)*(Range+8)) continue;
-                    if(departures<departed.Length && DistanceSq(a.homeX-x,a.homeZ-z)<=retention*retention)
-                        departed[departures++]=(a.pose.Id,a.homeX,a.homeZ);
-                    Remove(i);
-                }
-                int cellX=(int)Math.Floor(x/Side+.5),cellZ=(int)Math.Floor(z/Side+.5);
-                int k=(search+12)%25;
-                Populate(cellX+k%5-2,cellZ+k/5-2);
-                search=(search+1)%25;
+                Stage(dt);
                 searches=2;
+                Muster(dt);
+                Sense(dt);
                 for(int i=0;i<Count;i++)
                 {
                     ref var a=ref animals[i];
-                    a.pose.Alert=a.shove!=Vector2.zero?a.shove:Danger(in a);
+                    var ship=a.shove!=Vector2.zero?a.shove:Danger(in a);
+                    a.shipward=ship!=Vector2.zero;
+                    a.pose.Alert=a.shipward?ship:a.mind.flee;
+                    a.menace=!a.shipward && a.mind.flee!=Vector2.zero?1:0;
+                    (a.menaceEast,a.menaceNorth)=(a.mind.fromEast,a.mind.fromNorth);
                     a.shove=default;
+                    if(a.shipward && velocity.sqrMagnitude>25*25) Offend(i);
                 }
                 PerceiveHunters(dt);
                 herd.Prepare(this,dt);
@@ -527,6 +709,7 @@ namespace Heliopause
                 // the shared search in the same frame.
                 for(int i=0;i<Count;i++) Move((first+i)%Count,dt);
                 ResolveHunts(dt);
+                Tow();
                 if(Count>0) first=(first+2)%Count;
             }
             draw&=!Sightlines.Of(game,game.eyes).Empty;
@@ -535,15 +718,23 @@ namespace Heliopause
             int detailed=0;
             var camera=game.eyes.transform.position;
             if(draw) models.Look(game.eyes);
+            for(int i=0;i<Count;i++) animals[i].pose.Dependents=0;
+            for(int i=0;i<Count;i++)
+            {
+                ref readonly var calf=ref animals[i].pose;
+                int mother=calf.Age==FaunaAge.Juvenile?Live(calf.Predator?calf.Mother:calf.Guardian):-1;
+                if(mother>=0) animals[mother].pose.Dependents++;
+            }
             for(int i=0;i<Count;i++)
             {
                 ref var animal=ref animals[i];
                 ref var p=ref animal.pose;
                 p.Position=inverse*Relative(p.East,p.North,animal.ground);
-                p.Normal=inverse*animal.slope;
+                var up=Lean(animal.slope,p.Species);
+                p.Normal=inverse*up;
                 p.Up=inverse*Vector3.up;
                 var dir=Bearing(animal.heading);
-                var forward=Vector3.ProjectOnPlane(new Vector3(dir.x,0,dir.y),animal.slope).normalized;
+                var forward=Vector3.ProjectOnPlane(new Vector3(dir.x,0,dir.y),up).normalized;
                 p.Forward=inverse*forward;
                 if(followed)
                 {
@@ -552,7 +743,8 @@ namespace Heliopause
                     p.Breathe(dt);
                 }
                 animal.breath=p.Breath;
-                if(dt>0) PlantFeet(ref animal,forward,dt);
+                if(dt>0) PlantFeet(ref animal,up,forward,dt);
+                p.Lip=Lips(in animal);
                 if(!draw) continue;
                 float distance=(p.Position-camera).sqrMagnitude;
                 if(distance>Range*Range ||
@@ -564,8 +756,26 @@ namespace Heliopause
             }
             ShowCarcasses(draw,camera,ref detailed);
             if(dt>0) flora?.Brush(this,dt);
+            TickColonies(dt,draw);
+            TickKites(dt,draw);
+            if(dt>0) Rove(dt,followed);
+            ShowFar(draw,camera);
             if(draw) models.Flush();
             if(dt>0) Detector.Tick(game,this,dt);
+        }
+
+        // Where the lips are wanted. Guests work it out from the act and their
+        // own ground, so the surface of a pool is never sent.
+        static float Lips(in Animal a)
+        {
+            ref readonly var p=ref a.pose;
+            switch(p.Act)
+            {
+                case FaunaAct.Drink: case FaunaAct.Wade:
+                    return Mathf.Clamp((Depth(p.East+p.Focus.x,p.North+p.Focus.y,a.ground)-(p.Act==FaunaAct.Wade?.10f:.015f))/p.Scale,-.45f,.7f);
+                case FaunaAct.Nurse: return p.Maturity<1?.60f/p.Scale:0;
+                default: return .1f;
+            }
         }
 
         // The herd as one helmet sees it, wherever the player looks. No herd

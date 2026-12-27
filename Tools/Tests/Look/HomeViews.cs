@@ -161,6 +161,17 @@ namespace Heliopause
             if(left.Count>0) throw new InvalidOperationException("The roof does not hold");
         }
 
+        // Two rooms near the ship, for whoever needs a home in a picture.
+        internal static HomeSite Cabin(Expedition owner)
+        {
+            game=owner;
+            game.gameObject.AddComponent<Painter>();
+            Ledger.Provision(0,50000);
+            HomeSite site=null;
+            Room(ref site,Find(4,2,2.2f,from:30),0,3,0,1,new Dictionary<ushort,HomeKind>{ [K(1,0,0,2)]=HomeKind.Door, [K(0,0,0,2)]=HomeKind.Window, [K(3,0,0,2)]=HomeKind.Window });
+            return site;
+        }
+
         static void Clear()
         {
             foreach(var site in Ledger.Sites.ToArray()) Ledger.Drop(site);

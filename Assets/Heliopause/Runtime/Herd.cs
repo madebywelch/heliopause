@@ -15,32 +15,30 @@ namespace Heliopause
             public uint Guardian;
             public float Pace, Alarm, Appetite, Side, Reverse, Turn, Rest;
             public bool Feeding, Running, Sentinel, Watching, Regrouping;
+            internal bool Dash; // Quick on its feet without being afraid
             internal float vigilance, pace, bearing, alertDelay, escape, recovery;
             internal float best, stalled, alternate, returnDelay, lane;
-            internal bool desert, hungry, returning, waiting, tethered;
-            internal Vector2 rest, velocity, pasture;
-            internal float restPhase, awake, respite, exploring, pause;
+            internal bool desert, hungry, returning, waiting;
+            internal Vector2 velocity, pasture;
+            internal float restPhase, exploring, pause;
 
             internal bool RemembersCourse => returnDelay>HomeDelay-CourseMemory;
-            public bool WantsFood => hungry && Rest==0 && respite<=0 && !Sentinel && !Regrouping &&
-                !Running && !waiting && !tethered && alertDelay<=0;
-            // A returning lookout should not set off another stampede
-            // by stepping back across the edge of a recently cleared zone.
-            public float AlertRadius => (Sentinel ? 17.6f : desert ? 10 : 11.2f)+4.3f*vigilance+
-                (Running ? 0 : -3*Clamp01(returnDelay/8));
+            internal bool Quick => Running || Dash;
         }
 
-        struct Neighbours
+        internal struct Neighbours
         {
             public Vector2 center, anchor, closest, separate, course, guardian, dependent;
+            public Vector2 notice; // What the nearest companion stares at, seen from here
             public uint guardianId;
-            public float range, lane;
+            public float range, lane, stare;
             public int kin;
             public bool sentinel, lead, browsing;
             public bool family => kin>0;
         }
 
         readonly Neighbours[] frame = new Neighbours[FaunaField.Capacity];
+        internal ref readonly Neighbours Near(int index) => ref frame[index];
         float clock;
         public void Reset() => clock=0;
 
@@ -56,12 +54,12 @@ namespace Heliopause
 
         public static Member Family(uint group,int species,int slot)
         {
-            uint id=FaunaPopulation.Identity(group,slot);
+            uint id=FaunaPopulation.Identity(group,slot,0);
             return new Member {
                 desert=FaunaPopulation.BodyPlan(species)==1, vigilance=Vigilance(id), Sentinel=slot==1,
                 pace=.87f+.23f*Vigilance(id^0xb313a263u),
                 bearing=2*PI*Vigilance(id^0x2316ecabu),
-                Appetite=.73f+.27f*Vigilance(id^0x6b79c134u), hungry=true, pause=1.25f
+                Appetite=.35f+.6f*Vigilance(id^0x6b79c134u), hungry=true, pause=1.25f
             };
         }
 
@@ -73,7 +71,7 @@ namespace Heliopause
             System.Array.Clear(frame,0,field.Count);
             for(int i=0;i<field.Count;i++)
             {
-                var p=field[i];
+                ref readonly var p=ref field.Pose(i);
                 if(p.Predator) continue;
                 ref readonly var current=ref field.Mind(i);
                 bool desert=current.desert;
@@ -86,11 +84,11 @@ namespace Heliopause
                 var previous=current.Course;
                 int leader=current.RemembersCourse ? p.Rank : int.MaxValue;
                 float nearest=desert?27:24;
-                for(int j=0;j<field.Count;j++)
+                // One herd at a time, so a full field costs little more than one.
+                for(int j=field.First(i);j>=0;j=field.Next(j))
                 {
                     if(j==i) continue;
-                    var other=field[j];
-                    if(other.Predator) continue;
+                    ref readonly var other=ref field.Pose(j);
                     var delta=new Vector2((float)(other.East-p.East),(float)(other.North-p.North));
                     float distance2=delta.sqrMagnitude;
                     float personal=young || other.Age==FaunaAge.Juvenile?4.05f:desert?5.25f:4.45f;
@@ -99,7 +97,8 @@ namespace Heliopause
                         float distance=Sqrt(distance2);
                         near.separate-=delta*(Clamp01((personal-distance)/(personal-3.15f))/Max(.01f,distance));
                     }
-                    if(other.Herd!=p.Herd || other.Species!=p.Species || distance2>52*52) continue;
+                    // A mother and her calf know each other from farther off.
+                    if(distance2>52*52 && (distance2>130*130 || other.Id!=p.Mother && other.Mother!=p.Id)) continue;
                     ref readonly var mind=ref field.Mind(j);
                     if(mind.RemembersCourse && other.Rank<leader)
                     {
@@ -127,6 +126,7 @@ namespace Heliopause
                     {
                         float cost=distance2*(current.Guardian==other.Id?.34f:1);
                         if(other.Age==FaunaAge.Elder) cost+=30;
+                        if(other.Id==p.Mother) cost=0; // Nobody else will do
                         if(cost<best || cost==best && other.Id<near.guardianId)
                         {
                             guardian=j;
@@ -142,6 +142,12 @@ namespace Heliopause
                     }
                     if(distance2<nearest*nearest && other.Alert.sqrMagnitude>.01f)
                         near.range=nearest=Sqrt(distance2);
+                    // Only what it noticed itself, or one stare would go round for ever.
+                    if(distance2<30*30 && other.Notice!=Vector2.zero && (near.stare==0 || distance2<near.stare*near.stare))
+                    {
+                        near.stare=Max(.1f,Sqrt(distance2));
+                        near.notice=delta+other.Notice;
+                    }
                 }
                 // The family steers as one. Use the prior frame's active leader
                 // even when streaming changes the order of the contact array.
@@ -164,7 +170,7 @@ namespace Heliopause
                     frame[guardian].dependent=-near.guardian;
                 if(!current.RemembersCourse && current.alertDelay<=0 &&
                     (near.range>0 || p.Alert.sqrMagnitude>.01f))
-                    near.lane=Lane(field,in p,new Vector2(near.course.y,-near.course.x),kin);
+                    near.lane=Lane(field,i,in p,new Vector2(near.course.y,-near.course.x),kin);
                 near.kin=kin;
                 near.center/=kin;
                 near.lead=first==p.Rank;
@@ -186,13 +192,13 @@ namespace Heliopause
 
         // Sort by lateral position once, when the alarm starts. An animal
         // should never have to cross its neighbour to reach a fixed rank.
-        static float Lane(FaunaField field,in FaunaContact p,Vector2 side,int kin)
+        static float Lane(FaunaField field,int index,in FaunaContact p,Vector2 side,int kin)
         {
             float lane=-kin*.5f;
-            for(int j=0;j<field.Count;j++)
+            for(int j=field.First(index);j>=0;j=field.Next(j))
             {
-                var other=field[j];
-                if(other.Predator || other.Herd!=p.Herd || other.Species!=p.Species || other.Rank==p.Rank) continue;
+                ref readonly var other=ref field.Pose(j);
+                if(other.Rank==p.Rank) continue;
                 var delta=new Vector2((float)(other.East-p.East),(float)(other.North-p.North));
                 if(delta.sqrMagnitude>52*52) continue;
                 float offset=Vector2.Dot(delta,side);
@@ -215,7 +221,7 @@ namespace Heliopause
             var forward=new Vector2(Sin(heading),Cos(heading));
             float distance=route.magnitude;
             bool moving=distance>.03f && state.Pace>0;
-            bool adjust=moving && !pivot && !state.Running && distance<1.8f*scale;
+            bool adjust=moving && !pivot && !state.Quick && distance<1.8f*scale;
             // Keep looking at food while backing up to reach it. Short
             // spacing corrections can also be stepped out sideways.
             var aim=moving ? route : state.Facing;
@@ -227,17 +233,17 @@ namespace Heliopause
 
             float angle=aim.sqrMagnitude<.0001f ? 0 :
                 Atan2(forward.y*aim.x-forward.x*aim.y,Vector2.Dot(forward,aim));
-            float limit=state.Running ? Lerp(2.8f,1.36f,speed/4.6f) : Lerp(1.75f,1.21f,speed/1.6f);
-            float angular=state.Running ? 10 : 5.4f;
+            float limit=state.Quick ? Lerp(2.8f,1.36f,speed/4.6f) : Lerp(1.75f,1.21f,speed/1.6f);
+            float angular=state.Quick ? 10 : 5.4f;
             float demand=Sign(angle)*Min(limit,Min(5*Abs(angle),Sqrt(1.6f*angular*Abs(angle))));
             turn=MoveTowards(turn,demand,dt*angular);
             heading+=turn*dt;
-            state.Turn=turn/(state.Running?2.8f:1.75f);
+            state.Turn=turn/(state.Quick?2.8f:1.75f);
 
             forward=new Vector2(Sin(heading),Cos(heading));
             var side=new Vector2(forward.y,-forward.x);
             var desired=Vector2.zero;
-            float acceleration=state.Running?7.2f:2.8f;
+            float acceleration=state.Quick?7.2f:2.8f;
             if(moving && !pivot)
             {
                 var direction=route/distance;
@@ -266,6 +272,7 @@ namespace Heliopause
             return state.velocity;
         }
 
+        // Four feet planted before the body goes down.
         internal static float Settle(ref Member state,bool lieDown,bool alarm,float dt)
         {
             if(state.Rest==0 || state.Rest==1) state.restPhase=state.Rest;
@@ -274,52 +281,12 @@ namespace Heliopause
             return state.Rest=SmoothStep(0,1,state.restPhase);
         }
 
-        public void Steer(ref Member m,FaunaField field,int index,float dt,Vector2 home,
-            Vector2 flee,bool forage,Vector2 plant,bool settle=true)
-        {
-            var p=field[index];
-            Decide(ref m,field,index,in p,dt,home,flee,forage,plant);
-            bool alarm=m.Running || m.alertDelay>0;
-            bool rest=settle && (!m.hungry || m.respite>0) && !m.Watching && !m.Regrouping && !alarm &&
-                m.Pace==0 && p.Graze<.05f;
-            // Brake and plant all feet before lowering the body.
-            if(rest) m.Facing=Vector2.zero;
-            bool still=p.Speed<.001f && Abs(m.Turn)<.001f;
-            if(Settle(ref m,rest && still,alarm,dt)>0)
-            {
-                m.Feeding=false;
-                m.Goal=m.Facing=Vector2.zero;
-                m.Pace=0;
-            }
-        }
-
-        void Decide(ref Member m,FaunaField field,int index,in FaunaContact p,float dt,Vector2 home,
-            Vector2 flee,bool forage,Vector2 plant)
+        // Flight. True while the alarm owns the animal: it runs with the others,
+        // stands to look back, or has just been warned and is about to go.
+        internal bool Alarmed(ref Member m,in FaunaContact p,int index,float dt,Vector2 flee,float sprint)
         {
             ref readonly var near=ref frame[index];
-            m.Goal=m.Facing=Vector2.zero;
-            m.Pace=m.Alarm=0;
-            m.Sentinel=near.sentinel;
-            m.Guardian=near.guardianId;
-            m.tethered=false;
-            bool calf=p.Age==FaunaAge.Juvenile && m.Guardian!=0;
-            bool elder=p.Age==FaunaAge.Elder;
-            bool gathering=m.Regrouping;
-            m.Running=m.Watching=m.Regrouping=false;
-            // Approach and head lowering consume no biomass. Count only the
-            // same planted bite that drains the live forage patch.
-            float meal=elder?.26f:.21f;
-            m.Appetite=Clamp01(m.Appetite+dt*(p.Feeding && p.Graze>=.8f ? -meal : .049f)*m.pace);
-            m.respite=Max(0,m.respite-dt);
-            m.awake=m.Rest>.5f ? 0 : m.awake+dt;
-            if(m.Appetite<=.12f && m.hungry)
-            {
-                m.hungry=false;
-                m.rest=p.Direction;
-            }
-            if(m.Appetite>=.63f) m.hungry=true;
-            m.Feeding=false;
-
+            bool calf=p.Age==FaunaAge.Juvenile && near.guardianId!=0;
             bool direct=flee.sqrMagnitude>.01f;
             bool warned=near.range>0;
             // At the edge of earshot, wait for a straggler instead of
@@ -334,11 +301,18 @@ namespace Heliopause
                 m.Course=near.course;
                 m.Facing=p.Speed>.5f ? p.Direction : near.center.normalized;
                 m.Alarm=.63f;
-                return;
+                // Not while her calf still runs for its life.
+                if(near.dependent.sqrMagnitude>18*18)
+                {
+                    m.Goal=near.dependent;
+                    m.Pace=.85f*sprint/p.Scale;
+                    m.Dash=true;
+                }
+                return true;
             }
             if(direct || warned)
             {
-                m.awake=m.respite=m.exploring=0;
+                m.exploring=0;
                 m.pause=1.25f;
                 m.Course=near.course;
                 if(!m.RemembersCourse && m.alertDelay<=0) m.lane=near.lane;
@@ -354,7 +328,7 @@ namespace Heliopause
                     m.Watching=true;
                     m.Facing=m.Course;
                     m.Alarm=.48f;
-                    return;
+                    return true;
                 }
                 warned=true;
             }
@@ -366,36 +340,49 @@ namespace Heliopause
                 m.recovery=6+4*m.vigilance;
             }
             else m.escape=Max(0,m.escape-dt);
-            if(m.escape>0)
+            if(m.escape<=0)
             {
-                m.Running=true;
-                m.Alarm=1;
-                m.Course=near.course;
-                var side=new Vector2(m.Course.y,-m.Course.x);
-                m.returnDelay=HomeDelay;
-                m.Formation=m.lane*side*(m.desert?4.65f:4.1f);
-                if(near.kin==2) m.Formation+=m.Course*(m.lane==0 ? 1.6f : -.8f);
-                var error=near.center*(near.kin/(near.kin+1f))+m.Formation;
-                // Calves match their guardian's stride. Guardians slow down
-                // for lagging calves without doubling back into a pursuit.
-                if(calf) error+=near.guardian*.68f;
-                else if(near.dependent.sqrMagnitude>25)
-                    error+=m.Course*Min(0,Vector2.Dot(near.dependent,m.Course)*.8f);
-                float lateral=Clamp(Vector2.Dot(side,error+2*near.separate),-3,3);
-                m.Goal=10*m.Course+lateral*side;
-                // Close along-track gaps by adjusting stride, never by
-                // turning around. Ease off together as the alarm subsides.
-                float speed=(m.desert?5.05f:4.45f)+Clamp(Vector2.Dot(error,m.Course)*.24f,-1.35f,.62f);
-                if(warned && !direct) speed*=Clamp01((standOff+1-near.range)/4);
-                m.Pace=speed*SmoothStep(0,1,m.escape/.65f)/p.Scale;
-                return;
+                m.returnDelay=Max(0,m.returnDelay-dt);
+                m.recovery=Max(0,m.recovery-dt);
+                return false;
             }
+            m.Running=true;
+            m.Alarm=1;
+            m.Course=near.course;
+            var side=new Vector2(m.Course.y,-m.Course.x);
+            m.returnDelay=HomeDelay;
+            m.Formation=m.lane*side*(m.desert?4.65f:4.1f);
+            if(near.kin==2) m.Formation+=m.Course*(m.lane==0 ? 1.6f : -.8f);
+            var error=near.center*(near.kin/(near.kin+1f))+m.Formation;
+            // Calves match their guardian's stride. Guardians slow down
+            // for lagging calves without doubling back into a pursuit.
+            if(calf) error+=near.guardian*.68f;
+            else if(near.dependent.sqrMagnitude>25)
+                error+=m.Course*Min(0,Vector2.Dot(near.dependent,m.Course)*.8f);
+            float lateral=Clamp(Vector2.Dot(side,error+2*near.separate),-3,3);
+            m.Goal=10*m.Course+lateral*side;
+            // Someone who walks in among them splits the herd. Nobody runs past him
+            // to be with the others.
+            if(direct && Vector2.Dot(m.Course,flee)<.4f) m.Goal=10*(m.Course+1.4f*flee).normalized;
+            // Mother and calf run to each other before they run with the rest.
+            var kin=near.guardianId!=0 && p.Age==FaunaAge.Juvenile ? near.guardian : direct ? Vector2.zero : near.dependent;
+            if(kin.sqrMagnitude>16*16 && Vector2.Dot(kin.normalized,flee)>-.5f) m.Goal=kin.normalized*10+m.Course*2;
+            // Close along-track gaps by adjusting stride, never by
+            // turning around. Ease off together as the alarm subsides.
+            // The one that a hunter is after has no strength to spare for order.
+            float speed=direct ? sprint : sprint*.8f+Clamp(Vector2.Dot(error,m.Course)*.24f,-1.35f,.62f);
+            if(warned && !direct) speed*=Clamp01((standOff+1-near.range)/4);
+            m.Pace=speed*SmoothStep(0,1,m.escape/.65f)/p.Scale;
+            return true;
+        }
 
-            m.returnDelay=Max(0,m.returnDelay-dt);
-            m.recovery=Max(0,m.recovery-dt);
-            float spacing=calf?4.5f:m.desert?7:5.5f;
-            float walk=(m.desert?1.62f:1.34f)*m.pace;
-            var anchor=m.Guardian!=0 ? near.guardian :
+        // Keep within reach of the others, and of home. True while it closes up.
+        internal bool Gather(ref Member m,in FaunaContact p,int index,float dt,Vector2 home,float walk,float spacing,bool gathering)
+        {
+            ref readonly var near=ref frame[index];
+            bool calf=p.Age==FaunaAge.Juvenile && near.guardianId!=0;
+            if(calf) spacing=4.5f;
+            var anchor=near.guardianId!=0 ? near.guardian :
                 near.lead ? near.center : Vector2.Lerp(near.anchor,near.center,.24f);
 
             // A rock can separate a family already within calling distance.
@@ -425,95 +412,84 @@ namespace Heliopause
             }
             float gap=anchor.magnitude;
             float limit=gathering ? spacing+.65f : calf ? 6.2f : m.recovery>0 ? spacing+1.35f : spacing*1.87f;
-            m.returning=m.Guardian==0 && m.returnDelay<=0 && m.alternate<=0 && (near.lead || !near.family) &&
+            m.returning=near.guardianId==0 && m.returnDelay<=0 && m.alternate<=0 && (near.lead || !near.family) &&
                 home.sqrMagnitude>(m.returning ? 10*10 : 18*18);
-            if(m.returning || gap>limit)
-            {
-                m.Regrouping=near.family;
-                var target=m.returning ? home : anchor;
-                float distance=m.returning ? home.magnitude : gap;
-                m.Goal=target.normalized*(distance-spacing)+1.8f*near.separate;
-                m.Pace=walk*(m.recovery>0 ? 1.72f : 1.15f);
-                if(calf) m.Pace/=p.Scale;
-                return;
-            }
+            if(!m.returning && gap<=limit) return false;
+            m.Regrouping=near.family;
+            var target=m.returning ? home : anchor;
+            float distance=m.returning ? home.magnitude : gap;
+            m.Goal=target.normalized*(distance-spacing)+1.8f*near.separate;
+            m.Pace=walk*(m.recovery>0 ? 1.72f : 1.15f);
+            // Lost, it hurries.
+            if(calf) m.Pace*=(gap>14?2.1f:1)/p.Scale;
+            return true;
+        }
 
+        // Step out of a companion's way.
+        internal bool Part(ref Member m,int index,float walk)
+        {
+            var away=frame[index].separate;
+            if(away.sqrMagnitude<=.48f) return false;
+            m.Goal=away*1.8f;
+            m.Pace=walk*.72f;
+            return true;
+        }
+
+        // Hold a sightline. A tangential patrol around a moving family
+        // centroid used to push the whole group in circles.
+        internal void Lookout(ref Member m,in FaunaContact p,int index)
+        {
+            ref readonly var near=ref frame[index];
             float rhythm=clock*(.48f+.35f*m.vigilance)+m.bearing;
-            // Wait for a calf to catch up before moving to the next patch.
-            if(near.dependent.sqrMagnitude>7.5f*7.5f)
-            {
-                m.Watching=m.tethered=true;
-                m.Facing=near.dependent.normalized;
-                return;
-            }
-            if(m.Sentinel)
-            {
-                m.Watching=true;
-                var outward=near.center.sqrMagnitude>2 ? -near.center.normalized : p.Direction;
-                m.Facing=near.center.sqrMagnitude>2 ? Turn(outward,.38f*Sin(rhythm)) : outward;
-                m.Alarm=.18f+.16f*m.vigilance;
-                // Hold a sightline. A tangential patrol around a moving
-                // family centroid used to push the whole group in circles.
-                if(near.separate.sqrMagnitude>.48f) { m.Goal=near.separate; m.Pace=walk*.65f; }
-                return;
-            }
-            if(near.separate.sqrMagnitude>.48f)
-            {
-                m.Goal=near.separate*1.8f;
-                m.Pace=walk*.72f;
-                return;
-            }
-            if(elder && m.awake>12+6*m.vigilance && m.respite<=0 && !p.Feeding && m.recovery<=0)
-            {
-                m.respite=7+5*(1-p.Vitality);
-                m.awake=0;
-                m.rest=p.Direction;
-            }
-            if(!m.hungry || m.respite>0)
-            {
-                m.Facing=Turn(m.rest,.44f*Sin(rhythm));
-                return;
-            }
+            m.Watching=true;
+            var outward=near.center.sqrMagnitude>2 ? -near.center.normalized : p.Direction;
+            m.Facing=near.center.sqrMagnitude>2 ? Turn(outward,.38f*Sin(rhythm)) : outward;
+            m.Alarm=.18f+.16f*m.vigilance;
+        }
+
+        // Step up to a plant and lower the head to it. Only a lead animal
+        // chooses a new stand. False when there is nothing here to eat.
+        internal bool Feed(ref Member m,FaunaField field,int index,in FaunaContact p,Vector2 home,bool forage,
+            Vector2 plant,float walk,float dt)
+        {
+            ref readonly var near=ref frame[index];
             if(forage)
             {
                 float reach=Forage.Reach(p.Species)*p.Scale;
                 float error=plant.magnitude-reach;
-                if(calf && (plant.normalized*error-near.guardian).sqrMagnitude>6.6f*6.6f)
-                {
-                    m.tethered=true;
-                    return;
-                }
+                bool calf=p.Age==FaunaAge.Juvenile && near.guardianId!=0;
+                if(calf && (plant.normalized*error-near.guardian).sqrMagnitude>6.6f*6.6f) return false;
                 m.exploring=0;
                 m.pause=1.25f;
                 m.Facing=plant.normalized;
                 if(Abs(error)<.17f)
                 {
                     m.Feeding=Vector2.Dot(m.Facing,p.Direction)>.993f && p.Speed<.27f;
-                    return;
+                    return true;
                 }
                 m.Goal=m.Facing*error;
                 m.Pace=Min(walk,.27f+1.55f*Abs(error));
-                return;
+                return true;
             }
-            if(m.Guardian!=0 || near.family && (!near.lead || near.browsing) || m.recovery>0) return;
-            Browse(ref m,field,index,home,walk,dt);
+            if(near.guardianId!=0 || near.family && (!near.lead || near.browsing) || m.recovery>0) return false;
+            return Browse(ref m,field,index,home,walk,dt);
         }
 
-        // Only a lead animal chooses a new patch. Hold the destination in
-        // pasture coordinates so a detour cannot turn it into a moving target.
-        static void Browse(ref Member m,FaunaField field,int index,Vector2 home,float walk,float dt)
+        // Hold the destination in pasture coordinates so a detour cannot turn
+        // it into a moving target.
+        static bool Browse(ref Member m,FaunaField field,int index,Vector2 home,float walk,float dt)
         {
             if(m.pause>0)
             {
                 m.pause-=dt;
-                return;
+                return false;
             }
             if(m.exploring<=0)
             {
                 if(!field.TryPasture(index,out var target))
                 {
                     m.pause=9+4*m.vigilance;
-                    return;
+                    return false;
                 }
                 m.pasture=Vector2.ClampMagnitude(target-home,15);
                 m.exploring=12;
@@ -524,10 +500,11 @@ namespace Heliopause
             {
                 m.exploring=0;
                 m.pause=3+2*m.vigilance;
-                return;
+                return false;
             }
             m.Goal=goal;
             m.Pace=.86f*walk;
+            return true;
         }
     }
 }

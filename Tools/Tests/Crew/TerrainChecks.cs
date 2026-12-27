@@ -14,6 +14,8 @@ namespace Heliopause
         {
             var own=Find(pilot).Frame;
             var other=Find(pilot==host?guest:host).Frame;
+            // The highest ground within reach. A ship may come down near a shore, beside a herd that drinks there.
+            (double x,double z,float deck) best=(0,0,4);
             for(int i=0;i<24;i++)
             {
                 double angle=i*Math.PI/12;
@@ -21,9 +23,9 @@ namespace Heliopause
                 double z=Math.Round(own.Longitude*OceanWorld.Radius+30*Math.Sin(angle));
                 double dx=x-other.Latitude*OceanWorld.Radius,dz=z-other.Longitude*OceanWorld.Radius;
                 if(dx*dx+dz*dz<42*42) continue;
-                if(OceanWorld.TryLand(x,z,out var deck,out _) && deck>6 && Math.Abs(deck-own.Altitude)<30)
-                    return (x,z,deck);
+                if(OceanWorld.TryLand(x,z,out var deck,out _) && deck>best.deck && Math.Abs(deck-own.Altitude)<30) best=(x,z,deck);
             }
+            if(best.deck>4) return best;
             throw new InvalidOperationException("No dry crew impact fixture beside berth "+pilot);
         }
 

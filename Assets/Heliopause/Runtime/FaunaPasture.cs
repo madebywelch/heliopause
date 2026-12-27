@@ -16,4 +16,16 @@ namespace Heliopause
             return true;
         }
     }
+
+    public sealed partial class FloraField
+    {
+        // Do plants stand in full here? Farther out there is only turf to crop.
+        internal bool Resident(double e,double n)
+        {
+            if(!Foraging) return false;
+            float range=layers[3].far*.92f;
+            double x=e-browseX,z=n-browseZ;
+            return x*x+z*z<range*range;
+        }
+    }
 }

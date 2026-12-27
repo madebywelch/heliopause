@@ -35,7 +35,6 @@ namespace Heliopause
             return Mathf.Lerp(sparse,1,Richness*recruitment);
         }
         internal float Stature(int kind) => PlantStature.Scale(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
-        public int Animal(float sample) => Niche.Animal(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat,sample);
         readonly bool arid;
         internal readonly int Variety;
         // The ground shader takes zero grass, rock and cracks for a rock stack,

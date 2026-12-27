@@ -48,7 +48,9 @@ namespace Heliopause
 
         public static void Start(Expedition game,uint sessionSeed)
         {
-            if(!Solo(game) || (store??=Open())==null) return;
+            if(!Solo(game)) return;
+            LifeLedger.Clear();
+            if((store??=Open())==null) return;
             owner=game;
             seed=sessionSeed;
             game.Map.ClearSurfacePins();
@@ -166,7 +168,7 @@ namespace Heliopause
                 TrikeAir=game.Trike?.Air??TrikeTether.Capacity, DroverAir=game.Drover?.Air??TrikeTether.Capacity,
                 Trike=TrikeRecord.Capture(game.Trike), Drover=TrikeRecord.Capture(game.Drover),
                 Cells=game.Trike!=null || game.Cells.Ledger.All.Count>0?game.Cells.Ledger.Snapshot():null,
-                Cooling=core?.Cooling??false, Suit=game.SuitSeconds, Oxygen=game.CabinOxygen
+                Cooling=core?.Cooling??false, Suit=game.SuitSeconds, Oxygen=game.CabinOxygen, Life=LifeLedger.Save()
             };
             state.Version=JourneyRecord.SchemaFor(ship.Id,port.Buried,state.Cargo);
             game.Map.CapturePins(state);
@@ -186,6 +188,7 @@ namespace Heliopause
             ImpactField.Restore(state.Ground);
             var site=LandingSite.Recover(state.Port);
             BinarySystem.Reset(state.Epoch);
+            if(!LifeLedger.Load(state.Life)) Debug.LogWarning("The herds of this journey could not be read. They live on as the seed has them.");
             Local.Park(site);
             StopTurn(site.World==state.Port.World && site.East==state.Port.East && site.North==state.Port.North
                 ? state.Port.Buried ? state.Port.Pose : Quaternion.FromToRotation(state.Port.Pose*Vector3.up,site.Normal)*state.Port.Pose : site.Pose);

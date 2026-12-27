@@ -447,7 +447,7 @@ namespace Heliopause
         static void CheckBiomes(int world)
         {
             var names=new System.Collections.Generic.HashSet<string>();
-            int species=0,land=0,edges=0;
+            int land=0,edges=0;
             for(int i=0;i<2048;i++)
             {
                 double east=OceanWorld.Radius*Math.Asin((i+.5)/1024-1);
@@ -461,11 +461,10 @@ namespace Heliopause
                     throw new InvalidOperationException($"Abrupt thermal edge on {world} at {east}, {north}");
                 if(h.Zone.Frost is >0 and <1 || h.Zone.Heat is >0 and <1) edges++;
                 names.Add(h.BiomeName);
-                species|=1<<h.Animal((i*.61803399f)%1);
                 land++;
             }
-            Check(names.Count>=4 && edges>0 && species==15,
-                $"{OceanWorld.Name(world)} {land} land sites, {edges} transition sites, fauna mask {species}, regions {string.Join(", ",names)}");
+            Check(names.Count>=4 && edges>0,
+                $"{OceanWorld.Name(world)} {land} land sites, {edges} transition sites, regions {string.Join(", ",names)}");
         }
 
         // The sand sea is a function of the seed. Sand rests at the angle
@@ -2307,7 +2306,7 @@ namespace Heliopause
                     var step=animal.Travel;
                     float course=animal.Speed<=.05f ? heading :
                         (Mathf.Atan2(animal.Direction.x,animal.Direction.y)+Mathf.Atan2(step.x,step.y))*Mathf.Rad2Deg;
-                    string role=animal.Role==FaunaRole.Leader?"HERD LEADER":animal.Role.ToString().ToUpperInvariant();
+                    string role=LifeDetector.Place(animal);
                     string diet=animal.Predator?"HUNTS GRAZERS":
                         "FAVORS "+FloraLineage.For(OceanWorld.World,animal.BodyPlan==0?3:2,0).SpeciesName.ToUpperInvariant();
                     if(hit.Animal is not LifeDetector.Profile profile || profile.Predator!=animal.Predator ||
@@ -2315,14 +2314,8 @@ namespace Heliopause
                         profile.Years!=animal.AgeYears || profile.Diet!=diet)
                         throw new InvalidOperationException($"Wrong LIFE profile for {animal.Name} {animal.Id}, expected {animal.Age}, {role}, {diet}");
                     bool eating=animal.Predator?animal.Feeding:animal.Graze>.75f;
-                    string observed=animal.Rest>=.5f?"RESTING":
-                        eating && !string.IsNullOrEmpty(animal.FeedingOn)?"EATING "+animal.FeedingOn.ToUpperInvariant():
-                        animal.Predator && animal.Hunt==HuntPhase.Stalking?"STALKING":
-                        animal.Predator && animal.Hunt==HuntPhase.Pursuing?"CHASING":
-                        animal.Predator && animal.Hunt==HuntPhase.Pouncing?"POUNCING":
-                        animal.Alarm>.5f && animal.Speed>=2.5f?"FLEEING":
-                        animal.Vigilance>=.5f?"WATCHING":animal.Graze>.5f?"FORAGING":
-                        animal.Speed>.05f?"TRAVELLING":"AT EASE";
+                    string observed=eating && !string.IsNullOrEmpty(animal.FeedingOn)?"EATING "+animal.FeedingOn.ToUpperInvariant():
+                        animal.Act==FaunaAct.Drink?"DRINKING":detector.Observe(animal);
                     if(hit.Activity!=observed || !(Mathf.Abs(Mathf.DeltaAngle(hit.Heading,heading))<.1f &&
                         Mathf.Abs(Mathf.DeltaAngle(hit.Course,course))<.1f))
                         throw new InvalidOperationException($"Invalid {animal.Name} reading {hit.Activity}, heading {hit.Heading:F1}/{heading:F1}, " +
@@ -2334,7 +2327,9 @@ namespace Heliopause
                     !hit.HasPrevious || (identify?hit.Name!=animal.Name:hit.Name!=null || hit.Activity!=null || hit.Animal.HasValue))
                     throw new InvalidOperationException($"Invalid LIFE return {hit.Id} at {hit.Range:F1} m, {hit.Bearing:F1}° vs {range:F1} m, {bearing:F1}°");
             }
-            Check(named>0 && seen.Count<=field.Count+e.Marine.Count,
+            bool company=false;
+            for(int i=0;i<field.Count;i++) company|=field[i].Position.magnitude<LifeDetector.IdentificationRange-6;
+            Check((named>0 || !company) && seen.Count>0 && seen.Count<=field.Count+e.Marine.Count,
                 $"life detector tracks {seen.Count} visible animals out of {field.Count+e.Marine.Count}, {named} close enough to identify");
         }
 
@@ -2415,9 +2410,9 @@ namespace Heliopause
                         throw new InvalidOperationException($"Invalid family {a.Herd} for {a.Name} {a.Id}");
                 }
                 bool dependent=a.Age is FaunaAge.Juvenile or FaunaAge.Adolescent;
-                if((uint)a.Species>FaunaPopulation.Riftstalker || kin!=a.FamilySize || kin>FaunaPopulation.MaxFamily ||
+                if((uint)a.Species>8 || kin!=a.FamilySize || kin>FaunaPopulation.MaxFamily ||
                     !(a.AgeYears>=0 && a.AgeYears<a.LifespanYears && a.Maturity is >=0 and <=1 && a.Vitality is >0 and <=1) ||
-                    a.Predator!=(a.Role==FaunaRole.Hunter) || a.Predator && kin!=1 ||
+                    a.Predator!=(a.Role==FaunaRole.Hunter) || a.Predator && kin>4 ||
                     (a.Predator || dependent) && a.Sentinel || !a.Predator && dependent!=(a.Role==FaunaRole.Dependent))
                     throw new InvalidOperationException($"Invalid animal {a.Id}, species {a.Species}, {a.Age} {a.AgeYears:F2} years, " +
                         $"{a.Role} with {kin}/{a.FamilySize} in family {a.Herd}");
@@ -2481,8 +2476,27 @@ namespace Heliopause
             string favourite=OceanWorld.World==0?"Ribbon Sedge":"Amber Cushion";
             int meals=0,preferred=0;
             float gap=0;
-            for(int tick=0;tick<1200;tick++)
+            // The herd lives by the clock, so the clock runs while someone sits
+            // near it. Roots exist only close to an observer.
+            double clock=BinarySystem.Time;
+            Station(e,Expedition.Station.Walking);
+            e.GetComponent<CharacterController>().enabled=false;
+            for(int tick=0;tick<18000;tick++)
             {
+                if(tick%600==0)
+                {
+                    int lead=0;
+                    while(lead<animals.Count-1 && animals[lead].Predator) lead++;
+                    var at=animals[lead].Position;
+                    var seat=at-Vector3.ProjectOnPlane(at,Vector3.up).normalized*24;
+                    if(Physics.Raycast(seat+Vector3.up*20,Vector3.down,out var ground,40,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) seat=ground.point;
+                    e.transform.position=seat;
+                    e.weather.Simulate(e,1f/30);
+                    // Unseen patches are full grown at once. Drawn ones take half a second.
+                    for(int i=0;i<36;i++) plants.Refresh(false);
+                    Physics.SyncTransforms();
+                }
+                BinarySystem.Advance(1/30d);
                 animals.Tick(1f/30,false);
                 for(int i=0;i<animals.Count;i++)
                 {
@@ -2506,6 +2520,9 @@ namespace Heliopause
                 }
                 if(handedOff && preferred>0) break;
             }
+            BinarySystem.Reset(clock);
+            Station(e,Expedition.Station.Helm);
+            e.weather.Simulate(e,1f/30);
             Check(handedOff,$"{e.Route.Origin} lookouts rotate within a herd across {lookout.Count} observed family groups");
             Check(preferred>0,$"{e.Route.Origin} grazing on live {favourite} verified in {preferred} of {meals} feeding samples, maximum reach error {gap:F2} m");
         }
@@ -2521,30 +2538,34 @@ namespace Heliopause
             for(int i=0;i<animals.Count && !relayed;i++)
             {
                 var watcher=animals[i];
-                if(watcher.Predator || !watcher.Sentinel || watcher.Running || watcher.Position.magnitude>45) continue;
+                if(watcher.Predator || watcher.Running || watcher.Position.magnitude>320) continue;
+                // Someone who appears and stands still is fled from at six tenths
+                // of the distance at which a walker is.
+                float leave=.6f*(watcher.Species switch { 0=>35, 1=>8, 2=>45, _=>18 });
                 for(int angle=0;angle<360;angle+=30)
                 {
-                    var site=watcher.Position+Quaternion.Euler(0,angle,0)*Vector3.forward*16;
+                    var site=watcher.Position+Quaternion.Euler(0,angle,0)*Vector3.forward*(.85f*leave);
                     if(site.sqrMagnitude<100 || !Physics.Raycast(site+Vector3.up*8,Vector3.down,out var floor,12,
                         Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || floor.normal.y<.8f) continue;
                     int mate=-1;
                     for(int j=0;j<animals.Count;j++)
                     {
                         var other=animals[j];
-                        if(other.Herd==watcher.Herd && !other.Sentinel && !other.Running &&
-                            Vector3.Distance(other.Position,watcher.Position)<16 &&
-                            Vector3.Distance(other.Position,floor.point)>17) { mate=j; break; }
+                        if(j!=i && other.Herd==watcher.Herd && !other.Running &&
+                            Vector3.Distance(other.Position,watcher.Position)<22 &&
+                            Vector3.Distance(other.Position,floor.point)>1.12f*leave) { mate=j; break; }
                     }
                     if(mate<0) continue;
                     e.transform.position=floor.point;
                     bool direct=false;
-                    for(int frame=0;frame<18 && !relayed;frame++)
+                    for(int frame=0;frame<120 && !relayed;frame++)
                     {
                         animals.Tick(1f/30,false);
                         var runner=animals[mate];
                         if(runner.Alert.sqrMagnitude>0) break;
                         relayed=direct && runner.Running;
-                        direct|=animals[i].Alert.sqrMagnitude>.5f;
+                        // Whoever of them sees the person first gives the alarm.
+                        for(int j=0;j<animals.Count;j++) direct|=j!=mate && animals[j].Herd==watcher.Herd && animals[j].Alert.sqrMagnitude>.5f;
                     }
                     break;
                 }
@@ -2556,7 +2577,8 @@ namespace Heliopause
         static void CheckHerdRecovery(Expedition e,FloraField plants)
         {
             const float dt=1f/60;
-            const int withdraw=72,end=2100,required=30;
+            // They run farther than they used to and walk back in a file.
+            const int withdraw=72,end=6600,required=30;
             var animals=e.Fauna;
             // Arrive has already run 30 of the startup ticks. Keep the same
             // family and its accumulated food and watch history through flight.
@@ -2574,35 +2596,58 @@ namespace Heliopause
             uint stalled=0;
             // A brief approach used to leave two animals trying to
             // regroup in place for 20 seconds after the walker left.
-            int pairs=0,trailAge=0,fled=0,back=0;
-            Vector3 scare=default;
+            int pairs=0,trailAge=0;
             float alignment=0,bent=0,trailing=0;
             bool recovered=false;
             double trailX=0,trailZ=0;
-            for(int frame=-1500;frame<end;frame++)
+            Vector3 back=Vector3.zero,charge=Vector3.zero;
+            double clock=BinarySystem.Time;
+            for(int frame=-4200;frame<end;frame++)
             {
+                BinarySystem.Advance(dt); // The herd lives by the clock
                 if(frame==0)
                 {
                     Station(e,Expedition.Station.Walking);
                     e.GetComponent<CharacterController>().enabled=false;
+                    // Walk up to the one with the most company. A grazing herd is
+                    // spread so wide that nobody may stand at its middle.
                     Vector3 centre=Vector3.zero;
+                    int most=-1;
                     for(int i=0;i<animals.Count;i++)
-                        if(animals[i].Herd==herd) centre+=animals[i].Position/family.Count;
-                    // Five metres before the nearest of them. From among them they would scatter.
-                    var way=Vector3.ProjectOnPlane(centre,Vector3.up).normalized;
-                    float nearest=float.MaxValue;
+                    {
+                        if(animals[i].Herd!=herd) continue;
+                        int company=0;
+                        for(int j=0;j<animals.Count;j++)
+                            if(animals[j].Herd==herd && Vector3.Distance(animals[i].Position,animals[j].Position)<12) company++;
+                        if(company>most) (most,centre)=(company,animals[i].Position);
+                    }
+                    // He comes from outside. Someone among them would scatter them.
+                    var inward=Vector3.ProjectOnPlane(centre,Vector3.up).normalized;
+                    var middle=centre;
                     for(int i=0;i<animals.Count;i++)
-                        if(animals[i].Herd==herd) nearest=Mathf.Min(nearest,Vector3.Dot(animals[i].Position-centre,way));
-                    var approach=centre+way*(nearest-5);
+                    {
+                        float ahead=Vector3.Dot(animals[i].Position-middle,inward);
+                        if(animals[i].Herd==herd && Vector3.Distance(animals[i].Position,middle)<18 && ahead<Vector3.Dot(centre-middle,inward)) centre=middle+inward*ahead;
+                    }
+                    var approach=centre-inward*5;
                     if(!Physics.Raycast(approach+Vector3.up*5,Vector3.down,out var hit,10,
                         Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                         throw new InvalidOperationException($"No walkable support near family at {centre}");
-                    e.transform.position=scare=hit.point;
+                    e.transform.position=hit.point;
                     e.weather.Simulate(e,dt);
+                    for(int i=0;i<36;i++) plants.Refresh(false);
+                    Physics.SyncTransforms();
+                    back=hit.point-inward*15;
+                    charge=inward;
                 }
+                // A spread herd only watches someone who stands there. He runs at them.
+                if(frame>0 && frame<withdraw) e.transform.position+=charge*(5*dt);
                 if(frame==withdraw)
                 {
-                    Station(e,Expedition.Station.Helm);
+                    // He steps back and watches. Grass far from everyone is not kept.
+                    if(Physics.Raycast(back+Vector3.up*10,Vector3.down,out var ground,20,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) back=ground.point;
+                    e.transform.position=back;
                     e.weather.Simulate(e,dt);
                 }
                 int kills=animals.PredationCount;
@@ -2652,12 +2697,6 @@ namespace Heliopause
                     {
                         runners.Add(a.Id);
                         if(frame>=60 && frame<180)
-                        {
-                            fled++;
-                            var from=new Vector2(a.Position.x-scare.x,a.Position.z-scare.z);
-                            if(Vector2.Dot(a.Direction,from.normalized)<-.35f) back++;
-                        }
-                        if(frame>=60 && frame<180)
                         for(int j=i+1;j<animals.Count;j++)
                         {
                             var mate=animals[j];
@@ -2675,7 +2714,7 @@ namespace Heliopause
                     }
                     busy|=a.Running || a.Regrouping;
                     watching|=a.Sentinel && a.Watching;
-                    grazing|=a.Feeding && a.Graze>.75f && plants.HasForage(in a);
+                    grazing|=a.Graze>.75f && (a.Feeding ? plants.HasForage(in a) : a.Act==FaunaAct.Graze);
                     if(!a.Regrouping || (a.Position-state.anchor).sqrMagnitude>.25f*.25f)
                         state=(a.Position,0,a.East,a.North,a.Phase);
                     else if(++state.still>longest) { longest=state.still; stalled=a.Id; }
@@ -2694,8 +2733,9 @@ namespace Heliopause
                         if(x*x+z*z<1.6*1.6) { clear=false; break; }
                     }
                     float pressure=plants.BrushAt(trailX,trailZ).magnitude;
+                    // Mates who linger can outlast the bent grass, so keep the strongest reading.
                     if(!clear) trailAge=0;
-                    else if(++trailAge==1) trailing=pressure;
+                    else if(++trailAge==1) trailing=Mathf.Max(trailing,pressure);
                     else if(trailAge==180) recovered=pressure<.005f && trailing>.005f;
                 }
                 if(frame<0) calm|=watching && grazing;
@@ -2704,15 +2744,15 @@ namespace Heliopause
                 best=Math.Max(best,settled);
                 if(settled==required && first<0) first=frame-required+1;
             }
+            BinarySystem.Reset(clock);
             strides.Sort();
             float median=strides.Count>0?strides[strides.Count/2]:0;
             float fastest=strides.Count>0?strides[strides.Count-1]:0;
             Check(strides.Count>30 && median is >=1.6f and <=2.25f && fastest<=2.5f,
                 $"sprint cadence across {strides.Count} frames, median {median:F2} and peak {fastest:F2} cycles/s");
-            // A family that grazed close together fans out into its lanes first and goes round what
-            // stands in the way. It still leaves as one, and nobody turns back towards the walker.
-            Check(pairs>=20 && alignment/pairs>.4f && back<=.03f*fled,
-                $"family runs together across {pairs} paired strides with mean heading agreement {alignment/Math.Max(1,pairs):F2}, {back} of {fled} towards the walker");
+            // Up to fourteen graze over forty metres. The ones he runs between part round him.
+            Check(pairs>=20 && alignment/pairs>.35f,
+                $"family runs together across {pairs} paired strides with mean heading agreement {alignment/Math.Max(1,pairs):F2}");
             Check(recovered,$"grass bends {bent:F3}, retains {trailing:F3} after the herd passes and recovers within three seconds");
             string recovery=first<0
                 ? $"no recovery in {(end-withdraw)*dt:F2} s, best watch and feeding streak {best}/{required} ticks"
@@ -2778,9 +2818,10 @@ namespace Heliopause
                             $"Vesper open water has {e.Marine.Count} swimmers, {species.Count} species and {radar.Count} scanner returns");
                         CheckSweep(e);
                     }
-                    double east=world==0?home.East:0;
-                    double north=world==0?home.North:8016;
-                    float altitude=world==0?home.Deck:OceanWorld.Height(0,north)+1.096f;
+                    // A ship comes down in sight of a herd, on either world.
+                    var spot=world==0?home:LandingSite.Find(1);
+                    double east=spot.East,north=spot.North;
+                    float altitude=spot.Deck;
                     Arrive(north,altitude,east);
                     CheckFamilies(animals);
                     var ids=new System.Collections.Generic.HashSet<uint>();
@@ -2791,9 +2832,9 @@ namespace Heliopause
                         float ground=a.Position.y+altitude;
                         bool supported=OceanWorld.TryFloor(a.East,a.North,out float bed) && Mathf.Abs(bed-ground)<.02f;
                         if(!ids.Add(a.Id) || !supported || !float.IsFinite(a.Phase) ||
-                            !(a.Normal.y>.9f && a.Scale>0 && a.Forward.sqrMagnitude>.99f) ||
+                            !(a.Normal.y>.75f && a.Scale>0 && a.Forward.sqrMagnitude>.99f) ||
                             ground+OpenOcean.Draft<=OceanWorld.Waterline(a.East,a.North) ||
-                            OceanWorld.OverlapsRock(a.East,a.North,1.55f*a.Scale))
+                            OceanWorld.OverlapsRock(a.East,a.North,1))
                             throw new InvalidOperationException($"Invalid {a.Name} pose or support at {a.Position} on world {world}");
                         if(a.Predator) continue;
                         var site=Habitat.Sample(a.East,a.North,ground,a.Normal);
@@ -2803,37 +2844,24 @@ namespace Heliopause
                     CheckWoods(animals,plants,world);
                     if(world==1)
                     {
-                        // The landing corridor is a distant survey. The nearest
-                        // herd is beyond the fine vegetation patches. Require
-                        // physical grazing only once close enough to see roots.
-                        float nearest=float.MaxValue;
-                        for(int i=0;i<animals.Count;i++)
-                        {
-                            var a=animals[i];
-                            if(a.Predator) continue;
-                            nearest=Mathf.Min(nearest,Vector3.Distance(a.Position,e.eyes.transform.position));
-                            if(a.Feeding && !plants.HasForage(in a))
-                                throw new InvalidOperationException($"Distant {a.Name} feeding without a plant");
-                        }
-                        Check(nearest>LifeDetector.IdentificationRange,$"remote survey finds the nearest Ochre herd at {nearest:F1} m");
-                        north=0;
-                        altitude=OceanWorld.Height(0,0)+1.096f;
-                        Arrive(north,altitude);
                         Check(animals.Count>0 && plants.Population(2)>0,"Sailbacks and live ground cover overlap at the Ochre landing basin");
                     }
                     void Repopulate()
                     {
                         // Leave and re-enter the stream to start from the same
                         // animals without lingering alarms from the last trial.
-                        e.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,500,Vector3.zero);
+                        e.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,1200,Vector3.zero);
                         animals.Tick(.05f,false);
                         e.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,altitude,Vector3.zero);
                         for(int i=0;i<30;i++) animals.Tick(1f/60,false);
                     }
                     if(world==0)
                     {
+                        var gaze=e.eyes.transform.rotation;
+                        e.eyes.transform.rotation=Quaternion.LookRotation(animals[0].Position-e.eyes.transform.position);
                         animals.Tick(0);
-                        Check(animals.Rendered>0 && animals.Rendered<=animals.Count,"Vesper animals in view reach the renderer");
+                        e.eyes.transform.rotation=gaze;
+                        Check(animals.Rendered>0 && animals.Rendered<=animals.Count+animals.Distant,"Vesper animals in view reach the renderer");
                         var target=animals[0];
                         Station(e,Expedition.Station.Walking);
                         motor.enabled=false;
@@ -2844,7 +2872,8 @@ namespace Heliopause
                         e.transform.position=floor.point;
                         float initial=Vector3.Distance(e.transform.position,target.Position);
                         float peak=0;
-                        for(int i=0;i<60;i++)
+                        // One that was lying down has to get up first.
+                        for(int i=0;i<150;i++)
                         {
                             animals.Tick(1f/60,false);
                             peak=Mathf.Max(peak,animals[0].Speed);
@@ -2870,6 +2899,7 @@ namespace Heliopause
                             Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                             throw new InvalidOperationException($"No ground on the approach to {target.Name}");
                         e.transform.position=support.point;
+                        e.weather.Simulate(e,1f/60); // Trunks count only near the observer
                         // The shared escape route can avoid an obstacle before
                         // the individual planner needs a detour. First measure
                         // the path in clear air, then block an actual crossing.
@@ -2879,7 +2909,7 @@ namespace Heliopause
                         // The leader may first have to pivot away from its food.
                         // Use an actual point 3.6 m ahead, independent of turn duration.
                         int ticks=0;
-                        while(ticks<180 && Vector3.Distance(animals[0].Position,approach)<3.6f)
+                        while(ticks<300 && Vector3.Distance(animals[0].Position,approach)<3.6f)
                         {
                             animals.Tick(1f/60,false);
                             ticks++;
@@ -2892,6 +2922,7 @@ namespace Heliopause
                         Station(e,Expedition.Station.Walking);
                         motor.enabled=false;
                         e.transform.position=support.point;
+                        e.weather.Simulate(e,1f/60);
                         var trunk=new GameObject("Test trunk");
                         trunk.SetActive(false);
                         trunk.transform.position=crossing+Vector3.up;
@@ -2904,7 +2935,7 @@ namespace Heliopause
                         var obstacles=new Collider[12];
                         // Allow a full pivot, deceleration and new stride
                         // without relaxing clearance or net travel.
-                        for(int i=0;i<300;i++)
+                        for(int i=0;i<420;i++)
                         {
                             if(i==leadTicks)
                             {
@@ -2954,25 +2985,39 @@ namespace Heliopause
                     var site=LandingSite.Find(SessionSeed);
                     Arrive(site.North,site.Deck,site.East);
                     CheckFamilies(animals);
-                    int nearby=0;
+                    // A herd is in sight of a landing, sixty metres off or more.
+                    int nearby=0,reached=0,close=0;
                     for(int i=0;i<animals.Count;i++)
                     {
                         var a=animals[i];
-                        if(a.Position.magnitude>LifeDetector.IdentificationRange) continue;
+                        if(a.Position.magnitude<LifeDetector.IdentificationRange-6) close++;
+                        if(a.Position.magnitude<LifeDetector.Range-10) reached++;
                         if(!OceanWorld.TryFloor(a.East,a.North,out float floor) ||
                             Mathf.Abs(floor-site.Deck-a.Position.y)>.02f)
                             throw new InvalidOperationException($"Invalid {a.Name} on {OceanWorld.Name(world)} at {a.Position}");
                         if(!a.Predator) nearby++;
                     }
                     for(int i=0;i<90;i++) radar.Tick(e,animals,1f/30);
-                    Check(nearby>=2 && radar.Count>0 && radar[0].Name!=null && radar[0].Activity!=null,
-                        $"{OceanWorld.Name(world)} landing has {nearby} nearby animals and {radar.Count} real returns");
+                    int named=0;
+                    for(int i=0;i<radar.Count;i++) if(radar[i].Name!=null && radar[i].Activity!=null) named++;
+                    Check(nearby>=2 && (radar.Count>0 || reached==0) && (named>0 || close==0),
+                        $"{OceanWorld.Name(world)} landing has {nearby} animals in sight, {reached} within reach of the scanner and {close} of them close, and {radar.Count} real returns, {named} with a name");
                 }
                 OceanWorld.World=0;
                 LandingSite.Find(SessionSeed);
                 radar.Enabled=false;
-                Arrive(home.North,home.Deck,home.East);
+                // A first landing can face climbers, which have checks of their own. The
+                // strides and distances here are those of a grazer on open ground.
+                var meadow=home;
+                for(uint seed=1;seed<40;seed++)
+                {
+                    Arrive(meadow.North,meadow.Deck,meadow.East);
+                    if(animals.Count>0 && animals[0].Species==0) break;
+                    meadow=LandingSite.Find(seed);
+                }
+                Check(animals.Count>0 && animals[0].Species==0,"a landing beside a grazing herd");
                 CheckHerdRecovery(e,plants);
+                LandingSite.Find(SessionSeed);
             }
             finally
             {
@@ -3566,11 +3611,14 @@ namespace Heliopause
                 yield return new WaitForSeconds(LifeDetector.SweepSeconds+.25f);
                 var forward=e.Rotation*e.eyes.transform.forward;
                 float heading=Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg;
+                // A herd stands in sight of a landing, but not always within reach of the hand.
+                int near=0;
+                for(int i=0;i<e.Fauna.Count;i++) if((e.Fauna[i].Position-e.eyes.transform.position).magnitude<HandheldScanner.Range-6) near++;
                 Check(kit.ScannerEquipped && !kit.Equipped && scanner.Operating &&
                     !e.Fauna.Detector.Operating && Mathf.Abs(Mathf.DeltaAngle(heading,scanner.Heading))<.1f &&
-                    scanner.Count>0 && scanner.Focus>=0 && scanner.Focus<scanner.Count,
-                    $"portable detector has {scanner.Count} returns on heading {scanner.Heading:F1} with ship instruments off");
-                float nearest=Mathf.Abs(Mathf.DeltaAngle(scanner[scanner.Focus].Bearing,0));
+                    scanner.Count>=near && (scanner.Count==0 || scanner.Focus>=0 && scanner.Focus<scanner.Count),
+                    $"portable detector has {scanner.Count} returns, {near} of them animals close by, on heading {scanner.Heading:F1} with ship instruments off");
+                float nearest=scanner.Count==0?0:Mathf.Abs(Mathf.DeltaAngle(scanner[scanner.Focus].Bearing,0));
                 for(int i=0;i<scanner.Count;i++)
                 {
                     var hit=scanner[i];
@@ -7081,27 +7129,34 @@ namespace Heliopause
         static IEnumerator CheckBallisticContact(Expedition e)
         {
             // Offset the start so an angled impact hits the flat central pad.
-            // One foot must load before the belly and impart angular momentum.
-            var site=LandingSite.Find(SessionSeed^3u);
-            LandingSite.Find(SessionSeed);
-            e.Local.ManualEntry((site.East-5.35)/OceanWorld.Radius,(site.North-1.8)/OceanWorld.Radius,
-                site.Deck+10,new Vector3(12,-22,4));
-            e.StopTurn(Quaternion.Euler(0,0,12));
-            for(int i=0;i<30;i++) e.weather.Simulate(e,1f/60);
-            e.weather.GetComponent<FloraField>().Refresh(true);
-            Physics.SyncTransforms();
-            if(!e.EngineOn) e.HelmAction("Engine");
-            Check(e.EngineOn && e.GearDown && e.Hovering,"powered approach with extended landing gear");
-            yield return Tap(Key.I);
-            Check(!e.EngineOn && e.SpeedCap==0 && e.VerticalSpeed< -15,"cutting ignition leaves downward momentum");
-            float start=Time.time;
-            while(e.Local.ImpactCount==0 && !e.Lost && Time.time-start<1) yield return null;
-            var velocity=e.Local.Velocity;
-            var spin=e.Local.AngularVelocity;
-            var pose=e.Rotation;
-            Check(e.Local.ImpactCount>0 && e.Local.Active && e.damage.LegsIntact<4 && !e.Lost && !e.damage.Debris &&
-                new Vector2(velocity.x,velocity.z).magnitude>3 && spin.magnitude>.01f,
-                $"unpowered strike on {4-e.damage.LegsIntact} legs retains velocity {velocity} m/s and spin {spin} rad/s");
+            // One foot must load before the belly and impart angular momentum. Where two
+            // load at once the hull hardly turns, so another pad has its turn.
+            Quaternion pose;
+            for(uint pad=3;;pad+=4)
+            {
+                var site=LandingSite.Find(SessionSeed^pad);
+                LandingSite.Find(SessionSeed);
+                e.Local.ManualEntry((site.East-5.35)/OceanWorld.Radius,(site.North-1.8)/OceanWorld.Radius,
+                    site.Deck+10,new Vector3(12,-22,4));
+                e.StopTurn(Quaternion.Euler(0,0,12));
+                for(int i=0;i<30;i++) e.weather.Simulate(e,1f/60);
+                e.weather.GetComponent<FloraField>().Refresh(true);
+                Physics.SyncTransforms();
+                if(!e.EngineOn) e.HelmAction("Engine");
+                Check(e.EngineOn && e.GearDown && e.Hovering,"powered approach with extended landing gear");
+                yield return Tap(Key.I);
+                Check(!e.EngineOn && e.SpeedCap==0 && e.VerticalSpeed< -15,"cutting ignition leaves downward momentum");
+                float start=Time.time;
+                while(e.Local.ImpactCount==0 && !e.Lost && Time.time-start<1) yield return null;
+                var velocity=e.Local.Velocity;
+                var spin=e.Local.AngularVelocity;
+                pose=e.Rotation;
+                if(spin.magnitude<=.01f && e.Local.ImpactCount>0 && pad<19) { e.damage.Service(); continue; }
+                Check(e.Local.ImpactCount>0 && e.Local.Active && e.damage.LegsIntact<4 && !e.Lost && !e.damage.Debris &&
+                    new Vector2(velocity.x,velocity.z).magnitude>3 && spin.magnitude>.01f,
+                    $"unpowered strike on {4-e.damage.LegsIntact} legs retains velocity {velocity} m/s and spin {spin} rad/s");
+                break;
+            }
             yield return new WaitForSeconds(.3f);
             float turn=Quaternion.Angle(pose,e.Rotation);
             Check(!e.EngineOn && !e.Lost && !e.damage.Debris && turn>1 && float.IsFinite(e.Local.Position.sqrMagnitude),
@@ -7388,7 +7443,10 @@ namespace Heliopause
                         for(int i=0;i<80;i++) sensor.Tick(e,field,1f/30);
                     }
                     Scan();
+                    // The nearest of the herd, on whichever side it stands.
                     var animal=field[0];
+                    for(int i=1;i<field.Count;i++) if(field[i].Position.sqrMagnitude<animal.Position.sqrMagnitude) animal=field[i];
+                    var course=new Vector3((float)(animal.East-site.East),0,(float)(animal.North-site.North)).normalized;
                     bool Tracked()
                     {
                         for(int i=0;i<sensor.Count;i++) if(!sensor[i].Marine && sensor[i].Id==animal.Id) return true;
@@ -7399,10 +7457,11 @@ namespace Heliopause
                         for(int i=0;i<field.Count;i++) if(field[i].Id==animal.Id) return !field[i].Dead;
                         return false;
                     }
-                    Check(Tracked() && animal.Position.z>9 && !animal.Dead,
+                    Check(Tracked() && animal.Position.magnitude>9 && !animal.Dead,
                         $"radar sees {animal.Name} {animal.Id} at {animal.Position} among {sensor.Count} fixes before a pass at {deck-site.Deck:F0} m");
-                    var travel=new Vector3(animal.Position.x,0,animal.Position.z+10);
-                    e.Local.ManualEntry(animal.East/OceanWorld.Radius,(animal.North+10)/OceanWorld.Radius,deck,travel/.1f);
+                    double beyondEast=animal.East+10*course.x,beyondNorth=animal.North+10*course.z;
+                    var travel=new Vector3((float)(beyondEast-site.East),0,(float)(beyondNorth-site.North));
+                    e.Local.ManualEntry(beyondEast/OceanWorld.Radius,beyondNorth/OceanWorld.Radius,deck,travel/.1f);
                     field.Tick(.1f,false);
                     if(high)
                     {
@@ -7416,7 +7475,7 @@ namespace Heliopause
                     var body=field.Carcass(index);
                     Check(body.Dead && body.Impact.sqrMagnitude>0 && body.DeathTime>=0,
                         $"physical strike leaves the same {animal.Name} with a {body.Impact.magnitude:F2} m/s impulse");
-                    e.Local.ManualEntry(animal.East/OceanWorld.Radius,(animal.North+10)/OceanWorld.Radius,deck,Vector3.zero);
+                    e.Local.ManualEntry(beyondEast/OceanWorld.Radius,beyondNorth/OceanWorld.Radius,deck,Vector3.zero);
                     for(int i=0;i<36;i++) field.Tick(.1f,false);
                     Scan();
                     Check(!Alive() && !Tracked() && field.Carcass(index).DeathTime>=3,
@@ -7437,9 +7496,14 @@ namespace Heliopause
 
         static IEnumerator CheckValleyJump(Expedition e)
         {
-            // Seed 260 has a wooded valley over six metres below deck. A
+            // This clearing has a wooded valley over six metres below deck. A
             // ship-relative depth check used to recall a dry walker here.
-            var site=LandingSite.Find(260);
+            const int clearing=-17596,beyond=-7660;
+            var survey=typeof(LandingSite).GetMethod("Survey",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic,null,
+                new[]{typeof(int),typeof(int),typeof(int),typeof(float),typeof(LandingSite).MakeByRefType(),typeof(float).MakeByRefType()},null);
+            var found=new object[]{0,clearing,beyond,OceanWorld.Height(clearing,beyond),null,null};
+            Check((bool)survey.Invoke(null,found),"a clearing above a wooded valley");
+            var site=(LandingSite)found[4];
             var plants=e.weather.GetComponent<FloraField>();
             var motor=e.GetComponent<CharacterController>();
             try

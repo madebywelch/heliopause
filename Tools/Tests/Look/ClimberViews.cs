@@ -1,0 +1,546 @@
+using System;
+using System.Collections;
+using System.Reflection;
+using UnityEngine;
+using Debug=UnityEngine.Debug;
+
+namespace Heliopause
+{
+    // The climber on its cliffs and the burrowers in their town. Each view moves
+    // the ship to real ground of the right kind, in daylight, and drives a field
+    // of its own there.
+    public static partial class LookViews
+    {
+        static bool Bare(double east,double north,out float ground)
+        {
+            ground=0;
+            if(!OceanWorld.TryLand(east,north,out float deck,out _)) return false;
+            ground=deck+LandingGear.Feet[0].y;
+            return true;
+        }
+
+        static float Grade(double x,double z)
+        {
+            const double span=1.2;
+            return Bare(x-span,z,out float a) && Bare(x+span,z,out float b) && Bare(x,z-span,out float c) && Bare(x,z+span,out float d)
+                ? Mathf.Atan(Mathf.Sqrt((a-b)*(a-b)+(c-d)*(c-d))/(2*(float)span))*Mathf.Rad2Deg : 0;
+        }
+
+        // Look for ground that suits, then for one where the sun stands well up.
+        static IEnumerator Settle(int seed,Func<double,double,bool> suits,double aside,float above,Action<double,double> found)
+        {
+            game.enabled=false;
+            var random=new System.Random(seed);
+            for(int trial=0;trial<600000;trial++)
+            {
+                double x=(random.NextDouble()-.5)*1.3*OceanWorld.Radius,z=(random.NextDouble()-.5)*2*Math.PI*OceanWorld.Radius;
+                if(!Bare(x,z,out float ground) || ground<4 || !suits(x,z)) continue;
+                game.Local.ManualEntry((x+aside)/OceanWorld.Radius,z/OceanWorld.Radius,ground+above,Vector3.zero);
+                var sun=SolarSystem.Observe(game).Direction;
+                if(sun.y is <.42f or >.86f) continue;
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                for(int i=0;i<150;i++) { game.weather.Simulate(game,1f/60); yield return Frames(1); }
+                Debug.Log(FormattableString.Invariant($"LOOK stands at {x:F0},{z:F0} height {ground:F1} sun {sun}"));
+                found(x,z);
+                yield break;
+            }
+            throw new InvalidOperationException("No such ground on this world.");
+        }
+
+        static bool Craggy(double x,double z)
+        {
+            if(Grade(x,z)<41) return false;
+            int steep=0,shelf=0;
+            for(int i=-5;i<=5;i++)
+            for(int j=-5;j<=5;j++)
+            {
+                if(!Bare(x+i*5,z+j*5,out float y) || y<3) return false;
+                float slope=Grade(x+i*5,z+j*5);
+                if(slope>40) steep++; else if(slope<24) shelf++;
+            }
+            return steep>22 && shelf>14;
+        }
+
+        static readonly MethodInfo introduce=typeof(FaunaField).GetMethod("Introduce",Instance);
+        static readonly FieldInfo bodies=typeof(FaunaField).GetField("animals",Instance);
+
+        static void Join(FaunaField field,int seat,int size,double x,double z,double homeX,double homeZ,float heading,uint herd,bool kid=false,uint id=0)
+        {
+            if(!FaunaField.Ledge(x,z,out float y,out var up)) return;
+            float life=14,age=kid?.5f:life*(.34f+.4f*seat/size);
+            var p=new FaunaContact {Species=FaunaKinds.Ledgehorn,Herd=herd,Seat=(byte)seat,Rank=seat,Id=id!=0?id:herd*131u+(uint)seat+1,
+                Male=seat%3!=2,LifespanYears=life,FullScale=seat%3!=2?1.06f:.94f,FamilySize=size,Sentinel=seat==2,Born=game.EcologyTime-FaunaPopulation.YearSeconds*age};
+            FaunaPopulation.Grow(ref p,game.EcologyTime);
+            introduce.Invoke(field,new object[]{p,x,z,y,up,heading});
+            var all=(Array)bodies.GetValue(field);
+            object animal=all.GetValue(field.Count-1);
+            animal.GetType().GetField("homeX").SetValue(animal,homeX);
+            animal.GetType().GetField("homeZ").SetValue(animal,homeZ);
+            all.SetValue(animal,field.Count-1);
+        }
+
+        static void Fright(FaunaField field,Vector2 away)
+        {
+            var all=(Array)bodies.GetValue(field);
+            for(int i=0;i<field.Count;i++)
+            {
+                object animal=all.GetValue(i);
+                animal.GetType().GetField("shove").SetValue(animal,away);
+                all.SetValue(animal,i);
+            }
+        }
+
+        // Send the families away that belong to the place.
+        static void Alone(FaunaField field)
+        {
+            field.Closed=true;
+            for(int i=field.Count-1;i>=0;i--) if(field[i].Species!=FaunaKinds.Ledgehorn) remove.Invoke(field,new object[]{i});
+        }
+
+        static object Hop(FaunaField field,int i)
+        {
+            object animal=((Array)bodies.GetValue(field)).GetValue(i);
+            return animal.GetType().GetField("hop").GetValue(animal);
+        }
+        static float Read(object of,string name) => Convert.ToSingle(of.GetType().GetField(name).GetValue(of));
+
+        // Draw the field while the camera waits for the light to settle.
+        static IEnumerator Portrait(FaunaField field,string label,Vector3 eye,Vector3 target,float fov)
+        {
+            IEnumerator Keep() { while(true) { field.Tick(0); yield return null; } }
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+            game.eyes.fieldOfView=fov;
+            var keep=game.StartCoroutine(Keep());
+            yield return Settle(label);
+            game.StopCoroutine(keep);
+        }
+
+        static void Step(FaunaField field,float dt,bool draw)
+        {
+            BinarySystem.Advance(dt);
+            field.Tick(dt,draw);
+        }
+
+        // Empty its ground of the families that belong there.
+        static FaunaField Empty()
+        {
+            var field=new FaunaField(game);
+            field.Tick(0,false);
+            field.Closed=true;
+            return field;
+        }
+
+        static (double x,double z) Shelf(double x,double z,float low,float high,int seed,float reach=30)
+        {
+            var random=new System.Random(seed);
+            for(int i=0;i<20000;i++)
+            {
+                double e=x+(random.NextDouble()-.5)*2*reach,n=z+(random.NextDouble()-.5)*2*reach;
+                if(FaunaField.Ledge(e,n,out _,out var up) && !OceanWorld.OverlapsRock(e,n,1.3f) && Mathf.Acos(up.y)*Mathf.Rad2Deg is var g && g>low && g<high) return (e,n);
+            }
+            return (x,z);
+        }
+
+        [LookView("ledgehorn")]
+        static IEnumerator Ledgehorn(Vector3 spot,Vector3 light)
+        {
+            double x=0,z=0;
+            yield return Settle(4,Craggy,55,30,(e,n)=>(x,z)=(e,n));
+            var field=Empty();
+            var (sx,sz)=Shelf(x,z,24,34,3);
+            Join(field,1,1,sx,sz,sx,sz,1.2f,21,id:7);
+            light=SolarSystem.Observe(game).Direction;
+            for(int i=0;i<900 && (i<60 || field[0].Speed>0 || field[0].Act==FaunaAct.Walk || field[0].Rest>0);i++) Step(field,.05f,false);
+            for(int i=0;i<30;i++) Step(field,1f/60,true);
+            var p=field[0];
+            Debug.Log(FormattableString.Invariant($"LOOK ledgehorn act {p.Act} slope {Mathf.Acos(p.Normal.y)*Mathf.Rad2Deg:F0} scale {p.Scale:F2} soles {p.Soles}"));
+            var up=Vector3.up;
+            var side=Vector3.Cross(up,p.Forward).normalized;
+            // From below, so that it stands against the sky.
+            FaunaField.Ledge(p.East,p.North,out _,out var face);
+            if(Vector3.Dot(game.Rotation*side,face)<0) side=-side;
+            var flat=Vector3.ProjectOnPlane(p.Forward,up).normalized;
+            var middle=p.Position+up*.55f;
+            var skull=p.Position+p.Forward*.74f*p.Scale+p.Normal*.95f*p.Scale;
+            yield return Portrait(field,"ledgehorn-side",middle+side*3.0f+flat*.9f-up*.75f,middle+up*.18f,40);
+            yield return Portrait(field,"ledgehorn-far",middle+side*17+flat*5-up*6f,middle+up*1.5f,30);
+            yield return Portrait(field,"ledgehorn-face",skull+side*.62f+flat*.62f-up*.02f,skull+up*.05f,40);
+            var hoof=p.Position+p.Forward*.31f*p.Scale+side*.09f+up*.05f;
+            yield return Portrait(field,"ledgehorn-hoof",hoof+side*.42f+flat*.34f+up*.17f,hoof+up*.015f,34);
+            field.Dispose();
+        }
+
+        [LookView("ledgehorn-leap")]
+        static IEnumerator LedgehornLeap(Vector3 spot,Vector3 light)
+        {
+            double x=0,z=0;
+            yield return Settle(4,Craggy,55,30,(e,n)=>(x,z)=(e,n));
+            var field=Empty();
+            for(int k=0;k<5;k++)
+            {
+                var (sx,sz)=Shelf(x,z,4,36,3+k);
+                Join(field,k<2?k:k+1,6,sx,sz,x,z,k,22);
+            }
+            light=SolarSystem.Observe(game).Direction;
+            int who=-1;
+            for(int i=0;i<24000 && who<0;i++)
+            {
+                // A fright now and then sends them up the rock.
+                if(i%900<6) Fright(field,new Vector2(Mathf.Sin(i/900),Mathf.Cos(i/900)));
+                Alone(field);
+                Step(field,.05f,false);
+                for(int k=0;k<field.Count;k++)
+                {
+                    var hop=Hop(field,k);
+                    if(Read(hop,"span")<=0 || Read(hop,"gather")<.25f) continue;
+                    var v=(Vector3)hop.GetType().GetField("velocity").GetValue(hop);
+                    if(new Vector2(v.x,v.z).magnitude*Read(hop,"span") is >2f and <5.2f && v.y>1f) who=k;
+                }
+                if(i%400==0) yield return null;
+            }
+            if(who<0) throw new InvalidOperationException("Nobody leapt.");
+            {
+                var hop=Hop(field,who);
+                var v=(Vector3)hop.GetType().GetField("velocity").GetValue(hop);
+                float span=Read(hop,"span"),total=.35f+span+.35f;
+                uint id=field[who].Id;
+                var flat=new Vector3(v.x,0,v.z);
+                var side=Vector3.Cross(Vector3.up,flat).normalized;
+                if(Vector3.Dot(side,light)<0) side=-side;
+                var from=field[who].Position;
+                var land=from+flat*span+Vector3.up*(v.y*span-.5f*Orbit.GravityAt(0)*span*span);
+                var middle=.5f*(from+land)+Vector3.up*(.6f+.2f*v.y);
+                float back=Mathf.Max(4.6f,(land-from).magnitude*.95f+2.4f);
+                game.eyes.transform.SetPositionAndRotation(middle+side*back+Vector3.up*.7f,Quaternion.LookRotation(-side*back-Vector3.up*.7f));
+                game.eyes.fieldOfView=44;
+                Debug.Log(FormattableString.Invariant($"LOOK leap {flat.magnitude*span:F1} m across in {span:F2} s, rises {v.y:F1} m/s, gravity {Orbit.GravityAt(0):F2}"));
+                int saved=0;
+                for(float t=0;saved<10;t+=1f/60)
+                {
+                    Alone(field);
+                    Step(field,1f/60,true);
+                    yield return Frames(1);
+                    if(t>=total*saved/9.3f) Save("ledgehorn-leap-"+saved++);
+                }
+            }
+            field.Dispose();
+        }
+
+        [LookView("ledgehorn-file")]
+        static IEnumerator LedgehornFile(Vector3 spot,Vector3 light)
+        {
+            double x=0,z=0;
+            yield return Settle(4,Craggy,55,30,(e,n)=>(x,z)=(e,n));
+            var field=Empty();
+            for(int k=0;k<9;k++)
+            {
+                var (sx,sz)=Shelf(x,z,4,34,30+k,13);
+                Join(field,k,9,sx,sz,x,z,k,23,k>6);
+            }
+            light=SolarSystem.Observe(game).Direction;
+            Vector3 Middle()
+            {
+                var sum=Vector3.zero;
+                for(int i=0;i<field.Count;i++) sum+=field[i].Position/field.Count;
+                return sum;
+            }
+            for(int shot=0;shot<3;shot++)
+            {
+                for(int i=0;i<900;i++) { Alone(field); Step(field,.05f,false); if(i%300==0) yield return null; }
+                Alone(field);
+                var middle=Middle();
+                var way=new Vector3(light.x,0,light.z).normalized;
+                Vector3 eye=default;
+                // Stand forty metres off on the sunny side, where nothing hides them.
+                int most=-1;
+                for(int k=0;k<24;k++)
+                {
+                    var from=Quaternion.Euler(0,(k%2==0?1:-1)*(k+1)/2*15,0)*way;
+                    var stand=middle+from*(k<12?40:32);
+                    var g=game.Rotation*stand;
+                    if(!OceanWorld.TryFloor(game.Latitude*OceanWorld.Radius+g.x,game.SurfaceAngle*OceanWorld.Radius+g.z,out float floor)) continue;
+                    stand.y=floor-game.Local.Position.y+1.7f;
+                    int seen=0;
+                    for(int i=0;i<field.Count;i++)
+                    {
+                        bool clear=true;
+                        for(float u=.05f;u<.96f && clear;u+=.05f)
+                        {
+                            var at=game.Rotation*Vector3.Lerp(stand,field[i].Position+Vector3.up*.6f,u);
+                            clear=OceanWorld.TryFloor(game.Latitude*OceanWorld.Radius+at.x,game.SurfaceAngle*OceanWorld.Radius+at.z,out float y) && at.y+game.Local.Position.y>y;
+                        }
+                        if(clear) seen++;
+                    }
+                    if(seen>most) (most,eye)=(seen,stand);
+                }
+                Debug.Log($"LOOK file sees {most} of {field.Count}");
+                for(int i=0;i<20;i++) { Alone(field); Step(field,.05f,true); }
+                yield return Portrait(field,"ledgehorn-file-"+shot,eye,middle+Vector3.up*.5f,shot==2?14:20);
+            }
+            field.Dispose();
+        }
+
+        // Two rams, drawn side on with the acts and the clock that the field gives them.
+        [LookView("ledgehorn-clash")]
+        static IEnumerator LedgehornClash(Vector3 spot,Vector3 light)
+        {
+            double flatX=0,flatZ=0;
+            yield return Settle(9,Shorn,16,2.4f,(e,n)=>(flatX,flatZ)=(e,n));
+            Bare(flatX,flatZ,out float flatY);
+            light=SolarSystem.Observe(game).Direction;
+            var models=new FaunaModels();
+            var flank=new Vector3(light.x,0,light.z).normalized;
+            var along=Quaternion.Euler(0,90,0)*flank;
+            var middle=Place(flatX,flatZ,flatY);
+            float hang=.72f+.18f,clock=20;
+            game.eyes.transform.SetPositionAndRotation(middle+flank*4.6f+Vector3.up*1.1f,Quaternion.LookRotation(-flank*4.6f-Vector3.up*.25f));
+            game.eyes.fieldOfView=42;
+            int saved=0;
+            for(float t=-1.6f;saved<10;t+=1f/60)
+            {
+                clock+=1f/60;
+                for(int i=0;i<2;i++)
+                {
+                    var facing=i==0?along:-along;
+                    var p=new FaunaContact {Species=FaunaKinds.Ledgehorn,Id=(uint)(7+i*5),Scale=1.06f,Normal=Vector3.up,Up=Vector3.up,Forward=facing,Travel=Vector2.up,
+                        Position=middle-facing*(.76f*1.06f),Male=true,Act=t<0?FaunaAct.Stand:t<hang?FaunaAct.Rear:FaunaAct.Clash,ActAge=t<0?1.6f+t:t<hang?t:t-hang};
+                    models.Draw(in p,true,clock);
+                }
+                models.Flush();
+                yield return Frames(1);
+                if(t>=saved*1.75f/9) Save("ledgehorn-clash-"+saved++);
+            }
+            models.Dispose();
+            game.enabled=true;
+        }
+
+        static bool Lawn(double x,double z)
+        {
+            for(int i=-2;i<=2;i++)
+            for(int j=-2;j<=2;j++)
+                if(!Bare(x+i*20,z+j*20,out float y) || y<4 || Grade(x+i*20,z+j*20)>13) return false;
+            return true;
+        }
+
+        // Ground with little on it to hide an animal that stands a hand high.
+        static bool Shorn(double x,double z)
+        {
+            if(!Lawn(x,z)) return false;
+            Bare(x,z,out float y);
+            var h=Habitat.Sample(x,z,y,Vector3.up);
+            return h.Soil>.45f && h.Grass<.35f && h.Rock<.5f;
+        }
+
+        // A town of its own, watched from a stool. Whoever sits still is forgotten.
+        static IEnumerator Town(int seed,Action<FaunaField,Vector3> ready)
+        {
+            double x=0,z=0;
+            yield return Settle(seed,Shorn,50,2.4f,(e,n)=>(x,z)=(e,n));
+            Bare(x,z,out float y);
+            var field=Empty();
+            field.Colonies.Settle(new LifeSite {East=x,North=z,Height=y});
+            for(int i=0;i<90;i++) { Quiet(field); Step(field,1f/30,true); yield return Frames(1); }
+            field.Colonies.Settle(new LifeSite {East=x,North=z,Height=y});
+            for(int i=0;i<900;i++) { Quiet(field); Step(field,1f/30,i>800); if(i%60==0 || i>800) yield return Frames(1); }
+            if(field.Colonies.Count==0) throw new InvalidOperationException("No town");
+            var t=field.Colonies[0];
+            Debug.Log($"LOOK town of {t.pips} pips, {t.burrows} burrows, {t.holes} holes, {t.season}");
+            ready(field,Place(t.east,t.north,y));
+        }
+
+        static Vector3 Place(double e,double n,float y) =>
+            Quaternion.Inverse(game.Rotation)*new Vector3((float)(e-game.Latitude*OceanWorld.Radius),y-game.Local.Position.y,(float)(n-game.SurfaceAngle*OceanWorld.Radius));
+
+        static readonly MethodInfo remove=typeof(FaunaField).GetMethod("Remove",Instance);
+        static void Quiet(FaunaField field) { while(field.Count>0) remove.Invoke(field,new object[]{field.Count-1}); }
+
+        static Vector3 At(ColonyField.Town t,in ColonyField.Pip p) => Place(t.east+p.at.x,t.north+p.at.y,p.y);
+
+        // Follow the one that does what we want until the picture is taken.
+        static IEnumerator Catch(FaunaField field,string label,Func<ColonyField.Pip,bool> wanted,float far,float high,float fov,float aside)
+        {
+            var t=field.Colonies[0];
+            var light=SolarSystem.Observe(game).Direction;
+            int who=-1,held=0;
+            for(int i=0;i<9000;i++)
+            {
+                Quiet(field);
+                Step(field,1f/30,true);
+                if(who<0) for(int k=0;k<t.pips && who<0;k++) if(wanted(t.pip[k])) (who,held)=(k,0);
+                if(who>=0 && !wanted(t.pip[who])) who=-1;
+                if(who<0) { if(i%30==0) yield return Frames(1); continue; }
+                var at=At(t,in t.pip[who]);
+                var way=new Vector3(Mathf.Sin(t.pip[who].heading),0,Mathf.Cos(t.pip[who].heading));
+                var side=Vector3.Cross(Vector3.up,way);
+                if(Vector3.Dot(side,light)<0) side=-side;
+                var eye=at+(way*(1-aside)+side*aside).normalized*far+Vector3.up*high;
+                eye.y=Mathf.Max(eye.y,Ground(eye).y+.10f);
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(at+Vector3.up*(t.pip[who].rise>.5f?.15f:.07f)-eye));
+                game.eyes.fieldOfView=fov;
+                yield return Frames(1);
+                if(++held>(label.EndsWith("running")?9:40)) { Save(label); yield break; }
+            }
+            Debug.Log("LOOK nobody did "+label);
+        }
+
+        [LookView("stonepip")]
+        static IEnumerator Stonepip(Vector3 spot,Vector3 light)
+        {
+            FaunaField field=null;
+            yield return Town(6,(f,_)=>field=f);
+            yield return Catch(field,"stonepip-upright",p=>p.rise>.99f && p.sink==0 && p.litter==0,1.05f,.20f,26,.55f);
+            yield return Catch(field,"stonepip-foraging",p=>p.rise<.01f && p.sink==0 && !p.moves && p.does==ColonyField.Work.Forage && p.litter==0,.95f,.24f,26,.75f);
+            yield return Catch(field,"stonepip-running",p=>p.moves && p.litter==0,1.5f,.24f,26,.95f);
+            yield return Catch(field,"stonepip-face",p=>p.rise>.99f && p.sink==0 && p.litter==0,.44f,.24f,24,.45f);
+            yield return Catch(field,"stonepip-hole",p=>p.sink is >.38f and <.42f,1.2f,.40f,30,.4f);
+            field.Dispose();
+        }
+
+        // Six in a row at the hole, in the season for it.
+        [LookView("stonepip-pups")]
+        static IEnumerator StonepipPups(Vector3 spot,Vector3 light)
+        {
+            while(LifeClock.Season(0x7f,LifeClock.Now,out float through) is not (LifeSeason.Birth or LifeSeason.Plenty) || through>.6f) BinarySystem.Advance(30);
+            FaunaField field=null;
+            yield return Town(6,(f,_)=>field=f);
+            var t=field.Colonies[0];
+            light=SolarSystem.Observe(game).Direction;
+            for(int i=0;i<9000;i++)
+            {
+                Quiet(field);
+                Step(field,1f/30,true);
+                // Look at their hole from beside the row, and wait for them.
+                Vector3 sum=default,first=default,last=default;
+                int up=0;
+                for(int k=0;k<t.pips;k++)
+                {
+                    if(t.pip[k].litter==0 || t.pip[k].burrow!=0) continue;
+                    var at=At(t,in t.pip[k]);
+                    sum+=at/6;
+                    if(t.pip[k].litter==1) first=at;
+                    if(t.pip[k].litter==6) last=at;
+                    if(t.pip[k].sink==0 && !t.pip[k].moves && t.pip[k].does!=ColonyField.Work.Under && (t.pip[k].at-t.pip[k].to).sqrMagnitude<.0001f) up++;
+                }
+                if(up==6 || i==0)
+                {
+                    var side=Vector3.Cross(Vector3.up,up==6?last-first:Vector3.right).normalized;
+                    if(Vector3.Dot(side,light)<0) side=-side;
+                    var middle=sum+Vector3.up*.05f;
+                    game.eyes.transform.SetPositionAndRotation(middle+side*1.35f+Vector3.up*.45f,Quaternion.LookRotation(-side*1.35f-Vector3.up*.45f));
+                    game.eyes.fieldOfView=34;
+                }
+                if(i<200 || i%20==0 || up==6) yield return Frames(1);
+                if(up<6 || i<240) continue;
+                for(int k=0;k<12;k++) { Quiet(field); Step(field,1f/60,true); yield return Frames(1); }
+                Save("stonepip-pups");
+                field.Dispose();
+                yield break;
+            }
+            throw new InvalidOperationException("No litter came out.");
+        }
+
+        [LookView("stonepip-town")]
+        static IEnumerator StonepipTown(Vector3 spot,Vector3 light)
+        {
+            FaunaField field=null;
+            yield return Town(6,(f,_)=>field=f);
+            var t=field.Colonies[0];
+            light=SolarSystem.Observe(game).Direction;
+            // The quiet town, then a walker who comes up to its edge.
+            var stand=new Vector2(light.x,light.z).normalized;
+            Vector2 first=default;
+            float reach=0;
+            for(int h=0;h<t.holes;h++) if(Vector2.Dot(t.hole[h],stand)>reach) (reach,first)=(Vector2.Dot(t.hole[h],stand),t.hole[h]);
+            Vector3 Spot(Vector2 p,float up) { TryFloorAt(t.east+p.x,t.north+p.y,out float y); return Place(t.east+p.x,t.north+p.y,y+up); }
+            var from=first+stand*15.5f;
+            var eye=Spot(from,1.62f);
+            var middle=Spot(first-stand*2,.15f);
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(middle-eye));
+            game.eyes.fieldOfView=17;
+            for(int i=0;i<60;i++) { Quiet(field); Step(field,1f/30,true); yield return Frames(1); }
+            Save("stonepip-town-quiet");
+            // What the town costs the processor, from its thoughts to its draw calls.
+            var models=(FaunaModels)typeof(FaunaField).GetField("models",Instance).GetValue(field);
+            double e=game.Latitude*OceanWorld.Radius,n=game.SurfaceAngle*OceanWorld.Radius;
+            System.Diagnostics.Stopwatch mind=new(),body=new(),flush=new();
+            int drawn=0;
+            for(int i=0;i<240;i++)
+            {
+                BinarySystem.Advance(1/60.0);
+                models.Look(game.eyes);
+                void Tick(float dt,bool draw) => field.Colonies.Tick(models,dt,draw,e,n,game.Local.Position.y,e,n,Quaternion.Inverse(game.Rotation),0,false,default);
+                if(i>=40) mind.Start();
+                Tick(1f/60,false);
+                mind.Stop();
+                if(i>=40) body.Start();
+                Tick(0,true);
+                body.Stop();
+                if(i>=40) flush.Start();
+                models.Flush();
+                flush.Stop();
+                if(i>=40) drawn+=field.Colonies.Drawn;
+                yield return Frames(1);
+            }
+            Debug.Log(FormattableString.Invariant($"LOOK town cost, ms a frame: thoughts {mind.Elapsed.TotalMilliseconds/200:F3}, poses {body.Elapsed.TotalMilliseconds/200:F3}, submission {flush.Elapsed.TotalMilliseconds/200:F3}, {drawn/200f:F0} of {t.pips} pips drawn"));
+            for(int shot=0;shot<3;shot++)
+            {
+                for(int i=0;i<(shot==0?36:120);i++)
+                {
+                    Quiet(field);
+                    field.Hear(new FaunaCue {Kind=FaunaCueKind.Trike,East=t.east+from.x,North=t.north+from.y});
+                    Step(field,1f/30,true);
+                    yield return Frames(1);
+                }
+                Save("stonepip-town-alarm-"+shot);
+            }
+            field.Dispose();
+        }
+        static bool TryFloorAt(double e,double n,out float y) => OceanWorld.TryFloor(e,n,out y) || Bare(e,n,out y);
+
+        // The last two levels side by side, as small as they will be seen.
+        [LookView("far-level")]
+        static IEnumerator FarLevel(Vector3 spot,Vector3 light)
+        {
+            double flatX=0,flatZ=0;
+            yield return Settle(9,Shorn,-60,24,(e,n)=>(flatX,flatZ)=(e,n));
+            Bare(flatX,flatZ,out float flatY);
+            light=SolarSystem.Observe(game).Direction;
+            var models=new FaunaModels();
+            var flank=new Vector3(light.x,0,light.z).normalized;
+            var along=Quaternion.Euler(0,90,0)*flank;
+            var middle=Place(flatX,flatZ,flatY);
+            var rigs=(FaunaRig[])typeof(FaunaModels).GetField("rigs",Instance).GetValue(models);
+            int[] kinds={0,1,2,3,4,5};
+            foreach(int kind in kinds) models.RestBounds(kind);
+            for(int level=3;level<5;level++)
+            for(int shot=0;shot<2;shot++)
+            {
+                // 200 m through a 60 degree lens is 12 m through a narrow one at the same size.
+                float back=shot==0?13:200;
+                IEnumerator Stand()
+                {
+                    while(true)
+                    {
+                        for(int i=0;i<kinds.Length;i++)
+                        {
+                            var at=middle+along*((i-2.5f)*2.5f);
+                            var p=new FaunaContact {Species=kinds[i],Id=7,Scale=1,Speed=1.1f,Phase=1.1f,Normal=Vector3.up,Up=Vector3.up,Forward=along,Travel=Vector2.up,Position=at,Male=true};
+                            rigs[kinds[i]].Draw(in p,Matrix4x4.TRS(at,Quaternion.LookRotation(along),Vector3.one),Mathf.Min(level,Levels(rigs[kinds[i]])-1),2);
+                        }
+                        models.Flush();
+                        yield return null;
+                    }
+                }
+                var stand=game.StartCoroutine(Stand());
+                var eye=middle+flank*back+Vector3.up*(shot==0?1.6f:14);
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(middle+Vector3.up*.7f-eye));
+                game.eyes.fieldOfView=shot==0?64:8;
+                yield return Settle($"far-level-{(level==3?"1700":"300")}-{(shot==0?"near":"200m")}");
+                game.StopCoroutine(stand);
+            }
+            models.Dispose();
+            game.enabled=true;
+        }
+        static int Levels(FaunaRig rig) => ((Array)typeof(FaunaRig).GetField("levels",Instance).GetValue(rig)).Length;
+    }
+}

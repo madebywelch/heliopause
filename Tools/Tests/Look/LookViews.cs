@@ -16,6 +16,15 @@ using Debug=UnityEngine.Debug;
 
 namespace Heliopause
 {
+    // Marks a view that a *Views.cs file adds. It takes a place on open ground and
+    // the direction of the light, and runs after the others when it is asked for.
+    [AttributeUsage(AttributeTargets.Method)]
+    public sealed class LookViewAttribute : Attribute
+    {
+        public readonly string Name;
+        public LookViewAttribute(string name) => Name=name;
+    }
+
     // Fixed close-ups of the suit, boot tracks, hull, plants and animals in
     // clear daylight. Copied only into an isolated editor project by render.sh.
     [InitializeOnLoad, Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -3125,6 +3134,23 @@ namespace Heliopause
             yield return Frames(150);
         }
 
+        static IEnumerator Added(Vector3 spot,Vector3 light)
+        {
+            foreach(var method in typeof(LookViews).GetMethods(Static))
+                if(method.GetCustomAttribute<LookViewAttribute>() is { } view && Array.IndexOf(Only.Split(','),view.Name)>=0)
+                {
+                    // Each view begins on Vesper, wherever the last one ended.
+                    if(OceanWorld.World!=0)
+                    {
+                        OceanWorld.World=0;
+                        game.Local.Park(LandingSite.Find(1));
+                        game.StopTurn(LandingSite.Current.Pose);
+                        yield return new WaitForSeconds(3);
+                    }
+                    yield return method.Invoke(null,new object[]{spot,light});
+                }
+        }
+
         static IEnumerator Run()
         {
             InputSystem.settings.updateMode=InputSettings.UpdateMode.ProcessEventsManually;
@@ -3542,6 +3568,7 @@ namespace Heliopause
             // Open ground, with no shrub between the animal and the lens.
             foreach(var species in new[]{0,1,2,3,FaunaPopulation.Riftstalker}) yield return Specimen(species,body.position-ahead*8,light);
             yield return Desert();
+            yield return Added(body.position+ahead*5,light);
             Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
             EditorApplication.Exit(failed?1:0);
         }

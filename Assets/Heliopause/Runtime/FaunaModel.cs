@@ -12,7 +12,7 @@ namespace Heliopause
         static readonly int Relief=Shader.PropertyToID("_HideRelief");
         // Reading a creature takes longer than a frame. Start them all now so
         // none is unpacked when an animal first appears.
-        readonly FaunaRig[] rigs=Array.ConvertAll(FaunaBuild.All,build=>new FaunaRig(build));
+        readonly FaunaRig[] rigs=Array.ConvertAll(FaunaBuild.All,build=>build==null?null:new FaunaRig(build));
         Vector3? viewer;
         float zoom=1;
         RenderTexture relief;
@@ -72,20 +72,25 @@ namespace Heliopause
                 scale.y=Mathf.Min(scale.y,animal.Clearance/Build(animal.Species).Height);
             var pose=Matrix4x4.TRS(animal.Position,Quaternion.LookRotation(
                 Vector3.ProjectOnPlane(animal.Forward,animal.Normal),animal.Normal),scale);
-            float metres=viewer is {} eye?(eye-animal.Position).magnitude*zoom/animal.Scale:0;
+            float metres=viewer is {} eye?(eye-animal.Position).magnitude*zoom/(animal.Scale*Build(animal.Species).Bulk):0;
             rigs[animal.Species].Draw(in animal,pose,Mathf.Max(FaunaRig.LevelAt(metres),detailed?0:2),seconds);
         }
+
+        // A figure in a distant herd. It wears one of a few poses that its whole
+        // species shares.
+        internal void DrawFar(int species,uint id,float scale,Vector3 position,Quaternion facing,int pose,float young,float old) =>
+            rigs[species].DrawFar(id,Matrix4x4.TRS(position,facing,Vector3.one*scale),pose,young,old);
 
         // Name a camera to draw for a helmet reflection and nobody else.
         public void Flush(Camera mirror=null)
         {
             if(!relief || !relief.IsCreated()) BakeRelief();
-            foreach(var rig in rigs) rig.Flush(mirror);
+            foreach(var rig in rigs) rig?.Flush(mirror);
         }
 
         public void Dispose()
         {
-            foreach(var rig in rigs) rig.Dispose();
+            foreach(var rig in rigs) rig?.Dispose();
             if(relief) Object.Destroy(relief);
         }
 
@@ -189,7 +194,7 @@ namespace Heliopause
             float swing=Swing(in a,index,out _);
             float fold=Fold(a.Rest);
             float weight=1-Mathf.Max(Mathf.Min(1,pace/.31f)*4*swing*(1-swing),4*fold*(1-fold));
-            return a.Predator ? weight*(1-Mathf.Clamp01(a.Pounce*3)) : weight;
+            return weight*(1-Mathf.Clamp01((a.Predator?a.Pounce:a.Leap)*3));
         }
 
         static float Fold(float rest) => Mathf.SmoothStep(0,1,Mathf.Clamp01(rest*1.4f));
@@ -231,10 +236,27 @@ namespace Heliopause
                 f.x=Mathf.Lerp(f.x,p.x+Mathf.Sign(p.x)*.094f,fold);
                 f.y+=.06f*4*fold*(1-fold);
             }
+            // A hop gathers the feet under the body.
+            if(a.Leap>0 && !a.Predator && build.Grip==0)
+            {
+                f.y=Mathf.Max(f.y,.15f*a.Leap);
+                f.z=Mathf.Lerp(f.z,p.z*.72f,.4f*a.Leap);
+            }
             if(a.Predator && a.Pounce>0)
             {
                 var reach=new Vector3(p.x,index<2?.49f:.31f,index<2?1.19f:-1.045f);
                 f=Vector3.Lerp(f,reach,a.Pounce);
+            }
+            else if(a.Leap>0 && build.Grip>0)
+            {
+                // Rising, the hind feet trail from the push and the fore feet
+                // fold. Falling, the fore feet reach for the hold and the hind
+                // gather under the belly to land behind them.
+                bool hind=index/2==build.Rows-1;
+                float rise=Mathf.SmoothStep(0,1,(a.Air.w+14)/28), tall=build.KneelBy;
+                var reach=hind ? new Vector3(p.x,Mathf.Lerp(.46f,.02f,rise)*tall,p.z*Mathf.Lerp(.42f,1.62f,rise)) :
+                    new Vector3(p.x,Mathf.Lerp(.06f,.62f,rise)*tall,p.z*Mathf.Lerp(1.45f,.86f,rise));
+                f=Vector3.Lerp(f,reach,a.Leap);
             }
             if(lockFoot && a.Scuffs!=null && index<a.Scuffs.Length)
             {

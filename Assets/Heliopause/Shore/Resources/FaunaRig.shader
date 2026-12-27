@@ -22,6 +22,7 @@ Shader "Heliopause/Fauna rig"
         _Hair ("Rise on alarm, sway, share of coat shading, hang", Vector) = (1.15,0,0,0)
         _Horn ("Horn, pale", Vector) = (.46,.38,.26,1)
         _Bark ("Horn, dark", Vector) = (.045,.036,.030,1)
+        _Dye ("Coat, for an animal that differs by world", Vector) = (1,1,1,1)
     }
     SubShader
     {
@@ -37,7 +38,7 @@ Shader "Heliopause/Fauna rig"
         UNITY_INSTANCING_BUFFER_END(Herd)
         StructuredBuffer<float4> _FaunaBones; // Three rows for each bone
         CBUFFER_START(UnityPerMaterial)
-            float4 _Lay,_Ribs,_Muzzle,_Fawn,_Silver,_Web,_IrisA,_IrisB,_Pupil,_Root,_Tip,_Band,_Hair,_Horn,_Bark;
+            float4 _Lay,_Ribs,_Muzzle,_Fawn,_Silver,_Web,_IrisA,_IrisB,_Pupil,_Root,_Tip,_Band,_Hair,_Horn,_Bark,_Dye;
             float _Cover;
         CBUFFER_END
 
@@ -197,7 +198,7 @@ Shader "Heliopause/Fauna rig"
                 c.albedo=lerp(_Root.rgb,lerp(_Tip.rgb,_Band.rgb,band),smoothstep(.10,.30,part.y));
                 c.albedo=lerp(c.albedo,_Tip.rgb,.85*pale);
                 c.albedo=lerp(c.albedo,float3(.022,.017,.014),step(part.w,.02));
-                c.albedo*=lerp(.75+.5*frac(part.z*7+seed),1,.7*_Hair.z);
+                c.albedo*=lerp(.75+.5*frac(part.z*7+seed),1,.7*_Hair.z)*_Dye.rgb;
                 c.smoothness=.46;
                 c.f0=.045;
                 c.albedo*=lerp(1,.74+.52*strand.x,_Hair.z);
@@ -250,6 +251,7 @@ Shader "Heliopause/Fauna rig"
                 float3 albedo=pigment.rgb;
                 albedo*=lerp(.84,1.16,seeds.x)*lerp(float3(.94,1,1.06),float3(1.07,1,.92),seeds.y);
                 albedo*=.88+.26*mottle.g;
+                albedo*=lerp(_Dye.rgb,1,bare);
                 albedo*=1+(1-bare)*(.20*(tuft.height-.5)+.12*(tuft.id-.5));
                 // Tips of the hair bleach, gaps and creases stay dark.
                 albedo*=(1+strand*lerp(float3(.24,.26,.30),float3(.12,.12,.12),bare))*lerp(lerp(.72,.86,bare),1.12,height);

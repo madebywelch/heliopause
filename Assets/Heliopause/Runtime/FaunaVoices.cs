@@ -61,17 +61,20 @@ namespace Heliopause
             }
         }
 
-        readonly Bank[] banks=new Bank[7];
+        // Species of the land come first, those of the sea from here on.
+        const int Marine=16;
+        readonly Bank[] banks=new Bank[Marine+3];
         readonly (uint id,int species,Call call,float until)[] recent=new (uint,int,Call,float)[16];
-        readonly AudioSource voice, feet;
-        readonly AudioLowPassFilter filter, tread;
+        readonly AudioSource voice, feet, blow;
+        readonly AudioLowPassFilter filter, tread, crack;
         readonly Expedition game;
         readonly AudioClip hoof;
         readonly System.Random random=new(5077);
         readonly Takes soft=new("TreadSoft",false), firm=new("TreadHard",false), wet=new("TreadWet",false),
             crust=new("TreadSnow",false), pad=new("Pad",false);
         int next, world=-1, phase;
-        const float LandReach=48, QuietReach=32, FootReach=22;
+        const float LandReach=48, QuietReach=32, FootReach=22, ClashReach=320;
+        float pitch=1, blowAt;
         float scan, quietUntil, stepAt, strideGain, heard;
         float exposure;
         bool water;
@@ -97,6 +100,10 @@ namespace Heliopause
             }
             voice=Source("Wildlife");
             feet=Source("Herd footfalls");
+            blow=Source("Clash");
+            crack=blow.gameObject.AddComponent<AudioLowPassFilter>();
+            blow.minDistance=12;
+            blow.maxDistance=ClashReach;
             filter=voice.gameObject.AddComponent<AudioLowPassFilter>();
             tread=feet.gameObject.AddComponent<AudioLowPassFilter>();
             feet.minDistance=2.5f;
@@ -107,7 +114,8 @@ namespace Heliopause
         static string Species(int index) => index switch
         {
             0=>"Reedhart",1=>"Sailback",2=>"Tidecrown",3=>"Frostback",
-            4=>"Glassfin",5=>"Veilray",6=>"Ridgewhale",_=>null
+            FaunaKinds.Ledgehorn=>"Ledgehorn",FaunaKinds.Stonepip=>"Stonepip",FaunaKinds.Ferndiver=>"Ferndiver",FaunaKinds.Galekite=>"Galekite",
+            Marine=>"Glassfin",Marine+1=>"Veilray",Marine+2=>"Ridgewhale",_=>null
         };
 
         internal static Call Behaviour(in FaunaContact animal,bool nearby)
@@ -115,7 +123,11 @@ namespace Heliopause
             if(animal.Predator) return Call.Quiet;
             if(animal.Dead) return animal.DeathTime<.35f?Call.Pain:Call.Quiet;
             if(animal.Running || animal.Alarm>.48f) return Call.Alarm;
-            if(animal.Feeding) return Call.Graze;
+            if(animal.Feeding || animal.Act==FaunaAct.Graze && animal.Graze>.8f) return Call.Graze;
+            // Low sounds between two that know each other, and one for the others.
+            if(animal.Act is FaunaAct.Call or FaunaAct.Nuzzle or FaunaAct.Nurse) return Call.Care;
+            if(animal.Act is FaunaAct.Stand or FaunaAct.Freeze or FaunaAct.Drink or FaunaAct.Clash or FaunaAct.Shove) return Call.Quiet;
+            if(animal.Act==FaunaAct.Display) return Call.Rest;
             if(animal.Regrouping || nearby && animal.Speed<.52f && animal.Rest<.4f) return Call.Care;
             if(animal.Rest>.45f || animal.Watching || animal.Speed<.12f) return Call.Rest;
             return Call.Quiet;
@@ -165,7 +177,7 @@ namespace Heliopause
             if(Time.time<quietUntil && (call<Call.Alarm || call<=speaker.call)) return;
             float distance=DistanceSquared(position);
             if(call==candidate.call && distance>=candidate.distance) return;
-            if(Path(distance,range,species>=4,depth)<=0) return;
+            if(Path(distance,range,species>=Marine,depth)<=0) return;
             foreach(var previous in recent)
                 if(previous.id==id && previous.species==species && Time.time<previous.until &&
                     (call<=previous.call || call<Call.Alarm)) return;
@@ -190,7 +202,7 @@ namespace Heliopause
                 float range=animal.Species switch {
                     MarineSpecies.Ridgewhale=>180, MarineSpecies.Veilray=>60, _=>24
                 };
-                Offer(animal.Id,4+(int)animal.Species,animal.Position,Behaviour(animal),range,animal.Depth);
+                Offer(animal.Id,Marine+(int)animal.Species,animal.Position,Behaviour(animal),range,animal.Depth);
             }
         }
 
@@ -214,9 +226,7 @@ namespace Heliopause
                     nearest=distance;
                     walkerPose=animal;
                 }
-                // The first marine voice bank shares the riftstalker's species
-                // number. It has no calls of its own and borrows none. A hunter
-                // gives itself away by its weight alone.
+                // A hunter has no calls. It gives itself away by its weight alone.
                 if(animal.Predator) continue;
                 bool nearby=false;
                 if(selecting && distance<QuietReach*QuietReach && animal.Speed<.52f && !animal.Feeding)
@@ -231,7 +241,10 @@ namespace Heliopause
                 }
                 var call=Behaviour(animal,nearby);
                 var head=animal.Position+(animal.Normal*(1-.55f*animal.Graze)+animal.Forward*.55f)*animal.Scale;
-                Offer(animal.Id,animal.Species,head,call,call>=Call.Alarm?LandReach:QuietReach);
+                Offer(animal.Id,animal.Species,head,call,call>=Call.Alarm || animal.Act==FaunaAct.Call?LandReach:QuietReach);
+                // A young voice is high and an old one low.
+                if(candidate.id==animal.Id) pitch=Mathf.Lerp(1.3f,1,animal.Maturity)*(animal.Age==FaunaAge.Elder?.93f:1)*(animal.Male?.94f:1);
+                if(animal.Act==FaunaAct.Clash && animal.ActAge<.4f && animal.Partner>animal.Id) Blow(in animal,distance);
             }
             for(int i=0;i<herd.CarcassCount;i++)
             {
@@ -262,6 +275,21 @@ namespace Heliopause
             phase=step;
         }
 
+        // Horn on horn. Far off it is seen first and heard after.
+        void Blow(in FaunaContact animal,float square)
+        {
+            if(Time.time<blowAt+1) return;
+            float metres=Mathf.Sqrt(square);
+            if(metres>ClashReach || !firm.Any) return;
+            blowAt=Time.time+metres/(330*Mathf.Sqrt(Mathf.Max(.05f,game.weather.LocalAir.Density))+30);
+            blow.transform.position=animal.Position+animal.Forward*animal.Scale;
+            blow.clip=firm.Draw(random);
+            blow.pitch=.52f+.12f*(float)random.NextDouble();
+            blow.volume=game.Settings.ambience*.5f*Mathf.Pow(1-metres/ClashReach,1.5f)*Mathf.Lerp(.1f,1,exposure)*Hearing.Level(game.weather.LocalAir.Density);
+            crack.cutoffFrequency=Tone(blow.transform.position,false);
+            blow.PlayDelayed(blowAt-Time.time);
+        }
+
         // The ground under this animal, not under the listener.
         AudioClip Tread(in FaunaContact animal)
         {
@@ -285,6 +313,8 @@ namespace Heliopause
             // Weather owns both emitters and can unload before the player.
             if(voice) Silence(voice);
             if(feet) Silence(feet);
+            if(blow) Silence(blow);
+            blowAt=0;
             world=-1;
             walker=treadId=0;
             speaker=default;
@@ -317,7 +347,7 @@ namespace Heliopause
             candidate=default;
             tracked=treadTracked=false;
             if(game.Fauna!=null) Land(game.Fauna);
-            if(game.Marine!=null && (selecting || speaker.species>=4)) Sea(game.Marine);
+            if(game.Marine!=null && (selecting || speaker.species>=Marine)) Sea(game.Marine);
 
             if(feet.isPlaying)
             {
@@ -333,7 +363,7 @@ namespace Heliopause
             bool start=candidate.call!=Call.Quiet;
             if(start) speaker=candidate;
             else if(!voice.isPlaying) return;
-            bool marine=speaker.species>=4;
+            bool marine=speaker.species>=Marine;
             float transmission=start || tracked ? Path(speaker.distance,speaker.range,marine,speaker.depth) : 0;
             // Losing the path cuts the call off over a breath, not a sample.
             heard=start ? transmission : Mathf.MoveTowards(heard,transmission,dt*4);
@@ -350,7 +380,7 @@ namespace Heliopause
                 float variation=(speaker.id%97)/96f;
                 voice.minDistance=Mathf.Min(6,speaker.range*.16f);
                 voice.maxDistance=speaker.range;
-                voice.pitch=.9f+.18f*variation;
+                voice.pitch=(.9f+.18f*variation)*(marine?1:pitch);
                 voice.clip=banks[speaker.species][speaker.call].Draw(random);
                 voice.Play();
                 float duration=voice.clip.length/voice.pitch;

@@ -19,6 +19,7 @@ import numpy as np
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sculpt as shapes  # noqa: E402
 from sculpt import Volume, smoothstep  # noqa: E402
 
 MODELS = Path(__file__).resolve().parents[3] / 'Assets/Heliopause/Models'
@@ -56,7 +57,7 @@ def to_blender(points):
 def make(name, points, faces, normals=None):
     """Faces come wound for Unity. The axis swap mirrors them back."""
     mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(to_blender(points).astype(np.float64), [], np.asarray(faces)[:, ::-1])
+    mesh.from_pydata(to_blender(points).astype(np.float64), [], [tuple(f)[::-1] for f in faces] if isinstance(faces, list) else faces[:, ::-1])
     mesh.shade_smooth()
     if normals is not None:
         mesh.normals_split_custom_set_from_vertices(to_blender(normals))
@@ -155,7 +156,8 @@ def high(species, sculpt, noise, fine):
     code_data.data.foreach_set('value', code.astype(np.float32))
     # Light passes through ears. Legs and lids are as thin but hold bone.
     solid = ob.data.attributes.new('Solid', 'FLOAT', 'POINT')
-    solid.data.foreach_set('value', (1 - part(*species.THIN)).astype(np.float32))
+    dense = species.solid(points, part, noise) if hasattr(species, 'solid') else 1 - part(*species.THIN)
+    solid.data.foreach_set('value', dense.astype(np.float32))
     print('high', len(points))
     return ob, volume
 
@@ -406,6 +408,8 @@ def bind(species, sculpt, ob):
         w[:] *= (1 - amount)[:, None]
         w[:, i] += amount
     species.special(points, part, weight)
+    if hasattr(species, 'drape'):
+        w = species.drape(points, names, w)  # Flat skins are shared out by hand
     order = np.argsort(-w, 1)[:, :4]
     top = np.take_along_axis(w, order, 1)
     top /= top.sum(1, keepdims=True)
@@ -537,13 +541,16 @@ def sketch(species, high_ob, volume, out, views):
         plain.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*colour, 1)
         plain.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .12 if kind == 1 else .35 if kind == 4 else .5
         ob.data.materials.append(plain)
-    look.shoot(look.frame([(n, 0, np.array(pivot)) for n, _, pivot, _ in bones], coords(high_ob.data)), views, Path(out))
+    same = getattr(species, 'FRAMING', {})  # Joints that stand in for those the shots are framed by
+    at = [(n, 0, np.array(pivot)) for n, _, pivot, _ in bones]
+    look.shoot(look.frame(at + [(n, 0, p) for n, other in same.items() for b, _, p in at if b == other], coords(high_ob.data)), views, Path(out))
 
 
 def main():
     args = sys.argv[sys.argv.index('--') + 1:]
     species = importlib.import_module(args[0])
     quick = '--quick' in args
+    shapes.SOFT = getattr(species, 'SOFT', shapes.SOFT)
     start = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     noise = noise_field()

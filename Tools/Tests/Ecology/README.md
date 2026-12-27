@@ -6,4 +6,40 @@ The runner reuses the flight verifier to snapshot saved assets, disable graphics
 
 The checks compare deterministic recruitment on Vesper and Lumen with dry-world controls, measure ground-cover geometry and compare visible submissions at level and downward viewing angles. These are workload counts. Frame rate still needs a rendered playtest.
 
-The simulation starts on Vesper with landing seed `151023`. It follows real herds, their food and the recovery of a grazed root across a three-minute clock advance. Plant lifecycle checks sample all four worlds. The hunt trials place known animals on local terrain for repeatable pursuits. An obstruction tests loss of sight, then a clear run follows the same quarry through capture and the hunter through feeding and rest. The tests check both mesh detail levels and shader compilation. They do not judge visual quality.
+The simulation starts on Vesper with landing seed `151023`. It sets the ship down beside a real herd and follows it, its food and the recovery of a grazed root across a three-minute clock advance. Plant lifecycle checks sample all four worlds. The hunt trials place known animals on local terrain for repeatable pursuits. An obstruction tests loss of sight, then a clear run follows the same quarry through capture and the hunter through feeding and rest. The tests check both mesh detail levels and shader compilation. They do not judge visual quality.
+
+## Who lives where
+
+Every `*Checks.cs` file here compiles beside `EcologyChecks.cs`. A static method marked `[EcologyCheck]` that takes an `Expedition` runs by itself, and may return an `IEnumerator`. Set `HELIOPAUSE_ECOLOGY=Placement,Walks` to run only those and skip the rest. `HELIOPAUSE_SOFT=1` notes a failure as `LIFE MISS` and goes on with the next check. The whole lane takes about ten minutes on a quiet machine, so raise `UNITY_TIMEOUT` to 2400.
+
+- `Placement` holds 100,000 sites and animals on each world to the rules of where a species may live. The rules are written a second time in the check, apart from the table in `LifeNiche.cs`. It takes a minute or two for each world.
+- `Repeatable` surveys the same squares in two orders, in slices and across the date line.
+- `Generations` follows 60 squares for 40 years: herd sizes, a mother for every calf, and the cost of a date a million years on.
+- `Walks` follows herds through a year and down their seasonal paths.
+- `Landings` asks what stands round first landings. `Pages` prints twenty minutes of the script beside a herd.
+- `Memory` kills, saves, loads, ages and damages the ledger.
+- `Handover` walks away from a live herd and back, and measures where every animal was drawn and where it began to act.
+- `Following` compares acting animals with their script through a round. `Turnover` watches a birth, an end put off, a body found and a low pass over a distant herd.
+- `SurveyCost` times one place in the script and the slices of a survey.
+
+## What they do
+
+`LivesChecks.cs` puts animals of its own on a flat plain or beside a shore, with a stand-in for the script. The stage is closed meanwhile, so no wild herd walks in.
+
+- `Movement`, `Gestures` and `Bodies` run every body through its gaits and acts and measure the largest step of any joint.
+- `Approach` walks up to each species. `Lure`, `Rings`, `File` and `Hunts` cover the calf in the grass, the closed ring, the order at the water and the odds of a hunt. `HELIOPAUSE_HUNTS=1000` hunts longer than the default 300.
+- `Sit` writes down twenty minutes at five waters on each world. `HELIOPAUSE_SIT=V` picks a world by its first letter.
+- `Cost` prints the bill for one tick, part by part, with the bytes it allocates.
+
+`ClimberChecks.cs` covers the Ledgehorn, its leaps and the towns of the Stonepip. `WingChecks.cs` covers the Galekite and the Ferndiver.
+
+## Going out to look
+
+`NatureChecks.cs` uses nothing but the real atlas, the real script and minds that act for themselves.
+
+- `Everywhere` stands in nine kinds of country on each world at random hours and lists who is within 300 m. Nobody may be where it does not belong.
+- `Waterhole` sits down where a real herd is about to drink, bask or feed, and writes down twenty minutes.
+- `Wanderer` walks with a herd for a third of its year, or for all of it with `HELIOPAUSE_YEAR=1`. It prints how the time was spent at each kind of place and how far the herd fell behind its script. `HELIOPAUSE_TRACE=1` adds a line every thirty seconds.
+- `Trespass` walks straight in on a pair of Ferndivers, a band of Ledgehorns and a den.
+
+Look views for the same subjects are in `Tools/Tests/Look/PlacesViews.cs`: `atlas`, `far-herd`, `water`, `sailback-home`, `frostback-home`, `tidecrown-home` and `far-cost`. `NatureViews.cs` films twenty minutes beside a real herd: `nature-sit`, `nature-sit-ochre`, `nature-sit-lumen` and `nature-sit-rime`. `LivesViews.cs`, `ClimberViews.cs` and `WingViews.cs` show the acts and the newer bodies.

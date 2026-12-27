@@ -6,7 +6,7 @@ namespace Heliopause
     // How one sculpted animal is put together and how it carries itself. The
     // simulation and the rig read the same numbers. Lengths are metres at scale
     // 1, angles are degrees from the sculpted pose and pitch is nose down.
-    internal sealed class FaunaBuild
+    internal sealed partial class FaunaBuild
     {
         // Turns of each joint for a limb folded under a resting or fallen body.
         internal readonly struct Fold
@@ -17,6 +17,14 @@ namespace Heliopause
         }
 
         public string Name;
+        // A bulky body holds its detail for longer. A body that does not stride
+        // brings its own poser, and any body can bring its own gestures.
+        public float Bulk=1;
+        // Metres to a metre of the sculpt. A small body is sculpted large, so that every
+        // number for limbs still holds, and shrinks to this size.
+        public float Size=1;
+        public Func<FaunaRig.Bone[],FaunaBuild,uint,IFaunaPose> Pose;
+        public Func<FaunaAct,float,FaunaGesture?> Acts;
         // Right sole of each pair, front to back. The toe joints of the sculpt.
         public Vector3[] Feet;
         // Travel in one cycle, and how much faster than a trot a walk must step
@@ -76,7 +84,25 @@ namespace Heliopause
 
         static readonly float[] Pacing={.25f,0}, Diagonal={.5f,0};
 
-        public static readonly FaunaBuild[] All={
+        // One record per species index. A species without a body stays null.
+        public static readonly FaunaBuild[] All=Assemble();
+
+        static FaunaBuild[] Assemble()
+        {
+            var all=new FaunaBuild[FaunaKinds.Count];
+            Walkers().CopyTo(all,0);
+            Ledgehorn(ref all[FaunaKinds.Ledgehorn]);
+            Stonepip(ref all[FaunaKinds.Stonepip]);
+            Ferndiver(ref all[FaunaKinds.Ferndiver]);
+            Galekite(ref all[FaunaKinds.Galekite]);
+            return all;
+        }
+        static partial void Ledgehorn(ref FaunaBuild b);
+        static partial void Stonepip(ref FaunaBuild b);
+        static partial void Ferndiver(ref FaunaBuild b);
+        static partial void Galekite(ref FaunaBuild b);
+
+        static FaunaBuild[] Walkers() => new FaunaBuild[] {
             new() {Name="Reedhart",Feet=new Vector3[]{new(.147f,0,.64f),new(.236f,0,.105f),new(.16f,0,-.66f)}},
             // Low and wide. The body snakes between sprawled limbs, and it would
             // rather hurry than run.

@@ -109,36 +109,45 @@ namespace Heliopause
             for (int i = 0; i < 8192 && (i < 1536 || !chosen.Valid); i++)
             {
                 uint h = OceanWorld.SiteSeed(OceanWorld.World, unchecked((int)sessionSeed), i);
-                int x = Axis(h), z = Axis(h >> 16);
-                if (NearEdge(x) || NearEdge(z)) continue;
-                float y = OceanWorld.Height(x, z);
-                if (y < 3 || y > 27) continue;
-                var ground = Habitat.Sample(x, z, y, Vector3.up);
-                if (ground.Grass < .40f || ground.Soil < .45f) continue;
-                if (!Survey(x, z, y, out var site, out float relief)) continue;
-
-                // Prefer broad, walkable turf with forage near the bow and
-                // an open sightline to water beyond it. Never require a beach.
-                float score = ground.Grass - 4 * relief - 12 * Mathf.Sqrt(Mathf.Max(0, 1 - site.Normal.y * site.Normal.y));
-                double toeX=x+(Kestrel.Active?7.2:5.25), toeZ=z-(Kestrel.Active?4.1:3.32);
-                if (!OceanWorld.TryLand(toeX,toeZ,out float exit,out var up) ||
-                    Habitat.Sample(toeX,toeZ,exit + LandingGear.Feet[0].y,up).Grass < .32f) continue;
-                int dry = 0;
-                for (int j = 0; j < 8; j++)
-                {
-                    double e = x + 32 * Math.Cos(j * Math.PI / 4);
-                    double n = z + 32 * Math.Sin(j * Math.PI / 4);
-                    if (!OceanWorld.TryLand(e, n, out float deck, out var normal) || deck < 2) continue;
-                    dry++;
-                    score += Habitat.Sample(e, n, deck + LandingGear.Feet[0].y, normal).Grass * .10f;
-                }
-                if (dry < 7 || OceanWorld.Height(x + 8, z + 24) < 2) continue;
-                if (OceanWorld.Height(x, z + 64) < y && OceanWorld.Height(x, z + 160) < 0) score += .55f;
+                if (!Appraise(Axis(h), Axis(h >> 16), out var site, out float score)) continue;
+                Shortlist(in site, score);
                 if (score <= best) continue;
                 chosen = site;
                 best = score;
             }
-            return chosen;
+            return NearLife(chosen);
+        }
+
+        // Everything a first landing asks of a clearing, and how good it is.
+        static bool Appraise(int x, int z, out LandingSite site, out float score)
+        {
+            site = default;
+            score = 0;
+            if (NearEdge(x) || NearEdge(z)) return false;
+            float y = OceanWorld.Height(x, z);
+            if (y < 3 || y > 27) return false;
+            var ground = Habitat.Sample(x, z, y, Vector3.up);
+            if (ground.Grass < .40f || ground.Soil < .45f) return false;
+            if (!Survey(x, z, y, out site, out float relief)) return false;
+
+            // Prefer broad, walkable turf with forage near the bow and
+            // an open sightline to water beyond it. Never require a beach.
+            score = ground.Grass - 4 * relief - 12 * Mathf.Sqrt(Mathf.Max(0, 1 - site.Normal.y * site.Normal.y));
+            double toeX=x+(Kestrel.Active?7.2:5.25), toeZ=z-(Kestrel.Active?4.1:3.32);
+            if (!OceanWorld.TryLand(toeX,toeZ,out float exit,out var up) ||
+                Habitat.Sample(toeX,toeZ,exit + LandingGear.Feet[0].y,up).Grass < .32f) return false;
+            int dry = 0;
+            for (int j = 0; j < 8; j++)
+            {
+                double e = x + 32 * Math.Cos(j * Math.PI / 4);
+                double n = z + 32 * Math.Sin(j * Math.PI / 4);
+                if (!OceanWorld.TryLand(e, n, out float deck, out var normal) || deck < 2) continue;
+                dry++;
+                score += Habitat.Sample(e, n, deck + LandingGear.Feet[0].y, normal).Grass * .10f;
+            }
+            if (dry < 7 || OceanWorld.Height(x + 8, z + 24) < 2) return false;
+            if (OceanWorld.Height(x, z + 64) < y && OceanWorld.Height(x, z + 160) < 0) score += .55f;
+            return true;
         }
 
         static bool Survey(int x, int z, float height, out LandingSite site, out float relief) =>

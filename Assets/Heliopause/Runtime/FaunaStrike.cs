@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using System;
 using UnityEngine;
 using static Heliopause.OceanWorld;
 
@@ -6,9 +6,7 @@ namespace Heliopause
 {
     public sealed partial class FaunaField
     {
-        // Keep identities for the session, but only a bounded set of local
-        // poses. A herd's original patch can unload independently of a body.
-        readonly HashSet<(int world,uint seed,uint id)> killed=new();
+        // LifeLedger remembers who died. Only a bounded set of bodies is kept here.
         readonly Remains[] remains=new Remains[Capacity];
         readonly Renderer[][] suspension=new Renderer[4][];
         double lastEast,lastNorth;
@@ -25,14 +23,15 @@ namespace Heliopause
             public uint hunter;
         }
 
-        public int DeathCount => killed.Count;
+        public int DeathCount { get; private set; }
         public int CarcassCount { get; private set; }
         public ref readonly FaunaContact Carcass(int index)
         {
-            if((uint)index>=(uint)CarcassCount) throw new System.ArgumentOutOfRangeException(nameof(index));
+            if((uint)index>=(uint)CarcassCount) throw new ArgumentOutOfRangeException(nameof(index));
             return ref remains[index].pose;
         }
-        bool WasKilled(uint id) => killed.Count!=0 && killed.Contains((world,seed,id));
+
+        static bool Fallen(in FaunaContact p) => LifeLedger.Dead(p.Herd,p.Seat,p.Generation);
 
         void StrikeAnimals(float dt)
         {
@@ -67,6 +66,7 @@ namespace Heliopause
                         game.Local.Contacts.Add(game,a.pose.Name,game.Rotation*point,hit.speed);
                         var away=new Vector2(hit.normal.x,hit.normal.z).normalized;
                         if(away==Vector2.zero) away=Vector2.Dot(a.pose.Direction,Vector2.right)>=0?Vector2.right:Vector2.left;
+                        Offend(i);
                         if(hit.speed>=3.5f || hit.normal.y<-.55f && hit.speed>=2)
                             Collapse(i,away,hit,dt);
                         else
@@ -74,6 +74,7 @@ namespace Heliopause
                             // A slow brush physically shoves the animal clear
                             // and alerts its family, even at idle throttle.
                             a.shove=away;
+                            if(hit.speed>1.2f) a.mind.lame=600;
                             var step=away*(.035f+hit.speed*dt*(1-hit.time));
                             double x=a.pose.East+step.x,z=a.pose.North+step.y;
                             if(!Free(in a.pose,x,z,point.sqrMagnitude,out var y,out var up)) continue;
@@ -156,7 +157,7 @@ namespace Heliopause
                 {
                     var gear=game.damage.skin.GetComponent<LandingGear>();
                     if(!gear) continue;
-                    suspension[i]=System.Array.ConvertAll(gear.Parts(i),part=>part.GetComponent<Renderer>());
+                    suspension[i]=Array.ConvertAll(gear.Parts(i),part=>part.GetComponent<Renderer>());
                 }
                 foreach(var part in suspension[i])
                 {
@@ -202,8 +203,9 @@ namespace Heliopause
             var p=animal.pose;
             var crew=game.Crew;
             var network=crew is {Active:true}?crew.Get<CrewMortality>():null;
-            if(network?.Awaiting((world,seed,p.Id))==true) return;
+            if(network?.Awaiting((world,seed,p.Herd,p.Seat,p.Generation))==true) return;
             p.Dead=true;
+            p.Fell=LifeClock.Now;
             p.Clearance=float.PositiveInfinity;
             p.Scuffs=(Vector2[])p.Scuffs.Clone();
             float side=Mathf.Sqrt(Mathf.Max(0,1-hit.normal.y*hit.normal.y));
@@ -224,13 +226,31 @@ namespace Heliopause
             // Keep the animal live until the host commits its identity.
             if(crew is {Active:true,IsHost:false}) return;
             if(hunter!=0) PredationCount++;
-            killed.Add((world,seed,p.Id));
+            Mourn(in animal);
+            DeathCount++;
+            if(network==null)
+            {
+                // The host writes the ledger for a crew.
+                int year=(int)Math.Floor(LifeClock.Year(p.Herd,LifeClock.Now));
+                LifeLedger.Add(LifeLedger.Compose(p.Herd,p.Species,p.Seat,year-(ushort)(year-p.Generation),LifeClock.Now,hunter!=0?LifeCause.Hunter:LifeCause.People));
+            }
             Detector.Forget(p.Id);
             game.Pack.Scanner.Forget(p.Id);
             if(CarcassCount==remains.Length)
-                System.Array.Copy(remains,1,remains,0,--CarcassCount);
+                Array.Copy(remains,1,remains,0,--CarcassCount);
             remains[CarcassCount++]=body;
             Remove(index);
+        }
+
+        // Those that knew it will come back to where it fell.
+        void Mourn(in Animal fallen)
+        {
+            for(int b=0;b<bandCount;b++)
+            {
+                if(bands[b].id!=fallen.pose.Herd) continue;
+                (bands[b].lost,bands[b].grief)=(fallen.pose.Id,150);
+                (bands[b].lostEast,bands[b].lostNorth)=(fallen.pose.East,fallen.pose.North);
+            }
         }
 
         static void Settle(ref Remains body,float dt)

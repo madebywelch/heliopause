@@ -8,11 +8,12 @@ Each creature is a Python module. Blender 5.3.1 turns it into a packed mesh, two
 blender -b -P Tools/Blender/fauna/build.py -- reedhart --sketch /tmp/look side,head  # the painted sculpt in 20 seconds
 blender -b -P Tools/Blender/fauna/build.py -- reedhart           # about 4 minutes, with the bake
 blender -b -P Tools/Blender/fauna/build.py -- reedhart --quick   # mesh and weights only, keeps the old maps
+blender -b -P Tools/Blender/fauna/far.py -- Reedhart             # the fifth level, after every build
 blender -b -P Tools/Blender/fauna/look.py -- Reedhart /tmp/look side,head,eye,foot --wire
 blender -b -P Tools/Blender/fauna/look.py -- Reedhart /tmp/look side --bend neck0=40 jaw=12
 ```
 
-Work in sketches. They skip the remesh and write no game files. The views are `side`, `left`, `front`, `rear`, `top`, `head`, `face`, `profile`, `eye`, `foot`, `hock`, `shoulder`, `mouth` and `under`, framed from the skeleton. A quick build changes the unwrap, so run the full build before you commit. `look.py` reads the game files back, which also tests the export. `--level 0..3` selects a level of detail and `--bend` pitches bones in degrees.
+Work in sketches. They skip the remesh and write no game files. The views are `side`, `left`, `front`, `rear`, `top`, `head`, `face`, `profile`, `eye`, `foot`, `hock`, `shoulder`, `mouth` and `under`, framed from the skeleton. A quick build changes the unwrap, so run the full build before you commit. Every build writes four levels and drops the fifth, so the order is always `build.py`, then `far.py`. `look.py` reads the game files back, which also tests the export. `--level 0..4` selects a level of detail and `--bend` pitches bones in degrees.
 
 | File | Holds |
 | --- | --- |
@@ -24,10 +25,17 @@ Work in sketches. They skip the remesh and write no game files. The views are `s
 | `tidecrown.py` | Lumen. A six-legged wader with bare stilts, a drooping nose and a crown |
 | `frostback.py` | Rime. A humped, heavy grazer under a skirt of guard hair, with plough horns |
 | `riftstalker.py` | Every world. A low hunter with a heavy forehand, tusks and claws |
+| `ledgehorn.py` | Vesper's mountains and Rime's ridges. A hump-shouldered climber on split, soft-soled hooves under ringed horns |
+| `stonepip.py` | Every world. A round burrower that stands up to watch, sculpted at four times life size |
+| `ferndiver.py` | Vesper and Lumen. A shy browser under the ferns, sculpted at twice its size |
+| `galekite.py` | Vesper, Ochre and Rime. A scavenger on wings of bare skin |
+| `far.py` | Appends a level of about 300 triangles to a finished pack |
 | `look.py` | Studio renders of the packed result |
 | `Runtime/FaunaRig.cs` | Reads the pack, owns the meshes and the bone buffer, draws each level instanced |
 | `Runtime/FaunaBuild.cs` | One record for each species: feet, gait, resting pose, carriage of the head and the shape that rays hit |
 | `Runtime/FaunaMotion.cs` | Poses one animal from its `FaunaContact` and its build |
+| `Runtime/FlightMotion.cs` | Poses the Galekite in the air and on the ground |
+| `Runtime/FaunaBuild<Name>.cs` | The records of the newer animals, with their own posers and acts |
 | `Shore/Resources/FaunaRig.shader` | Skinning, coat, bare skin, horn, eyes and quills |
 
 Outputs are `Models/Resources/<Name>.bytes`, `Models/Fauna/<Name>Hide.png` (pigment, with the kind of surface in alpha) and `Models/Fauna/<Name>Form.png` (tangent normal in red and green, sky occlusion in blue, thickness in alpha).
@@ -52,13 +60,21 @@ Loose parts are appended after the bake and carry a kind in the last vertex chan
 
 QuadriFlow can pinch a thin limb shut. The build measures how far each polygon lies from the sculpt, strictest at the eyelids, and mirrors the better half of the body onto the other. Set `SEED` to `None` to search 12 seeds, then record the one it keeps. The log names the worst places. If the same place fails in every seed, use smaller cells across it. Sheets thinner than three cells, such as ears, belong in `THIN` and are laid out by hand in `sheets()`.
 
-Most animals have about 80,000, 24,000, 6,500 and 1,700 triangles at their four levels. The Frostback has 200,000 at the first, two thirds of it hair. The game switches at 7.5, 20 and 52 m, corrected for field of view.
+Most animals have about 80,000, 24,000, 6,500 and 1,700 triangles at their four levels. The Frostback has 200,000 at the first, two thirds of it hair. The game switches at 7.5, 20 and 52 m, corrected for field of view, for `Scale` and for `Bulk`.
+
+### The far level
+
+`far.py` reduces the last level of a finished pack to about 300 triangles for animals that are only seen at 200 m and more. It keeps weights, coat coordinates and horns and leaves out eyes and hair. The levels before it stay byte for byte the same. It prints how much of one pixel the outline changes at 200, 500 and 1,000 m. `far.py -- Stonepip=120` asks for another number. A colony never needs one, because nothing of it is drawn beyond 140 m.
+
+### Small animals
+
+Lids, lips and skin are measured for a body about a metre long. Sculpt a small animal several times too large and give it the inverse as its `Scale`. The Stonepip is made at four times life size and lives at a scale of about .25, which also brings its levels four times nearer. Leave its `Bulk` at 1.
 
 ## Bones and weights
 
 `bones()` lists name, parent, pivot and the end of the segment that claims skin. A bone with no end, such as an eyelid, gets its weights in `special()`. `region()` limits each bone to its own body parts, so the belly never follows a knee. Claims start hard and diffuse over the surface by the distance in `reach()`: 75 mm on the trunk, 14 mm at a fetlock. Each vertex keeps four weights.
 
-The motion code finds bones by name and `skeleton()` writes them. A limb is `front|middle|rear` + `Blade|Upper|Fore|Cannon|Pastern|Hoof` + `L|R`. Hind limbs have no blade. The rest are `root`, `pelvis`, `spine0-5` (3 is the middle, 5 the chest), `neck0-3`, `head`, `jaw`, `tongue`, `muzzle`, `tail0-4`, `belly`, and `ear`, `tip`, `eye`, `upper` and `lower` with a side. `middle` limbs and `sail0-3` are optional. A paw uses the same names: its `Pastern` and `Hoof` are the toes. `hinges()` gives an axis to joints that do not turn about the animal's right. A positive turn closes a lid and opens the jaw.
+The motion code finds bones by name and `skeleton()` writes them. A limb is `front|middle|rear` + `Blade|Upper|Fore|Cannon|Pastern|Hoof` + `L|R`. Hind limbs have no blade. The rest are `root`, `pelvis`, `spine0-5` (3 is the middle, 5 the chest), `neck0-3`, `head`, `jaw`, `tongue`, `muzzle`, `tail0-4`, `belly`, and `ear`, `tip`, `eye`, `upper` and `lower` with a side. `middle` limbs and `sail0-3` are optional. Extra bones that the shared motion does not know, such as the Ledgehorn's `hornL`, `hornR` and `beard`, go last in the list, where the animal's own poser finds them. They let one mesh serve a kid, a ewe and an old ram. A module may also offer `solid()`, how much of it stops the light, `drape()`, weights for flat skin, `SOFT`, a crease at the midline, `FRAMING`, stand-in joints for the shots, and `sheets()` of mixed polygons. A paw uses the same names: its `Pastern` and `Hoof` are the toes. `hinges()` gives an axis to joints that do not turn about the animal's right. A positive turn closes a lid and opens the jaw.
 
 Rest rotations are all identity. A bone's matrix is its turn in body space about its pivot, so there is no bind pose to export.
 
@@ -76,19 +92,28 @@ Rest rotations are all identity. A bone's matrix is its turn in body space about
 
 Every input is eased and joint turns are blended, never positions. A state change cannot pop or stretch a bone.
 
+### Acts, leaps and posers of their own
+
+- `FaunaBuild.Acts` gives a `FaunaGesture` for an act and its age: degrees added to the neck and face, how far the body rears or kneels. The shared motion eases it in.
+- A climber publishes `Leap` from 0 to 1 while it is in the air, the pitch of the arc in `Air.w` and the sink of the chest at take-off and landing in `Air.z`.
+- `FaunaBuild.Pose` replaces the shared motion. `ClimberMotion` wraps it and adds three bones. `PipMotion` solves every posture once and mixes pictures of them, because sixty animals can be in sight.
+
 ## Add a species
 
 1. Copy the nearest module. Give it a reason for its form, then change the joints and check sketches before you paint. Do not start from a finished coat.
 2. Leave out `middle` for a four-legged animal.
 3. Copy a `Skin.mat` and the two texture `.meta` files with new GUIDs. Form is linear, Hide is sRGB, both use high quality compression. The material holds what differs in the shader: scales or hair, where ribs, nose and age marks lie, iris, pupil, hair and horn. Its colours are linear.
-4. Add a record to `FaunaBuild.All` at its species index. Take `Feet`, `Lip`, `Nape` and `Head` from the sculpt. Everything else is character.
+4. Implement the partial method of its name in `Runtime/FaunaBuild<Name>.cs`. The first five are listed in `FaunaBuild.All`. Take `Feet`, `Lip`, `Nape` and `Head` from the sculpt. Everything else is character.
 5. List the new files in `Tools/FloraView/build.sh`.
-6. Run the ecology checks, which walk every record through its gaits. Then capture the motion strips.
+6. Run `far.py`.
+7. Run the ecology checks, which walk every record through its gaits. Then capture the motion strips.
 
 ```sh
 HELIOPAUSE_LOOK_VIEWS=walk,trot,bound,turn,graze,idle,rest,start,fall Tools/Tests/Look/render.sh "$PWD" /tmp/motion
 HELIOPAUSE_LOOK_VIEWS=riftstalker-stalk,riftstalker-pounce,riftstalker-face Tools/Tests/Look/render.sh "$PWD" /tmp/hunt
 HELIOPAUSE_LOOK_VIEWS=herd,cost,frostback-cost Tools/Tests/Look/render.sh "$PWD" /tmp/herd
+HELIOPAUSE_LOOK_VIEWS=ledgehorn,ledgehorn-leap,ledgehorn-file,ledgehorn-clash Tools/Tests/Look/render.sh "$PWD" /tmp/cliff
+HELIOPAUSE_LOOK_VIEWS=stonepip,stonepip-town,far-level Tools/Tests/Look/render.sh "$PWD" /tmp/town
 ```
 
 The first command saves ten frames of each Reedhart motion over a ruled floor and prints hoof slip. Prefix a motion with the name of another animal. The last follows the live herd through an alarm and times 24 animals, two of them hunters.

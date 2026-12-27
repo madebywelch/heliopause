@@ -85,7 +85,7 @@ namespace Heliopause
                         var desired=right*(lane-Vector2.Dot(delta,right));
                         var step=dir*(s*3.5f)+Vector2.ClampMagnitude(desired,s*1.3f);
                         double px=a.pose.East+step.x,pz=a.pose.North+step.y;
-                        if(!Support(px,pz,out float ground,out _) || Blocked(px,pz,ground,a.pose.Scale)) break;
+                        if(!Support(px,pz,in FaunaTemper.Of(a.pose.Species).Foot,out float ground,out _) || Blocked(px,pz,ground,a.pose.Scale)) break;
                         reaches++;
                     }
                     members++;
@@ -124,9 +124,9 @@ namespace Heliopause
 
             // Measure net displacement, not footsteps. A runner can travel
             // several metres while circling the same pair of obstacles.
-            public void Progress(in FaunaContact p,float dt)
+            public void Progress(in FaunaContact p,bool wants,float dt)
             {
-                if(!p.Running && !p.Regrouping) { duration=0; attempt=0; return; }
+                if(!wants || !p.Running && !p.Regrouping && p.Act!=FaunaAct.Walk) { duration=0; attempt=0; return; }
                 if(braking || pivot && count>0 && Mathf.Abs(p.TurnRate)>.1f) return;
                 if(duration==0 || DistanceSq(p.East-originX,p.North-originZ)>2.25f)
                 {
@@ -304,7 +304,7 @@ namespace Heliopause
         {
             var trail=a.trail;
             ref var p=ref a.pose;
-            trail.Progress(in p,dt);
+            trail.Progress(in p,goal.sqrMagnitude>.001f,dt);
             if(trail.alarm!=a.member.Running || goal.sqrMagnitude<.001f ||
                 trail.count>0 && trail.attempt==0 && Vector2.Dot(trail.desired,goal)<0)
                 trail.Clear();

@@ -10,6 +10,9 @@ namespace Heliopause
     {
         internal float Floor(int index) => animals[index].ground;
 
+        // Of a possible hundred, how sure it is that something is wrong.
+        internal int Wary(int index) => Mathf.RoundToInt(100*animals[index].mind.suspicion);
+
         // The standing body as drawn, before its scale.
         internal Bounds Body(int index) => models.RestBounds(animals[index].pose.Species);
 
@@ -180,7 +183,7 @@ namespace Heliopause
             // A carcass lies on its flank.
             if(a.Dead) { size=new(size.y,size.x,size.z); centre=a.Position+ahead*(a.Scale*body.center.z)+up*size.y; }
             return new Creature { hunter=a.Predator,index=i,quarry=a.Quarry,name=a.Name,
-                activity=a.Dead ? "DEAD" : game.Fauna.Detector.Observe(a),at=a.Position,forward=ahead,up=up,
+                activity=a.Dead ? "DEAD" : $"{game.Fauna.Detector.Observe(a)}   wary {game.Fauna.Wary(i)}",at=a.Position,forward=ahead,up=up,
                 centre=centre,half=size,speed=a.Dead ? 0 : a.Speed };
         }
 

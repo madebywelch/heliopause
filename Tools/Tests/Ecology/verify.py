@@ -30,8 +30,15 @@ def main():
     flight.LANES = ("ecology",)
     flight.HARNESS = Path("Tools/Tests/Ecology/EcologyChecks.cs")
     flight.INJECT = Path("Assets/Heliopause/Runtime/EcologyChecks.cs")
+    # Every other *Checks.cs here belongs to the same class and compiles beside it.
+    parts = [flight.HARNESS.parent / p.name for p in sorted((ROOT / flight.HARNESS.parent).glob("*Checks.cs"))
+             if p.name != flight.HARNESS.name]
+    base = flight.revision
+    flight.revision = lambda root, player=False: {**base(root, player), **{p: flight.stamp(root / p) for p in parts}}
     before = flight.revision(ROOT)
     files, digest = flight.snapshot(ROOT, before)
+    for part in parts:
+        files[flight.INJECT.with_name(part.name)] = files.pop(part)
     return 0 if flight.run("ecology", files, digest, before, timeout) else 1
 
 

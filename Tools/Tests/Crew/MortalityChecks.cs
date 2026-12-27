@@ -22,14 +22,15 @@ namespace Heliopause
                 return CrewMortality.Read(reader,out decoded) && stream.Position==stream.Length;
             }
 
-            var p=new FaunaContact{Herd=57,Species=0,Rank=2};
-            if(!FaunaPopulation.Profile(ref p,17)) throw new InvalidOperationException("mortality fixture");
+            var p=new FaunaContact{Herd=57,Species=0};
+            while(!FaunaPopulation.Profile(ref p,17)) if(++p.Seat==FaunaPopulation.Seats(0)) throw new InvalidOperationException("mortality fixture");
+            int born=FaunaPopulation.Occupant(57,0,p.Seat,LifeClock.Year(57,17)).Year;
             p.East=1932587.003;
             p.North=-2348584.273;
             p.Direction=Vector2.up;
             p.Clearance=float.PositiveInfinity;
             p.Impact=new(.35f,-.6f);
-            var hit=new CrewMortality.Record{world=0,seed=OceanWorld.Seed(0),stamp=17,
+            var hit=new CrewMortality.Record{world=0,seed=OceanWorld.Seed(0),stamp=17,born=born,wait=3,cause=LifeCause.Hunter,
                 body=new(){pose=p,normal=Vector3.up,ground=12.5f,slide=new(.12f,.05f),meat=.7f,hunter=33}};
             if(!Decode(hit,out var copy) || copy.Id!=hit.Id || copy.body.hunter!=33 ||
                 !copy.body.pose.Dead || copy.body.pose.North!=p.North || copy.body.pose.East!=p.East ||
@@ -54,6 +55,38 @@ namespace Heliopause
             hit.body.normal=Vector3.up;
             hit.body.pose.East=double.NaN;
             if(Decode(hit,out _)) throw new InvalidOperationException("invalid wound position accepted");
+            hit.body.pose.East=p.East;
+            if(!Decode(hit,out copy) || copy.Line.next!=born+3 || copy.Line.seat!=p.Seat || copy.cause!=LifeCause.Hunter)
+                throw new InvalidOperationException("the ledger lost its line");
+            hit.body.pose.Generation++;
+            if(Decode(hit,out _)) throw new InvalidOperationException("a death of another generation accepted");
+            hit.body.pose.Generation--;
+            hit.body.pose.Seat=FaunaPopulation.MaxFamily;
+            if(Decode(hit,out _)) throw new InvalidOperationException("a death in a seat that no herd has accepted");
+            hit.body.pose.Seat=p.Seat;
+            hit.cause=LifeCause.Age;
+            if(Decode(hit,out _)) throw new InvalidOperationException("a natural end sent as a killing");
+            hit.cause=LifeCause.Hunter;
+            hit.wait=0;
+            if(Decode(hit,out _)) throw new InvalidOperationException("a calf before the death it follows");
+            // A packet cut anywhere or filled with noise is refused. It may run out
+            // of bytes, and nothing worse.
+            hit.wait=3;
+            using(var stream=new MemoryStream())
+            {
+                using var writer=new BinaryWriter(stream);
+                CrewMortality.Write(writer,hit);
+                var bytes=stream.ToArray();
+                var random=new System.Random(3);
+                for(int i=0;i<4000;i++)
+                {
+                    var bad=(byte[])bytes.Clone();
+                    for(int k=0;k<4;k++) bad[random.Next(bad.Length)]=(byte)random.Next(256);
+                    using var reader=new BinaryReader(new MemoryStream(bad,0,i%3==0?random.Next(bad.Length):bad.Length));
+                    try { CrewMortality.Read(reader,out _); }
+                    catch(EndOfStreamException) {}
+                }
+            }
             Debug.Log("CREW PASS animal death, predation and settled carcass records");
         }
     }

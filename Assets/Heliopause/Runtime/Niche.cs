@@ -2,28 +2,6 @@ namespace Heliopause
 {
     public static class Niche
     {
-        public static int Animal(float heath,float meadow,float wood,float marsh,float frost,float heat,float sample)
-        {
-            float temperate = 1f - frost - heat;
-            float reedhart = temperate * (meadow + .65f * wood);
-            float sailback = heat + temperate * .80f * heath;
-            float tidecrown = temperate * (.35f * wood + marsh);
-            float frostback = frost + temperate * .20f * heath;
-
-            float cumulative = reedhart;
-            if (reedhart > 0f && sample < 1f && sample < cumulative) return 0;
-            cumulative += sailback;
-            if (sailback > 0f && sample < 1f && sample < cumulative) return 1;
-            cumulative += tidecrown;
-            if (tidecrown > 0f && sample < 1f && sample < cumulative) return 2;
-
-            // Include the upper endpoint and absorb rounding gaps in the last positive interval.
-            if (frostback > 0f) return 3;
-            if (tidecrown > 0f) return 2;
-            if (sailback > 0f) return 1;
-            return 0;
-        }
-
         public static float Abundance(int kind,float heath,float meadow,float wood,float marsh,float frost,float heat)
         {
             float heathRate, meadowRate, woodRate, marshRate, frostRate, heatRate;

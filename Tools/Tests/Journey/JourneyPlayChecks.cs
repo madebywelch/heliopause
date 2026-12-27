@@ -16,7 +16,7 @@ namespace Heliopause
     public static partial class JourneyPlayChecks
     {
         const string Key="Heliopause.JourneyChecks.Step";
-        const uint Seed=404;
+        const uint Seed=404, Lizards=9u<<19|2050u<<7|1;
         static string DirectoryPath => Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
         public static void WriteFlight() => Begin(1);
         public static void ReadFlight() => Begin(2);
@@ -387,6 +387,11 @@ namespace Heliopause
                 !game.Message.Contains("not saved"),"the flight still saves after an undo on a spot marked again");
             game.Map.Delete(game,aground,hut);
             game.Map.Delete(game,aground,settled);
+            int here=OceanWorld.World;
+            OceanWorld.World=1;
+            LifeLedger.Add(LifeLedger.Compose(Lizards,FaunaKinds.Sailback,0,60,LifeClock.Now,LifeCause.People));
+            LifeLedger.Judge(Lizards,-1);
+            OceanWorld.World=here;
             Journey.Save(game);
             game.Local.Lift();
             game.Local.ManualEntry(.031,.02,10000,Vector3.forward*300);
@@ -427,6 +432,7 @@ namespace Heliopause
                 !game.Map.TrySurfacePin(2,out _,out _) && !game.Map.TrySurfacePin(3,out _,out _) &&
                 game.Map.SurfacePinCount(3)==1 && game.Map.Place(3,0) is {Name:"Home on the ridge",Kind:PlaceKind.Home,Shared:false},
                 "pin order and tracked landmarks survive restart independently of freight and the active destination");
+            Require(LifeLedger.Dead(Lizards,0,60) && LifeLedger.Trust(Lizards)<-.9f,"the herds remember who was shot and by whom");
             var job=game.Manifest.Focus;
             Require(job!=null && job.Condition==.55f && job.Stage==FreightStage.Secured &&
                 Math.Abs(game.Latitude*OceanWorld.Radius-job.DropEast+24)<.01 &&

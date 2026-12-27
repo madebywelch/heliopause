@@ -22,15 +22,32 @@ namespace Heliopause
                     FaunaAge.Juvenile=>"JUVENILE",FaunaAge.Adolescent=>"ADOLESCENT",
                     FaunaAge.Elder=>"ELDER",_=>"ADULT"
                 };
-                Role=animal.Role switch {
-                    FaunaRole.Leader=>"HERD LEADER",FaunaRole.Sentinel=>"SENTINEL",
-                    FaunaRole.Dependent=>"DEPENDENT",FaunaRole.Hunter=>"HUNTER",_=>"FORAGER"
-                };
+                Role=Place(in animal);
                 Predator=animal.Predator;
                 Years=animal.AgeYears;
                 Diet=diet;
             }
         }
+
+        // Its place among the others, in plain words.
+        public static string Place(in FaunaContact animal) => animal.Role switch {
+            FaunaRole.Hunter=>animal.Maturity<1?"WITH ITS MOTHER":animal.Dependents>0?"MOTHER":"HUNTS ALONE",
+            FaunaRole.Dependent=>animal.Age==FaunaAge.Juvenile?"WITH ITS MOTHER":"NOT YET GROWN",
+            FaunaRole.Leader=>"LEADS THE BAND",
+            _=>animal.Dependents>0?"MOTHER":animal.Role==FaunaRole.Sentinel?"KEEPS WATCH":animal.Male?"BULL":"ONE OF THE BAND"
+        };
+
+        // What an act is called by someone who sees it.
+        static string Word(in FaunaContact animal) => animal.Act switch {
+            FaunaAct.Drink=>"DRINKING",FaunaAct.Wade=>"FEEDING UNDER WATER",FaunaAct.Lick=>"LICKING SALT",
+            FaunaAct.Bask=>"WARMING IN THE SUN",FaunaAct.Nurse=>animal.Maturity<1?"SUCKLING":"NURSING",
+            FaunaAct.Nuzzle=>"GREETING",FaunaAct.Play=>"PLAYING",FaunaAct.Display=>"SHOWING ITS SIZE",
+            FaunaAct.Parallel=>"SIZING UP A RIVAL",FaunaAct.Clash=>"FIGHTING A RIVAL",FaunaAct.Shove=>"SHOVING",
+            FaunaAct.Court=>"COURTING",FaunaAct.Guard=>"GUARDING A MATE",FaunaAct.Mark=>"MARKING ITS GROUND",
+            FaunaAct.Call=>"CALLING",FaunaAct.Ambush=>"LYING IN WAIT",FaunaAct.Drag=>"DRAGGING A KILL",
+            FaunaAct.Stand=>"STANDING BY THE DEAD",FaunaAct.Limp=>"LAME",FaunaAct.Ring=>"HOLDING THE RING",
+            FaunaAct.Freeze=>"HIDING",_=>null
+        };
 
         public struct Track
         {
@@ -148,8 +165,9 @@ namespace Heliopause
 
         // Classify the visible pose at the time of the fix. Lowering a
         // head alone doesn't establish contact with a particular plant.
-        internal string Observe(in FaunaContact animal)
+        public string Observe(in FaunaContact animal)
         {
+            if(Word(in animal) is {} act && !(animal.Alarm>.5f && animal.Speed>=2.5f)) return act;
             if(animal.Rest>=.5f) return "RESTING";
             string meal=animal.FeedingOn;
             if((animal.Predator?animal.Feeding:animal.Graze>.75f) && !string.IsNullOrEmpty(meal))
@@ -165,6 +183,7 @@ namespace Heliopause
                 if(animal.Hunt==HuntPhase.Stalking) return "STALKING";
             }
             if(animal.Alarm>.5f && animal.Speed>=2.5f) return "FLEEING";
+            if(animal.Waiting) return "WAITING TO DRINK";
             if(animal.Vigilance>=.5f) return "WATCHING";
             if(animal.Graze>.5f) return "FORAGING";
             return animal.Speed>.05f?"TRAVELLING":"AT EASE";

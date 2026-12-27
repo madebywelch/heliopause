@@ -62,28 +62,6 @@ namespace Heliopause
         }
     }
 
-    public sealed partial class FaunaField
-    {
-        // Reuse the normal population order and the same support tests.
-        // Do not advance AI, damage, hunger, weather or the expedition clock.
-        internal void WarmLanding(ref int patches)
-        {
-            if(patches==0) Tick(0,false);
-            int x=(int)Math.Floor(eyeX/Side+.5),z=(int)Math.Floor(eyeZ/Side+.5);
-            double until=Time.realtimeSinceStartupAsDouble+.0015;
-            int limit=Math.Min(25,patches+3);
-            while(patches<limit)
-            {
-                int k=(search+12)%25;
-                Populate(x+k%5-2,z+k/5-2);
-                search=(search+1)%25;
-                patches++;
-                if(Time.realtimeSinceStartupAsDouble>=until) break;
-            }
-            Tick(0);
-        }
-    }
-
     // Resolve the camera's actual colour and depth buffers. Nothing is read
     // back from the GPU and no second scene or substitute planet is drawn.
     internal sealed class WorldEntry : ScriptableRenderPass,IDisposable

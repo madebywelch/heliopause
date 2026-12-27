@@ -54,6 +54,7 @@ namespace Heliopause
         // through it. Older saves have neither.
         public string Ground;
         public HullDamage.ScourRecord Scour;
+        public string Life; // What LifeLedger remembers of the herds. Null in older journeys
 
         // Null for a ship this build does not know.
         internal ShipType Hull => Ship==0?ShipType.Of(Sounder):ShipType.Find(Ship);
