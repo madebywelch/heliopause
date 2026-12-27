@@ -59,6 +59,9 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Ship pose, drive, doors, air, water, reactor | Its pilot | Snapshot |
 | A pilot's body | That pilot | Snapshot, on a deck or at a `Place` |
 | Hull damage, cabin switches, pack and suit, vehicles | Its pilot | State. A vehicle is named by its owner and its place in their garage. |
+| A safety line in orbit | The pilot on it | Its rail and length, with the body. Everyone hangs the same line from those. |
+| Whether the drives are locked for someone outside, and the door shut behind the last one in | Nobody. The captain's machine sees who is outside and how much suit air they have. | Not sent |
+| Air going out before a door opens | Nobody. A passenger sees a room open to space while every door is shut. | Not sent |
 | A pilot's shared places on the map | That pilot | State, whole list, on change. Private places are never sent. |
 | A freight case, also on the bed of a vehicle | The captain who booked it | Cargo facts, when they change |
 | Live animals and fish | One nearby pilot, the lowest number in range | Stream |

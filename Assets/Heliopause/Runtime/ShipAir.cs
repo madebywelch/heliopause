@@ -270,7 +270,8 @@ namespace Heliopause
         {
             bool sounder=CargoRamp!=null;
             Atmosphere.Step(dt,AmbientPressure,systems.IsOn("Ventilation") && damage.Integrity>0,Model,sounder,
-                hatch:HatchAperture,ramp:CargoRamp?.Aperture??0,engineering:Bay.Door.Aperture,
+                hatch:Mathf.Max(HatchAperture,Bleeds(ShipAir.Room.Cabin)?Bleed:0),
+                ramp:Mathf.Max(SternDraught,Bleeds(ShipAir.Room.Cargo)?Bleed:0),engineering:Bay.Door.Aperture,
                 cargo:Bay.CargoDoor?.Aperture??0,wet:joinery.WetAperture,holes:damage.Leaks);
             double demand=BreathDemand*dt;
             var layout=ShipAir.For(Model,sounder);

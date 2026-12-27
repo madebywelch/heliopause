@@ -30,7 +30,7 @@ namespace Heliopause
         // leaves them no room. They stay folded clear of the opening.
         internal bool Parked => Overturned || parked;
         bool parked;
-        public bool Requested => Grounded && (Parked || !manualStow);
+        public bool Requested => Grounded && (Parked || !manualStow) || game.SpaceSteps;
         public bool Fallback { get; private set; }
         public bool CanOpen => Deployment==1 && Requested && !pathBlocked;
         public bool Ready => CanOpen && !Parked;
@@ -187,6 +187,8 @@ namespace Heliopause
             if(game.Outside && (!Kestrel || !Requested || Deployment==1 || InStairSweep)) return;
             bool landed=Grounded;
             if(!landed) manualStow=false;
+            // Over nothing at all the treads lie level with the deck.
+            if(game.SpaceSteps && Deployment<1) pitch=Grade;
             var site=game.weather.landscape;
             var position=site.gameObject.activeInHierarchy ? site.position : game.Local.Position;
             bool moved=landed && (!sampled || (lastPosition-position).sqrMagnitude>.000004f

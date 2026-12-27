@@ -44,6 +44,13 @@ namespace Heliopause
                     c.Body(Chrome,new(s*2065,475+i*556,-17296),14,435,5,6,2);
                 c.Body(Rescue,new(s*1980,1320,-17299),29,2230,13,13,4);
             }
+            // Somewhere to clip a safety line, inside the frame and clear of the leaves.
+            c.Body(Chrome,new(1795,1160,-17400),28,28,540,14,5,Quaternion.Euler(-90,0,0));
+            foreach(int y in new[]{915,1405})
+            {
+                c.Body(Alloy,new(1846,y,-17400),34,34,104,17,5,Across);
+                c.Body(Rescue,new(1890,y,-17400),78,92,18,16,4,Across);
+            }
         }
 
         static void Console(FreightCasting c)

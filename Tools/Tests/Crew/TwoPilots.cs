@@ -90,7 +90,7 @@ namespace Heliopause
             var deadline=now+limit;
             while(!ready())
             {
-                if(now>deadline) throw new TimeoutException($"{label}; active={crew?.Active}, title={(game && game.AtTitle)}, count={crew?.Pilots?.Length}, peer={crew?.LocalPeer}, status={crew?.Status}, menu={game?.Paused}, message={game?.Message}, prompt={game?.Prompt}, feet={game?.transform.position}, stern={game?.ObservedRamp?.Progress}");
+                if(now>deadline) throw new TimeoutException($"{label}; active={crew?.Active}, title={(game && game.AtTitle)}, count={crew?.Pilots?.Length}, peer={crew?.LocalPeer}, status={crew?.Status}, menu={game?.Paused}, message={game?.Message}, prompt={game?.Prompt}, feet={game?.transform.position}, stern={game?.ObservedRamp?.Progress}, hatch={game?.HatchAperture}, walk={game?.Walk?.State} on {game?.Walk?.Line.On}, blocked={game?.HatchBlocked}, others={string.Join(";",Array.ConvertAll(crew?.Pilots??Array.Empty<CrewPilot>(),p=>$"{p.Peer} floats {p.Frame.Floating} outside {p.Frame.Outside} rail {p.Frame.Rail} feet {p.Frame.Feet}"))}");
                 yield return null;
             }
             Debug.Log("CREW PASS "+Role+" "+label);
@@ -569,6 +569,8 @@ namespace Heliopause
                 yield return Tap(Key.J);
                 Verify(!game.Route.Active && !game.Route.Assisting && game.Message.Contains("SEAL") &&
                     game.SideHatchOpen,"J refuses warp without closing the hatch, "+game.Message);
+                yield return Sync("refused");
+                yield return Outside();
                 Verify(game.SealDoors(),"captain starts sealing ship for warp");
                 yield return Wait("ready for warp",()=>game.DoorsLocked && !game.DoorOpen && game.seal.enabled);
                 yield return Sync("plotted");
@@ -576,6 +578,8 @@ namespace Heliopause
             }
             else
             {
+                yield return Sync("refused");
+                yield return Outside();
                 yield return Wait("passenger reads the range to the captain's destination",()=>game.InOrbit && !game.Route.Active &&
                     game.Route.DestinationSet && game.Route.DistanceKm>1000 && game.Route.Target.sqrMagnitude>.9f);
                 yield return Sync("plotted");
@@ -643,6 +647,230 @@ namespace Heliopause
             }
             yield return Wait("the open limit reaches the passenger",()=>game.LimitText=="MAX" && game.Local.Position.y<height+20);
             yield return Sync("driven");
+        }
+
+        // The passenger steps out in orbit. The captain sees them on their line,
+        // cannot fly or shut the door on them, and gets the ship back afterwards.
+        IEnumerator Outside()
+        {
+            if(Helper)
+            {
+                yield return Wait("passenger is in orbit too",()=>game.InOrbit && game.SideHatchOpen);
+                Place(new Vector3(3.5f,.06f,KestrelWalk.Entrance));
+                yield return Wait("line clips on before the edge",()=>game.Walk.Holds(Lifeline.Rail.Hatch) && game.Outside);
+                game.Walk.Begin(new Vector3(2,.2f,.3f));
+                yield return Wait("passenger drifts out",()=>game.Walk.Floating && game.Walk.Line.Way>7);
+            }
+            else
+            {
+                yield return Wait("captain sees the passenger adrift on a line",()=>{
+                    var body=Find(Handler).Frame;
+                    return body.Floating && body.Outside && body.Rail==(int)Lifeline.Rail.Hatch && body.Line>6 && GameObject.Find("Lifeline");
+                });
+                // Every way to leave somebody behind, with the keys a pilot has.
+                var pace=game.Path.LocalVelocity;
+                var course=game.Rotation;
+                foreach(var keys in new[]{new[]{Key.W},new[]{Key.W,Key.LeftShift},new[]{Key.Space},new[]{Key.X},new[]{Key.LeftArrow},
+                    new[]{Key.Z},new[]{Key.H},new[]{Key.J},new[]{Key.T},new[]{Key.R}})
+                {
+                    typeof(Expedition).GetField("notice",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(game,"");
+                    KeyState(keys);
+                    yield return null;
+                    for(float t=0;t<.25f;t+=Time.deltaTime) yield return null;
+                    string told=game.Message;
+                    bool still=!game.Boosting && !game.Cruising && !game.Holding && !game.Leveling && game.Warp==1 &&
+                        !game.Route.Active && !game.Route.Assisting && game.FlightInput==Vector3.zero;
+                    KeyState();
+                    yield return null;
+                    Verify(still && told=="DRIVES LOCKED   CREW OUTSIDE",$"{string.Join("+",keys)} moves nothing with a passenger outside and says so, {told}");
+                }
+                Verify(game.CrewOutside && Quaternion.Angle(course,game.Rotation)<1 && (game.Path.LocalVelocity-pace).magnitude<20 &&
+                    !game.SealDoors() && game.SideHatchOpen,"the ship only coasts and the hatch stays open for a passenger outside");
+            }
+            yield return Sync("overside");
+            if(Helper)
+            {
+                KeyState(Key.F);
+                yield return Wait("passenger hauls back through the hatch",()=>!game.Walk.Floating && !game.Outside,40);
+                KeyState();
+                Verify(game.Recovery==0 && game.Feet.Grounded | game.Feet.Falling<1,"home on foot without a rescue");
+                Place(new Vector3(0,.06f,-2.8f));
+            }
+            yield return Wait("both see the passenger inside again",()=>!Find(Handler).Frame.Floating && !Find(Handler).Frame.Outside && Find(Handler).Frame.Rail==0);
+            // Nobody asked for it. The last one in has the hatch shut behind them.
+            yield return Wait("hatch shut behind the passenger",()=>!game.SideHatchOpen);
+            yield return Sync("inside-again");
+            yield return BothOutside();
+        }
+
+        static int Lines()
+        {
+            int n=0;
+            foreach(var t in FindObjectsByType<Transform>()) if(t.name=="Lifeline") n++;
+            return n;
+        }
+
+        void Take(Expedition.Station seat) => typeof(Expedition).GetMethod("SetStation",BindingFlags.Instance|BindingFlags.NonPublic)
+            .Invoke(game,new object[]{seat});
+
+        // Out of the hatch on a line, with a push.
+        IEnumerator StepOut(Vector3 push,Lifeline.Rail rail=Lifeline.Rail.Hatch)
+        {
+            Place(rail==Lifeline.Rail.Stern?new Vector3(0,.06f,-18.4f):new Vector3(3.5f,.06f,KestrelWalk.Entrance));
+            yield return Wait("own line clips on",()=>game.Walk.Holds(rail) && game.Outside);
+            game.Walk.Begin(push);
+        }
+
+        // Two lines from one rail, an impatient passenger, and a captain who
+        // reads the map and names a place out there with keys held down.
+        IEnumerator BothOutside()
+        {
+            yield return Wait("the cabin is full again",()=>game.Atmosphere.Pressure(ShipAir.Room.Cabin)>95 && !game.OnSuit,60);
+            yield return Sync("refilled");
+            if(Helper)
+            {
+                Place(new Vector3(1.4f,.06f,KestrelWalk.Entrance));
+                LookAt(game.steps.HatchBounds.center);
+                yield return Wait("passenger may open the hatch in orbit",()=>game.Prompt.Contains("Open to space"));
+                yield return Tap(Key.E);
+                yield return Wait("passenger is told that the air is going out",()=>game.Prompt.Contains("Venting"),5);
+                yield return Tap(Key.E);
+                yield return Wait("the hatch is open",()=>game.HatchAperture>.99f,30);
+                Verify(!game.Outside && !game.Walk.Floating && game.transform.position.x<2.2f,
+                    $"pressing twice throws no passenger out, feet {game.transform.position:F2}");
+            }
+            else
+            {
+                yield return Wait("the hatch moves",()=>game.HatchRequested,30);
+                float left=game.Atmosphere.Pressure(ShipAir.Room.Cabin);
+                Verify(left<5,$"the captain's hatch waits for the valve whatever a passenger presses, {left:F0} kPa left");
+                yield return Wait("the hatch is open",()=>game.HatchAperture>.99f,30);
+            }
+            yield return Sync("space-open");
+            // Whoever stands in the open ship at the end of their air has it shut for
+            // them, also when it is a passenger and nobody else notices.
+            if(Helper) typeof(Expedition).GetField("suitSeconds",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(game,110d);
+            yield return Wait("the ship shuts itself for a passenger out of air",()=>!game.SideHatchOpen);
+            yield return Wait("the passenger breathes cabin air again",()=>!game.OnSuit,60);
+            Verify(!game.Lost && (!Helper || game.SuitSeconds>70),$"with {game.SuitSeconds:F0} s left in the suit");
+            if(Helper) typeof(Expedition).GetField("suitSeconds",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(game,600d);
+            yield return Sync("breathing");
+            if(!Helper) Verify(game.OpenToSpace(),"captain opens the hatch from the helm for another trip");
+            yield return Wait("the hatch is open again",()=>game.HatchAperture>.99f,40);
+            yield return Sync("open-again");
+            if(!Helper)
+            {
+                Take(Expedition.Station.Walking);
+                yield return Wait("captain stands up",()=>game.Seat==Expedition.Station.Walking && !game.ChangingSeat);
+                yield return StepOut(new Vector3(1.8f,.3f,.9f));
+            }
+            yield return Wait("captain is outside",()=>Find(Owner).Frame.Floating);
+            yield return Sync("captain-out");
+            if(Helper) yield return StepOut(new Vector3(2,.1f,-.7f));
+            yield return Wait("each sees the other on a second line",()=>game.Walk.Floating && Find(Other).Frame.Floating &&
+                Find(Other).Frame.Rail==(int)Lifeline.Rail.Hatch && Find(Other).Frame.Line>5 && Lines()==2);
+            if(!Helper)
+            {
+                float gas=game.Walk.Gas;
+                yield return Tap(Key.M);
+                Verify(game.Map.Open && !game.Paused,"M opens the map while floating");
+                KeyState(Key.W,Key.F,Key.LeftShift);
+                yield return new WaitForSeconds(.5f);
+                Verify(game.Walk.Floating && !game.Walk.Hauling && game.Walk.Gas==gas,"keys held over the map move nobody");
+                KeyState(); yield return null;
+                yield return Tap(Key.K);
+                Verify(game.Map.Naming,"K marks the place below and asks for a name");
+                foreach(char c in "Far wreck")
+                {
+                    InputSystem.QueueTextEvent(keys,c);
+                    InputSystem.Update();
+                    yield return null;
+                }
+                KeyState(Key.F,Key.Space);
+                yield return new WaitForSeconds(.4f);
+                Verify(game.Map.Naming && game.Walk.Floating && !game.Walk.Hauling && game.Walk.Gas==gas,"typing a name pulls no line and burns no gas");
+                KeyState(); yield return null;
+                yield return Tap(Key.Enter);
+                int world=OceanWorld.World,last=game.Map.SurfacePinCount(world)-1;
+                Verify(!game.Map.Naming && game.Map.Place(world,last).Name=="Far wreck","the place has its name, "+game.Map.Place(world,last).Name);
+                game.Map.Delete(game,world,last);
+                yield return Tap(Key.M);
+                Verify(!game.Map.Open && game.Walk.Floating && !game.Feet.Grounded,"the map closes on a pilot who still floats");
+            }
+            yield return Sync("map-read");
+            if(!Helper)
+            {
+                KeyState(Key.F);
+                yield return Wait("captain hauls in past the other line",()=>!game.Walk.Floating && !game.Outside,45);
+                KeyState();
+                Verify(game.Recovery==0,"captain is home without a rescue");
+                Place(new Vector3(0,.06f,-2.8f));
+                yield return new WaitForSeconds(1.5f);
+                Verify(game.HatchRequested && game.SideHatchOpen && game.CrewOutside,"the hatch waits for the one still outside");
+                Take(Expedition.Station.Helm);
+                yield return null;
+                yield return Tap(Key.W);
+                Verify(game.Message.StartsWith("DRIVES LOCKED") && game.FlightInput==Vector3.zero,"the helm is still locked, "+game.Message);
+            }
+            yield return Sync("captain-in");
+            if(Helper)
+            {
+                KeyState(Key.F);
+                yield return Wait("passenger hauls in last",()=>!game.Walk.Floating && !game.Outside,45);
+                KeyState();
+                Verify(game.Recovery==0,"passenger is home without a rescue");
+                Place(new Vector3(0,.06f,-2.8f));
+            }
+            // The captain waits here for the whole way in from the end of the line.
+            yield return Wait("the last one in has the hatch shut",()=>!game.SideHatchOpen && !Find(Handler).Frame.Outside && Find(Handler).Frame.Rail==0,60);
+            yield return Wait("nobody's line is left behind",()=>Lines()==0);
+            yield return Sync("both-in");
+        }
+
+        // The passenger is on a line when a machine goes away.
+        IEnumerator LostOutside()
+        {
+            bool aft=Find(Owner).Sounder;
+            if(!Helper)
+            {
+                yield return Tap(Key.J);
+                yield return Wait("captain leaves warp",()=>!game.Route.Active && game.InOrbit);
+                typeof(Expedition).GetProperty(nameof(game.Path)).SetValue(game,new Orbit(.2,.1,OceanWorld.World));
+                yield return null;
+                game.UnlockDoors();
+                yield return Wait("captain may open the ship",()=>game.HatchRefusal==null,60);
+                game.OpenToSpace(aft?ShipAir.Room.Cargo:ShipAir.Room.Cabin);
+            }
+            yield return Wait("ship open for the last trip",()=>(aft?game.ObservedRamp?.Open==true:game.HatchAperture>.99f) && !game.Route.Active,40);
+            if(Helper) yield return StepOut(aft?new Vector3(.3f,.2f,-2.2f):new Vector3(2,.2f,.4f),aft?Lifeline.Rail.Stern:Lifeline.Rail.Hatch);
+            yield return Wait("passenger is adrift",()=>Find(Handler).Frame.Floating && Find(Handler).Frame.Line>6 &&
+                Find(Handler).Frame.Rail==(int)(aft?Lifeline.Rail.Stern:Lifeline.Rail.Hatch) && Lines()==1);
+            yield return Sync("overboard");
+            // In one of the pairs the guest goes first, in the others the host.
+            if(!Matched) yield break;
+            if(!IsHost)
+            {
+                crew.Disconnect();
+                yield return Title();
+                Verify(!game.Walk.Floating && Lines()==0,"leaving the session from the end of a line ends in a fresh ship");
+            }
+            else
+            {
+                yield return Wait("the passenger is gone",()=>crew.Pilots.Length==1);
+                yield return Wait("nobody is waited for",()=>!game.CrewOutside && !game.DoorOpen && Lines()==0,20);
+                if(!game.EngineOn) { yield return Tap(Key.I); yield return Wait("drive runs",()=>game.DriveReady); }
+                yield return Tap(Key.Z);
+                Verify(game.Cruising,"cruise can be set again, "+game.Message);
+                yield return Tap(Key.Z);
+                KeyState(Key.W);
+                yield return null;
+                yield return null;
+                Verify(game.FlightInput.z>0 && !game.Cruising,$"the drives answer again, input {game.FlightInput}, {game.Message}");
+                KeyState();
+            }
+            yield return Sync("vanished");
+            if(!IsHost) yield return Connect();
+            yield return Wait("both connected once more",()=>crew.Pilots?.Length==2,60);
         }
 
         IEnumerator Jump()
@@ -1119,6 +1347,7 @@ namespace Heliopause
             yield return Freight();
             yield return Transit();
             yield return Wait("passenger aboard before host loss",()=>Find(Handler).Aboard==Owner);
+            yield return LostOutside();
             // The supervisor terminates only this test's host after both markers exist.
             yield return Sync("drop");
             if(IsHost) { yield return Wait("host termination",()=>false); yield break; }

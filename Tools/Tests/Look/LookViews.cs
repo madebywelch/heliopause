@@ -3163,6 +3163,15 @@ namespace Heliopause
                 yield break;
             }
 
+            // Outside in orbit, on the line. The ship never comes back down.
+            if(Only.StartsWith("tether",StringComparison.Ordinal))
+            {
+                yield return Tethered();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             // The navigation screen through a whole flight.
             if(Only.StartsWith("nav",StringComparison.Ordinal))
             {

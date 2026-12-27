@@ -39,8 +39,10 @@ namespace Heliopause
             float legs=walking?.95f*Pow(game.Feet.Pace/Footing.GroundSprint,1.5f):0;
             // A case or a storm makes a walk harder. Neither is a run.
             float work=legs+(carrying?.15f:0)+.05f*game.Exposure.SuitDrain;
+            work=Max(work,game.Walk.Effort);
             if(legs<Respiration.Easy) work=Min(work,Respiration.Easy);
             float outside=game.AmbientPressure;
+            if(game.Bleeding) Lungs.Settle(game.Atmosphere.Pressure(game.AirRoom));
             Lungs.Feel(dt,game.Outside?outside:game.Atmosphere.Pressure(game.AirRoom),outside,game.OnSuit,
                 !game.Outside && game.Atmosphere.Leaking(game.AirRoom));
             Lungs.Step(dt,work,Lungs.Chill(warmth),game.Air<25?.6f:1);

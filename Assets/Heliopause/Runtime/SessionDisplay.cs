@@ -199,12 +199,12 @@ namespace Heliopause
         // Distinguish the source of the next breath from the cabin fill level.
         void LifeDisplay(float h)
         {
-            if(!game.OnSuit && !game.RefillingSuit && game.CabinOxygen>=85) return;
+            if(!game.OnSuit && !game.RefillingSuit && game.CabinOxygen>=85 || game.Walk.Floating) return;
             if(game.AirLine is {ShowDisplay:true} hose) { TrikeAirDisplay(h,hose); return; }
             bool suit=game.OnSuit;
             bool outside=game.Outside;
             var room=game.AirRoom;
-            string reason=outside?"Outside":game.Atmosphere.Exposed(room) ?
+            string reason=outside?"Outside":game.Bleeding?"Letting air out":game.Atmosphere.Exposed(room) ?
                 game.RampUnsealed && (room==ShipAir.Room.Cargo || !game.SideHatchOpen)?"Stern ramp open":"Hatch open":
                 game.Atmosphere.Leaking(room)?"Pressure leak":game.damage.Integrity<=0?"Hull failure":
                 !game.Pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";
@@ -229,12 +229,12 @@ namespace Heliopause
         void DriveDisplay(float w,float h)
         {
             if(game.Route.Active || game.pointer.Free || (!game.Exterior && !game.Starting && !game.Boosting && !game.Cruising &&
-                !game.ThrustCut && !game.LimitReached && Time.unscaledTime>=revealDriveUntil)) return;
+                !game.ThrustCut && !game.LimitReached && !game.CrewOutside && Time.unscaledTime>=revealDriveUntil)) return;
             const float width=216;
             float x=w-width-40, y=h-91;
             float speed=game.PilotSpeed;
             bool engine=game.EngineOn, flying=game.InOrbit || game.Hovering;
-            var accent=!engine ? muted : game.Boosting || game.ThrustCut ? amber : water;
+            var accent=!engine ? muted : game.Boosting || game.ThrustCut || game.CrewOutside ? amber : water;
             string status;
             if(game.Starting) status=$"Spool  {game.EngineSpool*100:0}%";
             else if(!flying)
@@ -242,6 +242,7 @@ namespace Heliopause
                     game.damage.Integrity<=0?"Drive locked":!engine?"[ I ]   Start engines":
                     game.RampUnsealed?game.RampRequested && game.Crew?.Visiting!=true?"[ G ]   Close stern ramp":"Stern ramp closing":game.DoorOpen?"Close hatch":!game.damage.CanSeal?"Repair hull":
                     "Space   Lift off";
+            else if(game.CrewOutside) status="Locked   Crew outside";
             else if(game.ThrustCut) status="Thrust cut   Space";
             else status=(game.Boosting?"Boost   ":game.Cruising?"Cruise   ":"")+
                 (speed>=1000?$"{speed*.001f:0.00} km/s":$"{speed:0.0} m/s");

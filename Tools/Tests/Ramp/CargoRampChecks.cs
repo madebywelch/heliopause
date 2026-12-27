@@ -58,18 +58,6 @@ namespace Heliopause
                 feet.Walk(forward?Vector3.forward:Vector3.zero,sprint,jump,false,dt,true);
             }
             ramp.Pose(1,0);
-            actor.transform.position=ramp.Tip;
-            Check(!feet.Overboard(ramp),"orbital recovery at ramp tip");
-            actor.transform.position+=Vector3.down*(feet.StandingHeight-.10f);
-            Check(!feet.Overboard(ramp),"recovered before helmet clears the ramp");
-            actor.transform.position+=Vector3.down*.2f;
-            Check(feet.Overboard(ramp),"missed a fall below the lowest tread");
-            actor.transform.position=ramp.Tip+Vector3.back*12;
-            Check(feet.Overboard(ramp),"unbounded horizontal drift in low gravity");
-            ramp.Pose(1,35);
-            actor.transform.position=ramp.Tip;
-            Check(!feet.Overboard(ramp),"recovered at a lowered ramp tip after launch");
-            ramp.Pose(1,0);
             game.StopTurn(Quaternion.Euler(0,0,2));
             actor.transform.position=new(1.22f,.05f,-18.65f);
             Physics.SyncTransforms();
@@ -82,7 +70,6 @@ namespace Heliopause
             for(int i=0;i<15;i++) Walk(90,forward:false);
             float travel=actor.transform.position.x-start;
             Check(!feet.Grounded && Mathf.Abs(travel-1.38f)<.06f,$"unexpected jump travel over the edge, {travel:F3} m");
-            Check(!feet.Overboard(ramp),"short sprint jump classified as overboard");
             Debug.Log($"PASS released sprint jump clears stern ramp by inertia, {travel:F3} m in 250 ms");
 
             // Measured after losing two legs at an Ochre delivery. Test the

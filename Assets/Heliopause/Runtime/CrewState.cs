@@ -36,13 +36,19 @@ namespace Heliopause
         public Quaternion Heading;
         public Vector3 Stride;
 
+        // Weightless on a line in orbit. The rail it is clipped to and how much
+        // is out are enough for anyone watching to hang the same line.
+        public bool Floating, Hauling, Gripping;
+        public int Rail;
+        public float Line;
+
         // Fields travel in parts that change together. A part is always sent
         // whole, so no receiver needs to know what an earlier one contained.
         internal enum Part { Hull, Drive, Passage, Body, Doors, Cabin }
         internal const int Parts=6;
         // Bump when a walk below changes. The golden packet in the crew
         // checks fails until this does.
-        internal const int Layout=3;
+        internal const int Layout=4;
 
         internal static void Walk(Part part,CrewWire w,ref CrewFrame f)
         {
@@ -112,6 +118,9 @@ namespace Heliopause
                 if(!w.Reading) return;
                 f.Feet=f.Walking=Vector3.zero;
                 f.Facing=Quaternion.identity;
+                f.Floating=f.Hauling=f.Gripping=false;
+                f.Rail=0;
+                f.Line=0;
                 return;
             }
             // A suit can drift far from an open hatch in orbit.
@@ -120,6 +129,15 @@ namespace Heliopause
             w.Vector(ref f.Feet,near?64:100000,1d/1024);
             w.Turn(ref f.Facing);
             w.Vector(ref f.Walking,60,1d/128);
+            bool clipped=f.Rail!=0;
+            w.Flag(ref f.Floating);
+            if(f.Floating) w.Flag(ref f.Gripping);
+            else f.Gripping=false;
+            w.Flag(ref clipped);
+            if(!clipped) { f.Rail=0; f.Line=0; f.Hauling=false; return; }
+            w.Int(ref f.Rail,1,2);
+            w.Flag(ref f.Hauling);
+            w.Step(ref f.Line,0,64,1d/32);
         }
 
         static void Doors(CrewWire w,ref CrewFrame f)
@@ -186,7 +204,8 @@ namespace Heliopause
                 (!f.InTransfer || f.Orbit && f.TargetWorld>=0 && f.TransferDuration>.001f &&
                     (f.World!=f.TargetWorld || f.Altitude>ProximityFlight.DeepAltitude || Transfer.ValidHop(f))) &&
                 (!f.Landed || !f.Orbit && !f.Afloat) && (!f.Afloat || !f.Orbit) &&
-                (!f.Grounded || f.Outside && !f.Seated);
+                (!f.Grounded || f.Outside && !f.Seated) &&
+                (!f.Floating || !f.Seated && !f.Grounded);
         }
 
         // A hull at rest is as true now as when it was last heard from. Its
@@ -201,14 +220,18 @@ namespace Heliopause
             Feet=from.Feet; Facing=from.Facing; Walking=from.Walking; Pitch=from.Pitch;
             Seated=from.Seated; Outside=from.Outside; Crouched=from.Crouched;
             Grounded=from.Grounded; Spot=from.Spot; Heading=from.Heading; Stride=from.Stride;
+            Floating=from.Floating; Hauling=from.Hauling; Gripping=from.Gripping; Rail=from.Rail; Line=from.Line;
         }
 
         // Feet on the ground belong to the ground. The ship beside them can
         // rock on its struts or leave without dragging anyone along.
         internal void Stand(in CrewFrame deck,bool riding)
         {
-            Grounded=Outside && !Seated && !riding && deck.Landed && !deck.InTransfer && !deck.Lost;
+            Grounded=Outside && !Seated && !riding && !Floating && deck.Landed && !deck.InTransfer && !deck.Lost;
             if(!Grounded) return;
+            Floating=Hauling=Gripping=false;
+            Rail=0;
+            Line=0;
             var q=deck.Rotation.normalized;
             Spot=Place.Of(deck).Tread(q*Feet);
             Heading=(q*Facing).normalized;

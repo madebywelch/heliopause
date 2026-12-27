@@ -31,6 +31,26 @@ namespace Heliopause
         Transform instruments;
         readonly Transform[] tools=new Transform[4];
         Tool held;
+        // A crew member outside in orbit, on the same line their own machine
+        // pulls on. Only its rail and length arrive. The rest is worked out.
+        internal struct Tie
+        {
+            internal bool Floating, Hauling, Gripping, Outside, Sounder;
+            internal Lifeline.Rail Rail;
+            internal float Line, Gate, Steps;
+            internal Vector3 Deck;
+            internal Quaternion Turn;
+            // The real plates, when it is the ship this player is on as well.
+            internal RainContact Plating;
+        }
+        RainContact touched;
+        Lifeline line;
+        HullShape hull;
+        HullHands gloves;
+        Vector3 lastPace, drift;
+        float cadence, clasp;
+        // Both gloves are on the line or the hull. A tool in the belt stays there.
+        bool working;
 
         public CrewSuit(Expedition game, int peer)
         {
@@ -110,6 +130,8 @@ namespace Heliopause
             body.name="Crew "+peer;
             Mark(body,peer);
             lungs=new Respiration(peer);
+            gloves=null;
+            clasp=0;
         }
 
         // Take over a stride that the crowd has kept.
@@ -123,7 +145,11 @@ namespace Heliopause
         internal bool Shown => body && body.gameObject.activeSelf;
 
         public void Show(Vector3 feet, Quaternion facing, float pitch, Vector3 velocity,
-            bool seated, bool crouched, float dt, Vector3 seat=default, bool externalDeck=false)
+            bool seated, bool crouched, float dt, Vector3 seat=default, bool externalDeck=false) =>
+            Show(feet,facing,pitch,velocity,seated,crouched,dt,seat,externalDeck,default);
+
+        internal void Show(Vector3 feet, Quaternion facing, float pitch, Vector3 velocity,
+            bool seated, bool crouched, float dt, Vector3 seat, bool externalDeck, in Tie tie)
         {
             if(!body) return;
             body.SetPositionAndRotation(feet,facing);
@@ -144,6 +170,16 @@ namespace Heliopause
             bool exposed=game.Crew?.Get<CrewGear>()?.For(peer).OnSuit==true;
             lungs.Step(step,seated?0:Pow(velocity.magnitude/Footing.GroundSprint,1.5f),exposed?.6f:0);
             skin.Show(lungs,exposed?game.Visor.Wetness:0,exposed && !game.InOrbit);
+            working=tie.Hauling || tie.Gripping;
+            if(tie.Floating && !seated)
+            {
+                if(snap) (lastPace,drift)=(velocity,Vector3.zero);
+                inherited=false;
+                // On the deck again they stand, whatever they did before.
+                gait=new(){Phase=.5f,Airborne=1};
+                if(walking) Adrift(velocity,step,tie);
+                return;
+            }
             var travel=body.InverseTransformDirection(velocity);
             bool grounded=seated || Abs(travel.y)<.45f || Physics.Raycast(feet+body.up*.08f,-body.up,.18f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
@@ -168,6 +204,71 @@ namespace Heliopause
             float weight=SmoothStep(0,1,gait.Weight);
             rig.Pose(gait.Phase,direction,gait.Length,weight,SuitRig.Sway(gait.Phase,direction,weight),gait.Stance,gait.Airborne,
                 grounded,0,gait.Look,breath:lungs.Swell);
+            Tether(step,tie);
+        }
+
+        void Adrift(Vector3 velocity,float step,in Tie tie)
+        {
+            var pull=step>0?Vector3.ClampMagnitude((velocity-lastPace)/step,3):Vector3.zero;
+            lastPace=velocity;
+            drift=Vector3.Lerp(drift,body.InverseTransformDirection(pull),1-Exp(-4*step));
+            // A climb covers about two thirds of a metre with every pair of hands.
+            cadence=Repeat(cadence+step*(tie.Hauling?.62f:tie.Gripping?velocity.magnitude*1.5f:0),1);
+            clasp=MoveTowards(clasp,tie.Hauling?1:0,step/.45f);
+            rig.Float(drift,cadence,0,lungs.Swell);
+            Tether(step,tie);
+        }
+
+        // Off the hull the plates may sleep again, unless this player holds them too.
+        void LetGo()
+        {
+            if(touched && game.Walk?.Floating!=true) touched.Rest();
+            touched=null;
+        }
+
+        void Tether(float step,in Tie tie)
+        {
+            if(!tie.Gripping) LetGo();
+            if(tie.Rail==Lifeline.Rail.None) { line?.Unclip(); return; }
+            line??=new Lifeline(null);
+            hull??=new HullShape();
+            line.Place(tie.Deck,tie.Turn);
+            hull.Fit(tie.Sounder,tie.Gate,tie.Steps);
+            // Everything about the line is in the deck it hangs from.
+            var back=Quaternion.Inverse(tie.Turn);
+            var wear=back*body.rotation;
+            var waist=back*(body.position+body.up-tie.Deck);
+            // As on their own machine, the hull only counts for someone clear of the door.
+            var skin=tie.Floating && tie.Outside ? hull : null;
+            if(line.On!=tie.Rail)
+            {
+                if(skin!=null) line.Trail(tie.Rail,skin,waist);
+                else line.Clip(tie.Rail,waist);
+            }
+            line.Wrap(skin,waist);
+            line.Follow(Max(line.Way+.002f,tie.Line));
+            var spool=back*(rig.Buckle-tie.Deck);
+            var end=line.Fairlead(spool,wear,step);
+            float hold=tie.Floating?SmoothStep(0,1,clasp):0;
+            if(hold>0)
+            {
+                var right=Spacewalk.Grasp(waist,wear,line,cadence,false,out _);
+                var left=Spacewalk.Grasp(waist,wear,line,cadence,true,out _);
+                rig.Grab(false,tie.Deck+tie.Turn*right,hold);
+                rig.Grab(true,tie.Deck+tie.Turn*left,hold);
+                end=Vector3.Lerp(end,(right+left)*.5f,hold);
+            }
+            else if(tie.Floating)
+            {
+                var way=back*lastPace;
+                gloves??=new HullHands();
+                if(tie.Plating) tie.Plating.Cook();
+                if(tie.Gripping) touched=tie.Plating;
+                gloves.Tick(hull,tie.Plating,waist,wear,way.sqrMagnitude<.04f?Vector3.zero:way.normalized,cadence,tie.Gripping,step);
+                gloves.Lay(rig,tie.Deck,tie.Turn,wear);
+            }
+            line.Swing(skin,end,tie.Floating?Vector3.zero:Vector3.down*9.81f,step);
+            line.Draw(end,spool,wear,Vector3.up,game.eyes);
         }
 
         internal bool Legs(out Vector3 feet,out Vector3 left,out Vector3 leftKnee,out Vector3 right,
@@ -188,7 +289,7 @@ namespace Heliopause
         {
             if(!palm) return;
             var state=game.Crew?.Get<CrewGear>()?.For(peer)??default;
-            Hold(job==null && walking.gameObject.activeInHierarchy?state.Held:Tool.None,state.Scoped);
+            Hold(job==null && !working && walking.gameObject.activeInHierarchy?state.Held:Tool.None,state.Scoped);
             if(job==null)
             {
                 if(parcel && parcel.gameObject.activeSelf) parcel.gameObject.SetActive(false);
@@ -283,12 +384,15 @@ namespace Heliopause
 
         public void Hide()
         {
+            line?.Unclip();
+            LetGo();
             if(body && body.gameObject.activeSelf) body.gameObject.SetActive(false);
         }
 
         public void Dispose()
         {
             load?.Dispose();
+            line?.Dispose();
             if(glove) Object.Destroy(glove);
             if(body) Object.Destroy(body.gameObject);
         }

@@ -19,8 +19,35 @@ namespace Heliopause
             if(!Active || Visiting || game.CargoRamp==null) return false;
             foreach(var p in Pilots)
                 if(Guest(p,Me) && (lowering ? game.CargoRamp.BlocksLowering(p.Frame.Feet) :
-                    game.CargoRamp.Blocked(p.Frame.Feet))) return true;
+                    game.CargoRamp.Blocked(p.Frame.Feet) || Out(p,Lifeline.Rail.Stern))) return true;
             return false;
+        }
+
+        static bool Out(CrewPilot p,Lifeline.Rail rail) => p.Frame.Rail==(int)rail && (p.Frame.Floating || p.Frame.Outside);
+
+        // A guest aboard this ship at the end of their suit air. Their own reel
+        // can bring them in, but only the captain's machine can shut the door.
+        internal bool Gasping
+        {
+            get
+            {
+                if(!Active || Visiting || Get<CrewGear>() is not CrewGear gear) return false;
+                foreach(var p in Pilots)
+                    if(Guest(p,Me) && !p.Frame.Outside && gear.For(p.Peer) is { OnSuit:true, Suit:<Spacewalk.Recall }) return true;
+                return false;
+            }
+        }
+
+        // A guest beyond the doors of this ship.
+        internal bool Overside
+        {
+            get
+            {
+                if(!Active || Visiting) return false;
+                foreach(var p in Pilots)
+                    if(Guest(p,Me) && (p.Frame.Floating || p.Frame.Outside)) return true;
+                return false;
+            }
         }
 
         public bool HatchBlocked
@@ -29,7 +56,7 @@ namespace Heliopause
             {
                 if(!Active || Visiting) return false;
                 foreach(var p in Pilots)
-                    if(Guest(p,Me) && game.InHatch(p.Frame.Feet)) return true;
+                    if(Guest(p,Me) && (game.InHatch(p.Frame.Feet) || Out(p,Lifeline.Rail.Hatch))) return true;
                 return false;
             }
         }
@@ -123,13 +150,15 @@ namespace Heliopause
                 case CrewAsk.Hatch:
                     if(game.HatchRequested==r.Open) return CrewAnswer.Done;
                     if(game.DoorsLocked) return CrewAnswer.Locked;
-                    if(r.Open && !Me.Frame.Landed) return CrewAnswer.Unfit;
+                    if(r.Open && !Me.Frame.Landed && !Me.Frame.Orbit) return CrewAnswer.Unfit;
                     var party=CrewParty.Judge(Pilots,actor.Peer,CrewAction.Hatch,Me.Peer);
                     if(party!=CrewAnswer.Done) return party;
                     if(!game.CrewHatchAim(ray,suit.Outside)) return CrewAnswer.Reach;
+                    // A passenger may start the valve, never hurry it.
+                    if(r.Open && game.Vents(ShipAir.Room.Cabin)) return CrewAnswer.Done;
                     game.CrewHatch(r.Open);
                     // The first press may only unfold the steps.
-                    return game.HatchRequested==r.Open ? CrewAnswer.Done :
+                    return game.HatchRequested==r.Open || r.Open && game.Venting ? CrewAnswer.Done :
                         r.Open && !game.steps.CanOpen ? CrewAnswer.Moving : CrewAnswer.Blocked;
                 case CrewAsk.Gate:
                     if(game.CargoRamp==null) return CrewAnswer.Unfit;
@@ -137,6 +166,7 @@ namespace Heliopause
                     if(game.DoorsLocked) return CrewAnswer.Locked;
                     if(r.Open && !Me.Frame.Landed && (Me.Frame.Afloat || Me.Frame.InTransfer)) return CrewAnswer.Unfit;
                     if(!game.CargoRamp.Aim(ray)) return CrewAnswer.Reach;
+                    if(r.Open && game.Vents(ShipAir.Room.Cargo)) return CrewAnswer.Done;
                     return Now(game.ToggleCargoRamp());
                 case CrewAsk.Bay:
                     if(game.Bay.Door.Open==r.Open) return CrewAnswer.Done;

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
@@ -27,6 +28,23 @@ namespace Heliopause
             (12.54f,1.83f,-.41f,2.52f),(13.08f,1.22f,-.158f,2.381f),
             (13.36f,.696f,.005f,2.289f),(13.50f,.004f,.135f,2.251f)
         };
+
+        // The flanks bulge past the landing sections, most of all at the lounge
+        // glass. Someone drifting beside them has to meet the real width.
+        internal static IEnumerable<Bounds> Flanks()
+        {
+            for(int i=1;i<Stations.Length;i++)
+            {
+                var a=Stations[i-1];
+                var b=Stations[i];
+                float beam=(a.beam+b.beam)*.5f, mid=(a.z+b.z)*.5f;
+                float top=mid < -5.3f ? Mathf.Min(1.9f,(a.crown+b.crown)*.5f) : Mathf.Min(2.3f,(a.crown+b.crown)*.5f);
+                bool recess=a.z>=-5.3f && b.z<=-2.9f;
+                var flank=new Bounds();
+                flank.SetMinMax(new(-beam,(a.keel+b.keel)*.3f,a.z),new(recess?2.58f:beam,top,b.z));
+                yield return flank;
+            }
+        }
 
         public static bool Outside(Vector3 feet) => Outside(feet,Sounder.Active);
 

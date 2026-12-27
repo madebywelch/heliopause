@@ -86,8 +86,9 @@ namespace Heliopause
         }
 
         readonly List<View> views=new(CrewCoordinates.Capacity);
-        // Complete suits are for the nearest two on foot, for anyone in a seat
-        // and for anyone holding something. Everyone else belongs to the crowd.
+        // Complete suits are for the nearest two on foot, for anyone in a seat,
+        // for anyone holding something and, at any distance, for anyone on a line
+        // or adrift. Everyone else belongs to the crowd, which can only walk.
         const float Complete=14, Holding=45;
         readonly Stack<CrewSuit> wardrobe=new();
         readonly Throng crowd;
@@ -350,10 +351,11 @@ namespace Heliopause
                 float range=(game.eyes.transform.position-drawn-heading*Vector3.up).magnitude;
                 Range=suit!=null?range*.8f:range;
                 bool busy=carried!=null || cell!=null || game.Crew.Get<CrewGear>()?.For(Peer).Held is not (null or Inventory.Tool.None);
-                bool whole=display.crowd?.Ready(Throng.People)!=true || seated || this==display.first || this==display.second ||
+                bool line=frame.Floating || frame.Rail!=0;
+                bool whole=display.crowd?.Ready(Throng.People)!=true || seated || line || this==display.first || this==display.second ||
                     busy && range<Holding;
                 bool exposed=game.Crew.Get<CrewGear>()?.For(Peer).OnSuit==true;
-                if(!seated) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,exposed && !game.InOrbit,!whole);
+                if(!seated && !frame.Floating) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,exposed && !game.InOrbit,!whole);
                 if(!whole)
                 {
                     Return(display);
@@ -364,7 +366,11 @@ namespace Heliopause
                     suit=display.Dress(Peer);
                     if(!seated && !snap && display.crowd?.Gait(Peer,out var stride)==true) suit.Adopt(stride);
                 }
-                suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external);
+                ref var ship=ref deck.Pilot.Frame;
+                suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external,new CrewSuit.Tie {
+                    Floating=frame.Floating, Hauling=frame.Hauling, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
+                    Sounder=deck.Pilot.Sounder, Gate=ship.RampProgress, Steps=ship.Ramp, Deck=deck.position, Turn=deck.rotation,
+                    Plating=deck.external?null:game.weather.Contact });
                 if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
                 suit.Carry(seated?null:carried);
                 suit.Haul(cell);

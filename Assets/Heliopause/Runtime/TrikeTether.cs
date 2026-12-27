@@ -272,31 +272,31 @@ namespace Heliopause
             mesh.SetTriangles(ends,1);
             root.AddComponent<MeshFilter>().sharedMesh=mesh;
             hose=root.AddComponent<MeshRenderer>();
-            braid=Braid();
+            braid=Braid(0xe07230);
             sleeve=Finish("Braided sleeve",Color.white,0,.30f);
             sleeve.SetTexture("_BaseMap",braid);
             ferrule=Finish("Hose ferrule",HullFinish.Rgb(0xbac3c5).gamma,1,.62f);
             hose.sharedMaterials=new[]{sleeve,ferrule};
+        }
 
-            // The worn hull paint chips wherever a surface curves tightly. A
-            // hose is one long tight curve, so it would lose all its colour.
-            static Material Finish(string name,Color color,float metal,float smooth)
-            {
-                var m=new Material(Shader.Find("Universal Render Pipeline/Lit")){name=name};
-                m.SetColor("_BaseColor",color);
-                m.SetFloat("_Metallic",metal);
-                m.SetFloat("_Smoothness",smooth);
-                return m;
-            }
+        // The worn hull paint chips wherever a surface curves tightly. A
+        // hose is one long tight curve, so it would lose all its colour.
+        internal static Material Finish(string name,Color color,float metal,float smooth)
+        {
+            var m=new Material(Shader.Find("Universal Render Pipeline/Lit")){name=name};
+            m.SetColor("_BaseColor",color);
+            m.SetFloat("_Metallic",metal);
+            m.SetFloat("_Smoothness",smooth);
+            return m;
         }
 
         // Two families of dyed strands cross at 45 degrees and take turns on top.
-        static Texture2D Braid()
+        internal static Texture2D Braid(uint colour)
         {
             const int size=64;
             var map=new Texture2D(size,size,TextureFormat.RGBA32,true)
                 { name="Hose braid", wrapMode=TextureWrapMode.Repeat, filterMode=FilterMode.Trilinear, anisoLevel=8 };
-            var dye=HullFinish.Rgb(0xe07230);
+            var dye=HullFinish.Rgb(colour);
             var pixels=new Color[size*size];
             for(int y=0;y<size;y++)
                 for(int x=0;x<size;x++)

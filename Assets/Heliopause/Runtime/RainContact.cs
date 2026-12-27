@@ -341,6 +341,55 @@ namespace Heliopause
             return hit.collider;
         }
 
+        struct Cooker : IJobParallelFor
+        {
+            [ReadOnly] internal NativeArray<EntityId> Meshes;
+            internal MeshColliderCookingOptions Options;
+            public void Execute(int i) => Physics.BakeMesh(Meshes[i],false,Options);
+        }
+        NativeArray<EntityId> raw;
+        JobHandle cooking;
+        bool cooked;
+
+        // The skin is only cooked when it first rains, which stops the game. A pilot
+        // on the way out needs it too, so do it on the side while the air goes out.
+        internal void Cook()
+        {
+            if(cooked || raw.IsCreated || skin.Count==0) return;
+            raw=new(skin.Count,Allocator.Persistent);
+            for(int i=0;i<raw.Length;i++) raw[i]=skin[i].pristine.GetEntityId();
+            cooking=new Cooker { Meshes=raw,Options=skin[0].surface.cookingOptions }.Schedule(raw.Length,1);
+            JobHandle.ScheduleBatchedJobs();
+        }
+
+        internal void Rest() { if(surfaces && !isActiveAndEnabled) surfaces.gameObject.SetActive(false); }
+
+        // The outer plates alone, for a glove that wants to lie on them.
+        internal bool Plate(Vector3 from,Vector3 to,out RaycastHit hit)
+        {
+            hit=default;
+            if(!cooked)
+            {
+                if(!raw.IsCreated || !cooking.IsCompleted) return false;
+                cooking.Complete();
+                raw.Dispose();
+                SyncSkin();
+                cooked=true;
+            }
+            // Without rain the whole catchment is asleep.
+            if(!surfaces.gameObject.activeSelf)
+            {
+                surfaces.gameObject.SetActive(true);
+                Physics.SyncTransforms();
+            }
+            if(!Trace(from,to,out hit) || surface.GetValueOrDefault(hit.colliderEntityId)!=Surface.Plating) return false;
+            // The catchment keeps its rest shape. A glove goes down into the dent.
+            var bent=damage.skin.WetSurface(hit.point);
+            hit.distance+=Vector3.Dot(bent-hit.point,(to-from).normalized);
+            hit.point=bent;
+            return true;
+        }
+
         float Sample() => (float)random.NextDouble();
 
         // Only the outer ply of the observation window can collect rain.
@@ -728,6 +777,11 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            if(raw.IsCreated)
+            {
+                cooking.Complete();
+                raw.Dispose();
+            }
             if(surfaces) Destroy(surfaces.gameObject);
             tracing.Complete();
             if(rays.IsCreated) { rays.Dispose(); results.Dispose(); }

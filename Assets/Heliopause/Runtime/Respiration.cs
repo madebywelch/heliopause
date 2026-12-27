@@ -69,6 +69,10 @@ namespace Heliopause
             held=suit && holed?Loss(101.3f-outside):0;
         }
 
+        // Air let out slowly and on purpose, with the wearer sealed and waiting,
+        // startles nobody.
+        internal void Settle(float around) { if(felt) body=Min(body,around); }
+
         static float Loss(float fall) => InverseLerp(12,70,fall);
 
         // Moist air expands and cools as pressure falls, so it fogs at once

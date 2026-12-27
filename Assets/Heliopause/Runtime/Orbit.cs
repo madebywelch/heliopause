@@ -26,6 +26,20 @@ namespace Heliopause
         public double Altitude => math.length(position)-OceanWorld.Radius;
         public double Speed => math.length(velocity);
         public Vector3 LocalVelocity => Local(velocity);
+        // How something let go beside the ship pulls away from it, in the same
+        // axes. The deck follows the local vertical, so a body on its own orbit
+        // appears to curve as it drifts. Tiny, and the reason it never sits still.
+        internal Vector3 Drift(Vector3 offset,Vector3 motion)
+        {
+            double radius=math.length(position), pull=Mu/(radius*radius*radius);
+            var orbit=LocalVelocity;
+            var along=new Vector3(orbit.x,0,orbit.z)/(float)radius;
+            var plane=along.normalized;
+            var turn=2*(Vector3.up*Vector3.Dot(along,motion)-along*motion.y);
+            var outward=along.sqrMagnitude*(plane*Vector3.Dot(plane,offset)+Vector3.up*offset.y);
+            return turn+outward-(float)pull*(offset-3*offset.y*Vector3.up);
+        }
+
         public Vector3 LocalGravity => Local(BinarySystem.Acceleration(World,position,Epoch,out _,out _));
 
         public static float GravityAt(double altitude)

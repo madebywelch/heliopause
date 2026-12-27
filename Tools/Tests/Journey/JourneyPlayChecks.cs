@@ -65,7 +65,7 @@ namespace Heliopause
                         Journey.Credits==755,"new process found the correct airframe and wallet");
                     Require(Sounder.Active,"different airframe active before continue");
                     CheckTrikeParking(game);
-                    CheckOrbitalRecovery(game);
+                    CheckSpacewalk(game);
                     game.OpenTitle();
                     preview=game;
                     SessionState.SetInt(Key,3);
@@ -143,25 +143,6 @@ namespace Heliopause
                     bike.Tether.Restore(reserve);
                 }
             }
-        }
-
-        static void CheckOrbitalRecovery(Expedition game)
-        {
-            var orbit=typeof(Expedition).GetProperty(nameof(Expedition.InOrbit));
-            orbit.SetValue(game,true);
-            game.CargoRamp.Pose(1,0);
-            game.Feet.Reset();
-            var air=game.SuitSeconds;
-            game.transform.position=game.CargoRamp.Tip+Vector3.up*.5f;
-            game.LifeSupport(.02f);
-            Require(game.Outside && game.OnSuit && game.Recovery==0,"jump over the orbital ramp stays outside");
-            game.transform.position+=Vector3.down*4;
-            game.LifeSupport(.02f);
-            Require(!game.Outside && game.Recovery==1 && game.Seat==Expedition.Station.Walking &&
-                game.Feet.VerticalSpeed==0 && game.SuitSeconds<air && !game.OnSuit,
-                "orbital fall returns to the aisle without refilling the suit");
-            game.CargoRamp.Pose(0,0);
-            orbit.SetValue(game,false);
         }
 
         static void Puncture(HullDamage damage)
@@ -324,6 +305,8 @@ namespace Heliopause
             game.OpenTitle();
             game.NewJourney();
             Require(Journey.Available && Journey.Seed==Seed,"initial safe landing committed");
+            CheckSpacewalk(game);
+            CheckSavedOutside(game);
             var job=CourierManifest.Offer(0,1,FreightKind.Dispatch);
             job.Id="e54520cabfe546078e1aa18c6cd512be";
             job.Stage=FreightStage.Secured;

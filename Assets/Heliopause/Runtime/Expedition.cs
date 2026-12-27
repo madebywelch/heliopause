@@ -115,8 +115,10 @@ namespace Heliopause
         internal bool RefillingSuit { get; private set; }
         internal bool DrinkingAir { get; private set; }
         public bool Paused { get; private set; }
-        public bool Outside => Model ? KestrelWalk.Outside(transform.position,ObservedRamp!=null) :
-            Engineering.Outside(transform.position);
+        // The deck is judged by where the boots are. Adrift they can point anywhere,
+        // also through the roof, and nobody out there is ever inside.
+        public bool Outside => Walk?.State==Spacewalk.Phase.Adrift || (Model ?
+            KestrelWalk.Outside(transform.position,ObservedRamp!=null) : Engineering.Outside(transform.position));
         public bool InOrbit {get;private set;}
         public CargoRamp CargoRamp {get;private set;}
         public CargoRamp ObservedRamp => Crew?.Visiting==true ? Crew.VisitingRamp : CargoRamp;
@@ -125,9 +127,9 @@ namespace Heliopause
         public bool SideHatchOpen => open || slide>0;
         internal bool HatchRequested => open;
         public bool DoorsLocked => Crew?.Visiting==true ? Crew.VisitingLocked : doorsLocked;
-        public bool HatchBlocked => InHatch(transform.position) || Crew?.HatchBlocked==true;
+        public bool HatchBlocked => InHatch(transform.position) || Walk?.Bars(Lifeline.Rail.Hatch)==true || Crew?.HatchBlocked==true;
         public bool RampBlocked => ObservedRamp is CargoRamp gate &&
-            (gate.Blocked(transform.position) || Crew?.RampBlocked==true || VehicleOnRamp);
+            (gate.Blocked(transform.position) || Walk?.Bars(Lifeline.Rail.Stern)==true || Crew?.RampBlocked==true || VehicleOnRamp);
         public bool DoorOpen => SideHatchOpen || RampUnsealed;
         public float HatchAperture => Mathf.SmoothStep(0,1,slide);
         public string Prompt { get; private set; } = "";
@@ -183,6 +185,7 @@ namespace Heliopause
             Crew=new CrewSession(this);
             suitFinish=new SuitFinish(suit);
             Feet=new Footing(this,motor);
+            Walk=new Spacewalk(this,motor);
             if(Model && suit) pilotSeat=PilotSeat.Install(this);
             if(suit) suitSkin=new SuitSkin(suit);
             if(pilot) pilotSkin=new SuitSkin(pilot);
@@ -348,6 +351,7 @@ namespace Heliopause
             Board?.Draw();
             Build?.Draw();
             Tools?.Tick(Time.deltaTime);
+            if(!AtTitle) Walk?.Draw(Time.deltaTime);
             Debris.Draw(this);
         }
 
@@ -366,6 +370,8 @@ namespace Heliopause
             Tools?.Dispose();
             Board?.Dispose();
             Home?.Dispose();
+            Walk?.Dispose();
+            mist?.Dispose();
             Cells?.Dispose();
             Visor.Dispose();
             pilotSeat?.Dispose();
@@ -430,7 +436,11 @@ namespace Heliopause
             if(Map.Handle(this,k))
             {
                 // Reading the map stands still. Gravity and a moving ramp do not.
-                if(!Lost && Seat==Station.Walking && !ChangingSeat) Feet.Walk(Vector3.zero,false,false,Feet.Crouched,Time.deltaTime,false);
+                if(!Lost && Seat==Station.Walking && !ChangingSeat && !Walk.Floating)
+                {
+                    Feet.Walk(Vector3.zero,false,false,Feet.Crouched,Time.deltaTime,false);
+                    Walk.Depart(false);
+                }
                 if(!Lost) Simulate(null,Time.deltaTime);
                 return;
             }
@@ -501,7 +511,7 @@ namespace Heliopause
                     elevation=Mathf.Clamp(elevation-look.y,-75,80);
                 }
                 else if(Seat==Station.Helm && Settings.steer && (Hovering || InOrbit)
-                    && EngineOn && !mouse.rightButton.isPressed && !Route.Active)
+                    && EngineOn && !mouse.rightButton.isPressed && !Route.Active && !CrewOutside)
                 {
                     if(look.sqrMagnitude>.16f)
                     {
@@ -512,6 +522,7 @@ namespace Heliopause
                     yaw=Mathf.LerpAngle(yaw,0,1-Mathf.Exp(-8*dt));
                     pitch=Mathf.Lerp(pitch,HelmPitch,1-Mathf.Exp(-8*dt));
                 }
+                else if(Walk.Floating) Walk.Look(look);
                 else if(!ChangingSeat)
                 {
                     yaw += look.x;
@@ -532,9 +543,15 @@ namespace Heliopause
                 var home = Seat==Station.Window ? WindowYaw : 0;
                 yaw = home + Mathf.Clamp(Mathf.DeltaAngle(home,yaw),-102,102);
             }
-            if(Seat!=Station.Berth) transform.rotation=Seat==Station.Walking ? Feet.Facing(yaw) : Quaternion.Euler(0,yaw,0);
-            if(Seat==Station.Walking && !ChangingSeat) Feet.Walk(k,dt,!Exterior);
-            if(Seat!=Station.Berth) eyes.transform.localRotation=Quaternion.Euler(pitch,0,0);
+            // Adrift the suit has no floor to stand on and picks its own up.
+            if(Walk.Floating) Walk.Steer(k,weatherInput?null:Mouse.current);
+            else
+            {
+                if(Seat!=Station.Berth) transform.rotation=Seat==Station.Walking ? Feet.Facing(yaw) : Quaternion.Euler(0,yaw,0);
+                if(Seat==Station.Walking && !ChangingSeat) Feet.Walk(k,dt,!Exterior);
+                if(Seat!=Station.Berth) eyes.transform.localRotation=Quaternion.Euler(pitch,0,0);
+                Walk.Depart(Seat==Station.Walking && !ChangingSeat && k.spaceKey.wasPressedThisFrame);
+            }
             Focus();
             if(Prompt.Length==0 && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
             // With the builder or a kit in hand a click places. E still uses.
@@ -597,13 +614,17 @@ namespace Heliopause
                     bool crossed = boarding ? x < (Model?2.1f:1.1f) : x > (Model?3.3f:2.65f);
                     if ((doorsLocked || crossed) && !HatchBlocked) RequestHatch(false);
                 }
+                TickSpaceDoor(dt);
                 slide = Mathf.MoveTowards(slide,open ? 1 : 0,dt*.85f);
                 MoveHatch();
                 CargoRamp?.Tick(this,dt,RampRequested);
                 TickTrike(k,dt);
-                if(Seat==Station.Walking && !ChangingSeat) Feet.Ride(CargoRamp);
+                if(Seat==Station.Walking && !ChangingSeat && !Walk.Floating) Feet.Ride(CargoRamp);
                 Flight(k,dt);
             }
+            else Blow(dt);
+            if(k==null) Walk.Rest();
+            Walk.Tick(dt);
             damage.DriftGear(dt);
             LifeSupport(dt);
             if(Seat==Station.Berth && Bunk.Tick(dt,ref yaw,ref pitch)) Seat=Station.Walking;
@@ -643,7 +664,7 @@ namespace Heliopause
         {
             focus = Use.None;
             Prompt = "";
-            if (ChangingSeat || Exterior) return;
+            if (ChangingSeat || Exterior || Walk.Floating) return;
             if (Seat != Station.Walking)
             {
                 focus = Use.Rise;
@@ -665,13 +686,13 @@ namespace Heliopause
                 bool aperture=open && Mathf.Abs(ray.direction.x)>.35f &&
                     (Model?steps.HatchBounds:new Bounds(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f))).IntersectRay(ray,out float d)
                     && d>0 && d<2.45f && (!hit || surface.distance>d);
-                bool grounded=!InOrbit && !WaterSite && !Hovering;
+                bool grounded=!InOrbit && !WaterSite && !Hovering, space=InOrbit && Model;
                 bool recall=Model && steps.ReachShutter(ray,contact?surface.distance:reach);
-                if((recall || aperture || hit && surface.collider==seal) && (grounded || open || NeedsService))
+                if((recall || aperture || hit && surface.collider==seal) && (grounded || open || space || NeedsService))
                 {
                     focus=Use.Hatch;
-                    if(grounded || open) Prompt=DoorsLocked && Crew.Visiting?"Locked at helm":
-                        open?"E   Close hatch":!steps.CanOpen?steps.HatchHint:
+                    if(grounded || open || space) Prompt=DoorsLocked && Crew.Visiting?"Locked at helm":
+                        open?"E   Close hatch":space?SpacePrompt(ShipAir.Room.Cabin):!steps.CanOpen?steps.HatchHint:
                         DoorsLocked?"E   Open hatch and unlock":
                         steps.Fallback?"E   Open hatch     Check drop":"E   Open hatch";
                     if(NeedsService && !Crew.Visiting) Prompt+=(Prompt.Length>0?"      ":"")+"F   "+damage.PatchAction;
@@ -686,6 +707,7 @@ namespace Heliopause
                         ramp.Moving ? "E   Reverse stern ramp" :
                         ramp.Open ? "E   Raise and seal stern ramp" :
                         !FreightLanded && !CargoRamp.Airborne(this) ? "Land on dry ground to open the stern" :
+                        InOrbit?SpacePrompt(ShipAir.Room.Cargo):
                         DoorsLocked?"E   Lower stern ramp and unlock":"E   Lower stern ramp";
                     if(Winched is Vehicle stray) Prompt+="     R   Winch "+stray.Spec.Callsign+" home";
                 }
@@ -812,7 +834,7 @@ namespace Heliopause
             if(CargoRamp==null || Crew.Visiting) return false;
             if(RampRequested ? RampBlocked : CargoRamp.BlocksLowering(transform.position) || Crew.RampSweepBlocked)
             {
-                Notify("Clear the stern ramp");
+                Notify(Walk.Bars(Lifeline.Rail.Stern) ? "Step inside. The line is on the stern rail." : "Clear the stern ramp");
                 return false;
             }
             if(!RampRequested && !CargoRamp.CanDeploy(this))
@@ -821,6 +843,7 @@ namespace Heliopause
                     CargoRamp.Airborne(this) ? "Clear the stern deployment path" : "Land on dry ground first");
                 return false;
             }
+            if(!RampRequested && InOrbit && CargoRamp.Safe) return OpenToSpace(ShipAir.Room.Cargo);
             if(!RampRequested)
             {
                 doorsLocked=false;
@@ -832,6 +855,7 @@ namespace Heliopause
 
         void ToggleHatch()
         {
+            if(!open && InOrbit && Model) { OpenToSpace(); return; }
             if (!open && (InOrbit || WaterSite || Hovering)) return;
             if(!open && !steps.CanOpen)
             {
@@ -841,7 +865,7 @@ namespace Heliopause
             }
             if (open && HatchBlocked)
             {
-                Notify("Step clear of the hatch.");
+                Notify(Walk.Bars(Lifeline.Rail.Hatch) ? "Step inside. The line is on the hatch rail." : "Step clear of the hatch.");
                 return;
             }
             if(!open) doorsLocked=false;
@@ -904,7 +928,7 @@ namespace Heliopause
             Focus();
         }
 
-        internal void SetFastOrbit(bool fast) => Warp=fast && InOrbit && Path.OrbitSafe && !Route.Active ? 30 : 1;
+        internal void SetFastOrbit(bool fast) => Warp=fast && InOrbit && Path.OrbitSafe && !Route.Active && !CrewOutside ? 30 : 1;
 
         public void IsolateDrive()
         {
@@ -933,11 +957,18 @@ namespace Heliopause
             if(action=="Ramp")
             {
                 if(CargoRamp==null || Crew.Visiting) return;
-                if(ToggleCargoRamp())
+                bool was=RampRequested;
+                // In orbit the first press only lets the air out, and says so itself.
+                if(ToggleCargoRamp() && was!=RampRequested)
                 {
                     if(!RampRequested || CargoRamp.Footed) Notify(RampRequested?"Opening the stern ramp":"Closing the stern ramp",2);
                     SwitchSound(RampRequested);
                 }
+                return;
+            }
+            if(CrewOutside && action is ("Engine" or "Hover" or "Warp" or "Level" or "Jump" or "Cruise"))
+            {
+                Notify(DrivesLocked);
                 return;
             }
             if(action=="Jump" && Map.LocalGuidance(this) && !Route.OrbitalHop)
@@ -1118,7 +1149,8 @@ namespace Heliopause
             float lift=pilot?(k.spaceKey.isPressed?1:0)-(descend?1:0):0;
             if(lift>0 && !InOrbit && !Hovering && DriveReady) Lift();
             if(pilot && k.spaceKey.wasPressedThisFrame) ThrustCut=false;
-            bool control=pilot && DriveReady && !Route.Active && (InOrbit || Hovering);
+            Guard(pilot?k:null);
+            bool control=pilot && DriveReady && !Route.Active && !CrewOutside && (InOrbit || Hovering);
             var before=Rotation;
             float oldHeight=Altitude;
             var stick=control?new Vector2((k.rightArrowKey.isPressed?1:0)-(k.leftArrowKey.isPressed?1:0),
@@ -1466,26 +1498,19 @@ namespace Heliopause
 
             Recovery = Mathf.MoveTowards(Recovery,0,dt*.85f);
             if(!outside || Lost) return;
-            if(InOrbit)
-            {
-                if(visiting || Seat!=Station.Walking || !Feet.Overboard(ObservedRamp)) return;
-            }
-            else
-            {
-                // The deck can be many metres above a dry valley, and its
-                // up axis tilts with the landed ship.
-                var offset=Rotation*transform.position;
-                var altitude=Local.Position.y+offset.y;
-                double east=Latitude*OceanWorld.Radius+offset.x;
-                double north=SurfaceAngle*OceanWorld.Radius+offset.z;
-                if(altitude>OceanWorld.Waterline(east,north)-OpenOcean.Draft-6 ||
-                   OceanWorld.TryGround(east,north,out _)) return;
-                if(!visiting) open=false;
-            }
-            Recovery = 1;
+            // In orbit a line holds whoever leaves the deck. See Spacewalk.
+            if(InOrbit) return;
+            // The deck can be many metres above a dry valley, and its
+            // up axis tilts with the landed ship.
+            var offset=Rotation*transform.position;
+            var altitude=Local.Position.y+offset.y;
+            double east=Latitude*OceanWorld.Radius+offset.x;
+            double north=SurfaceAngle*OceanWorld.Radius+offset.z;
+            if(altitude>OceanWorld.Waterline(east,north)-OpenOcean.Draft-6 ||
+               OceanWorld.TryGround(east,north,out _)) return;
+            if(!visiting) open=false;
             Mounted?.ReleaseRider();
-            EnterAisle(default,visiting);
-            Notify("Emergency return to cabin");
+            Rescue();
         }
     }
 }

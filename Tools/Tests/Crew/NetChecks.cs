@@ -67,6 +67,10 @@ namespace Heliopause
             f.Power=F()*100; f.Integrity=F()*100; f.ReactorOn=true; f.ReactorBoost=B(); f.ReactorHeat=F(); f.ReactorKW=F()*Reactor.RatedKW;
             f.Outside=B();
             f.Epoch=r.NextDouble()*1e7;
+            f.Rail=r.Next(3);
+            f.Floating=B();
+            f.Gripping=f.Floating && f.Lights;
+            if(f.Rail!=0) { f.Line=F()*32; f.Hauling=B(); }
             if(f.Outside) f.Stand(f,B());
             return f;
         }
@@ -114,7 +118,7 @@ namespace Heliopause
                 metres=Math.Max(metres,(float)(reach*Math.Max(Math.Abs(f.Latitude-back.Latitude),Math.Abs(f.Longitude-back.Longitude))));
                 turn=Math.Max(turn,Angle(f.Rotation,back.Rotation));
                 if(f.HatchOpen!=back.HatchOpen || f.Warp!=back.Warp || f.World!=back.World || f.Outside!=back.Outside ||
-                    f.Grounded!=back.Grounded || Math.Abs(f.Altitude-back.Altitude)>.001 || (f.Velocity-back.Velocity).magnitude>.02f ||
+                    f.Grounded!=back.Grounded || f.Floating!=back.Floating || f.Gripping!=back.Gripping || f.Rail!=back.Rail || f.Hauling!=back.Hauling || Math.Abs(f.Line-back.Line)>.02f || Math.Abs(f.Altitude-back.Altitude)>.001 || (f.Velocity-back.Velocity).magnitude>.02f ||
                     Math.Abs(f.Water.Grey-back.Water.Grey)>.0002 || Math.Abs(f.Air.CabinOxygen-back.Air.CabinOxygen)>.03f ||
                     Math.Abs(f.Door-back.Door)>.0001f || f.RampBlocked!=back.RampBlocked)
                     throw new InvalidOperationException("a field moved, frame "+n);
@@ -272,8 +276,12 @@ namespace Heliopause
             f.Feet=new(9,-2,4);
             var ground=f;
             ground.Stand(f,false);
+            var adrift=f;
+            adrift.Floating=adrift.Hauling=true;
+            adrift.Rail=1;
+            adrift.Line=12.5f;
             uint frame=0;
-            foreach(var source in new[]{f,ground})
+            foreach(var source in new[]{f,ground,adrift})
                 for(int i=0;i<CrewFrame.Parts;i++)
                 {
                     var copy=source;
@@ -296,7 +304,7 @@ namespace Heliopause
             CrewWelcome.Walk(w.Write(),ref welcome);
             uint door=Hash(w.Written);
             string now=$"{CrewFrame.Layout}:{frame:x8} {CrewRequest.Layout}:{request:x8} {CrewWelcome.Layout}:{door:x8} head:{head:x8}";
-            const string golden="3:370201ae 2:c2ebb5f1 1:59da97d3 head:251fb4aa";
+            const string golden="4:3472dc51 3:ddc17a99 1:59da97d3 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
             verify(CrewSession.Protocol!=0,$"protocol {CrewSession.Protocol:x8}");
         }

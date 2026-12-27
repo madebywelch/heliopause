@@ -330,9 +330,13 @@ namespace Heliopause
             for(int i=1;i<drawings.Length;i++)
                 if(drawings[i]?.IsCompleted==true) { Portrait((Tool)i); break; }
             var kit=game.Pack;
-            bool free=Inventory.OnFoot(game) && !kit.Open;
+            // Hands on the line, or on the rail, have put everything else away.
+            bool line=game.Walk is { State:not Spacewalk.Phase.Aboard } walk && (walk.Clasp>0 || walk.Fasten>0);
+            // On the hull the suit's own two gloves do the holding.
+            bool free=Inventory.OnFoot(game) && !kit.Open && game.Walk?.Gripping!=true;
             var job=free?game.Freight?.CarriedBy(game.FreightPeer):null;
             bool laden=cells.Tick(free && job==null,dt);
+            laden|=line && !laden && job==null && cells.Line(game.Walk);
             var desired=free && job==null && !laden && !kit.Scoped?kit.Held:Tool.None;
             if(desired!=Current || Carrying!=(job!=null) || laden!=hauling)
             {

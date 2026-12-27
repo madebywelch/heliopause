@@ -12,7 +12,7 @@ namespace Heliopause
         // The facts a cue can be chosen from.
         public struct Scene
         {
-            public bool Orbit, Outside, Arrived, Peril;
+            public bool Orbit, Outside, Arrived, Peril, Adrift;
             public float Storm, Rise, Daylight, Alone;
         }
 
@@ -22,6 +22,8 @@ namespace Heliopause
         {
             if(s.Peril) return Mood.Danger;
             if(s.Arrived) return Mood.Landfall;
+            // Nothing but the wearer's own breath out there.
+            if(s.Adrift) return Mood.None;
             if(s.Orbit) return Mood.Orbit;
             // A front that is still building. Its height has thunder instead.
             if(s.Storm is >.34f and <.72f && s.Rise>.0008f) return Mood.Storm;
@@ -72,15 +74,16 @@ namespace Heliopause
             scene.Arrived=down && airborne>20 && grounded>4 && (visited&bit)==0;
             scene.Orbit=game.InOrbit && !game.Route.Active;
             scene.Outside=game.Outside;
+            scene.Adrift=game.InOrbit && game.Outside;
             scene.Daylight=game.InOrbit?1:game.Sun.Direction.y;
             scene.Rise=storm<0 ? 0 : Mathf.Lerp(scene.Rise,(air.Storm-storm)/dt,.12f);
             storm=air.Storm;
             scene.Storm=game.InOrbit?0:air.Storm;
-            scene.Peril=game.OnSuit && game.SuitSeconds<90 || game.damage.Integrity<30 ||
+            scene.Peril=game.OnSuit && game.SuitSeconds<90 && !scene.Adrift || game.damage.Integrity<30 ||
                 Mathf.Max(air.Hazard.Tornado,air.Hazard.Hurricane)>.45f && !game.InOrbit;
             // Alone means far from the ship, on foot, with nothing hunting.
             var here=game.eyes.transform.position;
-            scene.Alone=game.Outside && here.sqrMagnitude>35*35 ? scene.Alone+dt : 0;
+            scene.Alone=game.Outside && !game.InOrbit && here.sqrMagnitude>35*35 ? scene.Alone+dt : 0;
         }
 
         // Sounds the score must not cover: the flight computer, a close
@@ -117,7 +120,8 @@ namespace Heliopause
                 // Danger interrupts anything. Otherwise a cue only leaves
                 // early when its own reason has turned into its opposite.
                 bool urgent=Wanted==Mood.Danger && Playing!=Mood.Danger;
-                leaving|=urgent || game.Lost || Playing==Mood.Danger && !scene.Peril ||
+                // Outside there is only the pilot's own breath.
+                leaving|=urgent || game.Lost || scene.Adrift || Playing==Mood.Danger && !scene.Peril ||
                     Playing==Mood.Orbit!=game.InOrbit && Playing!=Mood.Danger ||
                     Playing is Mood.Solitude or Mood.Night && scene.Storm>.62f;
                 float left=voice.clip.length-voice.time;

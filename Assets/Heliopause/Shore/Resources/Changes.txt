@@ -1,3 +1,9 @@
+0052
+- Go outside in orbit: open the hatch, a line holds you
+- Pull yourself along the hull with your hands, push off and drift
+- Low on air? The line reels you home by itself
+- Drives stay locked while somebody is outside
+- Cannot wait for the air to go out? Press E a second time
 0051
 - The Drover: a four-wheeler with a bed for two cases (Sounder hold)
 - Aim at it and press F to drive, L switches the work lamps

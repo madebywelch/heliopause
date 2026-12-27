@@ -85,6 +85,38 @@ namespace Heliopause
             return id!=0 && by==right || working && !waiting;
         }
 
+        // Both gloves on the safety line, one pulling while the other reaches
+        // ahead. Also the one that puts the hook on its rail.
+        internal bool Line(Spacewalk walk)
+        {
+            float hold=SmoothStep(0,1,walk.Clasp), fasten=walk.Fasten;
+            if(hold<=0 && fasten<=0 || Carrying) return false;
+            var body=game.transform;
+            if(hold<=0)
+            {
+                var hook=Lifeline.Hook(walk.Line.On);
+                // Crouched, the rail is level with the eyes and the arm would cover the view.
+                if(game.Feet.Crouched || (hook-eye.position).sqrMagnitude>1.45f*1.45f || Beyond(hook)) return false;
+                Clutch(right,hook,Vector3.up,Mathf.SmoothStep(0,1,fasten));
+                return true;
+            }
+            Clutch(right,walk.Hand(false,out var way),way,hold);
+            Clutch(Left(),walk.Hand(true,out way),way,hold);
+            return true;
+
+            void Clutch(Hand hand,Vector3 at,Vector3 line,float weight)
+            {
+                // The cord runs through the fist, knuckles turned in and ahead.
+                var knuckles=Vector3.ProjectOnPlane(body.rotation*new Vector3(-hand.Side*.75f,.25f,.6f),line);
+                if(knuckles.sqrMagnitude<.01f) knuckles=Vector3.ProjectOnPlane(body.up,line);
+                var turn=Quaternion.LookRotation(knuckles,line);
+                // An arm on its way down opens the hand again.
+                hand.Reach(body,at,turn*Quaternion.Inverse(hand.Glove),weight,Lerp(.9f,.2f,weight));
+            }
+        }
+
+        bool Carrying => hauled!=0 || game.Freight?.CarriedBy(game.FreightPeer)!=null;
+
         bool Beyond(Vector3 at)
         {
             var to=eye.InverseTransformPoint(at);

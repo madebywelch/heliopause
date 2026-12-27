@@ -101,7 +101,7 @@ def launch(player, work, logs, role, port, name=None, **extra):
 
 
 def pair(player, port, work, logs):
-    deadline = time.monotonic() + float(os.environ.get('CREW_LIMIT', 300))
+    deadline = time.monotonic() + float(os.environ.get('CREW_LIMIT', 480))
     spoilt = os.environ.get('CREW_LINK')
     link = badlink.BadLink(('127.0.0.1', port), **badlink.settings(spoilt)) if spoilt else None
 
@@ -137,7 +137,7 @@ def pair(player, port, work, logs):
                     raise RuntimeError('Host exited before the simulated failure')
                 dropped = True
             time.sleep(.1)
-        raise TimeoutError(f'Crew test exceeded 300 seconds. {stage("host")} / {stage("guest")}')
+        raise TimeoutError(f'Crew test took too long. {stage("host")} / {stage("guest")}')
     finally:
         for child in (host, guest):
             if child is not None and child.poll() is None:

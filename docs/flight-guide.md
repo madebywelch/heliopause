@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0051 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0052 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -164,13 +164,32 @@ Hands off, you coast. In vacuum gravity is in control, with the engine on or off
 
 Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual flight at 1× time, a strike can change your trajectory and damage the hull.
 
+### Step outside in orbit
+
+1. Reach a stable orbit and leave the helm. Outside the ship you live on ten minutes of suit oxygen, so let the suit refill first.
+2. Aim at the side hatch and press **E**. A valve lets the cabin air out for about eight seconds while the steps unfold, then the hatch opens. Step back to cancel. Press **E** again to open at once. The rest of the air then drags you out with it, so hold **Ctrl** to brace. Sounder's stern ramp works the same way from the button beside it. The hold door shuts first, and only the hold loses its air. A passenger can open either door as well, but only the captain can choose not to wait for the air.
+3. A 30 m safety line clips itself to the rail beside the opening before you step out. Boots hold on the steps and on the ramp. Walk off the end, or press **Space** to push off where you look.
+4. Nothing slows you down outside except the line, your gas and your hands. The line stops you gently at its end and lets you swing.
+5. Hold **F** to haul yourself in. The line leads you round the hull, through the doorway boots first and onto the deck. Look wherever you like on the way. The last one in has the door shut behind them, and the room refills.
+
+| Key | Outside on the line |
+| --- | --- |
+| F | Hold to haul in |
+| W A S D, Space, C or Ctrl | Gas jets, up and down |
+| Shift | Brake with gas. The gas refills aboard. |
+| Space near the hull | Push off with your legs |
+| Hold click near the hull | Hold on. W A S D climbs hand over hand. Look at the hull to see your gloves. |
+| Q, E, R | Roll left, roll right, level with the ship |
+
+The drives, boost, cruise, warp and 30× time stay locked while anyone is outside, and the helm says so when you try them. The mouse then looks around freely. Cruise and **H** end by themselves when somebody steps out. The map opens outside as well, and you let go of everything while you read it. A warning appears at three minutes of suit air. At two minutes the reel brings you in by itself, from the steps and the ramp as well, and the door shuts. A new trip needs three and a half minutes of suit air. If the ship leaves orbit while you are out, you return to the cabin. Saving outside keeps the last landing, as in any flight.
+
 ## Reentry and landing
 
 1. Return to real time. Aim the nose straight down, keep the speed limit at **MAX** and hold **W**. The ship carries its orbital velocity into the dive, so expect to travel downrange. You can also hold **C** to thrust toward the ground without pitching over.
 2. **W keeps pushing near the ground, up to your speed limit.** In tests a steep dive from 145 km took 46 to 53 seconds to reach 80 m above sea level, with more than 800 m/s of downward speed remaining. For a steep approach over low ground, start braking with **H** around 3 km above the surface. Brake sooner if the stopping distance or terrain calls for it. The glow fades as you slow. Scorch marks remain on the nose and flanks for the session.
 3. Check vertical speed and stopping distance on Flight. **TERRAIN** warns of a predicted collision or hard splashdown. **PULL UP** means impact is imminent. Use **H** to brake or **Space** to climb. **R** levels the ship. Deploy the gear with **L** over land and use small translation inputs to position the ship.
 4. Hold **C** to lower the ship. It slows by itself to about 1.4 m/s at touchdown, with or without boost. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. The jets hand the weight to the four struts as the shoes press down. Release **C** early and the ship sets itself down after about 1.5 seconds, once all four shoes bear. Steer to lean on one leg first, or press **H** to keep hovering with the shoes on the ground. Loaded shoes lock out the drives and end cruise, so press **Space** to move. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can disable the drive and rupture the pressure hull.
-5. The outer cover opens before the two stair flights unfold. Allow about three seconds. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship. Open the exterior doors only on dry ground.
+5. The outer cover opens before the two stair flights unfold. Allow about three seconds. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship. Open the exterior doors only on dry ground or in a stable orbit.
 
 ### Water entry
 

@@ -1,0 +1,714 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using static UnityEngine.Mathf;
+using Rail=Heliopause.Lifeline.Rail;
+
+namespace Heliopause
+{
+    // Outside in orbit. The deck field ends where the deck does, so a pilot who
+    // jumps or steps off keeps that speed until the line, the gas or a hand on
+    // the hull changes it. All of it in deck metres, like the walk that led here.
+    internal sealed class Spacewalk : IDisposable
+    {
+        internal enum Phase { Aboard, Clipped, Adrift, Boarding }
+
+        // Going without the line is ready but not offered. This is the one
+        // switch. With it X lets go of the hook, and a hook in reach clips again.
+        internal static readonly bool LineOptional=false;
+
+        internal const float Reach=Lifeline.Reach, Radius=.31f;
+        // How far the belly stays from the hull with both hands on it.
+        const float Arm=.43f;
+        const float Waist=1, Shoulder=.55f, Sole=-.66f, Brake=8, Stretch=.7f;
+        // Metres a second the suit can still change on its own.
+        internal const float Tank=14;
+        const float Jet=.62f, Arrest=1.1f, Pull=1.55f, Push=1.7f;
+        // Start home with enough left for the longest way round the hull, for the
+        // door to close and for the room to fill.
+        internal const float Recall=120, Caution=180;
+
+        readonly Expedition game;
+        readonly CharacterController motor;
+        readonly Transform body, eyes;
+        readonly HullShape hull=new();
+        internal readonly Lifeline Line;
+        readonly HullHands gloves=new();
+        readonly SpaceVoices voices;
+
+        internal Phase State { get; private set; }
+        internal bool Floating => State is Phase.Adrift or Phase.Boarding;
+        internal Vector3 Position => at;
+        internal Vector3 Velocity => speed;
+        internal float Gas { get; private set; }=Tank;
+        // How hard the line holds, in metres a second squared.
+        internal float Tension { get; private set; }
+        internal bool Hauling { get; private set; }
+        internal bool Gripping { get; private set; }
+        internal bool Returning { get; private set; }
+        internal bool Within { get; private set; }
+        internal bool Level => frame==Quaternion.identity;
+
+        Vector3 at, speed, drift, slip, skin, mark, held=Vector3.up, climb;
+        // The pilot's own up, and where they look from it.
+        Quaternion frame=Quaternion.identity, wear=Quaternion.identity;
+        float yaw, pitch, righting, spin, neck, cadence, girth=Radius, stalled, pulled, touching, leaning, best, clasp, since, jets;
+        Vector3 wish;
+        float roll;
+        int tries;
+        bool haul, brake, hold, levelling, kicked, stern, plated;
+        // The way in: through the middle of the doorway, then onto the deck.
+        Vector3 from, entry, gate, through, deck;
+        Quaternion stance;
+        float clock, first, second, facing;
+
+        internal Spacewalk(Expedition game,CharacterController motor)
+        {
+            this.game=game;
+            this.motor=motor;
+            body=game.transform;
+            eyes=game.eyes.transform;
+            Line=new Lifeline(null);
+            voices=new SpaceVoices(game);
+        }
+
+        // The hull is solid in this shape, so it only counts for someone clear of
+        // the doorway. On the treads the line has a straight way back.
+        HullShape Skin => State==Phase.Adrift || State==Phase.Boarding && clock<first*.7f ? hull : null;
+
+        internal Quaternion View => frame*Quaternion.Euler(pitch,yaw,0);
+        internal float Clasp => clasp;
+        internal float Cadence => cadence;
+
+        internal static Vector3 Doorway(Rail rail) => rail==Rail.Stern ? new(0,1.25f,-18.15f) : new(4.05f,1.08f,-4.10f);
+        static Vector3 Landing(Rail rail) => rail==Rail.Stern ? new(0,.05f,-16.1f) : new(1.62f,.05f,-4.10f);
+        internal static Vector3 Outward(Rail rail) => rail==Rail.Stern ? Vector3.back : Vector3.right;
+
+        // Seconds of suit air at the rate it is really going.
+        internal float AirLeft => game.SuitSeconds/(1+game.Exposure.SuitDrain);
+
+        // Whether the crew wants this door open. One on its way shut takes no hook.
+        bool Kept(Rail rail) => rail==Rail.Hatch ? game.HatchRequested :
+            game.Crew?.Visiting==true ? game.Crew.VisitingRampRequested : game.RampRequested;
+
+        bool Open(Rail rail) => rail==Rail.Stern ? game.ObservedRamp is { Aperture:>.55f } : game.HatchAperture>.6f && game.steps.Deployment==1;
+
+        // How far the skin is from a point, for anyone who has to stay outside it.
+        internal float Clearance(Vector3 point) => hull.Nearest(point,out _);
+
+        internal bool Holds(Rail rail) => State!=Phase.Aboard && Line.On==rail;
+
+        // A door cannot shut on a line with somebody at the far end. Inside, the
+        // hook comes off by itself as soon as the door starts to move.
+        internal bool Bars(Rail rail) => Holds(rail) && (Floating || game.Outside);
+
+        // Boots hold on whatever still carries the deck field, so the walk down
+        // the steps or out along the ramp stays a walk until they leave it.
+        internal void Tick(float dt)
+        {
+            if(!(dt>0) || !float.IsFinite(dt)) return;
+            voices.Tick(dt);
+            if(!game.InOrbit || game.Seat!=Expedition.Station.Walking || game.Route.Active)
+            {
+                if(State==Phase.Aboard) return;
+                // A trike mounted on the open ramp still has the deck under it.
+                bool lost=Floating || game.Outside && game.Seat==Expedition.Station.Walking;
+                Release();
+                // The ship fell into air or left. Nobody can be left behind.
+                if(lost) game.Rescue();
+                return;
+            }
+            hull.Fit(game.ObservedRamp!=null,game.ObservedRamp?.Progress??0,game.steps.Deployment);
+            switch(State)
+            {
+                case Phase.Aboard: Offer(); break;
+                case Phase.Clipped: Tend(dt); break;
+                case Phase.Adrift: Drift(dt); break;
+                default: Board(dt); break;
+            }
+        }
+
+        // The hook goes on by itself, before the first step outside.
+        void Offer()
+        {
+            if(!game.Model || game.ChangingSeat || game.Exterior) return;
+            var feet=body.position;
+            Rail rail=Rail.None;
+            if(Open(Rail.Hatch) && feet.x>1.95f && Abs(feet.z-KestrelWalk.Entrance)<1.2f) rail=Rail.Hatch;
+            else if(Open(Rail.Stern) && Abs(feet.x)<2.3f && feet.z<-16.45f) rail=Rail.Stern;
+            if(!Kept(rail) && !game.Outside) return;
+            if(rail==Rail.None) return;
+            Attach(rail,feet+Vector3.up*Waist);
+        }
+
+        void Attach(Rail rail,Vector3 waist)
+        {
+            Line.Clip(rail,waist);
+            State=Floating ? State : Phase.Clipped;
+            since=0;
+            voices.Clip(Lifeline.Hook(rail));
+        }
+
+        void Tend(float dt)
+        {
+            since+=dt;
+            at=body.position+Vector3.up*Waist;
+            speed=Vector3.zero;
+            wear=body.rotation;
+            Recharge(dt);
+            Line.Wrap(Skin,at);
+            Line.Pay(dt,false);
+            var feet=body.position;
+            bool sill=Line.On==Rail.Stern ? game.ObservedRamp?.Blocked(feet)==true : game.InHatch(feet);
+            // On the treads or in the doorway the air runs out just the same.
+            if(AirLeft<Recall && (game.Outside || sill))
+            {
+                Fetch();
+                return;
+            }
+            bool inside=Line.On==Rail.Stern ? feet.z>-16.25f : feet.x<1.7f;
+            if(!game.Outside && (inside && since>.8f || !Kept(Line.On)))
+            {
+                voices.Unclip();
+                Release();
+            }
+        }
+
+        // The reel takes someone standing off their feet and brings them in.
+        void Fetch()
+        {
+            var rail=Line.On;
+            Begin(Vector3.zero);
+            Returning=true;
+            if(Vector3.Dot(at-Doorway(rail),Outward(rail))<1) Enter(rail);
+        }
+
+        void Recharge(float dt) { if(!game.OnSuit) Gas=MoveTowards(Gas,Tank,dt*Tank/30); }
+
+        // After the walk has moved this frame. Space pushes off with the legs,
+        // and boots with nothing under them have already left.
+        internal void Depart(bool push)
+        {
+            if(!game.InOrbit || !game.Outside || Floating || game.Exterior) return;
+            var feet=game.Feet;
+            if(push && game.Model && (feet.Grounded || feet.Falling<.25f))
+            {
+                Launch(eyes.rotation*Vector3.forward,Push);
+                return;
+            }
+            if(feet.Torn) { Begin(feet.Momentum+Vector3.up*.25f); return; }
+            if(feet.Grounded || feet.Climbing || feet.Falling<.1f) return;
+            if(Physics.SphereCast(body.position+Vector3.up*.45f,.25f,Vector3.down,out _,.75f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return;
+            if(!game.Model) { game.Rescue(); return; }
+            Begin(feet.Momentum);
+        }
+
+        void Launch(Vector3 way,float strength)
+        {
+            // Legs push from the tread, never through it.
+            way.y=Max(way.y,.12f);
+            Begin(Vector3.ProjectOnPlane(game.Feet.Momentum,way.normalized)*.4f+way.normalized*strength);
+            voices.Touch(.8f);
+        }
+
+        internal void Begin(Vector3 velocity)
+        {
+            if(State==Phase.Aboard && !LineOptional)
+                Attach(body.position.z<-12 && game.ObservedRamp!=null ? Rail.Stern : Rail.Hatch,body.position+Vector3.up*Waist);
+            at=body.position+Vector3.up*Waist;
+            speed=velocity;
+            drift=Vector3.zero;
+            frame=Quaternion.identity;
+            wear=body.rotation;
+            yaw=game.Heading;
+            pitch=game.Gaze;
+            clasp=spin=neck=righting=0;
+            State=Phase.Adrift;
+            girth=Radius;
+            if(game.weather.Contact) game.weather.Contact.Cook();
+            Returning=Within=false;
+            motor.enabled=false;
+            game.Feet.Leave();
+            // A crouch or half a stride must not move the eyes when it ends.
+            var seen=eyes.position;
+            slip=Vector3.zero;
+            Pose();
+            slip=seen-eyes.position;
+            Pose();
+        }
+
+        // Straight back to standing, for a rescue or a change of seat.
+        internal void Release()
+        {
+            Line.Unclip();
+            if(game.weather.Contact) game.weather.Contact.Rest();
+            State=Phase.Aboard;
+            Hauling=Gripping=Returning=Within=false;
+            Tension=clasp=0;
+            wish=speed=Vector3.zero;
+            haul=brake=hold=levelling=false;
+        }
+
+        internal void Shove(Vector3 velocity) => speed=velocity;
+
+        internal void Look(Vector2 delta)
+        {
+            yaw=DeltaAngle(0,yaw+delta.x);
+            // Levelling can end closer to straight up than a hand may look.
+            float top=Max(88,Abs(pitch));
+            pitch=Clamp(pitch-delta.y,-top,top);
+        }
+
+        internal void Steer(Keyboard k,Mouse mouse)
+        {
+            float Axis(bool plus,bool minus) => (plus?1:0)-(minus?1:0);
+            if(!k.spaceKey.isPressed) kicked=false;
+            Steer(new Vector3(Axis(k.dKey.isPressed,k.aKey.isPressed),
+                Axis(k.spaceKey.isPressed && !kicked,k.cKey.isPressed || k.leftCtrlKey.isPressed),
+                Axis(k.wKey.isPressed,k.sKey.isPressed)),k.fKey.isPressed,
+                k.leftShiftKey.isPressed || k.rightShiftKey.isPressed,mouse?.leftButton.isPressed==true,
+                Axis(k.qKey.isPressed,k.eKey.isPressed));
+            if(k.rKey.wasPressedThisFrame) levelling=!Level;
+            if(roll!=0) levelling=false;
+            if(k.spaceKey.wasPressedThisFrame && State==Phase.Adrift) kicked=Kick();
+            if(LineOptional && k.xKey.wasPressedThisFrame && State==Phase.Adrift && Line.On!=Rail.None)
+            {
+                Line.Unclip();
+                voices.Unclip();
+            }
+        }
+
+        internal void Steer(Vector3 gas,bool hauling=false,bool braking=false,bool holding=false,float rolling=0) =>
+            (wish,haul,brake,hold,roll)=(gas,hauling,braking,holding,rolling);
+
+        // Menus, the map and an absent keyboard let go of everything.
+        internal void Rest() => Steer(Vector3.zero);
+
+        // Legs against the hull give real speed, away from it and the way one looks.
+        internal bool Kick()
+        {
+            if(hull.Nearest(at,out var normal)>1.15f) return false;
+            var way=(View*Vector3.forward+normal*.6f).normalized;
+            float lift=Vector3.Dot(way,normal);
+            if(lift<.35f) way=(way+normal*(.35f-lift)*1.5f).normalized;
+            speed=speed*.3f+way*Push;
+            Gripping=hold=false;
+            voices.Touch(1);
+            return true;
+        }
+
+        void Drift(float dt)
+        {
+            Attitude(dt);
+            if(AirLeft<Recall && Line.On!=Rail.None) Returning=true;
+            // Nothing the pilot holds down may keep the reel from its work.
+            if(Returning) Rest();
+            if(Line.On==Rail.None && LineOptional)
+                foreach(var rail in new[]{Rail.Hatch,Rail.Stern})
+                    if(Open(rail) && (Lifeline.Hook(rail)-at).sqrMagnitude<1.3f*1.3f) Attach(rail,at);
+            Hauling=(haul || Returning) && Line.On!=Rail.None;
+            int steps=Clamp(CeilToInt(dt*60),1,6);
+            float h=dt/steps;
+            var before=speed;
+            for(int i=0;i<steps;i++) Move(h);
+            // What the limbs feel, eased so that they lag behind the trunk.
+            drift=Vector3.Lerp(drift,Vector3.ClampMagnitude((speed-before)/dt,3),1-Exp(-5*dt));
+            clasp=MoveTowards(clasp,Hauling && Reachable?1:0,dt/.45f);
+            Line.Pay(dt,Hauling);
+            gloves.Tick(hull,game.weather.Contact,at,wear,climb,cadence,Gripping,dt);
+            if(Beaten(dt)) return;
+            Pose();
+            Arrive();
+        }
+
+        void Move(float h)
+        {
+            var turnBack=Quaternion.Inverse(game.Rotation);
+            var pull=turnBack*game.Path.Drift(game.Rotation*at,game.Rotation*speed);
+            Gripping=false;
+            Within=hull.Nearest(at,out var normal)<1.05f;
+            if(hold && Within && !Hauling) Grip(h,normal);
+            else
+            {
+                if(wish!=Vector3.zero && Gas>0)
+                {
+                    pull+=View*wish.normalized*Jet;
+                    Gas=Max(0,Gas-Jet*h);
+                }
+                if(brake && Gas>0)
+                {
+                    var stop=Vector3.ClampMagnitude(-speed,Arrest*h);
+                    speed+=stop;
+                    Gas=Max(0,Gas-stop.magnitude);
+                }
+            }
+            jets=MoveTowards(jets,!Gripping && Gas>0 && (wish!=Vector3.zero || brake && speed.sqrMagnitude>.01f)?1:0,h/.09f);
+            Line.Wrap(hull,at);
+            if(Line.On!=Rail.None)
+            {
+                if(Hauling) Haul(h);
+                Catch(h);
+            }
+            speed+=pull*h;
+            Cushion(h);
+            at+=speed*h;
+            Touch(h);
+        }
+
+        // Arms and knees go out before the hull arrives and take most of the
+        // speed. Only somebody really fast still knocks against it.
+        void Cushion(float h)
+        {
+            const float ahead=.5f, give=6, soft=.4f;
+            // Working free of an edge needs the contact.
+            if(leaning>0 || Gripping) return;
+            for(int part=0;part<3;part++)
+            {
+                var ball=Ball(part);
+                // A thinner ball never starts inside what a suit already rests against.
+                if(!hull.Meets(ball,ball+speed*ahead,Radius*.6f,out float along,out var normal)) continue;
+                float into=-Vector3.Dot(speed,normal), room=Max(0,into*ahead*along-Radius*.4f);
+                speed+=normal*Clamp(into-soft-Sqrt(2*give*room),0,3*give*h);
+            }
+        }
+
+        // Shoulders, waist and boots.
+        Vector3 Ball(int part) => at+wear*Vector3.up*(part==0?Shoulder:part==1?0:Sole);
+
+        // Hand over hand along the skin. Lets go with whatever speed it had.
+        void Grip(float h,Vector3 normal)
+        {
+            Gripping=true;
+            float gap=hull.Nearest(at,out _);
+            // The measured sections stand clear of the plating wherever it curves.
+            // Hands reach for the plating, so the body goes by that.
+            RaycastHit plate=default;
+            plated=game.weather.Contact && game.weather.Contact.Plate(at,at-normal*1.8f,out plate) &&
+                Vector3.Dot(plate.normal,normal)>.4f;
+            if(plated) (gap,normal)=(plate.distance*Vector3.Dot(plate.normal,normal),plate.normal);
+            held=gloves.Weight==0 ? normal : Vector3.Slerp(held,normal,1-Exp(-6*h)).normalized;
+            // Facing the hull, forward is up it, as on a ladder.
+            var look=View*Vector3.forward;
+            var ahead=Vector3.ProjectOnPlane(look+View*Vector3.up*Max(0,-1.4f*Vector3.Dot(look,normal)),normal).normalized;
+            climb=(ahead*wish.z+Vector3.ProjectOnPlane(View*Vector3.right,normal).normalized*wish.x).normalized;
+            float reach=climb==Vector3.zero?0:1;
+            cadence=Repeat(cadence+h*reach*1.1f,1);
+            var target=climb*(reach*.72f*(1+.35f*Sin(4*PI*cadence)))+normal*Clamp((Arm-gap)*2.2f,-.5f,.5f);
+            speed=Vector3.MoveTowards(speed,target,3.4f*h);
+        }
+
+        // How far off the middle of the doorway, and the place just outside it
+        // from which a suit goes straight in.
+        float Aside(out Vector3 clear,out float ahead)
+        {
+            var door=Doorway(Line.On);
+            var outward=Outward(Line.On);
+            ahead=Vector3.Dot(at-door,outward);
+            clear=door+outward*1.35f;
+            return (at-door-outward*ahead).magnitude;
+        }
+
+        float Threshold => Line.On==Rail.Stern ? .7f : .26f;
+
+        void Haul(float h)
+        {
+            var aim=Line.Last;
+            float left=Line.Way;
+            // Line up with the doorway as soon as it is in the open. The cord may
+            // lie on the frame, but following it there would hit the frame.
+            if(Line.Way<9 && Aside(out var clear,out float ahead)>Threshold && ahead>-.6f &&
+                (Line.Corners==0 || !hull.Crosses(at,clear,Radius*.6f,out _,out _))) aim=clear;
+            // Round a corner the hands lead over the edge, not into it.
+            else if(Line.Corners>0 && (aim-at).sqrMagnitude<1)
+                aim+=Line.Lean*.75f+(Line.Before-aim).normalized*.6f;
+            var way=(aim-at).normalized;
+            // The cord slips past an edge that boots or a helmet would hit. The
+            // cord is on the side where there is room, so move over to it in time.
+            for(int part=0;part<3 && Line.Corners==0;part++)
+            {
+                if(!hull.Crosses(Ball(part),Ball(part)+way*1.3f,Radius*.6f,out var edge,out var over)) continue;
+                var cord=Line.Last-at;
+                var room=at+cord*Clamp01(Vector3.Dot(edge-at,cord)/Max(.01f,cord.sqrMagnitude))-edge;
+                way=(way+(room.sqrMagnitude>.0004f?room.normalized:over)*1.4f).normalized;
+                break;
+            }
+            // Caught on a step in the hull. Lean out until clear of it, then pull on,
+            // a little longer with every try.
+            if(touching>0 && stalled>.5f && leaning<=0) leaning=.6f+.5f*++tries;
+            if((leaning-=h)>0)
+                way=(way*.35f+skin*.6f+new Vector3(at.x,at.y-1,0).normalized*.75f+
+                    Line.Lean*((Line.Last-at).sqrMagnitude<9?1:.25f)).normalized;
+            cadence=Repeat(cadence+h*.62f,1);
+            // Each pull adds a little, then the other glove reaches ahead.
+            float pace=Returning?1.9f:Pull*(1+.22f*Sin(4*PI*cadence));
+            pace=Min(pace,Sqrt(2*.8f*Max(0,left-.9f))+.35f);
+            float along=Vector3.Dot(speed,way);
+            var across=speed-way*along;
+            // Coming in faster than the hands is braked by letting the line run
+            // through the gloves. Swinging wide would only speed up closer in.
+            speed=way*MoveTowards(along,pace,(along<pace?1.5f:1.1f)*h)+across*Exp(-.9f*h);
+        }
+
+        // The reel runs free, then its clutch closes over the last few metres and
+        // brings any speed to rest there. Sideways speed stays and swings.
+        void Catch(float h)
+        {
+            Tension=0;
+            var way=(Line.Last-at).normalized;
+            float leaving=-Vector3.Dot(speed,way), left=Reach+Stretch*.8f-Line.Way;
+            if(leaving>0 && Line.Way>Reach-Brake)
+            {
+                float ease=SmoothStep(0,1,(Line.Way-Reach+Brake)/2);
+                Tension=ease*leaving*leaving/(2*Max(left,.06f));
+                speed+=way*Min(leaving,Tension*h);
+            }
+            float over=Line.Way-Reach;
+            if(over<=0) return;
+            // What is left is stretch, and it gives most of that back.
+            float give=.55f*over;
+            Tension+=give;
+            speed+=way*(give*h);
+            if(over<=Stretch) return;
+            at+=way*(over-Stretch);
+            speed+=way*Max(0,-Vector3.Dot(speed,way));
+        }
+
+        void Touch(float h)
+        {
+            float hit=0;
+            girth=MoveTowards(girth,Gripping && plated?.04f:Radius,.5f*h);
+            touching=Max(0,touching-h);
+            for(int part=0;part<3;part++)
+            {
+                var ball=Ball(part);
+                var start=ball;
+                if(!hull.Clear(ref ball,Gripping && part==2?Min(girth,.1f):girth,out var normal)) continue;
+                at+=ball-start;
+                touching=.2f;
+                skin=normal;
+                float into=-Vector3.Dot(speed,normal);
+                if(into<=0) continue;
+                hit=Max(hit,into);
+                // A suit is soft. It gives back little and drags a little.
+                speed+=normal*(into*1.1f);
+                speed=Vector3.Lerp(speed,normal*Vector3.Dot(speed,normal),.06f);
+            }
+            if(hit>.22f) voices.Touch(InverseLerp(.1f,2.2f,hit));
+        }
+
+        // Nobody can hang on a corner for ever. Hands that make no way home for
+        // a while mean the geometry has won, and the pilot must not pay for it.
+        bool Beaten(float dt)
+        {
+            pulled=Hauling ? pulled+dt : 0;
+            // Judge by where the body is. The way round the hull can change by
+            // metres at an edge without anyone having moved.
+            if(!Hauling || (at-mark).sqrMagnitude>.25f) { mark=at; stalled=0; }
+            else stalled+=dt;
+            if(!Hauling || Line.Way<best-2) { best=Hauling?Line.Way:float.PositiveInfinity; tries=0; }
+            if(stalled<12 && pulled<70) return false;
+            Release();
+            game.Rescue();
+            return true;
+        }
+
+        void Attitude(float dt)
+        {
+            spin=MoveTowards(spin,roll,dt*3);
+            if(spin!=0) frame=(Quaternion.AngleAxis(spin*42*dt,View*Vector3.forward)*frame).normalized;
+            neck=MoveTowards(neck,1,dt/1.4f);
+            slip*=Exp(-5*dt);
+            if(levelling) Upright(dt,60);
+            if(Gripping)
+            {
+                // Belly to the hull, head the way the climb goes. The eyes are free
+                // and turning them does not turn the body.
+                var up=Vector3.ProjectOnPlane(wish.z>0 && climb!=Vector3.zero?climb:wear*Vector3.up,held);
+                if(up.sqrMagnitude<.02f) up=Vector3.ProjectOnPlane(View*Vector3.up+wear*Vector3.forward*.3f,held);
+                var facing=Quaternion.LookRotation(-held,up);
+                wear=Quaternion.RotateTowards(wear,facing,Min(Quaternion.Angle(wear,facing)*2.4f,110)*dt);
+                return;
+            }
+            // The trunk comes round after the head, smoothly and never far behind.
+            var goal=View*Quaternion.Euler(-pitch*.18f,0,0);
+            float off=Quaternion.Angle(wear,goal);
+            wear=Quaternion.Slerp(wear,goal,1-Exp(-(off>45?5:2.1f)*dt));
+        }
+
+        // Back to the ship's own up, without ever moving what is being looked at.
+        void Upright(float dt,float rate)
+        {
+            var look=View;
+            var way=look*Vector3.forward;
+            var up=Vector3.ProjectOnPlane(Vector3.up,way);
+            // Straight up or down every heading is level, so the picture stays.
+            bool pole=up.sqrMagnitude<2e-4f;
+            float left=pole ? 0 : Vector3.SignedAngle(look*Vector3.up,up,way);
+            righting=MoveTowards(righting,1,dt/.6f);
+            if(Abs(left)>.15f)
+            {
+                float step=Min(Abs(left),Clamp(Abs(left)*3.2f,12,rate)*righting*dt);
+                frame=(Quaternion.AngleAxis(step*Sign(left),way)*frame).normalized;
+                return;
+            }
+            if(pole) up=look*Vector3.up*-Sign(way.y);
+            else up=way;
+            yaw=Atan2(up.x,up.z)*Rad2Deg;
+            pitch=-Asin(Clamp(way.y,-1,1))*Rad2Deg;
+            frame=Quaternion.identity;
+            levelling=false;
+            righting=0;
+        }
+
+        // Close to the doorway and not leaving it: legs in first, then stand.
+        void Arrive()
+        {
+            var rail=Line.On;
+            if(rail==Rail.None) rail=(Doorway(Rail.Hatch)-at).sqrMagnitude<(Doorway(Rail.Stern)-at).sqrMagnitude?Rail.Hatch:Rail.Stern;
+            var door=Doorway(rail);
+            var gap=door-at;
+            float ahead=-Vector3.Dot(gap,Outward(rail));
+            float aside=(gap+Outward(rail)*ahead).magnitude;
+            bool near=ahead is >-.4f and <2 && aside<(rail==Rail.Stern?.85f:.34f);
+            bool wanted=Hauling || Vector3.Dot(speed,Outward(rail))<-.12f;
+            // Anyone crossing the doorway faster than this meets the frame first.
+            bool straight=Vector3.ProjectOnPlane(speed,Outward(rail)).sqrMagnitude<1.7f*1.7f;
+            if(!near || !wanted || !straight || Gripping || !Open(rail)) return;
+            Enter(rail);
+        }
+
+        // In with the speed there is. Hands on the frame and the deck take it off
+        // over the whole way, so a fast arrival is short and hard and never cut.
+        void Enter(Rail rail)
+        {
+            State=Phase.Boarding;
+            stern=rail==Rail.Stern;
+            var inward=-Outward(rail);
+            from=at;
+            entry=speed;
+            deck=Landing(rail)+Vector3.up*Waist;
+            float fast=Max(0,Vector3.Dot(speed,inward));
+            through=inward*Clamp(fast*.5f,1.1f,2.6f);
+            gate=Doorway(rail);
+            float left=Vector3.Dot(gate-at,inward);
+            // Already in the doorway there is only the second half to do.
+            if(left<.25f) { gate=at; through=speed; first=0; }
+            else first=Clamp(2*(gate-at).magnitude/(fast+through.magnitude),.3f,2.4f);
+            second=Clamp(1.15f*(deck-gate).magnitude/Max(.5f,Vector3.Dot(through,inward)),1.1f,2.5f);
+            stance=wear;
+            facing=Bearing(View);
+            clock=0;
+            Hauling=Gripping=false;
+            if(fast>2.2f) voices.Touch(InverseLerp(1,4,fast));
+        }
+
+        // Where a view points along the deck, also for one straight up or down.
+        static float Bearing(Quaternion view)
+        {
+            var way=view*Vector3.forward;
+            if(Abs(way.y)>.98f) way=view*Vector3.up*-Sign(way.y);
+            return Atan2(way.x,way.z)*Rad2Deg;
+        }
+
+        static Vector3 Curve(Vector3 a,Vector3 va,Vector3 b,Vector3 vb,float span,float t)
+        {
+            float u=t*t,v=u*t;
+            return (2*v-3*u+1)*a+(v-2*u+t)*span*va+(3*u-2*v)*b+(v-u)*span*vb;
+        }
+
+        void Board(float dt)
+        {
+            var was=at;
+            clock+=dt;
+            at=clock<first ? Curve(from,entry,gate,through,first,clock/first) :
+                Curve(gate,through,deck,Vector3.zero,second,Min(1,(clock-first)/second));
+            speed=(at-was)/dt;
+            drift=Vector3.Lerp(drift,Vector3.zero,1-Exp(-4*dt));
+            float whole=Clamp01(clock/(first+second));
+            // The deck has an up and the picture turns to it. Where to look stays
+            // the pilot's business, all the way in.
+            if(!Level) Upright(dt,75);
+            else pitch=MoveTowards(pitch,Clamp(pitch,-84,84),25*dt);
+            // The boots lead through the doorway whichever way the pilot faces,
+            // then the trunk comes upright as the deck takes the weight.
+            float bearing=Bearing(View);
+            facing=LerpAngle(MoveTowardsAngle(facing,bearing,160*dt),bearing,SmoothStep(0,1,InverseLerp(.6f,1,whole)));
+            float lean=46*SmoothStep(0,1,InverseLerp(0,.38f,whole))*(1-SmoothStep(0,1,InverseLerp(.5f,.93f,whole)));
+            var goal=Quaternion.AngleAxis(lean,Vector3.Cross(Vector3.up,Outward(stern?Rail.Stern:Rail.Hatch)))*Quaternion.Euler(0,facing,0);
+            wear=Quaternion.Slerp(stance,goal,SmoothStep(0,1,InverseLerp(0,.36f,whole)));
+            // The hands keep the line until it leads back past the shoulder.
+            clasp=MoveTowards(clasp,whole<.3f && Reachable?1:0,dt/.3f);
+            gloves.Tick(hull,null,at,wear,Vector3.zero,cadence,false,dt);
+            neck=Min(neck,1-SmoothStep(0,1,InverseLerp(.55f,.98f,whole)));
+            slip*=Exp(-5*dt);
+            Line.Wrap(Skin,at);
+            Line.Pay(dt,true);
+            Pose();
+            if(clock<first+second || !Level) return;
+            State=Phase.Clipped;
+            since=0;
+            Returning=false;
+            clasp=0;
+            game.Alight(deck-Vector3.up*Waist,yaw,pitch);
+            voices.Touch(.5f);
+        }
+
+        // The line runs ahead of the chest, where two gloves can close on it.
+        bool Reachable => Vector3.Dot(wear*Vector3.forward,(Line.Last-at).normalized)>(State==Phase.Boarding?.35f:-.1f);
+
+        internal void Pose()
+        {
+            body.SetPositionAndRotation(at-wear*Vector3.up*Waist,wear);
+            // The neck turns the head about its base, so the eyes move a little too.
+            eyes.SetPositionAndRotation(at+slip+wear*new Vector3(0,.52f,.035f)+
+                Quaternion.Slerp(wear,View,SmoothStep(0,1,neck))*new Vector3(0,.10f,.075f),View);
+            var limbs=Quaternion.Inverse(wear)*drift;
+            game.Feet.Float(limbs,Gripping || Hauling?cadence:0,State==Phase.Boarding?Clamp01(clock/(first+second)):0);
+            game.Feet.Lay(gloves,wear);
+        }
+
+        // Where the line meets the suit, and where the gloves hold it.
+        internal Vector3 Spool => game.Feet.Buckle(at,wear);
+
+        internal Vector3 Hand(bool left,out Vector3 way) => Grasp(at,wear,Line,cadence,left,out way);
+
+        internal static Vector3 Grasp(Vector3 at,Quaternion wear,Lifeline line,float cadence,bool left,out Vector3 way)
+        {
+            way=(line.Last-at).normalized;
+            float phase=Repeat(cadence+(left?.5f:0),1);
+            // Pull slowly, reach quickly.
+            float along=phase<.62f ? Lerp(.58f,.30f,SmoothStep(0,1,phase/.62f)) : Lerp(.30f,.58f,SmoothStep(0,1,(phase-.62f)/.38f));
+            // Before the chin, where the wearer sees both of them work.
+            return at+wear*new Vector3(left?-.045f:.045f,.42f,.09f)+way*along;
+        }
+
+        // After the hands have been posed for this frame.
+        internal void Draw(float dt)
+        {
+            if(State==Phase.Aboard || Line.On==Rail.None) return;
+            var spool=Spool;
+            var end=Line.Fairlead(spool,wear,dt);
+            if(clasp>0)
+            {
+                var a=Hand(false,out _);
+                var b=Hand(true,out _);
+                end=Vector3.Lerp(end,(a+b)*.5f+(a-b)*Clamp(Sin(2*PI*cadence)*.8f,-.5f,.5f),SmoothStep(0,1,clasp));
+            }
+            Line.Swing(Skin,end,Floating?Vector3.zero:Vector3.down*9.81f,dt);
+            Line.Draw(end,spool,wear,Vector3.up,game.eyes);
+        }
+
+        // One glove goes to the rail as the hook closes.
+        internal float Fasten => State==Phase.Clipped && since<1.1f ? Sin(PI*Clamp01(since/1.1f)) : 0;
+
+        internal float Hiss => jets;
+        internal float Effort => Hauling ? .5f : Gripping && wish!=Vector3.zero ? .35f : Tension>1 ? .4f : 0;
+
+        public void Dispose()
+        {
+            Line.Dispose();
+            voices.Dispose();
+        }
+    }
+}
