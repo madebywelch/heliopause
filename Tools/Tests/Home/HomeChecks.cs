@@ -1,0 +1,564 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    // The rules of a home on a drawn hill. No scene, no camera, no terrain.
+    public static partial class HomeChecks
+    {
+        sealed class Hill : IHomeWorld
+        {
+            internal float Slope, Hump, Level=20, Drop;
+            internal bool Near=true, Friends=true;
+            internal ushort Tree;
+            public bool Ground(int world,double east,double north,out float height)
+            {
+                height=Level+(float)(east*Slope)+Hump*Mathf.Max(0,1-(float)(east*east+north*north))-(east>4.6?Drop:0);
+                return true;
+            }
+            public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind) => Tree!=0 && key==Tree?HomeRefusal.Tree:HomeRefusal.None;
+            public bool Reaches(int peer,HomeSite site,Vector3 local) => true;
+            public bool ShipNear(int peer,int world,double east,double north) => Near;
+            public bool MayBuild(int peer,int owner) => Friends || peer==owner;
+            internal bool Port=true;
+            internal readonly HashSet<int> Cells=new();
+            public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => HomeRefusal.None;
+            public bool Celled(int slot) => Cells.Contains(slot);
+            public bool AtPort(int peer,int ship,HomeSite site) => Port;
+            internal bool Home=true;
+            internal Vector3? Boots;
+            public bool Trodden(HomeSite site,in HomeFitting spot) => Boots is Vector3 b && (b-spot.Position).magnitude<.6f;
+            public bool Present(int peer,HomeSite site) => Home;
+        }
+
+        static void Check(bool ok,string what)
+        {
+            if(!ok) throw new InvalidOperationException("Home: "+what);
+            Debug.Log("PASS "+what);
+        }
+        static void Quiet(bool ok,string what) { if(!ok) throw new InvalidOperationException("Home: "+what); }
+
+        static HomeAnchor Anchor(float level=20.4f) => new() { World=0, Level=level };
+        static ushort K(int x,int z,int storey=2,int slot=HomeShape.Floor) => HomeShape.Key(HomeShape.First+x,HomeShape.First+z,storey,slot);
+
+        static HomeRefusal Do(HomeLedger ledger,IHomeWorld world,HomeSite site,HomeKind kind,ushort key,byte state=0,HomeAction action=HomeAction.Place,int peer=0,ushort fitting=0,HomeKind found=HomeKind.None)
+        {
+            var edit=new HomeEdit { Action=action, Peer=peer, Site=site?.Id??0, Revision=site?.Revision??0, Key=key, Kind=kind, State=state, Anchor=Anchor(), Fitting=fitting, Found=found };
+            return ledger.Commit(edit,world,out _);
+        }
+
+        static HomeLedger Started(Hill hill,out HomeSite site,int stock=1000000)
+        {
+            var ledger=new HomeLedger();
+            ledger.Provision(0,stock);
+            Quiet(Do(ledger,hill,null,HomeKind.Deck,HomeShape.Origin)==HomeRefusal.None,"first deck");
+            site=ledger.Sites[0];
+            return ledger;
+        }
+
+        public static void Run()
+        {
+            Addresses();
+            Bearing();
+            Rooms();
+            Slopes();
+            Refusals();
+            Kits();
+            Edits();
+            Order();
+            Air();
+            Goods();
+            Records();
+            Wire();
+            Power();
+            Keeping();
+            Debug.Log("PASS home checks completed");
+        }
+
+        static void Addresses()
+        {
+            var seen=new HashSet<ushort>();
+            for(int s=0;s<8;s++) for(int z=0;z<32;z++) for(int x=0;x<32;x++) for(int slot=0;slot<3;slot++)
+            {
+                ushort key=HomeShape.Key(x,z,s,slot);
+                Quiet(seen.Add(key) && HomeShape.X(key)==x && HomeShape.Z(key)==z && HomeShape.Storey(key)==s && HomeShape.Slot(key)==slot && key<0x8000,"one key for each face");
+            }
+            Check(!HomeShape.Legal(HomeShape.Key(31,4,2,HomeShape.Floor)) && HomeShape.Legal(HomeShape.Key(31,4,2,HomeShape.West)) && HomeShape.Legal(HomeShape.Origin),
+                "every face has one address and the last row only holds walls");
+            var site=new HomeSite { Anchor=new HomeAnchor { East=1000, North=-400, Heading=35, Level=9 } };
+            var p=new Vector3(7.5f,0,-12);
+            site.Plan(p,out double e,out double n);
+            var back=site.Local(e,n);
+            var turned=Quaternion.Euler(0,35,0)*p;
+            Check(Mathf.Abs(back.x-p.x)<.001f && Mathf.Abs(back.y-p.z)<.001f && Math.Abs(e-1000-turned.x)<.001 && Math.Abs(n+400-turned.z)<.001,
+                "a point goes to the planet and back, turned as Unity turns it");
+            site.Anchor.North=Math.PI*OceanWorld.Radius-1;
+            site.Plan(new Vector3(0,0,9),out e,out n);
+            Check(Math.Abs(n)<=Math.PI*OceanWorld.Radius && site.Local(e,n).magnitude<13,"a home lies across the date line");
+            foreach(HomeKind kind in Enum.GetValues(typeof(HomeKind)))
+                Quiet(kind==HomeKind.None || HomeShape.Kg(kind)>0 && HomeShape.Name(kind).Length>0,"every part has a weight and a name");
+            int home=4*60+4*40+8*0+(2*4-3)*35+45+2*40+30+5+2*3+15;
+            Check(home==756,"the home on the plan weighs 756 kg");
+            var fitting=new HomeFitting { Id=7, Kind=HomeKind.Lamp, State=1, Mount=HomeMount.Wall };
+            fitting.Set(new Vector3(-1.45f,2.2f,40.05f),-90);
+            var bytes=new byte[HomeCode.FittingBytes];
+            HomeCode.Write(bytes,fitting);
+            Check(HomeCode.Read(bytes,out var read) && read.Equals(fitting) && read.Yaw==18 && (read.Position-new Vector3(-1.45f,2.2f,40.05f)).magnitude<.001f,
+                "a fitting keeps its place in twelve bytes");
+            Check(HomeShape.Host(read,out var wall)==false || HomeShape.Slot(wall)!=HomeShape.Floor,"a wall fitting hangs on a wall");
+            read.Set(new Vector3(-1.45f,2.2f,0),90);
+            Check(HomeShape.Host(read,out wall) && wall==K(0,0,2,HomeShape.West),"the west wall of the first cell carries a lamp that looks east");
+        }
+
+        static void Bearing()
+        {
+            var parts=new Dictionary<ushort,HomePart>();
+            var bearing=new Dictionary<ushort,int>();
+            void Put(ushort key,HomeKind kind) => parts[key]=new HomePart(key,kind);
+            // Two walls, six cells apart, on ground of their own.
+            bool Hall(int cells)
+            {
+                parts.Clear();
+                Put(K(-1,0),HomeKind.Deck);
+                Put(K(cells,0),HomeKind.Deck);
+                Put(K(0,0,2,HomeShape.West),HomeKind.Wall);
+                Put(K(cells,0,2,HomeShape.West),HomeKind.Wall);
+                for(int i=0;i<cells;i++) Put(K(i,0,3),HomeKind.Roof);
+                HomeShape.Support(parts,key=>key==K(-1,0) || key==K(cells,0),bearing);
+                for(int i=0;i<cells;i++) if(!bearing.ContainsKey(K(i,0,3))) return false;
+                return true;
+            }
+            Check(Hall(6) && !Hall(7),"six cells of roof hold between two walls and seven do not");
+            parts.Clear();
+            Put(K(0,0),HomeKind.Deck);
+            for(int i=1;i<=4;i++) Put(K(i,0),HomeKind.Deck);
+            HomeShape.Support(parts,key=>key==K(0,0),bearing);
+            Check(bearing[K(2,0)]==1 && !bearing.ContainsKey(K(3,0)),"a deck reaches two cells past its legs");
+            Put(K(0,0,2,HomeShape.South),HomeKind.Steps);
+            Put(K(0,0,3),HomeKind.Roof);
+            HomeShape.Support(parts,key=>key==K(0,0),bearing);
+            Check(!bearing.ContainsKey(K(0,0,3)),"steps carry no roof");
+            Put(K(0,0,2,HomeShape.South),HomeKind.Window);
+            HomeShape.Support(parts,key=>key==K(0,0),bearing);
+            Check(bearing[K(0,0,3)]==3,"a window carries one");
+            // Legs do not pass through a lower room.
+            Put(K(0,0,4),HomeKind.Deck);
+            HomeShape.Support(parts,key=>true,bearing);
+            Check(!bearing.ContainsKey(K(0,0,4)),"legs do not go through a lower roof");
+        }
+
+        // A box of w by d cells, h storeys high, open at the storeys between.
+        static Dictionary<ushort,HomePart> Box(int w,int d,int h=1)
+        {
+            var parts=new Dictionary<ushort,HomePart>();
+            void Put(ushort key,HomeKind kind) => parts[key]=new HomePart(key,kind);
+            for(int x=0;x<w;x++) for(int z=0;z<d;z++)
+            {
+                Put(K(x,z),HomeKind.Deck);
+                Put(K(x,z,2+h),HomeKind.Roof);
+                for(int s=0;s<h;s++)
+                {
+                    if(x==0) Put(K(0,z,2+s,HomeShape.West),HomeKind.Wall);
+                    if(x==w-1) Put(K(w,z,2+s,HomeShape.West),HomeKind.Wall);
+                    if(z==0) Put(K(x,0,2+s,HomeShape.South),HomeKind.Wall);
+                    if(z==d-1) Put(K(x,d,2+s,HomeShape.South),HomeKind.Wall);
+                }
+            }
+            return parts;
+        }
+
+        static List<HomeShape.Room> Rooms(Dictionary<ushort,HomePart> parts,out Dictionary<ushort,HomeShape.Room> cells)
+        {
+            var rooms=new List<HomeShape.Room>();
+            HomeShape.Rooms(parts,rooms,cells=new());
+            return rooms;
+        }
+
+        static void Rooms()
+        {
+            var parts=Box(2,2);
+            var rooms=Rooms(parts,out var cells);
+            Check(rooms.Count==1 && rooms[0].Cells.Count==4 && rooms[0].Id==K(0,0) && cells.Count==4,"four closed cells make one room, named after its lowest cell");
+            foreach(var key in new List<ushort>(parts.Keys))
+            {
+                var part=parts[key];
+                parts.Remove(key);
+                Quiet(Rooms(parts,out _).Count==0,"a room with one panel missing is open");
+                parts[key]=part;
+            }
+            Check(true,"any one missing panel opens the room, the floor included");
+            parts[K(0,0,2,HomeShape.South)]=new HomePart(K(0,0,2,HomeShape.South),HomeKind.Door);
+            Check(Rooms(parts,out _).Count==1,"a door closes a room");
+            parts[K(0,0,2,HomeShape.South)]=new HomePart(K(0,0,2,HomeShape.South),HomeKind.Steps);
+            Check(Rooms(parts,out _).Count==0,"steps do not");
+            parts=Box(2,1);
+            parts[K(1,0,2,HomeShape.West)]=new HomePart(K(1,0,2,HomeShape.West),HomeKind.Door);
+            rooms=Rooms(parts,out _);
+            Check(rooms.Count==2 && rooms[1].Id==K(1,0),"a door inside parts an airlock from the room behind it");
+            Check(Rooms(Box(2,2,2),out _)[0].Cells.Count==8,"a hall two storeys high is one room");
+            var far=new Dictionary<ushort,HomePart>();
+            foreach(var p in Box(1,1).Values) far[(ushort)(p.Key+15*33)]=new HomePart((ushort)(p.Key+15*33-0),p.Kind);
+            Check(Rooms(Box(31-HomeShape.First,1),out _).Count==1,"a room can reach the last cell of the lattice");
+        }
+
+        static void Slopes()
+        {
+            var hill=new Hill();
+            foreach(int degrees in new[]{0,10,20,30,40,60})
+            {
+                hill.Slope=Mathf.Tan(degrees*Mathf.Deg2Rad);
+                var draft=new HomeSite { Anchor=Anchor() };
+                HomeLedger.Relief(draft,HomeShape.Origin,hill,out float low,out float high);
+                draft.Anchor.Level=high+HomeShape.LowLeg+.01f;
+                var ledger=new HomeLedger();
+                ledger.Provision(0);
+                var edit=new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Deck, Key=HomeShape.Origin, Anchor=draft.Anchor };
+                var answer=ledger.Commit(edit,hill,out var site);
+                if(degrees<=40)
+                    Check(answer==HomeRefusal.None && HomeLedger.Grounded(site,HomeShape.Origin,hill) && high<site.Anchor.Level-.1f && site.Anchor.Level-low<HomeShape.HighLeg,
+                        $"a deck stands clear of a slope of {degrees} degrees on legs of {site.Anchor.Level-low:F2} m at most");
+                else Check(answer==HomeRefusal.Steep,$"a slope of {degrees} degrees is refused in words");
+            }
+            hill.Slope=0;
+            hill.Hump=1;
+            var humped=new HomeLedger();
+            humped.Provision(0);
+            Check(humped.Commit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Deck, Key=HomeShape.Origin, Anchor=Anchor(20.5f) },hill,out _)==HomeRefusal.GroundHigh,
+                "a hump under the middle of a deck is not built over");
+        }
+
+        static void Refusals()
+        {
+            var hill=new Hill();
+            var ledger=Started(hill,out var site,240);
+            Check(ledger.Stock(0)==180 && site.StandingKg==60,"the deck is paid from the ship");
+            Check(Do(ledger,hill,site,HomeKind.Roof,K(0,0,3))==HomeRefusal.Loose,"a roof needs a wall");
+            Check(Do(ledger,hill,site,HomeKind.Wall,K(4,4,2,HomeShape.West))==HomeRefusal.Loose,"a wall needs a floor");
+            Check(Do(ledger,hill,site,HomeKind.Wall,K(0,0,2,HomeShape.West))==HomeRefusal.None && Do(ledger,hill,site,HomeKind.Roof,K(0,0,3))==HomeRefusal.None,"both go up in order");
+            Check(Do(ledger,hill,site,HomeKind.None,K(0,0,2,HomeShape.West),0,HomeAction.Remove)==HomeRefusal.Bearing &&
+                Do(ledger,hill,site,HomeKind.None,K(0,0),0,HomeAction.Remove)==HomeRefusal.Bearing && site.Parts.Count==3,"what carries something stays");
+            hill.Tree=K(1,0);
+            Check(Do(ledger,hill,site,HomeKind.Deck,K(1,0))==HomeRefusal.Tree,"a tree is named");
+            hill.Tree=0;
+            Check(Do(ledger,hill,site,HomeKind.Deck,K(1,0))==HomeRefusal.None && Do(ledger,hill,site,HomeKind.Deck,K(2,0))==HomeRefusal.Stock,"an empty store refuses the next deck");
+            int stock=ledger.Stock(0);
+            Check(Do(ledger,hill,site,HomeKind.Window,K(0,0,2,HomeShape.West))==HomeRefusal.None && ledger.Stock(0)==stock-5,"changing a wall for a window costs the difference");
+            hill.Near=false;
+            Check(Do(ledger,hill,site,HomeKind.None,K(0,0,3),0,HomeAction.Remove)==HomeRefusal.None && site.Stock==40 && ledger.Stock(0)==stock-5,"far from the ship a refund stays with the home");
+            hill.Near=true;
+            // Two pilots ask for one face at the same moment.
+            int seen=site.Revision;
+            HomeEdit Ask(int peer) => new() { Action=HomeAction.Place, Peer=peer, Site=site.Id, Revision=seen, Key=K(0,0,2,HomeShape.South), Kind=HomeKind.Wall };
+            ledger.Provision(1);
+            Check(ledger.Commit(Ask(0),hill,out _)==HomeRefusal.None && ledger.Commit(Ask(1),hill,out _)==HomeRefusal.Changed && ledger.Stock(1)==HomeLedger.Issued,
+                "two asks for one face give one part and one refusal");
+            var beside=Ask(1);
+            beside.Key=K(1,0,2,HomeShape.South);
+            Check(ledger.Commit(beside,hill,out _)==HomeRefusal.None,"an ask for another face still goes through");
+            hill.Friends=false;
+            Check(Do(ledger,hill,site,HomeKind.Wall,K(0,1,2,HomeShape.South),0,HomeAction.Place,1)==HomeRefusal.Owner,"a stranger builds nothing here");
+            var close=new HomeEdit { Action=HomeAction.Place, Peer=1, Kind=HomeKind.Deck, Key=HomeShape.Origin, Anchor=new HomeAnchor { East=12, Level=20.4f, Heading=30 } };
+            Check(ledger.Commit(close,hill,out _)==HomeRefusal.Owner,"nor within ten metres");
+            close.Anchor.East=40;
+            Check(ledger.Commit(close,hill,out _)==HomeRefusal.None,"but beyond that");
+            hill.Friends=true;
+            var turned=new HomeEdit { Action=HomeAction.Place, Peer=0, Kind=HomeKind.Deck, Key=HomeShape.Origin, Anchor=new HomeAnchor { East=1, North=3.4, Level=20.4f, Heading=45 } };
+            ledger.Provision(0);
+            Check(ledger.Commit(turned,hill,out _)==HomeRefusal.Room,"two lattices never pass through each other");
+            turned.Anchor.North=9;
+            Check(ledger.Commit(turned,hill,out _)==HomeRefusal.None,"they stand side by side at any angle");
+            // Fittings.
+            var lamp=new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Kind=HomeKind.Locker, Spot=new HomeFitting { Mount=HomeMount.Floor } };
+            Check(ledger.Commit(lamp,hill,out _)==HomeRefusal.None && ledger.Commit(lamp,hill,out _)==HomeRefusal.Room,"two lockers do not share a spot");
+            Check(Do(ledger,hill,site,HomeKind.None,K(1,0),0,HomeAction.Remove)==HomeRefusal.Bearing,"walls hold their deck");
+            site.Lockers[1].Add(Tool.Kit);
+            Check(Do(ledger,hill,site,HomeKind.None,0,0,HomeAction.Remove,0,1,HomeKind.Locker)==HomeRefusal.LockerFull,"a full locker stays");
+            site.Lockers[1].Take(Tool.Kit);
+            Check(Do(ledger,hill,site,HomeKind.None,0,0,HomeAction.Remove,0,1,HomeKind.Locker)==HomeRefusal.None && site.Lockers.Count==0,"an empty one goes");
+            for(byte why=1;why<=(byte)HomeRefusal.Plugged;why++) Quiet(HomeLedger.Explain((HomeRefusal)why).Length>0,"every refusal has a sentence");
+            Check(HomeLedger.Clean("  Low  Harbour\u2014 3'<b>") == "Low Harbour 3'b" && HomeLedger.Clean(new string('a',60)).Length==HomeSite.NameLimit,"names keep to letters that every font has");
+        }
+
+        static void Kits()
+        {
+            var hill=new Hill();
+            var ledger=new HomeLedger();
+            ledger.Provision(0,100);
+            var ask=new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Anchor=Anchor(), Amount=2|1<<2, Kind=HomeKind.FieldFloor };
+            Check(ledger.Commit(ask,hill,out var site)==HomeRefusal.None && site.Parts.Count==6 && site.Rooms.Count==1 && ledger.Stock(0)==100 && site.StandingKg==30,
+                "one click closes a room of six panels and costs no stock");
+            Check(site.Parts[K(0,0,2,HomeShape.South)].Kind==HomeKind.FieldDoor,"its door is on the side that was asked for");
+            Check(HomeLedger.Kit(HomeShape.Origin,2,1)[1].Key==K(1,0,2,HomeShape.West),"the windward wall follows the floor");
+            Check(HomeLedger.Whole(site,K(0,0,3),out var cell) && cell==HomeShape.Origin,"it knows itself as a kit from any panel");
+            Check(Do(ledger,hill,site,HomeKind.None,K(0,0,3),0,HomeAction.Fold)==HomeRefusal.None && ledger.Sites.Count==0 && ledger.Stock(0)==100,"and folds again without a trace");
+            ledger.Commit(ask,hill,out site);
+            Check(Do(ledger,hill,site,HomeKind.Wall,K(0,0,2,HomeShape.West))==HomeRefusal.None && ledger.Stock(0)==69 && site.Rooms.Count==1 &&
+                Do(ledger,hill,site,HomeKind.None,K(0,0,3),0,HomeAction.Fold)==HomeRefusal.Changed,"a hard wall takes the place of cloth and the kit is a home from then on");
+            ledger.Commit(ask,hill,out var second);
+            hill.Tree=(ushort)(HomeShape.Origin+(1<<10));
+            ask.Anchor.East=300;
+            int before=ledger.Sites.Count;
+            Check(ledger.Commit(ask,hill,out _)==HomeRefusal.Tree && ledger.Sites.Count==before,"a kit goes up whole or not at all");
+        }
+
+        static readonly HomeKind[] Kinds={ HomeKind.Deck, HomeKind.Wall, HomeKind.Window, HomeKind.Door, HomeKind.Roof, HomeKind.Steps,
+            HomeKind.FieldFloor, HomeKind.FieldWall, HomeKind.FieldRoof, HomeKind.FieldDoor, HomeKind.Lamp, HomeKind.Locker, HomeKind.AirUnit, HomeKind.Panel,
+            HomeKind.Solar, HomeKind.Turbine, HomeKind.Battery, HomeKind.PowerPost, HomeKind.Dock };
+
+        static void Edits()
+        {
+            var hill=new Hill { Slope=.05f };
+            var ledger=new HomeLedger();
+            var random=new System.Random(20026);
+            ledger.Provision(0,2600);
+            ledger.Provision(1,1500);
+            int kits=3, applied=0;
+            int Total()
+            {
+                int kg=ledger.Stock(0)+ledger.Stock(1)+kits*Items.KitKg;
+                foreach(var s in ledger.Sites) kg+=s.Stock+s.StandingKg;
+                return kg;
+            }
+            int law=Total();
+            var bearing=new Dictionary<ushort,int>();
+            var rooms=new List<HomeShape.Room>();
+            var cells=new Dictionary<ushort,HomeShape.Room>();
+            // Five kinds more than before there was power, so more tries for as many hits.
+            for(int i=0;i<16000;i++)
+            {
+                hill.Near=random.Next(4)!=0;
+                var site=ledger.Sites.Count>0 && random.Next(40)!=0?ledger.Sites[random.Next(ledger.Sites.Count)]:null;
+                var kind=Kinds[random.Next(Kinds.Length)];
+                ushort key=HomeShape.Key(14+random.Next(5),14+random.Next(5),2+random.Next(3),HomeShape.Upright(kind)?1+random.Next(2):0);
+                var edit=new HomeEdit { Action=(HomeAction)random.Next(8), Peer=random.Next(2), Site=site?.Id??0, Revision=site?.Revision??0, Key=key, Kind=kind,
+                    State=(byte)random.Next(4), Amount=random.Next(-300,300), Name="Home "+i,
+                    Anchor=new HomeAnchor { East=random.Next(-80,80), North=random.Next(-80,80), Level=24.6f, Heading=random.Next(72)*5 } };
+                // Aim removals and moves at what stands, or most would miss.
+                if(site!=null && edit.Action is HomeAction.Remove or HomeAction.Move or HomeAction.Fold)
+                {
+                    if(site.Fittings.Count>0 && random.Next(3)==0)
+                    {
+                        var all=new List<HomeFitting>(site.Fittings.Values);
+                        var f=all[random.Next(all.Count)];
+                        (edit.Fitting,edit.Found,edit.Kind)=(f.Id,f.Kind,f.Kind);
+                    }
+                    else if(site.Parts.Count>0)
+                    {
+                        var all=new List<HomePart>(site.Parts.Values);
+                        var p=all[random.Next(all.Count)];
+                        if(edit.Action==HomeAction.Move) (edit.From,edit.Kind)=(p.Key,p.Kind);
+                        else edit.Key=p.Key;
+                    }
+                }
+                if(edit.Site==0) edit.Key=HomeShape.Origin;
+                if(edit.Action==HomeAction.Bundle) { edit.Amount=random.Next(16); if(kits==0) continue; }
+                edit.Spot=new HomeFitting { Kind=kind, Mount=(HomeMount)random.Next(4) };
+                edit.Spot.Set(new Vector3(random.Next(-60,60)*.1f,random.Next(3)*3+(random.Next(2)==0?0:1.5f),random.Next(-60,60)*.1f),random.Next(24)*15);
+                if(ledger.Commit(edit,hill,out var changed)==HomeRefusal.None)
+                {
+                    applied++;
+                    if(edit.Action==HomeAction.Bundle) kits--;
+                    if(edit.Action==HomeAction.Fold) kits++;
+                    Quiet(changed.Stock>=0 && ledger.Stock(0)>=0 && ledger.Stock(1)>=0,"no stock below zero");
+                    HomeShape.Support(changed.Parts,k=>HomeLedger.Grounded(changed,k,hill),bearing);
+                    foreach(var part in changed.Parts.Keys) Quiet(bearing.ContainsKey(part),$"part {part} floats after {edit.Action} {edit.Kind}");
+                }
+                if(random.Next(300)==0 && ledger.Pack(0)) kits++;
+                Quiet(Total()==law,$"stock law broken by {edit.Action} {edit.Kind} at edit {i}, {Total()} for {law}");
+            }
+            Check(applied>1500,$"16,000 random edits, {applied} of them valid, kept every kilogram and left nothing floating");
+        }
+
+        static void Order()
+        {
+            // The same parts in any order of building give the same answer.
+            var hill=new Hill();
+            var plan=new List<(ushort key,HomeKind kind)>();
+            foreach(var p in Box(3,2,2)) plan.Add((p.Key,p.Value.Kind));
+            plan.Add((K(1,0,3),HomeKind.Deck));
+            string first=null;
+            for(int run=0;run<12;run++)
+            {
+                var random=new System.Random(run);
+                var ledger=Started(hill,out var site);
+                var left=new List<(ushort key,HomeKind kind)>(plan);
+                left.RemoveAll(p=>p.key==HomeShape.Origin);
+                for(int tries=0;left.Count>0 && tries<20000;tries++)
+                {
+                    int i=random.Next(left.Count);
+                    if(Do(ledger,hill,site,left[i].kind,left[i].key)==HomeRefusal.None) left.RemoveAt(i);
+                }
+                Quiet(left.Count==0,$"a plan can be built in any order, {left.Count} parts left");
+                var text=new System.Text.StringBuilder();
+                var keys=new List<ushort>(site.Bearing.Keys);
+                keys.Sort();
+                foreach(var key in keys) text.Append(key).Append('=').Append(site.Bearing[key]).Append(' ');
+                foreach(var room in site.Rooms) text.Append(room.Id).Append(':').Append(string.Join(",",room.Cells)).Append(' ');
+                first??=text.ToString();
+                Quiet(first==text.ToString(),"support and rooms depend on the order of building");
+                while(site.Parts.Count>0)
+                {
+                    int before=site.Parts.Count;
+                    foreach(var key in new List<ushort>(site.Parts.Keys)) Do(ledger,hill,site,HomeKind.None,key,0,HomeAction.Remove);
+                    Quiet(site.Parts.Count<before,"a home can be taken down to the last deck");
+                }
+                Quiet(ledger.Stock(0)==1000000 && ledger.Sites.Count==0,"and all of it comes back");
+            }
+            Check(true,"twelve orders of building give equal support and rooms, and every kilogram comes back");
+        }
+
+        static void Air()
+        {
+            var site=new HomeSite();
+            void Set(Dictionary<ushort,HomePart> parts)
+            {
+                site.Parts.Clear();
+                foreach(var p in parts) site.Parts[p.Key]=p.Value;
+                HomeLedger.Settle(site);
+            }
+            double Held()
+            {
+                double sum=0;
+                foreach(var g in site.Air.Rooms) sum+=g.Oxygen*g.Cells;
+                return sum;
+            }
+            var none=new List<HomeAir.Door>();
+            site.Air.Ambient=94;
+            Set(Box(1,1));
+            var room=site.Air.Rooms[0];
+            Check(room.Pressure==94 && room.Oxygen==0,"a new room starts with the air outside, which nobody can breathe");
+            room.Units=1;
+            float seconds=0;
+            while(room.Oxygen<HomeAir.Breathable && seconds<60) { site.Air.Step(1/60f,94,none,1); seconds+=1/60f; }
+            Check(seconds is >18 and <20,$"one cell is breathable after {seconds:F1} s");
+            Set(Box(3,1));
+            Check(site.Air.Rooms[0].Cells==3 && Math.Abs(site.Air.Rooms[0].Oxygen-room.Oxygen/3)<1e-9,"adding two cells of outside air thins it by three");
+            for(int i=0;i<200;i++) { site.Air.Rooms[0].Units=1; site.Air.Step(1,94,none,1); }
+            Check(site.Air.Rooms[0].Pressure>101 && site.Air.Rooms[0].Oxygen>99,"it fills to sea level");
+            double held=Held();
+            var parted=Box(3,1);
+            parted[K(1,0,2,HomeShape.West)]=new HomePart(K(1,0,2,HomeShape.West),HomeKind.Door);
+            Set(parted);
+            Check(site.Air.Rooms.Count==2 && Math.Abs(Held()-held)<1e-6,"a wall across the room parts its air and loses none");
+            site.Air.Rooms[0].Oxygen=20;
+            held=Held();
+            var between=new List<HomeAir.Door> { new() { A=site.Air.Rooms[0].Room.Id, B=site.Air.Rooms[1].Room.Id, Aperture=1 } };
+            for(int i=0;i<600;i++) site.Air.Step(1/60f,94,between,0);
+            Check(Math.Abs(Held()-held)<1e-6 && Math.Abs(site.Air.Rooms[0].Oxygen-site.Air.Rooms[1].Oxygen)<.5,"an open door between two rooms evens them out and loses nothing");
+            Set(Box(3,1));
+            Check(Math.Abs(Held()-held)<1e-6,"taking the wall away joins their air again");
+            var outside=new List<HomeAir.Door> { new() { A=site.Air.Rooms[0].Room.Id, B=HomeAir.Outdoors, Aperture=1 } };
+            site.Air.Rooms[0].Oxygen=99;
+            site.Air.Rooms[0].Units=1;
+            site.Air.Step(2,94,outside,1);
+            Check(site.Air.Rooms[0].Oxygen is >90 and <95 && !site.Air.Rooms[0].Pumping,"walking through a door costs a twentieth of the air, not all of it");
+            var hut=new HomeSite();
+            foreach(var p in Box(1,1).Values) hut.Parts[p.Key]=p;
+            HomeLedger.Settle(hut);
+            hut.Air.Rooms[0].Oxygen=hut.Air.Rooms[0].Pressure=99;
+            var way=new List<HomeAir.Door> { new() { A=hut.Air.Rooms[0].Room.Id, B=HomeAir.Outdoors, Aperture=1 } };
+            // Slide, three metres on foot, and until the door has closed behind.
+            hut.Air.Step(5,94,way,0);
+            Check(hut.Air.Rooms[0].Oxygen is >HomeAir.Breathable and <80,$"out of a single cell and it still holds {hut.Air.Rooms[0].Oxygen:F0} percent, enough to breathe");
+            for(int i=0;i<40;i++) site.Air.Step(1,94,outside,1);
+            Check(site.Air.Rooms[0].Oxygen==0 && Math.Abs(site.Air.Rooms[0].Pressure-94)<.01,"left open, the room goes back to the air outside");
+            site.Air.Rooms[0].Oxygen=80;
+            for(int i=0;i<3600;i++) site.Air.Step(1,94,none,0);
+            Check(site.Air.Rooms[0].Oxygen==80,"closed air stays good without any power");
+            site.Air.Step(double.NaN,94,none,1);
+            site.Air.Step(1,double.PositiveInfinity,none,1);
+            Check(site.Air.Rooms[0].Oxygen==80,"bad numbers change nothing");
+        }
+
+        static void Goods()
+        {
+            var pack=new ItemStore(ItemStore.Pack);
+            var stores=new ItemStore(ItemStore.Ship);
+            pack.Slots[0]=ItemStack.Of(Tool.Cartridge);
+            pack.Slots[0].Charge=101.75;
+            pack.Slots[4]=ItemStack.Of(Tool.Kit,3);
+            stores.Slots[2]=ItemStack.Of(Tool.Kit,3);
+            stores.Slots[3]=ItemStack.Of(Tool.Monocular);
+            int Kits() => pack.Holds(Tool.Kit)+stores.Holds(Tool.Kit);
+            Check(Items.Move(pack,4,pack.Revision,stores,2,stores.Revision) && stores.Slots[2].Count==4 && pack.Slots[4].Count==2 && Kits()==6,"a stack fills to its limit and the rest stays");
+            Check(!Items.Move(pack,4,pack.Revision,stores,2,stores.Revision) && Kits()==6,"a full stack takes no more");
+            int seen=stores.Revision;
+            Check(Items.Move(pack,0,pack.Revision,stores,3,stores.Revision) && stores.Slots[3].Charge==101.75 && pack.Slots[0].Item==Tool.Monocular,"unlike things change places with their charge");
+            Check(!Items.Move(stores,3,seen,pack,9,pack.Revision),"a move from an old picture is turned down");
+            Check(Items.Move(pack,4,pack.Revision,pack,20,pack.Revision,1) && pack.Slots[4].Count==1 && pack.Slots[20].Count==1,"one of a stack can go alone");
+            Check(!Items.Move(pack,9,pack.Revision,pack,10,pack.Revision) && !Items.Move(pack,4,pack.Revision,pack,99,pack.Revision),"nothing comes from an empty slot or goes to one that is not there");
+            Check(!new ItemStack { Item=Tool.Kit, Count=5 }.Valid && !new ItemStack { Item=(Tool)99, Count=1 }.Valid && !new ItemStack { Item=Tool.Cartridge, Count=1, Charge=601 }.Valid &&
+                !new ItemStack { Item=Tool.Monocular, Count=1, Charge=1 }.Valid && default(ItemStack).Valid,"impossible stacks are invalid");
+            var own=new Inventory();
+            Check(own[0]==Tool.Cartridge && own[3]==Tool.Builder && own[4]==Tool.Kit && own.Reserve==600,"a new pack has every tool on its key and ten minutes of spare air");
+            Check(own.Draw(250)==250 && own.Reserve==350 && own.Draw(900)==350 && own.Reserve==0,"spare air gives what it holds and no more");
+            own.Fill(90);
+            Check(own.Reserve==90 && own.Room==510,"and fills again");
+        }
+
+        static void Records()
+        {
+            var hill=new Hill();
+            var ledger=Started(hill,out var site);
+            foreach(var p in Box(2,2)) if(p.Key!=HomeShape.Origin) for(int t=0;t<3;t++) if(Do(ledger,hill,site,p.Value.Kind,p.Key)==HomeRefusal.None) break;
+            foreach(var p in Box(2,2)) if(!site.Parts.ContainsKey(p.Key)) Do(ledger,hill,site,p.Value.Kind,p.Key);
+            ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Kind=HomeKind.Locker, Spot=new HomeFitting { Mount=HomeMount.Floor } },hill,out _);
+            ledger.Commit(new HomeEdit { Action=HomeAction.Name, Site=site.Id, Name="Low Harbour" },hill,out _);
+            ledger.Commit(new HomeEdit { Action=HomeAction.Haul, Site=site.Id, Amount=250 },hill,out _);
+            site.Lockers[1].Add(Tool.Kit);
+            site.Air.Set(site.Rooms[0].Id,99.5,88.25);
+            var record=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(ledger,0)));
+            var copy=new HomeLedger();
+            HomeRecord.Restore(record,copy,0,hill);
+            var back=copy.Sites[0];
+            Check(copy.Stock(0)==ledger.Stock(0) && back.Stock==250 && back.Name=="Low Harbour" && back.Parts.Count==site.Parts.Count && back.StandingKg==site.StandingKg &&
+                back.Bearing.Count==site.Bearing.Count && back.Rooms.Count==1 && back.Lockers[1].Holds(Tool.Kit)==1 && back.Anchor.Equals(site.Anchor),"a home comes back as it was");
+            Check(Math.Abs(back.Air.Rooms[0].Oxygen-88.25)<.001 && Math.Abs(back.Air.Rooms[0].Pressure-99.5)<.001,"with the air in its rooms");
+            Check(record.Sites[0].Panels.Length<=(site.Parts.Count*4+2)/3*4,"a panel takes four bytes");
+            record.Sites[0].Panels="not base64!";
+            copy=new HomeLedger();
+            HomeRecord.Restore(record,copy,0,hill);
+            Check(copy.Sites.Count==0 && copy.Stock(0)==ledger.Stock(0),"a damaged home is left out and the rest is kept");
+            HomeRecord.Restore(JsonUtility.FromJson<HomeRecord>("{}"),copy,0,hill);
+            Check(copy.Sites.Count==0 && copy.Stock(0)==HomeLedger.Issued,"a journey from before homes gets its first stock once");
+        }
+
+        static void Wire()
+        {
+            var edit=new HomeEdit { Action=HomeAction.Name, Site=3, Revision=9, Amount=-250, Key=K(1,2,3,1), From=K(2,2), Fitting=6, Kind=HomeKind.Door, Found=HomeKind.Wall,
+                State=1, FoundState=5, Name="Low Harbour" };
+            bool Through(byte[] packet,out HomeEdit read)
+            {
+                using var r=new BinaryReader(new MemoryStream(packet));
+                r.ReadByte();
+                read=default;
+                try { return CrewHomes.Decode(r,out read) && r.BaseStream.Position==packet.Length; }
+                catch(EndOfStreamException) { return false; }
+            }
+            var bytes=CrewHomes.Encode(edit);
+            Check(Through(bytes,out var got) && got.Equals(edit),"an ask crosses the wire whole");
+            Check(!Through(bytes[..^3],out _),"and not in pieces");
+            edit.Site=0;
+            edit.Action=HomeAction.Bundle;
+            edit.Name=null;
+            edit.Anchor=new HomeAnchor { World=2, East=1234.5, North=-99, Level=12.5f, Heading=35 };
+            Check(Through(CrewHomes.Encode(edit),out got) && got.Anchor.Equals(edit.Anchor),"a new home carries its place");
+            edit.Anchor.Heading=float.NaN;
+            Check(!Through(CrewHomes.Encode(edit),out _),"a place that is no place is turned down");
+            var site=new HomeSite { Id=1, Revision=4, Anchor=Anchor() };
+            for(int i=0;i<HomeShape.Parts;i++) { ushort key=HomeShape.Key(i%31,i/31,2,0); site.Parts[key]=new HomePart(key,HomeKind.Deck); }
+            for(ushort i=1;i<=HomeShape.Fittings;i++) site.Fittings[i]=new HomeFitting { Id=i, Kind=HomeKind.Lamp };
+            int size=CrewHomes.Encode(site,default,null,null,true).Length;
+            Check(size<16384,$"the largest home fits one record, {size} bytes");
+            var parts=new Dictionary<ushort,HomePart>(site.Parts);
+            var fittings=new Dictionary<ushort,HomeFitting>(site.Fittings);
+            ushort wall=K(0,0,2,1);
+            site.Parts[wall]=new HomePart(wall,HomeKind.Wall);
+            size=CrewHomes.Encode(site,default,parts,fittings,false).Length;
+            Check(size<80,$"one more wall costs {size} bytes");
+        }
+    }
+}

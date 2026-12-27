@@ -3195,6 +3195,17 @@ namespace Heliopause
                 yield break;
             }
 
+            // Homes need ground of their own and change the hour.
+            if(Only.StartsWith("home",StringComparison.Ordinal) || Only.StartsWith("power",StringComparison.Ordinal))
+            {
+                Helmet(false);
+                yield return HomeViews.Run(game,Only,(label,eye,target,fov)=>Photograph(label,eye,target,fov),Settle,Frames,Press,Face,Place,
+                    seconds=>BinarySystem.Reset(BinarySystem.Time+seconds),DuskEpoch);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             yield return Gear();
             yield return Hold("cabin");
             foreach(int percent in new[]{88,70})

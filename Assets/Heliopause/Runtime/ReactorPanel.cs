@@ -75,7 +75,7 @@ namespace Heliopause
             ink.mainTexture=font.material.mainTexture;
             string state=!core.Enabled?"OFFLINE":core.Overdrive?"OVERDRIVE":core.Cooling?"COOLING":"ONLINE";
             display.Bar(-310,151,6,26,color);
-            display.Text(-291,141,"FUSION REACTOR",24,Ink);
+            display.Text(-291,141,"REACTOR",24,Ink);
             display.Text(230,141,state,21,color,true,153);
             display.Bar(-310,123,620,2,Line);
 
@@ -92,6 +92,13 @@ namespace Heliopause
             display.Text(-128,-22,$"{100*core.Heat:0}%",19,hot?Amber:Ink,true,76);
             display.Bar(-310,-49,622,10,Line);
             display.Bar(-310,-49,622*core.Heat,10,hot?Amber:Cyan);
+            // Room for the isotope that will run it one day. Nothing burns yet.
+            display.Text(-310,-73,"ISOTOPE FUEL",15,Quiet);
+            Gauge(display,-128,-67.5f,152,11,Line);
+            var home=game.Home;
+            float cable=home==null?0:home.ShipKW(game.Crew.Visiting?game.Crew.Me.Aboard:game.FreightPeer);
+            if(cable!=0) display.Text(196,-73,cable>0?$"TO HOME {cable:0.0} kW":$"FROM HOME {-cable:0.0} kW",15,Cyan,true,226);
+            else display.Text(196,-73,"NOT IN USE",15,Quiet,true,226);
             int seconds=Mathf.CeilToInt(core.Cooling?core.CooldownSeconds:core.BoostSeconds);
             string budget=core.Cooling?"LOCKOUT":"FULL LOAD";
             if(core.Enabled || core.Cooling)
@@ -102,6 +109,13 @@ namespace Heliopause
             string action=guest || !core.Enabled || core.Cooling?"LOCKED":core.Overdrive?"END OVERDRIVE":"OVERDRIVE";
             display.Text(166,-149,action,23,action=="LOCKED"?Quiet:Amber,true,260);
             display.Present();
+        }
+
+        // An outline with nothing in it.
+        internal static void Gauge(Panel p,float x,float y,float w,float h,Color tint)
+        {
+            foreach(float side in new[]{-.5f,.5f}) p.Bar(x-1,y+side*h,w+2,2,tint);
+            foreach(float end in new[]{x,x+w}) p.Bar(end-1,y,2,h,tint);
         }
     }
 }

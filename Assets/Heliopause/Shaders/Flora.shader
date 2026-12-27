@@ -10,6 +10,7 @@ Shader "Heliopause/Flora"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "MarineSky.hlsl"
         #include "../Shore/ShipVolume.hlsl"
+        #include "HomeCover.hlsl"
         float4 _TrunkWind, _BoughWind, _FloraDrift;
         float4 _FloraWind, _FloraUp, _FloraEast, _FloraNorth;
         float4 _JetMouth8[8], _JetDirection8[8];
@@ -209,6 +210,7 @@ Shader "Heliopause/Flora"
         // Test the interpolated, fully displaced position in every pass.
         void ClearVessel(float3 p)
         {
+            [branch] if(_HomeNear>0) clip(HomeGrowth(p));
             [branch] if(_FloraCrew.y+_FloraCrew.z>0) clip(CrewClearance(p));
             [branch] if(NearTrike(p))
             {

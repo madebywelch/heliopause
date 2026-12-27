@@ -104,6 +104,7 @@ namespace Heliopause
 
         public static float Aperture(Expedition game)
         {
+            if(game.Outside && !game.Exterior && game.Home.Muffled(out float ajar)) return ajar;
             if(game.Outside || game.Exterior) return 1;
             float distance = (game.eyes.transform.position-game.seal.transform.position).sqrMagnitude;
             float opening = game.HatchAperture*(.20f+.80f/(1+.32f*distance));

@@ -27,6 +27,7 @@ namespace Heliopause
                 Prompt="Fit the fuel cell below the saddle or set it down to ride";
                 return true;
             }
+            if(Home.Carried!=null) { Prompt="Stow the ship cable to ride"; return true; }
             focus=Use.Trike;
             string service=Trike.ServicePrompt;
             Prompt=Trike.Servicing ? service :
@@ -37,7 +38,7 @@ namespace Heliopause
 
         void MountTrike()
         {
-            if(Seat!=Station.Walking || Trike==null || Cells.Held!=null) return;
+            if(Seat!=Station.Walking || Trike==null || Cells.Held!=null || Home.Carried!=null) return;
             if(!Trike.Mount())
             {
                 if(Trike.Servicing) Notify("R   Disconnect charger and O2",1.8f);

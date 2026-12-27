@@ -11,7 +11,7 @@ namespace Heliopause
         internal enum Kind { Paint, Glaze, Metal, Oxide, Rubber, Grit, Composite, Cloth, Hide, Veneer }
 
         // Where a surface lives decides how it ages.
-        internal enum Place { Skin, Gear, Drive, Entry, Cabin, Hold, Case, Depot }
+        internal enum Place { Skin, Gear, Drive, Entry, Cabin, Hold, Case, Depot, Home }
 
         const int Peel=0, Brushed=1, Leather=2, Weave=3;
         // Pressed once and shared by every ship, like a packaged texture.
@@ -50,7 +50,7 @@ namespace Heliopause
             {
                 // A second lobe doubles every lamp. Indoors, where forty of
                 // them overlap, a tighter single lobe reads the same.
-                Kind.Paint=>place is Place.Cabin or Place.Entry ? 0 : Mathf.Max(coat,.16f)*1.3f,
+                Kind.Paint=>place is Place.Cabin or Place.Entry or Place.Home ? 0 : Mathf.Max(coat,.16f)*1.3f,
                 Kind.Glaze=>.9f, Kind.Composite=>.5f, _=>0
             };
             // Drive finishes are the nacelles and lift fans. The engine room
@@ -91,14 +91,14 @@ namespace Heliopause
             var (wear,soil)=place switch
             {
                 Place.Skin=>(.50f,.42f), Place.Gear=>(.85f,.95f), Place.Drive=>(.55f,.55f), Place.Entry=>(.55f,.45f),
-                Place.Cabin=>(.22f,.10f), Place.Hold=>(.85f,.70f), Place.Case=>(1f,.50f), _=>(.75f,.60f)
+                Place.Cabin=>(.22f,.10f), Place.Hold=>(.85f,.70f), Place.Case=>(1f,.50f), Place.Home=>(kind==Kind.Metal ? .34f : .30f,kind==Kind.Metal ? .48f : .74f), _=>(.75f,.60f)
             };
             if(kind is Kind.Rubber or Kind.Cloth or Kind.Hide or Kind.Veneer or Kind.Glaze) wear=0;
             m.SetFloat("_Wear",wear);
             m.SetFloat("_Soil",soil);
             m.SetFloat("_Plating",place is Place.Skin or Place.Drive && kind==Kind.Paint ? 1 : 0);
             m.SetFloat("_Field",place is Place.Skin or Place.Drive ? 1 : 0);
-            m.SetFloat("_Deck",place switch { Place.Hold=>1, Place.Entry=>.6f, Place.Cabin=>.18f, _=>0 });
+            m.SetFloat("_Deck",place switch { Place.Hold or Place.Home=>1, Place.Entry=>.6f, Place.Cabin=>.18f, _=>0 });
             m.SetFloat("_Shelter",place switch { Place.Cabin=>.6f, Place.Entry=>.45f, Place.Hold=>.82f, Place.Case=>-.82f, _=>0 });
             return m;
         }

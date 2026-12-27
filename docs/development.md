@@ -84,6 +84,16 @@ Run `Tools/FloraView/build.sh` to create `Build/Heliopause Viewer.app` using a s
 
 Land animals are sculpted, baked and bound in Blender, then posed by the game. See the [creature pipeline](../Tools/Blender/fauna/README.md) to rebuild one or add a species. Fish and whales are generated in `MarineAnatomy.cs`.
 
+## Homes
+
+`HomeShape` and `HomeLedger` hold the rules of a home and run without a scene. Run `python3 -B Tools/Tests/Home/run.py` for addresses, support, rooms, air, items and 16,000 random edits that must keep every kilogram of stock. `HELIOPAUSE_LOOK_VIEWS=home-play` with the look views plays the first evening with real keys, and `home-slopes` builds on ten, twenty and thirty degrees. `home-keep` plays what went wrong for the first people who lived in one: a deck meant for the home that starts another, a shelter that lost its air at the door, ground that has risen under a saved home, animals at the walls. `HELIOPAUSE_LOOK_VIEWS=home` renders every picture. `Tools/Blender/home.py` writes the parts.
+
+Saves carry every home, also one that this build cannot read: its record goes back into the next save unchanged and its number stays taken. A record notes the radius of the planet it was measured on, so that a home keeps its latitude and longitude if the planet changes size, and `HomeLedger.Reseat` moves it to the ground that is there now. In a crew session the host's saved homes stand in the shared world, and `Journey.KeepHomes` writes only them back into the solo flight. Autosaves turn the flight into bytes on the main thread and leave the disk to another one. Animals ask `Homes.Inside` before every step.
+
+`HomePower` is one sum for each home, in kWh, without a scene. What the sources made and a ship gave always equals what was used, given away, stored and lost in charging. `HomeSources` holds one function for the sun and one for the wind. The game, the builder's preview, the forecast and a home that nobody is near all call them. A home runs while a pilot is within 400 m or a ship is on its cable. Otherwise it only keeps the time it was last worked out, and `HomePower.Settle` catches up in at most 64 steps. `HomeYard` draws what turns, runs the sockets and the cable, and `HomeCable` lays cables on the ground.
+
+The host runs every home. A guest's ship and the host each send only the total that has passed their end of the cable since the plug went in, so a dropped link can lose energy and never make any. The home checks run 10,000 random steps against the energy law, print what a turbine makes on each world and compare 64 steps with 600. `HELIOPAUSE_LOOK_VIEWS=power-play` with the look views carries the plug with real keys, feeds the home, revives a flat ship and takes off. `HELIOPAUSE_LOOK_VIEWS=power` renders every picture.
+
 ## Ecology checks
 
 Run `python3 Tools/Tests/Ecology/verify.py` to [replay the grazing and hunting checks](../Tools/Tests/Ecology/README.md). Lineage and site seeds choose recurring traits. The simulation clock advances plant age, availability of forage and recovery after grazing. Light, water and soil resources affect plants. Fungi depend on litter. Recent bites and individual hunts are session state.

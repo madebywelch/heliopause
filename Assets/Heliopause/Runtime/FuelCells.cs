@@ -91,7 +91,13 @@ namespace Heliopause
         {
             issued=true;
             // Older journeys carried one charge for the whole trike.
-            if(!(state.Cells?.Length>0) || !Ledger.Restore(state.Cells)) Ledger.Migrate(Peer,state.Trike.KWh);
+            if(!(state.Cells?.Length>0) || !Ledger.Restore(state.Cells))
+            {
+                // A Kestrel brings none of its own. It may still have some at home.
+                if(state.Sounder) Ledger.Migrate(Peer,state.Trike.KWh);
+                else Ledger.Clear();
+            }
+            Ledger.Orphan(game.Home.Seats);
         }
 
         internal void Join(bool sounder)
@@ -170,6 +176,7 @@ namespace Heliopause
             if(cell.Place==CellPlace.Bay)
                 return own ? game.Trike?.Servicing==true :
                     game.Crew?.Get<CrewTrikes>()?.TryPose(cell.Ship,out var pose)==true && pose.Servicing;
+            if(cell.Place==CellPlace.Home) return game.Home.Charges(cell);
             return cell.Place==CellPlace.Dock && (!own || game.Power.ServiceBudget>0);
         }
 
@@ -220,8 +227,8 @@ namespace Heliopause
                 ready=true;
                 return true;
             }
-            if(cell==null) { Prompt=bay?"Empty fuel cell bay"+Across(socket):$"Empty dock slot {socket.Slot+1}"; return true; }
-            if(game.Freight?.CarriedBy(Peer)!=null) { Prompt="Hands full"; return true; }
+            if(cell==null) { Prompt=bay?"Empty fuel cell bay"+Across(socket):socket.Place==CellPlace.Home?"Empty fuel cell socket":$"Empty dock slot {socket.Slot+1}"; return true; }
+            if(game.Freight?.CarriedBy(Peer)!=null || game.Home.Carried!=null) { Prompt="Hands full"; return true; }
             aim=new CellRequest { Id=cell.Id, Revision=cell.Revision, Action=CellAction.Take };
             Prompt=$"E   {(socket==null?"Pick up":"Release")} fuel cell {cell.Percent}%";
             if(bay) Prompt+=Across(socket);

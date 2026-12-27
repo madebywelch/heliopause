@@ -229,6 +229,14 @@ namespace Heliopause
             return coverage;
         }
 
+        // Cloud over one point of any world at any time, for homes nobody is near.
+        internal static float CoverOn(int world, Vector3 surfacePoint, float seconds)
+        {
+            Sample(world, surfacePoint, seconds, out float coverage, out _, out _);
+            return coverage;
+        }
+
+        // Asks the world the player is on. FrontOn answers for all of them.
         internal static OchreStorms.Reading SurfaceHazard(Vector3 location, float seconds)
         {
             var local = Sample(World, location, seconds, out _, out var field, out _);

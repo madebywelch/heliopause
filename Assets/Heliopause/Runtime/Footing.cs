@@ -270,7 +270,7 @@ namespace Heliopause
             if (!low && needed > 0 && Headroom(needed) < needed) low = true;
             Resize(Mathf.MoveTowards(stance, low ? 1 : 0, dt / (Climbing ? .14f : .19f)));
             // 24 kg on one arm still walks. It does not sprint.
-            if (fast && game.Cells?.Held != null) speed *= .72f;
+            if (fast && (game.Cells?.Held != null || game.Home?.Carried != null)) speed *= .72f;
             speed = Mathf.Lerp(speed, outside ? 1.45f : 1.02f, stance);
             var wind=SuitWind(game.Exposure.WindLoad,up,outside,stance);
             // Keep velocity in deck axes. Turning the camera must not turn a

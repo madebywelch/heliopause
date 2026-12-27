@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace Heliopause
@@ -12,7 +13,10 @@ namespace Heliopause
     {
         const int DigestSize=32, Limit=512*1024;
         readonly string file;
-        internal JourneyRecord Latest { get; private set; }
+        // What the disk holds. Nobody reads it while a write is under way.
+        internal JourneyRecord Latest { get { Finish(); return latest; } }
+        JourneyRecord latest, writing, waiting;
+        Task pending;
         bool newerVersion;
         internal bool Recovered { get; private set; }
         internal string Problem { get; private set; }
@@ -20,10 +24,10 @@ namespace Heliopause
         internal JourneyStore(string directory)
         {
             file=Path.Combine(directory,"Journey.sav");
-            Latest=Read(file);
-            if(Latest!=null || newerVersion) return;
-            Latest=Read(file+".bak");
-            Recovered=Latest!=null;
+            latest=Read(file);
+            if(latest!=null || newerVersion) return;
+            latest=Read(file+".bak");
+            Recovered=latest!=null;
         }
 
         static bool FileError(Exception e) => e is IOException or UnauthorizedAccessException
@@ -68,36 +72,91 @@ namespace Heliopause
 
         internal bool Write(JourneyRecord record)
         {
-            string temp=file+".tmp";
+            Finish();
             try
             {
-                if(!record.Valid()) throw new InvalidDataException("Invalid flight state");
-                byte[] bytes=Encoding.UTF8.GetBytes(JsonUtility.ToJson(record));
-                if(bytes.Length+DigestSize>Limit) throw new InvalidDataException("Flight exceeds storage limit");
-                using var sha=SHA256.Create();
-                var digest=sha.ComputeHash(bytes);
-                Directory.CreateDirectory(Path.GetDirectoryName(file));
-                using(var stream=new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None))
-                {
-                    stream.Write(bytes,0,bytes.Length);
-                    stream.Write(digest,0,digest.Length);
-                    stream.Flush(true);
-                }
-                // If we recovered from backup, rotating the bad primary here
-                // would discard the only usable copy during another crash.
-                if(File.Exists(file)) File.Replace(temp,file,Recovered || Latest==null?null:file+".bak");
-                else File.Move(temp,file);
-                Latest=record;
-                Recovered=false;
-                Problem=null;
-                return true;
+                Commit(Pack(record),Recovered || latest==null);
+                return Settled(record,null);
             }
-            catch(Exception error) when(FileError(error))
+            catch(Exception error) when(FileError(error)) { return Settled(record,error); }
+        }
+
+        // The same on another thread. Waiting for the disk takes many
+        // milliseconds, and nobody should feel an autosave. The record is turned
+        // into bytes here, before the game goes on changing.
+        internal bool Queue(JourneyRecord record)
+        {
+            if(pending is { IsCompleted:false }) { waiting=record; return true; }
+            bool well=Finish();
+            try
+            {
+                var bytes=Pack(record);
+                bool fresh=Recovered || latest==null;
+                writing=record;
+                pending=Task.Run(()=>Commit(bytes,fresh));
+            }
+            catch(Exception error) when(FileError(error)) { return Settled(record,error); }
+            return well;
+        }
+
+        // False once after a write behind the player's back has failed.
+        internal bool Poll()
+        {
+            if(pending is not { IsCompleted:true }) return true;
+            bool well=Finish();
+            if(waiting is not JourneyRecord next) return well;
+            waiting=null;
+            return Queue(next) && well;
+        }
+
+        bool Finish()
+        {
+            if(pending==null) return true;
+            var (task,record)=(pending,writing);
+            (pending,writing)=(null,null);
+            try { task.Wait(); }
+            catch(AggregateException all) when(FileError(all.InnerException)) { return Settled(record,all.InnerException); }
+            return Settled(record,null);
+        }
+
+        bool Settled(JourneyRecord record,Exception error)
+        {
+            if(error!=null)
             {
                 if(Problem!="Flight not saved") Debug.LogWarning($"Cannot save {file}. {error.Message}");
                 Problem="Flight not saved";
                 return false;
             }
+            latest=record;
+            Recovered=false;
+            Problem=null;
+            return true;
+        }
+
+        static byte[] Pack(JourneyRecord record)
+        {
+            if(!record.Valid()) throw new InvalidDataException("Invalid flight state");
+            byte[] bytes=Encoding.UTF8.GetBytes(JsonUtility.ToJson(record));
+            if(bytes.Length+DigestSize>Limit) throw new InvalidDataException("Flight exceeds storage limit");
+            return bytes;
+        }
+
+        // If we recovered from backup, rotating the bad primary here would
+        // discard the only usable copy during another crash.
+        void Commit(byte[] bytes,bool alone)
+        {
+            string temp=file+".tmp";
+            using var sha=SHA256.Create();
+            var digest=sha.ComputeHash(bytes);
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            using(var stream=new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None))
+            {
+                stream.Write(bytes,0,bytes.Length);
+                stream.Write(digest,0,digest.Length);
+                stream.Flush(true);
+            }
+            if(File.Exists(file)) File.Replace(temp,file,alone?null:file+".bak");
+            else File.Move(temp,file);
         }
     }
 }

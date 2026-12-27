@@ -111,6 +111,7 @@ namespace Heliopause
         public float CabinOxygen => (float)cabinOxygen;
         public bool OnSuit { get; private set; }
         internal bool RefillingSuit { get; private set; }
+        internal bool DrinkingAir { get; private set; }
         public bool Paused { get; private set; }
         public bool Outside => Model ? KestrelWalk.Outside(transform.position,ObservedRamp!=null) :
             Engineering.Outside(transform.position);
@@ -145,7 +146,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat=KestrelLounge.Aft;
         float WindowYaw => Model ? -90 : 69;
-        enum Use { None, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Trike, Cell }
+        enum Use { None, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Trike, Cell, Home }
         Use focus;
 
         void Start()
@@ -199,6 +200,7 @@ namespace Heliopause
             HelmetMirror.Install(this);
             if(!Model) ShipDetail.Install(this);
             Cells=new FuelCells(this);
+            StartHome();
             Tools=new HeldTools(this);
             if(Application.isEditor && Application.isBatchMode && !preview)
             {
@@ -340,6 +342,9 @@ namespace Heliopause
         {
             Crew?.Present(Time.unscaledDeltaTime);
             if(!AtTitle) Cells?.Draw(Time.deltaTime);
+            Home?.Draw();
+            Board?.Draw();
+            Build?.Draw();
             Tools?.Tick(Time.deltaTime);
             Debris.Draw(this);
         }
@@ -357,6 +362,8 @@ namespace Heliopause
             Marine?.Dispose();
             Crew?.Dispose();
             Tools?.Dispose();
+            Board?.Dispose();
+            Home?.Dispose();
             Cells?.Dispose();
             Visor.Dispose();
             pilotSeat?.Dispose();
@@ -408,6 +415,11 @@ namespace Heliopause
             if (k == null)
             {
                 if(Crew.Active && !Lost) Simulate(null,Time.deltaTime);
+                return;
+            }
+            if(Board.Handle(k))
+            {
+                Simulate(null,Time.deltaTime);
                 return;
             }
             if(Map.Handle(this,k))
@@ -519,7 +531,10 @@ namespace Heliopause
             if(Seat==Station.Walking && !ChangingSeat) Feet.Walk(k,dt,!Exterior);
             if(Seat!=Station.Berth) eyes.transform.localRotation=Quaternion.Euler(pitch,0,0);
             Focus();
-            bool click=!weatherInput && (Mouse.current?.leftButton.wasPressedThisFrame==true ||
+            if(Prompt.Length==0 && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
+            // With the builder or a kit in hand a click places. E still uses.
+            Build.Handle(k,Mouse.current,dt,!weatherInput && !Exterior && !ChangingSeat);
+            bool click=!weatherInput && (!Build.Active && Mouse.current?.leftButton.wasPressedThisFrame==true ||
                 Seat==Station.Walking && (focus==Use.Trike?k.fKey.wasPressedThisFrame:k.eKey.wasPressedThisFrame));
             Target=null;
             if (Seat==Station.Helm)
@@ -559,6 +574,7 @@ namespace Heliopause
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.eKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame))) Interact();
             else if(focus==Use.Cell && k.fKey.wasPressedThisFrame) MountTrike();
+            else if(focus==Use.Home && !Build.Active && k.fKey.wasPressedThisFrame) NameHome();
             Simulate(k,dt);
         }
 
@@ -605,6 +621,7 @@ namespace Heliopause
             }
             Marine.Tick(dt);
             Fauna.Tick(dt);
+            Home.Tick(dt);
             TickFreight(dt);
             Pack.Tick(this,dt);
         }
@@ -632,6 +649,7 @@ namespace Heliopause
                 if(AimCell(ray)) return;
                 if(AimTrike(ray)) return;
                 if(AimFreight(ray)) return;
+                if(AimHome(ray)) return;
                 float reach=Model ? Outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
                 bool contact=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 bool hit=contact && surface.distance<=2.45f;
@@ -726,6 +744,7 @@ namespace Heliopause
             {
                 case Use.Freight: HandleFreight(); break;
                 case Use.Cell: HandleCell(); break;
+                case Use.Home: HandleHome(); break;
                 case Use.Hatch:
                     if(Crew.Visiting) Crew.Act(CrewAction.Hatch,Crew.Me.Aboard);
                     else ToggleHatch();
@@ -1246,6 +1265,7 @@ namespace Heliopause
             // The reactor can bring a dead bus back online. Restore cabin
             // circuits on recovery, leaving propulsion for the pilot to restart.
             bool live=Power.Live;
+            Home.Exchange(dt);
             float services=systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active?6400:0)+BoostKW*surge;
             Power.Tick(elapsed,services,EngineOn,DriveReady?Output:0,Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));
             if(live!=Power.Live)
@@ -1393,13 +1413,28 @@ namespace Heliopause
             if(!visiting) SimulateAir(dt);
             RefreshAir();
             bool pumping=Pumping;
-            sounds.CabinCycle(pumping,CabinOxygen>=MinimumAir);
-            RefillingSuit=!OnSuit && pumping && CabinOxygen>=80 && suitSeconds<SuitCapacity;
+            sounds.CabinCycle(Atmosphere.Pumping(AirRoom),Atmosphere.Oxygen(AirRoom)>=MinimumAir);
+            bool filling=!OnSuit && pumping && CabinOxygen>=80;
+            RefillingSuit=filling && suitSeconds<SuitCapacity;
+            // The compressor of a home slows with the rest of its air.
+            double pace=HomeRoom!=null?Home.Here.Power.Share:1;
+            DrinkingAir=RefillingSuit || filling && Pack.Room>0;
             double demand=OnSuit?dt*(1+Exposure.SuitDrain):0;
             demand=Trike?.Tether?.Tick(dt,demand)??demand;
-            if(OnSuit) suitSeconds=System.Math.Max(0,suitSeconds-demand);
+            if(OnSuit)
+            {
+                suitSeconds=System.Math.Max(0,suitSeconds-demand);
+                // The spare opens by itself at the last breath.
+                if(suitSeconds<=0 && Pack.Draw(SuitCapacity) is >0 and double spare)
+                {
+                    suitSeconds=spare;
+                    Notify("Spare air open",3);
+                    SwitchSound(true);
+                }
+            }
             else if(RefillingSuit)
-                suitSeconds=System.Math.Min(SuitCapacity,suitSeconds+dt*SuitCapacity/RefillTime);
+                suitSeconds=System.Math.Min(SuitCapacity,suitSeconds+pace*dt*SuitCapacity/RefillTime);
+            else if(filling && Pack.Room>0) Pack.Fill(pace*dt*SuitCapacity/RefillTime);
 
             Recovery = Mathf.MoveTowards(Recovery,0,dt*.85f);
             if(!outside || Lost) return;

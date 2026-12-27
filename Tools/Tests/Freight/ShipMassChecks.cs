@@ -89,8 +89,14 @@ namespace Heliopause
             Check(new ShipMass(true,tanks,bike,0,2*FuelCell.Kilograms).Kilograms==new ShipMass(true,tanks,bike,0).Kilograms+48,
                 "spares in the dock add to the ship");
             var heavy=new ShipMass(false,tanks,0,stock.Kilograms);
-            Check(heavy.AccelerationScale==.5f && heavy.DragScale==.5f && heavy.TurnScale==.5f,
+            // Building stock lies amidships, so only the rest of her resists a turn.
+            var turned=new ShipMass(false,tanks,0,stock.Kilograms-stock.StoreKg);
+            Check(heavy.AccelerationScale==.5f && heavy.DragScale==.5f && turned.TurnScale==.5f,
                 "doubling mass halves force response");
+            Check(stock.StoreKg==HomeLedger.Issued && stock.StrutLoad==1,"a ship as delivered carries her building stock and sits as before");
+            var emptied=new ShipMass(false,tanks,0,0,0,0);
+            Check(emptied.AccelerationScale>stock.AccelerationScale && emptied.StrutLoad<1 && emptied.TurnScale==stock.TurnScale && emptied.Trim==stock.Trim,
+                "she flies lighter once it is built with, and turns the same");
             var g=Vector3.down*9.8f;
             Vector3 Net(ShipMass mass,Vector3 stick,float limit=ProximityFlight.Unlimited,bool hold=false) =>
                 g+ProximityFlight.Thrust(Quaternion.identity,stick,limit,hold,Vector3.zero,g,100,1,.016f,

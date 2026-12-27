@@ -175,6 +175,10 @@ namespace Heliopause
                 if(distance<10*10 && (prior==float.MaxValue || distance<=(from-hull).sqrMagnitude)) return true;
             }
             if(OverlapsRock(x,z,Mathf.Max(1.1f,1.55f*scale))) return true;
+            // Nothing grazes through a wall. Whatever a new floor has caught may
+            // walk out.
+            float margin=1.3f*scale, inside=Homes.Inside(World,x,z,margin);
+            if(inside>0 && (prior==float.MaxValue || Homes.Inside(World,east+from.x,north+from.z,margin) is var before && before<=margin && inside>=before)) return true;
             if(DistanceSq(x-eyeX,z-eyeZ)>56*56 && offset.sqrMagnitude>56*56) return false;
             // Include the full sweep of a grazing muzzle and an extended
             // stride, without excluding paths above buried basalt.

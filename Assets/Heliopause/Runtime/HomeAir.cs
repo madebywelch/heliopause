@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+
+namespace Heliopause
+{
+    // The ship's own gas on a changing plan. Pressure in kPa, filtered oxygen
+    // as a percentage of a full reserve. One cell of a room is one share.
+    internal sealed class HomeAir
+    {
+        internal const double Standard=101.3;
+        internal const float Breathable=75;
+        const double FillOxygen=4, FillPressure=4.2, Spill=18, Porch=3;
+
+        internal sealed class Gas
+        {
+            internal double Pressure, Oxygen;
+            internal HomeShape.Room Room;
+            internal int Units;      // Air units and shelter doors standing in it.
+            internal bool Exposed;   // Joined to the open air through a door.
+            internal bool Pumping;
+            internal int Cells => Room.Cells.Count;
+        }
+
+        // A door joins two rooms, or a room and the open air.
+        internal struct Door { internal ushort A, B; internal float Aperture; }
+        internal const ushort Outdoors=ushort.MaxValue;
+
+        readonly List<Gas> rooms=new();
+        readonly Dictionary<ushort,(double pressure,double oxygen)> cells=new();
+        internal IReadOnlyList<Gas> Rooms => rooms;
+        // Pressure of the ground outside, for cells that have just been closed in.
+        internal double Ambient=94;
+
+        internal Gas Of(ushort room)
+        {
+            foreach(var g in rooms) if(g.Room.Id==room) return g;
+            return null;
+        }
+        internal Gas At(HomeShape.Room room) => room==null?null:Of(room.Id);
+
+        // A new plan takes the mean of its cells. Splitting or joining rooms
+        // neither makes nor loses air, and a new room starts with outside air.
+        internal void Follow(List<HomeShape.Room> plan)
+        {
+            cells.Clear();
+            foreach(var g in rooms) foreach(var cell in g.Room.Cells) cells[cell]=(g.Pressure,g.Oxygen);
+            rooms.Clear();
+            foreach(var room in plan)
+            {
+                double pressure=0, oxygen=0;
+                foreach(var cell in room.Cells)
+                {
+                    var had=cells.TryGetValue(cell,out var g)?g:(pressure:Ambient,oxygen:0);
+                    pressure+=had.pressure;
+                    oxygen+=had.oxygen;
+                }
+                rooms.Add(new Gas { Room=room, Pressure=pressure/room.Cells.Count, Oxygen=oxygen/room.Cells.Count });
+            }
+        }
+
+        internal void Set(ushort room,double pressure,double oxygen)
+        {
+            if(Of(room) is not Gas g || !(pressure is >=0 and <=250) || !(oxygen is >=0 and <=100)) return;
+            g.Pressure=pressure;
+            g.Oxygen=Math.Min(oxygen,100*pressure/Standard);
+        }
+
+        // Supply runs from 0 to 1, the share of the power the units ask for.
+        internal void Step(double dt,double ambient,IReadOnlyList<Door> doors,float supply)
+        {
+            if(!(dt>0) || !double.IsFinite(dt) || !(ambient is >=0 and <=250)) return;
+            Ambient=ambient;
+            foreach(var g in rooms) g.Exposed=false;
+            foreach(var d in doors)
+                if(d.Aperture>0 && (d.A==Outdoors)!=(d.B==Outdoors) && Of(d.A==Outdoors?d.B:d.A) is Gas g) g.Exposed=true;
+            foreach(var g in rooms) g.Pumping=g.Units>0 && supply>0 && !g.Exposed;
+            int count=(int)Math.Clamp(Math.Ceiling(dt*30),1,90);
+            double h=dt/count;
+            for(int step=0;step<count;step++)
+            {
+                foreach(var d in doors)
+                {
+                    if(d.Aperture<=0) continue;
+                    var a=d.A==Outdoors?null:Of(d.A);
+                    var b=d.B==Outdoors?null:Of(d.B);
+                    if(a!=null && b!=null && a!=b) Exchange(a,b,4*d.Aperture*h);
+                    else if((a==null)!=(b==null))
+                    {
+                        // Slow enough to walk through. The stir at a door reaches
+                        // no deeper into a hall than into a hut, so even one cell
+                        // keeps most of its air when somebody goes out.
+                        var g=a??b;
+                        double lost=Spill*d.Aperture*h/(g.Cells+Porch);
+                        g.Oxygen=Math.Max(0,g.Oxygen-lost);
+                        g.Pressure+=Math.Clamp(ambient-g.Pressure,-lost,lost);
+                    }
+                }
+                foreach(var g in rooms)
+                {
+                    if(g.Pumping)
+                    {
+                        double rate=supply*g.Units*h/g.Cells;
+                        g.Pressure+=Math.Clamp(Standard-g.Pressure,-FillPressure*rate,FillPressure*rate);
+                        g.Oxygen+=FillOxygen*rate;
+                    }
+                    g.Oxygen=Math.Clamp(g.Oxygen,0,Math.Min(100,100*g.Pressure/Standard));
+                }
+            }
+        }
+
+        // Both rooms approach the same mean, however unequal they are.
+        static void Exchange(Gas a,Gas b,double time)
+        {
+            double t=1-Math.Exp(-time);
+            int all=a.Cells+b.Cells;
+            double dp=(b.Pressure-a.Pressure)*t/all, air=(b.Oxygen-a.Oxygen)*t/all;
+            a.Pressure+=dp*b.Cells;
+            b.Pressure-=dp*a.Cells;
+            a.Oxygen+=air*b.Cells;
+            b.Oxygen-=air*a.Cells;
+        }
+    }
+}

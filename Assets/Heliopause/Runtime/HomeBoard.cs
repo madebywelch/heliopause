@@ -1,0 +1,494 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using static UnityEngine.Mathf;
+
+namespace Heliopause
+{
+    // The panel by the door: the name of the home, its air, and what comes in,
+    // lies in store and goes out. E turns to the sources and to the ship.
+    internal sealed class HomeBoard : IDisposable
+    {
+        static readonly Color Pale=new(.93f,.90f,.82f), Soft=new(.56f,.62f,.60f), Good=new(.36f,.92f,.70f), Warn=new(1,.62f,.20f), Bad=new(1,.30f,.16f), Rule=new(.10f,.15f,.15f);
+        readonly Expedition game;
+        readonly Material ink;
+        readonly Font type;
+        Panel face;
+        string shown;
+        HomeSite site;
+        internal int Page { get; private set; }
+        internal const int Pages=3;
+        internal void Next() { Page=(Page+1)%Pages; shown=null; }
+        // What the panel says, for the checks.
+        internal string Line { get; private set; }="";
+
+        internal HomeBoard(Expedition game)
+        {
+            this.game=game;
+            type=game.avionics.Typeface;
+            ink=new Material(game.avionics.Graphics);
+            Font.textureRebuilt+=Rebuilt;
+        }
+
+        void Rebuilt(Font font) { if(font==type) shown=null; }
+
+        public void Dispose()
+        {
+            Font.textureRebuilt-=Rebuilt;
+            StopTyping();
+            face?.Dispose();
+            if(face!=null && face.Mount) UnityEngine.Object.Destroy(face.Mount.gameObject);
+            UnityEngine.Object.Destroy(ink);
+        }
+
+        // One panel stands in every home, so one face serves the nearest.
+        internal void Draw()
+        {
+            HomeField.View near=null;
+            HomeFitting plate=default;
+            foreach(var v in game.Home.Near)
+            {
+                if(!v.Awake || v.Distance>70) break;
+                foreach(var f in v.Site.Fittings.Values)
+                    if(f.Kind==HomeKind.Panel && (v.Root.TransformPoint(f.Position)-game.eyes.transform.position).sqrMagnitude<14*14) { near=v; plate=f; break; }
+                if(near!=null) break;
+            }
+            if(near==null) { if(face!=null && face.Mount.gameObject.activeSelf) face.Mount.gameObject.SetActive(false); return; }
+            if(face==null)
+            {
+                var mount=new GameObject("Home panel text").transform;
+                mount.SetParent(game.weather.transform.parent,false);
+                face=new Panel(mount,type,ink);
+            }
+            if(!face.Mount.gameObject.activeSelf) face.Mount.gameObject.SetActive(true);
+            // The text faces the reader, and a panel is read along its own forward.
+            var turn=near.Root.rotation*plate.Rotation;
+            face.Mount.SetPositionAndRotation(near.Root.TransformPoint(plate.Position)+turn*new Vector3(0,0,.0315f),turn*Quaternion.Euler(0,180,0));
+            site=near.Site;
+            var room=site.Air.At(site.RoomAt(plate.Position+plate.Rotation*Vector3.forward*.3f));
+            string state=State(room,site.Power.Share,out string figures,out var tint);
+            string name=typing==site?text+(Repeat(Time.unscaledTime,1)<.55f?"_":" "):site.Name.Length>0?site.Name:"Unnamed home";
+            var power=site.Power;
+            bool cabled=site.Cable.Plugged;
+            Line=power.Sentence(site.Cable.Lever,cabled);
+            string key=FormattableString.Invariant($"{Page}{name}{state}{figures}{Line}{power.Percent}{power.Stored:0.0}{Sum(power.Now)}{(int)site.Cable.Lever}{cabled}");
+            if(Page>0) key+=$"{near.Sky.Speed:0}{Time.time:0}";
+            if(key==shown) return;
+            shown=key;
+            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .-'_%/,",64);
+            ink.mainTexture=type.material.mainTexture;
+            face.Text(-160,88,name,21,Pale,false,262);
+            for(int i=0;i<Pages;i++) face.Circle(new Vector2(130+i*14,95),1.6f,3.2f,i==Page?Pale:Rule);
+            face.Bar(-160,79,320,1.2f,Rule);
+            if(Page==0) Main(state,figures,tint);
+            else if(Page==1) Sources(near);
+            else Ship();
+            face.Present();
+        }
+
+        static string Sum(in HomePower.Flow f) => FormattableString.Invariant($"{f.Sun:0.00}{f.Wind:0.00}{f.Ship:0.0}{f.Air:0.00}{f.Lights:0.00}{f.Charging:0.00}{f.Draining:0.00}");
+        internal static string KW(double kw) => Math.Abs(kw)<9.95?$"{kw:0.00}":$"{kw:0.0}";
+
+        // In on the left, the store in the middle, out on the right, and one
+        // sentence for anybody who does not read numbers.
+        void Main(string state,string figures,Color tint)
+        {
+            var power=site.Power;
+            var now=power.Now;
+            face.Text(-160,58,state,14,tint,false,150);
+            face.Text(4,59.5f,figures,10.5f,Soft,false,156);
+            face.Bar(-160,49,320,1.2f,Rule);
+            float level=power.Full;
+            bool falling=power.Trend<-HomePower.Still;
+            var glow=power.Capacity<=0?Soft:level<.10f && !(power.Trend>HomePower.Still)?Bad:falling?Warn:Good;
+            const float top=36, low=-58, half=46;
+            ReactorPanel.Gauge(face,-half,(top+low)/2,half*2,top-low,Soft);
+            face.Bar(-9,top+4,18,5,Soft);
+            float height=(top-low-6)*level;
+            if(height>.5f) face.Bar(-half+3,low+3+height/2,half*2-6,height,new Color(glow.r*.34f,glow.g*.34f,glow.b*.34f));
+            face.Text(0,-9,power.Capacity>0?power.Percent+"%":"NONE",27,Pale,true,84);
+            if(power.Capacity>0) face.Text(0,-29,$"{power.Stored:0.0} of {power.Capacity:0.0} kWh",9.5f,Pale,true,84);
+            void Flow(float y,string name,double kw,bool into,bool left)
+            {
+                float text=left?-160:88;
+                bool live=Math.Abs(kw)>=.005;
+                face.Text(text,y+8,name,9.5f,Soft,false,72);
+                face.Text(text,y-9,live?KW(Math.Abs(kw))+" kW":"0",14.5f,live?Pale:Soft,false,72);
+                if(!live) return;
+                // The line is as thick as the flow. A tenth of a kilowatt still shows.
+                float wide=Clamp(1.1f+2.1f*Log(1+(float)Math.Abs(kw)*3),1.1f,9);
+                float a=left?-88:half+3, b=left?-half-3:84;
+                var colour=into?Good:Warn;
+                face.Bar(a+(into==left?0:5),y,b-a-5,wide,colour);
+                float tip=into==left?b:a, back=into==left?-7:7;
+                face.Line(new Vector2(tip+back,y+4+wide*.4f),new Vector2(tip,y),1.8f,colour);
+                face.Line(new Vector2(tip+back,y-4-wide*.4f),new Vector2(tip,y),1.8f,colour);
+            }
+            Flow(27,"SUN",now.Sun,true,true);
+            Flow(-10,"WIND",now.Wind,true,true);
+            Flow(-47,"SHIP",now.Ship,now.Ship>=0,true);
+            Flow(27,"AIR",now.Air,false,false);
+            Flow(-10,"LIGHTS",now.Lights,false,false);
+            Flow(-47,"CHARGING",now.Charging,false,false);
+            face.Bar(-160,-72,320,1.2f,Rule);
+            face.Text(-160,-94,Line,16,glow==Soft?Pale:glow,false,320);
+        }
+
+        // Every source with the reason for what it gives.
+        void Sources(HomeField.View near)
+        {
+            float y=60;
+            int solar=0, rotor=0, more=0;
+            foreach(ushort id in site.Power.Makers)
+            {
+                if(!site.Fittings.TryGetValue(id,out var f)) continue;
+                bool sun=f.Kind==HomeKind.Solar, hidden=(f.State&HomeFitting.Shade)!=0, stopped=(f.State&HomeFitting.Stopped)!=0;
+                int number=sun?++solar:++rotor;
+                if(y<-52) { more++; continue; }
+                HomeReason why;
+                float kw=sun?HomeSources.Sun(near.Sky,hidden,out why):HomeSources.Wind(near.Sky,hidden,ref stopped,out why,site.Power.Room(id));
+                Row($"{(sun?"Solar":"Turbine")} {number}",kw,HomeSources.Explain(why,near.Sky.Speed*(hidden && !sun?HomeSources.Lee:1)));
+            }
+            if(solar+rotor==0) { face.Text(-160,y,"No sun panel and no turbine yet",13,Soft,false,320); y-=21; }
+            if(site.Power.Presses>0 && y>=-52)
+            {
+                double work=site.Power.Now.Press;
+                Row("Press",work,site.Stock>=HomeLedger.Heap?"Yard is full":work>.005?$"makes {work*HomePower.Pressing:0} kg/h":site.Power.Makers.Count==0?"Needs sun or wind":"Waits for the battery");
+            }
+            if(more>0) face.Text(-160,-62,$"and {more} more",11,Soft);
+            face.Bar(-160,-72,320,1.2f,Rule);
+            y=-94;
+            var cable=site.Cable;
+            Row("Ship",Math.Abs(site.Power.Now.Ship),!site.Has(HomeKind.PowerPost)?"No power post":!cable.Plugged?"Cable off":Lever(cable.Lever));
+
+            void Row(string name,double kw,string reason)
+            {
+                face.Text(-160,y,name,13,Pale,false,92);
+                face.Text(-62,y,KW(kw)+" kW",13,kw>.004?Good:Soft,false,70);
+                face.Text(16,y,reason,12,Soft,false,144);
+                y-=21;
+            }
+        }
+
+        internal static string Lever(HomeLever lever) => lever switch { HomeLever.FromShip=>"Ship to home", HomeLever.ToShip=>"Home to ship", _=>"Off" };
+
+        void Ship()
+        {
+            var cable=site.Cable;
+            bool own=cable.Plugged && cable.Ship==game.FreightPeer && game.Crew?.Visiting!=true;
+            face.Text(-160,54,cable.Plugged?"Connected":"No ship connected",16,cable.Plugged?Good:Soft,false,190);
+            if(cable.Plugged) face.Text(100,55,Lever(cable.Lever).ToUpperInvariant(),11,Pale,true,112);
+            void Row(float y,string name,string value,Color tint)
+            {
+                face.Text(-160,y,name,11,Soft,false,110);
+                face.Text(20,y-1,value,14,tint,false,140);
+            }
+            double kw=site.Power.Now.Ship;
+            Row(24,kw<-.05?"TO SHIP":"FROM SHIP",KW(Math.Abs(kw))+" kW",Math.Abs(kw)>.05?Good:Soft);
+            Row(-2,"SHIP PACK",own?$"{game.Power.Percent:0}%":"-",own?Pale:Soft);
+            Row(-28,"REACTOR",own?game.Power.Reactor?.Enabled==true?"On":"Off":"-",own?Pale:Soft);
+            face.Text(-160,-56,"ISOTOPE FUEL",11,Soft,false,110);
+            ReactorPanel.Gauge(face,-50,-52,62,10,Soft);
+            face.Text(22,-56,"NOT IN USE",11,Soft,false,130);
+            face.Bar(-160,-72,320,1.2f,Rule);
+            int kg=own?game.RepairKg:0;
+            face.Text(-160,-93,own && kg>0?$"Hull {game.damage.Integrity:0}%. F mends the ship, {kg} of {site.Stock:N0} kg":
+                own?"Ship is sound. Stock here mends it":cable.Plugged?"The lever is on the power post":"Bring the cable from the power post",12.5f,own && kg>0?kg<=site.Stock?Good:Warn:Soft,false,320);
+        }
+
+        static string State(HomeAir.Gas gas,float share,out string figures,out Color tint)
+        {
+            figures="";
+            tint=Warn;
+            if(gas==null) return "Room is open";
+            figures=$"Air {gas.Oxygen:0}%      {gas.Pressure:0} kPa      {gas.Cells} {(gas.Cells==1?"cell":"cells")}";
+            if(gas.Exposed) return "Door open. Losing air";
+            if(gas.Oxygen>=HomeAir.Breathable) { tint=Good; return gas.Pumping && gas.Oxygen<98?"Breathable. Still filling":"Breathable"; }
+            if(!gas.Pumping) return gas.Units>0?"Closed. Needs power":"Closed. Needs an air unit";
+            // The same rate that fills it, so the number counts down honestly.
+            float seconds=(float)((HomeAir.Breathable-gas.Oxygen)*gas.Cells/(4*gas.Units*Max(.01f,share)));
+            return $"Filling. Breathable in {CeilToInt(seconds)} s";
+        }
+
+        // Typing. Every key belongs to the text until Enter or Esc.
+        HomeSite typing;
+        string text="";
+        internal bool Typing => typing!=null;
+        internal string Text => text;
+        Keyboard board;
+
+        internal void StartTyping(HomeSite home)
+        {
+            StopTyping();
+            board=Keyboard.current;
+            if(board==null) return;
+            typing=home;
+            text=home.Name;
+            board.onTextInput+=Typed;
+        }
+
+        void StopTyping()
+        {
+            if(board!=null) board.onTextInput-=Typed;
+            board=null;
+            typing=null;
+            shown=null;
+        }
+
+        void Typed(char c)
+        {
+            if(typing!=null && HomeLedger.Typed(c) && text.Length<HomeSite.NameLimit) text+=c;
+        }
+
+        // True while the keyboard is taken.
+        internal bool Handle(Keyboard k)
+        {
+            if(typing==null) return false;
+            if(k==null || game.Lost || game.Home.Ledger.Find(typing.Id)!=typing) { StopTyping(); return false; }
+            if(k.backspaceKey.wasPressedThisFrame && text.Length>0) text=text[..^1];
+            if(k.escapeKey.wasPressedThisFrame) StopTyping();
+            else if(k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)
+            {
+                var home=typing;
+                StopTyping();
+                var no=game.Home.Submit(new HomeEdit { Action=HomeAction.Name, Site=home.Id, Revision=home.Revision, Name=text });
+                if(no!=HomeRefusal.None) game.CrewNotice(HomeLedger.Explain(no));
+                else game.SwitchSound(true);
+            }
+            return true;
+        }
+    }
+
+    public sealed partial class Expedition
+    {
+        internal HomeField Home { get; private set; }
+        internal HomeBuild Build { get; private set; }
+        internal HomeBoard Board { get; private set; }
+        HomeField.View homeView;
+        ushort homeKey, homeFitting;
+        const float HomeReach=2.45f;
+
+        void StartHome()
+        {
+            Home=new HomeField(this);
+            Build=new HomeBuild(this);
+            Board=new HomeBoard(this);
+            if(!Home.Ledger.Provisioned(FreightPeer)) Home.Ledger.Provision(FreightPeer);
+        }
+
+        // The sight line ends on a door, a locker, a lamp or the panel.
+        bool AimHome(Ray ray)
+        {
+            homeView=null;
+            homeKey=homeFitting=0;
+            portShip=-1;
+            if(Home==null || !Outside) return false;
+            bool solid=Physics.Raycast(ray,out var hit,HomeReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            float reach=solid?hit.distance:HomeReach;
+            HomeField.View view=null;
+            ushort key=0, fitting=0;
+            if(solid && Home.Struck(hit,out var found,out key,out fitting)) view=found;
+            if(Build.Small(ray,reach,ref view,ref fitting)) key=0;
+            if(Home.AimPort(ray,out portShip)) { view=null; key=fitting=0; return AimShipPort(); }
+            // An open doorway has nothing to touch. Meet its opening instead.
+            if(fitting==0 && !(view!=null && view.Site.Parts.TryGetValue(key,out var struck) && HomeShape.Doorway(struck.Kind)))
+                foreach(var v in Home.Near)
+                {
+                    if(!v.Awake || !v.Root || v.Distance>70) break;
+                    foreach(var d in v.Doors)
+                    {
+                        if(d.Aperture<=0) continue;
+                        var back=d.Pose.inverse*Matrix4x4.TRS(v.Root.position,v.Root.rotation,Vector3.one).inverse;
+                        var local=new Ray(back.MultiplyPoint3x4(ray.origin),back.MultiplyVector(ray.direction));
+                        if(new Bounds(new Vector3(0,1.05f,0),new Vector3(1,2.1f,.12f)).IntersectRay(local,out float gap) && gap>0 && gap<reach) { view=v; key=d.Key; fitting=0; }
+                    }
+                }
+            if(view==null) return false;
+            string prompt=null;
+            if(fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var thing))
+                prompt=thing.Kind switch
+                {
+                    HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
+                    HomeKind.Locker=>"E   Open locker",
+                    HomeKind.Panel=>(Board.Page switch { 0=>"E   Sources", 1=>"E   Ship", _=>"E   Overview" })+"     F   "+(Mendable(view.Site)?$"Mend the ship    {RepairKg} kg":view.Site.Name.Length>0?"Rename "+view.Site.Name:"Name this home"),
+                    HomeKind.PowerPost=>PostPrompt(view,thing,hit),
+                    _=>null
+                };
+            else if(view.Site.Parts.TryGetValue(key,out var part) && HomeShape.Doorway(part.Kind))
+                prompt=part.Is(HomePart.Open)?"E   Close door":"E   Open door";
+            // What has no switch still says how it is doing.
+            if(prompt==null && fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var dumb) && Status(view,dumb) is string state)
+            {
+                Prompt=HomeShape.Name(dumb.Kind)+"    "+state;
+                return true;
+            }
+            if(prompt==null) return false;
+            homeView=view;
+            homeKey=key;
+            homeFitting=fitting;
+            focus=Use.Home;
+            Prompt=prompt;
+            return true;
+        }
+
+        static string Status(HomeField.View view,in HomeFitting f)
+        {
+            var power=view.Site.Power;
+            bool hidden=(f.State&HomeFitting.Shade)!=0, stopped=(f.State&HomeFitting.Stopped)!=0;
+            HomeReason why;
+            float kw;
+            switch(f.Kind)
+            {
+                case HomeKind.AirUnit:
+                    var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
+                    return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";
+                case HomeKind.Battery: return $"{100*power.Of(f.Id)/HomePower.Battery:0}%    {power.Of(f.Id):0.0} kWh";
+                case HomeKind.Solar: kw=HomeSources.Sun(view.Sky,hidden,out why); break;
+                case HomeKind.Turbine: kw=HomeSources.Wind(view.Sky,hidden,ref stopped,out why,power.Room(f.Id)); break;
+                case HomeKind.Press:
+                    return $"{(power.Now.Press>.005?$"{HomePower.Pressing*power.Now.Press:0} kg an hour":view.Site.Stock>=HomeLedger.Heap?"Yard is full":"Waits for spare sun or wind")}    {view.Site.Stock:N0} kg of stock here";
+                default: return null;
+            }
+            return $"{HomeBoard.KW(kw)} kW    {HomeSources.Explain(why,view.Sky.Speed*(hidden && f.Kind==HomeKind.Turbine?HomeSources.Lee:1))}".TrimEnd();
+        }
+
+        // The post has a lever above and the reel below.
+        bool atLever;
+        int portShip=-1;
+        string PostPrompt(HomeField.View view,in HomeFitting post,in RaycastHit hit)
+        {
+            var cable=view.Site.Cable;
+            if(cable.Carrier==FreightPeer) return "E   Stow the ship cable";
+            if(cable.Carrier>=0) return "A crewmate has the ship cable";
+            if(!cable.Plugged) return Cells.Held!=null || Freight?.CarriedBy(FreightPeer)!=null?"Hands full":"E   Take the ship cable";
+            atLever=view.Root.InverseTransformPoint(hit.point).y-post.Position.y>.72f;
+            return atLever?"E   Lever to "+HomeBoard.Lever(Next(cable.Lever)):"E   Stow the ship cable";
+        }
+        static HomeLever Next(HomeLever lever) => lever switch { HomeLever.FromShip=>HomeLever.Off, HomeLever.Off=>HomeLever.ToShip, _=>HomeLever.FromShip };
+
+        bool AimShipPort()
+        {
+            var carried=Home.Carried;
+            var fed=Home.Fed(portShip);
+            Prompt=fed!=null?"E   Unplug the ship cable":carried!=null?"E   Connect the ship cable":"Ground port. Bring the cable of a power post";
+            if(fed==null && carried==null) return true;
+            homeView=Home.Of(fed??carried);
+            focus=Use.Home;
+            return true;
+        }
+
+        // What a terminal asks for the same work, in stock instead of credits.
+        internal int RepairKg => Lost || damage.Debris?0:CeilToInt(Manifest.RepairCost(this)*(CourierManifest.StockKg/(float)CourierManifest.StockPrice));
+        bool Mendable(HomeSite site) => Board.Page==2 && site.Cable.Plugged && site.Cable.Ship==FreightPeer && Crew?.Visiting!=true && RepairKg>0;
+
+        // Paid for. The ship's own systems do the rest.
+        internal void Mended()
+        {
+            damage.Service();
+            Notify("Ship mended from the stock of the home",3);
+            SwitchSound(true);
+            Home.Touch();
+        }
+
+        internal void NameHome()
+        {
+            if(homeView!=null && homeFitting!=0 && homeView.Site.Fittings.TryGetValue(homeFitting,out var panel) && panel.Kind==HomeKind.Panel && Mendable(homeView.Site))
+            {
+                var home=homeView.Site;
+                var no=Home.Submit(new HomeEdit { Action=HomeAction.Repair, Site=home.Id, Revision=home.Revision, Amount=RepairKg });
+                if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
+                else if(Crew?.Active!=true || Crew.IsHost) Mended();
+                return;
+            }
+            if(homeView!=null && homeFitting!=0 && homeView.Site.Fittings.TryGetValue(homeFitting,out var thing) && thing.Kind==HomeKind.Panel) Board.StartTyping(homeView.Site);
+        }
+
+        void HandlePost(HomeSite site)
+        {
+            var cable=site.Cable;
+            HomeRefusal no;
+            if(portShip>=0) no=cable.Plugged?Home.Ask(site,CableAsk.Stow):Home.Ask(site,CableAsk.Connect,portShip,Home.Wish(portShip));
+            else if(cable.Carrier==FreightPeer || cable.Plugged && !atLever) no=Home.Ask(site,CableAsk.Stow);
+            else if(cable.Plugged) no=Home.Ask(site,CableAsk.Lever,0,Next(cable.Lever));
+            else if(Cells.Held!=null || Freight?.CarriedBy(FreightPeer)!=null) return;
+            else no=Home.Ask(site,CableAsk.Take);
+            if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
+        }
+
+        void HandleHome()
+        {
+            if(homeView==null) return;
+            if(portShip>=0) { HandlePost(homeView.Site); return; }
+            var site=homeView.Site;
+            var edit=new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision, Key=homeKey, Fitting=homeFitting };
+            if(homeFitting!=0)
+            {
+                if(!site.Fittings.TryGetValue(homeFitting,out var thing)) return;
+                if(thing.Kind==HomeKind.Panel) { Board.Next(); SwitchSound(true); return; }
+                if(thing.Kind==HomeKind.PowerPost) { HandlePost(site); return; }
+                if(thing.Kind==HomeKind.Locker)
+                {
+                    Pack.Unlock(this,site,homeFitting);
+                    if(Pack.LockerSite==null) return;
+                    if(Crew?.Active==true && !Crew.IsHost) Pack.Remote=Crew.Get<CrewHomes>().Swap;
+                    Home.Lockers(true,homeView.Root.TransformPoint(thing.Position+Vector3.up));
+                    return;
+                }
+                edit.State=(byte)(thing.State^HomeFitting.On);
+            }
+            else if(site.Parts.TryGetValue(homeKey,out var part)) edit.State=(byte)(part.State^HomePart.Open);
+            else return;
+            var no=Home.Submit(edit);
+            if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
+        }
+
+        internal void LockerShut(HomeSite site,ushort locker)
+        {
+            if(Home.Of(site) is HomeField.View v && v.Root && site.Fittings.TryGetValue(locker,out var thing)) Home.Lockers(false,v.Root.TransformPoint(thing.Position+Vector3.up));
+            Home.Touch();
+        }
+    }
+
+    public sealed partial class Instruments
+    {
+        // The part in hand, what it weighs and what is left, or why it will not go there.
+        void DrawBuild(float w,float h)
+        {
+            var build=game.Build;
+            if(build?.Active!=true) return;
+            float x=w*.5f;
+            bool no=build.Aimed && build.Why!=HomeRefusal.None;
+            Fill(x-2,h*.5f-2,4,4,no?Brass:Ivory);
+            if(build.Undoing>0)
+            {
+                Fill(x-41,h*.5f+22,82,6,new Color(0,0,0,.5f));
+                Fill(x-40,h*.5f+23,80*Clamp01(build.Undoing),4,Brass);
+            }
+            // The strip lies along the lower edge, so the part itself stays in view.
+            const float size=92, tall=94;
+            float wide=560, y=h-(build.Choosing?2*tall+92:138);
+            if(game.Prompt.Length>0 && !build.Choosing) y-=39;
+            Plate(new Rect(x-wide/2,y-20,wide,75),new Color(.008f,.009f,.01f,.80f));
+            Text(x-wide/2+16,y-17,build.Card,17,Ivory,340);
+            string stock=build.Cost>0?$"{build.Stock-build.Cost:N0} kg left":$"{build.Stock:N0} kg stock";
+            Text(x+wide/2-166,y-15,stock,15,build.Cost>build.Stock?Brass:SteelText,150,true);
+            Text(x-wide/2+16,y+7,build.Note,14,no?Brass:Ivory,wide-32);
+            Text(x-wide/2+16,y+28,build.Keys,13,SteelText,wide-32);
+            if(!build.Choosing) return;
+            float left=x-HomeBuild.Row*size/2, top=h-2*tall-20;
+            Plate(new Rect(left-8,top-8,HomeBuild.Row*size+16,2*tall+16),new Color(.008f,.009f,.01f,.88f),8);
+            for(int i=0;i<HomeBuild.Strip.Length;i++)
+            {
+                var kind=HomeBuild.Strip[i];
+                bool chosen=kind==build.Kind;
+                var r=new Rect(left+i%HomeBuild.Row*size+2,top+i/HomeBuild.Row*tall+2,size-4,tall-4);
+                Plate(r,chosen?Burnished:new Color(.026f,.03f,.031f));
+                Plate(r,chosen?Brass:Lip,5,chosen?2:1);
+                if(game.Tools.Sketch(kind) is Texture2D picture) GUI.DrawTexture(new Rect(r.x+8,r.y+5,size-20,50),picture,ScaleMode.ScaleToFit);
+                Text(r.x+4,r.y,(i+1)%10+"",13,chosen?Brass:SteelText,20);
+                Text(r.x,r.y+53,HomeShape.Name(kind),12,chosen?Ivory:SteelText,size-4,true);
+                Text(r.x,r.y+69,$"{HomeShape.Kg(kind)} kg",11,SteelText,size-4,true);
+            }
+        }
+    }
+}

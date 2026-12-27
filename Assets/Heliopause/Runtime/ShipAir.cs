@@ -262,7 +262,9 @@ namespace Heliopause
         internal const double BreathDemand=(100-MinimumAir)/CabinEndurance;
         public ShipAir Atmosphere { get; }=new();
         public ShipAir.Room AirRoom => ShipAir.At(transform.position,Model,ObservedRamp!=null);
-        internal bool Pumping => Atmosphere.Pumping(AirRoom);
+        // In a closed room of a home its own air unit does the work.
+        HomeAir.Gas HomeRoom => Outside?Home?.Gas:null;
+        internal bool Pumping => HomeRoom is HomeAir.Gas gas ? gas.Pumping : Atmosphere.Pumping(AirRoom);
 
         void SimulateAir(float dt)
         {
@@ -291,6 +293,11 @@ namespace Heliopause
             var room=AirRoom;
             cabinOxygen=Atmosphere.Oxygen(room);
             OnSuit=Outside || Atmosphere.Exposed(room) || CabinOxygen<MinimumAir;
+            if(HomeRoom is HomeAir.Gas gas)
+            {
+                cabinOxygen=gas.Oxygen;
+                OnSuit=CabinOxygen<MinimumAir;
+            }
             damage.ReadPressure(Atmosphere.Pressure(room),AmbientPressure);
         }
     }

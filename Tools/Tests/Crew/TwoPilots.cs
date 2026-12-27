@@ -61,6 +61,7 @@ namespace Heliopause
         {
             if(installed || Role is not ("host" or "guest")) return;
             installed=true;
+            if(Role=="host") SaveFlight();
             var runner=new GameObject("Two-pilot acceptance probe");
             DontDestroyOnLoad(runner);
             runner.AddComponent<TwoPilots>();
@@ -142,7 +143,7 @@ namespace Heliopause
             yield return Wait("both pilots connected",()=>crew.Pilots?.Length==2,60);
             Verify(crew.Get<CrewTerrain>()!=null && crew.Get<CrewPlants>()!=null &&
                 crew.Get<CrewWildlife>()!=null && crew.Get<CrewMortality>()!=null &&
-                crew.Get<CrewMarine>()!=null && crew.Get<CrewGear>()!=null &&
+                crew.Get<CrewMarine>()!=null && crew.Get<CrewGear>()!=null && crew.Get<CrewHomes>()!=null &&
                 crew.Get<CrewSystems>()!=null && crew.Get<CrewDamage>()!=null &&
                 crew.Get<CrewTracks>()!=null && crew.Get<CrewTrikes>()!=null && crew.Get<CrewCells>()!=null &&
                 crew.Get<CrewPlaces>()!=null,
@@ -277,6 +278,7 @@ namespace Heliopause
             yield return ReplayedTerrain();
             yield return ReplayedPlants();
             yield return ReplayedTread();
+            yield return ReplayedHomes();
         }
 
         IEnumerator PersonalStorage(bool reconnect)
@@ -288,7 +290,7 @@ namespace Heliopause
                 yield return Tap(Key.Tab);
                 var pack=game.Pack;
                 Verify(pack.Open && pack[belt]==Inventory.Tool.Monocular && pack[locker]==Inventory.Tool.None &&
-                    pack.BeginDrag(belt) && !pack.Drop(Inventory.SlotCount) && pack[belt]==Inventory.Tool.Monocular,
+                    pack.BeginDrag(belt) && !pack.Drop(Inventory.Total) && pack[belt]==Inventory.Tool.Monocular,
                     "invalid drag leaves personal equipment in place");
                 Verify(pack.BeginDrag(belt) && pack.Drop(locker),"guest stores the monocular in the final pack slot");
                 yield return Tap(Key.Tab);
@@ -968,6 +970,7 @@ namespace Heliopause
             Verify(crew.MenuOpen && !game.Paused,"crew roster opens without pausing");
             yield return Tap(Key.Escape);
             Verify(!crew.MenuOpen && !game.Paused,"Escape closes roster without pausing");
+            yield return SharedHome();
             var parked=crew.Me.Frame;
             yield return Sync("initial");
             if(!IsHost) Act(CrewAction.Invite,host);

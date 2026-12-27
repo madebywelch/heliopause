@@ -1,0 +1,1459 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using static UnityEngine.Mathf;
+using Object=UnityEngine.Object;
+using Part=Heliopause.HomeParts.Part;
+
+namespace Heliopause
+{
+    // The one public question about homes. Trees, rock and digging ask it.
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+    public static partial class Homes
+    {
+        internal static HomeLedger Ledger;
+        // Raised over every new floor, so that the plants under it go at once
+        // and nothing else has to grow again.
+        internal static event Action<int,double,double,float> Cleared;
+        internal static void Clear(int world,double east,double north,float radius) => Cleared?.Invoke(world,east,north,radius);
+
+        public static bool Occupied(int world,double east,double north,float radius)
+        {
+            if(Ledger==null) return false;
+            foreach(var site in Ledger.Sites)
+                if(site.Anchor.World==world && site.Covers(east,north,radius)) return true;
+            return false;
+        }
+
+        // A trunk may stand beside a wall, just as the builder allows it. A
+        // broad fern needs a step more, and grass only stays from under a floor.
+        // How deep a body of this size would stand in a home. Animals ask before
+        // every step. Zero is clear of it.
+        internal static float Inside(int world,double east,double north,float margin)
+        {
+            if(Ledger==null) return 0;
+            float deep=0;
+            foreach(var site in Ledger.Sites)
+                if(site.Anchor.World==world) deep=Max(deep,margin-site.Clearance(east,north,margin));
+            return deep;
+        }
+
+        internal static bool Overgrown(int world,double east,double north,int species) =>
+            Ledger!=null && Ledger.Sites.Count>0 && Occupied(world,east,north,species switch { 0=>.25f, 1=>1.1f, _=>.1f });
+    }
+
+    // Draws the homes near the player, makes them solid and runs their doors,
+    // lamps and air. Nothing here is saved. It all follows from the ledger.
+    internal sealed partial class HomeField : IDisposable, IHomeWorld
+    {
+        // Loose colliders and lights are kept within a depot's range.
+        internal const float Solid=300, Far=2000, Working=400;
+        const float Slide=.7f, Linger=1.6f, Unfold=.5f, KitTime=1.35f, KitGap=1.2f;
+        const int Batched=128;
+
+        internal struct Piece
+        {
+            internal Part Part;
+            internal Matrix4x4 Pose;
+            internal Vector4 Shift, Room;
+            internal Vector3 Centre;
+            internal float Radius;
+            internal ushort Key, Fitting;
+            internal bool Dark;
+        }
+
+        internal sealed class Doorway
+        {
+            internal ushort Key, Inner, Outer; // Rooms, or HomeAir.Outdoors.
+            internal float Aperture, Clear;
+            internal bool Open;
+            internal readonly BoxCollider[] Leaves=new BoxCollider[2];
+            internal readonly int[] Pieces={-1,-1,-1,-1};
+            internal Matrix4x4 Pose;
+        }
+
+        internal struct Block { internal Vector3 Centre, Half; internal Quaternion Turn; internal ushort Key, Fitting; internal float Ready; }
+
+        internal sealed class View
+        {
+            internal HomeSite Site;
+            internal Transform Root;
+            internal MeshCollider Shell;
+            internal readonly List<Piece> Pieces=new();
+            internal readonly List<Doorway> Doors=new();
+            internal readonly List<Block> Blocks=new();
+            internal readonly List<Block> Standing=new(); // As baked, in the order of the triangles.
+            internal readonly Dictionary<ushort,(float start,float length)> Rising=new();
+            internal readonly Dictionary<ushort,float> Steps=new();
+            internal Vector3 Middle;
+            internal float Reach, Distance=float.PositiveInfinity, Asleep;
+            internal bool Awake, Stale=true, Hardening, Lively;
+            internal Mesh Hull;
+            internal Task Bake;
+            // Power: the sky over it, what turns, what glows and where cells sit.
+            internal HomeSky Sky;
+            internal float Looked=-9, Probed, Checked;
+            internal int Probe, Heap;
+            internal bool Dark, Dormant=true;
+            internal readonly List<Mover> Movers=new();
+            internal readonly List<(int piece,ushort battery,int number)> Lights=new();
+            internal readonly List<(CellSocket socket,Transform mount)> Sockets=new();
+            internal HomeCord Cords, Cord;
+            internal (Vector3 from,Vector3 to,bool plugged) Laid;
+        }
+
+        // Copies of one part. The values that differ between them reach the
+        // shader in blocks of a fixed size, written only when they change.
+        sealed class Batch
+        {
+            internal Matrix4x4[] Pose=new Matrix4x4[Batched];
+            internal Vector4[] Shift=new Vector4[Batched], Room=new Vector4[Batched];
+            readonly List<MaterialPropertyBlock> blocks=new();
+            static readonly Vector4[] slice=new Vector4[Batched];
+            internal int Count;
+            internal bool Fresh;
+
+            internal void Clear() => Count=0;
+            internal void Grow()
+            {
+                Array.Resize(ref Pose,Pose.Length*2);
+                Array.Resize(ref Shift,Pose.Length);
+                Array.Resize(ref Room,Pose.Length);
+            }
+
+            internal MaterialPropertyBlock Block(int index)
+            {
+                bool made=index<blocks.Count;
+                if(!made) blocks.Add(new MaterialPropertyBlock());
+                if(made && !Fresh) return blocks[index];
+                int from=index*Batched, n=Math.Min(Batched,Count-from);
+                Array.Copy(Shift,from,slice,0,n);
+                blocks[index].SetVectorArray("_HomeShift",slice);
+                Array.Copy(Room,from,slice,0,n);
+                blocks[index].SetVectorArray("_HomeRoom",slice);
+                return blocks[index];
+            }
+        }
+
+        readonly Expedition game;
+        internal HomeLedger Ledger { get; }=new();
+        readonly Dictionary<HomeSite,View> views=new();
+        readonly List<View> order=new();
+        readonly Batch[] solid=new Batch[HomeParts.Count*HomeParts.Levels], shade=new Batch[HomeParts.Count];
+        readonly Matrix4x4[] ghost=new Matrix4x4[1];
+        MaterialPropertyBlock fits, refuses;
+        readonly Light[] lamps=new Light[2];
+        readonly List<(float distance,Vector3 at,Vector3 way,float power,float range)> bulbs=new();
+        readonly List<HomeAir.Door> openings=new();
+        readonly Collider[] hits=new Collider[24];
+        readonly Plane[] frustum=new Plane[6];
+        readonly AudioSource[] voices=new AudioSource[4];
+        readonly AudioSource fan, swish;
+        readonly Takes opening, closing, setting, latching, lockers, unlockers, switching;
+        readonly AudioClip sheet;
+        AudioClip stroke;
+        int voice;
+        Texture2D cover;
+        readonly Color[] columns=new Color[32*32];
+        View covered;
+        Transform root;
+        // Where the player is, looked up once a frame.
+        internal HomeAir.Gas Gas { get; private set; }
+        internal HomeSite Here { get; private set; }
+        internal bool Indoors => Gas!=null;
+        internal bool Unsaved { get; private set; }
+        float saveAt;
+
+        internal HomeField(Expedition game)
+        {
+            this.game=game;
+            Homes.Ledger=Ledger;
+            Ledger.Changed+=Edited;
+            ImpactField.Changed+=Excavated;
+            AudioSource Voice(string name)
+            {
+                var source=new GameObject(name).AddComponent<AudioSource>();
+                source.transform.SetParent(Root,false);
+                source.playOnAwake=false;
+                source.spatialBlend=1;
+                source.minDistance=1.2f;
+                source.maxDistance=40;
+                source.dopplerLevel=0;
+                return source;
+            }
+            for(int i=0;i<voices.Length;i++) voices[i]=Voice("Home cue");
+            fan=Voice("Home air unit");
+            fan.clip=Resources.Load<AudioClip>("Ship/VentSupply");
+            fan.loop=true;
+            fan.minDistance=.5f;
+            fan.maxDistance=4;
+            fan.rolloffMode=AudioRolloffMode.Linear;
+            opening=new Takes("Ship/LeafOpen",3);
+            closing=new Takes("Ship/LeafClose",3);
+            setting=new Takes("Ship/CargoSet",3);
+            latching=new Takes("Ship/CargoLatch",3);
+            unlockers=new Takes("Ship/LockerOpen",3);
+            lockers=new Takes("Ship/LockerClose",3);
+            switching=new Takes("Ship/Relay",3);
+            sheet=Resources.Load<AudioClip>("Suit/Fabric2");
+            swish=Voice("Home turbine");
+            swish.loop=true;
+            swish.minDistance=1.5f;
+            swish.maxDistance=15;
+            swish.rolloffMode=AudioRolloffMode.Linear;
+        }
+
+        Transform Root
+        {
+            get
+            {
+                if(!root) root=new GameObject("Homes").transform;
+                return root;
+            }
+        }
+
+        public void Dispose()
+        {
+            Ledger.Changed-=Edited;
+            ImpactField.Changed-=Excavated;
+            Shader.SetGlobalFloat("_HomeNear",0);
+            foreach(var v in views.Values) Release(v);
+            views.Clear();
+            if(cover) Object.Destroy(cover);
+            if(root) Object.Destroy(root.gameObject);
+            if(Homes.Ledger==Ledger) Homes.Ledger=null;
+            HomeParts.Dispose();
+            PowerPort.Dispose();
+            HomeCord.Shed();
+            if(stroke) Object.Destroy(stroke);
+        }
+
+        static void Release(View v)
+        {
+            foreach(var (socket,_) in v.Sockets) socket.Dispose();
+            v.Cords?.Dispose();
+            v.Cord?.Dispose();
+            v.Bake?.Wait();
+            if(v.Hull) Object.Destroy(v.Hull);
+            if(v.Shell && v.Shell.sharedMesh) Object.Destroy(v.Shell.sharedMesh);
+            if(v.Root) Object.Destroy(v.Root.gameObject);
+        }
+
+        // The world, as the ledger asks about it.
+
+        public bool Ground(int world,double east,double north,out float height)
+        {
+            if(world==OceanWorld.World) return OceanWorld.TryGround(east,north,out height);
+            height=0;
+            if(!OceanWorld.TryLand(world,east,north,out float deck,out _)) return false;
+            height=deck+LandingGear.Feet[0].y;
+            return true;
+        }
+
+        internal static bool Lying(Expedition game) => !game.InOrbit && !game.Hovering && !game.WaterSite;
+
+        public bool ShipNear(int peer,int world,double east,double north)
+        {
+            if(peer!=game.FreightPeer && game.Crew?.Pilot(peer) is CrewPilot pilot)
+                return !pilot.Frame.Orbit && pilot.Frame.World==world && pilot.FreightLanded &&
+                    FreightRoute.Offset(pilot.Frame.Latitude,pilot.Frame.Longitude,east,north).magnitude<=HomeLedger.Hose;
+            return peer==game.FreightPeer && world==OceanWorld.World && Lying(game) && FreightRoute.Offset(game,east,north).magnitude<=HomeLedger.Hose;
+        }
+
+        // Everyone aboard one party builds together. Strangers come later.
+        public bool MayBuild(int peer,int owner) => peer==owner || game.Crew?.Active==true;
+
+        public bool Reaches(int peer,HomeSite site,Vector3 local)
+        {
+            if(site.Anchor.World!=OceanWorld.World) return false;
+            Vector3 feet=game.transform.position;
+            if(peer!=game.FreightPeer)
+            {
+                if(game.Crew?.Pilot(peer) is not CrewPilot pilot || !game.Crew.DeckPose(pilot.Aboard,out var deck,out var turn)) return false;
+                feet=deck+turn*pilot.Frame.Feet;
+            }
+            Locate(site,out var at,out var facing);
+            return (at+facing*(local+Vector3.up*1.2f)-feet).sqrMagnitude<=15.5f*15.5f;
+        }
+
+        // Volume that one part fills, about its own centre.
+        internal static Block Bounds(ushort key,HomeKind kind)
+        {
+            var at=HomeShape.Centre(key);
+            if(HomeShape.Slot(key)==HomeShape.Floor)
+                return new Block { Key=key, Centre=at-Vector3.up*(kind==HomeKind.FieldFloor?.05f:.125f), Turn=Quaternion.identity,
+                    Half=new(1.5f,kind==HomeKind.FieldFloor?.05f:.125f,1.5f) };
+            return new Block { Key=key, Centre=at+Vector3.up*1.375f, Turn=Quaternion.Euler(0,HomeShape.Slot(key)==HomeShape.West?90:0,0),
+                Half=new(1.56f,1.375f,kind is HomeKind.FieldWall or HomeKind.FieldDoor?.045f:.055f) };
+        }
+
+        public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind)
+        {
+            if(site.Anchor.World!=OceanWorld.World) return HomeRefusal.None;
+            Locate(site,out var at,out var facing);
+            var block=Bounds(key,kind);
+            bool floor=HomeShape.Slot(key)==HomeShape.Floor;
+            if(floor)
+            {
+                site.Plan(HomeShape.Centre(key),out double e,out double n);
+                if(HomeShape.Storey(key)<=HomeShape.Ground+1)
+                {
+                    if(NearShip(at+facing*block.Centre,site.Anchor.Heading)) return HomeRefusal.Ship;
+                    if(LandingSite.Freight?.Clear(e,n,1.5f)==true) return HomeRefusal.Room;
+                }
+                if(HomeShape.Storey(key)<=HomeShape.Ground && OceanWorld.OverlapsRock(e,n,1.5f)) return HomeRefusal.Rock;
+            }
+            // Look down to the ground under a deck, and a hand's width to the side for stems.
+            var half=block.Half+new Vector3(floor?.25f:-.1f,-.04f,floor?.25f:0);
+            var centre=block.Centre;
+            if(floor && HomeShape.Legged(kind)) { half.y+=.45f; centre.y+=.45f; }
+            int count=Physics.OverlapBoxNonAlloc(at+facing*centre,half,hits,facing*block.Turn,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+            {
+                var other=hits[i];
+                if(other.transform==game.transform)
+                {
+                    if(!floor || block.Centre.y>.3f) return HomeRefusal.Occupied;
+                    continue;
+                }
+                if(root && other.transform.IsChildOf(root)) continue;
+                if(other.TryGetComponent<FloraTrunk>(out _)) return HomeRefusal.Tree;
+                if(other.name=="Fractured basalt") { if(floor) return HomeRefusal.Rock; continue; }
+                if(GroundBed.Terrain(other)) continue;
+                return other.transform.IsChildOf(game.weather.transform)?HomeRefusal.Ship:HomeRefusal.Room;
+            }
+            return HomeRefusal.None;
+        }
+
+        // Hull, side stairs and stern ramp of every ship standing here, with
+        // room to walk round them.
+        bool NearShip(Vector3 deck,float heading)
+        {
+            static bool Over(Vector3 p,float r) => Abs(p.x)<=7.3f+r && p.z>=-18-r && p.z<=15.5f+r ||
+                Abs(p.x)<=2.6f+r && p.z>=-25.5f-r && p.z<=-12+r || p.x>=0 && p.x<=10+r && Abs(p.z+4.1f)<=1.6f+r;
+            const float room=2.1f;
+            if(Lying(game) && Over(deck,room)) return true;
+            if(game.Crew?.Active!=true) return false;
+            foreach(var pilot in game.Crew.Pilots)
+                if(pilot.Peer!=game.Crew.LocalPeer && game.Crew.DeckPose(pilot.Peer,out var at,out var turn) && Over(Quaternion.Inverse(turn)*(deck-at),room)) return true;
+            return false;
+        }
+
+        // Fixed to the ground, seen from the deck that everything is drawn from.
+        internal void Locate(HomeSite site,out Vector3 position,out Quaternion rotation)
+        {
+            var delta=FreightRoute.Offset(game,site.Anchor.East,site.Anchor.North);
+            var level=Quaternion.Inverse(game.Rotation);
+            position=level*new Vector3(delta.x,site.Anchor.Level-game.Local.Position.y,delta.y);
+            rotation=level*Quaternion.Euler(0,site.Anchor.Heading,0);
+        }
+
+        // A point on the ground in the axes of a site.
+        internal Vector3 Into(HomeSite site,Vector3 world)
+        {
+            Locate(site,out var at,out var facing);
+            return Quaternion.Inverse(facing)*(world-at);
+        }
+
+        internal View Of(HomeSite site) => site!=null && views.TryGetValue(site,out var v)?v:null;
+
+        // Every change goes through here, alone or in a crew.
+        internal HomeRefusal Submit(HomeEdit edit)
+        {
+            edit.Peer=game.FreightPeer;
+            if(game.Crew?.Active==true) return game.Crew.Get<CrewHomes>().Request(edit);
+            return Ledger.Commit(edit,this,out _);
+        }
+
+        // Runs on every machine, for its own edits and for those it hears of.
+        internal void Edited(HomeSite site,HomeLedger.HomeChange change)
+        {
+            // A door slides by itself. Nothing else has to be drawn or saved
+            // again, since nobody leaves one open behind them.
+            bool door=change.Action==HomeAction.SetState && change.Fitting==0;
+            if(!door) Touch();
+            if(change.Action==HomeAction.Cable) Plugged(site,change);
+            if(change.Action is HomeAction.Place or HomeAction.Move or HomeAction.Bundle && HomeShape.Level(change.Kind))
+            {
+                site.Plan(HomeShape.Centre(change.Key),out double e,out double n);
+                Homes.Clear(site.Anchor.World,e,n,3.4f);
+            }
+            var v=Follow(site);
+            v.Stale|=!door;
+            if(change.Action==HomeAction.Place && change.Kind==HomeKind.Turbine) Shy(site,change.Fitting);
+            // A new home has no view yet, but it unfolds in front of somebody. One
+            // that came whole over the wire has nothing to show.
+            if(change.Action==HomeAction.Place && change.Kind==HomeKind.None || !v.Awake && !Close(site)) return;
+            Locate(site,out var at,out var facing);
+            var spot=change.Fitting!=0 && site.Fittings.TryGetValue(change.Fitting,out var f)?f.Position:HomeShape.Centre(change.Key);
+            var where=at+facing*(spot+Vector3.up*.6f);
+            switch(change.Action)
+            {
+                case HomeAction.Place or HomeAction.Move:
+                    if(!HomeShape.Fitted(change.Kind)) v.Rising[change.Key]=(Time.time,Unfold);
+                    Cue(HomeShape.Fabric(change.Kind)?latching.Next():setting.Next(),where,.5f);
+                    break;
+                case HomeAction.Bundle:
+                    int order=0;
+                    foreach(var part in HomeLedger.Kit(change.Key,change.State&3,change.State>>2&3)) v.Rising[part.Key]=(Time.time+KitGap*order++,KitTime);
+                    Cue(latching.Next(),where,.5f);
+                    break;
+                case HomeAction.Remove: Cue(latching.Next(),where,.42f); break;
+                case HomeAction.Fold: Cue(sheet,where,.7f); break;
+                case HomeAction.SetState:
+                    if(change.Fitting!=0) Cue(switching.Next(),where,.4f);
+                    // Doors tell their own sound once they move.
+                    break;
+            }
+        }
+
+        bool Close(HomeSite site) => !game.InOrbit && site.Anchor.World==OceanWorld.World &&
+            FreightRoute.Offset(game,site.Anchor.East,site.Anchor.North).magnitude<Solid;
+
+        internal void Touch()
+        {
+            Unsaved=true;
+            saveAt=Time.unscaledTime+5;
+        }
+
+        // The player's own home within reach of a stock hose.
+        internal HomeSite NearestOwn(float range)
+        {
+            HomeSite best=null;
+            foreach(var site in Ledger.Sites)
+            {
+                if(site.Anchor.World!=OceanWorld.World || !MayBuild(game.FreightPeer,site.Owner) || game.InOrbit) continue;
+                float d=FreightRoute.Offset(game,site.Anchor.East,site.Anchor.North).magnitude;
+                if(d>range) continue;
+                range=d;
+                best=site;
+            }
+            return best;
+        }
+
+        internal void Haul(HomeSite site,int kg)
+        {
+            var no=Submit(new HomeEdit { Action=HomeAction.Haul, Site=site.Id, Revision=site.Revision, Amount=kg });
+            if(no!=HomeRefusal.None) game.CrewNotice(HomeLedger.Explain(no));
+            else game.SwitchSound(true);
+        }
+
+        internal void PackKit()
+        {
+            if(game.Pack.Store.Room(Inventory.Tool.Kit)<0) { game.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack)); return; }
+            if(game.Crew?.Active==true) { game.Crew.Get<CrewHomes>().AskKit(); return; }
+            if(Ledger.Pack(game.FreightPeer)) game.Pack.Store.Add(Inventory.Tool.Kit,Inventory.BeltSize);
+            Touch();
+        }
+
+        internal void Cue(AudioClip clip,Vector3 at,float gain)
+        {
+            if(!clip || game.Settings.cues<=0) return;
+            var source=voices[voice=(voice+1)%voices.Length];
+            source.transform.position=at;
+            source.volume=1;
+            source.Strike(clip,gain*game.Settings.cues);
+        }
+        internal void Lockers(bool open,Vector3 at) => Cue((open?unlockers:lockers).Next(),at,.45f);
+
+        View Follow(HomeSite site)
+        {
+            if(views.TryGetValue(site,out var v)) return v;
+            foreach(var pair in views)
+                if(pair.Key.Id==site.Id) { Release(pair.Value); views.Remove(pair.Key); break; }
+            return views[site]=new View { Site=site };
+        }
+
+        void Excavated(int world,double x,double z,float radius)
+        {
+            foreach(var v in views.Values)
+            {
+                if(v.Site.Anchor.World!=world) continue;
+                var p=v.Site.Local(x,z);
+                if(new Vector2(p.x-v.Middle.x,p.y-v.Middle.z).magnitude<v.Reach+radius+4) { v.Stale=true; v.Site.Unsettled=true; }
+            }
+        }
+
+        // Nobody is lifted through a floor. The home waits until they are out.
+        bool Manned(HomeSite site)
+        {
+            bool On(int peer) => Feet(peer,site,out var p) && Homes.Inside(site.Anchor.World,Plan(site,p).x,Plan(site,p).y,.5f)>0;
+            if(game.Outside && On(game.FreightPeer)) return true;
+            if(game.Crew?.Active==true)
+                foreach(var pilot in game.Crew.Pilots) if(pilot.Peer!=game.FreightPeer && pilot.Frame.Outside && On(pilot.Peer)) return true;
+            return false;
+        }
+        static (double x,double y) Plan(HomeSite site,Vector3 local) { site.Plan(local,out double e,out double n); return (e,n); }
+
+        public bool Present(int peer,HomeSite site) => Feet(peer,site,out var p) && p.sqrMagnitude<120*120;
+
+        public bool Trodden(HomeSite site,in HomeFitting spot)
+        {
+            var bulk=HomeShape.Bulk(spot.Kind)*.92f;
+            var at=spot.Position;
+            float yaw=spot.Yaw*HomeFitting.Turn;
+            bool On(int peer) => Feet(peer,site,out var p) && p.y<at.y+bulk.y && p.y+1.8f>at.y &&
+                HomeShape.Crossed(new(at.x,at.z),yaw,new(bulk.x,bulk.z),new(p.x,p.z),yaw,Vector2.one*.3f);
+            if(game.Outside && On(game.FreightPeer)) return true;
+            if(game.Crew?.Active==true)
+                foreach(var pilot in game.Crew.Pilots) if(pilot.Peer!=game.FreightPeer && pilot.Frame.Outside && On(pilot.Peer)) return true;
+            return false;
+        }
+
+        internal void Tick(float dt)
+        {
+            bool here=!game.InOrbit && game.Altitude<OceanWorld.LocalRange;
+            var feet=game.transform.position;
+            var eye=game.eyes.transform.position;
+            order.Clear();
+            for(int i=0;i<Ledger.Sites.Count;i++) Follow(Ledger.Sites[i]);
+            HomeSite gone=null;
+            foreach(var pair in views)
+            {
+                bool kept=false;
+                for(int i=0;i<Ledger.Sites.Count && !kept;i++) kept=Ledger.Sites[i]==pair.Key;
+                if(!kept) { gone=pair.Key; continue; }
+                var v=pair.Value;
+                bool local=here && pair.Key.Anchor.World==OceanWorld.World;
+                v.Distance=local?FreightRoute.Offset(game,pair.Key.Anchor.East,pair.Key.Anchor.North).magnitude:float.PositiveInfinity;
+                if(local && game.Outside)
+                {
+                    var own=game.Rotation*feet;
+                    v.Distance=Min(v.Distance,(FreightRoute.Offset(game,pair.Key.Anchor.East,pair.Key.Anchor.North)-new Vector2(own.x,own.z)).magnitude);
+                }
+                if(v.Distance<Far) order.Add(v);
+                bool wake=v.Distance<Solid;
+                if(wake!=v.Awake)
+                {
+                    v.Awake=wake;
+                    if(wake) { v.Stale=true; v.Site.Unsettled=true; }
+                    if(v.Shell) v.Shell.enabled=wake;
+                }
+                bool drawn=v.Distance<Far;
+                if(v.Root && v.Root.gameObject.activeSelf!=drawn) v.Root.gameObject.SetActive(drawn);
+                if(!wake) { v.Asleep+=dt; Run(v,dt); continue; }
+                // A guest is told the level. Only the ledger's owner may change it.
+                if(v.Site.Unsettled && !(Host && Manned(v.Site)))
+                {
+                    if(Host && Ledger.Reseat(v.Site,this)) v.Stale=true;
+                    v.Site.Unsettled=false;
+                }
+                if(v.Stale || v.Dark!=v.Site.Power.Dark) Rebuild(v);
+                Pose(v);
+                Doors(v,dt);
+                Harden(v);
+                Run(v,dt);
+                Breathe(v,dt);
+                Turn(v,dt);
+            }
+            if(gone!=null)
+            {
+                Release(views[gone]);
+                views.Remove(gone);
+                if(covered?.Site==gone) covered=null;
+            }
+            order.Sort((a,b)=>a.Distance.CompareTo(b.Distance));
+            Here=null;
+            Gas=null;
+            if(game.Outside && !game.Exterior)
+                foreach(var v in order)
+                {
+                    if(!v.Awake) break;
+                    var p=Into(v.Site,feet+game.transform.up*.35f);
+                    if(v.Site.RoomAt(p) is not HomeShape.Room room || Rising(v)) continue;
+                    Here=v.Site;
+                    Gas=v.Site.Air.At(room);
+                    break;
+                }
+            Listen(dt);
+            Cover();
+            if(Unsaved && Time.unscaledTime>=saveAt)
+            {
+                Unsaved=false;
+                if(game.Crew?.Active!=true) Journey.Save(game,true);
+                else if(game.Crew.IsHost) Journey.KeepHomes(game,true);
+            }
+        }
+
+        // Closed rooms stay as they were. An air unit had time to finish its
+        // work while nobody was near, as far as there was power for it.
+        void Refresh(View v,double away,float share)
+        {
+            v.Asleep=0;
+            if(!(away>0) || !(share>.01f)) return;
+            Openings(v);
+            const int steps=64;
+            double time=Math.Min(away,HomeShape.Parts*30);
+            for(int i=0;i<steps;i++) v.Site.Air.Step(time/steps,Ambient,openings,share);
+        }
+
+        double Ambient => WorldAtmosphere.Pressure(OceanWorld.World,Max(0,game.Altitude),game.weather.Airflow.PressureSeverity);
+
+        // A view is only a room once every panel of a shelter stands.
+        static bool Rising(View v)
+        {
+            foreach(var rise in v.Rising.Values) if(Time.time<rise.start+rise.length*.9f) return true;
+            return false;
+        }
+
+        void Openings(View v)
+        {
+            openings.Clear();
+            foreach(var d in v.Doors) openings.Add(new HomeAir.Door { A=d.Inner, B=d.Outer, Aperture=d.Aperture });
+            v.Site.Machines();
+        }
+
+        void Breathe(View v,float dt)
+        {
+            if(v.Site.Air.Rooms.Count==0 || Rising(v)) return;
+            // On a guest's machine nothing else would top up what was asleep.
+            if(v.Asleep>0) Refresh(v,v.Asleep,v.Site.Power.Share);
+            Openings(v);
+            v.Site.Air.Step(dt,Ambient,openings,v.Site.Power.Share);
+        }
+
+        void Doors(View v,float dt)
+        {
+            v.Lively=false;
+            foreach(var d in v.Doors)
+            {
+                bool open=v.Site.Parts.TryGetValue(d.Key,out var part) && part.Is(HomePart.Open);
+                if(open!=d.Open)
+                {
+                    d.Open=open;
+                    d.Clear=0;
+                    Cue((open?opening:closing).Next(),v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.up)),.34f);
+                }
+                float next=MoveTowards(d.Aperture,open?1:0,dt/Slide);
+                if(next!=d.Aperture && !(next<d.Aperture && Standing(v,d,.62f)))
+                {
+                    d.Aperture=next;
+                    Slides(v,d);
+                    v.Lively=true;
+                    edition++;
+                }
+                if(!open || game.Crew?.Active==true && !game.Crew.IsHost) continue;
+                d.Clear=Standing(v,d,1.5f)?0:d.Clear+dt;
+                if(d.Clear>=Linger)
+                {
+                    d.Clear=0;
+                    Submit(new HomeEdit { Action=HomeAction.SetState, Site=v.Site.Id, Key=d.Key, State=(byte)(part.State&~HomePart.Open) });
+                }
+            }
+        }
+
+        // Anybody within reach of the leaves holds them.
+        bool Standing(View v,Doorway d,float radius)
+        {
+            var at=v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.zero));
+            bool Near(Vector3 feet)
+            {
+                var gap=Quaternion.Inverse(v.Root.rotation)*(feet-at);
+                return Abs(gap.y)<1.5f && gap.x*gap.x+gap.z*gap.z<radius*radius;
+            }
+            if(game.Outside && Near(game.transform.position)) return true;
+            if(game.Crew?.Active!=true) return false;
+            foreach(var pilot in game.Crew.Pilots)
+                if(pilot.Peer!=game.Crew.LocalPeer && pilot.Frame.Outside && game.Crew.DeckPose(pilot.Aboard,out var deck,out var turn) && Near(deck+turn*pilot.Frame.Feet)) return true;
+            return false;
+        }
+
+        void Slides(View v,Doorway d)
+        {
+            float travel=.5f*SmoothStep(0,1,d.Aperture);
+            for(int i=0;i<4;i++)
+            {
+                if(d.Pieces[i]<0) continue;
+                int s=i%2==0?1:-1;
+                var p=v.Pieces[d.Pieces[i]];
+                // The far leaf is the near one mirrored. Its glass only moves over,
+                // since a mirrored pane would show its back.
+                p.Pose=d.Pose*(i<2?Matrix4x4.TRS(Vector3.right*(s*travel),Quaternion.identity,new Vector3(s,1,1)):
+                    Matrix4x4.Translate(Vector3.right*(s*travel-(s<0?.6f:0))));
+                v.Pieces[d.Pieces[i]]=p;
+            }
+            for(int i=0;i<2;i++)
+                if(d.Leaves[i]) d.Leaves[i].center=new Vector3((i==0?1:-1)*(.278f+travel),1.05f,.09f);
+        }
+
+        void Pose(View v)
+        {
+            Locate(v.Site,out var at,out var facing);
+            if(v.Root.localPosition!=at || v.Root.localRotation!=facing) v.Root.SetLocalPositionAndRotation(at,facing);
+        }
+
+        // Light that a cell takes from the sky. A closed room keeps three
+        // quarters of it out, less for every window.
+        static float Dim(HomeSite site,ushort cell,bool any=true)
+        {
+            if(!any) return 0;
+            if(site.Cells.TryGetValue(cell,out var room)) return .75f*(1-.7f*Min(1,2.4f*room.Glass));
+            bool roof=HomeShape.Storey(cell)+1<HomeShape.Storeys && site.Parts.ContainsKey((ushort)(cell+(1<<10)));
+            return roof?.32f:0;
+        }
+
+        static Vector4 Dirt(int seed,float behind,float ahead)
+        {
+            uint h=(uint)seed*2654435761u;
+            h=(h^(h>>15))*2246822519u;
+            h^=h>>13;
+            // The height stays as it is, since mud climbs from the floor.
+            return new((h&1023)*.013f,behind,(h>>10&1023)*.017f,ahead);
+        }
+
+        // Light that comes back from the walls of a room with its lamps on.
+        // One lamp serves about four cells.
+        float Bounce(HomeSite site,ushort cell,bool any=true) => any && site.Cells.TryGetValue(cell,out var room) && glowing.TryGetValue(room.Id,out float lamps) ?
+            .30f*Min(1,3*lamps/room.Cells.Count) : 0;
+        readonly Dictionary<ushort,float> glowing=new();
+
+        void Rebuild(View v)
+        {
+            HomeParts.Load();
+            v.Stale=false;
+            v.Hardening=true;
+            edition++;
+            var site=v.Site;
+            if(!v.Root)
+            {
+                v.Root=new GameObject("Home "+site.Id).transform;
+                v.Root.SetParent(Root,false);
+                var shell=new GameObject("Home shell");
+                shell.transform.SetParent(v.Root,false);
+                v.Shell=shell.AddComponent<MeshCollider>();
+                v.Shell.enabled=v.Awake;
+                v.Shell.cookingOptions=MeshColliderCookingOptions.EnableMeshCleaning|MeshColliderCookingOptions.UseFastMidphase|MeshColliderCookingOptions.CookForFasterSimulation;
+            }
+            v.Pieces.Clear();
+            v.Blocks.Clear();
+            v.Steps.Clear();
+            var before=new Dictionary<ushort,Doorway>();
+            foreach(var d in v.Doors) before[d.Key]=d;
+            v.Doors.Clear();
+            glowing.Clear();
+            void Burn(ushort cell,float power)
+            {
+                if(site.Cells.TryGetValue(cell,out var room)) glowing[room.Id]=(glowing.TryGetValue(room.Id,out float now)?now:0)+power;
+            }
+            bool dark=v.Dark=site.Power.Dark;
+            if(!dark) foreach(var f in site.Fittings.Values)
+                if(f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0 && HomeShape.CellAt(f.Position+Turn(f)*Vector3.forward*.3f,out var lit)) Burn(lit,1);
+            if(!dark) foreach(var p in site.Parts.Values)
+                if(p.Kind==HomeKind.FieldDoor && HomeShape.Beside(p.Key,p.Is(HomePart.Flipped)?1:0,out var lit)) Burn(lit,.8f);
+            var bounds=new Bounds();
+            bool first=true;
+
+            void Add(Part part,Vector3 at,Quaternion turn,Vector3 scale,Vector4 room,ushort key=0,ushort fitting=0,bool dim=false,float warm=0,float back=0)
+            {
+                var pose=Matrix4x4.TRS(at,turn,scale);
+                var box=HomeParts.Of(part,0).bounds;
+                var size=Vector3.Scale(box.extents,new(Abs(scale.x),Abs(scale.y),Abs(scale.z)));
+                v.Pieces.Add(new Piece { Part=part, Pose=pose, Shift=Dirt(v.Pieces.Count*31+key*7+(int)part,back,warm), Room=room, Key=key, Fitting=fitting,
+                    Centre=pose.MultiplyPoint3x4(box.center), Radius=size.magnitude, Dark=dim });
+            }
+            // The last number says which light a lamp gives, and in tens the colour of the cassettes.
+            Vector4 Sides(float ahead,float behind,float middle=0,int colour=0) => new(ahead,behind,middle,1+10*colour);
+
+            foreach(var part in site.Parts.Values)
+            {
+                var at=HomeShape.Centre(part.Key);
+                if(first) { bounds=new Bounds(at,Vector3.zero); first=false; }
+                bounds.Encapsulate(at);
+                float yaw=HomeShape.Yaw(part);
+                var turn=Quaternion.Euler(0,yaw,0);
+                bool fabric=HomeShape.Fabric(part.Kind);
+                if(HomeShape.Slot(part.Key)==HomeShape.Floor)
+                {
+                    bool under=HomeShape.Storey(part.Key)>0;
+                    var below=under?(ushort)(part.Key-(1<<10)):part.Key;
+                    Add(HomeParts.Of(part.Kind),at,turn,Vector3.one,Sides(Dim(site,part.Key),Dim(site,below,under),-.12f,part.Colour),part.Key,0,false,
+                        Bounce(site,part.Key),Bounce(site,below,under));
+                    v.Blocks.Add(Bounds(part.Key,part.Kind));
+                    if(HomeShape.Legged(part.Kind)) Legs(v,part.Key,Add);
+                    continue;
+                }
+                bool flipped=part.Is(HomePart.Flipped);
+                float ahead=Dim(site,HomeShape.Beside(part.Key,flipped?1:0,out var inner)?inner:(ushort)0,HomeShape.Beside(part.Key,flipped?1:0,out _));
+                float back=Dim(site,HomeShape.Beside(part.Key,flipped?0:1,out var outer)?outer:(ushort)0,HomeShape.Beside(part.Key,flipped?0:1,out _));
+                float warm=Bounce(site,inner,ahead>0), cold=Bounce(site,outer,back>0);
+                var room=Sides(ahead,back,0,part.Colour);
+                if(part.Kind==HomeKind.Steps)
+                {
+                    Flight(v,part.Key,at,turn*Quaternion.Euler(0,180,0),Add,true);
+                    continue;
+                }
+                Add(HomeParts.Of(part.Kind),at,turn,Vector3.one,room,part.Key,0,false,warm,cold);
+                if(part.Kind==HomeKind.Window) Add(Part.Pane,at,turn,Vector3.one,Sides(ahead,back,0),part.Key);
+                if(!HomeShape.Doorway(part.Kind))
+                {
+                    v.Blocks.Add(Bounds(part.Key,part.Kind));
+                    continue;
+                }
+                var full=Bounds(part.Key,part.Kind);
+                foreach(var (x,y,w,h) in new[]{(-1.03f,1.375f,.53f,1.375f),(1.03f,1.375f,.53f,1.375f),(0f,2.42f,.5f,.33f)})
+                {
+                    var jamb=full;
+                    jamb.Centre=at+turn*new Vector3(x,y,0);
+                    jamb.Turn=turn;
+                    jamb.Half=new Vector3(w,h,full.Half.z);
+                    v.Blocks.Add(jamb);
+                }
+                if(!before.TryGetValue(part.Key,out var door)) door=new Doorway { Key=part.Key, Open=part.Is(HomePart.Open) };
+                door.Pose=Matrix4x4.TRS(at,turn,Vector3.one);
+                door.Inner=HomeShape.Beside(part.Key,flipped?1:0,out var a) && site.Cells.TryGetValue(a,out var ra)?ra.Id:HomeAir.Outdoors;
+                door.Outer=HomeShape.Beside(part.Key,flipped?0:1,out var b) && site.Cells.TryGetValue(b,out var rb)?rb.Id:HomeAir.Outdoors;
+                for(int i=0;i<2;i++)
+                {
+                    if(!door.Leaves[i])
+                    {
+                        var leaf=new GameObject("Home door");
+                        leaf.transform.SetParent(v.Root,false);
+                        door.Leaves[i]=leaf.AddComponent<BoxCollider>();
+                        door.Leaves[i].size=new Vector3(.57f,2.1f,.05f);
+                    }
+                    door.Leaves[i].transform.SetLocalPositionAndRotation(at,turn);
+                    door.Pieces[i]=v.Pieces.Count;
+                    Add(fabric?Part.FieldLeaf:Part.Leaf,at,turn,Vector3.one,room,part.Key,0,false,warm,cold);
+                    door.Pieces[i+2]=v.Pieces.Count;
+                    Add(Part.LeafGlass,at,turn,Vector3.one,Sides(ahead,back,0),part.Key);
+                }
+                if(fabric) Add(Part.FieldGlow,at,turn,Vector3.one,room,part.Key,0,dark);
+                v.Doors.Add(door);
+                Slides(v,door);
+                before.Remove(part.Key);
+                // A door above the ground brings its own steps.
+                for(int side=0;side<2;side++)
+                    if(!(HomeShape.Beside(part.Key,side,out var next) && site.Parts.ContainsKey(next)))
+                        Flight(v,part.Key,at,Quaternion.Euler(0,(HomeShape.Slot(part.Key)==HomeShape.West?90:0)+(side==0?0:180),0),Add,false);
+            }
+            foreach(var d in before.Values) foreach(var leaf in d.Leaves) if(leaf) Object.Destroy(leaf.gameObject);
+            Joints(site,Add,corner=>Bounce(site,corner));
+            v.Lights.Clear();
+            foreach(var f in site.Fittings.Values)
+            {
+                var at=f.Position;
+                var turn=Turn(f);
+                float dim=Dim(site,HomeShape.CellAt(at+turn*Vector3.forward*.2f,out var cell)?cell:(ushort)0,HomeShape.CellAt(at+turn*Vector3.forward*.2f,out _));
+                var room=Sides(dim,dim);
+                float warm=Bounce(site,cell,dim>0);
+                Add(HomeParts.Of(f.Kind),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
+                if(f.Kind==HomeKind.Lamp) Add(Part.Lens,at,turn,Vector3.one,room,0,f.Id,dark || (f.State&HomeFitting.On)==0);
+                if(HomeShape.Wired(f.Kind)) Fixture(v,f,room,warm,Add);
+                if(Solids(f,out var block)) v.Blocks.Add(block);
+            }
+            Yard(v);
+            bounds.Expand(5);
+            v.Middle=bounds.center;
+            v.Reach=bounds.extents.magnitude;
+            if(covered==v) covered=null;
+        }
+
+        internal static Quaternion Turn(in HomeFitting f) => f.Mount switch
+        {
+            HomeMount.Ceiling when f.Kind==HomeKind.Lamp=>f.Rotation*Quaternion.Euler(90,0,0),
+            HomeMount.Floor or HomeMount.Ground when f.Kind==HomeKind.Lamp=>f.Rotation*Quaternion.Euler(-90,0,0),
+            _=>f.Rotation
+        };
+
+        internal static bool Solids(in HomeFitting f,out Block block)
+        {
+            block=default;
+            Vector3 bulk=f.Kind switch
+            {
+                HomeKind.Locker=>new(.44f,.93f,.235f), HomeKind.AirUnit=>new(.345f,.545f,.22f), HomeKind.Solar=>new(.17f,.62f,.17f),
+                HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.38f,.47f,.23f), HomeKind.PowerPost=>new(.19f,.6f,.17f),
+                HomeKind.Dock=>new(.43f,.56f,.2f), HomeKind.Press=>new(.52f,.7f,.38f),
+                HomeKind.Bunk=>new(.98f,.26f,.4f), HomeKind.Table=>new(.6f,.37f,.35f), HomeKind.Chair=>new(.25f,.23f,.24f), _=>default
+            };
+            if(bulk==default) return false;
+            block=new Block { Centre=f.Position+Vector3.up*bulk.y+f.Rotation*new Vector3(0,0,-.02f), Half=bulk, Turn=f.Rotation, Fitting=f.Id };
+            return true;
+        }
+
+        delegate void Adder(Part part,Vector3 at,Quaternion turn,Vector3 scale,Vector4 room,ushort key=0,ushort fitting=0,bool dim=false,float warm=0,float back=0);
+        static readonly Vector4 Outdoors=new(0,0,0,1);
+
+        // Height of the ground under a point of the lattice, in its own axes.
+        bool Under(HomeSite site,Vector3 p,out float y)
+        {
+            site.Plan(p,out double e,out double n);
+            y=0;
+            if(!Ground(site.Anchor.World,e,n,out float ground)) return false;
+            y=ground-site.Anchor.Level;
+            return true;
+        }
+
+        void Legs(View v,ushort key,Adder add)
+        {
+            var site=v.Site;
+            for(int s=HomeShape.Storey(key)-1;s>=0;s--) if(site.Parts.ContainsKey(HomeShape.Key(HomeShape.X(key),HomeShape.Z(key),s,HomeShape.Floor))) return;
+            var at=HomeShape.Centre(key);
+            Span<float> drop=stackalloc float[4];
+            for(int i=0;i<4;i++)
+            {
+                var corner=at+new Vector3(i is 0 or 3?-1.4f:1.4f,0,i<2?-1.4f:1.4f);
+                drop[i]=0;
+                if(!Under(site,corner,out float y) || at.y-y>HomeShape.HighLeg+.3f) continue;
+                drop[i]=at.y-y;
+                // Stand the pad on the slope that is really there.
+                Under(site,corner+Vector3.right*.2f,out float right);
+                Under(site,corner+Vector3.forward*.2f,out float ahead);
+                var normal=new Vector3(y-right,.2f,y-ahead).normalized;
+                if(normal.y<.5f) normal=Vector3.up;
+                if(drop[i]>.24f) add(Part.Pad,new Vector3(corner.x,y+.012f,corner.z),Quaternion.FromToRotation(Vector3.up,normal),Vector3.one,Outdoors,key);
+                float length=drop[i]-.10f;
+                if(length>.12f) add(Part.Leg,corner-Vector3.up*.08f,Quaternion.identity,new Vector3(1,length,1),Outdoors,key);
+            }
+            // Tall legs are tied together on the open sides.
+            for(int side=0;side<4;side++)
+            {
+                if(HomeShape.Next(key,side,out var next) && site.Parts.ContainsKey(next)) continue;
+                var (a,b)=side switch { 0=>(3,2), 1=>(2,1), 2=>(1,0), _=>(0,3) };
+                if(Min(drop[a],drop[b])<1.1f) continue;
+                Vector3 Foot(int i,float y) => at+new Vector3(i is 0 or 3?-1.4f:1.4f,-y,i<2?-1.4f:1.4f);
+                foreach(var (top,low) in new[]{(a,b),(b,a)})
+                {
+                    var from=Foot(top,.3f);
+                    var to=Foot(low,drop[low]-.22f);
+                    add(Part.Leg,from,Quaternion.FromToRotation(Vector3.down,to-from),new Vector3(.42f,(to-from).magnitude,.42f),Outdoors,key);
+                }
+            }
+        }
+
+        internal const float Riser=.2f, Going=.28f;
+        const int Treads=26;
+
+        // A flight down from an edge to whatever lies there. Every riser is the
+        // same and none is taller than a boot can take without a jump.
+        internal bool Flight(HomeSite site,Vector3 top,Vector3 way,out int treads,out float rise,out float going)
+        {
+            treads=0;
+            rise=0;
+            going=Going;
+            HomeShape.CellAt(top+way*1.5f+Vector3.up*.1f,out var cell);
+            float landing=float.NaN;
+            for(int s=HomeShape.Storey(cell)-1;s>=0;s--)
+                if(site.Parts.ContainsKey(HomeShape.Key(HomeShape.X(cell),HomeShape.Z(cell),s,HomeShape.Floor)))
+                { landing=(s-HomeShape.Ground)*HomeShape.Pitch; break; }
+            if(!float.IsNaN(landing))
+            {
+                // Land inside the cell below, short of its far wall.
+                float drop=top.y-landing;
+                treads=CeilToInt(drop/Riser-.001f)-1;
+                rise=drop/(treads+1);
+                going=Min(Going,2.9f/Max(1,treads));
+                return drop<=HomeShape.Pitch+.01f;
+            }
+            for(int n=0;n<=Treads;n++)
+            {
+                if(!Under(site,top+way*(.14f+(n+.35f)*Going),out float y)) return false;
+                float drop=top.y-y;
+                if(drop>Riser*(n+1)) continue;
+                treads=n;
+                rise=Max(0,drop)/(n+1);
+                return true;
+            }
+            return false;
+        }
+
+        void Flight(View v,ushort key,Vector3 top,Quaternion outward,Adder add,bool placed)
+        {
+            // Forward runs away from the edge. The rim is 8 cm wide.
+            var way=outward*Vector3.forward;
+            var turn=outward;
+            if(!Flight(v.Site,top,way,out int treads,out float rise,out float going) || treads==0) return;
+            const float lip=.09f;
+            float narrow=going/Going;
+            v.Steps[key]=rise;
+            for(int i=1;i<=treads;i++)
+            {
+                var at=top+way*(lip+i*going)-Vector3.up*(i*rise);
+                add(Part.Step,at,turn,new Vector3(1,1,narrow),Outdoors,key);
+                v.Blocks.Add(new Block { Centre=at-way*(going*.5f+.01f)-Vector3.up*.06f, Half=new Vector3(.66f,.06f,going*.5f+.01f), Turn=turn, Key=key });
+            }
+            var run=way*(treads*going)-Vector3.up*(treads*rise);
+            var slope=Quaternion.LookRotation(run,Vector3.up);
+            var origin=top+way*lip-Vector3.up*.03f;
+            add(Part.Stringer,origin,slope,new Vector3(1,1,run.magnitude),Outdoors,key);
+            if(treads*rise<.75f) return;
+            add(Part.Handrail,origin+Vector3.up*.03f,slope,new Vector3(1,1,run.magnitude),Outdoors,key);
+            int posts=Max(1,RoundToInt(run.magnitude/1.4f));
+            for(int i=0;i<=posts;i++) add(Part.Stanchion,origin+run*(i/(float)posts),turn,Vector3.one,Outdoors,key);
+        }
+
+        // Posts where walls meet and a closed edge round every floor and roof.
+        static void Joints(HomeSite site,Adder add,Func<ushort,float> bounce)
+        {
+            var posts=new Dictionary<int,(bool fabric,bool closed,float warm)>();
+            var nodes=new Dictionary<int,bool>();
+            var used=new HashSet<ushort>();
+            var breaths=new Dictionary<ushort,Vector3>();
+            foreach(var f in site.Fittings.Values)
+            {
+                if(HomeShape.Host(f,out var host)) used.Add(host);
+                if(f.Kind==HomeKind.AirUnit && HomeShape.CellAt(f.Position+Vector3.up*.3f,out var below)) breaths[(ushort)(below+(1<<10))]=f.Position+f.Rotation*Vector3.forward*.35f;
+            }
+            static int Corner(int x,int z,int s) => x|z<<6|s<<12;
+            static Vector3 At(int corner) => new(((corner&63)-HomeShape.First)*HomeShape.Cell-1.5f,((corner>>12)-HomeShape.Ground)*HomeShape.Pitch,
+                ((corner>>6&63)-HomeShape.First)*HomeShape.Cell-1.5f);
+            HomeKind Of(ushort key) => HomeShape.Legal(key) && site.Parts.TryGetValue(key,out var p)?p.Kind:HomeKind.None;
+            foreach(var p in site.Parts.Values)
+            {
+                int x=HomeShape.X(p.Key), z=HomeShape.Z(p.Key), s=HomeShape.Storey(p.Key), slot=HomeShape.Slot(p.Key);
+                bool fabric=HomeShape.Fabric(p.Kind);
+                if(slot!=HomeShape.Floor)
+                {
+                    if(p.Kind==HomeKind.Steps) continue;
+                    bool one=HomeShape.Beside(p.Key,0,out var a) && site.Cells.ContainsKey(a), two=HomeShape.Beside(p.Key,1,out var b) && site.Cells.ContainsKey(b);
+                    bool shut=one || two;
+                    float warm=Max(one?bounce(a):0,two?bounce(b):0);
+                    for(int end=0;end<2;end++)
+                    {
+                        int corner=Corner(x+(slot==HomeShape.South?end:0),z+(slot==HomeShape.West?end:0),s);
+                        posts[corner]=posts.TryGetValue(corner,out var had)?(had.fabric && fabric,had.closed || shut,Max(had.warm,warm)):(fabric,shut,warm);
+                    }
+                    // A wall that stands on a wall needs the joint between them closed.
+                    if(s==0 || Of((ushort)(p.Key-(1<<10)))==HomeKind.None) continue;
+                    bool floored=HomeShape.Beside(p.Key,0,out var c) && site.Parts.ContainsKey(c) || HomeShape.Beside(p.Key,1,out var d) && site.Parts.ContainsKey(d);
+                    if(!floored) Rim(p.Key,slot==HomeShape.West?90:0,fabric);
+                    continue;
+                }
+                for(int side=0;side<4;side++)
+                    if(!HomeShape.Next(p.Key,side,out var next) || !site.Parts.ContainsKey(next))
+                    {
+                        var edge=HomeShape.Edge(p.Key,side,s);
+                        float yaw=side switch { 0=>180, 1=>270, 2=>0, _=>90 };
+                        Rim(edge,yaw,fabric,p.Kind==HomeKind.Roof,p.Colour);
+                        // Two gutters meet, and at every other corner the water comes down.
+                        if(p.Kind!=HomeKind.Roof || HomeShape.Next(p.Key,(side+1)%4,out var beside) && site.Parts.ContainsKey(beside)) continue;
+                        var turn=Quaternion.Euler(0,yaw,0);
+                        var tip=HomeShape.Centre(edge)+turn*new Vector3(-1.5f,0,0);
+                        add(Part.EaveCorner,tip,turn,Vector3.one,Coat(p.Colour),edge);
+                        if((x+z+side)%2==0) Pipe(p.Key,side,tip,turn);
+                    }
+                if(p.Kind==HomeKind.Roof) Top(p,x,z,s);
+            }
+            // Down one storey after another, as long as there is a wall to hold it.
+            void Pipe(ushort roof,int side,Vector3 tip,Quaternion turn)
+            {
+                for(int s=HomeShape.Storey(roof)-1;s>=0;s--)
+                {
+                    var wall=HomeShape.Edge(roof,side,s);
+                    if(!HomeShape.Painted(Of(wall))) return;
+                    add(Part.Downpipe,tip+Vector3.up*((s+1-HomeShape.Storey(roof))*HomeShape.Pitch),turn,Vector3.one,Outdoors,wall);
+                }
+            }
+            // What a room needs shows on its roof, if nothing else stands there.
+            void Top(in HomePart roof,int x,int z,int s)
+            {
+                if(used.Contains(roof.Key)) return;
+                for(int side=0;side<4;side++) if(Of(HomeShape.Edge(roof.Key,side,s))!=HomeKind.None) return;
+                for(int above=s+1;above<HomeShape.Storeys;above++) if(site.Parts.ContainsKey(HomeShape.Key(x,z,above,HomeShape.Floor))) return;
+                var at=HomeShape.Centre(roof.Key);
+                if(breaths.TryGetValue(roof.Key,out var breath))
+                    add(Part.Cowl,new Vector3(Clamp(breath.x,at.x-1.1f,at.x+1.1f),at.y,Clamp(breath.z,at.z-1.1f,at.z+1.1f)),Quaternion.identity,Vector3.one,Coat(roof.Colour),roof.Key);
+                else if((x*7+z*3)%5==0) add(Part.Hatch,at-new Vector3(.5f,0,.3f),Quaternion.identity,Vector3.one,Coat(roof.Colour),roof.Key);
+            }
+            static Vector4 Coat(int colour) => new(0,0,0,1+10*colour);
+            void Rim(ushort edge,float yaw,bool fabric,bool roof=false,int colour=0)
+            {
+                add(fabric?Part.FieldRim:roof?Part.Eave:Part.Rim,HomeShape.Centre(edge),Quaternion.Euler(0,yaw,0),Vector3.one,Coat(colour),edge);
+                bool west=HomeShape.Slot(edge)==HomeShape.West;
+                for(int end=0;end<2;end++)
+                {
+                    int corner=Corner(HomeShape.X(edge)+(west?0:end),HomeShape.Z(edge)+(west?end:0),HomeShape.Storey(edge));
+                    nodes[corner]=nodes.TryGetValue(corner,out var had)?had && fabric:fabric;
+                }
+            }
+            foreach(var pair in posts)
+                add(pair.Value.fabric?Part.FieldPost:Part.Post,At(pair.Key),Quaternion.identity,Vector3.one,
+                    pair.Value.closed?new Vector4(.45f,.45f,0,1):Outdoors,0,0,false,pair.Value.warm*.4f,pair.Value.warm*.4f);
+            foreach(var pair in nodes) if(!pair.Value) add(Part.Node,At(pair.Key),Quaternion.identity,Vector3.one,Outdoors);
+        }
+
+        readonly List<ushort> risen=new();
+        // One collider for a whole home. It bakes on another thread, and a new
+        // part turns solid when it has unfolded and nobody stands in it.
+        void Harden(View v)
+        {
+            if(v.Bake!=null)
+            {
+                if(!v.Bake.IsCompleted) return;
+                v.Bake=null;
+                var old=v.Shell.sharedMesh;
+                v.Shell.sharedMesh=v.Hull;
+                v.Hull=null;
+                if(old) Object.Destroy(old);
+            }
+            if(v.Rising.Count>0)
+            {
+                // All of them in one go, or a run of walls would turn solid one
+                // bake after another, long after the last has stood up.
+                risen.Clear();
+                foreach(var pair in v.Rising)
+                    if(Time.time>=pair.Value.start+pair.Value.length && !Inside(v,pair.Key)) risen.Add(pair.Key);
+                if(risen.Count>0)
+                {
+                    foreach(ushort key in risen) v.Rising.Remove(key);
+                    v.Hardening=true;
+                    edition++;
+                    if(v.Rising.Count==0 && v==covered) covered=null;
+                }
+            }
+            if(!v.Hardening) return;
+            v.Hardening=false;
+            v.Standing.Clear();
+            foreach(var b in v.Blocks) if(b.Key==0 && b.Fitting!=0 || !v.Rising.ContainsKey(b.Key)) v.Standing.Add(b);
+            var vertices=new Vector3[v.Standing.Count*8];
+            var triangles=new int[v.Standing.Count*36];
+            for(int i=0;i<v.Standing.Count;i++) Box(v.Standing[i],vertices,triangles,i);
+            var mesh=new Mesh { name="Home shell", indexFormat=vertices.Length>65000?IndexFormat.UInt32:IndexFormat.UInt16 };
+            if(vertices.Length==0) { v.Shell.sharedMesh=null; Object.Destroy(mesh); return; }
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles,0);
+            v.Hull=mesh;
+            var id=mesh.GetEntityId();
+            var options=v.Shell.cookingOptions;
+            // The first shell of a home has to hold before anyone can fall through it.
+            if(!v.Shell.sharedMesh) { Physics.BakeMesh(id,false,options); v.Shell.sharedMesh=mesh; v.Hull=null; }
+            else v.Bake=Task.Run(()=>Physics.BakeMesh(id,false,options));
+        }
+
+        static readonly int[] Faces={0,2,1,1,2,3, 4,5,6,5,7,6, 0,1,4,1,5,4, 2,6,3,3,6,7, 0,4,2,2,4,6, 1,3,5,3,7,5};
+        static void Box(in Block b,Vector3[] vertices,int[] triangles,int i)
+        {
+            for(int k=0;k<8;k++)
+                vertices[i*8+k]=b.Centre+b.Turn*Vector3.Scale(b.Half,new((k&1)==0?-1:1,(k&2)==0?-1:1,(k&4)==0?-1:1));
+            for(int k=0;k<36;k++) triangles[i*36+k]=i*8+Faces[k];
+        }
+
+        bool Inside(View v,ushort key)
+        {
+            if(!game.Outside) return false;
+            var p=Quaternion.Inverse(v.Root.rotation)*(game.transform.position-v.Root.position);
+            foreach(var b in v.Blocks)
+            {
+                if(b.Key!=key) continue;
+                var q=Quaternion.Inverse(b.Turn)*(p+Vector3.up*.9f-b.Centre);
+                if(Abs(q.x)<b.Half.x+.31f && Abs(q.y)<b.Half.y+.86f && Abs(q.z)<b.Half.z+.31f) return true;
+            }
+            return false;
+        }
+
+        // The part that a ray on the shell has met.
+        internal bool Struck(in RaycastHit hit,out View view,out ushort key,out ushort fitting)
+        {
+            view=null;
+            key=fitting=0;
+            foreach(var v in order)
+            {
+                if(!v.Root || !hit.collider || hit.collider.transform.parent!=v.Root) continue;
+                view=v;
+                if(hit.collider!=v.Shell)
+                {
+                    foreach(var d in v.Doors) if(hit.collider==d.Leaves[0] || hit.collider==d.Leaves[1]) key=d.Key;
+                    return true;
+                }
+                int i=hit.triangleIndex/12;
+                if((uint)i>=v.Standing.Count) return false;
+                key=v.Standing[i].Key;
+                fitting=v.Standing[i].Fitting;
+                return true;
+            }
+            return false;
+        }
+        internal IReadOnlyList<View> Near => order;
+
+        // How far the open air reaches the ear through doors.
+        internal bool Muffled(out float opening)
+        {
+            opening=1;
+            if(Gas==null || Of(Here) is not View v) return false;
+            opening=.045f; // Panels are thinner than a hull.
+            var ear=game.eyes.transform.position;
+            foreach(var d in v.Doors)
+            {
+                if(d.Aperture<=0 || d.Inner!=Gas.Room.Id && d.Outer!=Gas.Room.Id || d.Inner!=HomeAir.Outdoors && d.Outer!=HomeAir.Outdoors) continue;
+                float range=(v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.up))-ear).sqrMagnitude;
+                opening=Max(opening,d.Aperture*(.20f+.80f/(1+.32f*range)));
+            }
+            return true;
+        }
+        internal bool Fabric(in RaycastHit hit) => Struck(hit,out var v,out var key,out _) && v.Site.Parts.TryGetValue(key,out var p) && HomeShape.Fabric(p.Kind);
+
+        void Listen(float dt)
+        {
+            float gain=0;
+            if(order.Count>0 && order[0].Awake)
+            {
+                var v=order[0];
+                var ear=game.eyes.transform.position;
+                float nearest=16;
+                foreach(var piece in v.Pieces)
+                {
+                    if(piece.Part is not (Part.AirUnit or Part.FieldDoor)) continue;
+                    var at=v.Root.TransformPoint(piece.Pose.MultiplyPoint3x4(piece.Part==Part.AirUnit?new Vector3(0,.7f,0):new Vector3(.85f,1.1f,.15f)));
+                    float range=(at-ear).sqrMagnitude;
+                    if(range>=nearest) continue;
+                    nearest=range;
+                    fan.transform.position=at;
+                    gain=Gas?.Pumping==true && Gas.Oxygen<99?.15f:.055f;
+                }
+            }
+            gain*=game.Settings.ambience;
+            fan.volume=MoveTowards(fan.volume,gain,dt*.4f);
+            Swish(dt);
+            if(fan.volume>0) { if(!fan.isPlaying && fan.clip) fan.Play(); }
+            else if(fan.isPlaying) fan.Pause();
+        }
+
+        // Roofs and floors of the nearest home, for the rain and the grass.
+        void Cover()
+        {
+            var v=order.Count>0 && order[0].Awake && order[0].Distance<120?order[0]:null;
+            if(v==null)
+            {
+                if(covered!=null) Shader.SetGlobalFloat("_HomeNear",0);
+                covered=null;
+                return;
+            }
+            Shader.SetGlobalMatrix("_HomeFrame",Matrix4x4.TRS(v.Root.position,v.Root.rotation,Vector3.one).inverse);
+            if(covered==v) return;
+            covered=v;
+            for(int i=0;i<columns.Length;i++) columns[i]=new Color(-1000,1000,0);
+            foreach(var p in v.Site.Parts.Values)
+            {
+                if(HomeShape.Slot(p.Key)!=HomeShape.Floor || v.Rising.ContainsKey(p.Key)) continue;
+                ref var c=ref columns[HomeShape.Z(p.Key)*32+HomeShape.X(p.Key)];
+                float y=HomeShape.Centre(p.Key).y;
+                c.r=Max(c.r,y);
+                c.g=Min(c.g,y);
+            }
+            cover??=new Texture2D(32,32,TextureFormat.RGFloat,false,true) { name="Home cover", filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp };
+            cover.SetPixels(columns);
+            cover.Apply(false);
+            Shader.SetGlobalTexture("_HomeCover",cover);
+            Shader.SetGlobalFloat("_HomeNear",1);
+        }
+
+        // Instances last one frame, so this runs even while the game is paused.
+        // Which parts show, and how finely, only changes when somebody moves.
+        internal void Draw()
+        {
+            // A server draws nothing.
+            if(!SystemInfo.supportsInstancing) return;
+            if(order.Count==0 || game.InOrbit)
+            {
+                shown=default;
+                foreach(var set in new[]{solid,shade}) foreach(var b in set) b?.Clear();
+                Shine();
+                return;
+            }
+            Evening();
+            var eye=game.eyes.transform;
+            var near=order[0];
+            bool still=near.Root!=null;
+            foreach(var v in order) still&=v.Root && !v.Stale && !v.Lively && v.Rising.Count==0;
+            var now=(eye.position,eye.forward,game.eyes.fieldOfView,near.Root?near.Root.position:default,near.Root?near.Root.rotation:default,edition,order.Count);
+            if(!still || now.Item6!=shown.Item6 || now.Item7!=shown.Item7 || now.Item4!=shown.Item4 || now.Item5!=shown.Item5 || Abs(now.Item3-shown.Item3)>.5f ||
+                (now.Item1-shown.Item1).sqrMagnitude>.25f*.25f || Vector3.Dot(now.Item2,shown.Item2)<.992f)
+            {
+                shown=now;
+                Sort();
+            }
+            for(int i=0;i<solid.Length;i++) Emit(solid,i);
+            for(int i=0;i<shade.Length;i++) Emit(shade,i);
+            Shine();
+            Moving();
+        }
+
+        (Vector3,Vector3,float,Vector3,Quaternion,int,int) shown;
+        int edition;
+
+        void Sort()
+        {
+            foreach(var set in new[]{solid,shade}) foreach(var b in set) if(b!=null) b.Count=0;
+            var eyes=game.eyes;
+            var eye=eyes.transform.position;
+            GeometryUtility.CalculateFrustumPlanes(eyes,frustum);
+            float zoom=Max(1,Tan(30*Deg2Rad)/Tan(eyes.fieldOfView*.5f*Deg2Rad));
+            bulbs.Clear();
+            foreach(var v in order)
+            {
+                // Seen from afar before anyone has come near.
+                if(!v.Root) Rebuild(v);
+                Pose(v);
+                var frame=Matrix4x4.TRS(v.Root.position,v.Root.rotation,Vector3.one);
+                foreach(var piece in v.Pieces)
+                {
+                    var centre=frame.MultiplyPoint3x4(piece.Centre);
+                    float distance=(centre-eye).magnitude;
+                    float seen=(distance-piece.Radius)/zoom;
+                    if(HomeParts.Lit(piece.Part) && !piece.Dark) Bulb(frame*piece.Pose,piece.Part,distance);
+                    if(seen>60 && piece.Part==Part.Light || seen>150 && piece.Part is Part.Leg or Part.Pad or Part.Step or Part.Handrail or Part.Stanchion or Part.Stringer or Part.Lamp) continue;
+                    var pose=frame*(v.Rising.Count>0 && piece.Key!=0 && v.Rising.TryGetValue(piece.Key,out var rise)?Fold(v.Site,piece,rise):piece.Pose);
+                    bool glass=HomeParts.Clear(piece.Part);
+                    if(!glass && !HomeParts.Lit(piece.Part) && piece.Part!=Part.Light && distance<95) Push(shade,(int)piece.Part,pose,piece);
+                    // Wide enough for the turn of the head that is allowed before the next sorting.
+                    bool visible=true;
+                    for(int i=0;i<4 && visible;i++) visible=frustum[i].GetDistanceToPoint(centre)>-piece.Radius-.5f-.14f*distance;
+                    if(!visible) continue;
+                    int level=seen<13?0:seen<46?1:2;
+                    var item=piece;
+                    if(glass) item.Room.z=Glow(v,piece,distance);
+                    if(piece.Dark) item.Room.w=2;
+                    Push(solid,(int)piece.Part*HomeParts.Levels+level,pose,item);
+                }
+            }
+        }
+
+        // An eye in low sun sees a lit room far brighter than the numbers say. By
+        // day the lamps hardly show, at night they need no help, and inside the
+        // light is what it is.
+        float warmth, amber;
+        void Evening()
+        {
+            // The panes themselves glow a little from the first shadows until morning.
+            float up=game.Sun.Direction.y, late=Gas!=null?0:1-SmoothStep(0,1,InverseLerp(.22f,.6f,up)), low=late*SmoothStep(0,1,InverseLerp(-.14f,-.02f,up));
+            if(Abs(low-warmth)<.002f && Abs(late-amber)<.002f) return;
+            warmth=MoveTowards(warmth,low,Time.deltaTime*1.5f);
+            amber=MoveTowards(amber,late,Time.deltaTime*1.5f);
+            Shader.SetGlobalFloat("_HomeEvening",warmth);
+            edition++;
+        }
+
+        // Real lamps go out beyond ninety metres. The windows keep their light.
+        float Glow(View v,in Piece pane,float distance)
+        {
+            float near=.11f*amber;
+            if(near<=0 && distance<60) return 0;
+            if(!v.Dark) foreach(var f in v.Site.Fittings.Values)
+                if(f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0 && (f.Position-pane.Centre).sqrMagnitude<64) return Lerp(near,.34f,InverseLerp(60,90,distance));
+            return 0;
+        }
+
+        // Walls swing up from the deck, roofs swing over and floors roll out.
+        static Matrix4x4 Fold(HomeSite site,in Piece piece,(float start,float length) rise)
+        {
+            float t=Clamp01((Time.time-rise.start)/rise.length);
+            if(t<=0) return Matrix4x4.TRS(piece.Centre,Quaternion.identity,Vector3.zero);
+            // Quick, then a short settle, like something heavy dropping home.
+            float s=1-Pow(1-t,3);
+            s+=.02f*Sin(t*PI)*Sin(t*9);
+            var at=HomeShape.Centre(piece.Key);
+            if(HomeShape.Slot(piece.Key)==HomeShape.Floor)
+            {
+                if(piece.Part is Part.Leg or Part.Pad) return s<.7f?Matrix4x4.TRS(at,Quaternion.identity,Vector3.zero):piece.Pose;
+                bool roof=piece.Part is Part.Roof or Part.FieldRoof;
+                var hinge=at+new Vector3(0,0,-1.5f);
+                var fold=roof?Matrix4x4.TRS(hinge,Quaternion.Euler(-80*(1-s),0,0),Vector3.one)*Matrix4x4.Translate(-hinge)
+                    :Matrix4x4.TRS(hinge,Quaternion.identity,new Vector3(1,1,Max(.02f,s)))*Matrix4x4.Translate(-hinge);
+                return fold*piece.Pose;
+            }
+            float yaw=HomeShape.Slot(piece.Key)==HomeShape.West?90:0;
+            float side=site.Parts.TryGetValue(piece.Key,out var part) && part.Is(HomePart.Flipped)?-1:1;
+            var up=Quaternion.Euler(0,yaw,0);
+            return Matrix4x4.TRS(at,up*Quaternion.Euler(side*88*(1-s),0,0)*Quaternion.Inverse(up),Vector3.one)*Matrix4x4.Translate(-at)*piece.Pose;
+        }
+
+        static void Push(Batch[] set,int index,in Matrix4x4 pose,in Piece piece)
+        {
+            var b=set[index]??=new Batch();
+            if(b.Count==b.Pose.Length) b.Grow();
+            b.Pose[b.Count]=pose;
+            b.Shift[b.Count]=piece.Shift;
+            b.Room[b.Count]=piece.Room;
+            b.Fresh=true;
+            b.Count++;
+        }
+
+        void Emit(Batch[] set,int index)
+        {
+            var b=set[index];
+            if(b==null || b.Count==0) return;
+            if(set==shade)
+            {
+                var shadows=new RenderParams(HomeParts.Caster) { shadowCastingMode=ShadowCastingMode.ShadowsOnly, receiveShadows=false };
+                for(int from=0;from<b.Count;from+=Batched)
+                    Graphics.RenderMeshInstanced(shadows,HomeParts.Shade((Part)index),0,b.Pose,Min(Batched,b.Count-from),from);
+                return;
+            }
+            var part=(Part)(index/HomeParts.Levels);
+            var look=new RenderParams(HomeParts.Clear(part)?HomeParts.Pane:HomeParts.Solid) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true };
+            for(int from=0;from<b.Count;from+=Batched)
+            {
+                look.matProps=b.Block(from/Batched);
+                Graphics.RenderMeshInstanced(look,HomeParts.Of(part,index%HomeParts.Levels),0,b.Pose,Min(Batched,b.Count-from),from);
+            }
+            b.Fresh=false;
+        }
+
+        internal void Preview(Part part,in Matrix4x4 pose,bool refused)
+        {
+            if(!SystemInfo.supportsInstancing) return;
+            HomeParts.Load();
+            ghost[0]=pose;
+            ref var block=ref refused?ref refuses:ref fits;
+            if(block==null)
+            {
+                block=new MaterialPropertyBlock();
+                block.SetVectorArray("_HomeRoom",new[]{new Vector4(refused?1:0,0,0,0)});
+            }
+            var look=new RenderParams(HomeParts.Ghost) { matProps=block, shadowCastingMode=ShadowCastingMode.Off, receiveShadows=false };
+            Graphics.RenderMeshInstanced(look,HomeParts.Of(part,1),0,ghost,1);
+        }
+
+        void Bulb(in Matrix4x4 pose,Part part,float distance)
+        {
+            if(distance>90) return;
+            if(part==Part.Lens)
+            {
+                bulbs.Add((distance,pose.MultiplyPoint3x4(new Vector3(0,0,.11f)),pose.MultiplyVector(new Vector3(0,-.28f,1)).normalized,24,11));
+                return;
+            }
+            bulbs.Add((distance,pose.MultiplyPoint3x4(new Vector3(0,2.22f,.2f)),pose.MultiplyVector(new Vector3(0,-.55f,1)).normalized,15,8));
+            bulbs.Add((distance+4,pose.MultiplyPoint3x4(new Vector3(0,2.2f,-.17f)),pose.MultiplyVector(new Vector3(0,-1,-.45f)).normalized,12,7));
+        }
+
+        // The two nearest lamps are real and throw shadows. Any more would shine
+        // through the walls, so the others only show in the light their rooms
+        // give back. A lamp fades as another comes as near, and nothing jumps.
+        void Shine()
+        {
+            if(order.Count==0 || game.InOrbit) bulbs.Clear();
+            else bulbs.Sort((a,b)=>a.distance.CompareTo(b.distance));
+            float next=bulbs.Count>lamps.Length?bulbs[lamps.Length].distance:float.PositiveInfinity;
+            for(int i=0;i<lamps.Length;i++)
+            {
+                bool lit=i<bulbs.Count;
+                var lamp=lamps[i];
+                if(!lamp)
+                {
+                    if(!lit) continue;
+                    lamp=lamps[i]=new GameObject("Home light").AddComponent<Light>();
+                    lamp.transform.SetParent(Root,false);
+                    lamp.type=LightType.Spot;
+                    lamp.spotAngle=146;
+                    lamp.innerSpotAngle=70;
+                    lamp.color=HomeParts.Warm;
+                    lamp.shadows=LightShadows.Soft;
+                    lamp.shadowNearPlane=.12f;
+                    lamp.shadowBias=.5f;
+                    lamp.shadowNormalBias=.4f;
+                    var data=lamp.GetUniversalAdditionalLightData();
+                    data.usePipelineSettings=false;
+                    data.additionalLightsShadowResolutionTier=UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierHigh;
+                }
+                if(lamp.enabled!=lit) lamp.enabled=lit;
+                if(!lit) continue;
+                var bulb=bulbs[i];
+                lamp.transform.SetPositionAndRotation(bulb.at,Quaternion.LookRotation(bulb.way));
+                lamp.range=bulb.range;
+                lamp.intensity=bulb.power*InverseLerp(90,60,bulb.distance)*Clamp01((next-bulb.distance)/1.5f);
+            }
+        }
+    }
+}

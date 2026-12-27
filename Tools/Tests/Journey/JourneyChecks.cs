@@ -42,8 +42,11 @@ namespace Heliopause
                     { Point=Vector3.forward, Normal=Vector3.back, Speed=13, Direct=true } },
                 Cargo=new[] { job }
             };
-            new Inventory().Capture(data);
-            (data.Slots[1],data.Slots[20])=(data.Slots[20],data.Slots[1]);
+            // As build 0027 wrote it: three unique tools, one bottle, no homes.
+            data.Slots=new Inventory.Tool[Inventory.SlotCount];
+            data.Slots[0]=Inventory.Tool.Cartridge;
+            data.Slots[20]=Inventory.Tool.Monocular;
+            data.Slots[2]=Inventory.Tool.Detector;
             data.Selected=20;
             data.Reserve=101.75;
             return data;
@@ -98,6 +101,77 @@ namespace Heliopause
             Require(state.Valid(),"partially charged trike parked away from default berth");
         }
 
+        internal sealed class Flat : IHomeWorld
+        {
+            public bool Ground(int world,double east,double north,out float height) { height=5; return true; }
+            public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind) => HomeRefusal.None;
+            public bool Reaches(int peer,HomeSite site,Vector3 local) => true;
+            public bool ShipNear(int peer,int world,double east,double north) => true;
+            public bool MayBuild(int peer,int owner) => true;
+            public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => HomeRefusal.None;
+            public bool Celled(int slot) => false;
+            public bool AtPort(int peer,int ship,HomeSite site) => true;
+            public bool Trodden(HomeSite site,in HomeFitting spot) => false;
+            public bool Present(int peer,HomeSite site) => true;
+        }
+
+        static void CheckHomes(JourneyStore store,string root,JourneyRecord former)
+        {
+            var world=new Flat();
+            var ledger=new HomeLedger();
+            HomeRecord.Restore(former.Homes,ledger,0,world);
+            Require(ledger.Sites.Count==0 && ledger.Stock(0)==HomeLedger.Issued,"a 0027 journey gets 1,200 kg of stock once");
+            var kit=new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=new HomeAnchor { World=1, East=30, North=-406700.25, Level=5.3f, Heading=35 } };
+            Require(ledger.Commit(kit,world,out var site)==HomeRefusal.None,"pitch a shelter");
+            site.Name="Low Harbour";
+            var data=Sample();
+            data.Slots=null;
+            data.Reserve=0;
+            var pack=new Inventory();
+            pack.Draw(498.25);
+            pack.Store.Slots[9]=ItemStack.Of(Inventory.Tool.Kit,3);
+            pack.Capture(data);
+            data.Stores=new ItemStore(ItemStore.Ship).Slots;
+            data.Homes=HomeRecord.Capture(ledger,0);
+            Require(store.Write(data),"a journey with a home can be written");
+            var saved=new JourneyStore(root).Latest;
+            var again=new Inventory();
+            again.Restore(saved);
+            Require(again.Reserve==101.75 && again.Store.Slots[9].Count==3 && again[3]==Inventory.Tool.Builder,"stacks and a part-used bottle survive");
+            var back=new HomeLedger();
+            HomeRecord.Restore(saved.Homes,back,0,world);
+            Require(back.Sites.Count==1 && back.Sites[0].Parts.Count==6 && back.Sites[0].Name=="Low Harbour" && back.Sites[0].Anchor.Equals(site.Anchor) &&
+                back.Stock(0)==HomeLedger.Issued,"the home stands where it stood");
+            // The first saves with homes had no power in them.
+            var before=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(saved.Homes));
+            before.Sites[0].Power=null;
+            before.Sites[0].Epoch=before.Sites[0].Weather=0;
+            HomeRecord.Restore(before,back,0,world);
+            Require(back.Sites.Count==1 && back.Sites[0].Power.Reserves.Count==1 && back.Sites[0].Power.Stored==HomePower.Reserve && double.IsNaN(back.Sites[0].Epoch),
+                "a home from before there was power has a full shelter door and a clock that has not started");
+            HomeRefusal Fit(HomeKind kind,Vector3 at) => ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Kind=kind,
+                Spot=new HomeFitting { Kind=kind, Mount=HomeMount.Ground, X=(short)(at.x*20), Y=(short)(at.y*20), Z=(short)(at.z*20) } },world,out _);
+            Require(Fit(HomeKind.Battery,new Vector3(5,-.3f,0))==HomeRefusal.None && Fit(HomeKind.PowerPost,new Vector3(8,-.3f,0))==HomeRefusal.None &&
+                Fit(HomeKind.Dock,new Vector3(12,-.3f,0))==HomeRefusal.None && Fit(HomeKind.Turbine,new Vector3(16,-.3f,0))==HomeRefusal.None,"a battery, a post, a dock and a turbine");
+            site.Power.Set(1,true,7.0625);
+            site.Clock(1234.5,99000.25);
+            site.Cable=new HomeCable { Carrier=-1, Ship=0, Lever=HomeLever.ToShip };
+            data.Homes=HomeRecord.Capture(ledger,0);
+            Require(store.Write(data),"power is written with the home");
+            HomeRecord.Restore(new JourneyStore(root).Latest.Homes,back,0,world);
+            var lit=back.Sites[0];
+            Require(lit.Power.Of(1)==7.0625 && lit.Epoch==1234.5 && lit.Weather==99000.25 && lit.Cable.Ship==0 && lit.Cable.Lever==HomeLever.ToShip && lit.Power.Makers.Count==1 &&
+                HomeShape.Socket(lit.Fittings[3].State)==0,"charge, clocks, cable and sockets come back exactly");
+            saved.Homes.Sites[0].Panels="AAAA/w==";
+            Require(saved.Valid() && store.Write(saved),"a damaged home is no reason to lose a journey");
+            var after=new JourneyStore(root).Latest;
+            HomeRecord.Restore(after.Homes,back,0,world);
+            Require(back.Sites.Count==0 && after.Credits==1200 && after.Cargo.Length==1,"the home is left out and everything else is there");
+            saved.Pack[4].Count=9;
+            Require(!store.Write(saved),"an impossible stack is not saved");
+            Require(store.Write(Sample()),"put the older journey back");
+        }
+
         static FuelCell Fitted(CellLedger ledger,int bay) => ledger.At(CellPlace.Bay,0,bay);
 
         static void CheckCells(JourneyRecord state)
@@ -147,6 +221,23 @@ namespace Heliopause
             state.Cells=kept.Snapshot();
             state.Sounder=false;
             Require(!CellRecord.Valid(state.Cells,false),"a Kestrel carries no fuel cells");
+            int slot=3<<4|5;
+            var left=kept.Held(0);
+            Require(kept.Fit(left.Id,left.Revision,0,CellPlace.Home,-1,slot) && kept.At(CellPlace.Home,-1,slot)==left,"a cell goes into a socket at home");
+            left.Charge=3.3125;
+            state.Cells=new[]{left.Copy()};
+            var parked=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(state));
+            Require(CellRecord.Valid(parked.Cells,false) && parked.Cells[0].Charge==3.3125 && parked.Cells[0].Slot==slot,"a Kestrel flies on while a Sounder's cell stays at home");
+            var fresh=new CellLedger();
+            fresh.Issue(0);
+            fresh.Inherit(kept.Snapshot(),0);
+            Require(fresh.All.Count==5 && fresh.At(CellPlace.Home,-1,slot) is { Id:>CellLedger.Kept, Charge:3.3125, Home:0 } && fresh.At(CellPlace.Bay,0,0).Id==1,
+                "a new ship gets its own four beside the one that was left at home");
+            fresh.Inherit(kept.Snapshot(),0);
+            Require(fresh.All.Count==5,"and nothing twice");
+            fresh.Orphan(n=>false);
+            Require(fresh.Missing(0)?.Charge==3.3125,"a cell whose home is gone waits with the freight");
+            state.Cells=kept.Snapshot();
             state.Sounder=true;
             Require(state.Valid(),"saved cells accepted");
         }
@@ -174,6 +265,13 @@ namespace Heliopause
             pack.Restore(saved);
             Require(pack[1]==Inventory.Tool.None && pack[20]==Inventory.Tool.Monocular && pack.Selected==20 &&
                 pack.Reserve==101.75,"tool placement and partial cartridge survive");
+            Require(pack[0]==Inventory.Tool.Cartridge && pack[2]==Inventory.Tool.Detector && pack[3]==Inventory.Tool.Builder && pack[4]==Inventory.Tool.Kit &&
+                pack.Store.Used==5,"a 0027 pack gains the builder and one shelter kit on their own keys");
+            var crowded=Sample();
+            (crowded.Slots[2],crowded.Slots[4])=(Inventory.Tool.None,Inventory.Tool.Detector);
+            pack.Restore(crowded);
+            Require(pack[4]==Inventory.Tool.Detector && pack[3]==Inventory.Tool.Builder && pack[1]==Inventory.Tool.Kit,"a taken key keeps its tool and the kit takes the next free one");
+            CheckHomes(store,root,data);
             var bad=Sample();
             bad.Slots[19]=Inventory.Tool.Monocular;
             Require(!store.Write(bad) && new JourneyStore(root).Latest.Credits==1200,

@@ -1,0 +1,205 @@
+using System;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    // One row per thing that fits in a slot. The numbers are saved and sent,
+    // so rows are only ever added at the end.
+    internal static class Items
+    {
+        internal readonly struct Info
+        {
+            internal readonly string Name, Purpose, Spec;
+            internal readonly int Limit;
+            internal readonly float Kg;
+            internal Info(string name,string purpose,string spec,int limit,float kg)
+            {
+                Name=name;
+                Purpose=purpose;
+                Spec=spec;
+                Limit=limit;
+                Kg=kg;
+            }
+        }
+
+        // Seconds of breathing in a full bottle, as much as the suit carries.
+        internal const double Bottle=600;
+        // Every folded shelter holds this much of the building stock.
+        internal const int KitKg=30;
+
+        static readonly Info[] table={
+            default,
+            new("Spare air","One more full suit. Opens by itself when the suit runs dry, and refills wherever the suit does.","10 minutes",1,3.2f),
+            new("Field monocular","Hold right click to zoom in.","6×   /   Optical magnification",1,.9f),
+            new("Handheld life detector","Hold right click to identify plants and animals.","64 m   /   Automatic sweep",1,1.4f),
+            new("Builder","Sets decks, walls, roofs and fittings. Hold Q for the parts.","Draws from the stock within 60 m",1,2.6f),
+            new("Shelter kit","A whole room in eight seconds. Hold X to fold it again.","3 × 3 m   /   Air and lamp in the door",4,KitKg)
+        };
+
+        internal static int Count => table.Length;
+        internal static bool Known(Tool item) => item>Tool.None && (int)item<table.Length;
+        internal static ref readonly Info Of(Tool item) => ref table[Known(item)?(int)item:0];
+
+        // Both sides change together or neither does. Each side may have been
+        // moved by somebody else since the player saw it.
+        internal static bool Move(ItemStore from,int slot,int seenFrom,ItemStore to,int target,int seenTo,int count=int.MaxValue)
+        {
+            if(from==null || to==null || from.Revision!=seenFrom || to.Revision!=seenTo ||
+                (uint)slot>=(uint)from.Slots.Length || (uint)target>=(uint)to.Slots.Length ||
+                from==to && slot==target || count<=0) return false;
+            ref var a=ref from.Slots[slot];
+            ref var b=ref to.Slots[target];
+            if(a.Empty) return false;
+            count=Math.Min(count,a.Count);
+            // What a stack of kits has used goes along in equal parts.
+            double share=a.Charge*count/a.Count;
+            if(b.Empty)
+            {
+                b=a;
+                b.Count=(byte)count;
+                b.Charge=share;
+            }
+            else if(b.Item==a.Item && Of(a.Item).Limit>1)
+            {
+                count=Math.Min(count,Of(a.Item).Limit-b.Count);
+                if(count<=0) return false;
+                b.Count+=(byte)count;
+                b.Charge+=share;
+            }
+            else
+            {
+                if(count!=a.Count) return false;
+                (a,b)=(b,a);
+                from.Revision++;
+                if(to!=from) to.Revision++;
+                return true;
+            }
+            a.Count-=(byte)count;
+            a.Charge=Math.Max(0,a.Charge-share);
+            if(a.Count==0) a=default;
+            from.Revision++;
+            if(to!=from) to.Revision++;
+            return true;
+        }
+    }
+
+    // A bottle holds this many seconds, because the suit counts in them. For
+    // shelter kits it is the kWh that are missing from the whole stack, so a new
+    // kit and one from an older save are full.
+    [Serializable]
+    internal struct ItemStack
+    {
+        public Tool Item;
+        public byte Count;
+        public double Charge;
+
+        internal readonly bool Empty => Item==Tool.None;
+        internal readonly bool Valid => Item==Tool.None ? Count==0 && Charge==0 :
+            Items.Known(Item) && Count>0 && Count<=Items.Of(Item).Limit &&
+            (Item switch { Tool.Cartridge=>Charge is >=0 and <=Items.Bottle, Tool.Kit=>Charge>=0 && Charge<=Count*HomePower.Reserve+1e-6, _=>Charge==0 });
+        internal static ItemStack Of(Tool item,int count=1) =>
+            new() { Item=item, Count=(byte)count, Charge=item==Tool.Cartridge?Items.Bottle:0 };
+    }
+
+    internal sealed class ItemStore
+    {
+        internal const int Pack=32, Ship=24, Locker=24;
+        internal readonly ItemStack[] Slots;
+        internal int Revision;
+
+        internal ItemStore(int size) => Slots=new ItemStack[size];
+
+        internal bool Empty => Used==0;
+        internal int Used
+        {
+            get
+            {
+                int n=0;
+                foreach(var s in Slots) if(!s.Empty) n++;
+                return n;
+            }
+        }
+        internal float Kg
+        {
+            get
+            {
+                float kg=0;
+                foreach(var s in Slots) kg+=s.Count*Items.Of(s.Item).Kg;
+                return kg;
+            }
+        }
+        internal int Holds(Tool item)
+        {
+            int n=0;
+            foreach(var s in Slots) if(s.Item==item) n+=s.Count;
+            return n;
+        }
+
+        // Where one more of these would go. A started stack comes first.
+        internal int Room(Tool item,int first=0)
+        {
+            int limit=Items.Of(item).Limit;
+            for(int i=0;i<Slots.Length;i++) if(Slots[i].Item==item && Slots[i].Count<limit) return i;
+            for(int i=first;i<Slots.Length;i++) if(Slots[i].Empty) return i;
+            for(int i=0;i<first;i++) if(Slots[i].Empty) return i;
+            return -1;
+        }
+
+        internal bool Add(Tool item,int first=0) => Add(ItemStack.Of(item),first);
+        internal bool Add(in ItemStack one,int first=0)
+        {
+            var item=one.Item;
+            int at=Room(item,first);
+            if(at<0) return false;
+            if(Slots[at].Empty) Slots[at]=one;
+            else
+            {
+                Slots[at].Count++;
+                Slots[at].Charge+=one.Charge;
+            }
+            Revision++;
+            return true;
+        }
+
+        // What the next one out of the last stack has used.
+        internal double Spent(Tool item)
+        {
+            for(int i=Slots.Length-1;i>=0;i--) if(Slots[i].Item==item) return Slots[i].Charge/Slots[i].Count;
+            return 0;
+        }
+
+        internal bool Take(Tool item)
+        {
+            for(int i=Slots.Length-1;i>=0;i--)
+            {
+                if(Slots[i].Item!=item) continue;
+                Slots[i].Charge-=Slots[i].Charge/Slots[i].Count;
+                if(--Slots[i].Count==0) Slots[i]=default;
+                Revision++;
+                return true;
+            }
+            return false;
+        }
+
+        internal void Clear()
+        {
+            Array.Clear(Slots,0,Slots.Length);
+            Revision++;
+        }
+
+        internal bool Load(ItemStack[] saved)
+        {
+            if(!Valid(saved,Slots.Length)) return false;
+            saved.CopyTo(Slots,0);
+            Revision++;
+            return true;
+        }
+
+        internal static bool Valid(ItemStack[] saved,int size)
+        {
+            if(saved?.Length!=size) return false;
+            foreach(var s in saved) if(!s.Valid) return false;
+            return true;
+        }
+    }
+}

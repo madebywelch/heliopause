@@ -61,6 +61,8 @@ namespace Heliopause
         public Rect JumpButton=>Pixels(jump);
         public Rect Dispatch=>new(job.x,job.y+109,job.width,40);
         public Rect DispatchButton=>Pixels(Dispatch);
+        static readonly Rect restock=new(1081,631,150,28);
+        internal Rect StockButton=>Pixels(restock);
 
         Rect Tab(int world)
         {
@@ -391,6 +393,7 @@ namespace Heliopause
                     {
                         Button(reset,FocusedWorld<0?"Reset view":direct?"System":"Esc    System");
                         plot.Draw(Scale,SelectedWorld,LocalGuidance(game)?OceanWorld.World:game.Route.TargetWorld,game,suit?.42f:0);
+                        DrawHomes(game);
                     }
                     DrawLabels(game);
                     DrawInspector(game);
@@ -399,6 +402,24 @@ namespace Heliopause
                 }
             }
             finally { GUI.matrix=previous; GUI.color=tint; }
+        }
+
+        // Homes come from their own list and use up none of the pins.
+        float settled=-99;
+        void DrawHomes(Expedition game)
+        {
+            // The charge shown is the charge now, also of a home a world away.
+            if(Time.unscaledTime-settled>10) { settled=Time.unscaledTime; game.Home.Settle(); }
+            foreach(var site in game.Home.Ledger.Sites)
+            {
+                if(site.Anchor.World!=FocusedWorld || !site.Standing ||
+                    !plot.ProjectSurface(site.Anchor.East/OceanWorld.Radius,site.Anchor.North/OceanWorld.Radius,out var p)) continue;
+                Fill(new Rect(p.x-7,p.y-4,14,9),gold);
+                for(int i=0;i<5;i++) Fill(new Rect(p.x-9+i*2,p.y-5-i,18-i*4,1.2f),gold);
+                Fill(new Rect(p.x-2,p.y,4,5),field);
+                string charge=site.Power.Capacity>0?$"    {site.Power.Percent}%":"";
+                Text(new Rect(p.x+13,p.y-14,260,26),(site.Name.Length>0?site.Name:"Home")+charge,14,gold);
+            }
         }
 
         void FlightStatus(Expedition game)

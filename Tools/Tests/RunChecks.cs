@@ -3520,9 +3520,9 @@ namespace Heliopause
             var bag=e.Pack;
             bool Initial()
             {
-                for(int i=3;i<Inventory.SlotCount;i++) if(bag[i]!=Inventory.Tool.None) return false;
+                for(int i=5;i<Inventory.SlotCount;i++) if(bag[i]!=Inventory.Tool.None) return false;
                 return bag[0]==Inventory.Tool.Cartridge && bag[1]==Inventory.Tool.Monocular &&
-                    bag[2]==Inventory.Tool.Detector;
+                    bag[2]==Inventory.Tool.Detector && bag[3]==Inventory.Tool.Builder && bag[4]==Inventory.Tool.Kit;
             }
             Rect Slot(int i) => Inventory.SlotRect(i,1280,800);
             bool grid=Inventory.BeltSize==8 && Inventory.SlotCount==32;
@@ -3557,7 +3557,7 @@ namespace Heliopause
             }
             yield return Tap(Key.Tab);
             Check(bag.Open && Initial() && bag.Held==Inventory.Tool.None,
-                "cartridge, monocular and scanner occupy the first three hotbar slots");
+                "spare air, monocular, scanner, builder and shelter kit occupy the first five hotbar slots");
             yield return Move(2,true);
             yield return Tap(Key.Escape);
             yield return Move(5,false);
@@ -3602,10 +3602,10 @@ namespace Heliopause
             var bag=e.Pack;
             float normal=e.eyes.fieldOfView;
             yield return Tap(Key.Tab);
-            Check(bag.Open && e.Paused && Time.timeScale==0 && bag.Reserve==180,
+            Check(bag.Open && e.Paused && Time.timeScale==0 && bag.Reserve==600,
                 "Tab opens the carried supplies and freezes simulation");
             yield return Tap(Key.Digit1);
-            Check(bag.Open && bag.Reserve==180 && e.SuitSeconds==600,"a full suit cannot waste stored oxygen");
+            Check(bag.Open && bag.Reserve==600 && e.SuitSeconds==600,"a full suit cannot waste stored oxygen");
             yield return Tap(Key.Escape);
             Check(!bag.Open && !e.Paused,"Escape closes inventory directly to play");
             yield return Tap(Key.Tab);
@@ -5890,7 +5890,7 @@ namespace Heliopause
             yield return Tap(Key.Tab);
             double oxygen=e.SuitSeconds+e.Pack.Reserve;
             yield return Tap(Key.Digit1);
-            Check(e.Pack.Open && e.SuitSeconds==600 && e.Pack.Reserve is >0 and <180 &&
+            Check(e.Pack.Open && e.SuitSeconds==600 && e.Pack.Reserve is >0 and <600 &&
                 Math.Abs(e.SuitSeconds+e.Pack.Reserve-oxygen)<.001,
                 $"partial top-up conserves suit and stored oxygen, {e.Pack.Reserve:F1} seconds left in inventory");
             yield return Tap(Key.Tab);
@@ -6228,9 +6228,15 @@ namespace Heliopause
             for(int i=0;i<590;i++) e.LifeSupport(1);
             Check(!e.Lost && e.OnSuit && e.SuitSeconds is >7 and <=10,
                 $"crew alive with {e.SuitSeconds:F1}s of emergency oxygen left");
+            double spare=e.Pack.Reserve;
             e.LifeSupport(11);
+            Check(!e.Lost && spare>0 && e.Pack.Reserve==0 && Math.Abs(e.SuitSeconds-spare)<.001,
+                $"spare air opens by itself at the last breath and gives its {spare:F0} seconds");
+            for(int i=0;i<600 && e.SuitSeconds>2;i++) e.LifeSupport(1);
+            Check(!e.Lost,"crew alive on spare air");
+            e.LifeSupport(3);
             Check(e.Lost && e.SuitSeconds==0 && !e.damage.Debris,
-                "exhausting both oxygen supplies ends the flight with the vessel intact");
+                "exhausting all three oxygen supplies ends the flight with the vessel intact");
             yield return Tap(Key.Escape);
             Check(e.Lost && e.Paused,"Escape reaches Quit after suit depletion");
             yield return Tap(Key.Escape);

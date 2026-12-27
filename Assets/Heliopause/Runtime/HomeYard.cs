@@ -1,0 +1,766 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using static UnityEngine.Mathf;
+using Object=UnityEngine.Object;
+using Part=Heliopause.HomeParts.Part;
+
+namespace Heliopause
+{
+    // Power as it stands on the ground: what turns, what glows, the sockets,
+    // the cables and the ship on the end of one. HomePower does the sums.
+    internal sealed partial class HomeField
+    {
+        internal const float Pivot=1.42f; // Height of a panel's hinge.
+
+        internal sealed class Mover
+        {
+            internal ushort Id;
+            internal Part Part;
+            internal Vector3 At;
+            internal Quaternion Turn;
+            internal Vector4 Shift, Room;
+            internal float Angle, Rate, Tilt;
+            internal bool Seen, Lee;
+        }
+
+        bool Host => game.Crew?.Active!=true || game.Crew.IsHost;
+        double Weather => game.weather.Airflow.Seconds;
+
+        // Fittings and doors by the number of their socket, for the cell ledger.
+        internal bool Seat(int slot,out HomeSite site,out Pose seat)
+        {
+            seat=default;
+            site=Ledger.Find(HomeSite.SiteOf(slot));
+            if(site==null) return false;
+            int number=slot&15;
+            foreach(var f in site.Fittings.Values)
+            {
+                if(f.Kind!=HomeKind.Dock || HomeShape.Socket(f.State) is not (>=0 and int n) || number-n is <0 or >1) continue;
+                seat=new Pose(f.Position+f.Rotation*new Vector3((number-n)*.41f-.205f,.86f,.118f),f.Rotation*Quaternion.Euler(0,180,0));
+                return true;
+            }
+            foreach(var p in site.Parts.Values)
+            {
+                if(p.Kind!=HomeKind.FieldDoor || HomeShape.Socket(p.State)!=number) continue;
+                var turn=Quaternion.Euler(0,HomeShape.Yaw(p),0);
+                seat=new Pose(HomeShape.Centre(p.Key)+turn*new Vector3(.885f,.78f,.222f),turn*Quaternion.Euler(0,180,0));
+                return true;
+            }
+            return false;
+        }
+
+        // A cell in a home that could not be read stays with that home.
+        internal bool Seats(int slot) => Seat(slot,out _,out _) || Ledger.Unread.Exists(s=>s.Id==HomeSite.SiteOf(slot));
+
+        public bool Celled(int slot) => game.Cells?.Ledger.At(CellPlace.Home,-1,slot)!=null;
+        internal bool Charges(FuelCell cell) => cell.Charge<FuelCell.Capacity && Ledger.Find(HomeSite.SiteOf(cell.Slot))?.Power.Docking==true;
+
+        // Where a pilot's feet are, in the axes of a home.
+        bool Feet(int peer,HomeSite site,out Vector3 local)
+        {
+            local=default;
+            if(peer==game.FreightPeer && game.Crew?.Visiting!=true)
+            {
+                if(site.Anchor.World!=OceanWorld.World || game.InOrbit) return false;
+                local=Into(site,game.transform.position);
+                return true;
+            }
+            return game.Crew?.Pilot(peer) is CrewPilot pilot && Aboard(pilot.Aboard,site,pilot.Frame.Feet,out local);
+        }
+
+        // A point of one ship in the axes of a home, from both positions on the
+        // planet, so that it holds however far the host itself is.
+        bool Aboard(int ship,HomeSite site,Vector3 point,out Vector3 local)
+        {
+            local=default;
+            double east, north, height;
+            Vector3 p;
+            if(ship==game.FreightPeer && game.Crew?.Visiting!=true)
+            {
+                if(game.InOrbit || OceanWorld.World!=site.Anchor.World) return false;
+                p=game.Rotation*point;
+                (east,north,height)=(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,game.Local.Position.y);
+            }
+            else
+            {
+                if(game.Crew?.Pilot(ship) is not CrewPilot pilot || pilot.Frame.Orbit || pilot.Frame.World!=site.Anchor.World) return false;
+                p=pilot.Frame.Rotation.normalized*point;
+                (east,north,height)=(pilot.Frame.Latitude*OceanWorld.Radius,pilot.Frame.Longitude*OceanWorld.Radius,pilot.Frame.Altitude);
+            }
+            var flat=site.Local(east+p.x,north+p.z);
+            local=new Vector3(flat.x,(float)(height+p.y-site.Anchor.Level),flat.y);
+            return true;
+        }
+
+        internal bool Beside(int peer,HomeSite site,Vector3 local,float reach) =>
+            Feet(peer,site,out var feet) && (feet+Vector3.up*.9f-local).sqrMagnitude<=reach*reach;
+
+        // Trees, rocks and ships in the way of what stands in the yard.
+        public HomeRefusal Standing(HomeSite site,in HomeFitting spot)
+        {
+            if(site.Anchor.World!=OceanWorld.World) return HomeRefusal.None;
+            Locate(site,out var at,out var facing);
+            var bulk=HomeShape.Bulk(spot.Kind);
+            var foot=at+facing*spot.Position;
+            if(NearShip(foot,site.Anchor.Heading)) return HomeRefusal.Ship;
+            site.Plan(spot.Position,out double e,out double n);
+            if(LandingSite.Freight?.Clear(e,n,bulk.x)==true) return HomeRefusal.Room;
+            if(spot.Mount==HomeMount.Ground && OceanWorld.OverlapsRock(e,n,bulk.x*.6f)) return HomeRefusal.Rock;
+            var half=new Vector3(bulk.x*.8f,bulk.y*.5f-.25f,bulk.z*.8f);
+            int count=Physics.OverlapBoxNonAlloc(foot+facing*new Vector3(0,bulk.y*.5f+.25f,0),half,hits,facing*spot.Rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+            {
+                var other=hits[i];
+                if(other.transform==game.transform || GroundBed.Terrain(other)) continue;
+                if(root && other.transform.IsChildOf(root))
+                {
+                    // A mast between two walls would be in the way of its own rotor.
+                    if(spot.Mount==HomeMount.Ground) return HomeRefusal.Room;
+                    continue;
+                }
+                return other.TryGetComponent<FloraTrunk>(out _)?HomeRefusal.Tree:other.name=="Fractured basalt"?HomeRefusal.Rock:HomeRefusal.Room;
+            }
+            return HomeRefusal.None;
+        }
+
+        // The brake is on from the start if the rotor goes up in half a gale.
+        void Shy(HomeSite site,ushort id)
+        {
+            if(!Host || !site.Fittings.TryGetValue(id,out var f)) return;
+            var sky=new HomeSky(HomePower.Spot(site),BinarySystem.Time,(float)Weather);
+            if(sky.Speed>HomeSources.Shy) f.State|=HomeFitting.Stopped;
+            site.Fittings[id]=f;
+        }
+
+        // A home runs while a pilot is within 400 m or a ship is on its cable.
+        // Otherwise it only remembers when it was last worked out.
+        void Run(View v,float dt)
+        {
+            var site=v.Site;
+            if(Time.time-v.Looked>.25f)
+            {
+                v.Looked=Time.time;
+                if(v.Awake || site.Cable.Plugged || v.Distance<Working) v.Sky=new HomeSky(HomePower.Spot(site),BinarySystem.Time,(float)Weather);
+            }
+            if(!Host) return;
+            double now=BinarySystem.Time;
+            if(double.IsNaN(site.Epoch) || now<site.Epoch) site.Clock(now,Weather);
+            bool near=v.Distance<Working || site.Cable.Plugged || Attended(site);
+            if(!near) { v.Dormant=true; return; }
+            double gap=now-site.Epoch;
+            if(gap<=0) return;
+            Wire(site);
+            if(v.Dormant || gap>90)
+            {
+                bool back=v.Dormant;
+                v.Dormant=false;
+                // The air slept since the last visit, not only since the last look.
+                if(gap>5) Refresh(v,Math.Max(gap,v.Asleep),site.Power.Settle(site,now,Weather));
+                HomeLedger.Yield(site);
+                if(back && site.Told>=0 && site.Stock>=site.Told+5) game.CrewNotice($"Soil press    {site.Stock-site.Told:N0} kg of stock since you left");
+                site.Told=site.Stock;
+                v.Stale|=HomeParts.Heap(site.Stock)!=v.Heap;
+                if(gap>5) return;
+            }
+            if(v.Sky.Star.Distance==0) return;
+            if(site.Cable.Free==false) Watch(v);
+            site.Power.Gather(site,v.Sky,out double sun,out double wind);
+            var cable=site.Cable;
+            site.Power.Step(gap,sun,wind,Loads(v),cable.Plugged?cable.Lever:HomeLever.Off,cable.Plugged?ShipRoom(site):0);
+            if(HomeLedger.Yield(site)>0) v.Stale|=HomeParts.Heap(site.Stock)!=v.Heap;
+            site.Told=site.Stock;
+            site.Clock(now,Weather);
+        }
+
+        // Every reader sees the store as it is now, near or far.
+        internal void Settle()
+        {
+            if(!Host) return;
+            foreach(var site in Ledger.Sites)
+            {
+                double now=BinarySystem.Time;
+                if(double.IsNaN(site.Epoch) || now<site.Epoch) { site.Clock(now,Weather); continue; }
+                if(site.Cable.Plugged || Of(site) is { Dormant:false }) continue;
+                Wire(site);
+                site.Power.Settle(site,now,Weather);
+                HomeLedger.Yield(site);
+            }
+        }
+
+        // Clocks start again with a new flight. The homes keep what they hold.
+        internal void Rebase()
+        {
+            foreach(var site in Ledger.Sites)
+            {
+                site.Clock(BinarySystem.Time,Weather);
+                site.Cable=HomeCable.Reeled;
+            }
+        }
+
+        void Wire(HomeSite site)
+        {
+            var cells=site.Power.Cells;
+            cells.Clear();
+            if(game.Cells==null) return;
+            foreach(var cell in game.Cells.Ledger.All)
+                if(cell.Place==CellPlace.Home && HomeSite.SiteOf(cell.Slot)==site.Id) cells.Add(cell);
+        }
+
+        bool Attended(HomeSite site)
+        {
+            if(game.Crew?.Active!=true) return false;
+            foreach(var pilot in game.Crew.Pilots)
+                if(pilot.Peer!=game.FreightPeer && Nearby(pilot,site,Working)) return true;
+            return false;
+        }
+        internal bool Nearby(CrewPilot pilot,HomeSite site,float range) => game.Crew.Pilot(pilot.Aboard) is CrewPilot deck && !deck.Frame.Orbit &&
+            deck.Frame.World==site.Anchor.World && FreightRoute.Offset(deck.Frame.Latitude,deck.Frame.Longitude,site.Anchor.East,site.Anchor.North).magnitude<range;
+
+        // Air units work harder while a room fills. People breathe, suits drink.
+        HomePower.Load Loads(View v)
+        {
+            var site=v.Site;
+            var load=HomePower.Idle(site);
+            foreach(var g in site.Air.Rooms)
+                if(v.Awake && g.Units>0 && !g.Exposed && g.Oxygen<98.5) load.Air+=g.Units*(HomePower.FillKW-HomePower.UnitKW)-HomePower.CellKW*g.Cells;
+            void Person(HomeAir.Gas gas,bool suit,bool filling)
+            {
+                if(gas==null || gas.Units==0) return;
+                if(!suit) load.Air+=HomePower.BreathKW;
+                if(filling) load.Air+=HomePower.SuitKW;
+            }
+            if(Here==site) Person(Gas,game.OnSuit,game.DrinkingAir);
+            if(game.Crew?.Active!=true) return load;
+            var gear=game.Crew.Get<CrewGear>();
+            foreach(var pilot in game.Crew.Pilots)
+            {
+                if(pilot.Peer==game.FreightPeer || !pilot.Frame.Outside || !Feet(pilot.Peer,site,out var feet)) continue;
+                var state=gear.For(pilot.Peer);
+                Person(site.Air.At(site.RoomAt(feet+Vector3.up*.35f)),state.OnSuit,state.Refilling);
+            }
+            return load;
+        }
+
+        // The cable
+
+        internal HomeSite Carried
+        {
+            get
+            {
+                foreach(var site in Ledger.Sites) if(site.Cable.Carrier==game.FreightPeer) return site;
+                return null;
+            }
+        }
+        internal HomeSite Fed(int ship)
+        {
+            foreach(var site in Ledger.Sites) if(site.Cable.Ship==ship) return site;
+            return null;
+        }
+        // Above zero while the ship feeds the home, below while it is fed.
+        internal float ShipKW(int ship) => Fed(ship) is HomeSite site && Abs((float)site.Power.Now.Ship)>=.05f?(float)site.Power.Now.Ship:0;
+
+        bool Ported(int ship) => ship==game.FreightPeer?game.Model!=null:game.Crew?.Pilot(ship)!=null;
+        bool Settled(int ship)
+        {
+            if(ship==game.FreightPeer && game.Crew?.Visiting!=true) return Lying(game) && game.PilotSpeed<=.3f && !game.Lost;
+            return game.Crew?.Pilot(ship) is CrewPilot pilot && pilot.Frame.Landed && !pilot.Frame.Afloat && !pilot.Frame.Orbit && !pilot.Frame.Lost && pilot.Frame.Velocity.sqrMagnitude<=.09f;
+        }
+
+        // The plug's end in the port of a ship, if that ship stands within reach.
+        bool Port(HomeSite site,int ship,out Vector3 local)
+        {
+            local=default;
+            return Ported(ship) && site.Find(HomeKind.PowerPost,out var post) && Aboard(ship,site,PowerPort.Contact,out local) &&
+                (local-Outlet(post)).magnitude<=HomeCable.Length;
+        }
+        static Vector3 Outlet(in HomeFitting post) => post.Position+post.Rotation*new Vector3(0,.42f,.2f);
+
+        public bool AtPort(int peer,int ship,HomeSite site) => Settled(ship) && Port(site,ship,out var port) && Beside(peer,site,port,PowerPort.Reach+1.2f);
+
+        // The host lets go of the plug before anything pulls on it.
+        void Watch(View v)
+        {
+            var site=v.Site;
+            if(site.Cable.Plugged)
+            {
+                if(!Settled(site.Cable.Ship) || !Port(site,site.Cable.Ship,out _)) Ledger.Release(site,CableEnd.Left);
+                return;
+            }
+            // Nobody drags it through a hatch or onto a trike either.
+            int peer=site.Cable.Carrier;
+            bool afoot=peer==game.FreightPeer?game.Outside && Inventory.OnFoot(game):game.Crew?.Pilot(peer)?.Frame is { Outside:true, Seated:false };
+            if(!afoot || !site.Find(HomeKind.PowerPost,out var post) || !Feet(peer,site,out var feet) || (feet-post.Position).magnitude>HomeCable.Length)
+                Ledger.Release(site,CableEnd.Stretched);
+        }
+
+        // After Continue the cable is only kept if both ends still meet.
+        internal void Recheck()
+        {
+            foreach(var site in Ledger.Sites)
+                if(site.Cable.Plugged && (!Settled(site.Cable.Ship) || !Port(site,site.Cable.Ship,out _))) Ledger.Release(site,CableEnd.None);
+        }
+
+        void Plugged(HomeSite site,in HomeLedger.HomeChange change)
+        {
+            var end=(CableEnd)change.State;
+            if(end!=CableEnd.None) game.CrewNotice(end==CableEnd.Left?"Ship cable let go":"Ship cable back on its reel");
+            if(!site.Find(HomeKind.PowerPost,out var post) || Of(site)==null) return;
+            Locate(site,out var at,out var facing);
+            var where=at+facing*(post.Position+Vector3.up);
+            var ask=(CableAsk)change.Key;
+            if(ask==CableAsk.Connect && Port(site,site.Cable.Ship,out var port)) where=at+facing*port;
+            Cue((ask==CableAsk.Lever?latching:setting).Next(),where,ask==CableAsk.Take?.3f:.55f);
+        }
+
+        internal HomeRefusal Ask(HomeSite site,CableAsk ask,int ship=0,HomeLever lever=HomeLever.Off) => Submit(new HomeEdit
+        {
+            Action=HomeAction.Cable, Site=site.Id, Revision=site.Revision, Amount=(int)ask|ship<<2, State=(byte)lever, FoundState=(byte)site.Cable.Lever
+        });
+
+        // Runs inside the ship's own flight step, before its bus is worked out.
+        internal void Exchange(float dt)
+        {
+            if(!(dt>0) || Fed(game.FreightPeer) is not HomeSite site) return;
+            if(!Host) { game.Crew.Get<CrewHomes>().Exchange(site,dt); return; }
+            var power=site.Power;
+            if(site.Cable.Lever==HomeLever.FromShip) power.Book(game.Power.Give(power.Want(dt)));
+            if(power.Out>0) power.Collect(game.Power.Take(power.Out));
+        }
+
+        double ShipRoom(HomeSite site) => site.Cable.Ship==game.FreightPeer?game.Power.Room:game.Crew?.Get<CrewHomes>()?.RoomOf(site)??0;
+
+        // Moving parts and lights
+
+        void Fixture(View v,HomeFitting f,Vector4 room,float warm,Adder add)
+        {
+            var shift=Dirt(f.Id*37+(int)f.Kind,warm,warm);
+            Mover Move(Part part,Vector3 at)
+            {
+                var m=v.Movers.Find(o=>o.Id==f.Id && o.Part==part);
+                if(m==null) v.Movers.Add(m=new Mover { Id=f.Id, Part=part });
+                (m.At,m.Turn,m.Shift,m.Room)=(at,f.Rotation,shift,room);
+                return m;
+            }
+            switch(f.Kind)
+            {
+                case HomeKind.Solar: Move(Part.SolarFace,f.Position+Vector3.up*Pivot); break;
+                case HomeKind.Turbine: Move(Part.Rotor,f.Position+Vector3.up*(HomeSources.Hub-1.25f)); break;
+                case HomeKind.Press:
+                    Move(Part.Ram,f.Position+f.Rotation*new Vector3(.17f,.5f,0));
+                    Bales(v,f,room,add);
+                    break;
+                case HomeKind.PowerPost:
+                    Move(Part.Lever,f.Position+f.Rotation*new Vector3(0,.98f,.165f));
+                    if(v.Site.Cable.Free) add(Part.Plug,Outlet(f)+f.Rotation*new Vector3(0,.2f,.02f),f.Rotation*Quaternion.Euler(70,0,0),Vector3.one,room,0,f.Id,false,warm,warm);
+                    break;
+                case HomeKind.Battery:
+                    for(int i=0;i<5;i++)
+                    {
+                        v.Lights.Add((v.Pieces.Count,f.Id,i));
+                        add(Part.Light,f.Position+f.Rotation*new Vector3((2-i)*.062f,.735f,.238f),f.Rotation,Vector3.one,room,0,f.Id,true);
+                    }
+                    break;
+            }
+        }
+
+        // The stock of a home lies beside its press, two stacks at most.
+        void Bales(View v,HomeFitting f,Vector4 room,Adder add)
+        {
+            v.Heap=HomeParts.Heap(v.Site.Stock);
+            for(int i=0;i<v.Heap;i++)
+            {
+                var at=f.Position+f.Rotation*new Vector3(1,0,i%2==0?-.29f:.29f);
+                if(!Under(v.Site,at,out float y) || Abs(y-f.Position.y)>.5f) continue;
+                at.y=y+i/2*.126f;
+                add(Part.Bale,at,f.Rotation*Quaternion.Euler(0,(i*37%7-3)*1.3f,0),Vector3.one,room,0,f.Id);
+            }
+        }
+
+        // Cables from the yard to the nearest deck, and the sockets.
+        readonly List<Vector3> path=new();
+        void Yard(View v)
+        {
+            var site=v.Site;
+            v.Movers.RemoveAll(m=>!site.Fittings.ContainsKey(m.Id));
+            v.Checked=0;
+            v.Cords??=new HomeCord("Home yard cables",v.Root);
+            v.Cords.Clear();
+            foreach(var f in site.Fittings.Values)
+            {
+                if(f.Mount!=HomeMount.Ground || !HomeShape.Wired(f.Kind)) continue;
+                Lead(site,f.Position,f.Kind,path);
+                v.Cords.Add(path,.014f);
+            }
+            v.Cords.Present();
+            v.Laid=default;
+            var kept=new HashSet<int>();
+            void Socket(int number)
+            {
+                int slot=site.Slot(number);
+                if(number<0 || !Seat(slot,out _,out var seat)) return;
+                kept.Add(slot);
+                foreach(var (socket,mount) in v.Sockets)
+                    if(socket.Slot==slot) { mount.SetLocalPositionAndRotation(seat.position,seat.rotation); return; }
+                var receiver=FuelCellKit.Build(FuelCellKit.Part.Receiver,v.Root);
+                receiver.name="Home cell socket";
+                receiver.SetLocalPositionAndRotation(seat.position,seat.rotation);
+                v.Sockets.Add((new CellSocket(game.Cells,CellPlace.Home,slot,receiver,v.Shell.transform),receiver));
+            }
+            if(game.Cells!=null)
+            {
+                foreach(var f in site.Fittings.Values)
+                    if(f.Kind==HomeKind.Dock && HomeShape.Socket(f.State) is >=0 and int n) { Socket(n); Socket(n+1); }
+                foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) Socket(HomeShape.Socket(p.State));
+            }
+            for(int i=v.Sockets.Count-1;i>=0;i--)
+            {
+                if(kept.Contains(v.Sockets[i].socket.Slot)) continue;
+                v.Sockets[i].socket.Dispose();
+                Object.Destroy(v.Sockets[i].mount.gameObject);
+                v.Sockets.RemoveAt(i);
+            }
+        }
+
+        // Ground, or a deck that lies no higher than the cable comes from.
+        float Rest(HomeSite site,Vector3 p)
+        {
+            float best=Under(site,p,out float y)?y:p.y-1;
+            if(!HomeShape.CellAt(new Vector3(p.x,0,p.z),out var cell)) return best;
+            for(int s=0;s<HomeShape.Storeys;s++)
+            {
+                ushort key=HomeShape.Key(HomeShape.X(cell),HomeShape.Z(cell),s,HomeShape.Floor);
+                float top=(s-HomeShape.Ground)*HomeShape.Pitch;
+                if(top<=p.y+.1f && site.Parts.ContainsKey(key)) best=Max(best,top);
+            }
+            return best;
+        }
+
+        // The line that a yard part lays to the home by itself.
+        internal bool Lead(HomeSite site,Vector3 foot,HomeKind kind,List<Vector3> into)
+        {
+            into.Clear();
+            float span=site.Lead(foot,out var edge);
+            if(!(span<=HomeShape.Reach)) return false;
+            var way=new Vector3(edge.x-foot.x,0,edge.z-foot.z).normalized;
+            var from=foot+Vector3.up*.16f+way*(kind==HomeKind.PowerPost?.17f:.13f);
+            HomeCord.Route(into,from,way,edge+Vector3.down*.15f-way*.05f,-way,.014f,Min(.32f,span*.03f),p=>Rest(site,new Vector3(p.x,Min(p.y,edge.y-.2f),p.z)));
+            return true;
+        }
+
+        void Turn(View v,float dt)
+        {
+            var site=v.Site;
+            bool near=v.Distance<90;
+            foreach(var (socket,mount) in v.Sockets)
+            {
+                if(mount.gameObject.activeSelf!=near) mount.gameObject.SetActive(near);
+                if(near) socket.Tick(dt);
+            }
+            Probe(v,dt);
+            // Up is the lattice's own up. North of the planet is turned into it.
+            var heading=Quaternion.Euler(0,-site.Anchor.Heading,0);
+            var sun=heading*v.Sky.Star.Direction;
+            foreach(var m in v.Movers)
+            {
+                if(!site.Fittings.TryGetValue(m.Id,out var f)) continue;
+                if(m.Part==Part.SolarFace)
+                {
+                    bool flat=v.Sky.Speed>HomeSources.Stow;
+                    float yaw=Atan2(sun.x,sun.z)*Rad2Deg, tilt=flat?90:Clamp(Asin(Clamp(sun.y,-1,1))*Rad2Deg,12,88);
+                    if(!m.Seen) { m.Angle=yaw; m.Tilt=tilt; m.Seen=true; }
+                    m.Angle=MoveTowardsAngle(m.Angle,yaw,dt*5);
+                    m.Tilt=MoveTowards(m.Tilt,tilt,dt*7);
+                }
+                else if(m.Part==Part.Rotor)
+                {
+                    bool stopped=(f.State&HomeFitting.Stopped)!=0;
+                    float speed=v.Sky.Speed*((f.State&HomeFitting.Shade)!=0?HomeSources.Lee:1);
+                    // Slow for its size. It is seen all day from the window.
+                    float rate=stopped || speed<1.6f?0:Min(speed,HomeSources.Brake)*50;
+                    if(!m.Seen) { m.Rate=rate; m.Seen=true; }
+                    m.Rate=stopped?MoveTowards(m.Rate,0,dt*Max(60,m.Rate*.5f+60)):Lerp(m.Rate,rate,1-Exp(-dt/4));
+                    m.Angle=Repeat(m.Angle+m.Rate*dt,360);
+                }
+                else if(m.Part==Part.Ram)
+                {
+                    // Down slowly, a pause under load, and up again.
+                    m.Rate=MoveTowards(m.Rate,site.Power.Now.Press>.02?1:0,dt);
+                    m.Tilt=Repeat(m.Tilt+dt*m.Rate/6,1);
+                    m.Angle=.34f*(1-SmoothStep(0,1,InverseLerp(.05f,.45f,m.Tilt))+SmoothStep(0,1,InverseLerp(.7f,.95f,m.Tilt)));
+                }
+                else
+                {
+                    float angle=site.Cable.Plugged?site.Cable.Lever switch { HomeLever.FromShip=>-38, HomeLever.ToShip=>38, _=>0 }:0;
+                    if(!m.Seen) { m.Angle=angle; m.Seen=true; }
+                    m.Angle=MoveTowards(m.Angle,angle,dt*220);
+                }
+            }
+            if(Time.time-v.Checked>.5f) Glimmer(v);
+            Cable(v);
+        }
+
+        // Five lights as on a fuel cell. The one being filled blinks.
+        void Glimmer(View v)
+        {
+            v.Checked=Time.time;
+            if(v.Lights.Count==0) return;
+            bool changed=false;
+            foreach(var (piece,battery,number) in v.Lights)
+            {
+                double level=v.Site.Power.Of(battery)/HomePower.Battery;
+                int lit=level<=0?0:level>=.985?5:Clamp((int)(level*5),1,4);
+                bool filling=v.Site.Power.Now.Charging>.005 && lit<5 && Repeat(Time.time,1)<.5f;
+                float glow=number<lit || filling && number==lit?level<=.05?5:level<=.2?4:3:6;
+                var p=v.Pieces[piece];
+                if(p.Room.w==glow) continue;
+                p.Room.w=glow;
+                p.Dark=false;
+                v.Pieces[piece]=p;
+                changed=true;
+            }
+            if(changed) edition++;
+        }
+
+        // One look at the sun and one into the wind for each part, every two
+        // seconds. The answer stays with the fitting for the time nobody is there.
+        void Probe(View v,float dt)
+        {
+            var makers=v.Site.Power.Makers;
+            if(!Host || makers.Count==0 || (v.Probed+=dt)<2f/makers.Count) return;
+            v.Probed=0;
+            ushort id=makers[v.Probe=(v.Probe+1)%makers.Count];
+            if(!v.Site.Fittings.TryGetValue(id,out var f)) return;
+            bool solar=f.Kind==HomeKind.Solar;
+            var way=Quaternion.Inverse(game.Rotation)*(solar?v.Sky.Star.Direction:-v.Sky.Wind.normalized);
+            bool blind=solar?v.Sky.Star.Direction.y<.02f:v.Sky.Speed<1;
+            if(blind) return;
+            var from=v.Root.TransformPoint(f.Position+Vector3.up*(solar?Pivot+.3f:HomeSources.Hub));
+            bool hidden=false;
+            int count=Physics.RaycastNonAlloc(from+way*(solar?.2f:1),way,sights,solar?60:10,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count && !hidden;i++) hidden=sights[i].transform!=game.transform;
+            byte state=(byte)(f.State&~HomeFitting.Shade|(hidden?HomeFitting.Shade:0));
+            if(state==f.State) return;
+            f.State=state;
+            v.Site.Fittings[id]=f;
+        }
+        readonly RaycastHit[] sights=new RaycastHit[6];
+
+        // The heavy cable between the post and a port or a glove.
+        void Cable(View v)
+        {
+            var site=v.Site;
+            Vector3 to=default, arrive=Vector3.up;
+            bool shown=!site.Cable.Free && v.Distance<Solid && site.Find(HomeKind.PowerPost,out _) && End(site,out to,out arrive,out _);
+            if(!shown)
+            {
+                if(v.Cord!=null) v.Cord.Visible=false;
+                v.Laid=default;
+                return;
+            }
+            site.Find(HomeKind.PowerPost,out var post);
+            var from=Outlet(post);
+            v.Cord??=new HomeCord("Ship cable",v.Root);
+            v.Cord.Visible=true;
+            float step=site.Cable.Plugged?.004f:.03f;
+            if(v.Laid.plugged==site.Cable.Plugged && (v.Laid.from-from).sqrMagnitude<step*step && (v.Laid.to-to).sqrMagnitude<step*step) return;
+            v.Laid=(from,to,site.Cable.Plugged);
+            var way=post.Rotation*new Vector3(0,-.35f,1).normalized;
+            float span=(to-from).magnitude;
+            HomeCord.Route(path,from,way,to,arrive,.0225f,Clamp((HomeCable.Length-span)*.05f,0,Min(.8f,span*.09f)),p=>Rest(site,p));
+            v.Cord.Clear();
+            v.Cord.Add(path,.0225f);
+            v.Cord.Present();
+        }
+
+        // Where the plug is, in the axes of the home, and which way its cable leaves.
+        bool End(HomeSite site,out Vector3 at,out Vector3 way,out Quaternion turn)
+        {
+            at=way=default;
+            turn=Quaternion.identity;
+            if(site.Cable.Plugged)
+            {
+                if(!Aboard(site.Cable.Ship,site,PowerPort.Contact,out at) || !Aboard(site.Cable.Ship,site,PowerPort.Contact+PowerPort.Facing*Vector3.forward,out var beyond)) return false;
+                way=(beyond-at).normalized;
+                turn=Quaternion.LookRotation(way);
+                at+=way*.205f;
+                return true;
+            }
+            Vector3 hand, look;
+            if(site.Cable.Carrier==game.FreightPeer)
+            {
+                var eye=game.eyes.transform;
+                hand=eye.position+eye.forward*.66f+eye.right*.2f-eye.up*.29f;
+                look=Vector3.ProjectOnPlane(eye.forward,upright).normalized;
+            }
+            else
+            {
+                if(game.Crew?.Pilot(site.Cable.Carrier) is not CrewPilot pilot || !game.Crew.DeckPose(pilot.Aboard,out var deck,out var facing)) return false;
+                look=facing*pilot.Frame.Facing*Vector3.forward;
+                hand=deck+facing*pilot.Frame.Feet+facing*Vector3.up*1.02f+look*.34f;
+            }
+            Locate(site,out var origin,out var axes);
+            var back=Quaternion.Inverse(axes);
+            at=back*(hand-origin);
+            way=(back*-look+Vector3.down*.8f).normalized;
+            turn=Quaternion.LookRotation(way);
+            at+=way*.1f;
+            return true;
+        }
+        static readonly Vector3 upright=Vector3.up;
+
+        // The mesh starts at the lower edge, where the dust lies, and turns about its middle.
+        internal static Matrix4x4 Face(Vector3 at,float yaw,float tilt) =>
+            Matrix4x4.TRS(at,Quaternion.Euler(0,yaw,0)*Quaternion.Euler(-tilt,0,0),Vector3.one)*Matrix4x4.Translate(new Vector3(0,-.9f,0));
+
+        // Parts that turn are drawn one by one, so the sorted ones stay asleep.
+        readonly MaterialPropertyBlock single=new();
+        readonly Vector4[] shiftOne=new Vector4[1], roomOne=new Vector4[1];
+        void Moving()
+        {
+            var eye=game.eyes.transform.position;
+            foreach(var v in order)
+            {
+                if(!v.Root) continue;
+                var frame=Matrix4x4.TRS(v.Root.position,v.Root.rotation,Vector3.one);
+                foreach(var m in v.Movers)
+                {
+                    var pose=m.Part==Part.SolarFace?Face(m.At,m.Angle,m.Tilt):m.Part==Part.Ram?Matrix4x4.TRS(m.At+Vector3.up*m.Angle,m.Turn,Vector3.one):
+                        Matrix4x4.TRS(m.At,m.Turn*(m.Part==Part.Rotor?Quaternion.Euler(0,m.Angle,0):Quaternion.Euler(m.Angle,0,0)),Vector3.one);
+                    One(m.Part,frame*pose,m.Shift,m.Room,(frame.MultiplyPoint3x4(m.At)-eye).magnitude);
+                }
+                if(!v.Site.Cable.Free && v.Distance<Solid && End(v.Site,out var at,out var way,out var facing))
+                    One(Part.Plug,frame*Matrix4x4.TRS(at-way*(v.Site.Cable.Plugged?.205f:.1f),facing,Vector3.one),default,new Vector4(0,0,0,1),(frame.MultiplyPoint3x4(at)-eye).magnitude);
+            }
+            Ports();
+        }
+
+        void One(Part part,in Matrix4x4 pose,Vector4 shift,Vector4 room,float distance)
+        {
+            HomeParts.Load();
+            ghost[0]=pose;
+            shiftOne[0]=shift;
+            roomOne[0]=room;
+            single.SetVectorArray("_HomeShift",shiftOne);
+            single.SetVectorArray("_HomeRoom",roomOne);
+            var look=new RenderParams(HomeParts.Solid) { matProps=single, shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true };
+            Graphics.RenderMeshInstanced(look,HomeParts.Of(part,distance<13?0:distance<46?1:2),0,ghost,1);
+            if(distance<95)
+                Graphics.RenderMeshInstanced(new RenderParams(HomeParts.Caster) { shadowCastingMode=ShadowCastingMode.ShadowsOnly, receiveShadows=false },HomeParts.Shade(part),0,ghost,1);
+        }
+
+        // Every ship that stands near has the socket. Its cover stands open for a plug.
+        float lid;
+        void Ports()
+        {
+            if(game.InOrbit || !game.Outside && !game.Exterior && game.Crew?.Active!=true) return;
+            var carried=Carried;
+            bool own=game.Model && !game.Lost && game.Crew?.Visiting!=true;
+            if(own)
+            {
+                bool open=Fed(game.FreightPeer)!=null || carried!=null && (game.transform.position-PowerPort.Seat).sqrMagnitude<36;
+                lid=MoveTowards(lid,open?1:0,Time.deltaTime*2.2f);
+                PowerPort.Draw(Vector3.zero,Quaternion.identity,lid);
+            }
+            if(game.Crew?.Active!=true) return;
+            foreach(var pilot in game.Crew.Pilots)
+                if((pilot.Peer!=game.FreightPeer || !own) && game.Crew.DeckPose(pilot.Peer,out var deck,out var turn) && (deck-game.eyes.transform.position).sqrMagnitude<120*120)
+                    PowerPort.Draw(deck,turn,Fed(pilot.Peer)!=null || carried!=null && (deck+turn*PowerPort.Seat-game.transform.position).sqrMagnitude<36?1:0);
+        }
+
+        // The sight line on a port. Zero is this pilot's own ship.
+        internal bool AimPort(Ray ray,out int ship)
+        {
+            ship=-1;
+            if(game.InOrbit || !game.Outside) return false;
+            bool Test(int peer,Vector3 deck,Quaternion turn)
+            {
+                var back=Quaternion.Inverse(turn);
+                var local=new Ray(back*(ray.origin-deck),back*ray.direction);
+                return PowerPort.Hit(local,out float d) && !(Physics.Raycast(ray,out var solid,d,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && solid.distance<d-.4f);
+            }
+            if(game.Model && game.Crew?.Visiting!=true && Test(game.FreightPeer,Vector3.zero,Quaternion.identity)) { ship=game.FreightPeer; return true; }
+            if(game.Crew?.Active!=true) return false;
+            foreach(var pilot in game.Crew.Pilots)
+                if((pilot.Peer!=game.FreightPeer || game.Crew.Visiting) && game.Crew.DeckPose(pilot.Peer,out var deck,out var turn) && Test(pilot.Peer,deck,turn)) { ship=pilot.Peer; return true; }
+            return false;
+        }
+
+        // The plug goes to the home if the ship has something to give.
+        internal HomeLever Wish(int ship)
+        {
+            if(ship!=game.FreightPeer) return HomeLever.Off;
+            return game.Power.Reactor?.Enabled==true || game.Power.Percent>20?HomeLever.FromShip:HomeLever.Off;
+        }
+
+        internal string CarryPrompt()
+        {
+            if(Carried is not HomeSite site || !site.Find(HomeKind.PowerPost,out var post)) return "";
+            if(!game.Model && game.Crew?.Active!=true) return "This ship has no ground port     E at the post to stow";
+            float left=HomeCable.Length-(Into(site,game.transform.position)-post.Position).magnitude;
+            string text=$"Ship cable    {Max(0,left):0} m left";
+            return game.Model && Lying(game) && game.Crew?.Visiting!=true?text+"    "+game.Bearing("Ground port",PowerPort.Seat):text;
+        }
+
+        // The turbine
+
+        // Three soft strokes in four seconds, drawn from filtered noise.
+        static AudioClip Swishes()
+        {
+            const int rate=22050, length=rate*4;
+            var random=new System.Random(41);
+            var wave=new float[length];
+            float low=0, band=0;
+            for(int pass=0;pass<2;pass++)
+                for(int i=0;i<length;i++)
+                {
+                    float t=i/(float)length, stroke=.5f+.5f*Cos(2*PI*(3*t-.12f));
+                    float cut=.035f+.05f*stroke*stroke;
+                    low+=cut*((float)random.NextDouble()*2-1-low);
+                    band+=.012f*(low-band);
+                    wave[i]=(low-band)*(.16f+.84f*stroke*stroke*stroke);
+                }
+            // Fade the seam into itself.
+            const int seam=rate/8;
+            for(int i=0;i<seam;i++) wave[i]=Lerp(wave[length-seam+i],wave[i],i/(float)seam);
+            float peak=0;
+            foreach(float s in wave) peak=Max(peak,Abs(s));
+            for(int i=0;i<length;i++) wave[i]*=.8f/Max(peak,1e-5f);
+            var clip=AudioClip.Create("Turbine",length-seam,1,rate,false);
+            clip.SetData(wave[..(length-seam)],0);
+            return clip;
+        }
+
+        void Swish(float dt)
+        {
+            float gain=0;
+            if(order.Count>0 && order[0].Awake && !Indoors)
+            {
+                var v=order[0];
+                var ear=game.eyes.transform.position;
+                float nearest=15*15;
+                foreach(var m in v.Movers)
+                {
+                    if(m.Part!=Part.Rotor) continue;
+                    var at=v.Root.TransformPoint(m.At+Vector3.up*1.2f);
+                    float range=(at-ear).sqrMagnitude;
+                    if(range>=nearest) continue;
+                    nearest=range;
+                    swish.transform.position=at;
+                    float turn=m.Rate/1250;
+                    gain=.13f*Clamp01(turn*1.4f);
+                    swish.pitch=Clamp(.45f+.95f*turn,.45f,1.3f);
+                }
+            }
+            gain*=game.Settings.ambience;
+            swish.volume=MoveTowards(swish.volume,gain,dt*.25f);
+            if(swish.volume>0)
+            {
+                if(!stroke) swish.clip=stroke=Swishes();
+                if(!swish.isPlaying) swish.Play();
+            }
+            else if(swish.isPlaying) swish.Pause();
+        }
+    }
+}

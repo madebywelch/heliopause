@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Heliopause
 {
     // Stored in saves and exchanged with the crew. Append only.
-    public enum CellPlace : byte { Bay, Dock, Hands, Deck, Ground, Lost }
+    public enum CellPlace : byte { Bay, Dock, Hands, Deck, Ground, Lost, Home }
     public enum CellAction : byte { Take, Fit, SetDown, Recover }
 
     [Serializable]
@@ -13,8 +13,9 @@ namespace Heliopause
     {
         public const double Capacity=4.8; // kWh
         public const float Kilograms=24;
-        // Bay, Dock and Deck name the ship. Hands names the carrier. Home is
-        // the ship that brought the cell and gets it back from a depot.
+        // Bay, Dock and Deck name the ship. Hands names the carrier. In a home
+        // the slot is sixteen times its number plus the socket. The field Home
+        // is the ship that brought the cell and gets it back from a depot.
         public int Id, Home, Ship, Slot, Revision;
         public CellPlace Place;
         public double Charge=Capacity;
@@ -47,6 +48,7 @@ namespace Heliopause
                     CellPlace.Ground=>posed && (uint)World<OceanWorld.WorldCount &&
                         Math.Abs(East)<=OceanWorld.Radius*Math.PI*.5+.01 && Math.Abs(North)<=OceanWorld.Radius*Math.PI+.01,
                     CellPlace.Lost=>true,
+                    CellPlace.Home=>Ship==-1 && Slot is >=HomeShape.Sockets and <=ushort.MaxValue,
                     _=>false
                 };
             }
@@ -213,8 +215,9 @@ namespace Heliopause
         public bool Fit(int id,int revision,int peer,CellPlace place,int ship,int slot,int found=0,int foundRevision=0)
         {
             var cell=Current(id,revision);
-            if(cell?.Place!=CellPlace.Hands || cell.Ship!=peer || ship<0 ||
-                place is not (CellPlace.Bay or CellPlace.Dock) || (uint)slot>=(place==CellPlace.Bay?Bays:Slots)) return false;
+            if(cell?.Place!=CellPlace.Hands || cell.Ship!=peer || !(place==CellPlace.Home ?
+                ship==-1 && slot is >=HomeShape.Sockets and <=ushort.MaxValue :
+                ship>=0 && place is CellPlace.Bay or CellPlace.Dock && (uint)slot<(place==CellPlace.Bay?Bays:Slots))) return false;
             var old=At(place,ship,slot);
             if((old?.Id??0)!=found || old!=null && old.Revision!=foundRevision) return false;
             Move(cell,place,ship,slot);
@@ -259,6 +262,29 @@ namespace Heliopause
             return true;
         }
 
+        // A home that could not be read cannot keep its cells. Freight has them.
+        internal void Orphan(Func<int,bool> stands)
+        {
+            foreach(var cell in cells) if(cell.Place==CellPlace.Home && !stands(cell.Slot)) Move(cell,CellPlace.Lost,-1,0);
+        }
+
+        // Left in homes by earlier flights. The numbers of a new ship's own
+        // four cells start at one, so these count from a thousand.
+        internal const int Kept=1000;
+        internal void Inherit(IReadOnlyList<FuelCell> former,int home)
+        {
+            if(former==null) return;
+            int id=Kept;
+            foreach(var old in former)
+            {
+                if(old?.Valid!=true || old.Place!=CellPlace.Home || At(CellPlace.Home,-1,old.Slot)!=null || cells.Count>=Limit-Issued) continue;
+                do id++; while(Find(id)!=null);
+                var cell=old.Copy();
+                (cell.Id,cell.Home,cell.Revision)=(id,home,0);
+                cells.Add(cell);
+            }
+        }
+
         public FuelCell Missing(int home)
         {
             foreach(var cell in cells) if(cell.Place==CellPlace.Lost && cell.Home==home) return cell;
@@ -274,7 +300,7 @@ namespace Heliopause
         // A departing pilot takes their ship and what is aboard it. One in a
         // guest's hands stays in the dock they were visiting. A borrowed cell
         // goes through freight recovery, back to the ship that lent it. What
-        // stands on the ground passes to the heir's ship. Returns the cells
+        // stands on the ground or in a home passes to the heir's ship. Returns the cells
         // that left the session, as they were.
         internal List<FuelCell> Depart(int peer,int aboard=-1,int heir=-1)
         {
@@ -291,7 +317,7 @@ namespace Heliopause
                 }
                 if(cell.Home!=peer) continue;
                 // Whoever has it now keeps it.
-                if(cell.Ship>=0 || cell.Place==CellPlace.Ground && heir>=0)
+                if(cell.Ship>=0 || cell.Place is CellPlace.Ground or CellPlace.Home && heir>=0)
                 {
                     cell.Home=cell.Ship>=0?cell.Ship:heir;
                     cell.Revision++;
@@ -330,7 +356,7 @@ namespace Heliopause
                 {
                     var other=list[j];
                     if(other.Id==cell.Id || other.Place==cell.Place && other.Ship==cell.Ship && other.Slot==cell.Slot &&
-                        cell.Place is CellPlace.Bay or CellPlace.Dock or CellPlace.Hands) return false;
+                        cell.Place is CellPlace.Bay or CellPlace.Dock or CellPlace.Hands or CellPlace.Home) return false;
                 }
             }
             return true;

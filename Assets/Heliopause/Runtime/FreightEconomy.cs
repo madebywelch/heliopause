@@ -53,6 +53,28 @@ namespace Heliopause
             return Report($"Ship repaired   -{cost:N0} cr");
         }
 
+        // Building stock for the racks of the ship, from any terminal.
+        internal const int StockKg=250, StockPrice=300;
+        internal string CanRestock(Expedition game)
+        {
+            var reason=Docked(game);
+            if(reason!=null) return reason;
+            if(game.Crew?.Active==true && !game.Crew.IsHost) return "Host only";
+            if(!game.Depot.Attending(game)) return "Land by a terminal";
+            if(game.Home.Ledger.Stock(game.FreightPeer)>HomeLedger.Issued-StockKg) return "Racks are full";
+            return StockPrice>Credits?"Insufficient credits":null;
+        }
+
+        internal bool Restock(Expedition game)
+        {
+            var reason=CanRestock(game);
+            if(reason!=null) return Report(reason,false);
+            Credits-=StockPrice;
+            int kg=game.Home.Ledger.Restock(game.FreightPeer,StockKg);
+            Persist(game);
+            return Report($"Building stock   +{kg} kg   -{StockPrice} cr");
+        }
+
         public bool PayCrew(string uniqueId,int amount)
         {
             if(amount<=0 || Credits>int.MaxValue-amount || uniqueId?.Length!=32 ||

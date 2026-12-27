@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -18,9 +19,13 @@ namespace Heliopause
         public bool Sounder;
         public int Credits, Focus;
         public Shipment[] Cargo;
+        // Three unique tools and one bottle, as written before stacks.
         public Inventory.Tool[] Slots;
+        public double Reserve;
+        public ItemStack[] Pack, Stores;
+        public HomeRecord Homes;
         public int Selected;
-        public double Reserve, Suit, Oxygen;
+        public double Suit, Oxygen;
         public int Target;
         // Older saves always held a target, chosen by the pilot or not.
         public bool Plotted;
@@ -51,6 +56,8 @@ namespace Heliopause
         // Builds from before ship numbers would fly any later ship as a Kestrel.
         // Its saves carry a version they refuse.
         internal static int SchemaFor(int ship) => ship>ShipType.Sounder.Id?Schema+1:Schema;
+
+        internal JourneyRecord Copy() => (JourneyRecord)MemberwiseClone();
 
         internal bool Valid()
         {
@@ -127,8 +134,9 @@ namespace Heliopause
         internal static bool Valid(FuelCell[] cells,bool sounder)
         {
             if(!(cells?.Length>0)) return true;
-            if(!sounder || !CellLedger.Valid(cells)) return false;
-            foreach(var cell in cells) if(cell.Home!=0 || cell.Ship>0) return false;
+            if(!CellLedger.Valid(cells)) return false;
+            // Any ship may have come from a home where a Sounder left some.
+            foreach(var cell in cells) if(cell.Home!=0 || cell.Ship>0 || !sounder && cell.Place!=CellPlace.Home) return false;
             return true;
         }
     }
@@ -232,10 +240,15 @@ namespace Heliopause
 
     public sealed partial class Inventory
     {
+        // Journeys from before stacks carry the three tools and one bottle.
+        static bool Former(JourneyRecord data) => !(data.Pack?.Length>0);
+
         internal static bool ValidPack(JourneyRecord data)
         {
-            if(data.Slots?.Length!=SlotCount || (uint)data.Selected>=SlotCount ||
-                !(data.Reserve is >=0 and <=Cartridge)) return false;
+            if((uint)data.Selected>=SlotCount) return false;
+            if(!Former(data)) return ItemStore.Valid(data.Pack,ItemStore.Pack) &&
+                (!(data.Stores?.Length>0) || ItemStore.Valid(data.Stores,ItemStore.Ship));
+            if(data.Slots?.Length!=SlotCount || !(data.Reserve is >=0 and <=180)) return false;
             int present=0;
             foreach(var tool in data.Slots)
             {
@@ -248,18 +261,292 @@ namespace Heliopause
 
         internal void Capture(JourneyRecord state)
         {
-            state.Slots=(Tool[])slots.Clone();
-            state.Selected=Selected;
-            state.Reserve=Reserve;
+            state.Pack=(ItemStack[])Store.Slots.Clone();
+            state.Selected=Math.Min(Selected,SlotCount-1);
         }
 
         internal void Restore(JourneyRecord state)
         {
             Reset();
-            state.Slots.CopyTo(slots,0);
+            if(!Former(state)) Store.Load(state.Pack);
+            else
+            {
+                Store.Clear();
+                for(int i=0;i<SlotCount;i++)
+                {
+                    if(state.Slots[i]==Tool.None) continue;
+                    Store.Slots[i]=ItemStack.Of(state.Slots[i]);
+                    if(state.Slots[i]==Tool.Cartridge) Store.Slots[i].Charge=state.Reserve;
+                }
+                // The new tools take their own keys if those are still free.
+                foreach(var item in new[]{Tool.Builder,Tool.Kit})
+                    if(Store.Slots[(int)item-1].Empty) Store.Slots[(int)item-1]=ItemStack.Of(item);
+                    else Store.Add(item);
+            }
             Selected=state.Selected;
-            Reserve=state.Reserve;
             CountStored();
+        }
+
+    }
+
+    // Homes stay on their planets from one flight to the next. A home that
+    // cannot be read never costs the journey, and the journey never costs a home:
+    // it goes back into the next save as it was.
+    [Serializable]
+    internal sealed class HomeRecord
+    {
+        public bool Present;
+        public int Stock;
+        public SiteRecord[] Sites;
+        // Stock that friends had left in their ships when they last went.
+        public VisitorRecord[] Visitors;
+
+        [Serializable]
+        internal struct VisitorRecord
+        {
+            public string Id;
+            public int Kg;
+        }
+
+        internal static int Kits(ItemStack[] slots)
+        {
+            int n=0;
+            if(slots!=null) foreach(var s in slots) if(s.Item==Inventory.Tool.Kit) n+=s.Count;
+            return n;
+        }
+
+        // Stock that the next ship starts with, since its new pack brings one kit.
+        internal static int Racks(int stock,int kits) => Math.Max(0,stock+Items.KitKg*(kits-1));
+
+        [Serializable]
+        internal struct SiteRecord
+        {
+            public int Id, Stock, Revision;
+            public HomeAnchor Anchor;
+            // Metres of the planet that the anchor was measured on.
+            public double Radius;
+            public string Name;
+            // Four bytes for a panel, twelve for a fitting, ten for a room.
+            public string Panels, Fittings, Air;
+            // Clocks of the planets and the weather, and the charge of every store.
+            public double Epoch, Weather;
+            public string Power;
+            public LockerRecord[] Lockers;
+        }
+
+        [Serializable]
+        internal struct LockerRecord
+        {
+            public int Id;
+            public ItemStack[] Slots;
+        }
+
+        internal static HomeRecord Capture(HomeLedger ledger,int peer)
+        {
+            var record=new HomeRecord { Present=true, Stock=ledger.Stock(peer) };
+            var sites=new List<SiteRecord>();
+            foreach(var site in ledger.Sites)
+            {
+                var lockers=new List<LockerRecord>();
+                foreach(var pair in site.Lockers) lockers.Add(new LockerRecord { Id=pair.Key, Slots=(ItemStack[])pair.Value.Slots.Clone() });
+                sites.Add(new SiteRecord { Id=site.Id, Stock=site.Stock, Revision=site.Revision, Anchor=site.Anchor, Radius=OceanWorld.Radius, Name=site.Name,
+                    Panels=Convert.ToBase64String(HomeCode.Panels(site)), Fittings=Convert.ToBase64String(HomeCode.Fittings(site)),
+                    Air=Convert.ToBase64String(HomeCode.Air(site)), Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather,
+                    Power=double.IsNaN(site.Epoch)?"":Convert.ToBase64String(HomeCode.Power(site)), Lockers=lockers.ToArray() });
+            }
+            sites.AddRange(ledger.Unread);
+            record.Sites=sites.ToArray();
+            var visitors=new List<VisitorRecord>();
+            foreach(var v in ledger.Visitors) if(visitors.Count<64) visitors.Add(new VisitorRecord { Id=v.Key, Kg=v.Value });
+            record.Visitors=visitors.ToArray();
+            return record;
+        }
+
+        internal static void Restore(HomeRecord record,HomeLedger ledger,int peer,IHomeWorld world)
+        {
+            ledger.Clear();
+            bool known=record?.Present==true;
+            ledger.Provision(peer,known && record.Stock is >=0 and <=1000000?record.Stock:HomeLedger.Issued);
+            if(known && record.Visitors!=null) foreach(var v in record.Visitors) if(v.Id?.Length>0 && v.Kg is >=0 and <=1000000) ledger.Visitors[v.Id]=v.Kg;
+            if(!known || record.Sites==null) return;
+            foreach(var saved in record.Sites)
+            {
+                if(!Read(saved,peer,out var site) || ledger.Find(site.Id)!=null)
+                {
+                    ledger.Unread.Add(saved);
+                    Debug.LogWarning($"Home {saved.Id} could not be read. It stays in the save.");
+                    continue;
+                }
+                ledger.Adopt(site,world);
+                HomeCode.Air(site,Convert.FromBase64String(saved.Air??""));
+                HomeCode.Power(site,Convert.FromBase64String(saved.Power??""),saved.Epoch,saved.Weather);
+            }
+        }
+
+        static bool Read(in SiteRecord saved,int owner,out HomeSite site)
+        {
+            var anchor=saved.Anchor;
+            // On a planet of another size a home keeps its latitude and longitude.
+            if(saved.Radius>1 && saved.Radius!=OceanWorld.Radius)
+            {
+                anchor.East*=OceanWorld.Radius/saved.Radius;
+                anchor.North*=OceanWorld.Radius/saved.Radius;
+            }
+            site=new HomeSite { Id=(byte)saved.Id, Owner=owner, Anchor=anchor, Name=HomeLedger.Clean(saved.Name), Stock=saved.Stock, Revision=Math.Max(1,saved.Revision) };
+            if(saved.Id is <1 or >255 || saved.Stock is <0 or >1000000 || !anchor.Valid) return false;
+            try
+            {
+                if(!HomeCode.Panels(site,Convert.FromBase64String(saved.Panels??"")) || !HomeCode.Fittings(site,Convert.FromBase64String(saved.Fittings??""))) return false;
+                Convert.FromBase64String(saved.Air??"");
+                Convert.FromBase64String(saved.Power??"");
+            }
+            catch(FormatException) { return false; }
+            if(saved.Lockers!=null)
+                foreach(var locker in saved.Lockers)
+                {
+                    // What a locker held can be lost. The home around it stays.
+                    if(!site.Lockers.TryGetValue((ushort)locker.Id,out var store) || !store.Load(locker.Slots))
+                        Debug.LogWarning($"A locker of home {saved.Id} could not be read.");
+                }
+            return site.Parts.Count>0 || site.Stock>0;
+        }
+    }
+
+    // The same few bytes in the save and on the wire.
+    internal static class HomeCode
+    {
+        internal const int PanelBytes=4, FittingBytes=12, RoomBytes=10;
+
+        internal static byte[] Panels(HomeSite site)
+        {
+            var bytes=new byte[site.Parts.Count*PanelBytes];
+            int i=0;
+            foreach(var p in site.Parts.Values)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i),p.Key);
+                bytes[i+2]=(byte)p.Kind;
+                // Nobody left a door open behind them.
+                bytes[i+3]=(byte)(p.State&~HomePart.Open);
+                i+=PanelBytes;
+            }
+            return bytes;
+        }
+
+        internal static bool Panels(HomeSite site,ReadOnlySpan<byte> bytes)
+        {
+            if(bytes.Length%PanelBytes!=0 || bytes.Length>HomeShape.Parts*PanelBytes) return false;
+            for(int i=0;i<bytes.Length;i+=PanelBytes)
+            {
+                var part=new HomePart(BinaryPrimitives.ReadUInt16LittleEndian(bytes[i..]),(HomeKind)bytes[i+2],bytes[i+3]);
+                if(!HomeShape.Fits(part.Kind,part.Key) || !site.Parts.TryAdd(part.Key,part)) return false;
+            }
+            return true;
+        }
+
+        internal static byte[] Fittings(HomeSite site)
+        {
+            var bytes=new byte[site.Fittings.Count*FittingBytes];
+            int i=0;
+            foreach(var f in site.Fittings.Values)
+            {
+                Write(bytes.AsSpan(i),f);
+                i+=FittingBytes;
+            }
+            return bytes;
+        }
+
+        internal static void Write(Span<byte> to,in HomeFitting f)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(to,f.Id);
+            to[2]=(byte)f.Kind;
+            to[3]=f.State;
+            BinaryPrimitives.WriteInt16LittleEndian(to[4..],f.X);
+            BinaryPrimitives.WriteInt16LittleEndian(to[6..],f.Y);
+            BinaryPrimitives.WriteInt16LittleEndian(to[8..],f.Z);
+            to[10]=f.Yaw;
+            to[11]=(byte)f.Mount;
+        }
+
+        internal static bool Read(ReadOnlySpan<byte> from,out HomeFitting f)
+        {
+            f=default;
+            if(from.Length<FittingBytes) return false;
+            f=new HomeFitting { Id=BinaryPrimitives.ReadUInt16LittleEndian(from), Kind=(HomeKind)from[2], State=from[3],
+                X=BinaryPrimitives.ReadInt16LittleEndian(from[4..]), Y=BinaryPrimitives.ReadInt16LittleEndian(from[6..]),
+                Z=BinaryPrimitives.ReadInt16LittleEndian(from[8..]), Yaw=from[10], Mount=(HomeMount)from[11] };
+            return HomeShape.Fitted(f.Kind) && f.Yaw<24 && f.Mount<=HomeMount.Ground;
+        }
+
+        internal static bool Fittings(HomeSite site,ReadOnlySpan<byte> bytes)
+        {
+            if(bytes.Length%FittingBytes!=0 || bytes.Length>HomeShape.Fittings*FittingBytes) return false;
+            for(int i=0;i<bytes.Length;i+=FittingBytes)
+            {
+                if(!Read(bytes[i..],out var f) || f.Id==0 || !site.Fittings.TryAdd(f.Id,f)) return false;
+                if(f.Kind==HomeKind.Locker) site.Lockers[f.Id]=new ItemStore(ItemStore.Locker);
+            }
+            return true;
+        }
+
+        internal static byte[] Air(HomeSite site)
+        {
+            var bytes=new byte[site.Air.Rooms.Count*RoomBytes];
+            int i=0;
+            foreach(var g in site.Air.Rooms)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i),g.Room.Id);
+                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(i+2),(int)Math.Round(g.Pressure*10000));
+                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(i+6),(int)Math.Round(g.Oxygen*10000));
+                i+=RoomBytes;
+            }
+            return bytes;
+        }
+
+        internal static void Air(HomeSite site,ReadOnlySpan<byte> bytes)
+        {
+            for(int i=0;i+RoomBytes<=bytes.Length;i+=RoomBytes)
+                site.Air.Set(BinaryPrimitives.ReadUInt16LittleEndian(bytes[i..]),BinaryPrimitives.ReadInt32LittleEndian(bytes[(i+2)..])/10000d,
+                    BinaryPrimitives.ReadInt32LittleEndian(bytes[(i+6)..])/10000d);
+        }
+
+        // The cable, how many batteries there are, then ten bytes for each store.
+        internal const int StoreBytes=10;
+        internal static byte[] Power(HomeSite site)
+        {
+            var power=site.Power;
+            var bytes=new byte[2+(power.Batteries.Count+power.Reserves.Count)*StoreBytes];
+            bytes[0]=(byte)((site.Cable.Plugged?4:0)|(int)site.Cable.Lever);
+            bytes[1]=(byte)power.Batteries.Count;
+            int i=2;
+            void Add(List<HomePower.Store> list)
+            {
+                foreach(var s in list)
+                {
+                    BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i),s.Id);
+                    BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(i+2),BitConverter.DoubleToInt64Bits(s.Charge));
+                    i+=StoreBytes;
+                }
+            }
+            Add(power.Batteries);
+            Add(power.Reserves);
+            return bytes;
+        }
+
+        // Homes from before there was power start their clocks when they are
+        // first seen, with empty batteries and full shelter doors.
+        internal static void Power(HomeSite site,ReadOnlySpan<byte> bytes,double epoch,double weather)
+        {
+            if(bytes.Length==0) foreach(var door in site.Power.Reserves.ToArray()) site.Power.Set(door.Id,false,HomePower.Reserve);
+            if(bytes.Length<2 || (bytes.Length-2)%StoreBytes!=0 || !(epoch is >=0 and <=1e10) || !(weather is >=0 and <=1e10)) return;
+            site.Clock(epoch,weather);
+            // Only a cable to the ship of this journey is kept. The game checks its reach.
+            if((bytes[0]&4)!=0 && (bytes[0]&3)<=(int)HomeLever.ToShip && site.Has(HomeKind.PowerPost))
+                site.Cable=new HomeCable { Carrier=-1, Ship=site.Owner, Lever=(HomeLever)(bytes[0]&3), Count=1 };
+            for(int i=0;2+(i+1)*StoreBytes<=bytes.Length;i++)
+            {
+                var store=bytes[(2+i*StoreBytes)..];
+                site.Power.Set(BinaryPrimitives.ReadUInt16LittleEndian(store),i<bytes[1],BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(store[2..])));
+            }
         }
     }
 

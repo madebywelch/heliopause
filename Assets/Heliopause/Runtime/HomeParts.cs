@@ -1,0 +1,254 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Kind=Heliopause.HullFinish.Kind;
+using Object=UnityEngine.Object;
+
+namespace Heliopause
+{
+    // Meshes and finishes shared by every home. Tools/Blender/home.py writes
+    // the parts in this order, each at three levels of detail.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // Loaded once and shared by every home.
+    internal static class HomeParts
+    {
+        internal enum Part
+        {
+            Deck, Wall, Window, Door, Leaf, Roof, FieldFloor, FieldWall, FieldRoof, FieldDoor, FieldLeaf,
+            Rim, Node, Post, FieldRim, FieldPost, Leg, Pad, Step, Stringer, Handrail, Stanchion,
+            Lamp, Locker, AirUnit, Panel, Pane, LeafGlass, FieldGlow, Lens,
+            Solar, SolarFace, Turbine, Rotor, Battery, Light, PowerPost, Lever, Plug, Dock,
+            Press, Ram, Bale, Bunk, Table, Chair, Shelf, Eave, EaveCorner, Downpipe, Cowl, Hatch
+        }
+        internal const int Count=(int)Part.Hatch+1, Levels=3;
+        static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
+        const int Glow=10, Glass=11, Finishes=14;
+        internal static readonly Color Warm=new(1,.81f,.58f);
+
+        // One submesh in all opaque finishes. The number of each finish lies in
+        // the second texture coordinate and the shader looks it up.
+        static readonly Mesh[] models=new Mesh[Count*Levels];
+        // The middle level again, one submesh for each finish, to draw pictures from.
+        static readonly (Mesh mesh,Material[] finish)[] drawings=new (Mesh,Material[])[Count];
+        // Plain leaves, or one submesh of the coarsest level, cast the shadow.
+        static readonly Mesh[] casters=new Mesh[Count];
+        static Material[] finishes;
+        internal static Material Solid { get; private set; }
+        internal static Material Pane => finishes[Glass];
+        internal static Material Ghost { get; private set; }
+        internal static Material Caster { get; private set; }
+
+        internal static Mesh Of(Part part,int level) => models[(int)part*Levels+level];
+        internal static (Mesh mesh,Material[] finish) Drawing(Part part) => drawings[(int)part];
+        internal static Mesh Shade(Part part) => casters[(int)part];
+        internal static bool Lit(Part part) => part is Part.FieldGlow or Part.Lens;
+        internal static bool Clear(Part part) => part is Part.Pane or Part.LeafGlass;
+
+        internal static Part Of(HomeKind kind) => kind switch
+        {
+            HomeKind.Deck=>Part.Deck, HomeKind.Wall=>Part.Wall, HomeKind.Window=>Part.Window, HomeKind.Door=>Part.Door,
+            HomeKind.Roof=>Part.Roof, HomeKind.Steps=>Part.Step, HomeKind.FieldFloor=>Part.FieldFloor, HomeKind.FieldWall=>Part.FieldWall,
+            HomeKind.FieldRoof=>Part.FieldRoof, HomeKind.FieldDoor=>Part.FieldDoor, HomeKind.Lamp=>Part.Lamp,
+            HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel=>Part.Panel,
+            HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,
+            HomeKind.Dock=>Part.Dock, HomeKind.Press=>Part.Press, HomeKind.Bunk=>Part.Bunk, HomeKind.Table=>Part.Table,
+            HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf,
+            _=>throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+
+        // Layers of blocks that stand for the stock of a home.
+        internal static int Heap(int kg) => Mathf.Clamp((kg+79)/80,0,12);
+
+        static Material Surface(string name,Kind kind,uint low,uint high,float rough)
+        {
+            var m=HullFinish.Create(name,kind,HullFinish.Place.Home,HullFinish.Rgb(low),HullFinish.Rgb(high),0,rough,0);
+            m.enableInstancing=true;
+            return m;
+        }
+
+        internal static void Load()
+        {
+            if(finishes!=null) return;
+            var asset=Resources.Load<TextAsset>("Home");
+            if(!asset) throw new FileNotFoundException("Missing Resources/Home.bytes. Run Tools/Blender/home.py");
+            Material Lamp(string name,float glow)
+            {
+                var m=Surface(name,Kind.Glaze,0xf4e4c6,0xf4e4c6,.5f);
+                m.SetColor("_EmissionColor",Warm*glow);
+                return m;
+            }
+            Solid=Surface("Home",Kind.Paint,0xffffff,0xffffff,.5f);
+            // Only the far side casts, a finger's breadth behind the lit skin.
+            Caster=Surface("Home shadow",Kind.Rubber,0,0,1);
+            Caster.SetFloat("_Cull",1);
+            Ghost=new Material(Resources.Load<Shader>("HomeGhost")){name="Home preview",enableInstancing=true};
+            finishes=new Material[Finishes]{
+                Surface("Home gasket",Kind.Rubber,0x24282a,0x24282a,.6f),
+                Surface("Home frame",Kind.Metal,0x86857f,0x86857f,.5f),
+                Surface("Home cassette",Kind.Paint,0xc9bea6,0xc9bea6,.56f),
+                Surface("Home latch",Kind.Paint,0xc9642a,0xc9642a,.5f),
+                Surface("Home fastener",Kind.Metal,0xa9b0b2,0xa9b0b2,.46f),
+                Surface("Home core",Kind.Rubber,0x1a1f22,0x1a1f22,.7f),
+                Surface("Home liner",Kind.Paint,0xb9b09d,0xb9b09d,.62f),
+                Surface("Home tread",Kind.Grit,0x565b5b,0x565b5b,.7f),
+                Surface("Shelter laminate",Kind.Cloth,0xb8a883,0xd6c9aa,.8f),
+                Surface("Shelter lining",Kind.Cloth,0xa38f69,0xbfae8a,.84f),
+                Lamp("Home lamp",7),
+                new Material(Resources.Load<Shader>("HomeGlass")){name="Home glazing",enableInstancing=true},
+                Surface("Home screen",Kind.Glaze,0x0b1316,0x0b1316,.3f),
+                // Dark matte cells under dusty glass. No blue shine.
+                Surface("Home cells",Kind.Rubber,0x171b20,0x171b20,.42f)
+            };
+            // Lamps need no dirt of their own.
+            finishes[Glow].SetFloat("_Soil",0);
+            var table=new Vector4[56];
+            for(int i=0;i<Finishes;i++)
+            {
+                if(i==Glass) continue;
+                var m=finishes[i];
+                Vector4 low=m.GetColor("_BaseColor").linear, high=m.GetColor("_Tint").linear;
+                low.w=m.GetFloat("_Metallic");
+                high.w=m.GetFloat("_Smoothness");
+                table[4*i]=low;
+                table[4*i+1]=high;
+                table[4*i+2]=new Vector4(m.GetFloat("_Grain"),m.GetFloat("_Pitch"),m.GetFloat("_Relief"),m.GetFloat("_Wear"));
+                table[4*i+3]=new Vector4(m.GetFloat("_Soil"),m.GetFloat("_Deck"),i==Glow?7:0,0);
+            }
+            Shader.SetGlobalVectorArray("_HomeFinish",table);
+            // Sand is the cassette's own colour. The others are as dull as earth and stone.
+            var paint=new Vector4[HomePart.Paints];
+            for(int i=0;i<paint.Length;i++) paint[i]=HullFinish.Rgb(Coats[i]);
+            Shader.SetGlobalVectorArray("_HomePaint",paint);
+            try
+            {
+                using var packed=new MemoryStream(asset.bytes,false);
+                using var gzip=new GZipStream(packed,CompressionMode.Decompress);
+                using var input=new BinaryReader(gzip);
+                if(input.ReadUInt32()!=0x31424848) throw new InvalidDataException("Expected HHB1 home parts");
+                for(int i=0;i<Count;i++)
+                    for(int level=0;level<Levels;level++) Read(input,(Part)i,level);
+                if(gzip.ReadByte()!=-1) throw new InvalidDataException("Unexpected trailing home geometry");
+            }
+            finally { Resources.UnloadAsset(asset); }
+        }
+
+        static void Read(BinaryReader input,Part part,int level)
+        {
+            int count=input.ReadInt32(), slots=input.ReadInt32();
+            if(count<=0 || count>4*ushort.MaxValue || slots<=0 || slots>Finishes)
+                throw new InvalidDataException($"Invalid {part} geometry");
+            var vertices=input.ReadBytes(count*24);
+            if(vertices.Length!=count*24) throw new EndOfStreamException();
+            var layout=new[]{new VertexAttributeDescriptor(VertexAttribute.Position),new VertexAttributeDescriptor(VertexAttribute.Normal)};
+            var drawing=level==1?new Mesh{name=$"Home {part} drawing"}:null;
+            var used=new Material[slots];
+            if(drawing!=null)
+            {
+                drawing.SetVertexBufferParams(count,layout);
+                drawing.SetVertexBufferData(vertices,0,0,vertices.Length);
+                drawing.subMeshCount=slots;
+            }
+            var numbers=new Vector2[count];
+            var all=new System.Collections.Generic.List<int>();
+            for(int i=0;i<slots;i++)
+            {
+                int finish=input.ReadInt32(), n=input.ReadInt32(), first=input.ReadInt32();
+                if(finish<0 || finish>=Finishes || n<=0 || n>500000 || n%3!=0 || first<0 || first>=count)
+                    throw new InvalidDataException($"Invalid {part} finish or triangles");
+                used[i]=finishes[finish];
+                var indices=new ushort[n];
+                Buffer.BlockCopy(input.ReadBytes(n*2),0,indices,0,n*2);
+                drawing?.SetIndices(indices,MeshTopology.Triangles,i,false,first);
+                // Each finish owns a run of vertices, so the number never blends.
+                for(int k=first;k<count;k++) numbers[k].y=finish;
+                foreach(var index in indices) all.Add(first+index);
+            }
+            if(drawing!=null)
+            {
+                drawing.RecalculateBounds();
+                drawings[(int)part]=(drawing,used);
+            }
+            var mesh=models[(int)part*Levels+level]=new Mesh{name=$"Home {part} {level}"};
+            mesh.SetVertexBufferParams(count,new VertexAttributeDescriptor(VertexAttribute.Position),new VertexAttributeDescriptor(VertexAttribute.Normal),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2,1));
+            mesh.SetVertexBufferData(vertices,0,0,vertices.Length);
+            mesh.SetVertexBufferData(numbers,0,0,count,1);
+            mesh.indexFormat=count>ushort.MaxValue?IndexFormat.UInt32:IndexFormat.UInt16;
+            mesh.SetIndices(all,MeshTopology.Triangles,0,false);
+            mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
+            if(level==Levels-1)
+            {
+                var caster=casters[(int)part]=new Mesh{name=$"Home {part} shadow"};
+                if(Boxes(part) is (Vector3 centre,Vector3 half)[] boxes) Hull(caster,boxes);
+                else
+                {
+                    caster.SetVertexBufferParams(count,layout);
+                    caster.SetVertexBufferData(vertices,0,0,vertices.Length);
+                    caster.SetIndices(all,MeshTopology.Triangles,0,false);
+                    caster.bounds=mesh.bounds;
+                }
+                caster.UploadMeshData(true);
+            }
+        }
+
+        // A thin leaf in each panel, nearer to its lining. The skins lie clear of
+        // it, and the leaves cross at every joint, so that no light passes there.
+        static (Vector3,Vector3)[] Boxes(Part part)
+        {
+            const float w=1.55f, low=-.16f, top=2.92f, back=.014f, thick=.026f;
+            static (Vector3,Vector3) Span(float x0,float x1,float y0,float y1,float z0,float z1) =>
+                (new Vector3(x0+x1,y0+y1,z0+z1)*.5f,new Vector3(x1-x0,y1-y0,z1-z0)*.5f);
+            return part switch
+            {
+                Part.Deck or Part.Roof=>new[]{Span(-w,w,-.127f,-.115f,-w,w)},
+                Part.FieldFloor=>new[]{Span(-w,w,-.054f,-.042f,-w,w)},
+                Part.FieldRoof=>new[]{Span(-w,w,-.226f,-.214f,-w,w)},
+                Part.Wall or Part.FieldWall=>new[]{Span(-w,w,low,top,back,thick)},
+                Part.Window=>new[]{Span(-w,w,low,.96f,back,thick),Span(-w,w,2.04f,top,back,thick),
+                    Span(-w,-1,.95f,2.05f,back,thick),Span(1,w,.95f,2.05f,back,thick)},
+                Part.Door or Part.FieldDoor=>new[]{Span(-w,-.5f,low,top,back,thick),Span(.5f,w,low,top,back,thick),Span(-.52f,.52f,2.06f,top,back,thick)},
+                Part.Leaf or Part.FieldLeaf=>new[]{Span(-.01f,.56f,.01f,2.1f,.086f,.096f)},
+                _=>null
+            };
+        }
+
+        static readonly int[] Sides={0,2,1,1,2,3, 4,5,6,5,7,6, 0,1,4,1,5,4, 2,6,3,3,6,7, 0,4,2,2,4,6, 1,3,5,3,7,5};
+        static void Hull(Mesh mesh,(Vector3 centre,Vector3 half)[] boxes)
+        {
+            var points=new Vector3[boxes.Length*8];
+            var normals=new Vector3[points.Length];
+            var triangles=new int[boxes.Length*36];
+            for(int i=0;i<boxes.Length;i++)
+            {
+                for(int k=0;k<8;k++)
+                {
+                    var corner=new Vector3((k&1)==0?-1:1,(k&2)==0?-1:1,(k&4)==0?-1:1);
+                    points[i*8+k]=boxes[i].centre+Vector3.Scale(boxes[i].half,corner);
+                    normals[i*8+k]=corner.normalized;
+                }
+                for(int k=0;k<36;k++) triangles[i*36+k]=i*8+Sides[k];
+            }
+            mesh.vertices=points;
+            mesh.normals=normals;
+            mesh.triangles=triangles;
+            mesh.RecalculateBounds();
+        }
+
+        internal static void Dispose()
+        {
+            foreach(var m in models) if(m) Object.Destroy(m);
+            foreach(var m in drawings) if(m.mesh) Object.Destroy(m.mesh);
+            foreach(var m in casters) if(m) Object.Destroy(m);
+            if(finishes!=null) foreach(var m in finishes) Object.Destroy(m);
+            if(Solid) Object.Destroy(Solid);
+            if(Caster) Object.Destroy(Caster);
+            if(Ghost) Object.Destroy(Ghost);
+            Array.Clear(models,0,models.Length);
+            Array.Clear(casters,0,casters.Length);
+            Array.Clear(drawings,0,drawings.Length);
+            finishes=null;
+        }
+    }
+}

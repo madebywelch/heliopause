@@ -8,7 +8,7 @@ namespace Heliopause
     {
         public const double CapacityKWh=2400;
         double energy=CapacityKWh;
-        double trikeKWh;
+        double trikeKWh, cableKWh;
         public Reactor Reactor { get; }
         public float Percent => (float)(energy*100/CapacityKWh);
         public float Draw { get; private set; }
@@ -47,6 +47,26 @@ namespace Heliopause
             return amount;
         }
 
+        // The ground cable has a meter of its own. What it takes is debited here
+        // and shows in the bus load of the next tick, like the trike's service.
+        internal double Give(double kWh)
+        {
+            if(!(kWh>0 && double.IsFinite(kWh))) return 0;
+            double amount=Math.Min(kWh,ServiceBudget);
+            energy-=amount;
+            cableKWh+=amount;
+            return amount;
+        }
+
+        internal double Room => CapacityKWh-energy;
+        internal double Take(double kWh)
+        {
+            if(!(kWh>0 && double.IsFinite(kWh))) return 0;
+            double amount=Math.Min(kWh,Room);
+            energy+=amount;
+            return amount;
+        }
+
         public void Tick(double seconds,float services,bool running,float throttle,float maneuver)
         {
             if(seconds<=0 || !double.IsFinite(seconds) || !float.IsFinite(services)
@@ -56,8 +76,9 @@ namespace Heliopause
             // Include the metered service load in the bus and reactor demand.
             // Its energy was debited when both bottles actually filled.
             float load=Math.Max(0,services)+engine;
-            Draw=load+(float)Math.Min(CargoTrike.MaxServiceKW,trikeKWh*3600/seconds);
-            trikeKWh=0;
+            Draw=load+(float)Math.Min(CargoTrike.MaxServiceKW,trikeKWh*3600/seconds)+
+                (float)Math.Min(HomePower.CableKW,cableKWh*3600/seconds);
+            trikeKWh=cableKWh=0;
             double boost=Reactor?.Advance(seconds,Draw)??0;
             if(boost>0) Integrate(boost,Math.Min(Draw,Reactor.BoostKW),load);
             if(seconds>boost) Integrate(seconds-boost,Reactor?.Enabled==true?Reactor.RatedKW:0,load);

@@ -1,0 +1,615 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // The end of a cable on a guest's ship. Both sides only ever send the total
+    // since the plug went in. What is lost on the way was paid for already, so
+    // a dropped link can lose energy and never make any.
+    internal sealed class HomeLink
+    {
+        internal const double Ceiling=HomePower.CableKW*1.1;
+        internal byte Count;
+        internal float At;
+        // kWh: given by the ship, taken by it, sent to it and what it has room for.
+        internal double Given, Taken, Sent, Room, Want; // Want is in kW.
+
+        // What a guest still has to put into its pack.
+        internal double Due => Math.Max(0,Sent-Taken);
+        // Room in a guest's pack, less what is still on its way there.
+        internal double Free => Math.Max(0,Room-Due);
+
+        // The host books what a ship says it gave, no faster than a cable
+        // carries it. Whatever is over that is not owed later either.
+        internal double Book(double given,double taken,double room,double seconds)
+        {
+            double moved=Math.Clamp(given-Given,0,Ceiling*Math.Max(0,seconds)/3600);
+            Given=Math.Max(Given,given);
+            Taken=Math.Clamp(taken,Taken,Math.Max(Taken,Sent));
+            Room=room;
+            return moved;
+        }
+
+        internal void Hear(double sent,double want)
+        {
+            Sent=Math.Max(Sent,sent);
+            Want=want;
+        }
+    }
+
+    // The host keeps the only list of homes. Guests ask for one edit and hear
+    // either one word or the few parts that changed. Rooms, legs, steps and
+    // light are worked out again on every machine.
+    internal sealed class CrewHomes : CrewReplica
+    {
+        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Kit, Power, Moved }
+        const float Patience=1.5f;
+
+        // What the others were last told about one home.
+        sealed class Told
+        {
+            internal readonly Dictionary<ushort,HomePart> Parts=new();
+            internal readonly Dictionary<ushort,HomeFitting> Fittings=new();
+            internal readonly Dictionary<ushort,int> Lockers=new();
+            internal string Name;
+            internal float Level, At;
+            internal int Stock, Owner;
+        }
+
+        readonly Dictionary<byte,Told> told=new();
+        readonly Dictionary<byte,HomeLedger.HomeChange> dirty=new();
+        readonly Dictionary<int,int> stock=new();
+        readonly List<byte> gone=new();
+
+        readonly Dictionary<byte,HomeLink> links=new();
+        const float Every=1, Report=.5f, Range=2000;
+        readonly Dictionary<(byte site,int peer),(float at,byte[] record)> flows=new();
+        float waiting;
+        HomeLedger Ledger => game.Home.Ledger;
+
+        internal CrewHomes(CrewSession crew,Expedition game):base(crew,game)
+        {
+            Ledger.Clear();
+            Ledger.Provision(crew.LocalPeer);
+            if(!crew.IsHost) return;
+            // Friends visit the host's own world, with the homes that stand in it.
+            if(Journey.Homes is { Present:true } saved)
+            {
+                HomeRecord.Restore(saved,Ledger,crew.LocalPeer,game.Home);
+                game.Home.Rebase();
+            }
+            Ledger.Changed+=Note;
+        }
+
+        public override void Dispose()
+        {
+            if(!crew.IsHost) return;
+            Ledger.Changed-=Note;
+            foreach(int peer in guests.Keys) Remember(peer);
+            Journey.KeepHomes(game,false);
+        }
+
+        // One line for whoever picks up the builder.
+        internal string Keeping => !crew.IsHost?"What you build here stays with the host's world":
+            Journey.Keeps?"Homes are kept in your solo flight":"Homes built now end with this session. Start a solo flight first to keep them";
+
+        // What every guest had in the ship is kept with the world, or leaving and
+        // coming back would load it anew.
+        readonly Dictionary<int,(string id,int kits)> guests=new();
+        readonly Dictionary<int,int> parted=new();
+        void Remember(int peer)
+        {
+            if(guests.TryGetValue(peer,out var guest) && guest.id?.Length>0 && Ledger.Provisioned(peer)) Ledger.Visitors[guest.id]=HomeRecord.Racks(Ledger.Stock(peer),guest.kits);
+        }
+        const float Keep=60;
+        float kept;
+        void Note(HomeSite site,HomeLedger.HomeChange change) => dirty[site.Id]=change;
+
+        // A guest hears later if the host says no.
+        internal HomeRefusal Request(in HomeEdit edit)
+        {
+            if(crew.IsHost) return Ledger.Commit(edit,game.Home,out _);
+            if(Time.unscaledTime<waiting) return HomeRefusal.None;
+            waiting=Time.unscaledTime+Patience;
+            Send(Encode(edit),0);
+            return HomeRefusal.None;
+        }
+
+        internal void AskKit()
+        {
+            if(!crew.IsHost) { Send(new[]{(byte)Kind.Kit},0); return; }
+            if(Ledger.Pack(crew.LocalPeer)) game.Pack.Store.Add(Inventory.Tool.Kit,Inventory.BeltSize);
+        }
+
+        static byte[] Pack(Action<BinaryWriter> write)
+        {
+            using var bytes=new MemoryStream(64);
+            using var w=new BinaryWriter(bytes);
+            write(w);
+            return bytes.ToArray();
+        }
+
+        static void Anchor(BinaryWriter w,in HomeAnchor a)
+        {
+            w.Write((byte)a.World); w.Write(a.East); w.Write(a.North); w.Write(a.Level); w.Write(a.Heading);
+        }
+        static HomeAnchor Anchor(BinaryReader r) => new() { World=r.ReadByte(), East=r.ReadDouble(), North=r.ReadDouble(), Level=r.ReadSingle(), Heading=r.ReadSingle() };
+
+        internal static byte[] Encode(HomeEdit e) => Pack(w=>
+        {
+            w.Write((byte)Kind.Request);
+            w.Write((byte)e.Action); w.Write(e.Site); w.Write(e.Revision); w.Write(e.Amount);
+            w.Write(e.Key); w.Write(e.From); w.Write(e.Fitting);
+            w.Write((byte)e.Kind); w.Write(e.State); w.Write((byte)e.Found); w.Write(e.FoundState);
+            var spot=new byte[HomeCode.FittingBytes];
+            HomeCode.Write(spot,e.Spot);
+            w.Write(spot);
+            if(e.Site==0) Anchor(w,e.Anchor);
+            if(e.Action==HomeAction.Name) w.Write(HomeLedger.Clean(e.Name));
+        });
+
+        internal static bool Decode(BinaryReader r,out HomeEdit e)
+        {
+            e=new HomeEdit { Action=(HomeAction)r.ReadByte(), Site=r.ReadByte(), Revision=r.ReadInt32(), Amount=r.ReadInt32(),
+                Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
+                Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
+            var spot=r.ReadBytes(HomeCode.FittingBytes);
+            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Repair || Math.Abs((long)e.Amount)>100000) return false;
+            bool fits=HomeCode.Read(spot,out e.Spot);
+            if(HomeShape.Fitted(e.Kind) && e.Action is HomeAction.Place or HomeAction.Move && !fits) return false;
+            if(e.Site==0) { e.Anchor=Anchor(r); if(!e.Anchor.Valid) return false; }
+            if(e.Action==HomeAction.Name)
+            {
+                e.Name=r.ReadString();
+                if(e.Name.Length>HomeSite.NameLimit) return false;
+            }
+            return true;
+        }
+
+        // Whole for somebody new, otherwise only what differs.
+        internal static byte[] Encode(HomeSite site,HomeLedger.HomeChange change,Dictionary<ushort,HomePart> parts,
+            Dictionary<ushort,HomeFitting> fittings,bool whole) => Pack(w=>
+        {
+            w.Write((byte)Kind.Site);
+            w.Write(site.Id); w.Write(whole); w.Write(site.Revision); w.Write(site.Stock); w.Write(site.Owner);
+            Anchor(w,site.Anchor);
+            w.Write(site.Name);
+            w.Write(site.Cable.Carrier); w.Write(site.Cable.Ship); w.Write((byte)site.Cable.Lever); w.Write(site.Cable.Count);
+            w.Write((byte)change.Action); w.Write(change.Key); w.Write(change.Fitting); w.Write((byte)change.Kind); w.Write(change.State);
+            var set=new List<HomePart>();
+            foreach(var p in site.Parts.Values)
+                if(whole || !parts.TryGetValue(p.Key,out var had) || had.Kind!=p.Kind || had.State!=p.State) set.Add(p);
+            w.Write((ushort)set.Count);
+            foreach(var p in set) { w.Write(p.Key); w.Write((byte)p.Kind); w.Write(p.State); }
+            var lost=new List<ushort>();
+            if(!whole) foreach(var key in parts.Keys) if(!site.Parts.ContainsKey(key)) lost.Add(key);
+            w.Write((ushort)lost.Count);
+            foreach(var key in lost) w.Write(key);
+            var stood=new List<HomeFitting>();
+            foreach(var f in site.Fittings.Values)
+                if(whole || !fittings.TryGetValue(f.Id,out var had) || !had.Equals(f)) stood.Add(f);
+            w.Write((byte)stood.Count);
+            var bytes=new byte[HomeCode.FittingBytes];
+            foreach(var f in stood) { HomeCode.Write(bytes,f); w.Write(bytes); }
+            lost.Clear();
+            if(!whole) foreach(var id in fittings.Keys) if(!site.Fittings.ContainsKey(id)) lost.Add(id);
+            w.Write((byte)lost.Count);
+            foreach(var id in lost) w.Write(id);
+            var air=whole?HomeCode.Air(site):Array.Empty<byte>();
+            w.Write((ushort)air.Length);
+            w.Write(air);
+        });
+
+        internal override void Tick(float dt,bool publish)
+        {
+            if(!publish) return;
+            if(!crew.IsHost) { Tell(); return; }
+            foreach(var site in Ledger.Sites)
+            {
+                bool known=told.TryGetValue(site.Id,out var last);
+                if(!known) told[site.Id]=last=new Told();
+                // A press fills the yard kilogram by kilogram. Now and then is enough.
+                bool shifted=last.Name!=site.Name || last.Level!=site.Anchor.Level || last.Owner!=site.Owner ||
+                    last.Stock!=site.Stock && Time.unscaledTime-last.At>5;
+                if(!known || shifted || dirty.ContainsKey(site.Id))
+                {
+                    dirty.TryGetValue(site.Id,out var change);
+                    Send(Encode(site,change,last.Parts,last.Fittings,!known));
+                    Learn(last,site);
+                }
+                foreach(var pair in site.Lockers)
+                {
+                    if(last.Lockers.TryGetValue(pair.Key,out int seen) && seen==pair.Value.Revision) continue;
+                    last.Lockers[pair.Key]=pair.Value.Revision;
+                    Send(Contents(site,pair.Key,pair.Value));
+                }
+            }
+            dirty.Clear();
+            Broadcast();
+            gone.Clear();
+            foreach(var id in told.Keys) if(Ledger.Find(id)==null) gone.Add(id);
+            foreach(var id in gone) { told.Remove(id); Send(new[]{(byte)Kind.Gone,id}); }
+            if(Time.unscaledTime-kept>Keep)
+            {
+                if(kept>0) Journey.KeepHomes(game,true);
+                kept=Time.unscaledTime;
+            }
+            foreach(var pilot in crew.Pilots)
+            {
+                if(guests.TryGetValue(pilot.Peer,out var guest)) guests[pilot.Peer]=(guest.id,HomeRecord.Kits(crew.Get<CrewGear>().For(pilot.Peer).Pack));
+                int kg=Ledger.Stock(pilot.Peer);
+                if(stock.TryGetValue(pilot.Peer,out int had) && had==kg) continue;
+                stock[pilot.Peer]=kg;
+                Send(Holding(pilot.Peer,kg));
+            }
+        }
+
+        static byte[] Holding(int peer,int kg) => Pack(w=> { w.Write((byte)Kind.Stock); w.Write(peer); w.Write(kg); });
+
+        static void Learn(Told last,HomeSite site)
+        {
+            last.Name=site.Name;
+            last.Level=site.Anchor.Level;
+            (last.Stock,last.Owner,last.At)=(site.Stock,site.Owner,Time.unscaledTime);
+            last.Parts.Clear();
+            foreach(var p in site.Parts) last.Parts[p.Key]=p.Value;
+            last.Fittings.Clear();
+            foreach(var f in site.Fittings) last.Fittings[f.Key]=f.Value;
+        }
+
+        static byte[] Contents(HomeSite site,ushort locker,ItemStore store) => Pack(w=>
+        {
+            w.Write((byte)Kind.Locker);
+            w.Write(site.Id); w.Write(locker); w.Write(store.Revision); w.Write((byte)store.Used);
+            for(int i=0;i<store.Slots.Length;i++)
+                if(!store.Slots[i].Empty) { w.Write((byte)i); CrewGear.State.Write(w,store.Slots[i]); }
+        });
+
+        internal override void Joined(int peer)
+        {
+            // A new pilot brings a stocked ship, and one who was here before what
+            // was left in it.
+            // Within a session the pilot's number says who that is, and the pack
+            // waits as well. From one session to the next there is only the name.
+            string id=crew.Pilot(peer)?.Name;
+            guests[peer]=(id,1);
+            if(!Ledger.Provisioned(peer)) Ledger.Provision(peer,parted.Remove(peer,out int here)?here:id?.Length>0 && Ledger.Visitors.TryGetValue(id,out int left)?left:HomeLedger.Issued);
+            foreach(var site in Ledger.Sites)
+            {
+                Send(Encode(site,default,null,null,true),peer);
+                foreach(var pair in site.Lockers) Send(Contents(site,pair.Key,pair.Value),peer);
+            }
+            foreach(var pilot in crew.Pilots) Send(Holding(pilot.Peer,Ledger.Stock(pilot.Peer)),peer);
+        }
+
+        internal override void Left(int peer)
+        {
+            stock.Remove(peer);
+            if(!crew.IsHost) return;
+            Remember(peer);
+            if(Ledger.Provisioned(peer)) parted[peer]=Ledger.Stock(peer);
+            guests.Remove(peer);
+            Ledger.Depart(peer,crew.LocalPeer);
+            foreach(var site in Ledger.Sites) flows.Remove((site.Id,peer));
+        }
+
+        internal HomeLink Of(HomeSite site)
+        {
+            if(!links.TryGetValue(site.Id,out var link)) links[site.Id]=link=new HomeLink { Count=site.Cable.Count, At=Time.unscaledTime };
+            if(link.Count!=site.Cable.Count) links[site.Id]=link=new HomeLink { Count=site.Cable.Count, At=Time.unscaledTime };
+            return link;
+        }
+        // Room in a guest's pack, less what is still on its way there.
+        internal double RoomOf(HomeSite site) => Of(site).Free;
+
+        // Runs on the ship that a guest flies, inside its own flight step.
+        internal void Exchange(HomeSite site,float dt)
+        {
+            var link=Of(site);
+            if(site.Cable.Lever==HomeLever.FromShip) link.Given+=game.Power.Give(Math.Clamp(link.Want,0,HomePower.CableKW)*dt/3600);
+            link.Taken+=game.Power.Take(link.Due);
+        }
+
+        void Tell()
+        {
+            if(game.Home.Fed(crew.LocalPeer) is not HomeSite site) return;
+            var link=Of(site);
+            if(Time.unscaledTime-link.At<Report) return;
+            link.At=Time.unscaledTime;
+            Send(Moved(site.Id,link.Count,link.Given,link.Taken,game.Power.Room),0);
+        }
+        internal static byte[] Moved(byte site,byte count,double given,double taken,double room) =>
+            Pack(w=> { w.Write((byte)Kind.Moved); w.Write(site); w.Write(count); w.Write(given); w.Write(taken); w.Write(room); });
+
+        // Books what the other ship says it gave, as fast as a cable can carry it.
+        bool Book(int source,BinaryReader r)
+        {
+            var site=Ledger.Find(r.ReadByte());
+            byte count=r.ReadByte();
+            double given=r.ReadDouble(), taken=r.ReadDouble(), room=r.ReadDouble();
+            if(!double.IsFinite(given) || !double.IsFinite(taken) || !(room is >=0 and <=PowerSupply.CapacityKWh)) return false;
+            if(site==null || site.Cable.Ship!=source || site.Cable.Count!=count) return true;
+            var link=Of(site);
+            double moved=link.Book(given,taken,room,Time.unscaledTime-link.At+Report);
+            link.At=Time.unscaledTime;
+            site.Power.Book(moved);
+            return true;
+        }
+
+        // Stores and flows go to the pilots within two kilometres, once a second
+        // at most and only when something has changed by a hundredth.
+        void Broadcast()
+        {
+            foreach(var site in Ledger.Sites)
+            {
+                bool remote=site.Cable.Plugged && site.Cable.Ship!=crew.LocalPeer;
+                HomeLink link=remote?Of(site):null;
+                byte[] record=null;
+                foreach(var pilot in crew.Pilots)
+                {
+                    if(pilot.Peer==crew.LocalPeer) continue;
+                    var key=(site.Id,pilot.Peer);
+                    bool known=flows.TryGetValue(key,out var last);
+                    if(known && Time.unscaledTime-last.at<Every) continue;
+                    if(!game.Home.Nearby(pilot,site,Range)) { flows.Remove(key); continue; }
+                    if(record==null)
+                    {
+                        if(remote && site.Power.Out>0) { link.Sent+=site.Power.Out; site.Power.Collect(site.Power.Out); }
+                        record=State(site,remote && site.Cable.Lever==HomeLever.FromShip?site.Power.Want(1)*3600:0,link?.Sent??0);
+                    }
+                    if(known && Same(last.record,record)) continue;
+                    flows[key]=(Time.unscaledTime,record);
+                    Send(record,pilot.Peer);
+                }
+            }
+        }
+
+        // Alike where nobody could tell the difference on a panel.
+        static bool Same(byte[] a,byte[] b)
+        {
+            if(a.Length!=b.Length) return false;
+            for(int i=0;i<Head;i++) if(a[i]!=b[i]) return false;
+            for(int i=Head;i+4<=a.Length;i+=4)
+            {
+                float x=BitConverter.ToSingle(a,i), y=BitConverter.ToSingle(b,i);
+                if(Math.Abs(x-y)>Math.Max(.002f,.01f*Math.Abs(x))) return false;
+            }
+            return true;
+        }
+
+        const int Head=3+8;
+        internal static byte[] State(HomeSite site,double want,double sent)
+        {
+            var p=site.Power;
+            double bank=0, small=0;
+            foreach(var s in p.Batteries) bank+=s.Charge;
+            foreach(var s in p.Reserves) small+=s.Charge;
+            return Pack(w=>
+            {
+                w.Write((byte)Kind.Power);
+                w.Write(site.Id);
+                w.Write((byte)((p.Dark?1:0)|(p.Docking?2:0)));
+                w.Write(sent);
+                w.Write((float)want);
+                w.Write((float)(p.Batteries.Count>0?bank/(p.Batteries.Count*HomePower.Battery):0));
+                w.Write((float)(p.Reserves.Count>0?small/(p.Reserves.Count*HomePower.Reserve):0));
+                w.Write(p.Share);
+                w.Write((float)p.Trend);
+                var f=p.Now;
+                foreach(double kw in new[]{f.Sun,f.Wind,f.Ship,f.Air,f.Lights,f.Charging,f.Draining}) w.Write((float)kw);
+            });
+        }
+
+        bool Hear(BinaryReader r)
+        {
+            var site=Ledger.Find(r.ReadByte());
+            byte flags=r.ReadByte();
+            double sent=r.ReadDouble();
+            Span<float> v=stackalloc float[12];
+            for(int i=0;i<v.Length;i++) { v[i]=r.ReadSingle(); if(!float.IsFinite(v[i])) return false; }
+            if(!double.IsFinite(sent) || v[1] is <0 or >1 || v[2] is <0 or >1 || v[3] is <0 or >1) return false;
+            if(site==null) return true;
+            var p=site.Power;
+            p.Hear(new HomePower.Flow { Sun=v[5], Wind=v[6], Ship=v[7], Air=v[8], Lights=v[9], Charging=v[10], Draining=v[11] },v[3],(flags&1)!=0,(flags&2)!=0,v[4]);
+            p.Level(v[1],v[2]);
+            if(site.Cable.Ship!=crew.LocalPeer) return true;
+            var link=Of(site);
+            link.Hear(sent,v[0]);
+            return true;
+        }
+
+        // Asks for one stack out of a locker, or puts one in. The guest gives it
+        // out of its hands first, so it is never in two places.
+        internal bool Swap(int from,int to)
+        {
+            var pack=game.Pack;
+            if(pack.LockerSite==null || Time.unscaledTime<waiting) return false;
+            bool put=from<Inventory.SlotCount;
+            int own=put?from:to, slot=(put?to:from)-Inventory.SlotCount;
+            var there=pack.Beside.Slots[slot];
+            var stack=pack.Store.Slots[own];
+            if(put ? stack.Empty || !there.Empty : there.Empty || !stack.Empty) return false;
+            waiting=Time.unscaledTime+Patience;
+            if(put) { pack.Store.Slots[own]=default; pack.Store.Revision++; }
+            Send(Pack(w=>
+            {
+                w.Write((byte)Kind.Ask);
+                w.Write(pack.LockerSite.Id); w.Write(pack.Locker); w.Write(pack.Beside.Revision);
+                w.Write((byte)slot); w.Write((byte)own); w.Write(put);
+                if(put) CrewGear.State.Write(w,stack);
+            }),0);
+            return true;
+        }
+
+        static byte[] Hand(int own,in ItemStack stack)
+        {
+            var given=stack;
+            return Pack(w=> { w.Write((byte)Kind.Grant); w.Write((byte)own); CrewGear.State.Write(w,given); });
+        }
+
+        bool Serve(int source,BinaryReader r)
+        {
+            byte id=r.ReadByte();
+            ushort locker=r.ReadUInt16();
+            int seen=r.ReadInt32(), slot=r.ReadByte(), own=r.ReadByte();
+            bool put=r.ReadBoolean();
+            var stack=put?CrewGear.State.Stack(r):default;
+            if(slot>=ItemStore.Locker || own>=Inventory.SlotCount || !stack.Valid || put && stack.Empty) return false;
+            var site=Ledger.Find(id);
+            ItemStore store=null;
+            bool open=site!=null && site.Lockers.TryGetValue(locker,out store) && site.Fittings.TryGetValue(locker,out var thing) &&
+                game.Home.Reaches(source,site,thing.Position);
+            if(put)
+            {
+                if(open && store.Slots[slot].Empty) { store.Slots[slot]=stack; store.Revision++; }
+                else Send(Hand(own,stack),source);
+                return true;
+            }
+            if(!open || store.Revision!=seen || store.Slots[slot].Empty) { Send(new[]{(byte)Kind.Refused,(byte)HomeRefusal.Changed},source); return true; }
+            Send(Hand(own,store.Slots[slot]),source);
+            store.Slots[slot]=default;
+            store.Revision++;
+            return true;
+        }
+
+        internal override Verdict Receive(int source,BinaryReader r) => Take(source,r)?Verdict.Applied:Verdict.Malformed;
+
+        bool Take(int source,BinaryReader r)
+        {
+            var kind=(Kind)r.ReadByte();
+            if(crew.IsHost)
+            {
+                if(kind==Kind.Ask) return Serve(source,r);
+                if(kind==Kind.Moved) return Book(source,r);
+                if(kind==Kind.Kit)
+                {
+                    if(Ledger.Pack(source)) Send(Hand(Inventory.BeltSize,ItemStack.Of(Inventory.Tool.Kit)),source);
+                    else Send(new[]{(byte)Kind.Refused,(byte)HomeRefusal.Stock},source);
+                    return true;
+                }
+                if(kind!=Kind.Request || !Decode(r,out var edit)) return false;
+                edit.Peer=source;
+                double spent=0;
+                bool kit=edit.Action==HomeAction.Bundle && Holds(source,out spent);
+                // The charge of the kit that the host sees in that pack counts.
+                if(kit) edit.Amount=edit.Amount&15|Math.Max(edit.Amount>>4,(int)Math.Ceiling(spent*100))<<4;
+                var no=edit.Action==HomeAction.Bundle && !kit?HomeRefusal.Stock:Ledger.Commit(edit,game.Home,out _);
+                Send(no==HomeRefusal.None?new[]{(byte)Kind.Done,(byte)edit.Action}:new[]{(byte)Kind.Refused,(byte)no},source);
+                return true;
+            }
+            if(source!=0) return false;
+            switch(kind)
+            {
+                case Kind.Refused:
+                    waiting=0;
+                    game.CrewNotice(HomeLedger.Explain((HomeRefusal)r.ReadByte()));
+                    return true;
+                case Kind.Done:
+                    waiting=0;
+                    var done=(HomeAction)r.ReadByte();
+                    game.Build.Settle(done);
+                    if(done==HomeAction.Repair) game.Mended();
+                    return true;
+                case Kind.Grant:
+                    waiting=0;
+                    int own=r.ReadByte();
+                    var stack=CrewGear.State.Stack(r);
+                    if(!stack.Valid || stack.Empty) return false;
+                    var pack=game.Pack.Store;
+                    if((uint)own>=(uint)pack.Slots.Length || !pack.Slots[own].Empty) own=pack.Room(stack.Item,Inventory.BeltSize);
+                    if(own<0) return true;
+                    if(pack.Slots[own].Empty) pack.Slots[own]=stack;
+                    else
+                    {
+                        pack.Slots[own].Count++;
+                        pack.Slots[own].Charge+=stack.Charge;
+                    }
+                    pack.Revision++;
+                    return true;
+                case Kind.Gone:
+                    if(Ledger.Find(r.ReadByte()) is HomeSite old) Ledger.Drop(old);
+                    return true;
+                case Kind.Stock:
+                    int peer=r.ReadInt32(), kg=r.ReadInt32();
+                    if(kg is <0 or >1000000) return false;
+                    Ledger.Provision(peer,kg);
+                    return true;
+                case Kind.Locker: return Fill(r);
+                case Kind.Power: return Hear(r);
+                case Kind.Site: return Follow(r);
+                default: return false;
+            }
+        }
+
+        bool Holds(int peer,out double spent)
+        {
+            spent=0;
+            var gear=crew.Get<CrewGear>().For(peer);
+            if(gear.Pack==null) return false;
+            foreach(var s in gear.Pack) if(s.Item==Inventory.Tool.Kit) { spent=s.Charge/s.Count; return true; }
+            return false;
+        }
+
+        bool Fill(BinaryReader r)
+        {
+            // Also the answer to a stack that was handed in.
+            waiting=0;
+            var site=Ledger.Find(r.ReadByte());
+            ushort locker=r.ReadUInt16();
+            int revision=r.ReadInt32();
+            var fresh=new ItemStack[ItemStore.Locker];
+            for(int n=r.ReadByte();n>0;n--)
+            {
+                int slot=r.ReadByte();
+                if(slot>=fresh.Length) return false;
+                fresh[slot]=CrewGear.State.Stack(r);
+            }
+            if(site==null || !site.Lockers.TryGetValue(locker,out var store)) return true;
+            if(!store.Load(fresh)) return false;
+            store.Revision=revision;
+            return true;
+        }
+
+        bool Follow(BinaryReader r)
+        {
+            byte id=r.ReadByte();
+            bool whole=r.ReadBoolean();
+            int revision=r.ReadInt32(), kg=r.ReadInt32(), owner=r.ReadInt32();
+            var anchor=Anchor(r);
+            string name=r.ReadString();
+            var cable=new HomeCable { Carrier=r.ReadInt32(), Ship=r.ReadInt32(), Lever=(HomeLever)r.ReadByte(), Count=r.ReadByte() };
+            var change=new HomeLedger.HomeChange { Action=(HomeAction)r.ReadByte(), Key=r.ReadUInt16(), Fitting=r.ReadUInt16(), Kind=(HomeKind)r.ReadByte(), State=r.ReadByte() };
+            if(id==0 || kg<0 || !anchor.Valid || name.Length>HomeSite.NameLimit || cable.Lever>HomeLever.ToShip || cable.Carrier<-1 || cable.Ship<-1) return false;
+            var site=Ledger.Find(id);
+            bool fresh=site==null;
+            if(fresh && !whole) return false;
+            if(fresh) site=new HomeSite { Id=id };
+            else if(whole) { site.Parts.Clear(); site.Fittings.Clear(); }
+            bool reseated=!fresh && site.Anchor.Level!=anchor.Level;
+            (site.Owner,site.Revision,site.Stock,site.Anchor,site.Name)=(owner,revision,kg,anchor,name);
+            site.Cable=cable;
+            for(int n=r.ReadUInt16();n>0;n--)
+            {
+                var part=new HomePart(r.ReadUInt16(),(HomeKind)r.ReadByte(),r.ReadByte());
+                if(!HomeShape.Fits(part.Kind,part.Key)) return false;
+                site.Parts[part.Key]=part;
+            }
+            for(int n=r.ReadUInt16();n>0;n--) site.Parts.Remove(r.ReadUInt16());
+            for(int n=r.ReadByte();n>0;n--)
+            {
+                if(!HomeCode.Read(r.ReadBytes(HomeCode.FittingBytes),out var f) || f.Id==0) return false;
+                site.Fittings[f.Id]=f;
+                if(f.Kind==HomeKind.Locker) site.Lockers.TryAdd(f.Id,new ItemStore(ItemStore.Locker));
+            }
+            for(int n=r.ReadByte();n>0;n--) { ushort lost=r.ReadUInt16(); site.Fittings.Remove(lost); site.Lockers.Remove(lost); }
+            var air=r.ReadBytes(r.ReadUInt16());
+            if(site.Parts.Count>HomeShape.Parts || site.Fittings.Count>HomeShape.Fittings) return false;
+            Ledger.Adopt(site,game.Home);
+            HomeCode.Air(site,air);
+            game.Home.Edited(site,whole && !fresh || reseated?default:change);
+            return true;
+        }
+    }
+}

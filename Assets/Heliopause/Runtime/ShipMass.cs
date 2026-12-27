@@ -3,27 +3,31 @@ namespace Heliopause
     public readonly struct ShipMass
     {
         // Drive and drag coefficients are calibrated against a provisioned
-        // Kestrel with an empty freight rack.
-        static float Reference => ShipType.Kestrel.DryKg+WaterState.FreshCapacity;
+        // Kestrel with an empty freight rack. Building stock is aboard on
+        // delivery, so the ship flies lighter as it is used.
+        const float Stocked=HomeLedger.Issued;
+        static float Reference => ShipType.Kestrel.DryKg+WaterState.FreshCapacity+Stocked;
         readonly ShipType ship;
         public float DryKg => ship.DryKg;
-        public readonly float WaterKg, TrikeKg, CargoKg, CellKg;
+        public readonly float WaterKg, TrikeKg, CargoKg, CellKg, StoreKg;
         public float PayloadKg => TrikeKg+CargoKg+CellKg;
-        public float Kilograms => DryKg+WaterKg+PayloadKg;
+        public float Kilograms => DryKg+WaterKg+PayloadKg+StoreKg;
         public float AccelerationScale => Reference/Kilograms;
         public float DragScale => AccelerationScale*ship.Drag;
         // The struts are charged for the ship as delivered, with full tanks.
-        internal float StrutLoad => Kilograms/(DryKg+WaterState.FreshCapacity);
-        internal float Trim => ship.CargoArm*PayloadKg/Kilograms;
-        public float TurnScale => Reference/(Kilograms+ship.CargoInertia*PayloadKg);
+        internal float StrutLoad => Kilograms/(DryKg+WaterState.FreshCapacity+Stocked);
+        // The racks for stock lie low amidships and do not trim or turn her.
+        internal float Trim => ship.CargoArm*PayloadKg/(Kilograms-StoreKg);
+        public float TurnScale => (Reference-Stocked)/(Kilograms-StoreKg+ship.CargoInertia*PayloadKg);
 
-        internal ShipMass(bool sounder,WaterState water,float trikeKg,float cargoKg,float cellKg=0)
+        internal ShipMass(bool sounder,WaterState water,float trikeKg,float cargoKg,float cellKg=0,float storeKg=Stocked)
         {
             ship=ShipType.Of(sounder);
             WaterKg=(float)(water.Fresh+water.Grey+water.Black);
             TrikeKg=trikeKg;
             CargoKg=cargoKg;
             CellKg=cellKg;
+            StoreKg=storeKg;
         }
 
         // Chassis with the empty bottle and whatever cells are fitted, plus one
@@ -83,7 +87,10 @@ namespace Heliopause
                         cell.Place==CellPlace.Hands && (cell.Ship==FreightPeer ? !Outside :
                             Crew?.Pilot(cell.Ship) is CrewPilot q && q.Aboard==owner && !q.Frame.Outside))
                         spares+=FuelCell.Kilograms;
-                return new ShipMass(sounder,systems.Water,bike,cargo,spares);
+                // A guest flies the captain's ship, whose racks only the captain sees.
+                float goods=visiting?Home.Ledger.Provisioned(owner)?Home.Ledger.Stock(owner):HomeLedger.Issued:
+                    Home.Ledger.Stock(FreightPeer)+Stores.Kg;
+                return new ShipMass(sounder,systems.Water,bike,cargo,spares,goods);
             }
         }
     }

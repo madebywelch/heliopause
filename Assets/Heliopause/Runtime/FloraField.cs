@@ -469,7 +469,7 @@ namespace Heliopause
             {
                 ref var plant=ref patch.plants[i];
                 double x=patch.x*(double)layer.side+plant.root.x,z=patch.z*(double)layer.side+plant.root.z;
-                bool gone=Scoured(x,z);
+                bool gone=Scoured(x,z) || Homes.Overgrown(world,x,z,species);
                 if(!gone && TryFloor(x,z,out var floor))
                 {
                     if(species==0)
@@ -1105,11 +1105,16 @@ namespace Heliopause
             if(draw) firstView=false;
         }
 
-        void OnEnable() => ImpactField.Changed+=Impact;
+        void OnEnable()
+        {
+            ImpactField.Changed+=Impact;
+            Homes.Cleared+=Impact;
+        }
 
         void OnDisable()
         {
             ImpactField.Changed-=Impact;
+            Homes.Cleared-=Impact;
             pressure.Reset();
             Shader.SetGlobalFloat("_CanopySpan",0);
             if(forest) forest.gameObject.SetActive(false);

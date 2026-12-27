@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0046";
+        public const string BuildNumber="0047";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -161,6 +161,7 @@ namespace Heliopause
             ("P    /    F4","Sound names, debug layer or neither    /    Weather controls"),
             ("Tab","Inventory on foot    /    Life pulse at helm"),
             ("1 to 8","Use or stow a hotbar item"),
+            ("4    /    5","Builder: hold Q for parts, X to undo    /    Shelter kit"),
             ("Option + double click","Focus Navigation    /    Esc to return"),
             ("F2","Manage crew in multiplayer"),
             ("Shift + Esc","Windowed mode and release mouse"),
@@ -427,6 +428,7 @@ namespace Heliopause
             if (game.Exterior || game.Pack.Scoped) return;
             bool onFoot=Inventory.OnFoot(game);
             if(onFoot) DrawHotbar(w,h);
+            if(onFoot) DrawBuild(w,h);
             if(helm && !game.pointer.MapFocused && !game.Map.LocalGuidance(game)) NavMarker(scale);
             if ((helm || game.Seat==Expedition.Station.Riding) && game.pointer.Free) game.pointer.Draw(scale);
             else if (game.Target!=null && !game.Pack.Scanner.Aiming)

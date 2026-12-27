@@ -1,3 +1,11 @@
+0047
+- Build a home: stand outside near your ship and press 4
+- Builder: Q parts, click places, wheel turns, R colour, X takes down
+- Closed rooms hold air and keep out rain, wind and animals
+- Sun and wind power, batteries, and a cable between home and ship
+- Soil press: makes building stock while you are away
+- Home panel: name your home (F), or mend your ship for stock
+- Sounder: the cargo ramp reaches the ground again
 0046
 - Washroom mirror: moving doors and people no longer step
 - Washroom mirror: lamps are right, daylight comes through the hatch

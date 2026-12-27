@@ -1,0 +1,436 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Sun, wind and the sum of a home. The same functions that the game, the
+    // preview and a home that nobody has seen for hours run on.
+    public static partial class HomeChecks
+    {
+        static bool Close(double a,double b,double by) => Math.Abs(a-b)<=by;
+
+        static void Power()
+        {
+            Suns();
+            Winds();
+            Bus();
+            Ledgered();
+            Law();
+            Climate();
+            Absence();
+            Cable();
+            Guests();
+            Line();
+        }
+
+        static SolarLight Star(float degrees,float visible=1)
+        {
+            // A light at the reference distance over a point on the equator.
+            double a=degrees*Math.PI/180;
+            return new SolarLight(new Unity.Mathematics.double3(Math.Cos(a),Math.Sin(a),0),SolarSystem.Distance,visible,0,0);
+        }
+
+        static void Suns()
+        {
+            float At(float degrees,float cover=0,float column=1,float speed=0,bool shaded=false,float visible=1) =>
+                HomeSources.Sun(Star(degrees,visible),column,cover,speed,shaded,out _);
+            Check(Mathf.Abs(Star(33).Direction.y-Mathf.Sin(33*Mathf.Deg2Rad))<1e-5f && At(33) is >.85f and <1.0f,$"a panel gives {At(33):F3} kW with the sun at 33 degrees in clear air");
+            Check(At(-1)==0 && At(-40)==0 && At(40,0,1,0,false,0)==0,"nothing at night and nothing in a full eclipse");
+            float last=0;
+            foreach(int up in new[]{2,8,15,25,40,60,85}) { Quiet(At(up)>last,$"more light at {up} degrees"); last=At(up); }
+            Check(At(33,.5f)<At(33,.1f) && At(33,1)<.35f*At(33) && At(33,1)>.05f,"it falls with the cloud and an overcast sky still gives a little");
+            Check(At(33,0,.72f)>At(33) && At(33,0,1,0,true) is >.05f and <.12f && At(33,0,1,31)<At(33)*.65f,"thin air helps, shade leaves the sky and a panel that lies flat loses the slant");
+            Check(Close(At(33,0,1,0,false,.5f),At(33)*.5f,.001),"half a sun is half the power");
+        }
+
+        static void Winds()
+        {
+            float At(float v) => HomeSources.Rotor(v,1.225f);
+            Check(At(2.9f)==0 && At(3.1f)>0 && At(12)==1.5f && At(24)==1.5f && Close(At(8),.5*1.225*4.5*.32*512/1000,1e-4),"a turbine starts at 3 m/s and gives 1.5 kW from 12");
+            bool stopped=false;
+            var seen=new List<bool>();
+            foreach(float v in new[]{24.9f,25.1f,24,20.1f,19.9f,24.9f}) { stopped=HomeSources.Braked(stopped,v); seen.Add(stopped); }
+            Check(!seen[0] && seen[1] && seen[2] && seen[3] && !seen[4] && !seen[5],"the brake comes on above 25 m/s and goes off below 20");
+            Check(HomeSources.Explain(HomeReason.Storm,31)=="Stopped for storm, 31 m/s","and says why");
+        }
+
+        static readonly HomePower.Load Quietly=new() { Air=.25, Lights=.05 };
+
+        static HomePower Bank(int batteries,double charge,int doors=0)
+        {
+            var site=new HomeSite { Id=1 };
+            for(ushort i=1;i<=batteries;i++) site.Fittings[i]=new HomeFitting { Id=i, Kind=HomeKind.Battery };
+            for(int i=0;i<doors;i++) site.Parts[K(i,0,2,2)]=new HomePart(K(i,0,2,2),HomeKind.FieldDoor);
+            site.Power.Follow(site);
+            for(ushort i=1;i<=batteries;i++) site.Power.Set(i,true,charge);
+            return site.Power;
+        }
+
+        static void Bus()
+        {
+            var hill=new Hill();
+            // The home on the plan: four cells, a door, two windows, air, panel, two lamps, a locker.
+            var ledger=Started(hill,out var site);
+            foreach(var p in Box(2,2)) if(p.Key!=HomeShape.Origin) for(int t=0;t<3;t++) if(Do(ledger,hill,site,p.Value.Kind,p.Key)==HomeRefusal.None) break;
+            foreach(var p in Box(2,2)) if(!site.Parts.ContainsKey(p.Key)) Do(ledger,hill,site,p.Value.Kind,p.Key);
+            void Fit(HomeKind kind,float x,float y,float z,HomeMount mount)
+            {
+                var spot=new HomeFitting { Kind=kind, Mount=mount };
+                spot.Set(new Vector3(x,y,z),mount==HomeMount.Wall?90:0);
+                Quiet(ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Kind=kind, Spot=spot },hill,out _)==HomeRefusal.None,$"fit {kind}");
+            }
+            Fit(HomeKind.AirUnit,0,0,0,HomeMount.Floor);
+            Fit(HomeKind.Panel,-1.45f,1.5f,0,HomeMount.Wall);
+            Fit(HomeKind.Lamp,0,2.75f,0,HomeMount.Ceiling);
+            Fit(HomeKind.Lamp,3,2.75f,0,HomeMount.Ceiling);
+            Fit(HomeKind.Locker,3,0,3,HomeMount.Floor);
+            Fit(HomeKind.Battery,1,0,3,HomeMount.Floor);
+            var idle=HomePower.Idle(site);
+            double empty=idle.Air+idle.Lights, one=empty+HomePower.BreathKW;
+            Check(Close(empty,.27,.001) && Close(one,.63,.001),$"the home on the plan draws {empty:F2} kW empty and {one:F2} with one person");
+            Check(site.Power.Capacity==12 && site.Power.Stored==0,"a new battery is empty");
+            site.Power.Set(6,true,12);
+            idle.Air+=HomePower.BreathKW;
+            double hours=0;
+            while(site.Power.Share==1 && !site.Power.Dark && hours<40) { site.Power.Step(60,0,0,idle); hours+=1/60d; }
+            Check(hours is >18.5 and <19.6,$"one battery carries it for {hours:F1} h");
+            Check(site.Power.Dark,"the lamps go out first");
+            site.Power.Step(60,0,0,idle);
+            Check(site.Power.Share<.01f && site.Power.Sentence(HomeLever.Off,false)=="No power. Closed air holds","then the air stands still and the panel says so");
+            for(int i=0;i<5;i++) site.Power.Step(60,.3,0,idle);
+            Check(site.Power.Share is >.4f and <.9f && site.Power.Dark && site.Power.Now.Air<=.3001,"a weak source runs the air at its share and leaves the lamps dark");
+            for(int i=0;i<5;i++) site.Power.Step(60,1.2,0,idle);
+            Check(!site.Power.Dark && site.Power.Share==1 && site.Power.Stored>0,"with a surplus the lamps come back");
+
+            // The kit alone, for one person.
+            var alone=new HomeLedger();
+            alone.Provision(0);
+            alone.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Anchor=Anchor(), Amount=2, Kind=HomeKind.FieldFloor },hill,out var tent);
+            var load=HomePower.Idle(tent);
+            load.Air+=HomePower.BreathKW;
+            hours=0;
+            while(!tent.Power.Dark && hours<9) { tent.Power.Step(20,0,0,load); hours+=20/3600d; }
+            Check(hours is >2.3 and <2.45,$"a new shelter alone lasts one person {hours:F2} h");
+            tent.Power.Cells.Add(new FuelCell());
+            hours=0;
+            do { tent.Power.Step(20,0,0,load); hours+=20/3600d; } while(tent.Power.Share>.99f && hours<20);
+            Check(hours is >9 and <10.2,$"a fuel cell in its door carries it on for {hours:F1} h");
+            Check(tent.Power.Cells[0].Charge==0 && tent.Power.Reserves[0].Charge==0,"cell first, then the reserve");
+
+            var bank=Bank(2,3);
+            bank.Step(3600,0,0,new HomePower.Load { Air=1 });
+            Check(Close(bank.Of(1),2.5,1e-9) && Close(bank.Of(2),2.5,1e-9),"two batteries share a load");
+            bank=Bank(1,0,1);
+            bank.Set(K(0,0,2,2),false,.2);
+            bank.Step(3600,2,0,Quietly);
+            Check(Close(bank.Reserves[0].Charge,1.2,1e-9) && Close(bank.Of(1),.96*(2-.3-1),1e-9),"a surplus fills the small reserve first and four percent of a battery's charge is lost");
+            bank.Step(3600,300,0,Quietly);
+            Check(bank.Of(1)==HomePower.Battery && bank.Now.Sun==300 && Close(bank.Produced,2+.3+(12-.96*.7)/.96,1e-6),"full stores leave the rest in the panels");
+            var cells=Bank(1,11.9);
+            cells.Cells.Add(new FuelCell { Charge=0 });
+            cells.Step(60,100,0,default);
+            Check(cells.Cells[0].Charge is >1.4 and <2.41 && cells.Docking,"docked cells fill at the rate of the ship's dock once the battery is full");
+            foreach(var (h,said) in new[]{(.02,"5 min"),(.74,"45 min"),(3.2,"3 h"),(47,"47 h"),(50,"2 days")}) Quiet(HomePower.About(h)==said,$"{h} h reads {HomePower.About(h)}");
+            Check(true,"time is told the way a person would");
+        }
+
+        static void Ledgered()
+        {
+            var hill=new Hill();
+            var ledger=Started(hill,out var site);
+            HomeRefusal Fit(HomeKind kind,Vector3 at,HomeMount mount)
+            {
+                var spot=new HomeFitting { Kind=kind, Mount=mount };
+                spot.Set(at,0);
+                return ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Kind=kind, Spot=spot },hill,out _);
+            }
+            Check(Fit(HomeKind.Solar,new Vector3(0,-.4f,53.4f),HomeMount.Ground)==HomeRefusal.Far && Close(site.Lead(new Vector3(0,-.4f,53.4f),out var edge),51.9,.01) && Close(edge.z,1.5,.001),
+                "a panel 52 m away is too far for its cable");
+            Check(Fit(HomeKind.Solar,new Vector3(0,-.4f,41),HomeMount.Ground)==HomeRefusal.None && Fit(HomeKind.Turbine,new Vector3(1,-.4f,41),HomeMount.Ground)==HomeRefusal.Room &&
+                Fit(HomeKind.Turbine,new Vector3(9,-.4f,20),HomeMount.Ground)==HomeRefusal.None && site.Power.Makers.Count==2,"within 40 m it stands, and nothing stands in it");
+            Check(Fit(HomeKind.PowerPost,new Vector3(-9,-.4f,0),HomeMount.Ground)==HomeRefusal.None && Fit(HomeKind.PowerPost,new Vector3(-9,-.4f,9),HomeMount.Ground)==HomeRefusal.Single,"one post for one home");
+            Do(ledger,hill,site,HomeKind.Wall,K(0,0,2,HomeShape.West));
+            Do(ledger,hill,site,HomeKind.Roof,K(0,0,3));
+            Check(Fit(HomeKind.Solar,Vector3.zero,HomeMount.Floor)==HomeRefusal.Sky && Fit(HomeKind.Battery,Vector3.zero,HomeMount.Floor)==HomeRefusal.None,"no sun panel under a roof, but a battery");
+            Check(Fit(HomeKind.Solar,new Vector3(0,3,0),HomeMount.Floor)==HomeRefusal.None && Fit(HomeKind.Turbine,new Vector3(0,3,0),HomeMount.Floor)==HomeRefusal.Loose,"a panel stands on a roof, a turbine does not");
+            Check(Do(ledger,hill,site,HomeKind.Deck,K(-3,0))==HomeRefusal.Room || Do(ledger,hill,site,HomeKind.Deck,K(-3,0))==HomeRefusal.Loose,"no deck goes over the post");
+            Quiet(Do(ledger,hill,site,HomeKind.Deck,K(1,0))==HomeRefusal.None,"another deck");
+            Check(Fit(HomeKind.Dock,new Vector3(3,0,0),HomeMount.Floor)==HomeRefusal.None && site.Has(HomeKind.Dock),"a dock");
+            site.Find(HomeKind.Dock,out var dock);
+            Check(HomeShape.Socket(dock.State)==0,"it takes the first two sockets");
+            hill.Cells.Add(site.Slot(1));
+            Check(Do(ledger,hill,site,HomeKind.None,0,0,HomeAction.Remove,0,dock.Id,HomeKind.Dock)==HomeRefusal.Cell,"and stays while a cell is in it");
+            hill.Cells.Clear();
+            var tents=new HomeLedger();
+            tents.Provision(0);
+            tents.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Anchor=Anchor(), Amount=2, Kind=HomeKind.FieldFloor },hill,out var tent);
+            var door=tent.Parts[K(0,0,2,HomeShape.South)];
+            Check(HomeShape.Socket(door.State)==15,"a shelter door has a socket of its own");
+            hill.Cells.Add(tent.Slot(15));
+            Check(Do(tents,hill,tent,HomeKind.None,K(0,0,3),0,HomeAction.Fold)==HomeRefusal.Cell && Do(tents,hill,tent,HomeKind.Door,door.Key)==HomeRefusal.Cell &&
+                Do(tents,hill,tent,HomeKind.None,door.Key,HomePart.Open,HomeAction.SetState)==HomeRefusal.None && HomeShape.Socket(tent.Parts[door.Key].State)==15,
+                "with a cell in it a shelter neither folds nor changes its door, and opening it loses no socket");
+            hill.Cells.Clear();
+            for(int i=0;i<7;i++) Quiet(Fit(HomeKind.Dock,new Vector3(3,0,0)+Vector3.forward*(20+i*2)+Vector3.down*.4f,HomeMount.Ground)==HomeRefusal.None,"eight docks");
+            Check(Fit(HomeKind.Dock,new Vector3(12,-.4f,0),HomeMount.Ground)==HomeRefusal.Sockets,"sixteen sockets are the most for one home");
+            var state=(byte)(HomePart.Flipped|HomePart.Open);
+            for(int n=0;n<16;n++) Quiet(HomeShape.Socket(HomeShape.Socket(state,n))==n && (HomeShape.Socket(state,n)&7)==state,"a socket number leaves the other bits alone");
+        }
+
+        // Ten thousand steps with everything that can happen to a home.
+        static void Law()
+        {
+            var random=new System.Random(4242);
+            var site=new HomeSite { Id=1 };
+            var ship=new PowerSupply();
+            var spare=new List<FuelCell>();
+            for(int i=0;i<4;i++) spare.Add(new FuelCell { Id=i+1, Charge=random.NextDouble()*4.8 });
+            double start=ship.Charge, given=0, taken=0, moved=0, before=site.Power.Held, worst=0;
+            ushort next=1;
+            var lever=HomeLever.Off;
+            int reloads=0;
+            for(int i=0;i<10000;i++)
+            {
+                switch(random.Next(60))
+                {
+                    case 0: if(site.Power.Batteries.Count<5) { site.Fittings[next]=new HomeFitting { Id=next, Kind=HomeKind.Battery }; next++; site.Power.Follow(site); } break;
+                    case 1: if(site.Power.Batteries.Count>1) { site.Fittings.Remove(site.Power.Batteries[random.Next(site.Power.Batteries.Count)].Id); site.Power.Follow(site); } break;
+                    case 2: { ushort key=K(random.Next(3),0,2,2); if(!site.Parts.Remove(key)) site.Parts[key]=new HomePart(key,HomeKind.FieldDoor); site.Power.Follow(site); } break;
+                    case 3: if(spare.Count>0) { var c=spare[0]; spare.RemoveAt(0); site.Power.Cells.Add(c); moved+=c.Charge; } break;
+                    case 4: if(site.Power.Cells.Count>0) { var c=site.Power.Cells[0]; site.Power.Cells.RemoveAt(0); moved-=c.Charge; c.Charge=random.NextDouble()*4.8; spare.Add(c); } break;
+                    case 5: lever=(HomeLever)random.Next(3); if(lever!=HomeLever.ToShip) site.Power.Unplug(); break;
+                    case 6:
+                        // Saved and loaded again. The line is not kept, as the ship had paid.
+                        var bytes=HomeCode.Power(site);
+                        var copy=new HomeSite { Id=1 };
+                        foreach(var p in site.Parts) copy.Parts[p.Key]=p.Value;
+                        foreach(var f in site.Fittings) copy.Fittings[f.Key]=f.Value;
+                        copy.Power.Follow(copy);
+                        HomeCode.Power(copy,bytes,5,6);
+                        foreach(var b in site.Power.Batteries) Quiet(copy.Power.Of(b.Id)==b.Charge,"a save keeps every bit of a battery");
+                        foreach(var b in site.Power.Reserves) Quiet(copy.Power.Reserves.Exists(o=>o.Id==b.Id && o.Charge==b.Charge),"and of a shelter door");
+                        reloads++;
+                        break;
+                    case 7: site.Power.Step(double.NaN,1,1,Quietly); site.Power.Step(-5,1,1,Quietly); site.Power.Step(1,double.NaN,0,Quietly); site.Power.Book(double.NaN); break;
+                }
+                double dt=random.Next(5)==0?random.NextDouble()*1500:random.NextDouble()*.05;
+                if(lever==HomeLever.FromShip) { double paid=ship.Give(site.Power.Want(dt)); given+=paid; site.Power.Book(paid); }
+                double got=ship.Take(site.Power.Out);
+                taken+=got;
+                site.Power.Collect(got);
+                var load=new HomePower.Load { Air=random.NextDouble()*3, Lights=random.NextDouble()*.2, Press=random.Next(3)*HomePower.PressKW };
+                site.Power.Step(dt,random.Next(3)==0?0:random.NextDouble()*4,random.Next(3)==0?0:random.NextDouble()*3,load,lever,lever==HomeLever.ToShip?ship.Room:0);
+                var w=site.Power;
+                double error=w.Produced+w.Received-(w.Used+w.Given+w.Held-before-moved+w.Lost);
+                worst=Math.Max(worst,Math.Abs(error));
+                Quiet(worst<1e-6,$"energy law broken by {error} kWh at step {i}");
+                Quiet(w.Stored>=-1e-9 && w.Stored<=w.Capacity+1e-9 && w.Line>=0 && w.Out>=0 && w.Share is >=0 and <=1,"no store runs below empty or over full");
+                foreach(var c in w.Cells) Quiet(c.Charge is >=0 and <=FuelCell.Capacity,"nor does a cell");
+                double aboard=start-given+taken-ship.Charge;
+                Quiet(Math.Abs(aboard)<1e-6,"the ship pays for what it gives and keeps what it takes");
+            }
+            Check(given>1 && taken>1 && reloads>50,$"10,000 random steps keep the energy law within {worst:E1} kWh, with {given:F0} kWh out of a ship and {taken:F0} back");
+        }
+
+        // What a turbine makes on each world, from the weather itself, in the
+        // belt of thirty degrees where ships land. The plan's figures left out
+        // that the other worlds have thinner air, and that a brake that is on
+        // stays on until the wind has dropped. With its assumptions they hold.
+        static void Climate()
+        {
+            var random=new System.Random(7);
+            var plan=new[]{.93,.30,.72,.33};
+            for(int world=0;world<OceanWorld.WorldCount;world++)
+            {
+                double sum=0, simple=0, speed=0, idle=0, clear=0, sky=0;
+                int count=0;
+                for(int run=0;run<260;run++)
+                {
+                    double lat=random.NextDouble()-.5, lon=(2*random.NextDouble()-1)*Math.PI;
+                    var at=new HomeSpot(world,lat*OceanWorld.Radius,lon*OceanWorld.Radius,20);
+                    float from=(float)(random.NextDouble()*86400);
+                    bool stopped=false;
+                    for(int i=0;i<30;i++)
+                    {
+                        var s=new HomeSky(at,0,from+i*600);
+                        if(world==OchreStorms.World && OchreStorms.Field(OceanWorld.Point(lat,lon)/(float)OceanWorld.Radius+Vector3.up,Vector3.forward,from+i*600).Hurricane>0) { stopped=false; continue; }
+                        sum+=HomeSources.Wind(s,false,ref stopped,out _);
+                        simple+=s.Speed>HomeSources.Brake?0:HomeSources.Rotor(s.Speed,1.225f);
+                        if(stopped) idle++;
+                        speed+=s.Speed;
+                        count++;
+                        if(s.Star.Direction.y<.3f) continue;
+                        clear+=HomeSources.Sun(s.Star,s.Column,0,0,false,out _);
+                        sky+=HomeSources.Sun(s.Star,s.Column,s.Cover,0,false,out _);
+                    }
+                }
+                Debug.Log(FormattableString.Invariant($"WIND {OceanWorld.Name(world)} mean {sum/count:F3} kW, as planned {simple/count:F3} for {plan[world]:F2}, wind {speed/count:F1} m/s, stopped {100*idle/count:F0}%, cloud leaves {sky/Math.Max(1e-9,clear):F2} of the sun, density {1.225f*Squall.DensityFor(world,20):F3}"));
+                Check(Math.Abs(simple/count-plan[world])<=.2*plan[world] && sum<=simple && sum>simple*.75,
+                    FormattableString.Invariant($"a turbine on {OceanWorld.Name(world)} makes {sum/count:F2} kW on average, {simple/count:F2} without the thin air and the brake's patience"));
+            }
+            // The same answer whichever world the player is on.
+            var spot=new HomeSpot(2,3000,-9000,12);
+            int was=OceanWorld.World;
+            OceanWorld.World=0;
+            var here=new HomeSky(spot,500,7000);
+            OceanWorld.World=1;
+            var there=new HomeSky(spot,500,7000);
+            OceanWorld.World=was;
+            Check(here.Wind==there.Wind && here.Cover==there.Cover && here.Density==there.Density,"a home on another world has its own weather");
+        }
+
+        static void Absence()
+        {
+            double worst=0, spent=0;
+            long bytes=0;
+            for(int run=0;run<12;run++)
+            {
+                HomeSite Site()
+                {
+                    var site=new HomeSite { Id=1, Anchor=new HomeAnchor { World=run%4, East=run*41000-200000, North=run*90000-500000, Level=14 } };
+                    foreach(var p in Box(2,2).Values) site.Parts[p.Key]=p;
+                    site.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.Solar, Mount=HomeMount.Ground };
+                    site.Fittings[2]=new HomeFitting { Id=2, Kind=HomeKind.Turbine, Mount=HomeMount.Ground };
+                    for(ushort i=3;i<6;i++) site.Fittings[i]=new HomeFitting { Id=i, Kind=HomeKind.Battery };
+                    var unit=new HomeFitting { Id=6, Kind=HomeKind.AirUnit };
+                    site.Fittings[6]=unit;
+                    HomeLedger.Settle(site);
+                    for(ushort i=3;i<6;i++) site.Power.Set(i,true,4);
+                    site.Clock(3000*run,40000+7000*run);
+                    return site;
+                }
+                var quick=Site();
+                var slow=Site();
+                double end=quick.Epoch+36000, sky=quick.Weather+36000;
+                quick.Power.Settle(quick,quick.Epoch+1,quick.Weather+1);
+                slow.Power.Settle(slow,slow.Epoch+1,slow.Weather+1);
+                long from=GC.GetAllocatedBytesForCurrentThread();
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                quick.Power.Settle(quick,end,sky);
+                spent=Math.Max(spent,watch.Elapsed.TotalMilliseconds);
+                bytes=Math.Max(bytes,GC.GetAllocatedBytesForCurrentThread()-from);
+                for(int i=1;i<=600;i++) slow.Power.Settle(slow,end-36000+i*60,sky-36000+i*60);
+                double off=Math.Abs(quick.Power.Stored-slow.Power.Stored)/slow.Power.Capacity;
+                worst=Math.Max(worst,off);
+                Quiet(off<.05,$"run {run}: {quick.Power.Stored:F2} kWh in 64 steps, {slow.Power.Stored:F2} in 600");
+                Quiet(quick.Epoch==end && quick.Weather==sky,"both clocks arrive");
+            }
+            Check(worst<.05 && bytes==0,$"ten hours in 64 steps end within {100*worst:F1} percent of steps of a minute, in {spent:F2} ms and with {bytes} bytes");
+            var bare=new HomeSite { Id=1, Anchor=Anchor() };
+            foreach(var p in Box(1,1).Values) bare.Parts[p.Key]=p;
+            bare.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.AirUnit };
+            HomeLedger.Settle(bare);
+            bare.Air.Set(bare.Rooms[0].Id,101,92);
+            bare.Clock(0,0);
+            Check(bare.Power.Settle(bare,1e6,1e6)<.01f && bare.Air.Rooms[0].Oxygen==92,"an empty home keeps the air of its closed rooms");
+            bare.Clock(500,500);
+            bare.Power.Settle(bare,100,100);
+            Check(bare.Epoch==100,"a clock that went back is simply set");
+        }
+
+        static void Cable()
+        {
+            var hill=new Hill();
+            var ledger=Started(hill,out var site);
+            var spot=new HomeFitting { Kind=HomeKind.PowerPost, Mount=HomeMount.Ground };
+            spot.Set(new Vector3(6,-.4f,0),0);
+            ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Kind=HomeKind.PowerPost, Spot=spot },hill,out _);
+            HomeRefusal Ask(CableAsk ask,int peer=0,int ship=0,HomeLever lever=HomeLever.Off,HomeLever seen=HomeLever.Off) => ledger.Commit(new HomeEdit
+                { Action=HomeAction.Cable, Peer=peer, Site=site.Id, Revision=0, Amount=(int)ask|ship<<2, State=(byte)lever, FoundState=(byte)seen },hill,out _);
+            Check(Ask(CableAsk.Connect)==HomeRefusal.Changed && Ask(CableAsk.Take)==HomeRefusal.None && site.Cable.Carrier==0 && Ask(CableAsk.Take,1)==HomeRefusal.Changed,"one pair of hands takes the plug");
+            hill.Port=false;
+            Check(Ask(CableAsk.Connect,0,0,HomeLever.FromShip)==HomeRefusal.Reach && Ask(CableAsk.Connect,1)==HomeRefusal.Changed,"it only goes into a port within reach");
+            hill.Port=true;
+            Check(Ask(CableAsk.Connect,0,0,HomeLever.FromShip)==HomeRefusal.None && site.Cable.Ship==0 && site.Cable.Carrier==-1 && site.Cable.Lever==HomeLever.FromShip,"and feeds the home at once");
+            Check(Ask(CableAsk.Lever,1,0,HomeLever.Off,HomeLever.ToShip)==HomeRefusal.Changed && Ask(CableAsk.Lever,1,0,HomeLever.ToShip,HomeLever.FromShip)==HomeRefusal.None,"a lever that somebody moved first is not moved again");
+            Check(Do(ledger,hill,site,HomeKind.None,0,0,HomeAction.Remove,0,1,HomeKind.PowerPost)==HomeRefusal.Plugged,"the post stays while its cable is out");
+            ledger.Release(site,CableEnd.Left);
+            Check(site.Cable.Free && site.Cable.Count==1 && Ask(CableAsk.Stow)==HomeRefusal.Changed,"a ship that leaves lets go of it");
+            // Down to a quarter and no further.
+            var bank=Bank(2,12);
+            var ship=new PowerSupply();
+            ship.Tick(3600*10,2000,false,0,0);
+            Check(!ship.Live,"a flat ship");
+            bank.Step(1,0,0,default,HomeLever.ToShip,ship.Room);
+            bank.Collect(ship.Take(bank.Out));
+            Check(ship.Live && ship.Charge is >.024 and <.026,"comes alive from the home at 90 kW");
+            for(int i=0;i<7200;i++) { bank.Step(1,0,0,Quietly,HomeLever.ToShip,ship.Room); bank.Collect(ship.Take(bank.Out)); }
+            Check(bank.Of(1) is >2 and <3.0001 && ship.Charge is >17 and <18.1,"the home keeps a quarter for itself");
+            Check(ship.Give(99)==0 || ship.ServiceBudget==0,"a pack below one percent gives nothing");
+            var full=new PowerSupply();
+            full.Give(1);
+            full.Tick(60,5,false,0,0);
+            Check(full.Draw is >64.9f and <65.1f,"what the cable draws shows on the ship's own bus");
+        }
+
+        static void Guests()
+        {
+            var site=new HomeSite { Id=3 };
+            site.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.Battery };
+            site.Power.Follow(site);
+            site.Power.Set(1,true,6);
+            site.Power.Step(1,.5,.7,Quietly);
+            var record=CrewHomes.State(site,12.5,3.25);
+            Check(record.Length<64,$"the state of a home is {record.Length} bytes");
+            var moved=CrewHomes.Moved(3,9,1.5,.5,100);
+            using var r=new BinaryReader(new MemoryStream(moved));
+            Check(r.ReadByte()==(byte)CrewHomes.Kind.Moved && r.ReadByte()==3 && r.ReadByte()==9 && r.ReadDouble()==1.5 && r.ReadDouble()==.5 && r.ReadDouble()==100,"a ship reports totals, never steps");
+            var edit=new HomeEdit { Action=HomeAction.Cable, Site=3, Amount=(int)CableAsk.Connect|5<<2, State=(byte)HomeLever.FromShip };
+            using var wire=new BinaryReader(new MemoryStream(CrewHomes.Encode(edit)));
+            wire.ReadByte();
+            Check(CrewHomes.Decode(wire,out var got) && got.Equals(edit),"an ask about the cable crosses the wire");
+        }
+
+        static void Line()
+        {
+            // A guest's ship on a line that loses, repeats and holds back every
+            // third word, and is cut in the middle.
+            var random=new System.Random(99);
+            HomeLink there=new(), here=new();
+            var up=new List<(double given,double taken,double room)>();
+            var down=new List<(double sent,double want)>();
+            var pack=new PowerSupply();
+            pack.Tick(3600,1200,false,0,0);
+            var home=Bank(3,2);
+            double paid=0, booked=0, came=0, start=pack.Charge, held=home.Held;
+            for(int i=0;i<20000;i++)
+            {
+                const double dt=.05;
+                bool cut=i is >9000 and <11000, feeding=i<8000 || i>14000;
+                var lever=feeding?HomeLever.FromShip:HomeLever.ToShip;
+                if(feeding) { double gave=pack.Give(Math.Clamp(there.Want,0,90)*dt/3600); there.Given+=gave; paid+=gave; }
+                double got=pack.Take(there.Due);
+                there.Taken+=got;
+                came+=got;
+                home.Step(dt,0,0,new HomePower.Load { Air=1.5 },lever,here.Free);
+                if(i%10==0) up.Add((there.Given,there.Taken,pack.Room));
+                if(i%20==0)
+                {
+                    here.Sent+=home.Out;
+                    home.Collect(home.Out);
+                    down.Add((here.Sent,feeding?home.Want(1)*3600:0));
+                }
+                if(cut) { up.Clear(); down.Clear(); continue; }
+                while(up.Count>0 && random.Next(3)>0)
+                {
+                    int k=random.Next(up.Count);
+                    double moved=here.Book(up[k].given,up[k].taken,up[k].room,.5);
+                    booked+=moved;
+                    home.Book(moved);
+                    if(random.Next(4)>0) up.RemoveAt(k);
+                }
+                while(down.Count>0 && random.Next(3)>0)
+                {
+                    int k=random.Next(down.Count);
+                    there.Hear(down[k].sent,down[k].want);
+                    if(random.Next(4)>0) down.RemoveAt(k);
+                }
+                Quiet(booked<=paid+1e-9 && came<=here.Sent+1e-9,"energy appears on a bad line");
+            }
+            double world=pack.Charge+home.Held+home.Used+home.Lost+(paid-booked)+(here.Sent-came)-start-held;
+            Check(booked>1 && came>.05 && booked<=paid && came<=here.Sent && Math.Abs(world)<1e-6,$"over a bad line {paid:F2} kWh leave a guest's ship and {booked:F2} arrive, {here.Sent:F2} go back and {came:F2} arrive, and none appears");
+        }
+    }
+}

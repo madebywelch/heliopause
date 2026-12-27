@@ -14,6 +14,7 @@ Shader "Heliopause/Rain"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "../Shore/ShipVolume.hlsl"
             #include "../Shore/WaterContact.hlsl"
+            #include "HomeCover.hlsl"
             float _Runoff, _OchreAcid;
             #include "RainShelter.hlsl"
             float3 _BayMin, _BayMax;
@@ -64,7 +65,7 @@ Shader "Heliopause/Rain"
                     float alpha = smoothstep(.01,.31,f.y)*smoothstep(0,.18,f.x)*(1-i.uv.x)*i.alpha*(1-smoothstep(5,21,range));
                     return half4(tint*half3(.62,.81,1)*intensity,alpha*.65);
                 }
-                clip(HullDistance(p)-.02);
+                clip(min(HullDistance(p)-.02,HomeRain(p)));
                 clip(-Sheltered(p));
                 // Subpixel streaks alias to rows of dots. Reduce their contrast
                 // and let distance haze carry the far rain instead.

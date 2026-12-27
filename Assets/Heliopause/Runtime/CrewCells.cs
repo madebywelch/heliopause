@@ -11,7 +11,7 @@ namespace Heliopause
     internal sealed class CrewCells : CrewReplica
     {
         internal enum Kind : byte { Request, Meter, State, All, Refused }
-        const int CellBytes=71, MeterBytes=16, RequestBytes=23;
+        const int CellBytes=72, MeterBytes=16, RequestBytes=24;
         // Generous over the walker's own reach. Poses arrive 15 times a second.
         const float Reach=FuelCells.Reach+1, MeterEvery=.2f, Patience=1.5f;
         readonly Dictionary<int,(int revision,double charge)> sent=new();
@@ -33,7 +33,7 @@ namespace Heliopause
         internal static void Write(BinaryWriter w,FuelCell c)
         {
             w.Write(c.Id); w.Write(c.Home); w.Write(c.Ship); w.Write(c.Revision);
-            w.Write((byte)c.Place); w.Write((byte)c.Slot); w.Write((byte)c.World);
+            w.Write((byte)c.Place); w.Write((ushort)c.Slot); w.Write((byte)c.World);
             w.Write(c.Charge); w.Write(c.East); w.Write(c.North);
             w.Write(c.Position.x); w.Write(c.Position.y); w.Write(c.Position.z);
             w.Write(c.Rotation.x); w.Write(c.Rotation.y); w.Write(c.Rotation.z); w.Write(c.Rotation.w);
@@ -44,7 +44,7 @@ namespace Heliopause
             c=null;
             if(r.BaseStream.Length-r.BaseStream.Position<CellBytes) return false;
             c=new FuelCell { Id=r.ReadInt32(), Home=r.ReadInt32(), Ship=r.ReadInt32(), Revision=r.ReadInt32(),
-                Place=(CellPlace)r.ReadByte(), Slot=r.ReadByte(), World=r.ReadByte(),
+                Place=(CellPlace)r.ReadByte(), Slot=r.ReadUInt16(), World=r.ReadByte(),
                 Charge=r.ReadDouble(), East=r.ReadDouble(), North=r.ReadDouble(),
                 Position=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()),
                 Rotation=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) };
@@ -57,7 +57,7 @@ namespace Heliopause
             using var w=new BinaryWriter(bytes);
             w.Write((byte)Kind.Request);
             w.Write(q.Id); w.Write(q.Revision);
-            w.Write((byte)q.Action); w.Write((byte)q.Place); w.Write((byte)q.Slot); w.Write(q.Ship);
+            w.Write((byte)q.Action); w.Write((byte)q.Place); w.Write((ushort)q.Slot); w.Write(q.Ship);
             w.Write(q.Found); w.Write(q.FoundRevision);
             if(q.Action==CellAction.SetDown)
             {
@@ -73,8 +73,8 @@ namespace Heliopause
             q=default;
             if(r.BaseStream.Length-r.BaseStream.Position<RequestBytes) return false;
             q=new CellRequest { Id=r.ReadInt32(), Revision=r.ReadInt32(), Action=(CellAction)r.ReadByte(),
-                Place=(CellPlace)r.ReadByte(), Slot=r.ReadByte(), Ship=r.ReadInt32(), Found=r.ReadInt32(), FoundRevision=r.ReadInt32() };
-            if(q.Id<=0 || q.Revision<0 || q.Action>CellAction.Recover || q.Place>CellPlace.Lost) return false;
+                Place=(CellPlace)r.ReadByte(), Slot=r.ReadUInt16(), Ship=r.ReadInt32(), Found=r.ReadInt32(), FoundRevision=r.ReadInt32() };
+            if(q.Id<=0 || q.Revision<0 || q.Action>CellAction.Recover || q.Place>CellPlace.Home) return false;
             return q.Action!=CellAction.SetDown || Read(r,out q.Spot);
         }
 
@@ -118,8 +118,9 @@ namespace Heliopause
             game.Cells.Abandon(attended);
             batch.Clear();
             foreach(var cell in Ledger.All)
-                if(!sent.TryGetValue(cell.Id,out var last) || last.revision!=cell.Revision || meter && last.charge!=cell.Charge)
-                    batch.Add(cell);
+                // A cell in a home feeds it day and night. One percent is news enough.
+                if(!sent.TryGetValue(cell.Id,out var last) || last.revision!=cell.Revision ||
+                    meter && Math.Abs(last.charge-cell.Charge)>(cell.Place==CellPlace.Home?FuelCell.Capacity*.01:0)) batch.Add(cell);
             bool removed=sent.Count+Fresh()>Ledger.All.Count;
             if(removed) sent.Clear();
             foreach(var cell in removed?Ledger.All:batch) sent[cell.Id]=(cell.Revision,cell.Charge);
@@ -258,6 +259,9 @@ namespace Heliopause
                 if(cell.Place==CellPlace.Bay && game.Cells.Ridden(cell.Ship)) return CellRefusal.Ridden;
                 return Near(actor,deck,cell)?CellRefusal.None:CellRefusal.Reach;
             }
+            if(q.Action==CellAction.Fit && q.Place==CellPlace.Home)
+                return !game.Home.Seat(q.Slot,out var site,out var seat)?CellRefusal.Moved:
+                    game.Home.Beside(actor.Peer,site,seat.position,Reach)?CellRefusal.None:CellRefusal.Reach;
             if(q.Action==CellAction.Fit)
             {
                 if(Pilot(q.Ship)?.Sounder!=true) return CellRefusal.Room;
@@ -272,6 +276,7 @@ namespace Heliopause
         bool Near(CrewPilot actor,CrewPilot deck,FuelCell at)
         {
             Vector3 p;
+            if(at.Place==CellPlace.Home) return game.Home.Seat(at.Slot,out var site,out var seat) && game.Home.Beside(actor.Peer,site,seat.position,Reach);
             if(at.Place==CellPlace.Ground)
             {
                 ref var f=ref deck.Frame;

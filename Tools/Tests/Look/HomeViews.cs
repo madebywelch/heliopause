@@ -1,0 +1,844 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using Debug=UnityEngine.Debug;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    // Homes on real ground, built through the ledger and photographed. Copied
+    // beside the runtime by Look/render.sh. HELIOPAUSE_LOOK_VIEWS=home-play
+    // plays the first evening with real keys and checks every step of it.
+    public static partial class HomeViews
+    {
+        static Expedition game;
+        static string only;
+        static Func<string,Vector3,Vector3,float,IEnumerator> shot;
+        static Func<string,IEnumerator> hold;
+        static Func<int,IEnumerator> frames;
+        static Action<Key[]> press;
+        static Action<float,float> face;
+        static Action<Vector3,float> place;
+        static Action<double> clock;
+        static Func<double> dusk;
+        static readonly List<HomeSite> built=new();
+
+        // Instances last one frame. A still stops the game, not the homes.
+        sealed class Painter : MonoBehaviour
+        {
+            void LateUpdate() { if(!game.enabled) { game.Home.Draw(); game.Board.Draw(); game.Cells.Draw(0); } }
+        }
+
+        static bool Wanted(string label) => only=="home" && label.StartsWith("home") || only=="power" && label.StartsWith("power") || Array.IndexOf(only.Split(','),label)>=0;
+        static HomeLedger Ledger => game.Home.Ledger;
+
+        static void Require(bool ok,string what)
+        {
+            if(!ok) throw new InvalidOperationException("Home check failed: "+what);
+            Debug.Log("LOOK home PASS "+what);
+        }
+
+        public static IEnumerator Run(Expedition owner,string views,Func<string,Vector3,Vector3,float,IEnumerator> photograph,Func<string,IEnumerator> still,
+            Func<int,IEnumerator> wait,Action<Key[]> keys,Action<float,float> look,Action<Vector3,float> stand,Action<double> skip,Func<double> low)
+        {
+            (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,photograph,still,wait,keys,look,stand,skip,low);
+            game.gameObject.AddComponent<Painter>();
+            Ledger.Provision(0,50000);
+            if(Wanted("home-play")) yield return Play();
+            if(Wanted("home-slopes")) yield return Slopes();
+            if(Wanted("home-ghost") || Wanted("home-refused")) yield return Ghosts();
+            if(Wanted("home-pack")) yield return Pack();
+            if(Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") ||
+                Wanted("home-night") || Wanted("home-day") || Wanted("home-tower") || Wanted("home-far")) yield return Evening();
+            if(Wanted("home-shelter") || Wanted("home-shelter-storm")) yield return Shelter();
+            if(Wanted("home-cost")) yield return Cost();
+            if(Wanted("home-keep")) yield return Keeping();
+            if(Wanted("home-lived")) yield return Lived();
+            if(only.StartsWith("power")) yield return Power();
+        }
+
+        // Clear ground near the ship for a plan of w by d cells.
+        static HomeAnchor Find(int w,int d,float steep,float least=0,float heading=0,float from=20,float to=58,bool rough=false)
+        {
+            HomeAnchor best=default;
+            float score=float.PositiveInfinity;
+            for(int i=0;i<420;i++)
+            {
+                float r=Mathf.Lerp(from,to,i%30/29f), a=i*2.399963f;
+                var p=new Vector3(Mathf.Sin(a)*r,0,Mathf.Cos(a)*r);
+                var world=game.Rotation*p;
+                var draft=new HomeSite { Anchor=new HomeAnchor { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+world.x,
+                    North=game.SurfaceAngle*OceanWorld.Radius+world.z, Heading=heading } };
+                float low=float.PositiveInfinity, high=float.NegativeInfinity;
+                bool ok=true;
+                for(int x=0;x<w && ok;x++) for(int z=0;z<d && ok;z++)
+                {
+                    ok=HomeLedger.Relief(draft,HomeShape.Key(16+x,16+z,2,0),game.Home,out float l,out float h) && l>.4f;
+                    low=Mathf.Min(low,l);
+                    high=Mathf.Max(high,h);
+                }
+                float rise=high-low;
+                if(!ok || rise>steep || rise<least || rise+.3f>=score) continue;
+                draft.Anchor.Level=high+.18f;
+                for(int x=0;x<w && ok && !rough;x++) for(int z=0;z<d && ok;z++) ok=game.Home.Blocked(draft,HomeShape.Key(16+x,16+z,2,0),HomeKind.Deck)==HomeRefusal.None;
+                if(!ok) continue;
+                best=draft.Anchor;
+                score=rise+.3f;
+                if(least>0) break;
+            }
+            if(best.Level==0) throw new InvalidOperationException($"No clear ground for {w} by {d}");
+            Debug.Log(FormattableString.Invariant($"LOOK home ground for {w}x{d}: {best.East:F1},{best.North:F1} level {best.Level:F2} relief {score-.3f:F2}"));
+            return best;
+        }
+
+        static ushort K(int x,int z,int storey=0,int slot=0) => HomeShape.Key(16+x,16+z,2+storey,slot);
+
+        static HomeRefusal Put(ref HomeSite site,HomeAnchor anchor,HomeKind kind,ushort key,bool flipped=false)
+        {
+            var edit=new HomeEdit { Action=HomeAction.Place, Site=site?.Id??0, Revision=site?.Revision??0, Kind=kind, Key=key, Anchor=anchor, State=flipped?HomePart.Flipped:(byte)0 };
+            var no=Ledger.Commit(edit,Free,out var at);
+            if(no==HomeRefusal.None) site=at;
+            return no;
+        }
+
+        // Pictures are taken from everywhere. Only the reach is not asked for.
+        sealed class Open : IHomeWorld
+        {
+            public bool Ground(int world,double east,double north,out float height) => game.Home.Ground(world,east,north,out height);
+            public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind) => HomeShape.Slot(key)==0?game.Home.Blocked(site,key,kind):HomeRefusal.None;
+            public bool Reaches(int peer,HomeSite site,Vector3 local) => true;
+            public bool ShipNear(int peer,int world,double east,double north) => true;
+            public bool MayBuild(int peer,int owner) => true;
+            public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => game.Home.Standing(site,spot);
+            public bool Celled(int slot) => game.Home.Celled(slot);
+            public bool AtPort(int peer,int ship,HomeSite site) => game.Home.AtPort(peer,ship,site);
+            public bool Trodden(HomeSite site,in HomeFitting spot) => false;
+            public bool Present(int peer,HomeSite site) => true;
+        }
+        static readonly Open Free=new();
+
+        static void Must(ref HomeSite site,HomeAnchor anchor,HomeKind kind,ushort key,bool flipped=false)
+        {
+            var no=Put(ref site,anchor,kind,key,flipped);
+            if(no!=HomeRefusal.None) throw new InvalidOperationException($"{kind} at {HomeShape.X(key)-16},{HomeShape.Z(key)-16},{HomeShape.Storey(key)-2} slot {HomeShape.Slot(key)}: {HomeLedger.Explain(no)}");
+        }
+
+        static void Fit(HomeSite site,HomeKind kind,Vector3 at,float yaw,HomeMount mount)
+        {
+            var spot=new HomeFitting { Kind=kind, Mount=mount };
+            spot.Set(at,yaw);
+            var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision, Kind=kind, Spot=spot },Free,out _);
+            if(no!=HomeRefusal.None) throw new InvalidOperationException($"{kind} at {at}: {HomeLedger.Explain(no)}");
+        }
+
+        // Cells x0..x1 by z0..z1 with the given outer walls. Doors and windows by key.
+        static void Room(ref HomeSite site,HomeAnchor anchor,int x0,int x1,int z0,int z1,Dictionary<ushort,HomeKind> other=null,bool roof=true,int storey=0)
+        {
+            for(int x=x0;x<=x1;x++) for(int z=z0;z<=z1;z++)
+                if(site==null || !site.Parts.ContainsKey(K(x,z,storey))) Must(ref site,anchor,HomeKind.Deck,K(x,z,storey));
+            void Side(ref HomeSite home,ushort key,bool flipped)
+            {
+                if(home.Parts.ContainsKey(key)) return;
+                Must(ref home,anchor,other!=null && other.TryGetValue(key,out var kind)?kind:HomeKind.Wall,key,flipped);
+            }
+            for(int x=x0;x<=x1;x++) { Side(ref site,K(x,z0,storey,2),false); Side(ref site,K(x,z1+1,storey,2),true); }
+            for(int z=z0;z<=z1;z++) { Side(ref site,K(x0,z,storey,1),false); Side(ref site,K(x1+1,z,storey,1),true); }
+            if(!roof) return;
+            var left=new List<ushort>();
+            for(int x=x0;x<=x1;x++) for(int z=z0;z<=z1;z++) if(!site.Parts.ContainsKey(K(x,z,storey+1))) left.Add(K(x,z,storey+1));
+            for(int tries=0;left.Count>0 && tries<40;tries++)
+                for(int i=left.Count-1;i>=0;i--) if(Put(ref site,anchor,HomeKind.Roof,left[i])==HomeRefusal.None) left.RemoveAt(i);
+            if(left.Count>0) throw new InvalidOperationException("The roof does not hold");
+        }
+
+        static void Clear()
+        {
+            foreach(var site in Ledger.Sites.ToArray()) Ledger.Drop(site);
+        }
+
+        static Vector3 World(HomeSite site,Vector3 local)
+        {
+            game.Home.Locate(site,out var at,out var turn);
+            return at+turn*local;
+        }
+
+        // On a floor, where the ordinary helper would find the roof.
+        static void Stand(Vector3 feet)
+        {
+            var motor=game.GetComponent<CharacterController>();
+            motor.enabled=false;
+            game.transform.position=feet;
+            motor.enabled=true;
+            Physics.SyncTransforms();
+            face(0,0);
+        }
+
+        static IEnumerator Settle(int n=50)
+        {
+            // Panels take half a second to unfold and a shelter eight.
+            game.enabled=true;
+            yield return frames(n);
+        }
+
+        static IEnumerator View(string label,HomeSite site,Vector3 eye,Vector3 target,float fov,bool ground=true)
+        {
+            if(!Wanted(label)) yield break;
+            var from=World(site,eye);
+            if(ground)
+            {
+                site.Plan(eye,out double e,out double n);
+                if(game.Home.Ground(OceanWorld.World,e,n,out float y))
+                {
+                    var low=World(site,new Vector3(eye.x,y-site.Anchor.Level+1.55f,eye.z));
+                    from=eye.y==0?low:from;
+                }
+            }
+            yield return shot(label,from,World(site,target),fov);
+        }
+
+        static Vector3 Sun => Quaternion.Inverse(game.Rotation)*game.Sun.Direction;
+
+        // One home from the first deck to four rooms, in the last light, at
+        // night and in the rain.
+        static IEnumerator Evening()
+        {
+            Clear();
+            place(new Vector3(18,0,4),0);
+            clock(dusk());
+            yield return frames(20);
+            var low=game.Sun.Direction;
+            // Windows look at the low sun, the door to the ship.
+            float heading=Mathf.Repeat(Mathf.Round(Mathf.Atan2(low.x,low.z)*Mathf.Rad2Deg/5)*5+90,360);
+            var anchor=Find(4,3,2.2f,0,heading);
+            HomeSite site=null;
+            var openings=new Dictionary<ushort,HomeKind>
+            {
+                [K(1,0,0,2)]=HomeKind.Door, [K(0,0,0,2)]=HomeKind.Window, [K(2,0,0,1)]=HomeKind.Wall, [K(0,1,0,1)]=HomeKind.Window, [K(0,2,0,2)]=HomeKind.Window, [K(1,2,0,2)]=HomeKind.Wall,
+                [K(3,0,0,2)]=HomeKind.Window, [K(4,1,0,1)]=HomeKind.Window
+            };
+            Must(ref site,anchor,HomeKind.Deck,K(0,0));
+            Must(ref site,anchor,HomeKind.Deck,K(1,0));
+            Must(ref site,anchor,HomeKind.Wall,K(0,0,0,1));
+            Must(ref site,anchor,HomeKind.Window,K(0,0,0,2));
+            yield return Settle();
+            yield return View("home-grow-1",site,new Vector3(-6.5f,0,-7),new Vector3(2,.9f,.5f),52);
+            Room(ref site,anchor,0,1,0,1,openings);
+            Fit(site,HomeKind.Lamp,new Vector3(1.5f,2.75f,1.5f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Lamp,new Vector3(4.45f,2.35f,.9f),270,HomeMount.Wall);
+            Fit(site,HomeKind.AirUnit,new Vector3(3.5f,0,4.2f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Locker,new Vector3(-1.2f,0,3.5f),90,HomeMount.Floor);
+            Fit(site,HomeKind.Panel,new Vector3(4.45f,1.7f,-.3f),270,HomeMount.Wall);
+            Fit(site,HomeKind.Battery,new Vector3(1.6f,0,4.2f),180,HomeMount.Floor);
+            Fill(site,9);
+            Ledger.Commit(new HomeEdit { Action=HomeAction.Name, Site=site.Id, Name="First Light" },Free,out _);
+            yield return Settle(90);
+            yield return View("home-grow-2",site,new Vector3(-6.5f,0,-7),new Vector3(2,1.2f,.5f),52);
+            // The inner wall becomes a door and the next room goes on behind it.
+            Must(ref site,anchor,HomeKind.Door,K(2,1,0,1),true);
+            Room(ref site,anchor,2,3,0,1,openings);
+            Fit(site,HomeKind.Lamp,new Vector3(7.5f,2.75f,1.5f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.AirUnit,new Vector3(9.4f,0,4.2f),180,HomeMount.Floor);
+            Must(ref site,anchor,HomeKind.Deck,K(1,-1));
+            yield return Settle(90);
+            for(int i=0;i<600;i++) site.Air.Step(.25,94,Array.Empty<HomeAir.Door>(),1);
+            yield return Settle(10);
+            foreach(var r in site.Air.Rooms) Debug.Log(FormattableString.Invariant($"LOOK home room {r.Room.Id} cells {r.Cells} air {r.Oxygen:F1} pressure {r.Pressure:F1} units {r.Units}"));
+            yield return View("home-grow-3",site,new Vector3(-6.5f,0,-8),new Vector3(3.5f,1.2f,.5f),56);
+            yield return View("home-dusk",site,new Vector3(-7.5f,0,-6.5f),new Vector3(3,1.4f,1),46);
+            yield return View("home-dusk-wide",site,new Vector3(-14,0,-15),new Vector3(4,2,1),46);
+            yield return View("home-inside",site,new Vector3(.2f,1.62f,-.8f),new Vector3(3.2f,1.1f,3.9f),64,false);
+            yield return View("home-board",site,new Vector3(3.7f,1.72f,-.12f),new Vector3(4.45f,1.7f,-.3f),46,false);
+            if(Wanted("home-day"))
+            {
+                BinarySystem.Reset(0);
+                yield return frames(30);
+                yield return View("home-day",site,new Vector3(-7.5f,0,-6.5f),new Vector3(3,1.4f,1),46);
+                yield return View("home-day-steps",site,new Vector3(6.4f,0,-6.6f),new Vector3(3,.3f,-2.8f),46);
+            }
+            if(Wanted("home-tower"))
+            {
+                Must(ref site,anchor,HomeKind.Deck,K(2,0,1));
+                Must(ref site,anchor,HomeKind.Deck,K(3,0,1));
+                Must(ref site,anchor,HomeKind.Deck,K(2,1,1));
+                Must(ref site,anchor,HomeKind.Deck,K(3,1,1));
+                Room(ref site,anchor,2,3,0,1,new Dictionary<ushort,HomeKind>{ [K(2,0,1,2)]=HomeKind.Window, [K(3,0,1,2)]=HomeKind.Window, [K(2,1,1,1)]=HomeKind.Door },true,1);
+                Fit(site,HomeKind.Lamp,new Vector3(7.5f,5.75f,1.5f),0,HomeMount.Ceiling);
+                yield return Settle(60);
+                yield return View("home-tower",site,new Vector3(-9,0,-11),new Vector3(5,2.6f,1),52);
+            }
+            if(Wanted("home-night"))
+            {
+                BinarySystem.Reset(Dark());
+                yield return Settle(60);
+                yield return View("home-night",site,new Vector3(-7.5f,0,-6.5f),new Vector3(3,1.4f,1),46);
+                yield return View("home-night-inside",site,new Vector3(.2f,1.62f,-.8f),new Vector3(3.2f,1.1f,3.9f),64,false);
+                yield return View("home-far",site,new Vector3(-96,0,-112),new Vector3(4,2,1),14);
+            }
+            if(Wanted("home-inside-rain") || Wanted("home-rain-out"))
+            {
+                BinarySystem.Reset(0);
+                game.weather.DebugPanel.Set(game,WeatherPreset.Rain);
+                Stand(World(site,new Vector3(3.8f,.05f,.2f)));
+                yield return Settle(260);
+                yield return hold("home-rain-suit");
+                yield return View("home-inside-rain",site,new Vector3(1.9f,1.62f,1.4f),new Vector3(-.4f,1.35f,-1.5f),62,false);
+                yield return View("home-rain-out",site,new Vector3(-6.5f,0,-6),new Vector3(2,1.3f,.5f),50);
+                Debug.Log($"LOOK home rain indoors sheltered={game.Exposure.Sheltered} exposure={game.weather.StormSound.Exposure:F3} indoors={game.Home.Indoors} suit={game.OnSuit}");
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            }
+            Clear();
+            yield return frames(5);
+        }
+
+        static double Dark()
+        {
+            for(double t=0;t<SolarSystem.Period;t+=SolarSystem.Period/2000)
+                if(SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,t).Direction.y is <-.12f and >-.3f) return t;
+            throw new InvalidOperationException("No night over this site.");
+        }
+
+        static IEnumerator Shelter()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            var anchor=Find(1,1,1.2f,0,25);
+            var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out var site);
+            Require(no==HomeRefusal.None,"a kit unfolds on open ground");
+            place(World(site,new Vector3(0,0,-5.5f)),25);
+            yield return frames(70);
+            yield return View("home-shelter-opening",site,new Vector3(-3.6f,0,-5.2f),new Vector3(0,1.1f,0),56);
+            float began=Time.time;
+            game.enabled=true;
+            while(game.Home.Of(site).Rising.Count>0 && Time.time-began<20) yield return frames(1);
+            Require(Time.time-began<10,"it stands within ten seconds");
+            yield return View("home-shelter",site,new Vector3(-3.6f,0,-5.2f),new Vector3(0,1.3f,0),52);
+            yield return View("home-shelter-inside",site,new Vector3(-1,1.62f,1.1f),new Vector3(.7f,1.2f,-1.3f),70,false);
+            if(Wanted("home-shelter-storm"))
+            {
+                BinarySystem.Reset(dusk());
+                game.weather.DebugPanel.Set(game,WeatherPreset.Squall);
+                yield return Settle(300);
+                yield return View("home-shelter-storm",site,new Vector3(-4.6f,0,-5.6f),new Vector3(.2f,1.3f,0),54);
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            }
+            Clear();
+            yield return frames(5);
+        }
+
+        // Real hillsides of ten to thirty degrees, somewhere else on this world.
+        static IEnumerator Slopes()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            uint seed=1;
+            int refused=0;
+            bool again=false;
+            var grades=new[]{10,20,30};
+            for(int g=0;g<grades.Length;g+=again?0:1)
+            {
+                int degrees=grades[g];
+                again=false;
+                HomeAnchor anchor=default;
+                // One level of four decks reaches down three metres at most.
+                int w=degrees<30?2:1;
+                float across=3*w*Mathf.Tan(degrees*Mathf.Deg2Rad);
+                for(int tries=0;tries<40 && anchor.Level==0;tries++)
+                {
+                    // Vesper is gentle. Look on the other worlds before giving up.
+                    OceanWorld.World=tries<14?0:1+tries%3;
+                    var site=LandingSite.Find(++seed);
+                    game.enabled=false;
+                    game.Local.Park(site);
+                    game.StopTurn(site.Pose);
+                    for(int turn=0;turn<4 && anchor.Level==0;turn++)
+                        try { anchor=Find(w,w,across*1.25f,across*.8f,turn*45,22,64,true); }
+                        catch(InvalidOperationException) {}
+                }
+                game.enabled=true;
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                if(anchor.Level==0) { Debug.Log($"LOOK home no slope of {degrees} degrees found"); continue; }
+                yield return frames(90);
+                // The terrain in the collider is the one that counts.
+                HomeSite home=null;
+                float top=float.NegativeInfinity;
+                var draft=new HomeSite { Anchor=anchor };
+                var plan=w==2?new[]{K(0,0),K(1,0),K(0,1),K(1,1)}:new[]{K(0,0)};
+                foreach(var key in plan) if(HomeLedger.Relief(draft,key,game.Home,out _,out float high)) top=Mathf.Max(top,high);
+                anchor.Level=top+.16f;
+                draft.Anchor=anchor;
+                var no=HomeRefusal.None;
+                foreach(var key in plan)
+                    if(no==HomeRefusal.None) no=game.Home.Blocked(draft,key,HomeKind.Deck);
+                if(no!=HomeRefusal.None)
+                {
+                    Debug.Log($"LOOK home slope {degrees} refused in words: {HomeLedger.Explain(no)}");
+                    if(++refused<14) { again=true; continue; }
+                    refused=0;
+                    continue;
+                }
+                refused=0;
+                foreach(var key in plan) Must(ref home,anchor,HomeKind.Deck,key);
+                // The door goes to the side with the shortest way down.
+                var doors=new[]{new Vector3(0,0,-1.5f),new Vector3(0,0,w*3-1.5f),new Vector3(-1.5f,0,0),new Vector3(w*3-1.5f,0,0)};
+                int best=-1, fewest=99;
+                for(int i=0;i<4;i++)
+                {
+                    var way=i switch { 0=>Vector3.back, 1=>Vector3.forward, 2=>Vector3.left, _=>Vector3.right };
+                    if(game.Home.Flight(home,doors[i],way,out int treads,out _,out _) && treads>1 && treads<fewest) (best,fewest)=(i,treads);
+                }
+                Require(best>=0,$"a slope of {degrees} degrees has a way down");
+                var entry=best switch { 0=>K(0,0,0,2), 1=>K(0,w,0,2), 2=>K(0,0,0,1), _=>K(w,0,0,1) };
+                var outward=best switch { 0=>Vector3.back, 1=>Vector3.forward, 2=>Vector3.left, _=>Vector3.right };
+                var at=doors[best];
+                Room(ref home,anchor,0,w-1,0,w-1,new Dictionary<ushort,HomeKind>{ [entry]=HomeKind.Door, [K(1,0,0,2)]=HomeKind.Window, [K(1,2,0,2)]=HomeKind.Window, [K(2,1,0,1)]=HomeKind.Window });
+                yield return Settle(60);
+                var view=game.Home.Of(home);
+                float leg=0, float_=0, rise=0;
+                foreach(var p in view.Pieces)
+                {
+                    if(p.Part==HomeParts.Part.Leg) leg=Mathf.Max(leg,p.Pose.lossyScale.y);
+                    if(p.Part!=HomeParts.Part.Pad) continue;
+                    var foot=p.Pose.MultiplyPoint3x4(Vector3.zero);
+                    home.Plan(foot,out double e,out double n);
+                    game.Home.Ground(OceanWorld.World,e,n,out float y);
+                    float_=Mathf.Max(float_,Mathf.Abs(foot.y+home.Anchor.Level-y));
+                }
+                foreach(var p in home.Parts.Values)
+                    if(HomeShape.Slot(p.Key)==0 && HomeShape.Storey(p.Key)==2)
+                    {
+                        HomeLedger.Relief(home,p.Key,game.Home,out _,out float high);
+                        Require(high<home.Anchor.Level-.02f,"no ground comes up through a deck");
+                    }
+                Fit(home,HomeKind.Lamp,new Vector3(0,2.75f,0),0,HomeMount.Ceiling);
+                foreach(var step in view.Steps) rise=Mathf.Max(rise,step.Value);
+                Require(float_<.05f,FormattableString.Invariant($"every pad stands on the ground within {float_*100:F1} cm, longest leg {leg:F2} m"));
+                Require(rise<=HomeField.Riser+.001f,FormattableString.Invariant($"no step is higher than {rise*100:F1} cm, {fewest} of them"));
+                // Up on foot, without a jump.
+                var foot0=at+outward*(fewest*HomeField.Going+1.1f);
+                home.Plan(foot0,out double fe,out double fn);
+                game.Home.Ground(OceanWorld.World,fe,fn,out float fy);
+                Stand(World(home,new Vector3(foot0.x,fy-home.Anchor.Level+.1f,foot0.z)));
+                Ledger.Commit(new HomeEdit { Action=HomeAction.SetState, Site=home.Id, Key=entry, State=HomePart.Open },Free,out _);
+                yield return Settle(30);
+                int jumps=game.Feet.Jumps;
+                press(new[]{Key.W});
+                for(int i=0;i<330 && Vector3.Dot(game.Home.Into(home,game.transform.position)-at,outward)>-.8f;i++)
+                {
+                    Look(World(home,at-outward*3+Vector3.up*1.5f));
+                    yield return frames(1);
+                }
+                press(Array.Empty<Key>());
+                var inside=game.Home.Into(home,game.transform.position);
+                Require(Vector3.Dot(inside-at,outward)<-.5f && Mathf.Abs(inside.y)<.1f && game.Feet.Jumps==jumps,$"the player walks up a slope of {degrees} degrees and in, to {inside:F2}");
+                only+=",home-slope-"+degrees+",home-slope-low-"+degrees;
+                var side=new Vector3(-outward.z,0,outward.x);
+                yield return View("home-slope-"+degrees,home,at+outward*7+side*5.5f,new Vector3(1.5f,.6f,1.5f),54);
+                yield return View("home-slope-low-"+degrees,home,at+outward*4.2f-side*3.6f,at+outward*.8f-Vector3.up*.5f,56);
+                Clear();
+                yield return frames(5);
+            }
+        }
+
+        // Turn the head until the sight line meets a point.
+        static void Look(Vector3 at)
+        {
+            var way=game.transform.InverseTransformDirection(at-game.eyes.transform.position);
+            float yaw=game.transform.eulerAngles.y+Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg;
+            face(yaw,-Mathf.Atan2(way.y,new Vector2(way.x,way.z).magnitude)*Mathf.Rad2Deg);
+        }
+
+        static IEnumerator Aim(Vector3 at)
+        {
+            for(int i=0;i<4;i++) { Look(at); yield return frames(1); }
+        }
+
+        static IEnumerator Walk(HomeSite site,Vector3 toward,float until)
+        {
+            press(new[]{Key.W});
+            for(int i=0;i<200 && (World(site,toward)-game.eyes.transform.position).magnitude>until;i++) { Look(World(site,toward)); yield return frames(1); }
+            press(Array.Empty<Key>());
+            yield return frames(8);
+        }
+
+        static IEnumerator Tap(Key key)
+        {
+            // Input is stepped by hand, so a key counts as new until the next step.
+            press(new[]{key});
+            yield return frames(1);
+            press(Array.Empty<Key>());
+            yield return frames(2);
+        }
+
+        static IEnumerator Click(int down=1)
+        {
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState().WithButton(MouseButton.Left));
+            InputSystem.Update();
+            yield return frames(down);
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState());
+            InputSystem.Update();
+            yield return frames(1);
+        }
+
+        static IEnumerator Scroll(float y)
+        {
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState { scroll=new Vector2(0,y) });
+            InputSystem.Update();
+            yield return frames(1);
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState());
+            InputSystem.Update();
+            yield return frames(3);
+        }
+
+        // Pressed again, a digit gives the part in the other row.
+        static IEnumerator Choose(int slot)
+        {
+            press(new[]{Key.Q});
+            yield return frames(2);
+            for(int tries=0;tries<2 && game.Build.Kind!=HomeBuild.Strip[slot];tries++)
+            {
+                press(new[]{Key.Q,slot%10==9?Key.Digit0:Key.Digit1+slot%10});
+                yield return frames(1);
+                press(new[]{Key.Q});
+                yield return frames(1);
+            }
+            Require(game.Build.Kind==HomeBuild.Strip[slot],$"the strip gives a {HomeBuild.Strip[slot]}");
+            press(Array.Empty<Key>());
+            yield return frames(2);
+        }
+
+        static IEnumerator Ghosts()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            var anchor=Find(3,2,1.4f,0,30);
+            HomeSite site=null;
+            Must(ref site,anchor,HomeKind.Deck,K(0,0));
+            Must(ref site,anchor,HomeKind.Deck,K(1,0));
+            Must(ref site,anchor,HomeKind.Wall,K(0,0,0,1));
+            Must(ref site,anchor,HomeKind.Wall,K(0,1,0,2),true);
+            place(World(site,new Vector3(2.2f,0,-5.4f)),0);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            yield return Settle(60);
+            yield return Tap(Key.Digit4);
+            yield return Choose(2);
+            if(Wanted("home-ghost"))
+            {
+                yield return Aim(World(site,new Vector3(3,1,1.5f)));
+                yield return frames(8);
+                yield return hold("home-ghost");
+                press(new[]{Key.Q});
+                yield return frames(24);
+                yield return hold("home-strip");
+                press(Array.Empty<Key>());
+                yield return Tap(Key.Digit4);
+                yield return Tap(Key.Digit5);
+                yield return Aim(World(site,new Vector3(6.3f,-.4f,-3.6f)));
+                yield return frames(30);
+                yield return hold("home-ghost-kit");
+                yield return Tap(Key.Digit5);
+                yield return Tap(Key.Digit4);
+            }
+            if(Wanted("home-refused"))
+            {
+                yield return Choose(4);
+                yield return Aim(World(site,new Vector3(6,.2f,0)));
+                yield return frames(8);
+                yield return hold("home-refused-roof");
+                yield return Choose(0);
+                // Under the wing of the ship.
+                place(new Vector3(13,0,2),0);
+                yield return Settle(20);
+                yield return Aim(new Vector3(8.5f,-1.9f,4));
+                yield return frames(20);
+                Debug.Log($"LOOK home refused {game.Build.Aimed} {game.Build.Why}");
+                yield return hold("home-refused");
+            }
+            game.Pack.Stow();
+            hud.enabled=false;
+            Clear();
+            yield return frames(5);
+        }
+
+        static IEnumerator Pack()
+        {
+            Clear();
+            var anchor=Find(1,1,1.4f,0,30);
+            HomeSite site=null;
+            Must(ref site,anchor,HomeKind.Deck,K(0,0));
+            Fit(site,HomeKind.Locker,new Vector3(0,0,1),180,HomeMount.Floor);
+            Ledger.Provision(0,940);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            Stand(World(site,new Vector3(0,.05f,-.6f)));
+            yield return Settle(40);
+            game.Pack.Store.Add(Tool.Kit);
+            yield return Tap(Key.Tab);
+            yield return frames(10);
+            yield return hold("home-pack-alone");
+            yield return Tap(Key.Tab);
+            var store=site.Lockers.First().Value;
+            store.Add(Tool.Kit);
+            store.Slots[5]=ItemStack.Of(Tool.Cartridge);
+            store.Slots[5].Charge=210;
+            store.Revision++;
+            yield return Aim(World(site,new Vector3(0,1.1f,.8f)));
+            Require(game.Prompt.Contains("locker"),"a locker says what it is, "+game.Prompt);
+            yield return Tap(Key.E);
+            yield return frames(10);
+            Require(game.Pack.Open && game.Pack.Beside==store,"E opens the locker beside the pack");
+            yield return hold("home-pack-locker");
+            yield return Tap(Key.Tab);
+            place(new Vector3(8.6f,0,-4.1f),0);
+            yield return Settle(20);
+            yield return Tap(Key.Tab);
+            yield return frames(10);
+            yield return hold("home-pack");
+            Require(game.Pack.Beside==game.Stores,"the ship's stores are open beside the hatch");
+            yield return Tap(Key.Tab);
+            Ledger.Provision(0,50000);
+            hud.enabled=false;
+            Clear();
+            yield return frames(5);
+        }
+
+        // The first evening, with the keys and the mouse that a player has.
+        static IEnumerator Play()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            Ledger.Provision(0);
+            var anchor=Find(2,2,1.3f,0,0);
+            game.Pack.Reset();
+            var draft=new HomeSite { Anchor=anchor };
+            place(World(draft,new Vector3(1.5f,0,-4.6f)),0);
+            yield return Settle(30);
+            Require(game.Outside && game.OnSuit && !game.Home.Indoors,"the player stands outside on the suit");
+            yield return Tap(Key.Digit4);
+            Require(game.Pack.Held==Tool.Builder && game.Tools.Current==Tool.Builder && game.Build.Active,"4 takes the builder");
+            yield return Aim(World(draft,new Vector3(0,-.25f,0)));
+            yield return frames(12);
+            Require(game.Build.Aimed && game.Build.Why==HomeRefusal.None,$"open ground takes a first deck, {game.Build.Why} {game.Build.Note}");
+            yield return Scroll(1);
+            yield return Scroll(-1);
+            int stock=Ledger.Stock(0);
+            yield return Click();
+            Require(Ledger.Sites.Count==1 && Ledger.Sites[0].Parts.Count==1 && Ledger.Stock(0)==stock-60,"one click sets it and takes 60 kg");
+            var site=Ledger.Sites[0];
+            yield return frames(24);
+            IEnumerator Set(int part,Vector3 at,ushort key)
+            {
+                if(HomeBuild.Strip[part]!=game.Build.Kind) yield return Choose(part);
+                yield return Aim(World(site,at));
+                yield return frames(3);
+                Require(game.Build.Ready,$"{HomeBuild.Strip[part]} fits at {at}, {game.Build.Why} {game.Build.Note}");
+                yield return Click();
+                Require(site.Parts.TryGetValue(key,out var there) && there.Kind==HomeBuild.Strip[part],$"a click sets the {HomeBuild.Strip[part]}");
+                yield return frames(20);
+            }
+            yield return Set(0,new Vector3(3,0,0),K(1,0));
+            yield return Set(0,new Vector3(0,0,3),K(0,1));
+            yield return Set(0,new Vector3(3,0,3),K(1,1));
+            // The far walls first, or the near ones would hide them.
+            yield return Set(1,new Vector3(0,1,4.5f),K(0,2,0,2));
+            yield return Set(2,new Vector3(3,1,4.5f),K(1,2,0,2));
+            yield return Set(1,new Vector3(-1.5f,1,3),K(0,1,0,1));
+            yield return Set(1,new Vector3(4.5f,1,3),K(2,1,0,1));
+            yield return Set(1,new Vector3(-1.5f,1,0),K(0,0,0,1));
+            yield return Set(2,new Vector3(4.5f,1,0),K(2,0,0,1));
+            yield return Set(3,new Vector3(3,1,-1.5f),K(1,0,0,2));
+            yield return Set(1,new Vector3(0,1,-1.5f),K(0,0,0,2));
+            Require(site.Rooms.Count==0,"walls alone close nothing");
+            // Roofs go on from outside, over the walls.
+            place(World(site,new Vector3(1.5f,0,-6.8f)),0);
+            yield return Settle(20);
+            foreach(int x in new[]{1,0}) yield return Set(4,new Vector3(x*3,3,0),K(x,0,1));
+            // The near roofs hide the far ones. Walk round, as anyone would.
+            place(World(site,new Vector3(1.5f,0,9.8f)),180);
+            yield return Settle(20);
+            foreach(int x in new[]{1,0}) yield return Set(4,new Vector3(x*3,3,3),K(x,1,1));
+            Require(site.Rooms.Count==1 && site.Rooms[0].Cells.Count==4,"four roofs close the room");
+            Require(Ledger.Stock(0)==stock-site.StandingKg,"every kilogram is accounted for");
+            // Where its power comes from is the matter of power-play.
+            Fit(site,HomeKind.Battery,new Vector3(1.5f,0,4.2f),180,HomeMount.Floor);
+            yield return Tap(Key.Digit4);
+            place(World(site,new Vector3(3,0,-3.4f)),0);
+            yield return Settle(20);
+            var door=site.Parts[K(1,0,0,2)];
+            yield return Aim(World(site,new Vector3(3,1.2f,-1.5f)));
+            Require(game.Prompt=="E   Open door","the door says so, "+game.Prompt);
+            yield return Tap(Key.E);
+            yield return frames(30);
+            var view=game.Home.Of(site);
+            Require(view.Doors.Count==1 && view.Doors[0].Aperture==1,"E slides it open");
+            // Up the steps and in, on foot.
+            face(game.transform.eulerAngles.y+0,2);
+            Look(World(site,new Vector3(3,1.4f,3)));
+            press(new[]{Key.W});
+            for(int i=0;i<200 && game.Home.Into(site,game.transform.position).z<1;i++) { Look(World(site,new Vector3(3,1.4f,4))); yield return frames(1); }
+            press(Array.Empty<Key>());
+            var inside=game.Home.Into(site,game.transform.position);
+            Require(inside.z>.5f && inside.y is >-.1f and <.15f,$"the player walks up the steps and through the door to {inside:F2}, {game.Feet.Jumps} jumps");
+            Require(game.Home.Indoors && game.OnSuit,"the room is closed in, and its air is not to breathe yet");
+            for(int i=0;i<260 && view.Doors[0].Aperture>0;i++) yield return frames(1);
+            Require(view.Doors[0].Aperture==0,"the door closes by itself");
+            // The air unit.
+            yield return Tap(Key.Digit4);
+            yield return Choose(8);
+            yield return Aim(World(site,new Vector3(0,.05f,3.2f)));
+            yield return frames(3);
+            Require(game.Build.Ready,$"an air unit fits by the wall, {game.Build.Why} {game.Build.Note}");
+            yield return Click();
+            yield return Choose(6);
+            yield return Aim(World(site,new Vector3(-1.45f,2.1f,1)));
+            yield return frames(3);
+            Require(game.Build.Ready,$"a lamp fits on the wall, {game.Build.Why} {game.Build.Note}");
+            yield return Click();
+            Require(site.Fittings.Count==3,"both are set");
+            yield return Tap(Key.Digit4);
+            var unit=At(site,HomeKind.AirUnit);
+            yield return Walk(site,unit+Vector3.up*1.5f,1.8f);
+            yield return Aim(World(site,unit+Vector3.up*.8f));
+            Require(game.Prompt=="Air unit    No power","without power the air unit says so, "+game.Prompt);
+            Require(!site.Air.Rooms[0].Pumping && site.Power.Dark,"and nothing runs");
+            Fill(site,6);
+            float suit=game.SuitSeconds, wait=0;
+            while(game.OnSuit && wait<120) { yield return frames(1); wait+=1/30f; }
+            Require(!game.OnSuit && wait is >60 and <90,$"four cells are breathable after {wait:F0} s");
+            Require(game.CabinOxygen>=75,"the visor reads the room");
+            float low=game.SuitSeconds;
+            yield return frames(360);
+            Require(game.SuitSeconds>low+20 && game.SuitSeconds>suit-90,"the suit fills from the room");
+            yield return hold("home-play");
+            // Up to the glass: nothing solid lets a player through.
+            Look(World(site,new Vector3(-6,1.4f,1)));
+            press(new[]{Key.W});
+            yield return frames(60);
+            press(Array.Empty<Key>());
+            inside=game.Home.Into(site,game.transform.position);
+            Require(inside.x is >-1.4f and <-.9f,$"a wall stops the player at {inside.x:F2}");
+            // Lift the lamp, set it on the other wall, and name the home.
+            yield return Tap(Key.Digit4);
+            var lamp=site.Fittings.Values.First(f=>f.Kind==HomeKind.Lamp);
+            yield return Aim(World(site,lamp.Position));
+            yield return Tap(Key.F);
+            Require(game.Build.Moving && game.Build.Kind==HomeKind.Lamp,"F lifts the lamp");
+            yield return Aim(World(site,new Vector3(0,2.1f,4.45f)));
+            yield return frames(3);
+            Require(game.Build.Ready,$"it fits on the other wall, {game.Build.Why} {game.Build.Note}");
+            int before=Ledger.Stock(0);
+            yield return Click();
+            var moved=site.Fittings[lamp.Id];
+            Require(moved.Position.z>4 && site.Fittings.Count==3 && Ledger.Stock(0)==before,"and moves there for nothing");
+            yield return Aim(World(site,new Vector3(4.5f,1.2f,3)));
+            yield return Tap(Key.C);
+            Require(game.Build.Kind==HomeKind.Wall,"C copies the wall");
+            yield return Choose(9);
+            yield return Aim(World(site,new Vector3(4.45f,1.7f,3)));
+            yield return frames(3);
+            Require(game.Build.Ready,$"the home panel fits, {game.Build.Why} {game.Build.Note}");
+            yield return Click();
+            yield return Tap(Key.Digit4);
+            yield return Walk(site,new Vector3(3,1.6f,3),1.2f);
+            yield return Aim(World(site,new Vector3(4.45f,1.7f,3)));
+            Require(game.Prompt.Contains("F   Name this home"),"the panel asks for a name, "+game.Prompt);
+            yield return Tap(Key.F);
+            foreach(char c in "Low Harbour?") InputSystem.QueueTextEvent(Keyboard.current,c);
+            InputSystem.Update();
+            yield return frames(2);
+            yield return Tap(Key.M);
+            Require(game.Board.Typing && !game.Map.Open && game.Board.Text=="Low Harbour","every key belongs to the name while it is typed, "+game.Board.Text);
+            yield return Tap(Key.Enter);
+            Require(site.Name=="Low Harbour" && !game.Board.Typing,"Enter keeps it");
+            // Taking down.
+            yield return Tap(Key.Digit4);
+            yield return Aim(World(site,new Vector3(3,1.5f,4.45f)));
+            press(new[]{Key.X});
+            yield return frames(26);
+            press(Array.Empty<Key>());
+            yield return frames(2);
+            Require(site.Parts.ContainsKey(K(1,2,0,2)) || site.Rooms.Count==0,"a wall that carries nothing comes down");
+            Require(Ledger.Stock(0)+site.Stock==stock-site.StandingKg,"with a full refund");
+            game.Pack.Stow();
+            // The kit.
+            Clear();
+            yield return frames(3);
+            var spot=Find(1,1,1.2f,0,0);
+            draft=new HomeSite { Anchor=spot };
+            place(World(draft,new Vector3(0,0,-5)),0);
+            yield return Settle(20);
+            yield return Tap(Key.Digit5);
+            yield return Aim(World(draft,new Vector3(0,-.25f,0)));
+            yield return frames(12);
+            Require(game.Build.Ready,$"the kit finds its place, {game.Build.Why}");
+            yield return Click();
+            float began=Time.time;
+            Require(Ledger.Sites.Count==1 && Ledger.Sites[0].Parts.Count==6 && game.Pack.Store.Holds(Tool.Kit)==0,"one click spends the kit on six panels");
+            site=Ledger.Sites[0];
+            while(game.Home.Of(site).Rising.Count>0 && Time.time-began<20) yield return frames(1);
+            Require(Time.time-began is >5 and <10,$"a closed room stands after {Time.time-began:F1} s");
+            for(int i=0;i<700 && !(site.Air.Rooms[0].Oxygen>=HomeAir.Breathable);i++) yield return frames(1);
+            Require(site.Air.Rooms[0].Oxygen>=HomeAir.Breathable && Time.time-began<32,$"its own air unit has made it breathable after {Time.time-began:F0} s");
+            Require(HomeShape.Doorway(site.Parts[K(0,0,0,2)].Kind) || site.Parts.Values.Any(p=>HomeShape.Doorway(p.Kind)),"with its door");
+            game.Pack.Store.Add(Tool.Builder);
+            game.Pack.Store.Add(Tool.Kit);
+            yield return Tap(Key.Digit5);
+            if(!game.Build.Active) yield return Tap(Key.Digit5);
+            yield return Aim(World(site,new Vector3(-.9f,1.2f,-1.5f)));
+            press(new[]{Key.X});
+            yield return frames(26);
+            press(Array.Empty<Key>());
+            yield return frames(3);
+            Require(Ledger.Sites.Count==0,"X held folds it back into the pack");
+            game.Pack.Reset();
+            Ledger.Provision(0,50000);
+        }
+
+        // 200 panels and 40 fittings around the camera, with and without.
+        static IEnumerator Cost()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            var anchor=Find(2,2,1.4f,0,30);
+            var site=new HomeSite { Id=1, Anchor=anchor, Revision=1 };
+            for(int x=0;x<8;x++) for(int z=0;z<6;z++)
+            {
+                site.Parts[K(x,z)]=new HomePart(K(x,z),HomeKind.Deck);
+                site.Parts[K(x,z,1)]=new HomePart(K(x,z,1),HomeKind.Roof);
+                if(x%2==0) site.Parts[K(x,z,0,1)]=new HomePart(K(x,z,0,1),z%2==0?HomeKind.Door:HomeKind.Wall);
+                if(z%2==0) site.Parts[K(x,z,0,2)]=new HomePart(K(x,z,0,2),x%2==0?HomeKind.Window:HomeKind.Wall);
+            }
+            for(int x=0;x<8;x++) site.Parts[K(x,6,0,2)]=new HomePart(K(x,6,0,2),HomeKind.Window,1);
+            for(int z=0;z<6;z++) site.Parts[K(8,z,0,1)]=new HomePart(K(8,z,0,1),HomeKind.Wall,1);
+            for(ushort i=1;i<=40;i++)
+            {
+                var f=new HomeFitting { Id=i, Kind=i%4==0?HomeKind.Locker:i%4==1?HomeKind.AirUnit:HomeKind.Lamp, Mount=i%4<2?HomeMount.Floor:HomeMount.Ceiling, State=1 };
+                f.Set(new Vector3(i%8*3,i%4<2?0:2.75f,i/8*3+.6f),0);
+                site.Fittings[i]=f;
+            }
+            Debug.Log($"LOOK home-cost {site.Parts.Count} panels {site.Fittings.Count} fittings");
+            foreach(bool with in new[]{false,true,false,true})
+            {
+                Clear();
+                if(with) Ledger.Adopt(site,game.Home);
+                yield return Settle(40);
+                game.enabled=false;
+                var eye=World(site,new Vector3(-5,1.6f,-6));
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(World(site,new Vector3(9,1,7))-eye));
+                yield return frames(30);
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                for(int i=0;i<200;i++) game.Home.Draw();
+                Debug.Log(FormattableString.Invariant($"LOOK home-cost draw {watch.Elapsed.TotalMilliseconds/200:F3} ms on the main thread, homes {with}"));
+                yield return hold(with?"home-cost":"home-cost-none");
+                game.enabled=true;
+            }
+            Clear();
+        }
+    }
+}
+#endif

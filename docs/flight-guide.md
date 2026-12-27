@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0046 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0047 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -198,7 +198,7 @@ Aim at the mattress and press **E** to lie down. Use **E**, **F**, **Space** or 
 
 Press **Space** to jump toward the bed or across a gap. Your momentum carries through the jump, even if you turn to look around or release the keys. Use **W A S D** for small corrections in the air. Hold either **Ctrl** to crouch. The suit stays low if there is too little headroom to stand.
 
-Press **Tab** to open the pack. Drag items between 24 storage slots and eight numbered quick slots. By default, **1** transfers oxygen from a three-minute cartridge and keeps any surplus. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool.
+Press **Tab** to open the pack. Drag items between 24 storage slots and eight numbered quick slots. Aboard, or within six meters of the hatch, the ship's stores lie open beside it. Hold **Shift** and click to send an item across. By default, **1** opens your spare air, ten minutes that opens by itself when the suit runs dry and refills wherever the suit does. **2** equips the 6× monocular. Hold right click to look through it. Press the same number to stow a tool.
 
 **3** equips the handheld life detector. It scans within 64 m. Hold right click and aim at a specimen for detail.
 
@@ -210,6 +210,43 @@ Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, v
 If the ship lands upside down, press **F** to leave the helm and walk along the ceiling to the hatch. The steps fold clear. Press **E** to open the hatch. To climb back inside, face the outer ledge and press **Space**. Open the hatch from the ledge.
 
 Hold **O** to inspect the local ship. Internal structure shows through the pressure shell and damaged areas light up. Release to restore your camera. Broken lamps stay off until repaired. On dry ground, open **M** and choose **Freight**. Review the price, click **Repair ship** and confirm.
+
+## Build a home
+
+Your ship carries 1,200 kg of building stock and one shelter kit. Stand outside within 60 m of the ship, or of a home with stock of its own.
+
+Press **5** for the shelter kit. Look at open ground and click. Six panels unfold into a closed room in about eight seconds, with a lamp, an air unit and a door on your side. Hold **X** to fold it again.
+
+Press **4** for the builder. Hold **Q** to choose a part with the wheel or the number keys. The strip has two rows, and the same number pressed again gives the part in the other row. The part appears where it will go. Click to place it, or hold the button and walk to lay a row. The first deck goes anywhere the ground allows. The wheel turns it, and **Option** with the wheel raises it. Everything after it snaps to the decks and walls that stand. Within ten meters of your home the next deck joins it. Hold **Option** to start a second home there. A part that does not fit turns amber and the card says why. Decks reach the ground on legs up to three meters long, and a door above the ground brings its own steps.
+
+- **F** lifts the part you look at so that you can set it down elsewhere. **C** copies it. Hold **X** to take it down. You always get the full weight back.
+- A roof reaches three cells from a wall, so a hall can be 18 m wide without columns. A part that carries something stays until you take that away.
+- **R** changes the color of walls, windows, doors and roofs. Click a standing one to paint it. Color costs nothing.
+- Roofs bring their own gutters, and an air unit shows as a cowl above its room.
+- Bunks, tables, chairs and shelves make it a place to live. Nothing stands in a wall or in a doorway.
+- Aim at a standing wall with another wall, window or door in hand to change one for the other. Hard panels replace the cloth of a shelter one by one.
+- Close the room and add an air unit. One cell takes about 19 seconds to become breathable. The visor clears, and your suit and spare air refill. An open door loses air slowly, and doors close by themselves. A small room with a second door makes an airlock.
+- **E** opens doors and lockers and switches lamps. At the home panel **E** turns the page and **F** names the home. Named homes appear on the star map and stay there when you start a new flight.
+
+### Power
+
+Air units and lamps need power. A shelter door brings 1.2 kWh, enough for one person for about two and a half hours. A folded shelter keeps the charge it had. For anything longer, use the second row of the builder's strip.
+
+- A **solar panel** follows the sun by itself. Cloud, shade and a low sun cost it power. The planets do not turn as you play, so the sun stays up or down for days. Above 30 m/s the panel lies flat.
+- A **wind turbine** starts at 3 m/s and gives its full 1.5 kW from about 12 m/s. It brakes above 25 m/s and starts again once the wind falls below 20.
+- Both can stand up to 40 m from a deck and lay their own cable. While you look for a place, the card shows the power there now and the average of the next 12 hours.
+- Turbines take the wind from each other. Give each one 15 m.
+- A **battery** holds 12 kWh, about 19 hours for a small home with one person. Its five lights read like those of a fuel cell.
+- A **cell dock** holds two of the trike's fuel cells. A shelter door has a socket for one. They charge when the batteries are full and carry the home when the batteries are empty. Take them out with **E** before you take the dock down.
+- A **power post** connects your ship. Press **E** at its holster to take the plug, walk to the small cover on the starboard hull beside the boarding steps, and press **E** there. The cable is 30 m long and carries 90 kW. The lever on the post sends power from ship to home, stops it, or sends it from home to ship. That way a home revives a ship with an empty pack, but it always keeps a quarter for itself. If you take off with the cable in, the plug lets go and nothing breaks.
+
+A **soil press** turns the ground it stands on into building stock, up to 300 kg an hour. It runs only on sun and wind that the home has to spare, never on the battery or on your ship, and it goes on while you are away. The blocks pile up beside it. Use them to build, or connect your ship and press **F** on the third page of the home panel to mend it: hull, landing gear, leaks and lights, for stock instead of credits and far from any terminal.
+
+The home panel shows what comes in on the left, what is stored in the middle and what goes out on the right, with one sentence below. The second page gives the reason for every source. The third shows the ship.
+
+When power runs short, charging stops first, then the lamps go out, then the air units slow down. Closed rooms keep the air they have, and every door still opens. Nothing decays while you are away. The lamps go out behind you, the rooms keep their air and the battery keeps its charge. A home catches up on sun and wind when you come back.
+
+At any freight terminal, open **M**, choose **Freight** and buy 250 kg of building stock for 300 credits. A ship holds 1,200 kg.
 
 ## Engineering
 
@@ -233,7 +270,9 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | B | Toggle steps from inside | Toggle steps on land |
 | C | | Descend |
 | E | Use, sit, lie down or get up. Release, fit, swap or set down a fuel cell | Roll right. Q rolls left |
-| F | Mount the trike, brace or patch at the hatch, or stand up | Leave the chair |
+| F | Mount the trike, brace or patch at the hatch, or stand up. With the builder, lift a part | Leave the chair |
+| Q, C, hold X | With the builder: choose a part, copy one, take one down | |
+| Mouse wheel | With the builder: turn a part. With Option, raise the first deck | |
 | I | | Ignition or cutoff |
 | Mouse wheel | | Raise or lower the speed limit |
 | Left Shift | Move faster | Hold to boost |
@@ -291,6 +330,8 @@ The captain books freight. A visitor can collect a case, lock it aboard or deliv
 If a door, a case or an invitation does not respond, a message says why. If joining fails, it names the cause: a different build, different networking, different ground, a full session or a pilot name the host cannot accept.
 
 Fuel cells work across the crew. Take one from a friend's dock, carry it to their trike or bring it home to yours. When two pilots reach for the same cell, the first gets it. If someone disconnects while carrying one, it stays in the dock of the ship they were aboard. A pilot who rejoins finds the same cells with the charge they had. A cell still aboard another ship when that ship leaves the session comes back to you through freight recovery.
+
+The homes in a session are the host's. Those from the host's solo flight stand in the shared world, and what you build together goes back into that flight. If the host has never started a solo flight, the builder says that homes end with the session. Friends may build along and bring stock. They can take parts down only while the owner is there, and the material goes back to the owner. The host's world remembers how much stock was left in each friend's ship.
 
 Flight continues with the roster, inventory and settings open. Give yourself room before using them. The host keeps the clock, weather, waves, impact scars, fallen trees and animal deaths consistent across the session. Nearby pilots see the same moving herds and marine life. Each captain flies their own ship. The crew can see hull damage, ice, gear, trikes, equipment, compartments and freight terminals. Visitors can operate fittings, including lockers and reading lights. The captain controls the drive and life support.
 

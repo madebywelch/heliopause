@@ -363,9 +363,24 @@ namespace Heliopause
             Require(game.damage.LeakCount==1 && game.damage.StrongestLeak.Hatch,"new hatch fault after patch");
             var pack=new JourneyRecord();
             game.Pack.Capture(pack);
-            (pack.Slots[1],pack.Slots[17])=(pack.Slots[17],pack.Slots[1]);
-            pack.Reserve=84.5;
+            (pack.Pack[1],pack.Pack[17])=(pack.Pack[17],pack.Pack[1]);
+            pack.Pack[0].Charge=84.5;
             game.Pack.Restore(pack);
+            var pitch=new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=new HomeAnchor { World=OceanWorld.World,
+                East=game.Latitude*OceanWorld.Radius+34, North=game.SurfaceAngle*OceanWorld.Radius+21, Level=game.Local.Position.y, Heading=70 } };
+            Require(game.Home.Ledger.Commit(pitch,new JourneyChecks.Flat(),out var camp)==HomeRefusal.None &&
+                game.Home.Ledger.Commit(new HomeEdit { Action=HomeAction.Haul, Site=camp.Id, Amount=200 },new JourneyChecks.Flat(),out _)==HomeRefusal.None,"pitch a shelter beside the ship and carry stock over");
+            camp.Name="Low Harbour";
+            // A post sixteen metres from the hull with its cable in the ship, and a battery.
+            var beside=camp.Local(game.Latitude*OceanWorld.Radius+15,game.SurfaceAngle*OceanWorld.Radius+5);
+            var post=new HomeFitting { Id=1, Kind=HomeKind.PowerPost, Mount=HomeMount.Ground };
+            post.Set(new Vector3(beside.x,-1.5f,beside.y),0);
+            camp.Fittings[1]=post;
+            camp.Fittings[2]=new HomeFitting { Id=2, Kind=HomeKind.Battery, Mount=HomeMount.Floor };
+            HomeLedger.Settle(camp);
+            camp.Power.Set(2,true,5.5);
+            camp.Cable=new HomeCable { Carrier=-1, Ship=game.FreightPeer, Lever=HomeLever.Off };
+            game.Stores.Slots[3]=ItemStack.Of(Inventory.Tool.Kit,2);
             Require(game.FreightLanded,"manual landing registered");
             Require(game.Map.SetSurfacePin(0,.1,.2) && game.Map.SetSurfacePin(0,PinLatitude,PinLongitude) &&
                 game.Map.SetSurfacePin(0,-.27,.93) && game.Map.SetSurfacePin(0,PinLatitude,PinLongitude) &&
@@ -397,6 +412,7 @@ namespace Heliopause
             OceanWorld.World=3;
             Require(game.Route.Select(1),"arrival selected return to previous port");
             Journey.Tick(game,21);
+            Require(Journey.Available,"an autosave has reached the disk"); // Asking waits for it.
             var latest=new JourneyStore(DirectoryPath).Latest;
             Require(latest.Port.World==1 && Math.Abs(latest.Port.East-site.East)<.01 &&
                 latest.Cargo[0].Condition==.55f,"in-flight update retains last safe landing");
@@ -435,6 +451,11 @@ namespace Heliopause
             Require(game.damage.LegsIntact==3 && !game.damage.LegIntact(0) && game.damage.Integrity is >77 and <79 &&
                 game.Power.Percent<100,"physical strut loss, hull and battery restored");
             Require(game.Pack[17]==Inventory.Tool.Monocular && game.Pack.Reserve==84.5,"personal equipment restored");
+            var kept=game.Home.Ledger;
+            Require(kept.Sites.Count==1 && kept.Sites[0].Name=="Low Harbour" && kept.Sites[0].Parts.Count==6 && kept.Sites[0].Rooms.Count==1 &&
+                kept.Sites[0].Stock==200 && kept.Stock(0)==HomeLedger.Issued-200 && game.Stores.Slots[3].Count==2,"the shelter, its stock and the ship's stores are where they were left");
+            Require(game.Home.Fed(game.FreightPeer)==kept.Sites[0] && Math.Abs(kept.Sites[0].Power.Of(2)-5.5)<.02,"the ship is still on the cable and the battery holds its charge");
+            Require(Homes.Occupied(kept.Sites[0].Anchor.World,kept.Sites[0].Anchor.East,kept.Sites[0].Anchor.North,.5f),"nothing grows through it");
             Require(!Journey.Resume(game) && game.damage.LegsIntact==3,"repeated continue cannot duplicate damage");
             var hull=game.damage;
             Require(!hull.GlassOpen && hull.GlassCracked(HullDamage.Pane.Starboard) &&
@@ -490,6 +511,16 @@ namespace Heliopause
                 Require(game.Route.DestinationSet==chosen,chosen?"a chosen course survives continue":
                     "a save from before that mark opens without a destination");
             }
+            // A new flight over the old save. The ship is new, the homes are not.
+            kept.Clear();
+            var was=new JourneyStore(DirectoryPath).Latest;
+            Journey.Start(game,405);
+            Require(Journey.Available,"an autosave has reached the disk"); // Asking waits for it.
+            var next=new JourneyStore(DirectoryPath).Latest;
+            Require(next.Seed==405 && kept.Sites.Count==1 && next.Homes.Sites.Length==1 && next.Homes.Sites[0].Name=="Low Harbour" &&
+                kept.Stock(0)==HomeRecord.Racks(was.Homes.Stock,HomeRecord.Kits(was.Pack)+HomeRecord.Kits(was.Stores)) && kept.Sites[0].Stock==200,
+                $"a new flight keeps the homes and takes over the racks, {kept.Stock(0)} kg after {was.Homes.Stock}");
+            Require(kept.Sites[0].Cable.Free && kept.Sites[0].Epoch==BinarySystem.Time && Math.Abs(kept.Sites[0].Power.Of(2)-5.5)<.05,"their clocks start with it, the charge stays and the old ship's plug is out");
         }
     }
 }

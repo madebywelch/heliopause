@@ -12,58 +12,90 @@ namespace Heliopause
         enum Kind : byte { Update, Begin, Resume }
         internal struct State
         {
-            // Exactly four possible values per slot, including empty.
-            public ulong Slots;
+            public ItemStack[] Pack;
             public byte Selected;
             public Tool Equipped,Held;
-            public double Suit,Reserve;
+            public double Suit;
             public bool Scoped,OnSuit,Refilling;
-            public Tool this[int i] => (Tool)((Slots>>(2*i))&3);
+            public Tool this[int i] => Pack!=null && (uint)i<(uint)Pack.Length?Pack[i].Item:Tool.None;
 
-            public bool Valid
+            public readonly double Reserve
             {
                 get
                 {
-                    if(Selected>=Inventory.SlotCount || !(Suit is >=0 and <=Expedition.CrewSuitCapacity) ||
-                        !(Reserve is >=0 and <=Inventory.Cartridge) || OnSuit && Refilling ||
-                        Equipped is not (Tool.None or Tool.Monocular or Tool.Detector) ||
-                        Held!=Tool.None && Held!=Tool.Cartridge && Held!=Equipped ||
-                        Scoped && Held!=Tool.Monocular) return false;
-                    int seen=0,belt=1;
-                    for(int i=0;i<Inventory.SlotCount;i++)
-                    {
-                        var item=this[i];
-                        if(item==Tool.None) continue;
-                        int bit=1<<(int)item;
-                        if((seen&bit)!=0) return false;
-                        seen|=bit;
-                        if(i<Inventory.BeltSize) belt|=bit;
-                    }
-                    const int kit=(1<<(int)Tool.Cartridge)|(1<<(int)Tool.Monocular)|(1<<(int)Tool.Detector);
-                    return seen==kit && (belt&(1<<(int)Equipped))!=0 && (belt&(1<<(int)Held))!=0;
+                    double sum=0;
+                    if(Pack!=null) foreach(var s in Pack) if(s.Item==Tool.Cartridge) sum+=s.Charge;
+                    return sum;
+                }
+            }
+            public readonly int Bottles
+            {
+                get
+                {
+                    int n=0;
+                    if(Pack!=null) foreach(var s in Pack) if(s.Item==Tool.Cartridge) n++;
+                    return n;
                 }
             }
 
-            public bool Same(in State other) => Slots==other.Slots && Selected==other.Selected &&
-                Held==other.Held && Scoped==other.Scoped && Equipped==other.Equipped &&
-                OnSuit==other.OnSuit && Refilling==other.Refilling && Reserve==other.Reserve && Suit==other.Suit;
-
-            public void Write(BinaryWriter writer)
+            public readonly bool Valid
             {
-                writer.Write(Slots);
+                get
+                {
+                    if(Selected>=Inventory.SlotCount || !(Suit is >=0 and <=Expedition.CrewSuitCapacity) || OnSuit && Refilling ||
+                        !ItemStore.Valid(Pack,ItemStore.Pack) || Equipped==Tool.Cartridge || Equipped!=Tool.None && !Items.Known(Equipped) ||
+                        Held!=Tool.None && Held!=Tool.Cartridge && Held!=Equipped ||
+                        Scoped && Held!=Tool.Monocular) return false;
+                    int belt=1;
+                    for(int i=0;i<Inventory.BeltSize;i++) belt|=1<<(int)Pack[i].Item;
+                    return (belt&(1<<(int)Equipped))!=0 && (belt&(1<<(int)Held))!=0;
+                }
+            }
+
+            public readonly bool Same(in State other)
+            {
+                if(Pack==null || other.Pack==null || Selected!=other.Selected || Held!=other.Held || Scoped!=other.Scoped || Equipped!=other.Equipped ||
+                    OnSuit!=other.OnSuit || Refilling!=other.Refilling || Suit!=other.Suit) return false;
+                for(int i=0;i<Pack.Length;i++)
+                    if(Pack[i].Item!=other.Pack[i].Item || Pack[i].Count!=other.Pack[i].Count || Pack[i].Charge!=other.Pack[i].Charge) return false;
+                return true;
+            }
+
+            // Only filled slots travel. Most of a pack is empty.
+            public readonly void Write(BinaryWriter writer)
+            {
                 writer.Write(Selected);
                 writer.Write((byte)Equipped);
                 writer.Write((byte)Held);
                 writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)));
                 writer.Write(Suit);
-                writer.Write(Reserve);
+                int filled=0;
+                foreach(var s in Pack) if(!s.Empty) filled++;
+                writer.Write((byte)filled);
+                for(int i=0;i<Pack.Length;i++)
+                {
+                    if(Pack[i].Empty) continue;
+                    writer.Write((byte)i);
+                    Write(writer,Pack[i]);
+                }
+            }
+
+            internal static void Write(BinaryWriter writer,in ItemStack stack)
+            {
+                writer.Write((byte)stack.Item);
+                writer.Write(stack.Count);
+                if(stack.Item is Tool.Cartridge or Tool.Kit) writer.Write(stack.Charge);
+            }
+            internal static ItemStack Stack(BinaryReader reader)
+            {
+                var stack=new ItemStack { Item=(Tool)reader.ReadByte(), Count=reader.ReadByte() };
+                if(stack.Item is Tool.Cartridge or Tool.Kit) stack.Charge=reader.ReadDouble();
+                return stack;
             }
 
             public static bool Read(BinaryReader reader,out State state)
             {
                 state=default;
-                if(reader.BaseStream.Length-reader.BaseStream.Position!=28) return false;
-                state.Slots=reader.ReadUInt64();
                 state.Selected=reader.ReadByte();
                 state.Equipped=(Tool)reader.ReadByte();
                 state.Held=(Tool)reader.ReadByte();
@@ -72,8 +104,18 @@ namespace Heliopause
                 state.OnSuit=(flags&2)!=0;
                 state.Refilling=(flags&4)!=0;
                 state.Suit=reader.ReadDouble();
-                state.Reserve=reader.ReadDouble();
-                return flags<8 && state.Valid;
+                state.Pack=new ItemStack[ItemStore.Pack];
+                int last=-1;
+                for(int n=reader.ReadByte();n>0;n--)
+                {
+                    int slot=reader.ReadByte();
+                    // In order and once each, so no slot is written twice.
+                    if(slot<=last || slot>=state.Pack.Length) return false;
+                    last=slot;
+                    state.Pack[slot]=Stack(reader);
+                    if(state.Pack[slot].Empty) return false;
+                }
+                return flags<8 && state.Valid && reader.BaseStream.Position==reader.BaseStream.Length;
             }
         }
 
@@ -92,7 +134,7 @@ namespace Heliopause
 
         static byte[] Encode(Kind kind,in State state)
         {
-            using var data=new MemoryStream(29);
+            using var data=new MemoryStream(48);
             using var writer=new BinaryWriter(data);
             writer.Write((byte)kind);
             state.Write(writer);
@@ -141,9 +183,9 @@ namespace Heliopause
             if(kind!=Kind.Update || source==crew.LocalPeer || !State.Read(reader,out var state)) return Verdict.Malformed;
             var pilot=Pilot(source);
             if(pilot==null) return Verdict.Ignored;
-            // Cabin air can recharge the suit, never its disposable cartridge.
-            if(crew.IsHost && active.TryGetValue(source,out var previous) &&
-                state.Reserve>previous.Reserve) return Verdict.Ignored;
+            // Spare air refills with the suit, so only where the suit is not in use.
+            if(crew.IsHost && active.TryGetValue(source,out var previous) && state.OnSuit && previous.OnSuit &&
+                state.Bottles<=previous.Bottles && state.Reserve>previous.Reserve) return Verdict.Ignored;
             active[source]=state;
             return Verdict.Applied;
         }
@@ -176,13 +218,11 @@ namespace Heliopause
     {
         internal CrewGear.State CaptureGear(Expedition game)
         {
-            ulong bits=0;
-            for(int i=0;i<SlotCount;i++) bits|=(ulong)slots[i]<<(2*i);
             Tool hand=OnFoot(game) && !Open && !Carrying(game)?Held:Tool.None;
             return new CrewGear.State
             {
-                Slots=bits, Selected=(byte)Selected, Equipped=equipped, Held=hand,
-                Scoped=Scoped && hand==Tool.Monocular, Reserve=Reserve,
+                Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)Math.Min(Selected,SlotCount-1), Equipped=equipped, Held=hand,
+                Scoped=Scoped && hand==Tool.Monocular,
                 Suit=game.CrewSuitSeconds, OnSuit=game.OnSuit, Refilling=game.RefillingSuit
             };
         }
@@ -190,9 +230,8 @@ namespace Heliopause
         internal void RestoreGear(in CrewGear.State state)
         {
             Reset();
-            for(int i=0;i<SlotCount;i++) slots[i]=state[i];
+            Store.Load(state.Pack);
             Selected=state.Selected;
-            Reserve=state.Reserve;
             equipped=state.Equipped;
             CountStored();
         }

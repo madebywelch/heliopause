@@ -51,6 +51,8 @@ namespace Heliopause
         public static bool Clear(double east, double north, float radius)
         {
             if (Freight?.Clear(east, north, radius) == true) return true;
+            // What stood beside a home when it was built still stands on return.
+            if (Homes.Occupied(OceanWorld.World, east, north, Mathf.Min(radius, .25f))) return true;
             if (!Current.Valid) return false;
             if (crew == null) return Current.Occupied(east, north, radius);
             foreach (var site in crew)

@@ -51,6 +51,7 @@ namespace Heliopause
 
         internal static float Regrowth(double east,double north,int species)
         {
+            if (Homes.Overgrown(World, east, north, species)) return 0;
             if (species > 1) return 1;
             return LandingSite.Clear(east, north, species == 0 ? 4.7f : 1.8f) ? 0 : 1;
         }

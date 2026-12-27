@@ -137,7 +137,8 @@ namespace Heliopause
                 Text(x,top+14,"Replace your saved flight?",23,frost,MenuWidth);
                 TitleDetail(x,top+58,Journey.Summary,water,MenuWidth);
                 Text(x,top+100,"The saved flight and cargo will be lost.",16,frost,MenuWidth);
-                Text(x,top+126,$"Start over on Vesper in {preview.Name}?",16,frost,MenuWidth);
+                Text(x,top+122,"Your homes stay on the map.",16,frost,MenuWidth);
+                Text(x,top+148,$"Start over on Vesper in {preview.Name}?",16,frost,MenuWidth);
                 if(Button(new Rect(x,top+190,ChoiceWidth,46),"Keep save",true)) confirmNew=false;
                 if(Button(new Rect(x+ChoiceWidth+6,top+190,ChoiceWidth,46),"Replace & start",false,true))
                 {

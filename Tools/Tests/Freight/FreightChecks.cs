@@ -454,7 +454,47 @@ namespace Heliopause
                 yield return Tap(Key.E);
                 Require(!ledger.Act(game,slot,FreightAction.Deliver,game.FreightPeer) &&
                     ledger.Credits==wallet+amount,"repeated interaction cannot pay twice");
+                if(slot==0) yield return BuyStock();
             }
+        }
+
+        // Building stock comes from the same board as field service.
+        static int spent;
+        static IEnumerator BuyStock()
+        {
+            var ledger=game.Freight;
+            var land=game.Home.Ledger;
+            int before=land.Stock(game.FreightPeer), wallet=ledger.Credits;
+            land.Provision(game.FreightPeer,700);
+            // The board belongs to the helm. Sit down for a moment and come back.
+            var station=typeof(Expedition).GetMethod("SetStation",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            var motor=game.GetComponent<CharacterController>();
+            var (feet,facing)=(game.transform.position,game.transform.rotation);
+            station.Invoke(game,new object[]{Expedition.Station.Helm});
+            yield return null;
+            yield return null;
+            yield return Tap(Key.M);
+            if(!game.Map.FreightOpen) yield return Click(game.Map.FreightButton.center);
+            var button=game.Map.StockButton.center;
+            yield return Click(button);
+            Require(game.Map.FreightOpen && land.Stock(game.FreightPeer)==700 && ledger.Credits==wallet,"the first click only asks");
+            yield return Click(button);
+            Require(land.Stock(game.FreightPeer)==950 && ledger.Credits==wallet-CourierManifest.StockPrice,"the second buys 250 kg of building stock for 300 credits");
+            spent+=CourierManifest.StockPrice;
+            land.Provision(game.FreightPeer,951);
+            yield return Click(button);
+            yield return Click(button);
+            Require(land.Stock(game.FreightPeer)==951 && ledger.Credits==wallet-CourierManifest.StockPrice && ledger.CanRestock(game)=="Racks are full","full racks take no more");
+            land.Provision(game.FreightPeer,before);
+            yield return Tap(Key.M);
+            station.Invoke(game,new object[]{Expedition.Station.Walking});
+            while(game.ChangingSeat) yield return null;
+            motor.enabled=false;
+            game.transform.SetPositionAndRotation(feet,facing);
+            motor.enabled=true;
+            Physics.SyncTransforms();
+            yield return null;
+            Require(!game.Map.Open && game.Outside,"back to the terminal");
         }
 
         static IEnumerator AtRack(int slot,bool securing)
@@ -692,6 +732,7 @@ namespace Heliopause
             yield return TakeHelm();
             Capture("helm");
             int expected=ledger.Credits;
+            spent=0;
             yield return Fly(destination);
             Require(ledger.Credits==expected && ledger.Count==ledger.Capacity,
                 "arrival alone pays nothing");
@@ -720,6 +761,7 @@ namespace Heliopause
                     yield return ClimbStern(false);
                 }
             }
+            expected-=spent;
             Require(!ledger.Loaded && ledger.Count==0 && ledger.Credits==expected &&
                 !FreightRoute.Approach(game,out _,out _,out _),"empty hold, no stale guidance, expected balance "+expected);
             Require(Journey.Available && Journey.Credits==expected && Journey.SavedShip==game.Hull,

@@ -6,7 +6,7 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
-    // All three instruments seat in the same 34 x 43 mm gloved grip.
+    // Every instrument seats in the same 34 x 43 mm gloved grip.
     public sealed class HeldTools : System.IDisposable
     {
         readonly Expedition game;
@@ -14,13 +14,17 @@ namespace Heliopause
         readonly ToolGrip hand;
         Transform cargo;
         public bool Carrying => cargo && cargo.gameObject.activeSelf;
-        readonly Transform[] items=new Transform[4];
-        readonly Mesh[] meshes=new Mesh[4];
-        readonly Material[] finishes=new Material[8];
+        readonly Transform[] items=new Transform[Items.Count];
+        readonly Mesh[] meshes=new Mesh[Items.Count];
+        readonly Material[] finishes=new Material[9];
         readonly Material ink;
-        readonly Texture2D[] portraits=new Texture2D[4];
-        readonly Task<Color32[]>[] drawings=new Task<Color32[]>[4];
-        readonly Panel display,gauge;
+        readonly Texture2D[] portraits=new Texture2D[Items.Count];
+        readonly Task<Color32[]>[] drawings=new Task<Color32[]>[Items.Count];
+        // Parts of a home for the builder's strip.
+        readonly System.Collections.Generic.Dictionary<HomeKind,Texture2D> sketches=new();
+        readonly System.Collections.Generic.Dictionary<HomeKind,Task<Color32[]>> sketching=new();
+        int sketched=-1;
+        readonly Panel display,gauge,card;
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly CharacterController player;
         float lift,clearance=1;
@@ -65,6 +69,7 @@ namespace Heliopause
             Finish(Glass,"Display backing",0x062127,.08f,.22f);
             Finish(Blue,"Oxygen blue",0x2985a3,.22f,.48f);
             Finish(Lens,"Coated optic",0x164967,.44f,.94f);
+            Finish(Laminate,"Folded laminate",0xb9ab88,0,.16f);
             var builder=new Casting();
             for(int i=1;i<items.Length;i++)
             {
@@ -83,6 +88,7 @@ namespace Heliopause
             }
             display=Face(Tool.Detector,ScreenCenter,"Field receiver");
             gauge=Face(Tool.Cartridge,new(0,.138f,-.0455f),"Remaining oxygen");
+            card=Face(Tool.Builder,new(0,.136f,-.0565f),"Part in hand");
         }
 
         // A remote instrument shares the casting but no local scanner readings.
@@ -101,9 +107,11 @@ namespace Heliopause
             cells.Dispose();
             display.Dispose();
             gauge.Dispose();
+            card.Dispose();
             Object.Destroy(ink);
             foreach(var m in finishes) Object.Destroy(m);
             foreach(var image in portraits) if(image) Object.Destroy(image);
+            foreach(var image in sketches.Values) if(image) Object.Destroy(image);
             foreach(var mesh in meshes) if(mesh) Object.Destroy(mesh);
             if(mount) Object.Destroy(mount.gameObject);
         }
@@ -116,45 +124,74 @@ namespace Heliopause
         {
             int id=(int)tool;
             if(tool==Tool.None || portraits[id]) return portraits[id];
-            var image=new Texture2D(PortraitWidth,PortraitHeight,TextureFormat.RGBA32,true)
-                {name=meshes[id].name,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
-            image.SetPixels32(drawings[id].Result);
-            image.Apply(true,true);
+            var image=Print(meshes[id].name,PortraitWidth,PortraitHeight,drawings[id].Result);
             drawings[id]=null;
             return portraits[id]=image;
         }
 
+        static Texture2D Print(string name,int width,int height,Color32[] pixels)
+        {
+            var image=new Texture2D(width,height,TextureFormat.RGBA32,true) {name=name,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
+            image.SetPixels32(pixels);
+            image.Apply(true,true);
+            return image;
+        }
+
+        // One is read a frame and drawn on another thread, like the tools.
+        internal Texture2D Sketch(HomeKind kind)
+        {
+            if(sketches.TryGetValue(kind,out var image)) return image;
+            if(sketching.TryGetValue(kind,out var pending))
+            {
+                if(!pending.IsCompleted) return null;
+                sketching.Remove(kind);
+                return sketches[kind]=Print(HomeShape.Name(kind),SketchWidth,SketchHeight,pending.Result);
+            }
+            if(sketched==Time.frameCount) return null;
+            sketched=Time.frameCount;
+            HomeParts.Load();
+            // What turns is what a panel and a turbine are known by.
+            var (mesh,finish)=HomeParts.Drawing(kind==HomeKind.Solar?HomeParts.Part.SolarFace:kind==HomeKind.Turbine?HomeParts.Part.Rotor:HomeParts.Of(kind));
+            var turn=HomeShape.Level(kind)?Quaternion.Euler(-28,34,0):kind==HomeKind.Steps?Quaternion.Euler(-24,140,0):
+                HomeShape.Fitted(kind)?Quaternion.Euler(-12,205,0):Quaternion.Euler(-10,32,0);
+            sketching[kind]=Draw(mesh,finish,turn,SketchWidth,SketchHeight,false);
+            return null;
+        }
+        const int SketchWidth=256,SketchHeight=192;
+
+        static Quaternion Pose(Tool tool) => tool switch {
+            Tool.Monocular=>Quaternion.Euler(-16,125,13),
+            Tool.Cartridge=>Quaternion.Euler(-12,28,-53),
+            Tool.Builder=>Quaternion.Euler(-14,118,8),
+            Tool.Kit=>Quaternion.Euler(-14,32,-8),
+            _=>Quaternion.Euler(-19,30,-23)
+        };
+
         // Each drawing takes a tenth of a second, which the first frame of the
         // belt used to pay for all three. Read the casting here and shade it on
         // another thread while the title is up.
-        Task<Color32[]> Draw(Tool tool)
+        Task<Color32[]> Draw(Tool tool) => Draw(meshes[(int)tool],items[(int)tool].GetComponent<MeshRenderer>().sharedMaterials,Pose(tool),PortraitWidth,PortraitHeight,tool==Tool.Monocular);
+
+        Task<Color32[]> Draw(Mesh mesh,Material[] materials,Quaternion rotation,int width,int height,bool optic)
         {
-            var mesh=meshes[(int)tool];
-            var materials=items[(int)tool].GetComponent<MeshRenderer>().sharedMaterials;
             var finish=new (Color color,float metal,bool glass,bool lens)[materials.Length];
             var triangles=new int[materials.Length][];
             for(int slot=0;slot<materials.Length;slot++)
             {
                 var surface=materials[slot];
                 finish[slot]=(surface.GetColor("_BaseColor").linear,surface.GetFloat("_Metallic"),
-                    surface==finishes[Glass] || surface==finishes[Lens],surface==finishes[Lens] && tool==Tool.Monocular);
+                    surface==finishes[Glass] || surface==finishes[Lens],surface==finishes[Lens] && optic);
                 triangles[slot]=mesh.GetTriangles(slot);
             }
             Vector3[] v=mesh.vertices,n=mesh.normals;
-            return Task.Run(()=>Shade(tool,v,n,finish,triangles));
+            return Task.Run(()=>Shade(rotation,width,height,v,n,finish,triangles));
         }
 
-        static Color32[] Shade(Tool tool,Vector3[] v,Vector3[] n,(Color color,float metal,bool glass,bool lens)[] finish,int[][] triangles)
+        static Color32[] Shade(Quaternion rotation,int width,int height,Vector3[] v,Vector3[] n,(Color color,float metal,bool glass,bool lens)[] finish,int[][] triangles)
         {
-            const int width=PortraitWidth,height=PortraitHeight;
             var pixels=new Color32[width*height];
             var depth=new float[pixels.Length];
             System.Array.Fill(depth,float.PositiveInfinity);
-            var rotation=tool switch {
-                Tool.Monocular=>Quaternion.Euler(-16,125,13),
-                Tool.Cartridge=>Quaternion.Euler(-12,28,-53),
-                _=>Quaternion.Euler(-19,30,-23)
-            };
             var bounds=new Bounds(rotation*v[0],Vector3.zero);
             for(int i=0;i<v.Length;i++) bounds.Encapsulate(v[i]=rotation*v[i]);
             float size=Min((width-20)/bounds.size.x,(height-20)/bounds.size.y);
@@ -237,7 +274,7 @@ namespace Heliopause
             }
             return pixels;
 
-            static float Occluded(float[] z,int i,float at,int r)
+            float Occluded(float[] z,int i,float at,int r)
             {
                 int dy=r*width;
                 return Clamp01((at-.5f*(z[i-r]+z[i+r]))/r)+
@@ -326,7 +363,7 @@ namespace Heliopause
             float half=Tan(cam.fieldOfView*Deg2Rad*.5f);
             float view=InverseLerp(.249f,.625f,half);
             float scale=Min(half/.453f,half*cam.aspect/.73f)*Lerp(1,.845f,view);
-            bool detector=Current==Tool.Detector;
+            bool detector=Current is Tool.Detector or Tool.Builder;
             // The arms ride on the ribs, and tired lungs lift them further.
             float breath=game.Visor.Lungs.Swell;
             // As the lens zooms, keep the glass below the sightline and
@@ -356,19 +393,38 @@ namespace Heliopause
             mount.localRotation=turn;
             mount.localPosition=(center-turn*pivot*scale)*clearance;
             hand.Pose((int)Current,raised,scale);
-            if(Current==Tool.Monocular) return;
+            if(Current is Tool.Monocular or Tool.Kit) return;
             var type=game.avionics.Typeface;
             type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789° /.%-",64);
             ink.mainTexture=type.material.mainTexture;
-            if(detector) Draw(kit.Scanner);
+            if(Current==Tool.Detector) Draw(kit.Scanner);
+            else if(Current==Tool.Builder) Draw(game.Build);
             else
             {
                 gauge.Text(0,9,"OXYGEN",6,White,true);
                 gauge.Text(0,-1,$"{kit.Reserve:0} s",8,Cyan,true);
                 gauge.Bar(-14,-9,28,2,Grid);
-                gauge.Bar(-14,-9,(float)kit.Reserve*28/180,2,Cyan);
+                gauge.Bar(-14,-9,(float)(kit.Reserve/Items.Bottle*28),2,Cyan);
                 gauge.Present();
             }
+        }
+
+        // The builder's own small screen: the part, its weight and the stock.
+        void Draw(HomeBuild build)
+        {
+            var p=card;
+            bool no=build.Aimed && build.Why!=HomeRefusal.None;
+            var tint=no?Amber:Cyan;
+            Reading=HomeShape.Name(build.Kind);
+            p.Text(-47,20,Reading.ToUpperInvariant(),10,White,false,94);
+            p.Bar(-47,14,94,.5f,Grid);
+            p.Text(-47,-1,$"{HomeShape.Kg(build.Kind)} kg",9,tint);
+            p.Text(33,-1,build.Aimed?no?"NO":"FITS":"AIM",9,tint,true,28);
+            p.Text(-47,-17,"STOCK",6.4f,Cyan);
+            p.Text(-14,-18,$"{build.Stock:0} kg",9,build.Cost>build.Stock?Amber:White);
+            p.Bar(-47,-25,94,2,Grid);
+            p.Bar(-47,-25,94*Clamp01(build.Stock/(float)HomeLedger.Issued),2,tint);
+            p.Present();
         }
 
         void Draw(HandheldScanner scan)
@@ -494,7 +550,7 @@ namespace Heliopause
             }
         }
 
-        const int Rubber=0,Alloy=1,Pale=2,AmberSeal=3,Steel=4,Glass=5,Blue=6,Lens=7;
+        const int Rubber=0,Alloy=1,Pale=2,AmberSeal=3,Steel=4,Glass=5,Blue=6,Lens=7,Laminate=8;
 
         sealed class Casting : FreightCasting
         {
@@ -511,6 +567,8 @@ namespace Heliopause
                     case Tool.Detector: Receiver(); break;
                     case Tool.Monocular: Scope(); break;
                     case Tool.Cartridge: Flask(); break;
+                    case Tool.Builder: Driver(); break;
+                    case Tool.Kit: Bundle(); break;
                 }
                 mesh=Finish(root.name+" housing",finishes,out var palette);
                 root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
@@ -606,6 +664,59 @@ namespace Heliopause
                 Tube(Alloy,-102,57,4,1.9f);
                 Tube(Glass,-104,50,2,1);
                 Tube(Lens,-105,44,2,1);
+            }
+
+            // A cam driver: it throws the locks of a panel from the outside.
+            void Driver()
+            {
+                Body(Alloy,new(0,72,4),46,44,30,9,4,Vertical);
+                Body(Pale,new(0,122,34),86,84,150,24,10);
+                Body(Rubber,new(0,122,-44),92,90,16,24,5);
+                Body(AmberSeal,new(0,122,104),88,86,6,24,2);
+                void Tube(int mat,float z,float d,float length,float bevel) => Body(mat,new(0,118,z),d,d,length,d*.5f,bevel);
+                Tube(Alloy,124,78,36,6);
+                Tube(Rubber,146,66,10,3);
+                Tube(Steel,164,44,34,4);
+                Tube(Alloy,186,30,20,4);
+                for(int i=0;i<4;i++)
+                {
+                    var q=Quaternion.Euler(0,0,90*i+45);
+                    Body(Steel,new Vector3(0,118,200)+q*Vector3.up*10,7,7,18,2.4f,1.4f,q);
+                }
+                // Sockets for the next locks ride in a rack along the top.
+                Body(Alloy,new(0,170,30),44,14,96,5,2.4f);
+                for(int i=0;i<4;i++) Body(Steel,new(0,179,-4+i*23),17,17,10,8.5f,2,Vertical);
+                for(int s=-1;s<=1;s+=2)
+                {
+                    Body(Rubber,new(s*44,122,30),6,46,96,5,2.6f);
+                    for(int i=0;i<5;i++) Body(Alloy,new(s*47,122,-6+i*18),3,34,4,1.4f,1);
+                    // Two work lights aim at the joint.
+                    Body(Alloy,new(s*30,160,112),18,18,16,9,3);
+                    Body(Lens,new(s*30,160,121),12,12,2,6,.6f);
+                }
+                Body(Alloy,new(0,136,-50),118,78,12,12,4);
+                Body(Glass,new(0,136,-55),108,66,2.4f,9,.8f);
+                Body(AmberSeal,new(0,44,30),14,26,8,4,2);
+            }
+
+            // Six panels, folded flat under two straps.
+            void Bundle()
+            {
+                // Carried by its lid, small enough to see past.
+                void Body(int mat,Vector3 at,float w,float h,float l,float r,float bevel,Quaternion q=default) =>
+                    base.Body(mat,at*.72f,w*.72f,h*.72f,l*.72f,r*.72f,bevel*.72f,q);
+                for(int i=0;i<6;i++) Body(Laminate,new((i%2)*3-1.5f,-52,-42+i*17),226,212,15.5f,16,6);
+                Body(Alloy,new(0,56,0),232,16,108,7,4);
+                Body(Alloy,new(0,-160,0),232,14,108,7,4);
+                for(int s=-1;s<=1;s+=2)
+                {
+                    Body(AmberSeal,new(s*66,-52,-54),24,226,4,2,1.2f);
+                    Body(AmberSeal,new(s*66,-52,54),24,226,4,2,1.2f);
+                    Body(AmberSeal,new(s*66,62,0),24,4,112,2,1.2f);
+                    Body(Steel,new(s*66,-20,-58),34,26,5,5,1.8f);
+                    Body(Rubber,new(s*66,-20,-61),18,12,3,3,1);
+                    for(int h=-1;h<=1;h+=2) Body(Steel,new(s*110,-52+h*104,0),16,16,112,6,3);
+                }
             }
 
             void Flask()

@@ -54,6 +54,21 @@ namespace Heliopause
             game.Map.ClearSurfacePins();
             var site=LandingSite.Current;
             port=new Mooring { World=site.World, East=site.East, North=site.North, Deck=site.Deck, Pose=site.Pose };
+            // The planets are the same in every flight, so what stands on them
+            // stays.
+            if(Latest?.Homes?.Present==true)
+            {
+                var last=Latest;
+                HomeRecord.Restore(last.Homes,game.Home.Ledger,game.FreightPeer,game.Home);
+                // The racks come along. A full set with every new flight would
+                // be a mine that never runs out.
+                game.Home.Ledger.Provision(game.FreightPeer,HomeRecord.Racks(last.Homes.Stock,HomeRecord.Kits(last.Pack)+HomeRecord.Kits(last.Stores)));
+                Tell(game);
+                // The clocks of the sky start again, and the former ship is gone.
+                game.Home.Rebase();
+                game.Cells.Ledger.Inherit(Latest.Cells,game.FreightPeer);
+                game.Cells.Ledger.Orphan(game.Home.Seats);
+            }
             Save(game);
         }
 
@@ -73,10 +88,11 @@ namespace Heliopause
 
         public static void Tick(Expedition game,float dt)
         {
+            if(store!=null && !store.Poll()) game.CrewNotice(store.Problem);
             if(game!=owner || !(dt>0) || !float.IsFinite(dt)) return;
             elapsed+=dt;
             bool dry=game.FreightLanded;
-            if(elapsed>=20 || dry && !landed) Save(game);
+            if(elapsed>=20 || dry && !landed) Save(game,true);
             landed=dry;
         }
 
@@ -92,7 +108,30 @@ namespace Heliopause
             if(!store.Write(state)) game.CrewNotice(store.Problem);
         }
 
-        public static void Save(Expedition game)
+        // The world of a crew session is the host's own. Its homes go into the
+        // solo flight that waits at home, and nothing else of the session does.
+        internal static HomeRecord Homes => Latest?.Homes;
+        internal static bool Keeps => Latest!=null;
+        internal static void KeepHomes(Expedition game,bool behind)
+        {
+            if(Latest is not JourneyRecord data) return;
+            var state=data.Copy();
+            state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer);
+            state.Homes.Stock=HomeRecord.Racks(state.Homes.Stock,HomeRecord.Kits(game.Pack.Store.Slots)+HomeRecord.Kits(game.Stores.Slots));
+            // The clocks of the session run apart from those of the flight.
+            for(int i=0;i<state.Homes.Sites.Length;i++) (state.Homes.Sites[i].Epoch,state.Homes.Sites[i].Weather)=(data.Epoch,data.Weather);
+            if(!(behind?store.Queue(state):store.Write(state))) game.CrewNotice(store.Problem);
+        }
+
+        // A home that this version cannot read is not lost. Say so.
+        internal static void Tell(Expedition game)
+        {
+            int n=game.Home.Ledger.Unread.Count;
+            if(n>0) game.CrewNotice($"{(n==1?"One home":n+" homes")} could not be read. Kept in the save for a later version");
+        }
+
+        // Autosaves leave the disk to another thread. Leaving the game waits.
+        public static void Save(Expedition game,bool behind=false)
         {
             if(game!=owner || !Solo(game)) return;
             elapsed=0;
@@ -107,6 +146,7 @@ namespace Heliopause
                     North=game.SurfaceAngle*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=game.Rotation
                 };
             }
+            game.Home.Settle();
             // A pilot heading back to the saved port wakes up there. Keep the
             // course to the world they were at, chosen before that crossing.
             int target=game.Route.TargetWorld;
@@ -115,6 +155,14 @@ namespace Heliopause
             // interplanetary computer still holds a previous destination.
             if(game.Manifest.Focus is { Stage:FreightStage.Pickup } pickup &&
                 !game.Route.DestinationSet) target=pickup.Origin;
+            var state=Portrait(game);
+            (state.Target,state.Plotted)=(target,target!=port.World);
+            if(!(behind?store.Queue(state):store.Write(state))) game.CrewNotice(store.Problem);
+        }
+
+        // Everything about the flight at this moment, but for where it is bound.
+        internal static JourneyRecord Portrait(Expedition game)
+        {
             var core=game.Power.Reactor;
             var ship=game.Hull;
             var state=new JourneyRecord
@@ -123,18 +171,20 @@ namespace Heliopause
                 Ship=ship.Id, Sounder=ship==ShipType.Sounder,
                 Credits=game.Manifest.Credits, Focus=game.Manifest.ActiveSlot,
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),
-                Target=target, Plotted=target!=port.World, Epoch=BinarySystem.Time, Weather=game.weather.Airflow.Seconds,
+                Epoch=BinarySystem.Time, Weather=game.weather.Airflow.Seconds,
                 Charge=game.Power.Charge, ReactorOn=core?.Enabled??false, Heat=core?.Heat??0,
                 Air=game.Atmosphere.Capture(), Tanks=game.systems.Water,
                 TrikeAir=game.Trike?.Tether?.Seconds??TrikeTether.Capacity,
-                Trike=TrikeRecord.Capture(game.Trike), Cells=game.Trike!=null?game.Cells.Ledger.Snapshot():null,
+                Trike=TrikeRecord.Capture(game.Trike), Cells=game.Trike!=null || game.Cells.Ledger.All.Count>0?game.Cells.Ledger.Snapshot():null,
                 Cooling=core?.Cooling??false, Suit=game.SuitSeconds, Oxygen=game.CabinOxygen
             };
             game.Map.CapturePins(state);
             game.Pack.Capture(state);
+            state.Stores=(ItemStack[])game.Stores.Slots.Clone();
+            state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer);
             game.damage.Capture(state);
             game.weather.GetComponent<FloraField>()?.Capture(state);
-            if(!store.Write(state)) game.CrewNotice(store.Problem);
+            return state;
         }
     }
 
@@ -158,11 +208,16 @@ namespace Heliopause
                 (pickup.PickupApron || pickup.Origin==state.Target)) Map.SetCourse(this,state.Target);
             Power.Restore(state);
             Pack.Restore(state);
+            Stores.Clear();
+            if(state.Stores?.Length>0) Stores.Load(state.Stores);
+            HomeRecord.Restore(state.Homes,Home.Ledger,FreightPeer,Home);
             suitSeconds=state.Suit;
             weather.Airflow.Seek(state.Weather,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
             damage.Restore(state);
             weather.GetComponent<FloraField>()?.Restore(state);
-            if(state.Hull.Trike) Cells.Restore(state);
+            if(state.Hull.Trike || state.Cells?.Length>0) Cells.Restore(state);
+            Home.Recheck();
+            Journey.Tell(this);
             EnsureTrike();
             state.Trike.Restore(Trike,state.Air.Present?state.TrikeAir:TrikeTether.Capacity);
             if(state.Air.Present)

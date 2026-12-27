@@ -11,15 +11,24 @@ namespace Heliopause
     {
         static void CheckGear()
         {
-            var gear=new CrewGear.State
+            CrewGear.State Fresh()
             {
-                Slots=3ul<<62|1ul<<4|2ul,Selected=31,Equipped=Tool.Monocular,Held=Tool.Monocular,
-                Scoped=true,OnSuit=true,Suit=461.875,Reserve=8.125
-            };
+                var pack=new ItemStack[ItemStore.Pack];
+                pack[0]=ItemStack.Of(Tool.Monocular);
+                pack[2]=ItemStack.Of(Tool.Cartridge);
+                pack[2].Charge=8.125;
+                pack[3]=ItemStack.Of(Tool.Kit,3);
+                pack[3].Charge=1.375;
+                pack[31]=ItemStack.Of(Tool.Detector);
+                return new CrewGear.State { Pack=pack,Selected=31,Equipped=Tool.Monocular,Held=Tool.Monocular,Scoped=true,OnSuit=true,Suit=461.875 };
+            }
+            var gear=Fresh();
             static bool Read(byte[] packet,out CrewGear.State value)
             {
                 using var reader=new BinaryReader(new MemoryStream(packet));
-                return CrewGear.State.Read(reader,out value);
+                value=default;
+                try { return CrewGear.State.Read(reader,out value); }
+                catch(EndOfStreamException) { return false; }
             }
 
             using var buffer=new MemoryStream();
@@ -27,21 +36,25 @@ namespace Heliopause
             gear.Write(writer);
             var bytes=buffer.ToArray();
             if(!Read(bytes,out var restored) || !gear.Same(restored) || restored[31]!=Tool.Detector ||
-                restored[2]!=Tool.Cartridge || restored[0]!=Tool.Monocular)
+                restored[2]!=Tool.Cartridge || restored[0]!=Tool.Monocular || restored.Reserve!=8.125 || restored.Pack[3].Count!=3 || restored.Pack[3].Charge!=1.375 || bytes.Length>48)
                 throw new InvalidOperationException("Gear lost slots, tool pose or suit reserves on the wire");
-            bytes[11]|=0x80;
+            if(Read(bytes[..^1],out _) || Read(new byte[12],out _)) throw new InvalidOperationException("Gear accepted a torn packet");
+            bytes[3]|=0x80;
             if(Read(bytes,out _) || Read(new byte[27],out _) || Read(new byte[29],out _))
                 throw new InvalidOperationException("Gear accepted unknown flags or invalid size");
             var invalid=gear;
-            invalid.Slots|=1ul<<8;
-            if(invalid.Valid) throw new InvalidOperationException("Duplicate cartridge accepted");
-            invalid=gear;
+            invalid.Pack[3].Count=5;
+            if(invalid.Valid) throw new InvalidOperationException("Overfull stack accepted");
+            invalid=Fresh();
+            invalid.Pack[9]=new ItemStack { Item=(Tool)77, Count=1 };
+            if(invalid.Valid) throw new InvalidOperationException("Unknown item accepted");
+            invalid=gear=Fresh();
             invalid.Suit=double.NaN;
             if(invalid.Valid) throw new InvalidOperationException("NaN suit tank accepted");
             invalid=gear;
-            invalid.Reserve=181;
+            invalid.Pack[2].Charge=601;
             if(invalid.Valid) throw new InvalidOperationException("Overfull cartridge accepted");
-            invalid=gear;
+            invalid=Fresh();
             invalid.Equipped=invalid.Held=Tool.Detector;
             invalid.Scoped=false;
             if(invalid.Valid) throw new InvalidOperationException("Stored detector raised from the pack");

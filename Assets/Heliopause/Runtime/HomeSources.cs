@@ -1,0 +1,192 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Heliopause
+{
+    internal enum HomeReason : byte { None, Night, Eclipse, Shade, Flat, Clouds, LowSun, Calm, Lee, Storm, Crowded }
+
+    // Where a panel or a rotor stands. Height above the sea of its ground.
+    internal readonly struct HomeSpot
+    {
+        internal readonly int World;
+        internal readonly double Latitude, Longitude;
+        internal readonly float Height;
+        internal HomeSpot(int world,double east,double north,float height) =>
+            (World,Latitude,Longitude,Height)=(world,east/OceanWorld.Radius,north/OceanWorld.Radius,height);
+    }
+
+    // Sun and wind over one place at one time, the same for the game, the
+    // preview, the forecast and a home that nobody has looked at for hours.
+    internal readonly struct HomeSky
+    {
+        internal readonly SolarLight Star;
+        internal readonly Vector3 Wind; // Level, east and north.
+        internal readonly float Cover, Column, Density, Speed;
+
+        internal HomeSky(in HomeSpot at,double epoch,float seconds)
+        {
+            Star=SolarSystem.Surface(at.World,at.Latitude,at.Longitude,at.Height,epoch);
+            var point=OceanWorld.Point(at.Latitude,at.Longitude);
+            var front=new Squall.FrontReading(at.World,point,seconds,at.Height+HomeSources.Hub);
+            Wind=new Vector3(front.Wind.x,0,front.Wind.z);
+            Speed=Wind.magnitude;
+            Density=1.225f*front.Density;
+            Column=Squall.DensityFor(at.World,at.Height);
+            float overhead=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(front.CloudBase,front.CloudTop,at.Height));
+            Cover=Star.Direction.y>0 && overhead>0 ? overhead*Squall.CoverOn(at.World,
+                Squall.LightColumn(point,Star,at.Height,front.CloudBase,front.CloudTop),seconds) : 0;
+        }
+    }
+
+    internal static class HomeSources
+    {
+        internal const float Area=4.5f, Yield=.22f, Stow=30;                     // Solar, square metres, share and m/s.
+        internal const float Swept=4.5f, Grip=.32f, Rated=1.5f, Hub=4.2f;         // Rotor, square metres, share, kW and m.
+        internal const float Cut=3, Brake=25, Release=20, Shy=22.5f, Lee=.4f;     // Wind, m/s.
+        internal const float Wake=15, Taken=.3f; // Metres that a rotor stirs the air, and the part it takes right beside it.
+
+        // A cell that faces the sun, under the air and the cloud on the way.
+        internal static float Sun(in SolarLight star,float column,float cover,float speed,bool shaded,out HomeReason why)
+        {
+            float up=star.Direction.y;
+            why=HomeReason.Night;
+            if(!(up>0) || star.Flux<=0) { if(up>0) why=HomeReason.Eclipse; return 0; }
+            float mass=1/Mathf.Max(up,.05f);
+            float beam=star.Flux*Mathf.Pow(.76f,Mathf.Pow(mass*column,.678f))*(1-.86f*cover);
+            float diffuse=star.Flux*up*(.10f+.12f*cover);
+            bool flat=speed>Stow;
+            if(flat) beam*=up;
+            why=star.Visibility<.6f && up>.03f?HomeReason.Eclipse:shaded?HomeReason.Shade:flat?HomeReason.Flat:cover>.35f?HomeReason.Clouds:up<.2f?HomeReason.LowSun:HomeReason.None;
+            return Area*Yield*(beam*(shaded?0:1)+diffuse)*.001f;
+        }
+        internal static float Sun(in HomeSky sky,bool shaded,out HomeReason why) => Sun(sky.Star,sky.Column,sky.Cover,sky.Speed,shaded,out why);
+
+        internal static float Rotor(float speed,float density) =>
+            speed<Cut?0:Mathf.Min(Rated,.5f*density*Swept*Grip*speed*speed*speed*.001f);
+
+        // The brake holds until the gale has clearly passed.
+        internal static bool Braked(bool stopped,float speed) => stopped?speed>=Release:speed>Brake;
+
+        // Part of the wind's power that is left for a rotor among others, as a
+        // mean over every direction the wind may come from.
+        internal static float Room(HomeSite site,Vector3 at,ushort self)
+        {
+            float left=1;
+            foreach(var f in site.Fittings.Values)
+            {
+                if(f.Kind!=HomeKind.Turbine || f.Id==self) continue;
+                float gap=new Vector2(f.Position.x-at.x,f.Position.z-at.z).magnitude;
+                if(gap<Wake) left*=1-Taken*(1-gap/Wake);
+            }
+            return left;
+        }
+
+        internal static float Wind(in HomeSky sky,bool lee,ref bool stopped,out HomeReason why,float room=1)
+        {
+            float speed=sky.Speed*(lee?Lee:1);
+            stopped=Braked(stopped,speed);
+            why=stopped?HomeReason.Storm:speed<Cut?HomeReason.Calm:lee?HomeReason.Lee:room<.75f?HomeReason.Crowded:HomeReason.None;
+            return stopped?0:room*Rotor(speed,sky.Density);
+        }
+
+        internal static string Explain(HomeReason why,float speed) => why switch
+        {
+            HomeReason.Night=>"Night side", HomeReason.Eclipse=>"Eclipse", HomeReason.Shade=>"In shade", HomeReason.Clouds=>"Clouds", HomeReason.LowSun=>"Low sun",
+            HomeReason.Flat=>$"Lying flat, {speed:0} m/s", HomeReason.Calm=>$"Calm, {speed:0} m/s", HomeReason.Lee=>$"Sheltered, {speed:0} m/s", HomeReason.Crowded=>"Too close to others",
+            HomeReason.Storm=>$"Stopped for storm, {speed:0} m/s", _=>""
+        };
+
+        // The mean of the next half day, so that a place can be chosen by it.
+        internal const int Samples=24;
+        internal const float Ahead=12*3600;
+        internal static float Forecast(HomeKind kind,in HomeSpot at,double epoch,float seconds,float room=1)
+        {
+            float sum=0;
+            bool stopped=false;
+            for(int i=0;i<Samples;i++)
+            {
+                float t=(i+.5f)*Ahead/Samples;
+                var sky=new HomeSky(at,epoch+t,seconds+t);
+                sum+=kind==HomeKind.Solar?Sun(sky,false,out _):Wind(sky,false,ref stopped,out _,room);
+            }
+            return sum/Samples;
+        }
+    }
+
+    internal sealed partial class HomePower
+    {
+        const int Steps=64, Gusts=4;
+        // Panels and rotors, in the order of their fittings.
+        readonly List<ushort> makers=new();
+        internal IReadOnlyList<ushort> Makers => makers;
+        readonly Dictionary<ushort,float> spread=new();
+        internal float Room(ushort turbine) => spread.TryGetValue(turbine,out float room)?room:1;
+        void Crowd(HomeSite site)
+        {
+            spread.Clear();
+            foreach(ushort id in makers) if(site.Fittings[id] is { Kind:HomeKind.Turbine } f) spread[id]=HomeSources.Room(site,f.Position,id);
+        }
+
+        internal static HomeSpot Spot(HomeSite site) => new(site.Anchor.World,site.Anchor.East,site.Anchor.North,Mathf.Max(0,site.Anchor.Level));
+
+        // Someone is near and nobody is in. Lamps burn as they were left and the
+        // air is held. Once everybody has gone the home sleeps and uses nothing.
+        internal static Load Idle(HomeSite site)
+        {
+            var load=new Load { Press=site.Stock<HomeLedger.Heap?site.Power.Presses*PressKW:0 };
+            foreach(var g in site.Air.Rooms) if(g.Units>0) load.Air+=UnitKW*g.Units+CellKW*g.Cells;
+            foreach(var f in site.Fittings.Values) load.Lights+=f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0?LampKW:f.Kind==HomeKind.Panel?PanelKW:0;
+            foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) load.Lights+=LampKW;
+            return load;
+        }
+
+        // Every source together. A turbine keeps its brake in its own state.
+        internal void Gather(HomeSite site,in HomeSky sky,out double sun,out double wind)
+        {
+            sun=wind=0;
+            foreach(ushort id in makers)
+            {
+                var f=site.Fittings[id];
+                bool hidden=(f.State&HomeFitting.Shade)!=0;
+                if(f.Kind==HomeKind.Solar) { sun+=HomeSources.Sun(sky,hidden,out _); continue; }
+                bool stopped=(f.State&HomeFitting.Stopped)!=0, was=stopped;
+                wind+=HomeSources.Wind(sky,hidden,ref stopped,out _,Room(id));
+                if(stopped==was) continue;
+                f.State=(byte)(f.State^HomeFitting.Stopped);
+                site.Fittings[id]=f;
+            }
+        }
+
+        // Catch up on the time that nobody was near, in at most 64 steps. Both
+        // clocks run in a line. Gusts are shorter than a step, so the wind is
+        // looked at four times in each. Lamps go out behind the last to leave and
+        // closed rooms hold, so only the presses work. Returns the part of the
+        // time in which there was power to fill a room.
+        internal float Settle(HomeSite site,double epoch,double seconds)
+        {
+            double gone=epoch-site.Epoch;
+            if(!(gone>0) || !double.IsFinite(gone)) { site.Clock(epoch,seconds); return Share; }
+            int count=(int)Math.Clamp(Math.Ceiling(gone/60),1,Steps);
+            double from=site.Epoch, sky0=site.Weather, share=0;
+            var load=new Load { Press=Idle(site).Press };
+            var at=Spot(site);
+            for(int i=0;i<count;i++)
+            {
+                double sun=0, wind=0;
+                for(int g=0;g<Gusts && makers.Count>0;g++)
+                {
+                    double t=(i+(g+.5)/Gusts)/count;
+                    var sky=new HomeSky(at,from+gone*t,(float)(sky0+(seconds-sky0)*t));
+                    Gather(site,sky,out double s,out double w);
+                    sun+=s/Gusts;
+                    wind+=w/Gusts;
+                }
+                Step(gone/count,sun,wind,load);
+                if(Stored>1e-6 || sun+wind>0) share+=1.0/count;
+            }
+            site.Clock(epoch,seconds);
+            return (float)share;
+        }
+    }
+}

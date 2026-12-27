@@ -76,6 +76,24 @@ Shader "Heliopause/Hull surface"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/CommonMaterial.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
+            #if defined(UNITY_INSTANCING_ENABLED)
+            // Homes draw all copies of a part at once, in every finish it has.
+            // The mesh numbers the finish and HomeParts writes the table.
+            float4 _HomeFinish[56], _HomePaint[4];
+            float _HomeEvening; // From 0 to 1, how much brighter low sun makes a lit room look from outside.
+            static float4 homeColor, homeTint, homeGrain, homeDirt;
+            static float3 homeGlow;
+            #define _BaseColor homeColor
+            #define _Metallic homeColor.a
+            #define _Tint homeTint
+            #define _Smoothness homeTint.a
+            #define _Grain homeGrain.x
+            #define _Pitch homeGrain.y
+            #define _Relief homeGrain.z
+            #define _Wear homeGrain.w
+            #define _Soil homeDirt.x
+            #define _Deck homeDirt.y
+            #endif
             #include "../../Shaders/HullSurface.hlsl"
 
             struct Attributes
@@ -107,10 +125,24 @@ Shader "Heliopause/Hull surface"
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
+            #if defined(UNITY_INSTANCING_ENABLED)
+            // Shift gives each copy its own dirt in x and z, and in w and y the light that the lamps of the
+            // room in front of and behind it leave on every wall. Room holds the shelter in front of and behind it, the
+            // height of a floor's middle, and which light a lamp gives plus ten for each colour of the cassettes.
+            UNITY_INSTANCING_BUFFER_START(Home)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_HomeShift)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_HomeRoom)
+            UNITY_INSTANCING_BUFFER_END(Home)
+            #endif
+
             // Cases and the trike travel. Shade them only inside the hold,
             // which stays fixed because the world moves around the ship.
-            half Room(float3 world)
+            half Room(float3 world,float3 local)
             {
+                #if defined(UNITY_INSTANCING_ENABLED)
+                float4 home=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom);
+                if(home.w>0) return lerp(home.y,home.x,smoothstep(-.02,.02,home.z<0 ? local.y-home.z : local.z));
+                #endif
                 if(_Shelter>=0) return _Shelter;
                 float3 inside=saturate((float3(2.3,1.5,4.2)-abs(world-float3(0,1.33,-13.4)))*5);
                 return -_Shelter*min(inside.x,min(inside.y,inside.z));
@@ -145,6 +177,25 @@ Shader "Heliopause/Hull surface"
                 open=SampleAmbientOcclusion(screen);
                 #endif
                 float3 normal=normalize(i.normal);
+                #if defined(UNITY_INSTANCING_ENABLED)
+                int row=4*(int)(i.uv.y+.5);
+                homeColor=_HomeFinish[row];
+                homeTint=_HomeFinish[row+1];
+                homeGrain=_HomeFinish[row+2];
+                homeDirt=_HomeFinish[row+3];
+                // One is lamplight and two is off. The small lights of a battery are
+                // teal, amber and red from three to five, and six is a dark one.
+                float coat=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom).w, lamp=fmod(coat,10);
+                if(row==8 && coat>9.5) homeColor.rgb=homeTint.rgb=_HomePaint[(int)(coat*.1+.01)].rgb;
+                homeGlow=homeDirt.z*(lamp<1.5?half3(1,.62,.30):lamp<2.5?0:.34*(lamp<3.5?half3(.10,.85,.52):lamp<4.5?half3(1,.36,.05):lamp<5.5?half3(1,.08,.03):0));
+                if(lamp>2.5) homeColor.rgb*=.05;
+                i.uv=0;
+                #endif
+                float3 rest=i.local+_Shift.xyz;
+                #if defined(UNITY_INSTANCING_ENABLED)
+                float4 home=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeShift);
+                rest.xz+=home.xz;
+                #endif
                 #ifdef _CRUMPLED
                 // Where plates are missing, the opposite side shows its inside.
                 bool within=dot(TransformObjectToWorldNormal(normal),GetWorldSpaceNormalizeViewDir(i.world))<-.15;
@@ -156,7 +207,7 @@ Shader "Heliopause/Hull surface"
                 #else
                 Wear wear=(Wear)0;
                 #endif
-                SurfaceData s=Finish(i.local+_Shift.xyz,normal,i.uv,open,wear);
+                SurfaceData s=Finish(rest,normal,i.uv,open,wear);
                 #ifdef _CRUMPLED
                 if(within)
                 {
@@ -166,9 +217,22 @@ Shader "Heliopause/Hull surface"
                     s.smoothness=.3;
                 }
                 #endif
+                half room=Room(i.world,i.local);
+                #if defined(UNITY_INSTANCING_ENABLED)
+                // A closed room has no sky to mirror either.
+                s.occlusion*=1-.8*room;
+                s.emission=homeGlow;
+                #endif
 
                 InputData d=(InputData)0;
                 d.positionWS=i.world;
+                #if defined(UNITY_INSTANCING_ENABLED)
+                // A panel is thinner than a soft shadow is wide. Light each skin
+                // from a little in front of it, so no lamp shows on the far side.
+                float4 sides=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom);
+                float ahead=sides.z<0 ? i.local.y-sides.z : i.local.z;
+                if(sides.x!=sides.y) d.positionWS+=TransformObjectToWorldDir(sides.z<0 ? float3(0,1,0) : float3(0,0,1))*(ahead<0 ? -.10 : .03);
+                #endif
                 d.positionCS=i.clip;
                 d.normalWS=TransformObjectToWorldNormal(s.normalTS);
                 d.viewDirectionWS=GetWorldSpaceNormalizeViewDir(i.world);
@@ -181,7 +245,10 @@ Shader "Heliopause/Hull surface"
                 #else
                 // The probe volume in the scene was baked for another hull.
                 // Rooms take a share of the open sky instead.
-                d.bakedGI=max(0,EvaluateAmbientProbe(d.normalWS))*(1-Room(i.world));
+                d.bakedGI=max(0,EvaluateAmbientProbe(d.normalWS))*(1-room);
+                #if defined(UNITY_INSTANCING_ENABLED)
+                d.bakedGI+=lerp(half3(1.03,.70,.42),half3(1.15,.63,.29),_HomeEvening)*lerp(home.y,home.w,smoothstep(-.02,.02,ahead))*(1+.7*_HomeEvening);
+                #endif
                 #endif
                 half4 color=UniversalFragmentPBR(d,s,false,true,false,_ClearCoatMask>0,true,false,true);
                 color.rgb=ClampExposed(d.preExposureMultiplier*BlendDistanceFog(color.rgb,i.clip));

@@ -28,10 +28,10 @@ namespace Heliopause
             bool hit=Outside ? Depot.Aim(this,ray,out freightSlot,out freightAction,out text)
                 : Rack.Aim(this,ray,out freightSlot,out freightAction,out text);
             if(!hit) return false;
-            if(Cells.Held!=null && freightSlot>=0)
+            if((Cells.Held!=null || Home.Carried!=null) && freightSlot>=0)
             {
                 freightSlot=-1;
-                text="Set down the fuel cell first";
+                text=Cells.Held!=null?"Set down the fuel cell first":"Stow the ship cable first";
             }
             Prompt=text;
             focus=Use.Freight;

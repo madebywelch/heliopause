@@ -14,6 +14,7 @@ namespace Heliopause
         int OfferedWorld=>offerWorld>=0?offerWorld:SelectedWorld;
         Shipment confirmation;
         int? repairPrice;
+        bool stocking;
 
         public bool FreightOpen {get;private set;}
         public Rect FreightButton=>Pixels(freight);
@@ -46,6 +47,7 @@ namespace Heliopause
         {
             confirmation=null;
             repairPrice=null;
+            stocking=false;
         }
 
         void ClearOffers()
@@ -72,6 +74,7 @@ namespace Heliopause
             if(suit) return false;
             var pending=confirmation;
             var repair=repairPrice;
+            bool stock=stocking;
             ClearConfirmation();
             if(freight.Contains(pointer))
             {
@@ -110,6 +113,13 @@ namespace Heliopause
                 int cost=manifest.RepairCost(game);
                 if(repair==cost) game.SwitchSound(manifest.Repair(game));
                 else { repairPrice=cost; game.SwitchSound(true); }
+                return true;
+            }
+            if(restock.Contains(pointer))
+            {
+                if(manifest.CanRestock(game)!=null) return true;
+                if(stock) game.SwitchSound(manifest.Restock(game));
+                else { stocking=true; game.SwitchSound(true); }
                 return true;
             }
             int rows=local?OceanWorld.WorldCount-1:products.Length;
@@ -424,6 +434,10 @@ namespace Heliopause
                     if(cost>0) Line(116,$"{cost:N0} cr",16,gold,true);
                 }
                 else Button(Dispatch,(repairPrice==cost?"Confirm":"Repair ship")+$"    {cost:N0} cr",true,true);
+                Line(153,$"Stock  {game.Home.Ledger.Stock(game.FreightPeer):N0} kg",15,muted);
+                string held=manifest.CanRestock(game);
+                if(held!=null) Text(restock,held,14,muted,TextAnchor.MiddleRight);
+                else Button(restock,stocking?$"Confirm   {CourierManifest.StockPrice} cr":$"+{CourierManifest.StockKg} kg   {CourierManifest.StockPrice} cr",true,stocking);
                 return;
             }
             if(cargo==null && SelectedWorld==OceanWorld.World)
@@ -467,6 +481,7 @@ namespace Heliopause
                 }
             }
             if(repairPrice.HasValue) hint="Confirm full service or click elsewhere to keep flying.";
+            if(stocking) hint=$"Pay {CourierManifest.StockPrice} cr for {CourierManifest.StockKg} kg of building stock?";
             if(!string.IsNullOrEmpty(hint)) Text(new Rect(28,749,852,40),hint,16,gold);
         }
     }
