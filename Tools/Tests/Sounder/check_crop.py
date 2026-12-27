@@ -4,7 +4,7 @@ import numpy as np
 import sys
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'Blender/Sounder'))
-from shipcut import crop,engines,BEAM,BULKHEAD,ROOT,SEAT,STUB
+from shipcut import crop,engines,BEAM,BULKHEAD,SEAT,STUB
 
 
 def cut(points):
@@ -31,15 +31,14 @@ size=np.cross(q-p,r-p)[:,1]
 assert (size<0).all()
 assert abs(-size.sum()*.5-(32-2*BEAM*1.7))<1e-5
 
-# The wing keeps its root beside the hold and loses the tip inside the housing.
+# The wing ends in the cleft beside the hold, over its whole width.
 wing=np.array([(x,0,z,0,1,0) for x,z in ((2,-13),(6,-13),(6,-11),(2,-11))],dtype=np.float32)
-points,indices=crop(wing,np.array([[0,1,2],[0,2,3]],dtype=np.int32),STUB,ROOT,np.inf)
+points,indices=crop(wing,np.array([[0,1,2],[0,2,3]],dtype=np.int32),STUB,-np.inf,np.inf)
 p,q,r=points[indices][:,:,:3].transpose(1,0,2)
-assert abs(np.linalg.norm(np.cross(q-p,r-p),axis=1).sum()*.5-(8-(6-ROOT)*(STUB+13)))<1e-5
-aft=points[indices][:,:,:3].reshape(-1,3)
-assert not ((aft[:,2]<STUB-1e-5)&(aft[:,0]>ROOT+1e-5)).any()
+assert abs(np.linalg.norm(np.cross(q-p,r-p),axis=1).sum()*.5-4*(-11-STUB))<1e-5
+assert points[indices][:,:,2].min()>=STUB-1e-5
 
 # Both engine pairs go outboard by the same amount.
 moved,_=engines(np.array([(-3.66,1.6,-12,0,0,1),(3.66,1.6,-12,0,0,1)],dtype=np.float32),None)
 assert np.allclose(moved[:,0],(-3.66-SEAT[0],3.66+SEAT[0])) and np.allclose(moved[:,1],1.6+SEAT[1])
-print('PASS forward, aft, outboard, cross-bay donor clipping, area, winding, unit normals, wing root, engine seat')
+print('PASS forward, aft, outboard, cross-bay donor clipping, area, winding, unit normals, wing end, engine seat')

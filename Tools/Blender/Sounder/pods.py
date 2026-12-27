@@ -1,7 +1,7 @@
 """Paired cargo shoulders with chamfered plate corbels and exposed thermal loops."""
 from math import cos, sin, pi
 import drives
-from shipcut import ROOT, SEAT
+from shipcut import SEAT, STUB
 from loft import (V,X,Y,Z,copper,graphite,rim,enamel,ceramic,nickel,seal,steel,gap,slate,lamp,
                   line,loft,sheet,pipe,trim,bolts,lens)
 
@@ -90,12 +90,11 @@ def seat(s):
         p = ring[k].lerp(ring[(k+1)%len(ring)],rest/steps[k])
         pipe(plant,nickel,[p+Z*.004,p-Z*.012],.015,12)
         pipe(plant,gap,[p-Z*.010,p-Z*.0135],.007,6)
-    # The wing ends against the housing. This rib closes its cut section, a
-    # centimetre proud of the skin all round.
-    section = [(12.40,.77),(12.55,.84),(12.66,.885),(12.715,.915),(12.715,1.055),
-               (12.66,1.125),(12.60,1.212),(12.52,1.285),(12.40,1.30)]
-    sheet(plant,slate,[[V((s*x,1.03+k*(y-1.03),-(12.55+k*(a-12.55)))) for a,y in section]
-                       for x,k in ((ROOT-.022,.02),(ROOT-.022,1),(ROOT+.022,1),(ROOT+.022,.02))],-Z,True)
+    # The wing ends in the narrow cleft between the hold and the housing. This
+    # rib closes its cut section, a centimetre proud of the skin all round.
+    section = [(2.50,.333),(2.65,.351),(2.80,.371),(2.95,.395),(2.95,1.348),(2.66,1.348),(2.585,1.350),(2.50,1.374)]
+    sheet(plant,slate,[[V((s*(2.72+k*(x-2.72)),.86+k*(y-.86),a)) for x,y in section]
+                       for a,k in ((STUB+.03,.02),(STUB+.03,1),(STUB-.012,1),(STUB-.012,.02))],s*X,True)
 
 
 def pod(s):

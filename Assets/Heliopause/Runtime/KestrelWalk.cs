@@ -181,7 +181,9 @@ namespace Heliopause
             }
 
             // The cargo hold hangs low enough to walk against. Fill what is
-            // drawn below its deck, up to the rolled lower edge.
+            // drawn below its deck, up to the rolled lower edge. Stop short of
+            // the sill: the lowering ramp swings its first panel under there,
+            // and would take this for the ground.
             void Belly()
             {
                 var bay=KestrelHull.bay;
@@ -190,9 +192,10 @@ namespace Heliopause
                     var a=bay[i-1];
                     var b=bay[i];
                     float w=(a.width+b.width)*.5f, sole=(a.floor+b.floor)*.5f, ahead=Mathf.Min(a.z,-9.35f);
-                    if(b.z>=ahead) continue;
-                    Box("Freight keel",.45f-w,w-.45f,sole,-.03f,b.z,ahead);
-                    Box("Freight keel",-w,w,Mathf.Min(sole+.30f,-.05f),-.03f,b.z,ahead);
+                    float aft=Mathf.Max(b.z,CargoRamp.Hinge.z+.35f);
+                    if(aft>=ahead) continue;
+                    Box("Freight keel",.45f-w,w-.45f,sole,-.03f,aft,ahead);
+                    Box("Freight keel",-w,w,Mathf.Min(sole+.30f,-.05f),-.03f,aft,ahead);
                 }
             }
 

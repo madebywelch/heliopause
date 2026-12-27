@@ -3214,6 +3214,8 @@ namespace Heliopause
             if(Sounder.Active) yield return Trike();
             yield return Marks("sounds");
             yield return Breach();
+            if(Wanted("mirror")) yield return Mirror();
+            if(Array.Exists(Only.Split(','),s=>s.StartsWith("machinery",StringComparison.Ordinal))) yield return Machinery();
             yield return Shot("engine",new(0,1.60f,-5.75f),new(.25f,1.0f,-8.6f),66);
             yield return Shot("engine-port",new(.45f,1.55f,-6.0f),new(-1.2f,1.0f,-7.8f),60);
             if(Wanted("springs")) Springs();
@@ -3338,13 +3340,6 @@ namespace Heliopause
                 altitude.SetValue(game.Local,parked);
                 game.enabled=true;
                 yield return Frames(20);
-            }
-            if(Wanted("mirror"))
-            {
-                // It draws its own camera, and only while the game runs.
-                var glass=UnityEngine.Object.FindAnyObjectByType<WetMirror>().GetComponent<Renderer>();
-                var stand=glass.bounds.center+glass.transform.right*.9f+Vector3.forward*.12f;
-                yield return Shot("mirror",stand,glass.bounds.center,58);
             }
             if(Wanted("sea") || Wanted("sea-window") || Wanted("sea-low") || Wanted("sea-under"))
             {

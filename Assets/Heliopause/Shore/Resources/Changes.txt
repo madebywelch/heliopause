@@ -1,3 +1,6 @@
+0046
+- Washroom mirror: moving doors and people no longer step
+- Washroom mirror: lamps are right, daylight comes through the hatch
 0045
 - Sounder: you can no longer walk into its belly
 0044

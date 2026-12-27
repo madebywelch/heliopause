@@ -42,14 +42,14 @@ namespace Heliopause
         FloraField flora;
         WetMirror vanity;
         Camera lens;
-        VolumeStack volumes;
-        VolumeProfile plain;
+        // Met in the washroom mirror, so the room is all there is to see.
+        bool aboard;
         BubbleHelmet subject, dressed;
         Vector3 eye, low, high;
         internal int Drawn { get; private set; }
         int face, drawing, held, pictures;
         float due, blend, strength, period, clock, sewn;
-        bool rehearsed;
+        int rehearsals;
         bool afar; // the picture belongs to somebody in the crowd
         int waited; // see WetMirror
 
@@ -103,12 +103,12 @@ namespace Heliopause
             Publish(held==0 ? 0 : Min(1,strength+dt*4));
         }
 
-        // Draw one whole picture behind the title and throw it away. The first
+        // Draw a whole picture of each kind behind the title. The first
         // use of a shader for a cube face takes far longer than a frame, and
         // that used to stop the game in front of the washroom mirror.
         bool Rehearsed()
         {
-            if(rehearsed || BubbleHelmet.Worn.Count==0) return true;
+            if(rehearsals>1 || BubbleHelmet.Worn.Count==0) return true;
             try
             {
                 Draw(BubbleHelmet.Worn[0]);
@@ -122,7 +122,7 @@ namespace Heliopause
             }
             held=Drawn=0;
             subject=dressed=null;
-            return rehearsed=true;
+            return ++rehearsals>1;
         }
 
         // The largest helmet the player can see, in half screen heights.
@@ -167,6 +167,9 @@ namespace Heliopause
             var (side,ahead,up)=Faces[face];
             lens.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(ahead,up));
             lens.cullingMask=game.eyes.cullingMask & ~(1<<FloraField.Scenery);
+            if(aboard) lens.cullingMask&=~LayerMask.GetMask("Landscape","Undercarriage");
+            lens.farClipPlane=aboard ? 16 : 1200; // the sky draws the land beyond
+            lens.GetUniversalAdditionalCameraData().renderShadows=!aboard;
             request.destination=cubes[drawing];
             request.face=side;
             // Open sky overhead looks the same from every point and hardly
@@ -210,21 +213,24 @@ namespace Heliopause
             foreach(var (lamp,_) in lamps) if(lamp) lamp.shadows=LightShadows.None;
             // Fish are drawn into a picture that only fits the player's own view.
             float shoal=Shader.GetGlobalFloat(ShoalId);
+            var sun=game.weather.daylight;
+            bool shining=sun.enabled;
             Shader.SetGlobalFloat(ShoalId,0);
             try
             {
-                if(flora) flora.Reflect(lens);
-                game.Fauna?.Reflect(lens);
-                game.Throng?.Reflect(lens);
-                // A single camera request reuses the last camera's volumes, whose
-                // screen space reflections need a target this camera lacks.
-                var shared=VolumeManager.instance.stack;
-                VolumeManager.instance.stack=volumes;
-                try { RenderPipeline.SubmitRenderRequest(lens,request); }
-                finally { VolumeManager.instance.stack=shared; }
+                // Without a shadow map the sun would shine through the hull.
+                if(aboard) sun.enabled=false;
+                else
+                {
+                    if(flora) flora.Reflect(lens);
+                    game.Fauna?.Reflect(lens);
+                    game.Throng?.Reflect(lens);
+                }
+                SideView.Show(lens,request);
             }
             finally
             {
+                sun.enabled=shining;
                 Shader.SetGlobalFloat(ShoalId,shoal);
                 QualitySettings.lodBias=bias;
                 pipeline.shadowDistance=reach;
@@ -296,6 +302,7 @@ namespace Heliopause
             face=0;
             subject=target;
             afar=!target;
+            aboard=rehearsals==1 || target && target.Dome.shadowCastingMode==ShadowCastingMode.ShadowsOnly;
             eye=target ? target.Eye : from;
             lamps.Clear();
             foreach(var lamp in FindObjectsByType<Light>())
@@ -308,27 +315,12 @@ namespace Heliopause
 
         void Prepare()
         {
-            volumes=VolumeManager.instance.CreateStack();
-            VolumeManager.instance.Update(volumes,null,0);
-            volumes.GetComponent<ScreenSpaceReflectionVolumeSettings>().mode.value=
-                ScreenSpaceReflectionVolumeSettings.ReflectionMode.Disabled;
-            lens=new GameObject("Helmet reflection"){hideFlags=HideFlags.HideAndDontSave}.AddComponent<Camera>();
-            lens.enabled=false;
+            lens=SideView.Make("Helmet reflection");
             lens.fieldOfView=90;
             lens.aspect=1;
             lens.nearClipPlane=.12f;
-            lens.farClipPlane=1200; // the sky draws the land beyond
             lens.clearFlags=game.eyes.clearFlags;
-            lens.backgroundColor=Color.black;
-            lens.allowHDR=true;
             lens.allowMSAA=false;
-            var data=lens.GetUniversalAdditionalCameraData();
-            data.renderShadows=true;
-            data.renderPostProcessing=data.requiresColorTexture=data.requiresDepthTexture=false;
-            // Contact shading would draw the whole scene twice for a detail no
-            // dome can show. Only this camera looks for volumes on its layer.
-            lens.gameObject.layer=LayerMask.NameToLayer("Ignore Raycast");
-            data.volumeLayerMask=1<<lens.gameObject.layer;
             for(int i=0;i<cubes.Length;i++)
             {
                 cubes[i]=new RenderTexture(Size,Size,0,RenderTextureFormat.RGB111110Float,RenderTextureReadWrite.Linear)
@@ -362,8 +354,6 @@ namespace Heliopause
             face=held=0;
             if(lens) Destroy(lens.gameObject);
             lens=null;
-            if(volumes!=null) VolumeManager.instance.DestroyStack(volumes);
-            volumes=null;
             tailor?.Release();
             tailor=null;
             foreach(var set in new[]{cubes,plan})

@@ -27,6 +27,7 @@ namespace Heliopause
 
             // The first ship comes from Hull.fbx and has its own layout.
             var fbx=(GameObject)Object.Instantiate(AssetDatabase.LoadMainAssetAtPath("Assets/Heliopause/Models/Hull.fbx"));
+            fbx.transform.rotation=Quaternion.Euler(0,180,0)*fbx.transform.rotation; // as Shipyard places it
             var parts=fbx.GetComponentsInChildren<MeshFilter>(true).ToLookup(f=>f.name is "VectorDrive" or "Nozzles",
                 f=>(f.sharedMesh,f.transform.localToWorldMatrix));
             var exits=new[]{-DriveLayout.Outer,-DriveLayout.Inner,DriveLayout.Inner,DriveLayout.Outer}
@@ -35,12 +36,12 @@ namespace Heliopause
             Fleet.Select(ShipType.Surveyor);
             var fairings=HullSweep.Fairings.ToArray();
             Fleet.Select(chosen);
-            Engines(ShipType.Surveyor.Name,parts[true],parts[false],exits,fairings);
+            Engines(ShipType.Surveyor.Name,parts[true],parts[false],exits,fairings,true);
             Object.DestroyImmediate(fbx);
         }
 
         static void Engines(string ship,IEnumerable<(Mesh mesh,Matrix4x4 place)> engine,IEnumerable<(Mesh mesh,Matrix4x4 place)> hull,
-            Vector3[] exits,Bounds[] fairings)
+            Vector3[] exits,Bounds[] fairings,bool shelved=false)
         {
             var root=new GameObject("Engine check").transform;
             Transform Solid(string name,IEnumerable<(Mesh,Matrix4x4)> pieces)
@@ -68,6 +69,7 @@ namespace Heliopause
                 {
                     string label=$"{ship} {(side<0?"port":"starboard")} engines";
                     var pair=exits.Where(e=>e.x*side>0).ToArray();
+                    text.Add(Seat(label,pair,Around(skin.Where(p=>p.x*side>0)),drives,shelved));
                     float span=Mathf.Abs(pair[0].x-pair[1].x);
                     foreach(var exit in pair)
                     {
@@ -90,7 +92,6 @@ namespace Heliopause
                                 $"{label} blow on {hit.collider?.name} at {hit.point:F2}");
                         }
                     }
-                    text.Add(Seat(label,pair,Around(skin.Where(p=>p.x*side>0)),drives));
                 }
             }
             finally { Object.DestroyImmediate(root.gameObject); }
@@ -106,14 +107,17 @@ namespace Heliopause
 
         // Scans from the cowl outward and finds how far the hull reaches round
         // it at the depth where the engine comes out.
-        static string Seat(string label,Vector3[] pair,Bounds cowl,Transform drives)
+        static string Seat(string label,Vector3[] pair,Bounds cowl,Transform drives,bool shelved)
         {
             float start=pair[0].z-.5f, deepest=pair[0].z+1.2f;
-            // Two for the engine, one for the hull at its seat, else zero.
-            int See(float x,float y)
+            var hull=new List<(float d,float z)>();
+            // Positive infinity where nothing closes the view, else the depth.
+            float See(float x,float y,out bool engine)
             {
-                if(!Physics.Raycast(new(x,y,start),Vector3.forward,out var hit,12,1<<EngineLayer)) return 0;
-                return hit.collider.transform.IsChildOf(drives) ? 2 : hit.point.z<deepest ? 1 : 0;
+                engine=false;
+                if(!Physics.Raycast(new(x,y,start),Vector3.forward,out var hit,12,1<<EngineLayer)) return float.PositiveInfinity;
+                engine=hit.collider.transform.IsChildOf(drives);
+                return hit.point.z<deepest ? hit.point.z : float.PositiveInfinity;
             }
             (float reach,bool open) Scan(Vector2 way)
             {
@@ -123,22 +127,26 @@ namespace Heliopause
                 float half=way.x!=0 ? cowl.extents.x : cowl.extents.y, width=way.x!=0 ? cowl.extents.y : cowl.extents.x;
                 for(float s=-.5f*width;s<=.5f*width;s+=Cell)
                 {
-                    float edge=0, last=-1, hole=-1;
+                    float edge=0;
+                    bool hole=false;
+                    hull.Clear();
                     for(float d=0;d<half+Beyond;d+=Cell)
                     {
                         var p=(Vector2)cowl.center+across*s+way*d;
-                        int seen=See(p.x,p.y);
-                        if(seen==2) { edge=d; hole=-1; last=-1; continue; }
-                        if(seen==1)
+                        float z=See(p.x,p.y,out bool engine);
+                        if(engine) { edge=d; hole=false; hull.Clear(); }
+                        else if(float.IsPositiveInfinity(z))
                         {
-                            // Whatever starts further away is another part of the ship.
-                            if(hole>=0 && last>=0 || d-edge>.6f && last<0) break;
-                            open|=hole>=0;
-                            last=d;
+                            if(hull.Count>0) break;
+                            hole=true;
                         }
-                        else if(hole<0) hole=d;
+                        // Whatever starts further away is another part of the ship.
+                        else if(hull.Count==0 && d-edge>.6f) break;
+                        else { open|=hole; hull.Add((d,z)); }
                     }
-                    reaches.Add(last<0 ? 0 : last-edge);
+                    // The opening ends at its lip. The housing falls away outside it.
+                    float lip=hull.Count==0 ? 0 : hull.Min(h=>h.z);
+                    reaches.Add(hull.Count==0 ? 0 : hull.Last(h=>h.z<lip+.1f).d-edge);
                 }
                 reaches.Sort();
                 return (reaches[reaches.Count/2],open);
@@ -148,11 +156,22 @@ namespace Heliopause
             var (above,c)=Scan(Vector2.up);
             var (below,d)=Scan(Vector2.down);
             string measured=$"{left:F2} left, {right:F2} right, {above:F2} above, {below:F2} below";
-            // A wing that only passes underneath is a mounting, not an opening.
-            if(Mathf.Max(left,Mathf.Max(right,above))<.06f) return label+" stand on the hull";
+            // The first ship hangs its engines between two shelves, open to the side.
+            if(shelved)
+            {
+                Require(Mathf.Abs(above-below)<.07f,$"{label} are not midway between their shelves, {measured}");
+                return label+" midway between two shelves";
+            }
+            // Hull that only passes over or under is a mounting, not an opening.
+            if(Mathf.Max(left,right)<.06f) return label+" stand on the hull";
             Require(Mathf.Min(Mathf.Min(left,right),Mathf.Min(above,below))>.08f && Mathf.Abs(left-right)<.07f && Mathf.Abs(above-below)<.07f,
                 $"{label} are not in the middle of their opening, which reaches {measured}");
             Require(!(a||b||c||d),$"{label} leave a gap to look through");
+            // Beside the lip the housing only falls away. A cut wing or an old mounting would stand out.
+            foreach(var (edge,way) in new[]{(cowl.min.x-left,-1),(cowl.max.x+right,1)})
+                for(float s=.06f;s<.74f;s+=Cell)
+                    for(float y=cowl.min.y-.2f;y<cowl.max.y+.2f;y+=Cell)
+                        Require(See(edge+way*s,y,out _)>pair[0].z+.88f,$"{label} have a part that juts out beside them at {edge+way*s:F2}, {y:F2}");
             return $"{label} in an opening that reaches {measured}";
         }
     }

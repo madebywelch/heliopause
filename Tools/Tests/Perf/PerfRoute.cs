@@ -318,6 +318,22 @@ namespace Heliopause
                 yield return For(7,t=>{ Face(yaw+t/6*360,4+14*Mathf.Sin(t)); Press(t%2<.5f ? new[]{Key.W} : Array.Empty<Key>()); });
             }
             Press();
+            if(Wants("cabin"))
+            {
+                // The mirror has render states of its own, and so has the
+                // country that shows in it through an open hatch.
+                Leg("mirror");
+                game.joinery.SetWet(true);
+                Stand(new Vector3(-.35f,.05f,-3.4f),270);
+                yield return For(3);
+                Stand(new Vector3(-2.35f,.05f,-3.55f),270);
+                yield return For(2,t=>Face(270+12*Mathf.Sin(t*3),3));
+                game.CrewHatch(true);
+                yield return For(12,t=>Face(270+12*Mathf.Sin(t*3),3));
+                game.CrewHatch(false);
+                game.joinery.SetWet(false);
+                yield return For(3);
+            }
             if(Wants("cost")) yield return Costs();
             if(Wants("shot"))
             {

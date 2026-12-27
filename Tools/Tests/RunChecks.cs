@@ -111,6 +111,7 @@ namespace Heliopause
             var mount=new GameObject("Vanity mount").transform;
             var lens=new GameObject("Mirror test").AddComponent<Camera>();
             lens.enabled=false;
+            Mesh whole=new(), cut=null;
             try
             {
                 mount.SetPositionAndRotation(new(1,2,3),Quaternion.Euler(13,22,-8));
@@ -127,9 +128,28 @@ namespace Heliopause
                     Vector2.Distance(Image(new(0,.339f,-.339f)),Vector2.one)<.0001f &&
                     Vector2.Distance(Image(new(1,.1f,.15f)),new(.5f-.15f/.678f,.5f+.1f/.678f))<.0001f,
                     "off-axis reflection fills the aperture and tracks the helmet on a banked ship");
+
+                bool Seen(float x,float y,float z) => WetMirror.Reaches(disc,new(x-.05f,y-.05f,z-.05f),new(x+.05f,y+.05f,z+.05f));
+                Check(Seen(-2.2f,.1f,-5.2f) && Seen(0,1,-3.4f) && Seen(3.55f,1.2f,-2) && !Seen(0,1,3) && !Seen(0,1,-7.5f) &&
+                    !Seen(0,3.4f,-3.4f) && !Seen(-5,1,-3.5f),"the mirror draws the washroom and the lobby, not the rest of the ship");
+                // One corner of a sheet that runs the length of the deck, with
+                // three lamps on it that each have a slot.
+                whole.vertices=new Vector3[]{new(-2,1,-3),new(-2,1,-4),new(-1.8f,1,-4),new(0,1,3),new(0,1,9),new(1,1,9)};
+                whole.normals=Array.ConvertAll(whole.vertices,_ => Vector3.up);
+                whole.subMeshCount=3;
+                whole.SetTriangles(new[]{3,4,5},0);
+                whole.SetTriangles(new[]{0,1,2},1);
+                whole.SetTriangles(new[]{3,4,5},2);
+                cut=WetMirror.Trim(whole,disc);
+                Check(cut.vertexCount==3 && cut.subMeshCount==3 && cut.GetIndexCount(0)==0 && cut.GetIndexCount(1)==3 &&
+                    cut.GetIndexCount(2)==0 && cut.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Normal) &&
+                    Mathf.Abs(cut.bounds.max.z+3)<.001f && Mathf.Abs(cut.bounds.min.z+4)<.001f,
+                    "a cut for the mirror keeps the visible triangles, their slots, their format and their bounds");
             }
             finally
             {
+                Object.DestroyImmediate(whole);
+                if(cut) Object.DestroyImmediate(cut);
                 Object.DestroyImmediate(lens.gameObject);
                 Object.DestroyImmediate(mount.gameObject);
             }
@@ -4259,8 +4279,58 @@ namespace Heliopause
             finally { ImpactField.Reset(); OceanWorld.World=origin; }
         }
 
+        // The mirror draws copies of the fixed parts, and one part can carry the
+        // lamps of several circuits. Each has to go out in the glass as well.
+        static void CheckVanity(Expedition e)
+        {
+            const System.Reflection.BindingFlags hidden=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var mirror=Object.FindAnyObjectByType<WetMirror>();
+            if(!mirror && SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            var match=typeof(WetMirror).GetMethod("Match",hidden);
+            var cuts=(IList)typeof(WetMirror).GetField("room",hidden).GetValue(mirror);
+            var block=new MaterialPropertyBlock();
+            int Slots(out int lit,out int wrong)
+            {
+                int all=lit=wrong=0;
+                foreach(var cut in cuts)
+                {
+                    match.Invoke(mirror,new[]{cut});
+                    var source=(MeshRenderer)cut.GetType().GetField("source").GetValue(cut);
+                    var copy=(MeshRenderer)cut.GetType().GetField("copy").GetValue(cut);
+                    for(int i=0;i<copy.sharedMaterials.Length;i++,all++)
+                    {
+                        source.GetPropertyBlock(block,i);
+                        var (glow,tint,bare)=(block.GetColor("_EmissionColor"),block.GetColor("_BaseColor"),block.isEmpty);
+                        copy.GetPropertyBlock(block,i);
+                        if(glow!=block.GetColor("_EmissionColor") || tint!=block.GetColor("_BaseColor") || bare!=block.isEmpty ||
+                            source.sharedMaterials[i]!=copy.sharedMaterials[i]) wrong++;
+                        if(glow.maxColorComponent>.01f) lit++;
+                    }
+                }
+                return all;
+            }
+            int slots=Slots(out int before,out int bad);
+            Check(cuts.Count>50 && slots>cuts.Count && before>3 && bad==0,$"the washroom mirror repeats all {slots} finishes of {cuts.Count} parts");
+            foreach(string circuit in new[]{"Washroom","Cabin"})
+            {
+                e.systems.Toggle(circuit);
+                Slots(out int after,out bad);
+                e.systems.Toggle(circuit);
+                Check(after!=before && bad==0,$"switching {circuit} lamps shows in the mirror, {before} to {after} lit");
+            }
+            var pane=((MeshRenderer)cuts[0].GetType().GetField("source").GetValue(cuts[0]));
+            block.Clear();
+            block.SetFloat("_FaultCount",2);
+            pane.SetPropertyBlock(block,0);
+            Slots(out _,out int marked);
+            pane.SetPropertyBlock(null,0);
+            Slots(out _,out bad);
+            Check(marked==0 && bad==0,"a repaired part loses its damage in the mirror");
+        }
+
         static IEnumerator CheckKestrel(Expedition e)
         {
+            CheckVanity(e);
             CheckReactor(e);
             var reactor=e.Power.Reactor;
             reactor.ToggleBoost();

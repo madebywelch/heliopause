@@ -5,9 +5,9 @@ import numpy as np
 
 BULKHEAD = -9.30
 BEAM = 2.47
-# The shoulders swallow the wing. Its trailing edge would come out through
-# the engine seat, so it stops short, inboard of the opening.
-STUB, ROOT = -12.36, 3.45
+# The shoulders swallow the wing. Aft of here they round away from the hold,
+# and a wing that went on would jut out beside the engine seat.
+STUB = -11.80
 # Kestrel hangs its engines beside a narrow stern. Sounder moves the pair out
 # and up, into the middle of the shoulder. KestrelDrives.Seat holds the same
 # offset for the exhaust, and the ship check compares the two.
@@ -108,8 +108,7 @@ def donor(source,materials,batches,pivots,adapt):
                     continue
                 out,kept = crop(vertices,faces)
                 if path in ('Kestrel/Upper aeroshell','Kestrel/Lower monocoque'):
-                    for left,right in ((ROOT,np.inf),(-np.inf,-ROOT)):
-                        out,kept = crop(out,kept,STUB,left,right)
+                    out,kept = crop(out,kept,STUB,-np.inf,np.inf)
                 if kept is faces:
                     continue
             else:
