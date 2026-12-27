@@ -88,9 +88,17 @@ namespace Heliopause
         // An ear stops noticing a steady hum. A loudspeaker keeps playing it for
         // hours. Give a new sound its full level, then let it sink into the
         // background until something changes. heard follows the slow average.
-        public static float Settle(ref float heard, float gain, float dt)
+        // Whoever has only just appeared aboard, some seconds ago, has lived with
+        // the hum for a while: it fades in at its settled level.
+        public static float Settle(ref float heard, float gain, float dt, float aboard = 1000f)
         {
             if (!float.IsFinite(gain) || !(gain > 0f)) { heard = 0f; return 0f; }
+            if (aboard < 2f)
+            {
+                heard = gain;
+                float t = Unit(aboard / 2f);
+                return .4f * gain * t * t * (3f - 2f * t);
+            }
             if (dt > 0f && float.IsFinite(dt)) heard += (gain - heard) * (1f - (float)Math.Exp(-dt / 7f));
             float news = Unit((gain - heard) / (0.35f * gain));
             return gain * (0.40f + 0.60f * news);

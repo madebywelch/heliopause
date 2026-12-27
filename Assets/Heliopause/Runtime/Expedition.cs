@@ -77,7 +77,8 @@ namespace Heliopause
         float azimuth, elevation, seaCameraOffset;
         Quaternion observerFrame=Quaternion.identity;
         bool followImpact;
-        float engineHeard;
+        float engineHeard, appeared=-1000;
+        internal float Aboard => Time.time-appeared;
         RaycastHit[] viewHits=new RaycastHit[24];
         Transform helmet;
         Quaternion helmetBase;
@@ -280,6 +281,7 @@ namespace Heliopause
             // Time spent reading the controls cannot consume a break in the storm.
             SelectDeparture(StormDeparture);
             AtTitle=TitleSettings=false;
+            appeared=Time.time;
             titlePreview?.Dispose();
             titlePreview=null;
             Pack.Reset();
@@ -1373,7 +1375,7 @@ namespace Heliopause
             float level=spool*transmission*Settings.engine*(Route.Active?.14f:1);
             float fade=1-Mathf.Exp(-12*dt);
             float roar=(.18f+.68f*Mathf.Sqrt(Output)+.12f*surge)*level;
-            if(!Exterior && !Outside) roar=EngineFeedback.Settle(ref engineHeard,roar,dt);
+            if(!Exterior && !Outside) roar=EngineFeedback.Settle(ref engineHeard,roar,dt,Aboard);
             engines.volume=Mathf.Lerp(engines.volume,roar,fade);
             engines.pitch=.41f+.24f*spool+Output*.78f+.14f*surge;
             starter.volume=.48f*level;

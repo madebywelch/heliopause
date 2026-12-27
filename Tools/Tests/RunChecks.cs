@@ -210,6 +210,11 @@ namespace Heliopause
             float surge=EngineFeedback.Settle(ref ear,.9f,1/60f), eased=EngineFeedback.Settle(ref ear,.3f,1/60f);
             Check(fresh>.49f && steady is >.19f and <.22f && surge>.8f && eased<steady &&
                 EngineFeedback.Settle(ref ear,float.NaN,1)==0,$"a steady drone settles from {fresh:F2} to {steady:F2} and a change is heard again");
+            float newcomer=0, loudest=0, end=0;
+            for(int i=0;i<60*6;i++) loudest=Mathf.Max(loudest,end=EngineFeedback.Settle(ref newcomer,.5f,1/60f,i/60f));
+            float begun=0;
+            Check(EngineFeedback.Settle(ref begun,.5f,1/60f,0)==0 && loudest<.21f && end>.19f && EngineFeedback.Settle(ref newcomer,.9f,1/60f,7)>.8f,
+                $"whoever appears aboard meets the hum at {end:F2}, never above {loudest:F2}, and still hears a change");
             Check(EngineFeedback.TrikeRev(0,0)==0 && EngineFeedback.TrikeRev(0,1)>0 &&
                 EngineFeedback.TrikeRev(4,1)>EngineFeedback.TrikeRev(4,0) &&
                 EngineFeedback.TrikeRev(4,1)==EngineFeedback.TrikeRev(-4,-1) &&

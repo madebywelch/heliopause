@@ -1,3 +1,7 @@
+0055
+- Hatch and stern open anywhere in space, no orbit needed
+- Falling into the air? The line brings everyone in first
+- Appearing on your ship: the engine hum comes up softly
 0054
 - Scanner and monocular work through the ship's windows
 - They come out in the lounge and at the helm too, keys 2 and 3

@@ -71,6 +71,20 @@ namespace Heliopause
             Set(game,"InOrbit",true);
             Set(game,"Path",new Orbit(.4,.2,0));
             Require(game.Path.OrbitSafe && game.HatchRefusal==null && game.SpacePrompt(ShipAir.Room.Cabin).Contains("air"),"a stable orbit offers the hatch and says what happens to the air");
+            // He stopped a warp half way between two worlds, and the hatch told him to reach an orbit first.
+            var nowhere=new Orbit(.4,.2,0);
+            nowhere.Thrust(new Vector3(0,14000,0));
+            Set(game,"Path",nowhere);
+            Require(!game.Path.OrbitSafe && !game.Path.IsBound && game.HatchRefusal==null,"on a path that never comes back the hatch opens as well");
+            foreach(float speed in new[]{300f,3000,30000})
+            {
+                var falling=new Orbit(.4,.2,0);
+                falling.Thrust(new Vector3(0,-speed,0));
+                Set(game,"Path",falling);
+                bool close=game.UntilAir<1.5f*Expedition.Fetched;
+                Require(!(game.UntilAir<=0) && close==(game.HatchRefusal!=null),$"falling at {speed:F0} m/s the air is {game.UntilAir:F0} s away and the hatch {(close?"waits":"opens")}");
+            }
+            Set(game,"Path",new Orbit(.4,.2,0));
             CheckDrift(new Orbit(.4,0,0));
 
             // The hatch, by its own rules: valve, steps, then the door.

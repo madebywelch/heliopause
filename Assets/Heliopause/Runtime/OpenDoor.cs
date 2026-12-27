@@ -37,9 +37,15 @@ namespace Heliopause
         // Somebody is outside in orbit. The drives must not touch them.
         public bool CrewOutside => InOrbit && (Outside && Seat==Station.Walking || Crew?.Overside==true);
 
+        // Seconds until the ship meets the air on the way it is falling now. Between two
+        // worlds, or on a path that never closes, there is none and a door may open.
+        internal float UntilAir => !InOrbit ? 0 : Path.OrbitSafe || VerticalSpeed>=0 ? float.PositiveInfinity :
+            Mathf.Max(0,(Altitude-Squall.TopFor(Path.World))/-VerticalSpeed);
+        internal const float Fetched=60;
+
         internal string HatchRefusal => !InOrbit || !Model ? "Land before opening the hatch" :
             Route.Active || Route.Assisting || Route.Waiting ? "Leave the warp sequence first" :
-            !Path.OrbitSafe ? "Reach a stable orbit first" :
+            UntilAir<1.5f*Fetched ? "Falling into the air. Climb first" :
             // Once the valve is open the suit is what everybody breathes from.
             !Crew.Visiting && !Venting && SuitSeconds<LeastAir ? "Let the suit refill first" : null;
 
@@ -138,6 +144,7 @@ namespace Heliopause
             else if(spaceSteps && !SideHatchOpen && !Outside) spaceSteps=false;
             // Whoever comes back in, on foot or on the line, has it shut behind them.
             if(InOrbit && open && Outside) boarding=true;
+            if(CrewOutside && UntilAir<Fetched) Notify("Falling into the air. The line brings everyone in.",1);
             Homeward();
             Blow(dt);
         }
@@ -146,7 +153,7 @@ namespace Heliopause
         // breathing the end of their suit air in an open ship, asked for or not.
         void Homeward()
         {
-            bool away=CrewOutside, gasping=!away && (OnSuit && Walk.AirLeft<Spacewalk.Recall || Crew?.Gasping==true);
+            bool away=CrewOutside, gasping=!away && (OnSuit && Walk.AirLeft<Spacewalk.Recall || Crew?.Gasping==true || UntilAir<Fetched);
             if(InOrbit && (manned && !away || gasping && (open || RampRequested))) homeward=true;
             manned=away;
             if(!InOrbit || away || !open && !RampRequested) homeward=false;

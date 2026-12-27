@@ -161,7 +161,7 @@ namespace Heliopause
             var feet=body.position;
             bool sill=Line.On==Rail.Stern ? game.ObservedRamp?.Blocked(feet)==true : game.InHatch(feet);
             // On the treads or in the doorway the air runs out just the same.
-            if(AirLeft<Recall && (game.Outside || sill))
+            if((AirLeft<Recall || game.UntilAir<Expedition.Fetched) && (game.Outside || sill))
             {
                 Fetch();
                 return;
@@ -301,7 +301,7 @@ namespace Heliopause
         void Drift(float dt)
         {
             Attitude(dt);
-            if(AirLeft<Recall && Line.On!=Rail.None) Returning=true;
+            if((AirLeft<Recall || game.UntilAir<Expedition.Fetched) && Line.On!=Rail.None) Returning=true;
             // Nothing the pilot holds down may keep the reel from its work.
             if(Returning) Rest();
             if(Line.On==Rail.None && LineOptional)

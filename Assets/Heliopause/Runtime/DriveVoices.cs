@@ -36,11 +36,11 @@ namespace Heliopause
             }
 
             // The nearest point of a row of nozzles or cowls.
-            internal void Tick(Vector3 at,Vector3 ear,float gain,float speed,float cutoff,float dt,bool aboard)
+            internal void Tick(Vector3 at,Vector3 ear,float gain,float speed,float cutoff,float dt,bool aboard,float since)
             {
                 if(!source.clip) return;
                 // Nobody can rest beside a machine that never lets up.
-                gain=aboard ? EngineFeedback.Settle(ref heard,gain,dt) : gain;
+                gain=aboard ? EngineFeedback.Settle(ref heard,gain,dt,since) : gain;
                 at.x=Mathf.Clamp(ear.x,-wide,wide);
                 source.transform.localPosition=at;
                 float fade=1-Mathf.Exp(-9*dt);
@@ -123,13 +123,13 @@ namespace Heliopause
             float master=game.Settings.engine*(game.Route.Active?.14f:1);
             float open=18000*Mathf.Sqrt(Mathf.Clamp01(density)), shell=Mathf.Lerp(220,620,Mathf.Clamp01(pressure));
             float room=outside?open:150*Mathf.Pow(90,mix.Idle);
-            idle.Tick(new(0,1.03f,kestrel?-7.7f:-7),ear,.24f*master*mix.Idle,.72f+.34f*spool+.16f*output,room,dt,!outside);
-            intake.Tick(new(0,1.5f,kestrel?-6.1f:-5),ear,.62f*master*mix.Intake,.78f+.42f*output,outside?open:shell,dt,!outside);
+            idle.Tick(new(0,1.03f,kestrel?-7.7f:-7),ear,.24f*master*mix.Idle,.72f+.34f*spool+.16f*output,room,dt,!outside,game.Aboard);
+            intake.Tick(new(0,1.5f,kestrel?-6.1f:-5),ear,.62f*master*mix.Intake,.78f+.42f*output,outside?open:shell,dt,!outside,game.Aboard);
             // The jet radiates aft. Ahead of the wing the hull shades it.
             float astern=outside?Mathf.Lerp(.42f,1,Mathf.InverseLerp(10,-16,ear.z)):1;
-            combustion.Tick(new(0,exit.y,exit.z),ear,master*mix.Combustion*astern,.84f+.26f*output,outside?open:shell,dt,!outside);
-            lift.Tick(new(0,-1,-1),ear,.82f*master*mix.Lift,.70f+.18f*output,outside?open:shell,dt,!outside);
-            frame.Tick(default,default,.62f*master*mix.Structure,.80f+.32f*output,Mathf.Lerp(260,900,output),dt,!outside);
+            combustion.Tick(new(0,exit.y,exit.z),ear,master*mix.Combustion*astern,.84f+.26f*output,outside?open:shell,dt,!outside,game.Aboard);
+            lift.Tick(new(0,-1,-1),ear,.82f*master*mix.Lift,.70f+.18f*output,outside?open:shell,dt,!outside,game.Aboard);
+            frame.Tick(default,default,.62f*master*mix.Structure,.80f+.32f*output,Mathf.Lerp(260,900,output),dt,!outside,game.Aboard);
             Valves(master,density,pressure,outside,dt);
         }
 

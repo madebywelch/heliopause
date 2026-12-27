@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0054 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0055 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -166,7 +166,7 @@ Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual fli
 
 ### Step outside in orbit
 
-1. Reach a stable orbit and leave the helm. Outside the ship you live on ten minutes of suit oxygen, so let the suit refill first.
+1. Leave the helm anywhere in space, in orbit or between two worlds. Outside the ship you live on ten minutes of suit oxygen, so let the suit refill first.
 2. Aim at the side hatch and press **E**. A valve lets the cabin air out for about eight seconds while the steps unfold, then the hatch opens. Step back to cancel. Press **E** again to open at once. The rest of the air then drags you out with it, so hold **Ctrl** to brace. Sounder's stern ramp works the same way from the button beside it. The hold door shuts first, and only the hold loses its air. A passenger can open either door as well, but only the captain can choose not to wait for the air.
 3. A 30 m safety line clips itself to the rail beside the opening before you step out. Boots hold on the steps and on the ramp. Walk off the end, or press **Space** to push off where you look.
 4. Nothing slows you down outside except the line, your gas and your hands. The line stops you gently at its end and lets you swing.
