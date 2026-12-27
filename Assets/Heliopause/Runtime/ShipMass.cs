@@ -88,8 +88,9 @@ namespace Heliopause
                             Crew?.Pilot(cell.Ship) is CrewPilot q && q.Aboard==owner && !q.Frame.Outside))
                         spares+=FuelCell.Kilograms;
                 // A guest flies the captain's ship, whose racks only the captain sees.
-                float goods=visiting?Home.Ledger.Provisioned(owner)?Home.Ledger.Stock(owner):HomeLedger.Issued:
-                    Home.Ledger.Stock(FreightPeer)+Stores.Kg;
+                // Stock beyond full racks comes from the test menu and weighs nothing.
+                float goods=visiting?System.Math.Min(HomeLedger.Issued,Home.Ledger.Provisioned(owner)?Home.Ledger.Stock(owner):HomeLedger.Issued):
+                    System.Math.Min(HomeLedger.Issued,Home.Ledger.Stock(FreightPeer))+Stores.Kg;
                 return new ShipMass(sounder,systems.Water,bike,cargo,spares,goods);
             }
         }

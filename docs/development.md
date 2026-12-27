@@ -66,7 +66,7 @@ The ignored `Build/FlightChecks` directory holds the cached projects, latest JSO
 
 ## Weather checks
 
-Press **F4** in the atmosphere to open the weather controls below the frame counter. Use **Fn + F4** if macOS intercepts the key. Select an event to test near your ship. On Ochre you can also trigger a tornado or hurricane. Choose **Live** to restore the weather simulation. Closing the panel keeps the selected event active.
+Press **F4** in the atmosphere to open the test menu below the frame counter. Use **Fn + F4** if macOS intercepts the key. Select an event to test near your ship. On Ochre you can also trigger a tornado or hurricane. Choose **Live** to restore the weather simulation. Closing the panel keeps the selected event active. **Stock +10 t** adds building stock to your ship, up to 100 t. Whatever exceeds full racks weighs nothing.
 
 ## Live viewer
 

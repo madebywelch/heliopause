@@ -1,3 +1,5 @@
+0048
+- Test menu (F4): each click adds 10 tons of building material
 0047
 - Build a home: stand outside near your ship and press 4
 - Builder: Q parts, click places, wheel turns, R colour, X takes down

@@ -157,6 +157,16 @@ namespace Heliopause
 
         internal static Rect Slot(float w,int i) => new(w-202+91*(i%2),69+31*(i/2),87,27);
         internal static Rect Header(float w) => new(w-208,36,190,28);
+        internal static Rect Supply(float w,int count) => new(w-202,69+31*(count/2),178,27);
+
+        // Building stock for playtests. ShipMass ignores what the racks could
+        // never hold, so the ship still flies.
+        internal const int SupplyKg=10000, MostKg=100000;
+        internal static void Deliver(Expedition game)
+        {
+            var ledger=game.Home.Ledger;
+            ledger.Provision(game.FreightPeer,Mathf.Min(MostKg,ledger.Stock(game.FreightPeer)+SupplyKg));
+        }
 
         // Keep keyboard flight controls live. The UI exclusively owns mouse
         // look and clicks until dismissed, including the closing click.
@@ -190,6 +200,7 @@ namespace Heliopause
                 var p=mouse.position.ReadValue();
                 p=new Vector2(p.x,Screen.height-p.y)/scale;
                 if(Header(w).Contains(p)) Close(game);
+                else if(Supply(w,Count).Contains(p)) Deliver(game);
                 else for(int i=0;i<Count;i++)
                 {
                     if(!Slot(w,i).Contains(p)) continue;
@@ -225,11 +236,11 @@ namespace Heliopause
             var head=WeatherDebug.Header(w);
             Fill(x,head.y,head.width,head.height,debug.Open?ink:panel);
             Text(x+8,36,"F4",13,water,26);
-            Text(x+35,36,debug.Open?OceanWorld.Name(OceanWorld.World):"Weather",13,frost,72);
+            Text(x+35,36,debug.Open?OceanWorld.Name(OceanWorld.World):"Test menu",13,frost,72);
             Text(x+106,36,debug.Open?"Close":WeatherName(debug.Selected),13,
                 active&&!debug.Open?amber:muted,82,true);
             if(!debug.Open) return;
-            Fill(x,64,190,debug.Count/2*31+8,ink);
+            Fill(x,64,190,debug.Count/2*31+39,ink);
             for(int i=0;i<debug.Count;i++)
             {
                 var slot=WeatherDebug.Slot(w,i);
@@ -240,6 +251,12 @@ namespace Heliopause
                 if(selected || hot) Fill(slot.x,slot.y,2,slot.height,water);
                 Text(slot.x,slot.y-1,WeatherName(mode),14,selected?water:frost,slot.width,true);
             }
+            var supply=WeatherDebug.Supply(w,debug.Count);
+            bool over=supply.Contains(Event.current.mousePosition);
+            Fill(supply.x,supply.y,supply.width,supply.height,over?line:dim);
+            if(over) Fill(supply.x,supply.y,2,supply.height,water);
+            Text(supply.x+8,supply.y-1,"Stock +10 t",14,frost,90);
+            Text(supply.x+90,supply.y-1,$"{game.Home.Ledger.Stock(game.FreightPeer):N0} kg",14,muted,80,true);
         }
     }
 }

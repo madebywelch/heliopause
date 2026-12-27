@@ -224,6 +224,28 @@ namespace Heliopause
             yield return null;
         }
 
+        // More building stock from the test menu, with real clicks.
+        static IEnumerator Supplies()
+        {
+            var ledger=game.Home.Ledger;
+            var menu=game.weather.DebugPanel;
+            int racks=ledger.Stock(game.FreightPeer);
+            float kg=game.Mass.Kilograms;
+            yield return Tap(Key.F4);
+            Require(menu.Open,"F4 opens the test menu");
+            float unit=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+            var button=WeatherDebug.Supply(Screen.width/unit,menu.Count).center*unit;
+            button.y=Screen.height-button.y;
+            for(int i=0;i<2;i++) yield return Click(button);
+            Require(menu.Open && ledger.Stock(game.FreightPeer)==racks+2*WeatherDebug.SupplyKg,"each click adds ten tons of building stock");
+            Require(game.Mass.Kilograms-kg<=HomeLedger.Issued-racks+.5f,"stock beyond full racks weighs nothing");
+            for(int i=0;i<12;i++) WeatherDebug.Deliver(game);
+            Require(ledger.Stock(game.FreightPeer)==WeatherDebug.MostKg,"the supply ends at 100 t");
+            ledger.Provision(game.FreightPeer,racks);
+            yield return Tap(Key.F4);
+            Require(!menu.Open && !game.Paused,"F4 closes it again");
+        }
+
         static IEnumerator Order(int destination)
         {
             var ledger=game.Freight;
@@ -687,6 +709,7 @@ namespace Heliopause
             var ledger=game.Freight;
             FootingWind();
             ShipMassChecks.Run(game);
+            yield return Supplies();
             yield return TakeHelm();
             yield return SurfacePins(destination);
             yield return Order(destination);
