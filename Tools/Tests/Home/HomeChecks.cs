@@ -413,7 +413,9 @@ namespace Heliopause
 
         static void Air()
         {
-            var site=new HomeSite();
+            // On Ochre, where a home has to make all of its air.
+            var ochre=new HomeAnchor { World=1, Level=9 };
+            var site=new HomeSite { Anchor=ochre };
             void Set(Dictionary<ushort,HomePart> parts)
             {
                 site.Parts.Clear();
@@ -456,7 +458,7 @@ namespace Heliopause
             site.Air.Rooms[0].Units=1;
             site.Air.Step(2,94,outside,1);
             Check(site.Air.Rooms[0].Oxygen is >90 and <95 && !site.Air.Rooms[0].Pumping,"walking through a door costs a twentieth of the air, not all of it");
-            var hut=new HomeSite();
+            var hut=new HomeSite { Anchor=ochre };
             foreach(var p in Box(1,1).Values) hut.Parts[p.Key]=p;
             HomeLedger.Settle(hut);
             hut.Air.Rooms[0].Oxygen=hut.Air.Rooms[0].Pressure=99;
@@ -471,7 +473,24 @@ namespace Heliopause
             Check(site.Air.Rooms[0].Oxygen==80,"closed air stays good without any power");
             site.Air.Step(double.NaN,94,none,1);
             site.Air.Step(1,double.PositiveInfinity,none,1);
+            site.Air.Step(1,94,none,1,double.NaN);
             Check(site.Air.Rooms[0].Oxygen==80,"bad numbers change nothing");
+            // Vesper has good air of its own. A home there only makes it better.
+            var cabin=new HomeSite { Anchor=new HomeAnchor { World=0, Level=9 } };
+            foreach(var p in Box(1,1).Values) cabin.Parts[p.Key]=p;
+            HomeLedger.Settle(cabin);
+            var den=cabin.Air.Rooms[0];
+            double fair=den.Oxygen;
+            Check(fair is >78 and <83,$"a new room on Vesper holds {fair:F0} percent and can be lived in without a machine");
+            den.Units=1;
+            for(int i=0;i<60;i++) cabin.Air.Step(1,94,none,1,fair);
+            Check(den.Oxygen>99,"an air unit still fills it to sea level");
+            var ajar=new List<HomeAir.Door> { new() { A=den.Room.Id, B=HomeAir.Outdoors, Aperture=1 } };
+            for(int i=0;i<60;i++) cabin.Air.Step(1,94,ajar,1,fair);
+            Check(Math.Abs(den.Oxygen-fair)<.01,"and an open door only lets Vesper back in");
+            den.Oxygen=0;
+            for(int i=0;i<60;i++) cabin.Air.Step(1,94,ajar,1,fair);
+            Check(Math.Abs(den.Oxygen-fair)<.01,"which also clears a room of bad air");
         }
 
         static void Goods()

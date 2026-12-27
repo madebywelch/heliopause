@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0058 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0059 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -67,9 +67,9 @@ Aim at the trike in Sounder's hold and press **F**. A case in your hands locks o
 - **I** starts and stops the motor. **L** toggles the lamp. Hold **Option** or **Alt** and click the display. Hold the right mouse button for a closer look.
 - **Tab** switches between **NAV** and **LIFE**. On NAV, press **N** to switch between freight, the place you follow and the ship. LIFE shows the nearest detected animal relative to the trike.
 - **W** drives forward, **S** reverses, **A** and **D** steer. Release the throttle for motor braking. Switch off the motor to coast. Local gravity matters on slopes. **Space** brakes harder. Stop with room to step off and press **F** to dismount.
-- The trike carries 20 minutes of air at normal demand. Keep the suit hose clear and within 12 m. If it disconnects, your suit takes over. Return within 2 m to reconnect.
+- The trike carries 20 minutes of air at normal demand, for planets where you need it. Keep the suit hose clear and within 12 m. If it disconnects, your suit takes over. Return within 2 m to reconnect.
 
-**Top up in place.** Park near the reel on the port wall of the hold (left when facing the bow). Step off, aim at the trike and press **R**. The line charges the fitted fuel cells from the ship's bus and compresses breathable air from the hold. Close the ramp and seal any leaks for oxygen. The cells charge with the ramp down. The compressor preserves 80% of the hold's oxygen and all charging stops at 1% ship charge. Press **R** again to disconnect before mounting.
+**Top up in place.** Park near the reel on the port wall of the hold (left when facing the bow). Step off, aim at the trike and press **R**. The line charges the fitted fuel cells from the ship's bus and compresses breathable air from the hold. Close the ramp and seal any leaks for oxygen, unless the air outside is good to breathe. The cells charge with the ramp down. The compressor preserves 80% of the hold's oxygen and all charging stops at 1% ship charge. Press **R** again to disconnect before mounting.
 
 **Continue** restores every fuel cell, the air reserve and your parking position inside the hold. Reconnect the service line if needed.
 
@@ -137,7 +137,7 @@ Navigation reports light at the surface. You can see the star from the cockpit w
 
 ## Warp between worlds
 
-Press **M** anywhere: at the helm, on foot, on the trike or lying in the berth. Away from the helm your suit shows the map on the visor, with the world still visible and still running behind it. You stand still and the trike holds its brake until you close it. Warp and freight orders need the ship’s computer, so they wait until you take the helm.
+Press **M** anywhere: at the helm, on foot, on the trike or lying in the berth. Away from the helm your suit shows the map before your eyes, with the world still visible and still running behind it. You stand still and the trike holds its brake until you close it. Warp and freight orders need the ship’s computer, so they wait until you take the helm.
 
 Double-click a planet or its name along the bottom to inspect it. Drag to turn the globe, scroll to zoom and hover over a location for coordinates and a weather forecast. **Esc** returns to the system view, or closes the map when it opened on the planet you are standing on. **M** always closes it. Inspecting a world keeps your current course.
 
@@ -267,7 +267,7 @@ Press **4** for the builder. Hold **Q** to choose a part with the wheel or the n
 - Roofs bring their own gutters, and an air unit shows as a cowl above its room.
 - Bunks, tables, chairs and shelves make it a place to live. Nothing stands in a wall or in a doorway.
 - Aim at a standing wall with another wall, window or door in hand to change one for the other. Hard panels replace the cloth of a shelter one by one.
-- Close the room and add an air unit. One cell takes about 19 seconds to become breathable. The visor clears, and your suit and spare air refill. An open door loses air slowly, and doors close by themselves. A small room with a second door makes an airlock.
+- Close the room and add an air unit. One cell takes about 19 seconds to become breathable. The visor opens, and your suit and spare air refill. On Vesper and Lumen a new room already holds good air. Elsewhere an open door loses air slowly, and doors close by themselves. A small room with a second door makes an airlock.
 - **E** opens doors and lockers and switches lamps. At the home panel **E** turns the page and **F** names the home. Named homes appear on the star map. **Continue** brings them back. A new flight starts on untouched planets.
 
 ### Power
@@ -395,7 +395,20 @@ The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and 
 
 Parked, the engines idle until you hold **Space**. A dent alone leaves the pressure liner intact. The hull shows what it took: a bump dents one plate, a harder blow folds and tears the plates off the ribs, and a broken frame leaves a step right round the hull, sprung trim and hanging cables inside. Skin that went through the ground stays scratched and soiled. Hold **O** and the survey names each fault and where to walk to from the hatch. A field brace is bolted over the break and stays there until a depot replaces the frame. A hard strike can tear the metal, breach a window or rupture the hatch gasket. Flight and Habitat identify the strongest leak. Follow the hiss while the pressure equalizes. Structural failure can also disable propulsion while the cabin stays sealed. Hold **O** to locate a failed frame or an opening in the pressure liner. Aim at the hatch and press **F** to brace the frame, patch the leak or do both. The emergency repair restores at least 10% integrity. Dents, cracked panes, missing legs and failed lamps need paid service on dry ground. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
 
-The suit supplies **10 minutes** of oxygen outside, in rooms open to the exterior or when local air runs low. Cabin pressure and breathable oxygen are separate. A breach mixes outside gas into the cabin even after the pressure equalizes, leaving the suit reserve intact. The lower-left display shows remaining suit time and the reason you switched to it. Seal the hatch, repair any breach and turn on ventilation. Listen for the compressor and then the valve as the cabin becomes breathable. At 80% of normal cabin oxygen, the suit starts refilling automatically. A full refill takes **60 seconds**. Press **Enter** to restart if you exhaust the suit while relying on it or lose the ship to the star.
+**The visor.** You wear it only where you cannot breathe. A moment after the air around you is good, it unlatches and slides up out of sight, and with it go the fog, the hiss of the suit and the sound of your own breath. A few breaths come back after a hard run. It snaps shut by itself as soon as the air is not good enough. Others see your visor open and close, and so do you in the washroom mirror.
+
+You can breathe in a sealed ship or home with enough oxygen, and outside where the planet has it:
+
+| Planet | Oxygen at sea level | Without a visor |
+| --- | --- | --- |
+| Vesper | 17 kPa | Up to about 700 m, or 330 m in the worst storm |
+| Lumen | 20 kPa | Up to about 1,800 m, or 1,400 m in the worst storm |
+| Rime | 12 kPa | Never |
+| Ochre | 7 kPa | Never. The rain is acid too |
+
+The limit is 15.9 kPa of oxygen, as on a pass at 2,400 m on Earth. Coming down again, the visor opens about 250 m lower than it shut. It is always shut under water and in space. In good air the suit refills slowly, in five minutes, and an open hatch or door does no harm. A closed home on Vesper or Lumen still keeps out weather and animals and refills the suit much faster with an air unit.
+
+The suit supplies **10 minutes** of oxygen where you cannot breathe: outside, in rooms open to the exterior or when local air runs low. Cabin pressure and breathable oxygen are separate. A breach mixes outside gas into the cabin even after the pressure equalizes, leaving the suit reserve intact. The lower-left display shows remaining suit time and the reason you switched to it. Seal the hatch, repair any breach and turn on ventilation. Listen for the compressor and then the valve as the cabin becomes breathable. At 80% of normal cabin oxygen, the suit starts refilling automatically. A full refill takes **60 seconds**. Press **Enter** to restart if you exhaust the suit while relying on it or lose the ship to the star.
 
 ## Fly with friends
 

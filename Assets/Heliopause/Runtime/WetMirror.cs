@@ -267,6 +267,7 @@ namespace Heliopause
         // needs each frame. A person at rest only breathes.
         bool Moved()
         {
+            if(game.Visor.Moving) return true;
             var level=Quaternion.Inverse(transform.rotation);
             foreach(var m in movers)
                 if(m.part && ((transform.InverseTransformPoint(m.part.position)-m.at).sqrMagnitude>1e-6f ||
@@ -397,7 +398,7 @@ namespace Heliopause
             // A wearer never sees their own helmet, except in here.
             game.suit.GetComponentsInChildren(suit);
             foreach(var part in suit)
-                if(part.shadowCastingMode==ShadowCastingMode.ShadowsOnly) Submit(part,Matrix4x4.identity);
+                if(part.enabled && part.shadowCastingMode==ShadowCastingMode.ShadowsOnly) Submit(part,Matrix4x4.identity);
             return true;
         }
 

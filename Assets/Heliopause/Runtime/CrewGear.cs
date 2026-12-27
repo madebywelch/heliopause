@@ -130,6 +130,8 @@ namespace Heliopause
 
         internal CrewGear(CrewSession crew,Expedition game):base(crew,game) => ready=crew.IsHost;
 
+        // Somebody we have heard nothing from yet keeps the visor shut.
+        internal bool Sealed(int peer) => !active.TryGetValue(peer,out var gear) || gear.OnSuit;
         internal State For(int peer) => active.TryGetValue(peer,out var gear)?gear:default;
 
         static byte[] Encode(Kind kind,in State state)

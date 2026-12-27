@@ -3,6 +3,7 @@ Shader "Heliopause/Bubble"
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" "UniversalMaterialType"="Lit" }
+        Cull Off
         HLSLINCLUDE
         #pragma target 4.5
         #pragma multi_compile_local _ _CROWD _CROWD_LOOSE
@@ -29,6 +30,7 @@ Shader "Heliopause/Bubble"
             float3 n : TEXCOORD1;
             float3 rest : TEXCOORD2;
             float cut : TEXCOORD3; // 1 on the polished edge
+            nointerpolation float up : TEXCOORD7; // how far the visor is open
             #if CROWD
                 nointerpolation float4 turn : TEXCOORD4;
                 nointerpolation uint worn : TEXCOORD5;
@@ -52,11 +54,30 @@ Shader "Heliopause/Bubble"
             #endif
             o.rest=mul(_Rest,float4(v.p.xyz,1)).xyz;
             o.cut=v.mark.x;
+            #if CROWD
+                uint worn=o.worn;
+            #else
+                uint worn=unity_RendererUserValue;
+            #endif
+            o.up=((worn>>16)&255)/255.0;
             o.positionCS=TransformWorldToHClip(o.p);
             return o;
         }
+        // The front half of the shell turns up about the ears and slides over
+        // the crown. A mirror looks the same wherever it slides, so what is
+        // passed is simply not drawn. Returns the metres to the open edge.
+        float Raise(Pane i)
+        {
+            [branch] if(i.up<=0) return 1;
+            float2 d=i.rest.zy-float2(.006,1.556);
+            float edge=lerp(-1.62,1.32,smoothstep(0,1,i.up)), turn=atan2(d.y,d.x);
+            float left=turn<-1.5708?-d.x:turn>1.5708?1:max((turn-edge)*length(d),-d.x);
+            clip(left);
+            return left;
+        }
         half4 Depth(Pane i) : SV_Target
         {
+            Raise(i);
             #ifdef _CROWD_LOOSE
                 Fray(i.positionCS.xy,i.share);
             #endif
@@ -238,8 +259,9 @@ Shader "Heliopause/Bubble"
                 return sum;
             }
 
-            half4 Shade(Pane i) : SV_Target
+            half4 Shade(Pane i,bool front : SV_IsFrontFace) : SV_Target
             {
+                float left=Raise(i);
                 #if CROWD
                     #ifdef _CROWD_LOOSE
                         Fray(i.positionCS.xy,i.share);
@@ -362,6 +384,19 @@ Shader "Heliopause/Bubble"
                 half3 edge=(ambient*.42*fillet+sun*(.05*fillet+5*pow(saturate(dot(n,normalize(v+L))),40)))*half3(.86,.97,.92)+
                     scene*(.10+.22*fillet+.5*rim);
                 color=lerp(color,edge*lerp(.25,1,smoothstep(1.4330,1.4365,q.y)),i.cut);
+                [branch] if(i.up>0)
+                {
+                    // Seen from inside, the shell has a dark quilted lining.
+                    if(!front)
+                    {
+                        half quilt=.75+.25*smoothstep(.02,.16,min(frac(turn*2.6),frac(polar*2.9)));
+                        color=half3(.050,.050,.054)*quilt*(ambient+sun*saturate(-dot(n,L)));
+                    }
+                    // The seal round the opening, with a bright line where it turns.
+                    float glint=exp(-pow((left-.0052)/.0011,2));
+                    half3 seal=half3(.030,.030,.032)*(ambient+sun*.6)+glint*(.22*ambient+.18*sun);
+                    color=lerp(seal,color,smoothstep(.0068,.0078,left));
+                }
                 return half4(BlendDistanceFog(color,i.positionCS),1);
             }
             ENDHLSL
@@ -411,12 +446,13 @@ Shader "Heliopause/Bubble"
             #pragma vertex Look
             #pragma fragment Normals
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
-            half4 Normals(Pane i) : SV_Target
+            half4 Normals(Pane i,bool front : SV_IsFrontFace) : SV_Target
             {
+                Raise(i);
                 #ifdef _CROWD_LOOSE
                     Fray(i.positionCS.xy,i.share);
                 #endif
-                return half4(PackNormalWSToTexture(normalize(i.n)),0);
+                return half4(PackNormalWSToTexture(normalize(front?i.n:-i.n)),0);
             }
             ENDHLSL
         }

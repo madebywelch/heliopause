@@ -5408,7 +5408,8 @@ namespace Heliopause
             Check(e.DoorOpen && !e.seal.enabled && e.Prompt.Contains("Close hatch"),"aimed hatch opens and leaves its aperture usable");
             Check(Mathf.Abs(e.damage.Pressure-WorldAtmosphere.Pressure(OceanWorld.World,e.Altitude,e.weather.Airflow.Storm))<.1f,
                 $"open hatch equalizes at local atmospheric pressure {e.damage.Pressure:F2} kPa");
-            Check(e.OnSuit && Lungs(e,"Shock")==0,"an ordinary landing opens the hatch without fogging the visor");
+            Check(!e.OnSuit && e.CabinOxygen is >=75 and <97 && Lungs(e,"Shock")==0,
+                $"an ordinary landing opens the hatch to Vesper's air without a visor, {e.CabinOxygen:F0}% oxygen");
             Check(Sited(e,audio.hatchOpen,e.seal.transform.position),"the debug layer places the hatch cue at the hatch");
             Check(Routed(audio.hatchOpen),"opening the hatch routes the opening cue");
             var storm=e.weather.StormSound;
@@ -6737,7 +6738,7 @@ namespace Heliopause
             while(e.transform.position.x<2.85f && Time.time<stop) yield return null;
             Press();
             yield return new WaitForSeconds(1.9f);
-            Check(e.Outside && e.Feet.Grounded && e.OnSuit && e.transform.position.x>2.65f &&
+            Check(e.Outside && e.Feet.Grounded && !e.OnSuit && e.transform.position.x>2.65f &&
                 !e.DoorOpen && e.seal.enabled,$"escape the overturned ship onto solid ground at {e.transform.position}");
             Station(e,Expedition.Station.Helm);
             e.StopTurn(Quaternion.identity);
@@ -7042,12 +7043,21 @@ namespace Heliopause
                 "a ruptured frame and its pressure breach have independent survey markers");
             yield return Tap(Key.I);
             Check(!e.EngineOn && Intact(),"ruptured frame inhibits restart without killing the crew");
-            for(int i=0;i<80 && Mathf.Abs(damage.PressureDelta)>.001f;i++) e.LifeSupport(.1f);
+            for(int i=0;i<200;i++) e.LifeSupport(.1f);
+            var gas=WorldAtmosphere.Sample(OceanWorld.World,e.Altitude,e.weather.Airflow.PressureSeverity);
+            Check(!e.OnSuit && Mathf.Abs(e.CabinOxygen-100*gas.OxygenKPa/21.2f)<1,
+                $"a holed cabin on Vesper keeps {e.CabinOxygen:F0}% oxygen, the {gas.OxygenKPa:F1} kPa outside");
+            // The same hole where nobody can breathe the air outside.
+            var metres=typeof(ProximityFlight).GetField("altitudeMetres",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            var level=metres.GetValue(e.Local);
+            metres.SetValue(e.Local,System.Convert.ChangeType(3000,metres.FieldType));
+            ambient=WorldAtmosphere.Pressure(OceanWorld.World,e.Altitude,e.weather.Airflow.PressureSeverity);
             float oxygen=e.CabinOxygen;
-            for(int i=0;i<5;i++) e.LifeSupport(.1f);
+            for(int i=0;i<200 && (i==0 || Mathf.Abs(damage.PressureDelta)>.001f);i++) e.LifeSupport(.1f);
             Check(damage.LeakRate>0 && damage.LeakGain<.01f && Mathf.Abs(damage.Pressure-ambient)<.1f && e.CabinOxygen<oxygen,
                 $"vent falls silent at {ambient:F2} kPa while gas exchange lowers oxygen {oxygen:F1} to {e.CabinOxygen:F1}%");
             CheckSuitSupply(e);
+            metres.SetValue(e.Local,level);
             damage.Service();
             Check(damage.CanSeal && damage.Integrity==100 && ShipDetail.PhysicalMesh(skin)==original &&
                 Intact(),"service restores the failed frame and original shell");

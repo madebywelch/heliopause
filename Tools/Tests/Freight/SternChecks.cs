@@ -229,6 +229,20 @@ namespace Heliopause
             string door=stern?"stern ramp":"side hatch";
             Require(Open() && game.FreightLanded && game.OnSuit,
                 $"leaving the {door} open switches the pilot to suit oxygen");
+            if(OceanWorld.World is 0 or 2)
+            {
+                FoulAir.Set(game,false);
+                // Through the hold and engineering to the helm it takes a while.
+                for(int i=0;i<400 && (game.OnSuit || game.CabinOxygen<78);i++) yield return null;
+                float bottle=game.SuitSeconds;
+                Require(Open() && !game.OnSuit && game.Atmosphere.Exposed(game.AirRoom) && game.CabinOxygen is >=75 and <97,
+                    $"in clean air the open {door} leaves {game.CabinOxygen:F0} percent to breathe");
+                yield return new WaitForSeconds(2);
+                Require(game.SuitSeconds>bottle || game.SuitSeconds>=600,"and the suit fills instead of emptying");
+                FoulAir.Set(game,true);
+                yield return new WaitForSeconds(1);
+                Require(game.OnSuit,"foul air puts the pilot back on the suit");
+            }
             yield return Lift();
             if(stern)
             {

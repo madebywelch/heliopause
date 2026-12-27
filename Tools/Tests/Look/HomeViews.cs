@@ -61,6 +61,8 @@ namespace Heliopause
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(Wanted("home-lived")) yield return Lived();
+            if(Wanted("home-visor")) yield return VisorStrip();
+            if(Wanted("home-breathe")) yield return Breathing();
             if(only.StartsWith("power")) yield return Power();
             if(only=="home-audio") yield return Listening();
         }
@@ -670,7 +672,7 @@ namespace Heliopause
             var draft=new HomeSite { Anchor=anchor };
             place(World(draft,new Vector3(1.5f,0,-4.6f)),0);
             yield return Settle(30);
-            Require(game.Outside && game.OnSuit && !game.Home.Indoors,"the player stands outside on the suit");
+            Require(game.Outside && !game.OnSuit && !game.Home.Indoors,"the player stands outside in Vesper's good air");
             yield return Tap(Key.Digit4);
             Require(game.Pack.Held==Tool.Builder && game.Tools.Current==Tool.Builder && game.Build.Active,"4 takes the builder");
             yield return Aim(World(draft,new Vector3(0,-.25f,0)));
@@ -736,7 +738,7 @@ namespace Heliopause
             press(Array.Empty<Key>());
             var inside=game.Home.Into(site,game.transform.position);
             Require(inside.z>.5f && inside.y is >-.1f and <.15f,$"the player walks up the steps and through the door to {inside:F2}, {game.Feet.Jumps} jumps");
-            Require(game.Home.Indoors && game.OnSuit,"the room is closed in, and its air is not to breathe yet");
+            Require(game.Home.Indoors && !game.OnSuit,"the room is closed in and holds the air of Vesper");
             for(int i=0;i<260 && view.Doors[0].Aperture>0;i++) yield return frames(1);
             Require(view.Doors[0].Aperture==0,"the door closes by itself");
             // The air unit.
@@ -758,6 +760,10 @@ namespace Heliopause
             yield return Aim(World(site,unit+Vector3.up*.8f));
             Require(game.Prompt=="Air unit    No power","without power the air unit says so, "+game.Prompt);
             Require(!site.Air.Rooms[0].Pumping && site.Power.Dark,"and nothing runs");
+            // What a home is for on the other planets: the same room without air.
+            site.Air.Set(site.Rooms[0].Id,94,0);
+            yield return frames(3);
+            Require(game.OnSuit,"air that nobody can breathe puts the visor on");
             Fill(site,6);
             float suit=game.SuitSeconds, wait=0;
             while(game.OnSuit && wait<120) { yield return frames(1); wait+=1/30f; }
@@ -850,6 +856,8 @@ namespace Heliopause
             site=Ledger.Sites[0];
             while(game.Home.Of(site).Rising.Count>0 && Time.time-began<20) yield return frames(1);
             Require(Time.time-began is >5 and <10,$"a closed room stands after {Time.time-began:F1} s");
+            Require(site.Air.Rooms[0].Oxygen>=HomeAir.Breathable,"with Vesper's own air in it");
+            site.Air.Set(site.Rooms[0].Id,94,0);
             for(int i=0;i<700 && !(site.Air.Rooms[0].Oxygen>=HomeAir.Breathable);i++) yield return frames(1);
             Require(site.Air.Rooms[0].Oxygen>=HomeAir.Breathable && Time.time-began<32,$"its own air unit has made it breathable after {Time.time-began:F0} s");
             Require(HomeShape.Doorway(site.Parts[K(0,0,0,2)].Kind) || site.Parts.Values.Any(p=>HomeShape.Doorway(p.Kind)),"with its door");

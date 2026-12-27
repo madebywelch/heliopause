@@ -20,6 +20,7 @@ namespace Heliopause
 
         readonly Gas[] gas=new Gas[4];
         int pumps, exposed, leaks;
+        float fresh;
 
         public ShipAir() => Reset((float)Standard,100);
 
@@ -170,11 +171,14 @@ namespace Heliopause
             second.Oxygen-=air*va;
         }
 
+        // Fresh is the oxygen that comes in through an opening, 0 where nobody
+        // can breathe the air outside.
         public void Step(float dt,float ambient,bool ventilation,bool kestrel,bool sounder,
             float hatch=0,float ramp=0,float engineering=0,float cargo=0,float wet=0,
-            IReadOnlyList<HullDamage.Opening> holes=null)
+            IReadOnlyList<HullDamage.Opening> holes=null,float fresh=0)
         {
-            if(!(dt>0) || !float.IsFinite(dt) || !(ambient is >=0 and <=250)) return;
+            if(!(dt>0) || !float.IsFinite(dt) || !(ambient is >=0 and <=250) || !(fresh is >=0 and <=100)) return;
+            this.fresh=fresh;
             var layout=For(kestrel,sounder);
             ReadOnlySpan<float> stroke=stackalloc float[] {hatch,ramp,engineering,cargo,wet};
             foreach(float v in stroke) if(!(v is >=0 and <=1)) return;
@@ -219,7 +223,8 @@ namespace Heliopause
                         double delta=ambient-air.Pressure;
                         double rate=90*opening+air.Leak*Math.Sqrt(Math.Abs(delta)/Standard);
                         air.Pressure+=Math.Clamp(delta,-rate*h,rate*h);
-                        air.Oxygen-=(70*opening+air.Leak*100/Standard)*h;
+                        double stir=(70*opening+air.Leak*100/Standard)*h;
+                        air.Oxygen+=Math.Clamp(fresh-air.Oxygen,-stir,stir);
                     }
                     else if(Pumping(room))
                     {
@@ -244,7 +249,8 @@ namespace Heliopause
         static double CargoPerSecond => Expedition.BreathDemand*
             freighter.Volume(Room.Cabin)/freighter.Volume(Room.Cargo);
 
-        internal double CargoSeconds => Exposed(Room.Cargo) || Leaking(Room.Cargo) ? 0 :
+        // An open hold in good air never runs out. A minute is more than any step takes.
+        internal double CargoSeconds => Exposed(Room.Cargo) || Leaking(Room.Cargo) ? fresh>0 ? 60 : 0 :
             Math.Max(0,gas[(int)Room.Cargo].Oxygen-80)/CargoPerSecond;
 
         internal void ExtractCargoAir(double seconds)
@@ -262,6 +268,24 @@ namespace Heliopause
         internal const double BreathDemand=(100-MinimumAir)/CabinEndurance;
         public ShipAir Atmosphere { get; }=new();
         public ShipAir.Room AirRoom => ShipAir.At(transform.position,Model,ObservedRamp!=null);
+        // Around the hull and around the player's own head. They can be a
+        // mountain apart.
+        OutsideAir hullAir, headAir;
+        internal ref readonly OutsideAir HullAir => ref hullAir;
+        // This breath comes from the open air, out there or through a door.
+        internal bool OpenAir => !OnSuit && (HomeRoom is HomeAir.Gas gas ? gas.Exposed && Home.Fresh :
+            Outside || hullAir.Good && (Atmosphere.Exposed(AirRoom) || Atmosphere.Leaking(AirRoom)));
+        internal float OpenOxygen => Outside?headAir.Oxygen:hullAir.Oxygen;
+        // The sea, half a hand before it reaches the chin.
+        bool Drowning
+        {
+            get
+            {
+                var head=Rotation*(transform.position+transform.up*(Height-.35f));
+                double east=Latitude*OceanWorld.Radius+head.x, north=SurfaceAngle*OceanWorld.Radius+head.z;
+                return Local.Position.y+head.y<OceanWorld.Waterline(east,north)-OpenOcean.Draft && !OceanWorld.TryGround(east,north,out _);
+            }
+        }
         // In a closed room of a home its own air unit does the work.
         HomeAir.Gas HomeRoom => Outside?Home?.Gas:null;
         internal bool Pumping => HomeRoom is HomeAir.Gas gas ? gas.Pumping : Atmosphere.Pumping(AirRoom);
@@ -272,7 +296,7 @@ namespace Heliopause
             Atmosphere.Step(dt,AmbientPressure,systems.IsOn("Ventilation") && damage.Integrity>0,Model,sounder,
                 hatch:Mathf.Max(HatchAperture,Bleeds(ShipAir.Room.Cabin)?Bleed:0),
                 ramp:Mathf.Max(SternDraught,Bleeds(ShipAir.Room.Cargo)?Bleed:0),engineering:Bay.Door.Aperture,
-                cargo:Bay.CargoDoor?.Aperture??0,wet:joinery.WetAperture,holes:damage.Leaks);
+                cargo:Bay.CargoDoor?.Aperture??0,wet:joinery.WetAperture,holes:damage.Leaks,fresh:hullAir.Fresh);
             double demand=BreathDemand*dt;
             var layout=ShipAir.For(Model,sounder);
             if(!Outside) Atmosphere.Breathe(layout.At(transform.position),layout,demand,MinimumAir);
@@ -292,14 +316,25 @@ namespace Heliopause
         internal void RefreshAir()
         {
             var room=AirRoom;
+            // Two metres over the deck a hatch is under water.
+            hullAir.Read(OceanWorld.World,Altitude,weather.Airflow,InOrbit || WaterSite && Local.WaveHeight-Local.Position.y>2,hullAir.Good);
             cabinOxygen=Atmosphere.Oxygen(room);
-            OnSuit=Outside || Atmosphere.Exposed(room) || CabinOxygen<MinimumAir;
+            float pressure=Atmosphere.Pressure(room);
+            bool bare=!OnSuit;
             if(HomeRoom is HomeAir.Gas gas)
             {
                 cabinOxygen=gas.Oxygen;
-                OnSuit=CabinOxygen<MinimumAir;
+                OnSuit=!OutsideAir.Breathable(CabinOxygen,(float)gas.Pressure,bare);
             }
-            damage.ReadPressure(Atmosphere.Pressure(room),AmbientPressure);
+            else if(Outside)
+            {
+                float altitude=InOrbit?Altitude:Local.Position.y+(Rotation*(transform.position+transform.up*Height)).y;
+                headAir.Read(OceanWorld.World,altitude,weather.LocalAir,InOrbit || Drowning,bare);
+                if(headAir.Good) cabinOxygen=headAir.Fresh;
+                OnSuit=!headAir.Good;
+            }
+            else OnSuit=Atmosphere.Exposed(room) && !hullAir.Good || !OutsideAir.Breathable(CabinOxygen,pressure,bare);
+            damage.ReadPressure(pressure,AmbientPressure);
         }
     }
 }

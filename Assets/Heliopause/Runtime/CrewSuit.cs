@@ -145,11 +145,11 @@ namespace Heliopause
         internal bool Shown => body && body.gameObject.activeSelf;
 
         public void Show(Vector3 feet, Quaternion facing, float pitch, Vector3 velocity,
-            bool seated, bool crouched, float dt, Vector3 seat=default, bool externalDeck=false) =>
-            Show(feet,facing,pitch,velocity,seated,crouched,dt,seat,externalDeck,default);
+            bool seated, bool crouched, float dt, Vector3 seat=default, bool externalDeck=false, bool outside=false, float shut=1) =>
+            Show(feet,facing,pitch,velocity,seated,crouched,dt,seat,externalDeck,default,outside,shut);
 
         internal void Show(Vector3 feet, Quaternion facing, float pitch, Vector3 velocity,
-            bool seated, bool crouched, float dt, Vector3 seat, bool externalDeck, in Tie tie)
+            bool seated, bool crouched, float dt, Vector3 seat, bool externalDeck, in Tie tie, bool outside, float shut)
         {
             if(!body) return;
             body.SetPositionAndRotation(feet,facing);
@@ -166,10 +166,9 @@ namespace Heliopause
             if(!body.gameObject.activeSelf) body.gameObject.SetActive(true);
             float step=Clamp(dt,0,.15f);
             // Nothing extra is sent. The pace of the replicated feet sets the
-            // effort, and the peer's own air supply says the helmet is sealed.
-            bool exposed=game.Crew?.Get<CrewGear>()?.For(peer).OnSuit==true;
-            lungs.Step(step,seated?0:Pow(velocity.magnitude/Footing.GroundSprint,1.5f),exposed?.6f:0);
-            skin.Show(lungs,exposed?game.Visor.Wetness:0,exposed && !game.InOrbit);
+            // effort, and the peer's own air supply moves the visor.
+            lungs.Step(step,seated?0:Pow(velocity.magnitude/Footing.GroundSprint,1.5f),.6f*shut);
+            skin.Show(lungs,outside?game.Visor.Wetness:0,outside && !game.InOrbit,shut);
             working=tie.Hauling || tie.Gripping;
             if(tie.Floating && !seated)
             {

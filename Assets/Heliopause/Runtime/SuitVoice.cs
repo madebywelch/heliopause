@@ -21,10 +21,13 @@ namespace Heliopause
         readonly VesselAudio owner;
         readonly Takes[] inhales=new Takes[4], exhales=new Takes[4];
         readonly Takes cloth=new("Suit/Fabric",4);
+        // Up: a catch lets go and the shell slides back. Down: it lands on the seal.
+        readonly Takes catches=new("Ship/Release",3), slides=new("Flight/CellSlide",3), seals=new("Ship/LockerClose",3);
+        readonly AudioClip purge=Resources.Load<AudioClip>("Flight/OxygenRelease");
         // A breath in can start while the last one out is still in the hose.
         readonly AudioSource[] mouth=new AudioSource[2];
         readonly float[] trims=new float[2], levels=new float[2];
-        readonly AudioSource valve, fabric;
+        readonly AudioSource valve, fabric, hinge, seal;
         float volume=-1, flow, effort, visor, alarm, hiss, sway, facing;
         int active, contacts, frame=-2;
         bool inhaling, crouched;
@@ -61,9 +64,29 @@ namespace Heliopause
             mouth[0]=Voice();
             mouth[1]=Voice();
             fabric=Voice();
+            hinge=Voice();
+            seal=Voice();
             valve=Voice();
             valve.loop=true;
             valve.clip=Resources.Load<AudioClip>("Suit/Regulator");
+        }
+
+        // Beside the ears, so quiet is enough. It can happen many times an hour.
+        internal void Latch(bool shut)
+        {
+            float cues=game.Settings.cues;
+            if(cues<=0 || owner.Playing+2>VesselAudio.Voices) return;
+            void Play(AudioSource source,AudioClip clip,float gain,float pitch,float delay)
+            {
+                source.Stop();
+                source.clip=clip;
+                source.volume=gain*cues;
+                source.pitch=pitch;
+                if(clip) source.PlayDelayed(delay);
+            }
+            Play(hinge,(shut?seals:catches).Next(),shut?.26f:.30f,shut?1.28f:1.1f,0);
+            // The slide follows the catch. The seal takes a short gulp of gas.
+            Play(seal,shut?purge:slides.Next(),shut?.045f:.075f,shut?1.35f:.92f,.05f);
         }
 
         internal void Breathe(float volume,float exhaleFlow,float effort,float visor,float alarm=0)
@@ -77,6 +100,8 @@ namespace Heliopause
             if(!(Time.deltaTime>0)) return;
             float before=this.volume;
             this.volume=volume;
+            // A room joins in once the glass is out of the way.
+            foreach(var voice in mouth) voice.bypassListenerEffects=voice.bypassReverbZones=this.visor>.5f;
             if(before<0) return;
             float drawn=Mathf.Max(0,volume-before)/Time.deltaTime*Mathf.Lerp(.5f,2.1f,this.effort);
             bool filling=volume>before;
@@ -93,8 +118,13 @@ namespace Heliopause
         // Below about a tenth of the bottle the valve starts to starve.
         internal float Starved => game.OnSuit ? 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(4,13,game.Air)) : 0;
 
+        // Behind the glass every breath is close. In the open nobody hears their
+        // own until a hard run, and then only a few, at arm's length.
+        float Near => Mathf.Lerp(.16f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.66f,.95f,effort)),1,visor);
+
         void Turn()
         {
+            if(Near<=0) return;
             float short_=Starved;
             int set=short_>.35f?Strain:effort>.62f?Hard:effort>.24f?Work:Rest;
             var clip=(inhaling?inhales:exhales)[set].Next();
@@ -115,8 +145,7 @@ namespace Heliopause
             if(!(dt>0)) return;
             bool worn=Time.frameCount-frame<=1 && !game.Exterior && !game.Lost;
             var settings=game.Settings;
-            // Open to the room only hard breathing is worth hearing.
-            float near=worn?Mathf.Lerp(.22f*effort,1,visor)*settings.ambience:0;
+            float near=worn?Near*settings.ambience:0;
             float peak=Mathf.Lerp(RestFlow,HardFlow,effort*effort);
             float moving=Mathf.Clamp01(flow/peak);
             for(int i=0;i<2;i++)
@@ -172,6 +201,8 @@ namespace Heliopause
             foreach(var voice in mouth) if(voice) voice.Stop();
             if(valve) valve.Stop();
             if(fabric) fabric.Stop();
+            if(hinge) hinge.Stop();
+            if(seal) seal.Stop();
             hiss=levels[0]=levels[1]=0;
             volume=-1;
         }

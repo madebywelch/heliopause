@@ -396,6 +396,7 @@ namespace Heliopause
         {
             if(!Wanted("visor-rest") && !Wanted("visor-sun") && !Wanted("visor-breath") && !Wanted("visor-rain")) yield break;
             Press();
+            FoulAir.Set(game,true); // Or the visor would be up.
             if(Wanted("visor-rest") || Wanted("visor-sun"))
             {
                 Place(start,sunward+75);
@@ -426,6 +427,7 @@ namespace Heliopause
                 yield return Frames(420);
                 yield return Exhale("visor-rain");
             }
+            FoulAir.Set(game,false);
         }
 
         // The same suit facing the light, and the hands the player always sees.
@@ -3347,11 +3349,14 @@ namespace Heliopause
             foreach(var (label,seconds,work) in new[]{("breath-rest",30f,0f),("breath-run",30f,1f)})
             {
                 if(!Wanted(label)) continue;
+                FoulAir.Set(game,true);
+                yield return Frames(20);
                 var prior=Exert(seconds,work);
                 yield return Hold(label);
                 // Later views must not be seen through this fog.
                 var visor=typeof(Expedition).GetProperty("Visor",Instance).GetValue(game);
                 visor.GetType().GetField("Lungs",Instance).SetValue(visor,prior);
+                FoulAir.Set(game,false);
             }
             if(Wanted("tracks") || Wanted("track-near"))
             {

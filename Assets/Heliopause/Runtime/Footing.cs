@@ -575,7 +575,9 @@ namespace Heliopause
             }
             if(!shell) return;
             Draw(shell,exterior);
-            if(shell.TryGetComponent<BubbleHelmet>(out var bubble)) Draw(bubble.Collar,exterior);
+            if(!shell.TryGetComponent<BubbleHelmet>(out var bubble)) return;
+            Draw(bubble.Collar,exterior);
+            Draw(bubble.Head,exterior);
         }
 
         public static float Stride(float speed, Vector3 direction) =>

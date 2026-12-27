@@ -43,8 +43,9 @@ Shader "Heliopause/Visor"
             TEXTURE2D_X(_VisorHaze);
             float4 _VisorSoft_TexelSize, _VisorHaze_TexelSize;
             float4 _VisorBreath; // fresh fog, standing film, exertion, seconds
-            float4 _VisorState;  // seal, rain on the glass, sway in half heights
+            float4 _VisorState;  // height of the rim, rain on the glass, sway in half heights
             float4 _VisorRain;   // screen wind, runoff clock, shock of a pressure change
+            float _VisorHaste;   // how far the rim runs while a shutter is open
 
             struct Eye
             {
@@ -208,6 +209,17 @@ Shader "Heliopause/Visor"
                 float2 p=screen-_VisorState.zw;
                 half3 clear=Scene(uv);
 
+                // The shell turns about the ears, so its rim crosses the view as
+                // a line that bows away from the middle. It is a hand's width
+                // from the eye, far out of focus, and it is gone in a third of a
+                // second. Everything on the glass rides up with it.
+                float rim=_VisorState.x*(1+.09*screen.x*screen.x), over=screen.y-rim;
+                float blur=.028+_VisorHaste;
+                float glass=smoothstep(-blur,blur,over);
+                float gasket=smoothstep(-.14-blur,-.14+blur,over)*(1-glass);
+                [branch] if(glass+gasket<=0) return half4(clear,1);
+                p.y-=_VisorState.x+1.35;
+
                 // A bubble has no frame. Its glass is only noticed where the
                 // sightline starts to graze it, far out towards the corners.
                 float2 reach=p/float2(aspect,1);
@@ -255,12 +267,18 @@ Shader "Heliopause/Visor"
                 float bow=(p.y+1+.075*p.x*p.x)/(.10+.34*_VisorBreath.x*_VisorBreath.x);
                 float2 drift=float2(.03,-.05)*_VisorBreath.w;
                 float cloud=.5, fog=0;
+                // The foot of the glass never dries. It only shows on the way up.
+                [branch] if(p.y<-1)
+                {
+                    cloud=Clumps(p*float2(3.1,4.2));
+                    fog=.21*smoothstep(-1.02,-1.30,p.y+.10*(cloud-.5))*(.7+.6*cloud);
+                }
                 // Exertion keeps to a low arc of the glass, seven tenths as thick.
                 float veil=lerp(.70,1,_VisorRain.w);
                 [branch] if(bow<1.3)
                 {
                     cloud=Clumps(p*float2(3.1,4.2)+drift);
-                    fog=(.40*_VisorBreath.x+.06*_VisorBreath.y)*(1-smoothstep(.35,1,bow+.30*(cloud-.5)))*(.82+.36*cloud+.22*smear);
+                    fog+=(.40*_VisorBreath.x+.06*_VisorBreath.y)*(1-smoothstep(.35,1,bow+.30*(cloud-.5)))*(.82+.36*cloud+.22*smear);
                 }
                 // A change of pressure takes the whole dome.
                 [branch] if(_VisorRain.w>.004)
@@ -311,7 +329,20 @@ Shader "Heliopause/Visor"
                 float dust=far*(.35+.65*smoothstep(.3,.8,Clumps(p*3.1+5)))*(.55+.45*Noise(p*150));
                 color=lerp(color,.55*i.sky+.35*ghost,.055*dust);
 
-                return half4(lerp(clear,color,_VisorState.x),1);
+                // The coat takes a little of the light. It is only noticed when
+                // the world below the rim is brighter and cleaner without it.
+                color*=half3(.945,.955,.950);
+                color=lerp(clear,color,glass);
+                // A dark seal, and over it the polished foot of the glass, which
+                // gathers the sky and the sun into one line.
+                [branch] if(gasket+glass*step(over,.4)>.002)
+                {
+                    color=lerp(color,.05*i.sky+.012*i.sun,.93*gasket);
+                    float foot=(over-.03)/(.020+.6*blur), dim=.034/(.020+.6*blur);
+                    float along=screen.x-sunAt.x;
+                    color+=exp(-foot*foot)*dim*(1.15*i.sky+.9*i.sun*exp(-along*along*2.2));
+                }
+                return half4(color,1);
             }
             ENDHLSL
         }

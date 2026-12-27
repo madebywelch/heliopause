@@ -265,7 +265,7 @@ namespace Heliopause
             here.Rain=air.Rain;
             here.Exposure=game.weather.StormSound.Exposure;
             bool walking=game.Outside && !game.Exterior;
-            here.Helmet=walking?1:0;
+            here.Helmet=walking?game.Visor.Worn:0;
             here.Land=wet?0:1;
             here.Height=Mathf.Max(0,height-Mathf.Max(floor,-OpenOcean.Draft));
             here.Submerged=wet && height<-OpenOcean.Draft ? 1 : 0;

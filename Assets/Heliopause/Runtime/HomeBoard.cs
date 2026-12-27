@@ -65,7 +65,7 @@ namespace Heliopause
             face.Mount.SetPositionAndRotation(near.Root.TransformPoint(plate.Position)+turn*new Vector3(0,0,.0315f),turn*Quaternion.Euler(0,180,0));
             site=near.Site;
             var room=site.Air.At(site.RoomAt(plate.Position+plate.Rotation*Vector3.forward*.3f));
-            string state=State(room,site.Power.Share,out string figures,out var tint);
+            string state=State(room,site.Power.Share,near.Open.Good,out string figures,out var tint);
             string name=typing==site?text+(Repeat(Time.unscaledTime,1)<.55f?"_":" "):site.Name.Length>0?site.Name:"Unnamed home";
             var power=site.Power;
             bool cabled=site.Cable.Plugged;
@@ -195,14 +195,14 @@ namespace Heliopause
                 own?"Ship is sound. Stock here mends it":cable.Plugged?"The lever is on the power post":"Bring the cable from the power post",12.5f,own && kg>0?kg<=site.Stock?Good:Warn:Soft,false,320);
         }
 
-        static string State(HomeAir.Gas gas,float share,out string figures,out Color tint)
+        static string State(HomeAir.Gas gas,float share,bool fresh,out string figures,out Color tint)
         {
             figures="";
             tint=Warn;
             if(gas==null) return "Room is open";
             figures=$"Air {gas.Oxygen:0}%      {gas.Pressure:0} kPa      {gas.Cells} {(gas.Cells==1?"cell":"cells")}";
-            if(gas.Exposed) return "Door open. Losing air";
-            if(gas.Oxygen>=HomeAir.Breathable) { tint=Good; return gas.Pumping && gas.Oxygen<98?"Breathable. Still filling":"Breathable"; }
+            if(gas.Exposed && !fresh) return "Door open. Losing air";
+            if(gas.Oxygen>=HomeAir.Breathable) { tint=Good; return gas.Exposed?"Door open. Good air outside":gas.Pumping && gas.Oxygen<98?"Breathable. Still filling":"Breathable"; }
             if(!gas.Pumping) return gas.Units>0?"Closed. Needs power":"Closed. Needs an air unit";
             // The same rate that fills it, so the number counts down honestly.
             float seconds=(float)((HomeAir.Breathable-gas.Oxygen)*gas.Cells/(4*gas.Units*Max(.01f,share)));
@@ -342,7 +342,7 @@ namespace Heliopause
             {
                 case HomeKind.AirUnit:
                     var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
-                    return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";
+                    return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?view.Open.Good?"Door open. Good air outside":"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";
                 case HomeKind.Battery: return $"{100*power.Of(f.Id)/HomePower.Battery:0}%    {power.Of(f.Id):0.0} kWh";
                 case HomeKind.Solar: kw=HomeSources.Sun(view.Sky,hidden,out why); break;
                 case HomeKind.Turbine: kw=HomeSources.Wind(view.Sky,hidden,ref stopped,out why,power.Room(f.Id)); break;

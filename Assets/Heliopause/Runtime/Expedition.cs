@@ -107,8 +107,9 @@ namespace Heliopause
             Station.Riding => 76,
             _ => 64
         };
-        const double SuitCapacity=600, RefillTime=60, CabinEndurance=600;
-        const float MinimumAir=75;
+        // The suit's own little pump, at work in good open air, takes five times as long.
+        const double SuitCapacity=600, RefillTime=60, OpenRefill=300, CabinEndurance=600;
+        const float MinimumAir=OutsideAir.Least;
         double suitSeconds=SuitCapacity, cabinOxygen=100;
         public float Air => (float)(100*suitSeconds/SuitCapacity);
         public float SuitSeconds => (float)suitSeconds;
@@ -657,8 +658,8 @@ namespace Heliopause
             weather.Simulate(this,dt);
             Exposure.Tick(this,dt);
             Visor.Tick(this,dt);
-            suitSkin?.Show(Visor.Lungs,Visor.Wetness,Outside && !InOrbit);
-            pilotSkin?.Show(Visor.Lungs,Visor.Wetness,false);
+            suitSkin?.Show(Visor.Lungs,Visor.Wetness,Outside && !InOrbit,Visor.Worn);
+            pilotSkin?.Show(Visor.Lungs,Visor.Wetness,false,Visor.Worn);
             Warning.Tick(dt);
             var yoke=Rolled(turnRate,-Bank);
             if(Model) KestrelHelm.Drive(Output,-rollRate/39f,-yoke.y/25f,yoke.x/25f);
@@ -1518,10 +1519,11 @@ namespace Heliopause
             RefreshAir();
             bool pumping=Pumping;
             sounds.CabinCycle(Atmosphere.Pumping(AirRoom),Atmosphere.Oxygen(AirRoom)>=MinimumAir);
-            bool filling=!OnSuit && pumping && CabinOxygen>=80;
+            bool open=OpenAir;
+            bool filling=!OnSuit && (open || pumping && CabinOxygen>=80);
             RefillingSuit=filling && suitSeconds<SuitCapacity;
             // The compressor of a home slows with the rest of its air.
-            double pace=HomeRoom!=null?Home.Here.Power.Share:1;
+            double pace=open?RefillTime/OpenRefill:HomeRoom!=null?Home.Here.Power.Share:1;
             DrinkingAir=RefillingSuit || filling && Pack.Room>0;
             double demand=OnSuit?dt*(1+Exposure.SuitDrain):0;
             demand=Tethered(dt,demand);

@@ -8,7 +8,7 @@ namespace Heliopause
     internal sealed class HomeAir
     {
         internal const double Standard=101.3;
-        internal const float Breathable=75;
+        internal const float Breathable=OutsideAir.Least;
         const double FillOxygen=4, FillPressure=4.2, Spill=18, Porch=3;
 
         internal sealed class Gas
@@ -40,7 +40,8 @@ namespace Heliopause
 
         // A new plan takes the mean of its cells. Splitting or joining rooms
         // neither makes nor loses air, and a new room starts with outside air.
-        internal void Follow(List<HomeShape.Room> plan)
+        // Fresh is the oxygen in that, 0 where nobody can breathe it.
+        internal void Follow(List<HomeShape.Room> plan,double fresh=0)
         {
             cells.Clear();
             foreach(var g in rooms) foreach(var cell in g.Room.Cells) cells[cell]=(g.Pressure,g.Oxygen);
@@ -50,7 +51,7 @@ namespace Heliopause
                 double pressure=0, oxygen=0;
                 foreach(var cell in room.Cells)
                 {
-                    var had=cells.TryGetValue(cell,out var g)?g:(pressure:Ambient,oxygen:0);
+                    var had=cells.TryGetValue(cell,out var g)?g:(pressure:Ambient,oxygen:fresh);
                     pressure+=had.pressure;
                     oxygen+=had.oxygen;
                 }
@@ -66,9 +67,9 @@ namespace Heliopause
         }
 
         // Supply runs from 0 to 1, the share of the power the units ask for.
-        internal void Step(double dt,double ambient,IReadOnlyList<Door> doors,float supply)
+        internal void Step(double dt,double ambient,IReadOnlyList<Door> doors,float supply,double fresh=0)
         {
-            if(!(dt>0) || !double.IsFinite(dt) || !(ambient is >=0 and <=250)) return;
+            if(!(dt>0) || !double.IsFinite(dt) || !(ambient is >=0 and <=250) || !(fresh is >=0 and <=100)) return;
             Ambient=ambient;
             foreach(var g in rooms) g.Exposed=false;
             foreach(var d in doors)
@@ -91,7 +92,7 @@ namespace Heliopause
                         // keeps most of its air when somebody goes out.
                         var g=a??b;
                         double lost=Spill*d.Aperture*h/(g.Cells+Porch);
-                        g.Oxygen=Math.Max(0,g.Oxygen-lost);
+                        g.Oxygen+=Math.Clamp(fresh-g.Oxygen,-lost,lost);
                         g.Pressure+=Math.Clamp(ambient-g.Pressure,-lost,lost);
                     }
                 }

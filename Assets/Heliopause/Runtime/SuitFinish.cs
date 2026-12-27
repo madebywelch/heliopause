@@ -65,6 +65,8 @@ namespace Heliopause
             "Gaiter"=>(Kind.Rubber,new Color32(74,74,75,255),.30f,0),
             // Turned titanium keeps some of its own grey under any sky.
             "SuitAlloy"=>(Kind.Alloy,new Color32(158,155,149,255),.56f,.55f),
+            // Polycarbonate with a breath of gold on it, against the glare.
+            "Shield"=>(Kind.Enamel,new Color32(150,104,48,255),.95f,.9f),
             "SuitLamp"=>(Kind.Lamp,new Color32(214,212,204,255),.86f,0),
             _=>null
         };
@@ -83,21 +85,23 @@ namespace Heliopause
     internal sealed class SuitSkin
     {
         readonly MeshRenderer[] parts;
+        readonly BubbleHelmet[] domes;
         uint shown;
 
         internal SuitSkin(Transform suit)
         {
             parts=Array.FindAll(suit.GetComponentsInChildren<MeshRenderer>(true),
-                part=>part.name is "Chest" or "PilotHelmet" or "SuitHelmet" or BubbleHelmet.Ring ||
+                part=>part.name is "Chest" or "PilotHelmet" or "SuitHelmet" or BubbleHelmet.Ring or BubbleHelmet.Face ||
                     part.name.StartsWith("Left",StringComparison.Ordinal) && !part.name.EndsWith("grip",StringComparison.Ordinal) ||
                     part.name.StartsWith("Right",StringComparison.Ordinal) && !part.name.EndsWith("grip",StringComparison.Ordinal));
-            Show(default,0,false);
+            domes=suit.GetComponentsInChildren<BubbleHelmet>(true);
+            Show(default,0,false,1);
         }
 
-        internal void Show(in Respiration lungs,float wet,bool outside)
+        internal void Show(in Respiration lungs,float wet,bool outside,float shut)
         {
             static uint Byte(float x) => (uint)RoundToInt(255*Clamp01(x));
-            uint shared=1u<<31 | (outside?1u<<24:0) | Byte(wet)<<8;
+            uint shared=1u<<31 | (outside?1u<<24:0) | Byte(1-shut)<<16 | Byte(wet)<<8;
             Set(shared | Byte(lungs.Swell*.5f));
         }
 
@@ -108,6 +112,8 @@ namespace Heliopause
         {
             if(value==shown) return;
             shown=value;
+            // Nobody can look into a closed dome, so nothing is drawn in there.
+            foreach(var dome in domes) if(dome && dome.Head) dome.Head.enabled=(value & 255u<<16)!=0;
             // Only the chest swells and carries the collar under the neck ring.
             // The other parts move with the rig.
             foreach(var part in parts) if(part) part.SetShaderUserValue(part.name=="Chest"?value | 1u<<25:value & ~255u);

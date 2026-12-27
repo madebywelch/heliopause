@@ -243,6 +243,19 @@ namespace Heliopause
             yield return new WaitForSeconds(.6f);
             Require(trike.Root.position.z<game.CargoRamp.Tip.z-1.35f && game.SuitSeconds==suit &&
                 trike.Tether.Connected && trike.Tether.Seconds<bottle,"off the ramp the rider drains only the trike bottle");
+            if(OceanWorld.World is 0 or 2)
+            {
+                FoulAir.Set(game,false);
+                yield return new WaitForSeconds(.5f);
+                bottle=trike.Tether.Seconds;
+                suit=game.SuitSeconds;
+                yield return new WaitForSeconds(1);
+                Require(!game.OnSuit && !trike.Tether.Connected && trike.Tether.Seconds==bottle && game.SuitSeconds>=suit,
+                    "in clean air the rider needs neither the hose nor the suit");
+                FoulAir.Set(game,true);
+                yield return new WaitForSeconds(.6f);
+                Require(trike.Tether.Connected,"foul air brings the hose back");
+            }
             var port=trike.Model.AirPort;
             var hose=port.Find("Air hose").GetComponent<MeshRenderer>();
             var reach=hose.bounds;

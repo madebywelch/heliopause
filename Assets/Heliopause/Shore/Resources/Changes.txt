@@ -1,3 +1,8 @@
+0059
+- The visor comes off in good air: ship, home, Vesper and Lumen
+- It snaps shut in bad air, high up, in space and under water
+- Visor off: no fog on the glass and no breathing sounds
+- See your open visor in the mirror. Friends see it too
 0058
 - Lift off any time: trike, Drover and cases stay where you left them
 - The map and visor show what you left behind and how far it is

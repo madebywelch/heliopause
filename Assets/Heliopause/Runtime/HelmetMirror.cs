@@ -200,7 +200,7 @@ namespace Heliopause
                 if(other==subject || other.Dome.shadowCastingMode!=ShadowCastingMode.ShadowsOnly) continue;
                 hidden[i]=other;
                 (other.Dome.shadowCastingMode,rings[i])=(ShadowCastingMode.On,other.Collar.shadowCastingMode);
-                other.Collar.shadowCastingMode=ShadowCastingMode.On;
+                other.Collar.shadowCastingMode=other.Head.shadowCastingMode=ShadowCastingMode.On;
             }
             // Everything in a dome is small. Half the detail and the sun's nearest
             // shadows are enough. The lamps' own shadow maps cost more than all
@@ -240,7 +240,7 @@ namespace Heliopause
                     if(body[i] && modes[i]==ShadowCastingMode.On) body[i].shadowCastingMode=modes[i];
                     else if(body[i]) body[i].forceRenderingOff=false;
                 for(int i=0;i<hidden.Length;i++)
-                    if(hidden[i]) (hidden[i].Dome.shadowCastingMode,hidden[i].Collar.shadowCastingMode)=(ShadowCastingMode.ShadowsOnly,rings[i]);
+                    if(hidden[i]) (hidden[i].Dome.shadowCastingMode,hidden[i].Collar.shadowCastingMode,hidden[i].Head.shadowCastingMode)=(ShadowCastingMode.ShadowsOnly,rings[i],rings[i]);
             }
             Drawn++;
             Advance();
@@ -274,7 +274,7 @@ namespace Heliopause
             tailor.SetGlobalMatrix(WearerId,dome.sharedMaterial.GetMatrix(RestId)*dome.transform.worldToLocalMatrix);
             foreach(var part in target.Wearer.GetComponentsInChildren<MeshRenderer>())
             {
-                if(part==dome || !part.enabled || part.forceRenderingOff) continue;
+                if(part==dome || part==target.Head || !part.enabled || part.forceRenderingOff) continue;
                 var layers=part.sharedMaterials;
                 for(int i=0;i<layers.Length;i++)
                     if(layers[i] && layers[i].FindPass("Relief") is >=0 and var pass) tailor.DrawRenderer(part,layers[i],i,pass);

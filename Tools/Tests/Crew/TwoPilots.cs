@@ -530,6 +530,28 @@ namespace Heliopause
                 $"{(Helper?"handler":"captain")} settled exactly once {before} + {credit} = {game.Manifest.Credits}");
         }
 
+        // Clean air on Vesper takes the guest's visor off and foul air puts it
+        // back, and the captain sees both happen.
+        IEnumerator Unmask()
+        {
+            MeshRenderer Head() => GameObject.Find("Crew "+guest)?.GetComponentInChildren<BubbleHelmet>()?.Head;
+            var gear=crew.Get<CrewGear>();
+            if(IsHost) yield return Wait("captain sees the guest's shut visor",()=>gear.Sealed(guest) && Head() && !Head().enabled);
+            yield return Sync("visor-shut");
+            FoulAir.Set(game,false);
+            if(!IsHost)
+            {
+                yield return Wait("the guest breathes Vesper's air",()=>!game.OnSuit && game.OpenAir);
+                yield return Wait("the guest's visor is up",()=>game.Visor.Worn==0);
+            }
+            else yield return Wait("captain sees the guest's face",()=>!gear.Sealed(guest) && Head() && Head().enabled);
+            yield return Sync("visor-up");
+            FoulAir.Set(game,true);
+            if(!IsHost) yield return Wait("the guest's visor is shut",()=>game.OnSuit && game.Visor.Worn==1);
+            else yield return Wait("captain sees it shut",()=>gear.Sealed(guest) && Head() && !Head().enabled);
+            yield return Sync("visor-down");
+        }
+
         IEnumerator Transit()
         {
             if(Helper)
@@ -1095,6 +1117,10 @@ namespace Heliopause
             if(!IsHost)
             {
                 Verify(game.Outside && game.OnSuit,"guest stays on suit outside the sealed hull");
+            }
+            yield return Unmask();
+            if(!IsHost)
+            {
                 yield return Wait("guest can reopen from outside",()=>game.Prompt.Contains("Lower stern"));
                 yield return Tap(Key.E);
             }
@@ -1187,6 +1213,8 @@ namespace Heliopause
             game=FindAnyObjectByType<Expedition>();
             crew=game.Crew;
             Verify(game && crew!=null && game.AtTitle && !crew.Active,"fresh session at title");
+            // The suits, the vented hold and the bottles below need air that nobody can breathe.
+            FoulAir.Set(game,true);
             InputSystem.settings.updateMode=InputSettings.UpdateMode.ProcessEventsManually;
             InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
             keys=InputSystem.AddDevice<Keyboard>();

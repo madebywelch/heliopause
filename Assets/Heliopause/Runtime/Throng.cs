@@ -48,7 +48,7 @@ namespace Heliopause
             internal float2 Slope;
             internal float Breath, Effort, Pitch, Share, Blend, Near, Radius, Middle;
             internal int Id, Figure, Row, Due, Span, Stamp;
-            internal byte Level, Last, Shade, Flip;
+            internal byte Level, Last, Shade, Flip, Raised;
             internal uint Lamps;
             internal bool Used, Fresh, Crouched, Grounded, Outside, Standing, Seen, Drawn, Posed;
         }
@@ -178,7 +178,7 @@ namespace Heliopause
             {
                 int bone=part.name switch
                 {
-                    "Chest"=>SuitPose.Chest,"SuitHelmet" or BubbleHelmet.Ring=>SuitPose.Helmet,
+                    "Chest"=>SuitPose.Chest,"SuitHelmet" or BubbleHelmet.Ring or BubbleHelmet.Face=>SuitPose.Helmet,
                     "LeftArm"=>SuitPose.Arm,"RightArm"=>SuitPose.Arm+1,"LeftForearm"=>SuitPose.Forearm,"RightForearm"=>SuitPose.Forearm+1,
                     "LeftGlove"=>SuitPose.Glove,"RightGlove"=>SuitPose.Glove+1,"LeftLeg"=>SuitPose.Leg,"RightLeg"=>SuitPose.Leg+1,
                     "LeftShin"=>SuitPose.Shin,"RightShin"=>SuitPose.Shin+1,"LeftBoot"=>SuitPose.Boot,"RightBoot"=>SuitPose.Boot+1,_=>-1
@@ -248,7 +248,7 @@ namespace Heliopause
         // is a complete suit right now. Their stride is kept up to date for the
         // moment they step back into the crowd.
         internal void Walk(int id,int peer,Vector3 feet,Quaternion facing,Vector3 velocity,float pitch,
-            bool crouched,bool grounded,bool outside,bool drawn)
+            bool crouched,bool grounded,bool outside,bool drawn,float shut=1)
         {
             int at=Enter(id,People);
             if(at<0) return;
@@ -260,6 +260,7 @@ namespace Heliopause
             b.Crouched=crouched;
             b.Grounded=grounded || Mathf.Abs(b.Travel.y)<.45f;
             b.Outside=outside;
+            b.Raised=(byte)Mathf.RoundToInt(255*(1-shut));
             b.Drawn=drawn;
             b.Standing=false;
             b.Stamp=frame;
@@ -483,7 +484,7 @@ namespace Heliopause
                 int next=b.Row+(b.Flip==0?Bones:0), last=b.Row+(b.Flip==0?0:Bones);
                 if(b.Standing) next=last=b.Row;
                 float swell=(.5f-.5f*math.cos(2*math.PI*b.Breath))*math.lerp(1,2,b.Effort);
-                uint worn=(b.Figure==People?1u<<31:0) | (b.Outside?1u<<24:0) | b.Lamps<<26 | (uint)(b.Outside?255*wet+.5f:0)<<8 | (uint)(255*math.saturate(swell*.5f)+.5f);
+                uint worn=(b.Figure==People?1u<<31:0) | (b.Outside?1u<<24:0) | b.Lamps<<26 | (uint)b.Raised<<16 | (uint)(b.Outside?255*wet+.5f:0)<<8 | (uint)(255*math.saturate(swell*.5f)+.5f);
                 rows[4*i]=new float4(b.At,0);
                 rows[4*i+1]=b.Turn.value;
                 rows[4*i+2]=new float4(math.asfloat(worn),2*last,2*next,b.Blend);

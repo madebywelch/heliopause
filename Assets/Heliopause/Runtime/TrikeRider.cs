@@ -41,7 +41,7 @@ namespace Heliopause
             body.gameObject.SetActive(false);
         }
 
-        internal void Show(Transform fork)
+        internal void Show(Transform fork,float shut=1)
         {
             if(!body.gameObject.activeSelf)
             {
@@ -52,7 +52,7 @@ namespace Heliopause
             else
             {
                 lungs.Step(Time.deltaTime,.12f,.6f);
-                skin.Show(lungs,0,true);
+                skin.Show(lungs,0,true,shut);
             }
             left.Tread();
             right.Tread();

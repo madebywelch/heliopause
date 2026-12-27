@@ -11,7 +11,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0058";
+        public const string BuildNumber="0059";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -205,7 +205,7 @@ namespace Heliopause
             if(game.steps.Overturned) return game.Outside?Kestrel.Active?"Face the outer ledge and press Space to climb. Open the hatch from the ledge.":"Face the open hatch and press Space to climb back inside.":
                 "Overturned. Use the hatch to escape or take the helm to recover the ship.";
             if(game.Walk?.Floating==true) return "Hold F to haul yourself back to the doorway. The line cannot break and the reel brings you in when the air runs low.";
-            if(game.Outside) return game.Air<25 ? "Suit oxygen is low. Return to the hatch now." :
+            if(game.Outside) return game.OnSuit && game.Air<25 ? "Suit oxygen is low. Return to the hatch now." :
                 "Aim at the hatch and press E to board. Hold Shift to run or Ctrl to crouch.";
             if(game.Route.Active && HullDamage.SolarHeat(game.Sun.Flux)>0)
                 return "High solar flux. Press J at the helm to drop out of warp, then steer away from the star.";
@@ -477,7 +477,7 @@ namespace Heliopause
                 Strip($"{game.damage.Fault}    /    Hold O to inspect    /    F at hatch    {game.damage.PatchAction}",30,w);
             else if (!game.Power.Live) Strip("Power depleted",30,w);
             else if (!helm && game.Message.Length>0) Strip(game.Message,30,w);
-            else if (!panels && !game.Outside && !game.systems.IsOn("Ventilation") && game.CabinOxygen<85)
+            else if (!panels && !game.Outside && !game.OpenAir && !game.systems.IsOn("Ventilation") && game.CabinOxygen<85)
                 Strip("Cabin oxygen low    /    Turn on ventilation",30,w);
         }
     }

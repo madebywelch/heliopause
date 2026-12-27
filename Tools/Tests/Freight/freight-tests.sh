@@ -77,7 +77,7 @@ elif [[ "$method" == Heliopause.HelmChecks.Start ]]; then
 elif [[ "$method" == Heliopause.ClimbChecks.Start ]]; then
     cp Tools/Tests/Climb/ClimbChecks.cs "$project/Assets/Heliopause/Runtime/"
 else
-    cp Tools/Tests/Routes/FreightRouteChecks.cs "$project/Assets/Heliopause/Runtime/"
+    cp Tools/Tests/Routes/FreightRouteChecks.cs Tools/Tests/Crew/FoulAir.cs "$project/Assets/Heliopause/Runtime/"
     cp Tools/Tests/Freight/*.cs "$project/Assets/Heliopause/Editor/"
 fi
 for ship in "${ships[@]}"; do

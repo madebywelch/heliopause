@@ -1407,7 +1407,7 @@ namespace Heliopause
             p.Text(-132,37,$"{pressure:0} kPa",20,pressure<80?Gold:White);
             string air=game.OnSuit ? $"SUIT {TimeLeft(game.SuitSeconds)}" :
                 game.RefillingSuit ? $"SUIT {game.Air:0}%" : $"AIR {cabinAir:0}%";
-            Color oxygen=game.OnSuit ? game.Air<25?Red:Gold : game.RefillingSuit?Cyan:cabinAir<85?Gold:White;
+            Color oxygen=game.OnSuit ? game.Air<25?Red:Gold : game.RefillingSuit?Cyan:cabinAir<85 && !game.OpenAir?Gold:White;
             p.Text(-6,37,air,18,oxygen,false,109);
             if(damage.Integrity<=0) p.Text(113,37,"FRAME LOST",17,Red);
             else p.Text(113,37,$"HULL  {Mathf.CeilToInt(damage.Integrity)}%",17,damage.CanSeal?White:Gold);

@@ -342,6 +342,7 @@ namespace Heliopause
             readonly VehicleBed bed;
             readonly int serial;
             TrikeRider rider;
+            VisorHinge glass;
             TrikeHose hose;
             TrikeAudio audio;
             TrikeDash dash;
@@ -432,7 +433,8 @@ namespace Heliopause
                 if(pose.Riding && !small && game.pilot)
                 {
                     rider??=new TrikeRider(game.pilot,model,owner.Peer);
-                    rider.Show(model.Fork);
+                    glass.Step(dt,game.Crew.Get<CrewGear>()?.Sealed(owner.Peer)!=false);
+                    rider.Show(model.Fork,glass.Shut);
                 }
                 else rider?.Hide();
 

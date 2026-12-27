@@ -459,7 +459,7 @@ namespace Heliopause
             {
                 string where=game.Seat==Expedition.Station.Riding?"Riding":game.Walk.Floating?"Outside":game.Outside?"On foot":"Aboard";
                 mode=$"{OceanWorld.Name(OceanWorld.World)}  /  {where}";
-                detail=$"Suit air {game.Air:0}%    {Avionics.TimeLeft(game.SuitSeconds)}";
+                detail=game.OpenAir?$"Outside air {game.OpenOxygen:0.0} kPa O2":$"Suit air {game.Air:0}%    {Avionics.TimeLeft(game.SuitSeconds)}";
                 if(game.Outside) detail+=$"    /    Ship {Range(game.transform.position.magnitude)}";
             }
             else if(route.Active)

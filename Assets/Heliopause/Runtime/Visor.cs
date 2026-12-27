@@ -14,13 +14,21 @@ namespace Heliopause
     {
         static readonly int BreathId=Shader.PropertyToID("_VisorBreath"), StateId=Shader.PropertyToID("_VisorState"),
             RainId=Shader.PropertyToID("_VisorRain"), SoftId=Shader.PropertyToID("_VisorSoft"),
-            HazeId=Shader.PropertyToID("_VisorHaze");
+            HazeId=Shader.PropertyToID("_VisorHaze"), HasteId=Shader.PropertyToID("_VisorHaste");
+        // Where the rim of the glass is, in half screen heights from the middle.
+        // Down it lies in the ring, below any view. Up it is over the brow.
+        const float Seated=-1.35f, Raised=1.7f;
         internal Respiration Lungs;
-        // 0 with the dome vented and dry in cabin air, 1 sealed.
+        // 1 sealed, 0 up and out of sight.
         internal float Worn { get; private set; }
+        internal bool Moving => Worn is >0 and <1;
+        // The moment the glass last went up, in game time.
+        internal float Opened { get; private set; }=float.NegativeInfinity;
         internal float Wetness { get; private set; }
         float warmth=12, climate, seconds, runoff;
         Vector2 sway, gale;
+        VisorHinge hinge;
+        float haste;
         Quaternion last=Quaternion.identity;
         Pass pass;
 
@@ -45,11 +53,21 @@ namespace Heliopause
             if(game.Bleeding) Lungs.Settle(game.Atmosphere.Pressure(game.AirRoom));
             Lungs.Feel(dt,game.Outside?outside:game.Atmosphere.Pressure(game.AirRoom),outside,game.OnSuit,
                 !game.Outside && game.Atmosphere.Leaking(game.AirRoom));
-            Lungs.Step(dt,work,Lungs.Chill(warmth),game.Air<25?.6f:1);
+            // With the glass up there is nothing to breathe on.
+            Lungs.Step(dt,work,Worn>0?Lungs.Chill(warmth):0,game.Air<25?.6f:1);
 
-            // Follow the suit's air supply. Cabin air sweeps the glass clear
-            // and a breach seals the wearer's breath back in.
-            Worn=MoveTowards(Worn,game.OnSuit?1:0,dt/.45f);
+            // Off once the air around the head is good, and back on before the
+            // first breath of anything else.
+            float before=Height;
+            if(hinge.Step(dt,game.OnSuit))
+            {
+                if(!game.OnSuit) Opened=Time.time;
+                if(!game.Exterior && game.sounds) game.sounds.Suit.Latch(game.OnSuit);
+            }
+            Worn=hinge.Shut;
+            // How far the rim runs while a shutter is open. On the way down that
+            // would smear it to nothing, and it should be seen to shut.
+            haste=Min(.09f,Abs(Height-before)/(150*dt));
             float shower=game.Outside && !game.Exposure.Sheltered?game.weather.LocalAir.Rain:0;
             Wetness=MoveTowards(Wetness,Clamp01(1.4f*shower),dt/(shower>0?1:8));
 
@@ -63,6 +81,8 @@ namespace Heliopause
             gale=Vector2.Lerp(gale,new Vector2(push.x,push.y),1-Exp(-2*dt));
             runoff=Repeat(runoff+dt*(.35f+.65f*Wetness),3600);
         }
+
+        float Height => Lerp(Raised,Seated,SmoothStep(0,1,Worn));
 
         // Thermal zones are a relative index. Map them to the air in Celsius.
         static float Outside(Expedition game)
@@ -82,7 +102,8 @@ namespace Heliopause
             pass??=new Pass();
             var glass=pass.Glass;
             glass.SetVector(BreathId,new Vector4(Lungs.Bloom,Lungs.Film,Lungs.Effort,seconds));
-            glass.SetVector(StateId,new Vector4(SmoothStep(0,1,Worn),Wetness,sway.x,sway.y));
+            glass.SetVector(StateId,new Vector4(Height,Wetness,sway.x,sway.y));
+            glass.SetFloat(HasteId,haste);
             glass.SetVector(RainId,new Vector4(gale.x,gale.y,runoff,Lungs.Shock));
             renderer.EnqueuePass(pass);
         }

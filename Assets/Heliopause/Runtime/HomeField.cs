@@ -97,6 +97,7 @@ namespace Heliopause
             internal Task Bake;
             // Power: the sky over it, what turns, what glows and where cells sit.
             internal HomeSky Sky;
+            internal OutsideAir Open; // As it comes in through a door.
             internal float Looked=-9, Probed, Checked;
             internal int Probe, Heap;
             internal bool Dark, Dormant=true;
@@ -171,6 +172,7 @@ namespace Heliopause
         // What the rooms and doors around the ear leave of the open air.
         internal Hearing.Passage Passage { get; private set; }=Hearing.Passage.Open;
         float walled, aired;
+        internal bool Fresh => Of(Here) is View v && v.Open.Good;
         internal bool Unsaved { get; private set; }
         float saveAt;
 
@@ -596,7 +598,7 @@ namespace Heliopause
             Openings(v);
             const int steps=64;
             double time=Math.Min(away,HomeShape.Parts*30);
-            for(int i=0;i<steps;i++) v.Site.Air.Step(time/steps,Ambient,openings,share);
+            for(int i=0;i<steps;i++) v.Site.Air.Step(time/steps,Ambient,openings,share,v.Open.Fresh);
         }
 
         double Ambient => WorldAtmosphere.Pressure(OceanWorld.World,Max(0,game.Altitude),game.weather.Airflow.PressureSeverity);
@@ -617,11 +619,12 @@ namespace Heliopause
 
         void Breathe(View v,float dt)
         {
+            v.Open.Read(v.Site.Anchor.World,v.Site.Anchor.Level,game.weather.Airflow,false,v.Open.Good);
             if(v.Site.Air.Rooms.Count==0 || Rising(v)) return;
             // On a guest's machine nothing else would top up what was asleep.
             if(v.Asleep>0) Refresh(v,v.Asleep,v.Site.Power.Share);
             Openings(v);
-            v.Site.Air.Step(dt,Ambient,openings,v.Site.Power.Share);
+            v.Site.Air.Step(dt,Ambient,openings,v.Site.Power.Share,v.Open.Fresh);
         }
 
         void Doors(View v,float dt)

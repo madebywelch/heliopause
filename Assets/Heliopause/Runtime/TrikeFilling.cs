@@ -29,7 +29,7 @@ namespace Heliopause
                 const string action="R   Disconnect";
                 if(charge>=Room && !NeedAir) return action+(Fitted==0?"     No fuel cells":"     Charged")+"     O2 full";
                 if(game.Power.ServiceBudget<=0) return action+"     Low ship power";
-                if(NeedAir && (game.Atmosphere.Exposed(ShipAir.Room.Cargo) ||
+                if(NeedAir && !game.HullAir.Good && (game.Atmosphere.Exposed(ShipAir.Room.Cargo) ||
                     game.Atmosphere.Leaking(ShipAir.Room.Cargo))) return action+"     Seal hold for O2";
                 if(NeedAir && game.Atmosphere.CargoSeconds<=0) return action+"     Ventilate hold for O2";
                 return $"{action}     {(Fitted==0?"No fuel cells":$"Fuel cells {100*charge/Room:0}%")}     O2 {100*Tether.Seconds/TrikeTether.Capacity:0}%";
@@ -67,9 +67,10 @@ namespace Heliopause
             }
             Frame.Service(true);
             // The ramp moves before this tick. The gas solver will see its
-            // new aperture later in the same frame. Isolate immediately.
+            // new aperture later in the same frame. Isolate immediately, unless
+            // the air outside is as good.
             double before=charge, filled=before;
-            Tether.Service(Ramp.Aperture>0 ? null : game.Atmosphere,game.Power,ref filled,dt,Room);
+            Tether.Service(Ramp.Aperture>0 && !game.HullAir.Good ? null : game.Atmosphere,game.Power,ref filled,dt,Room);
             Ledger.Fill(CellPlace.Bay,Peer,filled-before,Serial);
         }
 

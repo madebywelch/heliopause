@@ -715,6 +715,8 @@ namespace Heliopause
             Require(!game.EnteringWorld && !game.AtTitle,"finished preparing the landing site");
             yield return new WaitForSeconds(.5f);
             Require(!game.Paused && !game.AtTitle && AudioListener.volume==0 && game.Model,"silent new session");
+            // Suit, bottle and hose are only used where nobody can breathe.
+            FoulAir.Set(game,true);
             bool sounder=Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")=="Sounder";
             Require(game.Model.IsSounder==sounder && Sounder.Active==sounder,"requested hull loaded");
             Require(sounder ? game.Trike is { Docked:true } && game.Drover is { Docked:true } : game.Trike==null && game.Drover==null,

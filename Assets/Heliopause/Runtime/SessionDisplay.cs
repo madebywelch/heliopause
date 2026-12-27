@@ -201,12 +201,14 @@ namespace Heliopause
         // Distinguish the source of the next breath from the cabin fill level.
         void LifeDisplay(float h)
         {
-            if(!game.OnSuit && !game.RefillingSuit && game.CabinOxygen>=85 || game.Walk.Floating) return;
+            // Good air outside needs no gauge. Say so once, when the visor has opened.
+            bool open=game.OpenAir;
+            if(!game.OnSuit && !game.RefillingSuit && (open?Time.time>game.Visor.Opened+7:game.CabinOxygen>=85) || game.Walk.Floating) return;
             if(game.AirLine is {ShowDisplay:true} hose) { TrikeAirDisplay(h,hose); return; }
             bool suit=game.OnSuit;
             bool outside=game.Outside;
             var room=game.AirRoom;
-            string reason=outside?"Outside":game.Bleeding?"Letting air out":game.Atmosphere.Exposed(room) ?
+            string reason=open?game.RefillingSuit?"Refilling suit":"Breathable":outside?"Outside":game.Bleeding?"Letting air out":game.Atmosphere.Exposed(room) ?
                 game.RampUnsealed && (room==ShipAir.Room.Cargo || !game.SideHatchOpen)?"Stern ramp open":"Hatch open":
                 game.Atmosphere.Leaking(room)?"Pressure leak":game.damage.Integrity<=0?"Hull failure":
                 !game.Pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";
@@ -214,14 +216,14 @@ namespace Heliopause
             float x=31,y=game.Seat==Expedition.Station.Helm && !game.Exterior?51:h-117;
             Fill(x,y,263,87,panel);
             Fill(x,y,3,87,color);
-            Text(x+16,y+5,suit?"SUIT OXYGEN":"LOCAL AIR",13,color,133);
-            Text(x+151,y+3,suit?Avionics.TimeLeft(game.SuitSeconds):$"{game.CabinOxygen:0}%",17,frost,105,true);
+            Text(x+16,y+5,suit?"SUIT OXYGEN":open?"OUTSIDE AIR":"LOCAL AIR",13,color,133);
+            Text(x+141,y+3,suit?Avionics.TimeLeft(game.SuitSeconds):open?$"{game.OpenOxygen:0.0} kPa O2":$"{game.CabinOxygen:0}%",17,frost,115,true);
             Fill(x+16,y+37,229,3,line);
             Fill(x+16,y+37,2.29f*(suit?game.Air:game.CabinOxygen),3,color);
             Text(x+16,y+48,reason,14,frost,134);
-            if(outside && game.Exposure.SuitDrain>0)
+            if(suit && outside && game.Exposure.SuitDrain>0)
                 Text(x+143,y+48,$"O2 ×{1+game.Exposure.SuitDrain:0.0}",14,amber,108,true);
-            if(!outside)
+            if(!outside || open)
             {
                 string reserve=suit?$"Local {game.CabinOxygen:0}%":$"Suit {game.Air:0}%";
                 Text(x+148,y+48,reserve,14,muted,105,true);

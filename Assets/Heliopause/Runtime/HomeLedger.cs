@@ -305,7 +305,7 @@ namespace Heliopause
         {
             HomeShape.Rooms(site.Parts,site.Rooms,site.Cells);
             site.Survey();
-            site.Air.Follow(site.Rooms);
+            site.Air.Follow(site.Rooms,OutsideAir.Fair(site.Anchor.World,site.Anchor.Level));
             site.Number();
             site.Machines();
             site.Power.Follow(site);
