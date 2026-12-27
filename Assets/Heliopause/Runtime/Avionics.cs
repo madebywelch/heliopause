@@ -20,7 +20,7 @@ namespace Heliopause
         TerrainChart chart;
         public float ChartRange => chart?.Range ?? 0;
         public bool LifeSupport { get; private set; }
-        const int ThrottleFocus=28, BackFocus=29, WorldFocus=30, SealFocus=31, AirFocus=32, ServiceFocus=33,
+        const int LimiterFocus=28, BackFocus=29, WorldFocus=30, SealFocus=31, AirFocus=32, ServiceFocus=33,
             DropFocus=34, LifeFocus=35;
         static readonly Rect BackTab=new(-237,104,76,38), WorldTab=new(-86,104,102,38), LifeTab=new(24,104,80,38);
         static readonly Rect SealTab=new(78,-145,157,39);
@@ -38,7 +38,7 @@ namespace Heliopause
         // The name of the world below, filled so it never reads as a button.
         static readonly Color Here=new(.12f,.48f,.52f);
         static readonly Color Gold=new(1,.50f,.15f);
-        static readonly string[] Labels={"ZOOM","HOLD","LEVEL","WX","TIME","INST","IGN","-1%","+1%","GEAR","MAP","EXT","CAB","TASK","READ","HEAT","FAN","DECK"};
+        static readonly string[] Labels={"ZOOM","HOLD","LEVEL","WX","TIME","INST","IGN","SPD-","SPD+","GEAR","MAP","EXT","CAB","TASK","READ","HEAT","FAN","DECK"};
         static readonly string[] Action={"Zoom","Hover","Level","Weather","Warp","Instruments","Engine","Decrease","Increase","Gear","Map","Porch","Cabin","Galley","Reading","Heater","Ventilation","Deck"};
         static readonly string[] Circuits={"Cabin","Galley","Reading","Chart","Heater","Ventilation","Deck","Washroom","Porch","Landing"};
 
@@ -105,17 +105,17 @@ namespace Heliopause
             focus=-1;
             if(chart==null || game.PowerPercent<=0) { dragging=false; return null; }
             bool power=game.systems.IsOn("Instruments");
-            bool throttle=power && game.EngineOn && !game.Route.Active && !game.Route.Assisting;
-            if(!held || click || !throttle) dragging=false;
+            bool dial=power && !game.Route.Active && !game.Route.Assisting;
+            if(!held || click || !dial) dragging=false;
 
-            if(throttle && screens[1].Hit(origin,direction,out var cursor))
+            if(dial && screens[1].Hit(origin,direction,out var cursor))
             {
                 var delta=cursor-Dial;
                 float angle=Mathf.Atan2(delta.x,delta.y)*Mathf.Rad2Deg;
                 bool over=delta.sqrMagnitude>=58*58 && delta.sqrMagnitude<=112*112 && Mathf.Abs(angle)<=Sweep+9;
                 if(over || dragging)
                 {
-                    focus=ThrottleFocus;
+                    focus=LimiterFocus;
                     if(click) { dragging=true; game.SwitchSound(true); }
                     if(dragging && delta.sqrMagnitude>24*24)
                     {
@@ -123,15 +123,15 @@ namespace Heliopause
                         // the gap at six o'clock. Releasing re-arms either endpoint.
                         if(!click)
                         {
-                            float current=Mathf.Lerp(-Sweep,Sweep,game.Throttle);
+                            float current=Mathf.Lerp(-Sweep,Sweep,game.Limiter);
                             angle=current+Mathf.DeltaAngle(current,angle);
                         }
-                        game.SetThrottle(Mathf.InverseLerp(-Sweep,Sweep,angle));
+                        game.SetLimiter(Mathf.InverseLerp(-Sweep,Sweep,angle));
                     }
-                    return "Throttle";
+                    return "Speed limit";
                 }
             }
-            if(dragging) return "Throttle";
+            if(dragging) return "Speed limit";
             for(int i=0;i<keys.Length;i++)
             {
                 if(!keys[i].Hit(origin,direction,out var k) || Mathf.Abs(k.y)>21 || Mathf.Abs(k.x)>=192) continue;
@@ -273,15 +273,14 @@ namespace Heliopause
                 3 => WeatherChart?"Show navigation":"Show surface weather",
                 4 => game.Warp>1?"Restore real time":"Advance orbital time 30x",
                 6 => game.EngineOn ? "Cut engine" : "Start engine",
-                7 => "Throttle -1%",
-                8 => "Throttle +1%",
+                7 => "Lower speed limit",
+                8 => "Raise speed limit",
                 9 => game.GearDown ? "Retract gear" : "Deploy gear",
                 11 => "Porch light",
                 _ => command
             };
         }
 
-        bool Ready => game.DriveReady && game.Throttle>=.2f;
         bool CanSurvey => !game.Route.Active && !game.Route.Assisting && !game.Route.Waiting;
         bool LocalFreight => CanSurvey && game.Map.LocalGuidance(game);
         bool NoCourse => game.InOrbit && !LocalFreight && !game.Route.DestinationSet && !game.Route.OrbitalHop;
@@ -293,17 +292,17 @@ namespace Heliopause
             return index switch
             {
                 0 when NoCourse || game.InOrbit && LocalFreight && !game.Route.OrbitalHop => power,
-                0 when game.InOrbit => power && Ready && !game.DoorOpen && game.PowerPercent>=Transfer.WarpReserve &&
-                    (!game.Route.WaitRequired || game.Route.CanWait && game.Throttle<=.2f),
+                0 when game.InOrbit => power && game.DriveReady && !game.DoorOpen && game.PowerPercent>=Transfer.WarpReserve &&
+                    (!game.Route.WaitRequired || game.Route.CanWait),
                 0 when LifeMap => power && Detector?.Count>0,
                 0 => power,
                 1 => game.DriveReady,
                 2 => game.DriveReady && (game.Hovering || game.InOrbit),
                 3 => power,
-                4 => game.InOrbit && game.Path.OrbitSafe && (game.Warp>1 || !game.Holding && game.Throttle<=.2f),
+                4 => game.InOrbit && game.Path.OrbitSafe,
                 6 => game.damage.Integrity>0 && game.Bay?.Isolated!=true,
-                7 => game.EngineOn && game.Throttle>0,
-                8 => game.EngineOn && game.Throttle<1,
+                7 => game.Limiter>0,
+                8 => game.Limiter<1,
                 9 => !game.GearBlocked && (game.GearDown || !game.GearTooFast),
                 10 => StarMap.CanShow(game),
                 _ => true
@@ -1065,26 +1064,19 @@ namespace Heliopause
             var gearColor=gearRisk && game.damage.GearLoad>1?Red:
                 gearRisk || game.damage.LegsIntact<4 || !game.GearDown && approach?Gold:White;
             p.Text(-16,118,gear,17,gearColor,true);
-            float throttle=game.Throttle;
+            float limiter=game.Limiter;
             bool engine=game.EngineOn;
-            Color tint=focus==ThrottleFocus?Gold:Cyan;
+            Color tint=focus==LimiterFocus || game.Boosting?Gold:Cyan;
             p.Circle(Dial,87,8,Grid,2*Sweep,-Sweep);
-            if(engine)
-            {
-                if(!space)
-                {
-                    p.Circle(Dial,96,2.5f,Cyan,2*Sweep*.35f,-Sweep*.6f);
-                    if(!flying) p.Circle(Dial,96,2.5f,Gold,2*Sweep*.45f,Sweep*.1f);
-                }
-                p.Circle(Dial,87,8,tint,2*Sweep*throttle,-Sweep);
-                var thumb=Dial+Direction((2*throttle-1)*Sweep)*87;
-                p.Circle(thumb,6,7,White);
-                p.Circle(thumb,3,6,tint);
-            }
+            // The bar is the ship's speed and the thumb the limit, on one scale.
+            if(space || flying) p.Circle(Dial,87,8,tint,2*Sweep*Expedition.LimiterAt(game.PilotSpeed),-Sweep);
+            var thumb=Dial+Direction((2*limiter-1)*Sweep)*87;
+            p.Circle(thumb,6,7,White);
+            p.Circle(thumb,3,6,tint);
             if(warp)
             {
-                p.Text(Dial.x,Dial.y+10,"THROTTLE",17,Muted,true);
-                p.Text(Dial.x,Dial.y-30,$"{throttle*100:0}%",36,White,true);
+                p.Text(Dial.x,Dial.y+10,"SPEED LIMIT",15,Muted,true);
+                p.Text(Dial.x,Dial.y-26,game.LimitText,25,White,true,150);
                 p.Text(Dial.x,Dial.y-63,"LOCKED",16,tint,true);
                 Readout(p,55,"SPEED",$"{game.Route.SpeedKm:0.0} KM/S",White);
                 Readout(p,-8,"RANGE LEFT",SpaceRange(game.Route.DistanceKm),White);
@@ -1098,7 +1090,7 @@ namespace Heliopause
             }
             var attitude=AttitudeDegrees(game.Rotation,game.Bank);
             Horizon(p,attitude);
-            p.Text(Dial.x,-99,game.Starting?$"SPOOL  {game.EngineSpool*100:0}%":engine?$"THR  {throttle*100:0}%":game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,118);
+            p.Text(Dial.x,-99,game.Starting?$"SPOOL  {game.EngineSpool*100:0}%":engine?game.Boosting?"BOOST":$"LIM  {game.LimitText}":game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,132);
 
             p.Text(3,72,"PITCH",17,Muted);
             p.Text(125,72,"BANK",17,Muted);
@@ -1200,22 +1192,20 @@ namespace Heliopause
                     $"HDG {Bearing(cargoAim):000}°    /    NOSE DOWN {dive:0}°    /    THRUST";
                 color=Gold;
             }
-            else if(space && game.Altitude<=ProximityFlight.DeepAltitude && throttle>.9f)
-                cue=$"R   LEVEL    /    100%   {ProximityFlight.TraverseSpeed*.001f:0} KM/S";
+            else if(game.ThrustCut) { cue="THRUST CUT BY IMPACT   /   SPACE   LIFT"; color=Gold; }
+            else if(game.LimitReached) { cue="AT SPEED LIMIT    /    WHEEL UP TO GO FASTER"; color=Gold; }
+            else if(game.Boosting && !approach) { cue=$"BOOST    /    BATTERY {game.PowerPercent:0}%"; color=Gold; }
+            else if(game.Cruising && !approach) cue="CRUISE    /    Z   RELEASE    /    X   BRAKE";
             else if(space && !game.Route.DestinationSet && !game.Route.OrbitalHop)
-                cue=game.Holding?"H   RELEASE HOLD":"R   LEVEL    /    H   BRAKE    /    C   DOWN";
-            else if(space && throttle<.2f) cue="20% THROTTLE FOR WARP";
+                cue=game.Holding?"H   RELEASE HOLD":"W   GO    /    X   BRAKE    /    C   DOWN";
             else if(space && game.PowerPercent<Transfer.WarpReserve) { cue="LOW WARP RESERVE"; color=Gold; }
             else if(space && game.Route.WaitRequired && !game.Route.CanWait)
             {
                 cue=game.Route.Eclipsed?"DESTINATION IN ECLIPSE":"WARP PATH BLOCKED";
                 color=Gold;
             }
-            else if(space && game.Route.WaitRequired && throttle>.2f) cue="SET 20% TO WAIT FOR WARP";
             else if(space && game.Holding) cue="H   RELEASE HOLD     /     J   WARP";
-            else if(space) { cue="J   WARP    /    R   LEVEL    /    H   BRAKE"; color=Cyan; }
-            else if(throttle<.20f) { cue="RAISE THROTTLE TO 20% FOR LIFT"; color=Gold; }
-            else if(!flying && throttle>.55f) { cue="ABOVE 55%   /   LAUNCH RISK"; color=Gold; }
+            else if(space) { cue="J   WARP    /    W   GO    /    X   BRAKE"; color=Cyan; }
             else if(!flying) cue="SPACE   LIFT    /    H   HOVER";
             else if(flying && game.Local.Sprung && !game.Local.Lifting) cue="GEAR LOADED    /    HOLD C TO SET DOWN";
             else if(approach && contact>limit)
@@ -1232,7 +1222,7 @@ namespace Heliopause
             else if(approach && game.damage.LegsIntact<3 && !game.WaterSite) { cue="GEAR DAMAGED"; color=Gold; }
             else if(approach) { cue=sea?"WATER ENTRY RATE SAFE":"TOUCHDOWN RATE SAFE"; color=Cyan; }
             else if(game.Holding) cue="H   RELEASE HOLD";
-            else cue="H   BRAKE     /     R   LEVEL";
+            else cue="W   GO    /    X   BRAKE    /    R   LEVEL";
             p.Bar(-235,-107,470,1.5f,Grid);
             p.Text(0,-135,cue,18,color,true,465);
         }

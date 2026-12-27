@@ -337,13 +337,10 @@ namespace Heliopause
                 yield return For(.5f);
                 Sit(Expedition.Station.Helm);
                 game.HelmAction("Engine");
-                game.SetThrottle(.2f);
                 yield return For(DriveResponse.StartSeconds+.5f);
                 Leg("lift");
-                game.SetThrottle(.6f);
                 yield return For(4,_=>Press(Key.Space));
                 Leg("climb");
-                game.SetThrottle(1);
                 float limit=float.Parse(Setting("CLIMB","75"),CultureInfo.InvariantCulture);
                 // Raise the nose to about 50 degrees, then hold it.
                 for(float t=0;t<limit && game.Altitude<30000;t+=Time.unscaledDeltaTime)
@@ -458,7 +455,6 @@ namespace Heliopause
                 }
                 Sit(Expedition.Station.Helm);
                 if(!game.EngineOn) game.HelmAction("Engine");
-                game.SetThrottle(.6f);
                 yield return For(DriveResponse.StartSeconds+.5f);
                 yield return For(3,_=>Press(Key.Space));
                 Press();
@@ -493,7 +489,6 @@ namespace Heliopause
                     yield return For(1);
                     yield return Tap(Key.M);
                 }
-                game.SetThrottle(.2f);
                 game.HelmAction("Jump");
                 yield return For(14);
                 Debug.Log($"PERF warp {game.Route.Active} on course {game.Route.Assisting}");

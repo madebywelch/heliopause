@@ -178,39 +178,32 @@ namespace Heliopause
                         1=>e.DriveReady,
                         2=>e.DriveReady && (e.Hovering || e.InOrbit),
                         4=>e.InOrbit && e.Path.OrbitSafe,
-                        7=>e.EngineOn && e.Throttle>0,
-                        8=>e.EngineOn && e.Throttle<1,
+                        7=>e.Limiter>0,
+                        8=>e.Limiter<1,
                         9=>!e.GearBlocked,
                         _=>true
                     };
                     Check(enabled ? action!=null && seen.Add(action) : action==null,"Invalid key on rail "+i+", position "+j);
                 }
             }
-            var throttle=e.avionics.transform.Find("MFD 1");
-            bool engine=e.EngineOn;
-            float previous=e.Throttle;
+            var dial=e.avionics.transform.Find("MFD 1");
+            float previous=e.Limiter;
             try
             {
-                if(!engine)
-                {
-                    Check(Hit(throttle,-.121f,.081f,true,true)==null,"Throttle accepted input before ignition");
-                    e.HelmAction("Engine");
-                }
                 float[] positions={.21f,.343f,.49f};
                 foreach(float target in positions)
                 {
                     float angle=(target*2-1)*132*Mathf.Deg2Rad;
-                    Hit(throttle,-.121f+.087f*Mathf.Sin(angle),-.006f+.087f*Mathf.Cos(angle),target==positions[0],true);
-                    Check(Mathf.Abs(e.Throttle-target)<.001f,"Throttle failed to follow pointer");
+                    Hit(dial,-.121f+.087f*Mathf.Sin(angle),-.006f+.087f*Mathf.Cos(angle),target==positions[0],true);
+                    Check(Mathf.Abs(e.Limiter-target)<.001f,"Speed limit failed to follow pointer");
                 }
-                Hit(throttle,-.121f,.081f,false);
-                Check(Mathf.Abs(e.Throttle-.49f)<.001f,"Throttle moved after release");
+                Hit(dial,-.121f,.081f,false);
+                Check(Mathf.Abs(e.Limiter-.49f)<.001f,"Speed limit moved after release");
             }
             finally
             {
-                Hit(throttle,-.121f,.081f,false);
-                e.SetThrottle(previous);
-                if(e.EngineOn!=engine) e.HelmAction("Engine");
+                Hit(dial,-.121f,.081f,false);
+                e.SetLimiter(previous);
             }
             e.systems.Toggle("Instruments");
             try { Check(Hit(screen,-.115f,.010f,false)==null,"Unpowered display accepted input"); }

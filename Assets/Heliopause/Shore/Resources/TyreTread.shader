@@ -84,7 +84,7 @@ Shader "Heliopause/Tyre tread"
             // half its length at each.
             float Block(float2 p, float2 edges, float2 middle, float2 extent)
             {
-                const float pitch = .059690;
+                const float pitch = .05969026;
                 float t = saturate((p.x-edges.x)/(edges.y-edges.x));
                 float d = p.y-lerp(middle.x,middle.y,t);
                 d -= pitch*round(d/pitch);

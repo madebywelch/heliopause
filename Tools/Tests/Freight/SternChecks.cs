@@ -215,7 +215,6 @@ namespace Heliopause
         static IEnumerator Lift()
         {
             yield return Tap(Key.I);
-            game.SetThrottle(.2f);
             Input(default,Key.Space);
             yield return new WaitForSeconds(DriveResponse.StartSeconds+1.5f);
             Input();

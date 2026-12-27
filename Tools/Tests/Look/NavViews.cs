@@ -47,7 +47,6 @@ namespace Heliopause
             yield return Helm("01-parked");
             yield return Tap(Key.I);
             yield return Frames(100);
-            game.SetThrottle(.3f);
             Press(Key.Space);
             yield return Frames(80);
             Press();
@@ -63,7 +62,6 @@ namespace Heliopause
             game.Map.SetSurfacePin(0,lat-.03,lon+.09);
             Fly(new Orbit(lon-.04,lat-.02,0));
             game.StopTurn(Quaternion.Euler(8,20,0));
-            game.SetThrottle(.2f);
             yield return Frames(40);
             Say("orbit needs no destination",!route.DestinationSet && game.InOrbit);
             yield return Helm("04-orbit");
@@ -107,7 +105,6 @@ namespace Heliopause
             yield return Frames(3);
             Say("lines up",route.Aligned && route.Clear);
             yield return Helm("11-aligned");
-            game.SetThrottle(1);
             yield return Tap(Key.J);
             Say("warps",route.Active);
             while(route.Active && route.Progress<.45f) yield return Frames(1);
@@ -122,7 +119,6 @@ namespace Heliopause
             yield return Frames(2);
             game.StopTurn(Quaternion.LookRotation(route.Target));
             yield return Frames(2);
-            game.SetThrottle(1);
             yield return Tap(Key.J);
             while(route.Active) yield return Frames(1);
             yield return Frames(20);

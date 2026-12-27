@@ -283,7 +283,7 @@ namespace Heliopause
             yield return Frames(3);
             game.StopTurn(Quaternion.LookRotation(game.Route.Target));
             yield return Frames(2);
-            if(!game.Route.Begin(game.Path,game.Rotation,1)) throw new InvalidOperationException("Warp refused");
+            if(!game.Route.Begin(game.Path,game.Rotation)) throw new InvalidOperationException("Warp refused");
             string name=OceanWorld.Name(world).ToLowerInvariant();
             foreach(float km in new[]{12000f,9000,7000,5000,3000,1500,600,250})
             {

@@ -287,7 +287,6 @@ namespace Heliopause
                         .Invoke(game,new object[]{Expedition.Station.Helm});
                     if(!game.EngineOn) { Press(Key.I); yield return null; Press(); }
                     yield return Wait("drive",()=>game.DriveReady);
-                    game.SetThrottle(.35f);
                     Press(Key.H); yield return null; Press();
                     yield return Wait("aloft",()=>!crew.Me.Frame.Landed);
                 }

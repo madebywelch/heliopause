@@ -27,7 +27,7 @@ Close the standalone game and viewer before running Unity checks on the same Mac
 
 Run `Tools/Tests/flight-tests.sh` for both airframes in clean temporary copies. Set `HELIOPAUSE_SHIP=Kestrel` for the new airframe checks alone or `HELIOPAUSE_SHIP=Surveyor` for the original flight and world regression suite. The older editor capture scripts use Surveyor unless you explicitly select Kestrel. The checks cover hatch rain, ramp operation, crouching, the berth, drive isolation, audio cues, FPS, storm hold, high-speed traversal and transfers between worlds. Wildlife checks cover live plant contact, lookout rotation, alarm propagation, detours and the LIFE display. The tests also check terrain under the player and parked hull, gear overload, sunlight, vegetation and cloud exposure, and compare rock and water impacts. Set `UNITY_EDITOR` to the Unity executable for a custom install. The runner leaves the log on failure. It does not enter play mode in the open project.
 
-The Kestrel replay checks the 3.5-second ignition interlock, idle and partial reactor loads, thermal cutoff, smoke and the vent sound near the console. Surveyor compares a 2,000 m/s engine-off coast with gravitational propagation, restarts at 30% throttle and commands reverse at 30, 60 and 144 Hz. It also checks the shutdown cue and the cabin mix.
+The Kestrel replay checks the 3.5-second ignition interlock, idle and partial reactor loads, thermal cutoff, smoke and the vent sound near the console. Surveyor compares a 2,000 m/s engine-off coast with gravitational propagation, restarts under a lower speed limit and commands reverse at 30, 60 and 144 Hz. It also checks the shutdown cue and the cabin mix.
 
 ### Freight and solo progress
 
@@ -140,7 +140,7 @@ On approach the game prepares terrain along the projected flight path. Nearby fo
 
 Scan over open water for schools of Glassfin, winged Veilrays and surfacing Ridgewhales. Both life scanners share their identities. Up to 48 nearby marine animals follow local currents and avoid shallows.
 
-All four oceans have seeded currents. The hull drifts with the current, wind and waves when afloat. Turn the engines on, set 20% power and use **H** to lift into a position hold. The ocean surface follows the intact hull, windows, side extensions and engine housings. Cosmetic dents and tiny fittings do not change the cutout.
+All four oceans have seeded currents. The hull drifts with the current, wind and waves when afloat. Turn the engines on and use **H** to lift into a position hold. The ocean surface follows the intact hull, windows, side extensions and engine housings. Cosmetic dents and tiny fittings do not change the cutout.
 
 The terrain and plant generator sample the same spherical fields for heath, meadow, woodland and marsh. Elevation, moisture and shelter blend the regions across tile boundaries. Terrain color, tree density and low plant growth change together. A passing storm leaves the underlying biome intact. Keep the C# weights in `BiomeBlend` and the GPU weights in `Geology.hlsl` in sync.
 

@@ -312,7 +312,7 @@ public sealed class EngineWash : MonoBehaviour
             var inverse=Quaternion.Inverse(game.Rotation);
             var velocity=game.InOrbit?game.Path.LocalVelocity:game.Local.Velocity;
             float radial=0;
-            if(game.Throttle>=.2f && game.Altitude<=ProximityFlight.DeepAltitude &&
+            if(game.Powered && game.Altitude<=ProximityFlight.DeepAltitude &&
                 (game.Holding || command.sqrMagnitude>0))
                 radial=-ProximityFlight.TurnLoad(velocity,game.Altitude);
             if(game.Holding)
@@ -332,7 +332,7 @@ public sealed class EngineWash : MonoBehaviour
         if(game.Local.Lifting) command.y=Mathf.Max(.78f,command.y)*game.Local.LiftPressure;
         var loads=new Loads(command,game.Torque.x,game.Torque.y,game.RollTorque,game.RollCommand,kestrel!=null);
         float main=loads.forward*spool;
-        // At the 20% detent the power plant is loaded even though forward
+        // In a neutral hover the power plant is loaded even though forward
         // translation is zero. A transfer draws additional field power.
         // Neither draws propulsive pressure from a coasting main bell.
         float fieldLoad=game.Route.Active ? .36f+.22f*Mathf.Clamp01(game.Route.SpeedKm/1350) : 0;

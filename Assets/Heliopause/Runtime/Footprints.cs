@@ -16,8 +16,9 @@ namespace Heliopause
         internal const int Capacity=768;
         const float NearSpan=8, FarSpan=48;
         const int NearSize=2048, FarSize=4096;
-        // Blocks of wheel track on top of each other before the lowest is lost.
-        const int Buried=32;
+        // Blocks of wheel track on top of each other underfoot before the
+        // lowest is lost.
+        const int Buried=16;
         // How far a loaded boot sinks into the softest soil, in metres.
         const float Sinkage=.042f, SlipSinkage=.078f;
 
@@ -51,9 +52,9 @@ namespace Heliopause
         Map near, far;
         int next, planet;
         uint seed;
-        float refresh, wait;
+        float refresh, wait, late;
         int farSeen, wideSeen;
-        bool dirty, rolled, refaded, turn;
+        bool dirty, rolled, passing, turn;
 
         public int Count { get; private set; }
         public int Total => Left+Right;
@@ -92,7 +93,7 @@ namespace Heliopause
             }
 
             internal void Draw(CommandBuffer commands,Material sole,MaterialPropertyBlock block,GraphicsBuffer strikes,
-                Print[] trail,int oldest,Stamp4[] batch,int offset,Ruts ruts)
+                Print[] trail,int oldest,Stamp4[] batch,int offset,Ruts ruts,int deep)
             {
                 int count=0;
                 float reach=span*.5f+.5f;
@@ -122,7 +123,7 @@ namespace Heliopause
                     commands.DrawProcedural(Matrix4x4.identity,sole,0,MeshTopology.Triangles,6,until-drawn,block);
                     drawn=until;
                 }
-                for(int b=ruts.First(east,north,reach,Buried);b>=0;b=ruts.Next(b,east,north,reach))
+                for(int b=ruts.First(east,north,reach,deep);b>=0;b=ruts.Next(b,east,north,reach))
                 {
                     int older=drawn;
                     while(older<count && order[older]<=ruts.Born(b)) older++;
@@ -258,7 +259,11 @@ namespace Heliopause
                 }
                 ruts.Erode(refresh*(.0011f+.011f*rain));
                 refresh=0;
-                dirty=refaded=true;
+                // The broad maps follow in their own turns, never all at once.
+                // The last print to go still has to leave both.
+                rolled=true;
+                dirty|=Count==0 && !ruts.Any;
+                farSeen=wideSeen=-1;
             }
             ruts.Wash(this);
             if(near==null) return;
@@ -268,10 +273,13 @@ namespace Heliopause
             // A fresh ribbon starts under the wheels, where only the near map
             // is read. The broad maps take turns to catch up behind the rider.
             bool close=near.Follow(x,z), broad=far.Follow(x,z), wide=ruts.Follow(x,z);
+            // Someone riding past at a distance needs them under the wheels.
             wait-=Time.deltaTime;
+            late+=Time.deltaTime;
+            broad|=passing && late>.025f;
             if(wait<=0)
             {
-                if(turn) wide|=ruts.Version!=wideSeen;
+                if(turn) wide|=ruts.Any && ruts.Version!=wideSeen;
                 else broad|=ruts.Version!=farSeen;
                 turn=!turn;
                 wait=.06f;
@@ -279,19 +287,21 @@ namespace Heliopause
             if(close || broad || wide || dirty || rolled)
             {
                 commands.Clear();
-                if(close || dirty || rolled) near.Draw(commands,sole,block,strikes,trail,next,batch,0,ruts);
+                if(close || dirty || rolled) near.Draw(commands,sole,block,strikes,trail,next,batch,0,ruts,Buried);
                 if(broad || dirty)
                 {
-                    far.Draw(commands,sole,block,strikes,trail,next,batch,Capacity,ruts);
+                    far.Draw(commands,sole,block,strikes,trail,next,batch,Capacity,ruts,Ruts.Blocks);
                     farSeen=ruts.Version;
+                    late=0;
+                    passing=false;
                 }
-                if(wide || refaded)
+                if(wide)
                 {
                     ruts.DrawWide(commands);
                     wideSeen=ruts.Version;
                 }
                 Graphics.ExecuteCommandBuffer(commands);
-                dirty=rolled=refaded=false;
+                dirty=rolled=false;
             }
             ruts.Bind(East,North);
             near.Bind(East,North);

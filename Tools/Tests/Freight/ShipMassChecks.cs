@@ -13,6 +13,7 @@ namespace Heliopause
         public static void Run(Expedition game)
         {
             Dynamics();
+            Climb(game);
             var start=game.Mass;
             var manifest=game.Freight;
             Check(!manifest.Loaded && !game.Outside && start.CargoKg==0,"empty ledger at spawn");
@@ -49,6 +50,25 @@ namespace Heliopause
             }
         }
 
+        // The heaviest hold must still leave the world, with the limit untouched.
+        static void Climb(Expedition game)
+        {
+            var mass=new ShipMass(game.Model.IsSounder,WaterState.Full,game.Mass.TrikeKg,
+                3*new Shipment{Kind=FreightKind.Trade,Origin=1}.Kilograms,game.Mass.CellKg);
+            foreach(var (name,input,nose) in new[]{("Space",Vector3.up,0f),("W with the nose 35 degrees up",Vector3.forward,35f)})
+            {
+                var local=new ProximityFlight();
+                local.ManualEntry(0,0,400,Vector3.zero);
+                var path=local.Exit();
+                float seconds=0;
+                for(;seconds<200 && path.Altitude<Squall.AtmosphereTop;seconds+=1f/60)
+                    ProximityFlight.Fly(path,Quaternion.Euler(-nose,0,0),input,Expedition.LimitAt(game.Limiter),false,1f/60,
+                        accelerationScale:mass.AccelerationScale,dragScale:mass.DragScale);
+                Check(seconds<100,$"{name} took {seconds:F0} s to reach space with a full hold");
+                Debug.Log($"PASS {name} takes a full {game.Model.name} of {mass.Kilograms:F0} kg to space in {seconds:F0} s");
+            }
+        }
+
         public static void Trike(Expedition game,Shipment job,bool aboard)
         {
             var mass=game.Mass;
@@ -72,8 +92,8 @@ namespace Heliopause
             Check(heavy.AccelerationScale==.5f && heavy.DragScale==.5f && heavy.TurnScale==.5f,
                 "doubling mass halves force response");
             var g=Vector3.down*9.8f;
-            Vector3 Net(ShipMass mass,Vector3 stick,float power=1,bool hold=false) =>
-                g+ProximityFlight.Thrust(Quaternion.identity,stick,power,hold,Vector3.zero,g,100,1,.016f,
+            Vector3 Net(ShipMass mass,Vector3 stick,float limit=ProximityFlight.Unlimited,bool hold=false) =>
+                g+ProximityFlight.Thrust(Quaternion.identity,stick,limit,hold,Vector3.zero,g,100,1,.016f,
                     Vector3.zero,accelerationScale:mass.AccelerationScale,dragScale:mass.DragScale);
             foreach(var input in new[]{Vector3.forward,Vector3.right,Vector3.up})
             {
@@ -81,14 +101,14 @@ namespace Heliopause
                 Check(Vector3.Dot(light,input)>0 && (Net(heavy,input)*2-light).magnitude<.001f,
                     "forward, lateral and lift authority scale with mass");
             }
-            Check(Net(heavy,Vector3.zero,0)==g && Net(heavy,Vector3.zero,1,true).magnitude<.001f,
+            Check(Net(heavy,Vector3.zero,0)==g && Net(heavy,Vector3.zero,hold:true).magnitude<.001f,
                 "gravity remains unchanged, hover trim holds");
-            Vector3 OrbitDrive(ShipMass mass,float throttle) =>
-                ProximityFlight.Thrust(Quaternion.identity,Vector3.forward,throttle,false,
+            Vector3 OrbitDrive(ShipMass mass,float limit) =>
+                ProximityFlight.Thrust(Quaternion.identity,Vector3.forward,limit,false,
                     Vector3.forward*4000,g,ProximityFlight.OrbitHeight,0,.016f,Vector3.zero,
                     accelerationScale:mass.AccelerationScale,dragScale:mass.DragScale);
-            float orbital=OrbitDrive(stock,1).z;
-            Check(orbital>0 && Math.Abs(2*OrbitDrive(heavy,1).z-orbital)<.1f &&
+            float orbital=OrbitDrive(stock,ProximityFlight.Unlimited).z;
+            Check(orbital>0 && Math.Abs(2*OrbitDrive(heavy,ProximityFlight.Unlimited).z-orbital)<.1f &&
                 OrbitDrive(heavy,0)==Vector3.zero,"orbital thrust scales and engine cutoff adds no force");
             var wind=Vector3.right*15;
             Vector3 Drift(ShipMass mass) => ProximityFlight.Drag(wind,1,Quaternion.identity,mass.DragScale);
@@ -103,7 +123,7 @@ namespace Heliopause
                 float speed=800,distance=0;
                 for(int tick=0;tick<1200 && speed>.02f;tick++)
                 {
-                    var brake=ProximityFlight.Thrust(Quaternion.identity,Vector3.zero,1,true,Vector3.forward*speed,
+                    var brake=ProximityFlight.Thrust(Quaternion.identity,Vector3.zero,ProximityFlight.Unlimited,true,Vector3.forward*speed,
                         g,100,0,dt,Vector3.zero,accelerationScale:mass.AccelerationScale,dragScale:mass.DragScale);
                     distance+=(speed+.5f*brake.z*dt)*dt;
                     speed+=brake.z*dt;

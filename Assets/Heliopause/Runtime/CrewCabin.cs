@@ -42,7 +42,7 @@ namespace Heliopause
                 CargoDoorOpen=Bay.CargoDoor?.Open==true, CargoDoorProgress=Bay.CargoDoor?.Progress??0,
                 WetOpen=joinery.WetOpen, WetProgress=joinery.WetProgress,
                 DeckLight=systems.IsOn("Deck"), DoorsLocked=DoorsLocked,
-                Door=HatchAperture, HatchOpen=open, Engine=EngineOn, Throttle=Throttle,
+                Door=HatchAperture, HatchOpen=open, Engine=EngineOn, Limiter=Limiter,
                 Output=Output, Spool=EngineSpool, Translation=Translation,
                 Drive=weather.exhaust.ChamberDrive, Integrity=damage.Integrity,
                 Air=Atmosphere.Capture(), Water=systems.Water, Plumbing=systems.Plumbing,
@@ -158,7 +158,9 @@ namespace Heliopause
             EngineOn=frame.Engine;
             EngineSpool=frame.Spool;
             Output=frame.Output;
-            Throttle=frame.Throttle;
+            Limiter=frame.Limiter;
+            Cruising=Boosting=ThrustCut=AtLimit=false;
+            surge=limitHeld=0;
             if(EngineOn && !engines.isPlaying) engines.Play();
             MixEngine(Time.deltaTime);
 

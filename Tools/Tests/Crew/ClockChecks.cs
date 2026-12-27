@@ -55,7 +55,7 @@ namespace Heliopause
                 route.Observe(path,Vector2.zero);
                 var facing=Quaternion.LookRotation(route.Target);
                 route.Observe(path,new(facing.eulerAngles.y,facing.eulerAngles.x));
-                Verify(route.Begin(path,facing,.2f),"shared transfer has a clear departure");
+                Verify(route.Begin(path,facing),"shared transfer has a clear departure");
                 path=route.Advance(path,1,1.05);
                 var point=route.BarycentricPosition;
                 path=route.Drop(path);

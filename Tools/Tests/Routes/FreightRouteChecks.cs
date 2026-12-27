@@ -100,7 +100,7 @@ namespace Heliopause
                     Require(route.Select(world), "local depot unavailable");
                     var near = new Orbit(Math.PI - 299999 / radius);
                     route.Observe(near, Vector2.zero);
-                    Require(!route.OrbitalHop && !route.Begin(near, Quaternion.identity, 1) &&
+                    Require(!route.OrbitalHop && !route.Begin(near, Quaternion.identity) &&
                         route.TargetWorld == world, "near depot skipped by warp");
 
                     // Include the antipode, a westbound crossing of the seam,
@@ -116,7 +116,7 @@ namespace Heliopause
                         Require(route.OrbitalHop && route.Clear && Math.Abs(route.Target.y) < .001, "incorrect orbit bearing");
                         route.Observe(path, new Vector2(route.Error.x, -route.Error.y));
                         var facing = Quaternion.LookRotation(route.Target);
-                        Require(!route.Begin(path, facing, .1f) && route.Begin(path, facing, 1), "orbital ignition");
+                        Require(route.Begin(path, facing), "orbital ignition");
                         Require(math.distance(path.BarycentricPosition, route.BarycentricPosition) < .01,
                             "orbital warp jumped at departure");
                     }
@@ -176,7 +176,7 @@ namespace Heliopause
             Require(route.Select(other), "deep cruise destination");
             route.Observe(path, Vector2.zero);
             route.Observe(path, new Vector2(route.Error.x, -route.Error.y));
-            Require(route.Begin(path, Quaternion.LookRotation(route.Target), .2f) &&
+            Require(route.Begin(path, Quaternion.LookRotation(route.Target)) &&
                 Math.Abs(route.SpeedKm * 1000 - path.Speed) < .01, "warp lost departure speed");
             Require(VerifyDrift(path) < path.Speed, "gravity stopped affecting the outbound climb");
             path = route.Advance(path, route.SecondsLeft * .25f);
@@ -194,7 +194,7 @@ namespace Heliopause
                 for (int i = 0; i < 900; i++)
                 {
                     gravity.Advance(dt);
-                    ProximityFlight.Fly(neutral, Quaternion.identity, Vector3.zero, .2f, false, dt);
+                    ProximityFlight.Fly(neutral, Quaternion.identity, Vector3.zero, ProximityFlight.Unlimited, false, dt);
                     ProximityFlight.Fly(off, Quaternion.identity, Vector3.zero, 0, false, dt);
                 }
                 foreach (var ship in new[] { neutral, off })
@@ -260,12 +260,11 @@ namespace Heliopause
                 var blocked = new Orbit(math.atan2(-up.z, -up.y), math.asin(-up.x), origin);
                 route.Observe(blocked, Vector2.zero);
                 route.Observe(blocked, new Vector2(route.Error.x, -route.Error.y));
-                Require(!route.Clear && !route.Begin(blocked, Quaternion.identity, 1), "warp through departure world");
+                Require(!route.Clear && !route.Begin(blocked, Quaternion.identity), "warp through departure world");
                 route.Observe(path, Vector2.zero);
                 route.Observe(path, new Vector2(route.Error.x, -route.Error.y));
-                Require(!route.Begin(path, Quaternion.identity, .1f) && manifest.ActiveSlot == before,
-                    "preview or failed jump changed rack");
-                Require(route.Begin(path, Quaternion.identity, 1) && manifest.ActiveSlot == expected, "wrong active rack");
+                Require(manifest.ActiveSlot == before, "preview changed rack");
+                Require(route.Begin(path, Quaternion.identity) && manifest.ActiveSlot == expected, "wrong active rack");
                 for (int i = 0; i < 360 && route.Active; i++)
                 {
                     path = route.SecondsLeft <= .26f ? Capture(route, path) : route.Advance(path, .25f);
@@ -289,7 +288,7 @@ namespace Heliopause
         static void Fly(Orbit path, double x, double z, float deck)
         {
             const float dt = 1 / 30f;
-            float yaw = 0, pitch = 0, power = .2f, desiredYaw = 0, desiredPitch = 0;
+            float yaw = 0, pitch = 0, desiredYaw = 0, desiredPitch = 0;
             for (int frame = 0; frame < 120 * 30 && path.Altitude > 420; frame++)
             {
                 if (frame % 15 == 0)
@@ -302,12 +301,12 @@ namespace Heliopause
                 {
                     yaw = Mathf.MoveTowardsAngle(yaw, desiredYaw, 25 * dt);
                     pitch = Mathf.MoveTowards(pitch, desiredPitch, 25 * dt);
-                    // A full lever will carry the ship through final approach
-                    // at impact speed. Ease back to 65% at the 3 km mark.
-                    if (pitch > 30) power = Mathf.MoveTowards(power, path.Altitude <= 3000 ? .65f : 1, .32f * dt);
                 }
-                var input = Vector3.forward * Mathf.InverseLerp(.2f, 1, power);
-                yaw += ProximityFlight.Fly(path, Quaternion.Euler(pitch, yaw, 0), input, power, false, dt);
+                // An open limit would carry the ship through final approach at
+                // impact speed. Wind it down to 120 m/s at the 5 km mark.
+                var input = pitch > 30 ? Vector3.forward : Vector3.zero;
+                yaw += ProximityFlight.Fly(path, Quaternion.Euler(pitch, yaw, 0), input,
+                    path.Altitude <= 5200 ? 120 : ProximityFlight.Unlimited, false, dt);
             }
             var remaining = FreightRoute.Offset(path.Latitude, path.Angle, x, z);
             Require(path.Altitude <= 420 && remaining.magnitude < 600 && path.Speed < 150,

@@ -144,7 +144,7 @@ Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, fl
     o.tone = max(.2,1+grain*(.42+.20*loose)*(1-.7*packed));
 
     float2 sun = l.xz/max(.18,l.y);
-    Stones(o,xz,.034,(.10+.55*gravel)*(1-.75*turf),sun,footprint);
+    Stones(o,xz,.034,(.10+.55*gravel)*(1-.75*turf)*(1-.85*packed),sun,footprint);
     Stones(o,xz+3.7,.17,(.05+.34*gravel)*(1-.55*turf)*saturate(1-3*packed),sun,footprint);
     Stems(o,xz,.062,(.75*turf+.10*loose)*(1-packed),footprint);
     Stems(o,xz.yx+1.9,.041,(.85*turf+.06*loose)*(1-packed),footprint);

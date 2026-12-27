@@ -510,6 +510,52 @@ namespace Heliopause
             throw new InvalidOperationException("No low sun over this site.");
         }
 
+        // What the pilot reads while flying by W, wheel and Shift. It flies the
+        // ship away, so it runs alone.
+        static IEnumerator Controls()
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            game.HelmAction("Engine");
+            yield return Frames(100);
+            yield return Frames(20);
+            Save("controls-1-ready");
+            Press(Key.Space);
+            yield return Frames(210);
+            Press(Key.W);
+            yield return Frames(75);
+            yield return Frames(20);
+            Save("controls-2-go");
+            game.SetLimiter(Expedition.LimiterAt(100));
+            yield return Frames(300);
+            Save("controls-3-at-limit");
+            game.SetLimiter(Expedition.LimiterAt(600));
+            Press(Key.W,Key.LeftShift);
+            yield return Frames(90);
+            yield return Frames(20);
+            Save("controls-4-boost");
+            Press();
+            game.HelmAction("Cruise");
+            yield return Frames(20);
+            Press(Key.V);
+            yield return Frames(1);
+            Press();
+            yield return Frames(20);
+            Save("controls-5-cruise-outside");
+            Press(Key.V);
+            yield return Frames(1);
+            Press(Key.X);
+            yield return Frames(120);
+            yield return Frames(20);
+            Save("controls-6-brake");
+            Press();
+            game.SetPaused(true);
+            yield return Frames(20);
+            Save("controls-7-keys");
+            game.SetPaused(false);
+        }
+
         static object Get(object from,string name)
         {
             for(var type=from.GetType();type!=null;type=type.BaseType)
@@ -2305,7 +2351,7 @@ namespace Heliopause
             Set(game,"GearDown",true);
             Set(game,"EngineOn",engine);
             Set(game,"EngineSpool",engine?1f:0f);
-            Set(game,"Throttle",engine?.2f:0f);
+            Set(game,"ThrustCut",false);
             Set(game,"Holding",false);
             // Bring the ground to the new pose before the first contact query.
             game.weather.Simulate(game,1e-4f);
@@ -2366,7 +2412,7 @@ namespace Heliopause
                 if(t>=next) { Log(label,t); next+=every; }
             }
             Press();
-            Debug.Log(FormattableString.Invariant($"LOOK {label} RESULT jolt={jolt*1000:F1} mm at {at:F2} s, fastest slide={slide:F2} m/s, tumbled={tumbled} landed={!game.Hovering} hatch={game.steps.CanOpen} freight={game.FreightLanded} lever={game.Throttle:F2} legs={game.damage.LegsIntact} speed={game.Local.Velocity.magnitude:F4}"));
+            Debug.Log(FormattableString.Invariant($"LOOK {label} RESULT jolt={jolt*1000:F1} mm at {at:F2} s, fastest slide={slide:F2} m/s, tumbled={tumbled} landed={!game.Hovering} hatch={game.steps.CanOpen} freight={game.FreightLanded} legs={game.damage.LegsIntact} speed={game.Local.Velocity.magnitude:F4}"));
         }
 
         static IEnumerator Still(string label,Vector3 eye,Vector3 target,float fov)
@@ -2479,7 +2525,6 @@ namespace Heliopause
                 yield return Frames(400);
                 Set(game,"EngineOn",true);
                 Set(game,"EngineSpool",1f);
-                Set(game,"Throttle",.2f);
                 Press(Key.Space);
                 float t=0;
                 int shot=0;
@@ -2753,22 +2798,22 @@ namespace Heliopause
             }
             // The descent key let go at, or soon after, first contact.
             if(Wanted("gear-release"))
-                foreach(float lever in new[]{.2f,.25f,.35f,.5f,1f})
+                foreach(var boost in new[]{false,true})
                 foreach(float hold in new[]{0f,.2f,.6f})
                 {
                     Drop(.45f,.8f,rest,true);
-                    Set(game,"Throttle",lever);
-                    yield return Fly(FormattableString.Invariant($"gear-release lever {lever:F2} hold {hold:F1}"),9,t=>t<hold ? new[]{Key.C} : Array.Empty<Key>(),3);
+                    yield return Fly(FormattableString.Invariant($"gear-release boost {boost} hold {hold:F1}"),9,
+                        t=>t>=hold ? Array.Empty<Key>() : boost ? new[]{Key.C,Key.LeftShift} : new[]{Key.C},3);
                 }
             // Drives and steering with the shoes loaded.
             if(Wanted("gear-drive"))
-                foreach(var (name,held,lever) in new[]{("C+W",new[]{Key.C,Key.W},.2f),("W",new[]{Key.W},.2f),("C+D",new[]{Key.C,Key.D},.2f),
-                    ("C+W 60%",new[]{Key.C,Key.W},.6f),("C+E",new[]{Key.C,Key.E},.2f),("Space",new[]{Key.Space},.2f),("H",new[]{Key.H},.2f)})
+                foreach(var (name,held) in new[]{("C+W",new[]{Key.C,Key.W}),("W",new[]{Key.W}),("C+D",new[]{Key.C,Key.D}),
+                    ("C+W+Shift",new[]{Key.C,Key.W,Key.LeftShift}),("C+E",new[]{Key.C,Key.E}),("Space",new[]{Key.Space}),("H",new[]{Key.H})})
                 {
                     Drop(.35f,.8f,rest,true);
                     bool raised=false;
                     yield return Fly("gear-drive "+name,9,t=>{
-                        if(t>=0 && !raised) { raised=true; Set(game,"Throttle",lever); if(name=="H") Set(game,"Holding",true); }
+                        if(t>=0 && !raised) { raised=true; if(name=="H") Set(game,"Holding",true); }
                         return t<0 ? new[]{Key.C} : name!="H" && t<3 ? held : Array.Empty<Key>(); });
                 }
             if(Wanted("gear-wreck"))
@@ -2902,6 +2947,14 @@ namespace Heliopause
             Debug.Log($"LOOK {SystemInfo.graphicsDeviceName} sun={RenderSettings.sun?.transform.forward} world={OceanWorld.World}");
             var light=-RenderSettings.sun.transform.forward;
             float sunward=Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg;
+
+            if(Only=="controls")
+            {
+                yield return Controls();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
 
             if(Only.StartsWith("prints"))
             {

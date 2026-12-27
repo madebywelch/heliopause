@@ -8,6 +8,8 @@ namespace Heliopause
     public sealed partial class Transfer
     {
         public const float WarpReserve=6;
+        // Mean field speed in km/s between worlds and around one.
+        const float LaneKm=900, HopKm=500;
         const float RadiusKm=(float)OceanWorld.Radius/1000;
         const float CaptureKm=RadiusKm+ProximityFlight.OrbitHeight/1000;
         Orbit forecast;
@@ -255,7 +257,7 @@ namespace Heliopause
         }
 
         static bool CanAssist(Expedition game) =>
-            game.InOrbit && !game.DoorOpen && game.DriveReady && game.Throttle>=.2f &&
+            game.InOrbit && !game.DoorOpen && game.DriveReady &&
             game.PowerPercent>=WarpReserve && game.systems.IsOn("Instruments");
 
         public void CancelAssist(Expedition game)
@@ -378,10 +380,10 @@ namespace Heliopause
                 Lit(downrange,epoch+180) && Lit(downrange,epoch+250);
         }
 
-        public bool Begin(Orbit path,Quaternion orientation,float throttle)
+        public bool Begin(Orbit path,Quaternion orientation)
         {
             int destination=TargetFor(path.World);
-            if(Active || !Clear || !Aligned || !float.IsFinite(throttle) || throttle<.2f) return false;
+            if(Active || !Clear || !Aligned) return false;
             double3 radial,heading=default;
             if(OrbitalHop)
             {
@@ -402,11 +404,11 @@ namespace Heliopause
             Orientation=aligned;
             // On a long crossing extend the warp field in cruise, keeping
             // its burn inside the same battery reserve as a local crossing.
-            duration=Mathf.Min(travel,31000)/Mathf.Lerp(420,1120,Mathf.Clamp01(throttle));
+            duration=Mathf.Min(travel,31000)/LaneKm;
             // A local recapture may start only a few kilometres above the
             // shell. Limit launch acceleration to fit that first turn.
             if(OrbitalHop)
-                duration=Mathf.Max(4,travel/Mathf.Lerp(250,580,Mathf.Clamp01(throttle)));
+                duration=Mathf.Max(4,travel/HopKm);
             else if(destination==path.World)
                 duration=Mathf.Max(duration,.7f*Mathf.Sqrt(travel*1000/(float)(path.Altitude-ProximityFlight.OrbitHeight)));
             Active=true;

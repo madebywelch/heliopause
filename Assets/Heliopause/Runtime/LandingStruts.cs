@@ -102,7 +102,7 @@ namespace Heliopause
         // Returns false when the ordinary flight and crash solvers apply: in
         // the air, on fewer than four legs, on the belly, or arriving faster
         // than the struts can take. Shoes that already bear slide to a stop.
-        bool Ride(Expedition game,Vector3 input,float power,float dt,Quaternion prior,in ShipMass mass,Vector3 wind,Vector3 correction)
+        bool Ride(Expedition game,Vector3 input,float limit,float dt,Quaternion prior,in ShipMass mass,Vector3 wind,Vector3 correction)
         {
             if(Seated && !Active) return true;
             var pose=game.Rotation;
@@ -132,7 +132,7 @@ namespace Heliopause
             int steps=Mathf.CeilToInt(dt/StrutStep);
             float step=dt/steps, carried=0, stroke=liftStroke, touch=ContactSpeed;
             float density=Squall.DensityAt(Position.y);
-            float jets=Active && power>=.2f ? 1-Mathf.Exp(-4.8f*step) : 0;
+            float jets=Active && limit>0 ? 1-Mathf.Exp(-4.8f*step) : 0;
             var lean=Spin(Quaternion.identity,LandingGear.Feet[1]-centre,Vector3.up*(JetLean*gravity*step));
             bool planted=Sprung, touching=Sprung, arrived=false, belly=false;
             var rotation=prior;
@@ -181,8 +181,8 @@ namespace Heliopause
                         command.z*=free;
                         if(command.y<0) command.y*=.35f;
                     }
-                    var thrust=Thrust(rotation,command,power,game.Holding,v,Vector3.down*gravity,
-                        Mathf.Max(0,height),density,step,correction,game.EngineSpool,mass.AccelerationScale,mass.DragScale);
+                    var thrust=Thrust(rotation,command,limit,game.Holding,v,Vector3.down*gravity,
+                        Mathf.Max(0,height),density,step,correction,game.EngineSpool,mass.AccelerationScale*game.BoostGain,mass.DragScale,game.Boosting);
                     if(lifting)
                     {
                         stroke=Mathf.Min(1,stroke+step*Mathf.Lerp(.45f,1,game.EngineSpool)/.84f);
@@ -251,7 +251,7 @@ namespace Heliopause
                 // A pilot who leans on a leg, or holds a hover, keeps part of
                 // the weight on the jets. Left alone on all four shoes, the
                 // jets hand the rest over and finish the landing.
-                bool descending=!lifting && input.y<=0 && !(game.Holding && power>=.2f);
+                bool descending=!lifting && input.y<=0 && !(game.Holding && limit>0);
                 bool steady=helm.sqrMagnitude<.0001f;
                 idle=descending && steady && shoes==4 && v.sqrMagnitude<.04f ? idle+dt : 0;
                 relief=idle>SetDownDelay ? Mathf.Min(1,relief+dt) : Mathf.Max(0,relief-3*dt);

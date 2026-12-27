@@ -29,7 +29,9 @@ namespace Heliopause
     public sealed partial class CargoTrike
     {
         internal RollingGear Gear => new(Root.position,Root.rotation,steer,Throttle,
-            Loaded ? game.Manifest.CarriedBy(game.FreightPeer)?.Kilograms ?? 0 : 0);
+            Loaded ? game.Manifest.CarriedBy(game.FreightPeer)?.Kilograms ?? 0 : 0,
+            // A wheel that hops leaves the ground unmarked.
+            new(Model.Springs.Front.Airborne,Model.Springs.Left.Airborne,Model.Springs.Right.Airborne));
     }
 
     public sealed partial class Footprints
@@ -47,7 +49,10 @@ namespace Heliopause
             land.Tide();
             int before=land.ruts.Version;
             (land.vehicles[slot]??=new Rolling()).Advance(land,gear,dt);
-            land.rolled|=land.ruts.Version!=before && (gear.Position-game.eyes.transform.position).sqrMagnitude<36;
+            if(land.ruts.Version==before) return;
+            float away=(gear.Position-game.eyes.transform.position).magnitude;
+            land.rolled|=away<6;
+            land.passing|=away is >5 and <28;
         }
 
         internal Ruts Tracks => ruts;
@@ -214,28 +219,32 @@ namespace Heliopause
                 }
             }
 
-            bool Visible(int s,double east,double north,float reach)
+            // Share of a block's bounds inside a square window.
+            float Within(int s,double east,double north,float reach)
             {
                 var b=blocks[s%Blocks];
-                if(b.serial!=s || b.count==0 || clock-b.laid>=1) return false;
+                if(b.serial!=s || b.count==0 || clock-b.laid>=1) return 0;
                 float x=(float)(b.east-east), z=(float)Math.IEEERemainder(b.north-north,2*Math.PI*OceanWorld.Radius);
-                return x+b.min.x<reach && x+b.max.x>-reach && z+b.min.y<reach && z+b.max.y>-reach;
+                float w=Mathf.Min(x+b.max.x,reach)-Mathf.Max(x+b.min.x,-reach), h=Mathf.Min(z+b.max.y,reach)-Mathf.Max(z+b.min.y,-reach);
+                return w>0 && h>0 ? w*h/((b.max.x-b.min.x)*(b.max.y-b.min.y)) : 0;
             }
 
             // Oldest block worth replaying in a square window. Someone going
             // round in circles buries the rest, and the replay stays bounded.
-            internal int First(double east,double north,float reach,int most)
+            // Only what lies inside counts, or loops beside an old track
+            // would erase it.
+            internal int First(double east,double north,float reach,float most)
             {
                 int first=-1;
                 for(int s=serial-1;s>=Mathf.Max(0,serial-Blocks) && most>0;s--)
-                    if(Visible(s,east,north,reach)) (first,most)=(s,most-1);
+                    if(Within(s,east,north,reach) is >0 and var share) (first,most)=(s,most-share);
                 return first;
             }
 
             // Next in order of age.
             internal int Next(int after,double east,double north,float reach)
             {
-                for(int s=after+1;s<serial;s++) if(Visible(s,east,north,reach)) return s;
+                for(int s=after+1;s<serial;s++) if(Within(s,east,north,reach)>0) return s;
                 return -1;
             }
 
@@ -249,7 +258,7 @@ namespace Heliopause
                 commands.SetGlobalVector(Window,new Vector4(2/span,texel,block%Blocks*Span,clock));
                 commands.SetGlobalVector(Origin,new Vector4((float)(b.east-east),
                     (float)Math.IEEERemainder(b.north-north,2*Math.PI*OceanWorld.Radius),
-                    Mathf.Clamp01((block+Blocks-serial)/(float)Fading),0));
+                    Mathf.Clamp01((block+Blocks-serial+1-blocks[(serial-1)%Blocks].count/(float)Span)/Fading),0));
                 commands.DrawProcedural(Matrix4x4.identity,tyre,pass,MeshTopology.Triangles,6,b.count);
             }
 
@@ -329,6 +338,12 @@ namespace Heliopause
             Quaternion facing;
             int block=-1,frame=-2,world;
             bool settled;
+
+            // Three wheels in step would print the same lumps side by side.
+            internal Rolling()
+            {
+                for(int i=0;i<pens.Length;i++) pens[i].rolled=(149+307*i)*TreadPitch;
+            }
 
             internal float Depth(int wheel) => pens[wheel].down ? pens[wheel].last.depth : 0;
             internal float Smear(int wheel) => pens[wheel].down ? pens[wheel].last.smear : 0;
@@ -527,7 +542,7 @@ namespace Heliopause
                         pen.tip=ruts.Add(block);
                     }
                 }
-                pen.rolled=Mathf.Repeat(pen.rolled+moved*direction,64*TreadPitch);
+                pen.rolled=Mathf.Repeat(pen.rolled+moved*direction,1024*TreadPitch);
                 Lead(ruts,ref pen,t);
             }
 

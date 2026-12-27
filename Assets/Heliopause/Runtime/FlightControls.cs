@@ -1,0 +1,110 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Heliopause
+{
+    // W means go, the limiter says how fast and Shift is boost. The machine
+    // that owns the ship owns this state. Crew aboard read its limiter from
+    // CrewFrame and see the rest as speed, engine load and battery draw.
+    public sealed partial class Expedition
+    {
+        public const float BoostReserve=10;
+        const float SlowestLimit=10, LimitSpan=2000, WheelSteps=30;
+        // Eight kWh for each second of full push. Holding a speed costs far less.
+        const float BoostKW=28800, BoostThrust=1.8f;
+        internal const float BoostSpeed=2;
+
+        // Position on a logarithmic scale, so one wheel step is the same
+        // proportion of speed at a landing pad and between planets. It starts
+        // open: W already builds speed gently, and a pilot who never finds the
+        // wheel must still be able to leave a planet.
+        public float Limiter { get; private set; }=1;
+        public bool Cruising { get; private set; }
+        public bool Boosting { get; private set; }
+        internal float BoostGain => Boosting ? BoostThrust : 1;
+        // A crash cuts thrust until the pilot asks for it again. Otherwise the
+        // flight computer would drag the wreck back up to a hover.
+        public bool ThrustCut { get; private set; }
+        public bool Powered => DriveReady && !ThrustCut;
+        // Zero means no thrust at all, including lift. Orbital speed is above
+        // most limits, so in space boost has to push whatever the wheel says.
+        public float SpeedCap => !Powered ? 0 : !Boosting ? LimitAt(Limiter) :
+            InOrbit ? ProximityFlight.Unlimited : LimitAt(Limiter)*BoostSpeed;
+        // In vacuum nothing drags on the hull, so W above the limit is a coast.
+        public bool AtLimit { get; private set; }
+        // In the air, say so for a few seconds once W has met the limit.
+        public bool LimitReached => AtLimit || limitHeld is >1.5f and <10;
+        float surge, limitHeld;
+
+        public static float LimitAt(float setting)
+        {
+            if(setting>=1) return ProximityFlight.Unlimited;
+            float speed=SlowestLimit*Mathf.Pow(LimitSpan,Mathf.Max(0,setting));
+            float unit=Mathf.Pow(10,Mathf.Floor(Mathf.Log10(speed)+.001f)-1);
+            return Mathf.Round(speed/unit)*unit;
+        }
+
+        public static float LimiterAt(float speed) =>
+            speed>SlowestLimit ? Mathf.Clamp01(Mathf.Log(speed/SlowestLimit)/Mathf.Log(LimitSpan)) : 0;
+
+        public string LimitText => Limiter>=1 || Boosting && InOrbit ? "MAX" : SpeedText(LimitAt(Limiter)*(Boosting?BoostSpeed:1));
+
+        internal static string SpeedText(float metres) => metres>=1000 ?
+            $"{metres*.001f:0.0#} KM/S" : $"{metres:0} M/S";
+
+        public void SetLimiter(float value)
+        {
+            if(Seat==Station.Helm && float.IsFinite(value)) Limiter=Mathf.Clamp01(value);
+        }
+
+        // A notched wheel reports 1 or 120 a step by platform and a trackpad
+        // reports fractions. Bound a flick so it cannot cross the whole scale.
+        void ScrollLimiter(Mouse mouse)
+        {
+            float wheel=mouse.scroll.ReadValue().y;
+            if(wheel==0) return;
+            if(Mathf.Abs(wheel)>12) wheel/=120;
+            SetLimiter(Limiter+Mathf.Clamp(wheel,-3,3)/WheelSteps);
+        }
+
+        void Boost(bool wanted,bool pressed)
+        {
+            if(wanted && PowerPercent<=BoostReserve)
+            {
+                if(pressed) Notify($"BOOST NEEDS {BoostReserve:0}% BATTERY",1.5f);
+                wanted=false;
+            }
+            wanted&=Powered;
+            if(wanted && !Boosting) sounds.Boost();
+            Boosting=wanted;
+        }
+
+        // Power follows demand. Idle carries the lift field, a steady W only
+        // what the present speed needs, and a hard acceleration most of the drive.
+        float Demand(Vector3 input,float dt)
+        {
+            bool flying=Powered && (InOrbit || Hovering);
+            float effort=!flying ? 0 : input==Vector3.zero ? Holding ? Mathf.Clamp01(PilotSpeed/150) : 0 :
+                ProximityFlight.Effort(Rotation,input,SpeedCap,Altitude,Boosting,InOrbit?Path.LocalVelocity:Local.Velocity);
+            surge=Mathf.MoveTowards(surge,Boosting?effort:0,dt*3);
+            if(!flying) return 0;
+            if(Planted(input)) return .2f;
+            if(Boosting) return Mathf.Lerp(.4f,1,effort);
+            if(Holding) return Mathf.Lerp(.2f,.7f,effort);
+            if(input.z<0) return .6f;
+            float load=input.x!=0 || input.y!=0 ? .36f : .2f;
+            if(input.z>0 && !AtLimit)
+            {
+                float pace=LimiterAt(PilotSpeed);
+                load=Mathf.Max(load,.2f+.8f*Mathf.Max(pace*pace,.7f*effort));
+            }
+            return load;
+        }
+
+        // Loaded shoes lock the drives out. Only lift is worth any power.
+        bool Planted(Vector3 input) => !InOrbit && Local.Sprung && input.y<=0;
+
+        // Speed along the nose.
+        float CourseSpeed => Vector3.Dot(InOrbit?Path.LocalVelocity:Local.Velocity,Rotation*Vector3.forward);
+    }
+}

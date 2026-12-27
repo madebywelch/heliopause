@@ -226,7 +226,6 @@ namespace Heliopause
             if(Selected || inspecting)
             {
                 if(!game.EngineOn) return "Ignition required";
-                if(NeedCoast(game)) return game.Throttle<.2f ? "More thrust needed" : "Coast while waiting";
                 if(route.WaitRequired) return $"Clear in {route.WaitSeconds/30:0} s at 30×";
                 if(route.OrbitalHop) return "Follow orbit to depot";
                 return route.Aligned ? "Aligned" : "Auto alignment";
@@ -234,8 +233,7 @@ namespace Heliopause
             if(game.Warp>1) return "Time 30×    T resume";
             if(OverTag) return "Click to select";
             if(!game.EngineOn) return "I ignite   /   Opt + click";
-            if(game.Throttle<.2f) return "Shift to 20% throttle";
-            if(route.WaitRequired) return NeedCoast(game) ? "Ctrl to 20% to wait" : "Blocked   J to wait";
+            if(route.WaitRequired) return "Blocked   J to wait";
             return Free ? "Select destination" : "J warp   /   Opt + click";
         }
 
@@ -245,24 +243,14 @@ namespace Heliopause
             if(route.Active) return "Exit warp";
             if(route.Assisting) return "Cancel guidance";
             if(!game.EngineOn) return "Start engines";
-            if(NeedCoast(game)) return "Set 20% throttle";
             if(route.OrbitalHop) return "Orbital warp";
             return route.WaitRequired ? "Wait 30× + warp" : route.Aligned ? "Warp" : "Align + warp";
         }
 
-        // Long waits at full output can deplete a pack before the lane opens.
-        // Offer a positive coast action rather than moving the lever silently.
-        static bool NeedCoast(Expedition game) => game.Throttle<.2f ||
-            game.InOrbit && game.Route.WaitRequired && game.Throttle>.2f;
-
         internal void Activate(Expedition game)
         {
             var route=game.Route;
-            if(!route.Active && !route.Assisting)
-            {
-                if(!game.EngineOn) { game.HelmAction("Engine"); return; }
-                if(NeedCoast(game)) { game.SetThrottle(.2f); return; }
-            }
+            if(!route.Active && !route.Assisting && !game.EngineOn) { game.HelmAction("Engine"); return; }
             game.HelmAction("Jump");
             Selected=false;
         }

@@ -182,6 +182,8 @@ namespace Heliopause
             Cue(door,opening?hatchOpen:hatchClose);
         }
         public void Lift() => Cue(takeoff,lift=lifts.Next());
+        // The same jets at once, on a drive that is already running.
+        public void Boost() => Cue(takeoff,lifts.Next(),1.2f);
 
         internal AudioClip Leaf(bool opening) => (opening?leafOpen:leafClose).Next();
 

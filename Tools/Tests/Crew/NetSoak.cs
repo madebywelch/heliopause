@@ -56,7 +56,7 @@ namespace Heliopause
                     f.Altitude=140+20*Math.Sin(t*.4);
                     f.Velocity=new((float)(-speed*Math.Sin(s)),(float)(8*Math.Cos(t*.4)),(float)(speed*Math.Cos(s)));
                     f.Rotation=new(0,(float)Math.Sin(-s*.5),0,(float)Math.Cos(-s*.5));
-                    f.Throttle=f.Drive=f.Output=(float)(.5+.3*Math.Sin(t));
+                    f.Limiter=f.Drive=f.Output=(float)(.5+.3*Math.Sin(t));
                     f.Engine=true;
                     break;
                 default: // Orbit.

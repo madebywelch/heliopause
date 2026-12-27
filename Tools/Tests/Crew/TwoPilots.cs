@@ -422,9 +422,8 @@ namespace Heliopause
                 if(!game.EngineOn) yield return Tap(Key.I);
                 yield return Wait("captain ready with passenger carrying",()=>game.DriveReady &&
                     game.Seat==Expedition.Station.Helm && !game.DoorOpen && game.damage.CanSeal);
-                game.SetThrottle(.45f);
                 yield return Tap(Key.Space);
-                Verify(game.FreightLanded && Mathf.Approximately(game.Throttle,.2f) &&
+                Verify(game.FreightLanded && !game.Hovering &&
                     game.Message.Contains("CARGO"),"Space leaves the ship safely parked with loose cargo");
                 yield return Tap(Key.H);
                 Verify(!game.Hovering && !game.Holding,"hover cannot bypass the cargo interlock");
@@ -560,7 +559,6 @@ namespace Heliopause
                 typeof(Expedition).GetProperty(nameof(game.Path)).SetValue(game,orbit);
                 typeof(Expedition).GetProperty(nameof(game.InOrbit)).SetValue(game,true);
                 Verify(game.Route.Select(destination),"outbound destination selected");
-                game.SetThrottle(.74f);
                 // Allow automatic gear stow to post its own flight warning first.
                 yield return Wait("orbital gear stowed",()=>!game.GearDown && Find(Owner).Frame.Orbit);
                 yield return Tap(Key.J);
@@ -599,9 +597,51 @@ namespace Heliopause
             yield return Sync("homebound");
         }
 
+        // The captain owns limit, boost and cruise. The passenger must see each
+        // as the same limit, speed and engine load. Stay below gear stow speed.
+        IEnumerator CheckDrive(int host)
+        {
+            double latitude=game.Local.Latitude,longitude=game.Local.Longitude,height=game.Local.Position.y;
+            var pose=game.Rotation;
+            float Speed() => Find(host).Frame.Velocity.magnitude;
+            if(IsHost)
+            {
+                game.Local.ManualEntry(latitude,longitude,height+400,Vector3.zero);
+                game.SetLimiter(Expedition.LimiterAt(40));
+                KeyState(Key.W);
+            }
+            yield return Wait("both pilots see W hold the captain's 40 m/s limit",()=>Mathf.Abs(Speed()-40)<2 &&
+                game.LimitText=="40 M/S" && Mathf.Abs(game.PilotSpeed-40)<3);
+            Verify(Mathf.Abs(game.Output-Find(host).Frame.Output)<.1f && game.Output>.1f,$"both hear engine load {game.Output:F2}");
+            yield return Sync("limited");
+            if(IsHost) KeyState(Key.W,Key.LeftShift);
+            yield return Wait("both pilots see the boost pass the limit",()=>Speed()>70 && game.PilotSpeed>70);
+            Verify(game.Boosting==IsHost,"boost belongs to the captain's machine");
+            yield return Sync("boosted");
+            if(IsHost)
+            {
+                KeyState();
+                game.HelmAction("Cruise");
+            }
+            yield return Wait("boost ends at the limit",()=>Mathf.Abs(Speed()-40)<2 && Mathf.Abs(game.PilotSpeed-40)<3);
+            yield return new WaitForSecondsRealtime(2);
+            Verify(Mathf.Abs(game.PilotSpeed-40)<3 && game.Cruising==IsHost,$"cruise carries both on at {game.PilotSpeed:F1} m/s with no key held");
+            yield return Sync("cruised");
+            if(IsHost) KeyState(Key.X);
+            yield return Wait("X stops the ship for both",()=>Speed()<1 && game.PilotSpeed<1 && Find(host).Frame.Holding);
+            if(IsHost)
+            {
+                KeyState();
+                game.SetLimiter(1);
+                game.StopTurn(pose);
+                game.Local.ManualEntry(latitude,longitude,height,Vector3.zero);
+            }
+            yield return Wait("the open limit reaches the passenger",()=>game.LimitText=="MAX" && game.Local.Position.y<height+20);
+            yield return Sync("driven");
+        }
+
         IEnumerator Jump()
         {
-            game.SetThrottle(.74f);
             game.Route.Observe(game.Path,game.Attitude);
             game.StopTurn(Quaternion.LookRotation(game.Route.Target));
             yield return null;
@@ -751,11 +791,9 @@ namespace Heliopause
             {
                 yield return Tap(Key.I);
                 yield return Wait("captain starts drive with a rider on the ramp",()=>game.DriveReady);
-                game.SetThrottle(.36f);
                 yield return Tap(Key.Space);
                 Verify(!game.Hovering && game.FreightLanded && game.Message.Contains("CREW") &&
                     game.ObservedRamp.Open && !game.DoorsLocked,"rider interlock holds the ship without closing the ramp");
-                game.SetThrottle(0);
                 yield return Tap(Key.I);
             }
             yield return Sync("ramp-clearance");
@@ -1005,7 +1043,6 @@ namespace Heliopause
             {
                 yield return Tap(Key.I);
                 yield return Wait("pilot starts drive",()=>game.DriveReady);
-                game.SetThrottle(.2f);
                 yield return Tap(Key.H);
             }
             yield return Wait("captain lifts with passenger",()=>Find(host).Frame.Altitude>prior+1.5 && game.Local.Position.y>prior+1.5 && !Find(host).Frame.Landed);
@@ -1017,6 +1054,7 @@ namespace Heliopause
             yield return Wait("both crew see the sealed and locked ship",()=>game.DoorsLocked &&
                 !game.DoorOpen && game.ObservedRamp.Safe && game.seal.enabled);
             yield return Sync("sealed");
+            yield return CheckDrive(host);
             if(IsHost) KeyState(Key.C);
             yield return Wait("captain and passenger return to ground",()=>Find(host).Frame.Landed && game.Local.Position.y<prior+.5);
             if(IsHost) KeyState();

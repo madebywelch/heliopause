@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0030 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0031 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -8,11 +8,27 @@ For playtest feedback, read the four-digit **Build** number at the top right of 
 
 Choose **Fair weather** or **Storm front** on the title screen, then click **New session** to start a fresh flight. **Enter** continues your saved flight if one exists. The weather keeps changing after you start. Open **Controls & settings** to review the keys or change steering and audio settings.
 
-1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. Press **I** to start the engines. In the engine room the shield vibrates and the mounts rattle more at high speed or high reactor temperature. You can lift, steer and apply throttle immediately. A cold engine builds thrust over 2.2 seconds. Restarting while the turbines are still spinning shortens the run-up. Hold **Left Shift** to set 20% throttle.
-2. Hold **Space** to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** and increase throttle to climb faster. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
-3. Release **Space** to fly where the nose points. The throttle stays where you set it, even when you leave the chair. At speed, compare your heading with your ground track. Turning the nose or firing the lift jets takes time to bend your flight path. In atmospheric flight, holding **Left Ctrl** reduces throttle to 20%. Release and press again to go below 20% and cut powered lift. Hold **C** to descend under power.
-4. Use the mouse or arrow keys to steer. **Q** and **E** roll the ship. **R** levels the nose and wings. **H** brakes and holds position at 20% power. The ship leans into crosswinds and steers its jets to oppose drift. Press **H** again to release, change throttle or use a translation control. You can also start a hover from the ground with **H** at 20% or more.
-5. Press **V** for an exterior view. The throttle gauge stays visible outside and appears briefly after throttle changes in the cockpit. Press **F** to stand up. Both front seats return you to the center aisle. **Esc** opens settings and the control list.
+1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. Press **I** to start the engines. In the engine room the shield vibrates and the mounts rattle more at high speed or high reactor temperature. The ship is ready at once. There is no throttle to set: engine power follows what you ask for. A cold engine builds thrust over 2.2 seconds. Restarting while the turbines are still spinning shortens the run-up.
+2. Hold **Space** to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** to climb. It takes about a minute to reach space. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
+3. Hold **W** to fly where the nose points. The ship gathers speed for as long as you hold it. Let go and it glides to a hover. Roll the **mouse wheel** down to set a **speed limit**, from **MAX** to 10 m/s. The ship then holds that speed. The limit covers **W**, **S**, **A** and **D**. **Space** and **C** set their own pace, slow near the ground and faster high up. Hold **Shift** to boost: harder acceleration, a faster climb and twice the limit. In space it pushes past the limit altogether. A full push costs about 1% of the battery every three seconds and holding a speed costs very little. Boost stops at 10% charge. At speed, compare your heading with your ground track. Turning the nose or firing the lift jets takes time to bend your flight path.
+4. Use the mouse or arrow keys to steer. **Q** and **E** roll the ship. **R** levels the nose and wings. Hold **X** to brake hard, even with **W** down. The ship then holds its position, leans into crosswinds and steers its jets to oppose drift until you move. **H** does the same with one press, lifts off from the ground and releases the hold when pressed again. Press **Z** to cruise: the ship flies on as if you held **W**, even after you leave the chair. **Z**, **S**, **X** or **H** ends it.
+5. Press **V** for an exterior view. The speed gauge stays visible outside and appears in the cockpit when you change the limit, reach it, boost or cruise. Its bar is your speed and its marker is the limit, on the same scale. Press **F** to stand up. Both front seats return you to the center aisle. **Esc** opens settings and the control list.
+
+### Flight controls in a minute
+
+| Key | What it does |
+| --- | --- |
+| **W** / **S** | Go / brake, then back up |
+| **A** / **D** | Slide left / right |
+| **Space** / **Ctrl** or **C** | Rise / descend, slowing by itself near the ground |
+| **Mouse wheel** | Speed limit, starts at **MAX** |
+| **Shift** | Hold to boost, costs battery |
+| **X** | Hold to brake to a stop |
+| **Z** | Cruise without holding **W** |
+| **H** | Hover and hold position, or lift off |
+| **Mouse**, **Q** / **E**, **R** | Steer, roll, level |
+
+In space nothing slows the ship when you let go. It coasts. **W** never brakes an orbit, and **A**, **D** and **Space** only add speed their own way. Use **S** or **X** to slow down there. A long hold on **C** also brakes the ship along the ground, so that it comes down out of orbit.
 
 ## Carry a dispatch
 
@@ -93,7 +109,7 @@ Solo progress saves after cargo transactions, at dry landings, every 20 seconds 
 ## Fly to daylight
 
 1. Once airborne on the night side, read **TO DAY** on Navigation. It gives the bearing and surface distance to sunrise. Turn until **HDG** matches that bearing. If the weather chart is open, click **NAV** first.
-2. With the gear stowed, hold **Space** to climb above the atmosphere, at most 75 km. Release **Space**, press **R** to level and bring the throttle to 100% with **Left Shift**. Leave the movement keys released.
+2. With the gear stowed, hold **Space** to climb above the atmosphere, at most 75 km. Release **Space**, press **R** to level and keep the speed limit at **MAX**. Hold **W**, or press **Z** to cruise.
 3. Flight shows **TRAVERSE** as the ship accelerates toward 20 km/s along the planet’s curve. Check **TO DAY** as you fly. When it changes to **DAYLIGHT**, press **H** to brake over the sunlit side. **EST STOP** shows how much farther you’ll travel over the ground. Allow hundreds of kilometers at full speed.
 
 Navigation reports light at the surface. You can see the star from the cockpit while the ground below is still dark. **ECLIPSE** means another world is blocking the sun.
@@ -112,25 +128,25 @@ Your ship has no destination until you choose one. To travel between worlds, pic
 
 1. Climb through the atmosphere. Above **75 km** you are clear of the air on every planet. Press **M**, pick a planet and click **Set waypoint**. Navigation then shows one line for it with the distance, the angle to turn or how long the path stays blocked, and **DROP**. The diamond on the rim of the ground map gives its direction. Steer until the target clears the horizon.
 2. Press **J** for the ship to align and warp. Without a destination, **J** reminds you to choose one on the map. You can also center the planet in the windscreen, click it and confirm. Hold either **Option** or **Alt** key to click an off-center planet, its label or the helm panels.
-3. Warp requires closed exterior doors, a clear path, instruments, ignition, at least 20% throttle and 6% battery reserve. If a local pickup is active, **J** keeps you on that leg. Secure the shipment or deliberately set a different waypoint.
-4. Press **J** during alignment or a wait to cancel. During a crossing, **J** or **Exit warp** drops you into free flight at your current position with 20% throttle. Your destination stays set, and Navigation shows whichever world now pulls on you most. In deep space you keep your pre-warp speed along the crossing. Steer freely. Press **J** again to realign and continue. To go back, choose your departure world on **M**, set the waypoint and start a new warp.
-5. A completed crossing puts you in a tangential orbit 145 km above the surface. Navigation switches to the new world and your destination is cleared. Arrival speed depends on the planet’s gravity. Freight routes aim for the selected depot, even after nightfall. Other trips favor daylight. If the planet blocks the route or the destination is in eclipse, check the wait offered at 20% throttle in a safe orbit.
+3. Warp requires closed exterior doors, a clear path, instruments, ignition and 6% battery reserve. If a local pickup is active, **J** keeps you on that leg. Secure the shipment or deliberately set a different waypoint.
+4. Press **J** during alignment or a wait to cancel. During a crossing, **J** or **Exit warp** drops you into free flight at your current position. Your destination stays set, and Navigation shows whichever world now pulls on you most. In deep space you keep your pre-warp speed along the crossing. Steer freely. Press **J** again to realign and continue. To go back, choose your departure world on **M**, set the waypoint and start a new warp.
+5. A completed crossing puts you in a tangential orbit 145 km above the surface. Navigation switches to the new world and your destination is cleared. Arrival speed depends on the planet’s gravity. Freight routes aim for the selected depot, even after nightfall. Other trips favor daylight. If the planet blocks the route or the destination is in eclipse, press **J** and the ship waits in orbit at 30× time until the lane clears.
 
-At 20% throttle you coast. In vacuum, switching off the engine leaves gravity in control. Use **H** to brake and hold or **S** for reverse thrust. **T** toggles 30× time in a stable coasting orbit.
+Hands off, you coast. In vacuum gravity is in control, with the engine on or off. Use **X** or **H** to brake and hold or **S** for reverse thrust. If **W** does nothing, you are already above the speed limit. Roll the wheel up. **T** toggles 30× time in a stable coasting orbit.
 
 Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual flight at 1× time, a strike can change your trajectory and damage the hull.
 
 ## Reentry and landing
 
-1. Return to real time. Aim the nose straight down and increase to full throttle. The ship carries its orbital velocity into the dive, so expect to travel downrange. You can also hold **C** to thrust toward the ground without pitching over.
-2. **Full throttle keeps pushing near the ground.** In tests a steep dive from 145 km took 46 to 53 seconds to reach 80 m above sea level, with more than 800 m/s of downward speed remaining. For a steep approach over low ground, start braking with **H** around 3 km above the surface. Brake sooner if the stopping distance or terrain calls for it. The glow fades as you slow. Scorch marks remain on the nose and flanks for the session.
+1. Return to real time. Aim the nose straight down, keep the speed limit at **MAX** and hold **W**. The ship carries its orbital velocity into the dive, so expect to travel downrange. You can also hold **C** to thrust toward the ground without pitching over.
+2. **W keeps pushing near the ground, up to your speed limit.** In tests a steep dive from 145 km took 46 to 53 seconds to reach 80 m above sea level, with more than 800 m/s of downward speed remaining. For a steep approach over low ground, start braking with **H** around 3 km above the surface. Brake sooner if the stopping distance or terrain calls for it. The glow fades as you slow. Scorch marks remain on the nose and flanks for the session.
 3. Check vertical speed and stopping distance on Flight. **TERRAIN** warns of a predicted collision or hard splashdown. **PULL UP** means impact is imminent. Use **H** to brake or **Space** to climb. **R** levels the ship. Deploy the gear with **L** over land and use small translation inputs to position the ship.
-4. With the throttle at 20%, hold **C** to lower the ship. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. The jets hand the weight to the four struts as the shoes press down. Release **C** early and the ship sets itself down after about 1.5 seconds, once all four shoes bear. Steer to lean on one leg first, or press **H** to keep hovering with the shoes on the ground. Loaded shoes lock out the drives and bring the lever back to 20%, so press **Space** to move. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can disable the drive and rupture the pressure hull.
+4. Hold **C** to lower the ship. It slows by itself to about 1.4 m/s at touchdown, with or without boost. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. The jets hand the weight to the four struts as the shoes press down. Release **C** early and the ship sets itself down after about 1.5 seconds, once all four shoes bear. Steer to lean on one leg first, or press **H** to keep hovering with the shoes on the ground. Loaded shoes lock out the drives and end cruise, so press **Space** to move. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can disable the drive and rupture the pressure hull.
 5. The outer cover opens before the two stair flights unfold. Allow about three seconds. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship. Open the exterior doors only on dry ground.
 
 ### Water entry
 
-Seal the ship before splashdown. A fast descent carries the hull underwater. Entry speed and seabed depth govern the plunge. A hard impact idles the throttle. Let buoyancy right the ship and return it to the surface. Once afloat, restore at least 20% throttle and hold **Space** to lift off.
+Seal the ship before splashdown. A fast descent carries the hull underwater. Entry speed and seabed depth govern the plunge. A hard impact cuts thrust. Let buoyancy right the ship and return it to the surface. Once afloat, hold **Space** to lift off.
 
 ## Read the helm
 
@@ -190,7 +206,7 @@ Each ship starts with its reactor online. The reactor supplies up to 650 kW and 
 
 Walk aft past the hatch. In Kestrel the reactor controls are on the aft bulkhead. In Sounder they are on the starboard side just inside the cargo bay. The engineering door starts closed. Aim at the door or its frame and press **E** from either side. The panels retract into the bulkhead and reopen if you step into the closing doorway. The workshop display shows delivered thrust, turbine speed, battery charge, total power draw, hull integrity, thermal load and seal condition.
 
-Aim at the drive isolator and press **E** to cut propulsion and zero the throttle. Cabin power and diagnostics stay on. **Isolating the drive also cuts powered lift and hold.** The lever locks during a warp crossing. Press **E** at the lever again to reset it, then return to the helm and press **I** to restart.
+Aim at the drive isolator and press **E** to cut propulsion. Cabin power and diagnostics stay on. **Isolating the drive also cuts powered lift and hold.** The lever locks during a warp crossing. Press **E** at the lever again to reset it, then return to the helm and press **I** to restart.
 
 ## Controls
 
@@ -200,15 +216,18 @@ Aim at the drive isolator and press **E** to cut propulsion and zero the throttl
 | Left click | Use the aimed object | Select a centered planet or operate a panel |
 | Either Option or Alt | | Hold to use the pointer |
 | Hold right click | Inspect | Look around and inspect |
-| W A S D | Walk, either Shift to move faster | Override forward thrust, reverse or strafe |
-| Space | Jump, steer lightly with W A S D, or climb aboard | Climb |
-| Either Ctrl | Hold to crouch | Left Ctrl reduces throttle |
+| W A S D | Walk, either Shift to move faster | Go, brake and reverse, or strafe |
+| Space | Jump, steer lightly with W A S D, or climb aboard | Lift off or climb |
+| Either Ctrl | Hold to crouch | Left Ctrl descends |
 | B | Toggle steps from inside | Toggle steps on land |
 | C | | Descend |
 | E | Use, sit, lie down or get up. Release, fit, swap or set down a fuel cell | Roll right. Q rolls left |
 | F | Mount the trike, brace or patch at the hatch, or stand up | Leave the chair |
 | I | | Ignition or cutoff |
-| Left Shift / Left Ctrl | | Increase or decrease throttle |
+| Mouse wheel | | Raise or lower the speed limit |
+| Left Shift | Move faster | Hold to boost |
+| X | | Hold to brake to a stop and hold position |
+| Z | | Cruise without holding W |
 | H | | Lift off or toggle braking and hold |
 | Arrow keys | | Fine yaw and pitch |
 | L | | Stow or deploy gear when clear of the surface |
@@ -226,7 +245,7 @@ Aim at the drive isolator and press **E** to cut propulsion and zero the throttl
 
 On macOS, start through the launcher to open a 1280×800 window. From build 0017, **Shift + Esc** opens the menu even from the map or inventory. **Esc** also works after hull or oxygen loss. Switching away releases the mouse and pauses solo play. Multiplayer continues.
 
-Enable **Ctrl descends, Z reduces throttle** to descend with **Left Ctrl** or **C** and lower throttle with **Z**. **Switches and warnings** controls the spoken terrain alerts. Settings save locally when you start or resume a flight. The frame rate appears by default and updates every half second.
+Without a wheel, scroll with two fingers on a trackpad or use **SPD-** and **SPD+** beside the Flight screen. **Switches and warnings** controls the spoken terrain alerts. Settings save locally when you start or resume a flight. The frame rate appears by default and updates every half second.
 
 ## Power and survival
 
@@ -236,11 +255,11 @@ Check **M** for payload on the freight board. The trike, its tanks, every fuel c
 
 Cutting the engines leaves gravity and air resistance acting on the ship. A nose-first dive carries much more speed to the ground than a broadside fall. Leave room to turn and brake.
 
-A hard ground strike cuts thrust to idle. The engines stay on. Loose soil slows a skid more quickly than exposed rock, and a glancing impact can still carry the ship a long way.
+A hard ground strike cuts thrust. The engines stay on and **Space** or **H** brings the lift back. Loose soil slows a skid more quickly than exposed rock, and a glancing impact can still carry the ship a long way.
 
 The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Cabin lamps draw 2 W each. The Landing circuit draws 560 W, Porch draws 40 W and engineering diagnostics draw 16 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. The reactor charges the pack whenever generation exceeds demand. A new session starts a fresh flight.
 
-Sustained throttle above 55% while parked can launch the ship. A dent alone leaves the pressure liner intact. A hard strike can tear the metal, breach a window or rupture the hatch gasket. Flight and Habitat identify the strongest leak. Follow the hiss while the pressure equalizes. Structural failure can also disable propulsion while the cabin stays sealed. Hold **O** to locate a failed frame or an opening in the pressure liner. Aim at the hatch and press **F** to brace the frame, patch the leak or do both. The emergency repair restores at least 10% integrity. Dents, cracked panes, missing legs and failed lamps need paid service on dry ground. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
+Parked, the engines idle until you hold **Space**. A dent alone leaves the pressure liner intact. A hard strike can tear the metal, breach a window or rupture the hatch gasket. Flight and Habitat identify the strongest leak. Follow the hiss while the pressure equalizes. Structural failure can also disable propulsion while the cabin stays sealed. Hold **O** to locate a failed frame or an opening in the pressure liner. Aim at the hatch and press **F** to brace the frame, patch the leak or do both. The emergency repair restores at least 10% integrity. Dents, cracked panes, missing legs and failed lamps need paid service on dry ground. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
 
 The suit supplies **10 minutes** of oxygen outside, in rooms open to the exterior or when local air runs low. Cabin pressure and breathable oxygen are separate. A breach mixes outside gas into the cabin even after the pressure equalizes, leaving the suit reserve intact. The lower-left display shows remaining suit time and the reason you switched to it. Seal the hatch, repair any breach and turn on ventilation. Listen for the compressor and then the valve as the cabin becomes breathable. At 80% of normal cabin oxygen, the suit starts refilling automatically. A full refill takes **60 seconds**. Press **Enter** to restart if you exhaust the suit while relying on it or lose the ship to the star.
 

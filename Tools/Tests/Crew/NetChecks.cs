@@ -58,7 +58,7 @@ namespace Heliopause
             f.Rotation=Any(r); f.Facing=Any(r);
             f.Velocity=new Vector3(F()-.5f,F()-.5f,F()-.5f)*(B()?80:9000);
             f.Feet=new Vector3(F()-.5f,F()-.5f,F()-.5f)*30; f.Walking=new Vector3(F()-.5f,0,F()-.5f)*6;
-            f.Pitch=(F()-.5f)*160; f.Drive=F(); f.Throttle=F(); f.Spool=F(); f.Output=F(); f.Draw=F()*9000;
+            f.Pitch=(F()-.5f)*160; f.Drive=F(); f.Limiter=F(); f.Spool=F(); f.Output=F(); f.Draw=F()*9000;
             f.Door=F(); f.Ramp=F(); f.RampProgress=F(); f.RampSlope=F()*35; f.RampPitch=F()*82-68; f.RampExtension=F()*.989f;
             f.BayProgress=F(); f.CargoDoorProgress=F(); f.WetProgress=F();
             f.HatchOpen=B(); f.BayOpen=B(); f.WetOpen=B(); f.DoorsLocked=B(); f.Lights=B(); f.DeckLight=B(); f.RampBlocked=B();
@@ -339,12 +339,12 @@ namespace Heliopause
             // Lose one packet that carried a door and one that carried thrust.
             ship.Epoch=11; ship.HatchOpen=true; host.Observe(0,ship);
             host.Write(down,11,tag,1);
-            ship.Epoch=11.1; ship.Lights=true; ship.Throttle=.5f; host.Observe(0,ship);
+            ship.Epoch=11.1; ship.Lights=true; ship.Limiter=.5f; host.Observe(0,ship);
             host.Write(down,11.1,tag,1);
             ship.Epoch=11.2; ship.Pitch=20; host.Observe(0,ship);
             var third=host.Write(down,11.2,tag,1).ToArray();
             Take(third);
-            verify(seen.Frame.HatchOpen && seen.Frame.Lights && seen.Frame.Throttle==.5f && seen.Frame.Pitch==20,
+            verify(seen.Frame.HatchOpen && seen.Frame.Lights && seen.Frame.Limiter==.5f && seen.Frame.Pitch==20,
                 "what two lost packets carried is in the third");
 
             int sent=0;

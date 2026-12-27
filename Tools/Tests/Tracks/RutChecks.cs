@@ -17,7 +17,8 @@ namespace Heliopause
     // Tyre tracks and boot prints on every kind of ground. Copied beside the
     // runtime by Look/render.sh. HELIOPAUSE_LOOK_VIEWS=rut-checks measures
     // them, rut-cost times them, rut-ride rides through the game, rut-beds
-    // photographs them and rut-drive looks back along a drive.
+    // photographs them, rut-turns goes the awkward ways, rut-weather rains on
+    // them and rut-drive looks back along a drive.
     public static class RutChecks
     {
         static Expedition game;
@@ -47,6 +48,8 @@ namespace Heliopause
             if(only.Contains("rut-bed")) yield return Beds();
             if(Wanted("rut-drive")) yield return Drive();
             if(Wanted("rut-survey")) yield return Survey();
+            if(Wanted("rut-turns")) yield return Turns();
+            if(Wanted("rut-weather")) yield return Weather();
         }
 
         static IEnumerator Park(LandingSite site)
@@ -140,7 +143,7 @@ namespace Heliopause
             y=OceanWorld.Height(x,z);
             normal=new Vector3(OceanWorld.Height(x-2,z)-OceanWorld.Height(x+2,z),4,OceanWorld.Height(x,z-2)-OceanWorld.Height(x,z+2)).normalized;
             var h=Habitat.Sample(x,z,y,normal);
-            return new(h.Grass*h.Abundance(3),h.Rock,h.Soil,h.Moisture,Hearing.Snow(h));
+            return new(h.Grass*h.Abundance(3),h.Bedrock,h.Soil,h.Moisture,Hearing.Snow(h),h.Rock-h.Bedrock,h.Grass,h.Sand);
         }
 
         // Search a world for a clearing of one kind of ground beside a landing.
@@ -235,11 +238,13 @@ namespace Heliopause
         static void Materials()
         {
             GroundBed sand=new(0,.05f,.9f,.35f,0), soil=new(0,.05f,.9f,.64f,0), mud=new(0,.05f,.9f,.9f,0), snow=new(0,.1f,.6f,.5f,.72f),
-                turf=new(.9f,.05f,.9f,.7f,0), gravel=new(0,.3f,.2f,.5f,0), scree=new(0,.7f,.1f,.5f,0), rock=new(0,1,0,.5f,0);
+                turf=new(.9f,.05f,.9f,.7f,0,0,.9f), scoured=new(0,.1f,.1f,.6f,0,.8f), gravel=new(0,.3f,.2f,.5f,0), scree=new(0,.7f,.1f,.5f,0), rock=new(0,1,0,.5f,0);
             Require(sand.Surface==Kind.Sand && soil.Surface==Kind.Soil && mud.Surface==Kind.Mud && snow.Surface==Kind.Snow && turf.Surface==Kind.Grass &&
                 gravel.Surface==Kind.Gravel && scree.Surface==Kind.Scree && rock.Surface==Kind.Rock,"every kind of ground has a name");
             Require(sand.Give>mud.Give && mud.Give>soil.Give && snow.Give>.8f && soil.Give>2*gravel.Give && gravel.Give>2*scree.Give && scree.Give>0 && rock.Give==0 &&
                 turf.Give<.5f*soil.Give,FormattableString.Invariant($"give falls from sand {sand.Give:F2}, mud {mud.Give:F2}, snow {snow.Give:F2} and soil {soil.Give:F2} to gravel {gravel.Give:F2}, turf {turf.Give:F2}, scree {scree.Give:F2} and rock {rock.Give:F2}"));
+            Require(scoured.Give<.7f*soil.Give && scoured.Give>1.3f*gravel.Give && scoured.Crisp>gravel.Crisp && Mathf.Abs(new GroundBed(0,.05f,.9f,.64f,0,0,.5f).Give-soil.Give)<.01f,
+                "wind packed dirt takes a tread at half the depth, and thin green paint without blades hides ordinary soil");
             Require(mud.Crisp>soil.Crisp && soil.Crisp>.7f && snow.Crisp>.7f && sand.Crisp<.2f && gravel.Stones>.7f && scree.Stones>.9f,"mud, soil and snow keep the tread, sand and stones do not");
             // Sound and depth come from one bed. No combination may name rock
             // and take a rut, or name loose ground and take none.
@@ -247,12 +252,15 @@ namespace Heliopause
             float Unit() => (float)random.NextDouble();
             for(int i=0;i<200000;i++)
             {
-                var bed=new GroundBed(Unit(),Unit(),Unit(),1.2f*Unit(),Unit());
+                // Habitat paints no more grass than the rock leaves room for.
+                float ledge=Unit(), paint=Mathf.Max(ledge,Unit()), green=Unit()*(1-paint);
+                var bed=new GroundBed(green*Unit(),ledge,Unit(),1.2f*Unit(),Unit(),paint-ledge,green);
                 bool agrees=bed.Give is >=0 and <=1 && bed.Surface switch
                 {
                     Kind.Rock => bed.Give<.30f && bed.Stones+bed.Give>0,
                     Kind.Snow or Kind.Sand or Kind.Soil or Kind.Mud => bed.Give>.20f,
-                    Kind.Gravel or Kind.Grass => bed.Give>.08f,
+                    Kind.Gravel => bed.Give>.08f,
+                    Kind.Grass => bed.Give>.02f,
                     _ => true
                 };
                 if(!agrees) throw new InvalidOperationException($"{bed.Surface} gives {bed.Give}");
@@ -276,10 +284,11 @@ namespace Heliopause
                 Stand(stand);
                 game.eyes.transform.position=On(stand,1.6f);
                 var rig=new Rig(stand,30);
-                rig.rear-=rig.Ahead*2.5f;
+                rig.rear-=rig.Ahead*(2.5f+TrikeModel.HalfBase);
                 rig.speed=2;
                 Require(rig.Go(2,0,1.25f),$"{kind} carries the wheels");
                 depths[kind]=Land().Vehicle(0).Depth(0);
+                rig.Go(2,0,.2f);
                 var side=new Vector2(rig.Ahead.y,-rig.Ahead.x);
                 boots[kind]=Footprints.Stamp(game,On(stand+side*1.5f),Level*new Vector3(rig.Ahead.x,0,rig.Ahead.y),true,Level*Vector3.up,true);
                 yield return frames(4);
@@ -372,6 +381,44 @@ namespace Heliopause
             Require(tracks.Count<=Footprints.Ruts.Blocks*Footprints.Ruts.Span && heap==0,$"{heap} bytes allocated in {tour.steps} frames of driving, within a fixed ring of joints");
             Require(land.Count==prints,"boot prints outlast five kilometres of wheel tracks");
 
+            // Loops beside an old track must not wipe it, near or far.
+            var yard=centre+new Vector2(-12,-14);
+            game.eyes.transform.position=On(yard+new Vector2(-1.2f,0),1.6f);
+            new Rig(yard-new Vector2(0,3),0){speed=3}.Go(3,0,2);
+            yield return frames(4);
+            Require(Read(yard,.05f).low<-.02f && Read(yard,.05f,false).low<-.02f,"both maps hold the first track");
+            new Rig(yard+new Vector2(1.6f,0),0){speed=6}.Go(6,17.6f,100);
+            game.eyes.transform.position=On(yard+new Vector2(-1.2f,1.2f),1.6f);
+            yield return frames(12);
+            Require(Read(yard,.05f).low<-.02f && Read(yard,.05f,false).low<-.02f,"600 m of loops beside a track leave it in both maps");
+
+            // Drawing allocates nothing either.
+            var update=(Action)typeof(Footprints).GetMethod("LateUpdate",BindingFlags.Instance|BindingFlags.NonPublic).CreateDelegate(typeof(Action),land);
+            var rolled=typeof(Footprints).GetField("rolled",BindingFlags.Instance|BindingFlags.NonPublic);
+            object yes=true;
+            for(int i=0;i<4;i++) { rolled.SetValue(land,yes); update(); }
+            heap=GC.GetAllocatedBytesForCurrentThread();
+            for(int i=0;i<60;i++) { rolled.SetValue(land,yes); update(); }
+            heap=GC.GetAllocatedBytesForCurrentThread()-heap;
+            Require(heap==0,$"{heap} bytes allocated by 60 redraws");
+
+            // Seen from the side, a passing crewmate's track reaches its wheels.
+            Time.captureFramerate=60;
+            game.eyes.transform.position=On(centre+new Vector2(0,0),1.6f);
+            var mate=new Rig(centre+new Vector2(12,-16),0){speed=9,slot=2};
+            float trail=0;
+            for(int i=0;i<150;i++)
+            {
+                mate.Go(9,0,1f/60);
+                yield return frames(1);
+                if(i<30) continue;
+                float gap=0;
+                for(;gap<3;gap+=.1f) if(Read(mate.rear-mate.Ahead*gap+new Vector2(TrikeModel.HalfTrack,0),.03f,false).low<-.01f) break;
+                trail=Mathf.Max(trail,gap);
+            }
+            Time.captureFramerate=0;
+            Require(trail<.45f,FormattableString.Invariant($"a passing crewmate's track ends {trail:F1} m or less behind the axle"));
+
             // A crewmate's trike crosses the rider's own fresh track.
             var mine=new Rig(centre+new Vector2(-12,0),0){speed=3};
             var other=new Rig(centre+new Vector2(-14,2),90){speed=3,slot=3};
@@ -383,10 +430,8 @@ namespace Heliopause
             Stand(centre+new Vector2(-12,0));
             game.eyes.transform.position=On(centre+new Vector2(-12,1),1.6f);
             yield return frames(6);
-            // The front wheel sets out half a wheelbase ahead of the middle.
-            Log($"front wheels {1000*land.Vehicle(0).Depth(0):F1} and {1000*land.Vehicle(3).Depth(0):F1} mm, map {1000*Read(centre+new Vector2(-12,2.2f),.1f).low:F1} and {1000*Read(centre+new Vector2(-13.2f,2),.1f).low:F1} mm");
-            Require(land.Vehicle(0).Depth(0)>.02f && land.Vehicle(3).Depth(0)>.02f && Read(centre+new Vector2(-12,2.2f),.1f).low<-.02f &&
-                Read(centre+new Vector2(-13.2f,2),.1f).low<-.02f,"two trikes draw their own tracks at once");
+            Require(land.Vehicle(0).Depth(0)>.02f && land.Vehicle(3).Depth(0)>.02f && Read(centre+new Vector2(-12,3.2f),.1f).low<-.02f &&
+                Read(centre+new Vector2(-12.6f,2),.1f).low<-.02f,"two trikes draw their own tracks at once");
 
             game.enabled=true;
         }
@@ -414,24 +459,26 @@ namespace Heliopause
             typeof(Expedition).GetMethod("MountTrike",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(game,null);
             game.enabled=true;
             Require(trike.Riding,"the rider mounts on open sand");
+            Time.captureFramerate=60;
             yield return frames(3);
             Press(Key.I);
             yield return frames(1);
             Press();
             var land=Land();
-            int joints=land?land.Tracks.Count:0;
+            int before=land?land.Tracks.Version:0;
             var from=trike.Root.position;
             Press(Key.W);
-            yield return frames(75);
+            yield return frames(120);
             Press(Key.W,Key.D);
             yield return frames(25);
             land=Land();
             float run=(trike.Root.position-from).magnitude, depth=land.Vehicle(0).Depth(0);
-            Require(run>8 && land.Tracks.Count>joints+40 && depth>.02f,FormattableString.Invariant($"{run:F1} m under throttle lays {land.Tracks.Count-joints} joints, {1000*depth:F0} mm deep"));
+            Require(run>8 && land.Tracks.Version>before+200 && depth>.02f,FormattableString.Invariant($"{run:F1} m under throttle presses a track {1000*depth:F0} mm deep"));
             Press(Key.Space);
             yield return frames(8);
             float slide=land.Vehicle(0).Smear(1);
-            yield return frames(40);
+            yield return frames(60);
+            Time.captureFramerate=0;
             Require(slide>.5f && land.Vehicle(0).Smear(1)<.05f,FormattableString.Invariant($"a hard stop drags the tyres, smear {slide:F2}"));
             yield return shot("rut-ride",trike.Root.TransformPoint(-1.9f,1.7f,1.7f),trike.Root.TransformPoint(.3f,0,-2.6f),62);
             yield return shot("rut-ride-side",trike.Root.TransformPoint(2.3f,1.2f,-1.6f),trike.Root.TransformPoint(0,.1f,-.6f),58);
@@ -570,6 +617,154 @@ namespace Heliopause
             }
         }
 
+        static void Pose(Rig rig) => game.Trike.Root.SetPositionAndRotation(rig.Position,rig.Rotation);
+
+        // Three point turn at full lock and loops both ways, then the tyres
+        // where they stand, then soft ground that runs out onto rock and the
+        // side of a hill.
+        static IEnumerator Turns()
+        {
+            foreach(var kind in new[]{Kind.Sand,Kind.Soil})
+            {
+                string name=kind.ToString().ToLowerInvariant();
+                if(!Seek(kind==Kind.Sand?1:0,kind,out var site,out var stand)) continue;
+                yield return Park(site);
+                yield return Sun(24);
+                var rig=new Rig(stand,40);
+                Stand(stand+new Vector2(6,6));
+                yield return frames(60);
+                rig.Go(2.5f,36,2.2f);
+                rig.Go(-2,-36,2);
+                var end=rig.rear;
+                rig.Go(2.5f,36,2.2f);
+                rig.Go(5,-28,3.4f);
+                rig.Go(5,28,3.4f);
+                rig.Go(0,0,1.2f);
+                Pose(rig);
+                yield return frames(6);
+                yield return shot($"rut-turns-{name}",On(stand+new Vector2(3,-6),6),On(stand),70);
+                yield return shot($"rut-turns-{name}-stand",On(stand+new Vector2(2.2f,-2.2f),1.7f),On(stand+new Vector2(-.2f,.2f)),62);
+                yield return shot($"rut-turns-{name}-end",On(end+new Vector2(.9f,-1.1f),1),On(end),50);
+                var side=new Vector2(rig.Ahead.y,-rig.Ahead.x);
+                yield return shot($"rut-turns-{name}-rear",On(rig.rear-rig.Ahead*1.1f+side*1.1f,.5f),On(rig.rear+side*.35f,.08f),40);
+                yield return shot($"rut-turns-{name}-side",On(rig.rear+side*1.7f+rig.Ahead*.1f,.35f),On(rig.rear+side*.35f,.1f),36);
+            }
+            foreach(string name in new[]{"edge","slope"})
+            {
+                if(!Border(name=="edge"?0:1,name=="slope",out var site,out var at,out float yaw)) { Log($"no {name} found"); continue; }
+                yield return Park(site);
+                yield return Sun(24);
+                var way=new Vector2(Mathf.Sin(yaw*Mathf.Deg2Rad),Mathf.Cos(yaw*Mathf.Deg2Rad));
+                var side=new Vector2(way.y,-way.x);
+                var rig=new Rig(at-way*8,yaw){speed=3};
+                Stand(at-way*11);
+                yield return frames(60);
+                bool rode=rig.Go(3,0,5);
+                float Give(float d) => Find(at.x+way.x*d,at.y+way.y*d,out var h)?GroundBed.Read(game,h).Give:-1;
+                Log($"{name} rode {rode}, give {Give(-5):F2} {Give(-2):F2} {Give(0):F2} {Give(2):F2} {Give(5):F2}, last wheels {1000*Land().Vehicle(0).Depth(0):F0} {1000*Land().Vehicle(0).Depth(1):F0} {1000*Land().Vehicle(0).Depth(2):F0} mm");
+                yield return shot($"rut-turns-{name}",On(at-way*4.6f+side*1.6f,1.7f),On(at-way*.6f),62);
+                yield return shot($"rut-turns-{name}-far",On(at-way*1+side*6,3.5f),On(at),62);
+            }
+        }
+
+        // Soft ground that runs out onto rock within a few metres, or the side
+        // of a soft hill, with a landing near it.
+        static bool Border(int world,bool hill,out LandingSite site,out Vector2 stand,out float yaw)
+        {
+            OceanWorld.World=world;
+            var random=new System.Random(17);
+            (site,stand,yaw)=(default,default,0);
+            for(int k=0;k<600000;k++)
+            {
+                double x=Math.Round((random.NextDouble()-.5)*100000)*4,z=Math.Round((random.NextDouble()-.5)*100000)*4;
+                float turn=(float)random.NextDouble()*360, sin=Mathf.Sin(turn*Mathf.Deg2Rad), cos=Mathf.Cos(turn*Mathf.Deg2Rad);
+                float Give(float d) => Bed(x+sin*d,z+cos*d,out float h,out _) is var bed && h>3?bed.Give:-1;
+                Bed(x,z,out float y,out var normal);
+                if(y<3 || (hill ? normal.y is <.80f or >.93f || Mathf.Abs(normal.x*sin+normal.z*cos)>.1f || Give(-6)<.3f || Give(0)<.3f || Give(6)<.3f :
+                    normal.y<.95f || Give(-6)<.4f || Give(-3)<.4f || Give(4) is not (>=0 and <.02f) || Give(7) is not (>=0 and <.02f))) continue;
+                for(int t=0;t<60;t++)
+                {
+                    int a=(int)x+4*random.Next(-18,19),b=(int)z+4*random.Next(-18,19);
+                    if((a-x)*(a-x)+(b-z)*(b-z)<30*30 || !LandingSite.Survey(world,a,b,OceanWorld.Height(a,b),out var near,out _)) continue;
+                    (site,stand,yaw)=(near,new((float)(x-a),(float)(z-b)),turn);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Light rain takes a track within minutes and a wave takes it in seconds.
+        static IEnumerator Weather()
+        {
+            if(!Seek(0,Kind.Soil,out var site,out var stand)) throw new InvalidOperationException("No soil");
+            foreach(var sky in new[]{WeatherPreset.Clear,WeatherPreset.Rain})
+            {
+                yield return Park(site);
+                if(!game.weather.DebugPanel.Set(game,sky)) throw new InvalidOperationException("No "+sky);
+                Time.captureFramerate=5;
+                yield return frames(40);
+                Stand(stand);
+                game.eyes.transform.position=On(stand,1.6f);
+                game.enabled=false;
+                var rig=new Rig(stand+new Vector2(sky==WeatherPreset.Rain?1.5f:0,-3),0){speed=3};
+                float x=rig.rear.x+TrikeModel.HalfTrack;
+                rig.Go(3,0,2);
+                yield return frames(4);
+                float before=Read(new(x,stand.y),.05f).mean, share=1, drop=0;
+                string course="";
+                for(int i=0;i<18;i++)
+                {
+                    yield return frames(50);
+                    float now=Read(new(x,stand.y),.05f).mean/before;
+                    if(share>.6f && now<=.6f)
+                    {
+                        // The camera takes many frames. Hold the rain meanwhile.
+                        Time.captureFramerate=2000;
+                        yield return shot("rut-weather-rain",On(stand+new Vector2(1.6f,-2.4f),1.5f),On(stand+new Vector2(1.4f,.2f)),62);
+                        Time.captureFramerate=5;
+                    }
+                    drop=Mathf.Max(drop,share-now);
+                    share=now;
+                    course+=FormattableString.Invariant($" {100*share:F0}");
+                }
+                game.enabled=true;
+                Log($"{sky}: rain {game.weather.LocalAir.Rain:F2}, percent of the depth left every ten seconds{course}");
+                Require(sky==WeatherPreset.Rain ? share<.5f && drop<.4f : share>.97f,sky==WeatherPreset.Rain?"rain washes a track out little by little":"dry air leaves a track alone for minutes");
+            }
+            // The lowest soft ground above the still water of a beach.
+            var clearance=(Func<Vector3,float>)null;
+            for(uint seed=13;seed<40;seed++)
+            {
+                yield return Arrive(0,seed);
+                Footprints.Stamp(game,On(new(0,30)),Vector3.forward,true,Level*Vector3.up,true);
+                if(!Land()) continue;
+                clearance=(Func<Vector3,float>)typeof(Footprints).GetMethod("Clearance",BindingFlags.Instance|BindingFlags.NonPublic).CreateDelegate(typeof(Func<Vector3,float>),Land());
+                for(int i=-90;i<=90;i++)
+                for(int j=-90;j<=90;j++)
+                {
+                    float Dry(float dz) => Find(i,j+dz,out var h) && GroundBed.Read(game,h).Give>.3f?clearance(game.Rotation*h.point):-1;
+                    if(Dry(0) is not (>.04f and <.20f) || Dry(-1)<.03f || Dry(1)<.03f) continue;
+                    game.enabled=false;
+                    var spot=new Vector2(i,j);
+                    Stand(spot);
+                    game.eyes.transform.position=On(spot,1.6f);
+                    var rig=new Rig(spot-new Vector2(0,.6f),0){speed=2};
+                    if(!rig.Go(2,0,1)) { game.enabled=true; continue; }
+                    float x=rig.rear.x+TrikeModel.HalfTrack;
+                    yield return frames(3);
+                    float before=Read(new(x,j),.05f).mean;
+                    if(before>-.01f) { game.enabled=true; continue; }
+                    yield return frames(125);
+                    float after=Read(new(x,j),.05f).mean;
+                    Time.captureFramerate=0;
+                    game.enabled=true;
+                    Require(after>.3f*before,FormattableString.Invariant($"the sea takes a track at the water's edge in 25 seconds, {1000*before:F0} to {1000*after:F0} mm"));
+                    yield break;
+                }
+            }
+            throw new InvalidOperationException("No beach");
+        }
+
         static IEnumerator Survey()
         {
             for(int world=0;world<OceanWorld.WorldCount;world++)
@@ -598,7 +793,7 @@ namespace Heliopause
                     var normal=new Vector3(y-OceanWorld.Height(x+4,z),4,y-OceanWorld.Height(x,z+4)).normalized;
                     if(normal.y<.95f) continue;
                     var h=Habitat.Sample(x,z,y,normal);
-                    var bed=new GroundBed(h.Grass*h.Abundance(3),h.Bedrock,h.Soil,h.Moisture,Hearing.Snow(h),h.Rock-h.Bedrock,0,h.Sand);
+                    var bed=new GroundBed(h.Grass*h.Abundance(3),h.Bedrock,h.Soil,h.Moisture,Hearing.Snow(h),h.Rock-h.Bedrock,h.Grass,h.Sand);
                     all.Add(new(h.Grass,h.Rock,h.Soil,h.Moisture));
                     count[bed.Surface]=count.GetValueOrDefault(bed.Surface)+1;
                 }

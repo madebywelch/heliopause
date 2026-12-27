@@ -17,7 +17,7 @@ Carry a storm recorder to Ochre in Kestrel, or take three consignments in Sounde
 
 1. Open the repository folder in Unity Hub with **Unity 6000.7.1f1**.
 2. Open [Heliopause.unity](Assets/Scenes/Heliopause.unity) and press **Play**. Choose **New session** to start on Vesper.
-3. Walk to the right-hand seat and press **E**. Press **I** to start the engines, hold **Left Shift** to reach 20% throttle, then hold **Space** to lift off.
+3. Walk to the right-hand seat and press **E**. Press **I** to start the engines, hold **Space** to lift off, then **W** to go. The mouse wheel sets top speed and **Shift** boosts.
 
 The editor shows the original ship until you press Play. Both ships load from the included Blender exports. Press **M** at the helm to [take a freight job](docs/flight-guide.md#carry-a-dispatch). Press **Esc** for controls and settings.
 

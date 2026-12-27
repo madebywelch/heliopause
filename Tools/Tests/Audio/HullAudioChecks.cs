@@ -510,7 +510,6 @@ namespace Heliopause
             Stand(Helm);
             Sit(Expedition.Station.Helm);
             yield return Frames(4);
-            game.SetThrottle(.36f);
             yield return Tap(Key.H);
             yield return Frames(20);
             Press(Key.Space);
@@ -528,13 +527,13 @@ namespace Heliopause
             yield return Listen("touchdown",down,12,150);
             Require(sounds.Rooms.Strikes>strikes+1 && sounds.Rooms.Strain.Skin>.01f,
                 $"the gear settles and the hull ticks, {sounds.Rooms.Strikes-strikes} strikes");
-            game.SetThrottle(.36f);
             yield return Tap(Key.H);
             yield return Frames(20);
             Press(Key.Space);
             yield return Frames(75);
             Press();
-            game.SetThrottle(.9f);
+            game.SetLimiter(1);
+            game.HelmAction("Cruise");
             yield return Frames(20);
             yield return Listen("thrust-helm",climb,70);
             yield return Tap(Key.V);
@@ -546,7 +545,6 @@ namespace Heliopause
             Require(climb.Level<-6 && chase.Level<-6,"full thrust leaves headroom");
             game.Local.ManualEntry(130000,game.SurfaceAngle,900);
             yield return Frames(30);
-            game.SetThrottle(.9f);
             yield return Listen("thrust-space",orbit,80);
             yield return Tap(Key.V);
             yield return Listen("space-chase",eva);

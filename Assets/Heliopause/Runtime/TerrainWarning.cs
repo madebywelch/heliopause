@@ -134,14 +134,14 @@ namespace Heliopause
             var flight=game.Local;
             var v=flight.Velocity;
             float height=flight.Position.y;
-            float power=game.DriveReady?game.Throttle:0;
+            float limit=game.SpeedCap;
             float spool=game.EngineSpool;
-            float accelerationScale=mass.AccelerationScale, dragScale=mass.DragScale;
+            float accelerationScale=mass.AccelerationScale*game.BoostGain, dragScale=mass.DragScale;
             var pose=game.Rotation;
             // Surface relief stops at the summit height. Exclude high passes unless
             // a powered dive or a ballistic descent can reach the surface.
             var input=game.FlightInput;
-            bool dive=power>=.2f && (input.y<0 || input.y==0 && (pose*input).y<0);
+            bool dive=limit>0 && (input.y<0 || input.y==0 && (pose*input).y<0);
             float summit=OceanWorld.Summit(OceanWorld.World);
             if(!dive && height>summit+70 && height+(v.y-.5f*Orbit.GravityAt(height)*horizon)*horizon>summit+70) return 0;
             var inverse=Quaternion.Inverse(pose);
@@ -163,7 +163,7 @@ namespace Heliopause
                 var trim=game.Holding ? -ProximityFlight.Drag(wind,air,pose,dragScale) : Vector3.zero;
                 float h=Mathf.Max(0,y-deck*(1-Mathf.InverseLerp(252,420,y)));
                 spool=DriveResponse.Step(spool,game.EngineOn,step);
-                var thrust=ProximityFlight.Thrust(pose,input,power,game.Holding,v,g,h,air,step,trim,spool,accelerationScale,dragScale);
+                var thrust=ProximityFlight.Thrust(pose,input,limit,game.Holding,v,g,h,air,step,trim,spool,accelerationScale,dragScale,game.Boosting);
                 var dv=(g+thrust+ProximityFlight.Drag(wind-v,air,pose,dragScale))*step;
                 // Above the local contact band, altitude follows the sphere.
                 if(y>420) dv.y+=(v.x*v.x+v.z*v.z)*step/((float)OceanWorld.Radius+y);

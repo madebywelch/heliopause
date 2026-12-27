@@ -11,7 +11,7 @@ namespace Heliopause
         public double Latitude, Longitude, Altitude, Epoch;
         public Quaternion Rotation, Facing;
         public Vector3 Velocity, Feet, Walking;
-        public float Pitch, Drive, Door, Ramp, Throttle, Integrity, Power;
+        public float Pitch, Drive, Door, Ramp, Limiter, Integrity, Power;
         public bool Orbit, InTransfer, Landed, Gear, Lights, Engine, Seated, Crouched, Outside, HatchOpen, Lost;
         public bool Afloat, Holding, RampFallback, RampStowed, RampBlocked;
         public float RampProgress, RampSlope, BayProgress, CargoDoorProgress, WetProgress;
@@ -84,7 +84,7 @@ namespace Heliopause
         static void Thrust(CrewWire w,ref CrewFrame f)
         {
             w.Flag(ref f.Engine);
-            w.Fraction(ref f.Drive); w.Fraction(ref f.Throttle); w.Fraction(ref f.Spool); w.Fraction(ref f.Output);
+            w.Fraction(ref f.Drive); w.Fraction(ref f.Limiter); w.Fraction(ref f.Spool); w.Fraction(ref f.Output);
             w.Step(ref f.Draw,0,50000,1);
             w.Vector(ref f.Translation,4,1d/256);
         }

@@ -6,7 +6,7 @@ namespace Heliopause
     public sealed partial class Instruments
     {
         Texture2D emblem, shade;
-        float lastThrottle, revealDriveUntil;
+        float lastLimiter, revealDriveUntil;
         Expedition.Station lastStation;
 
         void OnDestroy()
@@ -227,37 +227,37 @@ namespace Heliopause
 
         void DriveDisplay(float w,float h)
         {
-            if(game.Route.Active || game.pointer.Free || (!game.Exterior && !game.AtLiftStop && !game.Starting && Time.unscaledTime>=revealDriveUntil)) return;
+            if(game.Route.Active || game.pointer.Free || (!game.Exterior && !game.Starting && !game.Boosting && !game.Cruising &&
+                !game.ThrustCut && !game.LimitReached && Time.unscaledTime>=revealDriveUntil)) return;
             const float width=216;
             float x=w-width-40, y=h-91;
-            float power=game.Throttle, speed=game.PilotSpeed;
-            bool lift=!game.InOrbit && game.EngineOn;
-            var accent=!game.EngineOn ? muted : lift && power<.2f ? amber : water;
-            string readout=game.AtLiftStop?"LIFT LIMIT":game.EngineOn?"THROTTLE":"ENGINES OFF";
+            float speed=game.PilotSpeed;
+            bool engine=game.EngineOn, flying=game.InOrbit || game.Hovering;
+            var accent=!engine ? muted : game.Boosting || game.ThrustCut ? amber : water;
             string status;
             if(game.Starting) status=$"Spool  {game.EngineSpool*100:0}%";
-            else if(game.AtLiftStop) status=game.Settings.ctrlDescends?"Z again to cut lift":"Ctrl again to cut lift";
-            else if(!game.InOrbit && !game.Hovering)
+            else if(!flying)
                 status=!game.Power.Live?"No power":game.Bay.Isolated?"Drive isolated":
-                    game.damage.Integrity<=0?"Drive locked":!game.EngineOn?"[ I ]   Start engines":
+                    game.damage.Integrity<=0?"Drive locked":!engine?"[ I ]   Start engines":
                     game.RampUnsealed?"Close stern ramp":game.DoorOpen?"Close hatch":!game.damage.CanSeal?"Repair hull":
-                    power<.2f?"Shift   Lift at 20%":"Space   Lift off";
-            else status=speed>=1000?$"{speed*.001f:0.00} km/s":$"{speed:0.0} m/s";
+                    "Space   Lift off";
+            else if(game.ThrustCut) status="Thrust cut   Space";
+            else status=(game.Boosting?"Boost   ":game.Cruising?"Cruise   ":"")+
+                (speed>=1000?$"{speed*.001f:0.00} km/s":$"{speed:0.0} m/s");
 
             GUI.DrawTexture(new Rect(x-14,y,width+28,68),Texture2D.whiteTexture,
                 ScaleMode.StretchToFill,true,0,panel,0,8);
-            Text(x,y+1,readout,12,accent,133);
-            Text(x,y+18,status,15,frost,144);
-            Text(x+139,y+3,$"{power*100:0}%",25,frost,81,true);
+            Text(x,y+1,"SPEED LIMIT",12,accent,120);
+            Text(x,y+18,status,15,frost,216);
+            Text(x+126,y,game.LimitText,17,frost,90,true);
 
-            // The graduated scale tracks the selected setting continuously.
-            // The amber detent disappears in orbit, where lift is irrelevant.
+            // Speed fills the same logarithmic scale that the wheel moves the
+            // limit along, so the gap left to the marker is the speed in hand.
             Fill(x,y+50,width,4,new Color(.19f,.28f,.32f));
-            if(power>0) Fill(x,y+50,width*power,4,accent);
+            if(engine && flying) Fill(x,y+50,width*Expedition.LimiterAt(speed),4,accent);
             for(int i=1;i<10;i++)
                 Fill(x+width*i*.1f-.5f,y+50,1,i==5?8:4,ink);
-            if(lift) Fill(x+width*.2f-1,y+46,2,12,amber);
-            Fill(x+width*power-1.5f,y+47,3,10,frost);
+            Fill(x+width*(game.Boosting?Expedition.LimiterAt(game.SpeedCap):game.Limiter)-1.5f,y+46,3,12,frost);
         }
     }
 }

@@ -561,7 +561,7 @@ namespace Heliopause
                     var low=new Orbit(.4,.1,world);
                     route.Observe(low,Vector2.zero);
                     Check(!route.DestinationSet && route.TargetWorld==world && route.Destination==route.Origin && !route.Clear &&
-                        !route.Aligned && !route.OrbitalHop && !route.Begin(low,Quaternion.identity,1),
+                        !route.Aligned && !route.OrbitalHop && !route.Begin(low,Quaternion.identity),
                         $"{route.Origin} is the selected world until the pilot picks another");
                     int away=(world+1)%OceanWorld.WorldCount;
                     route.Select(away);
@@ -605,7 +605,7 @@ namespace Heliopause
                 route.Observe(path,Vector2.zero);
                 var facing=Quaternion.LookRotation(route.Target);
                 route.Observe(path,new(facing.eulerAngles.y,facing.eulerAngles.x));
-                if(!route.Begin(path,facing,.2f))
+                if(!route.Begin(path,facing))
                     throw new InvalidOperationException($"Rejected alignment from primary {path.World} to {destination}");
             }
             try
@@ -679,7 +679,7 @@ namespace Heliopause
                     var angles=new Vector2(Mathf.Atan2(toward.x,toward.z)*Mathf.Rad2Deg,
                         -Mathf.Asin(Mathf.Clamp(toward.y,-1,1))*Mathf.Rad2Deg);
                     route.Observe(path,angles);
-                    if(!route.Begin(path,Quaternion.Euler(angles.y,angles.x,0),.2f))
+                    if(!route.Begin(path,Quaternion.Euler(angles.y,angles.x,0)))
                         throw new InvalidOperationException($"Clear departure rejected, {world} to {destination}, season {season}");
                     if(route.Select((destination+1)%OceanWorld.WorldCount) || route.TargetWorld!=destination)
                         throw new InvalidOperationException($"A selected transfer from {world} to {destination} changed target in flight");
@@ -778,7 +778,7 @@ namespace Heliopause
                 {
                     local.ManualEntry(0,0,50,Vector3.zero);
                     var flight=new Orbit(local);
-                    ProximityFlight.Fly(flight,Quaternion.identity,Vector3.forward,1,false,1f/60,spool:spool);
+                    ProximityFlight.Fly(flight,Quaternion.identity,Vector3.forward,ProximityFlight.Unlimited,false,1f/60,spool:spool);
                     return flight.LocalVelocity.z;
                 }
                 float cold=FirstImpulse(0),early=FirstImpulse(.25f),half=FirstImpulse(.5f),hot=FirstImpulse(1);
@@ -808,22 +808,22 @@ namespace Heliopause
                         int ticks=0;
                         while(pass.Speed<90 && ticks<9*hz)
                         {
-                            ProximityFlight.Fly(pass,Quaternion.identity,Vector3.forward,1,false,step);
+                            ProximityFlight.Fly(pass,Quaternion.identity,Vector3.forward,ProximityFlight.Unlimited,false,step);
                             ticks++;
                         }
                         Check(ticks*step is >6 and <7,$"world {world} level flight reaches 90 m/s in {ticks*step:F2}s at {hz} Hz");
-                        while(ticks++<30*hz) ProximityFlight.Fly(pass,Quaternion.identity,Vector3.forward,1,false,step);
+                        while(ticks++<30*hz) ProximityFlight.Fly(pass,Quaternion.identity,Vector3.forward,ProximityFlight.Unlimited,false,step);
                         Check(pass.Speed is >750 and <950,$"world {world} retains atmospheric maximum {pass.Speed:F1} m/s");
                         while(dive.Altitude>3000 && dive.Epoch-time<60)
-                            ProximityFlight.Fly(dive,down,Vector3.forward,1,false,step);
+                            ProximityFlight.Fly(dive,down,Vector3.forward,ProximityFlight.Unlimited,false,step);
                         local.ManualEntry(dive);
                         var braking=new Orbit(local);
                         for(int i=0;i<9*hz && braking.Speed>1;i++)
-                            ProximityFlight.Fly(braking,down,Vector3.zero,.2f,true,step);
+                            ProximityFlight.Fly(braking,down,Vector3.zero,ProximityFlight.Unlimited,true,step);
                         Check(braking.Speed<=1 && braking.Altitude>150 && braking.Altitude<dive.Altitude,
                             $"world {world} H from 3 km arrests the dive with {braking.Altitude:F0} m left at {hz} Hz");
                         while(dive.Altitude>80 && dive.Epoch-time<60)
-                            ProximityFlight.Fly(dive,down,Vector3.forward,1,false,step);
+                            ProximityFlight.Fly(dive,down,Vector3.forward,ProximityFlight.Unlimited,false,step);
                         Check(dive.Altitude<=80 && dive.Epoch-time>=45 && dive.LocalVelocity.y< -700,
                             $"world {world} unbraked dive from orbit in {dive.Epoch-time:F1} s, {dive.LocalVelocity.y:F0} m/s at {hz} Hz");
                     }
@@ -836,11 +836,11 @@ namespace Heliopause
                     const float dt=1f/30;
                     for(int i=0;i<600;i++)
                     {
-                        ProximityFlight.Fly(route,Quaternion.identity,Vector3.zero,.2f,false,dt);
+                        ProximityFlight.Fly(route,Quaternion.identity,Vector3.zero,ProximityFlight.Unlimited,false,dt);
                         ProximityFlight.Fly(coast,Quaternion.identity,Vector3.zero,0,false,dt);
                     }
                     Check((route.LocalVelocity-coast.LocalVelocity).magnitude<.001f && Math.Abs(route.Altitude-coast.Altitude)<.01,
-                        $"world {world} neutral throttle and ignition cutoff coast identically");
+                        $"world {world} hands off and ignition cutoff coast identically");
                     foreach(int hz in new[]{30,60,144})
                     {
                         var fast=new Orbit(0,0,world);
@@ -857,11 +857,18 @@ namespace Heliopause
                             $"world {world} engine-off coast matches gravity at {hz} Hz, {fast.Speed:F3} m/s");
                         double restart=fast.Speed;
                         for(int i=0;i<3*hz;i++)
-                            ProximityFlight.Fly(fast,Quaternion.identity,Vector3.forward*.125f,.3f,false,step);
-                        Check(fast.Speed>restart-1,$"world {world} restarting at 30% keeps {fast.Speed:F2} m/s at {hz} Hz");
+                            ProximityFlight.Fly(fast,Quaternion.identity,Vector3.forward*.125f,1200,false,step);
+                        Check(fast.Speed>restart-1,$"world {world} a lower speed limit keeps {fast.Speed:F2} m/s at {hz} Hz");
                         for(int i=0;i<hz;i++)
-                            ProximityFlight.Fly(fast,Quaternion.identity,Vector3.back,.3f,false,step);
+                            ProximityFlight.Fly(fast,Quaternion.identity,Vector3.back,1200,false,step);
                         Check(fast.Speed<restart-100,$"world {world} reverse still brakes at {hz} Hz");
+                    }
+                    foreach(var push in new[]{Vector3.forward,new Vector3(0,1,1)})
+                    {
+                        var slow=new Orbit(0,0,world);
+                        double before=slow.Speed;
+                        for(int i=0;i<90;i++) ProximityFlight.Fly(slow,Quaternion.identity,push,300,false,1f/30);
+                        Check(slow.Speed>before-2,$"world {world} a 300 m/s limit never brakes an orbit, {push} keeps {slow.Speed:F0} of {before:F0} m/s");
                     }
                     var turn=new Orbit(0,0,world);
                     var climb=new Orbit(0,0,world);
@@ -869,22 +876,22 @@ namespace Heliopause
                     double initialSpeed=turn.Speed;
                     for(int i=0;i<30;i++)
                     {
-                        ProximityFlight.Fly(turn,Quaternion.Euler(0,90,0),Vector3.forward,1,false,dt);
-                        ProximityFlight.Fly(climb,Quaternion.identity,Vector3.up,1,false,dt);
-                        ProximityFlight.Fly(strafe,Quaternion.identity,new(1,1,0),1,false,dt);
+                        ProximityFlight.Fly(turn,Quaternion.Euler(0,90,0),Vector3.forward,ProximityFlight.Unlimited,false,dt);
+                        ProximityFlight.Fly(climb,Quaternion.identity,Vector3.up,ProximityFlight.Unlimited,false,dt);
+                        ProximityFlight.Fly(strafe,Quaternion.identity,new(1,1,0),ProximityFlight.Unlimited,false,dt);
                     }
                     float bend=Mathf.Atan2(turn.LocalVelocity.x,turn.LocalVelocity.z)*Mathf.Rad2Deg;
                     Check(Math.Abs(turn.LocalVelocity.z-initialSpeed)<initialSpeed*.1 && bend is >1 and <5 &&
                         climb.LocalVelocity.z>initialSpeed*.99 && climb.LocalVelocity.y is >1 and <40,
                         $"world {world} full thrust preserves orbital momentum after turning {turn.LocalVelocity} and lifting {climb.LocalVelocity}");
                     Check(strafe.LocalVelocity.x>5 && strafe.LocalVelocity.y>1 && strafe.LocalVelocity.z>initialSpeed*.9,
-                        $"world {world} simultaneous strafe and lift retain both thrust axes at full throttle {strafe.LocalVelocity}");
+                        $"world {world} simultaneous strafe and lift retain both thrust axes at an open limit {strafe.LocalVelocity}");
                     route=new Orbit(0,0,world);
                     double altitude=route.Altitude,peak=0;
                     int ticks=0;
                     while(route.Angle>=0 && ticks<330*30)
                     {
-                        ProximityFlight.Fly(route,Quaternion.identity,Vector3.forward,1,false,dt);
+                        ProximityFlight.Fly(route,Quaternion.identity,Vector3.forward,ProximityFlight.Unlimited,false,dt);
                         peak=Math.Max(peak,Math.Abs(route.Altitude-altitude));
                         ticks++;
                     }
@@ -892,11 +899,11 @@ namespace Heliopause
                         $"world {world} half circuit in {ticks*dt:F1}s at {route.Speed:F0} m/s, altitude drift {peak:F1} m");
                     for(int i=0;i<1800 && route.Speed>1;i++)
                     {
-                        ProximityFlight.Fly(route,Quaternion.identity,Vector3.zero,.2f,true,dt);
+                        ProximityFlight.Fly(route,Quaternion.identity,Vector3.zero,ProximityFlight.Unlimited,true,dt);
                         peak=Math.Max(peak,Math.Abs(route.Altitude-altitude));
                     }
                     Check(route.Speed<=1 && peak<1000,$"world {world} H brakes traversal to {route.Speed:F2} m/s with {peak:F1} m drift");
-                    for(int i=0;i<15;i++) ProximityFlight.Fly(route,Quaternion.Euler(30,0,0),Vector3.forward,1,false,dt);
+                    for(int i=0;i<15;i++) ProximityFlight.Fly(route,Quaternion.Euler(30,0,0),Vector3.forward,ProximityFlight.Unlimited,false,dt);
                     Check(route.LocalVelocity.y< -1,$"world {world} pitch down leaves level traversal");
                 }
             }
@@ -1136,7 +1143,6 @@ namespace Heliopause
             e.weather.Simulate(e,1f/60);
             Check(Shader.GetGlobalFloat("_RainAmount")<.01f,"returning to the helm restores local weather");
             yield return Tap(Key.I);
-            e.SetThrottle(.2f);
             yield return new WaitForSeconds(DriveResponse.StartSeconds+.2f);
             Check(e.DriveReady,"drive ready for the dry hover");
             AtLandingSite(e,4);
@@ -1157,8 +1163,8 @@ namespace Heliopause
         {
             var flight=e.Local;
             int scars=ImpactField.Count;
-            float power=e.Throttle;
-            e.SetThrottle(0);
+            bool running=e.EngineOn;
+            if(running) e.HelmAction("Engine");
             // Two survey stations on Vesper. The channel is deep enough for
             // a vertical freighter. The shelf must arrest the same plunge.
             float Replay(int north,float speed,int hz)
@@ -1210,7 +1216,7 @@ namespace Heliopause
             Check(fast>5 && dive>fast+6 && Mathf.Abs(slowFrame-dive)<.5f,
                 $"entry depth follows speed across tick rates, {fast:F2}, {dive:F2}, {slowFrame:F2} m");
             Replay(2800,1000,30);
-            e.SetThrottle(power);
+            if(running) e.HelmAction("Engine");
         }
 
         static void CheckWaterContact(Expedition e,Transform obstacle)
@@ -1256,7 +1262,6 @@ namespace Heliopause
             Check(!e.EngineOn && e.Afloat && e.damage.Integrity==100 && actual.magnitude>2 &&
                 (expected-actual).magnitude<1,$"unpowered drift over 15 s follows the sea by {actual}, expected {expected}");
             e.HelmAction("Engine");
-            e.SetThrottle(.2f);
             var speed=Flat(e.Local.Velocity);
             e.HelmAction("Hover");
             Check(e.DriveReady && e.Local.Lifting && e.Holding,"a single hover command engages during ignition");
@@ -1268,20 +1273,227 @@ namespace Heliopause
             e.Local.Tick(e,Vector3.zero,1f/60,e.Rotation);
         }
 
+        // The one idea behind the helm: W goes, the limiter says how fast,
+        // letting go stops, Shift boosts and X brakes.
+        static IEnumerator CheckGo(Expedition e)
+        {
+            var wheel=InputSystem.AddDevice<Mouse>();
+            void Roll(float notches)
+            {
+                InputSystem.QueueStateEvent(wheel,new MouseState {scroll=new Vector2(0,notches)});
+                InputSystem.Update();
+            }
+            Check(e.Limiter==1 && e.LimitText=="MAX","a pilot who never touches the wheel has no speed limit");
+            e.SetLimiter(.5f);
+            float start=e.Limiter;
+            Roll(3);
+            yield return null;
+            float raised=e.Limiter;
+            Roll(0);
+            yield return null;
+            Check(raised>start && e.Limiter==raised,"a wheel step raises the limit once");
+            Roll(-120);
+            yield return null;
+            Roll(0);
+            Check(e.Limiter<raised && e.Limiter>start,"a platform that reports 120 a notch moves the limit one step");
+            InputSystem.RemoveDevice(wheel);
+
+            // Fly at one fixed step so distances do not depend on the editor.
+            var flight=(Action<Keyboard,float>)typeof(Expedition).GetMethod("Flight",
+                System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .CreateDelegate(typeof(Action<Keyboard,float>),e);
+            void Fly(float seconds,params Key[] keys)
+            {
+                Press(keys);
+                for(int i=0;i<seconds*60;i++) flight(keyboard,1f/60);
+            }
+            var origin=e.Local;
+            double latitude=origin.Latitude,longitude=origin.Longitude,altitude=origin.Position.y;
+            var pose=e.Rotation;
+            float Ahead(Vector3? velocity=null) => Vector3.Dot(velocity??e.Local.Velocity,e.Rotation*Vector3.forward);
+            void Reset(float speed)
+            {
+                e.StopTurn(Quaternion.identity);
+                e.Local.ManualEntry(latitude,longitude,3000,Vector3.forward*speed);
+            }
+            e.SetLimiter(Expedition.LimiterAt(100));
+            Reset(0);
+            Fly(1,Key.W);
+            float early=Ahead();
+            Fly(14,Key.W);
+            float steady=Ahead(), cruiseLoad=e.Output;
+            Check(early is >4 and <16 && Mathf.Abs(steady-100)<4 && Mathf.Abs(e.VerticalSpeed)<3,
+                $"W gathers {early:F1} m/s in a second and holds the 100 m/s limit at {steady:F1}");
+            Check(e.LimitReached,"the helm says that the limit is what holds the ship back");
+            Fly(10,Key.W);
+            Check(!e.LimitReached,"a pilot who keeps the limit is told once");
+            Fly(.5f);
+            Check(Ahead() is >60 and <97,$"letting go sheds speed over seconds, {Ahead():F1} m/s after half a second");
+            Fly(20);
+            float idle=e.Output;
+            Check(e.Local.Velocity.magnitude<4 && Mathf.Abs(e.Altitude-3000)<40 && !e.Holding && idle<cruiseLoad,
+                $"hands off the ship hovers at {e.Local.Velocity.magnitude:F1} m/s, {e.Altitude:F0} m, load {idle:F2} below {cruiseLoad:F2}");
+
+            Reset(100);
+            Fly(1,Key.D,Key.W);
+            Fly(8,Key.W);
+            var side=Vector3.Dot(e.Local.Velocity,e.Rotation*Vector3.right);
+            Check(Mathf.Abs(side)<4,$"coupled flight stops the sideways drift, {side:F1} m/s");
+
+            e.SetLimiter(1);
+            Reset(0);
+            Fly(3,Key.Space);
+            float climb=e.VerticalSpeed;
+            Fly(3,Key.W);
+            Check(climb>10 && e.VerticalSpeed<.15f*climb && Ahead()>25,
+                $"W after a climb levels off from {climb:F1} to {e.VerticalSpeed:F1} m/s while gathering {Ahead():F1} m/s, even at MAX");
+            e.SetLimiter(Expedition.LimiterAt(100));
+
+            Reset(100);
+            float battery=e.PowerPercent;
+            Fly(12,Key.W);
+            float plain=battery-e.PowerPercent;
+            battery=e.PowerPercent;
+            Fly(1,Key.W,Key.LeftShift);
+            float roar=e.Output;
+            Fly(11,Key.W,Key.LeftShift);
+            float spent=battery-e.PowerPercent;
+            battery=e.PowerPercent;
+            Fly(6,Key.W,Key.LeftShift);
+            float held=battery-e.PowerPercent;
+            Check(e.Boosting && Ahead() is >180 and <205 && roar>.9f && spent>plain+.5f && held<.3f*spent,
+                $"Shift doubles the limit to {Ahead():F0} m/s at engine load {roar:F2}. The push costs {spent:F1}% of the battery against {plain:F2}%, holding it {held:F2}%");
+            Fly(12,Key.W);
+            Check(!e.Boosting && Mathf.Abs(Ahead()-100)<5,$"releasing Shift settles back to {Ahead():F1} m/s");
+
+            Reset(100);
+            Fly(1,Key.X,Key.W);
+            Check(e.Holding && Ahead()<40,$"X brakes even with W held, {Ahead():F1} m/s after a second");
+            Fly(4);
+            Check(e.Holding && e.PilotSpeed<1,"X leaves the ship holding its position");
+            Fly(.2f,Key.W);
+            Check(!e.Holding,"W releases the hold");
+            Fly(1);
+
+            e.HelmAction("Cruise");
+            Fly(6);
+            Check(e.Cruising && Ahead()>40,$"cruise flies on with no key held at {Ahead():F1} m/s");
+            Fly(.1f,Key.S);
+            Check(!e.Cruising,"S ends cruise");
+
+            foreach(var boost in new[]{false,true})
+            {
+                e.StopTurn(Quaternion.identity);
+                e.Local.ManualEntry(latitude,longitude,400,Vector3.zero);
+                float fastest=0, last=0, seconds=0;
+                while(e.Altitude>30 && seconds<90)
+                {
+                    if(boost) Fly(.1f,Key.C,Key.LeftShift); else Fly(.1f,Key.C);
+                    seconds+=.1f;
+                    fastest=Mathf.Max(fastest,-e.VerticalSpeed);
+                    last=-e.VerticalSpeed;
+                }
+                Check(fastest>12 && last<12 && seconds<60,
+                    $"C {(boost?"with boost ":"")}falls at up to {fastest:F0} m/s and has slowed to {last:F1} m/s by 30 m, {seconds:F0} s");
+            }
+            // The legs fold with frames, which the fixed steps below do not
+            // give them. Stow them before the air can tear them off.
+            Press();
+            e.StopTurn(Quaternion.identity);
+            e.Local.ManualEntry(latitude,longitude,400,Vector3.zero);
+            if(e.GearDown) e.HelmAction("Gear");
+            yield return new WaitForSeconds(1.9f);
+            Check(!e.GearDown && e.damage.LegsIntact==4,"gear stowed for the climb");
+
+            // Leaving a world must never depend on finding the wheel. Orbit and
+            // back again, so put the frame of reference right by hand.
+            var energy=typeof(PowerSupply).GetField("energy",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            var charge=energy.GetValue(e.Power);
+            void Put(string name,object value) => typeof(Expedition).GetProperty(name).GetSetMethod(true).Invoke(e,new[]{value});
+            float Leave(float limit,float nose,out float cost,params Key[] keys)
+            {
+                Put("InOrbit",false);
+                energy.SetValue(e.Power,charge);
+                e.StopTurn(Quaternion.Euler(-nose,0,0));
+                e.Local.ManualEntry(latitude,longitude,400,Vector3.zero);
+                e.SetLimiter(limit);
+                float before=e.PowerPercent, seconds=0;
+                for(;seconds<120 && !e.InOrbit && !e.Lost;seconds+=.5f) Fly(.5f,keys);
+                cost=before-e.PowerPercent;
+                return e.InOrbit ? seconds : float.PositiveInfinity;
+            }
+            float rise=Leave(1,0,out float cheap,Key.Space);
+            Check(rise<100,$"Space reaches space in {rise:F0} s for {cheap:F1}% of the battery");
+            float limited=Leave(Expedition.LimiterAt(100),0,out _,Key.Space);
+            Check(Mathf.Abs(limited-rise)<2,$"a 100 m/s limit does not hold a climb down, {limited:F0} s");
+            float steep=Leave(1,35,out _,Key.W);
+            Check(steep<100,$"W with the nose 35 degrees up reaches space in {steep:F0} s");
+            float rush=Leave(1,0,out float dear,Key.Space,Key.LeftShift);
+            Check(rush<.8f*rise && dear>cheap && dear<25,$"boost cuts the climb to {rush:F0} s for {dear:F1}% of the battery");
+
+            void Circle()
+            {
+                energy.SetValue(e.Power,charge);
+                e.StopTurn(Quaternion.identity);
+                Put("Path",new Orbit(longitude,latitude));
+                Put("InOrbit",true);
+                e.SetLimiter(Expedition.LimiterAt(300));
+            }
+            Circle();
+            float orbital=Ahead(e.Path.LocalVelocity);
+            battery=e.PowerPercent;
+            Fly(5,Key.W);
+            Check(e.AtLimit && Mathf.Abs(Ahead(e.Path.LocalVelocity)-orbital)<2,"W above the limit coasts and says so");
+            Fly(4,Key.W,Key.LeftShift);
+            Check(e.Boosting && Ahead(e.Path.LocalVelocity)>orbital+300,
+                $"boost pushes past the limit in orbit, {orbital:F0} to {Ahead(e.Path.LocalVelocity):F0} m/s");
+            foreach(var key in new[]{Key.A,Key.D,Key.Space})
+            {
+                Circle();
+                Fly(4,key);
+                var drift=Quaternion.Inverse(e.Rotation)*e.Path.LocalVelocity;
+                float slide=key==Key.Space ? drift.y : key==Key.D ? drift.x : -drift.x;
+                Check(slide>50 && Mathf.Abs(drift.z-orbital)<5,
+                    $"{key} in orbit adds {slide:F0} m/s its own way and leaves {drift.z:F0} of {orbital:F0} m/s ahead");
+            }
+            Put("InOrbit",false);
+            energy.SetValue(e.Power,charge);
+            Press();
+            e.StopTurn(pose);
+            e.Local.ManualEntry(latitude,longitude,altitude,Vector3.zero);
+            e.SetLimiter(1);
+            if(!e.GearDown) e.HelmAction("Gear");
+            yield return new WaitForSeconds(1.9f);
+            if(Kestrel.Active)
+            {
+                var loaded=typeof(ProximityFlight).GetProperty("Sprung",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+                float seconds=0;
+                for(;seconds<60 && !(bool)loaded.GetValue(e.Local);seconds+=.05f) Fly(.05f,Key.C);
+                e.HelmAction("Cruise");
+                Fly(.6f,Key.W,Key.LeftShift);
+                Check(seconds<60 && !e.Cruising && !e.Boosting && e.PilotSpeed<.5f && e.Output<.3f,
+                    $"shoes on the ground after {seconds:F1} s lock out W, boost and cruise, {e.PilotSpeed:F2} m/s at engine load {e.Output:F2}");
+                Press();
+                e.StopTurn(pose);
+                e.Local.ManualEntry(latitude,longitude,altitude,Vector3.zero);
+            }
+            Check(e.GearDown && e.Hovering && e.damage.LegsIntact==4,$"the ship is back over its pad, gear {e.GearDown}, hovering {e.Hovering}, {e.damage.LegsIntact} legs");
+        }
+
         static IEnumerator CheckFullLift(Expedition e,bool water)
         {
             Check(e.EngineOn && e.EngineSpool>.95f && !e.Hovering && e.Afloat==water,
                 $"warmed for Space liftoff from {(water?"water":"land")}");
-            e.SetThrottle(1);
+            e.SetLimiter(1);
             Press(Key.Space);
             yield return new WaitForSeconds(.25f);
             float release=e.Local.Clearance;
             yield return new WaitForSeconds(1.5f);
             Press();
             float clearance=e.Local.Clearance;
-            Check(e.Hovering && !e.Afloat && e.Throttle>.99f && e.Local.Velocity.y>0 &&
+            Check(e.Hovering && !e.Afloat && e.Local.Velocity.y>0 &&
                 (water?release<1 && clearance is >.5f and <8:release<.15f && clearance is >1 and <7),
-                $"full throttle lift clears {(water?"swell":"ground")} by {release:F2} m at 0.25 s and {clearance:F2} m at 1.75 s");
+                $"open limit lift clears {(water?"swell":"ground")} by {release:F2} m at 0.25 s and {clearance:F2} m at 1.75 s");
         }
 
         static IEnumerator CheckWash(Expedition e)
@@ -1294,7 +1506,6 @@ namespace Heliopause
             int dust=e.weather.exhaust.DustEmitted;
             yield return Tap(Key.I);
             yield return new WaitForSeconds(DriveResponse.StartSeconds+.2f);
-            e.SetThrottle(.36f);
             yield return Tap(Key.H);
             float pressure=0,height=0,earlyPressure=0;
             for(int i=0;i<4;i++)
@@ -4071,7 +4282,6 @@ namespace Heliopause
             yield return Tap(Key.L);
             Check(e.GearDown,"a parked vessel cannot fold its landing legs");
             yield return Tap(Key.I);
-            e.SetThrottle(.2f);
             float level=e.Altitude;
             Press(Key.Space);
             yield return new WaitForSeconds(.45f);
@@ -4087,6 +4297,7 @@ namespace Heliopause
             yield return Tap(Key.L);
             yield return new WaitForSeconds(1.9f);
             Check(e.GearDown && e.damage.Integrity==100 && !e.Lost,"airborne gear cycles without damage");
+            yield return CheckGo(e);
             CheckBallisticWaterEntry(e);
 
             // Replay the same powered skid at a fixed step, regardless of editor frame rate.
@@ -4096,8 +4307,10 @@ namespace Heliopause
                 .CreateDelegate(typeof(Action<Keyboard,float>),e);
             const float dt=1f/60;
             e.StopTurn(site.Pose);
-            e.SetThrottle(1);
+            e.SetLimiter(1);
             e.Local.ManualEntry(site.Latitude,site.Longitude,site.Deck+.85f,site.Pose*new Vector3(0,-17,21));
+            e.HelmAction("Cruise");
+            Check(e.Cruising,"cruise drives the ship into the ground");
             for(int i=0;i<36;i++) e.weather.Simulate(e,dt);
             float skid=0;
             int impactFrame=-1;
@@ -4110,14 +4323,14 @@ namespace Heliopause
                 else if(impactFrame>=0) skid+=Vector3.ProjectOnPlane(e.Local.Position-last,Vector3.up).magnitude;
                 if(impactFrame>=0 && i-impactFrame>=120) break;
             }
-            Check(impactFrame>=0 && e.EngineOn && e.Throttle<.2f && !e.Lost && !e.damage.Debris &&
+            Check(impactFrame>=0 && e.EngineOn && !e.Cruising && (e.ThrustCut || !e.Hovering) && !e.Lost && !e.damage.Debris &&
                 e.damage.LegsIntact<4 && skid is >.25f and <18 && e.PilotSpeed<8,
-                $"powered oblique strike idles the drive and skids {skid:F2} m over two seconds, speed {e.PilotSpeed:F1} m/s");
+                $"powered oblique strike cuts thrust and skids {skid:F2} m over two seconds, speed {e.PilotSpeed:F1} m/s");
             // A quiet frame on the drive shoulder is not the final rest
             // pose when both aft legs have gone. Keep the helm occupied.
             e.damage.Service();
             var clearing=LandingSite.Find(1227997213u);
-            e.SetThrottle(.18f);
+            if(e.EngineOn) e.HelmAction("Engine");
             e.StopTurn(clearing.Pose*Quaternion.Euler(-8,0,-21));
             e.Local.ManualEntry(clearing.Latitude,clearing.Longitude,clearing.Deck+2.4f,Vector3.down*.4f);
             for(int i=2;i<4;i++) e.damage.Contact(LandingGear.Feet[i],Vector3.up,8,i+2);
@@ -4279,7 +4492,7 @@ namespace Heliopause
                     yield return null;
                 Time.timeScale=1;
                 Time.maximumDeltaTime=oldLimit;
-                Check(arrived() && !e.Lost,$"{destination} in {Time.time-start:F1}s, altitude {e.Altitude:F1}m, speed {e.PilotSpeed:F1}m/s, vertical {e.VerticalSpeed:F1}m/s, throttle {e.Throttle:F2}, integrity {e.damage.Integrity:F0}, {e.Message}");
+                Check(arrived() && !e.Lost,$"{destination} in {Time.time-start:F1}s, altitude {e.Altitude:F1}m, speed {e.PilotSpeed:F1}m/s, vertical {e.VerticalSpeed:F1}m/s, limit {e.LimitText}, integrity {e.damage.Integrity:F0}, {e.Message}");
                 yield return null;
             }
 
@@ -4292,8 +4505,8 @@ namespace Heliopause
             yield return CheckWeatherMix(e);
             CheckShipDetail(e);
             Check(e.Settings.look>.23f && e.Settings.steer,"trackpad sensitivity and mouse steering defaults");
-            Check(!e.Settings.ctrlDescends && FlightSettings.Parse("{\"ctrlDescends\":true}").ctrlDescends,
-                "Ctrl defaults to throttle and restores the optional descent layout");
+            Check(FlightSettings.Parse("{\"ctrlDescends\":true,\"look\":0.3}").look==.3f,
+                "settings saved with the old throttle layout still load");
             var cabin=e.systems;
             var lamps=cabin.GetComponentsInChildren<Light>(true);
             foreach(string circuit in new[]{"Landing","Porch"})
@@ -4486,8 +4699,8 @@ namespace Heliopause
                 Press();
                 float speed=(e.transform.position.z-start.z)/elapsed;
                 if(shift==Key.None) pace=speed;
-                Check(!e.Outside && e.Throttle==0 && (shift==Key.None ? speed>1.5f : speed>pace*1.5f),
-                    $"aisle speed {speed:F2} m/s, modifier {shift}, throttle unaffected");
+                Check(!e.Outside && !e.Boosting && (shift==Key.None ? speed>1.5f : speed>pace*1.5f),
+                    $"aisle speed {speed:F2} m/s, modifier {shift}, no boost on foot");
                 yield return null;
             }
             yield return LookFrom(aisle,new(.13f,1.62f,-2));
@@ -4819,7 +5032,6 @@ namespace Heliopause
             Check(Routed(audio.chair),"pilot chair routes the seat cue");
             yield return Tap(Key.I);
             yield return new WaitForSeconds(DriveResponse.StartSeconds+.2f);
-            e.SetThrottle(.25f);
             foreach(var side in new[]{Key.A,Key.D})
             {
                 Press(side,Key.F);
@@ -4860,7 +5072,7 @@ namespace Heliopause
             while(e.transform.position.z> -5 && Time.time<aftLimit) yield return null;
             Press();
             yield return null;
-            Check(!e.Outside && e.transform.position.z<=-5 && e.Feet.Grounded && e.EngineOn && e.Throttle>.2f,
+            Check(!e.Outside && e.transform.position.z<=-5 && e.Feet.Grounded && e.EngineOn,
                 $"walk from helm into pressurized engineering bay at {e.transform.position}");
             var display=e.weather.transform.Find("Engineering diagnostics");
             Check(display && display.GetComponent<MeshRenderer>().enabled &&
@@ -4872,7 +5084,7 @@ namespace Heliopause
             yield return LookFrom(bay,new(.365f,1.305f,-5.76f));
             yield return Tap(Key.E);
             yield return new WaitForSeconds(.35f);
-            Check(e.Bay.Isolated && !e.EngineOn && e.Throttle==0 && cabin.IsOn("Instruments"),
+            Check(e.Bay.Isolated && !e.EngineOn && e.SpeedCap==0 && cabin.IsOn("Instruments"),
                 "drive isolation cuts live propulsion and leaves instruments powered");
             Station(e,Expedition.Station.Helm);
             yield return Tap(Key.I);
@@ -5074,7 +5286,6 @@ namespace Heliopause
             Check(e.EngineOn && e.DriveReady,"I enables the controls immediately");
             var filter=e.engines.GetComponent<AudioLowPassFilter>();
             Check(filter && filter.enabled,"engine has an active atmospheric filter");
-            e.SetThrottle(.20f);
             yield return new WaitForSeconds(.45f);
             Check(e.EngineSpool>0 && e.EngineSpool<1 && e.engines.volume>0,$"ignition spooling at {e.EngineSpool:P1}");
             Check(e.Starting && audio.ignition==Resources.Load<AudioClip>("Flight/SpoolUp") &&
@@ -5083,13 +5294,12 @@ namespace Heliopause
             Check(e.EngineSpool==1 && e.engines.volume>0,"engine reaches running speed");
             float surfaceCutoff=filter.cutoffFrequency;
             float parked=e.PowerPercent;
-            e.SetThrottle(.37f);
             yield return new WaitForSeconds(1.2f);
-            Check(!e.Hovering && e.PowerPercent<parked && e.PowerDraw>780 && e.PowerDraw<800,
-                $"parked at 37% throttle draws {e.PowerDraw:F1} kW");
+            Check(!e.Hovering && e.PowerPercent<parked && e.PowerDraw is >31 and <40,
+                $"a parked engine idles without being told and draws {e.PowerDraw:F1} kW");
             double remaining=e.Power.HoursLeft;
             yield return Tap(Key.I);
-            Check(!e.EngineOn && e.PowerDraw<1 && e.Power.HoursLeft>remaining*500,"cutoff extends endurance on cabin loads");
+            Check(!e.EngineOn && e.PowerDraw<1 && e.Power.HoursLeft>remaining*25,"cutoff extends endurance on cabin loads");
             yield return new WaitForSeconds(.45f);
             Check(e.EngineSpool>0 && e.EngineSpool<1 && e.engines.volume>0,$"shutdown spooling at {e.EngineSpool:P1}");
             Check(Routed(Resources.Load<AudioClip>("Flight/SpoolDown")),"cutoff routes the rundown cue");
@@ -5099,9 +5309,14 @@ namespace Heliopause
                 Shader.GetGlobalVector("_Exhaust").w==0,"cutoff extinguishes the engine chambers and exhaust");
             yield return Tap(Key.I);
             yield return new WaitForSeconds(DriveResponse.StartSeconds+.2f);
-            e.SetThrottle(.83f);
-            Check(Mathf.Abs(e.Throttle-.83f)<.01f,"continuous throttle");
-            e.SetThrottle(.36f);
+            foreach(var (speed,label) in new[]{(10f,"10 M/S"),(300f,"300 M/S"),(2500f,"2.5 KM/S")})
+            {
+                e.SetLimiter(Expedition.LimiterAt(speed));
+                Check(Mathf.Abs(e.SpeedCap-speed)<.02f*speed && e.LimitText==label,
+                    $"limiter at {speed} m/s allows {e.SpeedCap} and reads {e.LimitText}");
+            }
+            e.SetLimiter(1);
+            Check(e.LimitText=="MAX" && e.SpeedCap>=ProximityFlight.Unlimited,"the top of the limiter leaves only the flight envelope");
             yield return Tap(Key.H);
             yield return new WaitForSeconds(.25f);
             Check(e.Local.Clearance is >=0 and <.1f && e.weather.exhaust.LiftDrive>.04f,
@@ -5156,39 +5371,19 @@ namespace Heliopause
             Check(e.steps.Ready && e.steps.Deployment==1,"boarding ramp reaches full extension");
             yield return CheckLandingFeet(e);
 
-            e.SetThrottle(.2f);
             float pack=e.PowerPercent;
+            var stand=e.Local.Position;
+            Press(Key.W);
+            yield return new WaitForSeconds(.5f);
+            // The struts may still be easing to rest by a millimetre or two.
+            float dragged=Vector3.ProjectOnPlane(e.Local.Position-stand,Vector3.up).magnitude;
+            Check(!e.Hovering && dragged<.01f && e.Output<.05f,
+                $"W cannot drag a parked ship along the ground, {1000*dragged:F1} mm at engine load {e.Output:F3}");
             Press(Key.Space);
             yield return new WaitForSeconds(2);
             Check(e.Hovering && e.Altitude>1,"Space lifts off from rest");
             Press();
-            e.SetThrottle(.83f);
-            Press(Key.LeftShift);
-            yield return new WaitForSeconds(.25f);
-            Press();
-            Check(e.Throttle>.83f,"Shift raises throttle");
-            float throttle=e.Throttle;
-            Press(Key.LeftCtrl);
-            yield return new WaitForSeconds(.25f);
-            Press();
-            Check(e.Throttle<throttle,"Ctrl reduces throttle");
-            foreach(float initial in new[]{.28f,.2f})
-            {
-                e.SetThrottle(initial);
-                yield return null;
-                Press(Key.LeftCtrl);
-                yield return null;
-                // Consume the initial edge while keeping the key held.
-                InputSystem.Update();
-                yield return new WaitForSeconds(.55f);
-                Check(e.Hovering && e.EngineOn && Mathf.Approximately(e.Throttle,.2f),
-                    $"held Ctrl from {initial:P0} stops at powered lift, throttle {e.Throttle:P2}, altitude {e.Altitude:F2}, powered {e.EngineOn}");
-                Press();
-                yield return null;
-                yield return Tap(Key.LeftCtrl);
-                Check(e.Throttle<.2f && e.EngineOn,$"a fresh Ctrl press after holding from {initial:P0} crosses the lift limit");
-            }
-            e.SetThrottle(.42f);
+            yield return CheckGo(e);
             float low=e.Altitude;
             Press(Key.Space);
             yield return new WaitForSeconds(.85f);
@@ -5200,22 +5395,12 @@ namespace Heliopause
             yield return new WaitForSeconds(.45f);
             Press();
             Check(e.Local.Velocity.y<0 && e.Altitude<high,$"manual descent {e.Local.Velocity.y:F2} m/s at {e.Altitude:F2} m, prior {high:F2} m");
-            e.Settings.ctrlDescends=true;
-            e.SetThrottle(.3f);
-            Press(Key.Z);
-            yield return new WaitForSeconds(.15f);
-            Press();
-            yield return null;
-            float alternate=e.Throttle;
-            Check(alternate is >=.2f and <.3f,"Z reduces throttle in the alternate control layout");
             Press(Key.LeftCtrl);
-            yield return new WaitForSeconds(.3f);
-            Check(e.Translation.y<0 && e.VerticalSpeed<0 && e.Throttle==alternate,
-                "alternate Ctrl commands descent while preserving selected throttle");
+            yield return new WaitForSeconds(.45f);
+            Check(e.Translation.y<0 && e.VerticalSpeed<0,"Ctrl descends as C does");
             Press();
-            e.Settings.ctrlDescends=false;
             yield return Tap(Key.H);
-            Check(e.Holding && e.Throttle==.2f,"H brakes to station keeping");
+            Check(e.Holding,"H brakes to station keeping");
             yield return new WaitForSeconds(.4f);
             var gear=e.damage.skin.GetComponent<LandingGear>();
             Check(gear!=null,"landing gear connected to pressure hull");
@@ -5264,7 +5449,7 @@ namespace Heliopause
             yield return new WaitForSeconds(.4f);
 
             Check(e.GearDown && !e.GearTooFast,"the legs stay deployed through low-speed manoeuvres");
-            e.SetThrottle(1);
+            e.SetLimiter(1);
             Press(Key.Space);
             yield return Cruise("automatic gear retraction",()=>!e.GearDown,35);
             Check(e.Local.Clearance>5 && e.PilotSpeed>=Expedition.GearStowSpeed && e.damage.LegsIntact==4,
@@ -5299,21 +5484,21 @@ namespace Heliopause
             e.StopTurn(initialChartPose);
             Check(e.PowerPercent<pack && e.PowerDraw>0,"thrust consumes stored power");
             yield return Tap(Key.H);
-            Check(e.Holding && e.Throttle==.2f,"H requests a brake burn in space");
+            Check(e.Holding,"H requests a brake burn in space");
             yield return Cruise("braking in space",()=>e.PilotSpeed<1,20);
             yield return Tap(Key.H);
             yield return Tap(Key.T);
             Check(!e.Holding && !e.Path.OrbitSafe && e.Warp==1,"T cannot advance an unsafe trajectory");
             yield return new WaitForSeconds(.85f);
             Check(filter.cutoffFrequency<surfaceCutoff && e.engines.volume>0,
-                $"engine cutoff {surfaceCutoff:F0} Hz at surface and {filter.cutoffFrequency:F0} Hz in vacuum at 20% power");
+                $"engine cutoff {surfaceCutoff:F0} Hz at surface and {filter.cutoffFrequency:F0} Hz in vacuum");
             yield return Tap(Key.V);
             yield return new WaitForSeconds(.65f);
             Check(e.Exterior && e.engines.volume<.001f,"no airborne exhaust sound outside the ship in vacuum");
             yield return Tap(Key.V);
             e.StopTurn(Quaternion.Euler(30,37,-24));
             yield return Tap(Key.R);
-            Check(e.Leveling && !e.Holding,"R levels the nose and bank independently of the throttle");
+            Check(e.Leveling && !e.Holding,"R levels the nose and bank without touching the drive");
             // Keep the attitude controller at gameplay speed during this short maneuver.
             float levelingStart=Time.time, longestStep=0;
             int frames=0;
@@ -5546,11 +5731,11 @@ namespace Heliopause
             yield return null;
             yield return ClickWarp(e);
             yield return Cruise("assisted alignment and jump",()=>e.Route.Active,12);
-            float drive=e.Throttle;
+            float dialled=e.Limiter;
             yield return Tap(Key.I);
             yield return Tap(Key.C);
             yield return Tap(Key.T);
-            Check(e.Route.Active && e.EngineOn && e.Throttle==drive && e.Warp==1,"warp locks cutoff, time acceleration and descent");
+            Check(e.Route.Active && e.EngineOn && e.Limiter==dialled && !e.Cruising && e.Warp==1,"warp locks cutoff, time acceleration and descent");
             Check(Routed(audio.warpStart) && Routed(audio.warpLoop,true),"warp entry and sustained drive have independent voices");
             yield return new WaitForSeconds(.55f);
             Check(exhaust.ChamberDrive>idleGlow+.08f && Shader.GetGlobalVector("_Exhaust").w>idleGlow+.08f &&
@@ -5589,7 +5774,6 @@ namespace Heliopause
                 typeof(Expedition).GetProperty("Path").SetValue(e,path);
                 typeof(Expedition).GetProperty("InOrbit").SetValue(e,true);
                 e.StopTurn(Quaternion.identity);
-                e.SetThrottle(.2f);
             }
             IEnumerator Dive()
             {
@@ -5598,7 +5782,8 @@ namespace Heliopause
                 Check(heat && EntryHeat.Heating(4000,0)==0 && EntryHeat.Heating(500,1)==0 &&
                     EntryHeat.Heating(4000,.02f)>.5f,"entry heating requires speed and air");
                 e.StopTurn(Quaternion.Euler(90,0,0));
-                e.SetThrottle(1);
+                e.SetLimiter(1);
+                Press(Key.W);
                 float start=Time.time;
                 float limit=Time.maximumDeltaTime;
                 Time.maximumDeltaTime=.10f;
@@ -5615,10 +5800,11 @@ namespace Heliopause
                 }
                 Time.timeScale=1;
                 Time.maximumDeltaTime=limit;
+                Press();
                 float elapsed=Time.time-start;
                 Check(!e.InOrbit && e.Hovering && e.Local.Clearance<=brakeAt && elapsed<=60 &&
-                    e.VerticalSpeed< -700 && e.Throttle==1,
-                    $"{e.Route.Origin} full throttle nose-down from 145 km to {e.Local.Clearance:F1} m clearance in {elapsed:F2} s");
+                    e.VerticalSpeed< -700,
+                    $"{e.Route.Origin} W held nose-down from 145 km to {e.Local.Clearance:F1} m clearance in {elapsed:F2} s");
                 Check(flux>.1f && glow>.1f && heat.Wear>0,
                     $"entry peak flux {flux:P0}, glow {glow:P0}, lasting heat shield wear {heat.Wear:P0}");
                 var entry=Resources.Load<AudioClip>("Flight/Entry");
@@ -5628,7 +5814,7 @@ namespace Heliopause
                 // Keep the attitude controller at real time for the final
                 // flare. Fast-forward can turn one slow frame into a full turn.
                 yield return Cruise("brake and level before landing",()=>e.PilotSpeed<1 && !e.Leveling,12,1);
-                Check(e.Holding && e.Throttle==.2f && e.Local.Clearance>150 && e.Local.Clearance<brakeAt &&
+                Check(e.Holding && e.Local.Clearance>150 && e.Local.Clearance<brakeAt &&
                     Vector3.Dot(e.Rotation*Vector3.up,e.Local.HoldNormal)>.95f &&
                     heat.Flux==0 && heat.Glow<glow && heat.Wear>0,
                     $"H and R stopped descent with {e.Local.Clearance:F1} m remaining, shield cooling");
@@ -5655,7 +5841,7 @@ namespace Heliopause
             CheckSeaFloor(e);
             yield return CheckFullLift(e,false);
             yield return Tap(Key.L);
-            e.SetThrottle(1);
+            e.SetLimiter(1);
             Press(Key.Space);
             yield return Cruise("ascent from Ochre",()=>e.InOrbit,90);
             Press();
@@ -5711,7 +5897,7 @@ namespace Heliopause
             float reserve=e.SuitSeconds;
             e.Power.Tick(e.Power.HoursLeft*3600-.001,e.PowerDraw,false,0,0);
             yield return new WaitForSeconds(.25f);
-            Check(!e.Power.Live && !e.EngineOn && e.Throttle==0 && e.PowerDraw==0 && !e.systems.IsOn("Ventilation")
+            Check(!e.Power.Live && !e.EngineOn && e.SpeedCap==0 && e.PowerDraw==0 && !e.systems.IsOn("Ventilation")
                 && !e.weather.readingLight.enabled,"depletion cuts engines, lights and ventilation");
             Check(e.CabinOxygen<100 && !e.OnSuit && e.SuitSeconds==reserve,
                 "a sealed, unpowered cabin spends its own oxygen before drawing from the suit");
@@ -5936,10 +6122,9 @@ namespace Heliopause
             e.weather.GetComponent<FloraField>().Refresh(true);
             Physics.SyncTransforms();
             if(!e.EngineOn) e.HelmAction("Engine");
-            e.SetThrottle(.4f);
             Check(e.EngineOn && e.GearDown && e.Hovering,"powered approach with extended landing gear");
             yield return Tap(Key.I);
-            Check(!e.EngineOn && e.Throttle==0 && e.VerticalSpeed< -15,"cutting ignition leaves downward momentum");
+            Check(!e.EngineOn && e.SpeedCap==0 && e.VerticalSpeed< -15,"cutting ignition leaves downward momentum");
             float start=Time.time;
             while(e.Local.ImpactCount==0 && !e.Lost && Time.time-start<1) yield return null;
             var velocity=e.Local.Velocity;
@@ -6160,8 +6345,7 @@ namespace Heliopause
             Check(depth is >.005f and <.5f && radius<1.5f,
                 $"puncture moves metal {depth:F3} m deep within {radius:F3} m of the contact");
             yield return Tap(Key.I);
-            e.SetThrottle(.2f);
-            Check(e.EngineOn && e.Throttle>.1f,"drive remains available after a local puncture");
+            Check(e.EngineOn && e.SpeedCap>0,"drive remains available after a local puncture");
             float pressure=damage.Pressure;
             damage.Contact(point,Vector3.back,110,0);
             yield return new WaitForSeconds(.5f);
@@ -6169,7 +6353,7 @@ namespace Heliopause
             Check(damage.Integrity==0 && damage.LossPoint==point && !damage.CanSeal &&
                 damage.Pressure<pressure && damage.Pressure>=ambient-.1f && e.Air>0 && Intact(),
                 $"structural failure vents {pressure-damage.Pressure:F1} kPa while crew and damaged vessel remain present");
-            Check(!e.EngineOn && e.Throttle==0,"structural failure cuts propulsion");
+            Check(!e.EngineOn && e.SpeedCap==0,"structural failure cuts propulsion");
             survey=damage.SurveySites();
             Check(damage.CanPatch && damage.FrameFailed && survey.Count>=2 &&
                 survey[0].Label=="Structural frame failed" && survey[1].Label==damage.Leaks[0].Fault,
@@ -6586,7 +6770,6 @@ namespace Heliopause
             for(int i=0;i<30;i++) e.weather.Simulate(e,1f/60);
             Physics.SyncTransforms();
             e.HelmAction("Engine");
-            e.SetThrottle(.25f);
             yield return Tap(Key.I);
             Check(!e.EngineOn && e.VerticalSpeed< -15 && e.Local.ImpactCount==0,
                 $"unpowered descent at {e.VerticalSpeed:F1} m/s before reaching the ridge");
@@ -6674,7 +6857,6 @@ namespace Heliopause
             Station(e, Expedition.Station.Helm);
             yield return Tap(Key.I);
             yield return new WaitForSeconds(DriveResponse.StartSeconds+.2f);
-            e.SetThrottle(.36f);
             yield return Tap(Key.H);
             float launchTimeout=Time.time+5;
             while(e.Local.Lifting && Time.time<launchTimeout) yield return null;
@@ -6682,7 +6864,9 @@ namespace Heliopause
             yield return new WaitForSeconds(1.5f);
             // A held hover banks into the wind. Release trim and aim along
             // the same level line that the collision check will raycast.
-            e.SetThrottle(1);
+            e.SetLimiter(1);
+            yield return Tap(Key.Z);
+            Check(e.Cruising && !e.Holding,"Z cruises forward with no key held");
             e.StopTurn(Quaternion.identity);
             e.weather.Simulate(e,1f/60);
             Physics.SyncTransforms();
@@ -6715,11 +6899,11 @@ namespace Heliopause
             var original = ShipDetail.PhysicalMesh(skin);
             Check(e.damage.Integrity == 100 && e.Hovering, "undamaged hull before impact");
             yield return new WaitForSeconds(.25f);
-            Check(e.Local.Velocity.z>1 && e.weather.exhaust.MainDrive>.1f,"full throttle powers fixed rear engines and accelerates without W");
+            Check(e.Local.Velocity.z>1 && e.weather.exhaust.MainDrive>.1f,"cruise powers fixed rear engines and accelerates without W");
             yield return Tap(Key.F);
             float moving=e.Local.Velocity.z;
             yield return new WaitForSeconds(.48f);
-            Check(e.Seat==Expedition.Station.Walking && e.Local.Velocity.z>moving && e.Throttle==1,
+            Check(e.Seat==Expedition.Station.Walking && e.Local.Velocity.z>moving && e.Cruising,
                 "leaving the helm preserves sustained forward thrust");
             float peak = 0, deadline = Time.time + 4;
             while (e.damage.Integrity == 100 && Time.time < deadline)

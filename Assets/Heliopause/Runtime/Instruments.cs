@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0030";
+        public const string BuildNumber="0031";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -34,10 +34,10 @@ namespace Heliopause
 
         void Update()
         {
-            if(game.Seat!=lastStation || game.Throttle!=lastThrottle)
+            if(game.Seat!=lastStation || game.Limiter!=lastLimiter)
             {
                 lastStation=game.Seat;
-                lastThrottle=game.Throttle;
+                lastLimiter=game.Limiter;
                 revealDriveUntil=Time.unscaledTime+4;
             }
             if(!game.AtTitle && !game.Pack.Open && game.Crew?.MenuOpen!=true &&
@@ -138,7 +138,7 @@ namespace Heliopause
 
         const string SteeringKeys="Mouse    /    Arrows";
         readonly (string keys,string action)[] Bindings={
-            ("W  A  S  D    /    Shift","Move    /    Hold to run"),
+            ("W  A  S  D    /    Shift","On foot: walk    /    Hold to run"),
             ("Ctrl    /    Space","Hold to crouch    /    Jump"),
             ("E    /    Click","Use, sit or lie down"),
             ("E or F","Stand from the berth or chart table"),
@@ -147,9 +147,11 @@ namespace Heliopause
             ("Option    /    Right click","Helm pointer    /    Hold to look around"),
             (SteeringKeys,"Steer    /    Fine steering"),
             ("Q    /    E","Roll left or right"),
-            ("I    /    Shift    Ctrl","Ignition    /    Throttle up or down"),
-            ("Space    /    C","Thrust up or down"),
-            ("H    /    L","Lift, brake or hold    /    Landing gear"),
+            ("W  S    /    A  D","At the helm: go or back up    /    Strafe"),
+            ("Space    /    Ctrl or C","Rise    /    Descend"),
+            ("Mouse wheel    /    Shift","Speed limit    /    Hold to boost"),
+            ("X    /    Z","Hold to brake    /    Cruise without W"),
+            ("I    /    H    /    L","Ignition    /    Hover    /    Landing gear"),
             ("R","Level ship    /    Connect trike charger and O2"),
             ("V    /    T","Exterior view    /    30× in stable orbit"),
             ("J","Align and warp, cancel or drop out"),
@@ -181,7 +183,7 @@ namespace Heliopause
 
         string FlightHint()
         {
-            if(game.AtTitle) return "Use Space to rise and C to descend. Throttle sets engine power. Press H to brake and hover.";
+            if(game.AtTitle) return "Hold W to go and let go to stop. The mouse wheel sets top speed. Space rises, C descends and Shift boosts.";
             if(game.Seat==Expedition.Station.Riding) return "Park by the hold service port and dismount. Face the trike and press R to connect. Seal the hold to refill oxygen.";
             if(game.steps.Overturned) return game.Outside?Kestrel.Active?"Face the outer ledge and press Space to climb. Open the hatch from the ledge.":"Face the open hatch and press Space to climb back inside.":
                 "Overturned. Use the hatch to escape or take the helm to recover the ship.";
@@ -226,9 +228,7 @@ namespace Heliopause
                 return "Coasting in stable orbit. Press T for 30× time or I to restart the engines.";
             if(!game.InOrbit && game.Sun.Direction.y<0 && !game.DoorOpen && !game.Hovering)
                 return "Hold Option at the helm to switch the porch and cabin lights. Navigation shows the bearing to daylight.";
-            if(!game.EngineOn) return game.Settings.ctrlDescends ?
-                "Press I to start the engines. Shift increases throttle and Z reduces it." :
-                "Press I to start the engines. Shift increases throttle and Ctrl reduces it.";
+            if(!game.EngineOn) return "Press I to start the engines. The ship is ready to lift off as soon as they catch.";
             if(game.InOrbit)
             {
                 if(!game.Path.OrbitSafe && game.VerticalSpeed<0)
@@ -239,22 +239,22 @@ namespace Heliopause
                     return $"In orbit around {game.Route.Origin}. Aim the nose down or hold C to descend. Press M to choose another world.";
                 if(game.Route.Eclipsed && !game.Route.CanWait) return "Destination in eclipse. Hold a stable orbit until sunlight returns.";
                 if(game.Route.WaitRequired && !game.Route.CanWait) return "The planet obstructs the route. Climb until the path clears.";
-                if(game.Route.WaitRequired) return "Set throttle to 20% and press J to wait in orbit until the route clears.";
-                if(game.Path.OrbitSafe && game.Throttle<=.2f && !game.Holding)
-                    return "Stable orbit. Press T for 30× time. Set throttle to 20% and press J to align for warp.";
-                if(game.Throttle<.2f) return "Set at least 20% throttle to warp. Hold Option and click the planet to select it.";
+                if(game.Route.WaitRequired) return "Press J to wait in orbit until the route clears.";
+                if(game.AtLimit) return "Already at the speed limit. Roll the mouse wheel up to go faster.";
+                if(game.Path.OrbitSafe && !game.Holding && !game.Cruising)
+                    return "Stable orbit. Let go and the ship coasts. T runs time at 30×. J aligns for warp.";
                 return $"Press J to align and warp to {game.Route.Destination}, or hold Option and click the planet.";
             }
             if(game.Hovering)
             {
-                if(game.GearDown) return "Hold C to descend under power. H brakes and holds position. Keep throttle at 20% or higher for lift.";
+                if(game.LimitReached) return "At the speed limit. Roll the mouse wheel up to go faster.";
+                if(game.GearDown) return "Hold C to descend. It slows by itself near the ground. Let go to hover. H holds position against the wind.";
                 if(game.Sun.Direction.y<0)
                     return "Follow TO DAY on navigation for daylight. Hold Option to adjust cabin and porch lights at the helm.";
-                return "Release Space and press R to level. Hold Shift to reach 100% for fast forward flight. H brakes and holds.";
+                return "Hold W to go. Pull the nose up or hold Space to climb. The mouse wheel limits your speed. X brakes to a stop.";
             }
             if(game.DoorOpen) return "An open door uses suit oxygen. Hold Option and select SEAL + LOCK on Habitat to pressurize.";
-            return game.Throttle<.2f ? "Raise throttle to 20% with Shift, then use Space to climb." :
-                "Use Space to climb. L retracts the gear manually. At 90 m/s it retracts automatically.";
+            return "Hold Space to lift off, then W to go. L retracts the gear. At 90 m/s it retracts by itself.";
         }
 
         void PauseMenu(float width,float height)
@@ -280,10 +280,8 @@ namespace Heliopause
             var bindings=game.Seat==Expedition.Station.Riding ? TrikeBindings : Bindings;
             for(int i=0;i<bindings.Length;i++)
             {
-                float y=159+i*18.4f;
+                float y=157+i*17.6f;
                 var b=bindings[i];
-                if(s.ctrlDescends && b.keys=="I    /    Shift    Ctrl") b=("I    /    Shift    Z",b.action);
-                if(s.ctrlDescends && b.keys=="Space    /    C") b=("Space    /    Ctrl or C",b.action);
                 if(game.AtTitle && b.keys=="Esc") b=(b.keys,"Back to title");
                 else if(game.Lost && b.keys=="Esc") b=(b.keys,"Back to flight report");
                 Text(40,y,b.keys,15,water);
@@ -293,7 +291,6 @@ namespace Heliopause
             Slider("Steering response",ref s.steering,.35f,1.8f,210,$"{s.steering:0.00}×");
             Switch("Steer with mouse",ref s.steer,259);
             Switch("Invert flight pitch",ref s.inverted,293);
-            Switch("Ctrl descends, Z reduces throttle",ref s.ctrlDescends,327);
             Slider("Master volume",ref s.volume,0,1,364,$"{s.volume*100:0}%");
             Slider("Music",ref s.music,0,1,410,$"{s.music*100:0}%");
             Slider("Engines",ref s.engine,0,1,456,$"{s.engine*100:0}%");

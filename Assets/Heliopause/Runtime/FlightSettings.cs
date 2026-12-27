@@ -9,7 +9,7 @@ namespace Heliopause
         const string Key="Heliopause.preferences";
         public float look=.26f, steering=1, volume=.86f, engine=.8f, ambience=.85f, cues=.85f;
         public float music=.65f;
-        public bool steer=true, inverted, ctrlDescends;
+        public bool steer=true, inverted;
 
         // Batch runs exercise real sources and mixers. Mute only the final
         // output, including play-on-awake sources before the first scene.
