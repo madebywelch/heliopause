@@ -44,20 +44,49 @@ namespace Heliopause
             return Vector3.Dot(inward,(Inside(p,false,sounder)-p).normalized)>.4f;
         }
 
-        internal static float Clearance(Vector3 p,bool sounder)
+        // Outermost linings and trim of the accommodation, measured from the
+        // export at every metre from -11: half width of the deck and of the
+        // walls, then the height overhead amidships and at the eaves.
+        static readonly Vector4[] lining={
+            new(.00f,.00f,.00f,.00f),new(2.25f,2.13f,2.10f,1.70f),new(2.25f,2.13f,2.11f,1.71f),new(2.26f,2.10f,2.11f,1.71f),
+            new(2.95f,2.10f,2.11f,1.71f),new(3.79f,2.10f,2.11f,1.71f),new(3.96f,3.65f,2.15f,2.15f),new(3.96f,3.65f,2.15f,2.15f),
+            new(3.96f,3.65f,2.15f,2.16f),new(3.96f,3.65f,2.15f,2.16f),new(3.96f,3.65f,2.51f,2.41f),new(3.96f,3.49f,2.64f,2.25f),
+            new(3.96f,4.15f,2.73f,2.36f),new(3.94f,4.15f,2.80f,2.43f),new(3.94f,4.09f,2.84f,2.47f),new(3.93f,4.02f,2.85f,2.48f),
+            new(3.89f,3.95f,2.85f,2.48f),new(3.82f,3.87f,2.83f,2.48f),new(3.72f,3.74f,2.78f,2.38f),new(3.56f,3.57f,2.70f,2.30f),
+            new(3.39f,3.40f,2.89f,2.63f),new(3.17f,3.18f,2.85f,2.58f),new(2.89f,2.91f,2.69f,2.35f),new(2.49f,2.54f,2.47f,2.07f),
+            new(1.75f,1.96f,2.27f,1.87f),new(.00f,.81f,.21f,.00f)
+        };
+
+        static float Lining(Vector3 p)
         {
-            float clearance=(p-Inside(p,false,sounder)).magnitude-.08f;
-            if(p.x>2.57f && p.z is >-5.33f and <-2.87f && p.y>-.20f) return 0;
-            // Leave a continuous joint beside each long edge of the glazing.
-            if(p.z>1.27f)
-            {
-                float sill=Mathf.Lerp(.84f,.17f,Mathf.InverseLerp(1.28f,3.5f,p.z));
-                float top=Mathf.Lerp(2.19f,1.61f,Mathf.InverseLerp(7.4f,13,p.z));
-                float beam=3.98f-1.95f*Mathf.Pow(Mathf.InverseLerp(1,12.25f,p.z),1.85f);
-                float rim=Mathf.Max(beam-.26f-Mathf.Abs(p.x),Mathf.Max(sill-p.y,p.y-top));
-                clearance=Mathf.Min(clearance,Mathf.Max(0,rim));
-            }
-            return clearance;
+            float t=Mathf.Clamp(p.z+11,0,lining.Length-1.001f);
+            int i=(int)t;
+            var at=Vector4.Lerp(lining[i],lining[i+1],t-i);
+            float x=Mathf.Abs(p.x),ends=Mathf.Max(0,Mathf.Max(p.z-14,-10.4f-p.z));
+            float Gap(float across,float below,float above) => new Vector3(Mathf.Max(0,across),Mathf.Max(0,Mathf.Max(below,above)),ends).magnitude;
+            float roof=Mathf.Lerp(at.z,at.w,Mathf.InverseLerp(1.2f,3,x));
+            return Mathf.Min(Gap(x-at.x,-.13f-p.y,p.y-.02f),Gap(x-at.y,-p.y,p.y-roof));
+        }
+
+        // Room behind a point on the skin before metal would show in the cabin.
+        internal static float Clearance(Vector3 p,bool sounder) =>
+            Mathf.Min(Mathf.Min((p-Inside(p,false,sounder)).magnitude-.08f,Lining(p)-.02f),Openings(p));
+
+        // Distance to the hatch and the glazing, which hold their shape.
+        internal static float Openings(Vector3 p)
+        {
+            // Distance to the boarding recess, so that a fold runs out into its
+            // frame instead of ending in a step.
+            float hatch=Mathf.Max(Mathf.Max(2.57f-p.x,-.20f-p.y),Mathf.Max(-5.33f-p.z,p.z+2.87f));
+            // Leave a continuous joint beside each long edge of the glazing,
+            // which comes to a point aft on each side.
+            const float tip=.35f;
+            float open=Mathf.Sqrt(Mathf.InverseLerp(tip,1.28f,p.z));
+            float sill=Mathf.Lerp(Mathf.Lerp(1.36f,.84f,open),.17f,Mathf.InverseLerp(1.28f,3.5f,p.z));
+            float top=Mathf.Lerp(Mathf.Lerp(1.36f,2.19f,open),1.61f,Mathf.InverseLerp(7.4f,13,p.z));
+            float beam=3.98f-1.95f*Mathf.Pow(Mathf.InverseLerp(1,12.25f,p.z),1.85f);
+            float rim=Mathf.Max(Mathf.Max(beam-.26f-Mathf.Abs(p.x),tip-p.z),Mathf.Max(sill-p.y,p.y-top));
+            return Mathf.Max(0,Mathf.Min(hatch,rim));
         }
 
         internal static bool SternSeal(Vector3 point,Vector3 inward,float speed,out Vector3 seal)

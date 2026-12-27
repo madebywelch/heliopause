@@ -13,7 +13,14 @@ namespace Heliopause
     // and its own shadow. The physical triangles stay where they are.
     public sealed partial class Footprints : MonoBehaviour
     {
-        internal const int Capacity=768;
+        // The wearer's own trail, and a ring of its own for everyone else, or a
+        // busy square would wipe out the way home within a second.
+        internal const int Own=768, Others=512, Capacity=Own+Others;
+        // Prints other people may add in a second and in one breath, and how
+        // far off a new one is worth finding the ground for.
+        const float Tread=24, Burst=8, Earshot=40;
+        // Theirs reach the maps this often, except right beside the wearer.
+        const float Settle=.2f;
         const float NearSpan=8, FarSpan=48;
         const int NearSize=2048, FarSize=4096;
         // Blocks of wheel track on top of each other underfoot before the
@@ -50,7 +57,9 @@ namespace Heliopause
         CommandBuffer commands;
         MaterialPropertyBlock block;
         Map near, far;
-        int next, planet;
+        int next, theirs=Own, planet;
+        float allowance=Burst, stirred;
+        bool stir;
         uint seed;
         float refresh, wait, late;
         int farSeen, wideSeen;
@@ -93,15 +102,18 @@ namespace Heliopause
             }
 
             internal void Draw(CommandBuffer commands,Material sole,MaterialPropertyBlock block,GraphicsBuffer strikes,
-                Print[] trail,int oldest,Stamp4[] batch,int offset,Ruts ruts,int deep)
+                Print[] trail,int oldest,int theirs,Stamp4[] batch,int offset,Ruts ruts,int deep)
             {
                 int count=0;
                 float reach=span*.5f+.5f;
-                // Oldest first, so whatever trod here last lies on top.
-                for(int i=0;i<Capacity;i++)
+                // Oldest first across both rings, so whatever trod here last
+                // lies on top.
+                for(int i=0,j=0;i<Own || j<Others;)
                 {
-                    int slot=(oldest+i)%Capacity;
-                    ref var p=ref trail[slot];
+                    int mine=(oldest+i)%Own, other=Own+(theirs-Own+j)%Others;
+                    bool own=j==Others || i<Own && (trail[mine].life<=0 || trail[other].life>0 && trail[mine].born<=trail[other].born);
+                    if(own) i++; else j++;
+                    ref var p=ref trail[own ? mine : other];
                     if(p.life<=0) continue;
                     float x=(float)(p.east-east), z=(float)Math.IEEERemainder(p.north-north,2*Math.PI*OceanWorld.Radius);
                     if(Mathf.Abs(x)>reach || Mathf.Abs(z)>reach) continue;
@@ -180,6 +192,8 @@ namespace Heliopause
         internal static float Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left,Vector3 up,bool remote)
         {
             float reach=remote?.32f:.17f;
+            if(remote && (sole-game.eyes.transform.position).sqrMagnitude>Earshot*Earshot) return 0;
+            if(remote && game.TryGetComponent<Footprints>(out var land) && land.allowance<1) return 0;
             if(!Physics.Raycast(sole+up*reach,-up,out var hit,2*reach,Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore) || Vector3.Dot(hit.normal,up)<.72f || !GroundBed.Terrain(hit.collider)) return 0;
             if(!game.TryGetComponent<Footprints>(out var tracks))
@@ -195,6 +209,7 @@ namespace Heliopause
             {
                 Array.Clear(trail,0,trail.Length);
                 next=Count=0;
+                theirs=Own;
                 ruts.Clear();
                 planet=current;
                 seed=key;
@@ -225,12 +240,16 @@ namespace Heliopause
             float depth=Mathf.Lerp(Sinkage,SlipSinkage,loose)*bed.Give;
             // Bare rock takes nothing, however hard the step.
             if(depth<.001f) return 0;
-            if(trail[next].life<=0) Count++;
-            trail[next]=new Print { east=east, north=north, toe=heading.normalized, level=level, depth=depth,
+            ref int slot=ref remote ? ref theirs : ref next;
+            if(trail[slot].life<=0) Count++;
+            trail[slot]=new Print { east=east, north=north, toe=heading.normalized, level=level, depth=depth,
                 life=1, seed=Mathf.Repeat(Total*.618034f,1), born=Time.time,
                 runny=bed.Surface==GroundBed.Kind.Sand ? 1-bed.Crisp : -bed.Stones, left=left };
-            next=(next+1)%Capacity;
-            dirty=true;
+            if(!remote) { next=(next+1)%Own; dirty=true; return depth; }
+            theirs=Own+(theirs+1-Own)%Others;
+            allowance--;
+            if((hit.point-game.eyes.transform.position).sqrMagnitude<4*4) dirty=true;
+            else stir=true;
             return depth;
         }
 
@@ -240,6 +259,10 @@ namespace Heliopause
             Tide();
             float dt=game.Paused ? 0 : Time.deltaTime;
             refresh+=dt;
+            allowance=Mathf.Min(Burst,allowance+Tread*dt);
+            // Drawing the maps costs the same for one new print as for fifty.
+            stirred+=dt;
+            if(stir && stirred>=Settle) { dirty=true; stir=false; stirred=0; }
             // Prints erode over minutes. Rain softens them within one or two
             // and the sea takes them in seconds. Settle the books once a second.
             if(refresh>=1)
@@ -287,10 +310,10 @@ namespace Heliopause
             if(close || broad || wide || dirty || rolled)
             {
                 commands.Clear();
-                if(close || dirty || rolled) near.Draw(commands,sole,block,strikes,trail,next,batch,0,ruts,Buried);
+                if(close || dirty || rolled) near.Draw(commands,sole,block,strikes,trail,next,theirs,batch,0,ruts,Buried);
                 if(broad || dirty)
                 {
-                    far.Draw(commands,sole,block,strikes,trail,next,batch,Capacity,ruts,Ruts.Blocks);
+                    far.Draw(commands,sole,block,strikes,trail,next,theirs,batch,Capacity,ruts,Ruts.Blocks);
                     farSeen=ruts.Version;
                     late=0;
                     passing=false;

@@ -57,6 +57,10 @@ namespace Heliopause
             return drives;
         }
 
+        // The ship in use has its ports on the engine wash, any other on its model.
+        internal static MeshRenderer Ports(Expedition game,KestrelModel model) =>
+            (model==game.Model ? game.weather.exhaust.transform : model.transform).Find("Ceramic control ports").GetComponent<MeshRenderer>();
+
         public static Vector3 Outlet(int i)
         {
             if(i<4)

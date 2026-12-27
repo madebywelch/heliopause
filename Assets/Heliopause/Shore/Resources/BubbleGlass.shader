@@ -5,11 +5,23 @@ Shader "Heliopause/Bubble"
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" "UniversalMaterialType"="Lit" }
         HLSLINCLUDE
         #pragma target 4.5
+        #pragma multi_compile_local _ _CROWD _CROWD_LOOSE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "../../Shaders/Crowd.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4x4 _Rest; // object space to the wearer's rest pose, in metres
         CBUFFER_END
-        struct Blown { float4 p : POSITION; float3 n : NORMAL; float2 mark : TEXCOORD0; };
+        struct Blown
+        {
+            float4 p : POSITION;
+            float3 n : NORMAL;
+            #if CROWD
+                float4 mark : TEXCOORD0; // bone, polished edge
+                uint id : SV_InstanceID;
+            #else
+                float2 mark : TEXCOORD0;
+            #endif
+        };
         struct Pane
         {
             float4 positionCS : SV_POSITION;
@@ -17,18 +29,39 @@ Shader "Heliopause/Bubble"
             float3 n : TEXCOORD1;
             float3 rest : TEXCOORD2;
             float cut : TEXCOORD3; // 1 on the polished edge
+            #if CROWD
+                nointerpolation float4 turn : TEXCOORD4;
+                nointerpolation uint worn : TEXCOORD5;
+                nointerpolation half share : TEXCOORD6;
+            #endif
         };
         Pane Look(Blown v)
         {
             Pane o;
-            o.p=TransformObjectToWorld(v.p.xyz);
-            o.n=TransformObjectToWorldNormal(v.n);
+            #if CROWD
+                Stand at=Pose(v.mark,v.id);
+                o.p=at.shift+Turn(at.turn,v.p.xyz);
+                o.n=Turn(at.turn,v.n);
+                o.turn=at.turn;
+                o.worn=at.worn;
+                o.share=at.tab.a;
+                v.mark.x=at.paint;
+            #else
+                o.p=TransformObjectToWorld(v.p.xyz);
+                o.n=TransformObjectToWorldNormal(v.n);
+            #endif
             o.rest=mul(_Rest,float4(v.p.xyz,1)).xyz;
             o.cut=v.mark.x;
             o.positionCS=TransformWorldToHClip(o.p);
             return o;
         }
-        half4 Depth(Pane i) : SV_Target { return i.positionCS.z; }
+        half4 Depth(Pane i) : SV_Target
+        {
+            #ifdef _CROWD_LOOSE
+                Fray(i.positionCS.xy,i.share);
+            #endif
+            return i.positionCS.z;
+        }
         ENDHLSL
 
         Pass
@@ -49,6 +82,9 @@ Shader "Heliopause/Bubble"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
             #include "../../Shaders/MarineSky.hlsl"
             #include "../../Shaders/AerialPerspective.hlsl"
+            #if !CROWD
+                #include "../../Shaders/DomeSky.hlsl"
+            #endif
 
             // The surroundings as seen from one helmet, and the pass before it.
             TEXTURECUBE(_DomeLast);
@@ -98,19 +134,13 @@ Shader "Heliopause/Bubble"
                     SAMPLE_TEXTURECUBE_LOD(_DomeNext,sampler_DomeNext,d,lod).rgb;
             }
 
-            // Beyond the reach of the camera, the game's own sky over a plain
-            // band of land in the colour of its soil.
-            half3 Distance(float3 ray,float roughness)
-            {
-                float3 r=AirTangent(ray);
-                half3 sky=MarineSky(float3(r.x,max(r.y,.002),r.z),roughness);
-                float3 sunlight=_MainLightColor.rgb*saturate(AirTangent(_MainLightPosition.xyz).y);
-                half3 land=lerp(half3(.115,.125,.062),half3(.33,.20,.115),Aerosol(_WorldVariant))*
-                    (GroundLight()*.45+.5*sunlight);
-                half3 haze=_MarineFog.w>0?_MarineFog.rgb:sky;
-                land=lerp(haze,land,smoothstep(0,-.22,r.y));
-                return lerp(land,sky,smoothstep(-.012,.012+roughness*.05,r.y));
-            }
+            #if CROWD
+                // Everyone but the nearest two shares one picture of that.
+                TEXTURECUBE(_DomeSky);
+                SAMPLER(sampler_DomeSky);
+                #define Distance(ray,roughness) SAMPLE_TEXTURECUBE_LOD(_DomeSky,sampler_DomeSky,ray,log2(max(1,max(spread,(roughness)*.9)*_DomeSkyTexels))).rgb
+                float _DomeSkyTexels;
+            #endif
 
             half3 Around(float3 p,float3 r,float roughness,float spread,bool outside,float2 screen)
             {
@@ -210,16 +240,27 @@ Shader "Heliopause/Bubble"
 
             half4 Shade(Pane i) : SV_Target
             {
-                uint worn=unity_RendererUserValue;
+                #if CROWD
+                    #ifdef _CROWD_LOOSE
+                        Fray(i.positionCS.xy,i.share);
+                    #endif
+                    uint worn=i.worn;
+                #else
+                    uint worn=unity_RendererUserValue;
+                #endif
                 float wet=((worn>>8)&255)/255.0;
                 bool outside=(worn>>24)&1;
                 float3 v=GetWorldSpaceNormalizeViewDir(i.p), n=normalize(i.n);
                 float2 screen=GetNormalizedScreenSpaceUV(i.positionCS);
                 float3 q=i.rest;
                 // World directions of the wearer's own axes.
-                float3 x=normalize(mul((float3x3)UNITY_MATRIX_M,_Rest[0].xyz));
-                float3 y=normalize(mul((float3x3)UNITY_MATRIX_M,_Rest[1].xyz));
-                float3 z=normalize(mul((float3x3)UNITY_MATRIX_M,_Rest[2].xyz));
+                #if CROWD
+                    float3 x=Turn(i.turn,float3(1,0,0)), y=Turn(i.turn,float3(0,1,0)), z=Turn(i.turn,float3(0,0,1));
+                #else
+                    float3 x=normalize(mul((float3x3)UNITY_MATRIX_M,_Rest[0].xyz));
+                    float3 y=normalize(mul((float3x3)UNITY_MATRIX_M,_Rest[1].xyz));
+                    float3 z=normalize(mul((float3x3)UNITY_MATRIX_M,_Rest[2].xyz));
+                #endif
                 float3 L=_MainLightPosition.xyz;
                 float shadow=MainLightRealtimeShadow(TransformWorldToShadowCoord(i.p+n*.02));
                 half3 sun=_MainLightColor.rgb*shadow;
@@ -370,7 +411,13 @@ Shader "Heliopause/Bubble"
             #pragma vertex Look
             #pragma fragment Normals
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
-            half4 Normals(Pane i) : SV_Target { return half4(PackNormalWSToTexture(normalize(i.n)),0); }
+            half4 Normals(Pane i) : SV_Target
+            {
+                #ifdef _CROWD_LOOSE
+                    Fray(i.positionCS.xy,i.share);
+                #endif
+                return half4(PackNormalWSToTexture(normalize(i.n)),0);
+            }
             ENDHLSL
         }
     }

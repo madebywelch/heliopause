@@ -13,7 +13,7 @@ namespace Heliopause
             public Renderer lens;
             public int slot;
             public Color tint,glow;
-            public bool broken,moving;
+            public bool broken,moving,dark;
             public Bounds Position => moving && lens ? lens.bounds : bounds;
         }
 
@@ -47,6 +47,46 @@ namespace Heliopause
             Apply(vessel);
         }
 
+        // A broken frame parts some of the wiring round it at once. The rest
+        // makes and breaks contact until the frame is braced.
+        internal void Shake(Vector3 anchor)
+        {
+            bool changed=false;
+            foreach(var f in fixtures)
+            {
+                var p=f.bounds.center;
+                if(f.broken || Mathf.Abs(p.z-anchor.z)>2.3f || Mathf.Repeat(p.x*7.3f+p.y*3.1f+p.z*5.7f,1)>.4f) continue;
+                changed=f.broken=true;
+            }
+            if(!changed) return;
+            NeedsService=true;
+            state=-1;
+            Apply(vessel);
+        }
+
+        bool faltering;
+        internal void Falter(Vector3? anchor)
+        {
+            if(anchor==null && !faltering) return;
+            faltering=anchor!=null;
+            bool changed=false;
+            for(int i=0;i<fixtures.Count;i++)
+            {
+                var f=fixtures[i];
+                bool dark=false;
+                if(anchor is Vector3 at && !f.broken && f.circuit is not ("Landing" or "Porch" or "Instruments") &&
+                    Mathf.Abs(f.bounds.center.z-at.z)<4.2f)
+                {
+                    // A few short dips every several seconds, never a strobe.
+                    float t=Time.time*.13f+i*.37f, spell=Mathf.Repeat(t,1);
+                    dark=spell<.10f && Mathf.PerlinNoise(Time.time*5.5f,i*3.7f)>.5f;
+                }
+                changed|=dark!=f.dark;
+                f.dark=dark;
+            }
+            if(changed) Apply(vessel);
+        }
+
         public void Repair()
         {
             if(!NeedsService) return;
@@ -64,8 +104,8 @@ namespace Heliopause
             {
                 // The original ship already switches its grouped diffuser
                 // materials in CabinSystems. Override only damaged fittings.
-                if(!Kestrel.Active && !f.broken) continue;
-                bool on=!f.broken && game.systems.IsOn(f.circuit);
+                if(!Kestrel.Active && !f.broken && !f.dark) continue;
+                bool on=!f.broken && !f.dark && game.systems.IsOn(f.circuit);
                 if(f.lamp) f.lamp.enabled=on;
                 if(f.bounce) f.bounce.enabled=on;
                 if(f.lens)

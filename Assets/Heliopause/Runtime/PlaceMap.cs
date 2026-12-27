@@ -1,0 +1,915 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Heliopause
+{
+    // Named places: the list beside the globe and the card that names one.
+    public sealed partial class StarMap
+    {
+        // Far more than a globe needs. A full list scrolls by a few rows.
+        public const int SurfacePinLimit=24;
+        internal const int ShareLimit=8;
+        const double SameSpot=3;
+        // In the order they were made. At most one on each world is followed.
+        readonly List<Landmark>[] pins=new List<Landmark>[OceanWorld.WorldCount];
+        readonly int[] followed=NoneFollowed();
+        readonly List<(int world,int index,Landmark place,bool followed)> deleted=new();
+        readonly PlaceSigns signs=new();
+        internal PlaceSigns Signs => signs;
+
+        static int[] NoneFollowed()
+        {
+            var none=new int[OceanWorld.WorldCount];
+            Array.Fill(none,-1);
+            return none;
+        }
+
+        struct Row
+        {
+            internal int World,Index;     // Index is -1 for a crew mate's place.
+            internal string Owner;
+            internal Landmark Place;
+            internal double Metres;       // Negative on another world.
+        }
+        readonly List<Row> rows=new();
+        readonly List<Rect> captions=new();
+        readonly List<(Vector2 p,int row,int more)> heads=new();
+        int scroll,hoverRow=-1;
+        string say;
+        float sayUntil;
+        const float ListTop=98, RowTop=ListTop+66, RowHeight=23, ListWidth=306;
+        const int RowsShown=22;
+        // How near a right-click has to be to mean the ship or yourself. One
+        // pixel of the whole globe is several kilometres of ground.
+        const float SnapReach=14;
+
+        // The card. A new place exists while it is being named, and Escape
+        // takes it away again, along with any change to what is followed.
+        int cardWorld,cardIndex=-1,followedBefore=-1;
+        bool fresh,copied,wholeName;
+        // The key that opened the card. Its repeats are not part of the name.
+        Key opener;
+        readonly StringBuilder draft=new();
+        int caret;
+        PlaceKind draftKind;
+        bool draftShared,renamed;
+        Keyboard typist;
+        float repeatAt;
+        Rect card;
+        internal bool Naming => cardIndex>=0;
+
+        // Counts every change that crew mates should hear about.
+        internal int ShareVersion { get; private set; }
+        // All characters the glass panels need to print the names.
+        internal string Letters { get; private set; }="";
+
+        public static bool ValidSurfacePin(int world,double latitude,double longitude) =>
+            (uint)world<OceanWorld.WorldCount && Math.Abs(latitude)<=Math.PI/2 && Math.Abs(longitude)<=Math.PI;
+
+        public int SurfacePinCount(int world) => (uint)world<pins.Length ? pins[world]?.Count??0 : 0;
+        internal Landmark Place(int world,int index) => pins[world][index];
+        internal string PinName(int world,int index) => pins[world][index].Name;
+        internal int Followed(int world) => (uint)world<followed.Length ? followed[world] : -1;
+
+        // Add a place, or return to one that is already there, and follow it.
+        public bool SetSurfacePin(int world,double latitude,double longitude)
+        {
+            int index=AddPlace(world,new Landmark { Latitude=latitude,Longitude=longitude });
+            if(index<0) return false;
+            followed[world]=index;
+            return true;
+        }
+
+        // The followed place, which the marker, the trike and the ship guide to.
+        public bool TrySurfacePin(int world,out double latitude,out double longitude) =>
+            TrySurfacePin(world,Followed(world),out latitude,out longitude);
+
+        public bool TrySurfacePin(int world,int index,out double latitude,out double longitude)
+        {
+            latitude=longitude=0;
+            if((uint)index>=SurfacePinCount(world)) return false;
+            (latitude,longitude)=(pins[world][index].Latitude,pins[world][index].Longitude);
+            return true;
+        }
+
+        public string FollowedName(int world) => Followed(world) is int i and >=0 ? pins[world][i].Name : "";
+
+        public bool ClearSurfacePin(int world)
+        {
+            int index=Followed(world);
+            if(index<0) return false;
+            RemovePlace(world,index);
+            return true;
+        }
+
+        public void ClearSurfacePins()
+        {
+            Release();
+            foreach(var list in pins) list?.Clear();
+            Array.Fill(followed,-1);
+            deleted.Clear();
+            Changed();
+        }
+
+        // For whatever else makes a place worth finding, such as a shelter.
+        // The name is cleaned. The answer is -1 when the world is full, and the
+        // place that is already there when the spot is taken.
+        public int AddPlace(int world,double latitude,double longitude,string name,PlaceKind kind) =>
+            AddPlace(world,new Landmark { Latitude=latitude,Longitude=longitude,Name=name,Kind=kind });
+
+        internal int AddPlace(int world,Landmark place)
+        {
+            if(!ValidSurfacePin(world,place.Latitude,place.Longitude)) return -1;
+            int taken=Occupied(world,place);
+            if(taken>=0 || SurfacePinCount(world)>=SurfacePinLimit) return taken;
+            if(!Landmark.ValidKind((int)place.Kind)) place.Kind=PlaceKind.Flag;
+            place.Name=Landmark.Clean(place.Name);
+            if(place.Name.Length==0) place.Name=DefaultName(world,place.Kind);
+            var list=pins[world]??=new(SurfacePinLimit);
+            list.Add(place);
+            Changed();
+            return list.Count-1;
+        }
+
+        // Two places never share one exact spot.
+        int Occupied(int world,in Landmark place)
+        {
+            for(int i=0;i<SurfacePinCount(world);i++)
+                if(pins[world][i].Latitude==place.Latitude && pins[world][i].Longitude==place.Longitude) return i;
+            return -1;
+        }
+
+        void RemovePlace(int world,int index)
+        {
+            pins[world].RemoveAt(index);
+            if(followed[world]==index) followed[world]=-1;
+            else if(followed[world]>index) followed[world]--;
+            Changed();
+        }
+
+        void Changed()
+        {
+            ShareVersion++;
+            var text=new StringBuilder();
+            foreach(var list in pins)
+                if(list!=null) foreach(var place in list) text.Append(place.Name.ToUpperInvariant());
+            Letters=text.ToString();
+        }
+
+        // "Home", then "Home 2". Plain flags are numbered from the start.
+        internal string DefaultName(int world,PlaceKind kind,int except=-1)
+        {
+            string stem=kind==PlaceKind.Flag?"Place":kind.ToString();
+            for(int n=1;;n++)
+            {
+                string name=n==1 && kind!=PlaceKind.Flag?stem:$"{stem} {n}";
+                bool taken=false;
+                for(int i=0;i<SurfacePinCount(world);i++) taken|=i!=except && pins[world][i].Name==name;
+                if(!taken) return name;
+            }
+        }
+
+        // The name on the small glass of a trike or a flight panel.
+        internal string ShortName(int world,int limit)
+        {
+            string name=FollowedName(world).ToUpperInvariant();
+            if(name.Length<=limit) return name;
+            int comma=name.IndexOf(','),cut=comma>2 && comma<=limit?comma:name.LastIndexOf(' ',limit);
+            return name.Substring(0,cut>2?cut:limit).TrimEnd(' ',',','.','-','&','/',':','(');
+        }
+
+        internal void Shared(List<(int world,Landmark place)> into)
+        {
+            into.Clear();
+            for(int world=0;world<pins.Length;world++)
+                for(int i=0;i<SurfacePinCount(world);i++)
+                    if(pins[world][i].Shared && into.Count<ShareLimit) into.Add((world,pins[world][i]));
+        }
+
+        internal bool Share(int world,int index,bool on)
+        {
+            var place=pins[world][index];
+            place.Shared=on && (place.Shared || SharedCount()<ShareLimit);
+            pins[world][index]=place;
+            Changed();
+            return place.Shared==on;
+        }
+
+        int SharedCount()
+        {
+            int count=0;
+            foreach(var list in pins) if(list!=null) foreach(var place in list) if(place.Shared) count++;
+            return count;
+        }
+
+        // Aim an arrival at the place followed on that world, the same way as
+        // at a depot. Freight comes first.
+        internal bool Insertion(int world,out double3 radial)
+        {
+            radial=default;
+            return TrySurfacePin(world,out double lat,out double lon) &&
+                FreightRoute.Capture(lat*OceanWorld.Radius,lon*OceanWorld.Radius,out radial);
+        }
+
+        static void Keep(Expedition game)
+        {
+            if(game.Crew?.Active==true) Journey.KeepPlaces(game);
+            else Journey.Save(game);
+        }
+
+        void Say(string text)
+        {
+            say=text;
+            sayUntil=Time.unscaledTime+4;
+        }
+
+        // Metres from the player to a place on this world.
+        static double Away(Expedition game,double lat,double lon) =>
+            game.Standing(out _,out double a,out double b)?Expedition.Course(game,a,b,lat,lon).magnitude:-1;
+
+        // One press, with the map open or closed. On foot it is the ground
+        // under the boots, not the ship.
+        internal bool Mark(Expedition game,bool ship,bool follow=false)
+        {
+            int world;
+            double lat,lon;
+            if(!(ship?game.Moored(out world,out lat,out lon):game.Standing(out world,out lat,out lon)))
+            {
+                if(Open) Say(ship?"The ship is under way.":"No ground below.");
+                return false;
+            }
+            int index=-1;
+            for(int i=0;i<SurfacePinCount(world) && index<0;i++)
+                if(Avionics.SiteVector(lat,lon,pins[world][i].Latitude,pins[world][i].Longitude).magnitude<SameSpot) index=i;
+            bool known=index>=0;
+            if(!known) index=AddPlace(world,new Landmark { Latitude=lat,Longitude=lon,Kind=ship?PlaceKind.Ship:PlaceKind.Flag });
+            string full=$"{OceanWorld.Name(world)} already holds {SurfacePinLimit} places.";
+            game.SwitchSound(index>=0);
+            if(!Open)
+            {
+                game.CrewNotice(index<0?full:known?pins[world][index].Name+" is already here":pins[world][index].Name+" marked     M   Name it");
+                if(index>=0 && !known) Keep(game);
+                return index>=0;
+            }
+            if(index<0) { Say(full); return false; }
+            if(SelectedWorld!=world || FocusedWorld!=world)
+            {
+                SelectedWorld=world;
+                plot.Focus(world,lat,lon);
+            }
+            Name(game,world,index,!known,follow);
+            return true;
+        }
+
+        // An added place is saved at once, so closing the game loses only the typing.
+        void Name(Expedition game,int world,int index,bool added,bool follow=false,bool copy=false)
+        {
+            Release();
+            var place=pins[world][index];
+            (cardWorld,cardIndex,fresh,copied)=(world,index,added,copy);
+            followedBefore=followed[world];
+            if(follow) followed[world]=index;
+            if(added) Keep(game);
+            draft.Clear().Append(place.Name);
+            caret=draft.Length;
+            wholeName=true;
+            renamed=false;
+            (draftKind,draftShared)=(place.Kind,place.Shared);
+            typist=Keyboard.current;
+            opener=Key.None;
+            if(typist!=null)
+            {
+                typist.onTextInput+=Type;
+                opener=typist.kKey.isPressed?Key.K:typist.sKey.isPressed?Key.S:Key.None;
+            }
+            const float width=316;
+            float height=game.Crew?.Active==true?242:204;
+            var at=plot.ProjectSurface(place.Latitude,place.Longitude,out var point)?point:plot.Area.center;
+            // Beside the place, on the side with room, clear of the list.
+            float x=at.x+26+width<plot.Area.xMax?at.x+26:at.x-26-width;
+            card=new Rect(Mathf.Clamp(x,Left+ListWidth+12,plot.Area.xMax-width-10),
+                Mathf.Clamp(at.y-60,plot.Area.y+10,plot.Area.yMax-height-10),width,height);
+        }
+
+        void Release()
+        {
+            if(typist!=null) typist.onTextInput-=Type;
+            typist=null;
+            cardIndex=-1;
+        }
+
+        void Type(char c)
+        {
+            if(char.IsControl(c) || typist==null || typist.leftCommandKey.isPressed || typist.rightCommandKey.isPressed ||
+                typist.leftCtrlKey.isPressed || typist.rightCtrlKey.isPressed || !Landmark.Allowed(c)) return;
+            if(opener!=Key.None && typist[opener].isPressed) return;
+            opener=Key.None;
+            if(wholeName) { draft.Clear(); caret=0; wholeName=false; }
+            if(draft.Length>=Landmark.NameLimit) return;
+            draft.Insert(caret++,c);
+            renamed=true;
+        }
+
+        bool Held(UnityEngine.InputSystem.Controls.KeyControl key)
+        {
+            float now=Time.unscaledTime;
+            if(key.wasPressedThisFrame) { repeatAt=now+.42f; return true; }
+            if(!key.isPressed || now<repeatAt) return false;
+            repeatAt=now+.04f;
+            return true;
+        }
+
+        void Keys(Keyboard k)
+        {
+            if((k.leftCommandKey.isPressed || k.rightCommandKey.isPressed || k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed) &&
+                k.vKey.wasPressedThisFrame)
+            {
+                string pasted=Landmark.Clean(GUIUtility.systemCopyBuffer);
+                if(pasted.Length==0) return;
+                if(wholeName) { draft.Clear(); caret=0; wholeName=false; }
+                pasted=pasted.Substring(0,Math.Min(pasted.Length,Landmark.NameLimit-draft.Length));
+                draft.Insert(caret,pasted);
+                caret+=pasted.Length;
+                renamed=true;
+            }
+            else if(Held(k.backspaceKey))
+            {
+                if(wholeName) { draft.Clear(); caret=0; }
+                else if(caret>0) draft.Remove(--caret,1);
+                wholeName=false;
+                renamed=true;
+            }
+            else if(Held(k.leftArrowKey)) { caret=wholeName?0:Math.Max(0,caret-1); wholeName=false; }
+            else if(Held(k.rightArrowKey)) { caret=wholeName?draft.Length:Math.Min(draft.Length,caret+1); wholeName=false; }
+        }
+
+        // Closing the map or clicking elsewhere keeps what was typed.
+        void Commit(Expedition game)
+        {
+            if(!Naming) return;
+            var (world,index)=(cardWorld,cardIndex);
+            Release();
+            var place=pins[world][index];
+            string name=Landmark.Clean(draft.ToString());
+            place.Kind=draftKind;
+            place.Name=name.Length>0?name:DefaultName(world,place.Kind,index);
+            pins[world][index]=place;
+            Share(world,index,draftShared);
+            Keep(game);
+        }
+
+        internal void Delete(Expedition game,int world,int index)
+        {
+            if(deleted.Count==ShareLimit) deleted.RemoveAt(0);
+            deleted.Add((world,index,pins[world][index],followed[world]==index));
+            Say(pins[world][index].Name+" deleted");
+            RemovePlace(world,index);
+            Keep(game);
+            game.SwitchSound(false);
+        }
+
+        internal void Undo(Expedition game)
+        {
+            if(deleted.Count==0) return;
+            var (world,index,place,guiding)=deleted[^1];
+            int taken=Occupied(world,place);
+            if(taken<0 && SurfacePinCount(world)>=SurfacePinLimit) { Say($"{OceanWorld.Name(world)} is full."); return; }
+            deleted.RemoveAt(deleted.Count-1);
+            if(taken>=0)
+            {
+                // The spot was marked again since. The old name returns, and
+                // the newer one waits behind every earlier deletion.
+                deleted.Insert(0,(world,taken,pins[world][taken],false));
+                pins[world][taken]=place;
+                index=taken;
+            }
+            else
+            {
+                index=Math.Min(index,pins[world].Count);
+                pins[world].Insert(index,place);
+                if(followed[world]>=index) followed[world]++;
+            }
+            if(guiding && followed[world]<0) followed[world]=index;
+            Changed();
+            Keep(game);
+            Say(place.Name+" is back");
+            game.SwitchSound(true);
+        }
+
+        void Turn(int world,int index)
+        {
+            SelectedWorld=world;
+            if(!TrySurfacePin(world,index,out double lat,out double lon)) return;
+            if(FocusedWorld==world) plot.Turn(lat,lon);
+            else plot.Focus(world,lat,lon);
+        }
+
+        void Follow(Expedition game,int world,int index)
+        {
+            followed[world]=index;
+            Keep(game);
+            game.SwitchSound(index>=0);
+        }
+
+        // Follow it, and plot the crossing when it lies on another world.
+        void Travel(Expedition game,int world,int index)
+        {
+            followed[world]=index;
+            SelectedWorld=world;
+            if((world!=OceanWorld.World || game.Route.InTransitSpace) && CanSet(game)) SetWaypoint(game);
+            else game.SwitchSound(true);
+            Keep(game);
+        }
+
+        Rect Field=>new(card.x+16,card.y+38,card.width-32,38);
+        Rect KindButton(int i)=>new(card.x+16+i*35.6f,card.y+84,34,34);
+        Rect ShareToggle=>new(card.x+16,card.y+126,card.width-32,32);
+        Rect Travels=>new(card.x+16,card.yMax-78,card.width-32,32);
+        Rect Keeps=>new(card.x+16,card.yMax-40,138,30);
+        Rect Discards=>new(card.xMax-154,card.yMax-40,138,30);
+        Rect MarkHere=>new(Left,ListTop+28,98,30);
+        Rect MarkShip=>new(Left+104,ListTop+28,98,30);
+        Rect Undoes=>new(Left+208,ListTop+28,98,30);
+        Rect RowAt(int shown)=>new(Left,RowTop+shown*RowHeight,ListWidth,RowHeight);
+        Rect Board=>new(Left-8,ListTop,ListWidth+16,72+RowHeight*Math.Min(rows.Count,RowsShown));
+        readonly Rect editPin=new(1157,750,74,36);
+        internal Rect EditPinButton=>Pixels(editPin);
+        internal Rect TravelButton=>Pixels(Travels);
+        internal Rect DiscardButton=>Pixels(Discards);
+        internal Rect KindPixels(PlaceKind kind)=>Pixels(KindButton((int)kind));
+        internal Rect RowPixels(int shown)=>Pixels(RowAt(shown));
+        internal string Draft=>draft.ToString();
+
+        // True while the card has the keyboard. A click outside keeps the
+        // name and then does whatever it was aimed at.
+        bool Edit(Expedition game,Keyboard k,bool click,bool right)
+        {
+            if(!Naming) return false;
+            if(k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)
+            {
+                Commit(game);
+                game.SwitchSound(true);
+                return true;
+            }
+            if(k.escapeKey.wasPressedThisFrame) { Discard(game); return true; }
+            if((click || right) && !card.Contains(pointer)) { Commit(game); return false; }
+            Keys(k);
+            if(!click) return true;
+            for(int i=0;i<Landmark.Kinds;i++)
+                if(KindButton(i).Contains(pointer))
+                {
+                    draftKind=(PlaceKind)i;
+                    // The suggestion follows the sign until something is typed.
+                    if(fresh && !renamed)
+                    {
+                        draft.Clear().Append(DefaultName(cardWorld,draftKind,cardIndex));
+                        caret=draft.Length;
+                        wholeName=true;
+                    }
+                    game.SwitchSound(true);
+                }
+            if(Field.Contains(pointer)) { wholeName=false; caret=draft.Length; }
+            else if(game.Crew?.Active==true && ShareToggle.Contains(pointer))
+            {
+                if(!draftShared && SharedCount()>=ShareLimit) Say($"A crew sees up to {ShareLimit} of your places.");
+                else { draftShared=!draftShared; game.SwitchSound(draftShared); }
+            }
+            else if(Travels.Contains(pointer))
+            {
+                var (world,index)=(cardWorld,cardIndex);
+                Commit(game);
+                if(followed[world]==index && world==OceanWorld.World) Follow(game,world,-1);
+                else Travel(game,world,index);
+            }
+            else if(Keeps.Contains(pointer)) { Commit(game); game.SwitchSound(true); }
+            else if(Discards.Contains(pointer))
+            {
+                if(fresh) Discard(game);
+                else
+                {
+                    var (world,index)=(cardWorld,cardIndex);
+                    Release();
+                    Delete(game,world,index);
+                }
+            }
+            return true;
+        }
+
+        void Discard(Expedition game)
+        {
+            var (world,index,added)=(cardWorld,cardIndex,fresh);
+            Release();
+            if(added)
+            {
+                // It was added last, so the earlier numbers still hold.
+                RemovePlace(world,index);
+                followed[world]=followedBefore;
+                Keep(game);
+            }
+            game.SwitchSound(false);
+        }
+
+        // Every place the player may see on this world, or on all of them in
+        // the system view. Nearest first, the followed one above the rest.
+        void Survey(Expedition game)
+        {
+            rows.Clear();
+            for(int world=0;world<pins.Length;world++)
+            {
+                if(FocusedWorld>=0 && world!=FocusedWorld) continue;
+                for(int i=0;i<SurfacePinCount(world);i++) Include(game,world,i,null,pins[world][i]);
+                var crew=game.Crew?.Active==true?game.Crew.Get<CrewPlaces>():null;
+                if(crew!=null) foreach(var (owner,place) in crew.On(world))
+                    if(!Known(world,place)) Include(game,world,-1,owner,place);
+            }
+            rows.Sort(byDistance??=Nearer);
+            scroll=Mathf.Clamp(scroll,0,Math.Max(0,rows.Count-RowsShown));
+            hoverRow=-1;
+            for(int i=0;i<Math.Min(rows.Count,RowsShown);i++) if(RowAt(i).Contains(pointer)) hoverRow=i+scroll;
+        }
+
+        Comparison<Row> byDistance;
+        int Nearer(Row a,Row b)
+        {
+            int Rank(in Row r) => r.Index>=0 && followed[r.World]==r.Index?0:1;
+            int order=Rank(a).CompareTo(Rank(b));
+            if(order==0) order=(a.World==OceanWorld.World?0:1+a.World).CompareTo(b.World==OceanWorld.World?0:1+b.World);
+            if(order==0) order=a.Metres.CompareTo(b.Metres);
+            return order!=0?order:string.CompareOrdinal(a.Place.Name,b.Place.Name);
+        }
+
+        // Positions are rounded on the way to a crew mate, so a kept copy of
+        // their place is the same place within a few centimetres.
+        internal bool Known(int world,in Landmark place)
+        {
+            for(int i=0;i<SurfacePinCount(world);i++)
+                if(Math.Abs(pins[world][i].Latitude-place.Latitude)<1e-8 &&
+                    Math.Abs(pins[world][i].Longitude-place.Longitude)<1e-8) return true;
+            return false;
+        }
+
+        void Include(Expedition game,int world,int index,string owner,in Landmark place) => rows.Add(new Row
+        {
+            World=world,Index=index,Owner=owner,Place=place,
+            Metres=world==OceanWorld.World?Away(game,place.Latitude,place.Longitude):-1
+        });
+
+        // The nearest sign under the pointer. Two homes can share a pixel.
+        int RowAtPointer() => RowAtPointer(out _);
+        int RowAtPointer(out float away)
+        {
+            away=0;
+            if(hoverRow>=0) return hoverRow;
+            if(FocusedWorld<0 || !plot.Area.Contains(pointer) || Board.Contains(pointer)) return -1;
+            int hit=-1;
+            float near=13*13;
+            for(int i=0;i<rows.Count;i++)
+            {
+                if(!plot.ProjectSurface(rows[i].Place.Latitude,rows[i].Place.Longitude,out var p) ||
+                    (p-pointer).sqrMagnitude>=near) continue;
+                near=(p-pointer).sqrMagnitude;
+                hit=i;
+            }
+            away=Mathf.Sqrt(near);
+            return hit;
+        }
+
+        // Where the player stands, or where their ship rests, on this globe.
+        bool OnGlobe(Expedition game,bool ship,out Vector2 p)
+        {
+            p=default;
+            return (ship?game.Moored(out int world,out double lat,out double lon):game.Standing(out world,out lat,out lon)) &&
+                world==FocusedWorld && plot.ProjectSurface(lat,lon,out p);
+        }
+
+        static bool OnGround(Expedition game) => game.Outside && Inventory.OnFoot(game) || game.Seat==Expedition.Station.Riding;
+
+        // A right-click on the ship or on yourself means that exact spot. With
+        // both in reach it is where you are, unless you are aboard.
+        bool Snap(Expedition game,out bool ship,out float away)
+        {
+            float me=OnGlobe(game,false,out var p)?(p-pointer).magnitude:SnapReach;
+            float hull=OnGlobe(game,true,out p)?(p-pointer).magnitude:SnapReach;
+            ship=hull<SnapReach && !(me<SnapReach && OnGround(game));
+            away=ship?hull:me;
+            return away<SnapReach;
+        }
+
+        // The spot under the middle of your marker, for tests and views.
+        internal Vector2 HerePixel(Expedition game) => OnGlobe(game,false,out var p)?Pixel(p):default;
+
+        // A crew mate's place is theirs. Using it keeps a copy of your own.
+        int Own(Row row)
+        {
+            if(row.Index>=0) return row.Index;
+            var copy=row.Place;
+            copy.Shared=false;
+            int index=AddPlace(row.World,copy);
+            if(index<0) Say($"{OceanWorld.Name(row.World)} already holds {SurfacePinLimit} places.");
+            return index;
+        }
+
+        bool Places(Expedition game,Keyboard k,bool click,bool right,ref float wheel)
+        {
+            Survey(game);
+            if(Board.Contains(pointer) && wheel!=0)
+            {
+                scroll-=Math.Sign(wheel);
+                wheel=0;
+            }
+            if(k.kKey.wasPressedThisFrame || click && MarkHere.Contains(pointer)) { Mark(game,false); return true; }
+            if(k.sKey.wasPressedThisFrame || click && MarkShip.Contains(pointer)) { Mark(game,true); return true; }
+            if(k.zKey.wasPressedThisFrame || click && Undoes.Contains(pointer)) { Undo(game); return true; }
+            if(!click && !right) return false;
+            int hit=RowAtPointer(out float far);
+            // Your own marker wins over a sign beside it when it is clearly nearer.
+            if(hit>=0 && hoverRow<0 && right && Snap(game,out _,out float near) && near+6<far) hit=-1;
+            if(hit>=0)
+            {
+                var row=rows[hit];
+                int index=Own(row);
+                if(index<0) return true;
+                bool active=followed[row.World]==index;
+                if(hoverRow>=0) Turn(row.World,index);
+                bool copy=row.Index<0;
+                if(right) { game.SwitchSound(true); Name(game,row.World,index,copy,copy:copy); }
+                else if(!active || hoverRow<0) Follow(game,row.World,index);
+                return true;
+            }
+            if(Board.Contains(pointer)) return true;
+            int world=FocusedWorld;
+            if(world<0)
+            {
+                // From the system a planet is too small to aim at. Come closer first.
+                int planet=right?plot.Hit(pointer):-1;
+                if(planet<0) return false;
+                SelectedWorld=planet;
+                ChartPosition(game,planet,out _,out double a,out double b);
+                plot.Focus(planet,a,b);
+                Say("Right-click the spot you want to name.");
+                game.SwitchSound(true);
+                return true;
+            }
+            if(click && editPin.Contains(pointer) && followed[world]>=0)
+            {
+                Turn(world,followed[world]);
+                Name(game,world,followed[world],false);
+                return true;
+            }
+            if(!right || !plot.Surface(pointer,out double lat,out double lon)) return false;
+            if(Snap(game,out bool ship,out _))
+            {
+                Mark(game,ship,true);
+                return true;
+            }
+            var spot=new Landmark { Latitude=lat,Longitude=lon };
+            bool vacant=Occupied(world,spot)<0;
+            int added=AddPlace(world,spot);
+            game.SwitchSound(added>=0);
+            if(added<0) Say($"{OceanWorld.Name(world)} already holds {SurfacePinLimit} places.");
+            else Name(game,world,added,vacant,true);
+            return true;
+        }
+
+        void DrawPlaces(Expedition game)
+        {
+            Survey(game);
+            captions.Clear();
+            captions.Add(Board);
+            int hover=Naming?-1:RowAtPointer();
+            // Places a few hundred metres apart share a pixel. One sign then
+            // stands for all of them, and the list tells them apart.
+            heads.Clear();
+            for(int pass=0;pass<2 && FocusedWorld>=0;pass++)
+                for(int i=0;i<rows.Count;i++)
+                {
+                    var row=rows[i];
+                    bool lead=i==hover || Editing(row);
+                    if(lead!=(pass==0) || !plot.ProjectSurface(row.Place.Latitude,row.Place.Longitude,out var p)) continue;
+                    int near=0;
+                    while(near<heads.Count && (heads[near].p-p).sqrMagnitude>=16*16) near++;
+                    if(near==heads.Count) near=-1;
+                    if(near<0) heads.Add((p,i,0));
+                    else heads[near]=(heads[near].p,heads[near].row,heads[near].more+1);
+                }
+            foreach(var head in heads) captions.Add(new Rect(head.p.x-13,head.p.y-13,26,26));
+            DrawHere(game);
+            foreach(var (p,i,more) in heads)
+            {
+                var row=rows[i];
+                bool named=Editing(row), lead=i==hover || named;
+                var kind=named?draftKind:row.Place.Kind;
+                var tint=lead?Color.white:Landmark.Tint(kind);
+                string text=more>0?$"{row.Place.Name}   +{more}":row.Place.Name;
+                label.fontSize=13;
+                label.fontStyle=FontStyle.Normal;
+                float width=Measure(label,text)+14;
+                var box=new Rect(p.x+18,p.y-11,width,22);
+                if(box.xMax>plot.Area.xMax || Overlaps(captions,box)) box.x=p.x-18-width;
+                if(!named && !Overlaps(captions,box))
+                {
+                    captions.Add(box);
+                    Fill(box,new Color(.012f,.030f,.049f,.84f));
+                    Text(new Rect(box.x+7,box.y,width,22),text,13,tint);
+                }
+                if(row.Index>=0 && followed[row.World]==row.Index) Ring(p,tint);
+                signs.Draw(p,lead?26:22,kind,tint);
+            }
+            DrawList(game,hover);
+            if(Naming) DrawCard(game);
+        }
+
+        // A dot with a tick in the direction you look. On the scale of a planet
+        // the ship's own marker stands for both until you are well away from it.
+        void DrawHere(Expedition game)
+        {
+            if(game.InOrbit || !OnGlobe(game,false,out var p) ||
+                plot.ProjectSurface(game.Latitude,game.SurfaceAngle,out var hull) && (hull-p).sqrMagnitude<36) return;
+            game.Standing(out _,out double lat,out double lon);
+            var look=game.Rotation*game.eyes.transform.forward;
+            var old=GUI.matrix;
+            var ink=new Color(.004f,.016f,.024f,.85f);
+            if(plot.ProjectSurface(lat+look.x*.002,lon+look.z*.002,out var ahead) && (ahead-p).sqrMagnitude>1e-6f)
+            {
+                GUI.matrix=old*Matrix4x4.TRS(p,Quaternion.Euler(0,0,Mathf.Atan2(ahead.y-p.y,ahead.x-p.x)*Mathf.Rad2Deg),Vector3.one);
+                Fill(new Rect(5,-2.5f,18,5),ink);
+                Fill(new Rect(5,-1,17,2),Color.white);
+            }
+            GUI.matrix=old*Matrix4x4.TRS(p,Quaternion.Euler(0,0,45),Vector3.one);
+            Fill(new Rect(-6,-6,12,12),ink);
+            Fill(new Rect(-4.5f,-4.5f,9,9),Color.white);
+            GUI.matrix=old;
+            var tag=new Rect(p.x-18,p.y+(ahead.y>p.y?-34:14),36,20);
+            captions.Add(new Rect(p.x-9,p.y-9,18,18));
+            captions.Add(tag);
+            Fill(tag,new Color(.012f,.030f,.049f,.84f));
+            Text(tag,"You",13,Color.white,TextAnchor.MiddleCenter);
+        }
+
+        internal static bool Overlaps(List<Rect> taken,in Rect box)
+        {
+            foreach(var rect in taken) if(rect.Overlaps(box)) return true;
+            return false;
+        }
+
+        // One reused label, because a new one per name per frame feeds the collector.
+        static readonly GUIContent gauge=new();
+        internal static float Measure(GUIStyle style,string text)
+        {
+            gauge.text=text;
+            return style.CalcSize(gauge).x;
+        }
+
+        // The start of a name that fits, with an ellipsis for the rest. Only a
+        // name that is too long costs more than one measurement.
+        string Fit(string text,float width,int size,bool bold)
+        {
+            label.fontSize=size;
+            label.fontStyle=bold?FontStyle.Bold:FontStyle.Normal;
+            if(Measure(label,text)<=width) return text;
+            int keep=text.Length-1;
+            while(keep>1 && Measure(label,text.Substring(0,keep)+"…")>width) keep--;
+            return text.Substring(0,keep).TrimEnd()+"…";
+        }
+
+        bool Editing(in Row row) => Naming && row.World==cardWorld && row.Index==cardIndex;
+
+        void Ring(Vector2 p,Color tint)
+        {
+            for(int i=0;i<4;i++)
+            {
+                float sx=i%2==0?-1:1, sy=i<2?-1:1;
+                Fill(new Rect(p.x+sx*16-(sx>0?6:0),p.y+sy*16-1,6,2),tint);
+                Fill(new Rect(p.x+sx*16-1,p.y+sy*16-(sy>0?6:0),2,6),tint);
+            }
+        }
+
+        void DrawList(Expedition game,int hover)
+        {
+            Fill(Board,Glass(panel,.86f));
+            string title=FocusedWorld>=0?$"Places on {OceanWorld.Name(FocusedWorld)}":"Your places";
+            Text(new Rect(Left,ListTop,200,28),title,15,paper,bold:true);
+            if(FocusedWorld>=0) Text(new Rect(Left+200,ListTop,ListWidth-200,28),$"{SurfacePinCount(FocusedWorld)} / {SurfacePinLimit}",13,muted,TextAnchor.MiddleRight);
+            Button(MarkHere,"K   Here",game.Standing(out _,out _,out _),size:14);
+            Button(MarkShip,"S   Ship",game.Moored(out _,out _,out _),size:14);
+            Button(Undoes,"Z   Undo",deleted.Count>0,size:14);
+            for(int shown=0;shown<Math.Min(rows.Count,RowsShown);shown++)
+            {
+                int i=shown+scroll;
+                var row=rows[i];
+                var r=RowAt(shown);
+                bool active=row.Index>=0 && followed[row.World]==row.Index;
+                bool editing=Editing(row);
+                if(i==hover || editing) Fill(r,rule);
+                if(active) Fill(new Rect(r.x-8,r.y,3,r.height),aqua);
+                signs.Draw(new Vector2(r.x+11,r.center.y),18,editing?draftKind:row.Place.Kind,Landmark.Tint(editing?draftKind:row.Place.Kind));
+                string far=row.Owner??(row.Metres<0?OceanWorld.Name(row.World):Range(row.Metres));
+                Text(new Rect(r.x+27,r.y,190,r.height),Fit(editing?Draft:row.Place.Name,184,14,active),14,active?aqua:paper,bold:active);
+                Text(new Rect(r.x+214,r.y,ListWidth-218,r.height),far,13,muted,TextAnchor.MiddleRight);
+                if(row.Place.Shared && row.Index>=0) Fill(new Rect(r.x+24,r.center.y-7,3,3),gold);
+            }
+            if(rows.Count<=RowsShown) return;
+            float track=RowsShown*RowHeight;
+            Fill(new Rect(Left+ListWidth+2,RowTop,3,track),rule);
+            Fill(new Rect(Left+ListWidth+2,RowTop+track*scroll/rows.Count,3,track*RowsShown/rows.Count),aqua);
+        }
+
+        // Every frame asks for the same few distances. A planet has only some
+        // thousands of different ones, so each is written once and kept.
+        static readonly Dictionary<int,string> ranges=new();
+        internal static string Range(double metres)
+        {
+            int step=metres<999.5?(int)Math.Round(metres):metres<99950?1000+(int)Math.Round(metres*.01):2000+(int)Math.Round(metres*.001);
+            if(!ranges.TryGetValue(step,out string text))
+                ranges[step]=text=step<1000?$"{step} m":step<2000?$"{(step-1000)*.1:0.0} km":$"{step-2000:N0} km";
+            return text;
+        }
+
+        void DrawCard(Expedition game)
+        {
+            Fill(new Rect(card.x-1,card.y-1,card.width+2,card.height+2),rule);
+            Fill(card,panel);
+            Fill(new Rect(card.x,card.y,card.width,2),aqua);
+            var place=pins[cardWorld][cardIndex];
+            // A pixel of the globe is kilometres wide. Say how far the click went.
+            double metres=cardWorld==OceanWorld.World?Away(game,place.Latitude,place.Longitude):-1;
+            string spot=metres<0?Coordinates(place.Latitude,place.Longitude):metres<SameSpot?"Where you are":Range(metres)+" from you";
+            Text(new Rect(card.x+16,card.y+6,150,28),copied?"Keep this place":fresh?"Name this place":"Edit place",15,paper,bold:true);
+            Text(new Rect(card.x+150,card.y+6,card.width-166,28),spot,13,muted,TextAnchor.MiddleRight);
+            Fill(Field,field);
+            Fill(new Rect(Field.x,Field.yMax-2,Field.width,2),aqua);
+            var line=new Rect(Field.x+11,Field.y,Field.width-22,Field.height);
+            label.fontSize=18;
+            label.fontStyle=FontStyle.Normal;
+            // CalcSize drops trailing spaces, so measure up to a full stop.
+            float Width(string s)=>Measure(label,s+".")-Measure(label,".");
+            string text=Draft;
+            if(wholeName) Fill(new Rect(line.x-2,line.y+7,Width(text)+4,24),new Color(.05f,.32f,.36f));
+            Text(line,text,18,paper);
+            if(!wholeName && Mathf.Repeat(Time.unscaledTime,1.06f)<.6f)
+                Fill(new Rect(line.x+Width(text.Substring(0,caret)),line.y+8,1.5f,22),aqua);
+            for(int i=0;i<Landmark.Kinds;i++)
+            {
+                var r=KindButton(i);
+                bool chosen=(int)draftKind==i, hot=r.Contains(pointer);
+                Fill(r,chosen || hot?rule:field);
+                if(chosen) Fill(new Rect(r.x,r.yMax-2,r.width,2),aqua);
+                signs.Draw(r.center,24,(PlaceKind)i,Landmark.Tint((PlaceKind)i));
+            }
+            if(game.Crew?.Active==true)
+            {
+                Button(ShareToggle,draftShared?"Shared with the crew":"Private    /    Share with the crew",size:14);
+                if(draftShared) Fill(new Rect(ShareToggle.x,ShareToggle.y,3,ShareToggle.height),gold);
+            }
+            bool here=followed[cardWorld]==cardIndex;
+            Button(Travels,cardWorld!=OceanWorld.World?$"Set course for {OceanWorld.Name(cardWorld)}":here?"Stop guiding me here":"Guide me here",size:15);
+            Button(Keeps,"Enter   Save",true,true,15);
+            Button(Discards,fresh?"Esc   Discard":"Delete",size:15);
+        }
+    }
+
+    public sealed partial class Expedition
+    {
+        // Close to the ship the ground is laid out in metres on a flat grid,
+        // so a walker's offset from the ship is their offset on the planet.
+        internal bool Standing(out int world,out double latitude,out double longitude)
+        {
+            world=OceanWorld.World;
+            latitude=longitude=0;
+            if(AtTitle || Route.Active || Route.InTransitSpace) return false;
+            var offset=InOrbit?Vector3.zero:Rotation*transform.position;
+            (latitude,longitude)=(Latitude+offset.x/OceanWorld.Radius,Math.IEEERemainder(SurfaceAngle+offset.z/OceanWorld.Radius,2*Math.PI));
+            return StarMap.ValidSurfacePin(world,latitude,longitude);
+        }
+
+        // The player's own ship at rest, also while they visit another.
+        internal bool Moored(out int world,out double latitude,out double longitude)
+        {
+            world=OceanWorld.World;
+            (latitude,longitude)=(Latitude,Math.IEEERemainder(SurfaceAngle,2*Math.PI));
+            bool still=!InOrbit && !Hovering && !Route.Active;
+            if(Crew?.Visiting==true)
+            {
+                var own=Crew.Me.Frame;
+                (world,latitude,longitude)=(own.World,own.Latitude,own.Longitude);
+                still=!own.Orbit && !own.InTransfer && (own.Landed || own.Afloat);
+            }
+            return !AtTitle && still && StarMap.ValidSurfacePin(world,latitude,longitude);
+        }
+
+        // East and north metres. A walk is measured on the grid that is
+        // walked, everything farther along the curve of the planet.
+        internal static Vector2 Course(Expedition game,double fromLatitude,double fromLongitude,double latitude,double longitude)
+        {
+            var grid=new Vector2((float)((latitude-fromLatitude)*OceanWorld.Radius),
+                (float)(Math.IEEERemainder(longitude-fromLongitude,2*Math.PI)*OceanWorld.Radius));
+            return !game.InOrbit && grid.sqrMagnitude<GridReach*GridReach?grid:
+                Avionics.SiteVector(fromLatitude,fromLongitude,latitude,longitude);
+        }
+        internal const float GridReach=20000;
+    }
+}

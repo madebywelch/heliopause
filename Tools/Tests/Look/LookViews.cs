@@ -1427,6 +1427,149 @@ namespace Heliopause
             yield return Frames(1);
         }
 
+        // The star map away from the helm, and the places it leaves behind.
+        static IEnumerator Chart(Vector3 start,float sunward)
+        {
+            string[] labels={"map-closed","map-foot","map-name","map-places","map-near","map-full","map-you","place-ground","place-far","map-trike","place-trike","map-helm","place-helm"};
+            if(!Array.Exists(labels,Wanted)) yield break;
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            var map=game.Map;
+            var mouse=Mouse.current;
+            void Expect(bool good,string what) { if(!good) throw new InvalidOperationException("map: "+what); }
+            Rect Box(string name,params object[] with)
+            {
+                var type=typeof(StarMap);
+                return (Rect)(with.Length>0?type.GetMethod(name,Instance).Invoke(map,with):type.GetProperty(name,Instance).GetValue(map));
+            }
+            IEnumerator Mousing(Vector2 at,MouseButton? button=null,float wheel=0)
+            {
+                var state=new MouseState { position=at,scroll=new Vector2(0,wheel) };
+                InputSystem.QueueStateEvent(mouse,button.HasValue?state.WithButton(button.Value):state);
+                InputSystem.Update();
+                yield return Frames(1);
+                InputSystem.QueueStateEvent(mouse,new MouseState { position=at });
+                InputSystem.Update();
+                yield return Frames(1);
+            }
+            IEnumerator Write(string text)
+            {
+                foreach(char c in text)
+                {
+                    InputSystem.QueueTextEvent(keys,c);
+                    InputSystem.Update();
+                    yield return Frames(1);
+                }
+            }
+            Place(start,sunward+110);
+            yield return Frames(60);
+            var stood=game.transform.position;
+            yield return Hold("map-closed");
+            yield return Tap(Key.M);
+            yield return Frames(20);
+            Expect(map.Open && map.FocusedWorld==OceanWorld.World && !game.Paused,"M opens it on foot over a running world");
+            yield return Hold("map-foot");
+            // A hand is never exact. A few pixels off still means this spot.
+            var here=(Vector2)Call(map,"HerePixel",game);
+            yield return Mousing(here+new Vector2(6,-4),MouseButton.Right);
+            yield return Write("Home, by the big mast");
+            yield return Mousing(Box("KindPixels",PlaceKind.Home).center,MouseButton.Left);
+            // Letters that are controls everywhere else.
+            Expect(map.Open && map.SurfacePinCount(OceanWorld.World)==1,"typing stays in the name");
+            yield return Hold("map-name");
+            yield return Tap(Key.Enter);
+            double r=OceanWorld.Radius;
+            Expect(map.TrySurfacePin(OceanWorld.World,0,out double lat,out double lon),"home is kept");
+            void Add(string name,PlaceKind kind,double east,double north) =>
+                map.AddPlace(OceanWorld.World,lat+east/r,lon+north/r,name,kind);
+            Add("Clear spring",PlaceKind.Water,64,38);
+            Add("Tin outcrop",PlaceKind.Ore,-90,140);
+            Add("Hunters at dusk",PlaceKind.Danger,240,-60);
+            Add("North camp",PlaceKind.Camp,1900,5200);
+            Add("Long view",PlaceKind.View,-310000,420000);
+            Add("Glass coast",PlaceKind.Flag,520000,-260000);
+            yield return Frames(4);
+            yield return Mousing(Box("RowPixels",0).center,MouseButton.Left);
+            yield return Mousing(new Vector2(Screen.width*.45f,Screen.height*.5f));
+            yield return Hold("map-places");
+            for(int i=0;i<15;i++) yield return Mousing(new Vector2(Screen.width*.45f,Screen.height*.5f),null,120);
+            yield return Hold("map-near");
+            yield return Tap(Key.M);
+            Expect(!map.Open && (game.transform.position-stood).magnitude<.2f,"standing still while reading");
+            Debug.Log($"LOOK map names {map.SurfacePinCount(OceanWorld.World)}, follows '{map.FollowedName(OceanWorld.World)}'");
+            if(Wanted("map-full") || Wanted("map-you"))
+            {
+                int few=map.SurfacePinCount(OceanWorld.World);
+                for(int i=few;i<StarMap.SurfacePinLimit;i++)
+                    Add(i==few?new string('W',24):"Survey "+i,(PlaceKind)(i%8),700+90*i,-400+60*i);
+                yield return Tap(Key.M);
+                yield return Mousing(Box("RowPixels",3).center,null,-120);
+                yield return Hold("map-full");
+                yield return Tap(Key.M);
+                while(map.SurfacePinCount(OceanWorld.World)>few) Call(map,"Delete",game,OceanWorld.World,few);
+                // Three kilometres out, where the ship no longer stands for both.
+                // The ground out there needs a moment to arrive.
+                float High(Vector3 p)
+                {
+                    var off=game.Rotation*p;
+                    return OceanWorld.Height(game.Latitude*r+off.x,game.SurfaceAngle*r+off.z);
+                }
+                var walk=Vector3.forward*3000;
+                for(int i=1;i<36 && High(walk)<3;i++) walk=Quaternion.Euler(0,10*i,0)*Vector3.forward*3000;
+                walk.y=High(walk)-game.Local.Position.y+.1f;
+                for(int i=0;i<90;i++)
+                {
+                    game.transform.position=walk;
+                    Physics.SyncTransforms();
+                    yield return Frames(1);
+                }
+                Place(walk,sunward);
+                yield return Frames(30);
+                yield return Tap(Key.M);
+                for(int i=0;i<18;i++) yield return Mousing(new Vector2(Screen.width*.45f,Screen.height*.5f),null,120);
+                yield return Hold("map-you");
+                yield return Tap(Key.Escape);
+                Expect(!map.Open,"one Escape on foot");
+            }
+
+            var home=stood;
+            foreach(var (label,away) in new[]{("place-ground",26f),("place-far",150f)})
+            {
+                if(!Wanted(label)) continue;
+                var side=Quaternion.Euler(0,sunward+110,0)*Vector3.forward;
+                Place(home-side*away,0);
+                yield return Frames(30);
+                Look(home+Vector3.up*1.8f);
+                yield return Hold(label);
+            }
+            if(game.Trike is CargoTrike trike && (Wanted("map-trike") || Wanted("place-trike")))
+            {
+                game.GetComponent<CharacterController>().enabled=false;
+                var body=game.transform;
+                body.position=trike.Root.position-trike.Root.right*1.2f;
+                var eye=body.position+Vector3.up*1.6f;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(trike.Root.position+Vector3.up*.6f-eye));
+                Physics.SyncTransforms();
+                Call(game,"MountTrike");
+                Expect(trike.Riding,"mounted");
+                yield return Frames(60);
+                yield return Hold("place-trike");
+                yield return Tap(Key.M);
+                Expect(map.Open,"M opens it in the saddle");
+                yield return Hold("map-trike");
+                yield return Tap(Key.M);
+                trike.GetType().GetMethod("ReleaseRider",Instance).Invoke(trike,null);
+            }
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            yield return Frames(60);
+            yield return Hold("place-helm");
+            yield return Tap(Key.M);
+            Expect(map.Open && map.FocusedWorld<0,"at the helm it still opens on the system");
+            yield return Hold("map-helm");
+            yield return Tap(Key.M);
+            hud.enabled=false;
+        }
+
         // One removable cell in each of the places it can live.
         static IEnumerator Cells()
         {
@@ -3008,6 +3151,21 @@ namespace Heliopause
             if(Only.StartsWith("nav",StringComparison.Ordinal))
             {
                 yield return Navigation();
+        }
+
+            if(Only.StartsWith("wreck",StringComparison.Ordinal))
+            {
+                yield return Wrecks();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // Crowds fill the site with people, so they run alone.
+            if(Only.StartsWith("crowd",StringComparison.Ordinal))
+            {
+                Helmet(false);
+                yield return CrowdChecks.Run(game,Only,light,Frames,Save);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;
@@ -3066,6 +3224,7 @@ namespace Heliopause
             var body=game.transform;
             var ahead=body.forward;
             yield return Hold("foot");
+            yield return Chart(start,sunward);
             if(Wanted("layer") && game.Fauna.Count>0)
             {
                 // Face the nearest animal, then turn back for the views below.

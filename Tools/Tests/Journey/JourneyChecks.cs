@@ -235,7 +235,13 @@ namespace Heliopause
             data.Version=JourneyRecord.Schema+1;
             FileRecord(file,JsonUtility.ToJson(data));
             Require(new JourneyStore(root).Latest==null,"newer schema protected even with a valid earlier backup");
+            data.Version=0;
+            FileRecord(file,JsonUtility.ToJson(data));
+            Require(new JourneyStore(root).Recovered,"a record without a version is damaged");
             var legacy=Sample();
+            legacy.Version=1;
+            FileRecord(file,JsonUtility.ToJson(legacy));
+            Require(new JourneyStore(root).Latest?.Version==JourneyRecord.Schema,"a version 1 flight loads and is saved as the current one");
             var item=legacy.Cargo[0];
             item.Kind=(FreightKind)2;
             item.Name="Unlicensed isotopes";

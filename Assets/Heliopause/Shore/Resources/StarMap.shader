@@ -22,7 +22,7 @@ Shader "Heliopause/System Chart"
             float4 _PlotStar, _Selection, _Lens, _Vessel;
             float3 _PlotRight, _PlotUp, _PlotNear;
             float2 _PlotSize, _Bearing;
-            float _HiddenShip, _ShowShip, _Globe;
+            float _HiddenShip, _ShowShip, _Globe, _SeeThrough;
             float4 _Depot;
             static const float3 Mint=float3(.13,1,.78), Gold=float3(1,.51,.15);
 
@@ -98,7 +98,8 @@ Shader "Heliopause/System Chart"
                 float3 incident=SolarTint(day,dust)*power;
                 float glint=pow(saturate(dot(reflect(view,n),sun)),48)*(1-coast)*.57;
                 float3 lit=albedo*.016+(albedo*1.08+glint)*max(0,day)*incident;
-                lit=lerp(lit,OrbitClouds(lit,n,p,view,id,footprint),.67);
+                // Close up the chart is read for the ground, not the sky over it.
+                lit=lerp(lit,OrbitClouds(lit,n,p,view,id,footprint),.67*(_Globe>=0?smoothstep(250,2600,footprint):1));
 
                 float3 air=lerp(float3(.11,.43,1),float3(.95,.27,.07),dust);
                 float slant=pow(saturate(1-facing),2.8);
@@ -221,7 +222,8 @@ Shader "Heliopause/System Chart"
                     color+=lerp(float3(.23,.87,1),Gold,_Depot.w)*(1-smoothstep(.7,2.3,edge));
                 }
                 // IMGUI applies its own transfer on the final blit.
-                return float4(SRGBToLinear(saturate(color)),1);
+                float solid=max(mask,smoothstep(.12,.5,max(color.r,max(color.g,color.b))));
+                return float4(SRGBToLinear(saturate(color)),lerp(1-_SeeThrough,1,solid));
             }
             ENDHLSL
         }

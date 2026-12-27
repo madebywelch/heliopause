@@ -94,6 +94,8 @@ The desktop profile uses linear URP Forward+ with real-time lights, probe lighti
 
 The [sound checks](../Tools/Tests/Sound/README.md) stand a listener beside trees, on bare rock, at the shore and in a sealed cabin on all four worlds and print the gain of every outdoor layer.
 
+Views that start with `map-` and `place-` open the star map on foot, on the trike and at the helm, name a home with real key events and photograph its marker from the ground. Run them after any change to the map, the visor or place names.
+
 Run `HELIOPAUSE_LOOK_VIEWS=orbit Tools/Tests/Look/render.sh "$PWD" /tmp/heliopause-orbit` after any change to the sky, clouds, haze or bloom. It holds the ship from 5 to 3,500 km above every world by day and night, climbs from 1.5 to 400 km, warps to Ochre and opens the star map and title. It reads scene light before bloom and fails on a black, blown out or non-finite planet, a bad pixel in the reflected sky, or a jump in brightness on the climb. `orbit-climb` and `orbit-warp` run those parts alone.
 
 Run `HELIOPAUSE_LOOK_SIZE=2974x1466 HELIOPAUSE_LOOK_VIEWS=nav Tools/Tests/Look/render.sh "$PWD" /tmp/heliopause-nav` after any change to the navigation screen. It saves the pilot's view parked, hovering, in several orbits, with a destination, aligned, in warp, after leaving warp early and on arrival, and fails when a destination appears that nobody chose.
@@ -103,6 +105,8 @@ Run `HELIOPAUSE_SHIP=Sounder HELIOPAUSE_LOOK_VIEWS=hull-audio Tools/Tests/Look/r
 `Tools/Tests/Perf/perf.py` measures frame times in a built player. `build "$PWD" CACHE APP` makes a development player with a fixed route inside, `play APP OUT` runs it alone and prints the median, 95th and 99th percentile and worst frame of every place with the cause of the 30 longest frames. `HELIOPAUSE_PERF_LEGS=cost HELIOPAUSE_PERF_CAP=0 HELIOPAUSE_PERF_SCALE=1` turns one effect off at a time instead. The player has its own preferences, saves and shader cache.
 
 After adding a shader keyword, a render pass or a new kind of material, run `perf.py survey APP OUT "$PWD"`. It visits every world, weather and altitude in both ships and renews `Pipelines.graphicsstate`, the list of shader variants that the game builds before its first picture. A variant missing from that list still works, but stalls the frame that first needs it.
+
+Run `HELIOPAUSE_LOOK_VIEWS=crowd-pose,crowd-levels,crowd-100 Tools/Tests/Look/render.sh "$PWD" /tmp/heliopause-crowd` after any change to the suit, its walk or `Throng.cs`. `crowd-pose` fails if the crowd's joints leave the real rig by a millimetre. `crowd-levels` puts each level of detail beside the real suit at the range where it takes over. `crowd-10` to `crowd-1000`, `crowd-fleet` and `crowd-machines` save before and after pictures with interleaved frame times. Set `HELIOPAUSE_LOOK_SIZE=2974x1466` for the owner's window.
 
 The [Flora study](../Tools/Tests/Flora/README.md) reproduces the plant families, sibling portraits and matched wind replays. The [storm walk](../Tools/Tests/Storm/README.md) captures weather through the Unity listener. The [Heliosphere guide](../Tools/Review/README.md) covers publishing the studies and receiving optional feedback.
 

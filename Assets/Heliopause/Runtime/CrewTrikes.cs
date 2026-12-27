@@ -251,8 +251,10 @@ namespace Heliopause
             TrikeDash dash;
             Transform parcel;
             Vector3 coupling;
-            bool attached,visible;
-            float steer;
+            bool attached,visible,simple;
+            Renderer[] shell;
+            float steer,roll;
+            const float Earshot=70;
 
             internal Transform Root => model.Root;
 
@@ -295,19 +297,32 @@ namespace Heliopause
                 model.Service(pose.Servicing);
                 bays.Tick(owner.Peer,dt);
                 visible=true;
+                // A machine across the field is one small mesh in the crowd. Keep
+                // the real one for its wheels, its springs and its voice.
+                float range=(game.eyes.transform.position-Root.position).magnitude;
+                bool small=game.Throng?.Ready(Throng.Trikes)==true && !pose.Connected && !pose.Servicing &&
+                    range>(cargo!=null?60:simple?14:16);
+                if(small) game.Throng.Trike(owner.Peer,Root,pose.Steer,roll+=travel/TrikeModel.Radius*Mathf.Rad2Deg,pose.Riding,pose.Powered,pose.Headlamp);
+                if(small!=simple)
+                {
+                    simple=small;
+                    if(small) shell=System.Array.FindAll(deck.GetComponentsInChildren<Renderer>(true),part=>!part.forceRenderingOff);
+                    foreach(var part in shell) if(part) part.forceRenderingOff=small;
+                }
                 audio??=new TrikeAudio(game,model);
-                audio.Tick(pose.Powered,pose.Speed,pose.Throttle,pose.Connected || pose.Servicing,false,dt,pose.Loaded);
-                if(pose.Riding || pose.Servicing)
+                if(range>Earshot) audio.Stop();
+                else audio.Tick(pose.Powered,pose.Speed,pose.Throttle,pose.Connected || pose.Servicing,false,dt,pose.Loaded);
+                if((pose.Riding || pose.Servicing) && !small)
                 {
                     dash??=new TrikeDash(model,game);
                     var target=position+rotation*pose.NavTarget;
                     dash.Render(pose.Powered,pose.Headlamp,TrikeDash.Bays.Read(game.Cells.Ledger,owner.Peer),pose.Speed,
-                        100*pose.Air/TrikeTether.Capacity,target,delivery:pose.FreightSelected?target:null,
+                        100*pose.Air/TrikeTether.Capacity,target,pose.FreightSelected?"JOB":"RAMP",pose.FreightSelected,pose.FreightSelected?"RAMP":null,
                         controls:false,inside:pose.Docked,scan:pose.Scope,servicing:pose.Servicing);
                 }
                 else dash?.Hide();
 
-                if(pose.Riding && game.pilot)
+                if(pose.Riding && !small && game.pilot)
                 {
                     rider??=new TrikeRider(game.pilot,model,owner.Peer);
                     rider.Show(model.Fork);

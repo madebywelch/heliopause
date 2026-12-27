@@ -47,8 +47,20 @@ namespace Heliopause
             if(game && game.VesselLights is { NeedsService:true } lights)
                 for(int i=0;i<lights.Count;i++)
                     if(lights.Broken(i)) sites.Add(new(lights.Center(i),lights.Label(i),.42f,true));
+            foreach(var frame in frames)
+                if(frame.Braced) sites.Add(new(frame.Point,"Frame braced",1.2f,false));
             for(int i=marks.Count-1;i>=0;i--) sites.Add(marks[i]);
             return sites;
+        }
+
+        // Where to walk to. Everyone knows where the hatch is.
+        internal static string Place(Vector3 p)
+        {
+            string side=Mathf.Abs(p.x)<1.3f ? p.y>1.4f ? "Crown" : "Keel" :
+                (p.x>0 ? "Starboard" : "Port")+(p.y<0 ? ", low" : p.y>2 ? ", high" : "");
+            float ahead=p.z-(Kestrel.Active ? KestrelWalk.Entrance : -3.32f);
+            return side+(Mathf.Abs(ahead)<1.2f ? ", at the hatch" :
+                $", {Mathf.Abs(ahead):0} m {(ahead>0 ? "forward" : "aft")} of the hatch");
         }
 
         public bool Surveying { get; private set; }
@@ -123,6 +135,8 @@ namespace Heliopause
 
         void LateUpdate()
         {
+            if(game) game.VesselLights?.Falter(FrameFailed && !FrameEroded && LocalHull ? FrameAnchor : null);
+            if(later.Count>0) later.Dequeue()();
             if(!Surveying) return;
             if(!observer || Debris) { EndSurvey(); return; }
             PublishSurvey();
@@ -180,6 +194,18 @@ namespace Heliopause
             var camera=game.eyes;
             int shown=0;
             var sites=hull.SurveySites();
+            // Name the place of every fault, also of those behind the camera.
+            float bottom=24+height+4;
+            for(int i=0,listed=0;i<sites.Count && listed<4;i++)
+            {
+                if(!sites[i].Critical || sites[i].Radius<.6f) continue; // lamps have their own marks
+                Fill(25,bottom,310,46,panel);
+                Fill(25,bottom,3,46,critical);
+                Text(42,bottom+3,sites[i].Label,14,critical,284);
+                Text(42,bottom+21,HullDamage.Place(sites[i].Point),13,frost,284);
+                bottom+=48;
+                listed++;
+            }
             for(int index=0;index<sites.Count;index++)
             {
                 var site=sites[index];
@@ -201,7 +227,7 @@ namespace Heliopause
                     float row=attempt<2?0:attempt<4?-32:32;
                     var tag=new Rect(right?x+12:x-12-width,y-14+row,width,28);
                     if(tag.xMin<8 || tag.xMax>w-8 || tag.yMin<8 || tag.yMax>h-8 ||
-                        tag.x<339 && tag.y<28+height) continue;
+                        tag.x<339 && tag.y<bottom) continue;
                     bool clear=true;
                     for(int i=0;i<shown;i++) if(labels[i].Overlaps(tag)) { clear=false; break; }
                     if(!clear) continue;

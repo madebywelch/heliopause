@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0031 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0032 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -65,7 +65,7 @@ After the last pickup is secure, guidance switches to the receiver automatically
 Aim at the trike in Sounder's hold and press **F**. A case in your hands locks onto the rear rack. You can drive around the hold in flight, in orbit or on the ground. Lower the stern ramp to drive onto dry land.
 
 - **I** starts and stops the motor. **L** toggles the lamp. Hold **Option** or **Alt** and click the display. Hold the right mouse button for a closer look.
-- **Tab** switches between **NAV** and **LIFE**. On NAV, press **N** to switch between freight and ship guidance. LIFE shows the nearest detected animal relative to the trike.
+- **Tab** switches between **NAV** and **LIFE**. On NAV, press **N** to switch between freight, the place you follow and the ship. LIFE shows the nearest detected animal relative to the trike.
 - **W** drives forward, **S** reverses, **A** and **D** steer. Release the throttle for motor braking. Switch off the motor to coast. Local gravity matters on slopes. **Space** brakes harder. Stop with room to step off and press **F** to dismount.
 - The trike carries 20 minutes of air at normal demand. Keep the suit hose clear and within 12 m. If it disconnects, your suit takes over. Return within 2 m to reconnect.
 
@@ -116,11 +116,22 @@ Navigation reports light at the surface. You can see the star from the cockpit w
 
 ## Warp between worlds
 
-Press **M** at the helm. Double-click a planet or its name along the bottom to inspect it. Drag to turn the globe, scroll to zoom and hover over a location for coordinates and a weather forecast. **Esc** returns to the system view. **M** closes the map. Inspecting a world keeps your current course.
+Press **M** anywhere: at the helm, on foot, on the trike or lying in the berth. Away from the helm your suit shows the map on the visor, with the world still visible and still running behind it. You stand still and the trike holds its brake until you close it. Warp and freight orders need the ship’s computer, so they wait until you take the helm.
 
-**Right-click the globe** to leave a pin. Each world holds up to eight. Click a flag to track it. The active pin lights up in cyan and the globe centers on it the next time you open that planet. Right-click a flag to remove it or use **Clear** to remove the active pin. Solo journeys save the locations and your selection.
+Double-click a planet or its name along the bottom to inspect it. Drag to turn the globe, scroll to zoom and hover over a location for coordinates and a weather forecast. **Esc** returns to the system view, or closes the map when it opened on the planet you are standing on. **M** always closes it. Inspecting a world keeps your current course.
 
-Look for **SURFACE PIN** on approach, on foot or on the trike. In atmospheric flight, the terrain display shows your bearing and range to the pin. An active freight approach takes priority. Marking a place leaves your shipment and warp route alone.
+### Name your places
+
+**Right-click the globe** to leave a place and type its name. The card says how far it is from you. Right-click close to your own marker or to your ship and you get that exact spot. Pick a sign for it, then press **Enter**. **Esc** takes a new place away again. Letters go into the name and nowhere else until you finish. A name holds up to 24 characters, and each world up to 24 places.
+
+- **K** marks the ground you stand on. It works in one press without opening the map. Open the map with **M** to give it a name.
+- **S** in the map marks your ship.
+- Click a place, on the globe or in the list beside it, to follow it. Right-click it to rename it, change its sign or delete it. **Z** brings back what you deleted.
+- **Set course** on a place on another world also sets the waypoint. You arrive in orbit with that place ahead of you. Freight for that world still comes first.
+
+The place you follow shows its name and distance on foot, on the trike and at the helm, with an arrow when it is out of view. The Navigation display gives its bearing and range. Outdoors, up to six other places within 5 km show quietly where they are. On the trike, **N** steps through freight, the place you follow and the ramp.
+
+Your journey saves your places. They are private. In a LAN flight you can share up to eight of them with the crew, one at a time, and take them back. Sharing ends with the session. Click a crew mate’s place to follow it and keep a copy of your own. Right-click it to name the copy first, or press **Esc** to leave it alone.
 
 For a tracked freight stop on your current world, climb clear of the atmosphere. If the terminal is more than 300 km away along the surface, **J** follows an orbital arc above the planet. The ship arrives at 145 km altitude with the terminal 175 km ahead. Press **J** in transit to drop out early. For a closer stop, follow the surface marker directly.
 
@@ -238,7 +249,8 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | P | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen |
 | F4 | Local weather controls | Local weather controls |
 | Tab | Inventory | Life scan |
-| M | | Open or close the system map and freight board |
+| M | Open or close the star map | Open or close the star map and freight board |
+| K | Mark the spot you stand on | Mark the ground below the ship |
 | Hold O | Inspect damage | Inspect damage |
 | Esc | Pause, settings and controls | Pause, settings and controls |
 | Shift + Esc | Return to a window and release the mouse | Return to a window and release the mouse |
@@ -259,7 +271,7 @@ A hard ground strike cuts thrust. The engines stay on and **Space** or **H** bri
 
 The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Cabin lamps draw 2 W each. The Landing circuit draws 560 W, Porch draws 40 W and engineering diagnostics draw 16 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. The reactor charges the pack whenever generation exceeds demand. A new session starts a fresh flight.
 
-Parked, the engines idle until you hold **Space**. A dent alone leaves the pressure liner intact. A hard strike can tear the metal, breach a window or rupture the hatch gasket. Flight and Habitat identify the strongest leak. Follow the hiss while the pressure equalizes. Structural failure can also disable propulsion while the cabin stays sealed. Hold **O** to locate a failed frame or an opening in the pressure liner. Aim at the hatch and press **F** to brace the frame, patch the leak or do both. The emergency repair restores at least 10% integrity. Dents, cracked panes, missing legs and failed lamps need paid service on dry ground. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
+Parked, the engines idle until you hold **Space**. A dent alone leaves the pressure liner intact. The hull shows what it took: a bump dents one plate, a harder blow folds and tears the plates off the ribs, and a broken frame leaves a step right round the hull, sprung trim and hanging cables inside. Hold **O** and the survey names each fault and where to walk to from the hatch. A field brace is bolted over the break and stays there until a depot replaces the frame. A hard strike can tear the metal, breach a window or rupture the hatch gasket. Flight and Habitat identify the strongest leak. Follow the hiss while the pressure equalizes. Structural failure can also disable propulsion while the cabin stays sealed. Hold **O** to locate a failed frame or an opening in the pressure liner. Aim at the hatch and press **F** to brace the frame, patch the leak or do both. The emergency repair restores at least 10% integrity. Dents, cracked panes, missing legs and failed lamps need paid service on dry ground. The gear mounts tolerate 60 kPa of dynamic pressure at full extension. Damage accumulates above that load. Speed alone cannot tear off the gear in vacuum. A hard splashdown stresses the frame without cutting an opening.
 
 The suit supplies **10 minutes** of oxygen outside, in rooms open to the exterior or when local air runs low. Cabin pressure and breathable oxygen are separate. A breach mixes outside gas into the cabin even after the pressure equalizes, leaving the suit reserve intact. The lower-left display shows remaining suit time and the reason you switched to it. Seal the hatch, repair any breach and turn on ventilation. Listen for the compressor and then the valve as the cabin becomes breathable. At 80% of normal cabin oxygen, the suit starts refilling automatically. A full refill takes **60 seconds**. Press **Enter** to restart if you exhaust the suit while relying on it or lose the ship to the star.
 

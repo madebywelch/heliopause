@@ -3,6 +3,7 @@
 // WriteFlight starts with HELIOPAUSE_SHIP=Kestrel and HELIOPAUSE_SITE_SEED=404.
 // ReadFlight uses HELIOPAUSE_SHIP=Sounder to force a real scene reload into Kestrel.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -171,6 +172,94 @@ namespace Heliopause
             Require(damage.GlassOpen && !damage.CanSeal,"direct puncture vents cabin");
         }
 
+        // What O reports and what a crew can see have to agree. The shape of the
+        // hull is a function of the saved wounds, so measure that function.
+        static void CheckVisibleDamage(Expedition game)
+        {
+            var hull=game.damage;
+            bool found=hull.skin.Surface(new Vector3(-9,1.5f,-1.2f),Vector3.right,out var flank);
+            found&=hull.skin.Surface(new Vector3(0,9,-1.2f),Vector3.down,out var crown);
+            Require(found,"the flank and crown have plates");
+            var skin=new List<Vector3>();
+            foreach(var part in game.Model.Parts)
+                if(KestrelLiner.Plating(part) && HullPlating.Fixed(part))
+                    skin.AddRange(Array.FindAll(part.Mesh.vertices,p=>Mathf.Repeat(p.z*37,1)<.12f));
+            float Moved(Vector3 p) => (hull.skin.WetSurface(p)-p).magnitude;
+            float last=0;
+            foreach(float speed in new[]{ 5f,8,15,30,50 })
+            {
+                hull.Contact(flank,Vector3.right,speed,0);
+                float depth=0;
+                foreach(var p in skin) depth+=Moved(p);
+                depth/=skin.Count*.001f;
+                Require(depth>last*1.04f,$"a {speed} m/s blow folds more metal than a softer one, {depth:F2} mm over the whole hull");
+                Require(hull.Frames.Count==(speed<50?0:1) && Moved(crown)>.1f==hull.FrameFailed,
+                    $"the hull line breaks at {speed} m/s only if the frame does");
+                last=depth;
+                hull.Service();
+                Require(Moved(flank)==0,"a serviced hull is whole");
+            }
+
+            // Bumps that a pilot would shrug off add up. The last one still
+            // breaks the ship where everyone can see it.
+            int bumps=0;
+            for(;bumps<200 && !hull.FrameFailed;bumps++) hull.Contact(flank+new Vector3(0,0,(bumps%5-2)*.6f),Vector3.right,9,0);
+            Require(hull.FrameFailed && hull.Frames.Count==1 && Moved(crown)>.1f,$"{bumps} bumps leave a visibly broken frame");
+            var bent=hull.skin.WetSurface(crown);
+            foreach(var part in game.Model.Parts)
+            {
+                if(!KestrelLiner.Plating(part) || !HullPlating.Fixed(part)) continue;
+                foreach(var p in part.Mesh.vertices)
+                {
+                    var q=hull.skin.WetSurface(p);
+                    if(q!=p && KestrelLiner.Clearance(q,game.Model.IsSounder)<Mathf.Min(0,KestrelLiner.Clearance(p,game.Model.IsSounder))-.02f)
+                        throw new InvalidOperationException($"{part.Name} folds into the cabin at {q}");
+                }
+            }
+            var saved=new JourneyRecord();
+            hull.Capture(saved);
+            saved=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(saved));
+            hull.Service();
+            hull.Restore(saved);
+            Require(hull.FrameFailed && hull.skin.WetSurface(crown)==bent,"a saved wreck has the same shape");
+            hull.Patch();
+            Require(!hull.FrameFailed && hull.Frames[0].Braced && Moved(crown)>.1f,"a brace holds the frame without straightening it");
+            hull.Service();
+            Require(hull.Frames.Count==0 && Moved(crown)==0,"service replaces the broken frame");
+
+            // The control jets are bolted to that skin. They cannot stay behind.
+            var ports=KestrelDrives.Ports(game,game.Model).GetComponent<MeshFilter>();
+            var jets=ports.sharedMesh;
+            hull.Contact(new Vector3(5.93f,1.05f,-9.6f),Vector3.left,30,0);
+            hull.skin.Pump(true);
+            Require(ports.sharedMesh!=jets && hull.skin.Whole(ports.GetComponent<MeshRenderer>(),out var whole,out _) && whole==jets,
+                "control jets move with the plates round them");
+            hull.Service();
+            hull.skin.Pump(true);
+            Require(ports.sharedMesh==jets,"serviced control jets sit in their sockets");
+
+            // A brace that breaks again is gone, now and after loading.
+            hull.Contact(flank,Vector3.right,50,0);
+            hull.Patch();
+            hull.Contact(flank,Vector3.right,50,0);
+            Require(hull.FrameFailed && hull.Frames.Count==1 && !hull.Frames[0].Braced,"the frame breaks again through its brace");
+            bent=hull.skin.WetSurface(crown);
+            hull.Capture(saved=new JourneyRecord());
+            hull.Service();
+            hull.Restore(saved);
+            Require(hull.skin.WetSurface(crown)==bent,"a frame that broke twice reloads with the same shape");
+            hull.Service();
+
+            // Acid shows on the whole skin long before it stops the ship.
+            hull.Corrode(40);
+            Require(hull.Erosion is >.39f and <.41f && hull.Frames.Count==0,"lost metal shows as worn plates");
+            hull.Corrode(100);
+            Require(hull.FrameFailed && hull.Frames[0].Eroded && Moved(hull.Frames[0].Point)>.02f,"an eaten frame has a place on the hull");
+            hull.Service();
+            hull.skin.Pump(true);
+            Require(hull.skin.Settled,"the worker leaves nothing behind");
+        }
+
         static void CheckSurveyMaterial(Expedition game,Vector3 failed,Vector3 leak)
         {
             if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
@@ -199,27 +288,34 @@ namespace Heliopause
 
         static void CheckSavedPins(JourneyRecord saved)
         {
-            Require(saved.SurfacePins?.Count==4 && saved.Valid(),"multiple personal pins on independent worlds");
+            Require(saved.SurfacePins?.Count==5 && saved.Valid(),"multiple personal pins on independent worlds");
             saved.SurfacePins=JsonUtility.FromJson<JourneyRecord>("{}").SurfacePins;
             Require(saved.Valid(),"older journey without personal pins remains valid");
-            var pin=new SurfacePinRecord {World=1,Latitude=.3,Longitude=-.1};
-            saved.SurfacePins=new() {pin,pin};
-            Require(!saved.Valid(),"duplicate personal pins for one planet rejected");
+            var older=new StarMap();
+            older.RestorePins(new() {new SurfacePinRecord {World=1,Latitude=.1},new SurfacePinRecord {World=1,Latitude=.2}});
+            Require(older.SurfacePinCount(1)==2 && older.Followed(1)==1 && older.FollowedName(1)=="Place 2",
+                "pins from before names get one, and the last of each world stays followed");
+            older.RestorePins(new() {new SurfacePinRecord {World=1,Name="<b>\u0007 A\ud83d ",Kind=99}});
+            Require(older.Place(1,0).Name=="b A" && older.Place(1,0).Kind==PlaceKind.Flag && older.Followed(1)<0,
+                "a damaged name or unknown sign is repaired, never fatal to the save");
+            // A place that does not hold up is dropped. The flight always loads.
+            var pin=new SurfacePinRecord {World=1,Latitude=.3,Longitude=-.1,Name="Home"};
+            var again=pin;
+            (again.Name,again.Followed)=("Home too",true);
+            saved.SurfacePins=new() {pin,again};
+            older.RestorePins(saved.SurfacePins);
+            Require(saved.Valid() && older.SurfacePinCount(1)==1 && older.FollowedName(1)=="Home",
+                "two saved places on one spot become one and the flight still loads");
             saved.SurfacePins.Clear();
-            for(int i=0;i<StarMap.SurfacePinLimit;i++)
-                saved.SurfacePins.Add(new SurfacePinRecord {World=0,Longitude=i*.1});
-            saved.SurfacePins.Add(new SurfacePinRecord {World=1,Longitude=0});
-            Require(saved.Valid(),"a full world still permits the same coordinates on another planet");
-            saved.SurfacePins.Add(new SurfacePinRecord {World=0,Longitude=-1});
-            Require(!saved.Valid(),"excess pins on one planet rejected");
-            bool Invalid(int world,double latitude,double longitude)
-            {
-                saved.SurfacePins=new() {new SurfacePinRecord {World=world,Latitude=latitude,Longitude=longitude}};
-                return !saved.Valid();
-            }
-            Require(Invalid(-1,0,0) && Invalid(OceanWorld.WorldCount,0,0) && Invalid(1,double.NaN,0) &&
-                Invalid(1,0,double.PositiveInfinity) && Invalid(1,-1.6,0) && Invalid(1,0,3.15),
-                "unknown world and malformed surface coordinates rejected");
+            for(int i=0;i<=StarMap.SurfacePinLimit;i++)
+                saved.SurfacePins.Add(new SurfacePinRecord {World=0,Longitude=i*.1,Name="P"});
+            saved.SurfacePins.Add(new SurfacePinRecord {World=1,Longitude=0,Name="P"});
+            foreach(var (world,latitude,longitude) in new[]{(-1,0d,0d),(OceanWorld.WorldCount,0,0),(2,double.NaN,0),
+                (2,0,double.PositiveInfinity),(2,-1.6,0),(2,0,3.15)})
+                saved.SurfacePins.Add(new SurfacePinRecord {World=world,Latitude=latitude,Longitude=longitude});
+            older.RestorePins(saved.SurfacePins);
+            Require(saved.Valid() && older.SurfacePinCount(0)==StarMap.SurfacePinLimit && older.SurfacePinCount(1)==1 &&
+                older.SurfacePinCount(2)==0,"excess places, unknown worlds and malformed coordinates are left out");
         }
 
         static void Write(Expedition game)
@@ -274,7 +370,25 @@ namespace Heliopause
             Require(game.Map.SetSurfacePin(0,.1,.2) && game.Map.SetSurfacePin(0,PinLatitude,PinLongitude) &&
                 game.Map.SetSurfacePin(0,-.27,.93) && game.Map.SetSurfacePin(0,PinLatitude,PinLongitude) &&
                 game.Map.SetSurfacePin(1,-.72,1.1) && game.Map.SetSurfacePin(2,0,0) && game.Map.ClearSurfacePin(2),
-                "place, promote and clear personal pins on independent worlds");
+                "place, follow and clear personal pins on independent worlds");
+            int home=game.Map.AddPlace(3,.4,-.6,"  Home\u202e on\n the   ridge ",PlaceKind.Home);
+            Require(home==0 && game.Map.Followed(3)<0 && game.Map.Place(3,0).Name=="Home on the ridge",
+                "a named place is cleaned and does not take over guidance");
+            // Mark the ship, delete it, mark it again and undo. Then a shelter
+            // finished twice on one spot. Neither may ever block a save.
+            int aground=OceanWorld.World,settled=game.Map.SurfacePinCount(aground);
+            Require(game.Map.Mark(game,true),"mark the landed ship");
+            game.Map.Delete(game,aground,settled);
+            Require(game.Map.Mark(game,true),"mark it again on the same spot");
+            game.Map.Undo(game);
+            int hut=game.Map.AddPlace(aground,.31,.32,"Hut",PlaceKind.Home);
+            Require(game.Map.AddPlace(aground,.31,.32,"Hut again",PlaceKind.Camp)==hut && game.Map.Place(aground,hut).Name=="Hut" &&
+                game.Map.SurfacePinCount(aground)==settled+2,"one spot holds one place");
+            Journey.Save(game);
+            Require(new JourneyStore(DirectoryPath).Latest.SurfacePins.FindAll(p=>p.World==aground).Count==settled+2 &&
+                !game.Message.Contains("not saved"),"the flight still saves after an undo on a spot marked again");
+            game.Map.Delete(game,aground,hut);
+            game.Map.Delete(game,aground,settled);
             Journey.Save(game);
             game.Local.Lift();
             game.Local.ManualEntry(.031,.02,10000,Vector3.forward*300);
@@ -286,6 +400,16 @@ namespace Heliopause
             var latest=new JourneyStore(DirectoryPath).Latest;
             Require(latest.Port.World==1 && Math.Abs(latest.Port.East-site.East)<.01 &&
                 latest.Cargo[0].Condition==.55f,"in-flight update retains last safe landing");
+            // What a crew flight does. It saves places and nothing else.
+            game.Map.AddPlace(2,0,.5,"Crew camp",PlaceKind.Camp);
+            Journey.KeepPlaces(game);
+            var kept=new JourneyStore(DirectoryPath).Latest;
+            Require(kept.SurfacePins.Count==latest.SurfacePins.Count+1 && kept.Credits==latest.Credits &&
+                kept.Epoch==latest.Epoch && kept.Cargo[0].Condition==.55f && kept.Port.East==latest.Port.East,
+                "keeping a place outside a solo flight changes only the places");
+            game.Map.SetSurfacePin(2,0,.5);
+            game.Map.ClearSurfacePin(2);
+            Journey.KeepPlaces(game);
             CheckSavedPins(latest);
         }
 
@@ -297,11 +421,12 @@ namespace Heliopause
             Require(game.Route.TargetWorld==3,"interrupted return leg preserves intended non-adjacent world");
             Require(game.Map.SurfacePinCount(0)==3 && game.Map.TrySurfacePin(0,0,out double lat,out double lon) &&
                 Math.Abs(lat-.1)<1e-10 && Math.Abs(lon-.2)<1e-10 &&
-                game.Map.TrySurfacePin(0,1,out lat,out lon) && Math.Abs(lat+.27)<1e-10 && Math.Abs(lon-.93)<1e-10 &&
+                game.Map.TrySurfacePin(0,2,out lat,out lon) && Math.Abs(lat+.27)<1e-10 && Math.Abs(lon-.93)<1e-10 &&
                 game.Map.TrySurfacePin(0,out lat,out lon) &&
                 Math.Abs(lat-PinLatitude)<1e-10 && Math.Abs(lon-PinLongitude)<1e-10 &&
                 game.Map.TrySurfacePin(1,out lat,out lon) && Math.Abs(lat+.72)<1e-10 && Math.Abs(lon-1.1)<1e-10 &&
-                !game.Map.TrySurfacePin(2,out _,out _) && !game.Map.TrySurfacePin(3,out _,out _),
+                !game.Map.TrySurfacePin(2,out _,out _) && !game.Map.TrySurfacePin(3,out _,out _) &&
+                game.Map.SurfacePinCount(3)==1 && game.Map.Place(3,0) is {Name:"Home on the ridge",Kind:PlaceKind.Home,Shared:false},
                 "pin order and tracked landmarks survive restart independently of freight and the active destination");
             var job=game.Manifest.Focus;
             Require(job!=null && job.Condition==.55f && job.Stage==FreightStage.Secured &&
@@ -349,6 +474,7 @@ namespace Heliopause
             Require(hull.CanSeal && !hull.CanPatch && hull.PatchAction=="" && hull.Integrity==10,
                 "frame brace restores the drive without an outstanding leak prompt");
             hull.Service();
+            CheckVisibleDamage(game);
             var state=new JourneyRecord();
             hull.Capture(state);
             Require(state.Strikes.Length==0 && state.LostGear==0 && state.Integrity==100,

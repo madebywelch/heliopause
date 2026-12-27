@@ -59,6 +59,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Ship pose, drive, doors, air, water, reactor | Its pilot | Snapshot |
 | A pilot's body | That pilot | Snapshot, on a deck or at a `Place` |
 | Hull damage, cabin switches, pack and suit, trike | Its pilot | State |
+| A pilot's shared places on the map | That pilot | State, whole list, on change. Private places are never sent. |
 | A freight case | The captain who booked it | Cargo facts, when they change |
 | Live animals and fish | One nearby pilot, the lowest number in range | Stream |
 
@@ -116,7 +117,7 @@ Each step waits until the one before it is measured and needed.
 6. **One host process per planet.** One process can hold one active world today. A warp hides the handover.
 7. **Several processes for one planet**, only when one is measured to be full. Hand over a whole ship with everyone aboard. `Place` is the key that divides the world.
 
-Players keep a number, a clock and planet addresses throughout, and never ask which machine computed something. Design against 20 to 60 players in one world at 30 to 60 kbit/s each. Real planets are mostly empty, so distance removes most traffic. A crowd in one place is the hard limit. Promise no player count until a host without a camera has been profiled.
+Players keep a number, a clock and planet addresses throughout, and never ask which machine computed something. Design against 100 players in one saved world at 200 to 240 kbit/s each, with 96 kbit/s as the floor for a poor line. Real planets are mostly empty, so distance removes most traffic. A crowd in one place is the hard limit. Promise no player count until a host without a camera has been profiled.
 
 ## Decisions for the owner
 

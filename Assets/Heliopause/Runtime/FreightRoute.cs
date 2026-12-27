@@ -291,7 +291,7 @@ namespace Heliopause
 
         // A circular capture starts prograde. Solve the inverse great-circle
         // step to put the landing area ahead of the bow, a manual dive away.
-        static bool Capture(double east, double north, out double3 radial)
+        internal static bool Capture(double east, double north, out double3 radial)
         {
             radial = default;
             if (!double.IsFinite(east) || !double.IsFinite(north)) return false;

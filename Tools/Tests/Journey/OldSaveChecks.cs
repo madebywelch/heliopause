@@ -51,9 +51,9 @@ namespace Heliopause
                 old.Ship=ship.Id;
                 Require(store.Write(old),$"{ship} saved with its number");
                 string after=Json(file);
-                Require(after.Contains("\"Version\":1,") &&
+                Require(after.Contains($"\"Version\":{JourneyRecord.Schema},") &&
                     after.Contains(Number(ship.Id)+(ship==ShipType.Sounder?"true":"false")),
-                    $"the numbered {ship} save keeps the version and flag that the previous build reads");
+                    $"the numbered {ship} save carries the current version and the flag that older builds read");
                 Require(new JourneyStore(folder).Latest?.Hull==ship,$"numbered {ship} save opens again");
 
                 // One good backup, then a primary this build has to judge.
@@ -61,7 +61,7 @@ namespace Heliopause
                 foreach(var (number,version,why) in new[]{(99,1,"unknown"),(3,2,"later"),(-1,1,"negative")})
                 {
                     JourneyChecks.FileRecord(file,after.Replace(Number(ship.Id),Number(number))
-                        .Replace("\"Version\":1,",$"\"Version\":{version},"));
+                        .Replace($"\"Version\":{JourneyRecord.Schema},",$"\"Version\":{version},"));
                     var bytes=File.ReadAllBytes(file);
                     var strange=new JourneyStore(folder);
                     Require(strange.Latest==null && strange.Problem=="Newer game required" &&
@@ -72,8 +72,8 @@ namespace Heliopause
                 var mixed=new JourneyStore(folder);
                 Require(mixed.Recovered && mixed.Latest.Hull==ship,$"a number and flag that disagree fall back to the {ship} backup");
             }
-            Require(JourneyRecord.SchemaFor(ShipType.Kestrel.Id)==1 && JourneyRecord.SchemaFor(ShipType.Sounder.Id)==1 &&
-                JourneyRecord.SchemaFor(ShipType.Sounder.Id+1)==2,"any later ship is written in a version older builds refuse");
+            Require(JourneyRecord.SchemaFor(ShipType.Kestrel.Id)==JourneyRecord.Schema && JourneyRecord.SchemaFor(ShipType.Sounder.Id)==JourneyRecord.Schema &&
+                JourneyRecord.SchemaFor(ShipType.Sounder.Id+1)>JourneyRecord.Schema,"any later ship is written in a version older builds refuse");
         }
 
         public static void Resume()
@@ -120,7 +120,7 @@ namespace Heliopause
                 Journey.Save(game);
                 string json=Json(Path.Combine(Root,"Journey.sav"));
                 Require(json.Contains(Number(ship.Id)+(ship==ShipType.Sounder?"true":"false")) &&
-                    json.Contains("\"Version\":1,"),$"the next save numbers the {ship}");
+                    json.Contains($"\"Version\":{JourneyRecord.Schema},"),$"the next save numbers the {ship}");
                 Debug.Log("PASS old journey resumed");
                 EditorApplication.Exit(0);
             }

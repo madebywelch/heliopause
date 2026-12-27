@@ -33,6 +33,8 @@ namespace Heliopause
             }
 
             internal readonly Dictionary<int,uint[]> Known=new();
+            // When this peer was last sent anything about each pilot.
+            internal readonly Dictionary<int,double> Told=new();
             internal readonly Flight[] Ring=new Flight[Window];
             internal int First,Count;
             internal ushort Next,Heard;
@@ -122,8 +124,10 @@ namespace Heliopause
         }
 
         // Empty when there is nothing the peer needs. The span is valid until
-        // the next call.
-        internal ReadOnlySpan<byte> Write(Link link,double now,byte tag,int except=-1)
+        // the next call. Pace says how many seconds may pass between two
+        // records of a pilot for this peer, zero for every time. A whole record
+        // never waits, so whoever joins or returns is somewhere at once.
+        internal ReadOnlySpan<byte> Write(Link link,double now,byte tag,int except=-1,Func<int,double> pace=null)
         {
             // Datagrams can lose a whole window. One packet a second still
             // goes out, and either gets through or shows the link is dead.
@@ -148,6 +152,7 @@ namespace Heliopause
                 int mask=0;
                 for(int i=0;i<CrewFrame.Parts;i++) if(source.Stamp[i]>known[i]) mask|=1<<i;
                 if(mask==0) continue;
+                if(pace!=null && mask!=(1<<CrewFrame.Parts)-1 && link.Told.TryGetValue(pilot,out double told) && now-told<pace(pilot)-.02) continue;
                 if(flight==null)
                 {
                     if(probe) { link.First=(link.First+1)%Window; link.Count--; }
@@ -172,6 +177,7 @@ namespace Heliopause
                     for(int b=0;b<source.Size[i];b++) w.Bits(source.Bits[i][b],8);
                     flight.Carried.Add((pilot,i,source.Stamp[i]));
                 }
+                link.Told[pilot]=now;
                 sent++;
             }
             bool end=false;

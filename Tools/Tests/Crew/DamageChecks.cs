@@ -58,10 +58,12 @@ namespace Heliopause
             }
 
             var point=new Vector3(.3f,1,12);
-            var impact=new HullDamage.StrikeRecord { Point=point, Normal=Vector3.back, Speed=37, Direct=true };
+            var impact=new HullDamage.StrikeRecord { Point=point, Normal=Vector3.back, Speed=37, Direct=true,
+                Slide=new Vector3(4.25f,-1.5f,0), Ground=3 };
+            var broken=new HullDamage.FrameRecord { Point=point, Braced=true };
             var state=new CrewDamage.Snapshot
             {
-                Revision=11, LostGear=9, Strikes=new[]{impact}, Ice=0x60e1,
+                Revision=11, LostGear=9, Strikes=new[]{impact}, Ice=0x60e1, Erosion=70, Frames=new[]{broken},
                 Holes=new[]{HullDamage.Hole(point,Vector3.back,HullDamage.Pane.Windscreen,false)},
                 LostLights=new[]{point}
             };
@@ -72,9 +74,10 @@ namespace Heliopause
             Expect(Read(extra)==null,"trailing data");
             var copy=Read(wire);
             Expect(copy is {Revision:11,LostGear:9,Ice:0x60e1} && copy.Strikes.Length==1 && copy.Strikes[0].Direct &&
+                copy.Strikes[0].Equals(impact) && copy.Frames.Length==1 && copy.Frames[0].Equals(broken) && copy.Erosion==70 &&
                 copy.Holes[0].Pane==HullDamage.Pane.Windscreen && copy.Holes[0].Rate==21 &&
                 copy.Dark(new Bounds(point,Vector3.one)) && !copy.Dark(new Bounds(Vector3.zero,Vector3.one)),
-                "contacts, failed lights and punctures");
+                "contacts, scrapes, broken frames, failed lights and punctures");
             bool Finish(byte[] packet)
             {
                 using var stream=new MemoryStream(packet);
@@ -82,11 +85,12 @@ namespace Heliopause
                 return copy.ApplyFinish(reader);
             }
             state.Ice=0x02ac;
+            state.Erosion=90;
             var finish=state.Finish();
             var history=copy.Strikes;
             Expect(!Finish(finish[..5]) && !Finish(wire[..6]) && copy.Ice==0x60e1,
                 "incomplete or mistagged finish update rejected");
-            Expect(Finish(finish) && copy.Strikes==history && copy.Revision==11 && copy.Ice==state.Ice &&
+            Expect(Finish(finish) && copy.Strikes==history && copy.Revision==11 && copy.Ice==state.Ice && copy.Erosion==90 &&
                 Read(CrewDamage.Encode(copy)).Ice==state.Ice,"finish-only change retains dents and reaches late joiners");
             wire[4]=16;
             Expect(Read(wire)==null,"unknown gear");

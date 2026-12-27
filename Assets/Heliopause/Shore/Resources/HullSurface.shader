@@ -22,6 +22,7 @@ Shader "Heliopause/Hull surface"
         _Deck("Foot traffic",Range(0,1))=0
         _Shelter("Closed room, negative for loose cargo",Range(-1,1))=0
         _Shift("Pattern offset",Vector)=(0,0,0,0)
+        _Eroded("Paint lost to acid and heat",Range(0,1))=0
         _Cull("Cull",Float)=0
     }
     SubShader
@@ -38,7 +39,7 @@ Shader "Heliopause/Hull surface"
         float4 _Shift;
         half _Metallic, _Smoothness, _ClearCoatMask, _ClearCoatSmoothness;
         half _Grain, _Pitch, _Relief, _Turn, _Veneer;
-        half _Wear, _Soil, _Plating, _Field, _Deck, _Shelter;
+        half _Wear, _Soil, _Plating, _Field, _Deck, _Shelter, _Eroded;
         CBUFFER_END
         ENDHLSL
 
@@ -67,6 +68,7 @@ Shader "Heliopause/Hull surface"
             #pragma multi_compile_fragment _ _VOLUMETRIC_FOG
             #pragma multi_compile_fragment _FOG_ANALYTIC _FOG_VOLUMETRIC
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #pragma multi_compile_local _ _CRUMPLED
             #pragma multi_compile_instancing
             #pragma instancing_options renderinglayer
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
@@ -80,6 +82,12 @@ Shader "Heliopause/Hull surface"
                 float3 position : POSITION;
                 float3 normal : NORMAL;
                 float2 uv : TEXCOORD0;
+                #ifdef _CRUMPLED
+                half4 wear : TEXCOORD1;
+                float3 rest : TEXCOORD2;
+                half4 way : TEXCOORD3;
+                half4 dust : TEXCOORD4;
+                #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -90,6 +98,11 @@ Shader "Heliopause/Hull surface"
                 float3 local : TEXCOORD1;
                 float3 normal : TEXCOORD2;
                 float2 uv : TEXCOORD3;
+                #ifdef _CRUMPLED
+                half4 wear : TEXCOORD4;
+                half3 way : TEXCOORD5;
+                half3 dust : TEXCOORD6;
+                #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -112,6 +125,13 @@ Shader "Heliopause/Hull surface"
                 o.local=v.position;
                 o.normal=v.normal;
                 o.uv=v.uv;
+                #ifdef _CRUMPLED
+                // Joints, scratches and grain stay on the metal as it folds.
+                o.local=v.rest;
+                o.wear=v.wear;
+                o.way=v.way.xyz*2-1;
+                o.dust=v.dust.rgb;
+                #endif
                 return o;
             }
 
@@ -124,7 +144,27 @@ Shader "Heliopause/Hull surface"
                 open=SampleAmbientOcclusion(screen);
                 #endif
                 float3 normal=normalize(i.normal);
-                SurfaceData s=Finish(i.local+_Shift.xyz,normal,i.uv,open);
+                #ifdef _CRUMPLED
+                // Where plates are missing, the opposite side shows its inside.
+                bool within=dot(TransformObjectToWorldNormal(normal),GetWorldSpaceNormalizeViewDir(i.world))<-.15;
+                if(within) { normal=-normal; i.wear.yw=0; }
+                Wear wear;
+                wear.crush=i.wear.x; wear.scrape=i.wear.y; wear.eaten=i.wear.z; wear.soil=i.wear.w;
+                wear.way=i.way;
+                wear.dust=i.dust;
+                #else
+                Wear wear=(Wear)0;
+                #endif
+                SurfaceData s=Finish(i.local+_Shift.xyz,normal,i.uv,open,wear);
+                #ifdef _CRUMPLED
+                if(within)
+                {
+                    // Anticorrosive primer, as on the frames.
+                    s.albedo=half3(.10,.118,.056)*(.75+.5*dot(s.albedo,.333));
+                    s.metallic=s.clearCoatMask=0;
+                    s.smoothness=.3;
+                }
+                #endif
 
                 InputData d=(InputData)0;
                 d.positionWS=i.world;
@@ -229,6 +269,7 @@ Shader "Heliopause/Hull surface"
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             #pragma multi_compile_fragment _ _WRITE_SMOOTHNESS
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #pragma multi_compile_local _ _CRUMPLED
             #pragma multi_compile_instancing
             #pragma instancing_options renderinglayer
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
@@ -238,6 +279,9 @@ Shader "Heliopause/Hull surface"
             {
                 float3 position : POSITION;
                 float3 normal : NORMAL;
+                #ifdef _CRUMPLED
+                half4 wear : TEXCOORD1;
+                #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -245,6 +289,10 @@ Shader "Heliopause/Hull surface"
             {
                 float4 clip : SV_POSITION;
                 half3 normal : TEXCOORD0;
+                #ifdef _CRUMPLED
+                half dull : TEXCOORD1;
+                float3 world : TEXCOORD2;
+                #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -255,6 +303,10 @@ Shader "Heliopause/Hull surface"
                 UNITY_TRANSFER_INSTANCE_ID(v,o);
                 o.clip=TransformObjectToHClip(v.position);
                 o.normal=TransformObjectToWorldNormal(v.normal);
+                #ifdef _CRUMPLED
+                o.dull=max(max(v.wear.x,v.wear.y),max(v.wear.z,v.wear.w));
+                o.world=TransformObjectToWorld(v.position);
+                #endif
                 return o;
             }
 
@@ -265,9 +317,15 @@ Shader "Heliopause/Hull surface"
             )
             {
                 UNITY_SETUP_INSTANCE_ID(i);
+                #ifdef _CRUMPLED
+                if(dot(normalize(i.normal),GetWorldSpaceNormalizeViewDir(i.world))<-.15) i.normal=-i.normal;
+                #endif
                 normal=half4(PackNormalWSToTexture(normalize(i.normal)),0);
                 #if defined(_WRITE_SMOOTHNESS)
                 normal.a=lerp(_Smoothness,_ClearCoatSmoothness,_ClearCoatMask);
+                #ifdef _CRUMPLED
+                normal.a*=1-saturate(1.6*i.dull); // creased metal mirrors nothing
+                #endif
                 #endif
                 #ifdef _WRITE_RENDERING_LAYERS
                 layers=EncodeMeshRenderingLayer();

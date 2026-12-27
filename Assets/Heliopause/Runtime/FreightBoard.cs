@@ -69,6 +69,7 @@ namespace Heliopause
         // second click on the same quote. Other clicks dismiss the preview.
         bool FreightInput(Expedition game)
         {
+            if(suit) return false;
             var pending=confirmation;
             var repair=repairPrice;
             ClearConfirmation();
@@ -429,7 +430,7 @@ namespace Heliopause
             {
                 Line(30,"Freight exchange",19,paper);
                 Line(63,"Compare routes, trade or repair.",15,muted);
-                Button(Dispatch,"Browse freight",true,true);
+                Button(Dispatch,suit?"Freight orders at the helm":"Browse freight",!suit,true);
                 return;
             }
             var shipment=cargo??Quote(SelectedWorld,FreightKind.Dispatch);
@@ -441,13 +442,13 @@ namespace Heliopause
                 string status=cargo.Stage==FreightStage.Pickup?$"Awaiting pickup at {OceanWorld.Name(cargo.Origin)} depot":
                     cargo.Stage==FreightStage.Carried?$"In hand    /    {slot}":$"{slot}    /    Deliver to {OceanWorld.Name(cargo.Destination)}";
                 Line(63,status,16,cargo.PickupLeg?gold:aqua);
-                Button(Dispatch,"Manage freight",true,true);
+                Button(Dispatch,suit?"Freight orders at the helm":"Manage freight",!suit,true);
             }
             else
             {
                 string reason=manifest.CanAccept(game,SelectedWorld,FreightKind.Dispatch);
                 Line(63,reason??$"Collect on {OceanWorld.Name(shipment.Origin)} first",15,muted);
-                Button(Dispatch,reason==null?"Reserve pickup":"Browse freight",true,true);
+                Button(Dispatch,suit?"Freight orders at the helm":reason==null?"Reserve pickup":"Browse freight",!suit,true);
             }
         }
 

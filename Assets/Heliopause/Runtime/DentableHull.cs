@@ -13,82 +13,49 @@ namespace Heliopause
         Mesh original, damaged;
         Panel panel;
         PressureVent vent;
-        readonly List<Sheet> sheets=new();
-        Material exposed,lining;
+        HullDamage owner;
+        // The Kestrel and Sounder wear separate sheets for every finish.
+        HullPlating plating;
+        KestrelModel bound;
         internal Vector3? ContactPoint { get; private set; }
 
-        // Kestrel exports one mesh per finish. Keep untouched plating shared
-        // and allocate a writable panel only at the location of an impact.
-        sealed class Sheet
+        internal void Bind(KestrelModel model,MeshRenderer ports,Dictionary<KestrelModel.Part,MeshRenderer> copies=null,KestrelModel cabin=null)
         {
-            internal MeshFilter Filter;
-            internal MeshRenderer Renderer;
-            internal Mesh Original, Bent;
-            internal Material Finish;
-            internal Panel Panel;
-            internal bool Shell;
+            if(plating!=null && bound==model) return;
+            plating?.Dispose();
+            bound=model;
+            plating=new HullPlating(model,ports,copies,cabin);
         }
 
-        bool sounder;
-        internal void Bind(KestrelModel model,Dictionary<KestrelModel.Part,MeshRenderer> copies=null)
+        internal bool Settled => plating==null || !plating.Working;
+
+        // A survey swaps every finish. Leave the metal alone until it ends.
+        internal void Pump(bool wait=false) => plating?.Pump(wait);
+
+        internal void Fail(in HullDamage.FrameRecord frame) => plating?.Fail(frame.Point,frame.Eroded,frame.Braced);
+
+        internal void Forget(in HullDamage.FrameRecord frame) => plating?.Forget(frame.Point,frame.Eroded);
+
+        internal bool Whole(MeshRenderer renderer,out Mesh mesh,out Material[] paint)
         {
-            sheets.Clear();
-            sounder=model.IsSounder;
-            foreach(var part in model.Parts)
-            {
-                if(part.Material=="K / gunmetal") exposed=part.Renderer.sharedMaterial;
-                if(part.Material=="K / rubber") lining=part.Renderer.sharedMaterial;
-                if(part.Path is not ("Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque")) continue;
-                if(!KestrelLiner.Plating(part)) continue;
-                bool shell=part.Name.StartsWith("Lower shell",StringComparison.Ordinal) ||
-                    part.Name.StartsWith("Crown fairing",StringComparison.Ordinal) ||
-                    part.Name.StartsWith("Topsides",StringComparison.Ordinal) ||
-                    part.Name.StartsWith("Lift well / aperture",StringComparison.Ordinal);
-                var renderer=part.Renderer;
-                if(copies!=null && !copies.TryGetValue(part,out renderer)) continue;
-                sheets.Add(new Sheet { Filter=renderer.GetComponent<MeshFilter>(),
-                    Renderer=renderer, Original=part.Mesh, Finish=renderer.sharedMaterial, Shell=shell });
-            }
+            mesh=null;
+            paint=null;
+            return plating!=null && plating.Whole(renderer,out mesh,out paint);
         }
 
-        bool DentSheets(Vector3 point,Vector3 inward,float force,bool rupture,out Vector3 breachPoint)
+        internal void Erode(float amount) => plating?.Erode(amount);
+
+        internal bool Surface(Vector3 from,Vector3 way,out Vector3 point)
         {
-            breachPoint=point;
-            float nearest=float.PositiveInfinity,opening=float.PositiveInfinity;
-            float radius=.36f+1.02f*force;
-            foreach(var sheet in sheets)
-            {
-                if(!sheet.Filter || !sheet.Renderer.enabled || !sheet.Filter.gameObject.activeInHierarchy) continue;
-                var mesh=sheet.Original;
-                if(mesh.bounds.SqrDistance(point)>radius*radius) continue;
-                var surface=sheet.Panel??=new Panel(sheet.Filter,mesh,true,sounder);
-                if(!surface.Strike(point,inward,force,rupture,out var hole)) continue;
-                if(!sheet.Bent)
-                {
-                    var bounds=mesh.bounds;
-                    bounds.Expand(.72f);
-                    sheet.Bent=new Mesh { name=mesh.name+" dent", indexFormat=IndexFormat.UInt32, bounds=bounds };
-                    sheet.Bent.MarkDynamic();
-                    sheet.Renderer.sharedMaterials=new[] { sheet.Finish, exposed, lining };
-                }
-                surface.Upload(sheet.Bent);
-                sheet.Filter.sharedMesh=sheet.Bent;
-                if(surface.Nearest<nearest)
-                {
-                    nearest=surface.Nearest;
-                    ContactPoint=surface.Contact;
-                }
-                if(!sheet.Shell || !hole.HasValue) continue;
-                float distance=(hole.Value-point).sqrMagnitude;
-                if(distance<opening) { opening=distance; breachPoint=hole.Value; }
-            }
-            return float.IsFinite(opening);
+            point=from;
+            return plating!=null && plating.Surface(from,way,out point);
         }
 
         void Start()
         {
-            if (sheets.Count==0 && panel == null) Prepare();
-            vent = new PressureVent(GetComponentInParent<HullDamage>());
+            if (plating==null && panel == null) Prepare();
+            owner = GetComponentInParent<HullDamage>();
+            vent = new PressureVent(owner);
         }
 
         // Cache the readable, full-detail surface before flight. Keep the
@@ -116,22 +83,28 @@ namespace Heliopause
             return true;
         }
 
-        public void Dent(Vector3 worldPoint, Vector3 inwardNormal, float severity, bool rupture=false) =>
-            Dent(worldPoint,inwardNormal,severity,rupture,out _);
-
-        public bool Dent(Vector3 worldPoint, Vector3 inwardNormal, float severity, bool rupture, out Vector3 breachPoint)
+        internal bool Dent(in HullDamage.StrikeRecord hit, bool rupture, out Vector3 breachPoint)
         {
+            var worldPoint=hit.Point;
+            var inwardNormal=hit.Normal;
+            float severity=HullWound.Dent(hit.Speed);
             breachPoint=worldPoint;
             ContactPoint=null;
             if (!Application.isPlaying || !float.IsFinite(severity) || severity <= 0 ||
                 !float.IsFinite(worldPoint.sqrMagnitude) || !float.IsFinite(inwardNormal.sqrMagnitude) ||
                 inwardNormal.sqrMagnitude < .000001f) return false;
-            if(sheets.Count>0) return DentSheets(worldPoint,inwardNormal.normalized,Mathf.Clamp01(severity),rupture,out breachPoint);
+            if(plating!=null)
+            {
+                if(plating.Strike(hit,rupture,out var struck,out bool opened)) ContactPoint=struck;
+                if(opened) breachPoint=struck;
+                return opened && !hit.Patched;
+            }
+            if(hit.Slap) return false;
             if(panel==null && !Prepare()) return false;
 
-            var hit = skin.transform.InverseTransformPoint(worldPoint);
+            var point = skin.transform.InverseTransformPoint(worldPoint);
             var inward = skin.transform.InverseTransformDirection(inwardNormal).normalized;
-            if (!panel.Strike(hit, inward, Mathf.Clamp01(severity),rupture,out var hole)) return false;
+            if (!panel.Strike(point,inward,severity,rupture && !hit.Patched,out var hole)) return false;
 
             panel.Upload(damaged);
             skin.sharedMesh = damaged;
@@ -145,17 +118,7 @@ namespace Heliopause
         // drops onto the corresponding folds of the damaged skin.
         internal Vector3 WetSurface(Vector3 point)
         {
-            if(sheets.Count>0)
-            {
-                Vector3 shift=Vector3.zero;
-                foreach(var sheet in sheets)
-                {
-                    if(!sheet.Bent || sheet.Original.bounds.SqrDistance(point)>1.91f) continue;
-                    var v=sheet.Panel.Displacement(point);
-                    if(v.sqrMagnitude>shift.sqrMagnitude) shift=v;
-                }
-                return point+shift;
-            }
+            if(plating!=null) return point+plating.Displacement(point);
             if (panel == null || !panel.Changed) return point;
             var pose = skin.transform;
             var offset = panel.Displacement(pose.InverseTransformPoint(point));
@@ -164,7 +127,8 @@ namespace Heliopause
 
         public void RestoreHull()
         {
-            if(sheets.Count>0) { Release(); return; }
+            ContactPoint=null;
+            if(plating!=null) { plating.Clear(); return; }
             if (panel == null || !panel.Changed) return;
             Release();
             Prepare();
@@ -173,26 +137,22 @@ namespace Heliopause
         void Release()
         {
             ContactPoint=null;
-            foreach(var sheet in sheets)
-            {
-                sheet.Panel=null;
-                if(!sheet.Bent) continue;
-                if(sheet.Filter) sheet.Filter.sharedMesh=sheet.Original;
-                if(sheet.Renderer) sheet.Renderer.sharedMaterials=new[] { sheet.Finish };
-                Destroy(sheet.Bent);
-                sheet.Bent=null;
-            }
             if (skin && damaged && skin.sharedMesh == damaged) skin.sharedMesh = original;
             if (damaged) Destroy(damaged);
             damaged = null;
             panel = null;
         }
 
-        void LateUpdate() => vent?.Draw();
+        void LateUpdate()
+        {
+            vent?.Draw();
+            if(owner && !owner.Surveying) Pump();
+        }
 
         void OnDestroy()
         {
             vent?.Dispose();
+            plating?.Dispose();
             Release();
         }
 
@@ -207,7 +167,6 @@ namespace Heliopause
             readonly float units;
             public float Units => units;
             readonly int reserve;
-            readonly bool separate,sounder;
             public Vector3 Contact {get; private set;}
             public float Nearest {get; private set;}
             readonly bool[] painted,lamps,rigid;
@@ -244,14 +203,12 @@ namespace Heliopause
                     p.z+r >= lo.z && p.z-r <= hi.z;
             }
 
-            public Panel(MeshFilter skin, Mesh mesh,bool separate=false,bool sounder=false)
+            public Panel(MeshFilter skin, Mesh mesh)
             {
-                this.sounder=sounder;
-                this.separate=separate;
-                midpoints=new(separate?512:16384);
-                reserve=separate?1024:32768;
-                // Kestrel vertices are already in ship metres. Hull.fbx has a half-turn on the root.
-                toShip = separate ? Matrix4x4.identity : Matrix4x4.Rotate(Quaternion.Euler(0,180,0)) *
+                midpoints=new(16384);
+                reserve=32768;
+                // Hull.fbx has a half-turn on the root.
+                toShip = Matrix4x4.Rotate(Quaternion.Euler(0,180,0)) *
                     skin.transform.parent.worldToLocalMatrix * skin.transform.localToWorldMatrix;
                 units = 1 / toShip.MultiplyVector(Vector3.right).magnitude;
                 rest.Capacity = vertices.Capacity = normals.Capacity = mesh.vertexCount + reserve;
@@ -261,24 +218,23 @@ namespace Heliopause
                 mesh.GetNormals(normals);
                 mesh.GetTangents(tangents);
                 mesh.GetUVs(0, uv);
-                indices = new List<int>[separate?3:mesh.subMeshCount];
+                indices = new List<int>[mesh.subMeshCount];
                 painted = new bool[indices.Length];
                 lamps=new bool[indices.Length];
                 var materials = skin.GetComponent<MeshRenderer>().sharedMaterials;
-                alloy = separate ? 1 : Array.FindIndex(materials, m => m && m.name == "HullAlloy");
-                black = separate ? 2 : Array.FindIndex(materials, m => m && m.name == "HullBlack");
+                alloy = Array.FindIndex(materials, m => m && m.name == "HullAlloy");
+                black = Array.FindIndex(materials, m => m && m.name == "HullBlack");
                 for (int i = 0; i < indices.Length; i++)
                 {
-                    if(separate && i>0) { indices[i]=new List<int>(reserve); continue; }
                     indices[i] = new List<int>((int)mesh.GetIndexCount(i) + reserve);
                     mesh.GetTriangles(indices[i], i);
-                    if(!separate && materials[i] && materials[i].name=="HullLight")
+                    if(materials[i] && materials[i].name=="HullLight")
                     {
                         lamps[i]=true;
                         rigid??=new bool[mesh.vertexCount];
                         foreach(var index in indices[i]) rigid[index]=true;
                     }
-                    painted[i] = separate || materials[i] && materials[i].name is "HullIvory" or "HullBone" or "HullOrange" or "HullDark";
+                    painted[i] = materials[i] && materials[i].name is "HullIvory" or "HullBone" or "HullOrange" or "HullDark";
                 }
                 IndexSurface();
             }
@@ -420,27 +376,17 @@ namespace Heliopause
                 // The pressure liner and the moving door pocket are rigid. Fade to
                 // zero before reaching their outer faces, even after repeated hits.
                 var ship = toShip.MultiplyPoint3x4(p);
-                float clearance;
-                if(separate)
+                float clearance = Mathf.Max(Mathf.Abs(ship.x) - 1.72f,
+                    Mathf.Max(Mathf.Abs(ship.y - 1.17f) - 1.30f, Mathf.Abs(ship.z + .25f) - 4.42f));
+                if (ship.x > 1.35f)
                 {
-                    // Keep the boarding pocket, pressure deck and glazing reveals
-                    // clear while allowing the exposed nose and keel to crumple.
-                    clearance=KestrelLiner.Clearance(ship,sounder);
+                    float hatch = Mathf.Abs(ship.z + 3.965f) - 1.335f;
+                    float port = Mathf.Max(Mathf.Abs(ship.z + .825f) - 1.26f, Mathf.Abs(ship.y - 1.425f) - .66f);
+                    clearance = Mathf.Min(clearance, Mathf.Min(hatch, port));
                 }
-                else
-                {
-                    clearance = Mathf.Max(Mathf.Abs(ship.x) - 1.72f,
-                        Mathf.Max(Mathf.Abs(ship.y - 1.17f) - 1.30f, Mathf.Abs(ship.z + .25f) - 4.42f));
-                    if (ship.x > 1.35f)
-                    {
-                        float hatch = Mathf.Abs(ship.z + 3.965f) - 1.335f;
-                        float port = Mathf.Max(Mathf.Abs(ship.z + .825f) - 1.26f, Mathf.Abs(ship.y - 1.425f) - .66f);
-                        clearance = Mathf.Min(clearance, Mathf.Min(hatch, port));
-                    }
-                    // The forward canopy and four engine throats have separate renderers.
-                    float canopy = Mathf.Max(Mathf.Abs(ship.z - 4.89f) - 1.1f, .94f - ship.y);
-                    clearance = Mathf.Min(clearance, Mathf.Min(canopy, ship.z + 7.58f));
-                }
+                // The forward canopy and four engine throats have separate renderers.
+                float canopy = Mathf.Max(Mathf.Abs(ship.z - 4.89f) - 1.1f, .94f - ship.y);
+                clearance = Mathf.Min(clearance, Mathf.Min(canopy, ship.z + 7.58f));
                 float weight = Mathf.SmoothStep(0, 1, clearance / .26f);
                 if (weight <= 0) return Vector3.zero;
                 float t = Mathf.Clamp01(r/.79f);
@@ -606,7 +552,7 @@ namespace Heliopause
                 next = rest.Count;
                 recess.Add(index,next);
                 var ship = toShip.MultiplyPoint3x4(vertices[index]);
-                float space = separate ? KestrelLiner.Clearance(ship,sounder) : Mathf.Max(Mathf.Abs(ship.x)-1.65f,
+                float space = Mathf.Max(Mathf.Abs(ship.x)-1.65f,
                     Mathf.Max(Mathf.Abs(ship.y-1.17f)-1.17f,Mathf.Abs(ship.z+1.24f)-4.8f));
                 var shift = direction * (Mathf.Clamp(space,.008f,.16f)*units);
                 rest.Add(rest[index]+shift);

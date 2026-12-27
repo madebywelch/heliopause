@@ -36,10 +36,7 @@ namespace Heliopause
             point=default;
             if(!CanShowPin() || game.Route.InTransitSpace ||
                 !game.Map.TrySurfacePin(OceanWorld.World,out var latitude,out var longitude)) return false;
-            double east=latitude*OceanWorld.Radius,north=longitude*OceanWorld.Radius;
-            // Anchor open-water marks at mean sea level, independent of wave phase.
-            float height=Mathf.Max(OceanWorld.Height(east,north),OceanWorld.Waterline(east,north)-OpenOcean.Draft);
-            point=Quaternion.Inverse(game.Rotation)*SurfaceOffset(game,east,north,height);
+            point=PlacePoint(latitude,longitude,game.Seat==Expedition.Station.Helm?0:2);
             return true;
         }
 
@@ -102,17 +99,16 @@ namespace Heliopause
                     freight=DrawPin(w,h,scale,point,label,accent);
                 }
             }
-            if(!SurfacePin(out point)) return;
             Rect navigation=default;
             var tag=game.pointer.DestinationTag;
             if(game.Seat==Expedition.Station.Helm && !game.Exterior && !game.Map.LocalGuidance(game) && tag.width>0)
                 navigation=new Rect(tag.x/scale,h-tag.yMax/scale,tag.width/scale,
                     (tag.height+game.pointer.WarpButton.height)/scale+4);
-            DrawPin(w,h,scale,point,"SURFACE PIN",water,freight,navigation);
+            DrawFollowed(w,h,scale,freight,navigation);
         }
 
         (Rect icon,Rect caption) DrawPin(float w,float h,float scale,Vector3 point,string label,Color accent,
-            (Rect icon,Rect caption) freight=default,Rect navigation=default)
+            (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null)
         {
             var cam=game.eyes;
             var ray=cam.transform.InverseTransformPoint(point);
@@ -140,7 +136,7 @@ namespace Heliopause
             var old=GUI.matrix;
             float angle=edge?Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg:0;
             GUI.matrix=old*Matrix4x4.TRS(pin,Quaternion.Euler(0,0,angle+45),Vector3.one);
-            for(int i=0;i<2;i++)
+            for(int i=0;i<2 && (edge || sign==null);i++)
             {
                 float t=i==0?4:2;
                 Color ink=i==0?panel:accent;
@@ -151,6 +147,7 @@ namespace Heliopause
                 Fill(-7-t*.5f,7-t*.5f,14+t*.5f,t,ink);
             }
             GUI.matrix=old;
+            if(!edge && sign.HasValue) game.Map.Signs.Draw(pin,30,sign.Value,accent);
             string distance=range<1000?$"{range:0} m":$"{range*.001f:N1} km";
             if(pilot && range>=1000) distance="Direct "+distance;
             string text=label+"    "+distance;

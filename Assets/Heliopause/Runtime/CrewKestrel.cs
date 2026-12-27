@@ -87,8 +87,7 @@ namespace Heliopause
                     owner.BindDamage(part,renderer);
                     if(throat) owner.throats.Add((renderer,0));
                 }
-                var ports=model==owner.game.Model?owner.game.weather.exhaust.transform:model.transform;
-                owner.Copy(ports.Find("Ceramic control ports"),null);
+                owner.damagePorts=(MeshRenderer)owner.Copy(KestrelDrives.Ports(owner.game,model).transform,null);
                 stair=owner.Panel(Vector3.one);
                 landing=owner.Panel(Vector3.one);
                 for(int i=0;i<owner.rails.Length;i++) owner.rails[i]=owner.Panel(Vector3.one);
@@ -96,6 +95,13 @@ namespace Heliopause
                 entry=BoardingSteps.BuildKestrelEntry(owner.root,owner.contacts,model,
                     Moving,stair,landing,owner.rails);
                 shutter=BoardingSteps.BuildShutter(owner.root,model,Moving);
+            }
+
+            internal bool Shines(Renderer part)
+            {
+                foreach(var lamp in lamps) if(lamp.lens==part) return true;
+                foreach(var (throat,_) in owner.throats) if(throat==part) return true;
+                return false;
             }
 
             static bool Interior(string path) => path.StartsWith("Kestrel/Interior",StringComparison.Ordinal) ||
@@ -109,7 +115,8 @@ namespace Heliopause
                 // A new peer can arrive while the local hull is in survey
                 // mode. The overlay belongs only to the inspecting pilot.
                 var damage=owner.game.damage;
-                renderer.sharedMaterial=damage.Surveying?damage.Finishes(part.Renderer)[0]:part.Renderer.sharedMaterial;
+                renderer.sharedMaterial=damage.skin.Whole(part.Renderer,out _,out var paint)?paint[0]:
+                    damage.Surveying?damage.Finishes(part.Renderer)[0]:part.Renderer.sharedMaterial;
                 renderer.shadowCastingMode=part.Renderer.shadowCastingMode;
                 renderer.receiveShadows=part.Renderer.receiveShadows;
                 VesselLighting.BindLens(part,renderer,lenses,addLamp,true);

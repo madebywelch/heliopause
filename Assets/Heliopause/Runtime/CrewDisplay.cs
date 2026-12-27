@@ -85,8 +85,49 @@ namespace Heliopause
         }
 
         readonly List<View> views=new(CrewCoordinates.Capacity);
+        // Complete suits are for the nearest two on foot, for anyone in a seat
+        // and for anyone holding something. Everyone else belongs to the crowd.
+        const float Complete=14, Holding=45;
+        readonly Stack<CrewSuit> wardrobe=new();
+        readonly Throng crowd;
+        View first,second;
 
-        internal CrewDisplay(Expedition game) => this.game=game;
+        internal CrewDisplay(Expedition game)
+        {
+            this.game=game;
+            crowd=game.Throng=Throng.Create(game);
+        }
+
+        CrewSuit Dress(int peer)
+        {
+            if(!wardrobe.TryPop(out var suit)) return new CrewSuit(game,peer);
+            suit.Wear(peer);
+            return suit;
+        }
+
+        // After every ship, person and vehicle has been placed.
+        internal void Crowd(float dt)
+        {
+            if(crowd==null) return;
+            crowd.Learn(game);
+            if(alternate) crowd.LearnVessel(alternate,alternate.IsSounder?Throng.Sounders:Throng.Kestrels);
+            crowd.Draw(game.eyes,float.IsFinite(dt)?Mathf.Clamp(dt,0,.25f):0);
+        }
+
+        // Find the two nearest for the next frame. The person who is complete
+        // now keeps the place unless somebody is clearly closer.
+        void Rank()
+        {
+            View a=null, b=null;
+            foreach(var view in views)
+            {
+                if(!(view.Range<Complete)) continue;
+                if(a==null || view.Range<a.Range) { b=a; a=view; }
+                else if(b==null || view.Range<b.Range) b=view;
+            }
+            first=a;
+            second=b;
+        }
 
         View Find(int peer)
         {
@@ -133,13 +174,18 @@ namespace Heliopause
             var observer=game.Crew.Berth;
             foreach(var view in views) view.Deck(this,origin,observer,dt);
             foreach(var view in views)
-                view.Person(game,view.Peer==me.Peer?null:Find(view.Pilot.Aboard),observer,dt,blend);
+                view.Person(this,view.Peer==me.Peer?null:Find(view.Pilot.Aboard),observer,dt,blend);
+            Rank();
         }
 
         public void Dispose()
         {
             foreach(var view in views) view.Dispose();
             views.Clear();
+            first=second=null;
+            while(wardrobe.TryPop(out var spare)) spare.Dispose();
+            if(game.Throng==crowd) game.Throng=null;
+            crowd?.Dispose();
             Visit(false,true);
             GuestRamp?.Dispose();
             GuestRamp=null;
@@ -153,6 +199,7 @@ namespace Heliopause
             internal CrewPilot Pilot;
             CrewShip ship;
             CrewSuit suit;
+            internal float Range { get; private set; }=float.PositiveInfinity;
             CrewMotion replay;
             internal Vector3 position;
             internal Quaternion rotation;
@@ -196,6 +243,7 @@ namespace Heliopause
                 var model=display.Vessel(Pilot.Sounder);
                 ship??=new CrewShip(game,model);
                 var damage=game.Crew.Get<CrewDamage>()?.For(Peer);
+                ship.Simplify(display.crowd,Peer,position,rotation,model.IsSounder,motion.Gear);
                 ship.Show(position,rotation,motion.Gear,motion.Door,motion.Drive,dt,motion.Lights,
                     motion.Ramp,motion.RampPitch,motion.RampExtension,damage?.LostGear??0,motion.RampBlocked);
                 ship.Aft(Peer,motion,Peer==game.Crew.LocalPeer?game.Manifest:Pilot.Mirror,dt,damage);
@@ -204,8 +252,9 @@ namespace Heliopause
 
             // Someone on a deck moves with it. Someone on the ground does not,
             // even while the ship beside them rocks, or after it has gone.
-            internal void Person(Expedition game,View deck,in CrewFrame observer,float dt,float blend)
+            internal void Person(CrewDisplay display,View deck,in CrewFrame observer,float dt,float blend)
             {
+                var game=display.game;
                 ref var frame=ref Pilot.Frame;
                 Vector3 target=default;
                 Quaternion turn=default;
@@ -220,7 +269,8 @@ namespace Heliopause
                 if(!placed || game.Feet==null || game.Crew.Get<CrewTrikes>()?.Riding(Peer)==true ||
                     (game.eyes.transform.position-target).sqrMagnitude>350*350)
                 {
-                    suit?.Hide();
+                    Return(display);
+                    Range=float.PositiveInfinity;
                     aboard=-1;
                     return;
                 }
@@ -268,16 +318,41 @@ namespace Heliopause
                 }
                 heading=turn*facing;
                 pace=turn*walking;
-                suit??=new CrewSuit(game,Peer);
-                suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external);
-                if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
                 Shipment carried=null;
                 foreach(var job in deck.Pilot.Freight)
                     if(job.Carrier==Peer && job.Stage==FreightStage.Carried) { carried=job; break; }
-                suit.Carry(seated?null:carried);
                 var cell=seated || carried!=null?null:game.Cells.Ledger.Held(Peer);
                 // It is still on its rails until the drawer lets go.
-                suit.Haul(cell!=null && game.Cells.Releasing(cell.Id)?null:cell);
+                if(cell!=null && game.Cells.Releasing(cell.Id)) cell=null;
+                float range=(game.eyes.transform.position-drawn-heading*Vector3.up).magnitude;
+                Range=suit!=null?range*.8f:range;
+                bool busy=carried!=null || cell!=null || game.Crew.Get<CrewGear>()?.For(Peer).Held is not (null or Inventory.Tool.None);
+                bool whole=display.crowd?.Ready(Throng.People)!=true || seated || this==display.first || this==display.second ||
+                    busy && range<Holding;
+                bool exposed=game.Crew.Get<CrewGear>()?.For(Peer).OnSuit==true;
+                if(!seated) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,exposed && !game.InOrbit,!whole);
+                if(!whole)
+                {
+                    Return(display);
+                    return;
+                }
+                if(suit==null)
+                {
+                    suit=display.Dress(Peer);
+                    if(!seated && !snap && display.crowd?.Gait(Peer,out var stride)==true) suit.Adopt(stride);
+                }
+                suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external);
+                if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
+                suit.Carry(seated?null:carried);
+                suit.Haul(cell);
+            }
+
+            void Return(CrewDisplay display)
+            {
+                if(suit==null) return;
+                suit.Hide();
+                display.wardrobe.Push(suit);
+                suit=null;
             }
 
             public void Dispose()

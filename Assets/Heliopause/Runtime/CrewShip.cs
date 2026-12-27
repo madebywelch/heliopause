@@ -114,6 +114,7 @@ namespace Heliopause
             var part=proxy ? proxy.transform.Find(source.name) : null;
             var reduced=part && part.TryGetComponent<MeshFilter>(out var lod) ? lod.sharedMesh : null;
             var paint=game.damage.Finishes(display);
+            if(game.damage.skin.Whole(display,out var whole,out var clean)) (full,paint)=(whole,clean);
             if(reduced && reduced.subMeshCount!=paint.Length) reduced=null;
             if((cabin && reduced) || (full && full.name=="Deformed hull")) full=reduced;
             if(full && full.name=="Damaged glazing")
@@ -365,6 +366,32 @@ namespace Heliopause
             hatch.localPosition=Expedition.HatchTravel(1)*Mathf.Clamp01(door);
             Emit(lights,Mathf.Clamp01(drive));
             if(first) root.gameObject.SetActive(true);
+        }
+
+        // Beyond this range the hull is one small mesh in the crowd. Its lamps
+        // and its engines stay as they are, because those carry a long way.
+        const float Simple=125;
+        MeshRenderer[] shell;
+        internal void Simplify(Throng crowd,int peer,Vector3 position,Quaternion rotation,bool sounder,bool gear)
+        {
+            int figure=sounder?Throng.Sounders:Throng.Kestrels;
+            float range=(game.eyes.transform.position-position).magnitude;
+            bool simple=kestrel!=null && crowd?.Ready(figure)==true && range>(shell!=null?Simple-12:Simple);
+            if(simple)
+            {
+                if(shell==null)
+                {
+                    shell=System.Array.FindAll(root.GetComponentsInChildren<MeshRenderer>(true),part=>
+                        !part.forceRenderingOff && !jets.Contains(part) && !kestrel.Shines(part));
+                    foreach(var part in shell) part.forceRenderingOff=true;
+                }
+                crowd.Vessel(peer,figure,position,rotation,gear);
+            }
+            else if(shell!=null)
+            {
+                foreach(var part in shell) if(part) part.forceRenderingOff=false;
+                shell=null;
+            }
         }
 
         public void Hide()

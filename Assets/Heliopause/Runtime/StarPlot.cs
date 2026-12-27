@@ -72,6 +72,14 @@ namespace Heliopause
             Calculate();
         }
 
+        // Bring a point to the centre without touching the zoom.
+        public void Turn(double latitude,double longitude)
+        {
+            globeAngles=new((float)latitude,(float)longitude);
+            dragging=false;
+            Calculate();
+        }
+
         // Positive z points away from the eye. Use the same camera rays for
         // picking, planet shading, orbit traces and the position beacon.
         Vector3 Axis(Vector3 p)=>new(Vector3.Dot(right,p),-Vector3.Dot(up,p),-Vector3.Dot(toward,p));
@@ -219,7 +227,7 @@ namespace Heliopause
             return true;
         }
 
-        int Hit(Vector2 cursor)
+        public int Hit(Vector2 cursor)
         {
             if(!Area.Contains(cursor)) return -1;
             for(int i=0;i<Count;i++) if(tags[i].Contains(cursor)) return i;
@@ -241,7 +249,7 @@ namespace Heliopause
         public int Input(Vector2 pointer,bool press,bool held,bool released,float wheel)
         {
             if(FocusedWorld>=0 && Area.Contains(pointer) && wheel!=0)
-                globeZoom=Mathf.Clamp(globeZoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.17f),.6f,3.5f);
+                globeZoom=Mathf.Clamp(globeZoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.22f),.6f,40);
             else if(Area.Contains(pointer) && wheel!=0)
             {
                 // Track the old lens first. Reading the focus through a new
@@ -411,7 +419,8 @@ namespace Heliopause
             return new(point.x,point.y,1,job.PickupLeg?1:0);
         }
 
-        public void Draw(float scale,int selected,int target,Expedition game)
+        // See-through turns the space around the globes to glass, for a visor.
+        public void Draw(float scale,int selected,int target,Expedition game,float seeThrough=0)
         {
             if(!material)
             {
@@ -435,6 +444,7 @@ namespace Heliopause
             bool hidden=false;
             var tag=showShip?LocateShip(game,target,out hidden):default;
             material.SetFloat("_Globe",FocusedWorld);
+            material.SetFloat("_SeeThrough",seeThrough);
             material.SetFloat("_ShowShip",showShip?1:0);
             material.SetVector("_Depot",Depot(game));
             material.SetVector("_PlotSize",Area.size);

@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0031";
+        public const string BuildNumber="0032";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -40,7 +40,7 @@ namespace Heliopause
                 lastLimiter=game.Limiter;
                 revealDriveUntil=Time.unscaledTime+4;
             }
-            if(!game.AtTitle && !game.Pack.Open && game.Crew?.MenuOpen!=true &&
+            if(!game.AtTitle && !game.Pack.Open && game.Crew?.MenuOpen!=true && !game.Map.Naming &&
                 Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ToggleLayer();
 
             if(game.weather.DebugPanel.Open) ShowFps=true;
@@ -155,7 +155,7 @@ namespace Heliopause
             ("R","Level ship    /    Connect trike charger and O2"),
             ("V    /    T","Exterior view    /    30× in stable orbit"),
             ("J","Align and warp, cancel or drop out"),
-            ("M    /    Hold O","Star map and freight    /    Hull scan"),
+            ("M    /    K    /    Hold O","Star map    /    Mark this spot    /    Hull scan"),
             ("P    /    F4","Sound names, debug layer or neither    /    Weather controls"),
             ("Tab","Inventory on foot    /    Life pulse at helm"),
             ("1 to 8","Use or stow a hotbar item"),
@@ -172,10 +172,11 @@ namespace Heliopause
             ("F","Dismount when stopped"),
             ("I    /    L","Ignition    /    Headlight"),
             ("Tab","Switch Navigation and Life"),
-            ("N","Guide to freight or the ramp"),
+            ("N","Guide to freight, your place or the ramp"),
             ("Option    /    Click","Move pointer    /    Use display"),
             ("Right click","Hold for a closer look"),
             ("R    /    On foot","Connect or disconnect trike charger and O2"),
+            ("M    /    K","Star map    /    Mark this spot"),
             ("F2","Manage crew in multiplayer"),
             ("Shift + Esc","Windowed mode and release mouse"),
             ("Esc","Resume")

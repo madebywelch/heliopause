@@ -363,6 +363,7 @@ namespace Heliopause
         void Draw()
         {
             typeface.RequestCharactersInTexture(Glyphs,64);
+            typeface.RequestCharactersInTexture(game.Map.Letters,64);
             ink.mainTexture=typeface.material.mainTexture;
             bool power=game.systems.IsOn("Instruments");
             if(power && game.PowerPercent>0)
@@ -891,6 +892,7 @@ namespace Heliopause
                     if((second-marker).sqrMagnitude>16*16) DestinationMark(p,second,Cyan);
                 }
             }
+            PlaceMarks(p,c,heading);
             Bow(p,c);
 
             var air=game.weather.Airflow;
@@ -898,7 +900,7 @@ namespace Heliopause
             if(freight || !low && (pinned || site.Valid))
             {
                 string bearing=flat.magnitude<(freight?1:.1f)?"HERE":$"{Bearing(flat):000}°";
-                Readout(p,55,(freight?mark:pinned?"PIN":"SITE")+"   /   "+bearing,Distance(flat.magnitude),pinned && !freight?Cyan:Gold);
+                Readout(p,55,(freight?mark:pinned?game.Map.ShortName(OceanWorld.World,14):"SITE")+"   /   "+bearing,Distance(flat.magnitude),pinned && !freight?Cyan:Gold);
             }
             else if(low)
             {

@@ -75,7 +75,7 @@ namespace Heliopause
             gear=skin.GetComponent<LandingGear>();
             if(game && game.Model)
             {
-                skin.Bind(game.Model);
+                skin.Bind(game.Model,KestrelDrives.Ports(game,game.Model),null,game.Model);
                 foreach(var part in game.Model.Parts)
                 {
                     if(part.Material!="K / silica laminate" || part.Path!="Kestrel/Observation glazing") continue;
@@ -164,14 +164,17 @@ namespace Heliopause
         {
             if(!(loss>0) || !float.IsFinite(loss) || Integrity<=0 || Debris) return;
             corrosion+=loss;
+            Weather(loss);
             float before=Integrity;
             Integrity=Mathf.Max(0,(float)(Integrity-corrosion));
             corrosion-=before-Integrity;
             if(Integrity>0) return;
             corrosion=0; // Do not apply excess loss to a future field brace.
-            LossTime=Time.time;
-            FrameEroded=true;
-            LossPoint=FrameAnchor=new Vector3(0,2.7f,0);
+            // The thinnest plates are on the shoulder beside the boarding stair,
+            // where a crew can walk up to them.
+            if(!skin.Surface(new Vector3(9,1.95f,-1.2f),Vector3.left,out var worn)) worn=new Vector3(0,2.7f,0);
+            LossPoint=worn;
+            FailFrame(worn,true);
         }
 
         public void SolarExposure(SolarLight sun,float dt)
@@ -180,7 +183,9 @@ namespace Heliopause
             if(!sun.Fatal && (!(sun.Flux>SolarLimit) || !float.IsFinite(sun.Flux))) return;
             // Thermal protection rejects the rated incident power. Integrate
             // only excess flux, already attenuated by any intervening planet.
-            Integrity=sun.Fatal ? 0 : Mathf.Max(0,Integrity-2*(sun.Flux/SolarLimit-1)*dt);
+            float burnt=sun.Fatal ? Integrity : Mathf.Min(Integrity,2*(sun.Flux/SolarLimit-1)*dt);
+            Integrity-=burnt;
+            Weather(burnt);
             if(Integrity>0) return;
             var game=FindAnyObjectByType<Expedition>();
             var toward=game ? Quaternion.Inverse(game.Rotation)*sun.Direction : sun.Direction;
@@ -226,7 +231,7 @@ namespace Heliopause
             if(!float.IsFinite(speed) || speed<=2 || Debris || section<0 || section==1 || section>5 ||
                 !float.IsFinite(point.sqrMagnitude) || !float.IsFinite(normal.sqrMagnitude) || normal.sqrMagnitude<.0001f) return;
             normal.Normalize();
-            if(section==0) Strike(point,normal,speed,true);
+            if(section==0) Strike(new StrikeRecord { Point=point,Normal=normal,Speed=speed,Direct=true });
             // The strut shears before its shoe can load the pressure liner.
             // Remaining velocity drives a separate contact if the keel hits.
             else if(speed>ShearSpeed && LegIntact(section-2))
@@ -275,6 +280,9 @@ namespace Heliopause
                 float ratio=15/(speed-WaterLimit);
                 float fatigue=13/(1+ratio*ratio);
                 Integrity-=Mathf.Min(Mathf.Max(0,Integrity-1),fatigue);
+                // It still dishes the plates that took the load.
+                if(Kestrel.Active && normal.sqrMagnitude>.0001f)
+                    Strike(new StrikeRecord { Point=Keel(normal=normal.normalized),Normal=normal,Speed=Mathf.Min(speed,100),Slap=true });
                 return;
             }
             if(speed<=GearLimit || normal.sqrMagnitude<.0001f) return;
@@ -301,10 +309,11 @@ namespace Heliopause
                 }
             }
             // A distributed load has no measured intersection to pierce.
-            var point=Kestrel.Active ? new Vector3(0,normal.y<0?3.22f:-1.31f,1) :
-                normal.y<0 ? new Vector3(0,2.74f,-2.73f) : new Vector3(0,-.56f,-1.46f);
-            Strike(point,normal,speed,false);
+            Strike(new StrikeRecord { Point=Keel(normal),Normal=normal,Speed=speed });
         }
+
+        static Vector3 Keel(Vector3 normal) => Kestrel.Active ? new Vector3(0,normal.y<0?3.22f:-1.31f,1) :
+            normal.y<0 ? new Vector3(0,2.74f,-2.73f) : new Vector3(0,-.56f,-1.46f);
 
         // Project the swept side proxy onto the actual rounded seal in
         // hull.py. A dent in the door centre or an adjacent rail cannot
@@ -338,16 +347,36 @@ namespace Heliopause
             return Vector3.Dot(inward,(liner-point).normalized)>.4f;
         }
 
-        void Strike(Vector3 point,Vector3 normal,float speed,bool direct,bool restoring=false,bool patched=false)
+        void Strike(StrikeRecord hit,bool restoring=false)
         {
+            var point=hit.Point;
+            var normal=hit.Normal;
+            float speed=hit.Speed;
+            bool direct=hit.Direct,patched=hit.Patched;
+            if(!restoring && game && !hit.Slap)
+            {
+                // Metal is dragged and scored the way the hull was sliding, and
+                // keeps some of what it slid on.
+                hit.Slide=Slip(Vector3.ProjectOnPlane(Quaternion.Inverse(game.Rotation)*game.Local.Velocity,normal));
+                hit.Ground=HullWound.Ground.Under(game);
+            }
+            if(hit.Slap)
+            {
+                skin.Dent(hit,false,out _);
+                if(skin.ContactPoint is Vector3 dish) Mark(dish,"Plates dished",1.4f);
+                if(restoring) return;
+                Revision++;
+                RecordStrike(hit);
+                return;
+            }
             // A disabled ship can keep tumbling. Later contacts still deform
             // metal and break glass without moving the original failure site.
             bool carryingLoad=Integrity>0;
-            // Normal kinetic energy above the 2 m/s elastic limit. Local
-            // crumpling saturates at 10 m/s. The whole frame has a much
-            // larger reserve, exhausted by a 50 m/s normal strike.
+            // Normal kinetic energy above the 2 m/s elastic limit. The skin at
+            // the contact is crumpled at 10 m/s. The frame has a much larger
+            // reserve, exhausted by a 50 m/s normal strike. HullWound shows both.
             float energy=speed*speed-4;
-            float force=Mathf.Clamp01(energy/(10*10-4));
+            float force=HullWound.Dent(speed);
             var bearing=point;
             var zone=Window(point,normal,.025f,out var contact,out var glazing);
             if(direct && zone!=Pane.None)
@@ -371,8 +400,8 @@ namespace Heliopause
             {
                 // A major strike can cut the pressure shell only when the
                 // deformable mesh actually loses material at the contact.
-                bool tear=!patched && direct && speed>=30 && LoadsLiner(point,normal);
-                if(skin.Dent(point,normal,force,tear,out var hole))
+                bool tear=direct && speed>=30 && LoadsLiner(point,normal);
+                if(skin.Dent(hit,tear,out var hole))
                 {
                     bearing=hole;
                     Breach(Hole(hole,normal,Pane.None,false));
@@ -380,28 +409,131 @@ namespace Heliopause
                 else if(skin.ContactPoint is Vector3 dent)
                 {
                     bearing=dent;
-                    Mark(dent,"Plate deformation",.36f+force);
+                    Mark(dent,speed<10?"Plate dented":speed<22?"Plates buckled":"Plates torn",.36f+force+.5f*HullWound.Wreck(speed));
                 }
                 // A rigid fairing or a fully crushed sheet still transmits a
                 // load. A missed sweep beyond all bearing surfaces does not.
                 else if(direct && !FrameBearing(point,out bearing)) return;
             }
-            if(direct && game) game.VesselLights?.Impact(point,speed);
+            if(direct)
+            {
+                if(restoring) Jar(hit,forward,observation);
+                else later.Enqueue(()=>Jar(hit,forward,observation));
+                if(game) game.VesselLights?.Impact(point,speed);
+            }
             if(restoring) return;
             float loss=100*Mathf.Clamp01(energy/(50*50-4));
             Integrity=Mathf.Max(0,Integrity-loss);
             Revision++;
-            RecordStrike(point,normal,speed,direct);
+            RecordStrike(hit);
             ImpactSound(point,speed,false);
             if(carryingLoad && Integrity<=0)
             {
                 // Loss of load-bearing strength disables propulsion, even
                 // when the surviving pressure liner is still airtight.
-                LossTime=Time.time;
                 LossPoint=point;
-                FrameAnchor=bearing;
+                FailFrame(bearing,false);
             }
         }
+
+        // Cracks spread through one pane after another, a frame apart.
+        readonly Queue<System.Action> later=new();
+
+        static Vector3 Slip(Vector3 v)
+        {
+            v=Vector3.ClampMagnitude(v,300);
+            return new Vector3(Mathf.Round(v.x*100),Mathf.Round(v.y*100),Mathf.Round(v.z*100))/100;
+        }
+
+        // A disabled frame is always a broken frame that the crew can find. The
+        // skin round it folds, inside and out, until a depot replaces it.
+        void FailFrame(Vector3 bearing,bool eroded)
+        {
+            LossTime=FailedAt=Time.time;
+            FrameAnchor=bearing;
+            FrameEroded=eroded;
+            var frame=new FrameRecord { Point=bearing,Eroded=eroded };
+            for(int i=frames.Count-1;i>=0;i--)
+            {
+                if((frames[i].Eroded!=eroded || Mathf.Abs(frames[i].Point.z-bearing.z)>=1) && (i>0 || frames.Count<FrameLimit)) continue;
+                skin.Forget(frames[i]);
+                frames.RemoveAt(i);
+            }
+            frames.Add(frame);
+            Show(frame,false);
+        }
+
+        void Show(FrameRecord frame,bool restoring=true)
+        {
+            skin.Fail(frame);
+            if(restoring) Craze(frame,forward,observation);
+            else
+            {
+                later.Enqueue(()=>Craze(frame,forward,null));
+                later.Enqueue(()=>Craze(frame,null,observation));
+            }
+            if(!frame.Eroded && game) game.VesselLights?.Shake(frame.Point);
+        }
+
+        // Quartz cannot follow the frame that holds it, and crazes on both sides.
+        static void Craze(in FrameRecord frame,PressurePane left,PressurePane right)
+        {
+            if(frame.Eroded || !Kestrel.Active) return;
+            foreach(var pane in new[]{ left,right })
+                for(int side=-1;side<=1;side+=2)
+                {
+                    var from=new Vector3(side*4.6f,1.1f,Mathf.Clamp(frame.Point.z,2.2f,10.5f));
+                    if(pane==null || Mathf.Abs(from.z-frame.Point.z)>2.4f) continue;
+                    var zone=pane.Trace(from,Vector3.left*side,3.4f,out var contact);
+                    if(zone!=Pane.None) pane.Fracture(zone,contact,.55f,false,out _);
+                }
+            // The racked bow panes crack in the pilot's view.
+            foreach(var pane in new[]{ left,right })
+                for(int side=-1;side<=1;side+=2)
+                {
+                    if(pane==null) continue;
+                    var zone=pane.Trace(new Vector3(side*.95f,1.45f+.15f*side,15),Vector3.back,4,out var contact);
+                    if(zone!=Pane.None) pane.Fracture(zone,contact,.9f,false,out _);
+                }
+        }
+
+        // A hard blow to the metal crazes the quartz beside it.
+        static void Jar(in StrikeRecord hit,PressurePane left,PressurePane right)
+        {
+            if(hit.Speed<15 || !Kestrel.Active) return;
+            float reach=.75f*HullWound.Blow(hit.Point,hit.Normal,default,hit.Speed,0,false,false).radius;
+            foreach(var pane in new[]{ left,right })
+            {
+                if(pane==null) continue;
+                for(int k=0;k<(hit.Point.z>9?6:3);k++)
+                {
+                    float height=k%3==0 ? .55f : k%3==1 ? 1.15f : 1.8f;
+                    bool bow=k>2;
+                    var from=bow ? new Vector3(hit.Point.x,height,15) : new Vector3(Mathf.Sign(hit.Point.x)*4.8f,height,Mathf.Clamp(hit.Point.z,1.1f,12));
+                    var way=bow ? Vector3.back : Vector3.left*Mathf.Sign(hit.Point.x);
+                    if((from-hit.Point).sqrMagnitude>49) continue;
+                    var zone=pane.Trace(from,way,4,out var contact);
+                    if(zone==Pane.None) continue;
+                    if((contact-hit.Point).sqrMagnitude>reach*reach)
+                    {
+                        if(hit.Point.y<height) k+=2-k%3; // higher glass is further still
+                        continue;
+                    }
+                    pane.Fracture(zone,contact,.25f+.6f*HullWound.Wreck(hit.Speed),false,out _);
+                    break;
+                }
+            }
+        }
+
+        void Weather(float loss)
+        {
+            Erosion=Mathf.Min(1,Erosion+loss*.01f);
+            skin.Erode(Erosion);
+        }
+
+        internal float Erosion { get; private set; }
+        internal float FailedAt { get; private set; }=float.NegativeInfinity;
+        internal IReadOnlyList<FrameRecord> Frames => frames;
 
         static bool FrameBearing(Vector3 point,out Vector3 bearing)
         {
@@ -477,7 +609,15 @@ namespace Heliopause
         {
             if(!CanPatch) return;
             Revision++;
+            later.Clear();
+            bool rebuild=FrameFailed;
             if(FrameFailed) Integrity=10;
+            for(int i=0;i<frames.Count;i++)
+            {
+                var frame=frames[i];
+                frame.Braced=true;
+                frames[i]=frame;
+            }
             LossPoint=FrameAnchor=Vector3.zero;
             FrameEroded=false;
             LossTime=0;
@@ -485,7 +625,6 @@ namespace Heliopause
             // Close the holes but keep the creases and crazing. Future
             // contacts can puncture the same panel again. A repaired gasket
             // never warrants rebuilding the rest of the vessel.
-            bool rebuild=false;
             foreach(var opening in openings)
             {
                 rebuild|=!opening.Hatch;
@@ -503,18 +642,24 @@ namespace Heliopause
                 var hit=strikes[i];
                 hit.Patched=true;
                 strikes[i]=hit;
-                if(rebuild) Strike(hit.Point,hit.Normal,hit.Speed,hit.Direct,true,true);
+                if(rebuild) Strike(hit,true);
             }
+            if(rebuild) foreach(var frame in frames) Show(frame);
         }
 
         public void Service()
         {
             if(Debris) return;
             Revision++;
+            later.Clear();
             skin.RestoreHull();
             if(game) game.VesselLights?.Repair();
             marks.Clear();
             strikes.Clear();
+            frames.Clear();
+            Erosion=0;
+            skin.Erode(0);
+            FailedAt=float.NegativeInfinity;
             Integrity=100;
             corrosion=0;
             LossPoint=FrameAnchor=Vector3.zero;

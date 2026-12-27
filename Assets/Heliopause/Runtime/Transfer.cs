@@ -18,6 +18,7 @@ namespace Heliopause
         float travel,clock,duration,initialRoll,progress,speedKm;
         Orbit arrival;
         internal CourierManifest Freight;
+        internal StarMap Places;
 
         // Only the star map and a freight run set a destination. Arriving
         // ends it. Without one every reading is about the world below.
@@ -346,7 +347,7 @@ namespace Heliopause
         // lighting epoch. Bias towards the incoming limb to keep the turn short.
         bool Daylight(int origin,int world,double epoch,out double3 radial)
         {
-            if(FreightRoute.Insertion(LocalDepot(world),world,out radial)) return true;
+            if(FreightRoute.Insertion(LocalDepot(world),world,out radial) || Places?.Insertion(world,out radial)==true) return true;
             var sun=math.normalize(SolarSystem.Centre(epoch)-BinarySystem.Centre(world,epoch));
             var home=world==origin?primaryRadial:math.normalize(BinarySystem.Separation(world,origin,epoch));
             double alignment=math.dot(home,sun);

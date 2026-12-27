@@ -69,6 +69,17 @@ namespace Heliopause
             Require(!trike.FreightSelected,"N guides the rider home");
             yield return Tap(Key.N);
             Require(trike.FreightSelected,"N restores the tracked freight route");
+            game.Map.SetSurfacePin(OceanWorld.World,game.Latitude+80/OceanWorld.Radius,game.SurfaceAngle);
+            yield return new WaitForSeconds(.2f);
+            Require(trike.FreightSelected,"following a place leaves the freight route on the dash");
+            yield return Tap(Key.N);
+            Require(trike.PlaceSelected && !trike.FreightSelected,"N reaches the followed place");
+            yield return Tap(Key.N);
+            Require(!trike.PlaceSelected && !trike.FreightSelected,"then the ramp");
+            yield return Tap(Key.N);
+            Require(trike.FreightSelected,"and freight again");
+            game.Map.ClearSurfacePins();
+            yield return new WaitForSeconds(.2f);
 
             // Drive the actual virtual pointer over the lamp pad. Speed gain is
             // nonlinear, so approach in small relative steps under the threshold.

@@ -17,6 +17,9 @@ namespace Heliopause
         readonly Vector3[] positions, normals;
         readonly Face[] faces;
         readonly Bounds bounds;
+        // A box round every 64 faces. One blow can look through the glass often.
+        const int Block=64;
+        readonly Bounds[] blocks;
         readonly List<(Vector3 a,Vector3 b)> trim=new();
         readonly Vector4[] faults=new Vector4[4*Marks];
         readonly Vector3[] centers=new Vector3[4*Marks];
@@ -134,6 +137,17 @@ namespace Heliopause
                 }
             }
             foreach(var e in edges) trim.Add((e.a,e.b));
+            blocks=new Bounds[(faces.Length+Block-1)/Block];
+            for(int i=0;i<faces.Length;i++)
+            {
+                var f=faces[i];
+                if(i%Block==0) blocks[i/Block]=new Bounds(f.a,Vector3.zero);
+                ref var box=ref blocks[i/Block];
+                box.Encapsulate(f.a);
+                box.Encapsulate(f.b);
+                box.Encapsulate(f.c);
+            }
+            for(int i=0;i<blocks.Length;i++) blocks[i].Expand(.002f);
         }
 
         public Pane Trace(Vector3 point,Vector3 inward,float reach,out Vector3 contact)
@@ -143,8 +157,13 @@ namespace Heliopause
             float distance=reach+.025f;
             if(!bounds.IntersectRay(new Ray(origin,inward),out float entry) || entry>distance) return Pane.None;
             Pane zone=Pane.None;
-            foreach(var face in faces)
-                if(face.Intersects(origin,inward,ref distance)) zone=face.zone;
+            var ray=new Ray(origin,inward);
+            for(int i=0;i<blocks.Length;i++)
+            {
+                if(!blocks[i].IntersectRay(ray,out float near) || near>distance) continue;
+                for(int j=i*Block;j<System.Math.Min(faces.Length,(i+1)*Block);j++)
+                    if(faces[j].Intersects(origin,inward,ref distance)) zone=faces[j].zone;
+            }
             if(zone==Pane.None) return Pane.None;
             contact=origin+inward*distance;
             if(wrap)

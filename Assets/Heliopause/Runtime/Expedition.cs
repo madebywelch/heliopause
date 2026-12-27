@@ -410,6 +410,8 @@ namespace Heliopause
             }
             if(Map.Handle(this,k))
             {
+                // Reading the map stands still. Gravity and a moving ramp do not.
+                if(!Lost && Seat==Station.Walking && !ChangingSeat) Feet.Walk(Vector3.zero,false,false,Feet.Crouched,Time.deltaTime,false);
                 if(!Lost) Simulate(null,Time.deltaTime);
                 return;
             }

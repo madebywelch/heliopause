@@ -82,10 +82,14 @@ namespace Heliopause
             new("Damage",Flow.State,Writer.Owner,1,(c,g)=>new CrewDamage(c,g)),
             new("Trikes",Flow.State,Writer.Owner,1,(c,g)=>new CrewTrikes(c,g)),
             new("Contacts",Flow.Log,Writer.Host,1,(c,g)=>new CrewContacts(c,g)),
-            new("Cells",Flow.State,Writer.Host,1,(c,g)=>new CrewCells(c,g))
+            new("Cells",Flow.State,Writer.Host,1,(c,g)=>new CrewCells(c,g)),
+            new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g))
         };
 
         const int Header=7, MaxRecord=16384;
+        // Twice the widest rule a stream has on the receiving side, so that the
+        // herd is already known when a walker comes within 180 m of its owner.
+        const float StreamReach=400;
         CrewReplica[] channels=Array.Empty<CrewReplica>();
         readonly List<int> arriving=new(CrewCoordinates.Capacity);
         internal CrewPilot Pilot(int peer) => Find(peer);
@@ -182,8 +186,12 @@ namespace Heliopause
 
         void Broadcast(byte[] packet,int source)
         {
+            // Animals, fish and boot prints are only ever used by someone who
+            // stands close to whoever sent them. Facts still go to everybody.
+            bool near=Contract[packet[1]].Flow==Flow.Stream;
             foreach(var p in Pilots)
-                if(p.Peer!=0 && p.Peer!=source && !arriving.Contains(p.Peer)) Deliver(p.Peer,packet);
+                if(p.Peer!=0 && p.Peer!=source && !arriving.Contains(p.Peer) &&
+                    (!near || Nearby(p.Peer,source,StreamReach))) Deliver(p.Peer,packet);
         }
 
         // A peer that has stopped reading would only find a queue of stale

@@ -53,6 +53,7 @@ namespace Heliopause
                 }
                 if(record==null || !record.Valid())
                     throw new InvalidDataException("Unsupported version or invalid flight state");
+                record.Version=JourneyRecord.SchemaFor(record.Ship); // Whatever is written next is written in full.
                 return record;
             }
             catch(FileNotFoundException) { return null; }

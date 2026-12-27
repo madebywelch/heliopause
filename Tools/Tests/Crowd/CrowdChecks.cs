@@ -1,0 +1,526 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using Unity.Mathematics;
+using UnityEngine;
+using Debug=UnityEngine.Debug;
+
+namespace Heliopause
+{
+    // People walking round two ships, drawn as they were and as a crowd, with
+    // the time each way takes. Compiled beside the game by Look/render.sh.
+    public static class CrowdChecks
+    {
+        const int Steps=48;
+        sealed class Walker
+        {
+            internal Vector3[] path=new Vector3[Steps+1];
+            internal float at, pace, length, look;
+            internal Vector3 feet, velocity;
+            internal Quaternion facing;
+            internal CrewSuit suit;
+        }
+
+        static Expedition game;
+        static readonly List<Walker> people=new();
+        static Func<int,IEnumerator> frames;
+        static Action<string> save;
+        static Throng crowd;
+        static int count;
+        static bool old, still;
+        static double spent;
+        static int ticks;
+
+        static bool Floor(Vector3 p,out Vector3 at)
+        {
+            at=default;
+            var hits=Physics.RaycastAll(p+Vector3.up*60,Vector3.down,140,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            Array.Sort(hits,(a,b)=>a.distance.CompareTo(b.distance));
+            foreach(var hit in hits)
+            {
+                if(!GroundBed.Terrain(hit.collider)) continue;
+                at=hit.point;
+                return hit.normal.y>.8f;
+            }
+            return false;
+        }
+
+        // Clear of both hulls, on dry ground.
+        static bool Open(Vector3 p,Vector3 other) =>
+            !(Mathf.Abs(p.x)<7.5f && Mathf.Abs(p.z)<17) && !(Mathf.Abs(p.x-other.x)<9 && Mathf.Abs(p.z-other.z)<17);
+
+        static void Gather(int n,Vector3 other)
+        {
+            var random=new System.Random(77);
+            float F() => (float)random.NextDouble();
+            for(int tries=0;people.Count<n && tries<n*60;tries++)
+            {
+                // Most stand between the ships. The rest thin out to 180 m.
+                float reach=people.Count<10?7:people.Count%5<2?26:people.Count%5<4?70:180;
+                float turn=F()*2*Mathf.PI, far=Mathf.Sqrt(F())*reach;
+                var middle=(people.Count<10?new Vector3(other.x*.47f,0,-10):other*.5f)+new Vector3(Mathf.Cos(turn),0,Mathf.Sin(turn))*far;
+                float round=1.2f+4*F(), first=F()*7, wide=.6f+.8f*F();
+                var w=new Walker{pace=.7f+1.1f*F(),look=F()*20-10,at=F()};
+                bool good=true;
+                for(int i=0;i<=Steps && good;i++)
+                {
+                    float t=first+2*Mathf.PI*i/Steps;
+                    var p=middle+new Vector3(Mathf.Cos(t)*round,0,Mathf.Sin(t)*round*wide);
+                    good=Open(p,other) && Floor(p,out w.path[i]);
+                    if(i>0) w.length+=(w.path[i]-w.path[i-1]).magnitude;
+                }
+                if(!good) continue;
+                // One in seven stands and looks about.
+                if(people.Count%7==3) w.pace=0;
+                people.Add(w);
+            }
+            Debug.Log($"LOOK crowd found room for {people.Count} of {n}");
+        }
+
+        static void Move(Walker w,float dt)
+        {
+            w.at=Mathf.Repeat(w.at+w.pace*dt/w.length,1);
+            float s=w.at*Steps;
+            int i=Mathf.Min(Steps-1,(int)s);
+            var leg=w.path[i+1]-w.path[i];
+            w.feet=Vector3.Lerp(w.path[i],w.path[i+1],s-i);
+            var ahead=w.path[(i+2)%Steps]-w.path[(i+1)%Steps];
+            var way=Vector3.Lerp(leg.normalized,ahead.normalized,s-i);
+            way.y=0;
+            w.facing=Quaternion.LookRotation(way);
+            w.velocity=leg.normalized*w.pace;
+        }
+
+        // What the crew display does with everybody once a frame.
+        static void Tick(float dt)
+        {
+            for(int i=0;i<count;i++) Move(people[i],still?0:dt);
+            var clock=Stopwatch.StartNew();
+            if(old)
+                for(int i=0;i<count;i++)
+                {
+                    var w=people[i];
+                    w.suit??=new CrewSuit(game,i);
+                    w.suit.Show(w.feet,w.facing,w.look,still?Vector3.zero:w.velocity,false,false,dt);
+                }
+            else
+            {
+                for(int i=0;i<count;i++)
+                {
+                    var w=people[i];
+                    crowd.Walk(i,i,w.feet,w.facing,still?Vector3.zero:w.velocity,w.look,false,true,true,true);
+                }
+                crowd.Draw(game.eyes,dt);
+            }
+            spent+=clock.Elapsed.TotalMilliseconds;
+            ticks++;
+        }
+
+        static IEnumerator Run(int n)
+        {
+            for(int i=0;i<n;i++) { Tick(Time.deltaTime); yield return frames(1); }
+        }
+
+        static void Clear()
+        {
+            foreach(var w in people) { w.suit?.Dispose(); w.suit=null; }
+        }
+
+        static void Look(Vector3 eye,Vector3 at,float fov)
+        {
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(at-eye));
+            game.eyes.fieldOfView=fov;
+        }
+
+        static bool Compiling =>
+            #if UNITY_EDITOR
+                UnityEditor.ShaderUtil.anythingCompiling;
+            #else
+                false;
+            #endif
+
+        static double Middle(List<double> v) { if(v.Count==0) return 0; v.Sort(); return v[v.Count/2]; }
+
+        sealed class Cost { internal readonly List<double> gpu=new(), main=new(), render=new(), own=new(); }
+
+        static IEnumerator Measure(Cost to,int frameCount)
+        {
+            yield return Run(12);
+            while(Compiling) yield return Run(1);
+            var timing=new FrameTiming[1];
+            spent=ticks=0;
+            for(int i=0;i<frameCount;i++)
+            {
+                FrameTimingManager.CaptureFrameTimings();
+                yield return Run(1);
+                if(FrameTimingManager.GetLatestTimings(1,timing)==0) continue;
+                if(timing[0].gpuFrameTime>0) to.gpu.Add(timing[0].gpuFrameTime);
+                to.main.Add(timing[0].cpuMainThreadFrameTime);
+                to.render.Add(timing[0].cpuRenderThreadFrameTime);
+            }
+            to.own.Add(spent/ticks);
+        }
+
+        // The crowd's own solver against the rig it was copied from.
+        static void Poses()
+        {
+            var stage=new GameObject("Stage",typeof(BoxCollider));
+            stage.transform.position=new(0,300,0);
+            stage.transform.localScale=new(60,1,60);
+            Physics.SyncTransforms();
+            var at=new Vector3(0,300.5f,0);
+            var suit=new CrewSuit(game,1);
+            var mine=new SuitGait{Phase=.5f};
+            string[] names={"Spine","SuitHelmet","LeftArm pivot","RightArm pivot","LeftForearm pivot","RightForearm pivot","LeftGlove pivot","RightGlove pivot",
+                "LeftLeg pivot","RightLeg pivot","LeftShin pivot","RightShin pivot","LeftBoot pivot","RightBoot pivot"};
+            var worst=new float[names.Length];
+            float turned=0;
+            var air=typeof(CrewSuit).GetField("lungs",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            var bones=new Unity.Collections.NativeArray<SuitPose.Bone>(SuitPose.Bones,Unity.Collections.Allocator.Persistent);
+            foreach(var (velocity,crouch) in new[]{(Vector3.zero,false),(Vector3.forward*1.3f,false),(Vector3.forward*4,false),
+                (Vector3.back*1.1f,false),(Vector3.right*1.2f,false),(new Vector3(-1,0,1),false),(Vector3.forward*.8f,true)})
+            for(int i=0;i<90;i++)
+            {
+                suit.Show(at,Quaternion.identity,12,velocity,false,crouch,1/60f);
+                mine.Step(velocity,true,crouch,12,i==0 && velocity==Vector3.zero,1/60f);
+                SuitPose.Solve(mine,float2.zero,game.Feet.SuitRest,((Respiration)air.GetValue(suit)).Swell,bones,0);
+                if(i<30) continue;
+                var root=GameObject.Find("Crew 1").transform.Find("Walking suit");
+                foreach(var t in root.GetComponentsInChildren<Transform>())
+                {
+                    int k=Array.IndexOf(names,t.name);
+                    if(k<0) continue;
+                    var b=bones[k];
+                    var expected=at+(Vector3)(math.rotate(b.Turn,SuitPose.Pivot(k))+b.Shift.xyz);
+                    worst[k]=Mathf.Max(worst[k],(t.position-expected).magnitude);
+                    if(k!=1) turned=Mathf.Max(turned,Quaternion.Angle(t.rotation,b.Turn));
+                }
+            }
+            Debug.Log("LOOK crowd pose error mm "+string.Join(" ",names.Select((n,i)=>FormattableString.Invariant($"{n.Replace(" pivot","")}:{worst[i]*1000:F2}")))+FormattableString.Invariant($" turn {turned:F3} deg"));
+            if(worst.Max()>.001f || turned>.2f) throw new InvalidOperationException("The crowd no longer walks like the suit.");
+            suit.Dispose();
+            bones.Dispose();
+            UnityEngine.Object.Destroy(stage);
+        }
+
+        static void Levels(string label)
+        {
+            Debug.Log(FormattableString.Invariant($"LOOK {label} levels {string.Join("/",Enumerable.Range(0,6).Select(l=>crowd.At(0,l)))} draws {crowd.Submitted} triangles {crowd.Triangles}"));
+        }
+
+        public static IEnumerator Run(Expedition target,string only,Vector3 light,Func<int,IEnumerator> step,Action<string> picture)
+        {
+            game=target;
+            frames=step;
+            save=picture;
+            bool Wanted(string label) => Array.IndexOf(only.Split(','),label)>=0;
+            game.enabled=false;
+            float side=light.x>0?1:-1;
+            var other=new Vector3(side*30,0,4);
+            if(Floor(other,out var ground)) other.y=ground.y-(Floor(new(7,0,0),out var home)?home.y:ground.y);
+            if(Wanted("crowd-pose")) Poses();
+            var began=Stopwatch.StartNew();
+            crowd=Throng.Create(game);
+            game.Throng=crowd;
+            Look(new(side*15,3,-24),new(side*15,1,0),60);
+            count=0;
+            while(!crowd.Ready(Throng.People)) { crowd.Draw(game.eyes,Time.deltaTime); yield return frames(1); }
+            var figure=crowd.Figure(Throng.People);
+            Debug.Log(FormattableString.Invariant($"LOOK crowd figure ready after {began.Elapsed.TotalSeconds:F2} s, {figure.Seconds:F2} s of one spare core ({figure.Laps}). Triangles {string.Join("/",figure.Levels.Select(l=>l.Triangles))} strays mm {string.Join("/",figure.Levels.Select(l=>(l.Slack*1000).ToString("F1")))}"));
+
+            if(only.Contains("fleet") || only.Contains("machines"))
+            {
+                began.Restart();
+                for(int i=0;i<3000 && !(crowd.Ready(Throng.Trikes) && crowd.Ready(Throng.Kestrels));i++)
+                {
+                    crowd.Learn(game);
+                    crowd.Draw(game.eyes,Time.deltaTime);
+                    yield return frames(1);
+                }
+                foreach(int kind in new[]{Throng.Trikes,Throng.Kestrels})
+                {
+                    var f=crowd.Figure(kind);
+                    Debug.Log(FormattableString.Invariant($"LOOK {f.Name} {f.Seconds:F2} s ({f.Laps}). Triangles {string.Join("/",f.Levels.Select(l=>l.Triangles))} strays mm {string.Join("/",f.Levels.Select(l=>(l.Slack*1000).ToString("F1")))}"));
+                }
+            }
+            Gather(1000,other);
+            if(Wanted("crowd-levels")) yield return LevelsSheet(light,false);
+            var ship=new CrewShip(game);
+            ship.Show(other,Quaternion.Euler(0,24,0),true,0,0,.1f);
+            var views=new (string name,Vector3 eye,Vector3 at,float fov)[]{
+                ("near",new Vector3(side*13,1.7f,-19),new Vector3(side*16,1.2f,8),64),
+                ("far",new Vector3(side*2,26,-74),new Vector3(side*18,0,10),52)};
+            for(int i=0;i<views.Length;i++) if(Floor(views[i].eye,out var g)) { views[i].eye.y+=g.y; views[i].at.y+=g.y; }
+            if(Wanted("crowd-cost"))
+            {
+                // Short turns with and without the crowd. The work of others on
+                // the same machine then falls on both alike.
+                var (_,eye,at,fov)=views[0];
+                Look(eye,at,fov);
+                foreach(int n in new[]{10,50,100,300,1000})
+                {
+                    var gpu=new List<double>(); var main=new List<double>(); var own=new List<double>(); var plain=new List<double>();
+                    for(int round=0;round<14;round++)
+                    {
+                        var without=new Cost(); var with=new Cost();
+                        count=0;
+                        yield return Measure(without,14);
+                        count=Mathf.Min(n,people.Count);
+                        yield return Measure(with,14);
+                        plain.Add(Middle(without.gpu));
+                        gpu.Add(Middle(with.gpu)-Middle(without.gpu));
+                        main.Add(Middle(with.main)-Middle(without.main));
+                        own.Add(Middle(with.own));
+                    }
+                    string Spread(List<double> v) { double m=Middle(v); return FormattableString.Invariant($"{m:F2} ({v[v.Count/4]:F2} to {v[v.Count*3/4]:F2})"); }
+                    Levels("cost-"+n);
+                    Debug.Log($"LOOK cost-{n} added ms, median and middle half of 14 turns | gpu {Spread(gpu)} on {Spread(plain)} | main {Spread(main)} | own {Spread(own)}");
+                }
+            }
+            foreach(int n in new[]{10,50,100,300,1000})
+            {
+                if(!Wanted("crowd") && !Wanted("crowd-"+n)) continue;
+                count=Mathf.Min(n,people.Count);
+                foreach(var (name,eye,at,fov) in views)
+                {
+                    Look(eye,at,fov);
+                    var costs=new Cost[]{new(),new(),new()}; // nobody, before, after
+                    int rounds=only.Contains("quick")?1:n>300?2:3;
+                    for(int round=0;round<rounds;round++)
+                    {
+                        count=0; old=false;
+                        yield return Measure(costs[0],24);
+                        count=Mathf.Min(n,people.Count);
+                        yield return Measure(costs[2],24);
+                        if(round==0)
+                        {
+                            yield return Run(40);
+                            while(Compiling) yield return Run(1);
+                            yield return Run(3);
+                            Levels($"crowd-{n}-{name}");
+                            save($"crowd-{n}-{name}-after");
+                        }
+                        if(only.Contains("quick") && n>100) continue;
+                        old=true;
+                        crowd.Draw(game.eyes,Time.deltaTime);
+                        yield return Measure(costs[1],24);
+                        if(round==0)
+                        {
+                            yield return Run(40);
+                            while(Compiling) yield return Run(1);
+                            yield return Run(3);
+                            save($"crowd-{n}-{name}-before");
+                        }
+                        Clear();
+                        old=false;
+                    }
+                    string Row(string label,Cost c) => FormattableString.Invariant($"{label} gpu {Middle(c.gpu):F2} main {Middle(c.main):F2} render {Middle(c.render):F2} own {Middle(c.own):F3}");
+                    Debug.Log($"LOOK crowd-{n}-{name} ms | {Row("nobody",costs[0])} | {Row("before",costs[1])} | {Row("after",costs[2])}");
+                }
+            }
+            if(Wanted("crowd-fleet") || Wanted("crowd-machines")) yield return Fleet(side,light,only);
+            crowd.Dispose();
+            game.Throng=null;
+            ship.Dispose();
+        }
+
+        // Trikes with riders and landed ships, as they were and in the crowd.
+        sealed class Bike
+        {
+            internal readonly Walker on;
+            readonly int id;
+            Transform deck;
+            TrikeModel model;
+            TrikeRider rider;
+            float roll;
+            internal Bike(Walker on,int id) { this.on=on; this.id=id; }
+            internal void Show(bool real,float dt)
+            {
+                Move(on,dt);
+                roll+=on.pace*dt/TrikeModel.Radius*Mathf.Rad2Deg;
+                // The game keeps the machine itself for its lamp and wheels, and
+                // only stops drawing it.
+                {
+                    if(deck==null)
+                    {
+                        deck=new GameObject("Bike").transform;
+                        model=new TrikeModel(deck);
+                        model.Pose();
+                        model.SetPower(true,true);
+                        rider=new TrikeRider(game.pilot,model,id);
+                    }
+                    if(hidden!=!real)
+                    {
+                        hidden=!real;
+                        foreach(var part in deck.GetComponentsInChildren<Renderer>(true)) part.forceRenderingOff=hidden;
+                    }
+                    deck.SetPositionAndRotation(on.feet,on.facing);
+                    model.Drive(8,on.pace*dt);
+                }
+                if(real) rider.Show(model.Fork);
+                else { rider.Hide(); crowd.Trike(id,model.Root,8,roll,true,true,true); }
+            }
+            bool hidden;
+            internal void Clear()
+            {
+                if(deck) UnityEngine.Object.Destroy(deck.gameObject);
+                model?.Dispose();
+                deck=null; model=null; rider=null; hidden=false;
+            }
+        }
+
+        static IEnumerator Fleet(float side,Vector3 light,string only)
+        {
+            count=0;
+            var bikes=new List<Bike>();
+            for(int i=0;i<people.Count && bikes.Count<24;i+=9)
+            {
+                var from=people[i];
+                bikes.Add(new Bike(new Walker{path=from.path,length=from.length,at=from.at,pace=3},i));
+            }
+            var places=new List<(Vector3,Quaternion)>();
+            for(int i=0;i<12;i++)
+            {
+                float far=135+45*i, turn=(i%2==0?-1:1)*(4+3.1f*i)+(side>0?24:-24);
+                var p=Quaternion.Euler(0,turn,0)*Vector3.forward*far;
+                if(Floor(p,out var g)) p.y=g.y+.6f; else p.y=places.Count>0?places[^1].Item1.y:0;
+                places.Add((p,Quaternion.Euler(0,i*67,0)));
+            }
+            var real=new CrewShip[places.Count];
+            bool before=false, vehicles=false;
+            IEnumerator Go(int n)
+            {
+                for(int i=0;i<n;i++)
+                {
+                    float dt=Time.deltaTime;
+                    var clock=Stopwatch.StartNew();
+                    if(vehicles) foreach(var bike in bikes) bike.Show(before,dt);
+                    if(vehicles)
+                        for(int k=0;k<places.Count;k++)
+                            if(before) (real[k]??=new CrewShip(game)).Show(places[k].Item1,places[k].Item2,true,0,0,dt);
+                            else crowd.Vessel(k,Throng.Kestrels,places[k].Item1,places[k].Item2,true);
+                    crowd.Draw(game.eyes,dt);
+                    spent+=clock.Elapsed.TotalMilliseconds;
+                    ticks++;
+                    yield return frames(1);
+                }
+            }
+            void Away()
+            {
+                foreach(var bike in bikes) bike.Clear();
+                for(int k=0;k<real.Length;k++) { real[k]?.Dispose(); real[k]=null; }
+            }
+            var eye=new Vector3(side*13,3.2f,-22);
+            if(Floor(eye,out var ground)) eye.y=ground.y+3.2f;
+            Look(eye,eye+new Vector3(side*.42f,-.06f,1)*30,64);
+            if(Array.IndexOf(only.Split(','),"crowd-fleet")>=0)
+            {
+                var costs=new Cost[]{new(),new(),new()};
+                var timing=new FrameTiming[1];
+                for(int round=0;round<3;round++)
+                foreach(int way in new[]{0,2,1})
+                {
+                    vehicles=way>0;
+                    before=way==1;
+                    yield return Go(round==0?60:16);
+                    while(Compiling) yield return Go(1);
+                    spent=ticks=0;
+                    for(int i=0;i<24;i++)
+                    {
+                        FrameTimingManager.CaptureFrameTimings();
+                        yield return Go(1);
+                        if(FrameTimingManager.GetLatestTimings(1,timing)==0) continue;
+                        if(timing[0].gpuFrameTime>0) costs[way].gpu.Add(timing[0].gpuFrameTime);
+                        costs[way].main.Add(timing[0].cpuMainThreadFrameTime);
+                        costs[way].render.Add(timing[0].cpuRenderThreadFrameTime);
+                    }
+                    costs[way].own.Add(spent/ticks);
+                    if(round==0 && way>0) save(before?"fleet-before":"fleet-after");
+                    if(before) Away();
+                }
+                string Row(string label,Cost c) => FormattableString.Invariant($"{label} gpu {Middle(c.gpu):F2} main {Middle(c.main):F2} render {Middle(c.render):F2} own {Middle(c.own):F3}");
+                Debug.Log($"LOOK crowd-fleet ms, {bikes.Count} ridden trikes and {places.Count} ships | {Row("nobody",costs[0])} | {Row("before",costs[1])} | {Row("after",costs[2])}");
+            }
+            if(Array.IndexOf(only.Split(','),"crowd-machines")>=0)
+            {
+                // One of each, at the range where the crowd takes over.
+                vehicles=true;
+                var bike=bikes[0];
+                bikes.Clear();
+                bikes.Add(bike);
+                bike.on.pace=0;
+                Move(bike.on,0);
+                places.RemoveRange(1,places.Count-1);
+                foreach(var (name,at,range,middle) in new[]{("trike",bike.on.feet,15f,.7f),("trike-far",bike.on.feet,45f,.7f),
+                    ("ship",places[0].Item1,125f,1f),("ship-far",places[0].Item1,320f,1f)})
+                {
+                    var from=at+Quaternion.Euler(0,-20,0)*new Vector3(-side,0,-1).normalized*range;
+                    Look((Floor(from,out var g)?g:from)+Vector3.up*1.7f,at+Vector3.up*middle,64);
+                    foreach(bool way in new[]{true,false})
+                    {
+                        before=way;
+                        yield return Go(150);
+                        while(Compiling) yield return Go(1);
+                        yield return Go(10);
+                        save($"machine-{name}-{(way?"before":"after")}");
+                        if(way) Away();
+                    }
+                }
+            }
+            Away();
+        }
+
+        // One person either side of every change of level, and the real suit in
+        // the same place, on the pixels of the game.
+        static IEnumerator LevelsSheet(Vector3 light,bool gait)
+        {
+            var spot=people[0].path[0];
+            var level=new Vector3(light.x,0,light.z).normalized;
+            float focus=game.eyes.pixelHeight/(2*Mathf.Tan(32*Mathf.Deg2Rad));
+            var way=Vector3.zero;
+            // Look across the light, where there is nothing in between.
+            for(int i=0;i<72 && way==Vector3.zero;i++)
+            {
+                var d=Quaternion.Euler(0,60+i*5,0)*level;
+                bool open=true;
+                for(float m=2;m<175 && open;m+=3) open=Floor(spot+d*m,out var g) && Mathf.Abs(g.y-spot.y)<1+m*.06f &&
+                    !(Mathf.Abs(g.x)<8 && Mathf.Abs(g.z)<18);
+                if(open) way=d;
+            }
+            if(way==Vector3.zero) way=level;
+            count=1;
+            var saved=people[0];
+            var one=new Walker{length=1};
+            for(int i=0;i<one.path.Length;i++) one.path[i]=spot+Quaternion.LookRotation(way)*new Vector3(.3f,0,1)*(i*.01f);
+            people[0]=one;
+            still=!gait;
+            foreach(var (name,range,levels) in new[]{("a",2.4f,new[]{0}),("b",focus/250,new[]{0,1}),("c",focus/96,new[]{1,2}),
+                ("d",focus/40,new[]{2,3}),("e",focus/17,new[]{3,4}),("f",focus/7,new[]{4,5})})
+            {
+                Floor(spot+way*range,out var stand);
+                Look(stand+Vector3.up*1.7f,spot+Vector3.up*(range<4?1.05f:.95f),64);
+                old=false;
+                foreach(int l in levels)
+                {
+                    crowd.Forced=l;
+                    yield return Run(150);
+                    while(Compiling) yield return Run(1);
+                    yield return Run(20);
+                    save($"level-{name}-{l}");
+                }
+                old=true;
+                crowd.Forced=-1;
+                crowd.Draw(game.eyes,Time.deltaTime);
+                yield return Run(150);
+                save($"level-{name}-real");
+                Debug.Log(FormattableString.Invariant($"LOOK level-{name} at {range:F1} m"));
+                Clear();
+                old=false;
+            }
+            still=false;
+            people[0]=saved;
+        }
+    }
+}

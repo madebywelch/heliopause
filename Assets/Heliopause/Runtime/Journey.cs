@@ -80,6 +80,18 @@ namespace Heliopause
             landed=dry;
         }
 
+        internal static System.Collections.Generic.List<SurfacePinRecord> Places => Latest?.SurfacePins;
+
+        // Places belong to the player, not to a flight. A crew session saves
+        // nothing else, but a home named there is still home the next day.
+        internal static void KeepPlaces(Expedition game)
+        {
+            var state=Latest;
+            if(state==null) return;
+            game.Map.CapturePins(state);
+            if(!store.Write(state)) game.CrewNotice(store.Problem);
+        }
+
         public static void Save(Expedition game)
         {
             if(game!=owner || !Solo(game)) return;

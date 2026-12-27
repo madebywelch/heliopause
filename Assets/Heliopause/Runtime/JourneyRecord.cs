@@ -7,7 +7,9 @@ namespace Heliopause
     [Serializable]
     internal sealed class JourneyRecord
     {
-        internal const int Schema=1;
+        // 2: up to 24 named places on a world. Builds from before that refuse more
+        // than eight, so they must see a newer flight instead of a broken one.
+        internal const int Schema=2;
         public int Version;
         public uint Seed;
         // Saves from before ship numbers have only the flag. It is still
@@ -38,20 +40,22 @@ namespace Heliopause
         public Vector3 FrameAnchor;
         public bool FrameEroded;
         public HullDamage.StrikeRecord[] Strikes;
+        // Missing from journeys before the frame showed where it broke.
+        public HullDamage.FrameRecord[] Frames;
+        public float Erosion;
 
         // Null for a ship this build does not know.
         internal ShipType Hull => Ship==0?ShipType.Of(Sounder):ShipType.Find(Ship);
         // Builds from before ship numbers would fly any later ship as a Kestrel.
         // Its saves carry a version they refuse.
-        internal static int SchemaFor(int ship) => ship>ShipType.Sounder.Id?2:Schema;
+        internal static int SchemaFor(int ship) => ship>ShipType.Sounder.Id?Schema+1:Schema;
 
         internal bool Valid()
         {
             var hull=Hull;
             if(hull==null || Sounder!=(hull==ShipType.Sounder)) return false;
             int capacity=hull.Bays;
-            if(Version!=SchemaFor(Ship) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
-                !SurfacePinRecord.Valid(SurfacePins) ||
+            if(Version<1 || Version>SchemaFor(Ship) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&
                   Charge is >=0 and <=PowerSupply.CapacityKWh && Heat is >=0 and <=1 &&
                   Integrity is >=0 and <=100 && FrameAnchor.sqrMagnitude<10000 &&
@@ -61,6 +65,8 @@ namespace Heliopause
                 !Trike.Valid(hull.Trike) || !CellRecord.Valid(Cells,hull.Trike) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
                 Cargo==null || Cargo.Length>capacity) return false;
             foreach(var strike in Strikes) if(!strike.Valid) return false;
+            if(!(Erosion is >=0 and <=1) || Frames?.Length>HullDamage.FrameLimit) return false;
+            if(Frames!=null) foreach(var frame in Frames) if(!(frame.Point.sqrMagnitude<10000)) return false;
             foreach(var cargo in Cargo)
                 if(cargo==null || cargo.Carrier>0 ||
                     cargo.Stage==FreightStage.Secured && !cargo.LoadedOnce ||
@@ -76,26 +82,11 @@ namespace Heliopause
     {
         public int World;
         public double Latitude, Longitude;
-
-        internal static bool Valid(List<SurfacePinRecord> pins)
-        {
-            if(pins==null) return true; // Journeys written before surface pins.
-            if(pins.Count>OceanWorld.WorldCount*StarMap.SurfacePinLimit) return false;
-            for(int i=0;i<pins.Count;i++)
-            {
-                var pin=pins[i];
-                if(!StarMap.ValidSurfacePin(pin.World,pin.Latitude,pin.Longitude)) return false;
-                int count=1;
-                for(int j=0;j<i;j++)
-                {
-                    var prior=pins[j];
-                    if(prior.World!=pin.World) continue;
-                    if(++count>StarMap.SurfacePinLimit ||
-                        prior.Latitude==pin.Latitude && prior.Longitude==pin.Longitude) return false;
-                }
-            }
-            return true;
-        }
+        // Empty in saves from before places had names. RestorePins cleans or
+        // drops whatever does not hold up. A place never costs the journey.
+        public string Name;
+        public int Kind;
+        public bool Followed;
     }
 
     public sealed partial class StarMap
@@ -103,19 +94,26 @@ namespace Heliopause
         internal void CapturePins(JourneyRecord state)
         {
             state.SurfacePins=new(OceanWorld.WorldCount);
-            // Replaying the entries oldest first tracks the last selected
-            // landmark on each world without a separate active-pin index.
             for(int world=0;world<OceanWorld.WorldCount;world++)
                 for(int i=0;i<SurfacePinCount(world);i++)
-                    if(TrySurfacePin(world,i,out double lat,out double lon))
-                        state.SurfacePins.Add(new SurfacePinRecord {World=world,Latitude=lat,Longitude=lon});
+                {
+                    var place=Place(world,i);
+                    state.SurfacePins.Add(new SurfacePinRecord {World=world,Latitude=place.Latitude,Longitude=place.Longitude,
+                        Name=place.Name,Kind=(int)place.Kind,Followed=Followed(world)==i});
+                }
         }
 
         internal void RestorePins(List<SurfacePinRecord> pins)
         {
             ClearSurfacePins();
             if(pins==null) return;
-            foreach(var pin in pins) SetSurfacePin(pin.World,pin.Latitude,pin.Longitude);
+            foreach(var pin in pins)
+            {
+                int index=AddPlace(pin.World,new Landmark {Latitude=pin.Latitude,Longitude=pin.Longitude,
+                    Name=pin.Name,Kind=Landmark.ValidKind(pin.Kind)?(PlaceKind)pin.Kind:PlaceKind.Flag});
+                // Older saves listed the followed pin of each world last.
+                if(index>=0 && (pin.Followed || string.IsNullOrEmpty(pin.Name))) followed[pin.World]=index;
+            }
         }
     }
 
@@ -281,25 +279,38 @@ namespace Heliopause
         {
             public Vector3 Point, Normal;
             public float Speed;
-            public bool Direct, Patched;
+            public bool Direct, Patched, Slap;
+            public Vector3 Slide; // along the skin, in ship axes
+            public int Ground;    // what it struck, see HullWound.Ground
             internal bool Valid => Point.sqrMagnitude<10000 && Normal.sqrMagnitude is >.99f and <1.01f &&
-                Speed>2 && float.IsFinite(Speed);
+                Speed>2 && float.IsFinite(Speed) && Slide.sqrMagnitude<100000 && Ground is >=0 and <=HullWound.Ground.Limit;
         }
+
+        // A place where the load-bearing frame gave way. It stays bent under
+        // its brace until a full service.
+        [Serializable]
+        internal struct FrameRecord
+        {
+            public Vector3 Point;
+            public bool Eroded, Braced;
+        }
+        internal const int FrameLimit=4;
+        readonly List<FrameRecord> frames=new();
 
         // Reapply contacts rather than serializing modified vertex buffers.
         // A long scrape can produce many tiny overlapping dents.
         internal const int Limit=64;
         readonly List<StrikeRecord> strikes=new();
-        void RecordStrike(Vector3 point,Vector3 normal,float speed,bool direct)
+        void RecordStrike(in StrikeRecord hit)
         {
             if(strikes.Count==Limit)
             {
                 int weakest=0;
                 for(int i=1;i<Limit;i++) if(strikes[i].Speed<strikes[weakest].Speed) weakest=i;
-                if(speed<=strikes[weakest].Speed) return;
+                if(hit.Speed<=strikes[weakest].Speed) return;
                 strikes.RemoveAt(weakest);
             }
-            strikes.Add(new StrikeRecord { Point=point,Normal=normal,Speed=speed,Direct=direct });
+            strikes.Add(hit);
         }
 
         internal void Capture(JourneyRecord state)
@@ -310,6 +321,8 @@ namespace Heliopause
             state.LostGear=0;
             state.Pressure=Pressure;
             state.Strikes=strikes.ToArray();
+            state.Frames=frames.ToArray();
+            state.Erosion=Erosion;
             for(int i=0;i<broken.Length;i++) if(broken[i]) state.LostGear|=1<<i;
         }
 
@@ -318,7 +331,9 @@ namespace Heliopause
             Pressure=state.Pressure;
             ambient=WorldAtmosphere.Pressure(OceanWorld.World,game.Altitude,game.weather.Airflow.PressureSeverity);
             strikes.AddRange(state.Strikes);
-            foreach(var hit in strikes) Strike(hit.Point,hit.Normal,hit.Speed,hit.Direct,true,hit.Patched);
+            foreach(var hit in strikes) Strike(hit,true);
+            Erosion=state.Erosion;
+            skin.Erode(Erosion);
             for(int i=0;i<broken.Length;i++)
             {
                 if((state.LostGear & (1<<i))==0) continue;
@@ -337,6 +352,9 @@ namespace Heliopause
                 if(FrameAnchor==Vector3.zero && strikes.Count>0) FrameAnchor=strikes[^1].Point;
                 LossPoint=FrameAnchor;
             }
+            if(state.Frames?.Length>0) frames.AddRange(state.Frames);
+            else if(Integrity==0) frames.Add(new FrameRecord { Point=FrameAnchor,Eroded=FrameEroded });
+            foreach(var frame in frames) Show(frame);
         }
     }
 }

@@ -13,12 +13,29 @@ Shader "Heliopause/Suit"
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" "UniversalMaterialType"="Lit" }
         HLSLINCLUDE
         #pragma target 4.5
+        #pragma multi_compile_local _ _CROWD _CROWD_LOOSE _CROWD_FAR
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "../../Shaders/Crowd.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4x4 _Rest; // object space to the wearer's rest pose, in metres
             half4 _BaseColor;
             half _Smoothness, _Metallic, _Kind;
         CBUFFER_END
+
+        // One mesh carries every finish in a crowd. Look the values up by
+        // paint, and shade them with the code of the single suit below.
+        #if CROWD
+            static half4 crowdColor;
+            static half crowdSmooth, crowdMetal, crowdKind;
+            static uint crowdWorn;
+            #define _BaseColor crowdColor
+            #define _Smoothness crowdSmooth
+            #define _Metallic crowdMetal
+            #define _Kind crowdKind
+            #define TURN(v) Turn(turn,v)
+        #else
+            #define TURN(v) mul((float3x3)UNITY_MATRIX_M,v)
+        #endif
 
         // Every part of the suit shares one rest pose, so a pattern crosses the
         // seams between sleeve, cuff and glove without texture coordinates.
@@ -26,7 +43,11 @@ Shader "Heliopause/Suit"
         struct Wear { float swell, wet; bool suit, chest; };
         Wear Worn()
         {
-            uint v=unity_RendererUserValue;
+            #if CROWD
+                uint v=crowdWorn;
+            #else
+                uint v=unity_RendererUserValue;
+            #endif
             Wear w;
             w.swell=(v&255)/127.5;
             w.wet=((v>>8)&255)/255.0;
@@ -35,7 +56,15 @@ Shader "Heliopause/Suit"
             return w;
         }
 
-        struct Cloth { float4 p : POSITION; float3 n : NORMAL; };
+        struct Cloth
+        {
+            float4 p : POSITION;
+            float3 n : NORMAL;
+            #if CROWD
+                float4 tag : TEXCOORD0; // bone, paint
+                uint id : SV_InstanceID;
+            #endif
+        };
         struct Fit
         {
             float4 positionCS : SV_POSITION;
@@ -43,17 +72,50 @@ Shader "Heliopause/Suit"
             float3 n : TEXCOORD1;
             float3 rest : TEXCOORD2;
             float3 restN : TEXCOORD3;
+            #if CROWD
+                nointerpolation float4 turn : TEXCOORD4;
+                nointerpolation uint2 who : TEXCOORD5;
+                nointerpolation half4 tab : TEXCOORD6;
+            #endif
         };
+
+        #if CROWD
+        void Wearing(Fit i)
+        {
+            float4 paint=_CrowdPaint[i.who.y], gloss=_CrowdGloss[i.who.y];
+            crowdWorn=i.who.x;
+            crowdKind=paint.w;
+            crowdColor=half4(gloss.w>.5?i.tab.rgb:paint.rgb,1);
+            crowdSmooth=gloss.x;
+            crowdMetal=gloss.y;
+            #ifndef _CROWD
+                Fray(i.positionCS.xy,i.tab.a);
+            #endif
+        }
+        #endif
 
         Fit Dress(Cloth v)
         {
-            Wear worn=Worn();
             Fit o;
             float3 p=v.p.xyz;
+            #if CROWD
+                Stand at=Pose(v.tag,v.id);
+                float4 turn=at.turn;
+                crowdWorn=at.worn;
+                o.turn=turn;
+                o.who=uint2(at.worn,at.paint);
+                o.tab=at.tab;
+            #endif
+            Wear worn=Worn();
             o.rest=worn.suit?mul(_Rest,float4(p,1)).xyz:p;
             o.restN=normalize(worn.suit?mul((float3x3)_Rest,v.n):v.n);
-            o.p=TransformObjectToWorld(p);
-            o.n=TransformObjectToWorldNormal(v.n);
+            #if CROWD
+                o.p=at.shift+TURN(p);
+                o.n=TURN(v.n);
+            #else
+                o.p=TransformObjectToWorld(p);
+                o.n=TransformObjectToWorldNormal(v.n);
+            #endif
             // The ribs lift the front and sides between the belt and the neck
             // ring. Straps and plates ride on the same smooth displacement.
             float lift=smoothstep(.98,1.14,o.rest.y)*(1-smoothstep(1.29,1.37,o.rest.y))*worn.swell;
@@ -64,7 +126,7 @@ Shader "Heliopause/Suit"
                 shift*=lift;
                 float3x3 rest=(float3x3)_Rest;
                 float3 os=mul(shift,rest)/max(1.e-8,dot(rest[0],rest[0]));
-                o.p+=mul((float3x3)UNITY_MATRIX_M,os);
+                o.p+=TURN(os);
             }
             // The exported collar and the tops of the straps are pressed flat, in
             // their own order, under the gaiter of the neck ring.
@@ -73,13 +135,19 @@ Shader "Heliopause/Suit"
             {
                 float press=.9*proud*(1-smoothstep(1,1.25,length((o.rest.xz+float2(0,.004))/float2(.166,.162))));
                 float3x3 rest=(float3x3)_Rest;
-                o.p-=mul((float3x3)UNITY_MATRIX_M,rest[1]*(press/max(1.e-8,dot(rest[1],rest[1]))));
+                o.p-=TURN(rest[1]*(press/max(1.e-8,dot(rest[1],rest[1]))));
             }
             o.positionCS=TransformWorldToHClip(o.p);
             return o;
         }
 
-        half4 Depth(Fit i) : SV_Target { return i.positionCS.z; }
+        half4 Depth(Fit i) : SV_Target
+        {
+            #if CROWD
+                Wearing(i);
+            #endif
+            return i.positionCS.z;
+        }
         ENDHLSL
 
         Pass
@@ -121,6 +189,9 @@ Shader "Heliopause/Suit"
             float4 Lumps(float3 q)
             {
                 float3 x=mul(Askew,q);
+                #ifdef _CROWD_FAR
+                    return float4(.5,0,0,0);
+                #endif
                 float3 i=floor(x), w=x-i;
                 float3 u=w*w*w*(w*(w*6-15)+10), du=30*w*w*(w*(w-2)+1);
                 float a=Hash(i), b=Hash(i+float3(1,0,0)), c=Hash(i+float3(0,1,0)), d=Hash(i+float3(1,1,0));
@@ -134,6 +205,9 @@ Shader "Heliopause/Suit"
             // w the height above the bottom of the fold from 0 to 1.
             float4 Fold(float3 p,float3 scale,float height)
             {
+                #ifdef _CROWD_FAR
+                    return float4(0,0,0,.62);
+                #endif
                 float4 n=Lumps(p*scale), m=Lumps(p*scale*2.3+17);
                 n=float4(n.x*.74+m.x*.26,n.yzw*.74+m.yzw*.60);
                 float t=2*n.x-1, r=saturate(abs(t)*1.35);
@@ -309,10 +383,42 @@ Shader "Heliopause/Suit"
                 return f;
             }
 
+            #ifdef _CROWD_FAR
+            // One picture of the sky and the land serves every small dome.
+            TEXTURECUBE(_DomeSky);
+            SAMPLER(sampler_DomeSky);
+            half3 Dome(Fit i,float3 v)
+            {
+                // The glass is an ellipsoid whatever shape the triangles have.
+                float3 n=normalize(Turn(i.turn,(i.rest-float3(0,1.538,.012))/float3(.0243,.0470,.0258)));
+                float nv=saturate(dot(n,v)), graze=smoothstep(.42,.05,nv);
+                float3 r=reflect(-v,n), L=_MainLightPosition.xyz;
+                half3 scene=SAMPLE_TEXTURECUBE_BIAS(_DomeSky,sampler_DomeSky,r,0).rgb;
+                half3 coat=lerp(half3(.415,.382,.340),half3(.95,.95,.94),graze*graze);
+                half3 ambient=SampleSH(n);
+                half level=dot(scene,half3(.3,.6,.1))/max(.01,dot(ambient,half3(.3,.6,.1)));
+                half3 color=scene*coat*lerp(.62,1,smoothstep(0,.9,level))+.12*scene;
+                float3 sun=_MainLightColor.rgb*MainLightRealtimeShadow(TransformWorldToShadowCoord(i.p));
+                float off=length(r-L), px=fwidth(off);
+                color+=sun*(1-smoothstep(.30,.85,_LocalSun.w))*
+                    (24*smoothstep(.019+px,.012-px*.5,off)*saturate(.019/max(px,.004))+.07*exp(-off*off/.0011));
+                half3 soil=lerp(half3(.20,.17,.125),half3(.38,.22,.115),Aerosol(_WorldVariant));
+                color=lerp(color,soil*(ambient+sun*saturate(dot(n,L))*.8),.12*smoothstep(1.555,1.450,i.rest.y));
+                return color*lerp(.28,1,smoothstep(1.4375,1.4455,i.rest.y));
+            }
+            #endif
+
             half4 Shade(Fit i) : SV_Target
             {
+                #if CROWD
+                    Wearing(i);
+                    float4 turn=i.turn;
+                #endif
                 Wear worn=Worn();
                 float3 v=GetWorldSpaceNormalizeViewDir(i.p);
+                #ifdef _CROWD_FAR
+                    if(_Kind>6.5) return half4(BlendDistanceFog(Dome(i,v),i.positionCS),1);
+                #endif
                 float3 n=normalize(i.n), restN=normalize(i.restN);
                 float3 dx=ddx(i.rest), dy=ddy(i.rest);
                 float footprint=max(length(dx),length(dy));
@@ -325,7 +431,7 @@ Shader "Heliopause/Suit"
                 if(worn.suit && (_Kind<.5 || _Kind>3.5 && _Kind<4.5)) slope+=restN-Limb(i.rest,restN);
                 slope-=restN*dot(slope,restN);
                 float3 os=worn.suit?mul(slope,rest)/sqrt(max(1.e-8,dot(rest[0],rest[0]))):slope;
-                float3 tilt=mul((float3x3)UNITY_MATRIX_M,os);
+                float3 tilt=TURN(os);
                 tilt*=length(slope)/max(1.e-6,length(tilt));
                 n=normalize(n-tilt);
 
@@ -350,6 +456,12 @@ Shader "Heliopause/Suit"
                 }
                 // The neck ring lamps come up as the daylight goes.
                 if(_Kind>5.5) s.emission=half3(5.2,4.7,3.9)*(1-smoothstep(.10,.55,dot(GroundLight(),.333)));
+
+                #ifdef _CROWD_FAR
+                    // Lenses of a vehicle, lit by its own switches.
+                    float lens=_CrowdGloss[i.who.y].z;
+                    if(lens>.5 && (i.who.x>>(lens>1.5?27:26)&1)) s.emission=lens>1.5?half3(2.1,.04,.01):half3(3.4,4,4.2);
+                #endif
 
                 GIParams gi=(GIParams)0;
                 gi.positionWS=i.p;
@@ -443,7 +555,13 @@ Shader "Heliopause/Suit"
             #pragma vertex Dress
             #pragma fragment Normals
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
-            half4 Normals(Fit i) : SV_Target { return half4(PackNormalWSToTexture(normalize(i.n)),0); }
+            half4 Normals(Fit i) : SV_Target
+            {
+                #if CROWD
+                    Wearing(i);
+                #endif
+                return half4(PackNormalWSToTexture(normalize(i.n)),0);
+            }
             ENDHLSL
         }
     }

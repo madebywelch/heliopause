@@ -1,0 +1,140 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Named places seen from the ground. The followed one keeps the full
+    // marker with its cue at the edge of the view. The rest stay quiet: only
+    // the nearest few, outdoors, and only where they really are on screen.
+    public sealed partial class Instruments
+    {
+        const int QuietPlaces=6;
+        const float QuietReach=5000, Arrived=5;
+        readonly List<(float metres,Landmark place,string owner)> around=new();
+        readonly List<Rect> placeTags=new();
+
+        // A point over the ground at a place, in the frame the camera uses.
+        Vector3 PlacePoint(double latitude,double longitude,float lift)
+        {
+            double east=latitude*OceanWorld.Radius,north=longitude*OceanWorld.Radius;
+            // Anchor open-water marks at mean sea level, independent of wave phase.
+            float height=Mathf.Max(OceanWorld.Height(east,north),OceanWorld.Waterline(east,north)-OpenOcean.Draft)+lift;
+            var offset=SurfaceOffset(game,east,north,height);
+            if(game.Seat!=Expedition.Station.Helm && !game.InOrbit && !game.Hovering)
+            {
+                // Walks and rides happen on the flat grid beside the ship, so
+                // the marker has to use the same grid all the way.
+                var grid=new Vector2((float)((latitude-game.Latitude)*OceanWorld.Radius),
+                    (float)(Math.IEEERemainder(longitude-game.SurfaceAngle,2*Math.PI)*OceanWorld.Radius));
+                if(grid.sqrMagnitude<Expedition.GridReach*Expedition.GridReach)
+                    offset=new Vector3(grid.x,height-game.Local.Position.y,grid.y);
+            }
+            return Quaternion.Inverse(game.Rotation)*offset;
+        }
+
+        void DrawFollowed(float w,float h,float scale,(Rect icon,Rect caption) freight,Rect navigation)
+        {
+            placeTags.Clear();
+            placeTags.Add(freight.icon);
+            placeTags.Add(freight.caption);
+            placeTags.Add(navigation);
+            int world=OceanWorld.World,index=game.Map.Followed(world);
+            if(index>=0 && SurfacePin(out var point))
+            {
+                var place=game.Map.Place(world,index);
+                if(Vector3.Distance(point,game.eyes.transform.position)>Arrived)
+                {
+                    var tint=Landmark.Tint(place.Kind);
+                    var (icon,caption)=DrawPin(w,h,scale,point,place.Name,tint,freight,navigation,place.Kind);
+                    placeTags.Add(icon);
+                    placeTags.Add(caption);
+                }
+            }
+            if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
+                (game.Seat==Expedition.Station.Riding?game.Trike?.Inside==false:game.Outside && Inventory.OnFoot(game)))
+                DrawAround(w,h,scale,index);
+        }
+
+        void DrawAround(float w,float h,float scale,int skip)
+        {
+            around.Clear();
+            if(!game.Standing(out int world,out double lat,out double lon)) return;
+            void Consider(in Landmark place,string owner)
+            {
+                float metres=Expedition.Course(game,lat,lon,place.Latitude,place.Longitude).magnitude;
+                if(metres is >Arrived and <QuietReach) around.Add((metres,place,owner));
+            }
+            for(int i=0;i<game.Map.SurfacePinCount(world);i++) if(i!=skip) Consider(game.Map.Place(world,i),null);
+            if(game.Crew?.Active==true && game.Crew.Get<CrewPlaces>() is CrewPlaces crew)
+                foreach(var (owner,place) in crew.On(world)) if(!game.Map.Known(world,place)) Consider(place,owner);
+            around.Sort((a,b)=>a.metres.CompareTo(b.metres));
+            for(int i=0;i<Mathf.Min(around.Count,QuietPlaces);i++)
+            {
+                // Only the few that are drawn pay for a look at the terrain.
+                var (metres,place,owner)=around[i];
+                var point=PlacePoint(place.Latitude,place.Longitude,2);
+                if(game.eyes.transform.InverseTransformPoint(point).z<=0) continue;
+                Vector2 pin=game.eyes.WorldToScreenPoint(point)/scale;
+                pin.y=h-pin.y;
+                if(pin.x<24 || pin.x>w-24 || pin.y<66 || pin.y>h-146) continue;
+                // Dim until looked at, so a settled valley does not glow.
+                float gaze=1-Mathf.Clamp01((Mathf.Abs(pin.x-w*.5f)-60)/160);
+                var tint=Landmark.Tint(place.Kind);
+                tint.a=Mathf.Lerp(.62f,.95f,gaze);
+                var sign=new Rect(pin.x-11,pin.y-11,22,22);
+                if(StarMap.Overlaps(placeTags,sign)) continue;
+                game.Map.Signs.Draw(pin,21,place.Kind,tint);
+                placeTags.Add(sign);
+                // Name, owner and distance are drawn apart, so that a changing
+                // distance does not join a new line of text every frame.
+                string range=StarMap.Range(metres);
+                face.fontSize=13;
+                float name=StarMap.Measure(face,place.Name)+14,by=owner==null?0:StarMap.Measure(face,owner)+14;
+                float width=name+by+StarMap.Measure(face,range)+18;
+                var tag=new Rect(Mathf.Clamp(pin.x-width*.5f,8,w-width-8),pin.y+14,width,23);
+                if(StarMap.Overlaps(placeTags,tag)) continue;
+                placeTags.Add(tag);
+                var back=panel;
+                back.a*=.85f*tint.a;
+                Fill(tag.x,tag.y,tag.width,tag.height,back);
+                Text(tag.x+9,tag.y-3,place.Name,13,tint,width);
+                if(owner!=null) Text(tag.x+9+name,tag.y-3,owner,13,frost,width);
+                Text(tag.x+9+name+by,tag.y-3,range,13,tint,width);
+            }
+        }
+    }
+
+    public sealed partial class Avionics
+    {
+        // The other places within the chart's range, the nearest with a name.
+        void PlaceMarks(Panel p,Vector2 centre,float heading)
+        {
+            int world=OceanWorld.World,count=game.Map.SurfacePinCount(world);
+            int nearest=-1;
+            float closest=88;
+            Vector2 At(int i)
+            {
+                var place=game.Map.Place(world,i);
+                return TerrainChart.Relative(SiteVector(game.Latitude,game.SurfaceAngle,place.Latitude,place.Longitude),heading)*(96/chart.Range);
+            }
+            for(int i=0;i<count;i++)
+            {
+                float d=At(i).magnitude;
+                if(i==game.Map.Followed(world) || d>=closest || d<9) continue;
+                closest=d;
+                nearest=i;
+            }
+            for(int i=0;i<count;i++)
+            {
+                var at=At(i);
+                if(i==game.Map.Followed(world) || at.sqrMagnitude>88*88) continue;
+                var place=game.Map.Place(world,i);
+                var tint=Landmark.Tint(place.Kind);
+                foreach(var stroke in Landmark.Sign(place.Kind))
+                    for(int n=1;n<stroke.Length;n++) p.Line(centre+at+stroke[n-1]*5.5f,centre+at+stroke[n]*5.5f,1.8f,tint);
+                if(i==nearest) p.Text(centre.x+at.x,centre.y+at.y-19,place.Name.ToUpperInvariant(),12,tint,true,74);
+            }
+        }
+    }
+}

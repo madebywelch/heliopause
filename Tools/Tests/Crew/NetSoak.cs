@@ -84,7 +84,7 @@ namespace Heliopause
             foreach(var (name,peers,weather,trouble) in new[]
             {
                 ("lan-4",4,tcp,false),("home-4",4,home,true),("far-4",4,far,true),("datagram-4",4,datagram,true),
-                ("home-16",16,home,true),("datagram-16",16,datagram,true),("home-64",64,home,true)
+                ("reach-16",16,home,true),("reach-64",64,home,true),("home-16",16,home,true),("datagram-16",16,datagram,true),("home-64",64,home,true)
             })
                 if(only=="" || name.StartsWith(only,StringComparison.Ordinal)) One(print,name,peers,weather,trouble);
         }
@@ -92,6 +92,7 @@ namespace Heliopause
         static void One(Action<string> print,string name,int count,BadLink.Weather weather,bool trouble)
         {
             const byte tag=6;
+            bool reach=name.StartsWith("reach",StringComparison.Ordinal);
             const double begin=10000,length=120,frame=1/60d,interval=1/15d;
             var host=new CrewPilot[count];
             for(int i=0;i<count;i++) host[i]=new CrewPilot { Peer=i,Aboard=i };
@@ -231,7 +232,9 @@ namespace Heliopause
                 foreach(var pilot in host) if(pilot.Heard) output.Observe(pilot.Peer,pilot.Frame);
                 foreach(var p in peers)
                 {
-                    var bytes=output.Write(p.There,t,tag,p.Number);
+                    // Pilots 0 and 1 of every four are parked side by side. The
+                    // others count as over the horizon for this reader.
+                    var bytes=output.Write(p.There,t,tag,p.Number,reach && !still?id=>id/4==p.Number/4?0:1:null);
                     if(bytes.Length==0) continue;
                     watch.Stop();
                     p.Down.Send(t,bytes);

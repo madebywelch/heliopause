@@ -1,0 +1,232 @@
+using System;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // One lasting injury to the hull, in ship metres. Everything the crew can
+    // see of it follows from these few numbers, so every pilot sees the same.
+    internal readonly struct HullWound
+    {
+        internal enum Kind : byte { Blow, Slap, Frame, Eaten }
+
+        internal readonly Kind kind;
+        internal readonly Vector3 point,inward,way;
+        internal readonly float speed,wreck,radius,depth,drag,seed;
+        internal readonly Color32 dust;
+        internal readonly bool torn,mended;
+
+        internal const float Belt=1.55f;
+        // The keel and crown run out into fairings beyond these stations.
+        internal static float Station(Vector3 anchor,bool sounder) => Mathf.Clamp(anchor.z,sounder ? -16.4f : -11.6f,11.4f);
+
+        // Crumpling at the contact starts above the 2 m/s elastic limit and is
+        // complete at 10 m/s. Above that whole frames give way, up to a wreck.
+        internal static float Dent(float speed) => Mathf.Clamp01((speed*speed-4)/96);
+        internal static float Wreck(float speed) => Mathf.Sqrt(Mathf.Clamp01((speed*speed-100)/2400));
+
+        HullWound(Kind kind,Vector3 point,Vector3 inward,Vector3 slide,float speed,int ground,bool torn,bool mended)
+        {
+            this.kind=kind; this.point=point; this.inward=inward; this.speed=speed; this.torn=torn; this.mended=mended;
+            wreck=kind==Kind.Blow ? Wreck(speed) : 1;
+            radius=kind switch { Kind.Blow=>.36f+1.02f*Dent(speed)+1.75f*wreck, Kind.Frame=>Belt, Kind.Slap=>3.4f, _=>2.3f };
+            depth=kind switch { Kind.Blow=>.024f+.30f*Dent(speed)+.80f*wreck, Kind.Frame=>.58f, Kind.Slap=>.10f*Mathf.InverseLerp(5,30,speed), _=>.10f };
+            slide-=inward*Vector3.Dot(slide,inward);
+            float run=slide.magnitude;
+            way=run>.05f ? slide/run : Vector3.zero;
+            drag=Mathf.Clamp01(run/14);
+            seed=Mathf.Abs(point.x*3.1f+point.y*7.7f+point.z*1.9f)%6.283f;
+            dust=Ground.Tint(ground);
+        }
+
+        internal static HullWound Blow(Vector3 point,Vector3 inward,Vector3 slide,float speed,int ground,bool torn,bool mended) =>
+            new(Kind.Blow,point,inward,slide,speed,ground,torn,mended);
+        // Water loads every plate at once. It dishes them between the frames.
+        internal static HullWound Slap(Vector3 point,Vector3 inward,float speed) =>
+            new(Kind.Slap,point,inward,Vector3.zero,speed,0,false,false);
+        internal static HullWound Failure(Vector3 anchor,bool eroded,bool braced,bool sounder)
+        {
+            var at=new Vector3(anchor.x,anchor.y,Station(anchor,sounder));
+            var axis=new Vector3(0,Axis,at.z);
+            var inward=axis-at;
+            inward=inward.sqrMagnitude>.01f ? inward.normalized : Vector3.down;
+            return new(eroded ? Kind.Eaten : Kind.Frame,at,inward,Vector3.zero,0,0,false,braced);
+        }
+
+        internal const float Axis=.9f;
+        internal float Reach => kind==Kind.Frame ? 9 : radius*(1+.7f*drag);
+
+        internal bool Near(Vector3 p) => kind==Kind.Frame ? Mathf.Abs(p.z-point.z)<Belt+.3f : (p-point).sqrMagnitude<Reach*Reach;
+        internal bool Near(in Bounds b) => kind==Kind.Frame ? b.min.z<point.z+Belt+.3f && b.max.z>point.z-Belt-.3f :
+            b.SqrDistance(point)<Reach*Reach;
+
+        // Soil that stays on the metal, as linear colours. The number travels
+        // with the strike.
+        internal static class Ground
+        {
+            internal const int Limit=4;
+            internal static Color32 Tint(int kind) => kind switch
+            {
+                1 => new Color32(38,38,37,255),    // crushed rock
+                2 => new Color32(21,17,12,255),    // topsoil
+                3 => new Color32(58,43,28,255),  // sand
+                4 => new Color32(178,190,204,255), // snow
+                _ => default
+            };
+
+            internal static int Under(Expedition game)
+            {
+                if(!game || game.InOrbit || game.Local.Offshore) return 0;
+                double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
+                int world=OceanWorld.World;
+                if(!OceanWorld.TryLand(world,east,north,out float height,out var normal) || game.Local.Position.y>height+19) return 0;
+                var bed=OceanWorld.Substrate(world,east,north,height,normal);
+                if(bed.y>.55f) return 1;
+                return world==3 ? 4 : OceanWorld.Biome(world)==1 ||
+                    OceanWorld.Province(east,north) is OceanWorld.Landform.Dunes or OceanWorld.Landform.SaltFlats ? 3 : 2;
+            }
+        }
+
+        internal struct Wear
+        {
+            internal float crush,scrape,eaten,soil;
+            internal Color32 dust;
+            internal Vector3 way;
+        }
+
+        static float Smooth(float a,float b,float x)
+        {
+            x=Mathf.Clamp01((x-a)/(b-a));
+            return x*x*(3-2*x);
+        }
+
+        // Flat facets that meet in sharp creases, as thin plate folds.
+        static float Wave(float t)
+        {
+            t-=Mathf.Floor(t);
+            return 4*Mathf.Abs(t-.5f)-1;
+        }
+        internal static float Fold(Vector3 p,float seed) =>
+            .42f*Wave(p.z*.83f+p.y*.47f-p.x*.31f+seed)+.34f*Wave(p.y*1.17f-p.z*.72f+p.x*.55f+seed*2.3f)+
+            .24f*Wave(p.x*1.31f+p.z*1.24f+p.y*1.05f-seed*1.7f);
+
+        // Skin hangs between the frames and stringers behind it. The spacing is
+        // a third of the plate joints that HullSurface.hlsl draws.
+        internal static float Frames(float z) => z*.74f+.16f*Mathf.Sin(z*1.13f);
+        static float Rib(Vector3 p)
+        {
+            float f=Frames(p.z)*3;
+            float ring=Mathf.Abs(f-Mathf.Round(f))/(2.22f+.54f*Mathf.Cos(p.z*1.13f));
+            float s=p.y*1.9f+p.x*.35f;
+            float rail=Mathf.Abs(s-Mathf.Round(s))/1.9f;
+            return Mathf.Max(1-ring/.085f,.7f*(1-rail/.075f));
+        }
+
+        // Metres that a point on the rest skin moves, and how it is marked.
+        internal static Vector3 Move(Vector3 p,ReadOnlySpan<HullWound> wounds,bool sounder,out Wear wear)
+        {
+            wear=default;
+            Vector3 sum=Vector3.zero,pressed=Vector3.zero,proud=Vector3.zero;
+            float room=-1,frame=0;
+            foreach(var w in wounds)
+            {
+                if(!w.Near(p)) continue;
+                if(room<0)
+                {
+                    frame=KestrelLiner.Openings(p);
+                    if(frame<=.01f) return Vector3.zero;
+                    room=Mathf.Max(.001f,KestrelLiner.Clearance(p,sounder)-.03f);
+                }
+                if(w.kind==Kind.Blow) w.Press(p,ref pressed,ref wear);
+                else if(w.kind==Kind.Frame) w.Buckle(p,ref sum,ref proud,ref wear);
+                else if(w.kind==Kind.Slap) sum+=w.inward*(w.depth*(1-Smooth(.5f,1,(p-w.point).magnitude/w.radius))*(1-Mathf.Max(0,Rib(p))));
+                else w.Rot(p,ref sum,ref wear);
+            }
+            if(room<0) return Vector3.zero;
+            sum+=pressed;
+            // Folds pile up against the liner but never pass it. The clearance
+            // is a distance, so this holds for any direction of travel.
+            float edge=Mathf.Clamp01(frame/.12f);
+            wear.crush=Mathf.Clamp01(wear.crush)*edge;
+            wear.eaten=Mathf.Clamp01(wear.eaten)*edge;
+            float length=sum.magnitude,limit=.88f*room;
+            if(length>1e-5f) sum*=limit*(float)Math.Tanh(length/limit)/length;
+            return sum+proud*Smooth(0,.30f,frame);
+        }
+
+        void Press(Vector3 p,ref Vector3 sum,ref Wear wear)
+        {
+            var d=p-point;
+            float along=Vector3.Dot(d,inward);
+            var flat=d-inward*along;
+            if(drag>0) flat-=way*(Vector3.Dot(flat,way)*(1-1/(1+.7f*drag)));
+            float r=flat.magnitude/radius, deep=Mathf.Abs(along)/radius;
+            if(r>=1 || deep>=1) return;
+            float hold=1-Smooth(.45f,1,deep);
+            // The ground is a face, not a point. Whatever stands proud of it is
+            // driven back to it, so a rounded bow goes flat.
+            float push=depth*(1-Smooth(.10f,.88f,r))*hold-Mathf.Max(along,-.3f*radius)*hold;
+            push=.5f*(push+Mathf.Sqrt(push*push+.0012f))*hold*(1-Smooth(.86f,1,r));
+            float ring=Mathf.Clamp01(4.4f*r*(1-r)), fold=Fold(p,seed);
+            float amount=push+Mathf.Min(.17f,.34f*depth)*ring*hold*fold;
+            float rib=Mathf.Max(0,Rib(p));
+            amount-=Mathf.Min(.45f*amount,(.022f+.075f*wreck)*rib*hold*(1-Smooth(.7f,1,r)));
+            // Metal that an earlier blow drove in is no longer in the way. The next
+            // one from that side only packs it tighter. Contacts keep their order.
+            float grown=amount<=0 ? amount : Mathf.Max(.15f*amount,amount-Mathf.Max(0,Vector3.Dot(sum,inward)));
+            sum+=inward*grown+way*(.24f*drag*push*(amount>1e-4f ? grown/amount : 1));
+
+            float crush=Mathf.Clamp01(1.15f*push)+.42f*(Dent(speed)*.4f+wreck)*ring*hold*(.6f+.4f*fold);
+            wear.crush=Mathf.Max(wear.crush,crush);
+            float patch=Smooth(.01f,.10f,push)*(1-Smooth(.55f,1,r));
+            float scrape=patch*Mathf.Clamp01(.15f+drag)*Mathf.Clamp01(speed/9)*(way==Vector3.zero?0:1);
+            if(scrape>wear.scrape) { wear.scrape=scrape; wear.way=way; }
+            float soil=dust.a==0 ? 0 : (1-Smooth(.35f,1,r))*hold*Mathf.Clamp01(speed/16);
+            if(soil>wear.soil) { wear.soil=soil; wear.dust=dust; }
+        }
+
+        // Metres forward of the crease, which wanders as it goes round.
+        float Past(Vector3 p,float turn) => p.z-point.z-.16f*Mathf.Sin(2*turn+seed)-.10f*Wave(turn*.95f+seed);
+
+        // The sheet parts along stretches of the crease.
+        internal bool Parted(Vector3 p)
+        {
+            if(kind!=Kind.Frame || mended) return false;
+            float dz=Past(p,Mathf.Atan2(p.y-Axis,p.x));
+            return Mathf.Abs(dz+.03f)<.10f*(.35f+Fold(p*1.3f,seed*1.9f));
+        }
+
+        // The skin round a broken frame folds like a crushed can. One half of
+        // the hull is driven under the other, so a step runs right round it. The
+        // upper lap stands proud, where the lining leaves no room behind.
+        void Buckle(Vector3 p,ref Vector3 sum,ref Vector3 proud,ref Wear wear)
+        {
+            var arm=new Vector2(p.x,p.y-Axis);
+            float reach=arm.magnitude;
+            if(reach<.05f) return;
+            arm/=reach;
+            float turn=Mathf.Atan2(arm.y,arm.x),dz=Past(p,turn);
+            float r=Mathf.Abs(dz)/Belt;
+            if(r>=1) return;
+            float side=.74f+.26f*Mathf.Clamp01(-(arm.x*inward.x+arm.y*inward.y)*1.2f);
+            float fall=(1-r)*(1-r);
+            float swell=Mathf.Max(0,1-Mathf.Abs(r-.58f)/.30f);
+            float amount=side*(depth*fall-.085f*swell*swell);
+            float cross=.12f*(1-r)*side*Wave(dz*.9f+turn*1.05f+seed)*Wave(dz*.9f-turn*1.05f);
+            amount+=cross;
+            var outward=new Vector3(arm.x,arm.y,0);
+            sum-=outward*(dz<0 ? amount : .35f*amount);
+            proud+=outward*Mathf.Max(0,-cross);
+            if(dz>0) proud+=outward*(side*.42f*Smooth(0,.10f,dz)*(1-r)*(1+.45f*Fold(p*1.7f,seed)));
+            wear.crush=Mathf.Max(wear.crush,side*Mathf.Min(1,1.9f*(1-r)));
+        }
+
+        void Rot(Vector3 p,ref Vector3 sum,ref Wear wear)
+        {
+            float r=(p-point).magnitude/radius;
+            if(r>=1) return;
+            float eaten=(1-Smooth(.25f,1,r))*(1+.35f*Fold(p*1.9f,seed));
+            sum+=inward*(depth*(1-Smooth(0,.8f,r))*(1-.7f*Mathf.Max(0,Rib(p))));
+            wear.eaten=Mathf.Max(wear.eaten,eaten);
+        }
+    }
+}

@@ -13,6 +13,7 @@ namespace Heliopause
             new(80,195,190,255), new(226,144,60,255),
             new(98,161,230,255), new(218,100,90,255)
         };
+        internal static Color32 Tab(int peer) => Tabs[(uint)peer%Tabs.Length];
         readonly Transform body, walking, seatedPilot, helmet, eye;
         readonly Vector3 helmetOrigin;
         readonly Quaternion helmetBind;
@@ -20,14 +21,13 @@ namespace Heliopause
         readonly PilotSeat chair;
         readonly SuitSkin skin;
         Respiration lungs;
-        float phase=.5f, gait, stride, stance, airborne, look;
-        Vector3 direction;
+        SuitGait gait=new(){Phase=.5f};
         Transform parcel;
         FuelCellBody load;
         Mesh glove;
         MeshRenderer palm;
         readonly Expedition game;
-        readonly int peer;
+        int peer;
         Transform instruments;
         readonly Transform[] tools=new Transform[4];
         Tool held;
@@ -82,7 +82,7 @@ namespace Heliopause
         internal static void Mark(Transform body,int peer)
         {
             var trim=new MaterialPropertyBlock();
-            trim.SetColor("_BaseColor",Tabs[(uint)peer%Tabs.Length]);
+            trim.SetColor("_BaseColor",Tab(peer));
             foreach(var mesh in body.GetComponentsInChildren<MeshRenderer>(true))
             {
                 // Match the band on the neck ring to the woven shoulder patches.
@@ -99,6 +99,28 @@ namespace Heliopause
                     if(layers[i] && layers[i].name==tab) mesh.SetPropertyBlock(trim,i);
             }
         }
+
+        // Hand the suit to somebody else. Building one takes far longer than a
+        // frame, and in a crowd the nearest person changes all the time.
+        internal void Wear(int wearer)
+        {
+            if(peer==wearer) return;
+            Hide();
+            peer=wearer;
+            body.name="Crew "+peer;
+            Mark(body,peer);
+            lungs=new Respiration(peer);
+        }
+
+        // Take over a stride that the crowd has kept.
+        internal void Adopt(in SuitGait stride)
+        {
+            gait=stride;
+            inherited=true;
+        }
+        bool inherited;
+
+        internal bool Shown => body && body.gameObject.activeSelf;
 
         public void Show(Vector3 feet, Quaternion facing, float pitch, Vector3 velocity,
             bool seated, bool crouched, float dt, Vector3 seat=default, bool externalDeck=false)
@@ -117,13 +139,18 @@ namespace Heliopause
             if(seatedPilot && seatedPilot.gameObject.activeSelf!=seated) seatedPilot.gameObject.SetActive(seated);
             if(!body.gameObject.activeSelf) body.gameObject.SetActive(true);
             float step=Clamp(dt,0,.15f);
-            float aim=Clamp(pitch,-36,41);
-            look=snap?aim:Lerp(look,aim,1-Exp(-17*step));
             // Nothing extra is sent. The pace of the replicated feet sets the
             // effort, and the peer's own air supply says the helmet is sealed.
             bool exposed=game.Crew?.Get<CrewGear>()?.For(peer).OnSuit==true;
             lungs.Step(step,seated?0:Pow(velocity.magnitude/Footing.GroundSprint,1.5f),exposed?.6f:0);
             skin.Show(lungs,exposed?game.Visor.Wetness:0,exposed && !game.InOrbit);
+            var travel=body.InverseTransformDirection(velocity);
+            bool grounded=seated || Abs(travel.y)<.45f || Physics.Raycast(feet+body.up*.08f,-body.up,.18f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            // Somebody who steps out of the crowd arrives in mid-stride.
+            if(snap && !seated && inherited) snap=false;
+            inherited=false;
+            gait.Step(seated?Vector3.zero:travel,grounded,crouched,pitch,snap,step);
             if(seated)
             {
                 chair?.Pose(seat,externalDeck);
@@ -132,39 +159,15 @@ namespace Heliopause
                     helmet.localPosition=helmetOrigin;
                     helmet.localRotation=helmetBind;
                     var neck=chair!=null?PilotSeat.Neck:new Vector3(0,1.15f,-.042f);
-                    helmet.RotateAround(body.TransformPoint(neck),body.right,look*SuitRig.NeckGive);
+                    helmet.RotateAround(body.TransformPoint(neck),body.right,gait.Look*SuitRig.NeckGive);
                 }
                 return;
             }
             if(!walking) return;
-            var travel=body.InverseTransformDirection(velocity);
-            bool grounded=Abs(travel.y)<.45f || Physics.Raycast(feet+body.up*.08f,-body.up,.18f,
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            travel.y=0;
-            float speed=Min(5,travel.magnitude);
-            float drive=grounded && speed>.045f?Clamp01(speed/1.12f):0;
-            float low=crouched?1:0;
-            if(snap)
-            {
-                gait=drive;
-                direction=travel.normalized;
-                stance=low;
-                airborne=grounded?0:1;
-                phase=.5f;
-            }
-            stance=MoveTowards(stance,low,step/.19f);
-            airborne=Lerp(airborne,grounded?0:1,1-Exp(-15*step));
-            if(drive>0)
-            {
-                if(gait==0) phase=travel.x<-.35f?1.5f:.5f;
-                direction=Vector3.Lerp(direction,travel.normalized,gait==0?1:1-Exp(-13*step));
-                float length=SuitRig.Stride(speed,direction);
-                stride=gait==0 || snap?length:Lerp(stride,length,1-Exp(-12*step));
-                phase=Repeat(phase+speed*step/stride,2);
-            }
-            gait=MoveTowards(gait,drive,step/(drive>gait?.155f:.265f));
-            float weight=SmoothStep(0,1,gait);
-            rig.Pose(phase,direction,stride,weight,SuitRig.Sway(phase,direction,weight),stance,airborne,grounded,0,look,breath:lungs.Swell);
+            Vector3 direction=gait.Direction;
+            float weight=SmoothStep(0,1,gait.Weight);
+            rig.Pose(gait.Phase,direction,gait.Length,weight,SuitRig.Sway(gait.Phase,direction,weight),gait.Stance,gait.Airborne,
+                grounded,0,gait.Look,breath:lungs.Swell);
         }
 
         internal bool Legs(out Vector3 feet,out Vector3 left,out Vector3 leftKnee,out Vector3 right,
@@ -261,8 +264,8 @@ namespace Heliopause
             var wrist=rig.Right.Wrist;
             var elbow=wrist.parent;
             var shoulder=elbow.parent;
-            var rotation=body.rotation*Quaternion.Euler(look,0,0);
-            var eyePosition=body.TransformPoint(new Vector3(.042f,1.59f-stance*.47f,.095f));
+            var rotation=body.rotation*Quaternion.Euler(gait.Look,0,0);
+            var eyePosition=body.TransformPoint(new Vector3(.042f,1.59f-gait.Stance*.47f,.095f));
             var grip=eyePosition+rotation*(scoped?new Vector3(0,-.115f,.19f):new Vector3(.16f,-.32f,.38f));
             var upper=elbow.localPosition;
             var lower=wrist.localPosition;

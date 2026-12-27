@@ -1,0 +1,584 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object=UnityEngine.Object;
+
+namespace Heliopause
+{
+    // The fixed outside of a Kestrel or Sounder, bent, torn and scraped by its
+    // wounds. Each sheet is always rebuilt from its rest shape on a worker, so
+    // a scrape of many contacts costs one rebuild and the main thread only
+    // copies finished buffers, a few sheets a frame.
+    sealed partial class HullPlating : IDisposable
+    {
+        internal const int Limit=64;
+        const int Batch=144, Budget=90000;
+        // Leave the other cores to the frame that shows the crash.
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static readonly ParallelOptions Share=new() { MaxDegreeOfParallelism=Math.Max(2,Environment.ProcessorCount/3) };
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct Vertex
+        {
+            internal Vector3 p,n;
+            internal Color32 batch,wear;  // crush, scrape, eaten, soil
+            internal Vector3 rest;
+            internal Color32 way,dust;
+        }
+        static readonly VertexAttributeDescriptor[] layout={
+            new(VertexAttribute.Position), new(VertexAttribute.Normal),
+            new(VertexAttribute.TexCoord0,VertexAttributeFormat.UNorm8,4), new(VertexAttribute.TexCoord1,VertexAttributeFormat.UNorm8,4),
+            new(VertexAttribute.TexCoord2,VertexAttributeFormat.Float32,3),
+            new(VertexAttribute.TexCoord3,VertexAttributeFormat.UNorm8,4), new(VertexAttribute.TexCoord4,VertexAttributeFormat.UNorm8,4)
+        };
+
+        // Rest shape, with a box round every 48 triangles so that a wound only
+        // visits the metal that it reaches.
+        internal sealed class Shape
+        {
+            internal Vector3[] p,n;
+            internal int[][] faces;
+            internal Bounds[][] boxes;
+            internal Color32 batch;
+
+            internal Shape(Mesh.MeshData data)
+            {
+                int count=data.vertexCount;
+                using(var points=new NativeArray<Vector3>(count,Allocator.Persistent))
+                {
+                    data.GetVertices(points);
+                    p=points.ToArray();
+                    data.GetNormals(points);
+                    n=points.ToArray();
+                }
+                if(data.HasVertexAttribute(VertexAttribute.TexCoord0) && data.GetVertexAttributeFormat(VertexAttribute.TexCoord0)==VertexAttributeFormat.UNorm8)
+                    using(var uv=new NativeArray<Vector2>(count,Allocator.Persistent))
+                    {
+                        data.GetUVs(0,uv);
+                        byte number=(byte)Mathf.RoundToInt(uv[0].x*255);
+                        batch=new Color32(number,number,number,number);
+                    }
+                faces=new int[data.subMeshCount][];
+                boxes=new Bounds[faces.Length][];
+                for(int k=0;k<faces.Length;k++)
+                {
+                    using var list=new NativeArray<int>(data.GetSubMesh(k).indexCount,Allocator.Persistent);
+                    data.GetIndices(list,k);
+                    var face=faces[k]=list.ToArray();
+                    var box=boxes[k]=new Bounds[(face.Length+Batch-1)/Batch];
+                    for(int i=0;i<box.Length;i++)
+                    {
+                        var b=new Bounds(p[face[i*Batch]],Vector3.zero);
+                        for(int j=i*Batch;j<Math.Min(face.Length,(i+1)*Batch);j++) b.Encapsulate(p[face[j]]);
+                        box[i]=b;
+                    }
+                }
+            }
+        }
+
+        internal sealed class Sheet
+        {
+            internal MeshFilter filter;
+            internal MeshRenderer renderer;
+            internal Mesh rest,bent;
+            internal Material[] finish;
+            internal Shape shape;
+            internal bool plate,shell;
+            internal Bounds reach;  // wounds that touch this box bend the sheet
+            internal Vector3? core; // middle of a drive, which is stiffer than skin
+            internal int state; // hash of the wounds that it shows
+        }
+
+        internal sealed class Cut
+        {
+            internal Sheet sheet;
+            internal int state;
+            internal List<Vertex> vertices;
+            internal List<int>[] faces;
+            internal Bounds bounds;
+            internal Material[] paint; // cabin trim only
+        }
+
+        readonly List<Sheet> sheets=new();
+        readonly List<MeshRenderer> weathered=new();
+        readonly List<HullWound> wounds=new();
+        HullWound[] shown=Array.Empty<HullWound>();
+        readonly Dictionary<Material,Material> crumpled=new();
+        readonly bool sounder;
+        readonly Transform root;
+        readonly Queue<Cut> ready=new();
+        Task<List<Cut>> work;
+        Task preload;
+        Mesh.MeshDataArray source;
+        bool sourced,dirty;
+        MaterialPropertyBlock block;
+        WreckFx fx;
+        Expedition game;
+        float erosion;
+        Material primer,dark,brace,girder,cavity,strap;
+        Sheet loose,trim;
+        readonly KestrelModel cabin;
+        KestrelModel.Part[] linings;
+        Shape[] rooms;
+        int trimmed;
+
+        internal static bool Fixed(KestrelModel.Part part) =>
+            part.Path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque" or "Kestrel/Drives/Engine cowls";
+
+        static bool Shell(KestrelModel.Part part) => KestrelLiner.Plating(part) &&
+            (part.Name.StartsWith("Lower shell",StringComparison.Ordinal) || part.Name.StartsWith("Crown fairing",StringComparison.Ordinal) ||
+             part.Name.StartsWith("Topsides",StringComparison.Ordinal) || part.Name.StartsWith("Hatch crown",StringComparison.Ordinal) ||
+             part.Name.StartsWith("Lift well / aperture",StringComparison.Ordinal));
+
+        internal bool Bent => wounds.Count>0;
+        internal bool Working => dirty || work!=null || ready.Count>0;
+
+        internal HullPlating(KestrelModel model,MeshRenderer ports,Dictionary<KestrelModel.Part,MeshRenderer> copies,KestrelModel cabin)
+        {
+            this.cabin=cabin;
+            sounder=model.IsSounder;
+            foreach(var part in model.Parts)
+            {
+                var renderer=part.Renderer;
+                if(copies!=null && !copies.TryGetValue(part,out renderer)) continue;
+                if(KestrelLiner.Plating(part) || part.Material is "Kestrel  /  Drive  /  Pearl ceramic" or "Kestrel  /  Drive  /  Smoked pearl")
+                    weathered.Add(renderer);
+                if(!Fixed(part)) continue;
+                bool plate=KestrelLiner.Plating(part) && part.Path!="Kestrel/Drives/Engine cowls";
+                sheets.Add(new Sheet { filter=renderer.GetComponent<MeshFilter>(), renderer=renderer, rest=part.Mesh,
+                    plate=plate, shell=plate && Shell(part) });
+            }
+            // The control jets are bolted to the skin and go where it goes.
+            if(ports) sheets.Add(new Sheet { filter=ports.GetComponent<MeshFilter>(), renderer=ports, rest=ports.GetComponent<MeshFilter>().sharedMesh });
+            foreach(var sheet in sheets) sheet.reach=sheet.rest.bounds;
+            // Every finish of a drive has to move as one engine.
+            foreach(var drive in new[]{ "Port  /  Twin fixed thrust","Starboard  /  Twin fixed thrust" })
+            {
+                var pod=sheets.FindAll(s=>s.renderer.name==drive);
+                if(pod.Count==0) continue;
+                var box=pod[0].reach;
+                foreach(var sheet in pod) box.Encapsulate(sheet.reach);
+                foreach(var sheet in pod) (sheet.reach,sheet.core)=(box,box.center);
+            }
+            // The first contact has to find the skin at once.
+            var plates=sheets.FindAll(s=>s.plate);
+            root=plates[0].filter.transform.parent; // in ship axes
+            var data=Mesh.AcquireReadOnlyMeshData(plates.ConvertAll(s=>s.rest));
+            source=data;
+            sourced=true;
+            preload=Task.Run(()=>Parallel.For(0,plates.Count,Share,i=>plates[i].shape=new Shape(data[i])));
+        }
+
+        void Loaded()
+        {
+            if(!sourced || preload==null) return;
+            preload.Wait();
+            preload=null;
+            source.Dispose();
+            sourced=false;
+        }
+
+        // Nearest plate along a line. The swept proxy can stand off the skin.
+        bool Trace(Vector3 from,Vector3 way,float reach,bool shellOnly,out Vector3 contact)
+        {
+            float best=reach;
+            var ray=new Ray(from,way);
+            foreach(var sheet in sheets)
+            {
+                if(!sheet.plate || shellOnly && !sheet.shell) continue;
+                var shape=sheet.shape;
+                for(int k=0;k<shape.faces.Length;k++)
+                for(int i=0;i<shape.boxes[k].Length;i++)
+                {
+                    var box=shape.boxes[k][i];
+                    box.Expand(.01f);
+                    if(!box.IntersectRay(ray,out float entry) || entry>best) continue;
+                    var face=shape.faces[k];
+                    for(int j=i*Batch;j<Math.Min(face.Length,(i+1)*Batch);j+=3)
+                    {
+                        var a=shape.p[face[j]];
+                        var ab=shape.p[face[j+1]]-a;
+                        var ac=shape.p[face[j+2]]-a;
+                        var h=Vector3.Cross(way,ac);
+                        float det=Vector3.Dot(ab,h);
+                        if(Mathf.Abs(det)<1e-9f) continue;
+                        var offset=from-a;
+                        float u=Vector3.Dot(offset,h)/det;
+                        if(u<-.0001f || u>1.0001f) continue;
+                        var q=Vector3.Cross(offset,ab);
+                        float v=Vector3.Dot(way,q)/det;
+                        if(v<-.0001f || u+v>1.0001f) continue;
+                        float t=Vector3.Dot(ac,q)/det;
+                        if(t<0 || t>=best || Vector3.Dot(shape.n[face[j]],way)>-.2f) continue;
+                        best=t;
+                    }
+                }
+            }
+            contact=from+way*best;
+            return best<reach;
+        }
+
+        bool Nearest(Vector3 point,float reach,out Vector3 contact)
+        {
+            float best=reach*reach;
+            contact=point;
+            foreach(var sheet in sheets)
+            {
+                if(!sheet.plate) continue;
+                var shape=sheet.shape;
+                for(int k=0;k<shape.faces.Length;k++)
+                for(int i=0;i<shape.boxes[k].Length;i++)
+                {
+                    if(shape.boxes[k][i].SqrDistance(point)>=best) continue;
+                    var face=shape.faces[k];
+                    for(int j=i*Batch;j<Math.Min(face.Length,(i+1)*Batch);j++)
+                    {
+                        float distance=(shape.p[face[j]]-point).sqrMagnitude;
+                        if(distance>=best) continue;
+                        best=distance;
+                        contact=shape.p[face[j]];
+                    }
+                }
+            }
+            return best<reach*reach;
+        }
+
+        // Reports where the skin was hit, in its new shape, and whether the
+        // pressure shell is open there. False means that nothing was struck.
+        internal bool Strike(in HullDamage.StrikeRecord hit,bool rupture,out Vector3 contact,out bool opened)
+        {
+            Loaded();
+            opened=false;
+            var point=hit.Point;
+            var inward=hit.Normal.normalized;
+            float speed=hit.Speed;
+            bool faced=Trace(point-inward*.42f,inward,.84f,false,out contact);
+            if(!faced && !Nearest(point,.36f+1.02f*HullWound.Dent(speed),out contact)) return false;
+            if(rupture && Trace(point-inward*.42f,inward,.84f,true,out var shell) &&
+                (shell-KestrelLiner.Inside(shell,false,sounder)).sqrMagnitude>.14f*.14f) { contact=shell; opened=true; }
+            var wound=hit.Slap ? HullWound.Slap(contact,inward,speed) :
+                HullWound.Blow(contact,inward,hit.Slide,speed,hit.Ground,opened,hit.Patched);
+            // Drop the same contact as the saved record does, so that a loaded
+            // ship keeps its shape. Broken frames are saved beside the contacts.
+            int blows=0,weakest=-1;
+            for(int i=0;i<wounds.Count;i++)
+            {
+                if(wounds[i].kind is not (HullWound.Kind.Blow or HullWound.Kind.Slap)) continue;
+                blows++;
+                if(weakest<0 || wounds[i].speed<wounds[weakest].speed) weakest=i;
+            }
+            if(blows>=Limit)
+            {
+                if(wounds[weakest].speed>=speed) { contact+=Displacement(contact); return true; }
+                wounds.RemoveAt(weakest);
+            }
+            wounds.Add(wound);
+            Changed();
+            contact+=Displacement(contact);
+            return true;
+        }
+
+        internal bool Surface(Vector3 from,Vector3 way,out Vector3 point)
+        {
+            Loaded();
+            return Trace(from,way,14,false,out point);
+        }
+
+        // Acid storms and heat strip the paint from the whole skin at once.
+        internal void Erode(float amount)
+        {
+            if(amount==erosion || amount>0 && Mathf.Abs(amount-erosion)<.004f) return;
+            erosion=amount;
+            block ??= new MaterialPropertyBlock();
+            block.SetFloat("_Eroded",amount);
+            foreach(var face in weathered) if(face) face.SetPropertyBlock(amount>0 ? block : null);
+        }
+
+        internal void Fail(Vector3 anchor,bool eroded,bool braced)
+        {
+            var wound=HullWound.Failure(anchor,eroded,braced,sounder);
+            wounds.Add(wound);
+            Changed();
+            fx?.Dispose();
+            fx=null;
+            if(braced || eroded) return;
+            if(!game) game=Object.FindAnyObjectByType<Expedition>();
+            var opening=anchor+Displacement(anchor)-wound.inward*.10f;
+            fx=new WreckFx(root,game,opening,-wound.inward,cabin && Inside.Reached(wound));
+        }
+
+        // The same place has broken again, through its old brace.
+        internal void Forget(Vector3 anchor,bool eroded)
+        {
+            var old=HullWound.Failure(anchor,eroded,true,sounder);
+            wounds.RemoveAll(w=>w.kind==old.kind && w.point==old.point);
+        }
+
+        // What a part looks like on a whole ship. Other crews' ships copy it.
+        internal bool Whole(MeshRenderer renderer,out Mesh mesh,out Material[] paint)
+        {
+            var sheet=sheets.Find(s=>s.renderer==renderer && s.bent);
+            mesh=sheet?.rest;
+            paint=sheet?.finish;
+            return sheet!=null;
+        }
+
+        void Changed()
+        {
+            dirty=true;
+            shown=wounds.ToArray();
+        }
+
+        internal Vector3 Displacement(Vector3 p) => wounds.Count==0 ? Vector3.zero : HullWound.Move(p,shown,sounder,out _);
+
+        internal void Clear()
+        {
+            if(wounds.Count==0) return;
+            wounds.Clear();
+            fx?.Dispose();
+            fx=null;
+            Changed();
+        }
+
+        int State(Sheet sheet)
+        {
+            int hash=0;
+            foreach(var w in wounds)
+                if(w.Near(sheet.reach)) hash=HashCode.Combine(hash,w.point,w.inward,w.speed,w.way,w.torn,w.mended,w.kind);
+            return hash;
+        }
+
+        // Called once a frame by whoever owns the ship on screen.
+        internal void Pump(bool wait=false)
+        {
+            fx?.Tick();
+            if(fx?.Finished==true)
+            {
+                fx.Dispose();
+                fx=null;
+            }
+            do
+            {
+                if(work!=null && (wait || work.IsCompleted))
+                {
+                    var cuts=work.Result;
+                    work=null;
+                    if(sourced) { source.Dispose(); sourced=false; }
+                    foreach(var cut in cuts) ready.Enqueue(cut);
+                }
+                int spent=0;
+                while(ready.Count>0 && (wait || spent<Budget))
+                {
+                    var cut=ready.Dequeue();
+                    spent+=cut.vertices?.Count??0;
+                    Show(cut);
+                }
+                if(dirty && work==null && ready.Count==0) Launch();
+            }
+            while(wait && Working);
+        }
+
+        void Launch()
+        {
+            dirty=false;
+            Loaded();
+            var jobs=new List<Sheet>();
+            var states=new List<int>();
+            foreach(var sheet in sheets)
+            {
+                if(!sheet.filter || !sheet.renderer) continue;
+                int state=State(sheet);
+                if(state==sheet.state) continue;
+                if(state==0) { Restore(sheet); continue; }
+                jobs.Add(sheet);
+                states.Add(state);
+            }
+            var injuries=shown;
+            int torn=0;
+            if(cabin) foreach(var w in injuries) if(Inside.Reached(w)) torn=HashCode.Combine(torn,w.point,w.kind,w.mended,w.speed);
+            if(torn==0) Drop(ref trim);
+            bool open=torn!=0 && torn!=trimmed;
+            trimmed=torn;
+            if(wounds.Count==0) { Drop(ref loose); return; }
+            if(jobs.Count==0 && !open) return;
+            // Linings are read only once the cabin is damaged, near its wounds.
+            if(open && linings==null)
+            {
+                linings=new List<KestrelModel.Part>(cabin.Parts).FindAll(Inside.Lining).ToArray();
+                rooms=new Shape[linings.Length];
+            }
+            var near=new List<int>();
+            if(open) for(int i=0;i<linings.Length;i++)
+            {
+                var b=linings[i].Bounds;
+                if(rooms[i]==null && Array.Exists(injuries,w=>Inside.Reached(w) && Inside.Spans(w,b))) near.Add(i);
+            }
+            var looks=open ? Array.ConvertAll(linings,p=>p.Renderer.sharedMaterial) : null;
+            // Lamps were split into one slot per lens after this list was made.
+            var missing=jobs.FindAll(s=>s.shape==null);
+            foreach(var sheet in missing) if(!sheet.bent) sheet.rest=sheet.filter.sharedMesh;
+            var meshes=missing.ConvertAll(s=>s.rest);
+            foreach(int i in near) meshes.Add(linings[i].Mesh);
+            if(meshes.Count>0)
+            {
+                source=Mesh.AcquireReadOnlyMeshData(meshes);
+                sourced=true;
+            }
+            var data=source;
+            work=Task.Run(()=>
+            {
+                Parallel.For(0,meshes.Count,Share,i=>
+                {
+                    var shape=new Shape(data[i]);
+                    if(i<missing.Count) missing[i].shape=shape;
+                    else rooms[near[i-missing.Count]]=shape;
+                });
+                var plan=new Tears(this,injuries);
+                var cuts=new Cut[jobs.Count];
+                Parallel.For(0,jobs.Count,Share,i=>cuts[i]=new Forge(jobs[i],injuries,plan,sounder).Build(states[i]));
+                Array.Sort(cuts,(a,b)=>b.sheet.shell.CompareTo(a.sheet.shell));
+                var list=new List<Cut>(cuts);
+                list.Add(new Fittings(this,injuries,plan).Build());
+                if(open)
+                {
+                    var known=new List<int>();
+                    for(int i=0;i<rooms.Length;i++) if(rooms[i]!=null) known.Add(i);
+                    list.Add(new Inside(known.ConvertAll(i=>linings[i]).ToArray(),known.ConvertAll(i=>rooms[i]).ToArray(),
+                        known.ConvertAll(i=>looks[i]).ToArray()).Build(injuries,torn));
+                }
+                return list;
+            });
+        }
+
+        void Show(Cut cut)
+        {
+            var sheet=cut.sheet;
+            if(sheet==null)
+            {
+                bool inside=cut.paint!=null;
+                ref var own=ref (inside ? ref trim : ref loose);
+                Drop(ref own);
+                if(cut.vertices.Count==0 || !root) return;
+                var child=new GameObject(inside ? "Sprung cabin trim" : "Hull wreckage");
+                child.transform.SetParent(root,false);
+                child.layer=root.gameObject.layer;
+                own=sheet=new Sheet { filter=child.AddComponent<MeshFilter>(), renderer=child.AddComponent<MeshRenderer>(), finish=Array.Empty<Material>() };
+                sheet.renderer.shadowCastingMode=ShadowCastingMode.TwoSided;
+            }
+            if(!sheet.filter || !sheet.renderer) return;
+            if(cut.vertices==null)
+            {
+                Restore(sheet);
+                sheet.state=cut.state;
+                return;
+            }
+            sheet.state=cut.state;
+            var prior=sheet.bent;
+            var mesh=sheet.bent=new Mesh { name=(sheet.rest ? sheet.rest.name : "Wreckage")+" dent" };
+            if(!prior)
+            {
+                sheet.finish??=sheet.renderer.sharedMaterials;
+                var paint=new List<Material>();
+                foreach(var finish in sheet.finish) paint.Add(Crumple(finish));
+                if(cut.paint!=null)
+                {
+                    paint.AddRange(cut.paint);
+                    paint[0]=girder ? girder : girder=Paint("Bent frame",new Color(.17f,.20f,.095f),.62f,HullFinish.Place.Cabin);
+                    paint[1]=cavity ? cavity : cavity=Paint("Behind the lining",new Color(.012f,.012f,.013f),.9f,HullFinish.Place.Cabin);
+                    paint[2]=strap ? strap : strap=Paint("Splice",new Color(.62f,.20f,.012f),.42f,HullFinish.Place.Cabin);
+                }
+                else
+                {
+                    paint.Add(Primer);
+                    paint.Add(Hollow);
+                    if(sheet==loose) paint.Add(Brace);
+                }
+                sheet.renderer.sharedMaterials=paint.ToArray();
+            }
+            mesh.SetVertexBufferParams(cut.vertices.Count,layout);
+            const MeshUpdateFlags quiet=MeshUpdateFlags.DontRecalculateBounds|MeshUpdateFlags.DontValidateIndices|MeshUpdateFlags.DontNotifyMeshUsers;
+            mesh.SetVertexBufferData(cut.vertices,0,0,cut.vertices.Count,0,quiet);
+            int total=0;
+            foreach(var face in cut.faces) total+=face.Count;
+            mesh.SetIndexBufferParams(total,IndexFormat.UInt32);
+            mesh.subMeshCount=cut.faces.Length;
+            int start=0;
+            for(int k=0;k<cut.faces.Length;k++)
+            {
+                mesh.SetIndexBufferData(cut.faces[k],0,start,cut.faces[k].Count,quiet);
+                mesh.SetSubMesh(k,new SubMeshDescriptor(start,cut.faces[k].Count) { vertexCount=cut.vertices.Count, bounds=cut.bounds },quiet);
+                start+=cut.faces[k].Count;
+            }
+            mesh.bounds=cut.bounds;
+            mesh.UploadMeshData(true); // nothing reads it back
+            sheet.filter.sharedMesh=mesh;
+            if(prior) Object.Destroy(prior);
+        }
+
+        // The same paint with the folds, scrapes and soil of the shader switched on.
+        Material Crumple(Material finish)
+        {
+            if(!finish || finish.shader.name!="Heliopause/Hull surface") return finish;
+            if(crumpled.TryGetValue(finish,out var bent)) return bent;
+            bent=new Material(finish);
+            bent.EnableKeyword("_CRUMPLED");
+            return crumpled[finish]=bent;
+        }
+
+        // Bare frames and the backs of plates carry a green anticorrosive primer.
+        Material Primer => primer ? primer : primer=Paint("Wreck primer",new Color(.17f,.20f,.095f),.62f,HullFinish.Place.Gear);
+        // Behind the plates, with no gloss to mirror the sky.
+        Material Hollow => dark ? dark : dark=Paint("Wreck cavity",new Color(.014f,.014f,.015f),.95f,HullFinish.Place.Cabin,HullFinish.Kind.Rubber);
+        Material Brace => brace ? brace : brace=Paint("Field brace",new Color(.62f,.20f,.012f),.42f,HullFinish.Place.Gear);
+        static Material Paint(string name,Color tone,float roughness,HullFinish.Place place,HullFinish.Kind kind=HullFinish.Kind.Paint)
+        {
+            var paint=HullFinish.Create(name,kind,place,tone,tone,0,roughness,0);
+            paint.EnableKeyword("_CRUMPLED");
+            return paint;
+        }
+
+        static void Restore(Sheet sheet)
+        {
+            sheet.state=0;
+            if(!sheet.bent) return;
+            if(sheet.filter) sheet.filter.sharedMesh=sheet.rest;
+            if(sheet.renderer) sheet.renderer.sharedMaterials=sheet.finish;
+            Object.Destroy(sheet.bent);
+            sheet.bent=null;
+        }
+
+        static void Drop(ref Sheet own)
+        {
+            if(own==null) return;
+            if(own.filter) Object.Destroy(own.filter.gameObject);
+            Object.Destroy(own.bent);
+            own=null;
+        }
+
+        public void Dispose()
+        {
+            Loaded();
+            if(work!=null)
+            {
+                work.Wait();
+                work=null;
+                if(sourced) { source.Dispose(); sourced=false; }
+            }
+            ready.Clear();
+            wounds.Clear();
+            fx?.Dispose();
+            fx=null;
+            Erode(0);
+            foreach(var sheet in sheets) Restore(sheet);
+            Drop(ref loose);
+            Drop(ref trim);
+            foreach(var paint in crumpled.Values) Object.Destroy(paint);
+            crumpled.Clear();
+            foreach(var paint in new[]{ primer,dark,brace,girder,cavity,strap }) if(paint) Object.Destroy(paint);
+        }
+    }
+}

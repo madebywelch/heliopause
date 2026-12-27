@@ -33,10 +33,6 @@ namespace Heliopause
             aqua=new(.41f,.92f,.91f), gold=new(1,.75f,.42f), warning=new(1,.31f,.19f);
         GUIStyle label;
         Expedition owner;
-        public const int SurfacePinLimit=8;
-        // Least recently tracked first. This is also the save order.
-        readonly List<(double latitude,double longitude)>[] pins=new List<(double,double)>[OceanWorld.WorldCount];
-        readonly Rect clearPin=new(1157,750,74,36);
         int waypoint=-1;
         bool aligning;
         Vector2 pointer,clickPoint;
@@ -65,101 +61,6 @@ namespace Heliopause
         public Rect JumpButton=>Pixels(jump);
         public Rect Dispatch=>new(job.x,job.y+109,job.width,40);
         public Rect DispatchButton=>Pixels(Dispatch);
-        internal Rect ClearPinButton=>Pixels(clearPin);
-
-        public static bool ValidSurfacePin(int world,double latitude,double longitude) =>
-            (uint)world<OceanWorld.WorldCount && Math.Abs(latitude)<=Math.PI/2 && Math.Abs(longitude)<=Math.PI;
-
-        public int SurfacePinCount(int world) => (uint)world<pins.Length ? pins[world]?.Count??0 : 0;
-
-        public bool SetSurfacePin(int world,double latitude,double longitude)
-        {
-            if(!ValidSurfacePin(world,latitude,longitude)) return false;
-            var list=pins[world]??=new(SurfacePinLimit);
-            var pin=(latitude,longitude);
-            int index=list.IndexOf(pin);
-            if(index>=0) list.RemoveAt(index);
-            else if(list.Count>=SurfacePinLimit) return false;
-            list.Add(pin);
-            return true;
-        }
-
-        public bool TrySurfacePin(int world,out double latitude,out double longitude) =>
-            TrySurfacePin(world,SurfacePinCount(world)-1,out latitude,out longitude);
-
-        public bool TrySurfacePin(int world,int index,out double latitude,out double longitude)
-        {
-            latitude=longitude=0;
-            if((uint)index>=SurfacePinCount(world)) return false;
-            (latitude,longitude)=pins[world][index];
-            return true;
-        }
-
-        internal string PinName(int world,int index) => index==SurfacePinCount(world)-1?"PIN":$"PIN {index+1}";
-
-        public bool ClearSurfacePin(int world)
-        {
-            int count=SurfacePinCount(world);
-            if(count==0) return false;
-            pins[world].RemoveAt(count-1);
-            return true;
-        }
-
-        public void ClearSurfacePins()
-        {
-            foreach(var list in pins) list?.Clear();
-        }
-
-        bool PinPosition(int index,out Vector2 point)
-        {
-            point=default;
-            return TrySurfacePin(FocusedWorld,index,out var lat,out var lon) && plot.ProjectSurface(lat,lon,out point);
-        }
-
-        int PinAtPointer()
-        {
-            if(!plot.Area.Contains(pointer)) return -1;
-            for(int i=SurfacePinCount(FocusedWorld)-1;i>=0;i--)
-                if(PinPosition(i,out var p) && ((p-pointer).sqrMagnitude<=81 ||
-                    new Rect(p.x-5,p.y-26,23,26).Contains(pointer))) return i;
-            return -1;
-        }
-
-        bool EditPin(Expedition game,bool click,bool right)
-        {
-            int world=FocusedWorld;
-            if(world<0 || !click && !right) return false;
-            int hit=PinAtPointer();
-            bool erase=false;
-            if(click && clearPin.Contains(pointer))
-            {
-                if(!ClearSurfacePin(world)) return false;
-                erase=true;
-            }
-            else if(right && hit>=0)
-            {
-                pins[world].RemoveAt(hit);
-                erase=true;
-            }
-            else if(click && hit>=0)
-            {
-                if(hit==SurfacePinCount(world)-1) return false;
-                var pin=pins[world][hit];
-                SetSurfacePin(world,pin.latitude,pin.longitude);
-            }
-            else if(right && plot.Surface(pointer,out var lat,out var lon))
-            {
-                if(!SetSurfacePin(world,lat,lon))
-                {
-                    game.SwitchSound(false);
-                    return true;
-                }
-            }
-            else return false;
-            game.SwitchSound(!erase);
-            Journey.Save(game);
-            return true;
-        }
 
         Rect Tab(int world)
         {
@@ -169,7 +70,11 @@ namespace Heliopause
 
         public void Close()
         {
-            if(owner) owner.CrewPointer(false);
+            if(owner)
+            {
+                Commit(owner);
+                owner.CrewPointer(false);
+            }
             owner=null;
             FreightOpen=false;
             ClearOffers();
@@ -181,8 +86,13 @@ namespace Heliopause
 
         public void Dispose()
         {
+            // The ship is already coming apart. A name half typed keeps the
+            // suggestion that was saved with the place.
+            Release();
+            owner=null;
             Close();
             plot.Dispose();
+            signs.Dispose();
         }
 
         // A local freight leg takes precedence until the pilot plots another course.
@@ -193,12 +103,13 @@ namespace Heliopause
             return job?.NextWorld==OceanWorld.World;
         }
 
-        bool CanSet(Expedition game) => game.Route.CanSelect(SelectedWorld) ||
+        bool CanSet(Expedition game) => game.Crew?.Visiting!=true && (game.Route.CanSelect(SelectedWorld) ||
             SelectedWorld==OceanWorld.World && !game.Route.Active && !game.Route.Assisting &&
-            FreightRoute.ForWorld(game.Manifest,SelectedWorld)!=null;
+            FreightRoute.ForWorld(game.Manifest,SelectedWorld)!=null);
 
         bool CanJump(Expedition game)
         {
+            if(!AtHelm(game)) return false;
             var route=game.Route;
             if(route.Active || route.Assisting) return true;
             return SelectedWorld==route.TargetWorld && game.damage.Integrity>0 && HelmPointer.Available(game);
@@ -285,9 +196,26 @@ namespace Heliopause
             game.SwitchSound(false);
         }
 
+        // The suit keeps its own copy of the chart and shows it on the visor,
+        // so the map opens anywhere. The world stays visible behind it.
         internal static bool CanShow(Expedition game) =>
-            !game.Paused && !game.Lost && !game.AtTitle && game.Seat==Expedition.Station.Helm &&
+            !game.Paused && !game.Lost && !game.AtTitle && !game.ChangingSeat && !game.Pack.Open &&
+            game.Crew?.MenuOpen!=true && !game.damage.Surveying;
+
+        // Warp and freight orders need the ship's computer in front of you.
+        internal static bool AtHelm(Expedition game) => game.Seat==Expedition.Station.Helm &&
             !game.ChangingSeat && game.Crew?.Visiting!=true && game.avionics.MapMount;
+
+        bool suit;
+        // Opened on this planet, not reached from the system view. Escape
+        // then puts the reader straight back into the world.
+        bool direct;
+        // Over the visor everything is glass. At the helm it is a solid screen.
+        Color Glass(Color c,float alpha)
+        {
+            if(suit) c.a*=alpha;
+            return c;
+        }
 
         internal void Show(Expedition game)
         {
@@ -297,6 +225,13 @@ namespace Heliopause
             SelectedWorld=game.Route.TargetWorld;
             plot.Reset();
             plot.Calculate();
+            // On foot the question is what lies around here.
+            if(!AtHelm(game) && game.Standing(out int world,out double lat,out double lon))
+            {
+                SelectedWorld=world;
+                plot.Focus(world,lat,lon);
+            }
+            direct=FocusedWorld>=0;
             game.SwitchSound(true);
         }
 
@@ -306,10 +241,12 @@ namespace Heliopause
             // passenger. The map itself only remembers a tracked local depot.
             if(game.Route.DestinationSet) waypoint=game.Route.TargetWorld;
             else if(waypoint!=OceanWorld.World || !LocalGuidance(game) && !game.Route.OrbitalHop) waypoint=-1;
+            game.Route.Places=this;
             bool toggle=keyboard.mKey.wasPressedThisFrame;
             if(!Open)
             {
                 if(toggle) Show(game);
+                else if(keyboard.kKey.wasPressedThisFrame && CanShow(game)) Mark(game,false);
                 return Open;
             }
             if(!CanShow(game))
@@ -325,6 +262,8 @@ namespace Heliopause
                 return true;
             }
             if(!game.Route.Assisting) aligning=false;
+            suit=!AtHelm(game);
+            if(suit) FreightOpen=false;
             var mouse=Mouse.current;
             bool click=mouse!=null && mouse.leftButton.wasPressedThisFrame;
             float wheel=0;
@@ -335,8 +274,11 @@ namespace Heliopause
                 wheel=mouse.scroll.ReadValue().y;
                 if(Mathf.Abs(wheel)>12) wheel/=120;
             }
+            bool right=mouse!=null && mouse.rightButton.wasPressedThisFrame && !mouse.leftButton.isPressed;
+            if(Edit(game,keyboard,click,right)) return true;
             bool escape=keyboard.escapeKey.wasPressedThisFrame;
-            if(!toggle && FocusedWorld>=0 && (escape || click && reset.Contains(pointer)))
+            direct&=FocusedWorld>=0;
+            if(!toggle && FocusedWorld>=0 && (escape && !direct || click && reset.Contains(pointer)))
             {
                 plot.Focus(-1);
                 game.SwitchSound(false);
@@ -360,8 +302,7 @@ namespace Heliopause
                 plot.Calculate();
                 if(mouse!=null)
                 {
-                    if(Scale>0 && EditPin(game,click,mouse.rightButton.wasPressedThisFrame && !mouse.leftButton.isPressed))
-                        return true;
+                    if(Scale>0 && Places(game,keyboard,click,right,ref wheel)) return true;
                     int hit=plot.Input(pointer,click,mouse.leftButton.isPressed,mouse.leftButton.wasReleasedThisFrame,wheel);
                     if(hit>=0) Inspect(game,hit);
                     else if(wheel!=0 || mouse.leftButton.wasReleasedThisFrame && plot.Area.Contains(pointer))
@@ -413,7 +354,7 @@ namespace Heliopause
             GUI.Label(r,text,label);
         }
 
-        void Button(Rect r,string text,bool enabled=true,bool primary=false)
+        void Button(Rect r,string text,bool enabled=true,bool primary=false,int size=16)
         {
             bool hot=enabled && r.Contains(pointer);
             if(enabled)
@@ -422,7 +363,7 @@ namespace Heliopause
                 Fill(new Rect(r.x,r.yMax-1,r.width,1),hot || primary?aqua:rule);
                 if(primary) Fill(new Rect(r.x,r.y,2,r.height),aqua);
             }
-            Text(r,text,16,enabled?paper:muted,TextAnchor.MiddleCenter,primary && enabled);
+            Text(r,text,size,enabled?paper:muted,TextAnchor.MiddleCenter,primary && enabled);
         }
 
         public void Draw(Expedition game)
@@ -437,25 +378,23 @@ namespace Heliopause
                 {
                     label??=new GUIStyle(GUIStyle.none) {font=game.avionics.Typeface,richText=false,clipping=TextClipping.Clip};
                     var screen=new Rect(-Origin/Scale,new Vector2(Screen.width,Screen.height)/Scale);
-                    Fill(screen,field);
-                    Fill(new Rect(screen.x,screen.y,screen.width,88-screen.y),panel);
+                    Fill(screen,Glass(field,.45f));
+                    Fill(new Rect(screen.x,screen.y,screen.width,88-screen.y),Glass(panel,.80f));
                     Fill(new Rect(screen.x,87,screen.width,1),rule);
                     Fill(new Rect(screen.x,676,screen.width,1),rule);
                     FlightStatus(game);
                     var manifest=game.Manifest;
-                    Button(freight,FreightOpen?"System map":$"Orders   {manifest.Count}/{manifest.Capacity}",true,true);
-                    Button(close,FocusedWorld>=0?"M    Close":"Esc    Close");
+                    Button(freight,FreightOpen?"System map":$"Orders   {manifest.Count}/{manifest.Capacity}",!suit,!suit);
+                    Button(close,FocusedWorld>=0 && !direct?"M    Close":"Esc    Close");
                     if(FreightOpen) DrawFreight(game);
                     else
                     {
-                        Button(reset,FocusedWorld>=0?"Esc    System":"Reset view");
-                        plot.Draw(Scale,SelectedWorld,game.Route.TargetWorld,game);
-                        int count=SurfacePinCount(FocusedWorld),hover=PinAtPointer();
-                        for(int i=0;i<count;i++)
-                            if(PinPosition(i,out var point)) DrawPin(point,i==hover?Color.white:i==count-1?aqua:muted);
+                        Button(reset,FocusedWorld<0?"Reset view":direct?"System":"Esc    System");
+                        plot.Draw(Scale,SelectedWorld,LocalGuidance(game)?OceanWorld.World:game.Route.TargetWorld,game,suit?.42f:0);
                     }
                     DrawLabels(game);
                     DrawInspector(game);
+                    if(!FreightOpen) DrawPlaces(game);
                     DrawFreightSummary(game);
                 }
             }
@@ -466,11 +405,18 @@ namespace Heliopause
         {
             var route=game.Route;
             string vessel=Fleet.Active.Plate;
-            Text(new Rect(Left,17,212,24),vessel+"     /     N A V",13,aqua);
+            Text(new Rect(Left,17,212,24),(suit?"SUIT":vessel)+"     /     N A V",13,aqua);
             Text(new Rect(Left,37,212,38),FreightOpen?"FREIGHT":FocusedWorld>=0?"PLANET VIEW":"SYSTEM MAP",23,paper,bold:true);
             Fill(new Rect(Left+195,24,1,46),rule);
             string mode, detail;
-            if(route.Active)
+            if(suit && !route.Active && !route.Assisting)
+            {
+                string where=game.Seat==Expedition.Station.Riding?"Riding":game.Outside?"On foot":"Aboard";
+                mode=$"{OceanWorld.Name(OceanWorld.World)}  /  {where}";
+                detail=$"Suit air {game.Air:0}%    {Avionics.TimeLeft(game.SuitSeconds)}";
+                if(game.Outside) detail+=$"    /    Ship {Range(game.transform.position.magnitude)}";
+            }
+            else if(route.Active)
             {
                 mode=(route.OrbitalHop?"Orbiting ":"Warp to ")+route.Destination;
                 detail=$"{Avionics.TimeLeft(route.SecondsLeft)} remaining    /    {Avionics.SpaceRange(route.DistanceKm)}";
@@ -502,7 +448,9 @@ namespace Heliopause
             Text(new Rect(Left+221,21,340,28),mode,17,route.Active || route.Assisting?gold:aqua);
             Text(new Rect(Left+221,49,340,24),detail,15,muted);
             var alert=game.Warning;
-            if(alert?.Seconds>0)
+            if(suit && game.OnSuit && game.Air<25)
+                Text(new Rect(891,32,216,43),"Suit air low",18,game.Air<10?warning:gold,TextAnchor.MiddleCenter,true);
+            else if(alert?.Seconds>0)
                 Text(new Rect(891,32,216,43),$"{alert.Text}   {alert.Seconds:0.0} s",18,
                     alert.Urgent?warning:gold,TextAnchor.MiddleCenter,true);
         }
@@ -539,33 +487,14 @@ namespace Heliopause
                 DrawFreightHint(game);
                 return;
             }
-            string guide=FocusedWorld<0?"Double-click a world to focus     /     Drag to rotate     /     Scroll to zoom":
-                PinAtPointer()>=0?"Click to track this flag     /     Right-click to remove it":
-                SurfacePinCount(FocusedWorld)==SurfacePinLimit?"Pin limit reached. Right-click a flag to remove it.":
-                "Right-click to add pin     /     Drag to turn     /     Scroll to zoom";
+            string guide=say!=null && Time.unscaledTime<sayUntil?say:
+                Naming?"Type a name     /     Enter to save":
+                FocusedWorld<0?"Double-click a world to focus     /     Drag to rotate     /     Scroll to zoom":
+                RowAtPointer()>=0?"Click to follow     /     Right-click to edit":
+                "Right-click to name a place     /     Drag to turn     /     Scroll to zoom";
             Text(new Rect(Left,749,538,40),guide,15,muted);
             string scale=FocusedWorld>=0?"15° grid":"Orbits enlarged";
             Text(new Rect(567,749,313,40),$"{plot.Zoom:0.0}×    /    {scale}",15,muted,TextAnchor.MiddleRight);
-        }
-
-        void DrawPin(Vector2 point,Color tint)
-        {
-            // Keep the tip fixed to the sampled surface. Clip the flag itself
-            // when zooming a point up against the edge of the plot.
-            var area=plot.Area;
-            void Mark(float x,float y,float w,float h,Color ink)
-            {
-                var p=point+new Vector2(x,y);
-                var box=Rect.MinMaxRect(Mathf.Max(p.x,area.xMin),Mathf.Max(p.y,area.yMin),
-                    Mathf.Min(p.x+w,area.xMax),Mathf.Min(p.y+h,area.yMax));
-                if(box.width>0 && box.height>0) Fill(box,ink);
-            }
-            Mark(-3,-26,6,26,field);
-            Mark(-3,-26,21,14,field);
-            Mark(-5,-5,10,10,field);
-            Mark(-1,-24,2,24,tint);
-            Mark(1,-24,15,10,tint);
-            Mark(-3,-3,6,6,tint);
         }
 
         static string Coordinates(double latitude,double longitude) =>
@@ -585,7 +514,7 @@ namespace Heliopause
             var air=game.weather.Airflow;
             var conditions=air.FrontOn(world,latitude,longitude);
             var atmo=WorldAtmosphere.Sample(world,0,conditions.Hazard.Severity(conditions.Storm));
-            Fill(new Rect(906,88,374,712),panel);
+            Fill(new Rect(906,88,374,712),Glass(panel,.86f));
             Fill(new Rect(906,88,1,712),rule);
             Text(new Rect(929,104,183,48),OceanWorld.Name(world),25,home?aqua:target?gold:paper,bold:true);
             Text(new Rect(1106,104,125,48),home?"LOCAL":target?"TARGET":"SURVEY",13,muted,TextAnchor.MiddleRight);
@@ -626,7 +555,7 @@ namespace Heliopause
             bool secure=marker && pickup && cargo.Stage==FreightStage.Carried;
             string action=marker?(secure?"Show bay":pickup?"Show pickup":"Show delivery"):jumpable?game.pointer.Command(game):"Warp";
             Button(jump,action,marker || jumpable,true);
-            string hint=route.Active?"J to exit warp":route.Assisting?"J to cancel guidance":
+            string hint=suit && !marker && target?"Take the helm to warp":route.Active?"J to exit warp":route.Assisting?"J to cancel guidance":
                 home && local && route.OrbitalHop ? game.pointer.Hint(game,true):
                 secure?"Secure the case before liftoff":
                 marker ? (game.FreightLanded?"Follow the marker on foot":"Follow the marker to land") :
@@ -635,12 +564,16 @@ namespace Heliopause
                 home?"Select another world":!target?"Set this world as your waypoint":
                 game.damage.Integrity<=0?"Repair the hull at the hatch":game.pointer.Hint(game,true);
             Text(new Rect(929,714,302,28),hint,15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);
-            if(FocusedWorld>=0 && !FreightOpen)
+            if(FocusedWorld>=0 && !FreightOpen && !Naming)
             {
                 if(TrySurfacePin(FocusedWorld,out var lat,out var lon))
                 {
-                    Text(new Rect(929,750,220,36),$"PINS {SurfacePinCount(FocusedWorld)}/{SurfacePinLimit}    "+Coordinates(lat,lon),14,aqua);
-                    Button(clearPin,"Clear");
+                    var place=pins[FocusedWorld][followed[FocusedWorld]];
+                    signs.Draw(new Vector2(938,768),20,place.Kind,Landmark.Tint(place.Kind));
+                    string far=home && !route.Active?Range(Away(game,lat,lon)):"";
+                    Text(new Rect(955,750,124,36),Fit(place.Name,122,14,false),14,aqua);
+                    Text(new Rect(1080,750,69,36),far,13,muted,TextAnchor.MiddleRight);
+                    Button(editPin,"Edit");
                 }
                 else Text(new Rect(929,750,302,36),"Point at the surface for weather",15,muted,TextAnchor.MiddleCenter);
             }

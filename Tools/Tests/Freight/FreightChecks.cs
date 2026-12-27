@@ -307,6 +307,7 @@ namespace Heliopause
                 Require(!ledger.Act(game,0,FreightAction.PickUp,game.FreightPeer),
                     "reservation from orbit cannot collect the physical case remotely");
                 Capture("pickup-orbit");
+                yield return MapInOrbit();
                 yield return Tap(Key.J);
                 Require(!game.Route.Active && !game.Route.Assisting && map.LocalGuidance(game),
                     "J cannot skip the local pickup");
@@ -663,6 +664,7 @@ namespace Heliopause
             {
                 if(sounder) yield return DescendStern(slot==0);
                 else yield return DownRamp();
+                if(slot==0) yield return MapOnFoot();
                 yield return AtTerminal(slot,true);
                 if(sounder) yield return ClimbStern(slot==0);
                 else yield return UpRamp();

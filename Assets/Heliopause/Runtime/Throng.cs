@@ -1,0 +1,820 @@
+using System;
+using System.Collections.Generic;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object=UnityEngine.Object;
+using float4=Unity.Mathematics.float4;
+
+namespace Heliopause
+{
+    public sealed partial class Expedition
+    {
+        internal Throng Throng { get; set; }
+    }
+
+    // Everybody else. The two people nearest the player are complete suits with
+    // hands, tools and their own mirrored picture. All others, however many,
+    // are rows in three buffers and at most one draw for each level of detail.
+    //
+    // What a person costs is set by their height on screen, so a scope brings
+    // the detail back. A pose is solved less often far away and the graphics
+    // card moves between the last two, so nobody is seen to step.
+    internal sealed class Throng : IDisposable
+    {
+        internal const int Capacity=2048, Bones=SuitPose.Bones;
+        internal const int People=0, Trikes=1, Kestrels=2, Sounders=3, Figures=4;
+        const int Levels=6, Card=5, Hidden=255;
+        const float Change=.3f; // seconds for one level to give way to the next
+
+        // Pixels to a metre where each level gives way to the next, as laid out
+        // for the owner's window. 100 is a person 180 pixels tall, 12 m away.
+        static readonly float[][] Reach=
+        {
+            new[]{250f,96,40,17,7}, new[]{42f,14,5,0,0}, new[]{5.5f,2.2f,.8f,0,0}, new[]{5.5f,2.2f,.8f,0,0}
+        };
+        // Beyond this many at a level, everyone's hand-over moves closer.
+        static readonly float[] Room={10,40,150,1e9f,1e9f,1e9f};
+
+        struct Body
+        {
+            internal float3 At, Travel;
+            internal quaternion Turn;
+            internal SuitGait Gait;
+            internal float4 Tint;
+            internal float2 Slope;
+            internal float Breath, Effort, Pitch, Share, Blend, Near, Radius, Middle;
+            internal int Id, Figure, Row, Due, Span, Stamp;
+            internal byte Level, Last, Shade, Flip;
+            internal uint Lamps;
+            internal bool Used, Fresh, Crouched, Grounded, Outside, Standing, Seen, Drawn, Posed;
+        }
+
+        readonly Expedition game;
+        readonly Dictionary<int,int> places=new();
+        readonly Stack<int> free=new();
+        readonly ThrongFigure[] figures=new ThrongFigure[Figures];
+        readonly bool[] refused=new bool[Figures];
+        readonly Vector4[] paint=new Vector4[128], gloss=new Vector4[128];
+        readonly Dictionary<Material,byte> paints=new();
+        NativeArray<Body> bodies;
+        NativeArray<SuitPose.Bone> bones;
+        NativeArray<float4> rows;
+        NativeArray<float2> draws;
+        NativeArray<int> starts;
+        NativeArray<float> tight;
+        readonly GraphicsBuffer people, joints, shown, mirrored;
+        readonly Material near, loose, far, glass, looseGlass, card;
+        readonly Mesh quad;
+        readonly MaterialPropertyBlock[] blocks=new MaterialPropertyBlock[Buckets*2+Figures];
+        readonly Plane[] planes=new Plane[6];
+        readonly DomeSky sky;
+        NativeArray<float4> frustum;
+        NativeArray<int> prominent;
+        float3 rest;
+        int top, frame, probe, stamp;
+
+        const int Kinds=3; // solid, changing, shadow
+        const int Buckets=Figures*Levels*Kinds;
+        static int Bucket(int figure,int level,int kind) => (figure*Levels+level)*Kinds+kind;
+
+        internal int Count => places.Count;
+        internal int Submitted { get; private set; }
+        internal long Triangles { get; private set; }
+        internal int At(int figure,int level) => starts.IsCreated?starts[Bucket(figure,level,0)+1]-starts[Bucket(figure,level,0)]+
+            starts[Bucket(figure,level,1)+1]-starts[Bucket(figure,level,1)]:0;
+        internal ThrongFigure Figure(int figure) => figures[figure];
+        internal bool Ready(int figure) => figures[figure]?.Ready==true;
+
+        // Null when there is nothing to draw with. Everybody then stays a
+        // complete suit. A fault in here must never end a session.
+        internal static Throng Create(Expedition game)
+        {
+            if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null || !game.suit) return null;
+            Throng crowd=null;
+            try
+            {
+                crowd=new Throng(game);
+                crowd.figures[People]=crowd.Suit(game.suit);
+                crowd.Bind();
+                return crowd;
+            }
+            catch(Exception error)
+            {
+                Debug.LogError("No crowd. Everybody stays a complete suit. "+error);
+                crowd?.Dispose();
+                return null;
+            }
+        }
+
+        Throng(Expedition game)
+        {
+            this.game=game;
+            rest=game.Feet.SuitRest;
+            bodies=new(Capacity,Allocator.Persistent);
+            bones=new(Capacity*2*Bones,Allocator.Persistent);
+            rows=new(Capacity*4,Allocator.Persistent);
+            draws=new(Capacity*3,Allocator.Persistent);
+            starts=new(Buckets+1,Allocator.Persistent);
+            frustum=new(6,Allocator.Persistent);
+            tight=new(Levels,Allocator.Persistent);
+            prominent=new(1,Allocator.Persistent);
+            for(int i=0;i<Levels;i++) tight[i]=1;
+            people=new(GraphicsBuffer.Target.Structured,rows.Length,16) {name="Crowd bodies"};
+            joints=new(GraphicsBuffer.Target.Structured,bones.Length*2,16) {name="Crowd bones"};
+            shown=new(GraphicsBuffer.Target.Structured,draws.Length,8) {name="Crowd draws"};
+            mirrored=new(GraphicsBuffer.Target.Structured,Capacity,8) {name="Crowd in a dome"};
+            Material Make(string shader,string keyword)
+            {
+                var m=new Material(Resources.Load<Shader>(shader)){name="Crowd "+keyword,hideFlags=HideFlags.HideAndDontSave};
+                if(keyword!=null) m.EnableKeyword(keyword);
+                if(m.HasProperty("_Kind") || shader=="BubbleGlass") m.SetMatrix("_Rest",Matrix4x4.identity);
+                m.SetBuffer("_CrowdBodies",people);
+                m.SetBuffer("_CrowdBones",joints);
+                return m;
+            }
+            near=Make("SuitSurface","_CROWD");
+            loose=Make("SuitSurface","_CROWD_LOOSE");
+            far=Make("SuitSurface","_CROWD_FAR");
+            glass=Make("BubbleGlass","_CROWD");
+            looseGlass=Make("BubbleGlass","_CROWD_LOOSE");
+            card=Make("CrowdCard",null);
+            for(int i=0;i<blocks.Length;i++) blocks[i]=new MaterialPropertyBlock();
+            quad=new Mesh{name="Crowd card",hideFlags=HideFlags.HideAndDontSave};
+            quad.SetVertices(new Vector3[]{new(-1,-1),new(1,-1),new(-1,1),new(1,1)});
+            quad.SetTriangles(new[]{0,2,1,1,2,3},0);
+            sky=new DomeSky();
+        }
+
+        byte Paint(Material m,bool tab=false)
+        {
+            if(m && !tab && paints.TryGetValue(m,out byte at)) return at;
+            at=(byte)(++stamp);
+            if(at>=128) throw new InvalidOperationException("The crowd has run out of paints");
+            if(!m) { paint[at]=new(.2f,.2f,.2f,2); return at; }
+            if(!tab) paints[m]=at;
+            var color=m.HasProperty("_BaseColor")?m.GetColor("_BaseColor").linear:Color.grey;
+            float smooth=m.HasProperty("_Smoothness")?m.GetFloat("_Smoothness"):.3f, metal=m.HasProperty("_Metallic")?m.GetFloat("_Metallic"):0;
+            // Other shaders name no kind. A plain guess is enough at this range.
+            // Glass and lenses keep only their gloss, and a lens its light.
+            if(m.shader.name=="Heliopause/Pressure glass") (color,smooth,metal)=(new Color(.012f,.014f,.016f),.92f,0);
+            int lens=m.name switch { "Driving lights"=>1, "Rear markers"=>2, _=>0 };
+            float kind=m.HasProperty("_Kind")?m.GetFloat("_Kind"):metal>.5f?3:smooth<.4f?1:2;
+            paint[at]=new(color.r,color.g,color.b,kind);
+            gloss[at]=new(smooth,metal,lens,tab?1:0);
+            return at;
+        }
+
+        ThrongFigure Suit(Transform suit)
+        {
+            const byte mirror=0;
+            paint[mirror]=new(.1f,.1f,.1f,7);
+            var source=new List<(Mesh,Matrix4x4,byte,byte[],bool)>();
+            var tabs=new Dictionary<string,byte>();
+            foreach(var part in suit.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                int bone=part.name switch
+                {
+                    "Chest"=>SuitPose.Chest,"SuitHelmet" or BubbleHelmet.Ring=>SuitPose.Helmet,
+                    "LeftArm"=>SuitPose.Arm,"RightArm"=>SuitPose.Arm+1,"LeftForearm"=>SuitPose.Forearm,"RightForearm"=>SuitPose.Forearm+1,
+                    "LeftGlove"=>SuitPose.Glove,"RightGlove"=>SuitPose.Glove+1,"LeftLeg"=>SuitPose.Leg,"RightLeg"=>SuitPose.Leg+1,
+                    "LeftShin"=>SuitPose.Shin,"RightShin"=>SuitPose.Shin+1,"LeftBoot"=>SuitPose.Boot,"RightBoot"=>SuitPose.Boot+1,_=>-1
+                };
+                if(bone<0) continue;
+                var layers=part.sharedMaterials;
+                var used=new byte[layers.Length];
+                bool dome=part.name=="SuitHelmet";
+                for(int i=0;i<layers.Length;i++)
+                {
+                    // The same two layers that CrewSuit marks with a crew colour.
+                    string name=layers[i]?layers[i].name:"";
+                    bool tab=name=="Wool" && bone/2==SuitPose.Arm/2 || name=="Orange" && part.name==BubbleHelmet.Ring;
+                    if(dome) used[i]=mirror;
+                    else if(!tab) used[i]=Paint(layers[i]);
+                    else if(!tabs.TryGetValue(name,out used[i])) tabs[name]=used[i]=Paint(layers[i],true);
+                }
+                var pose=Array.Find(layers,m=>m && m.HasProperty("_Rest")).GetMatrix("_Rest");
+                source.Add((part.GetComponent<MeshFilter>().sharedMesh,pose,(byte)bone,used,dome));
+            }
+            Vector3 V(float x,float y,float z) => new(x,y,z);
+            var limbs=new List<(int,Vector3,Vector3,int)>{(SuitPose.Chest,V(0,.85f,0),V(0,1.4f,0),9),(SuitPose.Helmet,V(0,1.38f,.01f),V(0,1.45f,.01f),1),
+                (SuitPose.Helmet+128,V(0,1.43f,.012f),V(0,1.75f,.012f),6)};
+            for(int k=0;k<2;k++)
+            {
+                Vector3 J(int bone) => SuitPose.Pivot(bone+k);
+                limbs.Add((SuitPose.Arm+k,J(SuitPose.Arm),J(SuitPose.Forearm),4));
+                limbs.Add((SuitPose.Forearm+k,J(SuitPose.Forearm),J(SuitPose.Glove),4));
+                limbs.Add((SuitPose.Glove+k,J(SuitPose.Forearm),J(SuitPose.Glove),3));
+                limbs.Add((SuitPose.Leg+k,J(SuitPose.Leg),J(SuitPose.Shin),5));
+                limbs.Add((SuitPose.Shin+k,J(SuitPose.Shin),J(SuitPose.Boot),5));
+                limbs.Add((SuitPose.Boot+k,J(SuitPose.Boot)+V(0,-.09f,-.1f),J(SuitPose.Boot)+V(0,-.09f,.2f),4));
+            }
+            return new ThrongFigure("Crowd suit",new(){Whole=true,Targets=new[]{36000,7000,2200,-6},Limbs=limbs.ToArray()},source);
+        }
+
+        // Rigid parts of another model, all seen from one frame.
+        internal void Learn(int figure,IEnumerable<(Mesh mesh,Matrix4x4 place,int bone,Material[] layers)> parts,int[] targets,float cell)
+        {
+            if(figures[figure]!=null || refused[figure]) return;
+            // Tried once. A machine the crowd cannot learn keeps its real model.
+            refused[figure]=true;
+            try
+            {
+                var source=new List<(Mesh,Matrix4x4,byte,byte[],bool)>();
+                foreach(var (mesh,place,bone,layers) in parts)
+                    source.Add((mesh,place,(byte)bone,Array.ConvertAll(layers,m=>Paint(m)),false));
+                figures[figure]=new ThrongFigure("Crowd figure "+figure,new(){Targets=targets,Cell=cell},source);
+                Bind();
+            }
+            catch(Exception error) { Debug.LogError($"Crowd figure {figure} stays as it is. {error}"); }
+        }
+
+        int Enter(int id,int figure)
+        {
+            if(places.TryGetValue(id,out int at)) return at;
+            if(free.Count>0) at=free.Pop();
+            else if(top<Capacity) at=top++;
+            else return -1;
+            places[id]=at;
+            bodies[at]=new Body{Used=true,Fresh=true,Id=id,Figure=figure,Row=at*2*Bones,Level=Hidden,Last=Hidden,Share=1,
+                Breath=Mathf.Repeat(id*.618f,1),Gait=new SuitGait{Length=.6f}};
+            return at;
+        }
+
+        // Say where somebody is, once a frame. Drawn is false for a person who
+        // is a complete suit right now. Their stride is kept up to date for the
+        // moment they step back into the crowd.
+        internal void Walk(int id,int peer,Vector3 feet,Quaternion facing,Vector3 velocity,float pitch,
+            bool crouched,bool grounded,bool outside,bool drawn)
+        {
+            int at=Enter(id,People);
+            if(at<0) return;
+            ref var b=ref Ref(at);
+            b.At=feet;
+            b.Turn=facing;
+            b.Travel=math.rotate(math.conjugate(facing),velocity);
+            b.Pitch=pitch;
+            b.Crouched=crouched;
+            b.Grounded=grounded || Mathf.Abs(b.Travel.y)<.45f;
+            b.Outside=outside;
+            b.Drawn=drawn;
+            b.Standing=false;
+            b.Stamp=frame;
+            b.Radius=1.15f;
+            b.Middle=.9f;
+            Color tab=((Color)CrewSuit.Tab(peer)).linear;
+            b.Tint=new(tab.r,tab.g,tab.b,0);
+        }
+
+        // A thing whose joints the caller works out. Fill in the bones returned.
+        internal Span<SuitPose.Bone> Stand(int id,int figure,int peer,Vector3 at,Quaternion turn,float radius,float middle)
+        {
+            int slot=Enter(id,figure);
+            if(slot<0) return default;
+            ref var b=ref Ref(slot);
+            b.At=at;
+            b.Turn=turn;
+            b.Drawn=b.Standing=b.Outside=true;
+            b.Stamp=frame;
+            b.Radius=radius;
+            b.Middle=middle;
+            Color tab=((Color)CrewSuit.Tab(peer)).linear;
+            b.Tint=new(tab.r,tab.g,tab.b,0);
+            return bones.AsSpan().Slice(b.Row,Bones);
+        }
+
+        // Everything but people, learnt from the models the game has loaded.
+        TrikeModel sample;
+        Transform bench;
+        internal void Learn(Expedition game)
+        {
+            if(!Ready(People)) return;
+            if(figures[Trikes]==null && !refused[Trikes])
+            {
+                bench=new GameObject("Crowd bench").transform;
+                bench.gameObject.SetActive(false);
+                sample=new TrikeModel(bench);
+                // A rider at rest, hands on the bars. Limbs are read off once.
+                if(game.pilot)
+                {
+                    var rider=new TrikeRider(game.pilot,sample,1);
+                    rider.Show(sample.Fork);
+                    Read(sample.Body.Find("Trike rider"),sample.Root,riding);
+                    Object.DestroyImmediate(sample.Body.Find("Trike rider").gameObject);
+                }
+                var parts=new List<(Mesh,Matrix4x4,int,Material[])>();
+                foreach(var part in sample.Root.GetComponentsInChildren<Renderer>(true))
+                {
+                    var mesh=part is SkinnedMeshRenderer skin?skin.sharedMesh:part.TryGetComponent<MeshFilter>(out var filter)?filter.sharedMesh:null;
+                    // The moving lines are wires. They change shape every frame.
+                    if(!mesh || part.name.EndsWith("lines",StringComparison.Ordinal)) continue;
+                    int bone=0;
+                    for(var t=part.transform;t!=sample.Root && bone==0;t=t.parent)
+                        bone=t.name switch { "Front wheel"=>2,"Port motor"=>3,"Starboard motor"=>4,"Steering head"=>1,_=>0 };
+                    parts.Add((mesh,sample.Root.worldToLocalMatrix*part.transform.localToWorldMatrix,bone,part.sharedMaterials));
+                }
+                float3 In(Transform t) => sample.Root.InverseTransformPoint(t.position);
+                steering=In(sample.Fork);
+                wheels[0]=In(sample.Fork.Find("Fork foot/Front wheel"));
+                wheels[1]=In(sample.Body.Find("Port arm/Port motor"));
+                wheels[2]=In(sample.Body.Find("Starboard arm/Starboard motor"));
+                Learn(Trikes,parts,new[]{26000,6000,1300,260},0);
+            }
+            // The sample gave its meshes to the figure and has no other use.
+            if(sample!=null && figures[Trikes]?.Settled!=false)
+            {
+                sample.Dispose();
+                sample=null;
+                Object.Destroy(bench.gameObject);
+            }
+            int kind=game.Model?game.Model.IsSounder?Sounders:Kestrels:-1;
+            if(kind>=0 && Ready(Trikes)) LearnVessel(game.Model,kind);
+        }
+
+        internal void LearnVessel(KestrelModel model,int figure)
+        {
+            // Its paints are not its own while the hull is being surveyed.
+            if(figures[figure]!=null || refused[figure] || game.damage.Surveying) return;
+            var parts=new List<(Mesh,Matrix4x4,int,Material[])>();
+            foreach(var part in model.Parts)
+            {
+                if(part.Path.StartsWith("Kestrel/Interior",StringComparison.Ordinal) ||
+                    part.Path.StartsWith("Kestrel/Engineering/",StringComparison.Ordinal)) continue;
+                parts.Add((part.Mesh,Matrix4x4.identity,part.Path.StartsWith("Kestrel/Gear",StringComparison.Ordinal)?1:0,new[]{part.Renderer.sharedMaterial}));
+            }
+            Learn(figure,parts,new[]{60000,14000,3600,1100},.035f);
+        }
+
+        // Turn and shift of each limb of a posed suit, seen from a frame.
+        static void Read(Transform body,Transform frame,SuitPose.Bone[] to)
+        {
+            var back=Quaternion.Inverse(frame.rotation);
+            void Set(int bone,Transform t)
+            {
+                var turn=back*t.rotation;
+                to[bone]=new(){Turn=turn,Shift=new((float3)(Vector3)frame.InverseTransformPoint(t.position)-math.rotate(turn,SuitPose.Pivot(bone)),0)};
+            }
+            var suit=body.Find("Suit");
+            var spine=suit.Find("Spine");
+            Set(SuitPose.Chest,spine);
+            to[SuitPose.Helmet]=to[SuitPose.Chest];
+            for(int k=0;k<2;k++)
+            {
+                string hand=k==0?"Left":"Right";
+                var arm=spine.Find(hand+"Arm pivot");
+                var elbow=arm.Find(hand+"Forearm pivot");
+                var leg=suit.Find(hand+"Leg pivot");
+                var knee=leg.Find(hand+"Shin pivot");
+                Set(SuitPose.Arm+k,arm);
+                Set(SuitPose.Forearm+k,elbow);
+                Set(SuitPose.Glove+k,elbow.Find(hand+"Glove pivot"));
+                Set(SuitPose.Leg+k,leg);
+                Set(SuitPose.Shin+k,knee);
+                Set(SuitPose.Boot+k,knee.Find(hand+"Boot pivot"));
+            }
+        }
+        readonly SuitPose.Bone[] riding=new SuitPose.Bone[Bones];
+        readonly float3[] wheels=new float3[3];
+        float3 steering;
+
+        // Degrees of steering and of rolling. The rider is a person in the
+        // crowd who happens to sit.
+        const int Second=1<<20;
+        internal void Trike(int peer,Transform root,float steer,float roll,bool ridden,bool powered,bool headlamp)
+        {
+            var bones=Stand(peer+Second,Trikes,peer,root.position,root.rotation,1.5f,.6f);
+            if(bones.IsEmpty) return;
+            Ref(places[peer+Second]).Lamps=(powered && headlamp?1u:0) | (powered?2u:0);
+            static SuitPose.Bone About(quaternion turn,float3 pivot) => new(){Turn=turn,Shift=new(pivot-math.rotate(turn,pivot),0)};
+            var fork=About(quaternion.RotateY(math.radians(steer)),steering);
+            var spin=quaternion.RotateX(math.radians(roll%360));
+            bones[0]=About(quaternion.identity,0);
+            bones[1]=fork;
+            bones[2]=new(){Turn=math.mul(fork.Turn,spin),
+                Shift=new(math.rotate(fork.Turn,wheels[0]-math.rotate(spin,wheels[0]))+fork.Shift.xyz,0)};
+            bones[3]=About(spin,wheels[1]);
+            bones[4]=About(spin,wheels[2]);
+            if(ridden) riding.CopyTo(Stand(peer+2*Second,People,peer,root.position,root.rotation,1.2f,1.1f));
+        }
+
+        internal void Vessel(int peer,int figure,Vector3 position,Quaternion rotation,bool gear)
+        {
+            var bones=Stand(peer+3*Second,figure,peer,position,rotation,15,1);
+            if(bones.IsEmpty) return;
+            bones[0]=new(){Turn=quaternion.identity};
+            // Folded legs lie inside the hull.
+            bones[1]=new(){Turn=quaternion.identity,Shift=new(0,gear?0:1.1f,0,0)};
+        }
+
+        internal bool Gait(int id,out SuitGait gait)
+        {
+            gait=default;
+            if(!places.TryGetValue(id,out int at) || bodies[at].Fresh) return false;
+            gait=bodies[at].Gait;
+            return true;
+        }
+
+        ref Body Ref(int at) => ref bodies.AsSpan()[at];
+
+        // Choose levels, move the strides on and solve the poses that are due.
+        [BurstCompile(FloatMode=FloatMode.Fast)]
+        struct Advance : IJobParallelFor
+        {
+            // Everybody writes only their own rows.
+            internal NativeArray<Body> bodies;
+            [NativeDisableParallelForRestriction] internal NativeArray<SuitPose.Bone> bones;
+            [NativeDisableParallelForRestriction] internal NativeArray<float4> rows;
+            [ReadOnly] internal NativeArray<float4> frustum;
+            [ReadOnly] internal NativeArray<float> tight, reach;
+            internal float3 eye, sun, rest;
+            internal float dt, focus, shade;
+            internal float wet;
+            internal int frame, forced;
+            internal int ready; // bit per figure
+
+            int Choose(int figure,float size,int old)
+            {
+                int level=0;
+                for(;level<5;level++)
+                {
+                    float edge=reach[figure*5+level]*tight[level];
+                    if(edge<=0) break;
+                    // A little slack each way, so nobody flickers on a boundary.
+                    if(size>edge*(old<=level?.93f:1.07f)) break;
+                }
+                return level;
+            }
+
+            public void Execute(int i)
+            {
+                var b=bodies[i];
+                if(!b.Used) return;
+                var middle=b.At+math.rotate(b.Turn,new float3(0,b.Middle,0));
+                var delta=middle-eye;
+                b.Near=math.length(delta);
+                // A shadow reaches the picture from outside it.
+                bool seen=true, cast=b.Near<shade+b.Radius;
+                float fall=math.min(12,2*b.Radius/math.max(.15f,math.abs(sun.y)));
+                for(int k=0;k<6;k++)
+                {
+                    float d=math.dot(frustum[k].xyz,middle)+frustum[k].w;
+                    seen&=d>-b.Radius;
+                    cast&=d>-b.Radius || math.dot(frustum[k].xyz,middle+sun*fall)+frustum[k].w>-b.Radius;
+                }
+                bool can=b.Drawn && (ready>>b.Figure&1)!=0;
+                seen&=can;
+                cast&=can;
+                float size=focus/math.max(.3f,b.Near-(b.Figure==People?0:b.Radius*.7f));
+                int level=forced>=0?forced:Choose(b.Figure,size,b.Level==Hidden?9:b.Level);
+                if(!seen || !b.Seen || b.Level==Hidden) { b.Level=(byte)level; b.Share=1; }
+                else if(level!=b.Level && b.Share>=1) { b.Last=b.Level; b.Level=(byte)level; b.Share=0; }
+                b.Share=math.min(1,b.Share+dt/Change);
+                b.Seen=seen;
+                // A shadow has no use for a finer shape than its map can hold.
+                b.Shade=(byte)(cast?b.Figure!=People?math.min(level+1,3):b.Near<5?math.max(level,1):b.Near<16?2:b.Near<42?3:4:Hidden);
+
+                if(!b.Standing) Stride(ref b,seen || cast || b.Near<40,level);
+                else { b.Blend=1; b.Flip=1; }
+
+                // Flat is shown at Next. The pose before it lies in the other half.
+                int next=b.Row+(b.Flip==0?Bones:0), last=b.Row+(b.Flip==0?0:Bones);
+                if(b.Standing) next=last=b.Row;
+                float swell=(.5f-.5f*math.cos(2*math.PI*b.Breath))*math.lerp(1,2,b.Effort);
+                uint worn=(b.Figure==People?1u<<31:0) | (b.Outside?1u<<24:0) | b.Lamps<<26 | (uint)(b.Outside?255*wet+.5f:0)<<8 | (uint)(255*math.saturate(swell*.5f)+.5f);
+                rows[4*i]=new float4(b.At,0);
+                rows[4*i+1]=b.Turn.value;
+                rows[4*i+2]=new float4(math.asfloat(worn),2*last,2*next,b.Blend);
+                rows[4*i+3]=b.Tint;
+                bodies[i]=b;
+            }
+
+            void Stride(ref Body b,bool wanted,int level)
+            {
+                bool fresh=b.Fresh;
+                b.Gait.Step(b.Travel,b.Grounded,b.Crouched,b.Pitch,fresh,dt);
+                b.Effort=math.lerp(b.Effort,math.saturate(math.length(b.Travel)/5.2f),1-math.exp(-dt/20));
+                b.Breath=math.frac(b.Breath+dt*math.lerp(13,38,b.Effort)/60);
+                b.Fresh=false;
+                if(!wanted) { b.Posed=false; return; }
+                int span=level<2?1:level==2?2:level==3?3:5;
+                float breath=(.5f-.5f*math.cos(2*math.PI*b.Breath))*math.lerp(1,2,b.Effort);
+                if(b.Posed && b.Span==span && frame<b.Due) { b.Blend=1-(b.Due-frame)/(float)b.Span; return; }
+                bool still=b.Posed && b.Span==span;
+                b.Flip^=1;
+                int next=b.Row+(b.Flip==0?Bones:0);
+                int last=b.Row+(b.Flip==0?0:Bones);
+                if(span==1) { SuitPose.Solve(b.Gait,b.Slope,rest,breath,bones,next); b.Blend=1; }
+                else
+                {
+                    // Solve for the moment this pose will be reached, so the
+                    // feet stay with the ground they stand on.
+                    if(!still) SuitPose.Solve(b.Gait,b.Slope,rest,breath,bones,last);
+                    var ahead=b.Gait;
+                    ahead.Step(b.Travel,b.Grounded,b.Crouched,b.Pitch,false,dt*span);
+                    SuitPose.Solve(ahead,b.Slope,rest,breath,bones,next);
+                    b.Blend=0;
+                }
+                b.Span=span;
+                b.Due=frame+span;
+                b.Posed=true;
+            }
+        }
+
+        // Sort everybody into draws: figure, level, and whether they are
+        // settled, changing or only a shadow.
+        [BurstCompile]
+        struct Deal : IJob
+        {
+            [ReadOnly] internal NativeArray<Body> bodies;
+            internal NativeArray<float2> draws;
+            internal NativeArray<int> starts;
+            internal NativeArray<float> tight;
+            [ReadOnly] internal NativeArray<float> room;
+            internal NativeArray<int> prominent;
+            internal int top;
+
+            public void Execute()
+            {
+                Span<int> count=stackalloc int[Buckets];
+                count.Clear();
+                for(int i=0;i<top;i++) Visit(i,count,false);
+                // Whose dome is large enough to look into?
+                prominent[0]=-1;
+                float best=60;
+                for(int i=0;i<top;i++)
+                    if(bodies[i].Used && bodies[i].Seen && bodies[i].Figure==People && bodies[i].Near<best) { best=bodies[i].Near; prominent[0]=i; }
+                int sum=0;
+                for(int k=0;k<Buckets;k++) { starts[k]=sum; sum+=count[k]; count[k]=starts[k]; }
+                starts[Buckets]=sum;
+                for(int i=0;i<top;i++) Visit(i,count,true);
+                // Too many at one level: bring its edge closer, a little a frame.
+                float crowd=0;
+                for(int l=0;l<Levels;l++)
+                {
+                    crowd=starts[l*Kinds+2]-starts[l*Kinds];
+                    tight[l]=math.clamp(tight[l]*(crowd>room[l]?1.02f:crowd<room[l]*.8f?.99f:1),1,6);
+                }
+            }
+
+            void Visit(int i,Span<int> at,bool write)
+            {
+                var b=bodies[i];
+                if(!b.Used) return;
+                if(b.Seen)
+                {
+                    if(b.Share>=1 || b.Last==Hidden) Put(i,b.Figure,b.Level,0,1,at,write);
+                    else
+                    {
+                        Put(i,b.Figure,b.Level,1,b.Share,at,write);
+                        Put(i,b.Figure,b.Last,1,b.Share-1,at,write);
+                    }
+                }
+                if(b.Shade!=Hidden) Put(i,b.Figure,b.Shade,2,1,at,write);
+            }
+
+            void Put(int i,int figure,int level,int kind,float share,Span<int> at,bool write)
+            {
+                int k=Bucket(figure,level,kind);
+                if(write && at[k]<draws.Length) draws[at[k]]=new float2(i,share);
+                at[k]++;
+            }
+        }
+
+        NativeArray<float> reachTable, roomTable;
+
+        // After everyone has said where they are.
+        internal void Draw(Camera eyes,float dt)
+        {
+            int ready=0;
+            for(int f=0;f<Figures;f++)
+            {
+                if(figures[f]==null || figures[f].Ready) { if(figures[f]!=null) ready|=1<<f; continue; }
+                try { if(figures[f].Tick()) ready|=1<<f; }
+                catch(Exception error)
+                {
+                    Debug.LogError($"{figures[f].Name} cannot be drawn. {error}");
+                    figures[f]=null;
+                }
+            }
+            Forget();
+            frame++;
+            if(places.Count==0) { Submitted=0; Triangles=0; return; }
+            if(!reachTable.IsCreated)
+            {
+                reachTable=new(Figures*5,Allocator.Persistent);
+                for(int f=0;f<Figures;f++) for(int l=0;l<5;l++) reachTable[f*5+l]=Reach[f][l];
+                roomTable=new(Room,Allocator.Persistent);
+            }
+            Slopes(eyes.transform.position);
+            GeometryUtility.CalculateFrustumPlanes(eyes,planes);
+            for(int i=0;i<6;i++) frustum[i]=new float4(planes[i].normal,planes[i].distance);
+            var pipeline=UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset;
+            float shade=pipeline?pipeline.shadowDistance:0;
+            var job=new Advance
+            {
+                bodies=bodies,bones=bones,rows=rows,
+                frustum=frustum,tight=tight,reach=reachTable,eye=eyes.transform.position,rest=rest,dt=dt,shade=shade,
+                sun=RenderSettings.sun?(float3)RenderSettings.sun.transform.forward:new float3(0,-1,0),
+                focus=eyes.pixelHeight/(2*math.tan(math.radians(eyes.fieldOfView)*.5f))*QualitySettings.lodBias,
+                wet=game.Visor.Wetness,frame=frame,forced=Forced,ready=ready
+            }.Schedule(top,32);
+            new Deal{bodies=bodies,draws=draws,starts=starts,tight=tight,room=roomTable,prominent=prominent,top=top}.Schedule(job).Complete();
+            people.SetData(rows,0,0,top*4);
+            joints.SetData(bones.Reinterpret<float4>(32),0,0,top*4*Bones);
+            int total=math.min(starts[Buckets],draws.Length);
+            if(total>0) shown.SetData(draws,0,0,total);
+            Submit(eyes);
+            sky.Tick();
+        }
+
+        void Submit(Camera eyes)
+        {
+            Submitted=0;
+            Triangles=0;
+            for(int f=0;f<Figures;f++)
+            {
+                if(!Ready(f)) continue;
+                for(int l=0;l<Levels;l++)
+                for(int kind=0;kind<Kinds;kind++)
+                {
+                    int k=Bucket(f,l,kind), first=starts[k], n=starts[k+1]-first;
+                    if(n<=0) continue;
+                    bool flat=f==People && l==Card;
+                    var level=flat?null:figures[f].Levels[math.min(l,figures[f].Levels.Length-1)];
+                    var mesh=flat?quad:level.Mesh;
+                    bool close=f==People && l<2;
+                    var block=blocks[k];
+                    block.SetInteger("_CrowdFirst",first);
+                    block.SetBuffer("_CrowdDraws",shown);
+                    var render=new RenderParams(flat?card:!close?far:kind==1?loose:near)
+                    {
+                        worldBounds=new Bounds(eyes.transform.position,Vector3.one*4000),matProps=block,
+                        shadowCastingMode=kind==2?ShadowCastingMode.ShadowsOnly:ShadowCastingMode.Off,receiveShadows=true,
+                        lightProbeUsage=LightProbeUsage.Off,layer=FloraField.Scenery
+                    };
+                    Graphics.RenderMeshPrimitives(render,mesh,0,n);
+                    Submitted++;
+                    Triangles+=(long)n*(flat?2:level.Triangles);
+                    if(flat || mesh.subMeshCount<2) continue;
+                    render.material=kind==1?looseGlass:glass;
+                    Graphics.RenderMeshPrimitives(render,mesh,1,n);
+                    Submitted++;
+                }
+            }
+        }
+
+        // The helmet of the closest person in the picture.
+        internal bool Nearest(out Vector3 eye)
+        {
+            int at=prominent[0];
+            eye=default;
+            if(at<0 || at>=top || !bodies[at].Used) return false;
+            eye=bodies[at].At+math.rotate(bodies[at].Turn,new float3(0,1.585f,.014f));
+            return true;
+        }
+
+        // Tests hold everybody at one level.
+        internal int Forced { get; set; } = -1;
+
+        // The crowd as one helmet sees it. Coarse shapes are enough there.
+        internal void Reflect(Camera lens)
+        {
+            if(places.Count==0 || !Ready(People)) return;
+            GeometryUtility.CalculateFrustumPlanes(lens,planes);
+            var from=lens.transform.position;
+            var list=new NativeArray<float2>(128,Allocator.Temp);
+            for(int pass=0,n=0,first=0;pass<2;pass++,first=n)
+            {
+                for(int i=0;i<top && n<list.Length;i++)
+                {
+                    ref var b=ref Ref(i);
+                    if(!b.Used || !b.Drawn || b.Figure!=People || !b.Posed) continue;
+                    var middle=(Vector3)b.At+Vector3.up*.9f;
+                    float square=(middle-from).sqrMagnitude;
+                    // Nobody sees their own suit from the inside.
+                    if(square<1 || square>40*40 || square<8*8!=(pass==0) ||
+                        !GeometryUtility.TestPlanesAABB(planes,new Bounds(middle,Vector3.one*2.3f))) continue;
+                    list[n++]=new float2(i,1);
+                }
+                if(n==first) continue;
+                mirrored.SetData(list,first,first,n-first);
+                var block=blocks[Buckets+pass];
+                block.SetInteger("_CrowdFirst",first);
+                block.SetBuffer("_CrowdDraws",mirrored);
+                var render=new RenderParams(far) {
+                    worldBounds=new Bounds(from,Vector3.one*200),matProps=block,camera=lens,layer=0,
+                    shadowCastingMode=ShadowCastingMode.On,receiveShadows=true,lightProbeUsage=LightProbeUsage.Off };
+                Graphics.RenderMeshPrimitives(render,figures[People].Levels[pass==0?3:4].Mesh,0,n-first);
+            }
+            list.Dispose();
+        }
+
+        // Feet already come at the height of the ground. Only its tilt is
+        // missing, and only somebody close shows it. A few are felt out a frame.
+        void Slopes(Vector3 eye)
+        {
+            for(int tried=0,cast=0;tried<top && cast<16;tried++)
+            {
+                probe=(probe+1)%top;
+                ref var b=ref Ref(probe);
+                if(!b.Used || b.Standing || math.distancesq(b.At,eye)>30*30) continue;
+                cast++;
+                Vector3 up=math.rotate(b.Turn,new float3(0,1,0));
+                if(!Physics.Raycast((Vector3)b.At+up*.4f,-up,out var hit,.8f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
+                var n=math.rotate(math.conjugate(b.Turn),hit.normal);
+                if(n.y>.72f) b.Slope=math.lerp(b.Slope,new float2(-n.x,-n.z)/n.y,.5f);
+            }
+        }
+
+        void Forget()
+        {
+            if(places.Count==0) return;
+            for(int i=0;i<top;i++)
+            {
+                ref var b=ref Ref(i);
+                if(!b.Used || b.Stamp==frame) continue;
+                places.Remove(b.Id);
+                b.Used=false;
+                free.Push(i);
+            }
+        }
+
+        void Bind()
+        {
+            foreach(var m in new[]{near,loose,far})
+            {
+                m.SetVectorArray("_CrowdPaint",paint);
+                m.SetVectorArray("_CrowdGloss",gloss);
+            }
+        }
+
+        public void Dispose()
+        {
+            sky.Dispose();
+            sample?.Dispose();
+            if(bench) Object.Destroy(bench.gameObject);
+            foreach(var figure in figures) figure?.Dispose();
+            foreach(var m in new[]{near,loose,far,glass,looseGlass,card}) Object.Destroy(m);
+            Object.Destroy(quad);
+            foreach(var b in new[]{people,joints,shown,mirrored}) b.Dispose();
+            bodies.Dispose(); bones.Dispose(); rows.Dispose(); draws.Dispose(); starts.Dispose(); frustum.Dispose(); tight.Dispose(); prominent.Dispose();
+            if(reachTable.IsCreated) { reachTable.Dispose(); roomTable.Dispose(); }
+        }
+
+        // The sky and the land that every small dome reflects. Weather moves
+        // slowly, so one side is redrawn every few frames.
+        sealed class DomeSky : IDisposable
+        {
+            const int Size=128;
+            readonly RenderTexture cube;
+            readonly Material fill;
+            readonly CommandBuffer commands=new(){name="Crowd sky"};
+            int side, wait;
+            bool whole;
+
+            internal DomeSky()
+            {
+                fill=new Material(Resources.Load<Shader>("CrowdSky")){hideFlags=HideFlags.HideAndDontSave};
+                cube=new RenderTexture(Size,Size,0,RenderTextureFormat.RGB111110Float,RenderTextureReadWrite.Linear)
+                {
+                    name="Crowd sky",dimension=TextureDimension.Cube,useMipMap=true,autoGenerateMips=false,
+                    filterMode=FilterMode.Trilinear,hideFlags=HideFlags.HideAndDontSave
+                };
+                cube.Create();
+                Shader.SetGlobalTexture("_DomeSky",cube);
+                Shader.SetGlobalFloat("_DomeSkyTexels",Size*2/Mathf.PI);
+            }
+
+            internal void Tick()
+            {
+                if(whole && ++wait<4) return;
+                wait=0;
+                commands.Clear();
+                // A new picture seeps in, so no dome is seen to change.
+                commands.SetGlobalFloat("_Share",whole?.4f:1);
+                do
+                {
+                    commands.SetRenderTarget(cube,0,(CubemapFace)side);
+                    commands.SetGlobalInteger("_Side",side);
+                    commands.DrawProcedural(Matrix4x4.identity,fill,0,MeshTopology.Triangles,3);
+                    side=(side+1)%6;
+                }
+                while(!whole && side!=0);
+                if(side==0) commands.GenerateMips(cube);
+                whole=true;
+                Graphics.ExecuteCommandBuffer(commands);
+            }
+
+            public void Dispose()
+            {
+                commands.Release();
+                cube.Release();
+                Object.Destroy(cube);
+                Object.Destroy(fill);
+            }
+        }
+    }
+}

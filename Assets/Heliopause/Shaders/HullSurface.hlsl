@@ -31,9 +31,37 @@ float Joint(float d,float reach,float pixel)
     return saturate((reach-d)/pixel+.5)*saturate(2*reach/pixel);
 }
 
+// What HullWound left on this spot of the skin.
+struct Wear
+{
+    half crush, scrape, eaten, soil;
+    half3 way, dust;
+};
+
+// Thin plate folds into flat facets. Each wave has one slope on either side of
+// a crease. Returns the slope and how near the closest crease is.
+float3 Creases(float3 p,float pixel,out float ridge)
+{
+    p+=.05*sin(p.yzx*5.3+float3(0,1.7,4.1));
+    const float3 way[5]={float3(.62,.51,.60),float3(-.35,.83,.43),float3(.77,-.28,.57),float3(.18,.66,-.73),float3(-.71,.24,.66)};
+    const float rate[5]={3.1,4.3,5.9,8.7,12.1};
+    float3 slope=0;
+    ridge=0;
+    [unroll] for(int k=0;k<5;k++)
+    {
+        float t=dot(p,way[k])*rate[k]+k*.37, s=frac(t)*2-1;
+        // A crease runs out after a hand or two. Full lines would read as a grid.
+        float seen=saturate(2-pixel*rate[k]*5)*smoothstep(-.15,.55,sin(dot(p,way[(k+2)%5])*(2.1+.55*rate[k])+k*2.4));
+        slope+=way[k]*(sign(s)*seen*(k<3?.21:.14));
+        float edge=min(abs(s),1-abs(s))/rate[k];
+        ridge=max(ridge,saturate(1-edge/max(.006,pixel*1.2))*seen*(k<3?1:.7));
+    }
+    return slope;
+}
+
 // Frames and stringers between the modelled butt joints. The pitch drifts
 // along the hull, and distances follow the skin rather than the deck axes.
-Sheet Plates(float3 p,float3 n,float pixel)
+Sheet Plates(float3 p,float3 n,float pixel,float opened)
 {
     const float rise=.92;
     Sheet s=(Sheet)0;
@@ -54,7 +82,9 @@ Sheet Plates(float3 p,float3 n,float pixel)
     s.below=side?rise-up:10;
     float dt=min(up,rise-up)*tilt.y;
 
-    s.gap=max(Joint(dz,.0016,pixel),Joint(dt,.0016,pixel)*sure);
+    // Joints work open where the sheet is folded.
+    float reach=.0016+opened;
+    s.gap=max(Joint(dz,reach,pixel),Joint(dt,reach,pixel)*sure);
     // Most plates share a batch. A few are replacements in older paint.
     float lot=Scatter(row+float2(cell*7.3,cell));
     s.tone=(lot-.5-.7*step(.86,lot))*sure;
@@ -72,7 +102,7 @@ Sheet Plates(float3 p,float3 n,float pixel)
     return s;
 }
 
-SurfaceData Finish(float3 p,float3 n,float2 uv,half open)
+SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear)
 {
     float3 dx=ddx_fine(p), dy=ddy_fine(p);
     float3 bx=ddx_fine(n), by=ddy_fine(n);
@@ -123,7 +153,7 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open)
     float grime=0, soot=0, runs=0;
     [branch] if(_Plating>0)
     {
-        Sheet s=Plates(p,n,pixel);
+        Sheet s=Plates(p,n,pixel,.007*wear.crush*wear.crush);
         float2 run=float2(p.z,p.y);
         float2 wake=float2(p.x,p.z);
         const float2 grid=float2(.62,.13);
@@ -197,6 +227,74 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open)
     roughness+=.22*rub;
     coat*=1-saturate(bare+.7*rub);
 
+    float3 fold=0;
+    [branch] if(_Eroded>0 && _Plating>0)
+    {
+        // Acid and heat take the paint from exposed faces first and leave
+        // dull, pitted metal with a stained edge.
+        float eat=_Eroded*1.5+.55*(broad.b-.5)+.75*(broad.g-.5)+.22*n.y+.18*(chips.y-.5);
+        float bald=smoothstep(.62,.72,eat), stain=smoothstep(.40,.64,eat);
+        albedo=lerp(albedo,albedo*float3(.62,.50,.34),stain*.8);
+        albedo=lerp(albedo,lerp(float3(.13,.115,.10),float3(.30,.27,.23),chips.x),bald);
+        roughness=lerp(roughness,.62+.3*chips.y,max(bald,.5*stain));
+        metal=max(metal*(1-bald),.55*bald);
+        coat*=1-max(bald,stain);
+    }
+    #ifdef _CRUMPLED
+    [branch] if(wear.crush+wear.scrape+wear.eaten+wear.soil>.004)
+    {
+        float ridge;
+        float3 bend=Creases(p,pixel,ridge);
+        float crush=wear.crush;
+        fold=bend*crush*crush*(1.25-.25*crush);
+        // Paint cracks along the creases, then flakes from the faces between
+        // them. A rim of grey primer separates it from the bright metal.
+        float loose=.54*crush+.46*ridge*crush+.60*(broad.b-.5)+.65*(chips.y-.5);
+        float flaked=smoothstep(.80,.86,loose), primed=smoothstep(.72,.78,loose);
+        // Long strokes the way the hull slid, laid over each other.
+        // Project along the face's main axis, so the strokes run straight over
+        // folded metal.
+        float3 face=abs(n), up=face.x>face.y&&face.x>face.z?float3(1,0,0):face.y>face.z?float3(0,1,0):float3(0,0,1);
+        float3 across=normalize(cross(up,wear.way)+1e-4);
+        float2 run=float2(dot(p,wear.way)*.16,dot(p,across)*1.9);
+        float2 rx=float2(dot(dx,wear.way)*.16,dot(dx,across)*1.9), ry=float2(dot(dy,wear.way)*.16,dot(dy,across)*1.9);
+        float4 drag=SAMPLE_TEXTURE2D_GRAD(_HullGrunge,sampler_HullGrunge,run,rx,ry);
+        float4 fine=SAMPLE_TEXTURE2D_GRAD(_HullGrunge,sampler_HullGrunge,run*4.3+.37,rx*4.3,ry*4.3);
+        float score=wear.scrape*(.52+1.3*(drag.b-.5)+1.1*(fine.b-.5)-.5*(broad.g-.5));
+        float gouge=smoothstep(.55,.64,score);
+        primed=max(primed,smoothstep(.40,.50,score));
+        fold+=across*(wear.scrape*(fine.r-.5)*.8*saturate(2-pixel*90));
+        float bright=max(flaked,gouge);
+        albedo=lerp(albedo,float3(.20,.205,.19),primed*(1-_Metallic));
+        albedo=lerp(albedo,lerp(float3(.44,.44,.43),float3(.62,.61,.59),fine.g),bright);
+        albedo*=1-.45*ridge*crush*(1-bright);
+        metal=lerp(max(metal,bright),0,primed*(1-bright)*(1-_Metallic));
+        roughness=lerp(roughness,.62,primed);
+        roughness=lerp(roughness,.30+.30*fine.g,bright);
+        roughness=max(roughness,.42*crush);
+        coat*=1-saturate(max(primed,1.3*crush));
+        // Eaten through from the outside. Paint blisters and the metal turns
+        // to dark, brittle oxide with a stained border.
+        float rot=wear.eaten+.42*(broad.b-.5)+.45*(chips.y-.5)+.2*(chips.x-.5);
+        float blister=smoothstep(.10,.34,rot), oxide=smoothstep(.34,.52,rot);
+        albedo=lerp(albedo,albedo*float3(.60,.47,.28),blister);
+        albedo=lerp(albedo,lerp(float3(.035,.026,.020),float3(.17,.082,.036),chips.x*broad.g*2),oxide);
+        metal*=1-oxide;
+        coat*=1-blister;
+        roughness=lerp(roughness,.92,max(oxide,.6*blister));
+        fold+=bend*blister*.5;
+        // Ground is packed into every hollow and rubbed thin on the ridges.
+        float smear=wear.scrape>.02?drag.a:broad.r;
+        float packed=wear.soil*(.45+1.3*(broad.g-.5)+.9*(smear-.5)+.5*(chips.y-.5)+.12*n.y)-.12*ridge-.22*gouge;
+        packed=saturate(3.2*packed-.35)*.9;
+        albedo=lerp(albedo,wear.dust*(.6+.8*chips.x),packed);
+        albedo*=1-.35*wear.soil*(1-packed)*saturate(broad.g+.2);
+        metal*=1-packed;
+        coat*=1-packed;
+        roughness=lerp(roughness,.95,packed);
+    }
+    #endif
+
     // Relief finer than a pixel becomes roughness instead of sparkle.
     float3 lean=slope-n*dot(slope,n);
     float hidden=relief*saturate(pixel*_Pitch*160);
@@ -211,7 +309,7 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open)
     s.alpha=1;
     s.clearCoatMask=saturate(coat);
     s.clearCoatSmoothness=GeometricNormalFiltering(_ClearCoatSmoothness-.10*broad.g-.05*chips.x,n,.12,.20);
-    s.normalTS=normalize(n-relief*lean); // in rest space
+    s.normalTS=normalize(n-relief*lean-(fold-n*dot(fold,n))); // in rest space
     return s;
 }
 #endif

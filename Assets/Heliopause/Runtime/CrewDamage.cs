@@ -12,21 +12,24 @@ namespace Heliopause
     // strikes actually penetrated and which fixtures were knocked out.
     internal sealed class CrewDamage : CrewReplica
     {
-        const int FinishSize=sizeof(int)+sizeof(ushort);
+        const int FinishSize=sizeof(int)+sizeof(ushort)+sizeof(byte);
         internal sealed class Snapshot
         {
             internal int Revision, LostGear;
             internal ushort Ice;
+            internal byte Erosion;
+            internal HullDamage.FrameRecord[] Frames=Array.Empty<HullDamage.FrameRecord>();
             internal Hit[] Strikes=Array.Empty<Hit>();
             internal Opening[] Holes=Array.Empty<Opening>();
             internal Vector3[] LostLights=Array.Empty<Vector3>();
             // Revision zero carries only the changing finish. Ordered delivery
             // keeps it behind its full snapshot without replaying old dents.
-            internal byte[] Finish() => new byte[]{0,0,0,0,(byte)Ice,(byte)(Ice>>8)};
+            internal byte[] Finish() => new byte[]{0,0,0,0,(byte)Ice,(byte)(Ice>>8),Erosion};
             internal bool ApplyFinish(BinaryReader reader)
             {
                 if(reader.BaseStream.Length-reader.BaseStream.Position!=FinishSize || reader.ReadInt32()!=0) return false;
                 Ice=reader.ReadUInt16();
+                Erosion=reader.ReadByte();
                 return true;
             }
 
@@ -50,8 +53,11 @@ namespace Heliopause
                     var a=Strikes[i];
                     var b=previous.Strikes[i];
                     if(a.Speed!=b.Speed || !a.Point.Equals(b.Point) || !a.Normal.Equals(b.Normal) ||
-                        a.Direct!=b.Direct || a.Patched!=b.Patched) return 0;
+                        a.Direct!=b.Direct || a.Patched!=b.Patched || a.Slap!=b.Slap || a.Ground!=b.Ground ||
+                        !a.Slide.Equals(b.Slide)) return 0;
                 }
+                if(previous.Frames.Length>Frames.Length) return 0;
+                for(int i=0;i<previous.Frames.Length;i++) if(!previous.Frames[i].Equals(Frames[i])) return 0;
                 return previous.Strikes.Length;
             }
         }
@@ -75,7 +81,8 @@ namespace Heliopause
                 Point(hit.Point);
                 Point(hit.Normal);
                 wire.Write(hit.Speed);
-                wire.Write((byte)((hit.Direct?1:0)|(hit.Patched?2:0)));
+                wire.Write((byte)((hit.Direct?1:0)|(hit.Patched?2:0)|(hit.Slap?4:0)|hit.Ground<<3));
+                for(int i=0;i<3;i++) wire.Write((short)Mathf.RoundToInt(hit.Slide[i]*100));
             }
             wire.Write((byte)state.Holes.Length);
             foreach(var hole in state.Holes)
@@ -87,6 +94,13 @@ namespace Heliopause
             wire.Write((byte)state.LostLights.Length);
             foreach(var point in state.LostLights) Point(point);
             wire.Write(state.Ice);
+            wire.Write(state.Erosion);
+            wire.Write((byte)state.Frames.Length);
+            foreach(var frame in state.Frames)
+            {
+                Point(frame.Point);
+                wire.Write((byte)((frame.Eroded?1:0)|(frame.Braced?2:0)));
+            }
             return bytes.ToArray();
         }
 
@@ -100,9 +114,12 @@ namespace Heliopause
             {
                 var hit=new Hit {Point=Point(),Normal=Point(),Speed=wire.ReadSingle()};
                 byte flags=wire.ReadByte();
-                if(!hit.Valid || hit.Speed>1e7f || flags>3) return null;
                 hit.Direct=(flags&1)!=0;
                 hit.Patched=(flags&2)!=0;
+                hit.Slap=(flags&4)!=0;
+                hit.Ground=flags>>3;
+                hit.Slide=new Vector3(wire.ReadInt16(),wire.ReadInt16(),wire.ReadInt16())/100;
+                if(!hit.Valid || hit.Speed>1e7f) return null;
                 state.Strikes[i]=hit;
             }
             count=wire.ReadByte();
@@ -124,6 +141,17 @@ namespace Heliopause
                 state.LostLights[i]=p;
             }
             state.Ice=wire.ReadUInt16();
+            state.Erosion=wire.ReadByte();
+            count=wire.ReadByte();
+            if(count>HullDamage.FrameLimit) return null;
+            state.Frames=new HullDamage.FrameRecord[count];
+            for(int i=0;i<count;i++)
+            {
+                var p=Point();
+                byte flags=wire.ReadByte();
+                if(!(p.sqrMagnitude<10000) || flags>3) return null;
+                state.Frames[i]=new HullDamage.FrameRecord { Point=p,Eroded=(flags&1)!=0,Braced=(flags&2)!=0 };
+            }
             return wire.BaseStream.Position==wire.BaseStream.Length?state:null;
         }
 
@@ -160,22 +188,29 @@ namespace Heliopause
                 lastChange=hull.Revision;
                 home=hull.CaptureDamage(++serial);
                 home.Ice=hull.Ice.Packed;
+                home.Erosion=hull.Worn;
                 ships[crew.LocalPeer]=home;
                 Send(Encode(home));
             }
-            else if(boarding<0 && (publish || crew.Visiting) && home.Ice!=hull.Ice.Packed)
+            else if(boarding<0 && (publish || crew.Visiting) && (home.Ice!=hull.Ice.Packed || home.Erosion!=hull.Worn))
             {
                 home.Ice=hull.Ice.Packed;
+                home.Erosion=hull.Worn;
                 Send(home.Finish());
             }
             if(!crew.Visiting) return;
             int captain=crew.Me.Aboard;
             var snapshot=For(captain);
-            if(boarding==captain && snapshot==shown) return;
+            if(boarding==captain && snapshot==shown)
+            {
+                hull.skin.Erode((snapshot?.Erosion??0)/255f);
+                return;
+            }
             int start=boarding==captain ? snapshot?.CommonPrefix(shown)??0 : 0;
+            int bent=start>0 ? shown.Frames.Length : 0;
             boarding=captain;
             shown=snapshot;
-            hull.ShowDamage(snapshot,crew.Deck,true,start);
+            hull.ShowDamage(snapshot,crew.Deck,true,start,bent);
         }
 
         void Restore()
@@ -219,13 +254,14 @@ namespace Heliopause
     public sealed partial class HullDamage
     {
         internal int Revision {get;private set;}
+        internal byte Worn => (byte)Mathf.RoundToInt(255*Erosion);
         bool guestHull;
         internal CrewDamage.Snapshot CaptureDamage(int revision)
         {
             var copy=new CrewDamage.Snapshot
             {
                 Revision=revision, Strikes=strikes.ToArray(), LostLights=game.VesselLights.BrokenLights(),
-                Holes=openings.GetRange(0,Math.Min(openings.Count,Limit)).ToArray()
+                Holes=openings.GetRange(0,Math.Min(openings.Count,Limit)).ToArray(), Frames=frames.ToArray()
             };
             for(int i=0;i<broken.Length;i++) if(broken[i]) copy.LostGear|=1<<i;
             return copy;
@@ -233,20 +269,22 @@ namespace Heliopause
 
         // Keep the parked owner's contact history and service records intact.
         // Only the displayed geometry and currently active leak list change.
-        internal void ShowDamage(CrewDamage.Snapshot state,KestrelModel model,bool visiting,int start=0)
+        internal void ShowDamage(CrewDamage.Snapshot state,KestrelModel model,bool visiting,int start=0,int bent=0)
         {
             guestHull=visiting;
+            later.Clear();
             if(start==0)
             {
                 skin.RestoreHull();
-                if(model) skin.Bind(model);
+                if(model) skin.Bind(model,KestrelDrives.Ports(game,model),null,game.Model);
                 forward?.Repair();
                 observation?.Repair();
             }
             SealOpenings();
+            skin.Erode((state?.Erosion??0)/255f);
             if(state!=null)
             {
-                Paint(state,start,skin,forward,observation,model,model && model.IsSounder);
+                Paint(state,start,bent,skin,forward,observation,model,model && model.IsSounder);
                 foreach(var hole in state.Holes) Breach(hole);
             }
             LegsIntact=4;
@@ -259,7 +297,7 @@ namespace Heliopause
             game.VesselLights?.ShowLights(state);
         }
 
-        internal static void Paint(CrewDamage.Snapshot state,int first,DentableHull shell,PressurePane left,
+        internal static void Paint(CrewDamage.Snapshot state,int first,int bent,DentableHull shell,PressurePane left,
             PressurePane right,bool kestrel,bool sounder)
         {
             for(int i=first;i<state.Strikes.Length;i++)
@@ -267,7 +305,7 @@ namespace Heliopause
                 var hit=state.Strikes[i];
                 var p=hit.Point;
                 var n=hit.Normal;
-                float force=Mathf.Clamp01((hit.Speed*hit.Speed-4)/96);
+                float force=HullWound.Dent(hit.Speed);
                 if(hit.Direct)
                 {
                     bool Glass(PressurePane pane)
@@ -282,9 +320,15 @@ namespace Heliopause
                     if(kestrel && (KestrelLiner.Seal(p,n,hit.Speed,out _) ||
                         sounder && KestrelLiner.SternSeal(p,n,hit.Speed,out _))) continue;
                 }
-                bool rupture=hit.Direct && !hit.Patched && hit.Speed>=30 &&
+                bool rupture=hit.Direct && hit.Speed>=30 &&
                     (kestrel?KestrelLiner.Loads(p,n,sounder):LoadsLiner(p,n));
-                shell.Dent(p,n,force,rupture);
+                shell.Dent(hit,rupture,out _);
+                if(hit.Direct) Jar(hit,left,right);
+            }
+            for(int i=bent;i<state.Frames.Length;i++)
+            {
+                shell.Fail(state.Frames[i]);
+                Craze(state.Frames[i],left,right);
             }
         }
     }
@@ -292,6 +336,7 @@ namespace Heliopause
     public sealed partial class CrewShip
     {
         readonly Dictionary<KestrelModel.Part,MeshRenderer> damageParts=new();
+        MeshRenderer damagePorts;
         DentableHull remoteHull;
         PressurePane leftGlass,rightGlass;
         CrewDamage.Snapshot applied;
@@ -301,7 +346,7 @@ namespace Heliopause
         void BindDamage(KestrelModel.Part part,MeshRenderer renderer)
         {
             peerFrost.Bind(part,renderer);
-            if(KestrelLiner.Plating(part) || part.Material=="K / silica laminate")
+            if(HullPlating.Fixed(part) || part.Material=="K / silica laminate")
                 damageParts.Add(part,renderer);
         }
 
@@ -324,18 +369,24 @@ namespace Heliopause
                     peerMist.DrawOutside(root,hole,pressure-ambient);
                 }
             }
+            if(remoteHull)
+            {
+                remoteHull.Pump();
+                remoteHull.Erode((state?.Erosion??0)/255f);
+            }
             if(state==applied) return;
             int start=state?.CommonPrefix(applied)??0;
+            int bent=start>0 ? applied.Frames.Length : 0;
             if(start==0 && applied!=null) ClearDamage();
             applied=state;
-            if(state==null || state.Strikes.Length==start) return;
+            if(state==null || state.Strikes.Length==start && state.Frames.Length==bent && state.Erosion==0) return;
             if(!remoteHull)
             {
                 // This component only deforms the peer's copied renderers.
                 // It never starts a local vent renderer or simulation.
                 remoteHull=root.gameObject.AddComponent<DentableHull>();
                 remoteHull.enabled=false;
-                remoteHull.Bind(model,damageParts);
+                remoteHull.Bind(model,damagePorts,damageParts);
                 foreach(var pair in damageParts)
                 {
                     var part=pair.Key;
@@ -345,7 +396,7 @@ namespace Heliopause
                     else rightGlass=pane;
                 }
             }
-            HullDamage.Paint(state,start,remoteHull,leftGlass,rightGlass,true,model.IsSounder);
+            HullDamage.Paint(state,start,bent,remoteHull,leftGlass,rightGlass,true,model.IsSounder);
         }
 
         void ClearDamage()

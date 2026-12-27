@@ -50,6 +50,7 @@ namespace Heliopause
         int face, drawing, held, pictures;
         float due, blend, strength, period, clock, sewn;
         bool rehearsed;
+        bool afar; // the picture belongs to somebody in the crowd
         int waited; // see WetMirror
 
         internal static void Install(Expedition game)
@@ -71,7 +72,10 @@ namespace Heliopause
             clock=Repeat(clock+dt,3600);
             Shader.SetGlobalVector(RainId,new Vector4(clock,0,0,0));
             var target=Prominent(out float size);
-            if(!target)
+            // With nobody close, one slow picture still serves the whole crowd.
+            var from=Vector3.zero;
+            bool distant=!target && game.Throng?.Nearest(out from)==true;
+            if(!target && !distant)
             {
                 // Nothing is drawn and nothing is kept up to date.
                 face=held=0;
@@ -80,15 +84,15 @@ namespace Heliopause
             }
             // Fill the first picture at once, then refresh by size on screen. The
             // cross-fade hides the rate, and a wearer who stands still needs less.
-            period=Lerp(1.2f,.55f,InverseLerp(.02f,.14f,size));
-            if(held>1 && (target.Eye-(Vector3)eyes[1]).sqrMagnitude<.01f) period*=1.8f;
+            period=distant ? 3 : Lerp(1.2f,.55f,InverseLerp(.02f,.14f,size));
+            if(target && held>1 && (target.Eye-(Vector3)eyes[1]).sqrMagnitude<.01f) period*=1.8f;
             blend=Min(1,blend+dt/period);
             due=held==0 ? 1 : Min(2,due+dt*6/period);
             try
             {
-                if(due>=1) { due-=1; Draw(target); }
+                if(due>=1) { due-=1; Draw(target,from); }
                 // The arms swing, so their picture is redrawn more often.
-                if((sewn+=dt)>1/15f || target!=dressed) Dress(target);
+                if(target && ((sewn+=dt)>1/15f || target!=dressed)) Dress(target);
             }
             catch(Exception error)
             {
@@ -155,11 +159,11 @@ namespace Heliopause
             return reach<=0 || !Physics.Raycast(from,delta,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
         }
 
-        void Draw(BubbleHelmet target)
+        void Draw(BubbleHelmet target,Vector3 from=default)
         {
             if(!lens) Prepare();
             // A picture is finished by the helmet that began it.
-            if(face==0 || !subject || !subject.isActiveAndEnabled) Settle(target);
+            if(face==0 || afar==(bool)target || !afar && (!subject || !subject.isActiveAndEnabled)) Settle(target,from);
             var (side,ahead,up)=Faces[face];
             lens.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(ahead,up));
             lens.cullingMask=game.eyes.cullingMask & ~(1<<FloraField.Scenery);
@@ -173,7 +177,7 @@ namespace Heliopause
                 Advance();
                 return;
             }
-            var body=subject.Wearer.GetComponentsInChildren<MeshRenderer>();
+            var body=afar ? Array.Empty<MeshRenderer>() : subject.Wearer.GetComponentsInChildren<MeshRenderer>();
             // The request is synchronous. The wearer leaves the picture but keeps
             // a shadow on the ground, and a first-person player gets back the
             // helmet that others see.
@@ -212,6 +216,7 @@ namespace Heliopause
             {
                 if(flora) flora.Reflect(lens);
                 game.Fauna?.Reflect(lens);
+                game.Throng?.Reflect(lens);
                 // A single camera request reuses the last camera's volumes, whose
                 // screen space reflections need a target this camera lacks.
                 var shared=VolumeManager.instance.stack;
@@ -288,11 +293,12 @@ namespace Heliopause
         }
 
         // All six faces share one point, even if the wearer walks on.
-        void Settle(BubbleHelmet target)
+        void Settle(BubbleHelmet target,Vector3 from)
         {
             face=0;
             subject=target;
-            eye=target.Eye;
+            afar=!target;
+            eye=target ? target.Eye : from;
             lamps.Clear();
             foreach(var lamp in FindObjectsByType<Light>())
                 if(lamp.type!=LightType.Directional && lamp.shadows!=LightShadows.None) lamps.Add((lamp,lamp.shadows));

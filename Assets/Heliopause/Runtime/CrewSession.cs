@@ -13,6 +13,8 @@ namespace Heliopause
     {
         const string Prefs="Heliopause.Crew.";
         const float SnapshotInterval=1f/15f, JoinTimeout=15;
+        // Ships are drawn to 2 km. Hear them a little before they can be seen.
+        const float Sight=2200;
         readonly UTF8Encoding Utf8=new(false,true);
         // The first byte of every message. The three used before admission
         // keep their numbers for good. See CrewHello.
@@ -309,9 +311,26 @@ namespace Heliopause
             foreach(var entry in members)
             {
                 if(IsHost && Find(entry.Key)==null) continue;
-                var bytes=frames.Write(entry.Value.Frames,BinarySystem.Time,(byte)Kind.Snapshot,entry.Key);
+                int reader=entry.Key;
+                var bytes=frames.Write(entry.Value.Frames,BinarySystem.Time,(byte)Kind.Snapshot,reader,IsHost?id=>Pace(reader,id):null);
                 if(bytes.Length!=0) Transmit(entry.Key,bytes);
             }
+        }
+
+        // Reach. A pilot is a ship and a person, and either can be the near one.
+        // Everything within sight goes out every time, the rest of this world
+        // once a second for the map, and other worlds every five.
+        double Pace(int reader,int subject)
+        {
+            var a=Find(reader);
+            var b=Find(subject);
+            if(a==null || b==null || a.Aboard==b.Aboard || a.Aboard==b.Peer) return 0;
+            var x=Find(a.Aboard);
+            var y=Find(b.Aboard);
+            if(x==null || y==null || !a.Frame.Stands(x.Frame,out var eye)) return 5;
+            bool seen=b.Frame.Stands(y.Frame,out var feet) && Place.Distance(eye,feet)<Sight ||
+                CrewCoordinates.Valid(b.Frame) && Place.Distance(eye,Place.Of(b.Frame))<Sight;
+            return seen ? 0 : b.Frame.World==eye.World ? 1 : 5;
         }
 
         // When visiting, the suit moves in the captain's local space. The
@@ -727,7 +746,7 @@ namespace Heliopause
             }
             display.Tick(Pilots,Me,dt);
             double now=Time.unscaledTimeAsDouble;
-            if(now<due && !urgent) { PresentReplicas(dt,false); return; }
+            if(now<due && !urgent) { PresentReplicas(dt,false); display?.Crowd(dt); return; }
             // Count from when this was due, not from the frame that got to it.
             // Otherwise 15 a second becomes 12 at 36 frames a second.
             if(now>=due) due=due+SnapshotInterval>now ? due+SnapshotInterval : now+SnapshotInterval;
@@ -745,6 +764,7 @@ namespace Heliopause
             }
             PublishFrames();
             PresentReplicas(dt,true);
+            display?.Crowd(dt);
         }
 
         void Fail(string reason)

@@ -144,7 +144,8 @@ namespace Heliopause
                 crew.Get<CrewWildlife>()!=null && crew.Get<CrewMortality>()!=null &&
                 crew.Get<CrewMarine>()!=null && crew.Get<CrewGear>()!=null &&
                 crew.Get<CrewSystems>()!=null && crew.Get<CrewDamage>()!=null &&
-                crew.Get<CrewTracks>()!=null && crew.Get<CrewTrikes>()!=null && crew.Get<CrewCells>()!=null,
+                crew.Get<CrewTracks>()!=null && crew.Get<CrewTrikes>()!=null && crew.Get<CrewCells>()!=null &&
+                crew.Get<CrewPlaces>()!=null,
                 "world, suit, vessel and vehicle replication active on this connection");
             var leader=Array.Find(crew.Pilots,p=>p?.Name==Captain);
             var visitor=Array.Find(crew.Pilots,p=>p?.Name==Visitor);
@@ -926,6 +927,7 @@ namespace Heliopause
             MortalityChecks();
             CheckMarinePackets();
             CheckGear();
+            CheckPlacePackets();
             CheckTransport();
             CheckDamageWire();
             TracksChecks();
@@ -978,6 +980,7 @@ namespace Heliopause
             if(!IsHost) Act(CrewAction.Accept,host);
             yield return Wait("joined the same party without boarding",()=>Find(host).Leader==host && Find(guest).Leader==host && Find(guest).Aboard==guest);
             yield return Sync("accepted");
+            yield return SharedPlaces();
             yield return ConnectTrikes();
             if(IsHost) typeof(Expedition).GetMethod("SetStation",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(game,new object[]{Expedition.Station.Helm});
             yield return Wait("captain at helm",()=>Find(host).Frame.Seated);

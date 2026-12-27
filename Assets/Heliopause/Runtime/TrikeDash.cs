@@ -8,11 +8,17 @@ namespace Heliopause
         TrikeDash dash;
         Instruments guidance;
         float guidanceDelay;
-        Vector3? delivery;
-        bool homeOnly,lifePage;
+        Vector3? delivery,place;
+        enum Goal { Job, Place, Ramp }
+        Goal goal;
+        bool lifePage;
         LifeDetector receiver;
         internal TrikeDash.Scan Scope {get;private set;}
-        internal bool FreightSelected => delivery.HasValue && !homeOnly && !lifePage;
+        bool Offers(Goal g) => g==Goal.Ramp || (g==Goal.Job?delivery:place).HasValue;
+        // The chosen target while it exists, otherwise the first that does.
+        Goal Shown => Offers(goal)?goal:Offers(Goal.Job)?Goal.Job:Offers(Goal.Place)?Goal.Place:Goal.Ramp;
+        internal bool FreightSelected => Shown==Goal.Job && !lifePage;
+        internal bool PlaceSelected => Shown==Goal.Place && !lifePage;
         Vector3 ReturnPoint => Ramp.Walkable?Ramp.Tip:CargoRamp.Hinge;
         internal Vector3 NavTarget => FreightSelected?delivery.Value:ReturnPoint;
         public bool Headlamp {get;private set;}
@@ -29,8 +35,9 @@ namespace Heliopause
                 guidanceDelay=.1f;
                 delivery=guidance && game.Manifest?.Focus!=null && guidance.FreightPin(out var point,out _) &&
                     (point-home).sqrMagnitude>1?point:null;
+                place=guidance && guidance.SurfacePin(out var pin)?pin:null;
             }
-            if(delivery==null) homeOnly=false;
+            if(delivery==null && place==null) goal=Goal.Job;
             bool controls=k!=null && CanDrive && !game.weather.DebugPanel.Open;
             var hit=dash.Aim(controls?k:null);
             bool click=controls && Mouse.current?.leftButton.wasPressedThisFrame==true;
@@ -54,23 +61,32 @@ namespace Heliopause
                     lifePage=false;
                     game.SwitchSound(false);
                 }
-                else if(delivery.HasValue)
+                else if(delivery.HasValue || place.HasValue)
                 {
-                    homeOnly=!homeOnly;
-                    game.SwitchSound(!homeOnly);
+                    goal=Next(Shown);
+                    game.SwitchSound(goal!=Goal.Ramp);
                 }
             }
             game.pointer.DashHover(hit switch
             {
                 TrikeDash.Key.Power=>ChargeKWh>0,
                 TrikeDash.Key.Lamp=>Powered,
-                TrikeDash.Key.Route=>delivery.HasValue && !lifePage,
+                TrikeDash.Key.Route=>(delivery.HasValue || place.HasValue) && !lifePage,
                 TrikeDash.Key.Page=>true,
                 _=>false
             });
             Scope=ReadLife(dt);
+            string Label(Goal g) => g==Goal.Job?"JOB":g==Goal.Ramp?"RAMP":game.Map.ShortName(OceanWorld.World,10);
+            var next=Next(Shown);
             dash.Render(Powered,Headlamp,Gauges,Speed,100*Tether.Seconds/TrikeTether.Capacity,
-                home,delivery,homeOnly,hit,controls,Inside,Scope,tracks:receiver);
+                Shown switch { Goal.Job=>delivery.Value, Goal.Place=>place.Value, _=>home },Label(Shown),Shown==Goal.Job,
+                next==Shown?null:next==Goal.Ramp?"RAMP":next==Goal.Job?"JOB":"PLACE",hit,controls,Inside,Scope,tracks:receiver);
+        }
+
+        Goal Next(Goal from)
+        {
+            do from=(Goal)(((int)from+1)%3); while(!Offers(from));
+            return from;
         }
 
         TrikeDash.Scan ReadLife(float dt)
@@ -101,9 +117,10 @@ namespace Heliopause
         {
             dash?.Hide();
             game.pointer.Release();
-            lifePage=homeOnly=false;
+            lifePage=false;
+            goal=Goal.Job;
             guidanceDelay=0;
-            delivery=null;
+            delivery=place=null;
             Scope=default;
             receiver?.Reset();
         }
@@ -165,7 +182,8 @@ namespace Heliopause
             amber=new(1,.58f,.16f),muted=new(.47f,.64f,.70f),rail=new(.035f,.11f,.14f);
         float next;
         Key hover;
-        bool running,lit,route,life,service;
+        bool running,lit,life,service;
+        string shown;
 
         internal TrikeDash(TrikeModel model,Expedition game)
         {
@@ -213,22 +231,22 @@ namespace Heliopause
         }
 
         internal void Render(bool powered,bool lamp,Bays cells,float speedMS,float oxygenPercent,
-            Vector3 home,Vector3? delivery=null,bool homeOnly=false,Key focus=Key.None,bool controls=true,
+            Vector3 target,string label="RAMP",bool job=false,string other=null,Key focus=Key.None,bool controls=true,
             bool inside=false,Scan scan=default,bool servicing=false,LifeDetector tracks=null)
         {
             if(!panel.Mount.gameObject.activeSelf) panel.Mount.gameObject.SetActive(true);
-            bool target=delivery.HasValue && !homeOnly;
             bool light=powered && lamp;
-            if(Time.unscaledTime<next && powered==running && light==lit && hover==focus && target==route &&
+            if(Time.unscaledTime<next && powered==running && light==lit && hover==focus && label==shown &&
                 life==scan.Active && service==servicing) return;
             next=Time.unscaledTime+.1f;
             running=powered;
             lit=light;
             hover=focus;
-            route=target;
+            shown=label;
             life=scan.Active;
             service=servicing;
             font.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,-%/° ",64);
+            font.RequestCharactersInTexture(label,64);
             ink.mainTexture=font.material.mainTexture;
             if(oxygenPercent>=0) Gauge(9,"O2",oxygenPercent*.01f,$"{oxygenPercent:0}%");
             Cells(-12,cells);
@@ -247,8 +265,8 @@ namespace Heliopause
             if(life) Life(scan,tracks);
             else
             {
-                var relative=Direction(forward,level*((target?delivery.Value:home)-bike.position));
-                Compass(relative,Direction(forward,Vector3.forward),target);
+                var relative=Direction(forward,level*(target-bike.position));
+                Compass(relative,Direction(forward,Vector3.forward),label,job);
             }
             panel.Text(-19,30,$"{speedMS*3.6f:0}",21,white,false,29);
             panel.Text(11,31,"KM/H",9,muted,false,24);
@@ -261,7 +279,7 @@ namespace Heliopause
                 panel.Text(69,-36,closest??"LIFE",11,scan.Kind==3?amber:white,true,63);
                 panel.Text(69,-48,scan.Count==1?"1 CONTACT":$"{scan.Count} CONTACTS",10,cyan,true,63);
             }
-            else if(delivery.HasValue) Pad(69,Key.Route,target?"N HOME":"N JOB",controls,false);
+            else if(other!=null) Pad(69,Key.Route,"N "+other,controls,false);
             else if(inside && cells.Level<.15f)
             {
                 panel.Text(69,-36,"F DISMOUNT",10,white,true,62);
@@ -316,7 +334,7 @@ namespace Heliopause
             panel.Text(-65,-20,$"{kind} {metres:0} M",11,color,true,75);
         }
 
-        void Compass(Vector2 delta,Vector2 north,bool job)
+        void Compass(Vector2 delta,Vector2 north,string label,bool job)
         {
             var centre=new Vector2(-65,20);
             panel.Circle(centre,26,1.4f,rail);
@@ -341,7 +359,7 @@ namespace Heliopause
                 panel.Line(tip,centre+dir*4-side,3.4f,color);
             }
             string distance=range<1000?$"{range:0} M":$"{range*.001f:0.0} KM";
-            panel.Text(-65,-20,(job?"JOB ":"RAMP ")+distance,12,color,true,75);
+            panel.Text(-65,-20,label+" "+distance,12,color,true,75);
         }
 
         void Gauge(float y,string label,float fraction,string value)
