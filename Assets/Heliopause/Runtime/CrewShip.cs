@@ -401,7 +401,9 @@ namespace Heliopause
 
         public void Hide()
         {
-            if(root && root.gameObject.activeSelf) root.gameObject.SetActive(false);
+            if(!root || !root.gameObject.activeSelf) return;
+            root.gameObject.SetActive(false);
+            kestrel?.Depart();
         }
 
         public void Dispose()

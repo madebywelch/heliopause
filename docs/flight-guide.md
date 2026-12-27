@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0059 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0060 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -247,7 +247,7 @@ Press **Tab** to open the pack. Drag items between 24 storage slots and eight nu
 - Land animals show age, role and diet. Watch juveniles follow adults and sentinels warn the herd. A hard ship strike can kill an animal and remove its signal from both scanners.
 - Plants progress from sprout to juvenile, mature and senescent. Check their role and need for light, water and minerals. Fungi need water and litter. Look for pale, dwarf or broad forms. Revisit a grazed patch to watch its remaining forage recover.
 
-Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, visibility and corrosive rain on the instruments. A passing downburst can hide the ground. A sealed cabin protects the pilot while the hull still takes the wind load. On shore, grass bends under your boots. Headwinds slow your stride. Crouch to brace against a gust. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away.
+Use **WX** at the helm to find a gap in the storm. Inspect surface conditions, visibility and corrosive rain on the instruments. A passing downburst can hide the ground. A sealed cabin protects the pilot while the hull still takes the wind load. On shore, grass bends under your boots. Headwinds slow your stride. Crouch to brace against a gust. Each step on the cabin floor, ramp, gravel or grass plays one of four recordings for the surface under the planted foot. Rain fades your tracks faster and waves wash them away. The ship is heavy too. Its landing shoes and the toe of Sounder’s ramp press into sand, mud and snow, less into soil and turf, and only scratch bare rock. The marks stay behind when you leave and fade like your own.
 
 If the ship lands upside down, press **F** to leave the helm and walk along the ceiling to the hatch. The steps fold clear. Press **E** to open the hatch. To climb back inside, face the outer ledge and press **Space**. Open the hatch from the ledge.
 

@@ -20,7 +20,7 @@ namespace Heliopause
         internal static Vector3 Socket(int i) => ShipType.Kestrel.Legs[i].Socket;
         static Vector3 Joint(int i) => Feet[i]+Vector3.up*Ankle;
         static Vector3 Axis(int i) => (Socket(i)-Sole(i)-Vector3.up*(.14f+Ankle)).normalized;
-        static Vector3 Toe(int i) => Vector3.ProjectOnPlane(Sole(i)-Socket(i),Vector3.up).normalized;
+        internal static Vector3 Toe(int i) => Vector3.ProjectOnPlane(Sole(i)-Socket(i),Vector3.up).normalized;
 
         enum Piece { Shoe, Slider, Piston, Guides, Lower, Upper, Body, Socket }
         readonly Segment[] pieces=new Segment[(int)Piece.Socket+1];
@@ -28,6 +28,7 @@ namespace Heliopause
         internal readonly Transform[] Parts=new Transform[(int)Piece.Socket];
         readonly Vector3 socket,ankle,hinge,axis,toe,plane,a,b,c;
         readonly float length;
+        readonly ShipType ship;
         readonly Quaternion shaft;
         readonly BoxCollider shoe;
         readonly CapsuleCollider leg;
@@ -141,6 +142,7 @@ namespace Heliopause
 
         internal KestrelGear(KestrelModel model,int i,Transform receiver=null)
         {
+            ship=model.Type;
             socket=Socket(i);
             hinge=socket-Vector3.up*.14f;
             ankle=Sole(i)+Vector3.up*Ankle;
@@ -197,14 +199,28 @@ namespace Heliopause
             if(shoe.enabled!=active) shoe.enabled=leg.enabled=active;
         }
 
-        internal void Pose(float travel,float fold,Vector3 normal)
+        // Middle of the underside while the leg is down.
+        internal Footprints.Sole Underside(float travel,Vector3 normal)
+        {
+            var foot=Quaternion.FromToRotation(Vector3.up,normal);
+            return new(ankle+axis*((Sag-travel)/axis.y)+foot*(toe*ship.Shoe.Lead-Vector3.up*Ankle),foot*Quaternion.LookRotation(toe),
+                ship.Shoe.Half,ship.Shoe.Corner,false,-axis/axis.y);
+        }
+
+        // Kilograms on one shoe. The gas in the strut weighs the ship, so the
+        // stroke that everybody sees is enough to know the load.
+        internal float Load(float travel) => .25f*ship.ParkedKg*
+            Mathf.Min(2.5f,LandingSupport.Gas.Charged.Load(LandingGear.UnloadedTravel-travel));
+
+        // The drawn shoe stands in its own dent. The solid one stays on the surface.
+        internal void Pose(float travel,float fold,Vector3 normal,float sunk=0)
         {
             var up=Vector3.up;
             // Pack the shock first, then align the long axis of the tread
             // with its oval well and hoist the cassette behind the lip.
             float pack=Mathf.SmoothStep(0,1,fold/.42f);
             float lift=Mathf.SmoothStep(0,1,(fold-.30f)/.70f);
-            float stroke=Mathf.Lerp((Sag-travel)/axis.y,.233f*length,pack);
+            float stroke=Mathf.Lerp((Sag-travel-sunk)/axis.y,.233f*length,pack);
             var shift=axis*stroke;
             var pivot=Quaternion.Slerp(Quaternion.identity,Quaternion.FromToRotation(axis,up),lift);
             var yaw=Quaternion.Slerp(Quaternion.identity,Quaternion.FromToRotation(toe,Vector3.forward*Mathf.Sign(toe.z)),lift);
@@ -241,9 +257,10 @@ namespace Heliopause
             Move(Piece.Lower,lower+bearing*(a-ankle),bearing*Quaternion.FromToRotation(b-a,elbow-start));
             Move(Piece.Upper,mount+bearing*(c-hinge),bearing*Quaternion.FromToRotation(b-c,elbow-c));
             for(int i=0;i<Parts.Length;i++) pieces[i].InsideWell(lift>0,socket.y-.01f);
-            shoe.transform.SetLocalPositionAndRotation(lower-foot*up*(Ankle-.08f),foot*Quaternion.LookRotation(toe));
-            leg.transform.SetLocalPositionAndRotation((mount+lower)*.5f,Quaternion.FromToRotation(up,mount-lower));
-            leg.height=length-stroke+.15f;
+            var solid=lower+bearing*axis*(sunk*(1-pack)/axis.y);
+            shoe.transform.SetLocalPositionAndRotation(solid-foot*up*(Ankle-.08f),foot*Quaternion.LookRotation(toe));
+            leg.transform.SetLocalPositionAndRotation((mount+solid)*.5f,Quaternion.FromToRotation(up,mount-solid));
+            leg.height=length-stroke-sunk*(1-pack)/axis.y+.15f;
         }
 
         internal static float GroundLimit(int i,ref RaycastHit[] hits,out Vector3 normal,Transform frame=null)

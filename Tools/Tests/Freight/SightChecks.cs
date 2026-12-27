@@ -216,7 +216,7 @@ namespace Heliopause
                 var aft=game.Lookout.Look(new Ray(new(x,1.6f,-4.4f),Vector3.back),30);
                 Require(x==0?aft.Distance<1.3f:aft.Distance>1.3f,$"engine room door at {x:F1} m stops the view at {aft.Distance:F2} m");
             }
-            CheckReach(open,decoy);
+            CheckReach(views[0,3].Find(ray=>Empty(ray) && game.Lookout.Look(ray,300).Clear),decoy);
             CheckCracks(open,decoy);
             // Everything else in the cabin is still in the way.
             foreach(var (what,from,to) in new (string,Vector3,Vector3)[]{
@@ -244,7 +244,7 @@ namespace Heliopause
             foreach(var (distance,steady,view,state,detail) in new (float,float,float,HandheldScanner.Verdict,int)[]{
                 (60,0,64,HandheldScanner.Verdict.Read,2),(90,0,64,HandheldScanner.Verdict.Steady,2),(80,0,28,HandheldScanner.Verdict.Read,2),
                 (120,0,28,HandheldScanner.Verdict.Steady,2),(120,1,28,HandheldScanner.Verdict.Read,1),(goat-6,1,28,HandheldScanner.Verdict.Read,0),
-                (goat+12,1,28,HandheldScanner.Verdict.TooFar,2)})
+                (goat+12,1,28,HandheldScanner.Verdict.TooFar,2),(270,1,28,HandheldScanner.Verdict.TooFar,2)})
             {
                 decoy.Stand(ray,distance);
                 var scan=Scan(ray,steady,view);

@@ -11,7 +11,7 @@ namespace Heliopause
         internal enum Kind { Paint, Glaze, Metal, Oxide, Rubber, Grit, Composite, Cloth, Hide, Veneer }
 
         // Where a surface lives decides how it ages.
-        internal enum Place { Skin, Gear, Drive, Entry, Cabin, Hold, Case, Depot, Home }
+        internal enum Place { Skin, Gear, Drive, Entry, Cabin, Hold, Case, Depot, Home, Machine, Bulkhead }
 
         const int Peel=0, Brushed=1, Leather=2, Weave=3;
         // Pressed once and shared by every ship, like a packaged texture.
@@ -27,7 +27,9 @@ namespace Heliopause
             if(!shader) throw new InvalidOperationException("Missing Resources/HullSurface.shader");
             Stamp();
             var m=new Material(shader){name=name,doubleSidedGI=true};
-            bool conductor=kind is Kind.Metal or Kind.Oxide;
+            bool conductor=kind is Kind.Metal or Kind.Oxide, machine=place==Place.Machine;
+            bool rail=machine && name.EndsWith("Chromed brass",StringComparison.Ordinal);
+            bool winding=machine && name.EndsWith("Annealed copper",StringComparison.Ordinal);
             // The export mixed metal into its paints. Keep the darker value
             // that gave them and drop the grey tint from their highlights.
             float pigment=conductor ? 1 : (1-.9f*metal)*(place==Place.Skin ? .9f : 1);
@@ -36,6 +38,14 @@ namespace Heliopause
                 float level=.2126f*high.r+.7152f*high.g+.0722f*high.b;
                 float target=kind==Kind.Oxide ? Mathf.Clamp(level,.045f,.09f) : Mathf.Max(level,.33f);
                 pigment=target/Mathf.Max(level,.001f);
+                // Blasted castings and varnished windings, dulled by heat.
+                // Only fresh metal is as bright as the export made it.
+                if(machine && kind==Kind.Metal)
+                {
+                    pigment*=.72f;
+                    low=Color.Lerp(low,Color.white*level,.28f);
+                    high=Color.Lerp(high,Color.white*level,.28f);
+                }
             }
             // Only woven and grained goods show both dyes.
             if(kind is not (Kind.Cloth or Kind.Hide)) low=high=(low+high)*.5f;
@@ -50,7 +60,7 @@ namespace Heliopause
             {
                 // A second lobe doubles every lamp. Indoors, where forty of
                 // them overlap, a tighter single lobe reads the same.
-                Kind.Paint=>place is Place.Cabin or Place.Entry or Place.Home ? 0 : Mathf.Max(coat,.16f)*1.3f,
+                Kind.Paint=>place is Place.Cabin or Place.Entry or Place.Home or Place.Machine or Place.Hold or Place.Bulkhead ? 0 : Mathf.Max(coat,.16f)*1.3f,
                 Kind.Glaze=>.9f, Kind.Composite=>.5f, _=>0
             };
             // Drive finishes are the nacelles and lift fans. The engine room
@@ -58,7 +68,7 @@ namespace Heliopause
             bool indoors=place is Place.Cabin or Place.Entry or Place.Hold;
             float body=kind switch
             {
-                Kind.Paint=>Mathf.Clamp(roughness+(place==Place.Cabin ? .14f : .12f),
+                Kind.Paint=>Mathf.Clamp(roughness+(place is Place.Cabin or Place.Hold or Place.Bulkhead ? .14f : .12f),
                     place is Place.Skin or Place.Gear or Place.Drive ? .28f : .46f,.68f),
                 Kind.Glaze=>Mathf.Clamp(roughness,.12f,.35f),
                 // Handled and heated metal indoors loses its polish. A mirror
@@ -72,6 +82,13 @@ namespace Heliopause
                 Kind.Veneer=>Mathf.Clamp(roughness-.08f,.26f,.5f),
                 _=>roughness+.08f
             };
+            // Working machinery is wiped with an oily rag, never waxed. Hands
+            // keep the rail smooth and varnish the windings. The rest is dull.
+            if(machine) body=kind switch
+            {
+                Kind.Metal=>rail ? .53f : winding ? .56f : Mathf.Clamp(roughness+.40f,.62f,.74f),
+                Kind.Oxide=>.62f, Kind.Paint=>Mathf.Clamp(roughness+.34f,.60f,.72f), Kind.Rubber=>.78f, _=>body
+            };
             m.SetFloat("_Smoothness",1-body);
             m.SetFloat("_ClearCoatMask",Mathf.Clamp01(lacquer));
             m.SetFloat("_ClearCoatSmoothness",kind==Kind.Glaze ? .95f : Mathf.Lerp(.80f,.92f,coat));
@@ -84,6 +101,11 @@ namespace Heliopause
                 Kind.Composite=>(Weave,1.6f,.10f), Kind.Hide=>(Leather,2.2f,.34f),
                 Kind.Cloth=>(Weave,2.2f,.50f), _=>(Brushed,2.2f,.11f)
             };
+            // Blasting leaves a grain under a millimetre. It shows at arm's
+            // length and turns into plain roughness from any further away.
+            if(rail) (pitch,slope)=(2.2f,.035f);
+            else if(winding) (slice,pitch,slope)=(Peel,2.2f,.02f);
+            else if(machine && kind==Kind.Metal) (slice,pitch,slope)=(Peel,30f,.07f);
             m.SetFloat("_Grain",slice);
             m.SetFloat("_Pitch",pitch);
             m.SetFloat("_Relief",slope);
@@ -91,15 +113,18 @@ namespace Heliopause
             var (wear,soil)=place switch
             {
                 Place.Skin=>(.50f,.42f), Place.Gear=>(.85f,.95f), Place.Drive=>(.55f,.55f), Place.Entry=>(.55f,.45f),
-                Place.Cabin=>(.22f,.10f), Place.Hold=>(.85f,.70f), Place.Case=>(1f,.50f), Place.Home=>(kind==Kind.Metal ? .34f : .30f,kind==Kind.Metal ? .48f : .74f), _=>(.75f,.60f)
+                Place.Cabin or Place.Bulkhead=>(.22f,.10f), Place.Machine=>(.60f,.85f), Place.Hold=>(.85f,.70f), Place.Case=>(1f,.50f),
+                Place.Home=>(kind==Kind.Metal ? .34f : .30f,kind==Kind.Metal ? .48f : .74f), _=>(.75f,.60f)
             };
-            if(kind is Kind.Rubber or Kind.Cloth or Kind.Hide or Kind.Veneer or Kind.Glaze) wear=0;
+            if(kind is Kind.Rubber or Kind.Cloth or Kind.Hide or Kind.Veneer or Kind.Glaze || winding) wear=0;
             m.SetFloat("_Wear",wear);
             m.SetFloat("_Soil",soil);
             m.SetFloat("_Plating",place is Place.Skin or Place.Drive && kind==Kind.Paint ? 1 : 0);
             m.SetFloat("_Field",place is Place.Skin or Place.Drive ? 1 : 0);
             m.SetFloat("_Deck",place switch { Place.Hold or Place.Home=>1, Place.Entry=>.6f, Place.Cabin=>.18f, _=>0 });
-            m.SetFloat("_Shelter",place switch { Place.Cabin=>.6f, Place.Entry=>.45f, Place.Hold=>.82f, Place.Case=>-.82f, _=>0 });
+            // Only the engine room's side of its bulkhead is dirty.
+            m.SetFloat("_Oil",rail ? .4f : machine ? 1 : place==Place.Bulkhead ? -.45f : 0);
+            m.SetFloat("_Shelter",place switch { Place.Cabin or Place.Machine or Place.Bulkhead=>.6f, Place.Entry=>.45f, Place.Hold=>.82f, Place.Case=>-.82f, _=>0 });
             return m;
         }
 
@@ -138,6 +163,36 @@ namespace Heliopause
             name.StartsWith("K / ",StringComparison.Ordinal) ? Place.Skin :
             name.StartsWith("Entry",StringComparison.Ordinal) ? Place.Entry :
             name.Contains("/  Gear  /") ? Place.Gear : name.Contains("/  Drive  /") ? Place.Drive : Place.Cabin;
+
+        // Machines share the export's cabin finishes. They age by what they are
+        // part of, not by the name of the paint.
+        internal static Place? Engineering(string part,string finish)
+        {
+            if(part.Contains("induction compressor") || part.Contains("Engineering drive bank") ||
+                part.Contains("shield and bus") || part.Contains("Aft pressure casing") || part.Contains("Engineering passage")) return Place.Machine;
+            // Tall white panels either side of the door.
+            return part.Contains("acoustic door pocket") && finish.EndsWith("Warm enamel",StringComparison.Ordinal) ||
+                part=="Kestrel joinery" && finish.EndsWith("Bone porcelain",StringComparison.Ordinal) ? Place.Bulkhead : null;
+        }
+
+        // Rendering layers pick the shadow maps a part of the hull is drawn in.
+        // The hull shader takes light from every layer. Anything else keeps the
+        // default layer and casts for every lamp.
+        internal const uint Default=1, Lamplit=1<<5, Sunlit=1<<6, Merged=1<<7;
+
+        // Six lamps and four sun cascades each used to draw every casting. The
+        // skin cannot shade a cabin lamp, a fitting behind the last window
+        // never meets the sun, and flush joints shade nothing.
+        internal static uint Casts(string finish,Bounds part)
+        {
+            if(finish is "K / hairline" or "K / air gap") return 0;
+            var place=Site(finish);
+            float size=Mathf.Max(part.size.x,Mathf.Max(part.size.y,part.size.z));
+            uint casts=0;
+            if(place is Place.Entry or Place.Cabin && size>.12f) casts|=Lamplit;
+            if(size>(place!=Place.Cabin ? .15f : part.max.z<-1.4f ? 1.5f : .3f)) casts|=Sunlit;
+            return casts;
+        }
 
         // Periodic gradient noise. The lattice wraps, so every tile is seamless.
         static float Noise(float x,float y,int px,int py,int seed)

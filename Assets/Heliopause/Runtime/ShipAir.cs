@@ -154,6 +154,22 @@ namespace Heliopause
             return mask;
         }
 
+        // The oxygen a room comes to rest at with the rooms its open inner doors
+        // reach. Someone in a doorway breathes this within a second, whichever
+        // side of the sill they stand on.
+        public float Settled(Room room,Layout layout,float engineering=0,float cargo=0,float wet=0)
+        {
+            int joined=Connected(Bit(room),layout.Doors,stackalloc float[] {0,0,engineering,cargo,wet});
+            double oxygen=0,volume=0;
+            for(int i=0;i<gas.Length;i++)
+            {
+                if((joined&(1<<i))==0) continue;
+                oxygen+=gas[i].Oxygen*layout.Volume((Room)i);
+                volume+=layout.Volume((Room)i);
+            }
+            return (float)(oxygen/volume);
+        }
+
         void Exchange(Room a,Room b,Layout layout,double apertureTime)
         {
             if(apertureTime<=0) return;
@@ -311,6 +327,9 @@ namespace Heliopause
             if(Atmosphere.Restore(state)) RefreshAir();
         }
 
+        public static bool NeedsSuit(bool exposed,float breath,float pressure,bool bare) =>
+            exposed || !OutsideAir.Breathable(breath,pressure,bare);
+
         internal float AmbientPressure => WorldAtmosphere.Pressure(OceanWorld.World,Altitude,weather.Airflow.PressureSeverity);
 
         internal void RefreshAir()
@@ -333,7 +352,15 @@ namespace Heliopause
                 if(headAir.Good) cabinOxygen=headAir.Fresh;
                 OnSuit=!headAir.Good;
             }
-            else OnSuit=Atmosphere.Exposed(room) && !hullAir.Good || !OutsideAir.Breathable(CabinOxygen,pressure,bare);
+            else
+            {
+                // Doors mix a fresh room with a vented one, and pumps then lift both
+                // through the limit again. Judge the settled air, or the visor lifts
+                // and drops as its wearer walks through.
+                float breath=Atmosphere.Settled(room,ShipAir.For(Model,ObservedRamp!=null),Bay.Door.Aperture,
+                    Bay.CargoDoor?.Aperture??0,joinery.WetAperture);
+                OnSuit=NeedsSuit(Atmosphere.Exposed(room) && !hullAir.Good,breath,pressure,bare);
+            }
             damage.ReadPressure(pressure,AmbientPressure);
         }
     }

@@ -17,6 +17,15 @@ namespace Heliopause
             internal Leg(Vector3 sole,Vector3 socket) { Sole=sole; Socket=socket; }
         }
 
+        // The underside of a shoe: half its width and length, the cut at its
+        // corners, and how far its middle lies past the ankle towards the toe.
+        public readonly struct Tread
+        {
+            public readonly Vector2 Half;
+            public readonly float Corner, Lead;
+            internal Tread(Vector2 half,float corner,float lead) { Half=half; Corner=corner; Lead=lead; }
+        }
+
         // Free volume in cubic metres, excluding equipment. Zero means no such room.
         public readonly struct Rooms
         {
@@ -72,6 +81,8 @@ namespace Heliopause
         public Vector3 Size {get;private set;}
 
         public float DryKg {get;private set;}
+        // As delivered, with full tanks and building stock. A quarter of it stands on each shoe.
+        internal float ParkedKg => DryKg+WaterState.FreshCapacity+HomeLedger.Issued;
         // Air drag per kilogram against Kestrel's.
         public float Drag {get;private set;}=1;
         // Metres ahead of the centre of the gear where cargo rides, and how much
@@ -84,6 +95,10 @@ namespace Heliopause
         public string Stowage {get;private set;}
         // Carries a trike, its fuel cells and their dock.
         public bool Trike {get;private set;}
+        // A stern ramp lies on the ground with its armoured leaf and four slides.
+        public float RampLeafKg {get;private set;}
+        public float RampSlideKg {get;private set;}
+        public Tread Shoe {get;private set;}
 
         Leg[] legs=Array.Empty<Leg>();
         Vector3[] bays;
@@ -100,6 +115,8 @@ namespace Heliopause
             new(new(-3.77f,-2.25f,-9.52f),new(-3.25f,-.39f,-8.7f)),
             new(new(3.77f,-2.25f,-9.52f),new(3.25f,-.39f,-8.7f))
         };
+        // From gear.py.
+        static readonly Tread cutterShoe=new(new(.446f,.7245f),.163f,.0175f);
         static readonly Vector3[] hatchRack={new(1.737f,1.292f,-5.1f)};
 
         public static readonly ShipType Surveyor=new()
@@ -111,7 +128,7 @@ namespace Heliopause
         {
             Id=1, Name="Kestrel", Role="Survey cutter", Model="Kestrel",
             Size=new(11.9f,6.0f,27.0f), DryKg=14500,
-            Deck=Layout.Cutter, Volumes=new(160,29,14), legs=cutterLegs,
+            Deck=Layout.Cutter, Volumes=new(160,29,14), legs=cutterLegs, Shoe=cutterShoe,
             bays=hatchRack, Stowage="1 cargo rack"
         };
 
@@ -121,7 +138,8 @@ namespace Heliopause
             // The wider freighter presents more area to the air. Its hold hangs
             // aft of the gear, so freight there also resists a turn.
             Size=new(14.4f,7.0f,33.2f), DryKg=16300, Drag=1.10f, CargoArm=-12, CargoInertia=1,
-            Deck=Layout.Cutter, Volumes=new(160,29,14,64), legs=cutterLegs,
+            Deck=Layout.Cutter, Volumes=new(160,29,14,64), legs=cutterLegs, Shoe=cutterShoe,
+            RampLeafKg=520, RampSlideKg=170,
             // Leave the port wheel track open all the way to the ramp and
             // room aft of the last receiver to reach the starboard ramp switch.
             bays=new Vector3[]{new(-1.5f,.58f,-11.15f),new(1.5f,.58f,-13.45f),new(1.5f,.58f,-15.48f)},

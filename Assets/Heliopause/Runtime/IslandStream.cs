@@ -514,7 +514,7 @@ namespace Heliopause
             }
             if (!cell.mesh)
             {
-                var island = new GameObject("Ocean island");
+                var island = new GameObject("Ocean island") { layer = Sightlines.Landscape };
                 island.transform.SetParent(root, false);
                 cell.mesh = new Mesh { name = "Island surface" };
                 island.AddComponent<MeshFilter>().sharedMesh = cell.mesh;
@@ -581,7 +581,7 @@ namespace Heliopause
             if (!any) return;
             if (!cell.strewn)
             {
-                var pile = new GameObject("Clods");
+                var pile = new GameObject("Clods") { layer = Sightlines.Landscape };
                 pile.transform.SetParent(cell.collider.transform, false);
                 cell.clods = new Mesh { name = "Clods" };
                 pile.AddComponent<MeshFilter>().sharedMesh = cell.clods;
@@ -675,7 +675,7 @@ namespace Heliopause
             }
             if (!cell.rock)
             {
-                var rocks = new GameObject("Fractured basalt");
+                var rocks = new GameObject("Fractured basalt") { layer = Sightlines.Landscape };
                 rocks.transform.SetParent(cell.collider.transform, false);
                 cell.outcrops = new Mesh { name = "Exposed beds" };
                 rocks.AddComponent<MeshFilter>().sharedMesh = cell.outcrops;

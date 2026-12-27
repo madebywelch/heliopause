@@ -1,0 +1,39 @@
+// What the pages of CloudAtlas say about places that stand still on the planet.
+#pragma kernel Probe
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#include "Assets/Heliopause/Shaders/Observer.hlsl"
+#include "Assets/Heliopause/Shaders/TerrainNoise.hlsl"
+#include "Assets/Heliopause/Shaders/CloudBanks.hlsl"
+
+StructuredBuffer<float4> _ProbePlaces;  // on the datum in the planet frame, metres to the eye
+RWStructuredBuffer<float4> _ProbeFound; // share of sunlight on the ground, moisture, clear share of the column, cirrus
+
+RWStructuredBuffer<float2> _ProbeBeam;  // the same light by the two ways to it, on the ground about the ship
+
+[numthreads(64,1,1)]
+void Probe(uint3 id : SV_DispatchThreadID)
+{
+    float3 surface = _ProbePlaces[id.x].xyz, up = normalize(surface+float3(0,Radius,0));
+    float world = _CloudCentre.w, see = _ProbePlaces[id.x].w*.0008;
+    float4 weather = WeatherDomain(world);
+    float3 drift = weather.xyz+float3(1.45,.64,-.88)*_AirMass.z;
+    float depth = 0;
+    [loop] for (int i=0;i<14;i++)
+    {
+        CloudPlace p;
+        p.surface = surface; p.up = up; p.y = 700+900*i; p.air = surface+up*p.y+drift; p.see = max(26,see);
+        CloudColumn c = CloudColumnAt(p,weather.w);
+        depth += (CloudAt(c,p,_ProbePlaces[id.x].w).extinction+CloudAnvil(c,p,false))*900;
+    }
+    if (id.x<64)
+    {
+        // Plants, sand and rock take it from the scene, the far ground from the planet.
+        float2 around = (float2(id.x%8,id.x/8)-3.5)*1400;
+        float3 pos = float3(around.x,-_WaterPlane.w,around.y), there = AirTangent(pos);
+        float height = max(0,dot(_WaterPlane,float4(pos,1)));
+        float3 q = _SphereOrigin.xyz+_SphereEast.xyz*there.x+_SphereNorth.xyz*there.z;
+        _ProbeBeam[id.x] = float2(CloudBeam(pos)*(1-.68*_LocalSun.w),1-.68*CloudShade(CloudLight(q,height).r));
+    }
+    _ProbeFound[id.x] = float4(1-.68*CloudShade(CloudLight(surface,0).r),CloudMap(surface,see,0).r,exp(-.2*depth),
+                               CloudCirrus(surface,surface+up*CirrusBase+drift,see,up));
+}

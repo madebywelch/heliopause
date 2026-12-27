@@ -112,8 +112,9 @@ namespace Heliopause
             // The belly folds a stem at its own height, the wheel at the root.
             // A woody stub is left even then.
             if(harm.snapped || press<.3f) harm.hinge=(press<.5f?.13f:.07f)+.11f*other;
-            // Trodden to bits, then rotted away.
-            harm.lost=1-(1-.97f*Ease(1.5f,2.8f,worn))*(1-Ease(Crumble,Gone,rot));
+            // Trodden to bits, then rotted away. What a plate took down with it
+            // into loose ground is gone at once.
+            harm.lost=m.press==FloraTread.Buried && m.trod>7*FloraTread.Pass ? 1 : 1-(1-.97f*Ease(1.5f,2.8f,worn))*(1-Ease(Crumble,Gone,rot));
             return harm;
         }
 

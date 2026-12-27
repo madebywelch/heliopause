@@ -319,6 +319,7 @@ Shader "Heliopause/Wet Basalt"
                     albedo = lerp(albedo,tint*earth,wash*(.48+.35*blanket)*(1-.62*turned));
                     gloss = lerp(gloss,.52,wash*region.w*soil*.72);
                 }
+                albedo *= 1+1.7*saturate(-tread.packing);
                 float rubble = (.73+.55*cavities)*(1-.36*joint-.28*fine);
                 albedo = lerp(albedo,scar.rgb*rubble,scar.a);
                 gloss = lerp(gloss,.13+.35*_RainAmount,scar.a);

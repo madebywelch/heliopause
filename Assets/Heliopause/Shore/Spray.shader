@@ -49,6 +49,11 @@ Shader "Heliopause/Spindrift"
                 float torn = saturate(cover+eddy.g-.6+.35*(fleck.a-.5));
                 float opacity = cover*torn*i.tint.a*smoothstep(0,.31,distanceToHull)*overlap;
                 opacity *= .23+eddy.g+.54*fleck.b;
+                // Dark drops are mud, which flies in lumps. Only mist tears.
+                float lump = 1-smoothstep(.15,.25,max(i.tint.r,max(i.tint.g,i.tint.b)));
+                float turn = atan2(i.uv.y,i.uv.x);
+                float clod = 1-dot(i.uv,i.uv)*(1.6+.7*sin(2*turn+40*eddy.r)+.5*sin(5*turn+70*fleck.r));
+                opacity = lerp(opacity,saturate(8*i.tint.a)*smoothstep(0,.25,clod)*smoothstep(0,.31,distanceToHull),lump);
                 return half4(float3(.56,.70,.81)*i.tint.rgb*(1+_SheetFlash),opacity);
             }
             ENDHLSL

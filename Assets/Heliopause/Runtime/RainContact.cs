@@ -72,7 +72,8 @@ namespace Heliopause
         {
             // Carry is the speed of the vehicle it was struck from.
             public Vector3 point, normal, velocity, carry;
-            public float seconds, size, trail;
+            // Clear is how many seconds of its way a ray has found empty.
+            public float seconds, size, trail, height, clear;
             // A drip is long enough in the air to meet the ship again.
             public bool onHull, drip;
             public int ray;
@@ -446,6 +447,8 @@ namespace Heliopause
                 var fan=range<25 ? Vector3.ProjectOnPlane(new Vector3(Sample()-.5f,Sample()-.5f,Sample()-.5f),normal)*1.8f : Vector3.zero;
                 Fly(new Drop {
                     point = point + normal*.006f,
+                    normal = normal,
+                    height = .006f,
                     onHull = onHull,
                     carry = carry,
                     velocity = carry + fan + normal*(.32f+Sample()*.81f)+Vector3.ProjectOnPlane(velocity,normal)*.05f,
@@ -546,10 +549,12 @@ namespace Heliopause
             rayCount=shipRays=groundRays=0;
         }
 
+        // The liners stop at head height, a metre below the skin of the roof. What
+        // fell through a seam of the skin was seen on its way down to them.
         bool Indoors(Vector3 point)
         {
             foreach(var room in rooms) if(room.Contains(point)) return true;
-            return false;
+            return kestrel ? player.weather.sea.Behind(point) : WeatherShell.Barrel(point)<-.05f;
         }
 
         // Once airborne, a bead leaves the displaced surface.
@@ -559,7 +564,7 @@ namespace Heliopause
             if(drop.onHull) drop.point=damage.skin.WetSurface(drop.point);
             drop.onHull=false;
             drop.drip=true;
-            drop.normal=Vector3.zero;
+            drop.clear=0;
             drop.seconds=Mathf.Min(drop.seconds,.81f);
             Fly(drop);
             drop=films[--filmCount];
@@ -727,15 +732,26 @@ namespace Heliopause
             {
                 ref var drop = ref sprays[i];
                 drop.seconds -= dt;
+                // A drip only goes where its last ray went, and no further. The
+                // first step off an edge or a long frame took it through the skin.
+                if(drop.drip) drop.point += drop.velocity*Mathf.Min(dt,drop.clear);
                 drop.velocity += (9.81f*down + .11f*wind)*dt;
-                drop.point += drop.velocity*dt;
-                if(drop.seconds<=0 || Indoors(drop.point))
+                if(!drop.drip)
+                {
+                    drop.point += drop.velocity*dt;
+                    drop.height += Vector3.Dot(drop.velocity-drop.carry,drop.normal)*dt;
+                }
+                // Splashes cast no rays. End those that are about to cross a pane.
+                if(drop.seconds<=0 || drop.height<0 || Indoors(drop.drip ? drop.point : drop.point+.03f*drop.velocity))
                 {
                     drop = sprays[--sprayCount];
                     continue;
                 }
-                // Look past the next step, so that none is drawn behind the skin.
-                if(drop.drip) drop.ray = Cast(drop.point,drop.point+1.5f*dt*drop.velocity);
+                if(drop.drip)
+                {
+                    drop.ray = Cast(drop.point,drop.point+1.5f*dt*drop.velocity);
+                    drop.clear = drop.ray<0 ? 0 : 1.5f*dt;
+                }
                 Show(ref shown,drop);
             }
             runoff.SetParticles(view,shown);

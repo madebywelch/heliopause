@@ -22,6 +22,9 @@ namespace Heliopause
         // A pause after which grass, herbs and shrubs stand again and the next
         // blow is a new one. Wear below Tired kills no turf.
         const int Grass=Ticks*3000, Herb=Ticks*4800, Shrub=Ticks*9600, Tired=34;
+        // What a landing shoe or the lip of a stern ramp brings. Turf dies under
+        // it as under five wheels in a row. Loose ground swallows the plant.
+        internal const int Plate=250, Buried=255;
         // A load up to this is no more than a boot.
         internal const int Tread=90;
         const int Bundle=64, Record=15000;
@@ -56,6 +59,8 @@ namespace Heliopause
         internal static int Bytes => Capacity*Rows*Rows*16;
         internal static int Tick(double seconds) => (int)Math.Clamp(seconds*Ticks,0,2e9);
         internal static byte Load(float share) => (byte)Mathf.Clamp(Mathf.RoundToInt(share*Full),0,255);
+        // Of what is not a plate, however heavy, so it never reads as one.
+        internal static byte Weigh(float share) => (byte)Mathf.Min(Load(share),Plate-1);
         internal static byte Way(float east,float north) =>
             (byte)(Mathf.RoundToInt(Mathf.Atan2(east,north)*(Headings/(2*Mathf.PI)))&(Headings-1));
 
@@ -87,21 +92,21 @@ namespace Heliopause
         static ushort Span(int span) => (ushort)Math.Clamp(span,0,65535);
 
         // Independent of the order in which two crews' passages arrive.
-        static void Lay(ref Mark m,int t,byte press,byte sweep,byte way,bool pass)
+        static void Lay(ref Mark m,int t,byte press,byte sweep,byte way,int passes)
         {
             int gap=t-m.last;
             if(m.Live && gap< -Grass) return;
             if(!m.Live || gap>Shrub) (m,gap)=(new Mark{last=t},0);
             // A boot long before the wheel may burst a herb but fells no shrub.
             bool heavy=Math.Max(press,sweep)>Tread, first=heavy && Math.Max(m.press,m.sweep)<=Tread && m.wear<Pass;
-            byte worn=(byte)(pass?press*Pass/Full:0);
+            byte worn=(byte)Math.Min(255,press*Pass/Full*passes);
             if(gap>=0)
             {
                 m.herb=Span(gap>Herb?0:m.herb+gap);
                 m.shrub=Span(first?0:m.shrub+gap);
                 m.tired=Span(m.wear<Tired || gap>Grass?0:m.tired+gap);
                 if(gap>Grass) m.wear=0;
-                if(pass) m.fresh=worn;
+                if(passes>0) m.fresh=worn;
                 m.last=t;
             }
             else
@@ -109,7 +114,8 @@ namespace Heliopause
                 m.herb=Span(Math.Max(m.herb,-gap));
                 if(heavy || Math.Max(m.press,m.sweep)<=Tread) m.shrub=Span(Math.Max(first?0:m.shrub,-gap));
             }
-            m.wear=(byte)Math.Min(255,m.wear+worn);
+            // The discs of one plate overlap, but it came down once.
+            m.wear=(byte)(passes>1 && gap==0 ? Math.Max(m.wear,worn) : Math.Min(255,m.wear+worn));
             m.trod=Math.Max(m.trod,m.wear);
             if(press+sweep+40>=m.press+m.sweep || gap>20*Ticks) m.way=(byte)(way|m.way&Scorched);
             else m.way|=(byte)(way&Scorched);
@@ -158,7 +164,7 @@ namespace Heliopause
                 float px=(float)((x+.5)*Cell-east), pz=(float)((z+.5)*Cell-north);
                 float along=square>1e-6f?(px*dx+pz*dz)/square:0, s=Mathf.Clamp01(along);
                 float d=Mathf.Sqrt((px-s*dx)*(px-s*dx)+(pz-s*dz)*(pz-s*dz));
-                Put(world,seed,x,z,1-Ease(half+.03f,reach,d),press,sweep,way,t,along>0 && along<=1);
+                Put(world,seed,x,z,1-Ease(half+.03f,reach,d),press,sweep,way,t,along>0 && along<=1 ? 1 : 0);
             }
         }
 
@@ -177,16 +183,16 @@ namespace Heliopause
                 if(outward && d>.55f*radius) comb&=Headings-1;
                 // A boot is narrower than a cell and must still find one.
                 float weight=radius<Cell ? (d<.18f?1:0) : 1-Ease((outward?.35f:.8f)*radius,radius,d);
-                Put(world,seed,x,z,weight,press,0,comb,t,true);
+                Put(world,seed,x,z,weight,press,0,comb,t,press==Buried ? 8 : press==Plate ? 5 : 1);
             }
         }
 
-        void Put(int world,uint seed,int x,int z,float weight,byte press,byte sweep,byte way,int t,bool pass)
+        void Put(int world,uint seed,int x,int z,float weight,byte press,byte sweep,byte way,int t,int passes)
         {
             if(weight<.12f) return;
             var tile=At(world,seed,x>>4,z>>4,t);
             tile.last=Math.Max(tile.last,t);
-            Lay(ref tile.marks[(z&15)*Rows+(x&15)],t,(byte)(press*weight+.5f),(byte)(sweep*weight+.5f),way,pass);
+            Lay(ref tile.marks[(z&15)*Rows+(x&15)],t,(byte)(press*weight+.5f),(byte)(sweep*weight+.5f),way,passes);
         }
 
         internal bool Any(int world,uint seed,double east,double north,float side)

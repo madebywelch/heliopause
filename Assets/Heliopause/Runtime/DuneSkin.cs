@@ -94,7 +94,7 @@ namespace Heliopause
             Graphics.RenderPrimitivesIndexed(new RenderParams(material)
             {
                 worldBounds = new Bounds(ground.position, Vector3.one * 2000),
-                shadowCastingMode = ShadowCastingMode.On, receiveShadows = true
+                shadowCastingMode = ShadowCastingMode.On, receiveShadows = true, layer = Sightlines.Landscape
             }, MeshTopology.Triangles, order, order.count);
         }
 

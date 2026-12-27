@@ -51,6 +51,7 @@ namespace Heliopause
             if(Wanted("rut-turns")) yield return Turns();
             if(Wanted("rut-weather")) yield return Weather();
             if(only.StartsWith("crush",StringComparison.Ordinal)) yield return Crush();
+            if(only.StartsWith("dent",StringComparison.Ordinal)) yield return Dents();
         }
 
         static IEnumerator Park(LandingSite site)
@@ -143,8 +144,7 @@ namespace Heliopause
         {
             y=OceanWorld.Height(x,z);
             normal=new Vector3(OceanWorld.Height(x-2,z)-OceanWorld.Height(x+2,z),4,OceanWorld.Height(x,z-2)-OceanWorld.Height(x,z+2)).normalized;
-            var h=Habitat.Sample(x,z,y,normal);
-            return new(h.Grass*h.Abundance(3),h.Bedrock,h.Soil,h.Moisture,Hearing.Snow(h),h.Rock-h.Bedrock,h.Grass,h.Sand);
+            return GroundBed.Of(Habitat.Sample(x,z,y,normal));
         }
 
         // Search a world for a clearing of one kind of ground beside a landing.

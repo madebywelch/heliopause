@@ -6,11 +6,12 @@ using UnityEngine.Rendering;
 
 namespace Heliopause
 {
-    // Boot strikes held in planet metres, and the wheel tracks of WheelRuts.cs
-    // drawn with them in the order they were made. Two height maps around the observer
-    // are redrawn from the lists whenever they change. The terrain shader marches
-    // its view and sun rays through them, so a print has walls, a raised rim
-    // and its own shadow. The physical triangles stay where they are.
+    // Boot strikes held in planet metres. The wheel tracks of WheelRuts.cs and
+    // the ship's marks of HeavyMarks.cs are drawn with them in the order they
+    // were made. Two height maps around the observer are redrawn from the lists
+    // whenever they change. The terrain shader marches its view and sun rays
+    // through them, so a print has walls, a raised rim and its own shadow. The
+    // physical triangles stay where they are.
     public sealed partial class Footprints : MonoBehaviour
     {
         // The wearer's own trail, and a ring of its own for everyone else, or a
@@ -62,7 +63,8 @@ namespace Heliopause
         bool stir;
         uint seed;
         float refresh, wait, late, unsettled;
-        int farSeen, wideSeen;
+        int farSeen, wideSeen, dentSeen;
+        int Version => ruts.Version+dents.Version;
         bool dirty, rolled, passing, turn;
 
         public int Count { get; private set; }
@@ -102,7 +104,7 @@ namespace Heliopause
             }
 
             internal void Draw(CommandBuffer commands,Material sole,MaterialPropertyBlock block,GraphicsBuffer strikes,
-                Print[] trail,int oldest,int theirs,Stamp4[] batch,int offset,Ruts ruts,int deep)
+                Print[] trail,int oldest,int theirs,Stamp4[] batch,int offset,Ruts ruts,int deep,Dents dents)
             {
                 int count=0;
                 float reach=span*.5f+.5f;
@@ -135,14 +137,28 @@ namespace Heliopause
                     commands.DrawProcedural(Matrix4x4.identity,sole,0,MeshTopology.Triangles,6,until-drawn,block);
                     drawn=until;
                 }
-                for(int b=ruts.First(east,north,reach,deep);b>=0;b=ruts.Next(b,east,north,reach))
+                void Before(float time)
                 {
                     int older=drawn;
-                    while(older<count && order[older]<=ruts.Born(b)) older++;
+                    while(older<count && order[older]<=time) older++;
                     Strikes(older);
+                }
+                int dent=dents.Next(-1,east,north,reach);
+                void Heavy(float time)
+                {
+                    for(;dent>=0 && dents.At(dent).born<=time;dent=dents.Next(dent,east,north,reach))
+                    {
+                        Before(dents.At(dent).born);
+                        dents.Draw(commands,dent,east,north,span,span/size);
+                    }
+                    Before(time);
+                }
+                for(int b=ruts.First(east,north,reach,deep);b>=0;b=ruts.Next(b,east,north,reach))
+                {
+                    Heavy(ruts.Born(b));
                     ruts.Draw(commands,b,east,north,span,span/size);
                 }
-                Strikes(count);
+                Heavy(float.PositiveInfinity);
                 commands.GenerateMips(height);
             }
 
@@ -170,6 +186,7 @@ namespace Heliopause
             game=GetComponent<Expedition>();
             field=game.weather.GetComponent<FloraField>();
             ruts=new Ruts();
+            dents=new Dents();
             if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
             var shader=Resources.Load<Shader>("BootTread");
             if(!shader || !shader.isSupported)
@@ -220,6 +237,7 @@ namespace Heliopause
                 next=Count=0;
                 theirs=Own;
                 ruts.Clear();
+                dents.Clear();
                 planet=current;
                 seed=key;
                 near?.Forget();
@@ -249,6 +267,10 @@ namespace Heliopause
             float depth=Mathf.Lerp(Sinkage,SlipSinkage,loose)*bed.Give;
             // Bare rock takes nothing, however hard the step.
             if(depth<.001f) return 0;
+            // The floor of a ship's mark is packed. A boot goes down to it and
+            // no farther, and leaves no banks that would fill the hole.
+            float floor=dents.Floor(east,north);
+            if(floor>.6f*depth) return floor;
             ref int slot=ref remote ? ref theirs : ref next;
             if(trail[slot].life<=0) Count++;
             trail[slot]=new Print { east=east, north=north, toe=heading.normalized, level=level, depth=depth,
@@ -264,7 +286,7 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(!game || Count==0 && !ruts.Any) return;
+            if(!game || Count==0 && !ruts.Any && !dents.Any) return;
             Tide();
             float dt=game.Paused ? 0 : Time.deltaTime;
             refresh+=dt;
@@ -274,9 +296,11 @@ namespace Heliopause
             if(stir && stirred>=Settle) { dirty=true; stir=false; stirred=0; }
             // Prints erode over minutes. Rain softens them within one or two
             // and the sea takes them in seconds. Settle the books once a second.
+            bool bare=false;
             if(refresh>=1)
             {
-                float rain=game.weather.LocalAir.Rain;
+                bool tracks=ruts.Any || dents.Any, worn=Count>0 || ruts.Any;
+                float rain=game.weather.LocalAir.Rain, wear=refresh*(.0011f+.011f*rain);
                 bool turned=unsettled>0;
                 unsettled-=refresh;
                 foreach(ref var p in trail.AsSpan())
@@ -286,19 +310,25 @@ namespace Heliopause
                         (float)Math.IEEERemainder(p.north-North,2*Math.PI*OceanWorld.Radius));
                     // Beyond the loaded coast there is no sea level to compare.
                     float clearance=offset.sqrMagnitude<200*200 ? p.level+OpenOcean.Draft-sea.Surface(offset) : 1;
-                    p.life-=refresh*(.0011f+.011f*rain+.16f*Mathf.InverseLerp(.24f,0,clearance));
+                    p.life-=wear+refresh*.16f*Mathf.InverseLerp(.24f,0,clearance);
                     if(p.life>0 && clearance>0 && !(turned && Gone(p.east,p.north,p.level))) continue;
                     p=default;
                     Count--;
                 }
-                ruts.Erode(refresh*(.0011f+.011f*rain));
+                ruts.Erode(wear);
                 if(turned) ruts.Turn(this);
+                worn|=dents.Erode(this,refresh,wear,turned) || turned;
                 refresh=0;
                 // The broad maps follow in their own turns, never all at once.
-                // The last print to go still has to leave both.
-                rolled=true;
-                dirty|=turned || Count==0 && !ruts.Any;
-                farSeen=wideSeen=-1;
+                // Under a parked ship nothing changes and nothing is redrawn.
+                if(worn)
+                {
+                    rolled=true;
+                    farSeen=wideSeen=-1;
+                }
+                // The last mark to go still has to leave every map.
+                bare=tracks && !ruts.Any && !dents.Any;
+                dirty|=turned || worn && Count==0 && !ruts.Any && !dents.Any;
             }
             ruts.Wash(this);
             if(near==null) return;
@@ -307,37 +337,41 @@ namespace Heliopause
             double x=East+eye.x, z=North+eye.z;
             // A fresh ribbon starts under the wheels, where only the near map
             // is read. The broad maps take turns to catch up behind the rider.
-            bool close=near.Follow(x,z), broad=far.Follow(x,z), wide=ruts.Follow(x,z);
+            bool close=near.Follow(x,z), broad=far.Follow(x,z), wide=ruts.Follow(x,z) || bare;
             // Someone riding past at a distance needs them under the wheels.
             wait-=Time.deltaTime;
             late+=Time.deltaTime;
             broad|=passing && late>.025f;
             if(wait<=0)
             {
-                if(turn) wide|=ruts.Any && ruts.Version!=wideSeen;
-                else broad|=ruts.Version!=farSeen;
+                if(turn) wide|=(ruts.Any || dents.Any) && Version!=wideSeen;
+                else broad|=Version!=farSeen;
                 turn=!turn;
                 wait=.06f;
             }
+            rolled|=dents.Version!=dentSeen;
             if(close || broad || wide || dirty || rolled)
             {
                 commands.Clear();
-                if(close || dirty || rolled) near.Draw(commands,sole,block,strikes,trail,next,theirs,batch,0,ruts,Buried);
+                dents.Begin();
+                dentSeen=dents.Version;
+                if(close || dirty || rolled) near.Draw(commands,sole,block,strikes,trail,next,theirs,batch,0,ruts,Buried,dents);
                 if(broad || dirty)
                 {
-                    far.Draw(commands,sole,block,strikes,trail,next,theirs,batch,Capacity,ruts,Ruts.Blocks);
-                    farSeen=ruts.Version;
+                    far.Draw(commands,sole,block,strikes,trail,next,theirs,batch,Capacity,ruts,Ruts.Blocks,dents);
+                    farSeen=Version;
                     late=0;
                     passing=false;
                 }
                 if(wide)
                 {
-                    ruts.DrawWide(commands);
-                    wideSeen=ruts.Version;
+                    ruts.DrawWide(commands,dents);
+                    wideSeen=Version;
                 }
                 Graphics.ExecuteCommandBuffer(commands);
                 dirty=rolled=false;
             }
+            dents.Bind();
             ruts.Bind(East,North);
             near.Bind(East,North);
             far.Bind(East,North);
@@ -356,6 +390,7 @@ namespace Heliopause
             near?.Release();
             far?.Release();
             ruts?.Dispose();
+            dents?.Dispose();
             strikes?.Release();
             commands?.Release();
             if(sole) Destroy(sole);

@@ -177,6 +177,7 @@ namespace Heliopause
             {
                 ramp.Pose(frame.RampProgress,frame.RampSlope);
                 ramp.LightWork(frame.DeckLight);
+                ramp.Bed(this,FreightLanded,Time.deltaTime);
                 // Keep the deck under a passenger even while a map or pack
                 // consumes movement input. RiderMotion can apply only once.
                 if(Seat==Station.Walking && !ChangingSeat) Feet.Ride(ramp);

@@ -306,7 +306,7 @@ namespace Heliopause
                         if(x*x+z*z>=layer.far*layer.far) continue;
                     }
                     float margin=species==0?35+20:species==1?5:species==2?2.4f:1.6f, shadow=layer.mid*1.1f+radius;
-                    if(field.view.cone!=Vector3.zero &&
+                    if(field.shut || field.view.cone!=Vector3.zero &&
                         !field.view.Visible(centre,centre.sqrMagnitude,margin+radius*spread,shadow*shadow)) continue;
                     patch.submitted=true;
                     beds[count++]=new Bed{offset=offset,first=patch.first,count=patch.count,age=now-patch.born,

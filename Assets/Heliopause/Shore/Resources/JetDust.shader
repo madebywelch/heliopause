@@ -72,7 +72,8 @@ Shader "Heliopause/Jet dust"
                 float3 scatter=sun.color*sun.shadowAttenuation*phase*(1-.39*density);
                 float3 ambient=.31*GroundLight()+.12*_SheetFlash;
                 float3 mineral=lerp(float3(.48,.42,.35),float3(.78,.53,.31),Aerosol(_WorldVariant));
-                mineral=lerp(mineral,_Powder.rgb,_Powder.a);
+                // A crash plume brings its own colour. Elsewhere blue is the share of powder snow.
+                mineral=_Powder.a>0 ? lerp(mineral,_Powder.rgb,_Powder.a) : lerp(mineral,float3(.86,.90,.96),i.load.b);
                 float3 color=mineral*(ambient+scatter)*(.83+.35*grit.a);
                 if(_ThermalSmoke>.5)
                     color=float3(.36,.39,.42)*(.32+ambient+.5*scatter)*(.72+.42*grit.a);

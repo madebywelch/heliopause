@@ -10,6 +10,8 @@ namespace Heliopause
         public const float Range=LifeDetector.IdentificationRange;
         // Animals live out to 250 m. Plants are told apart much nearer than that.
         const float Farthest=240, Meadow=150;
+        // They still show for a while after that. Then the screen says so.
+        const float Horizon=300;
         // Seconds to come to rest, and how fast the view may swing meanwhile.
         const float Rest=1.1f, Swing=5;
         public enum Verdict { None, Read, Steady, TooFar, Blocked }
@@ -155,7 +157,7 @@ namespace Heliopause
         static (int land,int marine,float distance,bool exact) Body(Expedition game,Ray ray)
         {
             int land=-1,marine=-1;
-            float best=Farthest;
+            float best=Horizon;
             bool exact=false;
             float Off(Vector3 to,out float slack)
             {
@@ -165,9 +167,9 @@ namespace Heliopause
             }
             bool Nearer(float struck,float beside)
             {
-                bool hit=struck<Farthest;
+                bool hit=struck<Horizon;
                 float distance=hit?struck:beside;
-                if(exact && !hit || exact==hit && !(distance<best) || !(distance<Farthest)) return false;
+                if(exact && !hit || exact==hit && !(distance<best) || !(distance<Horizon)) return false;
                 best=distance;
                 exact=hit;
                 return true;
@@ -204,7 +206,7 @@ namespace Heliopause
         void Identify(Expedition game,Ray ray,bool surface)
         {
             ClearAim(true);
-            var sight=game.Lookout.Look(ray,Farthest);
+            var sight=game.Lookout.Look(ray,Horizon);
             float limit=sight.Distance,magnification=Magnify(game.eyes.fieldOfView);
             // The vessel stays in deck coordinates even during a transfer. Only
             // the living crown above the ceramic collar is a valid specimen.

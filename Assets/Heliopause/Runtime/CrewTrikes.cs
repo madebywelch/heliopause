@@ -397,7 +397,7 @@ namespace Heliopause
                 if(pose.Loose) model.Springs.Hang();
                 else if(pose.Left) model.Suspend(Vector3.up,Orbit.GravityAt(pose.Spot.Level),new Vector3(0,0,1e6f),stood?bedding:default,dt); // Open ground.
                 else model.Suspend(flying?Vector3.up:Quaternion.Inverse(owner.Frame.Rotation)*Vector3.up,
-                    flying?9.81f:Orbit.GravityAt(owner.Frame.Altitude),CargoRamp.TipAt(owner.Frame.RampProgress,owner.Frame.RampSlope,out _,out _),stood?bedding:default,dt);
+                    flying?9.81f:Orbit.GravityAt(owner.Frame.Altitude),CargoRamp.TipAt(owner.Frame.RampProgress,owner.Frame.RampSlope,out _,out _),stood?bedding:default,dt,game.Crew.Ramp(owner.Peer));
                 model.Press(pose.Throttle,false,dt);
                 model.Pose();
                 model.SetPower(pose.Powered,pose.Headlamp);

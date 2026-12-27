@@ -734,6 +734,7 @@ namespace Heliopause
             const int destination=1;
             var ledger=game.Freight;
             FootingWind();
+            CheckDryRooms();
             ShipMassChecks.Run(game);
             yield return Supplies();
             CheckGlass();

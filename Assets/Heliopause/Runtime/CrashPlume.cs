@@ -313,7 +313,7 @@ namespace Heliopause
             warmed++;
             var eye=game.eyes.transform;
             stones[0]=Matrix4x4.TRS(eye.position+eye.forward*4,Quaternion.identity,Vector3.one*1e-4f);
-            var draw=new RenderParams(soil) { shadowCastingMode=ShadowCastingMode.On,receiveShadows=true,
+            var draw=new RenderParams(soil) { shadowCastingMode=ShadowCastingMode.On,receiveShadows=true, layer=Sightlines.Landscape,
                 worldBounds=new Bounds(eye.position,Vector3.one*20) };
             Graphics.RenderMeshInstanced(draw,clod,0,stones,1);
             Graphics.RenderMesh(draw,clod,0,stones[0]);
@@ -356,7 +356,7 @@ namespace Heliopause
                 stones[i]=Matrix4x4.TRS(inverse*(lump.p-origin),inverse*Quaternion.Euler(spin,spin*.63f,lump.seed*360),
                     new Vector3(1.25f-.5f*lump.seed,.7f+.6f*lump.seed,1)*lump.size);
             }
-            var draw=new RenderParams(soil) { shadowCastingMode=ShadowCastingMode.On, receiveShadows=true,
+            var draw=new RenderParams(soil) { shadowCastingMode=ShadowCastingMode.On, receiveShadows=true, layer=Sightlines.Landscape,
                 worldBounds=new Bounds(Vector3.zero,Vector3.one*4000) };
             Graphics.RenderMeshInstanced(draw,clod,0,stones,clodCount);
         }

@@ -21,7 +21,7 @@ namespace Heliopause
             internal ushort press;
             internal byte wait; // Ticks since the step before
 
-            internal readonly byte Tyre(int wheel) => (byte)(17*(press>>(4*wheel)&15));
+            internal readonly byte Tyre(int wheel) => (byte)Math.Min(FloraTread.Plate-1,17*(press>>(4*wheel)&15));
         }
 
         internal Kind kind;
@@ -277,15 +277,19 @@ namespace Heliopause
         static byte Turn(float yaw) => (byte)(Mathf.RoundToInt(yaw*(128/Mathf.PI))&255);
 
         // Anything that comes down on one spot.
-        void Press(double x,double z,float radius,float press,byte way)
+        bool Press(double x,double z,float radius,float press,byte way) => Press(x,z,radius,FloraTread.Weigh(press),way);
+
+        // False where nothing grows, or where the patches have not arrived yet.
+        bool Press(double x,double z,float radius,byte press,byte way)
         {
-            if(!Grown(x,z,radius+.35f)) return;
+            if(!Grown(x,z,radius+.35f)) return false;
             int now=FloraTread.Tick(game.EcologyTime);
             mark.Begin(FloraPassage.Kind.Marks,world,seed,Snap(x),Snap(z),now);
-            mark.steps[mark.count++]=new FloraPassage.Step{yaw=way,radius=(byte)Mathf.Clamp(Mathf.RoundToInt(16*radius),1,255),press=FloraTread.Load(press)};
+            mark.steps[mark.count++]=new FloraPassage.Step{yaw=way,radius=(byte)Mathf.Clamp(Mathf.RoundToInt(16*radius),1,255),press=press};
             mark.Lay(tread);
             game.Crew?.Get<CrewTread>()?.Add(mark,0);
             Trample(x-radius,z-radius,x+radius,z+radius,false);
+            return true;
         }
 
         // A suited astronaut brings two fifths of a tyre's pressure.
@@ -360,13 +364,16 @@ namespace Heliopause
                 var place=new Vector3((float)(east%4096+p.x),i,(float)(north%4096+p.z));
                 if((place-planted[i]).sqrMagnitude<.04f && now-renewed[i]<600 && now>=renewed[i]) continue;
                 planted[i]=place;
-                renewed[i]=now;
-                Press(east+p.x,north+p.z,Mathf.Max(extent.x,extent.z)+.08f,1.5f,FloraTread.Way(p.x,p.z));
-                if(i<4) continue;
-                // The case ramp is as wide as the hold.
-                if(stern!=null)
-                    for(int side=-1;side<=1;side+=2) Bear(tip+Vector3.right*(1.3f*side),.7f);
-                if(grounded)
+                // The case ramp is as wide as the hold and stands on its lip.
+                bool fell=i<4 && game.steps.Kestrel ? Plate(center,KestrelGear.Toe(i),ShipType.Kestrel.Shoe.Half) :
+                    i==4 && stern!=null ? Plate(tip+new Vector3(0,0,.12f),Vector3.right,CargoRamp.LipHalf) :
+                    Press(east+p.x,north+p.z,Mathf.Max(extent.x,extent.z)+.08f,1.5f,FloraTread.Way(p.x,p.z));
+                // Behind its lip the ramp hangs too low for a cactus or a shrub.
+                if(i==4 && stern!=null)
+                    for(int side=-2;side<=2;side++) fell|=Bear(tip+new Vector3(.7f*side,0,.75f),.5f);
+                // A ship can stand here before its plants have been streamed in.
+                renewed[i]=fell || grounded ? now : now-596;
+                if(i==4 && grounded)
                     for(int z=-7;z<=5;z+=2) Bear(new Vector3(0,-.6f,z),1.9f);
             }
             if((jetClock-=Time.deltaTime)>0) return;
@@ -389,10 +396,25 @@ namespace Heliopause
             }
         }
 
-        void Bear(Vector3 spot,float radius)
+        // A row of discs covers a long plate and little beside it.
+        bool Plate(Vector3 middle,Vector3 along,Vector2 half)
+        {
+            float radius=half.x+.06f, reach=Mathf.Max(0,half.y-radius);
+            bool fell=false;
+            for(int n=Mathf.CeilToInt(2*reach/Mathf.Max(.25f,.7f*radius)),k=0;k<=n;k++)
+            {
+                var p=game.Rotation*(middle+along*(n==0?0:reach*(2f*k/n-1)));
+                if(!TryFloor(east+p.x,north+p.z,out float floor)) continue;
+                bool loose=GroundBed.Of(Habitat.Sample(east+p.x,north+p.z,floor,Vector3.up)).Bear>.01f;
+                fell|=Press(east+p.x,north+p.z,radius,(byte)(loose?FloraTread.Buried:FloraTread.Plate),FloraTread.Way(p.x,p.z));
+            }
+            return fell;
+        }
+
+        bool Bear(Vector3 spot,float radius)
         {
             var p=game.Rotation*spot;
-            if(TryFloor(east+p.x,north+p.z,out float floor) && height+p.y<floor+.35f)
+            return TryFloor(east+p.x,north+p.z,out float floor) && height+p.y<floor+.35f &&
                 Press(east+p.x,north+p.z,radius,1.2f,FloraTread.Way(p.x,p.z));
         }
     }

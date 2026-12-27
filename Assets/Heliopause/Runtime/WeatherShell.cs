@@ -36,6 +36,20 @@ namespace Heliopause
             };
         }
 
+        // The hull of the Surveyor as HullDistance in ShipVolume.hlsl draws it,
+        // which already keeps the falling streaks out of the cabin.
+        internal static float Barrel(Vector3 p)
+        {
+            float bow=Mathf.Clamp01((p.z-3.95f)*.32f), stern=Mathf.Clamp01((-p.z-5.75f)*.53f);
+            float width=1.984f-bow*bow*(.84f+.73f*Mathf.Pow(bow,8))-.78f*stern;
+            float keel=-.46f+.97f*bow+.56f*stern;
+            float roof=2.69f-1.82f*Mathf.SmoothStep(0,1,bow/.99f)-.44f*stern;
+            float radius=Mathf.Lerp(.54f,.13f,Mathf.Max(bow,stern));
+            float x=Mathf.Abs(p.x)-width+radius, y=Mathf.Abs(p.y-.5f*(keel+roof))-.5f*(roof-keel)+radius;
+            float hull=new Vector2(Mathf.Max(x,0),Mathf.Max(y,0)).magnitude+Mathf.Min(0,Mathf.Max(x,y))-radius;
+            return Mathf.Max(hull,Mathf.Max(p.z-7.08f,-7.8f-p.z));
+        }
+
         // Pose in the aft/up plane. The loading gate moves independently of
         // the fixed section map. Share its two axes across all weather passes.
         internal static void Gate(CargoRamp ramp)

@@ -40,7 +40,7 @@ namespace Heliopause
 
         public RegionalTerrain(Material rock)
         {
-            root = new GameObject("Regional topography").transform;
+            root = new GameObject("Regional topography") { layer = Sightlines.Landscape }.transform;
             // Its own shader. As a branch of the shore rock it doubled the time to compile both.
             surface = new Material(rock) { name = "Regional rock", shader = Resources.Load<Shader>("RegionalRock"), renderQueue = 2501 };
             grid = Grid(Coarse);

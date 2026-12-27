@@ -458,6 +458,11 @@ namespace Heliopause
                 airborne = Mathf.Min(airborne, Mathf.SmoothStep(0, 1, (ground.distance - .11f) / .20f));
             float wave = Mathf.Cos(phase * Mathf.PI);
             float sway = SuitRig.Sway(phase,direction,weight);
+            if (suit)
+            {
+                rig.Left.Sag = game.ObservedRamp?.Drop(rig.Left.Sole) ?? 0;
+                rig.Right.Sag = game.ObservedRamp?.Drop(rig.Right.Sole) ?? 0;
+            }
             if (suit) rig.Pose(phase,direction,stride,weight,sway,stance,airborne,Grounded,compression,
                 brace:Grounded ? body.InverseTransformDirection(wind) : Vector3.zero, breath:game.Visor.Lungs.Swell);
             if (impact > 0)
@@ -651,6 +656,8 @@ namespace Heliopause
             public bool OnStair {get; private set;}
             // The depth of the print under this boot. It only applies on soil.
             internal float Sink { get; set; }
+            // How much lower the drawn ramp is than the solid one.
+            internal float Sag { get; set; }
             bool onSoil;
             public RaycastHit Floor { get; private set; }
             public Vector3 Knee => knee.position;
@@ -789,7 +796,7 @@ namespace Heliopause
                 float roll = 15*travel.z*Mathf.Sin(2*Mathf.PI*swing)*lift;
                 boot = Quaternion.FromToRotation(Vector3.up,normal)*toe*Quaternion.Euler(roll,0,0);
                 float height = .116f + .035f*Mathf.InverseLerp(.72f,1.12f,stride) - .029f*lateral;
-                if (onSoil) foot.y -= Sink;
+                foot.y -= onSoil ? Sink : Sag;
                 foot += .171f*(boot*Vector3.up) + Vector3.up*(height*lift + airborne*(.086f+side*.025f));
             }
 

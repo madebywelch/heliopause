@@ -21,7 +21,9 @@ namespace Heliopause
         internal DriveVoices Drive {get;private set;}
         internal SuitVoice Suit {get;private set;}
         Takes opens, closes, chairs, bunks, pressed, released, relays, lifts;
-        Takes leafOpen, leafClose, lockerOpen, lockerClose, stow, clamp, locks, latches;
+        Takes leafOpen, leafClose, lockerOpen, lockerClose, stow, clamp, locks, latches, thuds;
+        readonly System.Collections.Generic.Dictionary<GroundBed.Kind,Takes> beds=new();
+        AudioSource weight, crush;
         AudioClip rampDown, rampUp, stairsOut, stairsIn, flushing;
         AudioSource stairs, handling, bowl;
         float lastStair=1, flushed;
@@ -145,6 +147,7 @@ namespace Heliopause
             clamp=new Takes("Ship/CargoLatch",3);
             locks=new Takes("Ship/RampLock",3);
             latches=new Takes("Ship/GearLatch",3);
+            thuds=new Takes("Ship/RampThud",3);
             rampDown=Resources.Load<AudioClip>("Ship/RampDown");
             rampUp=Resources.Load<AudioClip>("Ship/RampUp");
             stairsOut=Resources.Load<AudioClip>("Ship/StairsOut");
@@ -257,6 +260,32 @@ namespace Heliopause
             centre/=Mathf.Max(1,game.damage.LegsIntact);
             carriage.volume=(carriage.clip==gearDown?.86f:.48f)*gain;
             Pan(carriage,centre);
+        }
+
+        // A ramp has come to rest on its toe. The same low weight is under every
+        // one, and the ground adds its own voice, a boot's slowed to a ton.
+        internal void Thud(Vector3 point,in GroundBed bed,float strength)
+        {
+            if(!Listening) return;
+            bool outside=game.Exterior || game.Outside;
+            float air=outside ? Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude))) : .7f*ThroughDoors(game,Room.Cargo);
+            float gain=game.Settings.cues*air;
+            weight??=Voice();
+            crush??=Voice();
+            string surface=bed.Surface switch
+            {
+                GroundBed.Kind.Snow=>"Snow", GroundBed.Kind.Grass=>"Grass", GroundBed.Kind.Mud=>"Mud",
+                GroundBed.Kind.Rock or GroundBed.Kind.Scree=>"Rock", GroundBed.Kind.Gravel=>"Gravel", _=>"Soil"
+            };
+            if(!beds.TryGetValue(bed.Surface,out var takes)) beds[bed.Surface]=takes=new Takes("Footsteps/"+surface,4);
+            // Stone rings back. Mud and snow swallow most of it.
+            float firm=Mathf.InverseLerp(.012f,0,bed.Bear);
+            Cue(weight,thuds.Next(),Mathf.Lerp(.88f,1.08f,firm));
+            weight.volume=(.26f+.16f*strength)*gain;
+            Pan(weight,point);
+            Cue(crush,takes.Next(),Mathf.Lerp(.46f,.60f,firm));
+            crush.volume=(.20f+.16f*strength)*gain;
+            Pan(crush,point);
         }
 
         void Stern(float gain)

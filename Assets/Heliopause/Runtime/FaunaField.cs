@@ -179,17 +179,25 @@ namespace Heliopause
             // walk out.
             float margin=1.3f*scale, inside=Homes.Inside(World,x,z,margin);
             if(inside>0 && (prior==float.MaxValue || Homes.Inside(World,east+from.x,north+from.z,margin) is var before && before<=margin && inside>=before)) return true;
+            bool placing=prior==float.MaxValue;
+            // A tree that turned out to stand in an animal lets it out, never further in.
+            if(flora && flora.Stem(x,z,1.75f*scale,out double stemX,out double stemZ) &&
+                (placing || DistanceSq(x-stemX,z-stemZ)<=DistanceSq(east+from.x-stemX,north+from.z-stemZ))) return true;
             if(DistanceSq(x-eyeX,z-eyeZ)>56*56 && offset.sqrMagnitude>56*56) return false;
             // Include the full sweep of a grazing muzzle and an extended
             // stride, without excluding paths above buried basalt.
+            return Wooded(offset,scale) && (placing || !Wooded(from,scale));
+        }
+
+        // The solid stems near a player, felled ones too, which lie across more
+        // ground than their root says.
+        bool Wooded(Vector3 offset,float scale)
+        {
             int count=Physics.OverlapBoxNonAlloc(inverse*(offset+Vector3.up*(.94f*scale)),
                 new Vector3(1.62f,.95f,1.62f)*scale,obstacles,inverse,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++)
-            {
-                var c=obstacles[i];
-                if(c.TryGetComponent<FloraTrunk>(out _)) return true;
-            }
+                if(obstacles[i].TryGetComponent<FloraTrunk>(out _)) return true;
             return count==obstacles.Length;
         }
 
@@ -521,6 +529,7 @@ namespace Heliopause
                 ResolveHunts(dt);
                 if(Count>0) first=(first+2)%Count;
             }
+            draw&=!Sightlines.Of(game,game.eyes).Empty;
             if(draw) GeometryUtility.CalculateFrustumPlanes(game.eyes,planes);
             Rendered=0;
             int detailed=0;

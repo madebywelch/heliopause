@@ -419,6 +419,8 @@ namespace Heliopause
             }
             yield return Wait("one pickup and carrier assignment",()=>game.Freight[0]?.Carrier==Handler);
             Verify(game.Freight[0].Revision==revision+1,"stale request had no effect");
+            // The helper sets the case down next. A slow host has to look first.
+            yield return Sync("picked");
             Verify(game.Mass.CargoKg==0,"case in helper's hand outside the ship contributes no mass");
             if(!Helper) yield return Wait("case visible in helper hand",()=>GameObject.Find("Crew "+Handler+"/Transit case"));
             if(IsHost && !Helper)

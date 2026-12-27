@@ -29,15 +29,16 @@ float2 CloudPlane(float3 surface)
 // Soft blurs the map by so many metres. Heads narrow as they rise.
 float4 CloudMap(float3 surface, float see, float soft)
 {
-    float2 p = CloudPlane(surface);
-    float reach = max(abs(p.x),abs(p.y));
+    float2 p = CloudPlane(surface), q = p-_CloudShift.xy;
+    float reach = max(abs(p.x),abs(p.y)), away = max(abs(q.x),abs(q.y));
     // Four spans, each about six times the last. Stay inside the finest one that
     // covers the point, and pass to the next where single heaps go out of sight.
+    // That distance moves with the eye and not with the maps, which follow in steps.
     float level = reach<_CloudSpan.x*.96 && see<170 ? 0 : reach<_CloudSpan.y*.96 && see<260 ? 1 : reach<_CloudSpan.z*.96 ? 2 : 3;
     float span = level<.5 ? _CloudSpan.x : level<1.5 ? _CloudSpan.y : level<2.5 ? _CloudSpan.z : _CloudSpan.w;
     float lod = clamp(log2(max(1,soft*256/span)),0,6);
     float4 map = SAMPLE_TEXTURE2D_ARRAY_LOD(_CloudMap,sampler_TrilinearClamp,p/(2*span)+.5,level,lod);
-    float next = level>2.5 ? 0 : max(smoothstep(.72,.95,reach/span),level<.5 ? smoothstep(85,170,see) : level<1.5 ? smoothstep(110,260,see) : 0);
+    float next = level>2.5 ? 0 : max(max(smoothstep(.64,.78,away/span),smoothstep(.85,.95,reach/span)),level<.5 ? smoothstep(85,170,see) : level<1.5 ? smoothstep(110,260,see) : 0);
     if (next>0)
     {
         float wide = level<.5 ? _CloudSpan.y : level<1.5 ? _CloudSpan.z : _CloudSpan.w;
@@ -65,7 +66,9 @@ float4 CloudDetail(float3 p, float tile, float see)
     return SAMPLE_TEXTURE3D_LOD(_CloudDetail,sampler_TrilinearRepeat,CloudTilt(p/tile),clamp(log2(max(see,1)*64/tile),0,5));
 }
 
-// The same drawn out along the wind, for everything made of ice.
+// The same drawn out along the wind, for everything made of ice. Measure the
+// flow with the wind of the planet. The one over the eye turns as it travels,
+// and so far from the middle of the planet that moved the ice by kilometres.
 float4 CloudFibre(float2 flow, float2 tile, float level, float see)
 {
     return SAMPLE_TEXTURE3D_LOD(_CloudShape,sampler_TrilinearRepeat,float3(flow/tile,level),clamp(log2(max(see,1)*128/tile.x),0,6));
@@ -84,11 +87,12 @@ float3 CloudStormAt(float3 surface)
 {
     float3 side = cross(cross(_CloudNorth.xyz,_CloudEast.xyz),_CloudLee.xyz);
     float3 storm = float3(900,900,0);
-    float best = 1e12;
+    float best = 1e18;
     [unroll] for (int i=0;i<4;i++)
     {
         float3 d = surface-_CloudStorm[i].xyz;
-        float r = dot(d,d);
+        // One that has only begun to form takes no room from those that stand.
+        float r = dot(d,d)/max(1e-6,_CloudStorm[i].w*_CloudStorm[i].w);
         if (_CloudStorm[i].w<=0 || r>=best) continue;
         best = r;
         storm = float3(dot(d,_CloudLee.xyz)*.001,dot(d,side)*.001,_CloudStorm[i].w);
@@ -290,9 +294,9 @@ float CloudAnvil(CloudColumn c, CloudPlace p, bool fine)
     float off = p.y-AnvilBase, near = length(c.place.xy-float2(7.6,6.5));
     float2 span = AnvilSpan(c);
     if (c.anvil<.01 || p.y<span.x || p.y>span.y) return 0;
-    float3 side = cross(p.up,_CloudLee.xyz);
+    float3 side = cross(p.up,_CloudTrade.xyz);
     float2 bow = (c.broad.gb-.5)*float2(4200,16000);
-    float2 flow = float2(dot(p.air,side),dot(p.air,_CloudLee.xyz));
+    float2 flow = float2(dot(p.air,side),dot(p.air,_CloudTrade.xyz));
     float4 comb = CloudFibre(flow+bow,float2(15000,90000),.4,p.see);
     float4 pouch = CloudShape(p.air,13000,p.see);
     float fibre = comb.r;
@@ -349,8 +353,8 @@ float CloudCirrus(float3 surface, float3 air, float see, float3 up)
     float4 eddy = CloudShape(air,47000,see);
     float patch = saturate((.55*jet.r+.45*eddy.r-.44)*3.4);
     if (patch<=0) return 0;
-    float3 side = cross(up,_CloudLee.xyz);
-    float2 flow = float2(dot(air,side),dot(air,_CloudLee.xyz));
+    float3 side = cross(up,_CloudTrade.xyz);
+    float2 flow = float2(dot(air,side),dot(air,_CloudTrade.xyz));
     float2 bend = float2((jet.b-.5)*19000+(eddy.b-.5)*4200,(jet.g-.5)*14000);
     // Two winds aloft comb it, each in places of its own. Crossed in one place
     // they looked woven.
@@ -495,15 +499,17 @@ float CloudBulk(CloudColumn c, CloudPlace p)
     return body+CloudAnvil(c,p,false);
 }
 
+// Where on the tangent plane a cell stands. The inverse of LightCell.
 float2 LightPlane(float2 uv)
 {
-    float2 q = uv*2-1;
-    return sign(q)*(exp(abs(q)*LightCurve)-1)/(exp(LightCurve)-1)*_CloudLee.w;
+    float2 q = uv*128-64.5, n = abs(q);
+    float2 x = max(max(n,max(2*n-14,4*n-68)),max(8*n-224,16*n-640));
+    return sign(q)*x*(_CloudLee.w/LightReach)-_CloudFade.xy;
 }
 
 // Optical depth from a point towards the sun and up to open sky.
 float2 CloudLight(float3 surface, float y)
 {
-    return SAMPLE_TEXTURE3D_LOD(_CloudSun,sampler_LinearClamp,LightCell(CloudPlane(surface),y),0).rg;
+    return LightDepth(CloudPlane(surface),y);
 }
 #endif

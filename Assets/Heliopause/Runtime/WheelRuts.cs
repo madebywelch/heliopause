@@ -307,13 +307,15 @@ namespace Heliopause
 
             // Tone, slope and flattened turf for the eighty metres in which a
             // rut is still wider than a pixel but its tread is not.
-            internal void DrawWide(CommandBuffer commands)
+            internal void DrawWide(CommandBuffer commands,Dents dents)
             {
                 if(!tyre) return;
                 commands.SetRenderTarget(wide,0);
                 commands.ClearRenderTarget(false,true,Color.clear);
                 for(int b=First(wideEast,wideNorth,WideSpan*.5f,Blocks);b>=0;b=Next(b,wideEast,wideNorth,WideSpan*.5f))
                     Draw(commands,b,wideEast,wideNorth,WideSpan,WideSpan/WideSize,1);
+                for(int d=dents.Next(-1,wideEast,wideNorth,WideSpan*.5f);d>=0;d=dents.Next(d,wideEast,wideNorth,WideSpan*.5f))
+                    dents.Draw(commands,d,wideEast,wideNorth,WideSpan,WideSpan/WideSize,1);
                 commands.GenerateMips(wide);
             }
 
@@ -371,6 +373,17 @@ namespace Heliopause
             Quaternion facing;
             int block=-1,frame=-2,world;
             bool settled;
+            internal float Kilograms { get; private set; }
+
+            // The pose of a vehicle that somebody rode in the last frame or two.
+            internal bool Live(Footprints land,out Vector3 at)
+            {
+                at=default;
+                if(frame<Time.frameCount-2 || world!=OceanWorld.World) return false;
+                at=Quaternion.Inverse(land.game.Rotation)*new Vector3((float)(east-land.East),level-land.game.Local.Position.y,
+                    (float)Math.IEEERemainder(north-land.North,2*Math.PI*OceanWorld.Radius));
+                return true;
+            }
 
             // Three wheels in step would print the same lumps side by side.
             internal Rolling()
@@ -434,6 +447,7 @@ namespace Heliopause
                     settled=false;
                 }
                 frame=Time.frameCount;
+                Kilograms=spec.Kilograms(0,CellLedger.Bays)+spec.RiderKg+gear.CargoKg;
                 world=OceanWorld.World;
                 Vector3 up=pose*Vector3.up, ahead=pose*Vector3.forward;
                 float now=Vector3.Dot(step,ahead)/dt;
@@ -503,6 +517,9 @@ namespace Heliopause
                 t.yaw=Mathf.Atan2(way.x,way.z);
                 t.smear=smear;
                 t.depth=Mathf.Min(Limit,Deepest*bed.Give*weight*(1+.35f*smear)*(sink?1.15f:1));
+                // Tonnes have packed the floor of a ship's mark. A tyre rolls
+                // over it, and drawing its banks there would fill the hole.
+                if(land.dents.Floor(t.east,t.north)>.6f*t.depth) return default;
                 t.joint.press=new(t.depth,bed.Crisp,bed.Stones,half);
                 // A sliding tyre tears down to darker soil.
                 t.joint.slip=new(lean,smear,Mathf.Max(Mathf.Lerp(bed.Dark,Mathf.Max(bed.Dark,.7f*bed.Crisp),smear),.8f*land.sap),1);

@@ -252,7 +252,7 @@ namespace Heliopause
                 f.broken=snapshot!=null && Array.IndexOf(snapshot.LostLights,f.bounds.center)>=0;
                 NeedsService|=f.broken;
             }
-            state=-1;
+            Array.Fill(drawn,-1);
             Apply(vessel);
         }
     }

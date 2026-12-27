@@ -106,6 +106,176 @@ namespace Heliopause
                 "legacy saves seed all rooms and hulls without a cargo ramp ignore its state");
         }
 
+        // Walk from a vented compartment into a fresh one while the pumps run.
+        // The visor may lift once. It used to lift, drop and lift again.
+        static void CheckVisorAir()
+        {
+            const ShipAir.Room cabin=ShipAir.Room.Cabin, bay=ShipAir.Room.Engineering;
+            foreach(var (name,sounder,vented,fresh) in new[]{("engineering",false,cabin,bay),("engineering",true,cabin,bay),
+                ("washroom",false,cabin,ShipAir.Room.WetRoom),("cargo",true,ShipAir.Room.Cargo,bay)})
+            {
+                var plan=ShipAir.For(true,sounder);
+                int most=0;
+                for(int wait=0;wait<=120;wait++)
+                {
+                    var air=new ShipAir();
+                    air.Step(1.6f,60,false,true,sounder,hatch:vented==cabin?1:0,ramp:vented==cabin?0:1);
+                    bool suited=true;
+                    int changes=0;
+                    float door=0;
+                    for(int i=0;i<900;i++)
+                    {
+                        // Open after the wait, step over the sill half a second
+                        // later, shut it, and come back the same way.
+                        float t=i/60f-wait*.1f;
+                        door=Mathf.MoveTowards(door,t is >0 and <2.4f or >4 ? 1 : 0,1/(60*.78f));
+                        float gap=Mathf.SmoothStep(0,1,door);
+                        var (a,b,c)=name switch { "cargo"=>(0f,gap,0f), "washroom"=>(0f,0f,gap), _=>(gap,0f,0f) };
+                        air.Step(1/60f,60,true,true,sounder,engineering:a,cargo:b,wet:c);
+                        var room=t is >.5f and <4.6f ? fresh : vented;
+                        bool next=Expedition.NeedsSuit(air.Exposed(room),air.Settled(room,plan,a,b,c),air.Pressure(room),!suited);
+                        if(next!=suited) changes++;
+                        suited=next;
+                    }
+                    if(suited) throw new InvalidOperationException("The visor never lifted in a sealed cabin");
+                    most=Math.Max(most,changes);
+                }
+                Check(most==1,$"{(sounder?"Sounder":"Kestrel")} visor lifts once however soon the {name} door opens after a venting");
+            }
+        }
+
+        // Openings are measured from the hull. Sample rays through each one and
+        // require the window over the landscape to contain them.
+        static void CheckSightlines()
+        {
+            var full=Sightlines.Full(64,2.03f);
+            Quaternion Yaw(float y,float x=0) => Quaternion.Euler(x,y,0);
+            Sightlines.Window Look(Vector3 eye,Quaternion turn,Sightlines.Openings doors) => Sightlines.Look(eye,turn,full,doors);
+            var shut=new Sightlines.Openings(true,false,false,false,false);
+            var open=new Sightlines.Openings(true,true,true,true,true);
+            Check(Look(new(0,1.67f,-7.4f),Yaw(180),shut).Empty && Look(new(0,1.67f,-13),Yaw(180),shut).Empty &&
+                Look(new(0,1.67f,-13),Yaw(0),shut).Empty,
+                "closed compartments hide the landscape");
+            Check(!Look(new(0,1.67f,-13),Yaw(180),open).Empty && !Look(new(1.2f,1.67f,-4.1f),Yaw(90),shut).Empty &&
+                !Look(new(0,1.67f,8.5f),Yaw(0),shut).Empty,"the ramp, the hatch pane and the windscreen show it");
+            var glazing=new System.Collections.Generic.List<Vector3>();
+            var hull=new GameObject("Glazing check").transform;
+            foreach(var part in KestrelModel.Load(hull,false).Parts)
+                if(part.Material=="K / silica laminate") glazing.AddRange(part.Mesh.vertices);
+            Object.DestroyImmediate(hull.gameObject);
+            int seen=0;
+            var random=new System.Random(41);
+            float Between(float a,float b) => a+(b-a)*(float)random.NextDouble();
+            for(int i=0;i<4000;i++)
+            {
+                var room=i%4;
+                var eye=room switch
+                {
+                    0=>new Vector3(Between(-.6f,.6f),Between(1,1.8f),Between(-9.2f,-5.7f)),
+                    1=>new Vector3(Between(-1.8f,1.8f),Between(1,1.8f),Between(-17,-10)),
+                    2=>new Vector3(Between(-.8f,2.3f),Between(1,1.8f),Between(-5.4f,-1)),
+                    _=>new Vector3(Between(-2.5f,2.5f),Between(1,1.8f),Between(0,9))
+                };
+                // Aim at glass or an open door, then check the straight line.
+                Vector3 through;
+                if(i%3==0) through=new(Between(-2,2),Between(0,2.5f),CargoRamp.Hinge.z);
+                else if(i%3==1) through=new(KestrelWalk.Seal,Between(.1f,1.9f),KestrelWalk.Entrance+Between(-.6f,.6f));
+                else through=glazing[random.Next(glazing.Count)];
+                var ray=through-eye;
+                bool Passes(float plane,float width,float height)
+                {
+                    float t=(plane-eye.z)/ray.z;
+                    if(t is <=0 or >=1) return true;
+                    var p=eye+ray*t;
+                    return Mathf.Abs(p.x)<width && p.y>.05f && p.y<height;
+                }
+                if(!Passes(-5.573f,.80f,2) || !Passes(CargoDoor.Plane,.74f,2)) continue;
+                var turn=Quaternion.LookRotation(ray)*Quaternion.Euler(Between(-25,25),Between(-40,40),0);
+                var local=Quaternion.Inverse(turn)*ray;
+                var at=new Vector2(local.x/local.z,local.y/local.z);
+                if(Mathf.Abs(at.x)>full.High.x || Mathf.Abs(at.y)>full.High.y) continue;
+                var window=Look(eye,turn,open);
+                if(window.Empty || at.x<window.Low.x-.001f || at.x>window.High.x+.001f || at.y<window.Low.y-.001f || at.y>window.High.y+.001f)
+                    throw new InvalidOperationException($"Hid the view from {eye:F2} through {through:F2}");
+                var plants=Sightlines.Narrow(turn,window,full);
+                if(!plants.Visible(ray*20,(ray*20).sqrMagnitude,.01f,0))
+                    throw new InvalidOperationException($"Dropped a plant seen from {eye:F2} through {through:F2}");
+                seen++;
+            }
+            Check(seen>1200,$"{seen} lines of sight through doors and glass stay inside the drawn window");
+            // A crown that is out of sight may still shade what is in sight.
+            var shade=Sightlines.Narrow(Quaternion.identity,Look(new(0,1.67f,-7.4f),Yaw(180),shut),full);
+            var beside=new Vector3(6,0,10);
+            Check(shade.Visible(beside,beside.sqrMagnitude,.01f,400) && !shade.Visible(beside,beside.sqrMagnitude,.01f,0),
+                "plants keep their shadows when no opening shows them");
+            Check(Sightlines.Daylit(ShipAir.Room.Cabin,shut) && !Sightlines.Daylit(ShipAir.Room.Engineering,shut) &&
+                !Sightlines.Daylit(ShipAir.Room.Cargo,shut) && Sightlines.Daylit(ShipAir.Room.Engineering,open) &&
+                Sightlines.Daylit(ShipAir.Room.Cargo,open),"only a sealed windowless room drops the land's shadows");
+        }
+
+        // Missing reflection weight is filled in by the open sky, which once put
+        // grass on the engineering door by day and made it glow in the dark.
+        static void CheckRoomImages()
+        {
+            foreach(bool sounder in new[]{false,true})
+            {
+                float least=1;
+                Vector3 at=default;
+                void Sample(Vector3 p)
+                {
+                    float share=RoomImages.Indoors(p,sounder);
+                    if(share>=least) return;
+                    least=share;
+                    at=p;
+                }
+                // Every leaf through its whole travel, with its frame and sill.
+                for(float x=-1.55f;x<=1.56f;x+=.05f)
+                for(float y=0;y<=2.13f;y+=.071f)
+                for(float z=-.32f;z<=.33f;z+=.04f)
+                {
+                    Sample(new(x,y,-5.573f+z));
+                    if(sounder) Sample(new(x,y,CargoDoor.Plane+z));
+                    Sample(new(-1.1f+z,y,-3.3f+x));
+                }
+                // The engine room floor, casings and aft wall.
+                for(float x=-2.13f;x<=2.14f;x+=.213f)
+                for(float z=-9.77f;z<-5.4f;z+=.09f) { Sample(new(x,0,z)); Sample(new(x,2.1f,z)); }
+                Check(least>.99f,$"doors and engine room on {(sounder?"Sounder":"Kestrel")} reflect only the ship, least {least:F2} at {at:F2}");
+            }
+        }
+
+        // The engine room must read as worked metal and dull paint.
+        static void CheckMachinery()
+        {
+            foreach(bool sounder in new[]{false,true})
+            {
+                var rig=new GameObject("Finish check").transform;
+                try
+                {
+                    // Default casts for every light. HullFinish holds the others.
+                    const uint any=1, lamplit=any|1<<5, sunlit=any|1<<6;
+                    int machines=0, lamp=0, sun=0;
+                    foreach(var part in KestrelModel.Load(rig,sounder).Parts)
+                    {
+                        var surface=part.Renderer.sharedMaterial;
+                        if(surface.shader.name!="Heliopause/Hull surface") continue;
+                        uint casts=part.Renderer.shadowCastingMode==ShadowCastingMode.Off ? 0 : part.Renderer.renderingLayerMask;
+                        if((casts&lamplit)!=0) lamp++;
+                        if((casts&sunlit)!=0) sun++;
+                        if(!part.Name.Contains("induction compressor") && !part.Name.Contains("drive bank") && !part.Name.Contains("shield and bus")) continue;
+                        machines++;
+                        // Hands polish the rail, and varnish seals the windings.
+                        bool smooth=part.Material.EndsWith("Chromed brass") || part.Material.EndsWith("Annealed copper");
+                        if(surface.GetFloat("_Smoothness")>(smooth?.55f:.43f) || surface.GetFloat("_ClearCoatMask")>0 || surface.GetFloat("_Oil")==0)
+                            throw new InvalidOperationException($"{part.Name} shines in {part.Material}");
+                    }
+                    Check(machines>12,$"{machines} engine room castings are satin or duller on {(sounder?"Sounder":"Kestrel")}");
+                    Check(lamp<700 && sun<1100 && lamp>300 && sun>500,$"{lamp} parts shade cabin lamps and {sun} shade the sun");
+                }
+                finally { Object.DestroyImmediate(rig.gameObject); }
+            }
+        }
+
         static void CheckMirror()
         {
             var mount=new GameObject("Vanity mount").transform;
@@ -165,6 +335,10 @@ namespace Heliopause
             CheckShipAir();
             CheckMirror();
             CheckRenderScale();
+            CheckVisorAir();
+            CheckSightlines();
+            CheckRoomImages();
+            CheckMachinery();
             {
                 Check(!default(WaterState).Valid &&
                     !new WaterState { Fresh=double.NaN }.Valid &&
@@ -2250,6 +2424,55 @@ namespace Heliopause
             }
         }
 
+        // Trunks are solid only near a player. Nobody further out may stand in one.
+        static void CheckWoods(FaunaField animals,FloraField plants,int world)
+        {
+            int far=0;
+            for(int i=0;i<animals.Count;i++)
+            {
+                var a=animals[i];
+                if(a.Position.magnitude>56) far++;
+                if(plants.Stem(a.East,a.North,.4f*a.Scale,out double x,out double z))
+                    throw new InvalidOperationException($"{a.Name} at {a.Position} stands in the tree at {x:F1} {z:F1} on world {world}");
+            }
+            Check(true,$"none of {animals.Count} animals on world {world} stands in a tree, {far} of them beyond the solid trunks");
+        }
+
+        // Build 0057, shot 0038: a Tidecrown with its hind half in a trunk that had
+        // turned solid around it, unable to take a step.
+        static void CheckCaught(Expedition e,FaunaField animals,FloraField plants)
+        {
+            var hidden=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public;
+            var herd=(Array)typeof(FaunaField).GetField("animals",hidden).GetValue(animals);
+            int chosen=-1;
+            double stemX=0,stemZ=0;
+            float near=float.PositiveInfinity;
+            for(int i=0;i<animals.Count;i++)
+            {
+                var a=animals[i];
+                if(a.Predator || a.Position.magnitude>=near || !plants.Stem(a.East,a.North,45,out double x,out double z) ||
+                    !OceanWorld.TryFloor(x+.5,z,out _)) continue;
+                (chosen,stemX,stemZ,near)=(i,x,z,a.Position.magnitude);
+            }
+            if(chosen<0) { Debug.Log("No tree near the herd"); return; }
+            uint id=animals[chosen].Id;
+            object animal=herd.GetValue(chosen);
+            var pose=animal.GetType().GetField("pose",hidden);
+            var contact=(FaunaContact)pose.GetValue(animal);
+            (contact.East,contact.North,contact.Speed)=(stemX+.5,stemZ,0);
+            pose.SetValue(animal,contact);
+            herd.SetValue(animal,chosen);
+            float gap=0,free=0;
+            for(int tick=1;tick<=60*90 && free==0;tick++)
+            {
+                animals.Tick(1f/60,false);
+                for(int i=0;i<animals.Count;i++)
+                    if(animals[i].Id==id) gap=(float)Math.Sqrt(Math.Pow(animals[i].East-stemX,2)+Math.Pow(animals[i].North-stemZ,2));
+                if(gap>2) free=tick/60f;
+            }
+            Check(free>0,$"an animal caught in a tree walks out of it, {gap:F1} m away after {free:F1} s");
+        }
+
         static void CheckHerd(Expedition e,FloraField plants)
         {
             var animals=e.Fauna;
@@ -2577,6 +2800,7 @@ namespace Heliopause
                         if(a.BodyPlan==0?site.Grass>=.19f && site.Moisture>=.44f:site.Soil>=.22f || site.Cracks>=.46f) suitable++;
                     }
                     Check(suitable>0,$"world {world} has {ids.Count} grounded animals with {suitable} on local forage");
+                    CheckWoods(animals,plants,world);
                     if(world==1)
                     {
                         // The landing corridor is a distant survey. The nearest
@@ -2716,6 +2940,8 @@ namespace Heliopause
                         Repopulate();
                     }
                     CheckHerd(e,plants);
+                    CheckWoods(animals,plants,world);
+                    CheckCaught(e,animals,plants);
                     e.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,300,Vector3.zero);
                     e.Marine.Tick(.1f,false);
                     animals.Tick(.1f,false);
@@ -4687,6 +4913,17 @@ namespace Heliopause
             pane.SetPropertyBlock(null,0);
             Slots(out _,out bad);
             Check(marked==0 && bad==0,"a repaired part loses its damage in the mirror");
+            // The eyes drop the land and the sea when they face no window.
+            const int country=1<<Sightlines.Landscape | 1<<Sightlines.Sea;
+            int seen=e.eyes.cullingMask;
+            try
+            {
+                e.eyes.cullingMask&=~country;
+                typeof(WetMirror).GetMethod("Overlook",hidden).Invoke(mirror,null);
+                int through=((Camera)typeof(WetMirror).GetField("country",hidden).GetValue(mirror)).cullingMask;
+                Check((through&country)==country && (through&1<<8)==0,"the mirror shows the land and the sea through the hatch while the eyes face a wall");
+            }
+            finally { e.eyes.cullingMask=seen; }
         }
 
         static IEnumerator CheckKestrel(Expedition e)
@@ -5100,6 +5337,53 @@ namespace Heliopause
             for(int i=0;i<30;i++) rain.SimulateDrops(1f/60);
             long spent=GC.GetAllocatedBytesForCurrentThread()-before;
             Check(spent==0,$"falling rain leaves no garbage ({spent} bytes)");
+        }
+
+        // A drip took its first step, and every step of a long frame, without
+        // looking. It fell through the skin or a seam of the canopy into the cabin.
+        static void CheckDryCabin(RainContact rain,ParticleSystem runoff)
+        {
+            Vector3[] eyes={new(0,1.5f,2.6f),new(-.16f,1.59f,-.96f),new(.5f,1.59f,-3.3f)};
+            var drops=new ParticleSystem.Particle[runoff.main.maxParticles];
+            var hits=new RaycastHit[32];
+            bool backs=Physics.queriesHitBackfaces;
+            int drips=rain.DripCount, inside=0;
+            var first=Vector3.zero;
+            for(int step=0;step<900;step++)
+            {
+                float t=step/60f;
+                var wind=Quaternion.Euler(0,24*t,0)*Vector3.forward*(15+11*Mathf.Sin(1.9f*t)+4*Mathf.Sin(7.3f*t));
+                var pose=Quaternion.Euler(12*Mathf.Sin(.9f*t),0,30*Mathf.Sin(1.25f*t));
+                rain.SetFlow(pose*Vector3.down,pose*(wind+15*Vector3.down),1,12);
+                rain.SimulateDrops(step%7==0 ? .08f : 1f/60);
+                Physics.queriesHitBackfaces=true;
+                for(int i=runoff.GetParticles(drops)-1;i>=0;i--)
+                {
+                    var p=drops[i].position;
+                    bool Clear(Vector3 eye)
+                    {
+                        // The skin and the panes block the view, the invisible liners do not.
+                        int n=Physics.RaycastNonAlloc(eye,p-eye,hits,(p-eye).magnitude,1<<2,QueryTriggerInteraction.Ignore);
+                        return !Array.Exists(hits[..n],h=>!h.collider.name.EndsWith("liner"));
+                    }
+                    if(Mathf.Abs(p.x)>1.9f || p.y<0 || p.y>2.6f || p.z>6 || p.z<-4.5f || !Array.Exists(eyes,Clear)) continue;
+                    if(inside++==0) first=p;
+                }
+                Physics.queriesHitBackfaces=backs;
+            }
+            // Now and then a ray slips between two parts of the skin and meets a drop on it.
+            Check(rain.DripCount-drips>100 && inside<5,
+                $"{rain.DripCount-drips} drips stay out of the cabin, {inside} drawings of a drop show inside, the first at {first:F2}");
+        }
+
+        // The walls round this cabin are boxes that cover the windows as well.
+        static void CheckPanes(Expedition e)
+        {
+            bool Out(float x,float y,float z,Vector3 way) => e.Lookout.Look(new Ray(new(x,y,z),way.normalized),12).Clear;
+            Check(Out(0,1.36f,2.38f,new(0,.04f,1)) && Out(0,1.62f,2.2f,new(-.3f,.03f,1)) && Out(.75f,1.62f,-.96f,new(1,.02f,0)),
+                "instruments look out through the canopy and the side window");
+            Check(!Out(0,1.36f,2.38f,Vector3.down) && !Out(0,1.36f,2.38f,Vector3.up) && !Out(-.16f,1.59f,-.96f,Vector3.left) && !Out(.4f,1.59f,.9f,Vector3.back),
+                "roof, deck and walls stay in the way");
         }
 
         static IEnumerator Test(Expedition e)
@@ -5536,6 +5820,8 @@ namespace Heliopause
             float rained=0;
             for(int seen=0;rained<.25f || seen<8;seen++) { yield return null; rained+=Time.deltaTime; }
             Check(rain.Impacts>priorHits && CabinDry(e.weather.shower,Covered),"returning to rain restores the catchment before emission");
+            CheckDryCabin(rain,runoff);
+            CheckPanes(e);
 
 
             yield return LookFrom(new(3.05f,-.34f,-3.32f),hatchCenter);

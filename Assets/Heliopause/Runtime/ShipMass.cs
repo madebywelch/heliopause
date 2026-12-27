@@ -6,7 +6,7 @@ namespace Heliopause
         // Kestrel with an empty freight rack. Building stock is aboard on
         // delivery, so the ship flies lighter as it is used.
         const float Stocked=HomeLedger.Issued;
-        static float Reference => ShipType.Kestrel.DryKg+WaterState.FreshCapacity+Stocked;
+        static float Reference => ShipType.Kestrel.ParkedKg;
         readonly ShipType ship;
         public float DryKg => ship.DryKg;
         public readonly float WaterKg, TrikeKg, CargoKg, CellKg, StoreKg;
@@ -15,7 +15,7 @@ namespace Heliopause
         public float AccelerationScale => Reference/Kilograms;
         public float DragScale => AccelerationScale*ship.Drag;
         // The struts are charged for the ship as delivered, with full tanks.
-        internal float StrutLoad => Kilograms/(DryKg+WaterState.FreshCapacity+Stocked);
+        internal float StrutLoad => Kilograms/ship.ParkedKg;
         // The racks for stock lie low amidships and do not trim or turn her.
         internal float Trim => ship.CargoArm*PayloadKg/(Kilograms-StoreKg);
         public float TurnScale => (Reference-Stocked)/(Kilograms-StoreKg+ship.CargoInertia*PayloadKg);

@@ -36,11 +36,18 @@ namespace Heliopause
                 Renderer=child.AddComponent<MeshRenderer>();
                 Renderer.sharedMaterial=material;
                 Renderer.shadowCastingMode=material.renderQueue>=2900 ? ShadowCastingMode.Off : ShadowCastingMode.TwoSided;
+                if(material.shader.name!="Heliopause/Hull surface") return;
+                uint casts=HullFinish.Casts(Material,mesh.bounds);
+                if(casts==0) Renderer.shadowCastingMode=ShadowCastingMode.Off;
+                else Renderer.renderingLayerMask=casts;
             }
         }
 
         readonly List<Part> parts=new();
         readonly Dictionary<string,(Material material,Vector3 grain)> finishes=new();
+        // The same finishes again, as they age around working machinery.
+        readonly Dictionary<string,Func<HullFinish.Place,Material>> ageing=new();
+        readonly Dictionary<(string,HullFinish.Place),Material> aged=new();
         readonly List<Texture2D> maps=new();
         public IReadOnlyList<Part> Parts => parts;
 
@@ -203,7 +210,11 @@ namespace Heliopause
                 var kind=HullFinish.Classify(name);
                 var surface=HullFinish.Create(name,kind,HullFinish.Site(name),baseColor,tint,metal,roughness,coat);
                 surface.SetVector("_Engines",.5f*(KestrelDrives.Outlet(2,IsSounder)+KestrelDrives.Outlet(3,IsSounder)));
-                if(kind!=HullFinish.Kind.Veneer) return (surface,Vector3.zero);
+                if(kind!=HullFinish.Kind.Veneer)
+                {
+                    ageing[name]=place=>HullFinish.Create(name,kind,place,baseColor,tint,metal,roughness,coat);
+                    return (surface,Vector3.zero);
+                }
                 Figure(surface,baseColor,tint);
                 surface.SetFloat("_Turn",grain.y<grain.z ? 1 : 0);
                 return (surface,grain);
@@ -303,6 +314,11 @@ namespace Heliopause
                     Fill(indices*4);
                     continue;
                 }
+                if(HullFinish.Engineering(name,material.name) is {} place && ageing.TryGetValue(material.name,out var create))
+                {
+                    if(!aged.TryGetValue((material.name,place),out var dull)) aged.Add((material.name,place),dull=create(place));
+                    material=dull;
+                }
                 var mesh=new Mesh{name=name};
                 try
                 {
@@ -350,6 +366,7 @@ namespace Heliopause
         {
             foreach(var part in parts) if(part.Mesh) Release(part.Mesh);
             foreach(var finish in finishes.Values) if(finish.material) Release(finish.material);
+            foreach(var dull in aged.Values) if(dull) Release(dull);
             foreach(var map in maps) if(map) Release(map);
         }
     }

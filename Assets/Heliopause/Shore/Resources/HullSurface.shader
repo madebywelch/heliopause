@@ -20,6 +20,7 @@ Shader "Heliopause/Hull surface"
         _Plating("Exterior plating",Range(0,1))=0
         _Field("Weather exposure",Range(0,1))=0
         _Deck("Foot traffic",Range(0,1))=0
+        _Oil("Oil and heat, negative for one side of the bulkhead",Range(-1,1))=0
         _Shelter("Closed room, negative for loose cargo",Range(-1,1))=0
         _Shift("Pattern offset",Vector)=(0,0,0,0)
         _Engines("Starboard engine pair",Vector)=(3.66,1.45,-13.47,0)
@@ -42,7 +43,7 @@ Shader "Heliopause/Hull surface"
         float4 _Shift, _Engines, _Scour, _ScourDust;
         half _Metallic, _Smoothness, _ClearCoatMask, _ClearCoatSmoothness;
         half _Grain, _Pitch, _Relief, _Turn, _Veneer;
-        half _Wear, _Soil, _Plating, _Field, _Deck, _Shelter, _Eroded;
+        half _Wear, _Soil, _Plating, _Field, _Deck, _Shelter, _Eroded, _Oil;
         CBUFFER_END
         ENDHLSL
 
@@ -74,6 +75,11 @@ Shader "Heliopause/Hull surface"
             #pragma multi_compile_instancing
             #pragma instancing_options renderinglayer
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+            // The layers of a ship's part only choose the shadow maps it is drawn
+            // in. Every light of the default layer shines on it.
+            #if !defined(UNITY_INSTANCING_ENABLED)
+            #define GetMeshRenderingLayer() 1u
+            #endif
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/CommonMaterial.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"

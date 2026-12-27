@@ -90,6 +90,8 @@ namespace Heliopause
                 lamp.shadowNormalBias=.28f;
                 var data=lamp.GetUniversalAdditionalLightData();
                 data.usePipelineSettings=false;
+                data.customShadowLayers=true;
+                data.shadowRenderingLayers=HullFinish.Default|HullFinish.Lamplit|HullFinish.Sunlit;
                 data.additionalLightsShadowResolutionTier=UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
                 var scatter=new GameObject("Cargo liner bounce").transform;
                 scatter.SetParent(go,false);
@@ -158,6 +160,7 @@ namespace Heliopause
         {
             public readonly Stamp Hold,Bay,Loader,Dog,Guideway,Leaf;
             readonly Material[] finishes;
+            readonly Material door;
             public bool Cabin {get;private set;}
             public bool Deck {get;private set;}
             public Kit()
@@ -196,7 +199,12 @@ namespace Heliopause
                 GuidewayCasting(c);
                 Guideway=new Stamp("Sounder cargo gate",c,finishes);
                 LeafCasting(c);
-                Leaf=new Stamp("Pressure leaf",c,finishes);
+                // Both faces of this door are handled with work gloves on.
+                door=Surface("Worn door enamel",Kind.Paint,0xb9b2a2,.56f);
+                door.SetFloat("_Oil",.35f);
+                var leaf=(Material[])finishes.Clone();
+                leaf[Liner]=door;
+                Leaf=new Stamp("Pressure leaf",c,leaf);
             }
 
             public void Switch(bool cabin,bool deck)
@@ -216,6 +224,7 @@ namespace Heliopause
                 Guideway.Dispose();
                 Leaf.Dispose();
                 foreach(var m in finishes) Object.Destroy(m);
+                Object.Destroy(door);
             }
         }
 

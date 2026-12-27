@@ -422,6 +422,37 @@ public sealed class EngineWash : MonoBehaviour
         dust.Submit(game.Rotation);
     }
 
+    // What a heavy edge from a to b drives out of the ground as it comes down.
+    // Dry grains and powder snow hang in the air, wet ground throws drops.
+    internal void Squeeze(Expedition game,Vector3 a,Vector3 b,Vector3 ahead,Vector3 up,GroundBed bed,float strength)
+    {
+        if(!isActiveAndEnabled || strength<=0) return;
+        float Sample() => (float)random.NextDouble();
+        bool snow=bed.Surface==GroundBed.Kind.Snow;
+        float wet=snow ? 0 : Mathf.Clamp01(Mathf.InverseLerp(.45f,.95f,bed.Dark)+4*game.weather.Airflow.Rain);
+        float loose=1-bed.Hard;
+        int puffs=Mathf.RoundToInt((3+9*strength*loose)*(1-wet));
+        for(int i=0;i<puffs;i++)
+        {
+            float t=(i+Sample())/puffs;
+            dust.Breathe(game,Vector3.Lerp(a,b,t)+up*.05f,ahead*((.35f+.7f*Sample())*strength)+up*(.12f+.25f*Sample()),
+                (snow?1.5f:1)*strength*(.5f+.35f*Sample())*(.35f+.65f*loose),.20f+.13f*Sample(),snow);
+        }
+        int drops=Mathf.RoundToInt(110*wet*strength);
+        for(int i=0;i<drops;i++)
+        {
+            float t=(i+Sample())/drops;
+            plume.Emit(new ParticleSystem.EmitParams
+            {
+                position=Vector3.Lerp(a,b,t)+up*.03f,
+                velocity=ahead*((.3f+1.6f*Sample())*strength)+up*(.8f+1.8f*Sample()*strength)+(b-a)*(.10f*(Sample()-.5f)),
+                startLifetime=.38f+.27f*Sample(),
+                startSize=.022f+.05f*Sample()*Sample(),
+                startColor=new Color(.33f,.24f,.16f,1)
+            },1);
+        }
+    }
+
     void Scatter(Expedition game,float dt,Vector3 wind,Vector3 groundFlow,float density,float sum,float groundEffect)
     {
         float Sample() => (float)random.NextDouble();

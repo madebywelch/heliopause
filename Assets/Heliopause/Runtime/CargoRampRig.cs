@@ -12,7 +12,10 @@ namespace Heliopause
         readonly Link[] links=new Link[4];
         readonly MeshRenderer[] status=new MeshRenderer[2];
         readonly List<Stamp> parts=new();
-        Transform bottom,top;
+        // Boots and wheels meet the walk. The drawn slides hang a little lower
+        // than it once their toe has sunk into the ground.
+        readonly Transform[] steps=new Transform[5];
+        Transform bottom,top,walk;
         Mesh canopy,shield;
         public MeshRenderer HoodShield {get;private set;}
         public MeshRenderer RampShield {get;private set;}
@@ -97,17 +100,24 @@ namespace Heliopause
                 Tread(c,i);
                 if(i==0) OutsideSkin(c);
                 var segment=Cast("Stern / Load slide "+(i+1),c).Instance(i==0?Root:bottom);
+                flights[i]=segment;
+                if(contacts)
+                {
+                    steps[i]=new GameObject("Stern / Walk "+(i+1)).transform;
+                    steps[i].SetParent(i==0?Root:walk,false);
+                }
                 if(i==0)
                 {
                     bottom=segment;
+                    walk=steps[0];
                     bottom.localPosition=Hinge;
-                    Contact(bottom,new(0,.93f,-.243f),new(3.83f,1.60f,.052f));
+                    if(walk) walk.localPosition=Hinge;
+                    Contact(walk,new(0,.93f,-.243f),new(3.83f,1.60f,.052f));
                 }
-                flights[i]=segment;
                 // The first slide includes the narrow pivot tread between
                 // the hinge and the main plate. Other slides nest beneath it.
                 float start=i==0?0:PanelStart;
-                Contact(segment,new(0,(PanelEnd+start)*.5f,-.019f),new(2*HalfSpan(i),PanelEnd-start,.038f));
+                Contact(steps[i],new(0,(PanelEnd+start)*.5f,-.019f),new(2*HalfSpan(i),PanelEnd-start,.038f));
             }
 
             canopy=new Armor().Mount(top,true,out var upper);
@@ -156,9 +166,13 @@ namespace Heliopause
         void Apply(Quaternion tilt,float cap,float stroke)
         {
             top.localRotation=Quaternion.Euler(99*cap,0,0);
-            bottom.localRotation=tilt;
-            for(int i=1;i<flights.Length;i++) flights[i].localPosition=new(0,i*Stroke*stroke,-i*Step);
-            foreach(var link in links) link.Pose();
+            for(int i=1;i<flights.Length;i++)
+            {
+                flights[i].localPosition=new(0,i*Stroke*stroke,-i*Step);
+                if(contacts) steps[i].localPosition=flights[i].localPosition;
+            }
+            if(contacts) walk.localRotation=tilt;
+            Drape();
             // The pressure leaf doubles as the first tread. Once level,
             // the segment colliders carry walkers through the remaining stroke.
             if(interlock) interlock.enabled=Moving && !Walkable;

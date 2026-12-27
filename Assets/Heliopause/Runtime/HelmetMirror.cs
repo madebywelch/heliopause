@@ -166,8 +166,8 @@ namespace Heliopause
             if(face==0 || afar==(bool)target || !afar && (!subject || !subject.isActiveAndEnabled)) Settle(target,from);
             var (side,ahead,up)=Faces[face];
             lens.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(ahead,up));
-            lens.cullingMask=game.eyes.cullingMask & ~(1<<FloraField.Scenery);
-            if(aboard) lens.cullingMask&=~LayerMask.GetMask("Landscape","Undercarriage");
+            // The eyes may face away from every window. A dome does not.
+            lens.cullingMask=(game.eyes.cullingMask | Sightlines.Outdoors) & ~(1<<FloraField.Scenery | (aboard ? Sightlines.Outdoors : 0));
             lens.farClipPlane=aboard ? 16 : 1200; // the sky draws the land beyond
             lens.GetUniversalAdditionalCameraData().renderShadows=!aboard;
             request.destination=cubes[drawing];

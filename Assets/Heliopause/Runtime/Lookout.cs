@@ -264,7 +264,7 @@ namespace Heliopause
                 }
                 else if(!Pane(hit))
                     Stop(hit.distance,hit.collider.TryGetComponent<FloraTrunk>(out _)?Obstacle.Trunk:
-                        hit.collider is MeshCollider?Obstacle.Ground:
+                        GroundBed.Terrain(hit.collider)?Obstacle.Ground:
                         hit.collider.transform.IsChildOf(game.weather.transform)?Obstacle.Ship:Obstacle.Object);
             }
             return new Sight(limit,obstacle,clarity);

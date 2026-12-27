@@ -149,7 +149,7 @@ namespace Heliopause
         readonly Batch[] solid=new Batch[HomeParts.Count*HomeParts.Levels], shade=new Batch[HomeParts.Count];
         readonly Matrix4x4[] ghost=new Matrix4x4[1];
         MaterialPropertyBlock fits, refuses;
-        const uint OwnLayer=1<<5; // Rendering layer of the parts of a home
+        const uint OwnLayer=1<<4; // Rendering layer of the parts of a home. HullFinish has the next three
         readonly Glim[] casting=new Glim[3], filling=new Glim[10];
         readonly List<Bulb> bulbs=new();
         readonly List<HomeAir.Door> openings=new();
@@ -1397,13 +1397,13 @@ namespace Heliopause
             if(b==null || b.Count==0) return;
             if(set==shade)
             {
-                var shadows=new RenderParams(HomeParts.Caster) { shadowCastingMode=ShadowCastingMode.ShadowsOnly, receiveShadows=false };
+                var shadows=new RenderParams(HomeParts.Caster) { shadowCastingMode=ShadowCastingMode.ShadowsOnly, receiveShadows=false, layer=Sightlines.Landscape };
                 for(int from=0;from<b.Count;from+=Batched)
                     Graphics.RenderMeshInstanced(shadows,HomeParts.Shade((Part)index),0,b.Pose,Min(Batched,b.Count-from),from);
                 return;
             }
             var part=(Part)(index/HomeParts.Levels);
-            var look=new RenderParams(HomeParts.Clear(part)?HomeParts.Pane:HomeParts.Solid) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, renderingLayerMask=1|OwnLayer };
+            var look=new RenderParams(HomeParts.Clear(part)?HomeParts.Pane:HomeParts.Solid) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, renderingLayerMask=1|OwnLayer, layer=Sightlines.Landscape };
             for(int from=0;from<b.Count;from+=Batched)
             {
                 look.matProps=b.Block(from/Batched);
@@ -1542,6 +1542,8 @@ namespace Heliopause
             lamp.shadowBias=.5f;
             lamp.shadowNormalBias=.4f;
             data.usePipelineSettings=false;
+            data.customShadowLayers=true;
+            data.shadowRenderingLayers=HullFinish.Default|HullFinish.Sunlit;
             data.additionalLightsShadowResolutionTier=UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierHigh;
             return lamp;
         }

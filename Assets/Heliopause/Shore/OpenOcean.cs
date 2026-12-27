@@ -55,6 +55,50 @@ public sealed class OpenOcean : MonoBehaviour
         if (isActiveAndEnabled) BindProfile();
     }
 
+    // Behind the outer skin, by the vertical sections and, around the cabin, by
+    // the diagonal profile of its glass. The gap under a visor is open air.
+    bool Solid(Vector3 ship)
+    {
+        int row = Mathf.FloorToInt(ship.z*pixelsPerMetre + rows*.5f);
+        int column = Mathf.FloorToInt(ship.x*pixelsPerMetre + columns*.5f);
+        if ((uint)row >= (uint)rows || (uint)column >= (uint)columns) return false;
+        float y = ship.y;
+        var span = crossings[row*columns+column];
+        if (ship.z<=1 || ship.z>=16 || !(freighter ? y is >-1.35f and <3.46f : y is >.12f and <2.10f))
+            return y>=span.x && y<=span.y;
+        float x = Mathf.Abs(ship.x);
+        if (x>=5) return false;
+        var p = WeatherShell.BowPoint(ship);
+        int u = Mathf.FloorToInt(p.x*pixelsPerMetre + columns*.5f);
+        int v = Mathf.FloorToInt(p.z*pixelsPerMetre + WeatherShell.BowRows*.5f);
+        if ((uint)u >= (uint)columns || (uint)v >= WeatherShell.BowRows) return false;
+        var reach = bow[v*columns+u];
+        if (p.y<=reach.y) return true;
+        if (!freighter) return false;
+        // Same open span and stem as WaterHullDistance. Spray hits the visor
+        // only when a breaker reaches its underside.
+        var gap = bow[(int)(x*pixelsPerMetre)*columns+(int)(ship.z*pixelsPerMetre)];
+        if (y>gap.z && y<gap.w) return false;
+        return p.y<=reach.x || y>=span.x && y<=span.y;
+    }
+
+    // More than half a sample behind the skin, so that water running down the
+    // outside of a wall is not taken for water inside it.
+    internal bool Behind(Vector3 ship)
+    {
+        // No room reaches further out. Most drops lie on the roof, so ask there first.
+        const float widest = 4.2f, deep = .02f;
+        if (crossings == null || Mathf.Abs(ship.x)>widest) return false;
+        // The landing is cut out of the hull as far as the leaves of the side
+        // hatch, and the sections have no floor there.
+        if (ship.x>2.54f && ship.y<2.06f && Mathf.Abs(ship.z-KestrelWalk.Entrance)<1)
+            return ship.x<2.69f && ship.y>-.1f;
+        return Solid(ship+new Vector3(0,deep,0)) &&
+            Solid(ship+new Vector3(deep,0,deep)) && Solid(ship+new Vector3(-deep,0,-deep)) &&
+            Solid(ship+new Vector3(deep,0,-deep)) && Solid(ship+new Vector3(-deep,0,deep)) &&
+            Solid(ship-new Vector3(0,deep,0));
+    }
+
     void BindProfile()
     {
         Shader.SetGlobalTexture("_BowShell",bowProfile);
@@ -119,7 +163,7 @@ public sealed class OpenOcean : MonoBehaviour
         if (!surface) return null;
         bool apart = eyes && isActiveAndEnabled && surface.enabled && surface.sharedMaterial == water;
         surface.forceRenderingOff = apart;
-        if (!apart) return null;
+        if (!apart || (eyes.cullingMask & 1<<gameObject.layer) == 0) return null;
         GeometryUtility.CalculateFrustumPlanes(eyes,view);
         if (!GeometryUtility.TestPlanesAABB(view,surface.bounds)) return null;
         (near.mesh,near.water,near.pose) = (gridMesh,water,surface.localToWorldMatrix);
@@ -129,6 +173,7 @@ public sealed class OpenOcean : MonoBehaviour
     void OnEnable()
     {
         if (bowProfile) BindProfile();
+        gameObject.layer = Heliopause.Sightlines.Sea;
         surface = GetComponent<MeshRenderer>();
         gridMesh = GetComponent<MeshFilter>().sharedMesh;
         gridBounds = gridMesh.bounds;
@@ -137,7 +182,7 @@ public sealed class OpenOcean : MonoBehaviour
         // band over it while keeping the near sea in the opaque capture.
         if (!band)
         {
-            var edge = new GameObject("Ocean horizon");
+            var edge = new GameObject("Ocean horizon") { layer = gameObject.layer };
             edge.transform.SetParent(transform,false);
             edge.AddComponent<MeshFilter>().sharedMesh = gridMesh;
             horizon = new Material(water)
@@ -153,6 +198,7 @@ public sealed class OpenOcean : MonoBehaviour
         Shader.SetGlobalTexture(Wake,Texture2D.blackTexture);
         if (spray)
         {
+            spray.gameObject.layer = gameObject.layer;
             // The sea grid counter-rotates and follows the ocean datum. Keep
             // emitted droplets in this frame through a hull roll or heave.
             spray.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -328,32 +374,10 @@ public sealed class OpenOcean : MonoBehaviour
         float column = origin.x*pixelsPerMetre + (1+across.x)*columns*.5f;
         float step = across.y/pixelsPerMetre;
         float y = origin.y + step*(columns/2);
-        int start = row*columns;
         for (int i=columns/2; i>0; --i,column-=across.x,y-=step)
         {
             if (column < 0 || column >= columns) continue;
-            var span = crossings[start+(int)column];
-            if (origin.z>1 && origin.z<16 && (freighter ? y is >-1.35f and <3.46f : y is >.12f and <2.10f))
-            {
-                float x=Mathf.Abs(origin.x+across.x*i/pixelsPerMetre);
-                if (x>=5) continue;
-                var p=WeatherShell.BowPoint(new(x,y,origin.z));
-                int u=Mathf.FloorToInt(p.x*pixelsPerMetre+columns*.5f);
-                int v=Mathf.FloorToInt(p.z*pixelsPerMetre+WeatherShell.BowRows*.5f);
-                if ((uint)u>=columns) continue;
-                if ((uint)v>=WeatherShell.BowRows) continue;
-                var reach=bow[v*columns+u];
-                if (p.y>reach.y)
-                {
-                    if (!freighter) continue;
-                    // Same open span and stem as WaterHullDistance. Spray
-                    // hits the visor only when a breaker reaches its underside.
-                    var gap=bow[(int)(x*pixelsPerMetre)*columns+(int)(origin.z*pixelsPerMetre)];
-                    if (y>gap.z && y<gap.w) continue;
-                    if (p.y>reach.x && (y<span.x || y>span.y)) continue;
-                }
-            }
-            else if (y<span.x || y>span.y) continue;
+            if (!Solid(new Vector3(origin.x+across.x*i/pixelsPerMetre,y,origin.z))) continue;
             // A crossing in the open stair cassette faces the interior.
             if (column > columns*.5f+2.5f*pixelsPerMetre && Mathf.Abs(origin.z-KestrelWalk.Entrance) < 1.22f) return 0;
             return i/pixelsPerMetre;

@@ -43,7 +43,7 @@ namespace Heliopause
             }
             if(!changed) return;
             NeedsService=true;
-            state=-1;
+            System.Array.Fill(drawn,-1);
             Apply(vessel);
         }
 
@@ -60,7 +60,7 @@ namespace Heliopause
             }
             if(!changed) return;
             NeedsService=true;
-            state=-1;
+            System.Array.Fill(drawn,-1);
             Apply(vessel);
         }
 
@@ -92,7 +92,7 @@ namespace Heliopause
             if(!NeedsService) return;
             NeedsService=false;
             foreach(var f in fixtures) f.broken=false;
-            state=-1;
+            System.Array.Fill(drawn,-1);
             vessel.systems.Apply();
         }
 
@@ -321,6 +321,10 @@ namespace Heliopause
             bool marker=circuit=="Landing";
             var tint=renderer.sharedMaterial.GetColor("_BaseColor");
             float gain=Gain(circuit,material);
+            // This strip frames the whole view just before the viewer steps
+            // through the engine room door, then leaves it all at once. At full
+            // strength the picture lost a tenth of its light in one frame.
+            if(name.Contains("acoustic door pocket")) gain*=.3f;
             var f=new Fixture
             {
                 circuit=circuit,label=circuit+" light",bounds=bounds,lens=renderer,slot=slot,

@@ -166,7 +166,7 @@ namespace Heliopause
         {
             if(Left is Perch spot)
                 Frame.Springs.Track(new Vector3(0,spot.Level,0),spot.Pose,Vector3.up,gravity,new Vector4(1,1,1,Spec.Wheels.Length>3?1:0),contact.Bed,dt);
-            else Frame.Suspend(vertical,gravity,Toe,contact.Bed,dt);
+            else Frame.Suspend(vertical,gravity,Toe,contact.Bed,dt,Ramp);
         }
     }
 }

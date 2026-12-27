@@ -42,6 +42,8 @@ namespace Heliopause
             // Even two Sounders have independent ramp actuators. The parked
             // ship must resume exactly where its captain left it.
             HullForm.Board(captain?.Sounder);
+            game.CargoRamp?.Depart(game);
+            GuestRamp?.Depart(game);
             if(game.CargoRamp!=null) game.CargoRamp.Root.gameObject.SetActive(captain==null);
             if(captain?.Sounder==true) GuestRamp??=new CargoRamp(game.weather.transform);
             else if(GuestRamp!=null)
@@ -145,6 +147,8 @@ namespace Heliopause
             return view?.visible==true;
         }
 
+        internal CargoRamp Ramp(int peer) => Find(peer) is View view ? view.Stern(game) : null;
+
         void Track(CrewPilot pilot)
         {
             var view=Find(pilot.Peer);
@@ -240,6 +244,7 @@ namespace Heliopause
             bool external, seated, grounded;
 
             internal View(int peer) => Peer=peer;
+            internal CargoRamp Stern(Expedition game) => external?ship?.Stern:game.ObservedRamp;
 
             internal void Deck(CrewDisplay display,View origin,in CrewFrame observer,float dt)
             {
@@ -339,7 +344,8 @@ namespace Heliopause
                     feet=Vector3.Lerp(feet,frame.Feet,t);
                     walking=Vector3.Lerp(walking,frame.Walking,t);
                     facing=snap?frame.Facing.normalized:Quaternion.Slerp(facing,frame.Facing.normalized,t);
-                    drawn=deck.position+deck.rotation*feet;
+                    // The drawn ramp hangs lower than the one that carries them.
+                    drawn=deck.position+deck.rotation*(feet-Vector3.up*(deck.Stern(game)?.Drop(feet)??0));
                 }
                 heading=turn*facing;
                 pace=turn*walking;

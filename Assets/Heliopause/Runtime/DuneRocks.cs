@@ -118,7 +118,7 @@ namespace Heliopause
                     block.SetVector(Tile, tile);
                     Graphics.RenderPrimitivesIndexed(new RenderParams(rocks.material)
                     {
-                        matProps = block, worldBounds = bounds, receiveShadows = true,
+                        matProps = block, worldBounds = bounds, receiveShadows = true, layer = Sightlines.Landscape,
                         shadowCastingMode = k == (int)Kind.Drift ? ShadowCastingMode.Off : ShadowCastingMode.On
                     }, MeshTopology.Triangles, order, order.count, 0, count[k]);
                 }

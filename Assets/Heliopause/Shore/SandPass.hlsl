@@ -34,7 +34,7 @@ float3 DuneSurface(DuneSample dune, float2 at, float2 dx, float2 dy, SandScene s
         LIGHT_LOOP_BEGIN(lampCount)
             Light lamp = GetAdditionalLight(lightIndex,p,half4(1,1,1,1),true);
             color += float3(.58,.33,.14)*lamp.color*(lamp.distanceAttenuation*lamp.shadowAttenuation
-                *saturate(dot(normal,AirTangent(lamp.direction))));
+                *saturate(dot(scene.relief,AirTangent(lamp.direction)))*smoothstep(0,.05,dot(normal,AirTangent(lamp.direction))));
         LIGHT_LOOP_END
     #endif
     float haze = scene.dist*_MarineFog.w;

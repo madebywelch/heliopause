@@ -243,7 +243,8 @@ namespace Heliopause
             country.transform.SetPositionAndRotation(eye,lens.transform.rotation);
             eye=transform.InverseTransformPoint(eye);
             Through(country,eye,hatch,hatch.max.x-eye.x,1200);
-            country.cullingMask=game.eyes.cullingMask & ~(1<<Structure | 1<<Silvered | 1<<FloraField.Scenery);
+            // The viewer may face away from every window.
+            country.cullingMask=(game.eyes.cullingMask | Sightlines.Outdoors) & ~(1<<Structure | 1<<Silvered | 1<<FloraField.Scenery);
             // Fish are drawn into a picture that only fits the player's own view.
             float shoal=Shader.GetGlobalFloat(ShoalId);
             Shader.SetGlobalFloat(ShoalId,0);
@@ -375,8 +376,8 @@ namespace Heliopause
         {
             if(!Frame(lens,transform,disc,viewer)) return false;
             lens.targetTexture=pictures[size];
-            // The country and the landing gear lie behind the hull.
-            lens.cullingMask=(game.eyes.cullingMask | 1<<Silvered) & ~(1<<Structure | 1<<FloraField.Scenery | LayerMask.GetMask("Landscape","Undercarriage"));
+            // The country lies behind the hull.
+            lens.cullingMask=(game.eyes.cullingMask | 1<<Silvered) & ~(1<<Structure | 1<<FloraField.Scenery | Sightlines.Outdoors);
             // Every second picture of the glass is enough for the few degrees that
             // the hatch takes up behind the viewer.
             view.enabled=game.HatchAperture>0 || Drawn==0;

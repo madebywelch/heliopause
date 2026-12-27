@@ -252,34 +252,48 @@ namespace Heliopause
         float height;
         // The old diagonal cone is useful for the shadow casters around the
         // camera. Beyond them, reject crowns outside either screen dimension.
-        internal readonly struct PlantView
+        public readonly struct PlantView
         {
             internal readonly Vector3 cone;
-            readonly Vector3 right,up;
+            readonly Vector3 axis,right,up;
             readonly Vector2 slope,pad;
 
-            internal PlantView(Quaternion facing,float fov,float aspect)
+            internal PlantView(Quaternion facing,float fov,float aspect) : this(facing,Sightlines.Full(fov,aspect).High) { }
+
+            // Half extents of the view as tangents.
+            internal PlantView(Quaternion facing,Vector2 reach,Vector3 casters=default)
             {
-                float y=Mathf.Tan(fov*.5f*Mathf.Deg2Rad), x=y*aspect;
+                float x=reach.x, y=reach.y;
                 float diagonal=Mathf.Sqrt(1+x*x+y*y);
-                cone=facing*Vector3.forward*diagonal;
+                axis=facing*Vector3.forward*diagonal;
+                cone=casters==default ? axis : casters;
                 right=facing*Vector3.right;
                 up=facing*Vector3.up;
                 slope=new(x/diagonal,y/diagonal);
                 pad=new(Mathf.Sqrt(1+x*x),Mathf.Sqrt(1+y*y));
             }
 
-            internal bool Visible(Vector3 delta,float square,float margin,float shadowRangeSquared)
+            PlantView(Vector3 casters) : this() => cone=casters;
+
+            // The same shadows, with crowns drawn only through a smaller window.
+            internal PlantView Through(Quaternion facing,Vector2 reach) => new(facing,reach,cone);
+            // The same shadows and no crowns at all.
+            internal PlantView Casters() => new(cone);
+
+            public bool Visible(Vector3 delta,float square,float margin,float shadowRangeSquared)
             {
-                float depth=Vector3.Dot(delta,cone);
-                float bound=depth+margin;
+                float bound=Vector3.Dot(delta,cone)+margin;
                 if(bound<0 || bound*bound<square) return false;
                 if(square<shadowRangeSquared) return true;
+                if(axis==Vector3.zero) return false;
+                float depth=Vector3.Dot(delta,axis);
                 return Mathf.Abs(Vector3.Dot(delta,right))<=depth*slope.x+margin*pad.x &&
                     Mathf.Abs(Vector3.Dot(delta,up))<=depth*slope.y+margin*pad.y;
             }
         }
         PlantView view;
+        // Nothing outside shows from a closed compartment, or lights it.
+        bool shut;
 
         public static float Moisture(double east,double north) =>
             Habitat.Rainfall(Point(east/Radius,north/Radius));
@@ -434,6 +448,39 @@ namespace Heliopause
             var shift=log.Displacement;
             return Scoured(east+shift.x,north+shift.z);
         }
+
+        // The standing tree whose stem comes closest to a body of this reach, from the
+        // record of the forest. Trunks are solid only near a player, and whoever
+        // walks further out has to go round them as well.
+        public bool Stem(double x,double z,float reach,out double stemX,out double stemZ)
+        {
+            const float girth=.5f;
+            stemX=stemZ=0;
+            float nearest=float.PositiveInfinity;
+            var layer=layers[0];
+            float edge=reach+girth*1.6f;
+            int west=(int)Math.Floor((x-edge)/layer.side), right=(int)Math.Floor((x+edge)/layer.side);
+            int south=(int)Math.Floor((z-edge)/layer.side), top=(int)Math.Floor((z+edge)/layer.side);
+            for(int j=south;j<=top;j++)
+            for(int i=west;i<=right;i++)
+            {
+                var patch=layer.At(i,j);
+                if(patch.x!=i || patch.z!=j) continue;
+                for(int k=0;k<patch.count;k++)
+                {
+                    ref readonly var tree=ref patch.plants[k];
+                    double tx=i*(double)layer.side+tree.root.x, tz=j*(double)layer.side+tree.root.z;
+                    float gap=(float)Math.Sqrt((tx-x)*(tx-x)+(tz-z)*(tz-z))-girth*tree.scale;
+                    if(gap>=reach || gap>=nearest || Fallen(patch,layer,tree.site)) continue;
+                    nearest=gap;
+                    (stemX,stemZ)=(tx,tz);
+                }
+            }
+            return nearest<reach;
+        }
+
+        bool Fallen(Patch patch,Layer layer,int site) => fallen.Count!=0 &&
+            fallen.ContainsKey((world,seed,patch.x*layer.rows+site%layer.rows,patch.z*layer.rows+site/layer.rows));
 
         // A crash can register multiple cuts in one physics sweep. Flag
         // touched patches here, and retire their colliders only after the
@@ -1087,7 +1134,12 @@ namespace Heliopause
             Shader.SetGlobalVector("_FloraNorth",Axis(inv*Vector3.forward,north));
             Shader.SetGlobalVector("_FloraUp",new Vector4((inv*Vector3.up).x,(inv*Vector3.up).y,(inv*Vector3.up).z,height));
             var camera=game.Rotation*game.eyes.transform.position;
-            view=viewer?new PlantView(game.Rotation*viewer.transform.rotation,viewer.fieldOfView,viewer.aspect):default;
+            var window=viewer?Sightlines.Of(game,viewer):default;
+            bool hidden=viewer && window.Empty;
+            shut=hidden && !Sightlines.Shaded(game,viewer);
+            view=viewer?Sightlines.Narrow(game.Rotation*viewer.transform.rotation,window,
+                Sightlines.Full(viewer.fieldOfView,viewer.aspect)):default;
+            nearParams.shadowCastingMode=hidden?ShadowCastingMode.ShadowsOnly:ShadowCastingMode.On;
             var target=Approach(east,north,height,velocity);
             var observer=game.weather.GroundObserver;
             target.east+=observer.x;

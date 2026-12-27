@@ -1,32 +1,66 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace Heliopause
 {
+    // Where each room's reflection image applies, in deck metres. An image fades
+    // out over the last Blend metres inside its box, and whatever weight is
+    // missing comes from the open sky. Neighbours must overlap by twice that at
+    // every door, or its leaves mirror the grass outside and glow in the dark.
+    public static class RoomImages
+    {
+        public const float Blend=.17f;
+        public static readonly Bounds Cabin=Box(new(-3.8f,-.23f,-5.95f),new(3.8f,2.66f,11.25f)),
+            Machinery=Box(new(-2.4f,-.35f,-5.25f-4.7f),new(2.4f,2.5f,-5.25f)),
+            Hold=Box(new(-2.25f,-.23f,-17.34f),new(2.25f,2.78f,-9.32f));
+
+        static Bounds Box(Vector3 low,Vector3 high) => new((low+high)*.5f,high-low);
+
+        static float Weight(Bounds box,Vector3 p)
+        {
+            var inside=Vector3.Min(p-box.min,box.max-p)/Blend;
+            return Mathf.Clamp01(Mathf.Min(inside.x,Mathf.Min(inside.y,inside.z)));
+        }
+
+        // The share of a surface's reflections that comes from inside the ship.
+        public static float Indoors(Vector3 p,bool sounder) =>
+            Mathf.Min(1,Weight(Cabin,p)+Weight(Machinery,p)+(sounder ? Weight(Hold,p) : 0));
+    }
+
     // The ship stays at the origin. Its interior is the only stable volume
     // to project a local reflection into as the world turns around it.
     sealed partial class VesselLighting
     {
-        readonly ReflectionProbe probe,hold;
-        bool aft;
+        // The cabin comes first. Each room behind a door keeps its own image,
+        // or its machinery mirrors the windows of another compartment.
+        readonly List<ReflectionProbe> rooms=new();
+        readonly int[] drawn={-1,-1,-1};
+        int active;
         static readonly string[] Circuits={
             "Cabin","Galley","Washroom","Reading","Chart","Deck","Instruments","Porch","Forward hob","Aft hob"
         };
         Vector3 direction;
         float sunlight, elapsed;
-        int pending=-1, state=-1;
+        int pending=-1;
+        internal HullShade Shade;
 
         public VesselLighting(Expedition game)
         {
             var weather=game.weather;
             Bind(game);
             weather.BindLighting(this);
-            weather.daylight.GetUniversalAdditionalLightData().usePipelineSettings=false;
+            var daylight=weather.daylight.GetUniversalAdditionalLightData();
+            daylight.usePipelineSettings=false;
+            daylight.customShadowLayers=true;
+            daylight.shadowRenderingLayers=HullFinish.Default|HullFinish.Sunlit;
             foreach(var lamp in weather.cabin)
             {
                 if(lamp.shadows==LightShadows.None) continue;
                 var data=lamp.GetUniversalAdditionalLightData();
+                data.customShadowLayers=true;
+                data.shadowRenderingLayers=HullFinish.Default|HullFinish.Lamplit;
                 data.usePipelineSettings=false;
                 data.additionalLightsShadowResolutionTier=UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
             }
@@ -34,16 +68,23 @@ namespace Heliopause
             // tiles as the cabin keeps the exterior porch at full resolution
             // even with all three cargo shadows in the 2048 px atlas.
             foreach(var fixture in fixtures)
-                if(fixture.circuit=="Porch" && fixture.lamp && fixture.lamp.range<=3f)
-                    fixture.lamp.GetUniversalAdditionalLightData().additionalLightsShadowResolutionTier=
-                        UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
+                if(fixture.circuit=="Porch" && fixture.lamp)
+                {
+                    var data=fixture.lamp.GetUniversalAdditionalLightData();
+                    data.customShadowLayers=true;
+                    data.shadowRenderingLayers=HullFinish.Default|HullFinish.Lamplit|HullFinish.Sunlit;
+                    if(fixture.lamp.range<=3f)
+                        data.additionalLightsShadowResolutionTier=UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
+                }
 
             if(!QualitySettings.realtimeReflectionProbes || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
-            probe=Kestrel.Active ? Probe("Cabin radiance",new(0,1.48f,3.6f),new(0,-.18f,-2.75f),new(7.6f,2.72f,20.8f),256,14)
-                : Probe("Cabin radiance",new(0,1.35f,.61f),new(0,-.22f,-.61f),new(3.66f,2.32f,9.2f),128,6.8f);
-            // The freight hold is a closed room behind the cabin volume. Without
-            // its own image the rails and deck mirrored the outdoor sky.
-            if(Sounder.Active) hold=Probe("Hold radiance",new(0,1.4f,-13.3f),new(0,-.03f,-.03f),new(4.5f,2.82f,8.02f),128,9);
+            if(Kestrel.Active)
+            {
+                Probe("Cabin radiance",new(0,1.48f,3.6f),RoomImages.Cabin,256,14,.68f);
+                Probe("Machinery radiance",new(0,1.25f,-7.55f),RoomImages.Machinery,64,5,.6f);
+            }
+            else Probe("Cabin radiance",new(0,1.35f,.61f),new(new(0,1.13f,0),new(3.66f,2.32f,9.2f)),128,6.8f,.68f);
+            if(Sounder.Active) Probe("Hold radiance",new(0,1.4f,-13.3f),RoomImages.Hold,128,9,.68f);
             // Keep the first-person suit and glass out of the cached image.
             int fx=LayerMask.NameToLayer("TransparentFX");
             foreach(var r in weather.GetComponentsInChildren<Renderer>(true))
@@ -52,14 +93,13 @@ namespace Heliopause
                     r.gameObject.layer=fx;
             if(game.suit)
                 foreach(var r in game.suit.GetComponentsInChildren<Renderer>(true)) r.gameObject.layer=fx;
-            foreach(var room in new[]{probe,hold})
+            foreach(var room in rooms)
             {
-                if(!room) continue;
                 room.cullingMask=~(1<<fx);
                 room.gameObject.SetActive(true);
             }
 
-            ReflectionProbe Probe(string name,Vector3 eye,Vector3 center,Vector3 size,int resolution,float reach)
+            void Probe(string name,Vector3 eye,Bounds reaches,int resolution,float reach,float intensity)
             {
                 var go=new GameObject(name);
                 go.transform.SetParent(weather.transform,false);
@@ -72,16 +112,16 @@ namespace Heliopause
                 room.resolution=resolution;
                 room.hdr=true;
                 room.boxProjection=true;
-                room.center=center;
-                room.size=size;
-                room.blendDistance=.17f;
-                room.intensity=.68f;
+                room.center=reaches.center-eye;
+                room.size=reaches.size;
+                room.blendDistance=RoomImages.Blend;
+                room.intensity=intensity;
                 room.clearFlags=ReflectionProbeClearFlags.SolidColor;
                 room.backgroundColor=Color.black;
                 room.nearClipPlane=.045f;
                 room.farClipPlane=reach;
                 room.shadowDistance=7;
-                return room;
+                rooms.Add(room);
             }
         }
 
@@ -115,52 +155,62 @@ namespace Heliopause
 
         public void Update(Expedition game,float dt)
         {
-            if(!probe) return;
+            if(rooms.Count==0) return;
+            if(game.Model) Shade??=new HullShade(game.Model);
             elapsed+=dt;
+            // One room at a time keeps the cost to a single face per frame.
             if(pending>=0)
             {
-                if(!(aft ? hold : probe).IsFinishedRendering(pending)) return;
+                if(!rooms[active].IsFinishedRendering(pending)) return;
                 pending=-1;
-                if(aft)
+                if(active==0)
                 {
-                    aft=false;
-                    return;
-                }
-                Shader.SetGlobalTexture("_CabinRadiance",probe.texture);
-                Shader.SetGlobalVector("_CabinMin",probe.bounds.min);
-                Shader.SetGlobalVector("_CabinMax",probe.bounds.max);
-                var p=probe.transform.position;
-                Shader.SetGlobalVector("_CabinProbe",new Vector4(p.x,p.y,p.z,1));
-                if(hold)
-                {
-                    // One room at a time keeps the cost to a single face per frame.
-                    aft=true;
-                    pending=hold.RenderProbe();
-                    return;
+                    var cabin=rooms[0];
+                    Shader.SetGlobalTexture("_CabinRadiance",cabin.texture);
+                    Shader.SetGlobalVector("_CabinMin",cabin.bounds.min);
+                    Shader.SetGlobalVector("_CabinMax",cabin.bounds.max);
+                    var p=cabin.transform.position;
+                    Shader.SetGlobalVector("_CabinProbe",new Vector4(p.x,p.y,p.z,1));
                 }
             }
-            int switches=game.DoorOpen ? 1 : 0;
-            if(game.CargoRamp is CargoRamp ramp) switches=(switches<<2) | (ramp.Safe ? 0 : ramp.Open ? 2 : 1);
+            int lamps=0;
             foreach(var circuit in Circuits)
-                switches=(switches<<1) | (game.systems.IsOn(circuit) ? 1 : 0);
+                lamps=(lamps<<1) | (game.systems.IsOn(circuit) ? 1 : 0);
+            int stern=game.CargoRamp is CargoRamp ramp ? ramp.Safe ? 0 : ramp.Open ? 2 : 1 : 0;
             var sun=game.weather.daylight;
             // Ignore transient flashes. A change to a circuit has priority
             // over slower, continuous solar drift.
-            if(state==switches && (elapsed<2 || game.weather.Airflow.Flash>.01f ||
-                (Mathf.Abs(sun.intensity-sunlight)<.14f &&
-                 (sun.intensity<.05f || Vector3.Dot(direction,sun.transform.forward)>.96f)))) return;
-            state=switches;
-            elapsed=0;
-            direction=sun.transform.forward;
-            sunlight=sun.intensity;
-            pending=probe.RenderProbe();
+            if(elapsed>=2 && game.weather.Airflow.Flash<=.01f && (Mathf.Abs(sun.intensity-sunlight)>=.14f ||
+                sun.intensity>=.05f && Vector3.Dot(direction,sun.transform.forward)<=.96f))
+            {
+                drawn[0]=-1;
+                // The machinery has no window, and the hold only its ramp.
+                if(stern>0) drawn[2]=-1;
+            }
+            // The room around the viewer catches up with its own lamps first.
+            int here=game.AirRoom switch { ShipAir.Room.Engineering=>1, ShipAir.Room.Cargo=>2, _=>0 };
+            for(int i=0;i<rooms.Count;i++)
+            {
+                active=(here+i)%rooms.Count;
+                int now=active switch { 0=>(lamps<<3) | (stern<<1) | (game.DoorOpen ? 1 : 0), 1=>lamps, _=>(lamps<<2) | stern };
+                if(drawn[active]==now) continue;
+                drawn[active]=now;
+                if(active==0)
+                {
+                    elapsed=0;
+                    direction=sun.transform.forward;
+                    sunlight=sun.intensity;
+                }
+                pending=rooms[active].RenderProbe();
+                return;
+            }
         }
 
         public void Dispose()
         {
             ReleaseFixtures();
-            if(probe) Object.Destroy(probe.gameObject);
-            if(hold) Object.Destroy(hold.gameObject);
+            Shade?.Dispose();
+            foreach(var room in rooms) Object.Destroy(room.gameObject);
             RenderSettings.ambientMode=AmbientMode.Trilight;
             Shader.SetGlobalTexture("_CabinRadiance",null);
             Shader.SetGlobalVector("_CabinProbe",Vector4.zero);

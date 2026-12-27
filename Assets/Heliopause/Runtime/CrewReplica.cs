@@ -96,6 +96,8 @@ namespace Heliopause
         readonly List<int> arriving=new(CrewCoordinates.Capacity);
         internal CrewPilot Pilot(int peer) => Find(peer);
         internal KestrelModel Deck => display?.Deck ?? game.Model;
+        internal CargoRamp Ramp(int peer) => display?.Ramp(peer);
+
         internal bool DeckPose(int peer,out Vector3 position,out Quaternion rotation)
         {
             position=default;

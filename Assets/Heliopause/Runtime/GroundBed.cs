@@ -18,6 +18,11 @@ namespace Heliopause
         internal readonly float Stones, Dark;
         // Share of blown sand that is still dry.
         internal readonly float Dune;
+        // Metres that a broad plate sinks for each tonne on a square metre.
+        // Damp earth and roots carry a plate that a heel would cut through.
+        internal readonly float Bear;
+        // Bare ledge, which nothing marks but a scratch.
+        internal float Hard => 1-Ramp(.0001f,.0007f,Bear);
 
         static float Ramp(float lo,float hi,float x)
         {
@@ -48,10 +53,17 @@ namespace Heliopause
             float scree=1-Ramp(.74f,.95f,rock);
             bed=Vector4.Lerp(bed,new Vector4(.14f*scree,.25f,1,.18f*scree),Ramp(.44f,.62f,rock));
             bed=Vector4.Lerp(bed,new Vector4(.33f,.40f,0,.50f),Ramp(.14f,.62f,sward));
+            float loam=.019f*dry+.0055f*damp+.018f*wet;
+            float bear=Mathf.Lerp(.0014f,loam,Ramp(.34f,.52f,soil));
+            bear=Mathf.Lerp(bear,.0045f,Ramp(.12f,.40f,scoured)*(1-Ramp(.34f,.52f,soil)));
+            bear=Mathf.Lerp(bear,.0009f*scree,Ramp(.44f,.62f,rock));
+            bear=Mathf.Lerp(bear,.0046f,Ramp(.14f,.62f,sward));
             // A sand sea is grains all the way down, on a slope as in a trough.
             bed=Vector4.Lerp(bed,fines,dune);
+            bear=Mathf.Lerp(bear,loam,dune);
             Dune=dune*dry;
             float drift=Ramp(.38f,.56f,snow)*(1-Ramp(.78f,.90f,rock));
+            Bear=Mathf.Lerp(bear,.017f,drift);
             bed=Vector4.Lerp(bed,new Vector4(.86f,.86f,0,.10f),drift);
             (Give,Crisp,Stones,Dark)=(bed.x,bed.y,bed.z,bed.w);
             Surface=snow>.5f && rock<.85f ? Kind.Snow : dune>.5f ? water>.72f ? Kind.Mud : water<.54f ? Kind.Sand : Kind.Soil :
@@ -62,6 +74,10 @@ namespace Heliopause
 
         internal static bool Terrain(Collider ground) => ground is MeshCollider &&
             ground.name is "Tide pools" or "Ocean island" or "Lava benches" or "Fractured basalt";
+
+        // From the climate alone, where no painted triangle is at hand.
+        internal static GroundBed Of(in Habitat place) => new(place.Grass*place.Abundance(3),place.Bedrock,place.Soil,place.Moisture,
+            Hearing.Snow(place),place.Rock-place.Bedrock,place.Grass,place.Sand);
 
         internal static GroundBed Read(Expedition game,in RaycastHit hit)
         {

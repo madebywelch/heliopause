@@ -663,10 +663,10 @@ namespace Heliopause
             roomOne[0]=room;
             single.SetVectorArray("_HomeShift",shiftOne);
             single.SetVectorArray("_HomeRoom",roomOne);
-            var look=new RenderParams(HomeParts.Solid) { matProps=single, shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true };
+            var look=new RenderParams(HomeParts.Solid) { matProps=single, shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, layer=Sightlines.Landscape };
             Graphics.RenderMeshInstanced(look,HomeParts.Of(part,distance<13?0:distance<46?1:2),0,ghost,1);
             if(distance<95)
-                Graphics.RenderMeshInstanced(new RenderParams(HomeParts.Caster) { shadowCastingMode=ShadowCastingMode.ShadowsOnly, receiveShadows=false },HomeParts.Shade(part),0,ghost,1);
+                Graphics.RenderMeshInstanced(new RenderParams(HomeParts.Caster) { shadowCastingMode=ShadowCastingMode.ShadowsOnly, receiveShadows=false, layer=Sightlines.Landscape },HomeParts.Shade(part),0,ghost,1);
         }
 
         // Every ship that stands near has the socket. Its cover stands open for a plug.

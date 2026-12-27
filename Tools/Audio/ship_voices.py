@@ -355,6 +355,18 @@ def lock(s, name):
     return out + .02 * s.noise((60, -3), (180, 0), (900, -16), (20000, -70)) * s.swell((0, 0), (.05, 1), (.9, 0), (1.6, 0))
 
 
+def thud(s, name):
+    """A tonne of plate settling on earth. No ring, since the ground holds it."""
+    hz, give = pick(name, (41, .16), (36, .21), (45, .13))
+    out = np.zeros(s.n)
+    drop = np.exp(-s.t / give) * np.minimum(1, s.t / .006)
+    # The pitch sinks as the ground gives way and the load spreads.
+    out += np.sin(TAU * np.cumsum(hz * (1 + .55 * np.exp(-s.t / .035))) / RATE) * drop
+    press = s.noise((30, -4), (70, 0), (190, -5), (520, -17), (1600, -34), (20000, -80))
+    out += .30 * press * s.swell((0, 0), (.012, 1), (.10, .55), (.42, .12), (.9, 0))
+    return out
+
+
 def stairs(s, name):
     out = drive(s, (0, 0), (.04, 0), (.2, 1), (1.25, .95), (1.5, .1), (1.6, 0), hz=171 if name == "StairsOut" else 184, air=.7)
     for i in range(5):
@@ -499,7 +511,7 @@ RECIPES = {
     "ReactorCore": reactor, "CoolantPump": pump, "TapWater": tap, "Rain": rain, "DriveIdle": idle,
     "DriveIntake": intake, "DriveCombustion": combustion, "DriveFrame": frame, "HullTick": tick,
     "HullCreak": creak, "GearSettle": settle, "GearLatch": latch, "Thruster": thruster, "Leaf": leaf,
-    "RampLock": lock, "Ramp": ramp, "Stairs": stairs, "Locker": locker, "CargoSet": cargo_set,
+    "RampLock": lock, "RampThud": thud, "Ramp": ramp, "Stairs": stairs, "Locker": locker, "CargoSet": cargo_set,
     "CargoLatch": cargo_latch, "Flush": flush, "TrikeWhine": whine, "Tyre": tyre, "TrikeKnock": knock,
     "Inhale": breath, "Exhale": breath, "Regulator": regulator, "Fabric": fabric,
 }

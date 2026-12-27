@@ -29,6 +29,9 @@ namespace Heliopause
         Quaternion bindRotation;
         Leg[] legs;
         KestrelGear[] kestrel;
+        readonly Footprints.Bearing[] shoes={ new(),new(),new(),new() };
+        bool sinking;
+        internal float Sunk(int i) => shoes[i].Depth;
         float folded;
         internal float Extension => 1 - Mathf.SmoothStep(0, 1, folded);
         bool settled, wasProbing, wasHovering;
@@ -163,7 +166,7 @@ namespace Heliopause
             bool moved = probe && (game.Hovering || wasHovering ||
                 !lastPosition.Equals(position) || !lastRotation.Equals(rotation));
             wasHovering = game.Hovering;
-            bool pose = !settled || moving || probe != wasProbing || moved;
+            bool pose = !settled || moving || probe != wasProbing || moved || sinking;
             if (moved || (probe && !wasProbing))
             {
                 Physics.SyncTransforms();
@@ -172,6 +175,7 @@ namespace Heliopause
             }
             wasProbing = probe;
             settled = folded == goal;
+            sinking = false;
             for (int i = 0; i < legs.Length; i++)
             {
                 var leg = legs[i];
@@ -185,6 +189,8 @@ namespace Heliopause
                 if(kestrel!=null) kestrel[i].Solid(intact && folded<.1f);
                 bool solid = intact && folded < .1f;
                 if (leg.solid && leg.solid.enabled != solid) leg.solid.enabled = solid;
+                // A strut that shears hides its own parts, so do not wait for a change.
+                if (!intact) shoes[i].Release(game);
                 if (!intact || (!changed && !pose)) continue;
                 if(kestrel!=null)
                 {
@@ -192,7 +198,11 @@ namespace Heliopause
                     float limit=probe ? KestrelGear.GroundLimit(i,ref hits,out normal) : float.PositiveInfinity;
                     leg.Compress(limit);
                     if(probe) normal=Vector3.Slerp(normal,Vector3.up,Mathf.SmoothStep(0,1,(limit-leg.travel)/.10f));
-                    kestrel[i].Pose(leg.travel,fold,normal);
+                    float sunk=leg.travel<UnloadedTravel && fold==0
+                        ? shoes[i].Press(game,kestrel[i].Underside(leg.travel,normal),kestrel[i].Load(leg.travel),Time.deltaTime)
+                        : shoes[i].Lift(game,limit-leg.travel);
+                    sinking|=shoes[i].Moving;
+                    kestrel[i].Pose(leg.travel,fold,normal,sunk);
                 }
                 else Pose(leg, fold, probe);
             }

@@ -239,9 +239,10 @@ struct SandScene
     float shadow, ao;
     float4 scar;
     Impression tread;
+    float3 relief;     // Comes back with every ripple and print in it, for the lamps
 };
 
-float3 ShadeSand(DuneSample dune, float2 arc, float2 dx, float2 dy, SandScene s)
+float3 ShadeSand(DuneSample dune, float2 arc, float2 dx, float2 dy, inout SandScene s)
 {
     DunePoint p = DuneAt(arc);
     float2 m = p.uv*DuneSpan, wind = _DuneWind.xy;
@@ -272,10 +273,12 @@ float3 ShadeSand(DuneSample dune, float2 arc, float2 dx, float2 dy, SandScene s)
         // pixel: a little darker, and rougher to the light.
         float seen = 1-smoothstep(.018,.085,footprint), strength = calm*(.75+1.0*smoothstep(.25,.75,patchy));
         rough = strength*(1-seen);
+        // Whatever stood here has pressed the ripples flat.
+        float trod = smoothstep(0,.7,s.tread.packing);
         [branch] if (seen*calm>0)
         {
             float3 ripple = Ripples(p,dx,dy,slope,1,int2(640,740));
-            float keen = strength*seen*(1-.85*s.tread.packing);
+            float keen = strength*seen*(1-trod);
             // The lee of a ripple is short and steep.
             float along = dot(ripple.xy,wind);
             g += (ripple.xy+wind*(.80*min(0,along)))*keen*lerp(1.12,1.70,smoothstep(.004,.02,footprint));
@@ -283,7 +286,7 @@ float3 ShadeSand(DuneSample dune, float2 arc, float2 dx, float2 dy, SandScene s)
         }
         // Coarse grains gather into longer waves, tallest where the wind is slow.
         float trough = calm*(1-smoothstep(.05,.17,steep))*smoothstep(.40,.66,.6*broad+.4*DuneNoise(p,64,33));
-        float wide = calm*(1-smoothstep(.10,.50,footprint))*lerp(.26+.28*patchy,.95,trough);
+        float wide = calm*(1-trod)*(1-smoothstep(.10,.50,footprint))*lerp(.26+.28*patchy,.95,trough);
         [branch] if (wide>0)
         {
             float3 wave = Ripples(p,dx,dy,slope,14,int2(54,62));
@@ -303,7 +306,7 @@ float3 ShadeSand(DuneSample dune, float2 arc, float2 dx, float2 dy, SandScene s)
         {
             float clear = 1-smoothstep(.05,.30,footprint);
             float3 slide = Grains(TEXTURE2D_ARGS(_SandSlides,sampler_SandRipples),p,dx,dy,-slope/max(.2,steep),.10,20.48,int2(76,88));
-            g += slide.xy*(1.25*slip*clear*(1-.8*s.tread.packing));
+            g += slide.xy*(1.25*slip*clear*(1-trod));
             crest = lerp(crest,slide.z,.5*slip*clear);
         }
         // Pebbles left behind where the sand has blown away.
@@ -348,11 +351,14 @@ float3 ShadeSand(DuneSample dune, float2 arc, float2 dx, float2 dy, SandScene s)
     [branch] if (cover<1)
     {
         RockFace rock = Sandstone(p,s.height,base,s.normal.y,s.shift,s.block,l,footprint);
+        // Steel grinds a ledge to pale dust, which Footprints marks as less than no packing.
+        rock.albedo *= 1+1.7*saturate(-s.tread.packing);
         n = normalize(lerp(rock.normal,n,cover));
         albedo = lerp(rock.albedo,albedo,cover);
         shade = lerp(rock.shade,shade,cover);
     }
     albedo = lerp(albedo,s.scar.rgb,s.scar.a);
+    s.relief = n;
 
     // Rough grains return light toward the lamp, which keeps the terminator of
     // a dune firm (Oren and Nayar 1994, in the form of Fujii 2012).

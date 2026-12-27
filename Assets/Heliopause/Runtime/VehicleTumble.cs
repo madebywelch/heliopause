@@ -226,7 +226,7 @@ namespace Heliopause
             float gravity=Weight(out _);
             var springs=Frame.Springs;
             springs.Forget();
-            Frame.Suspend(vertical,gravity,Toe,contact.Bed,Slice);
+            Frame.Suspend(vertical,gravity,Toe,contact.Bed,Slice,Ramp);
             var tilt=Quaternion.Inverse(rotation)*old;
             Vector3 nose=tilt*Vector3.forward,wing=tilt*Vector3.right;
             springs.Land(Mathf.Clamp(Vector3.Dot(p-seat,Root.up),-.1f,.2f),nose.y,wing.y,Vector3.Dot(velocity,Root.up));

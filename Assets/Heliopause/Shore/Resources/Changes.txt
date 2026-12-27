@@ -1,3 +1,12 @@
+0060
+- The ship's feet and ramp press into sand, snow and grass
+- The ramp follows the ground, and a loaded vehicle pushes it deeper
+- No more raindrops inside the ship, also not under the galley roof
+- Engine room: dull, worn metal, and its door light no longer flashes
+- Turning around aboard draws much less, most of all on the stairs
+- Animals walk around trees and never get stuck in one
+- Cloud shadows glide over the ground instead of jumping
+- Great storms fade in and out, high ice clouds no longer flash
 0059
 - The visor comes off in good air: ship, home, Vesper and Lumen
 - It snaps shut in bad air, high up, in space and under water

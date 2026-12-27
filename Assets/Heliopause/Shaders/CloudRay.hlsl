@@ -147,7 +147,9 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
         {
             float3 q = origin+direction*sheet;
             float4 ice = CloudIce(q,q+drift,direction,sheet*pixel,world,lobes,sun,dust);
-            ice = lerp(float4(0,0,0,1),ice,limb);
+            // It has no thickness, so it thins out about an eye that comes near.
+            // Whoever flew through it saw it leap from above to below.
+            ice = lerp(float4(0,0,0,1),ice,limb*smoothstep(0,4000,sheet));
             float haze = CloudHaze(sheet,rayY,height);
             light += trans*(1-haze)*ice.rgb;
             veil += trans*(1-ice.a)*haze;

@@ -153,7 +153,7 @@ namespace Heliopause
                 yield return Frames(1);
                 int from=(int)drawn.GetValue(mirror), frames=0;
                 var clock=Stopwatch.StartNew();
-                do { yield return Frames(1); frames++; }
+                do { yield return Frames(1); if(++frames==10 && name!="rest") Save("mirror-"+name.Replace(' ','-')); }
                 while(name=="rest" ? frames<90 : game.joinery.WetAperture is >0 and <1);
                 int pictures=(int)drawn.GetValue(mirror)-from;
                 Debug.Log(FormattableString.Invariant($"LOOK mirror pace {name}: {pictures} pictures in {frames} frames, {frames/clock.Elapsed.TotalSeconds:F0} frames/s"));
@@ -212,6 +212,50 @@ namespace Heliopause
             Save("mirror-hatch-turned");
             open.SetValue(game,false);
             yield return Frames(150);
+        }
+
+        // The open hatch over deep water. It leaves the site, so it runs alone.
+        static IEnumerator MirrorSea()
+        {
+            Washroom(true);
+            typeof(Expedition).GetField("open",Instance).SetValue(game,true);
+            yield return Frames(150);
+            var random=new System.Random(5);
+            double east=0, north=0;
+            for(int i=0;i<30000 && (i==0 || OceanWorld.ChartHeight(east,north) is >-12 or <-40);i++)
+                (east,north)=((random.NextDouble()-.5)*400000,(random.NextDouble()-.5)*400000);
+            var mirror=UnityEngine.Object.FindAnyObjectByType<WetMirror>();
+            var picture=(RenderTexture)((UniversalRenderPipeline.SingleCameraRequest)typeof(WetMirror).GetField("request",Instance).GetValue(mirror)).destination;
+            var sea=game.weather.sea.gameObject;
+            var means=new Color[2];
+            foreach(var (label,feet,target,wet) in new[]{("mirror-sea",new Vector3(-2.72f,.05f,-3.4f),Vanity,true),("mirror-dry",new(-2.72f,.05f,-3.4f),Vanity,false),
+                ("mirror-sea-turned",new(-2.35f,.05f,-3.55f),new(3.5f,1.3f,-4f),true)})
+            {
+                game.enabled=true;
+                StandFacing(feet,target);
+                yield return Frames(3);
+                game.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,9,Vector3.zero);
+                game.StopTurn(Quaternion.identity);
+                game.enabled=false;
+                if(!game.weather.DebugPanel.Set(game,WeatherPreset.Clear)) throw new InvalidOperationException("Clear weather unavailable");
+                for(int i=0;i<200;i++) { game.weather.Simulate(game,1f/30); sea.SetActive(wet); yield return Frames(1); }
+                Debug.Log($"LOOK {label} land {(game.eyes.cullingMask>>Sightlines.Landscape&1)!=0} sea {(game.eyes.cullingMask>>Sightlines.Sea&1)!=0} in the eyes");
+                Save(label);
+                if(label=="mirror-sea-turned") continue;
+                var copy=new Texture2D(picture.width,picture.height,TextureFormat.RGBAFloat,false,true);
+                RenderTexture.active=picture;
+                copy.ReadPixels(new Rect(0,0,picture.width,picture.height),0,0);
+                RenderTexture.active=null;
+                var pixels=copy.GetPixels();
+                foreach(var c in pixels) means[wet?0:1]+=c/pixels.Length;
+                for(int i=0;i<pixels.Length;i++) pixels[i]=pixels[i].gamma;
+                copy.SetPixels(pixels);
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(Folder,label+"-hatch.png"),copy.EncodeToPNG());
+                UnityEngine.Object.Destroy(copy);
+            }
+            sea.SetActive(true);
+            Debug.Log($"LOOK mirror-sea the hatch reads {means[0]:F3} over the sea and {means[1]:F3} without it");
+            if(Mathf.Abs(means[0].grayscale-means[1].grayscale)<.01f) Debug.LogError("The mirror lost the sea behind the hatch");
         }
 
         // What the reflection camera has to consider, heaviest first.

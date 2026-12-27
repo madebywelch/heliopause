@@ -12,6 +12,8 @@ namespace Heliopause
             return shoe && shoe.gameObject.activeInHierarchy ? shoe : null;
         }
 
+        internal float Sunk(int i) => kestrel?.shoes[i].Depth??0;
+
         internal void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
         {
             if(kestrel!=null)
@@ -46,6 +48,7 @@ namespace Heliopause
             readonly Transform[] leaves=new Transform[2];
             readonly Transform[] privacy=new Transform[2];
             internal readonly KestrelGear[] gear=new KestrelGear[4];
+            internal readonly Footprints.Bearing[] shoes={ new(),new(),new(),new() };
             readonly Dictionary<string,Transform> fittings=new();
             readonly List<Mesh> lenses=new();
             readonly List<(Renderer lens,int slot,string circuit,Bounds bounds,Color tint,Color glow)> lamps=new();
@@ -181,6 +184,8 @@ namespace Heliopause
                     if(colliding!=true) ramp.Interlock.enabled=false;
                 }
                 ramp?.LightWork(frame.DeckLight);
+                if((owner.root.position-owner.game.eyes.transform.position).sqrMagnitude<85*85) ramp?.Bed(owner.game,frame.Landed,Time.deltaTime);
+                else ramp?.Depart(owner.game);
                 if(!cabin || !cabin.gameObject.activeSelf) return;
                 cargoDoor?.Pose(frame.CargoDoorProgress);
                 rack?.Present(owner.game,cabin,manifest,peer,dt);
@@ -292,20 +297,36 @@ namespace Heliopause
                     bool changed=((lostGear^lastLost)&(1<<i))!=0;
                     if(first || changed) gear[i].Deploy(present);
                     gear[i].Solid(present && solid && fold<.1f);
+                    if(!present) shoes[i].Release(owner.game);
                     if(!present || !first && !changed && !probe && !probed && fold==lastFold) continue;
-                    float travel=LandingGear.UnloadedTravel;
+                    float travel=LandingGear.UnloadedTravel,sunk=0;
                     var normal=Vector3.up;
                     if(probe)
                     {
                         float limit=KestrelGear.GroundLimit(i,ref owner.hits,out normal,owner.root);
                         travel=Mathf.Clamp(limit,LandingGear.LoadedStop,LandingGear.UnloadedTravel);
                         normal=Vector3.Slerp(normal,Vector3.up,Mathf.SmoothStep(0,1,(limit-travel)/.10f));
+                        if(travel<LandingGear.UnloadedTravel && fold==0)
+                        {
+                            var sole=gear[i].Underside(travel,normal);
+                            sunk=shoes[i].Press(owner.game,new(owner.root.TransformPoint(sole.Position),owner.root.rotation*sole.Rotation,
+                                sole.Half,sole.Corner,false,owner.root.rotation*sole.Way),gear[i].Load(travel),Time.deltaTime);
+                        }
+                        else sunk=shoes[i].Lift(owner.game,limit-travel);
                     }
-                    gear[i].Pose(travel,fold,normal);
+                    else shoes[i].Release(owner.game);
+                    gear[i].Pose(travel,fold,normal,sunk);
                 }
                 lastFold=fold;
                 lastLost=lostGear;
                 probed=probe;
+            }
+
+            // Its marks on the ground outlive the ship.
+            internal void Depart()
+            {
+                foreach(var shoe in shoes) shoe.Release(owner.game);
+                ramp?.Depart(owner.game);
             }
 
             public void Dispose()

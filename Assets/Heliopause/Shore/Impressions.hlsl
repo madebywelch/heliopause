@@ -2,15 +2,17 @@
 #define HELIOPAUSE_IMPRESSIONS
 
 // Height maps from Footprints.cs, in ship-centred tangent metres. Red is the
-// offset from the undisturbed ground in metres and green is packing.
+// offset from the undisturbed ground in metres and green is packing, or pale
+// dust on bare rock where it is negative.
 TEXTURE2D(_TreadNearMap); SAMPLER(sampler_TreadNearMap);
 TEXTURE2D(_TreadFarMap); SAMPLER(sampler_TreadFarMap);
 TEXTURE2D(_RutWideMap); SAMPLER(sampler_RutWideMap); // Ten times the height and packing of wheel tracks
 float4 _TreadNear, _TreadFar, _RutWide; // Centre, 1/span, metres per texel
 
+float4 _TreadRange; // How far a ship's mark lies below the ground and its rim above it, zero while there is none
 // A slip face of dry sand swallows the boot to the ankle.
-#define TreadFloor (_WorldVariant==1 ? .110 : .058)
-static const float TreadRim = .026;
+#define TreadFloor max(_TreadRange.x,_WorldVariant==1 ? .110 : .058)
+#define TreadRim max(_TreadRange.y,.026)
 
 struct Impression
 {
@@ -52,7 +54,10 @@ Impression DistantTracks(float2 xz, float3 n, float3 l, float footprint)
             -SAMPLE_TEXTURE2D_LOD(_RutWideMap,sampler_RutWideMap,a+.5-float2(0,e),level).r)*(.05*shown*_RutWide.z/e);
     float sunk = max(0,-here.x);
     o.sky = 1/(1+20*sunk);
-    o.sun = 1-saturate(5*sunk/max(.12,dot(l,n)));
+    // The wall towards the sun shades the floor of a rut. The floor under a
+    // ship's shoe is so wide that most of it stays in the light.
+    float wall = .1*shown*SAMPLE_TEXTURE2D_LOD(_RutWideMap,sampler_RutWideMap,a+.5+.14*l.xz*_RutWide.z,level+1.5).r;
+    o.sun = 1-saturate(7*min(sunk,max(0,wall-here.x))/max(.12,dot(l,n)));
     return o;
 }
 
@@ -65,17 +70,22 @@ Impression FindImpression(float2 xz, float3 n, float3 v, float3 l, float dist)
     o.sky = o.sun = 1;
     float footprint = dist*1.25/max(1,_ScreenParams.y);
     if (_TreadFar.z<=0) return o;
-    // One tap of a coarse level covers more than a stride in each direction.
+    // One tap of a coarse level tells whether anything lies within reach.
     float2 b = (xz-_TreadFar.xy)*_TreadFar.z;
     float edge = max(abs(b.x),abs(b.y));
     if (edge>.47 || dist>40) return DistantTracks(xz,n,l,footprint);
-    if (SAMPLE_TEXTURE2D_LOD(_TreadFarMap,sampler_TreadFarMap,b+.5,6).g<.0002) return o;
-
+    // Looking down, the ray cannot reach a mark that is farther than its shadow.
     float drop = max(dot(v,n)/max(.3,n.y),.10); // Descent per metre along the ray
-    const int Steps = 24;
-    float t = -TreadRim/drop, stride = (TreadFloor+TreadRim)/(drop*Steps);
+    float rim = TreadRim, depth = TreadFloor+rim;
+    float span = max(.10,max(depth*length(v.xz)/drop,min(.30,rim/max(.02,dot(l,n)))));
+    float2 found = abs(SAMPLE_TEXTURE2D_LOD(_TreadFarMap,sampler_TreadFarMap,b+.5,clamp(log2(2*span/_TreadFar.w),4,6)).rg);
+    if (4*found.x+found.y<.0002) return o;
+
+    // The walls of a ship's mark stand steeper than the bowl of a print.
+    int steps = _TreadRange.x>0 ? min(40,(int)ceil(depth*286)) : 24;
+    float t = -rim/drop, stride = depth/(drop*steps);
     float before = 0, gap = 0;
-    [loop] for (int i=0; i<Steps; ++i)
+    [loop] for (int i=0; i<steps; ++i)
     {
         gap = -t*drop-TreadSample(xz-v.xz*t,footprint).r;
         if (gap<=0) break;
@@ -102,7 +112,7 @@ Impression FindImpression(float2 xz, float3 n, float3 v, float3 l, float dist)
     float rise = dot(l,n)/max(.3,n.y);
     if (rise>.02)
     {
-        float reach = min((TreadRim-here.r)/rise,.30);
+        float reach = min((rim-here.r)/rise,.30);
         float block = 0;
         [loop] for (int k=1; k<=12; ++k)
         {

@@ -81,10 +81,10 @@ namespace Heliopause
             SupportingSlide(Quaternion.Inverse(Tilt)*(feet-Hinge),SlideSpacing)>=0;
 
         internal bool IsTread(in RaycastHit hit) => Walkable && !disposed &&
-            hit.transform.IsChildOf(bottom) && Vector3.Dot(hit.normal,bottom.forward)>.995f;
+            hit.transform.IsChildOf(walk) && Vector3.Dot(hit.normal,walk.forward)>.995f;
 
         internal bool SupportsWheels(Collider shape) => Walkable &&
-            (shape.transform.IsChildOf(bottom) || shape is BoxCollider box &&
+            (shape.transform.IsChildOf(walk) || shape is BoxCollider box &&
               box.transform==Root && box.center.y<0);
 
         // A single local walker consumes the change from the previous
@@ -170,6 +170,7 @@ namespace Heliopause
                 Pose(Progress,Mathf.MoveTowards(SlopeDegrees,fitted,2*dt));
             }
             LightWork(!Safe && game.systems.IsOn("Deck"));
+            Bed(game,game.FreightLanded,dt);
         }
 
         static float Phase(float progress,float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,progress));

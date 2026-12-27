@@ -44,8 +44,8 @@ float4 FrontAt(uint3 id, float size)
         mean = (1-cyclone.eye)*max(mean,.98*smoothstep(.16,.71,cyclone.band));
         // Weather gathers in bands along the wind and in swirls, thick here
         // and thin there. Few heaps are as even as their mean.
-        float3 along = cross(normal,_CloudLee.xyz), drawn = layer+(Field(layer/310000)-.5)*160000*along;
-        drawn -= _CloudLee.xyz*(dot(drawn,_CloudLee.xyz)*.72);
+        float3 along = cross(normal,_CloudTrade.xyz), drawn = layer+(Field(layer/310000)-.5)*160000*along;
+        drawn -= _CloudTrade.xyz*(dot(drawn,_CloudTrade.xyz)*.72);
         float streak = .42*Field(drawn/118000)+.27*Field(drawn/41000+7)+.19*Field(RotateBand(drawn)/16500)+.12*Field(drawn/6700+3);
         mean = lerp(smoothstep(.62-.52*mean,1.06-.52*mean,streak+.12),mean,max(cyclone.reach,smoothstep(.75,1,mean)));
         cover = lerp(mean,clamp(mean,_TestFront.y,_TestFront.z),cyclone.test);

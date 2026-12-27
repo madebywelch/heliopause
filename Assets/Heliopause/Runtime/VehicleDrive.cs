@@ -238,7 +238,7 @@ namespace Heliopause
             float laden=Laden;
             // The parking brake is on by default. The pedal lets it go.
             bool park=pace.Hill && power==0 && Mathf.Abs(speed)<.3f;
-            void Ride(float step) => Frame.Suspend(vertical,gravity,Toe,contact.Bed,step);
+            void Ride(float step) => Frame.Suspend(vertical,gravity,Toe,contact.Bed,step,Ramp);
             if(flora) Spend(flora.Toll());
             float Downhill() => -gravity*Vector3.Dot(vertical,Root.forward);
             float Load() => gravity*Mathf.Clamp01(Vector3.Dot(vertical,Root.up));

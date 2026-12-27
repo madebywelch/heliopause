@@ -50,9 +50,14 @@ namespace Heliopause
             service.Visible(visible);
         }
 
-        // Advance the springs over a new contact plane, in the ship's frame.
-        internal void Suspend(Vector3 up,float gravity,Vector3 rampTip,Vector4 bed,float dt) =>
+        // Advance the springs over a new contact plane, in the ship's frame. The
+        // drawn ramp hangs below the solid one, and the wheels go down with it.
+        internal void Suspend(Vector3 up,float gravity,Vector3 rampTip,Vector4 bed,float dt,CargoRamp ramp=null)
+        {
+            if(ramp!=null)
+                for(int i=0;i<Spec.Wheels.Length;i++) bed[i]-=ramp.Drop(Root.localPosition+Root.localRotation*new Vector3(Spec.Wheels[i].X,0,Spec.Wheels[i].Z));
             Springs.Track(Root.localPosition,Root.localRotation,up,gravity,Vehicle.Soil(Spec,Root.localPosition,Root.localRotation,rampTip),bed,dt);
+        }
 
         // Hang the model on the springs, once per frame.
         internal abstract void Pose();

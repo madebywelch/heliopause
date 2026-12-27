@@ -185,7 +185,8 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear)
     }
     // Screen-space occlusion marks the corners that a cloth cannot reach.
     float corner=smoothstep(.10,.55,1-open);
-    grime+=.75*corner*(.5+chips.x);
+    // Cloth leaves smears where people clean. Around machines it just builds up.
+    grime+=.75*corner*(.5+(_Oil>0 ? chips.y : chips.x));
     grime+=.16*saturate(n.y)*broad.g;
     [branch] if(_Deck>0)
     {
@@ -198,6 +199,33 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear)
         grime+=_Deck*(floorward*(1-.75*lane)*(.25+.8*broad.g)+kick*(.3+.9*chips.x));
         roughness+=_Deck*(.20*scuff-.07*floorward*lane);
         albedo=lerp(albedo,albedo*.74+.02,_Deck*scuff*.6);
+    }
+
+    [branch] if(_Oil>0 || _Oil<0 && p.z<-5.45)
+    {
+        // Oil creeps out of the joints. It runs down whatever is steep, and
+        // dries in rings on whatever is level. The crisp edge comes from the
+        // finer clouds, so a stain never looks like a blurred picture.
+        float level=smoothstep(.60,.90,n.y);
+        bool along=abs(n.x)>abs(n.z);
+        float2 wall=float2(along?p.z:p.x,p.y), wx=float2(along?dx.z:dx.x,dx.y), wy=float2(along?dy.z:dy.x,dy.y);
+        const float2 broadRun=float2(1.35,.42), fineRun=float2(4.3,.8);
+        float drip=.6*SAMPLE_TEXTURE2D_GRAD(_HullGrunge,sampler_HullGrunge,wall*broadRun,wx*broadRun,wy*broadRun).a
+            +.4*SAMPLE_TEXTURE2D_GRAD(_HullGrunge,sampler_HullGrunge,wall*fineRun,wx*fineRun,wy*fineRun).a;
+        float2 pool=SAMPLE_TEXTURE2D_GRAD(_HullGrunge,sampler_HullGrunge,p.xz*.83,dx.xz*.83,dy.xz*.83).gb;
+        float wet=pool.x+.22*(pool.y-.5)+.12*(chips.y-.5);
+        float dried=.55*smoothstep(.60,.64,wet)+.45*smoothstep(.57,.60,wet)*smoothstep(.68,.61,wet);
+        float source=broad.r+.20*(chips.x-.5);
+        float run=smoothstep(.30,.52,drip*smoothstep(.40,.60,source)+.10*(chips.y-.5));
+        // Hands leave their marks on a panel at one height, and boots at another.
+        float touch=(1-level)*(exp(-pow(abs(p.y-1.12)*2.4,2))+.7*exp(-max(p.y,0)*6))*smoothstep(.50,.72,chips.x);
+        float film=abs(_Oil)*saturate(lerp(.70*run,dried,level)+.5*touch+.22*smoothstep(.45,.85,broad.g));
+        // Heat leaves straw and blue rings around the warm end of bare metal.
+        float heat=_Metallic*abs(_Oil)*smoothstep(.44,.74,broad.b*.55+broad.g*.45);
+        albedo*=lerp(1,lerp(float3(1.02,.80,.56),float3(.58,.62,.78),smoothstep(.35,.95,heat)),.55*heat);
+        albedo*=lerp(1,float3(.47,.41,.34),film);
+        metal*=1-.45*film;
+        roughness=lerp(max(roughness,.62*(1-_Metallic)),.60,.5*film);
     }
 
     float resolved=saturate(1.5-pixel/.004);

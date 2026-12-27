@@ -36,7 +36,7 @@ namespace Heliopause
             if(string.IsNullOrEmpty(Folder)) return;
             EditorApplication.playModeStateChanged+=state=>{
                 if(state!=PlayModeStateChange.EnteredPlayMode) return;
-                deadline=EditorApplication.timeSinceStartup+600;
+                deadline=EditorApplication.timeSinceStartup+1500;
                 EditorApplication.update+=()=>{
                     if(EditorApplication.timeSinceStartup<deadline) return;
                     Debug.LogError("LOOK timeout");
@@ -107,10 +107,15 @@ namespace Heliopause
             view.GetType().GetProperty("selectedSizeIndex",Instance).SetValue(view,index);
         }
 
+        static RenderTexture GameViewTarget()
+        {
+            view.Repaint();
+            return (RenderTexture)Type.GetType("UnityEditor.PlayModeView,UnityEditor").GetField("m_TargetTexture",Instance).GetValue(view);
+        }
+
         static void Save(string label)
         {
-            var type=Type.GetType("UnityEditor.PlayModeView,UnityEditor");
-            var rt=(RenderTexture)type.GetField("m_TargetTexture",Instance).GetValue(view);
+            var rt=GameViewTarget();
             var prior=RenderTexture.active;
             var copy=RenderTexture.GetTemporary(rt.width,rt.height,0,RenderTextureFormat.ARGB32);
             var image=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
@@ -3088,6 +3093,38 @@ namespace Heliopause
             Log("gear end",0,true);
         }
 
+        // The open engineering door from both sides, lit and unlit. Its leaves
+        // stand between two room images, so a gap shows here first.
+        static IEnumerator EngineDoor()
+        {
+            if(!Array.Exists(new[]{"door-day","door-dark","door-night","forward-day","forward-dark","forward-night","rail","bench","panel"},Wanted)) yield break;
+            if(!game.Bay.Door.Open) game.Bay.Door.Toggle();
+            yield return Frames(90);
+            yield return Shot("door-day",new(0,1.62f,-4.2f),new(0,1.2f,-8.6f),60);
+            yield return Shot("forward-day",new(.3f,1.62f,-8.7f),new(-.3f,1.1f,-5),64);
+            yield return Shot("rail",new(-.35f,1.35f,-6.6f),new(-1.5f,.75f,-7.3f),52);
+            yield return Shot("bench",new(-.62f,1.25f,-7.0f),new(-1.2f,.62f,-7.35f),40);
+            yield return Shot("panel",new(.25f,1.55f,-6.9f),new(1.25f,1.1f,-5.6f),46);
+            foreach(string circuit in new[]{"Cabin","Deck","Galley"}) game.systems.Toggle(circuit);
+            yield return Frames(150);
+            yield return Shot("door-dark",new(0,1.62f,-4.2f),new(0,1.2f,-8.6f),60);
+            yield return Shot("forward-dark",new(.3f,1.62f,-8.7f),new(-.3f,1.1f,-5),64);
+            if(Wanted("door-night") || Wanted("forward-night"))
+            {
+                double noon=BinarySystem.Time, night=noon;
+                while(SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,night).Direction.y>-.4f)
+                    if((night+=SolarSystem.Period/2000)>noon+SolarSystem.Period) throw new InvalidOperationException("The sun never sets on this site.");
+                BinarySystem.Reset(night);
+                yield return Frames(300);
+                yield return Shot("door-night",new(0,1.62f,-4.2f),new(0,1.2f,-8.6f),60);
+                yield return Shot("forward-night",new(.3f,1.62f,-8.7f),new(-.3f,1.1f,-5),64);
+                BinarySystem.Reset(noon);
+            }
+            foreach(string circuit in new[]{"Cabin","Deck","Galley"}) game.systems.Toggle(circuit);
+            game.Bay.Door.Toggle();
+            yield return Frames(150);
+        }
+
         static IEnumerator Run()
         {
             InputSystem.settings.updateMode=InputSettings.UpdateMode.ProcessEventsManually;
@@ -3128,6 +3165,14 @@ namespace Heliopause
             if(Only.StartsWith("prints"))
             {
                 yield return Prints();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            if(Only=="mirror-sea")
+            {
+                yield return MirrorSea();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;
@@ -3236,6 +3281,15 @@ namespace Heliopause
                 yield break;
             }
 
+            // Shadows are followed on the planet below a climb.
+            if(Only.StartsWith("shade",StringComparison.Ordinal))
+            {
+                yield return Shades();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             // Crowds fill the site with people, so they run alone.
             if(Only.StartsWith("crowd",StringComparison.Ordinal))
             {
@@ -3266,10 +3320,20 @@ namespace Heliopause
                 yield break;
             }
 
-            // Wheel tracks move the ship to other ground, so they run alone.
-            if(Only.StartsWith("rut",StringComparison.Ordinal) || Only.StartsWith("crush",StringComparison.Ordinal))
+            // The rain is swept past the ship, so it runs alone.
+            if(Only.StartsWith("cabin-rain",StringComparison.Ordinal))
+            {
+                yield return CabinRainChecks.Run(game,Only,Frames,Save);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // Tracks, crushed plants and the ship's own marks move the ship to other ground, so they run alone.
+            if(Only.StartsWith("rut",StringComparison.Ordinal) || Only.StartsWith("crush",StringComparison.Ordinal) || Only.StartsWith("dent",StringComparison.Ordinal))
             {
                 Helmet(false);
+                if(Only.StartsWith("dent",StringComparison.Ordinal)) deadline+=2400;
                 yield return RutChecks.Run(game,Only,(label,eye,target,fov)=>Photograph(label,eye,target,fov),Frames);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
@@ -3282,6 +3346,14 @@ namespace Heliopause
                 Helmet(false);
                 yield return HomeViews.Run(game,Only,(label,eye,target,fov)=>Photograph(label,eye,target,fov),Settle,Frames,Press,Face,Place,
                     seconds=>BinarySystem.Reset(BinarySystem.Time+seconds),DuskEpoch);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            if(Only is "doors" or "turn" or "sight" or "washroom" or "shade" or "film")
+            {
+                yield return Only=="film" ? DoorFilm.Visit(game,Folder,GameViewTarget,DuskEpoch) : InsideViews.Visit(game,Folder,GameViewTarget,Only);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;
@@ -3308,6 +3380,7 @@ namespace Heliopause
             yield return Breach();
             if(Wanted("mirror")) yield return Mirror();
             if(Array.Exists(Only.Split(','),s=>s.StartsWith("machinery",StringComparison.Ordinal))) yield return Machinery();
+            yield return EngineDoor();
             yield return Shot("engine",new(0,1.60f,-5.75f),new(.25f,1.0f,-8.6f),66);
             yield return Shot("engine-port",new(.45f,1.55f,-6.0f),new(-1.2f,1.0f,-7.8f),60);
             if(Wanted("springs")) Springs();

@@ -11,7 +11,7 @@ namespace Heliopause
         struct Parcel
         {
             public Vector3 p,velocity;
-            public float age,life,energy,seed;
+            public float age,life,energy,seed,size,snow;
         }
         readonly Parcel[] cloud=new Parcel[Capacity];
         readonly ParticleSystem.Particle[] particles=new ParticleSystem.Particle[Capacity];
@@ -109,10 +109,20 @@ namespace Heliopause
             cloud[Count++]=new Parcel{
                 p=p+normal*.07f,
                 velocity=flow*((6+7*seed)*energy)+normal*((.6f+4*seed*seed)*energy),
-                life=1.25f+seed*1.6f+energy*.65f, seed=seed, energy=energy
+                life=1.25f+seed*1.6f+energy*.65f, seed=seed, energy=energy, size=1
             };
             Emitted++;
             return true;
+        }
+
+        // One slow breath of dry grains or snow, pressed out from under a heavy edge.
+        // Point and way are in the ship frame.
+        internal void Breathe(Expedition game,Vector3 point,Vector3 way,float energy,float size,bool snow)
+        {
+            if(!motes || Count==Capacity) return;
+            float seed=(float)random.NextDouble();
+            cloud[Count++]=new Parcel{ p=game.Rotation*point, velocity=game.Rotation*way,
+                life=1.1f+seed*1.3f, seed=seed, energy=energy, size=size, snow=snow?1:0 };
         }
 
         public void Submit(Quaternion attitude)
@@ -132,9 +142,9 @@ namespace Heliopause
                 float fade=Mathf.SmoothStep(0,1,t*12)*Mathf.SmoothStep(1,0,t);
                 particles[i]=new ParticleSystem.Particle{
                     position=inverse*puff.p, rotation=puff.seed*360+puff.age*(puff.seed-.5f)*43,
-                    startSize=.48f+(1-Mathf.Exp(-puff.age*1.42f))*(1.75f+2.25f*puff.seed),
+                    startSize=puff.size*(.48f+(1-Mathf.Exp(-puff.age*1.42f))*(1.75f+2.25f*puff.seed)),
                     startLifetime=puff.life, remainingLifetime=puff.life-puff.age,
-                    startColor=new Color(puff.seed,t,puff.energy,.44f*puff.energy*fade)
+                    startColor=new Color(puff.seed,t,puff.snow,.44f*puff.energy*fade)
                 };
             }
             motes.SetParticles(particles,Count);
