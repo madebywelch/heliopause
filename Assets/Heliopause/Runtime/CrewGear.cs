@@ -77,16 +77,18 @@ namespace Heliopause
             }
         }
 
-        readonly Dictionary<int,(string identity,State gear)> active=new();
+        readonly Dictionary<int,State> active=new();
         // Bound session memory, even if a host cycles through many guests.
         const int Retained=64;
-        readonly Dictionary<string,State> departed=new(StringComparer.OrdinalIgnoreCase);
-        readonly Queue<string> order=new();
+        // By pilot number. Only the secret that earned a number can return to
+        // it, so nobody can collect someone else's pack.
+        readonly Dictionary<int,State> departed=new();
+        readonly Queue<int> order=new();
         bool ready;
 
         internal CrewGear(CrewSession crew,Expedition game):base(crew,game) => ready=crew.IsHost;
 
-        internal State For(int peer) => active.TryGetValue(peer,out var pilot)?pilot.gear:default;
+        internal State For(int peer) => active.TryGetValue(peer,out var gear)?gear:default;
 
         static byte[] Encode(Kind kind,in State state)
         {
@@ -102,60 +104,59 @@ namespace Heliopause
             if(!ready || !publish) return;
             var state=game.Pack.CaptureGear(game);
             if(!state.Valid || state.Same(For(crew.LocalPeer))) return;
-            active[crew.LocalPeer]=(crew.Me.Identity,state);
+            active[crew.LocalPeer]=state;
             Send(Encode(Kind.Update,state));
         }
 
         internal override void Joined(int peer)
         {
-            var joining=Pilot(peer);
-            if(joining==null) return;
+            if(Pilot(peer)==null) return;
             // Clients wait for this targeted answer before publishing. Their
             // freshly created belt cannot overwrite a returning pilot's pack.
-            if(departed.TryGetValue(joining.Identity,out var saved))
+            if(departed.TryGetValue(peer,out var saved))
             {
-                active[peer]=(joining.Identity,saved);
+                active[peer]=saved;
                 Send(Encode(Kind.Resume,saved),peer);
             }
             else Send(new[]{(byte)Kind.Begin},peer);
             foreach(var item in active)
-                if(item.Key!=peer) Replay(item.Key,Encode(Kind.Update,item.Value.gear),peer);
+                if(item.Key!=peer) Replay(item.Key,Encode(Kind.Update,item.Value),peer);
         }
 
-        internal override bool Receive(int source,BinaryReader reader)
+        internal override Verdict Receive(int source,BinaryReader reader)
         {
             var kind=(Kind)reader.ReadByte();
             if(kind is Kind.Begin or Kind.Resume)
             {
-                if(source!=0 || crew.IsHost || ready) return false;
+                if(source!=0 || crew.IsHost || ready) return Verdict.Malformed;
                 if(kind==Kind.Resume)
                 {
-                    if(!State.Read(reader,out var saved)) return false;
+                    if(!State.Read(reader,out var saved)) return Verdict.Malformed;
                     game.RestoreGear(saved);
                 }
-                else if(reader.BaseStream.Position!=reader.BaseStream.Length) return false;
+                else if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
                 ready=true;
-                return true;
+                return Verdict.Applied;
             }
-            if(kind!=Kind.Update || source==crew.LocalPeer || !State.Read(reader,out var state)) return false;
+            if(kind!=Kind.Update || source==crew.LocalPeer || !State.Read(reader,out var state)) return Verdict.Malformed;
             var pilot=Pilot(source);
-            if(pilot==null) return true;
+            if(pilot==null) return Verdict.Ignored;
             // Cabin air can recharge the suit, never its disposable cartridge.
             if(crew.IsHost && active.TryGetValue(source,out var previous) &&
-                state.Reserve>previous.gear.Reserve) return false;
-            active[source]=(pilot.Identity,state);
-            return true;
+                state.Reserve>previous.Reserve) return Verdict.Ignored;
+            active[source]=state;
+            return Verdict.Applied;
         }
 
         internal override void Left(int peer)
         {
-            if(!active.Remove(peer,out var pilot) || !crew.IsHost) return;
-            if(!departed.ContainsKey(pilot.identity))
+            if(!active.Remove(peer,out var gear) || !crew.IsHost) return;
+            if(!departed.ContainsKey(peer))
             {
                 if(order.Count==Retained) departed.Remove(order.Dequeue());
-                order.Enqueue(pilot.identity);
+                order.Enqueue(peer);
             }
-            departed[pilot.identity]=pilot.gear;
+            departed[peer]=gear;
         }
     }
 

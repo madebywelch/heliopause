@@ -10,6 +10,7 @@ namespace Heliopause
         static void WildlifeChecks()
         {
             var samples=new CrewWildlife.Sample[FaunaField.Capacity];
+            var verdict=Verdict.Applied;
             bool Decode(in CrewWildlife.Sample sample,int duplicates=1,bool trailing=false)
             {
                 using var stream=new MemoryStream();
@@ -19,7 +20,8 @@ namespace Heliopause
                 if(trailing) w.Write((byte)1);
                 stream.Position=0;
                 using var r=new BinaryReader(stream);
-                return CrewWildlife.Decode(r,samples,out _,out _,out _);
+                verdict=CrewWildlife.Decode(r,samples,out _,out _,out _);
+                return verdict==Verdict.Applied;
             }
             var p=new FaunaContact { Herd=501, Rank=2, Species=0, Direction=Vector2.right,
                 East=123456.12,North=-2987654.331,Feeding=true,FeedingOn="Ribbon Sedge", Graze=.96f };
@@ -31,10 +33,11 @@ namespace Heliopause
             if(Decode(sample,2) || Decode(sample,1,true) || Decode(sample,FaunaField.Capacity+1))
                 throw new InvalidOperationException("accepted duplicate or malformed herd");
             sample.pose.East=double.NaN;
-            if(Decode(sample)) throw new InvalidOperationException("accepted nonfinite wildlife position");
+            if(Decode(sample) || verdict!=Verdict.Malformed) throw new InvalidOperationException("accepted nonfinite wildlife position");
             sample.pose=p;
             sample.pose.Id++;
-            if(Decode(sample)) throw new InvalidOperationException("accepted mismatched wildlife generation");
+            // One animal that rounds differently costs a sample, not the session.
+            if(Decode(sample) || verdict!=Verdict.Ignored) throw new InvalidOperationException("mismatched wildlife generation was not ignored");
             Debug.Log("CREW PASS wildlife identity, age, grazing and invalid records");
         }
 

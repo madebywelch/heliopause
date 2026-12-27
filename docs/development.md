@@ -1,6 +1,6 @@
 # Development
 
-[Heliopause](../README.md) · [Shipyard](shipyard.md) · [Simulation scope](#simulation-scope)
+[Heliopause](../README.md) · [Shipyard](shipyard.md) · [Networking](networking.md) · [Simulation scope](#simulation-scope)
 
 Run commands from the repository root.
 
@@ -21,7 +21,7 @@ unity cmd build run --target StandaloneOSX --output-path "$PWD/Build/Heliopause.
 unity cmd build status
 ```
 
-Use [the two-player check](../Tools/Tests/Crew/README.md) to exercise the LAN flow on one Mac. Automated batch runs mute the final audio output without changing saved volume.
+Use [the crew checks](../Tools/Tests/Crew/README.md) to exercise the LAN flow on one Mac, with two players, with four on bad links, or with 64 simulated pilots. Every shared feature has to meet [the networking contract](networking.md). Automated batch runs mute the final audio output without changing saved volume.
 
 Close the standalone game and viewer before running Unity checks on the same Mac. Batch mode can still use Metal and connect to WindowServer. For checks during play, use a separate machine.
 
@@ -79,6 +79,10 @@ Open **Heliopause Viewer.app** separately. Check the build number in the upper r
 - Wind speed, direction and rain carry between selections. The bearing points downwind in the scene. **Space** pauses the simulation while the camera remains free. Changing a weather slider resumes animation.
 
 Run `Tools/FloraView/build.sh` to create `Build/Heliopause Viewer.app` using a separate Unity cache. The app contains a snapshot of the assets when it was built. To verify all 108 botanical selections, both ships, the four grazers in 12 poses, the predator and selected life stages, run the executable inside the bundle with `--viewer-check` followed by a new output directory. Keep the Unity log outside that directory.
+
+## Animals
+
+Land animals are sculpted, baked and bound in Blender, then posed by the game. See the [creature pipeline](../Tools/Blender/fauna/README.md) to rebuild one or add a species. Fish and whales are generated in `MarineAnatomy.cs`.
 
 ## Ecology checks
 

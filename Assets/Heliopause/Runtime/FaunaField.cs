@@ -36,17 +36,31 @@ namespace Heliopause
             FaunaPopulation.Riftstalker=>"RIFTSTALKER",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
-        public float Stride => Scale*(Predator?1.98f:BodyPlan==0?1.55f:1.8f);
+        // A hunter closing on prey takes long, slow steps from a crouch.
+        public float Stride => Scale*(FaunaModels.Build(Species).Stride+(Predator?.42f*Vigilance:0));
         public double East, North;
         public Vector3 Position, Forward, Normal;
         public float Scale, Speed, Graze, Alarm, Phase;
+        internal Vector2 Breath; // phase, exertion
+        internal Vector3 Up; // Against gravity, in the same frame as Normal
 
         // The field and the specimen stage advance the same support cycle.
         internal void AdvanceStride(float dt)
         {
             const float tau=2*Mathf.PI;
-            float pace=FaunaModels.Pace(Speed,TurnRate,Scale,Travel);
+            float pace=FaunaModels.Pace(in this);
             Phase=(Phase+dt*pace*tau/Stride)%tau;
+            Breathe(dt);
+        }
+
+        // Wind comes back slowly after a chase. Integrate the phase, because
+        // a changing rate multiplied by the clock would make the ribs jump.
+        internal void Breathe(float dt)
+        {
+            const float tau=2*Mathf.PI;
+            float effort=Mathf.Max(FaunaModels.Run(this),.6f*Alarm);
+            Breath.y=Mathf.Lerp(effort,Breath.y,Mathf.Exp(-dt/(effort>Breath.y?4:25)));
+            Breath.x=(Breath.x+dt*tau*Mathf.Lerp(.27f,1.7f,Breath.y)/Mathf.Sqrt(Mathf.Max(.2f,Scale)))%tau;
         }
     }
 
@@ -73,13 +87,14 @@ namespace Heliopause
             public Forage forage;
             public Trail trail;
             public Feet feet;
+            public Vector2 breath;
         }
 
         struct Footprint
         {
             public double east,north;
             public bool planted;
-            public float heel;
+            public float heel,side,step;
         }
 
         sealed class Feet
@@ -335,10 +350,11 @@ namespace Heliopause
         {
             ref var p=ref a.pose;
             Vector3 up=a.slope,right=Vector3.Cross(up,forward);
-            int feet=p.BodyPlan==0?6:4;
+            var build=FaunaModels.Build(p.Species);
+            int feet=2*build.Rows;
             float along=feet==6?.42f:.48f;
             const float across=.175f;
-            float release=dt*Mathf.Max(2,FaunaModels.Pace(p.Speed,p.TurnRate,p.Scale,p.Travel));
+            float release=dt*Mathf.Max(2,FaunaModels.Pace(in p));
             for(int i=0;i<feet;i++)
             {
                 ref var anchor=ref a.feet.anchors[i];
@@ -347,7 +363,8 @@ namespace Heliopause
                 float weight=FaunaModels.Stance(in p,i);
                 // At a gallop even a small part of the recovery arc spans
                 // several centimetres. Lock only once the toe bears weight.
-                bool loaded=weight>.96f && p.Rest<.1f;
+                anchor.step=Mathf.Max(0,anchor.step-dt*7);
+                bool loaded=weight>.96f && p.Rest<.1f && anchor.step==0;
                 bool limited=false;
                 if(!loaded) shift=Vector2.MoveTowards(shift,Vector2.zero,release);
                 var ground=(right*(raw.x+shift.x)+forward*(raw.z+shift.y))*p.Scale;
@@ -371,6 +388,9 @@ namespace Heliopause
                             (Vector3.Dot(forward,delta)-hip.z)/along);
                         limited=reach.sqrMagnitude>1;
                         if(limited) reach.Normalize();
+                        // Pick up a foot that the body has outrun. It takes a
+                        // short step to its place instead of being dragged.
+                        if(limited) anchor.step=1;
                         shift=new Vector2(hip.x+reach.x*across-raw.x,hip.z+reach.y*along-raw.z);
                     }
                     elevation=Mathf.Clamp(Vector3.Dot(delta,up),-.16f,.16f);
@@ -379,9 +399,12 @@ namespace Heliopause
                 // of the opposing foot when sidestepping or backing up.
                 var toe=new Vector2(raw.x+shift.x,raw.z+shift.y);
                 var placed=toe;
-                placed.x=(i&1)==0?Mathf.Min(toe.x,-.086f):Mathf.Max(toe.x,.086f);
-                if(i>=2) placed.y=Mathf.Min(toe.y,a.feet.anchors[i-2].heel-(feet==6?.23f:.275f));
+                placed.x=(i&1)==0?Mathf.Min(toe.x,-build.Track):Mathf.Max(toe.x,build.Track);
+                // A narrower track can step up beside the foot in front.
+                if(i>=2 && Mathf.Abs(placed.x-a.feet.anchors[i-2].side)<.07f)
+                    placed.y=Mathf.Min(toe.y,a.feet.anchors[i-2].heel-build.Gap);
                 anchor.heel=placed.y;
+                anchor.side=placed.x;
                 if(limited || placed!=toe)
                 {
                     shift=placed-new Vector2(raw.x,raw.z);
@@ -389,6 +412,7 @@ namespace Heliopause
                     if(TryFloor(p.East+ground.x,p.North+ground.z,out y))
                         elevation=Mathf.Clamp(elevation+(y-a.ground-ground.y)*up.y/p.Scale,-.16f,.16f);
                 }
+                elevation+=.075f*Mathf.Sin(Mathf.PI*anchor.step);
                 if(i<4) p.Soles[i]=elevation;
                 else p.RearSoles[i-4]=elevation;
             }
@@ -451,7 +475,8 @@ namespace Heliopause
                 StrikeAnimals(dt);
                 flora?.AdvanceForage(dt);
             }
-            if(dt>0 && game.Crew?.Get<CrewWildlife>()?.Follow(this,dt)!=true)
+            bool followed=dt>0 && game.Crew?.Get<CrewWildlife>()?.Follow(this,dt)==true;
+            if(dt>0 && !followed)
             {
                 ObserveCrew();
                 const float retention=Range+32;
@@ -496,15 +521,24 @@ namespace Heliopause
             Rendered=0;
             int detailed=0;
             var camera=game.eyes.transform.position;
+            if(draw) models.Look(game.eyes);
             for(int i=0;i<Count;i++)
             {
                 ref var animal=ref animals[i];
                 ref var p=ref animal.pose;
                 p.Position=inverse*Relative(p.East,p.North,animal.ground);
                 p.Normal=inverse*animal.slope;
+                p.Up=inverse*Vector3.up;
                 var dir=Bearing(animal.heading);
                 var forward=Vector3.ProjectOnPlane(new Vector3(dir.x,0,dir.y),animal.slope).normalized;
                 p.Forward=inverse*forward;
+                if(followed)
+                {
+                    // A packet replaces the whole pose. Breath is local.
+                    p.Breath=animal.breath;
+                    p.Breathe(dt);
+                }
+                animal.breath=p.Breath;
                 if(dt>0) PlantFeet(ref animal,forward,dt);
                 if(!draw) continue;
                 float distance=(p.Position-camera).sqrMagnitude;

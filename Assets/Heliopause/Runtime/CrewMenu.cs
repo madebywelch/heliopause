@@ -268,6 +268,9 @@ namespace Heliopause
             Text(330,y+14,state,16,invitation?amber:party?water:muted,175);
             if(self || me.Aboard==p.Aboard) Text(513,y+14,self?"Local":"Aboard",16,muted,145);
             else Text(513,y+14,crew.DistanceLabel(p),16,frost,145);
+            // The host sees every link. A guest only has the one to the host.
+            string line=crew.LinkLabel(peer);
+            if(line.Length!=0) Text(513,y+36,line,12,muted,160);
             if(self) return;
             // If the roster changes under the pointer, releasing a click must
             // not act on someone who just moved into the same row.

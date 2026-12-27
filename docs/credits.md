@@ -1,6 +1,6 @@
 # Art and sound
 
-The ship, suit, pilot, interior and weather station are modeled in Blender. The game generates plants and animals from species-specific geometry, joint and material rules. It also generates terrain, weather, waves, instrument graphics, wet glass and the sky. Rock and interior materials use the texture sources below.
+The ship, suit, pilot, land animals, interior and weather station are modeled in Blender. The game generates plants and marine animals from species-specific geometry, joint and material rules. It also generates terrain, weather, waves, instrument graphics, wet glass and the sky. Rock and interior materials use the texture sources below.
 
 [Poly Haven CC0 materials](https://polyhaven.com/license) include [Galvanized Sheet Metal](https://polyhaven.com/a/galvanized_sheet_metal), [Rough Linen](https://polyhaven.com/a/rough_linen) and [Plywood](https://polyhaven.com/a/plywood). See [shore texture credits](../Assets/Heliopause/Shore/ShoreAssets.md) and the [Liberation Sans license](../Assets/TextMesh%20Pro/Fonts/LiberationSans%20-%20OFL.txt).
 

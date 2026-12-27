@@ -8,9 +8,15 @@ namespace Heliopause
         public CourierManifest VisitingFreight => Visiting?Find(Me.Aboard)?.Mirror:null;
         public bool FreightLanded => Visiting && Find(Me.Aboard)?.FreightLanded==true;
 
+        // A shipment's number and revision identify everything about it, so
+        // comparing them finds a change without encoding the whole manifest.
+        (string id,int revision)[] carried=Array.Empty<(string,int)>();
+        int focused;
+        bool freightLanded;
+
         // Only occupied slots travel. Unity's JSON serializer fills null array
         // entries with empty objects, which would look like extra cases.
-        void PublishFreight()
+        bool NewFreight()
         {
             var local=game.Manifest;
             if(Me.Freight.Length!=local.Count) Me.Freight=new Shipment[local.Count];
@@ -19,18 +25,25 @@ namespace Heliopause
                 if(local[slot]!=null) Me.Freight[n++]=local[slot];
             Me.Focus=local.ActiveSlot;
             if(!Visiting) Me.FreightLanded=game.FreightLanded;
+            bool changed=carried.Length!=n || focused!=Me.Focus || freightLanded!=Me.FreightLanded;
+            if(carried.Length!=n) carried=new (string,int)[n];
+            for(int i=0;i<n;i++)
+            {
+                var next=(Me.Freight[i].Id,Me.Freight[i].Revision);
+                changed|=carried[i]!=next;
+                carried[i]=next;
+            }
+            focused=Me.Focus;
+            freightLanded=Me.FreightLanded;
+            return changed;
         }
-
-        void Pose() => Send(0,new Packet {
-            Kind=Kind.Pose,Aboard=Me.Aboard,Frame=Me.Frame,
-            Freight=Me.Freight,Focus=Me.Focus,FreightLanded=Me.FreightLanded });
 
         static bool ReadFreight(CrewPilot pilot,Shipment[] jobs,int focus,bool landed)
         {
             int capacity=pilot.Sounder?3:1;
             if(jobs==null || jobs.Length>capacity) return false;
             foreach(var job in jobs)
-                if(job==null || job.Id?.Length!=32 || job.Name==null || job.Name.Length>64) return false;
+                if(job==null || !ValidId(job.Id) || job.Name==null || job.Name.Length>64) return false;
             pilot.Mirror??=new CourierManifest();
             if(!pilot.Mirror.Restore(jobs,0,capacity,focus)) return false;
             pilot.Focus=focus;
@@ -41,7 +54,7 @@ namespace Heliopause
 
         static bool Guest(CrewPilot helper,CrewPilot captain) =>
             helper!=null && captain!=null && helper.Peer!=captain.Peer &&
-            helper.Aboard==captain.Peer && captain.Aboard==captain.Peer &&
+            helper.Aboard==captain.Peer && helper.Frame.Deck==captain.Peer && captain.Aboard==captain.Peer &&
             helper.Leader==captain.Leader && !captain.Frame.Lost;
 
         void SyncFreight()
@@ -54,7 +67,7 @@ namespace Heliopause
                 if(job==null || job.Stage!=FreightStage.Carried) continue;
                 if(job.Carrier==LocalPeer?!Visiting:Guest(Find(job.Carrier),Me)) continue;
                 game.Manifest.Recall(job.Carrier);
-                sendAt=0;
+                urgent=true;
             }
         }
 
@@ -71,7 +84,7 @@ namespace Heliopause
             var helper=Find(peer);
             if(!Guest(helper,Me)) return;
             Worked(helper,job);
-            sendAt=0;
+            urgent=true;
         }
 
         static bool CanHandle(Shipment job,int peer,FreightAction action) => action switch {
@@ -98,42 +111,33 @@ namespace Heliopause
         {
             var job=VisitingFreight?[slot];
             if(job==null || !CanHandle(job,LocalPeer,action)) return false;
-            // A sprint can end between two poses. Send the actor's current
-            // feet first so the captain checks reach against the right suit.
             Record(Me,game.CaptureShip());
             if(!Near(Me.Frame,slot,action)) return false;
-            var request=new Packet { Kind=Kind.Handle,Peer=LocalPeer,Aboard=Me.Aboard,
-                Slot=slot,FreightId=job.Id,Revision=job.Revision,Handling=action };
-            if(IsHost) return Handle(Me,request);
-            Pose();
-            Send(0,request);
+            Ask(new CrewRequest { What=CrewAsk.Freight,Ship=Me.Aboard,Body=Me.Frame,Slot=slot,
+                Cargo=Guid.ParseExact(job.Id,"N"),Revision=job.Revision,Handling=action });
             return true;
         }
 
-        bool Handle(CrewPilot helper,Packet p)
+        static bool Same(Shipment job,Guid id) => job!=null && Guid.TryParseExact(job.Id,"N",out var own) && own==id;
+
+        // Asking twice for a case already in hand, or already stowed, is not
+        // an error. Anything else that moved on since the asker looked is.
+        CrewAnswer Handle(CrewPilot helper,in CrewRequest r)
         {
-            if((uint)p.Slot>=3 || !ValidIdentity(p.FreightId) || p.Revision<0 ||
-                (uint)p.Handling>(uint)FreightAction.Return) return false;
-            var captain=Find(p.Aboard);
-            if(!Guest(helper,captain) || !IsHost && captain!=Me) return true;
-            var manifest=captain==Me?game.Manifest:captain.Mirror;
-            if((uint)p.Slot>=manifest.Capacity) return true;
-            var job=manifest[p.Slot];
-            if(job==null || job.Id!=p.FreightId || job.Revision!=p.Revision ||
-                !CanHandle(job,helper.Peer,p.Handling)) return true;
-            if(captain!=Me)
-            {
-                // The host assigns the actor from the socket. Relay only the
-                // validated fields and send the latest suit pose first.
-                Worked(helper,job);
-                Send(captain.Peer,CurrentRoster());
-                Send(captain.Peer,new Packet { Kind=Kind.Handle,Peer=helper.Peer,Aboard=captain.Peer,
-                    Slot=p.Slot,FreightId=job.Id,Revision=job.Revision,Handling=p.Handling });
-                return true;
-            }
-            if(!Near(helper.Frame,p.Slot,p.Handling)) return true;
-            if(game.Manifest.Act(game,p.Slot,p.Handling,helper.Peer)) sendAt=0;
-            return true;
+            var job=r.Slot<game.Manifest.Capacity?game.Manifest[r.Slot]:null;
+            if(!Same(job,r.Cargo)) return CrewAnswer.Stale;
+            if(job.Revision!=r.Revision || !CanHandle(job,helper.Peer,r.Handling))
+                return r.Handling switch
+                {
+                    FreightAction.PickUp or FreightAction.Release => job.Carrier==helper.Peer,
+                    FreightAction.Secure => job.Stage==FreightStage.Secured,
+                    FreightAction.Return => job.Stage==FreightStage.Pickup,
+                    _ => false
+                } ? CrewAnswer.Done : CrewAnswer.Stale;
+            var body=r.Body;
+            body.Settle(Me.Frame);
+            if(!Near(body,r.Slot,r.Handling)) return CrewAnswer.Reach;
+            return game.Manifest.Act(game,r.Slot,r.Handling,helper.Peer) ? CrewAnswer.Done : CrewAnswer.Unfit;
         }
 
         // The carrier's captain settles the contract once. An assistant earns
@@ -142,44 +146,64 @@ namespace Heliopause
         {
             if(!Active || Visiting) return;
             FreightHandled(job,peer);
-            sendAt=0;
+            urgent=true;
             int amount=Math.Max(0,earned-job.Cost)/5;
             if(amount==0) return;
             foreach(var helper in Pilots)
             {
                 if(!Guest(helper,Me) || helper.Worked?[job.Slot]!=job.Id) continue;
                 helper.Worked[job.Slot]=null;
-                Send(IsHost?helper.Peer:0,new Packet { Kind=Kind.Share,Peer=helper.Peer,
-                    Aboard=LocalPeer,Slot=job.Slot,FreightId=job.Id,Amount=amount });
+                Post(IsHost?helper.Peer:0,new CrewShare { Helper=helper.Peer,Captain=LocalPeer,Slot=job.Slot,
+                    Cargo=Guid.ParseExact(job.Id,"N"),Amount=amount });
             }
         }
 
-        static bool ValidShare(CrewPilot captain,Packet p)
+        internal struct CrewShare
         {
-            if(captain?.Mirror==null || (uint)p.Slot>=captain.Mirror.Capacity ||
-                p.Aboard!=captain.Peer || p.Amount<=0) return false;
-            var job=captain.Mirror[p.Slot];
-            return job!=null && job.Id==p.FreightId && p.Amount<=Math.Max(0,job.Value-job.Cost)/5;
-        }
-
-        bool RelayShare(CrewPilot captain,Packet p)
-        {
-            var helper=Find(p.Peer);
-            if(!Guest(helper,captain) || !ValidShare(captain,p) || helper.Worked?[p.Slot]!=p.FreightId)
-                return true;
-            helper.Worked[p.Slot]=null;
-            if(helper==Me) return ReceiveShare(p);
-            Send(helper.Peer,new Packet { Kind=Kind.Share,Peer=helper.Peer,Aboard=captain.Peer,
-                Slot=p.Slot,FreightId=p.FreightId,Amount=p.Amount });
-            return true;
-        }
-
-        bool ReceiveShare(Packet p)
-        {
-            if(!Visiting || p.Peer!=LocalPeer || !ValidShare(Find(Me.Aboard),p)) return true;
-            if(game.Manifest.PayCrew(p.FreightId,p.Amount))
+            internal int Helper,Captain,Slot,Amount;
+            internal Guid Cargo;
+            internal static void Walk(CrewWire w,ref CrewShare s)
             {
-                Status=$"Crew share   +{p.Amount:N0} cr";
+                w.Int(ref s.Helper,0,65535);
+                w.Int(ref s.Captain,0,65535);
+                w.Int(ref s.Slot,0,2);
+                w.Int(ref s.Amount,1,int.MaxValue);
+                w.Id(ref s.Cargo);
+            }
+        }
+
+        void Post(int peer,CrewShare s)
+        {
+            var w=wire.Write();
+            w.Bits((byte)Kind.Share,8);
+            CrewShare.Walk(w,ref s);
+            if(w.Ok) Transmit(peer,w.Written);
+        }
+
+        static bool ValidShare(CrewPilot captain,in CrewShare s)
+        {
+            if(captain?.Mirror==null || s.Slot>=captain.Mirror.Capacity || s.Captain!=captain.Peer) return false;
+            var job=captain.Mirror[s.Slot];
+            return Same(job,s.Cargo) && s.Amount<=Math.Max(0,job.Value-job.Cost)/5;
+        }
+
+        // False when the claim does not match what the host has seen.
+        bool RelayShare(CrewPilot captain,in CrewShare s)
+        {
+            var helper=Find(s.Helper);
+            if(!Guest(helper,captain) || !ValidShare(captain,s) || helper.Worked?[s.Slot] is not string worked ||
+                worked!=s.Cargo.ToString("N")) return false;
+            helper.Worked[s.Slot]=null;
+            if(helper!=Me) { Post(helper.Peer,s); return true; }
+            return ReceiveShare(s);
+        }
+
+        bool ReceiveShare(in CrewShare s)
+        {
+            if(!Visiting || s.Helper!=LocalPeer || !ValidShare(Find(Me.Aboard),s)) return false;
+            if(game.Manifest.PayCrew(s.Cargo.ToString("N"),s.Amount))
+            {
+                Status=$"Crew share   +{s.Amount:N0} cr";
                 game.CrewNotice(Status);
             }
             return true;

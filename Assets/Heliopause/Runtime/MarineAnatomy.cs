@@ -71,18 +71,18 @@ namespace Heliopause
                 }
             }
 
-            internal void Eye(int side,Vector3 center,float r)
+            internal void Eye(int side,Vector3 center,float r,Color iris,Color lid)
             {
                 // Iris, raised cornea and pupil all share a circular aperture.
                 var along=Vector3.right*(side*r);
                 Station Ring(float outwards,float radius) =>
                     new(center+along*outwards,Vector3.forward*(r*radius),Vector3.up*(r*radius));
-                Sweep(22,3,2,new Color(.025f,.045f,.061f),new Color(.015f,.028f,.05f),
-                    Ring(-.64f,.6f),Ring(-.3f,1.23f),Ring(.02f,1.06f),Ring(.34f,.79f),Ring(.53f,.05f));
-                Sweep(24,3,3,new Color(.65f,.26f,.036f),new Color(.95f,.65f,.18f),
-                    Ring(.22f,.84f),Ring(.36f,.77f),Ring(.52f,.56f),Ring(.58f,.015f));
+                Sweep(22,3,4,lid,lid,
+                    Ring(-.64f,1.5f),Ring(-.3f,1.36f),Ring(-.04f,1.14f),Ring(.20f,.90f),Ring(.26f,.62f));
+                Sweep(24,3,3,iris*.7f,iris,
+                    Ring(.10f,.86f),Ring(.30f,.78f),Ring(.46f,.56f),Ring(.52f,.015f));
                 Sweep(22,3,2,new Color(.006f,.013f,.024f),new Color(.003f,.008f,.012f),
-                    Ring(.47f,.45f),Ring(.57f,.44f),Ring(.66f,.03f));
+                    Ring(.37f,.56f),Ring(.50f,.50f),Ring(.60f,.03f));
             }
 
             internal Mesh Finish(MarineSpecies species)
@@ -108,8 +108,8 @@ namespace Heliopause
 
         static void Glassfin(Anatomy body)
         {
-            Color back=new(.019f,.214f,.31f), shell=new(.64f,.83f,.79f);
-            Color copper=new(.73f,.274f,.075f), filament=new(.08f,.43f,.51f);
+            Color back=new(.045f,.105f,.115f), shell=new(.62f,.66f,.63f);
+            Color copper=new(.20f,.15f,.085f), filament=new(.13f,.17f,.17f);
             body.Sweep(32,5,0,shell,back,
                 Trunk(-.431f,.014f,.011f,.019f),Trunk(-.341f,.009f,.029f,.035f),
                 Trunk(-.214f,.009f,.064f,.098f),Trunk(-.07f,.007f,.089f,.151f),
@@ -132,7 +132,7 @@ namespace Heliopause
                 Keel(-.199f,-.27f,.001f,.0006f));
             foreach(int s in new[]{-1,1})
             {
-                body.Eye(s,new Vector3(.080f*s,.023f,.308f),.024f);
+                body.Eye(s,new Vector3(.076f*s,.023f,.308f),.019f,new(.42f,.40f,.31f),new(.16f,.19f,.19f));
                 body.Sweep(16,4,1,shell,filament,
                     Wing(.077f*s,-.023f,.169f,.064f,.02f),Wing(.122f*s,-.029f,.113f,.072f,.009f),
                     Wing(.167f*s,-.041f,.021f,.053f,.006f),Wing(.188f*s,-.051f,-.054f,.018f,.003f),
@@ -146,7 +146,7 @@ namespace Heliopause
 
         static void Veilray(Anatomy body)
         {
-            Color back=new(.042f,.095f,.176f),belly=new(.54f,.67f,.63f),border=new(.117f,.46f,.48f);
+            Color back=new(.052f,.066f,.079f),belly=new(.56f,.59f,.56f),border=new(.115f,.135f,.14f);
             body.Sweep(40,6,0,belly,back,
                 Trunk(-2.21f,.081f,.006f,.006f),Trunk(-1.96f,.047f,.016f,.012f),
                 Trunk(-1.61f,-.024f,.025f,.019f),Trunk(-1.14f,-.037f,.04f,.037f),
@@ -172,13 +172,13 @@ namespace Heliopause
                 body.Sweep(16,4,1,border,back,
                     Wing(.109f*s,-.012f,-.51f,.148f,.069f),Wing(.228f*s,-.033f,-.656f,.12f,.034f),
                     Wing(.291f*s,-.017f,-.775f,.087f,.026f),Wing(.305f*s,.002f,-.856f,.011f,.008f));
-                body.Eye(s,new Vector3(.324f*s,.082f,.475f),.056f);
+                body.Eye(s,new Vector3(.324f*s,.082f,.475f),.043f,new(.20f,.15f,.075f),back);
             }
         }
 
         static void Ridgewhale(Anatomy body)
         {
-            Color dark=new(.028f,.067f,.103f),pale=new(.405f,.521f,.54f),rust=new(.296f,.127f,.055f);
+            Color dark=new(.045f,.058f,.070f),pale=new(.40f,.45f,.45f),rust=new(.095f,.088f,.078f);
             body.Sweep(52,7,0,pale,dark,
                 Trunk(-3.78f,-.057f,.043f,.058f),Trunk(-3.40f,-.06f,.161f,.122f),
                 Trunk(-2.84f,-.065f,.185f,.203f),Trunk(-2.071f,-.017f,.32f,.38f),
@@ -201,7 +201,7 @@ namespace Heliopause
                     Wing(.61f*s,-.214f,1.474f,.363f,.112f),Wing(.928f*s,-.239f,1.251f,.348f,.127f),
                     Wing(1.26f*s,-.354f,.896f,.335f,.095f),Wing(1.64f*s,-.494f,.486f,.294f,.079f),
                     Wing(1.965f*s,-.604f,.012f,.217f,.043f),Wing(2.115f*s,-.648f,-.442f,.012f,.007f));
-                body.Eye(s,new Vector3(.728f*s,.018f,2.61f),.092f);
+                body.Eye(s,new Vector3(.728f*s,.018f,2.61f),.062f,new(.10f,.065f,.04f),dark);
                 // Three longitudinal shoulder crests with decreasing relief.
                 for(int j=0;j<3;j++)
                 {

@@ -15,6 +15,10 @@ namespace Heliopause
         // The wider freighter presents more area to the air. Its aft hold
         // also adds more rotational inertia per kg than a midships rack.
         public float DragScale => AccelerationScale*(sounder?1.10f:1);
+        // The struts are charged for the ship as delivered, with full tanks.
+        internal float StrutLoad => Kilograms/(DryKg+WaterState.FreshCapacity);
+        // Freight stands in the stern hold, 12 m behind the centre of the gear.
+        internal float Trim => sounder?-12*PayloadKg/Kilograms:0;
         public float TurnScale => Reference/(Kilograms+(sounder?PayloadKg:0));
 
         internal ShipMass(bool sounder,WaterState water,float trikeKg,float cargoKg,float cellKg=0)

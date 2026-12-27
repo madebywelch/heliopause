@@ -61,7 +61,7 @@ namespace Heliopause
             }
             var flight=game.Local;
             if(game.Lost || game.Crew?.Visiting==true || !game.Power.Live || game.InOrbit || game.Route.Active || !flight.Active ||
-                flight.Lifting || flight.HullRest || flight.Tumbling || flight.Offshore && flight.Clearance<=0 ||
+                flight.Lifting || flight.Sprung || flight.HullRest || flight.Tumbling || flight.Offshore && flight.Clearance<=0 ||
                 game.Holding && game.DriveReady && flight.Velocity.sqrMagnitude<.09f)
             {
                 scan=0;

@@ -219,7 +219,8 @@ namespace Heliopause
 
         static void Stamp()
         {
-            // A server draws nothing and cannot hold textures.
+            // Nothing to print on without a graphics device, as in crew tests
+            // and on any later host without a screen.
             if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             if(!relief || !grunge)
             {

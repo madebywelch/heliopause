@@ -7,9 +7,11 @@ namespace Heliopause
     public sealed class LandingGear : MonoBehaviour
     {
         internal static float AnkleHeight => Kestrel.Active ? KestrelGear.Ankle : .235f;
-        internal static float LoadedStop => Kestrel.Active ? -.19f : -.18f;
-        static float PreloadTravel => Kestrel.Active ? .042f : .16f;
-        internal static float UnloadedTravel => Kestrel.Active ? .054f : .21f;
+        // Vertical shoe travel from the parked position, metres. The torque
+        // links limit extension. The guide glands meet the fork boots just
+        // beyond full compression, leaving a stroke of 386 mm.
+        internal static float LoadedStop => Kestrel.Active ? -.257f : -.18f;
+        internal static float UnloadedTravel => Kestrel.Active ? .129f : .21f;
         // Contact samples lie on the replaceable tread ring of the pressure ball.
         const float TreadX = .095f, TreadZ = .055f;
         [SerializeField] Transform landscape;
@@ -47,7 +49,7 @@ namespace Heliopause
             public Transform upper, piston, brace, rod, foot;
             public BoxCollider solid;
             public Vector3 mount, hinge, ankle;
-            public float travel, velocity;
+            public float travel;
 
             public void Deploy(bool active)
             {
@@ -58,31 +60,9 @@ namespace Heliopause
                 foot.gameObject.SetActive(active);
             }
 
-            public void Compress(float limit, float dt)
-            {
-                // The shoe cannot move through the ground. Keep contact during the
-                // hull's rebound, then let the unloaded strut extend under damping.
-                limit = Mathf.Clamp(limit, LoadedStop, UnloadedTravel);
-                if (dt == 0 || limit <= PreloadTravel || travel >= limit)
-                {
-                    travel = limit;
-                    velocity = 0;
-                    return;
-                }
-
-                // Exact critical spring step for a constant free length, in metres.
-                const float rate = 31;
-                float extension = UnloadedTravel - travel;
-                float delta = (rate * extension - velocity) * dt;
-                float decay = Mathf.Exp(-rate * dt);
-                travel = UnloadedTravel - (extension + delta) * decay;
-                velocity = (velocity + rate * delta) * decay;
-                if (travel >= limit - .00001f)
-                {
-                    travel = limit;
-                    velocity = 0;
-                }
-            }
+            // The gas holds a light shoe against the ground until the strut
+            // runs out of travel. The hull's motion supplies all the damping.
+            public void Compress(float limit) => travel = Mathf.Clamp(limit, LoadedStop, UnloadedTravel);
         }
 
         void Awake()
@@ -133,7 +113,7 @@ namespace Heliopause
             }
             settled = false;
             Physics.SyncTransforms();
-            foreach (var leg in legs) Pose(leg, 0, 0, site.gameObject.activeInHierarchy);
+            foreach (var leg in legs) Pose(leg, 0, site.gameObject.activeInHierarchy);
 #if UNITY_EDITOR
             if (!Application.isPlaying)
                 foreach (var part in GetComponentsInChildren<Transform>(true))
@@ -210,12 +190,11 @@ namespace Heliopause
                 {
                     var normal=Vector3.up;
                     float limit=probe ? KestrelGear.GroundLimit(i,ref hits,out normal) : float.PositiveInfinity;
-                    leg.Compress(limit, fold>0 ? 0 : Time.deltaTime);
+                    leg.Compress(limit);
                     if(probe) normal=Vector3.Slerp(normal,Vector3.up,Mathf.SmoothStep(0,1,(limit-leg.travel)/.10f));
                     kestrel[i].Pose(leg.travel,fold,normal);
                 }
-                else Pose(leg, Time.deltaTime, fold, probe);
-                if (leg.velocity != 0) settled = false;
+                else Pose(leg, fold, probe);
             }
         }
 
@@ -300,7 +279,7 @@ namespace Heliopause
             return limit - .00075f;
         }
 
-        void Pose(Leg leg, float dt, float fold, bool probe)
+        void Pose(Leg leg, float fold, bool probe)
         {
             // Retract inboard first to clear the chine, then finish vertically.
             // Probe the moving shoe too, in case a fast descent reaches terrain
@@ -310,7 +289,7 @@ namespace Heliopause
             var normal = Vector3.up;
             float limit = probe ? GroundLimit(transform.TransformPoint(ankle),ref hits,out normal,fold) : float.PositiveInfinity;
             if (probe) normal = transform.InverseTransformDirection(normal);
-            leg.Compress(limit, fold > 0 ? 0 : dt);
+            leg.Compress(limit);
             ankle.y -= leg.travel;
             var strut = Quaternion.FromToRotation(leg.ankle-leg.mount, ankle-leg.mount);
             var brace = Quaternion.FromToRotation(leg.ankle-leg.hinge, ankle-leg.hinge);

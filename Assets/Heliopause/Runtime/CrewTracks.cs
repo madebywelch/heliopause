@@ -24,20 +24,21 @@ namespace Heliopause
 
         internal struct StrikeData
         {
-            internal int vessel,world;
+            // A print belongs to the ground, not to the ship its maker came in.
+            internal const int Size=42;
             internal uint seed;
-            internal Vector3 sole,axis;
+            internal Place sole;
+            internal Vector3 axis;
             internal bool left;
             internal bool Live => axis.sqrMagnitude>.99f;
 
             internal byte[] Encode()
             {
-                using var stream=new MemoryStream(34);
+                using var stream=new MemoryStream(Size);
                 using var writer=new BinaryWriter(stream);
-                writer.Write(vessel);
-                writer.Write((byte)world);
+                writer.Write((byte)sole.World);
                 writer.Write(seed);
-                writer.Write(sole.x); writer.Write(sole.y); writer.Write(sole.z);
+                writer.Write(sole.East); writer.Write(sole.North); writer.Write(sole.Level);
                 writer.Write(axis.x); writer.Write(axis.y); writer.Write(axis.z);
                 writer.Write(left);
                 return stream.ToArray();
@@ -46,16 +47,16 @@ namespace Heliopause
             internal static bool Read(BinaryReader reader,out StrikeData data)
             {
                 data=default;
-                if(reader.BaseStream.Length-reader.BaseStream.Position!=34) return false;
-                data.vessel=reader.ReadInt32();
-                data.world=reader.ReadByte();
+                if(reader.BaseStream.Length-reader.BaseStream.Position!=Size) return false;
+                int world=reader.ReadByte();
                 data.seed=reader.ReadUInt32();
-                data.sole=new(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
+                double east=reader.ReadDouble(),north=reader.ReadDouble(),level=reader.ReadDouble();
+                if(!Place.Valid(world,east,north) || !(level is >=Place.Floor and <=100000)) return false;
+                data.sole=new(world,east,north,level);
                 data.axis=new(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
                 byte side=reader.ReadByte();
                 data.left=side==1;
-                return side<=1 && data.vessel>=0 && data.world<OceanWorld.WorldCount &&
-                    data.sole.sqrMagnitude<=100002f*100002f && data.axis.sqrMagnitude is >=.995f and <=1.005f;
+                return side<=1 && data.axis.sqrMagnitude is >=.995f and <=1.005f;
             }
         }
 
@@ -63,31 +64,31 @@ namespace Heliopause
         {
             if(!crew.Active || crew.Pilots.Length<2 || !float.IsFinite(point.sqrMagnitude) ||
                 !(forward.sqrMagnitude>.001f)) return;
-            outgoing=new StrikeData{vessel=crew.Me.Aboard,world=OceanWorld.World,
-                seed=OceanWorld.Seed(OceanWorld.World),sole=point,axis=forward.normalized,left=left};
+            var berth=crew.Berth;
+            if(berth.Orbit) return;
+            outgoing=new StrikeData{seed=OceanWorld.Seed(berth.World),sole=Place.Of(berth).Tread(berth.Rotation*point),
+                axis=berth.Rotation*forward.normalized,left=left};
         }
 
-        internal override bool Receive(int source,BinaryReader reader)
+        // The walker's ship may be out of sight, on another planet or lost.
+        // Only the walker has to be where the boot came down.
+        internal override Verdict Receive(int source,BinaryReader reader)
         {
-            if(!StrikeData.Read(reader,out var step)) return false;
+            if(!StrikeData.Read(reader,out var step)) return Verdict.Malformed;
             var pilot=Pilot(source);
-            var deck=Vessel(source);
-            if(pilot==null || deck==null || deck.Peer!=step.vessel || deck.Frame.World!=step.world ||
-                deck.Frame.Orbit || deck.Frame.InTransfer || deck.Frame.Lost || !pilot.Frame.Outside ||
-                pilot.Frame.Seated || (pilot.Frame.Feet-step.sole).sqrMagnitude>9 ||
-                (uint)pilot.Dock>=pending.Length) return true;
+            if(pilot==null || (uint)pilot.Dock>=pending.Length || !pilot.Frame.Grounded ||
+                Place.Distance(pilot.Frame.Spot,step.sole)>3) return Verdict.Ignored;
             // A burst of delayed messages must not replay dozens of complete
             // sole fits in one frame. Only the latest nearby strike survives.
             pending[pilot.Dock]=step;
-            return true;
+            return Verdict.Applied;
         }
 
         internal override void Tick(float dt,bool publish)
         {
             if(publish && outgoing.Live)
             {
-                if(outgoing.vessel==crew.Me.Aboard && outgoing.world==OceanWorld.World && game.Outside)
-                    Send(outgoing.Encode());
+                if(outgoing.sole.World==OceanWorld.World && game.Outside) Send(outgoing.Encode());
                 outgoing=default;
             }
             for(int i=0;i<pending.Length;i++)
@@ -95,10 +96,9 @@ namespace Heliopause
                 var step=pending[i];
                 if(!step.Live) continue;
                 pending[i]=default;
-                if(Time.unscaledTime<next[i] || game.InOrbit || step.world!=OceanWorld.World ||
-                    step.seed!=OceanWorld.Seed(step.world) ||
-                    !crew.DeckPose(step.vessel,out var origin,out var rotation)) continue;
-                var point=origin+rotation*step.sole;
+                if(Time.unscaledTime<next[i] || game.InOrbit || step.sole.World!=OceanWorld.World ||
+                    step.seed!=OceanWorld.Seed(step.sole.World) ||
+                    !CrewCoordinates.Relative(crew.Berth,step.sole,out var point,out var rotation)) continue;
                 if((point-game.eyes.transform.position).sqrMagnitude>75*75) continue;
                 next[i]=Time.unscaledTime+.09f;
                 Footprints.Stamp(game,point,rotation*step.axis,step.left,Quaternion.Inverse(game.Rotation)*Vector3.up,true);

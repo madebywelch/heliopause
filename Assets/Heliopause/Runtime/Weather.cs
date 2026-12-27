@@ -122,8 +122,7 @@ namespace Heliopause
             float altitude = Mathf.Max(0, height);
             var origin = OceanWorld.Point(latitude, angle);
             DebugPanel.Refresh(game,origin);
-            Airflow.SharedSea=game.Crew?.Active==true;
-            if(game.Crew is { Active:true } crew) CrewWeather.Advance(Airflow,crew.WeatherTime,dt,altitude,origin);
+            if(game.Crew is { Active:true } crew) Airflow.Follow(crew.WeatherTime,altitude,origin);
             else Airflow.Tick(dt * game.Warp, altitude, origin);
             var rotation = game.Rotation;
             var inverse = Quaternion.Inverse(rotation);
@@ -156,8 +155,8 @@ namespace Heliopause
             Shader.SetGlobalVector("_Gust", new Vector4(wind.x, wind.y, wind.z, wind.magnitude));
             // Keep the offshore current bands and shoreline ripples coherent
             // for a new arrival, without integrating a pilot's flight path.
-            var seaDrift=Airflow.SharedSea ? Squall.Flow(OceanWorld.World)*(float)game.Crew.EcologyTime : Airflow.Drift;
-            Shader.SetGlobalVector("_WindDrift", seaDrift);
+            Shader.SetGlobalVector("_WindDrift", game.Crew?.Active==true ?
+                Squall.Flow(OceanWorld.World)*(float)game.EcologyTime : Airflow.Drift);
             Shader.SetGlobalFloat("_RainAmount", air.Rain);
             Shader.SetGlobalFloat("_OchreAcid",air.Hazard.Acid);
             Rain(game, relativeWind, inverse, centre, air.Rain);

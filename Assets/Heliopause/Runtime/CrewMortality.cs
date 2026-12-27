@@ -161,43 +161,43 @@ namespace Heliopause
             Flush(all,peer);
         }
 
-        internal override bool Receive(int source,BinaryReader reader)
+        internal override Verdict Receive(int source,BinaryReader reader)
         {
-            if(crew.IsHost!=(source!=0)) return false;
+            if(crew.IsHost!=(source!=0)) return Verdict.Malformed;
             int n=reader.ReadByte();
             if(n==0)
             {
-                if(source!=0) return false;
+                if(source!=0) return Verdict.Malformed;
                 n=reader.ReadUInt16();
-                if(n is <1 or >384) return false;
+                if(n is <1 or >384) return Verdict.Malformed;
                 var keys=new Key[n];
                 for(int i=0;i<n;i++)
                 {
                     keys[i]=(reader.ReadByte(),reader.ReadUInt32(),reader.ReadUInt32());
-                    if(!Valid(keys[i])) return false;
+                    if(!Valid(keys[i])) return Verdict.Malformed;
                 }
-                if(reader.BaseStream.Position!=reader.BaseStream.Length) return false;
+                if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
                 foreach(var key in keys)
                 {
                     Remember(key);
                     game.Fauna?.MarkDeath(key);
                 }
-                return true;
+                return Verdict.Applied;
             }
 
-            if(n>Batch) return false;
+            if(n>Batch) return Verdict.Malformed;
             var incoming=new List<Record>(n);
             for(int i=0;i<n;i++)
             {
-                if(!Read(reader,out var r)) return false;
+                if(!Read(reader,out var r)) return Verdict.Malformed;
                 incoming.Add(r);
             }
-            if(reader.BaseStream.Position!=reader.BaseStream.Length) return false;
+            if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
             if(crew.IsHost)
             {
                 var pilot=Pilot(source);
                 var ship=Vessel(source);
-                if(pilot==null || ship==null) return true;
+                if(pilot==null || ship==null) return Verdict.Ignored;
                 var f=ship.Frame;
                 var offset=pilot.Frame.Outside?f.Rotation*pilot.Frame.Feet:Vector3.zero;
                 incoming.RemoveAll(r=>
@@ -208,7 +208,7 @@ namespace Heliopause
                 Flush(incoming,-1);
             }
             else foreach(var r in incoming) Accept(r);
-            return true;
+            return Verdict.Applied;
         }
 
         static bool Valid(Key key) => (uint)key.Item1<OceanWorld.WorldCount &&
@@ -272,8 +272,7 @@ namespace Heliopause
             p.Scuffs=Array.Empty<Vector2>();
             return Valid(r.Id) && update<=1 && r.stamp is >=0 and <=1e10 &&
                 p.Species<=FaunaPopulation.Riftstalker && p.Rank<(p.Predator?1:FaunaPopulation.MaxFamily) &&
-                Math.Abs(p.East)<=OceanWorld.Radius*Math.PI*.5+101000 &&
-                Math.Abs(p.North)<=OceanWorld.Radius*Math.PI+101000 &&
+                Place.Valid(r.world,p.East,p.North,101000) &&
                 p.Scale is >=.1f and <=2 && p.AgeYears is >=0 and <=100 &&
                 p.LifespanYears is >=1 and <=100 && p.Maturity is >=0 and <=1 &&
                 p.Direction.sqrMagnitude is >=.98f and <=1.02f &&

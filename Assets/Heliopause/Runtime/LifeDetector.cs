@@ -107,10 +107,11 @@ namespace Heliopause
         // planetary curvature contributes less than 3 mm at its midpoint.
         static Vector3 Chest(in FaunaContact animal,Vector3 up)
         {
-            // Match the lowering of the torso in Fauna.shader.
+            // Aim a little below the middle of the ribs, wherever the body is.
+            var build=FaunaModels.Build(animal.Species);
             float rest=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.067f,1,animal.Rest));
-            float chest=animal.Predator?.84f-.5f*rest-.19f*animal.Vigilance+.285f*animal.Pounce:
-                animal.BodyPlan==0?.8f-.569f*rest:.62f-.497f*rest;
+            float chest=build.Chest.y-.06f-.5f*(build.KneelBy+build.SitBy)*rest;
+            if(animal.Predator) chest+=.285f*animal.Pounce-FaunaBuild.Creep*animal.Vigilance;
             return animal.Position+up*(chest*animal.Scale);
         }
 

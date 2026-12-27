@@ -109,17 +109,14 @@ namespace Heliopause
             cursor.sent+=n;
         }
 
-        static bool Location(int world,double x,double z) => (uint)world<WorldCount &&
-            Math.Abs(x)<=Math.PI*Radius*.5 && Math.Abs(z)<=Math.PI*Radius;
-
-        internal override bool Receive(int source,BinaryReader reader)
+        internal override Verdict Receive(int source,BinaryReader reader)
         {
             long length=reader.BaseStream.Length-reader.BaseStream.Position;
-            if(Host) return source>0 && length==RequestBytes && Request(source,reader);
-            if(source!=0 || length<3) return false;
+            if(Host) return source>0 && length==RequestBytes ? Request(source,reader) : Verdict.Malformed;
+            if(source!=0 || length<3) return Verdict.Malformed;
             int start=reader.ReadUInt16(), count=reader.ReadByte();
             if(count is <1 or >Batch || length!=3+MarkBytes*count || start>applied || start+count>Limit)
-                return false;
+                return Verdict.Malformed;
             for(int i=0;i<count;i++)
             {
                 int world=reader.ReadByte();
@@ -127,8 +124,8 @@ namespace Heliopause
                 float depth=reader.ReadSingle(),radius=reader.ReadSingle();
                 var axis=new Vector2(reader.ReadSingle(),reader.ReadSingle());
                 float run=reader.ReadSingle();
-                if(!Location(world,x,z) || !(depth is >0 and <=5) || !(radius is >=3 and <=16.5f) ||
-                    !(axis.sqrMagnitude is >=.995f and <=1.005f) || !(run is >=0 and <=49)) return false;
+                if(!Place.Valid(world,x,z) || !(depth is >0 and <=5) || !(radius is >=3 and <=16.5f) ||
+                    !(axis.sqrMagnitude is >=.995f and <=1.005f) || !(run is >=0 and <=49)) return Verdict.Malformed;
                 incoming[i]=(world,new ImpactField.Scar(world,x,z,depth,radius,axis,run));
             }
             // Nothing touches terrain until every mark in this batch validates.
@@ -138,10 +135,10 @@ namespace Heliopause
                 ImpactField.Apply(world,mark);
                 applied++;
             }
-            return true;
+            return Verdict.Applied;
         }
 
-        bool Request(int source,BinaryReader reader)
+        Verdict Request(int source,BinaryReader reader)
         {
             uint sequence=reader.ReadUInt32();
             int world=reader.ReadByte();
@@ -150,25 +147,25 @@ namespace Heliopause
             var normal=new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
             float penetration=reader.ReadSingle(),impulse=reader.ReadSingle();
             byte flags=reader.ReadByte();
-            if(sequence==0 || !Location(world,x,z) || !(velocity.sqrMagnitude<=360000f*360000f) ||
+            if(sequence==0 || !Place.Valid(world,x,z) || !(velocity.sqrMagnitude<=360000f*360000f) ||
                 !(normal.sqrMagnitude is >=.995f and <=1.005f) || !(penetration is >=0 and <=2) ||
-                !(impulse is >=0 and <=500000) || flags>3) return false;
+                !(impulse is >=0 and <=500000) || flags>3) return Verdict.Malformed;
             var pilot=Pilot(source);
-            if(pilot==null) return true;
+            if(pilot==null) return Verdict.Ignored;
             if(!cursors.TryGetValue(source,out var cursor)) cursors.Add(source,cursor=new Cursor());
-            if(sequence<=cursor.request) return true;
-            if(sequence!=cursor.request+1) return false;
+            if(sequence<=cursor.request) return Verdict.Ignored;
+            if(sequence!=cursor.request+1) return Verdict.Malformed;
             cursor.request=sequence;
             var f=pilot.Frame;
-            if(pilot.Aboard!=source || f.World!=world || f.InTransfer || f.Orbit) return true;
+            if(pilot.Aboard!=source || f.World!=world || f.InTransfer || f.Orbit) return Verdict.Ignored;
             // The accompanying pose is post-impact. Allow for hull length
             // and a short slide, including from dry land into the water.
             double dx=x-f.Latitude*Radius,dz=Math.IEEERemainder(z-f.Longitude*Radius,2*Math.PI*Radius);
             double reach=42+Math.Min(200,velocity.magnitude*.12);
             if(dx*dx+dz*dz>reach*reach || !TryLand(world,x,z,out float deck,out _) ||
-                Math.Abs(f.Altitude-deck)>reach) return true;
+                Math.Abs(f.Altitude-deck)>reach) return Verdict.Ignored;
             ImpactField.Strike(world,x,z,velocity,normal,penetration,impulse,(flags&1)!=0,(flags&2)!=0);
-            return true;
+            return Verdict.Applied;
         }
     }
 }

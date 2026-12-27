@@ -55,9 +55,9 @@ namespace Heliopause
         void CheckSharedSea()
         {
             var live=game.weather.Airflow;
-            Verify(live.SharedSea && (float)live.SeaTime==live.Seconds,"crew waves use the shared weather clock");
-            var local=new Squall { SharedSea=true };
-            var arrival=new Squall { SharedSea=true };
+            Verify((float)live.SeaTime==live.Seconds,"crew waves use the shared weather clock");
+            var local=new Squall();
+            var arrival=new Squall();
             local.Seek(63000,0,OceanWorld.Point(0,.1));
             local.Tick(80,0,OceanWorld.Point(0,.1));
             arrival.Seek(63080,68000,OceanWorld.Point(.2,-.5));
@@ -103,7 +103,7 @@ namespace Heliopause
             }
             bytes.Position=0;
             using var reader=new BinaryReader(bytes);
-            Verify(!replica.Receive(IsHost?guest:host,reader) && ImpactField.Count==before,
+            Verify(replica.Receive(IsHost?guest:host,reader)==Verdict.Malformed && ImpactField.Count==before,
                 "malformed impact or bad tail cannot partially modify terrain");
         }
 

@@ -1,14 +1,41 @@
-# Two-player flight and freight check
+# Crew checks
 
 On macOS with Python 3.9+ and the Unity version in `ProjectSettings/ProjectVersion.txt`, run
 
 ```sh
-python3 Tools/Tests/Crew/run.py
+python3 Tools/Tests/Crew/run.py              # the whole game with two players
+python3 Tools/Tests/Crew/run.py crowd        # four players on bad links
+python3 Tools/Tests/Crew/run.py soak         # fuzzing, sockets and up to 64 simulated pilots
+python3 Tools/Tests/Crew/run.py pair matched reverse far
 ```
+
+`matched` gives both players a Sounder, `reverse` has the guest captain the freight run and `far` puts 200 ms between them. One build serves every check named. See [the networking contract](../../../docs/networking.md) for what they protect.
+
+| Setting | Effect |
+| --- | --- |
+| `CREW_LINK=delay=.1,jitter=.02,loss=.01` | Put the two-player check behind [a bad link](badlink.py). Seconds, each way. `rate` caps bytes per second. |
+| `CREW_TRIP=200` | Round trip for the crowd in milliseconds |
+| `CREW_SEE=/path` | Run the crowd in four windows and save each player's roster and view there. Needs a logged-in desktop. |
+| `CREW_CACHE=/path` | Keep the disposable project between runs, so shaders are not compiled again |
+| `CREW_TMP=/path` | Use a scratch folder other than `/tmp`. Keep it short. |
+| `CREW_WAIT=600` | Seconds to wait for a free Unity slot on a shared machine |
+| `CREW_LIMIT=600` | Seconds allowed for the two-player check |
+
+## Crowd
+
+Two pilots hover and two stay parked. The runner reads each player's reports and fails if any guest receives more than 6 KB/s of snapshots, or if a guest's clock is more than 20 ms from the host's. The two parked pilots then meet 1 km and 2.5 km from their ships, first on foot and then with one on a trike. Each must draw the other, both must follow one herd, and the host must accept a tree felled there. The runner stalls one link for 5 s, flips bits on another and kills a third player outright. Each has to recover with its own pilot number. The host's link summaries are printed at the end.
+
+## Soak
+
+[NetSoak.cs](NetSoak.cs) runs the shipped snapshots and clock on virtual time, with a fixed seed. [BadLink.cs](BadLink.cs) adds delay, jitter, loss, repeats, reordering and disconnects. It prints bytes, host time, garbage and the largest pose error, then freezes every pilot and requires each view to match its owner bit for bit. [NetChecks.cs](NetChecks.cs) holds the unit checks, the golden packets, the fuzzing and the loopback sockets.
+
+A golden check that fails means the bytes on the wire changed. Raise the layout number next to the walk, then paste the new value.
+
+## Two players
 
 Set `UNITY_EDITOR` to the Unity executable if it is installed outside Unity Hub. Set `CREW_REVERSE=1` to have the guest captain a premium freight run and the host work the shipment. Set `CREW_MATCHED=1` to give both players a Sounder.
 
-The runner builds a disposable, muted, graphics-disabled copy with its own app identifier, save folders, two pilot identities, a fixed terrain seed and a temporary loopback port. The Sounder host and guest (Kestrel by default) exchange game data through the production transport. Empty marker files only synchronize assertions.
+The runner builds a disposable, muted, graphics-disabled copy with its own app identifier, save folders, two pilot identities, a fixed terrain seed and a temporary loopback port. The Sounder host and guest (Kestrel by default) exchange game data through the production transport. Strangers then knock with a wrong build, other channels, a bad name and a stolen place, and each hears its own refusal. Empty marker files only synchronize assertions.
 
 The host starts a rain front. The guest sees the same storm and cannot override it. Changing one pilot’s time acceleration must leave the shared weather and ecological clocks in sync.
 
@@ -30,4 +57,4 @@ The fixture positions the helper at the actual rack and terminal. It skips the d
 
 After delivery, the helper vents the cabin. The fixture sets up an unobstructed departure orbit. J must refuse warp until the captain seals the cabin. The captain then presses J to warp and presses J again to drop out in deep space. Both players must see the same primary and altitude and be able to target that primary. The captain starts a new return warp. The runner kills its own host process during the crossing and requires the guest to reach the title and start a solo session.
 
-The first line gives the directory containing `build.log`, `host.log` and `guest.log`. Check `CREW FAIL` and the last passing stage on each player. The runner removes its temporary project and app on exit.
+The first line gives the directory containing `build.log` and one folder of player logs per check. Check `CREW FAIL` and the last passing stage on each player. `Crew link closed` lines hold the traffic of every link. The runner removes its temporary project and app on exit.

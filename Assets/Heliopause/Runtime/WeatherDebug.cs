@@ -46,10 +46,8 @@ namespace Heliopause
             return true;
         }
 
-        internal CrewWeather Capture(float seconds,float departure) => Selected==WeatherPreset.Live ?
-            new CrewWeather { Seconds=seconds, Departure=departure } :
-            new CrewWeather { Seconds=Mathf.Max(seconds,start), Departure=departure, World=world, Preset=Selected, Start=start,
-                East=east, North=north, Direction=direction };
+        internal CrewWeather Capture() => Selected==WeatherPreset.Live ? default :
+            new CrewWeather { World=world, Preset=Selected, Start=start, East=east, North=north, Direction=direction };
 
         internal void Follow(in CrewWeather front)
         {

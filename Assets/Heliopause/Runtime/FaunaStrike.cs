@@ -98,19 +98,17 @@ namespace Heliopause
             var up=a.slope;
             var forward=Vector3.ProjectOnPlane(new Vector3(p.Direction.x,0,p.Direction.y),up).normalized;
             var right=Vector3.Cross(up,forward);
-            bool low=p.BodyPlan==1;
+            var build=FaunaModels.Build(p.Species);
             float rest=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.067f,1,p.Rest));
-            float chest=p.Predator?.90f-.57f*rest-.18f*p.Vigilance:low?.75f-.535f*rest:.99f-.608f*rest;
-            float alert=Mathf.Max(p.Alarm,p.Vigilance);
+            float stalk=p.Predator?p.Vigilance:0;
+            float sunk=.5f*(build.KneelBy+build.SitBy)*rest+FaunaBuild.Creep*stalk;
+            float chest=build.Chest.y-sunk;
+            float alert=p.Predator?0:Mathf.Max(p.Alarm,p.Vigilance);
             float feed=p.Graze*(1-alert)*(1-rest);
-            var neck=low?new Vector3(0,.807f,.643f):new Vector3(0,.84f,.42f);
-            var muzzle=low?new Vector3(0,.85f,.942f):new Vector3(0,1.34f,1.13f);
-            var head=neck+Quaternion.Euler((low?48:57)*feed-11*alert+17*rest,
-                28*alert*p.Attention,0)*(muzzle-neck);
-            head.y-=rest*(low?.535f:.608f);
-            if(p.Predator)
-                head=new Vector3(0,.88f-.44f*rest-.61f*feed-.18f*p.Vigilance,
-                    1.39f+.2f*p.Pounce-.23f*feed);
+            var head=build.Nape+Quaternion.Euler(build.Bow*feed-11*alert+7*stalk+6*rest,
+                28*alert*p.Attention,0)*(build.Head-build.Nape);
+            head.y+=.285f*p.Pounce-sunk-build.Stoop*feed;
+            head.z+=.12f*p.Pounce;
             Contact result=default;
             // Trace torso, both shoulders and the articulated head through
             // the ship's frame. Subdivide turns to keep arc sag under 1 cm.
@@ -125,7 +123,7 @@ namespace Heliopause
                 {
                     var arm=(j==3?right*head.x+up*head.y+forward*head.z:
                         up*chest+forward*(-.05f+(j-1)*.49f))*p.Scale;
-                    float radius=(j==3?.18f:low?.245f:.355f)*p.Scale;
+                    float radius=(j==3?.18f:build.Girth.y)*p.Scale;
                     var origin=start+from*arm;
                     var step=end+to*arm-origin;
                     float distance=step.magnitude;
@@ -291,6 +289,7 @@ namespace Heliopause
                 ref var p=ref body.pose;
                 p.Position=inverse*Relative(p.East,p.North,body.ground+body.lift);
                 p.Normal=inverse*body.normal;
+                p.Up=inverse*Vector3.up;
                 var forward=new Vector3(p.Direction.x,0,p.Direction.y);
                 p.Forward=inverse*Vector3.ProjectOnPlane(forward,body.normal).normalized;
                 // Retain deformation after the vehicle lifts off.

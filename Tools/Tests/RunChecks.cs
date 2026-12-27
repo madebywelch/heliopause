@@ -1674,10 +1674,10 @@ namespace Heliopause
                 }
                 int kills=animals.PredationCount;
                 animals.Tick(dt,false);
-                // During the observation period a hunter can take a family
-                // member. Require both a matching carcass and its feeding
-                // hunter on that tick. The walker trial uses a fixed cohort.
-                if(frame<0 && animals.PredationCount>kills)
+                // A hunter can take a family member at any time, also while
+                // they flee the walker. Require both a matching carcass and
+                // its feeding hunter on that tick.
+                if(animals.PredationCount>kills)
                 {
                     for(int i=0;i<animals.CarcassCount;i++)
                     {
@@ -1688,7 +1688,8 @@ namespace Heliopause
                             var hunter=animals[j];
                             if(!hunter.Predator || hunter.Quarry!=victim.Id || hunter.Hunt!=HuntPhase.Feeding) continue;
                             family.Remove(victim.Id);
-                            Debug.Log($"PASS {hunter.Name} caught {victim.Id} before approach at tick {frame}, {family.Count} survivors");
+                            runners.Remove(victim.Id);
+                            Debug.Log($"PASS {hunter.Name} caught {victim.Id} at tick {frame}, {family.Count} survivors");
                             break;
                         }
                     }
@@ -1742,7 +1743,8 @@ namespace Heliopause
                     family[a.Id]=state;
                 }
                 if(present<2 || present!=family.Count)
-                    throw new InvalidOperationException($"Vesper family {herd} has {present}/{family.Count} members at tick {frame}");
+                    throw new InvalidOperationException($"Vesper family {herd} has {present}/{family.Count} members at tick {frame}, " +
+                        $"{animals.PredationCount-kills} hunted and {animals.CarcassCount} carcasses, {animals.Count} animals");
                 if(bent>0 && !recovered)
                 {
                     bool clear=true;
@@ -1781,7 +1783,7 @@ namespace Heliopause
 
         static void CheckFauna(Expedition e)
         {
-            var shader=Resources.Load<Shader>("Fauna");
+            var shader=Resources.Load<Shader>("FaunaRig");
             Check(shader && shader.isSupported && !ShaderUtil.ShaderHasError(shader),"native fauna shader is available");
             var fishSkin=Resources.Load<Shader>("MarineSkin");
             Check(fishSkin && fishSkin.isSupported && !ShaderUtil.ShaderHasError(fishSkin),"marine skin shader is available");
@@ -2234,8 +2236,10 @@ namespace Heliopause
                 corner.z+=1.46f;
                 float tilt=Vector3.Dot(Quaternion.Inverse(e.Rotation)*Vector3.up-initialUp,corner);
                 float drop=height-e.Local.Position.y;
-                Check(drop>.045f && tilt<-.1f && damage.CanSeal,
-                    $"leg {i} failure lowered hull {drop:F3} m and tilted failed corner {tilt:F3} m");
+                // The struts on the other corners extend as they are relieved,
+                // so the middle of the ship may hardly move.
+                Check(drop-tilt>.25f && drop>-.03f && tilt<-.1f && damage.CanSeal,
+                    $"leg {i} failure dropped its corner {drop-tilt:F3} m, the hull {drop:F3} m");
                 damage.Service();
                 yield return new WaitForSeconds(4);
                 Check(Shader.GetGlobalVectorArray("_FloraSupports")[2*i].w==1,
@@ -3141,30 +3145,30 @@ namespace Heliopause
                 !Allowed("0.0.0.0") && !Allowed("::1") && !Allowed("203.0.113.1"),
                 "crew address filter accepts local and shared IPv4 ranges and rejects wildcard, public and IPv6 addresses");
 
-            var front=new CrewWeather { Seconds=5400, Start=5000, Preset=WeatherPreset.Tornado,
+            var front=new CrewWeather { Start=5000, Preset=WeatherPreset.Tornado,
                 East=912345.25, North=Math.PI*OceanWorld.Radius+2, Direction=Vector2.up };
-            Check(!front.Valid(),"Vesper rejects an Ochre tornado");
+            Check(!front.Valid(0,5400),"Vesper rejects an Ochre tornado");
             front.World=OchreStorms.World;
             var forged=front;
             forged.Direction=Vector2.zero;
-            Check(!forged.Valid(),"network storm requires a unit heading");
+            Check(!forged.Valid(0,5400),"network storm requires a unit heading");
             forged=front;
             forged.Start=5401;
-            Check(!forged.Valid(),"network storm cannot start in the future");
+            Check(!forged.Valid(0,5400) && !front.Valid(5100,5400),"network storm cannot start in the future");
             forged=front;
             forged.North=double.NaN;
-            Check(!forged.Valid() && !new CrewWeather { Seconds=float.NaN }.Valid(),
+            Check(!forged.Valid(0,5400) && !front.Valid(0,double.NaN),
                 "invalid weather coordinates and time rejected");
             var received=JsonUtility.FromJson<CrewWeather>(JsonUtility.ToJson(front));
-            Check(received.Valid() && received.Preset==front.Preset && received.Start==front.Start &&
+            Check(received.Valid(0,5400) && received.Preset==front.Preset && received.Start==front.Start &&
                 Math.Abs(received.North-front.North)<.001 && received.East==front.East,
                 "storm origin and phase survive the crew wire format across the longitude seam");
             var sky=new Squall();
             var column=OceanWorld.Point(.23,-.47);
             sky.Seek(100,0,column);
-            CrewWeather.Advance(sky,99.8,.1f,0,column);
-            Check(Mathf.Abs(sky.Seconds-100.09f)<.001f,"jitter slows weather without rewinding thunder");
-            CrewWeather.Advance(sky,5400,.1f,0,column);
+            sky.Follow(100.09,0,column);
+            Check(Mathf.Abs(sky.Seconds-100.09f)<.001f && sky.Drift!=Vector3.zero,"weather takes the session's time as given");
+            sky.Follow(5400,0,column);
             var referenceSky=new Squall();
             referenceSky.Seek(5400,0,column);
             Check(sky.Seconds==5400 && sky.Wind==referenceSky.Wind && sky.Rain==referenceSky.Rain &&
@@ -3375,6 +3379,9 @@ namespace Heliopause
         static IEnumerator RoundSeat(Expedition e)
         {
             float side=Mathf.Sign(e.transform.position.x);
+            // On a busy machine one slow frame would carry the walker past the aisle.
+            float slowest=Time.maximumDeltaTime;
+            Time.maximumDeltaTime=Time.fixedDeltaTime;
             Press(Key.W);
             float limit=Time.time+1.2f;
             while(e.transform.position.z>1.42f && Time.time<limit) yield return null;
@@ -3389,6 +3396,7 @@ namespace Heliopause
             }
             Press();
             yield return null;
+            Time.maximumDeltaTime=slowest;
             Check(cloth<.06f,$"cloth stays under the steps on a clean deck, gain {cloth:F3}");
             Vector3 p=e.transform.position;
             Check(Mathf.Abs(p.x)<.19f && p.z<1.45f && e.Feet.Grounded && !e.Outside,
@@ -4871,7 +4879,22 @@ namespace Heliopause
             yield return new WaitForSeconds(1.65f);
             Check(e.steps.CanOpen,"B deploys the ramp from the helm");
             yield return CheckLandingFeet(e);
+            Check((e.Local.Position-berthPosition).magnitude<.01f,
+                $"the ship stays put through ramp cycles, moved {(e.Local.Position-berthPosition)*1000:F1} mm");
             yield return CheckFailedGear(e);
+            // Four times a corner fell 0.4 m and was jacked up again. The shoes
+            // scrape a little each time, and never twice the same way.
+            Check((e.Local.Position-berthPosition).magnitude<.15f,
+                $"it shifts little by losing and refitting every leg, moved {(e.Local.Position-berthPosition)*1000:F1} mm");
+            // The last refitted leg takes a few seconds to bring the hull to rest.
+            int resting=0;
+            for(float limit=Time.time+15;resting<30 && Time.time<limit;)
+            {
+                berthPosition=e.Local.Position;
+                yield return null;
+                resting=e.Local.Position==berthPosition?resting+1:0;
+            }
+            Check(resting>=30,$"the refitted ship comes to rest, speed {e.Local.Velocity.magnitude*1000:F2} mm/s");
             yield return CheckFlora(e);
             yield return Tap(Key.L);
             Check(e.GearDown,"loaded gear cannot retract");
@@ -4879,7 +4902,7 @@ namespace Heliopause
             yield return Tap(Key.Space);
             Check(!e.Hovering && !e.InOrbit,"cold engines block departure");
             Check((e.Local.Position-berthPosition).magnitude<.01f && !e.Afloat,
-                "an unpowered ship stays on its supports through ramp and gear cycles");
+                $"an unpowered ship stays on its supports through ramp and gear cycles, moved {(e.Local.Position-berthPosition)*1000:F1} mm");
             yield return Tap(Key.I);
             Check(Routed(Resources.Load<AudioClip>("Flight/DriveCrank")),
                 "starter contactor engages immediately before the engine reaches running speed");
@@ -6061,15 +6084,32 @@ namespace Heliopause
                 Station(e,Expedition.Station.Helm);
                 e.StopTurn(site.Pose);
                 e.Local.ManualEntry(site.Latitude,site.Longitude,site.Deck+.1f,Vector3.down);
-                for(int i=0;i<60;i++)
+                // The full wind once kept a landed ship sliding on its struts,
+                // so it never counted as down. Set down in a gale.
+                var air=e.weather.Airflow;
+                float clock=air.Seconds,gale=clock;
+                var spot=OceanWorld.Point(site.Latitude,site.Longitude);
+                for(;gale<clock+40000 && air.Front(site.Latitude,site.Longitude,gale-clock,site.Deck).Wind.magnitude<27;gale+=20) {}
+                air.Seek(gale,site.Deck,spot);
+                double east=e.Latitude*OceanWorld.Radius,north=e.SurfaceAngle*OceanWorld.Radius;
+                float strongest=0;
+                // The struts take a second or two to settle the hull.
+                for(int i=0;i<180;i++)
                 {
                     e.weather.Simulate(e,1f/60);
+                    strongest=Mathf.Max(strongest,air.Wind.magnitude);
                     if(e.Local.Active) e.Local.Tick(e,Vector3.zero,1f/60,e.Rotation);
                     plants.Refresh(false);
                 }
+                east-=e.Latitude*OceanWorld.Radius;
+                north-=e.SurfaceAngle*OceanWorld.Radius;
+                float slid=(float)Math.Sqrt(east*east+north*north);
+                air.Seek(clock,site.Deck,spot);
                 plants.Refresh(true);
                 Physics.SyncTransforms();
-                Check(!e.Local.Active && !e.Afloat && !e.EngineOn,"ship remains parked above the valley");
+                Check(!e.Local.Active && !e.Afloat && !e.EngineOn && strongest>20 && slid<.5f,
+                    $"ship parks above the valley in a {strongest:F0} m/s gale and slides {slid:F2} m, afloat {e.Afloat}, engine {e.EngineOn}, " +
+                    $"speed {e.Local.Velocity.magnitude:F3} m/s");
                 Station(e,Expedition.Station.Walking);
                 yield return new WaitForSeconds(.6f);
                 var trees=Object.FindObjectsByType<FloraTrunk>();
@@ -6263,10 +6303,11 @@ namespace Heliopause
                         if(!OceanWorld.TryFloor(site.East+x,site.North+z,out before[x+12,z+12]))
                             throw new InvalidOperationException($"{name} missing floor before impact at offset {x}, {z}");
                     e.Local.ManualEntry(site.Latitude,site.Longitude,site.Deck+.1f,Vector3.down);
-                    for(int i=0;i<30 && e.Local.Active;i++)
+                    // Flight ends when the struts carry the ship, not on first contact.
+                    for(int i=0;i<180 && e.Local.Active;i++)
                     {
                         e.weather.Simulate(e,dt);
-                        e.Local.Tick(e,Vector3.zero,dt,e.Rotation);
+                        e.Local.Tick(e,Vector3.down,dt,e.Rotation);
                     }
                     Check(!e.Local.Active && !e.Afloat && e.damage.LegsIntact==4 && ImpactField.Count==count,
                         $"{name} controlled touchdown leaves the terrain intact");

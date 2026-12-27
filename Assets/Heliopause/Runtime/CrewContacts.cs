@@ -34,11 +34,11 @@ namespace Heliopause
         // Express both ships at the newer of their two snapshot times.
         // In orbit, even one sample of shared forward motion spans hundreds
         // of metres. Never chase extrapolated positions after a network stall.
-        static bool Relative(in CrewFrame x,in CrewFrame y,out Vector3 end,out Quaternion rotation,out Vector3 v)
+        static bool Relative(in CrewFrame x,in CrewFrame y,double now,out Vector3 end,out Quaternion rotation,out Vector3 v)
         {
             v=default;
             if(!CrewCoordinates.Relative(x,y,out end,out rotation)) return false;
-            float lag=(float)(x.Epoch-y.Epoch);
+            float lag=(float)(x.At(now)-y.At(now));
             if(Mathf.Abs(lag)>.2f) return false;
             var a=Inverse(x.Rotation.normalized)*x.Velocity;
             var b=rotation*(Inverse(y.Rotation.normalized)*y.Velocity);
@@ -68,8 +68,8 @@ namespace Heliopause
                 ref var x=ref a.Frame;
                 ref var y=ref b.Frame;
                 if(!Eligible(a) || !Eligible(b) || x.Landed && y.Landed ||
-                    Math.Abs(now-x.Epoch)>.25 || Math.Abs(now-y.Epoch)>.25 ||
-                    !Relative(x,y,out var end,out var rotation,out var v))
+                    Math.Abs(now-x.At(now))>.25 || Math.Abs(now-y.At(now))>.25 ||
+                    !Relative(x,y,now,out var end,out var rotation,out var v))
                 {
                     this=default;
                     return false;
@@ -223,21 +223,24 @@ namespace Heliopause
             }
         }
 
-        internal override bool Receive(int source,BinaryReader r)
+        internal override Verdict Receive(int source,BinaryReader r)
         {
-            if(crew.IsHost || source!=0) return false;
+            if(crew.IsHost || source!=0) return Verdict.Malformed;
             int peer=r.ReadInt32(),world=r.ReadInt32();
             var point=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
             var normal=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
             float speed=r.ReadSingle();
             if(peer<0 || peer==crew.LocalPeer || (uint)world>=OceanWorld.WorldCount ||
                 !(point.sqrMagnitude<=400 && normal.sqrMagnitude is >.99f and <1.01f &&
-                  speed is >0 and <=3800) || r.BaseStream.Position!=r.BaseStream.Length) return false;
+                  speed is >0 and <=3800) || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
             var other=Pilot(peer);
             if(Eligible(crew.Me) && Eligible(other) && crew.Me.Frame.World==world &&
-                Relative(crew.Me.Frame,other.Frame,out var delta,out _,out _) && delta.sqrMagnitude<190*190)
+                Relative(crew.Me.Frame,other.Frame,BinarySystem.Time,out var delta,out _,out _) && delta.sqrMagnitude<190*190)
+            {
                 Apply(crew.Me.Frame,point,normal,speed);
-            return true;
+                return Verdict.Applied;
+            }
+            return Verdict.Ignored;
         }
 
         void Apply(in CrewFrame frame,Vector3 point,Vector3 normal,float speed)

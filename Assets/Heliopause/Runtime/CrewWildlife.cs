@@ -75,13 +75,18 @@ namespace Heliopause
                 w.Write(food);
             }
 
-            internal bool Read(BinaryReader r,int world,double age)
+            // Strange: well formed, but this machine works out a different
+            // animal for that herd and age. Rounding can differ by one birth.
+            internal bool Read(BinaryReader r,int world,double age,ref bool strange)
             {
                 this=default;
                 ref var p=ref pose;
                 uint id=r.ReadUInt32();
                 p.Herd=r.ReadUInt32(); p.Species=r.ReadByte(); p.Rank=r.ReadByte();
-                if(!FaunaPopulation.Profile(ref p,age) || p.Id!=id) return false;
+                if(p.Species>FaunaPopulation.Riftstalker || p.Rank>=(p.Predator?1:FaunaPopulation.MaxFamily)) return false;
+                bool other=!FaunaPopulation.Profile(ref p,age) || p.Id!=id;
+                strange|=other;
+                p.Id=id;
                 p.East=r.ReadDouble(); p.North=r.ReadDouble(); ground=r.ReadSingle();
                 home=new(r.ReadSingle(),r.ReadSingle());
                 float x=Signed(r),z=Signed(r);
@@ -117,7 +122,7 @@ namespace Heliopause
                 p.Plant=new(r.ReadSingle(),r.ReadSingle());
                 int food=r.ReadByte();
                 if(flags>31 || food>6 || (int)p.Hunt>(int)HuntPhase.Resting ||
-                    p.Sentinel && (p.Predator || p.Age is FaunaAge.Juvenile or FaunaAge.Adolescent)) return false;
+                    !other && p.Sentinel && (p.Predator || p.Age is FaunaAge.Juvenile or FaunaAge.Adolescent)) return false;
                 p.FeedingOn=Meal(world,food);
                 p.Role=FaunaPopulation.Role(in p);
                 return Math.Abs(p.East)<=1e9 && Math.Abs(p.North)<=1e9 && ground is >=-100 and <=2000 &&
@@ -126,31 +131,34 @@ namespace Heliopause
             }
         }
 
-        internal static bool Decode(BinaryReader r,Sample[] samples,out int world,out uint seed,out int count)
+        internal static Verdict Decode(BinaryReader r,Sample[] samples,out int world,out uint seed,out int count)
         {
+            bool strange=false;
             world=r.ReadByte(); seed=r.ReadUInt32();
             double age=r.ReadDouble();
             count=r.ReadByte();
-            if((uint)world>=OceanWorld.WorldCount || count>samples.Length || !(age is >=0 and <=1e10)) return false;
+            if((uint)world>=OceanWorld.WorldCount || count>samples.Length || !(age is >=0 and <=1e10)) return Verdict.Malformed;
             for(int i=0;i<count;i++)
             {
-                if(!samples[i].Read(r,world,age)) return false;
+                if(!samples[i].Read(r,world,age,ref strange)) return Verdict.Malformed;
                 ref var p=ref samples[i].pose;
                 for(int j=0;j<i;j++)
                 {
                     ref var other=ref samples[j].pose;
                     if(other.Id==p.Id || other.Herd==p.Herd &&
-                        (other.Rank==p.Rank || other.Species!=p.Species)) return false;
+                        (other.Rank==p.Rank || other.Species!=p.Species)) return Verdict.Malformed;
                 }
             }
-            return r.BaseStream.Position==r.BaseStream.Length;
+            if(r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
+            return strange ? Verdict.Ignored : Verdict.Applied;
         }
 
-        internal override bool Receive(int source,BinaryReader reader)
+        internal override Verdict Receive(int source,BinaryReader reader)
         {
-            if(!Decode(reader,incoming,out int body,out uint seed,out int size)) return false;
+            var verdict=Decode(reader,incoming,out int body,out uint seed,out int size);
+            if(verdict!=Verdict.Applied) return verdict;
             if(body!=OceanWorld.World || seed!=OceanWorld.Seed(body) ||
-                source!=Authority(crew.LocalPeer,AuthorityRadius)) return true;
+                source!=Authority(crew.LocalPeer,AuthorityRadius)) return Verdict.Ignored;
             float now=Time.unscaledTime;
             remaining=Following && owner==source && world==body ? Clamp(now-received,Interval*.5f,.2f) : 0;
             received=now;
@@ -160,7 +168,7 @@ namespace Heliopause
             (current,incoming)=(incoming,current);
             fresh=true;
             Received++;
-            return true;
+            return Verdict.Applied;
         }
 
         internal override void Tick(float dt,bool publish)

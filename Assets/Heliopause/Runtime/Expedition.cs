@@ -1124,7 +1124,7 @@ namespace Heliopause
             bool resting=!InOrbit && (!Hovering || Local.Settling);
             bool trim=Holding && !InOrbit && !steering && mouseAim.sqrMagnitude<.001f;
             if(Local.Tumbling) Leveling=Holding=false;
-            if(!Local.Tumbling && ((resting && !Local.HullRest) || Leveling || trim))
+            if(!Local.Tumbling && ((resting && !Local.HullRest && !Local.Sprung) || Leveling || trim))
             {
                 var normal=resting ? Local.GroundNormal : Leveling ? Vector3.up : Local.HoldNormal;
                 var rest=(Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.Euler(0,Attitude.x,0)).eulerAngles;
@@ -1159,7 +1159,7 @@ namespace Heliopause
             Translation=Vector3.zero;
             float power=DriveReady ? Throttle : 0;
             float drive=Mathf.InverseLerp(.2f,1,power);
-            float forward=axis!=0 ? axis : Holding || Route.Assisting || lift!=0 || Local.Lifting ? 0 : drive;
+            float forward=axis!=0 ? axis : Holding || Route.Assisting || lift!=0 || Local.Lifting || Local.Sprung ? 0 : drive;
             var input=new Vector3(side,lift,forward);
             FlightInput=input;
             if(InOrbit && (input.sqrMagnitude>0 || !Path.OrbitSafe)) Warp=1;
@@ -1198,7 +1198,8 @@ namespace Heliopause
                 if(Hovering && DriveReady)
                 {
                     float liftJets=lift!=0 ? .88f*lift : .5f*(1-Mathf.InverseLerp(550,9800,Altitude));
-                    Translation=new(side,liftJets,forward);
+                    float free=Local.DriveShare;
+                    Translation=new(side*free,liftJets,forward*free);
                 }
                 bool active=Hovering;
                 Local.Tick(this,input,dt,before,mass);
@@ -1213,6 +1214,8 @@ namespace Heliopause
                     Holding=Leveling=false;
                     Throttle=Mathf.Min(Throttle,.18f);
                 }
+                // Shoes on the ground bring the lever back to a hover.
+                else if(Local.Sprung && Hovering && !Local.Lifting && lift<=0) Throttle=Mathf.Min(Throttle,.2f);
                 // This is only a change of reference frame. Even a vertical ballistic
                 // climb can reach open space and a visible warp destination.
                 if(Hovering && Local.Position.y>=Squall.AtmosphereTop)

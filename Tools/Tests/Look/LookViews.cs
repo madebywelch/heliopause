@@ -1660,6 +1660,911 @@ namespace Heliopause
             }
         }
 
+        // One walking adult of a species, lit from the front, close up and
+        // from behind. The herd that streams in depends on the world.
+        static IEnumerator Specimen(int species,Vector3 spot,Vector3 light)
+        {
+            var pose=new FaunaContact{Species=species,Id=7,Scale=1,Speed=1.1f,Phase=1.1f,Alarm=.2f,
+                Travel=Vector2.up,Normal=Vector3.up,Position=Ground(spot)};
+            string name=pose.Name.ToLowerInvariant();
+            if(!Array.Exists(new[]{"","-near","-face","-feet","-backlit"},v=>Wanted(name+v))) yield break;
+            var flank=new Vector3(light.x,0,light.z).normalized;
+            pose.Forward=Quaternion.Euler(0,70,0)*flank;
+            var type=typeof(FaunaContact).Assembly.GetType("Heliopause.FaunaModels");
+            var models=Activator.CreateInstance(type,true);
+            var draw=type.GetMethod("Draw",new[]{typeof(FaunaContact).MakeByRefType(),typeof(bool),typeof(float)});
+            var flush=type.GetMethod("Flush");
+            var foot=type.GetMethod("Foot",new[]{typeof(FaunaContact).MakeByRefType(),typeof(int)});
+            int feet=2*((Array)Shape(species).GetType().GetField("Feet").GetValue(Shape(species))).Length;
+            var facing=Quaternion.LookRotation(pose.Forward);
+            for(int i=0;i<feet;i++)
+            {
+                var sole=(Vector3)foot.Invoke(null,new object[]{pose,i});
+                float rise=Mathf.Clamp(Ground(pose.Position+facing*new Vector3(sole.x,0,sole.z)).y-pose.Position.y,-.16f,.16f);
+                if(i<4) pose.Soles[i]=rise; else pose.RearSoles[i-4]=rise;
+            }
+            IEnumerator Stand()
+            {
+                while(true)
+                {
+                    draw.Invoke(models,new object[]{pose,true,1.7f});
+                    flush.Invoke(models,null);
+                    yield return null;
+                }
+            }
+            var stand=game.StartCoroutine(Stand());
+            var build=Shape(species);
+            // Frame the body by its ribs and the face by its skull.
+            Vector3 Of(string field)=>(Vector3)build.GetType().GetField(field).GetValue(build);
+            Vector3 chest=Of("Chest"),skull=Of("Head");
+            var middle=pose.Position+Vector3.up*(.35f+.42f*chest.y);
+            float back=species is 2 or 3?1.22f:1;
+            yield return Shot(name,middle+(flank*2.9f+pose.Forward*1.5f+Vector3.up*.75f)*back,middle+Vector3.up*(species==2?.35f:0),50);
+            yield return Shot(name+"-near",middle+flank*.95f+pose.Forward*1.9f+Vector3.up*(skull.y-.55f),pose.Position+pose.Forward*(skull.z*.62f)+Vector3.up*skull.y*.86f,46);
+            var toHead=pose.Position+pose.Forward*(skull.z+.04f)+Vector3.up*(skull.y-.02f);
+            yield return Shot(name+"-face",toHead+flank*.66f+pose.Forward*.54f+Vector3.up*.10f,toHead,38);
+            yield return Shot(name+"-feet",pose.Position+flank*.95f+pose.Forward*1.15f+Vector3.up*.42f,pose.Position+pose.Forward*.45f+Vector3.up*.16f,40);
+            yield return Shot(name+"-backlit",middle-flank*2.6f+pose.Forward*1.6f+Vector3.up*.3f,middle+Vector3.up*.2f,50);
+            game.StopCoroutine(stand);
+            type.GetMethod("Dispose").Invoke(models,null);
+        }
+
+        static object Shape(int species) =>
+            ((Array)typeof(FaunaContact).Assembly.GetType("Heliopause.FaunaBuild").GetField("All").GetValue(null)).GetValue(species);
+
+        // One sculpted animal run through a motion in front of a still camera.
+        // Saves ten frames, label-0 to label-9, and measures how far each loaded
+        // hoof strays from where it landed.
+        static IEnumerator Motion(int species,string label,Vector3 spot,Vector3 light,float span,Func<float,FaunaContact,FaunaContact> direct,float lead=2.4f)
+        {
+            if(species>0) label=((string)Shape(species).GetType().GetField("Name").GetValue(Shape(species))).ToLowerInvariant()+"-"+label;
+            if(!Wanted(label)) yield break;
+            const float step=1f/60;
+            var assembly=typeof(FaunaContact).Assembly;
+            var type=assembly.GetType("Heliopause.FaunaModels");
+            var models=Activator.CreateInstance(type,true);
+            var draw=type.GetMethod("Draw",new[]{typeof(FaunaContact).MakeByRefType(),typeof(bool),typeof(float)});
+            var flush=type.GetMethod("Flush");
+            var stance=type.GetMethod("Stance",Static);
+            var foot=type.GetMethod("Foot",new[]{typeof(FaunaContact).MakeByRefType(),typeof(int)});
+            var stride=typeof(FaunaContact).GetMethod("AdvanceStride",Instance);
+            var up=typeof(FaunaContact).GetField("Up",Instance);
+            var flank=new Vector3(light.x,0,light.z).normalized;
+            var along=Quaternion.Euler(0,90,0)*flank;
+            var middle=Ground(spot);
+            object boxed=new FaunaContact{Species=species,Id=7,Scale=1,Normal=Vector3.up,Travel=Vector2.up,Forward=along,Position=middle};
+            up.SetValue(boxed,Vector3.up);
+            float clock=20;
+            var pose=(FaunaContact)boxed;
+            var probe=direct(0,pose);
+            pose.Position=middle-along*(probe.Speed*(lead+span*.5f));
+            game.enabled=false;
+            Time.timeScale=1;
+            int feet=2*((Array)Shape(species).GetType().GetField("Feet").GetValue(Shape(species))).Length;
+            string[] names=feet==6?new[]{"frontHoofL","frontHoofR","middleHoofL","middleHoofR","rearHoofL","rearHoofR"}:
+                new[]{"frontHoofL","frontHoofR","rearHoofL","rearHoofR"};
+            var anchors=new Vector3[6];
+            var down=new bool[6];
+            float slip=0,worst=0;
+            var lips=Vector3.zero;
+            int total=Mathf.CeilToInt((lead+span)/step),saved=0;
+            for(int k=0;k<total;k++)
+            {
+                float t=k*step-lead;
+                float pace=pose.Speed;
+                pose=direct(t,pose);
+                bool steady=pose.Speed==pace;
+                pose.Forward=Quaternion.Euler(0,pose.TurnRate*step*Mathf.Rad2Deg,0)*pose.Forward;
+                pose.Position+=pose.Forward*pose.Speed*step;
+                pose.Position.y=Ground(pose.Position).y;
+                boxed=pose;
+                stride.Invoke(boxed,new object[]{step});
+                pose=(FaunaContact)boxed;
+                clock+=step;
+                var facing=Quaternion.LookRotation(pose.Forward);
+                for(int i=0;i<feet;i++)
+                {
+                    var spotted=(Vector3)foot.Invoke(null,new object[]{pose,i});
+                    float sole=Mathf.Clamp(Ground(pose.Position+facing*new Vector3(spotted.x,0,spotted.z)).y-pose.Position.y,-.16f,.16f);
+                    if(i<4) pose.Soles[i]=sole; else pose.RearSoles[i-4]=sole;
+                }
+                draw.Invoke(models,new object[]{pose,true,clock});
+                flush.Invoke(models,null);
+                if(t>=0 && !pose.Dead && pose.Rest==0)
+                {
+                    var rig=((Array)type.GetField("rigs",Instance).GetValue(models)).GetValue(species);
+                    var minds=rig.GetType().GetField("minds",Instance).GetValue(rig);
+                    var mind=minds.GetType().GetProperty("Item").GetValue(minds,new object[]{7u});
+                    var posed=mind.GetType().GetMethod("Posed",Instance);
+                    for(int i=0;i<feet;i++)
+                    {
+                        var toe=(Vector3)type.GetMethod("Foot",new[]{typeof(int),typeof(int)}).Invoke(null,new object[]{species,i})+Vector3.forward*.05f;
+                        var hoof=pose.Position+facing*(Vector3)posed.Invoke(mind,new object[]{names[i],toe});
+                        // Only the field locks a foot through a change of speed.
+                        bool loaded=(float)stance.Invoke(null,new object[]{pose,i})>.995f && pose.Speed>.01f && steady;
+                        if(loaded && !down[i]) anchors[i]=hoof;
+                        if(loaded) slip=Mathf.Max(slip,Vector2.Distance(new(hoof.x,hoof.z),new(anchors[i].x,anchors[i].z)));
+                        down[i]=loaded;
+                    }
+                    foreach(object bone in (Array)rig.GetType().GetProperty("Skeleton",Instance).GetValue(rig))
+                    {
+                        if((string)bone.GetType().GetField("Name").GetValue(bone)!="muzzle") continue;
+                        var tip=(Vector3)bone.GetType().GetField("Pivot").GetValue(bone)+(Vector3)Shape(species).GetType().GetField("Lip").GetValue(Shape(species));
+                        lips=(Vector3)posed.Invoke(mind,new object[]{"muzzle",tip});
+                    }
+                    worst=Mathf.Max(worst,(float)mind.GetType().GetField("excess",Instance).GetValue(mind));
+                }
+                game.eyes.transform.SetPositionAndRotation(middle+(flank*4.6f+Vector3.up*1.15f)*(species==2?1.2f:1),Quaternion.LookRotation(-flank*4.6f-Vector3.up*(species==2?.16f:.38f)));
+                game.eyes.fieldOfView=40;
+                yield return Frames(1);
+                if(t>=span*saved/10 && saved<10) Save(label+"-"+saved++);
+            }
+            Debug.Log(FormattableString.Invariant($"LOOK {label} slip={slip*1000:F1} mm, overreach={worst*1000:F1} mm, lips {lips.y:F2} up {lips.z:F2} ahead"));
+            type.GetMethod("Dispose").Invoke(models,null);
+            game.enabled=true;
+        }
+
+        // Walk up to the live herd and follow every visible hoof through the
+        // calm, the alarm and the run. The field locks feet to terrain here.
+        static IEnumerator HerdFeet()
+        {
+            if(!Wanted("herd")) yield break;
+            var field=game.Fauna;
+            var models=typeof(FaunaField).GetField("models",Instance).GetValue(field);
+            var type=models.GetType();
+            var stance=type.GetMethod("Stance",Static);
+            var foot=type.GetMethod("Foot",new[]{typeof(int),typeof(int)});
+            var rig=((Array)type.GetField("rigs",Instance).GetValue(models)).GetValue(0);
+            var minds=(IDictionary)rig.GetType().GetField("minds",Instance).GetValue(rig);
+            FaunaContact target=default;
+            float best=float.MaxValue;
+            for(int i=0;i<field.Count;i++)
+            {
+                float d=(field[i].Position-game.transform.position).sqrMagnitude;
+                if(field[i].Species==0 && d<best) { best=d; target=field[i]; }
+            }
+            Place(target.Position+new Vector3(17,0,0),-90);
+            var held=new System.Collections.Generic.Dictionary<(uint,int),Vector3>();
+            var slips=new System.Collections.Generic.List<float>();
+            float fastest=0,reach=0;
+            string[] names={"frontHoofL","frontHoofR","middleHoofL","middleHoofR","rearHoofL","rearHoofR"};
+            for(int k=0;k<900;k++)
+            {
+                if(k==300) Press(Key.W);
+                if(k==520) Press();
+                yield return Frames(1);
+                if(k<60) continue;
+                if(k%90==0) Save("herd-"+k/90);
+                for(int i=0;i<field.Count;i++)
+                {
+                    var p=field[i];
+                    if(p.Species!=0 || !minds.Contains(p.Id)) continue;
+                    var mind=minds[p.Id];
+                    if((float)mind.GetType().GetProperty("Seconds",Instance).GetValue(mind)<Time.time-.001f)
+                    {
+                        for(int j=0;j<6;j++) held.Remove((p.Id,j));
+                        continue;
+                    }
+                    fastest=Mathf.Max(fastest,p.Speed);
+                    reach=Mathf.Max(reach,(float)mind.GetType().GetField("excess",Instance).GetValue(mind));
+                    var facing=Quaternion.LookRotation(Vector3.ProjectOnPlane(p.Forward,p.Normal),p.Normal);
+                    for(int j=0;j<6;j++)
+                    {
+                        var toe=(Vector3)foot.Invoke(null,new object[]{0,j})+Vector3.forward*.05f;
+                        var hoof=p.Position+facing*(p.Scale*(Vector3)mind.GetType().GetMethod("Posed",Instance).Invoke(mind,new object[]{names[j],toe}));
+                        // A corrective step lifts the hoof. Only contact counts as a slide.
+                        bool lifted=held.TryGetValue((p.Id,j),out var last) && Mathf.Abs(hoof.y-last.y)>.012f;
+                        if((float)stance.Invoke(null,new object[]{p,j})>.96f && p.Rest<.02f && !lifted)
+                        {
+                            if(!held.TryGetValue((p.Id,j),out var at)) held[(p.Id,j)]=hoof;
+                            else slips.Add(Vector3.Distance(at,hoof));
+                        }
+                        else held.Remove((p.Id,j));
+                    }
+                }
+            }
+            slips.Sort();
+            float At(float q)=>slips.Count==0?0:slips[(int)((slips.Count-1)*q)]*1000;
+            Debug.Log(FormattableString.Invariant($"LOOK herd {slips.Count} loaded samples, slip median {At(.5f):F1} p95 {At(.95f):F1} p99 {At(.99f):F1} max {At(1):F1} mm, fastest {fastest:F1} m/s, overreach {reach*1000:F0} mm"));
+        }
+
+        // Processor and graphics cost of a full herd in view at mixed distances.
+        // The quickest frame is the one that other work on the machine disturbed least.
+        static IEnumerator HerdCost(int kind,Vector3 spot,Vector3 light)
+        {
+            string name=(string)Shape(kind).GetType().GetField("Name").GetValue(Shape(kind));
+            string label=kind==0?"cost":name.ToLowerInvariant()+"-cost";
+            if(!Wanted(label)) yield break;
+            var type=typeof(FaunaContact).Assembly.GetType("Heliopause.FaunaModels");
+            var models=Activator.CreateInstance(type,true);
+            var draw=(Drawing)Delegate.CreateDelegate(typeof(Drawing),models,type.GetMethod("Draw",new[]{typeof(FaunaContact).MakeByRefType(),typeof(bool),typeof(float)}));
+            var flush=(Action)Delegate.CreateDelegate(typeof(Action),models,type.GetMethod("Flush"));
+            type.GetMethod("Look").Invoke(models,new object[]{game.eyes});
+            var ground=Ground(spot);
+            var away=-new Vector3(light.x,0,light.z).normalized;
+            var across=Vector3.Cross(Vector3.up,away);
+            game.enabled=false;
+            Time.timeScale=1;
+            game.eyes.transform.SetPositionAndRotation(ground+Vector3.up*1.6f,Quaternion.LookRotation(away+Vector3.down*.1f));
+            game.eyes.fieldOfView=60;
+            var herd=new FaunaContact[24];
+            for(int i=0;i<herd.Length;i++)
+            {
+                var at=ground+away*(4+1.6f*i)+across*((i%4-1.5f)*(1.5f+.12f*i));
+                at.y=ground.y;
+                herd[i]=new FaunaContact{Species=i>=22?FaunaPopulation.Riftstalker:kind,Id=(uint)i+1,Scale=1,Speed=1.2f+i%3*1.4f,Phase=i,
+                    Normal=Vector3.up,Travel=Vector2.up,Forward=Quaternion.Euler(0,i*47,0)*Vector3.forward,Position=at};
+            }
+            var timing=new FrameTiming[1];
+            foreach(int count in new[]{0,24,0,24})
+            {
+                double gpu=0,cpu=0,least=double.MaxValue,quick=double.MaxValue; int n=0;
+                var watch=new Stopwatch();
+                for(int k=0;k<150;k++)
+                {
+                    watch.Restart();
+                    for(int i=0;i<count;i++) draw(in herd[i],i<8,30+k/60f);
+                    flush();
+                    double spent=watch.Elapsed.TotalMilliseconds;
+                    if(k>=50) (cpu,quick)=(cpu+spent,Math.Min(quick,spent));
+                    FrameTimingManager.CaptureFrameTimings();
+                    yield return Frames(1);
+                    if(k<50 || FrameTimingManager.GetLatestTimings(1,timing)==0 || !(timing[0].gpuFrameTime>0)) continue;
+                    (gpu,least)=(gpu+timing[0].gpuFrameTime,Math.Min(least,timing[0].gpuFrameTime));
+                    n++;
+                }
+                if(count>0) Save(label);
+                Debug.Log(FormattableString.Invariant($"LOOK {label} {count} animals posed in {cpu/100:F2} ms, least {quick:F2}, frame gpu={gpu/Math.Max(1,n):F2} ms, least {least:F2}"));
+            }
+            type.GetMethod("Dispose").Invoke(models,null);
+            game.enabled=true;
+        }
+        delegate void Drawing(in FaunaContact animal,bool detailed,float seconds);
+
+        static IEnumerator Motions(Vector3 spot,Vector3 light)
+        {
+            var moves=new[]{"walk","trot","bound","turn","graze","idle","rest","start","fall","stalk","pounce"};
+            string Of(int species)=>species==0?"":((string)Shape(species).GetType().GetField("Name").GetValue(Shape(species))).ToLowerInvariant()+"-";
+            if(!Array.Exists(new[]{0,1,2,3,4},s=>Array.Exists(moves,m=>Wanted(Of(s)+m)))) yield break;
+            // A ruled floor above the grass, so that feet and contact are in view.
+            var floor=GameObject.CreatePrimitive(PrimitiveType.Plane);
+            floor.transform.position=spot=Ground(spot)+Vector3.up*1.3f;
+            floor.transform.localScale=Vector3.one*2;
+            var ruled=new Texture2D(256,256);
+            for(int x=0;x<256;x++) for(int y=0;y<256;y++)
+                ruled.SetPixel(x,y,Color.white*(x<4 || y<4?.12f:((x>>7)+(y>>7)&1)==0?.34f:.40f)+Color.black);
+            ruled.Apply();
+            var paint=new Material(Shader.Find("Universal Render Pipeline/Lit")){mainTexture=ruled,mainTextureScale=Vector2.one*20};
+            paint.SetFloat("_Smoothness",.1f);
+            floor.GetComponent<Renderer>().sharedMaterial=paint;
+            Physics.SyncTransforms();
+            static FaunaContact Go(FaunaContact p,float speed,float turn=0) { p.Speed=speed; p.TurnRate=turn; return p; }
+            foreach(int kind in new[]{0,1,2,3,4})
+            {
+                bool hunter=kind==4;
+                yield return Motion(kind,"walk",spot,light,1.2f,(t,p)=>Go(p,1.15f));
+                yield return Motion(kind,"trot",spot,light,.62f,(t,p)=>Go(p,2.3f));
+                yield return Motion(kind,"bound",spot,light,.50f,(t,p)=>{ p.Alarm=1; p.Running=true; return Go(p,hunter?7.2f:4.2f); });
+                yield return Motion(kind,"turn",spot,light,2,(t,p)=>Go(p,.9f,.95f),1.6f);
+                yield return Motion(kind,"graze",spot,light,2.4f,(t,p)=>{ p.Graze=Mathf.Clamp01((t+2)*1.4f); p.Feeding=true; return p; },4);
+                yield return Motion(kind,"idle",spot,light,9,(t,p)=>p,1);
+                yield return Motion(kind,"rest",spot,light,4.4f,(t,p)=>{
+                    p.Rest=Mathf.SmoothStep(0,1,t<2.6f?t/2.4f:1-(t-2.8f)/1.5f); return p; },1);
+                yield return Motion(kind,"start",spot,light,1.5f,(t,p)=>{
+                    p.Vigilance=hunter?0:Mathf.Clamp01((t-.1f)*4.2f); p.Attention=.8f; p.Alarm=Mathf.Clamp01((t-.6f)*4);
+                    return Go(p,Mathf.Clamp((t-.75f)*7.2f,0,4.2f)); },1);
+                yield return Motion(kind,"fall",spot,light,1.4f,(t,p)=>{
+                    if(t<.1f) return p;
+                    p.Dead=true; p.DeathTime=t-.1f; p.Impact=new Vector2(3,0); p.Clearance=float.PositiveInfinity; return p; },1);
+                if(!hunter) continue;
+                yield return Motion(kind,"stalk",spot,light,1.7f,(t,p)=>{ p.Vigilance=Mathf.Clamp01((t+2.2f)*2.5f); return Go(p,1.35f); });
+                // The last strides of a chase, then one leap as the field times it.
+                yield return Motion(kind,"pounce",spot,light,1.1f,(t,p)=>{
+                    p.Alarm=1; p.Running=true; p.Pounce=t is >.25f and <.83f?Mathf.Sin(Mathf.PI*(t-.25f)/.58f):0; return Go(p,t<.83f?6.2f:Mathf.Max(0,6.2f-(t-.83f)*18)); },1);
+            }
+            UnityEngine.Object.Destroy(floor);
+        }
+
+        // The landing struts under load. Each run drives the real flight loop
+        // and logs the pose with the shoe travel that the drawn legs reached.
+        static readonly string[] gearViews={"gear-land","gear-tilt","gear-lift","gear-corner","gear-rate","gear-limit","gear-cargo","gear-rest","gear-world","gear-remote","gear-stroke","gear-edge","gear-release","gear-drive","gear-wreck","gear-rough","gear-ramp","gear-cost"};
+        static void Set(object o,string name,object value)
+        {
+            if(o.GetType().GetField(name,Instance) is FieldInfo f) f.SetValue(o,value);
+            else o.GetType().GetProperty(name,Instance).SetValue(o,value);
+        }
+
+        static LandingGear Legs => game.damage.skin.GetComponent<LandingGear>();
+        static float Travel(int i) => (float)Get(((Array)Get(Legs,"legs")).GetValue(i),"travel");
+        static double groundEast,groundNorth;
+        static float deck;
+
+        static void Drop(float above,float sink,Quaternion tilt,bool engine)
+        {
+            OceanWorld.TryLand(groundEast,groundNorth,out deck,out _);
+            game.Local.ManualEntry(groundEast/OceanWorld.Radius,groundNorth/OceanWorld.Radius,deck+above,new Vector3(0,-sink,0));
+            game.StopTurn(tilt);
+            game.damage.Service();
+            Set(game,"GearDown",true);
+            Set(game,"EngineOn",engine);
+            Set(game,"EngineSpool",engine?1f:0f);
+            Set(game,"Throttle",engine?.2f:0f);
+            Set(game,"Holding",false);
+            // Bring the ground to the new pose before the first contact query.
+            game.weather.Simulate(game,1e-4f);
+            Physics.SyncTransforms();
+        }
+
+        // Signed gap from the lowest drawn vertex of each shoe to the ground.
+        static float Gap(int i)
+        {
+            var shoe=Legs.Parts(i)[Kestrel.Active?0:4];
+            var m=shoe.localToWorldMatrix;
+            float gap=float.PositiveInfinity;
+            var mesh=ShipDetail.PhysicalMesh(shoe.GetComponent<MeshFilter>());
+            var points=mesh.vertices;
+            // The original hull keeps its model axes, with Z up.
+            float sole=float.PositiveInfinity;
+            foreach(var point in points) sole=Mathf.Min(sole,shoe.TransformVector(point).y);
+            sole+=.004f;
+            foreach(var point in points)
+            {
+                if(shoe.TransformVector(point).y>sole) continue;
+                var p=m.MultiplyPoint3x4(point);
+                foreach(var hit in Physics.RaycastAll(p+Vector3.up,Vector3.down,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    if(hit.collider is MeshCollider) gap=Mathf.Min(gap,hit.distance-1);
+            }
+            return gap;
+        }
+
+        static void Log(string label,float t,bool gaps=false)
+        {
+            var f=game.Local;
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            string line=FormattableString.Invariant($"LOOK {label} t={t:F3} deck={f.Position.y-deck:F4} vy={f.Velocity.y:F3} load={Get(f,"StrutLoad")??0f:F2} mm={Travel(0)*1000:F0},{Travel(1)*1000:F0},{Travel(2)*1000:F0},{Travel(3)*1000:F0} pitch={Mathf.DeltaAngle(0,game.Attitude.y):F2} bank={game.Bank:F2} air={(f.Active?1:0)} seat={Get(f,"Seated")}");
+            if(gaps) line+=FormattableString.Invariant($" gap={Gap(0)*1000:F0},{Gap(1)*1000:F0},{Gap(2)*1000:F0},{Gap(3)*1000:F0}");
+            Debug.Log(line);
+        }
+
+        static bool Touching => (bool?)Get(game.Local,"Sprung")??!game.Local.Active;
+
+        // Fly with the given keys, by seconds since first contact. Report the
+        // largest rise or drop that the vertical speed does not explain. The
+        // deck is the world origin, so the crew would see it as a jolt.
+        static IEnumerator Fly(string label,float seconds,Func<float,Key[]> hands,float every=1)
+        {
+            float touched=-1,jolt=0,at=0,next=0,slide=0;
+            bool tumbled=false;
+            float dt=Time.captureDeltaTime;
+            for(float t=0;t<seconds;t+=dt)
+            {
+                Press(hands(touched<0?-1:t-touched));
+                float y=game.Local.Position.y,v=game.Local.Velocity.y;
+                yield return Frames(1);
+                if(touched<0 && Touching) touched=t;
+                float step=Mathf.Abs(game.Local.Position.y-y-.5f*(v+game.Local.Velocity.y)*dt);
+                if(step>jolt) { jolt=step; at=t; }
+                tumbled|=game.Local.Tumbling;
+                if(touched>=0) slide=Mathf.Max(slide,new Vector2(game.Local.Velocity.x,game.Local.Velocity.z).magnitude);
+                if(t>=next) { Log(label,t); next+=every; }
+            }
+            Press();
+            Debug.Log(FormattableString.Invariant($"LOOK {label} RESULT jolt={jolt*1000:F1} mm at {at:F2} s, fastest slide={slide:F2} m/s, tumbled={tumbled} landed={!game.Hovering} hatch={game.steps.CanOpen} freight={game.FreightLanded} lever={game.Throttle:F2} legs={game.damage.LegsIntact} speed={game.Local.Velocity.magnitude:F4}"));
+        }
+
+        static IEnumerator Still(string label,Vector3 eye,Vector3 target,float fov)
+        {
+            game.enabled=false;
+            Time.timeScale=0;
+            var home=game.eyes.transform;
+            home.GetPositionAndRotation(out var p,out var r);
+            float angle=game.eyes.fieldOfView;
+            home.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+            game.eyes.fieldOfView=fov;
+            yield return Frames(14);
+            Save(label);
+            home.SetPositionAndRotation(p,r);
+            game.eyes.fieldOfView=angle;
+            Time.timeScale=1;
+            game.enabled=true;
+        }
+
+        static IEnumerator Gear()
+        {
+            if(!Array.Exists(gearViews,v=>Only.Contains(v))) yield break;
+            game.GetType().GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            deadline+=900;
+            groundEast=game.Latitude*OceanWorld.Radius;
+            groundNorth=game.SurfaceAngle*OceanWorld.Radius;
+            float dt=1f/60;
+            Time.captureDeltaTime=dt;
+            for(int i=0;i<4;i++)
+            {
+                var foot=LandingGear.Feet[i];
+                Debug.Log($"LOOK foot {i} {foot:F3}");
+            }
+            yield return Frames(150);
+            Log("gear-parked",0,true);
+            var rest=game.Rotation;
+            var fore=LandingGear.Feet[1];
+            var nearEye=new Vector3(6.4f,-1.25f,11.6f);
+            var nearAt=new Vector3(2.35f,-1.35f,8.55f);
+
+            if(Wanted("gear-land"))
+            {
+                // A pilot on the descent key all the way to touchdown.
+                Drop(1.2f,.8f,rest,true);
+                Press(Key.C);
+                int shot=0;
+                float t=0;
+                yield return Frames(20);
+                for(int i=0;i<330;i++,t+=dt)
+                {
+                    if(i%6==0 || i<60 && i%3==0) Log("gear-land",t,true);
+                    if(i is 0 or 12 or 18 or 24 or 30 or 42 or 60 or 78 or 100 or 300)
+                        yield return Still($"gear-land-{shot++:D2}",nearEye,nearAt,38);
+                    yield return Frames(1);
+                }
+                Press();
+            }
+            if(Wanted("gear-tilt"))
+            {
+                // Rest part of the weight on the shoes, lean on one corner,
+                // let go, then set the ship down.
+                Drop(.35f,.5f,rest,true);
+                Press(Key.C);
+                for(int i=0;i<200;i++)
+                {
+                    yield return Frames(1);
+                    if((float)(Get(game.Local,"StrutLoad")??1f)>.35f) break;
+                }
+                Press();
+                yield return Frames(50);
+                float t=0;
+                int shot=0;
+                for(int i=0;i<520;i++,t+=dt)
+                {
+                    if(i==10) Press(Key.E,Key.DownArrow);
+                    if(i==130) Press();
+                    if(i==260) Press(Key.C);
+                    if(i%10==0) Log("gear-tilt",t,true);
+                    if(i is 0 or 30 or 60 or 120 or 150 or 180 or 250 or 510)
+                    {
+                        yield return Still($"gear-tilt-near-{shot:D2}",nearEye,nearAt,38);
+                        yield return Still($"gear-tilt-front-{shot++:D2}",new Vector3(1.2f,-1.2f,24),new Vector3(0,-.6f,8),36);
+                    }
+                    yield return Frames(1);
+                }
+                Press();
+            }
+            if(Wanted("gear-corner"))
+            {
+                // Come down banked and nose low onto the forward starboard leg.
+                Drop(1.1f,0,Quaternion.Euler(3.2f,0,-4.5f)*rest,true);
+                Press(Key.C);
+                float t=0;
+                int shot=0;
+                for(int i=0;i<300;i++,t+=dt)
+                {
+                    if(i%3==0 && i<150 || i%20==0) Log("gear-corner",t,true);
+                    if(i is 12 or 24 or 30 or 36 or 45 or 60 or 80 or 280)
+                    {
+                        yield return Still($"gear-corner-near-{shot:D2}",nearEye,nearAt,38);
+                        yield return Still($"gear-corner-front-{shot++:D2}",new Vector3(1.2f,-1.2f,24),new Vector3(0,-.6f,8),36);
+                    }
+                    yield return Frames(1);
+                }
+                Press();
+            }
+            if(Wanted("gear-lift"))
+            {
+                Drop(.02f,0,rest,false);
+                yield return Frames(400);
+                Set(game,"EngineOn",true);
+                Set(game,"EngineSpool",1f);
+                Set(game,"Throttle",.2f);
+                Press(Key.Space);
+                float t=0;
+                int shot=0;
+                for(int i=0;i<110;i++,t+=dt)
+                {
+                    if(i<48 && i%2==0 || i%10==0) Log("gear-lift",t,true);
+                    if(i is 0 or 12 or 18 or 24 or 30 or 36 or 48 or 75)
+                        yield return Still($"gear-lift-{shot++:D2}",nearEye,nearAt,38);
+                    yield return Frames(1);
+                }
+                Press();
+            }
+            if(Wanted("gear-stroke"))
+            {
+                // Bench check of the whole stroke, well clear of the ground.
+                Drop(6,0,rest,true);
+                yield return Frames(3);
+                game.enabled=false;
+                Time.timeScale=0;
+                var rig=(Array)Get(Legs,"kestrel");
+                var home=game.eyes.transform;
+                game.eyes.fieldOfView=30;
+                int shot=0;
+                foreach(float travel in new[]{.129f,.06f,0,-.08f,-.16f,-.237f})
+                {
+                    for(int i=0;i<4;i++)
+                        rig.GetValue(i).GetType().GetMethod("Pose",Instance).Invoke(rig.GetValue(i),new object[]{travel,0f,Vector3.up});
+                    foreach(var (view,eye,target) in new[]{
+                        ("fore",new Vector3(5.1f,-1.0f,11.2f),new Vector3(2.25f,-1.42f,8.4f)),
+                        ("side",new Vector3(6.4f,-1.5f,7.7f),new Vector3(2.25f,-1.42f,8.45f)),
+                        ("aft",new Vector3(7.2f,-1.1f,-13.2f),new Vector3(3.5f,-1.3f,-9.1f))})
+                    {
+                        home.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                        yield return Frames(14);
+                        Save($"gear-stroke-{view}-{shot}");
+                    }
+                    shot++;
+                }
+                Time.timeScale=1;
+                game.enabled=true;
+            }
+            if(Wanted("gear-world"))
+                for(int world=0;world<OceanWorld.WorldCount;world++)
+                {
+                    OceanWorld.World=world;
+                    var site=LandingSite.Find(7);
+                    game.Local.Park(site);
+                    game.StopTurn(site.Pose);
+                    yield return Frames(300);
+                    groundEast=site.East;
+                    groundNorth=site.North;
+                    Drop(.35f,1.35f,site.Pose,false);
+                    float low=1,high=-1,seated=-1;
+                    for(int i=0;i<540;i++)
+                    {
+                        yield return Frames(1);
+                        float y=game.Local.Position.y-deck;
+                        if(i<60) low=Mathf.Min(low,y);
+                        else if(i<180) high=Mathf.Max(high,y);
+                        if(seated<0 && (bool)(Get(game.Local,"Seated")??false)) seated=i*dt;
+                    }
+                    Log(FormattableString.Invariant($"gear-world {OceanWorld.Name(world)} g={Orbit.GravityAt(0):F2} lowest={low:F3} rebound={high:F3} seated={seated:F1}"),0,true);
+                }
+            if(Wanted("gear-remote"))
+            {
+                // A visitor's copy of another ship knows only its pose.
+                Drop(.02f,0,rest,false);
+                yield return Frames(300);
+                var other=new CrewShip(game);
+                double east=groundEast+30,north=groundNorth+14;
+                OceanWorld.TryLand(east,north,out float level,out var normal);
+                var inverse=Quaternion.Inverse(game.Rotation);
+                int shot=0;
+                foreach(var (sink,roll,dip) in new[]{(.4f,0f,0f),(.10f,0,0),(0,0,0),(-.12f,0,0),(-.02f,-2f,.5f),(-.02f,2f,-.5f)})
+                {
+                    var pose=inverse*Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.Euler(dip,40,roll);
+                    var at=inverse*new Vector3(30,level+sink-game.Local.Position.y,14);
+                    for(int i=0;i<30;i++) { other.Show(at,pose,true,0,0,dt); yield return Frames(1); }
+                    var foot=at+pose*new Vector3(2.35f,-1.3f,8.5f);
+                    yield return Still($"gear-remote-{shot++}",at+pose*new Vector3(1.2f,-1.1f,21),at+pose*new Vector3(0,-1,8),32);
+                }
+                other.Dispose();
+            }
+            if(Wanted("gear-cargo"))
+            {
+                Drop(.02f,0,rest,false);
+                yield return Frames(500);
+                Log("gear-cargo stowed",0);
+                var type=typeof(ShipMass);
+                game.enabled=false;
+                foreach(var (bike,freight) in new[]{(0f,0f),(310f,0f),(310f,100f),(310f,1500f),(0f,0f)})
+                {
+                    var mass=(ShipMass)Activator.CreateInstance(type,Instance,null,new object[]{Sounder.Active,WaterState.Full,bike,freight},null);
+                    for(int i=0;i<400;i++)
+                    {
+                        game.Local.Tick(game,Vector3.zero,dt,game.Rotation,mass);
+                        game.weather.Simulate(game,dt);
+                        yield return Frames(1);
+                    }
+                    Log(FormattableString.Invariant($"gear-cargo {bike+freight:F0} kg"),0);
+                }
+                game.enabled=true;
+            }
+            if(Wanted("gear-edge"))
+            {
+                IEnumerator Settle(string label,int frames)
+                {
+                    double x=game.Latitude,z=game.SurfaceAngle;
+                    bool skid=false;
+                    float low=9;
+                    for(int i=0;i<frames;i++)
+                    {
+                        yield return Frames(1);
+                        skid|=game.Local.Tumbling;
+                        low=Mathf.Min(low,game.Local.Position.y-deck);
+                    }
+                    Debug.Log(FormattableString.Invariant($"LOOK {label} moved {(game.Latitude-x)*OceanWorld.Radius:F2},{(game.SurfaceAngle-z)*OceanWorld.Radius:F2} m tumbled={skid} legs={game.damage.LegsIntact} integrity={game.damage.Integrity:F0} lowest={low:F3}"));
+                    Log(label+" end",0,true);
+                }
+                // Residual drift is scrubbed off. A real slide still trips.
+                foreach(float drift in new[]{.9f,3f})
+                {
+                    Drop(.30f,1,rest,false);
+                    Set(game.Local,"Velocity",new Vector3(drift,-1,0));
+                    yield return Settle($"gear-edge drift {drift:F1}",540);
+                }
+                // A leg lost on the ground drops its corner. Service lifts it.
+                Drop(.02f,0,rest,false);
+                yield return Settle("gear-edge parked",400);
+                game.damage.Contact(LandingGear.Feet[1],Vector3.up,8,3);
+                yield return Settle("gear-edge leg lost",400);
+                yield return Still("gear-edge-lost",new Vector3(1.2f,-.9f,24),new Vector3(0,-.6f,8),36);
+                game.damage.Service();
+                yield return Settle("gear-edge leg restored",400);
+                foreach(int leg in new[]{0,3})
+                {
+                    Drop(.45f,6.5f,rest,false);
+                    yield return Settle("gear-edge crashed",400);
+                    if(game.damage.LegIntact(leg)) game.damage.Contact(LandingGear.Feet[leg],Vector3.up,8,leg+2);
+                    yield return Settle("gear-edge two legs down",400);
+                    game.damage.Service();
+                    float peak=-9,rise=0;
+                    for(int i=0;i<500;i++)
+                    {
+                        yield return Frames(1);
+                        peak=Mathf.Max(peak,game.Local.Position.y-deck);
+                        rise=Mathf.Max(rise,game.Local.Velocity.y);
+                    }
+                    Debug.Log(FormattableString.Invariant($"LOOK gear-edge refit highest={peak:F3} fastest rise={rise:F2}"));
+                    Log("gear-edge refit end",0,true);
+                }
+                // Steepest nearby ground that still takes all four shoes.
+                double east=groundEast,north=groundNorth;
+                float steep=0;
+                var up=Vector3.up;
+                for(int a=-40;a<=40;a++)
+                for(int b=-40;b<=40;b++)
+                {
+                    double e=east+a*8,n=north+b*8;
+                    if(!OceanWorld.TryLand(e,n,out float d,out var face) || d<3) continue;
+                    float slope=Vector3.Angle(Vector3.up,face);
+                    if(slope<=steep || slope>12) continue;
+                    var pose=Quaternion.FromToRotation(Vector3.up,face);
+                    float twist=0;
+                    foreach(var foot in LandingGear.Feet)
+                    {
+                        var at=pose*foot;
+                        if(!OceanWorld.TryLand(e+at.x,n+at.z,out float y,out _)) { twist=9; break; }
+                        twist=Mathf.Max(twist,Mathf.Abs(y-d-at.y+LandingGear.Feet[0].y));
+                    }
+                    if(twist>.09f) continue;
+                    steep=slope;
+                    up=face;
+                    groundEast=e;
+                    groundNorth=n;
+                }
+                Drop(.35f,1.2f,Quaternion.FromToRotation(Vector3.up,up),false);
+                yield return Settle(FormattableString.Invariant($"gear-edge slope {steep:F1}"),700);
+                yield return Still("gear-edge-slope",new Vector3(15,-.2f,19),new Vector3(0,-1.1f,0),50);
+                yield return Still("gear-edge-slope-near",nearEye,nearAt,38);
+                groundEast=east;
+                groundNorth=north;
+            }
+            if(Wanted("gear-rate"))
+            {
+                // One drop at four frame rates must trace the same curve.
+                foreach(int rate in new[]{20,30,60,144})
+                {
+                    Time.captureDeltaTime=1f/rate;
+                    Drop(.40f,1.2f,rest*Quaternion.Euler(1.2f,0,1.5f),false);
+                    yield return null;
+                    float t=1f/rate,next=0,low=1,high=-1,previous=0,jump=0;
+                    float seated=-1;
+                    for(;t<9;t+=1f/rate)
+                    {
+                        float y=game.Local.Position.y-deck;
+                        if(t<1.2f && y<low) low=y;
+                        if(t>1f && t<3 && y>high) high=y;
+                        jump=Mathf.Max(jump,Mathf.Abs(game.Local.Velocity.y-previous)*rate);
+                        previous=game.Local.Velocity.y;
+                        if(seated<0 && (bool)Get(game.Local,"Seated")) seated=t;
+                        if(t>=next-.0001f && next<3) { Log($"gear-rate-{rate}",t); next+=.25f; }
+                        if(rate==60 && Mathf.Abs(t-.5f)<.009f)
+                        {
+                            Time.timeScale=0;
+                            var held=game.Local.Position;
+                            var speed=game.Local.Velocity;
+                            yield return Frames(20);
+                            Debug.Log($"LOOK gear-rate paused mid stroke for 20 frames, unchanged {held==game.Local.Position && speed==game.Local.Velocity}");
+                            Time.timeScale=1;
+                        }
+                        yield return Frames(1);
+                    }
+                    Debug.Log(FormattableString.Invariant($"LOOK gear-rate-{rate} lowest={low:F4} rebound={high:F4} peak={jump:F1} seated={seated:F2}"));
+                    Log($"gear-rate-{rate} end",t,true);
+                }
+                Time.captureDeltaTime=dt;
+            }
+            if(Wanted("gear-limit"))
+                foreach(float speed in new[]{1f,2f,2.5f,2.7f,2.9f,4f,5.5f,5.8f,6f,6.5f,9f})
+                {
+                    Drop(.45f,speed,rest,false);
+                    float low=1,travel=1;
+                    int hits=0;
+                    bool skid=false;
+                    for(int i=0;i<500;i++)
+                    {
+                        yield return Frames(1);
+                        low=Mathf.Min(low,game.Local.Position.y-deck);
+                        for(int leg=0;leg<4;leg++) travel=Mathf.Min(travel,Travel(leg));
+                        skid|=game.Local.Tumbling;
+                        hits=game.Local.ImpactCount;
+                    }
+                    Debug.Log(FormattableString.Invariant($"LOOK gear-limit {speed:F1} m/s contact={game.Local.ContactSpeed:F2} legs={game.damage.LegsIntact} integrity={game.damage.Integrity:F0} tumbled={skid} impacts={hits} lowest={low:F3} travel={travel:F3}"));
+                    Log("gear-limit end",0,true);
+                }
+            if(Wanted("gear-rest"))
+            {
+                Drop(.02f,0,rest,false);
+                yield return Frames(500);
+                var p=game.Local.Position;
+                var q=game.Rotation;
+                bool still=true;
+                for(int i=0;i<600;i++)
+                {
+                    yield return Frames(1);
+                    still&=p==game.Local.Position && q.Equals(game.Rotation) && game.Local.Velocity==Vector3.zero;
+                }
+                Debug.Log($"LOOK gear-rest bit-identical for 600 frames: {still}");
+                Time.timeScale=0;
+                yield return Frames(5);
+                Time.timeScale=1;
+                // Different ground under each shoe.
+                double east=groundEast,north=groundNorth;
+                for(int trial=0;trial<6;trial++)
+                {
+                    float a=trial*61*Mathf.Deg2Rad;
+                    groundEast=east+22*Mathf.Cos(a);
+                    groundNorth=north+22*Mathf.Sin(a);
+                    if(!OceanWorld.TryLand(groundEast,groundNorth,out _,out var normal)) continue;
+                    var pose=Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.Euler(0,trial*61,0);
+                    Drop(.35f,1,pose,false);
+                    for(int i=0;i<540;i++) yield return Frames(1);
+                    Log($"gear-rest {trial} slope {Vector3.Angle(Vector3.up,normal):F1}",0,true);
+                    yield return Still($"gear-rest-{trial}",new Vector3(14,-.4f,17),new Vector3(0,-1.1f,0),50);
+                    yield return Still($"gear-rest-near-{trial}",nearEye,nearAt,38);
+                    if(trial==2) yield return Still("gear-rest-shoe",new Vector3(4.2f,-1.7f,10.2f),new Vector3(2.35f,-2.1f,8.7f),34);
+                }
+                groundEast=east;
+                groundNorth=north;
+            }
+            // The descent key let go at, or soon after, first contact.
+            if(Wanted("gear-release"))
+                foreach(float lever in new[]{.2f,.25f,.35f,.5f,1f})
+                foreach(float hold in new[]{0f,.2f,.6f})
+                {
+                    Drop(.45f,.8f,rest,true);
+                    Set(game,"Throttle",lever);
+                    yield return Fly(FormattableString.Invariant($"gear-release lever {lever:F2} hold {hold:F1}"),9,t=>t<hold ? new[]{Key.C} : Array.Empty<Key>(),3);
+                }
+            // Drives and steering with the shoes loaded.
+            if(Wanted("gear-drive"))
+                foreach(var (name,held,lever) in new[]{("C+W",new[]{Key.C,Key.W},.2f),("W",new[]{Key.W},.2f),("C+D",new[]{Key.C,Key.D},.2f),
+                    ("C+W 60%",new[]{Key.C,Key.W},.6f),("C+E",new[]{Key.C,Key.E},.2f),("Space",new[]{Key.Space},.2f),("H",new[]{Key.H},.2f)})
+                {
+                    Drop(.35f,.8f,rest,true);
+                    bool raised=false;
+                    yield return Fly("gear-drive "+name,9,t=>{
+                        if(t>=0 && !raised) { raised=true; Set(game,"Throttle",lever); if(name=="H") Set(game,"Holding",true); }
+                        return t<0 ? new[]{Key.C} : name!="H" && t<3 ? held : Array.Empty<Key>(); });
+                }
+            if(Wanted("gear-wreck"))
+            {
+                // Lose a leg deep in the stroke, on the rebound and at rest.
+                foreach(float when in new[]{.1f,.35f,.6f,5f})
+                {
+                    Drop(.35f,1.2f,rest,true);
+                    bool cut=false;
+                    yield return Fly(FormattableString.Invariant($"gear-wreck leg lost {when:F2} s after contact"),9,t=>{
+                        if(!cut && t>when) { cut=true; game.damage.Contact(LandingGear.Feet[1],Vector3.up,8,3); }
+                        return new[]{Key.C}; });
+                    Log("gear-wreck end",0,true);
+                    game.damage.Service();
+                    yield return Fly("gear-wreck refit",5,t=>Array.Empty<Key>(),5);
+                }
+            }
+            if(Wanted("gear-rough"))
+            {
+                // The most twisted ground nearby, where the keel can bear.
+                double east=groundEast,north=groundNorth;
+                var found=new System.Collections.Generic.List<(float twist,double e,double n,Quaternion pose)>();
+                for(int a=-60;a<=60;a+=2)
+                for(int b=-60;b<=60;b+=2)
+                for(int turn=0;turn<180;turn+=60)
+                {
+                    double e=east+a*9,n=north+b*9;
+                    if(!OceanWorld.TryLand(e,n,out float d,out var face) || d<3 || face.y<.93f) continue;
+                    var pose=Quaternion.FromToRotation(Vector3.up,face)*Quaternion.Euler(0,turn,0);
+                    float twist=0;
+                    bool dry=true;
+                    for(int i=0;i<4;i++)
+                    {
+                        var at=pose*LandingGear.Feet[i];
+                        dry&=OceanWorld.TryLand(e+at.x,n+at.z,out float y,out _);
+                        twist+=(i is 0 or 3?1:-1)*(y-d-at.y);
+                    }
+                    if(dry) found.Add((Mathf.Abs(twist),e,n,pose));
+                }
+                found.Sort((x,y)=>y.twist.CompareTo(x.twist));
+                int done=0;
+                foreach(var (twist,e,n,pose) in found)
+                {
+                    if(Math.Abs(e-groundEast)+Math.Abs(n-groundNorth)<30) continue;
+                    if(done++==5) break;
+                    groundEast=e;
+                    groundNorth=n;
+                    Drop(.8f,1,pose,true);
+                    yield return Frames(1);
+                    yield return Fly(FormattableString.Invariant($"gear-rough {done} twist {twist:F2}"),12,t=>new[]{Key.C},3);
+                    Log("gear-rough end",0,true);
+                }
+                groundEast=east;
+                groundNorth=north;
+            }
+            if(Wanted("gear-ramp") && game.CargoRamp!=null)
+            {
+                // Ask for the stern gate at the earliest moment, then load it.
+                void Toe(string label)
+                {
+                    var ramp=game.CargoRamp;
+                    var tip=ramp.Root.TransformPoint(ramp.Tip);
+                    float gap=float.PositiveInfinity;
+                    foreach(var hit in Physics.RaycastAll(tip+Vector3.up*2,Vector3.down,6,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                        if(hit.collider is MeshCollider) gap=Mathf.Min(gap,hit.distance-2);
+                    Debug.Log(FormattableString.Invariant($"LOOK gear-ramp {label} open={ramp.Progress:F2} slope={ramp.SlopeDegrees:F2} toe gap={gap*1000:F0} mm"));
+                }
+                game.GetType().GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Walking});
+                Drop(.35f,1,rest,false);
+                bool asked=false;
+                for(int i=0;i<900;i++)
+                {
+                    yield return Frames(1);
+                    if(!asked && game.FreightLanded && (asked=game.ToggleCargoRamp())) Log("gear-ramp requested",i*dt);
+                    if(i is 60 or 120 or 180 or 899) Toe(FormattableString.Invariant($"t={i*dt:F1}"));
+                }
+                yield return Still("gear-ramp",new Vector3(6,-.8f,-29),new Vector3(0,-1.4f,-23),44);
+                foreach(float freight in new[]{1810f,5000f,0f})
+                {
+                    var mass=(ShipMass)Activator.CreateInstance(typeof(ShipMass),Instance,null,new object[]{Sounder.Active,WaterState.Full,0f,freight,0f},null);
+                    game.enabled=false;
+                    for(int i=0;i<400;i++)
+                    {
+                        game.Local.Tick(game,Vector3.zero,dt,game.Rotation,mass);
+                        game.weather.Simulate(game,dt);
+                        game.CargoRamp.Tick(game,dt,true);
+                        yield return Frames(1);
+                    }
+                    Log(FormattableString.Invariant($"gear-ramp {freight:F0} kg"),0);
+                    Toe(FormattableString.Invariant($"{freight:F0} kg"));
+                }
+                game.enabled=true;
+                game.ToggleCargoRamp();
+                yield return Frames(400);
+                game.GetType().GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            }
+            if(Wanted("gear-cost"))
+            {
+                Drop(2,.5f,rest,true);
+                yield return Frames(5);
+                var support=Get(Get(game.Local,"hull"),"support");
+                var fit=(Func<int,Vector3>)support.GetType().GetMethod("Rest",Instance).CreateDelegate(typeof(Func<int,Vector3>),support);
+                for(int pass=0;pass<4;pass++)
+                {
+                    var clock=Stopwatch.StartNew();
+                    Vector3 up=default;
+                    for(int i=0;i<300;i++) up=fit(15);
+                    Debug.Log(FormattableString.Invariant($"LOOK gear-cost fit {clock.Elapsed.TotalMilliseconds/300:F3} ms, up {up.x:F5} {up.z:F5}"));
+                }
+            }
+            Log("gear end",0,true);
+        }
+
         static IEnumerator Run()
         {
             InputSystem.settings.updateMode=InputSettings.UpdateMode.ProcessEventsManually;
@@ -1739,6 +2644,7 @@ namespace Heliopause
                 yield break;
             }
 
+            yield return Gear();
             yield return Hold("cabin");
             if(Sounder.Active)
             {
@@ -1884,6 +2790,11 @@ namespace Heliopause
                 yield return Shot("dusk-ship",-glare*21+across*9+Vector3.up*3.4f,Vector3.up*2.4f+across*2,52);
             }
             yield return Skies();
+            yield return Motions(body.position+ahead*5,light);
+            yield return HerdFeet();
+            for(int kind=0;kind<4;kind++) yield return HerdCost(kind,body.position+ahead*5,light);
+            // Open ground, with no shrub between the animal and the lens.
+            foreach(var species in new[]{0,1,2,3,FaunaPopulation.Riftstalker}) yield return Specimen(species,body.position-ahead*8,light);
             Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
             EditorApplication.Exit(failed?1:0);
         }

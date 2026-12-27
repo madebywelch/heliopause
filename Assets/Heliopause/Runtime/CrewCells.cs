@@ -17,8 +17,8 @@ namespace Heliopause
         readonly Dictionary<int,(int revision,double charge)> sent=new();
         readonly Dictionary<int,int> decks=new();
         readonly List<FuelCell> batch=new();
-        readonly Dictionary<string,(int peer,IReadOnlyList<int> brought,IReadOnlyList<FuelCell> left)> guests=
-            new(StringComparer.OrdinalIgnoreCase);
+        // What each pilot brought and left, by the number they keep if they return.
+        readonly Dictionary<int,(IReadOnlyList<int> brought,IReadOnlyList<FuelCell> left)> guests=new();
         readonly Func<FuelCell,bool> attended;
         float meterAt, waiting;
         bool reaching;
@@ -163,11 +163,10 @@ namespace Heliopause
 
         internal override void Joined(int peer)
         {
-            // A new connection has a new number. The same pilot gets their own
-            // cells back instead of four more.
+            // A returning pilot gets their own cells back instead of four more.
             if(Pilot(peer) is { Sounder:true } pilot)
             {
-                if(guests.TryGetValue(pilot.Identity,out var known)) Ledger.Return(peer,known.brought,known.left);
+                if(guests.TryGetValue(pilot.Peer,out var known)) Ledger.Return(peer,known.brought,known.left);
                 else Ledger.Issue(peer);
                 Remember(pilot,Array.Empty<FuelCell>());
             }
@@ -181,21 +180,19 @@ namespace Heliopause
             foreach(var pilot in crew.Pilots) if(pilot.Peer!=peer && pilot.Sounder) { heir=pilot.Peer; break; }
             var left=Ledger.Depart(peer,decks.TryGetValue(peer,out int deck) && Pilot(deck)?.Sounder==true ? deck : -1,heir);
             decks.Remove(peer);
-            foreach(var pair in guests)
-                if(pair.Value.peer==peer) { guests[pair.Key]=(-1,pair.Value.brought,left); break; }
+            if(guests.TryGetValue(peer,out var known)) guests[peer]=(known.brought,left);
         }
 
-        // Which cells a pilot brought, by their lasting identity.
         void Remember(CrewPilot pilot,IReadOnlyList<FuelCell> left)
         {
             var own=new List<int>(CellLedger.Issued);
-            if(guests.TryGetValue(pilot.Identity,out var known))
+            if(guests.TryGetValue(pilot.Peer,out var known))
                 foreach(int id in known.brought) if(Ledger.Find(id)!=null) own.Add(id);
             foreach(var cell in Ledger.All) if(cell.Home==pilot.Peer && !own.Contains(cell.Id)) own.Add(cell.Id);
-            guests[pilot.Identity]=(pilot.Peer,own,left);
+            guests[pilot.Peer]=(own,left);
         }
 
-        internal override bool Receive(int source,BinaryReader r)
+        internal override Verdict Receive(int source,BinaryReader r)
         {
             var kind=(Kind)r.ReadByte();
             if(crew.IsHost)
@@ -203,44 +200,44 @@ namespace Heliopause
                 var pilot=Pilot(source);
                 if(kind==Kind.Request)
                 {
-                    if(!Decode(r,out var q)) return false;
+                    if(!Decode(r,out var q)) return Verdict.Malformed;
                     var no=pilot==null?CellRefusal.Moved:Decide(pilot,q);
                     if(no!=CellRefusal.None) Send(new[]{(byte)Kind.Refused,(byte)no},source);
-                    return true;
+                    return Verdict.Applied;
                 }
-                if(kind!=Kind.Meter) return false;
+                if(kind!=Kind.Meter) return Verdict.Malformed;
                 for(int n=r.ReadByte();n>0;n--)
                 {
                     int id=r.ReadInt32(),revision=r.ReadInt32();
                     double charge=r.ReadDouble();
-                    if(!(charge is >=0 and <=FuelCell.Capacity)) return false;
+                    if(!(charge is >=0 and <=FuelCell.Capacity)) return Verdict.Malformed;
                     // It may have changed hands while this was on its way.
                     Ledger.Meter(source,id,revision,charge);
                 }
-                return true;
+                return Verdict.Applied;
             }
-            if(source!=0) return false;
+            if(source!=0) return Verdict.Malformed;
             if(kind==Kind.Refused)
             {
                 waiting=0;
                 game.Cells.Refused();
                 var no=(CellRefusal)r.ReadByte();
                 if(reaching) game.CrewNotice(FuelCells.Explain(no));
-                return true;
+                return Verdict.Applied;
             }
-            if(kind is not (Kind.State or Kind.All)) return false;
+            if(kind is not (Kind.State or Kind.All)) return Verdict.Malformed;
             batch.Clear();
             for(int n=r.ReadByte();n>0;n--)
             {
-                if(!Read(r,out var cell)) return false;
+                if(!Read(r,out var cell)) return Verdict.Malformed;
                 batch.Add(cell);
             }
-            if(kind==Kind.All ? !CellLedger.Valid(batch) : batch.Count==0) return false;
+            if(kind==Kind.All ? !CellLedger.Valid(batch) : batch.Count==0) return Verdict.Malformed;
             if(kind==Kind.All) Ledger.Retain(batch);
             // Our own meter is ahead of the copy that has been to the host.
-            foreach(var cell in batch) if(!Ledger.Follow(cell,cell.Ship==crew.LocalPeer)) return false;
+            foreach(var cell in batch) if(!Ledger.Follow(cell,cell.Ship==crew.LocalPeer)) return Verdict.Malformed;
             waiting=0;
-            return true;
+            return Verdict.Applied;
         }
 
         CellRefusal Allowed(CrewPilot actor,in CellRequest q)

@@ -54,6 +54,7 @@ namespace Heliopause
         public void Lift()
         {
             if(settling || Active) return;
+            Seated=false;
             liftStroke=0;
             HoldNormal=GroundNormal;
             lifting=Active=true;
@@ -728,24 +729,37 @@ namespace Heliopause
                 if(heel.sqrMagnitude+heelRate.sqrMagnitude<.000001f) heel=heelRate=Vector2.zero;
             }
             if(!lifting || !Offshore) DriftVelocity=Vector3.zero;
+            var mass=load??game.Mass;
+            hull.Carry(mass);
             if(!Active)
             {
                 if(!game.InOrbit)
                 {
-                    if(hull.SupportChanged(game))
+                    // Freight rolling aboard or a lost leg disturbs a ship
+                    // that has already come to rest.
+                    bool shifted=hull.SupportChanged(game);
+                    if(shifted || Mathf.Abs(mass.Kilograms-seatedMass)>3) Seated=false;
+                    if(shifted || Sprung && !Seated)
                     {
                         Physics.SyncTransforms();
                         Surface(game);
                         hull.FitLandingPlane(game,prior,elevation,ref groundNormal);
                     }
+                    if(Ride(game,default,0,dt,prior,mass,default,default)) return;
+                    // A wreck settles on what is left. Ease it both ways, as a
+                    // step here would jolt everyone aboard. Only rock or soil
+                    // against the bare hull may push it up at once.
+                    Velocity=Vector3.zero;
                     float rest=hull.Floor(game,elevation,groundNormal);
-                    altitudeMetres=Mathf.Max(rest,Mathf.Lerp(Position.y,rest,1-Mathf.Exp(-5*dt)));
+                    double gap=rest-altitudeMetres;
+                    altitudeMetres+=System.Math.Abs(gap)<.0002 ? gap :
+                        System.Math.Min(gap*(1-Mathf.Exp(-5*dt)),.5*dt);
+                    altitudeMetres=System.Math.Max(altitudeMetres,Mathf.Min(rest,hull.Keel(game,elevation)));
                 }
                 return;
             }
             float height=Position.y;
             float power=game.DriveReady?game.Throttle:0;
-            var mass=load??game.Mass;
             float accelerationScale=mass.AccelerationScale, dragScale=mass.DragScale;
             var wind=game.weather.Airflow.Wind;
             float air=Squall.DensityAt(height);
@@ -772,17 +786,20 @@ namespace Heliopause
             coast=null;
             Physics.SyncTransforms();
             Surface(game);
-            if(!Offshore) hull.FitLandingPlane(game,prior,elevation,ref groundNormal);
+            // Loaded struts set the pose, so only the ground under them matters.
+            if(!Offshore) hull.FitLandingPlane(game,prior,elevation,ref groundNormal,!Sprung);
             // A low trough alone must not terminate liftoff before the next crest.
             if(power<.2f || input.y<0 || Clearance>=2.5f && (!Offshore || height-elevation>=2.5f))
                 lifting=false;
             if(lifting && input.y==0) input.y=1;
+            // Near the ground the hull stands in the boundary layer. The full free
+            // stream would push a ship on its struts along faster than its shoes hold.
+            var lee=Offshore ? wind : wind*Mathf.SmoothStep(.15f,1,Clearance/3);
+            if(Ride(game,input,power,dt,prior,mass,lee,correction)) return;
             float relief=elevation*(1-Mathf.InverseLerp(ContactBand*.6f,ContactBand,height));
             float h=Mathf.Max(0,height-relief);
             var gravity=Vector3.down*Orbit.GravityAt(height);
-            // Shield a sliding hull in the ground boundary layer. Full
-            // free-stream drag can overpower static friction in a squall.
-            if(Tumbling && !Offshore) wind*=Mathf.SmoothStep(.15f,1,Clearance/3);
+            if(Tumbling) wind=lee;
             var v=Velocity;
             for(float left=dt;left>0;left-=1f/90)
             {
@@ -841,6 +858,11 @@ namespace Heliopause
             int section=0;
             float floor=Offshore ? elevation :
                 hull.GroundContact(game,groundNormal,elevation,out point,out normal,out section);
+            if(sag>0)
+            {
+                floor=Mathf.Max(floor-sag,Mathf.Min(floor,hull.Keel(game,elevation)));
+                sag=sag<.0002f ? 0 : sag*Mathf.Exp(-4*dt);
+            }
             if(entrySpeed>=0 && altitudeMetres<=floor+.001f)
             {
                 ClearContact();
@@ -915,6 +937,7 @@ namespace Heliopause
         {
             Tumbling=HullRest=false;
             AngularVelocity=Vector3.zero;
+            Unload();
             quietTime=crushDelay=scrapeDelay=0;
             scrapeEast=double.NaN;
         }

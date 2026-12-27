@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0026 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0028 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -125,7 +125,7 @@ Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual fli
 1. Return to real time. Aim the nose straight down and increase to full throttle. The ship carries its orbital velocity into the dive, so expect to travel downrange. You can also hold **C** to thrust toward the ground without pitching over.
 2. **Full throttle keeps pushing near the ground.** In tests a steep dive from 145 km took 46 to 53 seconds to reach 80 m above sea level, with more than 800 m/s of downward speed remaining. For a steep approach over low ground, start braking with **H** around 3 km above the surface. Brake sooner if the stopping distance or terrain calls for it. The glow fades as you slow. Scorch marks remain on the nose and flanks for the session.
 3. Check vertical speed and stopping distance on Flight. **TERRAIN** warns of a predicted collision or hard splashdown. **PULL UP** means impact is imminent. Use **H** to brake or **Space** to climb. **R** levels the ship. Deploy the gear with **L** over land and use small translation inputs to position the ship.
-4. With the throttle at 20%, hold **C** to lower the ship. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can disable the drive and rupture the pressure hull.
+4. With the throttle at 20%, hold **C** to lower the ship. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. The jets hand the weight to the four struts as the shoes press down. Release **C** early and the ship sets itself down after about 1.5 seconds, once all four shoes bear. Steer to lean on one leg first, or press **H** to keep hovering with the shoes on the ground. Loaded shoes lock out the drives and bring the lever back to 20%, so press **Space** to move. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can disable the drive and rupture the pressure hull.
 5. The outer cover opens before the two stair flights unfold. Allow about three seconds. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship. Open the exterior doors only on dry ground.
 
 ### Water entry
@@ -244,20 +244,22 @@ The suit supplies **10 minutes** of oxygen outside, in rooms open to the exterio
 
 ## Fly with friends
 
-One host and up to three guests can fly together. Everyone needs the same build on a trusted private network. Each installation saves a pilot name and ID locally. Sessions use direct TCP on port 47835 with no accounts, authentication, encryption or relay. Keep this port private.
+One host and up to three guests can fly together. Everyone needs the same build on a trusted private network. Each installation saves a pilot name and, for each host address, a private key that lets you return as the same pilot. Sessions use direct TCP on port 47835 with no accounts, authentication, encryption or relay. Keep this port private.
 
 1. Choose **Multiplayer** on the title screen. Enter a pilot name, check **Your address** and choose **Start hosting**. The host binds only that address. Use your LAN or private VPN IPv4 address. The address 127.0.0.1 stays on one machine.
 2. Press **F2** to copy the address. Friends choose **Multiplayer**, **Join a session**, enter the host address and click **Join flight**. Each pilot starts in their own ship in a nearby clearing.
 3. Press **F2** and **Invite**. The other pilot opens **F2** and chooses **Accept**. Once both ships are parked on dry ground within 250 m, select **Board** on the other pilot’s row. Boarding moves you into their aisle. Your ship stays parked.
 4. Walk around or use the hatch with **E** when landed. The owner flies. **F2** and **Return to my ship** brings you home, including during flight. Leaving the party or losing your captain returns you to your own ship. Ending the host session returns everyone to the title.
 
-The captain books freight. A visitor can collect a case, lock it aboard or deliver it. A case in someone's hands prevents launch. If that person disconnects, an unshipped case returns to the terminal and a previously loaded case returns to its rack. Stay aboard the same party ship through delivery. Each helper who handled the case receives 20% of the positive margin, rounded down, without reducing the captain's payment. **F2** shows the shared hold.
+The captain books freight. A visitor can collect a case, lock it aboard or deliver it. A case in someone's hands prevents launch. If that person disconnects, an unshipped case returns to the terminal and a previously loaded case returns to its rack. Stay aboard the same party ship through delivery. Each helper who handled the case receives 20% of the positive margin, rounded down, without reducing the captain's payment. **F2** shows the shared hold. It also shows the delay and traffic of your link, or of every link if you are the host.
+
+If a door, a case or an invitation does not respond, a message says why. If joining fails, it names the cause: a different build, different networking, different ground, a full session or a pilot name the host cannot accept.
 
 Fuel cells work across the crew. Take one from a friend's dock, carry it to their trike or bring it home to yours. When two pilots reach for the same cell, the first gets it. If someone disconnects while carrying one, it stays in the dock of the ship they were aboard. A pilot who rejoins finds the same cells with the charge they had. A cell still aboard another ship when that ship leaves the session comes back to you through freight recovery.
 
 Flight continues with the roster, inventory and settings open. Give yourself room before using them. The host keeps the clock, weather, waves, impact scars, fallen trees and animal deaths consistent across the session. Nearby pilots see the same moving herds and marine life. Each captain flies their own ship. The crew can see hull damage, ice, gear, trikes, equipment, compartments and freight terminals. Visitors can operate fittings, including lockers and reading lights. The captain controls the drive and life support.
 
-Rejoin a running session with the same pilot ID to recover your inventory. Ending the host session ends this shared world. Solo saves stay separate.
+Rejoin a running session from the same installation and host address to get your pilot number and inventory back. Ending the host session ends this shared world. Solo saves stay separate.
 
 ## Install and update on Mac
 

@@ -10,7 +10,7 @@ namespace Heliopause
     public sealed class ShipAir
     {
         public enum Room { Cabin, Engineering, Cargo, WetRoom }
-        const double Standard=101.3f;
+        internal const double Standard=101.3f;
         const int All=15;
         struct Gas
         {

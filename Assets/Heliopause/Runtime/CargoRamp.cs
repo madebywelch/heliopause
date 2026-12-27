@@ -32,6 +32,10 @@ namespace Heliopause
         Quaternion previousTilt;
         float previousSlide;
         int motionFrame=-1;
+        // The struts have moved the deck since the toe was fitted.
+        bool shifted;
+        float fitted;
+        bool measured;
 
         public CargoRamp(Transform ship,bool contacts=true)
         {
@@ -148,9 +152,22 @@ namespace Heliopause
             {
                 bool occupied=requested
                     ? BlocksLowering(game.transform.position) || game.Crew?.RampSweepBlocked==true
-                    : Blocked(game.transform.position) || game.Crew?.RampBlocked==true || game.Trike?.BlocksRamp==true;
-                if(!occupied && (!requested || !Safe || CanDeploy(game)))
+                    : InUse(game);
+                // Hold the gate until the struts stop moving, then measure.
+                if(!occupied && (!requested || !Safe || game.Local.Settled && CanDeploy(game)))
                     Pose(Mathf.MoveTowards(Progress,target,dt/Duration),SlopeDegrees);
+                (fitted,measured)=(SlopeDegrees,true);
+            }
+            if(Safe) shifted=false;
+            else if(!game.Local.Settled) shifted=true;
+            // Freight changes the ride height. Follow it with the toe once
+            // the deck is still and nobody is on or under the ramp.
+            if(Open && requested && SlopeDegrees!=0 && measured && game.FreightLanded && game.Local.Settled &&
+                (shifted || fitted!=SlopeDegrees) && !InUse(game))
+            {
+                if(shifted) fitted=Fit(out float slope) ? slope : SlopeDegrees;
+                shifted=false;
+                Pose(Progress,Mathf.MoveTowards(SlopeDegrees,fitted,2*dt));
             }
             LightWork(!Safe && game.systems.IsOn("Deck"));
         }
@@ -164,6 +181,9 @@ namespace Heliopause
             run=Run-4*Stroke*(1-Phase(progress,.50f,.91f));
             return Hinge+tilt*new Vector3(0,run,-4*Step);
         }
+
+        bool InUse(Expedition game) => Blocked(game.transform.position) ||
+            game.Crew?.RampBlocked==true || game.Trike?.BlocksRamp==true;
 
         public void Pose(float progress,float slopeDegrees)
         {

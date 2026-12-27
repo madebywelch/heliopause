@@ -130,10 +130,10 @@ namespace Heliopause
             dt=float.IsFinite(dt)?Mathf.Clamp(dt,0,.25f):0;
             float blend=1-Mathf.Exp(-18*dt);
             var origin=Find(me.Aboard);
-            var observer=me.Aboard==me.Peer?me.Frame:game.ObserverShip;
+            var observer=game.Crew.Berth;
             foreach(var view in views) view.Deck(this,origin,observer,dt);
             foreach(var view in views)
-                view.Person(game,view.Peer==me.Peer?null:Find(view.Pilot.Aboard),dt,blend);
+                view.Person(game,view.Peer==me.Peer?null:Find(view.Pilot.Aboard),observer,dt,blend);
         }
 
         public void Dispose()
@@ -157,10 +157,15 @@ namespace Heliopause
             internal Vector3 position;
             internal Quaternion rotation;
             internal bool visible;
+            // Smoothed in whatever the feet belong to, a deck or the ground.
             Vector3 feet, walking;
             Quaternion facing;
+            Place spot;
+            // As drawn, in the observer's frame.
+            Vector3 drawn, pace;
+            Quaternion heading=Quaternion.identity;
             int aboard=-1;
-            bool external, seated;
+            bool external, seated, grounded;
 
             internal View(int peer) => Peer=peer;
 
@@ -197,13 +202,23 @@ namespace Heliopause
                 game.Crew.Get<CrewTracks>()?.Ship(Peer,position,rotation,model,motion,ship);
             }
 
-            internal void Person(Expedition game,View deck,float dt,float blend)
+            // Someone on a deck moves with it. Someone on the ground does not,
+            // even while the ship beside them rocks, or after it has gone.
+            internal void Person(Expedition game,View deck,in CrewFrame observer,float dt,float blend)
             {
                 ref var frame=ref Pilot.Frame;
-                if(deck==null || !deck.visible || game.Feet==null || game.Crew.Get<CrewTrikes>()?.Riding(Peer)==true ||
-                    !float.IsFinite(frame.Feet.sqrMagnitude) || !float.IsFinite(frame.Walking.sqrMagnitude) ||
-                    !float.IsFinite(frame.Pitch) || !(Quaternion.Dot(frame.Facing,frame.Facing) is >1e-8f and <float.PositiveInfinity) ||
-                    (game.eyes.transform.position-(deck.position+deck.rotation*frame.Feet)).sqrMagnitude>350*350)
+                Vector3 target=default;
+                Quaternion turn=default;
+                bool ground=frame.Grounded;
+                bool placed=deck!=null && (ground ? CrewCoordinates.Relative(observer,frame.Spot,out target,out turn) :
+                    deck.visible && frame.Deck==deck.Peer);
+                if(placed && !ground)
+                {
+                    target=deck.position+deck.rotation*frame.Feet;
+                    turn=deck.rotation;
+                }
+                if(!placed || game.Feet==null || game.Crew.Get<CrewTrikes>()?.Riding(Peer)==true ||
+                    (game.eyes.transform.position-target).sqrMagnitude>350*350)
                 {
                     suit?.Hide();
                     aboard=-1;
@@ -211,17 +226,50 @@ namespace Heliopause
                 }
                 // Board, return and seat changes are discrete. Interpolating
                 // between their deck coordinates would walk through bulkheads.
-                bool snap=aboard!=deck.Peer || seated || frame.Seated || (feet-frame.Feet).sqrMagnitude>4;
-                aboard=deck.Peer;
+                bool snap=aboard!=frame.Deck || seated || frame.Seated;
+                // Stepping off the treads changes what the feet belong to, not
+                // where they are. Carry the drawn position across.
+                if(!snap && ground!=grounded)
+                {
+                    if(ground)
+                    {
+                        spot=Place.Of(observer).Tread(observer.Rotation*drawn);
+                        facing=(observer.Rotation*heading).normalized;
+                        walking=observer.Rotation*pace;
+                    }
+                    else
+                    {
+                        var back=Quaternion.Inverse(deck.rotation);
+                        feet=back*(drawn-deck.position);
+                        facing=(back*heading).normalized;
+                        walking=back*pace;
+                    }
+                }
+                grounded=ground;
+                aboard=frame.Deck;
                 seated=frame.Seated;
-                float t=snap?1:blend;
-                feet=Vector3.Lerp(feet,frame.Feet,t);
-                walking=Vector3.Lerp(walking,frame.Walking,t);
-                facing=snap?frame.Facing.normalized:Quaternion.Slerp(facing,frame.Facing.normalized,t);
+                if(ground)
+                {
+                    var step=Vector3.zero;
+                    snap|=!CrewCoordinates.Translate(spot,frame.Spot,out step,out _) || step.sqrMagnitude>4;
+                    spot=snap ? frame.Spot : spot.Offset(step*blend);
+                    walking=snap ? frame.Stride : Vector3.Lerp(walking,frame.Stride,blend);
+                    facing=snap ? frame.Heading.normalized : Quaternion.Slerp(facing,frame.Heading.normalized,blend);
+                    if(!CrewCoordinates.Relative(observer,spot,out drawn,out turn)) drawn=target;
+                }
+                else
+                {
+                    snap|=(feet-frame.Feet).sqrMagnitude>4;
+                    float t=snap?1:blend;
+                    feet=Vector3.Lerp(feet,frame.Feet,t);
+                    walking=Vector3.Lerp(walking,frame.Walking,t);
+                    facing=snap?frame.Facing.normalized:Quaternion.Slerp(facing,frame.Facing.normalized,t);
+                    drawn=deck.position+deck.rotation*feet;
+                }
+                heading=turn*facing;
+                pace=turn*walking;
                 suit??=new CrewSuit(game,Peer);
-                suit.Show(deck.position+deck.rotation*feet,deck.rotation*facing,frame.Pitch,
-                    deck.rotation*walking,seated,frame.Crouched,dt,
-                    feet,deck.external);
+                suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external);
                 if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
                 Shipment carried=null;
                 foreach(var job in deck.Pilot.Freight)

@@ -156,19 +156,19 @@ namespace Heliopause
         internal bool Riding(int peer) => peer==crew.LocalPeer ? game.Trike?.Riding==true :
             states.TryGetValue(peer,out var pose) && pose.Riding && Pilot(peer)?.Aboard==peer;
 
-        internal override bool Receive(int source,BinaryReader reader)
+        internal override Verdict Receive(int source,BinaryReader reader)
         {
-            if(!Pose.Read(reader,out var pose)) return false;
+            if(!Pose.Read(reader,out var pose)) return Verdict.Malformed;
             var owner=Pilot(source);
-            if(owner==null || source==crew.LocalPeer) return true;
-            if(!owner.Sounder) return false;
+            if(owner==null || source==crew.LocalPeer) return Verdict.Ignored;
+            if(!owner.Sounder) return Verdict.Malformed;
             if(owner.Aboard!=source)
             {
-                if(!pose.Docked) return true;
+                if(!pose.Docked) return Verdict.Ignored;
                 pose.Servicing=false;
             }
             states[source]=pose;
-            return true;
+            return Verdict.Applied;
         }
 
         internal override void Joined(int peer)

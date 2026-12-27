@@ -758,7 +758,7 @@ namespace Heliopause
                 var course=p.Travel.sqrMagnitude>.0001f?p.Travel:Vector2.up;
                 var drift=(p.Direction*course.y+new Vector2(p.Direction.y,-p.Direction.x)*course.x)
                     *Blend(.015f,.37f,p.Speed);
-                float pace=FaunaModels.Pace(p.Speed,p.TurnRate,p.Scale,course);
+                float pace=FaunaModels.Pace(in p);
                 motions[herd]=new Vector3(drift.x,drift.y,Blend(.015f,.37f,pace));
                 GrazerPose(grazers,PoseStride*herd++,in p);
             }

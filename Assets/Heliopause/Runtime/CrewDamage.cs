@@ -127,15 +127,20 @@ namespace Heliopause
             return wire.BaseStream.Position==wire.BaseStream.Length?state:null;
         }
 
-        internal override bool Receive(int source,BinaryReader reader)
+        internal override Verdict Receive(int source,BinaryReader reader)
         {
+            bool remote=source!=crew.LocalPeer && Pilot(source)!=null;
             if(reader.BaseStream.Length-reader.BaseStream.Position==FinishSize)
-                return source!=crew.LocalPeer && For(source)?.ApplyFinish(reader)==true;
+            {
+                var hull=remote?For(source):null;
+                if(!(hull??new Snapshot()).ApplyFinish(reader)) return Verdict.Malformed;
+                return hull==null ? Verdict.Ignored : Verdict.Applied;
+            }
             var state=Decode(reader);
-            if(state==null) return false;
-            if(source!=crew.LocalPeer && Pilot(source)!=null && (For(source)?.Revision??0)<state.Revision)
-                ships[source]=state;
-            return true;
+            if(state==null) return Verdict.Malformed;
+            if(!remote || (For(source)?.Revision??0)>=state.Revision) return Verdict.Ignored;
+            ships[source]=state;
+            return Verdict.Applied;
         }
 
         internal override void Joined(int peer)

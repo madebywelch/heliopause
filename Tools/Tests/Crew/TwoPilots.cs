@@ -33,7 +33,6 @@ namespace Heliopause
         }
 #endif
         const string Captain="Rowan", Visitor="Linden";
-        const string A="4111111111114111a111111111111111", B="4222222222224222a222222222222222";
         static readonly string Role=Environment.GetEnvironmentVariable("CREW_ROLE");
         static readonly string Run=Environment.GetEnvironmentVariable("CREW_RUN");
         static bool installed;
@@ -60,7 +59,7 @@ namespace Heliopause
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
-            if(installed || string.IsNullOrEmpty(Role)) return;
+            if(installed || Role is not ("host" or "guest")) return;
             installed=true;
             var runner=new GameObject("Two-pilot acceptance probe");
             DontDestroyOnLoad(runner);
@@ -122,9 +121,9 @@ namespace Heliopause
         {
             Verify(Application.identifier=="test.crew.expedition" && AudioListener.volume==0,
                 $"isolated test preferences, volume {AudioListener.volume} before connection");
-            // The two launches on one Mac would normally share a stored pilot identity.
-            var id=typeof(CrewSession).GetField("identity",BindingFlags.Instance|BindingFlags.NonPublic);
-            id.SetValue(crew,IsHost?A:B);
+            // The two launches on one Mac share stored preferences. Keep each
+            // pilot's own secret between visits, as two Macs would.
+            crew.Shelf=Role+".";
             crew.OpenMenu();
             Verify(crew.MenuOpen && game.AtTitle,"multiplayer menu opens at title");
             crew.Name=IsHost?Captain:Visitor;
@@ -149,8 +148,8 @@ namespace Heliopause
                 "world, suit, vessel and vehicle replication active on this connection");
             var leader=Array.Find(crew.Pilots,p=>p?.Name==Captain);
             var visitor=Array.Find(crew.Pilots,p=>p?.Name==Visitor);
-            Verify(leader!=null && visitor!=null && leader.Identity==A && visitor.Identity==B,
-                "two named pilots have distinct identities");
+            Verify(leader!=null && visitor!=null && leader.Peer==0 && visitor.Peer==1,
+                "the host is pilot 0 and the guest is pilot 1, however often they rejoin");
             host=leader.Peer; guest=visitor.Peer;
             Verify(host!=guest && crew.LocalPeer==(IsHost?host:guest) && crew.IsHost==IsHost &&
                 crew.Me.Peer==crew.LocalPeer && crew.Me.Aboard==crew.LocalPeer,"local peer owns its initial ship");
@@ -239,24 +238,17 @@ namespace Heliopause
                 Math.Abs(weather.Airflow.Seconds-crew.WeatherTime)<.15);
             var front=crew.SharedWeather;
             var source=Find(host).Frame;
-            Verify(front.Valid() && front.World==source.World &&
+            Verify(front.Valid(crew.WeatherTime-game.EcologyTime,crew.WeatherTime) && front.World==source.World &&
                 Math.Abs(front.East-source.Latitude*OceanWorld.Radius)<5 &&
                 Math.Abs(front.North-source.Longitude*OceanWorld.Radius)<5,"rain centred on host berth");
             double orbital=BinarySystem.Time, age=game.EcologyTime;
-            Verify(Math.Abs(front.Seconds-front.Departure-age)<.16,"shared ecology measures time since departure");
-            front.Departure=front.Start+1;
-            Verify(!front.Valid(),"reject a storm predating the shared session");
-            try
-            {
-                var first=new FaunaContact { Herd=57, Species=0, Rank=2 };
-                var second=first;
-                BinarySystem.Advance(30*FaunaPopulation.YearSeconds);
-                Verify(age>=0 && game.EcologyTime==age &&
-                    FaunaPopulation.Profile(ref first,age) && FaunaPopulation.Profile(ref second,game.EcologyTime) &&
-                    first.Id==second.Id && first.AgeYears==second.AgeYears,
-                    "private orbital acceleration preserves the shared herd generation and age");
-            }
-            finally { BinarySystem.Reset(orbital); }
+            Verify(age==orbital && age>=0,"planets, growth and herds read one session clock");
+            Verify(!front.Valid(front.Start+3,1e10) && !front.Valid(0,front.Start-1),
+                "reject a storm that predates the session or has not started");
+            var private30=new Orbit();
+            private30.Advance(30*60);
+            Verify(private30.Epoch>1700 && BinarySystem.Time==orbital && game.EcologyTime==age,
+                "a pilot's own 30x orbit never moves the shared clock");
             yield return Sync("shared-rain");
             if(IsHost) Verify(panel.Set(game,WeatherPreset.Live),"host restores procedural weather");
             yield return Wait("shared rain cell cleared",()=>panel.Selected==WeatherPreset.Live);
@@ -768,6 +760,14 @@ namespace Heliopause
             }
             yield return Wait("stern sealed and clear on both stations",()=>!crew.RampBlocked &&
                 game.ObservedRamp.Safe && !game.DoorOpen);
+            // Neither the ship nor the network may nudge someone on the ground.
+            if(IsHost)
+            {
+                var suit=GameObject.Find("Crew "+guest);
+                yield return Wait("the guest's boots stay put on the captain's screen",()=>Find(guest).Frame.Grounded &&
+                    CrewCoordinates.Relative(crew.Berth,Find(guest).Frame.Spot,out var ground,out _) &&
+                    suit && suit.activeSelf && Vector3.Distance(suit.transform.position,ground)<.005f);
+            }
             yield return Sync("resealed");
             if(!IsHost)
             {
@@ -869,6 +869,7 @@ namespace Heliopause
             keys=InputSystem.AddDevice<Keyboard>();
             InputSystem.AddDevice<Mouse>();
             stage="replication packet checks";
+            NetChecks.Run(Verify);
             CheckPlantPackets();
             WildlifeChecks();
             MortalityChecks();
@@ -884,6 +885,7 @@ namespace Heliopause
             yield return Connect();
             yield return Roster();
             CheckOwnedTrike();
+            yield return Strangers();
             yield return SharedWeather();
             yield return SharedTerrain();
             yield return WildlifePair();

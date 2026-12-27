@@ -143,8 +143,9 @@ namespace Heliopause
 
         internal Vector3 BankShift(int world) => BankShift(Flow(world), Seconds);
         public float Seconds => (float)elapsed;
-        internal bool SharedSea { get; set; }
-        internal double SeaTime => SharedSea ? elapsed : Time.timeAsDouble;
+        // Waves are a function of place and weather time. Loading the same
+        // save, or arriving late, finds the same sea.
+        internal double SeaTime => elapsed;
 
         // A pair of migrating pressure centres on opposite hemispheres bends
         // the fronts into spiral bands. Their bearing and extent are seeded.
@@ -333,6 +334,21 @@ namespace Heliopause
             Discharge = ship.Discharge - offset;
             DischargeStrength = ship.DischargeStrength;
             return column;
+        }
+
+        // Take the session's time as given. It is already smooth, so there is
+        // nothing to filter. After a suspension, resample instead of
+        // integrating a gust that nobody felt.
+        public void Follow(double seconds, float altitude, Vector3 location)
+        {
+            double step = seconds - elapsed;
+            if (!(step >= 0 && step <= .75))
+            {
+                Seek((float)seconds, altitude, location);
+                return;
+            }
+            Tick((float)step, altitude, location);
+            elapsed = seconds;
         }
 
         public void Tick(float dt, float altitude, Vector3 location)

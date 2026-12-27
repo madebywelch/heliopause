@@ -75,29 +75,29 @@ namespace Heliopause
 
         internal override void Left(int peer) => ships.Remove(peer);
 
-        internal override bool Receive(int source,BinaryReader reader)
+        internal override Verdict Receive(int source,BinaryReader reader)
         {
             int count=game.joinery.FittingCount;
-            if(reader.BaseStream.Length-reader.BaseStream.Position!=7+count) return false;
+            if(reader.BaseStream.Length-reader.BaseStream.Position!=7+count) return Verdict.Malformed;
             ushort switches=reader.ReadUInt16();
             float temperature=reader.ReadSingle();
             byte flags=reader.ReadByte();
             if((switches&~CabinSystems.SwitchMask)!=0 || !(temperature is >=-273.15f and <=1000) ||
-                flags>3) return false;
+                flags>3) return Verdict.Malformed;
             // Only host replays may seed an already parked vessel for a new
             // observer. A visiting player cannot publish the borrowed deck.
             bool known=ships.TryGetValue(source,out var ship);
             if(source==crew.LocalPeer || Pilot(source)?.Aboard!=source && (known || crew.IsHost))
             {
                 reader.BaseStream.Position+=count;
-                return true;
+                return Verdict.Ignored;
             }
             if(!known) ships[source]=ship=new State(count);
             ship.Switches=switches;
             ship.Celsius=temperature;
             ship.Flags=flags;
             ship.Revision++;
-            return reader.Read(ship.Fittings,0,count)==count;
+            return reader.Read(ship.Fittings,0,count)==count ? Verdict.Applied : Verdict.Malformed;
         }
 
         internal void Follow(bool changed,bool powerChanged)

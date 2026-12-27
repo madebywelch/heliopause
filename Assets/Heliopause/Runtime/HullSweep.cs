@@ -88,7 +88,7 @@ namespace Heliopause
 
         readonly LandingSupport support=new();
         int sampledMask=-1;
-        bool fitted;
+        bool fitted,keelRest;
         Vector3 crestNormal;
         MeshCollider lastIsland;
         float timberLevel=float.NegativeInfinity;
@@ -132,6 +132,28 @@ namespace Heliopause
                 return ground-LandingGear.Feet[0].y;
             return OceanWorld.TryLand(east,north,out float deck,out normal) ? deck : float.NegativeInfinity;
         }
+
+        internal void Carry(in ShipMass mass)
+        {
+            support.load=mass.StrutLoad;
+            support.trim=mass.Trim;
+        }
+
+        // The ground under four working struts, or null when something else
+        // holds the hull up. A parked ship can also bear on a crest or a trunk.
+        internal LandingSupport Struts(bool parked)
+        {
+            if(!fitted || sampledMask!=15 || parked && (keelRest || float.IsFinite(timberLevel))) return null;
+            foreach(float level in support.pad) if(!float.IsFinite(level)) return null;
+            return support;
+        }
+
+        // Lowest deck height, above the elevation, that keeps the rigid hull
+        // clear of the ground and of a trunk that it has already met.
+        internal float Belly(Vector3 up,float elevation) => Mathf.Max(support.Belly(up),
+            timberLevel-elevation-Vector3.Dot(up,timberPoint));
+        internal float Keel(Expedition game,float elevation) =>
+            elevation+Belly(Quaternion.Inverse(game.Rotation)*Vector3.up,elevation);
 
         void FindCrest(double east,double north,float elevation)
         {
@@ -200,15 +222,16 @@ namespace Heliopause
             if(vertical.y>.74f) FindCrest(east,north,elevation);
         }
 
-        public void FitLandingPlane(Expedition game,Quaternion prior,float elevation,ref Vector3 normal)
+        public void FitLandingPlane(Expedition game,Quaternion prior,float elevation,ref Vector3 normal,bool level=true)
         {
             terrainPose=prior;
             terrainEast=game.Local.Latitude*OceanWorld.Radius;
             terrainNorth=game.Local.Longitude*OceanWorld.Radius;
             terrainHeight=game.Local.Position.y;
             Sample(game,prior,elevation,true);
-            if(!fitted || (prior*Vector3.up).y<.74f) return;
+            if(!fitted || !level || (prior*Vector3.up).y<.74f) return;
             var up=support.Rest(sampledMask);
+            keelRest=support.Height(up,sampledMask,out _)<support.Belly(up)+.01f;
             normal=Quaternion.Euler(0,game.Attitude.x,0)*new Vector3(-up.x,up.y,-up.z);
         }
 

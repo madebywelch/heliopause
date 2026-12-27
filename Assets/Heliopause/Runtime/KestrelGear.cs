@@ -10,14 +10,20 @@ namespace Heliopause
     sealed class KestrelGear : IDisposable
     {
         internal const float Ankle=.244f;
-        internal static readonly Vector3[] Feet={
+        // The export shows the struts 54 mm short of straight torque links.
+        // At rest the hull rides this much lower, a third of the way down.
+        internal const float Sag=.075f;
+        static readonly Vector3[] soles={
             new(-2.37f,-2.25f,8.78f),new(2.37f,-2.25f,8.78f),
             new(-3.77f,-2.25f,-9.52f),new(3.77f,-2.25f,-9.52f)
         };
+        // The rake draws each shoe inboard as its piston slides home.
+        internal static readonly Vector3[] Feet={ Loaded(0),Loaded(1),Loaded(2),Loaded(3) };
+        static Vector3 Loaded(int i) => soles[i]+Axis(i)*(Sag/Axis(i).y);
         internal static Vector3 Socket(int i) => new((i%2==0?-1:1)*(i<2?2.1f:3.25f),i<2?-.68f:-.39f,i<2?8.1f:-8.7f);
         static Vector3 Joint(int i) => Feet[i]+Vector3.up*Ankle;
-        static Vector3 Axis(int i) => (Socket(i)-Vector3.up*.14f-Joint(i)).normalized;
-        static Vector3 Toe(int i) => Vector3.ProjectOnPlane(Feet[i]-Socket(i),Vector3.up).normalized;
+        static Vector3 Axis(int i) => (Socket(i)-soles[i]-Vector3.up*(.14f+Ankle)).normalized;
+        static Vector3 Toe(int i) => Vector3.ProjectOnPlane(soles[i]-Socket(i),Vector3.up).normalized;
 
         enum Piece { Shoe, Slider, Piston, Guides, Lower, Upper, Body, Socket }
         readonly Segment[] pieces=new Segment[(int)Piece.Socket+1];
@@ -140,7 +146,7 @@ namespace Heliopause
         {
             socket=Socket(i);
             hinge=socket-Vector3.up*.14f;
-            ankle=Joint(i);
+            ankle=soles[i]+Vector3.up*Ankle;
             toe=Toe(i);
             axis=Axis(i);
             length=(hinge-ankle).magnitude;
@@ -201,7 +207,7 @@ namespace Heliopause
             // with its oval well and hoist the cassette behind the lip.
             float pack=Mathf.SmoothStep(0,1,fold/.42f);
             float lift=Mathf.SmoothStep(0,1,(fold-.30f)/.70f);
-            float stroke=Mathf.Lerp(-travel/axis.y,.233f*length,pack);
+            float stroke=Mathf.Lerp((Sag-travel)/axis.y,.233f*length,pack);
             var shift=axis*stroke;
             var pivot=Quaternion.Slerp(Quaternion.identity,Quaternion.FromToRotation(axis,up),lift);
             var yaw=Quaternion.Slerp(Quaternion.identity,Quaternion.FromToRotation(toe,Vector3.forward*Mathf.Sign(toe.z)),lift);
@@ -216,13 +222,16 @@ namespace Heliopause
             Move(Piece.Body,mount,bearing);
             Move(Piece.Slider,lower,bearing);
             Move(Piece.Shoe,lower,foot);
-            void Ram(Piece id,float t,float span)
+            void Ram(Piece id,float t,float span,float slack)
             {
                 Move(id,lower+bearing*axis*(length*t),bearing*shaft);
-                Parts[(int)id].localScale=new Vector3(1,1,1-stroke/(length*span));
+                Parts[(int)id].localScale=new Vector3(1,1,1-slack/(length*span));
             }
-            Ram(Piece.Piston,.144f,.392f);
-            Ram(Piece.Guides,.112f,.483f);
+            // The chrome slides whole into the chamber. It is modelled to end
+            // at the wiper, so cover the last few centimetres of extension.
+            // The guide rods end in open glands and always need trimming.
+            Ram(Piece.Piston,.144f,.392f,Mathf.Min(0,stroke));
+            Ram(Piece.Guides,.112f,.483f,stroke);
 
             // The same two fixed link lengths as the Blender mechanism.
             var start=a+shift;

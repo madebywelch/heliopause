@@ -31,12 +31,41 @@ namespace Heliopause
             return true;
         }
 
+        // The same frame, looking at something that stands on the ground. Only
+        // ships drop out of view with distance. Whoever walks far from theirs
+        // is still beside someone, so callers limit the range from the eye.
+        public static bool Relative(in CrewFrame local, in Place spot, out Vector3 position, out Quaternion rotation)
+        {
+            position = Vector3.zero;
+            rotation = Quaternion.identity;
+            if (local.World != spot.World || !Valid(local) || !Valid(local.Rotation) ||
+                !Translate(Place.Of(local), spot, out var delta, out var basis)) return false;
+            // Lift the spot off the curve and onto the flat ground this
+            // machine draws. Beyond a sixth of the way round there is none.
+            double climb = spot.Level - local.Altitude;
+            double level = 1 - (climb - delta.y) / (OceanWorld.Radius + spot.Level);
+            if (level < .5) return false;
+            delta = new Vector3((float)(delta.x / level), (float)climb, (float)(delta.z / level));
+            var q = local.Rotation.normalized;
+            var inverse = new Quaternion(-q.x, -q.y, -q.z, q.w);
+            position = inverse * delta;
+            rotation = (inverse * basis).normalized;
+            return true;
+        }
+
         static bool Translate(in CrewFrame local, in CrewFrame remote, out Vector3 delta, out Quaternion basis)
         {
             delta = Vector3.zero;
             basis = Quaternion.identity;
-            if (local.World != remote.World || (uint)local.World >= OceanWorld.WorldCount ||
-                !Valid(local) || !Valid(remote)) return false;
+            return local.World == remote.World && (uint)local.World < OceanWorld.WorldCount &&
+                Valid(local) && Valid(remote) && Translate(Place.Of(local), Place.Of(remote), out delta, out basis);
+        }
+
+        internal static bool Translate(in Place local, in Place remote, out Vector3 delta, out Quaternion basis)
+        {
+            delta = Vector3.zero;
+            basis = Quaternion.identity;
+            if (local.World != remote.World) return false;
 
             // Retain the small height difference and curvature term separately.
             // Subtracting planet-sized floats loses contact-scale displacement.
@@ -44,11 +73,11 @@ namespace Heliopause
             double longitude = Math.IEEERemainder(remote.Longitude - local.Longitude, 2 * Math.PI);
             double sl = Math.Sin(.5 * latitude), cl = Math.Cos(.5 * latitude);
             double so = Math.Sin(.5 * longitude), co = Math.Cos(.5 * longitude);
-            double h = OceanWorld.Radius + remote.Altitude;
+            double h = OceanWorld.Radius + remote.Level;
             double arc = 2 * Math.Cos(remote.Latitude) * so * so;
             delta = new Vector3(
                 (float)(h * (2 * sl * cl + Math.Sin(local.Latitude) * arc)),
-                (float)(remote.Altitude - local.Altitude - h * (2 * sl * sl + Math.Cos(local.Latitude) * arc)),
+                (float)(remote.Level - local.Level - h * (2 * sl * sl + Math.Cos(local.Latitude) * arc)),
                 (float)(h * Math.Cos(remote.Latitude) * 2 * so * co));
             if (!float.IsFinite(delta.sqrMagnitude)) return false;
 
@@ -60,10 +89,9 @@ namespace Heliopause
             return true;
         }
 
-        static bool Valid(in CrewFrame frame) =>
+        internal static bool Valid(in CrewFrame frame) =>
             !frame.InTransfer && double.IsFinite(frame.Longitude) &&
-            Math.Abs(frame.Latitude) <= .5 * Math.PI && double.IsFinite(frame.Altitude) &&
-            frame.Altitude > -OceanWorld.Radius;
+            Math.Abs(frame.Latitude) <= .5 * Math.PI && frame.Altitude is >= Place.Floor and <= Place.Ceiling;
 
         static bool Valid(Quaternion rotation)
         {

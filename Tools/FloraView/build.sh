@@ -47,9 +47,19 @@ done
 for dir in Assets Packages ProjectSettings; do
     rsync -a --delete --include='/Heliopause/Models/Resources.meta' --include='/Heliopause/Models/Resources/' \
         --include='/Heliopause/Models/Resources/Kestrel.bytes*' --include='/Heliopause/Models/Resources/Sounder.bytes*' \
+        --include='/Heliopause/Models/Resources/Reedhart.bytes*' \
+        --include='/Heliopause/Models/Resources/Sailback.bytes*' \
+        --include='/Heliopause/Models/Resources/Tidecrown.bytes*' \
+        --include='/Heliopause/Models/Resources/Frostback.bytes*' \
+        --include='/Heliopause/Models/Resources/Riftstalker.bytes*' \
         --exclude='/Heliopause/Models/Resources/*' \
         --include='/Heliopause/Shore/Resources.meta' --include='/Heliopause/Shore/Resources/' \
-        --include='/Heliopause/Shore/Resources/Fauna.shader*' --include='/Heliopause/Shore/Resources/FaunaSkin.mat*' \
+        --include='/Heliopause/Shore/Resources/FaunaRig.shader*' \
+        --include='/Heliopause/Shore/Resources/ReedhartSkin.mat*' \
+        --include='/Heliopause/Shore/Resources/SailbackSkin.mat*' \
+        --include='/Heliopause/Shore/Resources/TidecrownSkin.mat*' \
+        --include='/Heliopause/Shore/Resources/FrostbackSkin.mat*' \
+        --include='/Heliopause/Shore/Resources/RiftstalkerSkin.mat*' \
         --exclude='/Heliopause/Shore/Resources/*' --exclude='Resources/' --exclude='Resources.meta' \
         --exclude='FloraView*.meta' --exclude='BuildFloraView.cs.meta' \
         "$root/$dir/" "$project/$dir/"

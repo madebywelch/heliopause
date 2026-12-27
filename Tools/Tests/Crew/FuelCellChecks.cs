@@ -210,7 +210,7 @@ namespace Heliopause
             bool Hear(int source,CrewCells.Kind kind,params FuelCell[] list)
             {
                 using var r=new BinaryReader(new MemoryStream(CrewCells.Encode(kind,list)));
-                return cells.Receive(source,r) && r.BaseStream.Position==r.BaseStream.Length;
+                return cells.Receive(source,r)!=Verdict.Malformed && r.BaseStream.Position==r.BaseStream.Length;
             }
             Verify(ledger.All.Count==4 && ledger.Count(CellPlace.Bay,1)==2,"a guest names its own cells before the first exchange");
             ledger.At(CellPlace.Bay,1,0).Charge=2;
@@ -245,7 +245,7 @@ namespace Heliopause
             var session=new CrewSession(game);
             CrewPilot Join(int peer,bool sounder,double north)
             {
-                var pilot=new CrewPilot { Peer=peer, Leader=0, Aboard=peer, Dock=peer, Name="Pilot", Identity="", Sounder=sounder };
+                var pilot=new CrewPilot { Peer=peer, Leader=0, Aboard=peer, Dock=peer, Name="Pilot", Sounder=sounder };
                 pilot.Frame.Rotation=pilot.Frame.Facing=Quaternion.identity;
                 pilot.Frame.Longitude=north/OceanWorld.Radius;
                 return pilot;
@@ -274,7 +274,7 @@ namespace Heliopause
                 {
                     int revision=ledger.Find(q.Id).Revision;
                     using var r=new BinaryReader(new MemoryStream(CrewCells.Encode(q)));
-                    Verify(cells.Receive(who.Peer,r),"well-formed request accepted by the channel");
+                    Verify(cells.Receive(who.Peer,r)==Verdict.Applied,"well-formed request accepted by the channel");
                     return ledger.Find(q.Id).Revision!=revision;
                 }
                 CellRequest Take(FuelCell c) => new() { Id=c.Id, Revision=c.Revision, Action=CellAction.Take };
@@ -301,7 +301,7 @@ namespace Heliopause
                 using(var r=new BinaryReader(new MemoryStream(pose.Write())))
                 {
                     first.Aboard=1;
-                    Verify(bikes.Receive(1,r),"stranded trike reported outside its ship");
+                    Verify(bikes.Receive(1,r)==Verdict.Applied,"stranded trike reported outside its ship");
                 }
                 CrewCoordinates.Relative(me.Frame,first.Frame,out var offset,out var turn);
                 second.Frame.Outside=true;
@@ -319,11 +319,11 @@ namespace Heliopause
                     meter.Write(other.Id); meter.Write(other.Revision); meter.Write(1.5);
                     meter.Write(flat.Id); meter.Write(flat.Revision); meter.Write(0d);
                     using var r=new BinaryReader(new MemoryStream(w.ToArray()));
-                    Verify(cells.Receive(1,r) && other.Charge==1.5 && flat.Charge==FuelCell.Capacity,
+                    Verify(cells.Receive(1,r)==Verdict.Applied && other.Charge==1.5 && flat.Charge==FuelCell.Capacity,
                         "the rider's ship meters what is fitted, not what has been taken");
                 }
                 pose.Riding=true;
-                using(var r=new BinaryReader(new MemoryStream(pose.Write()))) Verify(bikes.Receive(1,r),"rider mounts");
+                using(var r=new BinaryReader(new MemoryStream(pose.Write()))) Verify(bikes.Receive(1,r)==Verdict.Applied,"rider mounts");
                 swap=new CellRequest { Id=flat.Id, Revision=flat.Revision, Action=CellAction.Fit, Place=CellPlace.Bay, Ship=1, Slot=1,
                     Found=other.Id, FoundRevision=other.Revision };
                 Verify(!Ask(second,swap),"cells stay put under a rider");

@@ -14,17 +14,33 @@ namespace Heliopause
     public readonly struct CrewEvent
     {
         public readonly CrewEventKind Kind;
-        public readonly int Peer;
+        // The socket's private number. It never names a pilot: a returning
+        // pilot keeps their number and arrives on another link.
+        public readonly int Link;
         public readonly byte[] Payload;
         public readonly string Error;
+        // Stamped by the worker, so a slow frame is not mistaken for latency.
+        public readonly double At;
+        // The final totals of a link that has just closed.
+        public readonly CrewTraffic Traffic;
 
-        internal CrewEvent(CrewEventKind kind,int peer,byte[] payload=null,string error=null)
+        internal CrewEvent(CrewEventKind kind,int link,byte[] payload=null,string error=null,CrewTraffic traffic=default)
         {
+            Traffic=traffic;
             Kind=kind;
-            Peer=peer;
+            Link=link;
             Payload=payload;
             Error=error;
+            At=CrewTransport.Now;
         }
+    }
+
+    // Totals since the link opened, including length prefixes and heartbeats.
+    // Backlog is the most bytes that ever waited behind the socket.
+    public struct CrewTraffic
+    {
+        public long BytesIn,BytesOut;
+        public int FramesIn,FramesOut,Backlog;
     }
 
     // One session per instance. Only the worker owns sockets. The caller
@@ -32,17 +48,20 @@ namespace Heliopause
     public sealed class CrewTransport : IDisposable
     {
         public const int MaxPayload=64*1024;
-        const int MaxGuests=3, QueueFrames=128, QueueBytes=1024*1024;
-        const int HandshakeMs=5000, HeartbeatMs=2000, TimeoutMs=12000, MaxStallMs=15000;
-        const int Greeting=0x484C5001; // HLP, protocol version 1.
+        // Strangers wait in a pool of their own. A silent socket can only
+        // displace another stranger, never one of the crew.
+        const int MaxGuests=3, MaxStrangers=8, StrangerFrames=8, QueueFrames=128, QueueBytes=1024*1024;
+        const int HandshakeMs=5000, HeartbeatMs=2000, TimeoutMs=12000, MaxStallMs=15000, FarewellMs=1000;
+        const int Greeting=0x484C5002; // HLP, framing version 2.
+        internal static double Now => Stopwatch.GetTimestamp()/(double)Stopwatch.Frequency;
+        internal const string Declined="The other game uses different crew networking.";
         readonly object gate=new();
+        readonly byte[] scrap=new byte[4096];
         readonly Queue<CrewEvent> events=new();
         readonly Dictionary<int,Link> active=new();
         int queuedBytes;
         bool started;
         volatile bool disposed;
-        volatile int localPeer=-1;
-        public int LocalPeer => localPeer;
 
         // Count only intervals in which the consumer actually prevented
         // reads. Even repeated short stalls share one allowance until the
@@ -73,25 +92,26 @@ namespace Heliopause
         sealed class Link
         {
             internal readonly Socket Socket;
-            internal readonly int Peer;
+            internal readonly int Id;
             internal readonly Queue<byte[]> Outbox=new();
             internal int OutBytes,InBytes,InFrames;
             internal volatile string Closing;
             internal ReceiveClock Receive;
-            internal long Sent;
-            internal bool Connecting,Ready;
+            internal long Sent,Farewell;
+            internal bool Connecting,Ready,Crew,Finished;
+            internal CrewTraffic Traffic;
             internal readonly byte[] Header;
             internal byte[] Incoming,Outgoing;
             internal int Read,Written;
-            internal Link(Socket socket,int peer,long now)
+            internal Link(Socket socket,int id,long now)
             {
                 Socket=socket;
-                Peer=peer;
+                Id=id;
                 Receive=new(now);
                 Sent=now;
-                Connecting=peer==0;
+                Connecting=Crew=id==0;
                 Header=new byte[4];
-                Incoming=Connecting ? new byte[8] : Header;
+                Incoming=Header;
                 if(Connecting) Outgoing=Word(Greeting);
             }
         }
@@ -129,13 +149,13 @@ namespace Heliopause
             }
         }
 
-        public void Send(int peer,byte[] payload)
+        public void Send(int id,ReadOnlySpan<byte> payload)
         {
-            if(payload==null || payload.Length==0 || payload.Length>MaxPayload)
+            if(payload.Length==0 || payload.Length>MaxPayload)
                 throw new ArgumentException("Crew payload must contain 1 to 65536 bytes.",nameof(payload));
             lock(gate)
             {
-                if(!active.TryGetValue(peer,out var link) || link.Closing!=null) return;
+                if(!active.TryGetValue(id,out var link) || link.Closing!=null || link.Farewell!=0) return;
                 if(!HasRoom(link.Outbox.Count,link.OutBytes,reserve:payload.Length+4))
                 {
                     link.Closing="Crew send queue full.";
@@ -143,9 +163,10 @@ namespace Heliopause
                 }
                 var frame=new byte[4+payload.Length];
                 BinaryPrimitives.WriteInt32BigEndian(frame,payload.Length);
-                Buffer.BlockCopy(payload,0,frame,4,payload.Length);
+                payload.CopyTo(frame.AsSpan(4));
                 link.Outbox.Enqueue(frame);
                 link.OutBytes+=frame.Length;
+                link.Traffic.Backlog=Math.Max(link.Traffic.Backlog,link.OutBytes);
                 Monitor.Pulse(gate);
             }
         }
@@ -159,7 +180,7 @@ namespace Heliopause
                 if(evt.Kind==CrewEventKind.Data)
                 {
                     queuedBytes-=evt.Payload.Length;
-                    if(active.TryGetValue(evt.Peer,out var link))
+                    if(active.TryGetValue(evt.Link,out var link))
                     {
                         link.InFrames--;
                         link.InBytes-=evt.Payload.Length;
@@ -169,13 +190,36 @@ namespace Heliopause
             }
         }
 
-        public void Disconnect(int peer)
+        public void Disconnect(int id,string reason="Disconnected.")
         {
             lock(gate)
             {
-                if(active.TryGetValue(peer,out var link)) link.Closing="Disconnected.";
+                if(active.TryGetValue(id,out var link)) link.Closing??=reason;
                 Monitor.Pulse(gate);
             }
+        }
+
+        // Deliver what is queued, then hang up. The peer reads the reason
+        // first and normally closes. Never wait more than a second for it.
+        public void Dismiss(int id)
+        {
+            lock(gate)
+            {
+                if(active.TryGetValue(id,out var link) && link.Farewell==0)
+                    link.Farewell=clock.ElapsedMilliseconds+FarewellMs;
+                Monitor.Pulse(gate);
+            }
+        }
+
+        // The session has read this socket's credentials and given it a place.
+        public void Admit(int id)
+        {
+            lock(gate) if(active.TryGetValue(id,out var link)) link.Crew=true;
+        }
+
+        public CrewTraffic Traffic(int id)
+        {
+            lock(gate) return active.TryGetValue(id,out var link)?link.Traffic:default;
         }
 
         public void Dispose()
@@ -183,7 +227,6 @@ namespace Heliopause
             lock(gate)
             {
                 disposed=true;
-                localPeer=-1;
                 active.Clear();
                 events.Clear();
                 queuedBytes=0;
@@ -201,10 +244,10 @@ namespace Heliopause
         static bool Pending(SocketException ex) => ex.SocketErrorCode is
             SocketError.WouldBlock or SocketError.InProgress or SocketError.AlreadyInProgress;
 
+        readonly Stopwatch clock=Stopwatch.StartNew();
         void Run(IPEndPoint endpoint,bool host)
         {
-            var clock=Stopwatch.StartNew();
-            var links=new List<Link>(MaxGuests);
+            var links=new List<Link>(MaxGuests+MaxStrangers);
             int next=1;
             try
             {
@@ -214,11 +257,10 @@ namespace Heliopause
                 if(host)
                 {
                     socket.Bind(endpoint);
-                    socket.Listen(MaxGuests);
+                    socket.Listen(4*MaxStrangers);
                     lock(gate)
                     {
                         if(disposed) return;
-                        localPeer=0;
                         events.Enqueue(new(CrewEventKind.Listening,0));
                     }
                 }
@@ -233,16 +275,16 @@ namespace Heliopause
                 while(!disposed)
                 {
                     long now=clock.ElapsedMilliseconds;
-                    if(host && CanRead() && socket.Poll(0,SelectMode.SelectRead))
+                    for(int i=0;i<MaxStrangers && host && CanRead() && socket.Poll(0,SelectMode.SelectRead);i++)
                     {
                         // A pending guest can close between Poll and Accept.
                         Socket guest=null;
                         try
                         {
                             guest=socket.Accept();
-                            if(links.Count<MaxGuests && next<int.MaxValue &&
-                                IsPrivate((guest.RemoteEndPoint as IPEndPoint)?.Address))
+                            if(next<int.MaxValue && IsPrivate((guest.RemoteEndPoint as IPEndPoint)?.Address))
                             {
+                                MakeRoom(links);
                                 guest.Blocking=false;
                                 guest.NoDelay=true;
                                 links.Add(new(guest,next++,now));
@@ -264,10 +306,10 @@ namespace Heliopause
                         link.Socket.Dispose();
                         lock(gate)
                         {
-                            active.Remove(link.Peer);
+                            active.Remove(link.Id);
                             if(disposed) return;
                             if(link.Ready)
-                                events.Enqueue(new(CrewEventKind.Disconnected,link.Peer,error:link.Closing));
+                                events.Enqueue(new(CrewEventKind.Disconnected,link.Id,error:link.Closing,traffic:link.Traffic));
                             else if(!host) events.Enqueue(new(CrewEventKind.Error,0,error:link.Closing));
                         }
                         if(!host) return;
@@ -285,7 +327,24 @@ namespace Heliopause
             finally
             {
                 foreach(var link in links) link.Socket.Dispose();
-                lock(gate) { active.Clear(); localPeer=-1; }
+                lock(gate) active.Clear();
+            }
+        }
+
+        // The newest stranger is the likeliest pilot. Drop the oldest one.
+        void MakeRoom(List<Link> links)
+        {
+            int strangers=0;
+            Link oldest=null;
+            lock(gate)
+            {
+                foreach(var link in links)
+                {
+                    if(link.Crew || link.Closing!=null) continue;
+                    strangers++;
+                    oldest??=link;
+                }
+                if(strangers>=MaxStrangers) oldest.Closing="Displaced before joining.";
             }
         }
 
@@ -298,13 +357,14 @@ namespace Heliopause
         bool CanRead(Link link=null)
         {
             lock(gate) return !disposed && HasRoom(events.Count,queuedBytes,MaxGuests) &&
-                (link==null || HasRoom(link.InFrames,link.InBytes));
+                (link==null || (link.Crew || link.InFrames<StrangerFrames) && HasRoom(link.InFrames,link.InBytes));
         }
 
         void Pump(Link link,long now)
         {
             if(link.Closing!=null) return;
             var s=link.Socket;
+            if(link.Farewell!=0) { Part(link,now); return; }
             bool room=CanRead(link);
             if(link.Receive.TimedOut(now,link.Ready,room))
                 throw new IOException("Crew connection timed out.");
@@ -321,7 +381,8 @@ namespace Heliopause
             {
                 var frame=link.Incoming;
                 int count=s.Receive(frame,link.Read,frame.Length-link.Read,SocketFlags.None);
-                if(count==0) throw new IOException(link.Ready?"Crew left.":"Host declined the connection.");
+                if(count==0) throw new IOException(link.Ready?"Crew left.":Declined);
+                link.Traffic.BytesIn+=count;
                 link.Read+=count;
                 if(link.Read<frame.Length) continue;
                 link.Read=0;
@@ -338,7 +399,8 @@ namespace Heliopause
                     lock(gate)
                     {
                         if(disposed) return;
-                        events.Enqueue(new(CrewEventKind.Data,link.Peer,frame));
+                        link.Traffic.FramesIn++;
+                        events.Enqueue(new(CrewEventKind.Data,link.Id,frame));
                         queuedBytes+=frame.Length;
                         link.InFrames++;
                         link.InBytes+=frame.Length;
@@ -346,6 +408,12 @@ namespace Heliopause
                 }
                 link.Receive=new(now);
             }
+            Flush(link,now);
+        }
+
+        void Flush(Link link,long now)
+        {
+            var s=link.Socket;
             for(int i=0;i<16 && !disposed && link.Closing==null;i++)
             {
                 if(link.Outgoing==null)
@@ -365,38 +433,45 @@ namespace Heliopause
                 var frame=link.Outgoing;
                 int n=s.Send(frame,link.Written,frame.Length-link.Written,SocketFlags.None);
                 if(n==0) throw new IOException("Crew connection closed.");
+                link.Traffic.BytesOut+=n;
                 link.Written+=n;
                 if(link.Written<frame.Length) return;
                 link.Outgoing=null;
                 link.Written=0;
                 link.Sent=now;
+                link.Traffic.FramesOut++;
             }
         }
 
-        // Guests send HLP + version first. Only the host assigns IDs. A new
-        // socket never inherits a previous guest's ID or queued game commands.
+        // Closing a socket with unread input resets it, and a reset can throw
+        // away the reason that was just sent. Read and discard until the peer
+        // hangs up or the second runs out.
+        void Part(Link link,long now)
+        {
+            if(now>link.Farewell) throw new IOException("Dismissed.");
+            var s=link.Socket;
+            for(int i=0;i<32 && s.Poll(0,SelectMode.SelectRead);i++)
+                if(s.Receive(scrap,0,scrap.Length,SocketFlags.None)==0) throw new IOException("Dismissed.");
+            if(link.Finished) return;
+            Flush(link,now);
+            lock(gate) if(link.Outbox.Count!=0 || link.Outgoing!=null) return;
+            s.Shutdown(SocketShutdown.Send);
+            link.Finished=true;
+        }
+
+        // Both ends send HLP + framing version first. Nothing else is
+        // interpreted here. Names, places and permissions belong to the session.
         void Welcome(Link link,byte[] greeting)
         {
             if(BinaryPrimitives.ReadInt32BigEndian(greeting)!=Greeting)
-                throw new IOException("Incompatible crew protocol.");
+                throw new IOException(Declined);
             lock(gate)
             {
                 if(disposed) return;
-                if(link.Peer==0)
-                {
-                    int assigned=BinaryPrimitives.ReadInt32BigEndian(greeting.AsSpan(4));
-                    if(assigned<=0) throw new IOException("Invalid crew identifier.");
-                    localPeer=assigned;
-                }
-                else
-                {
-                    link.Outgoing=new byte[8];
-                    BinaryPrimitives.WriteInt32BigEndian(link.Outgoing,Greeting);
-                    BinaryPrimitives.WriteInt32BigEndian(link.Outgoing.AsSpan(4),link.Peer);
-                }
+                if(link.Id!=0) link.Outgoing=Word(Greeting);
                 link.Ready=true;
-                active.Add(link.Peer,link);
-                events.Enqueue(new(CrewEventKind.Connected,link.Peer));
+                active.Add(link.Id,link);
+                events.Enqueue(new(CrewEventKind.Connected,link.Id));
             }
         }
     }

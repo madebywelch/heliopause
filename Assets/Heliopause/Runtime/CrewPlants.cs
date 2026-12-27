@@ -26,11 +26,9 @@ namespace Heliopause
 
             internal bool Valid()
             {
-                if((uint)planet>=WorldCount || !(time is >=0 and <=1e10) || kind is not (0 or 2 or 3))
-                    return false;
+                if(!(time is >=0 and <=1e10) || kind is not (0 or 2 or 3)) return false;
                 double spacing=SpacingFor(kind);
-                if(Math.Abs(x*(double)spacing)>Radius*Math.PI*.5+12000 ||
-                    Math.Abs(z*(double)spacing)>Radius*Math.PI+12000) return false;
+                if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
                 if(kind!=0) return (uint)site<(kind==2?BedRows*BedRows:GrassRows*GrassRows) &&
                     clipped is >=Stubble and <=1 && renewal is >=0 and <=1.5f;
                 return log!=null && log.axis.sqrMagnitude is >.99f and <1.01f &&
@@ -182,14 +180,14 @@ namespace Heliopause
             return reader.BaseStream.Position==reader.BaseStream.Length ? count : 0;
         }
 
-        internal override bool Receive(int source,BinaryReader reader)
+        internal override Verdict Receive(int source,BinaryReader reader)
         {
-            if(crew.IsHost!=(source!=0)) return false;
+            if(crew.IsHost!=(source!=0)) return Verdict.Malformed;
             int count=Decode(reader,incoming);
-            if(count==0) return false;
+            if(count==0) return Verdict.Malformed;
             var pilot=Pilot(source);
             var vessel=Vessel(source);
-            if(crew.IsHost && (pilot==null || vessel==null)) return true;
+            if(crew.IsHost && (pilot==null || vessel==null)) return Verdict.Ignored;
             double now=game.EcologyTime;
             for(int i=0;i<count;i++)
             {
@@ -213,7 +211,7 @@ namespace Heliopause
                 else if(!field.ApplyBrowse(change,now)) continue;
                 if(crew.IsHost) outgoing.Add(change);
             }
-            return true;
+            return Verdict.Applied;
         }
     }
 

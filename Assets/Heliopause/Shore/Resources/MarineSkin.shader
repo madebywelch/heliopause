@@ -108,6 +108,21 @@ Shader "Heliopause/MarineSkin"
                 return (1-smoothstep(width,width+.018+pixel,abs(frac(phase)-.5)))*(1-2*pixel);
             }
 
+            // Rows of overlapping scales. Returns the dome height, the shadowed
+            // free edge and a random tone for the scale.
+            float3 Scales(float2 p)
+            {
+                float2 best=0;
+                float shade=.5;
+                for(int k=1;k>=0;k--)
+                {
+                    float2 q=p+.5*k, cell=floor(q), d=(frac(q)-float2(.32,.5))*float2(1,1.15);
+                    float r=length(d);
+                    if(r<.62 && (k==1 || r<.5)) { best=float2(sqrt(1-r*r*2.4)*.7+.3*frac(q.x),smoothstep(.36,.52,r)); shade=Hash(cell+7*k); }
+                }
+                return float3(best,shade);
+            }
+
             half4 Frag(Pixel i) : SV_Target
             {
                 float3 n=normalize(i.n);
@@ -123,59 +138,86 @@ Shader "Heliopause/MarineSkin"
                 float2 plane=p.zx+.4*p.y;
                 float seed=variation*54;
                 float cloud=Noise(plane*5.2+seed)+.63*Noise(fine*20+seed);
-                float shine=0;
+                float relief=0, sheen=1;
+                float resolved=saturate(1.3-260*max(length(ddx(p)),length(ddy(p)))/(1+7*(i.swim.z>.5)));
                 if(kind<1.5)
                 {
                     if(i.swim.z<.5)
                     {
-                        float scales=Ribs(p.z*47+floor(p.y*48)*.5,.069)*Ribs(p.y*24,.38);
-                        float flankBand=abs(p.y-.012-.021*sin(6*p.z));
-                        skin*=.91+.16*cloud-.21*scales;
-                        skin=lerp(skin,float3(.023,.051,.107),.82*(1-smoothstep(.017,.029,flankBand)));
-                        skin+=float3(.29,.57,.57)*(1-smoothstep(.002,.007,flankBand));
-                        skin*=1-.56*Ribs((p.z-.35*p.y)*27,.118)*smoothstep(.17,.23,p.z)*(1-smoothstep(.26,.30,p.z));
-                        shine=.18+.39*pow(1-nv,2);
-                        skin+=shine*(.43+.39*sin(float3(.3,2.6,5)+nv*7+cloud));
+                        // Silver flanks: each scale is a small tilted mirror.
+                        float body=(1-smoothstep(.20,.27,p.z))*(1-step(.5,kind));
+                        float3 scale=Scales(float2(p.z*64,p.y*58+2.2*p.z))*resolved*body;
+                        float lateral=1-smoothstep(.0012,.004,abs(p.y-.016-.018*sin(5*p.z)));
+                        float gill=(p.z-.232+1.7*p.y*p.y*8)/.007;
+                        gill=exp(-gill*gill)*(1-smoothstep(.09,.13,abs(p.y)))*(1-step(.5,kind));
+                        skin*=.80+.24*cloud+.45*(scale.z-.5)*(scale.x>0)-.34*scale.y;
+                        skin*=(1-.35*lateral*body)*(1-.66*gill);
+                        skin*=1-.30*smoothstep(.45,.8,Noise(float2(p.z*31+seed,p.y*7)))*smoothstep(.0,.06,p.y);
+                        relief=.0011*scale.x-.0022*gill;
+                        sheen=1.3+1.4*(scale.z-.5);
+                        skin+=.10*pow(1-nv,2)*(1+.5*sin(float3(.3,1.6,3)+nv*5+cloud));
                     }
                     else if(i.swim.z<1.5)
                     {
                         float edge=abs(p.x);
                         float2 spot=plane*9+.68*cloud+seed;
                         float r=length(frac(spot)-.5);
-                        float ring=smoothstep(.145,.185,r)*(1-smoothstep(.21,.26,r));
+                        r+=.10*(Noise(plane*40+seed)-.5);
+                        float ring=(1-smoothstep(.13,.24,r))*(.55+.45*smoothstep(.02,.15,r));
                         float mantle=smoothstep(-.03,.09,n.y);
-                        float fleck=step(.34,Hash(floor(spot)))*mantle;
-                        skin*=.69+.34*cloud;
-                        skin+=float3(.13,.38,.35)*ring*fleck;
-                        skin+=float3(.42,.64,.58)*(1-smoothstep(.016,.041,abs(edge-1.44+.18*sin(4*p.z))));
+                        float fleck=step(.42,Hash(floor(spot)))*mantle;
+                        skin*=.62+.40*cloud;
+                        skin+=float3(.17,.19,.18)*ring*fleck*(.6+.6*Hash(floor(spot)+3));
+                        skin*=1-.35*smoothstep(1.32,1.66,edge);
+                        relief=.0016*Noise(plane*43+seed)*resolved;
                         float gills=Ribs(p.z*8-.8*edge,.094)*(1-smoothstep(.24,.34,abs(p.z-.22)));
                         skin*=1-.69*gills*(1-smoothstep(.19,.32,edge))*(1-mantle);
+                        sheen=.55+.5*cloud;
                     }
                     else
                     {
                         float mottling=Noise(p.zx*2.5+seed)+.42*Noise(fine*13)+.13*Noise(fine*53);
                         float blaze=abs(p.y+.19-.28*sin(p.z*.98))+.07*cloud;
                         skin*=.61+.53*mottling;
-                        skin+=float3(.24,.32,.34)*(1-smoothstep(.07,.16,blaze))*smoothstep(.05,.65,p.z);
+                        skin+=float3(.13,.15,.15)*(1-smoothstep(.04,.24,blaze+.10*Noise(fine*7)))*smoothstep(.05,.65,p.z);
+                        // Old rakes and scars, and barnacles about the jaw.
+                        float rake=Noise(float2(p.z*1.7+p.y*2.3,p.y*3+seed));
+                        float scar=Ribs((p.y+.6*p.z)*9+3*rake,.022)*smoothstep(.62,.80,rake);
+                        skin+=.10*scar;
+                        float2 crust=p.zy*21+seed;
+                        float shell=(1-smoothstep(.10,.34,length(frac(crust)-.5)))*step(.80,Hash(floor(crust)))
+                            *smoothstep(1.9,2.7,p.z)*smoothstep(.3,.7,Noise(fine*3+seed));
+                        skin=lerp(skin,float3(.36,.35,.31),shell);
+                        relief=(.007*Noise(fine*6)+.0030*Noise(fine*31)-.006*scar+.013*shell)*resolved;
+                        sheen=(.42+.75*mottling)*(1-shell);
                         float chin=smoothstep(1.03,2.41,p.z)*(1-smoothstep(-.52,-.24,p.y));
-                        skin*=1-.32*chin*Ribs(p.x*11+.44*sin(fine.x*2.3),.077);
+                        float pleats=chin*Ribs(p.x*11+.44*sin(fine.x*2.3),.077);
+                        skin*=1-.42*pleats;
+                        relief-=.014*pleats;
                         float jaw=abs(p.y+.23+.098*cos(p.z*2));
                         skin*=1-.86*(1-smoothstep(.014,.047,jaw))*smoothstep(2.15,2.81,p.z);
                     }
-                    if(kind>.5)
+                    if(kind>.5 && i.swim.z<.5)
                     {
                         float ray=Ribs(i.tissue.z*16+i.tissue.y*2,.071);
-                        skin*=.91+.22*ray;
-                        skin+=float3(.047,.112,.097)*i.tissue.y*i.tissue.y;
+                        skin*=.80+.30*ray;
+                        skin+=float3(.040,.050,.044)*i.tissue.y*i.tissue.y;
+                        relief+=.0012*ray*resolved;
                     }
                 }
+                else if(kind<3.5) sheen=2.4;
+                float3 dx=ddx(i.p), dy=ddy(i.p), tx=cross(dy,n), ty=cross(n,dx);
+                float denom=dot(tx,dx);
+                n=normalize(n-(tx*ddx(relief)+ty*ddy(relief))*sign(denom)/max(abs(denom),1.e-9));
                 float light=saturate(dot(n,_SeaLight.xyz));
                 float day=saturate(_SeaLight.w*max(0,dot(_SeaUp.xyz,_SeaLight.xyz)));
-                float glint=pow(saturate(dot(n,normalize(view+_SeaLight.xyz))),kind>1.5?93:38);
+                float glint=sheen*pow(saturate(dot(n,normalize(view+_SeaLight.xyz))),kind>1.5 && kind<3.5?190:46);
+                // Daylight arrives from the surface. The belly sees dark water.
+                float dome=lerp(.30,1,.5+.5*dot(n,_SeaUp.xyz));
                 float caustic=1+.53*pow(saturate(sin(i.p.z*5+_Time.y*1.7+cloud)+sin(i.p.x*4-_Time.y)),3);
                 float3 attenuation=exp(-float3(.135,.054,.029)*max(.1,i.swim.y));
-                float3 colour=skin*(.045+day*(.44+.92*light*caustic))*attenuation;
-                colour+=float3(.54,.81,.87)*glint*(.16+day*.81)*attenuation;
+                float3 colour=skin*(.045*dome+day*(.44*dome+.92*light*caustic))*attenuation;
+                colour+=float3(.54,.81,.87)*glint*(.10+day*.62)*attenuation;
                 colour+=skin*float3(.05,.16,.18)*pow(1-nv,3);
                 if(_Immersed>.5)
                 {

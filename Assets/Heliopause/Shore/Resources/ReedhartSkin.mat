@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: FaunaSkin
-  m_Shader: {fileID: 4800000, guid: 263005573fd04cff9dde28c5f11593ca, type: 3}
+  m_Name: ReedhartSkin
+  m_Shader: {fileID: 4800000, guid: 17d8dd7ee8034acfba5b935cad7e44b4, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -22,7 +22,15 @@ Material:
   m_LockedProperties:
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _Form:
+        m_Texture: {fileID: 2800000, guid: af08f4031cc444d2a7e02d618b999923, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Hide:
+        m_Texture: {fileID: 2800000, guid: 6bcb5575efcd4b1abd007b4595e396b7, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats: []
     m_Colors: []

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Heliopause
@@ -63,11 +64,6 @@ namespace Heliopause
             return false;
         }
 
-        static bool IsControl(Kind kind) => kind is Kind.Gate or Kind.Hatch or Kind.Bay or Kind.Cargo or
-            Kind.Wet or Kind.Fixture or Kind.Fitting or Kind.Circuit;
-
-        static bool GuestCircuit(string circuit) => circuit is "Forward hob" or "Aft hob" or "Reading";
-
         internal string CabinControl(bool click)
         {
             if(!Visiting || game.Outside || game.Seat!=Expedition.Station.Walking || game.ChangingSeat) return null;
@@ -75,107 +71,108 @@ namespace Heliopause
             var part=game.joinery.GuestTarget(new Ray(eye.position,eye.forward),out int slot,out bool open);
             if(part!=null)
             {
-                if(click) RequestControl(slot<0?Kind.Wet:Kind.Fitting,slot:slot,open:open);
+                if(click) RequestControl(slot<0?CrewAsk.Wet:CrewAsk.Fitting,slot<0?0:slot,open);
                 return part;
             }
             var fixture=game.systems.Target(eye.position,eye.forward);
-            bool circuit=GuestCircuit(fixture);
-            if(!circuit && CabinSystems.ValveMask(fixture)==0) return null;
-            if(click) RequestControl(circuit?Kind.Circuit:Kind.Fixture,fixture,open:!game.systems.IsOn(fixture));
+            int circuit=Array.IndexOf(CrewRequest.Circuits,fixture),valve=Array.IndexOf(CrewRequest.Valves,fixture);
+            if(circuit<0 && valve<0) return null;
+            if(click) RequestControl(circuit>=0?CrewAsk.Circuit:CrewAsk.Valve,Math.Max(circuit,valve),!game.systems.IsOn(fixture));
             return game.systems.Describe(fixture);
         }
 
-        public bool RequestRamp() => RequestControl(Kind.Gate);
-        public bool RequestEngineeringDoor() => RequestControl(Kind.Bay);
-        public bool RequestCargoDoor() => RequestControl(Kind.Cargo);
+        public bool RequestRamp() => RequestControl(CrewAsk.Gate);
+        public bool RequestEngineeringDoor() => RequestControl(CrewAsk.Bay);
+        public bool RequestCargoDoor() => RequestControl(CrewAsk.Cargo);
 
-        bool RequestControl(Kind kind,string fixture=null,int slot=0,bool open=false)
+        bool RequestControl(CrewAsk what,int slot=0,bool open=false)
         {
             if(!Visiting || game.Seat!=Expedition.Station.Walking || game.ChangingSeat) return false;
             var captain=Find(Me.Aboard);
             if(!Guest(Me,captain)) return false;
             var eye=game.eyes.transform;
             var ray=new Ray(eye.position,eye.forward);
-            if(kind is Kind.Hatch or Kind.Gate && captain.Frame.DoorsLocked) return false;
-            if(kind==Kind.Gate && (!captain.Frame.RampRequested && !FreightLanded && !CargoRamp.Airborne(game) ||
+            if(what is CrewAsk.Hatch or CrewAsk.Gate && captain.Frame.DoorsLocked) return false;
+            if(what==CrewAsk.Gate && (!captain.Frame.RampRequested && !FreightLanded && !CargoRamp.Airborne(game) ||
                 VisitingRamp?.Aim(ray)!=true)) return false;
-            if(kind==Kind.Hatch && !game.CrewHatchAim(ray,game.Outside)) return false;
-            if(kind==Kind.Bay && (game.Outside || !game.Bay.Door.Aim(ray))) return false;
-            if(kind==Kind.Cargo && (game.Outside || !captain.Sounder || game.Bay.CargoDoor?.Aim(ray)!=true)) return false;
+            if(what==CrewAsk.Hatch && !game.CrewHatchAim(ray,game.Outside)) return false;
+            if(what==CrewAsk.Bay && (game.Outside || !game.Bay.Door.Aim(ray))) return false;
+            if(what==CrewAsk.Cargo && (game.Outside || !captain.Sounder || game.Bay.CargoDoor?.Aim(ray)!=true)) return false;
             // Doors use a desired end state. A fixture is conditional on the
             // state the guest saw, including the three shower temperatures.
             Record(Me,game.CaptureShip());
-            var request=new Packet { Kind=kind,Peer=LocalPeer,Aboard=Me.Aboard,Eye=eye.position,
-                Slot=slot,Fixture=fixture,Plumbing=captain.Frame.Plumbing,
-                Open=kind switch { Kind.Gate=>!captain.Frame.RampRequested,
-                    Kind.Hatch=>!captain.Frame.HatchOpen, Kind.Bay=>!captain.Frame.BayOpen,
-                    Kind.Cargo=>!captain.Frame.CargoDoorOpen, Kind.Wet=>!captain.Frame.WetOpen, _=>open } };
-            if(IsHost) return Access(Me,request);
-            Pose();
-            Send(0,request);
+            var body=Me.Frame;
+            Ask(new CrewRequest { What=what,Ship=Me.Aboard,Body=body,
+                Eye=Quaternion.Inverse(body.Facing)*(eye.position-body.Feet),Slot=slot,Seen=captain.Frame.Plumbing,
+                Open=what switch { CrewAsk.Gate=>!captain.Frame.RampRequested,
+                    CrewAsk.Hatch=>!captain.Frame.HatchOpen, CrewAsk.Bay=>!captain.Frame.BayOpen,
+                    CrewAsk.Cargo=>!captain.Frame.CargoDoorOpen, CrewAsk.Wet=>!captain.Frame.WetOpen, _=>open } });
             return true;
         }
 
-        bool Access(CrewPilot actor,Packet request)
+        // The captain's machine decides against its own hull, in the order a
+        // player would want explained: already so, allowed, reached, clear.
+        CrewAnswer Operate(CrewPilot actor,in CrewRequest r)
         {
-            var captain=Find(request.Aboard);
-            if(!Guest(actor,captain) || actor.Frame.Seated || !IsHost && captain!=Me) return true;
-            ref var suit=ref actor.Frame;
-            // Only eye height and head bob come from the request. Recreate
-            // the look direction from the pose received on this connection.
-            var offset=Quaternion.Inverse(suit.Facing)*(request.Eye-suit.Feet);
-            if(!(offset.y is >=.85f and <=1.85f && offset.x*offset.x+offset.z*offset.z<=.32f*.32f))
-                return true;
-            if(request.Kind is Kind.Gate or Kind.Hatch)
+            var ray=r.Gaze(Me.Frame,out var suit);
+            bool outer=r.What is CrewAsk.Gate or CrewAsk.Hatch;
+            if(!outer && suit.Outside) return CrewAnswer.Reach;
+            static CrewAnswer Now(bool reached) => reached ? CrewAnswer.Done : CrewAnswer.Blocked;
+            switch(r.What)
             {
-                if(captain.Frame.DoorsLocked || request.Open && !captain.Frame.Landed &&
-                   (request.Kind==Kind.Hatch || captain.Frame.Afloat || captain.Frame.InTransfer)) return true;
+                case CrewAsk.Hatch:
+                    if(game.HatchRequested==r.Open) return CrewAnswer.Done;
+                    if(game.DoorsLocked) return CrewAnswer.Locked;
+                    if(r.Open && !Me.Frame.Landed) return CrewAnswer.Unfit;
+                    var party=CrewParty.Judge(Pilots,actor.Peer,CrewAction.Hatch,Me.Peer);
+                    if(party!=CrewAnswer.Done) return party;
+                    if(!game.CrewHatchAim(ray,suit.Outside)) return CrewAnswer.Reach;
+                    game.CrewHatch(r.Open);
+                    // The first press may only unfold the steps.
+                    return game.HatchRequested==r.Open ? CrewAnswer.Done :
+                        r.Open && !game.steps.CanOpen ? CrewAnswer.Moving : CrewAnswer.Blocked;
+                case CrewAsk.Gate:
+                    if(game.CargoRamp==null) return CrewAnswer.Unfit;
+                    if(game.RampRequested==r.Open) return CrewAnswer.Done;
+                    if(game.DoorsLocked) return CrewAnswer.Locked;
+                    if(r.Open && !Me.Frame.Landed && (Me.Frame.Afloat || Me.Frame.InTransfer)) return CrewAnswer.Unfit;
+                    if(!game.CargoRamp.Aim(ray)) return CrewAnswer.Reach;
+                    return Now(game.ToggleCargoRamp());
+                case CrewAsk.Bay:
+                    if(game.Bay.Door.Open==r.Open) return CrewAnswer.Done;
+                    if(!game.Bay.Door.Aim(ray)) return CrewAnswer.Reach;
+                    game.Bay.Door.Toggle();
+                    return Now(game.Bay.Door.Open==r.Open);
+                case CrewAsk.Cargo:
+                    if(game.Bay.CargoDoor is not CargoDoor door) return CrewAnswer.Unfit;
+                    if(door.Open==r.Open) return CrewAnswer.Done;
+                    if(!door.Aim(ray)) return CrewAnswer.Reach;
+                    door.Toggle();
+                    return Now(door.Open==r.Open);
+                case CrewAsk.Wet:
+                    if(game.joinery.WetOpen==r.Open) return CrewAnswer.Done;
+                    if(!game.joinery.AimWet(ray)) return CrewAnswer.Reach;
+                    game.joinery.SetWet(r.Open);
+                    return Now(game.joinery.WetOpen==r.Open);
+                case CrewAsk.Fitting:
+                    if(r.Slot>=game.joinery.FittingCount) return CrewAnswer.Unfit;
+                    if(game.joinery.FittingOpen(r.Slot)==r.Open) return CrewAnswer.Done;
+                    if(!game.joinery.RequestFitting(ray,r.Slot,r.Open)) return CrewAnswer.Reach;
+                    return Now(game.joinery.FittingOpen(r.Slot)==r.Open);
+                case CrewAsk.Circuit:
+                    if(game.systems.IsOn(r.Fixture)==r.Open) return CrewAnswer.Done;
+                    if(game.systems.Target(ray.origin,ray.direction)!=r.Fixture) return CrewAnswer.Reach;
+                    game.systems.Toggle(r.Fixture);
+                    return Now(game.systems.IsOn(r.Fixture)==r.Open);
+                default:
+                    // The shower has three temperatures and so no single end
+                    // state. It moves only from the setting the asker saw.
+                    if(r.Fixture!="Shower temperature" && game.systems.IsOn(r.Fixture)==r.Open) return CrewAnswer.Done;
+                    if(((game.systems.Plumbing^r.Seen)&CabinSystems.ValveMask(r.Fixture))!=0) return CrewAnswer.Stale;
+                    if(game.systems.Target(ray.origin,ray.direction)!=r.Fixture) return CrewAnswer.Reach;
+                    game.systems.Toggle(r.Fixture);
+                    return CrewAnswer.Done;
             }
-            else if(suit.Outside) return true;
-            if(request.Kind is Kind.Gate or Kind.Cargo && !captain.Sounder) return true;
-            if(request.Kind==Kind.Fitting && (uint)request.Slot>=game.joinery.FittingCount) return true;
-            if(request.Kind==Kind.Circuit && !GuestCircuit(request.Fixture)) return true;
-            int valve=CabinSystems.ValveMask(request.Fixture);
-            if(request.Kind==Kind.Fixture && (valve==0 ||
-                !CabinSystems.ValidPlumbing(request.Plumbing))) return true;
-            if(request.Kind==Kind.Hatch && !CrewParty.Can(Pilots,actor.Peer,CrewAction.Hatch,captain.Peer)) return true;
-            if(captain!=Me)
-            {
-                Send(captain.Peer,CurrentRoster());
-                Send(captain.Peer,new Packet { Kind=request.Kind,Peer=actor.Peer,Aboard=captain.Peer,
-                    Eye=request.Eye,Open=request.Open,Slot=request.Slot,
-                    Fixture=request.Kind is Kind.Fixture or Kind.Circuit?request.Fixture:null,
-                    Plumbing=request.Plumbing });
-                return true;
-            }
-            var ray=new Ray(request.Eye,suit.Facing*Quaternion.Euler(suit.Pitch,0,0)*Vector3.forward);
-            if(request.Kind==Kind.Hatch)
-            {
-                if(game.CrewHatchAim(ray,suit.Outside)) game.CrewHatch(request.Open);
-            }
-            else if(request.Kind==Kind.Gate)
-            {
-                if(!game.DoorsLocked && game.RampRequested!=request.Open &&
-                    game.CargoRamp?.Aim(ray)==true)
-                    game.ToggleCargoRamp();
-            }
-            else if(request.Kind==Kind.Bay && game.Bay.Door.Open!=request.Open && game.Bay.Door.Aim(ray))
-                game.Bay.Door.Toggle();
-            else if(request.Kind==Kind.Cargo && game.Bay.CargoDoor is CargoDoor door &&
-                door.Open!=request.Open && door.Aim(ray))
-                door.Toggle();
-            else if(request.Kind==Kind.Wet && game.joinery.AimWet(ray))
-                game.joinery.SetWet(request.Open);
-            else if(request.Kind==Kind.Fitting)
-                game.joinery.RequestFitting(ray,request.Slot,request.Open);
-            else if(request.Kind==Kind.Circuit && game.systems.IsOn(request.Fixture)!=request.Open &&
-                game.systems.Target(ray.origin,ray.direction)==request.Fixture)
-                game.systems.Toggle(request.Fixture);
-            else if(request.Kind==Kind.Fixture && ((game.systems.Plumbing^request.Plumbing)&valve)==0 &&
-                game.systems.Target(ray.origin,ray.direction)==request.Fixture)
-                game.systems.Toggle(request.Fixture);
-            sendAt=0;
-            return true;
         }
     }
 }

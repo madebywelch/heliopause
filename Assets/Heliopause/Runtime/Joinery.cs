@@ -280,10 +280,15 @@ namespace Heliopause
             return Use(p,false);
         }
 
-        internal void RequestFitting(Ray ray,int slot,bool open)
+        internal bool FittingOpen(int slot) => fittings[slot].open;
+
+        // False when the ray misses. An interlocked neighbour can still
+        // hold the panel shut after a good aim.
+        internal bool RequestFitting(Ray ray,int slot,bool open)
         {
-            if((uint)slot>=FittingCount || fittings[slot].open==open || Aim(ray)!=fittings[slot]) return;
-            Use(fittings[slot],true);
+            if((uint)slot>=FittingCount || Aim(ray)!=fittings[slot]) return false;
+            if(fittings[slot].open!=open) Use(fittings[slot],true);
+            return true;
         }
 
         string Use(Part choice,bool activate)

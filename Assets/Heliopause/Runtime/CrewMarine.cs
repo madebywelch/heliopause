@@ -71,12 +71,12 @@ namespace Heliopause
             return true;
         }
 
-        internal override bool Receive(int source,BinaryReader reader)
+        internal override Verdict Receive(int source,BinaryReader reader)
         {
             int body=reader.ReadByte();
             uint seed=reader.ReadUInt32();
-            if((uint)body>=WorldCount || !Read(reader,pending,out int size)) return false;
-            if(body!=World || seed!=Seed(body) || Authority(crew.LocalPeer,Range)!=source) return true;
+            if((uint)body>=WorldCount || !Read(reader,pending,out int size)) return Verdict.Malformed;
+            if(body!=World || seed!=Seed(body) || Authority(crew.LocalPeer,Range)!=source) return Verdict.Ignored;
             float now=Time.unscaledTime;
             remaining=owner==source && planet==body ? Mathf.Clamp(now-received,.05f,.2f) : 0;
             received=now;
@@ -84,7 +84,7 @@ namespace Heliopause
             planet=body;
             count=size;
             (pending,streaming)=(streaming,pending);
-            return true;
+            return Verdict.Applied;
         }
 
         internal override void Tick(float dt,bool publish)

@@ -24,7 +24,7 @@ namespace Heliopause
                 output.Write(new byte[game.joinery.FittingCount+extra]);
                 stream.Position=0;
                 using var reader=new BinaryReader(stream);
-                return replica.Receive(Other,reader);
+                return replica.Receive(Other,reader)!=Verdict.Malformed;
             }
             Verify(!Accept(0xffff,20,0) && !Accept(0,float.NaN,0) && !Accept(0,20,4) &&
                 !Accept(0,20,0,-1) && !Accept(0,20,0,1) && revision==replica.Revision(Other),

@@ -4,7 +4,7 @@ namespace Heliopause
     {
         public const float BoardingRange = 250;
 
-        // Peer IDs come from the connection, not the order of the roster.
+        // Pilot numbers come from the session, not the order of the roster.
         static CrewPilot Find(CrewPilot[] pilots, int peer)
         {
             if (pilots == null || peer < 0) return null;
@@ -28,45 +28,54 @@ namespace Heliopause
         static bool Landed(in CrewFrame frame) =>
             frame.Landed && !frame.InTransfer && !frame.Lost && !frame.Orbit;
 
-        public static bool Can(CrewPilot[] pilots, int sender, CrewAction action, int peer)
+        public static bool Can(CrewPilot[] pilots, int sender, CrewAction action, int peer) =>
+            Judge(pilots, sender, action, peer) == CrewAnswer.Done;
+
+        // The one set of rules. A refusal names the first that failed.
+        internal static CrewAnswer Judge(CrewPilot[] pilots, int sender, CrewAction action, int peer)
         {
+            static CrewAnswer Rule(bool ok, CrewAnswer reason) => ok ? CrewAnswer.Done : reason;
             var actor = Find(pilots, sender);
-            if (actor == null) return false;
+            if (actor == null) return CrewAnswer.Gone;
             if (sender == peer)
-            {
-                if (action == CrewAction.Return) return actor.Aboard != sender;
-                return action == CrewAction.Leave && (actor.Leader != sender || HasParty(pilots, sender));
-            }
+                return Rule(action == CrewAction.Return && actor.Aboard != sender ||
+                    action == CrewAction.Leave && (actor.Leader != sender || HasParty(pilots, sender)), CrewAnswer.Stale);
 
             var target = Find(pilots, peer);
-            if (target == null) return false;
+            if (target == null) return CrewAnswer.Gone;
             switch (action)
             {
                 case CrewAction.Invite:
-                    return actor.Leader == sender && actor.InvitedBy == -1 && target.Leader == peer &&
-                        target.InvitedBy == -1 && target.Aboard == peer && !HasParty(pilots, peer);
+                    if (actor.Leader != sender || target.Leader != peer || HasParty(pilots, peer)) return CrewAnswer.Party;
+                    if (actor.InvitedBy != -1 || target.InvitedBy != -1) return CrewAnswer.Invited;
+                    return Rule(target.Aboard == peer, CrewAnswer.Passenger);
                 case CrewAction.Accept:
-                    return actor.InvitedBy == peer && actor.Leader == sender && actor.Aboard == sender &&
-                        target.Leader == peer && target.InvitedBy == -1 && !HasParty(pilots, sender);
+                    if (actor.InvitedBy != peer) return CrewAnswer.Stale;
+                    if (actor.Leader != sender || target.Leader != peer || HasParty(pilots, sender)) return CrewAnswer.Party;
+                    if (target.InvitedBy != -1) return CrewAnswer.Invited;
+                    return Rule(actor.Aboard == sender, CrewAnswer.Passenger);
                 case CrewAction.Decline:
-                    return actor.InvitedBy == peer;
+                    return Rule(actor.InvitedBy == peer, CrewAnswer.Stale);
                 case CrewAction.Remove:
-                    return actor.Leader == sender && (target.Leader == sender || target.InvitedBy == sender);
+                    return Rule(actor.Leader == sender && (target.Leader == sender || target.InvitedBy == sender), CrewAnswer.Party);
                 case CrewAction.Board:
                 case CrewAction.Hatch:
-                    if (actor.Leader != target.Leader || actor.InvitedBy != -1 || target.InvitedBy != -1 ||
-                        target.Aboard != peer || target.Frame.Lost) return false;
+                    if (actor.Leader != target.Leader) return CrewAnswer.Party;
+                    if (actor.InvitedBy != -1 || target.InvitedBy != -1) return CrewAnswer.Invited;
+                    if (target.Aboard != peer) return CrewAnswer.Passenger;
+                    if (target.Frame.Lost) return CrewAnswer.Gone;
                     var leader = Find(pilots, actor.Leader);
-                    if (leader == null || leader.Leader != leader.Peer) return false;
+                    if (leader == null || leader.Leader != leader.Peer) return CrewAnswer.Party;
                     if (action == CrewAction.Hatch)
-                        return actor.Aboard == peer && !actor.Frame.Seated && !target.Frame.DoorsLocked &&
-                            (target.Frame.HatchOpen || Landed(target.Frame));
-                    if (actor.Aboard != sender || !Landed(actor.Frame) || !Landed(target.Frame)) return false;
+                        return actor.Aboard != peer ? CrewAnswer.Aboard : target.Frame.DoorsLocked ? CrewAnswer.Locked :
+                            Rule(!actor.Frame.Seated && (target.Frame.HatchOpen || Landed(target.Frame)), CrewAnswer.Unfit);
+                    if (actor.Aboard != sender) return CrewAnswer.Stale;
+                    if (!Landed(actor.Frame) || !Landed(target.Frame)) return CrewAnswer.Landing;
                     foreach (var p in pilots)
-                        if (p != null && p.Peer != sender && p.Aboard == sender) return false;
-                    return CrewCoordinates.Distance(actor.Frame, target.Frame) <= BoardingRange;
+                        if (p != null && p.Peer != sender && p.Aboard == sender) return CrewAnswer.Passenger;
+                    return Rule(CrewCoordinates.Distance(actor.Frame, target.Frame) <= BoardingRange, CrewAnswer.Distance);
                 default:
-                    return false;
+                    return CrewAnswer.Unfit;
             }
         }
 

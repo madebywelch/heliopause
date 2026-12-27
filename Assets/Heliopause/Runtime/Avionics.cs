@@ -1315,6 +1315,7 @@ namespace Heliopause
             else if(throttle<.20f) { cue="RAISE THROTTLE TO 20% FOR LIFT"; color=Gold; }
             else if(!flying && throttle>.55f) { cue="ABOVE 55%   /   LAUNCH RISK"; color=Gold; }
             else if(!flying) cue="SPACE   LIFT    /    H   HOVER";
+            else if(flying && game.Local.Sprung && !game.Local.Lifting) cue="GEAR LOADED    /    HOLD C TO SET DOWN";
             else if(approach && contact>limit)
             {
                 cue=Mathf.Abs(game.Bank)>20?"R   LEVEL WINGS":"H   BRAKE LATERAL DRIFT";

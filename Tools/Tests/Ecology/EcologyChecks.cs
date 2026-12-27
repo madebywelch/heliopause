@@ -494,6 +494,90 @@ namespace Heliopause
             finally { models.Dispose(); }
         }
 
+        // Run every animal through its gaits and every change of mind.
+        // Feet hold their ground, joints fold the way anatomy allows, and no
+        // part of the body jumps between one frame and the next.
+        static void Movement()
+        {
+            for(int species=0;species<=FaunaPopulation.Riftstalker;species++) Movement(species);
+        }
+
+        static void Movement(int species)
+        {
+            const float dt=1f/60;
+            var build=FaunaBuild.All[species];
+            using var rig=new FaunaRig(build);
+            rig.MeshAt(0);
+            var bones=rig.Skeleton;
+            Vector3 Pivot(string name) => Array.Find(bones,b=>b.Name==name).Pivot;
+            string[] rows=build.Rows==3?new[]{"front","middle","rear"}:new[]{"front","rear"};
+            int feet=2*build.Rows;
+            FaunaContact Stand() => new() {Species=species,Id=7,Scale=1,Normal=Vector3.up,Up=Vector3.up,Forward=Vector3.forward,Travel=Vector2.up};
+            foreach(float speed in new[]{.5f,1.15f,1.8f,2.6f,4.2f})
+            {
+                var p=Stand();
+                p.Speed=speed;
+                var mind=new FaunaMotion(bones,build,p.Id);
+                var held=new Vector3?[feet];
+                float slip=0,fold=0;
+                int least=feet;
+                for(int k=0;k<420;k++)
+                {
+                    p.AdvanceStride(dt);
+                    p.Position+=p.Forward*speed*dt;
+                    mind.Advance(in p,k*dt);
+                    int down=0;
+                    for(int i=0;i<feet;i++)
+                    {
+                        string leg=rows[i/2],side=(i&1)==0?"L":"R";
+                        var toe=p.Position+mind.Posed(leg+"Hoof"+side,FaunaModels.Foot(species,i)+new Vector3(0,0,.05f));
+                        bool loaded=FaunaModels.Cycle(in p,i,out float duty)<duty;
+                        if(loaded) down++;
+                        if(k>90 && loaded && held[i] is {} at) slip=Mathf.Max(slip,Vector3.Distance(at,toe));
+                        held[i]=loaded?held[i]??toe:null;
+                        // The fore knee folds back and the hock forward.
+                        var joint=mind.Posed(leg+"Cannon"+side,Pivot(leg+"Cannon"+side));
+                        var above=joint-mind.Posed(leg+"Fore"+side,Pivot(leg+"Fore"+side));
+                        var below=mind.Posed(leg+"Pastern"+side,Pivot(leg+"Pastern"+side))-joint;
+                        float bend=Vector3.Cross(above,below).x*(i<feet-2?1:-1);
+                        fold=Mathf.Min(fold,bend);
+                    }
+                    if(k>90) least=Mathf.Min(least,down);
+                }
+                Check(slip<.004f && fold>-.02f && (speed>1.2f || least>=feet/2),
+                    $"{build.Name} at {speed:F2} m/s slips {slip*1000:F1} mm with at least {least} feet down, joints bend {fold:F3} the wrong way");
+            }
+
+            var q=Stand();
+            var body=new FaunaMotion(bones,build,q.Id);
+            string[] watched={"head","muzzle","earL","tail4","pelvis","frontHoofL","rearHoofR","frontCannonL"};
+            var last=new Vector3[watched.Length];
+            float jolt=0;
+            string part="";
+            for(int k=0;k<60*24;k++)
+            {
+                // Graze, look up, bolt, pull up, lie down, rise and fall.
+                float t=k*dt;
+                q.Graze=Mathf.MoveTowards(q.Graze,t is >1 and <6?1:0,dt*1.4f);
+                q.Vigilance=Mathf.MoveTowards(q.Vigilance,t is >6 and <10?1:0,dt*(t<10?4.2f:1.42f));
+                q.Alarm=Mathf.MoveTowards(q.Alarm,t is >7 and <10?1:0,dt*(t<10?4:.7f));
+                q.Attention=Mathf.MoveTowards(q.Attention,t is >6 and <10?.8f:0,dt*4);
+                q.Speed=Mathf.MoveTowards(q.Speed,t is >7 and <10?4.2f:0,dt*(t<10?7.2f:2.8f));
+                q.Rest=Mathf.SmoothStep(0,1,t<17?(t-13)/2.4f:1-(t-17)/1.5f);
+                if(t>21) (q.Dead,q.DeathTime,q.Impact,q.Clearance)=(true,t-21,new Vector2(3,1),float.PositiveInfinity);
+                q.AdvanceStride(q.Dead?0:dt);
+                body.Advance(in q,t);
+                for(int i=0;i<watched.Length;i++)
+                {
+                    var at=body.Posed(watched[i],Pivot(watched[i]));
+                    if(!float.IsFinite(at.sqrMagnitude)) throw new InvalidOperationException($"{watched[i]} lost at {t:F2} s");
+                    if(k>0 && Vector3.Distance(at,last[i])>jolt) (jolt,part)=(Vector3.Distance(at,last[i]),$"{watched[i]} at {t:F2} s");
+                    last[i]=at;
+                }
+            }
+            Check(jolt<.30f,$"{build.Name} moves at most {jolt*100:F1} cm in a frame, {part}");
+        }
+
         static IEnumerator Exercise(Expedition game)
         {
             // A headless Unity player has no physical keyboard. Solo flight
@@ -507,12 +591,13 @@ namespace Heliopause
             for(int i=0;i<60;i++) plants.Refresh(false);
             yield return new WaitForSeconds(2);
             Physics.SyncTransforms();
-            var skin=Resources.Load<Shader>("Fauna");
-            Check(skin && skin.isSupported && !ShaderUtil.ShaderHasError(skin),"fauna shader compiles");
+            var rig=Resources.Load<Shader>("FaunaRig");
+            Check(rig && rig.isSupported && !ShaderUtil.ShaderHasError(rig),"fauna shader compiles");
             Check(plants.leaves && plants.leaves.shader.isSupported && !ShaderUtil.ShaderHasError(plants.leaves.shader),
                 "flora shader compiles");
             Check(fauna.Count>=3,$"landing pasture contains {fauna.Count} animals");
             Geometry();
+            Movement();
             Communities();
             Vegetation();
             LifeCycle();

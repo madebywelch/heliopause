@@ -192,51 +192,25 @@ namespace Heliopause
             var start=inverse*(ray.origin-animal.Position)/animal.Scale;
             var direction=inverse*ray.direction/animal.Scale;
             float Part(Vector3 center,Vector3 radii) => Ellipsoid(start-center,direction,radii);
-            bool low=animal.BodyPlan!=0;
+            var build=FaunaModels.Build(animal.Species);
             float rest=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.067f,1,animal.Rest));
             float young=animal.LifespanYears>0?1-Mathf.Clamp01(animal.Maturity):0;
-            float watch=animal.Predator?animal.Alarm:Mathf.Max(animal.Alarm,animal.Vigilance);
-            float feed=animal.Graze*(1-watch)*(1-rest);
+            // A hunter's vigilance is a crouch, not a raised head.
+            float stalk=animal.Predator?animal.Vigilance:0, jump=animal.Pounce;
+            float watch=animal.Predator?0:Mathf.Max(animal.Alarm,animal.Vigilance);
+            float feed=animal.Graze*(1-Mathf.Max(watch,animal.Alarm))*(1-rest);
             float steer=Mathf.Clamp(animal.TurnRate*.44f,-1,1);
             float scan=Time.time*(.75f+.43f*Herd.Vigilance(animal.Id))+
                 (animal.Id*2654435761u&65535)*17f/65535f;
-            float torso,pitch,yaw;
-            Vector3 neck,skull,radii;
-            start.y+=rest*(low?.535f:.608f);
-            if(animal.Predator)
-            {
-                // The hunter has a low shoulder and no sail. Follow the
-                // crouch and spring in Fauna.shader, including the muzzle.
-                float stalk=animal.Vigilance,jump=animal.Pounce;
-                float run=Mathf.SmoothStep(0,1,(animal.Speed/animal.Scale-1.45f)/2.3f);
-                start.y+=.19f*stalk-.285f*jump+.041f*feed-.035f*rest;
-                start.z-=.078f*jump;
-                torso=Part(new(0,.86f,-.03f),new(.277f,.318f,.91f));
-                start.y+=.057f*stalk;
-                start.z-=.078f*jump;
-                pitch=(.054f+.035f*Mathf.Sin(scan))*(1-stalk)-.055f*run+.123f*stalk+.044f*rest+.10f*jump;
-                pitch=Mathf.Lerp(pitch,.724f+.054f*Mathf.Sin(Time.time*4.25f),feed);
-                yaw=.11f*Mathf.Sin(scan)*(1-stalk)*(1-run)-.23f*steer-.29f*animal.Attention;
-                neck=new(0,.865f,.516f);
-                skull=new(0,.958f,1.13f);
-                radii=new(.224f,.192f,.39f);
-            }
-            else
-            {
-                torso=low?Part(new(0,.75f,-.04f),new(.255f,.248f,.806f)):
-                    Part(new(0,.99f,-.08f),new(.367f,.41f,.886f));
-                if(low)
-                {
-                    float fold=.162f*young;
-                    torso=Mathf.Min(torso,Part(new(0,1.09f-fold,.07f),new(.07f,.322f-fold,.46f)));
-                }
-                pitch=((low?48:57)*Mathf.Deg2Rad-.044f)*feed-.2f*watch+.296f*rest-.04f*young;
-                yaw=(.105f+.118f*feed+.095f*watch)*Mathf.Sin(scan)+.045f*Mathf.Sin(3.1f*scan)
-                    -(.57f*watch+.46f*feed)*animal.Attention-.27f*steer;
-                neck=low?new(0,.807f,.643f):new(0,.84f,.42f);
-                skull=low?new(0,.85f,.942f):new(0,1.34f,1.13f);
-                radii=low?new(.19f,.173f,.32f):new(.19f,.21f,.401f);
-            }
+            start.y+=.5f*(build.KneelBy+build.SitBy)*rest+FaunaBuild.Haunch*stalk-.285f*jump;
+            start.z-=.078f*jump;
+            float torso=Part(build.Chest,build.Girth);
+            // The shoulders sink further than the hips, and so does the head.
+            start.y+=(FaunaBuild.Creep-FaunaBuild.Haunch)*stalk+build.Stoop*feed;
+            float pitch=(build.Bow*Mathf.Deg2Rad-.044f)*feed-.2f*watch+.12f*stalk+.10f*rest-.04f*young-.12f*jump;
+            float yaw=(.105f+.118f*feed+.095f*watch)*Mathf.Sin(scan)*(1-stalk)+.045f*Mathf.Sin(3.1f*scan)
+                -(.57f*Mathf.Max(watch,stalk)+.46f*feed)*animal.Attention-.27f*steer;
+            Vector3 neck=build.Nape,skull=build.Head,radii=build.Cranium;
 
             var undo=Quaternion.Inverse(Quaternion.Euler(pitch*Mathf.Rad2Deg,-yaw*Mathf.Rad2Deg,0));
             start=neck+undo*(start-neck);
