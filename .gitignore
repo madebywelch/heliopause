@@ -115,3 +115,6 @@ InitTestScene*.unity*
 
 # Python bytecode from the asset and test tools
 __pycache__/
+
+# Tools and notes of the people who build the game. Local only.
+/internal/
