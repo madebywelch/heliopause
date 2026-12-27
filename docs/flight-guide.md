@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0055 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0056 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 

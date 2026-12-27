@@ -29,6 +29,7 @@ namespace Heliopause
             public float speed, climb, height; // metres a second along the bow and up, metres
             public float spin, head;           // degrees a second of the ship and of the pilot's head
             public float yaw;                  // where the head points at the end
+            public float from, to;             // degrees of view when a lens zooms, or nought
             public bool outside, cloud;        // the chase camera, a place inside a deck of cloud
         }
 
@@ -42,9 +43,12 @@ namespace Heliopause
             new() { name="side", speed=585, height=ShotHeight, yaw=62 },
             new() { name="spin", speed=300, height=ShotHeight, spin=75 },
             new() { name="glance", speed=585, height=ShotHeight, head=220, yaw=-35 },
-            new() { name="climb", speed=420, climb=420, height=900, cloud=true },
-            new() { name="dive", speed=420, climb=-420, height=900, cloud=true },
-            new() { name="outside", speed=585, climb=198, height=ShotHeight, outside=true }
+            new() { name="zoom-in", height=ShotHeight, from=64, to=28 },
+            new() { name="zoom-out", height=ShotHeight, from=28, to=64 },
+            new() { name="climb", speed=420, climb=420, height=350, cloud=true },
+            new() { name="dive", speed=420, climb=-420, height=350, cloud=true },
+            new() { name="outside", speed=585, climb=198, height=ShotHeight, outside=true },
+            new() { name="orbit", height=ShotHeight, head=90, outside=true }
         };
 
         static Color32[] Picture(string label)
@@ -140,7 +144,7 @@ namespace Heliopause
             typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
             game.HelmAction("Engine");
             yield return Frames(120);
-            var (seat,look)=(game.eyes.transform.position,game.eyes.transform.rotation);
+            var (seat,look,lens)=(game.eyes.transform.position,game.eyes.transform.rotation,game.eyes.fieldOfView);
             game.enabled=false;
             float course=ShotAttitude.eulerAngles.y*Mathf.Deg2Rad;
             var inside=Scout("in-cloud",.25f,.5f,75,(a,b,c)=>Forecast(a,b,9000,f=>f.Storm is >.18f and <.50f) && game.weather.Airflow.Front(a,b).Coverage>.9f);
@@ -149,7 +153,7 @@ namespace Heliopause
             foreach(var pass in Passes)
             {
                 if(Only!="holes" && !Array.Exists(Only.Split(','),v=>v.StartsWith("holes-"+pass.name,StringComparison.Ordinal))) continue;
-                if(pass.outside)
+                if(pass.outside && !game.Exterior)
                 {
                     // The body of the pilot comes into view with it, so this goes last.
                     game.enabled=true;
@@ -167,7 +171,9 @@ namespace Heliopause
                     game.Local.ManualEntry(at.latitude,at.angle,height+pass.climb*t,Vector3.zero);
                     game.StopTurn(Quaternion.Euler(0,pass.spin*t,0)*ShotAttitude);
                     if(pass.cloud) Clock(t,height,inside.Epoch,SkyClock); else Clock(t,height);
-                    game.eyes.transform.SetPositionAndRotation(seat,Quaternion.Euler(0,pass.yaw+pass.head*t,0)*look);
+                    var turn=Quaternion.Euler(0,pass.yaw+pass.head*t,0);
+                    game.eyes.transform.SetPositionAndRotation(pass.outside ? turn*seat : seat,turn*look);
+                    game.eyes.fieldOfView=pass.to>0 ? Mathf.Lerp(pass.from,pass.to,1+t) : lens;
                 }
                 // The storms of a new place are looked up over many frames.
                 for(int i=before==pass.cloud ? 60 : 400;i>0;i--) { Pose(-1); yield return Frames(1); }

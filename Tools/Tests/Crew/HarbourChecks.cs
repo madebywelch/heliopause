@@ -15,6 +15,8 @@ namespace Heliopause
             double latitude=game.Local.Latitude,longitude=game.Local.Longitude,altitude=game.Local.Position.y;
             var pose=game.Rotation;
             var station=game.Seat;
+            // Both note the berth before the captain leaves it. A slow guest used to note the open sea.
+            yield return Sync("berth");
             if(!IsHost) typeof(Expedition).GetMethod("SetStation",hidden).Invoke(game,new object[]{Expedition.Station.Walking});
             else
             {

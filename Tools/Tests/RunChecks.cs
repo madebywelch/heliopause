@@ -2706,7 +2706,7 @@ namespace Heliopause
         // the ship out of the clouds, a little to the side of the ship.
         static void CheckCloudsPastEdges(Expedition e)
         {
-            const int width=640,height=360,block=20,frames=24;
+            const int width=640,block=20,frames=24;
             var c=e.eyes;
             var pipeline=UniversalRenderPipeline.asset;
             var march=typeof(Weather).GetField("clouds",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(e.weather);
@@ -2714,24 +2714,43 @@ namespace Heliopause
             var air=e.weather.Airflow;
             var prior=(c.targetTexture,c.transform.position,c.transform.rotation,RenderTexture.active,OceanWorld.World,e.Rotation,
                 e.Latitude,e.SurfaceAngle,e.Local.Position.y,e.Local.Velocity,air.Seconds,BinarySystem.Time,pipeline.renderScale);
-            var target=RenderTexture.GetTemporary(width,height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
-            var image=new Texture2D(width,height,TextureFormat.RGBA32,false);
+            var target=RenderTexture.GetTemporary(width,360,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var image=new Texture2D(width,360,TextureFormat.RGBA32,false);
             var pillar=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
             pillar.localScale=new Vector3(.35f,9,.1f);
             var forward=Quaternion.Euler(-16,0,0);
-            void Fly(int i,float speed,bool draw=true)
+            void Fly(int i,float height,float speed,float climb)
             {
                 float t=(i-frames)/60f;
-                e.Local.ManualEntry(.0015764,.0235533+speed*t/OceanWorld.Radius,620+speed*t/3,Vector3.zero);
+                e.Local.ManualEntry(.0015764,.0235533+speed*t/OceanWorld.Radius,height+climb*t,Vector3.zero);
                 e.weather.Simulate(e,1f/60);
                 pillar.SetPositionAndRotation(c.transform.position+forward*new Vector3(3*t+.4f,0,3),forward);
-                if(draw) c.Render();
+                c.Render();
+            }
+            // Steps between neighbours, without the edges of the pillar.
+            float Detail(Color32[] picture)
+            {
+                float sum=0;
+                for(int i=2;i<picture.Length;i++) if(i%width>1 && Mathf.Abs(picture[i].r-picture[i-2].r) is var step and <30) sum+=step;
+                return sum;
             }
             Color32[] Read()
             {
                 RenderTexture.active=target;
-                image.ReadPixels(new Rect(0,0,width,height),0,0);
+                image.ReadPixels(new Rect(0,0,width,360),0,0);
                 return image.GetPixels32();
+            }
+            // The end of a flight as it is drawn, and again at full size without a past.
+            (Color32[] live,Color32[] still) Both(float scale,float height,float speed,float climb)
+            {
+                RenderScale.Apply(pipeline,scale);
+                air.Seek(66657,height,OceanWorld.Point(.0015764,.0235533));
+                for(int i=0;i<=frames;i++) Fly(i,height,speed,climb);
+                var live=Read();
+                RenderScale.Apply(pipeline,1);
+                drawn.SetValue(march,-10);
+                for(int i=0;i<frames;i++) c.Render();
+                return (live,Read());
             }
             try
             {
@@ -2740,22 +2759,17 @@ namespace Heliopause
                 e.StopTurn(Quaternion.identity);
                 c.targetTexture=target;
                 c.transform.SetPositionAndRotation(new(0,5,0),forward);
-                // The storms of a new place are looked up over many frames.
-                air.Seek(66650,620,OceanWorld.Point(.0015764,.0235533));
-                for(int i=0;i<400;i++) Fly(0,0,false);
+                // A jump across the world draws the weather map anew in one go.
+                // Else it is renewed over many frames.
+                air.Seek(66657,620,OceanWorld.Point(.0015764,.0235533));
+                e.Local.ManualEntry(0,2,620,Vector3.zero);
+                e.weather.Simulate(e,1f/60);
                 foreach(float speed in new[]{0f,600,2000})
                 foreach(float scale in new[]{1f,.88f,.7f})
                 {
-                    RenderScale.Apply(pipeline,scale);
-                    air.Seek(66657,620,OceanWorld.Point(.0015764,.0235533));
-                    for(int i=0;i<=frames;i++) Fly(i,speed);
-                    var live=Read();
-                    RenderScale.Apply(pipeline,1);
-                    drawn.SetValue(march,-10);
-                    for(int i=0;i<frames;i++) c.Render();
-                    var still=Read();
+                    var (live,still)=Both(scale,620,speed,speed/3);
                     int off=0, clouds=0, count=0;
-                    for(int y=0;y<height;y+=block)
+                    for(int y=0;y<image.height;y+=block)
                     for(int x=0;x<width;x+=block,count++)
                     {
                         int sum=0, low=255, high=0;
@@ -2772,6 +2786,44 @@ namespace Heliopause
                     }
                     Check(clouds>count/5 && off<=count/50,
                         $"clouds past a moving pillar at {speed:F0} m/s and {100*scale:F0}% size stray in {off} of {count} blocks, {clouds} hold detail");
+                    if(speed>0 || scale==1) continue;
+                    // The first frame after a change of size is as sharp as the ones
+                    // that follow. It used to forget the sky and blur it at a stroke.
+                    RenderScale.Apply(pipeline,scale);
+                    c.Render();
+                    float sharp=Detail(Read())/Detail(live);
+                    Check(sharp>.93f,$"the sky keeps {100*sharp:F0}% of its detail in the frame that first draws at {100*scale:F0}% size");
+                }
+                // On the way down from orbit nothing of the planet may hang in the
+                // black above it. How coarse a far cloud is drawn goes by the window,
+                // or fields of heaps would melt together when the size steps.
+                forward=Quaternion.Euler(12,0,0);
+                c.transform.rotation=forward;
+                float grain=0;
+                foreach(float scale in new[]{1f,.7f})
+                {
+                    RenderScale.Apply(pipeline,scale);
+                    c.Render();
+                    float seen=((Material)march.GetType().GetField("material",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(march)).GetVector("_CloudPattern").w;
+                    if(scale==1) grain=seen;
+                    var (live,still)=Both(scale,50000,1400,-3000);
+                    int ghosts=0, dark=0, count=0;
+                    // Only the top of the picture, above the trees round the ship.
+                    for(int y=13*block;y<image.height;y+=block)
+                    for(int x=0;x<width;x+=block,count++)
+                    {
+                        int was=0, now=0;
+                        for(int v=y;v<y+block;v++)
+                        for(int u=x;u<x+block;u++)
+                        {
+                            var (a,b)=(live[v*width+u],still[v*width+u]);
+                            now+=a.r+a.g+a.b;
+                            was+=b.r+b.g+b.b;
+                        }
+                        if(was<30*3*block*block) { dark++; if(now-was>2*3*block*block) ghosts++; }
+                    }
+                    Check(dark>count/2 && ghosts<=dark/50,$"in a fall from orbit at {100*scale:F0}% size {ghosts} of {dark} dark blocks of space hold a ghost");
+                    Check(grain>0 && Mathf.Approximately(seen,grain),$"clouds at {100*scale:F0}% size are drawn for a pixel {1000*seen:F2} mrad wide");
                 }
             }
             finally

@@ -57,11 +57,14 @@ Shader "Heliopause/CloudMarch"
                 if (!open) return o;
                 float2 uv = (floor(i.pos.xy)*2+_CloudPattern.xy+.5)*2*texel;
                 Observer eye = Observe(Sight(uv));
-                o.distance = 0;
+                // Where the sightline misses all weather nothing is near. Taken for
+                // close by, a fall from orbit drew the clouds of the planet into space.
+                o.distance = 1e7;
                 if (eye.detail<=0) return o;
                 float offset = frac(LOAD_TEXTURE2D(_CloudGrain,uint2(i.pos.xy)&63).a+_CloudPattern.z*.6180340);
                 o.cloud = CloudRay(eye.origin,eye.direction,eye.rayY,eye.height,eye.ground,eye.world,
                     offset,_CloudPattern.w,76,1,o.distance);
+                if (o.distance<=0) o.distance = 1e7;
                 return o;
             }
             ENDHLSL
@@ -141,7 +144,7 @@ Shader "Heliopause/CloudMarch"
                 // Behind the hull nothing is known. Keep what was there.
                 if (count<=0)
                 {
-                    o.cloud = known ? LOAD_TEXTURE2D(_CloudPast,pixel) : float4(0,0,0,1);
+                    o.cloud = known ? SAMPLE_TEXTURE2D_LOD(_CloudPast,sampler_LinearClamp,i.uv,0) : float4(0,0,0,1);
                     o.age = 0;
                     return o;
                 }

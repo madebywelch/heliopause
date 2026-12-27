@@ -1,3 +1,7 @@
+0056
+- Clouds stay sharp when the frame rate wobbles
+- Coming down from orbit: no ghosts of clouds in black space
+- Far clouds keep their shape at every image size
 0055
 - Hatch and stern open anywhere in space, no orbit needed
 - Falling into the air? The line brings everyone in first

@@ -145,8 +145,12 @@ namespace Heliopause
             bool made=false;
             for(int i=0;i<2;i++)
             {
-                made|=RenderingUtils.ReAllocateHandleIfNeeded(ref history[i],kind,FilterMode.Bilinear,TextureWrapMode.Clamp,name:"Cloud history "+i);
-                made|=RenderingUtils.ReAllocateHandleIfNeeded(ref memory[i],age,FilterMode.Bilinear,TextureWrapMode.Clamp,name:"Cloud age "+i);
+                // RenderScale changes the size in flight. The last image is read
+                // at the size it was drawn in, or the sky would blur at each step.
+                if(i!=frame%2 && history[i]!=null) continue;
+                made|=history[i]==null;
+                RenderingUtils.ReAllocateHandleIfNeeded(ref history[i],kind,FilterMode.Bilinear,TextureWrapMode.Clamp,name:"Cloud history "+i);
+                RenderingUtils.ReAllocateHandleIfNeeded(ref memory[i],age,FilterMode.Bilinear,TextureWrapMode.Clamp,name:"Cloud age "+i);
             }
             var project=Project(out var eye);
             // Metres since the last frame, taken in doubles. The origin of the
@@ -157,8 +161,10 @@ namespace Heliopause
             material.SetMatrix(Turn,turned);
             material.SetVector(Moved,new Vector4(moved.x,moved.y,moved.z,lost ? 0 : 1));
             var offset=Order[frame%4];
+            // How far off heaps run together goes by the window. By the size drawn,
+            // whole fields of cloud would change their look when RenderScale steps.
             material.SetVector(Pattern,new Vector4(offset.x,offset.y,frame%64,
-                2*Mathf.Tan(eyes.fieldOfView*Mathf.Deg2Rad*.5f)/height));
+                4*Mathf.Tan(eyes.fieldOfView*Mathf.Deg2Rad*.5f)/eyes.pixelHeight));
             before=eye;
             aired=clock;
             turned=project;
