@@ -7,8 +7,6 @@ namespace Heliopause
 {
     public sealed partial class TwoPilots
     {
-        [Serializable] sealed class PilotList { public CrewPilot[] Pilots; }
-
         // A pilot in a ship this build cannot draw or walk through must be
         // turned away at the door, not shown as a Kestrel.
         static void CheckShipNumbers(CrewSession crew)
@@ -17,14 +15,27 @@ namespace Heliopause
             var type=typeof(CrewSession);
             if(!crew.IsHost)
             {
-                bool Follow(Action<CrewPilot> change)
+                // The record of one other pilot, as the host writes it.
+                bool Follow(int peer,Func<int,int> ship)
                 {
-                    var copy=JsonUtility.FromJson<PilotList>(JsonUtility.ToJson(new PilotList { Pilots=crew.Pilots })).Pilots;
-                    change(Array.Find(copy,p=>p.Peer!=crew.LocalPeer));
-                    return (bool)type.GetMethod("Roster",inside).Invoke(crew,new object[]{copy});
+                    var p=Array.Find(crew.Pilots,other=>other.Peer==peer) ?? Array.Find(crew.Pilots,other=>other.Peer!=crew.LocalPeer);
+                    var seat=new CrewSession.CrewSeat { Dock=p.Dock,Ship=ship(p.Ship),Leader=p.Leader,Aboard=p.Aboard,InvitedBy=p.InvitedBy,Name=p.Name };
+                    var w=CrewWire.Writer(512).Write();
+                    bool yes=true,no=false;
+                    w.Bits(5,8);
+                    w.Flag(ref no); w.Flag(ref no); w.Flag(ref no); w.Bits(0,16);
+                    w.Flag(ref yes); w.Bits((ulong)peer,16); w.Flag(ref yes); w.Flag(ref no);
+                    w.Align();
+                    CrewSession.CrewSeat.Walk(w,ref seat);
+                    w.Align();
+                    w.Flag(ref no); w.Flag(ref yes);
+                    bool read=(bool)type.GetMethod("ReadRoster",inside).Invoke(crew,new object[]{w.Written.ToArray()});
+                    type.GetField("rosterOpen",inside).SetValue(crew,false);
+                    return read;
                 }
-                Verify(Follow(p=>{}) && !Follow(p=>p.Ship=99) &&
-                    !Follow(p=>p.Ship=p.Sounder?ShipType.Kestrel.Id:ShipType.Sounder.Id),
+                int host=0;
+                Verify(Follow(host,s=>s) && !Follow(host,s=>99) &&
+                    !Follow(host,s=>s==ShipType.Sounder.Id?ShipType.Kestrel.Id:ShipType.Sounder.Id) && !Follow(4711,s=>s),
                     "a roster cannot name an unknown ship or change a pilot's ship");
                 return;
             }

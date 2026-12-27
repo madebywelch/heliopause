@@ -46,6 +46,9 @@ Shader "Heliopause/Visor"
             float4 _VisorState;  // height of the rim, rain on the glass, sway in half heights
             float4 _VisorRain;   // screen wind, runoff clock, shock of a pressure change
             float _VisorHaste;   // how far the rim runs while a shutter is open
+            float _VisorDrip;    // seconds of rain on the glass
+            float4 _VisorPath;   // arc wiped by a glove: middle, mean radius, half its width
+            float4 _VisorSwipe;  // where it began and has come to, rain since, streaks left
 
             struct Eye
             {
@@ -133,8 +136,50 @@ Shader "Heliopause/Visor"
                 return result;
             }
 
+            // Where p lies on a wiped arc: distance inside its edge, radius, angle.
+            float3 Arc(float2 p)
+            {
+                float2 d=p-_VisorPath.xy;
+                float r=length(d), a=atan2(d.x,d.y);
+                float ragged=Noise(float2(a*11,r*4))-.5;
+                float across=_VisorPath.w-abs(r-_VisorPath.z);
+                float along=min((a-_VisorSwipe.x)*sign(_VisorSwipe.y-_VisorSwipe.x),(_VisorSwipe.y-a)*sign(_VisorSwipe.y-_VisorSwipe.x))*r;
+                return float3(min(across,along)+.07*ragged,r,a);
+            }
+            // The water left on the glass at p. A drop asks for its own middle, or
+            // the edge of the wipe would cut it. That only matters near the edge,
+            // so inside is where the pixel lies.
+            float Water(float2 p,float inside)
+            {
+                [branch] if(abs(inside)<.2) inside=Arc(p).x;
+                return lerp(_VisorState.y,_VisorSwipe.z,smoothstep(-.015,.03,inside));
+            }
+
+            // A glove leaves threads of water along its path, and beads where
+            // it pushed the rest aside. They break up as they dry.
+            float3 Streaks(float2 p,float3 arc)
+            {
+                float left=_VisorSwipe.w;
+                float3 sum=0;
+                float2 outward=(p-_VisorPath.xy)/max(arc.y,.01);
+                [unroll] for(int k=0;k<2;k++)
+                {
+                    float g=(arc.y+.02*Noise(float2(arc.z*2.7,k*7+3)))*(k==0?21:47)+k*9.3;
+                    float id=floor(g);
+                    float2 h=Hash2(float2(id,k*5+2.3));
+                    float thick=smoothstep(0,.5,1.3*left-.7*h.x-.75*Noise(float2(arc.z*(6+9*h.y),id*3.7)))*smoothstep(0,.05,arc.x);
+                    float x=(frac(g)-.3-.4*h.y)/max((.10+.18*h.y)*thick,.004);
+                    float m=thick*smoothstep(1,.45,abs(x))*(k==0?.55:.4);
+                    if(m>sum.z) sum=float3(outward*(.35*x),m);
+                }
+                float ridge=smoothstep(.085,.01,abs(arc.x-.01));
+                float3 bead=Droplets(p*21+float2(Noise(p*9),Noise(p*9+5))*.5,left*(.15*step(0,arc.x)+.85*ridge),.95);
+                if(bead.z>sum.z) sum=bead;
+                return sum;
+            }
+
             // Beads grow where rain lands and break into runs that drag a wake.
-            float3 Rain(float2 p,float wet,float2 wind)
+            float3 Rain(float2 p,float2 wind,float inside)
             {
                 float3 sum=0;
                 [unroll] for(int k=0;k<2;k++)
@@ -142,11 +187,12 @@ Shader "Heliopause/Visor"
                     float2 g=p*(k==0?9:19)+k*37.1;
                     float2 id=floor(g);
                     float2 h=Hash2(id);
-                    float life=_VisorBreath.w*(.05+.11*h.x)+h.y*17;
+                    float life=_VisorDrip*(.05+.11*h.x)+h.y*17;
                     float age=frac(life);
                     float2 place=Hash2(id+floor(life)*3.7);
-                    float here=step(Hash(id+floor(life)*1.9+5),wet*.82);
                     float2 d=frac(g)-(.25+.5*place);
+                    // Each one shrinks as it dries, the first ones early.
+                    float here=smoothstep(0,.10,.82*Water(p-d/(k==0?9:19),inside)-Hash(id+floor(life)*1.9+5));
                     d+=.10*(float2(Noise(g*5),Noise(g*5+9))-.5);
                     d.y*=.86;
                     float r=here*(.09+.17*place.x)*smoothstep(0,.04,age)*(1-smoothstep(.55,1,age));
@@ -162,15 +208,16 @@ Shader "Heliopause/Visor"
                 g.y+=fall+.16*sin(fall*5.1+seed*6);
                 float2 id=float2(column,floor(g.y));
                 float2 h=Hash2(id+9.7);
-                float here=step(h.y,.9*wet-.08);
                 float along=frac(g.y);
                 float meander=.5+.23*(h.x-.5)+.07*sin(lean.y*9+seed*31)+.03*sin(lean.y*23+seed*7);
                 float2 d=float2((frac(g.x)-meander)/5.5,(along-.22)/.62);
                 float head=length(d*float2(1,d.y>0?.45:.8));
-                float r=.026+.014*h.x;
+                float here=smoothstep(0,.10,.9*Water(p-d,inside)-.08-h.y);
+                float r=(.026+.014*h.x)*max(here,.01);
                 float m=here*smoothstep(r,r*.7,head);
                 if(m>sum.z) sum=float3(d*float2(1,.6)/r,m);
                 // A wake of thinning beads stays behind the drop.
+                here=smoothstep(0,.10,.9*Water(p,inside)-.08-h.y);
                 float trail=here*step(.24,along)*(1-smoothstep(.3,.97,along));
                 float beadY=frac(lean.y*17+seed)-.5;
                 float2 q=float2(d.x*17,beadY);
@@ -237,9 +284,16 @@ Shader "Heliopause/Visor"
                 half3 color=far>0?Scene(uv-bend):clear;
 
                 float3 lens=0;
-                [branch] if(_VisorState.y>.01)
+                [branch] if(max(_VisorState.y,_VisorSwipe.w)>.001)
                 {
-                    lens=Rain(p,_VisorState.y,_VisorRain.xy);
+                    float3 arc=float3(-1,0,0);
+                    [branch] if(_VisorPath.w>0) arc=Arc(p);
+                    [branch] if(arc.x<.2 || _VisorSwipe.z>0) lens=Rain(p,_VisorRain.xy,arc.x);
+                    [branch] if(_VisorSwipe.w>0 && arc.x>-.1)
+                    {
+                        float3 streak=Streaks(p,arc);
+                        if(streak.z>lens.z) lens=streak;
+                    }
                     // Each bead is a short lens that shows the scene inverted.
                     half3 through=lerp(Scene(uv-lens.xy*.030),Soft(uv-lens.xy*.05),.35);
                     float rim=saturate(dot(lens.xy,lens.xy));

@@ -49,9 +49,14 @@ namespace Heliopause
     {
         public const int MaxPayload=64*1024;
         // Strangers wait in a pool of their own. A silent socket can only
-        // displace another stranger, never one of the crew.
-        const int MaxGuests=3, MaxStrangers=8, StrangerFrames=8, QueueFrames=128, QueueBytes=1024*1024;
-        const int HandshakeMs=5000, HeartbeatMs=2000, TimeoutMs=12000, MaxStallMs=15000, FarewellMs=1000;
+        // displace another stranger, never one of the crew. The pool has to hold
+        // everybody who joins in the same second, or friends displace friends.
+        const int MaxStrangers=64, StrangerFrames=8, QueueFrames=128, QueueBytes=1024*1024;
+        // What the system may hold for one peer. More would only hide from the
+        // budget that a line is full. It still carries 160 KB/s across 200 ms.
+        const int SocketBytes=32*1024, SpareBytes=64*1024;
+        // A pilot can come back in a moment, so do not wait long for a dead line.
+        const int HandshakeMs=5000, HeartbeatMs=1000, TimeoutMs=6000, MaxStallMs=15000, FarewellMs=1000;
         const int Greeting=0x484C5002; // HLP, framing version 2.
         internal static double Now => Stopwatch.GetTimestamp()/(double)Stopwatch.Frequency;
         internal const string Declined="The other game uses different crew networking.";
@@ -61,7 +66,8 @@ namespace Heliopause
         readonly Dictionary<int,Link> active=new();
         int queuedBytes;
         bool started;
-        volatile bool disposed;
+        volatile bool disposed,retiring;
+        Thread worker;
 
         // Count only intervals in which the consumer actually prevented
         // reads. Even repeated short stalls share one allowance until the
@@ -93,15 +99,18 @@ namespace Heliopause
         {
             internal readonly Socket Socket;
             internal readonly int Id;
-            internal readonly Queue<byte[]> Outbox=new();
-            internal int OutBytes,InBytes,InFrames;
+            // Messages are laid end to end as they are queued, so everything
+            // that waits leaves in one call. OutBytes counts all of it, also
+            // the part of Outgoing that the socket has not taken yet.
+            internal byte[] Outbox=new byte[1024],Outgoing=new byte[1024];
+            internal int OutBytes,Queued,QueuedFrames,Length,LeavingFrames,InBytes,InFrames;
             internal volatile string Closing;
             internal ReceiveClock Receive;
             internal long Sent,Farewell;
             internal bool Connecting,Ready,Crew,Finished;
             internal CrewTraffic Traffic;
             internal readonly byte[] Header;
-            internal byte[] Incoming,Outgoing;
+            internal byte[] Incoming;
             internal int Read,Written;
             internal Link(Socket socket,int id,long now)
             {
@@ -112,7 +121,16 @@ namespace Heliopause
                 Connecting=Crew=id==0;
                 Header=new byte[4];
                 Incoming=Header;
-                if(Connecting) Outgoing=Word(Greeting);
+                if(Connecting) { Word(Greeting); OutBytes=4; }
+            }
+
+            // One word from the transport itself, only while nothing else leaves.
+            internal void Word(int n)
+            {
+                BinaryPrimitives.WriteInt32BigEndian(Outgoing,n);
+                Length=4;
+                Written=0;
+                LeavingFrames=1;
             }
         }
 
@@ -145,7 +163,8 @@ namespace Heliopause
                     return;
                 }
                 var endpoint=new IPEndPoint(ip,port);
-                new Thread(()=>Run(endpoint,host)){IsBackground=true,Name="Heliopause crew"}.Start();
+                worker=new Thread(()=>Run(endpoint,host)){IsBackground=true,Name="Heliopause crew"};
+                worker.Start();
             }
         }
 
@@ -156,19 +175,30 @@ namespace Heliopause
             lock(gate)
             {
                 if(!active.TryGetValue(id,out var link) || link.Closing!=null || link.Farewell!=0) return;
-                if(!HasRoom(link.Outbox.Count,link.OutBytes,reserve:payload.Length+4))
+                int size=payload.Length+4;
+                // Many small messages are no reason to hang up. Only bytes are.
+                if(link.OutBytes+size>QueueBytes)
                 {
                     link.Closing="Crew send queue full.";
                     return;
                 }
-                var frame=new byte[4+payload.Length];
-                BinaryPrimitives.WriteInt32BigEndian(frame,payload.Length);
-                payload.CopyTo(frame.AsSpan(4));
-                link.Outbox.Enqueue(frame);
-                link.OutBytes+=frame.Length;
+                if(link.Queued+size>link.Outbox.Length) Array.Resize(ref link.Outbox,Math.Max(link.Queued+size,2*link.Outbox.Length));
+                BinaryPrimitives.WriteInt32BigEndian(link.Outbox.AsSpan(link.Queued),payload.Length);
+                payload.CopyTo(link.Outbox.AsSpan(link.Queued+4));
+                link.Queued+=size;
+                link.QueuedFrames++;
+                link.OutBytes+=size;
                 link.Traffic.Backlog=Math.Max(link.Traffic.Backlog,link.OutBytes);
-                Monitor.Pulse(gate);
             }
+        }
+
+        // Call once after a round of sends. The worker looks every 5 ms anyway.
+        public void Push() { lock(gate) Monitor.Pulse(gate); }
+
+        // Bytes the socket has not taken yet. Growth means a slower line.
+        public int Waiting(int id)
+        {
+            lock(gate) return active.TryGetValue(id,out var link)?link.OutBytes:0;
         }
 
         public bool TryRead(out CrewEvent evt)
@@ -211,6 +241,19 @@ namespace Heliopause
             }
         }
 
+        // Deliver what is queued to everybody and close, off the caller's back.
+        // A process that is about to end waits a moment for the last bytes.
+        public void Retire()
+        {
+            lock(gate)
+            {
+                foreach(var link in active.Values) if(link.Farewell==0) link.Farewell=clock.ElapsedMilliseconds+FarewellMs;
+                retiring=true;
+                Monitor.Pulse(gate);
+            }
+            worker?.Join(60);
+        }
+
         // The session has read this socket's credentials and given it a place.
         public void Admit(int id)
         {
@@ -234,20 +277,14 @@ namespace Heliopause
             }
         }
 
-        static byte[] Word(int n)
-        {
-            var word=new byte[4];
-            BinaryPrimitives.WriteInt32BigEndian(word,n);
-            return word;
-        }
-
         static bool Pending(SocketException ex) => ex.SocketErrorCode is
             SocketError.WouldBlock or SocketError.InProgress or SocketError.AlreadyInProgress;
 
         readonly Stopwatch clock=Stopwatch.StartNew();
         void Run(IPEndPoint endpoint,bool host)
         {
-            var links=new List<Link>(MaxGuests+MaxStrangers);
+            var links=new List<Link>();
+            bool hosting=false;
             int next=1;
             try
             {
@@ -257,7 +294,7 @@ namespace Heliopause
                 if(host)
                 {
                     socket.Bind(endpoint);
-                    socket.Listen(4*MaxStrangers);
+                    socket.Listen(MaxStrangers);
                     lock(gate)
                     {
                         if(disposed) return;
@@ -267,6 +304,7 @@ namespace Heliopause
                 else
                 {
                     socket.NoDelay=true;
+                    socket.SendBufferSize=SocketBytes;
                     links.Add(new(socket,0,clock.ElapsedMilliseconds));
                     try { socket.Connect(endpoint); }
                     catch(SocketException ex) when(Pending(ex)) { }
@@ -275,6 +313,9 @@ namespace Heliopause
                 while(!disposed)
                 {
                     long now=clock.ElapsedMilliseconds;
+                    // The address is free again at once for another session.
+                    if(retiring && host) { socket.Close(); host=false; hosting=true; }
+                    if(retiring && links.Count==0) return;
                     for(int i=0;i<MaxStrangers && host && CanRead() && socket.Poll(0,SelectMode.SelectRead);i++)
                     {
                         // A pending guest can close between Poll and Accept.
@@ -287,6 +328,7 @@ namespace Heliopause
                                 MakeRoom(links);
                                 guest.Blocking=false;
                                 guest.NoDelay=true;
+                                guest.SendBufferSize=SocketBytes;
                                 links.Add(new(guest,next++,now));
                                 guest=null;
                             }
@@ -310,9 +352,9 @@ namespace Heliopause
                             if(disposed) return;
                             if(link.Ready)
                                 events.Enqueue(new(CrewEventKind.Disconnected,link.Id,error:link.Closing,traffic:link.Traffic));
-                            else if(!host) events.Enqueue(new(CrewEventKind.Error,0,error:link.Closing));
+                            else if(!host && !hosting) events.Enqueue(new(CrewEventKind.Error,0,error:link.Closing));
                         }
-                        if(!host) return;
+                        if(!host && !hosting) return;
                     }
                     // Outbound updates wake immediately. Idle sockets are
                     // checked every 5 ms without blocking the game loop.
@@ -356,7 +398,7 @@ namespace Heliopause
 
         bool CanRead(Link link=null)
         {
-            lock(gate) return !disposed && HasRoom(events.Count,queuedBytes,MaxGuests) &&
+            lock(gate) return !disposed && HasRoom(events.Count,queuedBytes,Math.Max(4,active.Count)) &&
                 (link==null || (link.Crew || link.InFrames<StrangerFrames) && HasRoom(link.InFrames,link.InBytes));
         }
 
@@ -416,30 +458,34 @@ namespace Heliopause
             var s=link.Socket;
             for(int i=0;i<16 && !disposed && link.Closing==null;i++)
             {
-                if(link.Outgoing==null)
+                if(link.Length==0)
                 {
                     if(!link.Ready) return;
                     lock(gate)
-                    {
-                        if(link.Outbox.Count!=0)
+                        if(link.Queued!=0)
                         {
-                            link.Outgoing=link.Outbox.Dequeue();
-                            link.OutBytes-=link.Outgoing.Length;
+                            (link.Outbox,link.Outgoing)=(link.Outgoing,link.Outbox);
+                            (link.Length,link.LeavingFrames)=(link.Queued,link.QueuedFrames);
+                            link.Queued=link.QueuedFrames=0;
+                            // Whoever joined got a lot at once. Do not keep that room.
+                            if(link.Outbox.Length>SpareBytes) link.Outbox=new byte[1024];
                         }
+                    if(link.Length==0 && now-link.Sent>=HeartbeatMs)
+                    {
+                        link.Word(0);
+                        lock(gate) link.OutBytes+=4;
                     }
-                    if(link.Outgoing==null && now-link.Sent>=HeartbeatMs) link.Outgoing=Word(0);
-                    if(link.Outgoing==null) return;
+                    if(link.Length==0) return;
                 }
-                var frame=link.Outgoing;
-                int n=s.Send(frame,link.Written,frame.Length-link.Written,SocketFlags.None);
+                int n=s.Send(link.Outgoing,link.Written,link.Length-link.Written,SocketFlags.None);
                 if(n==0) throw new IOException("Crew connection closed.");
                 link.Traffic.BytesOut+=n;
                 link.Written+=n;
-                if(link.Written<frame.Length) return;
-                link.Outgoing=null;
-                link.Written=0;
+                lock(gate) link.OutBytes-=n;
+                if(link.Written<link.Length) return;
+                link.Length=link.Written=0;
                 link.Sent=now;
-                link.Traffic.FramesOut++;
+                link.Traffic.FramesOut+=link.LeavingFrames;
             }
         }
 
@@ -454,7 +500,8 @@ namespace Heliopause
                 if(s.Receive(scrap,0,scrap.Length,SocketFlags.None)==0) throw new IOException("Dismissed.");
             if(link.Finished) return;
             Flush(link,now);
-            lock(gate) if(link.Outbox.Count!=0 || link.Outgoing!=null) return;
+            if(link.Length!=0) return;
+            lock(gate) if(link.Queued!=0) return;
             s.Shutdown(SocketShutdown.Send);
             link.Finished=true;
         }
@@ -468,7 +515,7 @@ namespace Heliopause
             lock(gate)
             {
                 if(disposed) return;
-                if(link.Id!=0) link.Outgoing=Word(Greeting);
+                if(link.Id!=0) { link.Word(Greeting); link.OutBytes+=4; }
                 link.Ready=true;
                 active.Add(link.Id,link);
                 events.Enqueue(new(CrewEventKind.Connected,link.Id));

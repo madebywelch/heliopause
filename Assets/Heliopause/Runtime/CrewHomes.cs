@@ -62,6 +62,8 @@ namespace Heliopause
         readonly Dictionary<byte,HomeLedger.HomeChange> dirty=new();
         readonly Dictionary<int,int> stock=new();
         readonly List<byte> gone=new();
+        // Taken down during this session. Somebody may have had no line then.
+        readonly HashSet<byte> razed=new();
 
         readonly Dictionary<byte,HomeLink> links=new();
         const float Every=1, Report=.5f, Range=2000;
@@ -230,7 +232,7 @@ namespace Heliopause
             Broadcast();
             gone.Clear();
             foreach(var id in told.Keys) if(Ledger.Find(id)==null) gone.Add(id);
-            foreach(var id in gone) { told.Remove(id); Send(new[]{(byte)Kind.Gone,id}); }
+            foreach(var id in gone) { told.Remove(id); razed.Add(id); Send(new[]{(byte)Kind.Gone,id}); }
             if(Time.unscaledTime-kept>Keep)
             {
                 if(kept>0) Journey.KeepHomes(game,true);
@@ -276,8 +278,10 @@ namespace Heliopause
             string id=crew.Pilot(peer)?.Name;
             guests[peer]=(id,1);
             if(!Ledger.Provisioned(peer)) Ledger.Provision(peer,parted.Remove(peer,out int here)?here:id?.Length>0 && Ledger.Visitors.TryGetValue(id,out int left)?left:HomeLedger.Issued);
+            foreach(var old in razed) if(Ledger.Find(old)==null) Send(new[]{(byte)Kind.Gone,old},peer);
             foreach(var site in Ledger.Sites)
             {
+                flows.Remove((site.Id,peer));
                 Send(Encode(site,default,null,null,true),peer);
                 foreach(var pair in site.Lockers) Send(Contents(site,pair.Key,pair.Value),peer);
             }
@@ -314,7 +318,8 @@ namespace Heliopause
 
         void Tell()
         {
-            if(game.Home.Fed(crew.LocalPeer) is not HomeSite site) return;
+            // The totals keep. Said again after a broken line they are only old.
+            if(crew.Returning || game.Home.Fed(crew.LocalPeer) is not HomeSite site) return;
             var link=Of(site);
             if(Time.unscaledTime-link.At<Report) return;
             link.At=Time.unscaledTime;
@@ -604,6 +609,7 @@ namespace Heliopause
                 if(f.Kind==HomeKind.Locker) site.Lockers.TryAdd(f.Id,new ItemStore(ItemStore.Locker));
             }
             for(int n=r.ReadByte();n>0;n--) { ushort lost=r.ReadUInt16(); site.Fittings.Remove(lost); site.Lockers.Remove(lost); }
+            if(whole) foreach(var locker in new List<ushort>(site.Lockers.Keys)) if(!site.Fittings.ContainsKey(locker)) site.Lockers.Remove(locker);
             var air=r.ReadBytes(r.ReadUInt16());
             if(site.Parts.Count>HomeShape.Parts || site.Fittings.Count>HomeShape.Fittings) return false;
             Ledger.Adopt(site,game.Home);

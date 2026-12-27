@@ -30,6 +30,7 @@ namespace Heliopause
         float lift,clearance=1;
         bool hauling;
         readonly CellHands cells;
+        readonly VisorWipe wipe;
         static readonly Vector3 ScreenCenter=new(0,.124f,-.034f);
         static readonly Color White=new(.87f,.96f,1),Cyan=new(.22f,.93f,.83f),
             Grid=new(.08f,.275f,.305f),Amber=new(1,.58f,.17f);
@@ -53,6 +54,7 @@ namespace Heliopause
             mount.gameObject.SetActive(false);
             hand=ToolGrip.Create(game,mount);
             cells=new CellHands(game,this,mount,hand);
+            wipe=new VisorWipe(game,cells);
             var lit=Shader.Find("Universal Render Pipeline/Lit");
             void Finish(int i,string label,uint hex,float metal,float smooth)
             {
@@ -103,6 +105,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            wipe.Dispose();
             hand.Dispose();
             cells.Dispose();
             display.Dispose();
@@ -335,9 +338,18 @@ namespace Heliopause
             // On the hull the suit's own two gloves do the holding.
             bool free=Inventory.OnFoot(game) && !kit.Open && game.Walk?.Gripping!=true;
             var job=free?game.Freight?.CarriedBy(game.FreightPeer):null;
+            // Whatever both hands are needed for comes first.
+            bool spare=free && !line && job==null && game.Cells.Held==null && !game.Cells.Grasp(out _);
+            if(!spare) wipe.End();
             bool laden=cells.Tick(free && job==null,dt);
             laden|=line && !laden && job==null && cells.Line(game.Walk);
             var desired=Inventory.Handy(game) && !kit.Open && game.Walk?.Gripping!=true && job==null && !laden && !kit.Scoped?kit.Held:Tool.None;
+            // The glove comes down from the visor before it takes a tool.
+            if(wipe.Active && desired!=Current && desired!=Tool.None)
+            {
+                wipe.Drop();
+                if(wipe.Side>0) desired=Current;
+            }
             if(desired!=Current || Carrying!=(job!=null) || laden!=hauling)
             {
                 if(Visible) items[(int)Current].gameObject.SetActive(false);
@@ -355,9 +367,11 @@ namespace Heliopause
                         renderer.shadowCastingMode=ShadowCastingMode.Off;
                 }
                 if(cargo) cargo.gameObject.SetActive(job!=null);
-                mount.gameObject.SetActive(Visible || job!=null || laden);
                 if(Visible) items[(int)Current].gameObject.SetActive(true);
             }
+            wipe.Tick(spare,Current,dt);
+            bool used=Visible || job!=null || laden || wipe.Side>0;
+            if(mount.gameObject.activeSelf!=used) mount.gameObject.SetActive(used);
             if(job!=null) { Carry(job,dt); return; }
             if(!Visible) return;
             lift=MoveTowards(lift,1,dt/.19f);

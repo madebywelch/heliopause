@@ -1027,15 +1027,15 @@ namespace Heliopause
         internal string Bill(int times,float dt)
         {
             var parts=new List<(string name,List<double> spent,long bytes)>();
-            var watch=new System.Diagnostics.Stopwatch();
+            [System.Runtime.InteropServices.DllImport("libSystem.dylib")] static extern ulong clock_gettime_nsec_np(int clock);
             void Time(string name,Action work)
             {
                 int i=parts.FindIndex(p=>p.name==name);
                 if(i<0) { i=parts.Count; parts.Add((name,new List<double>(times),0)); }
                 long before=GC.GetAllocatedBytesForCurrentThread();
-                watch.Restart();
+                ulong from=clock_gettime_nsec_np(16); // Work of this thread alone
                 work();
-                double ms=watch.Elapsed.TotalMilliseconds;
+                double ms=(clock_gettime_nsec_np(16)-from)*1e-6;
                 parts[i]=(name,parts[i].spent,parts[i].bytes+GC.GetAllocatedBytesForCurrentThread()-before);
                 parts[i].spent.Add(ms);
             }

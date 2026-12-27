@@ -21,6 +21,10 @@ namespace Heliopause
         // else. Never put it in a roster, a log or a save.
         internal Guid Secret;
         internal int Ship;
+        // Zero for a new visit. A game that still has the world and only lost
+        // its line counts its calls. A call that was given up can be the last to
+        // arrive, and must not take the seat from a later one.
+        internal int Call;
 
         internal static void Head(CrewWire w,ref CrewHello h)
         {
@@ -33,13 +37,16 @@ namespace Heliopause
             w.Text(ref h.Name,80);
             w.Id(ref h.Secret);
             w.Int(ref h.Ship,0,255);
+            w.Int(ref h.Call,0,65535);
         }
     }
 
     internal struct CrewWelcome
     {
-        internal const int Layout=1;
+        internal const int Layout=2;
         internal int Number,Dock;
+        // The seat was kept. Go on as before.
+        internal bool Resumed;
         internal uint Seed;
         // The host's world time and the weather's fixed distance ahead of it.
         internal double Epoch,Weather;
@@ -50,23 +57,21 @@ namespace Heliopause
         internal static void Walk(CrewWire w,ref CrewWelcome m)
         {
             w.Int(ref m.Number,1,65535);
-            w.Int(ref m.Dock,1,CrewCoordinates.Capacity-1);
+            w.Int(ref m.Dock,1,65535);
+            w.Flag(ref m.Resumed);
             w.Number(ref m.Seed);
             const double grain=1d/(1<<20);
             w.Step(ref m.Epoch,0,1e10,grain);
             w.Step(ref m.Weather,0,1e10,grain);
+            int berths=w.Reading?0:m.Berths.Length;
+            w.Int(ref berths,2,4095);
+            if(!w.Ok) return;
             if(w.Reading)
             {
-                m.Berths=new Vector2Int[CrewCoordinates.Capacity];
+                m.Berths=new Vector2Int[berths];
                 m.Ground=new float[CrewGround.Samples*OceanWorld.WorldCount];
             }
-            for(int i=0;i<m.Berths.Length;i++)
-            {
-                int x=m.Berths[i].x,z=m.Berths[i].y;
-                w.Int(ref x,-6000000,6000000);
-                w.Int(ref z,-6000000,6000000);
-                m.Berths[i]=new(x,z);
-            }
+            for(int i=0;i<m.Berths.Length;i++) CrewSession.CrewSeat.Berth(w,ref m.Berths[i]);
             for(int i=0;i<m.Ground.Length;i++) w.Raw(ref m.Ground[i]);
         }
     }
@@ -122,11 +127,12 @@ namespace Heliopause
             {
                 if(protocol!=0) return protocol;
                 var text=new StringBuilder();
-                text.Append($"worlds {OceanWorld.WorldCount} docks {CrewCoordinates.Capacity} frame {CrewFrame.Layout} ");
+                text.Append($"worlds {OceanWorld.WorldCount} roster {CrewSeat.Layout} frame {CrewFrame.Layout} ");
                 text.Append($"request {CrewRequest.Layout} welcome {CrewWelcome.Layout} ");
                 text.Append($"cargo {CargoLayout} ");
                 foreach(var ship in ShipType.All) text.Append($"ship {ship.Id} {ship.Name} ");
-                foreach(var row in Contract) text.Append($"{row.Name} {row.Flow} {row.Writer} {row.Version} ");
+                text.Append($"snapshot {CrewSnapshots.Layout} {CrewChange.Layout} ");
+                foreach(var row in Contract) text.Append(FormattableString.Invariant($"{row.Name} {row.Flow} {row.Writer} {row.Version} {row.Reach} "));
                 uint hash=2166136261;
                 foreach(char c in text.ToString()) hash=unchecked((hash^c)*16777619);
                 return protocol=Math.Max(1,hash);
@@ -168,7 +174,7 @@ namespace Heliopause
         void Knock()
         {
             var hello=new CrewHello { Build=Instruments.BuildNumber,Protocol=Protocol,Name=Name,Secret=Secret(),
-                Ship=game.Hull.Id };
+                Ship=game.Hull.Id,Call=Active?Math.Min(calls,65535):0 };
             var w=wire.Write();
             w.Bits((byte)Kind.Hello,8);
             CrewHello.Head(w,ref hello);
@@ -221,40 +227,57 @@ namespace Heliopause
             CrewHello.Rest(w,ref hello);
             if(!w.Finished || hello.Secret==Guid.Empty || ShipType.Find(hello.Ship)==null) { waiting.Remove(socket); link.Disconnect(socket,"Malformed greeting."); return; }
             if(!ValidName(hello.Name)) { Refuse(socket,CrewRefusal.Name); return; }
-            if(known.TryGetValue(hello.Secret,out int number)) Evict(number);
+            double now=Time.unscaledTimeAsDouble;
+            bool resumes=known.TryGetValue(hello.Secret,out int number) && hello.Call>0 && Find(number)!=null;
+            if(resumes && members.TryGetValue(number,out var seated) && seated.Call>=hello.Call) { waiting.Remove(socket); link.Disconnect(socket,"A later call is here."); return; }
+            if(number!=0) Evict(number,resumes);
 
-            int docks=0;
-            foreach(var pilot in Pilots) docks|=1<<pilot.Dock;
-            foreach(var other in waiting.Values) if(other.Pilot!=null) docks|=1<<other.Pilot.Dock;
-            int dock=1;
-            while(dock<CrewCoordinates.Capacity && (docks&(1<<dock))!=0) dock++;
-            if(dock>=CrewCoordinates.Capacity) { Refuse(socket,CrewRefusal.Full); return; }
+            // The machine and the ground decide how many fit, not a number here.
+            int dock=resumes ? Find(number).Dock : CrewLimits.Admits(members.Count+1,work) ? FreeBerth() : -1;
+            if(dock<0) { Refuse(socket,CrewRefusal.Full); return; }
 
             if(number==0) known.Add(hello.Secret,number=++issued);
             link.Admit(socket);
-            pending.Pilot=NewPilot(number,dock,hello.Name);
+            pending.Pilot=resumes ? Find(number) : NewPilot(number,dock,hello.Name);
             pending.Pilot.Ship=hello.Ship;
-            members.Add(number,new Member(socket));
+            var member=new Member(socket) { Call=hello.Call };
+            members.Add(number,member);
             pilots.Add(socket,number);
             var sites=LandingSite.Berths;
-            var welcome=new CrewWelcome { Number=number,Dock=dock,Seed=seed,Epoch=BinarySystem.Time,Weather=weatherLead,
+            member.Roster.Berths=sites.Length;
+            var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Seed=seed,Epoch=BinarySystem.Time,Weather=weatherLead,
                 Berths=sites,Ground=CrewGround.Survey() };
             w=large.Write();
             w.Bits((byte)Kind.Welcome,8);
             CrewWelcome.Walk(w,ref welcome);
             Transmit(number,w.Written);
+            if(resumes) Reseat(socket,number,now);
+        }
+
+        // A landing nobody has and nobody's ship stands on by now.
+        int FreeBerth()
+        {
+            var taken=new HashSet<int>();
+            foreach(var pilot in Pilots) taken.Add(pilot.Dock);
+            foreach(var other in waiting.Values) if(other.Pilot!=null) taken.Add(other.Pilot.Dock);
+            for(int dock=1;;dock++)
+            {
+                if(dock==LandingSite.Berths.Length && !LandingSite.Extend()) return -1;
+                if(!taken.Contains(dock) && !Array.Exists(Pilots,p=>LandingSite.Blocks(dock,p.Frame))) return dock;
+            }
         }
 
         // The same pilot is back on a new socket, perhaps before the old one
         // has noticed it is dead. The new connection wins at once.
-        void Evict(int number)
+        void Evict(int number,bool stays)
         {
-            if(!members.TryGetValue(number,out var old)) return;
-            int socket=old.Socket;
-            bool joined=Find(number)!=null;
-            Release(socket,number);
-            Refuse(socket,CrewRefusal.Replaced);
-            if(joined) Dropped(number);
+            if(members.TryGetValue(number,out var old))
+            {
+                int socket=old.Socket;
+                Release(socket,number);
+                Refuse(socket,CrewRefusal.Replaced);
+            }
+            if(!stays && Find(number)!=null) Dropped(number);
         }
 
         // Guest. Nothing starts until the ground is known to match.
@@ -271,6 +294,11 @@ namespace Heliopause
                 return true;
             }
             if(differing!=0) Debug.Log($"Crew ground matches. {differing} samples differ, at most {worst*1000:F3} mm.");
+            if(Returning)
+            {
+                if(!Resumed(welcome)) Fail("The host did not keep this seat. Join again.");
+                return true;
+            }
             seed=welcome.Seed;
             Begin(welcome.Number,welcome.Dock,welcome.Epoch,welcome.Weather,welcome.Berths);
             return true;
@@ -279,7 +307,10 @@ namespace Heliopause
 
     public readonly partial struct LandingSite
     {
-        internal static Vector2Int[] Berths => Array.ConvertAll(crew,site=>new Vector2Int((int)site.East,(int)site.North));
+        internal static Vector2Int[] Berths { get; private set; }=Array.Empty<Vector2Int>();
+
+        internal static bool Blocks(int berth,in CrewFrame ship) => CrewCoordinates.Valid(ship) && !ship.Orbit && ship.World==crew[berth].World &&
+            Place.Distance(Place.Of(ship),new Place(ship.World,crew[berth].East,crew[berth].North,crew[berth].Deck))<35;
 
         // The host has chosen. Fit the same four clearings to the same ground
         // instead of searching for them again.

@@ -4319,7 +4319,7 @@ namespace Heliopause
             Check(!CrewCoordinates.Relative(local,remote,out _,out _) && float.IsPositiveInfinity(CrewCoordinates.Distance(local,remote)),
                 "invalid crew coordinates cannot place or board a vessel");
 
-            var pilots=new CrewPilot[CrewCoordinates.Capacity];
+            var pilots=new CrewPilot[LandingSite.FirstBerths];
             try
             {
                 for(int i=0;i<pilots.Length;i++)

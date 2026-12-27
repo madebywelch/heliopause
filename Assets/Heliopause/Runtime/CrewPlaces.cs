@@ -83,13 +83,6 @@ namespace Heliopause
             Send(packet);
         }
 
-        internal override void Joined(int peer)
-        {
-            if(sent.Length>1) Replay(crew.LocalPeer,sent,peer);
-            foreach(var list in others)
-                if(list.Key!=peer && list.Value.Count>0) Replay(list.Key,Encode(list.Value),peer);
-        }
-
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             if(source==crew.LocalPeer || !Read(reader,out var places)) return Verdict.Malformed;

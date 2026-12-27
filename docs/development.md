@@ -21,7 +21,7 @@ unity cmd build run --target StandaloneOSX --output-path "$PWD/Build/Heliopause.
 unity cmd build status
 ```
 
-Use [the crew checks](../Tools/Tests/Crew/README.md) to exercise the LAN flow on one Mac, with two players, with four on bad links, or with 64 simulated pilots. Every shared feature has to meet [the networking contract](networking.md). Automated batch runs mute the final audio output without changing saved volume.
+Use [the crew checks](../Tools/Tests/Crew/README.md) to exercise the LAN flow on one Mac, with two players, with four on bad links, with ten in one place, or with 100 simulated pilots. Every shared feature has to meet [the networking contract](networking.md). Automated batch runs mute the final audio output without changing saved volume.
 
 Close the standalone game and viewer before running Unity checks on the same Mac. Batch mode can still use Metal and connect to WindowServer. For checks during play, use a separate machine.
 
@@ -116,6 +116,8 @@ Run `python3 Tools/Tests/Ecology/verify.py` to [replay the grazing and hunting c
 The desktop profile uses linear URP Forward+ with real-time lights, probe lighting for the cabin, metered exposure, ACES tone mapping and a live reflection probe. Run `Tools/Tests/Lighting/render.sh "$PWD" /tmp/heliopause-views` with an empty output directory for four fixed 1080p views and raw frame times. Compare two captures with `python3 Tools/Tests/Lighting/compare.py /tmp/comparison Before=/tmp/first After=/tmp/second`. Shared-machine timings reflect other workloads.
 
 The [sound checks](../Tools/Tests/Sound/README.md) stand a listener beside trees, on bare rock, at the shore and in a sealed cabin on all four worlds and print the gain of every outdoor layer.
+
+Views that start with `wipe-` walk out of the rain into the ship and into a home and photograph every frame of the glove that wipes the visor. `wipe-hands` needs `HELIOPAUSE_SHIP=Sounder` for its fuel cells. Run them after any change to the visor, the gloves or the held tools.
 
 Views that start with `map-` and `place-` open the star map on foot, on the trike and at the helm, name a home with real key events and photograph its marker from the ground. Run them after any change to the map, the visor or place names.
 

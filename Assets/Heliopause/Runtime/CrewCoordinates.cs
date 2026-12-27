@@ -5,8 +5,7 @@ namespace Heliopause
 {
     public static class CrewCoordinates
     {
-        public const int Capacity = 4;
-        const float ViewRange = 2000;
+        const float ViewRange = 2000, Farthest = 60000;
 
         public static LandingSite Landing(uint seed, int slot) => LandingSite.ForCrew(seed, slot);
 
@@ -31,9 +30,9 @@ namespace Heliopause
             return true;
         }
 
-        // The same frame, looking at something that stands on the ground. Only
-        // ships drop out of view with distance. Whoever walks far from theirs
-        // is still beside someone, so callers limit the range from the eye.
+        // The same frame, looking at something that stands on the ground. Whoever
+        // walks far from their ship is still beside someone, so callers limit
+        // the range from the eye.
         public static bool Relative(in CrewFrame local, in Place spot, out Vector3 position, out Quaternion rotation)
         {
             position = Vector3.zero;
@@ -51,6 +50,31 @@ namespace Heliopause
             position = inverse * delta;
             rotation = (inverse * basis).normalized;
             return true;
+        }
+
+        // A ship as it is drawn. The ground here is laid out flat around the
+        // local ship, and so is whatever stands on it or flies over it. Someone
+        // may have gone far from their own ship, and a friend who comes to pick
+        // them up has to be there, so callers limit the range from the eye.
+        internal static bool Drawn(in CrewFrame local, in CrewFrame remote, out Vector3 position, out Quaternion rotation)
+        {
+            if (local.Orbit || remote.Orbit) return Relative(local, remote, out position, out rotation);
+            position = Vector3.zero;
+            rotation = Quaternion.identity;
+            if (!Valid(remote) || !Valid(remote.Rotation) || Distance(local, remote) > Farthest ||
+                !Relative(local, Place.Of(remote), out position, out rotation)) return false;
+            rotation = (rotation * remote.Rotation.normalized).normalized;
+            return true;
+        }
+
+        // The same for something that left that ship, in the ship's own metres.
+        // Both grounds are flat, but they only touch at one end. So move the
+        // ship's axes until they are right where the thing is.
+        internal static void Lay(in CrewFrame local, in CrewFrame ship, Vector3 metres, ref Vector3 position, ref Quaternion rotation)
+        {
+            if (!ship.Landed || !Relative(local, Place.Of(ship).Tread(ship.Rotation * metres), out var at, out var turn)) return;
+            rotation = (turn * ship.Rotation.normalized).normalized;
+            position = at - rotation * metres;
         }
 
         static bool Translate(in CrewFrame local, in CrewFrame remote, out Vector3 delta, out Quaternion basis)
@@ -113,42 +137,90 @@ namespace Heliopause
 
     public readonly partial struct LandingSite
     {
-        // Every client surveys all four places, even if a pilot joins later.
-        // If the first clearing is too isolated, all clients select the same
-        // next clearing without changing the terrain or moving an existing ship.
+        // Every client surveys the first four places, even if a pilot joins
+        // later, and more when a session grows. If the first clearing is too
+        // isolated, the host selects the next one without changing the terrain.
+        public const int FirstBerths = 4;
+        // Where the search for more goes on. Nothing passed over fits later.
+        static int range, cell;
+        static uint survey;
+
         internal static LandingSite ForCrew(uint seed, int slot)
         {
-            if ((uint)slot >= CrewCoordinates.Capacity) throw new ArgumentOutOfRangeException(nameof(slot));
-            var sites = new LandingSite[CrewCoordinates.Capacity];
+            if ((uint)slot >= FirstBerths) throw new ArgumentOutOfRangeException(nameof(slot));
+            var sites = new LandingSite[FirstBerths];
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 uint key = attempt == 0 ? seed : OceanWorld.SiteSeed(OceanWorld.World, unchecked((int)seed), -attempt);
                 sites[0] = SurveyHome(key);
-                if (!sites[0].Valid || !SurveyGroup(sites, key)) continue;
+                if (!sites[0].Valid) continue;
+                (range, cell, survey) = (NearRange, 0, key);
+                if (SurveyGroup(sites, 1) != sites.Length) continue;
                 Reserve(sites);
                 return Current = sites[slot];
             }
             throw new InvalidOperationException($"No safe crew landing on {OceanWorld.Name(OceanWorld.World)} for session {seed}.");
         }
 
-        static bool SurveyGroup(LandingSite[] sites, uint seed)
+        // Host. Four more places as near to the first as the ground allows.
+        // Ships that have moved in the meantime are the caller's concern.
+        internal static bool Extend()
+        {
+            var sites = new LandingSite[crew.Length + FirstBerths];
+            crew.CopyTo(sites, 0);
+            int found = crew.Length;
+            while (found < sites.Length && range <= FarRange)
+            {
+                found = SurveyGroup(sites, found);
+                if (found < sites.Length) (range, cell) = (range + NearRange, 0);
+            }
+            if (found == crew.Length) return false;
+            Array.Resize(ref sites, found);
+            Reserve(sites);
+            return true;
+        }
+
+        // Guest. The host has chosen them on ground that may have craters by
+        // now, so take each as it is.
+        internal static void Add(Vector2Int[] more)
+        {
+            var sites = new LandingSite[crew.Length + more.Length];
+            crew.CopyTo(sites, 0);
+            for (int i = 0; i < more.Length; i++)
+            {
+                int world = crew[0].World;
+                float h = OceanWorld.IntactHeight(world, more[i].x, more[i].y, 0);
+                if (!Survey(world, more[i].x, more[i].y, h, out var site, out _)) site = new LandingSite(world, more[i].x, more[i].y, h, Vector3.up);
+                sites[crew.Length + i] = site;
+            }
+            Reserve(sites);
+        }
+
+        const int NearRange = 159, FarRange = 1500;
+
+        // Fills the list from the current ring on and returns how many it has.
+        static int SurveyGroup(LandingSite[] sites, int occupied)
         {
             // Allow a metre for elevation and longitude convergence when
             // testing the grid before taking the more expensive ground survey.
-            const int spacing = OceanWorld.Spacing, separation = 41, range = 159;
-            const float boarding = CrewParty.BoardingRange - 1;
-            const int half = range / spacing, side = 2 * half + 1, cells = side * side;
-            int first = (int)(OceanWorld.SiteSeed(OceanWorld.World, unchecked((int)seed), 29) % cells);
-            int occupied = 1;
-            for (int i = 0; i < cells; i++)
+            const int spacing = OceanWorld.Spacing, separation = 41;
+            // Everybody can board everybody while there is room for that.
+            float boarding = range == NearRange ? CrewParty.BoardingRange - 1 : float.PositiveInfinity;
+            int world = sites[0].World, half = range / spacing, side = 2 * half + 1, cells = side * side;
+            float Ground(int east, int north) => world == OceanWorld.World ? OceanWorld.Height(east, north) : OceanWorld.IntactHeight(world, east, north, 0);
+            int first = (int)(OceanWorld.SiteSeed(world, unchecked((int)survey), 29) % cells);
+            for (; cell < cells; cell++)
             {
+                int i = cell;
                 // A stride coprime to the 79x79 square visits each grid point
                 // once, with consecutive tests in different parts of the clearing.
-                int cell = (first + 4019 * i) % cells;
-                int dx = (cell % side - half) * spacing, dz = (cell / side - half) * spacing;
+                int at = (int)((first + 4019L * i) % cells);
+                int dx = (at % side - half) * spacing, dz = (at / side - half) * spacing;
                 if (dx * dx + dz * dz > range * range) continue;
                 int x = (int)sites[0].East + dx, z = (int)sites[0].North + dz;
                 if (NearEdge(x) || NearEdge(z)) continue;
+                // By the time a session grows somebody may live here.
+                if (occupied >= FirstBerths && Homes.Occupied(world, x, z, 28)) continue;
                 bool fits = true;
                 for (int j = 0; j < occupied; j++)
                 {
@@ -157,14 +229,14 @@ namespace Heliopause
                     if (d2 < separation * separation || d2 > boarding * boarding) { fits = false; break; }
                 }
                 if (!fits) continue;
-                float h = OceanWorld.Height(x, z);
-                if (h < 2 || !Survey(x, z, h, out var site, out _)) continue;
+                float h = Ground(x, z);
+                if (h < 2 || !Survey(world, x, z, h, out var site, out _)) continue;
                 if (Mathf.Abs(site.Deck - sites[0].Deck) > 10) continue;
-                if (!OceanWorld.TryLand(x+(Kestrel.Active?7.2:5.25), z-(Kestrel.Active?4.1:3.32), out _, out var ramp) || ramp.y < .965f) continue;
+                if (!OceanWorld.TryLand(world, x+(Kestrel.Active?7.2:5.25), z-(Kestrel.Active?4.1:3.32), out _, out var ramp) || ramp.y < .965f) continue;
                 sites[occupied++] = site;
-                if (occupied == sites.Length) return true;
+                if (occupied == sites.Length) { cell++; break; }
             }
-            return false;
+            return occupied;
         }
     }
 }

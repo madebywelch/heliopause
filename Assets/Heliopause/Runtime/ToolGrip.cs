@@ -46,7 +46,14 @@ namespace Heliopause
             closed.enabled = false;
         }
 
-        internal static Mesh MakeGlove() => new Glove().Build();
+        // The open hand is the same glove with its fingers laid flat.
+        internal static Mesh MakeGlove(bool open=false) => new Glove().Build(open);
+
+        // Another shape of the glove for as long as the grip wears it, null for its own.
+        internal void Wear(Mesh shape)
+        {
+            if (closed) closed.GetComponent<MeshFilter>().sharedMesh = shape ? shape : mesh;
+        }
 
         internal static MeshRenderer Attach(string label,Transform parent,Mesh glove,Material[] fabrics)
         {
@@ -188,7 +195,7 @@ namespace Heliopause
                 }
             }
 
-            public Mesh Build()
+            public Mesh Build(bool open)
             {
                 // The wrist rotates independently of the sleeve on a lifted
                 // case. Round off the pressure seal inside the cuff so the
@@ -229,11 +236,23 @@ namespace Heliopause
                 for (int i=0;i<4;i++)
                 {
                     float y=35-i*23, r=i==3?10:11.7f;
+                    if (open)
+                    {
+                        // Slightly bent, the outer ones a little more, and side by side.
+                        float reach=i==1?96:i==3?72:88, bow=15+4*i, spread=1.5f-i;
+                        Vector4 At(float t,float radius) => new(43-bow*t*t,y+spread*t,-8+(reach+8)*t,radius);
+                        Digit(false,At(0,r),At(.2f,r),At(.42f,r),At(.56f,r),At(.70f,r-.5f),At(.82f,r-.8f),At(.92f,r-1.8f),At(.98f,r-5),At(1,1));
+                        continue;
+                    }
                     Digit(false,new(43,y,-8,r),new(42,y,11,r),new(34,y,25,r),
                         new(17,y,33,r),new(-4,y,33,r-.6f),new(-21,y,30,r-1),
                         new(-28,y,21,r-1),new(-28,y,10+i*2,r-2),new(-28,y,4+i*2,1));
                 }
-                Digit(true,new(23,1,-76,20),new(4,13,-64,21),new(-12,21,-51,19),
+                // The thumb lies along the first finger.
+                if (open) Digit(true,new(23,1,-76,20),new(15,20,-60,20),new(10,35,-43,18),
+                    new(8,45,-26,16.5f),new(9,51,-9,15),new(11,54,6,14),
+                    new(13,55,17,12),new(14,55,24,7),new(14,55,27,1));
+                else Digit(true,new(23,1,-76,20),new(4,13,-64,21),new(-12,21,-51,19),
                     new(-25,27,-39,17),new(-33,29,-25,15),new(-34,28,-15,14),
                     new(-33,26,-9,12),new(-32,24,-3,7),new(-32,23,-1,1));
                 var mesh = new Mesh {name="Pressure glove", subMeshCount=triangles.Length};

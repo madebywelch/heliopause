@@ -12,7 +12,7 @@ namespace Heliopause
         HomeLedger Land => game.Home.Ledger;
 
         // The captain has a solo flight with a home on another planet.
-        sealed class Flat : IHomeWorld
+        internal sealed class Flat : IHomeWorld
         {
             public bool Ground(int world,double east,double north,out float height) { height=5; return true; }
             public HomeRefusal Blocked(HomeSite site,ushort key,HomeKind kind) => HomeRefusal.None;

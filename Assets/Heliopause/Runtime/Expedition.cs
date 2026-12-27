@@ -385,7 +385,7 @@ namespace Heliopause
             Guidance.Dispose();
             Map.Dispose();
             Marine?.Dispose();
-            Crew?.Dispose();
+            Crew?.Leave();
             Tools?.Dispose();
             Board?.Dispose();
             Home?.Dispose();

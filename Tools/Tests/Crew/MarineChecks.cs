@@ -30,17 +30,21 @@ namespace Heliopause
                 using var reader=new BinaryReader(new MemoryStream(packet));
                 return CrewMarine.Read(reader,received,out var count) && count==school.Length;
             }
-            Verify(Decode(frame) && received[47].contact.East==school[47].contact.East &&
+            Verify(Decode(frame) && System.Math.Abs(received[47].contact.East-school[47].contact.East)<.02 &&
+                System.Math.Abs(received[47].homeX-500000)<.3 && frame.Length<48*36 &&
                 received[47].contact.Juvenile && received[47].turn==-1 && received[47].y==-8 &&
                 received[47].heading.x>.99f,"full school retains position, juvenile and turn state");
+            // A count, where the school is, then every fish in as many bytes.
+            const int first=17;
+            int size=(frame.Length-first)/school.Length;
             var broken=(byte[])frame.Clone();
-            broken[9]=255;
+            broken[first+8]|=3;
             Verify(!Decode(broken),"invalid marine species rejected");
             broken=(byte[])frame.Clone();
-            System.BitConverter.GetBytes(double.NaN).CopyTo(broken,11);
+            System.BitConverter.GetBytes(double.NaN).CopyTo(broken,1);
             Verify(!Decode(broken),"invalid marine coordinate rejected");
             broken=(byte[])frame.Clone();
-            System.Array.Copy(frame,1,broken,78,8);
+            System.Array.Copy(frame,first,broken,first+size,8);
             Verify(!Decode(broken),"duplicate marine identity rejected");
             System.Array.Resize(ref frame,frame.Length-1);
             Verify(!Decode(frame),"short marine frame rejected");

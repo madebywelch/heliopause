@@ -14,6 +14,8 @@ namespace Heliopause
         const int CellBytes=72, MeterBytes=16, RequestBytes=24;
         // Generous over the walker's own reach. Poses arrive 15 times a second.
         const float Reach=FuelCells.Reach+1, MeterEvery=.2f, Patience=1.5f;
+        // The host knows every charge at once. The others only read a gauge.
+        const float GaugeEvery=1;
         readonly Dictionary<int,(int revision,double charge)> sent=new();
         readonly Dictionary<int,int> decks=new();
         readonly List<FuelCell> batch=new();
@@ -112,7 +114,7 @@ namespace Heliopause
         {
             if(!publish) return;
             bool meter=Time.unscaledTime>=meterAt;
-            if(meter) meterAt=Time.unscaledTime+MeterEvery;
+            if(meter) meterAt=Time.unscaledTime+(crew.IsHost?GaugeEvery:MeterEvery);
             if(!crew.IsHost) { if(meter) Meter(); return; }
             foreach(var pilot in crew.Pilots) decks[pilot.Peer]=pilot.Aboard;
             game.Cells.Abandon(attended);

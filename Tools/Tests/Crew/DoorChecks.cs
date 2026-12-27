@@ -66,6 +66,10 @@ namespace Heliopause
                 Verify(crew.Active && crew.Pilots.Length==2,"a queue at the door never reaches the crew");
                 yield break;
             }
+            // This check is about the answer, so let the machine have room for
+            // four. What a real one admits follows from its line.
+            double line=CrewLimits.Upload;
+            CrewLimits.Upload=3*CrewBudget.Floor;
             var present=new List<Stranger>();
             CrewHello Good() => new() { Build=Instruments.BuildNumber,Protocol=CrewSession.Protocol,Name="Passerby",Secret=Guid.NewGuid() };
             Stranger Visit(CrewHello hello)
@@ -98,7 +102,7 @@ namespace Heliopause
                 yield return Hear("taking a number back does not take a second place",()=>h.Refusal==(int)CrewRefusal.Full);
                 Verify(crew.Pilots.Length==2 && Find(guest)!=null,"nobody at the door has entered the roster");
             }
-            finally { foreach(var s in present) s.Dispose(); }
+            finally { CrewLimits.Upload=line; foreach(var s in present) s.Dispose(); }
             yield return Sync("door");
         }
     }

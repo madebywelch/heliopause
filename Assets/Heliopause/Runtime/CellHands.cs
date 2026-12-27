@@ -21,11 +21,13 @@ namespace Heliopause
         float clasp,fetch,heft,lift,swing,heading,startBail;
         Pose origin;
 
-        sealed class Hand
+        internal sealed class Hand
         {
             internal readonly Transform Mount;
             internal readonly ToolGrip Grip;
             internal readonly float Side;
+            // At the visor, where nothing here may move it.
+            internal bool Lent;
             // Knuckles up on a level bail, whichever hand it is.
             internal Quaternion Glove => Quaternion.Euler(0,0,90*Side);
             internal Hand(Transform mount,ToolGrip grip,float side) { Mount=mount; Grip=grip; Side=side; }
@@ -40,12 +42,17 @@ namespace Heliopause
 
             internal void Reach(Transform body,Vector3 at,Quaternion frame,float hold,float flare)
             {
+                Bring(body,at,frame*Glove,hold,flare,1);
+            }
+
+            // Part of the way from where the arm hangs, with hold below one.
+            internal void Bring(Transform body,Vector3 at,Quaternion turn,float hold,float flare,float scale)
+            {
                 if(!Grip.Wrist) return;
-                Mount.localScale=Vector3.one;
+                Mount.localScale=Vector3.one*scale;
                 var rest=hold<1?Hanging(body):default;
-                Mount.SetPositionAndRotation(Vector3.Lerp(rest.position,at,hold),
-                    hold<1?Quaternion.Slerp(rest.rotation,frame*Glove,hold):frame*Glove);
-                Grip.Pose(1,1,1,flare);
+                Mount.SetPositionAndRotation(Vector3.Lerp(rest.position,at,hold),hold<1?Quaternion.Slerp(rest.rotation,turn,hold):turn);
+                Grip.Pose(1,1,scale,flare);
             }
         }
 
@@ -57,7 +64,9 @@ namespace Heliopause
             right=new Hand(mount,grip,1);
         }
 
-        Hand Left()
+        internal Hand Right => right;
+
+        internal Hand Left()
         {
             if(left!=null) return left;
             var mount=new GameObject("Left hand").transform;
@@ -81,7 +90,7 @@ namespace Heliopause
             if(id!=hauled || by!=bearer) Take(id,by);
             if(id!=0) Haul(cells.Ledger.Find(id),waiting,dt);
             if(working) (waiting?Left():right).Reach(game.transform,work.At,work.Frame,work.Hold,.12f);
-            if(left!=null && by!=left && !(working && waiting)) left.Grip.Pose(0,0,1);
+            if(left!=null && by!=left && !left.Lent && !(working && waiting)) left.Grip.Pose(0,0,1);
             return id!=0 && by==right || working && !waiting;
         }
 

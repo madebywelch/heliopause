@@ -9,6 +9,8 @@ namespace Heliopause
     // How a channel's records supersede each other.
     // Stream: sampled over and over. A missing record is replaced by the next.
     // State: the newest value wins, but it is sent once. Never leave one out.
+    // With a reach, the host keeps the newest record of each pilot and hands it
+    // to whoever comes that near. Without one, everybody gets every record.
     // Log: every record counts, in order.
     internal enum Flow { Stream, State, Log }
 
@@ -48,7 +50,16 @@ namespace Heliopause
         // Check every range before touching the world, on every machine. Judge
         // distance and plausibility on the host only.
         internal abstract Verdict Receive(int source,BinaryReader reader);
+        // Kept facts reach a late arrival by themselves. This is for channels
+        // that send differences, and for what only the newcomer must know.
         internal virtual void Joined(int peer) {}
+        // Which record this one replaces, if a pilot has several in a channel
+        // with a reach. ~n amends record n and never precedes it.
+        internal virtual int Slot(ReadOnlySpan<byte> payload) => 0;
+        // Something that stands far from its owner. No reach holds for it.
+        internal virtual bool Apart(ReadOnlySpan<byte> payload) => false;
+        // Host. Whether a listener within reach would use this pilot's stream.
+        internal virtual bool Wanted(int listener,int source) => true;
         internal virtual void Left(int peer) {}
         public virtual void Dispose() {}
     }
@@ -65,8 +76,12 @@ namespace Heliopause
             internal readonly Writer Writer;
             internal readonly int Version;
             internal readonly Func<CrewSession,Expedition,CrewReplica> Create;
-            internal Channel(string name,Flow flow,Writer writer,int version,Func<CrewSession,Expedition,CrewReplica> create) =>
-                (Name,Flow,Writer,Version,Create)=(name,flow,writer,version,create);
+            // Metres to the pilot or their ship. A stream always has one. Give
+            // one to a state only if every record says all there is to say.
+            internal readonly float Reach;
+            internal bool Kept => Flow==Flow.State && Reach>0;
+            internal Channel(string name,Flow flow,Writer writer,int version,Func<CrewSession,Expedition,CrewReplica> create,float reach=0) =>
+                (Name,Flow,Writer,Version,Create,Reach)=(name,flow,writer,version,create,flow==Flow.Stream && reach==0 ? StreamReach : reach);
         }
 
         internal static readonly Channel[] Contract=
@@ -74,16 +89,16 @@ namespace Heliopause
             new("Terrain",Flow.Log,Writer.Host,2,(c,g)=>new CrewTerrain(c,g)),
             new("Plants",Flow.Log,Writer.Host,1,(c,g)=>new CrewPlants(c,g)),
             new("Mortality",Flow.Log,Writer.Host,2,(c,g)=>new CrewMortality(c,g)),
-            new("Wildlife",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewWildlife(c,g)),
-            new("Marine",Flow.Stream,Writer.Owner,1,(c,g)=>new CrewMarine(c,g)),
-            new("Tracks",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewTracks(c,g)),
-            new("Gear",Flow.State,Writer.Owner,2,(c,g)=>new CrewGear(c,g)),
-            new("Systems",Flow.State,Writer.Owner,1,(c,g)=>new CrewSystems(c,g)),
-            new("Damage",Flow.State,Writer.Owner,2,(c,g)=>new CrewDamage(c,g)),
-            new("Trikes",Flow.State,Writer.Owner,3,(c,g)=>new CrewTrikes(c,g)),
+            new("Wildlife",Flow.Stream,Writer.Owner,3,(c,g)=>new CrewWildlife(c,g)),
+            new("Marine",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewMarine(c,g)),
+            new("Tracks",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewTracks(c,g),100),
+            new("Gear",Flow.State,Writer.Owner,2,(c,g)=>new CrewGear(c,g),250),
+            new("Systems",Flow.State,Writer.Owner,1,(c,g)=>new CrewSystems(c,g),2200),
+            new("Damage",Flow.State,Writer.Owner,2,(c,g)=>new CrewDamage(c,g),2200),
+            new("Trikes",Flow.State,Writer.Owner,3,(c,g)=>new CrewTrikes(c,g),2200),
             new("Contacts",Flow.Log,Writer.Host,1,(c,g)=>new CrewContacts(c,g)),
             new("Cells",Flow.State,Writer.Host,2,(c,g)=>new CrewCells(c,g)),
-            new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g)),
+            new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g),float.PositiveInfinity),
             new("Tread",Flow.Log,Writer.Host,2,(c,g)=>new CrewTread(c,g)),
             new("Homes",Flow.Log,Writer.Host,1,(c,g)=>new CrewHomes(c,g))
         };
@@ -93,7 +108,14 @@ namespace Heliopause
         // herd is already known when a walker comes within 180 m of its owner.
         const float StreamReach=400;
         CrewReplica[] channels=Array.Empty<CrewReplica>();
-        readonly List<int> arriving=new(CrewCoordinates.Capacity);
+        readonly List<int> arriving=new();
+        CrewFacts facts;
+        // Guest. Craters, trees and tracks from while the line was broken. The
+        // host hears of them after the first pose, which shows who was there.
+        readonly Queue<byte[]> held=new();
+        const int MostHeld=64;
+        // Whose history is being gathered. It trickles in behind live news.
+        int catching=-1;
         internal CrewPilot Pilot(int peer) => Find(peer);
         internal KestrelModel Deck => display?.Deck ?? game.Model;
         internal CargoRamp Ramp(int peer) => display?.Ramp(peer);
@@ -115,12 +137,14 @@ namespace Heliopause
         {
             channels=Array.ConvertAll(Contract,row=>row.Create(this,game));
             for(byte i=0;i<channels.Length;i++) channels[i].Channel=i;
+            facts=new CrewFacts(Array.ConvertAll(Contract,row=>row.Kept?row.Reach:0));
         }
 
         void EndReplicas()
         {
             foreach(var channel in channels) channel.Dispose();
             arriving.Clear();
+            held.Clear();
             channels=Array.Empty<CrewReplica>();
         }
 
@@ -128,6 +152,7 @@ namespace Heliopause
         {
             arriving.Remove(peer);
             frames.Forget(peer);
+            facts.Forget(peer);
             foreach(var channel in channels) channel.Left(peer);
         }
 
@@ -138,32 +163,40 @@ namespace Heliopause
             if(IsHost && publish && arriving.Count!=0)
             {
                 foreach(int peer in arriving)
+                {
+                    catching=peer;
                     foreach(var channel in channels) channel.Joined(peer);
+                }
+                catching=-1;
                 arriving.Clear();
             }
+            if(publish && !Returning) while(held.TryDequeue(out var packet)) Deliver(0,packet);
             foreach(var channel in channels) channel.Tick(dt,publish);
+            if(!IsHost || !publish) return;
+            foreach(var member in members.Values)
+            {
+                if(!Joined(member)) continue;
+                serving=member;
+                facts.Send(member.Facts,member.Near,BinarySystem.Time,room,give);
+                while(member.Behind.Count!=0 && member.Budget.Room>0)
+                {
+                    var packet=member.Behind.Dequeue();
+                    if(--member.Waits[packet[1]]==0) member.Waits.Remove(packet[1]);
+                    Transmit(member,packet);
+                }
+            }
         }
 
         // Two people share animals because of where they stand. Their ships may
         // be kilometres away, or kilometres apart.
         internal bool Nearby(int first,int second,float radius)
         {
-            var a=Find(first);
-            var b=Find(second);
-            if(a==null || b==null || !(radius>0)) return false;
-            var x=Find(a.Aboard);
-            var y=Find(b.Aboard);
-            return x!=null && y!=null && !x.Frame.Orbit && !y.Frame.Orbit && !x.Frame.Lost && !y.Frame.Lost &&
-                a.Frame.Stands(x.Frame,out var here) && b.Frame.Stands(y.Frame,out var there) && Place.Distance(here,there)<radius;
+            return radius>0 && interest.Down(first) && interest.Down(second) && interest.Apart(first,second)<radius;
         }
 
         internal int Authority(int peer,float radius)
         {
-            if(!Nearby(peer,peer,radius)) return -1;
-            int owner=peer;
-            foreach(var pilot in Pilots)
-                if(pilot.Peer<owner && Nearby(peer,pilot.Peer,radius)) owner=pilot.Peer;
-            return owner;
+            return radius>0 ? interest.Lowest(peer,radius) : -1;
         }
 
         // Header: kind, channel, delivery (0 direct or 1 fan-out), source.
@@ -173,38 +206,68 @@ namespace Heliopause
                 !IsHost && (source!=LocalPeer || target>0 || Pilots.Length==1)) return;
             if(payload==null || payload.Length is <1 or >MaxRecord)
                 throw new ArgumentException($"Invalid {channel.GetType().Name} record length");
-            if(IsHost && Pilots.Length==1) return;
+            // Alone, only what a later arrival has to know is worth writing down.
+            if(IsHost && Pilots.Length==1 && !Contract[channel.Channel].Kept) return;
             var packet=new byte[Header+payload.Length];
             packet[0]=(byte)Kind.Replica;
             packet[1]=channel.Channel;
             packet[2]=(byte)(!IsHost && target<0 ? 1 : 0);
             BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(3),source);
             payload.CopyTo(packet,Header);
-            if(!IsHost) Deliver(0,packet);
+            if(!IsHost)
+            {
+                if(target<0 && Contract[channel.Channel].Kept) facts.Keep(channel.Channel,channel.Slot(payload),source,packet,channel.Apart(payload));
+                Deliver(0,packet);
+            }
             else if(target>0)
             {
-                if(Find(target)!=null) Transmit(target,packet);
+                // Someone who has not had the roster yet gets the whole history
+                // right after it, and this is part of that by then.
+                if(arriving.Contains(target) && catching!=target) return;
+                if(Find(target)!=null && members.TryGetValue(target,out var member)) Queue(member,packet,catching==target);
             }
             else Broadcast(packet,source);
         }
 
         void Broadcast(byte[] packet,int source)
         {
+            var row=Contract[packet[1]];
+            if(row.Kept)
+            {
+                var payload=packet.AsSpan(Header);
+                facts.Keep(packet[1],channels[packet[1]].Slot(payload),source,packet,channels[packet[1]].Apart(payload));
+                return;
+            }
             // Animals, fish and boot prints are only ever used by someone who
-            // stands close to whoever sent them. Facts still go to everybody.
-            bool near=Contract[packet[1]].Flow==Flow.Stream;
-            foreach(var p in Pilots)
-                if(p.Peer!=0 && p.Peer!=source && !arriving.Contains(p.Peer) &&
-                    (!near || Nearby(p.Peer,source,StreamReach))) Deliver(p.Peer,packet);
+            // stands close to whoever sent them. Logs go to everybody.
+            bool near=row.Flow==Flow.Stream;
+            foreach(var entry in members)
+                if(entry.Key!=source && Joined(entry.Value) && !arriving.Contains(entry.Key) &&
+                    (!near || interest.Apart(entry.Key,source)<row.Reach && channels[packet[1]].Wanted(entry.Key,source))) Deliver(entry.Key,packet);
+        }
+
+        // History goes last, one piece at a time. Whatever a channel says in
+        // the meantime queues behind it, so its order never changes.
+        void Queue(Member member,byte[] packet,bool history)
+        {
+            member.Waits.TryGetValue(packet[1],out int waits);
+            if(waits==0 && !(history && Contract[packet[1]].Flow==Flow.Log)) { Transmit(member,packet); return; }
+            member.Behind.Enqueue(packet);
+            member.Waits[packet[1]]=waits+1;
         }
 
         // A peer that has stopped reading would only find a queue of stale
         // samples when it came back. The next one replaces them.
         void Deliver(int peer,byte[] packet)
         {
+            if(Returning)
+            {
+                if(Contract[packet[1]].Flow==Flow.Log && held.Count<MostHeld) held.Enqueue(packet);
+                return;
+            }
             if(!members.TryGetValue(peer,out var member)) return;
-            if(member.Frames.Stalled && Contract[packet[1]].Flow==Flow.Stream) { member.Meter.Withheld++; return; }
-            Transmit(peer,packet);
+            if(Contract[packet[1]].Flow==Flow.Stream && (member.Frames.Stalled || member.Budget.Room<=0)) { member.Meter.Withheld++; return; }
+            Queue(member,packet,false);
         }
 
         bool ReceiveReplica(int peer,byte[] packet)
@@ -229,7 +292,13 @@ namespace Heliopause
                 using var reader=new BinaryReader(stream,Utf8);
                 var verdict=domain.Receive(source,reader);
                 if(verdict==Verdict.Malformed || stream.Position!=stream.Length) return false;
-                if(verdict==Verdict.Ignored) members[peer].Meter.Ignored++;
+                if(verdict==Verdict.Ignored)
+                {
+                    members[peer].Meter.Ignored++;
+                    // A kept fact is what a later arrival will be told. The
+                    // host does not keep what it would not believe itself.
+                    if(IsHost && Contract[packet[1]].Kept) return true;
+                }
             }
             catch(Exception e) when(e is IOException or ArgumentException or OverflowException or FormatException)
             {

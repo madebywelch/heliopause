@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Heliopause
@@ -15,7 +16,8 @@ namespace Heliopause
         // A service hose uses the fixed sockets already built on each deck.
         internal struct Pose
         {
-            const int Bytes=47, Afield=9, Rolling=0x80, Standing=0x40;
+            const int Bytes=47, Afield=9, Rolling=0x80;
+            internal const int Standing=0x40;
             internal VehicleKind Kind;
             internal ushort Serial;
             internal bool Loose; // Rolling over or lying where it fell.
@@ -28,6 +30,11 @@ namespace Heliopause
             internal float Steer, Air, Charge, Speed, Throttle, Slack;
             internal bool Docked, Riding, Loaded, Connected, Powered, Headlamp, Servicing, FreightSelected;
             internal TrikeDash.Scan Scope;
+            // When it came, on this machine's clock.
+            internal double Heard;
+            // How the frame really went between the last two poses. It swings out
+            // in a turn and slides, and the wheels know nothing of either.
+            internal Vector3 Way;
             // Send only the page being viewed. A nearby pilot may have a
             // different job, ramp angle and set of detected wildlife.
             readonly int Size => Bytes+(Left?Afield:0)+(Connected?16:0)+(Scope.Active?8:Riding?13:0);
@@ -72,9 +79,14 @@ namespace Heliopause
                     (Scope.Count!=previous.Scope.Count || Scope.Bearing!=previous.Scope.Bearing ||
                     Scope.Range!=previous.Scope.Range || Scope.Kind!=previous.Scope.Kind ||
                     Scope.Sweep!=previous.Scope.Sweep) ||
-                Powered!=previous.Powered || Headlamp!=previous.Headlamp || Charge!=previous.Charge ||
+                Powered!=previous.Powered || Headlamp!=previous.Headlamp || Level(previous) ||
                 Speed!=previous.Speed || Throttle!=previous.Throttle ||
-                Steer!=previous.Steer || Air!=previous.Air || Coupling!=previous.Coupling;
+                Steer!=previous.Steer || Coupling!=previous.Coupling;
+
+            // One that nobody rides fills its cells and its bottle for minutes.
+            // A hundredth of either is news enough.
+            readonly bool Level(in Pose previous) => Riding || Connected ? Charge!=previous.Charge || Air!=previous.Air :
+                Mathf.Abs(Charge-previous.Charge)>CargoTrike.BatteryKWh*.01f || Mathf.Abs(Air-previous.Air)>TrikeTether.Capacity*.01f;
 
             internal readonly bool Valid()
             {
@@ -236,6 +248,17 @@ namespace Heliopause
             if(views.Remove(id,out var view)) view.Dispose();
         }
 
+        // A pose carries no time, but they are taken fifteen times a second. The
+        // nearest whole number of those after the last one is a better guess
+        // than the moment this one got through.
+        static double Tick(double last,double now)
+        {
+            const double send=1/15d;
+            if(now-last>1) return now;
+            double at=last+send*System.Math.Max(1,System.Math.Round((now-last)/send));
+            return System.Math.Max(last+.25*send,at+.1*(now-at));
+        }
+
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             if(!Pose.Read(reader,out var pose)) return Verdict.Malformed;
@@ -248,17 +271,21 @@ namespace Heliopause
                 if(pose.Riding) return Verdict.Ignored;
                 pose.Servicing=false;
             }
+            // Neither the ground nor a berth is a place to have driven from.
+            bool Still(in Pose p) => p.Docked || p.Left;
+            pose.Heard=Tick(prior.Heard,Time.unscaledTimeAsDouble);
+            double since=pose.Heard-prior.Heard;
+            pose.Way=Still(pose) || Still(prior) || since is <=0 or >1.5 ? pose.Rotation*Vector3.forward*pose.Speed : (pose.Position-prior.Position)/(float)since;
             states[id]=pose;
             // The host issues what a new vehicle brings with it.
             if(crew.IsHost && pose.Serial>0) game.Cells.Ledger.Equip(source,pose.Serial);
             return Verdict.Applied;
         }
 
-        internal override void Joined(int peer)
-        {
-            foreach(var pair in states)
-                if(pair.Key.peer!=peer) Replay(pair.Key.peer,pair.Value.Write(),peer);
-        }
+        // Each vehicle is a fact of its own. One that was left behind stands far
+        // from its owner, and people around it have to know.
+        internal override int Slot(System.ReadOnlySpan<byte> payload) => payload[2]|payload[3]<<8;
+        internal override bool Apart(System.ReadOnlySpan<byte> payload) => (payload[1]&Pose.Standing)!=0;
 
         internal override void Left(int peer)
         {
@@ -309,6 +336,7 @@ namespace Heliopause
                 bool drawn=pose.Left ? pose.Spot.Locate(game,out stand) : !owner.Frame.Lost && !(pose.Riding && owner.Aboard!=peer) &&
                     crew.DeckPose(peer,out position,out rotation);
                 if(pose.Left) (position,rotation)=(stand.position,Quaternion.Inverse(game.Rotation));
+                else if(drawn && !pose.Docked) CrewCoordinates.Lay(crew.Berth,owner.Frame,pose.Position,ref position,ref rotation);
                 if(!drawn || (peer==mine && !crew.Visiting) ||
                     (game.eyes.transform.position-position-rotation*pose.Position).sqrMagnitude>350*350)
                 {
@@ -350,6 +378,7 @@ namespace Heliopause
             bool attached,visible,simple,stood;
             Renderer[] shell;
             float steer,roll;
+            readonly CrewPlayback way=new();
             const float Earshot=70;
 
             internal Transform Root => model.Root;
@@ -370,10 +399,12 @@ namespace Heliopause
                 // cannot drag the bike or cause the wheels to spin in place.
                 deck.SetPositionAndRotation(position,rotation);
                 Vector3 from=Root.localPosition;
-                bool snap=!visible || pose.Docked || pose.Left || (pose.Position-from).sqrMagnitude>4;
+                if(!visible || pose.Docked || pose.Left) way.Clear();
+                var seen=way.Sample(pose.Heard,new CrewPlayback.Pose { At=(float3)pose.Position,Turn=pose.Rotation,Still=pose.Way==Vector3.zero,Speed=pose.Way },Time.unscaledTimeAsDouble,true);
+                var to=(Vector3)(float3)seen.At;
+                var facing=seen.Turn;
+                bool snap=!visible || pose.Docked || pose.Left || (to-from).sqrMagnitude>9;
                 float t=snap?1:blend;
-                var facing=Quaternion.Slerp(Root.localRotation,pose.Rotation,t);
-                var to=Vector3.Lerp(from,pose.Position,t);
                 // It may turn up where somebody stands. They get to walk out of it.
                 bool close=(position+rotation*to-game.transform.position).sqrMagnitude<4;
                 if(!close) hull.enabled=true;

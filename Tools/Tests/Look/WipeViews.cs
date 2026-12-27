@@ -1,0 +1,258 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Reflection;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Debug=UnityEngine.Debug;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    // In out of the rain, with real keys, until a glove has wiped the visor.
+    // HELIOPAUSE_LOOK_VIEWS=wipe-ship, wipe-home, wipe-hands or wipe-cost.
+    public static partial class HomeViews
+    {
+        static Action<string> save;
+        static VisorWipe Wipe => (VisorWipe)typeof(HeldTools).GetField("wipe",Hidden).GetValue(game.Tools);
+
+        public static IEnumerator Wipes(Expedition owner,string views,Action<string> picture,Func<int,IEnumerator> wait,Action<Key[]> keys,Action<float,float> look,Action<Vector3,float> stand)
+        {
+            (game,only,save,frames,press,face,place)=(owner,views,picture,wait,keys,look,stand);
+            Ledger.Provision(0,50000);
+            if(Wanted("wipe-ship")) yield return IntoShip();
+            if(Wanted("wipe-home") || Wanted("wipe-hands") || Wanted("wipe-cost")) yield return IntoHome();
+        }
+
+        // Every frame while the arm is up, then the glass as it dries.
+        static IEnumerator Film(string label,float patience,float side=0)
+        {
+            var visor=game.Visor;
+            float wait=0;
+            bool due=false;
+            while(!Wipe.Active && wait<patience) { yield return frames(1); wait+=1/30f; due|=visor.Wiping; }
+            Require(Wipe.Active && (due || wait==0),$"{label}: a hand comes up after {wait:F1} s, due first {due}, water {visor.Wetness:F2}, dry {visor.Dry:F1} s");
+            Require(side==0 || Wipe.Side==side,$"{label}: it is the free one, {Wipe.Side}");
+            float began=Time.time;
+            for(int i=0;Wipe.Active && i<60;i++) { if(i==10) press(Array.Empty<Key>()); save($"{label}-{i:00}"); yield return frames(1); }
+            Require(Time.time-began is >.8f and <1.5f,$"{label}: up, across and down in {Time.time-began:F2} s");
+            Require(!visor.Wiping && visor.Wetness>.25f,$"{label}: the hand is gone and the rest of the glass is still wet, {visor.Wetness:F2}");
+            yield return frames(4);
+            save(label+"-done");
+            float next=1/30f*4;
+            foreach(int s in new[]{5,10,20})
+            {
+                while(next<s) { yield return frames(1); next+=1/30f; Require(!Wipe.Active,"once is enough"); }
+                save($"{label}-after{s}");
+                Debug.Log(FormattableString.Invariant($"LOOK {label} {s} s later water {visor.Wetness:F2}"));
+            }
+        }
+
+        static IEnumerator Soak(float yaw,WeatherPreset sky=WeatherPreset.Squall)
+        {
+            Require(game.weather.DebugPanel.Set(game,sky),"it rains");
+            face(yaw,0);
+            for(int i=0;i<420;i++) { yield return frames(1); Require(!Wipe.Active,"no hand in the rain"); }
+            Require(game.Visor.Wetness>.35f && game.Outside,$"the glass is wet, {game.Visor.Wetness:F2}");
+        }
+
+        static IEnumerator IntoShip()
+        {
+            place(new Vector3(8.5f,0,KestrelWalk.Entrance),270);
+            yield return Soak(270,WeatherPreset.Rain);
+            save("wipe-ship-before");
+            press(new[]{Key.W});
+            string said="";
+            for(int i=0;i<500 && game.Outside;i++)
+            {
+                Look(new Vector3(1,1.35f,KestrelWalk.Entrance));
+                if(game.Prompt!=said) Debug.Log($"LOOK wipe prompt {said=game.Prompt} at {game.transform.position:F2}");
+                if(said.Contains("Open hatch")) { press(Array.Empty<Key>()); yield return Tap(Key.E); yield return frames(40); press(new[]{Key.W}); }
+                yield return frames(1);
+            }
+            for(int i=0;i<12;i++) yield return frames(1);
+            press(Array.Empty<Key>());
+            Require(!game.Outside,$"aboard at {game.transform.position:F2}, suit {game.OnSuit}");
+            yield return Film("wipe-ship",4);
+        }
+
+        static IEnumerator IntoHome()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            var anchor=Find(2,2,1.3f);
+            HomeSite site=null;
+            Room(ref site,anchor,0,1,0,1,new Dictionary<ushort,HomeKind>{ [K(1,0,0,2)]=HomeKind.Door, [K(1,2,0,2)]=HomeKind.Window });
+            Fit(site,HomeKind.Lamp,new Vector3(1.5f,2.75f,1.5f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.AirUnit,new Vector3(0,0,4.2f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Battery,new Vector3(1.5f,0,4.2f),180,HomeMount.Floor);
+            Fill(site,9);
+            var outside=World(site,new Vector3(3,0,-4.2f));
+            var inside=World(site,new Vector3(3,.05f,1));
+            place(outside,0);
+            yield return Settle(90);
+            float yaw=anchor.Heading;
+            if(Wanted("wipe-home"))
+            {
+                yield return Soak(yaw);
+                Look(World(site,new Vector3(3,1.4f,3)));
+                yield return frames(3);
+                save("wipe-home-before");
+                yield return Aim(World(site,new Vector3(3,1.2f,-1.5f)));
+                press(new[]{Key.W});
+                for(int i=0;i<300 && !Wipe.Active && game.Home.Into(site,game.transform.position).z<1.2f;i++)
+                {
+                    Look(World(site,new Vector3(3,1.4f,4)));
+                    if(game.Prompt.Contains("Open door")) { press(Array.Empty<Key>()); yield return Tap(Key.E); yield return frames(25); press(new[]{Key.W}); }
+                    yield return frames(1);
+                }
+                Require(game.Home.Into(site,game.transform.position).z>-1.5f && game.Home.Indoors,$"through the door on foot, {game.Home.Into(site,game.transform.position):F2}");
+                yield return Film("wipe-home",4);
+            }
+            if(Wanted("wipe-hands"))
+            {
+                // A fuel cell takes both hands. The wipe waits until it is down.
+                yield return Again(outside,yaw);
+                var cell=game.Cells.Ledger.All[0];
+                Require(game.Cells.Ledger.Take(cell.Id,cell.Revision,game.FreightPeer) && game.Cells.Held!=null,"a cell in hand");
+                Stand(inside);
+                for(int i=0;i<120;i++) { yield return frames(1); Require(!Wipe.Active && !game.Visor.Wiping,"both hands are busy"); }
+                save("wipe-hands-cell");
+                var spot=new FuelCell { Place=CellPlace.Ground, World=OceanWorld.World, East=anchor.East+30, North=anchor.North };
+                cell=game.Cells.Held;
+                Require(game.Cells.Ledger.SetDown(cell.Id,cell.Revision,game.FreightPeer,spot),"down again");
+                yield return Film("wipe-hands-after",3);
+
+                // So does a case.
+                yield return Again(outside,yaw);
+                Require(game.Freight.Accept(game,(OceanWorld.World+1)%OceanWorld.WorldCount,FreightKind.Dispatch),"an order");
+                var job=game.Freight.Focus;
+                (job.Carrier,job.Stage)=(game.FreightPeer,FreightStage.Carried);
+                Stand(inside);
+                bool held=true;
+                for(int i=0;i<150;i++) { yield return frames(1); held&=game.Tools.Carrying; Require(!Wipe.Active && !game.Visor.Wiping,"both hands are on the case"); }
+                Require(held,"the case is in hand all the time");
+                save("wipe-hands-case");
+                (job.Carrier,job.Stage)=(-1,FreightStage.Pickup);
+
+                // The scanner is in the right hand, so the left one comes up.
+                yield return Again(outside,yaw);
+                game.Pack.Reset();
+                yield return Tap(Key.Digit1);
+                Require(game.Tools.Current is not (Tool.None or Tool.Builder),"a tool in the right hand, "+game.Tools.Current);
+                Stand(inside);
+                yield return Film("wipe-left",4,-1);
+                yield return Tap(Key.Digit1);
+                Require(game.Tools.Current==Tool.None,"hands empty");
+
+                // A tool drawn halfway takes the hand off the glass. Chance picks
+                // the hand, so ask until it is the right one.
+                for(int turn=0;turn<8;turn++)
+                {
+                    yield return Again(outside,yaw);
+                    Require(game.Tools.Current==Tool.None,"hands empty");
+                    Stand(inside);
+                    for(int i=0;i<120 && !Wipe.Active;i++) yield return frames(1);
+                    Require(Wipe.Active,"another wipe");
+                    if(Wipe.Side<0) { while(Wipe.Active) yield return frames(1); continue; }
+                    yield return frames(14);
+                    press(new[]{Key.Digit1});
+                    int n=0;
+                    while(game.Tools.Current==Tool.None && n<30) { yield return frames(1); press(Array.Empty<Key>()); n++; }
+                    Require(!Wipe.Active && !game.Visor.Wiping && n<9,$"the tool is in hand after {n} frames and the wipe is over");
+                    yield return frames(8);
+                    save("wipe-hands-tool");
+                    yield return Tap(Key.Digit1);
+                    break;
+                }
+            }
+            if(Wanted("wipe-cost"))
+            {
+                yield return Again(outside,yaw);
+                Stand(inside);
+                yield return Price();
+            }
+            Clear();
+            yield return frames(5);
+        }
+
+        static IEnumerator Again(Vector3 outside,float yaw)
+        {
+            yield return frames(3);
+            while(Wipe.Active || game.Visor.Wiping) yield return frames(1);
+            place(outside,yaw);
+            yield return frames(5);
+            yield return Soak(yaw);
+            yield return frames(240);
+        }
+
+        // The hand on the main thread, and the glass over and over on the graphics card.
+        static IEnumerator Price()
+        {
+            double Ticks(int n,out long bytes)
+            {
+                game.Tools.Tick(0);
+                long heap=GC.GetAllocatedBytesForCurrentThread();
+                var clock=Stopwatch.StartNew();
+                for(int i=0;i<n;i++) game.Tools.Tick(0);
+                double ms=clock.Elapsed.TotalMilliseconds/n;
+                bytes=(GC.GetAllocatedBytesForCurrentThread()-heap)/n;
+                return ms;
+            }
+            yield return frames(2);
+            double idle=Ticks(2000,out long still);
+            for(int i=0;i<120 && !Wipe.Active;i++) yield return frames(1);
+            for(int i=0;i<17;i++) yield return frames(1);
+            Require(Wipe.Active,"halfway across");
+            double busy=Ticks(2000,out long moving);
+            Debug.Log(FormattableString.Invariant($"LOOK wipe main thread {idle:F4} ms idle, {busy:F4} ms with the hand up, {still} and {moving} bytes a frame"));
+            Time.timeScale=0;
+            var visor=game.Visor;
+            yield return frames(3);
+            // Others work on this machine and one glass is too quick to time. So
+            // two hundred are drawn at once and only the quickest set counts.
+            var pass=typeof(Visor).GetField("pass",Hidden).GetValue(visor);
+            var glass=(Material)pass.GetType().GetField("Glass",Hidden).GetValue(pass);
+            // By turns into two pictures. In one, this card would only shade the last.
+            RenderTexture target=new(1920,1080,0,RenderTextureFormat.RGB111110Float), other=new(1920,1080,0,RenderTextureFormat.RGB111110Float);
+            var dot=new Texture2D(1,1,TextureFormat.RGBAFloat,false);
+            Vector4 arc=glass.GetVector("_VisorPath"), swipe=glass.GetVector("_VisorSwipe"), state=glass.GetVector("_VisorState");
+            var best=new[]{double.PositiveInfinity,double.PositiveInfinity,double.PositiveInfinity};
+            const int times=200;
+            for(int round=0;round<150;round++)
+            {
+                int kind=round%3; // halfway across, only wet, dry
+                glass.SetVector("_VisorPath",kind==0?arc:default);
+                glass.SetVector("_VisorSwipe",kind==0?swipe:default);
+                glass.SetVector("_VisorState",new Vector4(state.x,kind==2?0:state.y,state.z,state.w));
+                using var draw=new UnityEngine.Rendering.CommandBuffer();
+                draw.SetGlobalTexture("_BlitTexture",Texture2D.grayTexture);
+                draw.SetGlobalVector("_BlitScaleBias",new Vector4(1,1,0,0));
+                for(int i=0;i<times;i++)
+                {
+                    draw.SetRenderTarget(i%2==0?other:target);
+                    draw.DrawProcedural(Matrix4x4.identity,glass,1,MeshTopology.Triangles,3);
+                }
+                var before=RenderTexture.active;
+                RenderTexture.active=target;
+                dot.ReadPixels(new Rect(0,0,1,1),0,0);
+                var clock=Stopwatch.StartNew();
+                Graphics.ExecuteCommandBuffer(draw);
+                RenderTexture.active=target;
+                dot.ReadPixels(new Rect(0,0,1,1),0,0);
+                best[kind]=Math.Min(best[kind],clock.Elapsed.TotalMilliseconds/times);
+                RenderTexture.active=before;
+                yield return frames(1);
+            }
+            Debug.Log(FormattableString.Invariant($"LOOK wipe graphics at 1080p {best[0]:F4} ms for the glass halfway across, {best[1]:F4} only wet, {best[2]:F4} dry"));
+            UnityEngine.Object.Destroy(target);
+            UnityEngine.Object.Destroy(other);
+            UnityEngine.Object.Destroy(dot);
+            Time.timeScale=1;
+        }
+    }
+}
+#endif

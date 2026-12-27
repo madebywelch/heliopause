@@ -24,7 +24,7 @@ namespace Heliopause
                 byte flags=(byte)((game.Bay.Isolated?1:0)|(game.Power.Live?2:0));
                 float temperature=game.systems.Temperature;
                 bool changed=game.joinery.CaptureFittings(Fittings);
-                changed|=Switches!=switches || Flags!=flags || Math.Abs(Celsius-temperature)>=.05f;
+                changed|=Switches!=switches || Flags!=flags || Math.Abs(Celsius-temperature)>=.5f;
                 Switches=switches;
                 Flags=flags;
                 if(changed) Celsius=temperature;
@@ -64,13 +64,7 @@ namespace Heliopause
             if(first) ships[peer]=ship=new State(game.joinery.FittingCount);
             if(!ship.Capture(game) && !first) return;
             ship.Revision++;
-            if(crew.Pilots.Length>1) Send(ship.Encode());
-        }
-
-        internal override void Joined(int peer)
-        {
-            foreach(var entry in ships)
-                if(entry.Key!=peer) Replay(entry.Key,entry.Value.Encode(),peer);
+            Send(ship.Encode());
         }
 
         internal override void Left(int peer) => ships.Remove(peer);
@@ -84,10 +78,10 @@ namespace Heliopause
             byte flags=reader.ReadByte();
             if((switches&~CabinSystems.SwitchMask)!=0 || !(temperature is >=-273.15f and <=1000) ||
                 flags>3) return Verdict.Malformed;
-            // Only host replays may seed an already parked vessel for a new
-            // observer. A visiting player cannot publish the borrowed deck.
+            // A visiting player cannot publish the borrowed deck. The host
+            // passes on only what it accepted, perhaps long after they left.
             bool known=ships.TryGetValue(source,out var ship);
-            if(source==crew.LocalPeer || Pilot(source)?.Aboard!=source && (known || crew.IsHost))
+            if(source==crew.LocalPeer || crew.IsHost && Pilot(source)?.Aboard!=source)
             {
                 reader.BaseStream.Position+=count;
                 return Verdict.Ignored;

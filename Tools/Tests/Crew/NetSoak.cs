@@ -17,7 +17,9 @@ namespace Heliopause
             internal CrewFrame Mine;
             internal CrewSnapshots Out=new();
             // Each side of a connection keeps its own half.
-            internal CrewSnapshots.Link Here=new(),There=new();
+            internal CrewSnapshots.Link Here,There;
+            internal CrewInterest.List Near=new();
+            internal readonly CrewBudget Budget=new();
             internal BadLink Up,Down;
             internal BinarySystem.CrewClock Clock=new();
             internal CrewProbe Probe=new();
@@ -75,6 +77,38 @@ namespace Heliopause
             return f;
         }
 
+        // Everybody on one square, a crowd of walkers four square metres each
+        // with some on trikes, their ships in a field around it. The first is a
+        // ship that flies over.
+        static CrewFrame Square(int k,double t,bool still)
+        {
+            if(still) t=1e4;
+            double field=60+Math.Sqrt(k*41.0*41.0/Math.PI),turn=k*2.399963229728653;
+            var f=NetChecks.Parked(k,2000+field*Math.Cos(turn),-3000+field*Math.Sin(turn));
+            f.Epoch=t;
+            if(k%50==7)
+            {
+                double s=t*50/300+k;
+                f.Landed=false; f.Engine=true;
+                f.Latitude=(2000+300*Math.Cos(s))/OceanWorld.Radius; f.Longitude=(-3000+300*Math.Sin(s))/OceanWorld.Radius; f.Altitude=90+k%7*10;
+                if(!still) f.Velocity=new((float)(-50*Math.Sin(s)),0,(float)(50*Math.Cos(s)));
+                f.Rotation=new(0,(float)Math.Sin(-s*.5),0,(float)Math.Cos(-s*.5));
+                f.Drive=f.Output=(float)(.5+.3*Math.Sin(t));
+                return f;
+            }
+            double r=Math.Sqrt(k*4/Math.PI),e=2000+r*Math.Cos(turn),n=-3000+r*Math.Sin(turn),yaw,speed;
+            if(k%20==3) { double w=t*12/80+k; e=2000+80*Math.Cos(w); n=-3000+80*Math.Sin(w); yaw=-w; speed=12; }
+            else if(k%7==1) { yaw=k; speed=0; }
+            else { double w=t*.23+k; e+=4*Math.Cos(w); n+=4*Math.Sin(w); yaw=-w; speed=.92; }
+            f.Outside=f.Grounded=true;
+            f.Spot=new Place(0,e,n,10.5);
+            f.Heading=new(0,(float)Math.Sin(yaw*.5),0,(float)Math.Cos(yaw*.5));
+            f.Pitch=speed==0?0:(float)(5*Math.Sin(t*.5+k));
+            if(!still) f.Stride=new((float)(speed*Math.Sin(yaw)),0,(float)(speed*Math.Cos(yaw)));
+            f.Feet=Vector3.zero;
+            return f;
+        }
+
         internal static void Run(Action<string> print,string only="")
         {
             var tcp=new BadLink.Weather { Delay=.0005,Ordered=true };
@@ -84,16 +118,19 @@ namespace Heliopause
             foreach(var (name,peers,weather,trouble) in new[]
             {
                 ("lan-4",4,tcp,false),("home-4",4,home,true),("far-4",4,far,true),("datagram-4",4,datagram,true),
-                ("reach-16",16,home,true),("reach-64",64,home,true),("home-16",16,home,true),("datagram-16",16,datagram,true),("home-64",64,home,true)
+                ("reach-16",16,home,true),("reach-64",64,home,true),("square-10",10,home,true),("square-30",30,home,true),("square-100",100,home,true),("home-16",16,home,true),("datagram-16",16,datagram,true),("home-64",64,home,true),("square-300",300,home,true)
             })
-                if(only=="" || name.StartsWith(only,StringComparison.Ordinal)) One(print,name,peers,weather,trouble);
+                if(only=="" && peers<300 || only!="" && name.StartsWith(only,StringComparison.Ordinal)) One(print,name,peers,weather,trouble);
         }
 
         static void One(Action<string> print,string name,int count,BadLink.Weather weather,bool trouble)
         {
             const byte tag=6;
-            bool reach=name.StartsWith("reach",StringComparison.Ordinal);
-            const double begin=10000,length=120,frame=1/60d,interval=1/15d;
+            bool square=name.StartsWith("square",StringComparison.Ordinal),reach=square || name.StartsWith("reach",StringComparison.Ordinal);
+            CrewFrame Truth(int k,double t,bool still) => square ? Square(k,t,still) : NetSoak.Truth(k,t,still);
+            var interest=new CrewInterest();
+            double length=count>=100?40:120;
+            const double begin=10000,frame=1/60d,interval=1/15d;
             var host=new CrewPilot[count];
             for(int i=0;i<count;i++) host[i]=new CrewPilot { Peer=i,Aboard=i };
             host[0].Frame=Truth(0,begin,false);
@@ -108,13 +145,15 @@ namespace Heliopause
             }
             for(int i=0;i<peers.Length;i++)
             {
-                peers[i]=new Peer { Number=i+1,View=Nobody(),Skew=(random.NextDouble()-.5)*3,
+                peers[i]=new Peer { Here=new(weather.Ordered),There=new(weather.Ordered),Number=i+1,View=Nobody(),Skew=(random.NextDouble()-.5)*3,
                     Up=new BadLink(100+i,weather),Down=new BadLink(500+i,weather) };
                 peers[i].Clock.Start(begin-weather.Delay,begin+peers[i].Skew);
             }
             var news=new List<CrewSnapshots.Update>();
             var watch=new Stopwatch();
             var ages=new List<double>();
+            var first=new List<double>();
+            var rest=new List<double>();
             var clocks=new List<double>();
             double worstState=0,worstHitch=0,due=begin;
             int sends=0,malformed=0,ignored=0,cuts=0;
@@ -150,7 +189,7 @@ namespace Heliopause
                         // A dead socket and a new one. The number stays.
                         cuts++;
                         p.Up.Cut(); p.Down.Cut();
-                        p.Here=new(); p.There=new();
+                        p.Here=new(weather.Ordered); p.There=new(weather.Ordered); p.Near=new();
                         p.Out=new();
                         p.View=Nobody();
                         output.Forget(p.Number);
@@ -185,6 +224,7 @@ namespace Heliopause
                             pilot.Heard=true;
                             if(!still && t<end-6)
                             {
+                                // Changes round to 4 mm for ships and 8 for feet.
                                 // Rounding, relaying and merging together must
                                 // give back what the owner saw at that instant.
                                 var truth=Truth(pilot.Peer,update.Frame.Epoch,false);
@@ -196,7 +236,13 @@ namespace Heliopause
                     }
                     if(!still && t>begin+15)
                         foreach(var pilot in p.View)
-                            if(pilot.Peer!=p.Number && pilot.Heard && pilot.Peer%4>=2)
+                            if(square)
+                            {
+                                if(p.Number%10!=1 || pilot.Peer==p.Number || !pilot.Heard || pilot.Peer%50!=7 && pilot.Peer%7==1) continue;
+                                int rank=p.Near.Pilots.FindIndex(x=>x.Pilot==pilot.Peer);
+                                (rank<CrewInterest.Nearest?first:rank<CrewInterest.Closest?ages:rest).Add(t-pilot.Frame.Epoch);
+                            }
+                            else if(pilot.Peer!=p.Number && pilot.Heard && pilot.Peer%4>=2)
                             {
                                 double age=t-pilot.Frame.Epoch;
                                 ages.Add(age);
@@ -216,7 +262,7 @@ namespace Heliopause
                     var bytes=p.Out.Write(p.Here,Math.Max(0,p.Mine.Epoch),tag);
                     if(bytes.Length!=0) p.Up.Send(t,bytes);
                 }
-                long before=GC.GetAllocatedBytesForCurrentThread();
+                long before=GC.GetAllocatedBytesForCurrentThread(),aside=0;
                 watch.Start();
                 foreach(var p in peers)
                     while(p.Up.Receive(t,out var packet))
@@ -229,20 +275,24 @@ namespace Heliopause
                 host[0].Frame=Truth(0,still?end:t,still);
                 host[0].Frame.Epoch=t;
                 host[0].Heard=true;
-                foreach(var pilot in host) if(pilot.Heard) output.Observe(pilot.Peer,pilot.Frame);
+                foreach(var pilot in host) if(pilot.Heard) output.Observe(pilot.Peer,pilot.Frame,t);
+                if(reach) { interest.Clear(); foreach(var pilot in host) interest.Add(pilot,host[pilot.Aboard]); }
                 foreach(var p in peers)
                 {
-                    // Pilots 0 and 1 of every four are parked side by side. The
-                    // others count as over the horizon for this reader.
-                    var bytes=output.Write(p.There,t,tag,p.Number,reach && !still?id=>id/4==p.Number/4?0:1:null);
+                    if(reach && interest.Stale(p.Near,p.Number,t)) interest.Make(p.Near,p.Number,t);
+                    p.Budget.Tick(t,0,double.PositiveInfinity);
+                    var bytes=output.Write(p.There,t,tag,p.Number,reach?p.Near:null,reach?p.Budget.Room:CrewSnapshots.Budget);
+                    p.Budget.Spend(bytes.Length+4);
                     if(bytes.Length==0) continue;
                     watch.Stop();
+                    long copy=GC.GetAllocatedBytesForCurrentThread();
                     p.Down.Send(t,bytes);
+                    aside+=GC.GetAllocatedBytesForCurrentThread()-copy;
                     second[p.Number-1]+=bytes.Length+4;
                     watch.Start();
                 }
                 watch.Stop();
-                garbage+=GC.GetAllocatedBytesForCurrentThread()-before;
+                garbage+=GC.GetAllocatedBytesForCurrentThread()-before-aside;
                 sends++;
                 if(t>=mark)
                 {
@@ -264,6 +314,8 @@ namespace Heliopause
                     var seen=p.View[k].Frame;
                     for(int i=0;i<CrewFrame.Parts;i++)
                     {
+                        // Only people aboard hear about the cabin.
+                        if(reach && (CrewFrame.Part)i is CrewFrame.Part.Cabin or CrewFrame.Part.Passage) continue;
                         CrewFrame.Walk((CrewFrame.Part)i,w.Write(),ref truth);
                         CrewFrame.Walk((CrewFrame.Part)i,x.Write(),ref seen);
                         if(w.Written.SequenceEqual(x.Written)) continue;
@@ -272,15 +324,18 @@ namespace Heliopause
                     }
                 }
             ages.Sort();
+            first.Sort();
+            rest.Sort();
             clocks.Sort();
             double At(List<double> list,double q) => list.Count==0?0:list[(int)Math.Min(list.Count-1,list.Count*q)];
             int guests=peers.Length;
             print(FormattableString.Invariant($"SOAK {name} pilots {count}, {length:F0} s, {cuts} reconnects. Per guest down {downBytes/length/guests/1000:F2} KB/s, busiest second {busiest/1000d:F2} KB, up {upBytes/length/guests/1000:F2} KB/s. Host up {downBytes/length/1000:F1} KB/s."));
             print(FormattableString.Invariant($"SOAK {name} host {watch.Elapsed.TotalMilliseconds/sends:F4} ms and {(garbage==0?"unmeasured":(garbage/sends)+" B")} garbage per send. State error {worstState*1000:F2} mm. Age of flying ships p50 {At(ages,.5)*1000:F0} p95 {At(ages,.95)*1000:F0} max {At(ages,1)*1000:F0} ms. Clock p95 {At(clocks,.95)*1000:F1} max {At(clocks,1)*1000:F1} ms. Ignored {ignored}, malformed {malformed}, parts that differ at the end {differ}."));
+            if(square) print(FormattableString.Invariant($"SOAK {name} age of moving people, p50 and p95: nearest {CrewInterest.Nearest} {At(first,.5)*1000:F0} {At(first,.95)*1000:F0}, next {CrewInterest.Closest-CrewInterest.Nearest} {At(ages,.5)*1000:F0} {At(ages,.95)*1000:F0}, the rest {At(rest,.5)*1000:F0} {At(rest,.95)*1000:F0} ms"));
             // Ground truth is evaluated on the owner's clock, which can be a
             // few milliseconds from the host's. The error above excludes that.
             if(malformed!=0 || differ!=0) throw new InvalidOperationException($"{name} did not converge");
-            if(worstState>.002) throw new InvalidOperationException($"{name} moved a pose by {worstState*1000:F1} mm");
+            if(worstState>.02) throw new InvalidOperationException($"{name} moved a pose by {worstState*1000:F1} mm");
         }
     }
 }

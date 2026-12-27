@@ -13,12 +13,10 @@ namespace Heliopause
     {
         const string Prefs="Heliopause.Crew.";
         const float SnapshotInterval=1f/15f, JoinTimeout=15;
-        // Ships are drawn to 2 km. Hear them a little before they can be seen.
-        const float Sight=2200;
         readonly UTF8Encoding Utf8=new(false,true);
         // The first byte of every message. The three used before admission
         // keep their numbers for good. See CrewHello.
-        enum Kind : byte { Hello=1, Welcome, Refusal, Cargo, Roster, Snapshot, Probe, Request, Answer, Share, Replica }
+        enum Kind : byte { Hello=1, Welcome, Refusal, Cargo, Roster, Snapshot, Probe, Request, Answer, Share, Replica, Bye }
 
         // Facts. They go in order, only when one changes, and always before
         // anything that depends on them. Nothing may withhold them.
@@ -31,21 +29,22 @@ namespace Heliopause
             public int Focus;
             public bool Landed;
         }
-        [Serializable]
-        sealed class RosterFacts
-        {
-            public CrewPilot[] Pilots;
-            public CrewWeather Front;
-        }
-
         // One connected pilot. A guest has exactly one, the host.
         sealed class Member
         {
             internal readonly int Socket;
-            internal readonly CrewSnapshots.Link Frames=new();
+            internal readonly CrewSnapshots.Link Frames=new(ordered:true);
             internal readonly CrewMeter Meter=new();
+            internal readonly CrewBudget Budget=new();
+            internal readonly CrewInterest.List Near=new();
+            internal readonly CrewFacts.Link Facts=new();
+            internal readonly RosterLink Roster=new();
+            // Old records on their way, and how many of them by channel.
+            internal readonly Queue<byte[]> Behind=new();
+            internal readonly Dictionary<byte,int> Waits=new();
             internal CrewRequest.Allowance Allowance;
             internal double Trip;
+            internal int Call;
             internal Member(int socket) => Socket=socket;
         }
 
@@ -58,6 +57,10 @@ namespace Heliopause
         readonly CrewWire wire=CrewWire.Writer(512),large=CrewWire.Writer(2048),reader=new();
         readonly List<CrewSnapshots.Update> news=new();
         CrewSnapshots frames=new();
+        readonly CrewInterest interest=new();
+        Member serving;
+        readonly Func<int> room;
+        readonly Action<byte[]> give;
         CrewProbe probe=new();
         CrewTransport link;
         CrewDisplay display;
@@ -80,7 +83,18 @@ namespace Heliopause
             get => Active && Time.unscaledTime>statusUntil?"":status;
             private set { status=value; statusUntil=Time.unscaledTime+5; }
         }
-        public CrewPilot[] Pilots { get; private set; }=Array.Empty<CrewPilot>();
+        CrewPilot[] pilotList=Array.Empty<CrewPilot>();
+        readonly Dictionary<int,CrewPilot> byNumber=new();
+        public CrewPilot[] Pilots
+        {
+            get => pilotList;
+            private set
+            {
+                pilotList=value;
+                byNumber.Clear();
+                foreach(var p in value) byNumber[p.Peer]=p;
+            }
+        }
         public CrewPilot Me { get; private set; }
         public bool Visiting => Active && Me.Aboard!=LocalPeer;
         internal bool SeatBusy(Vector3 seat)
@@ -100,6 +114,8 @@ namespace Heliopause
         internal CrewSession(Expedition game)
         {
             this.game=game;
+            room=() => serving.Budget.Room;
+            give=packet => Transmit(serving,packet);
             // Earlier builds showed this to every crewmate. It proves nothing.
             PlayerPrefs.DeleteKey(Prefs+"Identity");
             Name=PlayerPrefs.GetString(Prefs+"Name","Pilot "+Guid.NewGuid().ToString("N").Substring(0,4).ToUpperInvariant());
@@ -189,6 +205,7 @@ namespace Heliopause
             Pilots=new[]{self};
             display=new CrewDisplay(game);
             StartReplicas();
+            Survey();
             PlayerPrefs.SetString(Prefs+"Name",Name);
             PlayerPrefs.Save();
             Status=IsHost?"Share this address with trusted pilots.":"Connected to "+Address;
@@ -197,11 +214,7 @@ namespace Heliopause
             urgent=rosterDue=true;
         }
 
-        CrewPilot Find(int peer)
-        {
-            foreach(var p in Pilots) if(p.Peer==peer) return p;
-            return null;
-        }
+        CrewPilot Find(int peer) => byNumber.TryGetValue(peer,out var pilot) ? pilot : null;
 
         public string DistanceLabel(CrewPilot pilot)
         {
@@ -266,10 +279,20 @@ namespace Heliopause
 
         void Transmit(int peer,ReadOnlySpan<byte> bytes)
         {
-            if(!members.TryGetValue(peer,out var member)) return;
+            if(members.TryGetValue(peer,out var member)) Transmit(member,bytes);
+        }
+
+        void Transmit(Member member,ReadOnlySpan<byte> bytes)
+        {
+            // Nothing before the host has said that it still knows us.
+            if(Returning) return;
             member.Meter.Sent(bytes[0]==(byte)Kind.Replica?CrewMeter.Channels+bytes[1]:bytes[0],bytes.Length);
+            member.Budget.Spend(bytes.Length+4);
             link.Send(member.Socket,bytes);
         }
+
+        // Past the door and in the roster.
+        bool Joined(Member member) => pilots.TryGetValue(member.Socket,out int number) && Find(number)!=null;
 
         byte[] Encode(Kind kind,object facts)
         {
@@ -286,25 +309,18 @@ namespace Heliopause
             catch(ArgumentException) { return null; }
         }
 
-        void PublishRoster()
-        {
-            rosterDue=false;
-            announced.Clear();
-            foreach(var pilot in Pilots) announced.Add(pilot.Peer);
-            front=SharedWeather;
-            var facts=Encode(Kind.Roster,new RosterFacts { Pilots=Pilots,Front=front });
-            foreach(var pilot in Pilots) if(pilot.Peer!=0) Transmit(pilot.Peer,facts);
-        }
-
         // Everything that moves. The host speaks for every pilot, a guest only
         // for itself, and nobody is told about their own ship.
         void PublishFrames()
         {
+            double now=BinarySystem.Time;
+            Survey();
+            if(Returning) return;
             if(IsHost)
             {
-                foreach(var pilot in Pilots) if(pilot.Heard) frames.Observe(pilot.Peer,pilot.Frame);
+                foreach(var pilot in Pilots) if(pilot.Heard) frames.Observe(pilot.Peer,pilot.Frame,now);
             }
-            else frames.Observe(LocalPeer,Me.Frame);
+            else frames.Observe(LocalPeer,Me.Frame,now);
             if(frames.Unfit!=0 && !unfit)
             {
                 unfit=true;
@@ -312,27 +328,19 @@ namespace Heliopause
             }
             foreach(var entry in members)
             {
+                var member=entry.Value;
                 if(IsHost && Find(entry.Key)==null) continue;
-                int reader=entry.Key;
-                var bytes=frames.Write(entry.Value.Frames,BinarySystem.Time,(byte)Kind.Snapshot,reader,IsHost?id=>Pace(reader,id):null);
-                if(bytes.Length!=0) Transmit(entry.Key,bytes);
+                if(IsHost && interest.Stale(member.Near,entry.Key,now)) interest.Make(member.Near,entry.Key,now);
+                var bytes=frames.Write(member.Frames,now,(byte)Kind.Snapshot,entry.Key,IsHost?member.Near:null,member.Budget.Room);
+                if(bytes.Length!=0) Transmit(member,bytes);
             }
         }
 
-        // Reach. A pilot is a ship and a person, and either can be the near one.
-        // Everything within sight goes out every time, the rest of this world
-        // once a second for the map, and other worlds every five.
-        double Pace(int reader,int subject)
+        // Where everybody is, for every question about who is near whom.
+        void Survey()
         {
-            var a=Find(reader);
-            var b=Find(subject);
-            if(a==null || b==null || a.Aboard==b.Aboard || a.Aboard==b.Peer) return 0;
-            var x=Find(a.Aboard);
-            var y=Find(b.Aboard);
-            if(x==null || y==null || !a.Frame.Stands(x.Frame,out var eye)) return 5;
-            bool seen=b.Frame.Stands(y.Frame,out var feet) && Place.Distance(eye,feet)<Sight ||
-                CrewCoordinates.Valid(b.Frame) && Place.Distance(eye,Place.Of(b.Frame))<Sight;
-            return seen ? 0 : b.Frame.World==eye.World ? 1 : 5;
+            interest.Clear();
+            foreach(var pilot in Pilots) interest.Add(pilot,Find(pilot.Aboard));
         }
 
         // When visiting, the suit moves in the captain's local space. The
@@ -368,6 +376,8 @@ namespace Heliopause
             roster[roster.Length-1]=pilot;
             Pilots=roster;
             arriving.Add(pilot.Peer);
+            Survey();
+            foreach(var member in members.Values) member.Near.Due=double.NegativeInfinity;
             Status=pilot.Name+" joined.";
             game.CrewNotice(Status+"     F2   Crew");
             urgent=rosterDue=true;
@@ -404,9 +414,9 @@ namespace Heliopause
                     member.Meter.Ignored++;
                 }
                 else if(pilot.Aboard!=pilot.Peer) KeepSeat(ref pilot.Frame);
+                Settle(pilot);
             }
             if(joining!=null && news.Count!=0) Enter(member.Socket,joining);
-            SettleWalkers();
             return true;
         }
 
@@ -414,50 +424,12 @@ namespace Heliopause
         // deck they belong to, which may have moved under its own weight.
         void SettleWalkers()
         {
-            foreach(var pilot in Pilots)
-                if(pilot!=Me && pilot.Frame.Grounded && Find(pilot.Aboard) is CrewPilot deck) pilot.Frame.Settle(deck.Frame);
+            foreach(var pilot in Pilots) if(pilot!=Me) Settle(pilot);
         }
 
-        bool Roster(CrewPilot[] list)
+        void Settle(CrewPilot pilot)
         {
-            if(list==null || list.Length<2 || list.Length>CrewCoordinates.Capacity) return false;
-            CrewPilot self=null;
-            int docks=0;
-            foreach(var p in list)
-            {
-                if(p==null || p.Hull==null || !ValidName(p.Name) ||
-                    p.Peer is <0 or >65535 || (uint)p.Dock>=CrewCoordinates.Capacity || (docks & (1<<p.Dock))!=0) return false;
-                docks|=1<<p.Dock;
-                foreach(var other in list)
-                    if(other!=null && other!=p && other.Peer==p.Peer) return false;
-                var previous=Find(p.Peer);
-                if(previous!=null && previous.Ship!=p.Ship) return false;
-                if(previous!=null)
-                {
-                    p.Worked=previous.Worked;
-                    p.Assisting=previous.Assisting;
-                    p.Mirror=previous.Mirror;
-                    p.Frame=previous.Frame;
-                    p.Heard=previous.Heard;
-                }
-                else p.Frame.Lost=true;
-                if(!ReadFreight(p,p.Freight,p.Focus,p.FreightLanded)) return false;
-                if(p.Peer==LocalPeer) self=p;
-            }
-            if(self==null || list[0].Peer!=0) return false;
-            int oldInvite=Me.InvitedBy;
-            var previousPilots=Pilots;
-            Pilots=list;
-            Me=self;
-            foreach(var p in list) if(Find(p.Aboard)==null || Find(p.Leader)==null) return false;
-            foreach(var old in previousPilots)
-                if(Find(old.Peer)==null) Departed(old.Peer);
-            if(Me.InvitedBy!=oldInvite)
-            {
-                if(Me.InvitedBy>=0) Invited(Me.InvitedBy);
-                else Status="";
-            }
-            return true;
+            if(pilot.Frame.Grounded && Find(pilot.Aboard) is CrewPilot deck) pilot.Frame.Settle(deck.Frame);
         }
 
         // False only for bytes that break the format or the contract. That
@@ -486,13 +458,7 @@ namespace Heliopause
                     else urgent=rosterDue=true;
                     return true;
                 }
-                case Kind.Roster when !IsHost:
-                {
-                    if(bytes.Length>24576 || Decode<RosterFacts>(bytes) is not RosterFacts roster ||
-                        !roster.Front.Valid(weatherLead,WeatherTime+5) || !Roster(roster.Pilots)) return false;
-                    game.weather.DebugPanel.Follow(roster.Front);
-                    return true;
-                }
+                case Kind.Roster when !IsHost: return ReadRoster(bytes);
                 case Kind.Request:
                 {
                     var request=new CrewRequest();
@@ -576,10 +542,15 @@ namespace Heliopause
         void Dropped(int peer)
         {
             var pilot=Find(peer);
+            absent.Remove(peer);
             if(pilot==null) return;
             CrewParty.Depart(Pilots,peer);
             Departed(peer);
             Pilots=Array.FindAll(Pilots,p=>p!=pilot);
+            Survey();
+            foreach(var member in members.Values)
+                if(member.Roster.Told.Remove(peer)) member.Roster.Gone.Add(peer);
+            entries.Remove(peer);
             Orphan(peer);
             Status=pilot.Name+" disconnected.";
             game.CrewNotice(Status);
@@ -614,6 +585,8 @@ namespace Heliopause
                     {
                         members.Add(0,new Member(0));
                         pilots.Add(0,0);
+                        // The host may be loading. It has heard us now.
+                        if(Returning) tryAt=Time.unscaledTimeAsDouble+8;
                         Knock();
                     }
                     break;
@@ -625,7 +598,17 @@ namespace Heliopause
                         break;
                     }
                     if(!IsHost && e.Payload[0]==(byte)Kind.Refusal) { Refused(e.Payload); break; }
-                    if(!IsHost && !Active)
+                    if(e.Payload[0]==(byte)Kind.Bye && e.Payload.Length==1)
+                    {
+                        if(!IsHost) { Fail("The host ended the session."); break; }
+                        link.Disconnect(e.Link,"Left.");
+                        if(!pilots.TryGetValue(e.Link,out int left)) break;
+                        Epitaph(members[left],link.Traffic(e.Link),"Left.");
+                        Release(e.Link,left);
+                        Dropped(left);
+                        break;
+                    }
+                    if(!IsHost && (!Active || Returning))
                     {
                         if(e.Payload[0]!=(byte)Kind.Welcome || !Welcomed(e.Payload)) Fail("The host sent something this build cannot read.");
                         break;
@@ -654,15 +637,19 @@ namespace Heliopause
                         waiting.Remove(e.Link);
                         if(!pilots.ContainsKey(e.Link)) break;
                         Release(e.Link,gone);
-                        Dropped(gone);
+                        // Nobody has heard of a pilot who is not in the roster yet.
+                        if(announced.Contains(gone)) Vacate(gone,Time.unscaledTimeAsDouble);
+                        else Dropped(gone);
                     }
+                    else if(Active) Interrupted(e.Error,Time.unscaledTimeAsDouble);
                     else
                     {
                         members.Clear();
-                        Fail(Active?"Host disconnected.":"The host closed the connection before answering.");
+                        Fail("The host closed the connection before answering.");
                     }
                     break;
                 case CrewEventKind.Error:
+                    if(Active && !IsHost) { Interrupted(e.Error,Time.unscaledTimeAsDouble); break; }
                     Fail(e.Error=="Connection refused"?"Connection refused. Check the host address and start hosting first.":
                         e.Error==CrewTransport.Declined?"The host runs a different build. Both pilots need the same download.":
                         e.Error??"Connection failed.");
@@ -696,18 +683,29 @@ namespace Heliopause
             socketAhead=socketAhead==0 || gap+socketAhead>.5 ? -gap : Math.Max(socketAhead-.00002,-gap);
         }
 
+        // Milliseconds a frame spent on the network lately, on the main thread.
+        double work;
+        internal double Work => work;
+
         internal void Tick()
         {
             if(link==null) return;
+            double begun=CrewTransport.Now;
             try
             {
                 PairClocks();
                 if(Active) BinarySystem.Follow(sky,Time.unscaledTimeAsDouble);
-                for(int n=0;n<64 && link!=null && link.TryRead(out var e);n++) Process(e);
+                // Read what has come. A flood gets two milliseconds of a frame
+                // and never less than a full round from a small crew.
+                double full=CrewTransport.Now+.002;
+                for(int n=0;link!=null && (n<64 || CrewTransport.Now<full) && link.TryRead(out var e);n++) Process(e);
                 if(Connecting && Time.unscaledTime>deadline) Fail("Connection timed out. Check the host address.");
                 if(!Active) return;
                 double now=Time.unscaledTimeAsDouble;
-                if(!IsHost && probe.Due(now)) AskTime();
+                if(IsHost) KeepSeats(now);
+                else Redial(now);
+                if(!Active) return;
+                if(!IsHost && !Returning && probe.Due(now)) AskTime();
                 Expire(now);
                 foreach(var member in members.Values) member.Meter.Tick(now);
                 int late=-1;
@@ -718,6 +716,8 @@ namespace Heliopause
                     Refuse(late,CrewRefusal.Timeout);
                 }
                 SyncRide();
+                link?.Push();
+                spent=CrewTransport.Now-begun;
             }
             catch(InvalidOperationException e)
             {
@@ -747,16 +747,27 @@ namespace Heliopause
                     }
             }
             display.Tick(Pilots,Me,dt);
+            double begun=CrewTransport.Now;
+            Exchange(dt);
+            work=CrewLimits.Learn(work,1000*(spent+CrewTransport.Now-begun),dt);
+            display?.Crowd(dt);
+        }
+        double spent;
+
+        void Exchange(float dt)
+        {
             double now=Time.unscaledTimeAsDouble;
-            if(now<due && !urgent) { PresentReplicas(dt,false); display?.Crowd(dt); return; }
+            if(now<due && !urgent) { PresentReplicas(dt,false); return; }
             // Count from when this was due, not from the frame that got to it.
             // Otherwise 15 a second becomes 12 at 36 frames a second.
             if(now>=due) due=due+SnapshotInterval>now ? due+SnapshotInterval : now+SnapshotInterval;
             urgent=false;
+            foreach(var member in members.Values) member.Budget.Tick(now,link.Waiting(member.Socket),CrewLimits.Upload/members.Count);
             bool cargo=NewFreight();
             if(IsHost)
             {
-                rosterDue|=cargo || !front.Same(SharedWeather);
+                if(!front.Same(SharedWeather)) { rosterDue=true; foreach(var member in members.Values) member.Roster.Front=false; }
+                rosterDue|=cargo;
                 if(rosterDue) PublishRoster();
             }
             else if(cargo || rosterDue)
@@ -766,7 +777,7 @@ namespace Heliopause
             }
             PublishFrames();
             PresentReplicas(dt,true);
-            display?.Crowd(dt);
+            link?.Push();
         }
 
         void Fail(string reason)
@@ -781,6 +792,7 @@ namespace Heliopause
         public void Disconnect()
         {
             bool connected=Active;
+            if(connected) Farewell();
             Dispose();
             if(connected) game.EndCrew();
         }
@@ -790,7 +802,8 @@ namespace Heliopause
             if(link!=null) Application.runInBackground=wasRunning;
             foreach(var member in members.Values) Epitaph(member,link.Traffic(member.Socket),"Session ended.");
             EndReplicas();
-            link?.Dispose();
+            if(!retired) link?.Dispose();
+            retired=false;
             display?.Dispose();
             link=null;
             display=null;
@@ -802,6 +815,13 @@ namespace Heliopause
             pilots.Clear();
             known.Clear();
             announced.Clear();
+            entries.Clear();
+            interest.Clear();
+            absent.Clear();
+            lostAt=-1;
+            calls=0;
+            calling=false;
+            rosterOpen=invited=false;
             asked.Clear();
             relays.Clear();
             frames=new();

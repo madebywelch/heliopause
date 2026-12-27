@@ -1,3 +1,8 @@
+0062
+- Multiplayer: the limit of four players is gone, ten tested
+- A lost connection comes back within a second, your place is kept
+- Friends far from their ship and left vehicles show for everybody
+- Where the visor stays on, a glove wipes the rain off it indoors
 0061
 - Wildlife is new: herds with leaders, young ones, seasons and routes
 - They drink, rest, court and fight, and keep lookouts

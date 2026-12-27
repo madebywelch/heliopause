@@ -177,11 +177,7 @@ namespace Heliopause
             return Verdict.Applied;
         }
 
-        internal override void Joined(int peer)
-        {
-            foreach(var pair in ships)
-                if(pair.Key!=peer) Replay(pair.Key,Encode(pair.Value),peer);
-        }
+        internal override int Slot(ReadOnlySpan<byte> payload) => payload.Length==FinishSize ? ~0 : 0;
 
         internal override void Left(int peer) => ships.Remove(peer);
 

@@ -8,7 +8,7 @@ namespace Heliopause
 {
     // Several real players through bad links. Each only plays its part and
     // reports. run.py starts them, spoils their links and judges the numbers.
-    public sealed class Crowd : MonoBehaviour
+    public sealed partial class Crowd : MonoBehaviour
     {
         static readonly string Role=Environment.GetEnvironmentVariable("CREW_ROLE") ?? "";
         static readonly string Run=Environment.GetEnvironmentVariable("CREW_RUN");
@@ -68,14 +68,17 @@ namespace Heliopause
         }
 
         // Pair the shared clock with the machine's own once a second.
+        float slowest;
         void LateUpdate()
         {
+            slowest=Mathf.Max(slowest,Time.unscaledDeltaTime);
             if(crew is not { Active:true } || Time.unscaledTimeAsDouble<clockAt) return;
             clockAt=Time.unscaledTimeAsDouble+1;
             double age=0;
             foreach(var pilot in crew.Pilots) if(pilot.Peer!=crew.LocalPeer && pilot.Peer==0) age=BinarySystem.Time-pilot.Frame.Epoch;
-            Say(FormattableString.Invariant($"CLOCK {BinarySystem.Time+Time.realtimeSinceStartupAsDouble-Time.unscaledTimeAsDouble:F5} trip {(IsHost?0:crew.Trip(0))*1000:F1} pilots {crew.Pilots.Length} number {crew.LocalPeer} host-age {age*1000:F0} frame {Time.unscaledDeltaTime*1000:F1}"));
-            for(int p=0;p<8;p++) if(crew.TrafficReport(p) is { Length:>0 } report) Say($"TRAFFIC {p}{report}");
+            Say(FormattableString.Invariant($"CLOCK {BinarySystem.Time+Time.realtimeSinceStartupAsDouble-Time.unscaledTimeAsDouble:F5} trip {(IsHost?0:crew.Trip(0))*1000:F1} pilots {crew.Pilots.Length} number {crew.LocalPeer} host-age {age*1000:F0} frame {Time.unscaledDeltaTime*1000:F1} work {crew.Work:F3} returning {(crew.Returning?1:0)} slowest {slowest*1000:F0}"));
+            slowest=0;
+            for(int p=0;p<Math.Max(8,Size);p++) if(crew.TrafficReport(p) is { Length:>0 } report) Say($"TRAFFIC {p}{report}");
         }
 
         void Fault(string message,string trace,LogType type)
@@ -271,13 +274,14 @@ namespace Heliopause
                 crew=game.Crew;
                 crew.Shelf=Role+".";
                 crew.OpenMenu();
-                crew.Name="Pilot "+Role[^1];
+                crew.Name="Pilot "+Role[5..];
                 crew.Address="127.0.0.1";
                 if(IsHost) crew.Host(); else crew.Join();
-                yield return Wait("joined",()=>crew.Active && !game.AtTitle);
+                yield return Wait("joined",()=>crew.Active && !game.AtTitle,Size>4?240:60);
                 if(crew.MenuOpen) crew.CloseMenu();
                 if(IsHost) System.IO.File.WriteAllText(System.IO.Path.Combine(Run,"listening"),"");
-                yield return Wait("crowd",()=>crew.Pilots.Length==Size,120);
+                yield return Wait("crowd",()=>crew.Pilots.Length==Size,Size>4?900:120);
+                if(Size>4) { yield return Gather(); yield break; }
                 // Pilots 0 and 1 hover. The others stay parked and quiet.
                 bool flies=Role is "crowd0" or "crowd1" && visit==0;
                 if(flies)

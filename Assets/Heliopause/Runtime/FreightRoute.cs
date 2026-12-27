@@ -22,10 +22,9 @@ namespace Heliopause
         internal const double ApproachLead = 175000;
         const double Radius = OceanWorld.Radius;
         const double Circumference = 2 * Math.PI * Radius;
-        internal const int MaxSites = 3 * CrewCoordinates.Capacity;
         // The active captain's orders come first. Other vessels contribute
         // physical stations, never routes, wallet entries or handling rights.
-        internal readonly List<(double x,double z,int bay,Shipment job,string reservedFor)> Terminals = new(MaxSites);
+        internal readonly List<(double x,double z,int bay,Shipment job,string reservedFor)> Terminals = new();
         readonly List<(double x, double z, bool landing)> clearings = new(6);
         int world = -1;
 

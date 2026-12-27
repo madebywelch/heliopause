@@ -36,6 +36,11 @@ class BadLink:
                 end.close()
         self.pairs = []
 
+    def away(self, seconds):
+        """The line is gone for a while, as when a router starts again. New calls get no answer until then."""
+        self.stall(seconds)
+        self.cut()
+
     def close(self):
         self.server.close()
         self.cut()

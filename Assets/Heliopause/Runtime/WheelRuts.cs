@@ -45,7 +45,8 @@ namespace Heliopause
     public sealed partial class Footprints
     {
         Ruts ruts;
-        readonly Rolling[] vehicles=new Rolling[1+CrewCoordinates.Capacity];
+        // Zero is this pilot, everybody else by one more than their number.
+        readonly System.Collections.Generic.Dictionary<int,Rolling> vehicles=new();
         float sap;
 
         // Called once a frame for every ridden trike in sight. Tracks are laid
@@ -53,11 +54,11 @@ namespace Heliopause
         // loaded, so nothing is sent. Like boot prints they are never saved.
         internal static void Roll(Expedition game,int slot,in RollingGear gear,float dt)
         {
-            if((uint)slot>CrewCoordinates.Capacity || game.InOrbit || game.Hovering || game.Paused) return;
+            if(slot<0 || game.InOrbit || game.Hovering || game.Paused) return;
             if(!game.TryGetComponent<Footprints>(out var land)) land=game.gameObject.AddComponent<Footprints>();
             land.Tide();
             int before=land.ruts.Version;
-            var wheels=land.vehicles[slot]??=new Rolling();
+            if(!land.vehicles.TryGetValue(slot,out var wheels)) land.vehicles.Add(slot,wheels=new Rolling());
             land.sap=slot==0 && land.field ? land.field.Stain : 0;
             wheels.Advance(land,gear,dt);
             // Only the rider reports what the wheels ran over. See FloraTread.
@@ -69,7 +70,7 @@ namespace Heliopause
         }
 
         internal Ruts Tracks => ruts;
-        internal Rolling Vehicle(int slot) => vehicles[slot];
+        internal Rolling Vehicle(int slot) => vehicles.TryGetValue(slot,out var wheels) ? wheels : null;
 
         // Metres of dry ground above the moving sea.
         float Clearance(Vector3 p) => p.y+game.Local.Position.y+OpenOcean.Draft-sea.Surface(p);

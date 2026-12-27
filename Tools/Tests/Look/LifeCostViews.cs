@@ -10,6 +10,10 @@ namespace Heliopause
     // an older build lacks, so two builds can take turns on one machine.
     public static partial class LookViews
     {
+        // Time this thread really worked, whatever else keeps the machine busy.
+        [System.Runtime.InteropServices.DllImport("libSystem.dylib")] static extern ulong clock_gettime_nsec_np(int clock);
+        static double Worked => clock_gettime_nsec_np(16)*1e-6;
+
         static IEnumerator LifeCost()
         {
             deadline+=1800;
@@ -27,7 +31,6 @@ namespace Heliopause
                     var fauna=game.Fauna;
                     var cpu=new List<double>();
                     var chip=new[]{new List<double>(),new List<double>()};
-                    var watch=new System.Diagnostics.Stopwatch();
                     int drawn=0,most=0;
                     string slow="";
                     for(int i=0;i<720;i++)
@@ -43,10 +46,10 @@ namespace Heliopause
                         BinarySystem.Advance(1/60d);
                         game.weather.Simulate(game,1f/60);
                         int swept=GC.CollectionCount(0);
-                        watch.Restart();
+                        double from=Worked;
                         fauna.Tick(1f/60,draw);
-                        double spent=watch.Elapsed.TotalMilliseconds;
-                        if(spent>4) slow+=FormattableString.Invariant($" {i}:{spent:F0}{(GC.CollectionCount(0)>swept?"gc":"")}");
+                        double spent=Worked-from;
+                        if(spent>3) slow+=FormattableString.Invariant($" {i}:{spent:F0}{(GC.CollectionCount(0)>swept?"gc":"")}");
                         if(draw) { cpu.Add(spent); drawn+=fauna.Rendered; most=Mathf.Max(most,fauna.Count); }
                         FrameTimingManager.CaptureFrameTimings();
                         yield return Frames(1);

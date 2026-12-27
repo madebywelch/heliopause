@@ -11,6 +11,9 @@ namespace Heliopause
         int lastCrewDraw=-2,pressedPeer=-1;
         string hostAddress,joinAddress;
         float copiedUntil,confirmEndUntil;
+        const int CrewRows=4;
+        int crewFirst;
+        readonly System.Collections.Generic.List<CrewPilot> crewRows=new();
 
         void DrawCrewMenu(float w,float h)
         {
@@ -185,13 +188,27 @@ namespace Heliopause
             var me=crew.Me;
             bool enabled=GUI.enabled;
             GUI.enabled=enabled && Time.unscaledTime>=confirmEndUntil;
-            for(int i=0;i<count && i<CrewCoordinates.Capacity;i++)
-            {
-                var p=pilots[i];
-                if(p==null || me==null) continue;
-                CrewRow(crew,me,p,162+79*i);
-            }
+            // Yourself, then your party and anyone who asked, then the rest.
+            crewRows.Clear();
+            if(me!=null)
+                for(int order=0;order<3;order++)
+                    for(int i=0;i<count;i++)
+                    {
+                        var p=pilots[i];
+                        int place=p.Peer==me.Peer?0:p.Leader==me.Leader || me.InvitedBy==p.Peer || p.InvitedBy==me.Peer?1:2;
+                        if(place==order) crewRows.Add(p);
+                    }
+            crewFirst=Mathf.Clamp(crewFirst,0,Mathf.Max(0,crewRows.Count-CrewRows));
+            for(int i=0;i<CrewRows && crewFirst+i<crewRows.Count;i++) CrewRow(crew,me,crewRows[crewFirst+i],162+79*i);
             GUI.enabled=enabled;
+            if(count>CrewRows)
+            {
+                var wheel=Event.current;
+                if(wheel.type==EventType.ScrollWheel) { crewFirst+=wheel.delta.y>0?1:-1; wheel.Use(); }
+                Text(180,30,$"{crewFirst+1} to {Mathf.Min(count,crewFirst+CrewRows)} of {count} pilots",15,muted,200);
+                if(crewFirst>0 && Button(new Rect(384,23,72,32),"Up")) crewFirst-=CrewRows;
+                if(crewFirst+CrewRows<count && Button(new Rect(464,23,72,32),"Down")) crewFirst+=CrewRows;
+            }
             if(count==1)
                 CrewNote(new Rect(53,236,590,55),"Share the host address with another pilot to fly together.",muted);
             Fill(34,467,908,1,line);
@@ -270,7 +287,7 @@ namespace Heliopause
             if(self || me.Aboard==p.Aboard) Text(513,y+14,self?"Local":"Aboard",16,muted,145);
             else Text(513,y+14,crew.DistanceLabel(p),16,frost,145);
             // The host sees every link. A guest only has the one to the host.
-            string line=crew.LinkLabel(peer);
+            string line=p.Away?"No connection":crew.LinkLabel(peer);
             if(line.Length!=0) Text(513,y+36,line,12,muted,160);
             if(self) return;
             // If the roster changes under the pointer, releasing a click must

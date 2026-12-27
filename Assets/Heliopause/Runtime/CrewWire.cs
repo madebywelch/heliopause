@@ -53,7 +53,25 @@ namespace Heliopause
         // Received values are judged once the whole message is in place.
         internal void Require(bool rule) { if(!rule && mode!=Mode.Read) Ok=false; }
 
+        // For a reader that finds out only after decoding.
+        internal void Refuse() => Ok=false;
+
         internal void Align() => at=(at+7)&~7;
+
+        // What another writer has just written, bit after bit.
+        internal void Join(CrewWire other)
+        {
+            for(int i=0;i<other.at;i+=8) Bits(other.data[i>>3],Math.Min(8,other.at-i));
+        }
+
+        // Bytes encoded once and copied to everybody. Aligned on both sides.
+        internal void Block(byte[] bytes,int size)
+        {
+            Align();
+            if(!Ok || at+8*size>end) { Ok=false; return; }
+            Buffer.BlockCopy(bytes,0,data,at>>3,size);
+            at+=8*size;
+        }
 
         internal ulong Bits(ulong value,int count)
         {

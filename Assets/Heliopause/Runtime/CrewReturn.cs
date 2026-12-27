@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // A line that breaks for a moment should cost a moment. The guest keeps the
+    // world and knocks again with the same secret. The host keeps the seat, so
+    // nobody sees the pilot leave, and the new line starts empty. Everything
+    // the guest missed then comes by the same way as for someone new.
+    public sealed partial class CrewSession
+    {
+        // The host waits longer than the guest tries, so a guest who still has
+        // the world never finds their seat given away.
+        const double SeatKept=60, Patience=30, Attempt=2.5;
+        // Most lines are back long before this. Then someone else has to run
+        // the animals that this pilot ran for everybody around.
+        const double Missed=3;
+        // This long with nobody at the address, and the host's game is gone.
+        const double Deserted=5;
+        static readonly double[] Pause={ .25,.5,1,2 };
+
+        // Host. Pilots without a line, and until when their seat is kept.
+        readonly Dictionary<int,double> absent=new();
+        readonly List<int> given=new();
+        // Guest. When the line broke, the next try, and the first refusal.
+        double lostAt=-1, tryAt, refusedAt;
+        int tries,calls;
+        internal bool Returning => lostAt>=0;
+        internal bool Absent(int peer) => absent.ContainsKey(peer);
+
+        void Vacate(int peer,double now)
+        {
+            if(Find(peer) is not CrewPilot pilot) return;
+            absent[peer]=now+SeatKept;
+            arriving.Remove(peer);
+            Orphan(peer);
+            Status=pilot.Name+" lost the connection.";
+            game.CrewNotice(Status);
+        }
+
+        // Host. The game that kept the world is back on a new socket.
+        void Reseat(int socket,int number,double now)
+        {
+            absent.Remove(number);
+            Find(number).Away=false;
+            waiting.Remove(socket);
+            arriving.Remove(number);
+            arriving.Add(number);
+            members[number].Near.Due=double.NegativeInfinity;
+            Status=Find(number).Name+" is back.";
+            game.CrewNotice(Status);
+            urgent=rosterDue=true;
+        }
+
+        void KeepSeats(double now)
+        {
+            if(absent.Count==0) return;
+            given.Clear();
+            foreach(var seat in absent)
+            {
+                if(now>seat.Value) given.Add(seat.Key);
+                else if(now>seat.Value-SeatKept+Missed && Find(seat.Key) is { Away:false } pilot) pilot.Away=urgent=rosterDue=true;
+            }
+            foreach(int peer in given) Dropped(peer);
+        }
+
+        // Guest. The world stays. Other ships glide on and come to rest.
+        void Interrupted(string reason,double now)
+        {
+            link.Dispose();
+            link=new CrewTransport();
+            members.Clear();
+            pilots.Clear();
+            if(!Returning)
+            {
+                lostAt=now;
+                tries=0;
+                refusedAt=0;
+            }
+            // Closed at once, by the machine itself or by whatever stands for it.
+            if(reason is not ("Connection refused" or CrewTransport.Declined)) refusedAt=0;
+            else if(refusedAt==0) refusedAt=now;
+            if(now-lostAt>Patience || refusedAt!=0 && now-refusedAt>Deserted) { Fail("Host disconnected."); return; }
+            tryAt=now+Pause[Math.Min(tries++,Pause.Length-1)];
+            calling=false;
+            Waiting();
+        }
+
+        // Said again with every try. Otherwise it fades after four seconds, and
+        // friends who stand still are all there is to see.
+        void Waiting()
+        {
+            Status="Connection lost. Trying again.";
+            game.CrewNotice(Status);
+        }
+        bool calling;
+
+        void Redial(double now)
+        {
+            if(!Returning || now<tryAt) return;
+            if(calling) { Interrupted("No answer.",now); return; }
+            calling=true;
+            calls++;
+            tryAt=now+Attempt;
+            Waiting();
+            link.Join(Address,Port);
+        }
+
+        // Guest. The host knows us and the world we kept.
+        bool Resumed(in CrewWelcome welcome)
+        {
+            if(!welcome.Resumed || welcome.Number!=LocalPeer || welcome.Seed!=seed) return false;
+            Debug.Log(FormattableString.Invariant($"Crew line restored after {Time.unscaledTimeAsDouble-lostAt:F2} s."));
+            lostAt=-1;
+            calling=false;
+            int have=LandingSite.Berths.Length;
+            if(welcome.Berths.Length>have) LandingSite.Add(welcome.Berths[have..]);
+            rosterOpen=false;
+            // Whatever this machine alone can tell was perhaps lost on the way.
+            facts.All(LocalPeer,packet=>Transmit(0,packet));
+            urgent=rosterDue=true;
+            Status="Connected again.";
+            game.CrewNotice(Status);
+            return true;
+        }
+
+        // Both sides. Say that this is meant, so nobody waits for a return.
+        void Farewell()
+        {
+            if(link==null) return;
+            foreach(var member in members.Values)
+            {
+                link.Send(member.Socket,new[]{(byte)Kind.Bye});
+                Epitaph(member,link.Traffic(member.Socket),"Session ended.");
+            }
+            members.Clear();
+            link.Retire();
+            retired=true;
+        }
+        bool retired;
+
+        // The game is closing or going back to the title.
+        internal void Leave()
+        {
+            if(Active) Farewell();
+            Dispose();
+        }
+    }
+}

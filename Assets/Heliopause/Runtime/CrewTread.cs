@@ -17,8 +17,9 @@ namespace Heliopause
         readonly FloraField field;
         readonly FloraPassage[] outgoing={new(),new()};
         readonly FloraPassage incoming=new();
-        readonly double[] odometer=new double[CrewCoordinates.Capacity], marked=new double[CrewCoordinates.Capacity];
-        double refilled;
+        // How far each pilot may still have driven and how many marks they may
+        // still have left, by the time since anyone looked.
+        readonly Dictionary<int,(double way,double marks,double at)> allowance=new();
         float due;
         int tail;
 
@@ -146,17 +147,21 @@ namespace Heliopause
 
         internal override void Tick(float dt,bool publish)
         {
-            double now=Time.unscaledTimeAsDouble, passed=Math.Min(1,now-refilled);
-            refilled=now;
-            for(int i=0;i<odometer.Length;i++)
-            {
-                odometer[i]=Math.Min(3*Fastest,odometer[i]+passed*Fastest);
-                marked[i]=Math.Min(60,marked[i]+passed*30);
-            }
             if((due-=dt)>0 || !publish) return;
             due=Batch;
             foreach(var p in outgoing) Flush(p);
         }
+
+        bool Spend(int peer,double way,double marks)
+        {
+            double now=Time.unscaledTimeAsDouble;
+            var left=allowance.TryGetValue(peer,out var known) ? known : (3*Fastest,60,now);
+            left=(Math.Min(3*Fastest,left.way+(now-left.at)*Fastest)-way,Math.Min(60,left.marks+(now-left.at)*30)-marks,now);
+            allowance[peer]=left;
+            return left.way>=0 && left.marks>=0;
+        }
+
+        internal override void Left(int peer) => allowance.Remove(peer);
 
         // Newest ground first. The rest has mostly grown over.
         internal override void Joined(int peer)
@@ -177,7 +182,7 @@ namespace Heliopause
         // message is measured against a late pose, so it gets some room.
         bool Plausible(int source,FloraPassage p)
         {
-            if(Pilot(source) is not CrewPilot pilot || Vessel(source) is not CrewPilot vessel || (uint)pilot.Dock>=odometer.Length) return false;
+            if(Pilot(source) is not CrewPilot pilot || Vessel(source) is not CrewPilot vessel) return false;
             var frame=vessel.Frame;
             if(frame.World!=p.world || frame.Orbit || frame.InTransfer || pilot.Frame.Lost) return false;
             int now=FloraTread.Tick(game.EcologyTime);
@@ -191,7 +196,7 @@ namespace Heliopause
             }
             if(p.kind==FloraPassage.Kind.Marks)
             {
-                if((marked[pilot.Dock]-=p.count)<0) return false;
+                if(!Spend(source,0,p.count)) return false;
                 for(int i=0;i<p.count;i++)
                 {
                     ref var s=ref p.steps[i];
@@ -224,7 +229,7 @@ namespace Heliopause
                     if(press>cap) s.press=(ushort)(s.press&~(15<<(4*wheel))|cap<<(4*wheel));
                 }
             }
-            return (odometer[pilot.Dock]-=way)>=0;
+            return Spend(source,way,0);
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)
@@ -247,7 +252,9 @@ namespace Heliopause
                 using var writer=new BinaryWriter(copy);
                 Write(writer,incoming);
                 var payload=copy.ToArray();
-                foreach(var pilot in crew.Pilots) if(pilot.Peer!=source) Replay(source,payload,pilot.Peer);
+                // In the host's name. The driver may be gone by the time a
+                // newcomer gets to this part of the history.
+                foreach(var pilot in crew.Pilots) if(pilot.Peer>0 && pilot.Peer!=source) Send(payload,pilot.Peer);
             }
             field.Follow(incoming);
             return Verdict.Applied;

@@ -20,6 +20,7 @@ namespace Heliopause
         {
             if (crew == sites) return;
             crew = sites;
+            Berths = sites == null ? Array.Empty<Vector2Int>() : Array.ConvertAll(sites, site => new Vector2Int((int)site.East, (int)site.North));
             ReservationEpoch++;
         }
 

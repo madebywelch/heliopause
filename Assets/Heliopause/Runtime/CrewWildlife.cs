@@ -199,6 +199,13 @@ namespace Heliopause
             return strange ? Verdict.Ignored : Verdict.Applied;
         }
 
+        // Only those whose animals this machine runs, and whoever comes near its
+        // edge, so that a whole record is there by the time someone walks across it.
+        internal const float Edge=50;
+        internal static bool Runs(CrewSession crew,int listener,int source) =>
+            crew.Authority(listener,AuthorityRadius)==source || crew.Authority(listener,AuthorityRadius+Edge)==source;
+        internal override bool Wanted(int listener,int source) => Runs(crew,listener,source);
+
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             var verdict=Decode(reader,incoming,out int body,out uint seed,out bool whole,out var frame,out int size);
@@ -295,7 +302,7 @@ namespace Heliopause
             public bool walking,crouched;
         }
 
-        readonly Observer[] observers=new Observer[CrewCoordinates.Capacity];
+        Observer[] observers=new Observer[8];
         int visitors;
 
         void ObserveCrew()
@@ -311,6 +318,9 @@ namespace Heliopause
                 ref var frame=ref captain.Frame;
                 if(frame.World!=world || frame.Orbit || frame.InTransfer || frame.Lost) continue;
                 var hull=Relative(frame.Latitude*OceanWorld.Radius,frame.Longitude*OceanWorld.Radius,(float)frame.Altitude);
+                // Beyond the reach of any animal here.
+                if(hull.sqrMagnitude>1500*1500 && !pilot.Frame.Outside) continue;
+                if(visitors==observers.Length) Array.Resize(ref observers,2*visitors);
                 bool powered=frame.Output>.01f || frame.Velocity.sqrMagnitude>1;
                 observers[visitors++]=new Observer {
                     hull=hull,walking=pilot.Frame.Outside,feet=hull+frame.Rotation*pilot.Frame.Feet,

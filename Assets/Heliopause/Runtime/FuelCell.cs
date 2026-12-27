@@ -62,7 +62,8 @@ namespace Heliopause
     public sealed class CellLedger
     {
         public const int Bays=2, Slots=4, Issued=4, Garage=32;
-        const int Limit=(Issued+4*Bays)*CrewCoordinates.Capacity*2;
+        // One record carries the whole list. This many still fit in it.
+        const int Limit=227;
         // Ids from here belong to the vehicles beyond the trike.
         internal const int Fleet=1<<20;
         readonly List<FuelCell> cells=new(Issued);

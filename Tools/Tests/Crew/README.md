@@ -5,7 +5,8 @@ On macOS with Python 3.9+ and the Unity version in `ProjectSettings/ProjectVersi
 ```sh
 python3 Tools/Tests/Crew/run.py              # the whole game with two players
 python3 Tools/Tests/Crew/run.py crowd        # four players on bad links
-python3 Tools/Tests/Crew/run.py soak         # fuzzing, sockets and up to 64 simulated pilots
+python3 Tools/Tests/Crew/run.py ten          # ten players at once
+python3 Tools/Tests/Crew/run.py soak         # fuzzing, sockets and up to 100 simulated pilots
 python3 Tools/Tests/Crew/run.py pair matched reverse far
 ```
 
@@ -15,15 +16,32 @@ python3 Tools/Tests/Crew/run.py pair matched reverse far
 | --- | --- |
 | `CREW_LINK=delay=.1,jitter=.02,loss=.01` | Put the two-player check behind [a bad link](badlink.py). Seconds, each way. `rate` caps bytes per second. |
 | `CREW_TRIP=200` | Round trip for the crowd in milliseconds |
-| `CREW_SEE=/path` | Run the crowd in four windows and save each player's roster and view there. Needs a logged-in desktop. |
+| `CREW_SEE=/path` | Run the crowd in four windows, or the host and two walkers of the ten player check, and save their crew lists and views there. Needs a logged-in desktop. |
 | `CREW_CACHE=/path` | Keep the disposable project between runs, so shaders are not compiled again |
 | `CREW_TMP=/path` | Use a scratch folder other than `/tmp`. Keep it short. |
 | `CREW_WAIT=600` | Seconds to wait for a free Unity slot on a shared machine |
+| `CREW_MANY=10` | Players in the ten player check. Each needs about a gigabyte of memory. |
+| `CREW_LONG=60` | Seconds the ten player check goes on after its last test |
 | `CREW_LIMIT=600` | Seconds allowed for the two-player check |
 
 ## Crowd
 
-Two pilots hover and two stay parked. The runner reads each player's reports and fails if any guest receives more than 6 KB/s of snapshots, or if a guest's clock is more than 20 ms from the host's. The two parked pilots then meet 1 km and 2.5 km from their ships, first on foot and then with one on a trike. Each must draw the other, both must follow one herd, and the host must accept a tree felled there. The runner stalls one link for 5 s, flips bits on another and kills a third player outright. Each has to recover with its own pilot number. The host's link summaries are printed at the end.
+Two pilots hover and two stay parked. The runner reads each player's reports and fails if any guest receives more than 6 KB/s of snapshots, or if a guest's clock is more than 20 ms from the host's. The two parked pilots then meet 1 km and 2.5 km from their ships, first on foot and then with one on a trike. Each must draw the other, both must follow one herd, and the host must accept a tree felled there. The runner stalls one link for 5 s, flips bits on another and kills a third player outright. Each has to recover with its own pilot number, with or without a new visit. The host's link summaries are printed at the end.
+
+## Ten
+
+[Gathering.cs](Gathering.cs) puts two ships in a hover, walks three pilots around a clearing beside two on trikes, and leaves two walking alone 1 km and 2.5 km out. One more ship visits the farthest walker, who must see it there, and then flies away. Each guest has one of three home lines: fibre, cable or a poor wireless corner. All of them join at the same moment.
+
+Everybody on the ground records how the others are drawn, picture by picture. The check fails if any kind stands still or jumps in more than 2% of the pictures, or is missing from the screen. Each player also notes where they really are on the shared clock. The runner compares these notes with what the others drew and prints the distance and the delay.
+
+Then, in this order, the runner
+
+1. has the host cut three craters, a far guest fell a tree, one share a place and one dent a ship, and requires the same world on every machine,
+2. silences half of the lines for up to 4 s, eight times, and allows nobody to be cut off,
+3. cuts three lines, one after the other, while no other player may ever count fewer pilots,
+4. cuts every line for 8 s, as when the host's router starts again,
+5. lets a trike rider quit in the middle of the others and kills one more player, and starts both again,
+6. compares the worlds again, with the two latecomers.
 
 ## Soak
 

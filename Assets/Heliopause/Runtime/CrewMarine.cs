@@ -15,61 +15,82 @@ namespace Heliopause
         float received,remaining,next;
         internal CrewMarine(CrewSession crew,Expedition game):base(crew,game) {}
 
+        // Positions count from the first of the school, in steps nobody can see
+        // from a deck. A school of forty-eight fits in a kilobyte and a half.
+        const int FishBytes=40;
+
+        static void Fish(CrewWire w,ref Swimmer a,double east,double north)
+        {
+            ref var p=ref a.contact;
+            w.Number(ref p.Id); w.Number(ref p.Group);
+            int species=(int)p.Species;
+            w.Int(ref species,0,(int)MarineSpecies.Ridgewhale);
+            p.Species=(MarineSpecies)species;
+            w.Flag(ref p.Caring); w.Flag(ref p.Feeding); w.Flag(ref p.Juvenile);
+            bool left=a.turn<0;
+            w.Flag(ref left);
+            double e=p.East-east,n=p.North-north,x=a.homeX-p.East,z=a.homeZ-p.North;
+            w.Step(ref e,-4096,4096,1d/32); w.Step(ref n,-4096,4096,1d/32);
+            w.Step(ref x,-2000,2000,.5); w.Step(ref z,-2000,2000,.5);
+            w.Step(ref a.y,-10000,10000,1d/32);
+            float angle=Mathf.Atan2(a.heading.x,a.heading.y);
+            w.Step(ref angle,-4,4,1d/256);
+            w.Step(ref p.course.x,-1.01,1.01,1d/64); w.Step(ref p.course.y,-1.01,1.01,1d/64);
+            w.Step(ref p.Speed,0,200,1d/32); w.Step(ref p.Depth,-10000,10000,1d/16);
+            w.Step(ref p.Phase,0,6.5,1d/64);
+            w.Step(ref a.bank,-22,22,1d/8); w.Step(ref a.climb,-50,50,1d/16);
+            w.Fraction(ref a.avoid,5); w.Fraction(ref p.Alarm,5); w.Fraction(ref p.Hurt,5); w.Fraction(ref p.Rest,5);
+            if(!w.Reading) return;
+            a.turn=left?-1:1;
+            p.East=east+e; p.North=north+n;
+            a.homeX=p.East+x; a.homeZ=p.North+z;
+            a.heading=new(Mathf.Sin(angle),Mathf.Cos(angle));
+            p.Phase=Mathf.Min(p.Phase,2*Mathf.PI);
+        }
+
+        // An animal that has strayed out of these ranges is left out.
         internal static void Write(BinaryWriter w,Swimmer[] group,int size)
         {
-            w.Write((byte)size);
+            var one=CrewWire.Writer(FishBytes);
+            using var bytes=new MemoryStream(FishBytes*size);
+            byte count=0;
+            double east=size>0?group[0].contact.East:0,north=size>0?group[0].contact.North:0;
             for(int i=0;i<size;i++)
             {
-                ref var a=ref group[i];
-                ref var p=ref a.contact;
-                w.Write(p.Id); w.Write(p.Group); w.Write((byte)p.Species);
-                w.Write((byte)((p.Caring?1:0)|(p.Feeding?2:0)|(p.Juvenile?4:0)|(a.turn<0?8:0)));
-                w.Write(p.East); w.Write(p.North); w.Write(a.y);
-                w.Write((float)(a.homeX-p.East)); w.Write((float)(a.homeZ-p.North));
-                w.Write(Mathf.Atan2(a.heading.x,a.heading.y));
-                w.Write(p.course.x); w.Write(p.course.y);
-                w.Write(p.Speed); w.Write(p.Depth); w.Write(p.Phase);
-                w.Write(a.bank); w.Write(a.climb); w.Write(a.avoid);
-                w.Write((byte)Mathf.RoundToInt(255*p.Alarm));
-                w.Write((byte)Mathf.RoundToInt(255*p.Hurt));
-                w.Write((byte)Mathf.RoundToInt(255*p.Rest));
+                var a=group[i];
+                Fish(one.Write(),ref a,east,north);
+                if(!one.Ok) continue;
+                bytes.Write(one.Written);
+                count++;
             }
+            w.Write(count);
+            w.Write(east); w.Write(north);
+            w.Write(bytes.ToArray());
         }
 
         internal static bool Read(BinaryReader r,Swimmer[] group,out int size)
         {
             size=r.ReadByte();
-            if(size>group.Length || r.BaseStream.Length-r.BaseStream.Position!=size*77) return false;
+            double east=r.ReadDouble(),north=r.ReadDouble();
+            if(size>group.Length || !(Math.Abs(east)<Radius*4 && Math.Abs(north)<Radius*4)) return false;
+            var w=new CrewWire().Read(r.ReadBytes((int)(r.BaseStream.Length-r.BaseStream.Position)));
             for(int i=0;i<size;i++)
             {
                 ref var a=ref group[i];
                 a=default;
+                Fish(w,ref a,east,north);
+                w.Align();
                 ref var p=ref a.contact;
-                p.Id=r.ReadUInt32(); p.Group=r.ReadUInt32(); p.Species=(MarineSpecies)r.ReadByte();
-                int flags=r.ReadByte();
-                if(flags>15 || p.Species>MarineSpecies.Ridgewhale) return false;
+                if(!w.Ok || !(p.course.sqrMagnitude<1.1f)) return false;
                 for(int j=0;j<i;j++)
                     if(group[j].contact.Id==p.Id && group[j].contact.Group==p.Group) return false;
-                p.Caring=(flags&1)!=0; p.Feeding=(flags&2)!=0; p.Juvenile=(flags&4)!=0;
-                a.turn=(flags&8)!=0?-1:1;
-                p.East=r.ReadDouble(); p.North=r.ReadDouble(); a.y=r.ReadSingle();
-                float dx=r.ReadSingle(),dz=r.ReadSingle(),angle=r.ReadSingle();
-                if(!(Math.Abs(p.East)<Radius*4 && Math.Abs(p.North)<Radius*4 && Mathf.Abs(a.y)<10000 &&
-                    Mathf.Abs(dx)<2000 && Mathf.Abs(dz)<2000 && Mathf.Abs(angle)<=Mathf.PI)) return false;
-                a.homeX=p.East+dx; a.homeZ=p.North+dz;
-                a.heading=new(Mathf.Sin(angle),Mathf.Cos(angle));
-                p.course=new(r.ReadSingle(),r.ReadSingle());
-                p.Speed=r.ReadSingle(); p.Depth=r.ReadSingle(); p.Phase=r.ReadSingle();
-                a.bank=r.ReadSingle(); a.climb=r.ReadSingle(); a.avoid=r.ReadSingle();
-                if(!(p.course.sqrMagnitude<1.01f && p.Speed is >=0 and <=200 && Mathf.Abs(p.Depth)<10000 &&
-                    p.Phase is >=0 and <=2*Mathf.PI && Mathf.Abs(a.bank)<=22 && Mathf.Abs(a.climb)<50 &&
-                    a.avoid is >=0 and <=1)) return false;
-                p.Alarm=r.ReadByte()/255f; p.Hurt=r.ReadByte()/255f; p.Rest=r.ReadByte()/255f;
                 p.Scale=(p.Juvenile?.66f:1f)*Mathf.Lerp(.91f,1.07f,(p.Id&65535)/65535f);
                 a.offset=2*Mathf.PI*((p.Id>>16)/65535f);
             }
-            return true;
+            return w.Finished;
         }
+
+        internal override bool Wanted(int listener,int source) => CrewWildlife.Runs(crew,listener,source);
 
         internal override Verdict Receive(int source,BinaryReader reader)
         {
@@ -91,11 +112,11 @@ namespace Heliopause
         {
             if(!publish || crew.Pilots.Length<2 || game.Marine==null || game.InOrbit || game.Route.Active ||
                 game.Lost || game.Altitude>270 || Time.unscaledTime<next) return;
-            next=Time.unscaledTime+.1f;
+            next=Time.unscaledTime+1/7.5f;
             foreach(var pilot in crew.Pilots)
             {
                 if(pilot.Peer==crew.LocalPeer || Authority(pilot.Peer,Range)!=crew.LocalPeer) continue;
-                using var stream=new MemoryStream(6+77*game.Marine.Count);
+                using var stream=new MemoryStream(22+FishBytes*game.Marine.Count);
                 using var w=new BinaryWriter(stream);
                 w.Write((byte)World); w.Write(Seed(World));
                 game.Marine.WriteSchool(w);

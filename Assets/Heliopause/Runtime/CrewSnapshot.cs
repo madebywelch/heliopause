@@ -4,24 +4,81 @@ using System.Collections.Generic;
 namespace Heliopause
 {
     // Latest state only. The sender keeps the newest encoding of every part of
-    // every pilot. Each link gets the parts newer than those it acknowledged,
-    // whole. Joining, stalling and resuming are therefore one case: nothing
-    // acknowledged yet. Lost, late and repeated packets are safe here even
-    // though TCP never produces them.
+    // every pilot, once for everybody. Each link remembers what it has been
+    // given and gets what is newer, nearest first and within its budget.
+    // Joining, stalling and resuming are therefore one case: nothing given yet.
+    //
+    // About once a second a moving pilot has a key, a whole pose that every
+    // close listener gets. The samples in between are small changes from it.
+    // See CrewChange.
     internal sealed class CrewSnapshots
     {
         // A snapshot in flight per 66 ms allows for half a second of round
         // trip. Beyond that the peer is stalled and gets one current picture
         // when it comes back, not a queue of old ones.
         internal const int Window=8, Budget=16384;
-        const double Grain=1d/(1<<20), Oldest=60;
+        // Bump when the packet around the parts changes.
+        internal const int Layout=2;
+        // Fifteen a second is a send. Allow for one that comes a little early.
+        const double Grain=1d/(1<<20), Oldest=60, Early=.02;
+        // A pose that has not changed for this long is sent exactly.
+        const double Settled=.2;
+        const int Hull=(int)CrewFrame.Part.Hull, Body=(int)CrewFrame.Part.Body, All=(1<<CrewFrame.Parts)-1;
+        const int Slow=1<<(int)CrewFrame.Part.Drive, Moves=1<<Hull|1<<Body, Inside=1<<(int)CrewFrame.Part.Passage|1<<(int)CrewFrame.Part.Cabin;
 
-        sealed class Source
+        // A whole pose as the peers have it, and the way on from it. A size of
+        // zero means the newest pose is the key itself.
+        internal sealed class Lead
         {
+            internal uint Key,Stamp;
+            internal double Epoch,Since;
+            internal CrewFrame Frame;
+            internal readonly byte[] Bits=new byte[64],Change=new byte[64];
+            internal int Size,ChangeSize;
+        }
+
+        internal sealed class Source
+        {
+            internal readonly int Pilot;
             internal readonly byte[][] Bits=new byte[CrewFrame.Parts][],Next=new byte[CrewFrame.Parts][];
             internal readonly int[] Size=new int[CrewFrame.Parts],NextSize=new int[CrewFrame.Parts];
             internal readonly uint[] Stamp=new uint[CrewFrame.Parts];
+            internal readonly double[] Changed=new double[CrewFrame.Parts];
+            internal readonly Lead[] Leads={ new(),new() };
             internal double Epoch;
+            internal bool Passage,Gone;
+            // Records as they leave, by what is in them. Everybody who needs
+            // the same news in the same round gets the same bytes.
+            internal readonly List<(int what,byte[] bytes,int size)> Records=new();
+            internal double RecordsAt=double.NaN;
+            internal int Made;
+            internal Source(int pilot)
+            {
+                Pilot=pilot;
+                for(int i=0;i<CrewFrame.Parts;i++) { Bits[i]=new byte[64]; Next[i]=new byte[64]; }
+            }
+
+            // Twice the stamp, and one more once it is to be exact.
+            internal ulong Wanted(int part,double now) => 2ul*Stamp[part]+(now-Changed[part]>=Settled?1u:0u);
+        }
+
+        // What one link has been given about one pilot.
+        internal sealed class Track
+        {
+            internal readonly Source Source;
+            internal readonly ulong[] Known=new ulong[CrewFrame.Parts];
+            internal readonly uint[] Keys=new uint[2];
+            internal double Told=double.NegativeInfinity, Slow=double.NegativeInfinity;
+            internal bool Fresh=true;
+            internal Track(Source source) => Source=source;
+        }
+
+        // Who a link listens to and how often, in seconds between samples.
+        internal struct Interest
+        {
+            internal int Pilot;
+            internal float Every,Metres;
+            internal bool Aboard;
         }
 
         internal sealed class Link
@@ -29,19 +86,40 @@ namespace Heliopause
             internal sealed class Flight
             {
                 internal ushort Number;
-                internal readonly List<(int pilot,int part,uint stamp)> Carried=new();
+                internal readonly List<(Track track,int part,ulong version,uint key)> Carried=new();
             }
 
-            internal readonly Dictionary<int,uint[]> Known=new();
-            // When this peer was last sent anything about each pilot.
-            internal readonly Dictionary<int,double> Told=new();
+            internal readonly Dictionary<int,Track> Tracks=new();
+            // The same tracks in the order of the last list.
+            internal readonly List<Track> Beside=new();
+            internal int Version=-1;
+            internal readonly Dictionary<int,Keep[]> Keys=new();
             internal readonly Flight[] Ring=new Flight[Window];
             internal int First,Count;
             internal ushort Next,Heard;
             internal bool Hearing,Owes;
             internal double Sent=double.NegativeInfinity;
+            // What is sent arrives, in order, or the link ends. Then nothing is
+            // repeated while its acknowledgement is under way.
+            internal bool Ordered;
             internal bool Stalled => Count>=Window;
-            internal Link() { for(int i=0;i<Window;i++) Ring[i]=new(); }
+            internal Link(bool ordered=false)
+            {
+                Ordered=ordered;
+                for(int i=0;i<Window;i++) Ring[i]=new();
+            }
+
+            static void Give(Track track,int part,ulong version,uint key)
+            {
+                track.Known[part]=Math.Max(track.Known[part],version);
+                if(key!=0) track.Keys[part==Hull?0:1]=key;
+            }
+
+            internal void Carry(Flight flight,Track track,int part,ulong version,uint key)
+            {
+                if(Ordered) Give(track,part,version,key);
+                else flight.Carried.Add((track,part,version,key));
+            }
 
             // Each flight remembers what it carried, so an acknowledgement
             // never covers a part that was left out of that packet.
@@ -51,8 +129,7 @@ namespace Heliopause
                 {
                     var flight=Ring[(First+i)%Window];
                     if(flight.Number!=number) continue;
-                    foreach(var (pilot,part,stamp) in flight.Carried)
-                        if(Known.TryGetValue(pilot,out var known)) known[part]=Math.Max(known[part],stamp);
+                    foreach(var (track,part,version,key) in flight.Carried) Give(track,part,version,key);
                     First=(First+i+1)%Window;
                     Count-=i+1;
                     return;
@@ -63,29 +140,38 @@ namespace Heliopause
             }
         }
 
+        // A key on the receiving side.
+        internal struct Keep
+        {
+            internal bool Live;
+            internal byte Id;
+            internal double Epoch;
+            internal CrewFrame Frame;
+        }
+
         // One pilot's news, applied to a copy until the packet proves whole.
         internal struct Update
         {
             internal CrewPilot Pilot;
-            internal int Parts;
+            internal int Id,Parts;
             internal CrewFrame Frame;
+            internal Keep Hull,Body;
         }
 
         readonly Dictionary<int,Source> sources=new();
-        readonly List<int> order=new();
+        readonly List<Source> order=new();
         readonly CrewWire scratch=CrewWire.Writer(256),output=CrewWire.Writer(Budget+512),input=new();
-        uint stamp;
+        uint stamp,keys;
         // Frames this machine could not express. Nothing is sent for them.
         internal int Unfit { get; private set; }
 
-        internal void Observe(int pilot,in CrewFrame frame)
+        internal void Observe(int pilot,in CrewFrame frame) => Observe(pilot,frame,frame.Epoch);
+        internal void Observe(int pilot,in CrewFrame frame,double now)
         {
             if(!sources.TryGetValue(pilot,out var source))
             {
-                source=new Source();
-                for(int i=0;i<CrewFrame.Parts;i++) { source.Bits[i]=new byte[64]; source.Next[i]=new byte[64]; }
-                sources.Add(pilot,source);
-                order.Add(pilot);
+                sources.Add(pilot,source=new Source(pilot));
+                order.Add(source);
             }
             var copy=frame;
             int changed=0;
@@ -113,79 +199,175 @@ namespace Heliopause
                     (source.Bits[i],source.Next[i])=(source.Next[i],source.Bits[i]);
                     source.Size[i]=source.NextSize[i];
                     source.Stamp[i]=stamp;
+                    source.Changed[i]=now;
+                }
+                source.Passage=received.InTransfer;
+                source.RecordsAt=double.NaN;
+                for(int n=0;n<2;n++) if((changed&1<<Part(n))!=0) Follow(source,source.Leads[n],Part(n),received,frame);
+            }
+            if(source.Epoch!=frame.Epoch) source.RecordsAt=double.NaN;
+            source.Epoch=frame.Epoch;
+        }
+
+        static int Part(int lead) => lead==0 ? Hull : Body;
+
+        // Say the new pose as a change from the key, or make it the key.
+        void Follow(Source source,Lead lead,int index,in CrewFrame received,in CrewFrame exact)
+        {
+            var part=(CrewFrame.Part)index;
+            lead.Since=Math.Round((exact.Epoch-lead.Epoch)/CrewChange.Tick)*CrewChange.Tick;
+            if(lead.Key!=0 && lead.Since>=0 && lead.Since<CrewChange.Life && CrewChange.Suits(lead.Frame,received,part))
+            {
+                var goal=exact;
+                CrewChange.Walk(part,scratch.Write(),lead.Frame,ref goal,lead.Since);
+                if(scratch.Ok)
+                {
+                    scratch.Written.CopyTo(lead.Change);
+                    lead.ChangeSize=scratch.Written.Length;
+                    // What a peer makes of it must stand up to its own rules.
+                    var seen=received;
+                    CrewChange.Walk(part,input.Read(lead.Change,lead.ChangeSize,0),lead.Frame,ref seen,lead.Since);
+                    if(input.Finished && CrewFrame.Fits(part,seen)) return;
                 }
             }
-            source.Epoch=frame.Epoch;
+            if(++keys==0) keys=1;
+            lead.Key=keys;
+            lead.Epoch=exact.Epoch;
+            lead.Frame=received;
+            lead.Stamp=source.Stamp[index];
+            source.Bits[index].CopyTo(lead.Bits,0);
+            lead.Size=source.Size[index];
+            lead.ChangeSize=0;
         }
 
         internal void Forget(int pilot)
         {
-            if(sources.Remove(pilot)) order.Remove(pilot);
+            if(!sources.Remove(pilot,out var gone)) return;
+            gone.Gone=true;
+            order.Remove(gone);
+        }
+
+        // One record that could be sent now.
+        struct Due
+        {
+            internal Track Track;
+            // Parts sent whole, whole as the key, and as a change from it.
+            internal int Whole,Keyed,Changes,Size;
+        }
+        Due[] due=new Due[16];
+        float[] turn=new float[16];
+        readonly List<Interest> everybody=new();
+
+        // Which parts of a pilot this link should get now, and in what form.
+        static bool Pick(Track track,in Interest who,double now,out Due d)
+        {
+            d=default;
+            var s=track.Source;
+            double since=now-track.Told;
+            bool quick=who.Every<.5f;
+            if(!track.Fresh && since<who.Every-Early) return false;
+            int stale=0;
+            for(int i=0;i<CrewFrame.Parts;i++) if(s.Wanted(i,now)>track.Known[i]) stale|=1<<i;
+            if(stale==0) return false;
+            if(!track.Fresh && !who.Aboard)
+            {
+                // Air, water and power are for people inside. The drive only
+                // glows, and doors can wait a moment farther off.
+                stale&=~(Inside|(now-track.Slow<Math.Clamp(2*who.Every,.2,5)-Early?Slow:0));
+                if(s.Passage && (stale&1<<Hull)!=0) stale|=1<<(int)CrewFrame.Part.Passage;
+                if(stale==0) return false;
+            }
+            d.Track=track;
+            d.Whole=stale&~Moves;
+            for(int n=0;n<2;n++)
+            {
+                int part=Part(n),bit=1<<part;
+                if((stale&bit)==0) continue;
+                var lead=s.Leads[n];
+                // Rarely heard pilots only ever get whole poses. A close
+                // listener without the key gets it, and the way on from it.
+                if(!quick || lead.ChangeSize!=0 && (s.Wanted(part,now)&1)!=0) { d.Whole|=bit; continue; }
+                if(lead.ChangeSize!=0) { d.Changes|=bit; d.Size+=lead.ChangeSize+3; }
+                if(lead.ChangeSize==0 || track.Keys[n]!=lead.Key) { d.Keyed|=bit; d.Size+=lead.Size+4; }
+            }
+            d.Size+=(d.Whole|d.Keyed)!=0?7:3;
+            for(int i=0;i<CrewFrame.Parts;i++) if((d.Whole&1<<i)!=0) d.Size+=s.Size[i];
+            return true;
         }
 
         // Empty when there is nothing the peer needs. The span is valid until
-        // the next call. Pace says how many seconds may pass between two
-        // records of a pilot for this peer, zero for every time. A whole record
-        // never waits, so whoever joins or returns is somewhere at once.
-        internal ReadOnlySpan<byte> Write(Link link,double now,byte tag,int except=-1,Func<int,double> pace=null)
+        // the next call. Room is what this link may be sent now. Interest names
+        // whom it listens to, nearest first, or everybody at full rate.
+        internal ReadOnlySpan<byte> Write(Link link,double now,byte tag,int except=-1,CrewInterest.List near=null,int room=Budget)
         {
             // Datagrams can lose a whole window. One packet a second still
             // goes out, and either gets through or shows the link is dead.
             bool probe=link.Stalled;
             if(probe && now-link.Sent<1) return default;
+            var beside=link.Beside;
+            if(near==null || near.Version!=link.Version)
+            {
+                beside.Clear();
+                if(near==null)
+                {
+                    everybody.Clear();
+                    foreach(var source in order) if(source.Pilot!=except) everybody.Add(new() { Pilot=source.Pilot,Aboard=true });
+                }
+                bool whole=true;
+                foreach(var who in near?.Pilots??everybody)
+                {
+                    // Someone who has not said where they are yet.
+                    if(!sources.TryGetValue(who.Pilot,out var source)) { beside.Add(null); whole=false; continue; }
+                    if(!link.Tracks.TryGetValue(who.Pilot,out var track) || track.Source!=source) link.Tracks[who.Pilot]=track=new Track(source);
+                    beside.Add(track);
+                }
+                link.Version=near!=null && whole ? near.Version : -1;
+            }
+            var interest=near?.Pilots??everybody;
+            if(due.Length<interest.Count) { Array.Resize(ref due,2*interest.Count); Array.Resize(ref turn,2*interest.Count); }
+            int count=0,total=0;
+            for(int n=0;n<interest.Count;n++)
+            {
+                var track=beside[n];
+                if(track==null || track.Source.Gone) continue;
+                var who=interest[n];
+                if(!Pick(track,who,now,out due[count])) continue;
+                // The eight closest, then anyone new, then whoever has waited
+                // longest for their share.
+                turn[count]=n<8 ? n : track.Fresh ? 10+n*1e-4f : 1000-(float)Math.Min(900,(now-track.Told)/Math.Max(.066,who.Every));
+                total+=due[count++].Size;
+            }
+            room=Math.Min(room,Budget);
+            if(total>room) Array.Sort(turn,due,0,count);
             var w=output.Write();
             w.Bits(tag,8);
             bool acks=link.Hearing;
             w.Flag(ref acks);
             if(acks) w.Bits(link.Heard,16);
-            Span<byte> parts=stackalloc byte[CrewFrame.Parts];
+            bool more=count!=0;
             Link.Flight flight=null;
-            int sent=0;
-            for(int n=0;n<order.Count && w.Bytes<Budget;n++)
+            for(int n=0;n<count;n++)
             {
-                // Start somewhere else each time, so a full packet cannot
-                // starve the pilots at the end of the list.
-                int pilot=order[(n+link.Next)%order.Count];
-                if(pilot==except) continue;
-                var source=sources[pilot];
-                if(!link.Known.TryGetValue(pilot,out var known)) link.Known.Add(pilot,known=new uint[CrewFrame.Parts]);
-                int mask=0;
-                for(int i=0;i<CrewFrame.Parts;i++) if(source.Stamp[i]>known[i]) mask|=1<<i;
-                if(mask==0) continue;
-                if(pace!=null && mask!=(1<<CrewFrame.Parts)-1 && link.Told.TryGetValue(pilot,out double told) && now-told<pace(pilot)-.02) continue;
+                ref var d=ref due[n];
+                if(flight!=null && w.Bytes+d.Size>room) continue;
                 if(flight==null)
                 {
                     if(probe) { link.First=(link.First+1)%Window; link.Count--; }
                     flight=link.Ring[(link.First+link.Count)%Window];
                     flight.Carried.Clear();
                     flight.Number=link.Next;
-                    bool more=true;
                     w.Flag(ref more);
                     w.Bits(link.Next,16);
                     w.Step(ref now,0,1e10,Grain);
                 }
-                bool another=true;
-                w.Flag(ref another);
-                w.Int(ref pilot,0,65535);
-                w.Bits((ulong)mask,CrewFrame.Parts);
-                double age=Math.Clamp(now-source.Epoch,-Oldest,Oldest);
-                w.Step(ref age,-Oldest,Oldest,Grain);
-                w.Align();
-                for(int i=0;i<CrewFrame.Parts;i++)
-                {
-                    if((mask&(1<<i))==0) continue;
-                    for(int b=0;b<source.Size[i];b++) w.Bits(source.Bits[i][b],8);
-                    flight.Carried.Add((pilot,i,source.Stamp[i]));
-                }
-                link.Told[pilot]=now;
-                sent++;
+                Put(w,link,flight,d,now);
             }
             bool end=false;
             w.Flag(ref end);
-            if(sent==0 && !link.Owes) return default;
+            if(flight==null && !link.Owes) return default;
             if(!w.Ok) throw new InvalidOperationException("A crew snapshot outgrew its buffer.");
             link.Owes=false;
-            if(sent!=0)
+            if(flight!=null)
             {
                 link.Count++;
                 link.Next++;
@@ -194,10 +376,89 @@ namespace Heliopause
             return w.Written;
         }
 
+        void Put(CrewWire w,Link link,Link.Flight flight,in Due d,double now)
+        {
+            var track=d.Track;
+            var s=track.Source;
+            if(s.RecordsAt!=now) { s.RecordsAt=now; s.Made=0; }
+            int what=d.Whole|d.Keyed<<8|d.Changes<<16,found=0;
+            while(found<s.Made && s.Records[found].what!=what) found++;
+            if(found==s.Made)
+            {
+                Encode(scratch.Write(),s,d,now);
+                if(!scratch.Ok) throw new InvalidOperationException("A crew record outgrew its buffer.");
+                if(found==s.Records.Count) s.Records.Add((0,new byte[256],0));
+                var bytes=s.Records[found].bytes;
+                scratch.Written.CopyTo(bytes);
+                s.Records[found]=(what,bytes,scratch.Written.Length);
+                s.Made++;
+            }
+            w.Block(s.Records[found].bytes,s.Records[found].size);
+            for(int i=0;i<CrewFrame.Parts;i++)
+            {
+                int bit=1<<i;
+                if((d.Whole&bit)!=0) link.Carry(flight,track,i,2ul*s.Stamp[i]+1,0);
+                if(((d.Keyed|d.Changes)&bit)==0) continue;
+                var lead=s.Leads[i==Hull?0:1];
+                if((d.Keyed&bit)!=0) link.Carry(flight,track,i,2ul*lead.Stamp+1,lead.Key);
+                if((d.Changes&bit)!=0) link.Carry(flight,track,i,2ul*s.Stamp[i],0);
+            }
+            if((d.Whole&Slow)!=0) track.Slow=now;
+            track.Told=now;
+            track.Fresh=false;
+        }
+
+        static void Encode(CrewWire w,Source s,in Due d,double now)
+        {
+            bool another=true,only=(d.Whole|d.Keyed)==0;
+            w.Flag(ref another);
+            w.Bits((ulong)s.Pilot,16);
+            w.Flag(ref only);
+            if(!only)
+            {
+                w.Bits((ulong)(d.Whole|d.Keyed),CrewFrame.Parts);
+                double age=Math.Clamp(now-s.Epoch,-Oldest,Oldest);
+                w.Step(ref age,-Oldest,Oldest,Grain);
+            }
+            for(int n=0;n<2;n++)
+            {
+                bool changes=(d.Changes&1<<Part(n))!=0,keyed=(d.Keyed&1<<Part(n))!=0;
+                w.Flag(ref changes);
+                if(!only) w.Flag(ref keyed);
+            }
+            for(int i=0;i<CrewFrame.Parts;i++)
+            {
+                int bit=1<<i;
+                if((d.Whole&bit)!=0) w.Block(s.Bits[i],s.Size[i]);
+                if(((d.Keyed|d.Changes)&bit)==0) continue;
+                var lead=s.Leads[i==Hull?0:1];
+                w.Bits(lead.Key,4);
+                if((d.Keyed&bit)!=0)
+                {
+                    double age=Math.Clamp(now-lead.Epoch,-Oldest,Oldest);
+                    w.Step(ref age,-Oldest,Oldest,Grain);
+                    w.Block(lead.Bits,lead.Size);
+                }
+                if((d.Changes&bit)==0) continue;
+                double since=lead.Since;
+                w.Step(ref since,0,CrewChange.Longest,CrewChange.Tick);
+                w.Block(lead.Change,lead.ChangeSize);
+            }
+            w.Align();
+        }
+
+        // Stands in for a pose this machine does not have, only to read past it.
+        static readonly CrewFrame Blank=new()
+        {
+            Warp=1,Rotation=UnityEngine.Quaternion.identity,Facing=UnityEngine.Quaternion.identity,Heading=UnityEngine.Quaternion.identity
+        };
+
         internal enum Result { Applied, Ignored, Malformed }
 
-        // Pilots come from the roster, which always travels ahead. A record for
-        // anyone else is left unacknowledged and will be sent again.
+        // Pilots come from the roster, which always travels ahead. A packet with
+        // a record for anyone else is left unacknowledged and will be sent
+        // again. On an ordered link that never happens to a pilot in the roster,
+        // so there only the record itself is passed over.
         internal Result Read(Link link,byte[] packet,Func<int,CrewPilot> find,List<Update> news)
         {
             news.Clear();
@@ -214,38 +475,76 @@ namespace Heliopause
             {
                 w.Flag(ref more);
                 if(!more || !w.Ok) break;
-                int id=0;
+                bool only=false;
                 double age=0;
-                w.Int(ref id,0,65535);
-                int mask=(int)w.Bits(0,CrewFrame.Parts);
-                w.Step(ref age,-Oldest,Oldest,Grain);
-                w.Align();
-                if(!w.Ok || mask==0) return Result.Malformed;
-                var update=new Update { Pilot=find(id),Parts=mask };
+                int id=(int)w.Bits(0,16),mask=0,changes=0,keyed=0;
+                w.Flag(ref only);
+                if(!only)
+                {
+                    mask=(int)w.Bits(0,CrewFrame.Parts);
+                    w.Step(ref age,-Oldest,Oldest,Grain);
+                }
+                for(int n=0;n<2;n++)
+                {
+                    if(w.Bits(0,1)!=0) changes|=1<<Part(n);
+                    if(!only && w.Bits(0,1)!=0) keyed|=1<<Part(n);
+                }
+                if(!w.Ok || (mask|changes)==0 || (keyed&~mask)!=0) return Result.Malformed;
+                var pilot=find(id);
+                if(pilot!=null) foreach(var other in news) if(other.Pilot==pilot) return Result.Malformed;
+                var update=new Update { Pilot=pilot,Id=id,Parts=mask|changes };
                 // The first record of a pilot has to be complete. Part of one
                 // is a packet from before they left and came back.
-                unknown|=update.Pilot==null || !update.Pilot.Heard && mask!=(1<<CrewFrame.Parts)-1;
-                foreach(var other in news) if(other.Pilot==update.Pilot && update.Pilot!=null) return Result.Malformed;
-                if(update.Pilot!=null) update.Frame=update.Pilot.Frame;
+                bool strange=pilot==null || !pilot.Heard && mask!=All;
+                update.Frame=pilot!=null ? pilot.Frame : Blank;
+                double epoch=only ? 0 : Math.Max(0,now-age);
+                link.Keys.TryGetValue(id,out var keeps);
                 for(int i=0;i<CrewFrame.Parts;i++)
                 {
-                    if((mask&(1<<i))==0) continue;
-                    CrewFrame.Walk((CrewFrame.Part)i,w,ref update.Frame);
+                    int bit=1<<i;
+                    bool own=(keyed&bit)!=0,change=(changes&bit)!=0;
+                    if(((mask|changes)&bit)==0) continue;
+                    byte key=own || change ? (byte)w.Bits(0,4) : (byte)0;
+                    if(own) w.Step(ref age,-Oldest,Oldest,Grain);
+                    if((mask&bit)!=0)
+                    {
+                        w.Align();
+                        CrewFrame.Walk((CrewFrame.Part)i,w,ref update.Frame);
+                        w.Align();
+                    }
+                    var keep=own ? new Keep { Live=true,Id=key,Epoch=Math.Max(0,now-age),Frame=update.Frame } : keeps?[i==Hull?0:1]??default;
+                    if(own && i==Hull) update.Hull=keep;
+                    else if(own) update.Body=keep;
+                    if(!change) continue;
+                    double since=0;
+                    w.Step(ref since,0,CrewChange.Longest,CrewChange.Tick);
                     w.Align();
+                    if(!keep.Live || keep.Id!=key) { strange=true; keep=new Keep { Frame=Blank }; }
+                    CrewChange.Walk((CrewFrame.Part)i,w,keep.Frame,ref update.Frame,since);
+                    w.Align();
+                    epoch=Math.Max(epoch,keep.Epoch+since);
                 }
-                update.Frame.Epoch=Math.Max(0,now-age);
+                update.Frame.Epoch=epoch;
                 if(!w.Ok) return Result.Malformed;
-                news.Add(update);
+                if(strange) unknown=true;
+                else news.Add(update);
             }
             if(!w.Finished) return Result.Malformed;
             // Wrapping arithmetic. Sixty-five thousand snapshots last an hour.
             if(link.Hearing && (short)(number-link.Heard)<=0) { news.Clear(); return Result.Ignored; }
-            if(unknown) { news.Clear(); return Result.Ignored; }
+            if(unknown && !link.Ordered) { news.Clear(); return Result.Ignored; }
             foreach(var update in news)
                 if(!CrewFrame.Valid(update.Frame)) { news.Clear(); return Result.Malformed; }
+            foreach(var update in news)
+            {
+                if(!update.Hull.Live && !update.Body.Live) continue;
+                if(!link.Keys.TryGetValue(update.Id,out var keeps)) link.Keys.Add(update.Id,keeps=new Keep[2]);
+                if(update.Hull.Live) keeps[0]=update.Hull;
+                if(update.Body.Live) keeps[1]=update.Body;
+            }
             link.Heard=number;
             link.Hearing=link.Owes=true;
-            return Result.Applied;
+            return unknown && news.Count==0 ? Result.Ignored : Result.Applied;
         }
     }
 }

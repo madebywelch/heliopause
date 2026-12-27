@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using static Heliopause.OceanWorld;
 using static UnityEngine.Mathf;
@@ -16,8 +17,8 @@ namespace Heliopause
 
         readonly FaunaCue[] cues=new FaunaCue[16];
         readonly Bearer[] bearers=new Bearer[16];
-        // The local player first, then crew mates, then the trike.
-        readonly Bearer[] known=new Bearer[CrewCoordinates.Capacity+2];
+        // The local player first, then the vehicle, then crew mates.
+        Bearer[] known=new Bearer[10];
         int cueCount,sighted,senseTurn;
         float sunCheck;
         internal float SunHeight { get; private set; }=90; // Degrees above the horizon
@@ -64,9 +65,10 @@ namespace Heliopause
             if(walking) Person(0,pilot,game.Feet?.Crouched==true,FaunaCueKind.Person,1,dt);
             var bike=game.Afield; // Whichever vehicle is out
             if(bike is {Available:true,Docked:false} && (bike.Riding || Abs(bike.Speed)>.3f))
-                Person(known.Length-1,game.Rotation*bike.Root.position,false,FaunaCueKind.Trike,2,dt);
-            for(int i=0;i<visitors && i+1<known.Length-1;i++)
-                if(observers[i].walking) Person(i+1,observers[i].feet,observers[i].crouched,FaunaCueKind.Person,(uint)i+3,dt);
+                Person(1,game.Rotation*bike.Root.position,false,FaunaCueKind.Trike,2,dt);
+            if(known.Length<visitors+2) Array.Resize(ref known,2*visitors+2);
+            for(int i=0;i<visitors;i++)
+                if(observers[i].walking) Person(i+2,observers[i].feet,observers[i].crouched,FaunaCueKind.Person,(uint)i+3,dt);
             // What the colonies, the kites and the herds themselves call out.
             for(int i=0;i<heard.Length;i++)
             {

@@ -302,6 +302,9 @@ namespace Heliopause
         }
 
         // Replicas, saves and local strokes all take this path.
+        internal static bool Has(int world, int slot, in GroundStroke stroke) =>
+            ForWorld(world) is Surface surface && slot < surface.marks.Count && surface.marks[slot].Equals(stroke);
+
         internal static void Apply(int world, int slot, in GroundStroke stroke)
         {
             var surface = ForWorld(world);

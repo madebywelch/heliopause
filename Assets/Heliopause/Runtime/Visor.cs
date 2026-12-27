@@ -14,7 +14,8 @@ namespace Heliopause
     {
         static readonly int BreathId=Shader.PropertyToID("_VisorBreath"), StateId=Shader.PropertyToID("_VisorState"),
             RainId=Shader.PropertyToID("_VisorRain"), SoftId=Shader.PropertyToID("_VisorSoft"),
-            HazeId=Shader.PropertyToID("_VisorHaze"), HasteId=Shader.PropertyToID("_VisorHaste");
+            HazeId=Shader.PropertyToID("_VisorHaze"), HasteId=Shader.PropertyToID("_VisorHaste"),
+            DripId=Shader.PropertyToID("_VisorDrip"), PathId=Shader.PropertyToID("_VisorPath"), SwipeId=Shader.PropertyToID("_VisorSwipe");
         // Where the rim of the glass is, in half screen heights from the middle.
         // Down it lies in the ring, below any view. Up it is over the brow.
         const float Seated=-1.35f, Raised=1.7f;
@@ -25,6 +26,16 @@ namespace Heliopause
         // The moment the glass last went up, in game time.
         internal float Opened { get; private set; }=float.NegativeInfinity;
         internal float Wetness { get; private set; }
+        // Seconds since the last drop landed.
+        internal float Dry { get; private set; }
+        // True from the moment a hand is due at the glass until it has left it.
+        // Whatever else moves the visor waits for this.
+        internal bool Wiping { get; set; }
+        // Enough water to be worth a hand, and nothing left of the last wipe.
+        internal bool Drenched => Wetness>.22f && path.w==0 && Worn==1;
+        // Middle of the arc a glove has wiped, its mean radius and half its width.
+        Vector4 path;
+        float from, front, within, streaks, drip, soaked;
         float warmth=12, climate, seconds, runoff;
         Vector2 sway, gale;
         VisorHinge hinge;
@@ -56,10 +67,11 @@ namespace Heliopause
             // With the glass up there is nothing to breathe on.
             Lungs.Step(dt,work,Worn>0?Lungs.Chill(warmth):0,game.Air<25?.6f:1);
 
+            // A glove that wipes the rain away finishes first.
             // Off once the air around the head is good, and back on before the
             // first breath of anything else.
             float before=Height;
-            if(hinge.Step(dt,game.OnSuit))
+            if(hinge.Step(dt,game.OnSuit || Wiping))
             {
                 if(!game.OnSuit) Opened=Time.time;
                 if(!game.Exterior && game.sounds) game.sounds.Suit.Latch(game.OnSuit);
@@ -69,7 +81,17 @@ namespace Heliopause
             // would smear it to nothing, and it should be seen to shut.
             haste=Min(.09f,Abs(Height-before)/(150*dt));
             float shower=game.Outside && !game.Exposure.Sheltered?game.weather.LocalAir.Rain:0;
-            Wetness=MoveTowards(Wetness,Clamp01(1.4f*shower),dt/(shower>0?1:8));
+            // However much there is, it takes the same time to dry. Where it was
+            // wiped the glass is as wet as the rain since then has made it.
+            float soak=Clamp01(1.4f*shower), pace=shower>0?dt:soaked*dt/16;
+            Wetness=MoveTowards(Wetness,soak,pace);
+            within=MoveTowards(within,soak,pace);
+            streaks=MoveTowards(streaks,0,dt/(shower>0?2:15));
+            if(streaks==0 && within>=Wetness) path=default;
+            Dry=shower>0?0:Dry+dt;
+            if(shower>0) soaked=Wetness;
+            // New beads only land in the rain. The others stay until they dry.
+            if(shower>0) drip=Repeat(drip+dt,3600);
 
             // Marks on the glass trail the head slightly and wind drags runoff.
             var eye=game.eyes.transform;
@@ -83,6 +105,18 @@ namespace Heliopause
         }
 
         float Height => Lerp(Raised,Seated,SmoothStep(0,1,Worn));
+
+        // An arc about a point on the glass, in half screen heights and in
+        // radians from straight up.
+        internal void Wipe(Vector2 middle,float inner,float outer,float start)
+        {
+            path=new Vector4(middle.x,middle.y,(inner+outer)*.5f,(outer-inner)*.5f);
+            from=front=start;
+            within=0;
+            streaks=1;
+        }
+
+        internal void Sweep(float angle) => front=angle;
 
         // Thermal zones are a relative index. Map them to the air in Celsius.
         static float Outside(Expedition game)
@@ -105,6 +139,9 @@ namespace Heliopause
             glass.SetVector(StateId,new Vector4(Height,Wetness,sway.x,sway.y));
             glass.SetFloat(HasteId,haste);
             glass.SetVector(RainId,new Vector4(gale.x,gale.y,runoff,Lungs.Shock));
+            glass.SetFloat(DripId,drip);
+            glass.SetVector(PathId,path);
+            glass.SetVector(SwipeId,new Vector4(from,front,within,streaks));
             renderer.EnqueuePass(pass);
         }
 

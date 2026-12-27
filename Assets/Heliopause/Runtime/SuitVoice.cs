@@ -196,6 +196,16 @@ namespace Heliopause
             if(fabric.clip) fabric.Play();
         }
 
+        // A glove drawn once across the glass, right in front of the face.
+        internal void Wipe()
+        {
+            if(game.Exterior || owner.Playing>=VesselAudio.Voices) return;
+            fabric.clip=cloth.Next();
+            fabric.volume=.11f*game.Settings.cues;
+            fabric.pitch=1.12f;
+            if(fabric.clip) fabric.Play();
+        }
+
         internal void Stop()
         {
             foreach(var voice in mouth) if(voice) voice.Stop();

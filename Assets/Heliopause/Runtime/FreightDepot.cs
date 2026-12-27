@@ -8,7 +8,7 @@ namespace Heliopause
     {
         const float Reach=2.45f, Pitch=.59f, Range=300;
         static readonly Quaternion East=Quaternion.Euler(0,90,0);
-        readonly Site[] sites=new Site[FreightRoute.MaxSites];
+        readonly System.Collections.Generic.List<Site> sites=new();
         readonly Bay[] orders=new Bay[3];
         FreightDepotBody body;
 
@@ -56,13 +56,13 @@ namespace Heliopause
 
         Site Locate(Expedition game,double x,double z)
         {
-            int free=-1;
-            int limit=game.Crew?.Active==true?sites.Length:orders.Length;
-            for(int i=0;i<limit;i++)
+            // As many as stand within sight. An idle one is moved, a hidden one
+            // sooner than one somebody may still be looking at.
+            Site chosen=null;
+            foreach(var s in sites)
             {
-                var s=sites[i];
-                if(s!=null && s.World==OceanWorld.World && s.X==x && s.Z==z) return s;
-                if(s==null || s.Idle && (free<0 || !s.Root.gameObject.activeSelf)) free=i;
+                if(s.World==OceanWorld.World && s.X==x && s.Z==z) return s;
+                if(s.Idle && (chosen==null || !s.Root.gameObject.activeSelf)) chosen=s;
             }
             if(body==null)
             {
@@ -70,7 +70,7 @@ namespace Heliopause
                 ImpactField.Changed+=Excavated;
                 Font.textureRebuilt+=Invalidate;
             }
-            var chosen=sites[free]??=new Site(body,game.avionics.Typeface);
+            if(chosen==null) sites.Add(chosen=new Site(body,game.avionics.Typeface));
             chosen.Reserve(x,z);
             return chosen;
         }

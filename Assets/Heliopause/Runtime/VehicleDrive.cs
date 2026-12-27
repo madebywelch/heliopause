@@ -34,7 +34,7 @@ namespace Heliopause
         readonly Collider[] solids=new Collider[24];
         Collider island,deck,footing; // The last is what the latest wheel found.
         Vector3 GravityUp => Quaternion.Inverse(game.Rotation)*Vector3.up;
-        readonly Vector3[] crewFeet=new Vector3[CrewCoordinates.Capacity];
+        Vector3[] crewFeet=new Vector3[4];
         int people;
         internal bool CrewBlocked { get; private set; }
         RiderSeat seat;
@@ -104,7 +104,9 @@ namespace Heliopause
                        !CrewCoordinates.Relative(crew.Me.Frame,vessel.Frame,out var offset,out var rotation)) continue;
                     feet=offset+rotation*feet;
                 }
-                if((feet-Root.position).sqrMagnitude<81) crewFeet[people++]=feet;
+                if((feet-Root.position).sqrMagnitude>=81) continue;
+                if(people==crewFeet.Length) System.Array.Resize(ref crewFeet,2*people);
+                crewFeet[people++]=feet;
             }
         }
 

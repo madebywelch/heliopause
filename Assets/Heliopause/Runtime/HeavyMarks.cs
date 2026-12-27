@@ -90,7 +90,7 @@ namespace Heliopause
         {
             float sum=0;
             var run=tip-hinge;
-            foreach(var vehicle in vehicles)
+            foreach(var vehicle in vehicles.Values)
             {
                 if(vehicle==null || !vehicle.Live(this,out var p)) continue;
                 float along=Vector3.Dot(p-hinge,run)/run.sqrMagnitude;

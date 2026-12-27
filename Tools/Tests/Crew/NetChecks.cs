@@ -22,6 +22,9 @@ namespace Heliopause
             Snapshots();
             Requests();
             Probe();
+            Playback();
+            Lists();
+            Adrift();
             Collisions();
             Fuzz();
         }
@@ -247,6 +250,16 @@ namespace Heliopause
                     // Both boots are at one height, on the ground of either ship.
                     Math.Abs(a.y-b.y)<.002f && Math.Abs(here.Level-(ship.Altitude-2))<.002;
 
+                // A third ship comes to pick them up. And if they ride instead
+                // of walk, the friend sees them in the same place.
+                var taxi=Parked(3,here.East+20,here.North);
+                taxi.Altitude=here.Level+2;
+                bool comes=CrewCoordinates.Drawn(ship,taxi,out var hull,out _) && Math.Abs((hull-seen.Feet).magnitude-Math.Sqrt(404))<.1f;
+                bool rides=CrewCoordinates.Drawn(other,ship,out var deck,out var axes);
+                CrewCoordinates.Lay(other,ship,walker.Feet,ref deck,ref axes);
+                rides&=CrewCoordinates.Relative(other,here,out var feet,out _) && (deck+axes*walker.Feet-feet).magnitude<.05f;
+                if(!comes || !rides) throw new InvalidOperationException($"{metres} m from their ship a walker sees another land beside them {comes}, and is seen on a trike {rides}, {(deck+axes*walker.Feet-feet).magnitude} m off");
+
                 // The host allows a tree felled at their feet, and none a kilometre away.
                 var step=ship.Rotation*seen.Feet;
                 const double spacing=FloraField.TreeSide/(double)FloraField.TreeRows;
@@ -256,7 +269,7 @@ namespace Heliopause
                 if(!walker.Grounded || !seen.Grounded || moved>.02f || !beside || !tree.Near(ship,seen) || distant.Near(ship,seen))
                     throw new InvalidOperationException($"a walker {metres} m from their ship at {east}, {north} came through {moved} m off, beside a friend {beside}, own tree {tree.Near(ship,seen)}, distant tree {distant.Near(ship,seen)}");
             }
-            verify(true,$"a walker up to 40 km from their ship arrives within {worst*1000:F1} mm, beside their friend, with their own trees in reach");
+            verify(true,$"a walker up to 40 km from their ship arrives within {worst*1000:F1} mm, beside their friend and the ship that comes for them, with their own trees in reach");
             var gone=Parked(1);
             gone.InTransfer=true;
             verify(!gone.Stands(gone,out _),"nobody in passage between planets stands anywhere");
@@ -322,9 +335,73 @@ namespace Heliopause
             CrewWelcome.Walk(w.Write(),ref welcome);
             uint door=Hash(w.Written);
             string now=$"{CrewFrame.Layout}:{frame:x8} {CrewRequest.Layout}:{request:x8} {CrewWelcome.Layout}:{door:x8} head:{head:x8}";
-            const string golden="4:3472dc51 4:a4d5dce1 1:59da97d3 head:251fb4aa";
+            // Request 4: with setting a case down and lifting it, a freight action
+            // takes one more bit. Build 0058 still called that 3.
+            // Welcome 2: the number of landings is no longer four but sent along.
+            const string golden="4:3472dc51 4:a4d5dce1 2:0555ba92 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
+
+            // One record per pilot, and the way on from a whole pose.
+            var seat=new CrewSession.CrewSeat { Dock=3,Ship=ShipType.Sounder.Id,Leader=1,Aboard=2,InvitedBy=-1,Name="Rowan" };
+            CrewSession.CrewSeat.Walk(w.Write(),ref seat);
+            uint roster=Hash(w.Written);
+            uint change=0;
+            foreach(int way in new[]{0,1,2})
+            {
+                bool walks=way==1,drifts=way==2;
+                var key=walks?ground:drifts?adrift:f;
+                if(way==0) { key.Landed=false; key.Velocity=new(3,1,-20); }
+                else if(walks) key.Stride=new(1,0,2);
+                var next=key;
+                next.Altitude+=.5; next.Latitude+=1e-6; next.Rotation=Yaw(.1);
+                if(walks) { next.Spot=next.Spot.Offset(new(.4f,.1f,.7f)); next.Heading=Yaw(-.2); }
+                if(drifts) { next.Feet+=new Vector3(.2f,.1f,0); next.Line=12.25f; }
+                var part=way==0?CrewFrame.Part.Hull:CrewFrame.Part.Body;
+                CrewChange.Walk(part,w.Write(),key,ref next,.25);
+                change=unchecked(change*31+Hash(w.Written));
+            }
+            string added=$"{CrewSession.CrewSeat.Layout}:{roster:x8} {CrewChange.Layout}:{change:x8}";
+            // The record says when a pilot has no line, so that another
+            // machine takes over the animals around them.
+            // Changes 2: somebody on the safety line is told in changes as well,
+            // with how much of it is out. The third pose here is theirs.
+            const string first="1:09854fc2 2:73461cf3";
+            verify(added==first,$"roster records and changes match theirs, {added}");
             verify(CrewSession.Protocol!=0,$"protocol {CrewSession.Protocol:x8}");
+        }
+
+        // Somebody on the line in orbit, told in whole poses and in changes.
+        static void Adrift()
+        {
+            var host=new CrewSnapshots();
+            var guest=new CrewSnapshots();
+            var down=new CrewSnapshots.Link(true);
+            var up=new CrewSnapshots.Link(true);
+            var seen=new CrewPilot { Peer=1 };
+            var news=new List<CrewSnapshots.Update>();
+            int large=0,small=int.MaxValue;
+            for(int i=0;i<60;i++)
+            {
+                var f=Parked(1);
+                f.Landed=false; f.Orbit=true; f.Altitude=400000; f.Epoch=100+i/15d;
+                f.Outside=i>5;
+                f.Floating=i is >5 and <50;
+                f.Rail=i<50?1:0;
+                f.Line=i<50?3+i*.1f:0;
+                f.Hauling=i is >30 and <40;
+                f.Gripping=i is >40 and <45;
+                f.Feet=new(5+i*.05f,-1,2);
+                host.Observe(1,f);
+                var bytes=host.Write(down,f.Epoch,6).ToArray();
+                if(i is >8 and <20) (large,small)=(Math.Max(large,bytes.Length),Math.Min(small,bytes.Length));
+                if(guest.Read(up,bytes,id=>seen,news)!=CrewSnapshots.Result.Applied) throw new InvalidOperationException($"pose {i} on the line was refused");
+                foreach(var update in news) { seen.Frame=update.Frame; seen.Heard=true; }
+                host.Read(down,guest.Write(up,f.Epoch,6).ToArray(),id=>null,news);
+                var s=seen.Frame;
+                if(s.Floating!=f.Floating || s.Hauling!=f.Hauling || s.Gripping!=f.Gripping || s.Rail!=f.Rail || Math.Abs(s.Line-f.Line)>.02f || (s.Feet-f.Feet).magnitude>.01f)
+                    throw new InvalidOperationException($"pose {i} on the line came through as {s.Floating} {s.Hauling} {s.Gripping} {s.Rail} {s.Line} {s.Feet}");
+            }
+            verify(small<large,$"a pilot on the safety line arrives with rail, line and grip, in {small} to {large} bytes");
         }
 
         internal sealed class Side
@@ -468,6 +545,204 @@ namespace Heliopause
             }
         }
 
+        // What is drawn between poses, 60 pictures a second over a link with 40
+        // to 70 ms of delay. A ship flies a wide circle at 60 m/s and its pilot
+        // walks a small one, at every rate the host may choose.
+        static void Playback()
+        {
+            static CrewFrame Truth(double t,bool walks,double where)
+            {
+                var f=Parked(1,where);
+                f.Epoch=t;
+                double s=walks?t*.23:t*60/400;
+                if(walks)
+                {
+                    f.Outside=true;
+                    f.Feet=new((float)(12+4*Math.Cos(s)),-2,(float)(4*Math.Sin(s)));
+                    f.Walking=new((float)(-.92*Math.Sin(s)),0,(float)(.92*Math.Cos(s)));
+                    f.Facing=Yaw(-s);
+                    f.Stand(f,false);
+                    return f;
+                }
+                f.Landed=false;
+                var middle=new Place(0,where,-3400,140);
+                var at=middle.Offset(new((float)(400*Math.Cos(s)),0,(float)(400*Math.Sin(s))));
+                CrewCoordinates.Translate(at,middle,out _,out var basis);
+                (f.Latitude,f.Longitude,f.Altitude)=(at.Latitude,at.Longitude,at.Level);
+                f.Velocity=basis*new Vector3((float)(-60*Math.Sin(s)),0,(float)(60*Math.Cos(s)));
+                f.Rotation=basis*Yaw(-s);
+                return f;
+            }
+            // Slowest and fastest second-by-second speed as a share of the true
+            // one, the worst single step in metres and the largest lag in seconds.
+            static (double slow,double quick,double jump,double lag) Fly(Func<double,double> gap,bool walks,double where=1200,double silentFrom=0,double silentFor=0)
+            {
+                var random=new System.Random(5);
+                var ship=new CrewMotion();
+                var feet=new CrewPath();
+                var coming=new Queue<(double at,CrewFrame f)>();
+                var last=Truth(1000,walks,where);
+                double speed=walks?.92:60,due=1000,slow=1e9,quick=0,jump=0,lag=0,arrives=0;
+                Place before=default;
+                for(int i=0;i<60*40;i++)
+                {
+                    double t=1000+i/60d;
+                    if(t>=due)
+                    {
+                        due+=gap(t);
+                        arrives=Math.Max(arrives,t+.04+.03*random.NextDouble());
+                        if(!(t>=silentFrom && t<silentFrom+silentFor)) coming.Enqueue((arrives,Truth(t,walks,where)));
+                    }
+                    while(coming.Count!=0 && coming.Peek().at<=t) last=coming.Dequeue().f;
+                    Place here;
+                    if(walks)
+                    {
+                        here=last.Spot;
+                        var stride=last.Stride;
+                        var heading=last.Heading;
+                        feet.Sample(last.Epoch,ref here,ref stride,ref heading,false,t,true);
+                    }
+                    else here=Place.Of(ship.Sample(last,t,i==0,true));
+                    if(i>8*60)
+                    {
+                        double step=Place.Distance(before,here);
+                        slow=Math.Min(slow,step*60/speed);
+                        quick=Math.Max(quick,step*60/speed);
+                        jump=Math.Max(jump,step);
+                        double behind=0;
+                        while(behind<6 && Place.Distance(here,walks?Truth(t-behind,true,where).Spot:Place.Of(Truth(t-behind,false,where)))>speed*.03+.02) behind+=.01;
+                        lag=Math.Max(lag,behind);
+                    }
+                    before=here;
+                }
+                return (slow,quick,jump,lag);
+            }
+            foreach(bool walks in new[]{false,true})
+                foreach(var (hz,most) in new[]{ (15d,.25),(5,.45),(2,1),(1,1.6) })
+                {
+                    var (slow,quick,_,lag)=Fly(t=>1/hz,walks);
+                    verify(slow>.75 && quick<1.35 && lag<most,$"{(walks?"a walker":"a ship")} drawn from {hz} poses a second moves at {slow*100:F0} to {quick*100:F0}% of its speed, at most {lag:F2} s behind");
+                }
+            var change=Fly(t=>t<1012?1/15d:t<1025?1:1/15d,false);
+            verify(change.slow>.5 && change.quick<1.6,$"going from 15 poses a second to one and back stays between {change.slow*100:F0} and {change.quick*100:F0}% of the speed");
+            var pole=Fly(t=>.2,false,Math.PI*.5*OceanWorld.Radius-399);
+            verify(pole.slow>.6 && pole.quick<1.5,$"and over a pole between {pole.slow*100:F0} and {pole.quick*100:F0}%");
+            var silent=Fly(t=>1/15d,false,1200,1015,2);
+            verify(silent.jump<4,$"a silence of 2 s ends without a jump, the largest step is {silent.jump:F1} m where a normal one is 1.0");
+
+            // A ship first seen long after it parked takes off without a lag.
+            var riser=new CrewMotion();
+            var pad=Parked(1);
+            pad.Epoch=950;
+            CrewFrame up=pad;
+            double behindNow=0;
+            for(int i=0;i<60*12;i++)
+            {
+                double t=1000+i/60d,s=Math.Max(0,t-1010);
+                if(i%4==0 && s>0) { up=pad; up.Landed=false; up.Epoch=t-.05; up.Altitude=12.5+4*(s-.05); up.Velocity=Vector3.up*4; }
+                var seen=riser.Sample(up,t,i==0,true);
+                if(s>1) behindNow=Math.Max(behindNow,s-(seen.Altitude-12.5)/4);
+            }
+            verify(behindNow<.3,$"a ship that had been parked for a minute rises {behindNow:F2} s behind the truth");
+
+            // Rest is exact, and a landed ship never drifts away from its place.
+            var still=new CrewMotion();
+            var parked=Parked(1);
+            still.Sample(parked,50,true,true);
+            CrewFrame drawn=default;
+            for(int i=1;i<400;i++) drawn=still.Sample(parked,50+i/60d,false,true);
+            verify(Place.Distance(Place.Of(drawn),Place.Of(parked))<1e-6 && drawn.Rotation==parked.Rotation,"a landed ship stays exactly where it stands");
+        }
+
+        // Who gets what, without a session around it.
+        static void Lists()
+        {
+            var pilots=new List<CrewPilot>();
+            void At(int peer,double east,bool walks,int world=0)
+            {
+                // Walkers have left their ships 500 m to the north.
+                var f=Parked(peer,east,walks?-2900:-3400);
+                f.World=world;
+                if(walks) { f.Outside=true; f.Feet=new(0,-2,-500); f.Stand(f,false); }
+                pilots.Add(new CrewPilot { Peer=peer,Aboard=peer,Heard=true,Frame=f });
+            }
+            At(0,1000,true);
+            for(int i=1;i<=60;i++) At(i,1000+i*.5,true);
+            At(70,1000+900,false); At(71,1000+60000,false); At(72,1000,false,1); At(73,1000+3000,false);
+            pilots[^1].Aboard=0;
+            var interest=new CrewInterest();
+            foreach(var p in pilots) interest.Add(p,pilots.Find(d=>d.Peer==p.Aboard));
+            var near=new CrewInterest.List();
+            interest.Make(near,0,10);
+            float Every(int peer) => near.Pilots.Find(p=>p.Pilot==peer).Every;
+            verify(near.Pilots.Count==pilots.Count-1 && near.Pilots[0].Pilot==73 && near.Pilots[1].Pilot==1 && Every(1)==0 && Every(20)>.1f && Every(20)<.2f &&
+                Every(50)==.2f && Every(70)==.2f && Every(71)==5 && Every(72)==15,
+                "whoever shares the deck comes first, then the nearest, and a friend on another planet costs a sample every 15 s");
+            verify(interest.Lowest(40,180)==0 && interest.Lowest(71,180)==71 && double.IsPositiveInfinity(interest.Apart(0,72)) && Math.Abs(interest.Apart(0,10)-5)<.001,
+                "distances and the lowest number nearby agree with where people stand");
+            pilots[0].Away=true;
+            interest.Clear();
+            foreach(var p in pilots) interest.Add(p,pilots.Find(d=>d.Peer==p.Aboard));
+            verify(interest.Lowest(40,180)==1 && Math.Abs(interest.Apart(0,10)-5)<.001,"whoever has lost the line for long runs nothing for the others and keeps their place");
+            pilots[0].Away=false;
+
+            // A fact waits until somebody is near enough, then comes once.
+            var facts=new CrewFacts(new[]{ 0f,100f,2200f });
+            var link=new CrewFacts.Link();
+            var sent=new List<byte[]>();
+            int room=1000;
+            List<byte[]> Round(double now) { sent.Clear(); facts.Send(link,near,now,()=>room,packet=>{ sent.Add(packet); room-=packet.Length; }); return sent; }
+            byte[] tool={1},hull={2},frost={3},far={4};
+            facts.Keep(1,0,1,tool);
+            facts.Keep(1,0,70,far);
+            facts.Keep(2,~0,2,frost);
+            verify(Round(10).Count==1 && sent[0]==tool,"a pilot who arrives late is told what is in reach, not what is out of it, nor an amendment without its whole");
+            facts.Keep(2,0,2,hull);
+            verify(Round(11).Count==1 && sent[0]==hull,"a whole that is newer than its amendment makes that unnecessary");
+            facts.Keep(2,~0,2,frost);
+            verify(Round(12).Count==1 && sent[0]==frost && Round(13).Count==0,"a later amendment follows it once");
+            pilots.Find(p=>p.Peer==70).Frame.Latitude=(1000+50)/OceanWorld.Radius;
+            interest.Clear();
+            foreach(var p in pilots) interest.Add(p,pilots.Find(d=>d.Peer==p.Aboard));
+            interest.Make(near,0,14);
+            verify(Round(14).Count==1 && sent[0]==far,"coming within reach brings the fact, however old");
+            // Two vehicles of a pilot on another planet. One stands here without
+            // its ship, then goes home, and is not left standing for anybody.
+            byte[] hold={5},stray={6},home={7};
+            facts.Keep(1,0,72,hold);
+            facts.Keep(1,3,72,stray,true);
+            bool stands=Round(15).Count==1 && sent[0]==stray;
+            facts.Keep(1,3,72,home);
+            verify(stands && Round(31).Count==1 && sent[0]==home && Round(47).Count==0,"a vehicle left behind is known to everybody until it is home again, and the others only near their ship");
+            room=0;
+            facts.Keep(1,0,3,tool);
+            bool held=Round(50).Count==0;
+            room=1000;
+            verify(held && Round(51).Count==1,"a full line delays a fact and does not lose it");
+            // The list still names them for a moment. The roster does not, and a
+            // guest hangs up on a record about nobody.
+            facts.Keep(1,0,3,tool);
+            facts.Forget(3);
+            verify(Round(52).Count==0,"nobody hears more about a pilot who has just left");
+
+            // Ten friends join within five seconds, a tenth of a second of
+            // work each. Later there really are too many.
+            // Stated, because the setting needs an engine to read.
+            CrewLimits.Upload=12.5e6;
+            double work=.5,peak=0;
+            for(int i=0;i<300;i++) peak=Math.Max(peak,work=CrewLimits.Learn(work,i%30==0?100:.5,1/60f));
+            bool friends=CrewLimits.Admits(10,peak);
+            for(int i=0;i<1200;i++) work=CrewLimits.Learn(work,6,1/60f);
+            verify(friends && !CrewLimits.Admits(10,work),$"friends who join together do not fill the session, {peak:F2} ms, and a host at its limit says so");
+
+            // A line that takes less gets less, and recovers.
+            var budget=new CrewBudget();
+            for(int i=0;i<600;i++) { budget.Tick(i/15d,60000,1e9); budget.Spend(budget.Room); }
+            double low=budget.Rate;
+            for(int i=600;i<1200;i++) { budget.Tick(i/15d,0,1e9); budget.Spend(budget.Room); }
+            verify(low==CrewBudget.Floor && budget.Rate==CrewBudget.Most,"a clogged line falls to the floor and climbs back when it clears");
+        }
+
         // Two ships meet head on at 30 m/s, one flown by a guest. Count how many
         // of the possible phases between their send timers register the blow.
         static void Collisions()
@@ -509,6 +784,24 @@ namespace Heliopause
             for(int i=0;i<3;i++) host.Observe(i,Shaken(r,i));
             var pilots=new[]{new CrewPilot(),new CrewPilot { Peer=1 },new CrewPilot { Peer=2 }};
             var snapshot=host.Write(new CrewSnapshots.Link(),1e7,6).ToArray();
+            // The same three a moment later, as changes from their last whole pose.
+            var moving=new CrewSnapshots();
+            var along=new CrewSnapshots.Link(true);
+            byte[] onward=null;
+            var eyes=new CrewSnapshots.Link(true);
+            for(int step=0;step<3;step++)
+            {
+                for(int i=0;i<3;i++)
+                {
+                    var f=Parked(i,1200+step*4);
+                    f.Landed=false; f.Velocity=new(60,0,0); f.Epoch=50+step/15d;
+                    moving.Observe(i,f);
+                }
+                onward=moving.Write(along,50+step/15d,6).ToArray();
+                if(step<2 && new CrewSnapshots().Read(eyes,onward,id=>new CrewPilot { Peer=id,Heard=true,Frame=Parked(id) },new List<CrewSnapshots.Update>())!=CrewSnapshots.Result.Applied)
+                    throw new InvalidOperationException("fuzz fixture was refused");
+            }
+            if(onward.Length>3*40) throw new InvalidOperationException($"three changes take {onward.Length} bytes");
             var w=CrewWire.Writer(4096);
             byte[] Packed(Action<CrewWire> walk) { walk(w.Write()); return w.Written.ToArray(); }
             var ask=new CrewRequest { Number=7,Actor=2,Ship=1,What=CrewAsk.Valve,Body=Parked(1),Eye=new(0,1.6f,0) };
@@ -524,6 +817,17 @@ namespace Heliopause
                     foreach(var update in news) if(!CrewFrame.Valid(update.Frame)) throw new InvalidOperationException("fuzz got an invalid frame through");
                     return true;
                 }),
+                ("change",onward,bytes=>
+                {
+                    var news=new List<CrewSnapshots.Update>();
+                    var view=new CrewSnapshots.Link(true) { Heard=eyes.Heard,Hearing=true };
+                    foreach(var entry in eyes.Keys) view.Keys.Add(entry.Key,(CrewSnapshots.Keep[])entry.Value.Clone());
+                    if(new CrewSnapshots().Read(view,bytes,id=>id<3?new CrewPilot { Peer=id,Heard=true,Frame=Parked(id) }:null,news)!=CrewSnapshots.Result.Applied) return false;
+                    foreach(var update in news) if(!CrewFrame.Valid(update.Frame)) throw new InvalidOperationException("fuzz got an invalid change through");
+                    return true;
+                }),
+                ("seat",Packed(x=> { var q=new CrewSession.CrewSeat { Dock=3,Ship=1,Leader=1,Aboard=2,InvitedBy=-1,Name="Rowan" }; CrewSession.CrewSeat.Walk(x,ref q); }),
+                    bytes=> { var q=new CrewSession.CrewSeat(); var x=new CrewWire().Read(bytes); CrewSession.CrewSeat.Walk(x,ref q); return x.Finished; }),
                 ("request",Packed(x=>CrewRequest.Walk(x,ref ask)),bytes=> { var q=new CrewRequest(); var x=new CrewWire().Read(bytes); CrewRequest.Walk(x,ref q); return x.Finished; }),
                 ("hello",Packed(x=> { CrewHello.Head(x,ref hello); CrewHello.Rest(x,ref hello); }),bytes=> { var q=new CrewHello(); var x=new CrewWire().Read(bytes); CrewHello.Head(x,ref q); CrewHello.Rest(x,ref q); return x.Finished; }),
                 ("welcome",Packed(x=>CrewWelcome.Walk(x,ref welcome)),bytes=> { var q=new CrewWelcome(); var x=new CrewWire().Read(bytes); CrewWelcome.Walk(x,ref q); return x.Finished; }),
@@ -532,7 +836,7 @@ namespace Heliopause
                 ("gear",new byte[28],bytes=>CrewGear.State.Read(Bin(bytes),out _)),
                 ("damage",CrewDamage.Encode(new CrewDamage.Snapshot{Revision=3}),bytes=>CrewDamage.Decode(Bin(bytes))!=null),
                 ("death",new byte[160],bytes=>CrewMortality.Read(Bin(bytes),out _)),
-                ("school",new byte[78],bytes=>CrewMarine.Read(Bin(bytes),new MarineField.Swimmer[MarineField.Capacity],out _)),
+                ("school",new byte[17+40],bytes=>CrewMarine.Read(Bin(bytes),new MarineField.Swimmer[MarineField.Capacity],out _)),
                 ("trike",new byte[49],bytes=>CrewTrikes.Pose.Read(Bin(bytes),out _)),
             };
             static BinaryReader Bin(byte[] bytes) => new(new MemoryStream(bytes,false));
@@ -592,6 +896,17 @@ namespace Heliopause
                 half.Send(new byte[]{0x48,0x4c});
                 var huge=Open();
                 huge.Send(new byte[]{0x48,0x4c,0x50,2,0x7f,0xff,0xff,0xff});
+                // Friends who press Join in the same second, before the host
+                // has read a word from any of them.
+                var friends=new List<CrewTransport>();
+                try
+                {
+                    for(int i=0;i<40;i++) { friends.Add(new CrewTransport()); friends[i].Join("127.0.0.1",port); }
+                    foreach(var friend in friends) Next(friend,e=>e.Kind==CrewEventKind.Connected,"a friend among forty");
+                    Thread.Sleep(100);
+                    verify(!friends.Exists(f=>f.TryRead(out _)),"forty friends who join at once all get a place at the door");
+                }
+                finally { foreach(var friend in friends) friend.Dispose(); }
                 using var guest=new CrewTransport();
                 double begun=CrewTransport.Now;
                 guest.Join("127.0.0.1",port);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
@@ -9,7 +10,10 @@ namespace Heliopause
     // observer's streamed triangles instead of transmitting decal geometry.
     internal sealed class CrewTracks : CrewReplica
     {
-        const int Others=CrewCoordinates.Capacity-1;
+        // The plants bend around the nearest three of each kind. Their shader
+        // has room for no more, and one step away nobody can tell.
+        const int Others=3;
+        readonly float[] peopleRange=new float[Others], hullRange=new float[Others], bikeRange=new float[Others];
         readonly Vector4[] walkers=new Vector4[Others*6], ships=new Vector4[Others], trikes=new Vector4[Others];
         readonly Vector4[] access=new Vector4[Others*3], supports=new Vector4[Others*8];
         readonly Matrix4x4[] hullFrames=new Matrix4x4[Others], bikeFrames=new Matrix4x4[Others];
@@ -17,8 +21,8 @@ namespace Heliopause
         Texture2D alternate;
         bool freighter;
         StrikeData outgoing;
-        readonly StrikeData[] pending=new StrikeData[CrewCoordinates.Capacity];
-        readonly float[] next=new float[CrewCoordinates.Capacity];
+        readonly Dictionary<int,StrikeData> pending=new();
+        readonly Dictionary<int,float> next=new();
 
         internal CrewTracks(CrewSession crew,Expedition game):base(crew,game) {}
 
@@ -76,11 +80,11 @@ namespace Heliopause
         {
             if(!StrikeData.Read(reader,out var step)) return Verdict.Malformed;
             var pilot=Pilot(source);
-            if(pilot==null || (uint)pilot.Dock>=pending.Length || !pilot.Frame.Grounded ||
+            if(pilot==null || !pilot.Frame.Grounded ||
                 Place.Distance(pilot.Frame.Spot,step.sole)>3) return Verdict.Ignored;
             // A burst of delayed messages must not replay dozens of complete
             // sole fits in one frame. Only the latest nearby strike survives.
-            pending[pilot.Dock]=step;
+            pending[source]=step;
             return Verdict.Applied;
         }
 
@@ -91,24 +95,22 @@ namespace Heliopause
                 if(outgoing.sole.World==OceanWorld.World && game.Outside) Send(outgoing.Encode());
                 outgoing=default;
             }
-            for(int i=0;i<pending.Length;i++)
+            foreach(var (peer,step) in pending)
             {
-                var step=pending[i];
-                if(!step.Live) continue;
-                pending[i]=default;
-                if(Time.unscaledTime<next[i] || game.InOrbit || step.sole.World!=OceanWorld.World ||
+                if(next.TryGetValue(peer,out float free) && Time.unscaledTime<free || game.InOrbit || step.sole.World!=OceanWorld.World ||
                     step.seed!=OceanWorld.Seed(step.sole.World) ||
                     !CrewCoordinates.Relative(crew.Berth,step.sole,out var point,out var rotation)) continue;
                 if((point-game.eyes.transform.position).sqrMagnitude>75*75) continue;
-                next[i]=Time.unscaledTime+.09f;
+                next[peer]=Time.unscaledTime+.09f;
                 Footprints.Stamp(game,point,rotation*step.axis,step.left,Quaternion.Inverse(game.Rotation)*Vector3.up,true);
             }
+            pending.Clear();
         }
 
         internal override void Left(int peer)
         {
-            Array.Clear(pending,0,pending.Length);
-            Array.Clear(next,0,next.Length);
+            pending.Remove(peer);
+            next.Remove(peer);
             frame=-1;
         }
 
@@ -119,14 +121,31 @@ namespace Heliopause
             people=hulls=bikes=0;
         }
 
+        // A place among the nearest, or -1.
+        int Among(float[] ranges,ref int count,Vector3 at,float limit)
+        {
+            float range=(at-game.eyes.transform.position).sqrMagnitude;
+            if(range>limit*limit) return -1;
+            int slot=count;
+            if(count<Others) count++;
+            else
+            {
+                slot=0;
+                for(int i=1;i<Others;i++) if(ranges[i]>ranges[slot]) slot=i;
+                if(ranges[slot]<=range) return -1;
+            }
+            ranges[slot]=range;
+            return slot;
+        }
+
         static Vector4 Point(Vector3 p,float w) => new(p.x,p.y,p.z,w);
 
         internal void Walker(int peer,CrewSuit suit,bool crouched)
         {
             Begin();
-            if(people>=Others || !suit.Legs(out var feet,out var left,out var lk,out var right,out var rk,out var front) ||
-                (feet-game.eyes.transform.position).sqrMagnitude>125*125) return;
-            int i=6*people++;
+            if(!suit.Legs(out var feet,out var left,out var lk,out var right,out var rk,out var front)) return;
+            int i=6*Among(peopleRange,ref people,feet,125);
+            if(i<0) return;
             walkers[i]=Point(feet,crouched?1.20f:1.76f);
             walkers[i+1]=Point(left,.080f);
             walkers[i+2]=Point(lk,.096f);
@@ -138,13 +157,17 @@ namespace Heliopause
         internal void Trike(int peer,Transform root,bool riding,int serial=0)
         {
             Begin();
-            if(!root || bikes>=Others || (root.position-game.eyes.transform.position).sqrMagnitude>125*125) return;
-            bikeFrames[bikes]=root.worldToLocalMatrix;
-            trikes[bikes++]=Point(root.position,riding?1.81f:1.14f);
+            if(!root) return;
+            int slot=Among(bikeRange,ref bikes,root.position,125);
+            if(slot>=0)
+            {
+                bikeFrames[slot]=root.worldToLocalMatrix;
+                trikes[slot]=Point(root.position,riding?1.81f:1.14f);
+            }
             // Beyond this range its tracks would only be a tone on the ground.
             if(riding && (root.position-game.eyes.transform.position).sqrMagnitude<90*90 &&
                 Pilot(peer) is CrewPilot rider && crew.Get<CrewTrikes>().TryPose(peer,serial,out var pose) && !pose.Loose)
-                Footprints.Roll(game,1+rider.Dock,new(root.position,root.rotation,pose.Steer,pose.Throttle,Freight(rider,pose.Kind,serial),spec:VehicleSpec.Of(pose.Kind)),Time.deltaTime);
+                Footprints.Roll(game,1+rider.Peer,new(root.position,root.rotation,pose.Steer,pose.Throttle,Freight(rider,pose.Kind,serial),spec:VehicleSpec.Of(pose.Kind)),Time.deltaTime);
         }
 
         static float Freight(CrewPilot rider,VehicleKind kind,int serial)
@@ -159,8 +182,9 @@ namespace Heliopause
         internal void Ship(int peer,Vector3 position,Quaternion rotation,KestrelModel model,in CrewFrame state,CrewShip ship)
         {
             Begin();
-            if(!model || state.Orbit || hulls>=Others ||
-                (position-game.eyes.transform.position).sqrMagnitude>145*145) return;
+            if(!model || state.Orbit) return;
+            int slot=Among(hullRange,ref hulls,position,145);
+            if(slot<0) return;
             if(crew.Deck && model.IsSounder!=crew.Deck.IsSounder && (!alternate || freighter!=model.IsSounder))
             {
                 if(alternate) UnityEngine.Object.Destroy(alternate);
@@ -168,11 +192,11 @@ namespace Heliopause
                 freighter=model.IsSounder;
             }
             var matrix=Matrix4x4.TRS(position,rotation,Vector3.one).inverse;
-            hullFrames[hulls]=matrix;
-            ships[hulls]=Point(position,model.IsSounder?2:1);
+            hullFrames[slot]=matrix;
+            ships[slot]=Point(position,model.IsSounder?2:1);
             for(int leg=0;leg<4;leg++)
             {
-                int index=hulls*8+leg*2;
+                int index=slot*8+leg*2;
                 supports[index]=default;
                 var shoe=ship.Shoe(leg);
                 if(!shoe || !shoe.TryGetComponent<Renderer>(out var renderer) || !renderer.enabled) continue;
@@ -180,7 +204,7 @@ namespace Heliopause
                 supports[index]=Point(box.center,1);
                 supports[index+1]=box.extents+Vector3.one*.025f;
             }
-            int i=3*hulls++;
+            int i=3*slot;
             access[i]=access[i+1]=access[i+2]=default;
             if(ship.Stair && state.Ramp>.999f)
             {

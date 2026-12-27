@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
@@ -9,7 +10,9 @@ namespace Heliopause
     internal sealed class CrewContacts : CrewReplica
     {
         internal CrewContacts(CrewSession crew, Expedition game) : base(crew,game) {}
-        readonly Pair[,] pairs=new Pair[CrewCoordinates.Capacity,CrewCoordinates.Capacity];
+        // Only ships that could meet before the next look have an entry.
+        const double Reach=2000;
+        readonly Dictionary<(int,int),Pair> pairs=new();
         float elapsed;
 
         internal override void Tick(float dt,bool publish)
@@ -17,15 +20,35 @@ namespace Heliopause
             if(!crew.IsHost) return;
             elapsed+=dt;
             if(!publish) return;
-            foreach(var a in crew.Pilots)
-                foreach(var b in crew.Pilots)
-                    if(a.Dock<b.Dock && pairs[a.Dock,b.Dock].Step(a,b,elapsed,BinarySystem.Time,out var hit))
-                    {
-                        Deliver(a,b,hit.A,-hit.Normal,hit.Speed);
-                        Deliver(b,a,hit.B,Inverse(hit.Rotation)*hit.Normal,hit.Speed);
-                    }
+            var pilots=crew.Pilots;
+            for(int i=0;i<pilots.Length;i++)
+                for(int j=i+1;j<pilots.Length;j++)
+                {
+                    var a=pilots[i];
+                    var b=pilots[j];
+                    if(!Close(a.Frame,b.Frame)) { if(pairs.Count!=0) pairs.Remove((a.Peer,b.Peer)); continue; }
+                    pairs.TryGetValue((a.Peer,b.Peer),out var pair);
+                    bool struck=pair.Step(a,b,elapsed,BinarySystem.Time,out var hit);
+                    pairs[(a.Peer,b.Peer)]=pair;
+                    if(!struck) continue;
+                    Deliver(a,b,hit.A,-hit.Normal,hit.Speed);
+                    Deliver(b,a,hit.B,Inverse(hit.Rotation)*hit.Normal,hit.Speed);
+                }
             elapsed=0;
         }
+
+        internal override void Left(int peer)
+        {
+            foreach(var other in crew.Pilots)
+            {
+                pairs.Remove((peer,other.Peer));
+                pairs.Remove((other.Peer,peer));
+            }
+        }
+
+        // Cheap, because most ships in a crowd are parked or far away.
+        static bool Close(in CrewFrame a,in CrewFrame b) => !(a.Landed && b.Landed) && a.World==b.World &&
+            Math.Abs(a.Altitude-b.Altitude)<Reach && Math.Abs(a.Latitude-b.Latitude)*(OceanWorld.Radius+a.Altitude)<Reach;
 
         static Quaternion Inverse(Quaternion q) => new(-q.x,-q.y,-q.z,q.w);
         static bool Eligible(CrewPilot p) => p!=null && p.Peer==p.Aboard && !p.Frame.Lost &&

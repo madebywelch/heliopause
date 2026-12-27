@@ -69,7 +69,7 @@ namespace Heliopause
         Quaternion parkedRotation;
         bool parkedBoarding;
 
-        CrewMotion cabinMotion;
+        readonly CrewMotion cabinMotion=new();
         internal CrewFrame ObserverShip => cabinMotion.Current;
 
         internal void Ride(in CrewFrame snapshot,bool boarding)
@@ -224,14 +224,18 @@ namespace Heliopause
         }
     }
 
-    // Replay one short network interval in the pilot's tangent frame. Stop
-    // at the last known pose if packets stall. Predicting past it can carry a
-    // passenger through the ground after the captain has already landed.
-    internal struct CrewMotion
+    // One ship as drawn here. Flight comes from CrewPlayback. Doors, ramps and
+    // the other slow parts move evenly until they arrive with the pose.
+    internal sealed class CrewMotion
     {
         const double Circle=2*Math.PI, Pole=Math.PI*.5;
-        CrewFrame start;
-        double lastTick, epoch, began, span;
+        // The keel of a landed ship stands about this far above the ground.
+        const double Clearance=2;
+        readonly CrewPath path=new();
+        // Between planets there is no ground to measure from. Only the clock
+        // of the passage matters there.
+        readonly CrewPlayback passage=new();
+        double drawn;
         internal CrewFrame Current { get; private set; }
 
         // Local contact simulation can travel beyond ±π or either pole.
@@ -254,63 +258,50 @@ namespace Heliopause
             frame.Longitude=Math.IEEERemainder(frame.Longitude,Circle);
         }
 
-        internal CrewFrame Sample(in CrewFrame target,double now,bool reset)
+        // Glide only for a ship seen from outside. A guess about the deck
+        // someone stands on would carry them through the ground.
+        internal CrewFrame Sample(in CrewFrame target,double now,bool reset,bool glide=false)
         {
-            if(reset || epoch!=target.Epoch)
-            {
-                start=Current;
-                double step=target.Epoch-epoch;
-                double seconds=step;
-                bool continuous=!reset && now>lastTick && now-lastTick<.25 &&
-                    seconds>0 && seconds<=.25 && target.World==start.World &&
-                    target.Warp==start.Warp && target.Orbit==start.Orbit &&
-                    target.InTransfer==start.InTransfer && target.Afloat==start.Afloat &&
-                    target.Landed==start.Landed;
-                if(continuous && target.InTransfer)
-                    continuous=target.TargetWorld==start.TargetWorld && target.TransferTime>=start.TransferTime &&
-                        target.TransferDuration==start.TransferDuration;
-                if(continuous && !target.InTransfer)
-                {
-                    var speed=Math.Max(start.Velocity.magnitude,target.Velocity.magnitude);
-                    continuous=CrewCoordinates.Distance(start,target)<=3+2*step*target.Warp*speed;
-                }
-                span=continuous?Math.Min(seconds,.125):0;
-                began=lastTick;
-                epoch=target.Epoch;
-            }
-            lastTick=now;
+            var from=Current;
+            reset|=target.World!=from.World || target.Warp!=from.Warp || target.Orbit!=from.Orbit || target.InTransfer!=from.InTransfer ||
+                target.InTransfer && (target.TargetWorld!=from.TargetWorld || target.TransferTime<from.TransferTime || target.TransferDuration!=from.TransferDuration);
+            if(reset) { path.Clear(); passage.Clear(); }
             var pose=target;
-            if(span>0 && now-began<span)
+            double time;
+            if(target.InTransfer)
             {
-                double u=Math.Clamp((now-began)/span,0,1);
-                float t=(float)u;
-                double angle=Math.IEEERemainder(target.Longitude-start.Longitude,Circle);
-                // Interpolate across the pole in a common tangent basis to
-                // avoid a spurious half-turn and a momentary stop.
-                if(Math.Abs(angle)>Pole && start.Latitude*target.Latitude>0)
-                {
-                    AcrossPole(ref pose);
-                    angle=Math.IEEERemainder(pose.Longitude-start.Longitude,Circle);
-                }
-                pose.Longitude=start.Longitude+u*angle;
-                pose.Latitude=start.Latitude+u*(pose.Latitude-start.Latitude);
-                pose.Altitude=start.Altitude+u*(target.Altitude-start.Altitude);
-                pose.Epoch=start.Epoch+u*(target.Epoch-start.Epoch);
-                pose.Velocity=Vector3.Lerp(start.Velocity,pose.Velocity,t);
-                pose.Rotation=Quaternion.Slerp(start.Rotation,pose.Rotation,t);
-                Normalize(ref pose);
-                pose.Drive=Mathf.Lerp(start.Drive,target.Drive,t);
-                pose.Door=Mathf.Lerp(start.Door,target.Door,t);
-                pose.Ramp=Mathf.Lerp(start.Ramp,target.Ramp,t);
-                pose.RampSlope=Mathf.Lerp(start.RampSlope,target.RampSlope,t);
-                pose.RampPitch=Mathf.Lerp(start.RampPitch,target.RampPitch,t);
-                pose.RampExtension=Mathf.Lerp(start.RampExtension,target.RampExtension,t);
-                pose.RampProgress=Mathf.Lerp(start.RampProgress,target.RampProgress,t);
-                pose.BayProgress=Mathf.Lerp(start.BayProgress,target.BayProgress,t);
-                pose.CargoDoorProgress=Mathf.Lerp(start.CargoDoorProgress,target.CargoDoorProgress,t);
-                pose.WetProgress=Mathf.Lerp(start.WetProgress,target.WetProgress,t);
-                if(target.InTransfer) pose.TransferTime=Mathf.Lerp(start.TransferTime,target.TransferTime,t);
+                var seen=passage.Sample(target.Epoch,new() { At=new(target.Latitude,target.Altitude,target.Longitude),Turn=target.Rotation },now,false,true);
+                (pose.Latitude,pose.Altitude,pose.Longitude,pose.Rotation)=(seen.At.x,seen.At.y,seen.At.z,seen.Turn);
+                time=passage.Time;
             }
+            else
+            {
+                var at=Place.Of(target);
+                pose.Velocity*=target.Warp;
+                path.Sample(target.Epoch,ref at,ref pose.Velocity,ref pose.Rotation,target.Landed || target.Velocity==Vector3.zero,now,glide && !target.Afloat);
+                pose.Velocity/=target.Warp;
+                time=path.Time;
+                if(path.Gliding && at.Level<target.Altitude)
+                    at=new Place(at.World,at.East,at.North,Math.Max(at.Level,Math.Min(target.Altitude,Clearance+OceanWorld.Height(at.East,at.North))));
+                (pose.Latitude,pose.Longitude,pose.Altitude)=(at.Latitude,at.Longitude,at.Level);
+            }
+            pose.Epoch=Math.Min(time,target.Epoch);
+            if(!reset && time<target.Epoch)
+            {
+                float t=(float)Math.Clamp((time-drawn)/(target.Epoch-drawn),0,1);
+                pose.Drive=Mathf.Lerp(from.Drive,target.Drive,t);
+                pose.Door=Mathf.Lerp(from.Door,target.Door,t);
+                pose.Ramp=Mathf.Lerp(from.Ramp,target.Ramp,t);
+                pose.RampSlope=Mathf.Lerp(from.RampSlope,target.RampSlope,t);
+                pose.RampPitch=Mathf.Lerp(from.RampPitch,target.RampPitch,t);
+                pose.RampExtension=Mathf.Lerp(from.RampExtension,target.RampExtension,t);
+                pose.RampProgress=Mathf.Lerp(from.RampProgress,target.RampProgress,t);
+                pose.BayProgress=Mathf.Lerp(from.BayProgress,target.BayProgress,t);
+                pose.CargoDoorProgress=Mathf.Lerp(from.CargoDoorProgress,target.CargoDoorProgress,t);
+                pose.WetProgress=Mathf.Lerp(from.WetProgress,target.WetProgress,t);
+                if(target.InTransfer) pose.TransferTime=Mathf.Lerp(from.TransferTime,target.TransferTime,t);
+            }
+            drawn=time;
             return Current=pose;
         }
     }

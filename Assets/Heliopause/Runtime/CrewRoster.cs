@@ -1,0 +1,294 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Who is in the session and what they carry. The host writes one small
+    // record per pilot and sends only those a link has not seen, so a friend who
+    // boards a ship costs the same in a session of four and in one of three
+    // hundred. A large roster comes in several messages and counts when the last
+    // one is there.
+    public sealed partial class CrewSession
+    {
+        internal struct CrewSeat
+        {
+            // Bump when a walk below changes. The golden bytes in the crew
+            // checks fail until this does.
+            internal const int Layout=1;
+            internal const int MostCargo=8, CargoBytes=2048;
+            internal int Dock,Ship,Leader,Aboard,InvitedBy;
+            internal string Name;
+            internal bool Away;
+
+            internal static void Walk(CrewWire w,ref CrewSeat s)
+            {
+                w.Int(ref s.Dock,0,65535);
+                w.Int(ref s.Ship,0,255);
+                w.Int(ref s.Leader,0,65535);
+                w.Int(ref s.Aboard,0,65535);
+                w.Int(ref s.InvitedBy,-1,65535);
+                w.Text(ref s.Name,80);
+                w.Flag(ref s.Away);
+            }
+
+            // New landings continue the list from the welcome.
+            internal static void Berths(CrewWire w,int from,Vector2Int[] all)
+            {
+                int count=all.Length-from;
+                w.Int(ref from,0,65535);
+                w.Int(ref count,0,4095);
+                for(int i=0;i<count;i++) Berth(w,ref all[from+i]);
+            }
+
+            internal static void Berth(CrewWire w,ref Vector2Int at)
+            {
+                int x=at.x,z=at.y;
+                w.Int(ref x,-6000000,6000000);
+                w.Int(ref z,-6000000,6000000);
+                at=new(x,z);
+            }
+
+            // What a ship is carrying, for its stations on the ground.
+            internal static void Cargo(CrewWire w,ref bool landed,ref int focus,ref Shipment[] jobs)
+            {
+                w.Flag(ref landed);
+                w.Int(ref focus,-1,MostCargo-1);
+                int count=w.Reading?0:jobs.Length;
+                w.Int(ref count,0,MostCargo);
+                if(!w.Ok) return;
+                if(w.Reading) jobs=new Shipment[count];
+                for(int i=0;i<count;i++)
+                {
+                    string text=w.Reading?null:JsonUtility.ToJson(jobs[i]);
+                    w.Text(ref text,CargoBytes);
+                    if(!w.Ok) return;
+                    if(!w.Reading) continue;
+                    try { jobs[i]=JsonUtility.FromJson<Shipment>(text); }
+                    catch(ArgumentException) { w.Refuse(); return; }
+                }
+            }
+
+            internal static void Front(CrewWire w,ref CrewWeather f)
+            {
+                int preset=(int)f.Preset;
+                w.Raw(ref f.Start);
+                w.Int(ref preset,0,255);
+                w.Int(ref f.World,0,OceanWorld.WorldCount-1);
+                f.East=Whole(w,f.East);
+                f.North=Whole(w,f.North);
+                w.Raw(ref f.Direction.x);
+                w.Raw(ref f.Direction.y);
+                f.Preset=(WeatherPreset)preset;
+            }
+            static double Whole(CrewWire w,double v) => BitConverter.Int64BitsToDouble((long)w.Bits((ulong)BitConverter.DoubleToInt64Bits(v),64));
+        }
+
+        // The host's record of one pilot, encoded once for everybody.
+        sealed class Entry
+        {
+            internal byte[] Seat=Array.Empty<byte>(),Cargo=Array.Empty<byte>();
+            internal uint SeatStamp,CargoStamp;
+        }
+        // What one link has been told.
+        sealed class RosterLink
+        {
+            internal readonly Dictionary<int,(uint seat,uint cargo)> Told=new();
+            internal readonly List<int> Gone=new();
+            internal int Berths;
+            internal bool Front;
+        }
+
+        const int RosterBytes=32*1024;
+        readonly Dictionary<int,Entry> entries=new();
+        readonly CrewWire page=CrewWire.Writer(RosterBytes+MaxSeat);
+        const int MaxSeat=128+CrewSeat.MostCargo*(CrewSeat.CargoBytes+4);
+        uint rosterStamp;
+
+        static void Renew(CrewWire w,ref byte[] bytes,ref uint stamp,ref uint next)
+        {
+            if(!w.Ok) throw new InvalidOperationException("A roster entry outgrew its buffer.");
+            if(w.Written.SequenceEqual(bytes)) return;
+            bytes=w.Written.ToArray();
+            stamp=++next;
+        }
+
+        void PublishRoster()
+        {
+            rosterDue=false;
+            announced.Clear();
+            front=SharedWeather;
+            foreach(var pilot in Pilots)
+            {
+                announced.Add(pilot.Peer);
+                if(!entries.TryGetValue(pilot.Peer,out var entry)) entries.Add(pilot.Peer,entry=new Entry());
+                var seat=new CrewSeat { Dock=pilot.Dock,Ship=pilot.Ship,Leader=pilot.Leader,Aboard=pilot.Aboard,InvitedBy=pilot.InvitedBy,Name=pilot.Name,Away=pilot.Away };
+                CrewSeat.Walk(page.Write(),ref seat);
+                Renew(page,ref entry.Seat,ref entry.SeatStamp,ref rosterStamp);
+                CrewSeat.Cargo(page.Write(),ref pilot.FreightLanded,ref pilot.Focus,ref pilot.Freight);
+                Renew(page,ref entry.Cargo,ref entry.CargoStamp,ref rosterStamp);
+            }
+            foreach(var member in members.Values) if(Joined(member)) Tell(member);
+        }
+
+        void Tell(Member member)
+        {
+            var told=member.Roster;
+            var w=page.Write();
+            bool begun=false;
+            void Begin()
+            {
+                w=page.Write();
+                w.Bits((byte)Kind.Roster,8);
+                // The first page of a link names everybody there is.
+                bool whole=told.Told.Count==0;
+                w.Flag(ref whole);
+                bool weather=!told.Front,ground=told.Berths<LandingSite.Berths.Length;
+                w.Flag(ref weather);
+                if(weather) CrewSeat.Front(w,ref front);
+                told.Front=true;
+                w.Flag(ref ground);
+                if(ground) CrewSeat.Berths(w,told.Berths,LandingSite.Berths);
+                told.Berths=LandingSite.Berths.Length;
+                int gone=told.Gone.Count;
+                w.Bits((ulong)gone,16);
+                foreach(int peer in told.Gone) w.Bits((ulong)peer,16);
+                told.Gone.Clear();
+                begun=true;
+            }
+            void End(bool last)
+            {
+                bool more=false;
+                w.Flag(ref more);
+                w.Flag(ref last);
+                Transmit(member,w.Written);
+                begun=false;
+            }
+            if(!told.Front || told.Gone.Count!=0 || told.Berths<LandingSite.Berths.Length) Begin();
+            foreach(var pilot in Pilots)
+            {
+                var entry=entries[pilot.Peer];
+                told.Told.TryGetValue(pilot.Peer,out var seen);
+                bool seat=seen.seat!=entry.SeatStamp,cargo=seen.cargo!=entry.CargoStamp,more=true;
+                if(!seat && !cargo) continue;
+                if(begun && w.Bytes+entry.Seat.Length+entry.Cargo.Length+8>RosterBytes) End(false);
+                if(!begun) Begin();
+                w.Flag(ref more);
+                w.Bits((ulong)pilot.Peer,16);
+                w.Flag(ref seat);
+                w.Flag(ref cargo);
+                if(seat) w.Block(entry.Seat,entry.Seat.Length);
+                if(cargo) w.Block(entry.Cargo,entry.Cargo.Length);
+                told.Told[pilot.Peer]=(entry.SeatStamp,entry.CargoStamp);
+            }
+            if(begun) End(true);
+        }
+
+        // Guest. False only for bytes that break the format or the rules.
+        readonly Dictionary<int,CrewPilot> incoming=new();
+        readonly HashSet<int> leaving=new(),unnamed=new();
+        bool rosterOpen;
+
+        bool ReadRoster(byte[] bytes)
+        {
+            var r=reader.Read(bytes,1);
+            if(!rosterOpen)
+            {
+                incoming.Clear();
+                leaving.Clear();
+                unnamed.Clear();
+                foreach(var pilot in Pilots) incoming.Add(pilot.Peer,pilot);
+                rosterOpen=true;
+            }
+            bool weather=false,ground=false,whole=false;
+            r.Flag(ref whole);
+            if(whole) foreach(var pilot in Pilots) if(pilot!=Me) unnamed.Add(pilot.Peer);
+            r.Flag(ref weather);
+            if(weather)
+            {
+                var sent=new CrewWeather();
+                CrewSeat.Front(r,ref sent);
+                if(!r.Ok || !sent.Valid(weatherLead,WeatherTime+5)) return false;
+                game.weather.DebugPanel.Follow(sent);
+            }
+            r.Flag(ref ground);
+            if(ground)
+            {
+                int from=0,count=0;
+                r.Int(ref from,0,65535);
+                r.Int(ref count,0,4095);
+                if(!r.Ok || from!=LandingSite.Berths.Length) return false;
+                var more=new Vector2Int[count];
+                for(int i=0;i<count;i++) CrewSeat.Berth(r,ref more[i]);
+                if(!r.Ok) return false;
+                LandingSite.Add(more);
+            }
+            for(int n=(int)r.Bits(0,16);n>0 && r.Ok;n--)
+            {
+                int peer=(int)r.Bits(0,16);
+                if(peer==LocalPeer || peer==0) return false;
+                if(incoming.Remove(peer)) leaving.Add(peer);
+            }
+            for(bool more=false;;)
+            {
+                r.Flag(ref more);
+                if(!more || !r.Ok) break;
+                int peer=(int)r.Bits(0,16);
+                bool seated=false,laden=false;
+                r.Flag(ref seated);
+                r.Flag(ref laden);
+                if(!incoming.TryGetValue(peer,out var pilot))
+                {
+                    if(!seated || !laden) return false;
+                    pilot=new CrewPilot { Peer=peer,Ship=-1 };
+                    pilot.Frame.Lost=true;
+                }
+                if(seated)
+                {
+                    var seat=new CrewSeat();
+                    r.Align();
+                    CrewSeat.Walk(r,ref seat);
+                    if(!r.Ok || !ValidName(seat.Name) || ShipType.Find(seat.Ship)==null || pilot.Ship>=0 && pilot.Ship!=seat.Ship) return false;
+                    if(pilot==Me && seat.InvitedBy!=pilot.InvitedBy) invited=true;
+                    (pilot.Dock,pilot.Ship,pilot.Leader,pilot.Aboard,pilot.InvitedBy,pilot.Name,pilot.Away)=(seat.Dock,seat.Ship,seat.Leader,seat.Aboard,seat.InvitedBy,seat.Name,seat.Away);
+                }
+                if(laden)
+                {
+                    bool landed=false;
+                    int focus=0;
+                    Shipment[] jobs=null;
+                    r.Align();
+                    CrewSeat.Cargo(r,ref landed,ref focus,ref jobs);
+                    if(!r.Ok || !ReadFreight(pilot,jobs,focus,landed)) return false;
+                }
+                r.Align();
+                unnamed.Remove(peer);
+                incoming[peer]=pilot;
+            }
+            bool last=false;
+            r.Flag(ref last);
+            if(!r.Finished) return false;
+            if(!last) return true;
+
+            rosterOpen=false;
+            // Whoever left while this line was broken.
+            foreach(int peer in unnamed) if(incoming.Remove(peer)) leaving.Add(peer);
+            var list=new CrewPilot[incoming.Count];
+            incoming.Values.CopyTo(list,0);
+            Array.Sort(list,(a,b)=>a.Peer.CompareTo(b.Peer));
+            if(list.Length<2 || list[0].Peer!=0 || !incoming.ContainsKey(LocalPeer)) return false;
+            Pilots=list;
+            foreach(var p in list) if(Find(p.Aboard)==null || Find(p.Leader)==null) return false;
+            Survey();
+            foreach(int peer in leaving) Departed(peer);
+            if(invited)
+            {
+                invited=false;
+                if(Me.InvitedBy>=0) Invited(Me.InvitedBy);
+                else Status="";
+            }
+            return true;
+        }
+        bool invited;
+    }
+}

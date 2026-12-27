@@ -52,14 +52,28 @@ namespace Heliopause
                 }
             }
 
-            public readonly bool Same(in State other)
+            public readonly bool Same(in State other,bool air=true)
             {
                 if(Pack==null || other.Pack==null || Selected!=other.Selected || Held!=other.Held || Scoped!=other.Scoped || Equipped!=other.Equipped ||
-                    OnSuit!=other.OnSuit || Refilling!=other.Refilling || Suit!=other.Suit) return false;
+                    OnSuit!=other.OnSuit || Refilling!=other.Refilling || air && Suit!=other.Suit) return false;
                 for(int i=0;i<Pack.Length;i++)
-                    if(Pack[i].Item!=other.Pack[i].Item || Pack[i].Count!=other.Pack[i].Count || Pack[i].Charge!=other.Pack[i].Charge) return false;
+                    if(Pack[i].Item!=other.Pack[i].Item || Pack[i].Count!=other.Pack[i].Count ||
+                        (air || Pack[i].Item!=Tool.Cartridge) && Pack[i].Charge!=other.Pack[i].Charge) return false;
                 return true;
             }
+
+            // The air in a suit and in its bottles changes every tick. Others need
+            // to know that the tank fills or drains, and its level only for a
+            // pilot who loses the connection and comes back. The captain's
+            // machine closes the door on a guest who runs out of it.
+            public readonly bool News(in State told,double since)
+            {
+                if(!Same(told,false) || Suit<Spacewalk.Recall!=told.Suit<Spacewalk.Recall) return true;
+                bool turned=Suit>told.Suit!=told.Filling && Suit!=told.Suit;
+                return (Suit!=told.Suit || Reserve!=told.Reserve) && (turned || since>=AirEvery);
+            }
+            // Kept by the owner only.
+            internal bool Filling;
 
             // Only filled slots travel. Most of a pack is empty.
             public readonly void Write(BinaryWriter writer)
@@ -122,11 +136,14 @@ namespace Heliopause
         readonly Dictionary<int,State> active=new();
         // Bound session memory, even if a host cycles through many guests.
         const int Retained=64;
+        const double AirEvery=10;
         // By pilot number. Only the secret that earned a number can return to
         // it, so nobody can collect someone else's pack.
         readonly Dictionary<int,State> departed=new();
         readonly Queue<int> order=new();
         bool ready;
+        State told;
+        double toldAt=double.NegativeInfinity;
 
         internal CrewGear(CrewSession crew,Expedition game):base(crew,game) => ready=crew.IsHost;
 
@@ -147,8 +164,13 @@ namespace Heliopause
         {
             if(!ready || !publish) return;
             var state=game.Pack.CaptureGear(game);
-            if(!state.Valid || state.Same(For(crew.LocalPeer))) return;
+            if(!state.Valid) return;
             active[crew.LocalPeer]=state;
+            double now=UnityEngine.Time.unscaledTimeAsDouble;
+            if(!state.News(told,now-toldAt)) return;
+            state.Filling=state.Suit>told.Suit;
+            told=state;
+            toldAt=now;
             Send(Encode(Kind.Update,state));
         }
 
@@ -163,8 +185,6 @@ namespace Heliopause
                 Send(Encode(Kind.Resume,saved),peer);
             }
             else Send(new[]{(byte)Kind.Begin},peer);
-            foreach(var item in active)
-                if(item.Key!=peer) Replay(item.Key,Encode(Kind.Update,item.Value),peer);
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)
@@ -172,11 +192,12 @@ namespace Heliopause
             var kind=(Kind)reader.ReadByte();
             if(kind is Kind.Begin or Kind.Resume)
             {
-                if(source!=0 || crew.IsHost || ready) return Verdict.Malformed;
+                if(source!=0 || crew.IsHost) return Verdict.Malformed;
                 if(kind==Kind.Resume)
                 {
                     if(!State.Read(reader,out var saved)) return Verdict.Malformed;
-                    game.RestoreGear(saved);
+                    // Back after a broken line. The pack never left this suit.
+                    if(!ready) game.RestoreGear(saved);
                 }
                 else if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
                 ready=true;

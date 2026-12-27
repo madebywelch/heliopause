@@ -3366,6 +3366,16 @@ namespace Heliopause
                 yield break;
             }
 
+            // Walks in out of the rain and waits for a glove on the visor.
+            if(Only.StartsWith("wipe",StringComparison.Ordinal))
+            {
+                Helmet(false);
+                yield return HomeViews.Wipes(game,Only,Save,Frames,Press,Face,Place);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             // Homes need ground of their own and change the hour.
             if(Only.StartsWith("home",StringComparison.Ordinal) || Only.StartsWith("power",StringComparison.Ordinal))
             {

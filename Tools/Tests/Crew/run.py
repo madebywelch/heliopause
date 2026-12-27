@@ -1,7 +1,10 @@
 """Run the Mac player pair outside the working project."""
+import bisect
+import math
 import os
 from pathlib import Path
 import plistlib
+import random
 import re
 import shutil
 import signal
@@ -87,14 +90,14 @@ def build(work, logs):
     return app / 'Contents/MacOS' / info['CFBundleExecutable'], port
 
 
-def launch(player, work, logs, role, port, name=None, **extra):
+def launch(player, work, logs, role, port, name=None, seen=True, **extra):
     name = name or role
     temp = work / name
     temp.mkdir()
     env = dict(os.environ, TMPDIR=str(temp), CREW_RUN=str(work), CREW_ROLE=role, CREW_PORT=str(port),
                HELIOPAUSE_SAVE_ROOT=str(temp / 'saves'), **extra)
     # Pictures need a window on this Mac's desktop. Nothing else does.
-    unseen = [] if os.environ.get('CREW_SEE') else ['-batchmode', '-nographics']
+    unseen = [] if os.environ.get('CREW_SEE') and seen else ['-batchmode', '-nographics']
     return subprocess.Popen([player, *unseen, '-job-worker-count', '2', '-screen-width', '1024',
                              '-screen-height', '640', '-screen-fullscreen', '0', '-logFile', logs / (name+'.log')],
                             env=env, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
@@ -261,7 +264,9 @@ def crowd(player, port, work, logs, count):
             raise RuntimeError('A stalled link did not recover with current state')
 
         links[2].damage('up')
-        until('a corrupted link is closed', lambda: 'DROPPED' in (logs / 'crowd3.log').read_text(errors='replace'), 20)
+        # Broken framing costs the line and nothing else. A whole message that
+        # breaks the format costs the visit. Either way the pilot gets back in.
+        until('a corrupted link is closed', lambda: any(word in (logs / 'crowd3.log').read_text(errors='replace') for word in ('DROPPED', 'Crew line restored')), 20)
         until('its pilot rejoins', lambda: all(pilots(i) == count for i in range(count)))
         if number(3) != numbers[3]:
             raise RuntimeError(f'Pilot {numbers[3]} came back as {number(3)}')
@@ -292,6 +297,294 @@ def crowd(player, port, work, logs, count):
             link.close()
 
 
+def between(track, at):
+    """Where someone was at a moment, from their own notes in order of time."""
+    i = bisect.bisect_left(track, (at,))
+    if i == 0 or i == len(track) or track[i][0]-track[i-1][0] > 1:
+        return None
+    a, b = track[i-1], track[i]
+    u = (at-a[0]) / (b[0]-a[0])
+    return tuple(p+u*(q-p) for p, q in zip(a[1:], b[1:]))
+
+
+def truth(work, begun):
+    """How far everybody was drawn from the way they really went, and how late.
+
+    One player's picture against another player's own notes, on the clock they share.
+    """
+    ways, drawn = {}, []
+    for path in sorted(work.glob('crowd*.notes')):
+        for line in path.read_text().splitlines():
+            what, *part = line.split()
+            if len(part) != 6:
+                continue
+            row = tuple(float(p) for p in part[2:])
+            if what == 'TRUTH':
+                ways.setdefault((part[0], part[1]), []).append(row)
+            elif row[0] >= begun:
+                drawn.append((path.stem, part[0], part[1], row))
+    for way in ways.values():
+        way.sort()
+    found = {}
+    for viewer, peer, kind, (clock, *at) in drawn:
+        way = ways.get((peer, kind))
+        if not way:
+            continue
+        best = None
+        # The nearest they came to the drawn place in the last three seconds.
+        for n in range(-4, 61):
+            real = between(way, clock-n*.05)
+            if real and (best is None or math.dist(real, at) < best[0]):
+                best = (math.dist(real, at), n*.05, viewer, peer, clock)
+        if best:
+            found.setdefault(kind, []).append(best)
+    return found
+
+
+def gathering(player, port, work, logs, count):
+    """Many pilots at once, moving in every way there is, on home lines."""
+    # Fibre, cable and a poor wireless corner. Round trip, jitter each way and
+    # the share of pieces that have to be sent again.
+    scale = float(os.environ.get('CREW_TRIP', 60)) / 60
+    homes = [(.02, .004, .001), (.06, .01, .003), (.12, .03, .01)]
+    links = [badlink.BadLink(('127.0.0.1', port), delay=scale*trip/2, jitter=scale*jitter, loss=loss, seed=i)
+             for i in range(1, count) for trip, jitter, loss in [homes[i % 3]]]
+    names = [f'crowd{i}' for i in range(count)]
+    players = {}
+    chance = random.Random(7)
+
+    def text(i):
+        path = logs / f'{names[i]}.log'
+        return path.read_text(errors='replace') if path.exists() else ''
+
+    def until(what, ready, limit):
+        end = time.monotonic() + limit
+        while not ready():
+            if time.monotonic() > end:
+                raise TimeoutError(f'Gathering waited for {what}. Logs in {logs}')
+            for i, child in players.items():
+                if child.poll() is not None:
+                    failure = [line for line in text(i).splitlines() if 'FAIL' in line][-1:]
+                    raise RuntimeError(f'{names[i]} exited with {child.returncode} before {what}. {failure} Logs in {logs}')
+            time.sleep(.25)
+        print(f'PASS gathering {what}', flush=True)
+
+    def pilots(i):
+        clocks = lines(logs / f'{names[i]}.log', 'CLOCK')
+        return int(clocks[-1][1][4]) if clocks else 0
+
+    def number(i):
+        return int(lines(logs / f'{names[i]}.log', 'CLOCK')[-1][1][6])
+
+    def start(i):
+        # With CREW_SEE the host and two walkers get a window.
+        players[i] = launch(player, work, logs, names[i], links[i-1].port if i else port, seen=i in (0, 2, 3), CREW_COUNT=str(count),
+                            HELIOPAUSE_SHIP='Sounder' if i in (3, 5, 6) else 'Kestrel')
+
+    def again(i):
+        """The same player starts the game anew."""
+        old = logs / f'{names[i]}.log'
+        old.rename(logs / f'{names[i]}-before.log')
+        shutil.rmtree(work / names[i])
+        start(i)
+
+    def traffic():
+        found = {}
+        for at, part in lines(logs / 'crowd0.log', 'TRAFFIC'):
+            found[int(part[0])] = (at, {key: [int(n) for n in value.split('/')] for key, value in (item.split('=') for item in part[1:])})
+        return found
+
+    def measure(label, seconds):
+        before = traffic()
+        time.sleep(seconds)
+        after = traffic()
+        everything = 0
+        for i in range(1, count):
+            peer = number(i)
+            (t0, a), (t1, b) = before[peer], after[peer]
+            parts = {key: (b[key][2]-a.get(key, [0]*4)[2])/(t1-t0) for key in b}
+            up = sum((b[key][0]-a.get(key, [0]*4)[0])/(t1-t0) for key in b)
+            total = sum(parts.values())
+            everything += total
+            print(f'GATHERING {label} {names[i]} down {total/1000:.2f} KB/s, up {up/1000:.2f}. Bytes/s '
+                  + ' '.join(f'{key} {value:.0f}' for key, value in sorted(parts.items(), key=lambda p: -p[1]) if value > 20), flush=True)
+        clocks = [p for _, p in lines(logs / 'crowd0.log', 'CLOCK')[-int(seconds):]]
+        spent = sorted(float(p[12]) for p in clocks)
+        frames = sorted(float(p[10]) for p in clocks)
+        slowest = sorted(float(p[16]) for p in clocks)
+        print(f'GATHERING {label} host sends {everything*8/1e6:.2f} Mbit/s in all and spends {sum(spent)/len(spent):.3f} ms a frame on the network, '
+              f'{spent[-1]:.3f} at most, with frames of {frames[len(frames)//2]:.0f} ms. The slowest frame of a second is {slowest[len(slowest)//2]:.0f} ms, at worst {slowest[-1]:.0f}', flush=True)
+
+    def tell(what, word, limit=60):
+        """Ask everybody for the same report and wait for it."""
+        had = {i: text(i).count(word) for i in range(count)}
+        (work / ('go.'+what)).touch()
+        end = time.monotonic() + limit
+        while any(text(i).count(word) == had[i] for i in range(count)):
+            if time.monotonic() > end:
+                raise TimeoutError(f'No {what} from ' + ', '.join(names[i] for i in range(count) if text(i).count(word) == had[i]))
+            time.sleep(.1)
+        (work / ('go.'+what)).unlink()
+        time.sleep(1)
+
+    def watch():
+        """Forget what was seen so far. Returns the time in the session."""
+        tell('report', 'REPORTED')
+        return float(lines(logs / 'crowd0.log', 'CLOCK')[-1][1][0])
+
+    def smooth(label, begun, most=.02, kinds=()):
+        """What everybody saw since then. A trike may have run into something by now, so name the kinds that must move."""
+        marks = {i: len(lines(logs / f'{names[i]}.log', 'SMOOTH')) for i in range(count)}
+        tell('report', 'REPORTED')
+        rows = {}
+        for i in range(count):
+            for _, p in lines(logs / f'{names[i]}.log', 'SMOOTH')[marks[i]:]:
+                kind, seen, still, jumps, worst, gone = p[1], int(p[3]), int(p[5]), int(p[7]), float(p[9]), int(p[15])
+                row = rows.setdefault(kind, [0, 0, 0, 0.0, 0])
+                row[0] += seen; row[1] += still; row[2] += jumps; row[3] = max(row[3], worst); row[4] += gone
+                if still > .01*seen or jumps > .01*seen or gone:
+                    print(f'GATHERING {label} {names[i]} sees pilot {" ".join(p)}', flush=True)
+        for kind, (seen, still, jumps, worst, gone) in sorted(rows.items()):
+            print(f'GATHERING {label} {kind}s in {seen} pictures: stood still in {100*still/max(1,seen):.2f}%, jumped in {100*jumps/max(1,seen):.2f}% by at most {worst:.2f} m, missing in {gone}', flush=True)
+        for kind, off in sorted(truth(work, begun).items()):
+            metres, late = sorted(p[0] for p in off), sorted(p[1] for p in off)
+            print(f'GATHERING {label} {kind}s drawn {len(off)} times beside their own notes: {metres[len(off)//2]:.2f} m off their way, 99% within {metres[len(off)*99//100]:.2f}, '
+                  f'worst {max(off)[0]:.2f} ({max(off)[2]} of pilot {max(off)[3]}). Behind by {late[len(off)//2]:.2f} s, 99% within {late[len(off)*99//100]:.2f}', flush=True)
+        for kind, (seen, still, jumps, worst, gone) in rows.items():
+            if still > most*seen or jumps > most*seen or gone > .001*seen+3*count:
+                raise RuntimeError(f'{kind}s are not drawn smoothly, {label}')
+        if set(kinds) - set(rows):
+            raise RuntimeError(f'Only saw {sorted(rows)}')
+
+    def agree(label, limit=30):
+        """Everybody has the same world, or says what differs."""
+        end = time.monotonic() + limit
+        while True:
+            marks = {i: len(lines(logs / f'{names[i]}.log', 'WORLD')) for i in range(count)}
+            tell('world', 'COMPARED')
+            facts = {}
+            for i in range(count):
+                for _, (key, value, *_) in lines(logs / f'{names[i]}.log', 'WORLD')[marks[i]:]:
+                    facts.setdefault(key, {}).setdefault(value, []).append(names[i])
+            differ = {key: values for key, values in facts.items() if len(values) > 1}
+            if not differ:
+                break
+            if time.monotonic() > end:
+                raise RuntimeError(f'Not the same world {label}: {differ}')
+        print(f'PASS gathering everybody has the same world {label}: ' + ', '.join(f'{key} {next(iter(values))}' for key, values in facts.items() if not key.startswith('hull')), flush=True)
+
+    def together(label, mark, but=()):
+        """Nobody counted fewer pilots since the mark."""
+        for k in range(count):
+            fewest = min((int(p[4]) for _, p in lines(logs / f'{names[k]}.log', 'CLOCK')[mark[k]:]), default=count)
+            if k not in but and fewest != count:
+                raise RuntimeError(f'{names[k]} saw only {fewest} pilots {label}')
+
+    def clocks():
+        return {k: len(lines(logs / f'{names[k]}.log', 'CLOCK')) for k in range(count)}
+
+    try:
+        start(0)
+        until('host is listening', lambda: (work / 'listening').exists(), 300)
+        # Friends do not queue up to press Join.
+        for i in range(1, count):
+            start(i)
+        until(f'all {count} in one session after joining together', lambda: all(pilots(i) == count for i in range(count)), 600)
+        time.sleep(10)
+        measure('parked', 10)
+        (work / 'go.play').touch()
+        until('everyone moving', lambda: all('REACHED moving' in text(i) for i in range(count)), 300)
+        time.sleep(15)
+        begun = watch()
+        (work / 'go.mark').touch()
+        measure('playing', 30)
+        time.sleep(15)
+        smooth('on home lines', begun, kinds=('walker', 'trike', 'ship'))
+        agree('after craters, homes, a felled tree, a vehicle left behind, a shared place and a dent')
+
+        if os.environ.get('CREW_SEE'):
+            (work / 'go.look').touch()
+            until('pictures taken', lambda: all('LOOKED' in text(i) for i in (0, 2, 3)), 120)
+
+        # Every line goes silent now and then, for up to four seconds, and
+        # nobody is cut off for that. Half of them may be silent at once.
+        begun, mark = watch(), clocks()
+        for _ in range(8):
+            for link in chance.sample(links, len(links)//2):
+                link.stall(chance.choice((.5, 1, 1.5, 2, 4)))
+            time.sleep(6)
+        smooth('with short dropouts', begun, .2)
+        together('during short dropouts', mark)
+        if any('Crew line restored' in text(i) for i in range(count)):
+            raise RuntimeError('A short dropout broke a line')
+        agree('after short dropouts')
+
+        # Cut three lines, one after the other. Nobody may notice a departure.
+        for i in (2, 5, 1):
+            before, mark, restored = number(i), clocks(), text(i).count('Crew line restored')
+            links[i-1].cut()
+            until(f'{names[i]} is back after a cut line', lambda: text(i).count('Crew line restored') > restored, 30)
+            print(f'GATHERING {names[i]}: ' + [line for line in text(i).splitlines() if 'Crew line restored' in line][-1], flush=True)
+            time.sleep(3)
+            if number(i) != before or pilots(i) != count:
+                raise RuntimeError(f'{names[i]} came back as {number(i)} with {pilots(i)} pilots')
+            together(f'while {names[i]} was away', mark)
+
+        # The host's own router starts again. Everybody is away for eight
+        # seconds and knocks at the same moment afterwards.
+        mark, restored = clocks(), {i: text(i).count('Crew line restored') for i in range(count)}
+        for link in links:
+            link.away(8)
+        # A home is taken down while nobody hears of it.
+        (work / 'go.raze').touch()
+        until('everybody is back after the host was away', lambda: all(text(i).count('Crew line restored') > restored[i] for i in range(1, count)), 45)
+        waits = sorted(float(line.split('after ')[1].split()[0]) for i in range(1, count) for line in text(i).splitlines()[-4000:] if 'Crew line restored' in line)[-count+1:]
+        print(f'GATHERING an outage of 8 s at the host cost {waits[0]:.1f} to {waits[-1]:.1f} s', flush=True)
+        time.sleep(3)
+        together('while the host was away', mark)
+        agree('after every line was cut')
+
+        # A rider leaves on purpose, in the middle of the others.
+        (work / 'go.quit').touch()
+        gone = players.pop(6)
+        if gone.wait(timeout=60) != 0:
+            raise RuntimeError('The rider failed to leave')
+        rest = [i for i in range(count) if i != 6]
+        until('a rider left and everybody else stayed', lambda: all(pilots(i) == count-1 for i in rest), 30)
+        time.sleep(5)
+        if any(pilots(i) != count-1 for i in rest):
+            raise RuntimeError('Someone else went with the rider')
+        (work / 'go.quit').unlink()
+
+        # One player is killed. Both start again, as new visits.
+        players[4].kill()
+        players[4].wait()
+        again(4)
+        again(6)
+        until('a killed player and the rider are back', lambda: all(pilots(i) == count for i in range(count)), 300)
+        until('both moving', lambda: all('REACHED moving' in text(i) for i in (4, 6)), 300)
+        time.sleep(15)
+        agree('for those who came late')
+        begun = watch()
+        measure('after the rejoin', 20)
+        time.sleep(float(os.environ.get('CREW_LONG', 30)))
+        smooth('after the rejoin', begun)
+        (work / 'go.end').touch()
+        for i, child in players.items():
+            if child.wait(timeout=60) != 0:
+                raise RuntimeError(f'{names[i]} failed at the end')
+        for line in text(0).splitlines():
+            if line.startswith('Crew link closed'):
+                print(line[:220], flush=True)
+    finally:
+        for child in players.values():
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+        for link in links:
+            link.close()
+
+
 def soak(player, port, work, logs):
     """Everything that needs the shipped runtime but no second player."""
     child = launch(player, work, logs, 'soak', port)
@@ -313,8 +606,8 @@ if __name__ == '__main__':
     pairs = {'pair': {}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}}
     wanted = sys.argv[1:] or ['pair']
-    if set(wanted) - {*pairs, 'crowd', 'soak'}:
-        sys.exit('usage: run.py [pair] [matched] [reverse] [far] [crowd] [soak]')
+    if set(wanted) - {*pairs, 'crowd', 'soak', 'ten'}:
+        sys.exit('usage: run.py [pair] [matched] [reverse] [far] [crowd] [ten] [soak]')
     # One slot covers the build and the players, so a busy machine cannot
     # throw a finished build away.
     held = slot()
@@ -342,6 +635,10 @@ if __name__ == '__main__':
                 elif kind == 'crowd':
                     crowd(player, port, run, logs / kind, 4)
                     print('PASS Four pilots on bad links')
+                elif kind == 'ten':
+                    count = int(os.environ.get('CREW_MANY', 10))
+                    gathering(player, port, run, logs / kind, count)
+                    print(f'PASS {count} pilots together')
                 else:
                     soak(player, port, run, logs / kind)
                     print('PASS Soak, sockets and fuzzing')

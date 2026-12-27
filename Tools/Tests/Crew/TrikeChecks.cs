@@ -216,7 +216,7 @@ namespace Heliopause
         void VerifyCrewRuts(int captain)
         {
             var probe=new GameObject("Rolling probe").transform;
-            int slot=1+crew.Pilot(captain).Dock, laid=0, ground=0, down=0;
+            int slot=1+captain, laid=0, ground=0, down=0;
             float deepest=0;
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
             // A frame shows each crewmate's trike once and ignores any more. Start

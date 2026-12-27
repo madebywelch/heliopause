@@ -87,7 +87,8 @@ namespace Heliopause
             hidden.Add(renderer);
         }
 
-        readonly List<View> views=new(CrewCoordinates.Capacity);
+        readonly List<View> views=new();
+        readonly Dictionary<int,View> byPeer=new();
         // Complete suits are for the nearest two on foot, for anyone in a seat,
         // for anyone holding something and, at any distance, for anyone on a line
         // or adrift. Everyone else belongs to the crowd, which can only walk.
@@ -133,11 +134,7 @@ namespace Heliopause
             second=b;
         }
 
-        View Find(int peer)
-        {
-            foreach(var view in views) if(view.Peer==peer) return view;
-            return null;
-        }
+        View Find(int peer) => byPeer.TryGetValue(peer,out var view) ? view : null;
 
         internal bool DeckPose(int peer,out Vector3 position,out Quaternion rotation)
         {
@@ -156,6 +153,7 @@ namespace Heliopause
             {
                 view=new View(pilot.Peer);
                 views.Add(view);
+                byPeer.Add(view.Peer,view);
             }
             view.Pilot=pilot;
         }
@@ -171,6 +169,7 @@ namespace Heliopause
             {
                 if(views[i].Pilot!=null) continue;
                 views[i].Dispose();
+                byPeer.Remove(views[i].Peer);
                 views.RemoveAt(i);
             }
 
@@ -208,6 +207,7 @@ namespace Heliopause
             HullForm.HideNeighbour();
             foreach(var view in views) view.Dispose();
             views.Clear();
+            byPeer.Clear();
             first=second=null;
             while(wardrobe.TryPop(out var spare)) spare.Dispose();
             if(game.Throng==crowd) game.Throng=null;
@@ -228,7 +228,7 @@ namespace Heliopause
             CrewSuit suit;
             VisorHinge glass;
             internal float Range { get; private set; }=float.PositiveInfinity;
-            CrewMotion replay;
+            readonly CrewMotion replay=new();
             internal Vector3 position;
             internal Quaternion rotation;
             internal bool visible;
@@ -236,7 +236,7 @@ namespace Heliopause
             // Smoothed in whatever the feet belong to, a deck or the ground.
             Vector3 feet, walking;
             Quaternion facing;
-            Place spot;
+            readonly CrewPath steps=new();
             // As drawn, in the observer's frame.
             Vector3 drawn, pace;
             Quaternion heading=Quaternion.identity;
@@ -250,7 +250,7 @@ namespace Heliopause
             {
                 ref var frame=ref Pilot.Frame;
                 if(origin==null || origin==this || frame.Lost ||
-                    !CrewCoordinates.Relative(observer,frame,out position,out rotation))
+                    !CrewCoordinates.Drawn(observer,frame,out position,out rotation))
                 {
                     visible=origin==this && !frame.Lost;
                     external=false;
@@ -259,17 +259,20 @@ namespace Heliopause
                     ship?.Hide();
                     return;
                 }
+                bool begins=!external;
+                external=visible=true;
+                var game=display.game;
+                // Out of sight. The place still counts for whoever came in it.
+                if((game.eyes.transform.position-position).sqrMagnitude>CrewInterest.Sight*CrewInterest.Sight) { ship?.Hide(); return; }
                 // Replay in the captain's planetary frame. Apply the observer's
                 // latest pose only once so the deck and everyone on it turn together.
-                var motion=replay.Sample(frame,Time.unscaledTimeAsDouble,!external);
-                if(CrewCoordinates.Relative(observer,motion,out var p,out var q))
+                var motion=replay.Sample(frame,Time.unscaledTimeAsDouble,begins,true);
+                if(CrewCoordinates.Drawn(observer,motion,out var p,out var q))
                 {
                     position=p;
                     rotation=q;
                 }
                 else motion=frame;
-                external=visible=true;
-                var game=display.game;
                 var model=display.Vessel(Pilot.Sounder);
                 ship??=new CrewShip(game,model);
                 var damage=game.Crew.Get<CrewDamage>()?.For(Peer);
@@ -313,9 +316,8 @@ namespace Heliopause
                 {
                     if(ground)
                     {
-                        spot=Place.Of(observer).Tread(observer.Rotation*drawn);
-                        facing=(observer.Rotation*heading).normalized;
-                        walking=observer.Rotation*pace;
+                        steps.Begin(frame.Epoch,frame.Spot,frame.Stride,frame.Heading.normalized,Time.unscaledTimeAsDouble,
+                            Place.Of(observer).Tread(observer.Rotation*drawn),(observer.Rotation*heading).normalized);
                     }
                     else
                     {
@@ -330,11 +332,14 @@ namespace Heliopause
                 seated=frame.Seated;
                 if(ground)
                 {
-                    var step=Vector3.zero;
-                    snap|=!CrewCoordinates.Translate(spot,frame.Spot,out step,out _) || step.sqrMagnitude>4;
-                    spot=snap ? frame.Spot : spot.Offset(step*blend);
-                    walking=snap ? frame.Stride : Vector3.Lerp(walking,frame.Stride,blend);
-                    facing=snap ? frame.Heading.normalized : Quaternion.Slerp(facing,frame.Heading.normalized,blend);
+                    if(snap) steps.Clear();
+                    var spot=frame.Spot;
+                    walking=frame.Stride;
+                    facing=frame.Heading.normalized;
+                    steps.Sample(frame.Epoch,ref spot,ref walking,ref facing,walking.sqrMagnitude<1e-4f,Time.unscaledTimeAsDouble,true);
+                    // A guess follows the ground instead of the last slope.
+                    if(steps.Gliding)
+                        spot=new Place(spot.World,spot.East,spot.North,frame.Spot.Level+OceanWorld.Height(spot.East,spot.North)-OceanWorld.Height(frame.Spot.East,frame.Spot.North));
                     if(!CrewCoordinates.Relative(observer,spot,out drawn,out turn)) drawn=target;
                 }
                 else

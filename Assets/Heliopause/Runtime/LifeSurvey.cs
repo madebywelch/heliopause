@@ -378,12 +378,12 @@ namespace Heliopause
         // Fill the draws for a ring. The lattice knows which of its nodes suit the
         // species, so those come first. The rest fall anywhere. A wader's places
         // slide down the beach to the depth it needs.
-        static void Gather(int species,int role,double east,double north,float near,float far,uint key,uint call)
+        static IEnumerable<int> Gather(int species,int role,double east,double north,float near,float far,uint key,uint call)
         {
             for(int i=0;i<Draws;i++) draw[i]=new LifeSite{Score=-1};
             int n=0,reach=(int)Math.Ceiling(far/cell),centre=Node(east,north);
             var suit=suits[species];
-            if(far<=1) { draw[0]=new LifeSite{East=east,North=north}; return; }
+            if(far<=1) { draw[0]=new LifeSite{East=east,North=north}; yield break; }
             if(species==Tidecrown && role!=Nursery)
             {
                 float depth=role is FeedA or FeedB?-.36f:.70f;
@@ -392,10 +392,11 @@ namespace Heliopause
                 {
                     var (e,z)=shore[(first+i*7)%shore.Count];
                     float d=Apart(e-east,z-north);
-                    if(d<near || d>far || !Within(e,z) || !Wade(ref e,ref z,depth)) continue;
-                    draw[n++]=new LifeSite{East=e,North=z};
+                    if(d<near || d>far || !Within(e,z)) continue;
+                    if(Wade(ref e,ref z,depth)) draw[n++]=new LifeSite{East=e,North=z};
+                    yield return 0;
                 }
-                return;
+                yield break;
             }
             if(suit!=null && role!=HerdHome.Water && !(species==Ledgehorn && role==Haunt)) for(int b=-reach;b<=reach;b++)
             for(int a=-reach;a<=reach;a++)
@@ -481,7 +482,7 @@ namespace Heliopause
                 {
                     if(pass==0) (ce,cn,near,far)=(qe,qn,16,46);
                     else if(stalks) (ce,cn,near,far,call)=(ground.sites[Bed].East,ground.sites[Bed].North,ways.Near,ways.Far,call+1);
-                    Gather(species,role,ce,cn,near,far,key,call);
+                    foreach(var _ in Gather(species,role,ce,cn,near,far,key,call)) yield return 0;
                     yield return 0;
                     for(int i=0;i<Draws;i++)
                     {

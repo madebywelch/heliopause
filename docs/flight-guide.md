@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0061 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0062 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -412,7 +412,7 @@ The suit supplies **10 minutes** of oxygen where you cannot breathe: outside, in
 
 ## Fly with friends
 
-One host and up to three guests can fly together. Everyone needs the same build on a trusted private network. Each installation saves a pilot name and, for each host address, a private key that lets you return as the same pilot. Sessions use direct TCP on port 47835 with no accounts, authentication, encryption or relay. Keep this port private.
+One host and their guests can fly together. How many depends on the host's computer and connection. Ten have been tested. If your connection breaks, stay in the game. It reconnects by itself for up to 30 seconds and keeps your place. Everyone needs the same build on a trusted private network. Each installation saves a pilot name and, for each host address, a private key that lets you return as the same pilot. Sessions use direct TCP on port 47835 with no accounts, authentication, encryption or relay. Keep this port private.
 
 1. Choose **Multiplayer** on the title screen. Enter a pilot name, check **Your address** and choose **Start hosting**. The host binds only that address. Use your LAN or private VPN IPv4 address. The address 127.0.0.1 stays on one machine.
 2. Press **F2** to copy the address. Friends choose **Multiplayer**, **Join a session**, enter the host address and click **Join flight**. Each pilot starts in their own ship in a nearby clearing.

@@ -18,6 +18,8 @@ namespace Heliopause
         {
             internal readonly Queue<(int world,int slot,GroundStroke mark)> due=new();
             internal uint request;
+            // Requests may be missing after a broken line, never repeated.
+            internal bool gap;
         }
 
         readonly Dictionary<int,Cursor> cursors=new();
@@ -88,7 +90,15 @@ namespace Heliopause
             foreach(var pair in cursors) Flush(pair.Key,pair.Value);
         }
 
-        internal override void Joined(int peer) => Flush(peer,Track(peer));
+        // Also after a broken line. Then all of it goes out again.
+        internal override void Joined(int peer)
+        {
+            cursors.Remove(peer,out var before);
+            var cursor=Track(peer);
+            cursor.request=before?.request??0;
+            cursor.gap=cursor.request!=0;
+            Flush(peer,cursor);
+        }
 
         internal override void Left(int peer) => cursors.Remove(peer);
 
@@ -141,6 +151,8 @@ namespace Heliopause
             for(int i=0;i<count;i++)
             {
                 var (world,slot,mark)=incoming[i];
+                // The same ground a second time, after a broken line.
+                if(ImpactField.Has(world,slot,mark)) continue;
                 ImpactField.Apply(world,slot,mark);
                 // The history of a late join arrives silently.
                 if(listening>3) game.weather.Crash.Echo(game,world,mark);
@@ -183,7 +195,8 @@ namespace Heliopause
             if(pilot==null) return Verdict.Ignored;
             var cursor=Track(source);
             if(sequence<=cursor.request) return Verdict.Ignored;
-            if(sequence!=cursor.request+1) return Verdict.Malformed;
+            if(sequence!=cursor.request+1 && !cursor.gap) return Verdict.Malformed;
+            cursor.gap=false;
             cursor.request=sequence;
             var f=pilot.Frame;
             if(pilot.Aboard!=source || f.World!=world || f.InTransfer || f.Orbit) return Verdict.Ignored;

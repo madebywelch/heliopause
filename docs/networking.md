@@ -4,7 +4,9 @@
 
 Work out what you can. Send only decisions. Give every fact one named writer.
 
-Today one player hosts up to three guests over TCP on a private network. The rules below do not depend on that. They stay the same if a dedicated server, or many, later runs the world.
+Today one player hosts the others over TCP on a private network. How many fit follows from that machine and its line, not from a number in the code. The rules below stay the same if a dedicated server, or many, later runs the world.
+
+One rule carries the rest: what a player costs must follow from who is near them, never from how many are in the session.
 
 ## Before adding a shared feature
 
@@ -13,8 +15,8 @@ Answer these in the change that adds it.
 1. **Can the other machine work it out?** Same place, same time and same seed give the same terrain, weather, sea, growth and animals. Send nothing for those.
 2. **Who writes it?** Exactly one machine. See [the table](#who-owns-what).
 3. **What kind of news is it?** Latest value, ordered fact or request.
-4. **Where is it?** On a deck, in ship metres, or on a planet, as a `Place`. Never both. Ships drop out of view beyond 2 km. People do not, so measure from where someone stands (`CrewSession.Nearby`), never from their ship. Turn local metres on the ground into a `Place` with `Tread`, because each machine lays its terrain out flat. A metre north is as long there at any latitude as at the equator, up to the height where ships begin to fly round the sphere (`CrewCoordinates.Girth`).
-5. **Who needs to hear it?** Everyone nearby, everyone, or only the host.
+4. **Where is it?** On a deck, in ship metres, or on a planet, as a `Place`. Never both. People walk and ride far from their ships, so measure from where someone stands (`CrewSession.Nearby`), never from their ship. Turn local metres on the ground into a `Place` with `Tread`, because each machine lays its terrain out flat. `CrewCoordinates.Drawn` puts a ship on that ground, and `Lay` a trike that is far from its ship.
+5. **Who needs to hear it, and from how far?** Name the metres in the contract row. Everyone is the expensive answer.
 
 Then build it from these parts.
 
@@ -22,7 +24,8 @@ Then build it from these parts.
 | --- | --- | --- |
 | [`CrewWire`](../Assets/Heliopause/Runtime/CrewWire.cs) | Any new message | Write one walk. It checks, writes and reads. Do not add a second list of ranges. |
 | [`CrewSnapshots`](../Assets/Heliopause/Runtime/CrewSnapshot.cs) | Anything that moves | Add the field to a part of `CrewFrame`. Parts are sent whole, only when their bits change, until acknowledged. |
-| [`CrewSession.Contract`](../Assets/Heliopause/Runtime/CrewReplica.cs) | World and ship state with its own channel | Add a row. It states the flow, the writer and a version. |
+| [`CrewSession.Contract`](../Assets/Heliopause/Runtime/CrewReplica.cs) | World and ship state with its own channel | Add a row. It states the flow, the writer, a version and, if the fact matters only nearby, a reach in metres. |
+| [`CrewPlayback`](../Assets/Heliopause/Runtime/CrewPlayback.cs) | Drawing anything that moves on another machine | Give it a pose, a speed and a time. It hides uneven gaps, lost seconds and slow rates. |
 | [`CrewRequest`](../Assets/Heliopause/Runtime/CrewRequest.cs) | Asking another machine to act | Ask for an end state and say what was seen. Return exactly one `CrewAnswer`. |
 | [`Place`](../Assets/Heliopause/Runtime/CrewPlace.cs) | Any position on a planet | Pass the world. Never read `OceanWorld.World` in shared code. |
 | `BinarySystem.Time` | Any shared moment | One clock for planets, weather, growth and sea. A pilot's own 30x orbit never moves it. |
@@ -32,8 +35,8 @@ Raise the layout or version number next to any walk or channel whose bytes chang
 ### Flows
 
 - **Stream**: sampled over and over. A stalled peer skips it. Animals, fish, boot prints.
-- **State**: the newest value wins, but it is sent once, when it changes. Never leave one out or filter it by distance. A pilot who arrives later would never learn it. Damage, gear, switches, vehicles.
-- **Log**: every record counts, in order. Craters, felled trees, deaths.
+- **State**: the newest value wins, but it is sent once, when it changes. Give the row a reach and the host keeps the newest record of each pilot. Whoever comes that near gets it, however old it is, so nobody misses one by arriving late. Do that only if every record says all there is to say. Damage, gear, switches, vehicles, shared places. A pilot may have several records in one channel, one for each vehicle for example. Then override `Slot`. What stands far from its owner, such as a vehicle that was left behind, says so in `Apart` and reaches everybody. Without a reach every record goes to everybody at once. Fuel cells.
+- **Log**: every record counts, in order. Changes to the ground, felled trees, deaths, homes. A newcomer gets the history in pieces, after everything that is happening now. New records of that channel wait behind it. Send them in the host's name. Whoever asked for one may have left before a newcomer gets to it, and a guest closes the line on a record about nobody.
 
 ### Verdicts
 
@@ -53,7 +56,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Plant sites and ages, animal identities, prices | Nobody. Derived. | Not sent |
 | Footprint shape, tyre marks, springs, breath, clouds, sound | Nobody. Derived. | Never sent |
 | Session time, pilot numbers, landing sites | Host | Welcome, then a probe once a second |
-| Party, boarding, names, docks, test weather front | Host | Roster, when it changes |
+| Party, boarding, names, landings, test weather front | Host | Roster, one record per pilot, when that record changes |
 | Changes to the ground, felled trees, deaths | Host. Guests ask. | Log |
 | Ship collisions | Host | Log |
 | Ship pose, drive, doors, air, water, reactor | Its pilot | Snapshot |
@@ -64,19 +67,40 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Air going out before a door opens | Nobody. A passenger sees a room open to space while every door is shut. | Not sent |
 | A pilot's shared places on the map | That pilot | State, whole list, on change. Private places are never sent. |
 | A freight case, also on the bed of a vehicle | The captain who booked it | Cargo facts, when they change |
-| Live animals and fish | One nearby pilot, the lowest number in range | Stream |
+| Live animals and fish | One nearby pilot, the lowest number in range | Stream. Whole animals every 1.5 s, in between only the steps of those that moved. |
 
 The pilot simulates, the host judges, and the host alone commits anything of shared value. The host does not fly the ships. Contact flight depends on frame rate and Unity physics, so replaying a pilot's inputs elsewhere gives a different path.
 
 ## How a session runs
 
-**Door.** A guest sends its build, protocol number, name and secret. The host answers with a pilot number, the clock, the landing sites and 256 ground heights, or with a reason: Build, Protocol, Full, Name, Timeout or Replaced. The guest refuses ground that differs by more than 1 cm. Eight sockets at most can wait outside. A ninth displaces the oldest of them and never a member of the crew.
+**Door.** A guest sends its build, protocol number, name and secret. The host answers with a pilot number, the clock, the landing sites and 256 ground heights, or with a reason: Build, Protocol, Full, Name, Timeout or Replaced. Full means that the host's line, its time per frame or the ground has no room for one more. See `CrewLimits`. A single slow frame never counts as full, because friends who join together cause a few. The guest refuses ground that differs by more than 1 cm. Sixty-four sockets at most can wait outside. One more displaces the oldest of them and never a member of the crew.
 
 **Pilot number.** Every message calls a pilot by number. It is public and lasts for the session. A connection has its own private number that only `CrewTransport` and the code that calls it can see. The guest makes a secret for each host address and sends it only in the greeting. A returning secret gets its number and pack back, and replaces its old connection at once. On an unencrypted network the host, and anyone recording traffic, can still read that secret.
 
 **Order.** Facts go before anything that depends on them. Within one send: roster or cargo, then snapshots, then channels.
 
-**Snapshots.** Fifteen times a second each part of each pilot is rounded and compared. A parked ship sends nothing. Each link gets the parts newer than those it acknowledged. At most eight snapshots are in flight. A stalled peer gets one a second, then one current picture. Joining, stalling and resuming are the same case.
+**Lists.** Twice a second [`CrewInterest`](../Assets/Heliopause/Runtime/CrewInterest.cs) sorts everybody for each listener by how large they look. A ship counts from twelve times as far as a suit.
+
+| Who | Samples a second |
+| --- | --- |
+| On the same deck, and the nearest 8 | 15 |
+| Up to 32 within 60 m | 7.5 |
+| The next 128 within 250 m, ships within 2.2 km | 5 |
+| Up to 512 within 2.2 km | 1 |
+| The rest of this planet | 0.2 |
+| Other planets | 0.07 |
+
+**Snapshots.** Fifteen times a second each part of each pilot is rounded and compared. A parked ship sends nothing. Each link gets what is newer than what it has, from its own list. Air, water and power go only to people aboard. About once a second a moving pilot has a key, a whole pose. In between go small changes from that key, encoded once and copied to every listener ([`CrewChange`](../Assets/Heliopause/Runtime/CrewChange.cs)). They round to 4 mm. Whatever stops is sent whole once more, so rest is exact. Joining, stalling and resuming are the same case.
+
+**Budget.** Each link fills at up to 64 KB/s and falls to 12 when bytes wait behind the socket. Answers and requests come first, then the eight nearest, then anyone new, then whoever has waited longest for their share, then kept facts, then history.
+
+**Playback.** Others are drawn a little in the past, by the gap between their samples: about 0.1 s nearby and 1 s at the horizon. Without news a ship glides on for a second and comes to rest by 2.5 s, never below the ground. News is eased in. Collisions use the raw poses.
+
+**A broken line.** The guest keeps the world and knocks again after 0.25, 0.5, 1 and 2 seconds, for up to 30. The host keeps the seat for 60. Nobody else sees them leave. The new link starts empty and fills like any other. A pilot who quits says so and leaves at once. A line that is silent for 6 s counts as broken.
+
+- After 3 s the roster says that the pilot is away (`CrewPilot.Away`), and the next pilot nearby runs the animals. The place, the ship and the seat stay.
+- A guest counts its calls. An abandoned one can get through last and must not take the seat from a later one, so the host drops it.
+- Requests for a log (craters, felled trees, tracks) wait on the guest, 64 at most, and go out after its first pose. Any other request fails after three seconds, as always.
 
 **Requests.** The asker's body travels with the request, so nothing depends on a pose arriving first. No answer within three seconds is reported to the player. The host allows 20 a second, in bursts of 40.
 
@@ -97,25 +121,52 @@ Standalone players on one Mac Studio. The old figures come from build 0021 with 
 | Shared clock at 200 ms round trip | 100 ms late * | 1 to 6 ms off, 7 at worst |
 | Head-on collisions that register at 150 ms | 23 of 30 * | 30 of 30 * |
 
-In the soak, on virtual time, four pilots with a door, a walker, a low pass and an orbit need 2 KB/s per guest. The host spends 0.06 ms a send. With nothing left out by distance, 16 pilots need 8 KB/s per guest and 64 need 33 KB/s, which is why reach comes next. The pose error added by the wire stays under 1 mm. After loss, reordering, stalls and reconnects every view ends equal to its owner's.
+In the soak, on virtual time, four pilots with a door, a walker, a low pass and an orbit need 1.2 KB/s per guest. The pose error added by the wire stays under 15 mm for something moving and is zero at rest. After loss, reordering, stalls and reconnects every view ends equal to its owner's.
+
+Simulated players around the shipped host code and real sockets, everybody on one square, with a herd and one trike in twenty. Plain .NET on a busy Mac Studio. The same soak takes about two and a half times as long in the built game, 2.9 ms for 100 players.
+
+| Players in one place | To each guest | From the host | Host main thread, one send of fifteen a second |
+| --- | --- | --- | --- |
+| 10 | 7 KB/s | 0.5 Mbit/s | 0.14 ms |
+| 30 | 9 KB/s | 2.1 Mbit/s | 0.31 ms |
+| 100 | 16 KB/s | 13 Mbit/s | 1.3 ms |
+| 300 | 25 KB/s | 59 Mbit/s | 6.7 ms |
+
+Real copies of the game on one busy Mac Studio, without a picture. Every guest has a home line of 20, 60 or 120 ms with jitter and resent pieces. Three walk together, two or more ride trikes, some hover and some are 1 to 2.5 km away.
+
+| Real copies | To each guest | From the host | Host's network work a frame, mean and worst second | Drawn from the real path | Behind |
+| --- | --- | --- | --- | --- | --- |
+| 10 | 2 to 12 KB/s | 0.5 to 0.7 Mbit/s | 0.4 to 1.4 ms, 2.9 ms | 2 cm walkers, 13 cm trikes, 11 cm ships | 0.3 s |
+| 20 | 2 to 12 KB/s | 1.3 to 1.7 Mbit/s | 0.7 to 1.1 ms, 1.5 ms | the same | 0.3 s |
+
+Nobody stood still or jumped in more than 0.2% of the pictures, and nobody was missing from the screen for longer than three. With half of the lines silent for 0.5 to 4 s at a time, others stand still in 2 to 5% of the pictures and catch up in steps of at most 8 m. A trike that turns during such a silence is drawn up to 60 m off until news comes. A cut line is back after 0.5 to 1 s. After an outage of 8 s at the host, everybody is back within 10.5 s.
 
 ## Known limits
 
 - Every distance rule trusts the position a client reports. A modified client can move impossibly, ignore damage or refill its air. That is acceptable among friends and has to change before strangers join.
 - Nothing is encrypted. Play on a private network.
-- A guest hears about every pilot, however far away. That is fine for four. The soak shows it growing in step with the crew.
+- The transport is still TCP. One lost packet delays everything behind it, so poor and distant lines feel worse than they need to.
+- Beyond 672 pilots in sight of one listener the farthest are heard every 5 s only, and may be drawn standing.
+- Fuel cells travel as one list with room for 227. After about 56 Sounders a further one starts without cells, sooner if they own more vehicles.
+- A reconnect sends the whole history again. Most of it is trodden ground, up to 160 KB. It comes in pieces behind live news and does no harm twice, but a cursor per pilot would save it.
+- What a guest asked in the last moment before its line broke can be lost. The world stays the same for everybody. A crew share paid in that moment is lost too.
+- From the fifth pilot on, each group of four new landings clears trees and rocks there, and every machine lays its plants out again once.
 - Weather noise takes a 32-bit time. It would move in visible steps after about two weeks of one session. A session starts at zero and ends with its host, so nothing reaches that yet.
-- Undocked vehicles still travel in their ship's frame and will move with it if it rocks. A rider is not drawn for someone whose own ship is more than 2 km from the rider's.
-- Animal and fish records are the largest stream now.
+- Undocked vehicles still travel in their ship's frame and will move with it if it rocks.
+- A host still flies a ship and draws a picture. `CrewInterest`, `CrewSnapshots`, `CrewFacts`, `CrewBudget` and `CrewPlayback` do not need either. `CrewSession` still does.
 
 ## The route to many players
 
 Each step waits until the one before it is measured and needed.
 
-1. **Reach.** Full rate aboard or within 2 km, once a second farther off on the same world, facts only elsewhere.
+1. **Reach.** Done. See Lists.
 2. **Better four-player play.** The host names who runs the animals. Damage, supplies and paid cargo survive a dropped link. The host counts impossible moves. Other ships are drawn slightly in the past so that a deck and the people on it share one instant.
-3. **A host without a camera or a pilot.** This is the real structural change. `CrewSession` still reaches into the cabin, the cargo bay and the weather. Write new host code as plain C# that takes the world as a parameter.
-4. **A saved shared world**, with credits held by that world.
+3. **A host without a camera or a pilot.** This is the real structural change. `CrewSession` still reaches into the cabin, the cargo bay and the weather. Write new host code as plain C# that takes the world as a parameter. In this order:
+   - `CrewHost`: door, seats, party, roster, budgets and lists. It needs a clock, a seed and the landings, and nothing else from `Expedition`. Today it asks for a pose of its own, a notice on the screen and the freight of its own ship.
+   - Pilot 0 stops being a player. Number the first guest 1, as now, and let nobody be 0. Then no rule may treat 0 as somebody nearby.
+   - The logs. Craters and contacts already work from numbers alone. Felled trees and trodden ground live in `FloraField`, a component in the scene. Deaths ask `FaunaField`. Give each a plain ledger that the scene reads.
+   - `OceanWorld.World` is one static planet. Landing places, animals and tracks use it. Pass the planet instead, or run one process per planet.
+4. **A saved shared world**, with credits held by that world. To save, all at one moment: seed and clock, craters, felled trees, deaths, trodden ground, fuel cells, homes, landing places, and per pilot the secret as a hash, number, pack, ship pose, damage, cargo and credits. `JourneyStore` already writes a file that survives a crash half way. Save on a timer and on quit, and keep the last few. The clock must then run past two weeks, see the weather noise under known limits.
 5. **Datagrams**, from a maintained library with encryption. Snapshots already survive loss, repeats and reordering. Facts and requests need the library's ordered channel. The change stays inside `CrewTransport`.
 6. **One host process per planet.** One process can hold one active world today. A warp hides the handover.
 7. **Several processes for one planet**, only when one is measured to be full. Hand over a whole ship with everyone aboard. `Place` is the key that divides the world.

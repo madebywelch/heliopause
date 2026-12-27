@@ -208,6 +208,14 @@ namespace Heliopause
                 (!f.Floating || !f.Seated && !f.Grounded);
         }
 
+        // One part on its own is within its ranges.
+        internal static bool Fits(Part part,in CrewFrame frame)
+        {
+            var f=frame;
+            Walk(part,check.Check(),ref f);
+            return check.Ok;
+        }
+
         // A hull at rest is as true now as when it was last heard from. Its
         // owner has stopped sending because nothing about it has changed.
         internal readonly double At(double now) =>
@@ -283,6 +291,9 @@ namespace Heliopause
         // False until this pilot's first snapshot. There is no pose to draw,
         // board or measure from before that.
         [NonSerialized] internal bool Heard;
+        // The line has been broken for longer than a hiccup. The seat is kept,
+        // but nobody may wait for this pilot to run anything they share.
+        [NonSerialized] internal bool Away;
     }
 
     public enum CrewAction { Invite, Accept, Decline, Leave, Board, Return, Hatch, Remove }
