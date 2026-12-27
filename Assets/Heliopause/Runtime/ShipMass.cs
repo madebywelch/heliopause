@@ -2,28 +2,24 @@ namespace Heliopause
 {
     public readonly struct ShipMass
     {
-        // Design masses. Drive and drag coefficients are calibrated against
-        // a provisioned Kestrel with an empty freight rack.
-        const float KestrelDry=14500, SounderDry=16300;
-        const float Reference=KestrelDry+WaterState.FreshCapacity;
-        readonly bool sounder;
-        public float DryKg => sounder?SounderDry:KestrelDry;
+        // Drive and drag coefficients are calibrated against a provisioned
+        // Kestrel with an empty freight rack.
+        static float Reference => ShipType.Kestrel.DryKg+WaterState.FreshCapacity;
+        readonly ShipType ship;
+        public float DryKg => ship.DryKg;
         public readonly float WaterKg, TrikeKg, CargoKg, CellKg;
         public float PayloadKg => TrikeKg+CargoKg+CellKg;
         public float Kilograms => DryKg+WaterKg+PayloadKg;
         public float AccelerationScale => Reference/Kilograms;
-        // The wider freighter presents more area to the air. Its aft hold
-        // also adds more rotational inertia per kg than a midships rack.
-        public float DragScale => AccelerationScale*(sounder?1.10f:1);
+        public float DragScale => AccelerationScale*ship.Drag;
         // The struts are charged for the ship as delivered, with full tanks.
         internal float StrutLoad => Kilograms/(DryKg+WaterState.FreshCapacity);
-        // Freight stands in the stern hold, 12 m behind the centre of the gear.
-        internal float Trim => sounder?-12*PayloadKg/Kilograms:0;
-        public float TurnScale => Reference/(Kilograms+(sounder?PayloadKg:0));
+        internal float Trim => ship.CargoArm*PayloadKg/Kilograms;
+        public float TurnScale => Reference/(Kilograms+ship.CargoInertia*PayloadKg);
 
         internal ShipMass(bool sounder,WaterState water,float trikeKg,float cargoKg,float cellKg=0)
         {
-            this.sounder=sounder;
+            ship=ShipType.Of(sounder);
             WaterKg=(float)(water.Fresh+water.Grey+water.Black);
             TrikeKg=trikeKg;
             CargoKg=cargoKg;

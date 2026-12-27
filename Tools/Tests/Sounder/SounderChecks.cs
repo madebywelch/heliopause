@@ -15,6 +15,8 @@ namespace Heliopause
     {
         static partial void CheckWaterline(KestrelModel ship);
         static partial void CheckPressure(KestrelModel ship);
+        static partial void CheckType(KestrelModel ship);
+        static partial void Record(string label,KestrelModel ship,Transform rig,string folder);
 
         static void Require(bool condition,string label)
         {
@@ -47,6 +49,7 @@ namespace Heliopause
                 Require(model.Parts.Count(p=>p.Material=="K / silica laminate")==2,label+" panoramic glass");
                 CheckWaterline(model);
                 CheckPressure(model);
+                CheckType(model);
                 var lenses=model.Parts.Where(p=>p.Name.StartsWith("Refractor")).ToArray();
                 Require(lenses.Length==20 && lenses.Select(p=>p.Name).Distinct().Count()==20,label+" unique lights");
                 var lights=lenses.Select(p=>p.Bounds.center).ToArray();
@@ -66,6 +69,7 @@ namespace Heliopause
                 if(heavy) CheckBay(model,donor);
                 else Require(plating.Length==0,"survey cutter has no freighter parts");
                 KestrelWalk.Build(rig);
+                Record(label,model,rig,captures);
                 var group=rig.Find(KestrelWalk.StructureName+"/Sounder hull");
                 Require((group!=null)==heavy,label+" walking surfaces");
                 if(heavy)

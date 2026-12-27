@@ -8,10 +8,9 @@ namespace Heliopause
     [AutoStaticsCleanup]
     public static partial class Sounder
     {
-        public static bool Active {get;private set;} =
-            System.Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")=="Sounder";
+        public static bool Active => Fleet.Chosen==ShipType.Sounder;
 
-        public static void Select(bool active) => Active=active;
+        public static void Select(bool active) => Fleet.Select(active?ShipType.Sounder:null);
 
         public static void BuildWalk(Transform parent)
         {

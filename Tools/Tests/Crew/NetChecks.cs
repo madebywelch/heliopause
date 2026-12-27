@@ -288,7 +288,7 @@ namespace Heliopause
                 CrewRequest.Walk(w.Write(),ref ask);
                 request=unchecked(request*31+Hash(w.Written));
             }
-            var hello=new CrewHello { Build="0021",Protocol=77,Name="Rowan",Secret=new Guid(1,2,3,4,5,6,7,8,9,10,11),Sounder=true };
+            var hello=new CrewHello { Build="0021",Protocol=77,Name="Rowan",Secret=new Guid(1,2,3,4,5,6,7,8,9,10,11),Ship=ShipType.Sounder.Id };
             CrewHello.Head(w.Write(),ref hello);
             uint head=Hash(w.Written);
             CrewHello.Rest(w,ref hello);
@@ -296,7 +296,7 @@ namespace Heliopause
             CrewWelcome.Walk(w.Write(),ref welcome);
             uint door=Hash(w.Written);
             string now=$"{CrewFrame.Layout}:{frame:x8} {CrewRequest.Layout}:{request:x8} {CrewWelcome.Layout}:{door:x8} head:{head:x8}";
-            const string golden="2:503d4a34 1:0879a7d5 1:59da97d3 head:251fb4aa";
+            const string golden="3:370201ae 1:0879a7d5 1:59da97d3 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
             verify(CrewSession.Protocol!=0,$"protocol {CrewSession.Protocol:x8}");
         }

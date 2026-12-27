@@ -10,6 +10,9 @@ namespace Heliopause
         internal const int Schema=1;
         public int Version;
         public uint Seed;
+        // Saves from before ship numbers have only the flag. It is still
+        // written, so that the build before this one can open these two ships.
+        public int Ship;
         public bool Sounder;
         public int Credits, Focus;
         public Shipment[] Cargo;
@@ -17,6 +20,8 @@ namespace Heliopause
         public int Selected;
         public double Reserve, Suit, Oxygen;
         public int Target;
+        // Older saves always held a target, chosen by the pilot or not.
+        public bool Plotted;
         public List<SurfacePinRecord> SurfacePins;
         public double Epoch;
         public float Weather;
@@ -34,10 +39,18 @@ namespace Heliopause
         public bool FrameEroded;
         public HullDamage.StrikeRecord[] Strikes;
 
+        // Null for a ship this build does not know.
+        internal ShipType Hull => Ship==0?ShipType.Of(Sounder):ShipType.Find(Ship);
+        // Builds from before ship numbers would fly any later ship as a Kestrel.
+        // Its saves carry a version they refuse.
+        internal static int SchemaFor(int ship) => ship>ShipType.Sounder.Id?2:Schema;
+
         internal bool Valid()
         {
-            int capacity=Sounder?3:1;
-            if(Version!=Schema || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
+            var hull=Hull;
+            if(hull==null || Sounder!=(hull==ShipType.Sounder)) return false;
+            int capacity=hull.Bays;
+            if(Version!=SchemaFor(Ship) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
                 !SurfacePinRecord.Valid(SurfacePins) ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&
                   Charge is >=0 and <=PowerSupply.CapacityKWh && Heat is >=0 and <=1 &&
@@ -45,7 +58,7 @@ namespace Heliopause
                   Pressure is >=0 and <=250 && LostGear is >=0 and <=15 &&
                   Suit is >=0 and <=600 && Oxygen is >=0 and <=100 && Credits>=0) ||
                 Air.Present && (!Air.Valid || !Tanks.Valid || !(TrikeAir is >=0 and <=TrikeTether.Capacity)) ||
-                !Trike.Valid(Sounder) || !CellRecord.Valid(Cells,Sounder) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
+                !Trike.Valid(hull.Trike) || !CellRecord.Valid(Cells,hull.Trike) || !Inventory.ValidPack(this) || Strikes==null || Strikes.Length>HullDamage.Limit ||
                 Cargo==null || Cargo.Length>capacity) return false;
             foreach(var strike in Strikes) if(!strike.Valid) return false;
             foreach(var cargo in Cargo)

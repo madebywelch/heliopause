@@ -22,7 +22,7 @@ namespace Heliopause
             if(!AtTitle || EnteringWorld || nextSite.HasValue || Crew.Connecting || Crew.MenuOpen) return;
             entry=new WorldEntry(eyes,weather.GetComponent<FloraField>(),pendingResolution);
             pendingResolution=0;
-            if(!PrepareFlight(Departure.Solo,PreviewSounder,siteSeed) && entry.Load==null)
+            if(!PrepareFlight(Departure.Solo,PreviewShip,siteSeed) && entry.Load==null)
                 EndWorldEntry();
         }
 

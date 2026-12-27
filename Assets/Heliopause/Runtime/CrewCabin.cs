@@ -105,6 +105,9 @@ namespace Heliopause
             Power.Follow(frame);
             bool wasOpen=!seal.enabled;
             ApplyCabin(frame,changed,live!=Power.Live);
+            // The wire names the destination. Range, angle and lane follow
+            // from the pose, so a passenger reads what the captain reads.
+            if(InOrbit) Route.Observe(Path,Attitude,Warp);
             // Outside includes the moving stern treads. Only return a walker
             // to the aisle if the ground under them has left the ship.
             bool stranded=!frame.Landed && Outside && (frame.Orbit
@@ -334,7 +337,7 @@ namespace Heliopause
     {
         internal void CapturePassage(ref CrewFrame frame)
         {
-            frame.TargetWorld=TargetWorld;
+            frame.TargetWorld=Active || DestinationSet?TargetWorld:-1;
             if(!Active) return;
             frame.InTransfer=true;
             frame.TransferTime=clock;
@@ -345,13 +348,13 @@ namespace Heliopause
 
         internal void Follow(in CrewFrame frame,Orbit path)
         {
-            selected=frame.TargetWorld;
+            int target=selected=frame.TargetWorld;
             Active=frame.InTransfer;
             SetFrame(frame.Orbit?path:null);
-            OrbitalHop=Active && selected==frame.World && frame.Altitude<=ProximityFlight.DeepAltitude;
+            OrbitalHop=Active && target==frame.World && frame.Altitude<=ProximityFlight.DeepAltitude;
             if(!Active) { arrival=null; return; }
-            if(arrival==null || arrival.World!=selected)
-                arrival=new Orbit(frame.ArrivalLongitude,frame.ArrivalLatitude,selected);
+            if(arrival==null || arrival.World!=target)
+                arrival=new Orbit(frame.ArrivalLongitude,frame.ArrivalLatitude,target);
             clock=frame.TransferTime;
             duration=frame.TransferDuration;
             // Reuse the pilot's curved transit path without integrating it.

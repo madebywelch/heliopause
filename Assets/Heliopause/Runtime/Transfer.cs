@@ -17,9 +17,12 @@ namespace Heliopause
         Orbit arrival;
         internal CourierManifest Freight;
 
-        int selected=-1,partner=-1,assistTarget;
-        int TargetFor(int world) => Active ? arrival.World :
-            selected<0 || selected==world && !InTransitSpace && LocalDepot(world)==null ? BinarySystem.Next(world) : selected;
+        // Only the star map and a freight run set a destination. Arriving
+        // ends it. Without one every reading is about the world below.
+        int selected=-1,assistTarget;
+        bool Bound(int world) => Active ? !OrbitalHop : selected>=0 && (selected!=world || InTransitSpace);
+        int TargetFor(int world) => Active ? arrival.World : Bound(world) ? selected : world;
+        public bool DestinationSet => Bound(OceanWorld.World);
         Shipment LocalDepot(int world) => FreightRoute.ForWorld(Freight,world);
         public int TargetWorld => TargetFor(OceanWorld.World);
         public string Origin => OceanWorld.Name(OceanWorld.World);
@@ -32,6 +35,7 @@ namespace Heliopause
         {
             InTransitSpace=path!=null && path.Altitude>ProximityFlight.DeepAltitude;
             if(InTransitSpace) primaryRadial=math.normalize(path.RelativePosition);
+            else if(selected==path?.World) selected=-1;
         }
 
         public void LeaveOrbit()
@@ -47,12 +51,24 @@ namespace Heliopause
         {
             if(!CanSelect(world)) return false;
             selected=world;
+            Forget();
+            return true;
+        }
+
+        public void ClearDestination()
+        {
+            if(Active || Assisting) return;
+            selected=-1;
+            Forget();
+        }
+
+        void Forget()
+        {
             forecast=null;
             OrbitalHop=Clear=Eclipsed=Aligned=CanWait=WaitRequired=false;
             WaitSeconds=float.PositiveInfinity;
             TargetRadius=DistanceKm=0;
             Target=default;
-            return true;
         }
         public bool Active {get; private set;}
         public bool Assisting {get; private set;}
@@ -81,6 +97,7 @@ namespace Heliopause
         public void Track(double latitude,double longitude,float altitude)
         {
             LeaveOrbit();
+            if(!DestinationSet) { Forget(); return; }
             var separation=BinarySystem.Separation(OceanWorld.World,TargetWorld,BinarySystem.Time)*.001;
             var d=new Vector3((float)separation.x,(float)separation.y,(float)separation.z);
             CanWait=WaitRequired=Aligned=Eclipsed=false;
@@ -109,12 +126,14 @@ namespace Heliopause
             SetFrame(path);
             int destination=TargetFor(path.World);
             OrbitalHop=false;
-            if(destination==path.World && !InTransitSpace)
+            if(!Bound(path.World))
             {
                 forecast=null;
                 Eclipsed=CanWait=WaitRequired=false;
                 WaitSeconds=HomeRadius=TargetRadius=0;
-                OrbitalHop=Clear=DepotCourse(path,out var tangent,out double arc);
+                double3 tangent=default;
+                double arc=0;
+                OrbitalHop=Clear=!InTransitSpace && DepotCourse(path,out tangent,out arc);
                 Target=path.Local(tangent);
                 DistanceKm=(float)(arc*CaptureKm);
                 Error=SteeringError(Target,attitude);
@@ -250,8 +269,8 @@ namespace Heliopause
         public void Guide(Expedition game,float dt,bool pilotOverride,ref Vector2 demand,ref float bankDemand)
         {
             if(!Assisting || dt<=0) return;
-            // Falling into local orbit can retire the selected destination
-            // during alignment. Never let the next tab inherit the jump.
+            // Falling into local orbit ends the selected destination during
+            // alignment. Never let a depot below inherit the jump.
             if(pilotOverride || TargetWorld!=assistTarget || !CanAssist(game) ||
                 (Waiting ? WaitRequired && !CanWait : !Clear))
             {
@@ -372,10 +391,8 @@ namespace Heliopause
                 radial=up*c+tangent*s;
                 heading=tangent*c-up*s;
             }
-            else if(destination==path.World && !InTransitSpace || !Daylight(path.World,destination,path.Epoch,out radial)) return false;
+            else if(!Bound(path.World) || !Daylight(path.World,destination,path.Epoch,out radial)) return false;
             FreightRoute.FocusCourse(Freight, destination);
-            if(destination!=path.World) partner=path.World;
-            else if(partner<0 || partner==destination) partner=BinarySystem.Next(destination);
             arrival=new Orbit(math.atan2(radial.z,radial.y),math.asin(math.clamp(radial.x,-1,1)),destination);
             if(OrbitalHop) arrival.CaptureCourse(heading);
             clock=initialRoll=0;
@@ -407,9 +424,6 @@ namespace Heliopause
             forecast=null;
             SetFrame(released);
             OceanWorld.World=released.World;
-            if(released.World!=arrival.World) partner=arrival.World;
-            if(arrival.World==released.World && !InTransitSpace && LocalDepot(released.World)==null) selected=partner;
-            else selected=arrival.World;
             Clear=Aligned=WaitRequired=CanWait=Eclipsed=false;
             return released;
         }
@@ -577,7 +591,6 @@ namespace Heliopause
             Active=false;
             HomeRadius=0;
             arrival.Arrive(path.Epoch);
-            selected=LocalDepot(arrival.World)!=null?arrival.World:partner;
             forecast=null;
             OceanWorld.World=arrival.World;
             SetFrame(arrival);

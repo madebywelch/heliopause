@@ -97,6 +97,22 @@ class ShipChecks(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "identical"):
             qa.evidence(self.root, 0)
 
+    def test_changed_ship_numbers_are_named_and_kept(self):
+        kept = self.root / "kept"
+        for folder in (kept, self.output):
+            folder.mkdir()
+        for ship in qa.SHIPS:
+            (kept / f"{ship}.txt").write_text(f"ship {ship}\nmass 1\n")
+            (self.root / f"{ship}.txt").write_text(f"ship {ship}\nmass 1\n")
+        qa.compare_records(self.root, kept, self.output)
+        with self.assertRaisesRegex(RuntimeError, "Missing record of Kestrel"):
+            qa.compare_records(self.root, kept, self.output)
+        for ship in qa.SHIPS:
+            (self.root / f"{ship}.txt").write_text(f"ship {ship}\nmass {1 + (ship == 'Sounder')}\n")
+        with self.assertRaisesRegex(RuntimeError, "^Sounder was 'mass 1' and is now 'mass 2'"):
+            qa.compare_records(self.root, kept, self.output)
+        self.assertIn("mass 2", (self.output / "Sounder.txt").read_text())
+
     def record_passes(self, log):
         log.write_text("\n".join([qa.COMPLETE, *(f"PASS {s} pressure boundaries" for s in qa.SHIPS)]))
 

@@ -243,16 +243,16 @@ namespace Heliopause
             var before=game.Crew;
             var held=game.Cells.Ledger.Snapshot();
             var session=new CrewSession(game);
-            CrewPilot Join(int peer,bool sounder,double north)
+            CrewPilot Join(int peer,ShipType ship,double north)
             {
-                var pilot=new CrewPilot { Peer=peer, Leader=0, Aboard=peer, Dock=peer, Name="Pilot", Sounder=sounder };
+                var pilot=new CrewPilot { Peer=peer, Leader=0, Aboard=peer, Dock=peer, Name="Pilot", Ship=ship.Id };
                 pilot.Frame.Rotation=pilot.Frame.Facing=Quaternion.identity;
                 pilot.Frame.Longitude=north/OceanWorld.Radius;
                 return pilot;
             }
-            var me=Join(0,true,0);
-            var first=Join(1,true,60);
-            var second=Join(2,false,-60);
+            var me=Join(0,ShipType.Sounder,0);
+            var first=Join(1,ShipType.Sounder,60);
+            var second=Join(2,ShipType.Kestrel,-60);
             try
             {
                 Set(session,"link",new CrewTransport());

@@ -148,7 +148,7 @@ namespace Heliopause
             Debug.Log("PASS "+message);
         }
 
-        IEnumerator Switch(bool sounder,int index)
+        IEnumerator Switch(ShipType ship,int index)
         {
             var before=game;
             var terrain=game.weather.landscape;
@@ -160,9 +160,9 @@ namespace Heliopause
             int frame=Time.frameCount;
             int paints=repaints;
             var watch=System.Diagnostics.Stopwatch.StartNew();
-            game.ChooseShip(sounder);
+            game.ChooseShip(ship);
             double cpu=watch.Elapsed.TotalMilliseconds;
-            bool immediate=game.PreviewSounder==sounder;
+            bool immediate=game.PreviewShip==ship;
             do
             {
                 view.Repaint();
@@ -170,19 +170,19 @@ namespace Heliopause
             }
             while(repaints==paints);
             double elapsed=watch.Elapsed.TotalMilliseconds;
-            Debug.Log($"TITLE switch {index} sounder={sounder} cpuMs={cpu:F3} paintedMs={elapsed:F2} frames={Time.frameCount-frame} sameScene={game==before}");
-            Require(immediate && game==before && game.AtTitle && game.PreviewSounder==sounder,
+            Debug.Log($"TITLE switch {index} ship={ship} cpuMs={cpu:F3} paintedMs={elapsed:F2} frames={Time.frameCount-frame} sameScene={game==before}");
+            Require(immediate && game==before && game.AtTitle && game.PreviewShip==ship,
                 "selection changed in place before next frame");
             Require(eye.position==position && eye.rotation==rotation,"camera stayed fixed");
             Require(terrain==game.weather.landscape && LandingSite.Current.East==site.East &&
                 LandingSite.Current.North==site.North && game.StormDeparture==storm,"site and weather stayed live");
         }
 
-        void CheckRig(bool expected)
+        void CheckRig(ShipType expected)
         {
             var models=game.weather.GetComponentsInChildren<KestrelModel>(true);
             Require(!game.AtTitle && models.Length==1 && models[0]==game.Model &&
-                game.Model.IsSounder==expected && game.Manifest.Capacity==(expected?3:1),
+                game.Hull==expected && game.Manifest.Capacity==expected.Bays,
                 "only the chosen flight rig remains");
         }
 
@@ -199,21 +199,22 @@ namespace Heliopause
             yield return null;
             yield return null;
             game=Object.FindAnyObjectByType<Expedition>();
-            bool original=game.Model.IsSounder;
+            var original=game.Hull;
+            var other=original==ShipType.Kestrel?ShipType.Sounder:ShipType.Kestrel;
             int contacts=game.weather.GetComponentsInChildren<Collider>(true).Length;
             var watch=System.Diagnostics.Stopwatch.StartNew();
             game.OpenTitle();
             Debug.Log($"TITLE open cpuMs={watch.Elapsed.TotalMilliseconds:F2}");
             Require(!Journey.HasFlight && game.AtTitle,"empty starting profile");
             yield return Shot("Original");
-            yield return Switch(!original,1);
+            yield return Switch(other,1);
             var preview=game.weather.GetComponentsInChildren<KestrelModel>(true);
             Require(preview.Length==2 && game.weather.GetComponentsInChildren<Collider>(true).Length==contacts,
                 "preview added no collision geometry");
             var layer=preview[0]==game.Model?preview[1]:preview[0];
             Require(layer.gameObject.activeSelf && layer.GetComponentInChildren<Collider>(true)==null &&
-                layer.GetComponentInChildren<HullDamage>(true)==null && layer.IsSounder!=original &&
-                game.Model.IsSounder==original && Sounder.Active==original,"only the displayed skin changed");
+                layer.GetComponentInChildren<HullDamage>(true)==null && layer.Type==other &&
+                game.Hull==original && Fleet.Active==original,"only the displayed skin changed");
             if(game.Rack.Interior)
                 foreach(var part in game.Rack.Interior.GetComponentsInChildren<Renderer>(true))
                     if(!part.forceRenderingOff) throw new InvalidOperationException("Original hold protrudes through preview");
@@ -228,19 +229,19 @@ namespace Heliopause
                     Require(!panel.forceRenderingOff,"cargo bulkhead restored on Sounder preview");
             game.SelectDeparture(true);
             yield return Shot("OriginalStorm");
-            yield return Switch(!original,3);
+            yield return Switch(other,3);
             yield return Shot("Storm");
             yield return Switch(original,4);
             game.SelectDeparture(false);
             yield return Shot("OriginalAgain");
-            yield return Switch(!original,5);
+            yield return Switch(other,5);
             Require(layer.gameObject.activeSelf,"preview reused across switches");
             yield return EnterWorld();
             yield return null;
             yield return null;
             game=Object.FindAnyObjectByType<Expedition>();
-            CheckRig(!original);
-            Require(Journey.Available && Journey.SavedSounder!=original,"new flight saved the selected ship");
+            CheckRig(other);
+            Require(Journey.Available && Journey.SavedShip==other,"new flight saved the selected ship");
 
             game.OpenTitle();
             game.ChooseShip(original);
@@ -248,15 +249,18 @@ namespace Heliopause
             yield return null;
             yield return null;
             game=Object.FindAnyObjectByType<Expedition>();
-            Require(game.AtTitle && game.Crew.MenuOpen && game.Model.IsSounder==original,
+            Require(game.AtTitle && game.Crew.MenuOpen && game.Hull==original,
                 "LAN opens on selected rig");
             game.Crew.CloseMenu();
             game.ContinueJourney();
             yield return null;
             yield return null;
             game=Object.FindAnyObjectByType<Expedition>();
-            CheckRig(!original);
-            Require(game.JourneyError==null && Journey.SavedSounder!=original,"continue used saved ship");
+            CheckRig(other);
+            Require(game.JourneyError==null && Journey.SavedShip==other,"continue used saved ship");
+            // The crew menu reloaded the scene, so this file was written on the way out.
+            Require(new JourneyStore(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")).Latest?.Ship==other.Id,
+                "a flight saved while its scene unloads keeps the ship number");
             Debug.Log("PASS title checks completed");
             EditorApplication.Exit(0);
         }

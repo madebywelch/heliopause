@@ -1,6 +1,7 @@
 """Run the solo save, restart and recovery checks in an isolated, muted Unity project."""
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 
@@ -22,24 +23,31 @@ def run():
     with tempfile.TemporaryDirectory(dir=logs, prefix="journey-") as work:
         project = Path(work)
         verify.mirror(project, files)
+        journey = project / "Build/Journey"
         steps = [
-            ("JourneyChecks.CheckFiles", "Kestrel", "journey storage checks completed"),
-            ("JourneyPlayChecks.WriteFlight", "Kestrel", "journey written"),
-            ("JourneyPlayChecks.ReadFlight", "Sounder", "journey resumed"),
+            ("JourneyChecks.CheckFiles", "Kestrel", "journey storage checks completed", journey),
+            ("JourneyPlayChecks.WriteFlight", "Kestrel", "journey written", journey),
+            ("JourneyPlayChecks.ReadFlight", "Sounder", "journey resumed", journey),
         ]
-        for method, vessel, expected in steps:
-            log = logs / (method + ".log")
+        for saved, vessel in (("Kestrel", "Sounder"), ("Sounder", "Kestrel")):
+            root = project / "Build" / f"Old{saved}"
+            root.mkdir(parents=True)
+            shutil.copyfile(HERE / "Saves" / f"{saved}.sav", root / "Journey.sav")
+            steps.append(("OldSaveChecks.Resume", vessel, "old journey resumed", root))
+        for method, vessel, expected, saves in steps:
+            log = logs / f"{method}-{vessel}.log"
             command = [editor, "-batchmode", "-job-worker-count", "3", "-projectPath", str(project),
                        "-logFile", str(log), "-executeMethod", "Heliopause." + method]
             if method.endswith("CheckFiles"):
                 command.extend(["-nographics", "-quit"])
             env = dict(os.environ, HELIOPAUSE_SITE_SEED="404", HELIOPAUSE_SHIP=vessel,
-                       HELIOPAUSE_SAVE_ROOT=str(project / "Build/Journey"))
+                       HELIOPAUSE_SAVE_ROOT=str(saves), HELIOPAUSE_OLD_SAVES=str(HERE / "Saves"),
+                       HELIOPAUSE_SAVED_SHIP=saves.name.removeprefix("Old"))
             code = verify.unity(command, env, int(os.environ.get("UNITY_TIMEOUT", "600")))
             count, _, failure, last = verify.evidence(log)
             if code or failure or last != expected:
                 raise RuntimeError(f"{method} failed ({code}), see {log}. {failure}")
-            print(f"{method} passed, {count-1} checks", flush=True)
+            print(f"{method} in {vessel} passed, {count-1} checks", flush=True)
 
 
 if __name__ == "__main__":

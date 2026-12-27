@@ -1,0 +1,1052 @@
+ship Sounder, 1515 parts
+mass 16460 accelerate 0.890644 drag 0.979708433 turn 0.890644 struts 1 trim 0
+mass 16795 accelerate 0.87287885 drag 0.960166752 turn 0.8558085 struts 1.02035236 trim -0.23935695
+mass 16954 accelerate 0.8646927 drag 0.951162 turn 0.8402109 struts 1.03001213 trim -0.349652
+mass 18960 accelerate 0.7732068 drag 0.850527465 turn 0.6831314 struts 1.15188336 trim -1.58227849
+seats spawn 0 0.06 4.4, helm 0.91 0 8.83, eye 0 1.35 0.09, exit 0 0.045 8.54
+seats lounge 2.674 -0.077 2.7775, 2.674 -0.077 3.5825, berth -1.28 0.03 6.77
+leg 0 foot -2.3529 -2.175 8.737 socket -2.1 -0.68 8.1
+leg 1 foot 2.3529 -2.175 8.737 socket 2.1 -0.68 8.1
+leg 2 foot -3.7436 -2.175 -9.4783 socket -3.25 -0.39 -8.7
+leg 3 foot 3.7436 -2.175 -9.4783 socket 3.25 -0.39 -8.7
+bay 0 -1.5 0.58 -11.15
+bay 1 1.5 0.58 -13.45
+bay 2 1.5 0.58 -15.48
+room Cabin 160 m3
+room Engineering 29 m3
+room Cargo 64 m3
+room WetRoom 14 m3
+door Hatch Cabin 
+door WetRoom WetRoom Cabin
+door Engineering Cabin Engineering
+door Cargo Engineering Cargo
+door Ramp Cargo 
+port LateralFore 3.4398 -0.22 8.76, normal 0.8899 -0.4429 0.109, mouth 3.5183 -0.2591 8.7696, radius 0.084
+port LateralAft 7.035 0.68 -9.1, normal 1 0 0, mouth 7.0753 0.68 -9.1, radius 0.084
+port RollUp 1.5 -1.142 9.74, normal 0.056 -0.9928 -0.106, mouth 1.5035 -1.2033 9.7335, radius 0.098
+port RollDown 1.5 4.1149 9.74, normal 0.032 0.9923 0.12, mouth 1.502 4.1767 9.7475, radius 0.098
+port Trim 5 -0.3443 -9.41, normal -0.017 -0.9991 -0.039, mouth 4.9991 -0.3965 -9.412, radius 0.098
+port Dorsal 5 3.9305 -9.41, normal -0.033 0.9993 -0.018, mouth 4.9983 3.9821 -9.4109, radius 0.098
+port Reverse 0.79 3.7618 11.69, normal 0.022 0.9796 0.1999, mouth 0.7929 3.8908 11.7163, radius 0.109
+port Brake 0.79 -1.1713 11.69, normal 0.011 -0.9998 0.014, mouth 0.7917 -1.3222 11.6921, radius 0.109
+lamp Refractor 2.2374 0.0948 14.2868
+lamp Refractor.001 2.2679 -1.1576 3.9605
+lamp Refractor.002 2.9809 -0.9628 0.0496
+lamp Refractor.003 3.0963 -1.0006 -1.696
+lamp Refractor.004 2.9353 -0.8749 -6.473
+lamp Refractor.005 5.0322 -0.3436 -9.984
+lamp Refractor.006 4.6742 1.3906 -2.7762
+lamp Refractor.007 7.065 0.8325 -7.808
+lamp Refractor.008 7.065 0.8325 -11.328
+lamp Refractor.009 3.9415 2.3299 2.0003
+lamp Refractor.010 -2.2374 0.0948 14.2868
+lamp Refractor.011 -2.2679 -1.1576 3.9605
+lamp Refractor.012 -2.9808 -0.9628 0.0496
+lamp Refractor.013 -3.4451 -0.6845 -1.7001
+lamp Refractor.014 -3.2968 -0.5577 -6.4708
+lamp Refractor.015 -5.0322 -0.3436 -9.984
+lamp Refractor.016 -4.2174 1.8172 -1.9687
+lamp Refractor.017 -7.065 0.8325 -7.808
+lamp Refractor.018 -7.065 0.8325 -11.328
+lamp Refractor.019 -3.9415 2.3299 2.0003
+hull -0.85 0.05 12.82 to 0.85 0.23 13.54
+hull -1.82 -0.35 11.73 to 1.82 0.18 12.93
+hull -2.62 -0.66 10.03 to 2.62 0.18 11.85
+hull -3.34 -0.69 7.16 to 3.34 0.18 10.17
+hull -2.12 -0.92 8.96 to 2.12 -0.62 10.79
+hull -2.7 -1.09 5.68 to 2.7 -0.63 9.04
+hull -2.89 -1.222 1.36 to 2.89 -0.62 5.81
+hull -3.68 -0.77 4.24 to 3.68 0.19 7.55
+hull -3.88 -0.81 1.19 to 3.88 0.32 4.76
+hull -1.03 0.2 11.43 to 1.03 2.18 12.46
+hull -1.85 -0.51 10.04 to 1.85 2.3 11.68
+hull -2.64 -0.85 7.92 to 2.64 2.32 10.09
+hull -3.12 -0.75 5.18 to 3.12 2.56 8.02
+hull -3.55 -0.67 1.09 to 3.55 2.48 5.28
+hull -2.58 -1.21 -6.22 to 2.58 2.41 1.55
+hull -2.91 -0.9 -9.72 to 2.91 2.39 -6.18
+hull -2.92 -0.4 -11.27 to 2.92 2.23 -9.66
+hull -2.38 -0.6 -10.49 to 2.38 -0.37 -9.61
+hull -4.67 0.67 -12.68 to 4.67 1.17 -11.46
+hull -2.25 0.21 -12.19 to 2.25 1.65 -11.14
+hull -2.18 1.4 9.1 to 2.18 2.74 11.21
+hull -2.74 2.17 5.34 to 2.74 3.03 9.28
+hull -3.75 2.21 -5.7 to 3.75 2.72 6.48
+hull -3.33 2.21 6.32 to 3.33 2.73 8.6
+hull -2.91 2.35 -3.38 to 2.91 3.19 5.63
+hull -1.25 2.81 -2.33 to 1.25 3.68 3.03
+hull -0.64 3.29 -0.38 to 0.64 3.85 2.14
+hull -1.5 2.18 -6.44 to 1.5 2.99 -3.15
+hull -1.28 -0.15 14.96 to 1.28 0.46 15.53
+hull -1.61 -0.71 14.33 to 1.61 0.41 15.22
+hull -2.15 -0.92 13.58 to 2.15 0.37 14.57
+hull -1.17 -1.16 11.22 to 1.17 -0.57 14.48
+hull -2.45 -0.67 13.5 to 2.45 0.21 13.69
+hull -1.63 -0.77 12.42 to 1.63 0.008 13.54
+hull -2.39 2.32 11.61 to 2.39 3.46 12.72
+hull -1.31 2.32 12.68 to 1.31 3.17 13.18
+hull -3.13 2.45 10.03 to 3.13 3.93 11.67
+hull -3.44 2.62 5.52 to 3.44 4.12 10.06
+hull -1.73 3.04 -6.4 to 1.73 4.82 4.98
+hull -1.56 3.17 4.97 to 1.56 4.62 7.88
+hull -1.63 3.03 -9.73 to 1.63 4.41 -6.37
+hull 2.68 0.28 -5.78 to 4.44 2.36 -5.38
+hull -4.44 0.28 -5.78 to -2.68 2.36 -5.38
+hull 2.68 0.08 -6.16 to 5.12 2.93 -5.76
+hull -5.12 0.08 -6.16 to -2.68 2.93 -5.76
+hull 2.68 -0.13 -6.67 to 6.15 3.57 -6.13
+hull -6.15 -0.13 -6.67 to -2.68 3.57 -6.13
+hull 2.84 -0.17 -7.49 to 6.81 3.79 -6.61
+hull -6.81 -0.17 -7.49 to -2.84 3.79 -6.61
+hull 2.84 0.1 -11.76 to 7.03 3.08 -7.47
+hull -7.03 0.1 -11.76 to -2.84 3.08 -7.47
+hull 3.39 3 -11.76 to 6.57 3.85 -7.47
+hull -6.57 3 -11.76 to -3.39 3.85 -7.47
+hull 3.29 -0.36 -10.97 to 5.89 0.34 -7.49
+hull -5.89 -0.36 -10.97 to -3.29 0.34 -7.49
+hull 7 0.91 -11.67 to 7.2 1.985 -7.51
+hull -7.2 0.91 -11.67 to -7 1.985 -7.51
+hull 2.82 0.25 -12.21 to 6.91 3.17 -11.72
+hull -6.91 0.25 -12.21 to -2.82 3.17 -11.72
+hull 3.26 0.65 -12.47 to 6.39 2.75 -12.18
+hull -6.39 0.65 -12.47 to -3.26 2.75 -12.18
+hull 3.38 2.29 5.19 to 3.88 3.23 9.25
+hull -3.88 2.29 5.19 to -3.38 3.23 9.25
+hull 1.57 -0.65 12.42 to 2.85 0.16 13.57
+hull -2.85 -0.65 12.42 to -1.57 0.16 13.57
+hull 2.02 -0.71 11.53 to 3.17 0.14 12.46
+hull -3.17 -0.71 11.53 to -2.02 0.14 12.46
+hull 2.48 -0.64 10.13 to 3.37 0.14 11.62
+hull -3.37 -0.64 10.13 to -2.48 0.14 11.62
+hull -2.105 -0.77 -8.65 to 2.105 3.89 -7.81
+hull -2.555 -0.47 -8.65 to 2.555 2.89 -7.81
+hull -2.144 -1.048 -9.3 to 2.144 4.07 -8.65
+hull -2.594 -0.748 -9.3 to 2.594 2.89 -8.65
+hull -2.144 -1.048 -10.54 to 2.144 4.09 -9.3
+hull -2.594 -0.748 -10.54 to 2.594 2.89 -9.3
+hull -2.144 -1.033 -12.75 to 2.144 4.09 -10.54
+hull -2.594 -0.733 -12.75 to 2.594 2.89 -10.54
+hull -2.125 -0.926 -14.15 to 2.125 3.97 -12.75
+hull -2.575 -0.626 -14.15 to 2.575 2.89 -12.75
+hull -2.198 -0.79 -16.97 to 2.198 3.84 -14.15
+hull -2.648 -0.49 -16.97 to 2.648 2.89 -14.15
+hull -2.2 -0.479 -17.6 to 2.2 3.494 -16.97
+hull -2.65 -0.179 -17.6 to 2.65 2.89 -16.97
+hull -1.93 0.02 -17.944 to 1.93 1.78 -17.6
+hull -1.93 1.78 -17.903 to 1.93 2.65 -17.6
+underside -1.15 -1.315 -0.83 to 1.15 -1.26 3.51
+underside -1.59 -1.255 3.49 to 1.59 -1.2 5.92
+underside -0.92 -1.15 5.9 to 0.92 -1.1 8.72
+underside -1.26 -0.93 8.68 to 1.26 -0.88 10.87
+underside -1.45 -0.54 10.83 to 1.45 -0.49 12.19
+underside -1.66 -1.232 -5.51 to 1.66 -1.18 -0.8
+underside 1.58 -1.22 -5.3 to 3.66 -1.17 -2.86
+underside -1.69 -1.054 -7.72 to 1.69 -1 -5.49
+underside -1.85 -0.86 -9.77 to 1.85 -0.81 -7.68
+underside -2.8 -0.48 -10.92 to 2.8 -0.43 -9.74
+underside -3.47 -0.59 -8.35 to -1.65 -0.54 -5.38
+underside 1.65 -0.59 -8.35 to 3.47 -0.54 -5.38
+underside -2.005 -0.77 -8.65 to 2.005 -0.72 -7.81
+underside -2.044 -1.048 -9.3 to 2.044 -0.998 -8.65
+underside -2.044 -1.048 -10.54 to 2.044 -0.998 -9.3
+underside -2.044 -1.033 -12.75 to 2.044 -0.983 -10.54
+underside -2.025 -0.926 -14.15 to 2.025 -0.876 -12.75
+underside -2.098 -0.79 -16.97 to 2.098 -0.74 -14.15
+underside -2.1 -0.479 -17.6 to 2.1 -0.429 -16.97
+underside 4 -0.41 -10.86 to 6.24 -0.36 -7.1
+underside -6.24 -0.41 -10.86 to -4 -0.36 -7.1
+underside -1.23 -1.18 9.61 to 1.23 -1.11 12.89
+underside -0.71 -1.11 12.84 to 0.71 -1.02 14.29
+underside -0.37 -1.02 14.22 to 0.37 -0.94 14.78
+underside 0.686 -1.405 11.59 to 0.898 -1.19 11.78
+underside -0.898 -1.405 11.59 to -0.686 -1.19 11.78
+bearing 0 -1.315 0.72
+bearing 0 0.168 13.5
+bearing 0 0.168 13.5
+bearing 0 2.156 12.65
+bearing 0 2.156 12.65
+bearing 0.696 0.165 13.36
+bearing -0.696 0.165 13.36
+bearing 0.629 2.148 12.509
+bearing -0.629 2.148 12.509
+bearing 1.295 0.16 13.026
+bearing -1.295 0.16 13.026
+bearing 1.171 2.149 12.19
+bearing -1.171 2.149 12.19
+bearing 1.957 0.158 12.376
+bearing -1.957 0.158 12.376
+bearing 1.778 2.131 11.607
+bearing -1.778 2.131 11.607
+bearing 2.581 0.158 11.277
+bearing -2.581 0.158 11.277
+bearing 2.376 2.075 10.704
+bearing -2.376 2.075 10.704
+bearing 3.128 0.158 9.66
+bearing -3.128 0.158 9.66
+bearing 2.949 2.054 9.434
+bearing -2.949 2.054 9.434
+bearing 3.602 0.159 7.418
+bearing -3.602 0.159 7.418
+bearing 3.447 2.171 7.418
+bearing -3.447 2.171 7.418
+bearing 3.92 0.175 5.144
+bearing -3.92 0.175 5.144
+bearing 3.752 2.242 5.144
+bearing -3.752 2.242 5.144
+bearing 4.105 0.44 2.629
+bearing -4.105 0.44 2.629
+bearing 3.928 2.124 2.629
+bearing -3.928 2.124 2.629
+bearing 4.194 0.763 1.28
+bearing -4.194 0.763 1.28
+bearing 4.013 1.922 1.28
+bearing -4.013 1.922 1.28
+bearing 4.145 1.172 0.49
+bearing -4.145 1.172 0.49
+bearing 4.09 1.513 0.49
+bearing -4.09 1.513 0.49
+bearing -1.15 -1.315 -0.83
+bearing 1.15 -1.315 -0.83
+bearing -1.15 -1.315 3.51
+bearing 1.15 -1.315 3.51
+bearing -1.59 -1.255 3.49
+bearing 1.59 -1.255 3.49
+bearing -1.59 -1.255 5.92
+bearing 1.59 -1.255 5.92
+bearing -0.92 -1.15 5.9
+bearing 0.92 -1.15 5.9
+bearing -0.92 -1.15 8.72
+bearing 0.92 -1.15 8.72
+bearing -1.26 -0.93 8.68
+bearing 1.26 -0.93 8.68
+bearing -1.26 -0.93 10.87
+bearing 1.26 -0.93 10.87
+bearing -1.45 -0.54 10.83
+bearing 1.45 -0.54 10.83
+bearing -1.45 -0.54 12.19
+bearing 1.45 -0.54 12.19
+bearing -1.66 -1.232 -5.51
+bearing 1.66 -1.232 -5.51
+bearing -1.66 -1.232 -0.8
+bearing 1.66 -1.232 -0.8
+bearing 1.58 -1.22 -5.3
+bearing 3.66 -1.22 -5.3
+bearing 1.58 -1.22 -2.86
+bearing 3.66 -1.22 -2.86
+bearing -1.69 -1.054 -7.72
+bearing 1.69 -1.054 -7.72
+bearing -1.69 -1.054 -5.49
+bearing 1.69 -1.054 -5.49
+bearing -1.85 -0.86 -9.77
+bearing 1.85 -0.86 -9.77
+bearing -1.85 -0.86 -7.68
+bearing 1.85 -0.86 -7.68
+bearing -2.8 -0.48 -10.92
+bearing 2.8 -0.48 -10.92
+bearing -2.8 -0.48 -9.74
+bearing 2.8 -0.48 -9.74
+bearing -3.47 -0.59 -8.35
+bearing -1.65 -0.59 -8.35
+bearing -3.47 -0.59 -5.38
+bearing -1.65 -0.59 -5.38
+bearing 1.65 -0.59 -8.35
+bearing 3.47 -0.59 -8.35
+bearing 1.65 -0.59 -5.38
+bearing 3.47 -0.59 -5.38
+bearing -2.005 -0.77 -8.65
+bearing 2.005 -0.77 -8.65
+bearing -2.005 -0.77 -7.81
+bearing 2.005 -0.77 -7.81
+bearing -2.044 -1.048 -9.3
+bearing 2.044 -1.048 -9.3
+bearing -2.044 -1.048 -8.65
+bearing 2.044 -1.048 -8.65
+bearing -2.044 -1.048 -10.54
+bearing 2.044 -1.048 -10.54
+bearing -2.044 -1.048 -9.3
+bearing 2.044 -1.048 -9.3
+bearing -2.044 -1.033 -12.75
+bearing 2.044 -1.033 -12.75
+bearing -2.044 -1.033 -10.54
+bearing 2.044 -1.033 -10.54
+bearing -2.025 -0.926 -14.15
+bearing 2.025 -0.926 -14.15
+bearing -2.025 -0.926 -12.75
+bearing 2.025 -0.926 -12.75
+bearing -2.098 -0.79 -16.97
+bearing 2.098 -0.79 -16.97
+bearing -2.098 -0.79 -14.15
+bearing 2.098 -0.79 -14.15
+bearing -2.1 -0.479 -17.6
+bearing 2.1 -0.479 -17.6
+bearing -2.1 -0.479 -16.97
+bearing 2.1 -0.479 -16.97
+bearing 4 -0.41 -10.86
+bearing 6.24 -0.41 -10.86
+bearing 4 -0.41 -7.1
+bearing 6.24 -0.41 -7.1
+bearing -6.24 -0.41 -10.86
+bearing -4 -0.41 -10.86
+bearing -6.24 -0.41 -7.1
+bearing -4 -0.41 -7.1
+bearing -1.23 -1.18 9.61
+bearing 1.23 -1.18 9.61
+bearing -1.23 -1.18 12.89
+bearing 1.23 -1.18 12.89
+bearing -0.71 -1.11 12.84
+bearing 0.71 -1.11 12.84
+bearing -0.71 -1.11 14.29
+bearing 0.71 -1.11 14.29
+bearing -0.37 -1.02 14.22
+bearing 0.37 -1.02 14.22
+bearing -0.37 -1.02 14.78
+bearing 0.37 -1.02 14.78
+bearing 0.686 -1.405 11.59
+bearing 0.898 -1.405 11.59
+bearing 0.686 -1.405 11.78
+bearing 0.898 -1.405 11.78
+bearing -0.898 -1.405 11.59
+bearing -0.686 -1.405 11.59
+bearing -0.898 -1.405 11.78
+bearing -0.686 -1.405 11.78
+bearing 0.31 0.13 13.56
+bearing -0.31 0.13 13.56
+bearing 0.87 -0.29 12.4
+bearing -0.87 -0.29 12.4
+bearing 1.25 -0.51 11.2
+bearing -1.25 -0.51 11.2
+bearing 1.83 -0.77 9.15
+bearing -1.83 -0.77 9.15
+bearing 2.49 -0.63 7.1
+bearing -2.49 -0.63 7.1
+bearing 2.61 -0.94 5.2
+bearing -2.61 -0.94 5.2
+bearing 2.01 -1.012 5.84
+bearing -2.01 -1.012 5.84
+bearing 2.01 -1.012 4.56
+bearing -2.01 -1.012 4.56
+bearing 2.5 -0.91 1.82
+bearing -2.5 -0.91 1.82
+bearing 3.57 -0.44 -1.66
+bearing -3.57 -0.44 -1.66
+bearing 2.33 -1.02 -4.1
+bearing -2.33 -1.02 -4.1
+bearing 3.29 -0.69 -5.83
+bearing -3.29 -0.69 -5.83
+bearing 2.85 -0.832 -7.1
+bearing -2.85 -0.832 -7.1
+bearing 2.2 -0.832 -6.45
+bearing -2.2 -0.832 -6.45
+bearing 2.2 -0.832 -7.75
+bearing -2.2 -0.832 -7.75
+bearing 3.74 -0.32 -9.48
+bearing -3.74 -0.32 -9.48
+bearing 4.82 0.31 -10.87
+bearing -4.82 0.31 -10.87
+bearing 4.98 0.9 -12.7
+bearing -4.98 0.9 -12.7
+bearing 5.93 0.92 -10.25
+bearing -5.93 0.92 -10.25
+bearing 5.77 1.15 -11.91
+bearing -5.77 1.15 -11.91
+bearing 5.83 1.21 -8.77
+bearing -5.83 1.21 -8.77
+bearing 5.11 1.62 -7.11
+bearing -5.11 1.62 -7.11
+bearing 4.35 1.01 -4.31
+bearing -4.35 1.01 -4.31
+bearing 4.15 2.18 -2.72
+bearing -4.15 2.18 -2.72
+bearing 4.65 1.42 -13.47
+bearing -4.65 1.42 -13.47
+bearing 4.16 1.94 -13.47
+bearing -4.16 1.94 -13.47
+bearing 4.16 0.99 -13.47
+bearing -4.16 0.99 -13.47
+bearing 3.15 1.94 -13.47
+bearing -3.15 1.94 -13.47
+bearing 3.15 0.99 -13.47
+bearing -3.15 0.99 -13.47
+bearing 3.71 2.34 -10.22
+bearing -3.71 2.34 -10.22
+bearing 1.48 2.32 -9.32
+bearing -1.48 2.32 -9.32
+bearing 0.54 3.84 0.9
+bearing -0.54 3.84 0.9
+bearing 0.36 3.52 -2.03
+bearing -0.36 3.52 -2.03
+bearing 0.44 3.76 -0.38
+bearing -0.44 3.76 -0.38
+bearing 0.41 3.81 2.11
+bearing -0.41 3.81 2.11
+bearing 1.6 3.25 3.57
+bearing -1.6 3.25 3.57
+bearing 2.33 2.84 6.8
+bearing -2.33 2.84 6.8
+bearing 1.64 2.81 9.13
+bearing -1.64 2.81 9.13
+bearing 0.3 2.47 11.68
+bearing -0.3 2.47 11.68
+bearing 0.11 0.4 15.56
+bearing -0.11 0.4 15.56
+bearing 0.15 -0.98 14.78
+bearing -0.15 -0.98 14.78
+bearing 0.87 -1.17 11.01
+bearing -0.87 -1.17 11.01
+bearing 1.5 -1.19 9.74
+bearing -1.5 -1.19 9.74
+bearing 1.78 -0.93 11.96
+bearing -1.78 -0.93 11.96
+bearing 2.55 -0.42 12.38
+bearing -2.55 -0.42 12.38
+bearing 1.97 0.31 13.52
+bearing -1.97 0.31 13.52
+bearing 1.23 0.37 14.52
+bearing -1.23 0.37 14.52
+bearing 0.58 2.71 13.01
+bearing -0.58 2.71 13.01
+bearing 2.18 3.05 10.91
+bearing -2.18 3.05 10.91
+bearing 3.53 2.61 8.08
+bearing -3.53 2.61 8.08
+bearing 2.14 3.28 8.17
+bearing -2.14 3.28 8.17
+bearing 4.61 2.59 -5.87
+bearing -4.61 2.59 -5.87
+bearing 5.68 2.84 -7.12
+bearing -5.68 2.84 -7.12
+bearing 5.64 2.69 -11.27
+bearing -5.64 2.69 -11.27
+bearing 6.18 2.09 -7.46
+bearing -6.18 2.09 -7.46
+bearing 6.18 2.09 -11.64
+bearing -6.18 2.09 -11.64
+bearing 6.39 0.95 -11.5
+bearing -6.39 0.95 -11.5
+bearing 6.39 0.95 -7.68
+bearing -6.39 0.95 -7.68
+bearing 6.18 0.39 -11.64
+bearing -6.18 0.39 -11.64
+bearing 6.18 0.39 -7.46
+bearing -6.18 0.39 -7.46
+bearing 5.17 -0.13 -7.69
+bearing -5.17 -0.13 -7.69
+bearing 5.17 -0.07 -10.46
+bearing -5.17 -0.07 -10.46
+bearing 5.46 2.02 -12.44
+bearing -5.46 2.02 -12.44
+bearing 1.7102 -0.44 -7.81
+bearing -1.7102 -0.44 -7.81
+bearing 2.515 0.02 -7.81
+bearing -2.515 0.02 -7.81
+bearing 2.515 2.74 -7.81
+bearing -2.515 2.74 -7.81
+bearing 1.605 3.43 -7.81
+bearing -1.605 3.43 -7.81
+bearing 1.7374 -0.77 -8.65
+bearing -1.7374 -0.77 -8.65
+bearing 2.555 -0.31 -8.65
+bearing -2.555 -0.31 -8.65
+bearing 2.555 2.74 -8.65
+bearing -2.555 2.74 -8.65
+bearing 1.645 3.89 -8.65
+bearing -1.645 3.89 -8.65
+bearing 1.7639 -1.048 -9.3
+bearing -1.7639 -1.048 -9.3
+bearing 2.594 -0.588 -9.3
+bearing -2.594 -0.588 -9.3
+bearing 2.594 2.74 -9.3
+bearing -2.594 2.74 -9.3
+bearing 1.684 4.07 -9.3
+bearing -1.684 4.07 -9.3
+bearing 1.7639 -1.033 -10.54
+bearing -1.7639 -1.033 -10.54
+bearing 2.594 -0.573 -10.54
+bearing -2.594 -0.573 -10.54
+bearing 2.594 2.74 -10.54
+bearing -2.594 2.74 -10.54
+bearing 1.684 4.09 -10.54
+bearing -1.684 4.09 -10.54
+bearing 1.751 -0.926 -12.75
+bearing -1.751 -0.926 -12.75
+bearing 2.575 -0.466 -12.75
+bearing -2.575 -0.466 -12.75
+bearing 2.575 2.74 -12.75
+bearing -2.575 2.74 -12.75
+bearing 1.665 3.97 -12.75
+bearing -1.665 3.97 -12.75
+bearing 1.751 -0.79 -14.15
+bearing -1.751 -0.79 -14.15
+bearing 2.575 -0.33 -14.15
+bearing -2.575 -0.33 -14.15
+bearing 2.575 2.74 -14.15
+bearing -2.575 2.74 -14.15
+bearing 1.665 3.84 -14.15
+bearing -1.665 3.84 -14.15
+bearing 1.8006 -0.479 -16.97
+bearing -1.8006 -0.479 -16.97
+bearing 2.648 -0.019 -16.97
+bearing -2.648 -0.019 -16.97
+bearing 2.648 2.74 -16.97
+bearing -2.648 2.74 -16.97
+bearing 1.738 3.494 -16.97
+bearing -1.738 3.494 -16.97
+bearing 1.802 -0.47 -17.6
+bearing -1.802 -0.47 -17.6
+bearing 2.65 -0.01 -17.6
+bearing -2.65 -0.01 -17.6
+bearing 2.65 2.74 -17.6
+bearing -2.65 2.74 -17.6
+bearing 1.74 3.44 -17.6
+bearing -1.74 3.44 -17.6
+bearing 1.545 0.45 -17.944
+bearing -1.545 0.45 -17.944
+bearing 1.545 1.29 -17.944
+bearing -1.545 1.29 -17.944
+bearing 1.88 2.6 -17.903
+bearing -1.88 2.6 -17.903
+bearing 7.2 0.91 -7.65
+bearing -7.2 0.91 -7.65
+bearing 7.2 0.91 -11.47
+bearing -7.2 0.91 -11.47
+bearing 7.2 1.98 -7.65
+bearing -7.2 1.98 -7.65
+bearing 7.2 1.98 -11.47
+bearing -7.2 1.98 -11.47
+bearing 7.03 2.72 -8.25
+bearing -7.03 2.72 -8.25
+bearing 7.03 2.48 -11.45
+bearing -7.03 2.48 -11.45
+bearing 5.77 3.96 -8.16
+bearing -5.77 3.96 -8.16
+bearing 5.77 3.88 -10.66
+bearing -5.77 3.88 -10.66
+bearing 1.22 4.25 -9.82
+bearing -1.22 4.25 -9.82
+bearing 1.36 4.79 -6.49
+bearing -1.36 4.79 -6.49
+bearing 1.48 4.845 -0.43
+bearing -1.48 4.845 -0.43
+bearing 1.5 4.81 3.6
+bearing -1.5 4.81 3.6
+bearing 1.38 4.61 7.45
+bearing -1.38 4.61 7.45
+bearing 2.36 4.22 7.31
+bearing -2.36 4.22 7.31
+bearing 2.03 3.93 10.6
+bearing -2.03 3.93 10.6
+bearing 1.64 3.59 12.24
+bearing -1.64 3.59 12.24
+walk Cabin overhead box 0 0 0 size 7.1 0.3 0.6092 at 0 2.3222 -1.0123 turned 331.8366 0 0
+walk Cabin overhead box 0 0 0 size 7.1 0.3 1.422 at 0 2.5444 0.0061 turned 354.6949 0 0
+walk Cabin overhead box 0 0 0 size 7.14 0.3 4.4976 at 0 2.6699 2.956 turned 358.4657 0 0
+walk Cabin overhead box 0 0 0 size 6.6 0.3 2.9243 at 0 2.6196 6.6613 turned 4.3383 0 0
+walk Cabin overhead box 0 0 0 size 5.8 0.3 1.9679 at 0 2.4674 9.0815 turned 2.4959 0 0
+walk Cabin overhead box 0 0 0 size 5.06 0.3 1.4679 at 0 2.3873 10.7828 turned 2.9609 0 0
+walk Cabin overhead box 0 0 0 size 3.66 0.3 1.1967 at 0 2.3299 12.0951 turned 1.9415 0 0
+walk Windscreen box 0 0 0 size 0.7267 2.2402 0.116 at -0.3231 1.1422 12.9672 turned 337.1064 347.8299 3.8899
+walk Windscreen box 0 0 0 size 0.7267 2.2402 0.116 at 0.3231 1.1422 12.9672 turned 337.1064 12.1701 356.1101
+walk Windscreen box 0 0 0 size 0.6966 2.3003 0.116 at -0.9278 1.1403 12.7363 turned 338.5796 330.1489 8.9772
+walk Windscreen box 0 0 0 size 0.6966 2.3003 0.116 at 0.9278 1.1403 12.7363 turned 338.5796 29.8511 351.0228
+walk Windscreen box 0 0 0 size 0.9251 2.3595 0.116 at -1.5211 1.1266 12.2727 turned 341.0706 315.6023 12.2109
+walk Windscreen box 0 0 0 size 0.9251 2.3595 0.116 at 1.5211 1.1266 12.2727 turned 341.0706 44.3977 347.7891
+walk Windscreen box 0 0 0 size 1.2456 2.3483 0.116 at -2.1504 1.0959 11.485 turned 345.2933 301.0404 13.3151
+walk Windscreen box 0 0 0 size 1.2456 2.3483 0.116 at 2.1504 1.0959 11.485 turned 345.2933 58.9596 346.6849
+walk Windscreen box 0 0 0 size 1.701 2.2268 0.116 at -2.7516 1.0867 10.27 turned 350.38 291.1377 8.9166
+walk Windscreen box 0 0 0 size 1.701 2.2268 0.116 at 2.7516 1.0867 10.27 turned 350.38 68.8623 351.0834
+walk Windscreen box 0 0 0 size 2.3074 2.1442 0.116 at -3.2554 1.1581 8.4755 turned 354.5 283.008 2.1154
+walk Windscreen box 0 0 0 size 2.3074 2.1442 0.116 at 3.2554 1.1581 8.4755 turned 354.5 76.992 357.8846
+walk Windscreen box 0 0 0 size 2.3142 2.1138 0.116 at -3.6362 1.1927 6.275 turned 355.515 277.8852 359.3795
+walk Windscreen box 0 0 0 size 2.3142 2.1138 0.116 at 3.6362 1.1927 6.275 turned 355.515 82.1148 0.6205
+walk Port drive box 0 0 0 size 2.895 0.635 0.7 at -3.9175 0.9925 -12.35 turned 0 0 0
+walk Starboard drive box 0 0 0 size 2.895 0.635 0.7 at 3.9175 0.9925 -12.35 turned 0 0 0
+walk Port drive box 0 0 0 size 3.355 1.56 0.75 at -4.1475 0.985 -11.625 turned 0 0 0
+walk Starboard drive box 0 0 0 size 3.355 1.56 0.75 at 4.1475 0.985 -11.625 turned 0 0 0
+walk Port drive box 0 0 0 size 3.455 2.42 1 at -4.1975 0.935 -10.75 turned 0 0 0
+walk Starboard drive box 0 0 0 size 3.455 2.42 1 at 4.1975 0.935 -10.75 turned 0 0 0
+walk Port drive box 0 0 0 size 3.46 2.905 0.57 at -4.2 0.8775 -9.965 turned 0 0 0
+walk Starboard drive box 0 0 0 size 3.46 2.905 0.57 at 4.2 0.8775 -9.965 turned 0 0 0
+walk Port drive box 0 0 0 size 3.39 3.115 0.33 at -4.165 0.7975 -9.515 turned 0 0 0
+walk Starboard drive box 0 0 0 size 3.39 3.115 0.33 at 4.165 0.7975 -9.515 turned 0 0 0
+walk Keel box 0 0 0 size 7.1492 0.776 0.65 at 0 -0.372 -9.025 turned 0 0 0
+walk Pressure deck box 0 0 0 size 11.72 0.4112 0.65 at 0 -0.1896 -9.025 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 4.24 0.375 0.65 at 0 2.1675 -9.025 turned 0 0 0
+walk Shoulder box 0 0 0 size 3.825 0.27 0.65 at -3.9475 1.305 -9.19 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 1.6152 0.6926 at -5.77 0.4124 -9.025 turned 0 8.7461 0
+walk Shoulder box 0 0 0 size 3.825 0.27 0.65 at 3.9475 1.305 -9.19 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 1.6152 0.6926 at 5.77 0.4124 -9.025 turned 0 351.2538 0
+walk Keel box 0 0 0 size 6.7466 0.971 1.6 at 0 -0.4695 -7.9 turned 0 0 0
+walk Pressure deck box 0 0 0 size 11.06 0.5126 1.6 at 0 -0.2403 -7.9 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 4.24 0.4 1.6 at 0 2.18 -7.9 turned 0 0 0
+walk Shoulder box 0 0 0 size 3.495 0.27 1.6 at -3.7825 1.305 -7.9 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 1.7166 1.7302 at -5.44 0.3617 -7.9 turned 0 19.2901 0
+walk Shoulder box 0 0 0 size 3.495 0.27 1.6 at 3.7825 1.305 -7.9 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 1.7166 1.7302 at 5.44 0.3617 -7.9 turned 0 340.71 0
+walk Keel box 0 0 0 size 6.1061 1.091 0.9 at 0 -0.5295 -6.65 turned 0 0 0
+walk Pressure deck box 0 0 0 size 10.01 0.575 0.9 at 0 -0.2715 -6.65 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 4.24 0.44 0.9 at 0 2.2 -6.65 turned 0 0 0
+walk Shoulder box 0 0 0 size 2.97 0.27 0.9 at -3.52 1.305 -6.65 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 1.779 1.0597 at -4.915 0.3305 -6.65 turned 0 28.5658 0
+walk Shoulder box 0 0 0 size 2.97 0.27 0.9 at 3.52 1.305 -6.65 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 1.779 1.0597 at 4.915 0.3305 -6.65 turned 0 331.4342 0
+walk Keel box 0 0 0 size 5.5571 1.186 0.9 at 0 -0.577 -5.75 turned 0 0 0
+walk Pressure deck box 0 0 0 size 9.11 0.6244 0.9 at 0 -0.2962 -5.75 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 4.24 0.525 0.9 at 0 2.2425 -5.75 turned 0 0 0
+walk Shoulder box 0 0 0 size 2.52 0.27 0.9 at -3.295 1.305 -5.75 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 1.8284 1.024 at -4.465 0.3058 -5.75 turned 0 24.4919 0
+walk Shoulder box 0 0 0 size 2.52 0.27 0.9 at 3.295 1.305 -5.75 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 1.8284 1.024 at 4.465 0.3058 -5.75 turned 0 335.5081 0
+walk Keel box 0 0 0 size 5.2435 1.238 2.4 at -0.0318 -0.601 -4.1 turned 0 0 0
+walk Pressure deck box 0 0 0 size 6.94 0.6524 2.4 at -0.88 -0.3082 -4.1 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 6.3745 0.635 2.4 at -0.5973 2.3675 -4.1 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.696 0.36 2.4 at -4.002 2.22 -4.1 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.8144 2.435 at -4.26 0.7728 -4.1 turned 0 0 0
+walk Keel box 0 0 0 size 5.2826 1.268 1.54 at 0 -0.616 -2.13 turned 0 0 0
+walk Pressure deck box 0 0 0 size 8.66 0.668 1.54 at 0 -0.316 -2.13 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 7.5342 0.865 1.54 at 0 2.4825 -2.13 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.6928 0.36 1.54 at -3.9836 2.22 -2.13 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.83 1.5755 at -4.24 0.765 -2.13 turned 0 1.4879 0
+walk Shoulder box 0 0 0 size 0.6928 0.36 1.54 at 3.9836 2.22 -2.13 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.83 1.5755 at 4.24 0.765 -2.13 turned 0 358.5121 0
+walk Keel box 0 0 0 size 5.2064 1.3155 2.08 at 0 -0.6398 -0.32 turned 0 0 0
+walk Pressure deck box 0 0 0 size 8.535 0.6927 2.08 at 0 -0.3284 -0.32 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 7.4255 0.52 2.08 at 0 2.85 -0.32 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.6828 0.52 2.08 at -3.9261 2.17 -0.32 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.8847 2.1167 at -4.1775 0.7677 -0.32 turned 0 2.3401 0
+walk Shoulder box 0 0 0 size 0.6828 0.52 2.08 at 3.9261 2.17 -0.32 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.8847 2.1167 at 4.1775 0.7677 -0.32 turned 0 357.6599 0
+walk Keel box 0 0 0 size 5.1027 1.3155 1.4 at 0 -0.6398 1.42 turned 0 0 0
+walk Pressure deck box 0 0 0 size 8.365 0.6927 1.4 at 0 -0.3284 1.42 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 7.2776 0.6225 1.4 at 0 2.9013 1.42 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.6692 0.52 1.4 at -3.8479 2.17 1.42 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.8847 1.4376 at -4.0925 0.7677 1.42 turned 0 3.4744 0
+walk Shoulder box 0 0 0 size 0.6692 0.52 1.4 at 3.8479 2.17 1.42 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.8847 1.4376 at 4.0925 0.7677 1.42 turned 0 356.5256 0
+walk Keel box 0 0 0 size 4.9959 1.2905 1.3 at 0 -0.6273 2.77 turned 0 0 0
+walk Pressure deck box 0 0 0 size 8.19 0.6797 1.3 at 0 -0.3219 2.77 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 7.1253 0.6415 1.3 at 0 2.9108 2.77 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.6552 0.52 1.3 at -3.7674 2.17 2.77 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.8717 1.3381 at -4.005 0.7742 2.77 turned 0 3.9603 0
+walk Shoulder box 0 0 0 size 0.6552 0.52 1.3 at 3.7674 2.17 2.77 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.8717 1.3381 at 4.005 0.7742 2.77 turned 0 356.0397 0
+walk Keel box 0 0 0 size 4.8587 1.261 1.78 at 0 -0.6125 4.31 turned 0 0 0
+walk Pressure deck box 0 0 0 size 7.965 0.6644 1.78 at 0 -0.3142 4.31 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 6.9296 0.636 1.78 at 0 2.908 4.31 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.6372 0.52 1.78 at -3.6639 2.17 4.31 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.8564 1.8201 at -3.8925 0.7818 4.31 turned 0 4.3372 0
+walk Shoulder box 0 0 0 size 0.6372 0.52 1.78 at 3.6639 2.17 4.31 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 2.8564 1.8201 at 3.8925 0.7818 4.31 turned 0 355.6628 0
+walk Keel box 0 0 0 size 4.511 1.1805 2.9 at 0 -0.5722 6.65 turned 0 0 0
+walk Pressure deck box 0 0 0 size 7.395 0.6225 2.9 at 0 -0.2933 6.65 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 6.4337 0.538 2.9 at 0 2.859 6.65 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.5916 0.52 2.9 at -3.4017 2.17 6.65 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.8245 2.9674 at -3.6075 -0.1923 6.65 turned 0 8.5308 0
+walk Shoulder box 0 0 0 size 0.5916 0.52 2.9 at 3.4017 2.17 6.65 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.8245 2.9674 at 3.6075 -0.1923 6.65 turned 0 351.4692 0
+walk Keel box 0 0 0 size 3.965 1.0375 1.95 at 0 -0.5008 9.075 turned 0 0 0
+walk Pressure deck box 0 0 0 size 6.5 0.5481 1.95 at 0 -0.2561 9.075 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 5.655 0.361 1.95 at 0 2.7705 9.075 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.52 0.52 1.95 at -2.99 2.17 9.075 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.7501 2.0385 at -3.16 -0.1551 9.075 turned 0 13.2733 0
+walk Shoulder box 0 0 0 size 0.52 0.52 1.95 at 2.99 2.17 9.075 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.7501 2.0385 at 3.16 -0.1551 9.075 turned 0 346.7267 0
+walk Keel box 0 0 0 size 3.355 0.8305 1.45 at 0 -0.3973 10.775 turned 0 0 0
+walk Pressure deck box 0 0 0 size 5.5 0.4405 1.45 at 0 -0.2023 10.775 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 4.785 0.2 1.45 at 0 2.69 10.775 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.44 0.52 1.45 at -2.53 2.17 10.775 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.6425 1.5823 at -2.66 -0.1013 10.775 turned 0 20.426 0
+walk Shoulder box 0 0 0 size 0.44 0.52 1.45 at 2.53 2.17 10.775 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.6425 1.5823 at 2.66 -0.1013 10.775 turned 0 339.574 0
+walk Keel box 0 0 0 size 2.6291 0.568 1.04 at 0 -0.266 12.02 turned 0 0 0
+walk Pressure deck box 0 0 0 size 4.31 0.304 1.04 at 0 -0.134 12.02 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 3.7497 0.17 1.04 at 0 2.535 12.02 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.3448 0.52 1.04 at -1.9826 2.17 12.02 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.506 1.2614 at -2.065 -0.033 12.02 turned 0 32.0054 0
+walk Shoulder box 0 0 0 size 0.3448 0.52 1.04 at 1.9826 2.17 12.02 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.506 1.2614 at 2.065 -0.033 12.02 turned 0 327.9946 0
+walk Keel box 0 0 0 size 1.8605 0.302 0.54 at 0 -0.133 12.81 turned 0 0 0
+walk Pressure deck box 0 0 0 size 3.05 0.1657 0.54 at 0 -0.0648 12.81 turned 0 0 0
+walk Cabin overhead box 0 0 0 size 2.6535 0.17 0.54 at 0 2.3655 12.81 turned 0 0 0
+walk Shoulder box 0 0 0 size 0.244 0.52 0.54 at -1.403 2.17 12.81 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.3677 0.8497 at -1.435 0.0362 12.81 turned 0 48.4833 0
+walk Shoulder box 0 0 0 size 0.244 0.52 0.54 at 1.403 2.17 12.81 turned 0 0 0
+walk Pressure shell box 0 0 0 size 0.18 0.3677 0.8497 at 1.435 0.0362 12.81 turned 0 311.5167 0
+walk End shell box 0 0 0 size 1.916 2.4115 0.28 at 0 1.1293 13.22 turned 0 0 0
+walk End shell box 0 0 0 size 0.7 2.2 0.14 at 0 1.17 13.43 turned 0 0 0
+walk Aft reveal box 0 0 0 size 1.79 3.38 0.09 at 3.445 0.5 -5.345 turned 0 0 0
+walk Forward reveal box 0 0 0 size 1.79 3.38 0.09 at 3.445 0.5 -2.855 turned 0 0 0
+walk Lobby wall box 0 0 0 size 0.622 2.06 1.54 at 3.899 1.03 -2.13 turned 0 0 0
+walk Port lining box 0 0 0 size 0.563 2.06 4.07 at -3.8785 1.03 -3.395 turned 0 0 0
+walk Helm mat box 0 0 0 size 4.42 0.0145 2.817 at 0 0.0243 9.4155 turned 0 0 0
+walk Fascia box 0 0 0 size 1.06 0.699 0.75 at 0 0.3805 9.985 turned 0 0 0
+walk Instrument cradle box 0 0 0 size 1.1 0.413 0.274 at 0.91 0.9335 9.943 turned 0 0 0
+walk Center plinth box 0 0 0 size 0.256 0.05 0.84 at 0 0.056 10.05 turned 0 0 0
+walk Helm box 0 0 0 size 0.494 0.119 0.948 at 0.91 0.0905 8.83 turned 0 0 0
+walk Helm box 0 0 0 size 0.66 0.44 0.626 at 0.91 0.37 8.843 turned 0 0 0
+walk Helm box 0 0 0 size 0.628 0.92 0.32 at 0.91 0.9 8.52 turned 0 0 0
+walk Helm box 0 0 0 size 0.82 0.193 0.401 at 0.91 0.5965 8.8405 turned 0 0 0
+walk Fascia box 0 0 0 size 0.726 0.699 1.0835 at -0.94 0.3805 9.8515 turned 0 256.5999 0
+walk Console return box 0 0 0 size 0.61 0.699 0.925 at -1.635 0.3805 9.6275 turned 0 0 0
+walk Fascia box 0 0 0 size 0.726 0.699 1.0835 at 0.94 0.3805 9.8515 turned 0 103.4001 0
+walk Console return box 0 0 0 size 0.61 0.699 0.925 at 1.635 0.3805 9.6275 turned 0 0 0
+walk Salon carpet box 0 0 0 size 2.46 0.0145 3.85 at 1.58 0.0243 3.36 turned 0 0 0
+walk Window shelf box 0 0 0 size 0.14 0.926 6.91 at 3.41 0.481 2.095 turned 0 0 0
+walk Settee box 0 0 0 size 0.884 0.52 3.22 at 2.816 0.29 3.18 turned 0 0 0
+walk Backrest box 0 0 0 size 0.375 0.49 3.22 at 3.0975 0.765 3.18 turned 0 0 0
+walk Settee box 0 0 0 size 2.26 0.54 0.88 at 2.12 0.3 1.1 turned 0 0 0
+walk Backrest box 0 0 0 size 2.345 0.457 0.321 at 2.0775 0.7585 0.8155 turned 0 0 0
+walk Tea table box 0 0 0 size 0.811 0.466 1.79 at 1.5795 0.267 3.105 turned 0 0 0
+walk Planter box 0 0 0 size 1.73 0.842 0.764 at 2.205 0.442 5.83 turned 0 0 0
+walk Pot box 0 0 0 size 0.43 0.252 0.428 at 2.065 0.989 5.83 turned 0 0 0
+walk Galley box 0 0 0 size 0.652 0.836 5.822 at -2.912 0.436 2.634 turned 0 0 0
+walk Galley wall box 0 0 0 size 0.14 1.32 5.829 at -3.27 1.51 2.6245 turned 0 0 0
+walk Galley lockers box 0 0 0 size 0.433 0.361 2.192 at -3.0335 1.6955 0.814 turned 0 0 0
+walk Cold store box 0 0 0 size 2.14 2.072 0.919 at -2.365 1.054 -0.8185 turned 0 0 0
+walk Sideboard box 0 0 0 size 2.226 0.926 0.719 at 2.351 0.481 -0.9205 turned 0 0 0
+walk Sideboard lockers box 0 0 0 size 2.226 0.4 0.564 at 2.353 1.29 -0.982 turned 0 0 0
+walk Berth box 0 0 0 size 1.164 0.588 2.205 at -2.388 0.312 6.8125 turned 0 0 0
+walk Berth pillow box 0 0 0 size 1.032 0.252 0.445 at -2.406 0.731 7.6035 turned 0 0 0
+walk Headboard box 0 0 0 size 1.174 1.347 0.103 at -2.383 0.6905 7.9155 turned 0 0 0
+walk Footboard box 0 0 0 size 1.174 1.781 0.102 at -2.383 0.9075 5.71 turned 0 0 0
+walk Lounge arch box 0 0 0 size 2.988 2.171 0.155 at -2.187 1.0855 -1.3615 turned 0 0 0
+walk Lounge arch box 0 0 0 size 2.988 2.171 0.155 at 2.187 1.0855 -1.3615 turned 0 0 0
+walk Lounge lintel box 0 0 0 size 1.4 0.381 0.25 at 0 2.2395 -1.315 turned 0 0 0
+walk Entry mat box 0 0 0 size 1.405 0.016 1.657 at 1.7215 0.026 -4.0915 turned 0 0 0
+walk Stowage return box 0 0 0 size 1.041 2.1 0.057 at 3.0995 1.05 -2.9185 turned 0 0 0
+walk Life jackets box 0 0 0 size 0.805 2.032 1.409 at 3.2145 1.034 -2.1745 turned 0 0 0
+walk Changing seat box 0 0 0 size 0.933 0.508 1.401 at 3.0805 0.272 -2.1625 turned 0 0 0
+walk Washroom deck box 0 0 0 size 2.44 0.009 3.72 at -2.355 0.0215 -3.45 turned 0 0 0
+walk Shower grate box 0 0 0 size 2.035 0.044 1.259 at -2.4405 0.048 -2.2735 turned 0 0 0
+walk Washroom bulkhead box 0 0 0 size 2.5 2.081 0.14 at -2.39 1.0585 -1.54 turned 0 0 0
+walk Wet room partition box 0 0 0 size 0.236 2.08 1.221 at -1.148 1.058 -2.0805 turned 0 0 0
+walk Wet room partition box 0 0 0 size 0.236 2.08 1.421 at -1.148 1.058 -4.6395 turned 0 0 0
+walk Wet room lintel box 0 0 0 size 0.162 0.098 1.24 at -1.147 2.075 -3.31 turned 0 0 0
+walk Shower screen box 0 0 0 size 1.391 1.956 0.045 at -2.8285 1.004 -2.9435 turned 0 0 0
+walk Shower rail box 0 0 0 size 0.065 1.345 0.209 at -3.4935 1.2825 -2.3065 turned 0 0 0
+walk Shower rose box 0 0 0 size 0.693 0.096 0.401 at -3.1035 1.996 -2.3005 turned 0 0 0
+walk Vanity box 0 0 0 size 0.526 0.65 0.995 at -3.241 0.565 -3.5425 turned 0 0 0
+walk Toilet box 0 0 0 size 0.992 0.343 0.726 at -3.024 0.2505 -4.79 turned 0 0 0
+walk Towel rail box 0 0 0 size 0.871 0.559 0.189 at -1.8595 1.0745 -5.2175 turned 0 0 0
+walk Engineering deck box 0 0 0 size 1.6 0.033 3.926 at 0 0.0315 -7.337 turned 0 0 0
+walk Engineering lintel box 0 0 0 size 1.646 0.106 0.155 at 0 2.077 -5.4225 turned 0 0 0
+walk Engine room pocket box 0 0 0 size 2.806 2.15 0.132 at -2.217 1.075 -5.424 turned 0 0 0
+walk Induction compressor box 0 0 0 size 1.217 1.91 3.27 at -1.43 0.981 -7.66 turned 0 0 0
+walk Service lining box 0 0 0 size 0.078 2.062 3.8205 at -2.04 1.031 -7.3898 turned 0 0 0
+walk Engine room pocket box 0 0 0 size 1.766 2.15 0.132 at 1.697 1.075 -5.424 turned 0 0 0
+walk Induction compressor box 0 0 0 size 1.217 1.91 3.27 at 1.43 0.981 -7.66 turned 0 0 0
+walk Service lining box 0 0 0 size 0.078 2.062 3.8205 at 2.04 1.031 -7.3898 turned 0 0 0
+walk Sounder hull box 0 0.155 15.245 size 2.56 0.61 0.57 at 0 0 0 turned 0 0 0
+walk Sounder hull box 0 -0.15 14.775 size 3.22 1.12 0.89 at 0 0 0 turned 0 0 0
+walk Sounder hull box 0 -0.275 14.075 size 4.3 1.29 0.99 at 0 0 0 turned 0 0 0
+walk Sounder hull box 0 -0.865 12.85 size 2.34 0.59 3.26 at 0 0 0 turned 0 0 0
+walk Sounder hull box 0 -0.23 13.595 size 4.9 0.88 0.19 at 0 0 0 turned 0 0 0
+walk Sounder hull box 0 -0.381 12.98 size 3.26 0.778 1.12 at 0 0 0 turned 0 0 0
+walk Sounder hull box 0 2.89 12.165 size 4.78 1.14 1.11 at 0 0 0 turned 0 0 0
+walk Sounder hull box 0 2.745 12.93 size 2.62 0.85 0.5 at 0 0 0 turned 0 0 0
+walk Sounder hull box 0 3.19 10.85 size 6.26 1.48 1.64 at 0 0 0 turned 0 0 0
+walk Sounder hull box 0 3.37 7.79 size 6.88 1.5 4.54 at 0 0 0 turned 0 0 0
+walk Sounder hull box 0 3.93 -0.71 size 3.46 1.78 11.38 at 0 0 0 turned 0 0 0
+walk Sounder hull box 0 3.895 6.425 size 3.12 1.45 2.91 at 0 0 0 turned 0 0 0
+walk Sounder hull box 0 3.72 -8.05 size 3.26 1.38 3.36 at 0 0 0 turned 0 0 0
+walk Sounder hull box 3.56 1.32 -5.58 size 1.76 2.08 0.4 at 0 0 0 turned 0 0 0
+walk Sounder hull box -3.56 1.32 -5.58 size 1.76 2.08 0.4 at 0 0 0 turned 0 0 0
+walk Sounder hull box 3.9 1.505 -5.96 size 2.44 2.85 0.4 at 0 0 0 turned 0 0 0
+walk Sounder hull box -3.9 1.505 -5.96 size 2.44 2.85 0.4 at 0 0 0 turned 0 0 0
+walk Sounder hull box 4.415 1.72 -6.4 size 3.47 3.7 0.54 at 0 0 0 turned 0 0 0
+walk Sounder hull box -4.415 1.72 -6.4 size 3.47 3.7 0.54 at 0 0 0 turned 0 0 0
+walk Sounder hull box 4.825 1.81 -7.05 size 3.97 3.96 0.88 at 0 0 0 turned 0 0 0
+walk Sounder hull box -4.825 1.81 -7.05 size 3.97 3.96 0.88 at 0 0 0 turned 0 0 0
+walk Sounder hull box 4.935 1.59 -9.615 size 4.19 2.98 4.29 at 0 0 0 turned 0 0 0
+walk Sounder hull box -4.935 1.59 -9.615 size 4.19 2.98 4.29 at 0 0 0 turned 0 0 0
+walk Sounder hull box 4.98 3.425 -9.615 size 3.18 0.85 4.29 at 0 0 0 turned 0 0 0
+walk Sounder hull box -4.98 3.425 -9.615 size 3.18 0.85 4.29 at 0 0 0 turned 0 0 0
+walk Sounder hull box 4.59 -0.01 -9.23 size 2.6 0.7 3.48 at 0 0 0 turned 0 0 0
+walk Sounder hull box -4.59 -0.01 -9.23 size 2.6 0.7 3.48 at 0 0 0 turned 0 0 0
+walk Sounder hull box 7.1 1.4475 -9.59 size 0.2 1.075 4.16 at 0 0 0 turned 0 0 0
+walk Sounder hull box -7.1 1.4475 -9.59 size 0.2 1.075 4.16 at 0 0 0 turned 0 0 0
+walk Sounder hull box 4.865 1.71 -11.965 size 4.09 2.92 0.49 at 0 0 0 turned 0 0 0
+walk Sounder hull box -4.865 1.71 -11.965 size 4.09 2.92 0.49 at 0 0 0 turned 0 0 0
+walk Sounder hull box 4.825 1.7 -12.325 size 3.13 2.1 0.29 at 0 0 0 turned 0 0 0
+walk Sounder hull box -4.825 1.7 -12.325 size 3.13 2.1 0.29 at 0 0 0 turned 0 0 0
+walk Sounder hull box 3.63 2.76 7.22 size 0.5 0.94 4.06 at 0 0 0 turned 0 0 0
+walk Sounder hull box -3.63 2.76 7.22 size 0.5 0.94 4.06 at 0 0 0 turned 0 0 0
+walk Sounder hull box 2.21 -0.245 12.995 size 1.28 0.81 1.15 at 0 0 0 turned 0 0 0
+walk Sounder hull box -2.21 -0.245 12.995 size 1.28 0.81 1.15 at 0 0 0 turned 0 0 0
+walk Sounder hull box 2.595 -0.285 11.995 size 1.15 0.85 0.93 at 0 0 0 turned 0 0 0
+walk Sounder hull box -2.595 -0.285 11.995 size 1.15 0.85 0.93 at 0 0 0 turned 0 0 0
+walk Sounder hull box 2.925 -0.25 10.875 size 0.89 0.78 1.49 at 0 0 0 turned 0 0 0
+walk Sounder hull box -2.925 -0.25 10.875 size 0.89 0.78 1.49 at 0 0 0 turned 0 0 0
+walk Engineering jamb box 0 0 0 size 1.44 2.66 0.27 at -1.47 1.33 -9.413 turned 0 0 0
+walk Engineering jamb box 0 0 0 size 1.44 2.66 0.27 at 1.47 1.33 -9.413 turned 0 0 0
+walk Engineering crown box 0 0 0 size 1.5 0.682 0.27 at 0 2.319 -9.413 turned 0 0 0
+walk Engineering sill box 0 0 0 size 1.5 0.08 0.254 at 0 -0.0058 -9.4196 turned 353.6598 0 0
+walk Shield flange box 0 0 0 size 0.25 1.98 1.98 at 2.055 1.077 -11.12 turned 0 0 0
+walk Reactor housing box 0 0 0 size 0.122 1.57 1.57 at 1.869 1.077 -11.12 turned 0 0 0
+walk Cargo deck box 0 0 0 size 4.46 0.15 7.952 at 0 -0.055 -13.325 turned 0 0 0
+walk Cargo overhead box 0 0 0 size 4.46 0.12 7.952 at 0 2.71 -13.325 turned 0 0 0
+walk Cargo diffuser box 0 0 0 size 0.73 0.16 1.92 at 0 2.57 -11.15 turned 0 0 0
+walk Cargo diffuser box 0 0 0 size 0.73 0.16 1.92 at 0 2.57 -13.45 turned 0 0 0
+walk Cargo diffuser box 0 0 0 size 0.73 0.16 1.92 at 0 2.57 -15.48 turned 0 0 0
+walk Cargo crossmember box 0 0 0 size 3.64 0.11 0.144 at 0 2.59 -9.74 turned 0 0 0
+walk Cargo crossmember box 0 0 0 size 3.64 0.11 0.144 at 0 2.59 -12.3 turned 0 0 0
+walk Cargo crossmember box 0 0 0 size 3.64 0.11 0.144 at 0 2.59 -14.6 turned 0 0 0
+walk Cargo crossmember box 0 0 0 size 3.64 0.11 0.144 at 0 2.59 -16.64 turned 0 0 0
+walk Cargo liner box 0 0 0 size 0.08 2.68 7.95 at -2.22 1.33 -13.325 turned 0 0 0
+walk Cargo shoulder box 0 0 0 size 0.53 0.072 7.95 at -2.045 2.515 -13.325 turned 0 0 45
+walk Cargo panels box 0 0 0 size 0.05 2.22 6.9 at -2.155 1.15 -13.19 turned 0 0 0
+walk Cargo frame box 0 0 0 size 0.12 2.32 0.15 at -2.12 1.16 -9.74 turned 0 0 0
+walk Cargo frame box 0 0 0 size 0.12 2.32 0.15 at -2.12 1.16 -12.3 turned 0 0 0
+walk Cargo frame box 0 0 0 size 0.12 2.32 0.15 at -2.12 1.16 -14.6 turned 0 0 0
+walk Cargo frame box 0 0 0 size 0.12 2.32 0.15 at -2.12 1.16 -16.64 turned 0 0 0
+walk Cargo liner box 0 0 0 size 0.08 2.68 7.95 at 2.22 1.33 -13.325 turned 0 0 0
+walk Cargo shoulder box 0 0 0 size 0.53 0.072 7.95 at 2.045 2.515 -13.325 turned 0 0 315
+walk Cargo panels box 0 0 0 size 0.05 2.22 3.95 at 2.155 1.15 -14.665 turned 0 0 0
+walk Cargo frame box 0 0 0 size 0.12 2.32 0.15 at 2.12 1.16 -14.6 turned 0 0 0
+walk Cargo frame box 0 0 0 size 0.12 2.32 0.15 at 2.12 1.16 -16.64 turned 0 0 0
+deck -0.25 ................................. x36
+deck -0.25 ........EEEEEEEEEEEEEEEEE........ x15
+deck -0.25 ........WWWCCCCCCCCCCCCCC........
+deck -0.25 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
+deck -0.25 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
+deck -0.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
+deck -0.25 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck -0.25 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck -0.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck -0.25 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck -0.25 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck -0.25 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck -0.25 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck -0.25 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck -0.25 ........CCCCCCCCCCCCCCCCC........ x2
+deck -0.25 .........CCCCCCCCCCCCCCC.........
+deck -0.25 ..........CCCCCCCCCCCCC..........
+deck -0.25 ...........CCCCCCCCCCC...........
+deck -0.25 ................................. x5
+deck 0.00 ................................. x3
+deck 0.00 ........CCCCCCCCCCCCCCCCC........ x32
+deck 0.00 ........EEEEEEEEEEEEEEEEE........ x16
+deck 0.00 ........WWWCCCCCCCCCCCCCC........
+deck 0.00 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
+deck 0.00 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
+deck 0.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
+deck 0.00 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 0.00 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 0.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 0.00 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 0.00 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 0.00 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck 0.00 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck 0.00 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 0.00 ........CCCCCCCCCCCCCCCCC........ x2
+deck 0.00 .........CCCCCCCCCCCCCCC.........
+deck 0.00 ..........CCCCCCCCCCCCC..........
+deck 0.00 ...........CCCCCCCCCCC...........
+deck 0.00 ................................. x5
+deck 0.25 ................................. x3
+deck 0.25 ........CCCCCCCCCCCCCCCCC........ x32
+deck 0.25 ........EEEEEEEEEEEEEEEEE........ x16
+deck 0.25 ........WWWCCCCCCCCCCCCCC........
+deck 0.25 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
+deck 0.25 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
+deck 0.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
+deck 0.25 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 0.25 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 0.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 0.25 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 0.25 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 0.25 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck 0.25 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck 0.25 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 0.25 ........CCCCCCCCCCCCCCCCC........ x2
+deck 0.25 .........CCCCCCCCCCCCCCC.........
+deck 0.25 ..........CCCCCCCCCCCCC..........
+deck 0.25 ...........CCCCCCCCCCC...........
+deck 0.25 ................................. x5
+deck 0.50 ................................. x3
+deck 0.50 ........CCCCCCCCCCCCCCCCC........ x32
+deck 0.50 ........EEEEEEEEEEEEEEEEE........ x16
+deck 0.50 ........WWWCCCCCCCCCCCCCC........
+deck 0.50 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
+deck 0.50 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
+deck 0.50 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
+deck 0.50 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 0.50 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 0.50 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 0.50 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 0.50 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 0.50 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck 0.50 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck 0.50 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 0.50 ........CCCCCCCCCCCCCCCCC........ x2
+deck 0.50 .........CCCCCCCCCCCCCCC.........
+deck 0.50 ..........CCCCCCCCCCCCC..........
+deck 0.50 ...........CCCCCCCCCCC...........
+deck 0.50 ................................. x5
+deck 0.75 ................................. x3
+deck 0.75 ........CCCCCCCCCCCCCCCCC........ x32
+deck 0.75 ........EEEEEEEEEEEEEEEEE........ x16
+deck 0.75 ........WWWCCCCCCCCCCCCCC........
+deck 0.75 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
+deck 0.75 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
+deck 0.75 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
+deck 0.75 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 0.75 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 0.75 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 0.75 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 0.75 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 0.75 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck 0.75 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck 0.75 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 0.75 ........CCCCCCCCCCCCCCCCC........ x2
+deck 0.75 .........CCCCCCCCCCCCCCC.........
+deck 0.75 ..........CCCCCCCCCCCCC..........
+deck 0.75 ...........CCCCCCCCCCC...........
+deck 0.75 ................................. x5
+deck 1.00 ................................. x3
+deck 1.00 ........CCCCCCCCCCCCCCCCC........ x32
+deck 1.00 ........EEEEEEEEEEEEEEEEE........ x16
+deck 1.00 ........WWWCCCCCCCCCCCCCC........
+deck 1.00 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
+deck 1.00 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
+deck 1.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
+deck 1.00 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 1.00 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 1.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 1.00 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 1.00 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 1.00 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck 1.00 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck 1.00 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 1.00 ........CCCCCCCCCCCCCCCCC........ x2
+deck 1.00 .........CCCCCCCCCCCCCCC.........
+deck 1.00 ..........CCCCCCCCCCCCC..........
+deck 1.00 ...........CCCCCCCCCCC...........
+deck 1.00 ................................. x5
+deck 1.25 ................................. x3
+deck 1.25 ........CCCCCCCCCCCCCCCCC........ x32
+deck 1.25 ........EEEEEEEEEEEEEEEEE........ x16
+deck 1.25 ........WWWCCCCCCCCCCCCCC........
+deck 1.25 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
+deck 1.25 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
+deck 1.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
+deck 1.25 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 1.25 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 1.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 1.25 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 1.25 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 1.25 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck 1.25 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck 1.25 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 1.25 ........CCCCCCCCCCCCCCCCC........ x2
+deck 1.25 .........CCCCCCCCCCCCCCC.........
+deck 1.25 ..........CCCCCCCCCCCCC..........
+deck 1.25 ...........CCCCCCCCCCC...........
+deck 1.25 ................................. x5
+deck 1.50 ................................. x3
+deck 1.50 ........CCCCCCCCCCCCCCCCC........ x32
+deck 1.50 ........EEEEEEEEEEEEEEEEE........ x16
+deck 1.50 ........WWWCCCCCCCCCCCCCC........
+deck 1.50 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
+deck 1.50 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
+deck 1.50 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
+deck 1.50 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 1.50 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 1.50 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 1.50 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 1.50 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 1.50 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck 1.50 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck 1.50 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 1.50 ........CCCCCCCCCCCCCCCCC........ x2
+deck 1.50 .........CCCCCCCCCCCCCCC.........
+deck 1.50 ..........CCCCCCCCCCCCC..........
+deck 1.50 ...........CCCCCCCCCCC...........
+deck 1.50 ................................. x5
+deck 1.75 ................................. x3
+deck 1.75 ........CCCCCCCCCCCCCCCCC........ x32
+deck 1.75 ........EEEEEEEEEEEEEEEEE........ x16
+deck 1.75 ........WWWCCCCCCCCCCCCCC........
+deck 1.75 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
+deck 1.75 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
+deck 1.75 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
+deck 1.75 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 1.75 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 1.75 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 1.75 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 1.75 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 1.75 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck 1.75 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck 1.75 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 1.75 ........CCCCCCCCCCCCCCCCC........ x2
+deck 1.75 .........CCCCCCCCCCCCCCC.........
+deck 1.75 ..........CCCCCCCCCCCCC..........
+deck 1.75 ...........CCCCCCCCCCC...........
+deck 1.75 ................................. x5
+deck 2.00 ................................. x3
+deck 2.00 ........CCCCCCCCCCCCCCCCC........ x32
+deck 2.00 ........EEEEEEEEEEEEEEEEE........ x16
+deck 2.00 ........WWWCCCCCCCCCCCCCC........
+deck 2.00 ..WWWWWWWWWCCCCCCCCCCCCCCCC...... x10
+deck 2.00 ..WWWWWWWWWCCCCCCCCCCCCCCCCCCCC.. x5
+deck 2.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC..
+deck 2.00 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 2.00 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 2.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 2.00 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 2.00 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 2.00 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck 2.00 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck 2.00 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 2.00 ........CCCCCCCCCCCCCCCCC........ x2
+deck 2.00 .........CCCCCCCCCCCCCCC.........
+deck 2.00 ..........CCCCCCCCCCCCC..........
+deck 2.00 ...........CCCCCCCCCCC...........
+deck 2.00 ................................. x5
+deck 2.25 ................................. x3
+deck 2.25 ........CCCCCCCCCCCCCCCCC........ x32
+deck 2.25 ........EEEEEEEEEEEEEEEEE........
+deck 2.25 ................................. x32
+deck 2.25 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 2.25 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 2.25 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 2.25 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 2.25 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 2.25 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck 2.25 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck 2.25 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 2.25 ........CCCCCCCCCCCCCCCCC........ x2
+deck 2.25 .........CCCCCCCCCCCCCCC.........
+deck 2.25 ..........CCCCCCCCCCCCC..........
+deck 2.25 ...........CCCCCCCCCCC...........
+deck 2.25 ................................. x5
+deck 2.50 ................................. x3
+deck 2.50 ........CCCCCCCCCCCCCCCCC........ x32
+deck 2.50 ........EEEEEEEEEEEEEEEEE........
+deck 2.50 ................................. x32
+deck 2.50 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 2.50 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 2.50 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 2.50 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 2.50 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 2.50 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck 2.50 ......CCCCCCCCCCCCCCCCCCCCC...... x2
+deck 2.50 .......CCCCCCCCCCCCCCCCCCC....... x2
+deck 2.50 ........CCCCCCCCCCCCCCCCC........ x2
+deck 2.50 .........CCCCCCCCCCCCCCC.........
+deck 2.50 ................................. x7
+deck 2.75 ................................. x68
+deck 2.75 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 2.75 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 2.75 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 2.75 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x5
+deck 2.75 ....CCCCCCCCCCCCCCCCCCCCCCCCC.... x4
+deck 2.75 .....CCCCCCCCCCCCCCCCCCCCCCC..... x3
+deck 2.75 ......CCCCCCCCCCCCCCCCCCCCC......
+deck 2.75 ................................. x13
+deck 3.00 ................................. x68
+deck 3.00 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC x22
+deck 3.00 .CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC. x9
+deck 3.00 ..CCCCCCCCCCCCCCCCCCCCCCCCCCCCC.. x6
+deck 3.00 ...CCCCCCCCCCCCCCCCCCCCCCCCCCC... x3
+deck 3.00 ................................. x23
+deck 3.25 ................................. x131

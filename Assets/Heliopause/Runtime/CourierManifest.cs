@@ -77,7 +77,7 @@ namespace Heliopause
         const string Wallet="Heliopause.Crew.Credits", Receipts="Heliopause.Courier.Receipts";
         public const float Reach=150;
         readonly Shipment[] slots=new Shipment[3];
-        public int Capacity {get;private set;}=Sounder.Active?3:1;
+        public int Capacity {get;private set;}=(Fleet.Chosen??ShipType.Kestrel).Bays;
         public int Credits {get;private set;}
         public int ActiveSlot {get;private set;}
         public int Count {get;private set;}

@@ -13,17 +13,14 @@ namespace Heliopause
         // The export shows the struts 54 mm short of straight torque links.
         // At rest the hull rides this much lower, a third of the way down.
         internal const float Sag=.075f;
-        static readonly Vector3[] soles={
-            new(-2.37f,-2.25f,8.78f),new(2.37f,-2.25f,8.78f),
-            new(-3.77f,-2.25f,-9.52f),new(3.77f,-2.25f,-9.52f)
-        };
+        static Vector3 Sole(int i) => ShipType.Kestrel.Legs[i].Sole;
         // The rake draws each shoe inboard as its piston slides home.
         internal static readonly Vector3[] Feet={ Loaded(0),Loaded(1),Loaded(2),Loaded(3) };
-        static Vector3 Loaded(int i) => soles[i]+Axis(i)*(Sag/Axis(i).y);
-        internal static Vector3 Socket(int i) => new((i%2==0?-1:1)*(i<2?2.1f:3.25f),i<2?-.68f:-.39f,i<2?8.1f:-8.7f);
+        static Vector3 Loaded(int i) => Sole(i)+Axis(i)*(Sag/Axis(i).y);
+        internal static Vector3 Socket(int i) => ShipType.Kestrel.Legs[i].Socket;
         static Vector3 Joint(int i) => Feet[i]+Vector3.up*Ankle;
-        static Vector3 Axis(int i) => (Socket(i)-soles[i]-Vector3.up*(.14f+Ankle)).normalized;
-        static Vector3 Toe(int i) => Vector3.ProjectOnPlane(soles[i]-Socket(i),Vector3.up).normalized;
+        static Vector3 Axis(int i) => (Socket(i)-Sole(i)-Vector3.up*(.14f+Ankle)).normalized;
+        static Vector3 Toe(int i) => Vector3.ProjectOnPlane(Sole(i)-Socket(i),Vector3.up).normalized;
 
         enum Piece { Shoe, Slider, Piston, Guides, Lower, Upper, Body, Socket }
         readonly Segment[] pieces=new Segment[(int)Piece.Socket+1];
@@ -146,7 +143,7 @@ namespace Heliopause
         {
             socket=Socket(i);
             hinge=socket-Vector3.up*.14f;
-            ankle=soles[i]+Vector3.up*Ankle;
+            ankle=Sole(i)+Vector3.up*Ankle;
             toe=Toe(i);
             axis=Axis(i);
             length=(hinge-ankle).magnitude;

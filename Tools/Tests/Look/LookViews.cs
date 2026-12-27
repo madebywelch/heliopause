@@ -2951,6 +2951,15 @@ namespace Heliopause
                 yield break;
             }
 
+            // The navigation screen through a whole flight.
+            if(Only.StartsWith("nav",StringComparison.Ordinal))
+            {
+                yield return Navigation();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             // Wheel tracks move the ship to other ground, so they run alone.
             if(Only.StartsWith("rut",StringComparison.Ordinal))
             {

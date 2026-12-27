@@ -43,7 +43,7 @@ python3 -B Tools/Tests/Journey/run.py
 
 The title check measures each preview switch through the next repaint and verifies that the site, weather and scene survive the switch. Set `HELIOPAUSE_HEADLESS=1` for any freight run to skip graphics, audio output and screenshots. The delivery replay uses real input at the map, terminal, rack, hatch and helm. It walks through Sounder's engineering passage and tests the stern ramp from both sides. The flight captures include the stowed side fairing, the full hull and the damage view after takeoff. It skips the long climb and most of the descent. Separate trajectory checks integrate the approach to 420 m on all four worlds. The delivery replay descends the final seven meters, unloads the case and checks the balance. The runner prints the location of its screenshots and logs.
 
-The solo game writes `Journey.sav` and a backup under Unity's persistent data folder. Set `HELIOPAUSE_SAVE_ROOT` to an absolute scratch directory for an isolated campaign. Batch mode skips saving without that override. The save stores the last dry landing, the current ledger and ship state, and up to 64 significant impacts. It does not serialize an entire world. The LAN wallet is separate.
+The solo game writes `Journey.sav` and a backup under Unity's persistent data folder. Set `HELIOPAUSE_SAVE_ROOT` to an absolute scratch directory for an isolated campaign. Batch mode skips saving without that override. The save stores the last dry landing, the current ledger and ship state, and up to 64 significant impacts. It does not serialize an entire world. The LAN wallet is separate. The journey run also opens one save per ship from the build before ships had numbers. Those files in `Tools/Tests/Journey/Saves` stay as they were written.
 
 ### Continuous verification on macOS
 
@@ -95,6 +95,8 @@ The desktop profile uses linear URP Forward+ with real-time lights, probe lighti
 The [sound checks](../Tools/Tests/Sound/README.md) stand a listener beside trees, on bare rock, at the shore and in a sealed cabin on all four worlds and print the gain of every outdoor layer.
 
 Run `HELIOPAUSE_LOOK_VIEWS=orbit Tools/Tests/Look/render.sh "$PWD" /tmp/heliopause-orbit` after any change to the sky, clouds, haze or bloom. It holds the ship from 5 to 3,500 km above every world by day and night, climbs from 1.5 to 400 km, warps to Ochre and opens the star map and title. It reads scene light before bloom and fails on a black, blown out or non-finite planet, a bad pixel in the reflected sky, or a jump in brightness on the climb. `orbit-climb` and `orbit-warp` run those parts alone.
+
+Run `HELIOPAUSE_LOOK_SIZE=2974x1466 HELIOPAUSE_LOOK_VIEWS=nav Tools/Tests/Look/render.sh "$PWD" /tmp/heliopause-nav` after any change to the navigation screen. It saves the pilot's view parked, hovering, in several orbits, with a destination, aligned, in warp, after leaving warp early and on arrival, and fails when a destination appears that nobody chose.
 
 Run `HELIOPAUSE_SHIP=Sounder HELIOPAUSE_LOOK_VIEWS=hull-audio Tools/Tests/Look/render.sh "$PWD" /tmp/heliopause-hull-audio` for the sound aboard ship. It walks through every compartment, a squall, a flight and a depressurised hold, prints each layer's gain with the level of the rendered mix, checks the relations between them and saves each situation as a WAV. `Tools/Audio/clips/ship.json` describes every ship, trike and suit recording. `Tools/Audio/ship_voices.py` renders the current stand-ins from it.
 

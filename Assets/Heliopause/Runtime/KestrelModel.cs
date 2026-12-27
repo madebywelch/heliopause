@@ -47,7 +47,8 @@ namespace Heliopause
         public static Vector3 Point(float x,float y,float z) => new(-y,z-2.25f,-x);
         public static Vector3 Direction(float x,float y,float z) => new(-y,z,-x);
 
-        public bool IsSounder {get;private set;}
+        public ShipType Type {get;private set;}
+        public bool IsSounder => Type==ShipType.Sounder;
         public static KestrelModel Load(Transform parent) => Load(parent,Sounder.Active);
 
         // Keep the omitted donor components on the layer as well. A guest
@@ -56,25 +57,26 @@ namespace Heliopause
         public bool Replaces(Part part) => replaced.Contains((part.Path,part.Name,part.Material));
         internal Material Finish(string name) => finishes.TryGetValue(name,out var finish) ? finish.material : null;
 
-        public static KestrelModel Load(Transform parent,bool sounder) => Build(parent,sounder,false);
-        public static KestrelModel LoadOverlay(Transform parent) => Build(parent,true,true);
-        public static KestrelModel LoadHull(Transform parent) => Build(parent,false,true);
+        public static KestrelModel Load(Transform parent,bool sounder) => Build(parent,ShipType.Of(sounder),false);
+        public static KestrelModel LoadOverlay(Transform parent) => Build(parent,ShipType.Sounder,true);
+        public static KestrelModel LoadHull(Transform parent) => Build(parent,ShipType.Kestrel,true);
 
-        static KestrelModel Build(Transform parent,bool sounder,bool preview)
+        static KestrelModel Build(Transform parent,ShipType type,bool preview)
         {
-            var root=new GameObject(sounder ? "Sounder" : "Kestrel");
+            var root=new GameObject(type.Name);
             root.transform.SetParent(parent,false);
             var model=root.AddComponent<KestrelModel>();
-            model.IsSounder=sounder;
+            model.Type=type;
             try
             {
-                if(sounder)
+                if(type.Donor!=null)
                 {
-                    model.Unpack("Sounder");
+                    model.Unpack(type.Model);
                     foreach(var part in model.parts)
                         model.replaced.Add((part.Path,part.Name,part.Material));
                 }
-                if(!sounder || !preview) model.Unpack("Kestrel",sounder,preview);
+                if(type.Donor==null) model.Unpack(type.Model,false,preview);
+                else if(!preview) model.Unpack(type.Donor.Model,true);
                 return model;
             }
             catch
@@ -242,7 +244,7 @@ namespace Heliopause
         void Read(BinaryReader file,bool shared,bool hullOnly)
         {
             uint magic=file.ReadUInt32();
-            if(IsSounder && !shared)
+            if(Type.Donor!=null && !shared)
             {
                 // A legacy additive layer would leave the original transom across the new hold.
                 if(magic!=0x31444e53) throw new InvalidDataException("Expected SND1. Rebuild Sounder.bytes");

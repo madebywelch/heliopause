@@ -48,19 +48,18 @@ namespace Heliopause
             public ReadOnlySpan<Door> Doors => doors;
             public float Volume(Room room) => volumes[(int)room];
 
-            // Approximate free volumes in cubic metres, excluding equipment.
             // Each walk-through leaf has one connection, including exterior gates.
-            internal Layout(bool kestrel,float cabin,float engineering,float wet,float cargo=0)
+            internal Layout(bool kestrel,ShipType.Rooms rooms)
             {
                 this.kestrel=kestrel;
-                volumes=new[] {cabin,engineering,cargo,wet};
+                volumes=new[] {rooms.Cabin,rooms.Engineering,rooms.Hold,rooms.Washroom};
                 for(int i=0;i<volumes.Length;i++)
                     if(volumes[i]>0) Active|=1<<i;
-                doors=new Door[cargo>0?5:3];
+                doors=new Door[rooms.Hold>0?5:3];
                 doors[0]=new(Control.Hatch,Room.Cabin);
                 doors[1]=new(Control.WetRoom,Room.WetRoom,Room.Cabin);
                 doors[2]=new(Control.Engineering,Room.Cabin,Room.Engineering);
-                if(cargo<=0) return;
+                if(rooms.Hold<=0) return;
                 doors[3]=new(Control.Cargo,Room.Engineering,Room.Cargo);
                 doors[4]=new(Control.Ramp,Room.Cargo);
             }
@@ -78,9 +77,9 @@ namespace Heliopause
             }
         }
 
-        static readonly Layout surveyor=new(false,cabin:42,engineering:5,wet:3);
-        static readonly Layout scout=new(true,cabin:160,engineering:29,wet:14);
-        static readonly Layout freighter=new(true,cabin:160,engineering:29,wet:14,cargo:64);
+        static readonly Layout surveyor=new(false,ShipType.Surveyor.Volumes);
+        static readonly Layout scout=new(true,ShipType.Kestrel.Volumes);
+        static readonly Layout freighter=new(true,ShipType.Sounder.Volumes);
         public static Layout For(bool kestrel,bool sounder) => sounder?freighter:kestrel?scout:surveyor;
         public static Room At(Vector3 point,bool kestrel,bool sounder) => For(kestrel,sounder).At(point);
 

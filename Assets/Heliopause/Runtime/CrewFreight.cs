@@ -40,7 +40,7 @@ namespace Heliopause
 
         static bool ReadFreight(CrewPilot pilot,Shipment[] jobs,int focus,bool landed)
         {
-            int capacity=pilot.Sounder?3:1;
+            int capacity=pilot.Hull.Bays;
             if(jobs==null || jobs.Length>capacity) return false;
             foreach(var job in jobs)
                 if(job==null || !ValidId(job.Id) || job.Name==null || job.Name.Length>64) return false;

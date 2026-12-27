@@ -28,7 +28,7 @@ namespace Heliopause
         static int DestinationAt(int i)=>i<OceanWorld.World?i:i+1;
         static bool CanTrack(Expedition game)=>!game.Route.Active && !game.Route.Assisting && !game.Route.Waiting;
         bool Tracking(Expedition game,Shipment job)=>game.Manifest.Focus==job &&
-            (LocalGuidance(game)?OceanWorld.World:game.Route.TargetWorld)==job.NextWorld;
+            game.Route.TargetWorld==job.NextWorld;
 
         // Stable lane prices. Accept still checks the current balance, landing
         // conditions and available bays before assigning a fresh case.

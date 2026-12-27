@@ -181,7 +181,7 @@ namespace Heliopause
             sky.Start(epoch,Time.unscaledTimeAsDouble);
             weatherLead=IsHost ? game.weather.Airflow.Seconds-epoch : lead;
             Me=self;
-            Me.Sounder=game.Model && game.Model.IsSounder;
+            Me.Ship=game.Hull.Id;
             Pilots=new[]{self};
             display=new CrewDisplay(game);
             StartReplicas();
@@ -404,13 +404,13 @@ namespace Heliopause
             int docks=0;
             foreach(var p in list)
             {
-                if(p==null || !ValidName(p.Name) ||
+                if(p==null || p.Hull==null || !ValidName(p.Name) ||
                     p.Peer is <0 or >65535 || (uint)p.Dock>=CrewCoordinates.Capacity || (docks & (1<<p.Dock))!=0) return false;
                 docks|=1<<p.Dock;
                 foreach(var other in list)
                     if(other!=null && other!=p && other.Peer==p.Peer) return false;
                 var previous=Find(p.Peer);
-                if(previous!=null && previous.Sounder!=p.Sounder) return false;
+                if(previous!=null && previous.Ship!=p.Ship) return false;
                 if(previous!=null)
                 {
                     p.Worked=previous.Worked;

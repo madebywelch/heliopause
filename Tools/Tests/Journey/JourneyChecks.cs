@@ -32,7 +32,7 @@ namespace Heliopause
             job.DropNorth=-407500;
             var data=new JourneyRecord
             {
-                Version=JourneyRecord.Schema, Seed=uint.MaxValue, Sounder=true,
+                Version=JourneyRecord.Schema, Seed=uint.MaxValue, Ship=ShipType.Sounder.Id, Sounder=true,
                 Port=new Mooring { World=1, East=18.67891234, North=-406712.120145,
                     Deck=6.272f, Pose=Quaternion.Euler(0,73,0) },
                 Credits=1200, Focus=2, Charge=2027.004113, Heat=.67f, Cooling=true,
@@ -53,11 +53,11 @@ namespace Heliopause
         {
             if(!Application.isBatchMode) throw new InvalidOperationException("Run in batch mode");
             var dir=Directory.CreateDirectory(Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")));
-            try { Exercise(dir.FullName); }
+            try { OldSaveChecks.Files(dir.FullName); Exercise(dir.FullName); }
             finally { dir.Delete(true); }
         }
 
-        static void FileRecord(string file,string json)
+        internal static void FileRecord(string file,string json)
         {
             byte[] payload=Encoding.UTF8.GetBytes(json);
             using(var sha=SHA256.Create())

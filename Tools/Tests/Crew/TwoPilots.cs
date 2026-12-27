@@ -155,6 +155,9 @@ namespace Heliopause
                 crew.Me.Peer==crew.LocalPeer && crew.Me.Aboard==crew.LocalPeer,"local peer owns its initial ship");
             Verify(leader.Sounder && visitor.Sounder==Matched && game.Model.IsSounder==(IsHost || Matched),
                 "ship classes match each pilot's own rig");
+            Verify(leader.Hull==ShipType.Sounder && visitor.Hull==(Matched?ShipType.Sounder:ShipType.Kestrel) &&
+                crew.Me.Hull==game.Hull && game.Hull==Fleet.Active,"every pilot is listed with the number of their ship");
+            CheckShipNumbers(crew);
             var frame=leader.Frame;
             Verify(CrewFrame.Valid(frame),"valid captain frame");
             frame.Walking.x=float.NaN;
@@ -190,9 +193,12 @@ namespace Heliopause
             frame=leader.Frame;
             frame.Plumbing=0xc0;
             Verify(!CrewFrame.Valid(frame),"unknown shower preset rejected");
+            Verify(leader.Frame.TargetWorld==-1 && !game.Route.DestinationSet,"a parked ship announces no destination");
             frame=leader.Frame;
             frame.InTransfer=frame.Orbit=true;
             frame.Landed=false;
+            frame.TransferDuration=12;
+            Verify(!CrewFrame.Valid(frame),"warp without a destination rejected");
             frame.TargetWorld=frame.World;
             frame.Altitude=ProximityFlight.OrbitHeight;
             frame.TransferDuration=12;
@@ -562,10 +568,17 @@ namespace Heliopause
                     game.SideHatchOpen,"J refuses warp without closing the hatch, "+game.Message);
                 Verify(game.SealDoors(),"captain starts sealing ship for warp");
                 yield return Wait("ready for warp",()=>game.DoorsLocked && !game.DoorOpen && game.seal.enabled);
+                yield return Sync("plotted");
                 yield return Jump();
             }
+            else
+            {
+                yield return Wait("passenger reads the range to the captain's destination",()=>game.InOrbit && !game.Route.Active &&
+                    game.Route.DestinationSet && game.Route.DistanceKm>1000 && game.Route.Target.sqrMagnitude>.9f);
+                yield return Sync("plotted");
+            }
             yield return Wait("both pilots see outbound warp",()=>game.Route.Active && game.Route.Progress>.04f);
-            Verify(game.DoorsLocked && !game.DoorOpen && game.Route.TargetWorld!=game.Path.World,
+            Verify(game.DoorsLocked && !game.DoorOpen && game.Route.DestinationSet && game.Route.TargetWorld!=game.Path.World,
                 "both pilots see a sealed cabin during interplanetary warp");
             yield return Sync("transit");
             if(!Helper) yield return Tap(Key.J);

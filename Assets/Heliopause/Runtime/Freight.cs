@@ -84,21 +84,21 @@ namespace Heliopause
         uint siteSeed;
         public string JourneyError {get;private set;}
 
-        public void ChooseShip(bool sounder)
+        public void ChooseShip(ShipType ship)
         {
-            if(!AtTitle || EnteringWorld || Crew.Connecting || nextSite.HasValue || sounder==PreviewSounder || titlePreview==null) return;
-            titlePreview.Select(sounder);
+            if(!AtTitle || EnteringWorld || Crew.Connecting || nextSite.HasValue || ship==PreviewShip || titlePreview==null) return;
+            titlePreview.Select(ship);
         }
 
-        bool PrepareFlight(Departure action,bool sounder,uint seed)
+        bool PrepareFlight(Departure action,ShipType ship,uint seed)
         {
             if(!AtTitle || Crew.Connecting || nextSite.HasValue) return false;
-            if(Sounder.Active==sounder && siteSeed==seed) return true;
-            if(Model && Sounder.Active!=sounder && !CanChooseShip) return false;
+            if(Fleet.Active==ship && siteSeed==seed) return true;
+            if(Model && Fleet.Active!=ship && !CanChooseShip) return false;
             nextSite=seed;
             nextStorm=StormDeparture;
             nextDeparture=action;
-            Sounder.Select(sounder);
+            Fleet.Select(ship);
             if(EnteringWorld && action==Departure.Solo)
             {
                 // Keep drawing the selected hull over its original landing
@@ -112,19 +112,19 @@ namespace Heliopause
 
         public void OpenCrew()
         {
-            if(PrepareFlight(Departure.Crew,PreviewSounder,siteSeed)) Crew.OpenMenu();
+            if(PrepareFlight(Departure.Crew,PreviewShip,siteSeed)) Crew.OpenMenu();
         }
 
         public void NewJourney()
         {
-            if(!PrepareFlight(Departure.Solo,PreviewSounder,siteSeed)) return;
+            if(!PrepareFlight(Departure.Solo,PreviewShip,siteSeed)) return;
             BeginSession();
             Journey.Start(this,siteSeed);
         }
 
         public void ContinueJourney()
         {
-            if(!Journey.Available || !PrepareFlight(Departure.Resume,Journey.SavedSounder,Journey.Seed)) return;
+            if(!Journey.Available || !PrepareFlight(Departure.Resume,Journey.SavedShip,Journey.Seed)) return;
             BeginSession();
             if(Journey.Resume(this)) return;
             OpenTitle();

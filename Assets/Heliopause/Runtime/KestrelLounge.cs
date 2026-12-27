@@ -7,7 +7,7 @@ namespace Heliopause
         // The two end cushions carry loose pillows. The middle pair sit
         // 77 mm lower than the helm relative to the same carpet.
         public const float Drop=.077f;
-        public static readonly Vector3 Aft=new(2.674f,-Drop,2.7775f), Fore=new(2.674f,-Drop,3.5825f);
+        public static readonly Vector3 Aft=ShipType.Kestrel.Deck.LoungeAft, Fore=ShipType.Kestrel.Deck.LoungeFore;
         public static bool Contains(Vector3 feet) => Same(feet,Aft) || Same(feet,Fore);
         public static bool Same(Vector3 a,Vector3 b) => (a-b).sqrMagnitude<=.001f*.001f;
 

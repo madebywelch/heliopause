@@ -24,7 +24,9 @@ Sketch a side view, deck plan and pilot's view. Mark the cargo route, sightlines
 - **Derivative.** Reuse a compatible deck, helm and boarding rig. [Sounder](../Tools/Blender/Sounder/export.py) preserves Kestrel's outboard drive mounts while [cutting away the stern](../Tools/Blender/Sounder/shipcut.py) aft of Z = −9.30 m. Its `SND1` header lists removed parts by collection path, part name and material name. [Unity](../Assets/Heliopause/Runtime/KestrelModel.cs) matches all three before loading replacements.
 - **New hull.** If the route or propulsion layout demands a different structure, export a complete `KST1` model like [Kestrel](../Tools/Blender/Kestrel/Game/export.py).
 
-A third playable ship also needs game changes. [Saves](../Assets/Heliopause/Runtime/JourneyRecord.cs) and [LAN messages](../Assets/Heliopause/Runtime/CrewSession.cs) store a Sounder flag. Plan stable ship IDs, save migration, peer compatibility and changes to the selector, cargo limits and Unity checks.
+Each ship has one entry in [ShipType.cs](../Assets/Heliopause/Runtime/ShipType.cs) with its number, name, model, size, dry weight, drag, seats, rooms, legs and cargo places. The menu, saves and LAN messages use that number. Never change or reuse one. Saves of a ship numbered above Sounder carry a version that older builds refuse, so they cannot open it as a Kestrel. A third playable ship still needs its own walls, hull contacts, drives, sounds and lights, and the title preview and boarding still hold one alternate ship.
+
+The Unity check also writes down what the game believes about each ship and compares it with the [stored records](../Tools/Tests/Sounder). It names the first line that differs. After an intended change, copy the new records over the stored ones.
 
 ## Plan every pressure boundary
 

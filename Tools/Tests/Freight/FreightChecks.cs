@@ -549,7 +549,11 @@ namespace Heliopause
             game.StopTurn(Quaternion.identity);
             yield return null;
             yield return null;
-            Require(game.InOrbit && game.Route.Clear && game.Route.TargetWorld==destination,"departure orbit");
+            // Before the first case is loaded the screen stays with the world below.
+            bool loaded=game.Freight.SecuredCount>0;
+            Require(game.InOrbit && game.Route.DestinationSet==loaded &&
+                (loaded ? game.Route.Clear && game.Route.TargetWorld==destination : game.Route.TargetWorld==OceanWorld.World),
+                "departure orbit");
         }
 
         static IEnumerator Fly(int destination)
@@ -567,6 +571,7 @@ namespace Heliopause
             for(int step=0;step<650 && game.Route.Active;step++) yield return null;
             Time.captureDeltaTime=Frame;
             Require(!game.Route.Active && game.InOrbit && OceanWorld.World==destination,"arrive in destination orbit");
+            Require(!game.Route.DestinationSet && game.Map.LocalGuidance(game),"arrival leaves only the depot below to fly to");
 
             var job=game.Freight.Focus;
             Require(FreightRoute.Approach(game,out var offset,out float pitch,out var label) &&
@@ -715,7 +720,7 @@ namespace Heliopause
             }
             Require(!ledger.Loaded && ledger.Count==0 && ledger.Credits==expected &&
                 !FreightRoute.Approach(game,out _,out _,out _),"empty hold, no stale guidance, expected balance "+expected);
-            Require(Journey.Available && Journey.Credits==expected && Journey.SavedSounder==sounder,
+            Require(Journey.Available && Journey.Credits==expected && Journey.SavedShip==game.Hull,
                 "journey records the resulting balance and hull");
             if(sounder) yield return CycleRamp(false);
             Complete();

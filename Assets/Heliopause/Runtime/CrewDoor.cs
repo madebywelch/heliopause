@@ -20,7 +20,7 @@ namespace Heliopause
         // Proves a returning pilot is the same one. Sent here and nowhere
         // else. Never put it in a roster, a log or a save.
         internal Guid Secret;
-        internal bool Sounder;
+        internal int Ship;
 
         internal static void Head(CrewWire w,ref CrewHello h)
         {
@@ -32,7 +32,7 @@ namespace Heliopause
         {
             w.Text(ref h.Name,80);
             w.Id(ref h.Secret);
-            w.Flag(ref h.Sounder);
+            w.Int(ref h.Ship,0,255);
         }
     }
 
@@ -124,6 +124,7 @@ namespace Heliopause
                 var text=new StringBuilder();
                 text.Append($"worlds {OceanWorld.WorldCount} docks {CrewCoordinates.Capacity} frame {CrewFrame.Layout} ");
                 text.Append($"request {CrewRequest.Layout} welcome {CrewWelcome.Layout} ");
+                foreach(var ship in ShipType.All) text.Append($"ship {ship.Id} {ship.Name} ");
                 foreach(var row in Contract) text.Append($"{row.Name} {row.Flow} {row.Writer} {row.Version} ");
                 uint hash=2166136261;
                 foreach(char c in text.ToString()) hash=unchecked((hash^c)*16777619);
@@ -166,7 +167,7 @@ namespace Heliopause
         void Knock()
         {
             var hello=new CrewHello { Build=Instruments.BuildNumber,Protocol=Protocol,Name=Name,Secret=Secret(),
-                Sounder=game.Model && game.Model.IsSounder };
+                Ship=game.Hull.Id };
             var w=wire.Write();
             w.Bits((byte)Kind.Hello,8);
             CrewHello.Head(w,ref hello);
@@ -217,7 +218,7 @@ namespace Heliopause
             if(hello.Build!=Instruments.BuildNumber) { Refuse(socket,CrewRefusal.Build); return; }
             if(hello.Protocol!=Protocol) { Refuse(socket,CrewRefusal.Protocol); return; }
             CrewHello.Rest(w,ref hello);
-            if(!w.Finished || hello.Secret==Guid.Empty) { waiting.Remove(socket); link.Disconnect(socket,"Malformed greeting."); return; }
+            if(!w.Finished || hello.Secret==Guid.Empty || ShipType.Find(hello.Ship)==null) { waiting.Remove(socket); link.Disconnect(socket,"Malformed greeting."); return; }
             if(!ValidName(hello.Name)) { Refuse(socket,CrewRefusal.Name); return; }
             if(known.TryGetValue(hello.Secret,out int number)) Evict(number);
 
@@ -231,7 +232,7 @@ namespace Heliopause
             if(number==0) known.Add(hello.Secret,number=++issued);
             link.Admit(socket);
             pending.Pilot=NewPilot(number,dock,hello.Name);
-            pending.Pilot.Sounder=hello.Sounder;
+            pending.Pilot.Ship=hello.Ship;
             members.Add(number,new Member(socket));
             pilots.Add(socket,number);
             var sites=LandingSite.Berths;

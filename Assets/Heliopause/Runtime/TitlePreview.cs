@@ -13,9 +13,10 @@ namespace Heliopause
         readonly List<Light> holdLights=new();
         readonly List<(Renderer part,Material original,Material alternate)> paint=new();
         KestrelModel alternate;
+        ShipType own;
         KestrelDrives ports;
         CargoRamp gate;
-        public bool SounderSelected {get;private set;}
+        public ShipType Selected {get;private set;}
 
         public static TitlePreview Prepare(Expedition game)
         {
@@ -36,7 +37,7 @@ namespace Heliopause
         void Stage(Expedition game)
         {
             var home=game.Model;
-            SounderSelected=home.IsSounder;
+            own=Selected=home.Type;
             var parent=home.transform.parent;
             alternate=home.IsSounder?KestrelModel.LoadHull(parent):KestrelModel.LoadOverlay(parent);
             alternate.gameObject.SetActive(false);
@@ -93,11 +94,11 @@ namespace Heliopause
             if(!renderer.forceRenderingOff) hidden.Add(renderer);
         }
 
-        public void Select(bool sounder)
+        public void Select(ShipType ship)
         {
-            if(sounder==SounderSelected) return;
-            SounderSelected=sounder;
-            bool swap=sounder==alternate.IsSounder;
+            if(ship==Selected) return;
+            Selected=ship;
+            bool swap=ship==alternate.Type;
             foreach(var renderer in hidden) if(renderer) renderer.forceRenderingOff=swap;
             foreach(var light in holdLights) if(light) light.enabled=!swap;
             foreach(var (renderer,original,other) in paint) if(renderer) renderer.sharedMaterial=swap?other:original;
@@ -108,7 +109,7 @@ namespace Heliopause
         {
             if(alternate)
             {
-                Select(!alternate.IsSounder);
+                Select(own);
                 Object.Destroy(alternate.gameObject);
             }
             ports?.Dispose();

@@ -6,14 +6,14 @@ namespace Heliopause
     {
         // Older flight replays use the original four contact patches. Select the
         // airframe once, before any terrain, physics or rendering cache is built.
-        static readonly bool sharedRig = System.Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP") switch
+        internal static readonly ShipType Rig = System.Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP") switch
         {
-            "Kestrel" or "Sounder" => true,
-            "Surveyor" => false,
-            _ => !Application.isEditor || !Application.isBatchMode
+            "Kestrel" or "Sounder" => ShipType.Kestrel,
+            "Surveyor" => ShipType.Surveyor,
+            _ => !Application.isEditor || !Application.isBatchMode ? ShipType.Kestrel : ShipType.Surveyor
         };
-        public static bool Active => sharedRig || Sounder.Active;
-        public static readonly Vector3 Spawn = new(0,.06f,4.4f);
+        public static bool Active => Fleet.Active!=ShipType.Surveyor;
+        public static readonly Vector3 Spawn = ShipType.Kestrel.Deck.Spawn;
     }
 
     public sealed partial class Expedition
@@ -38,6 +38,7 @@ namespace Heliopause
             foreach(var shape in ship.GetComponentsInChildren<Collider>(true))
                 shape.enabled=false;
             Model=KestrelModel.Load(ship);
+            Hull=Model.Type;
             KestrelWalk.Build(ship);
             KestrelHelm.Mount(Model);
             steps.Initialize(this,Model);

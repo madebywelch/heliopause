@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0029";
+        public const string BuildNumber="0030";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         public double FramesPerSecond { get; private set; }
@@ -235,6 +235,8 @@ namespace Heliopause
                     return "Descending in vacuum. H brakes and holds position. R levels pitch and bank.";
                 if(!game.systems.IsOn("Instruments")) return "Switch on INST at the helm to enable warp navigation.";
                 if(game.PowerPercent<Transfer.WarpReserve) return $"Warp requires {Transfer.WarpReserve:0}% battery. Check power on the habitat display.";
+                if(!game.Route.DestinationSet)
+                    return $"In orbit around {game.Route.Origin}. Aim the nose down or hold C to descend. Press M to choose another world.";
                 if(game.Route.Eclipsed && !game.Route.CanWait) return "Destination in eclipse. Hold a stable orbit until sunlight returns.";
                 if(game.Route.WaitRequired && !game.Route.CanWait) return "The planet obstructs the route. Climb until the path clears.";
                 if(game.Route.WaitRequired) return "Set throttle to 20% and press J to wait in orbit until the route clears.";

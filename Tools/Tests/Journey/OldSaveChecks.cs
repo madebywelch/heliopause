@@ -1,0 +1,135 @@
+#if UNITY_EDITOR
+// The files in Saves were written by the build before ships had numbers, when
+// a new session started in each ship. Never regenerate them.
+using System;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Object=UnityEngine.Object;
+
+namespace Heliopause
+{
+    public static class OldSaveChecks
+    {
+        const string Key="Heliopause.OldSaveChecks.Step";
+        static readonly string Root=Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
+        // The ship the file belongs to. The run itself starts in the other one.
+        static ShipType Expected => ShipType.Named(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVED_SHIP"));
+
+        static void Require(bool ok,string scenario)
+        {
+            if(!ok) throw new InvalidOperationException(scenario);
+            Debug.Log("PASS "+scenario);
+        }
+
+        static string Json(string file)
+        {
+            var bytes=File.ReadAllBytes(file);
+            return Encoding.UTF8.GetString(bytes,0,bytes.Length-32);
+        }
+
+        // Fuel cells have a Ship field of their own.
+        static string Number(int ship) => $"\"Ship\":{ship},\"Sounder\":";
+
+        internal static void Files(string root)
+        {
+            foreach(var ship in ShipType.Offered)
+            {
+                string folder=Path.Combine(root,ship.Name),file=Path.Combine(folder,"Journey.sav");
+                Directory.CreateDirectory(folder);
+                File.Copy(Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_OLD_SAVES"),ship.Name+".sav"),file);
+                string before=Json(file);
+                var store=new JourneyStore(folder);
+                var old=store.Latest;
+                Require(Regex.IsMatch(before,"\"Seed\":[0-9]+,\"Sounder\":") && old!=null && store.Problem==null && !store.Recovered &&
+                    old.Hull==ship,$"old {ship} save opens as a {ship}");
+                Require(old.Cells?.Length==(ship.Trike?4:0) && old.Trike.Present==ship.Trike,
+                    $"old {ship} save keeps its trike and cells");
+                old.Ship=ship.Id;
+                Require(store.Write(old),$"{ship} saved with its number");
+                string after=Json(file);
+                Require(after.Contains("\"Version\":1,") &&
+                    after.Contains(Number(ship.Id)+(ship==ShipType.Sounder?"true":"false")),
+                    $"the numbered {ship} save keeps the version and flag that the previous build reads");
+                Require(new JourneyStore(folder).Latest?.Hull==ship,$"numbered {ship} save opens again");
+
+                // One good backup, then a primary this build has to judge.
+                Require(store.Write(old),$"{ship} backup written");
+                foreach(var (number,version,why) in new[]{(99,1,"unknown"),(3,2,"later"),(-1,1,"negative")})
+                {
+                    JourneyChecks.FileRecord(file,after.Replace(Number(ship.Id),Number(number))
+                        .Replace("\"Version\":1,",$"\"Version\":{version},"));
+                    var bytes=File.ReadAllBytes(file);
+                    var strange=new JourneyStore(folder);
+                    Require(strange.Latest==null && strange.Problem=="Newer game required" &&
+                        File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes),
+                        $"a save from a ship with {why} number is refused and the {ship} backup does not replace it");
+                }
+                JourneyChecks.FileRecord(file,after.Replace(Number(ship.Id),Number(3-ship.Id)));
+                var mixed=new JourneyStore(folder);
+                Require(mixed.Recovered && mixed.Latest.Hull==ship,$"a number and flag that disagree fall back to the {ship} backup");
+            }
+            Require(JourneyRecord.SchemaFor(ShipType.Kestrel.Id)==1 && JourneyRecord.SchemaFor(ShipType.Sounder.Id)==1 &&
+                JourneyRecord.SchemaFor(ShipType.Sounder.Id+1)==2,"any later ship is written in a version older builds refuse");
+        }
+
+        public static void Resume()
+        {
+            if(!Application.isBatchMode || !Path.IsPathRooted(Root) || Expected==null || Fleet.Active==Expected)
+                throw new InvalidOperationException("Use a disposable old save and start in the other ship in batch mode.");
+            SessionState.SetInt(Key,1);
+            EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
+            EditorApplication.update+=Check;
+            EditorApplication.EnterPlaymode();
+        }
+
+        [InitializeOnLoadMethod]
+        static void Ready()
+        {
+            if(SessionState.GetInt(Key,0)!=0) EditorApplication.update+=Check;
+        }
+
+        static Expedition first;
+        static void Check()
+        {
+            if(!EditorApplication.isPlaying) return;
+            var game=Object.FindAnyObjectByType<Expedition>();
+            if(!game || game.Crew==null || ReferenceEquals(game,first)) return;
+            try
+            {
+                var ship=Expected;
+                if(first is null) // The reload destroys it, so compare the reference.
+                {
+                    first=game;
+                    Require(Journey.Available && Journey.SavedShip==ship && Journey.Summary.StartsWith(ship.Name) &&
+                        game.Hull!=ship,$"{game.Hull} is ready and the menu offers the old {ship} flight");
+                    game.OpenTitle();
+                    game.ContinueJourney();
+                    return;
+                }
+                EditorApplication.update-=Check;
+                SessionState.EraseInt(Key);
+                Require(!game.AtTitle && string.IsNullOrEmpty(game.JourneyError) && Fleet.Active==ship && game.Hull==ship &&
+                    game.Model.IsSounder==Sounder.Active && Sounder.Active==(ship==ShipType.Sounder),$"continue flies the {ship}");
+                Require(game.Manifest.Capacity==ship.Bays && (game.CargoRamp!=null)==ship.Trike && (game.Trike!=null)==ship.Trike &&
+                    game.Cells.Ledger.All.Count==(ship.Trike?4:0) && game.Mass.DryKg==ship.DryKg,
+                    $"{ship} bays, ramp, trike, cells and weight");
+                Journey.Save(game);
+                string json=Json(Path.Combine(Root,"Journey.sav"));
+                Require(json.Contains(Number(ship.Id)+(ship==ShipType.Sounder?"true":"false")) &&
+                    json.Contains("\"Version\":1,"),$"the next save numbers the {ship}");
+                Debug.Log("PASS old journey resumed");
+                EditorApplication.Exit(0);
+            }
+            catch(Exception error)
+            {
+                Debug.Log("FAIL "+error);
+                EditorApplication.Exit(1);
+            }
+        }
+    }
+}
+#endif

@@ -509,6 +509,93 @@ namespace Heliopause
             finally { OceanWorld.World=origin; }
         }
 
+        // The picture on the helm screen against the flown trajectory.
+        static void CheckOrbitShape(int world,double boost)
+        {
+            var path=new Orbit(.7,.35,world);
+            path.Burn(boost,.2);
+            path.Advance(200);
+            OrbitShape Shape(out SolarLight ground)
+            {
+                ground=SolarSystem.Surface(world,path.Latitude,path.Angle,0,path.Epoch);
+                return new OrbitShape(OceanWorld.Radius+path.Altitude,path.LocalVelocity,ground.Direction,BinarySystem.Mu(world));
+            }
+            var shape=Shape(out var light);
+            var (low,high)=path.Apsides();
+            double miss=Math.Max(Math.Abs(shape.RadiusAt(shape.Ship)-OceanWorld.Radius-path.Altitude),
+                Math.Max(Math.Abs(shape.RadiusAt(shape.Low)-OceanWorld.Radius-low),
+                    Math.Abs(shape.RadiusAt(shape.Low+Math.PI)-OceanWorld.Radius-high)));
+            double edge=shape.UntilTerminator, round=shape.Period, lowest=double.PositiveInfinity, at=0;
+            Check(miss<50 && shape.Daylight==light.Direction.y>0 && edge>0 && edge<round,
+                $"world {world} orbit picture passes through the ship, its lowest and highest point within {miss:F1} m");
+            bool day=shape.Daylight;
+            path.Advance(edge);
+            Shape(out light);
+            Check(Mathf.Abs(light.Direction.y)<.04f,$"world {world} {(day?"dark":"light")} below after {edge:F0} s, star height {light.Direction.y:F3}");
+            // The other worlds' tides shift an orbit by kilometres each round. Look again
+            // a quarter hour ahead of the lowest point, as the live screen does.
+            path.Advance((Shape(out _).Until(shape.Low)+round-900)%round);
+            shape=Shape(out _);
+            low=path.Apsides().low;
+            double expected=shape.Until(shape.Low);
+            for(int i=0;i<1800;i++)
+            {
+                path.Advance(1);
+                if(path.Altitude<lowest) { lowest=path.Altitude; at=i+1; }
+            }
+            Check(Math.Abs(at-expected)<30 && Math.Abs(lowest-low)<1000,
+                $"world {world} lowest point reached {at-expected:F0} s from the time shown, {lowest-low:F0} m from the height shown");
+        }
+
+        static void CheckDestinations()
+        {
+            int origin=OceanWorld.World;
+            double clock=BinarySystem.Time;
+            try
+            {
+                for(int world=0;world<OceanWorld.WorldCount;world++)
+                {
+                    OceanWorld.World=world;
+                    CheckOrbitShape(world,60);
+                    var route=new Transfer();
+                    var low=new Orbit(.4,.1,world);
+                    route.Observe(low,Vector2.zero);
+                    Check(!route.DestinationSet && route.TargetWorld==world && route.Destination==route.Origin && !route.Clear &&
+                        !route.Aligned && !route.OrbitalHop && !route.Begin(low,Quaternion.identity,1),
+                        $"{route.Origin} is the selected world until the pilot picks another");
+                    int away=(world+1)%OceanWorld.WorldCount;
+                    route.Select(away);
+                    route.ClearDestination();
+                    route.Observe(low,Vector2.zero);
+                    Check(!route.DestinationSet && route.TargetWorld==world && !route.Clear && route.TargetRadius==0,
+                        "a dropped destination leaves nothing to warp to");
+                    // Coasting into another world's pull changes the world below, not
+                    // the pilot's choice. Reaching the chosen world completes it.
+                    int third=(world+2)%OceanWorld.WorldCount;
+                    route.Select(third);
+                    OceanWorld.World=away;
+                    route.Observe(new Orbit(0,0,away),Vector2.zero);
+                    Check(route.Origin==OceanWorld.Name(away) && route.DestinationSet && route.TargetWorld==third,
+                        $"crossing into {route.Origin}'s pull keeps the course to {route.Destination}");
+                    OceanWorld.World=third;
+                    route.Observe(new Orbit(0,0,third),Vector2.zero);
+                    Check(route.Origin==OceanWorld.Name(third) && !route.DestinationSet && route.TargetWorld==third,
+                        $"reaching {route.Origin} by hand completes the course");
+                }
+                var fall=new OrbitShape(OceanWorld.Radius+90000,Vector3.down*300,Vector3.up,BinarySystem.Mu(0));
+                var escape=new OrbitShape(OceanWorld.Radius+90000,Vector3.forward*4000,Vector3.right,BinarySystem.Mu(0));
+                var held=new OrbitShape(OceanWorld.Radius+90000,Vector3.zero,Vector3.right,BinarySystem.Mu(0));
+                Check(double.IsInfinity(fall.Period) && double.IsInfinity(escape.Period) && double.IsInfinity(escape.UntilTerminator) &&
+                    double.IsFinite(escape.Ship) && double.IsFinite(fall.Ship) && double.IsFinite(held.Ship) && double.IsFinite(held.Low),
+                    "a vertical fall, an escape and a held position still give a picture");
+            }
+            finally
+            {
+                OceanWorld.World=origin;
+                BinarySystem.Reset(clock);
+            }
+        }
+
         static void CheckWarpDrop(Orbit from,int destination,float fraction)
         {
             var route=new Transfer();
@@ -550,7 +637,8 @@ namespace Heliopause
                     "re-engaging warp starts from the release point");
                 path=route.Advance(path,route.SecondsLeft);
                 Check(!route.Active && !route.InTransitSpace && path.World==destination && path.OrbitSafe &&
-                    !route.CanSelect(destination) && route.CanSelect(from.World),
+                    !route.CanSelect(destination) && route.CanSelect(from.World) &&
+                    !route.DestinationSet && route.TargetWorld==destination,
                     $"warp resumes from primary {primary} and reaches stable orbit at {destination}");
             }
             finally
@@ -815,6 +903,7 @@ namespace Heliopause
             finally { OceanWorld.World=origin; }
             Check(BinarySystem.Time==time,"forecast trajectories do not advance the simulation clock");
             CheckTransfers();
+            CheckDestinations();
         }
 
         static IEnumerator CheckSplashHorizon(Expedition e)
@@ -5330,13 +5419,46 @@ namespace Heliopause
                 damage.Fault.ToLowerInvariant().Contains("gasket"),"repeated impacts on the hatch gasket leave a single leak");
             damage.Service();
 
+            // The helm screen is about the world below. It offers no other
+            // world, and only shows and drops one picked on the map.
+            string Offers()
+            {
+                var mfd=e.avionics.transform.Find("MFD 0");
+                var eye=e.eyes.transform.position;
+                string found="";
+                for(float y=-.140f;y<.141f;y+=.010f)
+                for(float x=-.230f;x<.231f;x+=.010f)
+                {
+                    string hint=e.avionics.PointAt(eye,(mfd.TransformPoint(x,y,0)-eye).normalized,false,false);
+                    for(int world=0;world<OceanWorld.WorldCount;world++)
+                        if(hint?.Contains(OceanWorld.Name(world))==true && !found.Contains(hint)) found+=hint+";";
+                }
+                return found;
+            }
+            Check(!e.Route.DestinationSet && e.Route.TargetWorld==OceanWorld.World && Offers()=="",
+                "climbing to orbit chooses no destination");
+            e.Map.SetCourse(e,1);
+            Check(e.Route.DestinationSet && e.Route.TargetWorld==1 && Offers()=="Drop the course to OCHRE;",
+                $"in orbit the navigation screen shows the world picked on the map and nothing else to select, {Offers()}");
+            Check(NavTab(.199f,-.130f)=="Drop the course to OCHRE" && !e.Route.DestinationSet && !e.Map.WaypointSet &&
+                e.Route.TargetWorld==OceanWorld.World,"DROP on the navigation screen returns to the world below");
+            yield return null;
+            Check(Offers()=="" && !e.Route.Clear && !e.Route.Aligned && e.pointer.DestinationTag.width==0,
+                "without a destination neither the screen nor the windscreen names another world");
+            CheckPanel(e,"orbit without a destination");
+            yield return Tap(Key.J);
+            Check(!e.Route.Active && !e.Route.Assisting && e.Message.Contains("ON THE MAP") && e.Message.Length<=35,
+                "J asks for a destination on the map, "+e.Message);
             foreach(int destination in new[]{2,3,1})
             {
-                string action=NavTab((destination-2)*.158f,.075f);
-                Check(action=="Select "+OceanWorld.Name(destination) && e.Route.TargetWorld==destination &&
-                    !e.Route.Active && !e.Route.Assisting,$"chart selects {OceanWorld.Name(destination)} without starting a transfer");
+                e.Map.SetCourse(e,destination);
+                Check(e.Route.DestinationSet && e.Route.TargetWorld==destination && !e.Route.Active && !e.Route.Assisting &&
+                    Offers()==$"Drop the course to {OceanWorld.Name(destination)};",
+                    $"the map sets course for {OceanWorld.Name(destination)} without starting a transfer");
+                Check(!e.Message.Contains("ON THE MAP"),"a chosen world takes the request away");
             }
             yield return null;
+            CheckPanel(e,"orbit with a destination");
             if(!e.Route.Clear)
             {
                 // This session may start on the far side. Put the separate
@@ -5389,7 +5511,7 @@ namespace Heliopause
                 Vector3.Dot(lane,e.Path.PlanetFrame(e.Rotation*Vector3.forward))>.999f,
                 $"J drops into free flight on course at {e.Path.Speed:F1} m/s, drift {dropDrift:F2} m for {coast:F2} m of coasting");
             Check(tunnel.Intensity==0 && tunnel.Axis==Vector3.zero &&
-                e.Route.CanSelect(0) && e.Route.CanSelect(1) && e.Route.TargetWorld==1,
+                e.Route.CanSelect(0) && e.Route.CanSelect(1) && e.Route.DestinationSet && e.Route.TargetWorld==1,
                 "dropping warp clears the field, retaining Ochre and allowing either endpoint");
             yield return new WaitForSeconds(.85f);
             Check(Routed(audio.warpEnd) && !Routed(audio.warpLoop,true),
@@ -5440,6 +5562,8 @@ namespace Heliopause
             Check(OceanWorld.World==1 && e.InOrbit && e.Path.World==1 && e.Path.OrbitSafe &&
                 Mathf.Abs(e.Altitude-ProximityFlight.OrbitHeight)<10 && e.Seat==Expedition.Station.Walking,
                 "warp reaches stable orbit around Ochre with the pilot away from the controls");
+            Check(!e.Route.DestinationSet && e.Route.TargetWorld==1 && e.Route.Origin=="OCHRE",
+                "arrival makes Ochre the world on the screen and chooses no way back");
             Station(e,Expedition.Station.Helm);
             yield return Tap(Key.I);
             yield return new WaitForSeconds(2.25f);
@@ -5538,6 +5662,7 @@ namespace Heliopause
 
             // An orbit over the far side has a real, predictable wait to clear the limb.
             PlaceInOrbit(new Orbit(1.25,.25));
+            e.Map.SetCourse(e,0);
             yield return null;
             Check(!e.Route.Clear && e.Route.CanWait && e.Route.WaitSeconds>0,
                 $"far side departure blocked for {e.Route.WaitSeconds:F0} s");

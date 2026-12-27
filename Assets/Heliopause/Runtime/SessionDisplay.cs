@@ -126,20 +126,18 @@ namespace Heliopause
             float x=Mathf.Max(58,w*.063f), y=h*.082f;
             GUI.DrawTexture(new Rect(x-5,y,78,78),emblem);
             Text(x+90,y+13,"H E L I O P A U S E",34,frost,435);
-            string type=game.PreviewSounder?"S O U N D E R    /    Freighter":
-                Kestrel.Active?"K E S T R E L    /    Survey cutter":"S U R V E Y O R";
-            Text(x+92,y+55,type,14,water,350);
+            var preview=game.PreviewShip;
+            Text(x+92,y+55,preview.Masthead,14,water,350);
 
             bool saved=Journey.Available;
             float top=h*.335f;
             if(confirmNew)
             {
-                string ship=game.PreviewSounder?"Sounder":Kestrel.Active?"Kestrel":"Surveyor";
                 Fill(x,top-2,MenuWidth,2,amber);
                 Text(x,top+14,"Replace your saved flight?",23,frost,MenuWidth);
                 TitleDetail(x,top+58,Journey.Summary,water,MenuWidth);
                 Text(x,top+100,"The saved flight and cargo will be lost.",16,frost,MenuWidth);
-                Text(x,top+126,$"Start over on Vesper in {ship}?",16,frost,MenuWidth);
+                Text(x,top+126,$"Start over on Vesper in {preview.Name}?",16,frost,MenuWidth);
                 if(Button(new Rect(x,top+190,ChoiceWidth,46),"Keep save",true)) confirmNew=false;
                 if(Button(new Rect(x+ChoiceWidth+6,top+190,ChoiceWidth,46),"Replace & start",false,true))
                 {
@@ -163,10 +161,12 @@ namespace Heliopause
             if(game.CanChooseShip)
             {
                 Text(x,h-266,"S H I P    /    New sessions",14,water,MenuWidth);
-                if(DepartureChoice(x,h-228,"Kestrel",!game.PreviewSounder,"1 cargo rack"))
-                { game.ChooseShip(false); return; }
-                if(DepartureChoice(second,h-228,"Sounder",game.PreviewSounder,"3 pallet bays"))
-                { game.ChooseShip(true); return; }
+                float at=x;
+                foreach(var ship in ShipType.Offered)
+                {
+                    if(DepartureChoice(at,h-228,ship.Name,ship==preview,ship.Stowage)) { game.ChooseShip(ship); return; }
+                    at+=ChoiceWidth+6;
+                }
             }
             Text(x,h-146,"V E S P E R",14,water,ChoiceWidth);
             Text(second,h-146,$"Wind  {game.weather.Airflow.SurfaceWind.magnitude:0} m/s",14,frost,ChoiceWidth,true);

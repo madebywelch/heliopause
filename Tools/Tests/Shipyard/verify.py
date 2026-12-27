@@ -21,7 +21,8 @@ from Tools.Blender.shipyard import SHIPS as HULLS
 
 CHECK = Path("Tools/Tests/Sounder/SounderChecks.cs")
 INJECT = {path: Path("Assets/Heliopause/Runtime") / path.name for path in
-          (CHECK, Path("Tools/Tests/Shipyard/PressureChecks.cs"),
+          (CHECK, CHECK.with_name("FleetChecks.cs"), CHECK.with_name("ShipRecord.cs"),
+           Path("Tools/Tests/Shipyard/PressureChecks.cs"),
            Path("Tools/Tests/Shipyard/WaterlineChecks.cs"), Path("Tools/Tests/Shipyard/Waterline.shader"))}
 MODELS = Path("Assets/Heliopause/Models/Resources")
 SHIPS = tuple(HULLS)
@@ -131,6 +132,27 @@ def evidence(staged, code):
     return checks, images
 
 
+def compare_records(staged, expected, output):
+    """Keep every number the game holds about a ship, unless its change is accepted."""
+    changed = []
+    for ship in SHIPS:
+        name = f"{ship}.txt"
+        made = staged / name
+        if not made.is_file():
+            raise RuntimeError(f"Missing record of {ship}")
+        now = made.read_text().splitlines()
+        kept = expected / name
+        before = kept.read_text().splitlines() if kept.is_file() else []
+        made.replace(output / name)
+        if now != before:
+            pair = next(((a, b) for a, b in zip(before, now) if a != b),
+                        (f"{len(before)} lines", f"{len(now)} lines"))
+            changed.append(f"{ship} was '{pair[0]}' and is now '{pair[1]}'")
+    if changed:
+        raise RuntimeError(f"{'. '.join(changed)}. If that is intended, copy the records "
+                           f"from {output} to {expected}.")
+
+
 def run(source, output, cache, assets, timeout):
     project = cache / "shipyard"
     if output == cache or output.is_relative_to(project) or source.is_relative_to(project):
@@ -160,6 +182,7 @@ def run(source, output, cache, assets, timeout):
             print(f"Checking {', '.join(SHIPS)} in {project}", flush=True)
             code = flight.unity(command, env, timeout)
             checks, images = evidence(staged, code)
+            compare_records(staged, source / CHECK.parent, output)
             for ship, path in models.items():
                 if hashlib.sha256(path.read_bytes()).hexdigest() != result["models"][ship]:
                     raise RuntimeError(f"{ship} changed during the run. Recheck before publishing.")

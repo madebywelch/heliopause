@@ -8,8 +8,8 @@ namespace Heliopause
     {
         // Suspension chair centres in cabin coordinates. Both eyes are anchored
         // to the seated body so free look rotates around the same point.
-        public static readonly Vector3 Seat = new(.91f,0,8.83f);
-        public static readonly Vector3 Eye = new(0,1.35f,.09f);
+        public static readonly Vector3 Seat = ShipType.Kestrel.Deck.Helm;
+        public static readonly Vector3 Eye = ShipType.Kestrel.Deck.Eye;
         public const float Pitch = 4.2f;
 
         // Match the viewer-facing surfaces in Tools/Blender/Kestrel/Game/helm.py.

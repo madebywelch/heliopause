@@ -21,8 +21,8 @@ namespace Heliopause
         public float ChartRange => chart?.Range ?? 0;
         public bool LifeSupport { get; private set; }
         const int ThrottleFocus=28, BackFocus=29, WorldFocus=30, SealFocus=31, AirFocus=32, ServiceFocus=33,
-            DestinationFocus=34, LifeFocus=DestinationFocus+OceanWorld.WorldCount;
-        static readonly Rect BackTab=new(-237,104,89,38), WorldTab=new(-86,104,102,38), LifeTab=new(24,104,80,38);
+            DropFocus=34, LifeFocus=35;
+        static readonly Rect BackTab=new(-237,104,76,38), WorldTab=new(-86,104,102,38), LifeTab=new(24,104,80,38);
         static readonly Rect SealTab=new(78,-145,157,39);
         static readonly Rect AirTab=new(-113,104,179,38), ServiceTab=new(16,-101,216,35);
         const float CircuitTop=26, CircuitHeight=26;
@@ -35,6 +35,8 @@ namespace Heliopause
         static readonly Color White=new(.81f,.93f,.98f);
         static readonly Color Muted=new(.29f,.47f,.55f);
         static readonly Color Grid=new(.035f,.107f,.143f);
+        // The name of the world below, filled so it never reads as a button.
+        static readonly Color Here=new(.12f,.48f,.52f);
         static readonly Color Gold=new(1,.50f,.15f);
         static readonly string[] Labels={"ZOOM","HOLD","LEVEL","WX","TIME","INST","IGN","-1%","+1%","GEAR","MAP","EXT","CAB","TASK","READ","HEAT","FAN","DECK"};
         static readonly string[] Action={"Zoom","Hover","Level","Weather","Warp","Instruments","Engine","Decrease","Increase","Gear","Map","Porch","Cabin","Galley","Reading","Heater","Ventilation","Deck"};
@@ -159,10 +161,7 @@ namespace Heliopause
                     else if(LifeTab.Contains(nav)) focus=LifeFocus;
                     else if(LifeMap) focus=ContactAt(nav);
                     else if(WeatherChart && !WorldSurvey && WeatherHit(nav,click,out string hint)) return hint;
-                    else if(game.InOrbit && !WorldSurvey && !WeatherChart)
-                        for(int world=0;world<OceanWorld.WorldCount;world++)
-                            if(game.Route.CanSelect(world) && DestinationTab(world).Contains(nav))
-                                focus=DestinationFocus+world;
+                    else if(game.Route.DestinationSet && !WorldSurvey && !WeatherChart && DropTab.Contains(nav)) focus=DropFocus;
                 }
             }
             if(previous!=focus) next=0;
@@ -204,16 +203,15 @@ namespace Heliopause
                 return "Back to helm";
             }
             if(focus>=LifeFocus || focus==WorldFocus && LifeMap) return LifeAction(click);
-            if(focus>=DestinationFocus)
+            if(focus==DropFocus)
             {
-                int world=focus-DestinationFocus;
+                string bound=game.Route.Destination;
                 if(click)
                 {
-                    // Selecting a body explicitly supersedes a local depot pin.
-                    game.Map.SetCourse(game,world);
+                    game.Map.DropCourse(game);
                     next=0;
                 }
-                return "Select "+OceanWorld.Name(world);
+                return "Drop the course to "+bound;
             }
             if(focus==WorldFocus)
             {
@@ -241,7 +239,7 @@ namespace Heliopause
             {
                 string hint=game.Route.Active?"Exit warp":game.Route.Assisting?"Cancel assisted warp":
                     game.Route.OrbitalHop?"Warp around the planet to the depot":
-                    LocalFreight?"Show freight marker":"Jump to "+game.Route.Destination;
+                    LocalFreight?"Show freight marker":NoCourse?"Choose a destination on the map":"Jump to "+game.Route.Destination;
                 if(click)
                 {
                     if(LocalFreight) WeatherChart=WorldSurvey=LifeMap=InspectingWeather=false;
@@ -286,6 +284,7 @@ namespace Heliopause
         bool Ready => game.DriveReady && game.Throttle>=.2f;
         bool CanSurvey => !game.Route.Active && !game.Route.Assisting && !game.Route.Waiting;
         bool LocalFreight => CanSurvey && game.Map.LocalGuidance(game);
+        bool NoCourse => game.InOrbit && !LocalFreight && !game.Route.DestinationSet && !game.Route.OrbitalHop;
         bool RangeActive => game.InOrbit?game.Route.Active || game.Route.Assisting:LifeMap?fullScope:wide;
 
         bool Enabled(int index,bool power)
@@ -293,7 +292,7 @@ namespace Heliopause
             if((game.Route.Active || game.Route.Assisting) && index<10) return index is 0 or 5;
             return index switch
             {
-                0 when game.InOrbit && LocalFreight && !game.Route.OrbitalHop => power,
+                0 when NoCourse || game.InOrbit && LocalFreight && !game.Route.OrbitalHop => power,
                 0 when game.InOrbit => power && Ready && !game.DoorOpen && game.PowerPercent>=Transfer.WarpReserve &&
                     (!game.Route.WaitRequired || game.Route.CanWait && game.Throttle<=.2f),
                 0 when LifeMap => power && Detector?.Count>0,
@@ -388,6 +387,8 @@ namespace Heliopause
                         6=>game.EngineOn,7 or 8=>false,9=>game.GearDown,10=>game.Map.Open,_=>game.systems.IsOn(Action[n])
                     };
                     bool active=Enabled(n,power);
+                    // The dim key still answers, to say what is missing.
+                    if(n==0 && NoCourse) active&=focus==n;
                     panel.Text(x,-6,KeyLabel(n),16,active ? focus==n?Gold:White : Muted,true,54);
                     if(lit) panel.Bar(x-8,12,16,2.5f,Cyan);
                 }
@@ -426,14 +427,6 @@ namespace Heliopause
             p.Text(116,y,$"{error.y:UP 0.0;DN 0.0;0}°",19,tint,false,120);
         }
 
-        Rect DestinationTab(int world)
-        {
-            bool primary=game.Route.InTransitSpace;
-            int slot=primary || world<OceanWorld.World?world:world-1;
-            float step=474f/(primary?OceanWorld.WorldCount:OceanWorld.WorldCount-1);
-            return new(-232+slot*step,56,step-10,38);
-        }
-
         static void DestinationMark(Panel p,Vector2 center,Color tint)
         {
             for(int i=0;i<4;i++)
@@ -447,107 +440,6 @@ namespace Heliopause
             pitch=0;
             label=null;
             return false;
-        }
-
-        void Orbital(Panel p)
-        {
-            var route=game.Route;
-            bool locked=route.Clear && route.Aligned;
-            var color=locked ? Cyan : Gold;
-            string state=route.Waiting?"WAIT 30X":route.Assisting?"ALIGNING":route.Eclipsed?"ECLIPSE":
-                !route.Clear?"OCCLUDED":locked?"ALIGNED":route.WaitRequired?"CLOSING":"CLEAR";
-            bool freight=FreightApproach(out var approach,out float descent,out var mark);
-            NavigationHeader(p,freight?mark:state,freight || !route.Clear);
-
-            for(int world=0;world<OceanWorld.WorldCount;world++)
-            {
-                if(world==OceanWorld.World && !route.InTransitSpace) continue;
-                var area=DestinationTab(world);
-                bool target=!freight && world==route.TargetWorld;
-                float inset=target && route.InTransitSpace?22:0;
-                if(CanSurvey) Tab(p,area,DestinationFocus+world,OceanWorld.Name(world),target,inset);
-                else p.Text(area.center.x+inset*.5f,68,OceanWorld.Name(world),19,target?Cyan:Muted,true,area.width-8-inset);
-                if(target) DestinationMark(p,new(area.x+13,area.center.y),color);
-            }
-            // This is a compass, not a projection of pitch onto north. The
-            // diamond marks the destination azimuth, the arrow actual motion.
-            float heading=TerrainChart.Heading(game);
-            var c=new Vector2(-119,-28);
-            p.Circle(c,62,2,Muted);
-            p.Circle(c,34,1.5f,Grid);
-            Compass(p,c,62,heading);
-            var aim=TerrainChart.Relative(freight?approach:new(route.Target.x,route.Target.z),heading);
-            if(aim.sqrMagnitude>1e-8f)
-            {
-                aim.Normalize();
-                p.Line(c+aim*12,c+aim*44,2,freight?Gold:color);
-                DestinationMark(p,c+aim*51,freight?Gold:color);
-            }
-            var velocity=game.Path.LocalVelocity;
-            var motion=TerrainChart.Relative(new(velocity.x,velocity.z),heading);
-            float horizontal=motion.magnitude;
-            if(horizontal>1)
-            {
-                var d=motion/horizontal;
-                var side=Vector2.Perpendicular(d)*5;
-                p.Line(c+d*11,c+d*34,3,Cyan);
-                p.Line(c+d*26+side,c+d*34,3,Cyan);
-                p.Line(c+d*26-side,c+d*34,3,Cyan);
-            }
-            Bow(p,c);
-            if(freight)
-            {
-                p.Text(8,30,$"{mark}    {Bearing(approach):000}°",17,Muted,false,226);
-                p.Text(8,1,Distance(approach.magnitude),25,Gold,false,226);
-                p.Text(8,-36,$"HDG  {Bearing(Direction(heading)):000}°    /    DN  {descent:0}°",18,White,false,226);
-                ApproachWeather(p);
-            }
-            else
-            {
-                p.Text(8,30,"RANGE",17,Muted);
-                p.Text(90,29,SpaceRange(route.DistanceKm),22,color,false,145);
-                Steering(p,1,route.Error,color);
-            }
-            p.Bar(8,-11,224,1.5f,Grid);
-            if(!freight && game.Altitude>ProximityFlight.DeepAltitude)
-            {
-                // The star has a bearing and range, but no warp action. Show
-                // distance to its visible surface, not the inaccessible centre.
-                var sun=game.Sun;
-                float flux=sun.Flux;
-                var solar=flux>HullDamage.SolarLimit?Red:HullDamage.SolarHeat(flux)>0?Gold:White;
-                p.Text(8,-36,"STAR",18,Muted);
-                p.Text(90,-36,SpaceRange(System.Math.Max(0,sun.Distance-SolarSystem.Radius)*.001),22,solar,false,145);
-                Steering(p,-65,Transfer.SteeringError(sun.Direction,game.Attitude),solar);
-                p.Text(8,-94,"SOLAR FLUX",17,Muted);
-                string value=flux>=1e6?$"{flux*.000001f:0.0} MW/m²":flux>=1e4?$"{flux*.001f:0.0} kW/m²":$"{flux:0} W/m²";
-                p.Text(130,-94,value,17,solar,false,104);
-            }
-            else if(!freight)
-            {
-                // The cockpit can see the sun while the ground below is dark.
-                var light=SurfaceLight();
-                float terrain=chart.Elevation(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,
-                    game.PilotSpeed*game.Warp*Refresh);
-                string ground=terrain<0?"OCEAN":$"LAND +{terrain:0} M";
-                p.Text(8,-36,$"HDG {Bearing(Direction(heading)):000}° / {ground}",18,White,false,226);
-                p.Text(8,-65,light.label,18,light.tint,false,226);
-                if(horizontal>1)
-                {
-                    // At altitude the ground track is slower than the ship.
-                    float speed=(float)(horizontal*OceanWorld.Radius/(OceanWorld.Radius+game.Altitude));
-                    p.Text(8,-94,$"TRACK {Bearing(velocity.x,velocity.z):000}°    {speed*.001f:0.00} KM/S",17,Cyan,false,226);
-                }
-                else p.Text(8,-94,"GROUND SPEED < 1 M/S",17,Muted,false,226);
-            }
-            var (low,high)=game.Path.Apsides();
-            p.Bar(-235,-111,470,1.5f,Grid);
-            string Apsis(double metres) => metres>=1e9?SpaceRange(metres*.001):$"{metres*.001:0.0} KM";
-            string near=low<0?"BELOW SURFACE":Apsis(low);
-            string far=double.IsFinite(high)?"AP  "+Apsis(high):"ESCAPE";
-            string time=game.Path.OrbitSafe?$"TIME  {game.Warp}X":"";
-            p.Text(0,-135,$"PE  {near}     {far}     {time}".TrimEnd(),18,
-                game.Warp>1 || low<Squall.AtmosphereTop?Gold:White,true,466);
         }
 
         static void OrbitTrack(Panel p,float progress)
@@ -692,16 +584,21 @@ namespace Heliopause
 
         void NavigationHeader(Panel p,string state,bool warn=false)
         {
-            string mode=LifeMap?"LIFE":WeatherChart?"WX":"NAV";
-            if(game.pointer.MapFocused)
+            // The world the ship is at is always the selected one. Only a
+            // crossing leaves the ship without a world.
+            bool close=game.pointer.MapFocused;
+            if(close) Tab(p,BackTab,BackFocus,"< BACK");
+            if(!game.Route.Active || game.Route.OrbitalHop)
             {
-                Tab(p,BackTab,BackFocus,"< BACK");
-                p.Text(-117,119,game.Route.Origin,14,White,true,52);
+                var here=close?new Rect(-156,104,65,38):new Rect(-237,104,143,38);
+                p.Bar(here.x,here.center.y,here.width,here.height-4,Here);
+                p.Text(here.center.x+(close?0:9),116,game.Route.Origin,close?17:22,Color.black,true,close?59:108);
+                if(!close) DestinationMark(p,new(here.x+15,here.center.y),Color.black);
             }
-            else
+            else if(!close)
             {
                 p.Bar(-235,124,4,19,Cyan);
-                p.Text(-221,117,WorldSurvey && !LifeMap?game.Route.Origin:mode+" / "+game.Route.Origin,20,White,false,128);
+                p.Text(-221,117,"CROSSING",20,White,false,128);
             }
             if(game.Warning is { Seconds: >0 } risk)
             {
@@ -720,7 +617,7 @@ namespace Heliopause
             }
             else
             {
-                Tab(p,WorldTab,WorldFocus,WorldSurvey?back:"WORLD");
+                Tab(p,WorldTab,WorldFocus,WorldSurvey?back:"WORLD",false);
                 Tab(p,LifeTab,LifeFocus,"LIFE",scanning || Detector?.Pulsing==true || Detector?.Holding==true);
             }
         }
@@ -940,11 +837,13 @@ namespace Heliopause
             bool low=game.Hovering && game.Local.Clearance<80;
             bool freight=FreightApproach(out var approach,out float descent,out var mark);
             bool acid=game.Exposure.HullAcid>.02f;
-            string state=low?game.WaterSite?"OVER WATER":"OVER LAND":game.Map.WaypointSet?"WP "+game.Route.Destination:"SURFACE";
+            bool leaving=game.Route.DestinationSet;
+            string course=$"HDG {Bearing(Direction(TerrainChart.Heading(game))):000}°";
+            string state=leaving?course:low?game.WaterSite?"OVER WATER":"OVER LAND":"SURFACE";
             if(freight) state=mark;
             else if(LocalFreight && game.Freight.Focus is { Stage: FreightStage.Carried, LoadedOnce: false } pickup)
                 state=$"TO {(game.ObservedRamp==null?"RACK":"BAY")} {pickup.Slot+1}";
-            NavigationHeader(p,acid?$"ACID {game.Exposure.HullAcid:0%}":game.Afloat?"SWELL":state,acid);
+            NavigationHeader(p,acid?$"ACID {game.Exposure.HullAcid:0%}":game.Afloat && !leaving?"SWELL":state,acid);
 
             var c=new Vector2(-125,-6);
             float heading=TerrainChart.Heading(game);
@@ -1051,7 +950,8 @@ namespace Heliopause
             }
             var light=SurfaceLight();
             p.Bar(-235,-111,470,1.5f,Grid);
-            p.Text(-232,-135,$"HDG {Bearing(nose):000}°    RANGE {Distance(chart.Range)}",17,White,false,229);
+            if(leaving) { DestinationLine(p,Gold); return; }
+            p.Text(-232,-135,$"{course}    RANGE {Distance(chart.Range)}",17,White,false,229);
             if(freight && low && !game.WaterSite)
             {
                 float slope=Vector3.Angle(game.Local.GroundNormal,Vector3.up);
@@ -1302,6 +1202,8 @@ namespace Heliopause
             }
             else if(space && game.Altitude<=ProximityFlight.DeepAltitude && throttle>.9f)
                 cue=$"R   LEVEL    /    100%   {ProximityFlight.TraverseSpeed*.001f:0} KM/S";
+            else if(space && !game.Route.DestinationSet && !game.Route.OrbitalHop)
+                cue=game.Holding?"H   RELEASE HOLD":"R   LEVEL    /    H   BRAKE    /    C   DOWN";
             else if(space && throttle<.2f) cue="20% THROTTLE FOR WARP";
             else if(space && game.PowerPercent<Transfer.WarpReserve) { cue="LOW WARP RESERVE"; color=Gold; }
             else if(space && game.Route.WaitRequired && !game.Route.CanWait)

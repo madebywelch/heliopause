@@ -42,7 +42,7 @@ namespace Heliopause
         internal const int Parts=6;
         // Bump when a walk below changes. The golden packet in the crew
         // checks fails until this does.
-        internal const int Layout=2;
+        internal const int Layout=3;
 
         internal static void Walk(Part part,CrewWire w,ref CrewFrame f)
         {
@@ -91,7 +91,7 @@ namespace Heliopause
 
         static void Passage(CrewWire w,ref CrewFrame f)
         {
-            w.Int(ref f.TargetWorld,0,OceanWorld.WorldCount-1);
+            w.Int(ref f.TargetWorld,-1,OceanWorld.WorldCount-1); // -1 is no destination
             const double grain=1d/(1<<20),angle=1d/(1L<<42);
             w.Step(ref f.TransferDuration,0,120,grain);
             w.Step(ref f.TransferTime,0,120,grain);
@@ -183,7 +183,7 @@ namespace Heliopause
                 (!f.ReactorBoost || f.ReactorOn && !f.ReactorCooling) &&
                 f.ReactorKW<=(!f.ReactorOn?0:f.ReactorBoost?Reactor.BoostKW:Reactor.RatedKW) &&
                 f.TransferTime<=f.TransferDuration &&
-                (!f.InTransfer || f.Orbit && f.TransferDuration>.001f &&
+                (!f.InTransfer || f.Orbit && f.TargetWorld>=0 && f.TransferDuration>.001f &&
                     (f.World!=f.TargetWorld || f.Altitude>ProximityFlight.DeepAltitude || Transfer.ValidHop(f))) &&
                 (!f.Landed || !f.Orbit && !f.Afloat) && (!f.Afloat || !f.Orbit) &&
                 (!f.Grounded || f.Outside && !f.Seated);
@@ -246,7 +246,11 @@ namespace Heliopause
     {
         public int Peer, Dock, Leader, Aboard, InvitedBy=-1;
         public string Name;
-        public bool Sounder, FreightLanded;
+        // A ShipType number. Pilots cannot change ships during a session.
+        public int Ship;
+        public ShipType Hull => ShipType.Find(Ship);
+        public bool Sounder => Hull==ShipType.Sounder;
+        public bool FreightLanded;
         public Shipment[] Freight=Array.Empty<Shipment>();
         public int Focus;
         [NonSerialized] internal CourierManifest Mirror;

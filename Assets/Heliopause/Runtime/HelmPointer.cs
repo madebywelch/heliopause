@@ -142,8 +142,7 @@ namespace Heliopause
                 displayedWorld=destination;
                 Selected=centeredSelection=OverTag=OverWarp=false;
             }
-            if(game.Map.LocalGuidance(game) || !game.Power.Live || !game.systems.IsOn("Instruments") ||
-                !game.InOrbit && !game.Map.WaypointSet && game.Altitude<Squall.AtmosphereTop*.65f || route.TargetRadius<=0)
+            if(!route.DestinationSet || !game.Power.Live || !game.systems.IsOn("Instruments") || route.TargetRadius<=0)
             {
                 Selected=centeredSelection=false;
                 return;
@@ -203,7 +202,7 @@ namespace Heliopause
         internal static bool Available(Expedition game)
         {
             var route=game.Route;
-            return route.Active || route.Assisting || (!game.Map.LocalGuidance(game) || route.OrbitalHop) && game.InOrbit && game.Bay?.Isolated!=true && !game.DoorOpen &&
+            return route.Active || route.Assisting || (route.DestinationSet || route.OrbitalHop) && game.InOrbit && game.Bay?.Isolated!=true && !game.DoorOpen &&
                 game.PowerPercent>=Transfer.WarpReserve && (!route.WaitRequired || route.CanWait);
         }
 

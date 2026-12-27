@@ -8,7 +8,7 @@ namespace Heliopause
     public sealed class TerrainChart
     {
         const int Half=14, Stride=2*Half+1, Cache=64;
-        const float Radius=96;
+        internal const float Radius=96;
         struct Sample
         {
             public int x,z;
@@ -116,7 +116,7 @@ namespace Heliopause
 
         // Intersect the same two triangles per cell emitted by Panel.ChartPoint.
         // A narrow clearing can have only centimetres of relief under the feet.
-        void Contours(Panel panel,Vector2 center,float low,float high)
+        void Contours(Panel panel,Vector2 center,float radius,float low,float high)
         {
             if(high<0) return;
             float span=high-Mathf.Max(0,low);
@@ -124,7 +124,7 @@ namespace Heliopause
             while(interval>.5f && span<interval*2.5f) interval*=.5f;
             var land=new Color(.038f,.105f,.084f);
             var shore=new Color(.19f,.48f,.54f);
-            Vector2 Point(int i) => center+new Vector2(i%Stride-Half,i/Stride-Half)*(Radius/Half);
+            Vector2 Point(int i) => center+new Vector2(i%Stride-Half,i/Stride-Half)*(radius/Half);
             void Cut(int i,int j,int k,float level)
             {
                 bool a=relief[i]<level,b=relief[j]<level,c=relief[k]<level;
@@ -147,7 +147,7 @@ namespace Heliopause
             }
         }
 
-        internal void Draw(Panel p,Vector2 center,Expedition game,bool wide,bool weather=false)
+        internal void Draw(Panel p,Vector2 center,Expedition game,bool wide,bool weather=false,float radius=Radius)
         {
             double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
             // Show the approaches while parked and zoom in for manoeuvres.
@@ -208,9 +208,9 @@ namespace Heliopause
                     tint*=Mathf.Clamp(1+rise*1.35f/(float)step,.52f,1.38f);
                     tint.a=1;
                 }
-                p.ChartPoint(center.x+Radius*(i-Half)/Half,center.y+Radius*(j-Half)/Half,tint,Stride,i,j);
+                p.ChartPoint(center.x+radius*(i-Half)/Half,center.y+radius*(j-Half)/Half,tint,Stride,i,j);
             }
-            if(!weather) Contours(p,center,low,high);
+            if(!weather) Contours(p,center,radius,low,high);
         }
     }
 }

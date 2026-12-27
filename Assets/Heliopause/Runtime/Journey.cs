@@ -29,7 +29,7 @@ namespace Heliopause
         static JourneyRecord Latest => (store??=Open())?.Latest;
         public static bool Available => Latest!=null;
         public static bool HasFlight => Available || store?.Problem!=null;
-        public static bool SavedSounder => Latest?.Sounder==true;
+        public static ShipType SavedShip => Latest?.Hull;
         public static int Credits => Latest?.Credits??0;
         public static uint Seed => Latest?.Seed??0;
         public static string Summary
@@ -38,7 +38,7 @@ namespace Heliopause
             {
                 var data=Latest;
                 if(data==null) return store?.Problem??"";
-                string vessel=store.Recovered?"Recovered":data.Sounder?"Sounder":"Kestrel";
+                string vessel=store.Recovered?"Recovered":data.Hull.Name;
                 return $"{vessel}   ·   {OceanWorld.Name(data.Port.World)}   ·   {data.Credits:N0} cr";
             }
         }
@@ -60,8 +60,8 @@ namespace Heliopause
         public static bool Resume(Expedition game)
         {
             var data=Latest;
-            if(data==null || !Solo(game) || game==owner || data.Sounder!=Sounder.Active ||
-                !game.Manifest.Restore(data.Cargo,data.Credits,data.Sounder?3:1,data.Focus)) return false;
+            if(data==null || !Solo(game) || game==owner || data.Hull!=game.Hull ||
+                !game.Manifest.Restore(data.Cargo,data.Credits,data.Hull.Bays,data.Focus)) return false;
             game.RestoreJourney(data);
             owner=game;
             seed=data.Seed;
@@ -95,22 +95,23 @@ namespace Heliopause
                     North=game.SurfaceAngle*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=game.Rotation
                 };
             }
-            // Warp arrival selects the departed world as a convenient return
-            // route. Restoring to that very world must instead target the leg
-            // that was in progress, even when it skips the next planet.
+            // A pilot heading back to the saved port wakes up there. Keep the
+            // course to the world they were at, chosen before that crossing.
             int target=game.Route.TargetWorld;
             if(target==port.World) target=OceanWorld.World;
             // Local guidance can point at an uncollected order while the
             // interplanetary computer still holds a previous destination.
             if(game.Manifest.Focus is { Stage:FreightStage.Pickup } pickup &&
-                (!game.Map.WaypointSet || game.Map.LocalGuidance(game))) target=pickup.Origin;
+                !game.Route.DestinationSet) target=pickup.Origin;
             var core=game.Power.Reactor;
+            var ship=game.Hull;
             var state=new JourneyRecord
             {
-                Version=JourneyRecord.Schema, Seed=seed, Sounder=Sounder.Active, Port=port,
+                Version=JourneyRecord.SchemaFor(ship.Id), Seed=seed, Port=port,
+                Ship=ship.Id, Sounder=ship==ShipType.Sounder,
                 Credits=game.Manifest.Credits, Focus=game.Manifest.ActiveSlot,
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),
-                Target=target, Epoch=BinarySystem.Time, Weather=game.weather.Airflow.Seconds,
+                Target=target, Plotted=target!=port.World, Epoch=BinarySystem.Time, Weather=game.weather.Airflow.Seconds,
                 Charge=game.Power.Charge, ReactorOn=core?.Enabled??false, Heat=core?.Heat??0,
                 Air=game.Atmosphere.Capture(), Tanks=game.systems.Water,
                 TrikeAir=game.Trike?.Tether?.Seconds??TrikeTether.Capacity,
@@ -135,7 +136,7 @@ namespace Heliopause
                 ? Quaternion.FromToRotation(state.Port.Pose*Vector3.up,site.Normal)*state.Port.Pose : site.Pose);
             Sun=SolarSystem.Observe(this);
             Guidance.Tick(this,0);
-            Route.Select(state.Target);
+            if(state.Plotted || FreightRoute.ForWorld(Manifest,state.Target)!=null) Route.Select(state.Target);
             Route.Track(Latitude,SurfaceAngle,Altitude);
             Map.RestorePins(state.SurfacePins);
             // A surveyed pickup can be on another planet than the last safe
@@ -147,7 +148,7 @@ namespace Heliopause
             suitSeconds=state.Suit;
             weather.Airflow.Seek(state.Weather,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
             damage.Restore(state);
-            if(state.Sounder) Cells.Restore(state);
+            if(state.Hull.Trike) Cells.Restore(state);
             EnsureTrike();
             state.Trike.Restore(Trike,state.Air.Present?state.TrikeAir:TrikeTether.Capacity);
             if(state.Air.Present)

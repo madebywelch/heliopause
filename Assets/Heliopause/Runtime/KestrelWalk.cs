@@ -7,8 +7,8 @@ namespace Heliopause
     public static class KestrelWalk
     {
         internal const string StructureName="Kestrel pressure structure";
-        public static readonly Vector3 HelmExit=new(0,.045f,8.54f);
-        public static readonly Vector3 BerthApproach=new(-1.28f,.03f,6.77f);
+        public static readonly Vector3 HelmExit=ShipType.Kestrel.Deck.HelmExit;
+        public static readonly Vector3 BerthApproach=ShipType.Kestrel.Deck.BerthApproach;
         public const float Entrance=-4.10f;
         public const float Seal=2.67f;
 

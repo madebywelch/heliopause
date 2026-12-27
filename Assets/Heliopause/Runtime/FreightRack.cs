@@ -8,22 +8,13 @@ namespace Heliopause
     {
         // Visiting crews use the captain's layout.
         public static Vector3 Center(int slot) => Center(slot,Sounder.Active);
-        public static Vector3 Center(int slot,bool sounder) => (sounder,slot) switch
-        {
-            (false,0)=>new(1.737f,1.292f,-5.1f),
-            (true,0)=>new(-1.5f,.58f,-11.15f),
-            (true,1)=>new(1.5f,.58f,-13.45f),
-            // Leave the port wheel track open all the way to the ramp and
-            // room aft of this receiver to reach the starboard ramp switch.
-            (true,2)=>new(1.5f,.58f,-15.48f),
-            _=>throw new System.ArgumentOutOfRangeException(nameof(slot))
-        };
+        public static Vector3 Center(int slot,bool sounder) => ShipType.Of(sounder).Bay(slot);
 
         public static bool WithinReach(Vector3 eye,int slot) => WithinReach(eye,slot,Sounder.Active);
 
         public static bool WithinReach(Vector3 eye,int slot,bool sounder)
         {
-            if((uint)slot>=(sounder?3:1) || eye.y<0 ||
+            if((uint)slot>=ShipType.Of(sounder).Bays || eye.y<0 ||
                 (eye-Center(slot,sounder)).sqrMagnitude>2.7f*2.7f) return false;
             if(!sounder)
                 return eye.z> -4.935f && eye.x<2.67f && eye.x>-.84f && eye.y<2.1f;

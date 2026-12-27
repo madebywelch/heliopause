@@ -256,8 +256,7 @@ namespace Heliopause
             if(party || invitation) Fill(34,y,3,60,invitation?amber:water);
             Text(52,y+5,p.Name,18,self?water:frost,268);
             string role=self?peer==0?"You  /  Host":"You":peer==0?"Host":p.Aboard!=peer?"Passenger":"Pilot";
-            string hull=p.Sounder?"Sounder":Kestrel.Active?"Kestrel":"Surveyor";
-            Text(52,y+31,$"{role}   /   {hull}   {p.Freight.Length}/{(p.Sounder?3:1)}",13,muted,260);
+            Text(52,y+31,$"{role}   /   {p.Hull.Name}   {p.Freight.Length}/{p.Hull.Bays}",13,muted,260);
             bool leader=false;
             if(p.Leader==peer)
                 foreach(var other in crew.Pilots)

@@ -60,7 +60,7 @@ namespace Heliopause
                 if(step==1) Write(game);
                 else if(step==2)
                 {
-                    Require(Journey.Available && Journey.Seed==Seed && !Journey.SavedSounder &&
+                    Require(Journey.Available && Journey.Seed==Seed && Journey.SavedShip==ShipType.Kestrel &&
                         Journey.Credits==755,"new process found the correct airframe and wallet");
                     Require(Sounder.Active,"different airframe active before continue");
                     CheckTrikeParking(game);
@@ -354,6 +354,16 @@ namespace Heliopause
             Require(state.Strikes.Length==0 && state.LostGear==0 && state.Integrity==100,
                 "full service clears all wear and patch records");
             CheckImpactBearing(game);
+            var older=new JourneyStore(DirectoryPath).Latest;
+            Require(older.Plotted && older.Target==3,"the save says that the pilot chose the course");
+            foreach(bool chosen in new[]{false,true})
+            {
+                older.Plotted=chosen;
+                game.Route.ClearDestination();
+                game.RestoreJourney(older);
+                Require(game.Route.DestinationSet==chosen,chosen?"a chosen course survives continue":
+                    "a save from before that mark opens without a destination");
+            }
         }
     }
 }

@@ -211,7 +211,7 @@ namespace Heliopause
         }
 
         TitlePreview titlePreview;
-        public bool PreviewSounder => titlePreview?.SounderSelected??Sounder.Active;
+        public ShipType PreviewShip => titlePreview?.Selected??Fleet.Active;
         internal bool CanChooseShip => titlePreview!=null;
         public bool StormDeparture { get; private set; }
         public bool AtTitle { get; private set; }
@@ -286,6 +286,10 @@ namespace Heliopause
             if(suit) suit.gameObject.SetActive(true);
             SetPaused(false);
         }
+
+        const string ChooseWorld="CHOOSE A WORLD ON THE MAP   /   M";
+        // The request is out of date as soon as the pilot has answered it.
+        internal void CourseChosen() { if(notice==ChooseWorld) until=0; }
 
         void Notify(string text, float duration=3)
         {
@@ -927,6 +931,11 @@ namespace Heliopause
             if(action=="Jump" && Map.LocalGuidance(this) && !Route.OrbitalHop)
             {
                 Notify("LOCAL DEPOT  /  M TO CHANGE COURSE");
+                return;
+            }
+            if(action=="Jump" && !Route.DestinationSet && !Route.OrbitalHop)
+            {
+                Notify(ChooseWorld);
                 return;
             }
             if(Route.Assisting && action is ("Jump" or "Hover" or "Warp" or "Engine" or "Level"))
