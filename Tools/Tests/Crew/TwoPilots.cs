@@ -1296,6 +1296,7 @@ namespace Heliopause
             yield return Sync("sealed");
             yield return CheckDrive(host);
             yield return SharedCrash();
+            yield return Harbour();
             if(IsHost) KeyState(Key.C);
             yield return Wait("captain and passenger return to ground",()=>Find(host).Frame.Landed && game.Local.Position.y<prior+.5);
             if(IsHost) KeyState();

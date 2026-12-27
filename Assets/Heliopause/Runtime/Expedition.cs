@@ -56,6 +56,8 @@ namespace Heliopause
         public ProximityFlight Local { get; private set; } = new();
         public bool Hovering => Local.Active;
         public bool Afloat => Local.Offshore && !Local.Active && !InOrbit;
+        // In the water, still bobbing after a splash included.
+        public bool Waterborne => Local.Waterborne && !InOrbit;
         public float Altitude => InOrbit ? (float)Path.Altitude : Mathf.Max(0,Local.Position.y);
         public float VerticalSpeed => InOrbit ? Path.LocalVelocity.y : Local.Velocity.y;
         public float PilotSpeed => InOrbit ? (float)Path.Speed : Local.Velocity.magnitude;
@@ -510,7 +512,7 @@ namespace Heliopause
                     azimuth+=look.x;
                     elevation=Mathf.Clamp(elevation-look.y,-75,80);
                 }
-                else if(Seat==Station.Helm && Settings.steer && (Hovering || InOrbit)
+                else if(Seat==Station.Helm && Settings.steer && (Hovering || InOrbit || Waterborne)
                     && EngineOn && !mouse.rightButton.isPressed && !Route.Active && !CrewOutside)
                 {
                     if(look.sqrMagnitude>.16f)
@@ -634,7 +636,8 @@ namespace Heliopause
             suitSkin?.Show(Visor.Lungs,Visor.Wetness,Outside && !InOrbit);
             pilotSkin?.Show(Visor.Lungs,Visor.Wetness,false);
             Warning.Tick(dt);
-            if(Model) KestrelHelm.Drive(Output,-rollRate/39f,-turnRate.y/25f,turnRate.x/25f);
+            var yoke=Rolled(turnRate,-Bank);
+            if(Model) KestrelHelm.Drive(Output,-rollRate/39f,-yoke.y/25f,yoke.x/25f);
             UpdateView(dt);
             Bay.Tick(dt);
             if(standing>0)
@@ -1046,7 +1049,7 @@ namespace Heliopause
             if (!EngineOn) { Notify("IGNITION REQUIRED"); return; }
             if(action=="Cruise")
             {
-                if(!InOrbit && (!Hovering || Local.Sprung)) { Notify("LIFT OFF FIRST"); return; }
+                if(!InOrbit && (!Hovering || Local.Sprung || Waterborne)) { Notify("LIFT OFF FIRST"); return; }
                 Cruising=!Cruising;
                 Holding=urged=false;
                 cruiseSpeed=CourseSpeed;
@@ -1114,6 +1117,14 @@ namespace Heliopause
             RollCommand=rollRate=0;
         }
 
+        // Turns between the picture the pilot sees and the horizon's axes, for
+        // (nose right, nose down). Rolled over, right in the cabin is left on the chart.
+        static Vector2 Rolled(Vector2 turn,float bank)
+        {
+            float c=Mathf.Cos(bank*Mathf.Deg2Rad), s=Mathf.Sin(bank*Mathf.Deg2Rad);
+            return new(c*turn.x+s*turn.y,c*turn.y-s*turn.x);
+        }
+
         void Orient(Quaternion pose)
         {
             var euler=pose.eulerAngles;
@@ -1150,7 +1161,8 @@ namespace Heliopause
             if(lift>0 && !InOrbit && !Hovering && DriveReady) Lift();
             if(pilot && k.spaceKey.wasPressedThisFrame) ThrustCut=false;
             Guard(pilot?k:null);
-            bool control=pilot && DriveReady && !Route.Active && !CrewOutside && (InOrbit || Hovering);
+            bool water=Waterborne;
+            bool control=pilot && DriveReady && !Route.Active && !CrewOutside && (InOrbit || Hovering || water);
             var before=Rotation;
             float oldHeight=Altitude;
             var stick=control?new Vector2((k.rightArrowKey.isPressed?1:0)-(k.leftArrowKey.isPressed?1:0),
@@ -1159,7 +1171,7 @@ namespace Heliopause
             RollCommand=roll;
             float axis=control?(k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0):0;
             float side=control?(k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0):0;
-            if(!control) lift=0;
+            if(!control || water) lift=0;
             // A held climb key at warp confirmation must not immediately cancel the turn.
             if(pilot && Route.Assisting && !k.spaceKey.wasPressedThisFrame && !k.cKey.wasPressedThisFrame &&
                 !k.leftCtrlKey.wasPressedThisFrame) lift=0;
@@ -1174,13 +1186,21 @@ namespace Heliopause
             bool translating=axis!=0 || side!=0 || lift!=0;
             bool steering=stick!=Vector2.zero || roll!=0;
             if(translating) Holding=false;
-            if(axis<0 || braking || Route.Assisting || !Powered || !InOrbit && !Hovering) Cruising=false;
+            if(axis<0 || braking || Route.Assisting || !Powered || !InOrbit && !Hovering || water) Cruising=false;
             if(translating || steering || braking) Warp=1;
             if(steering || !control || Route.Assisting) Leveling=false;
             if(!control || pointer.Free || Exterior || Route.Assisting || Leveling) mouseAim=Vector2.zero;
             float response=Settings.steering;
-            var demand=Vector2.ClampMagnitude(stick*25+mouseAim*3.2f,34)*response;
+            // The nose goes where the pilot sees the mouse or key push it, however
+            // far a tumble has rolled the ship.
+            var demand=Rolled(Vector2.ClampMagnitude(stick*25+mouseAim*3.2f,34)*response,Bank);
             float bankDemand=roll*39*response;
+            // Water resists a turning hull. It answers late and swings slowly.
+            if(water)
+            {
+                demand.x*=.36f;
+                mouseAim.y=0;
+            }
             bool resting=!InOrbit && (!Hovering || Local.Settling);
             bool trim=Holding && !InOrbit && !steering && mouseAim.sqrMagnitude<.001f;
             if(Local.Tumbling) Leveling=Holding=false;
@@ -1198,12 +1218,12 @@ namespace Heliopause
             // A map or crew menu consumes the keyboard while the pilot stays
             // seated. Leaving the helm and deliberate steering still interrupt.
             Route.Guide(this,dt,Seat!=Station.Helm || steering || translating || braking,ref demand,ref bankDemand);
-            Torque=Vector2.ClampMagnitude((demand-turnRate)/23,1);
+            Torque=Vector2.ClampMagnitude(Rolled(demand-turnRate,-Bank)/23,1);
             RollTorque=Mathf.Clamp((bankDemand-rollRate)/31,-1,1);
             var mass=Mass;
             float responseScale=resting || Route.Assisting || Leveling || trim ? 1 : mass.TurnScale;
             float alpha=1-Mathf.Exp(-dt*4.8f*responseScale);
-            turnRate=Vector2.Lerp(turnRate,demand,alpha);
+            turnRate=new(Mathf.Lerp(turnRate.x,demand.x,water?.35f*alpha:alpha),Mathf.Lerp(turnRate.y,demand.y,alpha));
             rollRate=Mathf.Lerp(rollRate,bankDemand,alpha);
             if(mouseAim.sqrMagnitude>0) mouseAim=Vector2.MoveTowards(mouseAim,Vector2.zero,turnRate.magnitude*dt);
             var a=Attitude+turnRate*dt;
@@ -1278,14 +1298,16 @@ namespace Heliopause
                     Leveling=true;
                     Notify("CLEAR OF THE GROUND",2);
                 }
-                if(Hovering && Holding) Translation+=Local.HoldJets;
+                if(Waterborne) Translation=Local.WaterJets;
+                else if(Hovering && Holding) Translation+=Local.HoldJets;
                 // Idle on a hard landing before the flight controller can
                 // drive the skidding ship back to its cruising speed.
                 if(active && !Hovering && !Local.Offshore && damage.LegsIntact<4)
                     Debug.Log($"Damaged landing at {Time.time:F2}s on {OceanWorld.Name(OceanWorld.World)}, deck {Local.Position:F2}, attitude {Rotation.eulerAngles:F1}, legs {damage.LegsIntact}, station {Seat}");
                 if(active && (!Hovering || Local.HardLanding))
                 {
-                    Holding=Leveling=Cruising=false;
+                    Holding&=Waterborne;
+                    Leveling=Cruising=false;
                     ThrustCut=Local.HardLanding;
                 }
                 // Shoes on the ground end cruise, or it would tear them loose again.
@@ -1388,6 +1410,10 @@ namespace Heliopause
             if(!ramp.Safe) Corner(2,ramp.Tip.y,ramp.Tip.z);
             return distance;
         }
+
+        // The keys belong to the ship. Seen from ahead, its left is on the right.
+        internal bool FacingBow => Exterior && Mathf.Cos(azimuth*Mathf.Deg2Rad)<0;
+        internal bool UpsideDown => !InOrbit && Hovering && (Rotation*Vector3.up).y<-.17f;
 
         void UpdateView(float dt)
         {

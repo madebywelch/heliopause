@@ -122,6 +122,7 @@ namespace Heliopause
             var normal=rotation*hit.normal;
             path.Separate(normal*(hit.compression*(1-hit.time)+.04f));
             float closing=hit.compression/dt;
+            game.Local.Contacts.Add(game,"Orbital rock",rotation*hit.point,closing);
             path.Thrust(normal*(closing*1.16f));
             game.damage.Contact(hit.point,hit.normal,closing,0);
             Impacts++;

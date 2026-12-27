@@ -225,6 +225,7 @@ namespace Heliopause
                 HardLanding=true;
                 Impact=Mathf.Max(Impact,Mathf.Clamp01(touch/12));
             }
+            if(arrived) Contacts.Add(game,"Ground",rotation*(LandingGear.Feet[0]+LandingGear.Feet[3])*.5f,touch);
             ContactSpeed=touch;
             AngularVelocity=Vector3.zero;
             sway=spin;

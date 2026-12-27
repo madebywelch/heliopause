@@ -178,6 +178,7 @@ namespace Heliopause
             HardLanding=true;
             ContactSpeed=soil.EntrySpeed;
             ImpactCount++;
+            Contacts.Add(game,"Ground",Vector3.zero,soil.EntrySpeed);
             game.Manifest.Shock(soil.EntrySpeed,Time.time);
             game.weather.Crash.Strike(game,soil.EntrySpeed);
             if(Kills(soil.EntrySpeed)) game.CrashKilled();

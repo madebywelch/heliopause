@@ -1239,6 +1239,119 @@ namespace Heliopause
             if(running) e.HelmAction("Engine");
         }
 
+        // Low flights over coasts on every world. In clear air only the drive and
+        // the wind may change the speed, whatever stops the ship must stand where it
+        // is drawn, and the ground that is drawn must be the ground that is felt.
+        static void CheckEmptyAir(Expedition e)
+        {
+            var contacts=new HullContacts();
+            for(int i=0;i<12;i++) for(int blow=1;blow<3;blow++) contacts.Add(e,"Thing "+i,Vector3.zero,blow+i);
+            contacts.Add(e,"A slow rub",Vector3.zero,.2f);
+            var kept=contacts.Latest();
+            Check(contacts.Count==12 && kept.Length==10 && kept[0].What=="Thing 11" && kept[9].What=="Thing 2" && kept[0].Speed==13,
+                "the last ten contacts are kept by name, each with its hardest blow");
+
+            var flight=(Action<Keyboard,float>)typeof(Expedition).GetMethod("Flight",
+                System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .CreateDelegate(typeof(Action<Keyboard,float>),e);
+            var plants=e.weather.GetComponent<FloraField>();
+            int home=OceanWorld.World;
+            double latitude=e.Local.Latitude,longitude=e.Local.Longitude,altitude=e.Local.Position.y;
+            var pose=e.Rotation;
+            bool running=e.EngineOn;
+            Press();
+            const float dt=1f/30, speed=60;
+            var random=new System.Random(17);
+            int flights=0,coasts=0,ground=0,solid=0;
+            float widest=0;
+            // The highest ground within reach of the hull, or the sea.
+            float Under(double x,double z)
+            {
+                float top=Mathf.Max(0,e.Local.WaveHeight);
+                for(int i=-3;i<=3;i++) for(int j=-3;j<=3;j++) top=Mathf.Max(top,OceanWorld.Height(x+6*i,z+6*j));
+                return top;
+            }
+            for(int world=0;world<OceanWorld.WorldCount;world++)
+            for(int place=0;place<2;place++)
+            {
+                OceanWorld.World=world;
+                double east=0,north=0;
+                // Shallow water with land close by, where the bed rises under the ship.
+                for(int i=0;i<40000;i++)
+                {
+                    (east,north)=((random.NextDouble()-.5)*2e6,(random.NextDouble()-.5)*2e6);
+                    if(OceanWorld.Height(east,north) is >-12 and <-2 && OceanWorld.Height(east+300,north) is >2 and <40) break;
+                }
+                for(int leg=0;leg<6;leg++)
+                {
+                    float height=new[]{5f,9,14,17,28,45}[(leg+place)%6];
+                    var course=Quaternion.Euler(0,60*leg,0);
+                    e.damage.Service();
+                    // A crash cuts the thrust, and a broken frame the engine, for every flight after it.
+                    if(!e.EngineOn) e.HelmAction("Engine");
+                    for(int i=0;i<300 && !e.DriveReady;i++) flight(keyboard,dt);
+                    typeof(Expedition).GetProperty("ThrustCut").GetSetMethod(true).Invoke(e,new object[]{false});
+                    e.StopTurn(course);
+                    e.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,height,course*Vector3.forward*speed);
+                    e.SetLimiter(Expedition.LimiterAt(speed));
+                    e.weather.Simulate(e,dt);
+                    plants.Refresh(true);
+                    Press(Key.W);
+                    flights++;
+                    for(int step=0;step<240;step++)
+                    {
+                        var before=e.Local.Velocity;
+                        float level=e.Local.Position.y;
+                        flight(keyboard,dt);
+                        double x=e.Latitude*OceanWorld.Radius,z=e.SurfaceAngle*OceanWorld.Radius;
+                        float change=(e.Local.Velocity-before).magnitude,air=level-2.2f-Under(x,z);
+                        // The shore moves the sea level under a low hull, never one in the air.
+                        if(air<1.5f) { coasts++; break; }
+                        if(change>4 || Mathf.Abs(e.Local.Position.y-level)>4)
+                        {
+                            // Trees, rocks and freight stations rise above the ground.
+                            var met=e.Local.Contacts.Count>0 ? e.Local.Contacts.Latest()[0].What : "";
+                            bool drawn=false;
+                            foreach(var thing in Physics.OverlapSphere(Vector3.zero,22,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                                // The GPU draws trees and the rocks of the desert without a renderer.
+                                drawn|=thing is MeshCollider && thing.name==met && met!="Ocean island" && Shader.GetGlobalFloat("_GroundCoverage")>22 &&
+                                    (world==1 || thing.GetComponent<FloraTrunk>() || thing.GetComponentInChildren<Renderer>() is { enabled:true });
+                            if(!drawn) throw new InvalidOperationException(FormattableString.Invariant(
+                                $"The ship hit something in empty air on {OceanWorld.Name(world)} at {x:F0}, {z:F0}, {air:F1} m above the ground, {before:F1} became {e.Local.Velocity:F1}, named '{met}'"));
+                            solid++;
+                            break;
+                        }
+                        e.weather.Simulate(e,dt);
+                        plants.Refresh(true);
+                        if(step%20!=0) continue;
+                        Physics.SyncTransforms();
+                        var up=Quaternion.Inverse(e.Rotation)*Vector3.up;
+                        foreach(var hit in Physics.RaycastAll(up*200,-up,600,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                        {
+                            if(hit.collider.name!="Ocean island") continue;
+                            float seen=e.Local.Position.y+200-hit.distance;
+                            var mesh=((MeshCollider)hit.collider).sharedMesh;
+                            if(!OceanWorld.TryFloor(x,z,out float felt) || !hit.collider.GetComponent<MeshRenderer>().enabled ||
+                                hit.collider.GetComponent<MeshFilter>().sharedMesh!=mesh)
+                                throw new InvalidOperationException($"Ground without a picture on {OceanWorld.Name(world)} at {x:F0}, {z:F0}");
+                            widest=Mathf.Max(widest,Mathf.Abs(seen-felt));
+                            ground++;
+                        }
+                    }
+                }
+            }
+            Press();
+            Check(flights==48 && coasts>4 && ground>20 && widest<.05f,
+                $"nothing stops the ship in clear air on {flights} low flights over four worlds. {coasts} came down to a coast, {solid} met a tree or a rock, and drawn and felt ground agree to {widest*1000:F0} mm at {ground} points");
+            OceanWorld.World=home;
+            e.SetLimiter(1);
+            e.damage.Service();
+            e.StopTurn(pose);
+            e.Local.ManualEntry(latitude,longitude,altitude,Vector3.zero);
+            e.weather.Simulate(e,dt);
+            if(e.EngineOn!=running) e.HelmAction("Engine");
+        }
+
         static void CheckWaterContact(Expedition e,Transform obstacle)
         {
             // Carry momentum into the water, then hit a wall in the floating
@@ -1263,6 +1376,11 @@ namespace Heliopause
             float travel=e.Local.Position.z-start.z;
             Check(e.Local.ImpactCount>0 && travel is >.25f and <1 && e.Local.Velocity.z<2,
                 $"floating bow stops after {travel:F2} m against a rock, forward speed {e.Local.Velocity.z:F2} m/s");
+            var met=e.Local.Contacts.Latest();
+            Check(met.Length>0 && met[0].What==obstacle.name && met[0].Speed>5 && Math.Abs(met[0].North-1000)<20,
+                $"the hit names {met[0].What} at {met[0].Speed:F1} m/s, {met[0].East:F1} east and {met[0].North:F1} north");
+            var record=typeof(Snapshots).GetMethod("Describe",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(e.GetComponent<Snapshots>(),null);
+            Check(JsonUtility.ToJson(record).Contains($"\"Contacts\":[{{\"What\":\"{obstacle.name}\""),"the record of key U begins its contacts with the last hit");
             e.damage.Service();
             obstacle.localScale=size;
             obstacle.rotation=Quaternion.identity;
@@ -4577,6 +4695,7 @@ namespace Heliopause
             Check(e.GearDown && e.damage.Integrity==100 && !e.Lost,"airborne gear cycles without damage");
             yield return CheckGo(e);
             CheckBallisticWaterEntry(e);
+            CheckEmptyAir(e);
 
             // Replay the same powered skid at a fixed step, regardless of editor frame rate.
             var site=LandingSite.Find(14u);
@@ -7519,6 +7638,7 @@ namespace Heliopause
             Check(dorsal is >=3.24f and <3.28f,$"inverted collision reaches dorsal heat exchanger at {dorsal:F3} m");
 
             CheckBallisticWaterEntry(e);
+            CheckEmptyAir(e);
             int marksBeforeSplash=ImpactField.Count;
             // Ballistic impact from 18 m, well clear of the landing site.
             e.StopTurn(Quaternion.identity);

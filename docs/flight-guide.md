@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0052 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0053 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -11,7 +11,7 @@ Choose **Fair weather** or **Storm front** on the title screen, then click **New
 1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. Press **I** to start the engines. In the engine room the shield vibrates and the mounts rattle more at high speed or high reactor temperature. The ship is ready at once. There is no throttle to set: engine power follows what you ask for. A cold engine builds thrust over 2.2 seconds. Restarting while the turbines are still spinning shortens the run-up.
 2. Hold **Space** to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** to climb. It takes about a minute to reach space. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
 3. Hold **W** to fly where the nose points. The ship gathers speed for as long as you hold it. Let go and it glides to a hover. Roll the **mouse wheel** down to set a **speed limit**, from **MAX** to 10 m/s. The ship then holds that speed. The limit covers **W**, **S**, **A** and **D**. **Space** and **C** set their own pace, slow near the ground and faster high up. Hold **Shift** to boost: harder acceleration, a faster climb and twice the limit. In space it pushes past the limit altogether. A full push costs about 1% of the battery every three seconds and holding a speed costs very little. Boost stops at 10% charge. At speed, compare your heading with your ground track. Turning the nose or firing the lift jets takes time to bend your flight path.
-4. Use the mouse or arrow keys to steer. **Q** and **E** roll the ship. **R** levels the nose and wings. Hold **X** to brake hard, even with **W** down. The ship then holds its position, leans into crosswinds and steers its jets to oppose drift until you move. **H** does the same with one press, lifts off from the ground and releases the hold when pressed again. Press **Z** to cruise: the ship flies on as if you held **W**, even after you leave the chair. **Z**, **S**, **X** or **H** ends it.
+4. Use the mouse or arrow keys to steer. **Q** and **E** roll the ship. **R** levels the nose and wings. Steering follows the picture ahead of you, so mouse right swings the nose to your right even when a crash has rolled the ship over. Flight says **UPSIDE DOWN** then. **Space** and **C** always mean up and down for the planet. In the exterior view the keys still belong to the ship. Hold **X** to brake hard, even with **W** down. The ship then holds its position, leans into crosswinds and steers its jets to oppose drift until you move. **H** does the same with one press, lifts off from the ground and releases the hold when pressed again. Press **Z** to cruise: the ship flies on as if you held **W**, even after you leave the chair. **Z**, **S**, **X** or **H** ends it.
 5. Press **V** for an exterior view. The speed gauge stays visible outside and appears in the cockpit when you change the limit, reach it, boost or cruise. Its bar is your speed and its marker is the limit, on the same scale. Press **F** to stand up. Both front seats return you to the center aisle. **Esc** opens settings and the control list.
 
 ### Flight controls in a minute
@@ -195,6 +195,8 @@ The drives, boost, cruise, warp and 30× time stay locked while anyone is outsid
 
 Seal the ship before splashdown. A fast descent carries the hull underwater. Entry speed and seabed depth govern the plunge. A hard impact cuts thrust. Let buoyancy right the ship and return it to the surface. Once afloat, hold **Space** to lift off.
 
+A floating ship also moves on its thrusters, without lift. **W** and **S** go ahead and astern, **A** and **D** sideways, and the mouse or arrows swing the hull slowly. Expect about 12 knots ahead, 16 with **Shift**, 7 astern and 5 sideways. Let go and it glides to a stop in the water, then drifts with wind and current. Tap **X** to hold it in place until you move again. The waves keep rocking it throughout. In the shallows the ship runs **AGROUND** and stops pushing. Hold **S** to back off or **Space** to lift off.
+
 ## Read the helm
 
 The spoken **Terrain** and **Pull up** calls share the prediction on the navigation screen. Watch the instrument as you pull out of a dive.
@@ -300,7 +302,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | Left click | Use the aimed object | Select a centered planet or operate a panel |
 | Either Option or Alt | | Hold to use the pointer |
 | Hold right click | Inspect | Look around and inspect |
-| W A S D | Walk, either Shift to move faster | Go, brake and reverse, or strafe |
+| W A S D | Walk, either Shift to move faster | Go, brake and reverse, or strafe, in the air and afloat |
 | Space | Jump, steer lightly with W A S D, or climb aboard | Lift off or climb |
 | Either Ctrl | Hold to crouch | Left Ctrl descends |
 | B | Toggle steps from inside | Toggle steps on land |

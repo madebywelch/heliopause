@@ -309,7 +309,8 @@ public sealed class EngineWash : MonoBehaviour
         var command=game.Translation;
         // The lift keys are gravity-relative. Resolve them into nozzle axes
         // on the hull. HoldJets already contains the body-frame trim.
-        if(game.Hovering || game.InOrbit)
+        if(game.Waterborne) command.y=0;
+        else if(game.Hovering || game.InOrbit)
         {
             var inverse=Quaternion.Inverse(game.Rotation);
             var velocity=game.InOrbit?game.Path.LocalVelocity:game.Local.Velocity;

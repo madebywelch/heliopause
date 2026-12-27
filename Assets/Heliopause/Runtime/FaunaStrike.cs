@@ -64,6 +64,7 @@ namespace Heliopause
                         if((point+travel*nearest).sqrMagnitude>12*12) continue;
                         var hit=Sweep(in a,point,travel,angle,dt);
                         if(hit.speed<.05f) continue;
+                        game.Local.Contacts.Add(game,a.pose.Name,game.Rotation*point,hit.speed);
                         var away=new Vector2(hit.normal.x,hit.normal.z).normalized;
                         if(away==Vector2.zero) away=Vector2.Dot(a.pose.Direction,Vector2.right)>=0?Vector2.right:Vector2.left;
                         if(hit.speed>=3.5f || hit.normal.y<-.55f && hit.speed>=2)

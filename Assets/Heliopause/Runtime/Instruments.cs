@@ -12,7 +12,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0052";
+        public const string BuildNumber="0053";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -253,8 +253,11 @@ namespace Heliopause
                     return "Stable orbit. Let go and the ship coasts. T runs time at 30×. J aligns for warp.";
                 return $"Press J to align and warp to {game.Route.Destination}, or hold Option and click the planet.";
             }
+            if(game.Local.Aground) return "Aground. Hold S to back off, or Space to lift off.";
+            if(game.Afloat) return "Afloat. W, A, S and D move the ship and the mouse turns it. X holds it against wind and current. Hold Space to lift off.";
             if(game.Hovering)
             {
+                if(game.UpsideDown) return "The ship is upside down. Press R to level it. Space still climbs and C still descends.";
                 if(game.LimitReached) return "At the speed limit. Roll the mouse wheel up to go faster.";
                 if(game.GearDown) return "Hold C to descend. It slows by itself near the ground. Let go to hover. H holds position against the wind.";
                 if(game.Sun.Direction.y<0)

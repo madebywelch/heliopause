@@ -233,7 +233,7 @@ namespace Heliopause
             const float width=216;
             float x=w-width-40, y=h-91;
             float speed=game.PilotSpeed;
-            bool engine=game.EngineOn, flying=game.InOrbit || game.Hovering;
+            bool engine=game.EngineOn, flying=game.InOrbit || game.Hovering || game.Afloat;
             var accent=!engine ? muted : game.Boosting || game.ThrustCut || game.CrewOutside ? amber : water;
             string status;
             if(game.Starting) status=$"Spool  {game.EngineSpool*100:0}%";
@@ -244,6 +244,9 @@ namespace Heliopause
                     "Space   Lift off";
             else if(game.CrewOutside) status="Locked   Crew outside";
             else if(game.ThrustCut) status="Thrust cut   Space";
+            else if(game.UpsideDown) status="Upside down   R";
+            else if(game.Local.Aground) status="Aground   S   Space";
+            else if(game.FacingBow && game.FlightInput!=Vector3.zero) status="Keys follow the nose";
             else status=(game.Boosting?"Boost   ":game.Cruising?"Cruise   ":"")+
                 (speed>=1000?$"{speed*.001f:0.00} km/s":$"{speed:0.0} m/s");
 

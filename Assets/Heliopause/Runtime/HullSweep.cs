@@ -601,6 +601,7 @@ namespace Heliopause
                     (panePoint-localPoint).sqrMagnitude<.11f*.11f)
                     localPoint=panePoint;
                 var before=velocity;
+                game.Local.Contacts.Add(game,obstacle.name,prior*point,closing);
                 Vector3? soil=obstacle.name is "Ocean island" or "Fractured basalt" ? prior*point : null;
                 float force=game.Local.Hit(game,localPoint,prior*normal,part,hardness,ref velocity,dt,
                     closing,stemMass,prior*pose,soil);

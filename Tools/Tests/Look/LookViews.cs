@@ -3115,6 +3115,14 @@ namespace Heliopause
                 yield break;
             }
 
+            if(Only.StartsWith("contacts",StringComparison.Ordinal))
+            {
+                yield return Contacts();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             if(Only.StartsWith("prints"))
             {
                 yield return Prints();

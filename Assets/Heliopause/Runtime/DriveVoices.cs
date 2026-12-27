@@ -138,7 +138,7 @@ namespace Heliopause
         void Valves(float master,float density,float pressure,bool outside,float dt)
         {
             rest-=dt;
-            if(!game.DriveReady || !(game.InOrbit || game.Hovering))
+            if(!game.DriveReady || !(game.InOrbit || game.Hovering || game.Waterborne))
             {
                 held=default;
                 return;

@@ -22,11 +22,15 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
         method=Heliopause.VehicleChecks.Start
         export HELIOPAUSE_TRIKE_DRIVE="$PWD/Tools/Tests/Vehicles/trike-drive.txt"
         HELIOPAUSE_SHIP=Sounder ;;
-    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, ramp, racks or vehicles." >&2; exit 2 ;;
+    helm) method=Heliopause.HelmChecks.Start ;;
+    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, ramp, racks, vehicles or helm." >&2; exit 2 ;;
 esac
 case "${HELIOPAUSE_SHIP:-both}" in
     both) ships=(Kestrel Sounder) ;;
     Kestrel|Sounder) ships=("$HELIOPAUSE_SHIP") ;;
+    # The helm run needs no hold.
+    Surveyor) [[ "$method" == Heliopause.HelmChecks.Start ]] || { echo "Surveyor flies the helm run only." >&2; exit 2; }
+        ships=(Surveyor) ;;
     *) echo "Expected HELIOPAUSE_SHIP=Kestrel, Sounder or both." >&2; exit 2 ;;
 esac
 
@@ -63,6 +67,8 @@ elif [[ "$method" == Heliopause.CargoRampChecks.Start ]]; then
     cp Tools/Tests/Ramp/CargoRampChecks.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.VehicleChecks.Start ]]; then
     cp Tools/Tests/Vehicles/*.cs "$project/Assets/Heliopause/Runtime/"
+elif [[ "$method" == Heliopause.HelmChecks.Start ]]; then
+    cp Tools/Tests/Helm/HelmChecks.cs "$project/Assets/Heliopause/Runtime/"
 else
     cp Tools/Tests/Routes/FreightRouteChecks.cs "$project/Assets/Heliopause/Runtime/"
     cp Tools/Tests/Freight/*.cs "$project/Assets/Heliopause/Editor/"
@@ -90,7 +96,7 @@ for ship in "${ships[@]}"; do
     status=0
     wait "$pid" || status=$?
     pid=
-    grep -E '^(PASS |FAIL |CAPTURE |RAMP |.*error CS[0-9]+:|Shader error|Unhandled exception during build:)' "$log" || true
+    grep -E '^(PASS |FAIL |HELM |CAPTURE |RAMP |.*error CS[0-9]+:|Shader error|Unhandled exception during build:)' "$log" || true
     if (( status != 0 )) || ! grep -q '^PASS completed$' "$log"; then
         echo "Freight QA failed for $ship (Unity exit $status). See $log" >&2
         exit 1

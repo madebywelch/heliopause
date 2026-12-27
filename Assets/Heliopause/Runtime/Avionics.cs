@@ -930,10 +930,10 @@ namespace Heliopause
                 string label=moving?$"TRACK   /   {Bearing(track):000}°":"GROUND SPEED";
                 Readout(p,55,label,$"{track.magnitude/lookAhead:0.0} M/S",Cyan);
             }
-            if(low)
+            if(low || game.Afloat && game.EngineOn)
             {
                 var drift=Drift(v,nose);
-                Readout(p,-8,"DRIFT   /   M/S",$"{drift.x:R 0.0;L 0.0;0}   {drift.y:FWD 0.0;AFT 0.0;0}",
+                Readout(p,-8,low?"DRIFT   /   M/S":"WAY   /   M/S",$"{drift.x:R 0.0;L 0.0;0}   {drift.y:FWD 0.0;AFT 0.0;0}",
                     drift.magnitude>5?Gold:White);
             }
             else if(freight && game.Hovering)
@@ -1071,7 +1071,7 @@ namespace Heliopause
                 fastLevel && game.EngineOn && game.Translation.z>0?"TRAVERSE":
                 space?!game.Path.IsBound?"ESCAPE":game.Path.OrbitSafe?"ORBIT":"BALLISTIC":
                 flying?rate>1?"CLIMB":rate< -1?"DESCENT":game.PilotSpeed>1?"CRUISE":"HOVER":
-                game.Afloat?"AFLOAT":"LANDED";
+                game.Local.Aground?"AGROUND":game.Afloat?game.Translation.sqrMagnitude>.01f?"UNDER WAY":"AFLOAT":"LANDED";
             Header(p,"FLIGHT",state);
             string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
             bool gearRisk=game.GearDown && game.damage.GearLoad>=GearCaution;
@@ -1083,7 +1083,7 @@ namespace Heliopause
             Color tint=focus==LimiterFocus || game.Boosting?Gold:Cyan;
             p.Circle(Dial,87,8,Grid,2*Sweep,-Sweep);
             // The bar is the ship's speed and the thumb the limit, on one scale.
-            if(space || flying) p.Circle(Dial,87,8,tint,2*Sweep*Expedition.LimiterAt(game.PilotSpeed),-Sweep);
+            if(space || flying || game.Afloat) p.Circle(Dial,87,8,tint,2*Sweep*Expedition.LimiterAt(game.PilotSpeed),-Sweep);
             var thumb=Dial+Direction((2*limiter-1)*Sweep)*87;
             p.Circle(thumb,6,7,White);
             p.Circle(thumb,3,6,tint);
@@ -1207,6 +1207,7 @@ namespace Heliopause
                 color=Gold;
             }
             else if(game.ThrustCut) { cue="THRUST CUT BY IMPACT   /   SPACE   LIFT"; color=Gold; }
+            else if(game.UpsideDown) { cue="UPSIDE DOWN    /    R   LEVEL"; color=Gold; }
             else if(game.LimitReached) { cue="AT SPEED LIMIT    /    WHEEL UP TO GO FASTER"; color=Gold; }
             else if(game.Boosting && !approach) { cue=$"BOOST    /    BATTERY {game.PowerPercent:0}%"; color=Gold; }
             else if(game.Cruising && !approach) cue=$"CRUISE  {game.CruiseText}    /    Z   RELEASE    /    X   BRAKE";
@@ -1220,6 +1221,8 @@ namespace Heliopause
             }
             else if(space && game.Holding) cue="H   RELEASE HOLD     /     J   WARP";
             else if(space) { cue="J   WARP    /    W   GO    /    X   BRAKE"; color=Cyan; }
+            else if(game.Local.Aground) { cue="AGROUND    /    S   BACK OFF    /    SPACE   LIFT"; color=Gold; }
+            else if(game.Afloat) cue=game.Holding?"HOLDING POSITION    /    SPACE   LIFT":"W A S D   MOVE    /    X   HOLD    /    SPACE   LIFT";
             else if(!flying) cue="SPACE   LIFT    /    H   HOVER";
             else if(flying && game.Local.Sprung && !game.Local.Lifting) cue="GEAR LOADED    /    HOLD C TO SET DOWN";
             else if(approach && contact>limit)

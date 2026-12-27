@@ -107,11 +107,15 @@ namespace Heliopause
         // what the present speed needs, and a hard acceleration most of the drive.
         float Demand(Vector3 input,float dt)
         {
-            bool flying=Powered && (InOrbit || Hovering);
-            float effort=!flying ? 0 : input==Vector3.zero ? Holding ? Mathf.Clamp01(PilotSpeed/150) : 0 :
+            bool flying=Powered && (InOrbit || Hovering || Waterborne);
+            var jets=Local.WaterJets;
+            float wading=Mathf.Max(Mathf.Abs(jets.x),Mathf.Abs(jets.z));
+            float effort=!flying ? 0 : Waterborne ? .25f*wading : input==Vector3.zero ? Holding ? Mathf.Clamp01(PilotSpeed/150) : 0 :
                 ProximityFlight.Effort(Rotation,input,SpeedCap,Altitude,Boosting,InOrbit?Path.LocalVelocity:Local.Velocity);
             surge=Mathf.MoveTowards(surge,Boosting?effort:0,dt*3);
             if(!flying) return 0;
+            // Water carries the ship, so an idle hull costs no more than a parked one.
+            if(Waterborne) return wading*(Boosting ? .8f : .5f);
             if(Planted(input)) return .2f;
             if(Boosting) return Mathf.Lerp(.4f,1,effort);
             if(Holding) return Mathf.Lerp(.2f,.7f,effort);

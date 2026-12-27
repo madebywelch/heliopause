@@ -28,6 +28,7 @@ namespace Heliopause
             public float RenderScale, Speed, Climb, Clearance, SpeedCap, Battery, Hull, SunHeight;
             public Vector3 Trike;
             public Moment[] Before;
+            public HullContacts.Touch[] Contacts;
             public Vector3 Position, Velocity, Eye;
             public Quaternion Attitude, Look;
         }
@@ -152,7 +153,7 @@ namespace Heliopause
                 Speed=game.PilotSpeed, Climb=game.VerticalSpeed, Clearance=game.Local.Clearance, SpeedCap=game.SpeedCap,
                 Battery=game.PowerPercent, Hull=game.damage.Integrity,
                 SunHeight=RenderSettings.sun ? -RenderSettings.sun.transform.forward.y : 0,
-                Trike=game.Trike?.Root ? game.Trike.Root.position : Vector3.zero, Before=Before()
+                Trike=game.Trike?.Root ? game.Trike.Root.position : Vector3.zero, Before=Before(), Contacts=game.Local.Contacts.Latest()
             };
         }
 

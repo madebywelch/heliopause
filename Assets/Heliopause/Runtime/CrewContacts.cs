@@ -253,6 +253,7 @@ namespace Heliopause
                 game.Manifest.Shock(speed,Time.time);
                 game.damage.Contact(point,normal,speed,0);
             }
+            game.Local.Contacts.Add(game,"Another ship",game.Rotation*point,speed);
             if(game.InOrbit) game.Path.Impulse(game.Rotation*(normal*speed),Vector3.zero);
             else if(!frame.Landed && (game.Hovering || game.Afloat))
                 game.Local.ShipImpact(game.Rotation,point,normal,speed);

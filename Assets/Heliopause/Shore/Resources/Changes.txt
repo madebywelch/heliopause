@@ -1,3 +1,10 @@
+0053
+- Afloat: W A S D moves the ship, the mouse turns it, X holds it
+- A then W no longer throws you to the right
+- Space always climbs, C always sinks, wherever the nose points
+- S stops straight instead of pulling the ship off its line
+- Rolled over? Steering follows what you see
+- The invisible wall near beaches is gone
 0052
 - Go outside in orbit: open the hatch, a line holds you
 - Pull yourself along the hull with your hands, push off and drift
