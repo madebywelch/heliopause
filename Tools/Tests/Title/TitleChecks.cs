@@ -7,6 +7,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using Object=UnityEngine.Object;
 
 namespace Heliopause
@@ -111,36 +112,249 @@ namespace Heliopause
             }
         }
 
-        IEnumerator EnterWorld()
+        // What the loading view promised, measured on the live game and not on its
+        // own bars.
+        void CheckReady(string when)
         {
-            var shader=Resources.Load<Shader>("WorldEntry");
-            Require(shader && shader.isSupported && !ShaderUtil.ShaderHasError(shader),"survey shader available");
-            var site=LandingSite.Current;
-            bool storm=game.StormDeparture;
-            float last=0;
+            var ground=game.weather.Ground;
+            var sky=game.weather.Sky;
+            var voices=game.weather.Voices;
+            var plants=game.weather.GetComponent<FloraField>();
+            Require(ground.ready==49 && ground.all==49,$"{when}: every tile of ground around the ship stands");
+            Require(!plants.Growing && plants.Raised.ready==plants.Raised.all && plants.Raised.all>50,
+                $"{when}: all {plants.Raised.all} plant patches and meshes are there");
+            Require(game.Fauna.Rigged,$"{when}: every animal has its meshes");
+            Require(Pipelines.Ready,$"{when}: the listed shaders are built");
+            Require(sky.ready==sky.all,$"{when}: clouds and reflections have settled");
+            Require(voices.ready==voices.all && game.sounds.Prepared,$"{when}: the sounds are loaded");
+            Require(game.eyes.GetComponent<CameraResponse>()?.Settled!=false,$"{when}: the exposure has settled");
+            Require(Texture.streamingTexturePendingLoadCount==0,$"{when}: no texture level is still to come");
+        }
+
+        // Follow one way in to the end. Nothing may lift before the work is done.
+        IEnumerator Arrive(bool saved)
+        {
+            var way=game.Way;
+            Require(way!=null && game.Boarding && TitleView.Current.Loading,"the loading view takes over");
+            var picture=TitleView.Current;
+            var last=new float[way.Parts.Length];
+            var moves=new int[way.Parts.Length];
             int stages=0;
-            double deadline=Time.realtimeSinceStartupAsDouble+45;
-            game.RequestWorldEntry();
-            Require(game.EnteringWorld && game.AtTitle && game.Paused,"survey begins before saving");
+            bool complete=false;
+            double deadline=Time.realtimeSinceStartupAsDouble+240;
             while(Time.realtimeSinceStartupAsDouble<deadline)
             {
                 view.Repaint();
                 yield return null;
                 if(!game) game=Object.FindAnyObjectByType<Expedition>();
                 if(!game || game.Crew==null) continue;
-                if(!game.AtTitle) break;
-                if(!game.EnteringWorld || !game.Paused || Journey.HasFlight ||
-                    game.EntryProgress<last || !(game.EntryProgress<=1))
-                    throw new InvalidOperationException("Entry regressed or began gameplay before the reveal");
-                last=game.EntryProgress;
-                if(stages<3 && last>=.20f+.35f*stages)
-                    Capture("Resolve"+(++stages));
+                if(way.Fault!=null) throw new InvalidOperationException("The way in failed: "+way.Fault);
+                for(int i=0;i<last.Length;i++)
+                {
+                    float now=way.Parts[i].Progress;
+                    if(now>last[i]) moves[i]++;
+                    if(!(now>=0 && now<=1) || way.Parts[i].Done!=(now==1)) throw new InvalidOperationException(way.Parts[i].Name+" shows a progress it does not have");
+                    last[i]=now;
+                }
+                if(!game.Boarding) break;
+                if(TitleView.Current!=picture || !picture.Drawing || !saved && Journey.HasFlight)
+                    throw new InvalidOperationException("The picture broke off or the flight was saved before it began");
+                if(!picture.Cutting && stages<3 && way.Now>stages*.4f+.3f) Capture("Loading"+(++stages));
+                if(picture.Cutting && !complete)
+                {
+                    complete=true;
+                    Require(way.Complete,"the screen goes dark only when every step is done");
+                    CheckReady("before the cut");
+                }
             }
-            Require(game && !game.EnteringWorld && !game.AtTitle && !game.Paused && stages==3,
-                "seeded landscape resolves from the ship outwards before cabin handoff");
+            Require(game && complete && !game.Boarding && !game.AtTitle && !game.Paused && game.eyes.enabled,"the player stands in the finished ship");
+            foreach(var part in way.Parts) Require(part.Done && part.Began>=0 && part.Ended>=part.Began,$"{part.Name} was measured, {part.Began:F2} to {part.Ended:F2} s");
+            Require(moves[Array.FindIndex(way.Parts,p=>p.Step==WayIn.Step.Sky)]>8,"the sky counts its own frames");
+            Debug.Log("TITLE "+way.Report());
+        }
+
+        IEnumerator EnterWorld()
+        {
+            var shader=Resources.Load<Shader>("Title");
+            Require(shader && shader.isSupported && !ShaderUtil.ShaderHasError(shader),"title shader available");
+            var site=LandingSite.Current;
+            bool storm=game.StormDeparture;
+            game.RequestNew();
+            yield return Arrive(false);
+            Require(!TitleView.Current.Drawing,"the picture is gone at the cut");
             Require(game.StormDeparture==storm && LandingSite.Current.East==site.East &&
                 LandingSite.Current.North==site.North && OceanWorld.TryFloor(site.East,site.North,out _),
-                "landing, forecast and terrain support survived the rig change");
+                "landing, forecast and terrain support survived the change of scene");
+            yield return Aftermath();
+        }
+
+        // Twenty seconds at the ship: once around, down to the ground outside and
+        // a short walk. Nothing beside the player may turn up late.
+        IEnumerator Aftermath()
+        {
+            while(TitleView.Current && TitleView.Current.Blacked) { view.Repaint(); yield return null; }
+            view.Repaint();
+            yield return null;
+            Capture("Aboard0");
+            Require(!TitleView.Covers && TitleView.Current?.Named!=true,"nothing of the loading view stays over the cabin");
+            var iris=game.eyes.GetComponent<CameraResponse>();
+            float exposure=iris ? iris.ExposureEV : 0;
+            var yaw=typeof(Expedition).GetField("yaw",Instance);
+            float from=(float)yaw.GetValue(game);
+            for(int i=0;i<600;i++)
+            {
+                // The checks drive the input by hand, so the head turns here.
+                yaw.SetValue(game,from+Mathf.Min(360,i*2.4f));
+                if(i==200)
+                {
+                    var body=game.GetComponent<CharacterController>();
+                    body.enabled=false;
+                    game.transform.position=new Vector3(14,.4f,-4);
+                    body.enabled=true;
+                    game.Feet.Reset();
+                }
+                view.Repaint();
+                yield return null;
+                if(i==3 && iris) Require(Mathf.Abs(iris.ExposureEV-exposure)<.08f,"the picture keeps its brightness after the cut");
+                if(Latecomers.Tiles+Latecomers.Plants+Latecomers.Meshes>0 || Texture.streamingTexturePendingLoadCount>0)
+                    throw new InvalidOperationException($"After {i/30f:F1} s {Latecomers.Tiles} tiles, {Latecomers.Plants} patches and {Latecomers.Meshes} plant meshes arrived late");
+            }
+            Require(!TitleView.Current,"the title is gone");
+            Require(true,"nothing arrived late beside the player in the first 20 seconds");
+            Capture("Aboard20");
+        }
+
+        void Tap(params Key[] down)
+        {
+            InputSystem.QueueStateEvent(InputSystem.GetDevice<Keyboard>(),new KeyboardState(down));
+            InputSystem.Update();
+        }
+
+        // Until some scene stands at its menu again.
+        IEnumerator Menu(string from)
+        {
+            for(int i=0;i<30 || !game || game.Crew==null || game.Boarding;i++)
+            {
+                if(i>900) throw new InvalidOperationException("No way back to the menu from "+from);
+                view.Repaint();
+                yield return null;
+                if(!game) game=Object.FindAnyObjectByType<Expedition>();
+            }
+            Require(game.AtTitle && game.Paused && !game.TitleSettings && !Journey.HasFlight && TitleView.Current &&
+                TitleView.Current.Drawing && !TitleView.Current.Loading,"the menu is back after leaving "+from);
+        }
+
+        // Escape at every step leads back to the same menu, saves nothing and
+        // leaves the next way in open.
+        IEnumerator Cancel(ShipType other)
+        {
+            foreach(WayIn.Step step in Enum.GetValues(typeof(WayIn.Step)))
+            {
+                // Another ship needs another scene. New ground needs all of its work.
+                if(step==WayIn.Step.Ship) game.ChooseShip(other);
+                if(step is WayIn.Step.Ground or WayIn.Step.Plants or WayIn.Step.Animals)
+                    typeof(Expedition).GetMethod("MoveSite",Instance).Invoke(game,new object[]{7u+(uint)step});
+                game.RequestNew();
+                var way=game.Way;
+                for(int i=0;way[step].Began<0;i++)
+                {
+                    if(i>9000) throw new InvalidOperationException(step+" never came up");
+                    view.Repaint();
+                    yield return null;
+                    if(!game) game=Object.FindAnyObjectByType<Expedition>();
+                }
+                Require(!TitleView.Current.Cutting,$"{step} runs before the screen goes dark");
+                Tap(UnityEngine.InputSystem.Key.Escape);
+                view.Repaint();
+                yield return null;
+                Tap();
+                yield return Menu(way[step].Name);
+            }
+        }
+
+        // A step that never ends has to say so and offer the way back.
+        IEnumerator Fail()
+        {
+            game.RequestNew();
+            var way=game.Way;
+            way.Limit=0;
+            for(int i=0;i<20 || !TitleView.Current.Listed;i++) { view.Repaint(); yield return null; }
+            Require(way.Fault!=null && way.Fault.EndsWith("did not finish."),"a step that stands still says so: "+way.Fault);
+            Capture("Fault");
+            game.LeaveWay();
+            yield return Menu("a failed way in");
+        }
+
+        // A crew's session runs from the moment it is accepted, so the view covers
+        // it. The host stands for a guest too, whose session begins the same way.
+        IEnumerator Host(ShipType ship)
+        {
+            for(int round=0;round<2;round++)
+            {
+                UnityEngine.SceneManagement.SceneManager.LoadScene(game.gameObject.scene.buildIndex);
+                game=null;
+                for(int i=0;i<30 || !game || game.Crew==null;i++)
+                {
+                    view.Repaint();
+                    yield return null;
+                    if(!game) game=Object.FindAnyObjectByType<Expedition>();
+                }
+                game.OpenTitle();
+                game.OpenCrew();
+                var crew=game.Crew;
+                crew.Address="127.0.0.1";
+                crew.Host();
+                for(int i=0;!game.Boarding;i++)
+                {
+                    if(i>9000) throw new InvalidOperationException("No session to join: "+crew.Status);
+                    // Another check on this machine can hold the one port for a while.
+                    if(i%90==89 && !crew.Active && !crew.Connecting) crew.Host();
+                    view.Repaint();
+                    yield return null;
+                }
+                Require(crew.Active && !game.AtTitle && TitleView.Covers,"the loading view covers a crew that has already begun");
+                if(round==0)
+                {
+                    for(int i=0;i<4;i++) { view.Repaint(); yield return null; }
+                    Tap(UnityEngine.InputSystem.Key.Escape);
+                    view.Repaint();
+                    yield return null;
+                    Tap();
+                    for(int i=0;i<30;i++) { view.Repaint(); yield return null; }
+                    Require(game.AtTitle && !game.Boarding && !game.Crew.Active && TitleView.Current.Drawing && !TitleView.Current.Loading,
+                        "leaving it ends the session and opens the menu");
+                }
+                else yield return Arrive(true);
+            }
+            Require(game.Crew.Active && game.Hull==ship,"the crew flies the ship it chose");
+            yield return Aftermath();
+        }
+
+        // A window behind another can stop drawing on the way, and with it all that
+        // only an image can finish. The flight has to begin all the same.
+        IEnumerator Hidden()
+        {
+            UnityEngine.SceneManagement.SceneManager.LoadScene(game.gameObject.scene.buildIndex);
+            game=null;
+            for(int i=0;i<30 || !game || game.Crew==null;i++)
+            {
+                view.Repaint();
+                yield return null;
+                if(!game) game=Object.FindAnyObjectByType<Expedition>();
+            }
+            game.OpenTitle();
+            game.RequestContinue();
+            var way=game.Way;
+            Require(way!=null,"the saved flight loads behind another window");
+            for(int i=0;game.Boarding;i++)
+            {
+                if(i>3000 || way.Fault!=null) throw new InvalidOperationException("Without an image the flight never began: "+way.Fault+way.Stalled);
+                if(way.Frames>12 && way.Aboard) game.eyes.enabled=false;
+                view.Repaint();
+                yield return null;
+            }
+            Require(way.Resting>=6 && way.Complete && game.eyes.enabled && !game.AtTitle,"an image that never settles does not keep the player out");
+            for(int i=0;i<60;i++) { view.Repaint(); yield return null; }
         }
 
         static void Require(bool ok,string message)
@@ -174,7 +388,8 @@ namespace Heliopause
             Debug.Log($"TITLE switch {index} ship={ship} cpuMs={cpu:F3} paintedMs={elapsed:F2} frames={Time.frameCount-frame} sameScene={game==before}");
             Require(immediate && game==before && game.AtTitle && game.PreviewShip==ship,
                 "selection changed in place before next frame");
-            Require(eye.position==position && eye.rotation==rotation,"camera stayed fixed");
+            Require(eye.position==position && eye.rotation==rotation,"the cabin camera stayed fixed");
+            Require(TitleView.Current.Drawing && TitleView.Current.Ship==ship,"the picture shows the chosen ship");
             Require(terrain==game.weather.landscape && LandingSite.Current.East==site.East &&
                 LandingSite.Current.North==site.North && game.StormDeparture==storm,"site and weather stayed live");
         }
@@ -185,6 +400,45 @@ namespace Heliopause
             Require(!game.AtTitle && models.Length==1 && models[0]==game.Model &&
                 game.Hull==expected && game.Manifest.Capacity==expected.Bays,
                 "only the chosen flight rig remains");
+        }
+
+        // What the menu says against the ship that now stands here.
+        void CheckFigures(ShipType ship)
+        {
+            var shown=new ShipFigures(ship);
+            var mass=game.Mass;
+            Require(shown.EmptyKg==mass.DryKg && shown.Cases==game.Manifest.Capacity &&
+                shown.Vehicles==game.Vehicles.Count,"empty weight, bays and vehicle match the live ship");
+            Require(mass.CargoKg==0 && Mathf.Abs(shown.FullKg-shown.CargoKg-mass.Kilograms)<1,
+                $"full weight is the provisioned ship and its cargo, {shown.FullKg-shown.CargoKg:F0} kg empty of it, live {mass.DryKg:F0} + water {mass.WaterKg:F0} + vehicles {mass.TrikeKg:F0} + cells {mass.CellKg:F0} + stock {mass.StoreKg:F0}");
+            float heaviest=0;
+            for(int from=0;from<OceanWorld.WorldCount;from++)
+            for(int to=0;to<OceanWorld.WorldCount;to++)
+                if(from!=to) heaviest=Mathf.Max(heaviest,CourierManifest.Offer(from,to,FreightKind.Trade).Kilograms);
+            Require(heaviest>0 && shown.CargoKg>=heaviest*shown.Cases && ShipFigures.CaseKg<=heaviest+.01f,"cargo weight is what the depots hand out");
+            var hull=new Bounds();
+            bool any=false;
+            foreach(var part in game.Model.Parts)
+            {
+                if(!part.Path.StartsWith("Kestrel/Upper aeroshell") && !part.Path.StartsWith("Kestrel/Lower monocoque") && !part.Path.StartsWith("Sounder")) continue;
+                if(any) hull.Encapsulate(part.Bounds); else hull=part.Bounds;
+                any=true;
+            }
+            Debug.Log($"TITLE {ship.Name} hull {hull.size:F2} shown {shown.Size:F2}");
+            Require(any && Mathf.Abs(hull.size.z-shown.Size.z)<1.2f && Mathf.Abs(hull.size.x-shown.Size.x)<1.2f,"length and width match the model");
+        }
+
+        // The site gets ready out of sight and then stands still.
+        IEnumerator Settle()
+        {
+            double limit=Time.realtimeSinceStartupAsDouble+240;
+            while(!game.SiteStands && Time.realtimeSinceStartupAsDouble<limit) { view.Repaint(); yield return null; }
+            Require(game.SiteStands && game.MayRehearse,"the landing site prepared behind the picture");
+            yield return null;
+            double weather=game.weather.Airflow.Seconds;
+            for(int i=0;i<20;i++) { view.Repaint(); yield return null; }
+            Require(game.weather.Airflow.Seconds==weather && !game.eyes.enabled && TitleView.Current.Drawing,
+                "nothing of the site runs or draws once it stands");
         }
 
         IEnumerator Run()
@@ -210,24 +464,11 @@ namespace Heliopause
             yield return Shot("Original");
             yield return Switch(other,1);
             var preview=game.weather.GetComponentsInChildren<KestrelModel>(true);
-            Require(preview.Length==2 && game.weather.GetComponentsInChildren<Collider>(true).Length==contacts,
-                "preview added no collision geometry");
-            var layer=preview[0]==game.Model?preview[1]:preview[0];
-            Require(layer.gameObject.activeSelf && layer.GetComponentInChildren<Collider>(true)==null &&
-                layer.GetComponentInChildren<HullDamage>(true)==null && layer.Type==other &&
-                game.Hull==original && Fleet.Active==original,"only the displayed skin changed");
-            if(game.Rack.Interior)
-                foreach(var part in game.Rack.Interior.GetComponentsInChildren<Renderer>(true))
-                    if(!part.forceRenderingOff) throw new InvalidOperationException("Original hold protrudes through preview");
-            if(game.Bay.CargoDoor!=null)
-                foreach(var panel in game.Bay.CargoDoor.Root.GetComponentsInChildren<Renderer>(true))
-                    Require(panel.forceRenderingOff,"cargo bulkhead hidden on Kestrel preview");
+            // The picture has models of its own. No second hull is ever loaded.
+            Require(preview.Length==1 && preview[0]==game.Model && game.Hull==original && Fleet.Active==original &&
+                game.weather.GetComponentsInChildren<Collider>(true).Length==contacts,"choosing a ship leaves the rig alone");
             yield return Shot("Alternate");
             yield return Switch(original,2);
-            Require(!layer.gameObject.activeSelf,"original ship hides preview");
-            if(game.Bay.CargoDoor!=null)
-                foreach(var panel in game.Bay.CargoDoor.Root.GetComponentsInChildren<Renderer>(true))
-                    Require(!panel.forceRenderingOff,"cargo bulkhead restored on Sounder preview");
             game.SelectDeparture(true);
             yield return Shot("OriginalStorm");
             yield return Switch(other,3);
@@ -235,13 +476,16 @@ namespace Heliopause
             yield return Switch(original,4);
             game.SelectDeparture(false);
             yield return Shot("OriginalAgain");
-            yield return Switch(other,5);
-            Require(layer.gameObject.activeSelf,"preview reused across switches");
+            yield return Settle();
+            yield return Fail();
+            yield return Cancel(other);
+            if(game.PreviewShip!=other) yield return Switch(other,5);
             yield return EnterWorld();
             yield return null;
             yield return null;
             game=Object.FindAnyObjectByType<Expedition>();
             CheckRig(other);
+            CheckFigures(other);
             Require(Journey.Available && Journey.SavedShip==other,"new flight saved the selected ship");
 
             game.OpenTitle();
@@ -250,8 +494,8 @@ namespace Heliopause
             yield return null;
             yield return null;
             game=Object.FindAnyObjectByType<Expedition>();
-            Require(game.AtTitle && game.Crew.MenuOpen && game.Hull==original,
-                "LAN opens on selected rig");
+            Require(game.AtTitle && game.Crew.MenuOpen && game.Hull==original && TitleView.Current && TitleView.Current.Drawing,
+                "LAN opens on selected rig, behind the same picture");
             game.Crew.CloseMenu();
             game.ContinueJourney();
             yield return null;
@@ -262,6 +506,22 @@ namespace Heliopause
             // The crew menu reloaded the scene, so this file was written on the way out.
             Require(new JourneyStore(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")).Latest?.Ship==other.Id,
                 "a flight saved while its scene unloads keeps the ship number");
+            // A lost ship comes back the same way, where it last stood safely.
+            var port=Journey.Port;
+            typeof(Expedition).GetProperty("OnSuit").SetValue(game,true);
+            typeof(Expedition).GetField("suitSeconds",Instance).SetValue(game,0.0);
+            yield return null;
+            Require(game.Lost,"the pilot is lost");
+            Tap(UnityEngine.InputSystem.Key.Enter);
+            yield return null;
+            Tap();
+            yield return Arrive(true);
+            CheckRig(other);
+            Require(!game.Lost && game.Air>90 && Math.Abs(game.Latitude*OceanWorld.Radius-port.East)<.01 &&
+                Math.Abs(game.SurfaceAngle*OceanWorld.Radius-port.North)<.01,"the pilot wakes in the saved ship at its last landing");
+            yield return Aftermath();
+            yield return Hidden();
+            yield return Host(other);
             // Quitting has to write this file again. The runner looks for it.
             File.Delete(Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT"),"Journey.sav"));
             Debug.Log("PASS title checks completed");

@@ -58,7 +58,7 @@ namespace Heliopause
         readonly List<string> legs=new(){"start"};
         readonly FrameTiming[] latest=new FrameTiming[8];
         readonly double[][] gpu={new double[Limit],new double[Limit],new double[Limit],new double[Limit]};
-        int count, timings, cap, traced;
+        int count, timings, cap, traced, ended=14;
         bool failed;
         ulong stamped;
         Expedition game;
@@ -281,6 +281,102 @@ namespace Heliopause
             }
         }
 
+        // The menu as a player meets it: wait, perhaps change the ship, and start
+        // through the same path as a click. HOLD is the wait in seconds, OTHER=1
+        // takes the other ship. CONTINUE=1 goes back to the title afterwards and on
+        // with the saved flight. SHOT=1 keeps a picture of the window at each stop.
+        IEnumerator Launch()
+        {
+            float hold=float.Parse(Setting("HOLD","20"),CultureInfo.InvariantCulture);
+            if(Setting("SHOTS","0")=="1") StartCoroutine(Film());
+            Leg("menu");
+            yield return Rest(hold);
+            Leg("settled");
+            if(hold>=10) yield return Rest(5);
+            Shot("menu");
+            if(Setting("SHOT","0")=="1" && TitleView.Current)
+            {
+                // What the menu shows where the picture cannot be drawn.
+                yield return null;
+                var lens=TitleView.Current.GetComponent<Camera>();
+                lens.enabled=false;
+                yield return Rest(.5f);
+                Shot("still");
+                yield return Rest(.5f);
+                lens.enabled=true;
+            }
+            if(Setting("OTHER","0")=="1")
+            {
+                Leg("choose");
+                game.ChooseShip(game.PreviewShip==ShipType.Kestrel?ShipType.Sounder:ShipType.Kestrel);
+                yield return Rest(3);
+                Shot("choose");
+            }
+            Leg("loading");
+            game.RequestNew();
+            yield return Aboard("aboard");
+            Shot("aboard");
+            if(Setting("CONTINUE","0")!="1") yield break;
+            // Back to the title, as after a flight, and on with what was saved.
+            UnityEngine.SceneManagement.SceneManager.LoadScene(0);
+            Leg("return");
+            for(game=null;!game || !game.AtTitle;game=FindAnyObjectByType<Expedition>()) yield return null;
+            yield return Rest(12);
+            Shot("return");
+            Leg("continue");
+            Press(Key.Enter);
+            yield return null;
+            Press();
+            yield return Aboard("aboard again");
+        }
+
+        // Until the screen lifts, then twenty seconds beside the ship: once around
+        // and a short walk outside.
+        IEnumerator Aboard(string leg)
+        {
+            for(float t=0;t<300 && (!game || game.Boarding);t+=Time.unscaledDeltaTime)
+            {
+                yield return null;
+                if(!game) game=FindAnyObjectByType<Expedition>();
+            }
+            keys.MakeCurrent();
+            Leg(leg);
+            Debug.Log($"PERF {leg} {game && !game.AtTitle && !game.Boarding} ship {game.Hull}");
+            yield return For(8,t=>Face(Mathf.Min(360,t*50),5));
+            Leg(leg+" outside");
+            Stand(Ground(new Vector3(15,0,-4))+Vector3.up*.05f,90);
+            yield return For(12,t=>{ Face(90+40*t,3); Press(Key.W); });
+            Press();
+            Debug.Log($"PERF late beside the player: {Latecomers.Tiles} tiles, {Latecomers.Plants} plant patches, {Latecomers.Meshes} plant meshes, {Texture.streamingTexturePendingLoadCount} textures");
+        }
+
+        // SHOTS=1 keeps a picture of the way in for every tenth of a second. The
+        // pictures cost time of their own, so never read frame times beside them.
+        IEnumerator Film()
+        {
+            while(!game || !game.Boarding) yield return null;
+            var way=game.Way;
+            float next=0;
+            for(int n=0;way.Now<next+30 && n<400;)
+            {
+                yield return new WaitForEndOfFrame();
+                if(way.Now<next) continue;
+                next=way.Now+.1f;
+                ScreenCapture.CaptureScreenshot(Path.Combine(Folder,$"way-{n++:000}-{way.Now:00.00}s.png"));
+                if(game && !game.Boarding && (ended-=1)<0) yield break;
+            }
+        }
+
+        static void Shot(string name)
+        {
+            if(Setting("SHOT","0")=="1") ScreenCapture.CaptureScreenshot(Path.Combine(Folder,name+".png"));
+        }
+
+        IEnumerator Rest(float seconds)
+        {
+            for(float t=0;t<seconds;t+=Time.unscaledDeltaTime) yield return null;
+        }
+
         IEnumerator Route()
         {
             keys=InputSystem.AddDevice<Keyboard>();
@@ -300,6 +396,14 @@ namespace Heliopause
             Debug.Log(FormattableString.Invariant($"PERF title drawn at {Time.realtimeSinceStartup:F1}s"));
             yield return For(5);
             Debug.Log($"PERF {SystemInfo.graphicsDeviceName} {Screen.width}x{Screen.height} camera {game.eyes.pixelWidth}x{game.eyes.pixelHeight} focused {Application.isFocused} ship {(Kestrel.Active?"Kestrel":"Surveyor")}");
+            if(Wants("start"))
+            {
+                yield return Launch();
+                yield break;
+            }
+            // The title builds the shaders in the background. The other legs are
+            // about a flight that begins when it has finished.
+            for(float t=0;t<180 && !game.MayRehearse;t+=Time.unscaledDeltaTime) yield return null;
             Leg("begin");
             game.BeginSession();
             keys.MakeCurrent();
@@ -402,6 +506,7 @@ namespace Heliopause
                 Press();
             }
             if(Wants("sky")) yield return Sky();
+            if(Setting("LEGS","").Contains("flight")) yield return Flight();
             if(Wants("survey")) yield return Survey();
             // Asked for by name, as the ship is a wreck afterwards.
             if(Wants("crash")) yield return Crash();
@@ -454,6 +559,34 @@ namespace Heliopause
                 Press();
             }
             RenderScale.Apply(asset,1);
+        }
+
+        // Low, medium and high over open country, with nothing but the ground in view.
+        IEnumerator Flight()
+        {
+            game.enabled=false;
+            game.StopTurn(Quaternion.identity);
+            game.eyes.transform.SetPositionAndRotation(new Vector3(60,0,60),Quaternion.LookRotation(new Vector3(1,-.35f,1)));
+            game.eyes.fieldOfView=60;
+            double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
+            foreach(var (name,above,speed) in new[]{("low",20f,140f),("medium",260,600),("high",2300,2200)})
+            {
+                double metres=0;
+                float height=above;
+                void Fly(float t)
+                {
+                    float dt=Mathf.Min(Time.unscaledDeltaTime,.05f);
+                    metres+=speed*dt*.7071;
+                    height=Mathf.Lerp(height,Mathf.Max(0,OceanWorld.Height(east+metres+200,north+metres+200))+above,dt*3);
+                    game.Local.ManualEntry((east+metres)/OceanWorld.Radius,(north+metres)/OceanWorld.Radius,height,new Vector3(speed,0,speed)*.7071f);
+                    game.weather.Simulate(game,dt);
+                }
+                Leg("flight");
+                yield return For(2,Fly);
+                Leg("flight "+name);
+                yield return For(5,Fly);
+            }
+            game.enabled=true;
         }
 
         // Drive the trike over open ground beside the ship, weaving.

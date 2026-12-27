@@ -1,6 +1,8 @@
 """Check title switching and both ship launch paths in an isolated, silent Editor."""
 import os
 from pathlib import Path
+import re
+import socket
 import sys
 import tempfile
 
@@ -14,6 +16,14 @@ def run():
     files, digest = verify.snapshot(verify.ROOT, verify.revision(verify.ROOT))
     del files[verify.INJECT]
     files[Path("Assets/Heliopause/Runtime/TitleChecks.cs")] = (HERE / "TitleChecks.cs").read_bytes()
+    # The checks host a crew. Two runs on one machine must not share its port.
+    session = Path("Assets/Heliopause/Runtime/CrewSession.cs")
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = b"public int Port => %d;" % free.getsockname()[1]
+    files[session], count = re.subn(rb"public int Port => [0-9]+;", port, files[session])
+    if count != 1:
+        raise ValueError("Cannot give the crew a port of its own")
     version = files[verify.VERSION].decode().splitlines()[0].split()[1]
     editor = os.environ.get("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")
     logs = Path(tempfile.mkdtemp(prefix="HeliopauseTitle.", dir=os.getenv("HELIOPAUSE_TITLE_OUTPUT"))).resolve()

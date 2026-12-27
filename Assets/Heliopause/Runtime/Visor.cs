@@ -39,6 +39,7 @@ namespace Heliopause
         float warmth=12, climate, seconds, runoff;
         Vector2 sway, gale;
         VisorHinge hinge;
+        RainGuard guard;
         float haste;
         Quaternion last=Quaternion.identity;
         Pass pass;
@@ -71,16 +72,17 @@ namespace Heliopause
             // Off once the air around the head is good, and back on before the
             // first breath of anything else.
             float before=Height;
-            if(hinge.Step(dt,game.OnSuit || Wiping))
+            float shower=game.Outside && !game.Exposure.Sheltered?game.weather.LocalAir.Rain:0;
+            if(hinge.Step(dt,guard.Step(dt,shower) || game.OnSuit || Wiping))
             {
-                if(!game.OnSuit) Opened=Time.time;
-                if(!game.Exterior && game.sounds) game.sounds.Suit.Latch(game.OnSuit);
+                bool shut=game.OnSuit || guard.Down || Wiping;
+                if(!shut) Opened=Time.time;
+                if(!game.Exterior && game.sounds) game.sounds.Suit.Latch(shut);
             }
             Worn=hinge.Shut;
             // How far the rim runs while a shutter is open. On the way down that
             // would smear it to nothing, and it should be seen to shut.
             haste=Min(.09f,Abs(Height-before)/(150*dt));
-            float shower=game.Outside && !game.Exposure.Sheltered?game.weather.LocalAir.Rain:0;
             // However much there is, it takes the same time to dry. Where it was
             // wiped the glass is as wet as the rain since then has made it.
             float soak=Clamp01(1.4f*shower), pace=shower>0?dt:soaked*dt/16;

@@ -119,8 +119,7 @@ Shader "Heliopause/Breakers"
                 float analytic = smoothstep(26,64,dist)*smoothstep(.4,3,column);
                 [branch] if (analytic>0)
                 {
-                    float3 position = _SphereOrigin.xyz + PlanetVector(float3(i.seaUV.x,0,i.seaUV.y));
-                    float3 packets = SeaPackets(i.seaUV,pixel,column,dist,position);
+                    float3 packets = SeaPackets(i.seaUV,pixel,column,dist,ArcPoint(i.seaUV));
                     wave = lerp(wave,packets,analytic);
                 }
                 SeaSkin skin = WaterFacet(i.seaUV,wave,pixel,churn);

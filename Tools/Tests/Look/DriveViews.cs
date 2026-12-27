@@ -116,14 +116,6 @@ namespace Heliopause
                     UnityEngine.Object.Destroy(store);
                 }
             }
-            if(Asked("preview"))
-            {
-                var type=typeof(Expedition).Assembly.GetType("Heliopause.TitlePreview");
-                using var preview=(IDisposable)type.GetMethod("Prepare",Static).Invoke(null,new object[]{game});
-                var next=Sounder.Active?ShipType.Kestrel:ShipType.Sounder;
-                type.GetMethod("Select",Instance).Invoke(preview,new object[]{next});
-                yield return Pair($"{ship}-title-{next.Name}",new(9,4.2f,-25),new(0,1.2f,-11),44,false);
-            }
         }
     }
 }

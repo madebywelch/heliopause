@@ -23,8 +23,17 @@ namespace Heliopause
         float baseline, target, maximumBlur, previousFov;
         Vector3 previousPosition;
         Quaternion previousRotation;
-        bool previousExterior, tracking, pending, discard;
+        bool previousExterior, tracking, pending, discard, snapping;
+        int readings;
+        // How often the pilot's view has been drawn.
+        internal int Images { get; private set; }
         double nextSample;
+
+        // Behind the loading view the exposure follows each reading at once. It has
+        // settled when several readings in a row ask for the same.
+        internal bool Settled => meter==null || readings>=3;
+        internal void Snap() => snapping=true;
+        internal void Release() => (snapping,readings)=(false,0);
 
         public static void Install(Expedition game)
         {
@@ -47,7 +56,7 @@ namespace Heliopause
             }
             lens.maximumBlur = lens.blur.intensity.value;
             lens.blur.intensity.Override(0);
-            if (SystemInfo.supportsAsyncGPUReadback &&
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && SystemInfo.supportsAsyncGPUReadback &&
                 SystemInfo.IsFormatSupported(Meter.Format,GraphicsFormatUsage.Render) &&
                 SystemInfo.IsFormatSupported(Meter.Format,GraphicsFormatUsage.ReadPixels))
                 lens.meter = new Meter(lens);
@@ -87,6 +96,7 @@ namespace Heliopause
                 if(sea) sea.Separate(null);
                 return;
             }
+            Images++;
             bool ocean=sea && sea.isActiveAndEnabled && !game.InOrbit;
             bool chase=ocean && game.Exterior && game.Local.Position.y<28;
             if(sea)
@@ -106,7 +116,7 @@ namespace Heliopause
             game.Visor.Draw(game,cameraData.scriptableRenderer);
             if (meter == null || pending || game.Paused) return;
             double now = Time.realtimeSinceStartupAsDouble;
-            if (now < nextSample) return;
+            if (now < nextSample && !snapping) return;
             nextSample = now + 1.0 / 6;
             cameraData.scriptableRenderer.EnqueuePass(meter);
         }
@@ -162,7 +172,11 @@ namespace Heliopause
             if (count == 0) return;
             MeteredLuminance = Mathf.Clamp(Mathf.Exp(sum/count),.004f,4);
             // Limit compensation so unlit corners and the night sky stay dark.
+            float before = target;
             target = baseline + Mathf.Clamp(.27f*Mathf.Log(.108f/MeteredLuminance,2),-.58f,.48f);
+            if (!snapping) return;
+            readings = Mathf.Abs(target-before) < .01f ? readings+1 : 0;
+            grade.postExposure.value = target;
         }
 
         sealed class Submersion : ScriptableRenderPass

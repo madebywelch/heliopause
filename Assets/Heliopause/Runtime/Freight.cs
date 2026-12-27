@@ -77,46 +77,46 @@ namespace Heliopause
             Journey.Tick(this,dt);
         }
 
-        // A preview changes only rendering. Commit the choice when gameplay
-        // needs the corresponding collision, damage and boarding geometry.
-        enum Departure { Title, Solo, Resume, Crew }
+        // Choosing a ship changes only the picture. Commit the choice when
+        // gameplay needs its collision, damage and boarding geometry.
+        internal enum Departure { Title, Solo, Resume, Crew }
         static Departure nextDeparture;
         static uint? nextSite;
         static bool nextStorm;
-        static bool nextReveal;
-        static bool Launching => nextDeparture is Departure.Solo or Departure.Resume;
         uint siteSeed;
         public string JourneyError {get;private set;}
 
         public void ChooseShip(ShipType ship)
         {
-            if(!AtTitle || EnteringWorld || Crew.Connecting || nextSite.HasValue || ship==PreviewShip || titlePreview==null) return;
-            titlePreview.Select(ship);
+            if(Boarding || Crew.Connecting || nextSite.HasValue || ship==PreviewShip || !CanChooseShip) return;
+            chosen=ship;
+            if(view) view.Choose(ship);
+            if(ship==Fleet.Active) ShipPack.Ahead.Drop();
+        }
+
+        // What the next scene starts with.
+        void Order(Departure action,ShipType ship,uint seed)
+        {
+            nextSite=seed;
+            nextStorm=StormDeparture;
+            nextDeparture=action;
+            Fleet.Select(ship);
         }
 
         bool PrepareFlight(Departure action,ShipType ship,uint seed)
         {
             if(!AtTitle || Crew.Connecting || nextSite.HasValue) return false;
-            if(Fleet.Active==ship && siteSeed==seed) return true;
-            if(Model && Fleet.Active!=ship && !CanChooseShip) return false;
-            nextSite=seed;
-            nextStorm=StormDeparture;
-            nextDeparture=action;
-            Fleet.Select(ship);
-            if(EnteringWorld && action==Departure.Solo)
-            {
-                // Keep drawing the selected hull over its original landing
-                // until the physical version is ready to activate.
-                nextReveal=true;
-                entry.Load=SceneManager.LoadSceneAsync(gameObject.scene.buildIndex);
-            }
-            else SceneManager.LoadScene(gameObject.scene.buildIndex);
+            if(Fleet.Active==ship && siteSeed==seed && !spent) return true;
+            Order(action,ship,seed);
+            SceneManager.LoadScene(gameObject.scene.buildIndex);
             return false;
         }
 
         public void OpenCrew()
         {
-            if(PrepareFlight(Departure.Crew,PreviewShip,siteSeed)) Crew.OpenMenu();
+            // A crew meets at a new landing, never at the port of a solo flight.
+            if(atPort && !spent && PreviewShip==Fleet.Active) MoveSite(FreshSeed());
+            if(PrepareFlight(Departure.Crew,PreviewShip,atPort?FreshSeed():siteSeed)) Crew.OpenMenu();
         }
 
         public void NewJourney()
@@ -142,9 +142,9 @@ namespace Heliopause
             nextStorm=false;
             var action=nextDeparture;
             nextDeparture=Departure.Title;
-            bool reveal=nextReveal;
-            nextReveal=false;
-            if(action==Departure.Solo && reveal) RequestWorldEntry();
+            var carried=WayIn.Carried;
+            WayIn.Carried=null;
+            if(carried!=null) Adopt(carried);
             else if(action==Departure.Resume) ContinueJourney();
             else if(action==Departure.Solo) NewJourney();
             else if(action==Departure.Crew) Crew.OpenMenu();

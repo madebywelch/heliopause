@@ -1,0 +1,403 @@
+using System;
+using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Heliopause
+{
+    // One way out of the menu: which flight, and what has to be finished before
+    // the player may see it. It outlives a change of scene. Every part counts
+    // real work, so a part that waits also stands still on the screen.
+    [AutoStaticsCleanup]
+    internal sealed partial class WayIn
+    {
+        internal enum Step { Flight, Ship, Ground, Plants, Animals, Shaders, Sounds, Sky, Cabin }
+
+        internal sealed class Part
+        {
+            public readonly Step Step;
+            public readonly string Name;
+            public float Progress {get;private set;}
+            public bool Done {get;private set;}
+            // Seconds after the click when the work began and ended.
+            public float Began {get;private set;}=-1;
+            public float Ended {get;private set;}
+
+            internal Part(Step step,string name) => (Step,Name)=(step,name);
+
+            // More work can turn up on the way, as when a patch brings a new
+            // plant. The bar then waits and never runs back.
+            internal bool Count(float done,float all,bool finished,float now)
+            {
+                if(Done) return false;
+                float before=Progress;
+                Progress=finished ? 1 : Mathf.Max(Progress,Mathf.Min(.99f,done/Mathf.Max(1,all)));
+                if(Began<0 && (Progress>0 || finished)) Began=now;
+                if(finished) (Done,Ended)=(true,now);
+                return finished || Progress>before;
+            }
+
+            // A change of scene or of place can undo what was finished.
+            internal void Reopen()
+            {
+                if(Done) (Done,Progress)=(false,0);
+            }
+        }
+
+        // Seconds without any progress before the player is told. Frames count
+        // for a tenth at most, or one long shader would use them up.
+        const float Patience=45;
+        // What the next scene continues.
+        internal static WayIn Carried;
+
+        internal readonly Expedition.Departure Flight;
+        internal readonly ShipType Ship;
+        internal readonly uint Seed;
+        internal readonly Part[] Parts;
+        internal Expedition Owner;
+        internal AsyncOperation Load;
+        // Recordings that the next scene wants again. Nothing else holds them while
+        // the scenes change, and reading them back takes half a second.
+        internal AudioClip[] Recordings;
+        // A player who looks at another window meanwhile finds the flight ready.
+        readonly bool background=Application.runInBackground;
+        // The session has begun behind the screen, and how long ago.
+        internal bool Aboard, Left;
+        internal float Settling, Resting;
+        internal int Frames, Steady;
+        // What a frame takes here, so that a pause stands out on any machine.
+        internal float Pace=1/60f;
+        internal string Fault {get;private set;}
+        internal float Limit=Patience;
+        readonly double start=Time.realtimeSinceStartupAsDouble;
+        float idle;
+
+        internal float Now => (float)(Time.realtimeSinceStartupAsDouble-start);
+        internal Part this[Step step] => Array.Find(Parts,part=>part.Step==step);
+
+        internal WayIn(Expedition.Departure flight,ShipType ship,uint seed,bool scene)
+        {
+            (Flight,Ship,Seed)=(flight,ship,seed);
+            var parts=new System.Collections.Generic.List<Part>(9)
+            {
+                new(Step.Flight,flight switch
+                {
+                    Expedition.Departure.Resume=>"Reading your flight",
+                    Expedition.Departure.Crew=>"Joining your crew",
+                    _=>"Choosing a landing"
+                })
+            };
+            if(scene) parts.Add(new(Step.Ship,"Bringing "+ship.Name));
+            foreach(var (step,name) in new[]{(Step.Ground,"Shaping the ground"),(Step.Plants,"Growing the plants"),
+                (Step.Animals,"Settling the animals"),(Step.Shaders,"Preparing shaders"),(Step.Sounds,"Loading sounds"),
+                (Step.Sky,"Filling the sky"),(Step.Cabin,"Waking the ship")}) parts.Add(new(step,name));
+            Parts=parts.ToArray();
+        }
+
+        internal bool Finished(Step until)
+        {
+            foreach(var part in Parts) if(part.Step<until && !part.Done) return false;
+            return true;
+        }
+        internal bool Complete => Array.TrueForAll(Parts,part=>part.Done);
+
+        internal void Count(Step step,float done,float all,bool finished)
+        {
+            if(this[step]?.Count(done,all,finished,Now)==true) idle=0;
+        }
+
+        // False once nothing has moved for too long.
+        internal bool Wait(float dt) => (idle+=Mathf.Min(dt,.1f))<Limit;
+
+        // What was under way, for a message.
+        internal string Doing
+        {
+            get
+            {
+                foreach(var part in Parts) if(!part.Done) return char.ToLowerInvariant(part.Name[0])+part.Name[1..];
+                return "starting the flight";
+            }
+        }
+
+        internal string Stalled
+        {
+            get
+            {
+                foreach(var part in Parts) if(!part.Done) return part.Name+" did not finish.";
+                return "The flight did not start.";
+            }
+        }
+
+        internal void Fail(string message) => Fault??=message;
+        internal void Close() => Application.runInBackground=background;
+
+        internal string Report()
+        {
+            var text=new System.Text.StringBuilder();
+            foreach(var part in Parts)
+                text.Append(FormattableString.Invariant($"{(text.Length>0?", ":"")}{part.Name} {part.Began:F2} to {part.Ended:F2}"));
+            return FormattableString.Invariant($"Ready after {Now:F2} s. {text}");
+        }
+    }
+
+    // What turned up beside the player after the screen lifted. The checks
+    // expect nothing here for as long as the player stays near the ship.
+    [AutoStaticsCleanup]
+    internal static partial class Latecomers
+    {
+        internal static int Tiles, Plants, Meshes;
+        internal static void Clear() => Tiles=Plants=Meshes=0;
+    }
+
+    public sealed partial class Expedition
+    {
+        WayIn way;
+        CameraResponse iris;
+        HelmetMirror dome;
+
+        // The player has asked for a flight and does not see it yet.
+        public bool Boarding => way!=null;
+        internal WayIn Way => way;
+
+        // Menu clicks and Enter share these paths. Automated launches start at
+        // once instead.
+        public void RequestNew() => Depart(Departure.Solo,PreviewShip,siteSeed);
+        public void RequestContinue()
+        {
+            if(Journey.Available) Depart(Departure.Resume,Journey.SavedShip,Journey.Seed);
+        }
+
+        void Depart(Departure flight,ShipType ship,uint seed)
+        {
+            if(!AtTitle || Boarding || nextSite.HasValue || Crew.Connecting || Crew.MenuOpen) return;
+            JourneyError=null;
+            // Only another scene can hold another ship or a second session.
+            bool scene=ship!=Fleet.Active || spent;
+            if(flight==Departure.Solo && atPort)
+            {
+                seed=FreshSeed();
+                if(!scene) MoveSite(seed);
+            }
+            else if(flight==Departure.Resume && !atPort && !scene) StandAtPort();
+            Embark(new WayIn(flight,ship,seed,scene),scene);
+        }
+
+        void Embark(WayIn next,bool scene)
+        {
+            way=next;
+            way.Owner=this;
+            Application.runInBackground=true;
+            if(view) view.Present(way);
+            if(!scene) return;
+            // A scene that waits for its turn holds up every later request, so ask
+            // for the ship's files first.
+            if(way.Ship.Model!=null) ShipPack.Ahead.Fetch(way.Ship,0);
+            Order(way.Flight,way.Ship,way.Seed);
+            WayIn.Carried=way;
+            way.Recordings=Resources.FindObjectsOfTypeAll<AudioClip>();
+            way.Load=SceneManager.LoadSceneAsync(gameObject.scene.buildIndex);
+            way.Load.allowSceneActivation=false;
+        }
+
+        // A lost ship comes back where it last stood safely.
+        void ReturnFromLoss()
+        {
+            var ship=Journey.Available ? Journey.SavedShip : null;
+            if(ship==null || Crew.Active || !(view=TitleView.Open(ship)))
+            {
+                SceneManager.LoadScene(gameObject.scene.buildIndex);
+                return;
+            }
+            eyes.enabled=false;
+            AudioListener.pause=true;
+            view.Volume=Settings.volume;
+            Embark(new WayIn(Departure.Resume,ship,Journey.Seed,true),true);
+        }
+
+        // The scene has changed on the way.
+        void Adopt(WayIn carried)
+        {
+            way=carried;
+            way.Owner=this;
+            way.Load=null;
+            way.Count(WayIn.Step.Ship,1,1,true);
+            if(way.Flight==Departure.Resume && !atPort && !StandAtPort()) way.Fail("Your saved flight could not be restored.");
+        }
+
+        // Escape, or the way back after something failed.
+        internal void LeaveWay()
+        {
+            if(!Boarding) return;
+            var left=way;
+            left.Close();
+            if(view) view.Back();
+            if(left.Load!=null)
+            {
+                // A requested scene cannot be called off. Open its menu instead,
+                // and keep still until it is there.
+                WayIn.Carried=null;
+                nextDeparture=Departure.Title;
+                left.Load.allowSceneActivation=left.Left=true;
+                return;
+            }
+            way=null;
+            if(!left.Aboard) return;
+            if(left.Flight==Departure.Crew) Crew.Dispose();
+            // The session behind the screen is over before it was seen or saved.
+            if(!AtTitle) OpenTitle();
+            spent=true;
+        }
+
+        bool AdvanceWay()
+        {
+            if(way==null) return false;
+            if(way.Left) return true;
+            float dt=Mathf.Min(.1f,Time.unscaledDeltaTime);
+            bool cut=view && view.Cutting;
+            var k=Hands;
+            bool back=k.Down(Act.Menu) || way.Fault!=null && k.Down(Act.Enter);
+            if(back && !cut) LeaveWay();
+            if(back && !cut || way.Fault!=null) return true;
+            try
+            {
+                if(way.Load!=null) Travel();
+                else if(!way.Aboard) Prepare(dt);
+                else Settle(dt,cut);
+            }
+            catch(Exception error)
+            {
+                Debug.LogException(error);
+                way?.Fail("Something went wrong while "+way.Doing+".");
+            }
+            if(way!=null && !cut && !way.Wait(dt)) way.Fail(way.Stalled);
+            return true;
+        }
+
+        void Travel()
+        {
+            Pipelines.Build(Time.realtimeSinceStartupAsDouble+.004);
+            CountShaders();
+            bool packed=way.Ship.Model==null || ShipPack.Ahead.Fetch(way.Ship,Time.realtimeSinceStartupAsDouble+.009);
+            way.Count(WayIn.Step.Ship,way.Load.progress+ShipPack.Ahead.Progress,2,false);
+            // The menu leaves first. The change itself is one long frame.
+            if(packed && way.Load.progress>=.9f && (!view || view.Listed)) way.Load.allowSceneActivation=true;
+        }
+
+        void Prepare(float dt)
+        {
+            PrepareSite(dt);
+            way.Count(WayIn.Step.Flight,1,1,true);
+            CountSite();
+            CountShaders();
+            CountSounds();
+            if(sounds && sounds.Prepared) way.Recordings=null;
+            // The rest needs the session itself. It begins out of sight, and the
+            // old save stays until the player sees the new flight.
+            if(!way.Finished(WayIn.Step.Sounds) || sounds && !sounds.Prepared || view && !(view.Listed && view.Silent)) return;
+            // The first images from the cabin and the first step of the session are
+            // both long. Keep them in frames of their own.
+            eyes.enabled=true;
+            if(way.Frames++<2) return;
+            way.Frames=0;
+            if(view) view.Mute();
+            way.Aboard=true;
+            BeginSession();
+            if(way.Flight==Departure.Resume && !Journey.Resume(this))
+            {
+                JourneyError="Could not restore the last flight";
+                way.Fail("Your saved flight could not be restored.");
+            }
+        }
+
+        void CountSite()
+        {
+            way.Count(WayIn.Step.Ground,ground.ready,ground.all,GroundLaid);
+            var grown=Plants.Raised;
+            way.Count(WayIn.Step.Plants,grown.ready*(float)ground.ready/Mathf.Max(1,ground.all),grown.all,GroundLaid && quiet>=4);
+            var rigs=Fauna.Rigs;
+            way.Count(WayIn.Step.Animals,patches+rigs.ready,Patches+rigs.all,patches>=Patches && Fauna.Rigged);
+        }
+
+        // The recordings outside are chosen by the world once the session is live.
+        void CountSounds()
+        {
+            var voices=weather.Voices;
+            int built=sounds ? sounds.Built : VesselAudio.Groups;
+            way.Count(WayIn.Step.Sounds,built+voices.ready,VesselAudio.Groups+voices.all,
+                way.Aboard && built==VesselAudio.Groups && voices.ready==voices.all);
+        }
+
+        void CountShaders() => way.Count(WayIn.Step.Shaders,Pipelines.Progress,1,Pipelines.Ready);
+
+        // The flight runs behind the screen, without its pilot, until its image
+        // is the one that the player will go on seeing.
+        void Settle(float dt,bool cut)
+        {
+            Pipelines.Build(Time.realtimeSinceStartupAsDouble+.004);
+            if(CrewInput(null) && !Boarding) return;
+            if(Lost) throw new InvalidOperationException("The ship was lost before the pilot arrived.");
+            way.Settling+=dt;
+            way.Frames++;
+            // Look round once, so that nothing behind the player is new to the GPU.
+            const int turn=4;
+            bool turning=way.Frames<=turn && !cut;
+            // The same pose that the pilot's first look around starts from.
+            transform.rotation=Quaternion.Euler(0,yaw,0);
+            eyes.transform.localRotation=Quaternion.Euler(pitch,turning ? 90*way.Frames : 0,0);
+            eyes.fieldOfView=ViewAngle;
+            Simulate(null,Time.deltaTime);
+            if(cut) { if(!view || view.Blacked) Arrive(); return; }
+            // A crew lands beside its host and a saved order clears its own
+            // ground, so the site can need more work than the title has done.
+            weather.LayGround(Time.realtimeSinceStartupAsDouble+.006);
+            ground=weather.Ground;
+            quiet=GroundLaid && !Plants.Growing ? quiet+1 : 0;
+            if(!GroundLaid) foreach(var step in new[]{WayIn.Step.Ground,WayIn.Step.Plants}) way[step].Reopen();
+            else if(patches<Patches) Fauna.WarmLanding(ref patches);
+            else Fauna.Rig();
+            CountSite();
+            CountShaders();
+            way.Count(WayIn.Step.Flight,1,1,true);
+            CountSounds();
+            if(!iris) { iris=eyes.GetComponent<CameraResponse>(); dome=GetComponent<HelmetMirror>(); }
+            // A test run without a window draws nothing, so nothing has to settle.
+            // A window behind others may stop drawing on the way. Once the site
+            // stands, an image that never comes to rest cannot keep the player out.
+            const float rest=6;
+            if(way.Finished(WayIn.Step.Sky) && way.Resting<rest && (way.Resting+=dt)>=rest)
+                Debug.LogWarning(FormattableString.Invariant($"The first image did not settle. Clouds {weather.Sky}, exposure {!iris || iris.Settled}, helmet {!dome || dome.Ready}"));
+            bool blind=way.Resting>=rest || way.Frames>30 && iris && iris.Images==0;
+            var sky=weather.Sky;
+            way.Count(WayIn.Step.Sky,sky.ready,sky.all,sky.ready==sky.all || blind);
+            // The eye adapts at once while nobody looks through it.
+            if(iris && !turning) iris.Snap();
+            const int calm=6;
+            float frame=Time.unscaledDeltaTime;
+            way.Steady=frame<1.4f*way.Pace+.002f ? way.Steady+1 : 0;
+            way.Pace=Mathf.Lerp(way.Pace,Mathf.Min(frame,.1f),.25f);
+            bool even=way.Steady>=calm || way.Settling>2.5f;
+            bool eye=!iris || iris.Settled || blind, mirrors=!dome || dome.Ready || blind;
+            way.Count(WayIn.Step.Cabin,Mathf.Min(calm,way.Steady)+(eye?calm:0)+(mirrors?calm:0),3*calm,
+                even && eye && mirrors && way.Finished(WayIn.Step.Cabin));
+            if(!way.Complete) return;
+            if(view) view.Cut(); else Arrive();
+        }
+
+        // The screen is dark. What follows belongs to the player.
+        void Arrive()
+        {
+            var done=way;
+            way=null;
+            done.Close();
+            appeared=Time.time;
+            if(done.Flight==Departure.Solo) Journey.Start(this,siteSeed);
+            if(iris) iris.Release();
+            Latecomers.Clear();
+            ClosePicture();
+            SetPointer(false);
+            // Nobody was there to see it begin.
+            if(!Application.isFocused && !Application.isEditor) SetPaused(true);
+            Debug.Log(done.Report());
+        }
+    }
+}

@@ -785,7 +785,7 @@ namespace Heliopause
             bool connected=Active;
             Dispose();
             Status=reason;
-            if(connected) game.EndCrew();
+            if(connected) game.EndCrew(reason);
             else MenuOpen=true;
         }
 
@@ -794,7 +794,7 @@ namespace Heliopause
             bool connected=Active;
             if(connected) Farewell();
             Dispose();
-            if(connected) game.EndCrew();
+            if(connected) game.EndCrew("You left the crew.");
         }
 
         public void Dispose()

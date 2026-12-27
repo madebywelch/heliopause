@@ -1,3 +1,8 @@
+0063
+- A real loading screen, and you arrive in a finished ship
+- The ground holds still under you and no longer flows like lava
+- Distant hills are lit by their shape, not by large flat triangles
+- Rain brings the visor down. Indoors a glove wipes it, then it lifts
 0062
 - Multiplayer: the limit of four players is gone, ten tested
 - A lost connection comes back within a second, your place is kept

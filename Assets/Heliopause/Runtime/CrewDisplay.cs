@@ -366,7 +366,7 @@ namespace Heliopause
                 bool line=frame.Floating || frame.Rail!=0;
                 bool whole=display.crowd?.Ready(Throng.People)!=true || seated || line || this==display.first || this==display.second ||
                     busy && range<Holding;
-                glass.Step(dt,game.Crew.Get<CrewGear>()?.Sealed(Peer)!=false);
+                glass.Step(dt,frame.Outside && game.weather.LocalAir.Rain>.15f || game.Crew.Get<CrewGear>()?.Sealed(Peer)!=false);
                 if(!seated && !frame.Floating) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,frame.Outside && !game.InOrbit,!whole,glass.Shut);
                 if(!whole)
                 {

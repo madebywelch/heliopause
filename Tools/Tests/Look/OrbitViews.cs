@@ -12,8 +12,8 @@ using Debug=UnityEngine.Debug;
 
 namespace Heliopause
 {
-    // Every world seen from the climb, orbit, a warp approach, the star map and
-    // the title. Reads scene light ahead of bloom, which hides a broken planet
+    // Every world seen from the climb, orbit, a warp approach and the star map.
+    // Reads scene light ahead of bloom, which hides a broken planet
     // in a halo, and fails on black, blown out or non-finite pixels.
     public static partial class LookViews
     {
@@ -332,10 +332,6 @@ namespace Heliopause
             Press(Key.M);
             yield return Frames(1);
             Press();
-            Station(0,Vector3.Slerp(Sunlight(0),Vector3.Cross(Sunlight(0),Vector3.right).normalized,.39f),300000);
-            game.OpenTitle();
-            yield return Frames(60);
-            yield return Hull("title");
         }
     }
 }

@@ -83,6 +83,21 @@ float3 PlanetVector(float3 v)
     return v.x * _SphereEast.xyz + v.y * up + v.z * _SphereNorth.xyz;
 }
 
+// From the ship to the spot of the globe so many metres of latitude and of
+// longitude away. A ship steers by these metres, and the ground under it is laid
+// out in them. Every surface has to use them at every range, or the land between
+// near and far stretches like rubber as the ship moves.
+float3 ArcOffset(float2 arc)
+{
+    float R = _SphereOrigin.w, c = _SphereEast.x;
+    float s = _SphereNorth.y*_SphereEast.z-_SphereNorth.z*_SphereEast.y;
+    float2 p = float2(arc.x+arc.y*arc.y*c*s/(2*R),arc.y*(c-s*arc.x/R));
+    float r = dot(p,p);
+    return PlanetVector(float3(p.x,-r/(R+sqrt(max(0,R*R-r))),p.y));
+}
+
+float3 ArcPoint(float2 arc) { return _SphereOrigin.xyz+ArcOffset(arc); }
+
 // Forward scattering by haze droplets, one where light would leave evenly in
 // every direction. The narrow lobe is capped before the solar disc itself.
 float SunPhase(float cosine)

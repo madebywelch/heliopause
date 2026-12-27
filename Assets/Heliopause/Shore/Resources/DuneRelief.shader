@@ -49,8 +49,7 @@ Shader "Heliopause/Dune relief"
             float4 Frag(float4 pixel : SV_POSITION) : SV_Target
             {
                 float2 arc = Arc(pixel.xy);
-                float z = arc.y*rsqrt(1+_DuneWind.z*_DuneWind.z);
-                float3 p = _SphereOrigin.xyz+PlanetVector(float3(arc.x,-(arc.x*arc.x+z*z)/3400000,z));
+                float3 p = ArcPoint(arc);
                 float3 q = Domain(p,1), district;
                 float share, cover;
                 float h = Ground(q,Continent(q),1,_DuneProbe,DuneAt(arc),district,share,cover);

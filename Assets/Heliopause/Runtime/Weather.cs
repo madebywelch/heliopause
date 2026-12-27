@@ -74,15 +74,27 @@ namespace Heliopause
             shower.GetComponent<ParticleSystemRenderer>().minParticleSize = .00155f;
         }
 
+        // Fit the rain and the sky to this ship, one heavy piece for each call.
+        // True when they are ready.
+        internal bool Fit(Expedition game)
+        {
+            if(game.Model && !pressureShell) UseVessel(game,game.Model);
+            else if(!Contact) Drench(game);
+            else return true;
+            return false;
+        }
+
+        void Drench(Expedition game)
+        {
+            Contact=shower.gameObject.AddComponent<RainContact>();
+            Contact.Initialize(game,vessel);
+        }
+
         void Rain(Expedition game, Vector3 relativeWind, Quaternion inverse, float amount, float dt)
         {
             if(game.Model && !pressureShell) UseVessel(game,game.Model);
             if(vessel && vessel.IsSounder) WeatherShell.Gate(game.ObservedRamp);
-            if(!Contact)
-            {
-                Contact=shower.gameObject.AddComponent<RainContact>();
-                Contact.Initialize(game,vessel);
-            }
+            if(!Contact) Drench(game);
             bool wet = amount > .005f;
             if (shower.gameObject.activeSelf != wet) shower.gameObject.SetActive(wet);
             if (!wet) return;
@@ -111,6 +123,22 @@ namespace Heliopause
             float flux = Mathf.Min(12.53f, .526f * rate) * amount;
             emission.rateOverTime = flux * Span * Span;
             Contact.SetFlow(inverse*Vector3.down,velocity,Airflow.Rain,flux);
+        }
+
+        // What the way in counts and hurries along.
+        internal (int ready,int all) Ground => islands.Laid;
+        internal void LayGround(double until) => islands.Lay(until);
+        internal (int ready,int all) Voices => Surroundings?.Loaded ?? (0,1);
+        // Frames of cloud on this view, and a reflection of the sky as it is now.
+        internal (int ready,int all) Sky
+        {
+            get
+            {
+                const int frames=32;
+                bool mirrored=lit && (radiance==null || radiance.Fresh);
+                int gathered=!lit ? 0 : clouds==null ? frames : Mathf.Min(frames,clouds.Gathered);
+                return (gathered+(mirrored ? 1 : 0),frames+1);
+            }
         }
 
         public void Simulate(Expedition game, float dt)

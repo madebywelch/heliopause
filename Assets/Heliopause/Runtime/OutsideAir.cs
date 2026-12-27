@@ -51,6 +51,24 @@ namespace Heliopause
         }
     }
 
+    // Nobody likes rain in the face. Whoever stands out in more than a drizzle for a
+    // moment pulls the glass down, also where the air is good, and breathes on without
+    // the suit. It stays down through the gaps of a shower.
+    internal struct RainGuard
+    {
+        const float Heavy=.15f, Light=.08f, Patience=1.2f, Trust=4;
+        float time;
+        internal bool Down { get; private set; }
+
+        internal bool Step(float dt,float rain)
+        {
+            bool same=Down?rain>=Light:rain<=Heavy;
+            time=same?0:time+dt;
+            if(rain<=0 && Down || time>=(Down?Trust:Patience)) { Down=!Down; time=0; }
+            return Down;
+        }
+    }
+
     // The moving glass of one helmet. The wearer, the mirror and everybody else
     // step the same small clockwork, so nothing about it has to be sent.
     internal struct VisorHinge

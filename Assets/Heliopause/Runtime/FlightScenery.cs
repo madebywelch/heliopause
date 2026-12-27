@@ -27,7 +27,9 @@ namespace Heliopause
         static readonly Vector4[] sun = new Vector4[Count], transit = new Vector4[Count];
         static readonly Vector4[] domain = new Vector4[Count], geology = new Vector4[Count];
         static readonly Vector4[] sea = new Vector4[Count], rock = new Vector4[Count];
-        static readonly Vector4[] discs = new Vector4[Count];
+        static readonly Vector4[] discs = new Vector4[Count], bedrock = new Vector4[4];
+        // RotateBand of TerrainNoise.hlsl
+        static readonly double3x3 Turn = new(.36,.48,-.80, -.80,.60,0, .48,.64,.60);
 
         public static void Illuminate(SolarLight observer, float coverage, Color ground)
         {
@@ -121,6 +123,15 @@ namespace Heliopause
             double a=Math.Cos(latitude),b=Math.Sin(latitude);
             Project(game,new double3(a,-b*c,-b*s),new double3(b,a*c,a*s),new double3(0,-s,c));
             Shader.SetGlobalVector(Sphere,new Vector4(origin.x,origin.y,origin.z,(float)OceanWorld.Radius));
+            var spot=domain[world].w*OceanWorld.Radius*new double3(b,a*c-1,a*s)+new double3(domain[world].x,domain[world].y,domain[world].z);
+            var once=math.mul(Turn,spot);
+            var twice=math.mul(Turn,once);
+            static Vector4 Phase(double3 p) { p-=math.floor(p); return new((float)p.x,(float)p.y,(float)p.z); }
+            bedrock[0]=Phase(once/547);
+            bedrock[1]=Phase(twice/152);
+            bedrock[2]=Phase(spot.zxy/69);
+            bedrock[3]=Phase(twice.zxy/25);
+            Shader.SetGlobalVectorArray("_BedrockPhase",bedrock);
             Shader.SetGlobalVector(East,new Vector4((float)a,(float)(-b*c),(float)(-b*s),0));
             Shader.SetGlobalVector(North,new Vector4(0,(float)-s,(float)c,0));
             Shader.SetGlobalVector(Position,new Vector4(origin.x,height,origin.z,1));

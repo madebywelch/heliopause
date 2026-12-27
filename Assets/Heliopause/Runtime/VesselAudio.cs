@@ -497,6 +497,9 @@ namespace Heliopause
 
         // Building these voices reads more than a hundred recordings. Do it
         // one group a frame behind the title, not in the first frame aboard.
+        internal const int Groups=4;
+        internal int Built => (Rooms!=null?1:0)+(Drive!=null?1:0)+(cells!=null?1:0)+(fauna!=null?1:0);
+        internal bool Prepared => fauna!=null;
         void Prepare()
         {
             if(Rooms==null) Rooms=new ShipAcoustics(game,this);

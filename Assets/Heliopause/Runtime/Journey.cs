@@ -32,6 +32,8 @@ namespace Heliopause
         public static ShipType SavedShip => Latest?.Hull;
         public static int Credits => Latest?.Credits??0;
         public static uint Seed => Latest?.Seed??0;
+        internal static Mooring Port => Latest.Port;
+        internal static double Epoch => Latest.Epoch;
         public static string Summary
         {
             get
@@ -60,7 +62,7 @@ namespace Heliopause
             // The same ship over the same site does not load the scene again, so memory is cleared too.
             HomeRecord.Restore(null,game.Home.Ledger,game.FreightPeer,game.Home);
             game.Cells.Ledger.Orphan(game.Home.Seats);
-            Save(game);
+            Save(game,true);
         }
 
         public static bool Resume(Expedition game)

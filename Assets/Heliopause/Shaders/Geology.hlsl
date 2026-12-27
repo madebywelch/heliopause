@@ -2,6 +2,7 @@
 #define HELIOPAUSE_GEOLOGY
 #include "Dunes.hlsl"
 float4 _TerrainDomain[4], _Geology[4];
+float4 _BedrockPhase[4]; // Where the ship stands in each texture of Bedrock
 float4 _SeaMinerals, _RockMinerals, _SeaMineral[4], _RockMineral[4];
 
 float3 Domain(float3 p, float world)
@@ -298,7 +299,9 @@ float3 RegionalPalette(float3 q, float3 rock, float height, float world)
 }
 
 // Filter metre-scale texture at the same footprint on both sides of the
-// mesh-to-planet handover. Coordinates are stable in the planet frame.
+// mesh-to-planet handover. A planet is too wide for a float: measured from its
+// middle the rock shakes by a hand's breadth at every step. So the offset is
+// from the ship, in domain metres, and the phase brings it to the planet frame.
 float3 Bedrock(float3 q, float3 rock, float height, float footprint)
 {
     [branch] if (footprint >= 189) return rock;
@@ -306,14 +309,14 @@ float3 Bedrock(float3 q, float3 rock, float height, float footprint)
     // Irregular erosion cuts through several differently oriented layers.
     // Random channels carry grit. Cellular distance alone reads as paving.
     float mip = clamp(log2(max(.125,footprint)*.26),0,5);
-    float4 vein = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,p/547,mip);
+    float4 vein = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,p/547+_BedrockPhase[0].xyz,mip);
     float3 r = RotateBand(p);
     float4 strata = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
-        r/152 + .089*vein.arg,min(mip+.21,5));
+        r/152+_BedrockPhase[1].xyz + .089*vein.arg,min(mip+.21,5));
     float4 grit = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
-        q.zxy/69 + .064*strata.rag,clamp(log2(max(.5,footprint)*.66),0,5));
+        q.zxy/69+_BedrockPhase[2].xyz + .064*strata.rag,clamp(log2(max(.5,footprint)*.66),0,5));
     float4 sand = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
-        r.zxy/25 + .073*grit.rar,clamp(log2(max(.25,footprint)*1.73),0,5));
+        r.zxy/25+_BedrockPhase[3].xyz + .073*grit.rar,clamp(log2(max(.25,footprint)*1.73),0,5));
     float wave = .51*vein.r+.26*strata.a+.23*grit.r;
     float faults = (1-smoothstep(.019,.081,abs(.5-wave)))*smoothstep(.42,.66,strata.r);
     float slip = .058*height+1.23*vein.a+.31*strata.r+.17*grit.a;

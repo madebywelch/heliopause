@@ -23,8 +23,12 @@ namespace Heliopause
             Dust = Shader.PropertyToID("_DuneDust");
 
         readonly Material painter;
-        readonly Texture2DArray sand;
-        readonly Texture2D ripples, slides;
+        // Pressed once from the baked sand and shared by every scene, because it
+        // takes a third of a second.
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static Texture2DArray sand;
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static Texture2D ripples, slides;
         readonly CommandBuffer commands;
         readonly MaterialPropertyBlock block = new();
         readonly double[] east = new double[Levels], north = new double[Levels];
@@ -53,14 +57,17 @@ namespace Heliopause
             painter = new Material(shader);
             commands = new CommandBuffer { name = "Dune relief" };
             var fields = new[] { SandTile.Ridges, SandTile.Barchans };
-            sand = new Texture2DArray(fields[0].Size, fields[0].Size, 2, GraphicsFormat.R16_UNorm,
-                TextureCreationFlags.MipChain, fields[0].Steps.Length)
-                { name = "Blown sand", hideFlags = HideFlags.HideAndDontSave };
-            for (int i = 0; i < fields.Length; i++)
-            for (int k = 0; k < fields[i].Steps.Length; k++) sand.SetPixelData(fields[i].Steps[k], k, i);
-            sand.Apply(false, true);
-            ripples = Grain(SandTile.Ripples, 1, "Sand ripples");
-            slides = Grain(SandTile.Avalanches, .5f, "Sand avalanches");
+            if (!sand)
+            {
+                sand = new Texture2DArray(fields[0].Size, fields[0].Size, 2, GraphicsFormat.R16_UNorm,
+                    TextureCreationFlags.MipChain, fields[0].Steps.Length)
+                    { name = "Blown sand", hideFlags = HideFlags.HideAndDontSave };
+                for (int i = 0; i < fields.Length; i++)
+                for (int k = 0; k < fields[i].Steps.Length; k++) sand.SetPixelData(fields[i].Steps[k], k, i);
+                sand.Apply(false, true);
+            }
+            if (!ripples) ripples = Grain(SandTile.Ripples, 1, "Sand ripples");
+            if (!slides) slides = Grain(SandTile.Avalanches, .5f, "Sand avalanches");
             Shader.SetGlobalTexture("_DuneSand", sand);
             Shader.SetGlobalTexture("_SandRipples", ripples);
             Shader.SetGlobalTexture("_SandSlides", slides);
@@ -114,7 +121,7 @@ namespace Heliopause
             double x = shipEast + observer.x, z = shipNorth + observer.z;
             Shader.SetGlobalInteger("_DuneSeed", unchecked((int)Seed(Ochre)));
             var trade = Trade(Ochre);
-            Shader.SetGlobalVector("_DuneWind", new Vector4(trade.x, trade.y, (float)Math.Tan(shipEast / Radius), 0));
+            Shader.SetGlobalVector("_DuneWind", new Vector4(trade.x, trade.y));
             double column = Math.Floor(shipEast / DuneSpan), row = Math.Floor(shipNorth / DuneSpan);
             Shader.SetGlobalVector("_DuneOrigin", new Vector4((float)column, (float)row,
                 (float)(shipEast / DuneSpan - column), (float)(shipNorth / DuneSpan - row)));
@@ -280,9 +287,6 @@ namespace Heliopause
             Shader.SetGlobalFloat(Dust, 0);
             commands?.Release();
             if (painter) UnityEngine.Object.Destroy(painter);
-            if (sand) UnityEngine.Object.Destroy(sand);
-            if (ripples) UnityEngine.Object.Destroy(ripples);
-            if (slides) UnityEngine.Object.Destroy(slides);
         }
     }
 }

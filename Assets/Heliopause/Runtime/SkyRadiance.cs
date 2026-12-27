@@ -19,6 +19,8 @@ namespace Heliopause
         int pending=-1;
 
         public bool Ready {get;private set;}
+        // The cube shows the sky of this moment and no other is on its way.
+        internal bool Fresh {get;private set;}
 
         public static SkyRadiance Create() => !QualitySettings.realtimeReflectionProbes ||
             SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null ? null : new SkyRadiance();
@@ -72,7 +74,8 @@ namespace Heliopause
             var direction=daylight.transform.forward;
             if(Ready && (air.Flash>.01f || elapsed<4 && Quaternion.Angle(attitude,ship)<1.5f &&
                 Vector3.Dot(sun,direction)>.9995f && Mathf.Abs(daylight.intensity-light)<.12f &&
-                Mathf.Abs(height-altitude)<4+.03f*altitude && Mathf.Abs(air.Storm-storm)<.05f)) return;
+                Mathf.Abs(height-altitude)<4+.03f*altitude && Mathf.Abs(air.Storm-storm)<.05f)) { Fresh=true; return; }
+            Fresh=false;
             attitude=ship;
             sun=direction;
             light=daylight.intensity;

@@ -405,31 +405,16 @@ namespace Heliopause
 
         void Submit(int line,int lod,NativeArray<Matrix4x4> poses,NativeArray<Vector4> weights,NativeArray<Vector4> life,int first,int count)
         {
-            int drawn=lod;
             var batch=batches[line*3+lod];
             if(!batch.mesh)
             {
-                if(previewMeshes==0)
-                {
-                    // A new camera angle can expose dozens of populations.
-                    // Keep the same lineage on screen as its finer mesh cooks.
-                    PreviewPending=true;
-                    for(drawn=2;drawn>=0;drawn--)
-                    {
-                        batch=batches[line*3+drawn];
-                        if(batch.mesh) break;
-                    }
-                    if(drawn<0) return;
-                    if(lod==1 != (drawn==1))
-                        foreach(ref var weight in weights.AsSpan().Slice(first,count)) weight.x=-weight.x;
-                }
-                else
-                {
-                    batch.mesh=Build(line,lod);
-                    if(previewMeshes>0) previewMeshes--;
-                }
+                // Out of sight every mesh comes from Raise. A flight that turns up
+                // over other plants cannot wait for them.
+                if(Nursed) return;
+                batch.mesh=Build(line,lod);
+                Latecomers.Meshes++;
             }
-            batch.Draw(drawn==2?farParams:nearParams,poses,weights,life,first,count);
+            batch.Draw(lod==2?farParams:nearParams,poses,weights,life,first,count);
         }
     }
 }

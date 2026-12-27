@@ -4,20 +4,21 @@ namespace Heliopause
 {
     public sealed partial class Instruments
     {
-        Texture2D emblem, shade;
+        Texture2D emblem, still;
+        Material plain;
         float lastLimiter, revealDriveUntil;
         Expedition.Station lastStation;
 
         void OnDestroy()
         {
             if(emblem) Destroy(emblem);
-            if(shade) Destroy(shade);
+            if(plain) Destroy(plain);
             if(aperture) Destroy(aperture);
             if(stylus) Destroy(stylus);
         }
 
         // A single antialiased solar limb and the boundary of its wind.
-        void MakeEmblem()
+        internal static Texture2D Insignia()
         {
             const int n=256;
             var pixels=new Color32[n*n];
@@ -39,12 +40,10 @@ namespace Heliopause
                 tint.a=Mathf.Clamp01(.5f-Mathf.Min(outline,transit-.094f)*n*.5f);
                 pixels[x+n*y]=tint;
             }
-            emblem=new Texture2D(n,n,TextureFormat.RGBA32,true){name="Heliopause insignia",filterMode=FilterMode.Trilinear};
+            var emblem=new Texture2D(n,n,TextureFormat.RGBA32,true){name="Heliopause insignia",filterMode=FilterMode.Trilinear};
             emblem.SetPixels32(pixels);
             emblem.Apply(true,true);
-            shade=new Texture2D(256,1,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
-            for(int i=0;i<256;i++) shade.SetPixel(i,0,new Color(.006f,.011f,.016f,Mathf.SmoothStep(.95f,0,Mathf.Pow(i/255f,1.6f))));
-            shade.Apply(false,true);
+            return emblem;
         }
 
         const float MenuWidth=322, ChoiceWidth=(MenuWidth-6)/2;
@@ -71,16 +70,30 @@ namespace Heliopause
             if(escape) game.TitleSettings=!game.TitleSettings;
             else if(enter && !game.TitleSettings)
             {
-                if(Journey.Available) game.ContinueJourney();
+                if(Journey.Available) game.RequestContinue();
                 else RequestNew();
             }
+            else if(!game.TitleSettings)
+            {
+                if(k.Down(Act.CaretLeft)) StepShip(-1);
+                if(k.Down(Act.CaretRight)) StepShip(1);
+            }
+        }
+
+        void StepShip(int way)
+        {
+            if(!game.CanChooseShip) return;
+            var ships=ShipType.Offered;
+            int now=0;
+            while(now<ships.Length-1 && ships[now]!=game.PreviewShip) now++;
+            game.ChooseShip(ships[(now+way+ships.Length)%ships.Length]);
         }
 
         void RequestNew()
         {
             // An unreadable save still belongs to the player.
             if(Journey.HasFlight) confirmNew=true;
-            else game.RequestWorldEntry();
+            else game.RequestNew();
         }
 
         bool SessionItem(float x,float y,string title,bool primary=false,string detail=null)
@@ -119,17 +132,53 @@ namespace Heliopause
 
         void Title(float w,float h)
         {
-            if(game.EnteringWorld) return;
-            game.Hands.TitleAsks=confirmNew;
-            game.Hands.Page(confirmNew?2:1);
-            if(!emblem) MakeEmblem();
-            GUI.DrawTexture(new Rect(0,0,w*.63f,h),shade);
+            var picture=game.Picture;
+            if(!game.Pictured && !(game.Boarding && picture)) Still(w,h);
+            presence=picture ? picture.MenuAlpha : game.Boarding ? 0 : 1;
+            // Looking up the letters for the first time takes a fifth of a second.
+            // Draw the menu once, too faint to see, while the screen is still dark.
+            if(picture && picture.Shown<=0 && !game.Boarding) presence=.001f;
+            if(presence<=0) return;
+            if(!emblem) emblem=Insignia();
+            if(!game.Boarding)
+            {
+                game.Hands.TitleAsks=confirmNew;
+                game.Hands.Page(confirmNew?2:1);
+            }
             float x=Mathf.Max(58,w*.063f), y=h*.082f;
-            GUI.DrawTexture(new Rect(x-5,y,78,78),emblem);
-            Text(x+90,y+13,"H E L I O P A U S E",34,frost,435);
+            bool named=picture && picture.Named;
+            if(!named)
+            {
+                GUI.color=new Color(1,1,1,presence);
+                GUI.DrawTexture(new Rect(x-5,y,78,78),emblem);
+                GUI.color=Color.white;
+                Text(x+90,y+13,"H E L I O P A U S E",34,frost,435);
+            }
+            // Left alone, the menu steps back behind the picture. The name stays.
+            if(picture) presence*=picture.RestAlpha;
             var preview=game.PreviewShip;
-            Text(x+92,y+55,preview.Masthead,14,water,350);
+            if(!named) Text(x+92,y+55,preview.Masthead,14,water,350);
+            bool live=GUI.enabled;
+            GUI.enabled=live && !game.Boarding;
+            Menu(x,w,h,preview);
+            GUI.enabled=live;
+        }
 
+        // Shown only where the picture cannot be drawn. The landing site never is.
+        void Still(float w,float h)
+        {
+            if(!still) still=Resources.Load<Texture2D>("Title/Opening");
+            Fill(0,0,w,h,Color.black);
+            if(!still || Event.current.type!=EventType.Repaint) return;
+            // The interface brightens every texture it draws. A plain copy keeps
+            // the photograph's own colours.
+            if(!plain) plain=new Material(Shader.Find("Hidden/BlitCopy"));
+            float across=w/h*still.height/still.width, tall=1/Mathf.Max(1,across), wide=Mathf.Min(1,across);
+            Graphics.DrawTexture(new Rect(0,0,w,h),still,new Rect((1-wide)*.5f,(1-tall)*.5f,wide,tall),0,0,0,0,plain);
+        }
+
+        void Menu(float x,float w,float h,ShipType preview)
+        {
             bool saved=Journey.Available;
             float top=h*.335f;
             if(confirmNew)
@@ -144,7 +193,7 @@ namespace Heliopause
                 if(Button(new Rect(x+ChoiceWidth+6,top+190,ChoiceWidth,46),"Replace & start",false,true))
                 {
                     confirmNew=false;
-                    game.RequestWorldEntry();
+                    game.RequestNew();
                 }
                 return;
             }
@@ -153,7 +202,7 @@ namespace Heliopause
             string problem=string.IsNullOrEmpty(game.JourneyError) && !saved ? Journey.Summary : game.JourneyError;
             TitleDetail(x,first-37,problem,amber,MenuWidth);
             Fill(x,first-1,MenuWidth,1,new Color(.61f,.82f,.83f,.23f));
-            if(saved && SessionItem(x,first,"Continue",true,Journey.Summary)) { game.ContinueJourney(); return; }
+            if(saved && SessionItem(x,first,"Continue",true,Journey.Summary)) { game.RequestContinue(); return; }
             if(SessionItem(x,top,"New session",!saved)) { RequestNew(); return; }
             if(SessionItem(x,top+56,"Multiplayer")) { game.OpenCrew(); return; }
             if(SessionItem(x,top+112,"Controls & settings")) { OpenTitleSettings(); return; }
@@ -163,12 +212,8 @@ namespace Heliopause
             if(game.CanChooseShip)
             {
                 Text(x,h-266,"S H I P    /    New sessions",14,water,MenuWidth);
-                float at=x;
-                foreach(var ship in ShipType.Offered)
-                {
-                    if(DepartureChoice(at,h-228,ship.Name,ship==preview,ship.Stowage)) { game.ChooseShip(ship); return; }
-                    at+=ChoiceWidth+6;
-                }
+                ShipRow(x,h-228,preview);
+                Figures(Mathf.Max(w*.28f,x+MenuWidth+38),w,h-262,preview);
             }
             Text(x,h-146,"V E S P E R",14,water,ChoiceWidth);
             Text(second,h-146,$"Wind  {game.weather.Airflow.SurfaceWind.magnitude:0} m/s",14,frost,ChoiceWidth,true);
@@ -176,15 +221,92 @@ namespace Heliopause
             if(DepartureChoice(second,h-110,"Storm front",game.StormDeparture)) game.SelectDeparture(true);
         }
 
-        bool DepartureChoice(float x,float y,string label,bool selected,string detail=null)
+        // One ship at a time, so that any number of them fits the same row.
+        void ShipRow(float x,float y,ShipType ship)
         {
-            var r=new Rect(x,y,ChoiceWidth,detail==null?44:64);
+            const float arrow=52;
+            if(Arrow(new Rect(x,y,arrow,64),-1)) StepShip(-1);
+            if(Arrow(new Rect(x+MenuWidth-arrow,y,arrow,64),1)) StepShip(1);
+            float left=x+arrow+4, width=MenuWidth-2*arrow-8;
+            Fill(left,y,width,64,new Color(.01f,.023f,.03f,.73f));
+            Fill(left,y+62,width,2,amber);
+            Text(left,y+4,ship.Name,18,frost,width,true);
+            Text(left,y+29,ship.Stowage,14,water,width,true);
+        }
+
+        bool Arrow(Rect r,int way)
+        {
+            game.Hands.Offer(r);
+            bool hover=game.Hands.On(r);
+            Fill(r.x,r.y,r.width,r.height,hover?new Color(.062f,.18f,.2f,.9f):new Color(.01f,.023f,.03f,.73f));
+            Fill(r.x,r.yMax-2,r.width,2,hover?water:line);
+            var tint=hover?frost:muted;
+            var saved=GUI.matrix;
+            GUI.matrix*=Matrix4x4.TRS(new Vector3(r.center.x+way*4,r.center.y),Quaternion.Euler(0,0,way>0?45:225),Vector3.one);
+            Fill(-10,-.8f,10.8f,1.6f,tint);
+            Fill(-.8f,-.8f,1.6f,10.8f,tint);
+            GUI.matrix=saved;
+            return game.Hands.Push(r);
+        }
+
+        ShipFigures[] fleet;
+        (string name,string text)[] figures;
+        ShipType figured;
+
+        // The chosen ship in numbers. Each bar runs to the largest ship on offer
+        // and the small marks on it are the others.
+        void Figures(float x,float w,float y,ShipType ship)
+        {
+            if(Event.current.type!=EventType.Repaint) return;
+            fleet??=System.Array.ConvertAll(ShipType.Offered.ToArray(),s=>new ShipFigures(s));
+            int own=System.Array.FindIndex(fleet,f=>f.Ship==ship);
+            if(own<0) return;
+            if(figured!=ship)
+            {
+                // Made once for each choice, not in every frame.
+                figured=ship;
+                var f=fleet[own];
+                figures=new[]{
+                    ("Size",$"{f.Size.z:0.0} x {f.Size.x:0.0} x {f.Size.y:0.0} m"),
+                    ("Empty weight",$"{f.EmptyKg:N0} kg"),("Full weight",$"{f.FullKg:N0} kg"),
+                    ("Cargo",$"{f.Cases} {(f.Cases==1?"case":"cases")}, {f.CargoKg:0} kg"),
+                    ("Vehicles",f.Vehicles==0?"None":"Trike and Drover"),("Seats",f.Seats.ToString())
+                };
+            }
+            float width=Mathf.Clamp(w*(w>1.2f*1280?.48f:.53f)-x,226,330);
+            var rail=new Color(.61f,.82f,.83f,.23f);
+            for(int i=0;i<figures.Length;i++)
+            {
+                float top=y+i*29;
+                Text(x,top-3,figures[i].name,16,muted,width*.5f);
+                face.fontSize=16;
+                titleLine.text=figures[i].text;
+                float span=face.CalcSize(titleLine).x;
+                Text(x+width-span,top-3,figures[i].text,16,frost,span+4);
+                float most=0;
+                foreach(var f in fleet) most=Mathf.Max(most,Measure(f,i));
+                Fill(x,top+25,width,1,rail);
+                if(most<=0) continue;
+                Fill(x,top+24,width*Measure(fleet[own],i)/most,2,water);
+                for(int k=0;k<fleet.Length;k++)
+                    if(k!=own) Fill(x+Mathf.Max(0,width*Measure(fleet[k],i)/most-1.5f),top+24,1.5f,6,muted);
+            }
+            Text(x,y+figures.Length*29+1,ship.Purpose,16,frost,width+90);
+        }
+
+        static float Measure(in ShipFigures f,int row) => row switch
+        {
+            0=>f.Size.z, 1=>f.EmptyKg, 2=>f.FullKg, 3=>f.CargoKg, 4=>f.Vehicles, _=>f.Seats
+        };
+
+        bool DepartureChoice(float x,float y,string label,bool selected)
+        {
+            var r=new Rect(x,y,ChoiceWidth,44);
             game.Hands.Offer(r);
             bool hover=game.Hands.On(r);
             Fill(x,y,r.width,r.height,hover?new Color(.062f,.18f,.2f,.9f):new Color(.01f,.023f,.03f,.73f));
             Fill(x,r.yMax-2,r.width,2,selected?amber:hover?water:line);
-            Text(x,y+(detail==null?6:4),label,detail==null?16:18,selected || hover?frost:muted,r.width,true);
-            if(detail!=null) Text(x,y+29,detail,14,selected?water:muted,r.width,true);
+            Text(x,y+6,label,16,selected || hover?frost:muted,r.width,true);
             return game.Hands.Push(r) && !selected;
         }
 

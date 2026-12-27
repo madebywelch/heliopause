@@ -4438,8 +4438,8 @@ namespace Heliopause
             Check(e.StormDeparture && air.Rain>.3f && air.Coverage>.5f,
                 $"Storm previews {air.Coverage:P0} cloud and {air.Rain:P0} rain");
             Check(e.AtTitle && e.Paused && AudioListener.pause && Time.timeScale==0 &&
-                e.weather.shower.main.useUnscaledTime && Vector3.Distance(start,e.eyes.transform.position)>5,
-                "title scene previews the coast with flight and power consumption paused");
+                (!TitleView.Current || !e.eyes.enabled) && Vector3.Distance(start,e.eyes.transform.position)<.15f,
+                "the title pauses flight and power, and never draws the landing site");
             yield return Tap(Key.Escape);
             Check(e.AtTitle && e.TitleSettings,"Escape opens settings while the title stays active");
             yield return Tap(Key.Enter);
@@ -4460,12 +4460,11 @@ namespace Heliopause
                 e.PowerPercent==battery && e.Local.Position==position,
                 "one Escape returns to the selected departure without a stale replacement prompt");
             yield return Tap(Key.Enter);
-            Check(e.EnteringWorld && e.AtTitle && e.Paused,"Enter begins the landing survey while flight is paused");
-            double entryDeadline=Time.realtimeSinceStartupAsDouble+15;
-            while(e.EnteringWorld && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
-            Check(!e.EnteringWorld && !e.AtTitle && !e.Paused && !AudioListener.pause && Time.timeScale==1 &&
-                e.StormDeparture && air.Rain>.3f &&
-                !e.weather.shower.main.useUnscaledTime && e.Seat==Expedition.Station.Walking &&
+            Check(e.Boarding && e.AtTitle && e.Paused,"Enter begins the landing survey while flight is paused");
+            double entryDeadline=Time.realtimeSinceStartupAsDouble+60;
+            while(e.Boarding && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
+            Check(!e.Boarding && !e.AtTitle && !e.Paused && !AudioListener.pause && Time.timeScale==1 &&
+                e.StormDeparture && air.Rain>.3f && e.eyes.enabled && e.Seat==Expedition.Station.Walking &&
                 e.suit.gameObject.activeSelf && Vector3.Distance(start,e.eyes.transform.position)<.15f,
                 "Enter starts a playable session at the cabin camera");
         }

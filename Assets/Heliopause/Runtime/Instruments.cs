@@ -7,11 +7,10 @@ namespace Heliopause
     {
         Expedition game;
         GUIStyle face;
-        readonly Color frost = new(.87f,.94f,.97f);
-        readonly Color amber = new(1,.72f,.41f);
+        internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0062";
+        public const string BuildNumber="0063";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -65,8 +64,12 @@ namespace Heliopause
             sampleFrame=Time.frameCount;
         }
 
+        // The title fades its whole menu through this one number.
+        float presence=1;
+
         void Fill(float x,float y,float w,float h,Color color)
         {
+            color.a*=presence;
             GUI.color=color;
             GUI.DrawTexture(new Rect(x,y,w,h),Texture2D.whiteTexture);
             GUI.color=Color.white;
@@ -75,6 +78,7 @@ namespace Heliopause
         void Text(float x,float y,string message,int size,Color color,float width=610,bool center=false)
         {
             face.fontSize=size;
+            color.a*=presence;
             face.normal.textColor=face.hover.textColor=face.active.textColor=face.focused.textColor=color;
             face.alignment=center ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
             var r=new Rect(x,y,width,size+14);
@@ -95,8 +99,8 @@ namespace Heliopause
             Text(0,y+3,text,15,frost,w,true);
         }
 
-        readonly Color ink=new(.008f,.014f,.022f,1), muted=new(.64f,.74f,.79f),
-            line=new(.075f,.12f,.145f), water=new(.46f,.86f,.88f), dim=new(.017f,.033f,.047f);
+        internal static readonly Color muted=new(.64f,.74f,.79f), water=new(.46f,.86f,.88f);
+        readonly Color ink=new(.008f,.014f,.022f,1), line=new(.075f,.12f,.145f), dim=new(.017f,.033f,.047f);
         bool confirmQuit;
 
         bool Button(Rect r,string label,bool primary=false,bool warn=false)
@@ -393,6 +397,10 @@ namespace Heliopause
             if(scale<=0) return;
             float w=Screen.width/scale, h=Screen.height/scale;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+            // Below the loading view the display is drawn off the screen, which
+            // looks up its letters before the player needs them.
+            if(TitleView.Covers && !game.AtTitle) GUI.matrix=Matrix4x4.Translate(new Vector3(0,4*Screen.height,0))*GUI.matrix;
+            presence=1;
             if(crew) { DrawCrewMenu(w,h); return; }
             if(game.AtTitle)
             {
@@ -402,7 +410,7 @@ namespace Heliopause
             else if (game.Pack.Open) { DrawInventory(w,h); return; }
             else { DrawHud(w,h,scale); if(!game.Paused) DrawPad(w,h); }
 
-            if(Event.current.type!=EventType.Repaint || game.TitleSettings) return;
+            if(Event.current.type!=EventType.Repaint || game.TitleSettings || game.AtTitle && presence<=0) return;
             if(!game.AtTitle && (game.Paused || !ShowFps)) return;
             // The release identifier is legible even before the first FPS sample.
             bool rate=!game.AtTitle && fpsLabel!=null;

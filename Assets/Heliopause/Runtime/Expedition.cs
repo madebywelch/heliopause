@@ -163,20 +163,23 @@ namespace Heliopause
             OceanWorld.World=0;
             ImpactField.Reset();
             BinarySystem.Reset();
-            // Use the same landing for the title camera and the new session.
-            // An explicit seed reproduces a flight without changing the planet.
+            // Prepare the landing that the session will use. An explicit seed
+            // reproduces a flight without changing the planet.
             var key=System.Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED");
-            if(!uint.TryParse(key,out uint seed))
-                seed=Application.isBatchMode?1u:unchecked((uint)System.Guid.NewGuid().GetHashCode());
+            bool named=uint.TryParse(key,out uint seed);
+            if(!named) seed=Application.isBatchMode?1u:FreshSeed();
             bool preview=nextSite.HasValue;
             seed=nextSite??seed;
             nextSite=null;
             siteSeed=seed;
-            var site=nextReveal && LandingSite.Current.Valid ? LandingSite.Current : LandingSite.Find(seed);
-            Local.Park(site);
-            StopTurn(site.Pose);
-            Debug.Log(System.FormattableString.Invariant($"Vesper landing seed {seed} at {site.East:F2}, {site.North:F2} m"));
-            Sun=SolarSystem.Observe(this);
+            if(Application.isBatchMode || named && !preview || preview && nextDeparture!=Departure.Resume || !StandAtPort())
+            {
+                var site=LandingSite.Find(seed);
+                Local.Park(site);
+                StopTurn(site.Pose);
+                Debug.Log(System.FormattableString.Invariant($"Vesper landing seed {seed} at {site.East:F2}, {site.North:F2} m"));
+                Sun=SolarSystem.Observe(this);
+            }
             Settings=FlightSettings.Read();
             Manifest.ReadBalance(false);
             engineFilter=engines.GetComponent<AudioLowPassFilter>();
@@ -221,9 +224,8 @@ namespace Heliopause
             else ShowDeparture();
         }
 
-        TitlePreview titlePreview;
-        public ShipType PreviewShip => titlePreview?.Selected??Fleet.Active;
-        internal bool CanChooseShip => titlePreview!=null;
+        public ShipType PreviewShip => chosen??Fleet.Active;
+        internal bool CanChooseShip => Model && AtTitle;
         public bool StormDeparture { get; private set; }
         public bool AtTitle { get; private set; }
         public bool TitleSettings { get; set; }
@@ -239,19 +241,12 @@ namespace Heliopause
             cabinFov=eyes.fieldOfView;
             Pack.Hide();
             AtTitle=true;
-            if(Model && !Launching)
-            {
-                titlePreview=TitlePreview.Prepare(this);
-                if(titlePreview==null) JourneyError="Alternate ship unavailable";
-            }
             weather.DebugPanel.Clear();
             SetPaused(true);
             if(suit) suit.gameObject.SetActive(false);
             if(pilot) pilot.gameObject.SetActive(false);
-            var rain=weather.shower.main;
-            rain.useUnscaledTime=true;
             SelectDeparture(false);
-            Preview(0);
+            OpenPicture();
         }
 
         public void SelectDeparture(bool storm)
@@ -261,20 +256,7 @@ namespace Heliopause
             weather.StormSound.Stop();
             weather.shower.Clear();
             weather.Airflow.StartAt(storm,Latitude,SurfaceAngle);
-        }
-
-        // Keep the landing site live behind the menu without advancing
-        // flight, consuming power or trapping the pointer in the Game view.
-        void Preview(float dt)
-        {
-            // Use one composition for both hulls so switching never pans the world.
-            var eye=Model ? new Vector3(15.1f,7.65f,27.6f) : Quaternion.Euler(0,202,0)*new Vector3(0,3.85f,-18.9f);
-            var rotation=Quaternion.LookRotation(new Vector3(0,Model?2.6f:4.25f,0)-eye);
-            float fov=Mathf.Clamp(Camera.HorizontalToVerticalFieldOfView(78,eyes.aspect),48,93);
-            float shift=Mathf.Atan((Model ? .25f : .35f)*eyes.aspect*Mathf.Tan(.5f*fov*Mathf.Deg2Rad))*Mathf.Rad2Deg;
-            eyes.fieldOfView=fov;
-            eyes.transform.SetPositionAndRotation(eye,rotation*Quaternion.Euler(0,-shift,0));
-            weather.Simulate(this,Mathf.Min(dt,.05f));
+            if(view) view.Weather(storm);
         }
 
         public void BeginSession()
@@ -284,14 +266,11 @@ namespace Heliopause
             SelectDeparture(StormDeparture);
             AtTitle=TitleSettings=false;
             appeared=Time.time;
-            titlePreview?.Dispose();
-            titlePreview=null;
+            if(Boarding) eyes.enabled=true; else ClosePicture();
             Pack.Reset();
             Route.LeaveOrbit();
             eyes.transform.SetLocalPositionAndRotation(cabinEye,cabinLook);
             eyes.fieldOfView=cabinFov;
-            var rain=weather.shower.main;
-            rain.useUnscaledTime=false;
             if(suit) suit.gameObject.SetActive(true);
             SetPaused(false);
         }
@@ -331,7 +310,7 @@ namespace Heliopause
         void SetPointer(bool free)
         {
             if(Application.isBatchMode) return;
-            free=free || !Application.isFocused || !isActiveAndEnabled || Paused || AtTitle || Lost;
+            free=free || !Application.isFocused || !isActiveAndEnabled || Paused || AtTitle || Lost || Boarding;
             var mode=free ? CursorLockMode.None : CursorLockMode.Locked;
             if(Cursor.lockState!=mode) Cursor.lockState=mode;
             // A controller brings its own pointer.
@@ -346,7 +325,7 @@ namespace Heliopause
                 Application.targetFrameRate=focused ? 60 : 15;
             if(focused) return;
             SetPointer(true);
-            if(!Application.isEditor && Crew!=null && !Crew.MenuOpen && !Paused)
+            if(!Application.isEditor && Crew!=null && !Crew.MenuOpen && !Paused && !Boarding)
                 SetPaused(true);
         }
 
@@ -354,6 +333,7 @@ namespace Heliopause
         {
             SetPointer(true);
             FlightSettings.Windowed();
+            if(Boarding) return;
             Pack.Hide();
             SetPaused(true);
             if(Crew.MenuOpen) Crew.CloseMenu();
@@ -375,7 +355,6 @@ namespace Heliopause
 
         void OnDestroy()
         {
-            titlePreview?.Dispose();
             if(Model) KestrelHelm.Unmount();
             Depot.Dispose();
             cases?.Dispose();
@@ -402,7 +381,6 @@ namespace Heliopause
 
         void OnDisable()
         {
-            EndWorldEntry();
             SetPointer(true);
             Pack.Hide();
             AudioListener.pause=false;
@@ -424,7 +402,7 @@ namespace Heliopause
                 ReturnToWindow();
                 return;
             }
-            if(AdvanceWorldEntry()) return;
+            if(AdvanceWay()) return;
             if(Lost) SetPointer(true);
             if(k?.Down(Act.Crew)==true || Lost) Map.Close();
             // The name of a home takes the whole keyboard, or its letters would
@@ -435,13 +413,13 @@ namespace Heliopause
             bool weatherInput=weather.DebugPanel.Input(this,naming?null:k);
             if(CrewInput(naming?null:k))
             {
-                if(AtTitle) Preview(Time.unscaledDeltaTime);
+                if(AtTitle) PrepareSite(Time.unscaledDeltaTime);
                 else if(!Lost) Simulate(null,Time.deltaTime);
                 return;
             }
             if(AtTitle)
             {
-                Preview(Time.unscaledDeltaTime);
+                PrepareSite(Time.unscaledDeltaTime);
                 if(k!=null) GetComponent<Instruments>()?.TitleInput(k);
                 return;
             }
@@ -498,7 +476,7 @@ namespace Heliopause
                     eyes.transform.SetPositionAndRotation(here,Quaternion.LookRotation(Vector3.up-here));
                 }
                 if (k.Down(Act.Restart))
-                    UnityEngine.SceneManagement.SceneManager.LoadScene(gameObject.scene.buildIndex);
+                    ReturnFromLoss();
                 return;
             }
             float dt = Time.deltaTime;

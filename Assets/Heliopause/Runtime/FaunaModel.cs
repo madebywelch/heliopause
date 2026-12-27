@@ -48,6 +48,14 @@ namespace Heliopause
             Shader.SetGlobalTexture(Relief,relief);
         }
 
+        internal int Opened { get; private set; }
+        internal bool OpenNext()
+        {
+            if(Opened==rigs.Length || !rigs[Opened].Read) return false;
+            rigs[Opened++].MeshAt(0);
+            return true;
+        }
+
         public Bounds RestBounds(int species)
         {
             rigs[species].MeshAt(0);

@@ -394,13 +394,13 @@ namespace Heliopause
             yield return Tap(Btn.Left);
             yield return Tap(Btn.Cross);
             Require(!game.StormDeparture,"and fair weather beside it");
-            for(int i=0;i<12 && !game.EnteringWorld;i++)
+            for(int i=0;i<12 && !game.Boarding;i++)
             {
                 if(Over("New")) yield return Tap(Btn.Cross);
                 else yield return Tap(Btn.Up);
             }
-            Require(game.EnteringWorld,"Cross starts a new session");
-            yield return Until(() => { if(!game) game=Object.FindAnyObjectByType<Expedition>(); return game && game.Crew!=null && !game.AtTitle && !game.EnteringWorld; },60,"the world opens");
+            Require(game.Boarding,"Cross starts a new session");
+            yield return Until(() => { if(!game) game=Object.FindAnyObjectByType<Expedition>(); return game && game.Crew!=null && !game.AtTitle && !game.Boarding; },60,"the world opens");
             game=Object.FindAnyObjectByType<Expedition>();
             yield return Frames(20);
             Require(!game.Paused && game.Seat==Expedition.Station.Walking && Journey.HasFlight,"a flight begins and is saved");

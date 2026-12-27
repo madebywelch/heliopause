@@ -335,7 +335,7 @@ namespace Heliopause
         {
             // The pipeline sets itself up with the first frames it draws. The
             // rehearsal has to use the shaders that the final one will.
-            if(!game || waited<3 && ++waited<3) return;
+            if(!game || !game.MayRehearse || waited<3 && ++waited<3) return;
             try
             {
                 if(!lens)

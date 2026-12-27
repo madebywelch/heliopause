@@ -1,12 +1,12 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0062 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0063 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
 For playtest feedback, read the four-digit **Build** number at the top right of the title screen or beside the FPS counter. If the counter is hidden, press **Esc** to see the number in the pause menu.
 
-Choose **Fair weather** or **Storm front** on the title screen, then click **New session** to start a fresh flight. **Enter** continues your saved flight if one exists. The weather keeps changing after you start. Open **Controls & settings** to review the keys or change steering and audio settings.
+Choose **Fair weather** or **Storm front** on the title screen, then click **New session** to start a fresh flight. **Enter** continues your saved flight if one exists. The loading view then lists what is being made ready, each step with its own progress. **Esc** leads back to the menu at any time and leaves your saved flight as it was. The first start after an update takes longer, because your Mac has to compile the shaders once. The weather keeps changing after you start. Open **Controls & settings** to review the keys or change steering and audio settings.
 
 1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. Press **I** to start the engines. In the engine room the shield vibrates and the mounts rattle more at high speed or high reactor temperature. The ship is ready at once. There is no throttle to set: engine power follows what you ask for. A cold engine builds thrust over 2.2 seconds. Restarting while the turbines are still spinning shortens the run-up.
 2. Hold **Space** to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** to climb. It takes about a minute to reach space. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
@@ -34,7 +34,7 @@ In space nothing slows the ship when you let go. It coasts. **W** never brakes a
 
 ![View from Sounder's stern with three transit cases secured to the cargo deck](images/hold.webp)
 
-**Kestrel** carries one case on the rack beside the side hatch. **Sounder** has three pallet stations in a walk-through hold. Switch between them on the title screen to compare the hulls at the same landing site.
+**Kestrel** carries one case on the rack beside the side hatch. **Sounder** has three pallet stations in a walk-through hold. Use the arrows beside the ship's name on the title screen, or the left and right arrow keys, to switch between them. The figures next to the menu show size, weight, cargo, vehicles and seats. Each bar runs to the largest ship and the small marks are the others.
 
 ### Find the pickup from Vesper orbit
 

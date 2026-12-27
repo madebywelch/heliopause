@@ -21,6 +21,8 @@ namespace Heliopause
         readonly List<Vector4> uv = new(), joints = new(), tissue = new(), crown = new();
         readonly List<int> faces = new();
         int blades;
+        string name;
+        bool collision;
         float stout, pulp; // Thickest stem and fruit, for FloraBody
 
         public static float Range(int species) => species switch
@@ -33,20 +35,21 @@ namespace Heliopause
             Build(FloraLineage.For(world,species,variant),lod);
 
         public static Mesh Build(FloraLineage lineage, int lod) =>
-            Raise(lineage,lod).Finish($"Flora {lineage.World}/{lineage.Species}/{lineage.Variant} LOD{lod}", false);
+            Grow(lineage,lod).Finish();
 
         // Measured on the plant that is drawn, so a new species needs no entry
         // in a table to know what it takes to break it.
         internal static FloraBody Body(FloraLineage lineage)
         {
-            var plant = Raise(lineage,1);
+            var plant = Grow(lineage,1);
             float height = .01f;
             foreach (var p in plant.points) height = Max(height,p.y);
             // The shader folds by the same softness.
             return new FloraBody(height,plant.stout,plant.pulp,Clamp01(lineage.Species-.74f),lineage.Stiffness);
         }
 
-        static FloraGeometry Raise(FloraLineage lineage, int lod)
+        // The long part touches no engine object, so a worker can do it.
+        internal static FloraGeometry Grow(FloraLineage lineage, int lod)
         {
             var plant = new FloraGeometry(lineage,lod);
             int species = lineage.Species;
@@ -75,16 +78,24 @@ namespace Heliopause
                 if (species == 2) plant.LanternMat();
                 if (species == 3) plant.RibbonSedge();
             }
+            plant.name = $"Flora {lineage.World}/{species}/{lineage.Variant} LOD{lod}";
+            plant.collision = false;
+            if (species == 0) plant.Canopy();
+            else plant.Clump();
             return plant;
         }
 
         public static Mesh Trunk(int world, int variant) => Trunk(FloraLineage.For(world,0,variant));
 
-        public static Mesh Trunk(FloraLineage lineage)
+        public static Mesh Trunk(FloraLineage lineage) => GrowTrunk(lineage).Finish();
+
+        internal static FloraGeometry GrowTrunk(FloraLineage lineage)
         {
             var stem = new FloraGeometry(lineage,0,collision:true);
             stem.Core(8, 10);
-            return stem.Finish($"Trunk {lineage.World}/{lineage.Variant}", true);
+            stem.name = $"Trunk {lineage.World}/{lineage.Variant}";
+            stem.collision = true;
+            return stem;
         }
 
         FloraGeometry(FloraLineage lineage, int lod, bool collision = false)
@@ -182,7 +193,7 @@ namespace Heliopause
 
         float Whorl(int node) => node*(Turn+.125f*(lineage.Curl-1)) + .57f*(Sample(node+1301)-.5f);
 
-        Mesh Finish(string name, bool collision)
+        internal Mesh Finish()
         {
             var mesh = new Mesh { name = name };
             mesh.SetVertices(points);
@@ -193,8 +204,6 @@ namespace Heliopause
                 mesh.SetUVs(0, uv);
                 mesh.SetUVs(1, joints);
                 mesh.SetUVs(2, tissue);
-                if (species == 0) Canopy();
-                else Clump();
                 mesh.SetUVs(3, crown);
                 mesh.RecalculateNormals();
                 // Include the largest deflection under wind and jet wash.

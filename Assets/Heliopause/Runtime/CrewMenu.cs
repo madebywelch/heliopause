@@ -104,7 +104,7 @@ namespace Heliopause
             Fill(0,0,510,592,ink);
             Fill(0,0,510,2,line);
             Fill(0,0,96,2,water);
-            if(!emblem) MakeEmblem();
+            if(!emblem) emblem=Insignia();
             GUI.DrawTexture(new Rect(27,18,56,56),emblem);
             Text(99,24,"Multiplayer",29,frost,231);
             Text(335,32,BuildLabel,15,muted,140,true);

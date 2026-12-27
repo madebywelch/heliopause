@@ -559,7 +559,7 @@ namespace Heliopause
             var pane=new Rect(0,0,Inventory.Width,Inventory.Height);
             Plate(pane,Graphite,12);
             Plate(pane,Lip,12,1);
-            if(!emblem) MakeEmblem();
+            if(!emblem) emblem=Insignia();
             GUI.DrawTexture(new Rect(31,17,52,52),emblem);
             Text(97,20,"Inventory",30,Ivory,265);
             Text(824,15,"Suit oxygen",16,SteelText,175);

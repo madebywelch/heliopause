@@ -74,6 +74,7 @@ namespace Heliopause
             new(Act.Click,Ctx.Menu|Ctx.Title|Ctx.Panel|Ctx.Map|Ctx.Card,Btn.Cross,"Choose"),
             new(Act.Restart,Ctx.Lost,Btn.Cross,"Restart the flight"),
             new(Act.Enter,Ctx.Typing,Btn.Cross,"Keep the name"),
+            new(Act.Enter,Ctx.Entry,Btn.Cross,"Back to the menu after a fault"),
             new(Act.Enter,Ctx.Card,Btn.Square,"Save"),
             new(Act.Edit,Ctx.Map,Btn.Square,"Name or change a place"),
             new(Act.Mark,Ctx.Map,Btn.Triangle,"Mark where you stand"),
@@ -217,6 +218,12 @@ namespace Heliopause
         }
 
         static Keyboard Board => Keyboard.current;
+
+        // For the title, which outlives every scene and has no game to ask.
+        internal static bool Stirring => Board?.anyKey.isPressed==true ||
+            Mouse.current is Mouse m && (m.delta.ReadValue().sqrMagnitude>.2f || m.leftButton.isPressed || m.rightButton.isPressed) ||
+            Gamepad.current is Gamepad g && (g.leftStick.ReadValue().sqrMagnitude>.1f || g.dpad.IsActuated() || g.buttonSouth.isPressed || g.buttonEast.isPressed);
+        internal static bool Backing => Board?.escapeKey.wasPressedThisFrame==true || Gamepad.current?.buttonEast.wasPressedThisFrame==true;
 
         static ButtonControl MouseButton(Act act) => Mouse.current is not Mouse mouse ? null : act switch
         {

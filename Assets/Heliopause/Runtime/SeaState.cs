@@ -62,7 +62,10 @@ namespace Heliopause
             {
                 var d = bearings[i];
                 float kx = (float)(k*(d.x*c-s*(d.y*u+d.z*v)));
-                float kz = (float)(k*(d.z*u-d.y*v));
+                // A ship counts north in metres of longitude, which are shorter
+                // on the globe away from the equator. Without that the swell
+                // would travel along with every ship that flies north.
+                float kz = (float)(k*c*(d.z*u-d.y*v));
                 double omega = Math.Sqrt(gravity*k);
                 double phase = phases[i] + k*(x*d.x+y*d.y+z*d.z) - omega*seconds;
                 float strength = i < 3 ? 1 : .48f + .64f*wind;

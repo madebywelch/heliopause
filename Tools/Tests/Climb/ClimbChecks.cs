@@ -67,7 +67,7 @@ namespace Heliopause
             InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Enter));
             yield return null;
             InputSystem.QueueStateEvent(keys,new KeyboardState());
-            for(double limit=Time.realtimeSinceStartupAsDouble+60;(game.EnteringWorld || game.AtTitle) && Time.realtimeSinceStartupAsDouble<limit;) yield return null;
+            for(double limit=Time.realtimeSinceStartupAsDouble+60;(game.Boarding || game.AtTitle) && Time.realtimeSinceStartupAsDouble<limit;) yield return null;
             yield return new WaitForSeconds(.5f);
             yield return Run(game,(ok,what)=>
             {

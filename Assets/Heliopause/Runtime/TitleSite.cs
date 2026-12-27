@@ -1,0 +1,169 @@
+using System;
+using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Launch with the ship of the saved flight, so that Continue finds its ship
+    // already standing where it was left.
+    public static partial class Fleet
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Resume()
+        {
+            if(!Application.isBatchMode && Chosen==null && Journey.Available) Select(Journey.SavedShip);
+        }
+    }
+
+    // The landing site gets ready behind the title picture, one kind of work in
+    // a frame, and then stands still until the player starts.
+    public sealed partial class Expedition
+    {
+        const int Patches=25, Rehearsals=3;
+        TitleView view;
+        ShipType chosen;
+        FloraField plants;
+        // The site stands at the port of the saved flight, not at a new landing.
+        bool atPort;
+        // A session has begun in this scene. The next one needs a fresh scene.
+        bool spent;
+        int patches, quiet, rehearsed;
+        (int ready,int all) ground;
+
+        // The picture behind the menu is up. Without one the menu shows a still.
+        internal bool Pictured => view && view.Drawing;
+        internal TitleView Picture => view;
+        bool GroundLaid => ground.all>0 && ground.ready==ground.all;
+        bool SiteGrown => GroundLaid && quiet>=4 && patches>=Patches && Fauna.Rigged;
+        // Nothing of the site moves or is drawn any more.
+        internal bool SiteStands => AtTitle && (spent || SiteGrown && rehearsed>=Rehearsals);
+        // The mirrors draw their first pictures here once their shaders exist.
+        internal bool MayRehearse => !AtTitle || SiteStands && Pipelines.Ready;
+
+        void Forget()
+        {
+            patches=quiet=rehearsed=0;
+            ground=default;
+        }
+
+        void OpenPicture()
+        {
+            Forget();
+            chosen=null;
+            // The picture stays through a change of scene.
+            if(TitleView.Current && TitleView.Current.Drawing)
+            {
+                view=TitleView.Current;
+                view.Choose(Fleet.Active);
+            }
+            else if(Model) view=TitleView.Open(Fleet.Active);
+            if(!view) return;
+            view.Weather(StormDeparture);
+            // The site prepares around the cabin, where the flight begins.
+            eyes.enabled=false;
+        }
+
+        void ClosePicture()
+        {
+            eyes.enabled=true;
+            if(view) view.Leave();
+            view=null;
+        }
+
+        // Prepare the site behind the menu, or as fast as the picture allows once
+        // the player waits for it. The picture has a rest after any input, so a
+        // slow step never answers a click.
+        void PrepareSite(float dt)
+        {
+            bool hurry=Boarding;
+            double until=Time.realtimeSinceStartupAsDouble+(hurry ? .009 : 0);
+            if(view)
+            {
+                eyes.enabled=false;
+                (view.Music,view.Volume)=(Settings.music,Settings.volume);
+                // What cannot be cut into small steps happens before the first
+                // picture: the voices, and the first ground and plants.
+                view.Waiting=!hurry && (ground.ready<3 || sounds && !sounds.Prepared);
+                if(!hurry && view.Idle<.3f && view.Shown>0) return;
+            }
+            if(!hurry && SiteStands && PreviewShip!=Fleet.Active)
+            {
+                // A look at the other ship is a good reason to start reading it.
+                ShipPack.Ahead.Fetch(PreviewShip,Time.realtimeSinceStartupAsDouble+.002);
+                return;
+            }
+            if(hurry) Pipelines.Build(Time.realtimeSinceStartupAsDouble+.004);
+            if(spent) { if(!hurry) Pipelines.Build(until); return; }
+            // The heavy parts of the weather one by one, before it first runs.
+            if(!weather.Fit(this)) return;
+            if(!GroundLaid || patches>=Patches && quiet<4)
+            {
+                // Each step publishes one tile of ground at least.
+                weather.Simulate(this,Mathf.Clamp(dt,.0001f,.05f));
+                if(hurry && !PlantsTurn) weather.LayGround(until);
+                ground=weather.Ground;
+                quiet=GroundLaid && !Plants.Growing ? quiet+1 : 0;
+                if(!GroundLaid || !hurry) return;
+            }
+            if(patches<Patches || !Fauna.Rigged)
+            {
+                bool more=true;
+                do if(patches<Patches) Fauna.WarmLanding(ref patches); else more=Fauna.Rig();
+                while(hurry && more && !Fauna.Rigged && Time.realtimeSinceStartupAsDouble<until);
+                if(!hurry) return;
+            }
+            if(hurry || !Pipelines.Build(until+.002) || rehearsed>=Rehearsals) return;
+            // Draw the cabin a few times below the picture, which covers it. That
+            // uploads its textures and builds what the list of states cannot hold.
+            rehearsed++;
+            weather.Simulate(this,.0001f);
+            if(view) eyes.enabled=true;
+        }
+
+        // Tiles and patches share the time until the ground is complete. Both in one
+        // frame would hold the picture up.
+        internal bool PlantsTurn => !AtTitle || GroundLaid || (Time.frameCount&1)==1;
+        FloraField Plants => plants ? plants : plants=weather.GetComponent<FloraField>();
+
+        // The saved flight's own port, or false without one for this ship.
+        bool StandAtPort()
+        {
+            if(!Journey.Available || Journey.SavedShip!=Hull) return false;
+            var site=LandingSite.Recover(Journey.Port);
+            siteSeed=Journey.Seed;
+            BinarySystem.Reset(Journey.Epoch);
+            Local.Park(site);
+            StopTurn(site.Pose);
+            Sun=SolarSystem.Observe(this);
+            Forget();
+            return atPort=true;
+        }
+
+        // Another landing in the same scene, for a new flight after a save.
+        void MoveSite(uint seed)
+        {
+            ImpactField.Reset();
+            OceanWorld.World=0;
+            BinarySystem.Reset();
+            var site=LandingSite.Find(seed);
+            siteSeed=seed;
+            Local.Park(site);
+            StopTurn(site.Pose);
+            Sun=SolarSystem.Observe(this);
+            weather.Airflow.StartAt(StormDeparture,Latitude,SurfaceAngle);
+            Forget();
+            atPort=false;
+        }
+
+        static uint FreshSeed() => unchecked((uint)Guid.NewGuid().GetHashCode());
+    }
+
+    public sealed partial class FaunaField
+    {
+        // Every animal has its meshes on the GPU. The files are read elsewhere, so
+        // Rig is false while there is only waiting to do.
+        internal bool Rigged => models.Opened==FaunaBuild.All.Length;
+        internal (int ready,int all) Rigs => (models.Opened,FaunaBuild.All.Length);
+        internal bool Rig() => models.OpenNext();
+    }
+}

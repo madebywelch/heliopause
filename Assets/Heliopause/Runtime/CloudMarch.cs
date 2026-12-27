@@ -34,6 +34,8 @@ namespace Heliopause
         float clock, aired; // seconds of the weather now and in the last image
         Matrix4x4 turned;
         int frame, rendered=-10;
+        // Frames in a row that this image has gathered.
+        internal int Gathered {get;private set;}
 
         public static CloudMarch Create(Expedition game)
         {
@@ -160,6 +162,7 @@ namespace Heliopause
             bool lost=made || Time.frameCount-rendered>2 || game.Route.Active || math.length(moved)>30000;
             material.SetMatrix(Turn,turned);
             material.SetVector(Moved,new Vector4(moved.x,moved.y,moved.z,lost ? 0 : 1));
+            Gathered=lost ? 0 : Gathered+1;
             var offset=Order[frame%4];
             // How far off heaps run together goes by the window. By the size drawn,
             // whole fields of cloud would change their look when RenderScale steps.

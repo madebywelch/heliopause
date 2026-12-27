@@ -120,7 +120,7 @@ namespace Heliopause
             Require(game.pointer.Free,"Option releases the instrument cursor");
             var view=game.eyes.transform.localRotation;
             Vector2 Lamp()=>game.eyes.WorldToScreenPoint(lens.TransformPoint(0,-.038f,0));
-            for(int i=0;i<60 && Vector2.Distance(game.pointer.Cursor,Lamp())>.5f;i++)
+            for(int i=0;i<900 && Vector2.Distance(game.pointer.Cursor,Lamp())>.5f;i++)
             {
                 var delta=Vector2.ClampMagnitude(Lamp()-game.pointer.Cursor,85*Time.unscaledDeltaTime);
                 Input(delta*game.Settings.look,Key.LeftAlt);

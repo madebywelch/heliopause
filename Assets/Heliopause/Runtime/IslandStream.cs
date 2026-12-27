@@ -73,6 +73,9 @@ namespace Heliopause
         readonly DuneSkin skin;
         readonly DuneSkin.Lay carve;
         bool atlasDirty, recut;
+        // The ring of the last update, for whoever waits until it is complete.
+        int ringX, ringZ;
+        Vector2 corner;
 
         public IslandStream(Material material)
         {
@@ -266,6 +269,7 @@ namespace Heliopause
                 Shader.SetGlobalVector(FloorOrigin, new Vector4(offset.x, offset.y, 1 + Slot(x), 1 + Slot(z)));
             }
 
+            (ringX, ringZ, corner) = (x, z, offset);
             // Keep landing contact immediate, even on an intersection of four
             // cells. Spend the remaining budget nearest the projected track.
             var lead = active ? viewer + Vector2.ClampMagnitude(new Vector2(velocity.x, velocity.z) * .8f, Side * 1.5f)
@@ -303,6 +307,7 @@ namespace Heliopause
                         continue;
                     }
                     Build(cell, i, j);
+                    if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) < RadiusInCells) Latecomers.Tiles++;
                     urgent = true;
                 }
                 if (cell.changed)
@@ -322,7 +327,11 @@ namespace Heliopause
             if (!urgent && first.cell != null)
             {
                 if (first.cell.changed) Publish(first.cell);
-                else Build(first.cell, first.i, first.j);
+                else
+                {
+                    Build(first.cell, first.i, first.j);
+                    if (Mathf.Max(Mathf.Abs(first.i - x), Mathf.Abs(first.j - z)) < RadiusInCells) Latecomers.Tiles++;
+                }
                 if (first.cell.land) first.cell.collider.transform.localPosition =
                     new Vector3((first.i-x)*Side-offset.x, 0, (first.j-z)*Side-offset.y);
             }
@@ -351,6 +360,36 @@ namespace Heliopause
                 atlasDirty = false;
             }
             if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
+        }
+
+        internal (int ready, int all) Laid
+        {
+            get
+            {
+                int ready = 0;
+                for (int dz = -RadiusInCells; dz <= RadiusInCells; dz++)
+                for (int dx = -RadiusInCells; dx <= RadiusInCells; dx++)
+                    if (corner != default && cells[Slot(ringZ + dz) * Width + Slot(ringX + dx)].Matches(ringX + dx, ringZ + dz)) ready++;
+                return (ready, cells.Length);
+            }
+        }
+
+        // Build from the middle outwards until the time is up, while nobody
+        // flies. The next update draws the tiles and uploads their heights.
+        internal void Lay(double until)
+        {
+            for (int ring = 0; ring <= RadiusInCells; ring++)
+            for (int dz = -ring; dz <= ring; dz++)
+            for (int dx = -ring; dx <= ring; dx++)
+            {
+                if (Time.realtimeSinceStartupAsDouble >= until) return;
+                int i = ringX + dx, j = ringZ + dz;
+                var cell = cells[Slot(j) * Width + Slot(i)];
+                if (cell.Matches(i, j)) continue;
+                cell.Retire();
+                Build(cell, i, j);
+                if (cell.land) cell.collider.transform.localPosition = new Vector3(dx * Side - corner.x, 0, dz * Side - corner.y);
+            }
         }
 
         // Submits the desert last in every frame, so that its rocks stay in view

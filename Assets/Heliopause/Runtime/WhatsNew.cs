@@ -35,14 +35,17 @@ namespace Heliopause
 
         void Update()
         {
-            if(game.Hands.Down(Act.News) && !game.AtTitle && !game.Writing)
+            if(game.Hands.Down(Act.News) && !game.AtTitle && !game.Boarding && !game.Writing)
                 Open=!Open;
         }
 
         void OnGUI()
         {
             if(Event.current.type!=EventType.Repaint || !(Open || game.AtTitle && !game.TitleSettings) ||
-                game.EnteringWorld || game.Crew?.MenuOpen==true) return;
+                game.Crew?.MenuOpen==true) return;
+            var picture=game.AtTitle ? game.Picture : null;
+            float seen=picture ? picture.MenuAlpha*picture.RestAlpha : game.Boarding ? 0 : 1;
+            if(seen<=0) return;
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
             if(!(scale>0)) return;
             builds??=Read(Source);
@@ -52,10 +55,11 @@ namespace Heliopause
             float left=Screen.width/scale-Width-18;
             // Once without drawing, to size the panel to its text.
             float bottom=Lay(left,40,false);
-            GUI.color=Panel;
+            GUI.color=new Color(Panel.r,Panel.g,Panel.b,Panel.a*seen);
             GUI.DrawTexture(new Rect(left,40,Width,bottom-40+10),Texture2D.whiteTexture);
-            GUI.color=Color.white;
+            GUI.color=new Color(1,1,1,seen);
             Lay(left,40,true);
+            GUI.color=Color.white;
         }
 
         float Lay(float left,float y,bool draw)

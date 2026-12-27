@@ -172,6 +172,24 @@ namespace Heliopause
             for(int i=0;i<ice.Length;i++) ice[i]=Load("Ice"+(i+1));
         }
 
+        // Recordings of this world that can start at once. Asking fetches the rest.
+        internal (int ready,int all) Loaded
+        {
+            get
+            {
+                int ready=0, all=0;
+                foreach(var group in new[]{clips,ice})
+                foreach(var clip in group)
+                {
+                    if(!clip) continue;
+                    all++;
+                    if(clip.loadState==AudioDataLoadState.Unloaded) clip.LoadAudioData();
+                    if(clip.loadState is AudioDataLoadState.Loaded or AudioDataLoadState.Failed) ready++;
+                }
+                return (ready,all);
+            }
+        }
+
         public void Stop()
         {
             if(!playing) return;

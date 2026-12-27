@@ -106,13 +106,7 @@ namespace Heliopause
             // The owner's window halves to odd numbers, which even test sizes hide.
             // Pictures for print are drawn at 8K and shrunk, for clean edges.
             var asked=(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_SIZE")??(Only=="weave" || Only.StartsWith("holes")?"2974x1466":"")).Split('x');
-            if(asked.Length==2)
-            {
-                var kind=Type.GetType("UnityEditor.GameViewSizeType,UnityEditor");
-                var size=Activator.CreateInstance(Type.GetType("UnityEditor.GameViewSize,UnityEditor"),Enum.Parse(kind,"FixedResolution"),int.Parse(asked[0]),int.Parse(asked[1]),"Asked for");
-                group.GetType().GetMethod("AddCustomSize",Instance).Invoke(group,new[]{size});
-                index=(int)group.GetType().GetMethod("GetTotalCount",Instance).Invoke(group,null)-1;
-            }
+            if(asked.Length==2) { Resize(int.Parse(asked[0]),int.Parse(asked[1])); return; }
             view.GetType().GetProperty("selectedSizeIndex",Instance).SetValue(view,index);
         }
 
@@ -3172,6 +3166,14 @@ namespace Heliopause
             var light=-RenderSettings.sun.transform.forward;
             float sunward=Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg;
 
+            if(Only.StartsWith("title"))
+            {
+                yield return Title();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             if(Only=="controls")
             {
                 yield return Controls();
@@ -3311,6 +3313,15 @@ namespace Heliopause
             if(Only.StartsWith("shade",StringComparison.Ordinal))
             {
                 yield return Shades();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // Flights over the ground of every world, so they run alone.
+            if(Only.StartsWith("swim",StringComparison.Ordinal))
+            {
+                yield return Swimming();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

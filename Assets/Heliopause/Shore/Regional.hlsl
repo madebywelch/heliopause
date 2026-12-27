@@ -4,6 +4,7 @@
 #include "../Shaders/Geology.hlsl"
 #include "Excavation.hlsl"
 #include "Sand.hlsl"
+#include "Relief.hlsl"
 float4 _TerrainFocus;
 float4 _GroundObserver; // Eye in ship-centred tangent metres when walking outside
 float _GroundCoverage;
@@ -27,11 +28,6 @@ float ContactRange(float2 offset, float height)
 float ContactCore(float edge)
 {
     return min(32,.75*edge);
-}
-
-float2 RegionalArc(float2 xz)
-{
-    return DuneArc(xz,smoothstep(380,3200,length(xz-_GroundObserver.xz)));
 }
 
 float RegionalBlend(float distanceToEye)
@@ -65,23 +61,6 @@ float ParentBed(float2 xz, float spacing)
     float north = SeaBed(origin+float2(0,spacing)).x;
     return upper ? apex*(t.x+t.y-1)+north*(1-t.x)+east*(1-t.y)
         : apex*(1-t.x-t.y)+east*t.x+north*t.y;
-}
-
-float3 RegionalPoint(float2 xz)
-{
-    // Match the contact grid's arc coordinates in the overlap. At distance
-    // converge on the sphere seen by the sky shader, including its curvature.
-    float z = xz.y*lerp(_TerrainFocus.w,1,smoothstep(380,3200,length(xz-_GroundObserver.xz)));
-    float sag = (xz.x*xz.x+z*z)/3400000;
-    return _SphereOrigin.xyz+PlanetVector(float3(xz.x,-sag,z));
-}
-
-float RegionalElevation(float2 xz, float sampleWidth)
-{
-    float3 q = Domain(RegionalPoint(xz),_WorldVariant), district;
-    float share, cover;
-    DunePoint at = DuneAt(RegionalArc(xz));
-    return Ground(q,Continent(q),_WorldVariant,sampleWidth,at,district,share,cover);
 }
 
 // Tree roots share the 64 m patch, SiteSeed, and xorshift sequence used by
@@ -202,7 +181,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     fidelity *= 1-smoothstep(535,636,_TerrainFocus.z);
     float record = 0;
     if (detail>0) delta = CanopyRoot(local,fidelity,site,record);
-    float3 root = p+PlanetVector(float3(delta.x,0,delta.y*_TerrainFocus.w))*detail;
+    float3 root = p+PlanetVector(float3(delta.x,0,delta.y*_SphereEast.x))*detail;
     float soil, stress;
     float suitable = CanopyHabitat(root,h,normal,soil,stress)*ForestDensity(region,bands);
     float resolved = step(.5,record)*fidelity;
@@ -224,7 +203,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
         // outgrows it. A common understorey holds the colour at distance.
         float radius = 2.69*(.62+.72*site.x)*growth;
         float2 uv = delta/radius;
-        float mip = clamp(log2(max(1,distanceToEye*6/_ScreenParams.y)),0,2);
+        float mip = clamp(log2(max(1,distanceToEye*6/_ScaledScreenParams.y)),0,2);
         float4 lobes = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
             float3(uv*.34+site,site.y),mip);
         float radial = length(uv)+.87*(.52-lobes.g)+.55*(.47-lobes.r);
@@ -252,14 +231,15 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     return lerp(rock,color,fade);
 }
 
-float3 RegionalRock(float3 p, float h, float footprint, float2 xz, float3 normal)
+float3 RegionalRock(float h, float footprint, float2 xz, float3 normal)
 {
+    float3 offset = ArcOffset(xz), p = _SphereOrigin.xyz+offset;
     float3 q = Domain(p,_WorldVariant);
     float mass = Continent(q);
     float detail = Field(RotateBand(q)*.00027);
     float3 rock = RegionalPalette(q,TerrainPalette(mass,h,detail,_WorldVariant),h,_WorldVariant);
-    rock = Bedrock(q,rock,h,footprint)*(.52+.35*detail+.29*abs(Field(q*.0151)-.5));
-    float distanceToEye = footprint*max(1,_ScreenParams.y);
+    rock = Bedrock(offset*_TerrainDomain[(int)_WorldVariant].w,rock,h,footprint)*(.52+.35*detail+.29*abs(Field(q*.0151)-.5));
+    float distanceToEye = footprint*max(1,_ScaledScreenParams.y);
     float4 region = BiomeWeights(q,h,footprint);
     float2 bands = ThermalBands(q,h,_WorldVariant);
     float lowland = smoothstep(.1,1.3,h)*smoothstep(.61,.96,normal.y);
@@ -281,23 +261,24 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
     // Let the sky's volumetric layer occlude distant terrain during entry.
     float overhead = smoothstep(_CloudLayer.x-100,_CloudLayer.y,_TerrainFocus.z);
     coverage *= 1-overhead*saturate(.24+_CloudLayer.z);
-    float3 p = RegionalPoint(xz);
     // A grazing pixel can cover both sides of the waterline. Resolve the
     // projected bed coverage instead of toggling the whole pixel at datum.
     coverage *= saturate(.5 + (h+_SurfDomain.x)/max(.001,fwidth(h)));
     clip(coverage-.002);
-    float footprint = distanceToEye/max(1,_ScreenParams.y);
-    float3 normal = SafeNormalize(cross(ddy(pos),ddx(pos)));
-    float3 up = TransformWorldToObjectDir(normal);
-    up = up.y<0 ? -up : up;
-    float2 arc = RegionalArc(xz), dx = ddx(arc), dy = ddy(arc);
-    DuneSample dune = ReadDunes(arc,dx,dy);
+    float footprint = distanceToEye/max(1,_ScaledScreenParams.y);
+    float2 dx = ddx(xz), dy = ddy(xz);
+    DuneSample dune = ReadDunes(xz,dx,dy);
     float4 scar = ExcavatedStone(float3(xz.x,h,xz.y),footprint,-1,false,dune.share*dune.cover);
+    // The triangles fold as they change size. Light the ground by its survey,
+    // which stands still, and only a crater newer than that by its own faces.
+    float3 up = ReliefNormal(xz,xz-_GroundObserver.xz,dx,dy).xyz;
+    float3 face = TransformWorldToObjectDir(SafeNormalize(cross(ddy(pos),ddx(pos))));
+    up = normalize(lerp(up,face.y<0 ? -face : face,scar.a));
     float3 rock = 0;
     [branch] if (dune.share<1)
     {
-        rock = RegionalRock(p,h,footprint,xz,up);
-        rock = RegionalLighting(lerp(rock,scar.rgb,scar.a),dot(normal,_MainLightPosition.xyz),pos);
+        rock = RegionalRock(h,footprint,xz,up);
+        rock = RegionalLighting(lerp(rock,scar.rgb,scar.a),dot(TransformObjectToWorldNormal(up),_MainLightPosition.xyz),pos);
     }
     [branch] if (dune.share>0)
     {
@@ -311,7 +292,7 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
         scene.shadow = CloudBeam(pos);
         scene.ao = scene.tread.sun = scene.tread.sky = 1;
         scene.scar = scar;
-        rock = lerp(rock,ShadeSand(dune,arc,dx,dy,scene),dune.share);
+        rock = lerp(rock,ShadeSand(dune,xz,dx,dy,scene),dune.share);
     }
     float extinction = distanceToEye*_MarineFog.w;
     float fog = 1-exp(-min(36,extinction*extinction));

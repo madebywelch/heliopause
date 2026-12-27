@@ -17,6 +17,13 @@ namespace Heliopause
             StopTurn(site.Pose);
             Sun=SolarSystem.Observe(this);
             Manifest.ReadBalance(true);
+            Forget();
+            // The session runs from here on, so the loading view covers it.
+            if(view)
+            {
+                Embark(new WayIn(Departure.Crew,Hull,seed,false){Aboard=true},false);
+                view.Mute();
+            }
             BeginSession();
             if(dock!=0)
                 weather.Airflow.Seek(weatherTime,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
@@ -54,8 +61,9 @@ namespace Heliopause
             SetPointer(free);
         }
 
-        internal void EndCrew()
+        internal void EndCrew(string reason)
         {
+            if(Boarding) { way.Fail(reason); return; }
             // Reset world, damage and ship systems together, as after a loss.
             SceneManager.LoadScene(gameObject.scene.buildIndex);
         }

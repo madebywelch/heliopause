@@ -242,16 +242,24 @@ namespace Heliopause
             if(!OceanWorld.TryLand(port.World,port.East,port.North,out float deck,out var up))
                 return Current; // Terrain generator changed. Use the seeded home clearing.
             Reserve(null);
-            ReservationEpoch++;
-            if(port.Buried) return Current=new LandingSite(port.World,port.East,port.North,port.Deck,Vector3.up,port.Pose*Vector3.forward);
+            if(port.Buried) return Stand(new LandingSite(port.World,port.East,port.North,port.Deck,Vector3.up,port.Pose*Vector3.forward));
             // Journeys from before saved ground have no craters. Re-seat the ship
             // if the old mark left the gear below the regenerated surface.
             bool intact=Mathf.Abs(deck-port.Deck)<.6f;
             // A dune can stand where an older generator left level ground.
-            if(!intact && up.y<.985f && Level(port,out var shifted)) return Current=shifted;
+            if(!intact && up.y<.985f && Level(port,out var shifted)) return Stand(shifted);
             var normal=intact?port.Pose*Vector3.up:up;
             var heading=Quaternion.FromToRotation(port.Pose*Vector3.up,normal)*port.Pose*Vector3.forward;
-            return Current=new LandingSite(port.World,port.East,port.North,intact?port.Deck:deck,normal,heading);
+            return Stand(new LandingSite(port.World,port.East,port.North,intact?port.Deck:deck,normal,heading));
+        }
+
+        // The ground that the title laid around this very mark can stay.
+        static LandingSite Stand(LandingSite site)
+        {
+            var old=Current;
+            if(old.World!=site.World || old.terrainSeed!=site.terrainSeed || old.East!=site.East || old.North!=site.North ||
+                old.forward!=site.forward) ReservationEpoch++;
+            return Current=site;
         }
 
         // The nearest surveyed clearing, on a spiral out to about a kilometre.

@@ -7,7 +7,7 @@
 
 TEXTURE2D_ARRAY(_DuneSand); // Ridges, barchans. Red is a fraction of the top.
 float4 _DuneShape;          // Tops of both fields, then their means, in metres
-float4 _DuneWind;           // East and north toward which the wind blows, tangent of latitude
+float4 _DuneWind;           // East and north toward which the wind blows
 float4 _DuneOrigin;         // Lattice cell and fraction under the ship
 int _DuneSeed;
 float _DuneKeen;            // Metres taken off the least width of a brink
@@ -24,15 +24,6 @@ DunePoint DuneShift(DunePoint p, float2 metres)
 {
     p.uv += metres/DuneSpan;
     return p;
-}
-
-// Arc metres east and north of the ship. Beyond the contact grid the terrain
-// follows the sphere, where a metre covers more longitude toward the poles.
-float2 DuneArc(float2 xz, float spherical)
-{
-    float t = _DuneWind.z;
-    float2 bent = float2(xz.x-xz.y*xz.y*t/3400000,xz.y*sqrt(1+t*t)*(1+xz.x*t/1700000));
-    return lerp(xz,bent,spherical);
 }
 
 DunePoint DuneAt(float2 arc)

@@ -1,9 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.IO.Compression;
-using System.Runtime.InteropServices;
-using System.Text;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -44,7 +40,7 @@ namespace Heliopause
         }
 
         readonly List<Part> parts=new();
-        readonly Dictionary<string,(Material material,Vector3 grain)> finishes=new();
+        readonly Dictionary<string,Material> finishes=new();
         // The same finishes again, as they age around working machinery.
         readonly Dictionary<string,Func<HullFinish.Place,Material>> ageing=new();
         readonly Dictionary<(string,HullFinish.Place),Material> aged=new();
@@ -62,7 +58,7 @@ namespace Heliopause
         // changing ships must hide them even when there is no replacement.
         readonly HashSet<(string path,string name,string finish)> replaced=new();
         public bool Replaces(Part part) => replaced.Contains((part.Path,part.Name,part.Material));
-        internal Material Finish(string name) => finishes.TryGetValue(name,out var finish) ? finish.material : null;
+        internal Material Finish(string name) => finishes.TryGetValue(name,out var finish) ? finish : null;
 
         public static KestrelModel Load(Transform parent,bool sounder) => Build(parent,ShipType.Of(sounder),false);
         public static KestrelModel LoadOverlay(Transform parent) => Build(parent,ShipType.Sounder,true);
@@ -96,32 +92,12 @@ namespace Heliopause
 
         void Unpack(string name,bool shared=false,bool hullOnly=false)
         {
-            var resource=Resources.Load<TextAsset>(name);
-            if(!resource) throw new FileNotFoundException($"Missing playable ship Resources/{name}.bytes");
-            try
-            {
-                using var packed=new MemoryStream(resource.bytes,false);
-                using var stream=new GZipStream(packed,CompressionMode.Decompress);
-                using var reader=new BinaryReader(stream);
-                Read(reader,shared,hullOnly);
-            }
-            finally { Resources.UnloadAsset(resource); }
+            var pack=ShipPack.Ahead.Take(name,Type.Donor!=null && !shared);
+            try { Assemble(pack,shared,hullOnly); }
+            finally { pack.Dispose(); }
         }
 
-        static int Count(BinaryReader file,int max)
-        {
-            int n=file.ReadInt32();
-            if(n<=0 || n>max) throw new InvalidDataException($"Invalid Kestrel geometry count {n}");
-            return n;
-        }
-
-        static string Tag(BinaryReader file)
-        {
-            int size=file.ReadInt32();
-            if(size<0 || size>4096) throw new InvalidDataException("Invalid Kestrel part name");
-            return Encoding.UTF8.GetString(file.ReadBytes(size));
-        }
-
+        internal const string Silver="Kestrel  /  Silvered glass";
         const int Tile=128;
 
         // Veneer figure. Every other finish draws its relief in the shader.
@@ -163,49 +139,16 @@ namespace Heliopause
             material.SetFloat("_Veneer",1);
         }
 
-        // Preserve the Blender noise scale along all three deck axes. A 60°
-        // projection gives equal density on the floor, bulkheads and ceiling.
-        // Bake once in rest space so the grain follows rigging and hull dents.
-        static void MapUV(Vector3 grain,byte[] buffer,Vector2[] uv,int count)
+        Material Finish(in ShipPack.Paint paint,Shader lit,Shader pane)
         {
-            var data=MemoryMarshal.Cast<byte,Vector3>(buffer.AsSpan(0,count*24));
-            grain/=Tile;
-            for(int i=0;i<count;i++)
-            {
-                var p=Vector3.Scale(data[i*2],grain);
-                uv[i]=new Vector2(p.x+.5f*(p.y-p.z),.8660254f*(p.y+p.z));
-            }
-        }
-
-        // Keep one export format. Narrow the 32-bit file indices in place
-        // whenever the mesh fits, saving both CPU and GPU buffer space.
-        static void SetIndices(Mesh mesh,byte[] scratch,int count)
-        {
-            bool small=mesh.vertexCount<=ushort.MaxValue;
-            if(small)
-            {
-                var bytes=scratch.AsSpan(0,count*4);
-                var wide=MemoryMarshal.Cast<byte,uint>(bytes);
-                var narrow=MemoryMarshal.Cast<byte,ushort>(bytes);
-                for(int i=0;i<count;i++) narrow[i]=checked((ushort)wide[i]);
-            }
-            mesh.SetIndexBufferParams(count,small ? IndexFormat.UInt16 : IndexFormat.UInt32);
-            mesh.SetIndexBufferData(scratch,0,0,count*(small ? 2 : 4));
-        }
-
-        (Material,Vector3) Finish(BinaryReader file,string name,Shader lit,Shader pane)
-        {
-            float F()=>file.ReadSingle();
-            Color RGB()=>new(F(),F(),F());
-            var baseColor=RGB();
-            var tint=RGB();
-            float metal=F(), roughness=F(), coat=F(), glow=F();
-            var grain=new Vector3(F(),F(),F());
-            bool glass=F()>.5f;
-            if(glass && name=="K / silica laminate") return (new Material(pane){name=name},Vector3.zero);
+            var (name,baseColor,tint)=(paint.Name,paint.Low,paint.High);
+            var (metal,roughness,coat,glow)=(paint.Metal,paint.Roughness,paint.Coat,paint.Glow);
+            var grain=paint.Grain;
+            bool glass=paint.Glass;
+            if(glass && name=="K / silica laminate") return new Material(pane){name=name};
             // Lamps, mirrors and glass keep the stock shader. Circuits and
             // damage drive their colours through property blocks.
-            if(!glass && glow==0 && name!="Kestrel  /  Silvered glass")
+            if(!glass && glow==0 && name!=Silver)
             {
                 var kind=HullFinish.Classify(name);
                 var surface=HullFinish.Create(name,kind,HullFinish.Site(name),baseColor,tint,metal,roughness,coat);
@@ -213,11 +156,11 @@ namespace Heliopause
                 if(kind!=HullFinish.Kind.Veneer)
                 {
                     ageing[name]=place=>HullFinish.Create(name,kind,place,baseColor,tint,metal,roughness,coat);
-                    return (surface,Vector3.zero);
+                    return surface;
                 }
                 Figure(surface,baseColor,tint);
                 surface.SetFloat("_Turn",grain.y<grain.z ? 1 : 0);
-                return (surface,grain);
+                return surface;
             }
             var m=new Material(lit){name=name,doubleSidedGI=true};
             m.SetFloat("_Cull",(float)CullMode.Off);
@@ -238,121 +181,32 @@ namespace Heliopause
             m.SetColor("_BaseColor",tone.gamma);
             m.EnableKeyword("_EMISSION");
             m.SetColor("_EmissionColor",baseColor*glow);
-            return (m,Vector3.zero);
-        }
-
-        // One batch number per part, stable between crews and sessions.
-        static byte Batch(string path,string name)
-        {
-            uint h=2166136261;
-            foreach(char c in path) h=(h^c)*16777619;
-            foreach(char c in name) h=(h^c)*16777619;
-            return (byte)(1+(h^(h>>15))%255);
+            return m;
         }
 
         static bool HullPath(string path) => path is "Kestrel/Upper aeroshell" or "Kestrel/Lower monocoque"
             or "Kestrel/Drives/Engine cowls" or "Kestrel/Pressure deck" || path.StartsWith("Kestrel/Engineering/",StringComparison.Ordinal);
 
-        void Read(BinaryReader file,bool shared,bool hullOnly)
+        void Assemble(ShipPack pack,bool shared,bool hullOnly)
         {
-            uint magic=file.ReadUInt32();
-            if(Type.Donor!=null && !shared)
-            {
-                // A legacy additive layer would leave the original transom across the new hold.
-                if(magic!=0x31444e53) throw new InvalidDataException("Expected SND1. Rebuild Sounder.bytes");
-                int removed=Count(file,4096);
-                for(int i=0;i<removed;i++) replaced.Add((Tag(file),Tag(file),Tag(file)));
-                magic=file.ReadUInt32();
-            }
-            if(magic!=0x3154534b) throw new InvalidDataException("Expected KST1 ship geometry");
+            replaced.UnionWith(pack.Replaced);
             var lit=Shader.Find("Universal Render Pipeline/Lit");
             var pane=Shader.Find("Heliopause/Pressure glass");
             if(!lit || !pane) throw new InvalidOperationException("Kestrel requires URP Lit and Pressure glass");
-            int paintCount=Count(file,1024);
-            for(int i=0;i<paintCount;i++)
+            foreach(var paint in pack.Paints)
+                if(!shared || !finishes.ContainsKey(paint.Name)) finishes.Add(paint.Name,Finish(paint,lit,pane));
+            parts.Capacity=parts.Count+pack.Pieces.Count;
+            foreach(var piece in pack.Pieces)
             {
-                string name=Tag(file);
-                if(shared && finishes.ContainsKey(name))
-                {
-                    // A KST1 finish has two RGBs, four surface controls, XYZ grain and glass.
-                    for(int k=0;k<14;k++) file.ReadSingle();
-                    continue;
-                }
-                var (material,grain)=Finish(file,name,lit,pane);
-                finishes.Add(material.name,(material,grain));
-            }
-            var layout=new[]{new VertexAttributeDescriptor(VertexAttribute.Position),new VertexAttributeDescriptor(VertexAttribute.Normal)};
-            var mapped=new[]{layout[0],layout[1],new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2,1)};
-            var numbered=new[]{layout[0],layout[1],new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.UNorm8,4,1)};
-            var uv=Array.Empty<Vector2>();
-            var batch=Array.Empty<Color32>();
-            int count=Count(file,4096);
-            parts.Capacity=parts.Count+count;
-            // Transfer whole interleaved buffers. No vertex-by-vertex marshalling.
-            byte[] scratch=Array.Empty<byte>();
-            void Fill(int bytes)
-            {
-                if(scratch.Length<bytes) scratch=new byte[Mathf.NextPowerOfTwo(bytes)];
-                int offset=0;
-                while(offset<bytes)
-                {
-                    int read=file.Read(scratch,offset,bytes-offset);
-                    if(read==0) throw new EndOfStreamException("Truncated Kestrel mesh buffer");
-                    offset+=read;
-                }
-            }
-            for(int i=0;i<count;i++)
-            {
-                string path=Tag(file),name=Tag(file),parent=Tag(file);
-                var (material,grain)=finishes[Tag(file)];
-                var pivot=new Vector3(file.ReadSingle(),file.ReadSingle(),file.ReadSingle());
-                int vertices=Count(file,1000000),indices=Count(file,6000000);
-                if(indices%3!=0) throw new InvalidDataException($"Incomplete triangles for {name}");
-                if((hullOnly && !HullPath(path)) || (shared && replaced.Contains((path,name,material.name))))
-                {
-                    Fill(vertices*24);
-                    Fill(indices*4);
-                    continue;
-                }
-                if(HullFinish.Engineering(name,material.name) is {} place && ageing.TryGetValue(material.name,out var create))
+                if(hullOnly && !HullPath(piece.Path) || shared && replaced.Contains((piece.Path,piece.Name,piece.Finish))) continue;
+                var material=finishes[piece.Finish];
+                if(HullFinish.Engineering(piece.Name,material.name) is {} place && ageing.TryGetValue(material.name,out var create))
                 {
                     if(!aged.TryGetValue((material.name,place),out var dull)) aged.Add((material.name,place),dull=create(place));
                     material=dull;
                 }
-                var mesh=new Mesh{name=name};
-                try
-                {
-                    bool veneer=grain.sqrMagnitude>0;
-                    mesh.SetVertexBufferParams(vertices,veneer?mapped:numbered);
-                    Fill(vertices*24);
-                    mesh.SetVertexBufferData(scratch,0,0,vertices*24);
-                    if(veneer)
-                    {
-                        if(uv.Length<vertices) uv=new Vector2[Mathf.NextPowerOfTwo(vertices)];
-                        MapUV(grain,scratch,uv,vertices);
-                        mesh.SetVertexBufferData(uv,0,0,vertices,1);
-                    }
-                    else
-                    {
-                        if(batch.Length<vertices) batch=new Color32[Mathf.NextPowerOfTwo(vertices)];
-                        byte number=Batch(path,name);
-                        Array.Fill(batch,new Color32(number,number,number,number),0,vertices);
-                        mesh.SetVertexBufferData(batch,0,0,vertices,1);
-                    }
-                    Fill(indices*4);
-                    SetIndices(mesh,scratch,indices);
-                    mesh.subMeshCount=1;
-                    mesh.SetSubMesh(0,new SubMeshDescriptor(0,indices));
-                    mesh.RecalculateBounds();
-                    parts.Add(new Part(transform,path,name,parent,pivot,mesh,material));
-                }
-                catch
-                {
-                    Release(mesh);
-                    throw;
-                }
+                parts.Add(new Part(transform,piece.Path,piece.Name,piece.Parent,piece.Pivot,pack.Take(piece),material));
             }
-            if(file.BaseStream.ReadByte()!=-1) throw new InvalidDataException("Unexpected trailing Kestrel data");
         }
 
         // Geometry checks also load ships while the Editor has no player loop.
@@ -365,7 +219,7 @@ namespace Heliopause
         void OnDestroy()
         {
             foreach(var part in parts) if(part.Mesh) Release(part.Mesh);
-            foreach(var finish in finishes.Values) if(finish.material) Release(finish.material);
+            foreach(var finish in finishes.Values) if(finish) Release(finish);
             foreach(var dull in aged.Values) if(dull) Release(dull);
             foreach(var map in maps) if(map) Release(map);
         }

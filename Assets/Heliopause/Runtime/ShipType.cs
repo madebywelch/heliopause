@@ -93,6 +93,8 @@ namespace Heliopause
         public Layout Deck {get;private set;}
         public Rooms Volumes {get;private set;}
         public string Stowage {get;private set;}
+        // One plain line on what it is for.
+        public string Purpose {get;private set;}
         // Carries a trike, its fuel cells and their dock.
         public bool Trike {get;private set;}
         // A stern ramp lies on the ground with its armoured leaf and four slides.
@@ -129,7 +131,8 @@ namespace Heliopause
             Id=1, Name="Kestrel", Role="Survey cutter", Model="Kestrel",
             Size=new(11.9f,6.0f,27.0f), DryKg=14500,
             Deck=Layout.Cutter, Volumes=new(160,29,14), legs=cutterLegs, Shoe=cutterShoe,
-            bays=hatchRack, Stowage="1 cargo rack"
+            bays=hatchRack, Stowage="1 cargo rack",
+            Purpose="Quick trips, surveys and small deliveries"
         };
 
         public static readonly ShipType Sounder=new()
@@ -143,7 +146,8 @@ namespace Heliopause
             // Leave the port wheel track open all the way to the ramp and
             // room aft of the last receiver to reach the starboard ramp switch.
             bays=new Vector3[]{new(-1.5f,.58f,-11.15f),new(1.5f,.58f,-13.45f),new(1.5f,.58f,-15.48f)},
-            Stowage="3 pallet bays", Trike=true
+            Stowage="3 pallet bays", Trike=true,
+            Purpose="Bulk freight, with a trike for the last mile"
         };
 
         static readonly ShipType[] all={Surveyor,Kestrel,Sounder};

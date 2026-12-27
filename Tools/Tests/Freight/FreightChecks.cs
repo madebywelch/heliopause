@@ -710,9 +710,9 @@ namespace Heliopause
             game.OpenTitle();
             yield return Tap(Key.Enter);
             // The title is paused. Its unscaled survey can span hundreds of headless frames.
-            double entryDeadline=Time.realtimeSinceStartupAsDouble+15;
-            while(game.EnteringWorld && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
-            Require(!game.EnteringWorld && !game.AtTitle,"finished preparing the landing site");
+            double entryDeadline=Time.realtimeSinceStartupAsDouble+60;
+            while(game.Boarding && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
+            Require(!game.Boarding && !game.AtTitle,"finished preparing the landing site");
             yield return new WaitForSeconds(.5f);
             Require(!game.Paused && !game.AtTitle && AudioListener.volume==0 && game.Model,"silent new session");
             // Suit, bottle and hose are only used where nobody can breathe.

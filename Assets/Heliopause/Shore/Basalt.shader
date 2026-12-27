@@ -137,7 +137,7 @@ Shader "Heliopause/Wet Basalt"
                 float ground = saturate(32*dot(i.cover.xyz,float3(1,1,1)));
                 // Rock stacks stand in broken ground as they are, and a sod keeps its turf.
                 bool known = island>.5 && i.broken.y>.5;
-                float4 scar = ExcavatedStone(float3(seaUV.x,local.y,seaUV.y),dist/max(1,_ScreenParams.y),
+                float4 scar = ExcavatedStone(float3(seaUV.x,local.y,seaUV.y),dist/max(1,_ScaledScreenParams.y),
                     known ? i.broken.x : -1,lump,dune.share*dune.cover);
                 if (island>.5) scar.a *= (known ? 1 : ground)*step(-.5,i.broken.x);
                 [branch] if (island>.5 && dune.share>0)
@@ -305,7 +305,7 @@ Shader "Heliopause/Wet Basalt"
 
                 if (ground>0 && island>.5)
                 {
-                    float3 regionPoint = Domain(RegionalPoint(seaUV),_WorldVariant);
+                    float3 regionPoint = Domain(ArcPoint(seaUV),_WorldVariant);
                     float4 region = BiomeWeights(regionPoint,local.y,0);
                     float2 bands = ThermalBands(regionPoint,local.y,_WorldVariant);
                     float wash = smoothstep(.1,1.3,local.y)*smoothstep(.61,.96,i.normal.y);
@@ -383,7 +383,7 @@ Shader "Heliopause/Wet Basalt"
                 if (blend > 0)
                 {
                     float3 slope = float3(i.normal.x,abs(i.normal.y),i.normal.z);
-                    float3 regional = RegionalRock(RegionalPoint(seaUV),local.y,dist/max(1,_ScreenParams.y),seaUV,
+                    float3 regional = RegionalRock(local.y,dist/max(1,_ScaledScreenParams.y),seaUV,
                         ground>.5 ? slope : float3(1,0,0));
                     if (island<.5 && ground<.5) regional*=.54;
                     float extinction = dist*_MarineFog.w;

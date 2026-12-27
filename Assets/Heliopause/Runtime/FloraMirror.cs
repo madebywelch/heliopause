@@ -14,7 +14,7 @@ namespace Heliopause
         // depend on where the player looks, and the main view does not pay.
         internal int Reflect(Camera lens)
         {
-            if(!forest || !forest.gameObject.activeSelf || previewMeshes>=0) return 0;
+            if(!forest || !forest.gameObject.activeSelf || Nursed) return 0;
             int shown=0;
             var inverse=forest.rotation;
             var eye=game.Rotation*lens.transform.position;

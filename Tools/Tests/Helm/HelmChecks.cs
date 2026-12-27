@@ -270,7 +270,7 @@ namespace Heliopause
             Press(Key.Enter);
             yield return null;
             Press();
-            for(double limit=Time.realtimeSinceStartupAsDouble+60;(game.EnteringWorld || game.AtTitle) && Time.realtimeSinceStartupAsDouble<limit;) yield return null;
+            for(double limit=Time.realtimeSinceStartupAsDouble+60;(game.Boarding || game.AtTitle) && Time.realtimeSinceStartupAsDouble<limit;) yield return null;
             yield return new WaitForSeconds(.5f);
             Check(!game.AtTitle && !game.Paused,"a new session is open");
             typeof(Expedition).GetMethod("SetStation",Hidden).Invoke(game,new object[]{Expedition.Station.Helm});

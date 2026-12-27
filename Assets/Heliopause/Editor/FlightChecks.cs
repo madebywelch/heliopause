@@ -12,9 +12,28 @@ namespace Heliopause
             if (!pass) throw new InvalidOperationException(failure);
         }
 
+        // A crest belongs to its place on the globe, not to the ship that looks
+        // at it. Away from the equator the two ways to count north differ most.
+        static void CheckSwell()
+        {
+            int home=OceanWorld.World;
+            OceanWorld.World=0;
+            var air=new Squall();
+            var ship=new SeaState();
+            var other=new SeaState();
+            double east=.6*OceanWorld.Radius, north=0;
+            while(OceanWorld.ChartHeight(east,north)>-20 || OceanWorld.ChartHeight(east+30,north+40)>-20) north+=500;
+            ship.Sample(east,north,air,100);
+            other.Sample(east+30,north+40,air,100);
+            float seen=ship.Surface(new Vector3(30,0,40))-ship.Mean, there=other.Surface(Vector3.zero)-other.Mean;
+            Check(Mathf.Abs(seen-there)<.02f,$"The swell moves along with the ship, {seen:F3} against {there:F3} m");
+            OceanWorld.World=home;
+        }
+
         [MenuItem("Heliopause/Validate vessel")]
         public static void Validate()
         {
+            CheckSwell();
             var battery=new PowerSupply();
             battery.Tick(1,float.NaN,true,1,0);
             Check(double.IsPositiveInfinity(battery.HoursLeft) && battery.Percent==100,"Invalid load corrupted pack");

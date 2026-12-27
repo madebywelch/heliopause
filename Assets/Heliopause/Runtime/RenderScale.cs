@@ -77,7 +77,9 @@ namespace Heliopause
         {
             FrameTimingManager.CaptureFrameTimings();
             int rate=Application.targetFrameRate;
-            if(rate<30 || !Application.isFocused) { governor.Forget(); return; }
+            // The title and the cabin behind it are drawn together for a while. A
+            // smaller image chosen then would sharpen in front of the player.
+            if(rate<30 || !Application.isFocused || TitleView.Current) { governor.Forget(); return; }
             if(FrameTimingManager.GetLatestTimings(1,latest)==0) return;
             // A late frame counts only while the GPU is what kept it. A capped
             // GPU lowers its clock, so its time alone proves nothing.

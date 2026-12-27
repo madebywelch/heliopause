@@ -82,6 +82,7 @@ namespace Heliopause
         float swept;
 
         internal Bone[] Skeleton => bones;
+        internal bool Read => reading.IsCompleted;
         internal Mesh MeshAt(int level) => Open()[level].mesh;
         internal Bounds Rest { get; private set; }
 
@@ -96,11 +97,11 @@ namespace Heliopause
             if(!asset || !material) throw new FileNotFoundException($"Missing Resources/{name}.bytes. Run Tools/Blender/fauna/build.py");
             var packed=asset.bytes;
             Resources.UnloadAsset(asset);
-            reading=Task.Run(()=>Read(packed));
+            reading=Task.Run(()=>Unpack(packed));
         }
 
         // Written by Tools/Blender/fauna/build.py.
-        static (Bone[],Skin[]) Read(byte[] packed)
+        static (Bone[],Skin[]) Unpack(byte[] packed)
         {
             using var gzip=new GZipStream(new MemoryStream(packed,false),CompressionMode.Decompress);
             using var r=new BinaryReader(gzip);

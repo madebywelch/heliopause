@@ -67,7 +67,7 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(!game || game.Paused && !game.AtTitle || waited<3 && ++waited<3 || !Rehearsed() || game.AtTitle) return;
+            if(!game || !game.MayRehearse || game.Paused && !game.AtTitle || waited<3 && ++waited<3 || !Rehearsed() || game.AtTitle) return;
             float dt=Min(Time.unscaledDeltaTime,.05f);
             clock=Repeat(clock+dt,3600);
             Shader.SetGlobalVector(RainId,new Vector4(clock,0,0,0));
@@ -102,6 +102,8 @@ namespace Heliopause
             }
             Publish(held==0 ? 0 : Min(1,strength+dt*4));
         }
+
+        internal bool Ready => rehearsals>1 || !enabled || BubbleHelmet.Worn.Count==0;
 
         // Draw a whole picture of each kind behind the title. The first
         // use of a shader for a cube face takes far longer than a frame, and

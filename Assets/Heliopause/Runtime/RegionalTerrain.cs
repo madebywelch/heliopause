@@ -17,6 +17,7 @@ namespace Heliopause
         static readonly int[] Coarse = { 24, 20, 24, 24, 24, 27 }, Fine = { 24, 64, 48, 48, 48, 4 };
         readonly Mesh grid;
         readonly MeshFilter shown;
+        readonly GroundRelief relief = new();
         Mesh sand;
         readonly Material surface;
         readonly Transform root;
@@ -93,20 +94,21 @@ namespace Heliopause
             if (OceanWorld.World == OceanWorld.Ochre) sand ??= Grid(Fine);
             bool visible = height < 5600;
             if (root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
+            if (height < 6400) relief.Update(east, north, observer, !visible);
             if (!visible) return;
             shown.sharedMesh = dunes ? sand : grid;
             Shader.SetGlobalVector(Bands, dunes ? new Vector4(96, 160) : new Vector4(48, 128));
             static float Phase(double d) => (float)(d - Math.Floor(d / Coarsest) * Coarsest);
             // Move the grid and its culling bounds together. Snapping each
             // ring in planet coordinates keeps rock stationary as we walk.
-            Shader.SetGlobalVector(Focus, new Vector4(Phase(east + observer.x), Phase(north + observer.z), height,
-                (float)Math.Cos(east / OceanWorld.Radius)));
+            Shader.SetGlobalVector(Focus, new Vector4(Phase(east + observer.x), Phase(north + observer.z), height));
             root.SetPositionAndRotation(inverse * new Vector3(observer.x, -height, observer.z), inverse);
         }
 
         public void Dispose()
         {
             Shader.SetGlobalVector(Focus, Vector4.zero);
+            relief.Dispose();
             Object.Destroy(surface);
             Object.Destroy(grid);
             if (sand) Object.Destroy(sand);

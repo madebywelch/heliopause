@@ -29,6 +29,7 @@ Shader "Heliopause/Horizon"
             #include "Geology.hlsl"
             #include "CloudBanks.hlsl"
             #include "../Shore/SeaOptics.hlsl"
+            #include "../Shore/Relief.hlsl"
 
             // Work in the same tangent metres as the displaced patch. Derive
             // position from the local ray to retain precision on the far side
@@ -53,16 +54,28 @@ Shader "Heliopause/Horizon"
             }
 
 
+            // The spot of the globe that fills this one's place in the frame of the
+            // regional terrain. From orbit the whole sphere is in view as it is.
+            float3 Arrival(float3 p, float height, float world)
+            {
+                float globe = smoothstep(6000,60000,height);
+                if (globe>=1 || world!=_WorldVariant || _PlanetDeparture.w>0) return p;
+                float3 d = p-_SphereOrigin.xyz;
+                return lerp(ArcPoint(float2(dot(d,_SphereEast.xyz),dot(d,_SphereNorth.xyz))),p,globe);
+            }
+
             float3 SurfaceColor(float3 p, float3 normal, float3 view, float distanceToSea, float height, float world)
             {
-                float3 q = Domain(p,world);
+                float3 q = Domain(Arrival(p,height,world),world);
                 float mass = Continent(q);
                 // Account for foreshortening along the limb. Keep the cap
                 // small enough to retain elongated bays at an oblique angle.
                 float incidence = saturate(dot(normal,view));
-                float footprint = distanceToSea / max(1,_ScreenParams.y) * rsqrt(max(.14,incidence));
+                float footprint = distanceToSea / max(1,_ScaledScreenParams.y) * rsqrt(max(.14,incidence));
                 float3 east = ddx(p), north = ddy(p);
                 float span = sqrt(max(dot(east,east),dot(north,north)));
+                float2 spanX = float2(dot(east,_SphereEast.xyz),dot(east,_SphereNorth.xyz));
+                float2 spanY = float2(dot(north,_SphereEast.xyz),dot(north,_SphereNorth.xyz));
                 footprint = clamp(span,.74*footprint,2.5*footprint);
                 // The regional mesh displaces vertices along the local normal.
                 // A sea-level projection instead moves a 100 m ridge sideways
@@ -83,7 +96,7 @@ Shader "Heliopause/Horizon"
                     float offset = max(0,ground)*reliefWeight/max(.23,incidence);
                     float3 shift = (view-normal*incidence)*offset;
                     p += shift;
-                    q = Domain(p,world);
+                    q = Domain(Arrival(p,height,world),world);
                 }
                 [branch] if (resolve) ground = Ground(q,mass,world,footprint,district)+.13;
                 float3 basinPoint = RotateBand(q);
@@ -130,12 +143,22 @@ Shader "Heliopause/Horizon"
                 float3 dY = ddy(p)+normal*rise.y;
                 float3 raised = SafeNormalize(cross(dX,dY));
                 raised = dot(raised,normal)<0 ? -raised : raised;
-                float facing = dot(raised,axis);
                 float shoreWidth = lerp(.28,1.6,smoothstep(.9,12,footprint));
                 // A pixel straddling a steep coastal ridge sees both land and
                 // water. Integrate that coverage before the ridge disappears.
                 shoreWidth = max(shoreWidth,min(28,.72*length(rise))*smoothstep(8,54,footprint));
                 float land = smoothstep(-shoreWidth,shoreWidth,ground);
+                // Four pixels cannot hold the lip of a terrace. Its light would
+                // spark along the edge at every step, so take it from the survey.
+                float known = (1-smoothstep(4500,5500,height))*(world==_WorldVariant && _PlanetDeparture.w<=0);
+                [branch] if (known*land>0 && distanceToSea<20000)
+                {
+                    float3 d = p-_SphereOrigin.xyz;
+                    float2 xz = float2(dot(d,_SphereEast.xyz),dot(d,_SphereNorth.xyz));
+                    float4 up = ReliefNormal(xz,xz,spanX,spanY);
+                    raised = normalize(lerp(raised,PlanetVector(up.xyz),known*up.w));
+                }
+                float facing = dot(raised,axis);
                 float3 rock = 0;
                 [branch] if (land>0)
                 {
@@ -143,7 +166,7 @@ Shader "Heliopause/Horizon"
                     [branch] if (distant<1) ridge=Field(q*.0151);
                     float outcrop = .52+.35*detail+.29*abs(ridge-.5)*lerp(1,nearSea,distant);
                     rock = RegionalPalette(q,TerrainPalette(mass,ground,detail,world),ground,world,district);
-                    rock = Bedrock(q,rock,ground,footprint)*outcrop;
+                    rock = Bedrock((Arrival(p,height,world)-_SphereOrigin.xyz)*_TerrainDomain[(int)world].w,rock,ground,footprint)*outcrop;
                     float rift = Field(RotateBand(basinPoint)*.00051+detail*.41);
                     float relief = strata;
                     [branch] if (distanceToSea<54000)
@@ -191,7 +214,7 @@ Shader "Heliopause/Horizon"
                 float pixel = max(length(ddx(ray)),length(ddy(ray)));
                 weight *= (1-smoothstep(5,16,pixel))*(1-land);
                 [branch] if (weight>0 && _Swell[0].w>0 && world==_WorldVariant)
-                    color = lerp(color,TangentSea(view,distanceToSea,pixel,-ground,minerals,incident,shade,p),weight);
+                    color = lerp(color,TangentSea(view,distanceToSea,pixel,-ground,minerals,incident,shade,Arrival(p,height,world)),weight);
                 return lerp(color,HazeRadiance(-view),1-(1-marineHaze)*(1-AirHaze(distanceToSea,-dot(view,normal),height)));
             }
 

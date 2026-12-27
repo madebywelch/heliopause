@@ -40,12 +40,12 @@ Shader "Heliopause/Regional rock"
                 float2 offset = RegionalOffset(position.xz,spacing);
                 float2 xz = offset+_GroundObserver.xz;
                 float extent = max(abs(offset.x),abs(offset.y));
-                // Use the same terrain data through the overlap. Filter
-                // finer noise continuously beyond the contact lattice.
+                // Use the same terrain data through the overlap. Beyond the
+                // contact lattice take no more detail than the grid can hold.
                 float h;
                 if (_FloorOrigin.z>.5 && extent<min(373,_GroundCoverage-5))
                     h = SeaBed(xz).x;
-                else h = RegionalElevation(xz,max(0,(extent-320)/78))
+                else h = ReliefHeight(xz,offset,(extent+_RegionalBands.y)/_RegionalBands.x)
                        + FindExcavation(xz).delta;
                 // Hold the coarse grid just beneath the collidable coverage.
                 float range = ContactRange(offset,h);

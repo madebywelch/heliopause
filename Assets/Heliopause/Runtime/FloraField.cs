@@ -64,6 +64,8 @@ namespace Heliopause
             public readonly float near, mid, far;
             public readonly Patch[] patches;
             public int visible,crossing;
+            // Patches of this ring that stand, and those whose ground lies ready.
+            public int settled,bare;
             public Soil soil;
             public Layer(int species,int side,int rows,float near,float mid)
             {
@@ -222,8 +224,6 @@ namespace Heliopause
         readonly (float score,int x,int z)[] pending=new (float,int,int)[8];
         const float VerticalTreeScale=.56f;
         bool firstView;
-        int previewMeshes;
-        internal bool PreviewPending { get; private set; }
         readonly bool[] approaching=new bool[Models];
         readonly Mesh[] stems=new Mesh[LinesPerSpecies];
         readonly Stack<int> unused=new();
@@ -360,6 +360,7 @@ namespace Heliopause
             foreach(var batch in batches) batch.ClearMesh();
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
             Array.Clear(stems,0,stems.Length);
+            Array.Clear(seedlings,0,seedlings.Length);
             world=World;
             seed=Seed(world);
             Array.Clear(bodies,0,bodies.Length);
@@ -1011,6 +1012,7 @@ namespace Heliopause
             // Limit catch-up after a large clock jump, independently of
             // the terrain-streaming budget and camera visibility.
             int queued=0,refreshes=4;
+            layer.settled=layer.bare=0;
             for(int dz=-radius;dz<=radius;dz++)
             for(int dx=-radius;dx<=radius;dx++)
             {
@@ -1018,6 +1020,7 @@ namespace Heliopause
                 var patch=layer.At(i,j);
                 if(patch.x==i && patch.z==j)
                 {
+                    layer.settled++;
                     if(patch.disturbed) Reground(patch,layer,species);
                     if(refreshes>0 && patch.count>0 &&
                         (game.EcologyTime>=patch.nextGrowth || game.EcologyTime+4<patch.nextGrowth))
@@ -1038,12 +1041,13 @@ namespace Heliopause
                 float score=Mathf.Min(delta.sqrMagnitude,anticipated+side*side*.5f);
                 if(draw) score=Mathf.Min(score,(delta-eye-ahead).sqrMagnitude);
                 if(species==0 && delta.sqrMagnitude<side*side) score=delta.sqrMagnitude-side*side;
-                if(queued==budget && score>=pending[queued-1].score) continue;
+                if(queued==budget && score>=pending[queued-1].score) { layer.bare++; continue; }
                 // Rock shoulders can extend up to 7 m into the next terrain
                 // tile. Wait for its footprints before planting at a seam.
                 double e=(i+.5)*side,b=(j+.5)*side,r=side*.5+8;
                 if(!TryFloor(e,b,out _) || !TryFloor(e-r,b-r,out _) || !TryFloor(e+r,b-r,out _)
                     || !TryFloor(e-r,b+r,out _) || !TryFloor(e+r,b+r,out _)) continue;
+                layer.bare++;
                 int at=Math.Min(queued,budget-1);
                 while(at>0 && score<pending[at-1].score)
                 {
@@ -1057,6 +1061,7 @@ namespace Heliopause
             {
                 var (_,i,j)=pending[k];
                 var patch=layer.At(i,j);
+                if(draw && Beside(layer,i,j,camera)) Latecomers.Plants++;
                 Grow(patch,i,j,species,layer);
                 patch.born=opening || !draw?float.NegativeInfinity:Time.unscaledTime;
                 if(species==0) Record(patch,true);
@@ -1064,9 +1069,28 @@ namespace Heliopause
             GrownPatches+=queued;
         }
 
+        // Near enough to be seen growing up.
+        bool Beside(Layer layer,int i,int j,Vector3 camera)
+        {
+            float x=(float)((i+.5)*layer.side-east)-camera.x, z=(float)((j+.5)*layer.side-north)-camera.z;
+            float reach=.6f*layer.far-.71f*layer.side;
+            return reach>0 && x*x+z*z<reach*reach;
+        }
+
         static Vector4 Axis(Vector3 axis,double phase) => new(axis.x,axis.y,axis.z,(float)(phase%2048));
 
-        void LateUpdate() => Refresh(true,game.eyes);
+        // Behind the title a finished site has nothing left to grow or draw.
+        void LateUpdate()
+        {
+            if(game.SiteStands) return;
+            bool hurry=game.Boarding;
+            if(hurry && !game.PlantsTurn) return;
+            int rounds=hurry ? 4 : 1;
+            double now=Time.realtimeSinceStartupAsDouble;
+            do Refresh(true,game.eyes);
+            while(--rounds>0 && GrownPatches>0 && Time.realtimeSinceStartupAsDouble<now+.006);
+            if(Nursed) Raise(Time.realtimeSinceStartupAsDouble+(hurry ? .005 : .0015));
+        }
 
         // Survey captures can move the camera between submission and render.
         public void Refresh(bool draw) => Refresh(draw,null);
@@ -1102,9 +1126,6 @@ namespace Heliopause
         void Refresh(bool draw,Camera viewer)
         {
             if(!forest) Initialise();
-            // Flight, survey captures and physical contacts remain immediate.
-            previewMeshes=game.AtTitle && viewer ? 3 : -1;
-            PreviewPending=false;
             GrownPatches=0;
             foreach(var layer in layers) layer.visible=layer.crossing=0;
             height=game.InOrbit?game.Altitude:game.Local.Position.y;
