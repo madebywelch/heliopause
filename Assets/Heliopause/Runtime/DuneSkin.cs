@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using static Heliopause.OceanWorld;
 
@@ -11,9 +12,13 @@ namespace Heliopause
     {
         const int Quads = 192;
         const float Half = Quads / 2f;
-        static readonly int Skin = Shader.PropertyToID("_DuneSkin");
+        static readonly int Skin = Shader.PropertyToID("_DuneSkin"), Cuts = Shader.PropertyToID("_DuneCuts"), Cut = Shader.PropertyToID("_DuneCut");
         readonly Material material;
         readonly GraphicsBuffer order;
+        readonly Texture2D cuts;
+        readonly Vector2[] moved = new Vector2[(Quads + 1) * (Quads + 1)];
+        double east = double.NaN, north;
+        Vector2 place; // Middle from the ship
 
         public bool Shown { get; private set; }
 
@@ -41,6 +46,29 @@ namespace Heliopause
             }
             order = new GraphicsBuffer(GraphicsBuffer.Target.Index, indices.Length, 4);
             order.SetData(indices);
+            cuts = new Texture2D(Quads + 1, Quads + 1, GraphicsFormat.R32G32_SFloat, TextureCreationFlags.None)
+                { name = "Holes in the sand", hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Point };
+            material.SetTexture(Cuts, cuts);
+            material.SetFloat(Cut, 0);
+        }
+
+        // Gives this grid the metre lattice of every hole that it covers, which the
+        // four-metre bed cannot hold. Each tile fills in its own part. Lay returns
+        // false for a tile that is whole.
+        public delegate bool Lay(double east, double north, Vector2[] into, int row);
+
+        public void Carve(bool fresh, double shipEast, double shipNorth, Lay lay)
+        {
+            if (!Shown) { east = double.NaN; return; }
+            double x = shipEast + place.x - Half, z = shipNorth + place.y - Half;
+            if (!fresh && Math.Abs(x - east) < .5 && Math.Abs(z - north) < .5) return;
+            (east, north) = (x, z);
+            Array.Clear(moved, 0, moved.Length);
+            bool any = lay(Math.Round(x), Math.Round(z), moved, Quads + 1);
+            material.SetFloat(Cut, any ? 1 : 0);
+            if (!any) return;
+            cuts.SetPixelData(moved, 0);
+            cuts.Apply(false);
         }
 
         // Only where every corner is deep in the sand sea, so that no older ground
@@ -54,7 +82,8 @@ namespace Heliopause
                 Shown = true;
                 for (int k = 0; k < 9 && Shown; k++)
                     Shown = DuneShare(x + Half * (k % 3 - 1), z + Half * (k / 3 - 1)) >= 1;
-                if (Shown) Shader.SetGlobalVector(Skin, new Vector4((float)(x - shipEast), (float)(z - shipNorth), Half, 1));
+                place = new Vector2((float)(x - shipEast), (float)(z - shipNorth));
+                if (Shown) Shader.SetGlobalVector(Skin, new Vector4(place.x, place.y, Half, 1));
             }
             if (!Shown) Shader.SetGlobalVector(Skin, Vector4.zero);
         }
@@ -73,6 +102,7 @@ namespace Heliopause
         {
             Shader.SetGlobalVector(Skin, Vector4.zero);
             order?.Release();
+            if (cuts) UnityEngine.Object.Destroy(cuts);
             if (material) UnityEngine.Object.Destroy(material);
         }
     }

@@ -224,8 +224,13 @@ namespace Heliopause
             Fallback=!supported || Drop(Swing(Lip,Tilt(pitch-Grade)))>.2f;
         }
 
-        void PoseKestrel() => RampTip=PoseKestrel(upperFlight.parent,upperFlight,lowerFlight,handrails,
-            deck,toe,guards,pitch,Deployment,Overturned,pathBlocked,shutter);
+        void PoseKestrel()
+        {
+            RampTip=PoseKestrel(upperFlight.parent,upperFlight,lowerFlight,handrails,
+                deck,toe,guards,pitch,Deployment,Parked,pathBlocked,shutter);
+            // A wreck in the ground keeps its stairs in their pocket.
+            upperFlight.gameObject.SetActive(!parked || !game.Local.Embedded);
+        }
 
         internal static void OpenShutter(Transform[] shutter,float deployment)
         {

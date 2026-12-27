@@ -65,7 +65,8 @@ namespace Heliopause
             {
                 Revision=11, LostGear=9, Strikes=new[]{impact}, Ice=0x60e1, Erosion=70, Frames=new[]{broken},
                 Holes=new[]{HullDamage.Hole(point,Vector3.back,HullDamage.Pane.Windscreen,false)},
-                LostLights=new[]{point}
+                LostLights=new[]{point},
+                Scour=new HullDamage.ScourRecord { Up=new Vector3(0,.8f,-.6f),Height=1.75f,Ground=2 }
             };
             var wire=CrewDamage.Encode(state);
             for(int i=0;i<wire.Length;i++) Expect(Read(wire[..i])==null,"truncated packet");
@@ -75,9 +76,10 @@ namespace Heliopause
             var copy=Read(wire);
             Expect(copy is {Revision:11,LostGear:9,Ice:0x60e1} && copy.Strikes.Length==1 && copy.Strikes[0].Direct &&
                 copy.Strikes[0].Equals(impact) && copy.Frames.Length==1 && copy.Frames[0].Equals(broken) && copy.Erosion==70 &&
+                copy.Scour.Equals(state.Scour) &&
                 copy.Holes[0].Pane==HullDamage.Pane.Windscreen && copy.Holes[0].Rate==21 &&
                 copy.Dark(new Bounds(point,Vector3.one)) && !copy.Dark(new Bounds(Vector3.zero,Vector3.one)),
-                "contacts, scrapes, broken frames, failed lights and punctures");
+                "contacts, scrapes, broken frames, failed lights, scoured skin and punctures");
             bool Finish(byte[] packet)
             {
                 using var stream=new MemoryStream(packet);
@@ -105,8 +107,11 @@ namespace Heliopause
             var patched=Read(CrewDamage.Encode(state));
             Expect(patched.CommonPrefix(copy)==0 && patched.Strikes[0].Patched && patched.Holes.Length==0,
                 "patch closes openings and retains dents");
+            foreach(var bad in new[]{ new HullDamage.ScourRecord { Up=Vector3.up*2 },new HullDamage.ScourRecord { Up=Vector3.up,Height=float.NaN },
+                new HullDamage.ScourRecord { Up=Vector3.up,Ground=9 } })
+                Expect(Read(CrewDamage.Encode(new CrewDamage.Snapshot {Revision=12,Scour=bad}))==null,"impossible scouring");
             var clean=Read(CrewDamage.Encode(new CrewDamage.Snapshot {Revision=13}));
-            Expect(clean.CommonPrefix(patched)==0 && clean.LostGear==0 && clean.LostLights.Length==0,
+            Expect(clean.CommonPrefix(patched)==0 && !clean.Scour.Any && clean.LostGear==0 && clean.LostLights.Length==0,
                 "full repair resets retained damage");
 
             Expect(KestrelLiner.SternSeal(new Vector3(1.927f,1,-17.6f),Vector3.forward,20,out var gasket),

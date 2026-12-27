@@ -150,6 +150,22 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        // A quick picture for long series, without the timing run.
+        static IEnumerator Still(string label,Vector3 eye,Vector3 target,Vector3 up,float fov)
+        {
+            bool live=game.enabled;
+            game.enabled=false;
+            var home=(game.eyes.transform.localPosition,game.eyes.transform.localRotation,game.eyes.fieldOfView);
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,up));
+            game.eyes.fieldOfView=fov;
+            yield return Frames(24);
+            while(ShaderUtil.anythingCompiling) yield return Frames(1);
+            yield return Frames(3);
+            Save(label);
+            (game.eyes.transform.localPosition,game.eyes.transform.localRotation,game.eyes.fieldOfView)=home;
+            game.enabled=live;
+        }
+
         static IEnumerator Hold(string label)
         {
             if(Wanted(label)) yield return Settle(label);
@@ -3170,6 +3186,14 @@ namespace Heliopause
             if(Only.StartsWith("holes",StringComparison.Ordinal))
             {
                 yield return Holes();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+            // Flies into the ground again and again, so it runs alone too.
+            if(Only.StartsWith("crash",StringComparison.Ordinal))
+            {
+                yield return CrashChecks.Visit(game,Only,Still);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

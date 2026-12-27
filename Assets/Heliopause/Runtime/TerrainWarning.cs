@@ -175,7 +175,7 @@ namespace Heliopause
                 double x=east+offset.x, z=north+offset.z;
                 float water=OceanWorld.Waterline(x,z);
                 if(!OceanWorld.TryFloor(x,z,out float floor)) floor=OceanWorld.ChartHeight(x,z);
-                bool sea=floor<water-OpenOcean.Draft;
+                bool sea=floor<water-OpenOcean.Draft && !OceanWorld.DryPit(x,z);
                 if(sea && flight.Offshore && height<9)
                     water=Mathf.Lerp(flight.WaveHeight,water,t*.5f);
                 deck=sea ? water : floor+depth;

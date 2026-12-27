@@ -11,7 +11,7 @@ namespace Heliopause
 
         internal readonly Kind kind;
         internal readonly Vector3 point,inward,way;
-        internal readonly float speed,wreck,radius,depth,drag,seed;
+        internal readonly float speed,wreck,radius,depth,drag,heat,seed;
         internal readonly Color32 dust;
         internal readonly bool torn,mended;
 
@@ -34,6 +34,8 @@ namespace Heliopause
             float run=slide.magnitude;
             way=run>.05f ? slide/run : Vector3.zero;
             drag=Mathf.Clamp01(run/14);
+            // Only metal that is dragged through the ground at speed is scorched.
+            heat=kind==Kind.Blow && ground>0 ? Mathf.InverseLerp(30,130,run+speed) : 0;
             seed=Mathf.Abs(point.x*3.1f+point.y*7.7f+point.z*1.9f)%6.283f;
             dust=Ground.Tint(ground);
         }
@@ -79,16 +81,14 @@ namespace Heliopause
                 double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
                 int world=OceanWorld.World;
                 if(!OceanWorld.TryLand(world,east,north,out float height,out var normal) || game.Local.Position.y>height+19) return 0;
-                var bed=OceanWorld.Substrate(world,east,north,height,normal);
-                if(bed.y>.55f) return 1;
-                return world==3 ? 4 : OceanWorld.Biome(world)==1 ||
-                    OceanWorld.Province(east,north) is OceanWorld.Landform.Dunes or OceanWorld.Landform.SaltFlats ? 3 : 2;
+                if(GroundMatter.Bedrock(world,east,north,height,normal)>.5f) return 1;
+                return world==3 ? 4 : GroundMatter.Sandy(world,east,north) ? 3 : 2;
             }
         }
 
         internal struct Wear
         {
-            internal float crush,scrape,eaten,soil;
+            internal float crush,scrape,eaten,soil,burnt;
             internal Color32 dust;
             internal Vector3 way;
         }
@@ -182,6 +182,7 @@ namespace Heliopause
             if(scrape>wear.scrape) { wear.scrape=scrape; wear.way=way; }
             float soil=dust.a==0 ? 0 : (1-Smooth(.35f,1,r))*hold*Mathf.Clamp01(speed/16);
             if(soil>wear.soil) { wear.soil=soil; wear.dust=dust; }
+            wear.burnt=Mathf.Max(wear.burnt,heat*hold*(1-Smooth(.45f,1,r)));
         }
 
         // Metres forward of the crease, which wanders as it goes round.

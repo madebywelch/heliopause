@@ -422,8 +422,12 @@ namespace Heliopause
                 if (!TryLand(east, north, out float deck, out _)) return false;
                 elevation = deck + LandingGear.Feet[0].y;
             }
-            return elevation >= -OpenOcean.Draft;
+            return elevation >= -OpenOcean.Draft || ImpactField.Count > 0 && TryLand(east, north, out _, out _);
         }
+
+        // The floor of a hole that reaches below the level of the sea.
+        internal static bool DryPit(double east, double north) => ImpactField.Count > 0 &&
+            TryGround(east, north, out float floor) && floor < Waterline(east, north) - OpenOcean.Draft;
 
         public static bool TryLand(double east, double north, out float deck, out Vector3 normal) =>
             TryLand(World, east, north, out deck, out normal);
@@ -453,8 +457,11 @@ namespace Heliopause
                 dz = end - right;
                 y = end + (u - 1) * dx + (v - 1) * dz;
             }
+            // The sea cannot run through solid ground, so a hole inland stays dry
+            // however deep it is.
+            float intact = y;
             y += ImpactField.Contact(world, east, north, ref dx, ref dz);
-            if (y < -OpenOcean.Draft) return false;
+            if (Math.Max(y, intact) < -OpenOcean.Draft) return false;
             deck = y - LandingGear.Feet[0].y;
             normal = new Vector3(-dx, Spacing, -dz).normalized;
             return true;

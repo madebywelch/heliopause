@@ -6,24 +6,25 @@ using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
-    // Guests report contact impulses, never depths or excavated volumes.
-    // The host solves them against earlier cuts. A cursor per crew member
-    // streams that same ordered history for live play and late joins.
+    // The host owns the ground. Guests report contact impulses, and the strokes
+    // their own ships ploughed, and see both once the host has put them in order.
+    // A stroke is 29 bytes with its world and its place in the list, and goes to
+    // each pilot once. The host alone decides what replaces what. A late join
+    // first gets the ground as it is. A still world sends nothing.
     internal sealed class CrewTerrain : CrewReplica
     {
-        const int Limit=8192, Batch=48, MarkBytes=37, RequestBytes=54;
+        const int Batch=96, MarkBytes=GroundStroke.Bytes+3, StrikeBytes=54, StrokeBytes=GroundStroke.Bytes+5;
         sealed class Cursor
         {
-            internal int sent;
+            internal readonly Queue<(int world,int slot,GroundStroke mark)> due=new();
             internal uint request;
         }
 
         readonly Dictionary<int,Cursor> cursors=new();
-        readonly List<(int world,ImpactField.Scar mark)> history=new();
         readonly Queue<byte[]> pending=new();
-        readonly (int world,ImpactField.Scar mark)[] incoming=new (int,ImpactField.Scar)[Batch];
-        int applied;
+        readonly (int world,int slot,GroundStroke mark)[] incoming=new (int,int,GroundStroke)[Batch];
         uint submitted;
+        float listening;
         internal bool Host => crew.IsHost;
 
         internal CrewTerrain(CrewSession crew,Expedition game):base(crew,game)
@@ -36,20 +37,25 @@ namespace Heliopause
             if(ImpactField.Network==this) ImpactField.Network=null;
         }
 
-        internal bool Commit(int world,in ImpactField.Scar mark)
+        internal void Accepted(int world,int slot,in GroundStroke mark)
         {
-            if(!Host || history.Count>=Limit) return false;
-            history.Add((world,mark));
+            foreach(var cursor in cursors.Values) cursor.due.Enqueue((world,slot,mark));
+        }
+
+        bool Submit(int size,Action<BinaryWriter> body)
+        {
+            if(Host || crew.Visiting || pending.Count>=16) return false;
+            using var bytes=new MemoryStream(size);
+            using var w=new BinaryWriter(bytes);
+            w.Write(++submitted);
+            body(w);
+            pending.Enqueue(bytes.ToArray());
             return true;
         }
 
         internal bool Propose(int world,double x,double z,Vector3 velocity,Vector3 normal,
-            float penetration,float impulse,bool gear,bool scrape)
+            float penetration,float impulse,bool gear,bool scrape) => Submit(StrikeBytes,w=>
         {
-            if(Host || crew.Visiting || pending.Count>=16 || applied>=Limit) return false;
-            using var bytes=new MemoryStream(RequestBytes);
-            using var w=new BinaryWriter(bytes);
-            w.Write(++submitted);
             w.Write((byte)world);
             w.Write(x);
             w.Write(z);
@@ -62,12 +68,17 @@ namespace Heliopause
             w.Write(Mathf.Clamp(penetration,0,2));
             w.Write(Mathf.Clamp(impulse,0,500000));
             w.Write((byte)((gear?1:0)|(scrape?2:0)));
-            pending.Enqueue(bytes.ToArray());
-            return true;
-        }
+        });
+
+        internal bool Propose(int world,GroundStroke stroke) => Submit(StrokeBytes,w=>
+        {
+            w.Write((byte)world);
+            stroke.Write(w);
+        });
 
         internal override void Tick(float dt,bool publish)
         {
+            listening+=dt;
             if(!publish) return;
             if(!Host)
             {
@@ -77,82 +88,100 @@ namespace Heliopause
             foreach(var pair in cursors) Flush(pair.Key,pair.Value);
         }
 
-        internal override void Joined(int peer)
-        {
-            if(!cursors.TryGetValue(peer,out var cursor)) cursors.Add(peer,cursor=new Cursor());
-            Flush(peer,cursor);
-        }
+        internal override void Joined(int peer) => Flush(peer,Track(peer));
 
         internal override void Left(int peer) => cursors.Remove(peer);
 
+        Cursor Track(int peer)
+        {
+            if(cursors.TryGetValue(peer,out var cursor)) return cursor;
+            cursors.Add(peer,cursor=new Cursor());
+            foreach(var mark in ImpactField.Everything()) cursor.due.Enqueue(mark);
+            return cursor;
+        }
+
         void Flush(int peer,Cursor cursor)
         {
-            int n=Math.Min(Batch,history.Count-cursor.sent);
-            if(n<=0) return;
-            using var bytes=new MemoryStream(3+n*MarkBytes);
+            int n=Math.Min(Batch,cursor.due.Count);
+            if(n==0) return;
+            using var bytes=new MemoryStream(1+n*MarkBytes);
             using var w=new BinaryWriter(bytes);
-            w.Write((ushort)cursor.sent);
             w.Write((byte)n);
             for(int i=0;i<n;i++)
             {
-                var (world,m)=history[cursor.sent+i];
+                var (world,slot,mark)=cursor.due.Dequeue();
                 w.Write((byte)world);
-                w.Write(m.east);
-                w.Write(m.north);
-                w.Write(m.depth);
-                w.Write(m.radius);
-                w.Write(m.axis.x);
-                w.Write(m.axis.y);
-                w.Write(m.length);
+                w.Write((ushort)slot);
+                mark.Write(w);
             }
             Send(bytes.ToArray(),peer);
-            cursor.sent+=n;
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             long length=reader.BaseStream.Length-reader.BaseStream.Position;
-            if(Host) return source>0 && length==RequestBytes ? Request(source,reader) : Verdict.Malformed;
-            if(source!=0 || length<3) return Verdict.Malformed;
-            int start=reader.ReadUInt16(), count=reader.ReadByte();
-            if(count is <1 or >Batch || length!=3+MarkBytes*count || start>applied || start+count>Limit)
-                return Verdict.Malformed;
+            if(Host) return source>0 && (length==StrikeBytes || length==StrokeBytes) ?
+                Request(source,reader,length==StrokeBytes) : Verdict.Malformed;
+            if(source!=0 || length<1) return Verdict.Malformed;
+            int count=reader.ReadByte();
+            if(count is <1 or >Batch || length!=1+MarkBytes*count) return Verdict.Malformed;
+            Span<int> known=stackalloc int[WorldCount];
+            for(int i=0;i<WorldCount;i++) known[i]=ImpactField.Strokes(i);
             for(int i=0;i<count;i++)
             {
                 int world=reader.ReadByte();
-                double x=reader.ReadDouble(),z=reader.ReadDouble();
-                float depth=reader.ReadSingle(),radius=reader.ReadSingle();
-                var axis=new Vector2(reader.ReadSingle(),reader.ReadSingle());
-                float run=reader.ReadSingle();
-                if(!Place.Valid(world,x,z) || !(depth is >0 and <=5) || !(radius is >=3 and <=16.5f) ||
-                    !(axis.sqrMagnitude is >=.995f and <=1.005f) || !(run is >=0 and <=49)) return Verdict.Malformed;
-                incoming[i]=(world,new ImpactField.Scar(world,x,z,depth,radius,axis,run));
+                int slot=reader.ReadUInt16();
+                if(world>=WorldCount || slot>known[world] || slot>=ImpactField.Limit) return Verdict.Malformed;
+                if(slot==known[world]) known[world]++;
+                var mark=GroundStroke.Read(reader,world);
+                if(!mark.Valid) return Verdict.Malformed;
+                incoming[i]=(world,slot,mark);
             }
             // Nothing touches terrain until every mark in this batch validates.
-            while(applied<start+count)
+            for(int i=0;i<count;i++)
             {
-                var (world,mark)=incoming[applied-start];
-                ImpactField.Apply(world,mark);
-                applied++;
+                var (world,slot,mark)=incoming[i];
+                ImpactField.Apply(world,slot,mark);
+                // The history of a late join arrives silently.
+                if(listening>3) game.weather.Crash.Echo(game,world,mark);
             }
             return Verdict.Applied;
         }
 
-        Verdict Request(int source,BinaryReader reader)
+        Verdict Request(int source,BinaryReader reader,bool ploughed)
         {
             uint sequence=reader.ReadUInt32();
             int world=reader.ReadByte();
-            double x=reader.ReadDouble(),z=reader.ReadDouble();
-            var velocity=new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
-            var normal=new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
-            float penetration=reader.ReadSingle(),impulse=reader.ReadSingle();
-            byte flags=reader.ReadByte();
+            if(world>=WorldCount) return Verdict.Malformed;
+            GroundStroke stroke=default;
+            double x,z;
+            var velocity=Vector3.zero;
+            var normal=Vector3.up;
+            float penetration=0,impulse=0;
+            byte flags=0;
+            if(ploughed)
+            {
+                stroke=GroundStroke.Read(reader,world);
+                x=stroke.east;
+                z=stroke.north;
+                if(!stroke.Valid) return Verdict.Malformed;
+            }
+            else
+            {
+                x=reader.ReadDouble();
+                z=reader.ReadDouble();
+                velocity=new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
+                normal=new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
+                penetration=reader.ReadSingle();
+                impulse=reader.ReadSingle();
+                flags=reader.ReadByte();
+            }
             if(sequence==0 || !Place.Valid(world,x,z) || !(velocity.sqrMagnitude<=360000f*360000f) ||
                 !(normal.sqrMagnitude is >=.995f and <=1.005f) || !(penetration is >=0 and <=2) ||
                 !(impulse is >=0 and <=500000) || flags>3) return Verdict.Malformed;
             var pilot=Pilot(source);
             if(pilot==null) return Verdict.Ignored;
-            if(!cursors.TryGetValue(source,out var cursor)) cursors.Add(source,cursor=new Cursor());
+            var cursor=Track(source);
             if(sequence<=cursor.request) return Verdict.Ignored;
             if(sequence!=cursor.request+1) return Verdict.Malformed;
             cursor.request=sequence;
@@ -161,10 +190,18 @@ namespace Heliopause
             // The accompanying pose is post-impact. Allow for hull length
             // and a short slide, including from dry land into the water.
             double dx=x-f.Latitude*Radius,dz=Math.IEEERemainder(z-f.Longitude*Radius,2*Math.PI*Radius);
-            double reach=42+Math.Min(200,velocity.magnitude*.12);
+            double reach=ploughed ? 160 : 42+Math.Min(200,velocity.magnitude*.12);
             if(dx*dx+dz*dz>reach*reach || !TryLand(world,x,z,out float deck,out _) ||
                 Math.Abs(f.Altitude-deck)>reach) return Verdict.Ignored;
-            ImpactField.Strike(world,x,z,velocity,normal,penetration,impulse,(flags&1)!=0,(flags&2)!=0);
+            if(!ploughed)
+            {
+                ImpactField.Strike(world,x,z,velocity,normal,penetration,impulse,(flags&1)!=0,(flags&2)!=0);
+                return Verdict.Applied;
+            }
+            // Only a hull or its crew can have made it.
+            if(stroke.radius>60 || stroke.depth is <0 or >80 || stroke.length>80 || stroke.swell>20) return Verdict.Ignored;
+            if(ImpactField.Lay(world,stroke)!=ImpactField.Laid.Done) return Verdict.Ignored;
+            game.weather.Crash.Echo(game,world,stroke);
             return Verdict.Applied;
         }
     }

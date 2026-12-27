@@ -20,6 +20,7 @@ namespace Heliopause
         bool onFoot;
         public Squall LocalAir => onFoot ? walkingAir : Airflow;
         public EngineWash exhaust;
+        internal readonly CrashPlume Crash=new();
         public OpenOcean sea;
         public StormAudio StormSound { get; private set; }
         public Soundscape Surroundings { get; private set; }
@@ -170,6 +171,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_CloudLayer", new Vector4(bottom, top, storm, mist));
             var hullWind = onFoot ? inverse * Vector3.ClampMagnitude(Airflow.Wind - game.Local.Velocity, 36) : wind;
             exhaust.Simulate(game,atmosphere,hullWind,dt);
+            Crash.Tick(game,dt);
 
             FlightScenery.Apply(game,latitude, angle, height, rotation);
             // All visible grids follow a walking observer. Leave the deck as
@@ -177,6 +179,7 @@ namespace Heliopause
             GroundObserver = new Vector2(observer.x, observer.z);
             Shader.SetGlobalVector("_GroundObserver", observer);
             islands.Update(east, north, height, inverse, game.Local.Velocity, observer, air.Wind, air.Rain);
+            Crash.Press(game);
             bool nearby = altitude < OceanWorld.LocalRange;
             if (sea.gameObject.activeSelf != nearby) sea.gameObject.SetActive(nearby);
             if (nearby)
@@ -185,7 +188,9 @@ namespace Heliopause
             var up = inverse * Vector3.up;
             // Use the hull's sampled waterplane, so the glass and rain do not
             // submerge at mean sea level as the ship drops into a trough.
-            float surfaceLevel = game.WaterSite && height < 9 ? game.Local.WaveHeight : OceanWorld.Waterline(east, north);
+            // A wreck or a hole inland can lie below the datum of a distant sea.
+            bool dry = game.Local.Embedded || height + observer.y < 20 && OceanWorld.DryPit(east + observer.x, north + observer.z);
+            float surfaceLevel = dry ? height - 100 : game.WaterSite && height < 9 ? game.Local.WaveHeight : OceanWorld.Waterline(east, north);
             float seaDistance = height + OpenOcean.Draft - surfaceLevel;
             Shader.SetGlobalVector("_WaterPlane", new Vector4(up.x, up.y, up.z, seaDistance));
 
@@ -331,6 +336,8 @@ namespace Heliopause
             Shader.SetGlobalFloat("_KestrelWeather",vessel.IsSounder?2:1);
         }
 
+        internal void Part(Collider body,bool open) => islands?.Part(body,open);
+
         void OnEnable()
         {
             if(pressureShell) BindShell();
@@ -344,6 +351,7 @@ namespace Heliopause
             shafts?.Dispose();
             clouds?.Dispose();
             fronts.Dispose();
+            Crash.Dispose();
             islands?.Dispose();
         }
 

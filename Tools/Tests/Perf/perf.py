@@ -98,7 +98,7 @@ def play(app, out, patience=0):
 def survey(app, out, source):
     # Both ships, because they draw different machinery. The second run adds
     # what the first one met.
-    os.environ["HELIOPAUSE_PERF_LEGS"] = "cabin,foot,climb,survey"
+    os.environ["HELIOPAUSE_PERF_LEGS"] = "cabin,foot,climb,survey,crash"
     os.environ.pop("HELIOPAUSE_PERF_STATES", None)
     for ship in ("Kestrel", "Sounder"):
         os.environ["HELIOPAUSE_SHIP"] = ship

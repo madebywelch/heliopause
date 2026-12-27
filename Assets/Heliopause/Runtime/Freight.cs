@@ -13,7 +13,7 @@ namespace Heliopause
         public int FreightPeer => Crew?.Active==true ? Crew.LocalPeer : 0;
         public bool FreightLanded => Crew?.Visiting==true ? Crew.FreightLanded :
             !AtTitle && !Lost && !Route.Active && !Route.Assisting && !Route.Waiting &&
-            !InOrbit && !Hovering && !WaterSite && !Local.Tumbling && !steps.Overturned && PilotSpeed<1;
+            !InOrbit && !Hovering && !WaterSite && !Local.Tumbling && (!steps.Overturned || Local.Embedded) && PilotSpeed<1;
 
         int freightSlot;
         FreightAction freightAction;

@@ -22,7 +22,8 @@ namespace Heliopause
         {
             public int x = int.MinValue, z, world, reservationEpoch;
             public uint seed;
-            public Mesh mesh, outcrops, spare, spareRock;
+            public Mesh mesh, outcrops, spare, spareRock, clods;
+            public MeshRenderer strewn;
             public MeshCollider collider, rock;
             public MeshRenderer renderer;
             public DuneRocks.Rubble rubble; // Set where a sand sea has been
@@ -58,6 +59,8 @@ namespace Heliopause
         float[] heights;
         readonly ImpactPatch patch = new();
         readonly ShoreBuilder.Geometry fractures;
+        readonly List<(int first, float x, float z)> seats = new();
+        Cell strewing;
         readonly Texture2D floor;
         readonly float[] atlas = new float[AtlasSize * AtlasSize];
         readonly int[] indices = new int[6 * Quads * Quads];
@@ -68,7 +71,8 @@ namespace Heliopause
         readonly CrestDrift crests = new();
         readonly DuneRocks rocks;
         readonly DuneSkin skin;
-        bool atlasDirty;
+        readonly DuneSkin.Lay carve;
+        bool atlasDirty, recut;
 
         public IslandStream(Material material)
         {
@@ -79,6 +83,7 @@ namespace Heliopause
             region = new RegionalTerrain(material);
             rocks = new DuneRocks(material);
             skin = new DuneSkin(material);
+            carve = Carve;
             fractures = new ShoreBuilder.Geometry(Ground, streamed: true);
             floor = new Texture2D(AtlasSize, AtlasSize, GraphicsFormat.R32_SFloat, TextureCreationFlags.None)
             {
@@ -164,6 +169,8 @@ namespace Heliopause
                     float reach = radius + 7;
                     if (x < -reach || z < -reach || x > Side + reach || z > Side + reach) continue;
                     cell.changed = true;
+                    // The gravel of a desert is not in the footprint.
+                    if (cell.rubble != null) { cell.shiftRock = true; continue; }
                     foreach (var rock in cell.footprint)
                     {
                         double dx = x - rock.x, dz = z - rock.z, r = radius + rock.y;
@@ -360,6 +367,8 @@ namespace Heliopause
         {
             Shader.SetGlobalMatrix(Frame, root.localToWorldMatrix);
             skin.Update(east, north, altitude, observer, radius);
+            skin.Carve(recut, east, north, carve);
+            recut = false;
             // The skin throws its own shadow. Two surfaces a hand apart would shade
             // one another.
             var mode = skin.Shown ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
@@ -372,6 +381,41 @@ namespace Heliopause
                 var middle = cell.tile + Vector2.one * (Side * .5f) - viewer;
                 cell.away = Mathf.Max(0, Mathf.Max(Mathf.Abs(middle.x), Mathf.Abs(middle.y)) - Side * .5f);
             }
+        }
+
+        // Lets a person aboard pass through the ground, or touch it again. Tiles come
+        // and go, so this has to be asked for in every frame while it lasts.
+        public void Part(Collider body, bool open)
+        {
+            foreach (var cell in cells)
+            {
+                if (cell.collider && cell.collider.enabled) Physics.IgnoreCollision(body, cell.collider, open);
+                if (cell.rock && cell.rock.enabled) Physics.IgnoreCollision(body, cell.rock, open);
+            }
+        }
+
+        // The metre lattice of every published hole, for the finer grid.
+        bool Carve(double east, double north, Vector2[] into, int row)
+        {
+            bool any = false;
+            foreach (var cell in cells)
+            {
+                if (!cell.land || !cell.Current || cell.cuts == null) continue;
+                double dx = east - cell.x * (double)Side, dz = north - cell.z * (double)Side;
+                if (dx > Side || dz > Side || dx + row <= 0 || dz + row <= 0) continue;
+                int x0 = (int)dx, z0 = (int)dz, slot = AtlasSlot(cell.x, cell.z);
+                for (int z = System.Math.Max(0, z0); z <= System.Math.Min(Side, z0 + row - 1); z++)
+                for (int x = System.Math.Max(0, x0); x <= System.Math.Min(Side, x0 + row - 1); x++)
+                {
+                    int i = Mathf.Min(x / Spacing, Quads - 1), j = Mathf.Min(z / Spacing, Quads - 1);
+                    float u = x / (float)Spacing - i, v = z / (float)Spacing - j, cut = cell.cuts[z * (Side + 1) + x];
+                    float whole = Triangle(cell.heights, (j + 1) * Padded + i + 1, Padded, u, v);
+                    float bed = Triangle(atlas, slot + j * AtlasSize + i, AtlasSize, u, v);
+                    into[(z - z0) * row + x - x0] = new Vector2(whole + cut - bed, cut);
+                }
+                any = true;
+            }
+            return any;
         }
 
         void DrawDesert()
@@ -425,7 +469,7 @@ namespace Heliopause
         {
             heights = cell.heights;
             int x = cell.x, z = cell.z;
-            if (cell.land && !patch.Sample(cell) && cell.changed)
+            if (cell.land && !patch.Sample(cell) && cell.changed && !Wreck.Near(x * (double)Side, z * (double)Side, Side))
             {
                 // A long skid can pass beside a tile within the event radius.
                 // Leave its mesh and collider live when no sample moved.
@@ -440,10 +484,15 @@ namespace Heliopause
                 for (int i = 0; i < Stride; i++)
                 {
                     float floorY = heights[(j + 1) * Padded + i + 1];
-                    if (cell.cuts != null) floorY += ImpactPatch.Delta(cell.cuts, i * Spacing, j * Spacing);
+                    if (cell.cuts != null)
+                    {
+                        // This atlas is the bed of the sea. A dry hole is no part of it.
+                        float dry = Mathf.Min(floorY, -OpenOcean.Draft + .05f);
+                        floorY = Mathf.Max(floorY + ImpactPatch.Delta(cell.cuts, i * Spacing, j * Spacing), dry > -OpenOcean.Draft ? dry : -100);
+                    }
                     atlas[slot + j * AtlasSize + i] = floorY;
                 }
-                atlasDirty = true;
+                atlasDirty = recut = true;
             }
             if (!cell.land)
             {
@@ -498,6 +547,7 @@ namespace Heliopause
             PrepareCollider(cell.mesh, cell.collider);
             cell.renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             if (!cell.changed || cell.shiftRock) Outcrops(cell);
+            Strew(cell);
             // Publish only after the renderer, collider and outcrops are
             // ready. A failed build remains ineligible for flora and retries.
             cell.changed = cell.shiftRock = false;
@@ -514,9 +564,31 @@ namespace Heliopause
             return Triangle(heights, j * Padded + i, Padded, u - i, v - j);
         }
 
+        float Surface(float x, float z) => Ground(x, z) + (strewing.cuts == null ? 0 :
+            ImpactPatch.Delta(strewing.cuts, Mathf.Clamp(x, 0, Side), Mathf.Clamp(z, 0, Side)));
+
+        void Strew(Cell cell)
+        {
+            strewing = cell;
+            bool any = !cell.reserve && cell.cuts != null && patch.Strew(cell, Surface);
+            if (cell.strewn) cell.strewn.enabled = any;
+            if (!any) return;
+            if (!cell.strewn)
+            {
+                var pile = new GameObject("Clods");
+                pile.transform.SetParent(cell.collider.transform, false);
+                cell.clods = new Mesh { name = "Clods" };
+                pile.AddComponent<MeshFilter>().sharedMesh = cell.clods;
+                cell.strewn = pile.AddComponent<MeshRenderer>();
+                cell.strewn.sharedMaterial = basalt;
+            }
+            patch.Upload(cell.clods);
+        }
+
         void Outcrops(Cell cell)
         {
             fractures.Clear();
+            seats.Clear();
             cell.footprint.Clear();
             var random = new System.Random(unchecked((int)SiteSeed(World, cell.x, cell.z)));
             float Unit() => (float)random.NextDouble();
@@ -565,6 +637,7 @@ namespace Heliopause
                     var centre = new Vector3(x, h - rise * .24f, z);
                     // The outer ring plus its basal flare spans 1.91 radii.
                     cell.footprint.Add(new Vector3(x, size * 1.23f, z));
+                    seats.Add((fractures.Count, x, z));
                     fractures.Stack(random, centre, size * .63f, rise * 1.8f, yaw);
                     continue;
                 }
@@ -584,6 +657,7 @@ namespace Heliopause
                     var basePoint = new Vector3(px, Ground(px, pz) - height * .21f, pz);
                     float breadth = (bedding ? .19f : ejecta ? .65f : .34f) + .33f * Unit();
                     cell.footprint.Add(new Vector3(px, radius * 1.72f, pz));
+                    seats.Add((fractures.Count, px, pz));
                     fractures.Rock(random, basePoint, radius, radius * breadth, height,
                         yaw + .38f * (Unit() - .5f), k == 0 ? 10 : 7);
                 }
@@ -613,7 +687,7 @@ namespace Heliopause
             else fractures.Fill(cell.outcrops);
             double east = cell.x * (double)Side, north = cell.z * (double)Side;
             if (!desert && ImpactField.Intersects(east - 7, north - 7, east + Side + 7, north + Side + 7))
-                patch.Settle(cell);
+                patch.Settle(cell, seats);
             PrepareCollider(cell.outcrops, cell.rock);
         }
 
@@ -625,6 +699,8 @@ namespace Heliopause
             double east = cell.x * (double)Side, north = cell.z * (double)Side;
             bool cut = ImpactField.Intersects(east - 7, north - 7, east + Side + 7, north + Side + 7);
             float Floor(float x, float z) => Ground(x, z) + (cut ? ImpactField.Sample(east + x, north + z) : 0);
+            // What lay where the ground was turned over went under with it.
+            bool Gone(float x, float z) => cut && ImpactField.Intensity(east + x, north + z) > .42f;
             var rubble = cell.rubble;
             bool wall = Ledges(cell, random, Floor);
             var wind = Trade(World);
@@ -643,15 +719,16 @@ namespace Heliopause
                 var half = new Vector3(size * (.85f + .5f * Unit()), size * (.50f + .32f * Unit()), size * (.70f + .3f * Unit()));
                 float floor = Floor(x, z), buried = .28f + .34f * Unit();
                 var kind = size > 1 ? DuneRocks.Kind.Boulder : size > .34f ? DuneRocks.Kind.Block : DuneRocks.Kind.Stone;
-                if (size > .3f) cell.footprint.Add(new Vector3(x, size * 1.4f, z));
+                bool gone = Gone(x, z);
+                if (size > .3f && !gone) cell.footprint.Add(new Vector3(x, size * 1.4f, z));
                 // On a slope a block settles flat against it, its short side uphill.
                 float turn = grade > .10f ? Mathf.Atan2(-dx, dz) + .7f * (Unit() - .5f) : 6.28f * Unit();
                 rubble.Add(kind, new Vector3(x, floor + half.y * (1 - 2 * buried), z), half, turn,
                     .4f * (Unit() - .5f) - (grade > .10f ? Mathf.Atan(grade) : 0),
-                    random.Next(1000), 90 * Unit(), 90 + 400 * size, size > .3f);
+                    random.Next(1000), 90 * Unit(), 90 + 400 * size, size > .3f, gone);
                 if (size > .55f && loose > .5f)
                     rubble.Add(DuneRocks.Kind.Drift, new Vector3(x, floor, z),
-                        new Vector3(size, half.y * (.12f + .14f * Unit()), size * .95f), lee + .2f * (Unit() - .5f), 0, 0, 0, 1000, false);
+                        new Vector3(size, half.y * (.12f + .14f * Unit()), size * .95f), lee + .2f * (Unit() - .5f), 0, 0, 0, 1000, false, gone);
             }
             for (int i = 0; i < 90; i++)
             {
@@ -671,7 +748,7 @@ namespace Heliopause
                     var half = new Vector3(size * (.9f + .7f * Unit()), size * (.45f + .35f * Unit()), size);
                     rubble.Add(DuneRocks.Kind.Stone, new Vector3(px, Floor(px, pz) + half.y * (.1f + .5f * Unit()), pz), half,
                         6.28f * Unit(), .6f * (Unit() - .5f), random.Next(1000), 90 * Unit(),
-                        Mathf.Min(DuneRocks.StoneReach, 10 + 650 * size), false);
+                        Mathf.Min(DuneRocks.StoneReach, 10 + 650 * size), false, Gone(px, pz));
                 }
             }
         }
@@ -729,9 +806,10 @@ namespace Heliopause
                         // Reach the ground where that falls away in front.
                         thick = Mathf.Clamp(top - floor(middle.x + fall.x * (proud + 1), middle.y + fall.y * (proud + 1)) + .5f, thick, 8);
                         var root = new Vector3(middle.x + fall.x * proud, top, middle.y + fall.y * proud);
-                        cell.footprint.Add(new Vector3(middle.x, 2.5f, middle.y));
+                        bool gone = ImpactField.Count > 0 && ImpactField.Intensity(east + middle.x, north + middle.y) > .42f;
+                        if (!gone) cell.footprint.Add(new Vector3(middle.x, 2.5f, middle.y));
                         cell.rubble.Add(DuneRocks.Kind.Ledge, root, new Vector3((to - from).magnitude * Spacing + 2.2f, thick, 5.5f + 1.5f * Unit()),
-                            Mathf.Atan2(-fall.x, fall.y) + .10f * (Unit() - .5f), 0, random.Next(1000), 2.4f * (Unit() - .5f), 1000, true);
+                            Mathf.Atan2(-fall.x, fall.y) + .10f * (Unit() - .5f), 0, random.Next(1000), 2.4f * (Unit() - .5f), 1000, true, gone);
                     }
                 }
             }
@@ -762,6 +840,7 @@ namespace Heliopause
                 if (cell.outcrops) Object.Destroy(cell.outcrops);
                 if (cell.spare) Object.Destroy(cell.spare);
                 if (cell.spareRock) Object.Destroy(cell.spareRock);
+                if (cell.clods) Object.Destroy(cell.clods);
             }
             if (root) Object.Destroy(root.gameObject);
         }

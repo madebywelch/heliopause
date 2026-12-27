@@ -54,7 +54,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Footprint shape, tyre marks, springs, breath, clouds, sound | Nobody. Derived. | Never sent |
 | Session time, pilot numbers, landing sites | Host | Welcome, then a probe once a second |
 | Party, boarding, names, docks, test weather front | Host | Roster, when it changes |
-| Craters, felled trees, deaths | Host. Guests ask. | Log |
+| Changes to the ground, felled trees, deaths | Host. Guests ask. | Log |
 | Ship collisions | Host | Log |
 | Ship pose, drive, doors, air, water, reactor | Its pilot | Snapshot |
 | A pilot's body | That pilot | Snapshot, on a deck or at a `Place` |

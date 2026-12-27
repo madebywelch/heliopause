@@ -37,6 +37,7 @@ Shader "Heliopause/Wet Basalt"
             #include "../Shaders/CloudShadow.hlsl"
             #include "../Shaders/SurfaceBRDF.hlsl"
             #include "Regional.hlsl"
+            #include "ShipVolume.hlsl"
             #include "ContactSurface.hlsl"
             #include "SandPass.hlsl"
             TEXTURE2D(_Height); SAMPLER(sampler_Height);
@@ -48,13 +49,15 @@ Shader "Heliopause/Wet Basalt"
                 float3 normal : TEXCOORD1;
                 float4 weather : TEXCOORD2;
                 half4 cover : TEXCOORD3;
+                half2 broken : TEXCOORD4;
             };
 
             Vertex Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR,
-                        float2 spacing : TEXCOORD0, float4 cover : TEXCOORD1)
+                        float2 spacing : TEXCOORD0, float4 cover : TEXCOORD1, float2 broken : TEXCOORD2)
             {
                 Vertex o;
                 o.cover = cover;
+                o.broken = broken;
                 if (spacing.x >= 4)
                 {
                     float2 offset = RegionalOffset(position.xz,spacing);
@@ -119,7 +122,8 @@ Shader "Heliopause/Wet Basalt"
                 // texture domain, independent of their pooled object transforms.
                 if (island>.5)
                 {
-                    ClipContact(seaUV,local.y,dist);
+                    ClipContact(seaUV,local.y,dist,i.broken.y);
+                    ClipHull(p);
                     local.xz = seaUV + _WaveOffset.zw;
                 }
                 else
@@ -127,6 +131,15 @@ Shader "Heliopause/Wet Basalt"
                     float mean = -_SurfDomain.x;
                     clip(local.y-mean+lerp(1.65,0,smoothstep(58,109,dist)));
                     clip(580-dist);
+                    ClipHull(p);
+                }
+                // The maps lie flat on the ground and would run down the sides of a
+                // clod. Lean them towards each of its faces instead.
+                bool lump = i.broken.y>1.5;
+                if (lump)
+                {
+                    float3 side = cross(ddy(local),ddx(local));
+                    local.xz -= sign(side.xz*dot(side,v))*local.y;
                 }
                 // Boots displace loose ground. Shade the point where the view
                 // ray meets the displaced soil instead of the flat triangle.
@@ -139,7 +152,6 @@ Shader "Heliopause/Wet Basalt"
                     local.xz += tread.slide;
                     seaUV += tread.slide;
                 }
-                float4 scar = ExcavatedStone(seaUV,dist/max(1,_ScreenParams.y));
                 float2 screenUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screenUV,false);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p,false),p,half4(1,1,1,1),true,false);
@@ -147,10 +159,18 @@ Shader "Heliopause/Wet Basalt"
                 float3 sandColor = 0;
                 float2 arcX = ddx(seaUV), arcY = ddy(seaUV);
                 DuneSample dune = ReadDunes(seaUV,arcX,arcY);
+                // Grass already encodes the slope and wind exposure at its
+                // roots. Preserve that cover as the surface turns over a lip.
+                float ground = saturate(32*dot(i.cover.xyz,float3(1,1,1)));
+                // Rock stacks stand in broken ground as they are, and a sod keeps its turf.
+                bool known = island>.5 && i.broken.y>.5;
+                float4 scar = ExcavatedStone(float3(seaUV.x,local.y,seaUV.y),dist/max(1,_ScreenParams.y),
+                    known ? i.broken.x : -1,lump,dune.share*dune.cover);
+                if (island>.5) scar.a *= (known ? 1 : ground)*step(-.5,i.broken.x);
                 [branch] if (island>.5 && dune.share>0)
                 {
                     // The finer grid of DuneSkin.shader takes over near the eye.
-                    if (_DuneSkin.w>0 && all(abs(seaUV-tread.slide-_DuneSkin.xy)<_DuneSkin.z)) discard;
+                    if (_DuneSkin.w>0 && !lump && all(abs(seaUV-tread.slide-_DuneSkin.xy)<_DuneSkin.z)) discard;
                     SandScene scene = (SandScene)0;
                     scene.normal = n;
                     // A loose rock has no soil weights.
@@ -208,18 +228,19 @@ Shader "Heliopause/Wet Basalt"
                 // grain. Rock stacks have no TEXCOORD1 (zero XYZ, platform-specific W).
                 float fissures = smoothstep(.22,.70,i.cover.z);
                 float pocket = .34*(split.g-.5) + .25*(cavities-.5) + .21*(gritBand.r-.5);
-                // Grass already encodes the slope and wind exposure at its
-                // roots. Preserve that cover as the surface turns over a lip.
-                float ground = saturate(32*dot(i.cover.xyz,float3(1,1,1)));
                 float turf = smoothstep(.078,.48,i.cover.x*(1+.52*pocket));
                 float soil = ground*smoothstep(.36,.65,n.y)
                            * smoothstep(.11,.69,i.cover.w-.32*i.cover.y+.67*pocket);
                 // A boot crushes the turf and bares the packed soil below it.
                 turf *= 1-.82*tread.packing;
                 soil = max(soil,ground*tread.packing);
+                // Ground that a hull or a blade has turned over is bare and rough.
+                turf *= 1-scar.a;
+                soil = max(soil,ground*scar.a);
                 float blanket = lerp(soil,1,turf);
                 // Slopes and thin soil shed fines and leave the gravel behind.
                 float gravel = saturate(.75*i.cover.y+.55*smoothstep(.42,.70,gritBand.r+.28*(split.r-.5))-.15);
+                gravel = max(gravel,.85*scar.a);
                 Litter litter = (Litter)0;
                 litter.tone = litter.shade = 1;
                 // Whatever trod here drove the loose pieces under.
@@ -325,11 +346,11 @@ Shader "Heliopause/Wet Basalt"
                     albedo = lerp(albedo,tint*earth,wash*(.48+.35*blanket)*(1-.62*turned));
                     gloss = lerp(gloss,.52,wash*region.w*soil*.72);
                 }
-                albedo = lerp(albedo,dot(albedo,float3(.30,.59,.11))*float3(1.02,1,.95),.72*litter.stone)*litter.tone;
-                gloss = lerp(gloss,.30,litter.stone*(1-pool));
                 float rubble = (.73+.55*cavities)*(1-.36*joint-.28*fine);
                 albedo = lerp(albedo,scar.rgb*rubble,scar.a);
                 gloss = lerp(gloss,.13+.35*_RainAmount,scar.a);
+                albedo = lerp(albedo,dot(albedo,float3(.30,.59,.11))*float3(1.02,1,.95),.72*litter.stone)*litter.tone;
+                gloss = lerp(gloss,.30,litter.stone*(1-pool));
 
                 // Match the moving sea height on the rock itself. A dark wet
                 // band above it is broken by a narrow rim of aerated seawater.
@@ -421,6 +442,7 @@ Shader "Heliopause/Wet Basalt"
             #include "../Shaders/CloudShadow.hlsl"
             #include "SeaState.hlsl"
             #include "Regional.hlsl"
+            #include "ShipVolume.hlsl"
             #include "ContactSurface.hlsl"
 
             struct Vertex
@@ -428,27 +450,28 @@ Shader "Heliopause/Wet Basalt"
                 float4 positionCS : SV_POSITION;
                 float3 pos : TEXCOORD0;
                 float3 normal : TEXCOORD1;
-                float island : TEXCOORD2;
+                float2 island : TEXCOORD2; // streamed ground, dry below the sea
             };
 
-            Vertex Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR)
+            Vertex Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR, float2 broken : TEXCOORD2)
             {
                 Vertex o;
                 o.pos = ContactSurface(position.xyz,weather);
                 o.positionCS = TransformWorldToHClip(o.pos);
                 o.normal = normal;
-                o.island = weather.b;
+                o.island = float2(weather.b,broken.y);
                 return o;
             }
 
             half4 Frag(Vertex i) : SV_Target
             {
+                ClipHull(i.pos);
                 float2 xz = TransformWorldToObjectDir(i.pos,false).xz, dx = ddx(xz), dy = ddy(xz);
-                [branch] if (i.island>.5)
+                [branch] if (i.island.x>.5)
                 {
-                    ClipContact(xz,TransformWorldToObject(i.pos).y,distance(_WorldSpaceCameraPos,i.pos));
+                    ClipContact(xz,TransformWorldToObject(i.pos).y,distance(_WorldSpaceCameraPos,i.pos),i.island.y);
                     // DuneSkin.shader draws this ground on its finer grid.
-                    if (_DuneSkin.w>0 && all(abs(xz-_DuneSkin.xy)<_DuneSkin.z) && ReadDunes(xz,dx,dy).share>0) discard;
+                    if (_DuneSkin.w>0 && i.island.y<1.5 && all(abs(xz-_DuneSkin.xy)<_DuneSkin.z) && ReadDunes(xz,dx,dy).share>0) discard;
                 }
                 return half4(PackNormalWSToTexture(TransformObjectToWorldNormal(normalize(i.normal))),0);
             }

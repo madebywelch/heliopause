@@ -50,6 +50,38 @@ namespace Heliopause
                 OceanWorld.TryLand(skidSite.x,skidSite.z,out deck,out _) &&
                 Math.Abs(deck-skidSite.deck-skidDepth)<.001f,"shared collision follows crater and directional furrow");
             yield return Sync("impacts-applied");
+            yield return SharedWreck();
+        }
+
+        // The guest's ship is pressed into the ground, then leaves its hole. The
+        // host orders both, and the second takes the place of the first.
+        IEnumerator SharedWreck()
+        {
+            var own=Find(guest).Frame;
+            double x=0,z=0;
+            for(int i=0;i<24;i++)
+            {
+                double angle=i*Math.PI/12;
+                x=Math.Round(own.Latitude*OceanWorld.Radius+80*Math.Cos(angle));
+                z=Math.Round(own.Longitude*OceanWorld.Radius+80*Math.Sin(angle));
+                if(OceanWorld.TryLand(x,z,out var deck,out _) && deck>9 && !ImpactField.Intersects(x-24,z-24,x+24,z+24)) break;
+            }
+            double bank=x+7;
+            int before=ImpactField.Count;
+            yield return Sync("wreck-site");
+            if(!IsHost) Verify(ImpactField.Lay(0,new GroundStroke(GroundStroke.Op.Press,0,x,z,6,4,Vector2.up,8,1,1.4f,10))==
+                ImpactField.Laid.Asked,"guest asks the host for the ground its hull pushed up");
+            yield return Wait("soil swells round the guest's hull on both ships",()=>
+                ImpactField.Count==before+1 && ImpactField.Sample(bank,z)>.5f);
+            yield return Sync("wreck-buried");
+            if(!IsHost)
+            {
+                Verify(ImpactField.TryPress(0,x,z,5,out var press) && ImpactField.Lay(0,press.Vacate(0))==ImpactField.Laid.Asked,
+                    "guest vacates its own stroke");
+            }
+            yield return Wait("both ships see the empty hole",()=>ImpactField.Sample(x,z)<-2);
+            Verify(ImpactField.Count==before+1,"a hull and its hole share one stroke");
+            yield return Sync("wreck-left");
         }
 
         void CheckSharedSea()
@@ -91,14 +123,19 @@ namespace Heliopause
             }
             else
             {
-                writer.Write((ushort)0);
+                // The second record is not a kind of stroke.
                 writer.Write((byte)2);
-                foreach(float depth in new[]{1f,float.NaN})
+                foreach(byte kind in new byte[]{4,3})
                 {
                     writer.Write((byte)0);
-                    writer.Write(craterSite.x);
-                    writer.Write(craterSite.z);
-                    foreach(float value in new[]{depth,6,1,0,0}) writer.Write(value);
+                    writer.Write((ushort)before);
+                    writer.Write(kind);
+                    writer.Write((int)(craterSite.x*100));
+                    writer.Write((int)(craterSite.z*100));
+                    foreach(short value in new short[]{100,0,0,0,600}) writer.Write(value);
+                    writer.Write((byte)255);
+                    writer.Write(0u);
+                    writer.Write((ushort)0);
                 }
             }
             bytes.Position=0;

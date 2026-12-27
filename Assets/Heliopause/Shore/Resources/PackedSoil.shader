@@ -1,0 +1,107 @@
+Shader "Heliopause/Packed soil"
+{
+    // Flying clods, and the soil that stands against a buried window. There the
+    // first texture channel holds the depth of each corner below the surface.
+    Properties
+    {
+        _Tint ("Soil, linear", Vector) = (.108,.071,.043,1)
+        _Pressed ("Against glass", Float) = 0
+    }
+    SubShader
+    {
+        Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Geometry+10" }
+        Cull Off
+        HLSLINCLUDE
+        #pragma target 4.5
+        #pragma multi_compile_instancing
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        #include "../../Shaders/MarineSky.hlsl"
+        CBUFFER_START(UnityPerMaterial)
+        float4 _Tint;
+        float _Pressed;
+        CBUFFER_END
+
+        struct Corner { float4 p : POSITION; float3 n : NORMAL; float2 depth : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
+        struct Vertex { float4 clip : SV_POSITION; float3 world : TEXCOORD0; float3 n : TEXCOORD1; float3 local : TEXCOORD2; float depth : TEXCOORD3; };
+
+        Vertex Vert(Corner i)
+        {
+            UNITY_SETUP_INSTANCE_ID(i);
+            Vertex o;
+            o.world = TransformObjectToWorld(i.p.xyz);
+            o.clip = TransformWorldToHClip(o.world);
+            o.n = TransformObjectToWorldNormal(i.n);
+            o.local = _Pressed>.5 ? i.p.xyz : i.p.xyz*.4+GetObjectToWorldMatrix()._m03_m13_m23*.07;
+            o.depth = i.depth.x;
+            return o;
+        }
+
+        float4 Grain(Vertex i)
+        {
+            float4 grit = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*.83);
+            grit = .55*grit+.45*SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local.zxy*3.7+.2*grit.arg);
+            // The line against the pane is as ragged as the clods that made it.
+            if (_Pressed>.5) clip(i.depth+.34*(grit.g-.5)+.12*(grit.a-.5));
+            return grit;
+        }
+        ENDHLSL
+
+        Pass
+        {
+            Tags { "LightMode"="UniversalForwardOnly" }
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+
+            half4 Frag(Vertex i, bool front : SV_IsFrontFace) : SV_Target
+            {
+                float4 grit = Grain(i);
+                float3 n = normalize(front ? i.n : -i.n);
+                n = normalize(n+.9*(grit.arg-.5));
+                float3 soil = _Tint.rgb*(.45+1.25*grit.r)*(1-.45*smoothstep(.5,.25,grit.b));
+                float3 light;
+                if (_Pressed>.5)
+                {
+                    // Only the cabin lights reach the soil behind the glass,
+                    // with a little of the sky just under the surface.
+                    light = GroundLight()*.30*exp2(-7*max(0,i.depth))+float3(.68,.50,.33);
+                }
+                else
+                {
+                    Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
+                    light = GroundLight()*(.34+.12*n.y)+sun.color*(sun.shadowAttenuation*.55*saturate(dot(n,sun.direction)));
+                }
+                #if defined(_ADDITIONAL_LIGHTS)
+                InputData inputData = (InputData)0;
+                inputData.positionWS = i.world;
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.clip);
+                uint count = GetAdditionalLightsCount();
+                LIGHT_LOOP_BEGIN(count)
+                    Light lamp = GetAdditionalPerObjectLight(lightIndex,i.world);
+                    light += lamp.color*(lamp.distanceAttenuation*.32*saturate(.25+.75*dot(n,lamp.direction)));
+                LIGHT_LOOP_END
+                #endif
+                return half4(soil*light,1);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Tags { "LightMode"="DepthNormalsOnly" }
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
+            half4 Frag(Vertex i, bool front : SV_IsFrontFace) : SV_Target
+            {
+                Grain(i);
+                return half4(PackNormalWSToTexture(normalize(front ? i.n : -i.n)),0);
+            }
+            ENDHLSL
+        }
+    }
+}

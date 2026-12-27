@@ -264,7 +264,8 @@ float3 ShadeSand(DuneSample dune, float2 arc, float2 dx, float2 dy, SandScene s)
         // Three sizes together hide the squares of the lattice.
         float broad = .44*DuneNoise(p,16,31)+.33*DuneNoise(p,32,36)+.23*DuneNoise(p,128,37);
         broad = saturate(.5+1.35*(broad-.5));
-        float calm = (1-slip)*(1-smoothstep(.50,.62,steep));
+        // Nor has the wind reached sand that was turned over just now.
+        float calm = (1-slip)*(1-smoothstep(.50,.62,steep))*(1-s.scar.a);
         float2 g = slope;
         float crest = .5;
         // Each size of ripple gives way to its mean before it is finer than a

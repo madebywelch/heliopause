@@ -5,6 +5,7 @@
 // A mark can cross a streaming seam and the ship can turn over it.
 int _ImpactCount;
 float4 _Impact[16], _Furrow[16];
+float4 _Spoil[16]; // operation plus share of rock, height and reach of the banks, share of the depth at the near end
 
 struct Excavation
 {
@@ -13,9 +14,15 @@ struct Excavation
     float rim;
     float2 track;
     float seed;
+    float rock;  // share of bedrock where the stroke ended
 };
 
-// Mirror ImpactField. The physical grid and its height atlas have already
+float SpoilBank(float e, bool press)
+{
+    return (press ? 1.35-.35*smoothstep(0,1,e*4) : .72+.28*smoothstep(0,1,e*7))*(1-smoothstep(0,1,e));
+}
+
+// Mirror GroundStroke.Sample. The physical grid and its height atlas have already
 // been displaced. Only the independent approach mesh needs delta again.
 Excavation FindExcavation(float2 xz)
 {
@@ -27,6 +34,38 @@ Excavation FindExcavation(float2 xz)
         float along = dot(p,axis);
         float back = clamp(-along,0,furrow.z);
         float t = back/max(.001,furrow.z);
+        float4 spoil = _Spoil[i];
+        float rock = frac(spoil.x)/.9;
+        if (spoil.x>=1)
+        {
+            float share = lerp(1,spoil.w,t), span = mark.w*(.35+.65*sqrt(share));
+            float2 o = p+axis*back;
+            float d = length(o);
+            if (d>=span+1.8*spoil.z) continue;
+            float plate = sin(1.7*p.x+6.3*furrow.w+1.2*sin(.9*p.y))*sin(2.1*p.y-4.1*furrow.w+1.1*sin(1.1*p.x));
+            float rough = .75*plate/(abs(plate)+.25)+.4*sin(.63*p.x+.41*p.y+9*furrow.w);
+            float edge = d/span*(1+.07*rough);
+            bool press = floor(spoil.x)==2;
+            float hole = press ? 0 : 1-smoothstep(0,1,(edge-.35)/.73);
+            float bank = SpoilBank(max(0,d-span)/max(spoil.z,.001),press);
+            if (!press) bank *= smoothstep(0,1,(edge-.5)*2);
+            float throwOut = d>.01 ? 1+.3*dot(o,axis)/d : 1;
+            hit.delta += share*(spoil.y*bank*throwOut*(1+.42*rough)-mark.z*hole);
+            // Loose soil was flung out in rays, so the turned ground has no
+            // clean outline.
+            float way = atan2(o.y,o.x), ray = .5+.5*sin(way*9+.6*back+furrow.w*40+.8*d/span)*sin(way*5-.37*back-furrow.w*23);
+            float fling = (d-span)/max(spoil.z,.001);
+            float fringe = lerp(1,.25+1.5*ray,smoothstep(.10,.75,fling));
+            float thrown = .62*ray*ray*smoothstep(1.8,.5,fling)*step(.01,bank+fling);
+            float turned = saturate(max(max(hole,1.6*bank*fringe),thrown)*min(1,1.3*sqrt(share)));
+            if (turned<=hit.exposure) continue;
+            hit.exposure = turned;
+            hit.rim = saturate(bank);
+            hit.rock = rock;
+            hit.track = float2(along,dot(p,float2(-axis.y,axis.x)));
+            hit.seed = furrow.w;
+            continue;
+        }
         float cut = smoothstep(0,.62,t);
         float2 q = (p+axis*back)/(mark.w*(1-.56*cut));
         if (dot(q,q)>2.56) continue;
@@ -40,6 +79,7 @@ Excavation FindExcavation(float2 xz)
         if (intensity<=hit.exposure) continue;
         hit.exposure = intensity;
         hit.rim = ridge;
+        hit.rock = rock;
         hit.track = float2(along,dot(p,float2(-axis.y,axis.x)));
         hit.seed = furrow.w;
     }
@@ -48,12 +88,19 @@ Excavation FindExcavation(float2 xz)
 
 // Cut faces expose successive mineral beds. Scoring follows the incoming
 // hull and gives way to pale fines and fractured clasts on the raised lip.
-float4 ExcavatedStone(float2 xz, float footprint)
+// Bedrock is the share of rock at this point, as GroundMatter has it. A caller
+// that does not know it passes a negative number and gets that of the stroke.
+// A lump that was thrown out is turned ground wherever it lies. Sand is the share
+// of dune sand here, which runs smooth and only shows its damp inside.
+float4 ExcavatedStone(float3 at, float footprint, float bedrock, bool lump, float sand)
 {
-    Excavation hit = FindExcavation(xz);
+    Excavation hit = FindExcavation(at.xz);
+    if (lump) { hit.exposure = 1; hit.rim = .5; hit.track = at.xz; }
     if (hit.exposure<=0) return 0;
+    if (bedrock<0) bedrock = hit.rock;
     float2 uv = hit.track;
-    float3 p = float3(uv,hit.delta);
+    // The true height keeps steep walls from smearing the grain.
+    float3 p = float3(uv,at.y);
     float lod = log2(max(1,footprint*3));
     float4 split = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
         p/float3(37,29,17)+hit.seed,lod);
@@ -77,6 +124,24 @@ float4 ExcavatedStone(float2 xz, float footprint)
     float3 stone = lerp(rock,powder,fines)*_RockMinerals.rgb*(.20+1.5*grain);
     if (_WorldVariant>2.5) stone = FrostedStone(stone,.18+.75*fines);
     stone *= (1-.63*fracture)*(1-.47*gouge*(1-hit.rim));
+    [branch] if (bedrock<.99)
+    {
+        // Freshly turned ground: dark damp crumbs with paler dry clods, scored
+        // along the course. The edge breaks up into clods and torn turf.
+        float ochre = Biome(_WorldVariant);
+        float3 damp = _WorldVariant>2.5 ? float3(.44,.50,.57) : lerp(float3(.060,.040,.026),float3(.200,.083,.034),ochre);
+        float3 dry = _WorldVariant>2.5 ? float3(.70,.76,.82) : lerp(float3(.215,.156,.102),float3(.46,.250,.115),ochre);
+        damp = lerp(damp,float3(.385,.172,.051),sand);
+        dry = lerp(dry,float3(.560,.272,.088),sand);
+        grain = lerp(grain,.40+.25*grain,sand);
+        chips *= 1-.8*sand;
+        gouge *= 1-.6*sand;
+        float4 patchy = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,p.yxz/23+hit.seed*.7,max(0,lod-1));
+        float clods = smoothstep(.36,.70,.55*split.a+.45*dust.r);
+        float3 soil = lerp(damp,dry,saturate(.45*clods+.20*hit.rim+.9*(patchy.r-.42)))*(.62+.80*grain)*(1-.38*chips)*(1-.30*gouge);
+        float torn = smoothstep(.17,.30,hit.exposure*(.35+1.3*grain)+.10*(dust.b-.5));
+        return float4(lerp(soil,stone,bedrock),lerp(torn,cover,bedrock));
+    }
     return float4(stone,cover);
 }
 #endif

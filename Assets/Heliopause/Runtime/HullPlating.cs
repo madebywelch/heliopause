@@ -27,7 +27,7 @@ namespace Heliopause
             internal Vector3 p,n;
             internal Color32 batch,wear;  // crush, scrape, eaten, soil
             internal Vector3 rest;
-            internal Color32 way,dust;
+            internal Color32 way,dust;    // course and scorching, soil
         }
         static readonly VertexAttributeDescriptor[] layout={
             new(VertexAttribute.Position), new(VertexAttribute.Normal),
@@ -119,6 +119,7 @@ namespace Heliopause
         WreckFx fx;
         Expedition game;
         float erosion;
+        HullDamage.ScourRecord scoured;
         Material primer,dark,brace,girder,cavity,strap;
         Sheet loose,trim;
         readonly KestrelModel cabin;
@@ -289,13 +290,18 @@ namespace Heliopause
         }
 
         // Acid storms and heat strip the paint from the whole skin at once.
-        internal void Erode(float amount)
+        // Ground that the ship was driven into scours all that went under.
+        internal void Weather(float eroded,in HullDamage.ScourRecord scour)
         {
-            if(amount==erosion || amount>0 && Mathf.Abs(amount-erosion)<.004f) return;
-            erosion=amount;
+            if(scour.Equals(scoured) && (eroded==erosion || eroded>0 && Mathf.Abs(eroded-erosion)<.004f)) return;
+            erosion=eroded;
+            scoured=scour;
             block ??= new MaterialPropertyBlock();
-            block.SetFloat("_Eroded",amount);
-            foreach(var face in weathered) if(face) face.SetPropertyBlock(amount>0 ? block : null);
+            block.SetFloat("_Eroded",eroded);
+            block.SetVector("_Scour",scour.Line);
+            Color dust=HullWound.Ground.Tint(scour.Ground);
+            block.SetVector("_ScourDust",scour.Any ? dust : Color.clear);
+            foreach(var face in weathered) if(face) face.SetPropertyBlock(eroded>0 || scour.Any ? block : null);
         }
 
         internal void Fail(Vector3 anchor,bool eroded,bool braced)
@@ -572,7 +578,7 @@ namespace Heliopause
             wounds.Clear();
             fx?.Dispose();
             fx=null;
-            Erode(0);
+            Weather(0,default);
             foreach(var sheet in sheets) Restore(sheet);
             Drop(ref loose);
             Drop(ref trim);

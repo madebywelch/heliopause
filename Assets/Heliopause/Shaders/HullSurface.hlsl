@@ -34,7 +34,7 @@ float Joint(float d,float reach,float pixel)
 // What HullWound left on this spot of the skin.
 struct Wear
 {
-    half crush, scrape, eaten, soil;
+    half crush, scrape, eaten, soil, burnt;
     half3 way, dust;
 };
 
@@ -240,8 +240,24 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear)
         metal=max(metal*(1-bald),.55*bald);
         coat*=1-max(bald,stain);
     }
+    [branch] if(_ScourDust.a>0)
+    {
+        // Skin that went through the ground lost its paint in long scratches
+        // and holds the soil. Splashes reach a little above that line.
+        float under=_Scour.w-dot(p,_Scour.xyz)+1.3*(broad.g-.5), below=smoothstep(-.9,.5,under);
+        float2 way=float2(p.z*.045,p.x*.6+p.y*.8);
+        float scratch=SAMPLE_TEXTURE2D_GRAD(_HullGrunge,sampler_HullGrunge,way,float2(dx.z*.045,dx.x*.6+dx.y*.8),float2(dy.z*.045,dy.x*.6+dy.y*.8)).r;
+        float raw=.85*below*smoothstep(.58,.70,scratch+.12*(chips.x-.5));
+        float caked=.85*saturate(below*(.25+1.1*broad.g))*(1-.7*raw);
+        albedo=lerp(albedo,lerp(float3(.40,.40,.39),float3(.56,.55,.53),chips.y),raw);
+        roughness=lerp(roughness,.36+.25*chips.x,raw);
+        albedo=lerp(albedo,_ScourDust.rgb*(.6+.8*chips.x),caked);
+        roughness=lerp(roughness,.92,caked);
+        metal=lerp(max(metal,raw),0,caked);
+        coat*=1-max(raw,caked);
+    }
     #ifdef _CRUMPLED
-    [branch] if(wear.crush+wear.scrape+wear.eaten+wear.soil>.004)
+    [branch] if(wear.crush+wear.scrape+wear.eaten+wear.soil+wear.burnt>.004)
     {
         float ridge;
         float3 bend=Creases(p,pixel,ridge);
@@ -273,6 +289,11 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear)
         roughness=lerp(roughness,.30+.30*fine.g,bright);
         roughness=max(roughness,.42*crush);
         coat*=1-saturate(max(primed,1.3*crush));
+        // Friction at speed chars the paint that is left.
+        float charred=smoothstep(.25,.65,wear.burnt*(.55+.9*broad.g)+.25*(chips.y-.5))*(1-.8*bright);
+        albedo*=1-.82*charred;
+        roughness=lerp(roughness,.85,charred);
+        coat*=1-charred;
         // Eaten through from the outside. Paint blisters and the metal turns
         // to dark, brittle oxide with a stained border.
         float rot=wear.eaten+.42*(broad.b-.5)+.45*(chips.y-.5)+.2*(chips.x-.5);

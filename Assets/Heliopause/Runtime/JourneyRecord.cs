@@ -50,12 +50,17 @@ namespace Heliopause
         public float Erosion;
         // Deflated bundles of FloraTread. Older saves have none.
         public string[] Trodden;
+        // Every stroke in the ground, on every world, and how deep the hull went
+        // through it. Older saves have neither.
+        public string Ground;
+        public HullDamage.ScourRecord Scour;
 
         // Null for a ship this build does not know.
         internal ShipType Hull => Ship==0?ShipType.Of(Sounder):ShipType.Find(Ship);
-        // Builds from before ship numbers would fly any later ship as a Kestrel.
-        // Its saves carry a version they refuse.
-        internal static int SchemaFor(int ship) => ship>ShipType.Sounder.Id?Schema+1:Schema;
+        // Builds from before ship numbers would fly any later ship as a Kestrel, and
+        // builds from before burials take a ship in the ground for a damaged file.
+        // Such saves carry a version they refuse.
+        internal static int SchemaFor(int ship,bool buried=false) => buried || ship>ShipType.Sounder.Id?Schema+1:Schema;
 
         internal JourneyRecord Copy() => (JourneyRecord)MemberwiseClone();
 
@@ -64,7 +69,8 @@ namespace Heliopause
             var hull=Hull;
             if(hull==null || Sounder!=(hull==ShipType.Sounder)) return false;
             int capacity=hull.Bays;
-            if(Version<1 || Version>SchemaFor(Ship) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
+            if(Version<1 || Version>SchemaFor(Ship,Port.Buried) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
+                !ImpactField.Parse(Ground,null) || !Scour.Valid ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&
                   Charge is >=0 and <=PowerSupply.CapacityKWh && Heat is >=0 and <=1 &&
                   Integrity is >=0 and <=100 && FrameAnchor.sqrMagnitude<10000 &&
@@ -196,11 +202,13 @@ namespace Heliopause
         public double East, North;
         public float Deck;
         public Quaternion Pose;
+        // Held in the ground, at any angle and below its surface.
+        public bool Buried;
 
         internal bool Valid => (uint)World<OceanWorld.WorldCount &&
             Math.Abs(East)<=OceanWorld.Radius*Math.PI*.5+.01 && Math.Abs(North)<=OceanWorld.Radius*Math.PI+.01 &&
-            Deck is >=-100 and <=10000 && Quaternion.Dot(Pose,Pose) is >.999f and <1.001f &&
-            (Pose*Vector3.up).y>0;
+            Deck is >=-400 and <=10000 && Quaternion.Dot(Pose,Pose) is >.999f and <1.001f &&
+            (Buried || (Pose*Vector3.up).y>0);
     }
 
     public readonly partial struct LandingSite
@@ -211,8 +219,9 @@ namespace Heliopause
                 return Current; // Terrain generator changed. Use the seeded home clearing.
             Reserve(null);
             ReservationEpoch++;
-            // Craters are local to a flight. Re-seat the ship if the old mark
-            // would have put the landing gear below the regenerated surface.
+            if(port.Buried) return Current=new LandingSite(port.World,port.East,port.North,port.Deck,Vector3.up,port.Pose*Vector3.forward);
+            // Journeys from before saved ground have no craters. Re-seat the ship
+            // if the old mark left the gear below the regenerated surface.
             bool intact=Mathf.Abs(deck-port.Deck)<.6f;
             // A dune can stand where an older generator left level ground.
             if(!intact && up.y<.985f && Level(port,out var shifted)) return Current=shifted;
@@ -603,6 +612,29 @@ namespace Heliopause
             strikes.Add(hit);
         }
 
+        // How deep the hull went into the ground: up in ship axes, the height of
+        // the old surface along it, and what it was. All skin below that line is
+        // scoured and soiled until a full service.
+        [Serializable]
+        internal struct ScourRecord : IEquatable<ScourRecord>
+        {
+            public Vector3 Up;
+            public float Height;
+            public int Ground;
+            internal bool Any => Up!=Vector3.zero;
+            internal Vector4 Line => new(Up.x,Up.y,Up.z,Height);
+            public bool Equals(ScourRecord o) => Up==o.Up && Height==o.Height && Ground==o.Ground;
+            internal bool Valid => (!Any || Up.sqrMagnitude is >.99f and <1.01f) && Height is >=-100 and <=100 &&
+                Ground is >=0 and <=HullWound.Ground.Limit;
+        }
+        internal ScourRecord Scour { get; private set; }
+        internal void Soil(ScourRecord scour)
+        {
+            Scour=scour;
+            Revision++;
+            skin.Weather(Erosion,Scour);
+        }
+
         internal void Capture(JourneyRecord state)
         {
             state.Integrity=Integrity;
@@ -613,6 +645,7 @@ namespace Heliopause
             state.Strikes=strikes.ToArray();
             state.Frames=frames.ToArray();
             state.Erosion=Erosion;
+            state.Scour=Scour;
             for(int i=0;i<broken.Length;i++) if(broken[i]) state.LostGear|=1<<i;
         }
 
@@ -623,7 +656,8 @@ namespace Heliopause
             strikes.AddRange(state.Strikes);
             foreach(var hit in strikes) Strike(hit,true);
             Erosion=state.Erosion;
-            skin.Erode(Erosion);
+            Scour=state.Scour;
+            skin.Weather(Erosion,Scour);
             for(int i=0;i<broken.Length;i++)
             {
                 if((state.LostGear & (1<<i))==0) continue;

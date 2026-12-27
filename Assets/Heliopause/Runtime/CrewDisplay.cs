@@ -41,6 +41,7 @@ namespace Heliopause
         {
             // Even two Sounders have independent ramp actuators. The parked
             // ship must resume exactly where its captain left it.
+            HullForm.Board(captain?.Sounder);
             if(game.CargoRamp!=null) game.CargoRamp.Root.gameObject.SetActive(captain==null);
             if(captain?.Sounder==true) GuestRamp??=new CargoRamp(game.weather.transform);
             else if(GuestRamp!=null)
@@ -173,19 +174,40 @@ namespace Heliopause
             var origin=Find(me.Aboard);
             var observer=game.Crew.Berth;
             foreach(var view in views) view.Deck(this,origin,observer,dt);
+            Wrecks();
             foreach(var view in views)
                 view.Person(this,view.Peer==me.Peer?null:Find(view.Pilot.Aboard),observer,dt,blend);
             Rank();
         }
 
+        // Soil would fill the cabin of a neighbour's wreck, seen through its glass.
+        // Keep it out of the nearest one.
+        void Wrecks()
+        {
+            View wreck=null;
+            float nearest=120;
+            if(ImpactField.Count>0 && !game.InOrbit)
+                foreach(var view in views)
+                {
+                    float range=(view.position-game.eyes.transform.position).magnitude;
+                    if(!view.Moored || range>=nearest || !game.Local.Sunk(game.Rotation,HullForm.Of(view.Pilot.Sounder),view.position,view.rotation)) continue;
+                    nearest=range;
+                    wreck=view;
+                }
+            if(wreck!=null) HullForm.Of(wreck.Pilot.Sounder).ShowNeighbour(wreck.position,wreck.rotation);
+            else HullForm.HideNeighbour();
+        }
+
         public void Dispose()
         {
+            HullForm.HideNeighbour();
             foreach(var view in views) view.Dispose();
             views.Clear();
             first=second=null;
             while(wardrobe.TryPop(out var spare)) spare.Dispose();
             if(game.Throng==crowd) game.Throng=null;
             crowd?.Dispose();
+            HullForm.Board(null);
             Visit(false,true);
             GuestRamp?.Dispose();
             GuestRamp=null;
@@ -204,6 +226,7 @@ namespace Heliopause
             internal Vector3 position;
             internal Quaternion rotation;
             internal bool visible;
+            internal bool Moored => external && !Pilot.Frame.Orbit && !Pilot.Frame.Afloat;
             // Smoothed in whatever the feet belong to, a deck or the ground.
             Vector3 feet, walking;
             Quaternion facing;

@@ -62,6 +62,7 @@ namespace Heliopause
 
         public void Park(LandingSite site)
         {
+            Unearth();
             OceanWorld.World=site.World;
             ManualEntry(site.Latitude,site.Longitude,site.Deck,Vector3.zero);
             Active=false;
@@ -83,6 +84,7 @@ namespace Heliopause
         public void ManualEntry(double latitude,double longitude,double altitude,Vector3 velocity)
         {
             coast=null;
+            Unearth();
             ClearContact();
             ImpactCount=0;
             WaterImpact=Impact=ContactSpeed=0;
@@ -763,6 +765,12 @@ namespace Heliopause
             if(dt<=0) return;
             WaterImpact=Mathf.MoveTowards(WaterImpact,0,dt*.25f);
             ResetTrim();
+            if(folds>0) Fold(game,dt);
+            if(Embedded)
+            {
+                if(Active) Extract(game,input,dt,load??game.Mass);
+                return;
+            }
             if(settling || !Active && Offshore)
             {
                 Float(game,dt,prior);
@@ -806,7 +814,7 @@ namespace Heliopause
                         Surface(game);
                         hull.FitLandingPlane(game,prior,elevation,ref groundNormal);
                     }
-                    if(Ride(game,default,0,dt,prior,mass,default,default)) return;
+                    if(Ride(game,default,0,dt,prior,mass,default,default)) { crashing=false; return; }
                     // A wreck settles on what is left. Ease it both ways, as a
                     // step here would jolt everyone aboard. Only rock or soil
                     // against the bare hull may push it up at once.
@@ -857,7 +865,8 @@ namespace Heliopause
             // Near the ground the hull stands in the boundary layer. The full free
             // stream would push a ship on its struts along faster than its shoes hold.
             var lee=Offshore ? wind : wind*Mathf.SmoothStep(.15f,1,Clearance/3);
-            if(Ride(game,input,limit,dt,prior,mass,lee,correction)) return;
+            // A ship that its legs carry again has not crashed any further.
+            if(Ride(game,input,limit,dt,prior,mass,lee,correction)) { crashing=false; return; }
             float relief=elevation*(1-Mathf.InverseLerp(ContactBand*.6f,ContactBand,height));
             float h=Mathf.Max(0,height-relief);
             var gravity=Vector3.down*Orbit.GravityAt(height);
@@ -876,6 +885,14 @@ namespace Heliopause
                         gap+v.y*(dt-left),rise,game.EngineSpool,step);
                 }
                 v+=acceleration*step;
+            }
+            var drive=(v-Velocity)/dt;
+            var ground=Velocity;
+            if(Plough(game,ref ground,drive,mass,prior,dt))
+            {
+                Velocity=ground;
+                if(Embedded) Velocity=Vector3.zero;
+                return;
             }
             var move=(v+Velocity)*(.5f*dt);
             float entrySpeed=-1;
@@ -939,12 +956,13 @@ namespace Heliopause
                 if(game.splash) game.switches.Strike(game.splash,Mathf.Clamp(.11f+ContactSpeed/26,.11f,.9f)*game.Settings.ambience);
                 settling=true;
             }
-            else if(!Offshore && altitudeMetres<=floor+(Tumbling?.003f:0))
+            // The ground is about to give way, so nothing rests on it.
+            else if(!Offshore && !Ploughing && altitudeMetres<=floor+(Tumbling?.003f:0))
             {
                 // Sideways travel can put a crest below the hull even on
                 // departure. Correct clearance without reversing upward motion.
                 float penetration=Mathf.Max(0,(float)(floor-altitudeMetres));
-                altitudeMetres=System.Math.Max(altitudeMetres,floor);
+                altitudeMetres=toppling && penetration>.02f ? altitudeMetres+Mathf.Min(penetration,2.5f*dt) : System.Math.Max(altitudeMetres,floor);
                 // During spool-up the feet still carry the ship. Tiny
                 // downward spring velocities must not cancel a lift request.
                 bool loading=lifting && (liftStroke<1 || game.Starting) && Clearance<LandingGear.UnloadedTravel;
@@ -1149,12 +1167,7 @@ namespace Heliopause
                 if(scrapeDelay>0 || dx*dx+dz*dz<2.25 || Vector3.ProjectOnPlane(slip,normal).sqrMagnitude<81) return;
             }
             // A cliff side high above the soil is a rigid impact only.
-            if(!OceanWorld.TryFloor(x,z,out float bed))
-            {
-                if(!OceanWorld.TryLand(x,z,out var deck,out _)) return;
-                bed=deck+LandingGear.Feet[0].y;
-            }
-            if(bed < -OpenOcean.Draft || altitudeMetres+offset.y>bed+.45f) return;
+            if(!OceanWorld.TryGround(x,z,out float bed) || altitudeMetres+offset.y>bed+.45f) return;
             scrapeEast=x;
             scrapeNorth=z;
             scrapeDelay=.09f;
@@ -1188,7 +1201,7 @@ namespace Heliopause
             // still settle onto the keel and surviving struts. Freezing the
             // first quiet pose leaves it balanced on one engine or one toe.
             HullRest=!upright;
-            Active=false;
+            Active=crashing=false;
             v=Vector3.zero;
         }
     }

@@ -1,6 +1,6 @@
 Shader "Heliopause/Jet dust"
 {
-    Properties { _ThermalSmoke ("Thermal smoke", Float) = 0 }
+    Properties { _ThermalSmoke ("Thermal smoke", Float) = 0 _Powder ("Ground colour, blend", Vector) = (0,0,0,0) }
     SubShader
     {
         Tags { "Queue"="Transparent-25" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
@@ -21,6 +21,7 @@ Shader "Heliopause/Jet dust"
             #include "../../Shaders/MarineSky.hlsl"
 
             float _ThermalSmoke;
+            float4 _Powder;
 
             struct Vertex
             {
@@ -71,6 +72,7 @@ Shader "Heliopause/Jet dust"
                 float3 scatter=sun.color*sun.shadowAttenuation*phase*(1-.39*density);
                 float3 ambient=.31*GroundLight()+.12*_SheetFlash;
                 float3 mineral=lerp(float3(.48,.42,.35),float3(.78,.53,.31),Aerosol(_WorldVariant));
+                mineral=lerp(mineral,_Powder.rgb,_Powder.a);
                 float3 color=mineral*(ambient+scatter)*(.83+.35*grit.a);
                 if(_ThermalSmoke>.5)
                     color=float3(.36,.39,.42)*(.32+ambient+.5*scatter)*(.72+.42*grit.a);

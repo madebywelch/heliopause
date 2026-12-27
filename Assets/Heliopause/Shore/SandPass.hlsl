@@ -8,16 +8,17 @@ float4x4 _DuneFrame; // From metres east, up from the datum and north of the shi
 float3 DuneDirection(float3 v) { return mul(transpose((float3x3)_DuneFrame),v); }
 
 // The triangle underfoot, moved to the relief map where that knows the brink
-// better. A boot never sinks or floats by more than a hand.
-float SkinHeight(float2 xz)
+// better. A boot never sinks or floats by more than a hand. Cut holds metres from
+// the four-metre bed to the finer ground of a hole, and how far that was moved.
+float SkinHeight(float2 xz, float2 cut)
 {
-    float ground = SeaBed(xz).x;
+    float ground = SeaBed(xz).x+cut.x;
     float2 uv = (xz-_DuneMaps[0].xy)*_DuneMaps[0].z;
     float2 inset = _DuneSkin.z-abs(xz-_DuneSkin.xy);
     float share = saturate(min(inset.x,inset.y)/8)*step(max(abs(uv.x),abs(uv.y)),.49);
-    float gap = SAMPLE_TEXTURE2D_ARRAY_LOD(_DuneHeights,sampler_DuneHeights,uv+.5,_DuneMaps[0].w,0).r-ground;
+    float gap = SAMPLE_TEXTURE2D_ARRAY_LOD(_DuneHeights,sampler_DuneHeights,uv+.5,_DuneMaps[0].w,0).r-ground+cut.y;
     // A crater is newer than the map.
-    share *= 1-smoothstep(.6,1.2,abs(gap));
+    share *= (1-smoothstep(.6,1.2,abs(gap)))*(1-smoothstep(0,.25,abs(cut.y)));
     return ground+share*clamp(gap,-.12,.15);
 }
 

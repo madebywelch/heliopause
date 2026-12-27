@@ -24,6 +24,8 @@ Shader "Heliopause/Hull surface"
         _Shift("Pattern offset",Vector)=(0,0,0,0)
         _Engines("Starboard engine pair",Vector)=(3.66,1.45,-13.47,0)
         _Eroded("Paint lost to acid and heat",Range(0,1))=0
+        _Scour("Old surface of the ground, up and height",Vector)=(0,0,0,0)
+        _ScourDust("Ground on the skin",Vector)=(0,0,0,0)
         _Cull("Cull",Float)=0
     }
     SubShader
@@ -37,7 +39,7 @@ Shader "Heliopause/Hull surface"
         CBUFFER_START(UnityPerMaterial)
         float4 _BaseMap_ST;
         half4 _BaseColor, _Tint, _EmissionColor;
-        float4 _Shift, _Engines;
+        float4 _Shift, _Engines, _Scour, _ScourDust;
         half _Metallic, _Smoothness, _ClearCoatMask, _ClearCoatSmoothness;
         half _Grain, _Pitch, _Relief, _Turn, _Veneer;
         half _Wear, _Soil, _Plating, _Field, _Deck, _Shelter, _Eroded;
@@ -119,7 +121,7 @@ Shader "Heliopause/Hull surface"
                 float2 uv : TEXCOORD3;
                 #ifdef _CRUMPLED
                 half4 wear : TEXCOORD4;
-                half3 way : TEXCOORD5;
+                half4 way : TEXCOORD5;
                 half3 dust : TEXCOORD6;
                 #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -162,7 +164,7 @@ Shader "Heliopause/Hull surface"
                 // Joints, scratches and grain stay on the metal as it folds.
                 o.local=v.rest;
                 o.wear=v.wear;
-                o.way=v.way.xyz*2-1;
+                o.way=half4(v.way.xyz*2-1,v.way.w);
                 o.dust=v.dust.rgb;
                 #endif
                 return o;
@@ -199,10 +201,10 @@ Shader "Heliopause/Hull surface"
                 #ifdef _CRUMPLED
                 // Where plates are missing, the opposite side shows its inside.
                 bool within=dot(TransformObjectToWorldNormal(normal),GetWorldSpaceNormalizeViewDir(i.world))<-.15;
-                if(within) { normal=-normal; i.wear.yw=0; }
+                if(within) { normal=-normal; i.wear.yw=i.way.w=0; }
                 Wear wear;
                 wear.crush=i.wear.x; wear.scrape=i.wear.y; wear.eaten=i.wear.z; wear.soil=i.wear.w;
-                wear.way=i.way;
+                wear.way=i.way.xyz; wear.burnt=i.way.w;
                 wear.dust=i.dust;
                 #else
                 Wear wear=(Wear)0;

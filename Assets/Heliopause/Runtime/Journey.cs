@@ -143,7 +143,7 @@ namespace Heliopause
                 port=new Mooring
                 {
                     World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius,
-                    North=game.SurfaceAngle*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=game.Rotation
+                    North=game.SurfaceAngle*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=game.Rotation, Buried=game.Local.Embedded
                 };
             }
             game.Home.Settle();
@@ -167,8 +167,8 @@ namespace Heliopause
             var ship=game.Hull;
             var state=new JourneyRecord
             {
-                Version=JourneyRecord.SchemaFor(ship.Id), Seed=seed, Port=port,
-                Ship=ship.Id, Sounder=ship==ShipType.Sounder,
+                Version=JourneyRecord.SchemaFor(ship.Id,port.Buried), Seed=seed, Port=port,
+                Ship=ship.Id, Sounder=ship==ShipType.Sounder, Ground=ImpactField.Capture(),
                 Credits=game.Manifest.Credits, Focus=game.Manifest.ActiveSlot,
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),
                 Epoch=BinarySystem.Time, Weather=game.weather.Airflow.Seconds,
@@ -192,11 +192,13 @@ namespace Heliopause
     {
         internal void RestoreJourney(JourneyRecord state)
         {
+            ImpactField.Restore(state.Ground);
             var site=LandingSite.Recover(state.Port);
             BinarySystem.Reset(state.Epoch);
             Local.Park(site);
             StopTurn(site.World==state.Port.World && site.East==state.Port.East && site.North==state.Port.North
-                ? Quaternion.FromToRotation(state.Port.Pose*Vector3.up,site.Normal)*state.Port.Pose : site.Pose);
+                ? state.Port.Buried ? state.Port.Pose : Quaternion.FromToRotation(state.Port.Pose*Vector3.up,site.Normal)*state.Port.Pose : site.Pose);
+            if(state.Port.Buried) Local.Restore(state.Port.Pose);
             Sun=SolarSystem.Observe(this);
             Guidance.Tick(this,0);
             if(state.Plotted || FreightRoute.ForWorld(Manifest,state.Target)!=null) Route.Select(state.Target);

@@ -87,7 +87,9 @@ namespace Heliopause
         public string Target { get; private set; }
         // Structural failure cuts propulsion. Only an opening vents the cabin.
         // The crew can still watch the wreck settle and attempt a repair.
-        public bool Lost => damage.Debris || OnSuit && suitSeconds<=0;
+        public bool Lost => damage.Debris || crushed || OnSuit && suitSeconds<=0;
+        bool crushed;
+        internal void CrashKilled() => crushed=true;
 
         public Weather weather;
         public Transform hatch, suit, pilot;
@@ -146,7 +148,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat=KestrelLounge.Aft;
         float WindowYaw => Model ? -90 : 69;
-        enum Use { None, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Trike, Cell, Home }
+        enum Use { None, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Trike, Cell, Home }
         Use focus;
 
         void Start()
@@ -565,7 +567,7 @@ namespace Heliopause
                 if (k.tKey.wasPressedThisFrame) HelmAction("Warp");
                 if (k.jKey.wasPressedThisFrame) HelmAction("Jump");
             }
-            if (!Crew.Visiting && !Exterior && Target==null && focus==Use.Hatch && NeedsService && k.fKey.wasPressedThisFrame)
+            if (!Crew.Visiting && !Exterior && Target==null && focus is (Use.Hatch or Use.Dig or Use.ClimbOut) && NeedsService && k.fKey.wasPressedThisFrame)
             {
                 damage.Patch();
                 Journey.Save(this);
@@ -646,6 +648,7 @@ namespace Heliopause
             else
             {
                 var ray=new Ray(eyes.transform.position,eyes.transform.forward);
+                if(AimWreck(ray)) return;
                 if(AimCell(ray)) return;
                 if(AimTrike(ray)) return;
                 if(AimFreight(ray)) return;
@@ -742,6 +745,9 @@ namespace Heliopause
         {
             switch (focus)
             {
+                case Use.Dig: DigOut(); break;
+                case Use.ClimbOut: ClimbOut(); break;
+                case Use.ClimbIn: ClimbIn(); break;
                 case Use.Freight: HandleFreight(); break;
                 case Use.Cell: HandleCell(); break;
                 case Use.Home: HandleHome(); break;
@@ -1156,6 +1162,8 @@ namespace Heliopause
             var a=Attitude+turnRate*dt;
             Attitude=new(Mathf.DeltaAngle(0,a.x),Mathf.Clamp(a.y,-90,90));
             Bank=Mathf.DeltaAngle(0,Bank+rollRate*dt);
+            // The ground holds the hull. It can be pulled out but not turned.
+            if(Local.Embedded) StopTurn(before);
             if(!InOrbit && Local.Rotating)
             {
                 // Do not feed impact angular momentum through the stick response.
@@ -1218,6 +1226,11 @@ namespace Heliopause
                 bool active=Hovering;
                 Local.Tick(this,input,dt,before,mass);
                 if(Hovering) FollowCourse(Local.CourseChange);
+                if(Local.TakeRelease())
+                {
+                    Leveling=true;
+                    Notify("CLEAR OF THE GROUND",2);
+                }
                 if(Hovering && Holding) Translation+=Local.HoldJets;
                 // Idle on a hard landing before the flight controller can
                 // drive the skidding ship back to its cruising speed.
@@ -1363,7 +1376,7 @@ namespace Heliopause
                 }
                 float heave=Afloat ? Local.Position.y-OceanWorld.Waterline(Latitude*OceanWorld.Radius,SurfaceAngle*OceanWorld.Radius) : 0;
                 seaCameraOffset=Mathf.Lerp(seaCameraOffset,heave*.8f,1-Mathf.Exp(-6*dt));
-                var center=level*(Vector3.up*(1-seaCameraOffset));
+                var center=level*(Vector3.up*(1-seaCameraOffset+Local.SurfaceRise));
                 var view=level*Quaternion.Euler(elevation,azimuth,0);
                 Vector3 direction=view*Vector3.back;
                 float distance=ObservedRamp is CargoRamp ramp ? FreightView(center,view,ramp) : Model?30:16;

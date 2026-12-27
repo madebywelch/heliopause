@@ -79,7 +79,7 @@ namespace Heliopause
             {
                 v.wear=new Color32(Unit(wear.crush),Unit(wear.scrape),Unit(wear.eaten),Unit(wear.soil));
                 v.dust=wear.dust;
-                v.way=new Color32(Unit(.5f+.5f*wear.way.x),Unit(.5f+.5f*wear.way.y),Unit(.5f+.5f*wear.way.z),255);
+                v.way=new Color32(Unit(.5f+.5f*wear.way.x),Unit(.5f+.5f*wear.way.y),Unit(.5f+.5f*wear.way.z),Unit(wear.burnt));
             }
 
             internal Cut Build(int state)
@@ -201,8 +201,24 @@ namespace Heliopause
                     planes.Add((axis,plate.uA));
                     planes.Add((axis,plate.uB));
                 }
+                // Which side each vertex is on, once for every plane. A crash opens
+                // dozens of plates, and most planes miss most of the triangles.
+                var side=new float[2*rest.Count+1024];
                 foreach(var (axis,at) in planes)
                 {
+                    int known=rest.Count;
+                    if(side.Length<known) side=new float[2*known];
+                    bool over=false,under=false;
+                    for(int i=0;i<known;i++)
+                    {
+                        var p=axis==3 ? normal[i] : rest[i];
+                        float d=axis==0 ? p.x-at : axis==1 ? p.y-at : axis==2 ? p.z-at : Mathf.Abs(p.x)-Mathf.Abs(p.y);
+                        if(Mathf.Abs(d)<.0004f) d=0;
+                        side[i]=d;
+                        over|=d>0;
+                        under|=d<0;
+                    }
+                    if(!over || !under) continue;
                     seams.Clear();
                     int count=hot.Count;
                     for(int i=0;i<count;i++)
@@ -210,7 +226,7 @@ namespace Heliopause
                         var (slot,a,b,c)=hot[i];
                         for(int turn=0;turn<3;turn++,(a,b,c)=(b,c,a))
                         {
-                            float x=Side(a),y=Side(b),z=Side(c);
+                            float x=side[a],y=side[b],z=side[c];
                             if(x*y<0)
                             {
                                 int m=Between(seams,a,b,x/(x-y));
@@ -230,11 +246,6 @@ namespace Heliopause
                                 break;
                             }
                         }
-                    }
-                    float Side(int i)
-                    {
-                        float d=axis==3 ? Mathf.Abs(normal[i].x)-Mathf.Abs(normal[i].y) : rest[i][axis]-at;
-                        return Mathf.Abs(d)<.0004f ? 0 : d;
                     }
                 }
             }
@@ -305,7 +316,7 @@ namespace Heliopause
                 float bend=plate.angle*plate.Run(v.rest)/plate.length;
                 v.p-=(plate.normal*Mathf.Cos(bend)-plate.along*Mathf.Sin(bend))*.007f;
                 v.n=-v.n;
-                v.wear.g=v.wear.a=0;
+                v.wear.g=v.wear.a=v.way.a=0;
                 vertices.Add(v);
                 return m;
             }
@@ -318,6 +329,7 @@ namespace Heliopause
                 brinks.Add(i,m=vertices.Count);
                 var v=vertices[i];
                 v.wear=default;
+                v.way.a=0;
                 vertices.Add(v);
                 return m;
             }
@@ -359,6 +371,7 @@ namespace Heliopause
                 var v=vertices[i];
                 v.p=Sunk(i,.17f);
                 v.wear=default;
+                v.way.a=0;
                 vertices.Add(v);
                 return m;
             }
@@ -401,6 +414,7 @@ namespace Heliopause
                     v.rest=rest[a]*w.x+rest[b]*w.y+rest[c]*w.z;
                     v.n=facing;
                     v.wear=new Color32((byte)(v.wear.r/2),0,v.wear.b,(byte)(v.wear.a/3));
+                    v.way.a=0;
                     return v;
                 }
                 int first=vertices.Count;

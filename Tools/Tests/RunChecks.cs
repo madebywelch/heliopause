@@ -7013,9 +7013,10 @@ namespace Heliopause
                     Check(!e.Local.Active && !e.Afloat && e.damage.LegsIntact==4 && ImpactField.Count==count,
                         $"{name} controlled touchdown leaves the terrain intact");
 
-                    var velocity=new Vector3(30,-28,0);
-                    e.Local.ManualEntry((site.East-3)/OceanWorld.Radius,site.Longitude,site.Deck+3,velocity);
-                    for(int i=0;i<30 && ImpactField.Count==count;i++)
+                    // Broadside and shallow, so the hull leaves its own trench open behind it.
+                    var velocity=new Vector3(48,-13,0);
+                    e.Local.ManualEntry((site.East-22)/OceanWorld.Radius,site.Longitude,site.Deck+3,velocity);
+                    for(int i=0;i<400 && (ImpactField.Count==count || e.Local.Active);i++)
                     {
                         e.weather.Simulate(e,dt);
                         e.Local.Tick(e,Vector3.zero,dt,e.Rotation);
@@ -7030,17 +7031,22 @@ namespace Heliopause
                         $"{name} soil displacement scours {grass-remaining} of {grass} local grass roots");
                     var marks=Shader.GetGlobalVectorArray("_Impact");
                     var furrows=Shader.GetGlobalVectorArray("_Furrow");
-                    Check(Shader.GetGlobalInteger("_ImpactCount")>0 && marks.Length>0 && furrows.Length>0 &&
-                        furrows[0].x>.8f && furrows[0].z>8,
+                    int trench=-1;
+                    for(int i=0;i<marks.Length && trench<0;i++)
+                        if(furrows[i].x>.8f && furrows[i].z>1.5f && Math.Abs(marks[i].x)<=11 && Math.Abs(marks[i].y)<=11) trench=i;
+                    Check(Shader.GetGlobalInteger("_ImpactCount")>0 && trench>=0,
                         $"{name} rendered trench follows the eastbound skid");
-                    int dx=Mathf.RoundToInt(marks[0].x), dz=Mathf.RoundToInt(marks[0].y);
+                    int dx=Mathf.RoundToInt(marks[trench].x), dz=Mathf.RoundToInt(marks[trench].y);
                     if(Math.Abs(dx)>12 || Math.Abs(dz)>12)
                         throw new InvalidOperationException($"{name} nearest crater outside the crash area at {marks[0]}");
                     double east=site.East+dx,north=site.North+dz;
                     float cut=ImpactField.Sample(east,north);
-                    float behind=ImpactField.Sample(east-7,north),ahead=ImpactField.Sample(east+7,north);
-                    Check(cut<-.10f && behind<ahead-.01f && ImpactField.Intensity(east,north)>.7f,
-                        $"{name} cut {cut:F3} m, inbound trench {behind:F3} m, beyond impact {ahead:F3} m");
+                    float behind=ImpactField.Sample(east-4,north),beside=float.NegativeInfinity;
+                    // The dent in which the ship came to rest can widen the trench.
+                    for(float away=1;away<3;away+=.25f)
+                        beside=Mathf.Max(beside,ImpactField.Sample(east-4,north+away*marks[trench].w),ImpactField.Sample(east-4,north-away*marks[trench].w));
+                    Check(cut<-.10f && behind<beside-.1f && beside>.01f && ImpactField.Intensity(east,north)>.7f,
+                        $"{name} cut {cut:F3} m, inbound trench {behind:F3} m, bank beside it {beside:F3} m");
                     bool ConfirmFloor()=>OceanWorld.TryFloor(east,north,out float actual) &&
                         Mathf.Abs(actual-before[dx+12,dz+12]-cut)<.004f && StreamedFloor(new(dx,actual-view,dz));
                     Check(ConfirmFloor(),$"{name} physical collider and rendered surface lowered together");
@@ -7067,6 +7073,165 @@ namespace Heliopause
                 OceanWorld.World=origin;
                 LandingSite.Find(SessionSeed);
                 e.damage.Service();
+            }
+        }
+
+        static void CheckBurial(Expedition e)
+        {
+            var flight=e.Local;
+            float Number(object owner,string name) => Convert.ToSingle(owner.GetType().GetProperty(name,System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public).GetValue(owner));
+            object Soil() => typeof(ProximityFlight).GetProperty("Soil",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(flight);
+            var site=LandingSite.Current;
+            const System.Reflection.BindingFlags hidden=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public;
+            object Get(object owner,string name) => owner.GetType().GetProperty(name,hidden).GetValue(owner);
+            bool Held() => (bool)Get(flight,"Embedded");
+            var trail=new System.Collections.Generic.List<Vector2>();
+            (float share,float depth,float run) Drop(float speed,float pitch,float path,float fps,bool gear=false)
+            {
+                ImpactField.Reset();
+                e.damage.Service();
+                typeof(Expedition).GetProperty("GearDown").SetValue(e,gear);
+                trail.Clear();
+                e.StopTurn(Quaternion.Euler(pitch,0,0));
+                float a=path*Mathf.Deg2Rad;
+                flight.ManualEntry(site.Latitude,site.Longitude,site.Deck+24,Vector3.zero);
+                for(int i=0;i<30;i++) e.weather.Simulate(e,.0001f);
+                Physics.SyncTransforms();
+                flight.ManualEntry(site.Latitude,site.Longitude,site.Deck+24,new Vector3(0,-speed*Mathf.Sin(a),speed*Mathf.Cos(a)));
+                for(int i=0;i<fps*20 && flight.Active;i++)
+                {
+                    float before=flight.Velocity.y;
+                    flight.Tick(e,Vector3.zero,1/fps,e.Rotation);
+                    var soil=Soil();
+                    if((bool)Get(flight,"Ploughing") && (bool)Get(soil,"Touching"))
+                    {
+                        var mouth=(Vector3)Get(soil,"Mouth");
+                        trail.Add(new Vector2((float)(flight.Latitude*OceanWorld.Radius-site.East)+mouth.x,(float)(flight.Longitude*OceanWorld.Radius-site.North)+mouth.z));
+                    }
+                    if(flight.Velocity.y>Mathf.Max(3,before+3)) throw new InvalidOperationException($"thrown back at {flight.Velocity} after {speed} m/s");
+                }
+                return (Number(flight,"Buried"),Number(flight,"BurialDepth"),Number(Soil(),"Travel"));
+            }
+            try
+            {
+                var slow=Drop(20,72,74,60);
+                var fast=Drop(150,72,74,60);
+                var coarse=Drop(150,72,74,20);
+                var fine=Drop(150,72,74,144);
+                var extreme=Drop(3800,72,74,60);
+                Check(slow.depth>1 && fast.depth>slow.depth*1.8f && extreme.depth>fast.depth && extreme.depth<120,
+                    $"a dive goes {slow.depth:F1} m into soil at 20 m/s, {fast.depth:F1} m at 150 and {extreme.depth:F1} m at 3800");
+                Check(Mathf.Abs(coarse.depth-fast.depth)<.08f*fast.depth && Mathf.Abs(fine.depth-fast.depth)<.08f*fast.depth,
+                    $"burial does not depend on the frame rate, {coarse.depth:F2}, {fast.depth:F2} and {fine.depth:F2} m at 20, 60 and 144 Hz");
+                var belly=Drop(60,0,85,60);
+                var skid=Drop(60,4,12,60);
+                Check(belly.depth<fast.depth*.4f && belly.run<4 && skid.run>10 && skid.depth<4,
+                    $"a flat fall stops in {belly.run:F1} m, a shallow one ploughs on for {skid.run:F1} m");
+                // The crash that a pilot has most often: down too hard, nose a little low.
+                var hard=Drop(90,8,60,60);
+                Check(Held() && hard.share>.25f && hard.depth>1.5f && hard.depth<fast.depth,
+                    $"a 90 m/s arrival with the nose 8 degrees low leaves {hard.share:P0} of the ship {hard.depth:F1} m deep");
+                var skip=Drop(400,5,13,60);
+                int bare=0;
+                foreach(var p in trail) if(ImpactField.Intensity(site.East+p.x,site.North+p.y)<.25f) bare++;
+                Check(!flight.Active && trail.Count>10 && bare<=trail.Count/8 && (skip.share>.05f || skip.run>300),
+                    $"a 400 m/s shallow crash ends {skip.share:P0} buried after {skip.run:F0} m, and {trail.Count-bare} of {trail.Count} places it touched are furrowed");
+                int crashes=(int)Get(flight,"Crashes");
+                Drop(13,0,86,60,true);
+                Check(!Held() && (int)Get(flight,"Crashes")==crashes && e.damage.LegsIntact>=1 && e.damage.Integrity>60,
+                    $"a bad landing at 13 m/s keeps {e.damage.LegsIntact} legs and {e.damage.Integrity:F0}% hull, and the ground does not give way");
+                CheckSteepFace(e);
+                // The wreck stays where it stopped, and the ground goes round it.
+                fast=Drop(150,72,74,60);
+                var rest=flight.Position;
+                for(int i=0;i<120;i++) flight.Tick(e,Vector3.zero,1f/60,e.Rotation);
+                Check(!flight.Active && flight.HullRest && flight.Position==rest && !e.Lost && !e.damage.Debris,
+                    "a buried ship lies still and its pilot is alive");
+                double beside=Math.Round(flight.Latitude*OceanWorld.Radius)+3,along=Math.Round(flight.Longitude*OceanWorld.Radius);
+                float buried=ImpactField.Sample(beside,along);
+                Check(buried>.05f && ImpactField.Count<=4,$"soil stands {buried:F2} m above the old ground against the hull");
+                // The cabin is cut out of the ground. As soon as the hull moves
+                // there has to be a floor under the opening.
+                double middle=Math.Round(flight.Latitude*OceanWorld.Radius),centre=Math.Round(flight.Longitude*OceanWorld.Radius);
+                typeof(ProximityFlight).GetMethod("Loosen",hidden).Invoke(flight,null);
+                for(int i=0;i<40;i++) e.weather.Simulate(e,.0001f);
+                Physics.SyncTransforms();
+                float deepest=0;
+                var floor=Vector3.zero;
+                for(int i=-14;i<=14;i++)
+                for(int j=-14;j<=14;j++)
+                {
+                    float level=ImpactField.Sample(middle+i,centre+j);
+                    if(level>=deepest) continue;
+                    deepest=level;
+                    OceanWorld.TryFloor(middle+i,centre+j,out float y);
+                    floor=Quaternion.Inverse(e.Rotation)*new Vector3((float)(middle+i-flight.Latitude*OceanWorld.Radius),y-flight.Position.y,
+                        (float)(centre+j-flight.Longitude*OceanWorld.Radius));
+                }
+                bool solid=false;
+                foreach(var hit in Physics.RaycastAll(floor+Quaternion.Inverse(e.Rotation)*Vector3.up*2,Quaternion.Inverse(e.Rotation)*Vector3.down,4))
+                    solid|=hit.collider.name=="Ocean island" && hit.distance is >1.8f and <2.2f;
+                Check(deepest<-1.5f && solid,$"breaking loose opens a pit {-deepest:F1} m deep with solid ground at its bottom");
+                buried=ImpactField.Sample(beside,along);
+                string Save() => (string)typeof(ImpactField).GetMethod("Capture",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).Invoke(null,null);
+                void Load(string text) => typeof(ImpactField).GetMethod("Restore",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).Invoke(null,new object[]{text});
+                string saved=Save();
+                int count=ImpactField.Count;
+                ImpactField.Reset();
+                Check(ImpactField.Sample(beside,along)==0,"a new flight starts on whole ground");
+                Load(saved);
+                Check(ImpactField.Count==count && ImpactField.Sample(beside,along)==buried && Save()==saved,
+                    $"{count} strokes come back from {saved.Length} characters exactly as they were");
+                Load(null);
+                // Hundreds of blows on one spot grow deeper, not longer.
+                for(int i=0;i<200;i++) ImpactField.Strike(site.East+40+i%3*.2,site.North,new Vector3(0,-9,0),Vector3.up,.4f);
+                for(int i=0;i<200;i++)
+                {
+                    float level=ImpactField.Sample(site.East+40,site.North);
+                    ImpactField.Strike(site.East+40,site.North,new Vector3(0,-9-i,0),Vector3.up,.4f);
+                    if(ImpactField.Sample(site.East+40,site.North)>level+.01f) throw new InvalidOperationException("a blow raised the bottom of its pit");
+                }
+                Check(ImpactField.Count<=30 && ImpactField.Sample(site.East+40,site.North)<-5,
+                    $"400 blows make {ImpactField.Count} strokes and a pit {-ImpactField.Sample(site.East+40,site.North):F1} m deep");
+            }
+            finally
+            {
+                ImpactField.Reset();
+                e.damage.Service();
+                typeof(Expedition).GetProperty("GearDown").SetValue(e,true);
+                flight.ManualEntry(site.Latitude,site.Longitude,site.Deck+4,Vector3.zero);
+                e.StopTurn(Quaternion.identity);
+                for(int i=0;i<30;i++) e.weather.Simulate(e,.0001f);
+                Physics.SyncTransforms();
+            }
+        }
+
+        // Level flight into a steep face. A bow in shattered rock holds nothing
+        // up, so the ship has to come down and lie on the slope.
+        static void CheckSteepFace(Expedition e)
+        {
+            var flight=e.Local;
+            for(int i=0,found=0;i<200000 && found<2;i++)
+            {
+                uint h=OceanWorld.SiteSeed(OceanWorld.World,771,i);
+                double x=((int)(h&32767)-16384)*4,z=((int)((h>>16)&32767)-16384)*4;
+                float low=OceanWorld.Height(x,z);
+                if(low<8 || low>120 || OceanWorld.Height(x,z+45)-low<28 || Mathf.Abs(OceanWorld.Height(x,z-120)-low)>10) continue;
+                found++;
+                ImpactField.Reset();
+                e.damage.Service();
+                e.StopTurn(Quaternion.identity);
+                flight.ManualEntry(x/OceanWorld.Radius,(z-90)/OceanWorld.Radius,low+12,Vector3.zero);
+                for(int k=0;k<60;k++) e.weather.Simulate(e,.0001f);
+                Physics.SyncTransforms();
+                flight.ManualEntry(x/OceanWorld.Radius,(z-90)/OceanWorld.Radius,low+12,new Vector3(0,0,150));
+                for(int k=0;k<6000 && flight.Active;k++)
+                {
+                    if(k%4==0) e.weather.Simulate(e,.0001f);
+                    flight.Tick(e,Vector3.zero,1f/60,e.Rotation);
+                }
+                OceanWorld.TryLand(flight.Latitude*OceanWorld.Radius,flight.Longitude*OceanWorld.Radius,out float deck,out _);
+                Check(!flight.Active && flight.Position.y-deck<7,$"a ship that hits steep face {found} comes to rest {flight.Position.y-deck:F1} m over the ground below its middle");
             }
         }
 
@@ -7268,6 +7433,7 @@ namespace Heliopause
 
             CheckGroundObserver(e);
             CheckImpactScars(e);
+            CheckBurial(e);
             CheckCloudLayers(e);
             CheckCloudsPastEdges(e);
             e.weather.Simulate(e,1f/60);

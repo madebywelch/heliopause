@@ -18,6 +18,7 @@ namespace Heliopause
             internal int Revision, LostGear;
             internal ushort Ice;
             internal byte Erosion;
+            internal HullDamage.ScourRecord Scour;
             internal HullDamage.FrameRecord[] Frames=Array.Empty<HullDamage.FrameRecord>();
             internal Hit[] Strikes=Array.Empty<Hit>();
             internal Opening[] Holes=Array.Empty<Opening>();
@@ -101,6 +102,9 @@ namespace Heliopause
                 Point(frame.Point);
                 wire.Write((byte)((frame.Eroded?1:0)|(frame.Braced?2:0)));
             }
+            Point(state.Scour.Up);
+            wire.Write(state.Scour.Height);
+            wire.Write((byte)state.Scour.Ground);
             return bytes.ToArray();
         }
 
@@ -152,6 +156,8 @@ namespace Heliopause
                 if(!(p.sqrMagnitude<10000) || flags>3) return null;
                 state.Frames[i]=new HullDamage.FrameRecord { Point=p,Eroded=(flags&1)!=0,Braced=(flags&2)!=0 };
             }
+            state.Scour=new HullDamage.ScourRecord { Up=Point(),Height=wire.ReadSingle(),Ground=wire.ReadByte() };
+            if(!state.Scour.Valid) return null;
             return wire.BaseStream.Position==wire.BaseStream.Length?state:null;
         }
 
@@ -203,7 +209,7 @@ namespace Heliopause
             var snapshot=For(captain);
             if(boarding==captain && snapshot==shown)
             {
-                hull.skin.Erode((snapshot?.Erosion??0)/255f);
+                hull.skin.Weather((snapshot?.Erosion??0)/255f,snapshot?.Scour??default);
                 return;
             }
             int start=boarding==captain ? snapshot?.CommonPrefix(shown)??0 : 0;
@@ -261,7 +267,7 @@ namespace Heliopause
             var copy=new CrewDamage.Snapshot
             {
                 Revision=revision, Strikes=strikes.ToArray(), LostLights=game.VesselLights.BrokenLights(),
-                Holes=openings.GetRange(0,Math.Min(openings.Count,Limit)).ToArray(), Frames=frames.ToArray()
+                Holes=openings.GetRange(0,Math.Min(openings.Count,Limit)).ToArray(), Frames=frames.ToArray(), Scour=Scour
             };
             for(int i=0;i<broken.Length;i++) if(broken[i]) copy.LostGear|=1<<i;
             return copy;
@@ -281,7 +287,7 @@ namespace Heliopause
                 observation?.Repair();
             }
             SealOpenings();
-            skin.Erode((state?.Erosion??0)/255f);
+            skin.Weather((state?.Erosion??0)/255f,state?.Scour??default);
             if(state!=null)
             {
                 Paint(state,start,bent,skin,forward,observation,model,model && model.IsSounder);
@@ -372,14 +378,14 @@ namespace Heliopause
             if(remoteHull)
             {
                 remoteHull.Pump();
-                remoteHull.Erode((state?.Erosion??0)/255f);
+                remoteHull.Weather((state?.Erosion??0)/255f,state?.Scour??default);
             }
             if(state==applied) return;
             int start=state?.CommonPrefix(applied)??0;
             int bent=start>0 ? applied.Frames.Length : 0;
             if(start==0 && applied!=null) ClearDamage();
             applied=state;
-            if(state==null || state.Strikes.Length==start && state.Frames.Length==bent && state.Erosion==0) return;
+            if(state==null || state.Strikes.Length==start && state.Frames.Length==bent && state.Erosion==0 && !state.Scour.Any) return;
             if(!remoteHull)
             {
                 // This component only deforms the peer's copied renderers.

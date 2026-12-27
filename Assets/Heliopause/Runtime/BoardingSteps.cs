@@ -26,10 +26,14 @@ namespace Heliopause
         public float Deployment { get; private set; } = 1;
         public bool Stowed => Deployment == 0;
         public bool Overturned => Grounded && (game.Rotation*Vector3.up).y < -.70f;
-        public bool Requested => Grounded && (Overturned || !manualStow);
+        // The ground holds the ship in a pose the stairs were not made for, or
+        // leaves them no room. They stay folded clear of the opening.
+        internal bool Parked => Overturned || parked;
+        bool parked;
+        public bool Requested => Grounded && (Parked || !manualStow);
         public bool Fallback { get; private set; }
         public bool CanOpen => Deployment==1 && Requested && !pathBlocked;
-        public bool Ready => CanOpen && !Overturned;
+        public bool Ready => CanOpen && !Parked;
         public float Incline => pitch;
         public Vector3 RampTip { get; private set; }
         internal bool IsTread(in RaycastHit hit) =>
@@ -191,7 +195,8 @@ namespace Heliopause
             {
                 lastPosition=position;
                 lastRotation=game.Rotation;
-                if(Overturned)
+                parked=game.Local.Embedded && !Overturned && ((game.Rotation*Vector3.up).y<.93f || !RoomForStairs());
+                if(Parked)
                 {
                     // The folded deck covers the door. Park it beyond the
                     // sill toward the keel, clear of the opening and terrain.
@@ -207,12 +212,19 @@ namespace Heliopause
                 retry=Time.time+.5f;
             }
             sampled=landed;
-            if(!landed) Fallback=pathBlocked=false;
+            if(!landed) Fallback=pathBlocked=parked=false;
             float goal=Requested && !pathBlocked ? 1 : 0;
             if(goal==0 && Occupied) return;
             if(Deployment==goal && !moved) return;
             Deployment=Mathf.MoveTowards(Deployment,goal,Time.deltaTime/(Kestrel ? 3.2f : Duration));
             Pose();
+        }
+
+        bool RoomForStairs()
+        {
+            if(!Kestrel) { FitToGround(); return !pathBlocked; }
+            FitKestrel();
+            return !pathBlocked && !Fallback;
         }
 
         void Pose()
@@ -223,8 +235,8 @@ namespace Heliopause
             float Phase(float start,float span) => Mathf.SmoothStep(0,1,(Deployment-start)/span);
             var tilt=Quaternion.AngleAxis(Mathf.Lerp(90,pitch,Phase(0,.84f)),Vector3.forward);
             float reach=extension*Phase(.27f,.61f);
-            float fold=Overturned ? 90 : 90*(1-Phase(.48f,.27f));
-            float rise=Overturned ? 0 : .314f*Phase(.75f,.25f);
+            float fold=Parked ? 90 : 90*(1-Phase(.48f,.27f));
+            float rise=Parked ? 0 : .314f*Phase(.75f,.25f);
             var slide=Vector3.right*reach;
             var root=tilt*bind;
             ramp.SetPositionAndRotation(Hinge,root);

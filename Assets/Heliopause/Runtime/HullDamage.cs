@@ -336,6 +336,14 @@ namespace Heliopause
             return true;
         }
 
+        // A frame that stops this hard twists. The hatch collar is the largest
+        // hole in the pressure hull, so its gasket is the first seal to go.
+        internal void RackHatch()
+        {
+            foreach(var hole in openings) if(hole.Hatch) return;
+            Contact(Kestrel.Active ? new(2.9f,1.0215f,-3.183f) : new(2.1f,1.03f,-2.758f),Vector3.left,18,0);
+        }
+
         static bool LoadsLiner(Vector3 point,Vector3 inward)
         {
             // The fairings and engine bells lie outside the pressure vessel.
@@ -528,7 +536,7 @@ namespace Heliopause
         void Weather(float loss)
         {
             Erosion=Mathf.Min(1,Erosion+loss*.01f);
-            skin.Erode(Erosion);
+            skin.Weather(Erosion,Scour);
         }
 
         internal float Erosion { get; private set; }
@@ -658,7 +666,8 @@ namespace Heliopause
             strikes.Clear();
             frames.Clear();
             Erosion=0;
-            skin.Erode(0);
+            Scour=default;
+            skin.Weather(0,Scour);
             FailedAt=float.NegativeInfinity;
             Integrity=100;
             corrosion=0;

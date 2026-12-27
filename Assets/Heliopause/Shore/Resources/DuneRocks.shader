@@ -20,6 +20,8 @@ Shader "Heliopause/Dune rocks"
         #include "../../Shaders/CloudShadow.hlsl"
         #include "../Regional.hlsl"
         #include "../SandPass.hlsl"
+        #include "../ShipVolume.hlsl"
+        #include "../ContactSurface.hlsl"
 
         struct Corner { float3 p; float shade; float3 n; float spare; };
         struct Piece
@@ -108,6 +110,7 @@ Shader "Heliopause/Dune rocks"
             half4 Frag(Vertex i) : SV_Target
             {
                 float dist = distance(_WorldSpaceCameraPos,i.p);
+                ClipHull(i.p);
                 clip(min(_GroundCoverage,363)-ContactRange(i.local.xz-_GroundObserver.xz,i.local.y));
                 SandScene scene = (SandScene)0;
                 scene.normal = normalize(i.normal);
@@ -168,6 +171,7 @@ Shader "Heliopause/Dune rocks"
                 float4 clip : SV_POSITION;
                 float3 local : TEXCOORD0;
                 float3 normal : TEXCOORD1;
+                float3 p : TEXCOORD2;
             };
 
             Vertex Vert(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
@@ -175,13 +179,15 @@ Shader "Heliopause/Dune rocks"
                 Placed at = Place(vertex,instance);
                 Vertex o;
                 o.local = at.local;
-                o.clip = TransformWorldToHClip(mul(_DuneFrame,float4(at.local,1)).xyz);
+                o.p = mul(_DuneFrame,float4(at.local,1)).xyz;
+                o.clip = TransformWorldToHClip(o.p);
                 o.normal = at.normal;
                 return o;
             }
 
             half4 Frag(Vertex i) : SV_Target
             {
+                ClipHull(i.p);
                 clip(min(_GroundCoverage,363)-ContactRange(i.local.xz-_GroundObserver.xz,i.local.y));
                 return half4(PackNormalWSToTexture(mul((float3x3)_DuneFrame,normalize(i.normal))),0);
             }

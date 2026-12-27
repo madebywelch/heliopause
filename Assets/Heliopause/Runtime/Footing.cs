@@ -56,6 +56,7 @@ namespace Heliopause
             return true;
         }
 
+        bool parted;
         public bool GravityWalk => game.steps.Overturned || game.Outside && !game.Hovering &&
             !game.InOrbit && !game.WaterSite && (game.Rotation*Vector3.up).y<.9999f;
         Vector3 LocalUp => Quaternion.Inverse(game.Rotation)*Vector3.up;
@@ -251,6 +252,10 @@ namespace Heliopause
                 if(Grounded) gravityMotor.Settle(stepOffset);
             }
             else if (!gravityWalk && !motor.enabled) motor.enabled=true;
+            // A crash drives the ground through the cabin, and a wreck that is pulled
+            // out drags the cabin through it. Nobody aboard may ride up on it.
+            bool passing=game.Local.Passing && !game.Outside;
+            if (motor.enabled && (passing || parted)) game.weather.Part(motor,parted=passing);
             // A visiting pilot receives the host's ramp pose before walking.
             Ride(game.ObservedRamp);
             var up=body.up;
@@ -348,11 +353,16 @@ namespace Heliopause
             // A downward sweep can miss a one-sided mesh after the capsule
             // starts overlapping it. Catch only this step's crossing of the
             // actual terrain triangle. Leave stairs, ramps and the deck alone.
+            // A crash nearby can also push the ground up over someone's head.
             if (outside && dy<=0 && (flags & CollisionFlags.Below)==0 && game.Outside &&
                 TerrainGap(body.position,out float separation) && separation<=0 &&
-                -separation<=stepOffset+Vector3.Distance(before,body.position))
+                -separation<=(ImpactField.Count>0 ? 12 : stepOffset+Vector3.Distance(before,body.position)))
             {
+                // The controller keeps its own place and would undo a longer lift.
+                bool driven=motor.enabled;
+                motor.enabled=false;
                 body.position -= LocalUp*separation;
+                motor.enabled=driven;
                 flags |= CollisionFlags.Below;
             }
             VerticalSpeed = supported ? 0 : Mathf.Max(-42, VerticalSpeed - gravity * dt);
@@ -478,9 +488,9 @@ namespace Heliopause
             }
             if (hit.transform.IsChildOf(game.weather.transform)) return true;
             var surface = game.Rotation * hit.point;
-            float line = OceanWorld.Waterline(game.Latitude * OceanWorld.Radius + surface.x,
-                game.SurfaceAngle * OceanWorld.Radius + surface.z);
-            return surface.y + game.Local.Position.y >= line - OpenOcean.Draft - .2f;
+            double east = game.Latitude * OceanWorld.Radius + surface.x, north = game.SurfaceAngle * OceanWorld.Radius + surface.z;
+            return surface.y + game.Local.Position.y >= OceanWorld.Waterline(east, north) - OpenOcean.Draft - .2f ||
+                OceanWorld.DryPit(east, north);
         }
     }
 

@@ -188,10 +188,34 @@ namespace Heliopause
         // the rider steps off, the bottle fills or the ship takes up its own gravity.
         internal void Settle(float dt)
         {
+            Follow(dt);
             Carry();
             float gravity=Weight(out var vertical);
             Model.Suspend(vertical,gravity,Ramp.Tip,dt);
             Model.Pose();
+        }
+
+        // Seconds left to look again after the ground here has moved, because its
+        // tiles are published over the next frames.
+        float unsettled;
+        void Moved(int world,double east,double north,float radius) { if(world==OceanWorld.World) unsettled=3; }
+
+        // A wreck beside the trike pushes the ground up over its wheels, and the
+        // hole that it leaves drops away under them. The trike goes along, and
+        // rolls off a heap that is too steep to stand on.
+        void Follow(float dt)
+        {
+            if(unsettled<=0) return;
+            unsettled-=dt;
+            if(game.InOrbit || game.Hovering || OnDeck(Root.position)) return;
+            for(float away=0;away<=7;away+=.5f)
+                for(int i=0;i<(away==0?1:8);i++)
+                {
+                    var side=Vector3.ProjectOnPlane(Quaternion.AngleAxis(45*i,Root.up)*Root.right,GravityUp)*away;
+                    if(!SeatWheels(Root.position+side,Root.rotation,out var seat,out var rotation,12)) continue;
+                    Root.SetPositionAndRotation(Vector3.MoveTowards(Root.position,seat,6*dt),Quaternion.RotateTowards(Root.rotation,rotation,120*dt));
+                    return;
+                }
         }
 
         void Drive(float power,float turn,bool brake,float dt)
@@ -314,15 +338,15 @@ namespace Heliopause
             return tangent*(1-scrub)+normal*recoil;
         }
 
-        bool SeatWheels(Vector3 p,Quaternion yaw,out Vector3 seat,out Quaternion rotation)
+        bool SeatWheels(Vector3 p,Quaternion yaw,out Vector3 seat,out Quaternion rotation,float reach=.38f)
         {
             seat=default;
             rotation=default;
             var up=OnDeck(p)?Vector3.up:GravityUp;
             Vector3 offset=yaw*Vector3.forward*HalfBase, axle=yaw*Vector3.right*HalfTrack;
-            if(!Support(p+offset,up,.38f,out var nose,true) ||
-               !Support(p-offset-axle,up,.38f,out var left,true) ||
-               !Support(p-offset+axle,up,.38f,out var right,true)) return false;
+            if(!Support(p+offset,up,reach,out var nose,true) ||
+               !Support(p-offset-axle,up,reach,out var left,true) ||
+               !Support(p-offset+axle,up,reach,out var right,true)) return false;
             var rear=(left+right)*.5f;
             var heading=nose-rear;
             var normal=Vector3.Cross(heading,right-left).normalized;

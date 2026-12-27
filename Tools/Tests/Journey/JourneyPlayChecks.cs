@@ -521,6 +521,37 @@ namespace Heliopause
                 kept.Stock(0)==HomeRecord.Racks(was.Homes.Stock,HomeRecord.Kits(was.Pack)+HomeRecord.Kits(was.Stores)) && kept.Sites[0].Stock==200,
                 $"a new flight keeps the homes and takes over the racks, {kept.Stock(0)} kg after {was.Homes.Stock}");
             Require(kept.Sites[0].Cable.Free && kept.Sites[0].Epoch==BinarySystem.Time && Math.Abs(kept.Sites[0].Power.Of(2)-5.5)<.05,"their clocks start with it, the charge stays and the old ship's plug is out");
+            CheckBuriedJourney(game);
+        }
+
+        // A wreck in the ground through the real save file and back.
+        static void CheckBuriedJourney(Expedition game)
+        {
+            var flight=game.Local;
+            var site=LandingSite.Current;
+            game.damage.Service();
+            game.StopTurn(Quaternion.Euler(8,0,0));
+            flight.ManualEntry(site.Latitude,site.Longitude,site.Deck+24,new Vector3(0,-78,45));
+            for(int i=0;i<900 && !flight.Embedded;i++) flight.Tick(game,Vector3.zero,1f/60,game.Rotation);
+            Require(flight.Embedded && game.FreightLanded && game.damage.Scour.Any,"a hard arrival leaves the ship in the ground and its skin scoured");
+            Journey.Save(game);
+            var saved=new JourneyStore(DirectoryPath).Latest;
+            Require(saved.Port.Buried && saved.Version==JourneyRecord.Schema+1 && saved.Ground.Length>0 && saved.Strikes.Length>1,
+                "its save carries the ground and a version that older builds refuse");
+            var (pose,deck,wear,integrity,legs)=(game.Rotation,flight.Position.y,game.damage.Scour,game.damage.Integrity,game.damage.LegsIntact);
+            float share=flight.Buried;
+            int strokes=ImpactField.Count;
+            ImpactField.Reset();
+            game.damage.Service();
+            Require(!game.damage.Scour.Any,"service cleans the hull");
+            flight.ManualEntry(site.Latitude+.001,site.Longitude,site.Deck+400,Vector3.zero);
+            game.RestoreJourney(saved);
+            Require(flight.Embedded && !flight.Active && Mathf.Abs(flight.Position.y-deck)<.01f && Quaternion.Angle(game.Rotation,pose)<.1f &&
+                Mathf.Abs(flight.Buried-share)<.06f && ImpactField.Count==strokes && game.damage.Scour.Equals(wear) &&
+                Mathf.Abs(game.damage.Integrity-integrity)<.01f && game.damage.LegsIntact==legs,
+                $"continue finds the wreck in its hole, {flight.Buried:P0} in the ground after {share:P0}, with {legs} legs and {integrity:F0}% hull");
+            saved.Port.Buried=false;
+            Require(!saved.Valid(),"that version is only for a ship in the ground");
         }
     }
 }

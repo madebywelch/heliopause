@@ -63,9 +63,11 @@ namespace Heliopause
                 faces.Clear();
             }
 
-            // Root, half extents, turn and tilt. Solid pieces also block a boot.
-            public void Add(Kind kind, Vector3 root, Vector3 size, float yaw, float lean, int shape, float shift, float reach, bool solid)
+            // Root, half extents, turn and tilt. Solid pieces also block a boot. A piece
+            // that is gone is still asked for, or all that follow would be others.
+            public void Add(Kind kind, Vector3 root, Vector3 size, float yaw, float lean, int shape, float shift, float reach, bool solid, bool gone = false)
             {
+                if (gone) return;
                 shape %= Shapes;
                 lists[(int)kind].Add(new Piece { p = root, size = size, yaw = yaw, lean = lean, shape = shape,
                     shift = shift, reach = reach, sand = kind == Kind.Drift ? 1 : 0 });

@@ -393,6 +393,22 @@ namespace Heliopause
             yield return frames(12);
             Require(Read(yard,.05f).low<-.02f && Read(yard,.05f,false).low<-.02f,"600 m of loops beside a track leave it in both maps");
 
+            // Ground that is turned over takes its marks with it, and only there.
+            var away=yard+new Vector2(0,-14);
+            new Rig(away-new Vector2(3,0),90){speed=3}.Go(3,0,2);
+            yield return frames(12);
+            float kept=Read(away,.05f,false).low;
+            ImpactField.Lay(OceanWorld.World,new GroundStroke(GroundStroke.Op.Pit,OceanWorld.World,game.Latitude*OceanWorld.Radius+yard.x,
+                game.SurfaceAngle*OceanWorld.Radius+yard.y,1,2,Vector2.up,0,1,.1f,.6f));
+            for(float until=Time.time+4;Time.time<until;)
+            {
+                game.weather.Simulate(game,.0001f);
+                yield return frames(1);
+            }
+            float left=Read(yard,.05f).low, beside=Read(away,.05f,false).low;
+            Require(left>-.004f && kept<-.02f && beside<.8f*kept,$"a hole dug through a track leaves {-1000*left:F0} mm of it, and {-1000*beside:F0} of {-1000*kept:F0} mm beyond the hole");
+            ImpactField.Reset();
+
             // Drawing allocates nothing either.
             var update=(Action)typeof(Footprints).GetMethod("LateUpdate",BindingFlags.Instance|BindingFlags.NonPublic).CreateDelegate(typeof(Action),land);
             var rolled=typeof(Footprints).GetField("rolled",BindingFlags.Instance|BindingFlags.NonPublic);

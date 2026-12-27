@@ -389,6 +389,9 @@ namespace Heliopause
             var rake=Quaternion.AngleAxis(45,Vector3.right);
             bool Grade(Collider c,Vector3 n,Vector3 point)
             {
+                // Soil and the stones in it give way to a hull that is about to
+                // plough. GroundPlough resists it instead of a rigid face.
+                if(game.Local.Ploughing && c.name is ("Ocean island" or "Fractured basalt")) return true;
                 float up=(prior*n).y;
                 if(up<=.12f) return false;
                 if(c!=lastCollider)

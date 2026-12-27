@@ -43,7 +43,7 @@ namespace Heliopause
             return plating!=null && plating.Whole(renderer,out mesh,out paint);
         }
 
-        internal void Erode(float amount) => plating?.Erode(amount);
+        internal void Weather(float eroded,in HullDamage.ScourRecord scour) => plating?.Weather(eroded,scour);
 
         internal bool Surface(Vector3 from,Vector3 way,out Vector3 point)
         {

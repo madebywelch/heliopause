@@ -229,6 +229,7 @@ namespace Heliopause
             chassis=Model.Contact();
             flora=ship.GetComponent<FloraField>();
             Tether=new TrikeTether(game,this);
+            ImpactField.Changed+=Moved;
             bays=new TrikeCells(game.Cells,Model,game.FreightPeer);
         }
 
@@ -318,6 +319,7 @@ namespace Heliopause
             ObserveCrew();
             CrewBlocked=false;
             Impact=0;
+            Follow(dt);
             OnDash(keys,dt);
             Braking=keys==null || keys.spaceKey.isPressed;
             float drive=Braking?0:(keys.wKey.isPressed?1:0)-(keys.sKey.isPressed?1:0);
@@ -337,6 +339,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            ImpactField.Changed-=Moved;
             DisposeDash();
             Tether?.Dispose();
             bays?.Dispose();

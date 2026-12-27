@@ -403,6 +403,8 @@ namespace Heliopause
             }
             if(Wants("sky")) yield return Sky();
             if(Wants("survey")) yield return Survey();
+            // Asked for by name, as the ship is a wreck afterwards.
+            if(Wants("crash")) yield return Crash();
             yield return null;
         }
 
@@ -638,6 +640,39 @@ namespace Heliopause
             var all=new List<ScriptableRendererFeature>();
             foreach(var data in asset.rendererDataList) all.AddRange(data.rendererFeatures);
             return all;
+        }
+
+        // The same hard arrival three times: with cold shaders, in the hole that
+        // it left, and beside it with a hull that is already torn.
+        IEnumerator Crash()
+        {
+            // The climb and the survey can end anywhere, with the drive running.
+            typeof(Expedition).GetProperty("InOrbit").SetValue(game,false);
+            if(game.EngineOn) game.HelmAction("Engine");
+            OceanWorld.World=0;
+            var site=LandingSite.Find(1);
+            game.Local.Park(site);
+            Sit(Expedition.Station.Helm);
+            typeof(Expedition).GetProperty("GearDown").SetValue(game,false);
+            for(int k=1;k<=3;k++)
+            {
+                double north=site.North+(k==3 ? 45 : 0);
+                void Enter(Vector3 velocity)
+                {
+                    game.Local.ManualEntry(site.Latitude,(north-90)/OceanWorld.Radius,site.Deck+158,velocity);
+                    game.StopTurn(Quaternion.Euler(8,0,0));
+                }
+                Leg("approach "+k);
+                yield return For(1.5f,_=>Enter(Vector3.zero));
+                Enter(new Vector3(0,-76,45));
+                yield return For(1.4f);
+                Leg("crash "+k);
+                yield return For(1.6f);
+                Leg("metal "+k);
+                for(float t=0;t<8 && (t<3 || !game.damage.skin.Settled);t+=Time.unscaledDeltaTime) yield return null;
+                if(ImpactField.Count<k) throw new InvalidOperationException("The ship did not reach the ground");
+                Debug.Log(FormattableString.Invariant($"PERF crash {k} active {game.Local.Active} speed {game.PilotSpeed:F0} hull {game.damage.Integrity:F0}% strokes {ImpactField.Count}"));
+            }
         }
 
         // Turn one effect off at a time in a fixed view. Alternating with the

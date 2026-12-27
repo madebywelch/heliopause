@@ -61,7 +61,7 @@ namespace Heliopause
         float allowance=Burst, stirred;
         bool stir;
         uint seed;
-        float refresh, wait, late;
+        float refresh, wait, late, unsettled;
         int farSeen, wideSeen;
         bool dirty, rolled, passing, turn;
 
@@ -185,6 +185,15 @@ namespace Heliopause
             far=new Map("Impressions nearby",FarSpan,FarSize,FarMap,FarFrame);
         }
 
+        void OnEnable() => ImpactField.Changed+=Turned;
+
+        // Tiles publish the new ground over the next moments, so keep looking.
+        void Turned(int world,double x,double z,float radius) { if(world==planet) unsettled=3; }
+
+        // A hull, a blade or falling soil has moved the ground since.
+        static bool Gone(double east,double north,float level) =>
+            OceanWorld.TryFloor(east,north,out float now) && Mathf.Abs(now-level)>.05f;
+
         // Returns the depth of the new print, so the boot can stand in it.
         public static float Stamp(Expedition game,Vector3 sole,Vector3 forward,bool left) =>
             game.Outside && !game.InOrbit ? Stamp(game,sole,forward,left,game.transform.up,false) : 0;
@@ -268,6 +277,8 @@ namespace Heliopause
             if(refresh>=1)
             {
                 float rain=game.weather.LocalAir.Rain;
+                bool turned=unsettled>0;
+                unsettled-=refresh;
                 foreach(ref var p in trail.AsSpan())
                 {
                     if(p.life<=0) continue;
@@ -276,16 +287,17 @@ namespace Heliopause
                     // Beyond the loaded coast there is no sea level to compare.
                     float clearance=offset.sqrMagnitude<200*200 ? p.level+OpenOcean.Draft-sea.Surface(offset) : 1;
                     p.life-=refresh*(.0011f+.011f*rain+.16f*Mathf.InverseLerp(.24f,0,clearance));
-                    if(p.life>0 && clearance>0) continue;
+                    if(p.life>0 && clearance>0 && !(turned && Gone(p.east,p.north,p.level))) continue;
                     p=default;
                     Count--;
                 }
                 ruts.Erode(refresh*(.0011f+.011f*rain));
+                if(turned) ruts.Turn(this);
                 refresh=0;
                 // The broad maps follow in their own turns, never all at once.
                 // The last print to go still has to leave both.
                 rolled=true;
-                dirty|=Count==0 && !ruts.Any;
+                dirty|=turned || Count==0 && !ruts.Any;
                 farSeen=wideSeen=-1;
             }
             ruts.Wash(this);
@@ -333,6 +345,7 @@ namespace Heliopause
 
         void OnDisable()
         {
+            ImpactField.Changed-=Turned;
             Shader.SetGlobalVector(NearFrame,Vector4.zero);
             Shader.SetGlobalVector(FarFrame,Vector4.zero);
             Ruts.Unbind();

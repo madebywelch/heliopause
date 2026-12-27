@@ -1,3 +1,7 @@
+0049
+- Hard crashes bury the ship, the ground closes around the hull
+- Buried: hold Space, W or H to pull free, Shift pulls harder
+- Trike beside a crash rides up with the ground
 0048
 - Test menu (F4): each click adds 10 tons of building material
 0047

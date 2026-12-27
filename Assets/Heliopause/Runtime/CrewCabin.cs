@@ -127,6 +127,7 @@ namespace Heliopause
             Path=parkedPath;
             Route=parkedRoute;
             Power=parkedPower;
+            Local.Reclaim(parkedRotation);
             parkedFlight=null;
             parkedPath=null;
             parkedRoute=null;
@@ -315,10 +316,17 @@ namespace Heliopause
     {
         internal void Follow(in CrewFrame frame)
         {
+            Follows=true;
+            if(Embedded && frame.Landed && frame.World==OceanWorld.World && Math.Abs(frame.Altitude-altitudeMetres)<.02 &&
+                Math.Abs(frame.Latitude-Latitude)+Math.Abs(frame.Longitude-Longitude)<1e-8) return;
             ManualEntry(frame.Latitude,frame.Longitude,frame.Altitude,frame.Velocity);
+            // The captain's ship can lie in the ground. Its stroke says so.
+            if(frame.Landed && ImpactField.TryPress(frame.World,east,north,HullForm.Current.reach,out _)) Restore(frame.Rotation);
+            if(Embedded) return;
             Offshore=frame.Afloat;
             Active=!frame.Orbit && !frame.Landed && !frame.Afloat;
             if(!Active) Clearance=0;
+            carried=!frame.Orbit && !frame.Afloat && Sunk(frame.Rotation,HullForm.Current,Vector3.zero,Quaternion.identity);
         }
     }
 

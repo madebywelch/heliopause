@@ -290,9 +290,9 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
     float3 normal = SafeNormalize(cross(ddy(pos),ddx(pos)));
     float3 up = TransformWorldToObjectDir(normal);
     up = up.y<0 ? -up : up;
-    float4 scar = ExcavatedStone(xz,footprint);
     float2 arc = RegionalArc(xz), dx = ddx(arc), dy = ddy(arc);
     DuneSample dune = ReadDunes(arc,dx,dy);
+    float4 scar = ExcavatedStone(float3(xz.x,h,xz.y),footprint,-1,false,dune.share*dune.cover);
     float3 rock = 0;
     [branch] if (dune.share<1)
     {

@@ -186,6 +186,27 @@ namespace Heliopause
             // Weather wears every track alike, so one clock ages them all.
             internal void Erode(float wear) => clock+=wear;
 
+            // Tracks end where the ground has been moved since.
+            internal void Turn(Footprints land)
+            {
+                for(int k=0;k<Blocks;k++)
+                {
+                    var b=blocks[k];
+                    if(b.serial<0 || clock-b.laid>=1) continue;
+                    for(int i=0;i<b.count;i++)
+                    {
+                        ref var joint=ref joints[k*Span+i];
+                        var offset=new Vector2((float)(b.east-land.East)+joint.place.x,
+                            (float)Math.IEEERemainder(b.north-land.North,2*Math.PI*OceanWorld.Radius)+joint.place.y);
+                        if(clock-joint.wear.x>=1 || offset.sqrMagnitude>200*200 ||
+                            !Gone(b.east+joint.place.x,b.north+joint.place.y,levels[k*Span+i])) continue;
+                        joint.wear.x=clock-1;
+                        Touch(k*Span+i);
+                        Version++;
+                    }
+                }
+            }
+
             // Waves reach only the tracks beside them. Look at a few joints a
             // frame, since the height of the sea takes a while to work out.
             internal void Wash(Footprints land)
