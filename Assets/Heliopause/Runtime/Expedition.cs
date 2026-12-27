@@ -112,6 +112,8 @@ namespace Heliopause
         double suitSeconds=SuitCapacity, cabinOxygen=100;
         public float Air => (float)(100*suitSeconds/SuitCapacity);
         public float SuitSeconds => (float)suitSeconds;
+        // The last breath is left to the suit, which reaches for a spare cartridge then.
+        internal void SpendAir(double seconds) => suitSeconds=System.Math.Max(System.Math.Min(suitSeconds,.01),suitSeconds-seconds);
         public float CabinOxygen => (float)cabinOxygen;
         public bool OnSuit { get; private set; }
         internal bool RefillingSuit { get; private set; }
@@ -293,9 +295,17 @@ namespace Heliopause
             SetPaused(false);
         }
 
-        const string ChooseWorld="CHOOSE A WORLD ON THE MAP   /   M";
+        const string ChooseWorld="OPTION + CLICK A WORLD   /   M MAP";
         // The request is out of date as soon as the pilot has answered it.
         internal void CourseChosen() { if(notice==ChooseWorld) until=0; }
+
+        // Waits for a quiet moment. A warning keeps the line.
+        internal bool OfferWorlds()
+        {
+            if(Message.Length>0) return false;
+            Notify(ChooseWorld,9);
+            return true;
+        }
 
         void Notify(string text, float duration=3)
         {
@@ -367,6 +377,7 @@ namespace Heliopause
             titlePreview?.Dispose();
             if(Model) KestrelHelm.Unmount();
             Depot.Dispose();
+            cases?.Dispose();
             Rack.Dispose();
             garage?.Dispose();
             CargoRamp?.Dispose();
@@ -725,7 +736,7 @@ namespace Heliopause
                         !FreightLanded && !CargoRamp.Airborne(this) ? "Land on dry ground to open the stern" :
                         InOrbit?SpacePrompt(ShipAir.Room.Cargo):
                         DoorsLocked?"E   Lower stern ramp and unlock":"E   Lower stern ramp";
-                    if(Winched is Vehicle stray) Prompt+="     R   Winch "+stray.Spec.Callsign+" home";
+                    Prompt+=WinchPrompt;
                 }
                 else if(hit && Bay.CargoDoor?.CanUse(surface)==true)
                 {
@@ -740,6 +751,7 @@ namespace Heliopause
                 else if(Freight?.CarriedBy(FreightPeer) is Shipment held)
                 {
                     Prompt=CarryingPrompt(held);
+                    AimGround(ray,held);
                 }
                 else if(Cells.Held!=null)
                 {
@@ -1086,7 +1098,7 @@ namespace Heliopause
                 if(InOrbit || Hovering) Holding=!Holding;
                 else
                 {
-                    Lift();
+                    Lift(true);
                     Holding=Local.Active;
                 }
                 return;
@@ -1151,18 +1163,14 @@ namespace Heliopause
                 Attitude=new(Mathf.DeltaAngle(0,Attitude.x+change),Attitude.y);
         }
 
-        void Lift()
+        // Pressed anew, or held on from before.
+        void Lift(bool pressed)
         {
-            if(Manifest.Unsecured || Crew.RampBlocked || VehicleLeft!=null)
-            {
-                Notify(Manifest.Unsecured?"SECURE OR RETURN CARGO":VehicleLeft is Vehicle stray?$"{stray.Spec.Callsign.ToUpperInvariant()} OUTSIDE   WINCH IT IN AT THE RAMP SWITCH":"CREW AT STERN",1.5f);
-                return;
-            }
+            if(Local.Active || Local.Settling || Crew.RampBlocked && !Insists(pressed)) return;
+            CastOff();
             ThrustCut=false;
             Local.Lift();
-            if(!Local.Lifting) return;
             sounds.Lift();
-            if(Cells.LeftOutside() is >0 and int left) Notify(left==1?"Fuel cell left outside":$"{left} fuel cells left outside",4);
         }
 
         void Flight(Hands k, float dt)
@@ -1170,7 +1178,7 @@ namespace Heliopause
             EngineSpool=DriveResponse.Step(EngineSpool,EngineOn,dt);
             bool pilot=k!=null && Seat==Station.Helm;
             float lift=pilot?k.Climb:0;
-            if(lift>0 && !InOrbit && !Hovering && DriveReady) Lift();
+            if(lift>0 && !InOrbit && !Hovering && DriveReady) Lift(k.Down(Act.Rise));
             if(pilot && k.Down(Act.Rise)) ThrustCut=false;
             Guard(pilot?k:null);
             bool water=Waterborne;

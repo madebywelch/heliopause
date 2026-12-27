@@ -20,6 +20,24 @@ namespace Heliopause
             return Mathf.Max(200,air*shell/Mathf.Sqrt(air*air+shell*shell));
         }
 
+        // What a home leaves of a sound from the open air, from what its panels
+        // and its openings take in decibels. A panel stops the treble first.
+        public readonly struct Passage
+        {
+            public readonly bool Indoors;
+            public readonly float Gain, Cutoff;
+            // A jet close by or a thunderclap shakes the panels themselves.
+            public readonly float Rumble;
+            public Passage(bool indoors,float walls,float air)
+            {
+                Indoors=indoors;
+                Gain=Mathf.Pow(10,-.05f*(walls+air));
+                Rumble=Mathf.Pow(10,-.05f*(.5f*walls+air));
+                Cutoff=160+21840*Mathf.Exp(-(walls+.35f*air)/5.2f);
+            }
+            public static readonly Passage Open=new(false,0,0);
+        }
+
         // Through a hatch or a ramp the opening passes the highs last.
         public static float Aperture(float cutoff,float exposure) => Mathf.Lerp(900,cutoff,exposure*exposure);
 

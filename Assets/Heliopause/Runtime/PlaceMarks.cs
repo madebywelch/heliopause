@@ -54,9 +54,13 @@ namespace Heliopause
             if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
                 (game.Seat==Expedition.Station.Riding?game.Mounted?.Inside==false:game.Outside && Inventory.OnFoot(game)))
                 DrawAround(w,h,scale,index);
+            else if(game.Seat==Expedition.Station.Helm && !game.Exterior && !game.InOrbit && CanShowPin()) DrawAround(w,h,scale,index,true);
         }
 
-        void DrawAround(float w,float h,float scale,int skip)
+        // From the helm only what waits to be fetched.
+        const float Lost=40;
+        readonly Dictionary<(string,string),string> pairs=new();
+        void DrawAround(float w,float h,float scale,int skip,bool helm=false)
         {
             around.Clear();
             if(!game.Standing(out int world,out double lat,out double lon)) return;
@@ -65,8 +69,21 @@ namespace Heliopause
                 float metres=Expedition.Course(game,lat,lon,place.Latitude,place.Longitude).magnitude;
                 if(metres is >Arrived and <QuietReach) around.Add((metres,place,owner));
             }
-            for(int i=0;i<game.Map.SurfacePinCount(world);i++) if(i!=skip) Consider(game.Map.Place(world,i),null);
-            if(game.Crew?.Active==true && game.Crew.Get<CrewPlaces>() is CrewPlaces crew)
+            foreach(var (on,place,_) in game.Strays())
+            {
+                if(on!=world || game.Map.Marked(world,place)>=0 ||
+                    Expedition.Course(game,lat,lon,place.Latitude,place.Longitude).sqrMagnitude<Lost*Lost) continue;
+                // What stands together shares one sign.
+                int with=around.Count-1;
+                while(with>=0 && Avionics.SiteVector(around[with].place.Latitude,around[with].place.Longitude,place.Latitude,place.Longitude).sqrMagnitude>15*15) with--;
+                if(with<0) { Consider(place,null); continue; }
+                var (metres,first,_)=around[with];
+                if(!pairs.TryGetValue((first.Name,place.Name),out string both)) pairs[(first.Name,place.Name)]=both=first.Name+", "+place.Name;
+                first.Name=both;
+                around[with]=(metres,first,null);
+            }
+            for(int i=0;i<game.Map.SurfacePinCount(world) && !helm;i++) if(i!=skip) Consider(game.Map.Place(world,i),null);
+            if(!helm && game.Crew?.Active==true && game.Crew.Get<CrewPlaces>() is CrewPlaces crew)
                 foreach(var (owner,place) in crew.On(world)) if(!game.Map.Known(world,place)) Consider(place,owner);
             around.Sort((a,b)=>a.metres.CompareTo(b.metres));
             for(int i=0;i<Mathf.Min(around.Count,QuietPlaces);i++)
@@ -77,7 +94,7 @@ namespace Heliopause
                 if(game.eyes.transform.InverseTransformPoint(point).z<=0) continue;
                 Vector2 pin=game.eyes.WorldToScreenPoint(point)/scale;
                 pin.y=h-pin.y;
-                if(pin.x<24 || pin.x>w-24 || pin.y<66 || pin.y>h-146) continue;
+                if(pin.x<24 || pin.x>w-24 || pin.y<66 || pin.y>(helm?h*.58f:h-146)) continue;
                 // Dim until looked at, so a settled valley does not glow.
                 float gaze=1-Mathf.Clamp01((Mathf.Abs(pin.x-w*.5f)-60)/160);
                 var tint=Landmark.Tint(place.Kind);

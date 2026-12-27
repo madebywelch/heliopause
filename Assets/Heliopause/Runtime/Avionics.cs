@@ -822,9 +822,7 @@ namespace Heliopause
         void ApproachWeather(Panel p)
         {
             var job=game.Freight.Focus;
-            bool pickup=job.Stage==FreightStage.Pickup;
-            double x=(pickup?job.PickupEast:job.DropEast)/OceanWorld.Radius;
-            double z=(pickup?job.PickupNorth:job.DropNorth)/OceanWorld.Radius;
+            StarMap.DepotPosition(job,out double x,out double z);
             var air=game.weather.Airflow;
             var now=air.Front(x,z);
             string warning=now.Warning;

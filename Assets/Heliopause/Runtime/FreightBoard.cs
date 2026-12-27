@@ -316,7 +316,7 @@ namespace Heliopause
                 ProductImage(new Rect(103,row.y+3,39,26),cargo);
                 string contents=cargo.Units>1?$"{cargo.Product}  ×{cargo.Units}":cargo.Product;
                 Text(new Rect(150,row.y,178,32),contents,15,tint,bold:focus);
-                string state=cargo.Stage==FreightStage.Pickup?OceanWorld.Name(cargo.Origin)+" depot":
+                string state=cargo.Away?cargo.Spot.Sunk?"Lost in the sea":"Left on "+OceanWorld.Name(cargo.Spot.World):cargo.Stage==FreightStage.Pickup?OceanWorld.Name(cargo.Origin)+" depot":
                     cargo.Stage==FreightStage.Carried?"In hand":$"{(cargo.Stage==FreightStage.Strapped?"Strapped":"Secured")}   {cargo.Condition:0%}";
                 Text(new Rect(331,row.y,143,32),state,16,cargo.Stowed?tint:gold);
                 Text(new Rect(480,row.y,82,32),OceanWorld.Name(cargo.Destination),16,tint);
@@ -363,6 +363,17 @@ namespace Heliopause
                     "Follow the amber marker. Use E at the orange terminal to collect the case.",paper);
                 Line(2,routes?"Net includes the purchase cost and assumes delivery at full condition.":
                     $"Secure the case in the hold before flying to {OceanWorld.Name(OfferedWorld)}.",muted);
+                return;
+            }
+            if(cargo.Away)
+            {
+                bool lost=cargo.Spot.Sunk;
+                string on=OceanWorld.Name(cargo.Spot.World);
+                Line(0,$"{cargo.Product}    /    {(lost?"Lost":"Late")}, left on {on}",gold);
+                Line(1,lost?"The sea has it. This order cannot be delivered any more.":
+                    cargo.Stage==FreightStage.Strapped?$"It is strapped to the Drover, which stands where you left it on {on}. Fetch it and the delivery still pays in full.":
+                    $"It stands where you left it on {on}. Fetch it and the delivery still pays in full.",paper);
+                Line(2,"Cancel writes it off and frees the bay. What it cost is not paid back.",muted);
                 return;
             }
             bool pickup=cargo.Stage==FreightStage.Pickup;
@@ -457,9 +468,9 @@ namespace Heliopause
             if(cargo!=null)
             {
                 string slot=(game.CargoRamp!=null?"Bay ":"Rack ")+(cargo.Slot+1);
-                string status=cargo.Stage==FreightStage.Pickup?$"Awaiting pickup at {OceanWorld.Name(cargo.Origin)} depot":
+                string status=cargo.Away?cargo.Spot.Sunk?"Lost in the sea":"Late, left on "+OceanWorld.Name(cargo.Spot.World):cargo.Stage==FreightStage.Pickup?$"Awaiting pickup at {OceanWorld.Name(cargo.Origin)} depot":
                     cargo.Stage==FreightStage.Carried?$"In hand    /    {slot}":$"{(cargo.Stage==FreightStage.Strapped?"Drover":slot)}    /    Deliver to {OceanWorld.Name(cargo.Destination)}";
-                Line(63,status,16,cargo.PickupLeg?gold:aqua);
+                Line(63,status,16,cargo.PickupLeg || cargo.Away?gold:aqua);
                 Button(Dispatch,suit?"Freight orders at the helm":"Manage freight",!suit,true);
             }
             else
@@ -477,7 +488,7 @@ namespace Heliopause
             if(confirmation!=null)
             {
                 if(confirmation.Id!=null)
-                    hint=confirmation.Cost>0?$"Cancel and recover {confirmation.Refund:N0} cr?":$"Cancel {confirmation.Product}?";
+                    hint=confirmation.Away?$"Write off {confirmation.Product}? Nothing is paid back.":confirmation.Cost>0?$"Cancel and recover {confirmation.Refund:N0} cr?":$"Cancel {confirmation.Product}?";
                 else
                 {
                     string purchase=confirmation.Units>1?$"{confirmation.Units} {confirmation.Unit} of {confirmation.Product}":confirmation.Product;

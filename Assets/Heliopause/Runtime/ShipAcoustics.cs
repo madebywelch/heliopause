@@ -295,7 +295,7 @@ namespace Heliopause
                 voice.dopplerLevel=0;
                 voice.spread=60;
                 voice.minDistance=2.6f;
-                voice.maxDistance=60;
+                voice.maxDistance=600;
                 voice.priority=170;
                 frameTone[i]=child.AddComponent<AudioLowPassFilter>();
             }
@@ -322,8 +322,8 @@ namespace Heliopause
                 float thin=Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude)));
                 cutoff=Mathf.Lerp(150,420,thin);
                 float open=Mathf.Max(game.HatchAperture,game.ObservedRamp?.Aperture??0);
-                cutoff=Mathf.Lerp(cutoff,9000,open);
-                return thin*Mathf.Lerp(.05f,.4f,open);
+                cutoff=Mathf.Min(game.Passage.Cutoff,Mathf.Lerp(cutoff,9000,open));
+                return thin*Mathf.Lerp(.05f,.4f,open)*game.Passage.Gain;
             }
             var room=ShipAir.At(point,kestrel,game.ObservedRamp!=null);
             return Path(VesselAudio.ThroughDoors(game,room),game.Atmosphere.Pressure(room)/Atmosphere,
@@ -497,15 +497,15 @@ namespace Heliopause
             float path=Route(ship.TransformPoint(at),out float cutoff);
             if(game.Exterior || game.Outside)
             {
-                path=Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude)));
-                cutoff=9000;
+                path=Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude)))*game.Passage.Gain;
+                cutoff=Mathf.Min(9000,game.Passage.Cutoff);
             }
             // Struck metal is the frame, so conduction keeps more of it.
             else path=Mathf.Max(path,Contact?.34f:0);
             gain*=path*game.Settings.cues;
             if(gain<.002f) return;
             var voice=frame[next];
-            frameTone[next].cutoffFrequency=Mathf.Max(420,cutoff);
+            frameTone[next].cutoffFrequency=Mathf.Max(game.Passage.Indoors?60:420,cutoff);
             next=(next+1)%frame.Length;
             voice.transform.localPosition=at;
             voice.clip=clip;

@@ -39,15 +39,17 @@ namespace Heliopause
 
         // The exhaust couples through the atmosphere. A much quieter bass
         // component reaches the crew through the hull, even in a vented room.
+        // In the open it falls as one over the distance beyond a few metres. The
+        // chase camera flies with the ship and keeps a wider reach.
         public static float Drive(float metres, float density, float pressure, float path,
-            bool outside, out float cutoffHz)
+            bool outside, out float cutoffHz, bool chase = false)
         {
             cutoffHz = 450f;
             if (!float.IsFinite(metres) || metres < 0 || !float.IsFinite(density) ||
                 !float.IsFinite(pressure) || !float.IsFinite(path)) return 0f;
 
             float air = (float)Math.Sqrt(Unit(density));
-            float range = metres / (outside ? 22f : 10f);
+            float range = metres / (outside ? chase ? 22f : 8f : 10f);
             float falloff = 1f / (float)Math.Sqrt(1f + range * range);
             if (outside)
             {

@@ -32,7 +32,7 @@ namespace Heliopause
     {
         readonly RaycastHit[] hits=new RaycastHit[16];
         readonly Collider[] solids=new Collider[24];
-        Collider island,deck;
+        Collider island,deck,footing; // The last is what the latest wheel found.
         Vector3 GravityUp => Quaternion.Inverse(game.Rotation)*Vector3.up;
         readonly Vector3[] crewFeet=new Vector3[CrewCoordinates.Capacity];
         int people;
@@ -139,7 +139,7 @@ namespace Heliopause
 
         // Wheel queries over the hold and moving treads use the ship frame,
         // even when the landed ship is tilted relative to planetary gravity.
-        bool OnDeck(Vector3 p) => Ramp!=null && Mathf.Abs(p.x)<2.32f && p.z<=-9.2f &&
+        bool OnDeck(Vector3 p) => Left==null && Ramp!=null && Mathf.Abs(p.x)<2.32f && p.z<=-9.2f &&
             p.z>Ramp.Tip.z-1.2f && p.y>=Mathf.Min(0,Ramp.Tip.y)-.54f;
 
         // How much loose ground is under each wheel. The deck and ramp are one
@@ -179,9 +179,8 @@ namespace Heliopause
         // ground a ramp or a tilted floor shares the planet's gravity.
         float Weight(out Vector3 vertical)
         {
-            bool flying=game.InOrbit || game.Hovering;
-            vertical=flying?Vector3.up:GravityUp;
-            return flying?9.81f:Orbit.GravityAt(game.Altitude);
+            vertical=Aloft?Vector3.up:GravityUp;
+            return Aloft?9.81f:Orbit.GravityAt(Left?.Level??game.Altitude);
         }
 
         Vector3 Toe => Ramp?.Tip ?? CargoRamp.Hinge;
@@ -192,15 +191,14 @@ namespace Heliopause
         // the rider steps off, the bottle fills or the ship takes up its own gravity.
         internal void Settle(float dt)
         {
+            var (place,facing)=(Root.position,Root.rotation);
+            MakeWay();
             Follow(dt);
             Carry();
             if(Loose) Tumble(dt);
-            else
-            {
-                float gravity=Weight(out var vertical);
-                Frame.Suspend(vertical,gravity,Toe,contact.Bed,dt);
-            }
+            else Suspend(Weight(out var vertical),vertical,dt);
             Frame.Pose();
+            if(Left!=null && (Root.position!=place || Root.rotation!=facing)) Left=Perch.Capture(game,Root.position,Root.rotation);
         }
 
         // Seconds left to look again after the ground here has moved, because its
@@ -217,7 +215,7 @@ namespace Heliopause
             unsettled-=dt;
             // One that lies where it fell may fall on.
             if(Loose) { still=0; return; }
-            if(game.InOrbit || game.Hovering || OnDeck(Root.position)) return;
+            if(Aloft || OnDeck(Root.position)) return;
             for(float away=0;away<=7;away+=.5f)
                 for(int i=0;i<(away==0?1:8);i++)
                 {
@@ -419,8 +417,9 @@ namespace Heliopause
                 if(!sill && !tread && !Road(hit.collider)) continue;
                 // A nearby hillside below an airborne ship is never the
                 // next tread. Stop at the unsupported edge of the ramp.
-                if(hit.collider==island && (game.InOrbit || game.Hovering || Above(hit.point)<0)) continue;
+                if(hit.collider==island && (Aloft || Above(hit.point)<0)) continue;
                 contact=hit.point;
+                footing=hit.collider;
                 if(wheel && tread) contact+=up*Ramp.TyreRise(hit.point,up,Spec.Radius);
                 nearest=hit.distance;
                 found=true;

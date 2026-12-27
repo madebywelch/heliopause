@@ -723,6 +723,12 @@ namespace Heliopause
                 "only Sounder starts with a sealed stern ramp");
             Require(sounder ? game.Bay.CargoDoor is { Open:false, Aperture:0 } : game.Bay.CargoDoor==null,
                 "only Sounder starts with a sealed cargo gate");
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST")=="left")
+            {
+                yield return LeftBehind();
+                Complete();
+                yield break;
+            }
             const int destination=1;
             var ledger=game.Freight;
             FootingWind();

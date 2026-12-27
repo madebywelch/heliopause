@@ -60,7 +60,10 @@ namespace Heliopause
         // Builds from before ship numbers would fly any later ship as a Kestrel, and
         // builds from before burials take a ship in the ground for a damaged file.
         // Such saves carry a version they refuse.
-        internal static int SchemaFor(int ship,bool buried=false) => buried || ship>ShipType.Sounder.Id?Schema+1:Schema;
+        // Builds from before anything could stay outside take a case on the ground
+        // for the same, and would lose the flight.
+        internal static int SchemaFor(int ship,bool buried=false,Shipment[] cargo=null) => cargo!=null && Array.Exists(cargo,job=>job?.Stage==FreightStage.Ground)?Schema+2:
+            buried || ship>ShipType.Sounder.Id?Schema+1:Schema;
 
         internal JourneyRecord Copy() => (JourneyRecord)MemberwiseClone();
 
@@ -69,7 +72,7 @@ namespace Heliopause
             var hull=Hull;
             if(hull==null || Sounder!=(hull==ShipType.Sounder)) return false;
             int capacity=hull.Bays;
-            if(Version<1 || Version>SchemaFor(Ship,Port.Buried) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
+            if(Version<1 || Version>SchemaFor(Ship,Port.Buried,Cargo) || !Port.Valid || (uint)Target>=OceanWorld.WorldCount ||
                 !ImpactField.Parse(Ground,null) || !Scour.Valid ||
                 !(Epoch is >=0 and <=1e10 && Weather is >=0 and <=1e10f &&
                   Charge is >=0 and <=PowerSupply.CapacityKWh && Heat is >=0 and <=1 &&
@@ -160,6 +163,13 @@ namespace Heliopause
         public bool Electric;
         public Vector3 Position;
         public Quaternion Rotation;
+        // Left on a planet, perhaps on its side. The position is then its height
+        // above the sea and the rotation that to the axes of the planet.
+        public bool Afield, Lying;
+        public int World;
+        public double East,North,Radius;
+
+        readonly Perch Spot => new() { World=World,East=East,North=North,Radius=Radius,Level=Position.y,Pose=Rotation };
 
         const float FormerTank=8;
 
@@ -167,22 +177,31 @@ namespace Heliopause
         internal readonly float KWh => !Present ? CargoTrike.BatteryKWh :
             Electric ? Charge : Fuel/FormerTank*CargoTrike.BatteryKWh;
 
-        internal readonly bool Valid(bool sounder,VehicleSpec spec=null) => !Present ? !Parked && Fuel==0 && Charge==0 :
+        internal readonly bool Valid(bool sounder,VehicleSpec spec=null) => !Present ? !Parked && !Afield && Fuel==0 && Charge==0 :
             sounder && Fuel is >=0 and <=FormerTank && Charge is >=0 and <=CargoTrike.BatteryKWh &&
-            (!Parked || Quaternion.Dot(Rotation,Rotation) is >.999f and <1.001f &&
+            (!Afield || !Parked && Spot.Valid) && (!Parked || Quaternion.Dot(Rotation,Rotation) is >.999f and <1.001f &&
                 Vehicle.InBay(spec??VehicleSpec.Trike,Position,Rotation));
 
         internal static TrikeRecord Capture(Vehicle trike)
         {
             if(trike==null) return default;
             var record=new TrikeRecord { Present=true };
-            // Continue always returns to the last safe landing. Only a
-            // dismounted vehicle inside the bay has a pose tied to that deck.
+            // Continue always returns to the last safe landing. A dismounted
+            // vehicle inside the bay has a pose tied to that deck. One outside
+            // stands on its planet, also when its driver is still on it.
             if(trike.Root && trike.Docked)
             {
                 record.Position=trike.Root.position;
                 record.Rotation=trike.Root.rotation;
                 record.Parked=true;
+            }
+            else if(trike.Root && trike.Outside is Perch spot && spot.Valid)
+            {
+                record.Afield=true;
+                record.Lying=trike.Loose;
+                (record.World,record.East,record.North,record.Radius)=(spot.World,spot.East,spot.North,spot.Radius);
+                record.Position=new Vector3(0,spot.Level,0);
+                record.Rotation=spot.Pose;
             }
             return record;
         }
@@ -193,7 +212,7 @@ namespace Heliopause
             // Keep the air reserve, never a live service or suit connection.
             trike.DisconnectService();
             trike.Tether.Restore(oxygen);
-            if(Parked && trike.RestorePark(Position,Rotation)) return;
+            if(Parked && trike.RestorePark(Position,Rotation) || Afield && trike.RestoreLeft(Spot,Lying)) return;
             trike.Return();
             if(Parked) Debug.LogWarning($"Saved {trike.Spec.Name} position unavailable. Using its berth.");
         }

@@ -4,7 +4,7 @@ namespace Heliopause
 {
     // A virtual pointer keeps the OS mouse locked. Entering or leaving
     // instrument focus never warps the mouse or feeds a warp delta to look.
-    public sealed class HelmPointer
+    public sealed partial class HelmPointer
     {
         public bool Free { get; private set; }
         Vector2 cursor;
@@ -22,7 +22,7 @@ namespace Heliopause
         float firstTap=float.NegativeInfinity;
         Vector2 tapPoint;
         public bool MapFocused => inspection!=null;
-        int displayedWorld=-1;
+        int displayedWorld=-1, courseSide=-1;
         Aperture glass;
         public int VisibleCorners { get; private set; }
         public bool Selected { get; private set; }
@@ -40,7 +40,9 @@ namespace Heliopause
         readonly struct Aperture
         {
             readonly Rect view;
-            readonly Vector2 anchor;
+            // The middle of each pane, and the one the head is turned to.
+            readonly Vector2 bow, port, starboard;
+            readonly int facing;
             readonly Vector3 origin, across, up;
 
             public Aperture(Camera camera,float focal)
@@ -50,33 +52,86 @@ namespace Heliopause
                 across=eye.right*(camera.aspect*view.height/(focal*view.width));
                 up=eye.up/focal;
                 origin=eye.forward-across*view.center.x-up*view.center.y;
-                Vector3 target=new(0,.18f,1);
+                bow=camera.WorldToScreenPoint(eye.position+(Kestrel.Active ? new Vector3(.06f,0,1) : new Vector3(0,.18f,1)));
+                port=camera.WorldToScreenPoint(eye.position+(Kestrel.Active ? new Vector3(-.54f,0,1) : new Vector3(-.705f,.016f,1)));
+                starboard=camera.WorldToScreenPoint(eye.position+(Kestrel.Active ? new Vector3(.84f,0,1) : new Vector3(.705f,.016f,1)));
+                float x=eye.forward.x;
+                facing=x<(Kestrel.Active?-.37f:-.5f) ? 2 : x>(Kestrel.Active?.47f:.5f) ? 3 : 1;
+            }
+
+            Vector3 Ray(Vector2 pixel) => origin+across*pixel.x+up*pixel.y;
+
+            // Which pane this column of glass belongs to. Zero on an upright.
+            static int Bay(float x,float y)
+            {
+                // Kestrel's starboard pilot sits to the right of the bow
+                // binding. Allow for the eye offset as the head turns.
                 if(Kestrel.Active)
-                {
-                    float x=eye.forward.x;
-                    target=new(x<-.37f ? -.54f : x>.47f ? .84f : .06f,0,1);
-                }
-                anchor=camera.WorldToScreenPoint(eye.position+target);
+                    return x>-.17f && x<.27f ? 1 : x>-.79f && x<-.30f ? 2 : x>.45f && x<1.66f ? 3 : 0;
+                float side=Mathf.Abs(x);
+                // Beyond the raked posts the glass goes on to its rim.
+                return side<.41f+.5f*y ? 1 : side<.535f+.73f*y || side>.83f ? 0 : x<0 ? 2 : 3;
             }
 
             int Pane(Vector2 pixel)
             {
-                var d=origin+across*pixel.x+up*pixel.y;
+                var d=Ray(pixel);
                 if(d.z<=0) return 0;
-                if(Kestrel.Active)
-                {
-                    // Kestrel's starboard pilot sits to the right of the bow
-                    // binding. Allow for the eye offset as the head turns.
-                    if(d.y<-.17f*d.z || d.y>.155f*d.z) return 0;
-                    if(d.x>-.17f*d.z && d.x<.27f*d.z) return 1;
-                    if(d.x>-.79f*d.z && d.x<-.30f*d.z) return 2;
-                    return d.x>.45f*d.z && d.x<1.66f*d.z ? 3 : 0;
-                }
-                return d.y>-.04f*d.z && d.y<.35f*d.z &&
-                    Mathf.Abs(d.x)<.41f*d.z+.5f*d.y && d.y>.35f*d.x-.06f*d.z ? 1 : 0;
+                float x=d.x/d.z, y=d.y/d.z;
+                if(Kestrel.Active ? y<-.17f || y>.155f : y<-.04f || y>.35f) return 0;
+                int pane=Bay(x,y);
+                return !Kestrel.Active && pane==1 && y<=.35f*x-.06f ? 0 : pane;
             }
 
-            public bool Clear(Vector2 pixel) => Pane(pixel)!=0;
+            // The panes leave a wide margin so that no card touches a frame. A
+            // world can be seen, and pointed at, right up to the uprights.
+            public bool Window(Vector2 pixel)
+            {
+                var d=Ray(pixel);
+                if(d.z<=0) return false;
+                float x=d.x/d.z, y=d.y/d.z;
+                if(!Kestrel.Active) return y>-.08f && y<.46f && Mathf.Abs(x)<.84f;
+                // The starboard pane is the nearest and reaches higher and
+                // lower. Sounder's own nose stands in the one ahead.
+                float sill=Fleet.Active==ShipType.Sounder && x>-.4f && x<.1f ? -.135f : -.17f-.3f*Mathf.Max(0,x-.5f);
+                return x>-.88f && x<1.85f && y>sill && y<.185f+.13f*Mathf.Max(0,x-.1f);
+            }
+
+            // A corner mark needs less room than a card, but no upright either.
+            public bool Marks(Vector2 p,float half)
+            {
+                int bay=0;
+                for(int i=0;i<4;i++)
+                {
+                    var q=p+new Vector2(i%2==0?-half:half,i<2?-half:half);
+                    if(!view.Contains(q) || !Window(q)) return false;
+                    var d=Ray(q);
+                    int here=Bay(d.x/d.z,d.y/d.z);
+                    if(here==0 || i>0 && here!=bay) return false;
+                    bay=here;
+                }
+                return true;
+            }
+
+            // The pane on whose side of the uprights this lies.
+            int Side(Vector2 pixel)
+            {
+                var d=Ray(pixel);
+                float raked=.493f*d.z+.73f*d.y;
+                return d.z<=0 ? facing : d.x<(Kestrel.Active?-.235f*d.z:-raked) ? 2 : d.x>(Kestrel.Active?.36f*d.z:raked) ? 3 : 1;
+            }
+
+            // Part of a disc in the glass is enough, even with its centre
+            // behind an upright.
+            public bool Shows(Vector2 centre,float disc)
+            {
+                for(int i=0;i<9;i++)
+                {
+                    var p=i==8 ? centre : centre+.6f*disc*new Vector2(Mathf.Cos(i*Mathf.PI/4),Mathf.Sin(i*Mathf.PI/4));
+                    if(view.Contains(p) && Window(p)) return true;
+                }
+                return false;
+            }
 
             public bool Fits(Vector2 p,Vector2 half)
             {
@@ -91,19 +146,22 @@ namespace Heliopause
                 Mathf.Clamp(p.x,view.xMin+half.x,view.xMax-half.x),
                 Mathf.Clamp(p.y,view.yMin+half.y,view.yMax-half.y));
 
-            public bool Place(Vector2 desired,Vector2 half,out Vector2 position)
+            bool Good(Vector2 p,Vector2 half,int pane) => Fits(p,half) && (pane==0 || Pane(p)==pane);
+
+            // Zero takes any pane, and falls back on the one ahead.
+            public bool Place(Vector2 desired,Vector2 half,int pane,out Vector2 position)
             {
                 position=Clamp(desired,half);
-                if(Fits(position,half)) return true;
+                if(Good(position,half,pane)) return true;
                 var outside=position;
-                position=Clamp(anchor,half);
-                if(!Fits(position,half)) return false;
+                position=Clamp((pane==0?facing:pane) switch { 2=>port, 3=>starboard, _=>bow },half);
+                if(!Good(position,half,pane)) return false;
                 // Keep the tag near its target, even when only a sliver of
                 // the window remains in view under free look or inspection.
                 for(int i=0;i<10;i++)
                 {
                     var mid=(position+outside)*.5f;
-                    if(Fits(mid,half)) position=mid;
+                    if(Good(mid,half,pane)) position=mid;
                     else outside=mid;
                 }
                 return true;
@@ -111,20 +169,38 @@ namespace Heliopause
 
             // Keep the centre available for a direct click even if the
             // nearest side of the disc lies behind a frame or off screen.
-            public bool Label(Vector2 marker,float radius,float unit,out Vector2 tag)
+            // An upright between a world and its card would part the two.
+            // The card keeps the side it has until another is clearly better. A
+            // ship that sways would make it hop around its world otherwise.
+            public bool Label(Vector2 marker,float radius,float unit,Sighting[] sky,int self,ref int side,out Vector2 tag) =>
+                Label(marker,radius,unit,sky,self,Side(marker),ref side,out tag) || Label(marker,radius,unit,sky,self,0,ref side,out tag);
+
+            bool Label(Vector2 marker,float radius,float unit,Sighting[] sky,int self,int pane,ref int side,out Vector2 tag)
             {
                 var half=new Vector2(88,43)*unit;
-                float span=(radius+99*unit)*(marker.x>view.center.x+view.width*.08f?-1:1);
+                int first=marker.x>view.center.x+view.width*.08f ? 1 : 0, kept=side;
                 float best=float.NegativeInfinity;
+                bool covered=true;
                 tag=default;
-                for(int i=0;i<4;i++)
+                // Its present side, then right and left, then above and below.
+                for(int n=kept<0?0:-1;n<4;n++)
                 {
-                    var offset=i<2 ? new Vector2(i==0?span:-span,radius*.7f-17*unit) :
+                    int i=n<0 ? kept : n<2 ? n^first : n;
+                    var offset=i<2 ? new Vector2((radius+99*unit)*(i==0?1:-1),radius*.7f-17*unit) :
                         Vector2.up*((radius+58*unit)*(i==2?1:-1));
-                    if(!Place(marker+offset,half,out var point)) continue;
+                    if(!Place(marker+offset,half,pane,out var point)) continue;
                     float gap=Mathf.Max(Mathf.Abs(point.x-marker.x)-half.x,Mathf.Abs(point.y-marker.y)-half.y);
-                    if(gap>best) { tag=point; best=gap; }
-                    if(best>=radius+8*unit) return true;
+                    if(gap<4*unit) continue;
+                    // A card over another world would keep the pointer off it.
+                    bool covers=false;
+                    for(int w=0;w<sky.Length;w++)
+                        covers|=w!=self && sky[w].Seen && Mathf.Abs(sky[w].Point.x-point.x)<half.x && Mathf.Abs(sky[w].Point.y-point.y)<half.y;
+                    if(covers && !covered || covers==covered && gap<=best) continue;
+                    tag=point;
+                    side=i;
+                    best=n<0 ? gap+15*unit : gap;
+                    covered=covers;
+                    if(!covered && best>=radius+8*unit) return true;
                 }
                 return best>=4*unit;
             }
@@ -132,11 +208,24 @@ namespace Heliopause
 
         public void Project(Expedition game)
         {
-            DestinationTag=WarpButton=default;
-            DiscRadius=0;
-            VisibleCorners=0;
-            Cue=Vector2.zero;
+            var camera=game.eyes;
+            var view=camera.pixelRect;
+            float unit=Mathf.Min(view.width/1280f,view.height/800f);
+            if(unit<=0) { Release(); return; }
+            int prior=Pointed;
+            var held=PointedTag;
+            Clear();
             if(MapFocused) return;
+            float focal=.5f*view.height/Mathf.Tan(camera.fieldOfView*Mathf.Deg2Rad*.5f);
+            glass=new Aperture(camera,focal);
+            Measure(game);
+            Survey(game,camera,focal,unit);
+            ProjectCourse(game,camera,focal,unit);
+            Point(game,unit,prior,held);
+        }
+
+        void ProjectCourse(Expedition game,Camera camera,float focal,float unit)
+        {
             var route=game.Route;
             // A confirmation belongs to the world the pilot clicked. Do not
             // transfer an open warp action to a newly selected destination.
@@ -144,6 +233,7 @@ namespace Heliopause
             if(displayedWorld!=destination)
             {
                 displayedWorld=destination;
+                courseSide=-1;
                 Selected=centeredSelection=OverTag=OverWarp=false;
             }
             if(!route.DestinationSet || !game.Power.Live || !game.systems.IsOn("Instruments") || route.TargetRadius<=0)
@@ -151,37 +241,28 @@ namespace Heliopause
                 Selected=centeredSelection=false;
                 return;
             }
-            var camera=game.eyes;
             var view=camera.pixelRect;
-            float unit=Mathf.Min(view.width/1280f,view.height/800f);
-            if(unit<=0) { Release(); return; }
             Vector3 direction=Quaternion.Inverse(game.Rotation)*route.Target;
             Vector3 eye=camera.transform.InverseTransformDirection(direction);
-            float focal=.5f*view.height/Mathf.Tan(camera.fieldOfView*Mathf.Deg2Rad*.5f);
-            glass=new Aperture(camera,focal);
             float radius=route.TargetRadius;
             var center=view.center;
             Vector2 projected=camera.WorldToScreenPoint(camera.transform.position+direction*100);
             float h=game.Altitude, r=(float)OceanWorld.Radius;
-            bool visible=route.Active || route.InTransitSpace && route.TargetWorld==OceanWorld.World ||
-                route.Target.y>=-Mathf.Sqrt(h*(h+2*r))/(r+h);
-            if(eye.z>0 && visible && radius<12 && view.Contains(projected) && glass.Clear(projected))
+            bool visible=route.Active || (game.InOrbit ? Exposed(destination) :
+                route.Target.y>=-Mathf.Sqrt(h*(h+2*r))/(r+h));
+            float disc=eye.z>0 ? Disc(focal,radius,eye.z) : 0;
+            if(eye.z>0 && visible && radius<(route.Active?WidestAhead:Widest) && glass.Shows(projected,disc))
             {
                 Marker=projected;
-                DiscRadius=focal*Mathf.Tan(radius*Mathf.Deg2Rad)/(eye.z*eye.z)+6*unit;
-                for(int i=0;i<4;i++)
-                {
-                    var corner=new Vector2(i%2==0?-1:1,i<2?1:-1);
-                    var middle=Marker+corner*(DiscRadius-4*unit);
-                    if(glass.Fits(middle,Vector2.one*(7*unit))) VisibleCorners|=1<<i;
-                }
+                DiscRadius=disc<SmallDisc*unit ? SmallMark*unit : disc+Clearance*unit;
+                VisibleCorners=Corners(Marker,DiscRadius,unit);
             }
             else
             {
                 var aim=new Vector2(eye.x,eye.y);
                 Cue=aim.sqrMagnitude<.0001f ? Vector2.right : aim.normalized;
                 var edge=route.Active ? center+Vector2.up*view.height : center+Cue*view.width;
-                if(!glass.Place(edge,Vector2.one*(18*unit),out var marker))
+                if(!glass.Place(edge,Vector2.one*(18*unit),0,out var marker))
                 {
                     Selected=centeredSelection=false;
                     return;
@@ -191,14 +272,14 @@ namespace Heliopause
 
             // Reserve the button height before selection so the hit target
             // never jumps out from under the cursor when the menu opens.
-            if(!glass.Label(Marker,DiscRadius,unit,out var tag))
+            if(!glass.Label(Marker,DiscRadius,unit,sky,destination,ref courseSide,out var tag))
             {
                 DiscRadius=0;
                 VisibleCorners=0;
                 Selected=centeredSelection=false;
                 return;
             }
-            DestinationTag=new Rect(tag.x-84*unit,tag.y-5*unit,168*unit,44*unit);
+            DestinationTag=Face(tag,unit);
             if(Selected && Available(game))
                 WarpButton=new Rect(DestinationTag.x,tag.y-39*unit,DestinationTag.width,32*unit);
         }
@@ -235,10 +316,10 @@ namespace Heliopause
                 return route.Aligned ? "Aligned" : "Auto alignment";
             }
             if(game.Warp>1) return "Time 30×    T resume";
-            if(OverTag) return "Click to select";
+            if(OverTag) return "Click to warp";
             if(!game.EngineOn) return "I ignite   /   Opt + click";
             if(route.WaitRequired) return "Blocked   J to wait";
-            return Free ? "Select destination" : "J warp   /   Opt + click";
+            return Free ? "Click to warp" : "J warp   /   Opt + click";
         }
 
         public string Command(Expedition game)
@@ -275,9 +356,17 @@ namespace Heliopause
             CloseMap();
             Free=Selected=centeredSelection=OverTag=OverWarp=hot=false;
             Pan=Vector2.zero;
+            Clear();
+        }
+
+        void Clear()
+        {
             DestinationTag=WarpButton=default;
             DiscRadius=0;
             VisibleCorners=0;
+            Cue=Vector2.zero;
+            Pointed=-1;
+            PointedTag=default;
         }
 
         // Keep the physical face and switch rail in view. The same world
@@ -402,20 +491,22 @@ namespace Heliopause
                 game.avionics.Marks(camera,marks);
                 if(WarpButton.width>0) marks.Add(WarpButton.center);
                 if(DestinationTag.width>0) marks.Add(DestinationTag.center);
+                for(int i=0;i<sky.Length;i++) if(Sky(i).Seen) marks.Add(Sky(i).Point);
             }
             bool changed=Move(free,k,bounds,bounds.center);
             var ray=camera.ScreenPointToRay(cursor);
             if(!free) Selected=false;
             Project(game);
+            if(!offered && !game.Route.DestinationSet && Seen>0) offered=game.OfferWorlds();
             bool click=!dismiss && k.Down(Act.Click);
             OverWarp=free && WarpButton.Contains(cursor);
-            bool planet=DiscRadius>0 && glass.Clear(cursor) &&
+            bool planet=DiscRadius>0 && glass.Window(cursor) &&
                 (Marker-cursor).sqrMagnitude<DiscRadius*DiscRadius;
             // A deliberate click on the world under the reticle opens the same
             // menu as Option. A second click confirms. Dismissal never fires a
             // cockpit switch behind the pointer.
-            OverTag=!OverWarp && (free && DestinationTag.Contains(cursor) || planet && (free || Available(game)));
-            bool menu=OverTag || OverWarp || centeredSelection;
+            OverTag=!OverWarp && Pointed<0 && (free && DestinationTag.Contains(cursor) || planet && (free || Available(game)));
+            bool menu=OverTag || OverWarp || Pointed>=0 || centeredSelection;
             if(click && option && !menu && FocusTap(game,ray)) return null;
             // Prevent a clipped control on an adjacent panel from engaging
             // when the pointer runs against a window edge.
@@ -426,7 +517,9 @@ namespace Heliopause
             if(game.Map.Open) return null;
             if(OverWarp) target=Command(game);
             else if(OverTag) target=game.Route.Destination;
-            if(click && (free || OverTag))
+            else if(Pointed>=0) target=OceanWorld.Name(Pointed);
+            if(click && Pointed>=0) Choose(game);
+            else if(click && (free || OverTag))
             {
                 if(OverWarp) Activate(game);
                 else Selected=OverTag && !Selected;

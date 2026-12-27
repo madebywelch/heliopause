@@ -13,6 +13,7 @@ namespace Heliopause
         readonly Expedition game;
         readonly Takes[] cues=new Takes[Table.Length];
         readonly AudioSource[] voices=new AudioSource[3];
+        readonly AudioLowPassFilter[] walls=new AudioLowPassFilter[3];
         int next;
 
         internal CellVoices(Expedition game,VesselAudio owner)
@@ -31,8 +32,10 @@ namespace Heliopause
                 voice.playOnAwake=false;
                 voice.spatialBlend=1;
                 voice.minDistance=.9f;
-                voice.maxDistance=30;
+                voice.maxDistance=600;
                 voice.dopplerLevel=0;
+                walls[i]=place.gameObject.AddComponent<AudioLowPassFilter>();
+                walls[i].enabled=false;
             }
             game.Cells.Cued+=Play;
         }
@@ -44,11 +47,14 @@ namespace Heliopause
             if(!clip) return;
             // Air carries it. The glove on the handle carries a little without any.
             float air=game.Outside ? Squall.DensityAt(game.Altitude) : game.damage.Pressure/101.3f;
+            var home=game.Home.Reach(at);
             var voice=voices[next];
+            walls[next].enabled=home.Gain<.999f;
+            walls[next].cutoffFrequency=home.Cutoff;
             next=(next+1)%voices.Length;
             voice.transform.position=at;
             voice.clip=clip;
-            voice.volume=Table[(int)cue].gain*game.Settings.cues*Mathf.Lerp(.16f,1,Mathf.Sqrt(Mathf.Clamp01(air)));
+            voice.volume=Table[(int)cue].gain*game.Settings.cues*Mathf.Lerp(.16f,1,Mathf.Sqrt(Mathf.Clamp01(air)))*home.Gain;
             voice.Play();
         }
 

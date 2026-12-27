@@ -94,6 +94,10 @@ namespace Heliopause
             Shader.SetGlobalVector(Primary,game.Route.Active?discs[nearest]:Vector4.zero);
         }
 
+        // Direction in the observer's tangent frame and the sine of the angular
+        // radius, exactly as the sky draws this world.
+        internal static Vector4 Disc(int world) => discs[world];
+
         public static void Apply(Expedition game,double latitude,double longitude,float height,Quaternion attitude)
         {
             CloudVolume.Bind();

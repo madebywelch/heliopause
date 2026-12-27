@@ -113,7 +113,7 @@ namespace Heliopause
             int rate = AudioSettings.outputSampleRate;
             File.WriteAllText(Path.Combine(Output,"rate"),rate.ToString());
             Debug.Log($"STORM {rate} Hz stereo, {Hz} fps, music off, master {AudioListener.volume:F2}");
-            var voices = game.sounds.GetComponents<AudioSource>();
+            var voices = game.sounds.GetComponentsInChildren<AudioSource>();
             int cues = 0, footsteps = game.Feet.Contacts, flashes = 0;
             bool open = false, outside = false;
             float previousFlash = 0, peak = 0;

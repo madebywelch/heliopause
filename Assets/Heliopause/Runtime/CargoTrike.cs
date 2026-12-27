@@ -76,6 +76,9 @@ namespace Heliopause
             if(weather.DebugPanel.Open) k=null;
             foreach(var vehicle in Vehicles)
             {
+                // The ship can also leave the ground without a hand on the controls.
+                if((Hovering || InOrbit) && vehicle.Left==null && !vehicle.Riding && !vehicle.Inside && !vehicle.OnShip) vehicle.Leave();
+                if(!vehicle.Here) continue;
                 // A case that came aboard on the bed counts as loaded.
                 if(vehicle.Docked) Manifest.Board(this,vehicle.Serial);
                 vehicle.ShowCells(dt);
@@ -88,7 +91,7 @@ namespace Heliopause
             if(Seat==Station.Walking && focus==Use.Stern && k?.Down(Act.Service)==true) Winch();
             foreach(var vehicle in Vehicles)
             {
-                if(vehicle==ride) continue;
+                if(vehicle==ride || !vehicle.Here) continue;
                 if(service && (vehicle.Docked || vehicle.Servicing) && vehicle.Hit(new Ray(eyes.transform.position,eyes.transform.forward)))
                     Notify(vehicle.ToggleService(),1.6f);
                 vehicle.TickService(dt);

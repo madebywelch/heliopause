@@ -156,7 +156,7 @@ namespace Heliopause
             var ship=game.Hull;
             var state=new JourneyRecord
             {
-                Version=JourneyRecord.SchemaFor(ship.Id,port.Buried), Seed=seed, Port=port,
+                Seed=seed, Port=port,
                 Ship=ship.Id, Sounder=ship==ShipType.Sounder, Ground=ImpactField.Capture(),
                 Credits=game.Manifest.Credits, Focus=game.Manifest.ActiveSlot,
                 Cargo=Array.FindAll(game.Manifest.Snapshot(),job=>job!=null),
@@ -168,6 +168,7 @@ namespace Heliopause
                 Cells=game.Trike!=null || game.Cells.Ledger.All.Count>0?game.Cells.Ledger.Snapshot():null,
                 Cooling=core?.Cooling??false, Suit=game.SuitSeconds, Oxygen=game.CabinOxygen
             };
+            state.Version=JourneyRecord.SchemaFor(ship.Id,port.Buried,state.Cargo);
             game.Map.CapturePins(state);
             game.Pack.Capture(state);
             state.Stores=(ItemStack[])game.Stores.Slots.Clone();

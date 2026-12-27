@@ -33,6 +33,7 @@ namespace Heliopause
             internal string Owner;
             internal Landmark Place;
             internal double Metres;       // Negative on another world.
+            internal string Hint;         // What to do about something left behind.
         }
         readonly List<Row> rows=new();
         readonly List<Rect> captions=new();
@@ -527,6 +528,8 @@ namespace Heliopause
                 if(crew!=null) foreach(var (owner,place) in crew.On(world))
                     if(!Known(world,place)) Include(game,world,-1,owner,place);
             }
+            foreach(var (world,place,hint) in game.Strays())
+                if((FocusedWorld<0 || world==FocusedWorld) && Marked(world,place)<0) Include(game,world,-1,null,place,hint);
             rows.Sort(byDistance??=Nearer);
             scroll=Mathf.Clamp(scroll,0,Math.Max(0,rows.Count-RowsShown));
             hoverRow=-1;
@@ -553,9 +556,24 @@ namespace Heliopause
             return false;
         }
 
-        void Include(Expedition game,int world,int index,string owner,in Landmark place) => rows.Add(new Row
+        // A place with the name of something left behind, made where it stands.
+        internal int Marked(int world,in Landmark thing)
         {
-            World=world,Index=index,Owner=owner,Place=place,
+            for(int i=0;i<SurfacePinCount(world);i++)
+                if(pins[world][i].Name==thing.Name && Avionics.SiteVector(thing.Latitude,thing.Longitude,pins[world][i].Latitude,pins[world][i].Longitude).sqrMagnitude<25) return i;
+            return -1;
+        }
+
+        // It has been fetched, so the place means nothing any more.
+        internal void Collected(in Perch spot,string name)
+        {
+            int index=Marked(spot.World,new Landmark { Latitude=spot.Latitude,Longitude=spot.Longitude,Name=name });
+            if(index>=0) RemovePlace(spot.World,index);
+        }
+
+        void Include(Expedition game,int world,int index,string owner,in Landmark place,string hint=null) => rows.Add(new Row
+        {
+            Hint=hint,World=world,Index=index,Owner=owner,Place=place,
             Metres=world==OceanWorld.World?Away(game,place.Latitude,place.Longitude):-1
         });
 

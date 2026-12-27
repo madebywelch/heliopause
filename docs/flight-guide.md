@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0057 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0058 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -86,9 +86,11 @@ Every Sounder also carries a **Drover**, an open four-wheeler with one seat and 
 
 Drive up the stern ramp and park in the hold, and strapped cases count as loaded. They can fly on the bed or go to their own bays. At the destination, drive to the orange terminal, unstrap each case and deliver it by hand.
 
-**When a vehicle is lost or stuck**, lower the stern ramp, aim at the ramp switch and press **R** to winch it home. The ship cannot lift while one of its vehicles is outside.
+**When a vehicle is lost or stuck**, lower the stern ramp, aim at the ramp switch and press **R** to winch it home. This works from anywhere, also for one on another planet or under water.
 
-**Continue** restores both vehicles where they stood in the hold, with their fuel cells, air and strapped cases. One you left outside returns to its berth. An older journey finds a charged Drover in the hold.
+**You can leave anything behind.** The ship always lifts off. A vehicle that stands outside stays where it is, with its fuel cells, charge, air and strapped cases. An open stern ramp closes by itself while you climb. Come back, walk up to the vehicle and ride it. The map (**M**) lists what you left with its distance, or the planet it is on. Click it to be guided there. Within 5 km it also shows on foot and at the helm.
+
+**Continue** restores both vehicles where they stood, in the hold or on a planet. A journey saved before vehicles could stay outside finds them in their berths.
 
 ### Swap a fuel cell
 
@@ -96,7 +98,7 @@ The trike and the Drover each run on two removable **fuel cells**, one in a draw
 
 - One charged cell still drives the trike at about two thirds of its top speed and pull, for about 23 minutes. With none, **W** and **S** push it at walking pace.
 - Aim at a fitted cell and press **E** to release it. The lever opens, the drawer slides out and the cell comes to your hand. Aim at an empty bay and press **E** to fit it. If the bay is occupied, **E** swaps the two cells. The prompt also gives the charge of the cell on the far side. There is room to walk around the parked trike and reach both.
-- A cell takes one hand. You can walk, use doors and jump, but tools stay stowed, you sprint more slowly and you cannot ride. Aim at clear floor or open ground and press **E** to set it down. If a spot will not do, the prompt says why. Press **E** again to pick it up. A cell on the deck stays there in flight.
+- A cell takes one hand. You can walk, use doors and jump, but tools stay stowed, you sprint more slowly and you cannot ride. Aim at clear floor or open ground and press **E** to set it down. If a spot will not do, the prompt says why. Press **E** again to pick it up. A cell on the deck stays there in flight. A cell left on the ground of a planet that you leave comes back to you at the next depot.
 - The **dock** is on the port wall of the hold, below the trike's service reel. It has four slots and a new Sounder starts with two full spares in it. Any docked cell charges from the ship. The dock shares its rate, so one flat cell takes about two minutes and four take eight. A swap gets you moving at once, while the service line needs almost three minutes to fill a flat trike.
 
 **If the trike dies far from the ship**, walk back, take a full cell from the dock and carry it out. With a fresh cell in hand the prompt shows the distance and direction to the nearest vehicle it would help. With a flat one it leads you back to the stern ramp and the dock. You can also set the flat cells down on the way. Come back for them before you leave.
@@ -116,6 +118,8 @@ Compare **Cost**, **Payout** and **Net** before accepting. These are full-condit
 | Premium | 100 Veil resin capsules | 900 | 7,700 | 6,800 |
 
 **Reserve** commits a free order. For **Buy**, verify the product name and click **Pay** with the quoted amount. Both actions mark the pickup terminal. To cancel an uncollected orbital booking, choose **Cancel** and confirm. For a case already collected, return it to the original terminal first. Damage reduces the refund.
+
+**A case can wait outside.** With a case in hand, aim at dry ground and press **E** to set it down. Press **E** again to pick it up. It stays there when you fly away, and the delivery is only late: it still pays in full. If you do not want it back, choose **Cancel** on its order. The bay is free and nothing is paid back.
 
 Veil resin has the highest margin on this route. The price covers the whole case. A hard landing can reduce its condition and payout.
 
@@ -152,10 +156,10 @@ Your journey saves your places. They are private. In a LAN flight you can share 
 
 For a tracked freight stop on your current world, climb clear of the atmosphere. If the terminal is more than 300 km away along the surface, **J** follows an orbital arc above the planet. The ship arrives at 145 km altitude with the terminal 175 km ahead. Press **J** in transit to drop out early. For a closer stop, follow the surface marker directly.
 
-Your ship has no destination until you choose one. To travel between worlds, pick a planet on the map and click **Set waypoint**. A freight run sets it for you once the last case is on board. **Drop waypoint** on the map or **DROP** on Navigation takes it away again. Use **Align + warp** when clear of the atmosphere. The chart shows the remaining angle or wait time. **Esc** closes the chart and keeps the approach active. **J** or manual steering cancels alignment. Open the chart again in transit to see your progress. A hollow marker means your ship is behind the planet.
+Your ship has no destination until you choose one. In orbit or open space, hold **Option** and move the pointer to a world in the windscreen. Its name, distance, gravity and air appear. Click it to make it your destination, then click **Warp** on the same card. While you hold **Option**, faint corners show every world you can click, also one too small to see. A world behind the planet below, or seen from inside an atmosphere, does not answer. You can also pick a planet on the map and click **Set waypoint**. A freight run sets it for you once the last case is on board. **Drop waypoint** on the map or **DROP** on Navigation takes it away again. Use **Align + warp** when clear of the atmosphere. The chart shows the remaining angle or wait time. **Esc** closes the chart and keeps the approach active. **J** or manual steering cancels alignment. Open the chart again in transit to see your progress. A hollow marker means your ship is behind the planet.
 
-1. Climb through the atmosphere. Above **75 km** you are clear of the air on every planet. Press **M**, pick a planet and click **Set waypoint**. Navigation then shows one line for it with the distance, the angle to turn or how long the path stays blocked, and **DROP**. The diamond on the rim of the ground map gives its direction. Steer until the target clears the horizon.
-2. Press **J** for the ship to align and warp. Without a destination, **J** reminds you to choose one on the map. You can also center the planet in the windscreen, click it and confirm. Hold either **Option** or **Alt** key to click an off-center planet, its label or the helm panels.
+1. Climb through the atmosphere. Above **75 km** you are clear of the air on every planet. Hold **Option** and click a world, or press **M**, pick a planet and click **Set waypoint**. Navigation then shows one line for it with the distance, the angle to turn or how long the path stays blocked, and **DROP**. The diamond on the rim of the ground map gives its direction. Steer until the target clears the horizon.
+2. Press **J** for the ship to align and warp. Without a destination, **J** reminds you to choose one. Without **Option**, bring the dot in the middle of the view onto a world and click to select it, then confirm. Hold either **Option** or **Alt** key to click any other world, its label or the helm panels.
 3. Warp requires closed exterior doors, a clear path, instruments, ignition and 6% battery reserve. If a local pickup is active, **J** keeps you on that leg. Secure the shipment or deliberately set a different waypoint.
 4. Press **J** during alignment or a wait to cancel. During a crossing, **J** or **Exit warp** drops you into free flight at your current position. Your destination stays set, and Navigation shows whichever world now pulls on you most. In deep space you keep your pre-warp speed along the crossing. Steer freely. Press **J** again to realign and continue. To go back, choose your departure world on **M**, set the waypoint and start a new warp.
 5. A completed crossing puts you in a tangential orbit 145 km above the surface. Navigation switches to the new world and your destination is cleared. Arrival speed depends on the planet’s gravity. Freight routes aim for the selected depot, even after nightfall. Other trips favor daylight. If the planet blocks the route or the destination is in eclipse, press **J** and the ship waits in orbit at 30× time until the lane clears.
@@ -169,14 +173,14 @@ Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual fli
 1. Leave the helm anywhere in space, in orbit or between two worlds. Outside the ship you live on ten minutes of suit oxygen, so let the suit refill first.
 2. Aim at the side hatch and press **E**. A valve lets the cabin air out for about eight seconds while the steps unfold, then the hatch opens. Step back to cancel. Press **E** again to open at once. The rest of the air then drags you out with it, so hold **Ctrl** to brace. Sounder's stern ramp works the same way from the button beside it. The hold door shuts first, and only the hold loses its air. A passenger can open either door as well, but only the captain can choose not to wait for the air.
 3. A 30 m safety line clips itself to the rail beside the opening before you step out. Boots hold on the steps and on the ramp. Walk off the end, or press **Space** to push off where you look.
-4. Nothing slows you down outside except the line, your gas and your hands. The line stops you gently at its end and lets you swing.
+4. Nothing slows you down outside except the line, your air jets and your hands. The line stops you gently at its end and lets you swing.
 5. Hold **F** to haul yourself in. The line leads you round the hull, through the doorway boots first and onto the deck. Look wherever you like on the way. The last one in has the door shut behind them, and the room refills.
 
 | Key | Outside on the line |
 | --- | --- |
 | F | Hold to haul in |
-| W A S D, Space, C or Ctrl | Gas jets, up and down |
-| Shift | Brake with gas. The gas refills aboard. |
+| W A S D, Space, C or Ctrl | Air jets, up and down. They blow suit oxygen: 1 m/s costs 10 seconds of air. |
+| Shift | Brake with air, from the same oxygen. Pulling yourself in along the line costs none. |
 | Space near the hull | Push off with your legs |
 | Hold click near the hull | Hold on. W A S D climbs hand over hand. Look at the hull to see your gloves. |
 | Q, E, R | Roll left, roll right, level with the ship |
@@ -300,7 +304,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | --- | --- | --- |
 | Mouse | Look | Steer in powered flight or orbit the exterior camera |
 | Left click | Use the aimed object | Select a centered planet or operate a panel |
-| Either Option or Alt | | Hold to use the pointer |
+| Either Option or Alt | | Hold to use the pointer on panels and on worlds in space |
 | Hold right click | Inspect | Look around and inspect |
 | W A S D | Walk, either Shift to move faster | Go, brake and reverse, or strafe, in the air and afloat |
 | Space | Jump, steer lightly with W A S D, climb aboard or up an edge of the hull | Lift off or climb |
@@ -361,7 +365,7 @@ Plug in a PlayStation controller with a cable, or pair it, and press any button.
 
 - **The list.** Down opens it, up and down choose, **Cross** does it and **Circle** closes it. It holds what has no button of its own there: the stern ramp, level the ship, speed limit, 30× time, life scan, hull scan, boarding steps, suit refill, marking a spot, crew, test menu, sound names and what is new. You keep flying while it is open.
 - **The screens.** **Square** at the helm brings a pointer that the right stick moves. It slows down over a key and settles on it. The directions jump from key to key. **Cross**, **Square** or **R1** presses, so you can hold **R1** and turn the speed dial. Push against the edge to turn your head. **Circle** puts the pointer away.
-- **Outside in orbit.** Hold **L2** to haul in along the line and **R2** to hold on to the hull. The left stick fires the gas jets by degree, or climbs while you hold on. **Cross** pushes off or goes up, **Square** goes down, **Circle** brakes with gas, **L1** and **R1** roll and **Triangle** levels with the ship. Right looks closely. Hull scan, inventory, map and list stay where they are on foot. While the air rushes out, **Circle** braces you.
+- **Outside in orbit.** Hold **L2** to haul in along the line and **R2** to hold on to the hull. The left stick fires the air jets by degree, or climbs while you hold on. **Cross** pushes off or goes up, **Square** goes down, **Circle** brakes with air, **L1** and **R1** roll and **Triangle** levels with the ship. Right looks closely. Hull scan, inventory, map and list stay where they are on foot. While the air rushes out, **Circle** braces you.
 - **Menus.** Directions or left stick move, **Cross** chooses, **Circle** goes back. Left and right move a slider. In the inventory **Square** picks up and puts down and **Triangle** sends across.
 - **Map.** The left stick moves the pointer, the right stick turns the globe, **R2** and **L2** zoom, **R1** and **L1** go through the worlds. **Cross** chooses, twice on a world to go closer. **Square** names the place under the pointer and **Triangle** marks where you stand. Every place gets a name by itself. Only a name of your own needs the keyboard.
 - A cruise ignores a light touch of the left stick, and a warp approach a light touch of either.
@@ -399,10 +403,10 @@ One host and up to three guests can fly together. Everyone needs the same build 
 
 1. Choose **Multiplayer** on the title screen. Enter a pilot name, check **Your address** and choose **Start hosting**. The host binds only that address. Use your LAN or private VPN IPv4 address. The address 127.0.0.1 stays on one machine.
 2. Press **F2** to copy the address. Friends choose **Multiplayer**, **Join a session**, enter the host address and click **Join flight**. Each pilot starts in their own ship in a nearby clearing.
-3. Press **F2** and **Invite**. The other pilot opens **F2** and chooses **Accept**. Once both ships are parked on dry ground within 250 m, select **Board** on the other pilot’s row. Boarding moves you into their aisle. Your ship stays parked.
+3. Press **F2** and **Invite**. The other pilot opens **F2** and chooses **Accept**. Once both ships are parked on dry ground within 250 m, select **Board** on the other pilot’s row. Boarding moves you into their aisle. Your ship stays parked, and so do your vehicles, in the hold or outside. Your friends see a vehicle you left behind in its place, also while you are far away. If you leave the session it goes with you.
 4. Walk around or use the hatch with **E** when landed. The owner flies. **F2** and **Return to my ship** brings you home, including during flight. Leaving the party or losing your captain returns you to your own ship. Ending the host session returns everyone to the title.
 
-The captain books freight. A visitor can collect a case, lock it aboard or deliver it. A case in someone's hands prevents launch. If that person disconnects, an unshipped case returns to the terminal and a previously loaded case returns to its rack. Stay aboard the same party ship through delivery. Each helper who handled the case receives 20% of the positive margin, rounded down, without reducing the captain's payment. **F2** shows the shared hold. It also shows the delay and traffic of your link, or of every link if you are the host.
+The captain books freight. A visitor can collect a case, lock it aboard or deliver it. A case in the hands of someone outside stays on the ground there at liftoff. With someone at the stern the first press of **Space** only warns. Press again, or keep holding, to lift off. If that person disconnects, an unshipped case returns to the terminal and a previously loaded case returns to its rack. Stay aboard the same party ship through delivery. Each helper who handled the case receives 20% of the positive margin, rounded down, without reducing the captain's payment. **F2** shows the shared hold. It also shows the delay and traffic of your link, or of every link if you are the host.
 
 If a door, a case or an invitation does not respond, a message says why. If joining fails, it names the cause: a different build, different networking, different ground, a full session or a pilot name the host cannot accept.
 

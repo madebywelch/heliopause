@@ -384,7 +384,7 @@ namespace Heliopause
             for(int i=0;i<4;i++)
             {
                 sounds.Hatch(true);
-                Require(sounds.hatchOpen && sounds.hatchOpen!=last && Array.Exists(sounds.GetComponents<AudioSource>(),v=>v.clip==sounds.hatchOpen && v.isPlaying),
+                Require(sounds.hatchOpen && sounds.hatchOpen!=last && Array.Exists(sounds.GetComponentsInChildren<AudioSource>(),v=>v.clip==sounds.hatchOpen && v.isPlaying),
                     $"hatch take {sounds.hatchOpen.name} plays");
                 used.Add(last=sounds.hatchOpen);
                 yield return Frames(12);

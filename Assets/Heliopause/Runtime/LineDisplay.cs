@@ -9,8 +9,8 @@ namespace Heliopause
         readonly (string keys,string action)[] LineBindings={
             ("Hold F","Haul in along the line"),
             ("Space","Push off the hull, or drift up"),
-            ("W  A  S  D    /    C","Gas jets    /    Drift down"),
-            ("Hold Shift","Brake with gas"),
+            ("W  A  S  D    /    C","Air jets, they use suit oxygen    /    Drift down"),
+            ("Hold Shift","Brake with air"),
             ("Hold click","Hold on. W A S D climbs along the hull"),
             ("Q    /    E","Roll left or right"),
             ("R","Level with the ship"),
@@ -28,12 +28,12 @@ namespace Heliopause
             float left=walk.AirLeft;
             bool low=left<Spacewalk.Caution;
             outside=walk.State==Spacewalk.Phase.Adrift ? outside+Time.unscaledDeltaTime : 0;
-            float x=31,y=h-141;
+            float x=31,y=h-105;
             bool tied=walk.Line.On!=Lifeline.Rail.None;
             float way=walk.Line.Way;
             var tint=low?amber:water;
-            Fill(x,y,263,111,panel);
-            Fill(x,y,3,111,tint);
+            Fill(x,y,263,75,panel);
+            Fill(x,y,3,75,tint);
             Text(x+16,y+5,"SUIT OXYGEN",13,tint,133);
             Text(x+151,y+3,Avionics.TimeLeft(left),17,frost,105,true);
             Fill(x+16,y+37,229,3,line);
@@ -41,18 +41,14 @@ namespace Heliopause
             var stretch=tied && way>Spacewalk.Reach-4?amber:frost;
             Text(x+16,y+45,tied?$"Line {way:0.0} / {Spacewalk.Reach:0} m":"No line",14,stretch,132);
             Text(x+148,y+45,$"{walk.Velocity.magnitude:0.0} m/s",14,muted,105,true);
-            float gas=walk.Gas/Spacewalk.Tank;
-            Text(x+16,y+75,"Gas",14,muted,60);
-            Fill(x+62,y+89,183,3,line);
-            Fill(x+62,y+89,183*gas,3,gas<.2f?amber:water);
             if(walk.State==Spacewalk.Phase.Boarding) return;
 
             if(walk.Returning) Strip("Suit air low. The reel is bringing you in.",30,w);
             else if(low) Strip($"{Avionics.TimeLeft(left)} of suit air left     Hold F to haul in",30,w);
             string help=walk.Returning || walk.Hauling ? null :
-                !tied ? "Use the gas to reach the hatch" :
+                !tied ? "Use the air jets to reach the hatch" :
                 walk.Gripping ? "W A S D   Climb        Space   Push off" :
-                outside<14 ? "Hold F   Haul in        W A S D   Gas        Shift   Brake        R   Level" :
+                outside<14 ? "Hold F   Haul in        W A S D   Air jets        Shift   Brake        R   Level" :
                 walk.Within ? "Hold click   Hold on        Space   Push off        Hold F   Haul in" : "Hold F   Haul in";
             if(help!=null) Strip(help,h-57,w);
         }

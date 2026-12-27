@@ -32,6 +32,7 @@ namespace Heliopause
             Clips();
             Posed();
             Air();
+            Homes();
             Score();
             yield return Tour(game);
             Debug.Log("LOOK sound PASS");
@@ -175,6 +176,30 @@ namespace Heliopause
             Check(whale==0 && FaunaVoices.Transmission(100,24,0,true,false,1)==0,"no fish or whale is heard in open air at any distance");
             Check(FaunaVoices.Transmission(100,180,0,true,true,2)>.3f && FaunaVoices.Transmission(100,180,1,true,true,2)>.3f,
                 "water carries a whale to a floating hull and to a diver");
+        }
+
+        // One sky over three listeners: in the open, behind one shut door and
+        // behind two.
+        static void Homes()
+        {
+            var air=new Squall();
+            air.Tick(1,0,OceanWorld.Point(0,0));
+            var rig=new GameObject("Home sound probe");
+            (float wind,float rain,float roof,float walls,float tone) Under(Hearing.Passage home)
+            {
+                var storm=new StormAudio(rig.AddComponent<AudioSource>(),rig.AddComponent<AudioSource>()) { Home=home };
+                for(int i=0;i<60;i++) storm.Tick(air,Vector3.right*14,Vector3.right,home.Gain,1,Step);
+                var heard=(storm.Wind.volume,storm.Rain.volume,storm.Roof.volume,storm.Hull.volume,storm.Wind.GetComponent<AudioLowPassFilter>().cutoffFrequency);
+                storm.Stop();
+                return heard;
+            }
+            var open=Under(Hearing.Passage.Open);
+            var first=Under(new(true,21,0));
+            var second=Under(new(true,37,0));
+            Object.DestroyImmediate(rig);
+            Check(first.wind<open.wind*.1f && second.wind<first.wind*.2f && first.tone<700 && open.walls==0 && first.walls>second.walls && second.walls>0,
+                $"wind falls from {open.wind:F3} to {first.wind:F3} and {second.wind:F3} behind one and two shut doors");
+            Check(first.rain<=open.rain*.1f && first.roof>=open.roof && second.roof>=first.roof*.99f,"the rain far off stays out and the roof still sounds");
         }
 
         static void Score()

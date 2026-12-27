@@ -62,6 +62,7 @@ namespace Heliopause
             if(Wanted("home-calm")) yield return Calm();
             if(Wanted("home-lived")) yield return Lived();
             if(only.StartsWith("power")) yield return Power();
+            if(only=="home-audio") yield return Listening();
         }
 
         // Clear ground near the ship for a plan of w by d cells.

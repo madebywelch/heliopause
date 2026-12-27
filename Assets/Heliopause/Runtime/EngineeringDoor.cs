@@ -121,7 +121,7 @@ namespace Heliopause
             var clip = game.sounds.Leaf(open);
             if (!clip) return;
             slide.clip = clip;
-            slide.volume = .34f * game.Settings.cues * Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure / 101.3f));
+            slide.volume = .34f * game.Settings.cues * Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure / 101.3f)) * game.Passage.Gain;
             slide.pitch = pitch;
             slide.Play();
         }

@@ -317,6 +317,7 @@ namespace Heliopause
                 float far=float.PositiveInfinity;
                 foreach(var vehicle in game.Vehicles)
                 {
+                    if(!vehicle.Available) continue;
                     float d=(vehicle.Root.position-game.transform.position).sqrMagnitude;
                     if(d<far && Improves(held,vehicle.Serial)) (nearest,far)=(vehicle,d);
                 }

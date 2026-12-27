@@ -168,6 +168,24 @@ namespace Heliopause
             }
             verify(worst<.001,$"stepping out and measuring back agree within {worst*1000:F3} mm per km");
 
+            // Terrain is laid out in east and north metres at every latitude.
+            // A friend has to stand on the same metres, or they float beside a hill.
+            double adrift=0;
+            foreach(double latitude in new[]{0,.6045972,-1.3,1.55})
+            foreach(double longitude in new[]{1.5646,Math.PI})
+            foreach(float metres in new[]{60f,-400f})
+            {
+                var berth=Parked(1,latitude*OceanWorld.Radius,longitude*OceanWorld.Radius-30);
+                var next=Parked(2,latitude*OceanWorld.Radius+20,longitude*OceanWorld.Radius-30+metres);
+                if(!CrewCoordinates.Relative(berth,next,out var hull,out _) || !CrewCoordinates.Relative(berth,Place.Of(next),out var boots,out _)) throw new InvalidOperationException("lost a neighbour");
+                var grid=new Vector2(20,metres);
+                foreach(var met in new[]{hull,boots}) adrift=Math.Max(adrift,(new Vector2(met.x,met.z)-grid).magnitude);
+            }
+            verify(adrift<.06,$"a neighbour stands on the ground they landed on, within {adrift*1000:F0} mm at any latitude");
+            var high=new Place(0,1.3*OceanWorld.Radius,0,OceanWorld.LocalRange);
+            verify(CrewCoordinates.Translate(high,new Place(0,high.East,400,high.Level),out var aloft,out _) &&
+                Math.Abs(aloft.z-400*Math.Cos(1.3))<.2,$"ships above the terrain fly round the sphere, {aloft.z:F1} m apart");
+
             // The rule this exists for. The deck rocks and the walker does not.
             var ship=Parked(1);
             var walker=Parked(1);
@@ -304,7 +322,7 @@ namespace Heliopause
             CrewWelcome.Walk(w.Write(),ref welcome);
             uint door=Hash(w.Written);
             string now=$"{CrewFrame.Layout}:{frame:x8} {CrewRequest.Layout}:{request:x8} {CrewWelcome.Layout}:{door:x8} head:{head:x8}";
-            const string golden="4:3472dc51 3:ddc17a99 1:59da97d3 head:251fb4aa";
+            const string golden="4:3472dc51 4:a4d5dce1 1:59da97d3 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
             verify(CrewSession.Protocol!=0,$"protocol {CrewSession.Protocol:x8}");
         }

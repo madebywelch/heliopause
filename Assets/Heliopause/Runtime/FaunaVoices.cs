@@ -144,13 +144,14 @@ namespace Heliopause
             return gain*Mathf.SmoothStep(1,0,Mathf.InverseLerp(.25f*limit,limit,distanceSquared));
         }
 
+        // A home takes its share whole, without the body a hull lets through.
         float Path(float distanceSquared,float range,bool marine=false,float depth=0) =>
-            Transmission(distanceSquared,range,exposure,marine,water,depth)*
-                (marine ? 1 : Hearing.Level(game.weather.LocalAir.Density));
+            Transmission(distanceSquared,range,game.Passage.Indoors ? 1 : exposure,marine,water,depth)*
+                (marine ? 1 : Hearing.Level(game.weather.LocalAir.Density))*game.Passage.Gain;
 
         // A closed cabin leaves only the body of a nearby call.
-        float Tone(Vector3 source,bool marine) => marine ? game.Exterior || game.Outside?5200:900 :
-            Hearing.Aperture(game.weather.Surroundings.Cutoff((source-listener).magnitude),exposure);
+        float Tone(Vector3 source,bool marine) => Mathf.Min(game.Passage.Cutoff,marine ? game.Exterior || game.Outside?5200:900 :
+            Hearing.Aperture(game.weather.Surroundings.Cutoff((source-listener).magnitude),exposure));
 
         void Offer(uint id,int species,Vector3 position,Call call,float range,float depth=0)
         {

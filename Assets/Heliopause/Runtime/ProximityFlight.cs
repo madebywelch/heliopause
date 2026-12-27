@@ -7,7 +7,7 @@ namespace Heliopause
     public sealed partial class ProximityFlight
     {
         public const float OrbitHeight=145000;
-        const float ContactBand=420;
+        internal const float ContactBand=420;
         Orbit coast;
         public bool Active { get; private set; }
         // Keep sub-frame travel at orbital distances. Only convert to floats

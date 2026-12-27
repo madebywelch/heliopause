@@ -11,7 +11,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0057";
+        public const string BuildNumber="0058";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -169,7 +169,7 @@ namespace Heliopause
             ("I    /    H    /    L","Ignition    /    Hover    /    Landing gear"),
             ("R    /    G","Level ship or connect a vehicle    /    Stern ramp at the helm"),
             ("V    /    T","Exterior view    /    30× in stable orbit"),
-            ("J","Align and warp, cancel or drop out"),
+            ("J    /    Option + click","Warp or cancel    /    Choose a world in space"),
             ("M    /    K    /    Hold O","Star map    /    Mark this spot    /    Hull scan"),
             ("P    /    F4","Sound names, debug layer or neither    /    Test menu"),
             ("Tab","Inventory on foot    /    Life pulse at helm"),
@@ -234,12 +234,12 @@ namespace Heliopause
                     return "Press B to deploy the boarding steps. Aim at the hatch and press E to open it.";
                 return "Press E at the chair, chart table or berth. The drive isolator is in engineering, aft of the hatch.";
             }
-            if(game.Manifest.Unsecured) return "Secure each carried case in its assigned rack, strap it to the Drover or return it to the depot before lifting off.";
+            if(game.Manifest.Unsecured) return "A case is still in hand. Secure it in its rack or strap it to the Drover. One that is outside at liftoff stays behind.";
             if(game.Route.Active) return "Press J to drop out of warp here and resume free flight.";
             if(game.Route.Assisting) return "Press J or steer to cancel the warp sequence.";
             if(game.Route.OrbitalHop) return "Press J to follow the planet's curve to the depot. Press J again to exit warp.";
             if(game.Map.LocalGuidance(game))
-                return game.Freight.Focus.Stage==FreightStage.Pickup ?
+                return game.Freight.Focus.Away ? "A case that you left behind is on this world. Follow the marker to fetch it." : game.Freight.Focus.Stage==FreightStage.Pickup ?
                     "Pickup is on this world. Follow the gold marker to the terminal and collect your case." :
                     "Delivery is on this world. Follow the marker and take the case to the terminal.";
             if(game.Warp>1) return "Time is running at 30×. Press T to restore real time.";
@@ -256,7 +256,7 @@ namespace Heliopause
                 if(!game.systems.IsOn("Instruments")) return "Switch on INST at the helm to enable warp navigation.";
                 if(game.PowerPercent<Transfer.WarpReserve) return $"Warp requires {Transfer.WarpReserve:0}% battery. Check power on the habitat display.";
                 if(!game.Route.DestinationSet)
-                    return $"In orbit around {game.Route.Origin}. Aim the nose down or hold C to descend. Press M to choose another world.";
+                    return $"In orbit around {game.Route.Origin}. Nose down or hold C to descend. To travel, hold Option and click a world, or press M.";
                 if(game.Route.Eclipsed && !game.Route.CanWait) return "Destination in eclipse. Hold a stable orbit until sunlight returns.";
                 if(game.Route.WaitRequired && !game.Route.CanWait) return "The planet obstructs the route. Climb until the path clears.";
                 if(game.Route.WaitRequired) return "Press J to wait in orbit until the route clears.";
@@ -357,43 +357,26 @@ namespace Heliopause
             var ptr=game.pointer;
             var route=game.Route;
             ptr.Project(game);
+            SkyMarks(scale);
             var rect=ptr.DestinationTag;
             if(rect.width<=0) return;
-            float x=rect.x/scale, y=(Screen.height-rect.yMax)/scale, width=rect.width/scale;
-            float cx=ptr.Marker.x/scale, cy=(Screen.height-ptr.Marker.y)/scale;
             Color accent=ptr.OverTag || !route.Clear && !route.Active ? amber : water;
-            if(ptr.DiscRadius>0)
-            {
-                float r=ptr.DiscRadius/scale;
-                // Corner marks leave the actual body and its limb unobstructed.
-                for(int i=0;i<4;i++)
-                {
-                    if((ptr.VisibleCorners & (1<<i))==0) continue;
-                    float dx=i%2==0 ? -1 : 1, dy=i<2 ? -1 : 1;
-                    float px=cx+dx*r, py=cy+dy*r;
-                    Fill(px-(dx>0?9:0),py,10,1.5f,accent);
-                    Fill(px,py-(dy>0?9:0),1.5f,10,accent);
-                }
-            }
-            else if(!route.Active)
+            if(ptr.DiscRadius>0) Brackets(ptr.Marker,ptr.DiscRadius,ptr.VisibleCorners,accent,scale);
+            else if(!route.Active && cardWorld<0)
             {
                 var matrix=GUI.matrix;
                 float angle=45-Mathf.Atan2(ptr.Cue.y,ptr.Cue.x)*Mathf.Rad2Deg;
                 // Compose in logical pixels before the Game View resolution scale.
-                GUI.matrix=matrix*Matrix4x4.TRS(new Vector3(cx,cy),Quaternion.Euler(0,0,angle),Vector3.one);
+                GUI.matrix=matrix*Matrix4x4.TRS(new Vector3(ptr.Marker.x/scale,(Screen.height-ptr.Marker.y)/scale),Quaternion.Euler(0,0,angle),Vector3.one);
                 Fill(-11,0,13,2,accent);
                 Fill(0,0,2,13,accent);
                 GUI.matrix=matrix;
             }
-            string hint=ptr.Hint(game);
-            Fill(x,y,width,44,panel);
-            Fill(x,y,2,44,accent);
-            Text(x+10,y-2,route.Destination,14,frost,69);
-            Text(x+79,y-2,Avionics.SpaceRange(route.DistanceKm),13,accent,width-79);
-            Text(x+10,y+17,hint,13,ptr.OverTag ? frost : muted,width-10);
+            if(cardWorld>=0) return;
+            Card(rect,route.Destination,Avionics.SpaceRange(route.DistanceKm),ptr.Hint(game),accent,ptr.OverTag ? frost : muted,cardGlow,scale);
             var action=ptr.WarpButton;
-            if(action.width<=0) return;
-            float top=(Screen.height-action.yMax)/scale;
+            if(action.width<=0 || cardGlow<1) return;
+            float x=action.x/scale, top=(Screen.height-action.yMax)/scale, width=action.width/scale;
             Fill(x,top,width,32,ptr.OverWarp?water:line);
             Fill(x+1,top+1,width-2,30,dim);
             Text(x,top+2,ptr.Command(game),14,water,width,true);
@@ -470,7 +453,7 @@ namespace Heliopause
             if(onFoot) DrawHotbar(w,h);
             if(onFoot) DrawBuild(w,h);
             if(onFoot && game.Walk.State==Spacewalk.Phase.Clipped) airless=LineClipped(w,h,game.Target==null && game.Prompt.Length==0);
-            if(helm && !game.pointer.MapFocused && !game.Map.LocalGuidance(game)) NavMarker(scale);
+            if(helm && !game.pointer.MapFocused) NavMarker(scale);
             if ((helm || game.Seat==Expedition.Station.Riding) && game.pointer.Free) game.pointer.Draw(scale);
             else if (game.Target!=null && !game.Pack.Scanner.Aiming)
             {

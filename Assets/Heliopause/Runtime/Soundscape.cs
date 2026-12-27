@@ -269,7 +269,7 @@ namespace Heliopause
             here.Land=wet?0:1;
             here.Height=Mathf.Max(0,height-Mathf.Max(floor,-OpenOcean.Draft));
             here.Submerged=wet && height<-OpenOcean.Draft ? 1 : 0;
-            here.HullWater=game.Afloat ? 1/(1+.0025f*ear.sqrMagnitude) : 0;
+            here.HullWater=game.Afloat ? game.Passage.Gain/(1+.0025f*ear.sqrMagnitude) : 0;
             here.Rock=here.Soil=here.Snow=here.Loose=here.Edge=0;
             foreach(var p in plots)
             {
@@ -490,7 +490,7 @@ namespace Heliopause
             {
                 Layer.Helmet => 17000,
                 Layer.Submerged => 2600,
-                _ => Hearing.Aperture(Cutoff(metres),here.Exposure)
+                _ => Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(Cutoff(metres),here.Exposure))
             };
         }
 
@@ -510,7 +510,7 @@ namespace Heliopause
             }
             if(!spot.isPlaying) return;
             spot.volume=game.Settings.ambience*iceGain*Hearing.Level(here.Density)*here.Exposure*(1-here.Submerged);
-            spotFilter.cutoffFrequency=Hearing.Aperture(Cutoff(420),here.Exposure);
+            spotFilter.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(Cutoff(420),here.Exposure));
         }
     }
 }

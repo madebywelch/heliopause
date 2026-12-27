@@ -49,6 +49,20 @@ namespace Heliopause
             pose.Rotation=Quaternion.identity;
             pose.Position=Vector3.zero;
             Verify(!Accept(pose.Write(),out _),"cannot claim a deployed trike is docked");
+            var stray=new CrewTrikes.Pose { Kind=VehicleKind.Drover,Serial=1,Left=true,Rotation=new(0,1,0,0),Air=300,Charge=2,
+                Spot=new Perch { World=3,East=-1234.5678901,North=98765.4321012,Level=12.375f,Pose=new(0,1,0,0) } };
+            var far=stray.Write();
+            Verify(far.Length==56 && Accept(far,out stowed) && stowed.Left && !stray.Changed(stowed),"one that was left behind travels as a place on its planet, in 56 bytes");
+            stray.Spot.East+=.02;
+            Verify(stray.Changed(stowed),"and again only when it moves");
+            stray.Spot.World=OceanWorld.WorldCount;
+            Verify(!Accept(stray.Write(),out _),"not on a world that does not exist");
+            stray.Spot.World=3;
+            stray.Spot.East=1e9;
+            Verify(!Accept(stray.Write(),out _),"nor beyond its poles");
+            stray.Spot.East=0;
+            stray.Docked=true;
+            Verify(!Accept(stray.Write(),out _),"nor in a hold at the same time");
             pose.Docked=false;
             pose.Loaded=true;
             Verify(!Accept(pose.Write(),out _),"unattended trike cannot retain a carried case");
@@ -186,7 +200,7 @@ namespace Heliopause
             int captain=crew.Me.Aboard;
             var replica=crew.Get<CrewTrikes>();
             var deck=GameObject.Find("Crew trike frame "+captain);
-            Verify(deck && !replica.Riding(captain) && !replica.Away(captain),
+            Verify(deck && !replica.Riding(captain) && replica.TryPose(captain,out var still) && still.Docked,
                 "visiting crew sees captain's parked trike");
             var bike=deck.transform.Find("Cargo trike");
             var berth=new Vector3(TrikeModel.ParkX,TrikeModel.Deck,TrikeModel.Berth);

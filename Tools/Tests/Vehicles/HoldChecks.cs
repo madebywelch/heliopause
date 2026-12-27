@@ -227,7 +227,7 @@ namespace Heliopause
                 var was=new List<(Transform part,Vector3 at,Quaternion facing)>();
                 foreach(var v in game.Vehicles) was.Add((v.Root,v.Root.position,v.Root.rotation));
                 for(int i=0;i<2;i++) was.Add((rover.Frame.Mounts[i].GetChild(0),Vector3.zero,rover.Frame.Mounts[i].GetChild(0).localRotation));
-                Call(game,"Lift");
+                Call(game,"Lift",true);
                 Require(game.Hovering,"the ship lifts with the Drover loaded in the hold");
                 for(int i=0;i<20;i++) yield return null;
                 game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,game.Local.Position.y+14,new Vector3(4,-speed,6));

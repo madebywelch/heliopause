@@ -24,6 +24,7 @@ namespace Heliopause
         bool AimFreight(Ray ray)
         {
             if(!Model || Freight==null) return false;
+            if(Outside && AimCase(ray)) return true;
             string text;
             bool hit=Outside ? Depot.Aim(this,ray,out freightSlot,out freightAction,out text)
                 : Rack.Aim(this,ray,out freightSlot,out freightAction,out text);
@@ -57,9 +58,10 @@ namespace Heliopause
         {
             if(freightSlot<0) return;
             bool success=Crew.Visiting ? Crew.RequestFreight(freightSlot,freightAction,freightBed)
-                : Manifest.Act(this,freightSlot,freightAction,FreightPeer,freightBed);
+                : Manifest.Act(this,freightSlot,freightAction,FreightPeer,freightBed,freightSpot);
             if(!success) SwitchSound(false);
             else if(sounds) sounds.Cargo(freightAction is FreightAction.Secure or FreightAction.Release or FreightAction.Strap or FreightAction.Unstrap);
+            if(success && freightAction==FreightAction.SetDown && Freight[freightSlot] is { } put) Notify(put.Contents+" stays here until somebody picks it up",2.4f);
             if(!success) Notify(freightAction is FreightAction.Strap or FreightAction.Unstrap?"Cargo changed. Check the bed.":"Cargo changed. Check the bay.",1.8f);
             else if(!Crew.Visiting && freightAction==FreightAction.Deliver) Notify(Manifest.Message);
         }
@@ -70,6 +72,8 @@ namespace Heliopause
             Depot.Tick(this,dt);
             TickCells(dt);
             Rack.Tick(this,dt);
+            Garage.Track();
+            Cases.Draw();
             Journey.Tick(this,dt);
         }
 

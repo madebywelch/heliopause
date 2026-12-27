@@ -21,7 +21,7 @@ namespace Heliopause
         const float Arm=.43f;
         const float Waist=1, Shoulder=.55f, Sole=-.66f, Brake=8, Stretch=.7f;
         // Metres a second the suit can still change on its own.
-        internal const float Tank=14;
+        internal const float Breath=10;
         const float Jet=.62f, Arrest=1.1f, Pull=1.55f, Push=1.7f;
         // Start home with enough left for the longest way round the hull, for the
         // door to close and for the room to fill.
@@ -39,7 +39,8 @@ namespace Heliopause
         internal bool Floating => State is Phase.Adrift or Phase.Boarding;
         internal Vector3 Position => at;
         internal Vector3 Velocity => speed;
-        internal float Gas { get; private set; }=Tank;
+        // All the speed the jets have given or taken so far, in m/s.
+        internal float Thrust { get; private set; }
         // How hard the line holds, in metres a second squared.
         internal float Tension { get; private set; }
         internal bool Hauling { get; private set; }
@@ -154,7 +155,6 @@ namespace Heliopause
             at=body.position+Vector3.up*Waist;
             speed=Vector3.zero;
             wear=body.rotation;
-            Recharge(dt);
             Line.Wrap(Skin,at);
             Line.Pay(dt,false);
             var feet=body.position;
@@ -182,7 +182,12 @@ namespace Heliopause
             if(Vector3.Dot(at-Doorway(rail),Outward(rail))<1) Enter(rail);
         }
 
-        void Recharge(float dt) { if(!game.OnSuit) Gas=MoveTowards(Gas,Tank,dt*Tank/30); }
+        // The jets blow the same oxygen that the suit breathes.
+        void Blow(float push)
+        {
+            Thrust+=push;
+            game.SpendAir(push*Breath);
+        }
 
         // After the walk has moved this frame. Space pushes off with the legs,
         // and boots with nothing under them have already left.
@@ -327,19 +332,19 @@ namespace Heliopause
             if(hold && Within && !Hauling) Grip(h,normal);
             else
             {
-                if(wish!=Vector3.zero && Gas>0)
+                if(wish!=Vector3.zero)
                 {
                     pull+=View*Vector3.ClampMagnitude(wish,1)*Jet;
-                    Gas=Max(0,Gas-Jet*Min(1,wish.magnitude)*h);
+                    Blow(Jet*Min(1,wish.magnitude)*h);
                 }
-                if(brake && Gas>0)
+                if(brake)
                 {
                     var stop=Vector3.ClampMagnitude(-speed,Arrest*h);
                     speed+=stop;
-                    Gas=Max(0,Gas-stop.magnitude);
+                    Blow(stop.magnitude);
                 }
             }
-            jets=MoveTowards(jets,!Gripping && Gas>0 && (wish!=Vector3.zero || brake && speed.sqrMagnitude>.01f)?1:0,h/.09f);
+            jets=MoveTowards(jets,!Gripping && (wish!=Vector3.zero || brake && speed.sqrMagnitude>.01f)?1:0,h/.09f);
             Line.Wrap(hull,at);
             if(Line.On!=Rail.None)
             {

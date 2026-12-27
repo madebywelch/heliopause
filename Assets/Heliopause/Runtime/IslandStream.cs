@@ -430,6 +430,19 @@ namespace Heliopause
                         Vector3.one * (Side * 1.5f + cell.highest - cell.lowest)), cell.away);
         }
 
+        // Unity can coalesce null and same-mesh assignments when a pooled
+        // collider returns. Swap distinct meshes without clearing the active
+        // physics shape until its replacement is ready. While the ring sleeps
+        // it is the other way round. Of two meshes handed to a sleeping
+        // collider the first one stays solid, a hill from earlier in the
+        // approach that nobody sees. Refill the mesh it already holds.
+        void Turn(MeshCollider collider, ref Mesh mesh, ref Mesh spare)
+        {
+            if (collider.sharedMesh != mesh || !root.gameObject.activeInHierarchy) return;
+            spare ??= new Mesh { name = mesh.name };
+            (mesh, spare) = (spare, mesh);
+        }
+
         // Upload and cook as part of each tile's bounded build, before the
         // whole ring becomes visible. Keep CPU data for the next reuse.
         static void PrepareCollider(Mesh mesh, MeshCollider collider)
@@ -526,14 +539,7 @@ namespace Heliopause
                         z * (double)Side + j * Spacing, y, normal).Cover;
                 colors[k] = new Color(.57f + normal.y * .35f, .20f + .38f * Mathf.Clamp01(.6f - y), 1);
             }
-            // Unity can coalesce null and same-mesh assignments when a
-            // pooled collider returns. Swap distinct meshes without clearing
-            // the active physics shape until its replacement is ready.
-            if (cell.collider.sharedMesh == cell.mesh)
-            {
-                cell.spare ??= new Mesh { name = "Island surface" };
-                (cell.mesh, cell.spare) = (cell.spare, cell.mesh);
-            }
+            Turn(cell.collider, ref cell.mesh, ref cell.spare);
             cell.mesh.Clear();
             if (cell.cuts != null) patch.Fill(cell, points, normals, colors);
             else
@@ -676,11 +682,7 @@ namespace Heliopause
                 rocks.AddComponent<MeshRenderer>().sharedMaterial = basalt;
                 cell.rock = rocks.AddComponent<MeshCollider>();
             }
-            if (cell.rock.sharedMesh == cell.outcrops)
-            {
-                cell.spareRock ??= new Mesh { name = "Exposed beds" };
-                (cell.outcrops, cell.spareRock) = (cell.spareRock, cell.outcrops);
-            }
+            Turn(cell.rock, ref cell.outcrops, ref cell.spareRock);
             // The GPU draws the desert's rocks. Their mesh is only there to stand on.
             cell.rock.GetComponent<MeshRenderer>().enabled = !desert;
             if (desert) cell.rubble.Fill(cell.outcrops);

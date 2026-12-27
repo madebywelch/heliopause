@@ -75,6 +75,7 @@ namespace Heliopause
             Wire();
             Power();
             Keeping();
+            Sounds();
             Debug.Log("PASS home checks completed");
         }
 

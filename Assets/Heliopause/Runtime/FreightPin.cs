@@ -51,8 +51,8 @@ namespace Heliopause
             if(manifest?.Focus==null) return false;
             var held=manifest.CarriedBy(game.FreightPeer);
             var job=held??manifest.Focus;
-            bool parked=game.FreightLanded && CourierManifest.Near(game,job,job.PickupLeg);
-            if(!helm && game.FreightLanded)
+            bool parked=game.FreightLanded && !job.Away && CourierManifest.Near(game,job,job.PickupLeg);
+            if(!helm && game.FreightLanded && !job.Away)
             {
                 bool strapped=held==null && job.Stage==FreightStage.Strapped && job.PickupLeg;
                 bool store=strapped || held!=null && (job.PickupLeg || !parked);
@@ -90,6 +90,10 @@ namespace Heliopause
 
         void DrawFreightPin(float w,float h,float scale)
         {
+            Rect navigation=default;
+            var card=game.pointer.Card;
+            if(game.Seat==Expedition.Station.Helm && !game.Exterior && card.width>0)
+                navigation=new Rect(card.x/scale,h-card.yMax/scale,card.width/scale,card.height/scale);
             (Rect icon,Rect caption) freight=default;
             if(FreightPin(out var point,out var label))
             {
@@ -98,14 +102,9 @@ namespace Heliopause
                 if(!game.AimingAtFreight(order.Slot))
                 {
                     var accent=label.StartsWith("PICKUP",StringComparison.Ordinal)?amber:water;
-                    freight=DrawPin(w,h,scale,point,label,accent);
+                    freight=DrawPin(w,h,scale,point,label,accent,default,navigation);
                 }
             }
-            Rect navigation=default;
-            var tag=game.pointer.DestinationTag;
-            if(game.Seat==Expedition.Station.Helm && !game.Exterior && !game.Map.LocalGuidance(game) && tag.width>0)
-                navigation=new Rect(tag.x/scale,h-tag.yMax/scale,tag.width/scale,
-                    (tag.height+game.pointer.WarpButton.height)/scale+4);
             DrawFollowed(w,h,scale,freight,navigation);
         }
 

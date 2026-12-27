@@ -16,6 +16,8 @@ namespace Heliopause
         public float Exposure {get; private set;}
         // What the listener's helmet and the air leave of the open sky.
         public float Cutoff {get; set;}=22000;
+        // The home around the listener. A ship has its own rules below.
+        public Hearing.Passage Home {get; set;}=Hearing.Passage.Open;
 
         // Constant noise tires the ear. Every steady wind and rain bed, here,
         // in Soundscape and in ShipAcoustics, is held back by this much.
@@ -104,8 +106,7 @@ namespace Heliopause
 
         public static float Aperture(Expedition game)
         {
-            if(game.Outside && !game.Exterior && game.Home.Muffled(out float ajar)) return ajar;
-            if(game.Outside || game.Exterior) return 1;
+            if(game.Outside || game.Exterior) return game.Passage.Gain;
             float distance = (game.eyes.transform.position-game.seal.transform.position).sqrMagnitude;
             float opening = game.HatchAperture*(.20f+.80f/(1+.32f*distance));
             if(opening>0) opening*=VesselAudio.ThroughDoors(game,ShipAir.Room.Cabin);
@@ -145,6 +146,9 @@ namespace Heliopause
             }
         }
 
+        // A hull always lets some weather in. A home does only what its walls do.
+        float Through(float shut,float open) => Home.Indoors ? open*Home.Gain : Mathf.Lerp(shut,open,Exposure);
+
         public void Tick(Squall air,Vector3 relativeWind,Vector3 listenerRight,float exposure,float ambience,float dt)
         {
             if(dt<=0 || AudioListener.pause) return;
@@ -173,7 +177,7 @@ namespace Heliopause
             Wind.panStereo = pan*.52f;
             Wind.pitch = .84f+.27f*breeze;
             // Only the distance field. Soundscape adds what the drops nearby fall on.
-            Level(Rain,bed*wet*Mathf.Lerp(Roof.clip ? .02f : .31f,.56f,Exposure));
+            Level(Rain,bed*wet*Through(Roof.clip ? .02f : .31f,.56f));
             Rain.panStereo = pan*breeze*.29f;
             Rain.pitch = .86f+.14f*Exposure+.045f*breeze;
 
@@ -181,7 +185,8 @@ namespace Heliopause
             Roof.panStereo = pan*breeze*.23f;
             Roof.pitch = .97f+.04f*breeze;
             // Leave room for distinct rain strikes on the roof in a squall.
-            Level(Hull,bed*inside*Mathf.Lerp(.35f,.18f,wet)*breeze);
+            // The wind leans on the walls of a home, and less is felt further in.
+            Level(Hull,bed*inside*Mathf.Lerp(.35f,.18f,wet)*breeze*(Home.Indoors ? Mathf.Sqrt(Home.Gain) : 1));
             Hull.pitch = .82f+.16f*breeze;
             Hull.panStereo = pan*.34f;
 
@@ -196,8 +201,8 @@ namespace Heliopause
                 Gust.Play();
             }
             Gust.panStereo = pan*.65f;
-            Gust.volume = bed*gustGain*Mathf.Lerp(.10f,.34f,Exposure);
-            float cutoff = Hearing.Aperture(Cutoff,Exposure);
+            Gust.volume = bed*gustGain*Through(.10f,.34f);
+            float cutoff = Mathf.Min(Home.Cutoff,Hearing.Aperture(Cutoff,Exposure));
             windFilter.cutoffFrequency = rainFilter.cutoffFrequency = gustFilter.cutoffFrequency = cutoff;
             Thunderstorm(air,listenerRight,gain,dt);
         }
@@ -230,9 +235,9 @@ namespace Heliopause
                     }
                 }
                 if(!roll.source.clip) continue;
-                roll.source.volume = gain*roll.strength*Mathf.Lerp(.58f,1,Exposure);
+                roll.source.volume = gain*roll.strength*(Home.Indoors ? Home.Rumble : Mathf.Lerp(.58f,1,Exposure));
                 roll.source.panStereo = .58f*Vector3.Dot(roll.direction,right);
-                roll.filter.cutoffFrequency = Mathf.Min(Cutoff,Mathf.Lerp(1400,13500,Exposure*Exposure))*(1-.47f*roll.range);
+                roll.filter.cutoffFrequency = Mathf.Min(Home.Cutoff,Mathf.Min(Cutoff,Mathf.Lerp(1400,13500,Exposure*Exposure))*(1-.47f*roll.range));
             }
         }
     }

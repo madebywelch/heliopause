@@ -35,9 +35,9 @@ trap 'rmdir "$cache/.running"' EXIT
 for part in Assets Packages ProjectSettings; do
     rsync -a --delete "$source_root/$part/" "$cache/$part/"
 done
-cp "$tools/LookViews.cs" "$tools/OrbitViews.cs" "$tools/NavViews.cs" "$tools/WreckViews.cs" "$tools/TetherViews.cs" "$tools/DriveViews.cs" "$tools/ContactViews.cs" "$tools/HoleViews.cs" "$tools/MirrorViews.cs" "$tools/../Sound/SoundChecks.cs" "$cache/Assets/Heliopause/Editor/"
+cp "$tools/LookViews.cs" "$tools/OrbitViews.cs" "$tools/NavViews.cs" "$tools/WreckViews.cs" "$tools/GroundViews.cs" "$tools/SeenGround.shader" "$tools/TetherViews.cs" "$tools/DriveViews.cs" "$tools/ContactViews.cs" "$tools/HoleViews.cs" "$tools/VisorViews.cs" "$tools/MirrorViews.cs" "$tools/../Sound/SoundChecks.cs" "$cache/Assets/Heliopause/Editor/"
 # These need the game's internals, so they compile beside them.
-cp "$tools/../Audio/HullAudioChecks.cs" "$tools/CrashChecks.cs" "$tools/MateStage.cs" "$tools/../Tracks/RutChecks.cs" "$tools/../Tracks/CrushChecks.cs" "$tools/../Crowd/CrowdChecks.cs" "$tools/HomeViews.cs" "$tools/PowerViews.cs" "$tools/KeepingViews.cs" "$tools/../Vehicles/"*.cs "$tools/RoverViews.cs" "$cache/Assets/Heliopause/Runtime/"
+cp "$tools/../Audio/HullAudioChecks.cs" "$tools/CrashChecks.cs" "$tools/MateStage.cs" "$tools/../Tracks/RutChecks.cs" "$tools/../Tracks/CrushChecks.cs" "$tools/../Crowd/CrowdChecks.cs" "$tools/LeftViews.cs" "$tools/../Audio/HomeAudioChecks.cs" "$tools/HomeViews.cs" "$tools/PowerViews.cs" "$tools/KeepingViews.cs" "$tools/../Vehicles/"*.cs "$tools/RoverViews.cs" "$cache/Assets/Heliopause/Runtime/"
 # Request GPU timing on supporting platforms. Never change the source settings.
 settings="$cache/ProjectSettings/ProjectSettings.asset"
 sed 's/^  enableFrameTimingStats: 0$/  enableFrameTimingStats: 1/' "$settings" >"$settings.tmp"

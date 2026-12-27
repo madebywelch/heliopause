@@ -80,7 +80,7 @@ namespace Heliopause
             new("Gear",Flow.State,Writer.Owner,2,(c,g)=>new CrewGear(c,g)),
             new("Systems",Flow.State,Writer.Owner,1,(c,g)=>new CrewSystems(c,g)),
             new("Damage",Flow.State,Writer.Owner,2,(c,g)=>new CrewDamage(c,g)),
-            new("Trikes",Flow.State,Writer.Owner,2,(c,g)=>new CrewTrikes(c,g)),
+            new("Trikes",Flow.State,Writer.Owner,3,(c,g)=>new CrewTrikes(c,g)),
             new("Contacts",Flow.Log,Writer.Host,1,(c,g)=>new CrewContacts(c,g)),
             new("Cells",Flow.State,Writer.Host,2,(c,g)=>new CrewCells(c,g)),
             new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g)),

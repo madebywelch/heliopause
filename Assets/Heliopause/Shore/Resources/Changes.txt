@@ -1,3 +1,12 @@
+0058
+- Lift off any time: trike, Drover and cases stay where you left them
+- The map and visor show what you left behind and how far it is
+- Set a case down outside with E and pick it up again later
+- The stern ramp closes by itself when you take off
+- Homes keep the noise out: shut doors and inner rooms are quiet
+- Spacewalk jets blow suit oxygen. Hauling in on the line is free
+- In orbit: hold Option, click a planet, click Warp. No map needed
+- No more invisible rocks: the ship lands on the ground you see
 0057
 - PS5 controller: plug it in and press any button
 - Esc or Options: a picture shows what every button does

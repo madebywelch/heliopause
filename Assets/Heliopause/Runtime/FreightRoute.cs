@@ -76,6 +76,12 @@ namespace Heliopause
             label = null;
             var job = game.Freight?.Focus;
             if (job == null || game.Route.Active || game.Route.Assisting) return false;
+            if (job.Away)
+            {
+                // Fetching it comes before everything else on the order.
+                (east, north, label) = (job.Spot.East, job.Spot.North, job.Stage == FreightStage.Ground ? "CASE" : "LEFT BEHIND");
+                return job.Spot.World == OceanWorld.World && !job.Spot.Sunk;
+            }
             // A case in hand or strapped down on its first leg belongs in the ship.
             if (job.NextWorld != OceanWorld.World || job.PickupLeg && job.Stage != FreightStage.Pickup) return false;
             bool pickup = job.PickupLeg;
@@ -283,6 +289,7 @@ namespace Heliopause
         {
             radial = default;
             if (job == null) return false;
+            if (job.Away) return job.Spot.World == world && !job.Spot.Sunk && Capture(job.Spot.East, job.Spot.North, out radial);
             if (job.Stage == FreightStage.Pickup && job.Origin == world)
                 return Capture(job.PickupLZEast, job.PickupNorth, out radial);
             return job.Stowed && job.Destination == world &&

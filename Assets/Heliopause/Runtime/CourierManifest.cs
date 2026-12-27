@@ -5,8 +5,8 @@ namespace Heliopause
 {
     // Stored in the solo ledger and exchanged with the crew. Append only.
     public enum FreightKind { Dispatch, Trade, Premium, Medicinal, Wildlife }
-    public enum FreightStage { Pickup, Carried, Secured, Strapped }
-    public enum FreightAction { PickUp, Secure, Release, Deliver, Return, Strap, Unstrap }
+    public enum FreightStage { Pickup, Carried, Secured, Strapped, Ground }
+    public enum FreightAction { PickUp, Secure, Release, Deliver, Return, Strap, Unstrap, SetDown, Lift }
 
     [Serializable]
     public sealed class Shipment
@@ -20,13 +20,18 @@ namespace Heliopause
         public bool LoadedOnce;
         // While strapped, the receiver of the ship's own vehicle. See VehicleBed.
         public int Bed;
+        // The ship has gone without the vehicle under it.
+        public bool Afield;
+        // Where it stands while it is on the ground or with such a vehicle.
+        [SerializeField] internal Perch Spot;
+        internal bool Away => Stage==FreightStage.Ground || Afield && Stage==FreightStage.Strapped;
         // Older receipts and ordinary ground dispatches pin the terminal only.
         public bool PickupApron;
         public double PickupLZEast => PickupApron?PickupEast-FreightRoute.Apron:PickupEast;
         public bool PickupLeg => Stage==FreightStage.Pickup || Stage!=FreightStage.Secured && !LoadedOnce;
         // Aboard and fit to travel, in its bay or on a vehicle in the hold.
-        internal bool Stowed => Stage==FreightStage.Secured || Stage==FreightStage.Strapped && LoadedOnce;
-        public int NextWorld => PickupLeg?Origin:Destination;
+        internal bool Stowed => Stage==FreightStage.Secured || Stage==FreightStage.Strapped && LoadedOnce && !Afield;
+        public int NextWorld => Away?Spot.World:PickupLeg?Origin:Destination;
         // One sealed batch occupies one rack. Keep the wire and save format
         // stable by deriving its contents from the validated product.
         internal const string Isotopes="Isotope samples";
@@ -149,7 +154,7 @@ namespace Heliopause
                 if(job==null) continue;
                 if((uint)job.Slot>=capacity || !Guid.TryParseExact(job.Id,"N",out var id) || id==Guid.Empty ||
                     job.Revision<0 || job.Revision==int.MaxValue || job.Condition is not (>=0 and <=1) ||
-                    (uint)job.Stage>(uint)FreightStage.Strapped || job.Stage==FreightStage.Strapped &&
+                    (uint)job.Stage>(uint)FreightStage.Ground || job.Away && !job.Spot.Valid || job.Stage==FreightStage.Strapped &&
                         (capacity!=3 || (uint)job.Bed>=VehicleBed.Receivers*CellLedger.Garage) ||
                     (job.Stage==FreightStage.Carried?job.Carrier<0:job.Carrier!=-1) ||
                     !Coordinates(job.PickupEast,job.PickupNorth) || !Coordinates(job.DropEast,job.DropNorth))
@@ -292,7 +297,8 @@ namespace Heliopause
         {
             var job=this[slot];
             if(job==null) return "No cargo assigned";
-            if(job.Stage==FreightStage.Pickup && job.PickupApron) return Booking(game);
+            // What was left behind can be written off from anywhere.
+            if(job.Away || job.Stage==FreightStage.Pickup && job.PickupApron) return Booking(game);
             if(job.Stage!=FreightStage.Pickup || !Near(game,job,true)) return "Return to pickup depot";
             return Docked(game);
         }
@@ -301,12 +307,12 @@ namespace Heliopause
         {
             if(CanCancel(game,slot)!=null) return false;
             var job=slots[slot];
-            int refund=job.Refund;
+            int refund=job.Away?0:job.Refund;
             if(Credits>int.MaxValue-refund) return false;
             Remove(slot);
             Credits+=refund;
             Persist(game);
-            return Report(refund==0?"Dispatch cancelled":$"Returned  +{refund:N0} cr");
+            return Report(job.Away?job.Product+" written off":refund==0?"Dispatch cancelled":$"Returned  +{refund:N0} cr");
         }
 
         internal static bool Near(Expedition game,Shipment job,bool pickup) =>
@@ -314,7 +320,8 @@ namespace Heliopause
             FreightRoute.Offset(game,pickup?job.PickupEast:job.DropEast,
                 pickup?job.PickupNorth:job.DropNorth).sqrMagnitude<=Reach*Reach;
 
-        public bool Act(Expedition game,int slot,FreightAction action,int peer,int bed=-1)
+        public bool Act(Expedition game,int slot,FreightAction action,int peer,int bed=-1) => Act(game,slot,action,peer,bed,default);
+        internal bool Act(Expedition game,int slot,FreightAction action,int peer,int bed,in Perch spot)
         {
             var job=this[slot];
             if(job==null || peer<0 || game.Lost || game.Crew?.Visiting==true ||
@@ -349,6 +356,19 @@ namespace Heliopause
                     break;
                 case FreightAction.Unstrap:
                     if(job.Stage!=FreightStage.Strapped || !game.Receives(job.Bed) || CarriedBy(peer)!=null) return false;
+                    job.Stage=FreightStage.Carried;
+                    job.Afield=false;
+                    job.Carrier=peer;
+                    break;
+                case FreightAction.SetDown:
+                    if(!carrying || !spot.Valid || spot.Sunk || spot.World!=OceanWorld.World) return false;
+                    job.Stage=FreightStage.Ground;
+                    job.Spot=spot;
+                    job.Carrier=-1;
+                    break;
+                case FreightAction.Lift:
+                    if(job.Stage!=FreightStage.Ground || job.Spot.Sunk || CarriedBy(peer)!=null) return false;
+                    game.Map.Collected(job.Spot,job.Product);
                     job.Stage=FreightStage.Carried;
                     job.Carrier=peer;
                     break;
@@ -406,8 +426,9 @@ namespace Heliopause
         {
             foreach(var job in slots)
             {
-                if(job?.Stage!=FreightStage.Strapped || job.LoadedOnce || job.Bed/VehicleBed.Receivers!=vehicle) continue;
+                if(job?.Stage!=FreightStage.Strapped || job.LoadedOnce && !job.Afield || job.Bed/VehicleBed.Receivers!=vehicle) continue;
                 job.LoadedOnce=true;
+                job.Afield=false;
                 job.Revision++;
                 Aboard(game,job);
                 Persist(game);
@@ -443,7 +464,7 @@ namespace Heliopause
             if(load<=peak) return;
             foreach(var job in slots)
             {
-                if(job==null || job.Stage==FreightStage.Pickup || !job.LoadedOnce || job.Condition<=0) continue;
+                if(job==null || job.Stage==FreightStage.Pickup || job.Away || !job.LoadedOnce || job.Condition<=0) continue;
                 float vulnerability=job.Kind==FreightKind.Dispatch?1:.58f;
                 job.Condition=Mathf.Max(0,job.Condition-(load-peak)*vulnerability);
                 job.Revision++;

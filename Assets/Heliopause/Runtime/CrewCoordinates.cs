@@ -61,6 +61,17 @@ namespace Heliopause
                 Valid(local) && Valid(remote) && Translate(Place.Of(local), Place.Of(remote), out delta, out basis);
         }
 
+        // Length of a step north, as a share of the same step at the equator.
+        // Near the ground every machine lays its terrain out in the plain east
+        // and north metres of OceanWorld, where the lines of longitude never
+        // close in. A friend placed on the sphere would stand on another hill.
+        // Higher up ships fly round the sphere.
+        internal static double Girth(double latitude, double level)
+        {
+            const double Low = ProximityFlight.ContactBand, High = OceanWorld.LocalRange;
+            return 1 + Math.Clamp((level - Low) / (High - Low), 0, 1) * (Math.Cos(latitude) - 1);
+        }
+
         internal static bool Translate(in Place local, in Place remote, out Vector3 delta, out Quaternion basis)
         {
             delta = Vector3.zero;
@@ -78,7 +89,7 @@ namespace Heliopause
             delta = new Vector3(
                 (float)(h * (2 * sl * cl + Math.Sin(local.Latitude) * arc)),
                 (float)(remote.Level - local.Level - h * (2 * sl * sl + Math.Cos(local.Latitude) * arc)),
-                (float)(h * Math.Cos(remote.Latitude) * 2 * so * co));
+                (float)(h * Girth(remote.Latitude, remote.Level) * 2 * so * co));
             if (!float.IsFinite(delta.sqrMagnitude)) return false;
 
             // FlightScenery's tangent basis is Rx(longitude) Rz(-latitude).

@@ -77,30 +77,63 @@ namespace Heliopause
 
         // A ship that settles, or a pilot who stands up under a wing, can leave
         // the suit inside a plate. Sweeps miss the shape they start in, so it
-        // would sink through the hull. Push it out the shortest way.
-        readonly Collider[] touching=new Collider[16];
-        public void PushOut(float dt)
+        // would sink through the hull. Push it out the shortest way, all of it at
+        // once: a step down would miss the plate and snap to whatever lies below.
+        readonly Collider[] touching=new Collider[32];
+        public void PushOut()
         {
-            // A shallow slide along a plate wears the skin away. Small overlaps go at
-            // once, before a sweep can miss the plate, deep ones at a walking pace.
             const float slack=.002f;
-            float budget=Mathf.Max(.03f,3*dt);
-            for(int turn=0;turn<6 && budget>0;turn++)
+            for(int turn=0;turn<6;turn++)
             {
-                var feet=body.position;
-                int count=Physics.OverlapCapsuleNonAlloc(feet+Up*Radius,feet+Up*(Height-Radius),Radius-slack,touching,
+                var low=body.position+Up*Radius;
+                var high=body.position+Up*(Height-Radius);
+                int count=Physics.OverlapCapsuleNonAlloc(low,high,Radius-slack,touching,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 float deepest=slack;
                 var way=Vector3.zero;
                 for(int i=0;i<count;i++)
-                    if(Hull(touching[i]) && Physics.ComputePenetration(capsule,feet,body.rotation,touching[i],
-                        touching[i].transform.position,touching[i].transform.rotation,out var out_,out float depth) && depth>deepest)
-                        (deepest,way)=(depth,out_);
+                {
+                    if(!Hull(touching[i])) continue;
+                    var out_=Escape((BoxCollider)touching[i],low,high,Radius);
+                    if(out_.magnitude>deepest) (deepest,way)=(out_.magnitude,out_);
+                }
                 if(way==Vector3.zero) return;
-                float push=Mathf.Min(deepest+Skin*.5f,budget);
-                body.position=feet+way*push;
-                budget-=push;
+                body.position+=way*(1+.5f*Skin/deepest);
             }
+        }
+
+        // The shortest move that takes a capsule out of a box. Unity's own answer
+        // needs a second collider that is switched on.
+        internal static Vector3 Escape(BoxCollider box,Vector3 low,Vector3 high,float radius)
+        {
+            var frame=box.transform;
+            Vector3 half=box.size*.5f, a=frame.InverseTransformPoint(low)-box.center, b=frame.InverseTransformPoint(high)-box.center;
+            // The gap along the axis of the capsule has one lowest place.
+            Vector3 Gap(float t)
+            {
+                var p=Vector3.Lerp(a,b,t);
+                return p-Vector3.Max(-half,Vector3.Min(half,p));
+            }
+            float from=0,to=1;
+            for(int i=0;i<24;i++)
+            {
+                float left=Mathf.Lerp(from,to,1/3f), right=Mathf.Lerp(from,to,2/3f);
+                if(Gap(left).sqrMagnitude<=Gap(right).sqrMagnitude) to=right; else from=left;
+            }
+            var gap=Gap((from+to)*.5f);
+            float distance=gap.magnitude;
+            if(distance>=radius) return Vector3.zero;
+            if(distance>1e-4f) return frame.TransformDirection(gap*((radius-distance)/distance));
+            // The axis itself runs through the box: out by the nearest of its six sides.
+            float least=float.MaxValue;
+            var way=Vector3.zero;
+            for(int k=0;k<3;k++)
+            {
+                float up=half[k]-Mathf.Min(a[k],b[k])+radius, down=half[k]+Mathf.Max(a[k],b[k])+radius;
+                if(up<least) { least=up; way=Vector3.zero; way[k]=up; }
+                if(down<least) { least=down; way=Vector3.zero; way[k]=-down; }
+            }
+            return frame.TransformDirection(way);
         }
 
         // The top edge that a pilot in front of a plate can pull up onto.

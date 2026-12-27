@@ -230,7 +230,15 @@ namespace Heliopause
             Require(Open() && game.FreightLanded && game.OnSuit,
                 $"leaving the {door} open switches the pilot to suit oxygen");
             yield return Lift();
-            Require(Open(),$"powered takeoff with open {door}");
+            if(stern)
+            {
+                Require(!game.RampRequested && !game.CargoRamp.Open && !game.DoorsLocked,"an open stern ramp closes by itself during the climb");
+                for(int i=0;i<160 && !game.CargoRamp.Safe;i++) yield return null;
+                Require(game.CargoRamp.Safe && game.ToggleCargoRamp(),"and opens again in flight on request");
+                for(int i=0;i<160 && !game.CargoRamp.Open;i++) yield return null;
+                for(int i=0;i<400 && !(game.OnSuit && game.CabinOxygen<75);i++) yield return null;
+            }
+            Require(Open(),$"in the air with open {door}");
             yield return Tap(Key.H);
             Require(game.Holding && Open() && game.OnSuit && game.Atmosphere.Exposed(ShipAir.Room.Cabin) &&
                 game.CabinOxygen<75,"open path from the helm to the exterior is venting cabin air");

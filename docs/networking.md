@@ -13,7 +13,7 @@ Answer these in the change that adds it.
 1. **Can the other machine work it out?** Same place, same time and same seed give the same terrain, weather, sea, growth and animals. Send nothing for those.
 2. **Who writes it?** Exactly one machine. See [the table](#who-owns-what).
 3. **What kind of news is it?** Latest value, ordered fact or request.
-4. **Where is it?** On a deck, in ship metres, or on a planet, as a `Place`. Never both. Ships drop out of view beyond 2 km. People do not, so measure from where someone stands (`CrewSession.Nearby`), never from their ship. Turn local metres on the ground into a `Place` with `Tread`, because each machine lays its terrain out flat.
+4. **Where is it?** On a deck, in ship metres, or on a planet, as a `Place`. Never both. Ships drop out of view beyond 2 km. People do not, so measure from where someone stands (`CrewSession.Nearby`), never from their ship. Turn local metres on the ground into a `Place` with `Tread`, because each machine lays its terrain out flat. A metre north is as long there at any latitude as at the equator, up to the height where ships begin to fly round the sphere (`CrewCoordinates.Girth`).
 5. **Who needs to hear it?** Everyone nearby, everyone, or only the host.
 
 Then build it from these parts.

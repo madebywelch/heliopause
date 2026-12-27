@@ -213,10 +213,11 @@ namespace Heliopause
             Surroundings ??= new Soundscape(game);
             Surroundings.Tick(dt);
             StormSound.Cutoff = Surroundings.Cutoff(0);
+            StormSound.Home = game.Passage;
             if(game.Route.Active || game.Lost) StormSound.Stop();
             else StormSound.Tick(air,relativeWind*Surroundings.Lee,rotation*game.eyes.transform.right,
                 StormAudio.Aperture(game),game.Settings.ambience,dt);
-            fans.volume = fans.clip && !game.Lost && game.systems.IsOn("Ventilation")
+            fans.volume = fans.clip && !game.Lost && !game.Passage.Indoors && game.systems.IsOn("Ventilation")
                 ? .16f*game.Settings.ambience*(1-StormSound.Exposure)*Mathf.Clamp01(game.damage.Pressure/101.3f)
                 : 0;
         }

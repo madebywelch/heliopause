@@ -163,6 +163,7 @@ namespace Heliopause
 
         internal static void DepotPosition(Shipment job,out double lat,out double lon)
         {
+            if(job.Away) { (lat,lon)=(job.Spot.Latitude,job.Spot.Longitude); return; }
             lat=(job.PickupLeg?job.PickupEast:job.DropEast)/OceanWorld.Radius;
             lon=(job.PickupLeg?job.PickupNorth:job.DropNorth)/OceanWorld.Radius;
         }
@@ -524,7 +525,7 @@ namespace Heliopause
                 Text(new Rect(row.x+13,row.y+2,112,53),OceanWorld.Name(i),16,ink,bold:selected);
                 if(home || target)
                 {
-                    string caption=home ? local ? (game.Manifest.Focus.PickupLeg?"PICKUP":"DELIVERY") :
+                    string caption=home ? local ? (game.Manifest.Focus.Away?"CASE":game.Manifest.Focus.PickupLeg?"PICKUP":"DELIVERY") :
                         game.Route.OrbitalHop?"ORBITAL":game.Route.Active?"ORIGIN":"LOCAL" : "WAYPOINT";
                     Text(new Rect(row.xMax-101,row.y+2,88,53),caption,13,ink,TextAnchor.MiddleRight);
                 }
@@ -534,10 +535,12 @@ namespace Heliopause
                 DrawFreightHint(game);
                 return;
             }
+            int under=Naming?-1:RowAtPointer();
             string guide=say!=null && Time.unscaledTime<sayUntil?say:
                 Naming?"Type a name     /     Enter to save":
+                under>=0 && rows[under].Hint is string hint?hint:
                 FocusedWorld<0?"Double-click a world to focus     /     Drag to rotate     /     Scroll to zoom":
-                RowAtPointer()>=0?"Click to follow     /     Right-click to edit":
+                under>=0?"Click to follow     /     Right-click to edit":
                 "Right-click to name a place     /     Drag to turn     /     Scroll to zoom";
             Text(new Rect(Left,749,538,40),game.Hands.Say(guide),15,muted);
             string scale=FocusedWorld>=0?"15° grid":"Orbits enlarged";
@@ -555,7 +558,7 @@ namespace Heliopause
             bool local=LocalGuidance(game);
             bool target=route.DestinationSet && world==route.TargetWorld;
             bool clear=ChartPosition(game,world,out var cargo,out double latitude,out double longitude);
-            bool pickup=cargo?.PickupLeg==true;
+            bool away=cargo?.Away==true, pickup=cargo?.PickupLeg==true;
             bool sample=plot.Surface(pointer,out double sampleLat,out double sampleLon);
             if(sample) { latitude=sampleLat; longitude=sampleLon; }
             var air=game.weather.Airflow;
@@ -578,7 +581,7 @@ namespace Heliopause
                 Avionics.SpaceRange(RangeKm(game,world));
             Read(243,home && !route.Active?"Altitude":"To orbit",range,paper);
             Fill(new Rect(929,278,302,1),rule);
-            string forecast=pickup?"Pickup terminal":cargo!=null?"Delivery terminal":
+            string forecast=away?"Case left behind":pickup?"Pickup terminal":cargo!=null?"Delivery terminal":
                 home?(route.Active?"Departure surface":"Surface below ship"):"Arrival forecast";
             if(sample) forecast=Coordinates(latitude,longitude);
             Text(new Rect(929,284,302,27),sample || clear?forecast:"Entry point in eclipse",16,sample || clear?aqua:gold,bold:true);
@@ -595,18 +598,18 @@ namespace Heliopause
             Read(430,"Surface visibility",Avionics.Visibility(conditions.Visibility).ToLowerInvariant(),paper);
             Fill(new Rect(929,466,302,1),rule);
             bool drop=target && CanDrop(game);
-            Button(set,drop?"Drop waypoint":target?"Waypoint set":local && home?"Tracking depot":"Set waypoint",
+            Button(set,drop?"Drop waypoint":target?"Waypoint set":local && home?away?"Tracking case":"Tracking depot":"Set waypoint",
                 drop || CanSet(game) && !target && !(local && home));
             bool jumpable=CanJump(game);
             bool marker=home && local && !route.OrbitalHop;
-            bool secure=marker && pickup && cargo.Stage!=FreightStage.Pickup;
-            string action=marker?(secure?"Show bay":pickup?"Show pickup":"Show delivery"):jumpable?game.pointer.Command(game):"Warp";
+            bool secure=marker && !away && pickup && cargo.Stage!=FreightStage.Pickup;
+            string action=marker?(away?"Show case":secure?"Show bay":pickup?"Show pickup":"Show delivery"):jumpable?game.pointer.Command(game):"Warp";
             Button(jump,action,marker || jumpable,true);
             string hint=suit && !marker && target?"Take the helm to warp":route.Active?"J to exit warp":route.Assisting?"J to cancel guidance":
                 home && local && route.OrbitalHop ? game.pointer.Hint(game,true):
                 secure?"Secure the case before liftoff":
                 marker ? (game.FreightLanded?"Follow the marker on foot":"Follow the marker to land") :
-                game.Manifest.Unsecured?"Secure cargo before liftoff":
+                game.Manifest.Unsecured?"A case is still in hand":
                 home && FreightOpen?"Reserve freight for pickup":
                 home?"Select another world":!target?"Set this world as your waypoint":
                 game.damage.Integrity<=0?"Repair the hull at the hatch":game.pointer.Hint(game,true);
@@ -626,7 +629,7 @@ namespace Heliopause
             }
         }
 
-        static double RangeKm(Expedition game,int world)
+        internal static double RangeKm(Expedition game,int world)
         {
             double epoch=BinarySystem.Time;
             double lat=game.Latitude,lon=game.SurfaceAngle;

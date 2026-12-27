@@ -161,7 +161,7 @@ namespace Heliopause
             Impact=Mathf.Max(Impact,hardest);
             // No wheel finds a hold under the sea, and no driver a way out. It
             // throws back what rolls into it.
-            if(!game.InOrbit && !game.Hovering && Above(Root.TransformPoint(0,.5f,0))<0) Stand(vertical);
+            if(!Aloft && Above(Root.TransformPoint(0,.5f,0))<0) Stand(vertical);
         }
 
         // One plane under every corner, the nearest solid along gravity.

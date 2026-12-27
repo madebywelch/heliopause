@@ -1642,12 +1642,15 @@ namespace Heliopause
                 Check(slide>50 && Mathf.Abs(drift.z-orbital)<5,
                     $"{key} in orbit adds {slide:F0} m/s its own way and leaves {drift.z:F0} of {orbital:F0} m/s ahead");
             }
-            Put("InOrbit",false);
             energy.SetValue(e.Power,charge);
             Press();
+            yield return CheckWorlds(e,orbit=>{ Put("Path",orbit); Put("InOrbit",true); });
+            energy.SetValue(e.Power,charge);
+            Put("InOrbit",false);
             e.StopTurn(pose);
             e.Local.ManualEntry(latitude,longitude,altitude,Vector3.zero);
             e.SetLimiter(1);
+            yield return CheckNoWorlds(e);
             if(!e.GearDown) e.HelmAction("Gear");
             yield return new WaitForSeconds(1.9f);
             if(Kestrel.Active)
@@ -1713,7 +1716,8 @@ namespace Heliopause
         static IEnumerator AimPointer(Expedition e,Mouse mouse,Vector2 point)
         {
             var bounds=e.eyes.pixelRect;
-            for(int frame=0;frame<12;frame++)
+            // On a busy machine the frame times jump, and each jump costs another try.
+            for(int frame=0;frame<120;frame++)
             {
                 var remaining=point-e.pointer.Cursor;
                 float pixels=remaining.magnitude;
@@ -1830,6 +1834,172 @@ namespace Heliopause
             Check(!e.pointer.MapFocused && !e.pointer.Free && !e.Paused &&
                 Vector3.Distance(e.eyes.transform.position,eye)<.02f,"Escape closes a focused panel without pausing flight");
             e.Fauna.Detector.Enabled=false;
+        }
+
+        // Where the ephemeris puts a world, apart from everything the pointer
+        // reads, so a wrong mark cannot vouch for itself.
+        static Vector3 Toward(Expedition e,int world,out float clear)
+        {
+            var path=e.Path;
+            var centre=path.PlanetFrame(Vector3.up)*(float)(OceanWorld.Radius+path.Altitude);
+            var apart=BinarySystem.Separation(path.World,world,path.Epoch);
+            var line=new Vector3((float)apart.x,(float)apart.y,(float)apart.z)-centre;
+            float radius=Mathf.Asin((float)OceanWorld.Radius/line.magnitude)*Mathf.Rad2Deg;
+            float limb=Mathf.Asin((float)OceanWorld.Radius/centre.magnitude)*Mathf.Rad2Deg;
+            // In radii of the disc. Above one it is whole, below minus one it is gone.
+            clear=(Vector3.Angle(line,-centre)-limb)/radius;
+            return path.Local(line).normalized;
+        }
+
+        static Vector2 OnGlass(Expedition e,Vector3 local) =>
+            e.eyes.WorldToScreenPoint(e.eyes.transform.position+Quaternion.Inverse(e.Rotation)*local*100);
+
+        static IEnumerator PressMouse(Mouse mouse,MouseButton button=MouseButton.Left)
+        {
+            InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(button));
+            InputSystem.Update();
+            yield return null;
+            InputSystem.QueueStateEvent(mouse,new MouseState());
+            InputSystem.Update();
+            yield return null;
+        }
+
+        static IEnumerator CheckWorlds(Expedition e,Action<Orbit> place)
+        {
+            var home=e.Path;
+            var mouse=InputSystem.AddDevice<Mouse>();
+            var glass=typeof(HelmPointer).GetField("glass",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            // The whole card has to stand in one pane.
+            bool InPane(Rect card)
+            {
+                var pane=glass.GetValue(e.pointer);
+                return e.eyes.pixelRect.Contains(card.min) && e.eyes.pixelRect.Contains(card.max) &&
+                    (bool)pane.GetType().GetMethod("Fits").Invoke(pane,new object[]{card.center,card.size*.5f});
+            }
+            // Earlier freight checks may have left a course.
+            e.Map.DropCourse(e);
+            int shown=0,hidden=0,open=-1;
+            Orbit lane=null;
+            for(int side=0;side<4;side++)
+            for(int world=0;world<OceanWorld.WorldCount;world++)
+            {
+                if(world==e.Path.World) continue;
+                place(new Orbit(side*Math.PI/2,.2,home.World));
+                var way=Toward(e,world,out float clear);
+                if(Mathf.Abs(clear)<1.2f) continue;
+                string at=$"{OceanWorld.Name(world)} from {side*90} degrees";
+                // Level and over the shoulder, so marks and cards meet every edge of the pane.
+                e.StopTurn(Quaternion.LookRotation(way)*Quaternion.Euler(4+side,side*4-7,0));
+                Press();
+                yield return null;
+                yield return null;
+                Check(e.pointer.PointedTag.width==0 && e.pointer.DestinationTag.width==0,$"no card stands in the glass unasked, {at}, course {e.Route.DestinationSet}, pointer {e.pointer.Free}");
+                Press(Key.LeftAlt);
+                yield return null;
+                yield return AimPointer(e,mouse,OnGlass(e,Toward(e,world,out _)));
+                if(clear<0)
+                {
+                    Check(e.pointer.Pointed!=world,"a world behind the planet gives nothing away, "+at);
+                    hidden++;
+                    continue;
+                }
+                Check(e.pointer.Pointed==world && e.Target==OceanWorld.Name(world) && InPane(e.pointer.PointedTag),
+                    $"a visible world answers with its card in one pane, {at}, {e.pointer.PointedTag}");
+                shown++;
+                if(e.Route.DestinationSet) Check(false,"pointing alone chooses nothing");
+                yield return PressMouse(mouse);
+                Check(!e.Map.Open && e.Route.DestinationSet && e.Route.TargetWorld==world && e.pointer.Selected && e.pointer.Pointed<0 &&
+                    InPane(e.pointer.DestinationTag) && !e.Route.Assisting && !e.Route.Active,"a click makes it the destination without the map, "+at);
+                if(e.pointer.WarpButton.width>0)
+                {
+                    Check(InPane(e.pointer.WarpButton),"the warp action stays in the pane, "+at);
+                    if(open<0 && e.Route.Clear && !e.Route.WaitRequired) { open=world; lane=new Orbit(side*Math.PI/2,.2,home.World); }
+                }
+                else Check(e.pointer.Hint(e).Length>0,"a refusal is said on the card, "+e.pointer.Hint(e));
+                e.Map.DropCourse(e);
+            }
+            Check(shown>3 && hidden>0,$"{shown} worlds in sight and {hidden} behind the planet were tried");
+            Check(open>=0,"one of them has an open lane");
+
+            // A swaying turn carries a world through the pane ahead. Its card
+            // goes along and does not flutter between two sides.
+            place(lane);
+            Press();
+            yield return null;
+            yield return null;
+            e.Map.SetCourse(e,open);
+            int hops=0;
+            Vector2 lean=default;
+            float reach=40*Mathf.Min(e.eyes.pixelRect.width/1280f,e.eyes.pixelRect.height/800f);
+            for(int i=0;i<=80;i++)
+            {
+                e.StopTurn(Quaternion.LookRotation(Toward(e,open,out _))*Quaternion.Euler(1,10-.25f*i+i%2*.4f,0));
+                yield return null;
+                var now=e.pointer.DestinationTag.center-e.pointer.Marker;
+                Check(e.pointer.DiscRadius>0 && InPane(e.pointer.DestinationTag),$"the card stays with its world in a turn, step {i}");
+                if(i>0 && (now-lean).magnitude>reach) hops++;
+                lean=now;
+            }
+            Check(hops<3,$"it changed sides {hops} times");
+            e.Map.DropCourse(e);
+
+            // The dot alone, then the whole way to warp without the map.
+            place(lane);
+            Press();
+            yield return null;
+            Quaternion Dead() => Quaternion.LookRotation(Toward(e,open,out _))*
+                Quaternion.Inverse(Quaternion.LookRotation(e.eyes.transform.forward));
+            e.StopTurn(Dead());
+            yield return null;
+            yield return null;
+            Check(!e.pointer.Free && e.pointer.Pointed==open && e.pointer.PointedTag.width==0 && e.Target==OceanWorld.Name(open),
+                "the dot on a world marks it without a card");
+            yield return PressMouse(mouse);
+            Check(e.Route.TargetWorld==open && e.pointer.Selected && e.pointer.Free,"a click on the dot selects it");
+            yield return PressMouse(mouse,MouseButton.Right);
+            Check(!e.pointer.Selected && !e.pointer.Free && e.Route.DestinationSet,"right click closes the action and keeps the course");
+            e.Map.DropCourse(e);
+            e.StopTurn(Quaternion.LookRotation(Toward(e,open,out _))*Quaternion.Euler(0,12,0));
+            Press(Key.LeftAlt);
+            yield return null;
+            yield return AimPointer(e,mouse,OnGlass(e,Toward(e,open,out _)));
+            yield return PressMouse(mouse);
+            yield return AimPointer(e,mouse,e.pointer.WarpButton.center);
+            Check(e.pointer.OverWarp,"the action waits under its button");
+            yield return PressMouse(mouse);
+            Check(!e.Map.Open && e.Route.TargetWorld==open && (e.Route.Assisting || e.Route.Active),
+                $"two clicks start the warp to {OceanWorld.Name(open)}, {e.Message}");
+            Press();
+            yield return Tap(Key.J);
+            Check(!e.Route.Assisting && !e.Route.Active,"J cancels it");
+            e.Map.DropCourse(e);
+            InputSystem.RemoveDevice(mouse);
+            place(home);
+            yield return null;
+        }
+
+        static IEnumerator CheckNoWorlds(Expedition e)
+        {
+            var pose=e.Rotation;
+            var mouse=InputSystem.AddDevice<Mouse>();
+            Press(Key.LeftAlt);
+            yield return null;
+            for(int world=0;world<OceanWorld.WorldCount;world++)
+            {
+                if(world==OceanWorld.World) continue;
+                var sky=new Orbit(e.SurfaceAngle,e.Latitude,OceanWorld.World);
+                var apart=BinarySystem.Separation(OceanWorld.World,world,BinarySystem.Time);
+                var way=sky.Local(new Vector3((float)apart.x,(float)apart.y,(float)apart.z)).normalized;
+                e.StopTurn(Quaternion.LookRotation(way));
+                yield return null;
+                yield return AimPointer(e,mouse,OnGlass(e,way));
+                Check(!e.InOrbit && e.pointer.Seen==0 && e.pointer.Pointed<0 && e.pointer.PointedTag.width==0 &&
+                    e.pointer.DestinationTag.width==0,$"in the air {OceanWorld.Name(world)} is only sky");
+            }
+            Press();
+            InputSystem.RemoveDevice(mouse);
+            e.StopTurn(pose);
+            yield return null;
         }
 
         static IEnumerator ClickWarp(Expedition e,bool blocked=false)
@@ -3091,7 +3261,7 @@ namespace Heliopause
         static bool Sited(Expedition e,AudioClip clip,Vector3 where)
         {
             var site=typeof(VesselAudio).GetMethod("Site",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
-            var voice=Array.Find(e.sounds.GetComponents<AudioSource>(),v=>v.clip==clip);
+            var voice=Array.Find(e.sounds.GetComponentsInChildren<AudioSource>(),v=>v.clip==clip);
             var parts=new object[]{voice,null};
             return voice && (bool)site.Invoke(e.sounds,parts) && Vector3.Distance((Vector3)parts[1],where)<.01f;
         }
@@ -5019,7 +5189,7 @@ namespace Heliopause
                 if(!restore) cabin.Toggle(circuit);
             }
             var audio=e.sounds;
-            var voices=audio.GetComponents<AudioSource>();
+            var voices=audio.GetComponentsInChildren<AudioSource>();
             // Any numbered take of a cue will do. A different cue will not.
             static string Cue(AudioClip clip) => clip ? clip.name.TrimEnd("0123456789".ToCharArray()) : null;
             bool Routed(AudioClip clip,bool loop=false) =>
@@ -5916,7 +6086,7 @@ namespace Heliopause
             yield return new WaitForSeconds(1.55f);
             Check(!e.GearDown && foot.bounds.center.y>footY+.5f,"gear retracted");
             var retraction=Resources.Load<AudioClip>("Flight/GearUp");
-            var carriage=Array.Find(e.sounds.GetComponents<AudioSource>(),v=>v.clip==retraction);
+            var carriage=Array.Find(e.sounds.GetComponentsInChildren<AudioSource>(),v=>v.clip==retraction);
             Check(carriage,"gear movement starts a retraction cue");
             e.damage.AirLoad(1,Vector3.forward*500,60);
             Check(e.damage.LegsIntact==4 && e.damage.GearLoad==0,"fully stowed gear survives the same high-speed flow");
@@ -6062,7 +6232,7 @@ namespace Heliopause
             CheckGlazing(damage);
             damage.Contact(new Vector3(0,.74f,6.8f),Vector3.back,11,0);
             var crashSound=Resources.Load<AudioClip>("Flight/Crash");
-            Check(Array.Exists(e.sounds.GetComponents<AudioSource>(),v=>v.clip==crashSound),
+            Check(Array.Exists(e.sounds.GetComponentsInChildren<AudioSource>(),v=>v.clip==crashSound),
                 "a hard nose impact uses the structural crash recording");
             Check(damage.CanSeal && damage.Integrity<100 && ShipDetail.PhysicalMesh(skin)!=original && GlassMatches(damage),
                 "a lower nose strike leaves a dent without opening metal or glass");
@@ -6138,15 +6308,15 @@ namespace Heliopause
                 "without a destination neither the screen nor the windscreen names another world");
             CheckPanel(e,"orbit without a destination");
             yield return Tap(Key.J);
-            Check(!e.Route.Active && !e.Route.Assisting && e.Message.Contains("ON THE MAP") && e.Message.Length<=35,
-                "J asks for a destination on the map, "+e.Message);
+            Check(!e.Route.Active && !e.Route.Assisting && e.Message.Contains("CLICK A WORLD") && e.Message.Length<=35,
+                "J asks for a destination, "+e.Message);
             foreach(int destination in new[]{2,3,1})
             {
                 e.Map.SetCourse(e,destination);
                 Check(e.Route.DestinationSet && e.Route.TargetWorld==destination && !e.Route.Active && !e.Route.Assisting &&
                     Offers()==$"Drop the course to {OceanWorld.Name(destination)};",
                     $"the map sets course for {OceanWorld.Name(destination)} without starting a transfer");
-                Check(!e.Message.Contains("ON THE MAP"),"a chosen world takes the request away");
+                Check(!e.Message.Contains("CLICK A WORLD"),"a chosen world takes the request away");
             }
             yield return null;
             CheckPanel(e,"orbit with a destination");

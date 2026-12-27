@@ -11,6 +11,9 @@ timeout=${UNITY_TIMEOUT:-600}
 method=Heliopause.FreightChecks.Start
 case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
     flight) ;;
+    left)
+        [[ "${HELIOPAUSE_SHIP:-Sounder}" == Sounder ]] || { echo "left requires Sounder." >&2; exit 2; }
+        HELIOPAUSE_SHIP=Sounder ;;
     ramp)
         [[ "${HELIOPAUSE_SHIP:-Sounder}" == Sounder ]] || { echo "$HELIOPAUSE_FREIGHT_TEST requires Sounder." >&2; exit 2; }
         method=Heliopause.CargoRampChecks.Start
@@ -24,7 +27,7 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
         HELIOPAUSE_SHIP=Sounder ;;
     helm) method=Heliopause.HelmChecks.Start ;;
     climb) method=Heliopause.ClimbChecks.Start ;;
-    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, ramp, racks, vehicles, helm or climb." >&2; exit 2 ;;
+    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, left, ramp, racks, vehicles, helm or climb." >&2; exit 2 ;;
 esac
 case "${HELIOPAUSE_SHIP:-both}" in
     both) ships=(Kestrel Sounder) ;;

@@ -43,9 +43,10 @@ namespace Heliopause
             return chassis;
         }
 
-        internal void Visible(bool visible)
+        // The reel stays on the wall of the hold when the vehicle is elsewhere.
+        internal void Visible(bool visible,bool here=true)
         {
-            if(Root && Root.gameObject.activeSelf!=visible) Root.gameObject.SetActive(visible);
+            if(Root && Root.gameObject.activeSelf!=(visible && here)) Root.gameObject.SetActive(visible && here);
             service.Visible(visible);
         }
 

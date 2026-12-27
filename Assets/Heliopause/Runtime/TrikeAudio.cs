@@ -9,6 +9,7 @@ namespace Heliopause
         readonly Expedition game;
         readonly AudioSource motor,load,switching,connector,inverter,knock,growth;
         readonly AudioClip start,stop,attach,release;
+        readonly AudioLowPassFilter[] walls=new AudioLowPassFilter[2];
         readonly bool local;
         readonly Vehicle driven;
         readonly float level;
@@ -60,6 +61,9 @@ namespace Heliopause
             tyres[0].loop=tyres[1].loop=true;
             knock=Voice(hub);
             growth=Voice(hub);
+            walls[0]=axle.gameObject.AddComponent<AudioLowPassFilter>();
+            walls[1]=hub.gameObject.AddComponent<AudioLowPassFilter>();
+            walls[0].enabled=walls[1].enabled=false;
             if(local) flora=game.weather.GetComponent<FloraField>();
             foreach(Ground ground in System.Enum.GetValues(typeof(Ground)))
                 treads[(int)ground]=Resources.Load<AudioClip>("Flight/"+sound.Tyres+ground);
@@ -133,9 +137,17 @@ namespace Heliopause
                     : Mathf.Lerp(.14f,1,StormAudio.Aperture(game));
             path*=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(25,40,distance));
             path*=level;
+            // A rider brings the machine along. Everyone else may have a wall between.
+            var home=riding ? Hearing.Passage.Open : game.Home.Reach(axle);
+            path*=home.Gain;
+            foreach(var wall in walls)
+            {
+                wall.enabled=home.Gain<.999f;
+                wall.cutoffFrequency=home.Cutoff;
+            }
             float drive=path*settings.engine;
             switching.volume=.54f*drive;
-            connector.volume=.61f*settings.cues*(local?1:path/level);
+            connector.volume=.61f*settings.cues*(local?home.Gain:path/level);
 
             // A proxy appearing at range must not replay old switches.
             if(observed)

@@ -91,6 +91,8 @@ namespace Heliopause
             internal Vector3 Middle;
             internal float Reach, Distance=float.PositiveInfinity, Asleep;
             internal bool Awake, Stale=true, Hardening, Lively;
+            internal readonly HomeHearing Hearing=new();
+            internal bool Unheard=true; // The plan changed since anybody listened in it.
             internal Mesh Hull;
             internal Task Bake;
             // Power: the sky over it, what turns, what glows and where cells sit.
@@ -166,6 +168,9 @@ namespace Heliopause
         internal HomeAir.Gas Gas { get; private set; }
         internal HomeSite Here { get; private set; }
         internal bool Indoors => Gas!=null;
+        // What the rooms and doors around the ear leave of the open air.
+        internal Hearing.Passage Passage { get; private set; }=Hearing.Passage.Open;
+        float walled, aired;
         internal bool Unsaved { get; private set; }
         float saveAt;
 
@@ -572,6 +577,7 @@ namespace Heliopause
                     break;
                 }
             Listen(dt);
+            Hark(dt);
             Cover();
             if(Unsaved && Time.unscaledTime>=saveAt)
             {
@@ -634,6 +640,7 @@ namespace Heliopause
                 if(next!=d.Aperture && !(next<d.Aperture && Standing(v,d,.62f)))
                 {
                     d.Aperture=next;
+                    v.Hearing.Swing(d.Key,next);
                     Slides(v,d);
                     v.Lively=true;
                     edition++;
@@ -717,7 +724,7 @@ namespace Heliopause
         {
             HomeParts.Load();
             v.Stale=false;
-            v.Hardening=true;
+            v.Hardening=v.Unheard=true;
             edition++;
             var site=v.Site;
             if(!v.Root)
@@ -1170,21 +1177,27 @@ namespace Heliopause
         }
         internal IReadOnlyList<View> Near => order;
 
-        // How far the open air reaches the ear through doors.
-        internal bool Muffled(out float opening)
+        // Eased in decibels, so a step from room to room never clicks.
+        void Hark(float dt)
         {
-            opening=1;
-            if(Gas==null || Of(Here) is not View v) return false;
-            opening=.045f; // Panels are thinner than a hull.
-            var ear=game.eyes.transform.position;
-            foreach(var d in v.Doors)
+            float walls=0, air=0;
+            if(Gas!=null && Of(Here) is View v)
             {
-                if(d.Aperture<=0 || d.Inner!=Gas.Room.Id && d.Outer!=Gas.Room.Id || d.Inner!=HomeAir.Outdoors && d.Outer!=HomeAir.Outdoors) continue;
-                float range=(v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.up))-ear).sqrMagnitude;
-                opening=Max(opening,d.Aperture*(.20f+.80f/(1+.32f*range)));
+                if(v.Unheard)
+                {
+                    v.Unheard=false;
+                    v.Hearing.Follow(v.Site);
+                    foreach(var d in v.Doors) v.Hearing.Swing(d.Key,d.Aperture);
+                }
+                v.Hearing.At(Gas.Room.Id,Into(v.Site,game.eyes.transform.position),out walls,out air);
             }
-            return true;
+            float ease=1-Exp(-10*dt);
+            walled=Lerp(walled,walls,ease);
+            aired=Lerp(aired,air,ease);
+            Passage=new Hearing.Passage(Gas!=null,walled,aired);
         }
+        // For a sound at this place. In the same home it has no wall to cross.
+        internal Hearing.Passage Reach(Vector3 at) => Gas!=null && Here.RoomAt(Into(Here,at))!=null?Hearing.Passage.Open:Passage;
         internal bool Fabric(in RaycastHit hit) => Struck(hit,out var v,out var key,out _) && v.Site.Parts.TryGetValue(key,out var p) && HomeShape.Fabric(p.Kind);
 
         void Listen(float dt)

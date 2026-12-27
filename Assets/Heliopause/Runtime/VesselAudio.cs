@@ -29,6 +29,7 @@ namespace Heliopause
 
         Expedition game;
         AudioSource fabric, relay, door, starter, takeoff, crossing, transit, water, music;
+        AudioLowPassFilter ventWalls;
         AudioSource entry, compressor, valve, vent, carriage, collision, thermal, mounts;
         AudioSource crank;
         AudioClip turnover;
@@ -49,9 +50,14 @@ namespace Heliopause
         float flow, field, compression, fizz, rumble, driveGain;
         MusicDirector director;
 
-        AudioSource Voice(bool loop=false)
+        // Moving parts of the hull are heard through the walls of a home. They
+        // share a place of their own, or its filter would dull the suit as well.
+        GameObject hull;
+        AudioLowPassFilter walls;
+
+        AudioSource Voice(bool loop=false,GameObject on=null)
         {
-            var source=gameObject.AddComponent<AudioSource>();
+            var source=(on ? on : gameObject).AddComponent<AudioSource>();
             source.playOnAwake=false;
             source.volume=0;
             source.loop=loop;
@@ -84,19 +90,24 @@ namespace Heliopause
         void Awake()
         {
             game=GetComponent<Expedition>();
+            hull=new GameObject("Hull cues");
+            hull.transform.SetParent(transform,false);
             fabric=Voice();
             relay=Voice();
-            door=Voice();
-            starter=Voice();
-            crank=Voice();
+            door=Voice(on:hull);
+            starter=Voice(on:hull);
+            crank=Voice(on:hull);
+            // Unity refuses a filter where there is no source yet.
+            walls=hull.AddComponent<AudioLowPassFilter>();
+            walls.enabled=false;
             turnover=Resources.Load<AudioClip>("Flight/DriveCrank");
-            takeoff=Voice();
+            takeoff=Voice(on:hull);
             crossing=Voice();
             transit=Voice(true);
             water=Voice(true);
             music=Voice();
-            carriage=Voice();
-            collision=Voice();
+            carriage=Voice(on:hull);
+            collision=Voice(on:hull);
             gearDown=Resources.Load<AudioClip>("Flight/GearDown");
             gearUp=Resources.Load<AudioClip>("Flight/GearUp");
             crash=Resources.Load<AudioClip>("Flight/Crash");
@@ -113,7 +124,7 @@ namespace Heliopause
             entryMusic=Resources.Load<AudioClip>("Flight/Entry");
             compressorLoop=Resources.Load<AudioClip>("Flight/Compressor");
             valveSeat=Resources.Load<AudioClip>("Flight/Sealed");
-            stairs=Voice();
+            stairs=Voice(on:hull);
             handling=Voice();
             bowl=Voice();
             // The score is in the player's head, never in the room.
@@ -153,7 +164,9 @@ namespace Heliopause
                 vent.dopplerLevel=0;
                 vent.rolloffMode=AudioRolloffMode.Logarithmic;
                 vent.minDistance=1.2f;
-                vent.maxDistance=14;
+                vent.maxDistance=600;
+                ventWalls=vent.gameObject.AddComponent<AudioLowPassFilter>();
+                ventWalls.enabled=false;
             }
         }
 
@@ -263,7 +276,7 @@ namespace Heliopause
             lastStroke=ramp.Progress;
             if(direction!=0 && direction!=sternMotion)
             {
-                if(!stern) stern=Voice();
+                if(!stern) stern=Voice(on:hull);
                 Cue(stern,direction>0?rampDown:rampUp);
                 // A reversed ramp picks up partway through the other stroke.
                 if(stern.clip) stern.time=(stern.clip.length-.1f)*(direction>0?ramp.Progress:1-ramp.Progress);
@@ -310,13 +323,15 @@ namespace Heliopause
         internal bool Site(AudioSource voice,out Vector3 at) => sites.TryGetValue(voice,out at);
         internal bool Scoring(AudioSource voice) => voice==music || voice==entry;
 
+        float Range(Vector3 point) => 1/Mathf.Max(1,Vector3.Distance(point,game.eyes.transform.position)*.11f);
+
         void Pan(AudioSource voice,Vector3 point)
         {
             sites[voice]=point;
             var eye=game.eyes.transform;
             var delta=point-eye.position;
             voice.panStereo=.66f*Vector3.Dot(eye.right,delta.normalized);
-            voice.volume*=1/Mathf.Max(1,delta.magnitude*.11f);
+            voice.volume*=Range(point);
         }
 
         // Each door separates two sets of rooms. Only doors between the
@@ -346,7 +361,10 @@ namespace Heliopause
             float metres=Vector3.Distance(game.eyes.transform.position,Machinery(game.Bay?.Stations));
             float path=outside?1:ThroughDoors(game,Room.Engineering);
             driveGain=EngineFeedback.Drive(metres,Squall.DensityAt(game.Altitude),
-                game.damage.Pressure/101.3f,path,outside,out cutoff);
+                game.damage.Pressure/101.3f,path,outside,out cutoff,game.Exterior);
+            var home=game.Passage;
+            driveGain*=home.Gain;
+            cutoff=Mathf.Min(cutoff,home.Cutoff);
             return driveGain;
         }
 
@@ -470,7 +488,11 @@ namespace Heliopause
             }
             var settings=game.Settings;
             bool outside=game.Exterior || game.Outside;
-            float air=outside?Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude))):0;
+            var home=game.Passage;
+            walls.enabled=home.Gain<.999f;
+            walls.cutoffFrequency=home.Cutoff;
+            if(ventWalls) (ventWalls.enabled,ventWalls.cutoffFrequency)=(walls.enabled,home.Cutoff);
+            float air=outside?Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude)))*home.Gain:0;
             float cabin=outside?0:Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure/101.3f));
             float drive=settings.engine*driveGain;
             // The warp field envelops the ship, independent of the turbine.
@@ -532,7 +554,7 @@ namespace Heliopause
             if(valve.clip) valve.volume=outside?0:.29f*settings.cues;
             fabric.volume=.64f*settings.cues*cabin;
             relay.volume=.74f*settings.cues*cabin;
-            door.volume=.74f*settings.cues*(outside?air:cabin*ThroughDoors(game,Room.Cabin));
+            door.volume=.74f*settings.cues*(outside?air*Range(game.seal.transform.position):cabin*ThroughDoors(game,Room.Cabin));
             StarterGain(settings.engine);
             sites[starter]=sites[crank]=sites[takeoff]=bay;
             if(game.engines) sites[game.engines]=bay;

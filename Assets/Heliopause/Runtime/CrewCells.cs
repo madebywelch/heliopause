@@ -289,6 +289,8 @@ namespace Heliopause
                 if(at.Place==CellPlace.Bay)
                 {
                     if(at.Slot<0 || game.Crew.Get<CrewTrikes>()?.TryPose(at.Ship,at.Slot/CellLedger.Bays,out var bike)!=true) return false;
+                    if(bike.Left)
+                        return bike.In(deck.Frame,out var stand) && Within(stand.position+stand.rotation*VehicleSpec.Of(bike.Kind).Cells[at.Slot%CellLedger.Bays].position);
                     p=bike.Position+bike.Rotation*VehicleSpec.Of(bike.Kind).Cells[at.Slot%CellLedger.Bays].position;
                 }
                 else if(at.Place==CellPlace.Dock)
@@ -304,7 +306,8 @@ namespace Heliopause
                     p=offset+turn*p;
                 }
             }
-            return (p-actor.Frame.Feet-Vector3.up*.9f).sqrMagnitude<=Reach*Reach;
+            return Within(p);
+            bool Within(Vector3 to) => (to-actor.Frame.Feet-Vector3.up*.9f).sqrMagnitude<=Reach*Reach;
         }
     }
 }

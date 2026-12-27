@@ -30,6 +30,13 @@ namespace Heliopause
             foreach(var vehicle in vehicles) if(vehicle.Serial>0) game.Cells.Ledger.Equip(issuedTo,vehicle.Serial);
         }
 
+        // Those that stand on a planet, where it is now in the frame of the ship.
+        internal void Track()
+        {
+            if(game.Crew?.Visiting==true) return;
+            foreach(var vehicle in vehicles) vehicle.Track();
+        }
+
         internal Vehicle Find(int serial)
         {
             foreach(var vehicle in vehicles) if(vehicle.Serial==serial) return vehicle;
@@ -54,7 +61,7 @@ namespace Heliopause
             foreach(var vehicle in vehicles)
                 if(vehicle.Crowded)
                 {
-                    foreach(var each in vehicles) each.Return();
+                    foreach(var each in vehicles) if(each.Left==null) each.Return();
                     break;
                 }
         }
@@ -73,14 +80,13 @@ namespace Heliopause
         internal List<Vehicle> Vehicles => Garage.All;
         internal Vehicle Owned(int serial) => Garage.Find(serial);
         internal Vehicle Mounted => Any(v=>v.Riding);
-        // Left outside, or not at rest in the hold, or standing on the ramp.
-        Vehicle VehicleLeft => Any(v=>!v.Inside);
         // Hands at the ramp switch can always bring one home, wherever and however
-        // it lies, so a lost vehicle never strands a journey.
-        Vehicle Winched => CargoRamp?.Open==true && Crew is { Visiting:false } ? Any(v=>v.Available && !v.Riding && !v.Inside) : null;
+        // it lies, so a lost vehicle never strands a journey. One in sight comes first.
+        Vehicle Winched => CargoRamp?.Open==true && Crew is { Visiting:false } ?
+            Any(v=>v.Available && !v.Riding && !v.Inside)??Any(v=>v.Owned && !v.Riding && !v.Inside) : null;
+        string WinchPrompt => Winched is Vehicle stray ? stray.Here ? $"     R   Winch {stray.Spec.Callsign} home" : $"     R   Have the {stray.Spec.Callsign} brought back" : "";
         // The one in reach lies on its side.
         internal bool Toppled => Seat==Station.Walking && focus==Use.Vehicle && Any(v=>v.Hit(new Ray(eyes.transform.position,eyes.transform.forward)))?.Resting==true;
-        internal bool VehicleOut => Any(v=>!v.Docked)!=null;
         internal bool VehicleOnRamp => Any(v=>v.BlocksRamp)!=null;
         // The one that presses on the plants around the player.
         internal Vehicle Afield => Mounted is { Available:true, Docked:false } ride ? ride : Any(v=>v.Available && !v.Docked);
@@ -94,16 +100,8 @@ namespace Heliopause
         void Winch()
         {
             if(Winched is not Vehicle stray) return;
-            // Its own berth, or the free floor nearest to it.
-            var berth=stray.Spec.Hold.Berth;
-            for(int i=0;i<=24;i++)
-                foreach(int side in new[]{-1,1})
-                    if(stray.RestorePark(berth.position+Vector3.forward*(side*.25f*i),berth.rotation))
-                    {
-                        Notify(stray.Spec.Callsign+" winched home",2.4f);
-                        return;
-                    }
-            Notify("Clear the hold for the "+stray.Spec.Callsign,2.4f);
+            string news=stray.Spec.Callsign+(stray.Here?" winched home":" brought back by freight");
+            Notify(stray.ToBerth()?news:"Clear the hold for the "+stray.Spec.Callsign,2.4f);
         }
 
         // One hose at a time. The one already on the belt keeps its wearer.

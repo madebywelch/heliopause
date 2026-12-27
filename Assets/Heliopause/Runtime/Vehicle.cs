@@ -24,8 +24,10 @@ namespace Heliopause
         internal VehicleModel Frame { get; }
         public Transform Root => Frame.Root;
         internal TrikeTether Tether { get; }
-        public bool Available => Root && game && !game.Lost && !game.AtTitle && game.Crew is { Visiting:false, Connecting:false } &&
+        internal bool Owned => Root && game && !game.Lost && !game.AtTitle && game.Crew is { Visiting:false, Connecting:false } &&
             (!game.Crew.Active || game.Crew.Me.Sounder);
+        // Within reach of hands, eyes and ears. One left on another planet is not.
+        public bool Available => Owned && Here;
         internal float Steer => steer;
         internal float Speed => speed;
         internal float Impact {get;private set;}
@@ -45,18 +47,19 @@ namespace Heliopause
         internal float Strength => Ledger.Count(CellPlace.Bay,Peer,true,Serial)==1?.64f:1;
         internal TrikeDash.Bays Gauges => TrikeDash.Bays.Read(Ledger,Peer,Serial);
         internal void ShowCells(float dt) => bays.Tick(Peer,dt);
-        public bool Inside => Ramp!=null && InBay(Spec,Root.position,Root.rotation);
+        public bool Inside => Left==null && Ramp!=null && InBay(Spec,Root.position,Root.rotation);
         public bool Docked => !Riding && Inside && !Loose;
         // Another vehicle or a wall is in the same place.
         internal bool Crowded
         {
             get
             {
+                if(Left!=null) return false;
                 Physics.SyncTransforms();
                 return Obstructed(Root.position,Root.rotation,out _);
             }
         }
-        internal bool Solid { set => chassis.enabled=value; }
+        internal bool Solid { set => chassis.enabled=value && Here; }
         public bool Loaded => bed.Kilograms>0;
         internal float FreightKg => bed.Kilograms;
         // From an empty bed to a full one. The trike has one case or none.
@@ -100,6 +103,7 @@ namespace Heliopause
         internal void Return()
         {
             DisconnectService();
+            Fetch();
             Rest(Spec.Hold.Berth.position,Spec.Hold.Berth.rotation);
         }
 
@@ -112,6 +116,7 @@ namespace Heliopause
             Physics.SyncTransforms();
             if(Obstructed(p,r,out _)) return false;
             DisconnectService();
+            Fetch();
             Rest(p,r);
             return true;
         }
@@ -141,13 +146,14 @@ namespace Heliopause
             skid=Vector3.zero;
             Loose=false;
             contact.Reset();
+            if(Left!=null) Left=Perch.Capture(game,p,r);
         }
 
         internal bool BlocksRamp
         {
             get
             {
-                if(Ramp==null || Inside) return false;
+                if(Ramp==null || Inside || !Here) return false;
                 var center=Root.position;
                 if(Ramp.Blocked(center)) return true;
                 // A diagonal crossing can put just one corner on the gate.
@@ -221,6 +227,8 @@ namespace Heliopause
             }
             var job=game.Manifest.CarriedBy(Peer);
             if(Spec.Straps && job!=null && !StrapDown(job)) return false;
+            Fetch();
+            game.Manifest.Rejoin(Serial);
             Riding=true;
             mountedFrame=Time.frameCount;
             chassis.enabled=false;

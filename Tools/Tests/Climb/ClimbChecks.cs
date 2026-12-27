@@ -91,6 +91,29 @@ namespace Heliopause
         {
             var motor=e.GetComponent<CharacterController>();
             var ship=e.Model.transform.parent.Find(KestrelWalk.StructureName);
+            // A pilot who is put 25 cm into the roof stands on it again a step later.
+            {
+                var site=LandingSite.Current;
+                e.Local.ManualEntry(site.Latitude,site.Longitude,site.Deck+16,Vector3.zero);
+                e.StopTurn(Quaternion.Euler(3,0,-4));
+                typeof(ProximityFlight).GetProperty("HullRest").SetValue(e.Local,true);
+                typeof(ProximityFlight).GetProperty("Active").SetValue(e.Local,false);
+                e.weather.Simulate(e,1f/60);
+                Physics.SyncTransforms();
+                yield return null;
+                typeof(Expedition).GetProperty("Seat").SetValue(e,Expedition.Station.Walking);
+                var above=Quaternion.Inverse(e.Rotation)*Vector3.up;
+                var middle=new Vector3(0,2,1);
+                Physics.SphereCast(middle+above*14,motor.radius,-above,out var roof,24,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                var top=middle+above*(14-roof.distance-motor.radius);
+                e.Feet.Reset();
+                motor.enabled=false;
+                e.transform.position=top-above*.25f;
+                e.transform.rotation=e.Feet.Facing(0);
+                e.Feet.Walk(Vector3.zero,false,false,false,1f/60,false);
+                float left=Vector3.Dot(e.transform.position-top,above);
+                check(left>-.03f && left<.1f,$"a pilot 25 cm inside the roof is back on it at {left:F2} m");
+            }
             int pulls=0;
             foreach(var (name,lie) in Lies)
             {

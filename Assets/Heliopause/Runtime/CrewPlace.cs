@@ -51,11 +51,23 @@ namespace Heliopause
 
         // Step along the local east, up and north axes. This is the exact
         // inverse of CrewCoordinates, including the curve of the ground.
-        public Place Offset(Vector3 metres)
+        public Place Offset(Vector3 metres) => Step(metres,null);
+
+        // The girth at the far end sets how far a step north goes round the
+        // planet. That end hardly moves, so a few rounds settle it.
+        Place Step(Vector3 metres,double? tread)
+        {
+            var end=Round(metres,metres.z);
+            for(int i=0;i<4;i++)
+                end=Round(metres,metres.z*Math.Cos(end.Latitude)/CrewCoordinates.Girth(end.Latitude,tread??end.Level));
+            return end;
+        }
+
+        Place Round(Vector3 metres,double n)
         {
             double r=Radius(World),lat=Latitude,lon=Longitude;
             double sl=Math.Sin(lat),cl=Math.Cos(lat),so=Math.Sin(lon),co=Math.Cos(lon);
-            double up=r+Level+metres.y,e=metres.x,n=metres.z;
+            double up=r+Level+metres.y,e=metres.x;
             double x=up*sl+e*cl, y=up*cl*co-e*sl*co-n*so, z=up*cl*so-e*sl*so+n*co;
             double across=Math.Sqrt(y*y+z*z),length=Math.Sqrt(x*x+across*across);
             return new Place(World,r*Math.Atan2(x,across),r*Math.Atan2(z,y),length-r);
@@ -67,8 +79,9 @@ namespace Heliopause
         // CrewCoordinates.Relative undoes this exactly.
         internal Place Tread(Vector3 metres)
         {
-            var at=Offset(metres);
-            return new Place(World,at.East,at.North,Level+metres.y);
+            double level=Level+metres.y;
+            var at=Step(metres,level);
+            return new Place(World,at.East,at.North,level);
         }
 
         // Metres between two places on one world, safe across the seams.

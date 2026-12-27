@@ -262,6 +262,7 @@ namespace Heliopause
         internal bool Writing => Board.Typing || Map.Naming || Crew?.MenuOpen==true;
 
         internal HomeField Home { get; private set; }
+        internal Hearing.Passage Passage => Home?.Passage ?? Hearing.Passage.Open;
         internal HomeBuild Build { get; private set; }
         internal HomeBoard Board { get; private set; }
         HomeField.View homeView;

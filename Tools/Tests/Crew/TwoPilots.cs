@@ -426,12 +426,8 @@ namespace Heliopause
                 if(!game.EngineOn) yield return Tap(Key.I);
                 yield return Wait("captain ready with passenger carrying",()=>game.DriveReady &&
                     game.Seat==Expedition.Station.Helm && !game.DoorOpen && game.damage.CanSeal);
-                yield return Tap(Key.Space);
-                Verify(game.FreightLanded && !game.Hovering &&
-                    game.Message.Contains("CARGO"),"Space leaves the ship safely parked with loose cargo");
-                yield return Tap(Key.H);
-                Verify(!game.Hovering && !game.Holding,"hover cannot bypass the cargo interlock");
             }
+            yield return CaseOnGround();
             yield return Sync("collected");
             if(Helper)
             {
@@ -563,7 +559,7 @@ namespace Heliopause
                 var orbit=new Orbit(Math.Atan2(radial.z,radial.y)+.2,Math.Asin(radial.x),world);
                 typeof(Expedition).GetProperty(nameof(game.Path)).SetValue(game,orbit);
                 typeof(Expedition).GetProperty(nameof(game.InOrbit)).SetValue(game,true);
-                Verify(game.Route.Select(destination),"outbound destination selected");
+                yield return ClickWorld(destination);
                 // Allow automatic gear stow to post its own flight warning first.
                 yield return Wait("orbital gear stowed",()=>!game.GearDown && Find(Owner).Frame.Orbit);
                 yield return Tap(Key.J);
@@ -580,8 +576,9 @@ namespace Heliopause
             {
                 yield return Sync("refused");
                 yield return Outside();
-                yield return Wait("passenger reads the range to the captain's destination",()=>game.InOrbit && !game.Route.Active &&
-                    game.Route.DestinationSet && game.Route.DistanceKm>1000 && game.Route.Target.sqrMagnitude>.9f);
+                yield return Wait("passenger reads the range to the world the captain clicked",()=>game.InOrbit && !game.Route.Active &&
+                    game.Route.DestinationSet && game.Route.TargetWorld==BinarySystem.Next(game.Path.World) &&
+                    game.Route.DistanceKm>1000 && game.Route.Target.sqrMagnitude>.9f);
                 yield return Sync("plotted");
             }
             yield return Wait("both pilots see outbound warp",()=>game.Route.Active && game.Route.Progress>.04f);
@@ -771,12 +768,12 @@ namespace Heliopause
                 Find(Other).Frame.Rail==(int)Lifeline.Rail.Hatch && Find(Other).Frame.Line>5 && Lines()==2);
             if(!Helper)
             {
-                float gas=game.Walk.Gas;
+                float thrust=game.Walk.Thrust;
                 yield return Tap(Key.M);
                 Verify(game.Map.Open && !game.Paused,"M opens the map while floating");
                 KeyState(Key.W,Key.F,Key.LeftShift);
                 yield return new WaitForSeconds(.5f);
-                Verify(game.Walk.Floating && !game.Walk.Hauling && game.Walk.Gas==gas,"keys held over the map move nobody");
+                Verify(game.Walk.Floating && !game.Walk.Hauling && game.Walk.Thrust==thrust,"keys held over the map move nobody");
                 KeyState(); yield return null;
                 yield return Tap(Key.K);
                 Verify(game.Map.Naming,"K marks the place below and asks for a name");
@@ -788,7 +785,7 @@ namespace Heliopause
                 }
                 KeyState(Key.F,Key.Space);
                 yield return new WaitForSeconds(.4f);
-                Verify(game.Map.Naming && game.Walk.Floating && !game.Walk.Hauling && game.Walk.Gas==gas,"typing a name pulls no line and burns no gas");
+                Verify(game.Map.Naming && game.Walk.Floating && !game.Walk.Hauling && game.Walk.Thrust==thrust,"typing a name pulls no line and spends no air");
                 KeyState(); yield return null;
                 yield return Tap(Key.Enter);
                 int world=OceanWorld.World,last=game.Map.SurfacePinCount(world)-1;
@@ -871,6 +868,38 @@ namespace Heliopause
             yield return Sync("vanished");
             if(!IsHost) yield return Connect();
             yield return Wait("both connected once more",()=>crew.Pilots?.Length==2,60);
+        }
+
+        // The captain never opens the map. The passenger's frame has to follow
+        // the click all the same.
+        IEnumerator ClickWorld(int world)
+        {
+            var mouse=Mouse.current ?? InputSystem.AddDevice<Mouse>();
+            var way=game.Path.Local(BinarySystem.Separation(game.Path.World,world,game.Path.Epoch)-game.Path.RelativePosition).normalized;
+            game.StopTurn(Quaternion.LookRotation(way)*Quaternion.Euler(0,8,0));
+            KeyState(Key.LeftAlt);
+            // A fast pointer travels up to 4.25 times as far as the mouse.
+            for(int i=0;i<90;i++)
+            {
+                yield return null;
+                Vector2 disc=game.eyes.WorldToScreenPoint(game.eyes.transform.position+Quaternion.Inverse(game.Rotation)*way*100);
+                var rest=disc-game.pointer.Cursor;
+                if(rest.magnitude<2) break;
+                InputSystem.QueueStateEvent(mouse,new MouseState{delta=rest*.2f});
+                InputSystem.Update();
+            }
+            InputSystem.QueueStateEvent(mouse,new MouseState());
+            InputSystem.Update();
+            yield return null;
+            Verify(game.pointer.Pointed==world,$"the captain points at {OceanWorld.Name(world)} through the glass, pointed {game.pointer.Pointed} of {game.pointer.Seen} at {game.pointer.Cursor}");
+            InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
+            InputSystem.Update();
+            yield return null;
+            InputSystem.QueueStateEvent(mouse,new MouseState());
+            InputSystem.Update();
+            yield return null;
+            KeyState();
+            Verify(!game.Map.Open && game.Route.DestinationSet && game.Route.TargetWorld==world,"a click sets the destination without the map");
         }
 
         IEnumerator Jump()
@@ -1025,8 +1054,18 @@ namespace Heliopause
                 yield return Tap(Key.I);
                 yield return Wait("captain starts drive with a rider on the ramp",()=>game.DriveReady);
                 yield return Tap(Key.Space);
-                Verify(!game.Hovering && game.FreightLanded && game.Message.Contains("CREW") &&
-                    game.ObservedRamp.Open && !game.DoorsLocked,"rider interlock holds the ship without closing the ramp");
+                Verify(!game.Hovering && game.FreightLanded && game.Message.Contains("STERN") &&
+                    game.ObservedRamp.Open && !game.DoorsLocked,"one press with a rider on the ramp only warns the captain");
+                yield return new WaitForSeconds(.4f);
+                double rest=game.Local.Position.y;
+                yield return Tap(Key.Space);
+                Verify(game.Hovering && !game.RampRequested,"the second press lifts off all the same");
+                yield return new WaitForSeconds(1);
+                Verify(game.ObservedRamp.Open && crew.RampBlocked,"and the ramp waits for its rider before it closes");
+                KeyState(Key.C);
+                yield return Wait("back on the ground with the rider",()=>game.FreightLanded && Math.Abs(game.Local.Position.y-rest)<.5);
+                KeyState();
+                Verify(game.ToggleCargoRamp() && game.ObservedRamp.Open,"the captain keeps it open again");
                 yield return Tap(Key.I);
             }
             yield return Sync("ramp-clearance");
@@ -1282,14 +1321,16 @@ namespace Heliopause
             double prior=Find(host).Frame.Altitude;
             if(IsHost)
             {
+                StandOutside();
                 yield return Tap(Key.I);
                 yield return Wait("pilot starts drive",()=>game.DriveReady);
                 yield return Tap(Key.H);
             }
             yield return Wait("captain lifts with passenger",()=>Find(host).Frame.Altitude>prior+1.5 && game.Local.Position.y>prior+1.5 && !Find(host).Frame.Landed);
             Verify(Find(guest).Aboard==host && !game.Lost && !crew.Can(CrewAction.Hatch,host) &&
-                game.SideHatchOpen && game.ObservedRamp.Open && game.OnSuit && !game.DoorsLocked,
-                $"riding altitude {game.Local.Position.y:F2} m from {prior:F2} m on suit air with both doors open");
+                game.SideHatchOpen && game.OnSuit && !game.DoorsLocked,
+                $"riding altitude {game.Local.Position.y:F2} m from {prior:F2} m on suit air with the hatch open");
+            yield return LeftTrike("aloft");
             yield return Sync("aloft");
             if(IsHost) Verify(game.SealDoors(),"helm requests a safe seal in flight");
             yield return Wait("both crew see the sealed and locked ship",()=>game.DoorsLocked &&
@@ -1302,6 +1343,7 @@ namespace Heliopause
             yield return Wait("captain and passenger return to ground",()=>Find(host).Frame.Landed && game.Local.Position.y<prior+.5);
             if(IsHost) KeyState();
             yield return Sync("landed");
+            yield return LeftTrike("landed");
             yield return CheckLocks();
             if(!IsHost) Act(CrewAction.Return,guest);
             yield return Wait("passenger restored to original ship",()=>Find(guest).Aboard==guest && Find(host).Aboard==host);
@@ -1317,6 +1359,8 @@ namespace Heliopause
                     "original stern restored on return");
             }
             yield return Sync("returned");
+            yield return LeftTrike("returned");
+            yield return GuestLeaves();
             yield return PersonalStorage(false);
             if(!IsHost) Act(CrewAction.Leave,guest);
             yield return Wait("leaving party restores independent leaders",()=>Find(guest).Leader!=Find(host).Leader);
@@ -1342,6 +1386,8 @@ namespace Heliopause
             Verify(!crew.Visiting && crew.Me.InvitedBy<0 && crew.Me.Leader==crew.LocalPeer,
                 "rejoin restores identity without restoring party permissions");
             yield return Sync("rejoined");
+            yield return LeftTrike("rejoined");
+            yield return FetchTrike();
             if(IsHost) Act(CrewAction.Invite,guest);
             yield return Wait("new invitation received",()=>Find(guest).InvitedBy==host);
             if(!IsHost) Act(CrewAction.Accept,host);

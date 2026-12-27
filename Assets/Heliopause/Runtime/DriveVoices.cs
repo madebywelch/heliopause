@@ -105,7 +105,7 @@ namespace Heliopause
             valve.dopplerLevel=0;
             valve.spread=70;
             valve.minDistance=5;
-            valve.maxDistance=200;
+            valve.maxDistance=600;
             valveTone=child.AddComponent<AudioLowPassFilter>();
         }
 
@@ -120,15 +120,17 @@ namespace Heliopause
             var mix=EngineFeedback.Layers(spool,wash.MainDrive,wash.LiftDrive,density,pressure,
                 VesselAudio.ThroughDoors(game,ShipAir.Room.Engineering),outside);
             // A transfer unloads the drive, matching the shared turbine.
-            float master=game.Settings.engine*(game.Route.Active?.14f:1);
-            float open=18000*Mathf.Sqrt(Mathf.Clamp01(density)), shell=Mathf.Lerp(220,620,Mathf.Clamp01(pressure));
+            // A home stops the whine of the rotor. The jets still shake its panels.
+            var home=game.Passage;
+            float power=game.Settings.engine*(game.Route.Active?.14f:1), master=power*home.Gain, jets=power*home.Rumble;
+            float open=Mathf.Min(home.Cutoff,18000*Mathf.Sqrt(Mathf.Clamp01(density))), shell=Mathf.Lerp(220,620,Mathf.Clamp01(pressure));
             float room=outside?open:150*Mathf.Pow(90,mix.Idle);
             idle.Tick(new(0,1.03f,kestrel?-7.7f:-7),ear,.24f*master*mix.Idle,.72f+.34f*spool+.16f*output,room,dt,!outside,game.Aboard);
             intake.Tick(new(0,1.5f,kestrel?-6.1f:-5),ear,.62f*master*mix.Intake,.78f+.42f*output,outside?open:shell,dt,!outside,game.Aboard);
             // The jet radiates aft. Ahead of the wing the hull shades it.
             float astern=outside?Mathf.Lerp(.42f,1,Mathf.InverseLerp(10,-16,ear.z)):1;
-            combustion.Tick(new(0,exit.y,exit.z),ear,master*mix.Combustion*astern,.84f+.26f*output,outside?open:shell,dt,!outside,game.Aboard);
-            lift.Tick(new(0,-1,-1),ear,.82f*master*mix.Lift,.70f+.18f*output,outside?open:shell,dt,!outside,game.Aboard);
+            combustion.Tick(new(0,exit.y,exit.z),ear,jets*mix.Combustion*astern,.84f+.26f*output,outside?open:shell,dt,!outside,game.Aboard);
+            lift.Tick(new(0,-1,-1),ear,.82f*jets*mix.Lift,.70f+.18f*output,outside?open:shell,dt,!outside,game.Aboard);
             frame.Tick(default,default,.62f*master*mix.Structure,.80f+.32f*output,Mathf.Lerp(260,900,output),dt,!outside,game.Aboard);
             Valves(master,density,pressure,outside,dt);
         }
@@ -154,7 +156,7 @@ namespace Heliopause
             float side=change.x+change.z>0?-1:1;
             valve.transform.localPosition=Mathf.Abs(change.z)>Mathf.Abs(change.x)?new(1.5f*side,2.5f,9.7f):
                 Mathf.Abs(change.y)>Mathf.Abs(change.x)?new(4.2f*side,1.2f,-9.4f):new(3.3f*side,0,8.7f);
-            valveTone.cutoffFrequency=outside?16000:Mathf.Lerp(480,1500,Mathf.Clamp01(pressure));
+            valveTone.cutoffFrequency=outside?Mathf.Min(16000,game.Passage.Cutoff):Mathf.Lerp(480,1500,Mathf.Clamp01(pressure));
             valve.clip=valves.Next();
             valve.pitch=.94f+.12f*Mathf.Repeat(Time.time*7.3f,1);
             valve.volume=gain;

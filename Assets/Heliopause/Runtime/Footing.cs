@@ -267,7 +267,7 @@ namespace Heliopause
                 if(Grounded) gravityMotor.Settle(stepOffset);
             }
             else if (!gravityWalk && !motor.enabled) motor.enabled=true;
-            if (gravityWalk && !Climbing) gravityMotor.PushOut(dt);
+            if (gravityWalk && !Climbing) gravityMotor.PushOut();
             // A crash drives the ground through the cabin, and a wreck that is pulled
             // out drags the cabin through it. Nobody aboard may ride up on it.
             bool passing=game.Local.Passing && !game.Outside;

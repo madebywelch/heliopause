@@ -3180,11 +3180,29 @@ namespace Heliopause
                 yield break;
             }
 
+            // Other worlds through the windscreen.
+            if(Only.StartsWith("visor",StringComparison.Ordinal))
+            {
+                yield return Visor();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             // The navigation screen through a whole flight.
             if(Only.StartsWith("nav",StringComparison.Ordinal))
             {
                 yield return Navigation();
         }
+
+            // Seen against felt ground. It leaves the site for Rime.
+            if(Only.StartsWith("ground",StringComparison.Ordinal))
+            {
+                yield return GroundChecks();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
 
             if(Only.StartsWith("wreck",StringComparison.Ordinal))
             {
@@ -3221,6 +3239,16 @@ namespace Heliopause
             {
                 Helmet(false);
                 yield return CrowdChecks.Run(game,Only,light,Frames,Save);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // The ship moves away from what it leaves behind, so this runs alone.
+            if(Only.StartsWith("left-",StringComparison.Ordinal))
+            {
+                Helmet(false);
+                yield return LeftViews.Run(game,Hold,Frames,Press,Place,Look);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

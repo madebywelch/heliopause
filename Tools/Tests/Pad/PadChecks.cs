@@ -1187,7 +1187,7 @@ namespace Heliopause
             Require(Quaternion.Angle(view,walk.View)>8,"the right stick looks about");
             // By degree, forwards and to the side, then up and down.
             float Along(Vector3 way) => Vector3.Dot(walk.Velocity,walk.View*way);
-            float before=Along(Vector3.forward), gas=walk.Gas;
+            float before=Along(Vector3.forward), thrust=walk.Thrust, air=game.SuitSeconds;
             left=new(0,.5f);
             Send();
             yield return Frames(20);
@@ -1199,7 +1199,7 @@ namespace Heliopause
             yield return Frames(20);
             Rest();
             float hard=Along(Vector3.forward)-before;
-            Require(gentle>.04f && hard>gentle*1.5f && walk.Gas<gas,$"the left stick fires the jets by degree, {gentle:F2} and {hard:F2} m/s");
+            Require(gentle>.04f && hard>gentle*1.5f && walk.Thrust>thrust && game.SuitSeconds<air-(walk.Thrust-thrust)*Spacewalk.Breath*.9f,$"the left stick fires the jets by degree, {gentle:F2} and {hard:F2} m/s");
             before=Along(Vector3.up);
             Set(Btn.Square,true);
             yield return Frames(20);
