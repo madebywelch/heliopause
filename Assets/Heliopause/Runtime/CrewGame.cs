@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -61,16 +60,16 @@ namespace Heliopause
             SceneManager.LoadScene(gameObject.scene.buildIndex);
         }
 
-        bool CrewInput(Keyboard keyboard)
+        bool CrewInput(Hands k)
         {
             if(Crew==null) return false;
             bool wasMenu=Crew.MenuOpen;
             Crew.Tick();
             if(wasMenu && !Crew.MenuOpen) return true;
-            bool toggle=keyboard!=null && keyboard.f2Key.wasPressedThisFrame;
+            bool toggle=k?.Down(Act.Crew)==true;
             if(Crew.MenuOpen)
             {
-                if(toggle || keyboard!=null && keyboard.escapeKey.wasPressedThisFrame)
+                if(toggle || k?.Down(Act.Menu)==true)
                     Crew.CloseMenu();
                 return true;
             }

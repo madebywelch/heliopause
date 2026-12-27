@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 using Unity.Scripting.LifecycleManagement;
 
 namespace Heliopause
@@ -170,34 +169,33 @@ namespace Heliopause
 
         // Keep keyboard flight controls live. The UI exclusively owns mouse
         // look and clicks until dismissed, including the closing click.
-        internal bool Input(Expedition game,Keyboard keys)
+        internal bool Input(Expedition game,Hands k)
         {
             if(game.Paused || !Available(game) || game.Crew?.MenuOpen==true ||
                 game.Pack.Open || game.Map.Open || game.damage.Surveying || game.pointer.MapFocused ||
-                keys==null || keys.f2Key.wasPressedThisFrame || keys.tabKey.wasPressedThisFrame ||
-                keys.mKey.wasPressedThisFrame || keys.pKey.wasPressedThisFrame)
+                k==null || k.Down(Act.Crew) || k.Down(Act.Pack) || k.Down(Act.Map) || k.Down(Act.Layer))
             {
                 Close(game);
                 return false;
             }
-            if(Open && (keys.escapeKey.wasPressedThisFrame || keys.f4Key.wasPressedThisFrame))
+            if(Open && (k.Down(Act.Menu) || k.Down(Act.Weather)))
             {
                 Close(game);
                 return true;
             }
-            if(!Open && keys.f4Key.wasPressedThisFrame)
+            if(!Open && k.Down(Act.Weather))
             {
                 game.CrewPointer(true);
                 Open=true;
                 return true;
             }
             if(!Open) return false;
-            if(Mouse.current is Mouse mouse && mouse.leftButton.wasPressedThisFrame)
+            if(k.Pointing && k.Down(Act.Click))
             {
                 float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
                 if(scale<=0) return true;
                 float w=Screen.width/scale;
-                var p=mouse.position.ReadValue();
+                var p=k.Point;
                 p=new Vector2(p.x,Screen.height-p.y)/scale;
                 if(Header(w).Contains(p)) Close(game);
                 else if(Supply(w,Count).Contains(p)) Deliver(game);
@@ -246,13 +244,15 @@ namespace Heliopause
                 var slot=WeatherDebug.Slot(w,i);
                 var mode=(WeatherPreset)i;
                 bool selected=debug.Selected==mode;
-                bool hot=slot.Contains(Event.current.mousePosition);
+                game.Hands.Offer(slot);
+                bool hot=game.Hands.On(slot);
                 Fill(slot.x,slot.y,slot.width,slot.height,selected?new Color(.055f,.24f,.27f):hot?line:dim);
                 if(selected || hot) Fill(slot.x,slot.y,2,slot.height,water);
                 Text(slot.x,slot.y-1,WeatherName(mode),14,selected?water:frost,slot.width,true);
             }
             var supply=WeatherDebug.Supply(w,debug.Count);
-            bool over=supply.Contains(Event.current.mousePosition);
+            game.Hands.Offer(supply);
+            bool over=game.Hands.On(supply);
             Fill(supply.x,supply.y,supply.width,supply.height,over?line:dim);
             if(over) Fill(supply.x,supply.y,2,supply.height,water);
             Text(supply.x+8,supply.y-1,"Stock +10 t",14,frost,90);

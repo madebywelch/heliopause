@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -36,7 +35,7 @@ namespace Heliopause
 
         void Update()
         {
-            if(Keyboard.current?.yKey.wasPressedThisFrame==true && !game.AtTitle && !game.Writing)
+            if(game.Hands.Down(Act.News) && !game.AtTitle && !game.Writing)
                 Open=!Open;
         }
 
@@ -61,7 +60,7 @@ namespace Heliopause
 
         float Lay(float left,float y,bool draw)
         {
-            y=Line(left+14,y+9,game.AtTitle?"What is new":"What is new   /   Y closes",15,Water,draw)+3;
+            y=Line(left+14,y+9,game.AtTitle?"What is new":game.Hands.Say("What is new   /   Y closes"),15,Water,draw)+3;
             for(int i=0;i<builds.Count && i<Shown;i++)
             {
                 y=Line(left+14,y+4,"Build "+builds[i].build,14,i==0?Frost:Water,draw);
@@ -75,7 +74,8 @@ namespace Heliopause
             text.fontSize=size;
             text.normal.textColor=color;
             float width=Width-(x-(Screen.width/GUI.matrix.m00-Width-18))-12, height=text.CalcHeight(new GUIContent(message),width);
-            if(draw) GUI.Label(new Rect(x,y,width,height),message,text);
+            if(draw && Hands.Signed(message)) PadSigns.Write(new Rect(x,y,width,height),message,game.Hands.Sony,color,text);
+            else if(draw) GUI.Label(new Rect(x,y,width,height),message,text);
             return y+height;
         }
     }

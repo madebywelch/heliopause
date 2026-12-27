@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using static UnityEngine.Mathf;
 using Part=Heliopause.HomeParts.Part;
 using Tool=Heliopause.Inventory.Tool;
@@ -84,9 +83,9 @@ namespace Heliopause
         }
 
         // Digits belong to the part strip while Q is held.
-        internal bool Digits(Keyboard k) => InHand(game) && !Kit && k.qKey.isPressed;
+        internal bool Digits(Hands k) => InHand(game) && !Kit && k.Held(Act.Parts);
 
-        internal void Handle(Keyboard k,Mouse mouse,float dt,bool free)
+        internal void Handle(Hands k,float dt,bool free)
         {
             if(k==null || !free || !InHand(game) || Field==null) { if(Active) Drop(); return; }
             Active=true;
@@ -98,23 +97,23 @@ namespace Heliopause
                 heading=Repeat(Round(Atan2(way.x,way.z)*Rad2Deg/5)*5,360);
                 turn=lift=0;
             }
-            float wheel=mouse?.scroll.ReadValue().y??0;
+            float wheel=Hands.Scroll;
             int notch=0;
             // Trackpads send many small steps. One part of a notch is no turn.
             spun=Abs(wheel)<.01f?MoveTowards(spun,0,dt*2):spun+Clamp(wheel,-1,1);
             if(Abs(spun)>=.9f) { notch=spun>0?1:-1; spun=0; }
-            bool option=k.leftAltKey.isPressed || k.rightAltKey.isPressed;
-            Choosing=!Kit && k.qKey.isPressed;
+            if(k.TurnStep!=0) notch=k.TurnStep;
+            bool option=k.Held(Act.Free);
+            Choosing=!Kit && k.Held(Act.Parts);
             if(Choosing)
             {
                 int at=Array.IndexOf(Strip,Kind);
-                if(notch!=0) Pick(Strip[(at-notch+Strip.Length)%Strip.Length]);
-                for(int i=0;i<Row;i++)
-                    if(k[i==9?Key.Digit0:Key.Digit1+i].wasPressedThisFrame || k[i==9?Key.Numpad0:Key.Numpad1+i].wasPressedThisFrame)
-                        Pick(Strip[(at%Row==i?Row-at/Row*Row:at/Row*Row)+i]);
+                int next=k.PartStep!=0?k.PartStep:-notch;
+                if(next!=0) Pick(Strip[(at+next+Strip.Length)%Strip.Length]);
+                if(Hands.Digit(Row) is >=0 and int i) Pick(Strip[(at%Row==i?Row-at/Row*Row:at/Row*Row)+i]);
                 notch=0;
             }
-            if(!Kit && HomeShape.Painted(Kind) && moveSite==null && k.rKey.wasPressedThisFrame)
+            if(!Kit && HomeShape.Painted(Kind) && moveSite==null && k.Down(Act.Colour))
             {
                 Colour=(Colour+1)%HomePart.Paints;
                 game.SwitchSound(true);
@@ -129,7 +128,7 @@ namespace Heliopause
             if(notch!=0) Spin(notch,option);
             Aim(ray,hit,solid,view,struck,option);
             Judge();
-            Press(mouse);
+            Press(k);
             Describe();
         }
 
@@ -204,13 +203,13 @@ namespace Heliopause
         }
 
         // C copies, F lifts and X held takes down what the eye rests on.
-        void Take(Keyboard k,float dt,HomeField.View view,ushort struck,ushort fixture)
+        void Take(Hands k,float dt,HomeField.View view,ushort struck,ushort fixture)
         {
             HomePart part=default;
             HomeFitting fitting=default;
             bool some=view!=null && (fixture!=0 ? view.Site.Fittings.TryGetValue(fixture,out fitting) : view.Site.Parts.TryGetValue(struck,out part));
             if(moveSite!=null && (Ledger.Find(moveSite.Id)!=moveSite || (moveFitting!=0?!moveSite.Fittings.ContainsKey(moveFitting):!moveSite.Parts.ContainsKey(moveKey)))) SetDown();
-            if(!Kit && some && k.cKey.wasPressedThisFrame)
+            if(!Kit && some && k.Down(Act.Copy))
             {
                 var copied=fixture!=0?fitting.Kind:Hard(part.Kind);
                 Pick(copied);
@@ -218,7 +217,7 @@ namespace Heliopause
                 if(fixture!=0) turn=fitting.Yaw*HomeFitting.Turn;
                 game.SwitchSound(true);
             }
-            if(!Kit && k.fKey.wasPressedThisFrame)
+            if(!Kit && k.Down(Act.Mount))
             {
                 if(moveSite!=null) SetDown();
                 else if(some)
@@ -233,8 +232,8 @@ namespace Heliopause
                     game.SwitchSound(true);
                 }
             }
-            bool held=k.xKey.isPressed && some;
-            if(!held) { Undoing=0; if(!k.xKey.isPressed) removing=false; return; }
+            bool held=k.Held(Act.TakeDown) && some;
+            if(!held) { Undoing=0; if(!k.Held(Act.TakeDown)) removing=false; return; }
             if(removing) return;
             Undoing+=dt/Lifting;
             if(Undoing<1) return;
@@ -673,10 +672,10 @@ namespace Heliopause
             }
         }
 
-        void Press(Mouse mouse)
+        void Press(Hands k)
         {
-            if(mouse==null || !mouse.leftButton.isPressed) return;
-            bool fresh=mouse.leftButton.wasPressedThisFrame;
+            if(!k.Held(Act.Place)) return;
+            bool fresh=k.Down(Act.Place);
             if(!Aimed || Choosing) return;
             // Hold and walk for a run of the same part. Kits and moves are one at a time.
             if(!fresh && (Kit || moveSite!=null || HomeShape.Fitted(Kind) || Why!=HomeRefusal.None || Time.time<since+Every ||

@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -68,11 +67,10 @@ namespace Heliopause
 
         // A notched wheel reports 1 or 120 a step by platform and a trackpad
         // reports fractions. Bound a flick so it cannot cross the whole scale.
-        void ScrollLimiter(Mouse mouse)
+        void ScrollLimiter(Hands k)
         {
-            float wheel=mouse.scroll.ReadValue().y;
+            float wheel=k.Wheel+(k.Down(Act.LimitUp)?2:0)-(k.Down(Act.LimitDown)?2:0);
             if(wheel==0) return;
-            if(Mathf.Abs(wheel)>12) wheel/=120;
             SetLimiter(Limiter+Mathf.Clamp(wheel,-3,3)/WheelSteps);
         }
 

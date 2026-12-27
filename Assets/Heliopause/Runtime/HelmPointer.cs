@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -11,6 +10,11 @@ namespace Heliopause
         Vector2 cursor;
         public Vector2 Cursor => cursor;
         bool hot, centeredSelection;
+        // Over something that can be pressed.
+        internal bool Hot => Free && hot;
+        // Degrees a second that a stick at the edge of the view turns the head.
+        internal Vector2 Pan { get; private set; }
+        readonly System.Collections.Generic.List<Vector2> marks=new();
         Camera inspection;
         Vector3 savedEye;
         Quaternion savedLook;
@@ -270,6 +274,7 @@ namespace Heliopause
         {
             CloseMap();
             Free=Selected=centeredSelection=OverTag=OverWarp=hot=false;
+            Pan=Vector2.zero;
             DestinationTag=WarpButton=default;
             DiscRadius=0;
             VisibleCorners=0;
@@ -319,17 +324,19 @@ namespace Heliopause
             return Mathf.SmoothStep(1,4.25f*scale,Mathf.InverseLerp(95,740,speed));
         }
 
-        internal static bool Option(Keyboard keyboard,Mouse mouse) => keyboard!=null && mouse!=null &&
-            (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed);
+        internal static bool Option(Hands k) => k?.Pointing==true && k.Held(Act.Pointer);
 
-        bool Move(bool free,Mouse mouse,Rect bounds,Vector2 start)
+        // Marks are what a stick finds its way to. The mouse needs none.
+        bool Move(bool free,Hands k,Rect bounds,Vector2 start)
         {
             bool changed=free!=Free;
             Free=free;
+            Pan=Vector2.zero;
             if(!free || changed) cursor=start;
+            else if(k.OnPad) Steer(k,bounds);
             else
             {
-                var delta=mouse.delta.ReadValue();
+                var delta=Hands.Swing;
                 float speed=delta.magnitude/Mathf.Max(Time.unscaledDeltaTime,.001f);
                 if(float.IsFinite(speed)) cursor+=delta*Gain(speed,bounds.width,bounds.height);
                 cursor.x=Mathf.Clamp(cursor.x,bounds.xMin,bounds.xMax-1);
@@ -338,9 +345,26 @@ namespace Heliopause
             return changed;
         }
 
-        internal Ray DashRay(Camera camera,Keyboard keyboard,Mouse mouse,Vector3 display)
+        void Steer(Hands k,Rect bounds)
         {
-            bool free=Option(keyboard,mouse);
+            if(k.Nav!=Vector2Int.zero) { cursor=Hands.Next(cursor,k.Nav,marks); return; }
+            Vector2? pull=null;
+            float reach=.045f*bounds.height;
+            foreach(var mark in marks)
+            {
+                float d=(mark-cursor).magnitude;
+                if(d<reach) { reach=d; pull=mark; }
+            }
+            var stick=k.PointerStick;
+            cursor=Hands.Glide(cursor,stick,pull,bounds,Mathf.Min(Time.unscaledDeltaTime,.1f));
+            if(MapFocused) return;
+            bool side=stick.x<0?cursor.x<=bounds.xMin+2:cursor.x>=bounds.xMax-3, end=stick.y<0?cursor.y<=bounds.yMin+2:cursor.y>=bounds.yMax-3;
+            Pan=new Vector2(side?stick.x:0,end?stick.y:0)*62;
+        }
+
+        internal Ray DashRay(Camera camera,Hands k,Vector3 display,System.Action<Camera,System.Collections.Generic.List<Vector2>> offer)
+        {
+            bool free=Option(k);
             var bounds=camera.pixelRect;
             var start=bounds.center;
             if(free && !Free)
@@ -348,33 +372,42 @@ namespace Heliopause
                 var point=camera.WorldToScreenPoint(display);
                 if(point.z>0 && bounds.Contains(point)) start=point;
             }
-            Move(free,mouse,bounds,start);
+            marks.Clear();
+            if(free) offer(camera,marks);
+            Move(free,k,bounds,start);
             return camera.ScreenPointToRay(cursor);
         }
 
         internal void DashHover(bool active) => hot=active;
 
-        public string Use(Expedition game,Mouse mouse,Keyboard keyboard)
+        public string Use(Expedition game,Hands k)
         {
             var camera=game.eyes;
             if(MapFocused)
             {
-                if(!game.avionics.MapMount || keyboard==null || mouse==null || keyboard.fKey.wasPressedThisFrame)
+                if(!game.avionics.MapMount || !k.Pointing || k.Down(Act.Leave))
                     CloseMap();
                 else FrameMap(game.avionics.MapMount);
             }
-            bool option=Option(keyboard,mouse);
-            bool dismiss=mouse==null || keyboard==null || keyboard.jKey.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame;
+            bool option=Option(k);
+            bool dismiss=!k.Pointing || k.Down(Act.Warp) || k.Down(Act.Inspect);
             if(!option || dismiss) firstTap=float.NegativeInfinity;
             if(dismiss) Selected=false;
             if(option || dismiss) centeredSelection=false;
             bool free=option || centeredSelection || MapFocused;
             var bounds=camera.pixelRect;
-            bool changed=Move(free,mouse,bounds,bounds.center);
+            marks.Clear();
+            if(free && k.OnPad)
+            {
+                game.avionics.Marks(camera,marks);
+                if(WarpButton.width>0) marks.Add(WarpButton.center);
+                if(DestinationTag.width>0) marks.Add(DestinationTag.center);
+            }
+            bool changed=Move(free,k,bounds,bounds.center);
             var ray=camera.ScreenPointToRay(cursor);
             if(!free) Selected=false;
             Project(game);
-            bool click=!dismiss && mouse.leftButton.wasPressedThisFrame;
+            bool click=!dismiss && k.Down(Act.Click);
             OverWarp=free && WarpButton.Contains(cursor);
             bool planet=DiscRadius>0 && glass.Clear(cursor) &&
                 (Marker-cursor).sqrMagnitude<DiscRadius*DiscRadius;
@@ -389,7 +422,7 @@ namespace Heliopause
             if(MapFocused && (Mathf.Abs(cursor.x-bounds.center.x)>.47f*bounds.width ||
                 Mathf.Abs(cursor.y-bounds.center.y)>.47f*bounds.height)) click=false;
             var target=game.avionics.PointAt(camera.transform.position,ray.direction,
-                click && !menu,mouse!=null && mouse.leftButton.isPressed && !changed && !menu);
+                click && !menu,k.Held(Act.Click) && !changed && !menu);
             if(game.Map.Open) return null;
             if(OverWarp) target=Command(game);
             else if(OverTag) target=game.Route.Destination;

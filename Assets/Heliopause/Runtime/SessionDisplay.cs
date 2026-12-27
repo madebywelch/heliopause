@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -60,11 +59,10 @@ namespace Heliopause
 
         // Opening a save is the safe default. Overwriting one always takes an
         // explicit click, away from the button that requested the new flight.
-        internal void TitleInput(Keyboard keys)
+        internal void TitleInput(Hands k)
         {
-            if(keys==null) return;
-            bool escape=keys.escapeKey.wasPressedThisFrame;
-            bool enter=keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame;
+            bool escape=k.Down(Act.Menu);
+            bool enter=k.Down(Act.Enter);
             if(confirmNew)
             {
                 if(escape || enter) confirmNew=false;
@@ -89,7 +87,8 @@ namespace Heliopause
         {
             float height=string.IsNullOrEmpty(detail)?56:78;
             var r=new Rect(x,y,MenuWidth,height);
-            bool hover=r.Contains(Event.current.mousePosition);
+            game.Hands.Offer(r,primary);
+            bool hover=game.Hands.On(r);
             var tint=hover?water:primary?frost:muted;
             if(hover) Fill(x,y,r.width,height,new Color(.075f,.25f,.27f,.65f));
             if(hover || primary) Fill(x,y+13,3,height-26,hover?water:amber);
@@ -106,7 +105,7 @@ namespace Heliopause
                 GUI.matrix=saved;
             }
             Fill(x,r.yMax-1,r.width,1,new Color(.61f,.82f,.83f,.23f));
-            return GUI.Button(r,GUIContent.none,GUIStyle.none);
+            return game.Hands.Push(r);
         }
 
         void TitleDetail(float x,float y,string message,Color tint,float width)
@@ -121,6 +120,8 @@ namespace Heliopause
         void Title(float w,float h)
         {
             if(game.EnteringWorld) return;
+            game.Hands.TitleAsks=confirmNew;
+            game.Hands.Page(confirmNew?2:1);
             if(!emblem) MakeEmblem();
             GUI.DrawTexture(new Rect(0,0,w*.63f,h),shade);
             float x=Mathf.Max(58,w*.063f), y=h*.082f;
@@ -178,12 +179,13 @@ namespace Heliopause
         bool DepartureChoice(float x,float y,string label,bool selected,string detail=null)
         {
             var r=new Rect(x,y,ChoiceWidth,detail==null?44:64);
-            bool hover=r.Contains(Event.current.mousePosition);
+            game.Hands.Offer(r);
+            bool hover=game.Hands.On(r);
             Fill(x,y,r.width,r.height,hover?new Color(.062f,.18f,.2f,.9f):new Color(.01f,.023f,.03f,.73f));
             Fill(x,r.yMax-2,r.width,2,selected?amber:hover?water:line);
             Text(x,y+(detail==null?6:4),label,detail==null?16:18,selected || hover?frost:muted,r.width,true);
             if(detail!=null) Text(x,y+29,detail,14,selected?water:muted,r.width,true);
-            return GUI.Button(r,GUIContent.none,GUIStyle.none) && !selected;
+            return game.Hands.Push(r) && !selected;
         }
 
         void Quit()

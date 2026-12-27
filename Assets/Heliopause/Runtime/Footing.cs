@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 
 namespace Heliopause
@@ -27,6 +26,9 @@ namespace Heliopause
         public float StandingHeight { get; }
         public bool Crouched => stance > .5f;
         public bool Climbing { get; private set; }
+        // Hands on the edge of a plate. A tall person's reach and a small hop.
+        const float HullReach=2.35f;
+        bool hauling;
         public bool Grounded { get; private set; }
         public float VerticalSpeed { get; private set; }
         public int Contacts { get; private set; }
@@ -237,12 +239,9 @@ namespace Heliopause
             else motor.Move(carry-up*.025f);
         }
 
-        public void Walk(Keyboard k, float dt, bool control)
+        public void Walk(Hands k, float dt, bool control)
         {
-            var input = control ? new Vector3((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0), 0,
-                (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0)).normalized : Vector3.zero;
-            Walk(input,k.leftShiftKey.isPressed || k.rightShiftKey.isPressed,control && k.spaceKey.wasPressedThisFrame,
-                control && (k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed),dt,control);
+            Walk(control ? k.Walk : Vector3.zero,k.Held(Act.Run),control && k.Down(Act.Jump),control && k.Held(Act.Crouch),dt,control);
         }
 
         // The weather sample may predate a step through the hatch. Check
@@ -268,6 +267,7 @@ namespace Heliopause
                 if(Grounded) gravityMotor.Settle(stepOffset);
             }
             else if (!gravityWalk && !motor.enabled) motor.enabled=true;
+            if (gravityWalk && !Climbing) gravityMotor.PushOut(dt);
             // A crash drives the ground through the cabin, and a wreck that is pulled
             // out drags the cabin through it. Nobody aboard may ride up on it.
             bool passing=game.Local.Passing && !game.Outside;
@@ -285,7 +285,13 @@ namespace Heliopause
                 outside && TerrainGap(body.position,out float gap) && Mathf.Abs(gap)<.002f);
             bool jump = supported && jumpPressed;
             if (jump && Headroom(.18f) >= .18f)
+            {
+                hauling = false;
                 Climbing = outside ? ClimbRamp(travelDirection) : !gravityWalk && ClimbBerth(travelDirection);
+                if (outside && !Climbing && !game.InOrbit)
+                    Climbing = hauling = gravityMotor.Ledge(travelDirection.sqrMagnitude>0 ? travelDirection : body.forward,
+                        HullReach,StandingHeight-CrouchDrop,out landing);
+            }
             bool low = Climbing || crouch;
             float needed = StandingHeight - motor.height;
             if (!low && needed > 0 && Headroom(needed) < needed) low = true;
@@ -321,7 +327,7 @@ namespace Heliopause
             {
                 momentum=Vector3.zero;
                 Vector3 toward = Vector3.ProjectOnPlane(landing-body.position,up);
-                if (game.steps.Overturned)
+                if (hauling || game.steps.Overturned)
                 {
                     // Pull vertically until the boots clear the far side of
                     // the rim. Moving earlier catches the suit on the lintel.
@@ -351,9 +357,9 @@ namespace Heliopause
                 if (Climbing)
                 {
                     float edge=Vector3.Dot(landing-body.position,up);
-                    if (outside && !game.steps.Overturned)
+                    if (outside && !hauling && !game.steps.Overturned)
                         edge=Mathf.Max(edge,Vector3.Dot(game.steps.RampTip-body.position,up)+.08f);
-                    rise=edge+(game.steps.Overturned ? .14f : .15f);
+                    rise=edge+(hauling || game.steps.Overturned ? .14f : .15f);
                 }
                 else rise = Headroom(outside ? .56f : .21f);
                 if (rise > .045f)
@@ -397,6 +403,7 @@ namespace Heliopause
                 Climbing = false;
             }
             Grounded = (flags & CollisionFlags.Below) != 0 && VerticalSpeed <= 0;
+            if (gravityWalk && gravityMotor.Slipping) VerticalSpeed = Mathf.Max(VerticalSpeed,-GravityMotor.SlipSpeed);
             if ((flags & CollisionFlags.Sides)!=0)
             {
                 // Sliding along a wall can preserve tangential motion, but

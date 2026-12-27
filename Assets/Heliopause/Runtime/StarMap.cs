@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -127,10 +126,12 @@ namespace Heliopause
 
         void Inspect(Expedition game,int world)
         {
+            // With a stick the second press on the same world is meant, however late.
+            bool chosen=game.Hands.OnPad && SelectedWorld==world;
             Select(game,world);
             if(FreightOpen) return;
             double now=Time.unscaledTimeAsDouble;
-            bool repeated=clickWorld==world && now-clickTime<=.42 && (pointer-clickPoint).sqrMagnitude<=100;
+            bool repeated=chosen || clickWorld==world && now-clickTime<=.42 && (pointer-clickPoint).sqrMagnitude<=100;
             if(FocusedWorld<0 && !repeated)
             {
                 clickTime=now;
@@ -234,21 +235,23 @@ namespace Heliopause
                 plot.Focus(world,lat,lon);
             }
             direct=FocusedWorld>=0;
+            plot.Calculate();
+            game.Hands.Put(direct && OnGlobe(game,false,out var here)?Pixel(here):direct?Pixel(plot.Area.center):WorldPixel(SelectedWorld));
             game.SwitchSound(true);
         }
 
-        public bool Handle(Expedition game,Keyboard keyboard)
+        public bool Handle(Expedition game,Hands k)
         {
             // The route holds the destination, also after Continue or for a
             // passenger. The map itself only remembers a tracked local depot.
             if(game.Route.DestinationSet) waypoint=game.Route.TargetWorld;
             else if(waypoint!=OceanWorld.World || !LocalGuidance(game) && !game.Route.OrbitalHop) waypoint=-1;
             game.Route.Places=this;
-            bool toggle=keyboard.mKey.wasPressedThisFrame;
+            bool toggle=k.Down(Act.Map);
             if(!Open)
             {
                 if(toggle) Show(game);
-                else if(keyboard.kKey.wasPressedThisFrame && CanShow(game)) Mark(game,false);
+                else if(k.Down(Act.Mark) && CanShow(game)) Mark(game,false);
                 return Open;
             }
             if(!CanShow(game))
@@ -266,19 +269,17 @@ namespace Heliopause
             if(!game.Route.Assisting) aligning=false;
             suit=!AtHelm(game);
             if(suit) FreightOpen=false;
-            var mouse=Mouse.current;
-            bool click=mouse!=null && mouse.leftButton.wasPressedThisFrame;
+            bool click=k.Down(Act.Click);
             float wheel=0;
-            if(mouse!=null && Scale>0)
+            if(k.Pointing && Scale>0)
             {
-                var pos=mouse.position.ReadValue();
+                var pos=k.Point;
                 pointer=(new Vector2(pos.x,Screen.height-pos.y)-Origin)/Scale;
-                wheel=mouse.scroll.ReadValue().y;
-                if(Mathf.Abs(wheel)>12) wheel/=120;
+                wheel=k.Wheel;
             }
-            bool right=mouse!=null && mouse.rightButton.wasPressedThisFrame && !mouse.leftButton.isPressed;
-            if(Edit(game,keyboard,click,right)) return true;
-            bool escape=keyboard.escapeKey.wasPressedThisFrame;
+            bool right=k.Down(Act.Edit) && !k.Held(Act.Click);
+            if(Edit(game,k,click,right)) return true;
+            bool escape=k.Down(Act.Menu);
             direct&=FocusedWorld>=0;
             if(!toggle && FocusedWorld>=0 && (escape && !direct || click && reset.Contains(pointer)))
             {
@@ -302,14 +303,22 @@ namespace Heliopause
             {
                 if(click && reset.Contains(pointer)) { plot.Reset(); clickWorld=-1; }
                 plot.Calculate();
-                if(mouse!=null)
+                if(k.Pointing)
                 {
-                    if(Scale>0 && Places(game,keyboard,click,right,ref wheel)) return true;
-                    int hit=plot.Input(pointer,click,mouse.leftButton.isPressed,mouse.leftButton.wasReleasedThisFrame,wheel);
+                    if(Scale>0 && Places(game,k,click,right,ref wheel)) return true;
+                    if(k.Spin!=Vector2.zero) plot.Drag(k.Spin/Mathf.Max(.01f,Scale)*new Vector2(-1,1));
+                    int hit=plot.Input(pointer,click,k.Held(Act.Click),k.Up(Act.Click),wheel);
                     if(hit>=0) Inspect(game,hit);
-                    else if(wheel!=0 || mouse.leftButton.wasReleasedThisFrame && plot.Area.Contains(pointer))
+                    else if(wheel!=0 || k.Up(Act.Click) && plot.Area.Contains(pointer))
                         clickWorld=-1;
                 }
+            }
+            int along=(k.Down(Act.NextWorld)?1:0)-(k.Down(Act.PrevWorld)?1:0);
+            if(along!=0)
+            {
+                int next=(SelectedWorld+along+OceanWorld.WorldCount)%OceanWorld.WorldCount;
+                if(FocusedWorld>=0) Inspect(game,next);
+                else { Select(game,next); if(!FreightOpen) k.Put(WorldPixel(next)); }
             }
             if(click)
             {
@@ -327,7 +336,7 @@ namespace Heliopause
                     return true;
                 }
             }
-            if((keyboard.jKey.wasPressedThisFrame || click && jump.Contains(pointer)) && CanJump(game))
+            if((k.Down(Act.Warp) || click && jump.Contains(pointer)) && CanJump(game))
             {
                 // Mirror the windshield confirmation. Ignition and any lever
                 // adjustment remain separate deliberate steps before warp.
@@ -353,7 +362,8 @@ namespace Heliopause
             label.fontSize=size;
             label.alignment=anchor;
             label.normal.textColor=label.hover.textColor=tint;
-            GUI.Label(r,text,label);
+            if(Hands.Signed(text)) PadSigns.Write(r,text,owner.Hands.Sony,tint,label);
+            else GUI.Label(r,text,label);
         }
 
         void Button(Rect r,string text,bool enabled=true,bool primary=false,int size=16)
@@ -365,7 +375,8 @@ namespace Heliopause
                 Fill(new Rect(r.x,r.yMax-1,r.width,1),hot || primary?aqua:rule);
                 if(primary) Fill(new Rect(r.x,r.y,2,r.height),aqua);
             }
-            Text(r,text,size,enabled?paper:muted,TextAnchor.MiddleCenter,primary && enabled);
+            if(enabled) owner.Hands.Offer(r);
+            Text(r,owner.Hands.Say(text),size,enabled?paper:muted,TextAnchor.MiddleCenter,primary && enabled);
         }
 
         public void Draw(Expedition game)
@@ -399,9 +410,22 @@ namespace Heliopause
                     DrawInspector(game);
                     if(!FreightOpen) DrawPlaces(game);
                     DrawFreightSummary(game);
+                    // What is chosen lights up by itself.
+                    if(game.Hands.OnPad && !game.Hands.Resting) DrawPointer();
                 }
             }
             finally { GUI.matrix=previous; GUI.color=tint; }
+        }
+
+        void DrawPointer()
+        {
+            for(int pass=0;pass<2;pass++)
+            {
+                float wide=pass==0?5:2, long_=pass==0?15:12;
+                var ink=pass==0?new Color(.004f,.016f,.024f,.9f):Color.white;
+                Fill(new Rect(pointer.x-long_,pointer.y-wide/2,2*long_,wide),ink);
+                Fill(new Rect(pointer.x-wide/2,pointer.y-long_,wide,2*long_),ink);
+            }
         }
 
         // Homes come from their own list and use up none of the pins.
@@ -488,11 +512,13 @@ namespace Heliopause
                 bool selected=SelectedWorld==i;
                 if(!FreightOpen && tag.width>0)
                 {
+                    game.Hands.Offer(tag);
                     Fill(tag,new Color(.012f,.030f,.049f,.82f));
                     if(selected) Fill(new Rect(tag.x,tag.y,2,tag.height),ink);
                     Text(tag,OceanWorld.Name(i),14,ink,TextAnchor.MiddleCenter,selected);
                 }
                 var row=Tab(i);
+                game.Hands.Offer(row);
                 Fill(row,row.Contains(pointer) || !FreightOpen && i==plot.Hover?rule:selected?panel:field);
                 Fill(new Rect(row.x,row.y,row.width,selected?2:1),selected?ink:rule);
                 Text(new Rect(row.x+13,row.y+2,112,53),OceanWorld.Name(i),16,ink,bold:selected);
@@ -513,7 +539,7 @@ namespace Heliopause
                 FocusedWorld<0?"Double-click a world to focus     /     Drag to rotate     /     Scroll to zoom":
                 RowAtPointer()>=0?"Click to follow     /     Right-click to edit":
                 "Right-click to name a place     /     Drag to turn     /     Scroll to zoom";
-            Text(new Rect(Left,749,538,40),guide,15,muted);
+            Text(new Rect(Left,749,538,40),game.Hands.Say(guide),15,muted);
             string scale=FocusedWorld>=0?"15° grid":"Orbits enlarged";
             Text(new Rect(567,749,313,40),$"{plot.Zoom:0.0}×    /    {scale}",15,muted,TextAnchor.MiddleRight);
         }
@@ -584,7 +610,7 @@ namespace Heliopause
                 home && FreightOpen?"Reserve freight for pickup":
                 home?"Select another world":!target?"Set this world as your waypoint":
                 game.damage.Integrity<=0?"Repair the hull at the hatch":game.pointer.Hint(game,true);
-            Text(new Rect(929,714,302,28),hint,15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);
+            Text(new Rect(929,714,302,28),game.Hands.Say(hint),15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);
             if(FocusedWorld>=0 && !FreightOpen && !Naming)
             {
                 if(TrySurfacePin(FocusedWorld,out var lat,out var lon))

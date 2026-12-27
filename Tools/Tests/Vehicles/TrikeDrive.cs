@@ -123,7 +123,7 @@ namespace Heliopause
                     float dt=frames[n%frames.Length];
                     t+=dt;
                     Press(hands);
-                    trike.Tick(Keyboard.current,dt);
+                    trike.Tick(game.Hands,dt);
                     if(n++%Every!=0) continue;
                     var p=trike.Root.localPosition;
                     var q=trike.Root.localRotation;

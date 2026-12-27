@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -324,6 +323,8 @@ namespace Heliopause
             free=free || !Application.isFocused || !isActiveAndEnabled || Paused || AtTitle || Lost;
             var mode=free ? CursorLockMode.None : CursorLockMode.Locked;
             if(Cursor.lockState!=mode) Cursor.lockState=mode;
+            // A controller brings its own pointer.
+            free&=!hands.OnPad;
             if(Cursor.visible!=free) Cursor.visible=free;
         }
 
@@ -401,21 +402,24 @@ namespace Heliopause
 
         void Update()
         {
-            var k = Keyboard.current;
-            if(k!=null && k.shiftKey.isPressed && k.escapeKey.wasPressedThisFrame)
+            var k=Hands;
+            if(k.Changed) { k.Changed=false; SetPointer(Cursor.lockState==CursorLockMode.None); }
+            // A solo flight waits for a controller that went away.
+            if(k.Vanished && !AtTitle && !Lost && !Paused && Crew?.Active!=true) SetPaused(true);
+            if(!k.Any) k=null;
+            if(k?.Down(Act.Window)==true)
             {
                 ReturnToWindow();
                 return;
             }
             if(AdvanceWorldEntry()) return;
             if(Lost) SetPointer(true);
-            if(k?.f2Key.wasPressedThisFrame==true || Lost) Map.Close();
+            if(k?.Down(Act.Crew)==true || Lost) Map.Close();
             // The name of a home takes the whole keyboard, or its letters would
             // work the ship. The session with the others goes on.
             bool naming=!AtTitle && Board.Typing;
-            Survey(!naming && !Map.Naming && k?.oKey.isPressed==true && k.mKey.wasPressedThisFrame==false &&
-                !k.escapeKey.wasPressedThisFrame && !k.f2Key.wasPressedThisFrame &&
-                !k.tabKey.wasPressedThisFrame && !k.fKey.wasPressedThisFrame);
+            Survey(!naming && !Map.Naming && k?.Held(Act.Survey)==true && !k.Down(Act.Map) && !k.Down(Act.Menu) &&
+                !k.Down(Act.Crew) && !k.Down(Act.Pack) && !k.Down(Act.Mount));
             bool weatherInput=weather.DebugPanel.Input(this,naming?null:k);
             if(CrewInput(naming?null:k))
             {
@@ -450,7 +454,7 @@ namespace Heliopause
                 if(!Lost) Simulate(null,Time.deltaTime);
                 return;
             }
-            if(!Paused && !Lost && Seat==Station.Helm && k.tabKey.wasPressedThisFrame)
+            if(!Paused && !Lost && Seat==Station.Helm && k.Down(Act.Pulse))
                 avionics.Pulse();
             else if(Pack.Handle(this,k))
             {
@@ -458,7 +462,7 @@ namespace Heliopause
                 else { Marine.Tick(0); Fauna.Tick(0); }
                 return;
             }
-            if(!weatherInput && k.escapeKey.wasPressedThisFrame && (Lost || !pointer.CloseMap())) SetPaused(!Paused);
+            if(!weatherInput && k.Down(Act.Menu) && (Lost || !pointer.CloseMap())) SetPaused(!Paused);
             if (Paused)
             {
                 if(Crew.Active && !Lost) { Simulate(null,Time.deltaTime); return; }
@@ -481,18 +485,18 @@ namespace Heliopause
                     eyes.fieldOfView=61;
                     eyes.transform.SetPositionAndRotation(here,Quaternion.LookRotation(Vector3.up-here));
                 }
-                if (k.enterKey.wasPressedThisFrame)
+                if (k.Down(Act.Restart))
                     UnityEngine.SceneManagement.SceneManager.LoadScene(gameObject.scene.buildIndex);
                 return;
             }
             float dt = Time.deltaTime;
             if(Seat==Station.Riding) { Simulate(k,dt); return; }
-            if(!Crew.Visiting && !Outside && !ChangingSeat && (Seat is Station.Walking or Station.Helm) && k.bKey.wasPressedThisFrame)
+            if(!Crew.Visiting && !Outside && !ChangingSeat && (Seat is Station.Walking or Station.Helm) && k.Down(Act.Steps))
             {
                 bool accepted=steps.Toggle();
                 Notify(accepted ? steps.Requested?"Deploying ramp":"Retracting ramp" : steps.HatchHint,1.5f);
             }
-            if(!Outside && Seat!=Station.Berth && !ChangingSeat && !damage.Surveying && k.vKey.wasPressedThisFrame)
+            if(!Outside && Seat!=Station.Berth && !ChangingSeat && !damage.Surveying && k.Down(Act.View))
             {
                 pointer.Release();
                 Exterior=!Exterior;
@@ -505,19 +509,18 @@ namespace Heliopause
                         _=>new(0,Height,.11f)
                     };
             }
-            if (!weatherInput && Mouse.current is Mouse mouse && (Seat!=Station.Helm || Exterior || !k.leftAltKey.isPressed && !k.rightAltKey.isPressed && !pointer.Free))
+            if (!weatherInput && k.Pointing && (Seat!=Station.Helm || Exterior || !k.Held(Act.Pointer) && !pointer.Free))
             {
-                if (mouse.leftButton.wasPressedThisFrame) SetPointer(false);
+                if (k.Down(Act.Click)) SetPointer(false);
                 float normal = ViewAngle;
-                eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,Pack.View(this,normal,mouse.rightButton.isPressed),1-Mathf.Exp(-16*dt));
-                var look = mouse.delta.ReadValue() * (Settings.look * eyes.fieldOfView/normal);
+                eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,Pack.View(this,normal,k.Held(Act.Inspect)),1-Mathf.Exp(-16*dt));
+                var look = (Hands.Swing*Settings.look + k.Gaze(Settings,dt)) * (eyes.fieldOfView/normal);
                 if(Exterior)
                 {
                     azimuth+=look.x;
                     elevation=Mathf.Clamp(elevation-look.y,-75,80);
                 }
-                else if(Seat==Station.Helm && Settings.steer && (Hovering || InOrbit || Waterborne)
-                    && EngineOn && !mouse.rightButton.isPressed && !Route.Active && !CrewOutside)
+                else if(Steerable && (Settings.steer || k.OnPad) && !k.Held(Act.Inspect))
                 {
                     if(look.sqrMagnitude>.16f)
                     {
@@ -535,8 +538,14 @@ namespace Heliopause
                     pitch = Mathf.Clamp(pitch-look.y,-84,85);
                 }
             }
+            // A stick that pushes the pointer against the edge turns the head.
+            else if(!weatherInput && pointer.Pan!=Vector2.zero)
+            {
+                yaw+=pointer.Pan.x*dt;
+                pitch=Mathf.Clamp(pitch-pointer.Pan.y*dt,-60,60);
+            }
             if (!Exterior && Afloat && Seat==Station.Window &&
-                (k.wKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame))
+                k.Down(Act.Stir))
                 SetStation(Station.Walking);
             if(Seat==Station.Berth && Bunk.WantsUp(k))
             {
@@ -550,24 +559,24 @@ namespace Heliopause
                 yaw = home + Mathf.Clamp(Mathf.DeltaAngle(home,yaw),-102,102);
             }
             // Adrift the suit has no floor to stand on and picks its own up.
-            if(Walk.Floating) Walk.Steer(k,weatherInput?null:Mouse.current);
+            if(Walk.Floating) Walk.Steer(k,!weatherInput);
             else
             {
                 if(Seat!=Station.Berth) transform.rotation=Seat==Station.Walking ? Feet.Facing(yaw) : Quaternion.Euler(0,yaw,0);
                 if(Seat==Station.Walking && !ChangingSeat) Feet.Walk(k,dt,!Exterior);
                 if(Seat!=Station.Berth) eyes.transform.localRotation=Quaternion.Euler(pitch,0,0);
-                Walk.Depart(Seat==Station.Walking && !ChangingSeat && k.spaceKey.wasPressedThisFrame);
+                Walk.Depart(Seat==Station.Walking && !ChangingSeat && k.Down(Act.Jump));
             }
             Focus();
             if(Prompt.Length==0 && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
             // With the builder or a kit in hand a click places. E still uses.
-            Build.Handle(k,Mouse.current,dt,!weatherInput && !Exterior && !ChangingSeat);
-            bool click=!weatherInput && (!Build.Active && Mouse.current?.leftButton.wasPressedThisFrame==true ||
-                Seat==Station.Walking && (focus==Use.Vehicle?k.fKey.wasPressedThisFrame:k.eKey.wasPressedThisFrame));
+            Build.Handle(k,dt,!weatherInput && !Exterior && !ChangingSeat);
+            bool click=!weatherInput && (!Build.Active && k.Down(Act.Click) ||
+                Seat==Station.Walking && k.Down(focus==Use.Vehicle?Act.Mount:Act.Use));
             Target=null;
             if (Seat==Station.Helm)
             {
-                if(!weatherInput && !Exterior) Target=pointer.Use(this,Mouse.current,k);
+                if(!weatherInput && !Exterior) Target=pointer.Use(this,k);
             }
             else if(Crew.Visiting && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat && focus==Use.None)
                 Target=Crew.CabinControl(click);
@@ -583,31 +592,31 @@ namespace Heliopause
             }
             if (Seat==Station.Helm)
             {
-                if (k.iKey.wasPressedThisFrame) HelmAction("Engine");
-                if (k.zKey.wasPressedThisFrame) HelmAction("Cruise");
-                if(!weatherInput && Mouse.current is Mouse wheel) ScrollLimiter(wheel);
-                if(k.lKey.wasPressedThisFrame) HelmAction("Gear");
-                if(k.gKey.wasPressedThisFrame) HelmAction("Ramp");
-                if (k.fKey.wasPressedThisFrame) SetStation(Station.Walking);
-                if (k.rKey.wasPressedThisFrame) HelmAction("Level");
-                if (k.hKey.wasPressedThisFrame) HelmAction("Hover");
-                if (k.tKey.wasPressedThisFrame) HelmAction("Warp");
-                if (k.jKey.wasPressedThisFrame) HelmAction("Jump");
+                if (k.Down(Act.Engine)) HelmAction("Engine");
+                if (k.Down(Act.Cruise)) HelmAction("Cruise");
+                if(!weatherInput) ScrollLimiter(k);
+                if(k.Down(Act.Gear)) HelmAction("Gear");
+                if(k.Down(Act.Ramp)) HelmAction("Ramp");
+                if (k.Down(Act.Leave)) SetStation(Station.Walking);
+                if (k.Down(Act.Level)) HelmAction("Level");
+                if (k.Down(Act.Hover)) HelmAction("Hover");
+                if (k.Down(Act.Time)) HelmAction("Warp");
+                if (k.Down(Act.Warp)) HelmAction("Jump");
             }
-            if (!Crew.Visiting && !Exterior && Target==null && focus is (Use.Hatch or Use.Dig or Use.ClimbOut) && NeedsService && k.fKey.wasPressedThisFrame)
+            if (!Crew.Visiting && !Exterior && Target==null && focus is (Use.Hatch or Use.Dig or Use.ClimbOut) && NeedsService && k.Down(Act.Mount))
             {
                 damage.Patch();
                 Journey.Save(this);
                 Notify("Field repair complete. Full service on the freight board.");
             }
             if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
-                Seat==Station.Window && (k.eKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame))) Interact();
-            else if(focus is Use.Cell or Use.Freight && k.fKey.wasPressedThisFrame) UseVehicle();
-            else if(focus==Use.Home && !Build.Active && k.fKey.wasPressedThisFrame) NameHome();
+                Seat==Station.Window && (k.Down(Act.Use) || k.Down(Act.Mount)))) Interact();
+            else if(focus is Use.Cell or Use.Freight && k.Down(Act.Mount)) UseVehicle();
+            else if(focus==Use.Home && !Build.Active && k.Down(Act.Mount)) NameHome();
             Simulate(k,dt);
         }
 
-        void Simulate(Keyboard k,float dt)
+        void Simulate(Hands k,float dt)
         {
             if(Seat==Station.Window && Crew.SeatBusy(windowSeat)) SetStation(Station.Walking);
             if(!Crew.Visiting)
@@ -893,7 +902,7 @@ namespace Heliopause
             bool lounge=Seat==Station.Window && Model && KestrelLounge.Contains(windowSeat);
             if(next==Station.Walking && (Seat==Station.Helm || Model && Seat==Station.Window) &&
                 !(lounge && !steps.Overturned ? KestrelLounge.Exit(this,motor,out helmExit) :
-                    Feet.TryExit(Keyboard.current?.aKey.isPressed!=true,out helmExit)))
+                    Feet.TryExit(!Hands.Leftward,out helmExit)))
             {
                 Notify(lounge?"Clear the aisle by the table":"Clear a path beside the helm");
                 return;
@@ -922,7 +931,7 @@ namespace Heliopause
             eyes.transform.localPosition = helm || Model && !walking ? HelmEye : new Vector3(0,walking ? Height : 1.21f,walking?.11f:0);
             eyes.transform.localRotation = Quaternion.Euler(pitch,0,0);
             if(Seat==Station.Helm && walking)
-                Debug.Log($"Helm exit at {Time.time:F2}s, F pressed {Keyboard.current?.fKey.wasPressedThisFrame==true}, speed {PilotSpeed:F1} m/s, legs {damage.LegsIntact}, tumbling {Local.Tumbling}");
+                Debug.Log($"Helm exit at {Time.time:F2}s, F pressed {Hands.Down(Act.Leave)}, speed {PilotSpeed:F1} m/s, legs {damage.LegsIntact}, tumbling {Local.Tumbling}");
             if(next!=Seat) sounds.Chair(!walking);
             bool slowing=Seat==Station.Helm && walking && Powered && (InOrbit ? !Path.OrbitSafe : Hovering) &&
                 !Cruising && !Holding && !Route.Active && !Route.Assisting && PilotSpeed>SlowestCruise;
@@ -1156,31 +1165,28 @@ namespace Heliopause
             if(Cells.LeftOutside() is >0 and int left) Notify(left==1?"Fuel cell left outside":$"{left} fuel cells left outside",4);
         }
 
-        void Flight(Keyboard k, float dt)
+        void Flight(Hands k, float dt)
         {
             EngineSpool=DriveResponse.Step(EngineSpool,EngineOn,dt);
             bool pilot=k!=null && Seat==Station.Helm;
-            bool descend=pilot && (k.cKey.isPressed || k.leftCtrlKey.isPressed);
-            float lift=pilot?(k.spaceKey.isPressed?1:0)-(descend?1:0):0;
+            float lift=pilot?k.Climb:0;
             if(lift>0 && !InOrbit && !Hovering && DriveReady) Lift();
-            if(pilot && k.spaceKey.wasPressedThisFrame) ThrustCut=false;
+            if(pilot && k.Down(Act.Rise)) ThrustCut=false;
             Guard(pilot?k:null);
             bool water=Waterborne;
             bool control=pilot && DriveReady && !Route.Active && !CrewOutside && (InOrbit || Hovering || water);
             var before=Rotation;
             float oldHeight=Altitude;
-            var stick=control?new Vector2((k.rightArrowKey.isPressed?1:0)-(k.leftArrowKey.isPressed?1:0),
-                (k.downArrowKey.isPressed?1:0)-(k.upArrowKey.isPressed?1:0)):Vector2.zero;
-            float roll=control?(k.qKey.isPressed?1:0)-(k.eKey.isPressed?1:0):0;
+            var stick=control?k.Steer(Settings):Vector2.zero;
+            float roll=control?k.Roll:0;
             RollCommand=roll;
-            float axis=control?(k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0):0;
-            float side=control?(k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0):0;
+            float axis=control?k.Go:0;
+            float side=control?k.Side:0;
             if(!control || water) lift=0;
             // A held climb key at warp confirmation must not immediately cancel the turn.
-            if(pilot && Route.Assisting && !k.spaceKey.wasPressedThisFrame && !k.cKey.wasPressedThisFrame &&
-                !k.leftCtrlKey.wasPressedThisFrame) lift=0;
+            if(pilot && Route.Assisting && !k.Down(Act.Rise) && !k.Down(Act.Sink)) lift=0;
             // X overrides every other hand on the controls and leaves a hover.
-            bool braking=control && k.xKey.isPressed;
+            bool braking=control && k.Held(Act.Brake);
             if(braking)
             {
                 axis=side=lift=0;
@@ -1246,11 +1252,11 @@ namespace Heliopause
             // Cruise holds W down, even after the pilot leaves the chair.
             var input=new Vector3(side,lift,axis!=0 ? axis : Cruising && !Holding && !Local.Lifting && !Local.Sprung ? 1 : 0);
             FlightInput=input;
-            Boost(control && k.leftShiftKey.isPressed && !Route.Assisting && !Planted(input) &&
+            Boost(control && k.Held(Act.Boost) && !Route.Assisting && !Planted(input) &&
                 (input!=Vector3.zero || Holding && PilotSpeed>1),
-                pilot && k.leftShiftKey.wasPressedThisFrame);
+                pilot && k.Down(Act.Boost));
             if(Cruising) SetPace(axis>0 || Boosting);
-            ExplainBoost(control && k.leftShiftKey.isPressed && !Route.Assisting && !Holding && input==Vector3.zero,dt);
+            ExplainBoost(control && k.Held(Act.Boost) && !Route.Assisting && !Holding && input==Vector3.zero,dt);
             float speed=PilotSpeed, along=CourseSpeed;
             AtLimit=InOrbit && input.z>0 && along>=SpeedCap && along>.98f*speed;
             limitHeld=!InOrbit && Hovering && axis>0 && Limiter<1 && !Boosting && along>.97f*SpeedCap ? limitHeld+dt : 0;

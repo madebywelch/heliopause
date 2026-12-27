@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -294,17 +293,17 @@ namespace Heliopause
             return true;
         }
 
-        internal void Tick(Keyboard keys,float dt)
+        internal void Tick(Hands k,float dt)
         {
             if(!CanDrive || !(dt>0) || !float.IsFinite(dt)) return;
             ObserveCrew();
             CrewBlocked=false;
             Impact=0;
             Follow(dt);
-            OnDash(keys,dt);
-            Braking=keys==null || keys.spaceKey.isPressed;
-            float drive=Braking?0:(keys.wKey.isPressed?1:0)-(keys.sKey.isPressed?1:0);
-            float turn=keys==null?0:(keys.dKey.isPressed?1:0)-(keys.aKey.isPressed?1:0);
+            OnDash(k,dt);
+            Braking=k==null || k.Held(Act.TrikeBrake);
+            float drive=Braking?0:k.Throttle;
+            float turn=k==null?0:k.Turn;
             if(Powered)
             {
                 float rise=game.InOrbit || game.Hovering?0:Vector3.Dot(GravityUp,Root.forward)*speed;

@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -82,9 +81,7 @@ namespace Heliopause
             return true;
         }
 
-        public bool WantsUp(Keyboard k) => !Moving && (k.eKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame ||
-            k.wKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame ||
-            k.dKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame);
+        public bool WantsUp(Hands k) => !Moving && (k.Down(Act.Use) || k.Down(Act.Mount) || k.Down(Act.Stir) || k.Down(Act.Jump));
 
         public void Stand()
         {

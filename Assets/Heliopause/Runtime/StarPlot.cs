@@ -288,33 +288,34 @@ namespace Heliopause
             if(dragging && (held || released) && (last!=start || (pointer-start).sqrMagnitude>16))
             {
                 picked=-1;
-                var delta=pointer-last;
+                Drag(pointer-last);
                 last=pointer;
-                if(FocusedWorld>=0)
-                {
-                    delta*=Eye/(Focal*Radius);
-                    globeAngles.x=Mathf.Clamp(globeAngles.x+delta.y,-Mathf.PI*.5f,Mathf.PI*.5f);
-                    globeAngles.y=Mathf.Repeat(globeAngles.y-delta.x+Mathf.PI,2*Mathf.PI)-Mathf.PI;
-                    Calculate();
-                }
-                else
-                {
-                    delta*=.28f/Mathf.Sqrt(Zoom);
-                    var focus=pivot>=0?Centre(pivot):default;
-                    angles=new(Mathf.Repeat(angles.x-delta.y+180,360)-180,Mathf.Repeat(angles.y-delta.x+180,360)-180);
-                    Calculate();
-                    if(pivot>=0)
-                    {
-                        pan+=focus-Centre(pivot);
-                        PlaceTags();
-                    }
-                }
                 Hover=Hit(pointer);
             }
             if(!held) dragging=false;
             int result=released && picked==Hover?picked:-1;
             if(!held) picked=-1;
             return result;
+        }
+
+        // The hand turns the globe, or the whole system when no world is in front.
+        internal void Drag(Vector2 delta)
+        {
+            if(FocusedWorld>=0)
+            {
+                delta*=Eye/(Focal*Radius);
+                globeAngles.x=Mathf.Clamp(globeAngles.x+delta.y,-Mathf.PI*.5f,Mathf.PI*.5f);
+                globeAngles.y=Mathf.Repeat(globeAngles.y-delta.x+Mathf.PI,2*Mathf.PI)-Mathf.PI;
+                Calculate();
+                return;
+            }
+            delta*=.28f/Mathf.Sqrt(Zoom);
+            var focus=pivot>=0?Centre(pivot):default;
+            angles=new(Mathf.Repeat(angles.x-delta.y+180,360)-180,Mathf.Repeat(angles.y-delta.x+180,360)-180);
+            Calculate();
+            if(pivot<0) return;
+            pan+=focus-Centre(pivot);
+            PlaceTags();
         }
 
         // Preserve the true surface point and local orbital altitude on the

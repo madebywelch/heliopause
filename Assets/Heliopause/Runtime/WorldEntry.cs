@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.RenderGraphModule.Util;
@@ -35,7 +34,7 @@ namespace Heliopause
         bool AdvanceWorldEntry()
         {
             if(entry==null) return false;
-            if(Keyboard.current?.escapeKey.wasPressedThisFrame==true)
+            if(Hands.Down(Act.Menu))
             {
                 if(entry.Load!=null)
                 {

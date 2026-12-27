@@ -3,6 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
+# Nothing may be keyboard only. All input goes through Hands.
+python3 -B Tools/Tests/Pad/reads.py
+
 version=$(awk '$1 == "m_EditorVersion:" { print $2 }' ProjectSettings/ProjectVersion.txt)
 editor=${UNITY_EDITOR:-"/Applications/Unity/Hub/Editor/$version/Unity.app/Contents/MacOS/Unity"}
 limit=${UNITY_TIMEOUT:-600}

@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -12,7 +11,7 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0056";
+        public const string BuildNumber="0057";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -43,8 +42,7 @@ namespace Heliopause
                 lastLimiter=game.Limiter;
                 revealDriveUntil=Time.unscaledTime+4;
             }
-            if(!game.AtTitle && !game.Pack.Open && !game.Writing &&
-                Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ToggleLayer();
+            if(!game.AtTitle && !game.Pack.Open && !game.Writing && game.Hands.Down(Act.Layer)) ToggleLayer();
 
             if(game.weather.DebugPanel.Open) ShowFps=true;
             Listen();
@@ -79,13 +77,20 @@ namespace Heliopause
             face.fontSize=size;
             face.normal.textColor=face.hover.textColor=face.active.textColor=face.focused.textColor=color;
             face.alignment=center ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
-            GUI.Label(new Rect(x,y,width,size+14),message,face);
+            var r=new Rect(x,y,width,size+14);
+            if(!literal) message=game.Hands.Say(message);
+            if(Hands.Signed(message)) PadSigns.Write(r,message,game.Hands.Sony,color,face);
+            else GUI.Label(r,message,face);
         }
+
+        // The list of keys stays a list of keys.
+        bool literal;
 
         void Strip(string text,float y, float w)
         {
             face.fontSize=15;
-            float width=face.CalcSize(new GUIContent(text)).x+38;
+            text=game.Hands.Say(text);
+            float width=(Hands.Signed(text)?PadSigns.Measure(text,game.Hands.Sony,face):face.CalcSize(new GUIContent(text)).x)+38;
             Fill((w-width)/2,y,width,35,panel);
             Text(0,y+3,text,15,frost,w,true);
         }
@@ -96,14 +101,15 @@ namespace Heliopause
 
         bool Button(Rect r,string label,bool primary=false,bool warn=false)
         {
-            bool hover=r.Contains(Event.current.mousePosition);
+            game.Hands.Offer(r,primary);
+            bool hover=game.Hands.On(r);
             Color accent=warn?amber:water;
             Fill(r.x,r.y,r.width,r.height,hover?accent:primary?new Color(.1f,.36f,.38f):line);
             var background=warn?new Color(.081f,.034f,.016f):new Color(.018f,.075f,.092f);
             Fill(r.x+1,r.y+1,r.width-2,r.height-2,hover || primary?background:dim);
             if(hover) Fill(r.x,r.y,4,r.height,accent);
             Text(r.x,r.y+(r.height-30)/2,label,16,warn?amber:frost,r.width,true);
-            return GUI.Button(r,GUIContent.none,GUIStyle.none);
+            return game.Hands.Push(r);
         }
 
         void Slider(string name,ref float value,float min,float max,float y,string display)
@@ -123,20 +129,26 @@ namespace Heliopause
                 if(evt.type==EventType.MouseUp) { GUIUtility.hotControl=0; evt.Use(); }
                 else value=Mathf.Lerp(min,max,Mathf.InverseLerp(r.x,r.xMax,evt.mousePosition.x));
             }
+            game.Hands.Offer(r,slider:true);
+            value=Mathf.Clamp(value+(max-min)*game.Hands.Slid(r),min,max);
             float amount=362*Mathf.InverseLerp(min,max,value);
             Fill(636,y+32,362,3,line);
             Fill(636,y+32,amount,3,water);
-            Fill(633+amount,y+26,6,15,r.Contains(evt.mousePosition)?Color.white:water);
+            bool on=game.Hands.On(r);
+            if(on && game.Hands.OnPad) Fill(624,y+2,4,38,water);
+            Fill(633+amount,y+26,6,15,on?Color.white:water);
         }
 
         void Switch(string name,ref bool enabled,float y)
         {
             var r=new Rect(636,y,362,33);
+            game.Hands.Offer(r);
+            if(game.Hands.OnPad && game.Hands.On(r)) Fill(624,y+2,4,29,water);
             Text(636,y+1,name,15,frost);
             Text(883,y+1,enabled?"On":"Off",14,enabled?water:muted,44,true);
             Fill(946,y+6,52,20,enabled?water:line);
             Fill(946+(enabled?29:3),y+9,20,14,ink);
-            if(GUI.Button(r,GUIContent.none,GUIStyle.none)) enabled=!enabled;
+            if(game.Hands.Push(r)) enabled=!enabled;
         }
 
         const string SteeringKeys="Mouse    /    Arrows";
@@ -282,12 +294,20 @@ namespace Heliopause
             bool live=game.Crew?.Active==true;
             Text(777,26,game.AtTitle?"Preflight":live?"Flight continues in multiplayer":status+"     /     Paused",
                 15,live?amber:water,218,true);
-            Text(40,63,FlightHint(),16,muted,940);
+            game.Hands.Page(3);
+            Text(40,63,game.Hands.Unplugged?"The controller is gone. Plug it in or switch it on, then press any button. The keyboard works too.":FlightHint(),16,
+                game.Hands.Unplugged?amber:muted,940);
             Fill(40,110,958,1,line);
             Fill(589,135,1,448,line);
-            Text(40,128,"Controls",19,frost);
-            Text(636,128,"Settings",19,frost);
+            Text(40,128,"Controls",19,frost,120);
+            Text(636,128,"Settings",19,frost,120);
             var s=game.Settings;
+            // Opens on the page of whatever is in the player's hands.
+            if(Time.frameCount-menuDrawn>4) { padPage=game.Hands.OnPad || game.Hands.Unplugged; padOpened=true; }
+            menuDrawn=Time.frameCount;
+            if(Button(new Rect(812,123,186,28),padPage?"Keyboard and sound":"Controller")) padPage=!padPage;
+            if(padPage) { PadPage(s); Footer(); GUI.EndGroup(); return; }
+            literal=true;
             var bindings=game.Seat==Expedition.Station.Riding ? TrikeBindings : game.Walk?.Floating==true ? LineBindings : Bindings;
             for(int i=0;i<bindings.Length;i++)
             {
@@ -298,6 +318,7 @@ namespace Heliopause
                 Text(40,y,b.keys,15,water);
                 Text(223,y,b.keys==SteeringKeys && !s.steer?"Look around    /    Steer":b.action,15,frost);
             }
+            literal=false;
             Slider("Look sensitivity",ref s.look,.05f,.65f,163,$"{s.look/.26f:0.00}×");
             Slider("Steering response",ref s.steering,.35f,1.8f,210,$"{s.steering:0.00}×");
             Switch("Steer with mouse",ref s.steer,259);
@@ -308,6 +329,12 @@ namespace Heliopause
             Slider("Weather",ref s.ambience,0,1,502,$"{s.ambience*100:0}%");
             Slider("Switches and warnings",ref s.cues,0,1,548,$"{s.cues*100:0}%");
             s.ApplyVolume();
+            Footer();
+            GUI.EndGroup();
+        }
+
+        void Footer()
+        {
             Fill(40,602,958,1,line);
             if(Button(new Rect(40,622,160,44),game.AtTitle || game.Lost?"Back":"Resume",true))
             {
@@ -323,7 +350,6 @@ namespace Heliopause
                 confirmQuit=true;
             }
             if(confirmQuit && Button(new Rect(708,622,84,44),"Cancel")) confirmQuit=false;
-            GUI.EndGroup();
         }
 
         void NavMarker(float scale)
@@ -375,6 +401,7 @@ namespace Heliopause
 
         void OnGUI()
         {
+            Hands.Begin();
             if(game.Map.Open) { game.Map.Draw(game); return; }
             bool crew=game.Crew?.MenuOpen==true;
             if (Event.current.type!=EventType.Repaint && !game.Paused && !crew) return;
@@ -390,7 +417,7 @@ namespace Heliopause
                 else Title(w,h);
             }
             else if (game.Pack.Open) { DrawInventory(w,h); return; }
-            else DrawHud(w,h,scale);
+            else { DrawHud(w,h,scale); if(!game.Paused) DrawPad(w,h); }
 
             if(Event.current.type!=EventType.Repaint || game.TitleSettings) return;
             if(!game.AtTitle && (game.Paused || !ShowFps)) return;

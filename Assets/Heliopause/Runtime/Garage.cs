@@ -78,6 +78,8 @@ namespace Heliopause
         // Hands at the ramp switch can always bring one home, wherever and however
         // it lies, so a lost vehicle never strands a journey.
         Vehicle Winched => CargoRamp?.Open==true && Crew is { Visiting:false } ? Any(v=>v.Available && !v.Riding && !v.Inside) : null;
+        // The one in reach lies on its side.
+        internal bool Toppled => Seat==Station.Walking && focus==Use.Vehicle && Any(v=>v.Hit(new Ray(eyes.transform.position,eyes.transform.forward)))?.Resting==true;
         internal bool VehicleOut => Any(v=>!v.Docked)!=null;
         internal bool VehicleOnRamp => Any(v=>v.BlocksRamp)!=null;
         // The one that presses on the plants around the player.

@@ -2,7 +2,6 @@ using System;
 using System.Globalization;
 using System.IO;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
@@ -105,7 +104,7 @@ namespace Heliopause
                 else if(Time.unscaledTime-asked>Patience) Show($"SHOT {number} WAS NOT SAVED");
                 return;
             }
-            if(Keyboard.current?.uKey.wasPressedThisFrame==true && !game.Writing) Take();
+            if(game.Hands.Down(Act.Picture) && !game.Writing) Take();
         }
 
         void Take()

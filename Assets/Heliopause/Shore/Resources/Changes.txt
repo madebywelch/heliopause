@@ -1,3 +1,10 @@
+0057
+- PS5 controller: plug it in and press any button
+- Esc or Options: a picture shows what every button does
+- Down on the directional pad: a list with everything else
+- Hints show buttons or keys, whichever you used last
+- Climb all over your ship, however it lies after a crash
+- Look at an edge above you and press Space to pull yourself up
 0056
 - Clouds stay sharp when the frame rate wobbles
 - Coming down from orbit: no ghosts of clouds in black space

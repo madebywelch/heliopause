@@ -40,12 +40,22 @@ HELIOPAUSE_FREIGHT_TEST=ramp bash Tools/Tests/Freight/freight-tests.sh
 HELIOPAUSE_FREIGHT_TEST=racks bash Tools/Tests/Freight/freight-tests.sh
 HELIOPAUSE_FREIGHT_TEST=vehicles bash Tools/Tests/Freight/freight-tests.sh
 HELIOPAUSE_FREIGHT_TEST=helm bash Tools/Tests/Freight/freight-tests.sh
+HELIOPAUSE_FREIGHT_TEST=climb bash Tools/Tests/Freight/freight-tests.sh
 python3 -B Tools/Tests/Journey/run.py
+python3 -B Tools/Tests/Pad/run.py
 ```
 
 The title check measures each preview switch through the next repaint and verifies that the site, weather and scene survive the switch. Set `HELIOPAUSE_HEADLESS=1` for any freight run to skip graphics, audio output and screenshots. The helm run holds every single key and ordered pair of W, A, S, D, Space and C in calm air and a gale, after takeoffs, knocks and tumbles, and fails if the ship keeps moving against a held key. It also flies fast with the nose off the course and sails a floating ship. `HELIOPAUSE_SHIP=Surveyor` works for this run too. Set `HELIOPAUSE_HELM_TRACE` to a file for the velocity in the ship's own axes. The delivery replay uses real input at the map, terminal, rack, hatch and helm. It walks through Sounder's engineering passage and tests the stern ramp from both sides. The flight captures include the stowed side fairing, the full hull and the damage view after takeoff. It skips the long climb and most of the descent. Separate trajectory checks integrate the approach to 420 m on all four worlds. The delivery replay descends the final seven meters, unloads the case and checks the balance. The runner prints the location of its screenshots and logs.
 
 The solo game writes `Journey.sav` and a backup under Unity's persistent data folder. Set `HELIOPAUSE_SAVE_ROOT` to an absolute scratch directory for an isolated campaign. Batch mode skips saving without that override. The save stores the last dry landing, the current ledger and ship state, up to 64 significant impacts and every change to the ground as a list of 27-byte strokes, in order. A buried ship returns to its hole, and its save carries a version that builds without burials refuse. The save does not serialize an entire world. The LAN wallet is separate. The journey run also opens one save per ship from the build before ships had numbers. Those files in `Tools/Tests/Journey/Saves` stay as they were written.
+
+### Input
+
+All input goes through `Hands` (`Hands.cs`, `HandsPad.cs`, `HandsMenu.cs`). Game code asks for an action, `game.Hands.Down(Act.Use)`, and never for a key. To add one, name it in `Act`, give it keys in `Hands.Keys` and a button in `Hands.Rows`. `Btn.List` puts it in the list that opens with down, which is right for anything that is not needed in a hurry. Give a reason with `when`, and a `hold` to anything a slip of the thumb must not do. `Tools/Tests/Pad/reads.py` fails on a key read elsewhere and runs before every flight test. `Hands.Faults()` finds an action without a button or two on the same one.
+
+Write hints with keys, as in `E   Open hatch`. `Hands.Say` turns each key into the sign of its button while a controller is in use. In a menu, `Hands.Offer(rect)` makes a place that the directions can reach, `Hands.On(rect)` replaces the hover test and `Hands.Push(rect)` replaces `GUI.Button`. Call `Hands.Page(id)` once per page, so that a new page starts at its first choice.
+
+`Tools/Tests/Pad/run.py` plays an evening on Sounder with a virtual DualSense that sends the reports of a real one on a cable. It needs graphics, because it presses real menu buttons, and leaves pictures of every screen beside its log. It ends by quitting through the menu and looking for the save.
 
 ### Continuous verification on macOS
 

@@ -26,7 +26,7 @@ namespace Heliopause
         static Expedition game;
         static Keyboard keys;
         static Mouse mouse;
-        static Action<Keyboard,float> flight;
+        static Action<Hands,float> flight;
         static object charge;
         static double weather;
         static StreamWriter trace;
@@ -93,7 +93,7 @@ namespace Heliopause
 
         static void Step()
         {
-            flight(keys,Dt);
+            flight(game.Hands,Dt);
             weather+=Dt;
             clock+=Dt;
             Sky(weather);
@@ -274,7 +274,7 @@ namespace Heliopause
             yield return new WaitForSeconds(.5f);
             Check(!game.AtTitle && !game.Paused,"a new session is open");
             typeof(Expedition).GetMethod("SetStation",Hidden).Invoke(game,new object[]{Expedition.Station.Helm});
-            flight=(Action<Keyboard,float>)typeof(Expedition).GetMethod("Flight",Hidden).CreateDelegate(typeof(Action<Keyboard,float>),game);
+            flight=(Action<Hands,float>)typeof(Expedition).GetMethod("Flight",Hidden).CreateDelegate(typeof(Action<Hands,float>),game);
             charge=typeof(PowerSupply).GetField("energy",Hidden).GetValue(game.Power);
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_HELM_TRACE") is { Length:>0 } file)
             {

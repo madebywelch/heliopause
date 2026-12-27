@@ -352,7 +352,7 @@ namespace Heliopause
 
         void DrawInstructions(Expedition game,Shipment cargo,float y)
         {
-            void Line(int i,string text,Color ink)=>Text(new Rect(48,y+i*21,814,21),text,15,ink);
+            void Line(int i,string text,Color ink)=>Text(new Rect(48,y+i*21,814,21),owner.Hands.Say(text),15,ink);
             if(cargo==null)
             {
                 if(game.Manifest.Capacity==1) DrawStages(0);

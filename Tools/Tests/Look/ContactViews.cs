@@ -77,7 +77,7 @@ namespace Heliopause
             typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
             yield return Tap(Key.I);
             yield return Frames(100);
-            var flight=(Action<Keyboard,float>)typeof(Expedition).GetMethod("Flight",Instance).CreateDelegate(typeof(Action<Keyboard,float>),game);
+            var flight=(Action<Hands,float>)typeof(Expedition).GetMethod("Flight",Instance).CreateDelegate(typeof(Action<Hands,float>),game);
             var plants=game.weather.GetComponent<FloraField>();
             game.enabled=false;
             float dt=1/Setting("RATE",60);
@@ -110,7 +110,7 @@ namespace Heliopause
                 game.damage.Service();
                 // A broken frame shuts the engine down for every flight after it.
                 if(!game.EngineOn) game.HelmAction("Engine");
-                for(int i=0;i<600 && !game.DriveReady;i++) flight(keys,dt);
+                for(int i=0;i<600 && !game.DriveReady;i++) flight(game.Hands,dt);
                 game.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,height,pose*Vector3.forward*speed);
                 game.StopTurn(pose);
                 game.weather.Simulate(game,dt);
@@ -123,7 +123,7 @@ namespace Heliopause
                 {
                     var v=game.Local.Velocity;
                     var at=game.Local.Position;
-                    flight(keys,dt);
+                    flight(game.Hands,dt);
                     game.weather.Simulate(game,dt);
                     plants.Refresh(true);
                     var change=game.Local.Velocity-v;

@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -23,7 +22,7 @@ namespace Heliopause
         internal Vector3 NavTarget => FreightSelected?delivery.Value:ReturnPoint;
         public bool Headlamp {get;private set;}
 
-        void OnDash(Keyboard k,float dt)
+        void OnDash(Hands k,float dt)
         {
             if(!Riding) return;
             dash??=new TrikeDash(Frame,game);
@@ -40,21 +39,21 @@ namespace Heliopause
             if(delivery==null && place==null) goal=Goal.Job;
             bool controls=k!=null && CanDrive && !game.weather.DebugPanel.Open;
             var hit=dash.Aim(controls?k:null);
-            bool click=controls && Mouse.current?.leftButton.wasPressedThisFrame==true;
-            bool Pressed(Key key,TrikeDash.Key pad) => controls && (k[key].wasPressedThisFrame || click && hit==pad);
+            bool click=controls && k.Down(Act.Click);
+            bool Pressed(Act act,TrikeDash.Key pad) => controls && (k.Down(act) || click && hit==pad);
 
-            if(Pressed(Key.I,TrikeDash.Key.Power)) TogglePower();
-            if(Powered && Pressed(Key.L,TrikeDash.Key.Lamp))
+            if(Pressed(Act.Power,TrikeDash.Key.Power)) TogglePower();
+            if(Powered && Pressed(Act.Lamp,TrikeDash.Key.Lamp))
             {
                 Headlamp=!Headlamp;
                 game.SwitchSound(Headlamp);
             }
-            if(Pressed(Key.Tab,TrikeDash.Key.Page))
+            if(Pressed(Act.Page,TrikeDash.Key.Page))
             {
                 lifePage=!lifePage;
                 game.SwitchSound(lifePage);
             }
-            else if(lifePage ? controls && k.nKey.wasPressedThisFrame : Pressed(Key.N,TrikeDash.Key.Route))
+            else if(lifePage ? controls && k.Down(Act.Goal) : Pressed(Act.Goal,TrikeDash.Key.Route))
             {
                 if(lifePage)
                 {
@@ -215,10 +214,17 @@ namespace Heliopause
             return Key.None;
         }
 
-        internal Key Aim(Keyboard keyboard)
+        // The middle of each touch key, for a pointer that is moved by a stick.
+        void Marks(Camera eye,System.Collections.Generic.List<Vector2> into)
         {
-            var ray=game.pointer.DashRay(game.eyes,keyboard,Mouse.current,panel.Mount.position);
-            return keyboard!=null && panel.Hit(ray.origin,ray.direction,out var p)?At(p):Key.None;
+            foreach(var key in new Vector2[]{new(69,38),new(-69,-38),new(0,-38),new(69,-38)})
+                into.Add(eye.WorldToScreenPoint(panel.Mount.TransformPoint(key*.001f)));
+        }
+
+        internal Key Aim(Hands k)
+        {
+            var ray=game.pointer.DashRay(game.eyes,k,panel.Mount.position,Marks);
+            return k!=null && panel.Hit(ray.origin,ray.direction,out var p)?At(p):Key.None;
         }
 
         // Forward is always up. A tilted deck must not turn a grade into a
@@ -397,7 +403,7 @@ namespace Heliopause
         {
             bool over=available && hover==key;
             panel.Bar(x-32,y,64,23,over?cyan:rail);
-            panel.Text(x,y-4,text,12,over?Color.black:active?cyan:available?white:muted,true,58);
+            panel.Text(x,y-4,game.Hands.Bare(text),12,over?Color.black:active?cyan:available?white:muted,true,58);
         }
 
         internal void Hide()

@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using static UnityEngine.Mathf;
 using Rail=Heliopause.Lifeline.Rail;
 
@@ -260,19 +259,16 @@ namespace Heliopause
             pitch=Clamp(pitch-delta.y,-top,top);
         }
 
-        internal void Steer(Keyboard k,Mouse mouse)
+        internal void Steer(Hands k,bool grip)
         {
             float Axis(bool plus,bool minus) => (plus?1:0)-(minus?1:0);
-            if(!k.spaceKey.isPressed) kicked=false;
-            Steer(new Vector3(Axis(k.dKey.isPressed,k.aKey.isPressed),
-                Axis(k.spaceKey.isPressed && !kicked,k.cKey.isPressed || k.leftCtrlKey.isPressed),
-                Axis(k.wKey.isPressed,k.sKey.isPressed)),k.fKey.isPressed,
-                k.leftShiftKey.isPressed || k.rightShiftKey.isPressed,mouse?.leftButton.isPressed==true,
-                Axis(k.qKey.isPressed,k.eKey.isPressed));
-            if(k.rKey.wasPressedThisFrame) levelling=!Level;
+            if(!k.Held(Act.Rise)) kicked=false;
+            Steer(new Vector3(k.Side,Axis(k.Held(Act.Rise) && !kicked,k.Held(Act.Sink)),k.Go),
+                k.Held(Act.Reel),k.Held(Act.Still),grip && k.Held(Act.Click),k.Roll);
+            if(k.Down(Act.Level)) levelling=!Level;
             if(roll!=0) levelling=false;
-            if(k.spaceKey.wasPressedThisFrame && State==Phase.Adrift) kicked=Kick();
-            if(LineOptional && k.xKey.wasPressedThisFrame && State==Phase.Adrift && Line.On!=Rail.None)
+            if(k.Down(Act.Rise) && State==Phase.Adrift) kicked=Kick();
+            if(LineOptional && k.Down(Act.Brake) && State==Phase.Adrift && Line.On!=Rail.None)
             {
                 Line.Unclip();
                 voices.Unclip();
@@ -333,8 +329,8 @@ namespace Heliopause
             {
                 if(wish!=Vector3.zero && Gas>0)
                 {
-                    pull+=View*wish.normalized*Jet;
-                    Gas=Max(0,Gas-Jet*h);
+                    pull+=View*Vector3.ClampMagnitude(wish,1)*Jet;
+                    Gas=Max(0,Gas-Jet*Min(1,wish.magnitude)*h);
                 }
                 if(brake && Gas>0)
                 {
@@ -392,7 +388,7 @@ namespace Heliopause
             var look=View*Vector3.forward;
             var ahead=Vector3.ProjectOnPlane(look+View*Vector3.up*Max(0,-1.4f*Vector3.Dot(look,normal)),normal).normalized;
             climb=(ahead*wish.z+Vector3.ProjectOnPlane(View*Vector3.right,normal).normalized*wish.x).normalized;
-            float reach=climb==Vector3.zero?0:1;
+            float reach=climb==Vector3.zero?0:Min(1,wish.magnitude);
             cadence=Repeat(cadence+h*reach*1.1f,1);
             var target=climb*(reach*.72f*(1+.35f*Sin(4*PI*cadence)))+normal*Clamp((Arm-gap)*2.2f,-.5f,.5f);
             speed=Vector3.MoveTowards(speed,target,3.4f*h);

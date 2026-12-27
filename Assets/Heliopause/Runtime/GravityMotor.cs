@@ -6,10 +6,13 @@ namespace Heliopause
     // still ship-relative, so sweep the same walking capsule along gravity.
     internal sealed class GravityMotor
     {
-        const float Skin=.007f, Walkable=.70f, StairLimit=.45f;
+        // Three faces meet at every corner of a box, and however a ship lies one
+        // of them is no steeper than 55 degrees. Boots that hold on to 60 always
+        // find a foothold on a hull.
+        const float Skin=.007f, Walkable=.70f, StairLimit=.45f, HullLimit=.5f;
         readonly Expedition game;
         readonly CharacterController capsule;
-        readonly Transform body;
+        readonly Transform body, ship;
         Vector3 Up => body.up;
         float Radius => capsule.radius;
         float Height => capsule.height;
@@ -19,6 +22,7 @@ namespace Heliopause
             this.capsule=capsule;
             this.game=game;
             body=capsule.transform;
+            ship=game.Model ? game.Model.transform.parent.Find(KestrelWalk.StructureName) : null;
         }
 
         public static Quaternion Level(Vector3 up)
@@ -60,9 +64,70 @@ namespace Heliopause
         internal bool WalkableFace(in RaycastHit hit)
         {
             float slope=Vector3.Dot(hit.normal,Up);
-            return slope>=Walkable || slope>=StairLimit &&
+            return slope>=Walkable || slope>=HullLimit && Hull(hit.collider) || slope>=StairLimit &&
                 (game.steps.IsTread(hit) || game.ObservedRamp?.IsTread(hit)==true);
         }
+
+        // The plates of a ship, from outside. Aboard the usual limits hold.
+        internal bool Hull(Collider shape) => game.Outside && shape is BoxCollider && ship && shape.transform.IsChildOf(ship);
+
+        // How fast a suit slips down a face that is too steep to stand on.
+        internal bool Slipping {get; private set;}
+        internal const float SlipSpeed=4;
+
+        // A ship that settles, or a pilot who stands up under a wing, can leave
+        // the suit inside a plate. Sweeps miss the shape they start in, so it
+        // would sink through the hull. Push it out the shortest way.
+        readonly Collider[] touching=new Collider[16];
+        public void PushOut(float dt)
+        {
+            // A shallow slide along a plate wears the skin away. Small overlaps go at
+            // once, before a sweep can miss the plate, deep ones at a walking pace.
+            const float slack=.002f;
+            float budget=Mathf.Max(.03f,3*dt);
+            for(int turn=0;turn<6 && budget>0;turn++)
+            {
+                var feet=body.position;
+                int count=Physics.OverlapCapsuleNonAlloc(feet+Up*Radius,feet+Up*(Height-Radius),Radius-slack,touching,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                float deepest=slack;
+                var way=Vector3.zero;
+                for(int i=0;i<count;i++)
+                    if(Hull(touching[i]) && Physics.ComputePenetration(capsule,feet,body.rotation,touching[i],
+                        touching[i].transform.position,touching[i].transform.rotation,out var out_,out float depth) && depth>deepest)
+                        (deepest,way)=(depth,out_);
+                if(way==Vector3.zero) return;
+                float push=Mathf.Min(deepest+Skin*.5f,budget);
+                body.position=feet+way*push;
+                budget-=push;
+            }
+        }
+
+        // The top edge that a pilot in front of a plate can pull up onto.
+        public bool Ledge(Vector3 way,float reach,float standing,out Vector3 landing)
+        {
+            landing=default;
+            way=Vector3.ProjectOnPlane(way,Up).normalized;
+            if(way==Vector3.zero) return false;
+            var feet=body.position;
+            for(float ahead=Radius+.1f;ahead<Radius+.75f;ahead+=.1f)
+            {
+                if(!Physics.Raycast(feet+way*ahead+Up*(reach+.1f),-Up,out var top,reach-.35f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || !Hull(top.collider) || !WalkableFace(top)) continue;
+                // The rounded foot of the capsule rests higher on a slope.
+                landing=top.point+Up*(Radius*(1/Vector3.Dot(top.normal,Up)-1)+2*Skin);
+                float rise=Vector3.Dot(landing-feet,Up);
+                if(rise>reach) continue;
+                // Up along the plate, then over the lip in front.
+                if(!Clear(landing,standing) || Sweep(feet+Up*Skin,Up,rise+.12f,out _) ||
+                    Sweep(feet+Up*(rise+.1f),way,ahead,out _)) continue;
+                return true;
+            }
+            return false;
+        }
+
+        bool Clear(Vector3 feet,float height) => !Physics.CheckCapsule(feet+Up*(Radius+Skin),feet+Up*(height-Radius),Radius-Skin,
+            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
 
         // Turning the standing capsule from deck-up to gravity-up at the
         // hatch can bury its lower sphere in the sill. Sweeps starting
@@ -141,6 +206,7 @@ namespace Heliopause
             bool falling=rise<=0;
             var vertical=falling ? -Up : Up;
             float dy=Mathf.Abs(rise);
+            Slipping=false;
             // A centre ray can miss the tread beneath the rounded capsule on
             // a steep descent. Snap only grounded steps to reachable support.
             if(Sweep(feet,vertical,falling ? Mathf.Max(stepHeight,dy) : dy,out var hit))
@@ -148,10 +214,49 @@ namespace Heliopause
                 float contact=Mathf.Max(0,hit.distance-Skin);
                 if(!falling) flags|=CollisionFlags.Above;
                 else if(Supported(feet+vertical*contact,hit,stepHeight)) flags|=CollisionFlags.Below;
+                float left=dy-contact;
                 dy=(flags&CollisionFlags.Below)!=0 ? contact : Mathf.Min(contact,dy);
+                if(falling && left>0 && (flags&CollisionFlags.Below)==0)
+                {
+                    feet+=vertical*dy;
+                    body.position=Slip(feet,left,hit.normal,stepHeight,ref flags);
+                    return flags;
+                }
             }
             body.position=feet+vertical*dy;
             return flags;
+        }
+
+        // Too steep to stand on: slide down the face. Two faces that meet in a
+        // groove hold the suit, and that counts as standing.
+        Vector3 Slip(Vector3 feet,float length,Vector3 face,float stepHeight,ref CollisionFlags flags)
+        {
+            var start=feet;
+            var first=face;
+            float wanted=length;
+            for(int i=0;i<3 && length>1e-5f;i++)
+            {
+                var way=Vector3.ProjectOnPlane(-Up,face);
+                if(i>0)
+                {
+                    var groove=Vector3.Cross(first,face);
+                    if(groove.sqrMagnitude>1e-4f) way=Vector3.Project(-Up,groove.normalized);
+                }
+                if(way.sqrMagnitude<1e-4f) break;
+                float slope=way.magnitude;
+                way/=slope;
+                length*=slope;
+                if(!Sweep(feet,way,length,out var next)) { feet+=way*length; length=0; break; }
+                float free=Mathf.Clamp(next.distance-Skin,0,length);
+                feet+=way*free;
+                length-=free;
+                if(Supported(feet,next,stepHeight)) { flags|=CollisionFlags.Below; return feet; }
+                first=face;
+                face=next.normal;
+            }
+            if(Vector3.Dot(start-feet,Up)<wanted*.02f) flags|=CollisionFlags.Below;
+            else Slipping=true;
+            return feet;
         }
     }
 }

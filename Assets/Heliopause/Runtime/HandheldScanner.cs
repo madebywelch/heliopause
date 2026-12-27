@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -96,7 +95,7 @@ namespace Heliopause
             if(!surface) Reset();
             var ray=new Ray(eye.position,eye.forward);
             var forward=game.Rotation*eye.forward;
-            bool aiming=Mouse.current?.rightButton.isPressed==true && (surface || (game.Model && !game.Outside));
+            bool aiming=game.Hands.Held(Act.Inspect) && (surface || (game.Model && !game.Outside));
             Steadiness=!aiming?0:Mathf.MoveTowards(Steadiness,Vector3.Angle(held,forward)<=Swing*dt?1:0,dt/Rest);
             held=forward;
             if(aiming) Identify(game,ray,surface);

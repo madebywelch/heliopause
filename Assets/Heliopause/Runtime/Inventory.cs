@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -334,36 +333,58 @@ namespace Heliopause
             return new Rect(x+36+91*(slot%BeltSize),y+(slot<BeltSize?481:145+91*(slot/BeltSize-1)),84,84);
         }
 
-        void ReadPointer(Mouse mouse,bool shift)
+        void ReadPointer(Expedition game,Hands k)
         {
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
-            if(mouse==null || scale<=0 || !Application.isFocused && !Application.isBatchMode)
+            if(!k.Pointing || scale<=0 || !Application.isFocused && !Application.isBatchMode)
             {
                 Hover=-1;
                 CancelDrag();
                 return;
             }
-            var pos=mouse.position.ReadValue();
+            var pos=k.Point;
             Pointer=new Vector2(pos.x,Screen.height-pos.y)/scale;
             Hover=-1;
             for(int i=0;i<(Beside!=null?Total:SlotCount);i++)
                 if(SlotRect(i,Screen.width/scale,Screen.height/scale).Contains(Pointer)) { Hover=i; break; }
-            if(mouse.rightButton.wasPressedThisFrame) { CancelDrag(); return; }
-            if(mouse.leftButton.wasPressedThisFrame)
+            if(k.OnPad && ReadPad(game,k)) return;
+            if(k.Down(Act.Inspect)) { CancelDrag(); return; }
+            if(k.Down(Act.Click))
             {
-                if(shift && Dragging<0 && Hover>=0) { Selected=Hover; SendAcross(Hover); return; }
+                if(k.Held(Act.Across) && Dragging<0 && Hover>=0) { Selected=Hover; SendAcross(Hover); return; }
                 BeginDrag(Hover);
             }
             if(Dragging<0) return;
             Moving|=(Pointer-pressed).sqrMagnitude>16;
-            if(mouse.leftButton.wasReleasedThisFrame) Drop(Hover);
+            if(k.Up(Act.Click)) Drop(Hover);
         }
 
-        static int Shortcut(Keyboard keyboard)
+        // A controller shows what it rests on, and lifts and sets down with
+        // two presses instead of a drag.
+        bool ReadPad(Expedition game,Hands k)
         {
-            for(int i=0;i<BeltSize;i++)
-                if(keyboard[Key.Digit1+i].wasPressedThisFrame || keyboard[Key.Numpad1+i].wasPressedThisFrame) return i;
-            return -1;
+            if(Dragging<0 && !At(Hover).Empty) Selected=Hover;
+            if(Hover<0) return false;
+            if(k.Down(Act.Lift) || k.Down(Act.Equip) && Dragging>=0)
+            {
+                if(Dragging>=0) Drop(Hover);
+                else Moving=BeginDrag(Hover);
+            }
+            else if(k.Down(Act.Send)) SendAcross(Hover);
+            else if(k.Down(Act.Equip)) Use(game,Hover);
+            return k.Down(Act.Lift) || k.Down(Act.Send) || k.Down(Act.Equip);
+        }
+
+        // Hands empty, then every tool on the belt. Air bottles are not held.
+        void Change(Expedition game,int way)
+        {
+            int held=equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped), at=held;
+            for(int i=0;i<=BeltSize;i++)
+            {
+                at=(at+1+way+BeltSize+1)%(BeltSize+1)-1;
+                if(at<0 || this[at] is not (Tool.None or Tool.Cartridge)) break;
+            }
+            if(at!=held) Use(game,at<0?held:at);
         }
 
         internal void Unlock(Expedition game,HomeSite site,ushort locker)
@@ -387,7 +408,7 @@ namespace Heliopause
             Inspect(game,0);
         }
 
-        internal bool Handle(Expedition game,Keyboard k)
+        internal bool Handle(Expedition game,Hands k)
         {
             if(game.Seat!=place)
             {
@@ -407,19 +428,19 @@ namespace Heliopause
             {
                 // Somebody took the locker down while it was open.
                 if(LockerSite!=null && !LockerSite.Lockers.ContainsKey(Locker)) { Close(game); return true; }
-                if(k.escapeKey.wasPressedThisFrame && Dragging>=0) CancelDrag();
-                else if(k.escapeKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame) Close(game);
+                if(k.Down(Act.Menu) && Dragging>=0) CancelDrag();
+                else if(k.Down(Act.Menu) || k.Down(Act.Pack)) Close(game);
                 else
                 {
-                    ReadPointer(Mouse.current,k.shiftKey.isPressed);
-                    int slot=Shortcut(k);
+                    ReadPointer(game,k);
+                    int slot=Hands.Digit(BeltSize);
                     if(slot>=0) Use(game,slot);
                 }
                 return true;
             }
-            if(game.Paused || Mouse.current==null) Scoped=false;
-            if(game.Paused || k.escapeKey.wasPressedThisFrame) return false;
-            if(k.tabKey.wasPressedThisFrame && OnFoot(game))
+            if(game.Paused || !k.Pointing) Scoped=false;
+            if(game.Paused || k.Down(Act.Menu)) return false;
+            if(k.Down(Act.Pack) && OnFoot(game))
             {
                 Show(game);
                 if(game.AtStores)
@@ -431,8 +452,11 @@ namespace Heliopause
             }
             // The builder's part strip borrows the digits while it is open.
             if(game.Build?.Digits(k)==true) return false;
-            int shortcut=Shortcut(k);
+            int shortcut=Hands.Digit(BeltSize), step=(k.Down(Act.NextTool)?1:0)-(k.Down(Act.PrevTool)?1:0);
+            if(k.Down(Act.Refill)) shortcut=Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==Tool.Cartridge);
             if(shortcut>=0) Use(game,shortcut);
+            else if(step!=0) Change(game,step);
+            else if(k.Down(Act.Away) && equipped!=Tool.None) { Stow(); game.SwitchSound(false); }
             // A live shortcut must not skip a frame of movement or life support.
             return false;
         }
@@ -451,12 +475,13 @@ namespace Heliopause
 
         bool KitButton(Rect r,string label,bool primary=false)
         {
-            bool hover=r.Contains(Event.current.mousePosition);
+            game.Hands.Offer(r,primary);
+            bool hover=game.Hands.On(r);
             var accent=hover?Ivory:Brass;
             Plate(r,primary?accent:hover?Lip:Graphite);
             if(!primary) Plate(r,hover?Ivory:SteelText,5,1);
             Text(r.x,r.y+(r.height-31)*.5f,label,17,primary?Inset:Ivory,r.width,true);
-            return GUI.Button(r,GUIContent.none,GUIStyle.none);
+            return game.Hands.Push(r);
         }
 
         void KitImage(Inventory.Tool item,Rect r)
@@ -493,6 +518,7 @@ namespace Heliopause
         void InventorySlot(Inventory kit,int i)
         {
             var r=Inventory.SlotRect(i,Inventory.Width,Inventory.Height);
+            game.Hands.Offer(r,i==kit.Selected);
             var stack=kit.At(i);
             var item=stack.Item;
             bool empty=stack.Empty;
@@ -527,6 +553,7 @@ namespace Heliopause
         void DrawInventory(float w,float h)
         {
             var kit=game.Pack;
+            game.Hands.Page(4);
             Fill(0,0,w,h,new Color(.002f,.003f,.004f,.68f));
             GUI.BeginGroup(new Rect((w-Inventory.Width)*.5f,(h-Inventory.Height)*.5f,Inventory.Width,Inventory.Height));
             var pane=new Rect(0,0,Inventory.Width,Inventory.Height);
@@ -567,7 +594,7 @@ namespace Heliopause
             GUI.EndGroup();
             if(kit.Moving)
             {
-                var pos=kit.Pointer;
+                var pos=kit.Pointer+(game.Hands.OnPad?new Vector2(26,-26):Vector2.zero);
                 var tile=new Rect(pos.x-46,pos.y-46,92,92);
                 Plate(tile,Graphite);
                 Plate(tile,Brass,5,2);

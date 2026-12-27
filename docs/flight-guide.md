@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0056 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0057 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -303,7 +303,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | Either Option or Alt | | Hold to use the pointer |
 | Hold right click | Inspect | Look around and inspect |
 | W A S D | Walk, either Shift to move faster | Go, brake and reverse, or strafe, in the air and afloat |
-| Space | Jump, steer lightly with W A S D, or climb aboard | Lift off or climb |
+| Space | Jump, steer lightly with W A S D, climb aboard or up an edge of the hull | Lift off or climb |
 | Either Ctrl | Hold to crouch | Left Ctrl descends |
 | B | Toggle steps from inside | Toggle steps on land |
 | C | | Descend |
@@ -335,6 +335,40 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | Esc | Pause, settings and controls | Pause, settings and controls |
 | Shift + Esc | Return to a window and release the mouse | Return to a window and release the mouse |
 
+### Controller
+
+Plug in a PlayStation controller with a cable, or pair it, and press any button. Nothing has to be set up. Keyboard and mouse keep working beside it, and whatever you used last decides whether the hints show keys or buttons. An Xbox controller works the same way with its own names. **Options** shows the layout as a picture, with the speeds and the up and down of both sticks beside it.
+
+| Button | On foot | At the helm | In a vehicle | With the builder |
+| --- | --- | --- | --- | --- |
+| Left stick | Walk, by degree | Go, back up, slide | Steer | Walk |
+| Press left stick | Run | Boost | | Run |
+| Right stick | Look | Steer | Look | Look |
+| Press right stick | Outside camera | Outside camera | | Copy a part |
+| **R2** / **L2** | Use what you aim at / look closely | Up / down, by degree | Go / back up, by degree | Place / hold to take down |
+| **R1** / **L1** | Next / previous tool | Roll right / left | Look closely / life or navigation | Next / previous part |
+| **Cross** | Jump | Cruise | | Jump |
+| **Circle** | Crouch | Hold to brake to a stop and hold. Again to let go | Brake | Tap to put the tool away, hold for a new home |
+| **Square** | Use | Use the screens | Use the display | Use |
+| **Triangle** | Ride, repair, name. Hold to right a vehicle that rolled over | Leave the chair, hold in flight | Get off | Move a part |
+| Up | Inventory | Landing gear | Headlight | Colour |
+| Left | Hold for the hull scan | Engines, hold to cut them in flight | Motor | Turn the part |
+| Right | Charger and air, winch at the ramp switch | Hold to warp, press to cancel the approach | Next target | Turn the part |
+| Down | List with everything else | List with everything else | List with everything else | List with everything else |
+| **Touchpad** | Map | Map | Map | Map |
+| **Create** | Take a picture | Take a picture | Take a picture | Take a picture |
+| **Options** | Pause | Pause | Pause | Pause |
+
+- **The list.** Down opens it, up and down choose, **Cross** does it and **Circle** closes it. It holds what has no button of its own there: the stern ramp, level the ship, speed limit, 30× time, life scan, hull scan, boarding steps, suit refill, marking a spot, crew, test menu, sound names and what is new. You keep flying while it is open.
+- **The screens.** **Square** at the helm brings a pointer that the right stick moves. It slows down over a key and settles on it. The directions jump from key to key. **Cross**, **Square** or **R1** presses, so you can hold **R1** and turn the speed dial. Push against the edge to turn your head. **Circle** puts the pointer away.
+- **Outside in orbit.** Hold **L2** to haul in along the line and **R2** to hold on to the hull. The left stick fires the gas jets by degree, or climbs while you hold on. **Cross** pushes off or goes up, **Square** goes down, **Circle** brakes with gas, **L1** and **R1** roll and **Triangle** levels with the ship. Right looks closely. Hull scan, inventory, map and list stay where they are on foot. While the air rushes out, **Circle** braces you.
+- **Menus.** Directions or left stick move, **Cross** chooses, **Circle** goes back. Left and right move a slider. In the inventory **Square** picks up and puts down and **Triangle** sends across.
+- **Map.** The left stick moves the pointer, the right stick turns the globe, **R2** and **L2** zoom, **R1** and **L1** go through the worlds. **Cross** chooses, twice on a world to go closer. **Square** names the place under the pointer and **Triangle** marks where you stand. Every place gets a name by itself. Only a name of your own needs the keyboard.
+- A cruise ignores a light touch of the left stick, and a warp approach a light touch of either.
+- If the controller goes away in solo flight, the game pauses. Behind another window the game does not listen to it.
+
+On an Xbox controller **View** opens the map and pictures are in the list.
+
 On macOS, start through the launcher to open a 1280×800 window. From build 0017, **Shift + Esc** opens the menu even from the map or inventory. **Esc** also works after hull or oxygen loss. Switching away releases the mouse and pauses solo play. Multiplayer continues.
 
 Without a wheel, scroll with two fingers on a trackpad or use **SPD-** and **SPD+** beside the Flight screen. **Switches and warnings** controls the spoken terrain alerts. Settings save locally when you start or resume a flight. The frame rate appears by default and updates every half second.
@@ -350,6 +384,8 @@ Cutting the engines leaves gravity and air resistance acting on the ship. A nose
 A hard ground strike cuts thrust. The engines stay on and **Space** or **H** brings the lift back. Loose soil slows a skid more quickly than exposed rock, and a glancing impact can still carry the ship a long way. A hard crash drives the ship into soil, sand or snow and leaves it there. A ship that hits a cliff falls out of it.
 
 To leave a buried ship, look at the hatch and press **E**. The first press digs away any ground that covers it, the next takes you out. Press **E** beside the wreck to climb aboard again. If the frame has failed, press **F** at the hatch to brace it. Then start the engines and hold **Space** until the hull pulls free and levels out. **Shift** pulls harder.
+
+You can climb all over the ship, however it lies. Boots hold on slopes up to 60 degrees, and you slide down anything steeper. Face an edge up to 2.3 m above you and press **Space** to pull yourself up.
 
 The 2,400 kWh pack supplies 4,800 kW at full main thrust before maneuvering and service loads. Cabin lamps draw 2 W each. The Landing circuit draws 560 W, Porch draws 40 W and engineering diagnostics draw 16 W. Interplanetary warp adds 6,400 kW. At zero charge the drives, instruments, lights and ventilation shut down. The reactor charges the pack whenever generation exceeds demand. A new session starts a fresh flight.
 

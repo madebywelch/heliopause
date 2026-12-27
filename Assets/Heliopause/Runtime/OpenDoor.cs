@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using Rail=Heliopause.Lifeline.Rail;
 using Room=Heliopause.ShipAir.Room;
@@ -98,7 +97,7 @@ namespace Heliopause
         // Drives and time come to rest before anyone is over the sill, also while
         // the captain reads the map or has left the chair with cruise on. Every
         // key that would move the ship then says why it does not.
-        void Guard(Keyboard k)
+        void Guard(Hands k)
         {
             if(!CrewOutside) return;
             if(Cruising || Warp!=1 || Holding || Leveling || Route.Assisting)
@@ -106,11 +105,8 @@ namespace Heliopause
                 Safe();
                 Notify("Drives safe. Crew outside.");
             }
-            if(k==null) return;
-            foreach(var key in flightKeys) if(k[key].wasPressedThisFrame) { Notify(DrivesLocked); return; }
+            if(k?.Grabbed==true) Notify(DrivesLocked);
         }
-        static readonly Key[] flightKeys={Key.W,Key.A,Key.S,Key.D,Key.Q,Key.E,Key.X,Key.Space,Key.C,Key.LeftCtrl,Key.LeftShift,
-            Key.UpArrow,Key.DownArrow,Key.LeftArrow,Key.RightArrow};
 
         void TickSpaceDoor(float dt)
         {

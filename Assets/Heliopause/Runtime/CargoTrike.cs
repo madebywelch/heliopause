@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -69,7 +68,7 @@ namespace Heliopause
             SwitchSound(true);
         }
 
-        void TickTrike(Keyboard k,float dt)
+        void TickTrike(Hands k,float dt)
         {
             EnsureVehicles();
             Garage.Tick();
@@ -85,8 +84,8 @@ namespace Heliopause
             // A rescue can take the driver out between two frames. They still
             // have to be stood up beside the vehicle they were in.
             var ride=Seat==Station.Riding ? driving : null;
-            bool service=Seat==Station.Walking && focus is Use.Vehicle or Use.Cell or Use.Freight && k!=null && k.rKey.wasPressedThisFrame;
-            if(Seat==Station.Walking && focus==Use.Stern && k!=null && k.rKey.wasPressedThisFrame) Winch();
+            bool service=Seat==Station.Walking && focus is Use.Vehicle or Use.Cell or Use.Freight && k?.Down(Act.Service)==true;
+            if(Seat==Station.Walking && focus==Use.Stern && k?.Down(Act.Service)==true) Winch();
             foreach(var vehicle in Vehicles)
             {
                 if(vehicle==ride) continue;
@@ -97,19 +96,24 @@ namespace Heliopause
                 vehicle.ServiceDisplay();
             }
             if(ride==null) return;
-            if(k!=null && Mouse.current is Mouse mouse)
+            if(k?.Pointing==true)
             {
-                float zoom=mouse.rightButton.isPressed?27:ViewAngle;
+                float zoom=k.Held(Act.Inspect)?27:ViewAngle;
                 eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,zoom,1-Mathf.Exp(-16*dt));
-                if(!pointer.Free && !HelmPointer.Option(k,mouse))
+                if(!pointer.Free && !HelmPointer.Option(k))
                 {
-                    var look=mouse.delta.ReadValue()*(Settings.look*eyes.fieldOfView/ViewAngle);
+                    var look=(Hands.Swing*Settings.look+k.Gaze(Settings,dt))*(eyes.fieldOfView/ViewAngle);
                     yaw=Mathf.Clamp(yaw+look.x,-172,172);
                     pitch=Mathf.Clamp(pitch-look.y,-63,72);
                 }
-                if(mouse.leftButton.wasPressedThisFrame) SetPointer(false);
+                else
+                {
+                    yaw=Mathf.Clamp(yaw+pointer.Pan.x*dt,-172,172);
+                    pitch=Mathf.Clamp(pitch-pointer.Pan.y*dt,-63,72);
+                }
+                if(k.Down(Act.Click)) SetPointer(false);
             }
-            if(k!=null && ride.CanDrive && k.fKey.wasPressedThisFrame && !ride.TryLeave(motor,out string reason)) Notify(reason,1.7f);
+            if(k!=null && ride.CanDrive && k.Down(Act.Dismount) && !ride.TryLeave(motor,out string reason)) Notify(reason,1.7f);
             ride.Tick(k,dt);
             if(ride.Riding)
             {

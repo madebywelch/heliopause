@@ -79,7 +79,7 @@ namespace Heliopause
             while(t<seconds-1e-4f)
             {
                 t+=dt;
-                rover.Tick(Keyboard.current,dt);
+                rover.Tick(game.Hands,dt);
                 if(until?.Invoke()==true) break;
             }
             Press();
@@ -600,7 +600,7 @@ namespace Heliopause
             for(;t<14 && trike.Root.position.z>toe-2;t+=1/60f)
             {
                 Press(Key.W);
-                trike.Tick(Keyboard.current,1/60f);
+                trike.Tick(game.Hands,1/60f);
                 if(trike.Guide.Contains("blocked")) stuck++;
             }
             Press();
@@ -654,7 +654,7 @@ namespace Heliopause
                 for(int k=random.Next(20,90);k>0 && !rover.Loose;k--)
                 {
                     long was=GC.GetAllocatedBytesForCurrentThread(),start=Stopwatch.GetTimestamp();
-                    rover.Tick(Keyboard.current,1f/60);
+                    rover.Tick(game.Hands,1f/60);
                     ticks+=Stopwatch.GetTimestamp()-start;
                     heap+=GC.GetAllocatedBytesForCurrentThread()-was;
                     frames++;

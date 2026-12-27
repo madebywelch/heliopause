@@ -53,7 +53,8 @@ namespace Heliopause
             float x=feet.x,z=feet.z;
             if(sounder && z < -9.35f)
                 return z < -17.6f || feet.y < -.22f || feet.y>2.65f || Mathf.Abs(x)>2.18f;
-            if(feet.y<-.3f || z < -9.68f || z>13.08f) return true;
+            // Nobody aboard stands higher than the headliner, even upside down.
+            if(feet.y<-.3f || feet.y>2.75f || z < -9.68f || z>13.08f) return true;
             if(z < -5.424f) return Mathf.Abs(x)>2.06f || feet.y>2.13f;
             if(z < -1.36f)
                 return feet.y>2.17f || x < -3.66f || x>(z < -2.9f ? Seal : 3.67f);
@@ -63,7 +64,9 @@ namespace Heliopause
                 var b=Stations[i];
                 if(z>b.z) continue;
                 float t=Mathf.InverseLerp(a.z,b.z,z);
-                return Mathf.Abs(x)>Mathf.Lerp(a.beam,b.beam,t) ||
+                // Boots inside stay a shoulder's width off the wall. Whoever stands on the
+                // flank of a wreck, in the recess of a window, is a little within its outline.
+                return Mathf.Abs(x)>Mathf.Lerp(a.beam,b.beam,t)-.55f ||
                     feet.y>Mathf.Lerp(a.crown,b.crown,t);
             }
             return true;
@@ -80,6 +83,7 @@ namespace Heliopause
             structure.Bridge();
             structure.Saloon();
             structure.Aft(sounder);
+            WalkHull.Build(root,sounder);
             if(!sounder) return;
             Sounder.BuildWalk(root);
             Engineering.BuildBulkhead(root);

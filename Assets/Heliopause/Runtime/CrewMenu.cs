@@ -37,6 +37,7 @@ namespace Heliopause
                 GUI.FocusControl(null);
             }
             lastCrewDraw=Time.frameCount;
+            game.Hands.Page(game.AtTitle?5:6);
             // Network names and messages are always plain text.
             bool rich=face.richText;
             face.richText=false;
@@ -73,11 +74,12 @@ namespace Heliopause
         void CrewTab(CrewSession crew,float x,string label,bool join)
         {
             var r=new Rect(x,100,221,46);
-            bool selected=joinFlight==join,hover=r.Contains(Event.current.mousePosition);
+            game.Hands.Offer(r);
+            bool selected=joinFlight==join,hover=game.Hands.On(r);
             Fill(x,r.y,r.width,r.height,selected?new Color(.019f,.086f,.098f):hover?dim:ink);
             Fill(x,r.yMax-2,r.width,2,selected?water:hover?muted:line);
             Text(x,r.y+7,label,17,selected?water:hover?frost:muted,r.width,true);
-            if(GUI.Button(r,GUIContent.none,GUIStyle.none) && !selected)
+            if(game.Hands.Push(r) && !selected)
             {
                 if(join)
                 {

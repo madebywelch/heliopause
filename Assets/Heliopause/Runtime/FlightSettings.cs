@@ -10,6 +10,9 @@ namespace Heliopause
         public float look=.26f, steering=1, volume=.86f, engine=.8f, ambience=.85f, cues=.85f;
         public float music=.65f;
         public bool steer=true, inverted;
+        // The controller has its own speeds and its own sense of up. Nothing vibrates yet.
+        public float padLook=1, padSteer=1;
+        public bool padInvertLook, padInvertSteer, vibration=true;
 
         // Batch runs exercise real sources and mixers. Mute only the final
         // output, including play-on-awake sources before the first scene.
@@ -46,6 +49,8 @@ namespace Heliopause
                 float.IsFinite(value)?Mathf.Clamp(value,min,max):fallback;
             options.look=Bounded(options.look,.26f,.05f,.65f);
             options.steering=Bounded(options.steering,1,.35f,1.8f);
+            options.padLook=Bounded(options.padLook,1,.3f,2);
+            options.padSteer=Bounded(options.padSteer,1,.3f,2);
             options.volume=Bounded(options.volume,.86f);
             options.engine=Bounded(options.engine,.8f);
             options.music=Bounded(options.music,.65f);

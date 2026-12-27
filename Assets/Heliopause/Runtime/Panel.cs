@@ -123,6 +123,7 @@ namespace Heliopause
 
         public void Text(float x,float y,string text,float size,Color c,bool center=false,float width=0)
         {
+            text=Hands.Print(text);
             float scale=size/64;
             if(center || width>0)
             {

@@ -1256,9 +1256,9 @@ namespace Heliopause
             Check(contacts.Count==12 && kept.Length==10 && kept[0].What=="Thing 11" && kept[9].What=="Thing 2" && kept[0].Speed==13,
                 "the last ten contacts are kept by name, each with its hardest blow");
 
-            var flight=(Action<Keyboard,float>)typeof(Expedition).GetMethod("Flight",
+            var flight=(Action<Hands,float>)typeof(Expedition).GetMethod("Flight",
                 System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
-                .CreateDelegate(typeof(Action<Keyboard,float>),e);
+                .CreateDelegate(typeof(Action<Hands,float>),e);
             var plants=e.weather.GetComponent<FloraField>();
             int home=OceanWorld.World;
             double latitude=e.Local.Latitude,longitude=e.Local.Longitude,altitude=e.Local.Position.y;
@@ -1294,7 +1294,7 @@ namespace Heliopause
                     e.damage.Service();
                     // A crash cuts the thrust, and a broken frame the engine, for every flight after it.
                     if(!e.EngineOn) e.HelmAction("Engine");
-                    for(int i=0;i<300 && !e.DriveReady;i++) flight(keyboard,dt);
+                    for(int i=0;i<300 && !e.DriveReady;i++) flight(e.Hands,dt);
                     typeof(Expedition).GetProperty("ThrustCut").GetSetMethod(true).Invoke(e,new object[]{false});
                     e.StopTurn(course);
                     e.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,height,course*Vector3.forward*speed);
@@ -1307,7 +1307,7 @@ namespace Heliopause
                     {
                         var before=e.Local.Velocity;
                         float level=e.Local.Position.y;
-                        flight(keyboard,dt);
+                        flight(e.Hands,dt);
                         double x=e.Latitude*OceanWorld.Radius,z=e.SurfaceAngle*OceanWorld.Radius;
                         float change=(e.Local.Velocity-before).magnitude,air=level-2.2f-Under(x,z);
                         // The shore moves the sea level under a low hull, never one in the air.
@@ -1442,13 +1442,13 @@ namespace Heliopause
             InputSystem.RemoveDevice(wheel);
 
             // Fly at one fixed step so distances do not depend on the editor.
-            var flight=(Action<Keyboard,float>)typeof(Expedition).GetMethod("Flight",
+            var flight=(Action<Hands,float>)typeof(Expedition).GetMethod("Flight",
                 System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
-                .CreateDelegate(typeof(Action<Keyboard,float>),e);
+                .CreateDelegate(typeof(Action<Hands,float>),e);
             void Fly(float seconds,params Key[] keys)
             {
                 Press(keys);
-                for(int i=0;i<seconds*60;i++) flight(keyboard,1f/60);
+                for(int i=0;i<seconds*60;i++) flight(e.Hands,1f/60);
             }
             var origin=e.Local;
             double latitude=origin.Latitude,longitude=origin.Longitude,altitude=origin.Position.y;
@@ -4292,7 +4292,7 @@ namespace Heliopause
                     for(int i=0;i<180 && Delta().magnitude>.026f;i++)
                     {
                         body.rotation=e.Feet.Facing(Mathf.Atan2(Delta().x,Delta().y)*Mathf.Rad2Deg);
-                        e.Feet.Walk(keyboard,1f/60,true);
+                        e.Feet.Walk(e.Hands,1f/60,true);
                         clear &= e.Feet.Grounded && !e.Outside && !e.Feet.Crouched;
                     }
                     if(Delta().magnitude>.026f){clear=false;break;}
@@ -4758,9 +4758,9 @@ namespace Heliopause
 
             // Replay the same powered skid at a fixed step, regardless of editor frame rate.
             var site=LandingSite.Find(14u);
-            var flight=(Action<Keyboard,float>)typeof(Expedition).GetMethod("Flight",
+            var flight=(Action<Hands,float>)typeof(Expedition).GetMethod("Flight",
                 System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
-                .CreateDelegate(typeof(Action<Keyboard,float>),e);
+                .CreateDelegate(typeof(Action<Hands,float>),e);
             const float dt=1f/60;
             e.StopTurn(site.Pose);
             e.SetLimiter(1);
@@ -4949,6 +4949,8 @@ namespace Heliopause
             InputSystem.settings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
             CheckShotNumbers();
             CheckChangeList();
+            var faults=Hands.Faults();
+            Check(faults.Count==0,"every action has a key and a button on the controller"+string.Join(". ",faults));
             CheckFreight(e);
             CheckGeneratedStart(e);
             if(Kestrel.Active)
@@ -7127,13 +7129,13 @@ namespace Heliopause
                 // collision capsule should travel without input.
                 e.Feet.Reset();
                 Physics.SyncTransforms();
-                for(int i=0;i<30;i++) e.Feet.Walk(keyboard,1f/60,false);
+                for(int i=0;i<30;i++) e.Feet.Walk(e.Hands,1f/60,false);
                 var planted=e.transform.position;
                 int contacts=e.Feet.Contacts;
                 float worst=0;
                 for(int i=0;i<120;i++)
                 {
-                    e.Feet.Walk(keyboard,1f/60,false);
+                    e.Feet.Walk(e.Hands,1f/60,false);
                     worst=Mathf.Max(worst,Vector3.ProjectOnPlane(e.transform.position-planted,e.transform.up).magnitude);
                 }
                 Check(e.Outside && e.Feet.Grounded && exposure.WindLoad.sqrMagnitude>0 &&

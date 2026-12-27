@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Text;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -39,6 +38,7 @@ namespace Heliopause
         readonly List<Rect> captions=new();
         readonly List<(Vector2 p,int row,int more)> heads=new();
         int scroll,hoverRow=-1;
+        float rolled;
         string say;
         float sayUntil;
         const float ListTop=98, RowTop=ListTop+66, RowHeight=23, ListWidth=306;
@@ -52,12 +52,13 @@ namespace Heliopause
         int cardWorld,cardIndex=-1,followedBefore=-1;
         bool fresh,copied,wholeName;
         // The key that opened the card. Its repeats are not part of the name.
-        Key opener;
+        Act? opener;
         readonly StringBuilder draft=new();
         int caret;
         PlaceKind draftKind;
         bool draftShared,renamed;
-        Keyboard typist;
+        Hands typist;
+        Vector2? leftAt;
         float repeatAt;
         Rect card;
         internal bool Naming => cardIndex>=0;
@@ -279,13 +280,9 @@ namespace Heliopause
             wholeName=true;
             renamed=false;
             (draftKind,draftShared)=(place.Kind,place.Shared);
-            typist=Keyboard.current;
-            opener=Key.None;
-            if(typist!=null)
-            {
-                typist.onTextInput+=Type;
-                opener=typist.kKey.isPressed?Key.K:typist.sKey.isPressed?Key.S:Key.None;
-            }
+            typist=game.Hands;
+            Hands.Listen(Type);
+            opener=typist.Held(Act.Mark)?Act.Mark:typist.Held(Act.MarkShip)?Act.MarkShip:null;
             const float width=316;
             float height=game.Crew?.Active==true?242:204;
             var at=plot.ProjectSurface(place.Latitude,place.Longitude,out var point)?point:plot.Area.center;
@@ -293,40 +290,44 @@ namespace Heliopause
             float x=at.x+26+width<plot.Area.xMax?at.x+26:at.x-26-width;
             card=new Rect(Mathf.Clamp(x,Left+ListWidth+12,plot.Area.xMax-width-10),
                 Mathf.Clamp(at.y-60,plot.Area.y+10,plot.Area.yMax-height-10),width,height);
+            if(!game.Hands.OnPad) return;
+            // A stick starts on Save and returns to the globe afterwards.
+            leftAt=game.Hands.Point;
+            game.Hands.Put(Pixel(Keeps.center));
         }
 
         void Release()
         {
-            if(typist!=null) typist.onTextInput-=Type;
+            Hands.Ignore(Type);
+            if(leftAt is Vector2 back) typist?.Put(back);
+            leftAt=null;
             typist=null;
             cardIndex=-1;
         }
 
         void Type(char c)
         {
-            if(char.IsControl(c) || typist==null || typist.leftCommandKey.isPressed || typist.rightCommandKey.isPressed ||
-                typist.leftCtrlKey.isPressed || typist.rightCtrlKey.isPressed || !Landmark.Allowed(c)) return;
-            if(opener!=Key.None && typist[opener].isPressed) return;
-            opener=Key.None;
+            if(char.IsControl(c) || typist==null || Hands.Command || !Landmark.Allowed(c)) return;
+            if(opener is Act key && typist.Held(key)) return;
+            opener=null;
             if(wholeName) { draft.Clear(); caret=0; wholeName=false; }
             if(draft.Length>=Landmark.NameLimit) return;
             draft.Insert(caret++,c);
             renamed=true;
         }
 
-        bool Held(UnityEngine.InputSystem.Controls.KeyControl key)
+        bool Held(Hands k,Act key)
         {
             float now=Time.unscaledTime;
-            if(key.wasPressedThisFrame) { repeatAt=now+.42f; return true; }
-            if(!key.isPressed || now<repeatAt) return false;
+            if(k.Down(key)) { repeatAt=now+.42f; return true; }
+            if(!k.Held(key) || now<repeatAt) return false;
             repeatAt=now+.04f;
             return true;
         }
 
-        void Keys(Keyboard k)
+        void Keys(Hands k)
         {
-            if((k.leftCommandKey.isPressed || k.rightCommandKey.isPressed || k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed) &&
-                k.vKey.wasPressedThisFrame)
+            if(Hands.Paste)
             {
                 string pasted=Landmark.Clean(GUIUtility.systemCopyBuffer);
                 if(pasted.Length==0) return;
@@ -336,15 +337,15 @@ namespace Heliopause
                 caret+=pasted.Length;
                 renamed=true;
             }
-            else if(Held(k.backspaceKey))
+            else if(Held(k,Act.Erase))
             {
                 if(wholeName) { draft.Clear(); caret=0; }
                 else if(caret>0) draft.Remove(--caret,1);
                 wholeName=false;
                 renamed=true;
             }
-            else if(Held(k.leftArrowKey)) { caret=wholeName?0:Math.Max(0,caret-1); wholeName=false; }
-            else if(Held(k.rightArrowKey)) { caret=wholeName?draft.Length:Math.Min(draft.Length,caret+1); wholeName=false; }
+            else if(Held(k,Act.CaretLeft)) { caret=wholeName?0:Math.Max(0,caret-1); wholeName=false; }
+            else if(Held(k,Act.CaretRight)) { caret=wholeName?draft.Length:Math.Min(draft.Length,caret+1); wholeName=false; }
         }
 
         // Closing the map or clicking elsewhere keeps what was typed.
@@ -446,16 +447,16 @@ namespace Heliopause
 
         // True while the card has the keyboard. A click outside keeps the
         // name and then does whatever it was aimed at.
-        bool Edit(Expedition game,Keyboard k,bool click,bool right)
+        bool Edit(Expedition game,Hands k,bool click,bool right)
         {
             if(!Naming) return false;
-            if(k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)
+            if(k.Down(Act.Enter))
             {
                 Commit(game);
                 game.SwitchSound(true);
                 return true;
             }
-            if(k.escapeKey.wasPressedThisFrame) { Discard(game); return true; }
+            if(k.Down(Act.Menu)) { Discard(game); return true; }
             if((click || right) && !card.Contains(pointer)) { Commit(game); return false; }
             Keys(k);
             if(!click) return true;
@@ -613,17 +614,21 @@ namespace Heliopause
             return index;
         }
 
-        bool Places(Expedition game,Keyboard k,bool click,bool right,ref float wheel)
+        bool Places(Expedition game,Hands k,bool click,bool right,ref float wheel)
         {
             Survey(game);
             if(Board.Contains(pointer) && wheel!=0)
             {
-                scroll-=Math.Sign(wheel);
+                // A trigger rolls by degrees, a wheel by notches.
+                rolled+=k.OnPad?wheel:Math.Sign(wheel);
+                int by=(int)rolled;
+                scroll-=by;
+                rolled-=by;
                 wheel=0;
             }
-            if(k.kKey.wasPressedThisFrame || click && MarkHere.Contains(pointer)) { Mark(game,false); return true; }
-            if(k.sKey.wasPressedThisFrame || click && MarkShip.Contains(pointer)) { Mark(game,true); return true; }
-            if(k.zKey.wasPressedThisFrame || click && Undoes.Contains(pointer)) { Undo(game); return true; }
+            if(k.Down(Act.Mark) || click && MarkHere.Contains(pointer)) { Mark(game,false); return true; }
+            if(k.Down(Act.MarkShip) || click && MarkShip.Contains(pointer)) { Mark(game,true); return true; }
+            if(k.Down(Act.Undo) || click && Undoes.Contains(pointer)) { Undo(game); return true; }
             if(!click && !right) return false;
             int hit=RowAtPointer(out float far);
             // Your own marker wins over a sign beside it when it is clearly nearer.
@@ -802,6 +807,7 @@ namespace Heliopause
                 int i=shown+scroll;
                 var row=rows[i];
                 var r=RowAt(shown);
+                game.Hands.Offer(r);
                 bool active=row.Index>=0 && followed[row.World]==row.Index;
                 bool editing=Editing(row);
                 if(i==hover || editing) Fill(r,rule);
@@ -855,6 +861,7 @@ namespace Heliopause
             for(int i=0;i<Landmark.Kinds;i++)
             {
                 var r=KindButton(i);
+                game.Hands.Offer(r);
                 bool chosen=(int)draftKind==i, hot=r.Contains(pointer);
                 Fill(r,chosen || hot?rule:field);
                 if(chosen) Fill(new Rect(r.x,r.yMax-2,r.width,2),aqua);

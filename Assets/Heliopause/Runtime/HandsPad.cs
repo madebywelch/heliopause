@@ -1,0 +1,331 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.DualShock;
+
+namespace Heliopause
+{
+    // The controller, read once a frame before anybody asks.
+    public sealed partial class Hands
+    {
+        struct Finger
+        {
+            internal bool Down, Spent;
+            internal float Since;
+            internal int A, B; // Rows this press belongs to, counted from one.
+        }
+
+        const int Count=(int)Btn.Touch+1;
+        readonly Finger[] fingers=new Finger[Count];
+        readonly bool[] fired=new bool[Acts], kept=new bool[Acts], freed=new bool[Acts];
+        Gamepad pad;
+        Expedition game;
+        int frame=-1;
+        float step;             // Seconds since the last frame, also while the game is paused.
+        Vector2 left,right;     // Past the dead zone, up to one.
+        float left2,right2;
+        Vector2 leftWas;
+        bool blurred,crouch,run,boost,point,firm,cruising,steering,assisting,leftStale,rightStale,triggersStale;
+        Act? stay;              // Chosen from the list and held until Circle.
+        // The controller was the last thing used. Hints and the pointer follow.
+        public bool OnPad { get; private set; }
+        internal bool Sony { get; private set; }=true;
+        internal bool Touchpad => pad==null || pad is DualShockGamepad;
+        // The one in use went away in this frame.
+        internal bool Vanished { get; private set; }
+        // Said in the menu until something is pressed.
+        internal bool Unplugged { get; private set; }
+        internal Ctx Context { get; private set; }
+        // A press that has to last, for the ring on the screen.
+        internal float Charge { get; private set; }
+        internal int Charging { get; private set; }=-1;
+        static Hands current;
+        // The checks run without a window and stand in for one.
+        internal static Func<bool> Awake=() => Application.isFocused || Application.isBatchMode;
+
+        static ButtonControl Control(Gamepad g,Btn b) => b switch
+        {
+            Btn.Cross=>g.buttonSouth, Btn.Circle=>g.buttonEast, Btn.Square=>g.buttonWest, Btn.Triangle=>g.buttonNorth,
+            Btn.L1=>g.leftShoulder, Btn.R1=>g.rightShoulder, Btn.L2=>g.leftTrigger, Btn.R2=>g.rightTrigger,
+            Btn.L3=>g.leftStickButton, Btn.R3=>g.rightStickButton,
+            Btn.Up=>g.dpad.up, Btn.Down=>g.dpad.down, Btn.Left=>g.dpad.left, Btn.Right=>g.dpad.right, Btn.Options=>g.startButton,
+            // Without a touchpad the map is worth more than the picture.
+            Btn.Touch=>g is DualShockGamepad sony ? sony.touchpadButton : g.selectButton,
+            Btn.Create=>g is DualShockGamepad ? g.selectButton : null, _=>null
+        };
+
+        // A new touch, not a stick that lies tilted or a trigger that does not close.
+        static bool Touched(Gamepad g)
+        {
+            for(var b=Btn.Cross;b<=Btn.Touch;b++) if(Control(g,b)?.wasPressedThisFrame==true) return true;
+            static bool Pushed(StickControl s) => s.ReadValue().magnitude>.4f && s.ReadValueFromPreviousFrame().magnitude<=.4f;
+            return Pushed(g.leftStick) || Pushed(g.rightStick);
+        }
+
+        // Nothing inside the dead zone, then a start from zero without a jump.
+        internal static Vector2 Shape(Vector2 raw,float dead=.11f,float full=.96f)
+        {
+            float m=raw.magnitude;
+            return !(m>dead) ? Vector2.zero : raw*(Mathf.Clamp01((m-dead)/(full-dead))/m);
+        }
+        // Fine around the middle, all of it at the rim. Bend is how much of the travel is a cube.
+        internal static Vector2 Curve(Vector2 stick,float bend)
+        {
+            float m=stick.magnitude;
+            return stick*(1-bend+bend*m*m);
+        }
+
+        // A palm on the trackpad or a knock against the desk is not a hand on the mouse.
+        const float Travel=24;
+        float nudged;
+        bool Used()
+        {
+            if(Keyboard.current is Keyboard k && k.anyKey.wasPressedThisFrame) return true;
+            if(Mouse.current is not Mouse m) return false;
+            nudged=Mathf.Max(0,nudged-120*step)+m.delta.ReadValue().magnitude;
+            if(!m.leftButton.wasPressedThisFrame && !m.rightButton.wasPressedThisFrame && m.scroll.ReadValue().y==0 && nudged<Travel) return false;
+            nudged=0;
+            return true;
+        }
+
+        internal void Tick(Expedition game)
+        {
+            if(frame==Time.frameCount) return;
+            frame=Time.frameCount;
+            current=this;
+            this.game=game;
+            step=Mathf.Min(Time.unscaledDeltaTime,.1f);
+            Array.Clear(fired,0,Acts);
+            Array.Clear(kept,0,Acts);
+            Array.Clear(freed,0,Acts);
+            Vanished=false;
+            Charge=0;
+            Charging=-1;
+            Find();
+            var was=Context;
+            Context=Where(game);
+            // A pointer that was let go of by a menu, the map or another seat stays gone.
+            if((Context & (Ctx.Aim|Ctx.Dash))==0) point=false;
+            if(was!=Context) Arrive(was);
+            // The game in the background does not feel the controller, and what
+            // is still held when it comes back has to be let go of first.
+            bool awake=Awake(), live=pad!=null && awake;
+            Sticks(game,live);
+            if(live) Press(game,blurred);
+            else Array.Clear(fingers,0,Count);
+            blurred=!awake;
+            Latch(game,live);
+            Steps();
+            // Buttons can change what a stick does, so this comes last.
+            steering=live && game.Steerable && Context==Ctx.Flight;
+        }
+
+        void Find()
+        {
+            if(pad!=null && !pad.added)
+            {
+                pad=null;
+                Array.Clear(fingers,0,Count);
+                Vanished=Unplugged=OnPad;
+                OnPad=false;
+                run=boost=false;
+                stay=null;
+            }
+            bool taken=OnPad;
+            if(Used()) { OnPad=false; Unplugged=false; }
+            foreach(var g in Gamepad.all)
+            {
+                if(!Touched(g)) continue;
+                if(pad!=g) { pad=g; Array.Clear(fingers,0,Count); }
+                OnPad=true;
+                Unplugged=false;
+            }
+            if(pad!=null) Sony=pad is DualShockGamepad;
+            // With a mouse the arrow shows. With a stick the game draws its own.
+            if(taken!=OnPad) Changed=true;
+        }
+        internal bool Changed { get; set; }
+
+        Ctx Where(Expedition game)
+        {
+            if(game.EnteringWorld) return Ctx.Entry;
+            if(game.Crew?.MenuOpen==true) return Ctx.Menu;
+            if(game.AtTitle) return game.TitleSettings || TitleAsks ? Ctx.Menu : Ctx.Title;
+            if(game.Board?.Typing==true) return Ctx.Typing;
+            if(game.Map.Open) return game.Map.Naming ? Ctx.Card : Ctx.Map;
+            if(game.Pack.Open) return Ctx.Pack;
+            if(game.Paused) return Ctx.Menu;
+            return game.Lost ? Ctx.Lost : Under(game);
+        }
+        // The title asks whether to replace a flight.
+        internal bool TitleAsks { get; set; }
+
+        // Where the player is, whatever menu lies over it.
+        Ctx Under(Expedition game) => game.Seat switch
+        {
+            Expedition.Station.Helm=>point && !game.Exterior ? Ctx.Aim : Ctx.Flight,
+            Expedition.Station.Riding=>point ? Ctx.Dash : Ctx.Trike,
+            Expedition.Station.Walking=>game.Walk?.Floating==true ? Ctx.Space : !HomeBuild.InHand(game) ? Ctx.Foot : game.Pack.Held==Inventory.Tool.Kit ? Ctx.Kit : Ctx.Build,
+            _=>Ctx.Seat
+        };
+
+        void Arrive(Ctx was)
+        {
+            if((Context & Ctx.Listed)==0 || (Context & was & (Ctx.Feet|Ctx.Helm|Ctx.Bike))==0) { list=-1; stay=null; }
+            if((Context & Ctx.Feet)==0) crouch=run=false;
+            if((Context & Ctx.Helm)==0) boost=false;
+            // A menu opens at its first choice, never on a slider that was left there.
+            if((Context & Ctx.Focus)!=0) arriving=true;
+            strip=0;
+        }
+
+        void Sticks(Expedition game,bool live)
+        {
+            leftWas=left;
+            left=live?Shape(pad.leftStick.ReadUnprocessedValue()):Vector2.zero;
+            right=live?Shape(pad.rightStick.ReadUnprocessedValue()):Vector2.zero;
+            float Trigger(ButtonControl t) => live ? Mathf.InverseLerp(.06f,.98f,t.ReadValue()) : 0;
+            left2=pad!=null?Trigger(pad.leftTrigger):0;
+            right2=pad!=null?Trigger(pad.rightTrigger):0;
+            // A stick that is still tilted from flying must not cancel the
+            // approach that the pilot has just asked for.
+            bool guided=game.Route.Assisting;
+            if(guided && !assisting) leftStale=rightStale=triggersStale=true;
+            assisting=guided;
+            if(!guided || left==Vector2.zero) leftStale=false;
+            if(!guided || right==Vector2.zero) rightStale=false;
+            if(!guided || left2+right2==0) triggersStale=false;
+            if(leftStale) left=Vector2.zero;
+            if(rightStale) right=Vector2.zero;
+            if(triggersStale) left2=right2=0;
+            firm=guided;
+            cruising=game.Cruising;
+        }
+
+        // The list and the weather panel take the directions, Cross and Circle.
+        // Sticks, triggers and shoulders keep on flying underneath.
+        static bool Taken(Btn b) => b is Btn.Cross or Btn.Circle or >=Btn.Up and <=Btn.Right;
+        bool Covering => list>=0 || panel || stay!=null;
+        Ctx For(Btn b) => !Covering || !Taken(b) ? Context : panel ? Ctx.Panel : Ctx.None;
+        bool panel;
+
+        bool Closed(Btn b)
+        {
+            var c=Control(pad,b);
+            if(c==null) return false;
+            // Half way down for a trigger, and clearly up before it counts again.
+            if(b is Btn.L2 or Btn.R2) return c.ReadValue()>(fingers[(int)b].Down?.12f:(Context & (Ctx.Helm|Ctx.Bike))!=0?.08f:.38f);
+            // A tap can begin and end between two frames.
+            return c.isPressed || c.wasPressedThisFrame;
+        }
+
+        void Press(Expedition game,bool returning)
+        {
+            bool was=panel;
+            panel=game.weather.DebugPanel.Open;
+            arriving|=panel && !was;
+            for(var b=Btn.Cross;b<=Btn.Touch;b++)
+            {
+                ref var f=ref fingers[(int)b];
+                bool now=Closed(b);
+                if(now && !f.Down)
+                {
+                    f=new Finger { Down=true, Spent=returning };
+                    if(!returning)
+                    {
+                        if(Covering && !panel && Taken(b)) Overlay(b);
+                        else Claim(game,b,ref f);
+                    }
+                }
+                if(!f.Spent && (f.A|f.B)!=0)
+                {
+                    float before=f.Since;
+                    if(now) f.Since+=step;
+                    Work(b,f.A,before,f.Since,now);
+                    Work(b,f.B,before,f.Since,now);
+                }
+                if(!now) f=default;
+            }
+        }
+
+        void Claim(Expedition game,Btn b,ref Finger f)
+        {
+            var on=For(b);
+            for(int i=0;i<Rows.Length;i++)
+            {
+                ref readonly var r=ref Rows[i];
+                if(r.Btn!=b || (r.On & on)==0 || r.When?.Invoke(game)==false) continue;
+                if(f.A==0) f.A=i+1;
+                else { f.B=i+1; break; }
+            }
+            if(f.A>0 && Rows[f.A-1].Hold==0) fired[(int)Rows[f.A-1].Act]=true;
+            if(f.B>0 && Rows[f.B-1].Hold==0) fired[(int)Rows[f.B-1].Act]=true;
+        }
+
+        void Work(Btn b,int claim,float before,float since,bool now)
+        {
+            if(claim==0) return;
+            ref readonly var r=ref Rows[claim-1];
+            // The game moved on underneath the thumb.
+            if((r.On & For(b))==0) return;
+            int act=(int)r.Act;
+            if(r.Hold<0) { if(!now && since<Quick) fired[act]=true; return; }
+            if(!now) { if(r.Hold==0) freed[act]=true; return; }
+            if(since>=r.Hold) kept[act]=true;
+            if(r.Hold<=0) return;
+            if(before<r.Hold && since>=r.Hold) fired[act]=true;
+            else if(since<r.Hold) { Charge=since/r.Hold; Charging=claim-1; }
+        }
+
+        // What stays on after the button is up.
+        void Latch(Expedition game,bool live)
+        {
+            if(fired[(int)Act.Pointer]) point=!point;
+            // Hands off from the moment the approach is asked for, not a frame later.
+            if(fired[(int)Act.Warp]) { left=right=Vector2.zero; left2=right2=0; }
+            if(fired[(int)Act.More]) Open(game);
+            if(fired[(int)Act.Crouch]) crouch=!crouch;
+            if(fired[(int)Act.Run]) { run=!run; if(run) crouch=false; }
+            if(fired[(int)Act.Jump]) crouch=false;
+            if(left.magnitude<.25f) run=false;
+            // Boost lasts until the stick or the trigger is let go of.
+            if(fired[(int)Act.Boost]) boost=!boost;
+            if(left.magnitude<.25f && left2<.25f && right2<.25f) boost=false;
+            if(live && Context==Ctx.Seat && left.magnitude>.5f && leftWas.magnitude<=.5f) fired[(int)Act.Stir]=true;
+            kept[(int)Act.Crouch]=crouch;
+            kept[(int)Act.Run]=run;
+            kept[(int)Act.Boost]|=boost;
+            kept[(int)Act.Pointer]=point;
+            if(stay is Act held) kept[(int)held]=true;
+            // Shoulder buttons walk along the parts, and the strip shows for a moment.
+            int part=(fired[(int)Act.NextPart]?1:0)-(fired[(int)Act.PrevPart]?1:0);
+            if(part==0) part=Repeat(ref parts,(kept[(int)Act.NextPart]?1:0)-(kept[(int)Act.PrevPart]?1:0),step);
+            else parts=Rest;
+            PartStep=part;
+            if(part!=0) strip=1.4f;
+            else strip=fired[(int)Act.Place]?0:Mathf.Max(0,strip-step);
+            kept[(int)Act.Parts]=strip>0;
+            int turn=(kept[(int)Act.TurnRight]?1:0)-(kept[(int)Act.TurnLeft]?1:0);
+            bool fresh=fired[(int)Act.TurnRight] || fired[(int)Act.TurnLeft];
+            TurnStep=fresh?turn:Repeat(ref turns,turn,step);
+            if(fresh) turns=Rest;
+        }
+        float strip,parts,turns;
+        // Parts along the strip and notches of the part in hand, for this frame.
+        internal int PartStep { get; private set; }
+        internal int TurnStep { get; private set; }
+
+        const float Rest=.36f, Each=.09f;
+        // A button that stays down goes on by itself, after a rest.
+        static int Repeat(ref float wait,int way,float dt)
+        {
+            if(way==0) { wait=Rest; return 0; }
+            wait-=dt;
+            if(wait>0) return 0;
+            wait=Each;
+            return way;
+        }
+    }
+}

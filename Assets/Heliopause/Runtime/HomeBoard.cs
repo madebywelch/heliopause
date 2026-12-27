@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using static UnityEngine.Mathf;
 
 namespace Heliopause
@@ -215,22 +214,20 @@ namespace Heliopause
         string text="";
         internal bool Typing => typing!=null;
         internal string Text => text;
-        Keyboard board;
 
         internal void StartTyping(HomeSite home)
         {
             StopTyping();
-            board=Keyboard.current;
-            if(board==null) return;
             typing=home;
             text=home.Name;
-            board.onTextInput+=Typed;
+            // A controller cannot type, so there is a name to keep.
+            if(text.Length==0 && game.Hands.OnPad) text=game.Home.Ledger.Sites.Count>1?$"Home {game.Home.Ledger.Sites.Count}":"Home";
+            Hands.Listen(Typed);
         }
 
         void StopTyping()
         {
-            if(board!=null) board.onTextInput-=Typed;
-            board=null;
+            Hands.Ignore(Typed);
             typing=null;
             shown=null;
         }
@@ -241,13 +238,13 @@ namespace Heliopause
         }
 
         // True while the keyboard is taken.
-        internal bool Handle(Keyboard k)
+        internal bool Handle(Hands k)
         {
             if(typing==null) return false;
             if(k==null || game.Lost || game.Home.Ledger.Find(typing.Id)!=typing) { StopTyping(); return false; }
-            if(k.backspaceKey.wasPressedThisFrame && text.Length>0) text=text[..^1];
-            if(k.escapeKey.wasPressedThisFrame) StopTyping();
-            else if(k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)
+            if(k.Down(Act.Erase) && text.Length>0) text=text[..^1];
+            if(k.Down(Act.Menu)) StopTyping();
+            else if(k.Down(Act.Enter))
             {
                 var home=typing;
                 StopTyping();
