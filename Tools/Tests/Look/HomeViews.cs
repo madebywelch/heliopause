@@ -58,6 +58,8 @@ namespace Heliopause
             if(Wanted("home-shelter") || Wanted("home-shelter-storm")) yield return Shelter();
             if(Wanted("home-cost")) yield return Cost();
             if(Wanted("home-keep")) yield return Keeping();
+            if(Wanted("home-lamps")) yield return Lamps();
+            if(Wanted("home-calm")) yield return Calm();
             if(Wanted("home-lived")) yield return Lived();
             if(only.StartsWith("power")) yield return Power();
         }
@@ -310,12 +312,21 @@ namespace Heliopause
             var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out var site);
             Require(no==HomeRefusal.None,"a kit unfolds on open ground");
             place(World(site,new Vector3(0,0,-5.5f)),25);
+            yield return frames(10);
+            // Again, now that somebody is near. Only then does it unfold.
+            Ledger.Drop(site);
+            no=Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out site);
+            Require(no==HomeRefusal.None,"and again beside the player");
             yield return frames(70);
+            bool Hung() => game.Home.Of(site).Sockets.Any(s=>s.mount.gameObject.activeInHierarchy);
+            Require(game.Home.Of(site).Sockets.Count==1 && !Hung(),$"the cell socket waits for its wall, {game.Home.Of(site).Sockets.Count} sockets, {game.Home.Of(site).Rising.Count} parts still unfolding");
             yield return View("home-shelter-opening",site,new Vector3(-3.6f,0,-5.2f),new Vector3(0,1.1f,0),56);
             float began=Time.time;
             game.enabled=true;
             while(game.Home.Of(site).Rising.Count>0 && Time.time-began<20) yield return frames(1);
             Require(Time.time-began<10,"it stands within ten seconds");
+            yield return frames(2);
+            Require(Hung(),"and hangs on it once it stands");
             yield return View("home-shelter",site,new Vector3(-3.6f,0,-5.2f),new Vector3(0,1.3f,0),52);
             yield return View("home-shelter-inside",site,new Vector3(-1,1.62f,1.1f),new Vector3(.7f,1.2f,-1.3f),70,false);
             if(Wanted("home-shelter-storm"))
@@ -751,6 +762,22 @@ namespace Heliopause
             foreach(char c in "Low Harbour?") InputSystem.QueueTextEvent(Keyboard.current,c);
             InputSystem.Update();
             yield return frames(2);
+            // Letters that are commands anywhere else: picture, news, survey, layer.
+            var album=game.GetComponent<Snapshots>();
+            var news=game.GetComponent<WhatsNew>();
+            bool layer=game.GetComponent<Instruments>().ShowFps;
+            foreach(var letter in new[]{Key.U,Key.Y,Key.P})
+            {
+                yield return Tap(letter);
+                yield return frames(2);
+            }
+            press(new[]{Key.O});
+            yield return frames(3);
+            bool surveying=game.damage.Surveying;
+            press(Array.Empty<Key>());
+            yield return frames(2);
+            Require(!album.Busy && !news.Open && !surveying && game.GetComponent<Instruments>().ShowFps==layer,
+                $"a name works nothing else, picture {album.Busy}, news {news.Open}, survey {surveying}");
             yield return Tap(Key.M);
             Require(game.Board.Typing && !game.Map.Open && game.Board.Text=="Low Harbour","every key belongs to the name while it is typed, "+game.Board.Text);
             yield return Tap(Key.Enter);

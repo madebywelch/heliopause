@@ -252,6 +252,129 @@ namespace Heliopause
 
         // A home that somebody lives in: colours, furniture, a press at work and
         // the last light on the gutters.
+        // Five lamps spread over one room. Wherever somebody stands or walks,
+        // every one of them gives its whole light.
+        static IEnumerator Lamps()
+        {
+            Clear(); BinarySystem.Reset(0); Ledger.Provision(0,50000);
+            HomeSite site=null;
+            var anchor=Find(4,4,1.6f,0,30);
+            Room(ref site,anchor,0,2,0,2,new Dictionary<ushort,HomeKind> { [K(1,0,0,2)]=HomeKind.Door });
+            foreach(var at in new[]{new Vector3(0,2.75f,0),new Vector3(6,2.75f,0),new Vector3(3,2.75f,3),new Vector3(0,2.75f,6),new Vector3(6,2.75f,6)})
+                Fit(site,HomeKind.Lamp,at,0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Battery,new Vector3(6.6f,0,4.2f),0,HomeMount.Floor);
+            Fit(site,HomeKind.Table,new Vector3(1.6f,0,6.6f),180,HomeMount.Floor);
+            Fill(site,9);
+            float Light() => UnityEngine.Object.FindObjectsByType<Light>().Where(l=>l.name=="Home light" && l.enabled).Sum(l=>l.intensity);
+            float least=float.PositiveInfinity, most=0;
+            int casts=0;
+            Stand(World(site,new Vector3(0,.05f,0)));
+            yield return Settle(90);
+            var path=new[]{new Vector3(0,.05f,0),new Vector3(6,.05f,0),new Vector3(3,.05f,3),new Vector3(6,.05f,6),new Vector3(0,.05f,3),new Vector3(3,.05f,0)};
+            for(int leg=1;leg<path.Length;leg++)
+                for(int step=0;step<=50;step++)
+                {
+                    Stand(World(site,Vector3.Lerp(path[leg-1],path[leg],step/50f)));
+                    yield return frames(1);
+                    float light=Light();
+                    least=Mathf.Min(least,light);
+                    most=Mathf.Max(most,light);
+                    casts=Mathf.Max(casts,UnityEngine.Object.FindObjectsByType<Light>().Count(l=>l.name=="Home light" && l.enabled && l.shadows!=LightShadows.None));
+                }
+            Debug.Log(F($"LOOK home-lamps light of five lamps while walking {least:F1} to {most:F1}, at most {casts} with shadows"));
+            Require(least>5*24*.98f && most<5*24*1.02f,F($"five lamps give their whole light all the way, {least:F0} to {most:F0} of 120"));
+            Require(casts<=3,"and at most three throw shadows, "+casts);
+            only+=",home-lamps-middle,home-lamps-corner,home-lamps-out";
+            Stand(World(site,new Vector3(3,.05f,1.5f)));
+            yield return Settle(60);
+            yield return View("home-lamps-middle",site,new Vector3(3,1.62f,1.5f),new Vector3(1,1.3f,7),64,false);
+            Stand(World(site,new Vector3(6,.05f,0)));
+            yield return Settle(60);
+            yield return View("home-lamps-corner",site,new Vector3(6.3f,1.62f,-.4f),new Vector3(0,1.2f,6),64,false);
+            BinarySystem.Reset(Dark());
+            Fill(site,9);
+            yield return Settle(60);
+            yield return View("home-lamps-out",site,new Vector3(-5,0,-6),new Vector3(4,1.3f,1),50);
+            Clear();
+            yield return frames(5);
+        }
+
+        // Nothing in a closed room moves, so no surface may change from one
+        // frame to the next. Each effect is switched off in turn to name the one
+        // that crawls. The numbers are steps of 255.
+        static IEnumerator Calm()
+        {
+            Clear(); BinarySystem.Reset(0); Ledger.Provision(0,50000);
+            HomeSite site=null;
+            var anchor=Find(4,4,1.6f,0,30);
+            Room(ref site,anchor,0,1,0,1,new Dictionary<ushort,HomeKind> { [K(1,0,0,2)]=HomeKind.Door });
+            Fit(site,HomeKind.Lamp,new Vector3(1.5f,2.75f,2.4f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Battery,new Vector3(1.6f,0,4.2f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Locker,new Vector3(3.2f,0,4.2f),180,HomeMount.Floor);
+            Fill(site,9);
+            Stand(World(site,new Vector3(1.6f,.05f,2.2f)));
+            yield return Settle(120);
+            yield return Aim(World(site,new Vector3(1.7f,.8f,4.2f)));
+            game.enabled=false;
+            yield return frames(30);
+            var features=Resources.FindObjectsOfTypeAll<UnityEngine.Rendering.Universal.ScriptableRendererFeature>().Where(f=>f.isActive).ToArray();
+            yield return Crawl("everything",null);
+            foreach(var f in features) yield return Crawl("without "+f.name,f);
+            foreach(var f in features) f.SetActive(false);
+            yield return Crawl("without all of them",null);
+            foreach(var f in features) f.SetActive(true);
+            only+=",home-calm-room,home-calm-turned";
+            yield return hold("home-calm-room");
+            foreach(var f in features)
+            {
+                f.SetActive(false);
+                yield return frames(20);
+                only+=",home-calm-no-"+f.name;
+                yield return hold("home-calm-no-"+f.name);
+                f.SetActive(true);
+            }
+            // A pattern of the screen stays where it is when the head turns, one of the surface goes along.
+            var turned=game.eyes.transform.rotation;
+            game.eyes.transform.rotation=turned*Quaternion.Euler(0,.6f,0);
+            yield return frames(20);
+            yield return hold("home-calm-turned");
+            game.eyes.transform.rotation=turned;
+            game.enabled=true;
+            yield return Crawl("while the game runs",null);
+            Clear();
+            yield return frames(5);
+        }
+
+        static float crawl;
+        static IEnumerator Crawl(string name,UnityEngine.Rendering.Universal.ScriptableRendererFeature off)
+        {
+            off?.SetActive(false);
+            yield return frames(20);
+            Color32[] was=null;
+            double sum=0;
+            var steps=new int[256];
+            for(int i=0;i<9;i++)
+            {
+                yield return new WaitForEndOfFrame();
+                var shot=ScreenCapture.CaptureScreenshotAsTexture();
+                var now=shot.GetPixels32();
+                // The instruments and the hand keep to the edges.
+                int w=shot.width, h=shot.height;
+                UnityEngine.Object.DestroyImmediate(shot);
+                if(was!=null) for(int y=h/4;y<h*3/4;y++) for(int x=w/5;x<w*3/5;x++)
+                {
+                    int d=Mathf.Abs(now[y*w+x].g-was[y*w+x].g);
+                    sum+=d; steps[d]++;
+                }
+                was=now;
+            }
+            int all=steps.Sum(), left=all/100, most=255;
+            while((left-=steps[most])>0 && most>0) most--;
+            crawl=(float)(sum/all);
+            Debug.Log(F($"LOOK home-calm {name}: mean {crawl:F3}, one pixel in a hundred {most} or more"));
+            off?.SetActive(true);
+        }
+
         static IEnumerator Lived()
         {
             Clear(); BinarySystem.Reset(0); Ledger.Provision(0,50000);

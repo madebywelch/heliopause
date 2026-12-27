@@ -12,9 +12,10 @@ namespace Heliopause
         readonly Color amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0049";
+        public const string BuildNumber="0050";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
+        WhatsNew news; // Covers the same corner as the list of sounds
         public double FramesPerSecond { get; private set; }
         public double SampleTime { get; private set; }
         int sampleFrame;
@@ -24,7 +25,7 @@ namespace Heliopause
         {
             game=GetComponent<Expedition>();
             gameObject.AddComponent<Snapshots>();
-            gameObject.AddComponent<WhatsNew>();
+            news=gameObject.AddComponent<WhatsNew>();
             Debug.Log("Heliopause "+BuildLabel);
         }
 
@@ -42,7 +43,7 @@ namespace Heliopause
                 lastLimiter=game.Limiter;
                 revealDriveUntil=Time.unscaledTime+4;
             }
-            if(!game.AtTitle && !game.Pack.Open && game.Crew?.MenuOpen!=true && !game.Map.Naming &&
+            if(!game.AtTitle && !game.Pack.Open && !game.Writing &&
                 Keyboard.current is Keyboard k && k.pKey.wasPressedThisFrame) ToggleLayer();
 
             if(game.weather.DebugPanel.Open) ShowFps=true;
@@ -154,11 +155,11 @@ namespace Heliopause
             ("Mouse wheel    /    Shift","Speed limit    /    Hold to boost"),
             ("X    /    Z","Hold to brake    /    Cruise without W"),
             ("I    /    H    /    L","Ignition    /    Hover    /    Landing gear"),
-            ("R","Level ship    /    Connect trike charger and O2"),
+            ("R    /    G","Level ship or connect trike    /    Stern ramp at the helm"),
             ("V    /    T","Exterior view    /    30× in stable orbit"),
             ("J","Align and warp, cancel or drop out"),
             ("M    /    K    /    Hold O","Star map    /    Mark this spot    /    Hull scan"),
-            ("P    /    F4","Sound names, debug layer or neither    /    Weather controls"),
+            ("P    /    F4","Sound names, debug layer or neither    /    Test menu"),
             ("Tab","Inventory on foot    /    Life pulse at helm"),
             ("1 to 8","Use or stow a hotbar item"),
             ("4    /    5","Builder: hold Q for parts, X to undo    /    Shelter kit"),

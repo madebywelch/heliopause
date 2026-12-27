@@ -16,7 +16,7 @@ namespace Heliopause
         Expedition game;
         GUIStyle text;
         List<(string build,List<string> lines)> builds;
-        bool open;
+        internal bool Open { get; private set; }
 
         public static List<(string build,List<string> lines)> Read(string source)
         {
@@ -36,13 +36,13 @@ namespace Heliopause
 
         void Update()
         {
-            if(Keyboard.current?.yKey.wasPressedThisFrame==true && !game.AtTitle && !game.Map.Naming && game.Crew?.MenuOpen!=true)
-                open=!open;
+            if(Keyboard.current?.yKey.wasPressedThisFrame==true && !game.AtTitle && !game.Writing)
+                Open=!Open;
         }
 
         void OnGUI()
         {
-            if(Event.current.type!=EventType.Repaint || !(open || game.AtTitle && !game.TitleSettings) ||
+            if(Event.current.type!=EventType.Repaint || !(Open || game.AtTitle && !game.TitleSettings) ||
                 game.EnteringWorld || game.Crew?.MenuOpen==true) return;
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
             if(!(scale>0)) return;

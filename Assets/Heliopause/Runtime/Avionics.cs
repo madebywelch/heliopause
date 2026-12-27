@@ -21,10 +21,12 @@ namespace Heliopause
         public float ChartRange => chart?.Range ?? 0;
         public bool LifeSupport { get; private set; }
         const int LimiterFocus=28, BackFocus=29, WorldFocus=30, SealFocus=31, AirFocus=32, ServiceFocus=33,
-            DropFocus=34, LifeFocus=35;
+            DropFocus=34, RampFocus=35, LifeFocus=36;
         static readonly Rect BackTab=new(-237,104,76,38), WorldTab=new(-86,104,102,38), LifeTab=new(24,104,80,38);
         static readonly Rect SealTab=new(78,-145,157,39);
         static readonly Rect AirTab=new(-113,104,179,38), ServiceTab=new(16,-101,216,35);
+        // The second of the door fields. Without a stern ramp nobody sees it.
+        Rect RampTab { get { float w=304f/(game.Bay.CargoDoor!=null?4:3); return new Rect(-232+w,-147,w-6,43); } }
         const float CircuitTop=26, CircuitHeight=26;
         const float Sweep=132, Refresh=.10f;
         internal const float GearCaution=.8f;
@@ -145,6 +147,7 @@ namespace Heliopause
                 float x=p.x-(col==1 ? 12 : -224);
                 int row=Mathf.FloorToInt((CircuitTop-p.y)/CircuitHeight);
                 if(SealTab.Contains(p)) focus=SealFocus;
+                else if(game.CargoRamp!=null && !game.Crew.Visiting && RampTab.Contains(p)) focus=RampFocus;
                 else if(AirTab.Contains(p)) focus=AirFocus;
                 else if(LifeSupport)
                 {
@@ -184,6 +187,15 @@ namespace Heliopause
                     next=0;
                 }
                 return "Refill fresh water and empty both waste tanks";
+            }
+            if(focus==RampFocus)
+            {
+                if(click)
+                {
+                    game.HelmAction("Ramp");
+                    next=0;
+                }
+                return game.RampRequested?"G   Close the stern ramp":"G   Open the stern ramp";
             }
             if(focus==SealFocus)
             {
@@ -1274,7 +1286,15 @@ namespace Heliopause
             // A lock request latches before the moving leaves reach their stops.
             bool secure=game.DoorsLocked && !game.DoorOpen;
             Status("HATCH",game.SideHatchOpen,!game.HatchRequested,game.HatchBlocked,secure);
-            if(stern) Status("STERN",game.RampUnsealed,!RampRequested,game.RampBlocked,secure);
+            if(stern)
+            {
+                if(game.CargoRamp!=null && !game.Crew.Visiting)
+                {
+                    var tab=RampTab;
+                    p.Bar(tab.x,tab.y+1,tab.width,2.5f,focus==RampFocus?Gold:Cyan);
+                }
+                Status("STERN",game.RampUnsealed,!RampRequested,game.RampBlocked,secure);
+            }
             var door=game.Bay.Door;
             Status("ENG BAY",door.Open || door.Progress>0,!door.Open,door.Occupied);
             if(cargo!=null) Status("CARGO",cargo.Open || cargo.Progress>0,!cargo.Open,cargo.Open && cargo.Occupied);

@@ -398,11 +398,14 @@ namespace Heliopause
             if(AdvanceWorldEntry()) return;
             if(Lost) SetPointer(true);
             if(k?.f2Key.wasPressedThisFrame==true || Lost) Map.Close();
-            Survey(k?.oKey.isPressed==true && k.mKey.wasPressedThisFrame==false &&
+            // The name of a home takes the whole keyboard, or its letters would
+            // work the ship. The session with the others goes on.
+            bool naming=!AtTitle && Board.Typing;
+            Survey(!naming && !Map.Naming && k?.oKey.isPressed==true && k.mKey.wasPressedThisFrame==false &&
                 !k.escapeKey.wasPressedThisFrame && !k.f2Key.wasPressedThisFrame &&
                 !k.tabKey.wasPressedThisFrame && !k.fKey.wasPressedThisFrame);
-            bool weatherInput=weather.DebugPanel.Input(this,k);
-            if(CrewInput(k))
+            bool weatherInput=weather.DebugPanel.Input(this,naming?null:k);
+            if(CrewInput(naming?null:k))
             {
                 if(AtTitle) Preview(Time.unscaledDeltaTime);
                 else if(!Lost) Simulate(null,Time.deltaTime);
@@ -561,6 +564,7 @@ namespace Heliopause
                 if (k.zKey.wasPressedThisFrame) HelmAction("Cruise");
                 if(!weatherInput && Mouse.current is Mouse wheel) ScrollLimiter(wheel);
                 if(k.lKey.wasPressedThisFrame) HelmAction("Gear");
+                if(k.gKey.wasPressedThisFrame) HelmAction("Ramp");
                 if (k.fKey.wasPressedThisFrame) SetStation(Station.Walking);
                 if (k.rKey.wasPressedThisFrame) HelmAction("Level");
                 if (k.hKey.wasPressedThisFrame) HelmAction("Hover");
@@ -925,6 +929,16 @@ namespace Heliopause
                 return;
             }
             if(!Power.Live) return;
+            if(action=="Ramp")
+            {
+                if(CargoRamp==null || Crew.Visiting) return;
+                if(ToggleCargoRamp())
+                {
+                    if(!RampRequested || CargoRamp.Footed) Notify(RampRequested?"Opening the stern ramp":"Closing the stern ramp",2);
+                    SwitchSound(RampRequested);
+                }
+                return;
+            }
             if(action=="Jump" && Map.LocalGuidance(this) && !Route.OrbitalHop)
             {
                 Notify("LOCAL DEPOT  /  M TO CHANGE COURSE");

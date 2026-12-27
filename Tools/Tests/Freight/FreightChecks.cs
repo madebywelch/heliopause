@@ -224,6 +224,21 @@ namespace Heliopause
             yield return null;
         }
 
+        // The ramp from the pilot's seat, there and back.
+        static IEnumerator HelmRamp()
+        {
+            var ramp=game.CargoRamp;
+            yield return Tap(Key.G);
+            Require(game.RampRequested,"G at the helm opens the stern ramp");
+            for(int i=0;i<900 && !ramp.Open;i++) yield return null;
+            Require(ramp.Open && game.DoorOpen,"it goes all the way down");
+            yield return Tap(Key.G);
+            Require(!game.RampRequested,"and G again closes it");
+            for(int i=0;i<900 && !ramp.Safe;i++) yield return null;
+            Require(ramp.Safe && !game.DoorOpen,"sealed, the ship may lift off");
+            for(int i=0;i<900 && (game.OnSuit || game.CabinOxygen<80);i++) yield return null;
+        }
+
         // More building stock from the test menu, with real clicks.
         static IEnumerator Supplies()
         {
@@ -711,6 +726,7 @@ namespace Heliopause
             ShipMassChecks.Run(game);
             yield return Supplies();
             yield return TakeHelm();
+            if(sounder) yield return HelmRamp();
             yield return SurfacePins(destination);
             yield return Order(destination);
             if(sounder)

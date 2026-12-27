@@ -1,3 +1,10 @@
+0050
+- Helm: G opens and closes the stern ramp (Sounder)
+- Homes: every lamp in a room shines, wherever you stand
+- Homes: lit walls and tables hold still
+- Power post: the lever says what happens now and what E does
+- Typing a name no longer takes pictures or opens other things
+- Shelter kit: the socket appears once its wall stands
 0049
 - Hard crashes bury the ship, the ground closes around the hull
 - Buried: hold Space, W or H to pull free, Shift pulls harder

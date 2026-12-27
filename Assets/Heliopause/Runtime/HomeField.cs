@@ -100,7 +100,8 @@ namespace Heliopause
             internal bool Dark, Dormant=true;
             internal readonly List<Mover> Movers=new();
             internal readonly List<(int piece,ushort battery,int number)> Lights=new();
-            internal readonly List<(CellSocket socket,Transform mount)> Sockets=new();
+            // A socket in the wall of a shelter hangs on that wall.
+            internal readonly List<(CellSocket socket,Transform mount,ushort wall)> Sockets=new();
             internal HomeCord Cords, Cord;
             internal (Vector3 from,Vector3 to,bool plugged) Laid;
         }
@@ -145,8 +146,9 @@ namespace Heliopause
         readonly Batch[] solid=new Batch[HomeParts.Count*HomeParts.Levels], shade=new Batch[HomeParts.Count];
         readonly Matrix4x4[] ghost=new Matrix4x4[1];
         MaterialPropertyBlock fits, refuses;
-        readonly Light[] lamps=new Light[2];
-        readonly List<(float distance,Vector3 at,Vector3 way,float power,float range)> bulbs=new();
+        const uint OwnLayer=1<<5; // Rendering layer of the parts of a home
+        readonly Glim[] casting=new Glim[3], filling=new Glim[10];
+        readonly List<Bulb> bulbs=new();
         readonly List<HomeAir.Door> openings=new();
         readonly Collider[] hits=new Collider[24];
         readonly Plane[] frustum=new Plane[6];
@@ -233,7 +235,7 @@ namespace Heliopause
 
         static void Release(View v)
         {
-            foreach(var (socket,_) in v.Sockets) socket.Dispose();
+            foreach(var (socket,_,_) in v.Sockets) socket.Dispose();
             v.Cords?.Dispose();
             v.Cord?.Dispose();
             v.Bake?.Wait();
@@ -1287,12 +1289,13 @@ namespace Heliopause
                 if(!v.Root) Rebuild(v);
                 Pose(v);
                 var frame=Matrix4x4.TRS(v.Root.position,v.Root.rotation,Vector3.one);
+                int room=RoomAt(v.Site,Quaternion.Inverse(v.Root.rotation)*(eye-v.Root.position));
                 foreach(var piece in v.Pieces)
                 {
                     var centre=frame.MultiplyPoint3x4(piece.Centre);
                     float distance=(centre-eye).magnitude;
                     float seen=(distance-piece.Radius)/zoom;
-                    if(HomeParts.Lit(piece.Part) && !piece.Dark) Bulb(frame*piece.Pose,piece.Part,distance);
+                    if(HomeParts.Lit(piece.Part) && !piece.Dark && (piece.Key==0 || !v.Rising.ContainsKey(piece.Key))) Hang(v,piece,frame,distance,room);
                     if(seen>60 && piece.Part==Part.Light || seen>150 && piece.Part is Part.Leg or Part.Pad or Part.Step or Part.Handrail or Part.Stanchion or Part.Stringer or Part.Lamp) continue;
                     var pose=frame*(v.Rising.Count>0 && piece.Key!=0 && v.Rising.TryGetValue(piece.Key,out var rise)?Fold(v.Site,piece,rise):piece.Pose);
                     bool glass=HomeParts.Clear(piece.Part);
@@ -1382,7 +1385,7 @@ namespace Heliopause
                 return;
             }
             var part=(Part)(index/HomeParts.Levels);
-            var look=new RenderParams(HomeParts.Clear(part)?HomeParts.Pane:HomeParts.Solid) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true };
+            var look=new RenderParams(HomeParts.Clear(part)?HomeParts.Pane:HomeParts.Solid) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, renderingLayerMask=1|OwnLayer };
             for(int from=0;from<b.Count;from+=Batched)
             {
                 look.matProps=b.Block(from/Batched);
@@ -1406,54 +1409,123 @@ namespace Heliopause
             Graphics.RenderMeshInstanced(look,HomeParts.Of(part,1),0,ghost,1);
         }
 
-        void Bulb(in Matrix4x4 pose,Part part,float distance)
+        struct Bulb
         {
-            if(distance>90) return;
-            if(part==Part.Lens)
-            {
-                bulbs.Add((distance,pose.MultiplyPoint3x4(new Vector3(0,0,.11f)),pose.MultiplyVector(new Vector3(0,-.28f,1)).normalized,24,11));
-                return;
-            }
-            bulbs.Add((distance,pose.MultiplyPoint3x4(new Vector3(0,2.22f,.2f)),pose.MultiplyVector(new Vector3(0,-.55f,1)).normalized,15,8));
-            bulbs.Add((distance+4,pose.MultiplyPoint3x4(new Vector3(0,2.2f,-.17f)),pose.MultiplyVector(new Vector3(0,-1,-.45f)).normalized,12,7));
+            internal int Id;
+            internal float Distance, Power, Range;
+            internal Vector3 At, Way;
+            internal bool Inside; // In the room the player is in
         }
 
-        // The two nearest lamps are real and throw shadows. Any more would shine
-        // through the walls, so the others only show in the light their rooms
-        // give back. A lamp fades as another comes as near, and nothing jumps.
+        // One light of the pool and the bulb it stands for at the moment.
+        sealed class Glim
+        {
+            internal Light Light;
+            internal int Id=-1;
+            internal float On;
+            internal Bulb Bulb;
+        }
+
+        void Hang(View v,in Piece piece,in Matrix4x4 frame,float distance,int room)
+        {
+            if(distance>90) return;
+            var pose=frame*piece.Pose;
+            bool lens=piece.Part==Part.Lens;
+            var b=new Bulb
+            {
+                Id=v.Site.Id<<18|(lens?piece.Fitting:1<<16|piece.Key)<<1, Distance=distance, Power=lens?24:15, Range=lens?11:8,
+                At=pose.MultiplyPoint3x4(lens?new Vector3(0,0,.11f):new Vector3(0,2.22f,.2f)),
+                Way=pose.MultiplyVector(lens?new Vector3(0,-.28f,1):new Vector3(0,-.55f,1)).normalized,
+                Inside=room>=0 && RoomAt(v.Site,piece.Pose.MultiplyPoint3x4(lens?new Vector3(0,0,.3f):new Vector3(0,1.2f,.6f)))==room
+            };
+            bulbs.Add(b);
+            if(lens) return;
+            b.Id|=1; b.Distance+=4; b.Power=12; b.Range=7; b.Inside=false;
+            b.At=pose.MultiplyPoint3x4(new Vector3(0,2.2f,-.17f));
+            b.Way=pose.MultiplyVector(new Vector3(0,-1,-.45f)).normalized;
+            bulbs.Add(b);
+        }
+
+        static int RoomAt(HomeSite site,Vector3 local) =>
+            HomeShape.CellAt(local,out var cell) && site.Cells.TryGetValue(cell,out var room) ? room.Id : -1;
+
+        // The two nearest lamps light everything and throw shadows. Without them
+        // a light shines through walls, so the other lamps of the player's own
+        // room light only the parts of the home. Which lamp has which light may
+        // change with every step. Each comes and goes in time, never by how
+        // near the others are, or a lamp in every corner would leave the
+        // middle of the room dark.
+        const int Casts=2, Fills=8;
+        const float Hold=1.5f, Fade=3;
+
         void Shine()
         {
             if(order.Count==0 || game.InOrbit) bulbs.Clear();
-            else bulbs.Sort((a,b)=>a.distance.CompareTo(b.distance));
-            float next=bulbs.Count>lamps.Length?bulbs[lamps.Length].distance:float.PositiveInfinity;
-            for(int i=0;i<lamps.Length;i++)
+            // A lamp that has a light keeps it until another is clearly nearer.
+            float Rank(in Bulb b) => b.Distance-(Find(casting,b.Id)?.On>0?Hold:0);
+            bulbs.Sort((a,b)=>Rank(a).CompareTo(Rank(b)));
+            float dt=Min(.05f,Time.unscaledDeltaTime)*Fade;
+            Tend(casting,dt,true);
+            Tend(filling,dt,false);
+        }
+
+        static Glim Find(Glim[] pool,int id)
+        {
+            foreach(var g in pool) if(g!=null && g.Id==id) return g;
+            return null;
+        }
+
+        void Tend(Glim[] pool,float dt,bool shadows)
+        {
+            foreach(var g in pool) if(g!=null) g.Bulb.Inside=false; // Wanted again below
+            for(int i=0,taken=0;i<bulbs.Count && taken<(shadows?Casts:Fills);i++)
             {
-                bool lit=i<bulbs.Count;
-                var lamp=lamps[i];
-                if(!lamp)
-                {
-                    if(!lit) continue;
-                    lamp=lamps[i]=new GameObject("Home light").AddComponent<Light>();
-                    lamp.transform.SetParent(Root,false);
-                    lamp.type=LightType.Spot;
-                    lamp.spotAngle=146;
-                    lamp.innerSpotAngle=70;
-                    lamp.color=HomeParts.Warm;
-                    lamp.shadows=LightShadows.Soft;
-                    lamp.shadowNearPlane=.12f;
-                    lamp.shadowBias=.5f;
-                    lamp.shadowNormalBias=.4f;
-                    var data=lamp.GetUniversalAdditionalLightData();
-                    data.usePipelineSettings=false;
-                    data.additionalLightsShadowResolutionTier=UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierHigh;
-                }
-                if(lamp.enabled!=lit) lamp.enabled=lit;
-                if(!lit) continue;
-                var bulb=bulbs[i];
-                lamp.transform.SetPositionAndRotation(bulb.at,Quaternion.LookRotation(bulb.way));
-                lamp.range=bulb.range;
-                lamp.intensity=bulb.power*InverseLerp(90,60,bulb.distance)*Clamp01((next-bulb.distance)/1.5f);
+                var b=bulbs[i];
+                if(!shadows && !b.Inside) continue;
+                taken++;
+                var g=Find(pool,b.Id);
+                for(int k=0;g==null && k<pool.Length;k++)
+                    if((pool[k]??=new Glim()).On<=0) { g=pool[k]; g.Id=b.Id; }
+                if(g==null) continue; // The next to go out makes room
+                g.Bulb=b;
+                g.Bulb.Inside=true;
             }
+            foreach(var g in pool)
+            {
+                if(g==null) continue;
+                g.On=MoveTowards(g.On,g.Bulb.Inside?1:0,dt);
+                // Both lights of one lamp together always give the light of one.
+                float power=g.On*g.Bulb.Power*InverseLerp(90,60,g.Bulb.Distance)*(shadows?1:1-(Find(casting,g.Id)?.On??0));
+                if(g.On<=0) g.Id=-1;
+                if(!g.Light)
+                {
+                    if(power<=0) continue;
+                    g.Light=Lamp(shadows);
+                }
+                if(g.Light.enabled!=power>0) g.Light.enabled=power>0;
+                g.Light.intensity=power;
+                g.Light.range=g.Bulb.Range;
+                g.Light.transform.SetPositionAndRotation(g.Bulb.At,Quaternion.LookRotation(g.Bulb.Way));
+            }
+        }
+
+        Light Lamp(bool shadows)
+        {
+            var lamp=new GameObject("Home light").AddComponent<Light>();
+            lamp.transform.SetParent(Root,false);
+            lamp.type=LightType.Spot;
+            lamp.spotAngle=146;
+            lamp.innerSpotAngle=70;
+            lamp.color=HomeParts.Warm;
+            var data=lamp.GetUniversalAdditionalLightData();
+            if(!shadows) { data.renderingLayers=OwnLayer; return lamp; }
+            lamp.shadows=LightShadows.Soft;
+            lamp.shadowNearPlane=.12f;
+            lamp.shadowBias=.5f;
+            lamp.shadowNormalBias=.4f;
+            data.usePipelineSettings=false;
+            data.additionalLightsShadowResolutionTier=UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierHigh;
+            return lamp;
         }
     }
 }

@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0049 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0050 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -238,7 +238,7 @@ Air units and lamps need power. A shelter door brings 1.2 kWh, enough for one pe
 - Turbines take the wind from each other. Give each one 15 m.
 - A **battery** holds 12 kWh, about 19 hours for a small home with one person. Its five lights read like those of a fuel cell.
 - A **cell dock** holds two of the trike's fuel cells. A shelter door has a socket for one. They charge when the batteries are full and carry the home when the batteries are empty. Take them out with **E** before you take the dock down.
-- A **power post** connects your ship. Press **E** at its holster to take the plug, walk to the small cover on the starboard hull beside the boarding steps, and press **E** there. The cable is 30 m long and carries 90 kW. The lever on the post sends power from ship to home, stops it, or sends it from home to ship. That way a home revives a ship with an empty pack, but it always keeps a quarter for itself. If you take off with the cable in, the plug lets go and nothing breaks.
+- A **power post** connects your ship. Press **E** at its holster to take the plug, walk to the small cover on the starboard hull beside the boarding steps, and press **E** there. The cable is 30 m long and carries 90 kW. The lever on the post has three positions: the ship charges the home, off, and the home charges the ship. Aim at it to read what happens now and what **E** does next. That way a home revives a ship with an empty pack, but it always keeps a quarter for itself. If you take off with the cable in, the plug lets go and nothing breaks.
 
 A **soil press** turns the ground it stands on into building stock, up to 300 kg an hour. It runs only on sun and wind that the home has to spare, never on the battery or on your ship, and it goes on while you are away. The blocks pile up beside it. Use them to build, or connect your ship and press **F** on the third page of the home panel to mend it: hull, landing gear, leaks and lights, for stock instead of credits and far from any terminal.
 
@@ -281,6 +281,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | H | | Lift off or toggle braking and hold |
 | Arrow keys | | Fine yaw and pitch |
 | L | | Stow or deploy gear when clear of the surface |
+| G | | Open or close the stern ramp |
 | R | Connect or disconnect trike service in the hold | Level pitch and bank |
 | J | | Align and warp, cancel guidance or exit warp in place |
 | T | | Toggle 30× orbital time |

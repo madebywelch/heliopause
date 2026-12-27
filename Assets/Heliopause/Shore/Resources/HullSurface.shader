@@ -234,6 +234,9 @@ Shader "Heliopause/Hull surface"
                 float4 sides=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom);
                 float ahead=sides.z<0 ? i.local.y-sides.z : i.local.z;
                 if(sides.x!=sides.y) d.positionWS+=TransformObjectToWorldDir(sides.z<0 ? float3(0,1,0) : float3(0,0,1))*(ahead<0 ? -.10 : .03);
+                // Too dull for the screen-space reflections, which the depth
+                // pass below also keeps out of the rooms of a home.
+                if(sides.w>0 && room>.2) s.smoothness=min(s.smoothness,.34);
                 #endif
                 d.positionCS=i.clip;
                 d.normalWS=TransformObjectToWorldNormal(s.normalTS);
@@ -344,6 +347,11 @@ Shader "Heliopause/Hull surface"
             #pragma instancing_options renderinglayer
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
+            #if defined(UNITY_INSTANCING_ENABLED)
+            UNITY_INSTANCING_BUFFER_START(Home)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_HomeRoom)
+            UNITY_INSTANCING_BUFFER_END(Home)
+            #endif
 
             struct Attributes
             {
@@ -363,6 +371,9 @@ Shader "Heliopause/Hull surface"
                 half dull : TEXCOORD1;
                 float3 world : TEXCOORD2;
                 #endif
+                #if defined(UNITY_INSTANCING_ENABLED)
+                float3 local : TEXCOORD3;
+                #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -373,6 +384,9 @@ Shader "Heliopause/Hull surface"
                 UNITY_TRANSFER_INSTANCE_ID(v,o);
                 o.clip=TransformObjectToHClip(v.position);
                 o.normal=TransformObjectToWorldNormal(v.normal);
+                #if defined(UNITY_INSTANCING_ENABLED)
+                o.local=v.position;
+                #endif
                 #ifdef _CRUMPLED
                 o.dull=max(max(v.wear.x,v.wear.y),max(v.wear.z,v.wear.w));
                 o.world=TransformObjectToWorld(v.position);
@@ -395,6 +409,13 @@ Shader "Heliopause/Hull surface"
                 normal.a=lerp(_Smoothness,_ClearCoatSmoothness,_ClearCoatMask);
                 #ifdef _CRUMPLED
                 normal.a*=1-saturate(1.6*i.dull); // creased metal mirrors nothing
+                #endif
+                // One mesh of a home holds rubber, paint and brushed metal, and
+                // this one number stands for all of them. Without it no wall or
+                // lid in a room shows smears that slide along with the head.
+                #if defined(UNITY_INSTANCING_ENABLED)
+                float4 home=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom);
+                if(home.w>0 && ((home.z<0 ? i.local.y-home.z : i.local.z)>0 ? home.x : home.y)>.2) normal.a=0;
                 #endif
                 #endif
                 #ifdef _WRITE_RENDERING_LAYERS

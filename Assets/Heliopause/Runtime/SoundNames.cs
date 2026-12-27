@@ -145,7 +145,7 @@ namespace Heliopause
         }
 
         // Where the list covers the screen, so no caption hides behind it.
-        Rect SoundList(float w) => game.weather.DebugPanel.Open || heard.Count==0 ? default :
+        Rect SoundList(float w) => game.weather.DebugPanel.Open || news.Open || heard.Count==0 ? default :
             new Rect(w-208,68,190,Mathf.Min(heard.Count,SoundRows)*19+8);
 
         void DrawSounds(float w)

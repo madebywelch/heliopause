@@ -170,7 +170,7 @@ namespace Heliopause
             }
         }
 
-        internal static string Lever(HomeLever lever) => lever switch { HomeLever.FromShip=>"Ship to home", HomeLever.ToShip=>"Home to ship", _=>"Off" };
+        internal static string Lever(HomeLever lever) => lever switch { HomeLever.FromShip=>"Charges home", HomeLever.ToShip=>"Home charges it", _=>"Charging is off" };
 
         void Ship()
         {
@@ -261,6 +261,9 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
+        // Somebody writes a name or a message. No letter is a command now.
+        internal bool Writing => Board.Typing || Map.Naming || Crew?.MenuOpen==true;
+
         internal HomeField Home { get; private set; }
         internal HomeBuild Build { get; private set; }
         internal HomeBoard Board { get; private set; }
@@ -362,7 +365,13 @@ namespace Heliopause
             if(cable.Carrier>=0) return "A crewmate has the ship cable";
             if(!cable.Plugged) return Cells.Held!=null || Freight?.CarriedBy(FreightPeer)!=null?"Hands full":"E   Take the ship cable";
             atLever=view.Root.InverseTransformPoint(hit.point).y-post.Position.y>.72f;
-            return atLever?"E   Lever to "+HomeBoard.Lever(Next(cable.Lever)):"E   Stow the ship cable";
+            // First what a press does, then what happens now.
+            return !atLever?"E   Stow the ship cable":cable.Lever switch
+            {
+                HomeLever.FromShip=>"E   Switch off     The ship is charging your home",
+                HomeLever.ToShip=>"E   Let the ship charge your home     Your home is charging the ship",
+                _=>"E   Let your home charge the ship     Charging is off"
+            };
         }
         static HomeLever Next(HomeLever lever) => lever switch { HomeLever.FromShip=>HomeLever.Off, HomeLever.Off=>HomeLever.ToShip, _=>HomeLever.FromShip };
 

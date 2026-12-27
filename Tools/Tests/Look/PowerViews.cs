@@ -356,7 +356,7 @@ namespace Heliopause
             place(front,0);
             yield return Settle(20);
             yield return Aim(World(site,column.Position+new Vector3(0,.95f,0)));
-            Require(game.Prompt=="E   Lever to Off","the lever says where it goes next, "+game.Prompt);
+            Require(game.Prompt.StartsWith("E   Switch off") && game.Prompt.EndsWith("The ship is charging your home"),"the lever says what it does and what happens now, "+game.Prompt);
             yield return Tap(Key.E);
             double still=site.Power.Batteries.Sum(b=>b.Charge);
             yield return frames(30);

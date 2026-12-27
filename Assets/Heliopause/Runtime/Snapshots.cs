@@ -50,6 +50,7 @@ namespace Heliopause
         string file, label;
         int number;
         float asked=-1, until;
+        internal bool Busy => asked>=0;
 
         static string Folder => Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT") is { Length:>0 } root
             ? root : Application.persistentDataPath,"Shots");
@@ -103,7 +104,7 @@ namespace Heliopause
                 else if(Time.unscaledTime-asked>Patience) Show($"SHOT {number} WAS NOT SAVED");
                 return;
             }
-            if(Keyboard.current?.uKey.wasPressedThisFrame==true && !game.Map.Naming && game.Crew?.MenuOpen!=true) Take();
+            if(Keyboard.current?.uKey.wasPressedThisFrame==true && !game.Writing) Take();
         }
 
         void Take()

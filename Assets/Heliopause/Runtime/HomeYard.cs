@@ -396,23 +396,24 @@ namespace Heliopause
             v.Cords.Present();
             v.Laid=default;
             var kept=new HashSet<int>();
-            void Socket(int number)
+            void Socket(int number,ushort wall=0)
             {
                 int slot=site.Slot(number);
                 if(number<0 || !Seat(slot,out _,out var seat)) return;
                 kept.Add(slot);
-                foreach(var (socket,mount) in v.Sockets)
+                foreach(var (socket,mount,_) in v.Sockets)
                     if(socket.Slot==slot) { mount.SetLocalPositionAndRotation(seat.position,seat.rotation); return; }
                 var receiver=FuelCellKit.Build(FuelCellKit.Part.Receiver,v.Root);
                 receiver.name="Home cell socket";
                 receiver.SetLocalPositionAndRotation(seat.position,seat.rotation);
-                v.Sockets.Add((new CellSocket(game.Cells,CellPlace.Home,slot,receiver,v.Shell.transform),receiver));
+                v.Sockets.Add((new CellSocket(game.Cells,CellPlace.Home,slot,receiver,v.Shell.transform),receiver,wall));
+                receiver.gameObject.SetActive(!v.Rising.ContainsKey(wall));
             }
             if(game.Cells!=null)
             {
                 foreach(var f in site.Fittings.Values)
                     if(f.Kind==HomeKind.Dock && HomeShape.Socket(f.State) is >=0 and int n) { Socket(n); Socket(n+1); }
-                foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) Socket(HomeShape.Socket(p.State));
+                foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) Socket(HomeShape.Socket(p.State),p.Key);
             }
             for(int i=v.Sockets.Count-1;i>=0;i--)
             {
@@ -453,10 +454,12 @@ namespace Heliopause
         {
             var site=v.Site;
             bool near=v.Distance<90;
-            foreach(var (socket,mount) in v.Sockets)
+            foreach(var (socket,mount,wall) in v.Sockets)
             {
-                if(mount.gameObject.activeSelf!=near) mount.gameObject.SetActive(near);
-                if(near) socket.Tick(dt);
+                // Nothing hangs in the air before its wall stands.
+                bool shown=near && (wall==0 || !v.Rising.ContainsKey(wall));
+                if(mount.gameObject.activeSelf!=shown) mount.gameObject.SetActive(shown);
+                if(shown) socket.Tick(dt);
             }
             Probe(v,dt);
             // Up is the lattice's own up. North of the planet is turned into it.
