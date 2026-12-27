@@ -154,7 +154,7 @@ namespace Heliopause
             }
 
             // Resolve sub-centimetre rain at the aperture at higher density
-            // than the 56 m exterior emitter. Only incoming flux contributes.
+            // than the 40 m exterior emitter. Only incoming flux contributes.
             rainCarry += dt*amount*width*Mathf.Max(0,-velocity.x)*17;
             for(;rainCarry>=1;rainCarry--)
             {

@@ -1,0 +1,51 @@
+using System;
+using System.Runtime.InteropServices;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Height of the trike seen from above, in the frame of its chassis. Its
+    // collider is one box, which would leave the spray hanging in the air.
+    sealed class TrikeRelief
+    {
+        const float Cell=.02f, West=-.54f, South=-1.14f, Top=1.2f;
+        const int Width=54, Length=112;
+        internal const float Area=Width*Length*Cell*Cell;
+        readonly float[] heights=new float[Width*Length];
+
+        // Positions and normals, as they come from Resources/Trike.bytes.
+        internal void Add(byte[] vertices,Vector3 offset)
+        {
+            var values=MemoryMarshal.Cast<byte,float>(vertices);
+            for(int i=0;i<values.Length;i+=6)
+            {
+                int x=(int)((values[i]+offset.x-West)/Cell),z=(int)((values[i+2]+offset.z-South)/Cell);
+                if((uint)x>=Width || (uint)z>=Length) continue;
+                ref float height=ref heights[z*Width+x];
+                height=Mathf.Max(height,values[i+1]+offset.y);
+            }
+        }
+
+        float At(float x,float z)
+        {
+            int i=(int)((x-West)/Cell),j=(int)((z-South)/Cell);
+            return (uint)i<Width && (uint)j<Length ? heights[j*Width+i] : 0;
+        }
+
+        // Follow one drop down from a random place above the trike.
+        internal bool Strike(float u,float v,Vector3 direction,out Vector3 point,out Vector3 normal)
+        {
+            point=new(West+u*Width*Cell,Top,South+v*Length*Cell);
+            normal=Vector3.up;
+            var step=direction*(Cell/-direction.y);
+            for(;point.y>.1f;point+=step)
+            {
+                if(At(point.x,point.z)<point.y) continue;
+                normal=new Vector3(At(point.x-Cell,point.z)-At(point.x+Cell,point.z),2.5f*Cell,
+                    At(point.x,point.z-Cell)-At(point.x,point.z+Cell)).normalized;
+                return true;
+            }
+            return false;
+        }
+    }
+}

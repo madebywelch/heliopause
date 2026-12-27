@@ -1137,7 +1137,7 @@ namespace Heliopause
             var shower=e.weather.shower;
             float localRain=Shader.GetGlobalFloat("_RainAmount");
             Check(e.Outside && e.weather.Airflow.Rain<.01f && localRain>.1f && shower.gameObject.activeSelf &&
-                Mathf.Abs(Vector3.Distance(shower.transform.position,e.eyes.transform.position)-10)<.1f,
+                Mathf.Abs(Vector3.Distance(shower.transform.position,e.eyes.transform.position)-19)<.1f,
                 $"walker encounters {localRain:P0} rain {rainSite.magnitude:F0} m away while the ship stays dry");
             Station(e,Expedition.Station.Helm);
             e.weather.Simulate(e,1f/60);
@@ -4020,6 +4020,42 @@ namespace Heliopause
             }
         }
 
+        // Film finds the panel gaps, and rolled over the hull drips back onto
+        // itself. The sealed rooms behind it must stay dry.
+        static void CheckDrips(Expedition e)
+        {
+            var rain=e.weather.Contact;
+            bool wasWet=rain.gameObject.activeSelf;
+            rain.gameObject.SetActive(true);
+            var catchment=GameObject.Find("Rain catchment").transform;
+            var spray=catchment.Find("Spray and runoff").GetComponent<ParticleSystem>();
+            var rooms=Array.FindAll(catchment.GetComponentsInChildren<BoxCollider>(),b=>b.name.EndsWith("liner"));
+            var drops=new ParticleSystem.Particle[spray.main.maxParticles];
+            try
+            {
+                foreach(var (label,down,fall) in new[]{("parked",Vector3.down,new Vector3(-25,-15,3)),
+                    ("rolled",new Vector3(.3f,.95f,0),new Vector3(6,15,-3))})
+                {
+                    rain.SetFlow(down,fall,1,12);
+                    Physics.SyncTransforms();
+                    int drips=rain.DripCount,inside=0;
+                    for(int step=0;step<240;step++)
+                    {
+                        rain.SimulateDrops(1f/60);
+                        int n=spray.GetParticles(drops);
+                        for(int i=0;i<n;i++)
+                            if(Array.Exists(rooms,b=>b.bounds.Contains(drops[i].position))) inside++;
+                    }
+                    Check(rooms.Length>=5 && rain.DripCount-drips>20 && inside==0,
+                        $"{rain.DripCount-drips} drips of a {label} hull stay out of its {rooms.Length} rooms, {inside} seen inside");
+                }
+            }
+            finally
+            {
+                rain.gameObject.SetActive(wasWet);
+            }
+        }
+
         // A sloped landing attitude rotates the whole grid relative to the hull.
         // Check the first streamed frame, then recook an impact under the same feet.
         static void CheckTiltedContact(Expedition e)
@@ -4150,6 +4186,7 @@ namespace Heliopause
             e.Interior.Vibrate(0,.5f);
             Check(shield.localPosition==Vector3.zero,"idle reactor returns to its exact rest pose");
             CheckHatchRain(e);
+            CheckDrips(e);
             e.weather.GetComponent<FloraField>().Refresh(true);
             var stairs=Shader.GetGlobalVectorArray("_FloraFlights");
             Check(stairs is {Length:4} && Shader.GetGlobalFloat("_KestrelWeather")>.5f,
@@ -4444,6 +4481,36 @@ namespace Heliopause
                 !m.Loaded && m.Credits==inbound.Value,"local delivery settles the damaged value once");
             Check(m.PayCrew(job.Id,75) && !m.PayCrew(job.Id,75) && m.Credits==inbound.Value+75,
                 "a duplicate crew receipt cannot credit a helper twice");
+        }
+
+        // The picture that ends the streaks must agree with the skin that the
+        // splashes are traced to, or rain falls through the wing.
+        static void CheckRainShelter(RainContact rain,Vector3 fall)
+        {
+            var picture=(RenderTexture)Shader.GetGlobalTexture("_RainShelter");
+            var frame=Shader.GetGlobalMatrix("_RainToShelter");
+            var read=UnityEngine.Rendering.AsyncGPUReadback.Request(picture);
+            read.WaitForCompletion();
+            var depths=read.GetData<float>();
+            int dry=0,wet=0,wrong=0;
+            for(float y=-1.5f;y<5;y+=.65f)
+            for(float x=-9;x<=9;x+=.37f)
+            for(float z=-12;z<=12;z+=.41f)
+            {
+                var p=new Vector3(x,y,z);
+                var q=frame.MultiplyPoint3x4(p);
+                bool sheltered=q.x is >0 and <1 && q.y is >0 and <1 &&
+                    q.z>depths[(int)(q.y*picture.height)*picture.width+(int)(q.x*picture.width)]+.0005f;
+                if(sheltered) dry++; else wet++;
+                if(sheltered!=rain.Trace(p-fall*30,p,out _)) wrong++;
+            }
+            Check(dry>400 && wet>400 && wrong<.04f*(dry+wet),
+                $"streaks end where the skin catches them, {wrong} of {dry+wet} places differ and {dry} are dry");
+            rain.SimulateDrops(1f/60);
+            long before=GC.GetAllocatedBytesForCurrentThread();
+            for(int i=0;i<30;i++) rain.SimulateDrops(1f/60);
+            long spent=GC.GetAllocatedBytesForCurrentThread()-before;
+            Check(spent==0,$"falling rain leaves no garbage ({spent} bytes)");
         }
 
         static IEnumerator Test(Expedition e)
@@ -4828,7 +4895,6 @@ namespace Heliopause
             Check(Shader.GetGlobalVector("_FloraWalker").w==0 && Shader.GetGlobalVector("_FloraContact").w==0 &&
                 Shader.GetGlobalVector("_FloraSoleL").w==0 && Shader.GetGlobalVector("_FloraKneeR").w==0,
                 "walking inside leaves vegetation undisturbed");
-
             Check(rain.Impacts>0 && rain.RunoffCount>0 && rain.DripCount>0,"rain strikes hull, drains over skin and drips at edges");
             bool Catches(Vector3 from,Vector3 to,string name) =>
                 rain.Trace(from,to,out var hit) && hit.collider is MeshCollider skinCollider &&
@@ -4837,28 +4903,34 @@ namespace Heliopause
                 Catches(new(6,1.45f,-1),new(.6f,1.45f,-1),"WindowSide") &&
                 Catches(new(6,1.2f,-3.32f),new(.6f,1.1f,-3.32f),"Hatch") &&
                 Catches(new(0,1.5f,9),new(0,1.11f,0),"WindowFront"),"roof, glazing and shut hatch catch rain on visible meshes");
-            static bool CabinDry(ParticleSystem shower)
+            // Streaks end on the ship in the picture, not in the simulation. So
+            // the skin must cover the path of each drop that is in the cabin.
+            var fall=e.weather.shower.transform.rotation*Vector3.down;
+            bool Covered(Vector3 p) => rain.Trace(p-fall*30,p,out _);
+            static bool CabinDry(ParticleSystem shower,Func<Vector3,bool> covered=null)
             {
                 var bay=new Bounds(new(0,1.03f,-5.28f),new(2.52f,2.06f,1.64f));
                 var drops=new ParticleSystem.Particle[shower.main.maxParticles];
                 int count=shower.GetParticles(drops);
                 for(int i=0;i<count;i++)
                 {
-                    // Unity keeps expired collision particles until its next step.
+                    // Unity keeps expired particles until its next step.
                     if(drops[i].remainingLifetime<=0) continue;
                     var p=drops[i].position;
                     if(bay.Contains(p) || Mathf.Abs(p.x)<1.52f && Mathf.Abs(p.z)<3.95f &&
-                        p.y>.05f && p.y<2.17f) return false;
+                        p.y>.05f && p.y<2.17f)
+                        if(covered==null || !covered(p)) return false;
                 }
                 return count>0;
             }
-            Check(CabinDry(e.weather.shower),"live rain stays outside the cabin");
+            Check(CabinDry(e.weather.shower,Covered),"the skin catches every drop on its way to the cabin");
+            CheckRainShelter(rain,fall);
             var runoff=GameObject.Find("Spray and runoff").GetComponent<ParticleSystem>();
             Check(CabinDry(runoff),"spray and runoff stay outside cabin and engineering bay");
             int priorHits=rain.Impacts;
             e.weather.shower.gameObject.SetActive(false);
             yield return new WaitForSeconds(.25f);
-            Check(rain.Impacts>priorHits && CabinDry(e.weather.shower),"returning to rain restores collision before emission");
+            Check(rain.Impacts>priorHits && CabinDry(e.weather.shower,Covered),"returning to rain restores the catchment before emission");
 
 
             yield return LookFrom(new(3.05f,-.34f,-3.32f),hatchCenter);

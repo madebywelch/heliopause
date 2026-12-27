@@ -1,17 +1,27 @@
 using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Heliopause
 {
+    // What the rain does where it lands. The streaks end on the ship by the
+    // picture in RainShelter. Here a sample of the same rain is traced to the
+    // hull, the ground and the trike close to the eye for spray, film and
+    // beads. All rays run on worker threads and are read a frame later.
     // Keep weather queries out of walking, flight and interaction raycasts.
     [RequireComponent(typeof(ParticleSystem))]
     public sealed class RainContact : MonoBehaviour
     {
         const int RainLayer = 2; // Ignore Raycast
-        const int Capacity = 512;
+        const int Films = 448, Sprays = 1024, Rays = 1024;
+        // Film and spray have faded out at this distance. See Rain.shader.
+        const float Sight = 21, Near = 6;
+        // More strikes than streaks at the feet and on the trike, where each
+        // one is a few pixels tall.
+        const float Close = 3;
         readonly List<(MeshFilter source, MeshCollider surface, Mesh pristine)> skin = new();
-        readonly List<ParticleCollisionEvent> hits = new(128);
         readonly RaycastHit[] contacts = new RaycastHit[8];
         readonly System.Random random = new(597);
         ParticleSystem rain, runoff;
@@ -22,8 +32,12 @@ namespace Heliopause
         CargoRamp ramp;
         readonly List<(BoxCollider source,BoxCollider proxy)> gate = new();
         Renderer shell;
-        readonly HashSet<GameObject> plating = new(), glazing = new(), liners = new();
-        GameObject sideGlass;
+        enum Surface : byte { Fitting, Plating, Glass, SideGlass, Liner }
+        readonly Dictionary<EntityId,Surface> surface = new();
+        readonly List<Collider> catchment = new();
+        // Every sealed room, where no water belongs.
+        readonly List<Bounds> rooms = new();
+        RainShelter shelter;
         bool kestrel;
         // One optical sample per 10 cm tile, with the centre encoded at
         // sub-millimetre precision. Only real strikes on glazing seed beads.
@@ -33,8 +47,9 @@ namespace Heliopause
         Texture2D glass;
         struct Bead
         {
-            public Vector3 point,normal,velocity;
+            public Vector3 point,normal,velocity,next;
             public float wait,life,radius;
+            public int ray;
         }
         readonly Bead[] beads=new Bead[256];
         int beadCount;
@@ -54,13 +69,25 @@ namespace Heliopause
 
         struct Drop
         {
-            public Vector3 point, normal, velocity;
-            public float seconds, size;
-            public bool onHull;
+            // Carry is the speed of the vehicle it was struck from.
+            public Vector3 point, normal, velocity, carry;
+            public float seconds, size, trail;
+            // A drip is long enough in the air to meet the ship again.
+            public bool onHull, drip;
+            public int ray;
         }
-        readonly Drop[] drops = new Drop[Capacity];
-        readonly ParticleSystem.Particle[] view = new ParticleSystem.Particle[Capacity];
-        int count;
+        // Film clings to a surface and follows it. Spray flies for a moment.
+        readonly Drop[] films = new Drop[Films], sprays = new Drop[Sprays];
+        readonly ParticleSystem.Particle[] view = new ParticleSystem.Particle[Films+Sprays];
+        int filmCount, sprayCount;
+
+        NativeArray<RaycastCommand> rays;
+        NativeArray<RaycastHit> results;
+        JobHandle tracing;
+        // The first rays are strikes on the ship, then strikes on the ground.
+        int rayCount, shipRays, groundRays;
+        float flux, shipCarry, groundCarry, trikeCarry;
+        Vector3 trikeWas;
 
         public void Initialize(Expedition game,KestrelModel model=null)
         {
@@ -79,8 +106,14 @@ namespace Heliopause
                 box.excludeLayers = ~0;
                 box.center = center;
                 box.size = size;
-                liners.Add(box.gameObject);
+                Expose(box,Surface.Liner);
+                rooms.Add(new Bounds(center,size));
                 return box;
+            }
+            void Expose(Collider shape,Surface kind)
+            {
+                catchment.Add(shape);
+                surface.Add(shape.GetEntityId(),kind);
             }
             void Catch(MeshFilter source, Mesh pristine, bool plate, bool pane)
             {
@@ -90,9 +123,8 @@ namespace Heliopause
                 node.transform.SetParent(surfaces,false);
                 var shape = node.AddComponent<MeshCollider>();
                 shape.excludeLayers = ~0;
-                if(plate) plating.Add(node);
-                if(pane) glazing.Add(node);
-                if(!kestrel && source.name=="WindowSide") sideGlass=node;
+                Expose(shape,plate ? Surface.Plating : !pane ? Surface.Fitting :
+                    !kestrel && source.name=="WindowSide" ? Surface.SideGlass : Surface.Glass);
                 skin.Add((source,shape,pristine));
             }
             if(kestrel)
@@ -152,23 +184,18 @@ namespace Heliopause
             var lifetime = rain.colorOverLifetime;
             lifetime.enabled = true;
             lifetime.color = fade;
-            var collision = rain.collision;
-            collision.enabled = true;
-            collision.type = ParticleSystemCollisionType.World;
-            collision.mode = ParticleSystemCollisionMode.Collision3D;
-            collision.quality = ParticleSystemCollisionQuality.High;
-            collision.collidesWith = 1 << RainLayer;
-            collision.maxCollisionShapes = Mathf.Max(256,skin.Count+liners.Count+16);
-            collision.lifetimeLoss = 1;
-            collision.bounce = 0;
-            collision.radiusScale = .3f;
-            collision.sendCollisionMessages = true;
+            shelter = new RainShelter(streaks.sharedMaterial);
+            // Compile its pipeline behind the title, not with the first shower.
+            shelter.Draw(Vector3.down,catchment);
+            shelter.Clear();
+            rays = new NativeArray<RaycastCommand>(Rays,Allocator.Persistent);
+            results = new NativeArray<RaycastHit>(Rays,Allocator.Persistent);
 
             water = new Material(streaks.sharedMaterial);
             water.SetFloat("_Runoff",1);
             water.SetVector("_BayMin",aft.center-aft.size*.5f);
             water.SetVector("_BayMax",aft.center+aft.size*.5f);
-            runoff = Droplets(surfaces,"Spray and runoff",water,Capacity,.064f);
+            runoff = Droplets(surfaces,"Spray and runoff",water,Films+Sprays,.064f);
             hatch = new HatchRain(game,liner,water);
             if(cargo) stern = new HatchRain(game,cargo,water,true);
         }
@@ -188,6 +215,8 @@ namespace Heliopause
             var renderer = node.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = stretch>0 ? ParticleSystemRenderMode.Stretch : ParticleSystemRenderMode.HorizontalBillboard;
             renderer.velocityScale = stretch;
+            // Below a pixel wide, a long drip breaks up into dashes.
+            if(stretch>0) renderer.minParticleSize = .0009f;
             renderer.lengthScale = 1;
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -207,10 +236,13 @@ namespace Heliopause
                 foreach(var (_,box) in gate)
                 {
                     box.enabled=false;
+                    catchment.Remove(box);
+                    surface.Remove(box.GetEntityId());
                     Destroy(box.gameObject);
                 }
                 gate.Clear();
                 ramp=current;
+                moved=true;
                 if(ramp==null) return;
                 foreach(var source in ramp.Root.GetComponentsInChildren<BoxCollider>(true))
                 {
@@ -220,22 +252,28 @@ namespace Heliopause
                     box.excludeLayers=~0;
                     box.center=source.center;
                     box.size=source.size;
+                    catchment.Add(box);
+                    surface.Add(box.GetEntityId(),Surface.Fitting);
                     gate.Add((source,box));
                 }
             }
             foreach(var (source,box) in gate)
             {
                 bool active=source && source.enabled && source.gameObject.activeInHierarchy;
-                if(box.enabled!=active) box.enabled=active;
+                if(box.enabled!=active) { box.enabled=active; moved=true; }
                 if(!active) continue;
                 var from=source.transform;
                 var to=box.transform;
                 if(to.position!=from.position || to.rotation!=from.rotation)
+                {
                     to.SetPositionAndRotation(from.position,from.rotation);
+                    moved=true;
+                }
                 if(to.localScale!=from.lossyScale) to.localScale=from.lossyScale;
             }
         }
 
+        bool moved;
         void SyncSkin()
         {
             if(cargo) SyncGate(player.ObservedRamp);
@@ -249,22 +287,27 @@ namespace Heliopause
             foreach(var (source,shape,pristine) in skin)
             {
                 bool active = source && source.gameObject.activeInHierarchy;
-                if(shape.enabled != active) shape.enabled = active;
+                if(shape.enabled != active) { shape.enabled = active; moved = true; }
                 if(!active) continue;
                 var parent = source.transform;
                 var proxy = shape.transform;
                 if(proxy.position != parent.position || proxy.rotation != parent.rotation)
+                {
                     proxy.SetPositionAndRotation(parent.position,parent.rotation);
+                    moved = true;
+                }
                 if(proxy.localScale != parent.lossyScale) proxy.localScale = parent.lossyScale;
-                var mesh = source.sharedMesh == pristine || plating.Contains(shape.gameObject)
+                var mesh = source.sharedMesh == pristine || surface[shape.GetEntityId()]==Surface.Plating
                     ? pristine : ShipDetail.PhysicalMesh(source);
-                if(shape.sharedMesh != mesh || struck && mesh != pristine) shape.sharedMesh = mesh;
+                if(shape.sharedMesh != mesh || struck && mesh != pristine) { shape.sharedMesh = mesh; moved = true; }
             }
         }
 
-        public void SetFlow(Vector3 gravityDirection,Vector3 rainVelocity,float amount=1)
+        // The flux is the visible rain, in drops per square metre and second.
+        public void SetFlow(Vector3 gravityDirection,Vector3 rainVelocity,float amount=1,float dropFlux=0)
         {
             rainAmount = amount;
+            flux = dropFlux;
             down = gravityDirection;
             wind = rainVelocity - down*15;
             streaks.velocityScale = Mathf.Min(.016f,.42f/Mathf.Max(1,rainVelocity.magnitude));
@@ -301,54 +344,226 @@ namespace Heliopause
 
         // Only the outer ply of the observation window can collect rain.
         // The curved front canopy is a single sheet with two-sided rendering.
-        bool ExposedGlass(GameObject surface,Vector3 normal) =>
-            glazing.Contains(surface) && (surface!=sideGlass || normal.x>.5f);
+        static bool Exposed(Surface kind,Vector3 normal) =>
+            kind==Surface.Glass || kind==Surface.SideGlass && normal.x>.5f;
 
         void LandOnGlass(Vector3 point,Vector3 normal,bool draining)
         {
             if(beadCount==beads.Length) return;
             float r=draining ? .76f+.24f*Sample() : Sample();
             beads[beadCount++]=new Bead {
-                point=point, normal=normal, radius=.00085f+.0029f*r*r,
+                point=point, normal=normal, radius=.00085f+.0029f*r*r, ray=-1,
                 life=3+7*Sample(), wait=draining ? 0 : r>.68f ? .18f+2*Sample() : 12
             };
         }
 
-        void OnParticleCollision(GameObject other)
+        static readonly QueryParameters Skin=new(1<<RainLayer,false,QueryTriggerInteraction.Ignore),
+            Land=new(Physics.DefaultRaycastLayers|1<<RainLayer,false,QueryTriggerInteraction.Ignore);
+
+        int Cast(Vector3 from,Vector3 direction,float length,QueryParameters query)
         {
-            if(!surfaces || other.transform.parent!=surfaces) return;
-            int n = rain.GetCollisionEvents(other,hits);
-            if(liners.Contains(other))
+            if(rayCount==Rays) return -1;
+            rays[rayCount]=new RaycastCommand(from,direction,query,length);
+            return rayCount++;
+        }
+
+        int Cast(Vector3 from,Vector3 to)
+        {
+            var delta=to-from;
+            float length=delta.magnitude;
+            return Cast(from,delta/length,length,Skin);
+        }
+
+        bool Struck(int ray,out RaycastHit hit,out Surface kind)
+        {
+            hit=results[ray];
+            return surface.TryGetValue(hit.colliderEntityId,out kind);
+        }
+
+        void Fly(in Drop drop)
+        {
+            if(sprayCount<Sprays) sprays[sprayCount++]=drop;
+        }
+
+        // A drop breaks into more pieces where they can be told apart. Each is
+        // smaller then, with a short trail, or it reads as a white chevron.
+        void Splash(Vector3 point,Vector3 normal,Vector3 velocity,Vector3 carry,bool onHull=false)
+        {
+            float range=(point-player.eyes.transform.position).sqrMagnitude;
+            int pieces=range<9 ? 4 : range<25 ? 2 : 1;
+            for(int i=0;i<pieces;i++)
             {
-                var opening=other==liner.gameObject?hatch:cargo && other==cargo.gameObject?stern:null;
-                if(opening==null) return;
-                for(int i=0;i<n;i++) opening.Admit(hits[i].intersection,hits[i].velocity);
-                return;
-            }
-            Impacts += n;
-            if(glazing.Contains(other))
-            {
-                for(int i=0;i<n && beadCount<beads.Length;i++)
-                    if(ExposedGlass(other,hits[i].normal)) LandOnGlass(hits[i].intersection,hits[i].normal,false);
-                return;
-            }
-            bool onHull = plating.Contains(other);
-            for(int i=0;i<n && count<Capacity;i++)
-            {
-                var hit = hits[i];
-                var normal = hit.normal;
-                bool flow = Sample()<.19f;
-                var tangent = Vector3.ProjectOnPlane(hit.velocity,normal);
-                var v = flow ? tangent*.021f : normal*(.32f+Sample()*.81f)+tangent*.05f;
-                drops[count++] = new Drop {
-                    point = hit.intersection + normal*.006f,
+                var fan=range<25 ? Vector3.ProjectOnPlane(new Vector3(Sample()-.5f,Sample()-.5f,Sample()-.5f),normal)*1.8f : Vector3.zero;
+                Fly(new Drop {
+                    point = point + normal*.006f,
                     onHull = onHull,
-                    normal = flow ? normal : Vector3.zero,
-                    velocity = v,
-                    seconds = flow ? 1.2f+2*Sample() : .05f+Sample()*.08f,
-                    size = flow ? .007f+.007f*Sample() : .009f+.01f*Sample()
+                    carry = carry,
+                    velocity = carry + fan + normal*(.32f+Sample()*.81f)+Vector3.ProjectOnPlane(velocity,normal)*.05f,
+                    seconds = .05f+Sample()*.08f,
+                    size = (.009f+.01f*Sample())*(pieces==4 ? .42f : pieces==2 ? .65f : 1),
+                    trail = pieces==4 ? .3f : pieces==2 ? .55f : 1
+                });
+            }
+        }
+
+        void Strike(in RaycastHit hit,Surface kind,Vector3 velocity)
+        {
+            if(kind==Surface.Liner)
+            {
+                var opening=hit.collider==liner ? hatch : cargo && hit.collider==cargo ? stern : null;
+                opening?.Admit(hit.point,velocity);
+                return;
+            }
+            Impacts++;
+            if(kind is Surface.Glass or Surface.SideGlass)
+            {
+                if(Exposed(kind,hit.normal)) LandOnGlass(hit.point,hit.normal,false);
+                return;
+            }
+            if(Sample()>=.19f) Splash(hit.point,hit.normal,velocity,Vector3.zero,kind==Surface.Plating);
+            else if(filmCount<Films)
+            {
+                films[filmCount++]=new Drop {
+                    point = hit.point + hit.normal*.006f,
+                    onHull = kind==Surface.Plating,
+                    normal = hit.normal,
+                    velocity = Vector3.ProjectOnPlane(velocity,hit.normal)*.021f,
+                    seconds = 1.2f+2*Sample(),
+                    size = .007f+.007f*Sample(),
+                    trail = 1,
+                    ray = -1
                 };
-                if(flow) RunoffCount++;
+                RunoffCount++;
+            }
+        }
+
+        // Read what the rays of the frame before have met.
+        void Resolve(Vector3 velocity)
+        {
+            tracing.Complete();
+            for(int i=0;i<beadCount;i++)
+            {
+                ref var b=ref beads[i];
+                if(b.ray<0) continue;
+                if(Struck(b.ray,out var hit,out var kind) && Exposed(kind,hit.normal))
+                {
+                    b.next=hit.point;
+                    b.normal=hit.normal;
+                }
+                else b.life=0;
+            }
+            for(int i=sprayCount-1;i>=0;i--)
+            {
+                ref var drop=ref sprays[i];
+                if(!drop.drip || drop.ray<0) continue;
+                if(Struck(drop.ray,out _,out _)) drop=sprays[--sprayCount];
+                else drop.ray=-1;
+            }
+            for(int i=filmCount-1;i>=0;i--)
+            {
+                ref var drop=ref films[i];
+                if(drop.ray<0) continue;
+                bool held=Struck(drop.ray,out var hit,out var kind) &&
+                    !(kind==Surface.Liner && (hatch.Aperture(hit.point) || cargo && stern.Aperture(hit.point)));
+                drop.ray=-1;
+                if(!held) Detach(i);
+                // Rain collected on the metal brow can drain onto a
+                // sheltered pane even when the wind is blowing away from it.
+                else if(Exposed(kind,hit.normal))
+                {
+                    LandOnGlass(hit.point,hit.normal,true);
+                    drop=films[--filmCount];
+                }
+                else
+                {
+                    drop.normal = hit.normal;
+                    drop.onHull = kind==Surface.Plating;
+                    drop.point = hit.point + drop.normal*.006f;
+                    drop.velocity = Vector3.ProjectOnPlane(drop.velocity,drop.normal);
+                    if(Indoors(drop.point)) drop=films[--filmCount];
+                }
+            }
+            for(int i=0;i<shipRays;i++)
+                if(Struck(i,out var hit,out var kind)) Strike(hit,kind,velocity);
+            for(int i=shipRays;i<groundRays;i++)
+            {
+                // The ship takes its own strikes from the finer skin above.
+                if(Struck(i,out var hit,out _) || hit.collider is not MeshCollider ground) continue;
+                var t=ground.transform;
+                if(!t.IsChildOf(damage.transform) && (ramp==null || !t.IsChildOf(ramp.Root)))
+                    Splash(hit.point,hit.normal,velocity,Vector3.zero);
+            }
+            rayCount=shipRays=groundRays=0;
+        }
+
+        bool Indoors(Vector3 point)
+        {
+            foreach(var room in rooms) if(room.Contains(point)) return true;
+            return false;
+        }
+
+        // Once airborne, a bead leaves the displaced surface.
+        void Detach(int i)
+        {
+            ref var drop=ref films[i];
+            if(drop.onHull) drop.point=damage.skin.WetSurface(drop.point);
+            drop.onHull=false;
+            drop.drip=true;
+            drop.normal=Vector3.zero;
+            drop.seconds=Mathf.Min(drop.seconds,.81f);
+            Fly(drop);
+            drop=films[--filmCount];
+            DripCount++;
+        }
+
+        // Take the visible rain as a sample of lines. Skip those that end
+        // where no eye can tell, so distance from the ship costs nothing.
+        void Fall(float dt,Vector3 velocity)
+        {
+            var eye=player.eyes.transform.position;
+            var along=shelter.Down;
+            var box=shelter.Extent;
+            var aside=eye-shelter.Centre;
+            shipCarry=Mathf.Min(shipCarry+flux*4*box.x*box.y*dt,Rays/4);
+            bool aboard=Mathf.Abs(Vector3.Dot(aside,shelter.Across))<box.x+Sight &&
+                Mathf.Abs(Vector3.Dot(aside,shelter.Along))<box.y+Sight;
+            if(!aboard) shipCarry=0;
+            for(;shipCarry>=1;shipCarry--)
+            {
+                var p=shelter.Centre+shelter.Across*(box.x*(2*Sample()-1))+shelter.Along*(box.y*(2*Sample()-1))-along*box.z;
+                if(Vector3.ProjectOnPlane(p-eye,along).sqrMagnitude<Sight*Sight) Cast(p,along,2*box.z,Skin);
+            }
+            shipRays=rayCount;
+            groundCarry=player.Outside ? Mathf.Min(groundCarry+Close*flux*Mathf.PI*Near*Near*dt,Rays/4) : 0;
+            for(;groundCarry>=1;groundCarry--)
+            {
+                float turn=Sample()*2*Mathf.PI, reach=Near*Mathf.Sqrt(Sample());
+                var p=eye+down*1.7f+(shelter.Across*Mathf.Cos(turn)+shelter.Along*Mathf.Sin(turn))*reach;
+                Cast(p-along*30,along,42,Land);
+            }
+            groundRays=rayCount;
+        }
+
+        // The rider sits over it, so it gets splashes of its own. They leave
+        // with the speed of the trike.
+        void WetTrike(float dt,Vector3 velocity)
+        {
+            if(player.Trike is not { Available:true, Inside:false } trike) { trikeCarry=0; return; }
+            var body=trike.Model.Body;
+            var carry=(body.position-trikeWas)/dt;
+            trikeWas=body.position;
+            if(carry.sqrMagnitude>900) carry=Vector3.zero;
+            if((body.position-player.eyes.transform.position).sqrMagnitude>12*12) return;
+            var fall=body.InverseTransformDirection(velocity.normalized);
+            if(fall.y>-.1f) return;
+            trikeCarry=Mathf.Min(trikeCarry-Close*Close*flux*TrikeRelief.Area*fall.y*dt,64);
+            for(;trikeCarry>=1;trikeCarry--)
+            {
+                if(!trike.Model.Relief.Strike(Sample(),Sample(),fall,out var p,out var normal)) continue;
+                p=body.TransformPoint(p);
+                // Every drop moves on once before it is drawn.
+                if(!Trace(p-velocity.normalized*20,p,out _))
+                    Splash(p-carry*dt,body.TransformDirection(normal),velocity-carry,carry);
             }
         }
 
@@ -377,8 +592,23 @@ namespace Heliopause
                 ref var b=ref beads[i];
                 b.life-=dt;
                 b.wait-=dt;
+                if(b.life<=0)
+                {
+                    beads[i--]=beads[--beadCount];
+                    continue;
+                }
                 var tile=Tile(b.point);
                 float track=0;
+                if(b.ray>=0)
+                {
+                    var to=Tile(b.next);
+                    var change=to-tile;
+                    if(change.sqrMagnitude>.000001f)
+                        track=.01f+.98f*(.5f+Mathf.Atan2(change.y,change.x)/(2*Mathf.PI));
+                    tile=to;
+                    b.point=b.next;
+                    b.ray=-1;
+                }
                 if(b.wait<=0)
                 {
                     // Surface tension pins the smallest beads. Heavier water
@@ -386,23 +616,7 @@ namespace Heliopause
                     var drive=Vector3.ProjectOnPlane(.42f*down+.009f*wind,b.normal);
                     b.velocity=Vector3.Lerp(b.velocity,drive,1-Mathf.Exp(-4*dt));
                     var next=b.point+b.velocity*dt;
-                    if(Trace(next+b.normal*.022f,next-b.normal*.032f,out var hit) &&
-                        ExposedGlass(hit.collider.gameObject,hit.normal))
-                    {
-                        var to=Tile(hit.point);
-                        var change=to-tile;
-                        if(change.sqrMagnitude>.000001f)
-                            track=.01f+.98f*(.5f+Mathf.Atan2(change.y,change.x)/(2*Mathf.PI));
-                        tile=to;
-                        b.point=hit.point;
-                        b.normal=hit.normal;
-                    }
-                    else b.life=0;
-                }
-                if(b.life<=0)
-                {
-                    beads[i--]=beads[--beadCount];
-                    continue;
+                    b.ray=Cast(next+b.normal*.022f,next-b.normal*.032f);
                 }
                 float size=b.radius*Mathf.Clamp01(b.life*2)/.004f;
                 // Duplicate the centre across an edge when the tail spans
@@ -425,89 +639,69 @@ namespace Heliopause
         public void SimulateDrops(float dt)
         {
             if(!runoff || !(dt>0)) return;
+            tracing.Complete();
             if(!shell || !damage || damage.Debris)
             {
                 // Survey mode also hides the renderer, but the hull stays intact.
-                var collision = rain.collision;
-                collision.enabled = false;
                 enabled = false;
                 return;
             }
             dt = Mathf.Min(.08f,dt);
+            var velocity = wind + down*15;
+            var direction = velocity.normalized;
+            if(moved || shelter.Turned(direction)) shelter.Draw(direction,catchment);
+            moved = false;
+            Resolve(velocity);
+            Fall(dt,velocity);
+            WetTrike(dt,velocity);
             WetGlass(dt);
-            hatch.Tick(dt,down,wind + down*15,rainAmount);
-            stern?.Tick(dt,down,wind + down*15,rainAmount);
-            var hold = cargo ? cargo.bounds : default;
-            var bounds = liner.bounds;
-            var workshop = aft.bounds;
-            for(int i=0;i<count;i++)
+            hatch.Tick(dt,down,velocity,rainAmount);
+            stern?.Tick(dt,down,velocity,rainAmount);
+            int shown = 0;
+            for(int i=filmCount-1;i>=0;i--)
             {
-                ref var drop = ref drops[i];
+                ref var drop = ref films[i];
                 drop.seconds -= dt;
-                if(drop.seconds<=0 || !Step(ref drop,dt) || bounds.Contains(drop.point) ||
-                    workshop.Contains(drop.point) || cargo && hold.Contains(drop.point))
+                if(drop.seconds<=0) { drop = films[--filmCount]; continue; }
+                // Gravity projected onto the wetted triangle drives the film.
+                // Follow the next face at a panel seam or detach at a free edge.
+                var drive = Vector3.ProjectOnPlane(1.35f*down+.038f*wind,drop.normal);
+                drop.velocity = Vector3.Lerp(drop.velocity,drive,1-Mathf.Exp(-5*dt));
+                if(Vector3.Dot(down,drop.normal)>=.62f) { Detach(i); continue; }
+                var p = drop.point+drop.velocity*dt;
+                drop.ray = Cast(p+drop.normal*.046f,p-drop.normal*.055f);
+                Show(ref shown,drop);
+            }
+            for(int i=sprayCount-1;i>=0;i--)
+            {
+                ref var drop = ref sprays[i];
+                drop.seconds -= dt;
+                drop.velocity += (9.81f*down + .11f*wind)*dt;
+                drop.point += drop.velocity*dt;
+                if(drop.seconds<=0 || Indoors(drop.point))
                 {
-                    drops[i--] = drops[--count];
+                    drop = sprays[--sprayCount];
                     continue;
                 }
-                var point = drop.onHull ? damage.skin.WetSurface(drop.point) : drop.point;
-                if(drop.onHull && drop.normal == Vector3.zero)
-                {
-                    // Once airborne, a bead leaves the displaced surface.
-                    drop.point = point;
-                    drop.onHull = false;
-                }
-                view[i] = new ParticleSystem.Particle {
-                    position = point,
-                    velocity = drop.velocity,
-                    startLifetime = 4,
-                    remainingLifetime = drop.seconds,
-                    startColor = new Color(1,1,1,Mathf.Min(1,drop.seconds*21)),
-                    startSize = drop.size
-                };
+                // Look past the next step, so that none is drawn behind the skin.
+                if(drop.drip) drop.ray = Cast(drop.point,drop.point+1.5f*dt*drop.velocity);
+                Show(ref shown,drop);
             }
-            runoff.SetParticles(view,count);
+            runoff.SetParticles(view,shown);
+            if(rayCount==0) return;
+            tracing = RaycastCommand.ScheduleBatch(rays.GetSubArray(0,rayCount),results.GetSubArray(0,rayCount),32,1);
+            JobHandle.ScheduleBatchedJobs();
         }
 
-        bool Step(ref Drop drop,float dt)
-        {
-            if(drop.normal == Vector3.zero)
-            {
-                drop.velocity += (9.81f*down + .11f*wind)*dt;
-                var next = drop.point + drop.velocity*dt;
-                if(Trace(drop.point,next,out _)) return false;
-                drop.point = next;
-                return true;
-            }
-
-            // Gravity projected onto the wetted triangle drives the film.
-            // Follow the next face at a panel seam or detach at a free edge.
-            var drive = Vector3.ProjectOnPlane(1.35f*down+.038f*wind,drop.normal);
-            drop.velocity = Vector3.Lerp(drop.velocity,drive,1-Mathf.Exp(-5*dt));
-            var p = drop.point+drop.velocity*dt;
-            if(Vector3.Dot(down,drop.normal)<.62f &&
-               Trace(p+drop.normal*.046f,p-drop.normal*.055f,out var hit))
-            {
-                // Rain collected on the metal brow can drain onto a
-                // sheltered pane even when the wind is blowing away from it.
-                if(ExposedGlass(hit.collider.gameObject,hit.normal))
-                {
-                    LandOnGlass(hit.point,hit.normal,true);
-                    return false;
-                }
-                drop.normal = hit.normal;
-                drop.onHull = plating.Contains(hit.collider.gameObject);
-                drop.point = hit.point + drop.normal*.006f;
-                drop.velocity = Vector3.ProjectOnPlane(drop.velocity,drop.normal);
-            }
-            else
-            {
-                drop.normal = Vector3.zero;
-                drop.seconds = Mathf.Min(drop.seconds,.81f);
-                DripCount++;
-            }
-            return true;
-        }
+        void Show(ref int shown,in Drop drop) => view[shown++] = new ParticleSystem.Particle {
+            position = drop.onHull ? damage.skin.WetSurface(drop.point) : drop.point,
+            // The rider moves along, so a trail shows only the splash itself.
+            velocity = (drop.velocity-drop.carry)*drop.trail,
+            startLifetime = 4,
+            remainingLifetime = drop.seconds,
+            startColor = new Color(1,1,1,Mathf.Min(1,drop.seconds*21)),
+            startSize = drop.size
+        };
 
         void OnEnable()
         {
@@ -516,7 +710,9 @@ namespace Heliopause
 
         void OnDisable()
         {
-            count = beadCount = 0;
+            tracing.Complete();
+            filmCount = sprayCount = beadCount = rayCount = shipRays = groundRays = 0;
+            shelter?.Clear();
             if(glass)
             {
                 System.Array.Clear(map,0,map.Length);
@@ -531,6 +727,9 @@ namespace Heliopause
         void OnDestroy()
         {
             if(surfaces) Destroy(surfaces.gameObject);
+            tracing.Complete();
+            if(rays.IsCreated) { rays.Dispose(); results.Dispose(); }
+            shelter?.Dispose();
             hatch?.Dispose();
             stern?.Dispose();
             if(water) Destroy(water);

@@ -15,6 +15,7 @@ Shader "Heliopause/Rain"
             #include "../Shore/ShipVolume.hlsl"
             #include "../Shore/WaterContact.hlsl"
             float _Runoff, _OchreAcid;
+            #include "RainShelter.hlsl"
             float3 _BayMin, _BayMax;
             struct Varyings { float4 position : SV_POSITION; float2 uv : TEXCOORD0; float3 world : TEXCOORD1; half alpha : COLOR; float2 clearance : TEXCOORD2; };
             Varyings Vert(float3 p:POSITION,float2 uv:TEXCOORD0,half4 tint:COLOR)
@@ -53,6 +54,9 @@ Shader "Heliopause/Rain"
                     // its collision point. Trim it to the engineering liner.
                     float3 clear = max(_BayMin-p,p-_BayMax);
                     clip(max(clear.x,max(clear.y,clear.z)));
+                    // Under two pixels wide, a bead shows its mean brightness.
+                    // Its rim would come and go along a long drip.
+                    f.y = lerp(f.y,.2,smoothstep(.45,.9,fwidth(i.uv.y)));
                     // Thin specular rim over the darker core of a moving bead.
                     float rim = smoothstep(.04,.38,f.y)*(1-smoothstep(.38,.84,f.y));
                     float glint = pow(saturate(1-i.uv.x),5);
@@ -61,6 +65,7 @@ Shader "Heliopause/Rain"
                     return half4(tint*half3(.62,.81,1)*intensity,alpha*.65);
                 }
                 clip(HullDistance(p)-.02);
+                clip(-Sheltered(p));
                 // Subpixel streaks alias to rows of dots. Reduce their contrast
                 // and let distance haze carry the far rain instead.
                 float2 width = fwidth(i.uv);
@@ -71,6 +76,33 @@ Shader "Heliopause/Rain"
                 float fade = 1-smoothstep(6,19,range);
                 return half4(tint*half3(.59,.70,.82),.27*streak*coverage*fade*i.alpha);
             }
+            ENDHLSL
+        }
+        // The ship seen from upwind. RainShelter draws this pass by itself.
+        Pass
+        {
+            Name "Shelter"
+            Tags { "LightMode"="RainShelter" }
+            Blend One One BlendOp Min
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "RainShelter.hlsl"
+            struct Varyings { float4 position : SV_POSITION; float along : TEXCOORD0; };
+            Varyings Vert(float3 p:POSITION)
+            {
+                Varyings o;
+                float3 q = mul(_RainToShelter,float4(TransformObjectToWorld(p),1)).xyz;
+                o.position = float4(q.xy*2-1,.5,1);
+                #if UNITY_UV_STARTS_AT_TOP
+                o.position.y = -o.position.y;
+                #endif
+                o.along = q.z;
+                return o;
+            }
+            float Frag(Varyings i) : SV_Target { return i.along; }
             ENDHLSL
         }
     }

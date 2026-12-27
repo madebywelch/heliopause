@@ -11,12 +11,14 @@ namespace Heliopause
 {
     public static class PerfBuilder
     {
-        // Development, because a release player does not name its markers.
+        // Development, because a release player does not name its markers. It
+        // also slows scripts down, so HELIOPAUSE_PERF_RELEASE=1 is for comparisons.
         public static void Build()
         {
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes=new[]{"Assets/Scenes/Heliopause.unity"}, locationPathName=Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_APP"),
-                target=BuildTarget.StandaloneOSX, options=BuildOptions.Development
+                target=BuildTarget.StandaloneOSX, options=
+                    Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_RELEASE")=="1" ? BuildOptions.None : BuildOptions.Development
             });
             Debug.Log("PERF build "+report.summary.result);
             EditorApplication.Exit(report.summary.result==BuildResult.Succeeded ? 0 : 1);

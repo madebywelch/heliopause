@@ -15,6 +15,8 @@ namespace Heliopause
         public WeatherDebug DebugPanel { get; } = new();
         readonly Squall walkingAir = new();
         readonly StormFront fronts=new();
+        const float Shower=19, Span=40;
+        Vector3 rained;
         bool onFoot;
         public Squall LocalAir => onFoot ? walkingAir : Airflow;
         public EngineWash exhaust;
@@ -66,10 +68,12 @@ namespace Heliopause
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             var speed = shower.velocityOverLifetime;
             speed.space = ParticleSystemSimulationSpace.World;
+            var shape = shower.shape;
+            shape.scale = new Vector3(Span,1,Span);
             shower.GetComponent<ParticleSystemRenderer>().minParticleSize = .00155f;
         }
 
-        void Rain(Expedition game, Vector3 relativeWind, Quaternion inverse, Vector3 centre, float amount)
+        void Rain(Expedition game, Vector3 relativeWind, Quaternion inverse, float amount, float dt)
         {
             if(game.Model && !pressureShell) UseVessel(game,game.Model);
             if(vessel && vessel.IsSounder) WeatherShell.Gate(game.ObservedRamp);
@@ -81,36 +85,31 @@ namespace Heliopause
             bool wet = amount > .005f;
             if (shower.gameObject.activeSelf != wet) shower.gameObject.SetActive(wet);
             if (!wet) return;
-            // Aim the emitter upwind. Its footprint stays centred even in a hard bank.
+            // Aim the emitter upwind.
             var incoming=relativeWind+Vector3.down*15;
             // The same overhead rain drives both the visible streaks and suit exposure.
             if(LocalAir.Hazard.Acid>0) incoming.y=Mathf.Min(-2,incoming.y);
             Vector3 velocity=inverse*Vector3.ClampMagnitude(incoming,52);
             Vector3 direction = velocity.sqrMagnitude > .01f ? velocity.normalized : Vector3.down;
-            // Keep the emitter upstream of the entire banked hull and
-            // the lowered load slide, including in a following wind.
-            float distance=10;
-            if(game.Model && centre.sqrMagnitude<28*28)
-            {
-                float extent=vessel.IsSounder
-                    ? Mathf.Abs(direction.x)*7.3f+Mathf.Abs(direction.y)*4.9f+
-                        Mathf.Max(-direction.z*15.6f,direction.z*17.9f)
-                    : Mathf.Abs(direction.x)*6.1f+Mathf.Abs(direction.y)*3.9f+
-                        Mathf.Abs(direction.z)*13.6f;
-                if(game.ObservedRamp is CargoRamp ramp)
-                    extent=Mathf.Max(extent,2.1f*Mathf.Abs(direction.x)-Vector3.Dot(ramp.Tip,direction));
-                distance=Mathf.Max(10,1+extent+Vector3.Dot(centre,direction));
-                var particles=shower.main;
-                particles.startLifetime=Mathf.Max(.94f,(distance+9)/Mathf.Max(14,velocity.magnitude));
-            }
-            shower.transform.SetPositionAndRotation(centre - direction * distance, Quaternion.FromToRotation(Vector3.down, direction));
+            // Drops are drawn up to 19 m from the eye. Start them there and send
+            // them where a rider will be by the time they arrive.
+            float rate=velocity.magnitude;
+            var eye=game.eyes.transform.position;
+            var pace=(eye-rained)/dt;
+            rained=eye;
+            var lead=pace.sqrMagnitude<30*30 ? pace*Mathf.Min(1.5f,Shower/rate) : Vector3.zero;
+            var particles=shower.main;
+            particles.startLifetime=(Shower+9)/Mathf.Max(14,rate);
+            shower.transform.SetPositionAndRotation(eye + lead - direction * Shower, Quaternion.FromToRotation(Vector3.down, direction));
             var speed = shower.velocityOverLifetime;
             speed.x = velocity.x;
             speed.y = velocity.y;
             speed.z = velocity.z;
             var emission = shower.emission;
-            emission.rateOverTime = Mathf.Min(39300, 1650 * velocity.magnitude) * amount;
-            Contact.SetFlow(inverse*Vector3.down,velocity,Airflow.Rain);
+            // Drops per square metre and second, over a square around the eye.
+            float flux = Mathf.Min(12.53f, .526f * rate) * amount;
+            emission.rateOverTime = flux * Span * Span;
+            Contact.SetFlow(inverse*Vector3.down,velocity,Airflow.Rain,flux);
         }
 
         public void Simulate(Expedition game, float dt)
@@ -159,7 +158,7 @@ namespace Heliopause
                 Squall.Flow(OceanWorld.World)*(float)game.EcologyTime : Airflow.Drift);
             Shader.SetGlobalFloat("_RainAmount", air.Rain);
             Shader.SetGlobalFloat("_OchreAcid",air.Hazard.Acid);
-            Rain(game, relativeWind, inverse, centre, air.Rain);
+            Rain(game, relativeWind, inverse, air.Rain, dt);
 
             float flash = air.Flash;
             float bottom = air.CloudBase, top = air.CloudTop;

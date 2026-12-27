@@ -35,6 +35,7 @@ namespace Heliopause
         // Sprung frame. Anything bolted to the chassis belongs under it.
         internal Transform Body { get; }
         internal TrikeSprings Springs { get; } = new();
+        internal TrikeRelief Relief { get; } = new();
         public Transform AirPort { get; }
         public Transform CargoMount { get; }
         internal bool CanService => InRange(Root.localPosition,Root.localRotation);
@@ -79,7 +80,7 @@ namespace Heliopause
                 Load(input,foot);
                 coils=Node(foot,"Fork springs",new(0,ForkSeat-Radius,0));
                 Load(input,coils);
-                front=new TrikeTyre(Node(foot,"Front wheel",Vector3.zero),Load(input,"Front wheel",out var tread),tread);
+                front=new TrikeTyre(Node(foot,"Front wheel",Vector3.zero),Load(input,"Front wheel",out var tread,out _),tread);
                 port=new Corner(Body,-1);
                 starboard=new Corner(Body,1);
                 Load(input,port.Arm);
@@ -90,7 +91,7 @@ namespace Heliopause
                 Copy(port.Lower,starboard.Lower);
                 Copy(port.Upper,starboard.Upper);
                 Copy(port.Coil,starboard.Coil);
-                var hub=Load(input,"Drive wheel",out var motor);
+                var hub=Load(input,"Drive wheel",out var motor,out _);
                 left=new TrikeTyre(Node(port.Arm,"Port motor",new(-HalfTrack,SwingRise,-SwingReach)),hub,motor);
                 right=new TrikeTyre(Node(starboard.Arm,"Starboard motor",new(HalfTrack,SwingRise,-SwingReach)),hub,motor);
                 if(gzip.ReadByte()!=-1) throw new InvalidDataException("Unexpected trailing trike geometry");
@@ -143,7 +144,10 @@ namespace Heliopause
         // first vertex. No runtime modelling pass.
         void Load(BinaryReader input,Transform part)
         {
-            var mesh=Load(input,part.name,out var surfaces);
+            var mesh=Load(input,part.name,out var surfaces,out var vertices);
+            var offset=Vector3.zero;
+            for(var t=part;t!=Body;t=t.parent) offset+=t.localPosition;
+            Relief.Add(vertices,offset);
             mesh.UploadMeshData(true);
             part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
             part.gameObject.AddComponent<MeshRenderer>().sharedMaterials=surfaces;
@@ -155,7 +159,7 @@ namespace Heliopause
             to.gameObject.AddComponent<MeshRenderer>().sharedMaterials=from.GetComponent<MeshRenderer>().sharedMaterials;
         }
 
-        Mesh Load(BinaryReader input,string name,out Material[] surfaces)
+        Mesh Load(BinaryReader input,string name,out Material[] surfaces,out byte[] vertices)
         {
             int count=input.ReadInt32(),slots=input.ReadInt32();
             if(count<=0 || count>8*ushort.MaxValue || slots<=0 || slots>8)
@@ -164,7 +168,7 @@ namespace Heliopause
             surfaces=new Material[slots];
             mesh.SetVertexBufferParams(count,new VertexAttributeDescriptor(VertexAttribute.Position),
                 new VertexAttributeDescriptor(VertexAttribute.Normal));
-            var vertices=input.ReadBytes(count*24);
+            vertices=input.ReadBytes(count*24);
             if(vertices.Length!=count*24) throw new EndOfStreamException();
             mesh.SetVertexBufferData(vertices,0,0,vertices.Length);
             mesh.subMeshCount=slots;

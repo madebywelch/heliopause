@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -10,9 +11,12 @@ using Unity.Profiling.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.LowLevel;
+using UnityEngine.PlayerLoop;
 using UnityEngine.Profiling;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using Debug=UnityEngine.Debug;
 
 namespace Heliopause
 {
@@ -38,7 +42,7 @@ namespace Heliopause
         struct Row
         {
             public double at;
-            public float delta,east,height;
+            public float delta,work,height;
             public short leg;
             public int collections;
         }
@@ -97,7 +101,26 @@ namespace Heliopause
             }
             File.WriteAllText(Path.Combine(Folder,"markers.txt"),names.ToString());
             Track();
+            Clock();
             StartCoroutine(Run());
+        }
+
+        // The main thread waits for the display before it starts a frame. Time
+        // the rest with a clock of our own, which a release player has too.
+        long began, worked;
+        void Clock()
+        {
+            var loop=PlayerLoop.GetCurrentPlayerLoop();
+            void Insert(Type phase,bool last,PlayerLoopSystem.UpdateFunction call)
+            {
+                int at=Array.FindIndex(loop.subSystemList,s=>s.type==phase);
+                var systems=new List<PlayerLoopSystem>(loop.subSystemList[at].subSystemList);
+                systems.Insert(last?systems.Count:0,new PlayerLoopSystem{type=typeof(PerfRoute),updateDelegate=call});
+                loop.subSystemList[at].subSystemList=systems.ToArray();
+            }
+            Insert(typeof(Initialization),false,()=>began=Stopwatch.GetTimestamp());
+            Insert(typeof(PostLateUpdate),true,()=>worked=Stopwatch.GetTimestamp()-began);
+            PlayerLoop.SetPlayerLoop(loop);
         }
 
         // Scripts register their own markers on first use, so look again later.
@@ -119,7 +142,7 @@ namespace Heliopause
             if(count==Limit) return;
             Trace();
             for(int i=0;i<Markers.Length;i++) spans[i][count]=recorders[i].Valid ? recorders[i].LastValue : 0;
-            rows[count++]=new Row { at=Time.realtimeSinceStartupAsDouble, delta=Time.unscaledDeltaTime*1000,
+            rows[count++]=new Row { at=Time.realtimeSinceStartupAsDouble, delta=Time.unscaledDeltaTime*1000, work=worked*1000f/Stopwatch.Frequency,
                 leg=(short)(legs.Count-1), height=game?game.Altitude:0, collections=GC.CollectionCount(0) };
             FrameTimingManager.CaptureFrameTimings();
             uint n=FrameTimingManager.GetLatestTimings((uint)latest.Length,latest);
@@ -175,13 +198,13 @@ namespace Heliopause
                 if(other.Length>0) states.Append(new GraphicsStateCollection(other));
                 Debug.Log($"PERF {states.variantCount} variants, {states.totalGraphicsStateCount} states, saved {states.SaveToFile(Path.Combine(Folder,"Pipelines.graphicsstate"))}");
             }
-            var text=new StringBuilder("at\tleg\tms\taltitude\tcollections");
+            var text=new StringBuilder("at\tleg\tms\twork\taltitude\tcollections");
             foreach(var name in Markers) text.Append('\t').Append(name);
             text.AppendLine();
             for(int i=0;i<count;i++)
             {
                 ref var r=ref rows[i];
-                text.Append(FormattableString.Invariant($"{r.at:F4}\t{legs[r.leg]}\t{r.delta:F3}\t{r.height:F0}\t{r.collections}"));
+                text.Append(FormattableString.Invariant($"{r.at:F4}\t{legs[r.leg]}\t{r.delta:F3}\t{r.work:F3}\t{r.height:F0}\t{r.collections}"));
                 foreach(var span in spans) text.Append('\t').Append(span[i].ToString(CultureInfo.InvariantCulture));
                 text.AppendLine();
             }
@@ -317,6 +340,7 @@ namespace Heliopause
                 }
                 Press();
             }
+            if(Wants("trike")) yield return Ride();
             if(Wants("dunes"))
             {
                 Desert();
@@ -355,6 +379,45 @@ namespace Heliopause
             }
             if(Wants("survey")) yield return Survey();
             yield return null;
+        }
+
+        // Drive the trike over open ground beside the ship, weaving.
+        IEnumerator Ride()
+        {
+            if(game.Trike is not {Available:true} trike) throw new InvalidOperationException("No trike aboard");
+            float best=0,course=0;
+            var from=Vector3.zero;
+            foreach(float side in new[]{17f,-17})
+            for(int turn=0;turn<360;turn+=10)
+            {
+                var start=Ground(new Vector3(side,0,-6));
+                var ahead=Quaternion.Euler(0,turn,0)*Vector3.forward;
+                float run=1, last=start.y;
+                for(;run<120;run++)
+                {
+                    var p=Ground(start+ahead*run);
+                    if(p.y+game.Local.Position.y<1 || Mathf.Abs(p.y-last)>.4f || Mathf.Abs(p.x)<9 && Mathf.Abs(p.z)<28 ||
+                        Physics.CheckSphere(p+Vector3.up*1.6f,.9f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) break;
+                    last=p.y;
+                }
+                if(run>best) (best,course,from)=(run,turn,start);
+            }
+            var root=trike.Root;
+            root.SetPositionAndRotation(from+Vector3.up*.02f,Quaternion.Euler(0,course,0));
+            trike.Model.Springs.Forget();
+            Stand(from-root.right*1.2f+Vector3.up*.05f,course+90);
+            game.eyes.transform.rotation=Quaternion.LookRotation(root.position+Vector3.up*.6f-game.eyes.transform.position);
+            Physics.SyncTransforms();
+            typeof(Expedition).GetMethod("MountTrike",Hidden).Invoke(game,null);
+            if(!trike.Riding) throw new InvalidOperationException("Could not mount the trike");
+            yield return For(.5f);
+            if(!trike.Powered) typeof(CargoTrike).GetMethod("TogglePower",Hidden).Invoke(trike,null);
+            Leg("trike");
+            yield return For(20,t=>Press(t%5<4 ? new[]{Key.W} : new[]{Key.W,(int)(t/5)%2==0?Key.A:Key.D}));
+            Debug.Log(FormattableString.Invariant($"PERF drove {(root.position-from).magnitude:F0} m of a {best:F0} m lane"));
+            Press(Key.Space);
+            yield return For(2);
+            Press();
         }
 
         IEnumerator Tap(Key key)
@@ -508,6 +571,8 @@ namespace Heliopause
         // full image removes the drift of clocks and temperature.
         IEnumerator Costs()
         {
+            // The weather asked for arrives with the next frames.
+            yield return For(1);
             var asset=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             var eyes=game.eyes.GetUniversalAdditionalCameraData();
             var features=Features(asset);
@@ -559,6 +624,8 @@ namespace Heliopause
             effects.Add(($"{points.Length} lamps",on=>{ foreach(var lamp in points) lamp.enabled=on; }));
             effects.Add(("Opaque copy",on=>eyes.requiresColorOption=on?CameraOverrideOption.UsePipelineSettings:CameraOverrideOption.Off));
             effects.Add(("Post processing",on=>eyes.renderPostProcessing=on));
+            var streaks=game.weather.shower.GetComponent<Renderer>();
+            if(streaks.gameObject.activeInHierarchy) effects.Add(("Rain streaks",on=>streaks.enabled=on));
             // An idle GPU lowers its clock and hides what an effect costs. Draw
             // enough pixels to keep it the slowest part of every frame.
             float normal=asset.renderScale, scale=float.Parse(Setting("SCALE","2"),CultureInfo.InvariantCulture);

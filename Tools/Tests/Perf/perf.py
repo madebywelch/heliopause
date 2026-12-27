@@ -7,10 +7,11 @@ perf.py explain CACHE OUT        name the calls inside the longest traced frames
 perf.py report OUT               print the report again
 perf.py survey APP OUT SOURCE    visit every world and weather, renew SOURCE's Pipelines asset
 
-The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,dunes,climb,cost), _CAP (60, or 0 for
+The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,trike,dunes,climb,cost), _CAP (60, or 0 for
 no limit), _SIZE, _WEATHER, _CLIMB, _TRACE, _SCALE (pixels per
 axis during cost) and _WARM (1 keeps the compiled shaders of the
-last run). Do not use the machine during play.
+last run). HELIOPAUSE_PERF_RELEASE=1 builds a release player, which times
+scripts honestly but names no markers. Do not use the machine during play.
 """
 import contextlib
 import csv
@@ -125,7 +126,7 @@ def report(out):
             print(line)
     frames, timing = table(out / "frames.tsv"), table(out / "gpu.tsv")
     legs = list(dict.fromkeys(f["leg"] for f in frames))
-    print(f"\n{'place':22}{'frames':>7}  median    p95    p99  worst  >25ms   main  render  gpu(median p95)")
+    print(f"\n{'place':22}{'frames':>7}  median    p95    p99  worst  >25ms   main   p99  render  gpu(median p95)")
     for leg in legs:
         if "|" in leg:
             continue
@@ -134,11 +135,12 @@ def report(out):
         if not ms or not row:
             continue
         gpu = spread([float(t["gpu"]) for t in row])
-        middle = [statistics.median(float(t[k]) for t in row) for k in ("main", "render")]
+        work = spread([float(f["work"]) for f in frames if f["leg"] == leg])
+        middle = work[0], work[2], statistics.median(float(t["render"]) for t in row)
         print(f"{leg:22}{len(ms):7}" + "".join(f"{v:7.1f}" for v in spread(ms)) + f"{sum(v > 25 for v in ms):7}"
               + "".join(f"{v:7.1f}" for v in middle) + f"{gpu[0]:9.1f}{gpu[1]:7.1f}")
     costs(frames)
-    names = [n for n in frames[0] if n not in ("at", "leg", "ms", "altitude", "collections")]
+    names = [n for n in frames[0] if n not in ("at", "leg", "ms", "work", "altitude", "collections")]
     typical = {n: statistics.median(int(f[n]) for f in frames) for n in names}
     print("\n30 longest frames, with every marker well above its own median (ms, or KB for memory)")
     settled = [i for i, f in enumerate(frames) if f["leg"] not in ("start", "title")]
