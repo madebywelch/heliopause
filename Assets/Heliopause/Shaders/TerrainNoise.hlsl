@@ -10,10 +10,13 @@ float4 HashCell(uint4 h)
 
 float Field(float3 p)
 {
-    int3 cell = (int3)floor(p);
+    // Take the fraction from the same floor. The two can round apart on a GPU
+    // and lift a hairline of ground by a whole lattice step.
+    float3 low = floor(p);
+    int3 cell = (int3)low;
     uint3 index = (uint3)cell * uint3(1597334677u,3812015801u,2798796415u);
     uint4 h = index.x+index.y+index.z + uint4(0u,3812015801u,2798796415u,2315844920u);
-    float3 w = frac(p);
+    float3 w = p-low;
     w = w*w*(3-2*w);
     float4 a = lerp(HashCell(h),HashCell(h+1597334677u),w.x);
     float2 b = lerp(a.xz,a.yw,w.y);

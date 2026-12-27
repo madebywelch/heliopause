@@ -1,6 +1,8 @@
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.Universal;
 using Heliopause;
 
 public sealed class OpenOcean : MonoBehaviour
@@ -21,7 +23,9 @@ public sealed class OpenOcean : MonoBehaviour
     readonly float[] jetCarry = new float[EngineWash.OutletCount];
     Material water, horizon, transmission;
     MeshRenderer surface, band;
+    Mesh gridMesh;
     Bounds gridBounds;
+    readonly Plane[] view = new Plane[6];
     RenderTexture current, next;
     double oldEast, oldNorth;
     int oldWorld = -1;
@@ -76,11 +80,58 @@ public sealed class OpenOcean : MonoBehaviour
         if (surface.sharedMaterial != selected) surface.sharedMaterial = selected;
     }
 
+    // The first-person camera shades only what its depth prepass drew. Water
+    // must stay out of that depth to show the bed below, so this camera draws
+    // the near sea in a pass of its own, straight after the other opaques.
+    sealed class Near : ScriptableRenderPass
+    {
+        internal Mesh mesh;
+        internal Material water;
+        internal Matrix4x4 pose;
+
+        internal Near() => renderPassEvent = RenderPassEvent.AfterRenderingOpaques;
+
+        sealed class Data
+        {
+            public Mesh mesh;
+            public Material water;
+            public Matrix4x4 pose;
+        }
+
+        public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
+        {
+            var resources = frame.Get<UniversalResourceData>();
+            using var builder = graph.AddRasterRenderPass<Data>("Near sea",out var data);
+            (data.mesh,data.water,data.pose) = (mesh,water,pose);
+            builder.UseAllGlobalTextures(true);
+            builder.SetRenderAttachment(resources.activeColorTexture,0);
+            builder.SetRenderAttachmentDepth(resources.activeDepthTexture);
+            builder.SetRenderFunc(static (Data data, RasterGraphContext context) =>
+                context.cmd.DrawMesh(data.mesh,data.pose,data.water,0,0));
+        }
+    }
+
+    readonly Near near = new();
+
+    // Null when the renderer draws the water itself, for every other camera.
+    internal ScriptableRenderPass Separate(Camera eyes)
+    {
+        if (!surface) return null;
+        bool apart = eyes && isActiveAndEnabled && surface.enabled && surface.sharedMaterial == water;
+        surface.forceRenderingOff = apart;
+        if (!apart) return null;
+        GeometryUtility.CalculateFrustumPlanes(eyes,view);
+        if (!GeometryUtility.TestPlanesAABB(view,surface.bounds)) return null;
+        (near.mesh,near.water,near.pose) = (gridMesh,water,surface.localToWorldMatrix);
+        return near;
+    }
+
     void OnEnable()
     {
         if (bowProfile) BindProfile();
         surface = GetComponent<MeshRenderer>();
-        gridBounds = GetComponent<MeshFilter>().sharedMesh.bounds;
+        gridMesh = GetComponent<MeshFilter>().sharedMesh;
+        gridBounds = gridMesh.bounds;
         water = surface.sharedMaterial;
         // Skybox water is rendered after opaque objects. Blend the outer
         // band over it while keeping the near sea in the opaque capture.
@@ -88,7 +139,7 @@ public sealed class OpenOcean : MonoBehaviour
         {
             var edge = new GameObject("Ocean horizon");
             edge.transform.SetParent(transform,false);
-            edge.AddComponent<MeshFilter>().sharedMesh = GetComponent<MeshFilter>().sharedMesh;
+            edge.AddComponent<MeshFilter>().sharedMesh = gridMesh;
             horizon = new Material(water)
             {
                 name = "Ocean horizon", hideFlags = HideFlags.HideAndDontSave,

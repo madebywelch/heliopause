@@ -19,7 +19,7 @@ namespace Heliopause
         // Blocks of wheel track on top of each other before the lowest is lost.
         const int Buried=32;
         // How far a loaded boot sinks into the softest soil, in metres.
-        const float Sinkage=.042f;
+        const float Sinkage=.042f, SlipSinkage=.078f;
 
         struct Print
         {
@@ -219,7 +219,9 @@ namespace Heliopause
             if(left) Left++; else Right++;
             double east=East+p.x, north=North+p.z;
             var bed=GroundBed.Read(game,hit);
-            float depth=Sinkage*bed.Give;
+            // The wind packs level sand. Grains that slid down a lee face lie loose.
+            float loose=bed.Dune*Mathf.InverseLerp(.93f,.88f,normal.y);
+            float depth=Mathf.Lerp(Sinkage,SlipSinkage,loose)*bed.Give;
             // Bare rock takes nothing, however hard the step.
             if(depth<.001f) return 0;
             if(trail[next].life<=0) Count++;

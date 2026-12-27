@@ -598,7 +598,7 @@ namespace Heliopause
                     var normal=new Vector3(y-OceanWorld.Height(x+4,z),4,y-OceanWorld.Height(x,z+4)).normalized;
                     if(normal.y<.95f) continue;
                     var h=Habitat.Sample(x,z,y,normal);
-                    var bed=new GroundBed(h.Grass*h.Abundance(3),h.Bedrock,h.Soil,h.Moisture,Hearing.Snow(h),h.Rock-h.Bedrock);
+                    var bed=new GroundBed(h.Grass*h.Abundance(3),h.Bedrock,h.Soil,h.Moisture,Hearing.Snow(h),h.Rock-h.Bedrock,0,h.Sand);
                     all.Add(new(h.Grass,h.Rock,h.Soil,h.Moisture));
                     count[bed.Surface]=count.GetValueOrDefault(bed.Surface)+1;
                 }

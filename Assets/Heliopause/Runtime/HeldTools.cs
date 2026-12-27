@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static UnityEngine.Mathf;
@@ -18,6 +19,7 @@ namespace Heliopause
         readonly Material[] finishes=new Material[8];
         readonly Material ink;
         readonly Texture2D[] portraits=new Texture2D[4];
+        readonly Task<Color32[]>[] drawings=new Task<Color32[]>[4];
         readonly Panel display,gauge;
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly CharacterController player;
@@ -70,6 +72,7 @@ namespace Heliopause
                 var root=items[i]=Child(mount,tool.ToString());
                 builder.Build(tool,root,finishes,out meshes[i]);
                 root.gameObject.SetActive(false);
+                drawings[i]=Draw(tool);
             }
             ink=new Material(game.avionics.Graphics);
             Panel Face(Tool tool,Vector3 center,string name)
@@ -107,11 +110,43 @@ namespace Heliopause
 
         // Inventory illustrations use the same castings as the held tools.
         // Bake the studio lighting once, independent of in-game weather.
+        const int PortraitWidth=768,PortraitHeight=576;
+
         public Texture2D Portrait(Tool tool)
         {
             int id=(int)tool;
             if(tool==Tool.None || portraits[id]) return portraits[id];
-            const int width=768,height=576;
+            var image=new Texture2D(PortraitWidth,PortraitHeight,TextureFormat.RGBA32,true)
+                {name=meshes[id].name,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
+            image.SetPixels32(drawings[id].Result);
+            image.Apply(true,true);
+            drawings[id]=null;
+            return portraits[id]=image;
+        }
+
+        // Each drawing takes a tenth of a second, which the first frame of the
+        // belt used to pay for all three. Read the casting here and shade it on
+        // another thread while the title is up.
+        Task<Color32[]> Draw(Tool tool)
+        {
+            var mesh=meshes[(int)tool];
+            var materials=items[(int)tool].GetComponent<MeshRenderer>().sharedMaterials;
+            var finish=new (Color color,float metal,bool glass,bool lens)[materials.Length];
+            var triangles=new int[materials.Length][];
+            for(int slot=0;slot<materials.Length;slot++)
+            {
+                var surface=materials[slot];
+                finish[slot]=(surface.GetColor("_BaseColor").linear,surface.GetFloat("_Metallic"),
+                    surface==finishes[Glass] || surface==finishes[Lens],surface==finishes[Lens] && tool==Tool.Monocular);
+                triangles[slot]=mesh.GetTriangles(slot);
+            }
+            Vector3[] v=mesh.vertices,n=mesh.normals;
+            return Task.Run(()=>Shade(tool,v,n,finish,triangles));
+        }
+
+        static Color32[] Shade(Tool tool,Vector3[] v,Vector3[] n,(Color color,float metal,bool glass,bool lens)[] finish,int[][] triangles)
+        {
+            const int width=PortraitWidth,height=PortraitHeight;
             var pixels=new Color32[width*height];
             var depth=new float[pixels.Length];
             System.Array.Fill(depth,float.PositiveInfinity);
@@ -120,9 +155,6 @@ namespace Heliopause
                 Tool.Cartridge=>Quaternion.Euler(-12,28,-53),
                 _=>Quaternion.Euler(-19,30,-23)
             };
-            var mesh=meshes[id];
-            var v=mesh.vertices;
-            var n=mesh.normals;
             var bounds=new Bounds(rotation*v[0],Vector3.zero);
             for(int i=0;i<v.Length;i++) bounds.Encapsulate(v[i]=rotation*v[i]);
             float size=Min((width-20)/bounds.size.x,(height-20)/bounds.size.y);
@@ -134,15 +166,10 @@ namespace Heliopause
                 v[i]=v[i]*size+center;
                 n[i]=rotation*n[i];
             }
-            var materials=items[id].GetComponent<MeshRenderer>().sharedMaterials;
-            for(int slot=0;slot<materials.Length;slot++)
+            for(int slot=0;slot<finish.Length;slot++)
             {
-                var surface=materials[slot];
-                var color=surface.GetColor("_BaseColor").linear;
-                float metal=surface.GetFloat("_Metallic");
-                bool glass=surface==finishes[Glass] || surface==finishes[Lens];
-                bool lens=surface==finishes[Lens] && tool==Tool.Monocular;
-                int[] indices=mesh.GetTriangles(slot);
+                var (color,metal,glass,lens)=finish[slot];
+                int[] indices=triangles[slot];
                 for(int k=0;k<indices.Length;k+=3)
                 {
                     int i=indices[k],j=indices[k+1],l=indices[k+2];
@@ -208,11 +235,7 @@ namespace Heliopause
                 tint.b=(byte)(tint.b*factor);
                 pixels[i]=tint;
             }
-            var image=new Texture2D(width,height,TextureFormat.RGBA32,true)
-                {name=mesh.name,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
-            image.SetPixels32(pixels);
-            image.Apply(true,true);
-            return portraits[id]=image;
+            return pixels;
 
             static float Occluded(float[] z,int i,float at,int r)
             {
@@ -266,6 +289,9 @@ namespace Heliopause
 
         public void Tick(float dt)
         {
+            // Hand over one finished drawing a frame, normally behind the title.
+            for(int i=1;i<drawings.Length;i++)
+                if(drawings[i]?.IsCompleted==true) { Portrait((Tool)i); break; }
             var kit=game.Pack;
             bool free=Inventory.OnFoot(game) && !kit.Open;
             var job=free?game.Freight?.CarriedBy(game.FreightPeer):null;

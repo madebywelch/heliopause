@@ -16,6 +16,8 @@ namespace Heliopause
         internal readonly float Give, Crisp;
         // Share carried by stones, and how dark the bed packs.
         internal readonly float Stones, Dark;
+        // Share of blown sand that is still dry.
+        internal readonly float Dune;
 
         static float Ramp(float lo,float hi,float x)
         {
@@ -35,7 +37,7 @@ namespace Heliopause
         // Ground that the wind has scoured is painted like the rock, but it is
         // packed dirt. It takes a tread cleanly, about half as deep. Thin turf
         // sounds like the grass it is painted as, even where few blades stand.
-        internal GroundBed(float sward,float rock,float soil,float water,float snow,float scoured=0,float turf=0)
+        internal GroundBed(float sward,float rock,float soil,float water,float snow,float scoured=0,float turf=0,float dune=0)
         {
             float dry=1-Ramp(.46f,.64f,water), wet=Ramp(.64f,.82f,water), damp=1-dry-wet;
             // Give, crisp, stones, dark
@@ -46,10 +48,14 @@ namespace Heliopause
             float scree=1-Ramp(.74f,.95f,rock);
             bed=Vector4.Lerp(bed,new Vector4(.14f*scree,.25f,1,.18f*scree),Ramp(.44f,.62f,rock));
             bed=Vector4.Lerp(bed,new Vector4(.33f,.40f,0,.50f),Ramp(.14f,.62f,sward));
+            // A sand sea is grains all the way down, on a slope as in a trough.
+            bed=Vector4.Lerp(bed,fines,dune);
+            Dune=dune*dry;
             float drift=Ramp(.38f,.56f,snow)*(1-Ramp(.78f,.90f,rock));
             bed=Vector4.Lerp(bed,new Vector4(.86f,.86f,0,.10f),drift);
             (Give,Crisp,Stones,Dark)=(bed.x,bed.y,bed.z,bed.w);
-            Surface=snow>.5f && rock<.85f ? Kind.Snow : sward>.30f || turf>.19f ? Kind.Grass :
+            Surface=snow>.5f && rock<.85f ? Kind.Snow : dune>.5f ? water>.72f ? Kind.Mud : water<.54f ? Kind.Sand : Kind.Soil :
+                sward>.30f || turf>.19f ? Kind.Grass :
                 rock>.55f ? scree>.35f ? Kind.Scree : Kind.Rock :
                 soil<=.45f ? Kind.Gravel : water>.72f ? Kind.Mud : water<.54f ? Kind.Sand : Kind.Soil;
         }
@@ -75,7 +81,7 @@ namespace Heliopause
             // The green cast of the paint is thin soil over most of a dry world.
             // Only standing blades have roots that carry a wheel.
             return new(cover.x*place.Abundance(3),place.Bedrock,place.Soil,place.Moisture+.3f*game.weather.LocalAir.Rain,
-                Hearing.Snow(place),cover.y-place.Bedrock,cover.x);
+                Hearing.Snow(place),cover.y-place.Bedrock,cover.x,place.Sand);
         }
     }
 }

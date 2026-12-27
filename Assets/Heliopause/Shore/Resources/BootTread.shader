@@ -112,11 +112,11 @@ Shader "Heliopause/Boot tread"
                 {
                     // Dry grains cannot hold a wall. They run back into the hole
                     // at the angle of repose and blur the tread as it lifts.
-                    float slump = Grain(q*21)-.5, run = edge+.020*slump+.008*clod;
-                    float bowl = 1-smoothstep(-.064,.040,run);
+                    float slump = Grain(q*17)-.5, run = edge+.010*slump;
+                    float bowl = 1-smoothstep(-.060,.052,run);
                     float heel = .82+.30*exp(-420*(p.y+.03)*(p.y+.03))+.34*exp(-190*(p.y-.15)*(p.y-.15));
-                    float sunk = -v.shape.x*bowl*(heel*(.95+.05*tread)+.16*slump+.05*clod);
-                    float lip = exp(-420*(run-.066)*(run-.066))*(.75+.9*slump+.35*clod)*push;
+                    float sunk = -v.shape.x*bowl*(heel+.10*slump);
+                    float lip = exp(-300*(run-.076)*(run-.076))*(.75+.7*slump)*push;
                     floorY = lerp(floorY,sunk,v.shape.z);
                     rim = lerp(rim,sunk+v.shape.x*.34*max(0,lip)*(1-bowl),v.shape.z);
                     inside = lerp(inside,bowl,v.shape.z);

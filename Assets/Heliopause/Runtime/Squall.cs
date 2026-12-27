@@ -115,8 +115,8 @@ namespace Heliopause
 
         internal static Vector3 Flow(int world)
         {
-            float bearing = Channel(world, 3, 0) * (2 * Mathf.PI);
-            return new Vector3(-Mathf.Cos(bearing), 0, Mathf.Sin(bearing)) * (9 + 9 * Humidity(world));
+            var trade = Trade(world);
+            return new Vector3(trade.x, 0, trade.y) * (9 + 9 * Humidity(world));
         }
 
         // The same advected volume is sampled under the ship, at a requested

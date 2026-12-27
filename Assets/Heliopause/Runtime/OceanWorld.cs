@@ -70,7 +70,7 @@ namespace Heliopause
             }
         }
 
-        static float Hash(uint h) => Scramble(h) * (1f / 4294967296f);
+        internal static float Hash(uint h) => Scramble(h) * (1f / 4294967296f);
         static float Smooth(float v) => v * v * (3 - 2 * v);
         static float Mix(float a, float b, float t) => a + (b - a) * t;
 
@@ -124,6 +124,7 @@ namespace Heliopause
         {
             public readonly uint seed;
             public readonly Vector4 domain, geology, sea, rock;
+            public readonly Vector2 trade;
 
             public Crust(int world, uint seed)
             {
@@ -138,6 +139,9 @@ namespace Heliopause
                     Math.Abs(g.z - Vary(11) * Vary(11)), g.w + 5 * Vary(13));
                 sea = Vector4.Scale(profile.sea, new(1 + .65f * Vary(17), 1 + .56f * Vary(19), 1 + .64f * Vary(23), 1));
                 rock = Vector4.Scale(profile.rock, new(1 + .66f * Vary(29), 1 + .49f * Vary(31), 1 + .62f * Vary(37), 1));
+                // The site hash of (3, 0). Weather and dunes share one bearing.
+                float bearing = Scramble(unchecked(seed + 3 * 1597334677u)) * (1f / 4294967296f) * (2 * Mathf.PI);
+                trade = new Vector2(-Mathf.Cos(bearing), Mathf.Sin(bearing));
             }
         }
 
@@ -154,6 +158,8 @@ namespace Heliopause
         public static Vector4 Geology(int world) => Profiles[world].geology;
         internal static Vector4 SeaMinerals(int world) => Profiles[world].sea;
         internal static Vector4 RockMinerals(int world) => Profiles[world].rock;
+        // Unit vector in east and north toward which the prevailing wind blows.
+        internal static Vector2 Trade(int world) => Profiles[world].trade;
 
 #if UNITY_EDITOR
         public static void SetPreviewSeed(int world, uint? seed)
@@ -306,10 +312,11 @@ namespace Heliopause
                 h = Mix(h, bed, Fade(.075f, .27f, d.z));
             }
             if (pixel < 140) h = Erode(q, r, d, g, h, bend, basin, ridgeNoise, pixel);
-            h *= g.y;
-            // Leave headroom for rocks and a full sweep before first contact.
-            return h <= 106 ? h : 106 + 44 * (h - 106) / (h - 62);
+            return Headroom(h * g.y);
         }
+
+        // Leave headroom for rocks and a full sweep before first contact.
+        static float Headroom(float h) => h <= 106 ? h : 106 + 44 * (h - 106) / (h - 62);
 
         // Common spherical field for streamed cells, navigation, orbital imagery
         // and the distant planet. Filter only wavelengths below the map pixel.
@@ -324,23 +331,54 @@ namespace Heliopause
             IntactHeight(World, east, north, footprint);
 
         // Remote freight surveys must never switch the active simulation world.
-        internal static float IntactHeight(int world, double east, double north, float footprint)
+        internal static float IntactHeight(int world, double east, double north, float footprint) =>
+            Survey(world, east, north, footprint, out _, out _);
+
+        // Share is how far the sand sea has replaced the older ground here.
+        static float Survey(int world, double east, double north, float footprint, out float share, out float cover)
         {
             var d = Domain(world);
-            var g = Geology(world);
-            var position = Point(east / Radius, north / Radius);
-            var q = position * d.w + (Vector3)d;
+            var q = Point(east / Radius, north / Radius) * d.w + (Vector3)d;
             var r = RotateBand(q);
             var s = RotateBand(r);
-            float bend = Noise(s * .000029f) - .5f;
-            float continent = .62f * Noise(r * .000014f + new Vector3(81 + bend, 102, 47 + bend * .61f))
-                + .24f * Noise(q * .000046f + new Vector3(11, 27, 38)) + .14f * Noise(r * .00018f);
             float pixel = footprint * d.w;
-            float elevation = (continent - g.x) * 244;
+            var broad = new Shelf(world, q, r, s, pixel);
+            share = DuneShare(world, District(q, r, s), east);
+            cover = 0;
+            if (share <= 0) return Strata(world, q, r, s, pixel, broad);
+            float dunes = Dunes(world, east, north, r, s, broad, footprint, out cover);
+            // Deep in the sand sea nothing of the older ground shows.
+            return share < 1 ? Mix(Strata(world, q, r, s, pixel, broad), dunes, share) : dunes;
+        }
+
+        // The widest bands of a world. Its bedrock and its dunes both stand on
+        // them.
+        readonly struct Shelf
+        {
+            public readonly float Elevation, Bay, Chain, Wide, Near;
+
+            public Shelf(int world, Vector3 q, Vector3 r, Vector3 s, float pixel)
+            {
+                float bend = Noise(s * .000029f) - .5f;
+                float continent = .62f * Noise(r * .000014f + new Vector3(81 + bend, 102, 47 + bend * .61f))
+                    + .24f * Noise(q * .000046f + new Vector3(11, 27, 38)) + .14f * Noise(r * .00018f);
+                Elevation = (continent - Geology(world).x) * 244;
+                Bay = Chain = Wide = Near = 0;
+                if (pixel >= 1080) return;
+                Bay = Noise(s * .00047f) - .5f;
+                Chain = Noise(r * .00115f + new Vector3(19, 37, 61) + Vector3.one * (.5f * Bay)) - .5f;
+                Wide = 1 - Fade(320, 1080, pixel);
+                Near = 1 - Fade(115, 430, pixel);
+            }
+        }
+
+        // The order of these terms fixes every height to the last bit.
+        static float Strata(int world, Vector3 q, Vector3 r, Vector3 s, float pixel, in Shelf broad)
+        {
+            var g = Geology(world);
+            float elevation = broad.Elevation;
             if (pixel >= 1080) return Relief(q, r, s, elevation, pixel, g);
-            float bay = Noise(s * .00047f) - .5f;
-            float chain = Noise(r * .00115f + new Vector3(19, 37, 61) + Vector3.one * (.5f * bay)) - .5f;
-            elevation += 48 * bay * (1 - Fade(320, 1080, pixel)) + 67 * chain * (1 - Fade(115, 430, pixel));
+            elevation += 48 * broad.Bay * broad.Wide + 67 * broad.Chain * broad.Near;
             if (pixel >= 140) return Relief(q, r, s, elevation, pixel, g);
             float basin = Noise(s * .0042f) - .5f;
             elevation += 39 * basin * (1 - Fade(35, 140, pixel));

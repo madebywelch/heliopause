@@ -2,7 +2,8 @@ Shader "Heliopause/MarineSkin"
 {
     SubShader
     {
-        Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" }
+        // After the opaque pass, which only shades what the prepass drew.
+        Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-400" }
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }

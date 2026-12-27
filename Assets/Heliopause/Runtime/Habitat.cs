@@ -11,17 +11,18 @@ namespace Heliopause
         // Solid rock at the surface. Rock above also counts flat ground that the
         // wind has scoured, which feeds no roots but is still packed dirt.
         internal readonly float Bedrock;
+        public readonly float Sand;
         public readonly BiomeBlend Region;
         public readonly ThermalZone Zone;
         public string BiomeName => BiomeNames.Dominant(Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
         public readonly float Richness, Wetland;
-        readonly float grove;
+        readonly float grove, barren;
 
         // Recruitment only fills vacant viable sites. Keep the existing seed
         // stream, landing clearances and maximum number of roots per cell.
         internal float Abundance(int kind)
         {
-            float sparse=Niche.Abundance(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat);
+            float sparse=Niche.Abundance(kind,Region.Heath,Region.Meadow,Region.Woodland,Region.Marsh,Zone.Frost,Zone.Heat)*(1-barren);
             if(Richness<=0) return sparse;
             float recruitment=kind switch
             {
@@ -97,6 +98,20 @@ namespace Heliopause
             Cracks=Mathf.Max(bed.z,joint*scoured);
             Moisture=Mathf.Clamp01(.48f*Rainfall(p)+.46f*bed.w+.12f*Cracks+.10f*(1-Wind)-.12f*high);
             float turf=Ramp(.16f,.74f,Soil)*Ramp(arid?.17f:.30f,arid?.54f:.65f,Moisture);
+            // Dunes move faster than turf can root. Shrubs hold on in the level
+            // troughs, where the water table is near, and nothing on a slope.
+            (barren,Sand)=SandAt(World,east,north);
+            if(barren>0)
+            {
+                float trough=Ramp(.985f,.998f,normal.y);
+                Rock=Mathf.Lerp(Rock,.94f-.88f*Sand,barren);
+                Bedrock=Mathf.Lerp(Bedrock,.94f*(1-Sand),barren);
+                Soil=Mathf.Lerp(Soil,Sand*.5f*trough,barren);
+                Cracks=Mathf.Lerp(Cracks,.5f*(1-Sand),barren);
+                Moisture=Mathf.Lerp(Moisture,Mathf.Min(Moisture,.38f),barren);
+                turf*=1-barren;
+                barren*=.955f;
+            }
             Grass=turf*(1-Rock)*Ramp(.78f,.96f,Up)*Ramp(.075f,.36f,Clearance)*(1-high);
 
             // Shared spherical fields place fern thickets in sheltered groves

@@ -38,11 +38,7 @@ Shader "Heliopause/Wet Basalt"
             #include "../Shaders/SurfaceBRDF.hlsl"
             #include "Regional.hlsl"
             #include "ContactSurface.hlsl"
-            #include "Impressions.hlsl"
-            #include "Soil.hlsl"
-            float _RainAmount;
-            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
-            TEXTURE2D(_Micro); SAMPLER(sampler_Micro);
+            #include "SandPass.hlsl"
             TEXTURE2D(_Height); SAMPLER(sampler_Height);
 
             struct Vertex
@@ -69,7 +65,7 @@ Shader "Heliopause/Wet Basalt"
                     float h;
                     if (_FloorOrigin.z>.5 && extent<min(373,_GroundCoverage-5))
                         h = SeaBed(xz).x;
-                    else h = RegionalElevation(RegionalPoint(xz),max(0,(extent-320)/78))
+                    else h = RegionalElevation(xz,max(0,(extent-320)/78))
                            + FindExcavation(xz).delta;
                     // Hold the coarse grid just beneath the collidable coverage.
                     float range = ContactRange(offset,h);
@@ -143,6 +139,35 @@ Shader "Heliopause/Wet Basalt"
                     local.xz += tread.slide;
                     seaUV += tread.slide;
                 }
+                float4 scar = ExcavatedStone(seaUV,dist/max(1,_ScreenParams.y));
+                float2 screenUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screenUV,false);
+                Light sun = GetMainLight(TransformWorldToShadowCoord(p,false),p,half4(1,1,1,1),true,false);
+                sun.shadowAttenuation *= CloudBeam(p);
+                float3 sandColor = 0;
+                float2 arcX = ddx(seaUV), arcY = ddy(seaUV);
+                DuneSample dune = ReadDunes(seaUV,arcX,arcY);
+                [branch] if (island>.5 && dune.share>0)
+                {
+                    // The finer grid of DuneSkin.shader takes over near the eye.
+                    if (_DuneSkin.w>0 && all(abs(seaUV-tread.slide-_DuneSkin.xy)<_DuneSkin.z)) discard;
+                    SandScene scene = (SandScene)0;
+                    scene.normal = n;
+                    // A loose rock has no soil weights.
+                    scene.block = step(dot(i.cover.xyz,1),.02)*smoothstep(.50,.64,i.weather.r);
+                    scene.form = max(scene.block,scar.a);
+                    scene.view = v;
+                    scene.sun = sunward;
+                    scene.dist = dist;
+                    scene.height = local.y;
+                    scene.shadow = sun.shadowAttenuation;
+                    scene.ao = ao.indirectAmbientOcclusion;
+                    scene.scar = scar;
+                    scene.tread = tread;
+                    sandColor = DuneSurface(dune,seaUV,arcX,arcY,scene,p,i.normal,screenUV);
+                    if (dune.share>=1) return half4(sandColor,1);
+                }
+
                 // Keep the mineral coordinates fixed. Scaling a position by
                 // the changing slope stretches its grain across every ledge.
                 float3 q = local * lerp(float3(.52,.37,.52),float3(.34,.27,.34),island);
@@ -302,7 +327,6 @@ Shader "Heliopause/Wet Basalt"
                 }
                 albedo = lerp(albedo,dot(albedo,float3(.30,.59,.11))*float3(1.02,1,.95),.72*litter.stone)*litter.tone;
                 gloss = lerp(gloss,.30,litter.stone*(1-pool));
-                float4 scar = ExcavatedStone(seaUV,dist/max(1,_ScreenParams.y));
                 float rubble = (.73+.55*cavities)*(1-.36*joint-.28*fine);
                 albedo = lerp(albedo,scar.rgb*rubble,scar.a);
                 gloss = lerp(gloss,.13+.35*_RainAmount,scar.a);
@@ -337,12 +361,8 @@ Shader "Heliopause/Wet Basalt"
                 float3 worldNormal = TransformObjectToWorldNormal(n);
                 float smoothness = lerp(.18,.66,film);
                 DielectricSurface surface = Dielectric(worldNormal,view,smoothness,f0);
-                float2 screenUV = GetNormalizedScreenSpaceUV(i.positionCS);
-                AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screenUV,false);
                 color *= ao.indirectAmbientOcclusion*tread.sky;
-                float4 shadow = TransformWorldToShadowCoord(p, false);
-                Light sun = GetMainLight(shadow, p, half4(1,1,1,1), true, false);
-                sun.shadowAttenuation *= tread.sun*litter.shade*CloudBeam(p);
+                sun.shadowAttenuation *= tread.sun*litter.shade;
                 color *= .5+.5*litter.shade;
                 color += SurfaceLight(sun,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
 
@@ -379,7 +399,8 @@ Shader "Heliopause/Wet Basalt"
                 }
                 float seaFog = dist*_MarineFog.w;
                 float fog = 1-exp(-min(36,seaFog*seaFog*lerp(.5041,1,blend)));
-                return half4(ExteriorAir(lit,p,dist,fog,blend),1);
+                lit = ExteriorAir(lit,p,dist,fog,blend);
+                return half4(lerp(lit,sandColor,island*dune.share),1);
             }
             ENDHLSL
         }
@@ -422,9 +443,13 @@ Shader "Heliopause/Wet Basalt"
 
             half4 Frag(Vertex i) : SV_Target
             {
-                if (i.island>.5)
-                    ClipContact(TransformWorldToObjectDir(i.pos,false).xz,TransformWorldToObject(i.pos).y,
-                        distance(_WorldSpaceCameraPos,i.pos));
+                float2 xz = TransformWorldToObjectDir(i.pos,false).xz, dx = ddx(xz), dy = ddy(xz);
+                [branch] if (i.island>.5)
+                {
+                    ClipContact(xz,TransformWorldToObject(i.pos).y,distance(_WorldSpaceCameraPos,i.pos));
+                    // DuneSkin.shader draws this ground on its finer grid.
+                    if (_DuneSkin.w>0 && all(abs(xz-_DuneSkin.xy)<_DuneSkin.z) && ReadDunes(xz,dx,dy).share>0) discard;
+                }
                 return half4(PackNormalWSToTexture(TransformObjectToWorldNormal(normalize(i.normal))),0);
             }
             ENDHLSL

@@ -11,6 +11,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using Debug=UnityEngine.Debug;
 
 namespace Heliopause
@@ -524,6 +525,322 @@ namespace Heliopause
             for(var type=on.GetType();type!=null;type=type.BaseType)
                 if(type.GetMethod(name,Instance|BindingFlags.DeclaredOnly) is MethodInfo method) return method.Invoke(on,with);
             throw new MissingMethodException(on.GetType().Name,name);
+        }
+
+        delegate (float share,float loose) Loose(int world,double east,double north);
+        delegate bool Level(int world,int x,int z,float height,out LandingSite site,out float relief);
+
+        static T Internal<T>(Type type,string name,params Type[] signature) where T:Delegate =>
+            (T)(signature.Length>0?type.GetMethod(name,Static,null,signature,null):type.GetMethod(name,Static)).CreateDelegate(typeof(T));
+
+        // Angle of the skyline along a bearing, whether rock makes it, and how
+        // much ground lies open in front of it.
+        static (float angle,bool rock,float open) Skyline(Loose sand,double x,double z,float eye,Vector2 way)
+        {
+            float angle=-1, open=0;
+            bool rock=false;
+            for(float r=6;r<2600;r*=1.13f)
+            {
+                double e=x+way.x*r, n=z+way.y*r;
+                float a=(OceanWorld.Height(e,n)-eye)/r;
+                if(a<angle) continue;
+                open+=.13f;
+                angle=a;
+                rock=sand(1,e,n).loose<.4f;
+            }
+            return (angle,rock,open);
+        }
+
+        // Search the seed's lattice for a landing in the dunes with a view, and
+        // park there. The bearing of the sun follows from the longitude.
+        static IEnumerator Dunes(double centreEast,double centreNorth,float rockShare,Action<Vector3,float> found)
+        {
+            var sand=Internal<Loose>(typeof(OceanWorld),"SandAt");
+            var level=Internal<Level>(typeof(LandingSite),"Survey",typeof(int),typeof(int),typeof(int),typeof(float),
+                typeof(LandingSite).MakeByRefType(),typeof(float).MakeByRefType());
+            OceanWorld.World=1;
+            LandingSite chosen=default;
+            var stand=Vector3.zero;
+            float heading=0, best=float.NegativeInfinity;
+            var star=SolarSystem.Surface(1,centreEast/OceanWorld.Radius,centreNorth/OceanWorld.Radius,0,BinarySystem.Time).Direction;
+            float sunAt=Mathf.Atan2(star.x,star.z)*Mathf.Rad2Deg;
+            int tested=0;
+            for(int i=0;i<60000 && tested<70;i++)
+            {
+                uint h=OceanWorld.SiteSeed(1,i,91);
+                int x=(int)(centreEast/4)*4+((int)(h & 1023)-512)*(rockShare<1?2:4), z=(int)(centreNorth/4)*4+((int)(h>>16 & 1023)-512)*(rockShare<1?2:4);
+                if(sand(1,x,z).loose<.999f) continue;
+                float y=OceanWorld.Height(x,z);
+                if(rockShare==1)
+                {
+                    bool wall=false;
+                    for(int k=0;k<12 && !wall;k++)
+                    {
+                        float a=k*30*Mathf.Deg2Rad;
+                        wall=OceanWorld.Height(x+Mathf.Sin(a)*140,z+Mathf.Cos(a)*140)>y+30;
+                    }
+                    if(!wall) continue;
+                }
+                if(y<6 || !level(1,x,z,y,out var site,out _)) continue;
+                tested++;
+                for(int k=0;k<40;k++)
+                {
+                    float turn=k*2.39996f, reach=34+2.4f*k;
+                    double ex=x+Mathf.Sin(turn)*reach, ez=z+Mathf.Cos(turn)*reach;
+                    if(sand(1,ex,ez).loose<.999f) continue;
+                    float eye=OceanWorld.Height(ex,ez)+1.7f;
+                    var ring=new (float angle,bool rock,float open)[24];
+                    for(int a=0;a<24;a++)
+                    {
+                        float bearing=a*15*Mathf.Deg2Rad;
+                        ring[a]=Skyline(sand,ex,ez,eye,new Vector2(Mathf.Sin(bearing),Mathf.Cos(bearing)));
+                    }
+                    for(int a=0;a<24;a++)
+                    {
+                        float across=Mathf.Abs(Mathf.DeltaAngle(a*15,sunAt));
+                        if(rockShare==1 ? across<105 : across<50 || across>140) continue;
+                        // Stand high on the back of a dune, with others in view.
+                        float score=.05f*(eye-y)-Mathf.Abs(across-72)*.012f, stone=0;
+                        for(int b=-2;b<=2;b++)
+                        {
+                            var line=ring[(a+b+24)%24];
+                            score+=.34f*line.open+Mathf.Clamp(line.angle,-.05f,rockShare==1?.4f:.16f)*(rockShare==1?14:2.2f)
+                                -(rockShare==1?0:Mathf.Max(0,line.angle-.22f)*6);
+                            if(line.rock) stone+=.2f;
+                        }
+                        score-=2.4f*Mathf.Abs(stone-rockShare);
+                        if(score<=best) continue;
+                        best=score;
+                        chosen=site;
+                        stand=new Vector3((float)(ex-x),0,(float)(ez-z));
+                        heading=a*15;
+                    }
+                }
+            }
+            if(!chosen.Valid) throw new InvalidOperationException("No landing in the dunes.");
+            game.Local.Park(chosen);
+            game.StopTurn(chosen.Pose);
+            yield return Frames(20);
+            if(!game.weather.DebugPanel.Set(game,Sky())) throw new InvalidOperationException("Weather unavailable");
+            Debug.Log(FormattableString.Invariant(
+                $"LOOK dune landing {chosen.East:F0},{chosen.North:F0} of {tested}, score {best:F2}, sun {Mathf.Asin(star.y)*Mathf.Rad2Deg:F1}, stand {stand}, heading {heading}"));
+            found(stand,heading);
+        }
+
+        static WeatherPreset Sky() =>
+            Enum.Parse<WeatherPreset>(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_WEATHER")??"Clear");
+
+        // Stand on the sand and let the tiles and relief maps arrive.
+        static IEnumerator Camp(Vector3 at,float heading)
+        {
+            var motor=game.GetComponent<CharacterController>();
+            motor.enabled=false;
+            var turn=Quaternion.Inverse(game.Rotation);
+            float deck=game.Local.Position.y;
+            double e=game.Latitude*OceanWorld.Radius+at.x, n=game.SurfaceAngle*OceanWorld.Radius+at.z;
+            game.transform.position=turn*new Vector3(at.x,OceanWorld.Height(e,n)-deck+.05f,at.z);
+            Face(heading,0);
+            yield return Frames(90);
+            game.transform.position=Ground(game.transform.position)+Vector3.up*.05f;
+            motor.enabled=true;
+            Physics.SyncTransforms();
+        }
+
+        static readonly string[] Sands={"dunes","dunes-near","dunes-far","dunes-low","dune-steps","dune-cliff","dunes-glare","dunes-wind","dunes-high","dune-rocks","dunes-cost"};
+
+        static IEnumerator Desert()
+        {
+            if(Array.TrueForAll(Sands,label=>!Wanted(label))) yield break;
+            Helmet(false);
+            var stand=Vector3.zero;
+            float heading=0;
+            void Take(Vector3 at,float way) { stand=at; heading=way; }
+            Vector3 Eye()=>game.transform.position+Vector3.up*1.7f;
+            Vector3 Way(float yaw,float pitch)=>Quaternion.Euler(pitch,yaw,0)*Vector3.forward;
+            if(Wanted("dunes") || Wanted("dunes-near") || Wanted("dunes-far") || Wanted("dune-steps") || Wanted("dunes-glare") || Wanted("dunes-wind") || Wanted("dunes-high") || Wanted("dunes-cost"))
+            {
+                yield return Dunes(-28600,-646000,.3f,Take);
+                yield return Camp(stand,heading);
+                ProbeDunes();
+                yield return Shot("dunes",Eye(),Eye()+Way(heading,1),58);
+                yield return Shot("dunes-near",Eye(),Eye()+Way(heading+18,24),56);
+                yield return Shot("dunes-far",Eye()+Vector3.up*70,Eye()+Vector3.up*70+Way(heading,9),58);
+                yield return Shot("dunes-high",Eye()+Vector3.up*420,Eye()+Vector3.up*420+Way(heading,18),58);
+                var light=-RenderSettings.sun.transform.forward;
+                float sunward=Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg;
+                yield return Shot("dunes-glare",Eye(),Eye()+Way(sunward+12,6),58);
+                if(Wanted("dunes-cost")) yield return DuneCost();
+                if(Wanted("dunes-wind"))
+                {
+                    if(!game.weather.DebugPanel.Set(game,WeatherPreset.Gusts)) throw new InvalidOperationException("Gusts unavailable");
+                    yield return Frames(120);
+                    yield return Shot("dunes-wind",Eye()+Vector3.up*9,Eye()+Vector3.up*9+Way(sunward+24,3),58);
+                }
+                if(Wanted("dune-steps"))
+                {
+                    // Level sand beside the ship, crossed by a short walk.
+                    yield return Camp(new Vector3(34,0,30),sunward+120);
+                    var from=game.transform.position;
+                    Press(Key.W);
+                    yield return Frames(120);
+                    Press();
+                    yield return Frames(20);
+                    Debug.Log("LOOK prints "+(game.TryGetComponent<Footprints>(out var prints)?prints.Count:0));
+                    var trail=game.transform.position-from;
+                    var beside=Vector3.Cross(Vector3.up,trail).normalized;
+                    var at=from+trail*.72f;
+                    yield return Shot("dune-steps",Ground(at+beside*1.1f)+Vector3.up*1.25f,Ground(at-trail.normalized*.9f),52);
+                }
+            }
+            if(Wanted("dunes-low"))
+            {
+                yield return Dunes(-48000,-1078000,.15f,Take);
+                yield return Camp(stand,heading);
+                yield return Shot("dunes-low",Eye(),Eye()+Way(heading,1),58);
+            }
+            if(Wanted("dune-cliff") || Wanted("dune-rocks"))
+            {
+                yield return Dunes(-50500,26800,1,Take);
+                yield return Camp(stand,heading);
+                yield return Shot("dune-cliff",Eye(),Eye()+Way(heading,-3),58);
+                // The nearest boulder that is taller than a boot, seen from its sunlit side.
+                var rock=Vector3.zero;
+                float reach=float.MaxValue;
+                foreach(var cell in Part<Array>(Part<object>(game.weather,"islands"),"cells"))
+                foreach(var root in Part<System.Collections.Generic.List<Vector3>>(cell,"footprint"))
+                {
+                    var tile=Part<Vector2>(cell,"tile");
+                    var at=new Vector3(tile.x+root.x,0,tile.y+root.z);
+                    float away=(at-Eye()).sqrMagnitude;
+                    if(root.y is <1.5f or >2.45f || away>=reach) continue;
+                    reach=away;
+                    rock=at;
+                }
+                if(reach<float.MaxValue)
+                {
+                    var light=-RenderSettings.sun.transform.forward;
+                    rock=Ground(rock);
+                    var from=Ground(rock+Quaternion.Euler(0,55,0)*new Vector3(light.x,0,light.z).normalized*4.2f)+Vector3.up*1.6f;
+                    yield return Shot("dune-rocks",from,rock+Vector3.up*.25f,54);
+                }
+            }
+        }
+
+        // Paint the heights the shaders use and compare each with the sampler
+        // that collision, planting and saves use.
+        static void ProbeDunes()
+        {
+            var painter=new Material(Resources.Load<Shader>("DuneRelief"));
+            const int size=1024;
+            var target=new RenderTexture(size,size,0,UnityEngine.Experimental.Rendering.GraphicsFormat.R32G32_SFloat);
+            double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
+            foreach(var (texel,width) in new[]{(1f,0f),(4f,0f),(8f,8f),(11f,12f)})
+            for(int side=0;side<2;side++)
+            {
+                var block=new MaterialPropertyBlock();
+                float x=side*1300, z=side*-900;
+                block.SetVector("_DuneWindow",new Vector4(x,z,texel,0));
+                block.SetFloat("_DuneProbe",width);
+                var paint=new CommandBuffer();
+                paint.SetRenderTarget(target);
+                paint.DrawProcedural(Matrix4x4.identity,painter,0,MeshTopology.Triangles,3,1,block);
+                Graphics.ExecuteCommandBuffer(paint);
+                var request=AsyncGPUReadback.Request(target);
+                request.WaitForCompletion();
+                var data=request.GetData<Vector2>();
+                float worst=0;
+                double sum=0;
+                int count=0,off=0;
+                for(int j=3;j<size;j+=9)
+                for(int i=5;i<size;i+=9)
+                {
+                    float gpu=data[j*size+i].x;
+                    float cpu=OceanWorld.Height(east+x+(i+.5-512)*texel,north+z+(j+.5-512)*texel,width);
+                    float gap=Mathf.Abs(gpu-cpu);
+                    worst=Mathf.Max(worst,gap);
+                    sum+=gap;
+                    if(gap>.1f) off++;
+                    count++;
+                }
+                Debug.Log(FormattableString.Invariant(
+                    $"LOOK probe {texel} m texels, {width} m filter: {count} points, mean {sum/count*1000:F2} mm, worst {worst*1000:F0} mm, {off} over 100 mm"));
+                if(worst>.25f) Debug.LogError("Dunes.hlsl and Dunes.cs no longer agree.");
+            }
+        }
+
+        // Interleave a change with its absence, so that neither clock speed nor
+        // another process can favour one side.
+        static IEnumerator Cost(string label,Action on,Action off)
+        {
+            var timing=new FrameTiming[1];
+            var times=new[]{new System.Collections.Generic.List<double>(),new System.Collections.Generic.List<double>()};
+            for(int round=0;round<16;round++)
+            for(int side=0;side<2;side++)
+            for(int i=0;i<24;i++)
+            {
+                if(side==0) on(); else off();
+                FrameTimingManager.CaptureFrameTimings();
+                yield return Frames(1);
+                if(i>7 && FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0) times[side].Add(timing[0].gpuFrameTime);
+            }
+            foreach(var list in times) list.Sort();
+            Debug.Log($"LOOK samples {times[0].Count} and {times[1].Count}");
+            double Middle(int side)=>times[side].Count>0 ? times[side][times[side].Count/2] : 0;
+            Debug.Log(FormattableString.Invariant($"LOOK cost {label} {Middle(0)-Middle(1):F3} ms of {Middle(0):F3}"));
+        }
+
+        // Fields of the streamed ground, reached while the game stands still.
+        static T Part<T>(object owner,string field)=>(T)owner.GetType().GetField(field,Instance).GetValue(owner);
+
+        static IEnumerator DuneCost()
+        {
+            game.enabled=false;
+            Helmet(false);
+            var maps=Shader.GetGlobalVectorArray("_DuneMaps");
+            yield return Frames(60);
+            // Without its maps the ground falls back to the older material.
+            yield return Cost("shading",()=>Shader.SetGlobalVectorArray("_DuneMaps",maps),
+                ()=>Shader.SetGlobalVectorArray("_DuneMaps",new Vector4[3]));
+            Shader.SetGlobalVectorArray("_DuneMaps",maps);
+            var islands=Part<object>(game.weather,"islands");
+            var ground=Part<Transform>(islands,"root").GetComponent<MonoBehaviour>();
+            var skin=Shader.GetGlobalVector("_DuneSkin");
+            yield return Cost("fine sand and rocks",()=>{ ground.enabled=true; Shader.SetGlobalVector("_DuneSkin",skin); },
+                ()=>{ ground.enabled=false; Shader.SetGlobalVector("_DuneSkin",Vector4.zero); });
+            ground.enabled=true;
+            Shader.SetGlobalVector("_DuneSkin",skin);
+            var shadows=Part<object>(Part<object>(islands,"dunes"),"shadows");
+            void Shadows(bool far) => shadows.GetType().GetMethod("Reach").Invoke(shadows,new object[]{ far });
+            yield return Cost("long shadows",()=>Shadows(true),()=>Shadows(false));
+            Shadows(true);
+            var region=Part<object>(islands,"region");
+            var shown=Part<MeshFilter>(region,"shown");
+            Mesh fine=Part<Mesh>(region,"sand"), coarse=Part<Mesh>(region,"grid");
+            yield return Cost("finer grid",
+                ()=>{ shown.sharedMesh=fine; Shader.SetGlobalVector("_RegionalBands",new Vector4(96,160)); },
+                ()=>{ shown.sharedMesh=coarse; Shader.SetGlobalVector("_RegionalBands",new Vector4(48,128)); });
+            shown.sharedMesh=fine;
+            Shader.SetGlobalVector("_RegionalBands",new Vector4(96,160));
+            var relief=Part<object>(islands,"dunes");
+            var idle=new CommandBuffer();
+            idle.SetRenderTarget(new RenderTexture(1,1,0));
+            idle.ClearRenderTarget(false,true,Color.clear);
+            void Moving(int level) => relief.GetType().GetField("moving",Instance).SetValue(relief,level);
+            void Trail(int stage)
+            {
+                relief.GetType().GetField("stage",Instance).SetValue(relief,stage);
+                relief.GetType().GetMethod("Update").Invoke(relief,new object[]{ game.Latitude*OceanWorld.Radius,
+                    game.SurfaceAngle*OceanWorld.Radius,game.Local.Position.y,game.Rotation*game.eyes.transform.position,
+                    game.Rotation*-RenderSettings.sun.transform.forward });
+            }
+            foreach(var (stage,label) in new[]{(0,"a strip of heights"),(4,"slopes"),(5,"half the light")})
+            {
+                // The timer also counts the gap after any work submitted ahead of the
+                // frame, so the other side submits a clear of one pixel.
+                yield return Cost("relief map, "+label,()=>{ Moving(0); Trail(stage); },()=>Graphics.ExecuteCommandBuffer(idle));
+                Moving(-1);
+            }
+            game.enabled=true;
         }
 
         static void Log(FormattableString text) => Debug.Log("LOOK "+FormattableString.Invariant(text));
@@ -2646,6 +2963,15 @@ namespace Heliopause
 
             yield return Gear();
             yield return Hold("cabin");
+            foreach(int percent in new[]{88,70})
+            {
+                // What RenderScale does to the picture when the GPU falls behind.
+                if(!Wanted("cabin-"+percent)) continue;
+                var pipeline=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+                RenderScale.Apply(pipeline,percent/100f);
+                yield return Hold("cabin-"+percent);
+                RenderScale.Apply(pipeline,1);
+            }
             if(Sounder.Active)
             {
                 yield return Shot("hold",new(0,1.62f,-16.4f),new(0,1.2f,-9),62);
@@ -2778,6 +3104,28 @@ namespace Heliopause
                 game.enabled=true;
                 yield return Frames(20);
             }
+            if(Wanted("mirror"))
+            {
+                // It draws its own camera, and only while the game runs.
+                var glass=UnityEngine.Object.FindAnyObjectByType<WetMirror>().GetComponent<Renderer>();
+                var stand=glass.bounds.center+glass.transform.right*.9f+Vector3.forward*.12f;
+                yield return Shot("mirror",stand,glass.bounds.center,58);
+            }
+            if(Wanted("sea") || Wanted("sea-window") || Wanted("sea-low") || Wanted("sea-under"))
+            {
+                // Afloat over the shelf south of the site. The canopy, the open
+                // air and the water itself each show the surface another way.
+                game.Local.ManualEntry(0,2800/OceanWorld.Radius,2,Vector3.zero);
+                game.StopTurn(Quaternion.identity);
+                yield return Frames(240);
+                yield return Shot("sea-window",new(0,1.7f,5),new(3,.2f,20),62);
+                yield return Shot("sea",new(12,3.2f,-8),new(2,-.5f,14),58);
+                yield return Shot("sea-low",new(9,1.1f,6),new(30,-.4f,24),58);
+                yield return Shot("sea-under",new(9,-3.2f,6),new(2,-1.5f,14),58);
+                game.Local.Park(LandingSite.Current);
+                game.StopTurn(LandingSite.Current.Pose);
+                yield return Frames(60);
+            }
             if(Wanted("dusk") || Wanted("dusk-ship"))
             {
                 BinarySystem.Reset(BinarySystem.Time+DuskEpoch());
@@ -2795,6 +3143,7 @@ namespace Heliopause
             for(int kind=0;kind<4;kind++) yield return HerdCost(kind,body.position+ahead*5,light);
             // Open ground, with no shrub between the animal and the lens.
             foreach(var species in new[]{0,1,2,3,FaunaPopulation.Riftstalker}) yield return Specimen(species,body.position-ahead*8,light);
+            yield return Desert();
             Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
             EditorApplication.Exit(failed?1:0);
         }

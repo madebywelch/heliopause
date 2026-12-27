@@ -10,21 +10,26 @@ namespace Heliopause
     // Each successive band doubles spacing and snaps to its own world lattice.
     sealed class RegionalTerrain : IDisposable
     {
-        const int Half = 143, Width = 2 * Half + 1;
         const int Coarsest = 128;
-        static readonly int Focus = Shader.PropertyToID("_TerrainFocus");
+        static readonly int Focus = Shader.PropertyToID("_TerrainFocus"), Bands = Shader.PropertyToID("_RegionalBands");
+        // Steps in each band before the spacing doubles, and those in the last.
+        // A dune is a tenth the width of a headland, so sand needs twice the grid.
+        static readonly int[] Coarse = { 24, 20, 24, 24, 24, 27 }, Fine = { 24, 64, 48, 48, 48, 4 };
         readonly Mesh grid;
+        readonly MeshFilter shown;
+        Mesh sand;
         readonly Material surface;
         readonly Transform root;
 
-        static (float position, float step) Axis(int i)
+        static (float position, float step) Axis(int i, int[] bands)
         {
-            // A 4 m core matches the contact lattice. The first two bands
-            // end at 96 and 256 m, then at 640, 1408 and 2944 m.
+            // A 4 m core matches the contact lattice. The coarse bands end at
+            // 96, 256, 640, 1408 and 2944 m, the fine ones at 96, 608, 1376, 2912
+            // and 5984 m.
             int distance = 0, steps = Math.Abs(i), spacing = OceanWorld.Spacing;
             for (int band = 0; band < 5; band++)
             {
-                int n = Math.Min(steps, band == 1 ? 20 : 24);
+                int n = Math.Min(steps, bands[band]);
                 distance += n * spacing;
                 steps -= n;
                 if (steps == 0) break;
@@ -40,34 +45,8 @@ namespace Heliopause
             surface.SetInt("_RockSource", (int)BlendMode.SrcAlpha);
             surface.SetInt("_RockDest", (int)BlendMode.OneMinusSrcAlpha);
             surface.SetShaderPassEnabled("DepthOnly", false);
-            var vertices = new Vector3[Width * Width];
-            var steps = new Vector2[vertices.Length];
-            var indices = new int[6 * (Width - 1) * (Width - 1)];
-            int n = 0;
-            for (int j = 0; j < Width; j++)
-            for (int i = 0; i < Width; i++)
-            {
-                int k = j * Width + i;
-                var x = Axis(i - Half);
-                var z = Axis(j - Half);
-                vertices[k] = new Vector3(x.position, 0, z.position);
-                steps[k] = new Vector2(x.step, z.step);
-                if (i == 0 || j == 0) continue;
-                indices[n++] = k - Width - 1;
-                indices[n++] = k - 1;
-                indices[n++] = k - Width;
-                indices[n++] = k - Width;
-                indices[n++] = k - 1;
-                indices[n++] = k;
-            }
-            grid = new Mesh
-            {
-                name = "Planet approach grid", indexFormat = IndexFormat.UInt32,
-                vertices = vertices, uv = steps, triangles = indices,
-                bounds = new Bounds(Vector3.zero, new Vector3(13600, 720, 13600))
-            };
-            grid.UploadMeshData(true);
-            root.gameObject.AddComponent<MeshFilter>().sharedMesh = grid;
+            grid = Grid(Coarse);
+            shown = root.gameObject.AddComponent<MeshFilter>();
             var renderer = root.gameObject.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = surface;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -75,11 +54,50 @@ namespace Heliopause
             root.gameObject.SetActive(false);
         }
 
-        public void Update(double east, double north, float height, Quaternion inverse, Vector3 observer = default)
+        static Mesh Grid(int[] bands)
         {
+            int half = 0;
+            foreach (int n in bands) half += n;
+            int width = 2 * half + 1;
+            var vertices = new Vector3[width * width];
+            var steps = new Vector2[vertices.Length];
+            var indices = new int[6 * (width - 1) * (width - 1)];
+            int count = 0;
+            for (int j = 0; j < width; j++)
+            for (int i = 0; i < width; i++)
+            {
+                int k = j * width + i;
+                var x = Axis(i - half, bands);
+                var z = Axis(j - half, bands);
+                vertices[k] = new Vector3(x.position, 0, z.position);
+                steps[k] = new Vector2(x.step, z.step);
+                if (i == 0 || j == 0) continue;
+                indices[count++] = k - width - 1;
+                indices[count++] = k - 1;
+                indices[count++] = k - width;
+                indices[count++] = k - width;
+                indices[count++] = k - 1;
+                indices[count++] = k;
+            }
+            var mesh = new Mesh
+            {
+                name = "Planet approach grid", indexFormat = IndexFormat.UInt32,
+                vertices = vertices, uv = steps, triangles = indices,
+                bounds = new Bounds(Vector3.zero, new Vector3(13600, 720, 13600))
+            };
+            mesh.UploadMeshData(true);
+            return mesh;
+        }
+
+        public void Update(double east, double north, float height, Quaternion inverse, bool dunes, Vector3 observer = default)
+        {
+            // Build the finer grid while the pilot is still in orbit.
+            if (OceanWorld.World == OceanWorld.Ochre) sand ??= Grid(Fine);
             bool visible = height < 5600;
             if (root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible) return;
+            shown.sharedMesh = dunes ? sand : grid;
+            Shader.SetGlobalVector(Bands, dunes ? new Vector4(96, 160) : new Vector4(48, 128));
             static float Phase(double d) => (float)(d - Math.Floor(d / Coarsest) * Coarsest);
             // Move the grid and its culling bounds together. Snapping each
             // ring in planet coordinates keeps rock stationary as we walk.
@@ -93,6 +111,7 @@ namespace Heliopause
             Shader.SetGlobalVector(Focus, Vector4.zero);
             Object.Destroy(surface);
             Object.Destroy(grid);
+            if (sand) Object.Destroy(sand);
             if (root) Object.Destroy(root.gameObject);
         }
     }

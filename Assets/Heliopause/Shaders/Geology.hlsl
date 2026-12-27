@@ -1,5 +1,6 @@
 #ifndef HELIOPAUSE_GEOLOGY
 #define HELIOPAUSE_GEOLOGY
+#include "Dunes.hlsl"
 float4 _TerrainDomain[4], _Geology[4];
 float4 _SeaMinerals, _RockMinerals, _SeaMineral[4], _RockMineral[4];
 
@@ -166,31 +167,33 @@ float Relief(float3 q, float3 r, float3 s, float h, float pixel, float4 g, float
         h = lerp(h,bed,smoothstep(.075,.27,d.z));
     }
     if (pixel < 140) h = Erode(q,r,d,g,h,bend,basin,ridgeNoise,pixel);
-    h *= g.y;
-    return h <= 106 ? h : 106+44*(h-106)/max(44,h-62);
+    return Headroom(h*g.y);
 }
 
-// Match OceanWorld.Height. Suppress each noise band as its
-// features become smaller than the footprint of a display pixel.
-float Ground(float3 q, float land, float world, float footprint, out float3 district)
+// Continent, bays and chains, the widest bands of a world. Its bedrock and
+// its dunes both stand on them. Match OceanWorld.Shelf.
+float3 Shelf(float3 r, float3 s, float land, float world, float pixel)
 {
-    float4 g = _Geology[(int)world];
-    float4 domain = _TerrainDomain[(int)world];
-    float pixel = footprint*domain.w;
-    float basin=0, ridge=0;
-    float elevation = (land-g.x)*244;
-    float3 r = RotateBand(q);
-    float3 s = RotateBand(r);
-    district = District(q,r,s);
-    // Apply the regional processes once, after resolving visible detail.
-    // Multiple returns duplicate their full branch tree in the Metal shader.
+    float3 broad = float3((land-_Geology[(int)world].x)*244,0,0);
     if (pixel < 1080)
     {
         float bay = Field(s*.00047)-.5;
-        float chain = 0;
-        [branch] if (pixel<430) chain=Field(r*.00115+float3(19,37,61)+.5*bay)-.5;
-        elevation += 48*bay*(1-smoothstep(320,1080,pixel)) + 67*chain*(1-smoothstep(115,430,pixel));
+        broad.y = bay*(1-smoothstep(320,1080,pixel));
+        [branch] if (pixel<430)
+            broad.z = (Field(r*.00115+float3(19,37,61)+.5*bay)-.5)*(1-smoothstep(115,430,pixel));
     }
+    return broad;
+}
+
+// Match OceanWorld.Strata. Suppress each noise band as its
+// features become smaller than the footprint of a display pixel.
+float Strata(float3 q, float3 r, float3 s, float3 broad, float world, float pixel, float3 district)
+{
+    float4 g = _Geology[(int)world];
+    float basin=0, ridge=0;
+    // Apply the regional processes once, after resolving visible detail.
+    // Multiple returns duplicate their full branch tree in the Metal shader.
+    float elevation = broad.x+48*broad.y+67*broad.z;
     if (pixel < 140)
     {
         basin = Field(s*.0042)-.5;
@@ -209,6 +212,36 @@ float Ground(float3 q, float land, float world, float footprint, out float3 dist
         }
     }
     return Relief(q,r,s,elevation,pixel,g,basin,ridge,district);
+}
+
+// Match OceanWorld.Survey. Share is how far the sand sea has replaced the
+// older ground, and cover how much of that is sand.
+float Ground(float3 q, float land, float world, float footprint, DunePoint at,
+    out float3 district, out float share, out float cover)
+{
+    float3 r = RotateBand(q), s = RotateBand(r);
+    float pixel = footprint*_TerrainDomain[(int)world].w;
+    float3 broad = Shelf(r,s,land,world,pixel);
+    district = District(q,r,s);
+    share = cover = 0;
+    float h = 0, dunes = 0;
+    [branch] if (world==1 && district.z>.125)
+    {
+        share = DuneShare(district,at);
+        [branch] if (share>0) dunes = Dunes(at,r,s,broad,_Geology[1].y,footprint,cover);
+    }
+    // Deep in the sand sea nothing of the older ground shows.
+    [branch] if (share<1) h = Strata(q,r,s,broad,world,pixel,district);
+    return lerp(h,dunes,share);
+}
+
+float Ground(float3 q, float land, float world, float footprint, out float3 district)
+{
+    float4 domain = _TerrainDomain[(int)world];
+    DunePoint at = (DunePoint)0;
+    [branch] if (world==1) at = DuneSphere((q-domain.xyz)/domain.w);
+    float share, cover;
+    return Ground(q,land,world,footprint,at,district,share,cover);
 }
 
 float Ground(float3 q, float land, float world, float footprint)

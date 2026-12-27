@@ -8,7 +8,9 @@ TEXTURE2D(_TreadFarMap); SAMPLER(sampler_TreadFarMap);
 TEXTURE2D(_RutWideMap); SAMPLER(sampler_RutWideMap); // Ten times the height and packing of wheel tracks
 float4 _TreadNear, _TreadFar, _RutWide; // Centre, 1/span, metres per texel
 
-static const float TreadFloor = .058, TreadRim = .020;
+// A slip face of dry sand swallows the boot to the ankle.
+#define TreadFloor (_WorldVariant==1 ? .110 : .058)
+static const float TreadRim = .026;
 
 struct Impression
 {
@@ -88,7 +90,8 @@ Impression FindImpression(float2 xz, float3 n, float3 v, float3 l, float dist)
     o.height = here.r;
     o.packing = here.g;
 
-    float e = max(.0035,footprint);
+    // Dry sand has no edge finer than a few grains deep.
+    float e = max(_WorldVariant==1 ? .009 : .0035,footprint);
     o.slope = float2(TreadSample(q+float2(e,0),footprint).r-TreadSample(q-float2(e,0),footprint).r,
                      TreadSample(q+float2(0,e),footprint).r-TreadSample(q-float2(0,e),footprint).r)/(2*e);
 

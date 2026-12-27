@@ -65,7 +65,7 @@ namespace Heliopause
             var v=game.Local.Velocity;
             float y=game.Local.Position.y;
             if(Mathf.Max(game.Local.ContactSpeed,-v.y)<=HullDamage.GearLimit && game.GearDown && game.damage.LegsIntact>=3 ||
-                Mathf.Min(y,y+seconds*v.y)>180) return 0;
+                Mathf.Min(y,y+seconds*v.y)>OceanWorld.Summit(OceanWorld.World)+30) return 0;
             double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
             float depth=HullSweep.Depth(Quaternion.Inverse(game.Rotation)*Vector3.up,game);
             for(int i=1;i<=24;i++)

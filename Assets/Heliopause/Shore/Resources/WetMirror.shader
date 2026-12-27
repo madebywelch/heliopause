@@ -7,7 +7,8 @@ Shader "Heliopause/Silvered Glass"
     }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
+        // After the opaque pass, which only shades what the prepass drew.
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Transparent-400" }
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }

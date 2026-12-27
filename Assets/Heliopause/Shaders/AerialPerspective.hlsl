@@ -96,6 +96,18 @@ float3 AirColumn(float3 color, float3 origin, float3 direction, float rayY,
     return color;
 }
 
+float _DuneDust; // Share of the sand sea around the observer, from DuneRelief.cs
+
+// Dust hangs over a sand sea in a layer some 400 m deep. It gives a far ridge
+// the colour of the sky at the horizon. The ray is in the tangent frame.
+float3 DesertDust(float3 color, float3 ray, float height, float reach)
+{
+    [branch] if (_DuneDust<=0) return color;
+    float climb = ray.y*reach/400;
+    float column = reach*exp(-max(0,height)/400)*(abs(climb)<.001 ? 1 : (1-exp(-max(-20,climb)))/climb);
+    return lerp(color,HazeRadiance(PlanetVector(ray)),1-exp(-_DuneDust*column/9000));
+}
+
 float3 ExteriorAir(float3 color,float3 pos,float distanceToEye,float existingFog,float marineShare)
 {
     float3 eye = AirTangent(_WorldSpaceCameraPos);
@@ -125,6 +137,7 @@ float3 ExteriorAir(float3 color,float3 pos,float distanceToEye,float existingFog
         color = lerp(color,mist*scattering,1-exp(-min(36,tau*scale)));
         existingFog = max(existingFog,1-exp(-min(36,reach*reach)));
     }
+    color = DesertDust(color,ray,h,distanceToEye);
     float air = AirHaze(distanceToEye,ray.y,h);
     color = lerp(color,mist,air);
     existingFog = 1-(1-existingFog)*(1-air);

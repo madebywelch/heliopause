@@ -32,7 +32,7 @@ Third-party material retains its own terms. This includes Unity software and pac
 
 ### OpenCitizen
 
-The cloud forms and cloud noise in [CloudField.hlsl](Assets/Heliopause/Shaders/CloudField.hlsl) and [CloudNoise.hlsl](Assets/Heliopause/Shaders/CloudNoise.hlsl) are adapted from [OpenCitizen](https://github.com/adamkutak/openCitizen). Its source code is available under the following license. None of its art, data or media is used.
+The cloud forms and cloud noise in [CloudField.hlsl](Assets/Heliopause/Shaders/CloudField.hlsl) and [CloudNoise.hlsl](Assets/Heliopause/Shaders/CloudNoise.hlsl), and the dunes in [Tools/Dunes/dunes.cpp](Tools/Dunes/dunes.cpp), [Dunes.cs](Assets/Heliopause/Runtime/Dunes.cs) and [Dunes.hlsl](Assets/Heliopause/Shaders/Dunes.hlsl), are adapted from [OpenCitizen](https://github.com/adamkutak/openCitizen). Its source code is available under the following license. None of its art, data or media is used.
 
 > MIT License
 >

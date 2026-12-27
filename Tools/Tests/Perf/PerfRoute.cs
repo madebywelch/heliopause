@@ -1,0 +1,599 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using Unity.Profiling;
+using Unity.Profiling.LowLevel.Unsafe;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Profiling;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace Heliopause
+{
+    // Walks and flies a fixed route in a built player and records every frame.
+    // run.py copies it beside the runtime for a measured build only.
+    // HELIOPAUSE_PERF names the output folder, HELIOPAUSE_PERF_LEGS limits it.
+    [DefaultExecutionOrder(-32000)]
+    sealed class PerfRoute : MonoBehaviour
+    {
+        const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+        const int Limit=60000;
+
+        // Exclusive spans that can hide inside one long frame.
+        static readonly string[] Markers=
+        {
+            "GC Allocated In Frame","GC.Collect","GarbageCollector.CollectIncremental",
+            "Shader.CreateGPUProgram","GpuProgramMetal.GetCachedPipeline","CreateComputePipelineImpl",
+            "ReflectionProbes.RenderProbe","ReflectionProbes.Convolution","Gfx.WaitForPresentOnGfxThread",
+            "SoundManager.LoadFMODSound","SoundHandle.Instance.FinalizeLoading","Loading.ReadObject",
+            "Physics.Simulate","Physics.BakeMesh","Mesh.UploadMeshData","GUI.Repaint","UniversalRenderPipeline.RenderSingleCameraInternal: First person"
+        };
+
+        struct Row
+        {
+            public double at;
+            public float delta,east,height;
+            public short leg;
+            public int collections;
+        }
+
+        static string Folder=>Environment.GetEnvironmentVariable("HELIOPAUSE_PERF");
+        static string Setting(string name,string fallback) =>
+            Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_"+name) is {Length:>0} value ? value : fallback;
+        static bool Wants(string leg) => Array.IndexOf(Setting("LEGS","cabin,foot,climb").Split(','),leg)>=0;
+
+        readonly Row[] rows=new Row[Limit];
+        readonly long[][] spans=new long[Markers.Length][];
+        readonly ProfilerRecorder[] recorders=new ProfilerRecorder[Markers.Length];
+        readonly List<string> legs=new(){"start"};
+        readonly FrameTiming[] latest=new FrameTiming[8];
+        readonly double[][] gpu={new double[Limit],new double[Limit],new double[Limit],new double[Limit]};
+        int count, timings, cap, traced;
+        bool failed;
+        ulong stamped;
+        Expedition game;
+        Keyboard keys;
+
+        static GraphicsStateCollection states;
+
+        // The survey leg records each variant and render state for Pipelines.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Record()
+        {
+            if(string.IsNullOrEmpty(Folder) || !Wants("survey")) return;
+            states=new GraphicsStateCollection();
+            Debug.Log("PERF recording "+states.BeginTrace());
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Install()
+        {
+            if(string.IsNullOrEmpty(Folder)) return;
+            var probe=new GameObject("Performance route").AddComponent<PerfRoute>();
+            DontDestroyOnLoad(probe.gameObject);
+        }
+
+        void Awake()
+        {
+            Application.runInBackground=true;
+            InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+            cap=int.Parse(Setting("CAP","60"));
+            for(int i=0;i<Markers.Length;i++) spans[i]=new long[Limit];
+            var known=new List<ProfilerRecorderHandle>();
+            ProfilerRecorderHandle.GetAvailable(known);
+            var names=new StringBuilder();
+            var found=new Dictionary<string,ProfilerRecorderHandle>();
+            foreach(var handle in known)
+            {
+                var about=ProfilerRecorderHandle.GetDescription(handle);
+                names.Append(about.Category.Name).Append('\t').Append(about.UnitType).Append('\t').AppendLine(about.Name);
+                found.TryAdd(about.Name,handle);
+            }
+            File.WriteAllText(Path.Combine(Folder,"markers.txt"),names.ToString());
+            Track();
+            StartCoroutine(Run());
+        }
+
+        // Scripts register their own markers on first use, so look again later.
+        void Track()
+        {
+            for(int i=0;i<Markers.Length;i++)
+                if(!recorders[i].Valid)
+                {
+                    recorders[i].Dispose();
+                    recorders[i]=new ProfilerRecorder(Markers[i],1,ProfilerRecorderOptions.StartImmediately|ProfilerRecorderOptions.WrapAroundWhenCapacityReached|
+                        ProfilerRecorderOptions.SumAllSamplesInFrame);
+                }
+        }
+
+        void Update()
+        {
+            AudioListener.volume=0;
+            if(Application.targetFrameRate!=cap) Application.targetFrameRate=cap;
+            if(count==Limit) return;
+            Trace();
+            for(int i=0;i<Markers.Length;i++) spans[i][count]=recorders[i].Valid ? recorders[i].LastValue : 0;
+            rows[count++]=new Row { at=Time.realtimeSinceStartupAsDouble, delta=Time.unscaledDeltaTime*1000,
+                leg=(short)(legs.Count-1), height=game?game.Altitude:0, collections=GC.CollectionCount(0) };
+            FrameTimingManager.CaptureFrameTimings();
+            uint n=FrameTimingManager.GetLatestTimings((uint)latest.Length,latest);
+            for(int i=(int)n-1;i>=0;i--)
+            {
+                var t=latest[i];
+                if(t.frameStartTimestamp<=stamped || timings==Limit) continue;
+                stamped=t.frameStartTimestamp;
+                gpu[0][timings]=legs.Count-1;
+                gpu[1][timings]=t.cpuMainThreadFrameTime;
+                gpu[2][timings]=t.cpuRenderThreadFrameTime;
+                gpu[3][timings++]=t.gpuFrameTime;
+            }
+        }
+
+        IEnumerator Guard(IEnumerator run)
+        {
+            while(true)
+            {
+                object next;
+                try
+                {
+                    if(!run.MoveNext()) break;
+                    next=run.Current;
+                }
+                catch(Exception e)
+                {
+                    Debug.LogException(e);
+                    failed=true;
+                    Finish();
+                    yield break;
+                }
+                yield return next is IEnumerator inner ? Guard(inner) : next;
+            }
+        }
+
+        IEnumerator Run()
+        {
+            yield return Guard(Route());
+            if(failed) yield break;
+            Debug.Log("PERF PASS");
+            Finish();
+        }
+
+        void Finish()
+        {
+            Profiler.enabled=false;
+            Profiler.enableBinaryLog=false;
+            if(states)
+            {
+                states.EndTrace();
+                var other=Setting("STATES","");
+                if(other.Length>0) states.Append(new GraphicsStateCollection(other));
+                Debug.Log($"PERF {states.variantCount} variants, {states.totalGraphicsStateCount} states, saved {states.SaveToFile(Path.Combine(Folder,"Pipelines.graphicsstate"))}");
+            }
+            var text=new StringBuilder("at\tleg\tms\taltitude\tcollections");
+            foreach(var name in Markers) text.Append('\t').Append(name);
+            text.AppendLine();
+            for(int i=0;i<count;i++)
+            {
+                ref var r=ref rows[i];
+                text.Append(FormattableString.Invariant($"{r.at:F4}\t{legs[r.leg]}\t{r.delta:F3}\t{r.height:F0}\t{r.collections}"));
+                foreach(var span in spans) text.Append('\t').Append(span[i].ToString(CultureInfo.InvariantCulture));
+                text.AppendLine();
+            }
+            File.WriteAllText(Path.Combine(Folder,"frames.tsv"),text.ToString());
+            text.Clear().AppendLine("leg\tmain\trender\tgpu");
+            for(int i=0;i<timings;i++)
+                text.AppendLine(FormattableString.Invariant($"{legs[(int)gpu[0][i]]}\t{gpu[1][i]:F3}\t{gpu[2][i]:F3}\t{gpu[3][i]:F3}"));
+            File.WriteAllText(Path.Combine(Folder,"gpu.tsv"),text.ToString());
+            foreach(var recorder in recorders) recorder.Dispose();
+            Application.Quit();
+        }
+
+        // HELIOPAUSE_PERF_TRACE=1 also keeps full captures for Explain. The
+        // editor loads 2000 frames at a time, so each file stays below that.
+        void Trace()
+        {
+            if(Setting("TRACE","0")!="1" || count<traced+1800 && traced>0) return;
+            traced=Math.Max(1,count);
+            Profiler.enabled=false;
+            Profiler.maxUsedMemory=1<<30;
+            Profiler.logFile=Path.Combine(Folder,$"trace-{traced:D5}.raw");
+            Profiler.enableBinaryLog=true;
+            Profiler.enabled=true;
+        }
+
+        void Leg(string name)
+        {
+            Track();
+            legs.Add(name);
+            Debug.Log(FormattableString.Invariant($"PERF leg {name} at {Time.realtimeSinceStartup:F1}s altitude {game.Altitude:F0}"));
+        }
+
+        void Press(params Key[] down)
+        {
+            InputSystem.QueueStateEvent(keys,new KeyboardState(down));
+        }
+
+        void Face(float yaw,float pitch)
+        {
+            typeof(Expedition).GetField("yaw",Hidden).SetValue(game,yaw);
+            typeof(Expedition).GetField("pitch",Hidden).SetValue(game,pitch);
+        }
+
+        void Stand(Vector3 feet,float yaw)
+        {
+            var body=game.GetComponent<CharacterController>();
+            body.enabled=false;
+            game.transform.position=feet;
+            body.enabled=true;
+            Face(yaw,4);
+            game.Feet.Reset();
+            Physics.SyncTransforms();
+        }
+
+        void Sit(Expedition.Station station) => typeof(Expedition).GetMethod("SetStation",Hidden).Invoke(game,new object[]{station});
+
+        static Vector3 Ground(Vector3 p)
+        {
+            float best=float.PositiveInfinity;
+            var point=p;
+            foreach(var hit in Physics.RaycastAll(p+Vector3.up*30,Vector3.down,80,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                if(hit.collider is MeshCollider && hit.distance<best) { best=hit.distance; point=hit.point; }
+            return point;
+        }
+
+        IEnumerator For(float seconds,Action<float> each=null)
+        {
+            for(float t=0;t<seconds;t+=Time.unscaledDeltaTime)
+            {
+                // Losing focus pauses the game. Nobody plays during a run.
+                if(game.Paused && !game.AtTitle) game.SetPaused(false);
+                each?.Invoke(t);
+                yield return null;
+            }
+        }
+
+        IEnumerator Route()
+        {
+            keys=InputSystem.AddDevice<Keyboard>();
+            keys.MakeCurrent();
+            // The editor and a small display both change the size asked for.
+            game=FindAnyObjectByType<Expedition>();
+            var size=Setting("SIZE","2974x1466").Split('x');
+            if(Screen.width!=int.Parse(size[0])) Screen.SetResolution(int.Parse(size[0]),int.Parse(size[1]),FullScreenMode.Windowed);
+            while(!game || !game.eyes || !game.AtTitle)
+            {
+                yield return null;
+                game=FindAnyObjectByType<Expedition>();
+            }
+            Leg("title");
+            // As long as a player takes to read the menu once it is drawn.
+            for(int i=0;i<4;i++) yield return null;
+            Debug.Log(FormattableString.Invariant($"PERF title drawn at {Time.realtimeSinceStartup:F1}s"));
+            yield return For(5);
+            Debug.Log($"PERF {SystemInfo.graphicsDeviceName} {Screen.width}x{Screen.height} camera {game.eyes.pixelWidth}x{game.eyes.pixelHeight} focused {Application.isFocused} ship {(Kestrel.Active?"Kestrel":"Surveyor")}");
+            Leg("begin");
+            game.BeginSession();
+            keys.MakeCurrent();
+            yield return For(3);
+            // A world without the weather asked for must not pass for a clear day.
+            if(Setting("WEATHER","") is {Length:>0} sky && !game.weather.DebugPanel.Set(game,Enum.Parse<WeatherPreset>(sky)))
+                throw new InvalidOperationException(sky+" weather unavailable");
+            Sit(Expedition.Station.Walking);
+            foreach(var (name,feet,yaw) in new[]{("salon",new Vector3(0,.05f,3),0f),("helm",new(0,.05f,8.2f),180),
+                ("washroom",new(-2.2f,.05f,-4.1f),90),("engineering",new(0,.06f,-7.4f),180)})
+            {
+                if(!Wants("cabin")) break;
+                Leg(name);
+                Stand(feet,yaw);
+                // One slow look around, with a few steps.
+                yield return For(7,t=>{ Face(yaw+t/6*360,4+14*Mathf.Sin(t)); Press(t%2<.5f ? new[]{Key.W} : Array.Empty<Key>()); });
+            }
+            Press();
+            if(Wants("cost")) yield return Costs();
+            if(Wants("foot"))
+            {
+                var light=-RenderSettings.sun.transform.forward;
+                float side=light.x>0 ? 1 : -1, bearing=side*90;
+                Leg("outside");
+                Stand(Ground(new Vector3(side*15,0,-4))+Vector3.up*.05f,bearing);
+                yield return For(3,t=>Face(bearing+t/3*360,2));
+                foreach(var name in new[]{"walk","return"})
+                {
+                    Leg(name);
+                    var from=game.transform.position;
+                    yield return For(24,t=>
+                    {
+                        float heading=name=="walk" ? bearing+25*Mathf.Sin(t*.5f) : bearing+180+25*Mathf.Sin(t*.5f);
+                        Face(heading,3);
+                        Press(Key.LeftShift,Key.W);
+                    });
+                    Debug.Log(FormattableString.Invariant($"PERF walked {(game.transform.position-from).magnitude:F0} m, {game.GetComponent<Footprints>()?.Count} prints"));
+                }
+                Press();
+            }
+            if(Wants("dunes"))
+            {
+                Desert();
+                yield return For(2);
+                var light=-RenderSettings.sun.transform.forward;
+                float bearing=Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg+70;
+                Leg("dunes");
+                Stand(Ground(new Vector3(18,0,-4))+Vector3.up*.05f,bearing);
+                yield return For(5,t=>Face(bearing+t/5*360,2));
+                Leg("sand walk");
+                yield return For(20,t=>{ Face(bearing+25*Mathf.Sin(t*.5f),3); Press(Key.LeftShift,Key.W); });
+                Press();
+            }
+            if(Wants("climb"))
+            {
+                Leg("ignition");
+                Stand(new Vector3(0,.05f,3),0);
+                yield return For(.5f);
+                Sit(Expedition.Station.Helm);
+                game.HelmAction("Engine");
+                game.SetThrottle(.2f);
+                yield return For(DriveResponse.StartSeconds+.5f);
+                Leg("lift");
+                game.SetThrottle(.6f);
+                yield return For(4,_=>Press(Key.Space));
+                Leg("climb");
+                game.SetThrottle(1);
+                float limit=float.Parse(Setting("CLIMB","75"),CultureInfo.InvariantCulture);
+                // Raise the nose to about 50 degrees, then hold it.
+                for(float t=0;t<limit && game.Altitude<30000;t+=Time.unscaledDeltaTime)
+                {
+                    if(game.Paused) game.SetPaused(false);
+                    if(game.Attitude.y>-50) Press(Key.Space,Key.UpArrow); else Press(Key.Space);
+                    yield return null;
+                }
+                Leg("high");
+                yield return For(4,_=>Press(Key.Space));
+                Press();
+            }
+            if(Wants("survey")) yield return Survey();
+            yield return null;
+        }
+
+        IEnumerator Tap(Key key)
+        {
+            Press(key);
+            yield return null;
+            Press();
+            yield return null;
+        }
+
+        // Land on level sand among the high dunes of Ochre.
+        void Desert()
+        {
+            OceanWorld.World=1;
+            for(int i=0;i<60000;i++)
+            {
+                uint h=OceanWorld.SiteSeed(1,i,91);
+                int x=(-28600/4+((int)(h & 1023)-512)*2)*4, z=(-646000/4+((int)(h>>16 & 1023)-512)*2)*4;
+                if(OceanWorld.SandAt(1,x,z).loose<.999f) continue;
+                float y=OceanWorld.Height(x,z);
+                if(y<6 || !LandingSite.Survey(1,x,z,y,out var site,out _)) continue;
+                game.Local.Park(site);
+                game.StopTurn(site.Pose);
+                return;
+            }
+            throw new InvalidOperationException("No landing in the dunes.");
+        }
+
+        // Every world, weather, view and altitude that draws something new.
+        IEnumerator Survey()
+        {
+            IEnumerator Look(float seconds)
+            {
+                yield return For(seconds,t=>Face(t/seconds*360,20*Mathf.Sin(t*4)));
+                yield return Tap(Key.V);
+                yield return For(.8f);
+                yield return Tap(Key.V);
+            }
+            var home=typeof(Expedition).GetProperty("InOrbit");
+            double noon=BinarySystem.Time;
+            for(int world=0;world<OceanWorld.WorldCount;world++)
+            {
+                Leg("survey "+OceanWorld.Name(world));
+                BinarySystem.Reset(noon);
+                OceanWorld.World=world;
+                game.Local.Park(LandingSite.Find(1));
+                game.StopTurn(LandingSite.Current.Pose);
+                Sit(Expedition.Station.Helm);
+                yield return For(.5f);
+                Sit(Expedition.Station.Walking);
+                foreach(WeatherPreset sky in Enum.GetValues(typeof(WeatherPreset)))
+                {
+                    if(!game.weather.DebugPanel.Supports(sky)) continue;
+                    game.weather.DebugPanel.Set(game,sky);
+                    Stand(new Vector3(0,.05f,3),0);
+                    yield return Look(1.5f);
+                    Stand(Ground(new Vector3(14,0,-4))+Vector3.up*.05f,0);
+                    Press(Key.W);
+                    yield return Look(2.5f);
+                    Press();
+                }
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                if(world==1)
+                {
+                    Desert();
+                    yield return For(1);
+                    foreach(var sky in new[]{WeatherPreset.Gusts,WeatherPreset.Clear})
+                    {
+                        if(!game.weather.DebugPanel.Set(game,sky)) continue;
+                        Stand(Ground(new Vector3(18,0,-4))+Vector3.up*.05f,0);
+                        Press(Key.W);
+                        yield return Look(3);
+                        Press();
+                    }
+                    game.Local.Park(LandingSite.Find(1));
+                    game.StopTurn(LandingSite.Current.Pose);
+                    yield return For(.5f);
+                }
+                for(int slot=0;slot<3;slot++)
+                {
+                    typeof(Inventory).GetMethod("Use",Hidden).Invoke(game.Pack,new object[]{game,slot});
+                    yield return For(.8f);
+                    typeof(Inventory).GetMethod("Use",Hidden).Invoke(game.Pack,new object[]{game,slot});
+                }
+                // Once around the clock, for dusk, darkness and lamps.
+                for(int hour=1;hour<8;hour++)
+                {
+                    BinarySystem.Reset(noon+SolarSystem.Period*hour/8);
+                    yield return Look(.8f);
+                }
+                BinarySystem.Reset(noon);
+                Stand(new Vector3(0,.05f,3),0);
+                foreach(var room in new[]{new Vector3(0,.05f,8.2f),new(-2.2f,.05f,-4.1f),new(0,.06f,-7.4f),new(.7f,.05f,-13.2f)})
+                {
+                    if(room.z<-12 && !Sounder.Active) continue;
+                    Stand(room,90);
+                    yield return Look(1.2f);
+                }
+                Sit(Expedition.Station.Helm);
+                if(!game.EngineOn) game.HelmAction("Engine");
+                game.SetThrottle(.6f);
+                yield return For(DriveResponse.StartSeconds+.5f);
+                yield return For(3,_=>Press(Key.Space));
+                Press();
+                foreach(float height in new[]{60f,300,900,2200,3600,5200,8000,13000,21000,40000,70000})
+                {
+                    game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,height,new Vector3(0,20,60+height*.03f));
+                    yield return For(.5f,_=>Press(Key.W));
+                    yield return Tap(Key.V);
+                    yield return For(.7f,_=>Press(Key.W));
+                    yield return Tap(Key.V);
+                }
+                yield return Tap(Key.M);
+                yield return For(1);
+                yield return Tap(Key.M);
+                // The enlarging filter that RenderScale brings in under load.
+                var asset=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+                RenderScale.Apply(asset,.88f);
+                yield return For(1);
+                RenderScale.Apply(asset,1);
+                foreach(float height in new[]{112000f,400000})
+                {
+                    game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,height,
+                        Vector3.forward*(float)Math.Sqrt(BinarySystem.Mu(world)/(OceanWorld.Radius+height)));
+                    typeof(Expedition).GetProperty("Path").SetValue(game,game.Local.Exit());
+                    home.SetValue(game,true);
+                    game.StopTurn(Quaternion.Euler(35,0,0));
+                    yield return For(1);
+                    yield return Tap(Key.V);
+                    yield return For(1);
+                    yield return Tap(Key.V);
+                    yield return Tap(Key.M);
+                    yield return For(1);
+                    yield return Tap(Key.M);
+                }
+                game.SetThrottle(.2f);
+                game.HelmAction("Jump");
+                yield return For(14);
+                Debug.Log($"PERF warp {game.Route.Active} on course {game.Route.Assisting}");
+                if(game.Route.Active) game.HelmAction("Jump");
+                home.SetValue(game,false);
+            }
+        }
+
+        static List<ScriptableRendererFeature> Features(UniversalRenderPipelineAsset asset)
+        {
+            var all=new List<ScriptableRendererFeature>();
+            foreach(var data in asset.rendererDataList) all.AddRange(data.rendererFeatures);
+            return all;
+        }
+
+        // Turn one effect off at a time in a fixed view. Alternating with the
+        // full image removes the drift of clocks and temperature.
+        IEnumerator Costs()
+        {
+            var asset=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            var eyes=game.eyes.GetUniversalAdditionalCameraData();
+            var features=Features(asset);
+            var film=new List<VolumeComponent>();
+            foreach(var volume in FindObjectsByType<Volume>()) film.AddRange(volume.sharedProfile.components);
+            var effects=new List<(string name,Action<bool> set)>();
+            foreach(var feature in features) effects.Add((feature.name,feature.SetActive));
+            // A volume above the default profile, so its asset stays as it is.
+            var above=new GameObject("Trial").AddComponent<Volume>();
+            above.isGlobal=true;
+            above.priority=1000;
+            above.gameObject.layer=FindAnyObjectByType<Volume>().gameObject.layer;
+            var corners=above.profile.Add<ScreenSpaceAmbientOcclusionVolumeOverride>();
+            var samples=typeof(ScreenSpaceAmbientOcclusionVolumeOverride).GetField("m_SampleCount",Hidden).GetValue(corners);
+            corners.active=false;
+            ((VolumeParameter)samples).overrideState=true;
+            foreach(var grade in new[]{ScreenSpaceAmbientOcclusionSampleCount.Medium,ScreenSpaceAmbientOcclusionSampleCount.Low})
+                effects.Add(("Occlusion from high to "+grade,on=>
+                {
+                    samples.GetType().GetProperty("value").SetValue(samples,grade);
+                    corners.active=!on;
+                }));
+            foreach(var part in film)
+            {
+                if(part is Bloom) effects.Add((part.name,on=>part.active=on));
+                if(part is ScreenSpaceReflectionVolumeSettings mirror)
+                {
+                    effects.Add(("Reflections from half to quarter size",on=>mirror.resolution.Override(on?
+                        ScreenSpaceReflectionVolumeSettings.Resolution.Half:ScreenSpaceReflectionVolumeSettings.Resolution.Quarter)));
+                    effects.Add(("Reflection steps from 64 to 32",on=>mirror.maxRaySteps.Override(on?64:32)));
+                }
+            }
+            effects.Add(("SMAA",on=>eyes.antialiasing=on?AntialiasingMode.SubpixelMorphologicalAntiAliasing:AntialiasingMode.None));
+            effects.Add(("Sun shadow map from 4096 to 2048",on=>asset.mainLightShadowmapResolution=on?4096:2048));
+            effects.Add(("Sun cascades from 4 to 3",on=>asset.shadowCascadeCount=on?4:3));
+            // Zero means every lamp follows the pipeline asset, three is 7x7.
+            var softness=typeof(UniversalRenderPipelineAsset).GetField("m_SoftShadowQuality",Hidden);
+            object soft=softness.GetValue(asset);
+            effects.Add(("Shadow filter from 7x7 to 4 taps",on=>softness.SetValue(asset,on?soft:Enum.ToObject(softness.FieldType,1))));
+            var shafts=typeof(Weather).GetField("shafts",Hidden).GetValue(game.weather);
+            var owner=typeof(LightShafts).GetField("game",Hidden);
+            effects.Add(("Light shafts",on=>owner.SetValue(shafts,on?game:null)));
+            float reach=asset.shadowDistance;
+            effects.Add(("Sun shadows",on=>asset.shadowDistance=on?reach:.01f));
+            var all=FindObjectsByType<Light>();
+            var lamps=Array.FindAll(all,lamp=>lamp.type!=LightType.Directional && lamp.shadows!=LightShadows.None && lamp.isActiveAndEnabled);
+            effects.Add(($"{lamps.Length} lamp shadows",on=>{ foreach(var lamp in lamps) lamp.shadows=on?LightShadows.Soft:LightShadows.None; }));
+            var points=Array.FindAll(all,lamp=>lamp.type!=LightType.Directional && lamp.isActiveAndEnabled);
+            effects.Add(($"{points.Length} lamps",on=>{ foreach(var lamp in points) lamp.enabled=on; }));
+            effects.Add(("Opaque copy",on=>eyes.requiresColorOption=on?CameraOverrideOption.UsePipelineSettings:CameraOverrideOption.Off));
+            effects.Add(("Post processing",on=>eyes.renderPostProcessing=on));
+            // An idle GPU lowers its clock and hides what an effect costs. Draw
+            // enough pixels to keep it the slowest part of every frame.
+            float normal=asset.renderScale, scale=float.Parse(Setting("SCALE","2"),CultureInfo.InvariantCulture);
+            asset.renderScale=scale;
+            effects.Add(("Three quarters of the pixels",on=>asset.renderScale=on?scale:scale*.5f));
+            game.enabled=false;
+            foreach(var (place,eye,target) in new[]{("cost cabin",new Vector3(0,1.62f,-1.5f),new Vector3(0,1.3f,6)),
+                ("cost engineering",new(0,1.62f,-5.9f),new(0,1.2f,-10)),("cost outside",new(15,2,-4),new(40,2,20))})
+            {
+                if(!place.Contains(Setting("PLACE",""))) continue;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                Leg(place);
+                yield return For(1);
+                foreach(var (name,set) in effects)
+                    for(int pass=0;pass<3;pass++)
+                    {
+                        Leg(place+" | all");
+                        yield return For(.35f);
+                        set(false);
+                        Leg(place+" | settle");
+                        yield return For(.2f);
+                        Leg(place+" | "+name);
+                        yield return For(.35f);
+                        set(true);
+                        Leg(place+" | settle");
+                        yield return For(.15f);
+                    }
+            }
+            asset.renderScale=normal;
+            game.enabled=true;
+        }
+    }
+}

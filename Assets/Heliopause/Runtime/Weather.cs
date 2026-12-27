@@ -177,7 +177,7 @@ namespace Heliopause
             // the physical origin for landing gear, spray and engine wash.
             GroundObserver = new Vector2(observer.x, observer.z);
             Shader.SetGlobalVector("_GroundObserver", observer);
-            islands.Update(east, north, height, inverse, game.Local.Velocity, observer);
+            islands.Update(east, north, height, inverse, game.Local.Velocity, observer, air.Wind, air.Rain);
             bool nearby = altitude < OceanWorld.LocalRange;
             if (sea.gameObject.activeSelf != nearby) sea.gameObject.SetActive(nearby);
             if (nearby)
@@ -295,8 +295,11 @@ namespace Heliopause
                 float depth=.89f*standOff*extinction;
                 extinction/=Mathf.Sqrt(1+depth*depth);
             }
-            RenderSettings.fog = altitude < 12000;
-            RenderSettings.fogDensity = Mathf.Min(.014f, extinction);
+            // Thin it to nothing instead of switching it off. The switch gave
+            // every material a second set of shaders, all built in the frame
+            // that climbed past 12 km.
+            RenderSettings.fog = true;
+            RenderSettings.fogDensity = altitude < 12000 ? Mathf.Min(.014f, extinction) : 0;
             var scatter = haze.linear;
             Shader.SetGlobalVector("_MarineFog", new Vector4(scatter.r, scatter.g, scatter.b, extinction));
             Shader.SetGlobalVector("_FrontRain", new Vector4(air.Rain, air.Severity,

@@ -138,11 +138,12 @@ namespace Heliopause
             float spool=game.EngineSpool;
             float accelerationScale=mass.AccelerationScale, dragScale=mass.DragScale;
             var pose=game.Rotation;
-            // Surface relief is capped at 150 m. Exclude high passes unless
+            // Surface relief stops at the summit height. Exclude high passes unless
             // a powered dive or a ballistic descent can reach the surface.
             var input=game.FlightInput;
             bool dive=power>=.2f && (input.y<0 || input.y==0 && (pose*input).y<0);
-            if(!dive && height>220 && height+(v.y-.5f*Orbit.GravityAt(height)*horizon)*horizon>220) return 0;
+            float summit=OceanWorld.Summit(OceanWorld.World);
+            if(!dive && height>summit+70 && height+(v.y-.5f*Orbit.GravityAt(height)*horizon)*horizon>summit+70) return 0;
             var inverse=Quaternion.Inverse(pose);
             float depth=HullSweep.Depth(inverse*Vector3.up,game);
             bool onGear=game.GearDown && game.damage.LegsIntact>=3 && (pose*Vector3.up).y>.82f;
@@ -169,7 +170,7 @@ namespace Heliopause
                 offset+=(v+dv*.5f)*step;
                 v+=dv;
                 y=height+offset.y;
-                if(y>200) { last=t; start=offset; continue; }
+                if(y>summit+50) { last=t; start=offset; continue; }
 
                 double x=east+offset.x, z=north+offset.z;
                 float water=OceanWorld.Waterline(x,z);

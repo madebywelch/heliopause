@@ -446,6 +446,7 @@ Shader "Heliopause/Horizon"
                 float depth = d>0 ? d : 1600;
                 float extinction = depth*_MarineFog.w;
                 float fog = (1-exp(-min(36,extinction*extinction)))*smoothstep(0,.13,-horizon);
+                if (d>0) color = DesertDust(color,ray,height,d);
                 // Fair skies and distant ground already hold their own haze.
                 // Counting it again would wash the blue out of the zenith.
                 float held = d>0 ? AirHaze(d,rayY,height) : .92*(1-vacuum);

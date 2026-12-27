@@ -58,7 +58,11 @@ namespace Heliopause
         void OnDisable()
         {
             RenderPipelineManager.beginCameraRendering -= BeginCamera;
-            if(game && game.weather && game.weather.sea) game.weather.sea.RevealHull(false);
+            if(game && game.weather && game.weather.sea)
+            {
+                game.weather.sea.RevealHull(false);
+                game.weather.sea.Separate(null);
+            }
             Shader.SetGlobalVector("_DiveOptics",Vector4.zero);
             water?.Release();
             water=null;
@@ -70,11 +74,26 @@ namespace Heliopause
 
         void BeginCamera(ScriptableRenderContext context, Camera camera)
         {
-            if(!game || camera!=game.eyes) return;
+            if(!game) return;
+            // Occlusion already draws every depth first, so shade only the
+            // surface that won. That spares every hidden layer its lights. The
+            // probes and the mirror have no such pass, and streamed rock
+            // would vanish from their images.
+            if(cameraData.scriptableRenderer is UniversalRenderer drawer)
+                drawer.depthPrimingMode=camera==game.eyes ? DepthPrimingMode.Forced : DepthPrimingMode.Disabled;
             var sea=game.weather.sea;
+            if(camera!=game.eyes)
+            {
+                if(sea) sea.Separate(null);
+                return;
+            }
             bool ocean=sea && sea.isActiveAndEnabled && !game.InOrbit;
             bool chase=ocean && game.Exterior && game.Local.Position.y<28;
-            if(sea) sea.RevealHull(chase);
+            if(sea)
+            {
+                sea.RevealHull(chase);
+                if(sea.Separate(camera) is {} surface) cameraData.scriptableRenderer.EnqueuePass(surface);
+            }
             Shader.SetGlobalVector("_DiveOptics",new Vector4(ocean?game.Local.WaterImpact:0,
                 chase?1:0,game.Exterior?1:0,0));
             // The pressure cabin never receives the camera pass. Individual

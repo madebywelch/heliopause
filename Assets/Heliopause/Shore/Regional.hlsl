@@ -3,9 +3,11 @@
 #include "../Shaders/TerrainNoise.hlsl"
 #include "../Shaders/Geology.hlsl"
 #include "Excavation.hlsl"
+#include "Sand.hlsl"
 float4 _TerrainFocus;
 float4 _GroundObserver; // Eye in ship-centred tangent metres when walking outside
 float _GroundCoverage;
+float4 _RegionalBands; // Band edges as a multiple of their spacing, less an offset
 
 // Only suppress the approach grid inside a fully resident circle of cells.
 // The ring can still be filling after a jump or abrupt change of course.
@@ -27,6 +29,11 @@ float ContactCore(float edge)
     return min(32,.75*edge);
 }
 
+float2 RegionalArc(float2 xz)
+{
+    return DuneArc(xz,smoothstep(380,3200,length(xz-_GroundObserver.xz)));
+}
+
 float RegionalBlend(float distanceToEye)
 {
     float end = clamp(_GroundCoverage,1,363);
@@ -40,7 +47,7 @@ float2 RegionalOffset(float2 position, float2 spacing)
 {
     float2 offset = position-fmod(_TerrainFocus.xy,spacing);
     float2 odd = abs(fmod(round((offset+_TerrainFocus.xy)/spacing),2));
-    float2 edge = max(96,48*spacing-128);
+    float2 edge = max(96,_RegionalBands.x*spacing-_RegionalBands.y);
     float2 morph = smoothstep(edge-8*spacing,edge-2*spacing,abs(offset));
     return offset-odd*spacing*morph*(1-step(128,spacing));
 }
@@ -69,10 +76,12 @@ float3 RegionalPoint(float2 xz)
     return _SphereOrigin.xyz+PlanetVector(float3(xz.x,-sag,z));
 }
 
-float RegionalElevation(float3 p, float sampleWidth)
+float RegionalElevation(float2 xz, float sampleWidth)
 {
-    float3 q = Domain(p,_WorldVariant);
-    return Ground(q,Continent(q),_WorldVariant,sampleWidth);
+    float3 q = Domain(RegionalPoint(xz),_WorldVariant), district;
+    float share, cover;
+    DunePoint at = DuneAt(RegionalArc(xz));
+    return Ground(q,Continent(q),_WorldVariant,sampleWidth,at,district,share,cover);
 }
 
 // Tree roots share the 64 m patch, SiteSeed, and xorshift sequence used by
@@ -280,10 +289,30 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
     float footprint = distanceToEye/max(1,_ScreenParams.y);
     float3 normal = SafeNormalize(cross(ddy(pos),ddx(pos)));
     float3 up = TransformWorldToObjectDir(normal);
-    float3 rock = RegionalRock(p,h,footprint,xz,up.y<0 ? -up : up);
-    float facing = dot(normal,_MainLightPosition.xyz);
+    up = up.y<0 ? -up : up;
     float4 scar = ExcavatedStone(xz,footprint);
-    rock = RegionalLighting(lerp(rock,scar.rgb,scar.a),facing,pos);
+    float2 arc = RegionalArc(xz), dx = ddx(arc), dy = ddy(arc);
+    DuneSample dune = ReadDunes(arc,dx,dy);
+    float3 rock = 0;
+    [branch] if (dune.share<1)
+    {
+        rock = RegionalRock(p,h,footprint,xz,up);
+        rock = RegionalLighting(lerp(rock,scar.rgb,scar.a),dot(normal,_MainLightPosition.xyz),pos);
+    }
+    [branch] if (dune.share>0)
+    {
+        SandScene scene = (SandScene)0;
+        scene.normal = up;
+        scene.form = scar.a;
+        scene.view = TransformWorldToObjectDir(GetWorldSpaceNormalizeViewDir(pos));
+        scene.sun = TransformWorldToObjectDir(_MainLightPosition.xyz);
+        scene.dist = distanceToEye;
+        scene.height = h;
+        scene.shadow = CloudBeam(pos);
+        scene.ao = scene.tread.sun = scene.tread.sky = 1;
+        scene.scar = scar;
+        rock = lerp(rock,ShadeSand(dune,arc,dx,dy,scene),dune.share);
+    }
     float extinction = distanceToEye*_MarineFog.w;
     float fog = 1-exp(-min(36,extinction*extinction));
     float3 haze = HazeRadiance(PlanetVector(TransformWorldToObjectDir(pos-_WorldSpaceCameraPos)));

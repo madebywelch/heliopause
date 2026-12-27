@@ -192,9 +192,27 @@ namespace Heliopause
             // Craters are local to a flight. Re-seat the ship if the old mark
             // would have put the landing gear below the regenerated surface.
             bool intact=Mathf.Abs(deck-port.Deck)<.6f;
+            // A dune can stand where an older generator left level ground.
+            if(!intact && up.y<.985f && Level(port,out var shifted)) return Current=shifted;
             var normal=intact?port.Pose*Vector3.up:up;
             var heading=Quaternion.FromToRotation(port.Pose*Vector3.up,normal)*port.Pose*Vector3.forward;
             return Current=new LandingSite(port.World,port.East,port.North,intact?port.Deck:deck,normal,heading);
+        }
+
+        // The nearest surveyed clearing, on a spiral out to about a kilometre.
+        static bool Level(Mooring port,out LandingSite site)
+        {
+            const int step=OceanWorld.Spacing;
+            for(int i=0;i<1200;i++)
+            {
+                double range=30*Math.Sqrt(i), angle=i*2.39996323;
+                int x=(int)Math.Round((port.East+Math.Cos(angle)*range)/step)*step;
+                int z=(int)Math.Round((port.North+Math.Sin(angle)*range)/step)*step;
+                float y=OceanWorld.IntactHeight(port.World,x,z,0);
+                if(y>=3 && Survey(port.World,x,z,y,out site,out _)) return true;
+            }
+            site=default;
+            return false;
         }
     }
 

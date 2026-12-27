@@ -144,6 +144,7 @@ namespace Heliopause
             Debug.Log("PASS vessel");
             CheckShipAir();
             CheckMirror();
+            CheckRenderScale();
             {
                 Check(!default(WaterState).Valid &&
                     !new WaterState { Fresh=double.NaN }.Valid &&
@@ -199,6 +200,7 @@ namespace Heliopause
                 Mathf.Approximately(EngineFeedback.Compressor(1),.153f) &&
                 EngineFeedback.Compressor(float.NaN)==0,"cabin compressor gain across the pressure cycle");
             CheckWorlds();
+            CheckDunes();
             CheckTrajectories();
             SessionState.SetBool(Running, false);
             Debug.Log("PASS completed");
@@ -265,6 +267,50 @@ namespace Heliopause
             }
             Check(names.Count>=4 && edges>0 && species==15,
                 $"{OceanWorld.Name(world)} {land} land sites, {edges} transition sites, fauna mask {species}, regions {string.Join(", ",names)}");
+        }
+
+        // The sand sea is a function of the seed. Sand rests at the angle
+        // of repose, joins without a step and leaves level ground to land on.
+        static void CheckDunes()
+        {
+            int origin=OceanWorld.World;
+            try
+            {
+                OceanWorld.World=1;
+                int sand=0,slip=0,level=0,stone=0,over=0;
+                float step=0, summit=0;
+                bool steady=true;
+                for(int i=0;i<60000;i++)
+                {
+                    uint h=OceanWorld.SiteSeed(1,i,5);
+                    double x=((h&65535)-32768.0)*30, z=((h>>16)-32768.0)*30;
+                    float y=OceanWorld.Height(x,z);
+                    var site=Habitat.Sample(x,z,y,Vector3.up);
+                    if(OceanWorld.Province(x,z)!=OceanWorld.Landform.Dunes)
+                    {
+                        if(site.Sand>0) throw new InvalidOperationException($"Dune sand outside its landform at {x}, {z}");
+                        continue;
+                    }
+                    if(y<3) continue;
+                    summit=Mathf.Max(summit,y);
+                    if(site.Sand<.99f) { stone++; continue; }
+                    sand++;
+                    steady&=OceanWorld.Height(x,z)==y;
+                    step=Mathf.Max(step,Mathf.Abs(OceanWorld.Height(x+.05,z+.05)-y));
+                    float dx=(OceanWorld.Height(x+2,z)-OceanWorld.Height(x-2,z))/4, dz=(OceanWorld.Height(x,z+2)-OceanWorld.Height(x,z-2))/4;
+                    float slope=Mathf.Atan(Mathf.Sqrt(dx*dx+dz*dz))*Mathf.Rad2Deg;
+                    if(slope>36) over++;
+                    if(slope>29) slip++;
+                    if(slope<2.3f) level++;
+                }
+                Check(steady && sand>2000 && stone>100 && step<.12f,
+                    $"Ochre dunes repeat at {sand} sand and {stone} rock samples, largest step {step*100:F1} cm over 7 cm");
+                Check(summit>150 && summit<OceanWorld.Summit(1),
+                    $"Sandstone rises to {summit:F0} m, under the {OceanWorld.Summit(1)} m that flight warnings expect");
+                Check(over<.004f*sand && slip>.04f*sand && level>.2f*sand,
+                    $"{over} of {sand} dune samples pass the angle of repose, {100f*slip/sand:F0}% slip face and {100f*level/sand:F0}% level");
+            }
+            finally { OceanWorld.World=origin; }
         }
 
         static void CheckWorlds()
@@ -3312,6 +3358,35 @@ namespace Heliopause
                 "Enter starts a playable session at the cabin camera");
         }
 
+        // Replay a GPU whose cost follows the pixels, at 60 frames a second.
+        static void CheckRenderScale()
+        {
+            (float scale,int changes) Hold(float native,float seconds,ref RenderScale.Governor governor)
+            {
+                const float budget=1f/60;
+                int changes=0;
+                for(float t=0;t<seconds;)
+                {
+                    float gpu=native*governor.Scale*governor.Scale/1000, frame=Mathf.Ceil(gpu/budget)*budget;
+                    if(governor.Tick(frame,frame>1.2f*budget)) changes++;
+                    t+=frame;
+                }
+                return (governor.Scale,changes);
+            }
+            var light=new RenderScale.Governor();
+            Check(Hold(15,120,ref light)==(1,0),"a scene inside its budget is never rescaled");
+            var heavy=new RenderScale.Governor();
+            var (settled,tries)=Hold(20,300,ref heavy);
+            Check(settled*settled*20<16.6f && tries is >1 and <24,
+                $"a 20 ms scene is held at {settled:P0} and tries native resolution less often, {tries} changes in five minutes");
+            var after=Hold(14,90,ref heavy);
+            Check(after.scale==1,"native resolution returns once the load is gone");
+            var spike=new RenderScale.Governor();
+            int moves=0;
+            for(int i=0;i<3600;i++) if(spike.Tick(1f/60,i%20==0)) moves++;
+            Check(moves==0,"scattered late frames do not change the resolution");
+        }
+
         static void CheckWeatherVolumes()
         {
             var air=Shader.GetGlobalTexture("_WeatherVolume") as Texture3D;
@@ -4101,6 +4176,7 @@ namespace Heliopause
             CheckWeatherVolumes();
             CheckJetArrays();
             CheckWorlds();
+            CheckDunes();
             CheckTrajectories();
 
             IEnumerator Cruise(string destination,Func<bool> arrived,float timeout,float scale=14)

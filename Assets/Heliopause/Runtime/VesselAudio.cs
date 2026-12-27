@@ -446,8 +446,19 @@ namespace Heliopause
             }
         }
 
+        // Building these voices reads more than a hundred recordings. Do it
+        // one group a frame behind the title, not in the first frame aboard.
+        void Prepare()
+        {
+            if(Rooms==null) Rooms=new ShipAcoustics(game,this);
+            else if(Drive==null) Drive=new DriveVoices(game,this);
+            else if(cells==null) cells=new CellVoices(game,this);
+            else fauna??=new FaunaVoices(game);
+        }
+
         void LateUpdate()
         {
+            if(game.AtTitle) Prepare();
             if(game.Paused || AudioListener.pause) return;
             Census();
             if(game.Lost)
@@ -495,15 +506,13 @@ namespace Heliopause
             }
             if(!game.AtTitle)
             {
-                Rooms??=new ShipAcoustics(game,this);
-                Drive??=new DriveVoices(game,this);
+                while(fauna==null) Prepare();
                 Drive.Tick(Time.deltaTime);
                 var lungs=game.Visor.Lungs;
                 Suit.Breathe(lungs.Volume,lungs.Flow,lungs.Effort,game.Visor.Worn,lungs.Shock);
                 Suit.Tick(Time.deltaTime);
                 Rooms.Tick(Time.deltaTime);
                 cells??=new CellVoices(game,this);
-                fauna??=new FaunaVoices(game);
                 fauna.Tick(Time.deltaTime);
             }
             if(collision.clip)
