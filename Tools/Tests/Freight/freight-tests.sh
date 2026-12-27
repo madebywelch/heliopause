@@ -27,15 +27,18 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
         HELIOPAUSE_SHIP=Sounder ;;
     helm) method=Heliopause.HelmChecks.Start ;;
     climb) method=Heliopause.ClimbChecks.Start ;;
-    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, left, ramp, racks, vehicles, helm or climb." >&2; exit 2 ;;
+    # Compares what is drawn with what stops a suit. Takes any hull the game knows.
+    solid) : "${HELIOPAUSE_SHIP:=Sounder}" ;;
+    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, left, ramp, racks, vehicles, helm, climb or solid." >&2; exit 2 ;;
 esac
 case "${HELIOPAUSE_SHIP:-both}" in
     both) ships=(Kestrel Sounder) ;;
     Kestrel|Sounder) ships=("$HELIOPAUSE_SHIP") ;;
-    # The helm run needs no hold.
-    Surveyor) [[ "$method" == Heliopause.HelmChecks.Start ]] || { echo "Surveyor flies the helm run only." >&2; exit 2; }
+    # The helm run needs no hold, and the sweep takes any hull.
+    Surveyor) [[ "$method" == Heliopause.HelmChecks.Start || "${HELIOPAUSE_FREIGHT_TEST:-}" == solid ]] || { echo "Surveyor flies the helm run and the solid sweep only." >&2; exit 2; }
         ships=(Surveyor) ;;
-    *) echo "Expected HELIOPAUSE_SHIP=Kestrel, Sounder or both." >&2; exit 2 ;;
+    *) [[ "${HELIOPAUSE_FREIGHT_TEST:-}" == solid ]] && ships=("$HELIOPAUSE_SHIP") ||
+        { echo "Expected HELIOPAUSE_SHIP=Kestrel, Sounder or both." >&2; exit 2; } ;;
 esac
 
 output=${HELIOPAUSE_FREIGHT_OUTPUT:-${TMPDIR:-/tmp}}

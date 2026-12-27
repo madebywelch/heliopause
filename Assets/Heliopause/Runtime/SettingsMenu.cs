@@ -41,6 +41,7 @@ namespace Heliopause
         static readonly (string title,string always)[] Fixed={
             ("Settings, and back","Esc"),
             ("Back to a window","Shift + Esc"),
+            ("Chat","Enter"),
             ("Use a hotbar item or put it away","1 to 8"),
             ("Use what you look at","Left click"),
             ("Closer look, look around at the helm","Right button"),

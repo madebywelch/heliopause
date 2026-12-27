@@ -30,7 +30,7 @@ namespace Heliopause
         readonly float length;
         readonly ShipType ship;
         readonly Quaternion shaft;
-        readonly BoxCollider shoe;
+        readonly BoxCollider shoe,brace;
         readonly CapsuleCollider leg;
 
         static Piece Group(string parent,string name)
@@ -186,7 +186,12 @@ namespace Heliopause
             var barrel=new GameObject("Landing shock").transform;
             barrel.SetParent(root,false);
             leg=barrel.gameObject.AddComponent<CapsuleCollider>();
-            leg.radius=.234f;
+            leg.radius=.3f;
+            // The brace spreads forward of the shock, well inside its corners.
+            var body=pieces[(int)Piece.Body].mesh.bounds;
+            brace=Parts[(int)Piece.Body].gameObject.AddComponent<BoxCollider>();
+            brace.center=body.center;
+            brace.size=body.size-new Vector3(.24f,0,.24f);
         }
 
         internal void Deploy(bool present)
@@ -196,7 +201,7 @@ namespace Heliopause
 
         internal void Solid(bool active)
         {
-            if(shoe.enabled!=active) shoe.enabled=leg.enabled=active;
+            if(shoe.enabled!=active) shoe.enabled=leg.enabled=brace.enabled=active;
         }
 
         // Middle of the underside while the leg is down.

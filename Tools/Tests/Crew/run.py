@@ -227,8 +227,12 @@ def crowd(player, port, work, logs, count):
             raise RuntimeError(f'Pilot numbers {numbers}')
         time.sleep(12)
         measure('parked', 10)
+        (work / 'go.talk').touch()
+        said = lambda what, who: lambda: all(what in (logs / f'{name}.log').read_text(errors='replace') for name in who)
+        until('four people hear only what is meant for them', said('all four at chat done', names))
         (work / 'go.fly').touch()
         until('two ships aloft', lambda: all('REACHED aloft' in (logs / f'{names[i]}.log').read_text(errors='replace') for i in (0, 1)))
+        until('their pilots write in flight', said('REACHED the friend on the ground heard it', names[:2]))
         time.sleep(3)
         measure('flying', 15)
 
@@ -256,12 +260,16 @@ def crowd(player, port, work, logs, count):
         # Pilots are numbered as they arrive, not as they were started.
         before = total(0, numbers[1], 2)['Snapshot'][1]
         links[0].stall(5)
+        (work / 'go.stall').touch()
         time.sleep(7.5)
         sent = total(0, numbers[1], 2)['Snapshot'][1] - before
         age = float(lines(logs / 'crowd1.log', 'CLOCK')[-1][1][8])
         print(f'CROWD a 5 s stall cost {sent} snapshots over 7.5 s, not {7.5*15:.0f}, and the view is {age:.0f} ms old afterwards', flush=True)
         if sent > 60 or age > 1000*trip+250:
             raise RuntimeError('A stalled link did not recover with current state')
+
+        until('no line is lost in a stall', said('CHAT nothing was left out', names))
+        (work / 'go.stall').unlink()
 
         links[2].damage('up')
         # Broken framing costs the line and nothing else. A whole message that
@@ -281,6 +289,8 @@ def crowd(player, port, work, logs, count):
         if number(2, 'crowd2-again') != numbers[2]:
             raise RuntimeError(f'Pilot {numbers[2]} came back as {number(2, "crowd2-again")}')
         print(f'CROWD a killed pilot kept number {numbers[2]} and was back {time.monotonic()-begun:.1f} s after its restart', flush=True)
+        (work / 'go.late').touch()
+        until('a late friend reads the last lines of the party', said('CHAT DONE', names[:2] + ['crowd2-again', names[3]]))
         (work / 'go.end').touch()
         for i, child in players.items():
             if child.wait(timeout=30) != 0:

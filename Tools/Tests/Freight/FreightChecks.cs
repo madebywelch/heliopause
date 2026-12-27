@@ -714,6 +714,12 @@ namespace Heliopause
             while(game.Boarding && Time.realtimeSinceStartupAsDouble<entryDeadline) yield return null;
             Require(!game.Boarding && !game.AtTitle,"finished preparing the landing site"+(game.Boarding?", waits for "+game.Waiting:""));
             yield return new WaitForSeconds(.5f);
+            if(SolidOnly)
+            {
+                yield return Solid();
+                Complete();
+                yield break;
+            }
             Require(!game.Paused && !game.AtTitle && AudioListener.volume==0 && game.Model,"silent new session");
             // Suit, bottle and hose are only used where nobody can breathe.
             FoulAir.Set(game,true);

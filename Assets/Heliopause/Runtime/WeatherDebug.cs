@@ -20,7 +20,8 @@ namespace Heliopause
         float start;
         Vector4 profile;
 
-        internal static WeatherDebug On(int planet) => active?.world==planet ? active : null;
+        // Nothing it brings has happened before it was called up.
+        internal static WeatherDebug On(int planet,float seconds) => active?.world==planet && seconds>=active.start-1 ? active : null;
         bool Cyclone => Selected is WeatherPreset.Hurricane or WeatherPreset.Tornado;
         internal static int CountFor(int planet) => planet==OchreStorms.World ? 8 : 6;
         internal int Count => CountFor(OceanWorld.World);
@@ -212,11 +213,11 @@ namespace Heliopause
 
     public sealed partial class Instruments
     {
-        static string WeatherName(WeatherPreset preset) => preset switch
+        static string WeatherName(WeatherPreset preset,bool cold) => preset switch
         {
             WeatherPreset.Rain when OceanWorld.World==OchreStorms.World => "Acid rain",
             WeatherPreset.Clear => "Clear",
-            WeatherPreset.Rain => "Rain",
+            WeatherPreset.Rain => cold ? "Snow" : "Rain",
             WeatherPreset.Gusts => "Gusts",
             WeatherPreset.Squall => "Squall",
             WeatherPreset.Downburst => "Downburst",
@@ -230,6 +231,7 @@ namespace Heliopause
             var debug=game.weather.DebugPanel;
             if(!debug.Available(game) || game.damage.Surveying || game.pointer.MapFocused) return;
             bool active=debug.Selected!=WeatherPreset.Live;
+            bool cold=game.weather.Snow is { } snow && snow.Air.Celsius<.8f;
             float x=w-208;
             var head=WeatherDebug.Header(w);
             Fill(x,head.y,head.width,head.height,debug.Open?ink:panel);
@@ -238,7 +240,7 @@ namespace Heliopause
             if(game.Hands.OnPad) Text(x+8,36,"F4",13,water,26);
             else if(opens.Length<4) Plain(x+8,36,opens,13,water,26,TextAnchor.MiddleLeft);
             Text(x+35,36,debug.Open?OceanWorld.Name(OceanWorld.World):"Test menu",13,frost,72);
-            Text(x+106,36,debug.Open?"Close":WeatherName(debug.Selected),13,
+            Text(x+106,36,debug.Open?"Close":WeatherName(debug.Selected,cold),13,
                 active&&!debug.Open?amber:muted,82,true);
             if(!debug.Open) return;
             Fill(x,64,190,debug.Count/2*31+39,ink);
@@ -251,7 +253,7 @@ namespace Heliopause
                 bool hot=game.Hands.On(slot);
                 Fill(slot.x,slot.y,slot.width,slot.height,selected?new Color(.055f,.24f,.27f):hot?line:dim);
                 if(selected || hot) Fill(slot.x,slot.y,2,slot.height,water);
-                Text(slot.x,slot.y-1,WeatherName(mode),14,selected?water:frost,slot.width,true);
+                Text(slot.x,slot.y-1,WeatherName(mode,cold),14,selected?water:frost,slot.width,true);
             }
             var supply=WeatherDebug.Supply(w,debug.Count);
             game.Hands.Offer(supply);

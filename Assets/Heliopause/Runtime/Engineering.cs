@@ -63,7 +63,7 @@ namespace Heliopause
             var top=new Vector3(0,.034f,-9.424f);
             Block("Engineering sill",top-Quaternion.Euler(pitch,0,0)*Vector3.up*.04f,
                 new(1.50f,.08f,.254f),pitch);
-            Block("Shield flange",new(2.055f,1.077f,-11.12f),new(.25f,1.98f,1.98f));
+            Block("Shield flange",new(2.02f,1.077f,-11.12f),new(.32f,1.98f,2.96f));
             Block("Reactor housing",new(1.869f,1.077f,-11.12f),new(.122f,1.57f,1.57f));
         }
 

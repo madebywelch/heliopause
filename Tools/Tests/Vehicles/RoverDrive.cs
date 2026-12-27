@@ -627,7 +627,11 @@ namespace Heliopause
             {
                 Press(Key.W);
                 trike.Tick(game.Hands,1/60f);
-                if(trike.Guide.Contains("blocked")) stuck++;
+                if(!trike.Guide.Contains("blocked")) continue;
+                if(stuck++>0) continue;
+                var box=trike.Spec.Shape;
+                foreach(var c in Physics.OverlapBox(trike.Root.position+trike.Root.up*box.Lift,box.Half*1.05f,trike.Root.rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    if(!c.transform.IsChildOf(trike.Root)) Debug.Log($"BLOCKED by {c.name} of {c.transform.parent?.name}, {c.bounds}, at {trike.Root.position:F2}");
             }
             Press();
             Note(stuck==0 && trike.Root.position.z<=toe-2 && rover.Inside,$"the trike drives from its berth to the ground in {t:F1} s past the parked Drover, blocked {stuck} frames");

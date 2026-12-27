@@ -275,7 +275,17 @@ namespace Heliopause
             }
         }
 
-        bool moved;
+        bool stirred;
+        bool moved { get=>stirred; set { stirred=value; if(value) Version++; } }
+        // For the pictures that Snowfall takes of the same skin.
+        internal int Version { get; private set; }
+        internal List<Collider> Catchment => catchment;
+        internal BoxCollider Hold => cargo;
+        internal void Sync() => SyncSkin();
+        // Share of the strikes that are flakes. They stay where they land, and
+        // only warm glass turns them into drops.
+        internal float Flakes { get; set; }
+
         void SyncSkin()
         {
             if(cargo) SyncGate(player.ObservedRamp);
@@ -461,6 +471,7 @@ namespace Heliopause
 
         void Strike(in RaycastHit hit,Surface kind,Vector3 velocity)
         {
+            if(Flakes>0 && kind is not (Surface.Glass or Surface.SideGlass) && Sample()<Flakes) return;
             if(kind==Surface.Liner)
             {
                 var opening=hit.collider==liner ? hatch : cargo && hit.collider==cargo ? stern : null;
@@ -589,7 +600,8 @@ namespace Heliopause
                 if(Vector3.ProjectOnPlane(p-eye,along).sqrMagnitude<Sight*Sight) Cast(p,along,2*box.z,Skin);
             }
             shipRays=rayCount;
-            groundCarry=player.Outside ? Mathf.Min(groundCarry+Close*flux*Mathf.PI*Near*Near*dt,Rays/4) : 0;
+            float water=flux*(1-Flakes);
+            groundCarry=player.Outside ? Mathf.Min(groundCarry+Close*water*Mathf.PI*Near*Near*dt,Rays/4) : 0;
             for(;groundCarry>=1;groundCarry--)
             {
                 float turn=Sample()*2*Mathf.PI, reach=Near*Mathf.Sqrt(Sample());
@@ -611,7 +623,7 @@ namespace Heliopause
             if((body.position-player.eyes.transform.position).sqrMagnitude>12*12) return;
             var fall=body.InverseTransformDirection(velocity.normalized);
             if(fall.y>-.1f) return;
-            trikeCarry=Mathf.Min(trikeCarry-Close*Close*flux*trike.Frame.Relief.Area*fall.y*dt,64);
+            trikeCarry=Mathf.Min(trikeCarry-Close*Close*flux*(1-Flakes)*trike.Frame.Relief.Area*fall.y*dt,64);
             for(;trikeCarry>=1;trikeCarry--)
             {
                 if(!trike.Frame.Relief.Strike(Sample(),Sample(),fall,out var p,out var normal)) continue;

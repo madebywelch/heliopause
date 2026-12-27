@@ -585,6 +585,7 @@ namespace Heliopause
                 home?(route.Active?"Departure surface":"Surface below ship"):"Arrival forecast";
             if(sample) forecast=Coordinates(latitude,longitude);
             Text(new Rect(929,284,302,27),sample || clear?forecast:"Entry point in eclipse",16,sample || clear?aqua:gold,bold:true);
+            string falls=SnowReading.Name(world,latitude,longitude).ToLowerInvariant();
             for(int i=0;i<4;i++)
             {
                 int minute=i==3?5:i;
@@ -592,7 +593,7 @@ namespace Heliopause
                 float y=315+28*i;
                 Text(new Rect(929,y,66,25),i==0?"Now":$"+{minute} min",15,muted);
                 Text(new Rect(995,y,80,25),$"{f.SurfaceWind.magnitude:0} m/s",15,paper);
-                string reading=f.Warning.Length>0?f.Warning:$"{f.Rain:0%} rain";
+                string reading=f.Warning.Length>0?f.Warning:$"{f.Rain:0%} {falls}";
                 Text(new Rect(1078,y,153,25),reading,15,f.Warning.Length>0?gold:paper,TextAnchor.MiddleRight,f.Warning.Length>0);
             }
             Read(430,"Surface visibility",Avionics.Visibility(conditions.Visibility).ToLowerInvariant(),paper);

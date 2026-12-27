@@ -196,7 +196,7 @@ namespace Heliopause
                 Expedition.Station.Riding => Place.Trike,
                 _ => Place.Foot
             };
-            Enter(game.Map.Naming || game.Board?.Typing==true || game.Paused && !game.Pack.Open && game.Crew?.MenuOpen!=true ? Place.Off :
+            Enter(game.Map.Naming || game.Board?.Typing==true || game.Chat?.Open==true || game.Paused && !game.Pack.Open && game.Crew?.MenuOpen!=true ? Place.Off :
                 game.Map.Open || game.Crew?.MenuOpen==true ? Place.Everywhere : seat);
         }
 

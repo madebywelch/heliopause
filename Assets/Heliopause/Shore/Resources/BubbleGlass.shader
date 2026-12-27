@@ -63,6 +63,7 @@ Shader "Heliopause/Bubble"
             o.positionCS=TransformWorldToHClip(o.p);
             return o;
         }
+        float _CrowdSnow;
         // The front half of the shell turns up about the ears and slides over
         // the crown. A mirror looks the same wherever it slides, so what is
         // passed is simply not drawn. Returns the metres to the open edge.
@@ -374,6 +375,14 @@ Shader "Heliopause/Bubble"
                 half3 wash=ambient+sun*saturate(dot(n,L))*.8;
                 half3 soil=lerp(half3(.20,.17,.125),half3(.38,.22,.115),Aerosol(_WorldVariant));
                 color=lerp(color,soil*wash,.34*dust);
+                // The crown of the dome is cool enough to hold a cap of snow.
+                #if CROWD
+                    float snow=outside*_CrowdSnow;
+                #else
+                    float snow=(worn&255)/255.0;
+                #endif
+                [branch] if(snow>.02)
+                    color=lerp(color,half3(.65,.695,.74)*wash,smoothstep(.34,.60,1.25*snow*smoothstep(.62,.97,up.y/max(.01,length(up)))+.5*(Noise(q*70)-.5)));
                 float2 spot=rain.xy-float2(-.2,-.45);
                 color+=rain.z*(.10*ambient+.35*sun)*exp2(-16*dot(spot,spot));
                 // The ring shades the last millimetres of glass.

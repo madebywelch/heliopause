@@ -4,6 +4,7 @@
 
 float4 _FlightRotation, _WaterPlane;
 float4 _FrontRain;  // precipitation, severity, indoor extinction, fall speed
+float4 _SnowCoat;   // z: flakes in the air, the rest in Snow.hlsl
 
 float3 AirTangent(float3 v)
 {
@@ -83,6 +84,9 @@ float3 ScatterLayer(float3 color, float3 origin, float3 direction, float rayY,
     // edge. Keep the nearby moving sheets and subdued storm light visible.
     float curtain = smoothstep(.27,.86,_FrontRain.x*_FrontRain.y) *
                     smoothstep(300,1200,reach)*(1-saturate(existingFog));
+    // Snow is brighter than rain and closes the whole sky, not only its edge.
+    float white = smoothstep(.12,.62,_SnowCoat.z)*smoothstep(150,900,reach);
+    color = lerp(color,_MarineFog.rgb+scattered*.2,white*.9*(1-saturate(existingFog)));
     return lerp(color,_MarineFog.rgb*.8+scattered*.42,curtain*.87);
 }
 

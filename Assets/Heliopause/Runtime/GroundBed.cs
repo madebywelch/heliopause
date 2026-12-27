@@ -104,7 +104,7 @@ namespace Heliopause
             float beach=(1-Ramp(.10f,.75f,rise-1.1f*reach))*(1-.85f*Ramp(.10f,.35f,cover.x)*(1-Ramp(0,.25f,rise)));
             float rock=1-beach, sand=.56f+.12f*(1-Ramp(.5f*reach,1.4f*reach+.05f,rise));
             return new(cover.x*rock*place.Abundance(3),place.Bedrock*rock,Mathf.Lerp(place.Soil,1,beach),Mathf.Lerp(water,Mathf.Max(water,sand),beach),
-                Hearing.Snow(place)*rock,(cover.y-place.Bedrock)*rock,cover.x*rock,place.Sand*rock);
+                Mathf.Max(Hearing.Snow(place),game.weather.Snow?.On(height) ?? 0)*rock,(cover.y-place.Bedrock)*rock,cover.x*rock,place.Sand*rock);
         }
     }
 }

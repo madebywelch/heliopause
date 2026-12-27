@@ -413,9 +413,36 @@ Shader "Heliopause/Wet Basalt"
                 // Bubbles ride on the water and not down in the print below it.
                 Lather foam = Foam(tide.foam,local.xz-tread.slide*tide.film,sunward,footprint);
                 float3 lamps = 0;
+                float snow = 0;
+                [branch] if (_Snow.x>.004)
+                {
+                    // Prints press it down and show the ground through a thin
+                    // cover. The ship keeps off whatever fell while it stood here.
+                    float depth = _Snow.x*SnowChill(local.y)
+                        *lerp(1,SnowSky(p,1,InterleavedGradientNoise(i.positionCS.xy,0),true),_Snow.z);
+                    float3 dx = ddx(local), dy = ddy(local);
+                    float pixel = max(length(dx),length(dy));
+                    SnowSkin skin = SnowLies(depth,local,normalize(i.normal),float3(0,1,0),
+                        float3(_AirMass.x,0,_AirMass.y)/max(.1,length(_AirMass.xy)),pixel);
+                    skin.cover *= (1-saturate(2.5*wake))*(1-.8*scar.a)
+                        *(1-.7*tread.packing*(1-saturate(depth)))*smoothstep(.15,.7,local.y+_SurfDomain.x);
+                    float3 bed = SnowRelief(dx,dy,normalize(i.normal),skin.height,pixel);
+                    bed.xz -= tread.slope+.10*(float2(split.a,gritBand.r)-.5)*(1-smoothstep(4,30,dist))
+                        +.34*(float2(mineral.r,gritBand.a)-.5)*(1-smoothstep(40,160,dist));
+                    snow = skin.cover;
+                    n = normalize(lerp(n,bed,snow));
+                    // Old crust shows between the drifts as a duller, bluer white.
+                    float crust = saturate(.55*mineral.a+.45*gritBand.g);
+                    albedo = lerp(albedo,SnowTint*lerp(float3(.80,.85,.91),1.06,crust)*lerp(1,float3(.80,.87,.95),.7*tread.packing),snow);
+                    gloss *= 1-snow;
+                    pool *= 1-snow;
+                    shade = lerp(shade,1,.7*snow);
+                    litter.shade = lerp(litter.shade,1,snow);
+                }
+
                 float3 reflection = reflect(-v,n);
                 float sky = smoothstep(-.10,.13,reflection.y);
-                float film = saturate(max(gloss,_RainAmount*(.57-.30*blanket)));
+                float film = (1-snow)*saturate(max(gloss,_RainAmount*(.57-.30*blanket)));
                 float f0 = lerp(.041,.021,film);
                 float fresnel = F_Schlick(f0,saturate(dot(n,v)))*(1-sunk);
                 float3 daylight = GroundLight();
@@ -438,6 +465,8 @@ Shader "Heliopause/Wet Basalt"
                 if (under>0) sun.shadowAttenuation *= Caustic(local.xz,under,sunward,footprint);
                 color *= .5+.5*litter.shade;
                 color += SurfaceLight(sun,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
+                [branch] if (snow>.3)
+                    color += sun.color*(sun.shadowAttenuation*9*snow*SnowGlint(local.xz,n,sunward,v,dist*1.25/max(1,_ScreenParams.y),dist));
 
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
                     InputData inputData = (InputData)0;
@@ -457,6 +486,8 @@ Shader "Heliopause/Wet Basalt"
                 // Erosion faces and the ground beneath share one air column.
                 // Normal-dependent fog made dark ridges look suspended in haze.
                 color = lerp(color,FoamLight(daylight,_MainLightColor.rgb*beam*saturate(.25+.75*sunward.y),foam)+LampFoam(lamps,foam),foam.cover);
+                float drift = SnowDrift(seaUV,dist,v.y,dist*1.25/max(1,_ScreenParams.y))*SnowChill(local.y);
+                color = lerp(color,SnowTint*(daylight*.52+.45*_MainLightColor.rgb*sun.shadowAttenuation*saturate(sunward.y+.15)),.45*drift);
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,dist*.71,unity_FogColor.rgb);
                 float blend = island > .5 ? smoothstep(9,297,dist) : smoothstep(175,518,dist);
                 if (blend > 0)

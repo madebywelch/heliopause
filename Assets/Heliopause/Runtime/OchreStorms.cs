@@ -100,7 +100,7 @@ namespace Heliopause
             instant = seconds;
             seed = current;
             double time = seconds;
-            var test=WeatherDebug.On(World);
+            var test=WeatherDebug.On(World,seconds);
             for (int i = 0; i < HurricaneCount; i++)
             {
                 double track = time * (.000093 + .00004 * Hash(i, 0)) + Tau * Hash(i, 1);

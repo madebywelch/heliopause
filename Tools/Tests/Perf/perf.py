@@ -7,7 +7,7 @@ perf.py explain CACHE OUT        name the calls inside the longest traced frames
 perf.py report OUT               print the report again
 perf.py survey APP OUT SOURCE    visit every world and weather, renew SOURCE's Pipelines asset
 
-The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,trike,dunes,climb,sky,cost and, only when named, flight), _CAP (60, or 0 for
+The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,trike,dunes,climb,sky,cost,snow and, only when named, flight), _CAP (60, or 0 for
 no limit), _SIZE, _WEATHER, _CLIMB, _TRACE, _SCALE (pixels per
 axis during cost) and _WARM (1 keeps the compiled shaders of the
 last run). HELIOPAUSE_PERF_RELEASE=1 builds a release player, which times
@@ -139,7 +139,10 @@ def report(out):
         middle = work[0], work[2], statistics.median(float(t["render"]) for t in row)
         print(f"{leg:22}{len(ms):7}" + "".join(f"{v:7.1f}" for v in spread(ms)) + f"{sum(v > 25 for v in ms):7}"
               + "".join(f"{v:7.1f}" for v in middle) + f"{gpu[0]:9.1f}{gpu[1]:7.1f}")
-    costs(frames)
+    costs([(f["leg"], float(f["ms"])) for f in frames], "frame")
+    if any(t["leg"].startswith("snow") for t in timing):
+        costs([(t["leg"], float(t["gpu"])) for t in timing], "GPU")
+        costs([(f["leg"], float(f["work"])) for f in frames], "script")
     names = [n for n in frames[0] if n not in ("at", "leg", "ms", "work", "altitude", "collections")]
     typical = {n: statistics.median(int(f[n]) for f in frames) for n in names}
     print("\n30 longest frames, with every marker well above its own median (ms, or KB for memory)")
@@ -153,14 +156,14 @@ def report(out):
         print(f"{float(f['ms']):6.1f} {f['leg']:12} t={float(f['at']):6.1f} h={f['altitude']:>6}{swept}  " + ", ".join(cause[:9]))
 
 
-def costs(frames):
+def costs(frames, what):
     # Compare each trial with the full image just before and after it, so that
     # drifting clocks and other programs cancel.
     spans = []
-    for f in frames:
-        if not spans or spans[-1][0] != f["leg"]:
-            spans.append((f["leg"], []))
-        spans[-1][1].append(float(f["ms"]))
+    for leg, ms in frames:
+        if not spans or spans[-1][0] != leg:
+            spans.append((leg, []))
+        spans[-1][1].append(ms)
     spans = [(leg, statistics.median(ms)) for leg, ms in spans if "|" in leg and not leg.endswith("settle")]
     saved, full = {}, {}
     for i, (leg, ms) in enumerate(spans):
@@ -172,7 +175,7 @@ def costs(frames):
         saved.setdefault(place, {}).setdefault(name, []).append(statistics.mean(beside) - ms)
     for place, names in saved.items():
         whole = statistics.median(full[place])
-        print(f"\n{place}: full image {whole:.2f} ms, and what each part adds (spread of the trials)")
+        print(f"\n{place}: full {what} {whole:.2f} ms, and what each part adds (spread of the trials)")
         for name, values in sorted(names.items(), key=lambda n: -statistics.median(n[1])):
             print(f"  {name:40}{statistics.median(values):6.2f} ms {100 * statistics.median(values) / whole:4.0f}%   ({min(values):.1f} to {max(values):.1f})")
 

@@ -146,7 +146,7 @@ namespace Heliopause
                 crew.Get<CrewMarine>()!=null && crew.Get<CrewGear>()!=null && crew.Get<CrewHomes>()!=null &&
                 crew.Get<CrewSystems>()!=null && crew.Get<CrewDamage>()!=null &&
                 crew.Get<CrewTracks>()!=null && crew.Get<CrewTrikes>()!=null && crew.Get<CrewCells>()!=null &&
-                crew.Get<CrewPlaces>()!=null,
+                crew.Get<CrewPlaces>()!=null && crew.Get<CrewChat>()!=null,
                 "world, suit, vessel and vehicle replication active on this connection");
             var leader=Array.Find(crew.Pilots,p=>p?.Name==Captain);
             var visitor=Array.Find(crew.Pilots,p=>p?.Name==Visitor);
@@ -608,6 +608,9 @@ namespace Heliopause
             yield return Wait("both pilots see outbound warp",()=>game.Route.Active && game.Route.Progress>.04f);
             Verify(game.DoorsLocked && !game.DoorOpen && game.Route.DestinationSet && game.Route.TargetWorld!=game.Path.World,
                 "both pilots see a sealed cabin during interplanetary warp");
+            yield return Exchange("warp deck",ChatText.Ship,true);
+            yield return Exchange("warp near",ChatText.Nearby,true);
+            Verify(game.Route.Active && double.IsInfinity(Chat.Apart(host,guest)),"both were still in the warp, where nobody has a place");
             yield return Sync("transit");
             if(!Helper) yield return Tap(Key.J);
             yield return Wait("J drops both pilots into free flight",()=>!game.Route.Active && game.InOrbit &&
@@ -1095,6 +1098,9 @@ namespace Heliopause
             yield return Sync("ramp-clearance");
             if(!IsHost)
             {
+                // On a slow link the ship is still in the air here, and a walker outside is brought back in.
+                yield return Wait("the passenger sees the ship on the ground",()=>Find(host).Frame.Landed && game.FreightLanded);
+                yield return new WaitForSeconds(.5f);
                 var apron=new Vector3(2.68f,.1f,-19.28f);
                 Verify(Physics.Raycast(apron,Vector3.down,out var ground,5,Physics.DefaultRaycastLayers,
                     QueryTriggerInteraction.Ignore),"ground beneath outside stern control");
@@ -1274,6 +1280,8 @@ namespace Heliopause
             yield return SharedHome();
             var parked=crew.Me.Frame;
             yield return Sync("initial");
+            yield return ChatBefore();
+            yield return ChatKeys(false);
             if(!IsHost) Act(CrewAction.Invite,host);
             yield return Wait("guest invitation received",()=>Find(host).InvitedBy==guest);
             yield return Sync("first-invite");
@@ -1286,6 +1294,8 @@ namespace Heliopause
             if(!IsHost) Act(CrewAction.Accept,host);
             yield return Wait("joined the same party without boarding",()=>Find(host).Leader==host && Find(guest).Leader==host && Find(guest).Aboard==guest);
             yield return Sync("accepted");
+            yield return Exchange("party",ChatText.Party,true);
+            yield return Exchange("two ships",ChatText.Ship,false);
             yield return SharedPlaces();
             yield return ConnectTrikes();
             if(IsHost) typeof(Expedition).GetMethod("SetStation",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(game,new object[]{Expedition.Station.Helm});
@@ -1300,6 +1310,7 @@ namespace Heliopause
                     $"guest starts inside host aisle at {game.transform.position:F2}");
             else yield return Wait("passenger suit visible on captain deck",()=>GameObject.Find("Crew "+guest));
             yield return Sync("boarded");
+            yield return ChatAboard();
             if(!IsHost) CheckVisitingTrike();
             yield return DisconnectTrikes();
             yield return Systems();
@@ -1366,6 +1377,8 @@ namespace Heliopause
             yield return Wait("both crew see the sealed and locked ship",()=>game.DoorsLocked &&
                 !game.DoorOpen && game.ObservedRamp.Safe && game.seal.enabled);
             yield return Sync("sealed");
+            if(IsHost) yield return ChatKeys(true);
+            yield return Sync("chat-helm");
             yield return CheckDrive(host);
             yield return SharedCrash();
             yield return Harbour();
@@ -1389,12 +1402,15 @@ namespace Heliopause
                     "original stern restored on return");
             }
             yield return Sync("returned");
+            yield return Exchange("back home",ChatText.Ship,false);
+            yield return ChatChoices();
             yield return LeftTrike("returned");
             yield return GuestLeaves();
             yield return PersonalStorage(false);
             if(!IsHost) Act(CrewAction.Leave,guest);
             yield return Wait("leaving party restores independent leaders",()=>Find(guest).Leader!=Find(host).Leader);
             yield return Sync("left");
+            yield return Exchange("after the party",ChatText.Party,false);
             if(IsHost)
             {
                 yield return Wait("visitor departure clears vessel and suit",()=>crew.Pilots.Length==1 &&
@@ -1411,6 +1427,8 @@ namespace Heliopause
             yield return Sync("departure");
             if(!IsHost) yield return Connect();
             yield return Roster();
+            ChatReturned();
+            yield return Exchange("again",ChatText.Global,true);
             yield return PersonalStorage(true);
             if(Reverse) yield return ReplayedWorld();
             Verify(!crew.Visiting && crew.Me.InvitedBy<0 && crew.Me.Leader==crew.LocalPeer,

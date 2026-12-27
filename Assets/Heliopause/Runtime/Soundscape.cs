@@ -122,7 +122,7 @@ namespace Heliopause
         // The transfer every other outdoor voice shares.
         // Water between the ear and the air keeps all but the lowest of it.
         public float Cutoff(float metres) =>
-            Mathf.Lerp(Hearing.Cutoff(metres,here.Density,here.Helmet),420,here.Submerged);
+            Mathf.Lerp(Hearing.Cutoff(metres,here.Density,here.Helmet)*(1-.55f*(game.weather.Snow?.Hush ?? 0)),420,here.Submerged);
 
         internal Soundscape(Expedition owner)
         {
@@ -237,7 +237,7 @@ namespace Heliopause
             bool outcrop=OverlapsRock(x,z,2.6f);
             float rock=Mathf.Max(ground.Rock,outcrop?.8f:0);
             // Little of it lies on a bare face, but it still blows across.
-            float snow=Hearing.Snow(ground)*(1-.45f*rock);
+            float snow=Mathf.Max(Hearing.Snow(ground),Mathf.Min(1,game.weather.Snow?.On(y) ?? 0))*(1-.45f*rock);
             // Broken relief, open joints and a windy ridge all make edges.
             float relief=Mathf.Max(Mathf.Abs(right-y),Mathf.Abs(front-y))/3;
             float edge=Mathf.Clamp01(Mathf.Max(Rise(.10f,.55f,relief),outcrop?.75f:0)*.7f+.35f*ground.Cracks+.5f*ground.Wind);

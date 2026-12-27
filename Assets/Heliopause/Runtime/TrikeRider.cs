@@ -10,7 +10,7 @@ namespace Heliopause
         readonly VehicleModel model;
         readonly Limb left,right;
         readonly SuitSkin skin;
-        readonly MeshRenderer wearer;
+        readonly MeshRenderer wearer, dome;
         Respiration lungs;
         Quaternion lastTurn;
 
@@ -33,7 +33,12 @@ namespace Heliopause
             SuitRig.SetHelmetView(helmet.GetComponent<MeshRenderer>(),peer>=0);
             if(peer>=0) CrewSuit.Mark(body,peer);
             // The local rider shares the breath that fogs the player's glass.
-            else wearer=pilot.Find("Suit/Spine/Chest").GetComponent<MeshRenderer>();
+            else
+            {
+                wearer=pilot.Find("Suit/Spine/Chest").GetComponent<MeshRenderer>();
+                var bubble=pilot.Find("Suit").GetComponentInChildren<BubbleHelmet>(true);
+                if(bubble) dome=bubble.Dome;
+            }
             lungs=new Respiration(peer);
             skin=new SuitSkin(body);
             left=new Limb(body,suit,model,"Left",-1);
@@ -48,7 +53,7 @@ namespace Heliopause
                 body.gameObject.SetActive(true);
                 model.Buckle(true);
             }
-            if(wearer) skin.Copy(wearer);
+            if(wearer) skin.Copy(wearer,dome);
             else
             {
                 lungs.Step(Time.deltaTime,.12f,.6f);

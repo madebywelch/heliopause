@@ -1,3 +1,12 @@
+0065
+- Chat: press Enter. Nearby, Ship, Party or Global, Tab changes it
+- /n /s /p /g picks a channel too, Page Up shows all lines
+- Snow falls and settles on ground, ship and suit, and melts aboard
+- It flies off at speed and brings the visor down like rain
+- Hulls are solid: no more walking into walls, wings or engines
+- The visor drops clear and only then collects raindrops
+- Clouds cost the graphics less
+
 0064
 - A full settings menu, from Low to Ultra. Automatic measures your Mac
 - Your own keys, and every setting works with the controller too

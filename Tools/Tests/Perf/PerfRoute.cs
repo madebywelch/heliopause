@@ -439,6 +439,7 @@ namespace Heliopause
                 yield return For(3);
             }
             if(Wants("cost")) yield return Costs();
+            if(Wants("snow")) yield return Snow();
             if(Wants("shot"))
             {
                 Leg("shot");
@@ -734,6 +735,75 @@ namespace Heliopause
             BinarySystem.Reset(noon);
         }
 
+        // A blizzard against clear air at the same spot, in turns, then the same
+        // blizzard without its flakes and without what it leaves on things.
+        IEnumerator Snow()
+        {
+            OceanWorld.World=3;
+            LandingSite site=default;
+            for(uint seed=1;seed<400;seed++)
+            {
+                site=LandingSite.Find(seed);
+                if(site.Deck is >4 and <60 && SnowReading.Temperature(3,site.East,site.North,site.Deck,0) is >-14 and <-4) break;
+            }
+            game.Local.Park(site);
+            game.StopTurn(site.Pose);
+            Stand(Ground(new Vector3(16,0,8))+Vector3.up*.05f,-70);
+            yield return For(8);
+            game.enabled=false;
+            var air=game.weather.Airflow;
+            void Front(WeatherPreset kind) => game.weather.DebugPanel.Follow(new CrewWeather { World=3, Preset=kind, Start=air.Seconds-900,
+                East=game.Latitude*OceanWorld.Radius, North=game.SurfaceAngle*OceanWorld.Radius, Direction=Vector2.up });
+            air.Seek(Mathf.Max(air.Seconds,1000),game.Local.Position.y,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
+            var asset=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            asset.renderScale=float.Parse(Setting("SCALE","1"),CultureInfo.InvariantCulture);
+            bool bare=false;
+            void Melt(ScriptableRenderContext context,Camera camera)
+            {
+                if(!bare) return;
+                Shader.SetGlobalVector("_Snow",Vector4.zero);
+                Shader.SetGlobalVector("_SnowCoat",Vector4.zero);
+            }
+            RenderPipelineManager.beginCameraRendering+=Melt;
+            var most=(int[])Snowfall.Count.Clone();
+            var trials=new(string name,Action<bool> set)[]
+            {
+                ("A blizzard, against clear air",on=>Front(on ? WeatherPreset.Squall : WeatherPreset.Clear)),
+                ("Flakes",on=>{ for(int i=0;i<most.Length;i++) Snowfall.Count[i]=on ? most[i] : 0; }),
+                ("Snow on the ground, ship and plants",on=>bare=!on)
+            };
+            Front(WeatherPreset.Squall);
+            // The front has stood here for a quarter of an hour, so look back again.
+            typeof(SnowCover).GetField("known",Hidden).SetValue(typeof(Snowfall).GetField("cover",Hidden).GetValue(game.weather.Snow),0);
+            typeof(Snowfall).GetField("known",Hidden).SetValue(game.weather.Snow,false);
+            var ground=Ground(new Vector3(16,0,8))+Vector3.up*1.7f;
+            foreach(var (place,eye,target) in new[]{("snow outside",ground,new Vector3(0,1.4f,0)),("snow away",ground,ground+new Vector3(30,-1,24)),
+                ("snow helm",new Vector3(0,1.55f,9.2f),new Vector3(0,.9f,24))})
+            {
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                void Frame(float t) => game.weather.Simulate(game,Time.unscaledDeltaTime);
+                Leg(place);
+                yield return For(3,Frame);
+                foreach(var (name,set) in trials)
+                    for(int pass=0;pass<24;pass++)
+                    {
+                        Leg(place+" | all");
+                        yield return For(.3f,Frame);
+                        set(false);
+                        Leg(place+" | settle");
+                        yield return For(.15f,Frame);
+                        Leg(place+" | "+name);
+                        yield return For(.3f,Frame);
+                        set(true);
+                        Leg(place+" | settle");
+                        yield return For(.3f,Frame);
+                    }
+                Debug.Log(FormattableString.Invariant($"PERF {place} fall {game.weather.Snow.Air.Fall:F2} lying {game.weather.Snow.Lying:F2} hull {game.weather.Snow.Hull:F2}"));
+            }
+            RenderPipelineManager.beginCameraRendering-=Melt;
+            game.enabled=true;
+        }
+
         // Every world, weather, view and altitude that draws something new.
         IEnumerator Survey()
         {
@@ -771,7 +841,7 @@ namespace Heliopause
                 // The other picture settings draw with shaders of their own.
                 // Seen here, they do not stall the first time a player picks one.
                 foreach(var change in new Action<FlightSettings>[]{s=>s.Choose("Low"),s=>s.Choose("Medium"),s=>s.Choose("Ultra"),
-                    s=>s.corners=0,s=>s.edges=0,s=>s.edges=2,s=>{ s.size=.7f; s.grain=50; },s=>{ s.size=.7f; s.enlarge=1; },s=>{}})
+                    s=>s.corners=0,s=>s.edges=0,s=>s.edges=2,s=>{ s.size=.7f; s.grain=50; },s=>{ s.size=.7f; s.enlarge=1; },s=>s.blur=100,s=>{}})
                 {
                     game.Settings=new FlightSettings();
                     change(game.Settings);

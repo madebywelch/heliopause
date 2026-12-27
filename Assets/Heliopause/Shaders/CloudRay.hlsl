@@ -45,8 +45,9 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
         // between heads, then read the rest of the way from the volume.
         float step = max(anvil>dense ? 160 : 45,stride*.45), along = 0, optical = 0;
         // Ice, rain and whatever shines out of the depth of a cloud need no
-        // fine shadow.
-        int taps = dense>anvil+rain && trans>.35 && depth.r<14 ? 2 : 1;
+        // fine shadow. Nor do far heads: a second tap in their long strides
+        // reaches past the crease and darkens a crest that stands in the sun.
+        int taps = dense>anvil+rain && trans>.7 && p.see<22 && depth.r<14 ? 2 : 1;
         for (int j=0;j<taps;j++)
         {
             float at = along+step*.5, hn, h = p.y+slope*at;
@@ -80,7 +81,8 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
     // Ice is lit through its own depth and keeps the white of the sun.
     ambient *= lerp(float3(1,1,1),float3(1.45,1.08,.76),(1-dust)*anvil/extinction);
     // A little returns from the ground, where sunlight reaches it.
-    float lit = exp(-.5*CloudLight(p.surface,0).r);
+    float lit = 0;
+    [branch] if (p.y<5000 && day>0) lit = exp(-.5*CloudLight(p.surface,0).r);
     ambient += float3(.075,.085,.085)*day*tint*(1-smoothstep(0,5000,p.y))*lit*(1-.5*o.sky);
     float3 light = (CloudSun(dust)*tint*day*beam+max(ambient,night*o.sky))*o.relief;
     [unroll] for (int k=0;k<3;k++)
@@ -98,7 +100,7 @@ float4 CloudIce(float3 q, float3 air, float3 direction, float see, float world, 
     float3 up = normalize(q+float3(0,Radius,0));
     float solar = dot(up,sun)+.085, day = smoothstep(-.10,.02,solar)*saturate(Insolation(up,world));
     float fade = exp(-CloudCirrus(q-up*CirrusBase,air,see,up)/(abs(dot(up,direction))+.12));
-    float3 sunlight = CloudSun(dust)*SolarTint(solar,dust)*day*(.5*lobes.x+lobes.y+lobes.z)*.8;
+    float3 sunlight = CloudSun(dust)*SolarTint(solar,dust)*day*(.5*lobes.x+lobes.y+lobes.z)*1.35;
     return float4((1-fade)*(sunlight+CloudSky(dust)*smoothstep(-.18,.16,solar)),fade);
 }
 
@@ -134,25 +136,34 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
     float aloft = smoothstep(14000,60000,height), broad = .010*(path.y-path.x)*aloft;
     // The shell is a few pixels thick at the limb. End it softly there.
     float limb = ground>0 ? 1 : lerp(1,smoothstep(6500,0,(Radius+height)*sqrt(saturate(1-rayY*rayY))-Radius),aloft);
-    float t = path.x, clear = path.x, shut = 0, grow = 1;
+    // Draw the ice ahead of the march. Neighbours reach its sheet in different
+    // rounds, and pixels marched as a group would wait for each one in turn.
+    float4 ice = float4(0,0,0,1);
+    float mist = 0;
+    [branch] if (sheet<1e9)
+    {
+        float3 q = origin+direction*sheet;
+        // It has no thickness, so it thins out about an eye that comes near.
+        // Whoever flew through it saw it leap from above to below.
+        ice = lerp(ice,CloudIce(q,q+drift,direction,sheet*pixel,world,lobes,sun,dust),limb*smoothstep(0,4000,sheet));
+        mist = CloudHaze(sheet,rayY,height);
+    }
+    float t = path.x, clear = path.x, shut = 0, grow = 1, owed = 1e9;
+    float3 glow = 0;
+    CloudColumn c = (CloudColumn)0;
+    int most = budget*7/5;
     [loop] for (int i=0;i<=budget;i++)
     {
-        // The skin of a cloud is met with strides of about two pixels. Longer
+        // The skin of a cloud is met with strides of about three pixels. Longer
         // sightlines that graze a whole sky of heaps open them up in the end.
-        float fine = pace*max(max(26,t*pixel*1.9),broad)*(1+max(0,i-budget/2)*.05);
+        float fine = pace*max(max(31,t*pixel*2.6),broad)*(1+max(0,i-budget*3/8)*.03);
         float spare = i>budget*2/3 ? (path.y-t)/(budget+1-i) : 0;
         bool late = i>budget-6; // no time left to look closely
         bool over = t>=path.y || trans<.04 || i==budget;
         if (t>=sheet || over && sheet<path.y && trans>.04)
         {
-            float3 q = origin+direction*sheet;
-            float4 ice = CloudIce(q,q+drift,direction,sheet*pixel,world,lobes,sun,dust);
-            // It has no thickness, so it thins out about an eye that comes near.
-            // Whoever flew through it saw it leap from above to below.
-            ice = lerp(float4(0,0,0,1),ice,limb*smoothstep(0,4000,sheet));
-            float haze = CloudHaze(sheet,rayY,height);
-            light += trans*(1-haze)*ice.rgb;
-            veil += trans*(1-ice.a)*haze;
+            light += trans*(1-mist)*ice.rgb;
+            veil += trans*(1-ice.a)*mist;
             trans *= ice.a;
             sheet = 1e9;
         }
@@ -165,25 +176,31 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
         p.up = (q+float3(0,Radius,0))/(Radius+p.y);
         p.surface = q-p.up*p.y;
         p.air = q+drift;
-        p.see = max(t*pixel,fine*.6);
+        p.see = max(t*pixel,fine*.42);
         float rise = dot(p.up,direction);
-        float gap = shut>0 || grow>1 ? 0 : CloudGap(p,weather.w,rise);
+        // Between the foot and the tops of low heaps the map alone knows of no gap.
+        bool among = p.y>c.base-200 && p.y<c.scraps;
+        float gap = 0;
+        [branch] if (shut<=0 && grow<=1 && !among) gap = CloudGap(p,weather.w,rise);
         if (gap>fine)
         {
             clear = t;
             t += max(gap,spare)*(.85+.15*offset);
             continue;
         }
-        CloudColumn c = CloudColumnAt(p,weather.w);
+        c = CloudColumnAt(p,weather.w);
+        // The heads of a great storm stand many deep. A sightline that comes near
+        // one may take longer, or its far crest is leapt over and turns to glass.
+        if (c.trunk<6000) budget = most;
         CloudPoint o = CloudAt(c,p,t);
         bool dense = o.extinction>2e-6;
-        // A leap ended inside. Halve the way back until the skin is found, so
-        // that neighbouring pixels meet it at one depth and not in grains.
-        if (dense && !late && t-clear>fine*.7) { shut = t; t = .5*(t+clear); continue; }
+        // A leap ended inside. Halve the way back until the skin is about a
+        // stride away. The uneven strides hide what is left.
+        if (dense && !late && t-clear>fine*1.5) { shut = t; t = .5*(t+clear); continue; }
         if (!dense && shut>0)
         {
             clear = t;
-            t = !late && shut-t>fine*.7 ? .5*(t+shut) : shut;
+            t = !late && shut-t>fine*1.5 ? .5*(t+shut) : shut;
             if (t==shut) clear = shut-fine*.5;
             continue;
         }
@@ -192,26 +209,40 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
         // Around the eye the rain is drawn as drops and as fog.
         float rain = CloudRain(c,p)*lerp(.15,1,smoothstep(700,6500,t));
         float extinction = o.extinction+anvil+rain, step;
-        if (dense) { step = max(fine*grow,late ? spare : 0); grow = min(grow*1.5,6); }
+        if (dense)
+        {
+            // Lengthen the strides only as the cloud closes in. Grown in the thin
+            // air around it they cut the solid part into slices, and its face
+            // swirled like paint under a thumb.
+            step = max(fine*grow,late ? spare : 0);
+            grow = min(grow*1.9,lerp(1.1,8,saturate((1-trans)*1.8)));
+        }
         else
         {
             grow = 1;
             clear = t;
             // Clear air above and beside the heads, and the thin media in it.
-            step = o.clear;
+            // A march finer than the live one trusts its metres less.
+            step = o.clear*min(1,pace);
             if (p.y<c.base) step = max(step,(c.base-p.y)/(max(0,rise)+.12));
             // A plate is wide and no thicker than two kilometres. The flatter it
             // is crossed the longer the strides may be.
             float glide = (250+.012*t)*min(3,.45/(abs(rise)+.08));
             bool stormy = c.rain>.02 || c.place.z>0 && dot(c.place.xy,c.place.xy)<600;
             float thin = extinction>1e-7 ? (anvil>rain ? glide : 450+.02*t) : stormy ? 1300+.03*t : 5000+.05*t;
-            float2 ice = AnvilSpan(c);
+            float2 plate = AnvilSpan(c);
             if (extinction<1e-7 && c.anvil>.01)
-                thin = min(thin,max(1.4*glide,max((ice.x-p.y)/(max(0,rise)+.06),(p.y-ice.y)/(max(0,-rise)+.06))));
+                thin = min(thin,max(1.4*glide,max((plate.x-p.y)/(max(0,rise)+.06),(p.y-plate.y)/(max(0,-rise)+.06))));
             step = clamp(step,fine*1.3,max(fine*1.3,thin));
             step = max(step,spare);
         }
-        step *= lerp(.85+.3*offset,.4+1.2*offset,aloft);
+        // Neighbours stride out of step. What each one misses is then grain that
+        // the frames average away, and not a contour drawn through all of them. Long
+        // leaps through clear air sway less, which keeps neighbours in one round. Not
+        // so near ice or rain: strides in step drew lines along the plate of a storm.
+        float even = step; // light read at uneven depths would only add to the grain
+        float sway = dense || extinction>1e-7 || c.anvil>.01 ? .38 : lerp(.38,.15,smoothstep(1.5,5,step/fine));
+        step *= 1+lerp(sway,.6,aloft)*(2*offset-1);
         if (extinction>1e-7)
         {
             // The plate of a storm is dark underneath and open to the sky on top.
@@ -219,12 +250,18 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
             o.relief = lerp(1,o.relief,o.extinction/extinction);
             // Falling water is clear. It passes on far less light than droplets do.
             o.albedo = lerp(o.albedo,.42,rain/extinction);
-            float3 glow = CloudGlow(c,p,o,o.extinction,anvil,rain,lobes,sun,world,dust,step,trans);
             float fade = exp(-extinction*limb*min(step,path.y-t));
             // Distant banks sink into the haze that already colours the sky
             // behind them, so the horizon never cuts them off.
             float haze = CloudHaze(t,rayY,height);
             float share = trans*(1-fade);
+            // What adds next to nothing takes the light of the point before.
+            owed += share;
+            [branch] if (owed>.02*pace)
+            {
+                glow = CloudGlow(c,p,o,o.extinction,anvil,rain,lobes,sun,world,dust,even,trans);
+                owed = 0;
+            }
             light += share*(1-haze)*o.albedo*glow;
             veil += share*haze;
             far += share*t;

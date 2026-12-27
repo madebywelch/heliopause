@@ -1,6 +1,6 @@
 # Flight guide
 
-[Heliopause](../README.md) · Build 0064 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
+[Heliopause](../README.md) · Build 0063 · [Freight](#carry-a-dispatch) · [Warp](#warp-between-worlds) · [Controls](#controls) · [Power and survival](#power-and-survival)
 
 ## First flight
 
@@ -385,13 +385,15 @@ Without a wheel, scroll with two fingers on a trackpad or use **SPD-** and **SPD
 
 - **Quality** on the first page sets the whole picture in one go. **High** is the picture made for an M5 Max. **Low** and **Medium** draw fewer shadows, clouds and plants. **Ultra** draws a quarter more pixels in each direction than the window has, which needs a very fast Mac. **Automatic** measures your Mac for a few seconds, picks one of the four and says why.
 - After a change that could turn the picture black, the old one comes back in 12 seconds unless you choose **Keep**. **Esc** puts it back at once. **Shift + Esc** always leads back to a window.
-- **Motion blur**, **Head movement**, **Trike movement** and **Lightning** are the ones to turn down if you get a headache. **Calm view** on the **Comfort** page does all four together.
+- **Motion blur**, **Head movement**, **Trike movement** and **Lightning** are the ones to turn down if you get a headache. **Calm view** on the **Comfort** page does all four together and gives your own values back when you switch it off. Motion blur starts at zero.
 - **Sound** has a volume for weather, nature, the ship and its rooms, your breathing, steps and tools, warnings, engines and music. The steady hum of the ship is in **Ship and rooms**.
-- **Keys** lets you choose a key for every action. A key that is already taken swaps places. The hints on screen name the new key. **Esc**, **Enter**, the arrow keys and the hotbar numbers stay where they are.
+- **Keys** lets you choose a key for every action. A key that is already taken swaps places. The hints on screen name the new key, and the end of the page lists what always stays the same. **Esc**, **Enter**, the arrow keys and the hotbar numbers stay where they are.
 
 ## Power and survival
 
 Cold, wet conditions coat the hull and engine jackets with frost. Running engines warm the jackets first. Heat on atmospheric entry thaws the plating.
+
+Below about 1 °C the clouds drop snow instead of rain, with sleet up to 3 °C. Broken cloud brings flurries and a squall brings a blizzard with less than 100 m of sight. Climbing a hill or flying higher can turn rain into snow. Snow gathers on the hull, the trike and your suit. In heavy snow a parked ship is patchy after two minutes and white after about five. Flight, running engines and a closed hold clear it. The ground under a parked ship stays bare. To try it, land somewhere cold, press **F4** and choose **Snow** or **Squall**.
 
 Check **M** for payload on the freight board. The vehicles, their tanks, every fuel cell aboard and freight add to ship mass. A reservation weighs nothing until you collect the case and bring it aboard. While parked, **Flight** shows total mass including onboard water. Heavier ships accelerate and turn more slowly and take longer to brake.
 
@@ -432,6 +434,19 @@ One host and their guests can fly together. How many depends on the host's compu
 4. Walk around or use the hatch with **E** when landed. The owner flies. **F2** and **Return to my ship** brings you home, including during flight. Leaving the party or losing your captain returns you to your own ship. Ending the host session returns everyone to the title.
 
 The captain books freight. A visitor can collect a case, lock it aboard or deliver it. A case in the hands of someone outside stays on the ground there at liftoff. With someone at the stern the first press of **Space** only warns. Press again, or keep holding, to lift off. If that person disconnects, an unshipped case returns to the terminal and a previously loaded case returns to its rack. Stay aboard the same party ship through delivery. Each helper who handled the case receives 20% of the positive margin, rounded down, without reducing the captain's payment. **F2** shows the shared hold. It also shows the delay and traffic of your link, or of every link if you are the host.
+
+Press **Enter** to write to the others. **Esc** closes the chat and keeps your text. While you write, no key reaches the ship. It hovers in air, coasts in orbit and stays on cruise, and a terrain warning appears at the top of the chat. The trike brakes.
+
+| Channel | Who reads it |
+| --- | --- |
+| **Nearby** | Everyone within 100 m of you and everyone on your deck. It is suit radio, so walls, helmets and vacuum change nothing. |
+| **Ship** | Everyone aboard the same ship, also while they are outside |
+| **Party** | Your party, on any planet |
+| **Global** | Everyone in the session |
+
+A tab is where you speak, and the line above the text names who will hear you. **Tab** and **Shift + Tab** change it, and so do **/n**, **/s**, **/p** and **/g** in front of the text, or **Command** with a number. Text you have already typed comes along. **Up** brings back your own lines and any text you have not sent. **Page Up** opens the full view, where you can show one channel only or the last ten minutes, hide a channel, and point at a line to reply, mute or block. **Command + R** answers the last line you received. The host can switch Global off there. With a controller, choose **Chat** in the list. Writing needs a keyboard.
+
+Chat is text only. Emoji, symbols and invisible characters are left out. A line holds 240 letters. You can send five lines at once and then one every 1.5 seconds. Global takes two and then one every five seconds. Whoever boards your ship or joins your party can read its last five lines. Lines are never saved. Your muted people are remembered by name, so somebody else with that name is muted too.
 
 If a door, a case or an invitation does not respond, a message says why. If joining fails, it names the cause: a different build, different networking, different ground, a full session or a pilot name the host cannot accept.
 

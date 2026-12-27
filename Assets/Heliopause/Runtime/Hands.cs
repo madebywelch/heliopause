@@ -10,7 +10,7 @@ namespace Heliopause
     // its button in Hands.Rows. Tools/Tests/Pad fails when one of them is missing.
     public enum Act : byte
     {
-        Menu, Window, Crew, Weather, Layer, Picture, News, More,
+        Menu, Window, Crew, Chat, Weather, Layer, Picture, News, More,
         PrevPage, NextPage, Map, Mark, MarkShip, Undo, Edit, NextWorld, PrevWorld, ZoomIn, ZoomOut,
         Click, Inspect, Pointer, Enter, Restart, Erase, CaretLeft, CaretRight,
         Move, Look, Run, Jump, Crouch, Stir, Use, Mount, Steps, View, Survey, Pack, Service, NextTool, PrevTool, Refill,
@@ -175,6 +175,7 @@ namespace Heliopause
             new(Act.Steps,Ctx.Foot|Ctx.Flight,Btn.List,"Boarding steps",0,g=>!g.Outside && !g.Flying),
             new(Act.Mark,Ctx.Listed,Btn.List,"Mark this spot"),
             new(Act.Crew,Ctx.Listed,Btn.List,"Crew",0,g=>g.Crew?.Active==true),
+            new(Act.Chat,Ctx.Listed,Btn.List,"Chat"),
             new(Act.Picture,Ctx.Listed,Btn.List,"Take a picture",0,g=>!g.Hands.Touchpad),
             new(Act.News,Ctx.Listed,Btn.List,"What is new"),
             new(Act.Weather,Ctx.Listed,Btn.List,"Test menu",0,g=>g.weather.DebugPanel.Available(g)),
@@ -193,7 +194,7 @@ namespace Heliopause
 
         internal static readonly (Act act,Key[] keys)[] Keys=
         {
-            (Act.Menu,new[]{Key.Escape}), (Act.NextPage,new[]{Key.Tab}), (Act.Crew,new[]{Key.F2}), (Act.Weather,new[]{Key.F4}), (Act.Layer,new[]{Key.P}),
+            (Act.Menu,new[]{Key.Escape}), (Act.NextPage,new[]{Key.Tab}), (Act.Crew,new[]{Key.F2}), (Act.Chat,new[]{Key.Enter,Key.NumpadEnter}), (Act.Weather,new[]{Key.F4}), (Act.Layer,new[]{Key.P}),
             (Act.Picture,new[]{Key.U}), (Act.News,new[]{Key.Y}), (Act.Map,new[]{Key.M}), (Act.Mark,new[]{Key.K}),
             (Act.MarkShip,new[]{Key.S}), (Act.Undo,new[]{Key.Z}), (Act.Pointer,new[]{Key.LeftAlt,Key.RightAlt}),
             (Act.Enter,new[]{Key.Enter,Key.NumpadEnter}), (Act.Restart,new[]{Key.Enter}), (Act.Erase,new[]{Key.Backspace}),
@@ -358,6 +359,17 @@ namespace Heliopause
         internal static void Listen(Action<char> typed) { if(Board!=null) (typist=Board).onTextInput+=typed; }
         internal static void Ignore(Action<char> typed) { if(typist!=null) typist.onTextInput-=typed; }
         static Keyboard typist;
+        // Told true while an input method of the system puts a word together.
+        internal static void Compose(Action<bool> told)
+        {
+            if(composing!=null) composing.onIMECompositionChange-=Composed;
+            composing=told==null?null:Board;
+            composer=told;
+            if(composing!=null) composing.onIMECompositionChange+=Composed;
+        }
+        static void Composed(UnityEngine.InputSystem.LowLevel.IMECompositionString text) => composer?.Invoke(text.Count>0);
+        static Keyboard composing;
+        static Action<bool> composer;
         internal static bool Command => Board is Keyboard k && (k.leftCommandKey.isPressed || k.rightCommandKey.isPressed || k.ctrlKey.isPressed);
         internal static bool Paste => Command && Board.vKey.wasPressedThisFrame;
     }

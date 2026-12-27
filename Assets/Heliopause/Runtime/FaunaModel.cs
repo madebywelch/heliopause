@@ -94,6 +94,7 @@ namespace Heliopause
         {
             if(!relief || !relief.IsCreated()) BakeRelief();
             foreach(var rig in rigs) rig?.Flush(mirror);
+            if(!mirror) foreach(var rig in rigs) if(rig!=null && rig.Prepare()) break;
         }
 
         public void Dispose()

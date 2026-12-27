@@ -174,7 +174,7 @@ namespace Heliopause
             float water=outside && !seated ? game.Waters.Depth(feet) : 0;
             soaked.Follow(water,step);
             float wet=water>1.6f ? 1 : game.Waters.Eye>.06f ? 0 : game.Visor.Wetness;
-            skin.Show(lungs,outside?wet:0,outside && !game.InOrbit,shut,soaked.Height);
+            skin.Show(lungs,outside?wet:0,outside && !game.InOrbit,shut,soaked.Height,outside && !seated ? game.weather.Snow?.Suit ?? 0 : 0);
             if(water>0)
             {
                 game.Waters.Wade(feet,body.up,velocity,step);

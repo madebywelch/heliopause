@@ -53,9 +53,10 @@ namespace Heliopause
             p.Circle(pin,8,2.5f,Gold);
             var course=SiteVector(game.Latitude,game.SurfaceAngle,forecastLatitude,forecastLongitude);
             var now=air.Front(forecastLatitude,forecastLongitude);
+            string falls=SnowReading.Name(OceanWorld.World,forecastLatitude,forecastLongitude);
             NavigationHeader(p,"FORECAST");
             p.Text(8,72,course.magnitude<1?"BELOW SHIP":$"{Bearing(course):000}°   {Distance(course.magnitude)}",20,Gold,false,226);
-            p.Text(8,44,$"VIS {Visibility(now.Visibility)}    RAIN {now.Rain:0%}",17,White,false,226);
+            p.Text(8,44,$"VIS {Visibility(now.Visibility)}    {falls} {now.Rain:0%}",17,White,false,226);
             p.Bar(8,33,226,1.5f,Grid);
             for(int i=0;i<4;i++)
             {
@@ -64,7 +65,7 @@ namespace Heliopause
                 float y=9-31*i;
                 p.Text(8,y,i==0?"NOW":$"+{minute} MIN",16,Muted,false,49);
                 p.Text(61,y,$"{f.SurfaceWind.magnitude:0} M/S",16,White,false,62);
-                p.Text(130,y,f.Warning.Length>0?f.Warning:$"RAIN {f.Rain:0%}",16,f.Warning.Length>0?Gold:Cyan,false,104);
+                p.Text(130,y,f.Warning.Length>0?f.Warning:$"{falls} {f.Rain:0%}",16,f.Warning.Length>0?Gold:Cyan,false,104);
             }
             p.Bar(-235,-111,470,1.5f,Grid);
             p.Text(-233,-135,$"HDG {Bearing(Direction(heading)):000}°    {Distance(chart.Range)}",17,White,false,193);

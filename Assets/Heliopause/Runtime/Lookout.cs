@@ -215,13 +215,13 @@ namespace Heliopause
         }
 
         // The ship whose cabin boxes this is one of. Everything aft of the arch
-        // and the freighter's outer cladding is solid on every line, and so are
+        // and the freighter's wings and drives are solid on every line, and so are
         // the fittings of the old rig, whose cabin cannot be read back.
         Transform Structure(Collider box)
         {
             var root=box.transform.parent;
-            if(box is not BoxCollider || !root) return null;
-            return (root.name==KestrelWalk.StructureName ? box.transform.localPosition.z>Arch && box.name!=Sounder.CladdingName :
+            if(box is not BoxCollider shape || !root) return null;
+            return (root.name==KestrelWalk.StructureName ? box.transform.localPosition.z>Arch && (box.name!=WalkHull.Cladding || shape.center.z>Arch) :
                 !game.Model && root==game.weather.transform && box.name is "Bow" or "Radome" or "Port" or "Starboard") ? root : null;
         }
 

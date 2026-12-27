@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = new(.87f,.94f,.97f), amber = new(1,.72f,.41f);
         readonly Color panel = new(.021f,.045f,.065f,.84f);
 
-        public const string BuildNumber="0064";
+        public const string BuildNumber="0065";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -24,6 +24,7 @@ namespace Heliopause
             game=GetComponent<Expedition>();
             gameObject.AddComponent<Snapshots>();
             news=gameObject.AddComponent<WhatsNew>();
+            gameObject.AddComponent<ChatPanel>();
             Debug.Log("Heliopause "+BuildLabel);
         }
 

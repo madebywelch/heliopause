@@ -35,7 +35,7 @@ namespace Heliopause
 
         void Update()
         {
-            if(game.Hands.Down(Act.News) && !game.AtTitle && !game.Boarding && !game.Writing)
+            if(game.Hands.Down(Act.News) && !game.AtTitle && !game.Boarding && !game.Writing && GetComponent<Instruments>()?.Capturing!=true)
                 Open=!Open;
         }
 

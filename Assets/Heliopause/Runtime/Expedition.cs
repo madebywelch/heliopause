@@ -329,7 +329,7 @@ namespace Heliopause
                 PictureOptions.Pace(Settings,focused);
             if(focused) return;
             SetPointer(true);
-            if(!Application.isEditor && Crew!=null && !Crew.MenuOpen && !Paused && !Boarding)
+            if(!Application.isEditor && Crew!=null && !Crew.MenuOpen && !Paused && !Boarding && !(Crew.Active && Chat.Open))
                 SetPaused(true);
         }
 
@@ -418,6 +418,9 @@ namespace Heliopause
                 else { Marine.Tick(0); Fauna.Tick(0); }
                 return;
             }
+            // While somebody writes, both hands are off the controls.
+            bool chatting=Chat.Tick(k);
+            if(chatting) k=null;
             if(k?.Down(Act.Crew)==true || Lost) Map.Close();
             // The name of a home takes the whole keyboard, or its letters would
             // work the ship. The session with the others goes on.
@@ -439,7 +442,8 @@ namespace Heliopause
             }
             if (k == null)
             {
-                if(Crew.Active && !Lost) Simulate(null,Time.deltaTime);
+                if(chatting) StandStill();
+                if((chatting || Crew.Active) && !Lost) Simulate(null,Time.deltaTime);
                 return;
             }
             if(Board.Handle(k))
@@ -449,12 +453,7 @@ namespace Heliopause
             }
             if(Map.Handle(this,k))
             {
-                // Reading the map stands still. Gravity and a moving ramp do not.
-                if(!Lost && Seat==Station.Walking && !ChangingSeat && !Walk.Floating)
-                {
-                    Feet.Walk(Vector3.zero,false,false,Feet.Crouched,Time.deltaTime,false);
-                    Walk.Depart(false);
-                }
+                StandStill();
                 if(!Lost) Simulate(null,Time.deltaTime);
                 return;
             }
@@ -622,6 +621,14 @@ namespace Heliopause
             Simulate(k,dt);
         }
 
+        // Reading the map or writing stands still. Gravity and a moving ramp do not.
+        void StandStill()
+        {
+            if(Lost || Seat!=Station.Walking || ChangingSeat || Walk.Floating) return;
+            Feet.Walk(Vector3.zero,false,false,Feet.Crouched,Time.deltaTime,false);
+            Walk.Depart(false);
+        }
+
         void Simulate(Hands k,float dt)
         {
             if(Seat==Station.Window && Crew.SeatBusy(windowSeat)) SetStation(Station.Walking);
@@ -653,7 +660,7 @@ namespace Heliopause
             Exposure.Tick(this,dt);
             Waters.Tick(dt);
             Visor.Tick(this,dt);
-            suitSkin?.Show(Visor.Lungs,Visor.Wetness,Outside && !InOrbit,Visor.Worn,Visor.Soaked.Height);
+            suitSkin?.Show(Visor.Lungs,Visor.Wetness,Outside && !InOrbit,Visor.Worn,Visor.Soaked.Height,weather.Snow?.Suit ?? 0);
             pilotSkin?.Show(Visor.Lungs,Visor.Wetness,false,Visor.Worn);
             Warning.Tick(dt);
             var yoke=Rolled(turnRate,-Bank);

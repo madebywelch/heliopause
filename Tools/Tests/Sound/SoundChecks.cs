@@ -338,6 +338,10 @@ namespace Heliopause
             if(!game.weather.DebugPanel.Set(game,sky)) throw new InvalidOperationException($"{sky} is unavailable");
         }
 
+        // Below freezing the same front brings snow, which none of the rain layers play.
+        static bool Snows => game.weather.LocalAir.Rain<.5f*game.weather.LocalAir.Conditions.Rain;
+        static bool Hushed => Scape.Level(Layer.Leaf)<Silent && Scape.Level(Layer.Stone)<Silent && Scape.Level(Layer.Helmet)<Silent && Scape.Level(Layer.Soil)<Silent;
+
         static IEnumerator Tour(Expedition owner)
         {
             game=owner;
@@ -347,6 +351,7 @@ namespace Heliopause
             game.GetComponent<CharacterController>().enabled=false;
             Time.timeScale=1;
             var settled=new List<string>();
+            int rained=0;
             for(int world=0;world<OceanWorld.WorldCount;world++)
             {
                 Weather(WeatherPreset.Live);
@@ -379,7 +384,8 @@ namespace Heliopause
                     Check(beside>.05f && Nearest(Scape.Here)<11,$"the crown {Nearest(Scape.Here):F1} m away is heard at {beside:F2}");
                     Weather(WeatherPreset.Rain);
                     yield return Listen("beside a tree in rain");
-                    Check(Scape.Here.Rain>.05f && Scape.Level(Layer.Leaf)>.03f && Scape.Level(Layer.Helmet)>.03f,"rain on that crown and on the helmet");
+                    if(Snows) Check(Hushed,"snow on that crown makes no sound");
+                    else Check(Scape.Here.Rain>.05f && Scape.Level(Layer.Leaf)>.03f && Scape.Level(Layer.Helmet)>.03f,"rain on that crown and on the helmet");
                     Weather(WeatherPreset.Clear);
                     settled.Add(OceanWorld.Name(world));
                 }
@@ -433,7 +439,12 @@ namespace Heliopause
                 if(world==3) Check(Scape.Level(Layer.Snow)>.05f,"and drifts the snow on Rime");
                 Weather(WeatherPreset.Rain);
                 yield return Listen("bare rock in rain");
-                Check(Scape.Level(Layer.Stone)>.08f && Scape.Level(Layer.Stone)>3*Scape.Level(Layer.Leaf),"where rain strikes stone");
+                if(Snows) Check(Hushed,"where snow falls on stone without a sound");
+                else
+                {
+                    Check(Scape.Level(Layer.Stone)>.08f && Scape.Level(Layer.Stone)>3*Scape.Level(Layer.Leaf),"where rain strikes stone");
+                    rained++;
+                }
 
                 // Find a brink, then stand a few metres back from open water.
                 bool coastal=Search((x,z)=>{
@@ -449,6 +460,7 @@ namespace Heliopause
                 var toward=game.Rotation*(Scape.Shoreline-game.eyes.transform.position);
                 Check(Scape.Level(Layer.Surf)>.05f && toward.x>0,$"surf {Scape.Level(Layer.Surf):F2} comes from the water, {toward.x:F0} m east");
             }
+            Check(rained>0,$"heard rain on stone on {rained} of the worlds");
             Check(settled.Count>=2,"heard real trees on "+string.Join(", ",settled));
         }
 

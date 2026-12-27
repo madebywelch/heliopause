@@ -27,6 +27,7 @@ namespace Heliopause
             Adrift();
             Collisions();
             Fuzz();
+            ChatChecks.Run(check);
         }
 
         static Quaternion Yaw(double turn) => new(0,(float)Math.Sin(turn*.5),0,(float)Math.Cos(turn*.5));

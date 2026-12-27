@@ -399,7 +399,7 @@ namespace Heliopause
             Stand(from-root.right*1.2f+Vector3.up*.05f,course+90);
             game.eyes.transform.rotation=Quaternion.LookRotation(root.position+Vector3.up*.6f-game.eyes.transform.position);
             Physics.SyncTransforms();
-            typeof(Expedition).GetMethod("MountTrike",Hidden).Invoke(game,null);
+            game.Mount(trike);
             Check(trike.Riding,"the trike lets its driver on");
             yield return For(.7f);
         }
@@ -698,7 +698,8 @@ namespace Heliopause
             yield return Go("outside");
             yield return Tap(Key.K);
             yield return Go("flight");
-            Face(0,30);
+            // Nine hundred metres away, so that the mark lies ahead.
+            game.Local.ManualEntry(game.Latitude,game.SurfaceAngle-900/OceanWorld.Radius,300,Vector3.zero);
             yield return For(5);
             foreach(var (name,set) in new (string,Action<FlightSettings>)[]{("helm",s=>{}),("helm-speed",s=>s.speedStrip=true),("helm-dot-0",s=>s.dot=0),("helm-markers-0",s=>s.markers=false),
                 ("helm-celsius",s=>s.celsius=true),("helm-off",s=>s.hud=false),("helm-largest",s=>{ s.text=2; s.speedStrip=true; }),("helm-sight-1",s=>s.sight=1)}) yield return Set(name,set);
@@ -854,7 +855,7 @@ namespace Heliopause
             Check(game.Paused,"Esc opens the menu with every key moved");
             hud.OpenPage(SettingsTable.Keys);
             yield return Tap(Key.Tab);
-            Check(hud.SettingsPage==SettingsTable.Sound,"and Tab turns its pages");
+            Check(hud.SettingsPage==SettingsTable.Pages[Array.IndexOf(SettingsTable.Pages,SettingsTable.Keys)+1],"and Tab turns its pages");
             hud.OpenPage(SettingsTable.Keys);
             yield return Shot("moved-all-list");
             for(int i=0;i<KeyMap.Deeds.Length+4;i++) yield return Tap(Key.DownArrow);

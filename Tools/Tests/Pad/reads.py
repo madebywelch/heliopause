@@ -10,8 +10,8 @@ READS = re.compile(
     r"\b(?:Keyboard|Mouse|Gamepad|Joystick|Pointer|Touchscreen)\s*\.\s*(?:current|all)\b"
     r"|UnityEngine\.InputSystem\b|\bUnityEngine\.Input\b|\bInput\.(?:Get|mouse|any|input)\w*"
     r"|\.keyCode\b|\bKeyCode\.")
-# Unity's own text fields for a pilot name and an address listen to Tab and Enter themselves.
-FIELDS = "CrewMenu.cs"
+# Unity's own text fields for a pilot name, an address and a line of chat listen to Tab and Enter themselves.
+FIELDS = {"CrewMenu.cs", "ChatPanel.cs", "ChatComposer.cs"}
 
 
 def bare(line):
@@ -24,7 +24,7 @@ def only_fields(path):
 
 def strays(root=GAME):
     for path in sorted(root.rglob("*.cs")):
-        if path.name in LAYER or path.name == FIELDS and only_fields(path) or "Editor" in path.parts:
+        if path.name in LAYER or path.name in FIELDS and only_fields(path) or "Editor" in path.parts:
             continue
         for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
             if READS.search(bare(line)):

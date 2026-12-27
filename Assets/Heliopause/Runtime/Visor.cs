@@ -33,10 +33,10 @@ namespace Heliopause
         // Whatever else moves the visor waits for this.
         internal bool Wiping { get; set; }
         // Enough water to be worth a hand, and nothing left of the last wipe.
-        internal bool Drenched => Wetness>.22f && path.w==0 && Worn==1;
+        internal bool Drenched => beads>.22f && path.w==0 && Worn==1;
         // Middle of the arc a glove has wiped, its mean radius and half its width.
         Vector4 path;
-        float from, front, within, streaks, drip, soaked;
+        float from, front, within, streaks, drip, soaked, beads;
         // Water line on the outside of the suit.
         internal Tideline Soaked;
         float warmth=12, climate, seconds, runoff, sheet;
@@ -77,8 +77,11 @@ namespace Heliopause
             // first breath of anything else.
             float before=Height;
             float shower=game.Outside && !game.Exposure.Sheltered?game.weather.LocalAir.Rain:0;
+            // Flakes in the face bring the glass down as rain does. On the warm
+            // dome they melt and leave a few drops.
+            float flakes=game.Outside && game.weather.Snow is { } snow ? snow.Air.Fall*(1-(game.weather.Surroundings?.Here.Cover ?? 0)) : 0;
             float feet=!game.Outside?0:walking?game.Feet.Water:game.Seat==Expedition.Station.Riding?game.Trike.Depth-RideHeight:0;
-            bool needed=guard.Step(dt,shower) | wader.Step(feet) | game.OnSuit | Wiping;
+            bool needed=guard.Step(dt,shower+flakes) | wader.Step(feet) | game.OnSuit | Wiping;
             if(hinge.Step(dt,needed))
             {
                 if(!needed) Opened=Time.time;
@@ -90,11 +93,16 @@ namespace Heliopause
             haste=Min(.09f,Abs(Height-before)/(150*dt));
             // However much there is, it takes the same time to dry. Where it was
             // wiped the glass is as wet as the rain since then has made it.
+            shower+=.02f*Sqrt(flakes);
             float soak=Clamp01(1.4f*shower), pace=shower>0?dt:soaked*dt/16;
             Wetness=MoveTowards(Wetness,soak,pace);
-            within=MoveTowards(within,soak,pace);
+            // Under a raised visor nothing lands on it. It starts clear and fills
+            // as if the rain had just begun.
+            if(Worn==0) beads=0;
+            else if(Worn==1) beads=MoveTowards(beads,soak,shower>0?.22f*pace:pace);
+            within=MoveTowards(within,soak,shower>0?.22f*pace:pace);
             streaks=MoveTowards(streaks,0,dt/(shower>0?2:15));
-            if(streaks==0 && within>=Wetness) path=default;
+            if(streaks==0 && within>=beads) path=default;
             Dry=shower>0?0:Dry+dt;
             if(shower>0) soaked=Wetness;
             // New beads only land in the rain. The others stay until they dry.
@@ -104,7 +112,7 @@ namespace Heliopause
             bool under=game.Waters.Eye>.06f;
             if(under)
             {
-                Wetness=soaked=1;
+                Wetness=beads=soaked=1;
                 Dry=within=streaks=0;
                 path=default;
             }
@@ -160,7 +168,7 @@ namespace Heliopause
             float share=glassy==1?.5f:1;
             bool under=game.Waters.Eye>.06f;
             glass.SetVector(BreathId,new Vector4(Lungs.Bloom*share,Lungs.Film*share,Lungs.Effort,seconds));
-            glass.SetVector(StateId,new Vector4(Height,under?0:Wetness*share,sway.x,sway.y));
+            glass.SetVector(StateId,new Vector4(Height,under?0:beads*share,sway.x,sway.y));
             glass.SetFloat(HasteId,haste);
             glass.SetFloat(SheetId,under?0:sheet*share);
             glass.SetFloat(DeepId,Max(0,game.Waters.Eye));

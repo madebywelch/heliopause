@@ -72,7 +72,7 @@ namespace Heliopause
 
         void PadPage(float top)
         {
-            Picture(new Rect((RowsWidth-250)/2,top,250,135));
+            Picture(new Rect((RowsWidth-218)/2,top+8,218,118));
             for(int side=0;side<2;side++)
             {
                 var hand=side==0?LeftHand:RightHand;

@@ -519,9 +519,10 @@ namespace Heliopause
             Debug.Log(FormattableString.Invariant($"LOOK SWIM {label} slide={sum.slide:F3} worst={sum.worst:F3} boil={sum.boil:F3} step={instant:F3} moving={sum.moving:F3} spark={sum.spark:F2} blocks={sum.blocks} lat={leg.at.Latitude:F3} bearing={leg.at.Bearing*Mathf.Rad2Deg:F0} altitude={end.height:F0} mean={mean:F0} speed={game.Local.Velocity.magnitude:F0} cover={game.weather.Airflow.Coverage:F2} fog={RenderSettings.fogDensity:F6}"));
             // Every world failed these in build 0039, with two to ten times as much.
             // Waves, leaves and the shade of a cloud move by themselves, so the
-            // sea is judged from high enough to look past them, and a picture
-            // with nothing to follow is not judged at all.
-            float limit=leg.cover=="sea" ? leg.above<100 ? 99 : leg.above<1000 ? .35f : 1.2f : leg.above<100 ? .5f : leg.above<1000 ? .25f : .6f;
+            // sea is judged from high enough to look past them and low enough to
+            // see it through the haze, whose smooth shade gives nothing to follow.
+            // A picture with little to follow is not judged at all.
+            float limit=leg.cover=="sea" ? leg.above is >100 and <1000 ? .35f : 99 : leg.above<100 ? .5f : leg.above<1000 ? .25f : .6f;
             if(sum.blocks>600) Expect(sum.slide<limit,FormattableString.Invariant($"{label} creeps {sum.slide:F2} pixels in a tenth of a second, limit {limit:F2}"));
         }
 

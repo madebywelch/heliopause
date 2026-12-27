@@ -130,7 +130,7 @@ struct CloudColumn
 {
     float cover, storm, rain, anvil;
     float moist;             // what fills the heads, rising well past full cover
-    float dry, trunk;        // metres to the next tall cloud and to a great storm
+    float dry, arid, trunk;  // metres to the next tall cloud, to any at all, and to a great storm
     float lid, scraps;       // heights no head around passes, tall or low
     float base, depth;       // condensation level and height of the heads
     float deep, sheet, full; // tower, layered deck, how closely it may fill
@@ -229,6 +229,8 @@ CloudColumn CloudColumnAt(CloudPlace p, float humidity)
     c.moist = lerp(saturate((map.r-.345)*2.9),1,c.great);
     c.storm = map.g;
     c.dry = max(0,-map.a);
+    // Moisture rises no faster than this towards the next scrap.
+    c.arid = c.great>0 ? 0 : 3000*max(0,.36-map.r);
     c.deep = max(map.b*(1-calm),c.great);
     // Between its shafts a storm only drizzles.
     c.rain = max(smoothstep(.45,.95,c.moist)*smoothstep(.20,.80,c.storm)*(1-.62*calm),core);
@@ -350,12 +352,12 @@ float CloudCirrus(float3 surface, float3 air, float see, float3 up)
     float open = (1-.8*smoothstep(.3,.7,CloudMap(surface,see,0).g))*(1-storm.z*smoothstep(46,30,StormPlate(storm.xy)));
     if (open<=0) return 0;
     float4 jet = CloudShape(air,173000,2700);
-    float4 eddy = CloudShape(air,47000,see);
-    float patch = saturate((.55*jet.r+.45*eddy.r-.44)*3.4);
+    float4 eddy = CloudShape(air,47000,see), puff = CloudShape(air,7000,see);
+    float patch = saturate((.55*jet.r+.45*eddy.r-.45)*3.4);
     if (patch<=0) return 0;
     float3 side = cross(up,_CloudTrade.xyz);
     float2 flow = float2(dot(air,side),dot(air,_CloudTrade.xyz));
-    float2 bend = float2((jet.b-.5)*19000+(eddy.b-.5)*4200,(jet.g-.5)*14000);
+    flow += float2((jet.b-.5)*19000+(eddy.b-.5)*4200,(jet.b-.5)*9000);
     // Two winds aloft comb it, each in places of its own. Crossed in one place
     // they looked woven.
     float other = smoothstep(.44,.56,jet.a+.3*(eddy.a-.5)), strands = 0;
@@ -364,13 +366,18 @@ float CloudCirrus(float3 surface, float3 air, float see, float3 up)
         float share = i==0 ? 1-other : other;
         if (share<=0) continue;
         float2 q = i==0 ? flow : float2(.878*flow.x-.479*flow.y,.878*flow.y+.479*flow.x);
-        // Bundles, the threads in them, and gaps where the threads fall away.
-        float4 comb = CloudFibre(q+bend,float2(17000,83000),.31+.3*i,see);
-        float4 hair = CloudFibre(q+bend+(comb.gb-.5)*float2(1400,5000),float2(3700,47000),.77-.3*i,see);
-        float strand = saturate((.62*comb.r+.38*hair.r-.36)*2.4)*(.45+.9*saturate(hair.g*1.7-.3))*(.5+.9*eddy.g);
-        strands += share*strand*strand;
+        // A broken veil of tufts that frays into threads and dries up behind each.
+        // The threads only shade it: left to stand alone, or run on without a
+        // break, they looked like strokes of a brush, worst of all in a low sun.
+        float4 comb = CloudFibre(q,float2(15000,70000),.31+.3*i,see);
+        float trail = frac(q.y/17000+1.2*comb.b+eddy.b);
+        float4 hair = CloudFibre(q,float2(2000,38000),.77-.3*i,see);
+        float4 thread = CloudFibre(q+float2(0,(hair.b-.5)*2500),float2(430,9000),.13+.4*i,1.2*see);
+        float veil = smoothstep(.36,.80,.40*comb.r+.12*hair.r+.20*eddy.a+.28*puff.r);
+        float fray = .55+.95*smoothstep(.20,.90,.25*hair.g+.75*thread.r);
+        strands += share*veil*fray*(.6+.88*smoothstep(0,.4,trail)*(1-trail));
     }
-    return .55*open*patch*strands;
+    return .24*open*patch*strands;
 }
 
 // Rain hangs under the cloud in curtains: shafts a kilometre or two apart, each
@@ -400,11 +407,12 @@ struct CloudPoint
 // a low scrap the wall of a tall head can stand close by.
 float CloudAway(CloudColumn c, float mass, float hn, float y, float reach)
 {
-    // Far off a missed scrap is smaller than a pixel.
-    float slope = lerp(110,400,c.deep)+.02*reach;
+    // Far off a missed scrap is smaller than a pixel. Near by the search turns
+    // back once it lands inside, so the metres may be generous.
+    float slope = lerp(220,800,c.deep)+.02*reach;
     // The way to the next cover is bent as much as the outline is.
     float away = max(y-c.lid,max(y>c.scraps || hn<=0 ? .5*c.dry : 0,hn<=0 ? -hn*c.depth : hn>=1.2 ? min((hn-1.2)*c.depth,slope) : max(0,-mass-.12)*slope));
-    return min(away,max(slope,c.trunk));
+    return min(max(away,c.arid),max(slope,c.trunk));
 }
 
 // So far from the eye, which a coarser search will do for.
@@ -451,9 +459,10 @@ CloudPoint CloudAt(CloudColumn c, CloudPlace p, float reach)
         o.relief = lerp(1.18,.66,smoothstep(.05,.80,eat));
         float body = sqrt(saturate((profile-eat)/max(.05,1-eat)));
         // The rim thins out into nothing: a veil of damp air round the solid
-        // part, most of it underneath and where the noise tears it.
-        float haze = saturate((mass+.10)/.34)*(1-c.deep)*(1-smoothstep(60,200,see));
-        body = max(body*lerp(1,smoothstep(0,.5,body),near*(1-c.deep)),(.055*haze*haze*(1-.6*saturate(hn*2))+.02*haze)*(.3+1.4*rag*rag));
+        // part, most of it underneath and torn by the noise. Whole, its outer
+        // skin showed as a soap bubble round every small cloud.
+        float haze = saturate((mass+.10)/.34)*smoothstep(.35,.70,rag+.5*(fine.r-.5))*(1-c.deep)*(1-smoothstep(60,200,see));
+        body = max(body*lerp(1,smoothstep(0,.5,body),near*(1-c.deep)),haze*haze*(.11-.066*saturate(hn*2))*(.3+1.4*rag*rag));
         // Water condenses from nothing at the foot and thickens on the way up,
         // faster in some places than in others: pouches, shreds and hollows.
         float hang = (1-saturate((.6*shape.g+.4*shape.a-.25)*2))*lerp(95,260,c.deep)*(1+.75*c.great);

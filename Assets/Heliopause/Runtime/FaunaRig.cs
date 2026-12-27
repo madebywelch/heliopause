@@ -66,7 +66,7 @@ namespace Heliopause
         readonly float[] crowdRow=new float[Crowd];
         RenderParams crowdRender;
         int gathered;
-        bool posed;
+        int posed; // Shared poses that are ready
 
         readonly string name;
         readonly FaunaBuild build;
@@ -182,13 +182,23 @@ namespace Heliopause
 
         IFaunaPose Poser(uint id) => build.Pose?.Invoke(bones,build,id)??new FaunaMotion(bones,build,id);
 
-        // The shared poses never change, so one frame fills them for good.
-        void Rehearse()
+        // One short step towards a species that nobody has seen yet, so that its
+        // first herd does not cost a frame. False when nothing is left to do.
+        internal bool Prepare()
         {
-            posed=true;
-            int size=bones.Length*3,species=Array.IndexOf(FaunaBuild.All,build);
-            for(int i=0;i<Poses;i++)
+            if(posed==Poses) return false;
+            if(levels!=null) Rehearse(posed+1);
+            else if(reading.IsCompleted) Open();
+            return true;
+        }
+
+        // The shared poses never change. They are filled once, for good.
+        void Rehearse(int until)
+        {
+            int size=bones.Length*3,species=Array.IndexOf(FaunaBuild.All,build),first=posed;
+            for(;posed<until;posed++)
             {
+                int i=posed;
                 var a=new FaunaContact{Species=species,Id=(uint)i*7919+3,Scale=1,Normal=Vector3.up,Up=Vector3.up,Forward=Vector3.forward,
                     Direction=Vector2.up,Travel=Vector2.up,Maturity=1,Vitality=1};
                 if(i>=Running) { a.Speed=4.2f; a.Running=true; a.Alarm=1; a.Phase=(i-Running)*(Mathf.PI/4); }
@@ -200,14 +210,14 @@ namespace Heliopause
                 mind.Advance(in a,1+i);
                 mind.Write(rows.AsSpan((Slots+i)*size,size));
             }
-            buffer.SetData(rows,Slots*size,Slots*size,Poses*size);
+            buffer.SetData(rows,(Slots+first)*size,(Slots+first)*size,(until-first)*size);
         }
 
         internal void DrawFar(uint id,in Matrix4x4 pose,int stance,float young,float old)
         {
             Open();
             if(gathered==Crowd) return;
-            if(!posed) Rehearse();
+            if(posed<Poses) Rehearse(Poses);
             int i=gathered++;
             uint seed=id*2654435761u;
             crowd[i]=pose;

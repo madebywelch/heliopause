@@ -726,6 +726,11 @@ namespace Heliopause
             yield return Choose(Act.News);
             yield return Tap(Btn.Cross);
             yield return Shot("11-news");
+            yield return Choose(Act.Chat);
+            yield return Tap(Btn.Cross);
+            Require(game.Chat.Open && game.Writing,"the chat opens from the list");
+            yield return Tap(Btn.Circle);
+            Require(!game.Chat.Open && !game.Paused,"Circle closes the chat and nothing else");
             yield return Choose(Act.News);
             yield return Tap(Btn.Cross);
             yield return Choose(Act.Weather);

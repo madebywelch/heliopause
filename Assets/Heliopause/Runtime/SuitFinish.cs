@@ -86,7 +86,7 @@ namespace Heliopause
     {
         readonly MeshRenderer[] parts;
         readonly BubbleHelmet[] domes;
-        uint shown;
+        uint cloth, glass;
 
         internal SuitSkin(Transform suit)
         {
@@ -98,25 +98,29 @@ namespace Heliopause
             Show(default,0,false,1);
         }
 
-        internal void Show(in Respiration lungs,float wet,bool outside,float shut,float soaked=0)
+        // Cloth: swell, wet, snow, outside, chest, water line. Glass: snow, wet, how far it is up, outside.
+        internal void Show(in Respiration lungs,float wet,bool outside,float shut,float soaked=0,float snow=0)
         {
             static uint Byte(float x) => (uint)RoundToInt(255*Clamp01(x));
-            uint shared=1u<<31 | (uint)RoundToInt(31*Clamp01(.5f*soaked))<<26 | (outside?1u<<24:0) | Byte(1-shut)<<16 | Byte(wet)<<8;
-            Set(shared | Byte(lungs.Swell*.5f));
+            uint shared=1u<<31 | (outside?1u<<24:0) | Byte(wet)<<8, lying=Byte(snow);
+            Set(shared | (uint)RoundToInt(31*Clamp01(.5f*soaked))<<26 | lying<<16 | Byte(lungs.Swell*.5f),shared | Byte(1-shut)<<16 | lying);
         }
 
         // Follow another copy of the same wearer.
-        internal void Copy(MeshRenderer chest) => Set(chest.GetShaderUserValue() & ~(1u<<25));
+        internal void Copy(MeshRenderer chest,MeshRenderer dome) => Set(chest.GetShaderUserValue() & ~(1u<<25),dome ? dome.GetShaderUserValue() : 1u<<31);
 
-        void Set(uint value)
+        void Set(uint value,uint pane)
         {
-            if(value==shown) return;
-            shown=value;
+            if(value==cloth && pane==glass) return;
+            (cloth,glass)=(value,pane);
             // Nobody can look into a closed dome, so nothing is drawn in there.
-            foreach(var dome in domes) if(dome && dome.Head) dome.Head.enabled=(value & 255u<<16)!=0;
+            foreach(var dome in domes) if(dome && dome.Head) dome.Head.enabled=(pane & 255u<<16)!=0;
             // Only the chest swells and carries the collar under the neck ring.
-            // The other parts move with the rig.
-            foreach(var part in parts) if(part) part.SetShaderUserValue(part.name=="Chest"?value | 1u<<25:value & ~255u);
+            // The other parts move with the rig. No snow lies on a face.
+            foreach(var part in parts) if(part) part.SetShaderUserValue(part.name switch
+            {
+                "Chest"=>value | 1u<<25, "PilotHelmet" or "SuitHelmet"=>pane, BubbleHelmet.Face=>value & ~0xFF00FFu, _=>value & ~255u
+            });
         }
     }
 }

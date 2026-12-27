@@ -24,6 +24,7 @@ namespace Heliopause
         internal VehicleModel Frame { get; }
         public Transform Root => Frame.Root;
         internal TrikeTether Tether { get; }
+        internal SnowCoat Coat { get; }
         internal bool Owned => Root && game && !game.Lost && !game.AtTitle && game.Crew is { Visiting:false, Connecting:false } &&
             (!game.Crew.Active || game.Crew.Me.Sounder);
         // Within reach of hands, eyes and ears. One left on another planet is not.
@@ -190,6 +191,7 @@ namespace Heliopause
             flora=game.weather.GetComponent<FloraField>();
             ImpactField.Changed+=Moved;
             Tether=new TrikeTether(game,this);
+            Coat=new SnowCoat(Root,true);
             bays=new VehicleCells(game.Cells,frame,game.FreightPeer,serial);
             bed=new VehicleBed(game,frame,serial);
             Return();

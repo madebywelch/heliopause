@@ -12,22 +12,8 @@ namespace Heliopause
 
         public static void Select(bool active) => Fleet.Select(active?ShipType.Sounder:null);
 
-        internal const string CladdingName="Sounder hull";
-
-        public static void BuildWalk(Transform parent)
-        {
-            var root=new GameObject(CladdingName).transform;
-            root.SetParent(parent,false);
-            foreach(var box in Cladding)
-            {
-                var contact=root.gameObject.AddComponent<BoxCollider>();
-                contact.center=box.center;
-                contact.size=box.size;
-            }
-        }
-
-        // Add only the external parts. The pressure deck, seat and boarding
-        // hatch must stay clear, even when walking a capsized freighter.
+        // The external parts that the freighter adds, as the ground and other
+        // ships meet them. WalkHull holds what stops a suit.
         [NoAutoStaticsCleanup] internal static readonly Bounds[] Cladding=BuildCladding();
         static Bounds[] BuildCladding()
         {

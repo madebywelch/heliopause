@@ -27,7 +27,12 @@ namespace Heliopause
 
         void Awake()
         {
-            if(!Kestrel.Active || !weather) return;
+            if(!weather) return;
+            if(!Kestrel.Active)
+            {
+                WalkHull.BuildSurveyor(weather.transform);
+                return;
+            }
             // Preserve the authored systems and audio routes. Remove only the old
             // physical surfaces before adding Kestrel's independent pressure hull.
             var ship=weather.transform;

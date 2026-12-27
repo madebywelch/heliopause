@@ -153,7 +153,7 @@ namespace Heliopause
             if(game.Boarding) return Ctx.Entry;
             if(game.Crew?.MenuOpen==true) return Ctx.Menu;
             if(game.AtTitle) return game.TitleSettings || TitleAsks ? Ctx.Menu : Ctx.Title;
-            if(game.Board?.Typing==true) return Ctx.Typing;
+            if(game.Board?.Typing==true || game.Chat && game.Chat.Open) return Ctx.Typing;
             if(game.Map.Open) return game.Map.Naming ? Ctx.Card : Ctx.Map;
             if(game.Pack.Open) return Ctx.Pack;
             if(game.Paused) return Ctx.Menu;

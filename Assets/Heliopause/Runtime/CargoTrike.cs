@@ -87,6 +87,7 @@ namespace Heliopause
                 if(vehicle.Docked) Manifest.Board(this,vehicle.Serial);
                 vehicle.ShowCells(dt);
                 vehicle.ShowFreight();
+                vehicle.Coat.Tick(this,vehicle.Inside,vehicle.Riding?.02f:0,dt);
             }
             // A rescue can take the driver out between two frames. They still
             // have to be stood up beside the vehicle they were in.

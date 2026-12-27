@@ -23,6 +23,7 @@ Shader "Heliopause/Pressure glass"
             TEXTURE2D(_PaneRain); SAMPLER(sampler_PaneRain);
             float4 _Faults[12];
             float _FaultCount, _RainAmount;
+            float4 _SnowCoat; // w: flakes melting on the pane
             Varyings Vert(float3 p : POSITION, float3 n : NORMAL, float3 pane : TEXCOORD0)
             {
                 Varyings o;
@@ -49,7 +50,7 @@ Shader "Heliopause/Pressure glass"
                 float aa=max(.001,.46*length(fwidth(p)));
                 float2 uv=(floor(p)+.5)/float2(320,32);
                 float4 bead=SAMPLE_TEXTURE2D_LOD(_PaneRain,sampler_PaneRain,uv,0);
-                if(bead.z<.002 || _RainAmount<.005) return 0;
+                if(bead.z<.002 || _RainAmount+_SnowCoat.w<.005) return 0;
                 float2 d=frac(p)-.5-(bead.xy-.5)*2;
                 float r=.04*bead.z;
                 float2 q=d;

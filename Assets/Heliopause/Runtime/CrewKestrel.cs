@@ -6,6 +6,8 @@ namespace Heliopause
 {
     public sealed partial class CrewShip
     {
+        SnowCoat coat;
+
         internal Transform Shoe(int i)
         {
             var shoe=kestrel?.gear[i]?.Parts[0];
@@ -21,6 +23,7 @@ namespace Heliopause
                 ReplayDamage(damage,kestrel.model,frame);
                 kestrel.Aft(peer,frame,manifest,dt,damage);
             }
+            (coat??=new SnowCoat(root)).Tick(game,false,0,dt);
             if(damage is {Ice:>0})
             {
                 float distance=(root.position-game.eyes.transform.position).sqrMagnitude;
@@ -248,8 +251,6 @@ namespace Heliopause
                 if(solid && !walking)
                 {
                     KestrelWalk.Build(owner.contacts,model.IsSounder);
-                    foreach(var bell in KestrelHull.FairingsOf(model.IsSounder))
-                        if(bell.center.z< -12.7f) owner.Box(bell.center,bell.size);
                     walking=true;
                 }
                 Visible(owner.contacts,solid);

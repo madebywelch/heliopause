@@ -28,6 +28,7 @@ Shader "Heliopause/Suit"
             static half4 crowdColor;
             static half crowdSmooth, crowdMetal, crowdKind;
             static uint crowdWorn;
+            float _CrowdSnow; // The same on everybody outside.
             #define _BaseColor crowdColor
             #define _Smoothness crowdSmooth
             #define _Metallic crowdMetal
@@ -40,7 +41,7 @@ Shader "Heliopause/Suit"
         // Every part of the suit shares one rest pose, so a pattern crosses the
         // seams between sleeve, cuff and glove without texture coordinates.
         // The moulded grip glove has its own origin and leaves the value at 0.
-        struct Wear { float swell, wet, dipped; bool suit, chest; };
+        struct Wear { float swell, wet, dipped, snow; bool suit, chest; };
         Wear Worn()
         {
             #if CROWD
@@ -51,11 +52,13 @@ Shader "Heliopause/Suit"
             Wear w;
             w.swell=(v&255)/127.5;
             w.wet=((v>>8)&255)/255.0;
-            // Metres up the wearer that have been under water and are not yet dry.
             #if CROWD
                 w.dipped=0; // Lamps are switched with these bits there.
+                w.snow=((v>>24)&1)*_CrowdSnow;
             #else
+                // Metres up the wearer that have been under water and are not yet dry.
                 w.dipped=((v>>26)&31)/15.5;
+                w.snow=((v>>16)&255)/255.0;
             #endif
             w.suit=(v>>31)&1;
             w.chest=(v>>25)&1;
@@ -179,6 +182,7 @@ Shader "Heliopause/Suit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
             #include "../../Shaders/MarineSky.hlsl"
             #include "../../Shaders/AerialPerspective.hlsl"
+            #include "../../Shaders/Snow.hlsl"
 
             float Hash(float3 p)
             {
@@ -445,7 +449,19 @@ Shader "Heliopause/Suit"
                 float3 os=worn.suit?mul(slope,rest)/sqrt(max(1.e-8,dot(rest[0],rest[0]))):slope;
                 float3 tilt=TURN(os);
                 tilt*=length(slope)/max(1.e-6,length(tilt));
+                float rise=dot(n,_SnowUp.xyz);
                 n=normalize(n-tilt);
+                [branch] if(worn.snow>.004)
+                {
+                    // Flakes lodge on the shoulders, the pack and the neck ring.
+                    float held=smoothstep(.30,.58,1.6*worn.snow*smoothstep(.22,.80,rise)+.55*(Lumps(i.rest*44).x-.5)+.35*(Lumps(i.rest*150).x-.5))
+                        *saturate(14*worn.snow);
+                    f.albedo=lerp(f.albedo,SnowTint,held);
+                    f.smoothness=lerp(f.smoothness,.22,held);
+                    f.metallic*=1-held;
+                    f.cavity=lerp(f.cavity,1,.7*held);
+                    n=normalize(lerp(n,normalize(i.n),.6*held));
+                }
 
                 InputData input=(InputData)0;
                 input.positionWS=i.p;

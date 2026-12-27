@@ -102,6 +102,7 @@ Shader "Heliopause/Hull surface"
             #define _Deck homeDirt.y
             #endif
             #include "../../Shaders/HullSurface.hlsl"
+            #include "../../Shaders/Snow.hlsl"
 
             struct Attributes
             {
@@ -245,6 +246,7 @@ Shader "Heliopause/Hull surface"
                 #endif
                 d.positionCS=i.clip;
                 d.normalWS=TransformObjectToWorldNormal(s.normalTS);
+                SnowOnHull(i.world,i.local,TransformObjectToWorldNormal(normal),s,d.normalWS);
                 d.viewDirectionWS=GetWorldSpaceNormalizeViewDir(i.world);
                 d.shadowCoord=TransformWorldToShadowCoord(i.world,false);
                 d.normalizedScreenSpaceUV=screen;

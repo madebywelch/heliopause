@@ -1,0 +1,497 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Debug=UnityEngine.Debug;
+
+namespace Heliopause
+{
+    // Snow in the air and what it leaves behind. Copied beside the runtime by
+    // Look/render.sh. HELIOPAUSE_LOOK_VIEWS=snow-checks proves the rules, every
+    // other snow- view takes pictures, and snow-all takes all of them.
+    public static partial class SnowChecks
+    {
+        static Expedition game;
+        static string only;
+        static Func<int,IEnumerator> frames;
+        static Action<string> save;
+
+        static bool Wanted(string label) => Array.IndexOf(only.Split(','),label)>=0 || label is not ("snow-checks" or "snow-coat") && !label.StartsWith("snow-live") && Array.IndexOf(only.Split(','),"snow-all")>=0;
+        static double East => game.Latitude*OceanWorld.Radius;
+        static double North => game.SurfaceAngle*OceanWorld.Radius;
+        static Quaternion Level => Quaternion.Inverse(game.Rotation);
+        static Snowfall Snow => game.weather.Snow;
+
+        static void Require(bool condition,string label)
+        {
+            // Go on, so that one run shows everything that is wrong.
+            if(condition) Debug.Log("LOOK snow PASS "+label);
+            else Debug.LogError("LOOK snow FAIL "+label);
+        }
+
+        static void Log(FormattableString text) => Debug.Log("LOOK snow "+FormattableString.Invariant(text));
+
+        public static IEnumerator Run(Expedition owner,string views,Func<int,IEnumerator> wait,Action<string> keep)
+        {
+            (game,only,frames,save)=(owner,views,wait,keep);
+            game.GetComponent<CharacterController>().enabled=false;
+            game.enabled=false;
+            if(Wanted("snow-checks")) yield return Checks();
+            if(Wanted("snow-coat")) yield return Coat();
+            yield return Films();
+            yield return Pictures();
+        }
+
+        // ---- standing somewhere ----
+
+        static float Celsius(double east,double north) =>
+            SnowReading.Temperature(OceanWorld.World,east,north,Mathf.Max(0,OceanWorld.Height(east,north)),0);
+
+        // The first clearing whose air lies between two temperatures.
+        static LandingSite Site(int world,float low,float high,uint from=1)
+        {
+            OceanWorld.World=world;
+            for(uint seed=from;seed<from+400;seed++)
+            {
+                var site=LandingSite.Find(seed);
+                float c=Celsius(site.East,site.North);
+                if(c>=low && c<=high && site.Deck is >4 and <90) { Log($"site {seed} on {OceanWorld.Name(world)} at {c:F1} C, deck {site.Deck:F1} m"); return site; }
+            }
+            throw new InvalidOperationException($"No clearing between {low} and {high} C");
+        }
+
+        static IEnumerator Park(LandingSite site)
+        {
+            game.weather.DebugPanel.Clear();
+            game.Local.Park(site);
+            game.StopTurn(site.Pose);
+            game.enabled=true;
+            yield return frames(30);
+            game.enabled=false;
+            yield return Run(30);
+        }
+
+        static IEnumerator Sun(float degrees)
+        {
+            double best=0;
+            float off=float.PositiveInfinity;
+            for(double t=0;t<SolarSystem.Period;t+=SolarSystem.Period/3000)
+            {
+                var star=SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,BinarySystem.Time+t);
+                float error=Mathf.Abs(Mathf.Asin(star.Direction.y)*Mathf.Rad2Deg-degrees);
+                if((degrees<0 || star.Visibility>.99f) && error<off) (off,best)=(error,t);
+            }
+            BinarySystem.Reset(BinarySystem.Time+best);
+            yield return Run(20);
+        }
+
+        static IEnumerator Run(int count,float dt=1f/60)
+        {
+            for(int i=0;i<count;i++) { game.weather.Simulate(game,dt); yield return frames(1); }
+        }
+
+        // A front that has stood here for some minutes already.
+        static void Front(WeatherPreset kind,float minutes)
+        {
+            var air=game.weather.Airflow;
+            air.Seek(Mathf.Max(air.Seconds,60*minutes+10),game.Local.Position.y,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
+            game.weather.DebugPanel.Follow(new CrewWeather { World=OceanWorld.World, Preset=kind, Start=air.Seconds-60*minutes,
+                East=East, North=North, Direction=Vector2.up });
+            // It has been here before the ship looked back over the last hour.
+            const System.Reflection.BindingFlags hidden=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            typeof(SnowCover).GetField("known",hidden).SetValue(typeof(Snowfall).GetField("cover",hidden).GetValue(Snow),0);
+            typeof(Snowfall).GetField("known",hidden).SetValue(Snow,false);
+        }
+
+        // The ship gathers what falls in some minutes, a second at a time.
+        static void Gather(float minutes)
+        {
+            for(int i=0;i<60*minutes;i++) Snow.Sense(game,game.weather.Airflow,game.weather.Airflow,Vector3.zero,game.Local.Position.y,1);
+        }
+
+        static Vector3 On(float x,float z,float up=0)
+        {
+            var top=Level*Vector3.up;
+            var hits=Physics.RaycastAll(Level*new Vector3(x,60,z),-top,140,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            float nearest=float.PositiveInfinity;
+            var at=Vector3.zero;
+            foreach(var hit in hits) if(GroundBed.Terrain(hit.collider) && hit.distance<nearest) (nearest,at)=(hit.distance,hit.point);
+            if(!float.IsFinite(nearest)) throw new InvalidOperationException($"No ground at {x},{z}");
+            return at+top*up;
+        }
+
+        static IEnumerator Shot(string label,Vector3 eye,Vector3 target,float fov,int settle=100)
+        {
+            if(!Wanted(label)) yield break;
+            // Outdoors the air belongs to someone who stands there.
+            bool indoors=label is "snow-cabin" or "snow-salon" or "snow-hold" or "snow-night-helm";
+            if(label!="snow-suit")
+            {
+                game.suit.gameObject.SetActive(false);
+                game.transform.position=indoors ? new Vector3(0,.05f,3) : eye-Level*Vector3.up*1.65f;
+            }
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,Level*Vector3.up));
+            game.eyes.fieldOfView=fov;
+            yield return Run(settle);
+            while(UnityEditor.ShaderUtil.anythingCompiling) yield return Run(1);
+            yield return Run(8);
+            save(label);
+            var air=game.weather.Airflow;
+            Log($"{label} fall {Snow.Air.Fall:F2} at {Snow.Air.Celsius:F1} C frozen {Snow.Air.Frozen:F2} rain {air.Rain:F2} cover {air.Coverage:F2} lying {Snow.Lying:F2} hull {Snow.Hull:F2} wind {air.SurfaceWind.magnitude:F1} sees {air.Visibility:F0} m, veil {Snow.Veil:F4}, sun {SolarSystem.Observe(game).Direction.y:F2}");
+        }
+
+        // ---- what the owner saw ----
+
+        // His ship at the place, the hour and the angle of his fourth and fifth
+        // pictures, with and without each thing that could make it pale.
+        static IEnumerator Coat()
+        {
+            foreach(var (name,latitude,longitude,epoch,altitude,eye,attitude,look,clock) in new[]{
+                ("4",.6045972325336366,1.5646359624007833,419.4151,46.84676,new Vector3(-9.281571f,-.4121557f,30.554047f),
+                    new Quaternion(.02189075f,-.1069126f,-.00526765f,.9940135f),new Quaternion(.01652236f,-.98883587f,-.01984593f,-.14675407f),67012.414f),
+                ("5",.6045052005859775,1.564805560582675,451.1830867,80.5442,new Vector3(-6.541263f,-.62455916f,-31.282145f),
+                    new Quaternion(-.02569254f,-.1071030f,-.0073959f,.9938883f),new Quaternion(-.02525717f,.10285202f,.00261245f,.9943725f),67044.18f)})
+            {
+                OceanWorld.World=3;
+                game.weather.DebugPanel.Clear();
+                BinarySystem.Reset(epoch);
+                game.Local.ManualEntry(latitude,longitude,altitude,Vector3.zero);
+                game.StopTurn(attitude);
+                game.weather.Airflow.Seek(clock,(float)altitude,OceanWorld.Point(latitude,longitude));
+                game.enabled=true;
+                yield return frames(3);
+                game.enabled=false;
+                game.Local.ManualEntry(latitude,longitude,altitude,Vector3.zero);
+                game.StopTurn(attitude);
+                BinarySystem.Reset(epoch);
+                game.weather.Airflow.Seek(clock,(float)altitude,OceanWorld.Point(latitude,longitude));
+                double east=latitude*OceanWorld.Radius,north=longitude*OceanWorld.Radius;
+                float ground=Mathf.Max(0,OceanWorld.Height(east,north));
+                var place=Habitat.Sample(east,north,ground,Vector3.up);
+                int cloudy=0;
+                float mean=0;
+                for(int i=0;i<400;i++)
+                {
+                    float c=game.weather.Airflow.Front((east+500*(i%20-9.5))/OceanWorld.Radius,(north+500*(i/20-9.5))/OceanWorld.Radius).Coverage;
+                    mean+=c/400;
+                    if(c>.1f) cloudy++;
+                }
+                var over=SnowReading.At(3,east,north,ground,(float)altitude,game.weather.Airflow.Seconds);
+                Log($"coat {name} cloud over {cloudy/4f:F0} % of the sky within 5 km, {mean:F2} on average, flurry {over.Flurry:F3}, wind {game.weather.Airflow.SurfaceWind:F1}, base {game.weather.Airflow.CloudBase:F0}");
+                var ice=new IceLoad();
+                float dew=Mathf.InverseLerp(.27f,.72f,place.Moisture)*(1-Mathf.InverseLerp(0,600,(float)altitude-ground));
+                for(int i=0;i<120;i++) ice.Advance(1,place.Zone.Frost,dew*.8f,game.weather.Airflow.Density,0,.2f);
+                Log($"coat {name} ground {ground:F1} m, {Celsius(east,north):F1} C, frost zone {place.Zone.Frost:F2}, moisture {place.Moisture:F2}, dew {dew:F2}, two minutes of hoarfrost cover {ice.Hull:F2} of the hull");
+                foreach(var (way,load) in new[]{("bare",new IceLoad()),("frost",ice),("scorched",new IceLoad())})
+                {
+                    if(way=="scorched") Scorch();
+                    game.damage.Ice=load;
+                    var draw=new HullFrost();
+                    foreach(var part in game.Model.Parts) draw.Bind(part,part.Renderer);
+                    game.eyes.transform.SetPositionAndRotation(eye,look);
+                    game.eyes.fieldOfView=52;
+                    for(int i=0;i<90;i++) { game.weather.Simulate(game,1f/600); draw.Draw(load,game.ObservedRamp); yield return frames(1); }
+                    save($"snow-coat-{name}-{way}");
+                    Log($"coat {name} {way} fall {Snow.Air.Fall:F2} lying {Snow.Lying:F2} hull {Snow.Hull:F2}");
+                    draw.Dispose();
+                }
+            }
+        }
+
+        // The film that entry heat bakes on, as after a steep dive nose first.
+        static void Scorch()
+        {
+            var heat=UnityEngine.Object.FindAnyObjectByType<EntryHeat>();
+            const System.Reflection.BindingFlags hidden=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            var type=typeof(EntryHeat);
+            if(!(Mesh)type.GetField("envelope",hidden).GetValue(heat)) type.GetMethod("Initialize",hidden).Invoke(heat,null);
+            type.GetField("positive",hidden).SetValue(heat,new Vector3(.05f,.05f,.62f));
+            type.GetField("negative",hidden).SetValue(heat,new Vector3(.05f,.42f,0));
+            type.GetField("sweep",hidden).SetValue(heat,.6f);
+        }
+
+        // ---- the rules ----
+
+        static IEnumerator Checks()
+        {
+            OceanWorld.World=3;
+            var random=new System.Random(4);
+            // Two players arrive at different times, one on a slow machine.
+            float widest=0, apart=0, whole=0, sum=0;
+            for(int i=0;i<12;i++)
+            {
+                double x=(random.NextDouble()-.5)*2e6, z=(random.NextDouble()-.5)*4e6, t=20000+random.NextDouble()*50000;
+                var early=new SnowCover();
+                var late=new SnowCover();
+                for(double s=t-700;s<t;s+=1/20.0) early.Tick(3,x,z,s,2);
+                bool a=early.Tick(3,x,z,t,2), b=false;
+                for(int k=0;k<9 && !b;k++) b=late.Tick(3,x,z,t,8);
+                var beside=new SnowCover();
+                for(int k=0;k<9 && !beside.Tick(3,x+40,z-30,t,8);k++) {}
+                if(!a || !b) throw new InvalidOperationException("The hour was never complete");
+                widest=Mathf.Max(widest,Mathf.Abs(early.Depth-late.Depth));
+                apart=Mathf.Max(apart,Mathf.Abs(early.Depth-beside.Depth));
+                whole=Mathf.Max(whole,early.Depth);
+                sum+=early.Depth/12;
+                var one=SnowReading.At(3,x,z,5,6,(float)t);
+                var two=SnowReading.At(3,x,z,5,6,(float)t);
+                if(one.Fall!=two.Fall || one.Celsius!=two.Celsius) throw new InvalidOperationException("One place has two skies");
+            }
+            Require(whole>.05f && widest==0 && apart<.1f,FormattableString.Invariant($"two players find the very same snow, and {apart:F3} between places 50 m apart, in covers of {sum:F2} on average and {whole:F2} at most"));
+
+            SnowLoad slow=default,fast=default;
+            for(int i=0;i<30*240;i++) slow.Advance(1f/30,.6f,9,-6,0);
+            for(int i=0;i<144*240;i++) fast.Advance(1f/144,.6f,9,-6,0);
+            Require(Mathf.Abs(slow.Depth-fast.Depth)<.004f && slow.Depth is >.15f and <.5f,FormattableString.Invariant($"four minutes leave {slow.Depth:F3} at 30 and {fast.Depth:F3} at 144 frames a second"));
+            float before=fast.Depth;
+            for(int i=0;i<20*60;i++) fast.Advance(1f/60,0,60,-6,0);
+            for(int i=0;i<20*60;i++) slow.Advance(1f/60,0,0,18,.1f);
+            Require(fast.Depth<.02f && slow.Depth<.35f*before,FormattableString.Invariant($"flight at 60 m/s blows it off ({fast.Depth:F3}) and a warm hold melts it ({slow.Depth:F3})"));
+            var hot=new SnowLoad{Depth=1};
+            for(int i=0;i<10*60;i++) hot.Advance(1f/60,1,0,-6,.6f);
+            Require(hot.Depth<.15f,"running drives stay bare in a blizzard");
+
+            // Warm places never see a flake, cold ones never a drop.
+            int warm=0,cold=0,mixed=0,snowing=0;
+            for(int world=0;world<OceanWorld.WorldCount;world++)
+            {
+                OceanWorld.World=world;
+                for(int i=0;i<500;i++)
+                {
+                    double x=(random.NextDouble()-.5)*3e6, z=(random.NextDouble()-.5)*9e6;
+                    float ground=Mathf.Max(0,OceanWorld.Height(x,z)), t=(float)(random.NextDouble()*80000);
+                    var air=SnowReading.At(world,x,z,ground,ground+2,t);
+                    if(air.Celsius>3) { warm++; if(air.Fall>0 || air.Frozen>0) throw new InvalidOperationException($"Snow at {air.Celsius} C"); }
+                    else if(air.Celsius<0) { cold++; if(air.Frozen<1) throw new InvalidOperationException($"Rain at {air.Celsius} C"); if(air.Fall>.01f) snowing++; }
+                    else mixed++;
+                    if(!(air.Fall is >=0 and <=1)) throw new InvalidOperationException("Fall out of range");
+                }
+            }
+            Require(warm>300 && cold>300 && snowing>60,$"no snow in {warm} warm places, no rain in {cold} cold ones, {snowing} of those with snow in the air, {mixed} between");
+
+            yield return Park(Site(3,-12,-8));
+            Front(WeatherPreset.Squall,12);
+            yield return Run(40);
+            Gather(4);
+            yield return Run(60);
+            Require(Snow.Air.Fall>.3f && game.weather.Airflow.Rain==0 && Snow.Lying>.4f && Snow.Hull>.1f,
+                FormattableString.Invariant($"a squall at {Snow.Air.Celsius:F1} C snows {Snow.Air.Fall:F2}, {Snow.Lying:F2} on the ground, {Snow.Hull:F2} on the hull"));
+            yield return Rooms();
+            yield return Quiet();
+        }
+
+        // Every place in every room, against pictures taken for winds all round.
+        static IEnumerator Rooms()
+        {
+            var contact=game.weather.Contact;
+            var rooms=(List<Bounds>)typeof(RainContact).GetField("rooms",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(contact);
+            var brush=contact.GetComponent<ParticleSystemRenderer>().sharedMaterial;
+            var down=Level*Vector3.down;
+            contact.Sync();
+            using var picture=new RainShelter(brush,"_SnowCheck","_SnowToCheck");
+            int places=0,open=0;
+            for(int turn=-1;turn<16;turn++)
+            {
+                var way=turn<0 ? down : (Level*new Vector3(Mathf.Sin(turn*Mathf.PI/8),0,Mathf.Cos(turn*Mathf.PI/8))*.835f+down*.55f).normalized;
+                picture.Draw(way,contact.Catchment);
+                Count(rooms,"_SnowCheck","_SnowToCheck",ref places,ref open);
+            }
+            Require(places>20000 && open==0,$"no flake reaches any of {places} places in {rooms.Count} sealed rooms from 17 directions");
+            if(!Sounder.Active) yield break;
+
+            // Lower the ramp and let the wind blow in over it.
+            var ramp=game.ObservedRamp;
+            ramp.Pose(1,ramp.SlopeDegrees);
+            yield return Run(5);
+            contact.Sync();
+            var hold=contact.Hold;
+            var room=new Bounds(hold.center,hold.size);
+            var inner=room;
+            room.min+=Vector3.forward*(3.6f*ramp.Aperture);
+            picture.Trim=(hold,room);
+            picture.Draw((Level*Vector3.forward*.835f+down*.55f).normalized,contact.Catchment);
+            places=open=0;
+            var mouth=new Bounds(inner.min+new Vector3(inner.size.x*.5f,inner.size.y*.5f,1.2f),new Vector3(3,2,2));
+            Count(new List<Bounds>{mouth},"_SnowCheck","_SnowToCheck",ref places,ref open);
+            int inside=0,deep=0;
+            Count(rooms.FindAll(r=>r.center!=hold.center),"_SnowCheck","_SnowToCheck",ref inside,ref deep);
+            Require(ramp.Aperture>.9f && open>0 && deep==0,$"with the ramp down {open} of {places} places at the mouth of the hold are open, {deep} of {inside} in the cabin");
+            ramp.Pose(0,ramp.SlopeDegrees);
+        }
+
+        // The same test that Snowfall.shader makes for each flake.
+        static void Count(List<Bounds> rooms,string name,string frame,ref int places,ref int open)
+        {
+            var picture=(RenderTexture)Shader.GetGlobalTexture(name);
+            var view=Shader.GetGlobalMatrix(frame);
+            var read=AsyncGPUReadback.Request(picture,0,TextureFormat.RFloat);
+            read.WaitForCompletion();
+            var texels=read.GetData<float>();
+            foreach(var room in rooms)
+            {
+                var span=room.extents-Vector3.one*.06f;
+                for(float x=-span.x;x<=span.x;x+=.17f)
+                for(float y=-span.y;y<=span.y;y+=.23f)
+                for(float z=-span.z;z<=span.z;z+=.17f)
+                {
+                    var q=view.MultiplyPoint3x4(room.center+new Vector3(x,y,z));
+                    places++;
+                    if(Mathf.Abs(q.x-.5f)>=.5f || Mathf.Abs(q.y-.5f)>=.5f) { open++; continue; }
+                    int i=(int)(q.y*picture.height)*picture.width+(int)(q.x*picture.width);
+                    if(q.z<texels[i]+.0005f) open++;
+                }
+            }
+        }
+
+        // Script time and garbage of a blizzard against the same frame in clear air.
+        static IEnumerator Quiet()
+        {
+            var air=game.weather.Airflow;
+            var inverse=Level;
+            void Frame()
+            {
+                Snow.Sense(game,air,air,Vector3.zero,game.Local.Position.y,1f/60);
+                Snow.Render(game,air,game.weather.Contact,inverse,Vector3.zero,game.Local.Position.y+2,1f/60);
+            }
+            for(int i=0;i<60;i++) { Frame(); yield return frames(1); }
+            long bytes=0,ticks=0,most=0;
+            const int n=600;
+            for(int i=0;i<n;i++)
+            {
+                long held=GC.GetAllocatedBytesForCurrentThread(), start=Stopwatch.GetTimestamp();
+                Frame();
+                long spent=Stopwatch.GetTimestamp()-start;
+                bytes+=GC.GetAllocatedBytesForCurrentThread()-held;
+                ticks+=spent;
+                most=Math.Max(most,spent);
+                yield return frames(1);
+            }
+            double ms=1000.0/Stopwatch.Frequency;
+            Log($"a blizzard takes {ticks*ms/n:F3} ms of script a frame, {most*ms:F3} at worst, {bytes} bytes in {n} frames");
+            Require(bytes==0,"a blizzard allocates nothing");
+            Require(ticks*ms/n<.5,"a blizzard stays within half a millisecond of script");
+        }
+
+        // ---- pictures ----
+
+        static IEnumerator Pictures()
+        {
+            bool any=false;
+            foreach(string label in only.Split(',')) any|=label is not ("snow-checks" or "snow-coat") && !label.StartsWith("snow-live");
+            if(!any) yield break;
+            var cold=Site(3,-14,-4,2);
+            yield return Park(cold);
+            yield return Sun(26);
+            var light=game.Rotation*-RenderSettings.sun.transform.forward;
+            var sunward=new Vector2(light.x,light.z).normalized;
+            float lit=light.x>0 ? 1 : -1;
+
+            // Light snow out of broken cloud, the owner's sky.
+            game.weather.DebugPanel.Clear();
+            var best=(fall:0f,at:0f);
+            for(int i=0;i<900 && best.fall<.15f;i++)
+            {
+                float t=20000+i*61;
+                var air=SnowReading.At(3,East,North,OceanWorld.Height(East,North),4,t);
+                var front=game.weather.Airflow.FrontOn(3,game.Latitude,game.SurfaceAngle,t-game.weather.Airflow.Seconds);
+                if(front.Rain<.02f && front.Coverage<.55f && air.Fall>best.fall) best=(air.Fall,t);
+            }
+            game.weather.Airflow.Seek(best.at,game.Local.Position.y,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
+            yield return Run(60);
+            Gather(3);
+            // The clouds are relit piece by piece after a jump of the clock.
+            yield return Shot("snow-fair",On(lit*15,16,1.7f),new Vector3(0,1.2f,0),56,400);
+            yield return Shot("snow-fair-ground",On(lit*22,4,1.7f),On(lit*34,16,.2f),60);
+
+            Front(WeatherPreset.Rain,14);
+            yield return Run(90);
+            Gather(5);
+            yield return Shot("snow-steady",On(lit*14,13,1.7f),new Vector3(0,1.4f,0),56);
+            yield return Shot("snow-steady-near",On(lit*7.5f,7,1.9f),new Vector3(lit*2.5f,2.1f,0),52);
+            yield return Shot("snow-roof",new Vector3(lit*7,7.5f,11),new Vector3(0,2.6f,-1),52);
+            yield return Shot("snow-cabin",new Vector3(0,1.62f,6.2f),new Vector3(.6f,1.35f,14),70);
+            yield return Shot("snow-salon",new Vector3(0,1.62f,6.2f),new Vector3(.35f,1.05f,-1),62);
+            if(Wanted("snow-suit") || Wanted("snow-prints"))
+            {
+                var stand=On(lit*13,6);
+                game.transform.position=stand+Level*Vector3.up*.05f;
+                Physics.SyncTransforms();
+                var side=new Vector2(sunward.y,-sunward.x);
+                for(int i=0;i<16;i++)
+                    Footprints.Stamp(game,On(lit*13+sunward.x*(.72f*i-9)+side.x*(i%2==0?-.11f:.11f),6+sunward.y*(.72f*i-9)+side.y*(i%2==0?-.11f:.11f)),
+                        Level*new Vector3(sunward.x,0,sunward.y),i%2==0,Level*Vector3.up,true);
+                yield return Run(30);
+                Gather(2);
+                game.suit.gameObject.SetActive(true);
+                game.enabled=true;
+                yield return frames(4);
+                game.enabled=false;
+                typeof(Footing).GetMethod("ShowHelmet",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public).Invoke(game.Feet,new object[]{true});
+                var chest=game.transform.position+Vector3.up*1.25f;
+                var ahead=game.transform.forward;
+                Log($"suit carries {Snow.Suit:F2}");
+                yield return Shot("snow-suit",chest+ahead*1.7f+game.transform.right*.8f+Vector3.up*.45f,chest+Vector3.up*.1f,44);
+                yield return Shot("snow-prints",On(lit*13-sunward.x*3,6-sunward.y*3,1.6f),On(lit*13-sunward.x*7,6-sunward.y*7),52);
+            }
+            if(Sounder.Active && (Wanted("snow-trike") || Wanted("snow-ramp") || Wanted("snow-hold")))
+            {
+                var ramp=game.ObservedRamp;
+                ramp.Pose(1,ramp.SlopeDegrees);
+                yield return Shot("snow-ramp",On(3.6f,-30,1.8f),new Vector3(0,1.1f,-17),52);
+                yield return Shot("snow-hold",new Vector3(.4f,1.6f,-10.6f),new Vector3(0,1.0f,-19),66);
+                var root=game.Trike.Root;
+                root.SetPositionAndRotation(On(lit*12,-6),Quaternion.Euler(0,40,0));
+                var coat=new SnowCoat(root,true);
+                for(int i=0;i<300;i++) coat.Tick(game,false,0,1);
+                yield return Shot("snow-trike",root.position+Level*new Vector3(lit*2.4f,1.5f,2.6f),root.position+Vector3.up*.6f,46);
+                ramp.Pose(0,ramp.SlopeDegrees);
+            }
+
+            Front(WeatherPreset.Squall,14);
+            yield return Run(90);
+            yield return Shot("snow-blizzard",On(lit*14,13,1.7f),new Vector3(0,1.4f,0),56);
+            yield return Shot("snow-drift",On(lit*20,10,1.2f),On(lit*38,26,.2f),58);
+
+            Front(WeatherPreset.Rain,14);
+            yield return Sun(4.5f);
+            light=game.Rotation*-RenderSettings.sun.transform.forward;
+            sunward=new Vector2(light.x,light.z).normalized;
+            // The cloud above keeps most of a low sun out, so take the lighter sky.
+            game.weather.DebugPanel.Clear();
+            game.weather.Airflow.Seek(best.at,game.Local.Position.y,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
+            yield return Run(60);
+            var from=-sunward*19;
+            yield return Shot("snow-lowsun",On(from.x+sunward.y*6,from.y-sunward.x*6,1.7f),new Vector3(0,2.2f,0),56,400);
+
+            yield return Sun(-24);
+            Front(WeatherPreset.Rain,14);
+            if(!game.systems.IsOn("Landing")) game.systems.Toggle("Landing");
+            yield return Run(60);
+            yield return Shot("snow-night",On(5,23,1.7f),new Vector3(0,.8f,6),58);
+            yield return Shot("snow-night-helm",new Vector3(0,1.55f,9.2f),new Vector3(0,.6f,24),62);
+
+            if(Wanted("snow-sleet"))
+            {
+                yield return Park(Site(0,.9f,1.9f));
+                yield return Sun(30);
+                Front(WeatherPreset.Rain,14);
+                yield return Run(90);
+                yield return Shot("snow-sleet",On(14,13,1.7f),new Vector3(0,1.4f,0),56);
+            }
+            if(Wanted("snow-heath"))
+            {
+                yield return Park(Site(0,-6,-1));
+                yield return Sun(30);
+                Front(WeatherPreset.Rain,16);
+                yield return Run(120);
+                yield return Shot("snow-heath",On(16,14,1.7f),new Vector3(0,1.2f,0),58);
+                yield return Shot("snow-heath-land",On(18,10,1.7f),On(40,34,1),60);
+                yield return Shot("snow-heath-high",new Vector3(30,34,30),new Vector3(-60,0,-60),58);
+            }
+        }
+    }
+}
+#endif

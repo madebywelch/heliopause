@@ -258,9 +258,6 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
-        // Somebody writes a name or a message. No letter is a command now.
-        internal bool Writing => Board.Typing || Map.Naming || Crew?.MenuOpen==true;
-
         internal HomeField Home { get; private set; }
         internal Hearing.Passage Passage => Home?.Passage ?? Hearing.Passage.Open;
         internal HomeBuild Build { get; private set; }

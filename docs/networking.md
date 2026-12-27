@@ -52,7 +52,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 
 | Fact | Writer | How it travels |
 | --- | --- | --- |
-| Terrain, planets, sun, weather, sea, orbital rocks | Nobody. Derived. | Seed and clock, once. Ground heights are compared at the door. |
+| Terrain, planets, sun, weather, snow in the air and on everything, sea, orbital rocks | Nobody. Derived. | Seed and clock, once. Ground heights are compared at the door. |
 | Plant sites and ages, animal identities, prices | Nobody. Derived. | Not sent |
 | Footprint shape, tyre marks, springs, breath, clouds, sound | Nobody. Derived. | Never sent |
 | Session time, pilot numbers, landing sites | Host | Welcome, then a probe once a second |
@@ -68,6 +68,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | A pilot's shared places on the map | That pilot | State, whole list, on change. Private places are never sent. |
 | A freight case, also on the bed of a vehicle | The captain who booked it | Cargo facts, when they change |
 | Live animals and fish | One nearby pilot, the lowest number in range | Stream. Whole animals every 1.5 s, in between only the steps of those that moved. |
+| A line of chat | Host. Guests ask. | Log, only to those who may read it, about 60 bytes each |
 
 The pilot simulates, the host judges, and the host alone commits anything of shared value. The host does not fly the ships. Contact flight depends on frame rate and Unity physics, so replaying a pilot's inputs elsewhere gives a different path.
 
@@ -103,6 +104,8 @@ The pilot simulates, the host judges, and the host alone commits anything of sha
 - Requests for a log (craters, felled trees, tracks) wait on the guest, 64 at most, and go out after its first pose. Any other request fails after three seconds, as always.
 
 **Requests.** The asker's body travels with the request, so nothing depends on a pose arriving first. No answer within three seconds is reported to the player. The host allows 20 a second, in bursts of 40.
+
+**Chat.** A guest sends the text and the channel. The host takes the speaker from the connection, cleans the text with `ChatText`, checks the pace and sends one record to each reader. [`ChatHall`](../Assets/Heliopause/Runtime/ChatHall.cs) holds the one rule for who hears a line. It needs no screen and no Unity objects beyond a pose. Nobody receives a line they may not read. A guest tells the host whom it has muted and which channels it hides, so those lines are not sent either. Every line has a number, and the host says none twice. Nothing is sent again by itself. A line without a receipt when the link breaks goes back to the writer. A reader in a crowd gets eight Nearby lines at once and then three a second. A peer that has stopped reading still gets eight lines, then only Ship and Party, up to 32. A link with a little loss stands still for half a second now and then, and that costs no line. Both are told how many they missed. The last five lines of a ship and of a party stay in the host's memory for five minutes, for whoever comes aboard or joins. The kind for direct messages is reserved and refused.
 
 **Meter.** **F2** shows round trip and KB/s for each link. Each closed link logs one line with bytes per message, ignored records and refused requests. It never contains a name, an address or a secret.
 

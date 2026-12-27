@@ -18,7 +18,7 @@ namespace Heliopause
             public string Build, Time, Ship, Seat, World;
             public bool Title, Orbit, Landed, Exterior;
             public double Latitude, Longitude, Epoch;
-            public float Altitude, Cloud, Rain, Weather, View, FramesPerSecond;
+            public float Altitude, Cloud, Rain, Snow, Lying, Celsius, Weather, View, FramesPerSecond;
             // Which files this player was made from, in case two builds share a number.
             public string Player, Screen, Graphics, Message;
             public uint Seed;
@@ -135,13 +135,14 @@ namespace Heliopause
         {
             var eye=game.eyes.transform;
             var air=game.weather.Airflow;
+            var snow=game.weather.Snow;
             return new Record
             {
                 Build=Instruments.BuildNumber, Time=DateTime.Now.ToString("s",CultureInfo.InvariantCulture),
                 Ship=game.Hull.Name, Seat=game.Seat.ToString(), World=OceanWorld.Name(OceanWorld.World),
                 Title=game.AtTitle, Orbit=game.InOrbit, Landed=game.FreightLanded, Exterior=game.Exterior,
                 Latitude=game.Latitude, Longitude=game.SurfaceAngle, Epoch=BinarySystem.Time,
-                Altitude=game.Altitude, Cloud=air.Coverage, Rain=air.Rain, Weather=air.Seconds,
+                Altitude=game.Altitude, Cloud=air.Coverage, Rain=air.Rain, Snow=snow?.Air.Fall ?? 0, Lying=snow?.Lying ?? 0, Celsius=snow?.Air.Celsius ?? 0, Weather=air.Seconds,
                 View=game.eyes.fieldOfView, FramesPerSecond=(float)GetComponent<Instruments>().FramesPerSecond,
                 Position=game.Local.Position, Velocity=Velocity, Attitude=game.Rotation, Eye=eye.position, Look=eye.rotation,
                 Player=Application.dataPath, Screen=$"{UnityEngine.Screen.width} x {UnityEngine.Screen.height}", Graphics=SystemInfo.graphicsDeviceName,

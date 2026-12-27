@@ -302,7 +302,8 @@ namespace Heliopause
             {
                 washing=false;
                 bool tracks=ruts.Any || dents.Any, worn=Count>0 || ruts.Any;
-                float rain=game.weather.LocalAir.Rain, wear=refresh*(.0011f+.011f*rain);
+                // Falling snow fills them about half as fast as rain.
+                float rain=game.weather.LocalAir.Rain+.5f*(game.weather.Snow?.Air.Fall ?? 0), wear=refresh*(.0011f+.011f*rain);
                 bool turned=unsettled>0;
                 unsettled-=refresh;
                 foreach(ref var p in trail.AsSpan())

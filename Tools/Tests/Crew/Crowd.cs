@@ -191,6 +191,7 @@ namespace Heliopause
             yield return Wait("both out at "+at,()=>{ friend=Named(third?2:3); return game.Outside && friend.Frame.Outside && Mathf.Abs(Apart()-4)<.5f; },20);
             yield return Together("out"+at);
             yield return Wait("friend drawn at "+at,()=>Suit(true),10);
+            if(metres>2000) yield return TalkAfar(friend.Name);
             yield return Wait("one herd at "+at,()=>crew.Authority(Named(2).Peer,CrewWildlife.AuthorityRadius)==Named(2).Peer &&
                 crew.Authority(Named(3).Peer,CrewWildlife.AuthorityRadius)==Named(2).Peer &&
                 (!third || crew.Get<CrewWildlife>().Following),10);
@@ -282,6 +283,8 @@ namespace Heliopause
                 if(IsHost) System.IO.File.WriteAllText(System.IO.Path.Combine(Run,"listening"),"");
                 yield return Wait("crowd",()=>crew.Pilots.Length==Size,Size>4?900:120);
                 if(Size>4) { yield return Gather(); yield break; }
+                // Once for each of the four, not for somebody who is back.
+                if(visit==0 && !System.IO.File.Exists(System.IO.Path.Combine(Run,Role+".chat-done"))) yield return Talk();
                 // Pilots 0 and 1 hover. The others stay parked and quiet.
                 bool flies=Role is "crowd0" or "crowd1" && visit==0;
                 if(flies)
@@ -293,12 +296,16 @@ namespace Heliopause
                     yield return Wait("drive",()=>game.DriveReady);
                     Press(Key.H); yield return null; Press();
                     yield return Wait("aloft",()=>!crew.Me.Frame.Landed);
+                    yield return TalkAloft();
                 }
+                bool stalled=false,late=false;
                 bool looked=visit!=0 || string.IsNullOrEmpty(Pictures);
                 bool met=visit!=0 || Role is not ("crowd2" or "crowd3");
                 while(crew.Active)
                 {
                     if(!met && Told("meet")) { met=true; yield return Meet(1000); yield return Meet(2500); }
+                    if(!stalled && Told("stall")) { stalled=true; yield return TalkStalled(); }
+                    if(!late && Told("late")) { late=true; yield return TalkLate(); }
                     if(!looked && Told("look")) { looked=true; yield return Look(); }
                     if(Told("end")) { Say("DONE"); finished=true; Application.Quit(0); yield break; }
                     if(flies)

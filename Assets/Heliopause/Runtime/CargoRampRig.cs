@@ -28,7 +28,8 @@ namespace Heliopause
         // Pivots and stroke in deck metres. The stamp library is in mm.
         readonly struct Link
         {
-            readonly Transform ram,piston,leaf;
+            internal readonly Transform ram;
+            readonly Transform piston,leaf;
             readonly Vector3 bearing,joint;
             internal Link(Transform parent,Transform leaf,Vector3 bearing,Vector3 joint,Stamp barrel,Stamp rod)
             {
@@ -159,6 +160,7 @@ namespace Heliopause
                     float x=(i==0?-1:1)*1.998f;
                     links[2*k+i]=new Link(Root,k==0?bottom:top,new(x,k==0?1.49f:1.72f,-17.707f),
                         new(x,k==0?.37f:-.30f,-.107f),ram,rod);
+                    Contact(links[2*k+i].ram,new(0,0,tube*.0005f),new(.11f,.11f,tube*.001f));
                 }
             }
         }

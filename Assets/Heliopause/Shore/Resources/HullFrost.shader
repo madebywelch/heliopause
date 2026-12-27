@@ -15,6 +15,7 @@ Shader "Heliopause/Hull frost"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../../Shaders/MarineSky.hlsl"
+            #include "../../Shaders/Snow.hlsl"
 
             float _Ice, _Visibility;
 
@@ -50,6 +51,8 @@ Shader "Heliopause/Hull frost"
                 float width=.095+fwidth(amount);
                 float veil=smoothstep(.40-width,.40+width,amount)*smoothstep(0,.31,_Ice);
                 float3 n=normalize(i.normal);
+                // New snow covers the frost wherever it lies.
+                veil*=1-saturate(1.4*_SnowCoat.x*smoothstep(.3,.8,dot(n,_SnowUp.xyz)));
                 float3 v=GetWorldSpaceNormalizeViewDir(i.world);
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.world,true),i.world,half4(1,1,1,1),true,true);
                 float3 h=SafeNormalize(v+sun.direction);

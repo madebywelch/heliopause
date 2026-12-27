@@ -13,8 +13,8 @@ namespace Heliopause
         public const float Entrance=-4.10f;
         public const float Seal=2.67f;
 
-        // Fore-and-aft stations measured on the Kestrel loft. The lower
-        // body tapers to the keel. Keep the volume under the aft wings open.
+        // Half width, keel and crown at fore-and-aft stations measured on the
+        // Kestrel loft. WalkHull holds what lies below and outside of it.
         static readonly (float z,float beam,float keel,float crown)[] Stations={
             (-12.7f,4.98f,.90f,1.06f),(-12,5.75f,.45f,1.56f),
             (-11.25f,5.90f,-.04f,1.97f),(-10.25f,5.95f,-.51f,2.32f),
@@ -28,6 +28,8 @@ namespace Heliopause
             (12.54f,1.83f,-.41f,2.52f),(13.08f,1.22f,-.158f,2.381f),
             (13.36f,.696f,.005f,2.289f),(13.50f,.004f,.135f,2.251f)
         };
+        // Where the cabin begins in them. Aft of it WalkHull has the walls.
+        const int Cabin=8;
 
         // The flanks bulge past the landing sections, most of all at the lounge
         // glass. Someone drifting beside them has to meet the real width.
@@ -58,7 +60,7 @@ namespace Heliopause
             if(z < -5.424f) return Mathf.Abs(x)>2.06f || feet.y>2.13f;
             if(z < -1.36f)
                 return feet.y>2.17f || x < -3.66f || x>(z < -2.9f ? Seal : 3.67f);
-            for(int i=11;i<Stations.Length;i++)
+            for(int i=Cabin+3;i<Stations.Length;i++)
             {
                 var a=Stations[i-1];
                 var b=Stations[i];
@@ -66,10 +68,22 @@ namespace Heliopause
                 float t=Mathf.InverseLerp(a.z,b.z,z);
                 // Boots inside stay a shoulder's width off the wall. Whoever stands on the
                 // flank of a wreck, in the recess of a window, is a little within its outline.
-                return Mathf.Abs(x)>Mathf.Lerp(a.beam,b.beam,t)-.55f ||
-                    feet.y>Mathf.Lerp(a.crown,b.crown,t);
+                return Mathf.Abs(x)>Mathf.Lerp(a.beam,b.beam,t)-.55f || feet.y>Headroom(z)+.1f;
             }
             return true;
+        }
+
+        // The headliner from the hatch to the bow. The roof above it is not much
+        // thicker, and whoever stands on that is outside.
+        static readonly (float z,float y)[] Ceiling={
+            (-1.203f,2.05f),(-.68f,2.33f),(.72f,2.46f),(5.2f,2.58f),(8.1f,2.36f),(10.05f,2.275f),(11.5f,2.20f),(12.68f,2.16f)
+        };
+
+        static float Headroom(float z)
+        {
+            int i=1;
+            while(i<Ceiling.Length-1 && z>Ceiling[i].z) i++;
+            return Mathf.Lerp(Ceiling[i-1].y,Ceiling[i].y,Mathf.InverseLerp(Ceiling[i-1].z,Ceiling[i].z,z));
         }
 
         public static void Build(Transform ship) => Build(ship,Sounder.Active);
@@ -85,7 +99,6 @@ namespace Heliopause
             structure.Aft(sounder);
             WalkHull.Build(root,sounder);
             if(!sounder) return;
-            Sounder.BuildWalk(root);
             Engineering.BuildBulkhead(root);
             CargoInterior.BuildWalk(root);
         }
@@ -128,13 +141,8 @@ namespace Heliopause
 
             public void Shell(bool sounder)
             {
-                Headliner(-1.203f,2.05f,-.68f,2.33f,3.55f);
-                Headliner(-.68f,2.33f,.72f,2.46f,3.55f);
-                Headliner(.72f,2.46f,5.2f,2.58f,3.57f);
-                Headliner(5.2f,2.58f,8.1f,2.36f,3.3f);
-                Headliner(8.1f,2.36f,10.05f,2.275f,2.9f);
-                Headliner(10.05f,2.275f,11.5f,2.20f,2.53f);
-                Headliner(11.5f,2.20f,12.68f,2.16f,1.83f);
+                var wide=new[]{3.55f,3.55f,3.57f,3.3f,2.9f,2.2f,1.35f};
+                for(int i=0;i<wide.Length;i++) Headliner(Ceiling[i].z,Ceiling[i].y,Ceiling[i+1].z,Ceiling[i+1].y,wide[i]);
                 // At the bow the glass rakes aft by 85 cm. Carry the actual
                 // pane planes down to the coaming, leaving a walkable foredeck.
                 foreach(var pane in KestrelHull.Glass)
@@ -146,79 +154,54 @@ namespace Heliopause
                     frame.localPosition=pane.center+pane.rotation*Vector3.forward*.072f;
                     frame.gameObject.AddComponent<BoxCollider>().size=new(pane.size.x+.018f,pane.size.y+.04f,.116f);
                 }
-                for(int i=1;i<Stations.Length;i++)
+                for(int i=Cabin+1;i<Stations.Length;i++)
                 {
                     var a=Stations[i-1];
                     var b=Stations[i];
                     float mid=(a.z+b.z)*.5f;
                     float beam=(a.beam+b.beam)*.5f;
-                    float keel=(a.keel+b.keel)*.5f;
+                    if(a.z>=13.08f)
+                    {
+                        Box("End shell",-beam,beam,-.1f,.3f,a.z,b.z);
+                        continue;
+                    }
                     bool hatch=a.z>=-5.3f && b.z<=-2.9f;
                     float right=hatch?2.59f:beam;
                     float crown=(a.crown+b.crown)*.5f;
-                    // The freighter's pressure deck continues between the drive banks.
-                    if(sounder && a.z < -9.35f)
+                    float top=mid< -1.36f ? 2.18f : 2.21f;
+                    Box("Pressure deck",.3f-beam,hatch?right:beam-.3f,-.2f,.018f,a.z,b.z);
+                    // Ahead of here the glass leans in under the headliner.
+                    bool walls=b.z<=8.1f;
+                    if(walls)
                     {
-                        float end=Mathf.Min(-9.35f,b.z);
-                        Box("Port drive",-beam,-2.47f,keel,crown,a.z,end);
-                        Box("Starboard drive",2.47f,beam,keel,crown,a.z,end);
-                        if(end==b.z) continue;
-                        a.z=end;
+                        float ceiling=mid< -1.36f ? 2.05f : Mathf.Min(2.59f,crown-.17f);
+                        float roofWidth=beam*.87f;
+                        Box("Cabin overhead",-roofWidth,Mathf.Min(right,roofWidth),ceiling,ceiling+.2f,a.z,b.z);
                     }
-                    if(b.z<=-9.68f || a.z>=13.08f)
-                    {
-                        Box("End shell",-beam,beam,keel,crown,a.z,b.z);
-                        continue;
-                    }
-                    float top=mid < -5.3f ? 1.22f : mid< -1.36f ? 2.18f : 2.21f;
-                    float floor=mid < -5.3f ? .016f : .018f;
-                    // A separate perimeter strip supports feet at the edge
-                    // without extending the centre keel out to the chine.
-                    float half=beam*.61f;
-                    Box("Keel",-half,Mathf.Min(half,right),keel,floor,a.z,b.z);
-                    Box("Pressure deck",-beam,right,keel*.52f,floor,a.z,b.z);
-                    float ceiling=mid < -5.3f ? 1.98f : mid< -1.36f ? 2.05f :
-                        Mathf.Min(2.59f,crown-.17f);
-                    float roofWidth=mid < -5.3f ? 2.12f : beam*.87f;
-                    Box("Cabin overhead",-roofWidth,Mathf.Min(right,roofWidth),ceiling,crown,a.z,b.z);
                     for(int side=-1;side<=1;side+=2)
                     {
                         if(side>0 && hatch) continue;
-                        float reach=mid < -5.3f ? 2.035f : beam*.84f;
+                        float reach=beam*.84f;
                         float extra=Mathf.Max(.05f,beam-reach);
-                        float lower=mid< -5.3f ? 1.17f : mid < -1.36f ? 2.04f : 1.91f;
-                        Block("Shoulder",new Vector3(side*(reach+extra*.5f),.5f*(lower+top+.22f),mid),
-                            new(extra,top+.22f-lower,b.z-a.z));
+                        float lower=mid < -1.36f ? 2.04f : 1.91f;
+                        if(walls)
+                            Block("Shoulder",new Vector3(side*(reach+extra*.5f),.5f*(lower+top+.05f),mid),
+                                new(extra,top+.05f-lower,b.z-a.z));
                         Wall("Pressure shell",side*(a.beam-.09f),a.z,side*(b.beam-.09f),b.z,
-                            keel*.52f,mid>=5.2f?.22f:top,.18f);
+                            0,mid>=5.2f?.22f:top,.18f);
                     }
                 }
-                if(sounder) Belly();
+                // The engine room is a narrow tube. WalkHull fills everything
+                // that is drawn outside of the rooms.
+                float aft=sounder?-9.35f:-9.68f;
+                Box("Pressure deck",-2.2f,2.2f,-.2f,.016f,aft,-5.3f);
+                Box("Cabin overhead",-2.12f,2.12f,1.98f,2.3f,aft,-5.3f);
                 // Return the shell to the pressure collar on each side of
                 // the cutout. The independently moving stair begins at x 2.59.
                 Box("Aft reveal",2.55f,4.34f,-1.19f,2.19f,-5.39f,-5.30f);
                 Box("Forward reveal",2.55f,4.34f,-1.19f,2.19f,-2.9f,-2.81f);
                 Box("Lobby wall",3.588f,4.21f,0,2.06f,-2.9f,-1.36f);
                 Box("Port lining",-4.16f,-3.597f,0,2.06f,-5.43f,-1.36f);
-            }
-
-            // The cargo hold hangs low enough to walk against. Fill what is
-            // drawn below its deck, up to the rolled lower edge. Stop short of
-            // the sill: the lowering ramp swings its first panel under there,
-            // and would take this for the ground.
-            void Belly()
-            {
-                var bay=KestrelHull.bay;
-                for(int i=1;i<bay.Length;i++)
-                {
-                    var a=bay[i-1];
-                    var b=bay[i];
-                    float w=(a.width+b.width)*.5f, sole=(a.floor+b.floor)*.5f, ahead=Mathf.Min(a.z,-9.35f);
-                    float aft=Mathf.Max(b.z,CargoRamp.Hinge.z+.35f);
-                    if(aft>=ahead) continue;
-                    Box("Freight keel",.45f-w,w-.45f,sole,-.03f,aft,ahead);
-                    Box("Freight keel",-w,w,Mathf.Min(sole+.30f,-.05f),-.03f,aft,ahead);
-                }
             }
 
             public void Bridge()
@@ -251,6 +234,20 @@ namespace Heliopause
                 Box("Tea table",1.174f,1.985f,.034f,.50f,2.21f,4.0f);
                 Box("Planter",1.34f,3.07f,.021f,.863f,5.448f,6.212f);
                 Box("Pot",1.85f,2.28f,.863f,1.115f,5.616f,6.044f);
+                Box("Planting",1.93f,2.37f,1.11f,2.4f,5.53f,6.27f);
+                // The headliner is drawn down into the walls. A jump beside the
+                // settee or the galley would put the helmet through it.
+                Box("Cabin cove",2.93f,3.17f,2.13f,2.6f,-1.27f,7.87f);
+                Box("Cabin cove",2.63f,3.17f,2.33f,2.6f,-1.27f,7.87f);
+                Box("Cabin cove",2.83f,3.87f,2.03f,2.47f,-1.27f,.27f);
+                Box("Cabin cove",2.43f,3.47f,2.23f,2.6f,-1.27f,.77f);
+                Box("Cabin cove",2.58f,2.77f,2.18f,2.6f,6.98f,8.77f);
+                Box("Cabin cove",2.43f,2.62f,2.03f,2.47f,8.33f,9.82f);
+                Box("Cabin cove",1.93f,2.47f,2.03f,2.17f,9.83f,10.87f);
+                Box("Cabin cove",-3.27f,-2.83f,2.23f,2.6f,-1.27f,7.47f);
+                Box("Cabin cove",-3.27f,-2.63f,2.33f,2.6f,-1.27f,7.47f);
+                Box("Cabin cove",-2.87f,-2.43f,2.03f,2.2f,7.63f,10.17f);
+                Box("Cabin cove",-2.42f,-1.93f,2.03f,2.2f,9.83f,11.02f);
                 // Grip returns and the moving drawer fronts lie proud of
                 // these cabinet bodies and remain accessible to a gaze ray.
                 Box("Galley",-3.238f,-2.586f,.018f,.854f,-.277f,5.545f);
@@ -292,8 +289,8 @@ namespace Heliopause
                 for(int side=-1;side<=1;side+=2)
                 {
                     float end=side<0?3.62f:2.58f;
-                    Block("Engine room pocket",new(side*(end+.814f)*.5f,1.075f,-5.424f),
-                        new(end-.814f,2.15f,.132f));
+                    Block("Engine room pocket",new(side*(end+.814f)*.5f,1.075f,-5.38f),
+                        new(end-.814f,2.15f,.22f));
                     Block("Induction compressor",new(side*1.43f,.981f,-7.66f),
                         new(1.217f,1.91f,3.27f));
                     float aft=sounder?-9.30f:-9.7945f;

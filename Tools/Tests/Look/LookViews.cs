@@ -105,7 +105,7 @@ namespace Heliopause
             if(index<0) throw new InvalidOperationException("No Full HD Game view preset.");
             // The owner's window halves to odd numbers, which even test sizes hide.
             // Pictures for print are drawn at 8K and shrunk, for clean edges.
-            var asked=(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_SIZE")??(Only=="weave" || Only.StartsWith("holes")?"2974x1466":"")).Split('x');
+            var asked=(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK_SIZE")??(Only=="weave" || Only.StartsWith("holes") || Only.StartsWith("march")?"2974x1466":"")).Split('x');
             if(asked.Length==2) { Resize(int.Parse(asked[0]),int.Parse(asked[1])); return; }
             view.GetType().GetProperty("selectedSizeIndex",Instance).SetValue(view,index);
         }
@@ -1928,6 +1928,21 @@ namespace Heliopause
             return true;
         }
 
+        // A test front ends when its ship flies out of it. Let go of
+        // the panel and leave its front standing on the horizon.
+        static void Raise(Lookout at,WeatherPreset storm,float distance)
+        {
+            var panel=game.weather.DebugPanel;
+            var p=Along(at.Latitude,at.Angle,at.Bearing,distance);
+            typeof(WeatherDebug).GetMethod("Follow",Instance).Invoke(panel,new object[]{ new CrewWeather { World=OceanWorld.World, Preset=storm, Start=game.weather.Airflow.Seconds,
+                East=p.latitude*OceanWorld.Radius, North=p.angle*OceanWorld.Radius, Direction=Vector2.up } });
+            object Read(string name) => typeof(WeatherDebug).GetField(name,Instance).GetValue(panel);
+            var site=(Vector3)Read("site");
+            Shader.SetGlobalVector("_TestSite",new Vector4(site.x,site.y,site.z,OceanWorld.World+1));
+            Shader.SetGlobalVector("_TestFront",(Vector4)Read("profile"));
+            typeof(WeatherDebug).GetProperty("Selected").SetValue(panel,WeatherPreset.Live);
+        }
+
         // Stand somewhere else with the clock of the weather still running.
         static IEnumerator Sky(string label,Lookout at,double altitude,float up,float pitch,float fov,float turn=0,
             WeatherPreset storm=WeatherPreset.Live,float distance=0,float speed=0)
@@ -1937,20 +1952,7 @@ namespace Heliopause
             BinarySystem.Reset(at.Epoch);
             game.Local.ManualEntry(at.Latitude,at.Angle,altitude,Vector3.zero);
             game.weather.Airflow.Seek(SkyClock,(float)altitude,OceanWorld.Point(at.Latitude,at.Angle));
-            if(storm!=WeatherPreset.Live)
-            {
-                // A test front ends when its ship flies out of it. Let go of
-                // the panel and leave its front standing on the horizon.
-                var panel=game.weather.DebugPanel;
-                var p=Along(at.Latitude,at.Angle,at.Bearing,distance);
-                typeof(WeatherDebug).GetMethod("Follow",Instance).Invoke(panel,new object[]{ new CrewWeather { World=OceanWorld.World, Preset=storm, Start=game.weather.Airflow.Seconds,
-                    East=p.latitude*OceanWorld.Radius, North=p.angle*OceanWorld.Radius, Direction=Vector2.up } });
-                object Read(string name) => typeof(WeatherDebug).GetField(name,Instance).GetValue(panel);
-                var site=(Vector3)Read("site");
-                Shader.SetGlobalVector("_TestSite",new Vector4(site.x,site.y,site.z,OceanWorld.World+1));
-                Shader.SetGlobalVector("_TestFront",(Vector4)Read("profile"));
-                typeof(WeatherDebug).GetProperty("Selected").SetValue(panel,WeatherPreset.Live);
-            }
+            if(storm!=WeatherPreset.Live) Raise(at,storm,distance);
             float heading=at.Bearing+turn*Mathf.Deg2Rad, rise=pitch*Mathf.Deg2Rad;
             var forward=new Vector3(Mathf.Sin(heading)*Mathf.Cos(rise),Mathf.Sin(rise),Mathf.Cos(heading)*Mathf.Cos(rise));
             var level=Quaternion.Inverse(game.Rotation);
@@ -3190,6 +3192,14 @@ namespace Heliopause
                 yield break;
             }
 
+            if(Only=="chat")
+            {
+                yield return Chat(light);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             if(Only.StartsWith("prints"))
             {
                 yield return Prints();
@@ -3217,12 +3227,23 @@ namespace Heliopause
                 game.eyes.transform.SetPositionAndRotation(watch,Quaternion.LookRotation(new Vector3(-light.x,.30f,-light.z)));
                 game.eyes.fieldOfView=60;
                 yield return Frames(30);
+                // A sky still compiling is drawn in plain teal.
+                while(ShaderUtil.anythingCompiling) yield return Frames(1);
                 Time.timeScale=0;
                 yield return Frames(40);
                 Save("weave-start");
                 yield return Frames(600);
                 Save("weave-still");
                 Debug.Log("LOOK weave "+view.position.size+" camera "+game.eyes.pixelWidth+"x"+game.eyes.pixelHeight);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // It wanders over the planet at the size of that window.
+            if(Only.StartsWith("march"))
+            {
+                yield return Marched();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;
@@ -3368,6 +3389,16 @@ namespace Heliopause
             {
                 Helmet(false);
                 yield return LeftViews.Run(game,Hold,Frames,Press,Place,Look);
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // Snow goes to the cold end of Rime, so it runs alone.
+            if(Only.StartsWith("snow",StringComparison.Ordinal))
+            {
+                Helmet(false);
+                yield return SnowChecks.Run(game,Only,Frames,Save);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;

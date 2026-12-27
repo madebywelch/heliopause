@@ -614,6 +614,7 @@ namespace Heliopause
             for(int i=0;i<6;i++) frustum[i]=new float4(planes[i].normal,planes[i].distance);
             var pipeline=UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset;
             float shade=pipeline?pipeline.shadowDistance:0;
+            Shader.SetGlobalFloat("_CrowdSnow",Mathf.Clamp01(game.weather.Snow?.Suit ?? 0));
             var job=new Advance
             {
                 bodies=bodies,bones=bones,rows=rows,

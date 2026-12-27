@@ -34,6 +34,7 @@ namespace Heliopause
                 Surface("Cargo diffuser",new(0,2.57f,FreightRack.Center(i,true).z),new(.73f,.16f,1.92f));
             foreach(float z in Frames)
                 Surface("Cargo crossmember",new(0,2.59f,z),new(3.64f,.11f,.144f));
+            Surface("Service reel",new(-1.965f,2.17f,-13.45f),new(.33f,.2f,.32f));
             for(int s=-1;s<=1;s+=2)
             {
                 Surface("Cargo liner",new(s*2.22f,1.33f,Mid),new(.08f,2.68f,Length));

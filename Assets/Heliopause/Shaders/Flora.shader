@@ -804,6 +804,7 @@ Shader "Heliopause/Flora"
 
             #include "CloudShadow.hlsl"
             #include "SurfaceBRDF.hlsl"
+            #include "Snow.hlsl"
 
             struct Plant
             {
@@ -1008,6 +1009,15 @@ Shader "Heliopause/Flora"
                 albedo *= 1-.16*wet-.21*bead;
                 float3 up = _FloraUp.xyz;
                 float shelter = i.crown.w;
+                [branch] if (_Snow.x>.004)
+                {
+                    // It weighs on whatever faces up, less inside a crown and in wind.
+                    float load = _Snow.x*SnowChill(dot(_WaterPlane,float4(i.p,1)))*(1-.7*shelter)*(1-.35*_SnowUp.w)
+                        *lerp(1,SnowSky(i.p,1,0,false),_Snow.z);
+                    float lump = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,i.local*3.1,log2(max(1,footprint*200))).g;
+                    float held = smoothstep(.30,.62,load*1.35*smoothstep(.12,.70,dot(n,up))+(lump-.5)*.9)*saturate(load*10);
+                    albedo = lerp(albedo,SnowTint,held);
+                }
                 // A crown scatters light as one body. Blades keep part of their
                 // own slope up close, and yield to that body with distance.
                 float3 body = id>0 ? SafeNormalize(lerp(n,SafeNormalize(i.crown.xyz),lerp(.38,.80,coarse))) : n;

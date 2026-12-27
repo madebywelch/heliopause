@@ -132,10 +132,12 @@ namespace Heliopause
             Wall("Hatch lintel",new(2.66f,2.10f,EntryZ),new(.18f,.14f,2.24f));
             Wall("Vestibule overhead",new(3.545f,2.145f,EntryZ),new(1.59f,.14f,2.3f));
             Wall("Threshold",new(3.1925f,-.6f,EntryZ),new(1.205f,1.2f,1.85f));
+            // The casing under the stair. Stay below its steepest pitch.
+            Wall("Entry casing",new(4.045f,-.85f,EntryZ),new(.51f,.7f,2.4f));
             for(int side=-1;side<=1;side+=2)
             {
                 Wall("Pressure jamb",new(2.67f,1,EntryZ+side*1.008f),new(.16f,2.06f,.384f));
-                Wall("Entry reveal",new(3.55f,.48f,EntryZ+side*1.055f),new(1.6f,3.4f,.29f));
+                Wall("Entry reveal",new(3.685f,.48f,EntryZ+side*1.055f),new(1.87f,3.4f,.29f));
                 Wall("Entry handhold",new(3.196f,.875f,EntryZ+side*.856f),new(.16f,.496f,.102f));
             }
             deck.size=new(3.797f,.109f,1.60f);

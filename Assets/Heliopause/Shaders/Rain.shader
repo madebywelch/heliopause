@@ -104,12 +104,12 @@ Shader "Heliopause/Rain"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "RainShelter.hlsl"
+            float4x4 _ShelterView;
             struct Varyings { float4 position : SV_POSITION; float along : TEXCOORD0; };
             Varyings Vert(float3 p:POSITION)
             {
                 Varyings o;
-                float3 q = mul(_RainToShelter,float4(TransformObjectToWorld(p),1)).xyz;
+                float3 q = mul(_ShelterView,float4(TransformObjectToWorld(p),1)).xyz;
                 o.position = float4(q.xy*2-1,.5,1);
                 #if UNITY_UV_STARTS_AT_TOP
                 o.position.y = -o.position.y;

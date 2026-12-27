@@ -374,6 +374,7 @@ namespace Heliopause
             readonly VehicleCells bays;
             readonly VehicleBed bed;
             readonly int serial;
+            readonly SnowCoat coat;
             TrikeRider rider;
             VisorHinge glass;
             TrikeHose hose;
@@ -397,6 +398,7 @@ namespace Heliopause
                 hull=model.Contact();
                 bays=new VehicleCells(game.Cells,model,peer,serial);
                 bed=new VehicleBed(game,model,serial);
+                coat=new SnowCoat(model.Root,true);
             }
 
             internal void Show(Expedition game,CrewPilot owner,in Pose pose,Vector3 position,Quaternion rotation,float blend,float dt)
@@ -448,6 +450,7 @@ namespace Heliopause
                 if(!visible) deck.gameObject.SetActive(true);
                 model.Service(pose.Servicing);
                 bays.Tick(owner.Peer,dt);
+                coat.Tick(game,pose.Docked,pose.Riding?.02f:0,dt);
                 visible=true;
                 // A machine across the field is one small mesh in the crowd. Keep
                 // the real one for its wheels, its springs and its voice.

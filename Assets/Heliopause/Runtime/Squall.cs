@@ -10,7 +10,9 @@ namespace Heliopause
         public Vector3 SurfaceWind => Conditions.SurfaceWind;
         public Vector3 Drift { get; private set; }
         public float Density => Conditions.Density;
-        public float Rain => Conditions.Rain;
+        // What reaches the ground as water. Snowfall holds the rest.
+        public float Rain => Conditions.Rain * (1 - Frozen);
+        internal float Frozen { get; set; }
         public float Storm => Conditions.Storm;
         public OchreStorms.Reading Hazard => Conditions.Hazard;
         public float PressureSeverity => Hazard.Severity(Storm);
@@ -291,7 +293,7 @@ namespace Heliopause
             field = world == OchreStorms.World ? OchreStorms.Field(up, north, seconds) : default;
             if (field.reach > 0)
                 storm = Mathf.Lerp(Mathf.Max(storm,field.band), .025f, field.Eye);
-            var test=WeatherDebug.On(world);
+            var test=WeatherDebug.On(world,seconds);
             float blend=test?.Blend(location,ref storm)??0;
             coverage = BankCover(undisturbed, storm, BankShift(prevailing, seconds));
             if (field.reach > 0)

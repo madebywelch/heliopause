@@ -124,7 +124,7 @@ def mirror(project, files):
         target.write_bytes(data)
 
 
-SLOTS = 5
+SLOTS = 14
 
 
 @contextmanager

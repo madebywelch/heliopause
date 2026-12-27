@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
@@ -7,21 +8,40 @@ namespace Heliopause
     // What a suit meets on the outside of a hull, in ship metres. These boxes
     // fill the drawn plates, wings and engines from within. SolidSweep compares
     // the two and says where a hull needs another box or a smaller one. Leave
-    // the rooms, the doorways and the paths of the legs and the stair open.
+    // the rooms, the doorways and the paths of the legs and the stair open, and
+    // end below a stern ramp .2 m ahead of its hinge, where its edge swings.
     [NoAutoStaticsCleanup]
     static class WalkHull
     {
-        const float Roof=2.6f;
+        internal const string Plating="Hull plating", Cladding="Freighter plating";
         static readonly Bounds[] cutter=Sections(false), freighter=Sections(true);
+        // Both ships share the sections up to here. What a freighter adds around
+        // the cabin stands apart, because no window looks through it.
+        static int shared;
+        // The old rig brings its walls with the scene, as high as the headliner.
+        static readonly Bounds[] surveyor={
+            Section(-2.24f,2.24f,2.45f,2.95f,-5.46f,3.94f), Section(-1.6f,1.6f,2.7f,3.12f,-4.8f,3.34f),
+            Section(-2.16f,2.16f,2.45f,2.96f,-6.65f,-5.4f), Section(-1.38f,1.38f,2.2f,2.71f,-7.5f,-6.5f),
+            Section(-2.03f,2.03f,2.2f,2.76f,3.83f,4.37f)
+        };
 
         internal static void Build(Transform parent,bool sounder)
         {
-            var root=new GameObject("Hull plating").transform;
+            if(!sounder) { Build(parent,Plating,cutter); return; }
+            Build(parent,Plating,freighter.AsSpan(0,shared));
+            Build(parent,Cladding,freighter.AsSpan(shared));
+        }
+        internal static void BuildSurveyor(Transform parent) => Build(parent,Plating,surveyor);
+
+        static Bounds Section(float l,float r,float b,float t,float a,float f) =>
+            new(new((l+r)*.5f,(b+t)*.5f,(a+f)*.5f),new(r-l,t-b,f-a));
+
+        static void Build(Transform parent,string name,ReadOnlySpan<Bounds> sections)
+        {
+            var root=new GameObject(name).transform;
             root.SetParent(parent,false);
-            foreach(var section in sounder?freighter:cutter)
+            foreach(var section in sections)
             {
-                // Only the roof so far. The rooms below end at their headliners.
-                if(section.min.y<Roof) continue;
                 var shape=root.gameObject.AddComponent<BoxCollider>();
                 shape.center=section.center;
                 shape.size=section.size;
@@ -31,8 +51,7 @@ namespace Heliopause
         static Bounds[] Sections(bool sounder)
         {
             var result=new List<Bounds>();
-            void Box(float l,float r,float b,float t,float a,float f) =>
-                result.Add(new(new((l+r)*.5f,(b+t)*.5f,(a+f)*.5f),new(r-l,t-b,f-a)));
+            void Box(float l,float r,float b,float t,float a,float f) => result.Add(Section(l,r,b,t,a,f));
             void Pair(float l,float r,float b,float t,float a,float f)
             {
                 Box(l,r,b,t,a,f);
@@ -94,17 +113,19 @@ namespace Heliopause
             Box(-4.7f,-4.45f,.45f,.75f,-7.1f,-5.9f); Box(3.55f,4.2f,-.3f,-.2f,-6.8f,-6.45f);
             Box(-2.6f,-1.35f,-.9f,-.7f,-8.2f,-7.9f); Box(-3.9f,-3.75f,-.35f,0,-6.25f,5.5f);
             Box(3.95f,4.8f,-.5f,-.25f,-6.3f,-5.35f); Box(2.95f,3.8f,-.9f,-.75f,-2.9f,-1.8f);
+            shared=result.Count;
             if(sounder)
             {
-                foreach(var section in Sounder.Cladding) if(section.min.y>2.3f) result.Add(section);
-                Pair(3.95f,6.1f,-.1f,.5f,-11.2f,-6.6f); Box(-2,2,-.6f,-.05f,-16.4f,-10.65f);
+                // Under the hold these end below the deck, which is solid itself. A vehicle
+                // that tips on to the ramp dips a hand below the edge of the floor.
+                Pair(3.95f,6.1f,-.1f,.5f,-11.2f,-6.6f); Box(-2,2,-.6f,-.12f,-16.4f,-10.65f);
                 Pair(5.75f,6.9f,.45f,3.2f,-11.8f,-6.9f); Box(-1.8f,1.8f,-.6f,0,11.75f,14.4f);
                 Pair(2.2f,2.6f,-.25f,3,-17.6f,-12.55f); Box(-2.2f,2.2f,-.9f,-.65f,-13,-9.25f);
                 Pair(3.8f,5.6f,-.25f,-.05f,-10.8f,-6.5f); Box(-1.9f,1.9f,-1.35f,-.95f,9.55f,12.7f);
                 Pair(3.35f,5.9f,.25f,.5f,-12.2f,-11.15f); Box(-1.5f,1.5f,0,.4f,13.7f,15.3f);
                 Pair(1.75f,2.8f,-.5f,0,10.45f,12.8f); Pair(2.9f,3.4f,-.15f,.2f,9,12);
                 Pair(4.75f,5.8f,1.2f,2.1f,-13.4f,-6); Pair(1.85f,2.5f,-.25f,.3f,12.95f,13.8f);
-                Pair(6.85f,7.15f,.8f,2.5f,-12.05f,-7.05f); Box(-2,2,-.5f,0,-17.45f,-16.35f);
+                Pair(6.85f,7.15f,.8f,2.5f,-12.05f,-7.05f); Box(-2,2,-.5f,-.12f,-17.4f,-16.35f);
                 Pair(6.05f,6.7f,.1f,.5f,-10.8f,-7); Box(-1,1,-.9f,-.65f,10.45f,14.8f);
                 Pair(1.95f,2.5f,-.6f,-.2f,-14.5f,-10.65f); Pair(3.4f,3.9f,2.15f,2.5f,5.5f,10);
                 Pair(1.8f,2.1f,0,.5f,13.8f,14.7f); Pair(1.65f,2.6f,-.9f,-.55f,9.55f,12.1f);
@@ -134,11 +155,11 @@ namespace Heliopause
                 Pair(2.45f,2.7f,-.35f,.2f,12.75f,13.3f); Pair(3.95f,4.2f,2.2f,2.5f,5.25f,7.9f);
                 Pair(2,2.1f,-.45f,0,-17.65f,-15.95f); Pair(6.35f,6.55f,-.05f,.15f,-8.95f,-7.15f);
                 Box(-2.1f,2.1f,-.7f,-.55f,-15.2f,-14.45f); Pair(2.85f,5.8f,2.25f,3.3f,-11.95f,-6.35f);
-                Box(-1.85f,1.85f,3.65f,6.1f,-6.75f,7.35f); Pair(1.95f,2.3f,2.95f,3.4f,-16.9f,-8.1f);
+                Box(-1.85f,1.85f,3.65f,4.75f,-6.75f,7.35f); Pair(1.95f,2.3f,2.95f,3.4f,-16.9f,-8.1f);
                 Pair(3.15f,6.25f,3.25f,3.7f,-11.15f,-6.75f); Pair(1.8f,2.3f,3.15f,3.9f,-5.9f,11);
                 Pair(3.25f,6.45f,2.65f,3,-12.35f,-11.9f); Pair(2.25f,3.75f,3.05f,3.4f,-1.7f,-1.05f);
                 Box(-2,2,2.65f,3.7f,-15.7f,-5.85f); Pair(3,5.5f,2.35f,3.2f,-6.4f,-6);
-                Pair(1.8f,3.25f,3.85f,4,4.25f,4.75f); Box(-1.3f,1.3f,3.05f,6.1f,7.3f,8.4f);
+                Pair(1.8f,3.25f,3.85f,4,4.25f,4.75f); Box(-1.3f,1.3f,3.05f,4.75f,7.3f,8.4f);
                 Pair(2.25f,3.05f,3.35f,4,-1.65f,-1.15f); Pair(3.2f,4.4f,2.45f,2.7f,-1.7f,-1.2f);
                 Pair(2.5f,2.85f,2.05f,3,-12.1f,-6.6f); Pair(3.45f,3.7f,2.45f,3.3f,4.3f,8.8f);
                 Pair(6.2f,6.75f,3.15f,3.4f,-11.95f,-6.85f); Pair(1.8f,2.2f,3.95f,4.4f,-2.5f,4.6f);
@@ -146,7 +167,16 @@ namespace Heliopause
                 Pair(3.1f,6.1f,3.25f,3.5f,-6.8f,-6.4f); Box(-1.7f,1.7f,3.85f,4.1f,-12.4f,-6.7f);
                 Pair(4.45f,5.6f,2.05f,2.3f,-13.3f,-5.9f); Pair(2.95f,3.6f,3.25f,3.7f,4.3f,4.9f);
                 Box(-1.65f,1.65f,3.05f,3.8f,8.35f,11.85f); Pair(2.7f,4,2.65f,3,-1.8f,-1);
-                Pair(3,3.6f,3.35f,3.6f,-1.6f,-1.1f); Box(-1.8f,1.8f,4.05f,6.1f,-7.1f,-6.7f);
+                Pair(3,3.6f,3.35f,3.6f,-1.6f,-1.1f); Box(-1.8f,1.8f,4.05f,4.75f,-7.1f,-6.7f);
+                Box(-1.85f,1.85f,2.5f,3.4f,12.15f,12.65f); Pair(3.65f,6.35f,3.65f,3.8f,-11.35f,-6.95f);
+                Pair(2.95f,3.3f,2.35f,3.2f,6.6f,10.7f); Pair(1.8f,2.7f,3.95f,4.1f,5.8f,9.1f);
+                Box(-1.4f,1.4f,4.05f,4.4f,-9.2f,-7.05f); Pair(2.25f,2.9f,3.05f,3.3f,9.85f,11.3f);
+                Box(-1.4f,1.4f,2.6f,3.2f,12.6f,13.1f); Pair(1.6f,2.2f,3.05f,3.6f,10.95f,11.9f);
+                Pair(2.95f,3.5f,3.15f,3.4f,4.85f,9.3f); Pair(3.25f,6.25f,3.25f,3.6f,-11.75f,-11.1f);
+                Box(-1.8f,1.8f,3.95f,4.1f,8.35f,10.6f); Pair(1.25f,1.7f,3.05f,4.4f,7.3f,8.2f);
+                Pair(2.55f,3,2.35f,2.8f,9.85f,11.8f); Pair(2.25f,2.6f,3.25f,3.8f,4.1f,10.7f);
+                Box(-1.9f,1.9f,3.55f,3.7f,11.8f,12.1f); Pair(1.8f,2.2f,2.5f,2.9f,12.15f,12.8f);
+                Pair(3.25f,3.7f,2.45f,3,8.75f,9.7f);
                 Box(-2.7f,2.7f,-.7f,-.55f,-11.6f,-9.8f); Box(-2,2,2.2f,2.5f,13,13.1f);
                 Box(-5,-3.55f,-.25f,0,-6.55f,-6.2f); Box(-.8f,.8f,.05f,.5f,15.35f,15.5f);
                 Box(-2,2,-.7f,-.55f,13.35f,13.9f);

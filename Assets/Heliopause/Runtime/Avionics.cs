@@ -832,7 +832,7 @@ namespace Heliopause
                 int gap=FreightRoute.NextGap(air,OceanWorld.World,x,z);
                 forecast=gap>0?$"GAP +{TimeLeft(gap)}":"HOLD / CHECK WX";
             }
-            Readout(p,-71,"DEPOT / "+(warning.Length>0?warning:$"{now.Rain:0%} RAIN"),forecast,warning.Length>0?Gold:Cyan);
+            Readout(p,-71,"DEPOT / "+(warning.Length>0?warning:$"{now.Rain:0%} {SnowReading.Name(OceanWorld.World,x,z)}"),forecast,warning.Length>0?Gold:Cyan);
         }
 
         void Navigation(Panel p)

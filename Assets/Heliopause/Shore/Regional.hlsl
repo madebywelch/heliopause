@@ -5,6 +5,7 @@
 #include "Excavation.hlsl"
 #include "Sand.hlsl"
 #include "Relief.hlsl"
+#include "../Shaders/Snow.hlsl"
 float4 _TerrainFocus;
 float4 _GroundObserver; // Eye in ship-centred tangent metres when walking outside
 float _GroundCoverage;
@@ -244,7 +245,8 @@ float3 RegionalRock(float h, float footprint, float2 xz, float3 normal)
     float2 bands = ThermalBands(q,h,_WorldVariant);
     float lowland = smoothstep(.1,1.3,h)*smoothstep(.61,.96,normal.y);
     rock = lerp(rock,BiomeTint(region,_WorldVariant,bands)*(.58+.71*detail),.76*lowland);
-    return Canopy(rock,p,h,xz,normal,distanceToEye,region,bands);
+    rock = Canopy(rock,p,h,xz,normal,distanceToEye,region,bands);
+    return _Snow.x>.004 ? SnowOnLand(rock,h,normal.y,detail) : rock;
 }
 
 float3 RegionalLighting(float3 rock, float facing, float3 pos)

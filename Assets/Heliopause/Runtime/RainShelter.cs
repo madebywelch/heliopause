@@ -11,13 +11,16 @@ namespace Heliopause
     sealed class RainShelter : IDisposable
     {
         const int Width=512,Length=1024;
-        static readonly int Picture=Shader.PropertyToID("_RainShelter"),Frame=Shader.PropertyToID("_RainToShelter");
+        static readonly int View=Shader.PropertyToID("_ShelterView");
+        readonly int Picture,Frame;
         readonly CommandBuffer commands=new(){name="Rain shelter"};
         readonly RenderTexture picture;
         readonly Material water;
         readonly int pass;
         readonly Mesh cube;
 
+        // A lining drawn smaller than it is, where a gate stands open.
+        internal (BoxCollider part,Bounds room) Trim;
         // The box around the ship that is lined up with the rain.
         internal Vector3 Centre {get;private set;}
         internal Vector3 Along {get;private set;}
@@ -25,8 +28,9 @@ namespace Heliopause
         internal Vector3 Down {get;private set;}
         internal Vector3 Extent {get;private set;}
 
-        internal RainShelter(Material streaks)
+        internal RainShelter(Material streaks,string name="_RainShelter",string frame="_RainToShelter")
         {
+            (Picture,Frame)=(Shader.PropertyToID(name),Shader.PropertyToID(frame));
             water=streaks;
             pass=streaks.FindPass("Shelter");
             cube=Resources.GetBuiltinResource<Mesh>("Cube.fbx");
@@ -77,6 +81,7 @@ namespace Heliopause
             commands.SetRenderTarget(picture);
             commands.ClearRenderTarget(false,true,new Color(9,0,0));
             commands.SetGlobalMatrix(Frame,frame);
+            commands.SetGlobalMatrix(View,frame);
             foreach(var part in skin)
             {
                 if(!part.enabled) continue;
@@ -93,7 +98,8 @@ namespace Heliopause
             if(part is BoxCollider box)
             {
                 mesh=cube;
-                pose*=Matrix4x4.TRS(box.center,Quaternion.identity,box.size);
+                var room=box==Trim.part ? Trim.room : new Bounds(box.center,box.size);
+                pose*=Matrix4x4.TRS(room.center,Quaternion.identity,room.size);
             }
             else mesh=((MeshCollider)part).sharedMesh;
         }

@@ -19,6 +19,9 @@ namespace Heliopause
         // The home around the listener. A ship has its own rules below.
         public Hearing.Passage Home {get; set;}=Hearing.Passage.Open;
 
+        // How much new snow dulls the open air, from none to a deep cover.
+        public float Hush {get; set;}
+
         // Constant noise tires the ear. Every steady wind and rain bed, here,
         // in Soundscape and in ShipAcoustics, is held back by this much.
         internal const float Bed=.62f;
@@ -170,7 +173,7 @@ namespace Heliopause
             level = Mathf.MoveTowards(level,1,dt*3);
             float gain = ambience*level*Mathf.Sqrt(air.Density);
             // Thunder is brief and keeps its level.
-            float bed = gain*Bed;
+            float bed = gain*Bed*(1-.4f*Hush);
             float wet = Mathf.Sqrt(air.Rain);
             float inside = 1-Exposure;
             Level(Wind,bed*Exposure*.74f*breeze);
