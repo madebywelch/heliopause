@@ -177,7 +177,10 @@ Shader "Heliopause/Pressure glass"
                     half3 water=ImmersionLight(SampleSceneColor(screen),i.world,ray,max(0,reach),max(0,depth),bubbles);
                     water=lerp(water,specular,.032+.22*f);
                     water=lerp(water,glass,.58*fracture);
-                    return half4(lerp(pane,water,wet),lerp(opacity,1,wet));
+                    // Weigh each side by what it covers, or the clear pane's faint
+                    // reflection turns into a bright line along the water.
+                    float shown=lerp(opacity,1,wet);
+                    return half4(lerp(pane*opacity,water,wet)/shown,shown);
                 }
                 return half4(pane,opacity);
             }

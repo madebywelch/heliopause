@@ -179,12 +179,12 @@ namespace Heliopause
             float turned=0;
             var air=typeof(CrewSuit).GetField("lungs",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
             var bones=new Unity.Collections.NativeArray<SuitPose.Bone>(SuitPose.Bones,Unity.Collections.Allocator.Persistent);
-            foreach(var (velocity,crouch) in new[]{(Vector3.zero,false),(Vector3.forward*1.3f,false),(Vector3.forward*4,false),
+            foreach(var (velocity,crouch) in new[]{(Vector3.zero,false),(Vector3.forward*1.3f,false),(Vector3.forward*Footing.GroundSprint,false),
                 (Vector3.back*1.1f,false),(Vector3.right*1.2f,false),(new Vector3(-1,0,1),false),(Vector3.forward*.8f,true)})
             for(int i=0;i<90;i++)
             {
                 suit.Show(at,Quaternion.identity,12,velocity,false,crouch,1/60f);
-                mine.Step(velocity,true,crouch,12,i==0 && velocity==Vector3.zero,1/60f);
+                mine.Step(velocity,true,crouch,12,1,i==0 && velocity==Vector3.zero,1/60f);
                 SuitPose.Solve(mine,float2.zero,game.Feet.SuitRest,((Respiration)air.GetValue(suit)).Swell,bones,0);
                 if(i<30) continue;
                 var root=GameObject.Find("Crew 1").transform.Find("Walking suit");

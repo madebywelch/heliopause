@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -25,13 +26,6 @@ namespace Heliopause
             Call(Get(tools,"hand"),"Pose",0,0f,1f,0f);
             var left=Get(Get(tools,"cells"),"left");
             if(left!=null) Call(Get(left,"Grip"),"Pose",0,0f,1f,0f);
-            float clasp=(float)Get(Walk,"Clasp");
-            if(clasp>0) foreach(bool side in new[]{false,true})
-            {
-                var with=new object[]{side,null};
-                var palm=(Vector3)Walk.GetType().GetMethod("Hand",Instance).Invoke(Walk,with);
-                Call(Get(game.Feet,"rig"),"Grab",side,palm,clasp);
-            }
             Helmet(true);
             Vector3 was=game.eyes.transform.position;
             var look=game.eyes.transform.rotation;
@@ -42,8 +36,8 @@ namespace Heliopause
             game.eyes.fieldOfView=fov;
             var hud=game.GetComponent<Instruments>();
             hud.enabled=false;
-            // The cord is drawn as wide as this lens needs.
-            Call(Walk,"Draw",0f);
+            // The cord is drawn as wide as this lens needs, and where this frame has the hands.
+            Call(Walk,"Draw",Time.deltaTime);
             yield return Frames(40);
             while(ShaderUtil.anythingCompiling) yield return Frames(1);
             yield return Frames(3);
@@ -108,6 +102,18 @@ namespace Heliopause
             Station(0,up,height);
             var path=new Orbit(Math.Atan2(up.z,up.y),Math.Asin(up.x),0);
             Set("Path",path);
+        }
+
+        // The sun this high over the horizon below, from this side of the ship.
+        static void Lit(float height,float side)
+        {
+            var sun=Sunlight(0);
+            var a=Vector3.Cross(sun,Vector3.right).normalized;
+            var b=Vector3.Cross(sun,a).normalized;
+            float h=height*Mathf.Deg2Rad, s=side*Mathf.Deg2Rad;
+            var up=(sun*Mathf.Sin(h)+(a*Mathf.Cos(s)+b*Mathf.Sin(s))*Mathf.Cos(h)).normalized;
+            Station(0,up,145000);
+            Set("Path",new Orbit(Math.Atan2(up.z,up.y),Math.Asin(up.x),0));
         }
 
         static IEnumerator Until(string what,Func<bool> done,int limit,params Key[] keys)
@@ -242,7 +248,7 @@ namespace Heliopause
             yield return Until("the hook",()=>Phase=="Clipped",30);
         }
 
-        static bool HatchReady(this Expedition ship) => !ship.SideHatchOpen && !ship.OnSuit && Get(ship,"HatchRefusal")==null;
+        static bool HatchReady(this Expedition ship) => !ship.SideHatchOpen && !ship.OnSuit;
 
         static IEnumerator Climbed()
         {
@@ -303,6 +309,141 @@ namespace Heliopause
             Expect((bool)Get(Walk,"Gripping"),"a hand holds the hull");
             InputSystem.QueueStateEvent(hand,new UnityEngine.InputSystem.LowLevel.MouseState());
             yield return Frames(2);
+        }
+
+        // What a glove does to the rope, measured on what is drawn: how far the rope
+        // is from the middle of the closed palm, how far the glove has slid along
+        // it since it took the load, and how far each elbow is bent.
+        sealed class Pulls
+        {
+            readonly float[] taken={float.NaN,float.NaN};
+            internal float Gap, Slip, Straight, Bent=180, Close;
+            internal int Holds;
+            // How far each glove went about the wearer in the last frames, and the worst
+            // frame that stands out from the ones beside it.
+            readonly Vector3[] seen=new Vector3[2];
+            readonly Vector2[] steps=new Vector2[2];
+            internal float Jump;
+
+            internal string Read(object rig,object rope,object line)
+            {
+                string text="";
+                var path=(Vector3[])Get(line,"path");
+                var root=(Transform)Get(line,"root");
+                var fists=(Array)Get(rope,"fists");
+                for(int i=0;i<2;i++)
+                {
+                    bool left=i==1;
+                    var limb=Get(rig,left?"Left":"Right");
+                    var hand=Get(limb,"hand");
+                    if(hand==null) continue;
+                    var palm=((GameObject)Get(hand,"root")).transform;
+                    var glove=typeof(Expedition).Assembly.GetType("Heliopause.Glove");
+                    var closed=Enum.Parse(glove.GetNestedType("Shape",BindingFlags.NonPublic),"Rope");
+                    var grip=(UnityEngine.Pose)glove.GetMethod("Grip",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new[]{closed});
+                    var middle=root.InverseTransformPoint(palm.TransformPoint(new Vector3((left?-1:1)*grip.position.x,grip.position.y,grip.position.z)));
+                    var here=game.transform.InverseTransformPoint(palm.position);
+                    float step=seen[i]==Vector3.zero?0:(here-seen[i]).magnitude;
+                    if(steps[i].x>0 && step>0) Jump=Mathf.Max(Jump,steps[i].y-2*Mathf.Max(steps[i].x,step));
+                    steps[i]=new Vector2(steps[i].y,step);
+                    seen[i]=here;
+                    float gap=9;
+                    for(int k=1;k<path.Length;k++)
+                    {
+                        var d=path[k]-path[k-1];
+                        var near=path[k-1]+d*Mathf.Clamp01(Vector3.Dot(middle-path[k-1],d)/Mathf.Max(1e-9f,d.sqrMagnitude));
+                        gap=Mathf.Min(gap,(near-middle).magnitude);
+                    }
+                    Transform arm=(Transform)Get(limb,"arm"),elbow=(Transform)Get(limb,"elbow"),wrist=(Transform)Get(limb,"Wrist");
+                    float bend=Vector3.Angle(arm.position-elbow.position,wrist.position-elbow.position);
+                    string act=Get(fists.GetValue(i),"Act").ToString();
+                    float at=(float)Get(line,"Beyond")+Vector3.Distance((Vector3)Get(line,"Last"),middle);
+                    Straight=Mathf.Max(Straight,bend);
+                    Bent=Mathf.Min(Bent,bend);
+                    if(act=="Pull")
+                    {
+                        if(float.IsNaN(taken[i])) { taken[i]=at; Holds++; }
+                        Gap=Mathf.Max(Gap,gap);
+                        Slip=Mathf.Max(Slip,Mathf.Abs(at-taken[i]));
+                    }
+                    else taken[i]=float.NaN;
+                    text+=FormattableString.Invariant($" | {(left?"left":"right")} {act} rope {gap*1000:F1} mm from the palm, slid {(act=="Pull"?Mathf.Abs(at-taken[i])*1000:0):F1} mm, elbow {bend:F0}");
+                }
+                return text;
+            }
+
+            internal void Say(string label) => Log($"hands {label}: {Holds} holds, rope at most {Gap*1000:F1} mm from the middle of a closed palm, most slip {Slip*1000:F1} mm, elbows {Bent:F0} to {Straight:F0} degrees, no glove goes more than {Jump*1000:F1} mm beyond twice its neighbouring frames");
+        }
+
+        static IEnumerator Out(Vector3 waist)
+        {
+            yield return OpenDoor();
+            Call(Walk,"Begin",Vector3.zero);
+            Set(Walk,"at",waist);
+            Set(Walk,"speed",Vector3.zero);
+            yield return Turn(()=>new Vector3(3.6f,1.0f,-4.1f),70);
+            Set(Walk,"at",waist);
+            Set(Walk,"speed",Vector3.zero);
+        }
+
+        // A picture every tenth of a second from the pilot's own eyes, from the
+        // first reach on, in the sun, on the night side and close to the ship.
+        // Then the same from beside the pilot.
+        static IEnumerator Handed()
+        {
+            game.GetComponent<Instruments>().enabled=true;
+            Helmet(false);
+            var after=new GameObject("Afterwards").AddComponent<Afterwards>();
+            foreach(var (label,from,sunny,count) in new[]{("sun",new Vector3(16,2.2f,-1.5f),true,36),("shade",new Vector3(9.5f,1.6f,-3.4f),false,30),("near",new Vector3(7.6f,1.3f,-3.9f),true,34),("left",new Vector3(21,-1.5f,3.5f),true,24),("right",new Vector3(21,-1.5f,3.5f),true,24),("night",new Vector3(13,-2.5f,-9),true,24)})
+            {
+                if(!Wanted("tether-hands") && !Wanted("tether-hands-"+label)) continue;
+                InSpace(145000,.35f);
+                if(!sunny)
+                {
+                    // Behind the hull, with only the planet to light the gloves.
+                    var sun=Sunlight(0);
+                    var up=Vector3.Slerp(sun,-Vector3.Cross(sun,Vector3.right).normalized,.62f);
+                    Station(0,up,145000);
+                    Set("Path",new Orbit(Math.Atan2(up.z,up.y),Math.Asin(up.x),0));
+                }
+                // Across the line from either side, over a planet in full light, and none at all.
+                if(label=="left") Lit(20,215);
+                if(label=="right") Lit(20,35);
+                if(label=="night") Lit(-35,60);
+                yield return Out(from);
+                Log($"hands {label} sun comes from {-game.weather.daylight.transform.forward:F2} in the ship's frame, at {game.weather.daylight.intensity:F2}");
+                var numbers=new Pulls();
+                for(int i=0;i<count*3 && Phase!="Clipped";i++)
+                {
+                    string text="";
+                    after.Then=()=>text=numbers.Read(Get(game.Feet,"rig"),Get(Walk,"Rope"),Cord);
+                    yield return Turn(()=>new Vector3(3.6f,label=="near"?1.0f:-.2f,-4.1f),1,Key.F);
+                    if(ShaderUtil.anythingCompiling)
+                    {
+                        Time.timeScale=0;
+                        while(ShaderUtil.anythingCompiling) yield return Frames(1);
+                        yield return Frames(3);
+                        Time.timeScale=1;
+                    }
+                    if(i%3!=0) continue;
+                    Log($"hands {label} {i/30f:F1} s {Phase} {Pace.magnitude:F2} m/s{text}");
+                    Save($"hands-{label}-{i/3:00}");
+                }
+                numbers.Say(label);
+                Expect(numbers.Holds>1 && numbers.Gap<.012f && numbers.Slip<.012f && numbers.Straight<165 && numbers.Bent>38 && numbers.Jump<.03f,"gloves hold the rope "+label);
+                Press();
+                yield return Until("the deck",()=>Phase is "Clipped" or "Aboard",1500,Key.F);
+                Call(Walk,"Release");
+            }
+            if(!Wanted("tether-hands") && !Wanted("tether-hands-beside")) yield break;
+            InSpace(145000,.35f);
+            yield return Out(new Vector3(16,2.2f,-1.5f));
+            for(int i=0;i<16;i++)
+            {
+                yield return Turn(()=>new Vector3(3.6f,1.0f,-4.1f),i==0?20:4,Key.F);
+                yield return Beside($"hands-beside-{i:00}",Suit+new Vector3(-1.1f,.55f,1.75f),Suit+new Vector3(-.2f,.18f,0),44);
+            }
+            Call(Walk,"Release");
         }
 
         // The same climb over plates that a hard landing has driven in.
@@ -374,9 +515,9 @@ namespace Heliopause
             yield return Turn(()=>(Vector3)Get(Cord,"Last"),150,Key.F);
             stage.Name("hauling");
             Press(); yield return Frames(10);
-            for(int i=0;i<200;i++)
+            for(int i=0;i<330;i++)
             {
-                var to=(i<90 ? new Vector3(5.7f,1.7f,.4f) : new Vector3(4.95f,1.6f,.6f))-Suit;
+                var to=(i<220 ? new Vector3(5.7f,1.7f,.4f) : new Vector3(4.95f,1.6f,.6f))-Suit;
                 Call(Walk,"Shove",Vector3.ClampMagnitude(to*2,2.5f));
                 yield return Turn(()=>new Vector3(3,1.3f,.6f),1);
             }
@@ -436,6 +577,27 @@ namespace Heliopause
                     yield return Frames(2);
                 }
             }
+            // Two pulls of somebody else, a picture every fifth of a second.
+            var theirs=new Pulls();
+            var after=new GameObject("Afterwards").AddComponent<Afterwards>();
+            stage.Play("hauling",0,75);
+            stage.Playing=true;
+            for(int i=0;i<30;i++)
+            {
+                for(int k=0;k<2;k++)
+                {
+                    after.Then=()=>{ if(stage.Hands is var (rig,rope,line) && rig!=null) Log($"mate hands{theirs.Read(rig,rope,line)}"); };
+                    Press(); yield return Frames(1);
+                }
+                if(i%3!=2) continue;
+                stage.Playing=false;
+                var chest=stage.Where+stage.Turned*Vector3.up;
+                yield return Beside($"mate-hands-{i/3:00}",chest+stage.Turned*new Vector3(1.75f,.45f,1.2f),chest+stage.Turned*new Vector3(0,.1f,.25f),44);
+                stage.Playing=true;
+            }
+            stage.Playing=false;
+            theirs.Say("mate");
+            Expect(theirs.Holds>1 && theirs.Gap<.012f && theirs.Slip<.012f,"a crew mate holds the rope");
             // The whole of it, frame by frame, through the handover on the deck.
             stage.Play("steps");
             stage.Playing=true;
@@ -676,6 +838,7 @@ namespace Heliopause
         {
             deadline+=1800;
             if(Wanted("tether")) yield return Outing();
+            if(Wanted("tether-hands") || Wanted("tether-hands-sun") || Wanted("tether-hands-shade") || Wanted("tether-hands-near") || Wanted("tether-hands-beside")) yield return Handed();
             if(Wanted("tether-climb")) yield return Climbed();
             if(Wanted("tether-dent")) yield return Dented();
             if(Wanted("tether-mate")) yield return Mated();

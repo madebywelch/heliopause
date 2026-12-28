@@ -6,6 +6,14 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    // Looks at a frame once everything in it has its final place.
+    [DefaultExecutionOrder(32000)]
+    public sealed class Afterwards : MonoBehaviour
+    {
+        public Action Then;
+        void LateUpdate() { var then=Then; Then=null; then?.Invoke(); }
+    }
+
     // A crew mate outside, as another player sees them. One pilot plays the
     // walk and every frame of it is kept. Then it comes back through the wire
     // format as somebody else, while the player looks on from their own suit.
@@ -70,7 +78,7 @@ namespace Heliopause
             if(Playing) At=Mathf.Min(At+1,reel.Count-1);
             // A picture stops this ship. Another one would go on along its orbit.
             if(apart!=0 && !game.enabled) { display.Crowd(0); return; }
-            Present(Playing?Time.unscaledDeltaTime:0);
+            Present(Playing?Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime:0);
         }
 
         void Present(float dt)
@@ -121,6 +129,16 @@ namespace Heliopause
         }
 
         CrewSuit Suit(int peer) => View(peer) is object view ? (CrewSuit)view.GetType().GetField("suit",Hidden).GetValue(view) : null;
+
+        // The arms, the hands and the line of the mate, for whoever measures them.
+        public (object,object,object) Hands
+        {
+            get
+            {
+                object Of(string name) => typeof(CrewSuit).GetField(name,Hidden).GetValue(Suit(Mate));
+                return Suit(Mate)==null ? default : (Of("rig"),Of("rope"),Of("line"));
+            }
+        }
 
         public bool Crowded => game.Throng?.Ready(Throng.People)==true;
         public Vector3 Where { get { var v=View(Mate); return v==null?default:(Vector3)v.GetType().GetField("drawn",Hidden).GetValue(v); } }

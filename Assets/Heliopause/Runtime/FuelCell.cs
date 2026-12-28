@@ -6,7 +6,7 @@ namespace Heliopause
 {
     // Stored in saves and exchanged with the crew. Append only.
     public enum CellPlace : byte { Bay, Dock, Hands, Deck, Ground, Lost, Home }
-    public enum CellAction : byte { Take, Fit, SetDown, Recover }
+    public enum CellAction : byte { Take, Fit, SetDown, Recover, Spill }
 
     [Serializable]
     public sealed class FuelCell
@@ -248,7 +248,23 @@ namespace Heliopause
         public bool SetDown(int id,int revision,int peer,FuelCell spot)
         {
             var cell=Current(id,revision);
-            if(cell?.Place!=CellPlace.Hands || cell.Ship!=peer || spot.Place is not (CellPlace.Deck or CellPlace.Ground)) return false;
+            return cell?.Place==CellPlace.Hands && cell.Ship==peer && Lay(cell,spot);
+        }
+
+        // Out of an open door, or across the hold to where it stopped. Nobody's
+        // hands are in it. One that nobody saw land is lost until a depot finds it.
+        internal bool Spill(int id,int revision,FuelCell spot)
+        {
+            var cell=Current(id,revision);
+            if(cell?.Place is not (CellPlace.Deck or CellPlace.Hands)) return false;
+            if(spot.Place!=CellPlace.Lost) return Lay(cell,spot);
+            Move(cell,CellPlace.Lost,-1,0);
+            return true;
+        }
+
+        bool Lay(FuelCell cell,FuelCell spot)
+        {
+            if(spot.Place is not (CellPlace.Deck or CellPlace.Ground)) return false;
             var next=cell.Copy();
             next.Place=spot.Place;
             next.Position=spot.Position;

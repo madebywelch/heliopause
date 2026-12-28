@@ -34,6 +34,7 @@ namespace Heliopause
                 part.sharedMaterials=slots;
             }
             BubbleHelmet.Fit(suit,name=>Layer(name,pose),rest,owned);
+            Glove.Fit(suit,name=>Layer(name,pose),rest,owned);
         }
 
         Material Layer(string name,Matrix4x4 pose)
@@ -62,6 +63,8 @@ namespace Heliopause
             "HullDark"=>(Kind.Enamel,new Color32(50,55,62,255),.45f,0),
             "DarkSteel"=>(Kind.Metal,new Color32(92,90,87,255),.48f,1),
             "Steel"=>(Kind.Metal,new Color32(172,172,170,255),.62f,1),
+            // Silicone on the palms and fingertips, rubbed pale.
+            "GlovePad"=>(Kind.Rubber,new Color32(96,93,86,255),.32f,0),
             "Gaiter"=>(Kind.Rubber,new Color32(74,74,75,255),.30f,0),
             // Turned titanium keeps some of its own grey under any sky.
             "SuitAlloy"=>(Kind.Alloy,new Color32(158,155,149,255),.56f,.55f),

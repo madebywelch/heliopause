@@ -7,8 +7,9 @@ perf.py explain CACHE OUT        name the calls inside the longest traced frames
 perf.py report OUT               print the report again
 perf.py survey APP OUT SOURCE    visit every world and weather, renew SOURCE's Pipelines asset
 
-The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,trike,dunes,climb,sky,cost,snow and, only when named, flight), _CAP (60, or 0 for
-no limit), _SIZE, _WEATHER, _CLIMB, _TRACE, _SCALE (pixels per
+The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,trike,dunes,climb,sky,cost,snow,space,afloat and, only when named, flight), _CAP (60, or 0 for
+no limit), _SIZE, _WEATHER, _CLIMB, _TRACE, _SHOTS (1 saves live
+frames of space), _SCALE (pixels per
 axis during cost) and _WARM (1 keeps the compiled shaders of the
 last run). HELIOPAUSE_PERF_RELEASE=1 builds a release player, which times
 scripts honestly but names no markers. Do not use the machine during play.

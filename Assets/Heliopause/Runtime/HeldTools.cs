@@ -36,6 +36,7 @@ namespace Heliopause
             Grid=new(.08f,.275f,.305f),Amber=new(1,.58f,.17f);
         public Tool Current {get;private set;}
         public bool Visible => Current!=Tool.None;
+        internal bool Burdened => cells.Carrying;
         public Transform Screen => display.Mount;
         public string Reading {get;private set;}
 
@@ -318,7 +319,11 @@ namespace Heliopause
             float raised=SmoothStep(0,1,lift);
             var grip=new Vector3(Min(.28f,.243f*span),
                 half*(-.123f-.57f*(1-raised)+.016f*sway*Sin(2*phase)),.551f);
-            var attitude=Quaternion.Euler(-7,-16,2.5f*sway*Cos(phase));
+            // The arm gives where the weight wants to go on. The eye does not.
+            float give=game.Settings.Motion;
+            var heave=game.Feet.Heave;
+            grip+=new Vector3(heave.x-.6f*game.Feet.Trail,-.4f*heave.magnitude,.8f*heave.z)*(.045f*give);
+            var attitude=Quaternion.Euler(-7+7*give*heave.z,-16-6*give*game.Feet.Trail,2.5f*sway*Cos(phase)-7*give*heave.x);
             Retract(eye,grip,attitude,FreightCase.Size*.5f,FreightCase.Handle,scale,dt);
             mount.localPosition=grip*clearance;
             mount.localScale=Vector3.one*(scale*clearance);

@@ -61,7 +61,7 @@ namespace Heliopause
             w.Write(q.Id); w.Write(q.Revision);
             w.Write((byte)q.Action); w.Write((byte)q.Place); w.Write((ushort)q.Slot); w.Write(q.Ship);
             w.Write(q.Found); w.Write(q.FoundRevision);
-            if(q.Action==CellAction.SetDown)
+            if(q.Action is CellAction.SetDown or CellAction.Spill)
             {
                 var spot=q.Spot.Copy();
                 spot.Id=q.Id; // Only the place is read. The rest has to be well formed.
@@ -76,8 +76,8 @@ namespace Heliopause
             if(r.BaseStream.Length-r.BaseStream.Position<RequestBytes) return false;
             q=new CellRequest { Id=r.ReadInt32(), Revision=r.ReadInt32(), Action=(CellAction)r.ReadByte(),
                 Place=(CellPlace)r.ReadByte(), Slot=r.ReadUInt16(), Ship=r.ReadInt32(), Found=r.ReadInt32(), FoundRevision=r.ReadInt32() };
-            if(q.Id<=0 || q.Revision<0 || q.Action>CellAction.Recover || q.Place>CellPlace.Home) return false;
-            return q.Action!=CellAction.SetDown || Read(r,out q.Spot);
+            if(q.Id<=0 || q.Revision<0 || q.Action>CellAction.Spill || q.Place>CellPlace.Home) return false;
+            return q.Action is not (CellAction.SetDown or CellAction.Spill) || Read(r,out q.Spot);
         }
 
         internal static byte[] Encode(Kind kind,IReadOnlyList<FuelCell> list)
@@ -94,9 +94,13 @@ namespace Heliopause
         internal CellRefusal Request(in CellRequest q)
         {
             if(crew.IsHost) return Decide(crew.Me,q);
-            if(Time.unscaledTime<waiting) return CellRefusal.None;
-            waiting=Time.unscaledTime+Patience;
-            reaching=q.Action!=CellAction.Recover;
+            // Hands wait for an answer. What fell out of a door has already gone.
+            if(q.Action!=CellAction.Spill)
+            {
+                if(Time.unscaledTime<waiting) return CellRefusal.None;
+                waiting=Time.unscaledTime+Patience;
+            }
+            reaching=q.Action is not (CellAction.Recover or CellAction.Spill);
             // The host checks the reach of a suit it saw a moment ago, and
             // hands over the charge it was last told.
             Meter();
@@ -249,6 +253,9 @@ namespace Heliopause
             var deck=Pilot(actor.Aboard);
             if(cell==null || deck==null || actor.Frame.Lost) return CellRefusal.Moved;
             if(q.Action==CellAction.Recover) return actor.Sounder && actor.FreightLanded?CellRefusal.None:CellRefusal.Room;
+            if(q.Action==CellAction.Spill)
+                return cell.Place==CellPlace.Deck ? cell.Ship==actor.Peer ? CellRefusal.None : CellRefusal.Reach :
+                    cell.Place==CellPlace.Hands && Pilot(cell.Ship)?.Aboard==actor.Peer ? CellRefusal.None : CellRefusal.Moved;
             var bikes=game.Crew.Get<CrewTrikes>();
             if(actor.Frame.Seated || bikes?.Riding(actor.Peer)==true) return CellRefusal.Seated;
             if(q.Action==CellAction.Take)

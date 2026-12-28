@@ -125,7 +125,7 @@ namespace Heliopause
         public bool Paused { get; private set; }
         // The deck is judged by where the boots are. Adrift they can point anywhere,
         // also through the roof, and nobody out there is ever inside.
-        public bool Outside => Walk?.State==Spacewalk.Phase.Adrift || (Model ?
+        public bool Outside => Walk?.State==Spacewalk.Phase.Adrift || Fall?.Active==true || (Model ?
             KestrelWalk.Outside(transform.position,ObservedRamp!=null) : Engineering.Outside(transform.position));
         public bool InOrbit {get;private set;}
         public CargoRamp CargoRamp {get;private set;}
@@ -158,7 +158,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat=KestrelLounge.Aft;
         float WindowYaw => Model ? -90 : 69;
-        enum Use { None, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home }
+        enum Use { None, Return, Dig, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home }
         Use focus;
 
         void Start()
@@ -198,6 +198,7 @@ namespace Heliopause
             suitFinish=new SuitFinish(suit);
             Feet=new Footing(this,motor);
             Walk=new Spacewalk(this,motor);
+            Fall=new Overboard(this,motor);
             if(Model && suit) pilotSeat=PilotSeat.Install(this);
             if(suit) suitSkin=new SuitSkin(suit);
             if(pilot) pilotSkin=new SuitSkin(pilot);
@@ -375,6 +376,7 @@ namespace Heliopause
             Home?.Dispose();
             Walk?.Dispose();
             mist?.Dispose();
+            foreach(var item in castoffs) item.Dispose();
             Cells?.Dispose();
             Visor.Dispose();
             waters?.Dispose();
@@ -537,6 +539,7 @@ namespace Heliopause
                     pitch=Mathf.Lerp(pitch,HelmPitch,1-Mathf.Exp(-8*dt));
                 }
                 else if(Walk.Floating) Walk.Look(new Vector2(look.x,rise));
+                else if(Fall.Loose) Fall.Look(new Vector2(look.x,rise));
                 else if(!ChangingSeat)
                 {
                     yaw += look.x;
@@ -565,14 +568,17 @@ namespace Heliopause
             }
             // Adrift the suit has no floor to stand on and picks its own up.
             if(Walk.Floating) Walk.Steer(k,!weatherInput);
-            else
+            else if(!Fall.Loose)
             {
                 if(Seat!=Station.Berth) transform.rotation=Seat==Station.Walking ? Feet.Facing(yaw) : Quaternion.Euler(0,yaw,0);
                 if(Seat==Station.Walking && !ChangingSeat) Feet.Walk(k,dt,!Exterior);
                 if(Seat!=Station.Berth) eyes.transform.localRotation=Quaternion.Euler(pitch,0,0);
                 Walk.Depart(Seat==Station.Walking && !ChangingSeat && k.Down(Act.Jump));
+                Fall.Depart();
             }
+            if(k.Down(Act.SendOff)) SendOn();
             Focus();
+            if(focus==Use.Return && k.Down(Act.Use)) GoBack();
             if(Prompt.Length==0 && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
             // With the builder or a kit in hand a click places. E still uses.
             Build.Handle(k,dt,!weatherInput && !Exterior && !ChangingSeat);
@@ -624,14 +630,16 @@ namespace Heliopause
         // Reading the map or writing stands still. Gravity and a moving ramp do not.
         void StandStill()
         {
-            if(Lost || Seat!=Station.Walking || ChangingSeat || Walk.Floating) return;
+            if(Lost || Seat!=Station.Walking || ChangingSeat || Walk.Floating || Fall.Loose) return;
             Feet.Walk(Vector3.zero,false,false,Feet.Crouched,Time.deltaTime,false);
             Walk.Depart(false);
+            Fall.Depart();
         }
 
         void Simulate(Hands k,float dt)
         {
             if(Seat==Station.Window && Crew.SeatBusy(windowSeat)) SetStation(Station.Walking);
+            Fall.Read();
             if(!Crew.Visiting)
             {
                 // Reversing direction during the closing stroke must leave an exit.
@@ -640,23 +648,25 @@ namespace Heliopause
                 {
                     float x = transform.position.x;
                     bool crossed = boarding ? x < (Model?2.1f:1.1f) : x > (Model?3.3f:2.65f);
-                    if ((doorsLocked || crossed) && !HatchBlocked) RequestHatch(false);
+                    if ((doorsLocked || crossed && !Fall.Active) && !HatchBlocked) RequestHatch(false);
                 }
                 TickSpaceDoor(dt);
                 slide = Mathf.MoveTowards(slide,open ? 1 : 0,dt*.85f);
                 MoveHatch();
                 CargoRamp?.Tick(this,dt,RampRequested);
                 TickTrike(k,dt);
-                if(Seat==Station.Walking && !ChangingSeat && !Walk.Floating) Feet.Ride(CargoRamp);
+                if(Seat==Station.Walking && !ChangingSeat && !Walk.Floating && !Fall.Active) Feet.Ride(CargoRamp);
                 Flight(k,dt);
             }
             else Blow(dt);
             if(k==null) Walk.Rest();
             Walk.Tick(dt);
             damage.DriftGear(dt);
+            TickCastoffs(dt);
             LifeSupport(dt);
             if(Seat==Station.Berth && Bunk.Tick(dt,ref yaw,ref pitch)) Seat=Station.Walking;
             weather.Simulate(this,dt);
+            Fall.Tick(dt);
             Exposure.Tick(this,dt);
             Waters.Tick(dt);
             Visor.Tick(this,dt);
@@ -692,9 +702,33 @@ namespace Heliopause
 
         void Focus()
         {
+            Aim();
+            if(!ChangingSeat && !Exterior && (Walk.Left || Fall.Loose || (Fall.Afoot || Astray) && focus==Use.None)) OfferReturn();
+        }
+
+        // In the water beside a ship that floats, and clear of her.
+        const float Clear=20;
+        bool Astray => Afloat && Outside && Seat==Station.Walking && Feet.Water>.05f && transform.position.sqrMagnitude>Clear*Clear;
+
+        // Nobody whom the ship has left behind is stuck there.
+        void OfferReturn()
+        {
+            focus=Use.Return;
+            // Full hands have a line of their own, and it must not hide this one.
+            Prompt=(Fall.AtDoor(out _) ? "E   Climb aboard" : "E   Emergency return to the ship")+(Prompt.Length>0 ? "     "+Prompt : "");
+        }
+
+        void GoBack()
+        {
+            if(Fall.AtDoor(out var deck)) Alight(deck,yaw,pitch);
+            else Rescue();
+        }
+
+        void Aim()
+        {
             focus = Use.None;
             Prompt = "";
-            if (ChangingSeat || Exterior || Walk.Floating) return;
+            if (ChangingSeat || Exterior || Walk.Floating || Fall.Loose) return;
             if (Seat != Station.Walking)
             {
                 focus = Use.Rise;
@@ -704,6 +738,8 @@ namespace Heliopause
             {
                 var ray=new Ray(eyes.transform.position,eyes.transform.forward);
                 if(AimWreck(ray)) return;
+                // Full hands have prompts of their own, and in the sea they must not hide the way out.
+                if(Feet.Water>.05f && AimLadder()) return;
                 if(AimCell(ray)) return;
                 if(AimBed(ray) || AimVehicle(ray)) return;
                 if(AimFreight(ray)) return;
@@ -717,16 +753,15 @@ namespace Heliopause
                 bool aperture=open && Mathf.Abs(ray.direction.x)>.35f &&
                     (Model?steps.HatchBounds:new Bounds(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f))).IntersectRay(ray,out float d)
                     && d>0 && d<2.45f && (!hit || surface.distance>d);
-                bool grounded=!InOrbit && !WaterSite && !Hovering, space=InOrbit && Model;
                 bool recall=Model && steps.ReachShutter(ray,contact?surface.distance:reach);
-                if((recall || aperture || hit && surface.collider==seal) && (grounded || open || space || NeedsService))
+                if(recall || aperture || hit && surface.collider==seal)
                 {
                     focus=Use.Hatch;
-                    if(grounded || open || space) Prompt=DoorsLocked && Crew.Visiting?"Locked at helm":
-                        open?"E   Close hatch":space?SpacePrompt(ShipAir.Room.Cabin):!steps.CanOpen?steps.HatchHint:
+                    Prompt=DoorsLocked && Crew.Visiting?"Locked at helm":
+                        open?"E   Close hatch":Aloft?SpacePrompt(ShipAir.Room.Cabin):!steps.CanOpen?steps.HatchHint:
                         DoorsLocked?"E   Open hatch and unlock":
                         steps.Fallback?"E   Open hatch     Check drop":"E   Open hatch";
-                    if(NeedsService && !Crew.Visiting) Prompt+=(Prompt.Length>0?"      ":"")+"F   "+damage.PatchAction;
+                    if(NeedsService && !Crew.Visiting) Prompt+="      F   "+damage.PatchAction;
                 }
                 else if(ObservedRamp is CargoRamp ramp && ramp.Aim(ray))
                 {
@@ -737,8 +772,7 @@ namespace Heliopause
                         blocked ? "Stand clear of the stern ramp" :
                         ramp.Moving ? "E   Reverse stern ramp" :
                         ramp.Open ? "E   Raise and seal stern ramp" :
-                        !FreightLanded && !CargoRamp.Airborne(this) ? "Land on dry ground to open the stern" :
-                        InOrbit?SpacePrompt(ShipAir.Room.Cargo):
+                        Aloft?SpacePrompt(ShipAir.Room.Cargo):
                         DoorsLocked?"E   Lower stern ramp and unlock":"E   Lower stern ramp";
                     Prompt+=WinchPrompt;
                 }
@@ -852,6 +886,7 @@ namespace Heliopause
             if(Bay.CargoDoor?.Open==true) Bay.CargoDoor.Toggle();
             RequestHatch(false);
             RampRequested=false;
+            venting=0;
             doorsLocked=true;
             return true;
         }
@@ -871,11 +906,10 @@ namespace Heliopause
             }
             if(!RampRequested && !CargoRamp.CanDeploy(this))
             {
-                Notify(FreightLanded ? "Something solid is blocking the stern ramp" :
-                    CargoRamp.Airborne(this) ? "Clear the stern deployment path" : "Land on dry ground first");
+                Notify("Something solid is blocking the stern ramp");
                 return false;
             }
-            if(!RampRequested && InOrbit && CargoRamp.Safe) return OpenToSpace(ShipAir.Room.Cargo);
+            if(!RampRequested && Aloft && CargoRamp.Safe && Presses(ShipAir.Room.Cargo)) return OpenToSpace(ShipAir.Room.Cargo);
             if(!RampRequested)
             {
                 doorsLocked=false;
@@ -887,8 +921,7 @@ namespace Heliopause
 
         void ToggleHatch()
         {
-            if(!open && InOrbit && Model) { OpenToSpace(); return; }
-            if (!open && (InOrbit || WaterSite || Hovering)) return;
+            if(!open && Aloft) { OpenToSpace(); return; }
             if(!open && !steps.CanOpen)
             {
                 steps.Deploy();
@@ -975,7 +1008,7 @@ namespace Heliopause
         public void HelmAction(string action)
         {
             if (Seat!=Station.Helm || Lost) return;
-            if(Route.Active)
+            if(Route.Active && action!="Ramp")
             {
                 if(action=="Jump")
                 {
@@ -985,7 +1018,8 @@ namespace Heliopause
                 }
                 return;
             }
-            if(!Power.Live) return;
+            // The stern has a pump of its own, as its hand control has always shown.
+            if(!Power.Live && action!="Ramp") return;
             if(action=="Ramp")
             {
                 if(CargoRamp==null || Crew.Visiting) return;
@@ -1107,7 +1141,6 @@ namespace Heliopause
                 }
                 return;
             }
-            if(action=="Jump" && DoorOpen) { Notify("SEAL REQUIRED FOR WARP"); return; }
             if(action!="Jump") return;
             if(!InOrbit) { Notify("CLIMB ABOVE ATMOSPHERE"); return; }
             if(PowerPercent<Transfer.WarpReserve) { Notify("LOW WARP RESERVE"); return; }
@@ -1127,9 +1160,19 @@ namespace Heliopause
                     GearDown=false;
                     StopTurn(Rotation);
                     sounds.Warp(true);
+                    WarnOpen();
                 }
             }
             else if(!Route.RequestAssist(this)) Notify("ROUTE BLOCKED");
+            else WarnOpen();
+        }
+
+        // Once for every warp that is asked for. The turn to its course is part of it.
+        bool warned;
+        void WarnOpen()
+        {
+            if((Route.Assisting || !warned) && OpenDoors is string open) Notify(open,4);
+            warned=Route.Assisting;
         }
 
         void EndTransfer()
@@ -1286,8 +1329,14 @@ namespace Heliopause
             else if(InOrbit)
             {
                 Translation=AtLimit ? new(side,lift,0) : input;
+                var coasting=Walk.Left ? Path.Preview() : null;
                 float course=ProximityFlight.Fly(Path,Rotation,input,SpeedCap,Holding,elapsed,epoch:epoch,spool:EngineSpool,
                     accelerationScale:mass.AccelerationScale*BoostGain,dragScale:mass.DragScale,boost:Boosting);
+                if(coasting!=null)
+                {
+                    coasting.Propagate(elapsed,.5,epoch);
+                    Walk.Leave(Path.LocalVelocity-coasting.LocalVelocity);
+                }
                 if(Path.World==OceanWorld.World) FollowCourse(course);
                 if(Path.World!=OceanWorld.World)
                 {
@@ -1349,6 +1398,7 @@ namespace Heliopause
             if(damage.Integrity<=0 && EngineOn) IsolateDrive();
             var relative=InOrbit?Vector3.zero:Quaternion.Inverse(Rotation)*(Local.Velocity-weather.Airflow.Wind);
             damage.AirLoad(InOrbit?0:Squall.DensityAt(Altitude),relative,dt);
+            Strain(dt);
             // The struts still carry air loads until physically folded. Leave
             // them extended while supporting a crash, even on a fast slide.
             if(GearDown && damage.Integrity>0 && damage.LegsIntact>0 &&
@@ -1359,6 +1409,7 @@ namespace Heliopause
                 Notify("Landing gear retracting",2);
                 SwitchSound(false);
             }
+            warned&=Route.Assisting;
             if(InOrbit) Route.Observe(Path,Attitude,Crew?.Active==true?Warp:1);
             else if(Altitude>2400) Route.Track(Latitude,SurfaceAngle,Altitude);
             if((oldHeight<Squall.AtmosphereTop)!=(Altitude<Squall.AtmosphereTop) && envelope)

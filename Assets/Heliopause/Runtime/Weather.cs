@@ -94,6 +94,7 @@ namespace Heliopause
         void Rain(Expedition game, Vector3 relativeWind, Quaternion inverse, float amount, float dt)
         {
             if(game.Model && !pressureShell) UseVessel(game,game.Model);
+            if(!game.Model && sea.Decks.Own==null) BoardOldRig(game);
             if(vessel && vessel.IsSounder) WeatherShell.Gate(game.ObservedRamp);
             if(!Contact) Drench(game);
             // Flakes that melt on the panes go through the same beads as rain.
@@ -181,10 +182,12 @@ namespace Heliopause
             Shader.SetGlobalVectorArray("_Weather",weatherDomains);
             Shader.SetGlobalVectorArray("_Bank",banks);
             Shader.SetGlobalVectorArray("_Gyre",gyres);
+            Synoptic.Upload(Airflow.Seconds);
             OchreStorms.Upload(Airflow.Seconds);
             Shader.SetGlobalVector("_Aerosols",aerosols);
             Shader.SetGlobalVector("_AirMass",new Vector4(air.Wind.x,air.Wind.z,Airflow.Seconds,atmosphere));
-            var relativeWind = air.Wind - game.Local.Velocity;
+            // Whoever falls has a wind of their own.
+            var relativeWind = air.Wind - (game.Fall?.Loose==true ? game.Fall.Speed : game.Local.Velocity);
             var wind = inverse * Vector3.ClampMagnitude(relativeWind, 36);
             Shader.SetGlobalVector("_Gust", new Vector4(wind.x, wind.y, wind.z, wind.magnitude));
             // Keep the offshore current bands and shoreline ripples coherent
@@ -212,9 +215,9 @@ namespace Heliopause
             // the physical origin for landing gear, spray and engine wash.
             GroundObserver = new Vector2(observer.x, observer.z);
             Shader.SetGlobalVector("_GroundObserver", observer);
-            islands.Update(east, north, height, inverse, game.Local.Velocity, observer, air.Wind, air.Rain);
+            islands.Update(east, north, height, inverse, game.Local.Velocity, observer, air.Wind, air.Rain, game.Fall?.Active==true ? eyeAltitude : float.PositiveInfinity);
             Crash.Press(game);
-            bool nearby = altitude < OceanWorld.LocalRange;
+            bool nearby = (game.Fall?.Active==true ? Mathf.Min(altitude, eyeAltitude) : altitude) < OceanWorld.LocalRange;
             if (sea.gameObject.activeSelf != nearby) sea.gameObject.SetActive(nearby);
             if (nearby)
                 sea.Simulate(east, north, height, rotation, game.Local.Velocity, exhaust, Airflow, dt, observer);
@@ -317,7 +320,8 @@ namespace Heliopause
             VesselLighting.Ambient(inverse*Vector3.up,
                 Color.Lerp(Color.Lerp(sky,new Color32(141,87,74,255),twilight*.63f),drift*1.06f,white*skylight),
                 Color.Lerp(new Color32(23,29,44,255),Color.Lerp(Color.Lerp(equator,new Color(.59f,.62f,.69f),fair),drift,white),skylight),
-                Color.Lerp(new Color32(11,13,20,255),Color.Lerp(Color.Lerp(ground,new Color(.37f,.31f,.24f),fair),drift*.82f,white),skylight),space);
+                Color.Lerp(new Color32(11,13,20,255),Color.Lerp(Color.Lerp(ground,new Color(.37f,.31f,.24f),fair),drift*.82f,white),skylight),space,
+                PlanetShine(star.Direction.y,star.Irradiance,dust)*space,altitude);
             // The live cube already darkens with the sky it shows.
             RenderSettings.reflectionIntensity = radiance?.Ready==true ? 1 : reflection*Mathf.Lerp(.16f,1,skylight);
             Color clearSun = Color.Lerp(Color.Lerp(sun,new Color32(255,211,154,255),dust),
@@ -356,6 +360,16 @@ namespace Heliopause
                 RenderSettings.fogDensity, Mathf.Max(2,Mathf.Lerp(15,5,air.Frozen)-air.Wind.y)));
         }
 
+        // Sunlight that the land and the clouds below throw back into orbit, as linear
+        // radiance. Averaged over what is in sight from there, so it fades towards the
+        // night side and does not end where the sun sets under the ship.
+        static Color PlanetShine(float elevation,float irradiance,float dust)
+        {
+            const float sight=.34f;
+            float lit=elevation>sight ? elevation : elevation<-sight ? 0 : (elevation+sight)*(elevation+sight)/(4*sight);
+            return Color.Lerp(new Color(.24f,.30f,.41f),new Color(.40f,.29f,.20f),dust)*(1.66f*irradiance*lit);
+        }
+
         // Boarding another airframe keeps the player's walking rig but
         // changes the shell used by rain, leaves, spray and the ocean.
         internal void UseVessel(Expedition game,KestrelModel model)
@@ -371,9 +385,14 @@ namespace Heliopause
             }
             if(pressureShell) Destroy(pressureShell);
             vessel=model;
-            pressureShell=WeatherShell.Build(model,sea);
+            pressureShell=WeatherShell.Build(model);
+            sea.Decks.Board(model.Type.Name,() => HullVolume.Of(model));
             BindShell();
         }
+
+        // The old rig's hull and cabin stand in the scene, not in a ship file.
+        void BoardOldRig(Expedition game) => sea.Decks.Board("Surveyor",
+            () => HullVolume.Of("Surveyor",game.damage.skin.transform,game.avionics.transform));
 
         void BindShell()
         {

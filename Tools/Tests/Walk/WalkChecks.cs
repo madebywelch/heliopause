@@ -1,0 +1,695 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Object=UnityEngine.Object;
+
+namespace Heliopause
+{
+    // How it feels to walk, in numbers. First the bare curves, then the real
+    // controller on a course of boxes, then a played walk through the ship.
+    // Run HELIOPAUSE_FREIGHT_TEST=walk Tools/Tests/Freight/freight-tests.sh.
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+    public static class WalkChecks
+    {
+        const string Running="Heliopause.WalkTests";
+        const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+        const float Hand=.18f, Tick=1f/60;
+        static Expedition game;
+        static Footing feet;
+        static Transform body;
+        static CharacterController motor;
+
+        public static void Start()
+        {
+            SessionState.SetBool(Running,true);
+            EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
+            ShaderUtil.allowAsyncCompilation=false;
+            QualitySettings.realtimeReflectionProbes=false;
+            EditorApplication.EnterPlaymode();
+        }
+
+        [InitializeOnLoadMethod]
+        static void Register() => EditorApplication.playModeStateChanged+=state=>
+        {
+            if(state!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Running,false)) return;
+            game=Object.FindAnyObjectByType<Expedition>();
+            game.StartCoroutine(Run());
+        };
+
+        static bool failed;
+        static void Check(bool ok,string what)
+        {
+            Debug.Log((ok?"PASS ":"FAIL ")+what);
+            failed|=!ok;
+        }
+        static void Say(FormattableString line) => Debug.Log("WALK "+FormattableString.Invariant(line));
+
+        static IEnumerator Run()
+        {
+            yield return null;
+            yield return new WaitForSeconds(1);
+            feet=game.Feet;
+            body=game.transform;
+            motor=game.GetComponent<CharacterController>();
+            typeof(Expedition).GetMethod("SetStation",Hidden).Invoke(game,new object[]{Expedition.Station.Walking});
+            yield return new WaitForSeconds(1);
+            game.enabled=false;
+            var settled=game.Rotation;
+            foreach(Action part in new Action[]{Curves,Rates,HipsAndBoots,Course,Walls,Slopes,Ledges,Soles,Land,Precise,Tour,Treads,Allocations})
+            {
+                try { part(); }
+                catch(Exception error) { Check(false,part.Method.Name+" "+error); }
+                game.StopTurn(settled);
+                yield return null;
+            }
+            if(!failed) Debug.Log("PASS completed");
+            EditorApplication.Exit(failed?1:0);
+        }
+
+        // ---- The bare curves
+
+        static (float time,float way) Until(Legs legs,ref Vector3 speed,Vector3 wanted,float dt,Func<Vector3,bool> done)
+        {
+            float time=0,way=0;
+            while(time<5 && !done(speed)) { way+=legs.Drive(ref speed,wanted,dt).magnitude; time+=dt; }
+            return (time,way);
+        }
+
+        static void Curves()
+        {
+            const float dt=1f/960;
+            foreach(var style in new[]{WalkStyle.New,WalkStyle.Heavy})
+            foreach(var (place,deck,gravity,walk,sprint) in new[]{("deck",true,9.81f,1.76f,3.744f),("Vesper",false,1.80f,2.65f,5.52f),
+                ("Lumen",false,1.57f,2.65f,5.52f),("Ochre",false,1.35f,2.65f,5.52f),("Rime",false,1.13f,2.65f,5.52f)})
+            foreach(float pace in new[]{walk,sprint})
+            {
+                var legs=Legs.For(deck,gravity,1,style);
+                Vector3 ahead=Vector3.forward*pace, v=Vector3.zero, first=Vector3.zero;
+                legs.Drive(ref first,ahead,Tick);
+                var up=Until(legs,ref v,ahead,dt,x=>x==ahead);
+                var stop=v; var halt=Until(legs,ref stop,Vector3.zero,dt,x=>x==Vector3.zero);
+                var back=v; var still=Until(legs,ref back,-ahead,dt,x=>x.z<=0); var turned=Until(legs,ref back,-ahead,dt,x=>x==-ahead);
+                var side=v; float slow=pace; var corner=Until(legs,ref side,Vector3.right*pace,dt,x=> { slow=Mathf.Min(slow,x.magnitude); return x==Vector3.right*pace; });
+                Say($"curve {style} {place} {pace:F2} m/s | first frame {first.z:F2} m/s | full after {up.time:F2} s | stops in {halt.time:F2} s and {halt.way:F2} m | reverses in {still.time:F2}+{turned.time:F2} s | corner {corner.time:F2} s, slowest {slow:F2} m/s");
+                if(style==WalkStyle.Heavy) continue;
+                bool run=pace==sprint;
+                Check(first.z>.5f && first.z<1.2f && up.time<(deck?run?.40f:.13f:run?1.0f:.32f),$"{place} at {pace:F2} moves on the first frame and is at full speed after {up.time:F2} s");
+                Check(halt.way<(deck?run?.60f:.11f:run?2.3f:.45f) && still.time>.09f,$"{place} at {pace:F2} stops within two steps, {halt.way:F2} m, and a reversal takes {still.time+turned.time:F2} s");
+            }
+            float Slide(float gravity) { var v=Vector3.forward*5.52f; return Until(Legs.For(false,gravity,1,WalkStyle.New),ref v,Vector3.zero,dt,x=>x==Vector3.zero).way; }
+            Check(Slide(1.13f)>Slide(1.35f) && Slide(1.35f)>Slide(1.57f) && Slide(1.57f)>Slide(1.80f),$"a lighter world stops later, {Slide(1.13f):F2} m on Rime and {Slide(1.80f):F2} m on Vesper");
+            float P(float x,float z) => Legs.Pace(new Vector3(x,0,z).normalized,2.65f,5.52f);
+            Say($"pace, sprinting: ahead {P(0,1):F2}, diagonal {P(1,1):F2}, sideways {P(1,0):F2}, back {P(0,-1):F2}");
+            Check(P(0,1)==5.52f && P(1,1)>5 && Mathf.Abs(P(1,0)-2.2525f)<.001f && Mathf.Abs(P(0,-1)-1.855f)<.001f && Legs.Pace(Vector3.zero,1,2)==0,"nobody sprints sideways or backwards");
+            Check(Mathf.Abs(Legs.Pace(Vector3.forward*.4f,2.65f,2.65f)-2.65f)<.001f,"half a stick is half of the pace, through the length of the input");
+        }
+
+        // The same keys at 30, 60 and 120 frames a second.
+        static void Rates()
+        {
+            Vector3 Key(float t) => t<.5f ? Vector3.forward*5.52f : t<1 ? Vector3.right*5.52f : t<1.5f ? new Vector3(-1.9f,0,-1.9f) : t<2 ? Vector3.zero : Vector3.left*2.25f;
+            foreach(bool deck in new[]{true,false})
+            {
+                Vector3[] at=new Vector3[4];
+                float[] full=new float[4];
+                int k=0;
+                foreach(int rate in new[]{30,60,120,960})
+                {
+                    var legs=Legs.For(deck,1.35f,1,WalkStyle.New);
+                    var v=Vector3.zero;
+                    for(int i=0;i<rate*5/2;i++) { var step=legs.Drive(ref v,Key((i+.5f)/rate),1f/rate); at[k]+=step; full[k]+=step.magnitude; }
+                    k++;
+                }
+                float worst=0;
+                for(int i=0;i<3;i++) worst=Mathf.Max(worst,(at[i]-at[3]).magnitude/full[3]);
+                Check(worst<.02f,$"30, 60 and 120 frames a second end the same walk {worst:P2} of the way apart, deck {deck}, {full[3]:F2} m");
+            }
+            float[] low=new float[3], left=new float[3];
+            int n=0;
+            foreach(int rate in new[]{30,60,120})
+            {
+                var knees=new Knees();
+                knees.Land(2.4f);
+                for(int i=0;i<rate/10*4;i++)
+                {
+                    knees.Tick(i<rate/10?.2f/(rate/10):0,1f/rate);
+                    if(i==rate/10-1) low[n]=knees.Bend;
+                    if(i==rate/5-1) left[n]=knees.Step;
+                }
+                n++;
+            }
+            Say($"knees after .1 s {low[0]:F4} {low[1]:F4} {low[2]:F4}, step left after .2 s {left[0]:F4} {left[1]:F4} {left[2]:F4}");
+            Check(Mathf.Abs(low[0]/low[2]-1)<.02f && Mathf.Abs(left[0]/left[2]-1)<.02f,"knees bend alike at every frame rate");
+        }
+
+        static void HipsAndBoots()
+        {
+            // A boot that stands moves back exactly as fast as the body goes on.
+            float slip=0;
+            foreach(float pace in new[]{.6f,1.76f,2.65f,3.744f,5.52f})
+            foreach(float lope in new[]{1,Legs.Lope(1.8f),Legs.Lope(1.13f)})
+            {
+                float length=Legs.Stride(pace,new(0,0,1),lope), stand=Legs.Contact(new(0,0,1),length);
+                for(float p=0;p<stand-.02f;p+=.01f)
+                    slip=Mathf.Max(slip,length*Mathf.Abs(Legs.Stroke(p,stand)-Legs.Stroke(p+.01f,stand)-.01f));
+            }
+            Check(slip<.0001f,$"a standing boot does not slide, {slip*1000:F3} mm in a hundredth of a step");
+            foreach(var (place,lope,pace) in new[]{("deck",1f,1.76f),("deck",1f,3.744f),("Vesper",Legs.Lope(1.8f),2.65f),("Vesper",Legs.Lope(1.8f),5.52f),("Rime",Legs.Lope(1.13f),2.65f),("Rime",Legs.Lope(1.13f),5.52f)})
+            {
+                float now=Legs.Stride(pace,new(0,0,1),lope), old=Legs.OldStride(pace,Vector3.forward);
+                Say($"stride {place} {pace:F2} m/s: {now:F2} m, {pace/now:F2} steps/s, before {old:F2} m, {pace/old:F2} steps/s");
+            }
+        }
+
+        // ---- The real controller
+
+        static void Put(Vector3 at,float yaw)
+        {
+            motor.enabled=false;
+            body.position=at;
+            body.rotation=feet.Facing(yaw);
+            motor.enabled=true;
+            Physics.SyncTransforms();
+            feet.Reset();
+            for(int i=0;i<20;i++) feet.Walk(Vector3.zero,false,false,false,Tick,true);
+        }
+
+        static void Step(Vector3 input,bool fast=false,bool jump=false,float dt=Tick) => feet.Walk(input,fast,jump,false,dt,true);
+        static Vector3 Flat(Vector3 v) => new(v.x,0,v.z);
+        static float Eye => body.position.y+game.eyes.transform.localPosition.y;
+
+        static void Trace(WalkStyle style,string scene,float t,float pace,float eye) => Say($"TRACE,{style},{scene},{t:F4},{pace:F4},{eye:F4}");
+
+        static readonly List<GameObject> boxes=new();
+        static void Box(Vector3 low,Vector3 high)
+        {
+            var box=new GameObject("Course",typeof(BoxCollider));
+            box.transform.position=(low+high)*.5f;
+            box.transform.localScale=high-low;
+            boxes.Add(box);
+        }
+
+        static void Course()
+        {
+            int world=OceanWorld.World;
+            // High over the ship, so nothing else is in the way.
+            var o=new Vector3(80,300,0);
+            game.StopTurn(Quaternion.identity);
+            Box(o+new Vector3(-6,-1,-6),o+new Vector3(6,0,80));
+            for(int i=0;i<8;i++) Box(o+new Vector3(20,-1,2+.28f*i),o+new Vector3(23,.17f*(i+1),2+.28f*(i+1)));
+            Box(o+new Vector3(20,-1,-6),o+new Vector3(23,0,2));
+            Box(o+new Vector3(20,-1,2+.28f*8),o+new Vector3(23,.17f*8,20));
+            Box(o+new Vector3(30,-1,-6),o+new Vector3(33,0,2));
+            Box(o+new Vector3(30,-1,2),o+new Vector3(33,.2f,20));
+            Physics.SyncTransforms();
+            try
+            {
+                var way=new Dictionary<(WalkStyle,int),float>();
+                foreach(var style in new[]{WalkStyle.Old,WalkStyle.New,WalkStyle.Heavy})
+                {
+                    feet.Style=style;
+                    foreach(var (name,fast,seconds) in new[]{("walk",false,1f),("sprint",true,1.4f)})
+                    {
+                        Put(o+new Vector3(0,.03f,0),0);
+                        var was=body.position;
+                        for(int i=0;i<240;i++)
+                        {
+                            Step(i*Tick<seconds?Vector3.forward:Vector3.zero,fast);
+                            Trace(style,name,(i+1)*Tick,Flat(body.position-was).magnitude/Tick,Eye-o.y);
+                            was=body.position;
+                        }
+                    }
+                    Put(o+new Vector3(0,.03f,0),0);
+                    var last=body.position;
+                    for(int i=0;i<240;i++)
+                    {
+                        body.rotation=feet.Facing(i<90?0:180);
+                        Step(Vector3.forward,true);
+                        Trace(style,"reverse",(i+1)*Tick,(body.position-last).z/Tick,Eye-o.y);
+                        last=body.position;
+                    }
+                    foreach(var (name,x,fast,from) in new[]{("step",31.5f,false,0f),("steprun",31.5f,true,-2f),("stairs",21.5f,false,0f)})
+                    {
+                        Put(o+new Vector3(x,.03f,from),0);
+                        float peak=0,low=float.PositiveInfinity,eye=Eye;
+                        var before=body.position;
+                        for(int i=0;i<180;i++)
+                        {
+                            Step(Vector3.forward,fast);
+                            float pace=Flat(body.position-before).magnitude/Tick, rise=(Eye-eye)/Tick;
+                            Trace(style,name,(i+1)*Tick,pace,Eye-o.y);
+                            peak=Mathf.Max(peak,rise);
+                            if(i>50 && i<150) low=Mathf.Min(low,pace);
+                            (before,eye)=(body.position,Eye);
+                        }
+                        Say($"{style} {name}: eye rises at most {peak:F2} m/s, slowest frame on the way {low:F2} m/s, ends {body.position.y-o.y:F2} m up");
+                        if(style==WalkStyle.New) Check(peak<2.7f && low>(fast?4.5f:2.2f) && body.position.y-o.y>(name=="stairs"?1.3f:.19f),$"{name} lifts the eye at {peak:F2} m/s and costs no speed, {low:F2} m/s");
+                    }
+                    Put(o+new Vector3(0,.03f,0),0);
+                    float ground=Eye,deepest=0,air=0;
+                    for(int i=0;i<200;i++)
+                    {
+                        Step(i<60?Vector3.forward:Vector3.zero,false,i==40);
+                        Trace(style,"jump",(i+1)*Tick,0,Eye-o.y);
+                        if(!feet.Grounded) air+=Tick;
+                        else if(i>42) deepest=Mathf.Max(deepest,ground-Eye);
+                    }
+                    Say($"{style} jump: {air:F2} s in the air, eye dips {deepest*100:F1} cm");
+                }
+                feet.Style=WalkStyle.New;
+                float share=game.Settings.bob;
+                game.Settings.bob=0;
+                Put(o+new Vector3(0,.03f,0),0);
+                float still=Eye-body.position.y,most=0;
+                for(int i=0;i<240;i++) { Step(i<150?Vector3.forward:Vector3.zero,true,i==70); most=Mathf.Max(most,(game.eyes.transform.localPosition-new Vector3(0,still,.11f)).magnitude); }
+                game.Settings.bob=share;
+                Check(most<.004f,$"with body motion at zero the eye keeps its place over the boots within {most*1000:F1} mm, through a sprint, a jump and a stop");
+
+                foreach(int planet in new[]{0,1,2,3})
+                {
+                    OceanWorld.World=planet;
+                    foreach(int rate in new[]{30,60,120})
+                    {
+                        Put(o+new Vector3(0,.03f,0),0);
+                        float from=body.position.z;
+                        for(int i=0;i<rate*4;i++) Step(i<rate*3/2?Vector3.forward:Vector3.zero,true,false,1f/rate);
+                        way[(WalkStyle.New,rate)]=body.position.z-from;
+                    }
+                    float a=way[(WalkStyle.New,30)],b=way[(WalkStyle.New,60)],c=way[(WalkStyle.New,120)];
+                    Check(Mathf.Abs(a/c-1)<.02f && Mathf.Abs(b/c-1)<.02f,$"{OceanWorld.Name(planet)}, {Orbit.GravityAt(game.Altitude):F2} m/s2: 1.5 s of sprint and the stop cover {a:F2}, {b:F2} and {c:F2} m at 30, 60 and 120 frames a second");
+                }
+            }
+            finally
+            {
+                OceanWorld.World=world;
+                feet.Style=WalkStyle.New;
+                foreach(var box in boxes) Object.DestroyImmediate(box);
+                boxes.Clear();
+                Physics.SyncTransforms();
+            }
+        }
+
+        // ---- Where a body with momentum can go wrong
+
+        // Pushing on a wall, brushing along it and standing in a corner, on both motors.
+        static void Walls()
+        {
+            var o=new Vector3(80,300,0);
+            Box(o+new Vector3(-20,-1,-20),o+new Vector3(20,0,20));
+            Box(o+new Vector3(-20,0,4),o+new Vector3(20,3,5));
+            Box(o+new Vector3(6,0,-20),o+new Vector3(7,3,20));
+            try
+            {
+                foreach(float tilt in new[]{0,3f,20f,-20f})
+                {
+                    game.StopTurn(Quaternion.Euler(0,0,tilt));
+                    Physics.SyncTransforms();
+                    foreach(var style in new[]{WalkStyle.Old,WalkStyle.New})
+                    foreach(var (name,x,yaw,brush) in new[]{("straight on",0f,0f,false),("at 60 degrees",-8f,30f,true),("at 30 degrees",-12f,60f,true),("into a corner",4f,45f,false)})
+                    {
+                        feet.Style=style;
+                        string line="";
+                        float slowest=9,fastest=0,shake=0,most=0;
+                        foreach(int rate in new[]{30,60,120})
+                        {
+                            Put(o+new Vector3(x,.03f,1.5f),yaw);
+                            Vector3 was=body.position, ran=default;
+                            int n=rate*2;
+                            for(int i=0;i<n;i++)
+                            {
+                                Step(Vector3.forward,true,false,1f/rate);
+                                var v=Flat(body.position-was)*rate;
+                                if(i>n*2/3) { shake=Mathf.Max(shake,(v-ran).magnitude); most=Mathf.Max(most,feet.Heave.magnitude); }
+                                (was,ran)=(body.position,v);
+                            }
+                            slowest=Mathf.Min(slowest,ran.magnitude); fastest=Mathf.Max(fastest,ran.magnitude);
+                            line+=$" {ran.magnitude:F2}";
+                        }
+                        Say($"wall {name}, tilt {tilt:F0}, {style}: ends at{line} m/s at 30, 60 and 120, speed changes by {shake:F3} m/s from frame to frame, load {most:F3}");
+                        if(style==WalkStyle.New) Check(shake<.05f && most<.1f && fastest-slowest<.12f && (!brush || slowest>5.52f*(yaw>45?.6f:.35f)),$"a sprint {name} on a wall is steady, tilt {tilt:F0}, {slowest:F2} to {fastest:F2} m/s");
+                    }
+                }
+            }
+            finally { Clean(); }
+        }
+
+        static void Clean()
+        {
+            foreach(var box in boxes) Object.DestroyImmediate(box);
+            boxes.Clear();
+            feet.Style=WalkStyle.New;
+            game.StopTurn(Quaternion.identity);
+            Physics.SyncTransforms();
+        }
+
+        // Up, down and across a grade, then the keys are let go.
+        static void Slopes()
+        {
+            var o=new Vector3(80,300,0);
+            try
+            {
+                foreach(float grade in new[]{8f,20f,32f,40f})
+                foreach(float tilt in new[]{0,3f})
+                {
+                    var slab=new GameObject("Course",typeof(BoxCollider));
+                    slab.transform.SetPositionAndRotation(o,Quaternion.Euler(-grade,0,0));
+                    slab.transform.localScale=new(60,1,80);
+                    boxes.Add(slab);
+                    game.StopTurn(Quaternion.Euler(0,0,tilt));
+                    Physics.SyncTransforms();
+                    foreach(var style in new[]{WalkStyle.Old,WalkStyle.New})
+                    {
+                        feet.Style=style;
+                        float creep=0,air=0,jolt=0;
+                        string line="";
+                        foreach(var (name,yaw) in new[]{("up",0f),("down",180f),("across",90f)})
+                        {
+                            line+=$" | {name}";
+                            foreach(int rate in new[]{30,60,120})
+                            {
+                                Put(o+new Vector3(0,.60f/Mathf.Cos(grade*Mathf.Deg2Rad),0),yaw);
+                                Vector3 was=body.position, from=was;
+                                float eye=Eye, climb=0;
+                                for(int i=0;i<rate*3/2;i++)
+                                {
+                                    Step(Vector3.forward,true,false,1f/rate);
+                                    if(!feet.Grounded) air+=1f/rate;
+                                    float up=(Eye-eye)*rate;
+                                    if(i>rate) jolt=Mathf.Max(jolt,Mathf.Abs(up-climb));
+                                    (eye,climb)=(Eye,up);
+                                }
+                                line+=$" {Flat(body.position-from).magnitude:F2}";
+                                for(int i=0;i<rate;i++) Step(Vector3.zero,false,false,1f/rate);
+                                was=body.position;
+                                for(int i=0;i<rate*2;i++) Step(Vector3.zero,false,false,1f/rate);
+                                creep=Mathf.Max(creep,(body.position-was).magnitude);
+                            }
+                        }
+                        Say($"grade {grade:F0}, tilt {tilt:F0}, {style}: metres in 1.5 s at 30, 60, 120{line} | in the air {air:F2} s, eye changes speed by {jolt:F2} m/s in a frame, creeps {creep*1000:F1} mm in 2 s");
+                        if(style==WalkStyle.New) Check(creep<.004f,$"nobody slides down {grade:F0} degrees with the keys released, tilt {tilt:F0}, {creep*1000:F1} mm");
+                    }
+                    Clean();
+                }
+            }
+            finally { Clean(); }
+        }
+
+        // Lets go shortly before a drop outside, as on the roof of a home.
+        static void Ledges()
+        {
+            var o=new Vector3(80,300,0);
+            Box(o+new Vector3(-4,-1,-8),o+new Vector3(4,0,0));
+            Box(o+new Vector3(-20,-5,-20),o+new Vector3(20,-3,20));
+            Physics.SyncTransforms();
+            try
+            {
+                foreach(bool fast in new[]{false,true})
+                {
+                    int fell=0,runs=0;
+                    for(float gap=.05f;gap<1.9f;gap+=.05f)
+                    {
+                        Put(o+new Vector3(0,.03f,-6),0);
+                        for(int i=0;i<300 && body.position.z<o.z-gap;i++) Step(Vector3.forward,fast);
+                        for(int i=0;i<90;i++) Step(Vector3.zero);
+                        runs++;
+                        if(body.position.y<o.y-.5f) fell++;
+                    }
+                    Check(fell==0,$"a {(fast?"sprint":"walk")} let go before a drop outside stays on top, {fell} of {runs} fell");
+                    Put(o+new Vector3(0,.03f,-6),0);
+                    for(int i=0;i<300;i++) Step(Vector3.forward,fast);
+                    Check(body.position.y<o.y-2.5f,"and with the key held they walk off");
+                }
+            }
+            finally { Clean(); }
+        }
+
+        // The real rig. A sole on the floor must not travel.
+        static void Soles()
+        {
+            var o=new Vector3(80,300,0);
+            Box(o+new Vector3(-30,-1,-30),o+new Vector3(30,0,30));
+            Physics.SyncTransforms();
+            try
+            {
+                foreach(var style in new[]{WalkStyle.Old,WalkStyle.New})
+                foreach(var (name,way) in new[]{("ahead",new Vector3(0,0,1)),("a little aside",new Vector3(.26f,0,.97f)),("diagonal",new Vector3(.707f,0,.707f)),("sideways",new Vector3(1,0,0)),("back",new Vector3(0,0,-1))})
+                foreach(bool fast in new[]{false,true})
+                {
+                    if(fast && way.z<.5f) continue;
+                    feet.Style=style;
+                    float start=0,run=0,stop=0,down=0,all=0,rise=0;
+                    Put(o+new Vector3(0,.03f,0),0);
+                    Vector3[] at={body.position,body.position};
+                    for(int k=0;k<2;k++) { feet.TryLeg(k==0,out _,out at[k]); }
+                    for(int i=0;i<210;i++)
+                    {
+                        Step(i<120?way:Vector3.zero,fast);
+                        int low=0;
+                        for(int k=0;k<2;k++)
+                        {
+                            feet.TryLeg(k==0,out _,out var sole);
+                            if(sole.y-o.y<.012f)
+                            {
+                                low++;
+                                float slip=Flat(sole-at[k]).magnitude;
+                                if(i<25) start+=slip; else if(i<120) run+=slip; else stop+=slip;
+                            }
+                            at[k]=sole;
+                            rise=Mathf.Max(rise,sole.y-o.y);
+                        }
+                        if(i is >=60 and <120) { all++; if(low>0) down++; }
+                    }
+                    Say($"soles {style} {name} {(fast?"sprint":"walk")}: slide {start*100:F1} cm in the start, {run/95*6000:F1} cm for each second of the way, {stop*100:F1} cm in the stop, a boot down {down/all:P0} of the time, highest {rise*100:F1} cm");
+                    if(style==WalkStyle.New) Check(start<.55f && run/95*60<.9f && stop<.45f,$"boots {name} at a {(fast?"sprint":"walk")} hardly slide on the floor, {run/95*6000:F0} cm a second and {stop*100:F0} cm in the stop");
+                }
+            }
+            finally { Clean(); }
+        }
+
+        // The real ground round the ship, eight ways from several places.
+        static void Land()
+        {
+            float Floor(Vector3 p) => Physics.Raycast(p+Vector3.up*60,Vector3.down,out var hit,140,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)?hit.point.y:float.NaN;
+            foreach(var style in new[]{WalkStyle.Old,WalkStyle.New})
+            {
+                feet.Style=style;
+                float apart=0,creep=0,air=0,time=0,jolt=0,joltSum=0; int stuck=0,runs=0,joltN=0;
+                string worst="";
+                foreach(var p in new[]{new Vector3(18,0,-6),new Vector3(-20,0,8),new Vector3(26,0,24),new Vector3(-30,0,-26),new Vector3(4,0,40)})
+                for(int d=0;d<8;d++)
+                {
+                    float y=Floor(p);
+                    if(float.IsNaN(y)) continue;
+                    var end=new Vector3[3];
+                    float[] ran=new float[3];
+                    int k=0;
+                    foreach(int rate in new[]{30,60,120})
+                    {
+                        Put(new(p.x,y+.05f,p.z),d*45);
+                        var from=body.position;
+                        float eye=Eye,climb=0;
+                        for(int i=0;i<rate*2;i++)
+                        {
+                            Step(Vector3.forward,true,false,1f/rate);
+                            time+=1f/rate; if(!feet.Grounded) air+=1f/rate;
+                            float up=(Eye-eye)*rate;
+                            if(rate==60 && i>10) { float a=Mathf.Abs(up-climb); jolt=Mathf.Max(jolt,a); joltSum+=a; joltN++; }
+                            (eye,climb)=(Eye,up);
+                        }
+                        ran[k]=Flat(body.position-from).magnitude;
+                        for(int i=0;i<rate;i++) Step(Vector3.zero,false,false,1f/rate);
+                        end[k++]=body.position;
+                        for(int i=0;i<rate*2;i++) Step(Vector3.zero,false,false,1f/rate);
+                        creep=Mathf.Max(creep,(body.position-end[k-1]).magnitude);
+                    }
+                    runs++;
+                    if(ran[1]<5) stuck++;
+                    float gap=Mathf.Max(Flat(end[0]-end[2]).magnitude,Flat(end[1]-end[2]).magnitude);
+                    if(gap>apart) { apart=gap; worst=$"from {p.x:F0} {p.z:F0} heading {d*45}, {ran[0]:F2} {ran[1]:F2} {ran[2]:F2} m"; }
+                }
+                Say($"land {style}: {runs} runs, {stuck} held up, ends at most {apart:F2} m apart at 30, 60 and 120 ({worst}), {air/time:P1} in the air, eye changes speed by {joltSum/joltN:F3} m/s a frame, {jolt:F2} at worst, creeps {creep*1000:F1} mm in 2 s");
+                if(style==WalkStyle.New) Check(creep<.004f,$"nobody creeps on the land after a stop, {creep*1000:F1} mm");
+            }
+            feet.Style=WalkStyle.New;
+        }
+
+        // ---- Aboard
+
+        static readonly Vector2[] Loop={new(0,7.57f),new(1.51f,7.66f),new(1.51f,8.24f),new(2.45f,8.32f),new(2.45f,9.7f),new(1.55f,10.85f),new(1.28f,11.33f),
+            new(0,11.33f),new(0,12.30f),new(0,11.33f),new(-1.28f,11.33f),new(-1.55f,10.85f),new(-2.45f,9.7f),new(-2.45f,8.32f),new(-1.51f,8.24f),
+            new(-1.51f,7.66f),new(0,7.57f),new(0,KestrelWalk.Entrance),new(1.35f,KestrelWalk.Entrance)};
+
+        static float Clear()
+        {
+            float near=2;
+            for(int i=0;i<24;i++)
+            foreach(float h in new[]{.45f,1f,1.5f})
+                if(Physics.Raycast(body.position+body.up*h,Quaternion.AngleAxis(i*15,body.up)*Vector3.forward,out var hit,2,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    near=Mathf.Min(near,hit.distance);
+            return near;
+        }
+
+        // Lets the key go exactly at the mark, as somebody does who knows the ship.
+        static bool To(Vector2 p,bool fast,ref float near,out float over)
+        {
+            Vector2 Off() => p-new Vector2(body.position.x,body.position.z);
+            var way=Off().normalized;
+            bool there=false;
+            over=0;
+            for(int i=0;i<900;i++)
+            {
+                if(!there)
+                {
+                    var d=Off();
+                    body.rotation=feet.Facing(Mathf.Atan2(d.x,d.y)*Mathf.Rad2Deg);
+                    there=d.magnitude<.05f || Vector2.Dot(d,way)<0;
+                }
+                var was=body.position;
+                Step(there?Vector3.zero:Vector3.forward,fast);
+                near=Mathf.Min(near,Clear());
+                if(there && Flat(body.position-was).magnitude<1e-5f) { over=Mathf.Max(0,-Vector2.Dot(Off(),way)); return true; }
+            }
+            return false;
+        }
+
+        static void Open()
+        {
+            typeof(Expedition).GetField("open",Hidden).SetValue(game,true);
+            typeof(Expedition).GetField("slide",Hidden).SetValue(game,1f);
+            typeof(BoardingSteps).GetProperty("Deployment").SetValue(game.steps,1f);
+            typeof(Expedition).GetMethod("MoveHatch",Hidden).Invoke(game,null);
+            game.CargoRamp?.Pose(1,0);
+            Physics.SyncTransforms();
+        }
+
+        static void Tour()
+        {
+            Open();
+            foreach(var style in new[]{WalkStyle.Old,WalkStyle.New,WalkStyle.Heavy})
+            foreach(var (name,fast) in new[]{("deck",false),("deckrun",true)})
+            {
+                feet.Style=style;
+                Put(new(0,.05f,6.4f),180);
+                var was=body.position;
+                for(int i=0;i<120;i++)
+                {
+                    Step(i<60?Vector3.forward:Vector3.zero,fast);
+                    Trace(style,name,(i+1)*Tick,Flat(body.position-was).magnitude/Tick,Eye);
+                    was=body.position;
+                }
+            }
+            var tip=game.steps.RampTip;
+            foreach(var style in new[]{WalkStyle.Old,WalkStyle.New,WalkStyle.Heavy})
+            foreach(bool fast in new[]{false,true})
+            {
+                feet.Style=style;
+                Put(new(0,.05f,6.4f),0);
+                float near=2,worst=0,sum=0;
+                int n=0;
+                string stuck="";
+                var route=new List<Vector2>(Loop) { new(tip.x+1,KestrelWalk.Entrance), new(tip.x+.5f,KestrelWalk.Entrance), new(3.3f,KestrelWalk.Entrance), new(1.35f,KestrelWalk.Entrance), new(0,KestrelWalk.Entrance) };
+                foreach(var p in route)
+                {
+                    bool outside=p.x>2.6f;
+                    if(!To(p,fast,ref near,out float over)) { stuck=$"stuck on the way to {p} at {body.position:F2}"; break; }
+                    if(outside) continue;
+                    n++; sum+=over; worst=Mathf.Max(worst,over);
+                }
+                Say($"tour {style} {(fast?"sprint":"walk")}: closest wall {near:F3} m from the middle of the suit, past the mark {sum/Mathf.Max(1,n)*100:F1} cm on average, {worst*100:F1} at worst, {n} marks {stuck}");
+                Check(stuck=="" && near>motor.radius-.01f,$"{style} {(fast?"sprint":"walk")} round the bow, down the stairs and back up, never closer to a wall than {near:F3} m");
+                if(style==WalkStyle.New && !fast) Check(worst<Hand,$"walking stops within a hand of every mark, {worst*100:F1} cm");
+            }
+            feet.Style=WalkStyle.New;
+        }
+
+        // In front of a closed door, at a run and at a walk.
+        static void Precise()
+        {
+            var door=new GameObject("Door",typeof(BoxCollider));
+            try
+            {
+                foreach(var style in new[]{WalkStyle.New,WalkStyle.Heavy})
+                foreach(bool fast in new[]{false,true})
+                {
+                    feet.Style=style;
+                    float worst=0,least=1;
+                    for(float gap=.35f;gap<=1.0f;gap+=.05f)
+                    {
+                        Put(new(0,.05f,2.4f),180);
+                        float mark=body.position.z-2.2f;
+                        door.transform.position=new(0,1.1f,mark-gap-.05f);
+                        door.transform.localScale=new(1.1f,2.2f,.1f);
+                        Physics.SyncTransforms();
+                        for(int i=0;i<300 && body.position.z>mark;i++) Step(Vector3.forward,fast);
+                        float let=body.position.z;
+                        for(int i=0;i<60;i++) Step(Vector3.zero,fast);
+                        worst=Mathf.Max(worst,(let-body.position.z)/Mathf.Max(.12f,.35f*(gap-.16f)));
+                        least=Mathf.Min(least,let-body.position.z);
+                    }
+                    Check(worst<=1.2f && least>=0,$"{style} {(fast?"sprint":"walk")} lets go in front of a door and goes on {least*100:F1} cm at least, at most {worst:P0} of a third of the way to it");
+                }
+            }
+            finally { Object.DestroyImmediate(door); feet.Style=WalkStyle.New; Physics.SyncTransforms(); }
+        }
+
+        // In orbit the end of the treads is where floating starts.
+        static void Treads()
+        {
+            Open();
+            var orbit=typeof(Expedition).GetProperty("InOrbit");
+            orbit.SetValue(game,true);
+            // No ground under a ship in orbit.
+            var ground=Array.FindAll(Object.FindObjectsByType<Collider>(FindObjectsInactive.Exclude),c=>c.enabled && c is not CharacterController && !c.transform.IsChildOf(game.steps.transform) &&
+                (c.name=="Ocean island" || c.bounds.size.x>60));
+            foreach(var c in ground) c.enabled=false;
+            Physics.SyncTransforms();
+            try
+            {
+                float end=float.NegativeInfinity;
+                int lost=0,runs=0;
+                string under="";
+                foreach(var style in new[]{WalkStyle.New,WalkStyle.Heavy})
+                for(float release=2.4f;release<8.4f;release+=.1f)
+                {
+                    feet.Style=style;
+                    Put(new(1.2f,.05f,KestrelWalk.Entrance),90);
+                    int i=0;
+                    for(;i<240 && body.position.x<release && feet.Grounded;i++) Step(Vector3.forward,true);
+                    if(!feet.Grounded || body.position.x<release-.05f) break;
+                    runs++;
+                    if(Physics.Raycast(body.position+Vector3.up*.5f,Vector3.down,out var tread,3)) under=tread.collider.name;
+                    for(i=0;i<120;i++) Step(Vector3.zero);
+                    if(!feet.Grounded) lost++;
+                    else end=Mathf.Max(end,body.position.x);
+                }
+                Check(runs>20 && lost==0,$"in orbit a released sprint never leaves the treads, {runs} runs, {lost} lost, farthest stop at {end:F2} m on {under}");
+            }
+            finally { foreach(var c in ground) c.enabled=true; Physics.SyncTransforms(); orbit.SetValue(game,false); feet.Style=WalkStyle.New; }
+        }
+
+        static void Allocations()
+        {
+            foreach(var style in new[]{WalkStyle.Old,WalkStyle.New})
+            {
+                feet.Style=style;
+                Put(new(0,.05f,6.4f),180);
+                for(int i=0;i<60;i++) Step(Vector3.forward);
+                Put(new(0,.05f,6.4f),180);
+                long start=GC.GetAllocatedBytesForCurrentThread();
+                var clock=System.Diagnostics.Stopwatch.StartNew();
+                int steps=feet.Contacts;
+                for(int i=0;i<240;i++) Step(i%80<40?Vector3.forward:i%80<60?Vector3.back:Vector3.zero,i%160<80);
+                double ms=clock.Elapsed.TotalMilliseconds/240;
+                long bytes=GC.GetAllocatedBytesForCurrentThread()-start;
+                Say($"{style}: {bytes} bytes and {ms:F4} ms a frame over 240 frames with {feet.Contacts-steps} footfalls");
+                if(style==WalkStyle.New) Check(bytes<240*64,$"walking allocates {bytes} bytes in 240 frames");
+            }
+        }
+    }
+}
+#endif

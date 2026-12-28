@@ -13,14 +13,14 @@ namespace Heliopause
         internal float Phase, Weight, Length, Stance, Airborne, Look;
         internal float3 Direction;
 
-        // Travel is in the walker's own frame.
-        internal void Step(float3 travel,bool grounded,bool crouched,float pitch,bool snap,float step,bool swimming=false)
+        // Travel is in the walker's own frame. Lope is how far a step carries here.
+        internal void Step(float3 travel,bool grounded,bool crouched,float pitch,float lope,bool snap,float step,bool swimming=false)
         {
             float aim=clamp(pitch,-36,41);
             Look=snap?aim:lerp(Look,aim,1-exp(-17*step));
             travel.y=0;
-            float speed=min(5,length(travel));
-            float drive=swimming?.34f+.4f*saturate(speed):grounded && speed>.045f?saturate(speed/1.12f):0;
+            float speed=min(Footing.GroundSprint,length(travel));
+            float drive=swimming?.34f+.4f*saturate(speed):grounded?Legs.Drive(speed):0;
             float low=crouched?1:0;
             var way=speed>1e-5f?normalize(travel):0;
             if(snap)
@@ -39,16 +39,16 @@ namespace Heliopause
                 // Without a bottom the legs turn over slowly.
                 Direction=lerp(Direction,swimming?float3(0,0,1):way,Weight==0?1:1-exp(-13*step));
                 if(swimming) speed=.5f*(.35f+.75f*drive);
-                float full=swimming?.5f:Stride(speed,Direction);
-                Length=Weight==0 || snap?full:lerp(Length,full,1-exp(-12*step));
-                Phase=Wrap(Phase+speed*step/Length);
+                float full=swimming?.5f:Legs.Stride(speed,Direction,lope);
+                float was=Weight==0 || snap?full:Length;
+                Length=lerp(was,full,1-exp(-12*step));
+                Phase=Wrap(Legs.Next(Phase,speed*step,was,Length));
             }
-            Weight=Toward(Weight,drive,step/(drive>Weight?.155f:.265f));
+            Weight=Toward(Weight,drive,step/(drive>Weight?.155f:.36f));
         }
 
         static float Toward(float a,float b,float most) => abs(b-a)<=most?b:a+sign(b-a)*most;
         internal static float Wrap(float phase) => phase-2*floor(phase*.5f);
-        static float Stride(float speed,float3 way) => (.42f+.159f*speed)*(1-.16f*abs(way.x)-.11f*max(0,-way.z));
     }
 
     // The same joints, boot placement and knee solver as SuitRig, on a plane of
@@ -85,36 +85,28 @@ namespace Heliopause
 
         static Bone Set(quaternion turn,float3 at,float3 pivot) => new() { Turn=turn,Shift=float4(at-rotate(turn,pivot),0) };
 
-        static float Stroke(float phase,float distance,float limit)
-        {
-            float half=abs(distance)*.5f, reach=min(half,limit), ratio=max(1,half/limit);
-            float travel=phase<1?1-2*phase*ratio/(1+phase*(ratio-1)):2*smoothstep(0,1,phase-1)-1;
-            return (distance<0?-1:1)*reach*travel;
-        }
-
         // Slope is metres of rise per metre along x and z under the feet.
         static void Place(int side,float phase,in SuitGait g,float weight,float2 slope,float3 rest,out float3 foot,out quaternion boot)
         {
             float3 travel=g.Direction;
             float lateral=abs(travel.x);
+            weight=Legs.Settle(weight,phase);
             float width=.156f+.083f*lateral*weight;
-            float dx=Stroke(phase,travel.x*g.Length,.129f*lateral+.001f);
-            float dz=Stroke(phase,travel.z*g.Length,travel.z<0?.27f:.315f);
+            float stand=Legs.Contact(travel,g.Length), reach=g.Length*Legs.Stroke(phase,stand);
             var toe=Unity.Mathematics.quaternion.RotateY(radians((12*travel.x+side*(3+9*lateral))*weight));
-            foot=rest+float3(side*width+dx*weight,0,.012f+dz*weight+g.Airborne*side*.072f);
+            foot=rest+float3(side*width+travel.x*reach*weight,0,.012f+travel.z*reach*weight+g.Airborne*side*.072f);
             var normal=float3(0,1,0);
             if(g.Airborne<.5f)
             {
                 foot.y+=clamp(dot(slope,foot.xz)-foot.y,-.12f,.13f);
                 normal=normalize(float3(-slope.x,1,-slope.y));
             }
-            float start=lerp(.96f,.66f,saturate(unlerp(.68f,1.1f,g.Length)));
-            float swing=saturate(unlerp(start,2,phase));
-            float arc=sin(PI*swing), lift=arc*arc*weight;
+            float swing=saturate(unlerp(min(.96f,stand),2,phase));
+            float lift=Legs.Lift(sin(PI*swing),stand)*weight;
             float roll=15*travel.z*sin(2*PI*swing)*lift;
             boot=mul(mul(Between(float3(0,1,0),normal),toe),Euler(roll,0,0));
             float height=.116f+.035f*saturate(unlerp(.72f,1.12f,g.Length))-.029f*lateral;
-            foot+=.171f*rotate(boot,float3(0,1,0))+float3(0,height*lift+g.Airborne*(.086f+side*.025f),0);
+            foot+=.171f*rotate(boot,float3(0,1,0))+float3(0,height*lift+Legs.Home(weight,reach)+g.Airborne*(.086f+side*.025f),0);
         }
 
         static float Drop(float3 foot,float3 hips,int side,float reach)

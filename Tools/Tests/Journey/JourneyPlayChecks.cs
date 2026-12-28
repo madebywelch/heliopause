@@ -66,6 +66,7 @@ namespace Heliopause
                     Require(Sounder.Active,"different airframe active before continue");
                     CheckTrikeParking(game);
                     CheckSpacewalk(game);
+                    CheckOpenDoors(game);
                     game.OpenTitle();
                     preview=game;
                     SessionState.SetInt(Key,3);
@@ -306,6 +307,7 @@ namespace Heliopause
             game.NewJourney();
             Require(Journey.Available && Journey.Seed==Seed,"initial safe landing committed");
             CheckSpacewalk(game);
+            CheckOpenDoors(game);
             CheckSavedOutside(game);
             var job=CourierManifest.Offer(0,1,FreightKind.Dispatch);
             job.Id="e54520cabfe546078e1aa18c6cd512be";

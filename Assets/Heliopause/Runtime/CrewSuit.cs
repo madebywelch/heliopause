@@ -49,8 +49,9 @@ namespace Heliopause
         Lifeline line;
         HullShape hull;
         HullHands gloves;
+        readonly LineHands rope=new();
         Vector3 lastPace, drift;
-        float cadence, clasp;
+        float cadence;
         // Both gloves are on the line or the hull. A tool in the belt stays there.
         bool working;
 
@@ -74,6 +75,8 @@ namespace Heliopause
                 if(sleeve) sleeve.localScale=Vector3.one;
                 palm=rig.Right.Wrist.GetComponentInChildren<MeshRenderer>(true);
                 if(palm) palm.enabled=true;
+                Glove.Hand.Clear(rig.Left.Wrist);
+                Glove.Hand.Clear(rig.Right.Wrist);
                 // Cloning from first person also copies its shadow-only helmet.
                 rig.ShowHelmet(true);
             }
@@ -133,7 +136,7 @@ namespace Heliopause
             Mark(body,peer);
             lungs=new Respiration(peer);
             gloves=null;
-            clasp=0;
+            rope.Rest();
         }
 
         // Take over a stride that the crowd has kept.
@@ -196,7 +199,8 @@ namespace Heliopause
             // Somebody who steps out of the crowd arrives in mid-stride.
             if(snap && !seated && inherited) snap=false;
             inherited=false;
-            gait.Step(seated?Vector3.zero:travel,grounded,crouched,pitch,snap,step,water>.9f && !grounded);
+            gait.Step(seated?Vector3.zero:travel,grounded,crouched,pitch,
+                outside && !game.InOrbit?Heliopause.Legs.Lope(Orbit.GravityAt(game.Altitude)):1,snap,step,water>.9f && !grounded);
             if(seated)
             {
                 chair?.Pose(seat,externalDeck);
@@ -229,9 +233,8 @@ namespace Heliopause
             lastPace=velocity;
             drift=Vector3.Lerp(drift,body.InverseTransformDirection(pull),1-Exp(-4*step));
             // A climb covers about two thirds of a metre with every pair of hands.
-            cadence=Repeat(cadence+step*(tie.Hauling?.62f:tie.Gripping?velocity.magnitude*1.5f:0),1);
-            clasp=MoveTowards(clasp,tie.Hauling?1:0,step/.45f);
-            rig.Float(drift,cadence,0,lungs.Swell);
+            cadence=Repeat(cadence+step*(tie.Hauling?.79f:tie.Gripping?velocity.magnitude*1.5f:0),1);
+            rig.Float(drift,cadence,0,lungs.Swell,rope.Twist,rope.Heel);
             Tether(step,tie);
         }
 
@@ -245,7 +248,7 @@ namespace Heliopause
         void Tether(float step,in Tie tie)
         {
             if(!tie.Gripping) LetGo();
-            if(tie.Rail==Lifeline.Rail.None) { line?.Unclip(); return; }
+            if(tie.Rail==Lifeline.Rail.None) { line?.Unclip(); rope.Rest(); rig.Bare(); return; }
             line??=new Lifeline(null);
             hull??=new HullShape();
             line.Place(tie.Deck,tie.Turn);
@@ -265,14 +268,18 @@ namespace Heliopause
             line.Follow(Max(line.Way+.002f,tie.Line));
             var spool=back*(rig.Buckle-tie.Deck);
             var end=line.Fairlead(spool,wear,step);
-            float hold=tie.Floating?SmoothStep(0,1,clasp):0;
+            if(tie.Floating)
+            {
+                var to=line.Last-waist;
+                rope.Tick(line.Last,line.Beyond,waist,wear,Max(0,Vector3.Dot(back*lastPace,to.normalized)),
+                    tie.Hauling && Vector3.Dot(wear*Vector3.forward,to)>-.1f*to.magnitude,step);
+            }
+            else { rope.Rest(); rig.Bare(); }
+            float hold=SmoothStep(0,1,rope.Weight);
             if(hold>0)
             {
-                var right=Spacewalk.Grasp(waist,wear,line,cadence,false,out _);
-                var left=Spacewalk.Grasp(waist,wear,line,cadence,true,out _);
-                rig.Grab(false,tie.Deck+tie.Turn*right,hold);
-                rig.Grab(true,tie.Deck+tie.Turn*left,hold);
-                end=Vector3.Lerp(end,(right+left)*.5f,hold);
+                rope.Lay(rig,tie.Deck,tie.Turn,wear);
+                end=Vector3.Lerp(end,rope.Front,hold);
             }
             else if(tie.Floating)
             {
@@ -283,7 +290,7 @@ namespace Heliopause
                 gloves.Tick(hull,tie.Plating,waist,wear,way.sqrMagnitude<.04f?Vector3.zero:way.normalized,cadence,tie.Gripping,step);
                 gloves.Lay(rig,tie.Deck,tie.Turn,wear);
             }
-            line.Swing(skin,end,tie.Floating?Vector3.zero:Vector3.down*9.81f,step);
+            line.Swing(skin,end,tie.Floating?Vector3.zero:Vector3.down*9.81f,step,hold,rope);
             line.Draw(end,spool,wear,Vector3.up,game.eyes);
         }
 

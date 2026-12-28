@@ -12,7 +12,7 @@ namespace Heliopause
         // In view. Any farther away it is a line in the save and nothing else.
         internal bool InView { get; private set; }=true;
         // On ground that is laid out and solid, or with the ship.
-        internal bool Here => Left==null || near;
+        internal bool Here => !Gone && (Left==null || near);
         // The deck has its own gravity in flight, and the ground is out of reach.
         bool Aloft => Left==null && (game.InOrbit || game.Hovering);
 
@@ -39,13 +39,13 @@ namespace Heliopause
         }
 
         // Its place on the planet, for a save. None on the deck, on the ramp or in flight.
-        internal Perch? Outside => Left ?? (Aloft || Inside || OnShip ? null : Perch.Capture(game,Root.position,Root.rotation));
+        internal Perch? Outside => Left ?? (Gone || Aloft || Inside || OnShip ? null : Perch.Capture(game,Root.position,Root.rotation));
 
         // The ship is lifting off. One in the way of the ramp goes to its berth,
         // and if there is no room, to the ground beside it.
         internal void Leave()
         {
-            if(Left!=null || Riding) return;
+            if(Left!=null || Riding || Gone) return;
             bool aboard=OnShip;
             if(aboard && ToBerth()) return;
             DisconnectService();
@@ -81,6 +81,7 @@ namespace Heliopause
         // Back in the frame of the ship, wherever it is put or driven next.
         void Fetch()
         {
+            if(Gone) (Gone,chassis.enabled)=(false,!Riding);
             if(Left is not Perch spot) return;
             game.Map.Collected(spot,Spec.Callsign);
             Left=null;

@@ -358,6 +358,16 @@ namespace Heliopause
 
         internal void Refused() => placing=lowering=0;
 
+        // The captain's machine sees what its own hold loses. The host writes it down.
+        internal void Spill(FuelCell cell,FuelCell spot)
+        {
+            var request=new CellRequest { Id=cell.Id, Revision=cell.Revision, Action=CellAction.Spill, Spot=spot };
+            if(game.Crew?.Active==true) game.Crew.Get<CrewCells>().Request(request);
+            else Commit(Peer,request);
+        }
+
+        internal Transform Body(int id) => loose.TryGetValue(id,out var view) && view.Body.Visible ? view.Body.Root : null;
+
         // The one place a cell changes hands, in solo and on the crew host.
         internal CellRefusal Commit(int peer,in CellRequest r)
         {
@@ -367,6 +377,7 @@ namespace Heliopause
                 CellAction.Fit=>Ledger.Fit(r.Id,r.Revision,peer,r.Place,r.Ship,r.Slot,r.Found,r.FoundRevision),
                 CellAction.SetDown=>r.Spot!=null && Ledger.SetDown(r.Id,r.Revision,peer,r.Spot),
                 CellAction.Recover=>Ledger.Recover(r.Id,r.Revision,peer),
+                CellAction.Spill=>r.Spot!=null && Ledger.Spill(r.Id,r.Revision,r.Spot),
                 _=>false
             }) return CellRefusal.None;
             var cell=Ledger.Find(r.Id);
@@ -470,6 +481,8 @@ namespace Heliopause
             {
                 var body=loose[id].Body;
                 Released(id,new Pose(body.Root.position,body.Root.rotation),false);
+                // Everybody aboard sees it go, whoever keeps the books.
+                if(body.Visible && game.Sweeping && Ledger.Find(id)?.Place==CellPlace.Lost) game.Fling(body.Root,body.Root.position);
                 body.Dispose();
                 loose.Remove(id);
             }

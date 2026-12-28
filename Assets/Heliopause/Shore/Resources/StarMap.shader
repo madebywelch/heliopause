@@ -15,7 +15,6 @@ Shader "Heliopause/System Chart"
             #include "../../Shaders/TerrainNoise.hlsl"
             #include "../../Shaders/Geology.hlsl"
             static const float Radius=1700000;
-            #define HELIOPAUSE_ORBIT_ONLY
             #include "../../Shaders/CloudBanks.hlsl"
 
             float4 _Bodies[4], _RingLimit[5], _RingX[5], _RingY[5], _RingW[5];
@@ -99,7 +98,8 @@ Shader "Heliopause/System Chart"
                 float glint=pow(saturate(dot(reflect(view,n),sun)),48)*(1-coast)*.57;
                 float3 lit=albedo*.016+(albedo*1.08+glint)*max(0,day)*incident;
                 // Close up the chart is read for the ground, not the sky over it.
-                lit=lerp(lit,OrbitClouds(lit,n,p,view,id,footprint),.67*(_Globe>=0?smoothstep(250,2600,footprint):1));
+                float4 cloud=FarClouds(n,p,view,id,footprint,footprint);
+                lit=lerp(lit,lit*cloud.a+cloud.rgb,.67*(_Globe>=0?smoothstep(250,2600,footprint):1));
 
                 float3 air=lerp(float3(.11,.43,1),float3(.95,.27,.07),dust);
                 float slant=pow(saturate(1-facing),2.8);

@@ -37,7 +37,14 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
     // above the dusk, and its light has crossed less air on the way.
     float slope = dot(p.up,sun), solar = slope+sqrt(2*max(0,p.y)/Radius)*.8;
     float day = smoothstep(-.10,.02,solar)*saturate(Insolation(p.up,world));
-    float2 depth = CloudLight(p.surface,p.y);
+    // Far off a cell of the light is wider than the heaps and holds their shade as
+    // well as their tops. Read it over them, or the whole deck turns dark.
+    float afar = smoothstep(90,260,p.see), over = 1000*afar;
+    // At its rim one cell holds many kilometres, and one tower in it threw a
+    // shadow with four corners.
+    float2 rim = abs(CloudPlane(p.surface))/_CloudLee.w;
+    float trust = 1-.7*afar*smoothstep(.25,.7,max(rim.x,rim.y));
+    float2 depth = trust*CloudLight(p.surface,p.y+over);
     float3 beam = 0;
     if (day>.001)
     {
@@ -65,7 +72,7 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
             along += step;
             step *= 3;
         }
-        optical += CloudLight(p.surface+(sun-p.up*slope)*along,p.y+slope*along).r;
+        optical += trust*CloudLight(p.surface+(sun-p.up*slope)*along,p.y+slope*along+over).r;
         // Each octave stands for light scattered again. It travels deeper
         // and forgets its direction, so dense towers still glow within.
         beam = dot(lobes,exp(-optical*float3(1,.44,.19)))*(1-.7*rain/extinction);
@@ -99,7 +106,8 @@ float4 CloudIce(float3 q, float3 air, float3 direction, float see, float world, 
 {
     float3 up = normalize(q+float3(0,Radius,0));
     float solar = dot(up,sun)+.085, day = smoothstep(-.10,.02,solar)*saturate(Insolation(up,world));
-    float fade = exp(-CloudCirrus(q-up*CirrusBase,air,see,up)/(abs(dot(up,direction))+.12));
+    // Seen edge on from above, the threads stood over the rim of the world as dashes.
+    float slant = abs(dot(up,direction)), fade = exp(-CloudCirrus(q-up*CirrusBase,air,see,up)*smoothstep(0,.09,slant)/(slant+.12));
     float3 sunlight = CloudSun(dust)*SolarTint(solar,dust)*day*(.5*lobes.x+lobes.y+lobes.z)*1.35;
     return float4((1-fade)*(sunlight+CloudSky(dust)*smoothstep(-.18,.16,solar)),fade);
 }
@@ -152,11 +160,12 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
     float3 glow = 0;
     CloudColumn c = (CloudColumn)0;
     int most = budget*7/5;
+    float skin = lerp(1.5,.7,aloft); // how closely the skin is met, in strides
     [loop] for (int i=0;i<=budget;i++)
     {
         // The skin of a cloud is met with strides of about three pixels. Longer
         // sightlines that graze a whole sky of heaps open them up in the end.
-        float fine = pace*max(max(31,t*pixel*2.6),broad)*(1+max(0,i-budget*3/8)*.03);
+        float fine = pace*max(max(lerp(31,26,aloft),t*pixel*lerp(2.6,1.9,aloft)),broad)*(1+max(0,i-budget*3/8)*.03);
         float spare = i>budget*2/3 ? (path.y-t)/(budget+1-i) : 0;
         bool late = i>budget-6; // no time left to look closely
         bool over = t>=path.y || trans<.04 || i==budget;
@@ -176,7 +185,7 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
         p.up = (q+float3(0,Radius,0))/(Radius+p.y);
         p.surface = q-p.up*p.y;
         p.air = q+drift;
-        p.see = max(t*pixel,fine*.42);
+        p.see = max(t*pixel,fine*lerp(.42,.6,aloft));
         float rise = dot(p.up,direction);
         // Between the foot and the tops of low heaps the map alone knows of no gap.
         bool among = p.y>c.base-200 && p.y<c.scraps;
@@ -196,11 +205,11 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
         bool dense = o.extinction>2e-6;
         // A leap ended inside. Halve the way back until the skin is about a
         // stride away. The uneven strides hide what is left.
-        if (dense && !late && t-clear>fine*1.5) { shut = t; t = .5*(t+clear); continue; }
+        if (dense && !late && t-clear>fine*skin) { shut = t; t = .5*(t+clear); continue; }
         if (!dense && shut>0)
         {
             clear = t;
-            t = !late && shut-t>fine*1.5 ? .5*(t+shut) : shut;
+            t = !late && shut-t>fine*skin ? .5*(t+shut) : shut;
             if (t==shut) clear = shut-fine*.5;
             continue;
         }

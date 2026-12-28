@@ -68,7 +68,7 @@ namespace Heliopause
                     if (leader == null || leader.Leader != leader.Peer) return CrewAnswer.Party;
                     if (action == CrewAction.Hatch)
                         return actor.Aboard != peer ? CrewAnswer.Aboard : target.Frame.DoorsLocked ? CrewAnswer.Locked :
-                            Rule(!actor.Frame.Seated && (target.Frame.HatchOpen || Landed(target.Frame) || target.Frame.Orbit && !target.Frame.InTransfer), CrewAnswer.Unfit);
+                            Rule(!actor.Frame.Seated, CrewAnswer.Unfit);
                     if (actor.Aboard != sender) return CrewAnswer.Stale;
                     if (!Landed(actor.Frame) || !Landed(target.Frame)) return CrewAnswer.Landing;
                     foreach (var p in pilots)

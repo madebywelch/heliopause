@@ -18,7 +18,7 @@ namespace Heliopause
         readonly Expedition game;
         readonly CellHands hands;
         readonly Transform eye;
-        readonly Mesh glove=ToolGrip.MakeGlove(true);
+        readonly Mesh glove=ToolGrip.MakeGlove(Glove.Shape.Flat);
         readonly System.Random chance=new(4177);
         CellHands.Hand arm;
         float time, pace, drop, tilt, from, to, last=float.NegativeInfinity;

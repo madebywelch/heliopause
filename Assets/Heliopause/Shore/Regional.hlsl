@@ -241,8 +241,9 @@ float3 RegionalRock(float h, float footprint, float2 xz, float3 normal)
     float3 rock = RegionalPalette(q,TerrainPalette(mass,h,detail,_WorldVariant),h,_WorldVariant);
     rock = Bedrock(offset*_TerrainDomain[(int)_WorldVariant].w,rock,h,footprint)*(.52+.35*detail+.29*abs(Field(q*.0151)-.5));
     float distanceToEye = footprint*max(1,_ScaledScreenParams.y);
-    float4 region = BiomeWeights(q,h,footprint);
-    float2 bands = ThermalBands(q,h,_WorldVariant);
+    float3 climate = Climate(q,_WorldVariant);
+    float4 region = BiomeWeights(q,h,footprint,climate);
+    float2 bands = ThermalBands(q,h,_WorldVariant,climate);
     float lowland = smoothstep(.1,1.3,h)*smoothstep(.61,.96,normal.y);
     rock = lerp(rock,BiomeTint(region,_WorldVariant,bands)*(.58+.71*detail),.76*lowland);
     rock = Canopy(rock,p,h,xz,normal,distanceToEye,region,bands);

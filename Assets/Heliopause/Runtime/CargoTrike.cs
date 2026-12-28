@@ -94,6 +94,7 @@ namespace Heliopause
             var ride=Seat==Station.Riding ? driving : null;
             bool service=Seat==Station.Walking && focus is Use.Vehicle or Use.Cell or Use.Freight && k?.Down(Act.Service)==true;
             if(Seat==Station.Walking && focus==Use.Stern && k?.Down(Act.Service)==true) Winch();
+            CollectVehicles();
             foreach(var vehicle in Vehicles)
             {
                 if(vehicle==ride || !vehicle.Here) continue;

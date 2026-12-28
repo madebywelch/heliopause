@@ -11,15 +11,29 @@ float3 Domain(float3 p, float world)
     return p*d.w+d.xyz;
 }
 
+// Warm and cold, wet and dry over hundreds of kilometres, so that a world has
+// deserts, forests and ice of its own that can be told apart from orbit. The
+// last part is how far they replace the local mix: not at all where the first
+// ships land. Match Climate in Habitat.cs.
+float3 Climate(float3 q, float world)
+{
+    float4 domain = _TerrainDomain[(int)world];
+    float share = smoothstep(140000,320000,length(q-domain.xyz)/domain.w);
+    [branch] if (share<=0) return 0;
+    float3 r = RotateBand(q);
+    return share*float3(Field(r*.0000021+float3(31,7,53))+.5*Field(q*.0000071+float3(13,3,29))-.75,
+                        Field(q*.0000023+float3(5,71,19))+.5*Field(r*.0000075+float3(43,61,2))-.75,1);
+}
+
 // Heath, meadow, woodland and marsh, from the same spherical fields as
 // Habitat and BiomeBlend. Filter the fine patch boundaries on orbital views.
-float4 BiomeWeights(float3 q, float h, float footprint)
+float4 BiomeWeights(float3 q, float h, float footprint, float3 climate)
 {
     float3 r = RotateBand(q);
     float fine = 1-smoothstep(28,135,footprint);
     float2 detail = .5;
     [branch] if (fine>0) detail=lerp(.5,float2(Field(q*.0067),Field(r*.011)),fine);
-    float rain = .68*Field(r*.00145)+.32*detail.x;
+    float rain = .5+(.68*Field(r*.00145)+.32*detail.x-.5)*(1-.5*climate.z)+.95*climate.y;
     float shelter = .62*Field(q*.0027)+.38*detail.y;
     float marsh = smoothstep(.60,.82,rain)*(1-smoothstep(2,12,h));
     float heath = (1-marsh)*max(1-smoothstep(.20,.43,rain),smoothstep(42,81,h));
@@ -28,12 +42,12 @@ float4 BiomeWeights(float3 q, float h, float footprint)
 }
 
 // Match ThermalZone and Habitat on the planet sphere, across all LODs.
-float2 ThermalBands(float3 q, float h, float world)
+float2 ThermalBands(float3 q, float h, float world, float3 climate)
 {
     float4 domain = _TerrainDomain[(int)world];
     float latitude = abs(q.x-domain.x)/(domain.w*1700000);
     float baseTemp = world==0 ? .59 : world==1 ? .72 : world==2 ? .64 : .47;
-    float t = baseTemp+.88*(Field(RotateBand(q)*.00063)-.5)-.62*latitude-.002*max(0,h);
+    float t = baseTemp+.88*(Field(RotateBand(q)*.00063)-.5)*(1-.66*climate.z)+.80*climate.x-.62*latitude-.002*max(0,h);
     return float2(1-smoothstep(.18,.38,t),smoothstep(.70,.88,t));
 }
 

@@ -316,21 +316,23 @@ namespace Heliopause
         }
 
         public void Update(double east, double north, float altitude, Quaternion inverse, Vector3 velocity,
-            Vector3 observer = default, Vector3 wind = default, float rain = 0)
+            Vector3 observer = default, Vector3 wind = default, float rain = 0, float low = float.PositiveInfinity)
         {
+            // Somebody can be on the ground far below the ship.
+            low = Mathf.Min(low, altitude);
             ImpactField.Upload(east, north, observer);
             var sun = RenderSettings.sun;
             dunes.Update(east, north, altitude, observer,
                 sun ? Quaternion.Inverse(inverse) * -sun.transform.forward : Vector3.up);
             region.Update(east, north, altitude, inverse, dunes.Active, observer);
-            bool active = altitude < LocalRange;
+            bool active = low < LocalRange;
             if (!active && root.gameObject.activeSelf)
             {
                 root.gameObject.SetActive(false);
                 Shader.SetGlobalVector(FloorOrigin, Vector4.zero);
                 Shader.SetGlobalFloat(Coverage, 0);
             }
-            if (!NearApproach(altitude, velocity)) return;
+            if (!NearApproach(low, velocity)) return;
 
             // Move the same 49 slots to the estimated interception point.
             // Hidden geometry is prepared in that local frame. Once visible,
@@ -358,7 +360,7 @@ namespace Heliopause
             RetainHull(east, north, x, z, active && viewer != Vector2.zero);
             // Warm the contact corridor first. A changing course at high
             // altitude should not keep cooking complete 49-tile coastlines.
-            int warm = altitude > 2500 ? 1 : altitude > 1500 ? 2 : RadiusInCells;
+            int warm = low > 2500 ? 1 : low > 1500 ? 2 : RadiusInCells;
             bool urgent = false, bedded = false;
             var first = (cell: (Cell)null, i: 0, j: 0, distance: float.MaxValue);
             var coastal = (cell: (Cell)null, distance: float.MaxValue);
@@ -384,7 +386,7 @@ namespace Heliopause
                         }
                     }
                     cell.Retire();
-                    if (altitude > Summit(World) + 30 || !(Underfoot(delta) || Underfoot(delta - viewer)))
+                    if (low > Summit(World) + 30 || !(Underfoot(delta) || Underfoot(delta - viewer)))
                     {
                         if (Mathf.Abs(dx) > warm || Mathf.Abs(dz) > warm) continue;
                         if (gap < first.distance) first = (cell, i, j, gap);

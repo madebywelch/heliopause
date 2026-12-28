@@ -63,9 +63,16 @@ namespace Heliopause
             }
             ramp.Pose(1,0);
             game.StopTurn(Quaternion.Euler(0,0,2));
-            actor.transform.position=new(1.22f,.05f,-18.65f);
+            // Across the whole ramp, since legs need the way to reach a sprint.
+            actor.transform.position=new(-1.3f,.05f,-18.65f);
             Physics.SyncTransforms();
-            for(int i=0;i<4;i++) Walk(90,sprint:true);
+            float pace=0;
+            for(int i=0;i<90 && actor.transform.position.x<1.5f;i++)
+            {
+                float was=actor.transform.position.x;
+                Walk(90,sprint:true);
+                pace=(actor.transform.position.x-was)*60;
+            }
             Walk(90,sprint:true,jump:true);
             Check(feet.Jumps==1 && !feet.Grounded,
                 $"no takeoff from the lowered ramp, position {actor.transform.position}, grounded {feet.Grounded}, " +
@@ -73,7 +80,7 @@ namespace Heliopause
             float start=actor.transform.position.x;
             for(int i=0;i<15;i++) Walk(90,forward:false);
             float travel=actor.transform.position.x-start;
-            Check(!feet.Grounded && Mathf.Abs(travel-1.38f)<.06f,$"unexpected jump travel over the edge, {travel:F3} m");
+            Check(!feet.Grounded && pace>5 && Mathf.Abs(travel-.25f*pace)<.06f,$"unexpected jump travel over the edge, {travel:F3} m at {pace:F2} m/s");
             Debug.Log($"PASS released sprint jump clears stern ramp by inertia, {travel:F3} m in 250 ms");
 
             // Measured after losing two legs at an Ochre delivery. Test the
@@ -127,7 +134,7 @@ namespace Heliopause
                     actor.transform.position=new(-1,.025f,20);
                     feet.Reset();
                     Physics.SyncTransforms();
-                    for(int i=0;i<rate*3/10;i++) Walk(90,sprint:true,dt:1f/rate);
+                    for(int i=0;i<rate*11/20;i++) Walk(90,sprint:true,dt:1f/rate);
                     Check(feet.Grounded && actor.transform.position.x>.5f,
                         $"sprint caught on a 10 cm seam with {tilt} degree pitch at {actor.transform.position}, {rate} Hz");
                     bed=-100;
@@ -140,19 +147,25 @@ namespace Heliopause
             Debug.Log("PASS level and tilted sprint from plate to terrain, walk into open water at 30, 60 and 120 Hz");
 
             // The lintel leaves room for the actual 21 cm step but not for
-            // a full 25 cm lift. A 9.2 cm stride should cross the edge.
+            // a full 25 cm lift. A stride at a sprint should cross the edge.
             Floor("Approach",new(-2,0,24),2,0);
             Floor("Sill",new(0,.21f,24),2,0);
             var lintel=Floor("Lintel",new(-2,2.105f,24),4,0);
             var wall=Floor("Bulkhead",new(1,.21f,24),.04f,0);
             wall.center=new(.02f,1,0);
             wall.size=new(.04f,2,1.6f);
-            actor.transform.position=new(-.30f,.025f,24);
+            actor.transform.position=new(-1.95f,.025f,24);
             feet.Reset();
             Physics.SyncTransforms();
-            Walk(90,sprint:true);
-            Check(actor.transform.position.x>-.23f && feet.Grounded,
-                $"lost sprint speed at the low lintel, {actor.transform.position}");
+            float slowest=1;
+            for(int i=0;i<60 && actor.transform.position.x<.1f;i++)
+            {
+                float was=actor.transform.position.x;
+                Walk(90,sprint:true);
+                if(was>-.36f) slowest=Mathf.Min(slowest,actor.transform.position.x-was);
+            }
+            Check(slowest>.06f && feet.Grounded,
+                $"lost sprint speed at the low lintel, {slowest*60:F2} m/s at {actor.transform.position}");
             for(int i=0;i<28;i++) Walk(90,sprint:true);
             var stopped=actor.transform.position;
             Check(feet.Grounded && stopped.x is >.62f and <.73f && stopped.y is >.20f and <.24f,

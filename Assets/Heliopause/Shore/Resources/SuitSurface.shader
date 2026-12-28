@@ -72,6 +72,9 @@ Shader "Heliopause/Suit"
             #if CROWD
                 float4 tag : TEXCOORD0; // bone, paint
                 uint id : SV_InstanceID;
+            #else
+                float4 laid : TEXCOORD0; // a glove, laid open: metres, and 2
+                float3 laidN : TEXCOORD1;
             #endif
         };
         struct Fit
@@ -85,6 +88,8 @@ Shader "Heliopause/Suit"
                 nointerpolation float4 turn : TEXCOORD4;
                 nointerpolation uint2 who : TEXCOORD5;
                 nointerpolation half4 tab : TEXCOORD6;
+            #else
+                nointerpolation half bent : TEXCOORD4;
             #endif
         };
 
@@ -124,6 +129,8 @@ Shader "Heliopause/Suit"
             #else
                 o.p=TransformObjectToWorld(p);
                 o.n=TransformObjectToWorldNormal(v.n);
+                o.bent=v.laid.w>1.5;
+                if(o.bent) { o.rest=v.laid.xyz; o.restN=v.laidN; }
             #endif
             // The ribs lift the front and sides between the belt and the neck
             // ring. Straps and plates ride on the same smooth displacement.
@@ -255,6 +262,9 @@ Shader "Heliopause/Suit"
                 best=normalize(best)*float3(side,1,1);
                 return normalize(lerp(n,best,.62*smoothstep(.25,.75,dot(n,best))));
             }
+
+            // Set by Spacewalk while its pilot floats: what a sunlit suit gives back to itself.
+            float4 _SuitBounce;
 
             struct Finish { float3 slope; half3 albedo; half smoothness, metallic, cavity; };
 
@@ -431,6 +441,9 @@ Shader "Heliopause/Suit"
                     float4 turn=i.turn;
                 #endif
                 Wear worn=Worn();
+                #if !CROWD
+                    worn.suit=worn.suit && !i.bent;
+                #endif
                 float3 v=GetWorldSpaceNormalizeViewDir(i.p);
                 #ifdef _CROWD_FAR
                     if(_Kind>6.5) return half4(BlendDistanceFog(Dome(i,v),i.positionCS),1);
@@ -448,6 +461,14 @@ Shader "Heliopause/Suit"
                 slope-=restN*dot(slope,restN);
                 float3 os=worn.suit?mul(slope,rest)/sqrt(max(1.e-8,dot(rest[0],rest[0]))):slope;
                 float3 tilt=TURN(os);
+                #if !CROWD
+                    // Each finger has turned its own way since it lay flat.
+                    if(i.bent)
+                    {
+                        float3 axis=cross(restN,n);
+                        tilt=slope+cross(axis,slope)+cross(axis,cross(axis,slope))/max(.05,1+dot(restN,n));
+                    }
+                #endif
                 tilt*=length(slope)/max(1.e-6,length(tilt));
                 float rise=dot(n,_SnowUp.xyz);
                 n=normalize(n-tilt);
@@ -497,6 +518,8 @@ Shader "Heliopause/Suit"
                 gi.viewDirWS=v;
                 gi.positionSS=i.positionCS.xy;
                 InitializeBakedGI(gi,input.bakedGI,input.shadowMask);
+                // It comes from the chest and helmet behind the hands, so most of it from the eye.
+                input.bakedGI+=_SuitBounce.rgb*(.25+.75*saturate(dot(n,v)));
                 half3 color=UniversalFragmentPBR(input,s,false,true,false,false,true,false,true).rgb;
                 // Loose fibres catch the light along the outline of the cloth.
                 if(_Kind<.5) color+=f.albedo*input.bakedGI*(.55*pow(1-saturate(dot(n,v)),3.5)*f.cavity);

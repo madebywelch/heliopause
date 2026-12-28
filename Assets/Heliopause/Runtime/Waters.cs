@@ -26,14 +26,15 @@ namespace Heliopause
 
         bool Sample()
         {
-            var now=(Time.frameCount,OceanWorld.World,game.Latitude,game.SurfaceAngle);
+            var ship=game.Underfoot;
+            var now=(Time.frameCount,OceanWorld.World,ship.latitude,ship.angle);
             if(sampled==now) return open;
             sampled=now;
             open=!game.InOrbit && !game.Route.Active && game.Local.Position.y<OceanWorld.LocalRange;
             if(!open) return false;
             var air=game.weather.Airflow;
-            sea.Sample(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,air,air.SeaTime);
-            current=OceanCurrent.Sample(OceanWorld.World,game.Latitude,game.SurfaceAngle,air.SeaTime);
+            sea.Sample(ship.latitude*OceanWorld.Radius,ship.angle*OceanWorld.Radius,air,air.SeaTime);
+            current=OceanCurrent.Sample(OceanWorld.World,ship.latitude,ship.angle,air.SeaTime);
             return true;
         }
 
@@ -45,11 +46,12 @@ namespace Heliopause
         internal float Under(Vector3 point)
         {
             if(!Sample() || !float.IsFinite(point.sqrMagnitude)) return -100;
-            var p=game.Rotation*point;
-            float y=game.Local.Position.y+p.y+OpenOcean.Draft;
+            var ship=game.Underfoot;
+            var p=ship.turn*point;
+            float y=ship.height+p.y+OpenOcean.Draft;
             // No wave stands this far above its own water, at sea or in a lake,
             // and a crater inland stays dry however deep it is.
-            double x=game.Latitude*OceanWorld.Radius+p.x, z=game.SurfaceAngle*OceanWorld.Radius+p.z;
+            double x=ship.latitude*OceanWorld.Radius+p.x, z=ship.angle*OceanWorld.Radius+p.z;
             float standing=OceanWorld.Waterline(x,z);
             if(y>standing+6 || OceanWorld.DryPit(x,z)) return -100;
             float level=sea.Surface(p,out float column);
@@ -63,34 +65,36 @@ namespace Heliopause
         {
             reach=0;
             if(!Sample()) return 100;
-            var p=game.Rotation*point;
-            double east=game.Latitude*OceanWorld.Radius+p.x, north=game.SurfaceAngle*OceanWorld.Radius+p.z;
+            var ship=game.Underfoot;
+            var p=ship.turn*point;
+            double east=ship.latitude*OceanWorld.Radius+p.x, north=ship.angle*OceanWorld.Radius+p.z;
             reach=sea.Reach(east,north);
-            return game.Local.Position.y+p.y+OpenOcean.Draft-OceanWorld.Waterline(east,north);
+            return ship.height+p.y+OpenOcean.Draft-OceanWorld.Waterline(east,north);
         }
 
         // Current and wave surge at a point, in the ship's frame.
         internal Vector3 Flow(Vector3 point,ref Surge surge,float dt)
         {
             if(!Sample()) { surge.Still(); return Vector3.zero; }
-            var p=game.Rotation*point;
+            var ship=game.Underfoot;
+            var p=ship.turn*point;
             const float d=.4f;
             float here=sea.Surface(p,out float column);
             if(column<=0)
             {
                 // Over dry sand only a sheet moves, up the beach and back.
                 surge.Still();
-                float standing=OceanWorld.Waterline(game.Latitude*OceanWorld.Radius+p.x,game.SurfaceAngle*OceanWorld.Radius+p.z);
-                return column+here-standing>0 ? Quaternion.Inverse(game.Rotation)*sea.Sheet(p) : Vector3.zero;
+                float standing=OceanWorld.Waterline(ship.latitude*OceanWorld.Radius+p.x,ship.angle*OceanWorld.Radius+p.z);
+                return column+here-standing>0 ? Quaternion.Inverse(ship.turn)*sea.Sheet(p) : Vector3.zero;
             }
             var slope=new Vector3(sea.Surface(p+Vector3.right*d)-here,0,sea.Surface(p+Vector3.forward*d)-here)/d;
             surge.Step(slope,Gravity,dt);
             // A current is slowed by the bed long before the waves are, and the
             // chart of the currents knows no land. Off a steep coast one that
             // ran straight out to sea would hold a swimmer there for good.
-            float off=OceanWorld.Coast(game.Latitude*OceanWorld.Radius+p.x,game.SurfaceAngle*OceanWorld.Radius+p.z).x;
+            float off=OceanWorld.Coast(ship.latitude*OceanWorld.Radius+p.x,ship.angle*OceanWorld.Radius+p.z).x;
             var flow=surge.Velocity+current*(Mathf.SmoothStep(0,1,column/4)*Mathf.SmoothStep(0,1,off/Shoreline.Range));
-            return Quaternion.Inverse(game.Rotation)*flow;
+            return Quaternion.Inverse(ship.turn)*flow;
         }
 
         // Rings and wakes. A wave equation on a window of the surface around

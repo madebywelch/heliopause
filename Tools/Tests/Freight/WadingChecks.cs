@@ -139,9 +139,11 @@ namespace Heliopause
             float strayed=new Vector2((float)(suitNow.e-suit.e)-current.x,(float)(suitNow.n-suit.n)-current.z).magnitude,
                 drifted=new Vector2((float)(shipNow.e-ship.e),(float)(shipNow.n-ship.n)).magnitude;
             Require(strayed<3,$"the current carries it and not the ship, {strayed:F1} m from there after the ship went {drifted:F1} m");
+            float Level() => game.Local.Position.y+(game.Rotation*game.transform.position).y;
+            float from=Level(), under=-9;
             Input(default,Key.LeftCtrl);
-            yield return new WaitForSeconds(6);
-            Require(game.Waters.Eye>.6f,$"the crouch key takes a swimmer down, {game.Waters.Eye:F1} m in 6 s");
+            for(float start=Time.time;Time.time-start<6;) { yield return null; under=Mathf.Max(under,game.Waters.Eye); }
+            Require(from-Level()>1.5f && under>.2f,$"the crouch key takes a swimmer down, {from-Level():F1} m in 6 s, the eyes up to {under:F1} m under the waves");
             Input();
             Stand(new(7.5f,-1.2f,-3.3f));
             yield return null;

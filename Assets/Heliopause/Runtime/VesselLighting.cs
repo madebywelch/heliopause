@@ -128,13 +128,18 @@ namespace Heliopause
         // Rotate the diffuse sky, horizon and ground with the planet.
         // Along t = dot(normal, up), fit H + D*t + C*t*t through the three
         // linear radiances, expressed in Unity's preconvolved SH basis.
-        public static void Ambient(Vector3 up,Color sky,Color horizon,Color ground,float space)
+        // shine is the radiance of the lit planet, seen from this height.
+        public static void Ambient(Vector3 up,Color sky,Color horizon,Color ground,float space,Color shine=default,float height=0)
         {
             var sh=new SphericalHarmonicsL2();
             float x=up.x,y=up.y,z=up.z;
             sky=sky.linear*(1-.91f*space);
             ground=ground.linear;
             horizon=horizon.linear*(1-.78f*space);
+            // How much of a disc of this size a surface sees that faces it, and one that stands on edge to it.
+            float half=Mathf.Asin((float)(OceanWorld.Radius/(OceanWorld.Radius+height)));
+            ground+=shine*(Mathf.Sin(half)*Mathf.Sin(half));
+            horizon+=shine*((half-Mathf.Sin(half)*Mathf.Cos(half))/Mathf.PI);
             for(int i=0;i<3;i++)
             {
                 float d=(sky[i]-ground[i])*.5f;

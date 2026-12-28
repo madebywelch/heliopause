@@ -6,7 +6,7 @@
 
 For playtest feedback, read the four-digit **Build** number at the top right of the title screen or beside the FPS counter. If the counter is hidden, press **Esc** to see the number in the pause menu.
 
-Choose **Fair weather** or **Storm front** on the title screen, then click **New session** to start a fresh flight. **Enter** continues your saved flight if one exists. The loading view then lists what is being made ready, each step with its own progress. **Esc** leads back to the menu at any time and leaves your saved flight as it was. The first start after an update takes longer, because your Mac has to compile the shaders once. The weather keeps changing after you start. Open **Controls & settings** for [everything you can change](#settings), the keys included.
+Choose **Fair weather** or **Storm front** on the title screen, then click **New session** to start a fresh flight. **Enter** continues your saved flight if one exists. The loading view then lists what is being made ready, each step with its own progress. **Esc** leads back to the menu at any time and leaves your saved flight as it was. The first start after an update takes longer, because your Mac has to compile the shaders once. The weather keeps changing after you start. Open **Controls & settings** for [everything you can change](#settings), the keys included. **Head movement** there decides how much of a step, a landing or a load in the hand the view shows. At 0% it stays still over your feet.
 
 1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. Press **I** to start the engines. In the engine room the shield vibrates and the mounts rattle more at high speed or high reactor temperature. The ship is ready at once. There is no throttle to set: engine power follows what you ask for. A cold engine builds thrust over 2.2 seconds. Restarting while the turbines are still spinning shortens the run-up.
 2. Hold **Space** to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** to climb. It takes about a minute to reach space. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
@@ -54,7 +54,7 @@ Follow **PICKUP** to the orange cabinet. Several orders can share the cabinet. A
 
 After the last pickup is secure, guidance switches to the receiver automatically. For different destinations, select the shipment you want to deliver first.
 
-1. Clear both doorways and the ramp. At the helm, hold **Option** or **Alt** and click **SEAL + LOCK** on **Habitat**. You can lift with an open hatch or ramp. Close interior doors to protect occupied rooms. Warp requires all exterior doors to be physically closed.
+1. Clear both doorways and the ramp. At the helm, hold **Option** or **Alt** and click **SEAL + LOCK** on **Habitat**. You can lift with an open hatch or ramp. Close interior doors to protect occupied rooms. An open door does not stop a warp, but [everything loose behind it goes out](#open-doors).
 2. [Climb and warp](#warp-between-worlds) to Ochre. Follow the cyan **CARGO LZ** marker and check the weather on NAV. Land within 150 m of the receiving terminal. A hard impact reduces cargo condition and payment.
 3. Stand, follow **UNLOAD** and press **E** at the clamps. Carry the case to **DELIVERY** and press **E** on the matching terminal bay. The receiver takes the case and credits your balance immediately. Check **M** for the payment.
 
@@ -86,7 +86,7 @@ Every Sounder also carries a **Drover**, an open four-wheeler with one seat and 
 
 Drive up the stern ramp and park in the hold, and strapped cases count as loaded. They can fly on the bed or go to their own bays. At the destination, drive to the orange terminal, unstrap each case and deliver it by hand.
 
-**When a vehicle is lost or stuck**, lower the stern ramp, aim at the ramp switch and press **R** to winch it home. This works from anywhere, also for one on another planet or under water.
+**When a vehicle is lost or stuck**, lower the stern ramp, aim at the ramp switch and press **R** to winch it home. This works from anywhere, also for one on another planet or under water. One that fell out of an open stern comes back when you land within 150 m of a depot.
 
 **You can leave anything behind.** The ship always lifts off. A vehicle that stands outside stays where it is, with its fuel cells, charge, air and strapped cases. An open stern ramp closes by itself while you climb. Come back, walk up to the vehicle and ride it. The map (**M**) lists what you left with its distance, or the planet it is on. Click it to be guided there. Within 5 km it also shows on foot and at the helm.
 
@@ -98,7 +98,7 @@ The trike and the Drover each run on two removable **fuel cells**, one in a draw
 
 - One charged cell still drives the trike at about two thirds of its top speed and pull, for about 23 minutes. With none, **W** and **S** push it at walking pace.
 - Aim at a fitted cell and press **E** to release it. The lever opens, the drawer slides out and the cell comes to your hand. Aim at an empty bay and press **E** to fit it. If the bay is occupied, **E** swaps the two cells. The prompt also gives the charge of the cell on the far side. There is room to walk around the parked trike and reach both.
-- A cell takes one hand. You can walk, use doors and jump, but tools stay stowed, you sprint more slowly and you cannot ride. Aim at clear floor or open ground and press **E** to set it down. If a spot will not do, the prompt says why. Press **E** again to pick it up. A cell on the deck stays there in flight. A cell left on the ground of a planet that you leave comes back to you at the next depot.
+- A cell takes one hand. You can walk, use doors and jump, but tools stay stowed, you sprint more slowly and you cannot ride. Aim at clear floor or open ground and press **E** to set it down. If a spot will not do, the prompt says why. Press **E** again to pick it up. A cell on the deck stays there in flight, unless [the stern is open](#open-doors). A cell left on the ground of a planet that you leave comes back to you at the next depot.
 - The **dock** is on the port wall of the hold, below the trike's service reel. It has four slots and a new Sounder starts with two full spares in it. Any docked cell charges from the ship. The dock shares its rate, so one flat cell takes about two minutes and four take eight. A swap gets you moving at once, while the service line needs almost three minutes to fill a flat trike.
 
 **If the trike dies far from the ship**, walk back, take a full cell from the dock and carry it out. With a fresh cell in hand the prompt shows the distance and direction to the nearest vehicle it would help. With a flat one it leads you back to the stern ramp and the dock. You can also set the flat cells down on the way. Come back for them before you leave.
@@ -160,7 +160,7 @@ Your ship has no destination until you choose one. In orbit or open space, hold 
 
 1. Climb through the atmosphere. Above **75 km** you are clear of the air on every planet. Hold **Option** and click a world, or press **M**, pick a planet and click **Set waypoint**. Navigation then shows one line for it with the distance, the angle to turn or how long the path stays blocked, and **DROP**. The diamond on the rim of the ground map gives its direction. Steer until the target clears the horizon.
 2. Press **J** for the ship to align and warp. Without a destination, **J** reminds you to choose one. Without **Option**, bring the dot in the middle of the view onto a world and click to select it, then confirm. Hold either **Option** or **Alt** key to click any other world, its label or the helm panels.
-3. Warp requires closed exterior doors, a clear path, instruments, ignition and 6% battery reserve. If a local pickup is active, **J** keeps you on that leg. Secure the shipment or deliberately set a different waypoint.
+3. Warp requires a clear path, instruments, ignition and 6% battery reserve. The helm says **STERN OPEN** or **HATCH OPEN** once and then goes. If a local pickup is active, **J** keeps you on that leg. Secure the shipment or deliberately set a different waypoint.
 4. Press **J** during alignment or a wait to cancel. During a crossing, **J** or **Exit warp** drops you into free flight at your current position. Your destination stays set, and Navigation shows whichever world now pulls on you most. In deep space you keep your pre-warp speed along the crossing. Steer freely. Press **J** again to realign and continue. To go back, choose your departure world on **M**, set the waypoint and start a new warp.
 5. A completed crossing puts you in a tangential orbit 145 km above the surface. Navigation switches to the new world and your destination is cleared. Arrival speed depends on the planet’s gravity. Freight routes aim for the selected depot, even after nightfall. Other trips favor daylight. If the planet blocks the route or the destination is in eclipse, press **J** and the ship waits in orbit at 30× time until the lane clears.
 
@@ -170,7 +170,7 @@ Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual fli
 
 ### Step outside in orbit
 
-1. Leave the helm anywhere in space, in orbit or between two worlds. Outside the ship you live on ten minutes of suit oxygen, so let the suit refill first.
+1. Leave the helm anywhere in space, in orbit or between two worlds. Outside the ship you live on ten minutes of suit oxygen, so let the suit refill first. With less than three and a half minutes the prompt warns you and opens all the same.
 2. Aim at the side hatch and press **E**. A valve lets the cabin air out for about eight seconds while the steps unfold, then the hatch opens. Step back to cancel. Press **E** again to open at once. The rest of the air then drags you out with it, so hold **Ctrl** to brace. Sounder's stern ramp works the same way from the button beside it. The hold door shuts first, and only the hold loses its air. A passenger can open either door as well, but only the captain can choose not to wait for the air.
 3. A 30 m safety line clips itself to the rail beside the opening before you step out. Boots hold on the steps and on the ramp. Walk off the end, or press **Space** to push off where you look.
 4. Nothing slows you down outside except the line, your air jets and your hands. The line stops you gently at its end and lets you swing.
@@ -185,7 +185,18 @@ Ochre has an inclined belt of orbiting rocks near 112 km altitude. In manual fli
 | Hold click near the hull | Hold on. W A S D climbs hand over hand. Look at the hull to see your gloves. |
 | Q, E, R | Roll left, roll right, level with the ship |
 
-The drives, boost, cruise, warp and 30× time stay locked while anyone is outside, and the helm says so when you try them. The mouse then looks around freely. Cruise and **H** end by themselves when somebody steps out. The map opens outside as well, and you let go of everything while you read it. A warning appears at three minutes of suit air. At two minutes the reel brings you in by itself, from the steps and the ramp as well, and the door shuts. A new trip needs three and a half minutes of suit air. If the ship leaves orbit while you are out, you return to the cabin. Saving outside keeps the last landing, as in any flight.
+The drives, boost, cruise, warp and 30× time stay locked while anyone is outside, and the helm says so when you try them. The mouse then looks around freely. Cruise and **H** end by themselves when somebody steps out. The map opens outside as well, and you let go of everything while you read it. A warning appears at three minutes of suit air. At two minutes the reel brings you in by itself, from the steps and the ramp as well, and the door shuts. If the ship leaves orbit while you are out, you return to the cabin. Saving outside keeps the last landing, as in any flight.
+
+Alone out there, you may send the ship on without you. **Z** names the lock, and a second **Z** lets go of the line and sets cruise. **E** is the emergency return.
+
+### Open doors
+
+The hatch and the stern open everywhere: in orbit, in warp, in flight and afloat. The prompt says what it costs.
+
+- **Warp.** As it begins, everything loose in the open room goes out: fuel cells on the deck, a case or a cell in somebody's hands and any vehicle that does not stand in the hold. Racked, strapped, docked and parked things stay. A lost case ends its contract without pay. Fuel cells and vehicles carry beacons, and the next depot you land at returns them. Anyone standing there is dragged to the opening, where the line holds them. Hold **Ctrl** to brace, or sit down. Close the inner doors and the rest of the ship keeps its air.
+- **In flight** the wind pulls at whoever stands near the opening, from about 80 m/s. Crouch to hold on. Open doors cost speed. Near 200 m/s at sea level, and faster higher up, an open leaf bends and its seal leaks until you patch it at the hatch. With the nose or a wing far down, loose fuel cells slide out of the stern and lie where they land.
+- **Stepping out in flight** there is no line. You fall. From a few metres you land on your feet and can walk. A harder landing ends in the emergency return to the cabin, and so does a ship that flies out of sight. **E** brings you back at any time.
+- **Afloat** the sea stays outside the sill. Step off the stairs or the ramp and you are in it. Swim as at any beach. The steps, the ramp and the shut hatch all take you back with **E**. A ship drifts faster than you swim. Hold her with **X** before you go, and if she gets away, **E** is the emergency return.
 
 ## Reentry and landing
 
@@ -193,7 +204,7 @@ The drives, boost, cruise, warp and 30× time stay locked while anyone is outsid
 2. **W keeps pushing near the ground, up to your speed limit.** In tests a steep dive from 145 km took 46 to 53 seconds to reach 80 m above sea level, with more than 800 m/s of downward speed remaining. For a steep approach over low ground, start braking with **H** around 3 km above the surface. Brake sooner if the stopping distance or terrain calls for it. The glow fades as you slow. Scorch marks remain on the nose and flanks for the session.
 3. Check vertical speed and stopping distance on Flight. **TERRAIN** warns of a predicted collision or hard splashdown. **PULL UP** means impact is imminent. Use **H** to brake or **Space** to climb. **R** levels the ship. Deploy the gear with **L** over land and use small translation inputs to position the ship.
 4. Hold **C** to lower the ship. It slows by itself to about 1.4 m/s at touchdown, with or without boost. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. The jets hand the weight to the four struts as the shoes press down. Release **C** early and the ship sets itself down after about 1.5 seconds, once all four shoes bear. Steer to lean on one leg first, or press **H** to keep hovering with the shoes on the ground. Loaded shoes lock out the drives and end cruise, so press **Space** to move. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can disable the drive and rupture the pressure hull.
-5. The outer cover opens before the two stair flights unfold. Allow about three seconds. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship. Open the exterior doors only on dry ground or in a stable orbit.
+5. The outer cover opens before the two stair flights unfold. Allow about three seconds. Press **B** inside the ship to stow or redeploy them with the hatch closed. When the display warns of a drop, check the distance before stepping off. Jump toward the low end to climb back up a gap of up to 1.65 m. A solid obstruction across the ramp path may require repositioning the ship.
 
 ### Water entry
 
@@ -331,7 +342,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | T | | Toggle 30× orbital time |
 | V | Exterior view from inside the ship | Toggle exterior view and keep flying |
 | P | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen |
-| F4 | Test menu: local weather and more building stock | Test menu: local weather and more building stock |
+| F4 | Test menu: local weather, more building stock and three ways to walk | Test menu: local weather and more building stock |
 | U | Take a picture and show its number | Take a picture and show its number |
 | Y | Show what is new in this build | Show what is new in this build |
 | Tab | Inventory | Life scan |

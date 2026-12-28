@@ -233,9 +233,9 @@ namespace Heliopause
 
         // Feet on the ground belong to the ground. The ship beside them can
         // rock on its struts or leave without dragging anyone along.
-        internal void Stand(in CrewFrame deck,bool riding)
+        internal void Stand(in CrewFrame deck,bool riding,bool afoot=false)
         {
-            Grounded=Outside && !Seated && !riding && !Floating && deck.Landed && !deck.InTransfer && !deck.Lost;
+            Grounded=Outside && !Seated && !riding && !Floating && (deck.Landed || afoot) && !deck.InTransfer && !deck.Lost;
             if(!Grounded) return;
             Floating=Hauling=Gripping=false;
             Rail=0;

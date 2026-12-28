@@ -64,6 +64,8 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Hull damage, cabin switches, pack and suit, vehicles | Its pilot | State. A vehicle is named by its owner and its place in their garage. |
 | A safety line in orbit | The pilot on it | Its rail and length, with the body. Everyone hangs the same line from those. |
 | Whether the drives are locked for someone outside, and the door shut behind the last one in | Nobody. The captain's machine sees who is outside and how much suit air they have. | Not sent |
+| What an open door loses in a warp or a steep climb | The captain's machine finds it. Fuel cells go to the host as a request, cases and vehicles change as they always do. | Request, cargo facts, vehicle state |
+| Somebody falling, swimming or on foot below a ship in flight | That pilot | Their body, on the deck they left or at a `Place` |
 | Air going out before a door opens | Nobody. A passenger sees a room open to space while every door is shut. | Not sent |
 | A pilot's shared places on the map | That pilot | State, whole list, on change. Private places are never sent. |
 | A freight case, also on the bed of a vehicle | The captain who booked it | Cargo facts, when they change |

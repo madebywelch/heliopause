@@ -47,11 +47,18 @@ namespace Heliopause
             return true;
         }
 
-        // Afloat the hatch stays shut and the stairs are folded away, so a
-        // swimmer climbs in by hand.
+        // The steps and the ramp are ladders while they are out. Beside a shut
+        // hatch a swimmer climbs in by hand.
         bool AimLadder()
         {
             if(!Afloat || !Outside) return false;
+            if(Fall.AtDoor(out _))
+            {
+                focus=Use.Return;
+                Prompt="E   Climb aboard";
+                return true;
+            }
+            if(HatchRequested && Feet.Water<=.05f) return false;
             var gap=transform.position-HatchSill;
             if(gap.x<-2 || new Vector2(gap.x,gap.z).sqrMagnitude>4.5f*4.5f) return false;
             focus=Use.ClimbIn;

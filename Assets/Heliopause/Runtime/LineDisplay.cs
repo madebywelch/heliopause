@@ -14,7 +14,8 @@ namespace Heliopause
             ("Hold Shift","Brake with air"),
             ("Hold click","Hold on, then climb along the hull"),
             ("Q    /    E","Roll left or right"),
-            ("R","Level with the ship")
+            ("R","Level with the ship"),
+            ("Z","Twice: the ship leaves without you")
         };
 
         // Only what a drifting pilot has to know: how to get home, how much line
@@ -22,6 +23,7 @@ namespace Heliopause
         void LineDisplay(float w,float h)
         {
             var walk=game.Walk;
+            if(walk.Left) return;
             float left=walk.AirLeft;
             bool low=left<Spacewalk.Caution;
             outside=walk.State==Spacewalk.Phase.Adrift ? outside+Time.unscaledDeltaTime : 0;
@@ -40,7 +42,7 @@ namespace Heliopause
             Text(x+148,y+45,$"{walk.Velocity.magnitude:0.0} m/s",14,muted,105,true);
             if(walk.State==Spacewalk.Phase.Boarding) return;
 
-            if(walk.Returning) Strip("Suit air low. The reel is bringing you in.",30,w);
+            if(walk.Returning) Strip(game.Route.Active?"Warp. The reel is bringing you in.":walk.AirLeft<Spacewalk.Recall?"Suit air low. The reel is bringing you in.":"Air ahead. The reel is bringing you in.",30,w);
             else if(low) Strip($"{Avionics.TimeLeft(left)} of suit air left     Hold F to haul in",30,w);
             string help=walk.Returning || walk.Hauling ? null :
                 !tied ? "Use the air jets to reach the hatch" :

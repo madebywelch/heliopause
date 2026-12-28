@@ -120,8 +120,7 @@ namespace Heliopause
             var eye=game.eyes.transform;
             var ray=new Ray(eye.position,eye.forward);
             if(what is CrewAsk.Hatch or CrewAsk.Gate && captain.Frame.DoorsLocked) return false;
-            if(what==CrewAsk.Gate && (!captain.Frame.RampRequested && !FreightLanded && !CargoRamp.Airborne(game) ||
-                VisitingRamp?.Aim(ray)!=true)) return false;
+            if(what==CrewAsk.Gate && VisitingRamp?.Aim(ray)!=true) return false;
             if(what==CrewAsk.Hatch && !game.CrewHatchAim(ray,game.Outside)) return false;
             if(what==CrewAsk.Bay && (game.Outside || !game.Bay.Door.Aim(ray))) return false;
             if(what==CrewAsk.Cargo && (game.Outside || !captain.Sounder || game.Bay.CargoDoor?.Aim(ray)!=true)) return false;
@@ -150,7 +149,6 @@ namespace Heliopause
                 case CrewAsk.Hatch:
                     if(game.HatchRequested==r.Open) return CrewAnswer.Done;
                     if(game.DoorsLocked) return CrewAnswer.Locked;
-                    if(r.Open && !Me.Frame.Landed && !Me.Frame.Orbit) return CrewAnswer.Unfit;
                     var party=CrewParty.Judge(Pilots,actor.Peer,CrewAction.Hatch,Me.Peer);
                     if(party!=CrewAnswer.Done) return party;
                     if(!game.CrewHatchAim(ray,suit.Outside)) return CrewAnswer.Reach;
@@ -164,9 +162,9 @@ namespace Heliopause
                     if(game.CargoRamp==null) return CrewAnswer.Unfit;
                     if(game.RampRequested==r.Open) return CrewAnswer.Done;
                     if(game.DoorsLocked) return CrewAnswer.Locked;
-                    if(r.Open && !Me.Frame.Landed && (Me.Frame.Afloat || Me.Frame.InTransfer)) return CrewAnswer.Unfit;
                     if(!game.CargoRamp.Aim(ray)) return CrewAnswer.Reach;
                     if(r.Open && game.Vents(ShipAir.Room.Cargo)) return CrewAnswer.Done;
+                    // In thin air the first press lets the air out, as at the hatch.
                     return Now(game.ToggleCargoRamp());
                 case CrewAsk.Bay:
                     if(game.Bay.Door.Open==r.Open) return CrewAnswer.Done;

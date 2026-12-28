@@ -16,25 +16,25 @@ namespace Heliopause
         {
             var data=new List<Color>();
             var expected=new List<float>();
+            const int Skin=30;
+            const float Metal=-.5f, Gap=2*HullVolume.Cell;
             void Sample(Vector3 p,float clearance)
             {
                 data.Add(new(p.x,p.y,p.z,1));
                 expected.Add(clearance);
             }
-            float beam=ship.IsSounder?7.3f:6.1f;
-            float nose=ship.IsSounder?15.7f:13.65f;
-            foreach(int side in new[]{-1,1})
+            // The survey knows the hull to one cell, so the sea must begin somewhere within one.
+            var shores=new List<(int first,Vector3 at,Vector3 away)>();
+            void Shore(Vector3 p,Vector3 n)
             {
-                Sample(new(side*(beam+1.04f),0,0),2.3f);
-                // Both sides of the diagonal projection's early-out must be
-                // outside the shading range, even under a crest.
-                for(int z=2;z<15;z++)
-                {
-                    Sample(new(side*4.99f,.4f,z),2.3f);
-                    Sample(new(side*5.01f,.4f,z),2.3f);
-                }
+                shores.Add((data.Count,p,n));
+                for(int i=2;i<=5;i++) Sample(p+n*(.2f*i*HullVolume.Cell),float.NegativeInfinity);
             }
-            Sample(new(0,0,nose+1.04f),2.3f);
+            // The perimeter must stay out of the shading range, even under a crest.
+            var hull=new Bounds();
+            foreach(var part in ship.Parts) if(WeatherShell.Pressure(part)) hull.Encapsulate(part.Bounds);
+            foreach(int side in new[]{-1,1}) Sample(new(side*(hull.max.x+1.3f),0,0),1.1f);
+            Sample(new(0,0,hull.max.z+1.3f),1.1f);
             Sample(KestrelHelm.Seat+KestrelHelm.Eye,-1);
             if(ship.IsSounder)
             {
@@ -42,18 +42,17 @@ namespace Heliopause
                 Sample(new(0,.47f,14),0);
                 Sample(new(1.26f,.9f,12.75f),0);
                 // Vertical intersections of the shipped stem and wheelhouse.
-                // A crest may wash over the deck and under the visor. Neither
-                // solid surface may disappear into the surrounding water.
+                // A crest may wash over the deck and under the visor. The
+                // metal under it may never disappear into the surrounding water.
                 foreach(var (x,z,deck,visor) in new[]{
                     (1.60f,13.00f,.158f,2.246f),
                     (2.25f,12.48f,.182f,2.245f),
                     (2.75f,11.85f,.202f,2.200f)})
                 foreach(int side in new[]{-1,1})
                 {
-                    Sample(new(side*x,deck-.035f,z),-1);
-                    for(float y=deck+.05f;y<visor-.05f;y+=.025f)
+                    Sample(new(side*x,deck-.06f,z),Metal);
+                    for(float y=deck+.08f;y<visor-.15f;y+=.025f)
                         Sample(new(side*x,y,z),0);
-                    Sample(new(side*x,visor+.05f,z),-1);
                 }
             }
 
@@ -79,21 +78,35 @@ namespace Heliopause
                         if(p.z is >10 and <15.4f && p.y>-.4f && Mathf.Abs(n.y)<.45f) flanks++;
                         else if(p.z is >13.85f and <15.4f && n.y>.94f) foredeck++;
                         else continue;
-                        Sample(p-n*.025f,-1);
-                        Sample(p+n*.045f,0);
+                        // Metal hides the water in it, so a thin lip may be off by one cell.
+                        Sample(p-n*.04f,Metal);
+                        Shore(p,n);
                         continue;
                     }
                     if(p.z<1.31f || p.y<.225f || p.y>2.06f) continue;
-                    Sample(p-n*.01f,-1);
-                    Sample(p+n*.025f,0);
+                    // Outside it may be off by a cell, but the room behind a pane has to stay dry.
+                    Sample(p-n*.04f,-1);
+                    Shore(p,n);
                     count++;
                 }
             }
             Require(count>1000,"front glazing survey");
             Require(!ship.IsSounder || flanks>1000 && foredeck>500,"Sounder stem survey");
 
-            var ocean=new GameObject("Waterline probe").AddComponent<OpenOcean>();
-            var pressure=WeatherShell.Build(ship,ocean);
+            var solid=new GameObject("Hull for contact").transform;
+            foreach(var part in ship.Parts)
+            {
+                var piece=new GameObject(part.Name){layer=Skin};
+                piece.transform.SetParent(solid,false);
+                piece.AddComponent<MeshCollider>().sharedMesh=part.Mesh;
+            }
+            Physics.SyncTransforms();
+            var ocean=new GameObject("Waterline probe",typeof(MeshFilter),typeof(MeshRenderer));
+            var surface=ocean.GetComponent<MeshRenderer>();
+            surface.sharedMaterial=new Material(Shader.Find("Heliopause/Breakers"));
+            var decks=new DeckWater(surface,surface.sharedMaterial);
+            decks.Board(ship.Type.Name,() => HullVolume.Of(ship));
+            decks.Run(Vector3.zero,new SeaState(),0);
             var shader=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Heliopause/Runtime/Waterline.shader");
             Require(shader && shader.isSupported,"waterline shader");
             var material=new Material(shader);
@@ -104,11 +117,7 @@ namespace Heliopause
             var active=RenderTexture.active;
             try
             {
-                Shader.SetGlobalTexture("_PressureShell",pressure);
-                Shader.SetGlobalVector("_PressureScale",new Vector4(WeatherShell.Scale/pressure.width,
-                    WeatherShell.Scale/pressure.height,0,0));
-                Shader.SetGlobalFloat("_KestrelWeather",ship.IsSounder?2:1);
-                Require(Shader.GetGlobalVector("_BowScale").x>0,"bow projection bound");
+                Require(Shader.GetGlobalFloat("_HullCount")==1,"hull volume bound");
                 while(data.Count<width*rows) data.Add(Color.clear);
                 samples.SetPixels(data.ToArray());
                 samples.Apply(false,true);
@@ -117,29 +126,36 @@ namespace Heliopause
                 read.WaitForCompletion();
                 Require(!read.hasError,"GPU waterline readback");
                 var actual=read.GetData<float>();
+                int covered=0;
+                foreach(var (i,at,away) in shores)
+                {
+                    float open=Mathf.Max(Mathf.Max(actual[i],actual[i+1]),Mathf.Max(actual[i+2],actual[i+3]));
+                    if(open>=0) continue;
+                    // The survey fills gaps narrower than 0.3 m, such as those between pane and arch.
+                    if(Physics.CheckSphere(at+away*(Gap+.015f),Gap,1<<Skin)) { covered++; continue; }
+                    throw new InvalidOperationException($"{ship.name} keeps the sea more than a cell away at {at:F4}, {open:F4}");
+                }
+                Require(covered<shores.Count/20,$"{covered} of {shores.Count} panes covered by other metal");
                 for(int i=0;i<expected.Count;i++)
                 {
                     float d=actual[i];
-                    if(!float.IsFinite(d) || (expected[i]<0?d>=0:d<expected[i]))
+                    if(float.IsNegativeInfinity(expected[i])) continue;
+                    if(!float.IsFinite(d) || (expected[i]==Metal?d>=HullVolume.Cell:expected[i]<0?d>=0:d<expected[i]))
                         throw new InvalidOperationException($"{ship.name} waterline at {data[i]:F4} returned {d:F4}, "+
                             (expected[i]<0?"expected dry hull":$"expected open water beyond {expected[i]} m"));
                 }
-                Debug.Log($"PASS {ship.name} waterline on {count} glazing, {flanks} stem and {foredeck} deck triangles, unshaded perimeter");
+                Debug.Log($"PASS {ship.name} waterline on {count} glazing, {flanks} stem and {foredeck} deck triangles, {covered} behind other metal, unshaded perimeter");
             }
             finally
             {
                 RenderTexture.active=active;
                 RenderTexture.ReleaseTemporary(target);
-                var bow=Shader.GetGlobalTexture("_BowShell");
-                Shader.SetGlobalTexture("_BowShell",null);
-                Shader.SetGlobalTexture("_PressureShell",null);
-                Shader.SetGlobalVector("_BowScale",Vector4.zero);
-                Shader.SetGlobalFloat("_KestrelWeather",0);
+                decks.Dispose();
+                Object.DestroyImmediate(solid.gameObject);
                 Object.DestroyImmediate(samples);
-                Object.DestroyImmediate(pressure);
-                Object.DestroyImmediate(bow);
                 Object.DestroyImmediate(material);
-                Object.DestroyImmediate(ocean.gameObject);
+                Object.DestroyImmediate(surface.sharedMaterial);
+                Object.DestroyImmediate(ocean);
             }
         }
     }

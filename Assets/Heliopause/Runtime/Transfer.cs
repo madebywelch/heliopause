@@ -258,7 +258,7 @@ namespace Heliopause
         }
 
         static bool CanAssist(Expedition game) =>
-            game.InOrbit && !game.DoorOpen && game.DriveReady &&
+            game.InOrbit && game.DriveReady &&
             game.PowerPercent>=WarpReserve && game.systems.IsOn("Instruments");
 
         public void CancelAssist(Expedition game)

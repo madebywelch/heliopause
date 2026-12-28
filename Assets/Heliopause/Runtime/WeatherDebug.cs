@@ -158,6 +158,8 @@ namespace Heliopause
         internal static Rect Slot(float w,int i) => new(w-202+91*(i%2),69+31*(i/2),87,27);
         internal static Rect Header(float w) => new(w-208,36,190,28);
         internal static Rect Supply(float w,int count) => new(w-202,69+31*(count/2),178,27);
+        // Old, New and Heavy side by side, so that one hand can stay on W.
+        internal static Rect Gait(float w,int count,int i) => new(w-158+42*i,100+31*(count/2),i==2?50:40,27);
 
         // Building stock for playtests. ShipMass ignores what the racks could
         // never hold, so the ship still flies.
@@ -200,11 +202,15 @@ namespace Heliopause
                 p=new Vector2(p.x,Screen.height-p.y)/scale;
                 if(Header(w).Contains(p)) Close(game);
                 else if(Supply(w,Count).Contains(p)) Deliver(game);
-                else for(int i=0;i<Count;i++)
+                else
                 {
-                    if(!Slot(w,i).Contains(p)) continue;
-                    Set(game,Selected==(WeatherPreset)i ? WeatherPreset.Live : (WeatherPreset)i);
-                    break;
+                    for(int i=0;i<3;i++) if(Gait(w,Count,i).Contains(p)) game.Feet.Style=(WalkStyle)i;
+                    for(int i=0;i<Count;i++)
+                    {
+                        if(!Slot(w,i).Contains(p)) continue;
+                        Set(game,Selected==(WeatherPreset)i ? WeatherPreset.Live : (WeatherPreset)i);
+                        break;
+                    }
                 }
             }
             return true;
@@ -243,7 +249,7 @@ namespace Heliopause
             Text(x+106,36,debug.Open?"Close":WeatherName(debug.Selected,cold),13,
                 active&&!debug.Open?amber:muted,82,true);
             if(!debug.Open) return;
-            Fill(x,64,190,debug.Count/2*31+39,ink);
+            Fill(x,64,190,debug.Count/2*31+70,ink);
             for(int i=0;i<debug.Count;i++)
             {
                 var slot=WeatherDebug.Slot(w,i);
@@ -262,6 +268,17 @@ namespace Heliopause
             if(over) Fill(supply.x,supply.y,2,supply.height,water);
             Text(supply.x+8,supply.y-1,"Stock +10 t",14,frost,90);
             Text(supply.x+90,supply.y-1,$"{game.Home.Ledger.Stock(game.FreightPeer):N0} kg",14,muted,80,true);
+            for(int i=0;i<3;i++)
+            {
+                var style=(WalkStyle)i;
+                var slot=WeatherDebug.Gait(w,debug.Count,i);
+                if(i==0) Text(supply.x+8,slot.y-1,"Walk",14,frost,40);
+                game.Hands.Offer(slot);
+                bool selected=game.Feet.Style==style, hot=game.Hands.On(slot);
+                Fill(slot.x,slot.y,slot.width,slot.height,selected?new Color(.055f,.24f,.27f):hot?line:dim);
+                if(selected || hot) Fill(slot.x,slot.y,2,slot.height,water);
+                Text(slot.x,slot.y-1,style switch { WalkStyle.Old=>"Old",WalkStyle.New=>"New",_=>"Heavy" },14,selected?water:frost,slot.width,true);
+            }
         }
     }
 }

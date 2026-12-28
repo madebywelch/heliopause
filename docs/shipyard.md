@@ -58,7 +58,7 @@ python3 Tools/Blender/shipyard.py check
 
 ## Check the working ship
 
-Update the [walking surfaces](../Assets/Heliopause/Runtime/KestrelWalk.cs), [hull contacts](../Assets/Heliopause/Runtime/KestrelHull.cs), [weather boundary](../Assets/Heliopause/Runtime/WeatherShell.cs) and [thruster mounts](../Assets/Heliopause/Runtime/KestrelDrives.cs) wherever the shape changed. The mesh export does not generate these systems.
+Update the [walking surfaces](../Assets/Heliopause/Runtime/KestrelWalk.cs), [hull contacts](../Assets/Heliopause/Runtime/KestrelHull.cs), [weather boundary](../Assets/Heliopause/Runtime/WeatherShell.cs) and [thruster mounts](../Assets/Heliopause/Runtime/KestrelDrives.cs) wherever the shape changed. The mesh export does not generate these systems. The sea needs no table: [HullVolume.cs](../Assets/Heliopause/Runtime/HullVolume.cs) measures what a ship keeps dry from its triangles when it loads. Export every outer door in its closed place, and let no opening wider than 0.3 m lead into a room.
 
 For each new opening, add a probe in [PressureChecks.cs](../Tools/Tests/Shipyard/PressureChecks.cs) using the closed geometry and a normal across it. Check both sides. Simulate a breach from each occupied side, isolate the adjacent room, then reopen and verify air flows toward the breach. The Unity verification step requires a pressure check for every hull registered in `SHIPS`. Plain `build` and `check` only validate the export. Use `--unity` to check the layout before publishing new geometry.
 

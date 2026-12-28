@@ -28,6 +28,7 @@ Shader "Heliopause/Horizon"
             #include "TerrainNoise.hlsl"
             #include "Geology.hlsl"
             #include "CloudBanks.hlsl"
+            #include "FarLand.hlsl"
             #include "../Shore/SeaOptics.hlsl"
             #include "../Shore/Relief.hlsl"
 
@@ -71,7 +72,14 @@ Shader "Heliopause/Horizon"
                 return lerp(ArcPoint(float2(dot(d,_SphereEast.xyz),dot(d,_SphereNorth.xyz))),p,globe);
             }
 
-            float3 SurfaceColor(float3 p, float3 normal, float3 view, float distanceToSea, float height, float world)
+            float MarineHaze(float reach)
+            {
+                float extinction = reach*_MarineFog.w;
+                return 1-exp(-min(36,extinction*extinction));
+            }
+
+            // Afar is the shade of the clouds here as it is seen from high up.
+            float3 SurfaceColor(float3 p, float3 normal, float3 view, float distanceToSea, float height, float world, float afar)
             {
                 float3 q = Domain(Arrival(p,height,world),world);
                 float mass = Continent(q);
@@ -191,8 +199,9 @@ Shader "Heliopause/Horizon"
                     float3 leaves = world>2.5 ? float3(.28,.36,.39) : lerp(float3(.053,.122,.084),float3(.43,.094,.032),Biome(world));
                     if (ground>.1 && footprint<450)
                     {
-                        float4 region = BiomeWeights(q,ground,footprint);
-                        float2 bands = ThermalBands(q,ground,world);
+                        float3 climate = Climate(q,world);
+                        float4 region = BiomeWeights(q,ground,footprint,climate);
+                        float2 bands = ThermalBands(q,ground,world,climate);
                         float coverage = smoothstep(.1,1.3,ground)*smoothstep(.61,.96,slope)*(1-smoothstep(160,450,footprint));
                         rock = lerp(rock,BiomeTint(region,world,bands)*(.58+.71*detail),.76*coverage);
                         rock = lerp(rock,leaves,.26*habitat*grove*ForestDensity(region,bands));
@@ -201,12 +210,14 @@ Shader "Heliopause/Horizon"
                 }
                 float3 color = lerp(water,rock,land);
                 color += float3(.014,.026,.034)*surf*(.32+.44*plume)*nearSea;
-                float extinction = distanceToSea * _MarineFog.w;
-                float marineHaze = 1-exp(-min(36,extinction*extinction));
                 // Shadows move across islands with the clouds that cast them.
                 float shade = 0;
                 if (_CloudLee.w>0 && elevation>-.02 && world==_CloudCentre.w)
-                    shade = CloudShade(CloudLight(p,max(0,ground)).r);
+                {
+                    float high = smoothstep(2000,9000,distanceToSea);
+                    shade = afar*high;
+                    [branch] if (high<1) shade += CloudShade(CloudLight(p,max(0,ground)).r)*(1-high);
+                }
                 float direct = smoothstep(-.02,.13,elevation)*saturate(.32+1.20*elevation);
                 float3 bounce = SkyIllumination(elevation)*(.36+.21*saturate(elevation));
                 float3 incident = bounce+tint*direct*illumination*(.70-.55*shade);
@@ -222,7 +233,7 @@ Shader "Heliopause/Horizon"
                 weight *= (1-smoothstep(5,16,pixel))*(1-land);
                 [branch] if (weight>0 && _Swell[0].w>0 && world==_WorldVariant)
                     color = lerp(color,TangentSea(view,distanceToSea,pixel,-ground,minerals,incident,shade,Arrival(p,height,world)),weight);
-                return lerp(color,HazeRadiance(-view),1-(1-marineHaze)*(1-AirHaze(distanceToSea,-dot(view,normal),height)));
+                return color;
             }
 
 
@@ -310,38 +321,29 @@ Shader "Heliopause/Horizon"
 
             // Intersect the actual sphere at the same tangent bearing as the
             // navigation reticle. Its angular radius is sin(radius)/unit distance.
-            float4 Planet(float3 ray, float4 disc, float world)
+            struct Disc { float3 n; float z, radial, edge, footprint; };
+
+            bool Meet(float3 ray, float4 disc, float pixel, out Disc o)
             {
+                o = (Disc)0;
                 float cosine = dot(ray,disc.xyz);
-                if (disc.w<=0 || cosine<=0) return 0;
-                float radial = length(cross(ray,disc.xyz))/disc.w;
-                float edge = min(.35,1.16/max(1,disc.w*_ScreenParams.y));
-                if (radial > 1.125+edge) return 0;
-                float z = sqrt(saturate(1-radial*radial));
-                float3 localNormal = normalize((cosine*ray-disc.xyz)/disc.w-ray*z);
+                if (disc.w<=0 || cosine<=0) return false;
+                o.radial = length(cross(ray,disc.xyz))/disc.w;
+                o.edge = min(.35,pixel/disc.w);
+                if (o.radial > 1.125+o.edge) return false;
+                o.z = sqrt(saturate(1-o.radial*o.radial));
                 // All worlds use Orbit.PlanetFrame. The same coastline stays
                 // under the ship as its tangent frame changes at insertion.
-                float3 n = PlanetVector(localNormal);
-                float3 p = (n-float3(0,1,0))*Radius;
-                float3 q = Domain(p,world);
-                float mass = Continent(q);
-                float footprint = Radius/max(1,disc.w*_ScreenParams.y);
-                float3 district;
-                float ground = Ground(q,mass,world,footprint,district);
-                float relief = Field(RotateBand(q)*.000064);
-                float3 sea = _SeaMineral[(int)world].rgb;
-                float3 ocean = sea*lerp(float3(.007,.032,.076),float3(.007,.095,.075),Biome(world));
-                ocean *= .83+.39*relief+.41*smoothstep(-31,2,ground);
-                float3 terrain = RegionalPalette(q,TerrainPalette(mass,ground,relief,world),ground,world,district)*(.52+.42*relief);
-                float3 globe = lerp(ocean,terrain,smoothstep(-2,2,ground));
-                float light = dot(n,SolarDirection(world));
-                float direct = smoothstep(-.03,.083,light)*max(light,0)*Insolation(n,world);
-                float3 lit = globe*(.017+1.35*direct*SolarTint(light,Aerosol(world)));
-                float3 direction = PlanetVector(ray);
-                lit = OrbitClouds(lit,n,p,direction,world,footprint);
-                float mask = 1-smoothstep(1-edge,1+edge,radial);
-                float altitude = max(0,radial-1)*Radius;
-                float3 atmosphere = OrbitalAir(lit*mask,direction,n,z,altitude,world);
+                o.n = PlanetVector(normalize((cosine*ray-disc.xyz)/disc.w-ray*o.z));
+                o.footprint = Radius/disc.w*pixel;
+                return true;
+            }
+
+            float4 Planet(float3 lit, Disc disc, float3 direction, float world)
+            {
+                float mask = 1-smoothstep(1-disc.edge,1+disc.edge,disc.radial);
+                float altitude = max(0,disc.radial-1)*Radius;
+                float3 atmosphere = OrbitalAir(lit*mask,direction,disc.n,disc.z,altitude,world);
                 return float4(atmosphere,max(mask,exp2(-altitude/4700)));
             }
 
@@ -373,18 +375,60 @@ Shader "Heliopause/Horizon"
                 float rayY = eye.rayY, height = eye.height, world = eye.world, detail = eye.detail;
 
                 // Distant discs are sorted by distance on the CPU. A single
-                // loop keeps one copy of the planet shader on Metal.
+                // loop keeps one copy of the far shaders on Metal. It takes the
+                // world under the eye last, for all of it that is far away.
                 float4 companion = 0;
                 float4 discs = 0;
-                // A solid primary occludes every companion. Keep the extra
-                // distant disc only during the transfer crossfade.
                 float d = eye.ground;
-                int count = detail < 1 ? 4 : (d>0 ? 0 : 3);
+                float4 cloud = float4(0,0,0,1);
+                float pixel = 2/(abs(UNITY_MATRIX_P._m11)*_ScreenParams.y);
+                // Farther out no slope is resolved and the mean of the ground takes
+                // over, for every world and up to any distance.
+                float3 outer = 0, under = origin+direction*max(0,d), upright = (under+float3(0,Radius,0))/Radius;
+                float afar = d>0 ? max(_FarShare,smoothstep(80,130,d*pixel*rsqrt(max(.14,-dot(upright,direction))))) : 0, veil = 0;
+                [branch] if (d>2000 && _FarShare<1 && _CloudLee.w>0 && world==_CloudCentre.w)
+                    veil = GroundShade(under)*(1-_FarShare);
+                static const float Plain = .00079; // of a view of 60 degrees on 1466 lines
                 [loop]
-                for (int i=0; i<count; ++i)
+                for (int i=0; i<4; ++i)
                 {
                     int id = (int)_DiscOrder[i];
-                    float4 body = Planet(ray,i==3 ? _PlanetDeparture : _WorldDiscs[id],id);
+                    // A solid primary occludes every companion.
+                    if (i<3 && detail>=1 && d>0) continue;
+                    bool home = i==3, ground = true, sky = true;
+                    float3 n, p, top, above;
+                    float see, scale;
+                    Disc disc = (Disc)0;
+                    if (home && detail>=1)
+                    {
+                        id = (int)world;
+                        // The clouds are met where most of them stand.
+                        float t = _FarShare>0 ? Intersection(rayY,height,2400) : -1;
+                        sky = t>0;
+                        above = origin+direction*t;
+                        top = normalize(above+float3(0,Radius,0));
+                        above -= top*2400;
+                        p = Arrival(under,height,world);
+                        n = upright;
+                        see = max(0,sky ? t : d)*pixel;
+                        scale = max(0,sky ? t : d)*Plain;
+                        ground = afar>0;
+                    }
+                    else
+                    {
+                        if (!Meet(ray,home ? _PlanetDeparture : _WorldDiscs[id],pixel,disc)) continue;
+                        n = top = disc.n;
+                        p = above = (n-float3(0,1,0))*Radius;
+                        see = disc.footprint;
+                        scale = Radius*(rcp((home ? _PlanetDeparture : _WorldDiscs[id]).w)-disc.z)*Plain;
+                    }
+                    float3 lit = 0;
+                    float4 heaps = float4(0,0,0,1);
+                    [branch] if (ground) lit = FarGround(p,n,-direction,id,see*rsqrt(max(.14,-dot(n,direction))),home ? veil : 0);
+                    [branch] if (sky) heaps = FarClouds(top,above,direction,id,see,scale);
+                    if (home) { outer = lit; if (disc.radial<1) cloud = heaps; }
+                    if (home && detail>=1) continue;
+                    float4 body = Planet(lit*heaps.a+heaps.rgb,disc,direction,id);
                     discs = body + discs*(1-body.a);
                     if (i==2) companion = discs;
                 }
@@ -409,9 +453,13 @@ Shader "Heliopause/Horizon"
                 float3 color;
                 if (d>0)
                 {
-                    float3 p = origin+direction*d;
-                    surfaceNormal = (p+float3(0,Radius,0))/Radius;
-                    color = SurfaceColor(p,surfaceNormal,-direction,d,height,world);
+                    surfaceNormal = upright;
+                    // From orbit no part of the ground is near. Its slopes come from
+                    // the pixels beside each, so all four of a block go one way.
+                    color = outer;
+                    [branch] if (afar-fwidth(afar)<1) color = lerp(SurfaceColor(under,surfaceNormal,-direction,d,height,world,veil),outer,afar);
+                    color = lerp(color,HazeRadiance(direction),
+                        1-(1-MarineHaze(d))*(1-AirHaze(d,dot(direction,surfaceNormal),height)));
                 }
                 else color = Atmosphere(direction,max(0,horizon),world,solarY,vacuum);
 
@@ -453,13 +501,17 @@ Shader "Heliopause/Horizon"
                     color = color*(1-companion.a*hidden)+companion.rgb*visibility;
                     star *= lerp(1-(1-vacuum)*companion.a,1-companion.a,visibility);
                 }
-                #if _CLOUD_MARCH
-                    float4 cloud = SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,input.pos.xy/_ScaledScreenParams.xy,0);
-                #else
-                    // A reflection only needs the masses and their light.
-                    float far;
-                    float4 cloud = CloudRay(origin,direction,rayY,height,d,world,.5,2/_ScreenParams.y,48,3,far);
-                #endif
+                [branch] if (_FarShare<1)
+                {
+                    #if _CLOUD_MARCH
+                        float4 near = SAMPLE_TEXTURE2D_LOD(_CloudMarch,sampler_LinearClamp,input.pos.xy/_ScaledScreenParams.xy,0);
+                    #else
+                        // A reflection only needs the masses and their light.
+                        float far;
+                        float4 near = CloudRay(origin,direction,rayY,height,d,world,.5,2/_ScreenParams.y,48,3,far);
+                    #endif
+                    cloud = lerp(near,cloud,_FarShare);
+                }
                 // The disc outshines the sky a thousandfold, so the few percent
                 // that blend a cloud softly would still print a hard sun on it.
                 color = color*cloud.a+cloud.rgb+star*pow(cloud.a,8);

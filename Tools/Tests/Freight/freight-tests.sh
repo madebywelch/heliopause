@@ -10,7 +10,7 @@ timeout=${UNITY_TIMEOUT:-600}
 [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || { echo "UNITY_TIMEOUT must be a positive integer." >&2; exit 2; }
 method=Heliopause.FreightChecks.Start
 case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
-    flight) ;;
+    flight|doors) ;;
     left)
         [[ "${HELIOPAUSE_SHIP:-Sounder}" == Sounder ]] || { echo "left requires Sounder." >&2; exit 2; }
         HELIOPAUSE_SHIP=Sounder ;;
@@ -26,10 +26,11 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
         export HELIOPAUSE_TRIKE_DRIVE="$PWD/Tools/Tests/Vehicles/trike-drive.txt"
         HELIOPAUSE_SHIP=Sounder ;;
     helm) method=Heliopause.HelmChecks.Start ;;
+    walk) method=Heliopause.WalkChecks.Start ;;
     climb) method=Heliopause.ClimbChecks.Start ;;
     # Compares what is drawn with what stops a suit. Takes any hull the game knows.
     solid) : "${HELIOPAUSE_SHIP:=Sounder}" ;;
-    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, left, ramp, racks, vehicles, helm, climb or solid." >&2; exit 2 ;;
+    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, doors, left, ramp, racks, vehicles, helm, climb, walk or solid." >&2; exit 2 ;;
 esac
 case "${HELIOPAUSE_SHIP:-both}" in
     both) ships=(Kestrel Sounder) ;;
@@ -79,6 +80,8 @@ elif [[ "$method" == Heliopause.HelmChecks.Start ]]; then
     cp Tools/Tests/Helm/HelmChecks.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.ClimbChecks.Start ]]; then
     cp Tools/Tests/Climb/ClimbChecks.cs "$project/Assets/Heliopause/Runtime/"
+elif [[ "$method" == Heliopause.WalkChecks.Start ]]; then
+    cp Tools/Tests/Walk/WalkChecks.cs "$project/Assets/Heliopause/Runtime/"
 else
     cp Tools/Tests/Routes/FreightRouteChecks.cs Tools/Tests/Crew/FoulAir.cs "$project/Assets/Heliopause/Runtime/"
     cp Tools/Tests/Freight/*.cs "$project/Assets/Heliopause/Editor/"
@@ -106,7 +109,7 @@ for ship in "${ships[@]}"; do
     status=0
     wait "$pid" || status=$?
     pid=
-    grep -E '^(PASS |FAIL |HELM |CAPTURE |RAMP |.*error CS[0-9]+:|Shader error|Unhandled exception during build:)' "$log" || true
+    grep -E '^(PASS |FAIL |HELM |WALK |CAPTURE |RAMP |.*error CS[0-9]+:|Shader error|Unhandled exception during build:)' "$log" || true
     if (( status != 0 )) || ! grep -q '^PASS completed$' "$log"; then
         echo "Freight QA failed for $ship (Unity exit $status). See $log" >&2
         exit 1

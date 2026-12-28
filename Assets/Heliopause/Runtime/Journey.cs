@@ -185,6 +185,7 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
+        const double LeastWaking=60;
         internal void RestoreJourney(JourneyRecord state)
         {
             ImpactField.Restore(state.Ground);
@@ -209,7 +210,9 @@ namespace Heliopause
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
             HomeRecord.Restore(state.Homes,Home.Ledger,FreightPeer,Home);
-            suitSeconds=state.Suit;
+            // The doors are shut, but a ship that was open to space has to fill first. The
+            // last save before somebody suffocates would suffocate them every time.
+            suitSeconds=System.Math.Max(state.Suit,LeastWaking);
             weather.Airflow.Seek(state.Weather,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
             damage.Restore(state);
             weather.GetComponent<FloraField>()?.Restore(state);

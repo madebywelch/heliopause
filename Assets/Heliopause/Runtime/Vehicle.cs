@@ -50,6 +50,19 @@ namespace Heliopause
         internal void ShowCells(float dt) => bays.Tick(Peer,dt);
         public bool Inside => Left==null && Ramp!=null && InBay(Spec,Root.position,Root.rotation);
         public bool Docked => !Riding && Inside && !Loose;
+        // Left the ship through an open stern. A depot brings it back to its berth.
+        internal bool Gone { get; private set; }
+        // Far below any deck, where no eye, ray or crewmate meets it.
+        static readonly Vector3 Away=new(0,-50000,0);
+        internal void Cast()
+        {
+            DisconnectService();
+            ReleaseRider();
+            Gone=true;
+            chassis.enabled=false;
+            Rest(Away,Quaternion.identity);
+        }
+
         // Another vehicle or a wall is in the same place.
         internal bool Crowded
         {

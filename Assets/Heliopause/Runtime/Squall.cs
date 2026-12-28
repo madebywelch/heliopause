@@ -278,14 +278,15 @@ namespace Heliopause
             var tangent = Vector3.Cross(pole, plane);
             float twist = 4.35f * spin * spin;
             Vector3 shift = (plane * (Mathf.Cos(twist) - 1) + tangent * Mathf.Sin(twist)) * (float)Radius;
-            Vector3 p = undisturbed + shift;
+            var (round, arm) = Synoptic.Around(world, up, undisturbed, seconds);
+            Vector3 p = undisturbed + shift + round * (float)Radius;
             Vector3 sector = RotateBand(p);
             float pressure = Noise(Vector3.Scale(sector, new Vector3(.0000014f,.0000042f,.0000018f)) + Vector3.right * 2);
             float band = Noise(RotateBand(sector) * .000011f + Vector3.one * (pressure * 1.62f));
             // Small cells form locally instead of stretching into rings at
             // the boundary between the moving storm and the prevailing flow.
             float cell = Noise(undisturbed * .00022f + Vector3.one * (band * .81f));
-            float moisture = .52f * pressure + .29f * band + .19f * cell + .24f * humidity;
+            float moisture = .52f * pressure + .29f * band + .19f * cell + .24f * humidity + arm + Synoptic.Weave(world, p, band, location);
             float eyewall = .31f * (1 - Fade(.08f, .36f, radius)) - .74f * (1 - Fade(.012f, .052f, radius));
             float storm = Fade(.51f, .86f, moisture + eyewall);
             var north = new Vector3(0, -up.z, up.y);

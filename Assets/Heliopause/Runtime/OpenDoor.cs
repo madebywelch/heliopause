@@ -5,9 +5,10 @@ using Room=Heliopause.ShipAir.Room;
 
 namespace Heliopause
 {
-    // Opening a door with nothing outside it. A valve in the hatch lets the air
-    // go first while the steps unfold. A second press does not wait, and then
-    // what is left of the air takes everything loose with it.
+    // A door opens wherever the ship is and whatever it does. It says once what
+    // that will cost, and then it costs that. In space a valve lets the air go
+    // first while the steps unfold. A second press does not wait, and then what
+    // is left of the air takes everything loose with it.
     public sealed partial class Expedition
     {
         // The equalizing valve, as a share of the open hatch. Seven seconds.
@@ -16,73 +17,91 @@ namespace Heliopause
         internal Spacewalk Walk { get; private set; }
         internal float Heading => yaw;
         internal float Gaze => pitch;
+        // Off the ground. The deck has an edge, and past it is space, air or water.
+        internal bool Aloft => InOrbit || Hovering || WaterSite;
         // Air leaving through an open door, one at its worst.
         internal float Outrush { get; private set; }
-        public bool Venting { get; private set; }
+        public bool Venting => venting!=0;
         // Once a pilot has chosen not to wait, the valve shuts and the door does the rest.
-        internal bool Bleeding => Crew?.Visiting==true ? Drains(Room.Cabin) || Drains(Room.Cargo) : Venting && !impatient;
-        internal bool Vents(Room room) => Venting && venting==room;
-        internal bool Bleeds(Room room) => Vents(room) && !impatient;
+        internal bool Bleeding => Crew?.Visiting==true ? Drains(Room.Cabin) || Drains(Room.Cargo) : (venting&~impatient)!=0;
+        internal bool Vents(Room room) => (venting&1<<(int)room)!=0;
+        internal bool Bleeds(Room room) => (venting&~impatient&1<<(int)room)!=0;
         // A passenger is not told about the valve. Air that leaves with every door shut says it.
-        bool Drains(Room room) => InOrbit && Atmosphere.Exposed(room) && !DoorOpen;
-        Room venting;
-        bool impatient, spaceSteps, manned, homeward;
+        bool Drains(Room room) => Aloft && Atmosphere.Exposed(room) && !DoorOpen;
+        // Air that the outside would take, or push in. Near the ground it is only a draught.
+        bool Presses(Room room) => Mathf.Abs(Atmosphere.Pressure(room)-AmbientPressure)>=Mathf.Max(Vacuum,.08f*AmbientPressure);
+        // One bit for each room, because the hatch and the stern can both be on their way.
+        int venting, impatient, byHand;
+        bool spaceSteps, manned, homeward;
         OutrushMist mist;
 
         // The steps swing out of the hatch before it opens, and stay out until
         // it has closed again.
-        internal bool SpaceSteps => InOrbit && spaceSteps;
+        internal bool SpaceSteps => Aloft && spaceSteps;
 
-        // Somebody is outside in orbit. The drives must not touch them.
-        public bool CrewOutside => InOrbit && (Outside && Seat==Station.Walking || Crew?.Overside==true);
+        // Somebody is outside in orbit. The drives must not touch them. One who chose
+        // to be left behind no longer counts.
+        public bool CrewOutside => InOrbit && (Outside && Seat==Station.Walking && !Walk.Left || Crew?.Overside==true);
 
         // Seconds until the ship meets the air on the way it is falling now. Between two
-        // worlds, or on a path that never closes, there is none and a door may open.
+        // worlds, or on a path that never closes, there is none.
         internal float UntilAir => !InOrbit ? 0 : Path.OrbitSafe || VerticalSpeed>=0 ? float.PositiveInfinity :
             Mathf.Max(0,(Altitude-Squall.TopFor(Path.World))/-VerticalSpeed);
         internal const float Fetched=60;
 
-        internal string HatchRefusal => !InOrbit || !Model ? "Land before opening the hatch" :
-            Route.Active || Route.Assisting || Route.Waiting ? "Leave the warp sequence first" :
-            UntilAir<1.5f*Fetched ? "Falling into the air. Climb first" :
-            // Once the valve is open the suit is what everybody breathes from.
-            !Crew.Visiting && !Venting && SuitSeconds<LeastAir ? "Let the suit refill first" : null;
+        // What opening costs here and now. Never a no.
+        string Price(Room room)
+        {
+            bool airless=Presses(room) && AmbientPressure<60;
+            if(Route.Active) return "Everything loose goes out";
+            if(airless && Crew?.Visiting!=true && !Venting && SuitSeconds<LeastAir) return $"Only {Avionics.TimeLeft(SuitSeconds)} of suit air";
+            if(InOrbit && UntilAir<1.5f*Fetched) return "The air goes out. Falling into the wind";
+            if(airless) return "The air goes out";
+            if(Afloat) return "Open water outside";
+            return Ram>=1 ? "The wind will bend it" : Ram>.08f ? "Hard wind outside" : "";
+        }
 
         // The same two presses open the side hatch or, in the hold, the stern.
         // Only the captain may choose not to wait. It would throw out whoever is near.
-        internal string SpacePrompt(Room room) => HatchRefusal ?? (Crew.Visiting && Drains(room)
-            ? $"Venting   {Atmosphere.Pressure(room):0} kPa     Opens when the air is out" : Vents(room)
-            ? $"Venting   {Atmosphere.Pressure(room):0} kPa     E   Open now and hold on"
-            : room==Room.Cargo ? "E   Open the stern to space     The hold is shut off and its air let out"
-            : "E   Open to space     The cabin air will be let out");
+        internal string SpacePrompt(Room room)
+        {
+            if(Crew.Visiting && Drains(room)) return $"Venting   {Atmosphere.Pressure(room):0} kPa     Opens when the air is out";
+            if(Vents(room)) return Presses(room) ? $"Venting   {Atmosphere.Pressure(room):0} kPa     E   Open now and hold on" : "Steps unfolding";
+            var price=Price(room);
+            return (room==Room.Cargo ? "E   Open the stern" : "E   Open the hatch")+(price.Length>0 ? "     "+price : "");
+        }
 
         internal bool OpenToSpace(Room room=Room.Cabin)
         {
             if(room==Room.Cargo ? RampRequested : open) return true;
-            if(HatchRefusal is string reason) { Notify(reason); return false; }
+            int bit=1<<(int)room;
             if(Vents(room))
             {
-                impatient=true;
+                if(!Presses(room)) return true;
+                impatient|=bit;
                 Notify("Opening with air inside. Hold Ctrl to brace.",5);
                 return true;
             }
-            Venting=true;
-            venting=room;
-            if(weather.Contact) weather.Contact.Cook();
-            spaceSteps=room==Room.Cabin;
-            impatient=false;
+            bool standing=Seat==Station.Walking;
+            venting|=bit;
+            impatient&=~bit;
+            byHand=standing ? byHand|bit : byHand&~bit;
+            if(InOrbit && weather.Contact) weather.Contact.Cook();
+            spaceSteps|=room==Room.Cabin;
+            if(!Presses(room)) return true;
             // Only the hold has to be empty. The rest of the ship keeps its air.
             if(room==Room.Cargo && Bay.CargoDoor is { Open:true } gate) gate.Toggle();
-            // Coast. The door must not swing under thrust or at thirty times speed.
-            Safe();
-            Notify("Letting the air out. The line clips on by itself. Step back to cancel.",6);
+            Notify("Letting the air out."+(InOrbit && !Route.Active ? " The line clips on by itself." : "")+(standing ? " Step back to cancel." : ""),6);
             return true;
         }
 
         // What leaves by the stern. The leaf falls away from its frame on a hinge,
         // so the gap is a crack for the first two seconds and then all there is.
         float SternDraught => ObservedRamp is not CargoRamp ramp ? 0 :
-            InOrbit ? Mathf.Pow(ramp.Aperture,4) : ramp.Aperture;
+            Aloft ? Mathf.Pow(ramp.Aperture,4) : ramp.Aperture;
+
+        // For the helm, in the words of its own displays.
+        internal string OpenDoors => SideHatchOpen ? RampUnsealed ? "HATCH AND STERN OPEN" : "HATCH OPEN" : RampUnsealed ? "STERN OPEN" : null;
 
         // Cut anything that could leave a person behind.
         void Safe()
@@ -108,49 +127,77 @@ namespace Heliopause
             if(k?.Grabbed==true) Notify(DrivesLocked);
         }
 
+        // Nobody but the pilot themselves is out there, so it is theirs to decide.
+        // The first press names the lock, the second sends the ship on without them.
+        float sentOff=float.NegativeInfinity;
+        internal bool SendOn()
+        {
+            if(!InOrbit || Route.Active || !Outside || Seat!=Station.Walking || Walk.Left || Crew?.Visiting==true) return false;
+            if(Crew?.Overside==true) { Notify(DrivesLocked); return false; }
+            if(!Powered) { Notify("The engines are off. The ship stays."); return false; }
+            if(Time.time>sentOff)
+            {
+                sentOff=Time.time+6;
+                Notify("Drives locked while you are outside.     Z again   The ship leaves without you",6);
+                return false;
+            }
+            sentOff=float.NegativeInfinity;
+            Walk.StayBehind();
+            Holding=Leveling=false;
+            Cruising=true;
+            cruiseSpeed=CourseSpeed+Mathf.Max(60,.02f*CourseSpeed);
+            Notify("The line is off. The ship flies on.     E   Emergency return",6);
+            return true;
+        }
+
         void TickSpaceDoor(float dt)
         {
-            if(!InOrbit) Venting=spaceSteps=false;
-            else if(SideHatchOpen)
+            if(SideHatchOpen)
             {
-                spaceSteps=true;
-                if(venting==Room.Cabin) Venting=false;
+                spaceSteps=Aloft;
+                venting&=~(1<<(int)Room.Cabin);
             }
-            if(InOrbit && Venting)
+            Release(Room.Cabin);
+            Release(Room.Cargo);
+            if(spaceSteps && !SideHatchOpen && !Outside && !Vents(Room.Cabin)) spaceSteps=false;
+            // Whoever comes back in, on foot or on the line, has it shut behind them.
+            if(Aloft && open && Outside) boarding=true;
+            if(CrewOutside && UntilAir<Fetched) Notify("Falling into the air. The line brings everyone in.",1);
+            Homeward();
+            Blow(dt);
+            Slide(dt);
+
+            // The door follows its valve, unless whoever turned it walks away.
+            void Release(Room room)
             {
-                bool aft=venting==Room.Cargo;
+                if(!Vents(room)) return;
+                bool aft=room==Room.Cargo;
+                int bit=1<<(int)room;
                 float away=aft ? transform.position.z-CargoRamp.InsideButton.z :
                     Mathf.Abs(transform.position.z-KestrelWalk.Entrance)+Mathf.Max(0,1.2f-transform.position.x);
                 bool alone=Crew?.Active!=true;
-                if(HatchRefusal!=null || alone && !Outside && away>3.4f)
+                if((byHand&bit)!=0 && alone && !Outside && away>3.4f && Presses(room))
                 {
-                    Venting=false;
-                    if(!SideHatchOpen) spaceSteps=false;
+                    venting&=~bit;
                     Notify((aft ? "Stern" : "Hatch")+" stays shut. Air coming back.");
                 }
-                else if((impatient || Atmosphere.Pressure(venting)<Vacuum) &&
+                else if(((impatient&bit)!=0 || !Presses(room)) &&
                     (aft ? !CargoRamp.BlocksLowering(transform.position) && Crew?.RampSweepBlocked!=true : steps.CanOpen))
                 {
-                    Venting=false;
+                    venting&=~bit;
                     doorsLocked=false;
                     if(aft) RampRequested=true;
                     else RequestHatch(true);
                 }
             }
-            else if(spaceSteps && !SideHatchOpen && !Outside) spaceSteps=false;
-            // Whoever comes back in, on foot or on the line, has it shut behind them.
-            if(InOrbit && open && Outside) boarding=true;
-            if(CrewOutside && UntilAir<Fetched) Notify("Falling into the air. The line brings everyone in.",1);
-            Homeward();
-            Blow(dt);
         }
 
         // The last one in has every door shut behind them. So has anyone who is
         // breathing the end of their suit air in an open ship, asked for or not.
         void Homeward()
         {
-            bool away=CrewOutside, gasping=!away && (OnSuit && Walk.AirLeft<Spacewalk.Recall || Crew?.Gasping==true || UntilAir<Fetched);
-            if(InOrbit && (manned && !away || gasping && (open || RampRequested))) homeward=true;
+            bool away=CrewOutside, gasping=!away && (OnSuit && Walk.AirLeft<Spacewalk.Recall || Crew?.Gasping==true);
+            if(InOrbit && (manned && !away && !Walk.Left || gasping && (open || RampRequested))) homeward=true;
             manned=away;
             if(!InOrbit || away || !open && !RampRequested) homeward=false;
             if(!homeward) return;
@@ -158,44 +205,69 @@ namespace Heliopause
             if(RampRequested && !RampBlocked) RampRequested=false;
         }
 
-        // Pressure falls to nothing in a second or two. Anyone near the opening
-        // is dragged at it, and a crouch with a hand on the rail holds.
+        // Pressure falls to nothing in a second or two, and in flight the stream tears
+        // at the opening. Anyone near is dragged at it, and a crouch with a hand on the
+        // rail holds. When a warp takes hold, the whole room goes the same way.
         void Blow(float dt)
         {
             Outrush=0;
             var pull=Vector3.zero;
-            if(InOrbit && Model)
+            if(DoorOpen && Aloft && Model)
             {
-                Consider(Room.Cabin,HatchAperture,new(KestrelWalk.Seal,1,KestrelWalk.Entrance),Vector3.right);
-                Consider(Room.Cargo,SternDraught,new(0,1.2f,CargoRamp.Hinge.z),Vector3.back);
+                Undertow(dt);
+                Consider(Room.Cabin,HatchAperture,new(KestrelWalk.Seal,1,KestrelWalk.Entrance),Vector3.right,Rail.Hatch);
+                Consider(Room.Cargo,SternDraught,new(0,1.2f,CargoRamp.Hinge.z),Vector3.back,Rail.Stern);
             }
+            else Becalm();
+            // Anywhere else on the hull the stream has them to itself.
+            if(pull==Vector3.zero && Aloft && !InOrbit && Outside && Ram>=.02f && Seat==Station.Walking && !ChangingSeat && !Walk.Floating && !Fall.Active)
+                pull=(Quaternion.Inverse(Rotation)*(weather.Airflow.Wind-Local.Velocity)).normalized*(26*Ram);
             Feet.Draught=pull;
-            if(Outrush>.02f || mist!=null) (mist??=new OutrushMist(weather.transform)).Tick(dt);
+            if(mist==null && Outrush<=.02f) return;
+            if((mist??=new OutrushMist(weather.transform)).Tick(dt) || Outrush>.02f) return;
+            mist.Dispose();
+            mist=null;
 
-            void Consider(Room room,float aperture,Vector3 mouth,Vector3 outward)
+            void Consider(Room room,float aperture,Vector3 mouth,Vector3 outward,Rail rail)
             {
-                float flow=aperture*Mathf.Clamp01((Atmosphere.Pressure(room)-AmbientPressure)/101.3f);
-                if(flow<.004f) return;
-                Outrush=Mathf.Max(Outrush,Mathf.Sqrt(flow));
-                float half=room==Room.Cargo?1.7f:.75f;
-                (mist??=new OutrushMist(weather.transform)).Pour(mouth,outward,half,flow,dt);
-                if(Seat!=Station.Walking || ChangingSeat || Walk.Floating) return;
+                if(aperture<=0) return;
+                float flow=aperture*Mathf.Clamp01((Atmosphere.Pressure(room)-AmbientPressure)/101.3f), ram=aperture*Ram;
+                float half=room==Room.Cargo?1.7f:.75f, drawn=aperture*Mathf.Clamp01(undertow);
+                // The field drags the last mist and dust out as well.
+                float haze=Mathf.Max(flow,.35f*drawn);
+                if(haze>=.004f)
+                {
+                    Outrush=Mathf.Max(Outrush,Mathf.Sqrt(haze));
+                    (mist??=new OutrushMist(weather.transform)).Pour(mouth,outward,half,haze,dt);
+                }
+                if(haze<.004f && ram<.02f || Seat!=Station.Walking || ChangingSeat || Walk.Floating || Fall.Active) return;
                 var chest=transform.position+Vector3.up;
                 // Towards the nearest part of the opening a body fits through.
                 var side=Vector3.Cross(Vector3.up,outward);
                 var to=mouth+side*Mathf.Clamp(Vector3.Dot(chest-mouth,side),.45f-half,half-.45f)-chest;
                 bool same=AirRoom==room || Outside && to.sqrMagnitude<9;
                 if(!same) return;
-                float near=1/(1+to.sqrMagnitude/(room==Room.Cargo?9:4.5f));
+                float left=Vector3.Dot(to,outward), far=to.sqrMagnitude;
+                float near=1/(1+far/(room==Room.Cargo?9:4.5f)), close=1/(1+far/2.2f);
                 // Straight at the opening from the side, then out through it.
-                pull+=(to*Mathf.Clamp01(Vector3.Dot(to,outward))+outward).normalized*(52*flow*near);
+                var pulled=(to*Mathf.Clamp01(left)+outward).normalized*(52*flow*near+(Outside ? 0 : 26*ram*close)+15*drawn);
+                // Out on the treads there is nothing between them and the stream.
+                if(Outside && ram>0) pulled+=((Quaternion.Inverse(Rotation)*(weather.Airflow.Wind-Local.Velocity)).normalized+.7f*outward).normalized*(26*ram);
+                // The line holds at the sill, whatever pulls beyond it.
+                if(drawn>0 && Walk.Holds(rail) && left<.75f)
+                {
+                    pulled=Vector3.ProjectOnPlane(pulled,outward);
+                    Feet.Check(outward);
+                }
+                pull+=pulled;
             }
         }
 
         // The way back in ends here, standing.
         internal void Alight(Vector3 feet,float heading,float gaze)
         {
-            yaw=Mathf.DeltaAngle(0,heading);
+            Fall.End();
+            Face(heading);
             pitch=Mathf.Clamp(gaze,-84,85);
             transform.SetPositionAndRotation(feet,Quaternion.Euler(0,yaw,0));
             eyes.transform.localPosition=new(0,Height,.11f);
@@ -206,6 +278,8 @@ namespace Heliopause
             boarding=true;
             RefreshAir();
         }
+
+        internal void Face(float heading) => yaw=Mathf.DeltaAngle(0,heading);
 
         internal void Rescue()
         {
@@ -281,7 +355,8 @@ namespace Heliopause
             }
         }
 
-        internal void Tick(float dt)
+        // False once the last of them is out of sight.
+        internal bool Tick(float dt)
         {
             int count=0;
             for(int i=0;i<live;i++)
@@ -293,6 +368,7 @@ namespace Heliopause
             }
             if(count>0 && SystemInfo.supportsInstancing) Graphics.RenderMeshInstanced(new RenderParams(frost)
                 { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true },flake,0,poses,count);
+            return count>0;
         }
 
         public void Dispose()

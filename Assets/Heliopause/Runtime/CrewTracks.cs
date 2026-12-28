@@ -183,6 +183,7 @@ namespace Heliopause
         {
             Begin();
             if(!model || state.Orbit) return;
+            game.weather.sea.Decks.Peer(peer,position,rotation,model);
             int slot=Among(hullRange,ref hulls,position,145);
             if(slot<0) return;
             if(crew.Deck && model.IsSounder!=crew.Deck.IsSounder && (!alternate || freighter!=model.IsSounder))

@@ -1,5 +1,6 @@
 #ifndef HELIOPAUSE_CLOUD_BANKS
 #define HELIOPAUSE_CLOUD_BANKS
+#include "Synoptic.hlsl"
 // Match Squall.Sample at the ground track. The same pressure belts
 // drive the local forecast, the ray march and the far-world disc.
 float4 _Gyre[4];
@@ -8,19 +9,20 @@ float3 BankShift(float world) { return _Bank[(int)world].xyz; }
 
 float4 Circulation(float3 normal, float3 layer, float world)
 {
-    float4 pole = _Gyre[(int)world];
+    float4 pole = _Gyre[(int)world], low = Lows(normal,layer,world);
+    low.xyz *= Radius;
     float3 plane = normal-pole.xyz*dot(normal,pole.xyz);
     // Field is in [0,1], so the tightest possible shear scales the
     // radius by .84. Outside that envelope twist and eyewall are zero.
     float distanceToPole = length(plane)/max(.001,pole.w);
-    [branch] if (distanceToPole*.84>=1) return 0;
+    [branch] if (distanceToPole*.84>=1) return low;
     float shear = Field(layer*.0000052)-.5;
     float radius = distanceToPole*(1+.32*shear);
     float spin = 1-smoothstep(0,1,radius);
     float twist = 4.35*spin*spin;
     float3 shift = plane*(cos(twist)-1)+cross(pole.xyz,plane)*sin(twist);
     float eyewall = .31*(1-smoothstep(.08,.36,radius))-.74*(1-smoothstep(.012,.052,radius));
-    return float4(shift*Radius,eyewall);
+    return float4(shift*Radius,eyewall)+low;
 }
 
 // The eye, wall and bands use OchreStorms' moving spherical tracks.
@@ -71,7 +73,7 @@ Cyclone StormTrack(float3 normal, float world)
     return c;
 }
 
-float4 Front(float3 p, float humidity, float4 spiral, float footprint, Cyclone cyclone)
+float4 Front(float3 p, float humidity, float4 spiral, float footprint, Cyclone cyclone, float world)
 {
     float3 sector = RotateBand(p+spiral.xyz);
     float pressure = Field(sector*float3(.0000014,.0000042,.0000018)+float3(2,0,0));
@@ -79,13 +81,15 @@ float4 Front(float3 p, float humidity, float4 spiral, float footprint, Cyclone c
     float cell = .5;
     // Integrate unresolved cells at the mean of the field. Leaving the
     // 4.5 km noise unfiltered on a distant disc flashes like static.
-    [branch] if (footprint<1800)
-        cell = lerp(Field(p*.00022+band*.81),.5,.91*smoothstep(25,180,footprint)+.09*smoothstep(220,1800,footprint));
+    [branch] if (footprint<3600)
+        cell = lerp(Field(p*.00022+band*.81),.5,smoothstep(900,3600,footprint));
     band = lerp(band,.5,smoothstep(15000,90000,footprint));
     float moisture = .52*pressure+.29*band+.19*cell+.24*humidity;
+    float abroad = Abroad(p-WeatherDomain(world).xyz);
+    [branch] if (abroad>0) moisture += abroad*Weave(p+spiral.xyz,band,world,footprint);
     float storm = smoothstep(.51,.86,moisture+spiral.w);
     storm = lerp(max(storm,cyclone.band),.025,cyclone.eye);
-    return float4(cell,band,pressure,lerp(storm,_TestFront.x,cyclone.test));
+    return float4(max(moisture+spiral.w,cyclone.band),band,pressure,lerp(storm,_TestFront.x,cyclone.test));
 }
 
 // Match Squall.BankCover, including rotation before scaling. The weather
@@ -104,121 +108,37 @@ float BankCover(float3 layer, float storm, float3 shift, float filterWidth, Cycl
     return lerp(cover,clamp(cover,_TestFront.y,_TestFront.z),cyclone.test);
 }
 
+// Mean cover of heaps too small to tell apart. Weather gathers in bands along the
+// wind and in swirls, thick here and thin there: few heaps are as even as their
+// mean. The map of the march is resolved to every band. A pixel that spans
+// more metres than a band is wide takes the mean of it.
+float MeanCover(float3 normal, float3 layer, float storm, Cyclone cyclone, float world, float see)
+{
+    float mean = smoothstep(.17,.85,.5+.46*(storm-.5));
+    mean = (1-cyclone.eye)*max(mean,.98*smoothstep(.16,.71,cyclone.band));
+    float3 wind = _Trade[(int)world].xyz, drawn = layer+(Field(layer/310000)-.5)*160000*cross(normal,wind);
+    drawn -= wind*(dot(drawn,wind)*.72);
+    float4 f = .5, seen = 1-smoothstep(float4(24000,8200,3300,1340),float4(83000,29000,11500,4700),see);
+    [branch] if (seen.x>0) f.x = Field(drawn/118000);
+    [branch] if (seen.y>0) f.y = Field(drawn/41000+7);
+    [branch] if (seen.z>0) f.z = Field(RotateBand(drawn)/16500);
+    [branch] if (seen.w>0) f.w = Field(drawn/6700+3);
+    float streak = .62+dot((f-.5)*seen,float4(.42,.27,.19,.12));
+    mean = lerp(smoothstep(.62-.52*mean,1.06-.52*mean,streak),mean,max(cyclone.reach,smoothstep(.75,1,mean)));
+    return lerp(mean,clamp(mean,_TestFront.y,_TestFront.z),cyclone.test);
+}
+
+// Not all of a wet front is storm. Towers stand in clusters some tens of
+// kilometres apart, and always where a cyclone or a test front drives them. The
+// greatest of them are drawn one by one, see CloudStorm.
+float Clusters(float3 layer, float storm, float texel, Cyclone cyclone, float world)
+{
+    float cluster = .50*Field(RotateBand(layer)/34000)+.30*Field(layer/14500)+.20*(texel<5000 ? Field(RotateBand(layer)/6100) : .5);
+    return max(.58*smoothstep(.56,.70,cluster)*(1-cyclone.test),cyclone.band)*smoothstep(.38,.66,storm);
+}
+
 TEXTURE3D(_CloudTexture); SAMPLER(sampler_CloudTexture);
 
-float4 CloudNoise(float3 p, float mip)
-{
-    return SAMPLE_TEXTURE3D_LOD(_CloudTexture,sampler_CloudTexture,p,mip);
-}
-
-// At orbital range a pixel can still resolve a shower, but what is seen
-// through the whole column is the parent front. Warp its broad lobes with
-// the same pressure gradients that organize the low cloud streets.
-float4 CloudDeck(float3 layer, float4 front, float footprint, Cyclone cyclone)
-{
-    float3 p = RotateBand(layer);
-    float4 bank = CloudNoise(p/685000+.14*front.yzz,log2(max(1,footprint/15500)));
-    float3 uv = RotateBand(p)/156000;
-    uv.y *= .68;
-    float4 swell = CloudNoise(uv+.31*(bank.arg-.5),log2(max(1,footprint/3800)));
-    float fold = .84*(bank.r-.5)+.51*(bank.a-.5)+.72*(swell.r-.5)+.21*(swell.g-.54);
-    float wet = front.w + fold*(.36+.64*front.w);
-    float deck = smoothstep(.38,1.04,wet);
-    if (cyclone.reach>0)
-    {
-        float3 stream = RotateBand(layer+cyclone.curl);
-        float4 eddy = CloudNoise(stream/166000+.21*(swell.arg-.5),log2(max(1,footprint/2140)));
-        // Rain follows the pressure field below. Shear fans the upper
-        // cloud out into streamers and breaks the regular edges of each arm.
-        float4 cell = CloudNoise(p/385000+.21*(swell.arg-.5),log2(max(1,footprint/7200)));
-        float shear = 2.74*(cell.a-.5)+1.4*(cell.g-.5)+.73*(swell.g-.5);
-        float angle = cyclone.angle+shear;
-        float plume = .27*sin(3*angle)+.19*sin(angle-.6)+.54*sin(2*angle-.8);
-        float convective = .65*(eddy.g-.52)+1.12*(cell.r-.5)+1.26*(swell.g-.54);
-        float core = 1-smoothstep(.12,.52,cyclone.radius);
-        float vapour = .38*cyclone.band+.61*core+.46*plume+convective;
-        float spiral = smoothstep(-.08,.89,vapour);
-        float cirrus = lerp(deck*.41,1,spiral);
-        deck = lerp(deck,cirrus,cyclone.reach);
-        deck = max(deck,(.91+.09*eddy.g)*cyclone.wall)*(1-cyclone.eye);
-        swell = lerp(swell,eddy,cyclone.reach*.45);
-    }
-    return float4(swell.gar,deck);
-}
-
-// Two levels of billows shape the sunlit crowns. Keep their erosion
-// inside existing banks so fine noise cannot seed isolated white dots.
-float2 CloudSheet(float3 layer, float4 front, float footprint, float3 normal, float3 sun, Cyclone cyclone)
-{
-    float4 deck = CloudDeck(layer,front,footprint,cyclone);
-    if (deck.w<.001) return 0;
-    float3 drift = _AirMass.z*float3(.6,.32,-.85);
-    float3 q = RotateBand(RotateBand(layer)+drift)/48200 + .17*(deck.xyz-.5);
-    // Turbulence travels around the eye. Fade contributions, never
-    // coordinates, so the outskirts of the vortex cannot stretch.
-    float3 spun = RotateBand(RotateBand(cyclone.curl))/48200;
-    float mip = log2(max(1,footprint/1030));
-    float fineMip = log2(max(1,footprint/280));
-    float4 cells = CloudNoise(q,mip);
-    if (cyclone.reach>0)
-        cells = lerp(cells,CloudNoise(q+spun,mip+.6),.34*cyclone.reach);
-    float3 curl = RotateBand(q)*3.62+.16*(cells.gar-.5);
-    float4 tufts = CloudNoise(curl,fineMip);
-    float mound = .62*cells.r+.38*cells.g;
-    float crown = .52*tufts.r+.48*tufts.g;
-    float erosion = .41*(mound-.53)+.27*(crown-.53)+.13*(.21-tufts.b);
-    float cover = deck.w*(.93+erosion*(2.4-1.4*deck.w+.77*cyclone.reach));
-
-    // Measure relief along the tangent component of sunlight. A sunward
-    // neighbour taller than this point casts shade into the lower layer.
-    float3 tangent = sun-normal*dot(sun,normal);
-    float3 toward = RotateBand(RotateBand(tangent));
-    float4 lee = CloudNoise(q+toward*.082,mip);
-    float4 upper = CloudNoise(curl+RotateBand(toward)*.084,fineMip);
-    if (cyclone.reach>0)
-        lee = lerp(lee,CloudNoise(q+spun+toward*.14,mip+.6),.34*cyclone.reach);
-    float slope = (mound-dot(lee.rg,float2(.62,.38)))*1.65
-                + (crown-dot(upper.rg,float2(.52,.48)))*1.18;
-    float relief = .76*(mound-.51)+.40*(crown-.52)+.46*clamp(slope,-1,1);
-    float light = .60+.15*(deck.x-.5)+relief;
-    light += .12*cyclone.wall+.06*cyclone.band-.27*cyclone.eye
-           + cyclone.reach*(.53*relief+.12*(deck.w-.5));
-    return float2(clamp(light,.20,1.09),saturate(cover));
-}
-
-// Use the same radiance for the planetary disc and the resolved orbital
-// cloud shell. Sunlit towers sit above the cooler light within each bank.
-// Returns their light and the share of the view they cover.
-float4 CloudTops(float2 cloud, float3 normal, float3 direction, float world, float reach, float exposure)
-{
-    [branch] if (cloud.y<=0) return 0;
-    float3 sun = SolarDirection(world);
-    float solarY = dot(normal,sun);
-    float light = smoothstep(-.13,.104,solarY)*saturate(Insolation(normal,world));
-    float dust = Aerosol(world);
-    float3 sunlight = lerp(float3(1,.925,.835),float3(1,.804,.60),dust)*SolarTint(solarY,dust);
-    // The tallest convective towers protrude through the mineral haze.
-    sunlight = lerp(sunlight,float3(1.14,1.11,1.04)*SolarTint(solarY,dust),reach);
-    float3 ambient = lerp(float3(.049,.078,.116),float3(.124,.093,.074),dust);
-    ambient = lerp(ambient,float3(.049,.075,.108),reach);
-    float forward = pow(saturate(dot(direction,sun)),9);
-    float direct = .15+.84*sqrt(saturate(solarY))+.26*forward*(1-cloud.y);
-    float3 diffuse = ambient*(.65+.57*cloud.x);
-    float3 lit = lerp(float3(.005,.009,.019)*cloud.x,diffuse+sunlight*direct*cloud.x,light);
-    return float4(lit*exposure,cloud.y*.96);
-}
-
-float3 OrbitClouds(float3 globe, float3 n, float3 p, float3 direction, float world, float footprint)
-{
-    float4 weather = WeatherDomain(world);
-    float3 layer = p + weather.xyz;
-    Cyclone cyclone = StormTrack(n,world);
-    float4 front = Front(layer,weather.w,Circulation(n,layer,world),footprint,cyclone);
-    float2 cloud = CloudSheet(layer,front,footprint,n,SolarDirection(world),cyclone);
-    float4 tops = CloudTops(cloud,n,direction,world,cyclone.reach,1);
-    return lerp(globe,tops.rgb,tops.a);
-}
-#ifndef HELIOPAUSE_ORBIT_ONLY
 #include "CloudRay.hlsl"
-#endif
+#include "FarClouds.hlsl"
 #endif

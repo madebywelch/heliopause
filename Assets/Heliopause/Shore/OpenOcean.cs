@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
@@ -30,80 +31,22 @@ public sealed class OpenOcean : MonoBehaviour
     double oldEast, oldNorth;
     int oldWorld = -1;
     float hullCarry;
-    Vector2[] crossings;
-    Vector4[] bow;
-    bool freighter;
-    Texture2D bowProfile;
-    int columns, rows;
-    float pixelsPerMetre;
+    DeckWater decks;
+    // Where the ships are and the water that came aboard them.
+    internal DeckWater Decks => decks ??= new DeckWater(GetComponent<MeshRenderer>(),GetComponent<MeshRenderer>().sharedMaterial);
 
-    internal void SetWaterline(Vector2[] sections,int width,int length,float scale,Vector4[] forward,bool sounder)
-    {
-        crossings = sections;
-        columns = width;
-        rows = length;
-        pixelsPerMetre = scale;
-        bow = forward;
-        freighter = sounder;
-        if (!bowProfile)
-            bowProfile = new Texture2D(width,WeatherShell.BowRows,TextureFormat.RGBAFloat,false,true)
-            {
-                name = "Bow waterline", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-            };
-        bowProfile.SetPixelData(bow,0);
-        bowProfile.Apply(false);
-        if (isActiveAndEnabled) BindProfile();
-    }
-
-    // Behind the outer skin, by the vertical sections and, around the cabin, by
-    // the diagonal profile of its glass. The gap under a visor is open air.
-    bool Solid(Vector3 ship)
-    {
-        int row = Mathf.FloorToInt(ship.z*pixelsPerMetre + rows*.5f);
-        int column = Mathf.FloorToInt(ship.x*pixelsPerMetre + columns*.5f);
-        if ((uint)row >= (uint)rows || (uint)column >= (uint)columns) return false;
-        float y = ship.y;
-        var span = crossings[row*columns+column];
-        if (ship.z<=1 || ship.z>=16 || !(freighter ? y is >-1.35f and <3.46f : y is >.12f and <2.10f))
-            return y>=span.x && y<=span.y;
-        float x = Mathf.Abs(ship.x);
-        if (x>=5) return false;
-        var p = WeatherShell.BowPoint(ship);
-        int u = Mathf.FloorToInt(p.x*pixelsPerMetre + columns*.5f);
-        int v = Mathf.FloorToInt(p.z*pixelsPerMetre + WeatherShell.BowRows*.5f);
-        if ((uint)u >= (uint)columns || (uint)v >= WeatherShell.BowRows) return false;
-        var reach = bow[v*columns+u];
-        if (p.y<=reach.y) return true;
-        if (!freighter) return false;
-        // Same open span and stem as WaterHullDistance. Spray hits the visor
-        // only when a breaker reaches its underside.
-        var gap = bow[(int)(x*pixelsPerMetre)*columns+(int)(ship.z*pixelsPerMetre)];
-        if (y>gap.z && y<gap.w) return false;
-        return p.y<=reach.x || y>=span.x && y<=span.y;
-    }
-
-    // More than half a sample behind the skin, so that water running down the
-    // outside of a wall is not taken for water inside it.
+    // Behind the skin, in metal or in a room, and far enough that water running down
+    // the outside of a wall is not taken for water inside it.
     internal bool Behind(Vector3 ship)
     {
         // No room reaches further out. Most drops lie on the roof, so ask there first.
         const float widest = 4.2f, deep = .02f;
-        if (crossings == null || Mathf.Abs(ship.x)>widest) return false;
-        // The landing is cut out of the hull as far as the leaves of the side
-        // hatch, and the sections have no floor there.
+        if (Mathf.Abs(ship.x)>widest || decks?.Own is not { Ready: true } hull) return false;
+        hull.Finish();
+        // The hull is measured with its hatch shut. The landing outside the leaves is open air.
         if (ship.x>2.54f && ship.y<2.06f && Mathf.Abs(ship.z-KestrelWalk.Entrance)<1)
             return ship.x<2.69f && ship.y>-.1f;
-        return Solid(ship+new Vector3(0,deep,0)) &&
-            Solid(ship+new Vector3(deep,0,deep)) && Solid(ship+new Vector3(-deep,0,-deep)) &&
-            Solid(ship+new Vector3(deep,0,-deep)) && Solid(ship+new Vector3(-deep,0,deep)) &&
-            Solid(ship-new Vector3(0,deep,0));
-    }
-
-    void BindProfile()
-    {
-        Shader.SetGlobalTexture("_BowShell",bowProfile);
-        Shader.SetGlobalVector("_BowScale",new Vector4(WeatherShell.Diagonal*pixelsPerMetre/columns,
-            pixelsPerMetre/WeatherShell.BowRows,WeatherShell.BowZ,WeatherShell.BowY));
+        return hull.Distance(ship) < -deep;
     }
 
     float Sample() => (float)dice.NextDouble();
@@ -116,26 +59,31 @@ public sealed class OpenOcean : MonoBehaviour
         internal Mesh mesh;
         internal Material water;
         internal Matrix4x4 pose;
+        internal Material aboard;
+        internal readonly List<(Mesh mesh,Matrix4x4 pose,MaterialPropertyBlock block)> sheets=new();
 
         internal Near() => renderPassEvent = RenderPassEvent.AfterRenderingOpaques;
 
         sealed class Data
         {
-            public Mesh mesh;
-            public Material water;
-            public Matrix4x4 pose;
+            public Near near;
         }
 
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
         {
             var resources = frame.Get<UniversalResourceData>();
             using var builder = graph.AddRasterRenderPass<Data>("Near sea",out var data);
-            (data.mesh,data.water,data.pose) = (mesh,water,pose);
+            data.near = this;
             builder.UseAllGlobalTextures(true);
             builder.SetRenderAttachment(resources.activeColorTexture,0);
             builder.SetRenderAttachmentDepth(resources.activeDepthTexture);
             builder.SetRenderFunc(static (Data data, RasterGraphContext context) =>
-                context.cmd.DrawMesh(data.mesh,data.pose,data.water,0,0));
+            {
+                var near = data.near;
+                context.cmd.DrawMesh(near.mesh,near.pose,near.water,0,0);
+                foreach (var sheet in near.sheets)
+                    context.cmd.DrawMesh(sheet.mesh,sheet.pose,near.aboard,0,0,sheet.block);
+            });
         }
     }
 
@@ -147,16 +95,16 @@ public sealed class OpenOcean : MonoBehaviour
         if (!surface) return null;
         bool apart = eyes && isActiveAndEnabled && surface.enabled && surface.sharedMaterial == water;
         surface.forceRenderingOff = apart;
+        decks?.Separate(apart,near.sheets);
         if (!apart || (eyes.cullingMask & 1<<gameObject.layer) == 0) return null;
         GeometryUtility.CalculateFrustumPlanes(eyes,view);
         if (!GeometryUtility.TestPlanesAABB(view,surface.bounds)) return null;
-        (near.mesh,near.water,near.pose) = (gridMesh,water,surface.localToWorldMatrix);
+        (near.mesh,near.water,near.pose,near.aboard) = (gridMesh,water,surface.localToWorldMatrix,decks?.Sheets);
         return near;
     }
 
     void OnEnable()
     {
-        if (bowProfile) BindProfile();
         gameObject.layer = Heliopause.Sightlines.Sea;
         surface = GetComponent<MeshRenderer>();
         gridMesh = GetComponent<MeshFilter>().sharedMesh;
@@ -209,13 +157,12 @@ public sealed class OpenOcean : MonoBehaviour
     void OnDestroy()
     {
         if (horizon) Destroy(horizon);
-        if (bowProfile) Destroy(bowProfile);
+        decks?.Dispose();
     }
 
     void OnDisable()
     {
-        Shader.SetGlobalTexture("_BowShell",null);
-        Shader.SetGlobalVector("_BowScale",Vector4.zero);
+        decks?.Hide();
         Shader.SetGlobalTexture(Wake,Texture2D.blackTexture);
         Shader.SetGlobalVector(SeaWind,Vector4.zero);
         if (current) Destroy(current);
@@ -260,6 +207,7 @@ public sealed class OpenOcean : MonoBehaviour
         {
             if (oldWorld != -1) Shader.SetGlobalTexture(Wake,Texture2D.blackTexture);
             oldWorld = -1;
+            Decks.Run(velocity,state,dt);
             return;
         }
 
@@ -267,6 +215,7 @@ public sealed class OpenOcean : MonoBehaviour
             north/OceanWorld.Radius,air.SeaTime);
         var slip = velocity-flow;
         AdvanceWake(east,north,slip,flow,dt);
+        Decks.Run(slip,state,dt);
         if (!spray) return;
         // Rebase every live particle, including those emitted before a turn.
         // The grid transform already accounts for vertical displacement.
@@ -344,25 +293,15 @@ public sealed class OpenOcean : MonoBehaviour
         return false;
     }
 
-    // Walk inward on the horizontal sea plane, through the same 31 mm
-    // vertical sections that mask waves. The keel becomes the outer face
-    // of a ship on its side, so a fixed beam fails during a capsize.
-    float Waterline(Vector3 origin,Vector3 across)
+    // Walk inward on the horizontal sea plane until the skin of the ship.
+    static float Waterline(HullVolume hull,Vector3 origin,Vector3 across,float reach)
     {
-        // Across is perpendicular to the bow. All samples cross the
-        // same row even while the ship pitches or rolls.
-        int row = Mathf.FloorToInt(origin.z*pixelsPerMetre + rows*.5f);
-        if ((uint)row >= (uint)rows) return 0;
-        float column = origin.x*pixelsPerMetre + (1+across.x)*columns*.5f;
-        float step = across.y/pixelsPerMetre;
-        float y = origin.y + step*(columns/2);
-        for (int i=columns/2; i>0; --i,column-=across.x,y-=step)
+        for (float at=reach; at>0;)
         {
-            if (column < 0 || column >= columns) continue;
-            if (!Solid(new Vector3(origin.x+across.x*i/pixelsPerMetre,y,origin.z))) continue;
-            // A crossing in the open stair cassette faces the interior.
-            if (column > columns*.5f+2.5f*pixelsPerMetre && Mathf.Abs(origin.z-KestrelWalk.Entrance) < 1.22f) return 0;
-            return i/pixelsPerMetre;
+            float gap = hull.Distance(origin+across*at);
+            if (gap < .02f) return at;
+            // Never step over a thin edge, whatever the angle it is met at.
+            at -= Mathf.Max(.03f,.7f*gap);
         }
         return 0;
     }
@@ -371,42 +310,30 @@ public sealed class OpenOcean : MonoBehaviour
     {
         point = ship = default;
         outward = attitude*Vector3.right*side;
-        if (Kestrel.Active)
+        var hull = Decks.Own;
+        if (hull is not { Ready: true }) return false;
+        var right = Vector3.Cross(Vector3.up,attitude*Vector3.forward).normalized;
+        if (right.sqrMagnitude < .5f) right = attitude*Vector3.right;
+        float length = hull.Size.z*HullVolume.Cell, centre = hull.Origin.z+.5f*length;
+        var stationCenter = Vector3.Cross(right,Vector3.up)*(centre+sample*.5f*length);
+        outward = right*side;
+        var across = Quaternion.Inverse(attitude)*outward;
+        float reach = hull.Size.x*HullVolume.Cell*.5f, radius = .5f*reach;
+        // Refine at the actual wave height. On a steep breaker discard
+        // an unstable crossing instead of spraying through the hull.
+        for (int step=0; step<4; ++step)
         {
-            if (crossings == null) return false;
-            var right = Vector3.Cross(Vector3.up,attitude*Vector3.forward).normalized;
-            if (right.sqrMagnitude < .5f) right = attitude*Vector3.right;
-            var stationCenter = Vector3.Cross(right,Vector3.up)*(sample*rows*.5f/pixelsPerMetre);
-            outward = right*side;
-            var across = Quaternion.Inverse(attitude)*outward;
-            float radius = columns*.25f/pixelsPerMetre;
-            // Refine at the actual wave height. On a steep breaker discard
-            // an unstable crossing instead of spraying through the hull.
-            for (int step=0; step<4; ++step)
-            {
-                point = stationCenter + outward*radius;
-                point.y = state.Surface(point,out float depth);
-                if (depth <= 0) return false;
-                ship = transform.TransformPoint(point);
-                float beam = Waterline(ship-across*radius,across);
-                if (beam <= 0) return false;
-                float gap = radius-beam;
-                if (gap >= .052f && gap <= .14f) return true;
-                radius = beam+.092f;
-            }
-            return false;
+            point = stationCenter + outward*radius;
+            point.y = state.Surface(point,out float depth);
+            if (depth <= 0) return false;
+            ship = transform.TransformPoint(point);
+            float beam = Waterline(hull,ship-across*radius,across,reach);
+            if (beam <= 0) return false;
+            float gap = radius-beam;
+            if (gap >= .052f && gap <= .14f) return true;
+            radius = beam+.092f;
         }
-
-        float station = sample*5.8f;
-        float width = 2.15f;
-        foreach (var part in HullSweep.Fairings)
-            if (station >= part.min.z && station <= part.max.z && part.min.y < .3f)
-                width = Mathf.Max(width,part.max.x);
-        point = attitude*new Vector3(side*width,0,station);
-        point.y = state.Surface(point,out float waterDepth);
-        if (waterDepth <= 0) return false;
-        ship = transform.TransformPoint(point);
-        return ship.y >= -.45f && ship.y <= 1.8f;
+        return false;
     }
 
     void HullSpray(Quaternion attitude, float wind, float speed, Vector3 drift, float dt)

@@ -1,3 +1,13 @@
+0066
+- Every door opens anywhere: in warp, in flight, on the water
+- An open hold loses what is loose, so tie down or close up
+- Step out of a flying ship. E brings you back
+- Walking has weight. Press F4 for Old, New or Heavy
+- Your gloves close around the safety line
+- Planets keep their clouds and coasts down to a dot
+- The sea washes over the bow, never through it
+- Alone outside in orbit, Z twice sends the ship on
+
 0065
 - Chat: press Enter. Nearby, Ship, Party or Global, Tab changes it
 - /n /s /p /g picks a channel too, Page Up shows all lines

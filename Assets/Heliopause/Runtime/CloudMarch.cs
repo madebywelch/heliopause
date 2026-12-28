@@ -27,9 +27,11 @@ namespace Heliopause
         readonly UniversalAdditionalCameraData data;
         readonly Material material;
         readonly CloudAtlas atlas;
-        readonly CommandBuffer reset=new() { name="Cloud march reset" };
+        readonly CommandBuffer reset=new() { name="Cloud march reset" }, same=new() { name="Cloud march idle" };
         readonly RTHandle[] history=new RTHandle[2], memory=new RTHandle[2];
         readonly Vector4[] bolts=new Vector4[3];
+        static readonly int Share=Shader.PropertyToID("_FarShare"), Storms=Shader.PropertyToID("_FarStorms");
+        float far; // share of the sky drawn whole in the sky shader, see FarClouds.hlsl
         double3 before;
         float clock, aired; // seconds of the weather now and in the last image
         Matrix4x4 turned;
@@ -53,6 +55,7 @@ namespace Heliopause
             material=CoreUtils.CreateEngineMaterial(shader);
             material.SetTexture(Noise,GraphicsSettings.GetRenderPipelineSettings<UniversalRenderPipelineRuntimeTextures>().blueNoise64LTex);
             reset.DisableKeyword(Marched);
+            same.EnableKeyword(Marched);
             // Run ahead of the opaque pass. Splitting it from the sky would
             // store and reload the whole frame on a tiled GPU.
             renderPassEvent=RenderPassEvent.AfterRenderingPrePasses;
@@ -66,6 +69,14 @@ namespace Heliopause
             atlas.Update(game,air);
             clock=air.Seconds;
             Strike(air);
+            // The march holds up as long as it can gather frames. Hand over above the
+            // air, where a warp can begin and the heaps have run together in both.
+            Vector4 disc=Shader.GetGlobalVector("_PlanetDeparture");
+            float height=disc.w>0 ? (float)OceanWorld.Radius*(1/disc.w-1) : game.InOrbit ? game.Altitude : game.Local.Position.y;
+            height/=Squall.AtmosphereTop;
+            far=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.15f,1.75f,height));
+            Shader.SetGlobalFloat(Share,far);
+            Shader.SetGlobalFloat(Storms,Mathf.SmoothStep(1,0,Mathf.InverseLerp(1.75f,2.5f,height)));
         }
 
         static float Hash(int slot,int channel) =>
@@ -107,7 +118,10 @@ namespace Heliopause
             // No other camera may sample this one's image, nor this one a stale one.
             context.ExecuteCommandBuffer(reset);
             if(!eyes || camera!=eyes || camera.clearFlags!=CameraClearFlags.Skybox) return;
-            data.scriptableRenderer.EnqueuePass(this);
+            // From space there is nothing to march. Keep the variant of the sky that
+            // the display is warm for: another one would be built in mid flight.
+            if(far>=1) context.ExecuteCommandBuffer(same);
+            else data.scriptableRenderer.EnqueuePass(this);
         }
 
         // Where a direction of the planet frame falls on this camera's image.
@@ -233,9 +247,11 @@ namespace Heliopause
             RenderPipelineManager.beginCameraRendering-=Begin;
             Shader.DisableKeyword(Marched);
             Shader.SetGlobalVectorArray(Bolts,new Vector4[3]);
+            Shader.SetGlobalFloat(Share,0);
             foreach(var image in history) image?.Release();
             foreach(var image in memory) image?.Release();
             reset.Release();
+            same.Release();
             atlas.Dispose();
             CoreUtils.Destroy(material);
         }

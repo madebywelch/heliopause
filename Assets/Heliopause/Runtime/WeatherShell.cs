@@ -6,23 +6,12 @@ namespace Heliopause
 {
     // The outer hull is a continuous loft. Project the actual ship-space
     // triangles onto the deck once, retaining both ends of each vertical
-    // crossing. The same section then excludes rain, spray and ocean waves.
+    // crossing. The same section then excludes rain, dust and leaves. The sea has
+    // HullVolume, which also knows what lies under an overhang.
     internal static class WeatherShell
     {
         const int Width = 512;
         internal const float Scale = 32;
-        internal const int BowRows = 160;
-        internal const float Diagonal = .70710678f, BowZ = 5, BowY = 1;
-
-        // Looking down merges Sounder's visor and its exposed foredeck into
-        // a single solid column. A second projection normal to the wraparound
-        // glass resolves both the steep front and the almost vertical sides.
-        internal static Vector3 BowPoint(Vector3 p)
-        {
-            float x=Mathf.Abs(p.x);
-            return new((p.z-x-BowZ)*Diagonal,(p.z+x)*Diagonal,p.y-BowY);
-        }
-
         internal static bool Pressure(KestrelModel.Part part)
         {
             bool Named(string name) => part.Name.StartsWith(name,StringComparison.Ordinal);
@@ -66,17 +55,13 @@ namespace Heliopause
             Shader.SetGlobalVector("_CargoHood",new Vector4(-upper.z,upper.y,pivot.y,pivot.z));
         }
 
-        public static Texture2D Build(KestrelModel model,OpenOcean ocean=null)
+        public static Texture2D Build(KestrelModel model)
         {
             // Keep the original 31.25 mm samples on both vessels. The
             // freighter's ramp threshold sits beyond the cutter's last row.
             int length=model.IsSounder?1152:1024;
             var sections = new Vector2[Width*length];
             Array.Fill(sections,new Vector2(6,-3));
-            var bow = ocean ? Section() : null;
-            var deck = ocean && model.IsSounder ? Section() : null;
-            var belt = deck!=null ? Section() : null;
-            var roof = deck!=null ? Section() : null;
             var vertices = new List<Vector3>();
             var indices = new List<int>();
             foreach(var part in model.Parts)
@@ -86,22 +71,6 @@ namespace Heliopause
                 part.Mesh.GetTriangles(indices,0);
                 for(int i=0;i<indices.Count;i+=3)
                     Project(sections,length, vertices[indices[i]], vertices[indices[i+1]], vertices[indices[i+2]]);
-                if(bow==null || part.Bounds.max.z<0) continue;
-                bool stem=deck!=null && part.Name=="Lower shell / Sounder / stem";
-                bool visor=roof!=null && part.Name=="Crown fairing / Sounder / wheelhouse";
-                bool cabinRoof=deck!=null && part.Name=="Crown fairing";
-                if(stem || visor || cabinRoof)
-                {
-                    // The gap below the visor continues over the sealed
-                    // cabin roof. Its lower boundary follows both surfaces.
-                    for(int i=0;i<indices.Count;i+=3)
-                        Project(visor?roof:deck,BowRows,Plan(vertices[indices[i]]),
-                            Plan(vertices[indices[i+1]]),Plan(vertices[indices[i+2]]));
-                }
-                else if(part.Name.Contains(" / Sounder /",StringComparison.Ordinal)) continue;
-                for(int i=0;i<vertices.Count;i++) vertices[i]=BowPoint(vertices[i]);
-                for(int i=0;i<indices.Count;i+=3)
-                    Project(stem||visor?belt:bow,BowRows,vertices[indices[i]],vertices[indices[i+1]],vertices[indices[i+2]]);
             }
             // A recessed pair of lift wells interrupts the lower skin on
             // each side. Their pressure plates close above the duct mouths.
@@ -115,7 +84,6 @@ namespace Heliopause
                 float dx=e-(fore?2f:2.2f), dz=n-(fore?5.2f:-7.1f);
                 if(dx*dx+dz*dz<.60f*.60f) span.x=fore?-.97f:-.79f;
             }
-            if(ocean) ocean.SetWaterline(sections,Width,length,Scale,Profile(bow,belt,deck,roof),model.IsSounder);
             var texture=new Texture2D(Width,length,TextureFormat.RGFloat,false,true)
             {
                 name=model.IsSounder?"Sounder pressure shell":"Kestrel pressure shell", wrapMode=TextureWrapMode.Clamp, filterMode=FilterMode.Bilinear
@@ -123,64 +91,6 @@ namespace Heliopause
             texture.SetPixelData(sections,0);
             texture.Apply(false,true);
             return texture;
-        }
-
-        static Vector3 Plan(Vector3 p) =>
-            new(p.z-Width*.5f/Scale,p.y,Mathf.Abs(p.x)-BowRows*.5f/Scale);
-
-        static Vector2[] Section()
-        {
-            var grid=new Vector2[Width*BowRows];
-            Array.Fill(grid,new Vector2(6,-3));
-            return grid;
-        }
-
-        // RG measures the outer skin and cabin along the diagonal, BA the
-        // exposed deck and visor in plan. Both projections share a texture.
-        static Vector4[] Profile(Vector2[] bow,Vector2[] belt,Vector2[] deck,Vector2[] roof)
-        {
-            var profile=new Vector4[bow.Length];
-            for(int row=0;row<BowRows;row++)
-            for(int col=0;col<Width;col++)
-            {
-                int i=row*Width+col;
-                // Seal the centre seam and mounting gasket.
-                float cabin=col>0 && bow[i].y<0 ? bow[i-1].y : bow[i].y;
-                ref var pixel=ref profile[i];
-                pixel.y=cabin+.01f;
-                if(deck==null) continue;
-                // Continue the forward tangent across the symmetry axis so
-                // there is a finite clearance for foam ahead of the stem.
-                pixel.x=belt[i].y+.006f;
-                if(pixel.x<0 && col>0) pixel.x=Mathf.Max(pixel.x,profile[i-1].x-1/Scale);
-                // The rolled lip flares out, then returns inboard. Carry its
-                // widest crossing up to the deck, which clips it vertically.
-                if(row>0 && row<=BowRows/2) pixel.x=Mathf.Max(pixel.x,profile[i-Width].x);
-                float top=deck[i].y, underside=roof[i].x;
-                // An empty cell beside a steep wall must not interpolate a
-                // hole into it. Pad the vertical limits by one sample.
-                bool extendTop=top<0, extendRoof=underside==6;
-                if((extendTop || extendRoof) && col>0 && col<Width-1 && row<BowRows-1)
-                    for(int r=Mathf.Max(0,row-1);r<=row+1;r++)
-                    for(int c=col-1;c<=col+1;c++)
-                    {
-                        float adjacent=deck[r*Width+c].y;
-                        if(extendTop && adjacent<BowY) top=Mathf.Max(top,adjacent);
-                        if(extendRoof) underside=Mathf.Min(underside,roof[r*Width+c].x);
-                    }
-                // A sub-texel allowance seals the rolled edges. The open
-                // span cannot cross the cabin sill or upper pressure shell.
-                pixel.z=Mathf.Max(top,.1f)+.012f;
-                pixel.w=Mathf.Min(underside,3.44f)-.012f;
-                // Continue the deck falloff into open water. Keep the cabin
-                // roof out of it so water can wrap around the glass.
-                if(top<0)
-                {
-                    if(col>0 && profile[i-1].z<BowY) pixel.z=Mathf.Max(pixel.z,profile[i-1].z-1/Scale);
-                    if(row>0 && profile[i-Width].z<BowY) pixel.z=Mathf.Max(pixel.z,profile[i-Width].z-1/Scale);
-                }
-            }
-            return profile;
         }
 
         static void Project(Vector2[] sections,int length, Vector3 a, Vector3 b, Vector3 c)

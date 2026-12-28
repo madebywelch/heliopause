@@ -325,7 +325,7 @@ namespace Heliopause
         {
             // Good air outside needs no gauge. Say so once, when the visor has opened.
             bool open=game.OpenAir;
-            if(!game.OnSuit && !game.RefillingSuit && (open?Time.time>game.Visor.Opened+7:game.CabinOxygen>=85) || game.Walk.Floating) return;
+            if(!game.OnSuit && !game.RefillingSuit && (open?Time.time>game.Visor.Opened+7:game.CabinOxygen>=85) || game.Walk.Floating && !game.Walk.Left) return;
             if(game.AirLine is {ShowDisplay:true} hose) { TrikeAirDisplay(h,hose); return; }
             bool suit=game.OnSuit;
             bool outside=game.Outside;

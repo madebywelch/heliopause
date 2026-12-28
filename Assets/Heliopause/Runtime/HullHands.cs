@@ -51,7 +51,7 @@ namespace Heliopause
         // Fingers lie along the hull, the way the body points.
         internal void Lay(SuitRig rig,Vector3 deck,Quaternion turn,Quaternion wear)
         {
-            if(Weight==0) return;
+            if(Weight==0) { rig.Bare(); return; }
             float hold=SmoothStep(0,1,Weight);
             for(int i=0;i<2;i++)
                 rig.Press(i==0,deck+turn*palms[i].At,turn*palms[i].Out,turn*wear*Vector3.up,hold);

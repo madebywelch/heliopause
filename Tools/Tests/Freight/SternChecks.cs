@@ -260,8 +260,8 @@ namespace Heliopause
             Capture("open-launch");
             yield return Tap(Key.V);
             yield return Tap(Key.J);
-            Require(!game.Route.Active && !game.Route.Assisting && game.Message.Contains("SEAL"),
-                "warp requires a pressure seal even though takeoff does not");
+            Require(!game.Route.Active && !game.Route.Assisting && game.Message=="CLIMB ABOVE ATMOSPHERE",
+                "in the air it is the air that keeps a warp back, not the open "+door);
             Require(game.SealDoors() && game.DoorsLocked,"helm accepts a lock and seal command");
             yield return new WaitForSeconds(.35f);
             Require(game.DoorOpen && game.OnSuit && game.Atmosphere.Exposed(ShipAir.Room.Cabin) &&

@@ -103,6 +103,7 @@ Shader "Heliopause/Hull surface"
             #endif
             #include "../../Shaders/HullSurface.hlsl"
             #include "../../Shaders/Snow.hlsl"
+            #include "../WetHull.hlsl"
 
             struct Attributes
             {
@@ -231,6 +232,8 @@ Shader "Heliopause/Hull surface"
                 s.occlusion*=1-.8*room;
                 s.emission=homeGlow;
                 #endif
+
+                [branch] if(_Field>0) WetHull(i.world,s);
 
                 InputData d=(InputData)0;
                 d.positionWS=i.world;

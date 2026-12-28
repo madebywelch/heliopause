@@ -79,6 +79,7 @@ Shader "Heliopause/Splash"
 
             half4 Frag(Fleck i) : SV_Target
             {
+                clip(WaterHullDistance(i.p)); // no drops in a room
                 float3 ray = -GetWorldSpaceNormalizeViewDir(i.p);
                 float facing = saturate(dot(ray,_MainLightPosition.xyz));
                 float3 sky = GroundLight(), sun = _MainLightColor.rgb*i.sun;
@@ -149,6 +150,7 @@ Shader "Heliopause/Splash"
             }
             half4 Frag(Fleck i) : SV_Target
             {
+                clip(WaterHullDistance(i.p)); // no drops in a room
                 float3 n;
                 float glint;
                 clip(Hollow(i,n,glint)-.35);

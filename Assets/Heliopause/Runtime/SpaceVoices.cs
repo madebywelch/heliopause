@@ -14,7 +14,7 @@ namespace Heliopause
         readonly AudioClip reelClip;
         readonly Takes latch=new("Flight/CellLatch",3), release=new("Flight/CellRelease",3),
             glove=new("Footsteps/Suit",5), bump=new("Flight/TrikeKnock",4), cloth=new("Suit/Fabric",4);
-        int next;
+        int next, held;
         float reel, hiss, wind, lastStroke;
 
         internal SpaceVoices(Expedition game)
@@ -101,14 +101,22 @@ namespace Heliopause
             var walk=game.Walk;
             if(walk==null) return;
             float cues=game.Settings.steps;
-            // A glove closes on the line or the hull twice in every full cycle.
-            if((walk.Hauling || walk.Gripping) && walk.State==Spacewalk.Phase.Adrift)
+            // A glove closes on the rope, and the cloth of the sleeve takes the load.
+            // Many of them make one way home, so each stays under the breath.
+            if(walk.Rope.Holds!=held)
+            {
+                held=walk.Rope.Holds;
+                Play((held&1)==0?glove.Next():cloth.Next(),.10f,1.16f+.05f*(held%3));
+            }
+            // On the hull that happens twice in every full cycle.
+            if(walk.Gripping && walk.State==Spacewalk.Phase.Adrift)
             {
                 float stroke=Mathf.Repeat(walk.Cadence*2,1);
                 if(stroke<lastStroke) Play((next&1)==0?glove.Next():cloth.Next(),.13f,.92f);
                 lastStroke=stroke;
             }
-            Run(drum,ref reel,walk.Hauling?.13f:0,.80f+.12f*Mathf.Clamp(walk.Velocity.magnitude,0,3),cues,dt);
+            // The drum only turns while the slack comes in, between two pulls.
+            Run(drum,ref reel,walk.Hauling?Mathf.Lerp(.11f,.02f,walk.Rope.Load):0,.80f+.12f*Mathf.Clamp(walk.Velocity.magnitude,0,3),cues,dt);
             Run(jet,ref hiss,walk.Floating?.11f*walk.Hiss:0,1.35f,cues,dt);
             Run(rush,ref wind,.62f*game.Outrush,1.25f,game.Settings.cabin,dt);
         }

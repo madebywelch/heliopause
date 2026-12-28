@@ -447,6 +447,16 @@ namespace Heliopause
             job.Revision++;
         }
 
+        // Gone through an open door. Nobody pays for a case that never arrives,
+        // and what was paid for the goods went with it.
+        internal void Lose(Expedition game,int slot)
+        {
+            if(this[slot] is not Shipment job) return;
+            Remove(slot);
+            Persist(game);
+            Report(job.Contents+" lost. Contract ended",false);
+        }
+
         void Remove(int slot)
         {
             slots[slot]=null;

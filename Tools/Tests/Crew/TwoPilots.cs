@@ -587,10 +587,13 @@ namespace Heliopause
                 // Allow automatic gear stow to post its own flight warning first.
                 yield return Wait("orbital gear stowed",()=>!game.GearDown && Find(Owner).Frame.Orbit);
                 yield return Tap(Key.J);
-                Verify(!game.Route.Active && !game.Route.Assisting && game.Message.Contains("SEAL") &&
-                    game.SideHatchOpen,"J refuses warp without closing the hatch, "+game.Message);
+                Verify(game.Route.Assisting && game.Message=="HATCH OPEN" && game.SideHatchOpen,
+                    "J says once that the hatch is open and turns to the course, "+game.Message);
+                yield return Tap(Key.J);
+                Verify(!game.Route.Assisting && !game.Route.Active,"J again cancels the turn");
                 yield return Sync("refused");
                 yield return Outside();
+                yield return OpenWarp();
                 Verify(game.SealDoors(),"captain starts sealing ship for warp");
                 yield return Wait("ready for warp",()=>game.DoorsLocked && !game.DoorOpen && game.seal.enabled);
                 yield return Sync("plotted");
@@ -600,6 +603,7 @@ namespace Heliopause
             {
                 yield return Sync("refused");
                 yield return Outside();
+                yield return OpenWarp();
                 yield return Wait("passenger reads the range to the world the captain clicked",()=>game.InOrbit && !game.Route.Active &&
                     game.Route.DestinationSet && game.Route.TargetWorld==BinarySystem.Next(game.Path.World) &&
                     game.Route.DistanceKm>1000 && game.Route.Target.sqrMagnitude>.9f);
@@ -628,6 +632,127 @@ namespace Heliopause
             yield return Wait("passenger follows the new same-primary warp",()=>game.Route.Active &&
                 game.Route.TargetWorld==game.Path.World && game.Route.Progress>.001f);
             yield return Sync("homebound");
+        }
+
+        // A passenger walks off the stern of a ship that hovers high up. Both see the
+        // fall, and nobody is left on the ground below.
+        IEnumerator StepOutAloft(int host)
+        {
+            if(!Find(host).Sounder) yield break;
+            int guest=IsHost?Other:crew.LocalPeer;
+            if(IsHost) { KeyState(); yield return Tap(Key.G); }
+            yield return Wait("the stern opens in flight",()=>game.ObservedRamp?.Open==true,40);
+            yield return Sync("aloft-open");
+            var seat=game.Seat;
+            var stood=game.transform.position;
+            if(!IsHost)
+            {
+                if(seat!=Expedition.Station.Walking)
+                {
+                    Take(Expedition.Station.Walking);
+                    yield return Wait("the passenger stands up",()=>game.Seat==Expedition.Station.Walking && !game.ChangingSeat);
+                }
+                Place(new Vector3(0,.06f,-23.2f));
+                LookAt(new Vector3(0,1.2f,-60));
+                KeyState(Key.W);
+            }
+            yield return Wait("the passenger has left the ship",()=>Find(guest).Frame is { Floating:true, Outside:true } body && body.Feet.y< -12,25);
+            if(!IsHost) { KeyState(); Verify(game.Fall.State==Overboard.Phase.Falling && game.Crew.Visiting,"falling beside a ship they are a guest of"); }
+            yield return Sync("aloft-fell");
+            yield return Wait("the emergency return has them aboard again",()=>Find(guest).Frame is { Floating:false, Outside:false } body && body.Feet.y>-1 && Find(guest).Aboard==host,60);
+            if(!IsHost)
+            {
+                if(seat!=Expedition.Station.Walking) Take(seat);
+                else Place(stood);
+            }
+            yield return Sync("aloft-back");
+            // As it was found, shut and locked.
+            if(IsHost) Verify(game.SealDoors(),"captain seals the ship again");
+            yield return Wait("the stern is shut",()=>game.ObservedRamp.Safe,20);
+        }
+
+        // Place only the departure orbit. The jumps and dropouts themselves run
+        // through normal controls, route and crew updates.
+        void Outbound()
+        {
+            int world=OceanWorld.World, destination=BinarySystem.Next(world);
+            var radial=Unity.Mathematics.math.normalize(BinarySystem.Separation(world,destination,BinarySystem.Time));
+            var orbit=new Orbit(Math.Atan2(radial.z,radial.y)+.2,Math.Asin(radial.x),world);
+            typeof(Expedition).GetProperty(nameof(game.Path)).SetValue(game,orbit);
+            typeof(Expedition).GetProperty(nameof(game.InOrbit)).SetValue(game,true);
+            Verify(game.Route.Select(destination),"outbound destination selected");
+        }
+
+        // A warp with the stern open. What is loose in the hold goes for both of
+        // them, and the passenger who stands there ends at the sill on a line.
+        IEnumerator OpenWarp()
+        {
+            if(!Find(Owner).Sounder) yield break;
+            int loose=-1;
+            var ledger=game.Cells.Ledger;
+            var kept=game.Manifest.Snapshot();
+            int credits=game.Manifest.Credits;
+            if(IsHost)
+            {
+                var spare=ledger.At(CellPlace.Dock,Owner,1) ?? ledger.At(CellPlace.Dock,Owner,0);
+                Verify(ledger.Take(spare.Id,spare.Revision,Owner) && ledger.SetDown(spare.Id,spare.Revision,Owner,
+                    new FuelCell { Place=CellPlace.Deck,Ship=Owner,Position=new Vector3(-1.2f,.12f,-13) }),"a spare cell stands loose in the hold");
+            }
+            FuelCell Loose() { foreach(var cell in ledger.All) if(cell.Place==CellPlace.Deck && cell.Ship==Owner) return cell; return null; }
+            yield return Wait("both see the loose cell",()=>Loose()!=null);
+            loose=Loose().Id;
+            if(!Helper)
+            {
+                Shipment Job(int slot,FreightStage stage,int to)
+                {
+                    var job=CourierManifest.Offer(0,to,FreightKind.Dispatch);
+                    (job.Id,job.Slot,job.Stage,job.LoadedOnce)=(Guid.NewGuid().ToString("N"),slot,stage,true);
+                    if(stage==FreightStage.Carried) job.Carrier=Handler;
+                    return job;
+                }
+                Verify(game.Manifest.Restore(new[]{Job(0,FreightStage.Secured,1),Job(1,FreightStage.Carried,2)},credits,3),"one case racked and one in the passenger's hands");
+            }
+            yield return Wait("both see the case in hand",()=>game.Freight.Count==2 && game.Freight[1]?.Carrier==Handler);
+            if(Helper) Place(new Vector3(.9f,.06f,-14.4f));
+            else { yield return Tap(Key.G); Verify(game.Venting || game.RampRequested,"G lets the hold's air out, "+game.Message); }
+            yield return Wait("the stern is open",()=>game.ObservedRamp?.Open==true,40);
+            yield return Sync("stern-open");
+            Verify(!Helper || game.transform.position.z>-15.5f,$"the passenger still stands in the hold at {game.transform.position:F1}");
+            if(!Helper)
+            {
+                game.Route.Observe(game.Path,game.Attitude);
+                game.StopTurn(Quaternion.LookRotation(game.Route.Target));
+                yield return null;
+                yield return Tap(Key.J);
+                Verify(game.Route.Active && game.RampRequested,$"warp begins with the stern open, {game.Message}");
+            }
+            yield return Wait("warp seen aboard",()=>game.Route.Active);
+            yield return Wait("the loose cell is lost for both",()=>ledger.Find(loose)?.Place==CellPlace.Lost);
+            yield return Wait("the case in hand is lost for both and the racked one is not",()=>game.Freight.Count==1 && game.Freight[0]?.Stage==FreightStage.Secured);
+            yield return Wait("whoever held the case is told where it went",()=>!Helper || game.Message.StartsWith("Out of your hands"),5);
+            yield return Wait("the passenger is held at the sill",()=>Find(Handler).Frame.Rail==(int)Lifeline.Rail.Stern && Find(Handler).Frame.Feet.z<-16.2f,8);
+            for(float t=0;t<4;t+=Time.deltaTime) yield return null;
+            var body=Find(Handler).Frame;
+            Verify(body.Feet.z is <-15 and >-18.5f && !body.Floating && game.Recovery==0,$"and stays there, feet {body.Feet:F1}, {game.Message}");
+            Verify(ledger.Count(CellPlace.Bay,Owner)==2,"fitted cells stay in the trike");
+            yield return Sync("swept");
+            if(!Helper)
+            {
+                yield return Tap(Key.J);
+                yield return Wait("captain leaves warp",()=>!game.Route.Active && game.InOrbit);
+            }
+            if(Helper) Place(new Vector3(0,.06f,-2.8f));
+            yield return Wait("the passenger is forward",()=>Find(Handler).Frame.Feet.z>-4 && Find(Handler).Frame.Rail==0);
+            if(!Helper)
+            {
+                Verify(game.SealDoors(),"captain shuts the stern");
+                yield return Wait("shut",()=>!game.DoorOpen,20);
+                game.UnlockDoors();
+                game.Manifest.Restore(kept,credits,3);
+                Outbound();
+            }
+            yield return Wait("both are on course again",()=>!game.DoorOpen && !game.Route.Active && game.Route.DestinationSet);
+            yield return Sync("restowed");
         }
 
         // The captain owns limit, boost and cruise. The passenger must see each
@@ -662,6 +787,7 @@ namespace Heliopause
             yield return Sync("cruised");
             if(IsHost) KeyState(Key.X);
             yield return Wait("X stops the ship for both",()=>Speed()<1 && game.PilotSpeed<1 && Find(host).Frame.Holding);
+            yield return StepOutAloft(host);
             if(IsHost)
             {
                 KeyState();
@@ -755,7 +881,7 @@ namespace Heliopause
             {
                 Place(new Vector3(1.4f,.06f,KestrelWalk.Entrance));
                 LookAt(game.steps.HatchBounds.center);
-                yield return Wait("passenger may open the hatch in orbit",()=>game.Prompt.Contains("Open to space"));
+                yield return Wait("passenger may open the hatch in orbit",()=>game.Prompt.Contains("Open the hatch"));
                 yield return Tap(Key.E);
                 yield return Wait("passenger is told that the air is going out",()=>game.Prompt.Contains("Venting"),5);
                 yield return Tap(Key.E);
@@ -862,7 +988,7 @@ namespace Heliopause
                 typeof(Expedition).GetProperty(nameof(game.Path)).SetValue(game,new Orbit(.2,.1,OceanWorld.World));
                 yield return null;
                 game.UnlockDoors();
-                yield return Wait("captain may open the ship",()=>game.HatchRefusal==null,60);
+                yield return Wait("the route is over",()=>!game.Route.Active,60);
                 game.OpenToSpace(aft?ShipAir.Room.Cargo:ShipAir.Room.Cabin);
             }
             yield return Wait("ship open for the last trip",()=>(aft?game.ObservedRamp?.Open==true:game.HatchAperture>.99f) && !game.Route.Active,40);

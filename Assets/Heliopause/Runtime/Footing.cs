@@ -39,6 +39,16 @@ namespace Heliopause
         // Seconds of air blown into the suit since it was last asked.
         internal float Vented { get; private set; }
         internal float TakeVented() { float used=Vented; Vented=0; return used; }
+        Knees knees;
+        // The least braking that stops short of what stands in the way, and how
+        // long the legs still work off a hard landing.
+        float hold, stagger, heading;
+        bool driven;
+        internal WalkStyle Style { get; set; } = WalkStyle.New;
+        // Where the load in a hand would rather be, in body axes, and how far
+        // it trails a turn. Both run from -1 to 1.
+        internal Vector3 Heave { get; private set; }
+        internal float Trail { get; private set; }
 
         public float StandingHeight { get; }
         public bool Crouched => stance > .5f;
@@ -76,7 +86,7 @@ namespace Heliopause
         }
 
         bool parted;
-        public bool GravityWalk => game.steps.Overturned || game.Outside && !game.Hovering &&
+        public bool GravityWalk => game.steps.Overturned || game.Fall?.Afoot==true || game.Outside && !game.Hovering &&
             !game.InOrbit && !game.WaterSite && (game.Rotation*Vector3.up).y<.9999f;
         Vector3 LocalUp => Quaternion.Inverse(game.Rotation)*Vector3.up;
         public Quaternion Facing(float yaw) => (GravityWalk ? GravityMotor.Level(LocalUp) : Quaternion.identity)
@@ -89,9 +99,19 @@ namespace Heliopause
         // Air pouring out of an open door, as an acceleration. Boots hold
         // against some of it and a crouch holds much better.
         internal Vector3 Draught { get; set; }
+        // A line that is taut lets nobody go any farther this way.
+        internal void Check(Vector3 outward) => momentum-=outward*Mathf.Max(0,Vector3.Dot(momentum,outward));
         // Dragged along faster than boots can hold.
         internal bool Torn => sliding && momentum.sqrMagnitude>1.5f*1.5f;
         bool sliding;
+
+        // Into the sea from a fall, with the way they had. The water takes it from here.
+        internal void Plunge(Vector3 along,float rise)
+        {
+            Reset();
+            momentum = along;
+            VerticalSpeed = rise;
+        }
 
         // The suit is adrift. Nothing here may think it still has a floor.
         internal void Leave()
@@ -99,13 +119,31 @@ namespace Heliopause
             Grounded=Climbing=sliding=false;
             Resize(0);
             Pace=VerticalSpeed=gait=stride=compression=airTime=0;
-            direction=momentum=Vector3.zero;
+            Rest();
             airborne=1;
         }
 
-        internal void Float(Vector3 pull,float cadence,float entering) => rig?.Float(pull,cadence,entering,game.Visor.Lungs.Swell);
+        void Rest()
+        {
+            direction=momentum=Heave=Vector3.zero;
+            hold=stagger=Trail=0;
+            driven=false;
+            knees=default;
+            heading=body.eulerAngles.y;
+        }
 
-        internal void Lay(HullHands hands,Quaternion wear) { if(rig!=null) hands.Lay(rig,Vector3.zero,Quaternion.identity,wear); }
+        internal void Float(Vector3 pull,float cadence,float entering,float twist,float heel) =>
+            rig?.Float(pull,cadence,entering,game.Visor.Lungs.Swell,twist,heel);
+
+        internal void Lay(HullHands hull,LineHands line,Quaternion wear)
+        {
+            if(rig==null) return;
+            if(line.Weight>0) line.Lay(rig,Vector3.zero,Quaternion.identity,wear);
+            else hull.Lay(rig,Vector3.zero,Quaternion.identity,wear);
+        }
+
+        // Nothing floats any more, so the hands hang from the sleeves again.
+        internal void Bare() => rig?.Bare();
 
         // Where a reel sits on the front of the belt, for a suit at this pose.
         internal Vector3 Buckle(Vector3 waist,Quaternion wear) => rig?.Buckle ?? waist+wear*SuitRig.Belt;
@@ -155,12 +193,12 @@ namespace Heliopause
             trim = beaching = Water = 0;
             Swimming = atSea = false;
             surge.Still();
-            direction = momentum = Vector3.zero;
+            Rest();
             phase = .5f;
             LastFootfall = null;
             boots.Reset();
             motor.stepOffset = stepOffset;
-            if (suit) rig.Pose(phase,direction,stride,0,0,stance,airborne,Grounded,compression);
+            if (suit) rig.Pose(phase,direction,stride,0,0,stance,airborne,Grounded,0);
         }
 
         public void Recline()
@@ -352,7 +390,12 @@ namespace Heliopause
             StayAtSea();
             var up=body.up;
             bool outside = game.Outside;
-            float speed = outside ? (fast ? GroundSprint : 2.65f) : (fast ? DeckSprint : 1.76f);
+            bool old = Style == WalkStyle.Old;
+            float walk = outside ? 2.65f : 1.76f, sprint = fast ? outside ? GroundSprint : DeckSprint : walk;
+            // 24 kg on one arm still walks. It does not sprint.
+            if (fast && (game.Cells?.Held != null || game.Home?.Carried != null)) sprint *= .72f;
+            // With no key held this is what the legs could do. A current is measured against it.
+            float speed = old || input==Vector3.zero ? sprint : Legs.Pace(input,walk,sprint);
             Vector3 travelDirection = body.TransformDirection(input);
             // In orbit the deck's own field reaches the treads outside the doors.
             float gravity = outside && !game.InOrbit ? Orbit.GravityAt(game.Altitude) : 9.81f;
@@ -391,8 +434,6 @@ namespace Heliopause
             float needed = StandingHeight - motor.height;
             if (!low && needed > 0 && Headroom(needed) < needed) low = true;
             Resize(Mathf.MoveTowards(stance, low ? 1 : 0, dt / (Climbing ? .14f : .19f)));
-            // 24 kg on one arm still walks. It does not sprint.
-            if (fast && (game.Cells?.Held != null || game.Home?.Carried != null)) speed *= .72f;
             speed = Mathf.Lerp(speed, outside ? 1.45f : 1.02f, stance);
             if (Water>0) speed = supported ? Wading.Pace(speed,Water,StandingHeight,trim,gravity,fast) :
                 Mathf.Min(speed,Wading.Swim(fast));
@@ -403,6 +444,9 @@ namespace Heliopause
             // Under water a swimmer goes where they look.
             float dive = Swimming && Water>StandingHeight ? input.z*Vector3.Dot(game.eyes.transform.forward,up) : 0;
             if (Swimming) desired *= Mathf.Sqrt(1-dive*dive);
+            var carried = momentum;
+            Vector3 step = default;
+            bool pushing = false;
             float torn=Draught.magnitude-Mathf.Lerp(3.4f,26,stance);
             if (torn>0) { momentum+=Vector3.ProjectOnPlane(Draught,up).normalized*(torn*dt); sliding=true; }
             else if (sliding && supported)
@@ -416,17 +460,35 @@ namespace Heliopause
                 momentum=Vector3.Lerp(Vector3.ProjectOnPlane(momentum,up),desired+Wading.Carried(Vector3.ProjectOnPlane(flow,up)*swept,speed),
                     1-Mathf.Exp(-Wading.Ease(Water)*dt));
             }
-            else if (supported && (!jump || momentum.sqrMagnitude<.01f)) momentum=AgainstWind(desired,wind);
+            else if (old && supported && (!jump || momentum.sqrMagnitude<.01f)) momentum=AgainstWind(desired,wind);
+            else if (!old && supported && !jump)
+            {
+                pushing=true;
+                momentum=Vector3.ProjectOnPlane(momentum,up);
+                // The deck's own field also holds the boots on the treads in orbit.
+                bool deck = !outside || game.InOrbit;
+                bool laden = game.Cells?.Held != null || game.Home?.Carried != null || game.Freight?.CarriedBy(game.FreightPeer) != null;
+                var legs = Legs.For(deck,gravity,(laden ? .75f : 1)*(stagger>0 ? .6f : 1),Style);
+                bool wants = input!=Vector3.zero;
+                if (wants) hold=0;
+                else if (driven) hold=Brace(momentum);
+                driven=wants;
+                step=legs.Drive(ref momentum,AgainstWind(desired,wind),dt,hold);
+            }
             else
             {
                 momentum=Vector3.ProjectOnPlane(momentum,up);
+                // Legs that leave the ground also push off to the side.
+                if (!old && jump && input!=Vector3.zero)
+                    momentum=Vector3.MoveTowards(momentum,Vector3.ClampMagnitude(desired,Mathf.Max(walk,momentum.magnitude)),2);
                 if (input!=Vector3.zero)
                     momentum=Vector3.MoveTowards(momentum,desired,Mathf.Min(3.2f,.30f*gravity)*dt);
                 // A single missed contact on a stair is not free flight.
                 // Integrate a light gust only during a sustained jump or fall.
                 if(!supported && airTime>.08f) momentum+=wind*(.12f*dt);
             }
-            Vector3 step = momentum * dt;
+            stagger = Mathf.Max(0,stagger-dt);
+            if (!pushing) step = momentum * dt;
             if (Climbing)
             {
                 momentum=Vector3.zero;
@@ -462,8 +524,11 @@ namespace Heliopause
             }
             // A probe can veto a footstep over a ledge. Once the boots leave
             // the ramp, only a collision can stop the jump.
-            // In orbit the edge of the treads is where walking ends and floating starts.
-            if (outside && !game.InOrbit && supported && !jump && !Climbing && step.sqrMagnitude > 0 && !CanStepOntoShore(step))
+            // Off the ground the edge of the treads is where walking ends and floating or falling starts.
+            if (outside && (!game.Aloft || game.Fall?.Afoot==true) && supported && !jump && !Climbing && step.sqrMagnitude > 0 && !CanStepOntoShore(step))
+                step = momentum = Vector3.zero;
+            // Nobody runs off the treads, a roof or down a hatch with the keys released.
+            if (pushing && input == Vector3.zero && step.sqrMagnitude > 0 && Drops(body.position + step + momentum.normalized*.12f))
                 step = momentum = Vector3.zero;
             if (jump)
             {
@@ -530,8 +595,15 @@ namespace Heliopause
                 if (Water>.35f && beaching<=0 && input.z>0) Ashore(travelDirection);
                 // Sliding along a wall can preserve tangential motion, but
                 // the velocity into it is lost even after clearing the wall.
-                var actualStep=Vector3.ProjectOnPlane(body.position-before,up);
-                momentum=Vector3.ClampMagnitude(actualStep/dt,momentum.magnitude);
+                // The edge of a step takes nothing from somebody it lifts, and
+                // neither does a grade, which GravityMotor measures along the slope.
+                var moved=body.position-before;
+                float lift=Vector3.Dot(moved,up);
+                var along=Vector3.ProjectOnPlane(moved,up);
+                var lost=step-(gravityWalk && lift>0 ? along.normalized*moved.magnitude : along);
+                float into=Vector3.Dot(momentum,lost.normalized);
+                if (into>0 && (!pushing || lift<Mathf.Max(.5f*lost.magnitude,.7f*along.magnitude)))
+                    momentum-=lost.normalized*Mathf.Min(into,lost.magnitude/dt);
             }
             float impact = 0;
             // Falling in throws up a crown. A wave that climbs the legs does not.
@@ -544,6 +616,10 @@ namespace Heliopause
             float actual = distance / dt;
             Pace = actual;
             compression *= Mathf.Exp(-14 * dt);
+            float climbed = Vector3.Dot(body.position-before,up);
+            // Never for a jump, a fall or a lift out of the ground.
+            knees.Tick(!old && supported && Grounded && Mathf.Abs(climbed)<=stepOffset ? climbed : 0,dt);
+            Lag(carried,dt);
             if (!Grounded) airTime += dt;
             else
             {
@@ -553,6 +629,8 @@ namespace Heliopause
                     compression = Mathf.Clamp01(-VerticalSpeed / 2);
                     phase = phase < 1 ? 1 : 0;
                     impact = .43f + .17f * compression;
+                    if (!old) knees.Land(-VerticalSpeed);
+                    if (VerticalSpeed < -3) stagger = .35f;
                 }
                 else if (actual > .05f)
                 {
@@ -565,15 +643,17 @@ namespace Heliopause
                         direction = heading;
                     }
                     direction = Vector3.Lerp(direction, heading, 1 - Mathf.Exp(-13 * dt));
-                    float length = SuitRig.Stride(actual,direction);
-                    stride = gait == 0 ? length : Mathf.Lerp(stride,length,1 - Mathf.Exp(-12 * dt));
-                    float next = phase + distance / stride;
+                    float length = old ? Legs.OldStride(actual,direction) :
+                        Legs.Stride(actual,direction,outside && !game.InOrbit ? Legs.Lope(gravity) : 1);
+                    float last = gait == 0 ? length : stride;
+                    stride = Mathf.Lerp(last,length,1 - Mathf.Exp(-12 * dt));
+                    float next = Legs.Next(phase,distance,last,stride);
                     if ((int)next != (int)phase) impact = Mathf.Lerp(.31f,.47f,actual / GroundSprint);
                     phase = Mathf.Repeat(next,2);
                 }
                 VerticalSpeed = airTime = 0;
             }
-            float drive = Grounded && actual > .05f ? Mathf.Clamp01(actual / 1.12f) : 0;
+            float drive = Grounded ? Legs.Drive(actual) : 0;
             // A swimmer's legs keep turning over slowly, faster under way.
             if (Swimming)
             {
@@ -582,7 +662,7 @@ namespace Heliopause
                 direction = Vector3.Lerp(direction,Vector3.forward,1-Mathf.Exp(-3*dt));
                 phase = Mathf.Repeat(phase+dt*(.35f+.75f*drive),2);
             }
-            gait = Mathf.MoveTowards(gait,drive,dt / (drive > gait ? .155f : .265f));
+            gait = Mathf.MoveTowards(gait,drive,dt / (drive > gait ? .155f : .36f));
             float weight = Mathf.SmoothStep(0,1,gait);
             airborne = Grounded ? 0 : Mathf.Lerp(airborne, 1, 1 - Mathf.Exp(-15 * dt));
             // Extend the legs on approach so heel strike and landing sound
@@ -597,8 +677,14 @@ namespace Heliopause
                 rig.Left.Sag = game.ObservedRamp?.Drop(rig.Left.Sole) ?? 0;
                 rig.Right.Sag = game.ObservedRamp?.Drop(rig.Right.Sole) ?? 0;
             }
-            if (suit) rig.Pose(phase,direction,stride,weight,sway,stance,airborne,Grounded,compression,
-                brace:Grounded ? body.InverseTransformDirection(wind) : Vector3.zero, breath:game.Visor.Lungs.Swell);
+            // Boots, hips and eye are one body. The slider only decides how much
+            // of the sway and of a landing reaches the eye. Climbing a step in
+            // one glide takes motion away, so that always stays.
+            float felt = old ? Mathf.Min(1,2*game.Settings.Motion) : game.Settings.Motion;
+            if (suit) rig.Pose(phase,direction,stride,weight,sway,stance,airborne,Grounded,
+                old ? -.043f*compression : knees.Step-1.5f*knees.Bend,
+                // A runner leans into the start, the turn and the stop.
+                brace:Grounded ? body.InverseTransformDirection(wind)+(old ? Vector3.zero : 2.5f*Heave) : Vector3.zero, breath:game.Visor.Lungs.Swell);
             if (impact > 0)
             {
                 bool leftFoot = phase < 1;
@@ -615,20 +701,45 @@ namespace Heliopause
                 if (outside && suit && Water<=.02f) waters.Drip(leg.Sole,game.Visor.Soaked.Height);
                 if (outside && suit) leg.Sink = Footprints.Stamp(game,leg.Sole,leg.Forward,leftFoot);
             }
-            if (control) game.eyes.transform.localPosition = new Vector3(sway * .42f * game.Settings.bob * .01f,
-                1.62f - (StandingHeight - motor.height) + .006f * (1 - 2 * wave * wave) * weight * game.Settings.bob * .01f
-                - .023f * compression, .11f + stance * .065f);
+            if (control) game.eyes.transform.localPosition = new Vector3(sway * .42f * felt,
+                1.62f - (StandingHeight - motor.height) + .006f * (1 - 2 * wave * wave) * weight * felt
+                + (old ? -.023f * compression * felt : knees.Step - 1.5f * knees.Bend * felt), .11f + stance * .065f);
+        }
+
+        // Somebody who lets go in front of a door, a panel or a wall brakes for it
+        // and has two thirds of the way to it left, on the deck as in a home. The
+        // farther off it stands, the softer the stop, down to the usual one.
+        float Brace(Vector3 speed)
+        {
+            float pace=speed.magnitude;
+            if (pace<.1f || !Physics.CapsuleCast(body.position+body.up*.45f,body.position+body.up*Mathf.Max(.5f,motor.height-.4f),.16f,
+                speed/pace,out var wall,.9f*pace,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || Vector3.Dot(wall.normal,body.up)>.5f) return 0;
+            return pace*pace/(2*Mathf.Max(.12f,.35f*wall.distance));
+        }
+
+        bool Drops(Vector3 at) => !Physics.Raycast(at+body.up*.52f,-body.up,1.12f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+            !(game.Outside && TerrainGap(at,out float gap) && gap<.6f);
+
+        void Lag(Vector3 was,float dt)
+        {
+            float follow=1-Mathf.Exp(-dt/.06f);
+            var push=body.InverseTransformDirection(was-momentum)/(10*dt);
+            Heave=Vector3.Lerp(Heave,Vector3.ClampMagnitude(new(push.x,0,push.z),1),follow);
+            float yaw=body.eulerAngles.y;
+            Trail=Mathf.Lerp(Trail,Mathf.Clamp(Mathf.DeltaAngle(heading,yaw)/(200*dt),-1,1),follow);
+            heading=yaw;
         }
 
         bool TerrainGap(Vector3 point, out float gap)
         {
             gap = 0;
-            if (game.InOrbit || game.Hovering) return false;
-            var local = game.Rotation*point;
+            if (game.InOrbit || game.Hovering && game.Fall?.Afoot!=true) return false;
+            var ship = game.Underfoot;
+            var local = ship.turn*point;
             // The bed carries on under the sea, with or without a collider yet.
-            double east = game.Latitude*OceanWorld.Radius+local.x, north = game.SurfaceAngle*OceanWorld.Radius+local.z;
+            double east = ship.latitude*OceanWorld.Radius+local.x, north = ship.angle*OceanWorld.Radius+local.z;
             if (!OceanWorld.TryFloor(east,north,out var floor) && !OceanWorld.TryGround(east,north,out floor)) return false;
-            gap = game.Local.Position.y + local.y - floor + motor.center.y - motor.height*.5f - motor.skinWidth;
+            gap = ship.height + local.y - floor + motor.center.y - motor.height*.5f - motor.skinWidth;
             return true;
         }
 
@@ -720,9 +831,6 @@ namespace Heliopause
             Draw(bubble.Head,exterior);
         }
 
-        public static float Stride(float speed, Vector3 direction) =>
-            (.42f + .159f*speed) * (1 - .16f*Mathf.Abs(direction.x) - .11f*Mathf.Max(0,-direction.z));
-
         public static float Sway(float phase, Vector3 direction, float weight) =>
             -(.014f + .009f*Mathf.Abs(direction.x)) * Mathf.Sin(phase*Mathf.PI) * weight;
 
@@ -731,23 +839,25 @@ namespace Heliopause
 
         // Weightless. The body takes the shape it takes at rest in water, limbs a
         // little behind whatever moves the trunk. Entering, the legs go in first.
-        internal void Float(Vector3 pull,float cadence,float entering,float breath)
+        internal void Float(Vector3 pull,float cadence,float entering,float breath,float twist=0,float heel=0)
         {
             float ready=entering>0 ? 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.62f,.96f,entering)) : 1;
             float tuck=entering>0 ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.25f,entering))*ready : 0;
             suit.localPosition=rest;
-            torso.rotation=body.rotation*Quaternion.Euler(ready*(7-2.5f*pull.z)-.4f*breath,0,ready*2*pull.x);
+            torso.rotation=body.rotation*Quaternion.Euler(ready*(7-2.5f*pull.z)-.4f*breath,twist,ready*2*pull.x+heel);
             if(helmet) helmet.SetPositionAndRotation(torso.TransformPoint(helmetBind),torso.rotation*helmetRotation);
             Left.Float(body,pull,cadence,ready,tuck,breath);
             Right.Float(body,pull,cadence,ready,tuck,breath);
         }
 
-        internal void Grab(bool left,Vector3 palm,float weight) => (left?Left:Right).Grab(body,palm,weight);
+        internal Vector3 Haul(bool left,Vector3 fist,Vector3 along,float shut,float weight,out Vector3 shoulder,out Vector3 joint,out Vector3 cuff) =>
+            (left?Left:Right).Haul(torso.rotation,fist,along,shut,weight,out shoulder,out joint,out cuff);
+        internal void Bare() { Left.Bare(); Right.Bare(); }
         internal void Press(bool left,Vector3 at,Vector3 outward,Vector3 ahead,float weight) =>
             (left?Left:Right).Press(body,at,outward,ahead,weight);
 
         public void Pose(float phase, Vector3 direction, float stride, float weight, float sway, float stance,
-            float airborne, bool grounded, float compression, float pitch=0, Vector3 brace=default, float breath=0)
+            float airborne, bool grounded, float lift, float pitch=0, Vector3 brace=default, float breath=0)
         {
             float crouch = Mathf.SmoothStep(0, 1, stance);
             float wave = Mathf.Cos(phase * Mathf.PI);
@@ -761,7 +871,7 @@ namespace Heliopause
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? width - .16f - hit.distance : 0;
             float shift = Mathf.Clamp(Room(-body.right) - Room(body.right), -.1f, .1f);
             Vector3 origin = rest + Vector3.right * shift;
-            var hips = origin + new Vector3(sway,-.405f*crouch-.043f*compression-.007f*weight,-.095f*crouch);
+            var hips = origin + new Vector3(sway,lift-.405f*crouch-.007f*weight,-.095f*crouch);
             Left.Place(body,origin,phase,direction,stride,weight,airborne,grounded);
             Right.Place(body,origin,Mathf.Repeat(phase+1,2),direction,stride,weight,airborne,grounded);
             // Both legs constrain the pelvis. Lower it just far enough for
@@ -837,20 +947,6 @@ namespace Heliopause
                 elbow.localRotation = Quaternion.Euler(23 + side, 0, 0);
             }
 
-            // A supporting foot travels against the body's measured displacement.
-            // As it reaches the limit of the stance, ease into toe-off instead
-            // of allowing a sideways stride to cross through the other boot.
-            static float Stroke(float phase, float distance, float limit)
-            {
-                float half = Mathf.Abs(distance) * .5f;
-                float reach = Mathf.Min(half,limit);
-                float ratio = Mathf.Max(1,half/limit);
-                float travel = phase < 1
-                    ? 1 - 2*phase*ratio/(1 + phase*(ratio-1))
-                    : 2*Mathf.SmoothStep(0,1,phase-1)-1;
-                return Mathf.Sign(distance)*reach*travel;
-            }
-
             void ClearBoot(Transform body, Vector3 end)
             {
                 var edge = foot + end;
@@ -871,12 +967,12 @@ namespace Heliopause
                 float weight, float airborne, bool grounded)
             {
                 float lateral = Mathf.Abs(travel.x);
+                weight = Legs.Settle(weight,phase);
                 float width = .156f + .083f * lateral * weight;
-                float dx = Stroke(phase,travel.x*stride,.129f*lateral+.001f);
-                float dz = Stroke(phase,travel.z*stride,travel.z<0 ? .27f : .315f);
+                float stand = Legs.Contact(travel,stride), reach = stride*Legs.Stroke(phase,stand);
                 float twist = (12*travel.x + side*(3+9*lateral))*weight;
                 var toe = Quaternion.Euler(0,twist,0);
-                foot = rest + new Vector3(side*width + dx*weight, 0, .012f + dz*weight + airborne*side*.072f);
+                foot = rest + new Vector3(side*width + travel.x*reach*weight, 0, .012f + travel.z*reach*weight + airborne*side*.072f);
 
                 // Even in a backward step the outside toe can turn into a
                 // side wall. Test both ends of the last independently.
@@ -922,17 +1018,15 @@ namespace Heliopause
                     Floor = default;
                     OnStair = onSoil = false;
                 }
-                // A running step releases sooner. Backpedalling reverses the
+                // A longer step releases sooner. Backpedalling reverses the
                 // ankle roll and raises the heel less than a forward stride.
-                float start = Mathf.Lerp(.96f,.66f,Mathf.InverseLerp(.68f,1.1f,stride));
-                float swing = Mathf.InverseLerp(start,2,phase);
-                float arc = Mathf.Sin(Mathf.PI*swing);
-                float lift = arc*arc*weight;
+                float swing = Mathf.InverseLerp(Mathf.Min(.96f,stand),2,phase);
+                float lift = Legs.Lift(Mathf.Sin(Mathf.PI*swing),stand)*weight;
                 float roll = 15*travel.z*Mathf.Sin(2*Mathf.PI*swing)*lift;
                 boot = Quaternion.FromToRotation(Vector3.up,normal)*toe*Quaternion.Euler(roll,0,0);
                 float height = .116f + .035f*Mathf.InverseLerp(.72f,1.12f,stride) - .029f*lateral;
                 foot.y -= onSoil ? Sink : Sag;
-                foot += .171f*(boot*Vector3.up) + Vector3.up*(height*lift + airborne*(.086f+side*.025f));
+                foot += .171f*(boot*Vector3.up) + Vector3.up*(height*lift + Legs.Home(weight,reach) + airborne*(.086f+side*.025f));
             }
 
             internal void Float(Transform body,Vector3 pull,float cadence,float ready,float tuck,float breath)
@@ -959,38 +1053,63 @@ namespace Heliopause
                 elbow.localRotation=Quaternion.Slerp(elbow.localRotation,Quaternion.Euler(4,0,0),tuck);
             }
 
-            // Bend the arm so that the palm closes on this point.
-            internal void Grab(Transform body,Vector3 palm,float weight)
+            // Fingers round a rope that leads away to the thumb's side. Returns the way
+            // straight out of the back of the hand, and where the arm has ended up.
+            internal Vector3 Haul(Quaternion trunk,Vector3 fist,Vector3 along,float shut,float weight,out Vector3 shoulder,out Vector3 joint,out Vector3 cuff)
             {
-                if(!(weight>0)) return;
-                var to=palm-arm.position;
-                Bend(body,to-to.normalized*.07f,weight);
+                shoulder=arm.position;
+                var grip=Glove.Grip(Glove.Shape.Rope);
+                // What the rope makes with the thumb is what it leaves to the fingers.
+                float slant=Mathf.Asin((grip.rotation*Vector3.up).z)*Mathf.Rad2Deg;
+                var reach=LineHands.Solve(arm.position,trunk,side,fist,along,grip.position-Glove.Wrist,slant,
+                    elbow.localPosition.magnitude,Wrist.localPosition.magnitude+Glove.Wrist.z);
+                Bend(trunk,reach.Elbow,reach.Wrist,weight);
+                Wear(reach.Palm,Glove.Shape.Reach,Glove.Shape.Rope,shut,weight);
+                joint=elbow.position;
+                cuff=Wrist.position+(Wrist.position-joint).normalized*Glove.Wrist.z;
+                return reach.Palm*(Vector3.right*side);
             }
 
             // Lay the open glove flat on a surface, fingers ahead.
             internal void Press(Transform body,Vector3 at,Vector3 outward,Vector3 ahead,float weight)
             {
-                if(!(weight>0)) return;
+                if(!(weight>0)) { Bare(); return; }
                 ahead=Vector3.ProjectOnPlane(ahead,outward).normalized;
-                Bend(body,at-ahead*.075f+outward*.045f-arm.position,weight);
-                var fingers=Wrist.localPosition.normalized;
-                var flat=Quaternion.LookRotation(ahead,-outward)*
-                    Quaternion.Inverse(Quaternion.LookRotation(fingers,Vector3.left*side));
-                Wrist.rotation=Quaternion.Slerp(Wrist.rotation,flat,weight*.85f);
+                var palm=Quaternion.LookRotation(ahead,Vector3.Cross(ahead,outward*side));
+                // The pads touch, a little below the middle of the palm.
+                var joint=at+outward*.022f-ahead*.050f;
+                float upperArm=elbow.localPosition.magnitude, lowerArm=Wrist.localPosition.magnitude+Glove.Wrist.z;
+                var to=joint-arm.position;
+                float reach=Mathf.Clamp(to.magnitude,.16f,upperArm+lowerArm-.004f);
+                var axis=to.normalized;
+                var pole=Vector3.ProjectOnPlane(body.right*(side*.8f)-body.up-body.forward*.2f,axis).normalized;
+                float along=(upperArm*upperArm-lowerArm*lowerArm+reach*reach)/(2*reach);
+                Bend(body.rotation,arm.position+axis*along+pole*Mathf.Sqrt(Mathf.Max(0,upperArm*upperArm-along*along)),arm.position+axis*reach,weight);
+                Wear(palm,Glove.Shape.Flat,Glove.Shape.Flat,0,weight);
             }
 
-            void Bend(Transform body,Vector3 to,float weight)
+            void Bend(Quaternion trunk,Vector3 joint,Vector3 wrist,float weight)
             {
                 Quaternion shoulder=arm.rotation, fore=elbow.rotation;
                 Vector3 upperArm=elbow.localPosition, lowerArm=Wrist.localPosition;
-                float reach=Mathf.Clamp(to.magnitude,.16f,upperArm.magnitude+lowerArm.magnitude-.004f);
-                var axis=to.normalized;
-                var pole=Vector3.ProjectOnPlane(body.right*(side*.8f)-body.up-body.forward*.2f,axis).normalized;
-                float along=(upperArm.sqrMagnitude-lowerArm.sqrMagnitude+reach*reach)/(2*reach);
-                var joint=axis*along+pole*Mathf.Sqrt(Mathf.Max(0,upperArm.sqrMagnitude-along*along));
-                arm.rotation=Quaternion.Slerp(shoulder,Quaternion.FromToRotation(body.rotation*upperArm,joint)*body.rotation,weight);
-                elbow.rotation=Quaternion.Slerp(fore,Quaternion.FromToRotation(body.rotation*lowerArm,axis*reach-joint)*body.rotation,weight);
+                arm.rotation=Quaternion.Slerp(shoulder,Quaternion.FromToRotation(trunk*upperArm,joint-arm.position)*trunk,weight);
+                elbow.rotation=Quaternion.Slerp(fore,Quaternion.FromToRotation(trunk*lowerArm,wrist-joint)*trunk,weight);
             }
+
+            Glove.Hand hand;
+
+            // The wrist is where the sleeve ends, whatever the hand was meant to reach.
+            void Wear(Quaternion palm,Glove.Shape open,Glove.Shape shut,float t,float weight)
+            {
+                hand??=new Glove.Hand(Wrist,side<0);
+                var fore=(Wrist.position-elbow.position).normalized;
+                var hang=Wrist.rotation*Glove.Rest(side<0);
+                bool rising=weight<1 && t==0;
+                hand.Show(Wrist.position+fore*Glove.Wrist.z,Quaternion.Slerp(hang,palm,weight),fore,
+                    rising?Glove.Shape.Relaxed:open,rising?open:shut,rising?weight:t);
+            }
+
+            internal void Bare() => hand?.Hide();
 
             public float Drop(Vector3 hips)
             {

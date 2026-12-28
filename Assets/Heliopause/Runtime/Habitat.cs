@@ -65,6 +65,16 @@ namespace Heliopause
             return Mathf.Clamp01(water-.28f*Mathf.Abs(point.x)/(float)Radius);
         }
 
+        // Warmth and rain over hundreds of kilometres, and how far they replace the
+        // local mix. Match Climate in Geology.hlsl.
+        static Vector3 Climate(Vector3 p,Vector3 q,Vector3 r)
+        {
+            float share=Ramp(140000,320000,p.magnitude);
+            if(share<=0) return default;
+            return share*new Vector3(Noise(r*.0000021f+new Vector3(31,7,53))+.5f*Noise(q*.0000071f+new Vector3(13,3,29))-.75f,
+                Noise(q*.0000023f+new Vector3(5,71,19))+.5f*Noise(r*.0000075f+new Vector3(43,61,2))-.75f,1);
+        }
+
         public static Habitat Sample(double east,double north,float height,Vector3 normal) =>
             new(east,north,height,normal);
 
@@ -80,12 +90,13 @@ namespace Heliopause
             var domain=Domain(World);
             var q=p*domain.w+(Vector3)domain;
             var region=RotateBand(q);
-            float rain=.68f*Noise(region*.00145f)+.32f*Noise(q*.0067f);
+            var climate=Climate(p,q,region);
+            float rain=.5f+(.68f*Noise(region*.00145f)+.32f*Noise(q*.0067f)-.5f)*(1-.5f*climate.z)+.95f*climate.y;
             float lee=Noise(region*.011f);
             float shelter=.62f*Noise(q*.0027f)+.38f*lee;
             Region=new BiomeBlend(rain,shelter,height);
             foothold=Clearance+.45f*Ramp(.26f,.60f,Region.Marsh);
-            Zone=new ThermalZone(World,p.x/(float)Radius,Noise(region*.00063f),height);
+            Zone=new ThermalZone(World,p.x/(float)Radius,.5f+(Noise(region*.00063f)-.5f)*(1-.66f*climate.z)+.80f/.88f*climate.x,height);
             var bed=Substrate(World,east,north,height,normal);
             float high=Ramp(14,83,height);
             // The upwind face sheds soil. Thin patches expose joints even

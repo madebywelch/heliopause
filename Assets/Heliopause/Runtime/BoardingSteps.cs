@@ -183,7 +183,10 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(Time.deltaTime<=0 || game.Lost || game.SideHatchOpen) return;
+            // What the steps stood on is behind them once she lifts. At the next touchdown
+            // they find the ground again, open hatch or not, until the struts are at rest.
+            if(!Grounded) sampled=false;
+            if(Time.deltaTime<=0 || game.Lost || game.SideHatchOpen && (!Grounded || sampled && game.Local.Settled)) return;
             if(game.Outside && (!Kestrel || !Requested || Deployment==1 || InStairSweep)) return;
             bool landed=Grounded;
             if(!landed) manualStow=false;

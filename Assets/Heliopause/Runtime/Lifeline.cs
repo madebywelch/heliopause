@@ -12,9 +12,11 @@ namespace Heliopause
     {
         internal enum Rail { None, Hatch, Stern }
         internal const float Reach=30;
-        const int Nodes=44, Fine=4, Tail=8, Sides=6, Ring=Sides+1, Rings=(Nodes-1)*Fine+1+Tail, Beads=6, BeadRings=4;
+        const int Nodes=44, Fine=4, Loose=(LineSlack.Nodes-1)*4, Tail=Loose+6, Sides=14, Ring=Sides+1, Rings=(Nodes-1)*Fine+1+Tail, Beads=6, BeadRings=5;
         // Room for the line to stand off the metal and for a glove to pass.
-        const float Standoff=.09f, Core=.0045f;
+        const float Standoff=.09f, Core=.0065f;
+
+        internal static readonly int SuitBounce=Shader.PropertyToID("_SuitBounce"), Glow=Shader.PropertyToID("_EmissionColor");
 
         // Where the hook closes, in deck metres.
         internal static Vector3 Hook(Rail rail) => rail==Rail.Stern ? CargoRamp.SafetyRail : BoardingSteps.SafetyRail;
@@ -24,9 +26,13 @@ namespace Heliopause
         readonly Vector3[] bends=new Vector3[12], leans=new Vector3[12];
         readonly Vector3[] path=new Vector3[Rings];
         readonly float[] along=new float[Rings];
+        readonly Vector3[] axes=new Vector3[Rings];
         readonly Vector3[] vertices=new Vector3[Rings*Ring+Beads*BeadRings*Ring], normals=new Vector3[Rings*Ring+Beads*BeadRings*Ring];
         readonly Vector2[] weave=new Vector2[Rings*Ring+Beads*BeadRings*Ring];
         readonly Vector2[] circle=new Vector2[Ring];
+        readonly LineSlack slack=new();
+        // How firmly gloves have the line, instead of the reel alone.
+        float held;
         int corners;
         bool laid;
         // The wearer's hips, and how far round them the cord leaves the belt.
@@ -34,7 +40,7 @@ namespace Heliopause
         Quaternion worn=Quaternion.identity;
         float round;
         Mesh mesh;
-        Texture2D braid;
+        Texture2D braid, dyed;
         Material sleeve, bead;
         Transform hook, reel;
         Stamp hookCast, reelCast;
@@ -46,6 +52,8 @@ namespace Heliopause
         internal int Corners => corners;
         internal Vector3 Last => corners>0 ? bends[corners-1] : Hook(On);
         internal Vector3 Lean => corners>0 ? leans[corners-1] : Vector3.zero;
+        // Rope between the hook and the last corner.
+        internal float Beyond { get; private set; }
         internal Vector3 Before => corners>1 ? bends[corners-2] : Hook(On);
 
         internal Lifeline(Transform parent)
@@ -93,6 +101,8 @@ namespace Heliopause
             On=Rail.None;
             corners=0;
             laid=false;
+            held=0;
+            slack.Rest();
             if(root && root.gameObject.activeSelf) root.gameObject.SetActive(false);
         }
 
@@ -122,17 +132,18 @@ namespace Heliopause
                 if(!off && (hull.Crosses(before,body,skin,out _,out _) || hull.Crosses(before,Vector3.Lerp(last,body,.5f),skin,out _,out _))) break;
                 corners--;
             }
-            float way=Vector3.Distance(Last,body);
-            for(int i=0;i<corners;i++) way+=Vector3.Distance(bends[i],i==0?Hook(On):bends[i-1]);
-            Way=way;
+            Beyond=0;
+            for(int i=0;i<corners;i++) Beyond+=Vector3.Distance(bends[i],i==0?Hook(On):bends[i-1]);
+            Way=Beyond+Vector3.Distance(Last,body);
         }
 
-        // The reel gives freely, leaves a little loose and takes back what floats.
-        internal void Pay(float dt,bool hauling)
+        // The reel gives freely, leaves a little loose and takes back what floats. It
+        // rests while a glove pulls, so that every pull leaves slack behind the hand.
+        internal void Pay(float dt,bool hauling,float load=0)
         {
-            float loose=hauling ? .06f : Min(.22f+.05f*Way,Max(0,Reach-Way));
+            float loose=hauling ? .40f : Min(.22f+.05f*Way,Max(0,Reach-Way));
             float want=Way+loose;
-            Out=want>Out ? Min(want,Out+3.5f*dt) : MoveTowards(Out,want,(hauling?2.6f:Out-want>.6f?.9f:.3f)*dt);
+            Out=want>Out ? Min(want,Out+3.5f*dt) : MoveTowards(Out,want,(hauling?Lerp(3.2f,.35f,load):Out-want>.6f?.9f:.3f)*dt);
             Out=Max(Out,Way+.002f);
         }
 
@@ -161,13 +172,23 @@ namespace Heliopause
 
         // The chain. Both ends are held, by the hook and by whatever has the
         // line at the suit. Gravity only exists over the deck.
-        internal void Swing(HullShape hull,Vector3 end,Vector3 gravity,float dt)
+        internal void Swing(HullShape hull,Vector3 end,Vector3 gravity,float dt,float hold=0,LineHands hands=null)
         {
             if(On==Rail.None) return;
+            if(hold>0)
+            {
+                // Between the ship and the hands there is nothing to spare.
+                if(held>0) slack.Start(end);
+                var belt=hips+worn*Belly(round);
+                // What the hands give up as they let go joins the rest of the line.
+                slack.Tick(end,belt,(end-Last).normalized,hips,worn,Lerp(Vector3.Distance(end,belt),Out-Beyond-Vector3.Distance(Last,end),hold),hands,dt);
+            }
+            else slack.Rest();
+            held=hold;
             var start=Hook(On);
             if(!laid || (now[Nodes-1]-end).sqrMagnitude>9) Lay(start,end);
             if(!(dt>0)) return;
-            float rest=Out/(Nodes-1), taut=1-Clamp01((Out-Way)/.45f);
+            float rest=Lerp(Out,Beyond+Vector3.Distance(Last,end)+.015f,held)/(Nodes-1), taut=Lerp(1-Clamp01((Out-Way)/.45f),1,held);
             int steps=Clamp(CeilToInt(dt*60),1,3);
             float h=Min(dt/steps,1f/30), keep=Exp(-.55f*h);
             for(int s=0;s<steps;s++)
@@ -200,7 +221,7 @@ namespace Heliopause
                 }
                 // Cord resists a tight bend, which keeps loose loops round.
                 for(int i=2;i<Nodes-2;i++) now[i]+=((now[i-1]+now[i+1])*.5f-now[i])*.12f;
-                if(taut>0) Straighten(start,end,taut*.5f);
+                if(taut>0) Straighten(start,end,Lerp(taut*.5f,1,held));
                 if(gravity!=Vector3.zero)
                 {
                     // On the deck it lies where the boots stand.
@@ -213,7 +234,7 @@ namespace Heliopause
                     }
                     continue;
                 }
-                if(hull==null) continue;
+                if(hull==null || held>=1) continue;
                 for(int i=1;i<Nodes-1;i++)
                     // The hook sits in its recess, closer to the frame than the cord may lie.
                     if((now[i]-start).sqrMagnitude>.2f && hull.Clear(ref now[i],.022f,out _)) was[i]=Vector3.Lerp(was[i],now[i],.3f);
@@ -321,14 +342,17 @@ namespace Heliopause
                 hook.rotation=Quaternion.Slerp(hook.rotation,Quaternion.LookRotation(flat,bar),.12f);
             var splice=root.InverseTransformPoint(hook.TransformPoint(0,0,.110f))-path[0];
             for(int i=0;i<3*Fine;i++) path[i]+=splice*(1-SmoothStep(0,1,(float)i/(3*Fine)));
-            var loose=end-(hips+wear*Belly(round));
-            var sag=loose.magnitude*.25f;
-            for(int k=1;k<=Tail;k++)
-            {
-                float t=(float)k/Tail;
-                path[n++]=hips+wear*Belly(round*(1-t))+loose*(1-t)+wear*new Vector3(0,-.35f,.2f)*(sag*4*t*(1-t));
-            }
+            // Behind the hands it hangs in the turns the slack has taken. Without
+            // hands both ends of that part are the same place.
+            for(int i=0;i<LineSlack.Nodes-1;i++)
+                for(int k=1;k<=Loose/(LineSlack.Nodes-1);k++)
+                    path[n++]=slack.Live ? slack.At(i,(float)k*(LineSlack.Nodes-1)/Loose) : end;
+            for(int k=1;k<=Tail-Loose;k++) path[n++]=hips+wear*Belly(round*(1-(float)k/(Tail-Loose)));
             Tube(eye);
+            // The light a sunlit suit and hull give back, as on the gloves. None at night.
+            var fill=(Color)Shader.GetGlobalVector(SuitBounce)*.4f;
+            sleeve.SetColor(Glow,fill);
+            bead.SetColor(Glow,fill);
             reel.SetPositionAndRotation(root.TransformPoint(spool),root.rotation*wear);
         }
 
@@ -340,7 +364,6 @@ namespace Heliopause
             float grain=2*Tan(eye.fieldOfView*.5f*Deg2Rad)/Max(1,eye.pixelHeight);
             float passed=0;
             var axis=Vector3.right;
-            int next=0;
             for(int i=0;i<Rings;i++)
             {
                 if(i>0) passed+=Vector3.Distance(path[i],path[i-1]);
@@ -350,24 +373,28 @@ namespace Heliopause
                 axis=Vector3.ProjectOnPlane(axis,tangent);
                 if(axis.sqrMagnitude<1e-6f) axis=Vector3.Cross(tangent,Abs(tangent.y)<.9f?Vector3.up:Vector3.right);
                 axis.Normalize();
-                Round(i*Ring,path[i],axis,Vector3.Cross(tangent,axis),Max(Core,grain*.62f*Vector3.Distance(view,path[i])),passed/.0062f);
-                // A luminous collar every five metres shows how much is out.
-                while(next<Beads && passed>=5*(next+1) && i>0) Collar(next++,path[i],tangent,axis,grain*Vector3.Distance(view,path[i]));
+                Round(i*Ring,path[i],axis,Vector3.Cross(tangent,axis),Max(Core,grain*.62f*Vector3.Distance(view,path[i])),passed/.0092f);
+                axes[i]=axis;
             }
-            while(next<Beads) Collar(next++,path[Rings-1],Vector3.forward,Vector3.right,0,0);
+            // Dyed strands every five metres show how much is out. They are the rope's
+            // own, so the band has its weave, its bends and all but its thickness.
+            int at=1;
+            for(int b=0;b<Beads;b++)
+                for(int r=0;r<BeadRings;r++)
+                {
+                    float place=5*(b+1), far=grain*Vector3.Distance(view,path[at]);
+                    place=Min(passed,place+Max(.025f,far*1.6f)*(2f*r/(BeadRings-1)-1));
+                    while(at<Rings-1 && along[at]<place) at++;
+                    float t=InverseLerp(along[at-1],along[at],place);
+                    var tangent=(path[at]-path[at-1]).normalized;
+                    var side=Vector3.ProjectOnPlane(Vector3.Lerp(axes[at-1],axes[at],t),tangent).normalized;
+                    Round((Rings+b*BeadRings+r)*Ring,Vector3.Lerp(path[at-1],path[at],t),side,Vector3.Cross(tangent,side),
+                        Max(Core,far*.62f)*1.03f,place/.0092f);
+                }
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
             mesh.SetUVs(0,weave);
             mesh.RecalculateBounds();
-        }
-
-        void Collar(int index,Vector3 at,Vector3 tangent,Vector3 axis,float grain,float size=1)
-        {
-            var other=Vector3.Cross(tangent,axis);
-            int first=(Rings+index*BeadRings)*Ring;
-            float wide=Max(.0095f,grain*1.1f)*size,length=Max(.024f,grain*1.6f)*size;
-            for(int r=0;r<BeadRings;r++)
-                Round(first+r*Ring,at+tangent*(length*(r<2?-1:1)*(r is 0 or 3?1:.82f)),axis,other,r is 0 or 3?wide*.45f:wide,0);
         }
 
         void Round(int first,Vector3 at,Vector3 axis,Vector3 other,float radius,float v)
@@ -412,9 +439,14 @@ namespace Heliopause
             braid=TrikeHose.Braid(0xf0e6cf);
             sleeve=TrikeHose.Finish("Safety line",Color.white,0,.36f);
             sleeve.SetTexture("_BaseMap",braid);
-            bead=TrikeHose.Finish("Line collar",HullFinish.Rgb(0xffb35c).gamma,0,.4f);
-            bead.EnableKeyword("_EMISSION");
-            bead.SetColor("_EmissionColor",HullFinish.Rgb(0xff9a3c)*1.6f);
+            dyed=TrikeHose.Braid(0xe07a35);
+            bead=TrikeHose.Finish("Line mark",Color.white,0,.36f);
+            bead.SetTexture("_BaseMap",dyed);
+            foreach(var (cloth,strands) in new[]{(sleeve,braid),(bead,dyed)})
+            {
+                cloth.EnableKeyword("_EMISSION");
+                cloth.SetTexture("_EmissionMap",strands);
+            }
             cord.sharedMaterials=new[]{sleeve,bead};
 
             const int Rubber=0,Alloy=1,Orange=3,Steel=4;
@@ -452,7 +484,7 @@ namespace Heliopause
             hookCast.Dispose();
             reelCast.Dispose();
             if(root) UnityEngine.Object.Destroy(root.gameObject);
-            foreach(var item in new UnityEngine.Object[]{mesh,braid,sleeve,bead}) if(item) UnityEngine.Object.Destroy(item);
+            foreach(var item in new UnityEngine.Object[]{mesh,braid,dyed,sleeve,bead}) if(item) UnityEngine.Object.Destroy(item);
         }
     }
 

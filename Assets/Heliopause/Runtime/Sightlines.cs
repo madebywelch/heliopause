@@ -79,7 +79,7 @@ namespace Heliopause
 
         // Inside a whole Kestrel hull. A hole can show anything.
         static bool Aboard(Expedition game,Vector3 at) => Culling && game.Model && !game.AtTitle && !game.Exterior &&
-            !game.Lost && game.damage.Leaks.Count==0 &&
+            !game.Lost && game.damage.Leaks.Count==0 && !(game.Outside && game.Seat==Expedition.Station.Walking) &&
             // The walk volume is tested at the feet. Seated eyes ride lower.
             !KestrelWalk.Outside(new(at.x,Mathf.Clamp(at.y-1.62f,0,2),at.z),game.ObservedRamp!=null);
 

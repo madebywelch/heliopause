@@ -356,7 +356,7 @@ namespace Heliopause
                 KeepSeat(ref body);
             }
             body.Deck=pilot.Aboard;
-            body.Stand(f,game.ObservedRamp?.IsRider(f.Feet)==true);
+            body.Stand(f,game.ObservedRamp?.IsRider(f.Feet)==true,pilot==Me && game.Fall.Afoot);
         }
 
         // Guests may use the lounge and nothing else to sit on.

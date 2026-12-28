@@ -35,26 +35,14 @@ float4 FrontAt(uint3 id, float size)
     float3 layer = surface+weather.xyz;
     float3 normal = normalize(surface+float3(0,Radius,0));
     Cyclone cyclone = StormTrack(normal,world);
-    float4 front = Front(layer,weather.w,Circulation(normal,layer,world),texel*.4,cyclone);
+    float4 front = Front(layer,weather.w,Circulation(normal,layer,world),texel*.4,cyclone,world);
     float cover = BankCover(layer,front.w,BankShift(world),texel*.5,cyclone);
     if (texel>600)
     {
         // Whole heaps fall inside this texel. Give it their mean cover.
-        float mean = smoothstep(.17,.85,.5+.46*(front.w-.5));
-        mean = (1-cyclone.eye)*max(mean,.98*smoothstep(.16,.71,cyclone.band));
-        // Weather gathers in bands along the wind and in swirls, thick here
-        // and thin there. Few heaps are as even as their mean.
-        float3 along = cross(normal,_CloudTrade.xyz), drawn = layer+(Field(layer/310000)-.5)*160000*along;
-        drawn -= _CloudTrade.xyz*(dot(drawn,_CloudTrade.xyz)*.72);
-        float streak = .42*Field(drawn/118000)+.27*Field(drawn/41000+7)+.19*Field(RotateBand(drawn)/16500)+.12*Field(drawn/6700+3);
-        mean = lerp(smoothstep(.62-.52*mean,1.06-.52*mean,streak+.12),mean,max(cyclone.reach,smoothstep(.75,1,mean)));
-        cover = lerp(mean,clamp(mean,_TestFront.y,_TestFront.z),cyclone.test);
+        cover = MeanCover(normal,layer,front.w,cyclone,world,0);
     }
-    // Not all of a wet front is storm. Towers stand in clusters some tens of
-    // kilometres apart, and always where a cyclone or a test front drives them.
-    float cluster = .50*Field(RotateBand(layer)/34000)+.30*Field(layer/14500)+.20*(texel<5000 ? Field(RotateBand(layer)/6100) : .5);
-    // The greatest of them are drawn one by one, see CloudStorm.
-    float vigour = max(.58*smoothstep(.56,.70,cluster)*(1-cyclone.test),cyclone.band)*smoothstep(.38,.66,front.w)*smoothstep(.10,.5,cover);
+    float vigour = Clusters(layer,front.w,texel,cyclone,world)*smoothstep(.10,.5,cover);
     // The forecast lights a clear test site with an open sky. Keep towers that
     // would stand before the sun out of its surroundings.
     if (_TestSite.w==world+1 && _TestFront.x<.2)

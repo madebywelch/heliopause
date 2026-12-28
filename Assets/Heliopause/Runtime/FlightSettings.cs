@@ -9,6 +9,8 @@ namespace Heliopause
         const string Key="Heliopause.preferences";
         public float look=.26f, steering=1, volume=.86f, engine=.8f;
         public float music=.65f;
+        // What the view does by itself on foot: sway, landings and the load in the hands.
+        internal float Motion => .005f*bob;
         public bool steer=true, inverted;
         // The controller has its own speeds and its own sense of up.
         public float padLook=1, padSteer=1;

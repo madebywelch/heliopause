@@ -22,7 +22,8 @@ namespace Heliopause
         const float Waist=1, Shoulder=.55f, Sole=-.66f, Brake=8, Stretch=.7f;
         // Metres a second the suit can still change on its own.
         internal const float Breath=10;
-        const float Jet=.62f, Arrest=1.1f, Pull=1.55f, Push=1.7f;
+        // Pull is a pace that two arms can keep up with their gloves shut.
+        const float Jet=.62f, Arrest=1.1f, Pull=1.3f, Push=1.7f;
         // Start home with enough left for the longest way round the hull, for the
         // door to close and for the room to fill.
         internal const float Recall=120, Caution=180;
@@ -32,7 +33,10 @@ namespace Heliopause
         readonly Transform body, eyes;
         readonly HullShape hull=new();
         internal readonly Lifeline Line;
+        readonly Light lamps;
+        static readonly int GroundLight=Shader.PropertyToID("_GroundLight");
         readonly HullHands gloves=new();
+        internal readonly LineHands Rope=new();
         readonly SpaceVoices voices;
 
         internal Phase State { get; private set; }
@@ -52,7 +56,7 @@ namespace Heliopause
         Vector3 at, speed, drift, slip, skin, mark, held=Vector3.up, climb;
         // The pilot's own up, and where they look from it.
         Quaternion frame=Quaternion.identity, wear=Quaternion.identity;
-        float yaw, pitch, righting, spin, neck, cadence, girth=Radius, stalled, pulled, touching, leaning, best, clasp, since, jets;
+        float yaw, pitch, righting, spin, neck, cadence, girth=Radius, stalled, pulled, touching, leaning, best, since, jets, idle;
         Vector3 wish;
         float roll;
         int tries;
@@ -70,6 +74,31 @@ namespace Heliopause
             eyes=game.eyes.transform;
             Line=new Lifeline(null);
             voices=new SpaceVoices(game);
+            // What the lamps in the neck ring give to hands, rope and plating at arm's length.
+            lamps=new GameObject("Neck ring light").AddComponent<Light>();
+            lamps.transform.SetParent(body,false);
+            lamps.transform.SetLocalPositionAndRotation(new Vector3(0,Waist+.40f,.25f),Quaternion.Euler(8,0,0));
+            lamps.type=LightType.Spot;
+            lamps.spotAngle=150;
+            lamps.innerSpotAngle=60;
+            lamps.range=1.6f;
+            lamps.shadows=LightShadows.None;
+            lamps.color=new Color(1,.95f,.86f);
+            lamps.enabled=false;
+        }
+
+        // They come up as the daylight goes, like the lenses in SuitSurface. By day the
+        // hands get light from the suit itself. Without it the side away from the sun is
+        // a black hole in front of a bright planet, which no spacewalk ever shows.
+        void Shine()
+        {
+            float day=Vector4.Dot(Shader.GetGlobalVector(GroundLight),new Vector4(1,1,1,0))/3;
+            lamps.intensity=.04f*(1-SmoothStep(0,1,InverseLerp(.10f,.55f,day)));
+            lamps.enabled=Floating && lamps.intensity>0;
+            var sun=game.weather.daylight;
+            // Gone by the time the doorway has the pilot.
+            float outside=State==Phase.Adrift ? 1 : State==Phase.Boarding ? 1-Clamp01(2*clock/(first+second)) : 0;
+            Shader.SetGlobalColor(Lifeline.SuitBounce,sun.color.linear*(.34f*sun.intensity*outside));
         }
 
         // The hull is solid in this shape, so it only counts for someone clear of
@@ -77,7 +106,7 @@ namespace Heliopause
         HullShape Skin => State==Phase.Adrift || State==Phase.Boarding && clock<first*.7f ? hull : null;
 
         internal Quaternion View => frame*Quaternion.Euler(pitch,yaw,0);
-        internal float Clasp => clasp;
+        internal float Clasp => Rope.Weight;
         internal float Cadence => cadence;
 
         internal static Vector3 Doorway(Rail rail) => rail==Rail.Stern ? new(0,1.25f,-18.15f) : new(4.05f,1.08f,-4.10f);
@@ -108,9 +137,12 @@ namespace Heliopause
         {
             if(!(dt>0) || !float.IsFinite(dt)) return;
             voices.Tick(dt);
-            if(!game.InOrbit || game.Seat!=Expedition.Station.Walking || game.Route.Active)
+            Shine();
+            // Warp takes whoever is outside on the line along, and nobody else.
+            bool stranded=game.Route.Active && game.Outside && Line.On==Rail.None && game.Seat==Expedition.Station.Walking;
+            if(!game.InOrbit || game.Seat!=Expedition.Station.Walking || stranded)
             {
-                if(State==Phase.Aboard) return;
+                if(State==Phase.Aboard && !stranded) return;
                 // A trike mounted on the open ramp still has the deck under it.
                 bool lost=Floating || game.Outside && game.Seat==Expedition.Station.Walking;
                 Release();
@@ -160,7 +192,7 @@ namespace Heliopause
             var feet=body.position;
             bool sill=Line.On==Rail.Stern ? game.ObservedRamp?.Blocked(feet)==true : game.InHatch(feet);
             // On the treads or in the doorway the air runs out just the same.
-            if((AirLeft<Recall || game.UntilAir<Expedition.Fetched) && (game.Outside || sill))
+            if((AirLeft<Recall || game.UntilAir<Expedition.Fetched) && (game.Outside || sill) || game.Route.Active && game.Outside)
             {
                 Fetch();
                 return;
@@ -227,7 +259,8 @@ namespace Heliopause
             wear=body.rotation;
             yaw=game.Heading;
             pitch=game.Gaze;
-            clasp=spin=neck=righting=0;
+            spin=neck=righting=0;
+            Rope.Rest();
             State=Phase.Adrift;
             girth=Radius;
             if(game.weather.Contact) game.weather.Contact.Cook();
@@ -246,15 +279,34 @@ namespace Heliopause
         internal void Release()
         {
             Line.Unclip();
+            Left=false;
             if(game.weather.Contact) game.weather.Contact.Rest();
             State=Phase.Aboard;
             Hauling=Gripping=Returning=Within=false;
-            Tension=clasp=0;
+            Tension=0;
+            Rope.Rest();
+            game.Feet.Bare();
             wish=speed=Vector3.zero;
             haul=brake=hold=levelling=false;
         }
 
         internal void Shove(Vector3 velocity) => speed=velocity;
+
+        // The hook comes off on purpose and the ship goes on. From here the hull is
+        // only something that moves away.
+        const float Gone=2500;
+        internal bool Left { get; private set; }
+        internal void StayBehind()
+        {
+            if(!Floating) Begin(game.Feet.Momentum);
+            Returning=false;
+            Line.Unclip();
+            voices.Unclip();
+            Left=true;
+        }
+
+        // What the drive has added to the ship and not to them.
+        internal void Leave(Vector3 push) => speed-=Quaternion.Inverse(game.Rotation)*push;
 
         internal void Look(Vector2 delta)
         {
@@ -268,8 +320,9 @@ namespace Heliopause
         {
             float Axis(bool plus,bool minus) => (plus?1:0)-(minus?1:0);
             if(!k.Held(Act.Rise)) kicked=false;
+            // Left behind, E is the way home and rolls nobody.
             Steer(new Vector3(k.Side,Axis(k.Held(Act.Rise) && !kicked,k.Held(Act.Sink)),k.Go),
-                k.Held(Act.Reel),k.Held(Act.Still),grip && k.Held(Act.Click),k.Roll);
+                k.Held(Act.Reel),k.Held(Act.Still),grip && k.Held(Act.Click),Left && !k.OnPad ? Max(0,k.Roll) : k.Roll);
             if(k.Down(Act.Level)) levelling=!Level;
             if(roll!=0) levelling=false;
             if(k.Down(Act.Rise) && State==Phase.Adrift) kicked=Kick();
@@ -302,7 +355,9 @@ namespace Heliopause
         void Drift(float dt)
         {
             Attitude(dt);
-            if((AirLeft<Recall || game.UntilAir<Expedition.Fetched) && Line.On!=Rail.None) Returning=true;
+            if((AirLeft<Recall || game.UntilAir<Expedition.Fetched || game.Route.Active) && Line.On!=Rail.None) Returning=true;
+            // Out of reach, or at the end of the air, with nobody to come back.
+            if(Left && (at.sqrMagnitude>Gone*Gone || AirLeft<30)) { game.Rescue(); return; }
             // Nothing the pilot holds down may keep the reel from its work.
             if(Returning) Rest();
             if(Line.On==Rail.None && LineOptional)
@@ -315,13 +370,17 @@ namespace Heliopause
             for(int i=0;i<steps;i++) Move(h);
             // What the limbs feel, eased so that they lag behind the trunk.
             drift=Vector3.Lerp(drift,Vector3.ClampMagnitude((speed-before)/dt,3),1-Exp(-5*dt));
-            clasp=MoveTowards(clasp,Hauling && Reachable?1:0,dt/.45f);
-            Line.Pay(dt,Hauling);
+            Handle(Hauling && Manned,dt);
+            Line.Pay(dt,Hauling,Rope.Load);
             gloves.Tick(hull,game.weather.Contact,at,wear,climb,cadence,Gripping,dt);
             if(Beaten(dt)) return;
             Pose();
             Arrive();
         }
+
+        // The gloves on the line, wherever its last corner is.
+        void Handle(bool holding,float dt) =>
+            Rope.Tick(Line.Last,Line.Beyond,at,wear,Max(0,Vector3.Dot(speed,(Line.Last-at).normalized)),holding,dt);
 
         void Move(float h)
         {
@@ -440,15 +499,19 @@ namespace Heliopause
             if((leaning-=h)>0)
                 way=(way*.35f+skin*.6f+new Vector3(at.x,at.y-1,0).normalized*.75f+
                     Line.Lean*((Line.Last-at).sqrMagnitude<9?1:.25f)).normalized;
-            cadence=Repeat(cadence+h*.62f,1);
-            // Each pull adds a little, then the other glove reaches ahead.
-            float pace=Returning?1.9f:Pull*(1+.22f*Sin(4*PI*cadence));
-            pace=Min(pace,Sqrt(2*.8f*Max(0,left-.9f))+.35f);
+            cadence=Repeat(cadence+h*.79f,1);
             float along=Vector3.Dot(speed,way);
+            // Speed comes from the arm that has the rope, and between two pulls the
+            // suit glides. The reel does the work whenever the hands do not: it stops
+            // whoever still leaves, and nobody waits for a glove that finds no hold.
+            idle=Rope.Load>0 ? 0 : idle+h;
+            float load=Returning || !Manned || Within || along<0 || idle>1.1f ? 1 : Max(.3f,Rope.Load);
+            float pace=Returning?1.9f:Pull*Lerp(.9f,1.14f,load);
+            pace=Min(pace,Sqrt(2*.8f*Max(0,left-.9f))+.35f);
             var across=speed-way*along;
             // Coming in faster than the hands is braked by letting the line run
             // through the gloves. Swinging wide would only speed up closer in.
-            speed=way*MoveTowards(along,pace,(along<pace?1.5f:1.1f)*h)+across*Exp(-.9f*h);
+            speed=way*MoveTowards(along,pace,(along<pace?1.7f*load:along>1.25f*Pull?1.1f:.5f)*h)+across*Exp(-.9f*h);
         }
 
         // The reel runs free, then its clutch closes over the last few metres and
@@ -533,6 +596,13 @@ namespace Heliopause
             }
             // The trunk comes round after the head, smoothly and never far behind.
             var goal=View*Quaternion.Euler(-pitch*.18f,0,0);
+            // To pull, the chest has to face the rope. The eyes stay free of it. Close
+            // to the hull a turned trunk would catch boots or helmet on its steps.
+            if(Hauling && Manned && !Within && touching<=0)
+            {
+                var square=Quaternion.FromToRotation(goal*Vector3.forward,(Line.Last-at).normalized)*goal;
+                goal=Quaternion.RotateTowards(square,goal,Max(0,Quaternion.Angle(square,View)-55));
+            }
             float off=Quaternion.Angle(wear,goal);
             wear=Quaternion.Slerp(wear,goal,1-Exp(-(off>45?5:2.1f)*dt));
         }
@@ -639,18 +709,19 @@ namespace Heliopause
             var goal=Quaternion.AngleAxis(lean,Vector3.Cross(Vector3.up,Outward(stern?Rail.Stern:Rail.Hatch)))*Quaternion.Euler(0,facing,0);
             wear=Quaternion.Slerp(stance,goal,SmoothStep(0,1,InverseLerp(0,.36f,whole)));
             // The hands keep the line until it leads back past the shoulder.
-            clasp=MoveTowards(clasp,whole<.3f && Reachable?1:0,dt/.3f);
+            Handle(whole<.3f && Manned,dt);
             gloves.Tick(hull,null,at,wear,Vector3.zero,cadence,false,dt);
             neck=Min(neck,1-SmoothStep(0,1,InverseLerp(.55f,.98f,whole)));
             slip*=Exp(-5*dt);
             Line.Wrap(Skin,at);
-            Line.Pay(dt,true);
+            Line.Pay(dt,true,Rope.Load);
             Pose();
             if(clock<first+second || !Level) return;
             State=Phase.Clipped;
             since=0;
             Returning=false;
-            clasp=0;
+            Rope.Rest();
+            game.Feet.Bare();
             game.Alight(deck-Vector3.up*Waist,yaw,pitch);
             voices.Touch(.5f);
         }
@@ -658,31 +729,24 @@ namespace Heliopause
         // The line runs ahead of the chest, where two gloves can close on it.
         bool Reachable => Vector3.Dot(wear*Vector3.forward,(Line.Last-at).normalized)>(State==Phase.Boarding?.35f:-.1f);
 
+        // Otherwise the reel does it alone.
+        bool Manned => Reachable && !game.Tools.Burdened;
+
         internal void Pose()
         {
             body.SetPositionAndRotation(at-wear*Vector3.up*Waist,wear);
             // The neck turns the head about its base, so the eyes move a little too.
             eyes.SetPositionAndRotation(at+slip+wear*new Vector3(0,.52f,.035f)+
-                Quaternion.Slerp(wear,View,SmoothStep(0,1,neck))*new Vector3(0,.10f,.075f),View);
+                Quaternion.Slerp(wear,View,SmoothStep(0,1,neck))*new Vector3(0,.10f,.075f),
+                // A third of a degree is felt as a pull and not seen as a camera.
+                View*Quaternion.Euler(0,.035f*Rope.Twist,.16f*Rope.Heel));
             var limbs=Quaternion.Inverse(wear)*drift;
-            game.Feet.Float(limbs,Gripping || Hauling?cadence:0,State==Phase.Boarding?Clamp01(clock/(first+second)):0);
-            game.Feet.Lay(gloves,wear);
+            game.Feet.Float(limbs,Gripping || Hauling?cadence:0,State==Phase.Boarding?Clamp01(clock/(first+second)):0,Rope.Twist,Rope.Heel);
+            game.Feet.Lay(gloves,Rope,wear);
         }
 
-        // Where the line meets the suit, and where the gloves hold it.
+        // Where the line meets the suit.
         internal Vector3 Spool => game.Feet.Buckle(at,wear);
-
-        internal Vector3 Hand(bool left,out Vector3 way) => Grasp(at,wear,Line,cadence,left,out way);
-
-        internal static Vector3 Grasp(Vector3 at,Quaternion wear,Lifeline line,float cadence,bool left,out Vector3 way)
-        {
-            way=(line.Last-at).normalized;
-            float phase=Repeat(cadence+(left?.5f:0),1);
-            // Pull slowly, reach quickly.
-            float along=phase<.62f ? Lerp(.58f,.30f,SmoothStep(0,1,phase/.62f)) : Lerp(.30f,.58f,SmoothStep(0,1,(phase-.62f)/.38f));
-            // Before the chin, where the wearer sees both of them work.
-            return at+wear*new Vector3(left?-.045f:.045f,.42f,.09f)+way*along;
-        }
 
         // After the hands have been posed for this frame.
         internal void Draw(float dt)
@@ -690,13 +754,9 @@ namespace Heliopause
             if(State==Phase.Aboard || Line.On==Rail.None) return;
             var spool=Spool;
             var end=Line.Fairlead(spool,wear,dt);
-            if(clasp>0)
-            {
-                var a=Hand(false,out _);
-                var b=Hand(true,out _);
-                end=Vector3.Lerp(end,(a+b)*.5f+(a-b)*Clamp(Sin(2*PI*cadence)*.8f,-.5f,.5f),SmoothStep(0,1,clasp));
-            }
-            Line.Swing(Skin,end,Floating?Vector3.zero:Vector3.down*9.81f,dt);
+            float hold=SmoothStep(0,1,Rope.Weight);
+            end=Vector3.Lerp(end,Rope.Front,hold);
+            Line.Swing(Skin,end,Floating?Vector3.zero:Vector3.down*9.81f,dt,hold,Rope);
             Line.Draw(end,spool,wear,Vector3.up,game.eyes);
         }
 
@@ -710,6 +770,8 @@ namespace Heliopause
         {
             Line.Dispose();
             voices.Dispose();
+            if(lamps) UnityEngine.Object.Destroy(lamps.gameObject);
+            Shader.SetGlobalColor(Lifeline.SuitBounce,Color.clear);
         }
     }
 }

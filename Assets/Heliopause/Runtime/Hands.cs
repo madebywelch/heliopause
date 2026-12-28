@@ -17,7 +17,7 @@ namespace Heliopause
         Equip, Lift, Send, Across,
         Place, TakeDown, Parts, NextPart, PrevPart, TurnLeft, TurnRight, Colour, Copy, Free, Away,
         Steer, RollLeft, RollRight, Rise, Sink, Boost, Brake, Hover, Cruise, Leave, Gear, Engine, Warp, Level, Time, Pulse, LimitUp, LimitDown, Ramp,
-        Reel, Still,
+        Reel, Still, SendOff,
         Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal
     }
 
@@ -170,6 +170,7 @@ namespace Heliopause
             new(Act.Time,Ctx.Flight,Btn.List,"Time 30×",0,g=>g.InOrbit),
             new(Act.Pulse,Ctx.Flight,Btn.List,"Life scan"),
             new(Act.Survey,Ctx.Flight|Ctx.Seat|Ctx.Trike|Ctx.Build|Ctx.Kit,Btn.List,"Hull scan"),
+            new(Act.SendOff,Ctx.Foot|Ctx.Space,Btn.List,"Send the ship on without you",0,g=>g.InOrbit && g.Outside && !g.Walk.Left && !g.Crew.Visiting),
             new(Act.Refill,Ctx.Foot|Ctx.Space,Btn.List,"Refill the suit from a bottle",0,g=>g.Pack.Reserve>0 && g.Air<99),
             new(Act.Pack,Ctx.Build|Ctx.Kit,Btn.List,"Inventory"),
             new(Act.Steps,Ctx.Foot|Ctx.Flight,Btn.List,"Boarding steps",0,g=>!g.Outside && !g.Flying),
@@ -210,7 +211,7 @@ namespace Heliopause
             (Act.Level,new[]{Key.R}), (Act.Time,new[]{Key.T}), (Act.Pulse,new[]{Key.Tab}), (Act.Drive,new[]{Key.W}),
             (Act.Reverse,new[]{Key.S}), (Act.TrikeBrake,new[]{Key.Space}), (Act.Dismount,new[]{Key.F}), (Act.Power,new[]{Key.I}),
             (Act.Lamp,new[]{Key.L}), (Act.Page,new[]{Key.Tab}), (Act.Goal,new[]{Key.N}),
-            (Act.Ramp,new[]{Key.G}), (Act.Reel,new[]{Key.F}), (Act.Still,new[]{Key.LeftShift,Key.RightShift})
+            (Act.Ramp,new[]{Key.G}), (Act.Reel,new[]{Key.F}), (Act.SendOff,new[]{Key.Z}), (Act.Still,new[]{Key.LeftShift,Key.RightShift})
         };
         internal static readonly int Acts=Enum.GetValues(typeof(Act)).Length;
         static readonly Key[][] byAct=Table();

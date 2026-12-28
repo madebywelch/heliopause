@@ -287,7 +287,7 @@ namespace Heliopause
         internal static bool Available(Expedition game)
         {
             var route=game.Route;
-            return route.Active || route.Assisting || (route.DestinationSet || route.OrbitalHop) && game.InOrbit && game.Bay?.Isolated!=true && !game.DoorOpen &&
+            return route.Active || route.Assisting || (route.DestinationSet || route.OrbitalHop) && game.InOrbit && game.Bay?.Isolated!=true &&
                 game.PowerPercent>=Transfer.WarpReserve && (!route.WaitRequired || route.CanWait);
         }
 
@@ -303,7 +303,6 @@ namespace Heliopause
                 float climb=Mathf.Max(0,Squall.AtmosphereTop-game.Altitude);
                 return climb<1000 ? $"Climb {climb:0} m to warp" : $"Climb {climb*.001f:0.0} km to warp";
             }
-            if(game.DoorOpen) return "Close the hatch";
             if(game.PowerPercent<Transfer.WarpReserve) return $"Warp needs {Transfer.WarpReserve:0}% battery";
             if(route.WaitRequired && !route.CanWait && route.Eclipsed) return "Destination in eclipse";
             if(route.WaitRequired && !route.CanWait)

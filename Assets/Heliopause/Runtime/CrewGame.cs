@@ -48,7 +48,7 @@ namespace Heliopause
 
         internal void CrewHatch(bool requested)
         {
-            if(!DoorsLocked && open!=requested && (!requested || !Hovering && !WaterSite))
+            if(!DoorsLocked && open!=requested)
                 ToggleHatch();
         }
 

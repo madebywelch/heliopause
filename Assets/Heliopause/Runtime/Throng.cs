@@ -431,7 +431,7 @@ namespace Heliopause
             [ReadOnly] internal NativeArray<float4> frustum;
             [ReadOnly] internal NativeArray<float> tight, reach;
             internal float3 eye, sun, rest;
-            internal float dt, focus, shade;
+            internal float dt, focus, shade, lope;
             internal float wet;
             internal int frame, forced;
             internal int ready; // bit per figure
@@ -495,7 +495,8 @@ namespace Heliopause
             void Stride(ref Body b,bool wanted,int level)
             {
                 bool fresh=b.Fresh;
-                b.Gait.Step(b.Travel,b.Grounded,b.Crouched,b.Pitch,fresh,dt);
+                float carries=b.Outside?lope:1;
+                b.Gait.Step(b.Travel,b.Grounded,b.Crouched,b.Pitch,carries,fresh,dt);
                 b.Effort=math.lerp(b.Effort,math.saturate(math.length(b.Travel)/5.2f),1-math.exp(-dt/20));
                 b.Breath=math.frac(b.Breath+dt*math.lerp(13,38,b.Effort)/60);
                 b.Fresh=false;
@@ -514,7 +515,7 @@ namespace Heliopause
                     // feet stay with the ground they stand on.
                     if(!still) SuitPose.Solve(b.Gait,b.Slope,rest,breath,bones,last);
                     var ahead=b.Gait;
-                    ahead.Step(b.Travel,b.Grounded,b.Crouched,b.Pitch,false,dt*span);
+                    ahead.Step(b.Travel,b.Grounded,b.Crouched,b.Pitch,carries,false,dt*span);
                     SuitPose.Solve(ahead,b.Slope,rest,breath,bones,next);
                     b.Blend=0;
                 }
@@ -620,7 +621,7 @@ namespace Heliopause
                 bodies=bodies,bones=bones,rows=rows,
                 frustum=frustum,tight=tight,reach=reachTable,eye=eyes.transform.position,rest=rest,dt=dt,shade=shade,
                 sun=RenderSettings.sun?(float3)RenderSettings.sun.transform.forward:new float3(0,-1,0),
-                focus=eyes.pixelHeight/(2*math.tan(math.radians(eyes.fieldOfView)*.5f))*QualitySettings.lodBias,
+                lope=Legs.Lope(Orbit.GravityAt(game.Altitude)),focus=eyes.pixelHeight/(2*math.tan(math.radians(eyes.fieldOfView)*.5f))*QualitySettings.lodBias,
                 wet=game.Visor.Wetness,frame=frame,forced=Forced,ready=ready
             }.Schedule(top,32);
             new Deal{bodies=bodies,draws=draws,starts=starts,tight=tight,room=roomTable,prominent=prominent,top=top}.Schedule(job).Complete();

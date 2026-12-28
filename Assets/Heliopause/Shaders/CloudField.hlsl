@@ -119,10 +119,30 @@ float StormTrunk(float2 at, float climb)
     return min(trunk,min(young.x,min(young.y,young.z)));
 }
 
-// How far from the middle of its plate of ice, which trails off downwind.
-float StormPlate(float2 at)
+// How far from the middle of its plate of ice, which trails off downwind, for
+// all the great storms at once, and the densest ice over a place.
+// Plates run into one another. That of the nearest storm alone would end in a
+// straight cut half way to the next one.
+float4 StormPlates(float3 surface)
 {
-    return length(float2(dot(at,StormShear)-22,dot(at,float2(-StormShear.y,StormShear.x)))/float2(1.5,.95));
+    float3 side = cross(cross(_CloudNorth.xyz,_CloudEast.xyz),_CloudLee.xyz);
+    float4 along, across, none;
+    [unroll] for (int i=0;i<4;i++)
+    {
+        float3 d = surface-_CloudStorm[i].xyz;
+        along[i] = dot(d,_CloudLee.xyz)*.001;
+        across[i] = dot(d,side)*.001;
+        none[i] = _CloudStorm[i].w>0 ? 0 : 1000;
+    }
+    float4 a = (along*StormShear.x+across*StormShear.y-22)/1.5, b = (across*StormShear.x-along*StormShear.y)/.95;
+    return sqrt(a*a+b*b)+none;
+}
+
+float StormIce(float3 surface, float2 rim, float ragged)
+{
+    float4 plate = float4(_CloudStorm[0].w,_CloudStorm[1].w,_CloudStorm[2].w,_CloudStorm[3].w)
+                 * smoothstep(rim.x,rim.y,StormPlates(surface)+ragged);
+    return max(max(plate.x,plate.y),max(plate.z,plate.w));
 }
 
 // What the map and the slow noise say about a point's column.
@@ -147,7 +167,15 @@ float4 CloudHeads(float3 air, float y, float deep, float see, float4 broad)
     deep = max(.86*smoothstep(.1,.6,deep),smoothstep(70,260,see));
     air -= _CloudLee.xyz*(y*.28);
     float4 shape = 0;
-    if (deep>0) shape = deep*CloudShape(air,11800,see);
+    if (deep>0)
+    {
+        shape = CloudShape(air,11800,see);
+        // One tile after the other would show as a weave from above. Every few
+        // kilometres another one of its own size and tilt takes over.
+        float other = smoothstep(.40,.60,broad.a)*smoothstep(60,170,see);
+        if (other>0) shape = lerp(shape,CloudShape(air.zxy+(broad.gbr-.5)*5200,16700,see),other);
+        shape *= deep;
+    }
     if (deep<1) shape += (1-deep)*CloudShape(air,4300,see);
     // From orbit heaps run together into fields that thicken and thin.
     return lerp(shape,broad,.85*smoothstep(110,300,see));
@@ -175,8 +203,10 @@ float CloudGap(CloudPlace p, float humidity, float rise)
     if (p.y<base-300 && map.r<.40) bank = max(bank,min((base-300-p.y)/climb,map.g<.17 ? 4000 : 900));
     if (bank<=0) return 0;
     float3 storm = CloudStormAt(p.surface);
-    float wide = StormPlate(storm.xy);
-    if (storm.z<=0 || wide>120) return bank;
+    if (storm.z<=0 || dot(storm.xy,storm.xy)>41000) return bank;
+    float4 plates = StormPlates(p.surface);
+    float wide = min(min(plates.x,plates.y),min(plates.z,plates.w));
+    if (wide>120) return bank;
     float gap = max(0,(wide-41)*930);
     if (p.y>AnvilBase+2700) gap = max(gap,(p.y-AnvilBase-2700)/down);
     if (p.y<AnvilBase-3100)
@@ -250,7 +280,8 @@ CloudColumn CloudColumnAt(CloudPlace p, float humidity)
     // Most of a sightline runs through empty air, which needs no heads.
     c.shape = 0;
     [branch] if (c.cover>=.01 && p.y>c.base && p.y<c.base+1.2*c.depth) c.shape = CloudHeads(p.air,p.y,c.deep,p.see,c.broad);
-    c.anvil = max(max(0,map.a),c.place.z*smoothstep(35,9,StormPlate(c.place.xy)+(c.broad.r-.5)*17));
+    c.anvil = max(0,map.a);
+    [branch] if (c.place.z>0 && dot(c.place.xy,c.place.xy)<10000) c.anvil = max(c.anvil,StormIce(p.surface,float2(35,9),(c.broad.r-.5)*17));
     return c;
 }
 
@@ -348,8 +379,7 @@ static const float CirrusBase = 9300;
 float CloudCirrus(float3 surface, float3 air, float see, float3 up)
 {
     // The plate of a storm lies in the same air and hides it.
-    float3 storm = CloudStormAt(surface);
-    float open = (1-.8*smoothstep(.3,.7,CloudMap(surface,see,0).g))*(1-storm.z*smoothstep(46,30,StormPlate(storm.xy)));
+    float open = (1-.8*smoothstep(.3,.7,CloudMap(surface,see,0).g))*(1-StormIce(surface,float2(46,30),0));
     if (open<=0) return 0;
     float4 jet = CloudShape(air,173000,2700);
     float4 eddy = CloudShape(air,47000,see), puff = CloudShape(air,7000,see);
@@ -437,7 +467,9 @@ CloudPoint CloudAt(CloudColumn c, CloudPlace p, float reach)
         float finer = clamp(log2(max(see,1)/20.3),0,5);
         float4 fine = CloudDetail(air+curl,1300,see);
         float crown = smoothstep(.45,1,hn);
-        mass += (bulk.b-.33)*lerp(.85,.40,c.deep)*lerp(.35,1,saturate(hn*3))*lerp(1,.6,crown)
+        // Smooth here and knobbly there: heads all alike look like cotton balls.
+        float knobs = lerp(1,lerp(.25,1.2,smoothstep(.36,.64,c.broad.a)),smoothstep(40,110,see));
+        mass += (bulk.b-.33)*knobs*lerp(.85,.40,c.deep)*lerp(.35,1,saturate(hn*3))*lerp(1,.6,crown)
               * (1-.7*smoothstep(2,5,lod))*smoothstep(-.02,.16,mass);
         float profile = saturate((mass+.05+blur)*1.9/(1+6*blur));
         float wisp = lerp(fine.g,fine.r,profile);
@@ -455,7 +487,7 @@ CloudPoint CloudAt(CloudColumn c, CloudPlace p, float reach)
             rag = .65*fold.r+.35*curd.r;
             eat = clamp(eat+(lerp(rag,1-.7*fold.b-.3*curd.b,heaping)-.67)*1.1*near*smoothstep(0,.35,profile),.02,.95);
         }
-        eat = lerp(eat,.30,smoothstep(4,5,finer));
+        eat = lerp(eat,.30,smoothstep(110,300,see));
         o.relief = lerp(1.18,.66,smoothstep(.05,.80,eat));
         float body = sqrt(saturate((profile-eat)/max(.05,1-eat)));
         // The rim thins out into nothing: a veil of damp air round the solid
@@ -471,7 +503,7 @@ CloudPoint CloudAt(CloudColumn c, CloudPlace p, float reach)
         o.extinction = CloudThick*body*lerp(.55,1.15,saturate(hn*1.4))*lerp(1,.6,c.sheet)
                      * lerp(.2,1,smoothstep(.02,.40,max(c.moist,c.deep)))*exp(-8*c.melt);
         // Far off a sample holds many small clouds and the gaps between them.
-        float share = saturate(body*lerp(lerp(.55,1.15,c.cover),.95*c.cover*c.cover,smoothstep(110,300,see)));
+        float share = saturate(body*lerp(lerp(.55,1.15,c.cover),.98*c.cover*c.cover*(2-c.cover),smoothstep(110,300,see)));
         o.extinction = lerp(o.extinction,-log(1-.992*share)/max(300,c.depth*.8),max(smoothstep(1.4,3.6,lod),smoothstep(110,300,see))*(1-.6*c.deep));
         // Open sky reaches the tops and the skin. The foot sees little of it.
         float inside = saturate(mass*3.2);

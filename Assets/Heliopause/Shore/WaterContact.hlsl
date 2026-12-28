@@ -1,6 +1,7 @@
 #ifndef HELIOPAUSE_WATER_CONTACT
 #define HELIOPAUSE_WATER_CONTACT
 #include "SeaState.hlsl"
+#include "HullWater.hlsl"
 TEXTURE2D(_SeaWake); SAMPLER(sampler_SeaWake);
 float4 _SeaGrid, _FlightRotation, _WaterPlane;
 
@@ -16,6 +17,7 @@ float2 WaterContact(float3 ship)
     float level = SeaSurface(p.xz,column).x;
     if (column <= 0) return float2(-100,0);
     float4 wake = SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_SeaWake,p.xz*_SeaGrid.x+.5,0);
-    return float2(level + wake.x*saturate(column*.65) - p.y - _SeaGrid.w,wake.z);
+    depth = level + wake.x*saturate(column*.65) - p.y - _SeaGrid.w;
+    return float2(DepthAboard(ship,depth,_WaterPlane.y),wake.z);
 }
 #endif

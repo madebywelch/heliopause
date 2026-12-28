@@ -94,37 +94,25 @@ namespace Heliopause
             return id!=0 && by==right || working && !waiting;
         }
 
-        // Both gloves on the safety line, one pulling while the other reaches
-        // ahead. Also the one that puts the hook on its rail.
+        // The suit's own two hands work the safety line, see LineHands. This one
+        // puts the hook on its rail.
         internal bool Line(Spacewalk walk)
         {
-            float hold=SmoothStep(0,1,walk.Clasp), fasten=walk.Fasten;
-            if(hold<=0 && fasten<=0 || Carrying) return false;
+            if(Carrying) return false;
+            if(walk.Clasp>0) { right.Grip.Pose(0,0,1); return true; }
+            float weight=SmoothStep(0,1,walk.Fasten);
+            var hook=Lifeline.Hook(walk.Line.On);
+            // Crouched, the rail is level with the eyes and the arm would cover the view.
+            if(weight<=0 || game.Feet.Crouched || (hook-eye.position).sqrMagnitude>1.45f*1.45f || Beyond(hook)) return false;
             var body=game.transform;
-            if(hold<=0)
-            {
-                var hook=Lifeline.Hook(walk.Line.On);
-                // Crouched, the rail is level with the eyes and the arm would cover the view.
-                if(game.Feet.Crouched || (hook-eye.position).sqrMagnitude>1.45f*1.45f || Beyond(hook)) return false;
-                Clutch(right,hook,Vector3.up,Mathf.SmoothStep(0,1,fasten));
-                return true;
-            }
-            Clutch(right,walk.Hand(false,out var way),way,hold);
-            Clutch(Left(),walk.Hand(true,out way),way,hold);
+            var knuckles=Vector3.ProjectOnPlane(body.rotation*new Vector3(-.75f,.25f,.6f),Vector3.up);
+            // An arm on its way down opens the hand again.
+            right.Reach(body,hook,Quaternion.LookRotation(knuckles,Vector3.up)*Quaternion.Inverse(right.Glove),weight,Lerp(.9f,.2f,weight));
             return true;
-
-            void Clutch(Hand hand,Vector3 at,Vector3 line,float weight)
-            {
-                // The cord runs through the fist, knuckles turned in and ahead.
-                var knuckles=Vector3.ProjectOnPlane(body.rotation*new Vector3(-hand.Side*.75f,.25f,.6f),line);
-                if(knuckles.sqrMagnitude<.01f) knuckles=Vector3.ProjectOnPlane(body.up,line);
-                var turn=Quaternion.LookRotation(knuckles,line);
-                // An arm on its way down opens the hand again.
-                hand.Reach(body,at,turn*Quaternion.Inverse(hand.Glove),weight,Lerp(.9f,.2f,weight));
-            }
         }
 
-        bool Carrying => hauled!=0 || game.Freight?.CarriedBy(game.FreightPeer)!=null;
+        // One hand full is enough to leave the line to the reel.
+        internal bool Carrying => hauled!=0 || game.Freight?.CarriedBy(game.FreightPeer)!=null;
 
         bool Beyond(Vector3 at)
         {
@@ -175,11 +163,13 @@ namespace Heliopause
             float turn=DeltaAngle(heading,eye.eulerAngles.y);
             heading=eye.eulerAngles.y;
             swing=Lerp(swing,Clamp(turn/Max(dt,.001f)*.045f,-9,9),1-Exp(-6*dt));
-            float dip=heft*heft*Sin((1-heft)*7.2f);
-            var grip=new Vector3(side*.07f*span,half*(-.215f-.62f*(1-raised)-.11f*dip+.026f*sway*Sin(2*phase)),.58f);
+            float dip=heft*heft*Sin((1-heft)*7.2f), give=game.Settings.Motion;
+            var heave=game.Feet.Heave;
+            var grip=new Vector3(side*.07f*span,half*(-.215f-.62f*(1-raised)-.11f*dip+.026f*sway*Sin(2*phase)),.58f)
+                +new Vector3(heave.x,-.4f*heave.magnitude,.8f*heave.z)*(.045f*give);
             // The face looks back up at the pilot. The forearm comes in from
             // the side at the height of the bail, over the top of the case.
-            var attitude=Quaternion.Euler(16+5*dip,side*35-.5f*swing,3.4f*sway*Cos(phase)-swing);
+            var attitude=Quaternion.Euler(16+5*dip+8*give*heave.z,side*35-.5f*swing,3.4f*sway*Cos(phase)-swing-8*give*heave.x);
             float bail=FuelCellKit.Raised;
             float t=SmoothStep(0,1,1-fetch);
             if(fetch>0)

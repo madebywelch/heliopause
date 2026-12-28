@@ -377,6 +377,37 @@ namespace Heliopause
             for(float t=0;t<seconds;t+=Time.unscaledDeltaTime) yield return null;
         }
 
+        // The ship lies in the swell of the project owner's shot 12, rolling the same way
+        // in every run, and is looked at from the helm, the water and the air.
+        IEnumerator Afloat()
+        {
+            game.enabled=false;
+            void Lie(float t)
+            {
+                const double latitude=.03275443585050203, longitude=.029323724859500962;
+                game.Local.ManualEntry(latitude,longitude,-.38+.3*Math.Sin(t*.9),Vector3.zero);
+                game.StopTurn(Quaternion.Euler(3*Mathf.Sin(t*.7f),0,7*Mathf.Sin(t)));
+                game.weather.Airflow.Follow(82902.6+t,0,OceanWorld.Point(latitude,longitude));
+                foreach(var part in new[]{"Surface","Waterplane"})
+                {
+                    var call=typeof(ProximityFlight).GetMethod(part,Hidden);
+                    call.Invoke(game.Local,call.GetParameters().Length==1 ? new object[]{game} : new object[]{game,Vector3.zero});
+                }
+                game.weather.Simulate(game,Time.deltaTime);
+            }
+            yield return For(8,Lie);
+            foreach(var (name,eye,target,fov) in new[]{("helm",new Vector3(-.56f,1.66f,10.76f),new Vector3(0,.2f,16),64f),
+                ("bow",new(4,3.2f,20),new(0,.3f,12),60),("side",new(-15,4,6),new(0,.4f,0),60),("low",new(-9,1.6f,9),new(0,.4f,2),66)})
+            {
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                game.eyes.fieldOfView=fov;
+                yield return For(1.5f,Lie);
+                Leg("afloat "+name);
+                yield return For(7,Lie);
+            }
+            game.enabled=true;
+        }
+
         IEnumerator Route()
         {
             keys=InputSystem.AddDevice<Keyboard>();
@@ -440,6 +471,8 @@ namespace Heliopause
             }
             if(Wants("cost")) yield return Costs();
             if(Wants("snow")) yield return Snow();
+            if(Wants("space")) yield return Space();
+            if(Wants("afloat")) yield return Afloat();
             if(Wants("shot"))
             {
                 Leg("shot");
@@ -802,6 +835,81 @@ namespace Heliopause
             }
             RenderPipelineManager.beginCameraRendering-=Melt;
             game.enabled=true;
+        }
+
+        // From orbit into a warp with the planet behind, then down through the
+        // heights where the far clouds change over to the near ones. With shots
+        // the same way again, slowly, for a picture of single live frames.
+        IEnumerator Space()
+        {
+            var home=typeof(Expedition).GetProperty("InOrbit");
+            Sit(Expedition.Station.Helm);
+            if(!game.EngineOn) game.HelmAction("Engine");
+            yield return For(DriveResponse.StartSeconds+.5f);
+            void Rise(double height)
+            {
+                game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,height,
+                    Vector3.forward*(float)Math.Sqrt(BinarySystem.Mu(OceanWorld.World)/(OceanWorld.Radius+height)));
+                typeof(Expedition).GetProperty("Path").SetValue(game,game.Local.Exit());
+                home.SetValue(game,true);
+            }
+            bool shots=Setting("SHOTS","0")=="1";
+            string folder=Environment.GetEnvironmentVariable("HELIOPAUSE_PERF");
+            IEnumerator Series(string name,int count,float apart)
+            {
+                for(int i=0;shots && i<count;i++)
+                {
+                    ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(folder,$"{name}-{i:00}.png"));
+                    yield return null;
+                    yield return null;
+                    if(apart>0) yield return For(apart);
+                }
+            }
+            Leg("orbit");
+            Rise(181000);
+            game.StopTurn(Quaternion.Euler(35,0,0));
+            yield return For(6);
+            yield return Series("orbit",3,0);
+            Leg("orbit turn");
+            var turn=game.Rotation;
+            yield return For(4,t=>game.StopTurn(turn*Quaternion.Euler(0,60*t,0)));
+            yield return Series("turn",1,0);
+            Leg("warp");
+            // A lane that is open now, from wherever in the orbit it starts.
+            var lane=new Transfer();
+            lane.Select(1);
+            var path=game.Path;
+            for(int i=0;i<24;i++)
+            {
+                lane.Observe(new Orbit(i*Math.PI/12),Vector2.zero);
+                if(lane.Clear && !lane.WaitRequired) { path=new Orbit(i*Math.PI/12); break; }
+            }
+            typeof(Expedition).GetProperty("Path").SetValue(game,path);
+            game.Route.Select(1);
+            for(int i=0;i<3;i++) yield return null;
+            game.StopTurn(Quaternion.LookRotation(game.Route.Target));
+            yield return null;
+            yield return null;
+            yield return Tap(Key.V);
+            if(!game.Route.Begin(game.Path,game.Rotation)) throw new InvalidOperationException("Warp refused");
+            Leg("warp away");
+            yield return Series("warp",14,.15f);
+            yield return For(8);
+            if(game.Route.Active) game.HelmAction("Jump");
+            yield return Tap(Key.V);
+            home.SetValue(game,false);
+            Leg("descent");
+            var place=(game.Latitude,game.SurfaceAngle);
+            int last=-1;
+            for(float t=0;t<24;t+=Time.deltaTime)
+            {
+                float height=Mathf.Lerp(150000,16000,t/24);
+                game.Local.ManualEntry(place.Item1,place.Item2+t*300/OceanWorld.Radius,height,new Vector3(0,-5600,300));
+                game.StopTurn(Quaternion.Euler(40,0,0));
+                if(shots && (int)(t/2)!=last) { last=(int)(t/2); yield return Series("descent-"+(int)(height*.001f),1,0); }
+                else yield return null;
+            }
+            home.SetValue(game,false);
         }
 
         // Every world, weather, view and altitude that draws something new.

@@ -329,7 +329,7 @@ namespace Heliopause
         // rupture the gasket. Use only closing speed into the jamb.
         bool HatchSeal(Vector3 point,Vector3 inward,float speed,out Vector3 seal)
         {
-            if(game && game.CargoRamp?.Safe==true && KestrelLiner.SternSeal(point,inward,speed,out seal)) return true;
+            if(game && (wrenched || game.CargoRamp?.Safe==true) && KestrelLiner.SternSeal(point,inward,speed,out seal)) return true;
             if(Kestrel.Active) return KestrelLiner.Seal(point,inward,speed,out seal);
             seal=default;
             if(point.x<1.85f || point.x>2.25f || inward.x>-.65f || -inward.x*speed<16) return false;
@@ -351,6 +351,17 @@ namespace Heliopause
         {
             foreach(var hole in openings) if(hole.Hatch) return;
             Contact(Kestrel.Active ? new(2.9f,1.0215f,-3.183f) : new(2.1f,1.03f,-2.758f),Vector3.left,18,0);
+        }
+
+        // Too much wind on an open ramp, where nothing has struck it. The rim that the
+        // shut leaf would press on goes with the hinges, and the hood over it buckles.
+        bool wrenched;
+        internal void Wrench(Vector3 rim,Vector3 inward)
+        {
+            wrenched=true;
+            Contact(rim,inward,18,0);
+            wrenched=false;
+            Contact(new Vector3(0,3.4f,-16.9f),Vector3.down,12,0);
         }
 
         static bool LoadsLiner(Vector3 point,Vector3 inward)

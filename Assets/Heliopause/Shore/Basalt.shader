@@ -379,8 +379,9 @@ Shader "Heliopause/Wet Basalt"
                 if (ground>0 && island>.5)
                 {
                     float3 regionPoint = Domain(ArcPoint(seaUV),_WorldVariant);
-                    float4 region = BiomeWeights(regionPoint,local.y,0);
-                    float2 bands = ThermalBands(regionPoint,local.y,_WorldVariant);
+                    float3 climate = Climate(regionPoint,_WorldVariant);
+                    float4 region = BiomeWeights(regionPoint,local.y,0,climate);
+                    float2 bands = ThermalBands(regionPoint,local.y,_WorldVariant,climate);
                     float wash = smoothstep(.1,1.3,local.y)*smoothstep(.61,.96,i.normal.y);
                     float3 tint = BiomeTint(region,_WorldVariant,bands)*(.52+.87*lightGrain);
                     // The regional tint averages leaves and soil. Up close the

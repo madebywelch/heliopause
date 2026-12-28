@@ -1186,10 +1186,10 @@ namespace Heliopause
             Place(new Vector3(0,.05f,KestrelWalk.Entrance));
             Orbiting(true);
             game.SealDoors();
-            yield return Until(() => !game.DoorOpen && game.HatchRefusal==null,40,"sealed in orbit");
+            yield return Until(() => !game.DoorOpen && !game.Venting,40,"sealed in orbit");
             yield return Walk(1.35f,KestrelWalk.Entrance);
             yield return Aim(game.steps.HatchBounds.center);
-            Require(game.Prompt.Contains("Open to space"),"the hatch opens to space");
+            Require(game.Prompt.Contains("Open the hatch") && game.Prompt.Contains("The air goes out"),"the hatch opens to space and says what it costs, "+game.Prompt);
             yield return Tap(Btn.Square);
             Require(game.Venting,"Square lets the air out");
             Require(game.Hands.Say("Opening with air inside. Hold Ctrl to brace.").Contains($"Hold {Hands.Sign(Btn.Circle)} to brace"),"the hint names the button to brace with");
@@ -1271,6 +1271,10 @@ namespace Heliopause
             Set(Btn.Circle,true);
             yield return Until(() => walk.Velocity.magnitude<.06f,20,"at rest again");
             Set(Btn.Circle,false);
+            yield return Choose(Act.SendOff);
+            yield return Tap(Btn.Cross);
+            Require(!walk.Left && (game.Message.Contains("Drives locked") || game.Message.Contains("The ship stays")),"sending the ship on answers from the list and does not leave at once, "+game.Message);
+            yield return Frames(50);
             yield return Tap(Btn.Options);
             yield return Frames(6);
             Require(game.Paused,"Options pauses outside");

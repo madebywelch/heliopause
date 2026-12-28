@@ -188,6 +188,9 @@ namespace Heliopause
             if(Sweep(high,delta.normalized,delta.magnitude,out _)) return false;
             high+=delta;
             if(!Sweep(high,-Up,height+.025f,out var support)) return false;
+            // A step has a top to stand on just behind its edge. A wall that leans away has none.
+            if(!WalkableFace(support) && !Hull(support.collider) && !(Physics.Raycast(support.point+delta.normalized*.03f+Up*.06f,-Up,
+                out var top,.12f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && WalkableFace(top))) return false;
             feet=high-Up*Mathf.Max(0,support.distance-Skin);
             return true;
         }
@@ -214,14 +217,23 @@ namespace Heliopause
             {
                 float length=step.magnitude;
                 var direction=step/length;
-                if(!Sweep(feet,direction,length,out var wall))
+                float free=length;
+                bool slope=false;
+                if(Sweep(feet,direction,length+8*Skin,out var wall))
+                {
+                    // Somebody who brushes along a wall comes nearer by less than the
+                    // margin with every step. Keep half of it square to the wall, or
+                    // the capsule ends up inside, where no sweep finds the floor.
+                    slope=stepHeight>0 && WalkableFace(wall);
+                    float margin=slope ? Skin : Mathf.Max(Skin,.5f*Skin/Mathf.Max(.06f,-Vector3.Dot(direction,wall.normal)));
+                    free=Mathf.Max(0,wall.distance-margin);
+                }
+                if(free>=length)
                 {
                     feet+=step;
                     break;
                 }
-                bool slope=stepHeight>0 && WalkableFace(wall);
                 if(!slope && Step(ref feet,step,stepHeight)) break;
-                float free=Mathf.Max(0,wall.distance-Skin);
                 feet+=direction*free;
                 if(slope)
                 {
@@ -233,7 +245,8 @@ namespace Heliopause
                 else
                 {
                     flags|=CollisionFlags.Sides;
-                    step=Vector3.ProjectOnPlane(direction*(length-free),wall.normal);
+                    var face=Hull(wall.collider) ? Vector3.zero : Vector3.ProjectOnPlane(wall.normal,Up);
+                    step=Vector3.ProjectOnPlane(direction*(length-free),face.sqrMagnitude>.01f ? face.normalized : wall.normal);
                 }
             }
             bool falling=rise<=0;

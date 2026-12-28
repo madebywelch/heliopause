@@ -536,6 +536,62 @@ namespace Heliopause
             throw new InvalidOperationException("No low sun over this site.");
         }
 
+        // The walk line of the test menu, the slider, the pilot's own legs in full
+        // stride and a crew mate's from the side.
+        static IEnumerator Striding(Vector3 start,float yaw)
+        {
+            if(!Wanted("stride")) yield break;
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            Place(start,yaw);
+            Press(Key.F4); yield return Frames(1); Press(); yield return Frames(30);
+            Save("walk-1-menu");
+            Press(Key.F4); yield return Frames(1); Press(); yield return Frames(4);
+            game.SetPaused(true); yield return Frames(20);
+            Save("walk-2-settings");
+            game.SetPaused(false);
+            hud.enabled=false;
+            Press(Key.W,Key.LeftShift);
+            for(int i=0;i<84;i++) { Face(yaw,52); yield return Frames(1); if(i>=60 && i%6==0) Save("walk-3-own-"+i); }
+            Press(); yield return Frames(60);
+            // The same legs from outside: a start, a stop, a sharp corner and steps
+            // to the side. The camera goes along, except where the boots should rest.
+            var way=Quaternion.Euler(0,yaw,0);
+            var eye=game.eyes.transform;
+            game.enabled=false;
+            var helmet=typeof(Footing).GetMethod("ShowHelmet",Instance);
+            helmet.Invoke(game.Feet,new object[]{true});
+            foreach(var (name,held,lead,stay) in new[]{("start",new[]{Key.W,Key.LeftShift},0,false),("stop",new[]{Key.W,Key.LeftShift},75,true),("walkstop",new[]{Key.W},60,true),
+                ("corner",new[]{Key.W,Key.LeftShift},75,true),("diagonal",new[]{Key.W,Key.D,Key.LeftShift},60,false),("side",new[]{Key.D},60,false),("back",new[]{Key.S},60,false)})
+            {
+                Place(start,yaw);
+                game.transform.rotation=game.Feet.Facing(yaw);
+                game.Feet.Reset();
+                Press();
+                for(int i=0;i<30;i++) game.Feet.Walk(game.Hands,1/60f,true);
+                Press(held);
+                for(int i=0;i<lead;i++) game.Feet.Walk(game.Hands,1/60f,true);
+                var mark=game.transform.position+(stay ? way*new Vector3(0,0,name=="walkstop"?.2f:1f) : Vector3.zero);
+                for(int i=0;i<60;i++)
+                {
+                    if(i==0 && stay && name!="corner") Press();
+                    if(name=="corner") game.transform.rotation=game.Feet.Facing(yaw+90);
+                    if(i>0) game.Feet.Walk(game.Hands,1/60f,true);
+                    var at=stay ? mark : game.transform.position;
+                    bool front=name=="side";
+                    eye.SetPositionAndRotation(at+way*(front?new Vector3(.2f,1.1f,3.4f):new Vector3(name=="corner"?-4.6f:3.4f,1.15f,.4f)),
+                        Quaternion.LookRotation(way*(front?new Vector3(-.2f,-.3f,-3.4f):new Vector3(name=="corner"?4.6f:-3.4f,-.3f,-.4f))));
+                    yield return Frames(1);
+                    if(i%4==0) Save($"walk-4-{name}-{i:00}");
+                }
+            }
+            Press();
+            helmet.Invoke(game.Feet,new object[]{false});
+            game.enabled=true;
+            Place(start,yaw);
+            yield return Frames(4);
+        }
+
         // What the pilot reads while flying by W, wheel and Shift. It flies the
         // ship away, so it runs alone.
         static IEnumerator Controls()
@@ -3311,6 +3367,23 @@ namespace Heliopause
                 yield break;
             }
 
+            // Planets from low orbit to a dot, each judged by a single frame.
+            if(Only is "far" or "away")
+            {
+                yield return Only=="far" ? Far() : Away();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            if(Only.StartsWith("doors",StringComparison.Ordinal))
+            {
+                yield return Doorways();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
             // The navigation screen through a whole flight.
             if(Only.StartsWith("nav",StringComparison.Ordinal))
             {
@@ -3369,6 +3442,17 @@ namespace Heliopause
             if(Only.StartsWith("swim",StringComparison.Ordinal))
             {
                 yield return Swimming();
+                Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+                EditorApplication.Exit(failed?1:0);
+                yield break;
+            }
+
+            // The sea against the ship floats it far from the site.
+            if(Only.StartsWith("dry",StringComparison.Ordinal))
+            {
+                Helmet(false);
+                deadline+=900;
+                yield return DryChecks.Run(game,Only,Frames,Save);
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
                 EditorApplication.Exit(failed?1:0);
                 yield break;
@@ -3499,6 +3583,7 @@ namespace Heliopause
             yield return Shot("hatch",new(lit*6.9f,.35f,-2.2f),new(lit*4.5f,.75f,-4.6f),46);
 
             var start=new Vector3(lit*15,0,-4);
+            yield return Striding(start,sunward+140);
             Place(start,sunward+140);
             Press();
             yield return Frames(20);

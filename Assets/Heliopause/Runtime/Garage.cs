@@ -83,7 +83,7 @@ namespace Heliopause
         // Hands at the ramp switch can always bring one home, wherever and however
         // it lies, so a lost vehicle never strands a journey. One in sight comes first.
         Vehicle Winched => CargoRamp?.Open==true && Crew is { Visiting:false } ?
-            Any(v=>v.Available && !v.Riding && !v.Inside)??Any(v=>v.Owned && !v.Riding && !v.Inside) : null;
+            Any(v=>v.Available && !v.Riding && !v.Inside)??Any(v=>v.Owned && !v.Gone && !v.Riding && !v.Inside) : null;
         string WinchPrompt => Winched is Vehicle stray ? stray.Here ? $"     R   Winch {stray.Spec.Callsign} home" : $"     R   Have the {stray.Spec.Callsign} brought back" : "";
         // The one in reach lies on its side.
         internal bool Toppled => Seat==Station.Walking && focus==Use.Vehicle && Any(v=>v.Hit(new Ray(eyes.transform.position,eyes.transform.forward)))?.Resting==true;
@@ -95,6 +95,13 @@ namespace Heliopause
         {
             foreach(var vehicle in Garage.All) if(which(vehicle)) return vehicle;
             return null;
+        }
+
+        // Freight keeps what its beacons find. Any depot hands it back.
+        void CollectVehicles()
+        {
+            if(Any(v=>v.Gone) is Vehicle found && Depot.Attending(this) && found.ToBerth())
+                Notify("Freight returned the "+found.Spec.Name+" to the hold",4);
         }
 
         void Winch()

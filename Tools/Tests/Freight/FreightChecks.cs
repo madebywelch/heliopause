@@ -110,13 +110,24 @@ namespace Heliopause
         // The way through the hold, past both vehicles and the starboard pallets.
         const float Lane=.6f;
 
+        static float Slide()
+        {
+            bool laden=game.Cells.Held!=null || game.Freight.CarriedBy(game.FreightPeer)!=null;
+            var legs=Legs.For(!game.Outside || game.InOrbit,Orbit.GravityAt(game.Altitude),laden?.75f:1,game.Feet.Style);
+            var speed=Vector3.ProjectOnPlane(game.Feet.Momentum,game.transform.up);
+            return legs.Drive(ref speed,Vector3.zero,2).magnitude;
+        }
+
         static IEnumerator Walk(float x,float z)
         {
             Vector3 Course()=>new(x-game.transform.position.x,0,z-game.transform.position.z);
-            int budget=(int)(Course().magnitude/Frame)+40;
-            while(Course().magnitude>.09f && --budget>0)
+            int budget=(int)(Course().magnitude/Frame)+80;
+            // Let go as far before the spot as the legs still run, to the nearest frame.
+            while((Course().magnitude>.09f || game.Feet.Pace>.05f) && --budget>0)
             {
-                Input(Turn(Course()+Vector3.down*Course().magnitude*.18f),Key.W);
+                var look=Turn(Course()+Vector3.down*Course().magnitude*.18f);
+                if(Course().magnitude>Slide()+.5f*Frame*game.Feet.Pace) Input(look,Key.W);
+                else Input(look);
                 yield return null;
             }
             Input();
@@ -260,6 +271,13 @@ namespace Heliopause
             for(int i=0;i<12;i++) WeatherDebug.Deliver(game);
             Require(ledger.Stock(game.FreightPeer)==WeatherDebug.MostKg,"the supply ends at 100 t");
             ledger.Provision(game.FreightPeer,racks);
+            foreach(var style in new[]{WalkStyle.Old,WalkStyle.Heavy,WalkStyle.New})
+            {
+                button=WeatherDebug.Gait(Screen.width/unit,menu.Count,(int)style).center*unit;
+                button.y=Screen.height-button.y;
+                yield return Click(button);
+                Require(menu.Open && game.Feet.Style==style,"a click changes the walk to "+style);
+            }
             yield return Tap(Key.F4);
             Require(!menu.Open && !game.Paused,"F4 closes it again");
         }
@@ -734,6 +752,12 @@ namespace Heliopause
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST")=="left")
             {
                 yield return LeftBehind();
+                Complete();
+                yield break;
+            }
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST")=="doors")
+            {
+                yield return OpenDoorFlight(sounder);
                 Complete();
                 yield break;
             }

@@ -53,6 +53,7 @@ namespace Heliopause
             {
                 if(!part.enabled) continue;
                 Shape(part,out var mesh,out var pose);
+                if(!mesh) continue; // A pane that is broken right out.
                 var box=mesh.bounds;
                 var centre=pose.MultiplyPoint3x4(box.center);
                 Vector3 x=pose.MultiplyVector(new(box.extents.x,0,0)),y=pose.MultiplyVector(new(0,box.extents.y,0)),
@@ -86,6 +87,7 @@ namespace Heliopause
             {
                 if(!part.enabled) continue;
                 Shape(part,out var mesh,out var pose);
+                if(!mesh) continue;
                 for(int i=0;i<mesh.subMeshCount;i++) commands.DrawMesh(mesh,pose,water,i,pass);
             }
             commands.SetGlobalTexture(Picture,picture);

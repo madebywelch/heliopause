@@ -30,6 +30,11 @@ namespace Heliopause
             public HullContacts.Touch[] Contacts;
             public Vector3 Position, Velocity, Eye;
             public Quaternion Attitude, Look;
+            // On the way between worlds everything above but the height tells of the
+            // orbit it began in. This is the planet as the window shows it: where it
+            // stands for the ship, and the sine of half its width.
+            public bool Warping;
+            public Vector4 Planet;
         }
 
         // Half a minute of the way here, because a fault often starts before it shows.
@@ -136,13 +141,14 @@ namespace Heliopause
             var eye=game.eyes.transform;
             var air=game.weather.Airflow;
             var snow=game.weather.Snow;
+            Vector4 planet=Shader.GetGlobalVector("_PlanetDeparture");
             return new Record
             {
                 Build=Instruments.BuildNumber, Time=DateTime.Now.ToString("s",CultureInfo.InvariantCulture),
                 Ship=game.Hull.Name, Seat=game.Seat.ToString(), World=OceanWorld.Name(OceanWorld.World),
                 Title=game.AtTitle, Orbit=game.InOrbit, Landed=game.FreightLanded, Exterior=game.Exterior,
                 Latitude=game.Latitude, Longitude=game.SurfaceAngle, Epoch=BinarySystem.Time,
-                Altitude=game.Altitude, Cloud=air.Coverage, Rain=air.Rain, Snow=snow?.Air.Fall ?? 0, Lying=snow?.Lying ?? 0, Celsius=snow?.Air.Celsius ?? 0, Weather=air.Seconds,
+                Altitude=planet.w>0 ? (float)OceanWorld.Radius*(1/planet.w-1) : game.Altitude, Warping=game.Route.Active, Planet=planet, Cloud=air.Coverage, Rain=air.Rain, Snow=snow?.Air.Fall ?? 0, Lying=snow?.Lying ?? 0, Celsius=snow?.Air.Celsius ?? 0, Weather=air.Seconds,
                 View=game.eyes.fieldOfView, FramesPerSecond=(float)GetComponent<Instruments>().FramesPerSecond,
                 Position=game.Local.Position, Velocity=Velocity, Attitude=game.Rotation, Eye=eye.position, Look=eye.rotation,
                 Player=Application.dataPath, Screen=$"{UnityEngine.Screen.width} x {UnityEngine.Screen.height}", Graphics=SystemInfo.graphicsDeviceName,

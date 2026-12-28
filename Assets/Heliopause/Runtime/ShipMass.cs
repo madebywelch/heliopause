@@ -8,19 +8,21 @@ namespace Heliopause
         const float Stocked=HomeLedger.Issued;
         static float Reference => ShipType.Kestrel.ParkedKg;
         readonly ShipType ship;
+        // Doors held out into the stream, as a share of the whole hull.
+        readonly float trail;
         public float DryKg => ship.DryKg;
         public readonly float WaterKg, TrikeKg, CargoKg, CellKg, StoreKg;
         public float PayloadKg => TrikeKg+CargoKg+CellKg;
         public float Kilograms => DryKg+WaterKg+PayloadKg+StoreKg;
         public float AccelerationScale => Reference/Kilograms;
-        public float DragScale => AccelerationScale*ship.Drag;
+        public float DragScale => AccelerationScale*ship.Drag*(1+trail);
         // The struts are charged for the ship as delivered, with full tanks.
         internal float StrutLoad => Kilograms/ship.ParkedKg;
         // The racks for stock lie low amidships and do not trim or turn her.
         internal float Trim => ship.CargoArm*PayloadKg/(Kilograms-StoreKg);
         public float TurnScale => (Reference-Stocked)/(Kilograms-StoreKg+ship.CargoInertia*PayloadKg);
 
-        internal ShipMass(bool sounder,WaterState water,float trikeKg,float cargoKg,float cellKg=0,float storeKg=Stocked)
+        internal ShipMass(bool sounder,WaterState water,float trikeKg,float cargoKg,float cellKg=0,float storeKg=Stocked,float trail=0)
         {
             ship=ShipType.Of(sounder);
             WaterKg=(float)(water.Fresh+water.Grey+water.Black);
@@ -28,6 +30,7 @@ namespace Heliopause
             CargoKg=cargoKg;
             CellKg=cellKg;
             StoreKg=storeKg;
+            this.trail=trail;
         }
 
         // Chassis with the empty bottle and whatever cells are fitted, plus one
@@ -88,7 +91,7 @@ namespace Heliopause
                 // Stock beyond full racks comes from the test menu and weighs nothing.
                 float goods=visiting?System.Math.Min(HomeLedger.Issued,Home.Ledger.Provisioned(owner)?Home.Ledger.Stock(owner):HomeLedger.Issued):
                     System.Math.Min(HomeLedger.Issued,Home.Ledger.Stock(FreightPeer))+Stores.Kg;
-                return new ShipMass(sounder,systems.Water,bike,cargo,spares,goods);
+                return new ShipMass(sounder,systems.Water,bike,cargo,spares,goods,Trailing);
             }
         }
 

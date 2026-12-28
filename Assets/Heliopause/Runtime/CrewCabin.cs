@@ -52,7 +52,7 @@ namespace Heliopause
                 Feet=feet, Facing=seated?PilotSeat.Facing(feet):transform.rotation,
                 Walking=walkingVelocity, Pitch=pitch, Seated=seated,
                 Crouched=Feet.Crouched, Outside=Outside, Lost=Lost,
-                Floating=Walk.Floating, Hauling=Walk.Hauling, Gripping=Walk.Gripping, Rail=(int)Walk.Line.On, Line=Walk.Line.On==Lifeline.Rail.None?0:Mathf.Min(64,Walk.Line.Out)
+                Floating=Walk.Floating || Fall.Loose, Hauling=Walk.Hauling, Gripping=Walk.Gripping, Rail=(int)Walk.Line.On, Line=Walk.Line.On==Lifeline.Rail.None?0:Mathf.Min(64,Walk.Line.Out)
             };
             CrewMotion.Normalize(ref frame);
             Route.CapturePassage(ref frame);
@@ -95,6 +95,7 @@ namespace Heliopause
             bool changed=first || boarding || OceanWorld.World!=snapshot.World;
             var frame=cabinMotion.Sample(snapshot,Time.unscaledTimeAsDouble,changed);
             bool warp=Route.Active;
+            bool flew=Hovering || WaterSite;
             OceanWorld.World=frame.World;
             frame.Epoch=BinarySystem.Time;
             InOrbit=frame.Orbit;
@@ -111,8 +112,9 @@ namespace Heliopause
             if(InOrbit) Route.Observe(Path,Attitude,Warp);
             // Outside includes the moving stern treads. Only return a walker
             // to the aisle if the ground under them has left the ship.
-            // In orbit a guest who leaves the deck is on a line instead.
-            bool stranded=!frame.Landed && Outside && !frame.Orbit &&
+            // In orbit a guest who leaves the deck is on a line instead,
+            // and whoever steps out of a ship in flight falls by themselves.
+            bool stranded=!frame.Landed && Outside && !frame.Orbit && !flew && !Fall.Active &&
                 Crew.VisitingRamp?.IsRider(transform.position)!=true;
             if(first || boarding || (Seat!=Station.Walking && !(Model && Seat==Station.Window)) || stranded ||
                 wasOpen && seal.enabled && InHatch(transform.position))
@@ -207,6 +209,7 @@ namespace Heliopause
         {
             // Cancel any seat transition before swapping reference frames.
             Walk.Release();
+            Fall.End();
             if(Bunk.Moving) Bunk=new Berth(this,motor);
             Seat=Station.Walking;
             SetStation(Station.Walking);

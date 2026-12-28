@@ -28,6 +28,7 @@ Shader "Heliopause/Breakers"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_local _ _DECK_WATER
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -42,6 +43,7 @@ Shader "Heliopause/Breakers"
             #include "Ripples.hlsl"
             #include "Lamps.hlsl"
             float _HorizonBand, _MarineVisible, _RainAmount;
+            #include "DeckSheet.hlsl"
             TEXTURE2D(_MarineLayer); SAMPLER(sampler_MarineLayer);
             float4 _FlightPosition, _SeaMinerals, _GroundObserver;
 
@@ -67,6 +69,14 @@ Shader "Heliopause/Breakers"
             Vertex Vert(float4 position : POSITION)
             {
                 Vertex o;
+                #ifdef _DECK_WATER
+                o.pos = DeckSurface(position.xz,o.gradient);
+                float3 place = TransformWorldToObject(o.pos);
+                o.seaUV = place.xz;
+                o.crest = float2(place.y,0);
+                o.positionCS = TransformWorldToHClip(o.pos);
+                return o;
+                #endif
                 float3 p = position.xyz;
                 p.xz += _GroundObserver.xz;
                 o.seaUV = p.xz;
@@ -112,8 +122,24 @@ Shader "Heliopause/Breakers"
                 clip(.5-abs(_HorizonBand-step(.48*range,dist)));
                 clip(.99999-fade);
                 ClipAtLens(i.pos,i.gradient);
-                float contactDistance = WaterHullDistance(i.pos);
-                clip(contactDistance);
+                #ifdef _DECK_WATER
+                float3 swell = SeaSurface(i.seaUV);
+                float4 sheet = DeckSheet(i.pos,swell.x+SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_SeaWake,i.seaUV*_SeaGrid.x+.5,0).x-i.crest.x);
+                i.gradient = lerp(i.gradient,swell.yz,sheet.w);
+                float cover = sheet.x, veil = 1, contactDistance = lerp(.5,WaterHullDistance(i.pos),sheet.w);
+                #else
+                float contactDistance, cover = SeaCover(i.pos,contactDistance), veil = 1;
+                #endif
+                // The sky is drawn later. With no metal close behind it a soft edge would
+                // keep a hole of the clear colour, so there it is sharp and hides all.
+                [branch] if (cover*veil<1)
+                {
+                    float2 screen = GetNormalizedScreenSpaceUV(i.positionCS);
+                    float metal = LinearEyeDepth(LoadSceneDepth(uint2(screen*_CameraDepthTexture_TexelSize.zw)),_ZBufferParams);
+                    if (dist*(metal/max(.01,-TransformWorldToView(i.pos).z)-1)>1) { cover = step(.5,cover); veil = 1; }
+                }
+                cover *= veil;
+                clip(cover-.004);
                 float standing;
                 float3 bed = SeaBed(i.seaUV,standing);
                 float2 coast = Coast(i.seaUV);
@@ -137,6 +163,9 @@ Shader "Heliopause/Breakers"
                 float depth = column+elevation-fine;
                 clip(depth-.004);
                 float4 wake = SAMPLE_TEXTURE2D(_SeaWake,sampler_SeaWake,i.seaUV*_SeaGrid.x+.5);
+                #ifdef _DECK_WATER
+                wake = lerp(float4(0,0,sheet.y,0),wake,sheet.w);
+                #endif
                 float jets = saturate(-wake.w*2.3);
                 float churn = saturate(.24*abs(wake.y)+wake.z);
                 float3 wave = float3(elevation,i.gradient+lift);
@@ -162,6 +191,10 @@ Shader "Heliopause/Breakers"
                 skin.n = normalize(skin.n+v*max(0,.08-dot(skin.n,v)));
                 float3 r = reflect(-v,skin.n);
                 float3 sun = TransformWorldToObjectDir(_MainLightPosition.xyz);
+                #ifdef _DECK_WATER
+                // A crest this high over the open sea would break. This water lies on a deck.
+                skin.breaking *= sheet.w;
+                #endif
                 float4 shadowCoord = TransformWorldToShadowCoord(i.pos,false);
                 Light beam = GetMainLight(shadowCoord,i.pos,half4(1,1,1,1),true,false);
                 beam.shadowAttenuation *= CloudBeam(i.pos);
@@ -205,6 +238,9 @@ Shader "Heliopause/Breakers"
                 // Water leaves a rim on anything that breaks its surface, wider
                 // and torn where more foam drifts against it.
                 float rim = solid*(1-smoothstep(.01,.05+.22*Grain(place+suds.laceAt,1327,.4,footprint).g,path))*smoothstep(.10,.40,depth)*saturate(surge.reach*5);
+                #ifdef _DECK_WATER
+                rim = 0;
+                #endif
                 suds.rim = .8*wade.foam;
                 suds.rimAt = 0;
                 suds.lace += .40*rim*(1-suds.lace);
@@ -258,7 +294,7 @@ Shader "Heliopause/Breakers"
                 water *= smoothstep(.02,.08,depth)/max(.001,opacity);
                 float extinction = dist*_MarineFog.w;
                 float haze = 1-exp(-min(36,extinction*extinction));
-                opacity *= 1-fade;
+                opacity *= (1-fade)*cover;
                 return half4(ExteriorAir(lerp(water,HazeRadiance(PlanetVector(-v)),haze),i.pos,dist,haze,1)*opacity,opacity);
             }
             ENDHLSL

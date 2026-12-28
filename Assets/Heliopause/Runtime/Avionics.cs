@@ -304,7 +304,7 @@ namespace Heliopause
             return index switch
             {
                 0 when NoCourse || game.InOrbit && LocalFreight && !game.Route.OrbitalHop => power,
-                0 when game.InOrbit => power && game.DriveReady && !game.DoorOpen && game.PowerPercent>=Transfer.WarpReserve &&
+                0 when game.InOrbit => power && game.DriveReady && game.PowerPercent>=Transfer.WarpReserve &&
                     (!game.Route.WaitRequired || game.Route.CanWait),
                 0 when LifeMap => power && Detector?.Count>0,
                 0 => power,
@@ -1173,15 +1173,15 @@ namespace Heliopause
             else if(game.OnSuit && !game.systems.IsOn("Ventilation")) { cue="TURN ON VENTILATION"; color=Gold; }
             else if(!string.IsNullOrEmpty(message) && message.Length<=35) { cue=message.ToUpperInvariant(); color=Gold; }
             else if(!engine) { cue="I   START ENGINE"; color=Gold; }
-            else if(game.DoorOpen)
-            {
-                cue=BlockedDoor ?? (game.DoorsLocked?"SEALING DOORS":"HABITAT   /   SEAL + LOCK");
-                color=Gold;
-            }
             else if(game.Route.Assisting)
             {
                 cue=game.Route.Waiting && game.Route.CanWait?
                     $"LANE IN {game.Route.WaitSeconds/game.Warp:0} S    /    J   CANCEL":"ALIGNING FOR WARP   /   J  CANCEL";
+            }
+            else if(game.DoorOpen)
+            {
+                cue=BlockedDoor ?? (game.DoorsLocked?"SEALING DOORS":game.OpenDoors+"   /   SEAL + LOCK");
+                color=Gold;
             }
             else if(flying && rate< -limit)
             {

@@ -1,0 +1,132 @@
+#ifndef HELIOPAUSE_FAR_LAND
+#define HELIOPAUSE_FAR_LAND
+// Land and sea of a world where a pixel covers more than single trees and
+// slopes. It reads the same fields as the ground that is walked on, and takes
+// the mean of whatever is too small for the pixel: shores are shares, not cuts,
+// and plants, frost and sand keep their colour up to any height.
+
+// Mean of a smoothstep over a field that strays so far from x.
+float Soft(float from, float to, float x, float spread)
+{
+    float wide = (to-from)*.27;
+    return Above((x-.5*(from+to))/sqrt(wide*wide+spread*spread));
+}
+
+// Shade of the clouds on ground seen from high up. The cells of the light volume
+// are kilometres wide there and most of them are full, so plain filtering drew
+// them as squares. Shade each cell first, then blur over three of them.
+float CellShade(Texture3D volume, float2 p, float width)
+{
+    float2 at = LightCell(p,width,0).xy*128, cell = floor(at), a = at-cell-.5;
+    float2 low = .5*(.5-a)*(.5-a), mid = .75-a*a, high = .5*(.5+a)*(.5+a);
+    float3 x = float3(low.x,mid.x,high.x), y = float3(low.y,mid.y,high.y);
+    float shade = 0;
+    [unroll] for (int j=0;j<3;j++)
+    [unroll] for (int i=0;i<3;i++)
+        shade += x[i]*y[j]*CloudShade(LOAD_TEXTURE3D(volume,int3(clamp(int2(cell)+int2(i,j)-1,0,127),0)).r);
+    return shade;
+}
+
+float GroundShade(float3 surface)
+{
+    float2 p = CloudPlane(surface);
+    float now = CellShade(_CloudSun,p+_CloudFade.xy,_CloudLee.w);
+    [branch] if (_CloudBefore.y<1) now = lerp(CellShade(_CloudSunPast,p+_CloudFade.zw,_CloudBefore.x),now,_CloudBefore.y);
+    return now;
+}
+
+// Deviation of the ground that Ground() leaves out for a pixel of this width,
+// measured over all four worlds.
+float GroundLost(float see) { return 3+8*smoothstep(35,120,see)+14*smoothstep(110,420,see); }
+
+float3 FarPlants(float3 q, float h, float spread, float detail, float world, float see, float3 rock)
+{
+    float3 r = RotateBand(q);
+    float3 keep = float3(Seen(690,see),Seen(370,see),Seen(1590,see));
+    float3 field = 0;
+    [branch] if (keep.x>0) field.x = (Field(r*.00145)-.5)*keep.x;
+    [branch] if (keep.y>0) field.y = (Field(q*.0027)-.5)*keep.y;
+    [branch] if (keep.z>0) field.z = (Field(r*.00063)-.5)*keep.z;
+    float3 gone = FieldSpread*(1-keep);
+    float3 climate = Climate(q,world);
+    float2 calm = 1-float2(.5,.66)*climate.z;
+    float rain = .5+.68*field.x*calm.x+.95*climate.y, wet = calm.x*length(float2(.68*gone.x,.32*FieldSpread));
+    float shelter = .5+.62*field.y, close = length(float2(.62*gone.y,.38*FieldSpread));
+    float4 w;
+    w.w = Soft(.60,.82,rain,wet)*(1-Soft(2,12,h,spread));
+    w.x = (1-w.w)*max(1-Soft(.20,.43,rain,wet),Soft(42,81,h,spread));
+    w.z = (1-w.w-w.x)*Soft(.38,.62,shelter,close)*Soft(.36,.57,rain,wet);
+    w.y = max(0,1-w.w-w.x-w.z);
+    // As in ThermalBands.
+    float4 domain = _TerrainDomain[(int)world];
+    float latitude = abs(q.x-domain.x)/(domain.w*Radius);
+    float baseTemp = world==0 ? .59 : world==1 ? .72 : world==2 ? .64 : .47;
+    float t = baseTemp+.88*field.z*calm.y+.80*climate.x-.62*latitude-.002*max(0,h), stray = .88*gone.z*calm.y;
+    // Snow lies in drifts and hollows. Far off the bare ground between dims it.
+    float2 bands = float2((1-Soft(.18,.38,t,stray))*lerp(1,.62,smoothstep(90,600,see)),Soft(.70,.88,t,stray));
+    float3 tint = BiomeTint(w,world,bands)*(.58+.71*detail);
+    float3 leaves = world>2.5 ? float3(.28,.36,.39) : lerp(float3(.053,.122,.084),float3(.43,.094,.032),Biome(world));
+    float green = Soft(.1,1.3,h,.35*spread);
+    rock = lerp(rock,tint,.76*green);
+    return lerp(rock,leaves,.11*green*ForestDensity(w,bands));
+}
+
+// Light that leaves the datum at p towards the eye. Shade is the shadow of
+// clouds that are not drawn with their own.
+float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float shade)
+{
+    float3 axis = SolarDirection(world), district;
+    float up = dot(n,axis), facing = max(.05,dot(n,view)), dust = Aerosol(world);
+    float3 q = Domain(p,world);
+    float mass = Continent(q);
+    // Ground() drops a band well before its waves are too small for a pixel.
+    DunePoint at = (DunePoint)0;
+    [branch] if (world==1) at = DuneSphere(p);
+    float dunes, sand, ground = Ground(q,mass,world,.6*see,at,district,dunes,sand)+.13;
+    // Dunes stand in rows with flooded flats between them.
+    float spread = lerp(GroundLost(.6*see),21,dunes);
+    // Lakes and islands by the thousand are noise to the eye. Let them melt into
+    // the tone of their country before a pixel is as wide as they are.
+    // A whole world is told by its climates and its weather.
+    float loose = spread*lerp(1,1.7,smoothstep(90,500,see))*lerp(1,2.6,smoothstep(700,5000,see));
+    float land = Above(ground/loose);
+    float strata = Field(RotateBand(q)*.00027);
+    float detail = Field(RotateBand(RotateBand(q))*.000037+strata*.22);
+
+    float shallow = Soft(-30,1,ground,.6*spread);
+    float3 water = lerp(lerp(float3(.006,.020,.041),float3(.022,.095,.112),shallow*shallow),
+                        lerp(float3(.004,.055,.050),float3(.026,.205,.150),shallow*shallow),Biome(world));
+    water *= (.90+.31*detail)*_SeaMineral[(int)world].rgb;
+
+    float3 rock = 0;
+    [branch] if (land>.004)
+    {
+        // The mean height of the part that is dry. A share that was only spread
+        // for the eye must not grow mountains.
+        float swell = .8*min(loose,42), dry = .5*(ground+sqrt(ground*ground+swell*swell));
+        rock = RegionalPalette(q,TerrainPalette(mass,dry,detail,world),dry,world,district)*(.56+.35*detail);
+        rock = FarPlants(q,dry,spread,detail,world,see,rock);
+        rock = lerp(rock,float3(.64,.75,.82),smoothstep(.72,.93,abs(n.x)+(strata-.5)*.11)*(1-Biome(world)));
+    }
+
+    float illumination = Insolation(n,world);
+    float3 tint = SolarTint(up,dust);
+    float direct = smoothstep(-.02,.13,up)*saturate(.32+1.20*up);
+    float3 incident = SkyIllumination(up)*(.36+.21*saturate(up))*saturate(.03+illumination)
+                    + tint*direct*illumination*(.70-.55*shade)+float3(.013,.018,.032);
+    float3 color = lerp(water,rock,land)*incident;
+
+    // The sun on the waves: Cox and Munk's slopes, rougher where the wind is up.
+    float3 middle = normalize(view+axis);
+    float c = max(.05,dot(middle,n)), c2 = c*c, rough = .010+.024*strata*strata;
+    float slopes = exp(-(1-c2)/(c2*rough))/(rough*c2*c2);
+    float mirror = .02+.98*pow(1-saturate(dot(middle,view)),5);
+    float glint = min(6,mirror*slopes/(4*facing))*.62*smoothstep(-.01,.10,up);
+    color += (1-land)*(1-.8*shade)*glint*tint*illumination;
+    // A wide sea also gives back a little of the sky at its rim.
+    color += (1-land)*pow(1-facing,5)*.10*SkyIllumination(up)*lerp(float3(.34,.49,.71),float3(.51,.34,.22),dust);
+    // All the air of a world lies before its ground and softens every contrast.
+    float3 air = lerp(float3(.20,.36,.62),float3(.62,.42,.22),dust)*SkyIllumination(up)*illumination;
+    return lerp(color,air,.13*smoothstep(90,900,see));
+}
+#endif

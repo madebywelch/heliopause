@@ -121,17 +121,13 @@ namespace Heliopause
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
         }
 
-        internal static bool Airborne(Expedition game) =>
-            !game.Lost && !game.AtTitle && !game.Route.Active && !game.Route.Assisting && !game.Route.Waiting &&
-            (game.InOrbit || game.Hovering && !game.Local.Tumbling);
-
+        // Only something solid in the way keeps it shut. Anywhere but on settled
+        // ground the slides run out level with the deck.
         public bool CanDeploy(Expedition game)
         {
-            if(disposed || !contacts) return false;
-            bool flight=Airborne(game);
-            if(!game.FreightLanded && !flight) return false;
+            if(disposed || !contacts || game.Lost || game.AtTitle) return false;
             if(!Safe) return true;
-            if(!Fit(out float slope,flight)) return false;
+            if(!Fit(out float slope,!game.FreightLanded)) return false;
             SlopeDegrees=slope;
             return true;
         }
@@ -159,16 +155,20 @@ namespace Heliopause
                 (fitted,measured)=(SlopeDegrees,true);
             }
             if(Safe) shifted=false;
-            else if(!game.Local.Settled) shifted=true;
+            else if(!game.Local.Settled || game.Aloft) shifted=true;
             // Freight changes the ride height. Follow it with the toe once
-            // the deck is still and nobody is on or under the ramp.
-            if(Open && requested && SlopeDegrees!=0 && measured && game.FreightLanded && game.Local.Settled &&
+            // the deck is still and nobody is on or under the ramp. One that was open
+            // in the air comes down level and finds the ground the same way.
+            if(Open && requested && measured && game.FreightLanded && game.Local.Settled &&
                 (shifted || fitted!=SlopeDegrees) && !InUse(game))
             {
                 if(shifted) fitted=Fit(out float slope) ? slope : SlopeDegrees;
                 shifted=false;
                 Pose(Progress,Mathf.MoveTowards(SlopeDegrees,fitted,2*dt));
             }
+            // Held out into the stream it shivers, unless somebody stands on it.
+            else if(Open && requested && game.Aloft && game.Ram>.02f && !InUse(game))
+                Pose(Progress,1.1f*Mathf.Min(1,game.Ram)*Mathf.Sin(Time.time*17)*Mathf.Sin(Time.time*5.3f+1));
             LightWork(!Safe && game.systems.IsOn("Deck"));
             Bed(game,game.FreightLanded,dt);
         }
