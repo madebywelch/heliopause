@@ -1,0 +1,31 @@
+# Heliopause updater
+
+[Install on Windows](../../docs/flight-guide.md#install-and-update) or build the launcher from this directory. The Rust client targets Windows x64 and Apple silicon. The [local Mac launcher](../Launcher/README.md) uses a different feed format.
+
+## Build from an Apple silicon Mac
+
+Install the Xcode command line tools. The helper below installs Rust and llvm-mingw into a directory you choose. Run these commands from `Tools/Updater`.
+
+```sh
+./tools.sh "$HOME/heliopause-tools"
+source "$HOME/heliopause-tools/env"
+./build.sh ../../Build/Updater
+```
+
+The output contains `HeliopauseSetup.exe` and `Heliopause Launcher.app`. The Mac app gets a local signature unless `SIGN_AS` names a Developer ID identity. Building a client does not publish anything.
+
+The default client reads updates from `https://heliopause-dl.madebywelch.com`. The two public verification keys in [release.pub](release.pub) are compiled into the client. The launcher checks the release signature and verifies downloaded pieces before assembling a new build beside the installed one. The launcher can return to the previous build if it is still on disk. The bootstrap program also keeps two slots for updates to the launcher itself. See [starter.rs](src/starter.rs) for the fallback behavior.
+
+## Test changes
+
+Run `./test.sh` on a Mac to exercise updates with test data. Some checks open windows. `./test.sh windows` also cross-compiles the Windows test programs. Run those binaries on Windows to exercise the Windows code. The `sample` feature is for tests only.
+
+## Independent builds
+
+For a separate distribution, set `FEED_URL` to your HTTPS origin without a trailing slash. Override `PUBLIC_KEY` at build time with your own space-separated public keys. Keep signing keys and deployment settings outside the repository. The launcher version is the major component in [Cargo.toml](Cargo.toml), independent of the game build number.
+
+[build.sh](build.sh) produces the client. [publish.sh](publish.sh) wraps the optional publishing tool. With `--to` it writes a local feed using a signing identity in your Keychain. Publishing to an object store also requires `STORE_URL` and credentials for that store. Game build notes come from [Changes.txt](../../Assets/Heliopause/Shore/Resources/Changes.txt).
+
+The client reads `feed.json`, a signed description of the available builds. Each build references a compressed file list and content-addressed packs. [download.rs](src/download.rs) handles progress, cancellation and resuming partial downloads. [report.rs](src/report.rs) creates local diagnostic archives.
+
+Inter Regular and SemiBold are distributed under the [SIL Open Font License 1.1](assets/Inter-OFL.txt). See the [project notices](../../NOTICE.md) for licensing.

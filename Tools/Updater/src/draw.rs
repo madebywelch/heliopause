@@ -1,0 +1,257 @@
+//! Draws a view into pixels, without any help of a graphics card, so it looks the same on every computer.
+use crate::view::{Action, View};
+use ab_glyph::{point, Font, FontRef, ScaleFont};
+use tiny_skia::*;
+
+pub const WIDTH: f32 = 960.0;
+pub const HEIGHT: f32 = 600.0;
+const LEFT: f32 = 48.0;
+const RIGHT: f32 = WIDTH - 40.0;
+
+// The colours of the menu in the game.
+const FROST: [u8; 3] = [222, 240, 247];
+const WATER: [u8; 3] = [125, 219, 219];
+const NIGHT: [u8; 3] = [5, 11, 17];
+const SUN: [u8; 3] = [255, 199, 138];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spot { pub action: Action, pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
+impl Spot { pub fn holds(&self, x: f32, y: f32) -> bool { x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h } }
+
+/// Where the hand is: which spot is under the pointer, pressed, or chosen with the keyboard.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Hand { pub over: Option<Action>, pub down: bool, pub keyed: Option<Action> }
+
+pub struct Painter { plain: FontRef<'static>, strong: FontRef<'static>, picture: Pixmap, ground: Option<Pixmap> }
+
+impl Default for Painter { fn default() -> Self { Self::new() } }
+
+impl Painter {
+    pub fn new() -> Painter {
+        let mut reader = zune_jpeg::JpegDecoder::new(include_bytes!("../assets/Sand.jpg").as_slice());
+        let rgb = reader.decode().expect("the picture is part of the program");
+        let (w, h) = reader.dimensions().unwrap();
+        let mut picture = Pixmap::new(w as u32, h as u32).unwrap();
+        for (to, from) in picture.data_mut().chunks_exact_mut(4).zip(rgb.chunks_exact(3)) { to[..3].copy_from_slice(from); to[3] = 255; }
+        Painter {
+            plain: FontRef::try_from_slice(include_bytes!("../assets/Inter-Regular.ttf")).unwrap(),
+            strong: FontRef::try_from_slice(include_bytes!("../assets/Inter-SemiBold.ttf")).unwrap(),
+            picture, ground: None,
+        }
+    }
+
+    /// Picture, shade and name never change, so they are drawn once for each window size.
+    fn ground(&mut self, w: u32, h: u32) -> Pixmap {
+        if let Some(ground) = self.ground.as_ref().filter(|g| (g.width(), g.height()) == (w, h)) { return ground.clone(); }
+        let mut map = Pixmap::new(w, h).unwrap();
+        let s = w as f32 / WIDTH;
+        let (pw, ph) = (self.picture.width() as f32, self.picture.height() as f32);
+        let fit = (w as f32 / pw).max(h as f32 / ph);
+        shrink(&self.picture, &mut map, fit);
+        let shade = |map: &mut Pixmap, y0: f32, y1: f32, a0: u8, a1: u8| {
+            let stops = vec![GradientStop::new(0.0, Color::from_rgba8(NIGHT[0], NIGHT[1], NIGHT[2], a0)), GradientStop::new(1.0, Color::from_rgba8(NIGHT[0], NIGHT[1], NIGHT[2], a1))];
+            let paint = Paint { shader: LinearGradient::new(Point::from_xy(0.0, y0 * s), Point::from_xy(0.0, y1 * s), stops, SpreadMode::Pad, Transform::identity()).unwrap(), ..Paint::default() };
+            map.fill_rect(Rect::from_xywh(0.0, y0 * s, w as f32, (y1 - y0) * s).unwrap(), &paint, Transform::identity(), None);
+        };
+        shade(&mut map, 0.0, 170.0, 120, 0);
+        shade(&mut map, 300.0, HEIGHT, 0, 225);
+        sign(&mut map, s, LEFT + 23.0, 62.0, 22.0, [104, 78, 58]);
+        let mut x = LEFT + 66.0;
+        for letter in "HELIOPAUSE".chars() { x += self.text(&mut map, s, &letter.to_string(), x, 70.0, 23.0, false, FROST, 255) + 6.2; }
+        self.ground = Some(map.clone());
+        map
+    }
+
+    pub fn paint(&mut self, view: &View, hand: Hand, w: u32, h: u32) -> (Pixmap, Vec<Spot>) {
+        let s = w as f32 / WIDTH;
+        let mut map = self.ground(w, h);
+        let mut spots = Vec::new();
+
+        if let Some((title, lines)) = view.notes.as_ref().filter(|n| !n.1.is_empty()) {
+            let (x, y, wide) = (630.0, 40.0, RIGHT - 630.0);
+            let wrapped: Vec<Vec<String>> = lines.iter().take(8).map(|l| self.wrap(l, 14.0, wide - 50.0)).collect();
+            let high = 78.0 + wrapped.iter().map(|l| l.len() as f32 * 19.0 + 7.0).sum::<f32>();
+            slab(&mut map, s, x, y, wide, high, 8.0, NIGHT, 205);
+            self.text(&mut map, s, "What is new", x + 18.0, y + 29.0, 13.0, true, WATER, 255);
+            self.text(&mut map, s, title, x + 18.0, y + 53.0, 16.0, true, FROST, 255);
+            let mut line = y + 80.0;
+            for note in &wrapped {
+                disc(&mut map, s, x + 21.0, line - 4.6, 1.9, WATER);
+                for part in note { self.text(&mut map, s, part, x + 32.0, line, 14.0, false, FROST, 235); line += 19.0; }
+                line += 7.0;
+            }
+        }
+
+        let lines = self.wrap(&view.line, 17.0, 860.0);
+        let top = 478.0 - lines.iter().filter(|l| !l.is_empty()).count() as f32 * 25.0;
+        self.text(&mut map, s, &view.heading, LEFT, top - 14.0, 36.0, true, FROST, 255);
+        for (i, part) in lines.iter().enumerate() {
+            self.text(&mut map, s, part, LEFT, top + 18.0 + i as f32 * 25.0, 17.0, false, if view.worry { SUN } else { FROST }, 255);
+        }
+
+        let (y, high) = (490.0, 66.0);
+        let mut x = LEFT;
+        if let Some(f) = view.large {
+            let wide = 480.0;
+            slab(&mut map, s, x, y, wide, high, 8.0, NIGHT, 200);
+            if f > 0.0 {
+                let mut clip = Mask::new(w, h).unwrap();
+                clip.fill_path(&PathBuilder::from_rect(Rect::from_xywh(x * s, y * s, (wide * f).max(1.0) * s, high * s).unwrap()), FillRule::Winding, true, Transform::identity());
+                fill(&mut map, &round(x * s, y * s, wide * s, high * s, 8.0 * s), WATER, 255, Some(&clip));
+            }
+            let text = format!("{} percent", (f * 100.0).floor() as u32);
+            let at = x + (wide - self.width(&text, 24.0, true)) / 2.0;
+            // Dark on the filled part, light on the rest.
+            self.split(&mut map, s, &text, at, y + 42.0, 24.0, x + wide * f);
+        }
+        if let Some((label, action)) = &view.main {
+            let wide = (self.width(label, 25.0, true) + 80.0).max(260.0);
+            let over = hand.over == Some(*action);
+            let tone = if over && hand.down { [98, 186, 188] } else if over { [158, 236, 234] } else { WATER };
+            slab(&mut map, s, x, y, wide, high, 8.0, tone, 255);
+            if hand.keyed == Some(*action) { outline(&mut map, s, x - 4.0, y - 4.0, wide + 8.0, high + 8.0, 11.0, FROST); }
+            let at = x + (wide - self.width(label, 25.0, true)) / 2.0;
+            self.text(&mut map, s, label, at, y + 42.0, 25.0, true, NIGHT, 255);
+            spots.push(Spot { action: *action, x, y, w: wide, h: high });
+            x += wide + 20.0;
+        }
+        if let Some((label, action)) = &view.second {
+            let wide = self.width(label, 18.0, true) + 48.0;
+            let over = hand.over == Some(*action);
+            slab(&mut map, s, x, y, wide, high, 8.0, NIGHT, if over { 235 } else { 190 });
+            outline(&mut map, s, x, y, wide, high, 8.0, if over || hand.keyed == Some(*action) { FROST } else { WATER });
+            self.text(&mut map, s, label, x + 24.0, y + 40.0, 18.0, true, FROST, 255);
+            spots.push(Spot { action: *action, x, y, w: wide, h: high });
+        }
+        if let Some((f, text)) = &view.small {
+            let wide = 460.0;
+            self.text(&mut map, s, text, x + 4.0, y + 27.0, 15.0, false, FROST, 255);
+            slab(&mut map, s, x + 4.0, y + 41.0, wide, 6.0, 3.0, FROST, 60);
+            if *f > 0.0 { slab(&mut map, s, x + 4.0, y + 41.0, (wide * f).max(6.0), 6.0, 3.0, WATER, 255); }
+        }
+        let mut right = RIGHT;
+        for (label, action) in view.links.iter().rev() {
+            let wide = self.width(label, 14.0, false);
+            let lit = hand.over == Some(*action) || hand.keyed == Some(*action);
+            let at = right - wide;
+            self.text(&mut map, s, label, at, 581.0, 14.0, false, FROST, if lit { 255 } else { 205 });
+            stroke(&mut map, s, at, 585.5, right, 585.5, 1.0, if lit { FROST } else { [120, 128, 130] });
+            spots.push(Spot { action: *action, x: at - 10.0, y: 562.0, w: wide + 20.0, h: 32.0 });
+            right = at - 30.0;
+        }
+        (map, spots)
+    }
+
+    fn width(&self, text: &str, size: f32, strong: bool) -> f32 {
+        let font = (if strong { &self.strong } else { &self.plain }).as_scaled(size * 1.21);
+        let mut last = None;
+        text.chars().map(|c| { let id = font.glyph_id(c); let k = last.map_or(0.0, |l| font.kern(l, id)); last = Some(id); font.h_advance(id) + k }).sum()
+    }
+    fn wrap(&self, text: &str, size: f32, wide: f32) -> Vec<String> {
+        let mut lines = vec![String::new()];
+        for word in text.split_whitespace() {
+            let line = lines.last_mut().unwrap();
+            let longer = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if line.is_empty() || self.width(&longer, size, false) <= wide { *line = longer; } else { lines.push(word.into()); }
+        }
+        lines
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn text(&self, map: &mut Pixmap, s: f32, text: &str, x: f32, y: f32, size: f32, strong: bool, colour: [u8; 3], alpha: u8) -> f32 {
+        self.letters(map, s, text, x, y, size, strong, |_| colour, alpha);
+        self.width(text, size, strong)
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn split(&self, map: &mut Pixmap, s: f32, text: &str, x: f32, y: f32, size: f32, edge: f32) {
+        self.letters(map, s, text, x, y, size, true, |px| if (px as f32) < edge * s { NIGHT } else { FROST }, 255);
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn letters(&self, map: &mut Pixmap, s: f32, text: &str, x: f32, y: f32, size: f32, strong: bool, colour: impl Fn(i32) -> [u8; 3], alpha: u8) {
+        let face = if strong { &self.strong } else { &self.plain };
+        let font = face.as_scaled(size * 1.21 * s);
+        let (w, h) = (map.width() as i32, map.height() as i32);
+        let data = map.data_mut();
+        let (mut at, mut last) = (x * s, None);
+        for c in text.chars() {
+            let id = font.glyph_id(c);
+            at += last.map_or(0.0, |l| font.kern(l, id));
+            last = Some(id);
+            if let Some(shape) = font.outline_glyph(id.with_scale_and_position(font.scale(), point(at, (y * s).round()))) {
+                let bounds = shape.px_bounds();
+                shape.draw(|gx, gy, cover| {
+                    let (px, py) = (bounds.min.x as i32 + gx as i32, bounds.min.y as i32 + gy as i32);
+                    if px < 0 || py < 0 || px >= w || py >= h { return; }
+                    let i = ((py * w + px) * 4) as usize;
+                    let a = cover.min(1.0) * alpha as f32 / 255.0;
+                    for (to, &from) in data[i..i + 3].iter_mut().zip(&colour(px)) { *to = (*to as f32 + (from as f32 - *to as f32) * a + 0.5) as u8; }
+                });
+            }
+            at += font.h_advance(id);
+        }
+    }
+}
+
+/// Averages the pixels that fall on one, which stays sharp and still. Enlarging falls back to the nearest four.
+fn shrink(from: &Pixmap, to: &mut Pixmap, fit: f32) {
+    let ox = (from.width() as f32 - to.width() as f32 / fit) / 2.0;
+    let oy = (from.height() as f32 - to.height() as f32 / fit) / 2.0;
+    to.draw_pixmap(0, 0, from.as_ref(), &PixmapPaint { quality: FilterQuality::Bicubic, ..PixmapPaint::default() }, Transform::from_translate(-ox, -oy).post_scale(fit, fit), None);
+    if fit < 0.75 {
+        let (w, step) = (from.width() as usize, 1.0 / fit);
+        let (tw, th) = (to.width() as usize, to.height() as usize);
+        let data = to.data_mut();
+        for y in 0..th { for x in 0..tw {
+            let (x0, y0) = ((ox + x as f32 * step).max(0.0) as usize, (oy + y as f32 * step).max(0.0) as usize);
+            let (x1, y1) = (((ox + (x + 1) as f32 * step).ceil() as usize).min(w), ((oy + (y + 1) as f32 * step).ceil() as usize).min(from.height() as usize));
+            let (mut sum, mut n) = ([0u32; 3], 0u32);
+            for yy in y0..y1.max(y0 + 1) { for xx in x0..x1.max(x0 + 1) { let i = (yy * w + xx) * 4; for c in 0..3 { sum[c] += from.data()[i + c] as u32; } n += 1; } }
+            for c in 0..3 { data[(y * tw + x) * 4 + c] = (sum[c] / n) as u8; }
+        } }
+    }
+}
+
+fn colour(c: [u8; 3], alpha: u8) -> Paint<'static> { let mut p = Paint::default(); p.set_color_rgba8(c[0], c[1], c[2], alpha); p }
+fn fill(map: &mut Pixmap, path: &Path, c: [u8; 3], alpha: u8, clip: Option<&Mask>) { map.fill_path(path, &colour(c, alpha), FillRule::Winding, Transform::identity(), clip); }
+fn round(x: f32, y: f32, w: f32, h: f32, r: f32) -> Path {
+    let r = r.min(w / 2.0).min(h / 2.0);
+    let k = r * 0.4477;
+    let mut p = PathBuilder::new();
+    p.move_to(x + r, y); p.line_to(x + w - r, y); p.cubic_to(x + w - k, y, x + w, y + k, x + w, y + r);
+    p.line_to(x + w, y + h - r); p.cubic_to(x + w, y + h - k, x + w - k, y + h, x + w - r, y + h);
+    p.line_to(x + r, y + h); p.cubic_to(x + k, y + h, x, y + h - k, x, y + h - r);
+    p.line_to(x, y + r); p.cubic_to(x, y + k, x + k, y, x + r, y);
+    p.close(); p.finish().unwrap()
+}
+#[allow(clippy::too_many_arguments)]
+fn slab(map: &mut Pixmap, s: f32, x: f32, y: f32, w: f32, h: f32, r: f32, c: [u8; 3], alpha: u8) { fill(map, &round(x * s, y * s, w * s, h * s, r * s), c, alpha, None); }
+#[allow(clippy::too_many_arguments)]
+fn outline(map: &mut Pixmap, s: f32, x: f32, y: f32, w: f32, h: f32, r: f32, c: [u8; 3]) {
+    map.stroke_path(&round(x * s, y * s, w * s, h * s, r * s), &colour(c, 255), &Stroke { width: 1.5 * s, ..Stroke::default() }, Transform::identity(), None);
+}
+fn disc(map: &mut Pixmap, s: f32, x: f32, y: f32, r: f32, c: [u8; 3]) { fill(map, &PathBuilder::from_circle(x * s, y * s, r * s).unwrap(), c, 255, None); }
+fn ring(map: &mut Pixmap, s: f32, x: f32, y: f32, r: f32, width: f32, c: [u8; 3]) {
+    map.stroke_path(&PathBuilder::from_circle(x * s, y * s, r * s).unwrap(), &colour(c, 255), &Stroke { width: width * s, ..Stroke::default() }, Transform::identity(), None);
+}
+#[allow(clippy::too_many_arguments)]
+fn stroke(map: &mut Pixmap, s: f32, ax: f32, ay: f32, bx: f32, by: f32, width: f32, c: [u8; 3]) {
+    let mut p = PathBuilder::new(); p.move_to(ax * s, ay * s); p.line_to(bx * s, by * s);
+    map.stroke_path(&p.finish().unwrap(), &colour(c, 255), &Stroke { width: width * s, ..Stroke::default() }, Transform::identity(), None);
+}
+
+/// The sign of the game: a planet, its orbit, a path across, and the sun.
+fn sign(map: &mut Pixmap, s: f32, cx: f32, cy: f32, r: f32, behind: [u8; 3]) {
+    disc(map, s, cx, cy, r * 0.63, FROST);
+    ring(map, s, cx, cy, r, r * 0.086, FROST);
+    let (ax, ay, bx, by) = (cx - r * 1.03, cy + r * 0.60, cx + r * 1.03, cy - r * 0.60);
+    stroke(map, s, ax, ay, bx, by, r * 0.27, behind);
+    stroke(map, s, ax, ay, bx, by, r * 0.1, FROST);
+    disc(map, s, cx + r * 0.80, cy - r * 0.48, r * 0.155, SUN);
+}
+
+pub fn icon(size: u32, margin: f32) -> Pixmap {
+    let mut map = Pixmap::new(size, size).unwrap();
+    let (s, m) = (size as f32 / 100.0, margin);
+    slab(&mut map, s, m, m, 100.0 - 2.0 * m, 100.0 - 2.0 * m, 22.0, [20, 38, 52], 255);
+    sign(&mut map, s, 50.0, 50.0, 33.0 - m / 2.0, [20, 38, 52]);
+    map
+}

@@ -584,6 +584,22 @@ Flight continues with the roster, inventory and settings open. Give yourself roo
 
 Rejoin a running session from the same installation and host address to get your pilot number and inventory back. You come back to your own ship where you left it, or into the ship of the crewmate you were visiting. A host who quits can choose **Continue** under **Host** to open the same session again, with its ground and its clock. Guests who join again find their ships in it. Freight, vehicles and fuel cells of a session start anew then. Solo saves stay separate.
 
-## Install and update on Mac
+## Install and update
 
-If you have a [configured launcher](../Tools/Launcher/README.md), open **Heliopause Launcher.app** and click **Install** once. The launcher verifies each release and offers **Play** when ready. **What to test** shows the changes for the selected build. Clicking another build number only switches the notes. **Restore** switches the installed game. With automatic updates enabled, reopening the launcher installs a new release when the game is closed. You can play an installed build offline. See [launcher setup](../Tools/Launcher/README.md) for the local feed and release commands.
+### Windows
+
+Use 64-bit Windows 10 or 11 and a graphics card with Direct3D 12 feature level 12.1 or Vulkan support.
+
+1. Download [HeliopauseSetup.exe](https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe) and open it. If Windows blocks it, keep your security settings in place and report the exact message.
+2. Choose **Install**. The launcher installs for your account and adds Heliopause to the Start menu and desktop. The first download needs an internet connection.
+3. Choose **Play**. Include the four-digit build number in feedback so we can reproduce it on the same version.
+
+Reopen Heliopause to check for updates. **What is new** lists changes for the displayed build. The launcher downloads changed pieces and waits for you to close the game before finishing an update. **Pause** suspends the transfer and **Go on** resumes it. You can play an installed build offline.
+
+If an update causes trouble, **Back to build** restores the previous game when one is available. **Something is wrong** saves a diagnostic ZIP on your desktop. Review it before sharing. The launcher does not send it automatically.
+
+Uninstall Heliopause through Windows Settings under Apps. Saved games stay on the computer. See the [updater source](../Tools/Updater/README.md) for implementation and build details.
+
+### Mac local builds
+
+If you use the [local Mac launcher](../Tools/Launcher/README.md), open **Heliopause Launcher.app** and choose **Install**, then **Play**. With **Auto-update on open** enabled, reopening the launcher updates the game when it is closed. **What to test** shows the selected build's notes. **Restore** switches the installed build.

@@ -2,6 +2,10 @@
 
 A first-person space exploration and survival game built in Unity. **Work in progress.**
 
+**[Download for Windows x64](https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe)** · [Installation guide](docs/flight-guide.md#install-and-update) · [GitHub Releases](https://github.com/madebywelch/heliopause/releases)
+
+Open **HeliopauseSetup.exe**, choose **Install**, then **Play**. The launcher downloads the game and checks for updates each time you open it. Updates reuse the parts of the game you already have.
+
 ![Kestrel in orbit above the sunlit edge of Vesper](docs/images/kestrel.webp)
 
 Your ship is also your home. Set a course from the helm and walk back to the galley while the engines run. On the ground, listen to rain on the hull as a storm moves across the valley.
@@ -13,7 +17,7 @@ Carry a storm recorder to Ochre in Kestrel, or load the hold of the Dray with a 
   <img src="docs/images/ochre.webp" width="49%" alt="A sail-backed grazer feeding in the orange undergrowth on Ochre">
 </p>
 
-## Run the game
+## Run from source
 
 1. Open the repository folder in Unity Hub with **Unity 6000.7.1f1**.
 2. Open [Heliopause.unity](Assets/Scenes/Heliopause.unity) and press **Play**. Choose **New session** to start on Vesper.

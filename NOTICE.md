@@ -30,6 +30,12 @@ Music, recordings and sound effects are separate from the code license. The deve
 
 Third-party material retains its own terms. This includes Unity software and package content, the bundled TextMesh Pro resources and shaders, [Liberation Sans](Assets/TextMesh%20Pro/Fonts/LiberationSans%20-%20OFL.txt) and [Poly Haven textures](https://polyhaven.com/license). Poly Haven assets remain available under CC0.
 
+### Windows and Mac launcher
+
+The [launcher](Tools/Updater/) bundles Inter Regular and SemiBold. Copyright (c) 2016 The Inter Project Authors. The [SIL Open Font License 1.1](Tools/Updater/assets/Inter-OFL.txt) covers both fonts.
+
+The [Rust dependencies](Tools/Updater/Cargo.toml) retain their respective licenses. [Cargo.lock](Tools/Updater/Cargo.lock) lists the resolved versions.
+
 ### OpenCitizen
 
 The cloud forms and cloud noise in [CloudField.hlsl](Assets/Heliopause/Shaders/CloudField.hlsl) and [CloudNoise.hlsl](Assets/Heliopause/Shaders/CloudNoise.hlsl), and the dunes in [Tools/Dunes/dunes.cpp](Tools/Dunes/dunes.cpp), [Dunes.cs](Assets/Heliopause/Runtime/Dunes.cs) and [Dunes.hlsl](Assets/Heliopause/Shaders/Dunes.hlsl), are adapted from [OpenCitizen](https://github.com/adamkutak/openCitizen). Its source code is available under the following license. None of its art, data or media is used.

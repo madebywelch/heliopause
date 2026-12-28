@@ -1,0 +1,36 @@
+#!/bin/bash
+# build.sh [OUT] : builds both launchers into OUT, HeliopauseSetup.exe and "Heliopause Launcher.app". Needs `source TOOLS/env`, see tools.sh.
+# SIGN_AS names a Developer ID for the Mac launcher. Without it the signature is only valid on paper (ad hoc).
+set -euo pipefail
+cd "$(dirname "$0")"; . ./settings.sh
+out=${1:-../../Build/Launcher}; mkdir -p "$out"; out=$(cd "$out" && pwd -P)
+[[ "$FEED_URL" == https://* && "$FEED_URL" != */ ]] || { echo 'Set FEED_URL in settings.sh first. It begins with https:// and has no slash at the end.' >&2; exit 1; }
+[[ -z "$SECOND_URL" || "$SECOND_URL" == https://* ]] || { echo 'SECOND_URL in settings.sh begins with https://' >&2; exit 1; }
+FEED_URL="$FEED_URL${SECOND_URL:+ $SECOND_URL}"
+PUBLIC_KEY=${PUBLIC_KEY:-$(paste -sd ' ' release.pub 2>/dev/null || true)}
+[[ "$PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=(\ [A-Za-z0-9+/]{43}=)*$ ]] || { echo 'There is no release.pub. Run make-key.sh once.' >&2; exit 1; }
+export FEED_URL PUBLIC_KEY MACOSX_DEPLOYMENT_TARGET=12.0
+export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=x86_64-w64-mingw32-clang CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS='-C target-feature=+crt-static'
+number=$(sed -nE 's/^version = "([0-9]+)\..*/\1/p' Cargo.toml | head -1)
+# FEATURES=sample makes launchers for tests. publish.sh refuses them.
+cargo build --release --locked --bin Heliopause --features "${FEATURES:-}" --target x86_64-pc-windows-gnullvm --target aarch64-apple-darwin
+cp target/x86_64-pc-windows-gnullvm/release/Heliopause.exe "$out/HeliopauseSetup.exe"
+
+app="$out/Heliopause Launcher.app"; rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp target/aarch64-apple-darwin/release/Heliopause "$app/Contents/MacOS/"
+cp mac/Heliopause.icns "$app/Contents/Resources/"
+plist="$app/Contents/Info.plist"; plutil -create xml1 "$plist"
+put() { plutil -insert "$1" -string "$2" "$plist"; }
+put CFBundleIdentifier com.madebywelch.heliopause.launcher
+put CFBundleName 'Heliopause Launcher'
+put CFBundleExecutable Heliopause
+put CFBundleIconFile Heliopause
+put CFBundlePackageType APPL
+put CFBundleShortVersionString "$number"
+put CFBundleVersion "$number"
+put LSMinimumSystemVersion 12.0
+put NSHumanReadableCopyright madebywelch
+plutil -insert NSHighResolutionCapable -bool true "$plist"
+if [[ -n "${SIGN_AS:-}" ]]; then codesign --force --options runtime --timestamp --sign "$SIGN_AS" "$app"; else codesign --force --options runtime --timestamp=none --sign - "$app"; fi
+codesign --verify --strict "$app"
+ls -l "$out/HeliopauseSetup.exe" "$app/Contents/MacOS/Heliopause" | awk '{printf "%.1f MB  ", $5/1e6; $1=$2=$3=$4=$5=$6=$7=$8=""; print}'

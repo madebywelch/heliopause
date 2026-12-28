@@ -1,0 +1,93 @@
+[package]
+name = "heliopause-launcher"
+# The first number is the number of the launcher. Raise it for every launcher that is published.
+version = "1.0.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+
+[lib]
+name = "launcher"
+path = "src/lib.rs"
+
+[[bin]]
+name = "Heliopause"
+path = "src/main.rs"
+
+[[bin]]
+name = "publish"
+path = "src/publish.rs"
+required-features = ["publish"]
+
+[features]
+# The tool that writes a feed. Only ever built on the Mac that publishes.
+publish = ["dep:zstd", "dep:getrandom", "dep:sha2"]
+# For tests and pictures only: address, key and folder from the environment, and http to this machine.
+sample = []
+
+[dependencies]
+ab_glyph = "0.2"
+base64 = "0.22"
+blake3 = { version = "1", default-features = false, features = ["std", "pure"] }
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+flate2 = "1"
+ruzstd = { version = "0.8", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+softbuffer = { version = "0.4", default-features = false }
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+zune-jpeg = "0.4"
+getrandom = { version = "0.3", optional = true }
+sha2 = { version = "0.10", default-features = false, optional = true }
+zstd = { version = "0.13", optional = true, default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Security", "Win32_Graphics_Gdi", "Win32_Networking_WinHttp", "Win32_Storage_FileSystem", "Win32_System_Com",
+    "Win32_System_Diagnostics_ToolHelp", "Win32_System_Registry", "Win32_System_SystemInformation",
+    "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.release.package.blake3]
+opt-level = 3
+[profile.release.package.ruzstd]
+opt-level = 3
+[profile.release.package.tiny-skia]
+opt-level = 3
+
+[[test]]
+name = "update"
+required-features = ["sample"]
+
+[[test]]
+name = "hosts"
+required-features = ["sample"]
+
+[[test]]
+name = "storm"
+required-features = ["sample"]
+
+[[test]]
+name = "starter"
+required-features = ["sample"]
+
+[[test]]
+name = "shelf"
+required-features = ["publish", "sample"]
+
+[[test]]
+name = "real"
+required-features = ["publish", "sample"]

@@ -1,4 +1,6 @@
-# Mac launcher
+# Local Mac launcher
+
+For the Windows installer and the Rust publisher, see the [cross-platform updater](../Updater/README.md). This directory contains the earlier Swift launcher and its local Mac test feed.
 
 Open **Heliopause Launcher.app**. A fresh Mac needs **Install** once. The launcher checks the feed each time it opens. **Auto-update on open** installs a newer build when the game is closed. Click **Check for updates** for a manual check. A failed update leaves the current game available to play.
 
