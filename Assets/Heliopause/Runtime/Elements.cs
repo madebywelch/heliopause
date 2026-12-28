@@ -111,6 +111,8 @@ namespace Heliopause
                 // Water to the hips cools the suit like a tunnel does.
                 roof=Mathf.Max(roof,Mathf.InverseLerp(.3f,1.1f,Mathf.Max(game.Feet?.Water??0,game.Waters.Eye>0?2:0)));
                 Felt=WorldClimate.Felt(Open,Mathf.Max(mean,-60),shade && sun.Direction.y>0?1:0,roof);
+                if(world==2 && game.Fauna?.Hearths is { } homes)
+                    Felt=Mathf.Lerp(Felt,25,homes.Warmth(game.transform.position));
             }
             else Felt=Outdoors;
         }

@@ -687,7 +687,8 @@ namespace Heliopause
         {
             draw&=SystemInfo.supportsInstancing;
             if(disposed) return;
-            if(game.InOrbit || game.Route.Active || game.OverGround>Ceiling || game.Lost || !HasFauna(World))
+            Tend(dt,draw);
+            if(game.InOrbit || game.Route.Active || game.OverGround>Ceiling || game.Lost || !HasHerds(World))
             {
                 if(world!=-1) Clear();
                 if(dt>0) Detector.Tick(game,this,dt);
@@ -841,6 +842,8 @@ namespace Heliopause
         {
             if(disposed) return;
             Clear();
+            Hearths?.Dispose();
+            Hearths=null;
             models.Dispose();
             disposed=true;
         }

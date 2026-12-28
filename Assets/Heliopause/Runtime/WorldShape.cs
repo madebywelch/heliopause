@@ -57,7 +57,9 @@ namespace Heliopause
         public static bool HasSea(int world) => Bodies[world].Sea;
         // Plants and animals belong to the world that made them. A world without its
         // own is bare: no field grows, no ground is painted green, nobody lives there.
-        public static bool HasFauna(int world) => Bodies[world].Fauna;
+        internal static bool HasHerds(int world) => Bodies[world].Fauna;
+        internal static bool HasKeepers(int world) => world==2;
+        public static bool HasFauna(int world) => HasHerds(world) || HasKeepers(world);
         public static bool HasLife(int world) => Bodies[world].Flora || HasFauna(world);
         public static int Parent(int world) => Bodies[world].Parent;
         public static int Host(int world) => Bodies[world].Host;

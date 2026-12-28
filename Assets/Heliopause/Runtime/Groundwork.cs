@@ -34,6 +34,7 @@ namespace Heliopause
             readonly Action cut, bake;
             internal List<Vector3> footprint = new();
             LandingSite.Claims claims;
+            readonly HearthRange[] hearths = new HearthRange[4];
             Vector3 clearing; // Middle and radius of a level place without rock
             float[] heights, cuts;
             Cell cell;
@@ -90,6 +91,7 @@ namespace Heliopause
                 (heights, cuts, land, sunk, desert) = (tile.heights, tile.cuts, tile.land, tile.sunk, tile.desert);
                 double east = x0 * (double)Side, north = z0 * (double)Side;
                 claims = LandingSite.Near(east + Side * .5, north + Side * .5, Side * .75f);
+                HearthRange.Protect(east, north, hearths);
                 ImpactField.Gather(east, north, strokes);
                 Survey(tile, east, north);
             }
@@ -623,6 +625,11 @@ namespace Heliopause
             internal bool Taken(float x, float z, float radius)
             {
                 if (claims != null && claims.Clear(x0 * (double)Side + x, z0 * (double)Side + z, radius)) return true;
+                foreach (var site in hearths)
+                {
+                    if (site == null) break;
+                    if (site.Occupied(x0 * (double)Side + x, z0 * (double)Side + z, radius)) return true;
+                }
                 if (clearing.z == 0) return false;
                 float dx = x - clearing.x, dz = z - clearing.y, turn = Mathf.Atan2(dz, dx);
                 float edge = clearing.z + radius + 1.6f * Mathf.Sin(3 * turn + x0) + 1.1f * Mathf.Sin(7 * turn + z0);

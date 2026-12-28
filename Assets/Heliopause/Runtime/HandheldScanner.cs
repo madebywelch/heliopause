@@ -25,6 +25,8 @@ namespace Heliopause
         public bool Aiming { get; private set; }
         public string Name { get; private set; }
         public string Detail { get; private set; }
+        // Readings without a full ecology, animal or mineral profile.
+        internal string Family { get; private set; }
         public float Distance { get; private set; }
         public FloraEcology? Plant { get; private set; }
         public float Remaining { get; private set; }
@@ -69,7 +71,7 @@ namespace Heliopause
         {
             aimedAnimal=null;
             Aiming=aiming;
-            Name=Detail=null;
+            Name=Detail=Family=null;
             Distance=Remaining=Away=Limit=Certainty=0;
             State=Verdict.None;
             Blocker=Lookout.Obstacle.None;
@@ -204,6 +206,11 @@ namespace Heliopause
         static bool Readable(Expedition game,Ray ray)
         {
             var (land,marine,distance,_)=Body(game,ray);
+            if(game.Fauna.Hearths is { } hearths && hearths.Read(ray,Horizon,out int keeper,out float at,out _))
+            {
+                var view=game.Lookout.Look(ray,at);
+                return view.Distance>=at-.05f && at<=Reach(keeper>=0?.48f:4,Magnify(Inventory.Zoomed),1,view.Clarity);
+            }
             if(land<0 && marine<0) return false;
             var sight=game.Lookout.Look(ray,distance);
             return sight.Clear && distance<=Reach(Size(game,land,marine),Magnify(Inventory.Zoomed),1,sight.Clarity);
@@ -223,12 +230,23 @@ namespace Heliopause
                 if(rangeToLeaves<limit)
                 {
                     Distance=Away=rangeToLeaves;
+                    Family="FLORA";
                     Name="Atrium fern";
                     Detail="Cultivated";
                     State=Verdict.Read;
                     Certainty=1;
                     return;
                 }
+            }
+            if(surface && game.Fauna.Hearths is { } hearths &&
+                hearths.Read(ray,limit,out int keeper,out float at,out string activity))
+            {
+                if(!Settle(at,keeper>=0?.48f:4,magnification,sight.Clarity)) return;
+                (Family,Name)=keeper>=0?("FAUNA","Hearthkeeper"):("HABITAT","Keeper hearth");
+                if(keeper>=0) aimedAnimal=hearths[keeper].Id;
+                Distance=at;
+                Detail=activity;
+                return;
             }
             // Resolve the nearest visible surface before copying any attributes.
             // Marine and terrestrial IDs are separate namespaces.
@@ -305,13 +323,13 @@ namespace Heliopause
                 if(!flora) flora=game.weather.GetComponent<FloraField>();
                 if(flora && flora.Opening(east,north,out var plant,out bool down))
                 {
-                    (Name,Detail)=(plant,down?"Drawn into the ground":"The mouth of its tube");
+                    (Family,Name,Detail)=("FLORA",plant,down?"Drawn into the ground":"The mouth of its tube");
                     Read(limit);
                     return;
                 }
-                if(OceanWorld.HasFauna(OceanWorld.World) && game.Fauna.Colonies.Opening(east,north,out down))
+                if(OceanWorld.HasHerds(OceanWorld.World) && game.Fauna.Colonies.Opening(east,north,out down))
                 {
-                    (Name,Detail)=("Stonepip burrow",down?"Stopped from within. They sleep":"Somebody is at home");
+                    (Family,Name,Detail)=("HABITAT","Stonepip burrow",down?"Stopped from within. They sleep":"Somebody is at home");
                     Read(limit);
                     return;
                 }

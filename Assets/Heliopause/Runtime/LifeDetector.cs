@@ -237,14 +237,16 @@ namespace Heliopause
             (tracks,prior)=(prior,tracks);
             int previous=Count;
             Count=0;
-            int total=fauna.Count+(game.Marine?.Count??0);
+            int regular=fauna.Count+(game.Marine?.Count??0);
+            int total=Mathf.Min(Capacity,regular+(fauna.Hearths?.Count??0));
             for(int i=0;i<total;i++)
             {
-                bool marine=i>=fauna.Count;
-                var animal=marine?default:fauna[i];
+                bool keeper=i>=regular, marine=i>=fauna.Count && !keeper;
+                var worker=keeper?fauna.Hearths[i-regular]:default;
+                var animal=marine || keeper?default:fauna[i];
                 var swimmer=marine?game.Marine[i-fauna.Count]:default;
-                uint id=marine?swimmer.Id:animal.Id;
-                var relative=(marine?swimmer.Position:animal.Position)-eye;
+                uint id=keeper?worker.Id:marine?swimmer.Id:animal.Id;
+                var relative=(keeper?worker.Position:marine?swimmer.Position:animal.Position)-eye;
                 float distance2=relative.sqrMagnitude;
                 if(!(distance2<=range*range)) continue;
                 int j=0;
@@ -254,21 +256,21 @@ namespace Heliopause
                 var offset=pose*relative;
                 if(Mathf.Repeat(azimuth-Compass(offset),360)<arc)
                 {
-                    var target=marine?swimmer.Position:Chest(animal,up);
+                    var target=keeper?worker.Position:marine?swimmer.Position:Chest(animal,up);
                     if(!Visible(game,target,eye,handheld,ref synced)) continue;
                     track.HasPrevious=known;
                     track.lastEast=track.east;
                     track.lastNorth=track.north;
-                    track.east=marine?swimmer.East:animal.East;
-                    track.north=marine?swimmer.North:animal.North;
+                    track.east=keeper?worker.East:marine?swimmer.East:animal.East;
+                    track.north=keeper?worker.North:marine?swimmer.North:animal.North;
                     track.height=height+offset.y;
                     track.Id=id;
                     track.Marine=marine;
                     track.Depth=swimmer.Depth;
-                    track.Name=distance2<=IdentificationRange*IdentificationRange?(marine?swimmer.Name:animal.Name):null;
-                    track.Activity=track.Name==null?null:marine?swimmer.Activity:Observe(animal);
-                    track.Animal=track.Name==null || marine?null:Describe(animal);
-                    track.Heading=Compass(pose*(marine?swimmer.Forward:animal.Forward));
+                    track.Name=distance2<=IdentificationRange*IdentificationRange?(keeper?"Hearthkeeper":marine?swimmer.Name:animal.Name):null;
+                    track.Activity=track.Name==null?null:keeper?worker.Activity:marine?swimmer.Activity:Observe(animal);
+                    track.Animal=track.Name==null || marine || keeper?null:Describe(animal);
+                    track.Heading=Compass(pose*(keeper?worker.Forward:marine?swimmer.Forward:animal.Forward));
                     track.Course=track.Heading;
                     if(marine && swimmer.Speed>.05f)
                         track.Course=Compass(new Vector3(swimmer.course.x,0,swimmer.course.y));
@@ -281,7 +283,7 @@ namespace Heliopause
                         var step=forward*animal.Travel.y+right*animal.Travel.x;
                         track.Course=Mathf.Repeat(Mathf.Atan2(step.x,step.y)*Mathf.Rad2Deg,360);
                     }
-                    track.Speed=marine?swimmer.Speed:animal.Speed;
+                    track.Speed=keeper?worker.Speed:marine?swimmer.Speed:animal.Speed;
                     track.Age=0;
                 }
                 else

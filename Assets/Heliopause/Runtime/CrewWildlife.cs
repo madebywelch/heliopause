@@ -10,7 +10,7 @@ namespace Heliopause
     internal sealed class CrewWildlife : CrewReplica
     {
         // Two players at one water see one herd, from either bank.
-        internal const float AuthorityRadius=340;
+        internal const float AuthorityRadius=340,Fresh=.8f;
         const float Calm=.25f, Alarmed=.1f; // Seconds between two reports of a herd
         internal const int Bytes=48;        // For one animal
         const byte None=255, Unsaid=254;    // A companion that is nobody, or not in this packet
@@ -208,6 +208,12 @@ namespace Heliopause
 
         internal override Verdict Receive(int source,BinaryReader reader)
         {
+            if(OceanWorld.HasKeepers(reader.ReadByte()))
+            {
+                var local=OceanWorld.HasKeepers(OceanWorld.World) && source==Authority(crew.LocalPeer,AuthorityRadius);
+                return HearthField.ReadAlarms(reader,local?game.Fauna?.Hearths:null,game.EcologyTime);
+            }
+            reader.BaseStream.Position--;
             var verdict=Decode(reader,incoming,out int body,out uint seed,out bool whole,out var frame,out int size);
             if(verdict!=Verdict.Applied) return verdict;
             if(body!=OceanWorld.World || seed!=OceanWorld.Seed(body) ||
@@ -272,6 +278,14 @@ namespace Heliopause
                     break;
                 }
             if(!audience) return;
+            if(OceanWorld.HasKeepers(OceanWorld.World))
+            {
+                if(game.Fauna.Hearths is not { Active:>0 } field) return;
+                using var sample=new MemoryStream(64);
+                using var alarms=new BinaryWriter(sample);
+                if(field.WriteAlarms(alarms,whole,game.EcologyTime)) Send(sample.ToArray());
+                return;
+            }
             using var stream=new MemoryStream(2560);
             using var writer=new BinaryWriter(stream);
             if(game.Fauna.WriteHerd(writer,whole)) Send(stream.ToArray());
@@ -279,7 +293,7 @@ namespace Heliopause
 
         internal bool Follow(FaunaField field,float dt)
         {
-            Following=owner>=0 && world==OceanWorld.World && Time.unscaledTime-received<.8f &&
+            Following=owner>=0 && world==OceanWorld.World && Time.unscaledTime-received<Fresh &&
                 owner==Authority(crew.LocalPeer,AuthorityRadius);
             if(!Following) { owner=-1; return false; }
             field.FollowHerd(current,count,dt,fresh);

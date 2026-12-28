@@ -403,8 +403,80 @@ namespace Heliopause
             yield return Settle(site);
         }
 
+        // Repeat on a fresh bank as a joining pilot would. This writes
+        // only to memory, never to a journey or the live ground journal.
+        void HearthProof()
+        {
+            int world=OceanWorld.World;
+            OceanWorld.World=2;
+            try
+            {
+                if(!Note(HearthRange.Find(1322,13980,out var a),"Lumen hearth in the Duskmantle belt",true)) return;
+                if(!Note(HearthRange.Find(1322,13980,out var b),"Same bank found twice",true)) return;
+                var roof=new HearthShell(a);
+                var second=new HearthShell(b);
+                bool match=a.Seed==b.Seed && a.East==b.East && a.North==b.North && a.Height==b.Height;
+                bool clear=true, doors=true;
+                int loads=0;
+                for(int i=0;i<8;i++) for(float at=0;at<a.Length(i);at+=.5f)
+                {
+                    var p=a.Trail(i,at);
+                    match&=p==b.Trail(i,at);
+                    clear&=a.Height+p.y>1.79f;
+                }
+                for(int minute=0;minute<308*60;minute++)
+                {
+                    uint found=0;
+                    float hour=minute/60f;
+                    for(int i=0;i<8;i++)
+                    {
+                        if(!a.Keeper(i,minute*60,hour,4,out _,out var pose,out _,out int id)) continue;
+                        if((found&(1u<<id))!=0 || a.Plug(i,hour)>.0001f) doors=false;
+                        found|=1u<<id;
+                        if(pose==KeeperPose.Carry) loads++;
+                    }
+                }
+                Note(clear && doors && loads>0,"Dry trails and unique shifts under open plugs over 308 h");
+                int[] limits={30000,2000,200};
+                for(int i=0;i<3;i++)
+                {
+                    var mesh=roof.Body(i);
+                    var repeat=second.Body(i);
+                    match&=mesh.vertices.SequenceEqual(repeat.vertices) && mesh.triangles.SequenceEqual(repeat.triangles);
+                    Note(mesh.GetIndexCount(0)/3<=limits[i],$"Hearth LOD {i}: {mesh.GetIndexCount(0)/3} triangles");
+                    Object.Destroy(mesh);
+                    Object.Destroy(repeat);
+                }
+                Note(match,"Second survey reproduces terrain, trails, vents and thatch");
+                var entries=new List<GroundRecord>();
+                var wound=new HearthWound();
+                entries.Add(new GroundRecord(2,new GroundChange(GroundKind.Dig,a.East+1,a.Height,a.North,default,.25f,100)));
+                wound.Read(a,roof,entries);
+                Note(wound.Burst(100)==1 && wound.Burst(200)==0 && wound.Mending(150) &&
+                    wound.Hole(150)>0 && wound.Hole(1900)==0,"A small hole vents first and closes within half an hour");
+                entries.Add(new GroundRecord(2,new GroundChange(GroundKind.Dig,a.East,a.Height,a.North,default,4,2200)));
+                wound.Read(a,roof,entries);
+                using var bytes=new MemoryStream();
+                var output=new BinaryWriter(bytes);
+                foreach(var row in entries) row.Write(output);
+                output.Flush();
+                bytes.Position=0;
+                using var input=new BinaryReader(bytes);
+                var peer=new List<GroundRecord>();
+                var marks=new int[OceanWorld.WorldCount];
+                while(bytes.Position<bytes.Length && GroundRecord.Read(input,marks,out var entry)) peer.Add(entry);
+                var replay=new HearthWound();
+                replay.Read(b,second,peer);
+                Note(peer.Count==2 && replay.At==wound.At && replay.Heat(2200)==1 &&
+                    replay.Heat(2200+216000)==.5f && replay.Heat(2200+432000)==0,
+                    "Crew terrain bytes replay five days of cooling");
+            }
+            finally { OceanWorld.World=world; }
+        }
+
         IEnumerator Bare()
         {
+            HearthProof();
             Note(PlantLine.Mantle(-7)==0 && PlantLine.Mantle(-3)==1 && PlantLine.Mantle(15)==1 &&
                 PlantLine.Mantle(18)==0 && Mathf.Abs(PlantLine.Mantle(-5)-.5f)<.001f,
                 "Duskmantle follows the mean climate at both limits of its range");

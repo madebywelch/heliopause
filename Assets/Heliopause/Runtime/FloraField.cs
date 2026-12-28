@@ -693,6 +693,7 @@ namespace Heliopause
                 int row=a/n,col=a%n;
                 uint lineageSite=RootOffset(world,species,i,j,a,n,spacing,out uint state,out float u,out float v);
                 double e=x+u,b=z+v;
+                if(world==2 && species==3 && game?.Fauna?.Hearths?.Worn(e,b)==true) continue;
                 float growth=Habitat.Regrowth(e,b,species);
                 if(growth<=.09f || Scoured(e,b) || !Ground(e,b,species,out var y,out var normal)) continue;
                 // Metal in the soil keeps most plants off the line of a vein.

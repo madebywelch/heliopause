@@ -747,7 +747,7 @@ namespace Heliopause
             }
             else
             {
-                Title("FLORA","",scan.Name,Cyan);
+                Title(scan.Family,"",scan.Name,Cyan);
                 p.Text(-82,-7,scan.Detail,11,Cyan,false,164);
             }
         }

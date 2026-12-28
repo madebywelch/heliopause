@@ -178,24 +178,75 @@ float CanopyHabitat(float3 root, float h, float3 normal, out float soil, out flo
         *smoothstep(arid?.40:.53,arid?.44:.57,water);
 }
 
-float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float distanceToEye, float4 region, float2 bands, float3 hold)
+// The last tidewillow mesh has a high, narrow curtain of fronds. A
+// footprint painted flat on the soil collapses to a line at low angles.
+// Project the crown onto the eye ray and keep its root in the site grid.
+static const float WillowHeight = 5.6;
+float3 Willow(float3 floorColor, float3 eye, float3 normal, float2 delta, float2 site,
+              float growth, float standing, float variant, float pixel)
 {
-    // Match the ellipsoidal reach of the last 3D tree mesh. The regional
-    // terrain and horizon handle the final blend at the top of the approach.
-    float reach = length(float3(xz-_CanopyEye.xz,(h-_CanopyEye.y)*_CanopyEye.w));
+    // At half a cell the four-site search changes neighbours. Even a
+    // fully jittered root on the departing side is at least .60 cells off.
+    standing *= 1-smoothstep(.30,.60,length(delta)*_CanopyPatch.z);
+    float scale = (.62+.72*site.x)*growth;
+    float radius = 2.15*scale;
+    float bed = -dot(normal.xz,delta)/normal.y;
+    float3 offset = float3(delta.x,WillowHeight*(scale-1)+bed,delta.y);
+    float3 arm = (eye*dot(eye,offset)-offset)/radius;
+    arm.y *= .74;
+    // Merge the split edges once a pixel spans several branches.
+    float mip = clamp(log2(max(1,pixel*4)),0,3);
+    float4 frond = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+        arm*.24+float3(site,site.y),mip);
+    float3 tip = arm+float3(frond.g-.5,0,frond.r-.5)*.72;
+    tip.xz *= 1+.23*arm.y;
+    float radial = length(tip)+.93*(.50-frond.g)+.62*(.50-frond.r);
+    float blur = min(.36,pixel/radius);
+    float crown = (1-smoothstep(.63-blur,1.05+blur,radial))*standing;
+    float3 sun = TransformWorldToObjectDir(_MainLightPosition.xyz);
+    float3 n = normalize(arm+eye*sqrt(saturate(1-dot(arm,arm))));
+    // Thin sunlit fronds transmit light even on the shadowed side.
+    float light = saturate(.52+.33*arm.y+.39*dot(n,sun)+1.55*(frond.a-.5)+.52*(frond.g-.5));
+    float3 sunlit = lerp(float3(.073,.158,.048),float3(.125,.156,.041),saturate(variant*(2-variant)));
+    sunlit = lerp(sunlit,float3(.048,.140,.083),saturate(variant-1));
+    float3 leaves = lerp(float3(.007,.016,.009),sunlit,light*(.62+.38*light));
+    float shade = 1-smoothstep(.64,1.72,length(arm+.78*sun));
+    return lerp(floorColor*(1-.38*shade*standing),leaves,crown);
+}
+
+float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float distanceToEye,
+              float4 region, float2 bands, float3 hold, float altitude, bool willow)
+{
+    // Match the ellipsoidal reach of the last 3D tree mesh.
+    // Reach and shore clearance use sea level. Only the exposure of a root
+    // uses the rise above its valley on relief terrain.
+    float3 ray = float3(_CanopyEye.x-xz.x,_CanopyEye.y-altitude,_CanopyEye.z-xz.y);
+    float reach = length(ray*float3(1,_CanopyEye.w,1));
     float fade = smoothstep(.75*_CanopyPatch.w,_CanopyPatch.w,reach);
     fade *= smoothstep(.92,.95,normal.y);
-    fade *= smoothstep(.40,.60,h+_SurfDomain.x)*(1-smoothstep(44,49,h));
+    fade *= smoothstep(.40,.60,altitude+_SurfDomain.x)*(1-smoothstep(44,49,h));
     if (fade<=0 || _CanopyPatch.z<=0 || hold.x<=0) return rock;
 
-    float2 local = xz+_CanopyPatch.xy;
+    float2 shift = 0;
     float2 delta = 0, site = 0;
     float detail = 1-smoothstep(520,1180,distanceToEye);
+    float3 eye = ray*rsqrt(max(1,dot(ray,ray)));
+    if (willow)
+    {
+        // Intersect the ray with the average crown plane. At a grazing
+        // angle the stand reads as a mass before the intersection diverges.
+        float incidence = dot(eye,normal);
+        detail *= smoothstep(.06,.32,incidence);
+        shift = eye.xz*(WillowHeight*normal.y/max(.24,incidence));
+    }
     float fidelity = _CanopySpan>0 ? 1-smoothstep(_CanopyPatch.w,_CanopyPatch.w+62,reach) : 0;
-    fidelity *= 1-smoothstep(535,636,_TerrainFocus.z);
+    fidelity *= 1-smoothstep(535,636,willow ? abs(ray.y) : _TerrainFocus.z);
     float record = 0;
-    if (detail>0) delta = CanopyRoot(local,fidelity,site,record);
-    float3 root = p+PlanetVector(float3(delta.x,0,delta.y*_SphereEast.x))*detail;
+    if (detail>0) delta = CanopyRoot(xz+_CanopyPatch.xy+shift,fidelity,site,record);
+    float2 foot = delta+shift;
+    // The climate belongs to the chosen root even as its silhouette fades.
+    float anchor = willow ? smoothstep(0,.1,detail) : detail;
+    float3 root = p+PlanetVector(float3(foot.x,0,foot.y*_SphereEast.x))*anchor;
     float soil, stress;
     float suitable = CanopyHabitat(root,h,normal,soil,stress)*ForestDensity(region,bands,hold);
     float resolved = step(.5,record)*fidelity;
@@ -209,9 +260,16 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     float coverage = 2.64*growth*_CanopyPatch.z;
     float density = leafy*saturate(3.141593*coverage*coverage);
     float3 stand = _WorldVariant>2.5 ? float3(.14,.18,.195) : lerp(float3(.052,.107,.049),float3(.160,.045,.020),Biome(_WorldVariant));
+    if (willow) stand = float3(.021,.043,.022);
     float3 undergrowth = lerp(rock,stand,.55*density);
     float3 color = lerp(undergrowth,stand,.66*density);
-    if (detail>0)
+    if (willow && detail>0)
+    {
+        float variant = lerp(stress<-.06 ? 1 : stress>.07 ? 2 : 0,record-2,resolved);
+        float3 tree = Willow(undergrowth,eye,normal,delta,site,growth,standing,variant,distanceToEye/max(1,_ScaledScreenParams.y));
+        color = lerp(color,tree,detail);
+    }
+    else if (detail>0)
     {
         // Filter the edge of each spreading crown before the footprint
         // outgrows it. A common understorey holds the colour at distance.
@@ -254,7 +312,7 @@ float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u,
     float near = 1-smoothstep(520,1500,eye);
     float3 rock = HighlandGround(q,s,footprint,near,kind,climate,wood,hold);
     [branch] if (stained && _LodeMains>0) rock = HillStain(rock,p,xz,u.height,footprint,normal);
-    [branch] if (near>0) rock = lerp(rock,Canopy(rock,p,s.rise,xz,s.held,eye,kind,climate,hold),near*(1-wood));
+    [branch] if (near>0) rock = lerp(rock,Canopy(rock,p,s.rise,xz,s.held,eye,kind,climate,hold,s.height,true),near*(1-wood));
     [branch] if (SnowAbout(xz)) rock = SnowOnLand(rock,xz,q,u.height,normal,.7*kind.z,.5,footprint);
     return rock;
 }
@@ -290,7 +348,7 @@ float3 RegionalRock(float h, float footprint, float2 xz, float3 normal, bool sta
     [branch] if (stained && _LodeMains>0) rock = HillStain(rock,p,xz,h,footprint,normal);
     float grains = stained ? BlackSand(q,h) : 0;
     [branch] if (grains>0) rock = lerp(rock,float3(.045,.041,.055),grains*SandLaminae(p,h,footprint)*smoothstep(.80,.96,normal.y));
-    rock = Canopy(rock,p,h,xz,normal,distanceToEye,region,bands.xy,hold);
+    rock = Canopy(rock,p,h,xz,normal,distanceToEye,region,bands.xy,hold,h,false);
     [branch] if (SnowAbout(xz)) rock = SnowOnLand(rock,xz,q,h,normal,.7*region.z,detail,footprint);
     return rock;
 }

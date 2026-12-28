@@ -71,18 +71,20 @@ bool Cloudy(int2 p, int level)
 // same over both axes. The march leaps by it through clear air.
 float RowAt(int2 p, int level, int size)
 {
-    [loop] for (int i=0;i<Reach;i++)
-        if (p.x-i<0 || p.x+i>=size || Cloudy(p-int2(i,0),level) || Cloudy(p+int2(i,0),level)) return i;
-    return Reach;
+    // The first texel outside is treated as cloudy. Stop before loading it.
+    int limit = min(Reach,min(p.x+1,size-p.x));
+    [loop] for (int i=0;i<limit;i++)
+        if (Cloudy(p-int2(i,0),level) || Cloudy(p+int2(i,0),level)) return i;
+    return limit;
 }
 
 float ClearAt(int2 p, int level, int size)
 {
-    float best = Reach;
+    float best = min(Reach,min(p.y+1,size-p.y));
     [loop] for (int i=0;i<best;i++)
     {
-        float a = p.y-i<0 ? 0 : LOAD_TEXTURE2D_ARRAY(_CloudRow,p-int2(0,i),level).r;
-        float b = p.y+i>=size ? 0 : LOAD_TEXTURE2D_ARRAY(_CloudRow,p+int2(0,i),level).r;
+        float a = LOAD_TEXTURE2D_ARRAY(_CloudRow,p-int2(0,i),level).r;
+        float b = LOAD_TEXTURE2D_ARRAY(_CloudRow,p+int2(0,i),level).r;
         float row = min(a,b);
         best = min(best,sqrt(row*row+float(i*i)));
     }

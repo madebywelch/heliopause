@@ -106,19 +106,29 @@ float UplandHeight(float2 arc, float footprint)
 Upland ReadUpland(float2 arc, float3 n, float footprint)
 {
     float want = clamp(log2(max(4,footprint)*.25),0,UPLAND_LEVELS);
-    int level = int(want);
-    [loop] while (level<UPLAND_LEVELS && UplandEdge(arc,level)<8*float(1u<<uint(level))) level++;
-    [branch] if (level>=UPLAND_LEVELS) return UplandGlobe(n,footprint);
-    // Fade out by size and before the edge, so no level shows its border.
+    // A logical test need not short circuit on the GPU. The globe is not a
+    // slice of the array, so even a speculative edge read must stay in range.
+    int level = min(int(want),UPLAND_LEVELS-1);
+    [loop] while (level<UPLAND_LEVELS-1 && UplandEdge(arc,level)<8*float(1u<<uint(level))) level++;
     float texel = 4*float(1u<<uint(level));
-    float t = max(UplandBlend(want-level),1-saturate((UplandEdge(arc,level)-2*texel)/(80*texel)));
-    Upland o = UplandAt(arc,level);
-    [branch] if (t<=0) return o;
-    bool last = level+1>=UPLAND_LEVELS || UplandEdge(arc,level+1)<0;
-    Upland coarse;
-    [branch] if (last) coarse = UplandGlobe(n,footprint);
-    else coarse = UplandAt(arc,level+1);
-    return UplandMix(o,coarse,t);
+    float edge = UplandEdge(arc,level);
+    Upland o;
+    [branch] if (want>=UPLAND_LEVELS || edge<2*texel) o = UplandGlobe(n,footprint);
+    else
+    {
+        o = UplandAt(arc,level);
+        // Fade out by size and before the edge, so no level shows its border.
+        float t = max(UplandBlend(want-level),1-saturate((edge-2*texel)/(80*texel)));
+        [branch] if (t>0)
+        {
+            int next = min(level+1,UPLAND_LEVELS-1);
+            Upland coarse;
+            [branch] if (next==level || UplandEdge(arc,next)<0) coarse = UplandGlobe(n,footprint);
+            else coarse = UplandAt(arc,next);
+            o = UplandMix(o,coarse,t);
+        }
+    }
+    return o;
 }
 
 // Arc metres from the ship to a point of the unit sphere.

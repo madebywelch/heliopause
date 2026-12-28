@@ -2294,38 +2294,34 @@ namespace Heliopause
         static IEnumerator Specimen(int species,Vector3 spot,Vector3 light)
         {
             var pose=new FaunaContact{Species=species,Id=7,Scale=1,Speed=1.1f,Phase=1.1f,Alarm=.2f,
-                Travel=Vector2.up,Normal=Vector3.up,Position=Ground(spot)};
+                Travel=Vector2.up,Normal=Vector3.up};
             string name=pose.Name.ToLowerInvariant();
             if(!Array.Exists(new[]{"","-near","-face","-feet","-backlit"},v=>Wanted(name+v))) yield break;
+            pose.Position=Ground(spot);
             var flank=new Vector3(light.x,0,light.z).normalized;
             pose.Forward=Quaternion.Euler(0,70,0)*flank;
-            var type=typeof(FaunaContact).Assembly.GetType("Heliopause.FaunaModels");
-            var models=Activator.CreateInstance(type,true);
-            var draw=type.GetMethod("Draw",new[]{typeof(FaunaContact).MakeByRefType(),typeof(bool),typeof(float)});
-            var flush=type.GetMethod("Flush");
-            var foot=type.GetMethod("Foot",new[]{typeof(FaunaContact).MakeByRefType(),typeof(int)});
-            int feet=2*((Array)Shape(species).GetType().GetField("Feet").GetValue(Shape(species))).Length;
+            var build=FaunaModels.Build(species);
+            int feet=2*build.Feet.Length;
             var facing=Quaternion.LookRotation(pose.Forward);
             for(int i=0;i<feet;i++)
             {
-                var sole=(Vector3)foot.Invoke(null,new object[]{pose,i});
+                var sole=FaunaModels.Foot(pose,i);
                 float rise=Mathf.Clamp(Ground(pose.Position+facing*new Vector3(sole.x,0,sole.z)).y-pose.Position.y,-.16f,.16f);
                 if(i<4) pose.Soles[i]=rise; else pose.RearSoles[i-4]=rise;
             }
+            var models=new FaunaModels();
             IEnumerator Stand()
             {
                 while(true)
                 {
-                    draw.Invoke(models,new object[]{pose,true,1.7f});
-                    flush.Invoke(models,null);
+                    models.Draw(pose,true,1.7f);
+                    models.Flush();
                     yield return null;
                 }
             }
             var stand=game.StartCoroutine(Stand());
-            var build=Shape(species);
             // Frame the body by its ribs and the face by its skull.
-            Vector3 Of(string field)=>(Vector3)build.GetType().GetField(field).GetValue(build);
-            Vector3 chest=Of("Chest"),skull=Of("Head");
+            Vector3 chest=build.Chest,skull=build.Head;
             var middle=pose.Position+Vector3.up*(.35f+.42f*chest.y);
             float back=species is 2 or 3?1.22f:1;
             yield return Shot(name,middle+(flank*2.9f+pose.Forward*1.5f+Vector3.up*.75f)*back,middle+Vector3.up*(species==2?.35f:0),50);
@@ -2335,41 +2331,29 @@ namespace Heliopause
             yield return Shot(name+"-feet",pose.Position+flank*.95f+pose.Forward*1.15f+Vector3.up*.42f,pose.Position+pose.Forward*.45f+Vector3.up*.16f,40);
             yield return Shot(name+"-backlit",middle-flank*2.6f+pose.Forward*1.6f+Vector3.up*.3f,middle+Vector3.up*.2f,50);
             game.StopCoroutine(stand);
-            type.GetMethod("Dispose").Invoke(models,null);
+            models.Dispose();
         }
-
-        static object Shape(int species) =>
-            ((Array)typeof(FaunaContact).Assembly.GetType("Heliopause.FaunaBuild").GetField("All").GetValue(null)).GetValue(species);
 
         // One sculpted animal run through a motion in front of a still camera.
         // Saves ten frames, label-0 to label-9, and measures how far each loaded
         // hoof strays from where it landed.
         static IEnumerator Motion(int species,string label,Vector3 spot,Vector3 light,float span,Func<float,FaunaContact,FaunaContact> direct,float lead=2.4f)
         {
-            if(species>0) label=((string)Shape(species).GetType().GetField("Name").GetValue(Shape(species))).ToLowerInvariant()+"-"+label;
+            if(species>0) label=FaunaModels.Build(species).Name.ToLowerInvariant()+"-"+label;
             if(!Wanted(label)) yield break;
             const float step=1f/60;
-            var assembly=typeof(FaunaContact).Assembly;
-            var type=assembly.GetType("Heliopause.FaunaModels");
-            var models=Activator.CreateInstance(type,true);
-            var draw=type.GetMethod("Draw",new[]{typeof(FaunaContact).MakeByRefType(),typeof(bool),typeof(float)});
-            var flush=type.GetMethod("Flush");
-            var stance=type.GetMethod("Stance",Static);
-            var foot=type.GetMethod("Foot",new[]{typeof(FaunaContact).MakeByRefType(),typeof(int)});
-            var stride=typeof(FaunaContact).GetMethod("AdvanceStride",Instance);
-            var up=typeof(FaunaContact).GetField("Up",Instance);
+            var build=FaunaModels.Build(species);
             var flank=new Vector3(light.x,0,light.z).normalized;
             var along=Quaternion.Euler(0,90,0)*flank;
             var middle=Ground(spot);
-            object boxed=new FaunaContact{Species=species,Id=7,Scale=1,Normal=Vector3.up,Travel=Vector2.up,Forward=along,Position=middle};
-            up.SetValue(boxed,Vector3.up);
+            var models=new FaunaModels();
+            var pose=new FaunaContact{Species=species,Id=7,Scale=1,Normal=Vector3.up,Up=Vector3.up,Travel=Vector2.up,Forward=along,Position=middle};
             float clock=20;
-            var pose=(FaunaContact)boxed;
             var probe=direct(0,pose);
             pose.Position=middle-along*(probe.Speed*(lead+span*.5f));
             game.enabled=false;
             Time.timeScale=1;
-            int feet=2*((Array)Shape(species).GetType().GetField("Feet").GetValue(Shape(species))).Length;
+            int feet=2*build.Feet.Length;
             string[] names=feet==6?new[]{"frontHoofL","frontHoofR","middleHoofL","middleHoofR","rearHoofL","rearHoofR"}:
                 new[]{"frontHoofL","frontHoofR","rearHoofL","rearHoofR"};
             var anchors=new Vector3[6];
@@ -2386,39 +2370,37 @@ namespace Heliopause
                 pose.Forward=Quaternion.Euler(0,pose.TurnRate*step*Mathf.Rad2Deg,0)*pose.Forward;
                 pose.Position+=pose.Forward*pose.Speed*step;
                 pose.Position.y=Ground(pose.Position).y;
-                boxed=pose;
-                stride.Invoke(boxed,new object[]{step});
-                pose=(FaunaContact)boxed;
+                pose.AdvanceStride(step);
                 clock+=step;
                 var facing=Quaternion.LookRotation(pose.Forward);
                 for(int i=0;i<feet;i++)
                 {
-                    var spotted=(Vector3)foot.Invoke(null,new object[]{pose,i});
+                    var spotted=FaunaModels.Foot(pose,i);
                     float sole=Mathf.Clamp(Ground(pose.Position+facing*new Vector3(spotted.x,0,spotted.z)).y-pose.Position.y,-.16f,.16f);
                     if(i<4) pose.Soles[i]=sole; else pose.RearSoles[i-4]=sole;
                 }
-                draw.Invoke(models,new object[]{pose,true,clock});
-                flush.Invoke(models,null);
+                models.Draw(pose,true,clock);
+                models.Flush();
                 if(t>=0 && !pose.Dead && pose.Rest==0)
                 {
-                    var rig=((Array)type.GetField("rigs",Instance).GetValue(models)).GetValue(species);
+                    var rig=((FaunaRig[])typeof(FaunaModels).GetField("rigs",Instance).GetValue(models))[species];
                     var minds=rig.GetType().GetField("minds",Instance).GetValue(rig);
                     var mind=minds.GetType().GetProperty("Item").GetValue(minds,new object[]{7u});
                     var posed=mind.GetType().GetMethod("Posed",Instance);
                     for(int i=0;i<feet;i++)
                     {
-                        var toe=(Vector3)type.GetMethod("Foot",new[]{typeof(int),typeof(int)}).Invoke(null,new object[]{species,i})+Vector3.forward*.05f;
+                        var toe=FaunaModels.Foot(species,i)+Vector3.forward*.05f;
                         var hoof=pose.Position+facing*(Vector3)posed.Invoke(mind,new object[]{names[i],toe});
                         // Only the field locks a foot through a change of speed.
-                        bool loaded=(float)stance.Invoke(null,new object[]{pose,i})>.995f && pose.Speed>.01f && steady;
+                        bool loaded=FaunaModels.Stance(pose,i)>.995f && pose.Speed>.01f && steady;
                         if(loaded && !down[i]) anchors[i]=hoof;
                         if(loaded) slip=Mathf.Max(slip,Vector2.Distance(new(hoof.x,hoof.z),new(anchors[i].x,anchors[i].z)));
                         down[i]=loaded;
                     }
-                    foreach(object bone in (Array)rig.GetType().GetProperty("Skeleton",Instance).GetValue(rig))
+                    foreach(var bone in rig.Skeleton)
                     {
-                        if((string)bone.GetType().GetField("Name").GetValue(bone)!="muzzle") continue;
-                        var tip=(Vector3)bone.GetType().GetField("Pivot").GetValue(bone)+(Vector3)Shape(species).GetType().GetField("Lip").GetValue(Shape(species));
+                        if(bone.Name!="muzzle") continue;
+                        var tip=bone.Pivot+build.Lip;
                         lips=(Vector3)posed.Invoke(mind,new object[]{"muzzle",tip});
                     }
                     worst=Mathf.Max(worst,(float)mind.GetType().GetField("excess",Instance).GetValue(mind));
@@ -2429,7 +2411,7 @@ namespace Heliopause
                 if(t>=span*saved/10 && saved<10) Save(label+"-"+saved++);
             }
             Debug.Log(FormattableString.Invariant($"LOOK {label} slip={slip*1000:F1} mm, overreach={worst*1000:F1} mm, lips {lips.y:F2} up {lips.z:F2} ahead"));
-            type.GetMethod("Dispose").Invoke(models,null);
+            models.Dispose();
             game.enabled=true;
         }
 
@@ -2501,14 +2483,8 @@ namespace Heliopause
         // The quickest frame is the one that other work on the machine disturbed least.
         static IEnumerator HerdCost(int kind,Vector3 spot,Vector3 light)
         {
-            string name=(string)Shape(kind).GetType().GetField("Name").GetValue(Shape(kind));
-            string label=kind==0?"cost":name.ToLowerInvariant()+"-cost";
+            string label=kind==0?"cost":FaunaModels.Build(kind).Name.ToLowerInvariant()+"-cost";
             if(!Wanted(label)) yield break;
-            var type=typeof(FaunaContact).Assembly.GetType("Heliopause.FaunaModels");
-            var models=Activator.CreateInstance(type,true);
-            var draw=(Drawing)Delegate.CreateDelegate(typeof(Drawing),models,type.GetMethod("Draw",new[]{typeof(FaunaContact).MakeByRefType(),typeof(bool),typeof(float)}));
-            var flush=(Action)Delegate.CreateDelegate(typeof(Action),models,type.GetMethod("Flush"));
-            type.GetMethod("Look").Invoke(models,new object[]{game.eyes});
             var ground=Ground(spot);
             var away=-new Vector3(light.x,0,light.z).normalized;
             var across=Vector3.Cross(Vector3.up,away);
@@ -2516,6 +2492,8 @@ namespace Heliopause
             Time.timeScale=1;
             game.eyes.transform.SetPositionAndRotation(ground+Vector3.up*1.6f,Quaternion.LookRotation(away+Vector3.down*.1f));
             game.eyes.fieldOfView=60;
+            var models=new FaunaModels();
+            models.Look(game.eyes);
             var herd=new FaunaContact[24];
             for(int i=0;i<herd.Length;i++)
             {
@@ -2532,8 +2510,8 @@ namespace Heliopause
                 for(int k=0;k<150;k++)
                 {
                     watch.Restart();
-                    for(int i=0;i<count;i++) draw(in herd[i],i<8,30+k/60f);
-                    flush();
+                    for(int i=0;i<count;i++) models.Draw(in herd[i],i<8,30+k/60f);
+                    models.Flush();
                     double spent=watch.Elapsed.TotalMilliseconds;
                     if(k>=50) (cpu,quick)=(cpu+spent,Math.Min(quick,spent));
                     FrameTimingManager.CaptureFrameTimings();
@@ -2545,19 +2523,18 @@ namespace Heliopause
                 if(count>0) Save(label);
                 Debug.Log(FormattableString.Invariant($"LOOK {label} {count} animals posed in {cpu/100:F2} ms, least {quick:F2}, frame gpu={gpu/Math.Max(1,n):F2} ms, least {least:F2}"));
             }
-            type.GetMethod("Dispose").Invoke(models,null);
+            models.Dispose();
             game.enabled=true;
         }
-        delegate void Drawing(in FaunaContact animal,bool detailed,float seconds);
 
         static IEnumerator Motions(Vector3 spot,Vector3 light)
         {
             var moves=new[]{"walk","trot","bound","turn","graze","idle","rest","start","fall","stalk","pounce"};
-            string Of(int species)=>species==0?"":((string)Shape(species).GetType().GetField("Name").GetValue(Shape(species))).ToLowerInvariant()+"-";
+            string Of(int species)=>species==0?"":FaunaModels.Build(species).Name.ToLowerInvariant()+"-";
             if(!Array.Exists(new[]{0,1,2,3,4},s=>Array.Exists(moves,m=>Wanted(Of(s)+m)))) yield break;
-            // A ruled floor above the grass, so that feet and contact are in view.
+            // Keep the hoof reference plane above the parked hull and its surrounding plants.
             var floor=GameObject.CreatePrimitive(PrimitiveType.Plane);
-            floor.transform.position=spot=Ground(spot)+Vector3.up*1.3f;
+            floor.transform.position=spot=Ground(spot)+Vector3.up*7;
             floor.transform.localScale=Vector3.one*2;
             var ruled=new Texture2D(256,256);
             for(int x=0;x<256;x++) for(int y=0;y<256;y++)
@@ -2591,6 +2568,8 @@ namespace Heliopause
                 yield return Motion(kind,"pounce",spot,light,1.1f,(t,p)=>{
                     p.Alarm=1; p.Running=true; p.Pounce=t is >.25f and <.83f?Mathf.Sin(Mathf.PI*(t-.25f)/.58f):0; return Go(p,t<.83f?6.2f:Mathf.Max(0,6.2f-(t-.83f)*18)); },1);
             }
+            // Later views can query ground before deferred destruction runs.
+            floor.SetActive(false);
             UnityEngine.Object.Destroy(floor);
         }
 
@@ -3423,7 +3402,7 @@ namespace Heliopause
                 EditorApplication.Exit(failed?1:0);
                 yield break;
             }
-            if(Only.StartsWith("orbit",StringComparison.Ordinal))
+            if(Only.Split(',')[0] is "orbit" or "orbit-climb" or "orbit-warp")
             {
                 yield return Orbital();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
@@ -3894,12 +3873,13 @@ namespace Heliopause
                 yield return Shot("dusk",new(0,24,0),new Vector3(0,25,0)+glare*40+across*12,56);
                 yield return Shot("dusk-ship",-glare*21+across*9+Vector3.up*3.4f,Vector3.up*2.4f+across*2,52);
             }
-            yield return Skies();
             yield return Motions(body.position+ahead*5,light);
             yield return HerdFeet();
             for(int kind=0;kind<4;kind++) yield return HerdCost(kind,body.position+ahead*5,light);
             // Open ground, with no shrub between the animal and the lens.
-            foreach(var species in new[]{0,1,2,3,FaunaPopulation.Riftstalker}) yield return Specimen(species,body.position-ahead*8,light);
+            foreach(var species in new[]{0,1,2,3,FaunaPopulation.Riftstalker}) yield return Specimen(species,new(lit*8,0,7),light);
+            // ManualEntry can leave the ground outside the loaded area.
+            yield return Skies();
             yield return Desert();
             yield return Added(body.position+ahead*5,light);
             Debug.Log(failed?"LOOK FAIL":"LOOK PASS");

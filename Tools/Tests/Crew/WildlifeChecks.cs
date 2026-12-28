@@ -9,6 +9,7 @@ namespace Heliopause
     {
         static void WildlifeChecks()
         {
+            KeeperAlarms();
             var samples=new CrewWildlife.Sample[FaunaField.Capacity];
             var verdict=Verdict.Applied;
             var frame=new CrewWildlife.Frame{East=123450,North=-2987650,Ground=30,Herds=new uint[]{501},Count=1};
@@ -59,6 +60,46 @@ namespace Heliopause
             // One animal that lives by another clock costs a sample, not the session.
             if(Decode(sample) || verdict!=Verdict.Ignored) throw new InvalidOperationException("mismatched wildlife generation was not ignored");
             Debug.Log($"CREW PASS wildlife identity, age, grazing, acts and invalid records at {bytes} bytes an animal");
+        }
+
+        static void KeeperAlarms()
+        {
+            using var stream=new MemoryStream();
+            using var w=new BinaryWriter(stream);
+            w.Write((byte)2);
+            w.Write(OceanWorld.Seed(2));
+            w.Write(21d);
+            w.Write(17u);
+            w.Write((byte)1);
+            w.Write((byte)0x21);
+            w.Write(11f);
+            w.Write(3f);
+            w.Write(15f);
+            w.Write(2f);
+            byte[] one=stream.ToArray();
+            static Verdict Read(byte[] packet)
+            {
+                using var r=new BinaryReader(new MemoryStream(packet));
+                r.ReadByte();
+                try { return HearthField.ReadAlarms(r,null,21); }
+                catch(EndOfStreamException) { return Verdict.Malformed; }
+            }
+            if(one.Length!=35 || Read(one)!=Verdict.Ignored)
+                throw new InvalidOperationException("invalid single retreat for a distant observer");
+            for(int n=1;n<one.Length;n++)
+                if(Read(one[..n])!=Verdict.Malformed) throw new InvalidOperationException("truncated retreat");
+            foreach(byte flag in new byte[]{0,0x2e,0xa1})
+            {
+                one[18]=flag;
+                if(Read(one)!=Verdict.Malformed) throw new InvalidOperationException("unknown member, mode or flag");
+            }
+            one[18]=0x21;
+            BitConverter.GetBytes(float.NaN).CopyTo(one,19);
+            if(Read(one)!=Verdict.Malformed) throw new InvalidOperationException("non-finite trail position");
+            w.Write(17u);
+            w.Write((byte)0);
+            if(Read(stream.ToArray())!=Verdict.Malformed) throw new InvalidOperationException("duplicate hearth");
+            Debug.Log("CREW PASS one retreat 35 bytes, rejected truncation, invalid state and duplicate site");
         }
 
         IEnumerator WildlifePair()
